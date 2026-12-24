@@ -56,10 +56,11 @@ test('findMatches: Traditional/Simplified fold applies to the body too', () => {
   assert.deepEqual(plain(findMatches(order, titleOf, '价格')), ['n4']);
   assert.deepEqual(plain(findMatches(order, titleOf, '抽样')), ['n4']);
 });
-test('searchMatches tells body-only hits from title hits; two cards with the same title are both listed', () => {
+test('searchMatches tells body-only hits from title hits; two cards of exactly that name come first', () => {
   const t = { a: { title: '市場', body: '' }, b: { title: '其他', body: '市場規模' }, c: { title: '市場', body: '市場' } };
   const r = searchMatches(['a', 'b', 'c'], id => t[id], '市場');
-  assert.deepEqual(plain(r.matches), ['a', 'b', 'c']);
+  assert.deepEqual(plain(r.matches), ['a', 'c', 'b']);
+  assert.equal(r.exact, 2);
   assert.deepEqual([...r.bodyOnly], ['b']);
 });
 test('foldSearchText equals foldOutlineSearch on fixed samples', () => {

@@ -20,6 +20,13 @@ const EXTENSION: Record<ImageMime, string> = {
   "image/webp": "webp"
 };
 const NAME_LIMIT = 80;
+/** File systems count bytes (255 at most), and a Chinese character takes three; room stays for a number and the extension. */
+const NAME_BYTES = 200;
+function shortName(name: string): string {
+  const letters = Array.from(name).slice(0, NAME_LIMIT);
+  while (new TextEncoder().encode(letters.join("")).length > NAME_BYTES) letters.pop();
+  return letters.join("");
+}
 
 const asBytes = (bytes: ArrayBuffer | Uint8Array): Uint8Array =>
   bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
@@ -67,7 +74,7 @@ export function imageFilesFrom<T extends { type?: string }>(
   return out;
 }
 
-/** A vault-safe attachment name: only letters, digits, `-_ .`; the extension comes from the sniffed MIME, never the input name. Null for a MIME outside the whitelist. */
+/** A vault-safe attachment name: only letters and digits of any language, `-_ .`; the extension comes from the sniffed MIME, never the input name. Null for a MIME outside the whitelist. */
 export function safeImageName(name: string, mime: string): string | null {
   const extension = EXTENSION[mime as ImageMime];
   if (!extension) return null;
@@ -77,13 +84,13 @@ export function safeImageName(name: string, mime: string): string | null {
       .pop() ?? "";
   const dot = leaf.lastIndexOf(".");
   const stem = dot > 0 ? leaf.slice(0, dot) : leaf;
+  // macOS hands a name over with its accents apart from their letters.
   const cleaned = stem
-    .replace(/[^A-Za-z0-9\-_ .]/g, "_")
+    .normalize("NFC")
+    .replace(/[^\p{L}\p{M}\p{N}\-_ .]/gu, "_")
     .replace(/\.{2,}/g, ".")
-    .replace(/^[ .]+|[ .]+$/g, "")
-    .slice(0, NAME_LIMIT)
-    .replace(/[ .]+$/g, "");
-  return `${cleaned || "image"}.${extension}`;
+    .replace(/^[ .]+/g, "");
+  return `${shortName(cleaned).replace(/[ .]+$/g, "") || "image"}.${extension}`;
 }
 
 const SIZE_LIMIT = 65535 * 16;

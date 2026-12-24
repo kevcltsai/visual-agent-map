@@ -49,6 +49,7 @@ import {
   chatNoteTexts
 } from "./map-chat-types";
 import { ChatReplyBasis } from "./chat-reply-basis";
+import { loggedRows, programAsked } from "./chat-rows";
 import { allUndone, followUndos, markWritten, offersName, type ReplyWrites } from "./chat-undone";
 import { ChatImages, NextStep } from "./chat-images";
 import { ChatPlanCard } from "./chat-plan-card";
@@ -1529,16 +1530,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
   }
   /** The rows of the log in order: the messages, with each opening before the message it was said ahead of. */
   private loggedMessages(): MapChatMessage[] {
-    // The question of an automatic round has no row: its round is listed in the record of the task it belongs to. Likewise the
-    // automatic retry of a failed round: its question repeats the one above, and the failed attempt it replaces gives way to it.
-    const rows = this.messages.flatMap((message, index) => [
-      ...this.openings.filter(opening => opening.at === index).map(opening => opening.message),
-      ...(message.auto || message.autoRetry || this.messages[index + 1]?.autoRetry ? [] : [message])
-    ]);
-    return [
-      ...rows,
-      ...this.openings.filter(opening => opening.at >= this.messages.length).map(opening => opening.message)
-    ];
+    return loggedRows(this.messages, this.openings);
   }
   /** The chief editor says the opening of a plan under review, after the messages there are now. */
   addOpening(text: string): void {
@@ -1816,7 +1808,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
       this.resumeBlock.build(form);
     }
     this.cardBar.history.build(form);
-    // "Complete my prompt"'s suggestion, right above the message box; nothing in it sends. Not live: the panel has one live region.
+    // "Complete it"'s suggestion, right above the message box; nothing in it sends. Not live: the panel has one live region.
     this.improveKey.buildBox(form);
     // The send / stop key sits inside the message box, bottom right: one box, one key at a time (↵ when idle, ■ while working).
     // What this turn may change, said as it is: the whole map, and the selection an action that names no card falls back to.
@@ -2086,7 +2078,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
 
   private onKey(event: KeyboardEvent): void {
     if (event.key === "Escape" && !event.isComposing && !this.composing) {
-      // A "Complete my prompt" request in work: Escape cancels it, and only it.
+      // A "Complete it" request in work: Escape cancels it, and only it.
       if (this.improveKey.improveRun) {
         event.preventDefault();
         this.dismissImprove();
@@ -2510,8 +2502,9 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     body: HTMLElement;
     more: HTMLButtonElement | null;
   } {
+    const followUpsOnly = programAsked(message);
     const row = this.logEl.createDiv({
-      cls: `vam-map-chat-msg is-${message.role}${message.error ? " is-error" : ""}`
+      cls: `vam-map-chat-msg is-${message.role}${message.error ? " is-error" : ""}${followUpsOnly ? " is-follow-ups" : ""}`
     });
     row.createSpan({
       cls: "vam-map-chat-role",
@@ -2519,8 +2512,9 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     });
     const markdown = message.role === "assistant" && !message.error;
     const body = row.createDiv({ cls: `vam-map-chat-text${markdown ? " is-markdown" : ""}` });
+    body.hidden = followUpsOnly;
     if (markdown) renderChatMarkdown(body, message.text, t("ui.map_chat_overflow_note"));
-    else body.setText(this.taskDetail.textNow(message, this.messages));
+    else if (!followUpsOnly) body.setText(this.taskDetail.textNow(message, this.messages));
     this.batchView.buildAnswers(row, message);
     this.replyParts.buildReplyBasis(row, message);
     for (const steer of message.steers ?? []) this.replyParts.buildSteer(row, steer);

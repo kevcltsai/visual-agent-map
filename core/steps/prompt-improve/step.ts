@@ -45,7 +45,7 @@ export function parsePromptImprove(raw: string): PromptImproveResult {
   return { prompt, added: typeof reply?.added === "string" ? reply.added.trim() : "" };
 }
 
-/** The map chat's "Complete my prompt": one call that rewrites the draft into a fuller instruction and says what it added. No web, no tools. */
+/** The map chat's "Complete it": one call that rewrites the draft into a fuller instruction and says what it added. No web, no tools. */
 export const promptImproveStep: StepDefinition<PromptImproveRequest, PromptImproveResult> = {
   id: "map-chat.prompt-improve",
   version: 1,

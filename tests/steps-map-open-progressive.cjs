@@ -49,10 +49,10 @@ const findAll = (el, test, out = []) => { if (test(el)) out.push(el); for (const
 const hasCls = cls => el => el.classes?.has(cls);
 const textOf = el => [el.text ?? '', ...(el.children ?? []).map(textOf)].join(' ');
 
-async function harness({ count = 3, running = [], gate = true, heights = 100 } = {}) {
+async function harness({ count = 3, running = [], gate = true, heights = 100, mapView = 'all' } = {}) {
   resetClock();
   const { repo, app } = fixture('en', { linkIndex: true });
-  const settings = { ...DEFAULT_SETTINGS, language: 'en', cliModel: 'gpt-6-luna' };
+  const settings = { ...DEFAULT_SETTINGS, language: 'en', cliModel: 'gpt-6-luna', mapView };
   repo.settings = settings;
   const doc = { id: 'map-o', title: 'O', version: 1, nodes: [], viewport: { x: 0, y: 0, zoom: 1 } };
   await repo.ensureTopicFolders(`${TOPICS}/map-o`);
@@ -258,6 +258,24 @@ test('a: no frame before the delay; then unread cards are grey placeholders titl
   const titles = frame.map(c => findAll(c, hasCls('vam-card-title'))[0].text);
   assert.deepEqual(titles, ['Heading Zero', 'FM One', h.nodes[2].path.split('/').pop().replace(/\.md$/, '')]);
   h.release(0, 1, 2);
+  await done;
+});
+
+test('a2: in "Read" the first frame waits for the topics and the cards right below them, for a while at most', async () => {
+  const { readOrder, topCards } = load('experiences/visual-map/note-loading.ts', { obsidian }, windowValues);
+  const nodes = [{ id: 'deep', parentId: 'kid' }, { id: 'kid', parentId: 'root' }, { id: 'root', parentId: null }, { id: 'alone' }];
+  assert.deepEqual([...topCards(nodes)], ['kid', 'root', 'alone']);
+  assert.deepEqual([...readOrder(nodes)], [1, 2, 3, 0], 'the top of each tree is read first');
+  const h = await harness({ mapView: 'levels' });
+  const done = h.open();
+  await tick(); fireFrame();
+  assert.equal(h.view.renders.length, 0, 'no card stands there with its name alone');
+  h.release(0, 1);
+  await flush(); fireFrame();
+  assert.equal(h.view.renders.length, 0);
+  for (let i = 0; i < 4; i++) fireFrame();
+  assert.equal(h.view.renders.length, 1, 'a slow disk still shows the cards before their notes');
+  h.release(2);
   await done;
 });
 

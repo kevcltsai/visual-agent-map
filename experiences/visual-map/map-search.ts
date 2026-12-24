@@ -13,23 +13,28 @@ export interface MapMatches {
   matches: string[];
   /** Matches whose title does not contain the query: only the summary or Detail does. */
   bodyOnly: ReadonlySet<string>;
+  /** How many of them, at the start, have the query as their whole title. */
+  exact: number;
 }
 
-/** Ids whose title, summary or Detail contains the query (literal substring, folded), in `order`. A blank query matches nothing. */
+/** Ids whose title, summary or Detail contains the query (literal substring, folded): first the cards of exactly that name, then the rest, both in `order`. A blank query matches nothing. */
 export function searchMatches(order: string[], textOf: (id: string) => SearchText, query: string): MapMatches {
   const needle = foldSearchText(query.trim());
   const matches: string[] = [];
+  const exact: string[] = [];
   const bodyOnly = new Set<string>();
-  if (!needle) return { matches, bodyOnly };
+  if (!needle) return { matches, bodyOnly, exact: 0 };
   for (const id of order) {
     const text = textOf(id);
-    if (foldSearchTextCached(text.title).includes(needle)) matches.push(id);
+    const title = foldSearchTextCached(text.title);
+    if (title.trim() === needle) exact.push(id);
+    else if (title.includes(needle)) matches.push(id);
     else if (foldSearchTextCached(text.body).includes(needle)) {
       matches.push(id);
       bodyOnly.add(id);
     }
   }
-  return { matches, bodyOnly };
+  return { matches: [...exact, ...matches], bodyOnly, exact: exact.length };
 }
 
 export function findMatches(order: string[], textOf: (id: string) => SearchText, query: string): string[] {
@@ -43,18 +48,23 @@ export interface MapMatchStep {
   total: number;
 }
 
-/** Cycles through `matches`. When `currentId` is not a match, moves from its place in `order` in the `delta` direction. */
+/**
+ * Cycles through `matches`. When `currentId` is not a match, moves from its place in `order` in the `delta` direction; with cards of
+ * exactly the searched name (`exact`), forward starts at the first of them.
+ */
 export function nextMatch(
   order: string[],
   matches: string[],
   currentId: string | null,
-  delta: 1 | -1
+  delta: 1 | -1,
+  exact = 0
 ): MapMatchStep | null {
   const total = matches.length;
   if (total === 0) return null;
   const at = (index: number): MapMatchStep => ({ id: matches[index], index, total });
   const inMatches = currentId === null ? -1 : matches.indexOf(currentId);
   if (inMatches >= 0) return at((inMatches + delta + total) % total);
+  if (exact && delta === 1) return at(0);
   const position = currentId === null ? -1 : order.indexOf(currentId);
   if (position < 0) return at(delta === 1 ? 0 : total - 1);
   const rank = new Map(order.map((id, i) => [id, i] as const));

@@ -198,8 +198,7 @@ import { ModelDiscovery, type ModelDiscoveryState } from "./core/model-discovery
 import { ShallowExpansionCoordinator, type ExpansionBatchState } from "./experiences/visual-map/expansion-batch";
 import { ResearchProgressStore } from "./experiences/visual-map/research-progress";
 import { TopicRuns } from "./experiences/visual-map/topic-run";
-import { inertHtmlText } from "./core/argument-map/source-proof";
-import { createPageFetch } from "./experiences/visual-map/page-transport";
+import { programPages, safePages } from "./experiences/visual-map/page-transport";
 import type { ResearchObserver } from "./ai/research-observer";
 import { AiTaskService } from "./core/ai-task-service";
 import { mermaidSyntaxCheck } from "./ai/mermaid-safety";
@@ -313,8 +312,7 @@ export default class VisualAgentMapPlugin extends Plugin {
     askModel: (...args) => this.askModel(...args),
     proof: () => ({
       aiCalls: () => this.aiCalls,
-      pageFetch: signal => createPageFetch({ signal }),
-      parseHtml: inertHtmlText,
+      ...safePages,
       timeoutMs: () => this.settings.aiTaskTimeoutMinutes * 60_000
     }),
     image: () => ({
@@ -423,7 +421,7 @@ export default class VisualAgentMapPlugin extends Plugin {
       content
     });
   }
-  /** The editor menu item and the command of "find another picture" (no public API for a picture's menu in reading mode). */
+  /** The editor menu item and the command of "find another picture" (a right click on the picture itself: `watchPictures`). */
   private registerBookRefind(): void {
     const refind = this.bookNoteView.watchPictures(this, this.bookRefindSlot);
     this.registerEvent(
@@ -435,7 +433,7 @@ export default class VisualAgentMapPlugin extends Plugin {
           item
             .setTitle(t(running ? "ui.book_refind_cancel" : "ui.book_refind_menu"))
             .setIcon("image")
-            .onClick(() => refind.press(at.path, at.url))
+            .onClick(() => refind.press(at.path, at.url, running))
         );
       })
     );
@@ -789,6 +787,7 @@ export default class VisualAgentMapPlugin extends Plugin {
       return { status, headers, text, arrayBuffer };
     },
     videoPlayable: youtubePlayable,
+    pages: programPages(() => this.settings.pageReading),
     otherLanguage: otherLanguageNotice,
     // The same mermaid Obsidian renders with; a missing or failing parser refuses the diagram rather than trusting it.
     mermaidParses: async (code: string): Promise<boolean> => (await this.mermaidSyntax(code)) === "ok"

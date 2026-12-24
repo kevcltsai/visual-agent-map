@@ -31,7 +31,7 @@ export function choose(next, screen, targets, last) {
     if (next() < 0.7 && entries.length) return { kind: "menu", text: pick(entries) };
     return next() < 0.6 ? { kind: "key", text: "Escape" } : { kind: "blank", x: part(), y: part() };
   }
-  const buttons = safe(targets.buttons), press = text => ({ kind: "button", text, ...(targets.chosen?.includes(text) ? { chosen: true } : {}) });
+  const buttons = safe(targets.buttons), press = text => ({ kind: "button", text, ...(targets.chosen?.includes(text) ? { chosen: true } : {}), ...(last?.kind === "button" && last.text === text ? { again: true } : {}) });
   if (targets.modal) {
     if (next() < 0.6 && buttons.length) return press(pick(buttons));
     return next() < 0.8 ? { kind: "key", text: "Escape" } : { kind: "outside" };

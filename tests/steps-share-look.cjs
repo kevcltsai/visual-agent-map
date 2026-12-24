@@ -3,7 +3,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { load, obsidian } = require('./support.cjs');
 
-const { openPosition } = load('experiences/sharing/viewer/map-look.ts', { obsidian });
+const { openPosition, speak } = load('experiences/sharing/viewer/map-look.ts', { obsidian });
 const { cardLook } = load('experiences/sharing/share-card-look.ts', { obsidian });
 const { unsourcedOnCard } = load('experiences/visual-map/card-marks.ts', { obsidian });
 const { unsourcedHash } = load('core/research-unsourced.ts', { obsidian });
@@ -55,4 +55,40 @@ test('查不到來源 travels as a count while the map shows it, and not once it
   const { hintKey } = load('core/closed-hints.ts', { obsidian });
   store.settings.closedHints = [hintKey('unsourced', 'a', unsourcedHash(note))];
   assert.equal(unsourcedOnCard(store, 'a', note), undefined, 'put away');
+});
+
+test('the page is drawn in the fonts the map was drawn in, and keeps the language of its words for a screen reader', () => {
+  const map = { id: 'm', title: 'M', version: 1, nodes: [], viewport: { x: 0, y: 0, zoom: 1 } };
+  const canvas = { font: 'ui-sans-serif, system-ui, sans-serif', locale: 'en' };
+  const { viewport } = buildSharePayload(map, {}, { includeDetail: false, includeImages: false, language: 'zh-TW', vamVersion: '1', exportedAt: '2026-12-24T00:00:00Z', canvas });
+  assert.deepEqual(JSON.parse(JSON.stringify(viewport)), { x: 0, y: 0, zoom: 1, ...canvas });
+  const page = () => { const styled = () => { const set = {}; return { set, style: { setProperty: (name, value) => { set[name] = value; } } }; }; return { documentElement: styled(), body: styled() }; };
+  const dressed = (language, saved, translated) => { const doc = page(); speak(doc, language, saved, translated); return [doc.documentElement.lang, doc.documentElement.set['--font-interface'], doc.body.set['-webkit-locale']]; };
+  const fonts = `${canvas.font}, "Microsoft JhengHei", "Noto Sans TC"`;
+  assert.deepEqual(dressed('zh-TW', viewport, false), ['zh-TW', fonts, '"en"']);
+  assert.deepEqual(dressed('ja', viewport, true), ['ja', fonts, ''], 'a translated version breaks its own lines');
+  assert.deepEqual(dressed('zh-TW', { x: 0, y: 0, zoom: 1 }, false), ['zh-TW', undefined, ''], 'an older file keeps the page\'s own fonts');
+  for (const locale of ['"; x', 'en us', '', 7]) assert.equal(dressed('en', { ...viewport, locale }, false)[2], '', 'only a language code is taken');
+});
+
+test('a card the picture book leaves out says so in the file, in the words of the map; no other card and no other map does', () => {
+  const { outOfBook } = load('experiences/sharing/share-card-look.ts', { obsidian });
+  const { newBookPipeline } = load('core/book-pipeline/machine.ts', { obsidian });
+  const map = { id: 'm', title: 'M', version: 1, nodes: [{ id: 'a', parentId: null, path: 'a.md', x: 0, y: 0, collapsed: false }], viewport: { x: 0, y: 0, zoom: 1 } };
+  const options = { includeDetail: true, includeImages: false, language: 'en', vamVersion: '1', exportedAt: '2026-12-24T00:00:00Z' };
+  const notes = new Map([['b', { title: 'Heat' }], ['c', { title: '[[Private/Notes|Steam]]' }]]);
+  const pipeline = left => ({ map: { ...map, bookPipeline: { ...newBookPipeline({ runId: 'r1', order: ['b'], now: '2026-12-24T00:00:00.000Z' }), leftOut: left } }, notes });
+  assert.match(outOfBook(pipeline({ a: {} }), 'a'), /not in this book|不在這本書/i);
+  assert.match(outOfBook(pipeline({ a: { into: 'b' } }), 'a'), /Heat/);
+  assert.equal(outOfBook(pipeline({ a: { into: 'gone' } }), 'a'), outOfBook(pipeline({ a: {} }), 'a'), 'a card that is not in the file is not named');
+  const linked = outOfBook(pipeline({ a: { into: 'c' } }), 'a');
+  assert.ok(linked.includes('Steam') && !/\[\[|Private/.test(linked), `a title that is a link gives its words alone: ${linked}`);
+  assert.equal(outOfBook(pipeline({ a: {} }), 'b'), undefined);
+  assert.equal(outOfBook({ map: {}, notes }, 'a'), undefined);
+  const moved = pipeline({ a: {} });
+  moved.map.nodes = [...map.nodes, { ...map.nodes[0], id: 'b', path: 'b.md' }];
+  assert.equal(outOfBook(moved, 'a'), undefined, 'a card moved out of the tree of the book has no mark');
+  const said = cardLook({ title: 'A', summary: 'one', detail: '' }, undefined, 'Merged into Heat').outOfBook;
+  const payload = buildSharePayload(map, { a: { title: 'A', summary: 'one', status: 'completed', outOfBook: said } }, options);
+  assert.equal(payload.nodes[0].outOfBook, 'Merged into Heat');
 });

@@ -61,6 +61,7 @@ import {
   buildSharePayload,
   SHARE_ATTACHMENT_DATA_PREFIX,
   SHARE_ATTACHMENT_MAX_BYTES,
+  type ShareCanvas,
   type ShareLanguage,
   type ShareOriginalLanguage,
   type SharePayload,
@@ -83,7 +84,7 @@ import {
   type LeakCategory
 } from "./share-leak-scan";
 import { RECORDS_SUBPATH } from "../../core/map-chat-records";
-import { cardLook, hasTreeAreas, shownSummary, type ShownMarks } from "./share-card-look";
+import { cardLook, hasTreeAreas, outOfBook, shownSummary, type ShownMarks } from "./share-card-look";
 import { externalForbiddenPaths, loadExternalSources } from "../visual-map/external-sources";
 import { shareViewerUiFor } from "./share-viewer-text";
 import type { ShareTranslateDiagram, ShareTranslateSource } from "./share-translate-service";
@@ -126,7 +127,7 @@ export interface ShareSource extends ShownMarks {
   /** reference id -> the original's title read when the share dialog opened, null when it could not be used. Titles only. */
   refTitles?: ReadonlyMap<string, string | null>;
   /** The size of the map's canvas when the share dialog opened: with the map's own place and zoom it says what was on screen. */
-  canvasSize?: { width: number; height: number };
+  canvas?: ShareCanvas;
   /** Vault path of the map file (only used to build the leak scan's forbidden strings; never written out). */
   mapPath: string;
   /** Set when the source was cut down to one tree (core/share-trees.ts): the whole map and notes, for card embeds and the leak scan. */
@@ -627,10 +628,10 @@ export class ShareExporter {
     for (const node of nodes) {
       assertCurrent(ticket);
       onProgress({ phase: "render", done, total });
-      const detail = this.renderSource(node.id);
       const own = shareNoteMarkdown(this.source.notes.get(node.id));
-      const embeds = await this.readEmbeds(detail, node.path, node.id, figuresOf(own).length);
+      const embeds = await this.readEmbeds(this.renderSource(node.id), node.path, node.id, figuresOf(own).length);
       assertCurrent(ticket);
+      const detail = this.renderSource(node.id); // Read again: only now is it known whether the cover is a picture left out.
       const result = await this.renderOne(detail, titles, nodeIds, embeds, node.path, ticket);
       assertCurrent(ticket);
       const draw = async (text: string): Promise<string> => {
@@ -1309,7 +1310,7 @@ export class ShareExporter {
         title: plainWikilinks(note.title),
         summary: plainWikilinks(shownSummary(note)),
         status: note.status,
-        ...cardLook(note, this.source.unsourced?.get(node.id)),
+        ...cardLook(note, this.source.unsourced?.get(node.id), outOfBook(this.source, node.id)),
         ...(note.links?.length ? { links: note.links } : {})
       };
       const rendered = this.rendered.get(node.id);
@@ -1368,7 +1369,7 @@ export class ShareExporter {
       imageAssets: Object.fromEntries(this.imageNames),
       ...(this.source.ringHeights?.size ? { ringHeights: Object.fromEntries(this.source.ringHeights) } : {}),
       ...(this.source.refTitles?.size ? { refTitles: Object.fromEntries(this.source.refTitles) } : {}),
-      ...(this.source.canvasSize ? { canvasSize: this.source.canvasSize } : {}),
+      ...(this.source.canvas ? { canvas: this.source.canvas } : {}),
       treeAreas: hasTreeAreas(this.source.whole?.map ?? this.source.map),
       plainText: plainWikilinks,
       ...(isIllustratedBook(this.source) ? { bookTitle: this.bookTitle() } : {}),

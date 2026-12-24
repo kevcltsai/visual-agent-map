@@ -12,10 +12,27 @@ const LOCK = ["食品衛生檢查", "錨定效應 Anchoring", "附近的競爭"]
 const FULL = ["租約要注意的條款", "找出前提", "房東漲租"];
 const EMPTY = ["平日和假日差多少", "要請幾個人", "一週回顧一次", "再等半年", "換一個地段", "新聞標題練習"];
 export const BIG = "咖啡廳大圖", LITTLE = "小圖台南";
-export const buildMaps = `(async()=>{
+/** More trees of ten branches, each with nine cards, until the big map has `cards` cards: faults of many cards do not show on 60. Two of the nine are not researched yet, so 「全部研究」 has many to do. */
+export function moreTrees(cards, have = 60) {
+  const trees = [];
+  for (let left = cards - have, n = 1; left > 0; n++) {
+    const branches = {};
+    for (let b = 1; b <= 10 && left > 1; b++) {
+      const kids = {};
+      left--;
+      for (let k = 1; k <= 9 && left > 1; k++, left--) kids[`分店${n}的第${b}件事之${k}`] = 0;
+      branches[`分店${n}的第${b}件事`] = kids;
+    }
+    left--;
+    trees.push({ [`第${n}間分店`]: branches });
+  }
+  return trees;
+}
+export const buildMaps = (cards = 60) => `(async()=>{
  const P=app.plugins.plugins["visual-agent-map"];Object.assign(P.settings,{language:"zh-TW",cliModel:"claude:sonnet",mapView:"levels",mapChatOpen:false,legendSeen:9,planThenSearch:false,claudeUsageNoticeSeen:true,codexUsageNoticeSeen:true,canvasHintSeen:true});await P.saveSettings();
  let seed=20261224;const rnd=()=>{seed=(seed*1103515245+12345)&0x7fffffff;return seed/0x7fffffff},pick=a=>a[Math.floor(rnd()*a.length)];
  const L=${JSON.stringify({ LONG, DEEP, OWN, PIC, LOCK, EMPTY, FULL })};
+ const empty=t=>L.EMPTY.includes(t)||/之[37]$/.test(t);
  const S=["先抓一個上限，超過就不談。","同一條街的價格可以差到一倍，所以要多看幾間再決定。","數字先用保守的估，留三個月的現金在手上。","這一點很多人忽略，等到簽約後才發現已經來不及。","The rule of thumb is to keep it under 15% of revenue.","實際去現場站一個早上，比看報表更準。","如果兩個來源說法不同，就先寫下差在哪裡。","把每一筆寫進表格，之後回頭比較會快很多。"];
  const para=n=>{let s="";while(s.length<n)s+=pick(S);return s};
  const deep=t=>t+"要看三件事。第一，每月付得起多少，一般抓營收的一成五以內，超過兩成就很難留下利潤。第二，實際站一個早上數人頭，平日和假日各一次，不要只聽仲介說。第三，合約至少三年，並寫清楚提前解約賠多少。三個數字都寫下來，再去談價錢；少一個就先不要簽。最後記得留三個月的現金，淡季才撐得過去。";
@@ -26,7 +43,7 @@ export const buildMaps = `(async()=>{
   const walk=async(o,parent,depth,kind)=>{let i=0;for(const [t,kids] of Object.entries(o)){
     const id="n"+String(++count).padStart(3,"0");const n=await P.repo.createNote(t,"claude:sonnet",map,path,"workspace",{nodeId:id});Object.assign(n,{parentId:parent,x:80+depth*420,y:80+count*150});if(!parent&&kind)n.treeKind=kind;map.nodes.push(n);by[t]=n;
     const patch={};
-    if(!L.EMPTY.includes(t)){const d=L.LONG.includes(t)?long(t,3000+Math.floor(rnd()*4500)):"### 結論\\n\\n"+para(120)+"\\n\\n### 理由\\n\\n- "+pick(S)+"\\n- "+pick(S)+"\\n";Object.assign(patch,{summary:L.DEEP.includes(t)?deep(t):t+"，"+pick(S),detail:d,aiDetail:"rewrite",status:"completed",...(L.FULL.includes(t)?{researchDepthMark:"full"}:{researchOverview:true,researchDepthMark:"quick"}),autoPreview:para(90)})}
+    if(!empty(t)){const d=L.LONG.includes(t)?long(t,3000+Math.floor(rnd()*4500)):"### 結論\\n\\n"+para(120)+"\\n\\n### 理由\\n\\n- "+pick(S)+"\\n- "+pick(S)+"\\n";Object.assign(patch,{summary:L.DEEP.includes(t)?deep(t):t+"，"+pick(S),detail:d,aiDetail:"rewrite",status:"completed",...(L.FULL.includes(t)?{researchDepthMark:"full"}:{researchOverview:true,researchDepthMark:"quick"}),autoPreview:para(90)})}
     if(L.EMPTY.includes(t)&&L.DEEP.includes(t))patch.summary=deep(t);
     if(Object.keys(patch).length)await P.repo.updateNote(n.path,patch);
     if(kids)await walk(kids,id,depth+1)}};
@@ -46,4 +63,4 @@ export const buildMaps = `(async()=>{
   }
   await P.repo.saveMap(path,map);await P.repo.rebuildDerivedData({roots:[P.repo.topicRoot(path)]});return [path,map.nodes.length]};
  app.workspace.leftSplit.collapse();app.workspace.rightSplit.collapse();
- return JSON.stringify([await build(${JSON.stringify(BIG)},${JSON.stringify([T1, T2, T3])}),await build(${JSON.stringify(LITTLE)},${JSON.stringify(SMALL)})])})()`;
+ return JSON.stringify([await build(${JSON.stringify(BIG)},${JSON.stringify([T1, T2, T3, ...moreTrees(cards)])}),await build(${JSON.stringify(LITTLE)},${JSON.stringify(SMALL)})])})()`;

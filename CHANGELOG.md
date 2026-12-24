@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Research on a big map no longer waits for the screen. The whole map was drawn again at every step of every card, and finished answers waited in line to be saved: on a map of 675 cards, twelve quick researches need a fraction of the time now. While a run goes on, such a map is redrawn with pauses; what you do yourself still shows at once.
+- A source sentence that differs from its page only in curly or straight quotation marks is found.
 - The black message at the top right that listed cards of your other maps is gone. When the AI chat reads such cards, a small tag under its reply says how many; press it to see them, one per line under the name of their map, and press a card to open it; the conversation stays open in its own tab.
 - Reading a map has a new layout. The whole map shows three levels at once: the topic, each first-level card with its conclusion and, beside it, a small card with the whole name for every card below. Where a tree is too tall for the window, the gaps close first, then the small cards take more columns, then everything gets a little smaller. What still does not fit runs on below: drag to get there, also from a card. An open card is one page read from top to bottom: its conclusion once, the cards below it with what they contain, then its own text, and at the end the next card. Sources and the update log are one line that opens. Several trees on one map follow each other in one column. This holds for every layout and for narrow and very wide windows. To go back: turn on "Earlier reading screen" in the settings.
 - The two ways to look at a map have new names: "Level by level" is now "Read", "All summaries" is now "Edit".

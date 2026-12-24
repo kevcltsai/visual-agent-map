@@ -168,9 +168,27 @@ export class CardFit {
   fitKindShapeBody(card: HTMLElement, kind: TopicKind): void {
     this.padCards([[card, kind]]);
   }
-  private padCards(cards: Array<[HTMLElement, TopicKind]>): void {
+  /**
+   * Runs a measure with the zoom tier's class off: zoomed out a card's title is laid over it,
+   * so only this way has a card the height it has at normal zoom.
+   */
+  private atNormalZoom(measure: () => void): void {
+    const { zoomTier, zoomTierEl, viewportEl } = this.mapCanvas;
+    if (zoomTier === "normal" || !viewportEl || zoomTierEl !== viewportEl) return measure();
+    const tierClass = zoomTier === "overview" ? "is-zoom-overview" : "is-zoom-detail";
+    viewportEl.toggleClass(tierClass, false);
+    try {
+      measure();
+    } finally {
+      viewportEl.toggleClass(tierClass, true);
+    }
+  }
+  private padCards(all: Array<[HTMLElement, TopicKind]>): void {
+    const shaped = all.filter(([, kind]) => hasSvgShape(kind));
+    if (shaped.length) this.atNormalZoom(() => this.padShaped(shaped));
+  }
+  private padShaped(cards: Array<[HTMLElement, TopicKind]>): void {
     const laid = cards
-      .filter(([, kind]) => hasSvgShape(kind))
       .map(([card, kind]) => ({ card, kind, width: card.offsetWidth, fixedHeight: card.style.height }))
       .filter(({ width }) => width);
     try {
@@ -498,17 +516,15 @@ export class CardFit {
       else if (!live) unknown.push([card, least]);
     }
     // A map opened already zoomed out (or in) has no normal-zoom height yet: read it with the tier class off for one layout.
-    const tierClass = this.mapCanvas.zoomTier === "overview" ? "is-zoom-overview" : "is-zoom-detail";
     if (
       unknown.length &&
-      this.mapCanvas.viewportEl &&
       this.mapCanvas.zoomTier !== "normal" &&
       this.mapCanvas.zoomTierEl === this.mapCanvas.viewportEl
-    ) {
-      this.mapCanvas.viewportEl.toggleClass(tierClass, false);
-      for (const [card, least] of unknown) if (card.offsetHeight) held.push([card, Math.max(card.offsetHeight, least)]);
-      this.mapCanvas.viewportEl.toggleClass(tierClass, true);
-    }
+    )
+      this.atNormalZoom(() => {
+        for (const [card, least] of unknown)
+          if (card.offsetHeight) held.push([card, Math.max(card.offsetHeight, least)]);
+      });
     for (const [card, height] of held) {
       card.style.height = `${height}px`;
       // The overview title shows as many whole lines as this height has room for (styles.css), never a line cut in half.

@@ -155,6 +155,8 @@ export interface ShareNodePayload {
   trust?: 1 | 2 | 3;
   /** Optional: how many claims of the card have no source (0: no cited source could be opened), while the map shows its 查不到來源 tag. */
   unsourced?: number;
+  /** Optional: on the map of a picture book, what the map says on a card the book leaves out. */
+  outOfBook?: string;
   /** Optional: how many sheets lie under the card in the map (core/card-depth.ts). Absent means none. Only written with the notes: without them there is nothing more to read. */
   depth?: 1 | 2;
   /** Optional: a hypothesis's leaning and strength, for the tag on its card; only whitelisted words are written. */
@@ -297,6 +299,16 @@ export interface ShareRefPayload {
   title?: string;
 }
 
+/** What the map's canvas was like on its maker's screen. Everything is optional: older files have none of it. */
+export interface ShareCanvas {
+  width?: number;
+  height?: number;
+  /** The fonts the map was drawn in, first choice first, and the language its browser picks glyphs and breaks lines for: another list wraps other lines. */
+  font?: string;
+  locale?: string;
+  /** The map is not tidied at a fold: folding moves no card, unfolding only what the revealed cards cover. Absent in older files: every fold arranges the whole map. */
+  foldsInPlace?: true;
+}
 export interface SharePayload {
   format: typeof SHARE_FORMAT;
   version: typeof SHARE_VERSION;
@@ -305,7 +317,7 @@ export interface SharePayload {
   exportedAt: string;
   source: { vamVersion: string; mapId: string };
   /** Where the map stood when the file was made. `width` and `height` are the size its canvas had, so the file opens on the same part of the map; absent in older files, which open zoomed to show everything. */
-  viewport: { x: number; y: number; zoom: number; width?: number; height?: number };
+  viewport: { x: number; y: number; zoom: number } & ShareCanvas;
   /** Optional: the map draws a named area behind each of its trees. */
   treeAreas?: true;
   /** Optional: the size its maker reads previews at, in percent. Absent means 120, the standard. */
@@ -354,6 +366,7 @@ export interface ShareNoteInput {
   /** Worked out by the exporter from the note's records. */
   trust?: 1 | 2 | 3;
   unsourced?: number;
+  outOfBook?: string;
   depth?: 0 | 1 | 2;
   /** Hypothesis leaning and strength; anything not on the whitelist is dropped when the payload is built. */
   leaning?: unknown;
@@ -402,7 +415,7 @@ export interface ShareOptions {
   /** Illustrated book only (the exporter decides): the page the file opens on. Written only together with includeDetail. */
   bookOpen?: "read" | "map";
   /** The size of the map's canvas when the share dialog opened. */
-  canvasSize?: { width: number; height: number };
+  canvas?: ShareCanvas;
   /** topic id -> the picture in its preview. */
   previewCovers?: Readonly<Record<string, SharePreviewCover>>;
   /** The tone tabs of the trees in the file (share-tones.ts). */
@@ -749,6 +762,7 @@ export function buildSharePayload(
     }
     if (note?.trust) out.trust = note.trust;
     if (note?.unsourced !== undefined) out.unsourced = note.unsourced;
+    if (note?.outOfBook) out.outOfBook = note.outOfBook;
     if (note?.depth && options.includeDetail) out.depth = note.depth;
     const markers = readTopicMarkers({ "topic-markers": note?.markers });
     if (markers.length) out.markers = markers;
@@ -808,7 +822,7 @@ export function buildSharePayload(
     language: options.language,
     exportedAt: options.exportedAt,
     source: { vamVersion: options.vamVersion, mapId: map.id },
-    viewport: { x: map.viewport.x, y: map.viewport.y, zoom: map.viewport.zoom, ...options.canvasSize },
+    viewport: { x: map.viewport.x, y: map.viewport.y, zoom: map.viewport.zoom, ...options.canvas },
     ...(options.treeAreas ? { treeAreas: true as const } : {}),
     ...(options.previewScale && options.previewScale !== 120 ? { previewScale: options.previewScale } : {}),
     nodes,

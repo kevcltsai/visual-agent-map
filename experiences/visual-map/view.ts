@@ -2735,15 +2735,15 @@ export class VisualAgentMapView extends ItemView {
     camera?.();
   }
   private renderWhenShown = false;
-  render(): void {
+  render(step = false): void {
+    if (step) return this.mapCanvas.renderForRun();
     // A batch of chat writes repaints once, when it is done.
     if (this.renderHold > 0 && !this.closed) {
       this.renderPending = true;
       return;
     }
     if (this.mapCanvas.holdWhileComposing() || this.mapCanvas.holdWhileTyping()) return;
-    this.paint();
-    // Outside paint(): the paint tail is pinned by the view.ts wiring tests (34, 42).
+    this.mapCanvas.timed(() => this.paint()); // The rest is outside paint(): its tail is pinned by the wiring tests (34, 42).
     this.noteLoading.lockWhileLoading();
     this.cardFit.settleCardHeights();
     this.suggested.list.sync();
@@ -3603,7 +3603,7 @@ export class VisualAgentMapView extends ItemView {
         opened: this.mapFind.searchOpen?.expanded ?? new Set(),
         selected: this.selection.state.selected
       }),
-      render: () => this.render(),
+      render: step => this.render(step),
       closed: () => this.closed,
       updateHistoryButtons: () => this.historyTravel.updateHistoryButtons(),
       owner: () => this
@@ -3677,7 +3677,7 @@ export class VisualAgentMapView extends ItemView {
       treeAlignment: () => this.treeAlignment,
       noteRecord: () => this.noteRecord,
       cardsResearched: (...args) => this.chatResearch.cardsResearched(...args),
-      render: () => this.render(),
+      render: step => this.render(step),
       closed: () => this.closed
     }));
   }
@@ -3696,7 +3696,7 @@ export class VisualAgentMapView extends ItemView {
       anchorContextText: (...args) => this.anchorContextText(...args),
       planBlocks: () => this.planBlocks,
       topicIntegration: () => this.topicIntegration,
-      render: () => this.render(),
+      render: step => this.render(step),
       closed: () => this.closed
     }));
   }

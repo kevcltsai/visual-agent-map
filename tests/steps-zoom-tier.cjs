@@ -65,6 +65,28 @@ function makeView(zoom = 1) {
 }
 const tierToggles = toggles => toggles.filter(([name]) => name === 'is-zoom-overview' || name === 'is-zoom-detail');
 
+test('a diamond drawn while zoomed out or in gets the padding it has at normal zoom', () => {
+  const draw = zoom => {
+    const { view, classes, toggles } = makeView(zoom);
+    view.mapCamera.transform();
+    toggles.length = 0;
+    const style = { height: '', removeProperty(name) { delete this[name]; } };
+    // Zoomed out the title gives the card no height; zoomed in the summary shows more lines.
+    const card = { offsetWidth: 270, style, get clientHeight() { return classes.has('is-zoom-overview') ? 60 : classes.has('is-zoom-detail') ? 200 : 90; } };
+    view.cardFit.fitKindShapeBody(card, 'hypothesis');
+    return { padding: style.padding, toggles, classes: [...classes] };
+  };
+  const normal = draw(1);
+  assert.match(normal.padding, /px/);
+  assert.deepEqual(tierToggles(normal.toggles), []);
+  for (const [zoom, name] of [[0.4, 'is-zoom-overview'], [1.5, 'is-zoom-detail']]) {
+    const far = draw(zoom);
+    assert.equal(far.padding, normal.padding, name);
+    assert.deepEqual(tierToggles(far.toggles), [[name, false], [name, true]], 'one switch, put back');
+    assert.ok(far.classes.includes(name));
+  }
+});
+
 test('the view toggles the tier classes only when the tier changes, and never repaints or arranges', () => {
   const { view, toggles, classes, calls } = makeView(1);
   view.mapCamera.transform();

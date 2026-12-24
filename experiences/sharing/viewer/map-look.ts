@@ -138,7 +138,7 @@ export function markTrust(
 }
 
 /** The type of a card, named in its header; a hypothesis also says what it leans to and how strongly. */
-export function kindTag(make: Make, ui: ShareViewerUi, item: ShareNodePayload, kind: ViewerKind): HTMLElement {
+function kindTag(make: Make, ui: ShareViewerUi, item: ShareNodePayload, kind: ViewerKind): HTMLElement {
   const leaning = HYPOTHESIS_LEANINGS.find(id => id === item.leaning);
   const strength = HYPOTHESIS_STRENGTHS.find(id => id === item.strength);
   if (kind !== "hypothesis" || !leaning || !strength)
@@ -151,4 +151,40 @@ export function kindTag(make: Make, ui: ShareViewerUi, item: ShareNodePayload, k
   tag.dataset.strength = strength;
   tag.dataset.leaning = leaning;
   return tag;
+}
+
+/**
+ * The page speaks `language` and is drawn in the map's own fonts; the map's words also with the glyphs and line breaks its maker saw
+ * (`lang` itself stays the language of the words, for a screen reader). A translated version has words of its own.
+ */
+export function speak(
+  doc: Document,
+  language: string,
+  canvas: Partial<SharePayload["viewport"]> | undefined,
+  translated: boolean
+): void {
+  doc.documentElement.lang = language;
+  const { font, locale } = canvas ?? {};
+  // The map's list names no Chinese font (its system finds one): these two are for a reader on a system set to another language.
+  if (typeof font === "string" && font)
+    doc.documentElement.style.setProperty("--font-interface", `${font}, "Microsoft JhengHei", "Noto Sans TC"`);
+  const known = typeof locale === "string" && /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/.test(locale) && !translated;
+  doc.body.style.setProperty("-webkit-locale", known ? `"${locale}"` : "");
+}
+
+/** What a card's header says of it: its type and, on the map of a picture book, that the book leaves it out (the card is faded too). */
+export function headTags(
+  card: HTMLElement,
+  header: HTMLElement,
+  make: Make,
+  ui: ShareViewerUi,
+  item: ShareNodePayload,
+  kind: ViewerKind | undefined
+): void {
+  if (kind) header.append(kindTag(make, ui, item, kind));
+  if (typeof item.outOfBook !== "string" || !item.outOfBook) return;
+  card.classList.add("vam-book-out");
+  const tag = make("span", "vam-book-leftout", item.outOfBook);
+  tag.title = item.outOfBook;
+  header.append(tag);
 }

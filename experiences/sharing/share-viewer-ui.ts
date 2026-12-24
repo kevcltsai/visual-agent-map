@@ -74,6 +74,14 @@ export interface ShareViewerUi {
   anchorNamed: string;
   /** Accessible name of an anchor without a note. */
   anchorUnnamed: string;
+  /** What an anchor links to; `{0}` is the number of cards. */
+  anchorLinks: string;
+  /** Follows `anchorLinks`: what a click does. */
+  anchorClickToHide: string;
+  /** An anchor whose cards are hidden; `{0}` is how many. */
+  anchorTopicsHidden: string;
+  /** The button that shows the cards a picture's anchors hide; `{0}` is how many. */
+  anchorShowAll: string;
   /** The name of each topic marker, read by screen readers instead of the symbol. */
   markerNames: Record<TopicMarker, string>;
   /** Accessible-name part of a topic that has a colour; `{0}` is the colour name (ticket 37). */
@@ -203,6 +211,10 @@ export const SHARE_VIEWER_UI_DEFAULT: Readonly<ShareViewerUi> = {
   annotatedAnchors: "{0} anchors",
   anchorNamed: "Anchor: {0}",
   anchorUnnamed: "Anchor (no note)",
+  anchorLinks: "Linked to {0} card(s)",
+  anchorClickToHide: " · click to hide them",
+  anchorTopicsHidden: "{0} card(s) hidden · click to show",
+  anchorShowAll: "Show all ({0} hidden)",
   markerNames: {
     done: "Done",
     warning: "Warning",

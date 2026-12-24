@@ -10,8 +10,8 @@ import {
   walkDescendants,
   type MapNode
 } from "../../../map-graph";
-import { arrangeMap, cardsOverlapAny, medianHeight, type LayoutKind } from "../../../map-layout";
-import { arrangeMapWithRings, ringImagesInTheWay, ringOutwardDirections, ringTreeIds } from "../../../map-layout-text";
+import { arrangeMap, medianHeight, type LayoutKind } from "../../../map-layout";
+import { arrangeMapWithRings, ringOutwardDirections, ringTreeIds } from "../../../map-layout-text";
 import { isBranchDirection } from "../../../layouts/compose";
 import { withTextParents } from "../../../map-graph";
 import { boundaryBounds, type AnnotatedImageItem, type CanvasItem, type TextItem } from "../../visual-map/canvas-items";
@@ -50,14 +50,16 @@ import { pickShareLanguage, shareLanguageKey, shareReadKey } from "./language";
 import { buildCover, placeCardCover, removeCardCover } from "./cover-dom";
 import { readLayout, readRefs, readSummaries, readTexts } from "./text-data";
 import { takePlaces, type Spot } from "./take-places";
-import { createTones, nearestMiddle } from "./tones";
+import { createAnchors } from "./anchors";
+import { cardInView, createTones, nearestMiddle } from "./tones";
 import { readCover, readImages, type ViewerCover, type ViewerImage } from "./image-data";
+import { carryFolded, drawnCovered, placesWhole, pushRevealed, rememberPlaces, withCover } from "./fold";
 import { createHoverPreview } from "./hover-preview";
 import { ICONS } from "./icons";
 import { createLegend } from "./legend";
 import { lightRelations, partLineData, startHead, type DrawnRelation } from "./map-lines";
-import { firstIn, holdHeights, kindTag, markTrust, openPosition, treeAreaShapes } from "./map-look";
-import { readJson, readUiExtras, uiFrom } from "./ui-text";
+import { firstIn, headTags, holdHeights, markTrust, openPosition, speak, treeAreaShapes } from "./map-look";
+import { fill, readJson, readUiExtras, uiFrom } from "./ui-text";
 import { createScaleControl } from "./scale-control";
 import { arrowPolygons, readFrames, readRelations, relationRows, type ViewerRelationKind } from "./relation-data";
 import {
@@ -84,8 +86,6 @@ const PANEL_MIN = 240;
 const ZOOM_MIN = 0.25;
 const ZOOM_MAX = 2;
 const DRAG_THRESHOLD = 4;
-
-const fill = (template: string, value: string | number): string => template.replace("{0}", String(value));
 
 const isText = (value: unknown): value is string => typeof value === "string" && value.trim() !== "";
 
@@ -223,10 +223,8 @@ export function startViewer(doc: Document): void {
   // An original whose language is unknown has no name: the menu says "Original" and the notice names no source.
   const originalUnknown = multilingual && original === UNKNOWN_ORIGINAL;
   const isTranslated = (): boolean => multilingual && language !== original;
-  if (multilingual) {
-    ui = uiOf(language);
-    doc.documentElement.lang = language;
-  }
+  if (multilingual) ui = uiOf(language);
+  speak(doc, multilingual ? language : doc.documentElement.lang, data.viewport, isTranslated());
   type Shown = Pick<ShareNodePayload, "title" | "summary" | "detailHtml" | "previewHtml"> & {
     /** A compact translation (D-2026-10-122): the note is rebuilt from `detailHtml`, the original, with it. */
     compact?: ShareNodeTranslation;
@@ -414,6 +412,23 @@ export function startViewer(doc: Document): void {
     allowed: () => !isTranslated(),
     changed: root => showTone(root)
   });
+  const anchors = createAnchors({
+    doc,
+    nodes,
+    images,
+    items: () => imageItems(),
+    ui: () => ui,
+    changed: () => {
+      const shown = new Set(cards.keys());
+      renderCards();
+      labelImages();
+      // Cards may have been arranged or got other texts meanwhile: a card that comes back pushes on what it covers, as at an unfold.
+      revealed = new Set([...cards.keys()].filter(id => !shown.has(id)));
+      if (revealed.size && (arranged || tones.any())) arrange();
+      drawEdges();
+    },
+    pointed: () => syncRelations()
+  });
   const textLayer = make("div", "vam-text-nodes");
   const refLayer = make("div", "vam-knowledge-refs");
   if (frames.length) {
@@ -492,6 +507,7 @@ export function startViewer(doc: Document): void {
       }
     };
     for (const root of nodes) if (!root.parentId) walk(root, root.collapsed);
+    for (const id of anchors.topics()) hidden.add(id);
     return hidden;
   };
   const depthOf = (node: MapNode): number => {
@@ -857,7 +873,7 @@ export function startViewer(doc: Document): void {
   /** The relation lines as last drawn. */
   let relationEls: DrawnRelation[] = [];
   const syncRelations = (): void =>
-    lightRelations(relationEls, imageEls, selected, hovered, id => rootImages.get(id)?.id);
+    lightRelations(relationEls, imageEls, selected, hovered, anchors.at(), id => rootImages.get(id)?.id);
   /** One semantic line: the stroke in the kind's pattern, an arrowhead unless "related", a canvas-coloured gap for "derives from", and its name. */
   function drawRelationShape(
     d: string,
@@ -1128,12 +1144,12 @@ export function startViewer(doc: Document): void {
       if (color) labelParts.push(fill(ui.colorLabel, ui.colorNames[color]));
       if (kind) labelParts.push(fill(ui.kindLabel, ui.kindNames[kind]));
       // The card itself shows no such mark, as in the map; a screen reader is told.
-      labelParts.push(...[item.status !== "completed" ? ui.toResearch : "", unsourced].filter(Boolean));
+      labelParts.push(...[item.status !== "completed" && ui.toResearch, unsourced, item.outOfBook].filter(isText));
       card.setAttribute("aria-label", labelParts.join(separator));
       if (count) card.setAttribute("aria-expanded", String(!node.collapsed));
       const header = make("div", "vam-node-header");
       card.append(header);
-      if (kind) header.append(kindTag(make, ui, item, kind));
+      headTags(card, header, make, ui, item, kind);
       if (markers.length) header.append(markerRow(markers, "vam-card-markers vam-hypothesis-tag"));
       const cardTools = make("div", "vam-node-tools");
       card.append(cardTools);
@@ -1157,6 +1173,7 @@ export function startViewer(doc: Document): void {
         // The bar shows one line: the title, the state and the number of anchors the old bar showed.
         const anchorCount = make("span", "vam-annotated-count", fill(ui.annotatedAnchors, rootImage.anchors.length));
         card.append(anchorCount);
+        anchors.showAll(card, rootImage);
       } else if (typeof shown.summary === "string" && shown.summary.trim()) {
         card.append((summaryEl = make("p", "vam-card-summary", cardSummary(shown.summary))));
       }
@@ -1227,45 +1244,27 @@ export function startViewer(doc: Document): void {
       holdOverview();
       markClipped();
       // Once the reader has folded or unfolded, covers sized after it can overlap what was just arranged: the map's settle pass, once per frame.
-      // Opening a file never gets here with a change (it keeps the saved places).
       if ((arranged || tones.any()) && needsSecondPass()) {
         // Keep the reader's place: the selected card, else the one last folded or unfolded, stays where it is on screen.
-        const anchorId = selected ?? lastActed;
-        const anchor = anchorId ? cards.get(anchorId) : undefined;
+        const anchor = cards.get(selected ?? lastActed ?? "");
         const before = anchor?.getBoundingClientRect();
+        if (revealed) revealed = withCover(cards);
         arrange();
-        if (anchor && before) {
-          const rect = anchor.getBoundingClientRect();
-          view = { ...view, x: view.x + before.left - rect.left, y: view.y + before.top - rect.top };
-          transform();
-        }
+        holdAt(anchor, before);
       }
       drawEdges();
       if (!viewTouched && selected === null && !pointers.size) settleView();
     });
   }
   let coverRefit: number | null = null;
-  /** The card the reader last folded or unfolded by itself (a whole-map level action clears it). */
-  let lastActed: string | null = null;
+  let lastActed: string | null = null; // the card the reader last folded or unfolded by itself (a whole-map level action clears it)
   /** True after the first fold change or Auto layout: until then the saved places are what is drawn. */
   let arranged = false;
   /** The map's one conditional second pass: a card over another card or the centre image needs one more arrangement, with the heights now drawn. */
   function needsSecondPass(): boolean {
-    const drawn = new Set(cards.keys());
-    const cardHeightOf = cardHeights();
-    return (
-      cardsOverlapAny(nodes, drawn, cardHeightOf) ||
-      ringImagesInTheWay(
-        nodes,
-        [...imageItems(), ...textItems()] as CanvasItem[],
-        cardHeightOf,
-        id => textEls.get(id)?.offsetWidth || undefined,
-        {
-          cards: drawn,
-          images: new Set(images.map(image => image.id))
-        }
-      ).size > 0
-    );
+    const widthOf = (id: string): number | undefined => textEls.get(id)?.offsetWidth || undefined;
+    const items = [...imageItems(), ...textItems()] as CanvasItem[];
+    return drawnCovered(nodes, items, new Set(cards.keys()), cardHeights(), widthOf);
   }
   /** Marks the fixed-height cards whose content does not fit, so the fade and the ellipsis show (read after layout, not at render). */
   function markClipped(): void {
@@ -1307,26 +1306,7 @@ export function startViewer(doc: Document): void {
         img.src = image.src;
         el.append(img);
       }
-      for (const anchor of image.anchors) {
-        const dot = make("button", anchor.linked ? "vam-anchor is-linked" : "vam-anchor");
-        dot.type = "button";
-        dot.dataset.anchorId = anchor.id;
-        // Only numbers reach the style: the position was clamped to 0-1 when the file was read.
-        dot.style.left = `${Math.round(anchor.x * 1e6) / 1e4}%`;
-        dot.style.top = `${Math.round(anchor.y * 1e6) / 1e4}%`;
-        if (anchor.note) {
-          const tip = make("span", "vam-anchor-tip");
-          tip.id = `vam-anchor-tip-${image.id}-${anchor.id}`;
-          tip.setAttribute("role", "tooltip");
-          tip.append(make("span", "vam-anchor-tip-note", anchor.note));
-          dot.append(tip);
-          dot.setAttribute("aria-describedby", tip.id);
-        }
-        // A press on an anchor never pans the canvas.
-        dot.addEventListener("pointerdown", event => event.stopPropagation());
-        dot.addEventListener("click", event => event.stopPropagation());
-        el.append(dot);
-      }
+      anchors.render(el, image);
       imageEls.set(image.id, el);
       imageLayer.append(el);
     }
@@ -1358,10 +1338,9 @@ export function startViewer(doc: Document): void {
       set(".vam-annotated-note", image.note);
       set(".vam-annotated-count", fill(ui.annotatedAnchors, image.anchors.length));
       set(".vam-canvas-image-name", imageName(image));
-      for (const dot of Array.from(el.querySelectorAll<HTMLElement>(".vam-anchor"))) {
-        const anchor = image.anchors.find(each => each.id === dot.dataset.anchorId);
-        if (anchor) dot.setAttribute("aria-label", anchor.note ? fill(ui.anchorNamed, anchor.note) : ui.anchorUnnamed);
-      }
+      anchors.label(el, image);
+      const bar = el.querySelector<HTMLElement>(".vam-annotated-bar");
+      if (bar) anchors.showAll(bar, image);
     }
   }
   function placeImages(): void {
@@ -1389,6 +1368,7 @@ export function startViewer(doc: Document): void {
   }
   /** Arranges what is on screen the way the map does after a fold change or "Auto layout": the map's direction and spacing, branch layouts, and rings around pictures. */
   function layout(): void {
+    const before = nodes.map(node => ({ ...node }));
     const widthOf = (id: string): number | undefined => textEls.get(id)?.offsetWidth || undefined;
     const cardHeightOf = cardHeights();
     // A text block that has topics after it takes part as a node (its drawn size), so those topics land after it and clear of it.
@@ -1446,6 +1426,10 @@ export function startViewer(doc: Document): void {
         text.dy = placed.y - parent.y;
       });
     }
+    carryFolded(before, nodes, drawnItems());
+    settleCards();
+  }
+  function settleCards(): void {
     dockRoots();
     for (const id of cards.keys()) place(id);
     placeImages();
@@ -1459,18 +1443,40 @@ export function startViewer(doc: Document): void {
       for (const id of cards.keys()) place(id);
       drawEdges();
     }
-    const items = [
-      ...imageItems(),
-      ...textItems(),
-      ...summaries.map(one => ({ ...one, kind: "summary" }))
-    ] as CanvasItem[];
-    const whole = !tones.any() || (tidied && tones.all());
-    if (whole || !tones.settle(cardHeights(), cards, textEls, summaryLayer, items, ringTreeIds(nodes, items), tidied))
+    const items = drawnItems();
+    if (!tones.any()) return settleFold();
+    if (
+      (tidied && tones.all()) ||
+      !tones.settle(cardHeights(), cards, textEls, summaryLayer, items, ringTreeIds(nodes, items), tidied)
+    )
       return layout();
-    dockRoots();
-    for (const id of cards.keys()) place(id);
-    placeImages();
-    markClipped();
+    settleCards();
+  }
+  const drawnItems = (): CanvasItem[] =>
+    [...imageItems(), ...textItems(), ...summaries.map(one => ({ ...one, kind: "summary" }))] as CanvasItem[];
+  /** The cards the last fold brought back (none when it folded), where a fold moves only what they cover; null: every fold arranges the map. */
+  let revealed: ReadonlySet<string> | null = null;
+  function settleFold(): void {
+    const drawn = { cards, bracketLayer: summaryLayer, view };
+    if (!revealed || !pushRevealed(nodes, drawnItems(), revealed, mapLayout, cardHeights(), drawn)) return layout();
+    settleCards();
+  }
+  /** In a translation: puts the original back where it stood; null once the reader moved or arranged cards there. */
+  let originalPlaces: (() => void) | null = null;
+  /** A translation can be longer than its original: what its cards cover is pushed on, and the original comes back as it was. */
+  function settleLanguage(places = originalPlaces): void {
+    originalPlaces = isTranslated() ? places : null;
+    if (!isTranslated() && places) return;
+    arranged = true;
+    revealed = new Set(cards.keys());
+    if (needsSecondPass()) settleFold();
+  }
+  /** Moves the view so that `card` is where it `was` on the screen. */
+  function holdAt(card: HTMLElement | undefined, was: DOMRect | undefined): void {
+    if (!card || !was) return;
+    const now = card.getBoundingClientRect();
+    view = { ...view, x: view.x + was.left - now.left, y: view.y + was.top - now.top };
+    transform();
   }
   /** Draws a tree in the tab just chosen (or on its original again); the card nearest the middle of the screen stays where it is. */
   function showTone(root: string): void {
@@ -1483,28 +1489,35 @@ export function startViewer(doc: Document): void {
     placeImages();
     drawEdges();
     const kept = stood.find(({ id }) => cards.has(id));
-    if (kept) {
-      const now = cards.get(kept.id)!.getBoundingClientRect();
-      view = { ...view, x: view.x + kept.rect.left - now.left, y: view.y + kept.rect.top - now.top };
-      transform();
-    }
+    if (kept) holdAt(cards.get(kept.id), kept.rect);
     if (selected !== null && tree.includes(selected) && !inspector.hidden) select(selected);
   }
   /** "Auto layout" was pressed while a tab shows: the whole arrangement is made for its texts. */
   let tidied = false;
   /** Rebuilds the cards after a fold change, keeping the card the user acted on where it was on screen. */
-  function relayout(focusId?: string, focusButton = false): void {
+  function relayout(focusId?: string, focusButton = false, whole = false): void {
     const before = focusId ? cards.get(focusId)?.getBoundingClientRect() : undefined;
     arranged = true;
+    originalPlaces = null;
     lastActed = focusId ?? null;
-    // A fold change or level is the reader's doing: a cover that loads later must not fit the view away from it.
-    viewTouched = true;
+    viewTouched = true; // the reader's doing: a cover that loads later must not fit the view away from it
+    const inPlace = data?.viewport?.foldsInPlace === true && !whole && !placesWhole(mapLayout) && !isTranslated();
+    const shown = new Set(cards.keys());
+    revealed = null;
+    const again = (): boolean => !revealed && (data?.viewport?.foldsInPlace === true || needsSecondPass());
+    const reveal = (): void => {
+      if (!inPlace) return;
+      renderCards();
+      revealed = new Set([...cards.keys()].filter(id => !shown.has(id)));
+    };
     // The map arranges first and draws after (toggleCollapsed -> arrangeAll), so new cards are laid out with the median height.
     tones.followFolds(renderCards, () => {
-      layout();
+      reveal();
+      settleFold();
       renderCards();
-      if (needsSecondPass()) layout();
+      if (again()) layout();
     });
+    if (!tones.any()) reveal();
     const blocksBefore = [...textEls.keys()].sort().join("\n");
     arrange();
     renderCards();
@@ -1513,16 +1526,12 @@ export function startViewer(doc: Document): void {
     for (const id of cards.keys()) place(id);
     placeImages();
     markClipped();
-    // The map's one conditional second pass, with the heights now drawn.
-    if (tones.any() || needsSecondPass()) arrange();
+    // The map's second pass, with the heights now drawn (a folded card is taller: it shows its count).
+    if (tones.any() || again()) arrange();
     drawEdges();
     const after = focusId ? cards.get(focusId) : undefined;
     if (after) {
-      if (before) {
-        const rect = after.getBoundingClientRect();
-        view = { ...view, x: view.x + before.left - rect.left, y: view.y + before.top - rect.top };
-        transform();
-      }
+      holdAt(after, before);
       // The card first: its buttons only show, and only then take the focus, while the focus is in it.
       after.focus({ preventScroll: true });
       if (focusButton) after.querySelector<HTMLElement>(".vam-collapse-button")?.focus({ preventScroll: true });
@@ -1595,6 +1604,7 @@ export function startViewer(doc: Document): void {
       card.removeEventListener("pointercancel", up);
       card.classList.remove("is-dragging");
       if (dragging) {
+        originalPlaces = null;
         tones.moved(
           [node.id, ...followers.map(one => one.node.id)],
           pictures.map(one => one.image) as unknown as Spot[]
@@ -1721,17 +1731,7 @@ export function startViewer(doc: Document): void {
     preview.close();
     const targetId = href.slice("#vam-node-".length);
     if (!byId.has(targetId) || !info.has(targetId)) return;
-    if (!cards.has(targetId)) {
-      for (
-        let parent = byId.get(targetId)?.parentId, guard = 0;
-        parent && guard++ <= nodes.length;
-        parent = byId.get(parent)?.parentId ?? null
-      ) {
-        const ancestor = byId.get(parent);
-        if (ancestor?.collapsed) ancestor.collapsed = false;
-      }
-      relayout(targetId);
-    }
+    if (!cards.has(targetId) && openAncestors(targetId)) relayout(targetId);
     select(targetId);
     center(targetId);
   });
@@ -1798,17 +1798,7 @@ export function startViewer(doc: Document): void {
         const otherId = row.otherId;
         if (otherId)
           button(item, row.text, undefined, () => {
-            if (!cards.has(otherId)) {
-              for (
-                let parent = byId.get(otherId)?.parentId, guard = 0;
-                parent && guard++ <= nodes.length;
-                parent = byId.get(parent)?.parentId ?? null
-              ) {
-                const ancestor = byId.get(parent);
-                if (ancestor?.collapsed) ancestor.collapsed = false;
-              }
-              relayout(otherId);
-            }
+            if (!cards.has(otherId) && openAncestors(otherId)) relayout(otherId);
             select(otherId);
             center(otherId);
           });
@@ -1824,10 +1814,7 @@ export function startViewer(doc: Document): void {
       list.append(make("strong", undefined, ui.subtopics));
       for (const kid of kids)
         button(list, String(textOf(info.get(kid.id)!).title ?? ""), undefined, () => {
-          if (node.collapsed) {
-            node.collapsed = false;
-            relayout(node.id);
-          }
+          if (!cards.has(kid.id) && openAncestors(kid.id)) relayout(node.id);
           select(kid.id);
           center(kid.id);
         });
@@ -1846,7 +1833,7 @@ export function startViewer(doc: Document): void {
   // ---- layout menu
   const collapseTo = (levels: number | null): void => {
     applyCollapseLevel(nodes, levels);
-    relayout();
+    relayout(undefined, false, true);
     settleView = fit;
     fit();
     // "Show all" is meant to last until the reader moves the view themselves: a cover that loads later fits again.
@@ -1870,6 +1857,7 @@ export function startViewer(doc: Document): void {
         run: () => {
           arranged = true;
           tidied = tones.any();
+          originalPlaces = revealed = null;
           arrange();
           drawEdges();
         }
@@ -1981,18 +1969,22 @@ export function startViewer(doc: Document): void {
   /** Switches the whole page to `code`: cards, side panel, title, interface text and `<html lang>`. */
   function switchLanguage(code: string): void {
     if (code === language || !languages.includes(code)) return;
+    const fromOriginal = !isTranslated();
+    const held = cardInView(viewport, selected, cards);
     language = code;
     ui = uiOf(code);
     if (languageStorageKey) storageSet(languageStorageKey, code);
-    doc.documentElement.lang = code;
+    speak(doc, code, data?.viewport, isTranslated());
     const scroll = inspector.scrollTop;
-    if (isTranslated() && tones.any()) {
-      tones.clear();
-      placeImages();
-    }
+    if (isTranslated() && tones.any()) tones.clear();
+    if (fromOriginal) originalPlaces = rememberPlaces(nodes, texts, images);
+    else originalPlaces?.();
+    placeImages();
     applyText();
     reading?.render();
     renderCards();
+    settleLanguage();
+    holdAt(cards.get(held?.id), held?.rect);
     drawEdges();
     buildOutline();
     if (selected !== null && byId.has(selected) && !inspector.hidden) {
@@ -2146,19 +2138,7 @@ export function startViewer(doc: Document): void {
     setMapHidden(false);
     const node = byId.get(id);
     if (node) {
-      let reopened = false;
-      for (
-        let parent = node.parentId, guard = 0;
-        parent && guard++ <= nodes.length;
-        parent = byId.get(parent)?.parentId ?? null
-      ) {
-        const ancestor = byId.get(parent);
-        if (ancestor?.collapsed) {
-          ancestor.collapsed = false;
-          reopened = true;
-        }
-      }
-      if (reopened) relayout();
+      if (openAncestors(id)) relayout();
       readingId = id;
       markReading();
       center(id);
@@ -2231,19 +2211,22 @@ export function startViewer(doc: Document): void {
       card.setAttribute("aria-selected", String(key === selected));
     }
   }
+  /** Unfolds every card above `id`; true when one was folded. */
+  function openAncestors(id: string): boolean {
+    let reopened = false;
+    anchors.reveal(id);
+    for (let above = byId.get(id)?.parentId, guard = 0; above && guard++ <= nodes.length;) {
+      const ancestor = byId.get(above);
+      if (ancestor?.collapsed) reopened = !(ancestor.collapsed = false);
+      above = ancestor?.parentId;
+    }
+    return reopened;
+  }
   /** A click on an outline topic: open the folded ancestors, bring the card to the middle, select and focus it. */
   function goTo(id: string): void {
     const node = byId.get(id);
     if (!node) return;
-    let reopened = false;
-    let guard = 0;
-    for (let parent = node.parentId; parent && guard++ <= nodes.length; parent = byId.get(parent)?.parentId ?? null) {
-      const ancestor = byId.get(parent);
-      if (ancestor?.collapsed) {
-        ancestor.collapsed = false;
-        reopened = true;
-      }
-    }
+    const reopened = openAncestors(id);
     selected = id;
     if (reopened) relayout();
     center(id);
@@ -2419,6 +2402,7 @@ export function startViewer(doc: Document): void {
   renderImages();
   renderCards();
   if (tones.any()) arrange();
+  if (isTranslated()) settleLanguage(rememberPlaces(nodes, texts, images));
   drawEdges();
   openView();
   applyPhoneChrome();

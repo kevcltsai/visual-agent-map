@@ -101,7 +101,57 @@
       "why": "book",
       "note": "Starting, writing and reading a picture book; its own file has its own check.",
       "names": [
-        "vam-book-*"
+        "vam-book-abandon-*",
+        "vam-book-add-*",
+        "vam-book-ai-counts",
+        "vam-book-applied",
+        "vam-book-applied-*",
+        "vam-book-apply-*",
+        "vam-book-bar",
+        "vam-book-bar-*",
+        "vam-book-button",
+        "vam-book-elapsed",
+        "vam-book-foot",
+        "vam-book-kind",
+        "vam-book-kind-*",
+        "vam-book-left-hint",
+        "vam-book-legend",
+        "vam-book-legend-*",
+        "vam-book-length",
+        "vam-book-length-*",
+        "vam-book-light",
+        "vam-book-light-*",
+        "vam-book-lights",
+        "vam-book-link",
+        "vam-book-menu-note",
+        "vam-book-note-*",
+        "vam-book-now",
+        "vam-book-now-*",
+        "vam-book-one",
+        "vam-book-one-*",
+        "vam-book-page",
+        "vam-book-plan",
+        "vam-book-plan-*",
+        "vam-book-points",
+        "vam-book-reader",
+        "vam-book-reader-*",
+        "vam-book-role",
+        "vam-book-say",
+        "vam-book-say-*",
+        "vam-book-seg",
+        "vam-book-settings-*",
+        "vam-book-stage",
+        "vam-book-stage-*",
+        "vam-book-stages",
+        "vam-book-start-*",
+        "vam-book-state",
+        "vam-book-stop",
+        "vam-book-structure",
+        "vam-book-structure-*",
+        "vam-book-summary-prefix",
+        "vam-book-track",
+        "vam-book-unfinished",
+        "vam-book-unfinished-*"
       ]
     },
     {
@@ -665,22 +715,6 @@
         "is-next",
         "is-reading-card",
         "is-down"
-      ]
-    },
-    {
-      "what": "Clicking a point of a picture to hide its topics, and the button that shows them again.",
-      "who": "Leon",
-      "names": [
-        "is-topics-hidden",
-        "vam-anchor-tip-links",
-        "vam-annotated-showall"
-      ]
-    },
-    {
-      "what": "The faded look of a card that a finished picture book leaves out, on the map of that book.",
-      "who": "Leon",
-      "names": [
-        "vam-book-out"
       ]
     }
   ],

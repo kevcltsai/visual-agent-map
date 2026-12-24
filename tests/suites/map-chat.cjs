@@ -1926,7 +1926,7 @@ integrationTest('map chat: keys inside the chat field are not taken by the view 
 
 test('map chat: render() detaches the panel before it clears the page and mounts it into the new overlay', () => {
   const source = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
-  const render = source.slice(source.indexOf('  render(): void {'), source.indexOf('  /** `shownNode` may be a display copy'));
+  const render = source.slice(source.indexOf('  render(step = false): void {'), source.indexOf('  /** `shownNode` may be a display copy'));
   const order = ['this.chatWindow.detachMapChat()', 'this.contentEl.empty()', 'this.mountMapChat(workspace, overlay)', 'restoreChatFocus()'].map(part => render.indexOf(part));
   assert.ok(order.every(at => at > 0), `render() mentions all four: ${order}`);
   eq([...order].sort((a, b) => a - b), order, 'in that order');
@@ -4246,7 +4246,7 @@ test('B1 ui: the stylesheet takes colours and sizes from Obsidian variables only
 });
 
 test('B1 ui: render() builds the workspace as the chat window, the canvas (viewport + overlay), and the selection bar lives in the canvas', () => {
-  const source = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8'); const render = source.slice(source.indexOf('  render(): void {'), source.indexOf('  /** `shownNode` may be a display copy'));
+  const source = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8'); const render = source.slice(source.indexOf('  render(step = false): void {'), source.indexOf('  /** `shownNode` may be a display copy'));
   assert.match(render, /const canvas = workspace\.createDiv\("vam-canvas"\)/); assert.match(render, /this\.mapCanvas\.viewportEl = canvas\.createDiv\("vam-viewport"\)/); assert.match(render, /const overlay = canvas\.createDiv\("vam-canvas-overlay"\)/);
   assert.match(render, /this\.selectionBar\.renderSelectionBar\(canvas\)/);
 });

@@ -304,6 +304,8 @@ export interface ShareCanvas {
   /** The fonts the map was drawn in, first choice first, and the language its browser picks glyphs and breaks lines for: another list wraps other lines. */
   font?: string;
   locale?: string;
+  /** The map is not tidied at a fold: folding moves no card, unfolding only what the revealed cards cover. Absent in older files: every fold arranges the whole map. */
+  foldsInPlace?: true;
 }
 export interface SharePayload {
   format: typeof SHARE_FORMAT;

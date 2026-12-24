@@ -7,11 +7,11 @@ import { pushAffected } from "../../../layouts/push";
 import type { CanvasItem } from "../../visual-map/canvas-items";
 import { imageRootBar, imageRootIndex } from "../../visual-map/image-root";
 import { openForKeyboard, placeColumns, stepOf } from "../../visual-map/plain-tab-column";
-import { pushHintsFor } from "../../visual-map/push-hints";
 import { arrangeTabTrees } from "../../visual-map/tab-trees";
 import type { Zone, ZoneTree } from "../../visual-map/tree-zones";
 import type { ShareNodePayload, ShareTonePayload } from "../share-format";
 import type { ShareViewerUi } from "../share-viewer-ui";
+import { drawnHints } from "./fold";
 import type { Make } from "./legend";
 import { takePlaces, type Spot } from "./take-places";
 
@@ -241,10 +241,7 @@ export function createTones(value: unknown, trees: readonly ZoneTree[], host: To
       tidied: boolean
     ): boolean {
       const grown = new Set([...cards.keys()].filter(id => holds(id) && !fixed.has(id)));
-      const brackets = new Map<string, HTMLElement>();
-      for (const el of Array.from(bracketLayer.querySelectorAll<HTMLElement>(".vam-summary")))
-        brackets.set(el.dataset.id ?? "", el);
-      const hintsNow = () => pushHintsFor({ nodes, canvasItems: items, viewport: host.view() }, cards, brackets);
+      const hintsNow = () => drawnHints(nodes, items, { cards, bracketLayer, view: host.view() });
       if (tidied) {
         const roots = imageRootIndex(items, nodes);
         const widthOf = (id: string): number | undefined => textEls.get(id)?.offsetWidth || undefined;

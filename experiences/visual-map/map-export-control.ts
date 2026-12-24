@@ -394,6 +394,7 @@ export class MapExport {
             canvas: {
               font: getComputedStyle(canvas).fontFamily,
               locale: canvas.ownerDocument.documentElement.lang,
+              ...(this.plugin.settings.autoTidyOnFold ? {} : { foldsInPlace: true as const }),
               // 逐層看 places the cards elsewhere: where the screen stood says nothing about the file's cards.
               ...(canvas.classList.contains("has-levels")
                 ? {}

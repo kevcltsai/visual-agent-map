@@ -234,6 +234,25 @@ test('card tree prompt: the rule, the outline (standard and deep only) and the b
   assert.equal('outline' in schemas.taskResponseShape({ ...ctx, mapTree: undefined }, 'en').schema.properties, false);
 });
 
+test('near cards: subtopics, parent and siblings with their summary, never the card itself or a far card, and never over the limit', () => {
+  const node = (id, parentId, summary) => ({ id, parentId, title: `T-${id}`, summary, researched: true });
+  const nodes = [node('r', null, 'top'), node('a', 'r', 'own words'), node('b', 'r', 'sibling'), node('c', 'a', 'chilling:\n evidence differs'), node('d', 'c', 'far'), node('e', 'a', ' ')];
+  assert.equal(M.buildCardTree(nodes, 'a').near, '- T-c: chilling: evidence differs\n- T-r: top\n- T-b: sibling');
+  assert.equal('near' in M.buildCardTree(nodes.map(n => ({ ...n, summary: '' })), 'a'), false);
+  const many = [node('r', null, 'top'), ...Array.from({ length: 60 }, (_, i) => node(`s${i}`, 'r', 'x'.repeat(300)))];
+  const { near } = M.buildCardTree(many, 's30');
+  assert.ok(near.length <= 1000 && near.startsWith('- T-r: top\n- T-s29: '), near);
+});
+
+test('near cards: the prompt has them only for a research that opens pages, and they count against the budget', () => {
+  const ctx = { title: 'T', summary: '', rules: '', detail: '', task: 'x', ancestors: '', mode: 'task', researchMode: 'research', researchDepth: 'normal', mapTree: '- [n1] R', nearCards: '- C: evidence differs' };
+  const has = (context, language = 'zh-TW') => M.assembleTaskPrompt(M.selectionFromContext(context, language), 'research', context, language).text.includes('evidence differs');
+  assert.ok(has(ctx) && has(ctx, 'en'));
+  for (const other of [{ researchDepth: 'fast' }, { researchMode: 'local' }, { mode: 'synthesize' }, { countRepair: true }]) assert.equal(has({ ...ctx, ...other }), false, JSON.stringify(other));
+  const gateway = loadSource('export { requestBudget } from "./core/source-gateway";');
+  assert.ok(gateway.requestBudget({ nearCards: 'm'.repeat(4000) }) < gateway.requestBudget({}));
+});
+
 test('card tree: the tree counts against the request budget of the source gateway', () => {
   const gateway = loadSource('export { requestBudget } from "./core/source-gateway";');
   assert.ok(gateway.requestBudget({ mapTree: 'm'.repeat(4000) }) < gateway.requestBudget({}));

@@ -1278,7 +1278,21 @@ export class LevelView {
       if (chip.textContent !== from.textContent) chip.textContent = from.textContent;
       chip.title = from.textContent ?? "";
     }
+    if (head) this.paintStop(head);
   }
+
+  /** The button that stops the run stands on the card behind, out of reach: the one here presses it. */
+  private paintStop(head: HTMLElement): void {
+    const stopOf = (): HTMLElement | null | undefined =>
+      this.at ? this.host.mapCanvas().cardEls.get(this.at)?.querySelector(".vam-node-header > .vam-node-stop") : null;
+    const label = stopOf()?.textContent;
+    const here = head.querySelector<HTMLElement>(":scope > .vam-read-stop");
+    if (!label) return void here?.remove();
+    const stop = here ?? head.createEl("button", { cls: "vam-read-stop", attr: { type: "button" } });
+    if (!here) stop.addEventListener("click", () => stopOf()?.click());
+    if (stop.textContent !== label) stop.textContent = label;
+  }
+
   /** The cards behind are refreshed one by one (a research, an edit): this view follows them. */
   private watchFor(stage: HTMLElement, viewport: HTMLElement): void {
     const view = stage.ownerDocument?.defaultView;

@@ -1652,8 +1652,9 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 .markdown-source-view.mod-cm6 .vam-editor-scope .is-unresolved .cm-underline { text-decoration: none; border-bottom: 1px dashed currentcolor; }
 .markdown-rendered a.vam-link-scope.footnote-backref { color: var(--text-muted); }
 .markdown-rendered a.vam-link-scope.footnote-backref:hover { color: var(--text-normal); }
-/* One way back per source: a source cited ten times had ten arrows in a row. */
-.markdown-rendered a.vam-link-scope.footnote-backref ~ a.footnote-backref { display: none; }
+/* One way back per source: a source cited ten times had ten arrows in a row. No container in front: the level view and the
+   hover card draw a note outside .markdown-rendered. */
+a.vam-link-scope.footnote-backref ~ a.footnote-backref { display: none; }
 /* Research progress: stage + seconds on the card, and the unsaved answer preview in the hover card. */
 .vam-research-stage { display: inline-block; max-width: 16em; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
 .vam-research-step { font-weight: var(--font-semibold); margin-inline-end: 0.4em; }

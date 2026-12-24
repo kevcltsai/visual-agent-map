@@ -5,9 +5,9 @@ import { test } from 'node:test';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import vm from 'node:vm';
-import { canonicalVault, restorePreviousInstall, prepareTestVault, updateCurrentTestVault, verifyTestVault, sameRepoCleanCandidate, assertContainsOriginMain, root, main, sourceFingerprint, assertSourceUnchanged, prepareObsidianProfile, ensureSessionProfile, selectObsidianRuntime, sessionVault, sessionVaultPrefix, ownerVaultPath, focusAction, whichInstalled, runHarnessCli, greenInstallRun, prepareSessionCandidate, assertBuildMatchesManifest, verificationSatisfies, assertSessionOwner, withSessionLock, sessionDisableExpression, reloadSessionVault, reloadPluginExpression, reloadRunningPlugin, reloadOwnerObsidian, ownerBusyViaCli, ownerHolds, vaultOpenInObsidian, ensureTestApp, testAppBundleId, launchArgs } from '../scripts/test-harness.mjs';
+import { canonicalVault, restorePreviousInstall, prepareTestVault, updateCurrentTestVault, verifyTestVault, sameRepoCleanCandidate, assertMayInstall, root, main, sourceFingerprint, assertSourceUnchanged, prepareObsidianProfile, ensureSessionProfile, selectObsidianRuntime, sessionVault, sessionVaultPrefix, ownerVaultPath, focusAction, whichInstalled, runHarnessCli, greenInstallRun, prepareSessionCandidate, assertBuildMatchesManifest, verificationSatisfies, assertSessionOwner, withSessionLock, sessionDisableExpression, reloadSessionVault, reloadPluginExpression, reloadRunningPlugin, reloadOwnerObsidian, ownerBusyViaCli, ownerHolds, vaultOpenInObsidian, ensureTestApp, testAppBundleId, launchArgs } from '../scripts/test-harness.mjs';
 import { fetchDepsTable, refreshDepsTable } from '../scripts/test-affected.mjs';
 import { typecheckArgs } from '../scripts/build-product.mjs';
 import { viewerCacheEnabled, viewerInputs, viewerCacheKey, viewerCacheHit, readViewerCache, saveViewerCache } from '../scripts/viewer-cache.mjs';
@@ -223,16 +223,41 @@ test('a same-repo worktree behind origin/main, edited, or a different repo is re
 test('--update-current refuses a candidate that does not contain origin/main, after fetching origin', t => {
   const { folder } = environment(t);
   const behind = repoWithWorktree(sub(folder, 'b'), { behind: true });
-  assert.throws(() => assertContainsOriginMain(behind.wt), /does not contain origin\/main.*git fetch origin && git rebase origin\/main/s);
+  assert.throws(() => assertMayInstall(behind.wt), /does not contain origin\/main.*git fetch origin && git rebase origin\/main/s);
   const ahead = repoWithWorktree(sub(folder, 'a'), { ahead: true });
-  assert.doesNotThrow(() => assertContainsOriginMain(ahead.wt));
+  assert.doesNotThrow(() => assertMayInstall(ahead.wt));
   const same = repoWithWorktree(sub(folder, 's'));
-  assert.doesNotThrow(() => assertContainsOriginMain(same.main));
+  assert.doesNotThrow(() => assertMayInstall(same.main));
   // origin moves on without a local fetch: the check must fetch, not trust the stale origin/main ref.
   const stale = repoWithWorktree(sub(folder, 'f')), other = join(folder, 'f', 'other');
   execFileSync('git', ['clone', '-q', join(folder, 'f', 'origin.git'), other]);
   writeFileSync(join(other, 'a.txt'), 'new'); execFileSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-qam', 'new'], { cwd: other }); execFileSync('git', ['push', '-q', 'origin', 'main'], { cwd: other });
-  assert.throws(() => assertContainsOriginMain(stale.wt), /does not contain origin\/main/);
+  assert.throws(() => assertMayInstall(stale.wt), /does not contain origin\/main/);
+});
+
+test('an older commit of main may be installed when it contains the installed one and its full CI is green', t => {
+  const { folder } = environment(t);
+  const g = (cwd, ...a) => execFileSync('git', a, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  const { main, wt } = repoWithWorktree(sub(folder, 'o'), { behind: true });
+  const head = g(wt, 'rev-parse', 'HEAD'), newest = g(main, 'rev-parse', 'HEAD'), green = () => ({ id: '1' }), red = () => null;
+  assert.doesNotThrow(() => assertMayInstall(wt, head, green), 'main moved on while the install waited');
+  assert.equal(sameRepoCleanCandidate(main, wt, head, green), true);
+  assert.throws(() => assertMayInstall(wt, head, red), /no green full CI run/);
+  assert.equal(sameRepoCleanCandidate(main, wt, head, red), false);
+  assert.throws(() => assertMayInstall(wt, newest, green), /is not part of it.*take merged fixes away/, 'the installed commit is newer: this would go back');
+  assert.throws(() => assertMayInstall(wt, null, green), /installed commit is unknown/);
+  writeFileSync(join(wt, 'a.txt'), 'exp'); g(wt, '-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-qam', 'own commit');
+  assert.throws(() => assertMayInstall(wt, head, green), /drop fixes already merged/, 'a branch that is behind main is not a commit of main');
+});
+
+test('a fetch that meets another one at the same moment is tried again', t => {
+  const { folder } = environment(t); const { main, wt } = repoWithWorktree(sub(folder, 'l'));
+  const other = join(folder, 'l', 'other');
+  execFileSync('git', ['clone', '-q', join(folder, 'l', 'origin.git'), other]);
+  writeFileSync(join(other, 'a.txt'), 'new'); execFileSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-qam', 'new'], { cwd: other }); execFileSync('git', ['push', '-q', 'origin', 'main'], { cwd: other });
+  const lock = join(main, '.git/refs/remotes/origin/main.lock');
+  writeFileSync(lock, ''); spawn('sh', ['-c', 'sleep 1; rm "$1"', 'sh', lock], { stdio: 'ignore' });
+  assert.throws(() => assertMayInstall(wt, null, () => null), /does not contain origin\/main/, 'it got as far as the comparison');
 });
 
 test('the refusal names the branch the owning checkout is on', t => {

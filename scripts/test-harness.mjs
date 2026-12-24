@@ -9,7 +9,7 @@ import { focusAction, frontApp, instancePattern } from "./keep-background.mjs";
 import { enterHeavy, keepProfile, refuseLocalFullRun } from "./heavy-lock.mjs";
 export { focusAction };
 import { copyShared, createTestVault, ensureSourceSelectionFixture } from "./create-onboarding-test-vault.mjs";
-import { applyProviderGuard, parseLive, withRecording } from "./provider-guard.mjs";
+import { applyProviderGuard, parseLive, withRecording, withSheet } from "./provider-guard.mjs";
 import { assertOwnerIdle, ownerHoldsExpression, ownerReasons, ownerRunningWork, recordBusyReasons, runningWorkExpression, QUIET_MS, waitOwnerIdle, WAIT_IDLE_TIMEOUT_MS } from "./owner-idle.mjs";
 import { queueOwnerInstall, queuedInstallBlocked } from "./owner-install-queue.mjs";
 import { connectCdp } from "./obsidian-cdp.mjs";
@@ -649,11 +649,11 @@ export function assertSessionGuardable(vault, args, owner = canonicalVault) {
 // `--live=<model>` / `--live=claude:<model>`: the only provider call a harness vault may really make (see scripts/provider-guard.mjs).
 // `--record=<folder>` [`--token-limit=<n>`] records those calls and stops them at a token total (scripts/onboarding-recording.mjs has the steps).
 const optionOf = (args, name) => { const values = args.filter(arg => arg.startsWith(name)); if (values.length > 1) throw new Error(`Give ${name.slice(0, -1)} once.`); return values[0]?.slice(name.length); };
-const liveOf = args => withRecording(liveModelOf(args), optionOf(args, "--record="), optionOf(args, "--token-limit="));
+const liveOf = args => withSheet(withRecording(liveModelOf(args), optionOf(args, "--record="), optionOf(args, "--token-limit=")), optionOf(args, "--sheet="), args.includes("--rehearsal"));
 const liveModelOf = args => { const values = args.filter(arg => arg.startsWith("--live=")); if (values.length > 1) throw new Error("Give --live once."); return values.length ? parseLive(values[0].slice("--live=".length)) : null; };
 
 function sessionMain(args) {
-  for (const arg of args) if (!/^--session=/.test(arg) && !["--stop", "--keep", "--preview", "--full", "--reload"].includes(arg) && !/^--profile=(normal|onboarding|reinstall)$/.test(arg) && !/^--(live|record|token-limit)=/.test(arg) && arg !== "--unguarded") throw new Error(`--session cannot be combined with: ${arg}`);
+  for (const arg of args) if (!/^--session=/.test(arg) && !["--stop", "--keep", "--preview", "--full", "--reload"].includes(arg) && !/^--profile=(normal|onboarding|reinstall)$/.test(arg) && !/^--(live|record|token-limit|sheet)=/.test(arg) && !["--unguarded", "--rehearsal"].includes(arg)) throw new Error(`--session cannot be combined with: ${arg}`);
   if (args.filter(arg => arg.startsWith("--session=")).length !== 1) throw new Error("Exactly one session name is required.");
   assertOnboardingChoice(args);
   if ((args.includes("--preview") && args.includes("--full")) || (args.includes("--stop") && args.some(arg => arg === "--preview" || arg === "--full" || arg === "--reload" || arg.startsWith("--profile=") || /^--(live|record|token-limit)=/.test(arg)))) throw new Error("Conflicting session options.");
@@ -773,13 +773,15 @@ function assertObsidianClosed() {
 // The name "smoke" stays reserved for a session vault: the old AIM smoke profile used this vault path.
 export const smokeVault = process.platform === "darwin" ? "/private/tmp/vam-e2e-smoke" : join(tmpdir(), "vam-e2e-smoke");
 
-export const usage = `Usage: node scripts/test-harness.mjs [--ui | --prepare [--profile=normal|onboarding|reinstall] | --update-current [--queue | --wait-idle | --owner-idle-confirmed] | --session=<name> [--stop [--keep] | --preview | --full] [--reload] [--profile=...] [--live=<model> [--record=<folder> [--token-limit=<n>]]] [--unguarded (onboarding vaults and vaults with no data.json yet)] | --which-installed | --help]
+export const usage = `Usage: node scripts/test-harness.mjs [--ui | --prepare [--profile=normal|onboarding|reinstall] | --update-current [--queue | --wait-idle | --owner-idle-confirmed] | --session=<name> [--stop [--keep] | --preview | --full] [--reload] [--profile=...] [--live=<model> (--sheet=<decision sheet> | --rehearsal) [--record=<folder> [--token-limit=<n>]]] [--unguarded (onboarding vaults and vaults with no data.json yet)] | --which-installed | --help]
   (no option)        build + unit + integration tests only
   --session=<name>   isolated vault /private/tmp/vam-e2e-<name>, background Obsidian driven over CDP (see scripts/obsidian-cdp.mjs, scripts/run-scenario.mjs)
   --stop             session only: close its Obsidian and remove the vault; notes, records and screenshots move to the evidence folder it prints.
                      --keep: stopped only to start it again
   --preview          session only: build and install for inspection; verification NOT RUN, not acceptance
   --full             session only: force build + full unit and integration tests
+  --sheet=<file>     with --live: the decision sheet in vam-ai-team that says what this run will decide; refused while it is incomplete
+  --rehearsal        with --live: a stand-in answers, the real claude cannot be reached; no sheet needed
   --record=<folder>  with --live only: save every real call (outside any repository) and refuse the next one at --token-limit (default 200000)
   --reload           session only: explicitly refresh a running owned idle session; refuses uncertain state
   default session    reuse exact clean pushed-sha full CI artifacts + local vault test, otherwise build + affected tests (full fallback)

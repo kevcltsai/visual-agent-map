@@ -1,6 +1,7 @@
 import { accessSync, chmodSync, constants, copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
 import { homedir } from "node:os";
-import { delimiter, join } from "node:path";
+import { basename, delimiter, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { assertRecordFolder, DEFAULT_TOKEN_LIMIT } from "./provider-record.mjs";
 
@@ -27,6 +28,23 @@ export function withRecording(live, folder, limit) {
   return { ...live, record: { folder: assertRecordFolder(folder), limit: Number(limit ?? DEFAULT_TOKEN_LIMIT) } };
 }
 
+// A run with real AI starts only with a decision sheet that says what the result will decide: the possible causes and what each would show, what failed
+// last time and why. The rules are in one place, scripts/sheet.py beside the sheet's folder in vam-ai-team (its other door is scripts/live-gate.cjs there).
+// `--rehearsal` needs no sheet, because the real claude cannot be reached then.
+export function withSheet(live, sheet, rehearsal, check = runSheetCheck) {
+  if (!live) { if (sheet !== undefined || rehearsal) throw new Error("--sheet and --rehearsal need --live=<model>."); return live; }
+  if (rehearsal) { if (sheet !== undefined) throw new Error("Give --sheet or --rehearsal, not both."); return { ...live, rehearsal: true }; }
+  if (!sheet) throw new Error("--live needs --sheet=<vam-ai-team>/decisions/<name>.md (make one there: python3 scripts/sheet.py new <name> --quote \"...\" --flags 花用量), or --rehearsal when a stand-in answers.");
+  const lacks = check(resolve(sheet));
+  if (lacks) throw new Error(`--live refused, the decision sheet is not ready for a run with real AI:\n${lacks}`);
+  return live;
+}
+
+function runSheetCheck(sheet) {
+  const run = spawnSync("python3", [join(dirname(sheet), "../scripts/sheet.py"), "check", sheet, "--at", "spend"], { encoding: "utf8" });
+  return run.status === 0 ? "" : (run.stdout || run.stderr || String(run.error ?? "the check did not run")).trim();
+}
+
 const guardFolder = join(".ob" + "sidian", "vam-provider-guard");
 
 function findRealClaude(env = process.env) {
@@ -34,6 +52,12 @@ function findRealClaude(env = process.env) {
   const dirs = [...(env.PATH || "").split(delimiter), join(home, ".local/bin"), join(home, ".npm-global/bin"), join(home, ".volta/bin"), "/opt/homebrew/bin", "/usr/local/bin"].filter(Boolean);
   for (const dir of dirs) { const file = join(dir, "claude"); try { accessSync(file, constants.X_OK); if (!dir.endsWith(guardFolder)) return file; } catch { /* next */ } }
   throw new Error("--live: no real claude executable found on PATH or in the usual install folders.");
+}
+
+// In a rehearsal only a `claude` in a folder named standin may answer; without one the path leads nowhere until a test puts its own stand-in there.
+function rehearsalClaude(env) {
+  try { const file = findRealClaude(env); if (basename(dirname(file)) === "standin") return file; } catch { /* no claude at all */ }
+  return "/usr/bin/false";
 }
 
 const quote = value => `'${value.replaceAll("'", "'\\''")}'`;
@@ -48,7 +72,7 @@ esac`,
 };
 
 export function installProviderGuard(configDir, { live = null, env = process.env } = {}) {
-  const real = live ? findRealClaude(env) : null;
+  const real = live ? (live.rehearsal ? rehearsalClaude(env) : findRealClaude(env)) : null;
   const directory = join(configDir, "vam-provider-guard");
   mkdirSync(directory, { recursive: true });
   const log = join(directory, "calls.log");

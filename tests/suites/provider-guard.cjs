@@ -130,6 +130,25 @@ test('the harness accepts --live only where it applies, and --update-current nev
   assert.match(run(['--bogus']).stderr, /Unknown argument/);
 });
 
+test('--live needs a decision sheet that is ready for a run with real AI, or --rehearsal, which cannot reach the real claude', async () => {
+  const { withSheet, installProviderGuard } = await import(pathToFileURL(path.join(root, 'scripts', 'provider-guard.mjs')).href);
+  const live = { provider: 'claude', model: 'sonnet' };
+  assert.throws(() => withSheet(live, undefined, false), /--live needs --sheet=/);
+  assert.throws(() => withSheet(live, 'x.md', false, () => '還有 2 點沒過'), /refused[\s\S]*還有 2 點沒過/);
+  assert.throws(() => withSheet(live, '/nowhere/decisions/x.md', false), /refused/, 'no sheet and no program: refused');
+  assert.equal(withSheet(live, 'x.md', false, () => ''), live);
+  assert.throws(() => withSheet(live, 'x.md', true), /not both/); assert.throws(() => withSheet(null, 'x.md', false), /need --live/);
+  assert.equal(withSheet(null, undefined, false), null);
+  const run = spawnSync(process.execPath, [path.join(root, 'scripts/test-harness.mjs'), '--session=x', '--live=sonnet'], { encoding: 'utf8' });
+  assert.match(run.stderr, /--live needs --sheet=/); assert.notEqual(run.status, 0);
+  const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'vam-sheet-'));
+  try {
+    for (const name of ['bin', 'standin']) { fs.mkdirSync(path.join(dir, name)); fs.writeFileSync(path.join(dir, name, 'claude'), '#!/bin/sh\necho CALLED\n', { mode: 0o755 }); }
+    const call = name => { const guard = installProviderGuard(path.join(dir, `vault-${name}`), { live: withSheet(live, undefined, true), env: { PATH: path.join(dir, name) } }); return spawnSync(guard.claudePath, ['--model', 'sonnet'], { encoding: 'utf8' }).stdout; };
+    assert.equal(call('bin'), '', 'a rehearsal never runs the real claude'); assert.equal(call('standin'), 'CALLED\n');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
 integrationTest('(a) no --live: all three codex paths and claude are blocked; the error names provider and path; nothing real runs', async () => {
   const { createTestVault } = await vaultLib();
   const box = sandbox();

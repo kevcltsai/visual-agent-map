@@ -84,7 +84,7 @@ import {
   type LeakCategory
 } from "./share-leak-scan";
 import { RECORDS_SUBPATH } from "../../core/map-chat-records";
-import { cardLook, hasTreeAreas, shownSummary, type ShownMarks } from "./share-card-look";
+import { cardLook, hasTreeAreas, outOfBook, shownSummary, type ShownMarks } from "./share-card-look";
 import { externalForbiddenPaths, loadExternalSources } from "../visual-map/external-sources";
 import { shareViewerUiFor } from "./share-viewer-text";
 import type { ShareTranslateDiagram, ShareTranslateSource } from "./share-translate-service";
@@ -1310,7 +1310,7 @@ export class ShareExporter {
         title: plainWikilinks(note.title),
         summary: plainWikilinks(shownSummary(note)),
         status: note.status,
-        ...cardLook(note, this.source.unsourced?.get(node.id)),
+        ...cardLook(note, this.source.unsourced?.get(node.id), outOfBook(this.source, node.id)),
         ...(note.links?.length ? { links: note.links } : {})
       };
       const rendered = this.rendered.get(node.id);

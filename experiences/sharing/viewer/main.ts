@@ -58,7 +58,7 @@ import { createHoverPreview } from "./hover-preview";
 import { ICONS } from "./icons";
 import { createLegend } from "./legend";
 import { lightRelations, partLineData, startHead, type DrawnRelation } from "./map-lines";
-import { firstIn, holdHeights, kindTag, markTrust, openPosition, speak, treeAreaShapes } from "./map-look";
+import { firstIn, headTags, holdHeights, markTrust, openPosition, speak, treeAreaShapes } from "./map-look";
 import { fill, readJson, readUiExtras, uiFrom } from "./ui-text";
 import { createScaleControl } from "./scale-control";
 import { arrowPolygons, readFrames, readRelations, relationRows, type ViewerRelationKind } from "./relation-data";
@@ -1144,12 +1144,12 @@ export function startViewer(doc: Document): void {
       if (color) labelParts.push(fill(ui.colorLabel, ui.colorNames[color]));
       if (kind) labelParts.push(fill(ui.kindLabel, ui.kindNames[kind]));
       // The card itself shows no such mark, as in the map; a screen reader is told.
-      labelParts.push(...[item.status !== "completed" ? ui.toResearch : "", unsourced].filter(Boolean));
+      labelParts.push(...[item.status !== "completed" && ui.toResearch, unsourced, item.outOfBook].filter(isText));
       card.setAttribute("aria-label", labelParts.join(separator));
       if (count) card.setAttribute("aria-expanded", String(!node.collapsed));
       const header = make("div", "vam-node-header");
       card.append(header);
-      if (kind) header.append(kindTag(make, ui, item, kind));
+      headTags(card, header, make, ui, item, kind);
       if (markers.length) header.append(markerRow(markers, "vam-card-markers vam-hypothesis-tag"));
       const cardTools = make("div", "vam-node-tools");
       card.append(cardTools);

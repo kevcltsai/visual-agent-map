@@ -1,7 +1,7 @@
 import { plainNotice } from "../../ai/plain-error";
 import type { TopicRunHandle, TopicRunKind, TopicRunPorts } from "./topic-run-ports";
 import { TopicSyntheses, type SelectionSynthesisTask } from "./topic-synthesis";
-import { aiWriteGate } from "../../core/ai-write-gate";
+import { aiWriteRefusal } from "./ai-note-write";
 import { t } from "../../i18n";
 import type { AiResult } from "../../ai/types";
 import { documentsSnapshot } from "../../ai/reference-materials";
@@ -77,12 +77,14 @@ export class SelectionSynthesis {
               throw new Error(t("ui.the_map_or_parent_topic_changed_while_ai_was_running_no_subt"));
             const latest = await options.readSources();
             // The shared AI write gate: changed sources, then Stop pressed while they were re-read; nothing is written.
-            const blocked = aiWriteGate({
-              owned: !options.signal.aborted,
-              version: { read: options.recordedSources(), now: documentsSnapshot(latest.documents) }
-            });
-            if (blocked.includes("stale")) throw changed();
-            if (blocked.includes("owner_changed")) throw aborted();
+            const refused = aiWriteRefusal(
+              {
+                owned: !options.signal.aborted,
+                version: { read: options.recordedSources(), now: documentsSnapshot(latest.documents) }
+              },
+              true
+            );
+            if (refused) throw refused === "stopped" ? aborted() : changed();
             if (options.closed()) throw changed();
             const mark = options.applying();
             await this.host.mutate()(() => options.write(result));

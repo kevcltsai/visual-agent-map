@@ -581,7 +581,7 @@ const shareView = () => {
   const cover = dom.findAll(cardA, i => dom.hasCls(i, 'vam-card-cover'))[0];
   const img = Object.assign(imgs(cardA)[0], { setAttribute(name, value) { this.attrs[name] = value; } });
   const writes = [];
-  Object.assign(view, { map: { version: 1, id: 'm', title: 'M', nodes, canvasItems: items, viewport: { x: 0, y: 0, zoom: 1 } }, path: 'M/Map.md', notes: new Map(), closed: false, plugin: { mutate: async work => { writes.push('queue'); await work(); } } });
+  Object.assign(view, { map: { version: 1, id: 'm', title: 'M', nodes, canvasItems: items, viewport: { x: 0, y: 0, zoom: 1 } }, path: 'M/Map.md', notes: new Map(), closed: false, plugin: { settings: { previewScale: 120 }, mutate: async work => { writes.push('queue'); await work(); } } });
   Object.assign(view.mapCanvas ??= {}, { cardEls: new Map([['a', cardA], ['b', cardB]]) });
   return { view, cardA, cover, img, writes };
 };

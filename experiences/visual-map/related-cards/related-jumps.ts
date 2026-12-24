@@ -2,6 +2,7 @@
  * What 「相關卡片」 does in one map view: which cards offer it, the small window with the list in 「摘要全開」, the jump to a card of
  * another map with its sentence marked, and the way back. The list itself belongs to the plugin (related-cards.ts).
  */
+import { clearPassage, markPassage } from "./passage-mark";
 import { t } from "../../../i18n";
 import type VisualAgentMapPlugin from "../../../main";
 import type { MapNode } from "../../../map-model";
@@ -15,12 +16,20 @@ const COUNT_EVERY_MS = 5000;
 /** Where the user was when they went to another card. */
 interface Stop extends RelatedFor {
   title: string;
+  /** The jump came from the list in its small window, which opens again on the way back. */
+  list?: true;
   /** What was open there; null when no card was open for reading. */
   place: LevelPlace | null;
 }
 /** The map view a card was opened in. */
 export interface JumpTarget {
   relatedJumps: RelatedJumps;
+}
+/** A card of another map, found just now. */
+export interface JumpGoal {
+  card: { mapId: string; mapPath: string; notePath: string };
+  nodeId: string;
+  title: string;
 }
 export interface RelatedJumpsHost {
   session(): MapSession;
@@ -29,11 +38,16 @@ export interface RelatedJumpsHost {
   mapCanvas(): MapCanvas;
   contentEl(): HTMLElement;
   render(): void;
+  /** The card this map was split off from, when it was: the way back while there is no other. */
+  home(): JumpGoal | null;
   /** Opens a card of this or another map; null when it could not (it has said so). */
   openCard(card: { mapId: string; mapPath: string; notePath: string }): Promise<JumpTarget | null>;
 }
 
 export class RelatedJumps {
+  /** The sentence the user came for, on the screen only (passage-mark.ts). */
+  readonly markPassage = markPassage;
+  readonly clearPassage = clearPassage;
   /** The cards to go back to, the last one last; they count while the map that was jumped to is shown. */
   private stops: Stop[] = [];
   private arrivedIn: string | null = null;
@@ -103,18 +117,28 @@ export class RelatedJumps {
     const card = id && this.cardOf(id);
     this.close();
     if (!card) return;
-    const stop: Stop = { ...card, title: this.host.session().notes.get(card.nodeId)?.title ?? "", place };
+    const stop: Stop = { ...card, title: this.host.session().notes.get(card.nodeId)?.title ?? "", place, list: true };
     await this.travel(row.card, [...this.current(), stop], target =>
       target.host.levels().land(row.card.nodeId, row.quote)
     );
+  }
+  /** To a card of another map that this map leads to; `from` is the card here to come back to. */
+  async follow(goal: JumpGoal, from: string): Promise<void> {
+    const place = this.host.levels().place();
+    const card = this.cardOf(from);
+    this.close();
+    const stop: Stop | null = card && { ...card, title: this.host.session().notes.get(from)?.title ?? "", place };
+    await this.travel(goal.card, stop ? [...this.current(), stop] : [], () => undefined);
   }
   /** To the card the last jump started from, as it was left: with its list open, to go on with the next row. */
   async back(): Promise<void> {
     const stops = [...this.current()];
     const stop = stops.pop();
-    if (!stop) return;
+    const home = this.host.home();
+    if (!stop) return home ? this.travel(home.card, [], () => undefined) : undefined;
     await this.travel(stop, stops, target => {
       if (stop.place) return target.host.levels().restore(stop.place);
+      if (!stop.list) return;
       const node = target.host.session().map?.nodes.find(({ id }) => id === stop.nodeId);
       if (node) target.openWindow(node);
     });
@@ -138,7 +162,7 @@ export class RelatedJumps {
     return this.stops;
   }
   backTitle(): string | null {
-    return this.current().at(-1)?.title ?? null;
+    return this.current().at(-1)?.title ?? this.host.home()?.title ?? null;
   }
   drawBack(into: HTMLElement): HTMLElement | null {
     const title = this.backTitle();

@@ -9,6 +9,7 @@ import { type TopicIntegration } from "./topic-integration";
 import { type MapDocument, type MapNode } from "../../map-model";
 import { type Note } from "../../repository";
 import { rereadNote } from "./reread-note";
+import { justDoneOf } from "./just-done";
 import { cardsOverlapAny } from "../../map-layout";
 import { type AiResult, type TaskContext } from "../../ai/types";
 import { type RunStyle } from "../../ai/note-style-store";
@@ -26,6 +27,7 @@ import { CardTaskContext } from "./card-task-context";
 import { StructureReviewControl } from "./structure-review-control";
 import { MapWrite } from "./map-write";
 import { RunAvailability } from "./run-availability";
+import { isCardTaskSentence } from "./chat-card-task";
 import { MapLayout } from "./map-layout";
 import type VisualAgentMapPlugin from "../../main";
 import { sayOnce } from "../../ui/background-run";
@@ -467,6 +469,13 @@ export class ResearchRun {
         ...(plan?.userText ? { planUserText: plan.userText } : {}),
         ...(plan?.figureNames.length ? { planFigureNames: [...plan.figureNames] } : {}),
         ...(book?.request ?? {}),
+        // A picture book's requirements are its own settings; the sentence of the chat's button is not the user's own.
+        ...(!book &&
+        !choices.noOwnRequest &&
+        choices.requirements?.trim() &&
+        !isCardTaskSentence("research", choices.requirements)
+          ? { extraRequest: true as const }
+          : {}),
         task: [
           note.prompt || researchTopicTask(outputLanguage, note.title),
           plan?.carriesRequirements ? "" : choices.requirements
@@ -517,15 +526,21 @@ export class ResearchRun {
           run.accepted?.();
         }
       : run.accepted;
-    const done = noImage
-      ? (...args: Parameters<NonNullable<AgentRun["done"]>>): void => {
-          new Notice(t("ui.research_no_image_done"));
-          run.done?.(...args);
-        }
-      : run.done;
+    const startMapId = this.session.map?.id;
+    // The web was on: a text without anything from it is told once for the whole run, in the list of what is left (never a notice per card).
+    // A chapter of a picture book is written from its cards, and the book checks its own sources.
+    const webMap = !pipeline && request?.switches?.web ? startMapId : undefined;
+    const done =
+      noImage || webMap
+        ? (...args: Parameters<NonNullable<AgentRun["done"]>>): void => {
+            if (noImage) new Notice(t("ui.research_no_image_done"));
+            const { retrievals } = args[0];
+            if (webMap && retrievals !== undefined) justDoneOf(this.plugin).searched(webMap, node.id, retrievals > 0);
+            run.done?.(...args);
+          }
+        : run.done;
     // The cards as the prompt's tree showed them: a proposal's basis (titles, parents) is what the model saw.
     let shown: PlanNode[] = [];
-    const startMapId = this.session.map?.id;
     // The notes of the cards above, shared by the two texts made of them.
     let above: Promise<Note[]> | undefined;
     // The file as the run found it, read before the run marks the card running: undo puts these bytes back.

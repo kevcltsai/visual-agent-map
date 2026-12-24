@@ -1,8 +1,8 @@
 // How tall the cards of 逐層看 are with their words, which only the page itself can say, and the whole map laid out with that.
 import type { MapDocument } from "../../../map-model";
 import type { LayoutKind } from "../../../map-layout";
-import { drawFace, type LevelCard } from "./level-face";
-import { statusOf, type LevelCards } from "./level-cards";
+import { drawFace, statusOf, type LevelCard } from "./level-face";
+import type { CardSource } from "./level-host";
 import type { LevelTree } from "./level-tree";
 import { countBelow } from "./planned-cards";
 import {
@@ -27,8 +27,15 @@ import {
   type Tried
 } from "./flow-layout";
 import { drawNames } from "./reading-flow";
-import { shortName } from "./text-outline";
-import { LEVEL_FOOT, LEVEL_TOP, saidLayout, type Heights, type LevelBox, type WholeLayout } from "./whole-layout";
+import {
+  LEVEL_FOOT,
+  LEVEL_TOP,
+  saidLayout,
+  shortName,
+  type Heights,
+  type LevelBox,
+  type WholeLayout
+} from "./whole-layout";
 
 /** The tabs of a tree (plain-tab-bar.ts) stand right of it. */
 export const BESIDE = 40;
@@ -88,7 +95,7 @@ export class WholeMeasure {
   private heights = new Map<string, number>();
   /** `layer`: where the cards to be measured are drawn for a moment. `two`: the map shows two levels, so nothing is told of what is in a card. */
   constructor(
-    private readonly cards: LevelCards,
+    private readonly cards: CardSource,
     private readonly layer: () => HTMLElement,
     private readonly two: () => boolean = () => false
   ) {}

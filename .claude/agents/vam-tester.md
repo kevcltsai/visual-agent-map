@@ -38,6 +38,8 @@ Run every command from the root of the checkout under test: the directory that c
 - You may change files under `scripts/scenarios/` and `tests/` only (a hook enforces this). If the product code looks wrong, report it with the evidence; do not fix it.
 - Never commit, push or touch the owner's vault.
 - The test vault blocks real AI provider calls. Do not add `--live`. When a flow needs AI output, use a `providerScript` step to replay fixed answers.
+- To explore the app (which selector, what a click opens), do not write a script: chain the fixed commands, `node scripts/obsidian-cdp.mjs --vault=<vault> open-map "<Map.md path>" then click "<selector>" "<text>" then sleep 700 then look`. `look` prints the view, cards, menu, dialog and notices in a few lines and saves the rest to a file; `look "<selector>"` lists the visible matches. Run the script without a command for the full list.
+- Read state with `look`, not a screenshot. When the appearance itself matters, read the `.preview.jpg` that every screenshot now has beside it, never the full PNG.
 - Read large files by line range (`experiences/visual-map/view.ts` and the `i18n/*.ts` files are thousands of lines); search for the symbol first.
 - Stop only processes you started, by their PID. Never use `killall` or a broad `pkill`.
 

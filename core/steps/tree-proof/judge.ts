@@ -108,13 +108,14 @@ export interface FamilyState {
   quote: boolean;
 }
 
-/** One per run. `changedBefore`: the cards the user changed before it. */
-export function proofJudge(mapCards: readonly JudgeMapCard[], changedBefore: ReadonlySet<string>) {
-  const byId = new Map(mapCards.map(card => [card.id, card]));
-  /** The text of each card before the run wrote it, as last read. */
-  const before = new Map(mapCards.map(card => [card.id, { summary: card.summary, detail: card.detail }]));
-  /** The cards whose summary is the user's: a hash says so (its own, or the Detail's: the card changed and the Detail is the AI's), or it only looks so (an older note). */
-  const userSummaries = new Map<string, UserSummary>();
+/** A card as links are followed to it. */
+export type CitableCard = Pick<JudgeMapCard, "id" | "title" | "researched" | "file" | "path">;
+
+/** Which cards of the map a text cites, by a link, a name or a footnote. */
+export function cardCiter(mapCards: readonly CitableCard[]): {
+  citedIn: (text: string, named?: boolean) => string[];
+  notesOf: (note: NoteText) => Record<string, string>;
+} {
   const titleCounts = new Map<string, number>();
   for (const { title } of mapCards) titleCounts.set(title, (titleCounts.get(title) ?? 0) + 1);
   const unique = (title: string): boolean => titleCounts.get(title) === 1;
@@ -143,6 +144,17 @@ export function proofJudge(mapCards: readonly JudgeMapCard[], changedBefore: Rea
         mapCards.find(item => item.id === (bare.length === 1 ? bare[0] : nodeId));
       return card?.researched ? (card.file ?? card.title) : undefined;
     });
+  return { citedIn, notesOf };
+}
+
+/** One per run. `changedBefore`: the cards the user changed before it. */
+export function proofJudge(mapCards: readonly JudgeMapCard[], changedBefore: ReadonlySet<string>) {
+  const byId = new Map(mapCards.map(card => [card.id, card]));
+  /** The text of each card before the run wrote it, as last read. */
+  const before = new Map(mapCards.map(card => [card.id, { summary: card.summary, detail: card.detail }]));
+  /** The cards whose summary is the user's: a hash says so (its own, or the Detail's: the card changed and the Detail is the AI's), or it only looks so (an older note). */
+  const userSummaries = new Map<string, UserSummary>();
+  const { citedIn, notesOf } = cardCiter(mapCards);
 
   /** `members` in family order; `reads` holds the researched ones. */
   function family(

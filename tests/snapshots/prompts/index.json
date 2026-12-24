@@ -421,6 +421,21 @@
       "language": "zh-CN",
       "schema": true
     },
+    "branch-refit.en": {
+      "builder": "core/steps/branch-refit/step.ts refitStep (a moved card with one below it, which is locked)",
+      "language": "en",
+      "schema": true
+    },
+    "branch-refit.zh": {
+      "builder": "core/steps/branch-refit/step.ts refitStep (a moved card with one below it, which is locked)",
+      "language": "zh-TW",
+      "schema": true
+    },
+    "branch-refit.zh-CN": {
+      "builder": "core/steps/branch-refit/step.ts refitStep (a moved card with one below it, which is locked)",
+      "language": "zh-CN",
+      "schema": true
+    },
     "card-rank.en": {
       "builder": "core/card-rank-service.ts buildCardRankPrompt (candidate cards with an injection attempt)",
       "language": "en",
@@ -1813,6 +1828,21 @@
     },
     "service.task-ai-outlined.zh-CN": {
       "builder": "AiTaskService instructions: mode task, AI suggested style, full research (the writer follows the outline of the look-up)",
+      "language": "zh-CN",
+      "schema": true
+    },
+    "service.task-check-answer.en": {
+      "builder": "AiTaskService instructions: mode task, web research, notePreview, with a request of the user beside the topic (check-answer text and the required checkAnswer field)",
+      "language": "en",
+      "schema": true
+    },
+    "service.task-check-answer.zh": {
+      "builder": "AiTaskService instructions: mode task, web research, notePreview, with a request of the user beside the topic (check-answer text and the required checkAnswer field)",
+      "language": "zh-TW",
+      "schema": true
+    },
+    "service.task-check-answer.zh-CN": {
+      "builder": "AiTaskService instructions: mode task, web research, notePreview, with a request of the user beside the topic (check-answer text and the required checkAnswer field)",
       "language": "zh-CN",
       "schema": true
     },

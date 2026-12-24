@@ -88,6 +88,9 @@ export function summaryBase(context: TaskContext): ConclusionBase | undefined {
     ? conclusionBase(context.summary ?? "", (context.updateMode ?? "merge") === "merge" ? context.detail : "")
     : undefined;
 }
+/** A card's own research or integration that carries a request of the user's: the request may be to check the cards. */
+export const checkAnswerWanted = (context: TaskContext): boolean =>
+  context.extraRequest === true && ["task", "synthesize"].includes(context.mode ?? "task") && wantsNotePreview(context);
 /** Only a run with web material can say that it found nothing about a sentence. */
 export const unfoundWanted = (context: TaskContext): boolean => !!context.lookup || context.researchMode !== "local";
 

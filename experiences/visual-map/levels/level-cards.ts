@@ -1,15 +1,20 @@
 // What each card says in 逐層看: its words from its note, the marks of the map's own card behind it, and the names of what is in it.
 import type { MapDocument, MapNode } from "../../../map-model";
 import { cardSummary, unsaidSummary } from "../../../core/deep-summary";
+import { cardDepth } from "../../../core/card-depth";
+import { trustLevel } from "../../../core/card-trust";
 import { t } from "../../../i18n";
 import type { TextItem } from "../canvas-items";
 import { pressTag } from "../card-marks";
-import type { LevelCard } from "./level-face";
+import { marksOf, UNMARKED, UNRATED, type LevelCard } from "./level-face";
 import type { LevelTree } from "./level-tree";
-import type { LevelViewHost } from "./level-view";
+import type { LevelViewHost } from "./level-host";
 import { MapWords, readWords, type CardPart, type NoteWords } from "./card-words";
 import { isPlanned, PlannedCards } from "./planned-cards";
-import { partsOf, saysMore, withoutRepeat } from "./text-outline";
+import { setLevelWords } from "./level-words";
+import { endPart, headingKey, opensWithConclusion, partsOf, saysMore, withoutRepeat } from "./text-outline";
+
+setLevelWords({ t, endPart, headingKey });
 
 export class LevelCards {
   private words = new Map<string, { text: string; words: NoteWords }>();
@@ -20,7 +25,7 @@ export class LevelCards {
   private seen: { cards: Map<string, LevelCard>; nodes: Map<string, MapNode> } | null = null;
   /** `treeOf`: the tree a card stands in. `flows`: the look read from top to bottom. */
   constructor(
-    private readonly host: Pick<LevelViewHost, "session" | "plain" | "mapCanvas" | "suggested">,
+    private readonly host: Pick<LevelViewHost, "session" | "plain" | "mapCanvas" | "suggested" | "refs">,
     private readonly treeOf: (id: string) => LevelTree,
     private readonly flows: () => boolean,
     private readonly planned = new PlannedCards()
@@ -63,11 +68,13 @@ export class LevelCards {
     const below = tree.kids(id).map(kid => ({ id: kid, title: this.titleOf(kid) }));
     const planned = this.planned.cardOf(id, below);
     if (planned) return planned;
+    const linked = this.host.refs().linked.cardOf(id);
+    if (linked) return linked;
     const text = this.textOf(id);
     if (text !== undefined) {
       const [, ...rest] = text.split("\n");
-      const base = { why: "", kind: "", ...UNMARKED, below, parts: [], note: undefined, color: undefined, text: true };
-      return { id, title: this.titleOf(id), line: "", points: "", body: rest.join("\n").trim(), ...base };
+      const base = { why: "", kind: "", ...UNMARKED, below, parts: [], ...UNRATED, color: undefined, text: true };
+      return { id, title: this.titleOf(id), line: "", points: "", ...ownOf("", rest.join("\n").trim()), ...base };
     }
     const note = notes.get(id);
     const plain = this.host.plain();
@@ -76,29 +83,32 @@ export class LevelCards {
     const said = shown?.preview.trim() === shown?.summary.trim();
     const preview = shown ? this.ownText(id, "preview", shown.preview, shown.summary) : "";
     const summary = shown && !plain.lacksSummary(id, note.summary) ? shown.summary : "";
+    const points = shown && !said ? [unsaidSummary(summary, shown.preview), preview].filter(Boolean).join("\n\n") : "";
+    const body =
+      note && this.once(`${id}|more`, [note.detail, summary], () => saysMore(note.detail, summary))
+        ? [
+            note.detailLead,
+            note.detail && this.host.suggested().cards.textWithout(id, this.ownText(id, "detail", note.detail, summary))
+          ]
+            .filter(Boolean)
+            .join("\n\n")
+        : "";
     return {
       id,
       title: this.titleOf(id),
       line: summary ? this.lines(cardSummary(summary)) : "",
-      points: shown && !said ? [unsaidSummary(summary, shown.preview), preview].filter(Boolean).join("\n\n") : "",
-      body:
-        note && this.once(`${id}|more`, [note.detail, summary], () => saysMore(note.detail, summary))
-          ? [
-              note.detailLead,
-              note.detail &&
-                this.host.suggested().cards.textWithout(id, this.ownText(id, "detail", note.detail, summary))
-            ]
-              .filter(Boolean)
-              .join("\n\n")
-          : "",
+      points,
+      ...this.once(`${id}|own`, [points, body], () => ownOf(points, body)),
       why: drawn?.dataset.changeWhy ?? "",
-      ...marksOf(drawn, note?.status),
+      ...marksOf(drawn, note?.status ?? "", pressTag),
       // One quiet mark says it, not the whole card in its colour.
       ...(this.flows() ? { change: "" } : {}),
       kind: drawn?.querySelector(".vam-hypothesis-tag")?.textContent ?? "",
       below,
       parts: below.length ? [] : this.template.beside(this.wordsOf(id, note?.detail ?? ""), this.titleOf(id)),
-      note,
+      trust: trustLevel(note),
+      depth: cardDepth(note),
+      markers: note?.markers ?? [],
       color: note?.color,
       text: false
     };
@@ -132,7 +142,9 @@ export class LevelCards {
   titleOf(id: string): string {
     const node = this.seen ? this.seen.nodes.get(id) : this.map?.nodes.find(item => item.id === id);
     if (node) return this.host.session().notes.get(id)?.title ?? node.path.split("/").pop()!.replace(/\.md$/, "");
-    return this.planned.titleOf(id) ?? this.textOf(id)?.split("\n")[0].trim() ?? "";
+    return (
+      this.planned.titleOf(id) ?? this.host.refs().linked.titleOf(id) ?? this.textOf(id)?.split("\n")[0].trim() ?? ""
+    );
   }
   private textOf(id: string): string | undefined {
     const item = this.map?.canvasItems?.find(each => each.id === id);
@@ -163,38 +175,21 @@ export class LevelCards {
     const affected = count(":scope > .vam-change-tag");
     return affected ? { look: "is-affected", said: t("ui.level_hidden_affected_0", affected) } : null;
   }
+  /** The words of its mark on the map. */
+  tagOf(id: string): string | undefined {
+    return marksOf(this.host.mapCanvas().cardEls.get(id), "", pressTag).tag?.text;
+  }
   chipOf(id: string): HTMLElement | null | undefined {
     return this.host.mapCanvas().cardEls.get(id)?.querySelector<HTMLElement>(".vam-node-header > .vam-status");
   }
 }
 
-const UNMARKED = { tag: null, change: "", status: "", failed: "", look: {} };
-/** What the map's own card says about itself besides its words. */
-export function marksOf(
-  card?: HTMLElement,
-  status = ""
-): Pick<LevelCard, "tag" | "change" | "status" | "failed" | "look"> {
-  const tag = card?.querySelector<HTMLElement>(":scope > :is(.vam-change-tag, .vam-proof-tag)");
-  return {
-    tag: tag ? { text: tag.textContent ?? "", look: tag.className, press: pressTag(tag) } : null,
-    change: card?.dataset.treeChange ?? "",
-    status,
-    look: {
-      bold: card?.dataset.topicStyleBold,
-      border: card?.dataset.topicStyleBorder,
-      size: card?.dataset.topicStyleSize
-    },
-    failed: card?.querySelector(":scope > .vam-card-error")?.getAttribute("title") ?? ""
-  };
-}
-/** What runs on a card, said as the map's own card says it. */
-export function statusOf(from: HTMLElement, chip: HTMLElement): HTMLElement {
-  chip.className = `${from.className} vam-level-status`;
-  // The step, the stage and the time stand apart on the map's card by room alone, which their words don't carry.
-  // The time brings its own separator along.
-  const parts = Array.from(from.children, part => part.textContent?.replace(/^[\s·・]+|\s+$/g, "")).filter(Boolean);
-  const said = parts.length > 1 ? parts.join(" · ") : (from.textContent ?? "");
-  if (chip.textContent !== said) chip.textContent = said;
-  chip.title = said;
-  return chip;
+/**
+ * The text of a card's own page. The preview stands for a text that is not there, or for one shorter than itself; a researched text says
+ * all of it again.
+ */
+export function ownOf(points: string, body: string): Pick<LevelCard, "body" | "own" | "opens"> {
+  const first = !!points && (!body || (!opensWithConclusion(body) && body.length < points.length));
+  const own = [first ? points : "", body].filter(Boolean).join("\n\n");
+  return { body, own, opens: opensWithConclusion(own) };
 }

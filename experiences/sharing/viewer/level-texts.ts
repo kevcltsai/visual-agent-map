@@ -1,0 +1,235 @@
+// What each card says in 「閱讀」 on the exported page. The map reads it from the Markdown of the notes (levels/level-cards.ts); the page has the
+// texts as the notes looked, and beside them what only the Markdown could tell (share-levels.ts).
+import { cardSummary } from "../../../core/deep-summary";
+import type { CardDepth } from "../../../core/card-depth";
+import type { CardPart } from "../../visual-map/levels/card-words";
+import { marksOf, UNMARKED, UNRATED, type LevelCard } from "../../visual-map/levels/level-face";
+import type { CardSource } from "../../visual-map/levels/level-host";
+import type { LevelTree } from "../../visual-map/levels/level-tree";
+import { setLevelWords } from "../../visual-map/levels/level-words";
+import type { ShareNodePayload, SharePart, SharePayload, ShareReading } from "../share-format";
+import type { ShareViewerUi } from "../share-viewer-ui";
+import type { ViewerRef, ViewerText } from "./text-data";
+import type { Make } from "./legend";
+
+export interface LevelTextsHost {
+  make: Make;
+  ui(): ShareViewerUi;
+  /** The language on screen; `translated` when it is not the one the notes are written in. */
+  language(): string;
+  translated(): boolean;
+  info: ReadonlyMap<string, ShareNodePayload>;
+  texts: ReadonlyMap<string, ViewerText>;
+  refs: readonly ViewerRef[];
+  cards: ReadonlyMap<string, HTMLElement>;
+  /** A card's texts as they are shown now. */
+  textOf(item: ShareNodePayload): Pick<ShareNodePayload, "title" | "summary" | "previewHtml">;
+  /** The card shows the texts of a tone tab. */
+  toned(id: string): boolean;
+  markersOf(item: ShareNodePayload): LevelCard["markers"];
+  /** The note of a card in the language on screen. */
+  fillNote(into: HTMLElement, id: string): void;
+  fillHtml(into: HTMLElement, html: string): void;
+}
+
+/** What stands for a text until it is drawn: the texts of a card are HTML, which this view only passes on. */
+const PREVIEW = "\u0001preview",
+  NOTE = "\u0001note";
+/** What a name leads to: the parts of a text, in the order they have in every language. */
+const NAMED = "h1, h2, h3, h4, h5, h6, strong, mark, td, li";
+const keyOf = (text: string): string =>
+  text
+    .replace(/[*_=`#]/g, "")
+    .trim()
+    .toLowerCase();
+const letters = (text: string): string => text.replace(/[^\p{L}\p{N}]+/gu, "").toLowerCase();
+
+export interface LevelTexts extends CardSource {
+  /** Draws a text this view asked for. */
+  draw(text: string, into: HTMLElement, id: string): void;
+}
+
+export function createLevelTexts(host: LevelTextsHost, told: NonNullable<SharePayload["levels"]>) {
+  const ends = { sources: new Set((told.sources ?? []).map(keyOf)), log: new Set((told.log ?? []).map(keyOf)) };
+  setLevelWords({
+    t: (key, ...values) =>
+      values.reduce<string>(
+        (text, value, i) => text.replace(`{${i}}`, () => String(value)),
+        (host.ui().levels as Record<string, string | undefined>)[key.replace(/^ui\./, "")] ?? ""
+      ),
+    headingKey: keyOf,
+    endPart: heading => (ends.sources.has(keyOf(heading)) ? "sources" : ends.log.has(keyOf(heading)) ? "log" : null)
+  });
+
+  /** Language and card -> words of the note as written -> the same words in that language. */
+  const names = new Map<string, ReadonlyMap<string, string>>();
+  function namesOf(id: string): ReadonlyMap<string, string> {
+    const key = `${host.language()}\n${id}`;
+    const known = names.get(key);
+    if (known) return known;
+    const found = new Map<string, string>();
+    const html = host.info.get(id)?.detailHtml;
+    if (typeof html === "string") {
+      const [before, after] = [host.make("div"), host.make("div")];
+      host.fillHtml(before, html);
+      host.fillNote(after, id);
+      const now = after.querySelectorAll(NAMED);
+      before.querySelectorAll(NAMED).forEach((el, i) => {
+        const word = keyOf(el.textContent ?? ""),
+          said = (now[i]?.textContent ?? "").trim();
+        if (!word || !said) return;
+        if (!found.has(word)) found.set(word, said);
+        for (const part of [ends.sources, ends.log]) if (part.has(word)) part.add(keyOf(said));
+      });
+    }
+    names.set(key, found);
+    return found;
+  }
+  const partsIn = (id: string, parts: readonly SharePart[] | undefined): CardPart[] => {
+    if (!Array.isArray(parts)) return [];
+    const given = (parts as readonly SharePart[]).map(part =>
+      typeof part === "string" ? { text: part, at: part } : { text: part[0], at: part[1] }
+    );
+    if (!host.translated()) return given;
+    const now = namesOf(id);
+    return given.flatMap(({ at }) => {
+      const key = keyOf(at);
+      const text = now.get(key) ?? [...now].find(([word]) => word.startsWith(key))?.[1];
+      return text ? [{ text, at: text }] : [];
+    });
+  };
+
+  const flat = (summary: string): string =>
+    told.tabs ? cardSummary(summary) : cardSummary(summary).replace(/\n\s*\n/g, "\n");
+  /** 查不到來源 on the map opens a menu; here a press says how many claims, as on the page's own card. */
+  const pressOf = (tag: HTMLElement) => {
+    const why = tag.getAttribute("aria-label");
+    if (!why) return undefined;
+    return (at: HTMLElement): void => {
+      const open = at.getAttribute("aria-expanded") !== "true";
+      at.setAttribute("aria-expanded", String(open));
+      at.textContent = open ? why : host.ui().unsourced;
+    };
+  };
+
+  function read(id: string, tree: LevelTree): LevelCard {
+    const below = tree.kids(id).map(kid => ({ id: kid, title: titleOf(kid) }));
+    const text = host.texts.get(id)?.text;
+    const item = host.info.get(id);
+    if (!item) {
+      const body = (text ?? "").split("\n").slice(1).join("\n").trim();
+      const none = { why: "", kind: "", ...UNMARKED, below, parts: [], ...UNRATED, color: undefined, text: true };
+      return { id, title: titleOf(id), line: "", points: "", body, own: body, opens: false, ...none };
+    }
+    const says: ShareReading = item.reading && typeof item.reading === "object" ? item.reading : {};
+    const shown = host.textOf(item);
+    const summary = typeof shown.summary === "string" ? shown.summary : "";
+    const drawn = host.cards.get(id);
+    // The preview is not translated: in another language the conclusion stands for it, as beside a card.
+    const points = says.preview && !host.translated() && shown.previewHtml ? PREVIEW : "";
+    const body = says.text ? NOTE : "";
+    // Every card of the map has a status, and the small cards keep room for its mark.
+    const mark = marksOf(drawn, "complete", pressOf);
+    return {
+      id,
+      title: titleOf(id),
+      line: summary.trim() ? flat(summary) : "",
+      points,
+      body,
+      own: (says.points || !body ? points : "") + body,
+      opens: says.opens === true,
+      why: "",
+      ...mark,
+      tag: mark.tag && { ...mark.tag, text: host.ui().unsourced },
+      kind: drawn?.querySelector(".vam-node-header > .vam-hypothesis-tag:not(.vam-card-markers)")?.textContent ?? "",
+      below,
+      parts: below.length ? [] : partsIn(id, says.beside),
+      trust: ([1, 2, 3] as unknown[]).includes(item.trust) ? item.trust : undefined,
+      depth: ([1, 2] as unknown[]).includes(item.depth) ? (item.depth as CardDepth) : 0,
+      markers: host.markersOf(item),
+      color: drawn?.dataset.topicColor,
+      text: false
+    };
+  }
+  function titleOf(id: string): string {
+    const item = host.info.get(id);
+    if (item) return String(host.textOf(item).title ?? "");
+    const ref = host.refs.find(each => each.id === id);
+    if (ref) return ref.title ?? host.ui().refUnavailable;
+    return host.texts.get(id)?.text.split("\n")[0].trim() ?? "";
+  }
+
+  /** The first paragraph only says the conclusion again: it goes, and a picture in it stays (levels/text-outline.ts withoutRepeat). */
+  function dropRepeat(into: HTMLElement, id: string): void {
+    const first = Array.from(into.children).find(el => el.tagName === "P" && el.textContent?.trim());
+    if (!first) return;
+    const item = host.info.get(id);
+    const summary = letters(String((item && host.textOf(item).summary) ?? ""));
+    const picture = first.querySelector("img, .vam-image-omitted");
+    if (!picture) {
+      if (host.translated() ? first === into.firstElementChild : summary.includes(letters(first.textContent ?? "")))
+        first.remove();
+      return;
+    }
+    let keep: Element = picture;
+    while (keep.parentElement && keep.parentElement !== first) keep = keep.parentElement;
+    while (first.firstChild && first.firstChild !== keep) first.firstChild.remove();
+  }
+  function draw(text: string, into: HTMLElement, id: string): void {
+    const item = host.info.get(id);
+    if (!item || !(text.startsWith(PREVIEW) || text.startsWith(NOTE))) {
+      for (const block of text.split(/\n\s*\n/)) into.append(host.make("p", undefined, block));
+      return;
+    }
+    const says = item.reading ?? {};
+    const part = (repeats: boolean, fillIn: (box: HTMLElement) => void): void => {
+      const box = host.make("div");
+      fillIn(box);
+      if (repeats) dropRepeat(box, id);
+      into.append(...Array.from(box.childNodes));
+    };
+    if (text.startsWith(PREVIEW))
+      part(!!says.previewRepeats, box => host.fillHtml(box, String(host.textOf(item).previewHtml ?? "")));
+    if (text.endsWith(NOTE)) {
+      // A heading of the sources is known by the name it has in this language.
+      if (host.translated()) namesOf(id);
+      part(!!says.repeats && !host.toned(id), box => host.fillNote(box, id));
+    }
+    // A link to another card of this map: this view follows it as a link between two notes.
+    for (const link of Array.from(into.querySelectorAll<HTMLElement>("a.vam-node-link"))) {
+      link.classList.add("internal-link");
+      link.dataset.href = link.getAttribute("href") ?? "";
+    }
+  }
+
+  /** `treeOf`: the tree a card stands in. */
+  return (treeOf: (id: string) => LevelTree): LevelTexts => {
+    let seen: Map<string, LevelCard> | null = null;
+    const of = (id: string): LevelCard => {
+      const card = seen?.get(id) ?? read(id, treeOf(id));
+      seen?.set(id, card);
+      return card;
+    };
+    return {
+      of,
+      titleOf,
+      draw,
+      forget: () => names.clear(),
+      still: run => {
+        if (seen) return run();
+        seen = new Map();
+        try {
+          return run();
+        } finally {
+          seen = null;
+        }
+      },
+      // Which names say something was worked out when the file was made.
+      countNames: () => {},
+      partsOf: ({ id }) => partsIn(id, host.info.get(id)?.reading?.parts),
+      tagOf: id => of(id).tag?.text,
+      chipOf: () => null,
+      markFolded: () => {}
+    };
+  };
+}

@@ -1,5 +1,6 @@
 import { withoutBookTrees } from "../../core/book-tree";
 import { cardSummary } from "../../core/deep-summary";
+import { webBasisNow } from "../../core/web-basis";
 import { type MapSession } from "./session/map-session";
 import { type MapCanvas } from "./map-canvas";
 import { type ResearchStageClock } from "./research-stage-clock";
@@ -20,6 +21,7 @@ import type VisualAgentMapPlugin from "../../main";
 import { setIcon } from "obsidian";
 import type { HistoryTravel } from "./history-travel";
 import type { ResearchBar } from "./research-bar";
+import type { BookBar } from "./book-bar";
 import { justDoneOf, RunLeftModal, type LeftItem, type RunLeftActions } from "./just-done";
 import { errorNotice } from "./note-style-picker";
 import type { ResearchStatus } from "./research-status";
@@ -45,8 +47,12 @@ export interface ResearchPaintHost {
     revealPath(path: string): Promise<boolean>;
     readonly uiParts: Pick<UiParts, "newMenu" | "openMapModal" | "iconButton">;
     readonly researchStatus: ResearchStatus;
+    readonly bookBar: Pick<BookBar, "showsBookBar">;
     readonly historyTravel: Pick<HistoryTravel, "undoStep" | "offeredByReply">;
-    readonly researchBar: Pick<ResearchBar, "proofOffered" | "chooseProof" | "finishRest">;
+    readonly researchBar: Pick<
+      ResearchBar,
+      "proofOffered" | "chooseProof" | "finishRest" | "chooseAgain" | "numberFix"
+    >;
   };
 }
 export interface ResearchMeter {
@@ -320,18 +326,27 @@ export class ResearchPaint {
     old.replaceWith(fresh);
     if (held >= 0) fresh.querySelectorAll<HTMLElement>(".vam-research-progress-open")[held]?.focus();
   }
-  /** `plain`: how far 全部改寫 is, shown where research shows how many it runs; so is 深摘要. The view leaves the meter out while a picture book shows its own bar. */
-  renderResearchProgress(parent: HTMLElement, plain: { done: number; total: number } | null): void {
+  /**
+   * `plain`: how far 全部改寫 is, shown where research shows how many it runs; so is 深摘要. `book`: a picture book shows its own bar here, so
+   * the meter is left out; only cards with nothing from the web behind them are told, which nothing else on such a map says.
+   */
+  renderResearchProgress(
+    parent: HTMLElement,
+    plain: { done: number; total: number } | null,
+    book = this.host.owner().bookBar.showsBookBar()
+  ): void {
     const allNodes = this.map?.nodes ?? [];
     // Book cards are not researched: only the research tree is looked at.
     const nodes = withoutBookTrees(allNodes);
     const progress = parent.createDiv("vam-research-progress");
     this.meter = { el: progress, plain };
+    if (book) return this.renderRunLeft(progress, nodes, "no-web");
     // Only while 全部研究 runs, and only that run (owner 2026-12-23: a standing count of researched cards is not needed). A full count
     // would read as finished, so the last closing steps show none.
     const run = this.host.researchRun();
     if (run) this.renderRun(progress, run);
     else this.renderDone(progress);
+    this.host.owner().researchBar.numberFix.paint(progress, nodes);
     this.renderRunLeft(progress, nodes);
     if (plain)
       progress.createSpan({
@@ -410,7 +425,7 @@ export class ResearchPaint {
       .addEventListener("click", () => store.dropRest(mapId));
   }
   /** 「N 件要看」: what the last research left for the user, and every card whose last research failed. Beside it 「N 張換了新內容 ✕」, only for reference. */
-  private renderRunLeft(parent: HTMLElement, nodes: readonly MapNode[]): void {
+  private renderRunLeft(parent: HTMLElement, nodes: readonly MapNode[], only?: LeftItem["kind"]): void {
     if (!this.map) return;
     const { id: mapId } = this.map;
     const store = justDoneOf(this.plugin);
@@ -433,7 +448,16 @@ export class ResearchPaint {
           over.map(({ id }) => id)
         );
     }
-    const all = store.left(mapId, nodes, failedNow);
+    const byId = new Map(nodes.map(node => [node.id, node]));
+    // "Nothing from the web" is about the text that run wrote: gone once it was undone, edited or written anew, not told while that goes on.
+    const all = store.left(mapId, nodes, failedNow).filter(({ kind, id }) => {
+      if (only && kind !== only) return false;
+      if (kind !== "no-web") return true;
+      const node = byId.get(id);
+      if (node && (this.isResearching(node) || this.isResearchQueued(node))) return false;
+      const note = this.notes.get(id);
+      return !note || webBasisNow(note) === "memory";
+    });
     if (!all.length) return;
     parent.addClass("has-run");
     const items = all.filter(item => item.kind !== "unsure");
@@ -452,6 +476,9 @@ export class ResearchPaint {
             void this.plugin.app.workspace.openLinkText(path, "", "tab").catch((error: unknown) => errorNotice(error)),
           sawUnsure: id => store.sawUnsure(mapId, id),
           again: id => owner.researchStatus.researchAgain(id),
+          lookUp: ids => {
+            if (!owner.researchBar.chooseAgain(ids)) owner.researchStatus.researchAgain(...ids);
+          },
           proofread: owner.researchBar.proofOffered() ? () => owner.researchBar.chooseProof() : null,
           retry: (el, close) => owner.researchStatus.renderRetry(el, close),
           ...ends
@@ -467,7 +494,7 @@ export class ResearchPaint {
         })
         .addEventListener("click", () =>
           open(items, {
-            seen: () => store.sawList(mapId),
+            seen: went => store.sawList(mapId, went, only),
             quiet: () =>
               store.dropLeft(
                 mapId,

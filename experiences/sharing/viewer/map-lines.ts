@@ -1,5 +1,6 @@
 import { anchorRef } from "../../visual-map/anchor-hide";
-import { startArrow } from "./relation-data";
+import type { LinkLook } from "../../visual-map/link-lines";
+import { arrowPolygons, startArrow } from "./relation-data";
 import type { TreeLine } from "../../visual-map/tree-lines";
 import type { DrawnLines } from "./levels";
 
@@ -63,4 +64,38 @@ export function treeLineShapes(doc: Document, lines: readonly TreeLine[], drawn:
     head.setAttribute("class", "vam-analysis-arrow");
     return [head, path];
   });
+}
+/** A relation line as the page's elements (`relation-lines.ts` makes the map's): the line first, then its inner line, its tip and its name. */
+export function linkShapes(
+  doc: Document,
+  line: LinkLook & { d: string; at: { x: number; y: number } },
+  /** The name of the kind; without it the line has none. */
+  name: string | undefined
+): [SVGPathElement, ...SVGElement[]] {
+  const path = doc.createElementNS(SVG_NS, "path");
+  path.setAttribute("d", line.d);
+  path.setAttribute("class", line.classes.join(" "));
+  const rest: SVGElement[] = [];
+  if (line.double) {
+    const gap = doc.createElementNS(SVG_NS, "path");
+    gap.setAttribute("d", line.d);
+    gap.setAttribute("class", "vam-relation-gap");
+    rest.push(gap);
+  }
+  if (line.head)
+    arrowPolygons(line.d, line.head === "barred").forEach((points, index) => {
+      const polygon = doc.createElementNS(SVG_NS, "polygon");
+      polygon.setAttribute("points", points);
+      polygon.setAttribute("class", index === 0 ? "vam-relation-arrow" : "vam-relation-arrow-bar");
+      rest.push(polygon);
+    });
+  if (name !== undefined) {
+    const label = doc.createElementNS(SVG_NS, "text");
+    label.setAttribute("class", "vam-relation-label");
+    label.setAttribute("x", String(line.at.x));
+    label.setAttribute("y", String(line.at.y));
+    label.textContent = name;
+    rest.push(label);
+  }
+  return [path, ...rest];
 }

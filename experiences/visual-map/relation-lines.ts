@@ -9,13 +9,10 @@ import { KnowledgeRefLayer } from "./knowledge-ref-layer";
 import { TopicSelection } from "./topic-selection";
 import { anchorLineKey, RELATION_NAME_KEY, relationIdentity, RelationEditor } from "./relation-editor";
 import {
-  relationAxisFor,
   pointToBoxLabelPoint,
   pointToBoxPathData,
   pointToBoxStraightLabelPoint,
   pointToBoxStraightPathData,
-  relationLabelPoint,
-  relationPathData,
   type RelationBox
 } from "./relation-geometry";
 import { TOPIC_KIND_SHAPES, renderShapeBackground } from "./topic-kind-shape";
@@ -31,6 +28,7 @@ import {
 } from "../../map-model";
 import { layoutOf } from "../../map-layout";
 import { anchorLineSide, ringMembers } from "./image-ring";
+import { linkLook, relationLines, type LinkLine } from "./link-lines";
 import { edgeBoxReader } from "./tree-edge-rules";
 import { type Note } from "../../repository";
 import { type TopicKind } from "../../note-values";
@@ -215,62 +213,39 @@ export class RelationLines {
     this.relationExpanded.clear();
     if (!this.mapCanvas.edgesEl || !this.map || !this.cardContext.relationsEnabled()) return;
     this.anchorLinks.clear();
-    const links: {
-      from: HTMLElement;
-      to: HTMLElement;
-      key: string;
-      kind: TopicRelation["kind"];
-      relation: TopicRelation;
-      anchor?: AnchorLine;
-    }[] = [];
-    for (const relation of this.map.topicRelations ?? []) {
-      const from = this.mapCanvas.cardEls.get(relation.from) ?? this.knowledgeRefLayer.refEls.get(relation.from),
-        to = this.mapCanvas.cardEls.get(relation.to) ?? this.knowledgeRefLayer.refEls.get(relation.to);
-      if (!from || !to) continue;
-      links.push({
-        ...shownEnds(relation.kind, from, to),
-        key: relationIdentity(relation),
-        kind: relation.kind,
-        relation
-      });
-    }
+    const endBox = (id: string): RelationBox | undefined => {
+      const el = this.mapCanvas.cardEls.get(id) ?? this.knowledgeRefLayer.refEls.get(id);
+      return el && boxFor(el);
+    };
+    // Measure every endpoint once, before adding SVG elements; paths and labels share the same geometry.
+    const drawn: (Omit<LinkLine<TopicRelation>, "from" | "to"> & { key: string; anchor?: AnchorLine })[] =
+      relationLines(this.map.topicRelations ?? [], layoutOf(this.map).direction, endBox).map(line => ({
+        ...line,
+        key: relationIdentity(line.relation)
+      }));
     // Anchor lines come after the topic lines, so a map without them draws exactly what it did.
     for (const [key, anchor, relation] of this.anchorLinesToDraw()) {
       const card = this.mapCanvas.cardEls.get(anchor.topicId);
       if (!card) continue;
       this.anchorLinks.set(key, anchor);
-      links.push({ from: card, to: card, key, kind: relation.kind, relation, anchor });
+      const box = boxFor(card);
+      const d = this.anchorPathData(anchor, box);
+      const at = this.anchorLabelPoint(anchor, box);
+      drawn.push({ ...linkLook(relation.kind), relation, kind: relation.kind, key, anchor, d, at });
     }
-    if (!links.length) return;
-    // Measure every endpoint once, before adding SVG elements; paths and labels share the same geometry.
-    const axis = relationAxisFor(layoutOf(this.map).direction);
-    const measured = links.map(link => {
-      const to = boxFor(link.to);
-      if (link.anchor)
-        return {
-          ...link,
-          d: this.anchorPathData(link.anchor, to),
-          at: this.anchorLabelPoint(link.anchor, to)
-        };
-      const from = boxFor(link.from);
-      return { ...link, d: relationPathData(from, to, axis), at: relationLabelPoint(from, to, axis) };
-    });
+    if (!drawn.length) return;
     const hotShown = this.shownChanges();
     const defs = createSvg("defs");
     defs.appendChild(this.relationMarker(this.relationMarkerId, false));
     defs.appendChild(this.relationMarker(this.relationBarMarkerId, true));
     this.mapCanvas.edgesEl.appendChild(defs);
-    for (const link of measured) {
-      const d = link.d,
-        marker =
-          link.kind === "related"
-            ? null
-            : `url(#${link.kind === "contradicts" ? this.relationBarMarkerId : this.relationMarkerId})`;
+    for (const link of drawn) {
+      const { d, head } = link;
+      const marker = head && `url(#${head === "barred" ? this.relationBarMarkerId : this.relationMarkerId})`;
       const path = createSvg("path");
       path.setAttribute("d", d);
       if (marker) path.setAttribute("marker-end", marker);
-      path.addClass("vam-relation");
-      path.addClass(`vam-relation-${link.kind}`);
+      for (const name of link.classes) path.addClass(name);
       // The basis end of the line is flagged and the card built on it is affected.
       const basisEnd =
         link.kind === "derives_from" ? link.relation.to : link.kind === "supports" ? link.relation.from : "";
@@ -286,7 +261,7 @@ export class RelationLines {
       this.mapCanvas.edgesEl.appendChild(path);
       this.relationEls.set(link.key, path);
       this.relationData.set(link.key, link.relation);
-      if (link.kind === "derives_from") {
+      if (link.double) {
         // The inner line in the canvas colour leaves the outer one as two rails; its own arrowhead keeps the tip whole.
         const gap = createSvg("path");
         gap.setAttribute("d", d);
@@ -332,7 +307,7 @@ export class RelationLines {
       this.mapCanvas.edgesEl.appendChild(hit);
       this.relationHitEls.set(key, hit);
     }
-    for (const link of measured) {
+    for (const link of drawn) {
       const label = createSvg("text");
       label.addClass("vam-relation-label");
       if (link.anchor) label.setAttribute("data-anchor-relation", "");

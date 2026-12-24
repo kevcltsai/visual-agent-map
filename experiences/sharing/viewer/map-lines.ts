@@ -1,3 +1,4 @@
+import { anchorRef } from "../../visual-map/anchor-hide";
 import { startArrow } from "./relation-data";
 import { pointToBoxPathData, pointToBoxStraightPathData, type RelationBox } from "../../visual-map/relation-geometry";
 import { ringSide } from "../../visual-map/image-ring";
@@ -17,21 +18,27 @@ export function lightRelations(
   imageEls: ReadonlyMap<string, HTMLElement>,
   selected: string | null,
   hovered: string | null,
+  /** The point of a picture under the pointer or holding the focus (`anchorRef`). */
+  pointed: string | null,
   imageOf: (topic: string) => string | undefined
 ): void {
   const aimed = new Set([selected, hovered].filter((id): id is string => id !== null));
   const own = new Set([...aimed].flatMap(id => imageOf(id) ?? []));
   const dots = new Set<string>();
   for (const { path, ends, image, anchor } of relations) {
-    const on = image === undefined ? selected !== null && ends.includes(selected) : ends.some(id => aimed.has(id));
-    if (on && anchor !== undefined) dots.add(`${image}\n${anchor}`);
-    const others = image === undefined ? selected !== null : aimed.size > 0 && !own.has(image);
+    const ref = image !== undefined && anchor !== undefined ? anchorRef(image, anchor) : null;
+    const on =
+      image === undefined
+        ? selected !== null && ends.includes(selected)
+        : ends.some(id => aimed.has(id)) || (ref !== null && ref === pointed);
+    if (on && ref !== null) dots.add(ref);
+    const others = image === undefined ? selected !== null : (aimed.size > 0 || pointed !== null) && !own.has(image);
     path.classList.toggle("is-related", on);
     path.classList.toggle("is-dimmed", others && !on);
   }
   for (const [id, el] of imageEls)
     for (const dot of Array.from(el.querySelectorAll<HTMLElement>(".vam-anchor")))
-      dot.classList.toggle("is-related", dots.has(`${id}\n${dot.dataset.anchorId}`));
+      dot.classList.toggle("is-related", dots.has(anchorRef(id, dot.dataset.anchorId ?? "")));
 }
 /** The dashed line from a picture to a part of its root that has no anchor: from the exact middle of the picture's lower edge (view.ts partLineData). */
 export function partLineData(image: ViewerImage, box: RelationBox): string {

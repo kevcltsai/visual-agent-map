@@ -639,15 +639,6 @@
       ]
     },
     {
-      "what": "Clicking a point of a picture to hide its topics, and the button that shows them again.",
-      "who": "Leon",
-      "names": [
-        "is-topics-hidden",
-        "vam-anchor-tip-links",
-        "vam-annotated-showall"
-      ]
-    },
-    {
       "what": "The faded look of a card that a finished picture book leaves out, on the map of that book.",
       "who": "Leon",
       "names": [

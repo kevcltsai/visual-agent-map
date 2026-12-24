@@ -742,6 +742,10 @@ export class ChatResearchRun {
         }
         watch?.settled(result);
         return result;
+      })
+      .catch((error: unknown): ResearchBatchResult => {
+        errorNotice(error);
+        return { kind: "not_started" };
       });
     if (work) {
       work.research.push(outcome);

@@ -41,6 +41,7 @@ export const files = [
   "tests/steps-ai-write-gate.cjs",
   "tests/steps-anchor-context.cjs",
   "tests/steps-anchor-hide.cjs",
+  "tests/steps-anchor-relations-view.cjs",
   "tests/steps-annotated-image-export.cjs",
   "tests/steps-annotated-image-lifecycle.cjs",
   "tests/steps-annotated-image.cjs",

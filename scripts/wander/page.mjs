@@ -23,20 +23,25 @@ export function readScreen() {
     if (!top || element.contains(top) || top.contains(element) || top.closest(".notice,.tooltip,[class*=popover]")) return [];
     return [`${name(element)} ← ${(top.className?.toString() || top.tagName).slice(0, 50)}`];
   });
-  const viewport = leaf.map?.viewport, classes = root => [...root].map(element => `${element.className}${element.ariaPressed ?? ""}${element.checked ?? ""}${element.value ?? ""}`).join().length;
+  const viewport = leaf.map?.viewport, spot = camera => camera ? [Math.round(camera.x), Math.round(camera.y), Number(camera.zoom.toFixed(2))] : null,
+    // As one number, by place: the choice going from one button to the next keeps the length of all the names together.
+    classes = root => [...root].map(element => `${element.className}${element.ariaPressed ?? ""}${element.ariaChecked ?? ""}${element.checked ?? ""}${element.value ?? ""}`).join().split("").reduce((sum, letter) => (sum * 31 + letter.charCodeAt(0)) | 0, 0);
   return {
-    leaf: "map", map: leaf.path?.split("/").at(-2), notice, covered, overlay, count: leaf.map?.nodes.length ?? 0, cards: cards.length,
+    leaf: "map", other: activeDocument === document ? "" : activeDocument.title, menus: all(".menu", document).length, map: leaf.path?.split("/").at(-2), notice, covered, overlay, count: leaf.map?.nodes.length ?? 0, cards: cards.length,
     face: reading ? "讀" : all(".vam-level-card").length ? "逐層" : "全開",
     faces: all(".vam-level-switch").map(element => name(element.querySelector("[aria-pressed=true]") ?? element)).join(),
+    // The view the user chose, whether it has a tree to show, and a tool that works on the map's own cards (levels/map-tools.ts).
+    chose: leaf.plugin?.settings.mapView ?? "", trees: (leaf.edgeLayer?.zoneTreesNow?.() ?? []).filter(({ kind, ids }) => kind !== "book" && ids.length > 1).length,
+    tool: !!(leaf.presentationSession?.presentation || leaf.branchFocusView?.branchFocus || leaf.summaries?.drawing || leaf.textNodes?.linkingTextId || leaf.imageAnchors?.placing || leaf.imageAnchors?.picking),
     read: reading?.querySelector(".vam-read-title")?.textContent ?? "",
     picked: [...(picks?.multiSelected ?? [])].sort(), picking: !!picks?.multiSelectMode,
     typing: typing ? (active.className || active.tagName).toString().split(" ")[0] : "",
     modal: all(".modal", document).map(element => element.innerText.trim().slice(0, 60).replace(/\s+/g, " ")).at(-1) ?? "", popover: all("[class*=popover]", document).length,
     panels: { chat: all(".vam-map-chat.is-open").length, note: all(".vam-reader,.vam-details,.vam-note-pane").length, search: all(".vam-map-search-input").length, list: all(".vam-level-menu").length },
     scroll: Object.fromEntries(reading ? [...reading.querySelectorAll("[data-scroll]")].map(element => [element.dataset.scroll, Math.round(element.scrollTop)]) : []),
-    camera: viewport ? [Math.round(viewport.x), Math.round(viewport.y), Number(viewport.zoom.toFixed(2))] : null,
+    camera: spot(viewport), own: spot(leaf.levels?.kept), framed: !!leaf.levels?.framed && String(spot(leaf.levels.framed)) === String(spot(viewport)),
     // A fingerprint of everything else, to tell that a press did nothing at all.
-    look: [view.innerText.length, all("*").length, classes(view.querySelectorAll("[class*=is-],[aria-pressed]")), classes(document.querySelectorAll(".modal *,.menu")), document.querySelector(".modal")?.innerText.length ?? 0, (box => box ? `${box.scrollLeft},${box.scrollTop}` : "")(view.querySelector(".vam-viewport"))].join("|")
+    look: [view.innerText.length, all("textarea,input").map(element => element.value).join(), all("*").length, classes(view.querySelectorAll("[class*=is-],[aria-pressed]")), classes(document.querySelectorAll(".modal *,.menu")), document.querySelector(".modal")?.innerText.length ?? 0, (box => box ? `${box.scrollLeft},${box.scrollTop}` : "")(view.querySelector(".vam-viewport"))].join("|")
   };
 }
 
@@ -58,7 +63,7 @@ export function listTargets() {
     menu: menu ? [...menu.querySelectorAll(".menu-item:not(.is-disabled)")].filter(pressable).map(element => element.innerText.trim().replace(/\s+/g, " ")) : null,
     buttons: buttons.map(name).filter(Boolean),
     // Chosen already: pressing one again may do nothing.
-    chosen: buttons.filter(element => element.matches("[aria-pressed=true],[aria-selected=true],[aria-checked=true]")).map(name),
+    chosen: buttons.filter(element => element.matches("[aria-pressed=true],[aria-selected=true],[aria-checked=true],:has(> input[type=radio]:checked)")).map(name),
     cards: [...(view?.querySelectorAll(".vam-node,.vam-level-card") ?? [])].filter(pressable).map(element => ({
       text: title(element.dataset.nodeId ?? element.dataset.levelId ?? element.dataset.id) ?? (element.querySelector("h3,.vam-node-title,.vam-level-title") ?? element).textContent.trim().slice(0, 24),
       where: element.closest(".vam-level-menu") ? "左邊的樹" : element.closest(".vam-level-main") ? "閱讀區" : "圖上"
@@ -86,6 +91,12 @@ export function findPoint(selector, text, where) {
     if (place === where && (title(element.dataset.nodeId ?? element.dataset.levelId ?? element.dataset.id) === text || shown.startsWith(text))) return at;
   }
   return null;
+}
+
+/** The middle of the first element of that kind that shows; null without one. */
+export function middleOf(selector) {
+  const box = [...document.querySelectorAll(selector)].map(element => element.getBoundingClientRect()).find(({ width, height }) => width > 4 && height > 4);
+  return box ? { x: Math.round(box.left + box.width / 2), y: Math.round(box.top + box.height / 2) } : null;
 }
 
 /** The part of the window the map is drawn in. */

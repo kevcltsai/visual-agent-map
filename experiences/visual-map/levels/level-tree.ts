@@ -3,6 +3,7 @@ import type { MapNode } from "../../../map-graph";
 import type { LayoutKind } from "../../../map-layout";
 import { sideFromOffset } from "../../../layouts/balanced";
 import { bySiblingAxis } from "../presentation-order";
+import { isPlanned } from "./planned-cards";
 
 /** A text block hung on a card: read as a card without anything under it. */
 export interface LevelText {
@@ -67,14 +68,18 @@ export class LevelTree {
   under(id: string): string[] {
     return this.kids(id).flatMap(kid => [kid, ...this.under(kid)]);
   }
+  /** The cards directly below that the map has now, without those a chat plan would only make. */
+  there(id: string): readonly string[] {
+    return this.kids(id).filter(kid => !isPlanned(kid));
+  }
   /**
    * The next card to read: the one after `id` in its group, after the last one the card that follows the group's parent. Null after
    * the last group: reading stops there. Back goes to the card before, from the first one to the parent.
    */
   step(id: string, by: 1 | -1): string | null {
     const parent = this.parent(id);
-    if (!parent) return by === 1 ? (this.kids(id)[0] ?? null) : null;
-    const group = this.kids(parent);
+    if (!parent) return by === 1 ? (this.there(id)[0] ?? null) : null;
+    const group = this.there(parent);
     const next = group[group.indexOf(id) + by];
     if (next) return next;
     if (by === -1) return parent === this.rootId ? null : parent;

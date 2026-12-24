@@ -157,14 +157,15 @@ export class EdgeLayer {
       )
     );
   }
-  /** The trees that get an area now, or none. */
+  /** The trees that get an area, or none. Known before the first paint too: else 逐層看 opens with all the cards for a moment. */
   zoneTreesNow(): ZoneTree[] {
-    return this.zonesEl && this.map && this.mapLayout.zonesAllowed()
+    return this.map && this.mapLayout.zonesAllowed()
       ? zoneTrees(this.map.nodes, new Set(this.mapLayout.rootsOf().keys()))
       : [];
   }
   /** Draws the areas from the cards' places on the stage. */
   drawTreeZones(): void {
+    if (!this.zonesEl) return;
     const trees = this.zoneTreesNow();
     if (!trees.length) {
       this.paintZones([]);

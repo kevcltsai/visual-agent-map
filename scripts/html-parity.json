@@ -56,6 +56,7 @@
       "why": "ai",
       "note": "The AI chat of the map and of one card, and what an AI proposes or asks there.",
       "names": [
+        "is-planned",
         "is-preview",
         "vam-ai-*",
         "vam-analysis-add",
@@ -86,6 +87,8 @@
         "vam-multi-research*",
         "vam-next-*",
         "vam-plan-*",
+        "vam-planned-more",
+        "vam-planned-tag",
         "vam-prompt-*",
         "vam-proposal*",
         "vam-put-back-*",
@@ -676,6 +679,7 @@
         "vam-read-path",
         "vam-read-pick",
         "vam-read-points",
+        "vam-read-row",
         "vam-read-title",
         "vam-read-tools",
         "vam-read-why"

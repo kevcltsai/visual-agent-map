@@ -3,7 +3,6 @@
 import { translate, type TranslationKey } from "../../../i18n";
 import { isPlaceholder } from "../../../core/note-placeholder";
 import { foldSearchText } from "../../../i18n/han-fold";
-import { textWidth } from "./whole-layout";
 import { localSectionNames } from "../../../i18n/section-names";
 
 const LOCALES = ["en", "zh-TW", "zh-CN"] as const;
@@ -60,9 +59,10 @@ export const plainWords = (text: string): string =>
     .replace(/\[\^[^\]]*\]/g, "")
     .replace(/\*\*|__|==|[*`]/g, "")
     .trim();
+const withoutComments = (markdown: string): string => markdown.replace(/<!--[\s\S]*?-->|%%[\s\S]*?%%/g, "");
 /** Without what is not read: comments and blocks of code. */
 export const tidyText = (markdown: string): string =>
-  markdown.replace(/<!--[\s\S]*?-->|%%[\s\S]*?%%/g, "").replace(/^[ \t]*(```+|~~~+)[\s\S]*?^[ \t]*\1.*$/gm, "");
+  withoutComments(markdown).replace(/^[ \t]*(```+|~~~+)[\s\S]*?^[ \t]*\1.*$/gm, "");
 
 interface Heading {
   level: number;
@@ -71,7 +71,7 @@ interface Heading {
 function headings(markdown: string): Heading[] {
   const found: Heading[] = [];
   let fence = "";
-  for (const line of markdown.split("\n")) {
+  for (const line of withoutComments(markdown).split("\n")) {
     const mark = /^\s*(```+|~~~+)/.exec(line)?.[1];
     if (mark && (!fence || mark.startsWith(fence))) fence = fence ? "" : mark;
     const heading = !fence && /^(#{1,6})\s+(.+?)\s*#*\s*$/.exec(line);
@@ -135,7 +135,3 @@ export function opensWithConclusion(markdown: string): boolean {
   const first = /^(?:<!--[\s\S]*?-->\s*|\s+)*(#{1,6}\s+.+)/.exec(markdown)?.[1];
   return !!first && sections().conclusion.has(headingKey(first));
 }
-
-/** Where one line has no room for all of a long name: the word before its colon, which most long ones start with. */
-export const shortName = (title: string): string =>
-  textWidth(title, 1) > 12 ? (/^(.{2,}?)(?:：|:\s)/.exec(title)?.[1] ?? title) : title;

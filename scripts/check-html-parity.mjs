@@ -4,7 +4,8 @@
 // The same list decides which rules of styles.css the page gets (viewer-css.mjs), so a rule cannot be left out in silence either.
 // Part of `npm run lint` and of the check before a merge. It also refuses an entry added to "notYet" since origin/main (or --base=<ref>).
 // Not seen here: something new that styles.css has no rule for, a rule on a name that is neither the plugin's nor a state (`mod-…`), a thing of a
-// listed family whose rule does not name the canvas, and a change of behaviour with no new name in code the page does not share. Sharing the
+// listed family whose rule does not name the canvas, something the shared reading code names but does not draw in a page (`readOnly` in level-view.ts,
+// the empty entries of viewer/levels.ts: only editing, AI and what needs other notes may go there), and a change of behaviour with no new name in code the page does not share. Sharing the
 // map's own code covers all of these.
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";

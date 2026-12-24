@@ -1,7 +1,6 @@
 // The switch beside a tree's name: 「閱讀｜編輯」, and the button that folds the third level while the map is read.
-import type VisualAgentMapPlugin from "../../../main";
-import { t } from "../../../i18n";
-import type { LevelViewHost } from "./level-view";
+import { t } from "./level-words";
+import type { LevelPlugin, LevelViewHost } from "./level-host";
 import { clearanceOf } from "./menu-layout";
 
 export interface SwitchPort {
@@ -104,10 +103,8 @@ export class LevelSwitch {
       bar.addEventListener(type, event => event.stopPropagation());
     const reading = this.host.plugin().settings?.mapView !== "all";
     const pick = bar.createDiv({ cls: "vam-level-pick", attr: { role: "group" } });
-    for (const [view, text] of [
-      ["levels", t("ui.level_view")],
-      ["all", t("ui.level_view_all")]
-    ] as const) {
+    for (const view of ["levels", "all"] as const) {
+      const text = view === "levels" ? t("ui.level_view") : t("ui.level_view_all");
       const on = reading === (view === "levels");
       const button = pick.createEl("button", { text, attr: { type: "button", "aria-pressed": String(on) } });
       button.addEventListener("click", event => {
@@ -177,7 +174,7 @@ const SLOT = "vam-two-levels";
 /** The maps shown with two levels, kept on this device: how many cards are too many depends on the map. */
 export class TwoLevels {
   private ids: Set<string> | null = null;
-  constructor(private readonly plugin: () => VisualAgentMapPlugin) {}
+  constructor(private readonly plugin: () => LevelPlugin) {}
   private get storage(): {
     loadLocalStorage?(key: string): unknown;
     saveLocalStorage?(key: string, data: unknown): void;

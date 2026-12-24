@@ -238,8 +238,8 @@ test('the level draws nothing on a card; what it means stands in the legend', ()
   const zh = fs.readFileSync(path.join(root, 'i18n/zh-TW.ts'), 'utf8');
   const trust = zh.split('\n').filter(line => /ui\.trust_/.test(line)).join('\n');
   assert.ok(!trust.includes('查證'), 'one word for it: 核對, never 查證');
-  const face = fs.readFileSync(path.join(root, 'experiences/visual-map/card-trust.ts'), 'utf8');
-  const paint = face.slice(face.indexOf('export function paintCardTrust'), face.indexOf('/** A small frame'));
+  // The map and the exported page both set it here.
+  const paint = fs.readFileSync(path.join(root, 'experiences/visual-map/trust-frame.ts'), 'utf8');
   assert.ok(/dataset\.trust/.test(paint) && !/create(Span|Div|El)|setText|textContent/.test(paint), 'a card is for reading: the level adds nothing to its face');
   assert.ok(!/\.vam-node > \.vam-trust/.test(fs.readFileSync(path.join(root, 'styles.css'), 'utf8')), 'no digit on the card');
 });

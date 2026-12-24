@@ -1,3 +1,4 @@
+import type { ChatView } from "./chat-view";
 import { errorMessage } from "../../core/error-message";
 import { prewarmMapChat } from "../../core/map-chat-service";
 import { runPromptImprove, type PromptImproveResult } from "../../core/prompt-improve-service";
@@ -10,7 +11,7 @@ import { t } from "../../i18n";
 import { plainFailure, rawErrorText } from "../../ai/plain-error";
 import { PlanPreview } from "./chat-plan-overlay";
 import { normalizeMapChatImageMode } from "../../repository";
-import { MapChatPanel, type MapChatImages, type MapChatOrigin } from "./map-chat";
+import { type MapChatImages, type MapChatOrigin } from "./map-chat";
 import { ChatImageFinder } from "./chat-image-finder";
 import { MapChatConversation } from "./map-chat-conversation";
 import { MapChatChainRunner, type ChatChainRun } from "./map-chat-chain-run";
@@ -26,7 +27,7 @@ export interface ChatControlHost {
     VisualAgentMapPlugin,
     "aiCalls" | "confirmAiUsage" | "currentModelChoice" | "knowledgeIndex" | "settings" | "usageNoticePending"
   >;
-  chat(): Pick<MapChatPanel, "refreshAutoApply" | "settleImages"> | null;
+  chat(): Pick<ChatView, "refreshAutoApply" | "settleImages"> | null;
   chatPicture(): Pick<ChatPicture, "chatImageNotice">;
   chatTurn(): ChatTurnState;
   chatLog(): Pick<ChatRecords, "session" | "newFile">;
@@ -161,7 +162,7 @@ export class ChatControl {
     this.chatLog.newFile();
   }
   settleChatImages(
-    chat: MapChatPanel,
+    chat: ChatView,
     block: MapChatImages,
     patch: Partial<Pick<MapChatImages, "state" | "reason" | "items" | "code">>
   ): void {

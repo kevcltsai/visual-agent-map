@@ -36,7 +36,10 @@ type Written<T extends object = object> = ({ ok: true } & T) | { ok: false; reas
 /** What the chat's picture writes need from the view: the session, the vault, the write path and four canvas facts. */
 export interface ChatImageWritesHost {
   readonly app: App;
-  readonly plugin: VisualAgentMapPlugin;
+  readonly plugin: Pick<
+    VisualAgentMapPlugin,
+    "aiCalls" | "checkImageSuitability" | "mutate" | "repo" | "settings" | "topicRuns"
+  >;
   readonly session: MapSession;
   closed(): boolean;
   beginMapTransaction(): Transaction;

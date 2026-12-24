@@ -69,12 +69,15 @@ export class PlannedCards {
 /** How many cards the plan would make anywhere under this one. */
 export const plannedUnder = (tree: LevelTree, id: string): number => tree.under(id).filter(isPlanned).length;
 
-/** Brings the first planned card, or the card that has it further down, into sight, with the end of the card before it. */
+/** Brings the next planned card, or the card that has it further down, into sight, with the end of the card before it; after the last one the first. */
 export function scrollToPlanned(page: HTMLElement, tree: LevelTree): void {
   const list = page.querySelector<HTMLElement>("[data-scroll=kids]");
-  const first = Array.from(list?.children ?? []).find(el => {
-    const id = (el as HTMLElement).dataset.levelId ?? "";
-    return isPlanned(id) || plannedUnder(tree, id) > 0;
-  });
-  if (list && first) list.scrollTop += first.getBoundingClientRect().top - list.getBoundingClientRect().top - 56;
+  if (!list) return;
+  const top = list.getBoundingClientRect().top;
+  const most = list.scrollHeight - list.clientHeight;
+  const stops = (Array.from(list.children) as HTMLElement[])
+    .filter(({ dataset: { levelId = "" } }) => isPlanned(levelId) || plannedUnder(tree, levelId) > 0)
+    .map(el => Math.max(0, Math.min(most, list.scrollTop + el.getBoundingClientRect().top - top - 56)));
+  // The one that is at its place already was seen: a press always moves on.
+  list.scrollTop = stops.find(stop => stop > list.scrollTop + 4) ?? stops[0] ?? list.scrollTop;
 }

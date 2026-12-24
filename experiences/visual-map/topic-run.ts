@@ -5,12 +5,10 @@
  */
 import {
   chartGuard,
-  composeWrite,
   readOriginal,
   snapshotRaw,
   type WritebackHooks,
   type RawSnapshot,
-  backupUnsure,
   notePictures,
   readUnsure,
   keepOldContent,
@@ -44,14 +42,13 @@ export type { QueuedCharts, WritebackHooks } from "./research-write";
 import { TopicSyntheses, type SelectionSynthesisTask, type TopicSynthesisTask } from "./topic-synthesis";
 import { lookUpResearchOutline, runResearchOutline } from "../../core/research-outline-service";
 import type { ResearchOutlineReply, ResearchOutlineRequest } from "../../core/steps/research-outline/step";
-import { AiNoteWriter, noteIdentity } from "./ai-note-write";
+import { AiNoteWriter, type AiWriteRefused, type Composed } from "./ai-note-write";
 import { followUpWrite, outlinePatch, researchVersion } from "./research-guard";
 import { ResearchProof } from "./research-proof";
 import { ResearchImage } from "./research-image";
 import { ResearchCharts } from "./research-charts";
 import { placeChosenPictures, withPagePictures } from "./page-picture-run";
 import { treeFoundFrom, type TreeFound } from "../../core/steps/tree-proof/step";
-import { aiWriteGate } from "../../core/ai-write-gate";
 import {
   noteLanguageOf,
   outputStructure,
@@ -439,6 +436,7 @@ export class TopicRuns {
     startProgress: (path, model) => this.startProgress(path, model),
     askModel: (...args) => this.ports.askModel(...args),
     mutate: () => this.ports.mutate(),
+    writer: () => this.writer,
     composeWriteback: () => this.ports.composeWriteback,
     markRunning: (repo, path) => this.markRunning(repo, path),
     recordFailure: (label, error) => this.ports.recordFailure(label, error)
@@ -1005,39 +1003,11 @@ export class TopicRuns {
     // The answer is final (or dropped, as after a stop, when the card was taken off the map): the unsaved preview goes away first.
     progress.end();
     if (repo.hasNote?.(path) === false) return void fail(t("ui.research_stopped_existing_content_was_preserved"));
-    const { note: latest, content: expectedContent } = repo.readNoteSnapshot
-      ? await repo.readNoteSnapshot(path, options.map)
-      : { note: await repo.readNote(path, options.map), content: undefined };
-    // The late-result fence (the shared AI write gate): a topic locked while the AI ran gets nothing but its status back.
-    const blocked = aiWriteGate({
-      owned: !controller.signal.aborted,
-      aiLocked: latest.aiLocked === true,
-      identity: { read: noteIdentity(note), now: noteIdentity(latest) },
-      version: { read: researchVersion(note, "running"), now: researchVersion(latest, latest.status) }
-    });
-    const locked = blocked.includes("ai_locked");
-    const stale = blocked.includes("stale") || blocked.includes("identity_changed");
-    if (blocked.length) {
-      await this.failures.settle(repo, path, { status: note.status });
-      if (job.exchangeId)
-        this.exchanges()?.failed(
-          job.exchangeId,
-          t(stale && !locked ? "log.stale_result_not_written" : "log.stopped_result_not_written")
-        );
-      if (locked) fail(t("ui.ai_locked_notice"));
-      else if (stale) {
-        options.pipeline?.onDiscarded?.();
-        fail(t("ui.the_topic_changed_so_the_outdated_ai_result_was_not_saved"));
-      } else fail(t("ui.research_stopped_existing_content_was_preserved"));
-      return;
-    }
     // "AI suggested" first research: the sections the AI wrote are the template of everything written below (the
     // canonical detail, the note update, the chart job). Without the flag this is the run's own context.
     const effective = result.decidedTemplate ?? context.detailTemplate;
     const writeContext: TaskContext =
       context.aiSections === "decide" ? { ...context, detailTemplate: effective, aiSections: undefined } : context;
-    if (result.aiSectionsFallback) options.notify?.(t("ui.note_style_ai_sections_invalid"));
-    // Write-back comes after the stale fence: the old Detail is `latest.detail`, which equals the one the run started with.
     const mode: WritebackMode = writeContext.updateMode ?? "merge";
     const writeLanguage = noteLanguageOf(context.outputLanguage ?? this.ports.settings().language);
     // top gets the raw reply (new findings only); merge and fresh get the canonical Detail.
@@ -1045,61 +1015,37 @@ export class TopicRuns {
     // A summary the user wrote stays; the preview then says what was found. Read from the note before the run: its status says more than "running".
     const owner = options.pipeline ? "ai" : summaryOwner(note);
     const own = owner === "user";
-    const aiDetail = intakeAiMarkdown(result.detail, {
-      kind: "task-detail",
-      seenImages: mode === "top" ? imageKeysIn(latest.detail) : undefined,
-      pictures: options.pipeline ? false : notePictures(repo, path, latest.detail),
-      compose: fresh => {
-        const composed = mode === "top" ? fresh : canonicalDetail(fresh, writeLanguage, writeContext.detailTemplate);
-        // What a later research dropped from the Detail this run started from is put back; the write is never refused for it.
-        return mode === "merge" && latest.detail.trim() && !options.pipeline
-          ? keepOldContent({
-              oldDetail: latest.detail,
-              newDetail: composed,
-              superseded: options.superseded ?? [],
-              own,
-              result,
-              context,
-              language: writeLanguage,
-              references: visualReferencesMarkdown(result.visualReferences, noteLanguageOf(language)),
-              restored: count => options.notify?.(t("ui.note_style_restored_0", count))
-            })
-          : composed;
-      }
-    });
-    const composed = await composeWrite({
-      compose: this.ports.composeWriteback,
-      mode,
-      path,
-      oldDetail: latest.detail,
-      aiDetail,
-      planned: !!writeContext.planBrief,
-      summary: result.summary,
-      changes: options.pipeline ? "" : runLog(result, writeLanguage, own),
-      template: writeContext.detailTemplate ?? standardTemplate(writeLanguage),
-      language: writeLanguage,
-      signal: controller.signal,
-      hooks: options,
-      raw
-    });
-    if (!composed.ok || !(await backupUnsure(job.unsure, path, options))) {
-      await this.failures.settle(repo, path, { status: note.status });
-      if (composed.ok) {
-        fail(t("ui.writeback_backup_failed"));
-        return;
-      }
-      if (job.exchangeId) this.exchanges()?.failed(job.exchangeId, composed.message);
-      if (composed.discarded) options.pipeline?.onDiscarded?.();
-      fail(composed.message);
-      return;
-    }
+    /** The text to write; `latest` is the note at the write, whose Detail equals the one the run started with. */
+    const aiDetailOver = (latest: Note): string =>
+      intakeAiMarkdown(result.detail, {
+        kind: "task-detail",
+        seenImages: mode === "top" ? imageKeysIn(latest.detail) : undefined,
+        pictures: options.pipeline ? false : notePictures(repo, path, latest.detail),
+        compose: fresh => {
+          const composed = mode === "top" ? fresh : canonicalDetail(fresh, writeLanguage, writeContext.detailTemplate);
+          // What a later research dropped from the Detail this run started from is put back; the write is never refused for it.
+          return mode === "merge" && latest.detail.trim() && !options.pipeline
+            ? keepOldContent({
+                oldDetail: latest.detail,
+                newDetail: composed,
+                superseded: options.superseded ?? [],
+                own,
+                result,
+                context,
+                language: writeLanguage,
+                references: visualReferencesMarkdown(result.visualReferences, noteLanguageOf(language)),
+                restored: count => options.notify?.(t("ui.note_style_restored_0", count))
+              })
+            : composed;
+        }
+      });
     // Model text never makes a hidden callout (the stylesheet hides that type vault-wide); the pipeline writes its own after this.
     const preview = result.preview || (own ? result.summary : "");
-    const patch: NotePatch = {
+    const patchOver = (latest: Note, detail: string): NotePatch => ({
       ...(options.pipeline?.keepSummary ? {} : { summary: own ? latest.summary : neutralizeText(result.summary) }),
       ...(own ? { summaryTextHash: SUMMARY_MANUAL } : {}),
       ...(preview && !options.pipeline ? { autoPreview: neutralizeText(dropPlaceholderPictures(preview)) } : {}),
-      detail: neutralizeText(composed.detail),
+      detail: neutralizeText(detail),
       aiDetail: mode === "fresh" ? "rewrite" : "result",
       visualReferences: neutralizeText(visualReferencesMarkdown(result.visualReferences, noteLanguageOf(language))),
       newFindings: "",
@@ -1123,72 +1069,53 @@ export class TopicRuns {
       // A title-check run replaces the old suggestion, or removes it when this run has none; the title is the one just read
       // (the write is guarded, so a title edited meanwhile means nothing is written at all).
       ...(context.titleCheck ? { titleSuggestion: titleSuggestionToStore(result.titleSuggestion, latest.title) } : {})
-    };
+    });
     const structure = outputStructure(writeContext.outputLanguage);
     const writeOptions = { detailTemplate: writeContext.detailTemplate, newVisualReferences: true, structure };
     const guard = options.pipeline;
-    // A refusal by the pipeline's own `finalize` (no chapter text, unsafe body) is not a stale topic: it is logged as what it is.
-    let refused = false;
-    const markDiscarded = (message: string) => {
-      if (job.exchangeId) this.exchanges()?.failed(job.exchangeId, message);
-    };
-    if (guard) {
-      // The pipeline's write: the file must still be the text the run left, the run must still be current, and the text
-      // is cleaned inside the write. Without the guarded write nothing is saved (never the unguarded path).
-      const outcome = repo.updateNoteGuarded
-        ? await repo.updateNoteGuarded(path, patch, {
-            ...writeOptions,
-            rejectAiCard: true,
-            expectedContent: raw?.started ?? expectedContent,
-            authorize: current => !controller.signal.aborted && guard.authorize(current),
-            finalize: guard.finalize
-              ? (content: string) => {
-                  const final = guard.finalize(content);
-                  if (final === null) refused = true;
-                  return final;
-                }
-              : guard.finalize
-          })
-        : "discarded";
-      if (outcome === "discarded") {
-        await this.failures.settle(repo, path, { status: note.status });
-        const rule = refused ? guard.refusal?.() : "";
-        markDiscarded(
-          t(refused ? "log.result_refused_not_written" : "log.stale_result_not_written") + (rule ? ` (${rule})` : "")
-        );
-        options.pipeline?.onDiscarded?.();
-        fail(t("ui.the_topic_changed_so_the_outdated_ai_result_was_not_saved"));
-        return;
+    let composed: Composed | undefined;
+    const wrote = await this.writer.rewrite({
+      path,
+      map: options.map,
+      origin: options.origin,
+      inQueue: true,
+      read: { ...note, status: "running" },
+      version: item => researchVersion(item, item.status),
+      stopped: () => controller.signal.aborted,
+      stopToldLast: true,
+      mode,
+      signal: controller.signal,
+      hooks: options,
+      raw,
+      unsure: job.unsure,
+      compose: this.ports.composeWriteback,
+      text: latest => {
+        if (result.aiSectionsFallback) options.notify?.(t("ui.note_style_ai_sections_invalid"));
+        return {
+          aiDetail: aiDetailOver(latest),
+          planned: !!writeContext.planBrief,
+          summary: result.summary,
+          changes: options.pipeline ? "" : runLog(result, writeLanguage, own),
+          template: writeContext.detailTemplate ?? standardTemplate(writeLanguage),
+          language: writeLanguage
+        };
+      },
+      content: (latest, made) => {
+        composed = made;
+        if (!guard && controller.signal.aborted) throw new DOMException("Aborted", "AbortError");
+        return { patch: patchOver(latest, made.detail), options: writeOptions };
+      },
+      // The pipeline's write: its run must still be current, and the text is cleaned inside the write.
+      ...(guard ? { allows: current => guard.authorize(current), finalize: guard.finalize } : {}),
+      written: ({ before, after }) => {
+        // First: the cross proofread that `onWritten` may start must not be given a figure this note does not hold.
+        const absent = options.staged?.saved(after) ?? [];
+        if (absent.length) result.figures = result.figures?.filter(figure => !absent.includes(figure.name.trim()));
+        options.onWritten?.({ before: { ...before, status: note.status }, after });
       }
-    } else {
-      if (controller.signal.aborted) throw new DOMException("Aborted", "AbortError");
-      if (repo.updateNoteGuarded) {
-        const outcome = await repo.updateNoteGuarded(path, patch, {
-          ...writeOptions,
-          rejectAiCard: true,
-          expectedContent: raw?.started ?? expectedContent,
-          authorize: () => !controller.signal.aborted
-        });
-        if (outcome === "discarded") {
-          await this.failures.settle(repo, path, { status: note.status });
-          const stopped = controller.signal.aborted;
-          markDiscarded(t(stopped ? "log.stopped_result_not_written" : "log.stale_result_not_written"));
-          fail(
-            t(
-              stopped
-                ? "ui.research_stopped_existing_content_was_preserved"
-                : "ui.the_topic_changed_so_the_outdated_ai_result_was_not_saved"
-            )
-          );
-          return;
-        }
-      } else await repo.updateNote(path, patch, { ...writeOptions, rejectAiCard: true });
-    }
-    const saved = await repo.readNote(path, options.map);
-    // First: the cross proofread that `onWritten` may start must not be given a figure this note does not hold.
-    const absent = options.staged?.saved(saved) ?? [];
-    if (absent.length) result.figures = result.figures?.filter(figure => !absent.includes(figure.name.trim()));
-    options.onWritten?.({ before: { ...latest, status: note.status }, after: saved });
+    });
+    if (wrote.answer !== "written") return this.researchNotWritten(job, wrote);
+    const saved = wrote.after;
     // Only a result that was really written leaves proposals; a failure to keep them never fails the research.
     if (treeRefs && result.treeProposals?.length)
       try {
@@ -1199,7 +1126,6 @@ export class TopicRuns {
     if (job.exchangeId) this.exchanges()?.completed(job.exchangeId);
     // A batch says it once, at its end.
     if (owner === "unknown" && !options.sendAgain) options.notify?.(t("ui.summary_unsure_backed_up_0", 1));
-    this.ports.clearOtherHistory(options.origin);
     // Read later for the share of a map's cards that went this deep.
     if (!options.pipeline && options.map) {
       const card = options.map.nodes.find(node => node.path === path)?.id ?? "-";
@@ -1208,7 +1134,38 @@ export class TopicRuns {
       );
     }
     // What follows the written note runs outside the mutation queue: the proofread's calls are long.
-    return () => this.finishResearch(job, result, { saved, writeContext, mode, composed });
+    return () => this.finishResearch(job, result, { saved, writeContext, mode, composed: composed! });
+  }
+
+  /** Nothing was written: the note gets its status back, the request log and the user hear why. */
+  private async researchNotWritten(job: ResearchJob, refused: AiWriteRefused): Promise<undefined> {
+    const { path, options, repo, note, fail } = job;
+    const { message, late } = refused;
+    if (refused.answer === "gone") throw refused.error;
+    const { pipeline } = options;
+    await this.failures.settle(repo, path, { status: note.status });
+    const log = (reason: string): void => {
+      if (job.exchangeId) this.exchanges()?.failed(job.exchangeId, reason);
+    };
+    // What the pipeline's own write turned down is an outdated result to it, also after a stop.
+    const answer = pipeline && late && refused.answer === "stopped" ? "edited" : refused.answer;
+    if (answer === "backup_failed" && message === undefined) return void fail(t("ui.writeback_backup_failed"));
+    if (answer === "refused" && late) {
+      // Refused by the pipeline's own `finalize` (no chapter text, unsafe body): no stale topic, so it is logged as what it is.
+      const rule = pipeline?.refusal?.();
+      log(t("log.result_refused_not_written") + (rule ? ` (${rule})` : ""));
+    } else log(message ?? t(answer === "edited" ? "log.stale_result_not_written" : "log.stopped_result_not_written"));
+    if (answer === "edited" || (answer === "refused" && late)) pipeline?.onDiscarded?.();
+    fail(
+      message ??
+        t(
+          answer === "locked"
+            ? "ui.ai_locked_notice"
+            : answer === "stopped"
+              ? "ui.research_stopped_existing_content_was_preserved"
+              : "ui.the_topic_changed_so_the_outdated_ai_result_was_not_saved"
+        )
+    );
   }
 
   /** Finish, outside the mutation queue: the proofread's calls are long. The picture is searched for meanwhile; the charts come last. */

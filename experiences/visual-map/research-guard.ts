@@ -8,7 +8,7 @@ import { type Note, type NotePatch } from "../../repository";
 import { SUMMARY_MANUAL } from "../../core/detail-ai-hash";
 import { neutralizeText } from "../../core/book-pipeline/note-sections";
 import type { MapDocument } from "../../map-model";
-import type { AiNoteWrite } from "./ai-note-write";
+import type { AiNoteWrite, AiWriteRefusal } from "./ai-note-write";
 
 /** Everything a research result is written over: a different value at commit means the topic changed while the AI ran. */
 export const researchVersion = (note: Note, status: string | undefined): string =>
@@ -149,6 +149,15 @@ export function followUpWrite(input: {
     }),
     written: input.written
   };
+}
+
+/** Why a follow-up step has no result when its write was turned down; `why` says what ended a stopped one. */
+export function writeSkipped<Why>(
+  answer: AiWriteRefusal,
+  why: () => Why
+): Why | "edited" | "locked" | "gone" | "failed" {
+  if (answer === "stopped") return why();
+  return answer === "refused" || answer === "backup_failed" ? "failed" : answer;
 }
 
 /** The ids of the progress entries of the proofread and the picture search; one counter for both. */

@@ -3198,6 +3198,9 @@ body:not(.show-view-header) .vam-book-reader-corner { display: block; }
 .vam-view .is-flow .vam-read-path { gap: 4px; height: 28px; }
 .vam-view .is-flow .vam-read-path button { margin: 0; padding: 2px 8px; border-radius: 6px; background: var(--background-modifier-hover); color: var(--text-normal); font-weight: 400; }
 .vam-view .is-flow .vam-read-path button:first-child { flex: none; }
+.vam-read-topic { display: none; overflow: hidden; text-overflow: ellipsis; }
+.is-thin .vam-read-topic { display: block; }
+.vam-read-topic::before { content: "›"; margin-inline-end: 4px; }
 .vam-view .is-flow .vam-read-path button:hover { background: var(--background-modifier-active-hover); }
 .vam-read-here { display: none; min-width: 0; overflow: hidden; color: var(--text-normal); font-weight: 700; text-overflow: ellipsis; }
 .vam-read-here::before { content: "›"; margin-inline-end: 5px; color: var(--text-muted); font-weight: 400; }

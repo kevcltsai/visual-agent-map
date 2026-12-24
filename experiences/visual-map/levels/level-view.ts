@@ -35,7 +35,7 @@ import { BESIDE, WholeMeasure } from "./whole-measure";
 import { LevelTree } from "./level-tree";
 import { LevelSwitch, TwoLevels } from "./level-switch";
 import { hideOriginals, type RefCards } from "./level-originals";
-import { menuLayout } from "./menu-layout";
+import { clearanceOf, menuLayout } from "./menu-layout";
 import { clearPassage, markPassage } from "../related-cards/passage-mark";
 import type { RelatedJumps } from "../related-cards/related-jumps";
 import { drawReadingFlow, hideEndDots, type Flow, type NextCard } from "./reading-flow";
@@ -700,7 +700,8 @@ export class LevelView {
       direction: shown.direction,
       height: canvas.clientHeight,
       rowOf: top === null ? undefined : rowOf,
-      thin
+      thin,
+      floor: this.flows ? canvas.clientHeight - 86 - clearanceOf(canvas) : undefined
     });
     this.drawnAt = id;
     const page = canvas.createDiv({ cls: "vam-level-read", attr: { tabindex: "-1" } });

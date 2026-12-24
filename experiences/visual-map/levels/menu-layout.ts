@@ -22,6 +22,10 @@ const ROW = 48;
 /** Two lines of a name. */
 const CARD = 40;
 
+/** What Obsidian's own status bar takes from the bottom of the canvas (canvas-chrome.ts measures it). */
+export const clearanceOf = (canvas: HTMLElement): number =>
+  parseFloat(getComputedStyle(canvas).getPropertyValue("--vam-status-clearance")) || 0;
+
 export function menuLayout(input: {
   tree: LevelTree;
   at: string;
@@ -31,8 +35,10 @@ export function menuLayout(input: {
   rowOf?: (id: string) => number;
   /** Little room: only the level you are in. */
   thin: boolean;
+  /** Where the list stops being visible; its rows move together to stay above it, as long as the names keep their lines apart. */
+  floor?: number;
 }): MenuLayout {
-  const { tree, at, direction, height, rowOf, thin } = input;
+  const { tree, at, direction, height, rowOf, thin, floor = Infinity } = input;
   const parent = tree.parent(at) ?? at;
   const level = tree.kids(parent);
   const boxes = new Map<string, LevelBox>();
@@ -46,6 +52,12 @@ export function menuLayout(input: {
     const start = Math.max(64, Math.min(131, room - 24 - (level.length - 1) * ROW));
     level.forEach((id, i) => middle.set(id, start + i * ROW));
   }
+  const ys = [...middle.values()];
+  const from = Math.min(...ys),
+    to = Math.max(...ys);
+  const fit = (floor - CARD / 2 - from) / (to - from);
+  if (to + CARD / 2 > floor && (floor - CARD / 2 - from) / (ys.length - 1) >= ROW)
+    for (const [id, y] of middle) middle.set(id, from + (y - from) * fit);
   const left = 14,
     parentW = 132,
     gap = 30,

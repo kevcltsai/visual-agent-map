@@ -100,6 +100,8 @@ function drawBackToText(root: HTMLElement, title: string, actions: FlowActions):
 function drawPath(root: HTMLElement, { card, path }: FlowPage, actions: FlowActions): void {
   const bar = root.createDiv({ cls: "vam-read-path", attr: { role: "navigation", "aria-label": t("ui.level_path") } });
   button(bar, `↑ ${t("ui.level_back_whole")}`, () => actions.whole());
+  // Where the menu beside the text has no room for the topic, or is not there, its name stands here.
+  if (path.length === 1) bar.createSpan({ cls: "vam-read-topic", text: path[0].title, attr: { title: path[0].title } });
   for (const up of path.slice(1)) {
     bar.createSpan({ text: "›", attr: { "aria-hidden": "true" } });
     button(bar, up.title, event => actions.open(event, up.id)).title = up.title;

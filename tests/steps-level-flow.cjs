@@ -283,6 +283,16 @@ test('the card above stands level with the card nearest to it: a straight line i
   assert.equal(menu.lines.length, 1);
 });
 
+test('in a low window the menu moves its rows together instead of cutting its last card', () => {
+  const { tree } = map(cards(5, 2), 'right', 1700);
+  const rows = { a0: 100, a1: 160, a2: 220, a3: 280, a4: 340 };
+  const at = floor => [...menuLayout({ tree, at: 'a1', direction: 'right', height: 440, rowOf: id => rows[id], thin: true, floor }).boxes.values()];
+  assert.ok(Math.max(...at(340).map(box => box.y + box.h)) <= 340);
+  assert.deepEqual(at(360).map(box => box.y + box.h / 2), Object.values(rows));
+  // No room even close together: the list scrolls, names do not lie on each other.
+  assert.deepEqual(at(200).map(box => box.y + box.h / 2), Object.values(rows));
+});
+
 // ---- Presses and keys --------------------------------------------------------------------------------------------------------------
 
 function view(picks = { on: false, ids: new Set(), selected: null }) {

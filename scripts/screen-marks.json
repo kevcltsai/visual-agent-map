@@ -469,6 +469,7 @@
         "ui.run_left_busy",
         "ui.run_left_cross",
         "ui.run_left_not_started",
+        "ui.research_web_none",
         "ui.run_replaced_0",
         "ui.run_replaced_close"
       ],

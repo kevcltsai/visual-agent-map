@@ -3901,7 +3901,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.research_all_redo_summary_0": "只要重写摘要，请选“{0}”。",
   "ui.research_all_no_tree": "没有可以研究的树：卡片底下要先有子卡片。",
   "ui.research_needs_web": "需要联网研究。请先打开“联网研究”。",
-  "ui.research_web_none": "这次没有查到网络资料。",
+  "ui.research_web_none": "没有查到网络资料。这次写的是 AI 已有的知识，使用前先确认。",
   "ui.research_switches_scope": "套用到所有研究",
   "ui.research_switch_needs_web_0": "{0}（需要联网）",
   "ui.research_switch_on_0": "{0}：开",

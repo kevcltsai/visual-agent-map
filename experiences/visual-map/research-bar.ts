@@ -1,4 +1,5 @@
 import { withoutBookTrees } from "../../core/book-tree";
+import { groupByRoot } from "../../core/research-plan";
 import { t } from "../../i18n";
 import { researchDepthHints } from "./ai-mode";
 import type VisualAgentMapPlugin from "../../main";
@@ -122,11 +123,7 @@ export class ResearchBar {
     if (this.rewriting()) return void new Notice(t("ui.plain_rewrite_running"));
     const menu = this.host.treeProofMenu();
     menu.treePicker?.pop.close();
-    const every = pickableTrees(
-      this.host.cardContext().subtreePlanNodes(),
-      id => this.host.researchAll().isQuestionRootId(id),
-      id => this.host.cardContext().isFinalQuestionId(id)
-    );
+    const every = this.pickableTrees();
     // A tree on a tab is not researched: it is researched on its original.
     const { plain } = this.host.treeProof();
     const trees = every.filter(tree => !plain.holds(tree.rootId));
@@ -190,6 +187,33 @@ export class ResearchBar {
     menu.markPickedZones();
     menu.placeTreePicker();
   }
+  private pickableTrees(): PickableTree[] {
+    return pickableTrees(
+      this.host.cardContext().subtreePlanNodes(),
+      id => this.host.researchAll().isQuestionRootId(id),
+      id => this.host.cardContext().isFinalQuestionId(id)
+    );
+  }
+  /** 「再研究」 of these cards: 全部研究's window with only them ticked. False: it does not list all of them (a card without a tree, a tree on a tab). */
+  chooseAgain(ids: readonly string[]): boolean {
+    if (this.rewriting()) {
+      new Notice(t("ui.plain_rewrite_running"));
+      return true;
+    }
+    const { plain } = this.host.treeProof();
+    const trees = this.pickableTrees().filter(tree => !plain.holds(tree.rootId));
+    const nodes = this.map?.nodes ?? [];
+    const roots = groupByRoot(nodes, ids).keys();
+    if (![...roots].every(root => trees.some(tree => tree.rootId === root))) return false;
+    this.openCardChoice(
+      trees,
+      undefined,
+      false,
+      trees.map(tree => tree.rootId),
+      ids
+    );
+    return true;
+  }
   /** 「把剩下 N 張做完」: the cards the last research was closed on. */
   finishRest(): void {
     const { map } = this;
@@ -215,7 +239,8 @@ export class ResearchBar {
     every: readonly PickableTree[],
     depth: ResearchDepth | undefined,
     all: boolean,
-    chosen?: readonly string[]
+    chosen?: readonly string[],
+    only?: readonly string[]
   ): void {
     const researchAll = this.host.researchAll();
     if (this.host.notesLoading() || researchAll.blockedByProof()) return;
@@ -240,6 +265,7 @@ export class ResearchBar {
           : (chosen ?? pickedFirst(nodes, trees, multiSelected.size ? multiSelected : selected ? [selected] : [])),
         ...(depth ? { depth } : {}),
         all,
+        ...(only ? { only } : {}),
         quick: researchAll.zonesAllowed(),
         web: this.host.plugin().settings.webResearch !== false,
         start: (depth, ids) =>

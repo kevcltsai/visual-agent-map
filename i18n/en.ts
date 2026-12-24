@@ -4187,7 +4187,8 @@ export const en = {
   "ui.research_all_redo_summary_0": "To write only the summaries again, choose “{0}”.",
   "ui.research_all_no_tree": "No tree to research: a tree is a card with subcards below it.",
   "ui.research_needs_web": "This needs web research. Turn “Web research” on first.",
-  "ui.research_web_none": "No web material was found this time.",
+  "ui.research_web_none":
+    "Nothing was found on the web. What was written this time is what the AI already knew: check it before you use it.",
   "ui.research_switches_scope": "Applies to all research",
   "ui.research_switch_needs_web_0": "{0} (needs the web)",
   "ui.research_switch_on_0": "{0}: on",

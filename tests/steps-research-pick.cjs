@@ -277,6 +277,28 @@ test('快速研究 and 完整研究 of the arrow menu open the window with that 
   assert.equal(h.asks.length + h.looks.length, 0);
 });
 
+test('「再研究」 of cards the web gave nothing for: only they are ticked, written or not, quick first, and another depth keeps the ticks', () => {
+  const h = open(undefined, { depth: undefined, only: ['done', 'new'] });
+  assert.equal(radio(h.modal, 'quick').checked, true);
+  h.go().click();
+  assert.deepEqual(h.started, [['quick', 'new', 'done']]);
+  const full = open(undefined, { depth: undefined, only: ['done'] });
+  full.change(radio(full.modal, 'full'), true); full.go().click();
+  assert.deepEqual(full.started, [['full', 'done']]);
+});
+
+test('「再研究」 opens that window for the cards named and starts nothing', async () => {
+  const h = await fast({ make: raHarness, knowledge: true, children: 2 });
+  const seen = [];
+  h.view.uiParts.openMapModal = modal => { seen.push(modal.options.only); };
+  assert.equal(h.view.researchBar.chooseAgain([h.kids[0].id]), true);
+  assert.deepEqual(seen, [[h.kids[0].id]]);
+  h.view.map.nodes.push({ ...h.kids[0], id: 'alone', parentId: null });
+  assert.equal(h.view.researchBar.chooseAgain([h.kids[0].id, 'alone']), false, 'a card without a tree is not in that window: the other one takes both');
+  assert.equal(seen.length, 1);
+  assert.equal(h.asks.length + h.looks.length, 0);
+});
+
 test('「把剩下 N 張做完」 says what it takes and starts on the press; offline there is no number to give', () => {
   for (const [depth, web, label] of [['full', true, /full research \(3\)/], ['quick', false, /quick research \(3\)/i]]) {
     let started = 0;

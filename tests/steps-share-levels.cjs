@@ -49,6 +49,12 @@ test('a card tells what its page shows; without the notes nothing of them travel
   assert.ok(!/Why|How|text|preview/.test(without), without);
 });
 
+test('a new card with an empty conclusion part keeps its sentence on the page; one that says it in the text does not say it twice', () => {
+  const detail = said => `### 核心結論\n\n${said}\n\n### 背景與機制\n\n本次無新增內容。\n`;
+  const { nodes } = file({ shown: true, tabs: false, two: false, card: 'a' }, { a: note({ detail: detail('本次無新增內容。') }), b: note({ detail: detail('先算，再談，因為租金最難改。') }) });
+  assert.deepEqual(['a', 'b'].map(id => nodes.find(item => item.id === id).reading.opens), [undefined, true]);
+});
+
 test('what a note hides and the folders of the notes it links to do not travel in the names of its parts', () => {
   const detail = ['## Why', 'Because.', '%%', '## Hidden by percent', '%%', '<!-- ## Hidden by comment -->', '<!--', '## Hidden below', '-->', '## See [[Private/M/b]]', 'x', '## With ![[Private/pic.png]] picture', 'y', '## Called [[Private/M/b|by name]]', 'z'].join('\n');
   const { nodes } = file({ shown: true, tabs: false, two: false, card: null }, { a: note({ detail }), b: note({ detail: '- **[[Private/M/c]]**: one\n- **Two**: two\n- **Three**: three' }) });
@@ -63,6 +69,7 @@ const STATE = `(() => {
     levels: canvas.classList.contains('is-levels-shown'),
     reading: canvas.classList.contains('is-level-reading'),
     title: document.querySelector('.vam-read-title')?.textContent ?? null,
+    line: document.querySelector('.vam-read-line')?.textContent ?? '',
     text: document.querySelector('.vam-read-paper')?.textContent ?? '',
     whole: cards('.vam-node[data-level-id]:not(.vam-read-card)').length,
     names: cards('button.vam-card-name[data-level-id]').length,
@@ -122,7 +129,9 @@ test('the third level folds, and 「all cards」 and back give each view its own
 
 test('a file made with a card open, or with the third level folded, opens that way; one made in the other view opens there (headless Chrome)', async t => {
   await visit(t, { shown: true, two: true, card: 'water' }, async ({ state, after, evaluate }) => {
-    assert.equal((await state()).title, 'Water in food');
+    const water = await state();
+    assert.equal(water.title, 'Water in food');
+    assert.ok(water.line, 'its sentence stands under the title');
     await after(() => evaluate(press('Whole map')));
     assert.match(await evaluate(`document.querySelector('.vam-level-fold').textContent`), /Unfold/);
   });

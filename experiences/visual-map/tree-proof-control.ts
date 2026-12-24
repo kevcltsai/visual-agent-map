@@ -530,13 +530,7 @@ export class TreeProofControl {
         },
         backup: async id => {
           const node = nodeOf(id);
-          if (!node) return false;
-          try {
-            const raw = await this.noteRecord.writebackHooks().readRaw!(node.path);
-            return (await this.noteRecord.bookBackupNote(node.path, raw)).ok;
-          } catch {
-            return false;
-          }
+          return node ? this.noteRecord.texts.backup(node.path) : false;
         },
         write: async (id, read, next, stop, edits) => {
           const node = nodeOf(id);

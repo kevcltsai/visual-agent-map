@@ -598,7 +598,7 @@ export class TopicRuns {
 
   /** 全部研究深摘要's write of one card, only while the note is as the call read it (`saved`). The status stays; a
    * card written from its note only gets the new summary, its preview and all else stay. */
-  async writeOutline(input: OutlineWrite): Promise<"written" | "skipped"> {
+  async writeOutline(input: OutlineWrite): Promise<"written" | "skipped" | "backup_failed"> {
     const { path, summary, saved, researched, map, origin } = input;
     const patch = outlinePatch(saved, researched, {
       ...input,
@@ -616,10 +616,11 @@ export class TopicRuns {
         keepPreview: researched,
         signal: input.signal,
         busy: () => this.isBusy(path) || this.hasTask(path),
+        backup: input.backup,
         written: input.onWritten
       })
     );
-    return answer === "written" ? "written" : "skipped";
+    return answer === "written" || answer === "backup_failed" ? answer : "skipped";
   }
 
   /**

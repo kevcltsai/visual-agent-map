@@ -81,9 +81,7 @@ import { runArrangePictures } from "./core/steps/book-pipeline/arrange-pictures"
 import { runComposeFigures } from "./core/steps/book-pipeline/compose-figures";
 import { runCheckFigures } from "./core/steps/book-pipeline/check-figures";
 import { drawContactSheet } from "./ui/contact-sheet";
-import { runAiBookProof, runAiProof } from "./core/steps/book-pipeline/ai-proof";
-import { runAiFix } from "./core/steps/book-pipeline/ai-fix";
-import { runChapterRead } from "./core/steps/book-pipeline/chapter-read";
+import { bookProofPorts } from "./experiences/visual-map/book-proof-ports";
 import { createCommonsPorts } from "./experiences/visual-map/commons-ports";
 import { ResearchCovers } from "./experiences/visual-map/research-covers";
 import { withCover } from "./experiences/visual-map/card-cover";
@@ -628,10 +626,10 @@ export default class VisualAgentMapPlugin extends Plugin {
       })(mapPath, work),
     runPlan: (step, request, run) => runPlanStep(this.aiCalls, step, request, run),
     runProofread: (request, run) => runProofread(this.aiCalls, request, run),
-    aiProof: (request, run) => runAiProof(this.aiCalls, request, run),
-    aiFix: (request, run) => runAiFix(this.aiCalls, request, run),
-    chapterRead: (request, run) => runChapterRead(this.aiCalls, request, run),
-    aiBookProof: (request, run) => runAiBookProof(this.aiCalls, request, run),
+    ...bookProofPorts(
+      () => this.aiCalls,
+      () => this.repo
+    ),
     findImages: (request, run) => runFindImages(this.aiCalls, request, run),
     lookAtImage: (request, run) => runImageFitCheck(this.aiCalls, request, run),
     // A candidate picture for the model to look at: https over Node (no silent redirect, no private address), 8 MB cap while streaming, PNG/JPEG/GIF/WebP, 15 s, shrunk to the model's image input. Held in memory only, never written to the vault.

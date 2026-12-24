@@ -67,6 +67,16 @@ export function trustLevel(note: TrustNote | undefined): TrustLevel | undefined 
   return basis === "cards" ? 2 : 1;
 }
 
+/** What a book chapter reads of a card linked to it. */
+export const linkedCardFacts = (
+  note: TrustNote
+): { title: string; summary: string; detail: string; trust?: TrustLevel } => ({
+  title: note.title,
+  summary: note.summary,
+  detail: note.detail,
+  trust: trustLevel(note)
+});
+
 /**
  * Whether the text of a card is backed by the web, also when its latest run failed or is still on: the text is the one from before.
  * It then takes a record of an earlier run: a web address alone may be one the user pasted into a card never researched.

@@ -298,6 +298,18 @@ integrationTest('research Notice (requirement change D-2026-12-02): every resear
   actionNotices(h).at(-1).actions[0].click();
   assert.deepEqual(opened, [h.parent.id], 'View opens the details');
 });
+test('the cards of one batch report the same sentence: it stands on the screen once, and comes again when it was closed', () => {
+  const shown = [];
+  class Notice { constructor(text) { this.containerEl = { isConnected: true, addClass() {} }; shown.push([text, this]); } }
+  const { sayOnce } = load('ui/background-run.ts', { obsidian: { ...obsidian, Notice } }, { window: {} });
+  for (let i = 0; i < 3; i++) sayOnce('Nothing found.');
+  sayOnce('Something else.');
+  assert.equal(shown.map(([text]) => text).join('|'), 'Nothing found.|Something else.');
+  shown[0][1].containerEl.isConnected = false;
+  sayOnce('Nothing found.');
+  assert.equal(shown.length, 3);
+});
+
 test('background notice: a single action, several actions, or none', () => {
   const dom = require('../support-dom.cjs');
   const log = []; const Notice = dom.makeNotice(log);

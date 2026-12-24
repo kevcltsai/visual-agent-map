@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 - Undo now takes back what the AI chat says about its work too. A reply that only expanded cards or only started a research says "Undone" once that is undone, and still says so after a restart. The findings you undid, also while the research still runs, leave the reply, the "Titles only" count and the "just done" count, and a redo brings them back. With "Apply automatically" on, a map that holds only pictures gets its first cards at once, like an empty map, and the first cards of such a map stand beside the pictures instead of on top of them.
+- Reading a card while its research runs: the state no longer runs together ("0/2 steps doneWaiting"), and when an answer takes long, "Send again" stands beside "Stop research". Until now it was only on the card of the map, behind the page.
 - When VAM moves or renames a note, a link written as `[text](<folder/name with spaces.md>)` follows it, and so does one with brackets in the file name. Before, such a link was left pointing at the old place and nothing said so.
 - Research: a right calculation that starts from a range such as "3萬7,616~4萬" is no longer refused, and a web address inside double backticks no longer gets "(source not verified)" put into the code.
 - Export as PNG or SVG no longer starts a line with a comma, a full stop or a closing bracket. A picture you add keeps its name in Chinese and other languages; before, every such letter became "_".

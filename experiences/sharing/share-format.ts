@@ -155,6 +155,8 @@ export interface ShareNodePayload {
   trust?: 1 | 2 | 3;
   /** Optional: how many claims of the card have no source (0: no cited source could be opened), while the map shows its 查不到來源 tag. */
   unsourced?: number;
+  /** Optional: on the map of a picture book, what the map says on a card the book leaves out. */
+  outOfBook?: string;
   /** Optional: how many sheets lie under the card in the map (core/card-depth.ts). Absent means none. Only written with the notes: without them there is nothing more to read. */
   depth?: 1 | 2;
   /** Optional: a hypothesis's leaning and strength, for the tag on its card; only whitelisted words are written. */
@@ -364,6 +366,7 @@ export interface ShareNoteInput {
   /** Worked out by the exporter from the note's records. */
   trust?: 1 | 2 | 3;
   unsourced?: number;
+  outOfBook?: string;
   depth?: 0 | 1 | 2;
   /** Hypothesis leaning and strength; anything not on the whitelist is dropped when the payload is built. */
   leaning?: unknown;
@@ -759,6 +762,7 @@ export function buildSharePayload(
     }
     if (note?.trust) out.trust = note.trust;
     if (note?.unsourced !== undefined) out.unsourced = note.unsourced;
+    if (note?.outOfBook) out.outOfBook = note.outOfBook;
     if (note?.depth && options.includeDetail) out.depth = note.depth;
     const markers = readTopicMarkers({ "topic-markers": note?.markers });
     if (markers.length) out.markers = markers;

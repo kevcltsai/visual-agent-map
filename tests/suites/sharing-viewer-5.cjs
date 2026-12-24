@@ -795,3 +795,18 @@ test('sharing viewer: a click on a picture\'s point hides the cards it links to,
     for (const p of boxes) for (const q of boxes) assert.ok(p === q || p[1] >= q[1] + q[3] || q[1] >= p[1] + p[3] || p[2] >= q[2] + q[4] || q[2] >= p[2] + p[4], `${p[0]} and ${q[0]} do not cover each other: ${JSON.stringify(boxes)}`);
   });
 });
+
+test('sharing viewer: a card the picture book leaves out is faded and says so, on the card and to a screen reader', async t => {
+  await withChrome(t, 'vam-viewer-out-', async (chrome, directory) => {
+    const data = payload();
+    data.nodes[1].outOfBook = 'Merged into <b>Heat</b>';
+    const [, out] = data.nodes;
+    const r = await dumpDomLight(chrome, directory, await pageOf(directory, data), 60000, async send => {
+      const { evaluate } = pageTools(send);
+      return evaluate(`(() => { const all = [...document.querySelectorAll('.vam-node')], card = document.querySelector('[data-node-id="${out.id}"]'), tag = card.querySelector('.vam-node-header .vam-book-leftout'); return { faded: all.filter(n => getComputedStyle(n).opacity === '0.55').map(n => n.dataset.nodeId), text: tag.textContent, border: getComputedStyle(tag).borderStyle, tags: document.querySelectorAll('.vam-book-leftout').length, label: card.getAttribute('aria-label') }; })()`);
+    });
+    assert.deepEqual(r.faded, [out.id]);
+    assert.deepEqual([r.text, r.border, r.tags], ['Merged into <b>Heat</b>', 'dashed', 1]);
+    assert.match(r.label, /Merged into/);
+  });
+});

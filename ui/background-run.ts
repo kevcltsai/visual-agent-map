@@ -45,6 +45,15 @@ export function backgroundResultNotice(
   return notice;
 }
 
+/** What was said last with {@link sayOnce}, by its words. */
+const said = new Map<string, Notice>();
+
+/** The cards of one batch each report the same: a sentence still on the screen is not put there a second time. */
+export function sayOnce(message: string): void {
+  if (said.get(message)?.containerEl?.isConnected) return;
+  said.set(message, backgroundResultNotice(message));
+}
+
 /** The Undo of a done Notice was pressed too late: says why nothing goes back. `held`: undo can still reach that step. */
 export function lateUndoNotice(held: boolean): void {
   new Notice(t(held ? "ui.undo_not_newest" : "ui.undo_already_gone"));

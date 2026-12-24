@@ -3,9 +3,8 @@ import { t } from "../../i18n";
 import { type MapDocument, type MapNode } from "../../map-model";
 import type VisualAgentMapPlugin from "../../main";
 import type { MapSession } from "./session/map-session";
-import type { ChatTurnState } from "./chat-turn-state";
+import type { ChatTurns } from "./chat-turns";
 import type { RunAvailability } from "./run-availability";
-import type { MapChatChainRunner } from "./map-chat-chain-run";
 import type { TopicSelection, SelectionChange } from "./topic-selection";
 
 /** How long the "added N cards" corner hint stays after a reply's batch. */
@@ -16,9 +15,8 @@ export interface ChatHighlightHost {
   plugin(): VisualAgentMapPlugin;
   session(): MapSession;
   selection(): TopicSelection;
-  chatTurn(): ChatTurnState;
+  chatTurns(): Pick<ChatTurns, "aiTargets" | "round">;
   runAvailability(): RunAvailability;
-  chatChainRunner(): MapChatChainRunner;
   closed(): boolean;
   render(): void;
   canvasControlsEl(): HTMLElement | null;
@@ -42,8 +40,8 @@ export class ChatHighlight {
   private get map(): MapDocument | null {
     return this.host.session().map;
   }
-  private get chatTurn(): ChatTurnState {
-    return this.host.chatTurn();
+  private get chatTurns(): ReturnType<ChatHighlightHost["chatTurns"]> {
+    return this.host.chatTurns();
   }
   private get closed(): boolean {
     return this.host.closed();
@@ -63,7 +61,7 @@ export class ChatHighlight {
   chatSelect(ids: string[]): void {
     if (this.closed || !this.map) return;
     this.selection.chatSelect(ids);
-    this.chatTurn.aiTargets = ids;
+    this.chatTurns.aiTargets = ids;
     if (!this.closed) this.host.render();
     this.armHighlightFade();
   }
@@ -71,14 +69,14 @@ export class ChatHighlight {
   chatTargetIds(selection: readonly string[]): string[] {
     const known = (ids: readonly string[]): string[] => ids.filter(id => this.map?.nodes.some(node => node.id === id));
     if (this.selection.state.multiSelectMode) return known(selection);
-    const ids = known(this.chatTurn.aiTargets ?? []);
+    const ids = known(this.chatTurns.aiTargets ?? []);
     return ids.length ? ids : known(selection);
   }
   /** Forgets the departing map's AI targets and cancels its pending fade. */
   clearChatHighlight(): void {
     if (this.highlightFadeTimer !== null) window.clearTimeout(this.highlightFadeTimer);
     this.highlightFadeTimer = null;
-    this.chatTurn.aiTargets = null;
+    this.chatTurns.aiTargets = null;
     this.hideChatAddedHint();
   }
   /** Shows "Added N cards · Locate ›" in the canvas corner for a while; the view itself does not move. */
@@ -129,17 +127,14 @@ export class ChatHighlight {
       if (this.selection.state.multiSelectMode || !this.selection.state.multiSelected.size) return;
       // The user took over (a Cmd-click, a marquee): what is selected is theirs now and stays.
       if (!this.selection.isPureHighlight()) {
-        this.chatTurn.aiTargets = null;
+        this.chatTurns.aiTargets = null;
         return;
       }
-      if (
-        this.host.chatChainRunner()?.current ||
-        this.plugin.expansionCoordinator?.isRunning(this.runAvailability.multiResearchKey())
-      )
+      if (this.chatTurns.round || this.plugin.expansionCoordinator?.isRunning(this.runAvailability.multiResearchKey()))
         return this.armHighlightFade(null);
       const since = idleSince ?? Date.now();
       if (Date.now() - since < 5000) return this.armHighlightFade(since);
-      this.chatTurn.aiTargets = null;
+      this.chatTurns.aiTargets = null;
       this.host.applySelectionChange(this.selection.clearMulti());
     }, 1000);
     this.highlightFadeTimer = timer;

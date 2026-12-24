@@ -5,8 +5,7 @@ import type { MapNode } from "../../map-model";
 import { shortcutLabel } from "../../ui/modals/keyboard-shortcuts-modal";
 import { researchDepthHints } from "./ai-mode";
 import { CARD_ACTION_REASONS } from "./card-actions";
-import type { MapChatChainRunner } from "./map-chat-chain-run";
-import type { MapChatConversation } from "./map-chat-conversation";
+import type { ChatTurns } from "./chat-turns";
 import type { MapChatPanel, MapChatSteer, MapChatTurnHandle } from "./map-chat";
 import { INTEGRATION_DEPTHS, integrationCalls, subtreeStats, type IntegrationDepth } from "./subtree-plan";
 import { keepsFullResearch } from "../../core/card-depth";
@@ -21,8 +20,7 @@ import type { UiParts } from "./ui-parts";
 /** What the card's AI menu and its work need beyond the topic chat's own host. */
 export interface CardAiHost extends TopicChatWindowHost {
   chat(): MapChatPanel | null;
-  chatChainRunner(): MapChatChainRunner;
-  mapChatConversation(): MapChatConversation;
+  chatTurns(): Pick<ChatTurns, "applying" | "takeOver">;
   uiParts(): UiParts;
   hoverPreview(): Pick<HoverCard, "close">;
 }
@@ -150,7 +148,7 @@ export class CardAi {
     const chat = this.host.chat();
     if (!chat) return;
     if (kind === "research" && !quick) return chat.cardBar.task.start({ kind, nodeId: node.id });
-    if (this.starting || chat.isBusy || this.host.mapChatConversation().applying || this.refused(node)) return;
+    if (this.starting || chat.isBusy || this.host.chatTurns().applying || this.refused(node)) return;
     const text = topicChatSuggestion(kind);
     // Its progress and its Stop are in the chat window.
     chat.toggleFromCommand(true);
@@ -173,7 +171,7 @@ export class CardAi {
     if (!chat || (!task && !this.starting)) return false;
     if (!task) return true;
     const text = chat.draft.trim();
-    if (!text || this.starting || chat.isBusy || this.host.mapChatConversation().applying) return true;
+    if (!text || this.starting || chat.isBusy || this.host.chatTurns().applying) return true;
     const node = this.nodeOf(task.nodeId);
     if (!node) {
       chat.cardBar.task.clear();
@@ -240,9 +238,7 @@ export class CardAi {
 
   /** The user speaks: a waiting plan and a continuation of the conversation end, as with any new message. */
   private takeOver(): void {
-    const chain = this.host.chatChainRunner();
-    chain.interruptChain(chain.current, "user_took_over");
-    this.host.mapChatConversation().supersedeChatPlan();
+    this.host.chatTurns().takeOver();
   }
 
   /**

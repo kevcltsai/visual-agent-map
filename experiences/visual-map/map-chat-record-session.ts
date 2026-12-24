@@ -1,3 +1,4 @@
+import type { ChatView } from "./chat-view";
 import {
   isRecordFilePath,
   laterRecord,
@@ -10,14 +11,7 @@ import {
 } from "../../core/map-chat-records";
 import type { MapChatRequest } from "../../core/map-chat-service";
 import { mapChatStep } from "../../core/steps/map-chat/step";
-import type {
-  MapChatImages,
-  MapChatMessage,
-  MapChatOrigin,
-  MapChatPanel,
-  MapChatPlanCard,
-  MapChatTurnHandle
-} from "./map-chat";
+import type { MapChatImages, MapChatMessage, MapChatOrigin, MapChatPlanCard, MapChatTurnHandle } from "./map-chat";
 import { settledLine } from "./map-chat";
 import type { MapChatRecordTarget, MapChatRecordWriter } from "./map-chat-record-writer";
 import { MapChatTurnRecord, type TurnEndFields } from "./map-chat-turn-record";
@@ -91,7 +85,7 @@ export class MapChatRecordSession {
    * turns first). The writer must exist (`ensure`); a write that throws is the caller's to catch.
    */
   begin(
-    chat: Pick<MapChatPanel, "completedTurns" | "conversationId">,
+    chat: Pick<ChatView, "completedTurns" | "conversationId">,
     turn: MapChatTurnHandle,
     request: MapChatRequest,
     origin: MapChatOrigin,

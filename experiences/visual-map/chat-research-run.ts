@@ -1,3 +1,4 @@
+import type { ChatView } from "./chat-view";
 import { landed, noteStand } from "./chat-undone";
 import { withoutLogSections } from "../../core/steps/task/merge-check";
 import { errorMessage } from "../../core/error-message";
@@ -11,7 +12,7 @@ import { clip } from "../../core/clip";
 import { errorNotice } from "./note-style-picker";
 import { aiModeOptions, briefOptions } from "./ai-mode";
 import type { PlanNode } from "./subtree-plan";
-import { MapChatPanel, type MapChatLine, type MapChatHost, type MapChatMessage } from "./map-chat";
+import { type MapChatLine, type MapChatHost, type MapChatMessage } from "./map-chat";
 import type { LandedWork } from "./map-chat-types";
 import { type MapChatAction } from "../../core/steps/map-chat/step";
 import { type ChatResearchOutcome, type ChatRoundWork, type ChatWorkTopic } from "./map-chat-chain-run";
@@ -135,16 +136,16 @@ const answerRecord = ({
 
 /** What the chat's research batches need from the map view. */
 export interface ChatResearchHost {
-  plugin(): VisualAgentMapPlugin;
+  plugin(): Pick<VisualAgentMapPlugin, "expansionCoordinator" | "logs" | "repo" | "settings">;
   session(): MapSession;
   chatTurn(): ChatTurnState;
-  runAvailability(): RunAvailability;
-  cards(): CardTaskContext;
-  chatLog(): ChatRecords;
-  chatHighlight(): ChatHighlight;
-  chatUndo(): ChatUndo;
-  selection(): TopicSelection;
-  chat(): MapChatPanel | null;
+  runAvailability(): Pick<RunAvailability, "chatChoice" | "modeOptions" | "multiResearchKey" | "otherProviderTarget">;
+  cards(): Pick<CardTaskContext, "isFinalQuestionId" | "readMapSourceGroups" | "subtreePlanNodes">;
+  chatLog(): Pick<ChatRecords, "markResearchRecorded" | "session">;
+  chatHighlight(): Pick<ChatHighlight, "chatSelect" | "chatTargetIds">;
+  chatUndo(): Pick<ChatUndo, "chatFileText">;
+  selection(): Pick<TopicSelection, "chatSelect" | "state">;
+  chat(): ChatView | null;
   closed(): boolean;
   startMultiResearch(
     request: ResearchRequestWithReferences,
@@ -292,7 +293,7 @@ export class ChatResearchRun {
     new Notice(t("ui.multi_research_already_running"));
     return true;
   }
-  private get plugin(): VisualAgentMapPlugin {
+  private get plugin(): ReturnType<ChatResearchHost["plugin"]> {
     return this.host.plugin();
   }
   private get map(): MapDocument | null {
@@ -304,22 +305,22 @@ export class ChatResearchRun {
   private get chatTurn(): ChatTurnState {
     return this.host.chatTurn();
   }
-  private get runAvailability(): RunAvailability {
+  private get runAvailability(): ReturnType<ChatResearchHost["runAvailability"]> {
     return this.host.runAvailability();
   }
-  private get cardContext(): CardTaskContext {
+  private get cardContext(): ReturnType<ChatResearchHost["cards"]> {
     return this.host.cards();
   }
-  private get chatLog(): ChatRecords {
+  private get chatLog(): ReturnType<ChatResearchHost["chatLog"]> {
     return this.host.chatLog();
   }
-  private get chatHighlight(): ChatHighlight {
+  private get chatHighlight(): ReturnType<ChatResearchHost["chatHighlight"]> {
     return this.host.chatHighlight();
   }
-  private get chatUndo(): ChatUndo {
+  private get chatUndo(): ReturnType<ChatResearchHost["chatUndo"]> {
     return this.host.chatUndo();
   }
-  private get selection(): TopicSelection {
+  private get selection(): ReturnType<ChatResearchHost["selection"]> {
     return this.host.selection();
   }
   private get closed(): boolean {
@@ -346,7 +347,7 @@ export class ChatResearchRun {
    * that is gone. `rerun`: the batch was already told once, so a start that never happened only ends the rerun.
    */
   private watchChatBatch(
-    chat: MapChatPanel | null,
+    chat: ChatView | null,
     message: MapChatMessage | null,
     batch: NonNullable<MapChatMessage["batch"]>,
     conversation: number,
@@ -616,7 +617,7 @@ export class ChatResearchRun {
   }
   /** Researches some cards of a batch the chat already told about, with `request`. */
   private async runAgain(
-    chat: MapChatPanel,
+    chat: ChatView,
     message: MapChatMessage,
     batch: NonNullable<MapChatMessage["batch"]>,
     pending: ChatBatch["topics"],

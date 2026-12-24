@@ -604,7 +604,7 @@ test('owner install guard: only running work in the open Obsidian refuses; a wai
   assert.match(source('experiences/visual-map/book-pipeline-run.ts'), /^  get notesJobs\(\)/m);
   assert.match(source('experiences/visual-map/view.ts'), /private readonly researchAllRuns = new /);
   assert.match(source('experiences/visual-map/view.ts'), /private get chatTurns\(\): ChatTurns \{/);
-  for (const name of ['chain', 'conversation']) assert.match(source('experiences/visual-map/chat-turns.ts'), new RegExp(`^  readonly ${name}: `, 'm'), name);
+  for (const name of ['chain', 'conversation']) assert.match(source('experiences/visual-map/chat-turns.ts'), new RegExp(`^  private readonly ${name}: `, 'm'), name);
 });
 
 test('owner install: a chat plan that waits for Apply and an Obsidian in use hold the install; an answered plan does not', () => {

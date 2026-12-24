@@ -11,18 +11,29 @@ export interface Legend {
   root: HTMLElement;
   /** Draws it in the language on screen, open or shut as it was. */
   draw(): void;
+  /** While a card is read an open legend steps back to its button, until it is asked for. */
+  stepBack(reading: boolean): void;
 }
 
 /**
  * The map's legend, bottom left (map-legend.ts): a button that opens what the sheets under a card and the colour of its frame mean.
  * The way to raise the trust is left out: it starts a research, which a page cannot.
  */
-export function createLegend(host: { doc: Document; make: Make; ui: () => ShareViewerUi }): Legend {
-  const { make } = host;
+export function createLegend(host: {
+  doc: Document;
+  make: Make;
+  ui: () => ShareViewerUi;
+  /** The map and what stands over it. */
+  canvas: HTMLElement;
+}): Legend {
+  const { make, canvas } = host;
   const root = make("div", "vam-map-legend");
-  let open = false;
+  let wanted = false,
+    aside = false,
+    open = false;
   const setOpen = (value: boolean): void => {
-    open = value;
+    wanted = value;
+    aside = false;
     draw();
     root.querySelector<HTMLElement>("button")?.focus({ preventScroll: true });
   };
@@ -38,8 +49,24 @@ export function createLegend(host: { doc: Document; make: Make; ui: () => ShareV
   };
   function draw(): void {
     const ui = host.ui();
+    open = wanted && !aside;
     root.classList.toggle("is-open", open);
-    if (!open) return root.replaceChildren(button("vam-legend-button", ui.legend));
+    canvas.classList.toggle("has-legend-open", open);
+    if (open) drawPanel(ui);
+    else {
+      root.replaceChildren(button("vam-legend-button", ui.legend));
+      stepDown();
+    }
+    // What is read moves up above it.
+    canvas.style.setProperty("--vam-legend-room", open ? `${root.offsetHeight}px` : "0px");
+  }
+  /** On a narrow map the button stands above the zoom bar, over the cards: only where there is no room beside the bar. */
+  function stepDown(): void {
+    const zoom = canvas.querySelector(".vam-zoom-controls");
+    if (!zoom || open) return root.classList.remove("is-low");
+    root.classList.toggle("is-low", root.getBoundingClientRect().right + 8 <= zoom.getBoundingClientRect().left);
+  }
+  function drawPanel(ui: ShareViewerUi): void {
     const head = make("div", "vam-legend-head");
     const close = button("vam-legend-close", "×");
     close.setAttribute("aria-label", ui.close);
@@ -75,5 +102,14 @@ export function createLegend(host: { doc: Document; make: Make; ui: () => ShareV
     });
     root.replaceChildren(head, groups);
   }
-  return { root, draw };
+  if (typeof ResizeObserver !== "undefined") new ResizeObserver(stepDown).observe(canvas);
+  return {
+    root,
+    draw,
+    stepBack: reading => {
+      if (reading === aside) return;
+      aside = reading;
+      if (wanted) draw();
+    }
+  };
 }

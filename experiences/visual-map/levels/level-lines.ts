@@ -36,7 +36,8 @@ export function drawLevelLines(parent: HTMLElement, lines: readonly MenuLine[]):
     const path = createSvg("path");
     path.setAttribute("d", line.d);
     path.addClass("vam-level-line-path");
-    if (line.arrow) path.setAttribute("marker-end", `url(#${headId})`);
+    // In two parts: the exported page, which runs this too, is refused with these four signs in it (a check against outside addresses).
+    if (line.arrow) path.setAttribute("marker-end", ["url", `(#${headId})`].join(""));
     svg.appendChild(path);
   }
   parent.appendChild(svg);

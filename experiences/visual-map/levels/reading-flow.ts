@@ -1,13 +1,13 @@
 // The reading screen of 逐層看 as one page, read from top to bottom: the name and its conclusion once, the cards below with their
 // conclusions, the card's own text, and the way on. `reading-page.ts` draws the earlier one with tabs, which the user can go back to.
+import { endPart, headingKey, t } from "./level-words";
+import { showTrust } from "../trust-frame";
 import { topIn, UNDER_BAR } from "./reading-place";
-import { t } from "../../../i18n";
-import { paintCardTrust } from "../card-trust";
 import { drawTag, paintCardMarks, type LevelCard } from "./level-face";
-import { drawFailure, drawSuggested, type ReadingActions, type ReadingPage } from "./reading-page";
+import { drawFailure, type ReadingActions, type ReadingPage } from "./reading-page";
 import type { CardPart } from "./card-words";
 import { isPlanned } from "./planned-cards";
-import { endPart, headingKey, opensWithConclusion, shortName } from "./text-outline";
+import { shortName } from "./whole-layout";
 
 /** Where reading goes from the end of a page. */
 export interface NextCard {
@@ -53,9 +53,9 @@ export function drawReadingFlow(parent: HTMLElement, page: FlowPage, actions: Fl
   const list = page.show === "related" || page.show === "suggested";
   flow.dataset.scroll = list ? page.show : "page";
   drawHead(flow, card, actions);
-  const text = [showsPreview(card) ? card.points : "", card.body].filter(Boolean).join("\n\n");
+  const text = card.own;
   // A text that opens with its own conclusion says it there: the same sentence is not read twice in a row.
-  if (card.line && (kids.length || !text || !opensWithConclusion(text)))
+  if (card.line && (kids.length || !text || !card.opens))
     flow.createDiv({ cls: "vam-read-line", text: card.line, attr: { dir: "auto" } });
   if (card.failed) drawFailure(flow, card, actions);
   const body: { el: HTMLElement | null } = { el: null };
@@ -63,7 +63,7 @@ export function drawReadingFlow(parent: HTMLElement, page: FlowPage, actions: Fl
   const toPart = (name?: string): void => (list ? actions.toText(name) : scrollToPart(flow, body.el, name));
   const rows = [flow, bar].map(into => drawParts(into, page, text ? page.parts : null, toPart, actions));
   if (page.show === "related") actions.relatedList(flow, card.id);
-  else if (page.show === "suggested") drawSuggested(flow, page.suggested, actions);
+  else if (page.show === "suggested") actions.suggestedList(flow, page.suggested);
   else {
     if (kids.length) drawKids(flow, kids, actions);
     if (kids.length && text) flow.createEl("h3", { cls: "vam-read-own", text: t("ui.level_text") });
@@ -74,11 +74,6 @@ export function drawReadingFlow(parent: HTMLElement, page: FlowPage, actions: Fl
   const follow = (): void => followScroll(root, flow, rows, body.el);
   flow.addEventListener("scroll", follow, { passive: true });
   return { root, toPart };
-}
-
-/** The preview stands for a text that is not there, or for one shorter than itself; a researched text says all of it again. */
-function showsPreview({ points, body }: LevelCard): boolean {
-  return !!points && (!body || (!opensWithConclusion(body) && body.length < points.length));
 }
 
 function button(into: HTMLElement, text: string, press: (event: MouseEvent) => void, cls = ""): HTMLElement {
@@ -250,7 +245,7 @@ function drawText(
   drawn: () => void
 ): HTMLElement {
   const paper = flow.createDiv("vam-read-paper");
-  paintCardTrust(paper, card.note);
+  showTrust(paper, card.trust);
   const inside = paper.createDiv("vam-read-paper-in vam-hover-markdown");
   if (text) {
     const body = inside.createDiv("vam-read-body");

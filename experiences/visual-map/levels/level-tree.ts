@@ -80,16 +80,18 @@ export class LevelTree {
   there(id: string): readonly string[] {
     return this.kids(id).filter(kid => !isPlanned(kid));
   }
+  /** The cards directly below that are read here. A branch that is a map of its own is read there: going on passes it by. */
+  reads(id: string): readonly string[] {
+    return this.there(id).filter(kid => !isSplitRef(kid));
+  }
   /**
    * The next card to read: the one after `id` in its group, after the last one the card that follows the group's parent. Null after
    * the last group: reading stops there. Back goes to the card before, from the first one to the parent.
    */
   step(id: string, by: 1 | -1): string | null {
     const parent = this.parent(id);
-    // A branch that is a map of its own is read there: going on here passes it by.
-    const read = (up: string): string[] => this.there(up).filter(kid => !isSplitRef(kid));
-    if (!parent) return by === 1 ? (read(id)[0] ?? null) : null;
-    const group = read(parent);
+    if (!parent) return by === 1 ? (this.reads(id)[0] ?? null) : null;
+    const group = this.reads(parent);
     const next = group[group.indexOf(id) + by];
     if (next) return next;
     if (by === -1) return parent === this.rootId ? null : parent;

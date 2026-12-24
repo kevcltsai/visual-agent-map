@@ -78,25 +78,32 @@ export function openPosition(
   return seen ? at : null;
 }
 
-/** The named areas behind the trees, by the map's own rules (tree-zones.ts). */
-export function treeAreaShapes(
+/** The named areas behind the trees, by the map's own rules (tree-zones.ts). `drawn`: those of before, kept while the trees are the same. */
+export function drawTreeAreas(
   doc: Document,
+  into: SVGElement,
+  drawn: Map<string, SVGElement>,
   zones: readonly Zone[],
   names: ShareViewerUi["treeKindNames"]
-): SVGElement[] {
-  return zones.map(({ kind, rect }) => {
-    const group = doc.createElementNS(SVG_NS, "g");
-    group.setAttribute("class", `vam-tree-zone is-${kind}`);
-    const box = doc.createElementNS(SVG_NS, "rect");
+): void {
+  if (zones.length !== drawn.size || zones.some(({ rootId }) => !drawn.has(rootId))) {
+    drawn.clear();
+    for (const { rootId, kind } of zones) {
+      const group = doc.createElementNS(SVG_NS, "g");
+      group.setAttribute("class", `vam-tree-zone is-${kind}`);
+      group.append(doc.createElementNS(SVG_NS, "rect"), doc.createElementNS(SVG_NS, "text"));
+      drawn.set(rootId, group);
+    }
+    into.replaceChildren(...drawn.values());
+  }
+  for (const { rootId, kind, rect } of zones) {
+    const [box, label] = Array.from(drawn.get(rootId)!.children);
     const place = { rx: 18, x: rect.x, y: rect.y, width: rect.w, height: rect.h };
     for (const [name, value] of Object.entries(place)) box.setAttribute(name, String(value));
-    const label = doc.createElementNS(SVG_NS, "text");
     label.setAttribute("x", String(rect.x + ZONE_PAD));
     label.setAttribute("y", String(rect.y + 6));
-    label.textContent = names[kind];
-    group.append(box, label);
-    return group;
-  });
+    if (label.textContent !== names[kind]) label.textContent = names[kind];
+  }
 }
 
 /** Makes a part of a card that is only drawn, and stands before everything else in it. */

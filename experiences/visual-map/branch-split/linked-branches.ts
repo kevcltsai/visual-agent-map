@@ -4,7 +4,7 @@ import { cardSummary } from "../../../core/deep-summary";
 import { t } from "../../../i18n";
 import { type KnowledgeRef, type RefResolution } from "../knowledge-refs";
 import { isSplitRef } from "./split-ref";
-import type { LevelCard } from "../levels/level-face";
+import { UNRATED, type LevelCard } from "../levels/level-face";
 import type { LevelText } from "../levels/level-tree";
 
 /** Where a split-off branch is now. A map that still has the branch's own name says nothing new with it. */
@@ -41,7 +41,19 @@ export class LinkedBranches {
     const title = this.titleOf(id);
     if (title === undefined) return undefined;
     const found = this.host.resolved(id);
-    const none = { points: "", body: "", why: "", kind: "", change: "", status: "", failed: "", look: {} };
+    const none = {
+      points: "",
+      body: "",
+      own: "",
+      opens: false,
+      why: "",
+      kind: "",
+      change: "",
+      status: "",
+      failed: "",
+      look: {},
+      ...UNRATED
+    };
     return {
       ...none,
       id,
@@ -49,7 +61,6 @@ export class LinkedBranches {
       line: found?.ok ? cardSummary(found.summary ?? "") : "",
       below: [],
       parts: [],
-      note: undefined,
       color: undefined,
       tag: found?.ok ? { text: splitPlace(found), look: "vam-read-split" } : null,
       text: true

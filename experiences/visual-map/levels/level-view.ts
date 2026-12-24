@@ -1,32 +1,15 @@
 // 逐層看: the whole map with three levels, and one card opened for reading with its level beside it. It only looks: the map's own cards
 // stay where they are behind it, and nothing here is written to a note, a position or Map.md.
-import { Notice } from "obsidian";
-import { t } from "../../../i18n";
-import type { KnowledgeRefLayer } from "../knowledge-ref-layer";
-import { cardDepth } from "../../../core/card-depth";
-import { trustLevel } from "../../../core/card-trust";
-import type VisualAgentMapPlugin from "../../../main";
+import { t } from "./level-words";
 import type { MapDocument, MapNode } from "../../../map-model";
 import type { LayoutKind } from "../../../map-layout";
 import { treeTextNodes } from "../canvas-items";
-import type { CardMarks } from "../card-marks";
-import type { CardMenu } from "../card-menu";
-import type { CardTextEdit } from "../card-text-edit";
-import type { CardToolbar } from "../card-toolbar";
-import { justDoneOf } from "../just-done";
-import type { EdgeLayer } from "../edge-layer";
-import type { MapCanvas } from "../map-canvas";
-import type { MapLayout } from "../map-layout";
-import type { PlainView } from "../plain-view";
-import type { PlanGhostSpec } from "../chat-plan-preview";
-import type { MapSession } from "../session/map-session";
-import type { SuggestedInView } from "../suggested-cards/in-view";
 import { ZONE_TITLE, type Zone } from "../tree-zones";
 import { focusViewport, READABLE_ZOOM } from "../viewport-inset";
 import { CARD_WIDTH } from "../../../map-graph";
-import { drawFace, mirrorRun, type LevelCard } from "./level-face";
+import { drawFace, mirrorRun, statusOf, type LevelCard } from "./level-face";
 import { drawLevelLines, wholeLines } from "./level-lines";
-import { LevelCards, marksOf, statusOf } from "./level-cards";
+import type { CardSource, LevelViewHost } from "./level-host";
 import { BESIDE, WholeMeasure } from "./whole-measure";
 import { LevelTree } from "./level-tree";
 import { LEAVING_ZOOM, sameCamera, fadeCut, slide, turnPage } from "./level-motion";
@@ -41,8 +24,6 @@ import {
 } from "./level-originals";
 import { clearanceOf, menuLayout } from "./menu-layout";
 import { isPlanned, PlannedCards, plannedUnder, scrollToPlanned } from "./planned-cards";
-import { clearPassage, markPassage } from "../related-cards/passage-mark";
-import type { RelatedJumps } from "../related-cards/related-jumps";
 import { drawReadingFlow, hideEndDots, showFootnote, type Flow, type NextCard } from "./reading-flow";
 import { PagePlace, PartScrolls } from "./reading-place";
 import { drawReadingPage, keepsPlaceOnPinch, type LevelShow, type ReadingActions } from "./reading-page";
@@ -51,52 +32,6 @@ import { areaOf, closeGaps, FRAME_PAD, inColumn, pushClear, framed, hold, putBac
 import { LEVEL_FOOT, LEVEL_TOP, wholeLayout, type LevelBox, type WholeLayout } from "./whole-layout";
 
 type Camera = { x: number; y: number; zoom: number };
-
-export interface LevelViewHost {
-  session(): MapSession;
-  plugin(): VisualAgentMapPlugin;
-  mapCanvas(): MapCanvas;
-  edgeLayer(): EdgeLayer;
-  mapLayout(): MapLayout;
-  canvasNodes(): readonly MapNode[];
-  /** A tool the user started needs the map's own cards (map-tools.ts); nothing else shows them while 逐層看 is chosen. */
-  suspended(): boolean;
-  /** The cards of the chat plan that waits for a yes, and what draws those that belong to no tree of this view. */
-  plan(): { cards(): readonly PlanGhostSpec[]; paintGhosts(): void };
-  /** The tabs of the trees: a tree in another tone shows that tab's texts. */
-  plain(): Pick<PlainView, "previewNote" | "lacksSummary">;
-  transform(): void;
-  render(): void;
-  /** Selects the card, so the chat and the reader beside the map follow. */
-  select(node: MapNode): void;
-  /** The legend steps back while a card is read. */
-  reading(on: boolean): void;
-  markdown(text: string, into: HTMLElement, path: string): Promise<void> | void;
-  /** The note a link in the text of `from` leads to; undefined when there is none. */
-  linkTarget(href: string, from: string): string | undefined;
-  openLink(href: string, from: string, event: MouseEvent | KeyboardEvent): void;
-  /** The cards ticked for one action, and whether a press ticks (topic selection is on). */
-  picks(): { on: boolean; ids: ReadonlySet<string>; selected: string | null };
-  /** Ctrl or Cmd and a press on a card, or any press while picking: ticks it. `reading`: the open card, which stays the selected one. */
-  pick(id: string, reading: string | null): void;
-  /** Topic selection ends, without a repaint. */
-  endPicks(): void;
-  /** Another card is opened while picking: it is the selected one now, the ticks stay. */
-  readPicking(id: string): void;
-  /** This map is what the user works in, and no field or button has the keyboard. */
-  keysAreLoose(): boolean;
-  relatedJumps(): RelatedJumps;
-  suggested(): SuggestedInView;
-  /** The references of this map to branches that became maps of their own. */
-  refs(): Pick<KnowledgeRefLayer, "linked" | "openRefMenu">;
-  cardToolbar(): CardToolbar;
-  cardMarks(): CardMarks;
-  cardMenu(): CardMenu;
-  cardTextEdit(): CardTextEdit;
-  /** What a key does on a card of the map: remove it, move it among its siblings, add one, rename it. */
-  cardKey(event: KeyboardEvent, el: HTMLElement, node: MapNode): void;
-  researchAgain(id: string): void;
-}
 
 /** A card open for reading, as the user left it. */
 export interface LevelPlace {
@@ -195,12 +130,12 @@ export class LevelView {
   /** Another tab stands in front: what was scrolled reads as 0 now. */
   private away = false;
   private readonly planned = new PlannedCards();
-  private readonly cards: LevelCards;
+  private readonly cards: CardSource;
   private readonly measure: WholeMeasure;
   private readonly twoLevels: TwoLevels;
   private readonly switches: LevelSwitch;
   constructor(private readonly host: LevelViewHost) {
-    this.cards = new LevelCards(
+    this.cards = host.cards(
       host,
       id => this.trees.get(this.rootOf.get(id)!)!.tree,
       () => this.flows,
@@ -241,7 +176,7 @@ export class LevelView {
   }
   /** Something is typed among the map's own cards next, so 「摘要全開」 shows until {@link comesBack}. */
   drawsOnMap(): void {
-    if (this.active) new Notice(t("ui.level_drawn_in_all"));
+    if (this.active) this.host.say(t("ui.level_drawn_in_all"));
   }
   /** The field on the map closed without a repaint: this view comes back once what the press that left it started is over. */
   comesBack(): void {
@@ -282,6 +217,15 @@ export class LevelView {
   /** The camera Map.md keeps while this view has its own. */
   get keptViewport(): Camera | null {
     return this.kept ?? (this.lent && sameCamera(this.map?.viewport, this.lent.camera) ? this.lent.own : null);
+  }
+  /** What the exported page opens with (experiences/sharing/share-levels.ts). */
+  shownNow(): { shown: boolean; tabs: boolean; two: boolean; card: string | null } {
+    return {
+      shown: this.host.plugin().settings?.mapView !== "all",
+      tabs: !this.flows,
+      two: !!this.map && this.twoLevels.on(this.map.id),
+      card: this.readingId
+    };
   }
   /** Another camera for the map to go back to; false while this view does not show. */
   keepCamera(camera: Camera): boolean {
@@ -573,8 +517,8 @@ export class LevelView {
       viewportEl.clientHeight,
       [...this.trees.values()].map(({ at, layout }) => [at, layout?.zoom, layout?.folded, layout?.height]),
       [...this.shownIds()].map(id => {
-        const { note, ...said } = this.cards.of(id);
-        return [said, trustLevel(note), cardDepth(note), note?.markers];
+        const { own, ...said } = this.cards.of(id);
+        return said;
       }),
       this.map.nodes.length,
       this.host.plan().cards(),
@@ -645,11 +589,7 @@ export class LevelView {
           at: id => nodes.get(id) ?? { x: 0, y: 0 },
           // As wide as the title and what stands beside it.
           title: id =>
-            [
-              this.cards.titleOf(id),
-              marksOf(this.host.mapCanvas().cardEls.get(id)).tag?.text,
-              this.cards.chipOf(id)?.textContent
-            ]
+            [this.cards.titleOf(id), this.cards.tagOf(id), this.cards.chipOf(id)?.textContent]
               .filter(Boolean)
               .join("  ")
         });
@@ -837,11 +777,7 @@ export class LevelView {
     };
     const actions = {
       ...this.cardActions(texts),
-      suggested: {
-        add: (titles: string[]) => this.host.suggested().cards.add([{ id, titles }]),
-        dismiss: (titles: string[]) => this.host.suggested().cards.dismiss([{ id, titles }])
-      },
-      allSuggested: () => this.host.suggested().open(),
+      suggestedList: (into: HTMLElement, titles: readonly string[]) => this.host.suggested().draw(into, id, titles),
       relatedList: (into: HTMLElement, of: string) => related.draw(into, of),
       relatedBack: (into: HTMLElement) => void related.drawBack(into),
       press: (event: MouseEvent | KeyboardEvent, to: string) => this.press(event, to, () => this.open(to)),
@@ -892,7 +828,7 @@ export class LevelView {
   }
   /** Where reading goes from the end of a card: into the cards below, else to the next one, else to the next group. */
   private nextOf(tree: LevelTree, id: string): NextCard | null {
-    const [first] = tree.there(id);
+    const [first] = tree.reads(id);
     if (first) return { id: first, title: this.cards.titleOf(first), kind: "below" };
     // Topics without cards are read one after the other, like the cards of a group.
     const next = this.looseAfter(id) ?? tree.step(id, 1);
@@ -945,13 +881,13 @@ export class LevelView {
     const passage = this.passage!;
     this.page!.addEventListener("pointerdown", () => {
       this.passage = null;
-      clearPassage(main);
+      this.host.relatedJumps().clearPassage(main);
     });
     void Promise.allSettled(texts).then(() => {
       if (this.passage !== passage || !main.isConnected) return;
       const parts = Array.from(main.querySelectorAll<HTMLElement>(".vam-read-paper, .vam-read-line"));
       let mark: HTMLElement | null = null;
-      for (const part of parts.reverse()) mark ??= markPassage(part, passage.quote);
+      for (const part of parts.reverse()) mark ??= this.host.relatedJumps().markPassage(part, passage.quote);
       const folded = mark?.closest("details");
       if (folded) folded.open = true;
       if (mark && !passage.seen) mark.scrollIntoView?.({ block: "center" });
@@ -989,6 +925,7 @@ export class LevelView {
   }
   /** ⋯ on the card being read: there while the pointer or the keyboard is on the card, and opens the list its right button has. */
   private drawMore(into: HTMLElement, id: string): void {
+    if (this.host.readOnly) return;
     const more = into.createEl("button", {
       cls: "vam-level-dots",
       text: "⋯",
@@ -1001,6 +938,7 @@ export class LevelView {
     more.addEventListener("click", event => this.menu(event, id, this.faces.get(id) ?? into));
   }
   private menu(event: MouseEvent, id: string, at = event.currentTarget as HTMLElement): void {
+    if (this.host.readOnly) return;
     // The card the list is about is the one with the frame.
     for (const face of this.faces.values()) face.toggleClass("is-last", face === at);
     if (!this.reading) this.was = id;
@@ -1174,7 +1112,7 @@ export class LevelView {
   }
   /** A press on a card: ticks it with Ctrl or Cmd, and as on the map's own cards also without while cards are being picked; else `go`. */
   private press(event: MouseEvent | KeyboardEvent, id: string, go: () => unknown): void {
-    const ticks = event.ctrlKey || event.metaKey || this.host.picks().on;
+    const ticks = !this.host.readOnly && (event.ctrlKey || event.metaKey || this.host.picks().on);
     // The second half of a double-click lands on whatever stands there on the next page.
     if (!ticks && (event as MouseEvent).detail > 1 && Date.now() - this.openedAt < DOUBLE_MS) return;
     if (!ticks || !this.map?.nodes.some(node => node.id === id)) return void go();
@@ -1364,8 +1302,7 @@ export class LevelView {
 
   /** The light of cards just finished, and what runs on a card now: they come and go without a new drawing. */
   private paintLive(): void {
-    const { map, notes } = this.host.session();
-    if (map) justDoneOf(this.host.plugin()).paint(map.id, map.nodes, notes, this.faces);
+    this.host.light(this.host.session(), this.faces);
     const chips: Array<[string, HTMLElement]> = [...this.faces].map(([id, face]) => [
       id,
       face.querySelector("h3") ??

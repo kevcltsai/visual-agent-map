@@ -2639,6 +2639,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "share.viewer_size_xlarge": "特大",
   "share.viewer_sources_0": "來源（{0}）",
   "share.viewer_enlarge_image": "放大圖片",
+  "share.viewer_all_cards": "全部卡片",
   "share.media_video_0": "影片：{0}",
   "share.media_audio_0": "音訊：{0}",
   "share.media_embed_0": "嵌入內容：{0}",

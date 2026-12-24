@@ -2,6 +2,7 @@
  * What 「相關卡片」 does in one map view: which cards offer it, the small window with the list in 「摘要全開」, the jump to a card of
  * another map with its sentence marked, and the way back. The list itself belongs to the plugin (related-cards.ts).
  */
+import { clearPassage, markPassage } from "./passage-mark";
 import { t } from "../../../i18n";
 import type VisualAgentMapPlugin from "../../../main";
 import type { MapNode } from "../../../map-model";
@@ -44,6 +45,9 @@ export interface RelatedJumpsHost {
 }
 
 export class RelatedJumps {
+  /** The sentence the user came for, on the screen only (passage-mark.ts). */
+  readonly markPassage = markPassage;
+  readonly clearPassage = clearPassage;
   /** The cards to go back to, the last one last; they count while the map that was jumped to is shown. */
   private stops: Stop[] = [];
   private arrivedIn: string | null = null;

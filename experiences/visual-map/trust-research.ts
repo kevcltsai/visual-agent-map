@@ -157,9 +157,10 @@ export class TrustResearchModal extends Modal {
       const row = list.createEl("label", { cls: "vam-trust-pick-row" });
       const box = row.createEl("input", { attr: { type: "checkbox" } });
       box.checked = this.picked.has(card.id);
-      trustSample(row, card.level);
       const words = row.createSpan({ cls: "vam-trust-pick-title", text: card.title });
       words.setAttr("dir", "auto");
+      // After the title: beside the checkbox it looks like a second one.
+      trustSample(row, card.level);
       const why = card.own ? "ui.trust_pick_own" : card.nothing ? "ui.trust_pick_nothing" : undefined;
       if (why) row.createSpan({ cls: "vam-trust-pick-own", text: t(why) });
       box.addEventListener("change", () => {

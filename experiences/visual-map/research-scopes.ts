@@ -8,11 +8,13 @@ export interface ResearchScope {
   cards: readonly ResearchPickCard[];
   /** It may be chosen before the user presses anything: never a group that does researched cards again without being asked to. */
   first: boolean;
-  /** 完整研究 may also replace a text of the user's: only a group that says it does its cards again, and the window says how many. */
+  /** Its name says that it does researched cards again. */
+  again: boolean;
+  /** 完整研究 may also replace a text of the user's: only in the window 全部重新研究 opens, which says how many. */
   own: boolean;
 }
 
-/** The cards of a group this depth writes: quick never over a full text, full never over the user's own unless the group says so. */
+/** The cards of a group this depth writes: quick never over a full text, full never over the user's own unless 全部重新研究 was asked for. */
 export function scopeCards(scope: ResearchScope, depth: ResearchDepth): ResearchPickCard[] {
   return scope.cards.filter(card => (depth === "quick" ? !card.fullOnly : scope.own || !card.own));
 }
@@ -48,10 +50,10 @@ export function researchScopes(
   const tree =
     trees.length > 1 ? trees.find(item => item.rootId === only || (one && item.cards.includes(one))) : undefined;
   const found: ResearchScope[] = [];
-  const add = (label: string, group: readonly ResearchPickCard[], first: boolean, own = false): void => {
+  const add = (label: string, group: readonly ResearchPickCard[], first: boolean, again = false): void => {
     const same = (other: ResearchScope): boolean =>
       other.cards.length === group.length && group.every((card, i) => other.cards[i] === card);
-    if (group.length && !found.some(same)) found.push({ label, cards: group, first, own });
+    if (group.length && !found.some(same)) found.push({ label, cards: group, first, again, own: all });
   };
   const rest = (group: readonly ResearchPickCard[], fresh: string, again: string, first: boolean): void => {
     const left = all ? [] : group.filter(card => !card.written);
@@ -82,7 +84,7 @@ export function researchScopes(
 
 /** A row of the list: a card with its branch below it. A tree whose first card is locked for the AI has no card of its own. */
 export interface ChoiceNode {
-  id?: string;
+  id: string;
   title: string;
   card?: ResearchPickCard;
   below: ChoiceNode[];
@@ -92,7 +94,7 @@ export interface ChoiceNode {
 
 export function choiceForest(tree: ResearchPickTree): ChoiceNode[] {
   const nodes = new Map<string, ChoiceNode>();
-  const top: ChoiceNode = { title: tree.title, below: [], cards: [...tree.cards] };
+  const top: ChoiceNode = { id: tree.rootId, title: tree.title, below: [], cards: [...tree.cards] };
   for (const card of tree.cards) {
     const node: ChoiceNode = { id: card.id, title: card.title, card, below: [], cards: [] };
     nodes.set(card.id, node);

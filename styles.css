@@ -2789,6 +2789,9 @@ body.theme-dark { --vam-hot-bg: #4a3a10; --vam-hot-border: #e0aa35; --vam-hot-in
 .vam-trust-pick-row + .vam-trust-pick-row, .vam-trust-left-row + .vam-trust-left-row, .vam-trust-left-group + .vam-trust-left-group { border-top: 1px solid var(--background-modifier-border); }
 .vam-trust-pick-row input { flex: none; margin: 0; }
 .vam-trust-pick-title { flex: 1 1 auto; min-width: 0; }
+/* A card's level stands right after its title, what is said about the card at the end of the row. */
+.vam-trust-pick-row > .vam-trust-pick-title { flex: 0 1 auto; }
+.vam-trust-pick-row > .vam-trust-pick-own { margin-inline-start: auto; }
 .vam-trust-pick-row { padding-inline-start: calc(12px + var(--vam-pick-depth, 0) * 16px); }
 .vam-trust-pick-row.is-disabled { opacity: 0.55; cursor: default; }
 /* Fixed at its top: opening the list below makes the window longer, and what was above stays where it is. */
@@ -2809,6 +2812,7 @@ body.theme-dark { --vam-hot-bg: #4a3a10; --vam-hot-border: #e0aa35; --vam-hot-in
 .vam-research-pick-branch input:indeterminate { position: relative; border-color: var(--interactive-accent); }
 .vam-research-pick-branch input:indeterminate::before { content: ""; position: absolute; inset: calc(50% - 1px) 2px auto; height: 2px; background: var(--interactive-accent); }
 .vam-research-pick-branch.is-disabled > button { opacity: 1; }
+.vam-research-pick-branch > .vam-trust-pick-own { margin-inline-end: 8px; }
 .vam-research-pick-below:not(:empty) { border-top: 1px solid var(--background-modifier-border); }
 .vam-research-pick-below + .vam-trust-pick-row { border-top: 1px solid var(--background-modifier-border); }
 .vam-research-pick-depth { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; margin-bottom: 10px; }

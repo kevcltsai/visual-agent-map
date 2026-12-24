@@ -105,7 +105,9 @@ export class HistoryTravel {
     try {
       const heights = this.host.cardFit().heights.last;
       await (redo ? action.redo() : action.undo());
-      if (!redo && this.map) justDoneOf(this.plugin).undone(this.map.id, action);
+      if (this.map)
+        for (const step of this.history.stepsIn(action))
+          justDoneOf(this.plugin)[redo ? "redone" : "undone"](this.map.id, step);
       await this.mapWrite.hydrate();
       this.render();
       this.host.cardFit().settleAgain(this.history.grownIn(action), heights);

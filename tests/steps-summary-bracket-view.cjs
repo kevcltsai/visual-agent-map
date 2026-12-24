@@ -328,7 +328,7 @@ test('T6 P3 entries (counterexample 15, D4/D10): Note style… only for one regu
   const more = { getBoundingClientRect: () => ({ left: 10, bottom: 20 }) };
   h.view.cardMenu.openCardMoreMenu(more, h.view.map.nodes.find(n => n.id === h.ids.b));
   const front = ['Open note', 'Quick research', 'Add subcard', 'Add sibling card', 'Remove from map'];
-  assert.deepEqual(folded.map(i => i.title).filter(title => title !== 'Style…'), titles().filter(title => !front.includes(title)), 'its More holds the rest of the ⋯ list in its order');
+  assert.deepEqual(folded.map(i => i.title).filter(title => !['Style…', 'AI: rewrite this branch to fit the card above'].includes(title)), titles().filter(title => !front.includes(title)), 'its More holds the rest of the ⋯ list in its order');
   h.menus.at(-1).items.find(i => i.title === 'Note style…').click();
   assert.deepEqual(opened, [h.ids.b], 'the entry opens the chooser for the topic of the More list');
   h.view.selection.replaceMulti([h.ids.b, h.ids.c]);
@@ -470,6 +470,7 @@ test('C1 card context menu (B07): one topic gets the five everyday entries, Remo
   h.view.topicProperties.chooseTopicStyle = node => calls.push(['style', node.id]);
   h.view.branchFocusView.enterBranchFocus = id => calls.push(['focus', id]);
   h.view.knowledgeRefLayer.copyAsKnowledgeRef = node => calls.push(['copy-ref', node.id]);
+  h.view.knowledgeRefLayer.split.start = node => calls.push(['split', node.id]);
   h.view.onCanvasContextMenu(event());
   const menu = h.menus.at(-1);
   const titles = menu.items.map(i => i.title);
@@ -482,14 +483,14 @@ test('C1 card context menu (B07): one topic gets the five everyday entries, Remo
   assert.ok(more.items.find(i => i.title === 'Add another type').sub.items.some(i => i.title === 'Add text'), 'Add text is in its submenu');
   for (const gone of ['Research this card', 'This card', 'Edit card', 'Open details in right sidebar', 'Open note in new tab']) assert.ok(!titles.includes(gone), `${gone} is no longer in the single-card menu`);
   assert.equal(menu.items.find(i => i.title === 'Remove from map').warning, true, 'Remove is marked as a warning');
-  // Every row but the submenu ones runs on click (Quick research would call AI: its own tests).
-  for (const item of [...menu.items, ...more.items]) if (!item.sub && item.title !== 'Quick research') item.click({ metaKey: false, ctrlKey: false });
+  // Every row but the submenu ones runs on click (these two would call AI: their own tests).
+  for (const item of [...menu.items, ...more.items]) if (!item.sub && !['Quick research', 'AI: rewrite this branch to fit the card above'].includes(item.title)) item.click({ metaKey: false, ctrlKey: false });
   menu.items.find(i => i.title === 'Open note').click({ metaKey: true });
   await h.settle();
   const b = h.view.map.nodes.find(n => n.id === h.ids.b);
   // The two add entries go through the map's work queue, so they land after the direct ones; the order is not the point.
   const sorted = list => plain(list).map(item => JSON.stringify(item)).sort();
-  assert.deepEqual(sorted(calls), sorted([['add', h.ids.b], ['details', h.ids.b], ['summary', h.ids.b], ['panel', h.ids.b], ['focus', h.ids.b], ['select', h.ids.b], ['bracket', h.ids.b], ['tidy', h.ids.b], ['style', h.ids.b], ['add', b.parentId], ['copy-ref', h.ids.b], ['fold', h.ids.b], ['tab', h.ids.b], ['remove', h.ids.b]]));
+  assert.deepEqual(sorted(calls), sorted([['add', h.ids.b], ['details', h.ids.b], ['summary', h.ids.b], ['panel', h.ids.b], ['focus', h.ids.b], ['select', h.ids.b], ['bracket', h.ids.b], ['tidy', h.ids.b], ['style', h.ids.b], ['add', b.parentId], ['copy-ref', h.ids.b], ['split', h.ids.b], ['fold', h.ids.b], ['tab', h.ids.b], ['remove', h.ids.b]]));
   h.view.selection.replaceMulti([h.ids.b, h.ids.c]);
   h.view.onCanvasContextMenu(event());
   assert.deepEqual(h.menus.at(-1).items.map(i => i.title), ['Add summary bracket'], 'several topics: only the bracket; the ways to join them are in the bar below');

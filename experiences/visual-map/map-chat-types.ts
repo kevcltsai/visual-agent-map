@@ -269,7 +269,7 @@ export interface MapChatChoices {
   /** `note`: a second, quieter line that says what the option does. */
   options: { label: string; note?: string; pick(): void }[];
   picked: boolean;
-  /** Ways to upgrade the tree the reply built: they do not show while that tree is undone. */
+  /** Ways to go on with what the reply built: they do not show while that tree is undone. */
   upgrade?: true;
   /** Restored from a saved conversation: the options show as no longer valid and do nothing. */
   stale?: boolean;

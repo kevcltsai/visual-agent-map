@@ -489,7 +489,7 @@ export class ChatExpander {
           expandChat.transcript().length === expandTurns
         ) {
           const offer = this.expandEachOffer(parent);
-          if (offer) expandChat.nextStep.offer(offer.label, offer.parentId);
+          if (offer) expandChat.nextStep.offer(offer.label, offer.parentId, true);
         }
         return outcome;
       });

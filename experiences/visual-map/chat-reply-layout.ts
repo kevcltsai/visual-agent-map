@@ -1,8 +1,11 @@
 import { subtreeIds } from "../../core/subtree-ids";
-import { type CanvasItem } from "./canvas-items";
+import { isAnnotatedImage, isTextItem, type CanvasItem, type ImageItem } from "./canvas-items";
 import { t } from "../../i18n";
 import { type MapDocument, type MapNode } from "../../map-model";
-import { arrangeNewTree, cardsOverlapAny, layoutOf } from "../../map-layout";
+import { arrangeNewTree, cardsOverlapAny, DEFAULT_CARD_HEIGHT, layoutOf } from "../../map-layout";
+import { CARD_WIDTH, visibleNodes } from "../../map-graph";
+import { TEXT_NODE_HEIGHT } from "./map-layout";
+import { TEXT_NODE_WIDTH } from "./text-node-layer";
 import { ringMemberIds } from "../../map-layout-text";
 import { ringMembers } from "./image-ring";
 import { imageRoots } from "./image-root";
@@ -14,6 +17,9 @@ import type { MapCamera } from "./map-camera";
 import type { MapSession } from "./session/map-session";
 import type { ChatReply } from "./chat-reply-batch";
 import { READABLE_ZOOM } from "./viewport-inset";
+
+/** Between a picture and the first cards of its map: the frame around a tree fits in it. */
+const PICTURE_GAP = 80;
 
 /** What laying out a reply's cards needs from the map view. */
 export interface ChatReplyLayoutHost {
@@ -178,6 +184,36 @@ export class ChatReplyLayout {
         if (local && !reply.stopped && !ringed && !focuses) this.showAdded(run.created);
       });
     }
+    if (!this.closed && this.path === anchor.path && this.map?.id === anchor.id)
+      await this.clearOfPictures(reply, batch, focuses);
+  }
+  /** The first cards of a map that only held pictures or texts stand to the right of these, never on top of them. */
+  private async clearOfPictures(reply: ChatReply, batch: ChatReplyBatch, focuses: boolean): Promise<void> {
+    const { created } = reply.run;
+    const { map } = this;
+    if (!map || !this.madeWhole(map, created) || this.stepAside(map) <= 0) return;
+    await batch.tidy(reply, async () => {
+      await this.host.mapChange(now => {
+        const step = this.stepAside(now);
+        for (const node of now.nodes) node.x += step;
+      }, false);
+      if (!focuses) this.showAdded(created);
+    });
+  }
+  /** How far right the cards go to clear what lay on the map before them; 0 when they stand clear, or hang on a picture. */
+  private stepAside({ nodes, canvasItems = [] }: MapDocument): number {
+    if (imageRoots(canvasItems, nodes).size || ringMemberIds(nodes, canvasItems).size) return 0;
+    const loose = canvasItems.flatMap(item => {
+      if (isTextItem(item)) return [{ x: item.x, y: item.y, w: item.width ?? TEXT_NODE_WIDTH, h: TEXT_NODE_HEIGHT }];
+      return isAnnotatedImage(item) || item.kind === "image" ? [item as ImageItem] : [];
+    });
+    const covered = visibleNodes(nodes).some(({ id, x, y, width }) => {
+      const right = x + (this.cardWidthOf(id) ?? width ?? CARD_WIDTH);
+      const bottom = y + (this.cardHeightOf(id) ?? DEFAULT_CARD_HEIGHT);
+      return loose.some(item => x < item.x + item.w && right > item.x && y < item.y + item.h && bottom > item.y);
+    });
+    if (!covered) return 0;
+    return Math.max(...loose.map(item => item.x + item.w)) + PICTURE_GAP - Math.min(...nodes.map(node => node.x));
   }
   /**
    * After a batch: on a map that had no card before the reply (a map made from the opening screen) the view frames the whole

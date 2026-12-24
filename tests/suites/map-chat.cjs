@@ -4702,10 +4702,12 @@ integrationTest('undo: a research counts card by card: a finding from before the
 });
 
 integrationTest('apply automatically: a map with only a picture counts as empty, so its first cards are made at once and only the name waits', async () => {
-  const h = await harness({ empty: true }); await h.view.mapWrite.hydrate(); h.view.map.title = 'Untitled mind map'; h.view.map.canvasItems = [{ id: 'pic', kind: 'image', path: 'a.png', x: -200, y: 0, w: 320, h: 237 }]; await h.view.mapWrite.persist(); h.view.chatTurn.chatAutoApply = true; h.repaint();
+  const h = await harness({ empty: true }); await h.view.mapWrite.hydrate(); h.view.map.title = 'Untitled mind map'; h.view.map.canvasItems = [{ id: 'pic', kind: 'image', path: 'a.png', x: -200, y: -300, w: 900, h: 1200 }]; await h.view.mapWrite.persist(); h.view.chatTurn.chatAutoApply = true; h.repaint();
   await sendOne(h, 'Why is coffee sour?', 'Acid.'); h.control.reply = async () => ({ reply: 'Here is the map.', actions: grow(FIRST_CARDS, null, [{ kind: 'rename_map', title: 'Sour coffee' }]).actions, rejected: [], changeRequested: true });
   h.type('Make a map of coffee'); await h.view.chatControl.sendMapChat(); await until(() => !h.view.chat.isBusy && !h.view.mapChatConversation.applying);
   assert.equal(h.view.chat.pendingPlan(), null); assert.equal(h.view.map.nodes.length, 4); assert.equal(h.view.map.title, 'Make a map of coffee'); assert.equal(nameOffer(h).length, 1); assert.equal(h.view.map.canvasItems.length, 1);
+  assert.ok(h.view.map.nodes.every(node => node.x >= 700), 'beside the picture, not on it'); assert.equal(h.view.map.canvasItems[0].x, -200, 'the picture stays');
+  await h.view.historyTravel.travel(false); assert.equal(h.view.map.nodes.length, 0, 'still one undo step'); assert.equal(h.view.map.canvasItems.length, 1);
 });
 
 const undoRig = async (options = {}) => {
@@ -12985,6 +12987,8 @@ integrationTest('grow each: after a card with a parent grew one level the reply 
   const before = await h.saved();
   const ends = before.filter(n => n.parentId === h.ids.a).map(n => n.id).sort();
   eq(ends.length, 2, 'REM and the new "Body one" are the branch ends');
+  const buttons = () => findAll(chat.logEl, i => i.tag === 'button' && /Grow each branch/.test(visibleText(i))).length; const move = async redo => { await h.view.historyTravel.travel(redo); h.view.historyTravel.updateHistoryButtons(); };
+  h.view.historyTravel.updateHistoryButtons(); eq(buttons(), 1); await move(false); eq(buttons(), 0, 'its branches are gone'); await move(true); eq(buttons(), 1);
   h.view.history.push({ undo: async () => {}, redo: async () => {}, label: 'earlier' });
   // The model answers with something else entirely: the program runs the button's work anyway.
   chainReplies(h, say('Sure, growing them.', [{ kind: 'add_child', parentId: h.ids.b, title: 'Stray', summary: 'x' }], 'more'));

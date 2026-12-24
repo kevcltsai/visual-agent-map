@@ -1,6 +1,6 @@
+import type { ChatView } from "./chat-view";
 import { skipped, type ChatOutcome } from "./chat-action-writer";
 import { type MapDocument } from "../../map-model";
-import { MapChatPanel } from "./map-chat";
 import { type ChatRoundWork } from "./map-chat-chain-run";
 import { newChatImageBatch, type ChatImageBatch } from "./chat-image-finder";
 import type { MapSession } from "./session/map-session";
@@ -11,7 +11,7 @@ import type { ChatImageFinder } from "./chat-image-finder";
 export interface ChatImagesStartHost {
   session(): MapSession;
   chatTurn(): ChatTurnState;
-  chat(): MapChatPanel | null;
+  chat(): ChatView | null;
   chatImageFinder(): Pick<ChatImageFinder, "find" | "findCanvas">;
 }
 
@@ -24,7 +24,7 @@ export class ChatImagesStart {
   private get chatTurn(): ChatTurnState {
     return this.host.chatTurn();
   }
-  private get chat(): MapChatPanel | null {
+  private get chat(): ChatView | null {
     return this.host.chat();
   }
   private get chatImageFinder(): ReturnType<ChatImagesStartHost["chatImageFinder"]> {

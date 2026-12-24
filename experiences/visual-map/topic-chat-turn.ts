@@ -1,3 +1,4 @@
+import type { CardChatParts } from "./chat-turns";
 import { oneTimeMediaFrom } from "../../core/one-time-media";
 import { errorMessage } from "../../core/error-message";
 import { defaultOutputLanguage, existingNoteLanguage } from "../../core/content-language";
@@ -35,7 +36,7 @@ export interface TopicChatTurnHost {
   cardContext(): CardTaskContext;
   cardRuns(): CardRuns;
   runAvailability(): RunAvailability;
-  chatExpander(): Pick<ChatExpander, "chatExpand" | "expandEach" | "expandEachOffer">;
+  chatParts(): Pick<CardChatParts, "chatExpand" | "expandEach" | "expandEachOffer">;
   closed(): boolean;
   backgroundHooks(key: string, node?: MapNode): BackgroundHooks;
   startSynthesis(
@@ -94,8 +95,8 @@ export class TopicChatTurns {
   private get runAvailability(): RunAvailability {
     return this.host.runAvailability();
   }
-  private get chatExpander(): ReturnType<TopicChatTurnHost["chatExpander"]> {
-    return this.host.chatExpander();
+  private get chatParts(): ReturnType<TopicChatTurnHost["chatParts"]> {
+    return this.host.chatParts();
   }
   private get closed(): boolean {
     return this.host.closed();
@@ -187,7 +188,7 @@ export class TopicChatTurns {
         entry.eachOf = null;
         if (eachOf === node.id) {
           // "Grow each branch of X one more level": every branch end grows one level, as one undo step.
-          const result = await this.chatExpander.expandEach(node, controller.signal, entry.runModel);
+          const result = await this.chatParts.expandEach(node, controller.signal, entry.runModel);
           const line = ChatExpander.expandEachLine(note.title, result);
           const failures = result.failed.map(failure => expandFailureLine(failure.title, failure.reason).text);
           if (result.stopped && !result.added)
@@ -197,7 +198,7 @@ export class TopicChatTurns {
           else this.settleTopicChat(entry, [line, ...failures].join("\n"), live, true, "done");
           return;
         }
-        const outcome = await this.chatExpander.chatExpand(node, text, controller.signal, steers, [], entry.runModel);
+        const outcome = await this.chatParts.chatExpand(node, text, controller.signal, steers, [], entry.runModel);
         // A failure was already told by chatExpand's own Notice; a success with the window closed is told here.
         if (outcome.status === "succeeded") {
           this.settleTopicChat(
@@ -210,7 +211,7 @@ export class TopicChatTurns {
             "done"
           );
           // A card with a parent grew its one level: the next step waits under the reply (not after a named depth or a whole branch).
-          const offer = live() && requestedLevels(text) === undefined ? this.chatExpander.expandEachOffer(node) : null;
+          const offer = live() && requestedLevels(text) === undefined ? this.chatParts.expandEachOffer(node) : null;
           if (offer) {
             entry.session.nextStep = offer;
             this.topicChatRequest.notifyTopicChat(entry);

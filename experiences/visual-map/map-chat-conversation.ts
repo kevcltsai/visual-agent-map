@@ -1,3 +1,4 @@
+import type { ChatView } from "./chat-view";
 import { isTimeoutError } from "../../core/abort";
 import { errorMessage } from "../../core/error-message";
 import { runAttempts } from "../../core/attempt-runner";
@@ -38,7 +39,6 @@ import type {
   MapChatLine,
   MapChatMessage,
   MapChatOrigin,
-  MapChatPanel,
   MapChatPlanCard,
   MapChatSteer,
   MapChatSuggestionRow,
@@ -57,13 +57,13 @@ import { dropUnmadeDoubt, nameDoubt } from "./map-chat-doubt";
 
 /** The part of the chat window the plan flow uses. */
 export type ChatPlanPanel = Pick<
-  MapChatPanel,
+  ChatView,
   "isBusy" | "pendingPlan" | "settlePlan" | "showPlan" | "setApplying" | "hasQueuedSteers" | "refreshPlan"
 >;
 /** The part of the chat window the turn driver uses (the plan flow's part included). */
 export type ChatTurnPanel = ChatPlanPanel &
   Pick<
-    MapChatPanel,
+    ChatView,
     | "draft"
     | "nextStep"
     | "transcript"
@@ -94,7 +94,7 @@ export type ChatTurnPanel = ChatPlanPanel &
     | "focusInput"
   > &
   // The question before a book outline and the opening screen's kept question: a panel without them (a test double) never asks or keeps.
-  Partial<Pick<MapChatPanel, "askBookFirst" | "focusBookAsk" | "openingTip">>;
+  Partial<Pick<ChatView, "askBookFirst" | "focusBookAsk" | "openingTip">>;
 /** What applying a plan is given beyond the reply: the context the basis is judged by and where the started work is collected. */
 export interface ChatPlanApplyOptions {
   context: Pick<MapChatContext, "basis" | "parents">;

@@ -1,3 +1,4 @@
+import type { ChatTurns } from "./chat-turns";
 import { bookRootOf, bookScopeNodes, bookTreeNodes, planBookTree } from "../../core/book-tree";
 import { bookLanguage } from "../../core/book-pipeline/run-models";
 import { refusedWithoutWeb } from "./web-switch";
@@ -46,7 +47,6 @@ import {
 } from "./book-source-tree";
 import type { MapDocument } from "../../map-model";
 import { type BookChapterReview } from "./book-chapter-review";
-import { type MapChatChainRunner } from "./map-chat-chain-run";
 import { Modal } from "obsidian";
 import { type ResearchRun } from "./research-run";
 import { type RunAvailability } from "./run-availability";
@@ -60,7 +60,7 @@ export interface BookStartHost {
   app(): App;
   bookBar(): BookBar;
   chapterReview(): BookChapterReview;
-  chatChainRunner(): MapChatChainRunner | undefined;
+  chatTurns(): Pick<ChatTurns, "round">;
   researchRun(): ResearchRun;
   runAvailability(): RunAvailability;
   closed(): boolean;
@@ -95,8 +95,8 @@ export class BookStart {
   private get chapterReview(): BookChapterReview {
     return this.host.chapterReview();
   }
-  private get chatChainRunner(): MapChatChainRunner | undefined {
-    return this.host.chatChainRunner();
+  private get chatTurns(): ReturnType<BookStartHost["chatTurns"]> {
+    return this.host.chatTurns();
   }
   private get researchRun(): ResearchRun {
     return this.host.researchRun();
@@ -418,7 +418,7 @@ export class BookStart {
   /** True while a conversation chain or a multi-select research holds this map: a picture-book run must not start or write then. */
   bookPipelineBlocked(): boolean {
     return (
-      (!!this.chatChainRunner?.current && !this.bookBar.bookStructureOwn) ||
+      (!!this.chatTurns.round && !this.bookBar.bookStructureOwn) ||
       this.bookBar.bookPlanApplying ||
       this.plugin.expansionBatches.get(this.runAvailability.multiResearchKey())?.status === "running"
     );

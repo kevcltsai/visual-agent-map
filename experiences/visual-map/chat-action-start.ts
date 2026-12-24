@@ -1,7 +1,7 @@
+import type { ChatView } from "./chat-view";
 import { skipped, type ChatOutcome } from "./chat-action-writer";
 import { type MapDocument } from "../../map-model";
 import { type TopicAppearanceChange } from "../../repository";
-import { MapChatPanel } from "./map-chat";
 import { type MapChatAction } from "../../core/steps/map-chat/step";
 import { type ChatRoundWork } from "./map-chat-chain-run";
 import { newChatImageBatch, type ChatImageBatch } from "./chat-image-finder";
@@ -22,7 +22,7 @@ export interface ChatActionStartHost {
   chatResearch(): Pick<ChatResearchRun, "research">;
   chatExpander(): Pick<ChatExpander, "expandFromChat">;
   chatCombine(): Pick<ChatCombine, "merge" | "synthesize">;
-  chat(): MapChatPanel | null;
+  chat(): ChatView | null;
   notesLoading(): boolean;
   presentation(): object | null;
   canSelectTopics(): boolean;
@@ -42,7 +42,7 @@ export class ChatActionStart {
   private get chatHighlight(): ReturnType<ChatActionStartHost["chatHighlight"]> {
     return this.host.chatHighlight();
   }
-  private get chat(): MapChatPanel | null {
+  private get chat(): ChatView | null {
     return this.host.chat();
   }
   private get chatExpander(): ReturnType<ChatActionStartHost["chatExpander"]> {

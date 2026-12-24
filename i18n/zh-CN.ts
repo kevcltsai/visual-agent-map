@@ -4303,7 +4303,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.suggested_cards_whole_map": "看整张图的建议卡片…",
   "ui.suggested_cards_menu": "加入建议卡片…",
   "ui.suggested_cards_more_0": "还有 {0} 个",
-  "ui.tag_close_all_0_1": "收起全部 {0} 个「{1}」标签",
-  "ui.tag_show_all_0_1": "重新显示全部 {0} 个「{1}」标签",
+  "ui.tag_close_all_0_1": "收起全部 {0} 个“{1}”标签",
+  "ui.tag_show_all_0_1": "重新显示全部 {0} 个“{1}”标签",
   "ui.tag_again_all_0": "全部 {0} 张再研究…"
 };

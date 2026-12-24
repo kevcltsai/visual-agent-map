@@ -1658,6 +1658,15 @@ markHandled: async path => { calls.handled.push(path); await g.view.app.vault.pr
   const attention = () => Array.from(g.view.chapterReview.cards(g.view.map.bookPipeline), c => c.id).filter(id => id === g.ids.a);
   return { ...g, calls, node, fresh, writeBox, modified, folded, attention };
 }
+test('all chapters checked: their seams are confirmed one after another, and a failure stops there', async () => {
+  const r = await boxRig(), done = [];
+  let busy = false;
+  r.plugin.confirmBookSeam = async (_path, id) => { assert.equal(busy, false, 'one at a time'); busy = true; await new Promise(resolve => setTimeout(resolve, 1)); busy = false; if (id === 'c') throw new Error('no'); done.push(id); };
+  await r.view.cardBookFace.confirmSeams('Map.md', ['a', 'b']);
+  assert.deepEqual(done, ['a', 'b']);
+  await assert.rejects(r.view.cardBookFace.confirmSeams('Map.md', ['c', 'd']), /no/);
+  assert.deepEqual(done, ['a', 'b']);
+});
 test('review box: a tick for the attention it has now resolves the chapter (the bar stops counting it at once, the box says handled and folds after the wait); unticking brings it back', async () => {
   const r = await boxRig();
   assert.deepEqual(r.attention(), [r.ids.a]);

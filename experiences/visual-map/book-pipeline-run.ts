@@ -1140,15 +1140,12 @@ export class BookPipelineRuns {
       await startFixRound(this.fixRound, drive, await this.openSaved(drive, mapPath, { allowDone: true }));
     });
   }
-  skipBookItem(mapPath: string, ref: BookItemRef, on: boolean): Promise<void> {
-    return this.skipBookItems(mapPath, [ref], on);
-  }
   /** "Skip" on what is left on a finished book, one thing or all of it at once, or "undo" of it. No AI call. */
-  async skipBookItems(mapPath: string, refs: readonly BookItemRef[], on: boolean): Promise<void> {
+  async skipBookItem(mapPath: string, ref: BookItemRef | readonly BookItemRef[], on: boolean): Promise<void> {
     return this.enter(mapPath, async drive => {
       drive.quiet = true;
       await this.openSaved(drive, mapPath, { allowDone: true });
-      await skipItems(this.fixRound, drive, refs, on);
+      await skipItems(this.fixRound, drive, [ref].flat(), on);
     });
   }
   private readonly fixRound: FixRoundHost = {

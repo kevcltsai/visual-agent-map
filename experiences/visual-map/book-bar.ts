@@ -467,7 +467,7 @@ export class BookBar {
   private async skipAllBookItems(path: string, refs: readonly BookItemRef[], on: boolean): Promise<void> {
     let done = false;
     await this.bookEntry(async () => {
-      await this.plugin.bookPipelineRuns.skipBookItems(path, refs, on);
+      await this.plugin.bookPipelineRuns.skipBookItem(path, refs, on);
       done = true;
     });
     if (!done || this.closed || this.session.path !== path) return;

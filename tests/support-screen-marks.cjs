@@ -78,11 +78,13 @@ function openBook(disk, view, plugin) {
   const nothing = async () => {};
   Object.assign(plugin, {
     getBookPipelineProgress: () => undefined, bookAiBlocked: () => false, fixBookAgain: nothing, abandonBookPipeline: nothing, openShare: nothing, stopBookPipeline: nothing, resumeBookPipeline: nothing,
-    bookPipelineRuns: { skipBookItem: async (path, ref, on) => plugin.bookPipelineRuns.skipBookItems(path, [ref], on), skipBookItems: async (_path, refs, on) => { for (const ref of refs) disk.book = setSkipped(disk.book, ref, on).state; read(); } },
-    confirmBookSeams: async (_path, ids) => { for (const id of ids) for (const note of [view.notes.get(id), disk.notes.find(other => other.id === id)]) delete note.pipelineSeam; }
+    bookPipelineRuns: { skipBookItem: async (_path, refs, on) => { for (const ref of [refs].flat()) disk.book = setSkipped(disk.book, ref, on).state; read(); } },
+    confirmBookSeam: (_path, id) => { for (const note of [view.notes.get(id), disk.notes.find(other => other.id === id)]) delete note.pipelineSeam; }
   });
   view.bookBar.rereadBookRun = async () => read();
   view.openShare = nothing;
+  // One after another in the product (steps-book-pipeline-view.cjs); here at once, as the screen is looked at right after the press.
+  view.cardBookFace.confirmSeams = async (path, ids) => { for (const id of ids) plugin.confirmBookSeam(path, id); };
   read();
 }
 

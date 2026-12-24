@@ -133,8 +133,7 @@ export class CardBookFace {
   }
   /** 接縫需看: read the chapter, or say its joins were looked at (the mark goes until a chapter beside it changes again). */
   private seamSteps(id: string): TagStep[] {
-    const done = (ids: readonly string[]) => (): void =>
-      void this.plugin.confirmBookSeams(this.path, ids).catch(errorNotice);
+    const done = (ids: readonly string[]) => (): void => void this.confirmSeams(this.path, ids).catch(errorNotice);
     const all = this.seams();
     return [
       { title: t("ui.book_unfinished_open_chapter"), icon: "file-text", run: () => this.host.openCard(id) },
@@ -143,6 +142,10 @@ export class CardBookFace {
         ? [{ title: t("ui.book_seam_done_all_0", all.length), icon: "check-check", run: done(all) }]
         : [])
     ];
+  }
+  /** One after another: a book takes one change at a time. */
+  private async confirmSeams(path: string, ids: readonly string[]): Promise<void> {
+    for (const id of ids) await this.plugin.confirmBookSeam(path, id);
   }
   /** The chapters of the book that show 接縫需看 now. */
   private seams(): string[] {

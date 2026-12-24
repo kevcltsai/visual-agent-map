@@ -2,6 +2,7 @@ import type { TaskContext } from "../../ai/types";
 import {
   inLanguage,
   LABEL_ANCHOR_CONTEXT,
+  LABEL_NEAR_CARDS,
   LABEL_SUMMARY,
   LABEL_USER_TEXT,
   type FragmentPair
@@ -9,6 +10,7 @@ import {
 import type { ResearchLookupRequest } from "../../core/steps/research-lookup/step";
 import { briefWithoutSearch } from "../../core/research-plan";
 import { LABEL_DETAIL, LABEL_FINDINGS } from "../../core/steps/task/fragments";
+import { nearCardsWanted } from "../../core/steps/task/prompt-policy";
 import type { UiLanguage } from "../../i18n";
 import type { StagedResearch } from "./topic-run-ports";
 
@@ -52,9 +54,11 @@ export function lookupRequest(
       about.scope,
       part(context, language, LABEL_USER_TEXT, context.userTexts),
       part(context, language, LABEL_ANCHOR_CONTEXT, context.anchorContext),
-      part(context, language, LABEL_FINDINGS, context.workingFindings)
+      part(context, language, LABEL_FINDINGS, context.workingFindings),
+      nearCardsWanted(context) ? part(context, language, LABEL_NEAR_CARDS, context.nearCards) : ""
     ]),
     known: about.known,
+    ...(nearCardsWanted(context) ? { nearCards: true } : {}),
     language,
     ...(context.outputLanguage ? { contentLanguage: context.outputLanguage } : {}),
     ...(context.usageMapPath ? { usageMapPath: context.usageMapPath } : {}),

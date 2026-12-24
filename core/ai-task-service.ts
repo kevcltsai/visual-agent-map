@@ -45,6 +45,7 @@ import { runAttempts, type Attempt, type AttemptClock } from "./attempt-runner";
 import { AiCalls, type AiCallExchange } from "./ai-calls";
 import { aiRuntimeForModel } from "./ai-runtime-service";
 import {
+  requestBudget,
   resolveSourceDelivery,
   sourceText,
   MAX_CONDENSE_CALLS,
@@ -559,8 +560,7 @@ export class AiTaskService {
 
     const totalStarted = Date.now();
     let prepared: ReturnType<typeof buildPreparedTaskContext>;
-    const usual =
-      SOURCE_CONTEXT_TOKEN_BUDGET - sourceBudgetTokens(context.subtreeOutline) - sourceBudgetTokens(context.mapTree);
+    const usual = requestBudget(context);
     // Whole documents were checked against Claude's limit with every part counted, and a reference pass is sized by its
     // batch: nothing may be cut.
     const budget = sourcesWhole || referencePass ? Math.max(usual, contextTokens(context)) : usual;

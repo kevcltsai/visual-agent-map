@@ -18,6 +18,8 @@ import mediaPicturesEn from "./media-pictures.en.md";
 import mediaPicturesZh from "./media-pictures.zh.md";
 import mediaVideosEn from "./media-videos.en.md";
 import mediaVideosZh from "./media-videos.zh.md";
+import nearCardsEn from "./near-cards.en.md";
+import nearCardsZh from "./near-cards.zh.md";
 import outlineFirstEn from "./outline-first.en.md";
 import outlineFirstZh from "./outline-first.zh.md";
 import outlineThinkEn from "./outline-think.en.md";
@@ -66,6 +68,8 @@ export interface ResearchLookupRequest {
   settled?: string;
   /** `settled` is a share of the sections: the names of the others, which other look-ups take at the same time. */
   others?: string[];
+  /** `scope` holds what the cards next to this one say: a doubt they raise about the same thing is looked up from both sides. */
+  nearCards?: boolean;
   /** The pages it may open; absent: the whole card's. */
   pages?: number;
   /** Ask for pictures only when picture finding is on, for videos only when the video mode is "on". */
@@ -286,6 +290,7 @@ export const researchLookupStep: StepDefinition<ResearchLookupRequest, LookupRep
       outline: outline ? `${outline}\n\n` : "",
       // With an outline, its own rule already says what `value` holds: a method or an arrangement, not only a number.
       value: outline ? "" : zh ? valueZh.trimEnd() : `${valueEn.trimEnd()} `,
+      near: request.nearCards ? (zh ? nearCardsZh.trimEnd() : `${nearCardsEn.trimEnd()} `) : "",
       pace: deep
         ? `${translate(language, "research.deep")} ${translate(language, "research.web")} ${(zh ? paceDeepZh : paceDeepEn).trimEnd()}`
         : renderTemplate(zh ? paceZh : paceEn, {

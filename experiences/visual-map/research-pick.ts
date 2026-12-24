@@ -119,6 +119,8 @@ export interface ResearchPickOptions {
   quick: boolean;
   /** 上網研究 is on. */
   web: boolean;
+  /** 研究時找圖 is on. */
+  images: boolean;
   start(depth: ResearchDepth, ids: string[]): void;
 }
 
@@ -279,8 +281,8 @@ export class ResearchPickModal extends Modal {
   }
   /** The two depths side by side, each with what it gives and what the ticked cards would take of it. */
   private depthChoice(parent: HTMLElement, update: () => void): () => void {
-    const { web } = this.options;
-    const hints = researchDepthHints(web);
+    const { web, images } = this.options;
+    const hints = researchDepthHints({ webResearch: web, mapChatFindImages: images });
     const group = parent.createDiv({
       cls: "vam-research-pick-depth",
       attr: { role: "radiogroup", "aria-label": t("ui.research_pick_depth") }

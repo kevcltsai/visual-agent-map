@@ -287,7 +287,6 @@
     "ui.book_cell_trial",
     "ui.book_cell_write",
     "ui.book_item_skip",
-    "ui.book_item_skip_all",
     "ui.book_item_skipped",
     "ui.book_item_unskip",
     "ui.book_panel_rerun_card",
@@ -306,6 +305,7 @@
     "ui.changing_the_parent_affects_context_for_the_next_ai_task_the",
     "ui.clipboard_cut_mark",
     "ui.close",
+    "ui.collapse",
     "ui.command_map_search",
     "ui.drag_empty_space_to_pan_scroll_to_zoom_click_a_node_to_open",
     "ui.exchange_export_freemind",
@@ -421,6 +421,7 @@
     "ui.book_bar_places_0": "what a finished book holds; nothing is left when this stands there",
     "ui.book_cell_done_0_1": "how far a step of the book is",
     "ui.book_cell_warn_0_1_2": "how far a step of the book is, among the other steps, while it is written",
+    "ui.book_item_skip_all": "a button; its number says how many it takes along, the folded ones too",
     "ui.book_item_skipped_all_0": "answer to \"Skip all\", with the way back; gone when the map is opened again",
     "ui.book_panel_rerun_card_0": "the name of a button",
     "ui.book_seam_done_all_0": "a row of the menu of a tag",
@@ -689,7 +690,8 @@
         "ui.book_unfinished_open_issue",
         "ui.book_left_hint_both",
         "ui.book_left_hint_locked",
-        "ui.book_left_hint_self"
+        "ui.book_left_hint_self",
+        "ui.book_left_more_0"
       ],
       "clear": "\"Skip all\" above the list"
     },

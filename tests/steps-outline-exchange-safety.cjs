@@ -38,7 +38,7 @@ test('OPML and FreeMind exports carry no selection or preview state, whatever th
   const { app, contents } = fixture('en');
   for (const folder of ['Agent Workspace', 'Agent Workspace/Topics', 'Agent Workspace/Topics/map-x']) await app.vault.createFolder(folder);
   const mapPath = 'Agent Workspace/Topics/map-x/Map.md';
-  const notes = new Map([['r', { title: 'Root', detail: 'root text' }], ['c', { title: 'Kid', detail: '' }]]);
+  const notes = new Map([['r', { title: 'Root', summary: '', detail: 'root text' }], ['c', { title: 'Kid', summary: '', detail: '' }]]);
   const plainNodes = [{ id: 'r', parentId: null }, { id: 'c', parentId: 'r' }];
   const stateful = [{ id: 'r', parentId: null, selected: true, isSelected: true, preview: 'PREVIEW-STATE', previewing: true }, { id: 'c', parentId: 'r', selection: ['SELECTION-STATE'], focused: true }];
   for (const format of ['opml', 'freemind']) {

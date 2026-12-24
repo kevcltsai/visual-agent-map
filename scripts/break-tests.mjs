@@ -30,7 +30,7 @@ export const BREAKS = [
   ["the ✕ of the changed numbers is forgotten on closing", MAP + "number-changes.ts", "this.save(mapId, state.told);\n  }\n}", "}\n}", SCENES, "numbers-behind"],
   ["the ✕ of the changed numbers puts one away", MAP + "number-changes.ts", "state.kept.clear();", "state.kept.delete([...state.kept.keys()][0]);", SCENES, "numbers-behind"],
   ["skip all skips one", MAP + "book-must-list.ts", "left.map(item => item.ref),", "left.slice(0, 1).map(item => item.ref),", SCENES, "book-must"],
-  ["skip all leaves a count to close", MAP + "book-bar.ts", "if (on && (!advisory || hints.closed))", "if (false)", SCENES, "book-must"],
+  ["skip all leaves a count to close", MAP + "book-bar.ts", "if (on && (advisory === own || hints.closed))", "if (false)", SCENES, "book-must"],
   ["all chapters checked removes one tag", MAP + "card-book-face.ts", "run: done(all)", "run: done(all.slice(0, 1))", SCENES, "book-seam"],
   ["the × of the notices of a book does nothing", MAP + "book-bar.ts", "        closeHints(this.plugin, keys);\n        this.host.render();", "        this.host.render();", SCENES, "book-left"],
   ["one notice for each card in another language", "ui/other-language-notice.ts", "shown?.notice.containerEl?.isConnected ?", "shown?.notice.containerEl?.isConnected === null ?", SCENES, "other-language"],

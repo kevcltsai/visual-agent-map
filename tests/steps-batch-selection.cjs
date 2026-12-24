@@ -503,6 +503,7 @@ test('B19c-x: a card that grows by itself (a longer summary) and covers another 
   const writes = drawnCards(h, natural);
   const steps = h.view.history.past.length, placed = await places(h);
   natural[h.named('A').id] = 400;
+  h.view.notes.get(h.named('A').id).summary = 'A longer summary. '.repeat(20);
   h.view.render(); await quiet(h);
   const after = await places(h);
   assert.ok(after.B[1] >= 400, `B is pushed below A (y ${after.B[1]})`);

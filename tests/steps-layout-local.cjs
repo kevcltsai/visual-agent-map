@@ -580,6 +580,11 @@ const bigMap = () => {
 };
 const places = h => new Map(h.view.map.nodes.map(n => [n.id, `${n.x},${n.y}`]));
 const movedFrom = (h, before) => Array.from(h.view.map.nodes).filter(n => before.get(n.id) !== `${n.x},${n.y}`).map(n => h.view.notes.get(n.id).title).sort();
+// The cards are drawn again. No summary field is open and no picture is there: only the text of a card in `tall` got taller.
+const drawnAgain = h => {
+  h.installCards();
+  h.view.mapCanvas.cardEls.forEach(c => { const q = c.querySelector; c.querySelector = sel => (sel === '.vam-card-cover' || sel === '.vam-card-summary-input' ? null : q(sel)); });
+};
 test('reload under a big map, "Tidy map after fold / unfold" on: only the card a long summary covers and those after it make room, with no undo step', async () => {
   const tall = new Set();
   const h = await openingHarness(bigMap(), tall);
@@ -599,6 +604,22 @@ test('reload under a big map: long summaries that cover no card move nothing, al
   await h.open();
   assert.deepEqual(movedFrom(h, before), []);
 });
+test('a card drawn taller a moment after the map opened (its text is the same) is still part of opening: only a real cover makes room, with no undo step', async () => {
+  for (const covers of [true, false]) {
+    const tall = new Set();
+    // b7c5 stands clear of a grown b7c3, but closer than the layout would put it.
+    const rows = covers ? bigMap() : bigMap().filter(([name]) => name !== 'b7c4').map(row => (row[0] === 'b7c5' ? ['b7c5', 'b7', 760, 7 * 900 + 3 * 124 + 185] : row));
+    const h = await openingHarness(rows, tall);
+    h.view.plugin.settings.autoTidyOnFold = true;
+    await h.open();
+    const before = places(h);
+    tall.add(h.named('b7c3').id);
+    drawnAgain(h);
+    await h.open();
+    assert.deepEqual(movedFrom(h, before), covers ? ['b7c4', 'b7c5'] : []);
+    assert.equal(h.view.history.canUndo, false);
+  }
+});
 test('undo of a move made for a card that grew is not made again right away', async () => {
   const tall = new Set();
   const h = await openingHarness(bigMap(), tall);
@@ -606,9 +627,8 @@ test('undo of a move made for a card that grew is not made again right away', as
   await h.open();
   const before = places(h);
   tall.add(h.named('b7c3').id);
-  h.installCards();
-  // No summary field is open and no picture is there: only the card's text grew.
-  h.view.mapCanvas.cardEls.forEach(c => { const q = c.querySelector; c.querySelector = sel => (sel === '.vam-card-cover' || sel === '.vam-card-summary-input' ? null : q(sel)); });
+  h.view.notes.get(h.named('b7c3').id).summary = 'A longer summary. '.repeat(20);
+  drawnAgain(h);
   await h.open();
   assert.deepEqual(movedFrom(h, before), ['b7c4', 'b7c5'], 'a card that grew moves what it covers, not the whole map');
   assert.equal(h.view.history.canUndo, true);

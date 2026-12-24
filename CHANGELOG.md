@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Export as OPML or FreeMind now takes the conclusion of each card along: it opens the card's note, before the text. Until now only titles and note texts went out, and nothing said so.
+- What you type while the AI chat carries on by itself now shows in the conversation. Before, the text left the field and nothing showed that it had been sent.
+- A plan that only adds marks to a picture no longer says that it wants to "delete or rewrite". A translated picture is named after the picture, not after its folders.
+- "Level by level": a research that runs on the card you are reading can be stopped there, beside its state. When several cards find nothing on the web, that is said once and no longer once for each card.
 - Picture book: the list of what is left for you to look at shows three at first, so it no longer covers most of the map. One press shows the others, and another folds them again.
 - A research starts from the conclusion a card has instead of writing it anew: what agrees with the findings stays, what does not is changed or removed, and what is new is added. This holds for Quick research, Full research, Research all and Integrate. The note's update log says which sentence changed or went and why, which one stays although nothing was found for it, and when the AI gave no reason. A conclusion you wrote yourself is not touched.
 - Research no longer washes away the examples in a card. An example in the conclusion ("for example …") stays behind the new conclusion unless the AI gives a reason to change or remove it, which the update log shows. When a research updates a card's text, an example it left out is put back too; a whole rewrite still starts the text anew, with a backup.

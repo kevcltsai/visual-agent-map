@@ -601,10 +601,16 @@ test('owner install guard: only running work in the open Obsidian refuses; a wai
 
 test('owner install: a chat plan that waits for Apply and an Obsidian in use hold the install; an answered plan does not', () => {
   const plugin = { activeTasks: new Map(), running: new Set(), writing: 0, expansionBatches: new Map() };
-  const holds = (view, focused, p = plugin) => [...vm.runInNewContext(ownerHoldsExpression, { document: { hasFocus: () => focused }, app: { plugins: { plugins: { 'visual-agent-map': p } }, workspace: { getLeavesOfType: () => [{ view: {} }, { view: { chat: null } }, { view }] } } })];
+  const holds = (view, focused, p = plugin, vault = undefined) => [...vm.runInNewContext(ownerHoldsExpression, { document: { hasFocus: () => focused }, app: { vault, plugins: { plugins: { 'visual-agent-map': p } }, workspace: { getLeavesOfType: () => [{ view: {} }, { view: { chat: null } }, { view }] } } })];
   assert.deepEqual(holds({ chat: { pendingPlan: () => null } }, false), []);
   assert.deepEqual(holds({ chat: { pendingPlan: () => ({}) } }, false), ['chatPlan']);
   assert.deepEqual(holds({}, true), ['inUse']);
+  // A reload takes undo away: a map changed a short while ago waits, one left alone for longer than the window does not.
+  const undoable = (minutes, canUndo = true) => holds({ mapPath: 'M.md', history: { canUndo } }, false, plugin, { getAbstractFileByPath: path => (path === 'M.md' ? { stat: { mtime: Date.now() - minutes * 60_000 } } : null) });
+  assert.deepEqual(undoable(5), ['undo']);
+  assert.deepEqual(undoable(31), []);
+  assert.deepEqual(undoable(5, false), []);
+  assert.match(ownerBusyViaCli('/x/v', () => ({ status: 0, stdout: '=> ["undo"]', stderr: '' })).join(), /復原/);
   assert.deepEqual(holds({}, false, { ...plugin, writing: 1 }), ['writing']);
   const said = ownerBusyViaCli('/x/v', () => ({ status: 0, stdout: '=> ["writing","chatPlan","inUse"]', stderr: '' }));
   assert.equal(said.length, 3);
@@ -615,6 +621,7 @@ test('owner install: a chat plan that waits for Apply and an Obsidian in use hol
   assert.deepEqual(ask({ isOpen: () => false }), []);
   assert.deepEqual(ask({ running: () => ['AI'], viaCli: () => { throw new Error('no CLI'); } }), ['AI']);
   // The names it reads exist in the product.
+  assert.match(readFileSync(join(root, 'experiences/visual-map/view.ts'), 'utf8'), /^  private get history\(\): History<Action>[^]*^  get mapPath\(\): string/m);
   assert.match(readFileSync(join(root, 'experiences/visual-map/view.ts'), 'utf8'), /^  private chat: MapChatPanel/m);
   assert.match(readFileSync(join(root, 'experiences/visual-map/map-chat.ts'), 'utf8'), /^  pendingPlan\(\)/m);
 });

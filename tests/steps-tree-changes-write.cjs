@@ -437,7 +437,8 @@ test('R2 M4: a paint pass reads the basis once, not once per painted card, and e
   assert.match(source, /this\.cardMarks\.withPaintMarks\(\(\) => draw\(cut\)\)/, 'the shared card paint runs inside a pass');
   assert.match(source, /this\.cardPaintPass\s*\.drawCards\(cut => \{\s*for \(const node of shown\) this\.renderNode/);
   assert.match(source, /this\.drawCards\(cut => \{\s*for \(const id of ids\) \{/);
-  assert.match(source, /this\.cardMarks\.withPaintMarks\(\(\) => \{\s*for \(const node of nodes\) this\.refreshCard/);
+  assert.match(source, /this\.cardMarks\.withPaintMarks\(\(\) => this\.host\.refreshEach\(nodes\)\)/);
+  assert.match(source, /refreshEach: nodes =>\s*this\.cardPaintPass\.fitTogether\(\(\) => nodes\.forEach\(node => this\.refreshCard/);
 });
 
 test('a mark that asks something opens a menu: why, the actions the map already has, and a way to put it away until something changes again', async () => {

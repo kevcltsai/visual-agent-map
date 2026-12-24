@@ -48,6 +48,7 @@ import { noteIdentity, outlinePatch, ResearchGuard, researchVersion } from "./re
 import { ResearchProof } from "./research-proof";
 import { ResearchImage } from "./research-image";
 import { ResearchCharts } from "./research-charts";
+import { placeChosenPictures, withPagePictures } from "./page-picture-run";
 import { treeFoundFrom, type TreeFound } from "../../core/steps/tree-proof/step";
 import { aiWriteGate } from "../../core/ai-write-gate";
 import {
@@ -938,18 +939,21 @@ export class TopicRuns {
       const { signal } = controller;
       const lookupModel = mediaModelFor("research", used);
       const web = job.context.switches?.web !== false;
-      const write = (parts: Partial<TaskContext>): Promise<AiResult> => {
+      const write = async (parts: Partial<TaskContext>): Promise<AiResult> => {
         // What follows the write (proofread, charts) reads the request without the looked-up material.
         job.context = { ...job.context, ...parts, lookup: undefined };
         const lookup = web ? parts.lookup : undefined;
         // Without looked-up material the call goes online itself, on the look-up model (see AiCallsOptions.webModel).
         job.progress.setModel?.(web && !lookup ? lookupModel : used.model);
-        return again(signal, () => ask({ ...job.context, lookup }));
+        const result = await again(signal, () => ask({ ...job.context, lookup }));
+        const images = this.ports.image?.();
+        if (images) await placeChosenPictures(result, lookup?.pagePictures, job.context, images, signal);
+        return result;
       };
       // Web switched off: nothing is looked up; the figures are still settled and the cards written at the same time.
-      const settled = await staged.look((about, lookSignal) => {
-        if (!web) return Promise.resolve({ text: "", webEvents: [] });
-        return retryOverloaded(lookSignal, () =>
+      const settled = await staged.look(async (about, lookSignal) => {
+        if (!web) return { text: "", webEvents: [] };
+        const found = await retryOverloaded(lookSignal, () =>
           ports.lookUp(
             lookupRequest(job.context, about, this.ports.settings().language),
             lookupModel,
@@ -959,6 +963,9 @@ export class TopicRuns {
             observer
           )
         );
+        const pages = this.ports.proof?.();
+        const language = job.context.outputLanguage ?? this.ports.settings().language;
+        return pages ? withPagePictures(found, job.context, language, pages, lookSignal) : found;
       }, signal);
       if (settled) {
         let draft: AiResult | undefined;

@@ -65,6 +65,16 @@ export function pictureSlotsWanted(context: TaskContext): boolean {
   );
 }
 
+/** The look-up brought pictures of its source pages: the writer may choose from them. */
+export function pagePicturesWanted(context: TaskContext): boolean {
+  return (
+    !!context.lookup?.pagePictures?.length &&
+    (context.mode ?? "task") === "task" &&
+    !context.countRepair &&
+    !context.intermediateDetail
+  );
+}
+
 /**
  * The summary a card's own research or integration starts from. A planned run gets it too: that its planner has read every summary
  * does not tell the writer, who gets only the questions and points, what to keep or correct.

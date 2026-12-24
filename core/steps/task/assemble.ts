@@ -50,6 +50,7 @@ import {
   withProviderOutput
 } from "../_shared/fragments";
 import {
+  PAGE_PICTURES,
   PICTURE_SLOTS,
   ADAPTIVE_DETAIL_STRUCTURE,
   aiDecidedSections,
@@ -110,6 +111,7 @@ import {
 import {
   isQuickTask,
   mapTreeWanted,
+  pagePicturesWanted,
   pictureSlotsWanted,
   deepSummaryForm,
   summaryBase,
@@ -606,7 +608,7 @@ export function assembleTaskPrompt(
         [
           aiDecidedSections(language, {
             outlined: !!context.lookup?.outlined,
-            pictures: pictureSlotsWanted(context),
+            pictures: pictureSlotsWanted(context) ? "searched" : pagePicturesWanted(context) ? "listed" : "none",
             // The plugin writes the update log of a whole rewrite.
             log: updateMode !== "fresh"
           }),
@@ -631,6 +633,7 @@ export function assembleTaskPrompt(
   if (outlineWanted(context)) add(fixed(inLanguage(RESEARCH_OUTLINE, language), "research-outline"));
   for (const guidance of visualGuidance(context, language)) add(fixed(guidance, "visual-guidance"));
   if (pictureSlotsWanted(context)) add(fixed(inLanguage(PICTURE_SLOTS, language), "picture-slots"));
+  if (pagePicturesWanted(context)) add(fixed(inLanguage(PAGE_PICTURES, language), "page-pictures"));
   const deepForm = deepSummaryForm(context);
   if (deepForm === "points") add(fixed(inLanguage(DEEP_SUMMARY_RULE, language), "deep-summary-rule"));
   if (deepForm === "paragraph") add(fixed(inLanguage(DETAIL_SUMMARY_RULE, language), "detail-summary-rule"));

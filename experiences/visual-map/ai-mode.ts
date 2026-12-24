@@ -53,9 +53,12 @@ export function aiModeOptions(
   };
 }
 
-/** 快速研究 pressed by the user: its brief notes get the chart step too. */
-export function briefOptions(options: AiModeOptions): AiModeOptions {
-  return { ...options, switches: { ...options.switches, briefCharts: true } };
+/** 快速研究 pressed by the user: its brief notes get the chart step too and, with `findImages`, pictures of the pages its search found. */
+export function briefOptions(options: AiModeOptions, findImages: boolean): AiModeOptions {
+  return {
+    ...options,
+    switches: { ...options.switches, briefCharts: true, ...(findImages ? { briefPictures: true } : {}) }
+  };
 }
 
 /** The settings the research switches are stored in. */

@@ -72,6 +72,12 @@ test('safeImageName keeps safe characters and takes the extension from the sniff
   assert.equal(inp.safeImageName('...', 'image/png'), 'image.png');
   assert.equal(inp.safeImageName('x.png', 'image/svg+xml'), null);
   assert.ok(inp.safeImageName('a'.repeat(500), 'image/png').length <= 90);
+  assert.equal(inp.safeImageName('台南 牛肉湯（一）.jpg', 'image/png'), '台南 牛肉湯_一_.png', 'a Chinese name stays readable');
+  assert.equal(inp.safeImageName('cafe\u0301.png', 'image/png'), 'caf\u00e9.png');
+  for (const long of ['湯'.repeat(500), '\u{20bb7}'.repeat(500)]) {
+    const name = inp.safeImageName(long, 'image/webp');
+    assert.ok(Buffer.byteLength(name) <= 210 && !name.includes('\ufffd'), 'short enough for a file system, and no character cut in two');
+  }
 });
 
 test('readImageFile: too large, unreadable, refused, a switched map and a taken file', async () => {

@@ -4,6 +4,7 @@
 
 - When a number in a card changes, the cards that quote it no longer keep the old one unnoticed. A line above the map says how many numbers changed, who changed them and how many cards are behind. "Use the new" lets the AI bring those cards and the ones above them in line; "Put the cards back" returns the changed cards to what they were. "Details" shows each number, old and new, with the reason the AI gave, and lets you pick. One undo takes it all back, and the line says which cards it could not change. It finds cards that link to the changed card ("see [[Rent]]"), for changes made while Obsidian is open.
 - When several cards were backed up at the same moment for the first time, one of them could be skipped and left unchanged, because the backup folder was still being made. All of them are saved and changed now.
+- Export as PNG or SVG no longer starts a line with a comma, a full stop or a closing bracket. A picture you add keeps its name in Chinese and other languages; before, every such letter became "_".
 - Export as OPML or FreeMind now takes the conclusion of each card along: it opens the card's note, before the text. Until now only titles and note texts went out, and nothing said so.
 - What you type while the AI chat carries on by itself now shows in the conversation. Before, the text left the field and nothing showed that it had been sent.
 - A plan that only adds marks to a picture no longer says that it wants to "delete or rewrite". A translated picture is named after the picture, not after its folders.

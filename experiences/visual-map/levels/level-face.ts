@@ -1,8 +1,9 @@
 // A card as 逐層看 draws it: what it says and its marks (可信度, sheets, colour). Not the map's own card, which stays untouched behind it.
-import { t } from "../../../i18n";
-import type { Note } from "../../../repository";
-import { paintCardDepth } from "../card-depth";
-import { paintCardTrust } from "../card-trust";
+import { t } from "./level-words";
+import type { CardDepth } from "../../../core/card-depth";
+import type { TrustLevel } from "../../../core/card-trust";
+import { drawSheets } from "../depth-sheets";
+import { showTrust } from "../trust-frame";
 import type { CardPart } from "./card-words";
 import type { LevelBox, LevelFace } from "./whole-layout";
 
@@ -14,6 +15,10 @@ export interface LevelCard {
   /** Its points, and its whole text (Markdown). */
   points: string;
   body: string;
+  /** What its page shows as its own text: the body, and the points where they say more than it does. */
+  own: string;
+  /** That text starts with its own conclusion: the sentence of the card would say it twice. */
+  opens: boolean;
   /** Why it is marked as changed, when it is. */
   why: string;
   /** Its type in words (evidence, hypothesis…): the shape that says it on the map is not drawn here. */
@@ -28,7 +33,10 @@ export interface LevelCard {
   below: ReadonlyArray<{ id: string; title: string }>;
   /** What its own text has inside, by names that say something about it, for a card with nothing below it (card-words.ts). */
   parts: readonly CardPart[];
-  note: Note | undefined;
+  /** Its 可信度, the sheets under it, and its markers. */
+  trust: TrustLevel | undefined;
+  depth: CardDepth;
+  markers: readonly string[];
   color: string | undefined;
   /** What the user chose under 「樣式」 besides the colour. */
   look: { bold?: string; border?: string; size?: string };
@@ -36,6 +44,31 @@ export interface LevelCard {
   text: boolean;
   /** A card a waiting chat plan would make (planned-cards.ts). */
   planned?: boolean;
+}
+
+/** A card without a note. */
+export const UNRATED = { trust: undefined, depth: 0, markers: [] } as const;
+
+/** A card without a mark. */
+export const UNMARKED = { tag: null, change: "", status: "", failed: "", look: {} };
+/** What the map's own card says about itself besides its words. `pressOf`: what a press on its mark does. */
+export function marksOf(
+  card: HTMLElement | undefined,
+  status: string,
+  pressOf: (tag: HTMLElement) => ((at: HTMLElement) => void) | undefined
+): Pick<LevelCard, "tag" | "change" | "status" | "failed" | "look"> {
+  const tag = card?.querySelector<HTMLElement>(":scope > :is(.vam-change-tag, .vam-proof-tag)");
+  return {
+    tag: tag ? { text: tag.textContent ?? "", look: tag.className, press: pressOf(tag) } : null,
+    change: card?.dataset.treeChange ?? "",
+    status,
+    look: {
+      bold: card?.dataset.topicStyleBold,
+      border: card?.dataset.topicStyleBorder,
+      size: card?.dataset.topicStyleSize
+    },
+    failed: card?.querySelector(":scope > .vam-card-error")?.getAttribute("title") ?? ""
+  };
 }
 
 /** The marks of a card, painted as on the map's own card. */
@@ -47,8 +80,8 @@ export function paintCardMarks(el: HTMLElement, card: LevelCard): void {
   if (card.change) el.dataset.treeChange = card.change;
   if (card.status === "error") el.dataset.status = card.status;
   el.toggleClass("is-planned", !!card.planned);
-  paintCardTrust(el, card.note);
-  paintCardDepth(el, card.note);
+  showTrust(el, card.trust);
+  drawSheets(el, card.depth, cls => el.createDiv({ cls, prepend: true, attr: { "aria-hidden": "true" } }));
 }
 
 /** Its mark, beside or above the title. */
@@ -168,4 +201,11 @@ export function drawFace(parent: HTMLElement, card: LevelCard, given: FaceLook):
   drawTag(look.whole ? title : el, card);
   if (look.more) el.createDiv({ cls: "vam-level-more", text: t("ui.level_cards_0", look.more) });
   return el;
+}
+/** What runs on a card, said as the map's own card says it. */
+export function statusOf(from: HTMLElement, chip: HTMLElement): HTMLElement {
+  chip.className = `${from.className} vam-level-status`;
+  if (chip.textContent !== from.textContent) chip.textContent = from.textContent;
+  chip.title = from.textContent ?? "";
+  return chip;
 }

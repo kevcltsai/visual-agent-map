@@ -259,7 +259,7 @@ export function looseLayout(id: string, columns: FlowColumns, heights: Heights):
   const h = heights.card(id),
     names = heights.names(id);
   const tall = stacked ? h : Math.max(h, names);
-  const boxes = new Map<string, LevelBox>([[id, { x: 0, y: (tall - h) / 2, w: card, h }]]);
+  const boxes = new Map<string, LevelBox>().set(id, { x: 0, y: (tall - h) / 2, w: card, h });
   const inside = new Map<string, LevelBox>();
   if (names)
     inside.set(

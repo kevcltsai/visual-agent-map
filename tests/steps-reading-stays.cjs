@@ -128,12 +128,14 @@ test('the setting is written in one place: the switch', () => {
   const files = folder => readdirSync(folder, { withFileTypes: true }).flatMap(item => {
     if (/^(node_modules|tests|\.|dist|scripts)/.test(item.name)) return [];
     const path = join(folder, item.name);
-    return item.isDirectory() ? files(path) : /(?<!\.d)\.ts$/.test(item.name) ? [path] : [];
+    return item.isDirectory() ? files(path) : /(?<!\.d|\.generated)\.ts$/.test(item.name) ? [path] : [];
   });
   const writes = files(root).flatMap(path => (readFileSync(path, 'utf8').match(/(?<!const )\bmapView\s*(?:=(?!=)|:)[^;,\n]*/g) ?? []).map(text => `${relative(root, path)}: ${text.trim()}`));
   assert.deepEqual(writes.sort(), [
     'core/repository-settings.ts: mapView: "levels"',
     'core/repository-settings.ts: mapView: "levels" | "all"',
+    // An exported page has no settings: it starts as the map stood when it was exported, and writes nothing.
+    'experiences/sharing/viewer/levels.ts: mapView: told.shown ? "levels" : "all"',
     'experiences/visual-map/levels/level-view.ts: mapView = view',
     'settings-from-saved.ts: mapView: saved?.mapView === "all" ? "all" : "levels"'
   ]);

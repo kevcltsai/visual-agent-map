@@ -386,7 +386,7 @@ test('a map with several trees opens: the switch asks for the nearest tree befor
 });
 
 test('a card open for reading: the conclusion right under the title, then why it failed with 「再研究」, then why it is marked, in one line', () => {
-  const { drawReadingPage } = replay.load(`${base}/reading-page.ts`, { obsidian });
+  const { drawReadingPage } = replay.loadLevels(`${base}/reading-page.ts`, { obsidian });
   const root = dom.element('div'), again = [];
   const marked = { id: 'a', title: 'A', line: 'So it is.', points: '', body: '', why: 'A card below changed\nNext: Integrate', kind: '', tag: { text: 'Affected', look: 'vam-change-tag is-affected' }, change: 'affected', status: 'error', failed: 'The network was cut off.', below: [], note: undefined, color: undefined, text: false };
   drawReadingPage(root, { card: marked, path: [], kids: [], suggested: [], show: 'text' }, { naming: () => false, marks() {}, tools() {}, more() {}, markdown() {}, relatedBack() {}, again: id => again.push(id) });
@@ -399,9 +399,10 @@ test('a card open for reading: the conclusion right under the title, then why it
 });
 
 test('the switch of an open card has 「建議卡片」 only while there are some; pressed, each can be added or dismissed, or all', () => {
-  const { drawReadingPage } = replay.load(`${base}/reading-page.ts`, { obsidian });
+  const { drawReadingPage, SuggestedInView } = replay.loadSource(`import './${base}/level-cards.ts'; export { drawReadingPage } from './${base}/reading-page.ts'; export { SuggestedInView } from './experiences/visual-map/suggested-cards/in-view.ts';`, { obsidian });
   const card = { id: 'a', title: 'A', line: 'So it is.', points: '', body: '', why: '', kind: '', tag: null, below: [], text: false };
-  const said = [], quiet = { naming: () => false, marks() {}, tools() {}, more() {}, markdown() {}, relatedBack() {}, show: what => said.push(what), allSuggested: () => said.push('whole'), suggested: { add: titles => said.push(['add', ...titles]), dismiss: titles => said.push(['drop', ...titles]) } };
+  const said = [], quiet = { naming: () => false, marks() {}, tools() {}, more() {}, markdown() {}, relatedBack() {}, show: what => said.push(what), suggestedList: (into, titles) => SuggestedInView.prototype.draw.call(offers, into, 'a', titles) };
+  const offers = { open: () => said.push('whole'), cards: { add: ([{ titles }]) => said.push(['add', ...titles]), dismiss: ([{ titles }]) => said.push(['drop', ...titles]) } };
   const page = (suggested, show) => { const root = dom.element('div'); drawReadingPage(root, { card, path: [], kids: [], show, suggested, related: true }, quiet); return root; };
   const buttons = root => dom.findAll(root, el => el.tag === 'button');
   assert.equal(buttons(page([], 'text')).length, 3, 'back to the whole map, the text and the related cards');
@@ -595,7 +596,7 @@ test('the topic of the map opens with the conclusions of the cards below it, lik
   levels.settle();
   levels.open(root);
   assert.equal(levels.show, 'kids');
-  const { drawReadingPage } = replay.load(`${base}/reading-page.ts`, { obsidian });
+  const { drawReadingPage } = replay.loadLevels(`${base}/reading-page.ts`, { obsidian });
   const card = (id, line) => ({ id, title: id, line, points: '', body: 'Its text.', why: '', kind: '', tag: null, look: {}, change: '', status: '', failed: '', below: [], text: false });
   const page = show => {
     const into = dom.element('div');
@@ -613,7 +614,7 @@ test('the topic of the map opens with the conclusions of the cards below it, lik
 });
 
 test('a card with a text is read without buttons to edit it; one without a text keeps AI and Note beside the sentence that names them', () => {
-  const { drawReadingPage } = replay.load(`${base}/reading-page.ts`, { obsidian });
+  const { drawReadingPage } = replay.loadLevels(`${base}/reading-page.ts`, { obsidian });
   const drawn = more => {
     const into = dom.element('div'), at = [];
     const card = { id: 'a', title: 'A', line: 'So it is.', points: '', body: '', why: '', kind: '', tag: null, below: [], text: false, ...more };

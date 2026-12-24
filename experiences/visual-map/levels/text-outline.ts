@@ -3,7 +3,6 @@
 import { translate, type TranslationKey } from "../../../i18n";
 import { isPlaceholder } from "../../../core/note-placeholder";
 import { foldSearchText } from "../../../i18n/han-fold";
-import { textWidth } from "./whole-layout";
 import { localSectionNames } from "../../../i18n/section-names";
 
 const LOCALES = ["en", "zh-TW", "zh-CN"] as const;
@@ -135,7 +134,3 @@ export function opensWithConclusion(markdown: string): boolean {
   const first = /^(?:<!--[\s\S]*?-->\s*|\s+)*(#{1,6}\s+.+)/.exec(markdown)?.[1];
   return !!first && sections().conclusion.has(headingKey(first));
 }
-
-/** Where one line has no room for all of a long name: the word before its colon, which most long ones start with. */
-export const shortName = (title: string): string =>
-  textWidth(title, 1) > 12 ? (/^(.{2,}?)(?:：|:\s)/.exec(title)?.[1] ?? title) : title;

@@ -190,7 +190,11 @@ export function marksOf(
 /** What runs on a card, said as the map's own card says it. */
 export function statusOf(from: HTMLElement, chip: HTMLElement): HTMLElement {
   chip.className = `${from.className} vam-level-status`;
-  if (chip.textContent !== from.textContent) chip.textContent = from.textContent;
-  chip.title = from.textContent ?? "";
+  // The step, the stage and the time stand apart on the map's card by room alone, which their words don't carry.
+  // The time brings its own separator along.
+  const parts = Array.from(from.children, part => part.textContent?.replace(/^[\s·・]+|\s+$/g, "")).filter(Boolean);
+  const said = parts.length > 1 ? parts.join(" · ") : (from.textContent ?? "");
+  if (chip.textContent !== said) chip.textContent = said;
+  chip.title = said;
   return chip;
 }

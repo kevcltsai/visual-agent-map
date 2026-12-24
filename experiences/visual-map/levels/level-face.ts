@@ -170,12 +170,26 @@ export function drawFace(parent: HTMLElement, card: LevelCard, given: FaceLook):
   return el;
 }
 
-/** The button of the card behind that stops its run, shown in this head as well; gone when there is none. */
-export function mirrorStop(head: HTMLElement, stopOf: () => HTMLElement | null | undefined): void {
-  const label = stopOf()?.textContent;
-  const here = head.querySelector<HTMLElement>(":scope > .vam-read-stop");
-  if (!label) return void here?.remove();
-  const stop = here ?? head.createEl("button", { cls: "vam-read-stop", attr: { type: "button" } });
-  if (!here) stop.addEventListener("click", () => stopOf()?.click());
-  if (stop.textContent !== label) stop.textContent = label;
+/** What the head shows of the buttons of a run on the card behind: its class here, and the button there. */
+const RUN_BUTTONS = [
+  ["vam-read-stop", ".vam-node-stop"],
+  ["vam-read-resend", ".vam-node-resend"]
+] as const;
+
+/** The buttons of the card behind that stop its run or send a slow one again, shown in this head as well; gone when there is none. */
+export function mirrorRun(head: HTMLElement, behind: (selector: string) => HTMLElement | null | undefined): void {
+  for (const [cls, selector] of RUN_BUTTONS) {
+    const label = behind(selector)?.textContent;
+    const here = head.querySelector<HTMLElement>(`:scope > .${cls}`);
+    if (!label) {
+      here?.remove();
+      continue;
+    }
+    const button = here ?? head.createEl("button", { cls, attr: { type: "button" } });
+    if (!here) button.addEventListener("click", () => behind(selector)?.click());
+    if (button.textContent !== label) button.textContent = label;
+    // Why it is offered stands beside the button on the map's card.
+    const why = cls === "vam-read-resend" ? (behind(".vam-research-slow")?.textContent ?? "") : "";
+    if (button.title !== why) button.title = why;
+  }
 }

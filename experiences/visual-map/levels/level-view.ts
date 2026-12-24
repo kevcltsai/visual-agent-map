@@ -43,7 +43,7 @@ import { isPlanned, PlannedCards, plannedUnder, scrollToPlanned } from "./planne
 import { clearPassage, markPassage } from "../related-cards/passage-mark";
 import type { RelatedJumps } from "../related-cards/related-jumps";
 import { drawReadingFlow, hideEndDots, showFootnote, type Flow, type NextCard } from "./reading-flow";
-import { inSight, scrollFor, type InSight } from "./reading-place";
+import { PagePlace } from "./reading-place";
 import { drawReadingPage, keepsPlaceOnPinch, type LevelShow, type ReadingActions } from "./reading-page";
 import { topicSize, WIDEST } from "./flow-layout";
 import { areaOf, closeGaps, FRAME_PAD, inColumn, pushClear, framed, hold, putBack, type Held } from "./tree-column";
@@ -579,7 +579,7 @@ export class LevelView {
     const typing = !!this.page?.querySelector(".vam-card-title-input");
     if (drawn !== this.drawn && !typing) {
       this.drawn = drawn;
-      if (this.away || this.drawnAt !== this.at) this.sight = null;
+      if (this.away || this.drawnAt !== this.at) this.pagePlace.clear();
       this.faces.clear();
       this.layer.empty();
       this.page?.remove();
@@ -792,7 +792,15 @@ export class LevelView {
     main.querySelector(".vam-card-title-input")?.scrollIntoView?.({ block: "nearest" });
     if (flow) this.arrive(flow, tree, id, texts);
     // Kept as it goes: behind another tab it can no longer be read.
-    page.addEventListener("scroll", () => page.clientWidth && !this.away && this.keepScroll(), true);
+    page.addEventListener(
+      "scroll",
+      () => {
+        if (!page.clientWidth || this.away) return;
+        this.keepScroll();
+        if (page === this.page) this.pagePlace.note(page);
+      },
+      true
+    );
     if (this.passage) this.markPassage(main, texts);
     fadeCut(main, texts);
     const here = this.faces.get(id);
@@ -1433,7 +1441,7 @@ export class LevelView {
     if (this.away) return;
     this.keepScroll();
     // Also for a paint of the whole map, which takes the page away before the new one is drawn (a plan is applied).
-    if (this.page.isConnected && this.drawnAt === this.at && !this.unread) this.sight = inSight(this.page);
+    if (this.page.isConnected && this.drawnAt === this.at) this.pagePlace.note(this.page);
   }
   private keepScroll(): void {
     for (const el of this.scrollers()) {
@@ -1458,27 +1466,14 @@ export class LevelView {
       if (this.cut === cut) this.cut = new Map();
     });
   }
-  /** What was in sight on the page before it was drawn anew; kept until its text stands again. */
-  private sight: InSight | null = null;
-  /** The text of the page is still being drawn: what was in sight before counts, not what stands there now. */
-  private unread = false;
   /** The lines being read stay where they are, whatever came or went above them and however wide the page is now. */
+  private readonly pagePlace = new PagePlace();
   private keepSight(main: HTMLElement, texts: readonly Promise<void>[]): void {
-    const was = this.sight;
     const page = main.querySelector<HTMLElement>("[data-scroll=page]");
-    const put = was && page && scrollFor(page, was);
-    if (put !== null) this.scrolls.set(this.scrollKey(page!), put);
+    const wanted = page && this.pagePlace.wanted(page);
+    if (wanted !== null) this.scrolls.set(this.scrollKey(page!), wanted);
     this.putBack(texts);
-    this.unread = !!(was && page);
-    if (!was || !page) return;
-    const start = page.scrollTop;
-    void Promise.allSettled(texts).then(() => {
-      if (this.sight !== was) return;
-      this.sight = null;
-      this.unread = false;
-      const to = page.isConnected && [start, put].includes(page.scrollTop) ? scrollFor(page, was) : null;
-      if (to !== null) page.scrollTop = to;
-    });
+    if (page) this.pagePlace.drawn(page, wanted, texts);
   }
   private places(): Map<string, DOMRect> {
     return new Map([...this.faces].map(([id, face]) => [id, face.getBoundingClientRect()]));

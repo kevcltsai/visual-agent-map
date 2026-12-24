@@ -6,6 +6,7 @@ import type { PromptPreset } from "../ai/prompt-presets";
 import type { StyleKind } from "../ai/note-style-recipe";
 import type { DetailTemplate } from "../ai/detail-templates";
 import { clampMapChatWidth, MAP_CHAT_WIDTH_DEFAULT } from "./map-chat-layout";
+import type { PageReading } from "./page-lookup";
 import type { FeedbackState } from "./feedback/invitation";
 import { builtinPlainTemplates, type PlainTemplate } from "./plain-language/templates";
 import { normalizeBeginnerGuide, type BeginnerGuideState } from "./beginner-guide";
@@ -81,6 +82,11 @@ export interface Settings {
   mapChatFindImages: boolean;
   /** The research switch "find videos" (on the map): a Standard research asks for 1–2 YouTube videos it opened; off drops new video embeds. On by default. */
   findVideos: boolean;
+  /**
+   * How a full research reads web pages. Absent: the AI opens them. No control on the screen: `half` compares the two ways on real
+   * cards before one of them stays, and the owner's word starts that.
+   */
+  pageReading?: PageReading;
   /** 「先做企劃再查」: every research lists each card's points first and looks them up one by one. Off by default. */
   planThenSearch: boolean;
   /** The most 字 a 深摘要 takes: a ceiling the AI may stay well under. One value for every map. */

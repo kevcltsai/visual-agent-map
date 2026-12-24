@@ -773,8 +773,7 @@ export class VisualAgentMapView extends ItemView {
   ) {
     super(leaf);
     this.edgeLayerState = this.edgeLayer;
-    // Once, here: Obsidian pushes view.scope when the leaf becomes active, which can be before onOpen() finishes.
-    this.installUndoScope();
+    this.installUndoScope(); // Here: Obsidian pushes view.scope when the leaf becomes active, which can be before onOpen() finishes.
   }
   getViewType(): string {
     return VIEW_TYPE;
@@ -1046,23 +1045,20 @@ export class VisualAgentMapView extends ItemView {
     scope.register(["Mod"], "z", run(false));
     scope.register(["Mod", "Shift"], "z", run(true));
     scope.register(["Mod", "Shift"], "Z", run(true));
-    // F2 renames the focused map card. Obsidian binds F2 to "Rename file" at the app scope, so the view scope (which is
-    // matched first) claims it only while a card has focus and otherwise lets the default command run.
+    // F2 renames the focused map card; without one it stays Obsidian's "Rename file" (the view scope is matched first).
     scope.register([], "F2", (event: KeyboardEvent): boolean => {
       if (this.closed || event.isComposing || event.defaultPrevented) return true;
       if (this.presentationSession.presentation) return false;
       if (this.selection.state.multiSelectMode) return true;
       const node = this.levels.focusedCard(this.contentEl.ownerDocument?.activeElement);
-      // The card action list's Rename (cardKeyAction); a card without a read note leaves F2 to Obsidian. While the notes
-      // load it renames nothing yet still claims the key, so Obsidian does not rename the file (decision #35).
+      // A card without a read note leaves F2 to Obsidian; while the notes load the key is claimed and does nothing (decision #35).
       const run = node && this.keyboardNav.cardKeyAction("rename", node, event);
       if (run === undefined) return true;
       run?.();
       return false;
     });
-    // Mod+Enter adds a subtopic and Shift+Enter a sibling of the focused card. Obsidian binds Mod+Enter to "open link in
-    // new tab" and preventDefaults it at window capture before the card ever sees the key, so the view scope claims it
-    // while a card has focus and otherwise lets the default command run.
+    // Mod+Enter adds a subtopic and Shift+Enter a sibling of the focused card. Obsidian binds Mod+Enter to "open link in new tab"
+    // before the card ever sees the key, so the view scope claims it while a card has focus.
     const cardKey =
       (sibling: boolean) =>
       (event: KeyboardEvent): boolean => {
@@ -1071,7 +1067,6 @@ export class VisualAgentMapView extends ItemView {
         if (this.presentationSession.presentation || this.noteLoading.notesLoading()) return false;
         if (this.selection.state.multiSelectMode) return true;
         const node = this.levels.focusedCard(this.contentEl.ownerDocument?.activeElement);
-        // The card action list's Add subtopic / Add sibling (cardKeyAction); one that cannot run leaves the key alone.
         const run = node && this.keyboardNav.cardKeyAction(sibling ? "add-sibling" : "add-child", node, event);
         if (!run) return true;
         run();
@@ -1081,6 +1076,11 @@ export class VisualAgentMapView extends ItemView {
     scope.register(["Shift"], "Enter", cardKey(true));
     // Mod+F opens the map search only while the keyboard is on the map itself; in an editor, the chat or any field it stays Obsidian's.
     scope.register(["Mod"], "f", (event: KeyboardEvent): boolean => this.mapFind.searchKey(event));
+    scope.register([], "Escape", (event: KeyboardEvent): boolean => {
+      if (this.closed || !this.keyboardNav.nowhere(event)) return true;
+      this.onMapKeydown(event);
+      return false;
+    });
     this.scope = scope;
   }
   /** The card of this map, or of another one, shown where it is (locate-card.ts); null when it could not. */

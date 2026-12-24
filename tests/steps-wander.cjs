@@ -42,23 +42,49 @@ test('wander judge: Escape closes only what is on top, and looking never changes
   assert.deepEqual(await rules(escape, { overlay: 'modal', modal: '設定' }, { overlay: 'modal', modal: '設定' }), ['Esc 關不掉']);
   assert.deepEqual(await rules({ kind: 'wheel', x: 0.5, y: 0.5, dy: 120 }, {}, { look: 'b' }, ['租金.md summary']), ['只是看卻改了內容']);
 });
-test('wander judge: a tool that ends gives 逐層看 back, and only that; a menu inside a menu closes first', async () => {
-  const on = { chose: 'levels', trees: 1, face: '全開', faces: '', read: '', tool: true, overlay: '', typing: 'vam-summary-text' }, back = { ...on, face: '讀', read: '租金', tool: false, typing: '', look: 'b' };
-  const cmd = { kind: 'cmd', text: '人流', where: '圖上' }, escape = { kind: 'key', text: 'Escape' };
-  for (const step of [cmd, escape]) assert.deepEqual(await rules(step, on, back), [], step.kind);
-  assert.deepEqual(await rules(cmd, { ...on, tool: false }, back), ['畫面跳走'], 'no tool was on');
-  assert.deepEqual(await rules(escape, { ...on, tool: false }, back), ['Esc 多做了一步']);
-  assert.ok((await rules(cmd, on, { ...back, tool: true })).includes('畫面跳走'), 'the tool is still on');
-  assert.ok((await rules(cmd, on, { ...back, map: 'B' })).includes('畫面跳走'), 'another map');
-  assert.ok((await rules(cmd, { ...on, face: '讀', read: '人流' }, back)).includes('畫面跳走'), 'another card, never 摘要全開 before');
+test('wander judge: the end of typing in a bracket gives 逐層看 back, and nothing else may; a menu inside a menu closes first', async () => {
+  const on = { chose: 'levels', trees: 1, face: '全開', faces: '', read: '', tool: true, typing: 'vam-summary-input', home: '租金' }, back = { ...on, face: '讀', read: '租金', tool: false, typing: '', look: 'b' };
+  const cmd = { kind: 'cmd', text: '人流', where: '圖上' }, escape = { kind: 'key', text: 'Escape' }, right = { ...cmd, kind: 'right' };
+  for (const step of [cmd, right, escape]) assert.deepEqual(await rules(step, on, back), [], step.kind);
+  assert.deepEqual(await rules(cmd, { ...on, home: '' }, { ...back, face: '逐層', read: '' }), [], 'the whole map');
+  const jumps = async (step, before, after, why) => assert.ok((await rules(step, before, after)).includes(step === escape ? 'Esc 多做了一步' : '畫面跳走'), why);
+  for (const kind of ['wheel', 'zoom', 'pan', 'marquee', 'type', 'size']) await jumps({ kind }, on, back, kind);
+  await jumps(cmd, { ...on, tool: false }, back, 'no tool was on');
+  await jumps(cmd, { ...on, typing: '' }, back, 'presenting or one branch, not typing');
+  await jumps(cmd, on, { ...back, tool: true }, 'the tool is still on');
+  await jumps(cmd, on, { ...back, typing: 'x' }, 'still typing');
+  await jumps(cmd, on, { ...back, map: 'B' }, 'another map');
+  await jumps(cmd, on, { ...back, read: '人流' }, 'another card');
+  await jumps(cmd, { ...on, face: '讀', read: '人流' }, back, 'it never was 摘要全開');
+  for (const over of [{ overlay: 'menu' }, { overlay: 'modal' }, { popover: 1 }, { panels: { search: 1 } }, { picking: true }]) await jumps(escape, { ...on, ...over }, back, `Escape closed two things: ${JSON.stringify(over)}`);
   const menu = { overlay: 'menu', menus: 2 };
   assert.deepEqual(await rules(escape, menu, { overlay: 'menu', menus: 1 }), []);
-  assert.deepEqual(await rules(escape, menu, menu), ['Esc 關不掉']);
+  for (const menus of [2, 3]) assert.deepEqual(await rules(escape, menu, { overlay: 'menu', menus }), ['Esc 關不掉']);
+  assert.deepEqual(await rules(escape, { overlay: 'modal', menus: 1 }, { overlay: 'modal', menus: 0 }), ['Esc 關不掉'], 'the dialog on top stayed');
+});
+test('wander: settings in a window of their own are closed before the next step, and a dead button is still named', async () => {
+  const { replay } = await load('play');
+  let other = '設定';
+  const closed = [], app = { reset: async () => {}, files: () => ({}), errors: () => [], press: async () => {},
+    inApp: async fn => {
+      const name = fn.name;
+      if (name === 'readScreen') return screen({ other });
+      if (name === 'findPoint') return { x: 1, y: 1 };
+      if (name === 'mapBox') return { left: 0, top: 0, width: 100, height: 100 };
+      if (name === 'longestStall') return 0;
+      closed.push(1); other = ''; return null;
+    } };
+  assert.deepEqual((await replay(app, [{ kind: 'button', text: '死的' }], 'levels', '按了沒反應'))?.map(item => item.rule), ['按了沒反應']);
+  assert.equal(closed.length, 1);
 });
 test('wander judge: a press that does nothing, a hidden button, an error and program words in a notice are named', async () => {
   const button = { kind: 'button', text: '全部研究' };
   assert.deepEqual(await rules(button, {}, {}), ['按了沒反應']);
   assert.deepEqual(await rules(button, {}, { look: 'b' }), []);
+  const dialog = { modal: '新增分頁', overlay: 'modal' };
+  assert.deepEqual(await rules(button, { ...dialog, did: button.text }, dialog), [], 'a template that fills the same words again');
+  assert.deepEqual(await rules(button, { ...dialog, did: '別的' }, dialog), ['按了沒反應'], 'another button worked before it');
+  assert.deepEqual(await rules(button, { did: button.text }, {}), ['按了沒反應'], 'not in a dialog');
   assert.deepEqual(await rules({ ...button, chosen: true }, {}, {}), [], 'pressing what is chosen already may do nothing');
   assert.deepEqual(await rules(button, {}, { look: 'b', covered: ['放大 ← vam-x'] }), ['按鈕被蓋住']);
   assert.deepEqual(await rules(button, {}, { look: 'b', notice: ['undefined 完成'] }, [], ['TypeError: x\n at y']), ['程式錯誤', '訊息有程式的字']);

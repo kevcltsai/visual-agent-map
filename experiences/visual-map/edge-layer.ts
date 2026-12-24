@@ -165,6 +165,7 @@ export class EdgeLayer {
   }
   /** Draws the areas from the cards' places on the stage. */
   drawTreeZones(): void {
+    if (!this.zonesEl) return;
     const trees = this.zoneTreesNow();
     if (!trees.length) {
       this.paintZones([]);

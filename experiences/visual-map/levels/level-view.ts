@@ -38,7 +38,7 @@ import { menuLayout } from "./menu-layout";
 import { isPlanned, PlannedCards, plannedUnder, scrollToPlanned } from "./planned-cards";
 import { clearPassage, markPassage } from "../related-cards/passage-mark";
 import type { RelatedJumps } from "../related-cards/related-jumps";
-import { drawReadingPage, type LevelShow, type ReadingActions } from "./reading-page";
+import { drawReadingPage, keepsPlaceOnPinch, type LevelShow, type ReadingActions } from "./reading-page";
 import { LEVEL_FOOT, LEVEL_TOP, wholeLayout, type LevelBox, type WholeLayout } from "./whole-layout";
 
 type Camera = { x: number; y: number; zoom: number };
@@ -611,6 +611,7 @@ export class LevelView {
     this.drawnAt = id;
     const page = canvas.createDiv({ cls: "vam-level-read", attr: { tabindex: "-1" } });
     this.page = page;
+    keepsPlaceOnPinch(page);
     const side = page.createDiv("vam-level-menu");
     side.dataset.scroll = "menu";
     side.style.width = `${menu.end + 12}px`;

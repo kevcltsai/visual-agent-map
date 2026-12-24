@@ -149,13 +149,13 @@ test('a map opens in 逐層看 with its first paint, not with all its cards for 
   assert.equal(h.view.levels.showing, true);
 });
 
-test('a pinch over the open card does not scroll its text away; an ordinary scroll does its work', () => {
-  const { drawReadingPage } = replay.load('experiences/visual-map/levels/reading-page.ts', { obsidian });
-  const into = dom.element('div'), stopped = [];
-  const card = { id: 'a', title: 'A', line: 'So.', points: '', body: 'Long.', why: '', kind: '', tag: null, change: null, status: 'idle', failed: '', below: [], note: undefined, color: undefined, text: false };
-  drawReadingPage(into, { card, path: [], kids: [], show: 'text', suggested: [], related: false }, { naming: () => false, marks() {}, tools() {}, more() {}, markdown() {}, relatedBack() {} });
-  for (const ctrlKey of [true, false]) into.children[0].fire('wheel', { ctrlKey, preventDefault: () => stopped.push(ctrlKey) });
+test('a pinch over the open card or the tree beside it scrolls nothing away; an ordinary scroll does its work', async () => {
+  const { keepsPlaceOnPinch } = replay.load('experiences/visual-map/levels/reading-page.ts', { obsidian });
+  const page = dom.element('div'), stopped = [];
+  keepsPlaceOnPinch(page);
+  for (const ctrlKey of [true, false]) page.fire('wheel', { ctrlKey, preventDefault: () => stopped.push(ctrlKey) });
   assert.deepEqual(stopped, [true]);
+  assert.match(readFileSync(join(root, 'experiences/visual-map/levels/level-view.ts'), 'utf8'), /this\.page = page;\s*keepsPlaceOnPinch\(page\);/, 'on the whole page, whatever scrolls in it');
 });
 
 test('Escape closes an open search before it leaves the card, also when the focus is back on the map', async () => {
@@ -169,4 +169,18 @@ test('Escape closes an open search before it leaves the card, also when the focu
   assert.deepEqual([closed, left], [1, 0]);
   h.view.onMapKeydown(key());
   assert.deepEqual([closed, left], [1, 1]);
+});
+
+test('Escape with the keyboard on nothing stays with the map, and leaves whatever is open to itself', async () => {
+  const h = await chatHarness(), body = {}, nav = h.view.keyboardNav, press = { isComposing: false, defaultPrevented: false };
+  let open = null;
+  const doc = h.view.contentEl.ownerDocument = { body, activeElement: body, querySelector: selector => (selector.split(', ').includes(open) ? {} : null) };
+  assert.equal(nav.nowhere(press), true);
+  for (open of ['.menu', '.modal-container', '.vam-batch-popover', '.vam-usage-panel', '.vam-image-action', '.vam-presentation-bar']) assert.equal(nav.nowhere(press), false, open);
+  open = null;
+  doc.activeElement = {};
+  assert.equal(nav.nowhere(press), false, 'the keyboard is in a field, a note or on a card');
+  doc.activeElement = body;
+  assert.equal(nav.nowhere({ ...press, defaultPrevented: true }), false);
+  assert.match(readFileSync(join(root, 'experiences/visual-map/view.ts'), 'utf8'), /scope\.register\(\[\], "Escape",[^;]*\{\s*if \(this\.closed \|\| !this\.keyboardNav\.nowhere\(event\)\) return true;\s*this\.onMapKeydown\(event\);\s*return false;/);
 });

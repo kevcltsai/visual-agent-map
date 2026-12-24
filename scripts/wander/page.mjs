@@ -10,8 +10,7 @@ export function readScreen() {
   if (!view) return { leaf: leaf?.getViewType?.() ?? "none", notice, covered: [], picked: [], scroll: {}, panels: {}, cards: 0, count: 0 };
   const reading = all(".vam-level-read")[0], picks = leaf.selection?.state, active = document.activeElement;
   const typing = active && (/^(INPUT|TEXTAREA)$/.test(active.tagName) || active.isContentEditable);
-  // The map switcher and the search for a card are a .prompt.
-  const overlay = all(".modal,.prompt", document).length ? "modal" : all(".menu", document).length ? "menu" : "";
+  const overlay = all(".modal", document).length ? "modal" : all(".menu", document).length ? "menu" : "";
   const onTop = element => {
     const box = element.getBoundingClientRect(), x = box.left + box.width / 2, y = box.top + Math.min(box.height / 2, 16);
     return x < 0 || y < 0 || x > innerWidth || y > innerHeight ? null : document.elementFromPoint(x, y);
@@ -24,7 +23,8 @@ export function readScreen() {
     if (!top || element.contains(top) || top.contains(element) || top.closest(".notice,.tooltip,[class*=popover]")) return [];
     return [`${name(element)} ← ${(top.className?.toString() || top.tagName).slice(0, 50)}`];
   });
-  const viewport = leaf.map?.viewport,
+  // While a card is read the map is out of sight and may be framed anew for its return; what must not move is the user's own place on it.
+  const viewport = (reading && leaf.levels?.kept) || leaf.map?.viewport,
     // As one number, by place: the choice going from one button to the next keeps the length of all the names together.
     classes = root => [...root].map(element => `${element.className}${element.ariaPressed ?? ""}${element.ariaChecked ?? ""}${element.checked ?? ""}${element.value ?? ""}`).join().split("").reduce((sum, letter) => (sum * 31 + letter.charCodeAt(0)) | 0, 0);
   return {
@@ -64,7 +64,7 @@ export function listTargets() {
     menu: menu ? [...menu.querySelectorAll(".menu-item:not(.is-disabled)")].filter(pressable).map(element => element.innerText.trim().replace(/\s+/g, " ")) : null,
     buttons: buttons.map(name).filter(Boolean),
     // Chosen already: pressing one again may do nothing.
-    chosen: buttons.filter(element => element.matches("[aria-pressed=true],[aria-selected=true],[aria-checked=true]")).map(name),
+    chosen: buttons.filter(element => element.matches("[aria-pressed=true],[aria-selected=true],[aria-checked=true],:has(> input[type=radio]:checked)")).map(name),
     cards: [...(view?.querySelectorAll(".vam-node,.vam-level-card") ?? [])].filter(pressable).map(element => ({
       text: title(element.dataset.nodeId ?? element.dataset.levelId ?? element.dataset.id) ?? (element.querySelector("h3,.vam-node-title,.vam-level-title") ?? element).textContent.trim().slice(0, 24),
       where: element.closest(".vam-level-menu") ? "左邊的樹" : element.closest(".vam-level-main") ? "閱讀區" : "圖上"

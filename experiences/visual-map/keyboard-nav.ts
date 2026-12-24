@@ -43,6 +43,16 @@ export interface KeyboardNavHost {
   plain(): PlainView;
 }
 
+/** What closes with its own Esc. */
+const TAKES_ESCAPE = [
+  ".menu",
+  ".modal-container",
+  ".vam-batch-popover",
+  ".vam-usage-panel",
+  ".vam-image-action",
+  ".vam-presentation-bar"
+].join(", ");
+
 /** The cards the canvas draws, the arrow-key walk between them, the card keys' actions and the keyboard focus move. */
 export class KeyboardNav {
   constructor(private readonly host: KeyboardNavHost) {}
@@ -66,6 +76,15 @@ export class KeyboardNav {
   }
   private get map() {
     return this.host.session().map;
+  }
+  /**
+   * The keyboard is on nothing, and nothing that takes Esc itself is open: another map or a note beside it was just opened. The map
+   * takes Esc then (view scope); unclaimed, Obsidian moves the typing into that note.
+   */
+  nowhere(event: KeyboardEvent): boolean {
+    const doc = this.host.contentEl()?.ownerDocument;
+    if (!doc?.body || event.isComposing || event.defaultPrevented || doc.activeElement !== doc.body) return false;
+    return !doc.querySelector(TAKES_ESCAPE);
   }
   /** What the canvas draws: visible nodes minus interim AIM results already superseded by their run's conclusion. */
   canvasNodes(): MapNode[] {

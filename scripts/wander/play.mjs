@@ -1,7 +1,7 @@
 // Plays steps and checks each one; plays them again; finds the shortest list that still shows a fault.
 import { setTimeout as delay } from "node:timers/promises";
 import { changed } from "./app.mjs";
-import { judge, stalled } from "./judge.mjs";
+import { judge, same, stalled } from "./judge.mjs";
 import { choose, describe, perform, random, targetsOf } from "./moves.mjs";
 import { longestStall, readScreen } from "./page.mjs";
 
@@ -9,7 +9,10 @@ import { longestStall, readScreen } from "./page.mjs";
 async function play(app, step, before) {
   const errors = app.errors().length;
   // Obsidian's settings open in a window of their own. While it is the active one, every menu and dialog opens there, out of sight.
-  if (before.screen.other) await app.inApp(() => window.app.setting?.close?.());
+  if (before.screen.other) {
+    await app.inApp(() => window.app.setting?.close?.());
+    before = { ...before, screen: { ...(await app.inApp(readScreen)), home: before.screen.home } };
+  }
   await app.inApp(longestStall);
   if (!(await perform(app, step))) return null;
   // A save can come a moment after the press: wait until two copies are the same.
@@ -21,9 +24,13 @@ async function play(app, step, before) {
     if (settled) break;
   }
   const screen = await app.inApp(readScreen);
+  // The card being read when a tool on the map's own cards began: 逐層看 has to come back to it.
+  if (screen.tool) screen.home = before.screen.tool ? before.screen.home : before.screen.read;
   const running = Object.values(before.files).some(text => /^status: running$/m.test(text));
   const names = running ? [] : changed(before.files, files).map(([path, parts]) => `${path.split("/").pop()} ${parts.slice(0, 3).join(",")}`);
-  return { screen, files, found: [...judge(step, before.screen, screen, names, app.errors().slice(errors)), ...stalled(await app.inApp(longestStall))] };
+  const found = [...judge(step, before.screen, screen, names, app.errors().slice(errors)), ...stalled(await app.inApp(longestStall))];
+  if (step.kind === "button" && screen.modal && (before.screen.did === step.text || !same(before.screen, screen))) screen.did = step.text;
+  return { screen, files, found };
 }
 
 /** Waits for the cards AI is on. 0 when all ended (done, failed or stopped); how many still say "running" when none ended for a minute. */

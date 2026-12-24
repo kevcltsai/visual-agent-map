@@ -67,6 +67,41 @@ test('clickSelector with no matching element throws and sends no mouse event', a
   assert.equal(calls[0].params.x, 5);
 });
 
+test('clickSelector with a text names the text when nothing matches, and passes it to the page', async () => {
+  const { clickSelector } = await lib();
+  const seen = [];
+  await assert.rejects(clickSelector({ evaluate: async expression => { seen.push(expression); return null; }, click: async () => {} }, 'button', '復原'), /button with text "復原"/);
+  assert.ok(seen[0].includes(JSON.stringify('復原')));
+});
+
+test('splitCommands cuts the arguments at each "then"; an empty step stays visible as an empty list', async () => {
+  const { splitCommands } = await lib();
+  assert.deepEqual(splitCommands(['click', 'button', '復原', 'then', 'sleep', '700', 'then', 'look']), [['click', 'button', '復原'], ['sleep', '700'], ['look']]);
+  assert.deepEqual(splitCommands(['look', 'then']), [['look'], []]);
+});
+
+test('lookSummary stays a few lines however much is on the screen, and leaves out what is not there', async () => {
+  const { lookSummary } = await lib();
+  const cards = Array.from({ length: 200 }, (_, i) => ({ id: `n${i}`, title: `card ${i} ${'x'.repeat(100)}` }));
+  const busy = lookSummary({ view: { type: 'visual-agent-map-view', path: 'A/Map.md' }, zoom: null, cards, menu: ['復原', '重做'], dialog: { title: '確定刪除？', text: '', buttons: [{ label: null, text: '刪除' }, { label: '取消', text: '' }] }, notices: ['已移除'], buttons: Array(300).fill({}), focus: null, text: 'y'.repeat(20000) });
+  assert.equal(busy.length, 6);
+  assert.ok(busy.join('\n').length < 1200, `summary is ${busy.join('\n').length} characters`);
+  assert.match(busy[1], /^cards: 200 shown: .*\(\+192\)$/);
+  assert.equal(busy[3], 'dialog: "確定刪除？" buttons: 刪除 | 取消');
+  assert.deepEqual(lookSummary({ view: { type: null, path: null }, zoom: null, cards: [], menu: [], dialog: null, notices: [], buttons: [], focus: null, text: '' }), ['view: none', 'buttons: 0 visible']);
+  const matches = Array.from({ length: 30 }, (_, i) => ({ text: `item ${i}`, label: null, x: i, y: 2 }));
+  const listed = lookSummary({ selector: '.menu-item', matches });
+  assert.equal(listed.length, 12);
+  assert.equal(listed[0], '30 visible match(es) for .menu-item');
+  assert.equal(listed[11], '  …(+20)');
+});
+
+test('look keeps its detail inside a test vault and never writes into the owner vault', async () => {
+  const { detailDir, ownerVaultName } = await lib();
+  assert.equal(detailDir('/private/tmp/vam-e2e-x'), path.join('/private/tmp/vam-e2e-x', '.vam-look'));
+  assert.ok(!detailDir(path.join('/somewhere', ownerVaultName)).startsWith('/somewhere'));
+});
+
 test('CLI click and key commands appear in the usage text', async () => {
   const { usage } = await lib();
   assert.match(usage, /click <selector>/);

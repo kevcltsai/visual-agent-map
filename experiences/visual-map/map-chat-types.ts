@@ -424,6 +424,8 @@ export interface MapChatMessage {
   unread?: { title: string; oversize: boolean }[];
   /** On an assistant message: what the program gave this round to read, the line under the answer (in memory only, not saved). */
   replyBasis?: ReplyBasis;
+  /** On an assistant message: the cards of other maps VAM found by itself and sent with this turn (in memory only, not saved). */
+  foundCards?: FoundCards;
   /** On an assistant message: it built a book outline asked for with the book example, so it offers the book start card (in memory only). */
   bookOffer?: true;
   /** On an assistant message: the question before a book outline (reader and reading time) waiting for its button (in memory only). */
@@ -548,6 +550,14 @@ export interface MapChatImageInfo {
 }
 /** Where the undo step of a reply is now: the newest step (one undo takes the reply back), undone (it waits for redo), or buried under later steps. */
 export type MapChatReplyUndoState = "top" | "undone" | "other";
+
+/** Cards of other maps VAM found for a turn; titles are untrusted (setText only). `cut`: long ones went as their matching parts. */
+export interface FoundCards {
+  cards: { mapId: string; mapTitle: string; title: string; open: () => void }[];
+  cut: boolean;
+  /** Their list is unfolded (it stays so when the row is drawn again). */
+  shown?: boolean;
+}
 
 /** What the panel needs from the view that owns it. */
 export interface MapChatHost {

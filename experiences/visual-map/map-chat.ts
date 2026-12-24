@@ -2272,11 +2272,12 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     this.renderLog();
   }
 
-  /** The turn that was just finished sent a picture and/or wrote an undo step: its row says so. */
-  markTurn(extra: { seenImage?: { note: string }; replyUndo?: { token: object } }): void {
+  /** The turn that was just finished sent a picture or cards of other maps, and/or wrote an undo step: its row says so. */
+  markTurn(extra: Pick<MapChatMessage, "seenImage" | "replyUndo" | "foundCards">): void {
     const last = this.messages.at(-1);
     if (!last || last.role !== "assistant") return;
     if (extra.seenImage) last.seenImage = { note: extra.seenImage.note };
+    if (extra.foundCards) last.foundCards = extra.foundCards;
     if (extra.replyUndo) last.replyUndo = { token: extra.replyUndo.token };
     this.renderLog();
     if (!extra.replyUndo) return;
@@ -2430,8 +2431,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
       t("ui.map_chat_chain_resume_0", ""),
       (message.unread ?? []).map(item => `${item.oversize ? "o" : "d"}:${item.title}`).join("\n"),
       JSON.stringify(message.lines.map(line => line.basis ?? null)),
-      message.replyBasis ? `rb:${message.replyBasis.notes}:${message.replyBasis.research ? 1 : 0}` : "",
-      t("ui.map_chat_reply_basis_inference"),
+      this.replyParts.replyBasisKey(message),
       t("ui.map_chat_basis_title_only"),
       t("ui.map_chat_chain_wait_tail"),
       t("ui.map_chat_seen_image_0", ""),
@@ -2528,7 +2528,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     if (markdown) renderChatMarkdown(body, message.text, t("ui.map_chat_overflow_note"));
     else body.setText(this.taskDetail.textNow(message, this.messages));
     this.batchView.buildAnswers(row, message);
-    if (message.replyBasis && !message.batch) this.replyParts.buildReplyBasis(row, message.replyBasis);
+    this.replyParts.buildReplyBasis(row, message);
     for (const steer of message.steers ?? []) this.replyParts.buildSteer(row, steer);
     if (message.error) this.planCard.buildFailure(row, message, this.host.reportProblem);
     // One line per task: the running stage, then what the task came to. It sits on the last answer of the task.

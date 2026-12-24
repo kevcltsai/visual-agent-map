@@ -1264,7 +1264,9 @@ test('Esc reaches the window through its onEscapeKey (what Obsidian binds): with
   assert.equal(more.focused, true);
   assert.equal(modal.closeCount, 0, 'the window stays');
   more.click();
-  modal.onEscapeKey();
+  const event = dom.keyEvent('Escape');
+  modal.onEscapeKey(event);
+  assert.equal(event.defaultPrevented, true, 'claimed: Obsidian does not also go to the note in the sidebar');
   assert.equal(menuOf(row), undefined);
   assert.equal(modal.closeCount, 0);
   modal.scope.press('Escape');

@@ -52,10 +52,11 @@ export function readingPort(
       return { on, ids: selection.isPureHighlight() ? new Set<string>() : multiSelected, selected };
     },
     pick: (id, reading) => {
+      const { multiSelectMode, multiSelected } = selection.state;
+      // The card read last is still the map's selected one, but nobody picked it: picking starts with the card that is pressed.
+      if (!multiSelectMode && !multiSelected.size) selectionState.applySelectionChange(selection.setSelected(null));
       const canMultiSelect = selectionState.canSelectTopics();
-      const change = selection.state.multiSelectMode
-        ? selection.toggleByClick(id)
-        : selection.cmdClick(id, { canMultiSelect });
+      const change = multiSelectMode ? selection.toggleByClick(id) : selection.cmdClick(id, { canMultiSelect });
       if (reading) selection.setSelected(reading);
       selectionState.applySelectionChange(change);
     },

@@ -80,7 +80,7 @@ export class CardAi {
     const busy = this.host.chat()?.isBusy ? t("ui.ai_running_ai") : null;
     const note = this.host.session().notes.get(node.id);
     const final = context.isFinalQuestionId(node.id) ? t("ui.topic_chat_final_question_no_research") : null;
-    const hints = researchDepthHints(this.host.plugin().settings.webResearch !== false);
+    const hints = researchDepthHints(this.host.plugin().settings);
     return [
       {
         kind: "expand",

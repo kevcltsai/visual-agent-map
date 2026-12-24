@@ -7,7 +7,7 @@ import { treeTextNodes } from "../canvas-items";
 import { ZONE_TITLE, type Zone } from "../tree-zones";
 import { focusViewport, READABLE_ZOOM } from "../viewport-inset";
 import { CARD_WIDTH } from "../../../map-graph";
-import { drawFace, mirrorStop, statusOf, type LevelCard } from "./level-face";
+import { drawFace, mirrorRun, statusOf, type LevelCard } from "./level-face";
 import { drawLevelLines, wholeLines } from "./level-lines";
 import type { CardSource, LevelViewHost } from "./level-host";
 import { BESIDE, WholeMeasure } from "./whole-measure";
@@ -480,14 +480,14 @@ export class LevelView {
       for (const el of Array.from(root?.querySelectorAll<HTMLElement>("[data-level-id]") ?? [])) {
         const ticked = ids.has(el.dataset.levelId!);
         el.toggleClass("is-selected", ticked);
+        if (ids.size) el.removeClass("is-last"); // Its frame looks like a tick.
         // The tick of the map's own cards; the card itself is what is pressed and what a screen reader reads.
         el.querySelector(":scope > .vam-level-check")?.remove();
         if (ticked) {
           const attr = { type: "checkbox", tabindex: "-1", "aria-hidden": "true" };
           el.createEl("input", { cls: "vam-level-check", attr }).checked = true;
         }
-        if (on) el.setAttr("aria-pressed", String(ticked));
-        else el.removeAttribute("aria-pressed");
+        el.setAttr("aria-pressed", on ? String(ticked) : null);
       }
   }
   /** Something the reading screen shows beside the map changed (「相關卡片」). */
@@ -743,14 +743,14 @@ export class LevelView {
       () => {
         if (!page.clientWidth || this.away) return;
         this.keepScroll();
-        if (page === this.page) this.pagePlace.note(page);
+        if (page === this.page) this.pagePlace.scrolled(page);
       },
       true
     );
     if (this.passage) this.markPassage(main, texts);
     fadeCut(main, texts);
     const here = this.faces.get(id);
-    if (here && (this.flows || menu.height > canvas.clientHeight)) here.scrollIntoView?.({ block: "nearest" });
+    if (here && (this.flows || menu.height > canvas.clientHeight)) this.pagePlace.showInList(here);
     if (this.hadFocus && !this.host.cardTextEdit().namingCard) page.focus({ preventScroll: true });
   }
 
@@ -1321,13 +1321,13 @@ export class LevelView {
       into.querySelector(":scope > .vam-level-title")?.after(chip);
       statusOf(from, chip);
     }
-    if (head) this.paintStop(head);
+    if (head) this.paintRun(head);
   }
 
-  /** The button that stops the run stands on the card behind, out of reach: the one here presses it. */
-  private paintStop(head: HTMLElement): void {
-    mirrorStop(head, () =>
-      this.at ? this.host.mapCanvas().cardEls.get(this.at)?.querySelector(".vam-node-header > .vam-node-stop") : null
+  /** The buttons of a run stand on the card behind, out of reach: the ones here press them. */
+  private paintRun(head: HTMLElement): void {
+    mirrorRun(head, button =>
+      this.at ? this.host.mapCanvas().cardEls.get(this.at)?.querySelector(`.vam-node-header > ${button}`) : null
     );
   }
 

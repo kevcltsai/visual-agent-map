@@ -1,0 +1,1 @@
+If "What the cards next to this one say now" in the scope calls the evidence mixed, or says it does not work or the opposite, about the very thing this card will state, add one search in the first round for pages for and against it and report one fact for each; put what you cannot find in notFound. Otherwise search nothing extra.

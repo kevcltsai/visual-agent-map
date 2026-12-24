@@ -10,7 +10,7 @@ import type { PartialFields } from "../partial-structured";
 import type { ResearchStageName } from "../research-observer";
 import type { WebSearchEvent } from "../types";
 import { webUrlsIn } from "../../core/web-sources";
-import { ClaudeStreamObserver, ClaudeTranscriptFacts } from "./claude-stream";
+import { claudePageFacts, ClaudeStreamObserver, ClaudeTranscriptFacts } from "./claude-stream";
 import type { ClaudeWarmPool } from "./claude-warm-pool";
 
 export interface ClaudeProcess {
@@ -319,6 +319,8 @@ export class ClaudeWebActivity {
         const opened = this.pending.get(item.tool_use_id)!;
         this.pending.delete(item.tool_use_id);
         if (item.is_error === true) continue;
+        // A page that is not there was not opened: it must not pass as a checked source.
+        if (opened.action === "openPage" && claudePageFacts(record.tool_use_result).failed) continue;
         this.retrievals++;
         const found = opened.action === "search" ? searchedUrls(record, item.content, opened.query) : {};
         this.send({

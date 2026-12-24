@@ -27,6 +27,8 @@ export interface ClaudeRecord {
   /** On the init record. */
   claude_code_version?: unknown;
   parent_tool_use_id?: unknown;
+  /** On a user record: the CLI's own data on the tool that ran. */
+  tool_use_result?: unknown;
   usage?: ClaudeUsageRow;
   modelUsage?: unknown;
   message?: { content?: Block[]; model?: unknown };
@@ -208,6 +210,33 @@ export class ClaudeTranscriptFacts {
   }
 }
 
+/**
+ * What the CLI says about a WebFetch, without the text itself. A page that is not there (404) or is refused (403) comes back as an
+ * ordinary answer, not as an error: `failed` tells it apart. A redirect (3xx) is no failure, the model opens the new address next.
+ */
+export function claudePageFacts(result: unknown): {
+  failed: boolean;
+  status?: number;
+  bytes?: number;
+  pageChars?: number;
+  answerChars?: number;
+} {
+  const page = (result && typeof result === "object" ? result : {}) as {
+    code?: unknown;
+    bytes?: unknown;
+    result?: unknown;
+  };
+  const text = typeof page.result === "string" ? page.result : null;
+  const length = Number(/this page's text is (\d+) characters long/.exec(text?.slice(-600) ?? "")?.[1]);
+  return {
+    failed: typeof page.code === "number" && page.code >= 400,
+    ...(typeof page.code === "number" ? { status: page.code } : {}),
+    ...(typeof page.bytes === "number" ? { bytes: page.bytes } : {}),
+    ...(length ? { pageChars: length } : {}),
+    ...(text === null ? {} : { answerChars: text.length })
+  };
+}
+
 export interface ClaudeStreamHooks {
   /** The first record that shows the model is working (not the CLI's own init line). */
   onFirstEvent?: () => void;
@@ -223,6 +252,7 @@ export interface ClaudeStreamHooks {
 
 const LIST_LIMIT = 20;
 const QUERY_LIMIT = 200;
+const URL_LIMIT = 500;
 /** Characters kept of the CLI's reason for rejecting a StructuredOutput call (a schema message, not the reply). */
 const REJECT_REASON_LIMIT = 200;
 type StructuredAttempt = NonNullable<AiMilestones["structuredAttempts"]>[number];
@@ -322,7 +352,7 @@ export class ClaudeStreamObserver {
     } else if (record.type === "user") {
       for (const block of record.message?.content ?? [])
         if (block.type === "tool_result" && typeof block.tool_use_id === "string")
-          this.toolResult(block.tool_use_id, block.is_error === true, block.content);
+          this.toolResult(block.tool_use_id, block.is_error === true, block.content, record.tool_use_result);
     }
   }
 
@@ -428,17 +458,18 @@ export class ClaudeStreamObserver {
 
   private toolInput(id: string, input: unknown): void {
     const tool = this.tools.get(id);
-    if (!tool || tool.name !== "WebSearch" || !input || typeof input !== "object") return;
-    const query = (input as { query?: unknown }).query;
-    if (typeof query !== "string" || !query.trim()) return;
+    if (!tool || !input || typeof input !== "object") return;
     const entry = tool.search === undefined ? undefined : this.milestoneData.searches?.[tool.search];
+    const { url, query } = input as { url?: unknown; query?: unknown };
+    if (tool.name === "WebFetch" && entry && typeof url === "string") entry.url = url.slice(0, URL_LIMIT);
+    if (tool.name !== "WebSearch" || typeof query !== "string" || !query.trim()) return;
     const text = query.trim().slice(0, QUERY_LIMIT);
     if (entry?.query === text) return;
     if (entry) entry.query = text;
     if (this.stage === "searching") this.call(() => this.hooks.onStage?.("searching", text));
   }
 
-  private toolResult(id: string, failed: boolean, content?: unknown): void {
+  private toolResult(id: string, failed: boolean, content?: unknown, result?: unknown): void {
     const tool = this.tools.get(id);
     if (!tool) return;
     const attempt = this.attempts.get(id);
@@ -450,7 +481,9 @@ export class ClaudeStreamObserver {
     const entry = tool.search === undefined ? undefined : this.milestoneData.searches?.[tool.search];
     if (entry) {
       entry.completedAt = this.now();
-      if (failed) entry.failed = true;
+      const { failed: missing, ...facts } = claudePageFacts(tool.name === "WebFetch" ? result : null);
+      Object.assign(entry, facts);
+      if (failed || missing) entry.failed = true;
     }
     if (tool.name === "WebSearch") this.setStage("reading");
     else if (tool.name === "StructuredOutput" && failed && id === this.structuredId) {

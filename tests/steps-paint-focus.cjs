@@ -513,7 +513,7 @@ test('the end of a run redraws at once when nobody types', async () => {
 test('on a map that is slow to draw the steps of a run wait, are all shown by one redraw, and never hold back the user', async () => {
   const h = await harness();
   h.view.render();
-  const slow = () => h.view.researchPaint.drew(Date.now() - 120);
+  const slow = () => h.view.mapCanvas.pace.drew(Date.now() - 120);
   slow();
   const before = h.view.paintCount;
   await writeLeaf(h);

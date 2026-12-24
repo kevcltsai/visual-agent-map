@@ -26,8 +26,6 @@ export interface MapDiskSyncHost {
   /** After cards are refreshed in place: the edges (when a card was) and the header's "researched x / y" follow. */
   followCards(drawn: boolean): void;
   render(): void;
-  /** The same for a step of a run: paced on a big map (paint-pace.ts). */
-  renderForRun(): void;
   refreshCard(node: MapNode, redraw: boolean, measure: boolean): void;
   /** A run holds the card, or it waits for one: what is drawn on it (its mark, the text coming in) is the run's. */
   running(node: MapNode): boolean;
@@ -179,7 +177,7 @@ export class MapDiskSync {
       // composition in it counts as editing (same rule as changed()).
       const editing = this.mapCanvas.typingInField();
       if (structureChanged && !this.canvasHold.dragging) this.render();
-      else if (!editing && !this.canvasHold.dragging) this.host.renderForRun();
+      else if (!editing && !this.canvasHold.dragging) this.mapCanvas.renderForRun();
       else this.refreshCards();
     }
   }
@@ -208,7 +206,7 @@ export class MapDiskSync {
         this.refreshCards([...changed, ...marked]);
         later();
       } else if (!changed.length && this.mapCanvas.hiddenTab()) this.host.renderLater();
-      else this.host.renderForRun();
+      else this.mapCanvas.renderForRun();
     });
   }
   /** Shows the notes of `nodes` (default: all) on the cards already drawn, without replacing any element (a field being typed in stays). */

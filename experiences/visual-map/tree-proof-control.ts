@@ -56,9 +56,8 @@ export interface TreeProofControlHost {
     /** The selected card. */
     selected: string | null;
   };
-  render(): void;
-  /** The same for a step of a run: paced on a big map (paint-pace.ts). */
-  renderForRun(): void;
+  /** Redraws the map; `step` = for a step of a run, which a map that is slow to draw paces (map-canvas.ts). */
+  render(step?: boolean): void;
   closed(): boolean;
   updateHistoryButtons(): void;
   /** The view as the origin of its own note writes. */

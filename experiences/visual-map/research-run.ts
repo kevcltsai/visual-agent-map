@@ -45,9 +45,8 @@ export interface ResearchRunHost {
   anchorContextText(nodeId: string, language: ContentLanguage): string;
   planBlocks(): PlanBlocks;
   topicIntegration(): TopicIntegration;
-  render(): void;
-  /** The same for a step of a run: paced on a big map (paint-pace.ts). */
-  renderForRun(): void;
+  /** Redraws the map; `step` = for a step of a run, which a map that is slow to draw paces (map-canvas.ts). */
+  render(step?: boolean): void;
   closed(): boolean;
 }
 
@@ -560,7 +559,7 @@ export class ResearchRun {
       anchorContext: language => this.anchorContextText(node.id, language),
       onStarted: async () => {
         await rereadNote(this.session, this.plugin.repo, node);
-        this.host.renderForRun();
+        this.host.render(true);
       },
       onWritten: ({ before, after }) => {
         const written = Promise.resolve(hooks.readRaw?.(node.path)).catch(() => undefined);

@@ -22,7 +22,6 @@ import type { HistoryTravel } from "./history-travel";
 import type { ResearchBar } from "./research-bar";
 import { justDoneOf, RunLeftModal, type LeftItem } from "./just-done";
 import { errorNotice } from "./note-style-picker";
-import { PaintPace } from "./paint-pace";
 import type { ResearchStatus } from "./research-status";
 
 export interface ResearchPaintHost {
@@ -49,8 +48,6 @@ export interface ResearchPaintHost {
     readonly historyTravel: Pick<HistoryTravel, "undoStep" | "offeredByReply">;
     readonly researchBar: Pick<ResearchBar, "proofOffered" | "chooseProof" | "finishRest">;
   };
-  /** Redraws the whole map now. */
-  render(): void;
 }
 export interface ResearchMeter {
   done: number;
@@ -192,28 +189,15 @@ export class ResearchPaint {
   /** A full redraw as soon as no card is dragged and no field is typed in. */
   scheduleResearchRender(): void {
     if (this.researchRenderTimer !== null) return;
-    const wait = Math.max(150, this.pace.wait());
     this.researchRenderTimer = window.setTimeout(() => {
       this.researchRenderTimer = null;
       if (this.closed) return;
       // Like AIM progress: never interrupt a drag or an open input; try again shortly instead.
       const typing = this.mapCanvas.typingInField();
       if (this.canvasHold.dragging || typing || this.mapCanvas.pointerHeld) this.scheduleResearchRender();
+      else if (this.mapCanvas.pace.wait()) this.mapCanvas.renderForRun();
       else this.mapCanvas.renderPreservingFocus();
-    }, wait);
-  }
-  private readonly pace = new PaintPace();
-  /** A step of a run changed what the map shows: drawn at once, or on a map that is slow to draw after a pause for the run's work. */
-  renderForRun(): void {
-    if (this.closed) return;
-    if (this.pace.wait()) this.scheduleResearchRender();
-    else this.host.render();
-  }
-  /** The whole map was redrawn since `from`: it shows every step so far. */
-  drew(from: number): void {
-    this.pace.drew(from);
-    if (this.researchRenderTimer !== null) window.clearTimeout(this.researchRenderTimer);
-    this.researchRenderTimer = null;
+    }, 150);
   }
   /**
    * Streams the summary preview into the card itself. Text only: no render, nothing is saved. Once the preview is gone

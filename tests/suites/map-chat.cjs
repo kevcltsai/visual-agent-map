@@ -4701,6 +4701,114 @@ integrationTest('undo: a research counts card by card: a finding from before the
   for (const [events, undone] of [[['a', 'undo', 'stop'], true], [['a', 'undo', 'fail'], true], [['a', 'b', 'end', 'undo'], true], [['a', 'undo', 'b', 'end'], false], [['a', 'stop', 'undo'], true], [['a', 'stop', 'undo', 'again', 'b', 'end'], false]]) assert.equal(await run(events), undone, events.join());
 });
 
+integrationTest('apply automatically: a map with only a picture counts as empty, so its first cards are made at once and only the name waits', async () => {
+  const h = await harness({ empty: true }); await h.view.mapWrite.hydrate(); h.view.map.title = 'Untitled mind map'; h.view.map.canvasItems = [{ id: 'pic', kind: 'image', path: 'a.png', x: -200, y: 0, w: 320, h: 237 }]; await h.view.mapWrite.persist(); h.view.chatTurn.chatAutoApply = true; h.repaint();
+  await sendOne(h, 'Why is coffee sour?', 'Acid.'); h.control.reply = async () => ({ reply: 'Here is the map.', actions: grow(FIRST_CARDS, null, [{ kind: 'rename_map', title: 'Sour coffee' }]).actions, rejected: [], changeRequested: true });
+  h.type('Make a map of coffee'); await h.view.chatControl.sendMapChat(); await until(() => !h.view.chat.isBusy && !h.view.mapChatConversation.applying);
+  assert.equal(h.view.chat.pendingPlan(), null); assert.equal(h.view.map.nodes.length, 4); assert.equal(h.view.map.title, 'Make a map of coffee'); assert.equal(nameOffer(h).length, 1); assert.equal(h.view.map.canvasItems.length, 1);
+});
+
+const undoRig = async (options = {}) => {
+  const h = await harness(options); await h.view.mapWrite.hydrate(); h.repaint(); const chat = h.view.chat; const at = new Map(); chat.host.replyUndoState = step => at.get(step) ?? 'other';
+  const events = []; chat.messages.push({ role: 'user', text: 'Q', lines: [] }, { role: 'assistant', text: '', lines: [], streaming: true });
+  return { h, chat, events, message: chat.messages.at(-1), line: () => visibleText(findAll(chat.logEl, i => hasClass(i, 'vam-map-chat-lines-toggle')).at(-1)), said: () => visibleText(chat.logEl),
+    top: step => { at.set(step, 'top'); chat.refreshReplyUndo(); }, undo: step => { at.set(step, 'undone'); chat.refreshReplyUndo(); }, record: { event: kind => events.push(kind) } };
+};
+const bare = { kind: 'outline_only', alsoRead: [] };
+
+integrationTest('undo: a reply that only expanded says Undone once its cards are gone, and Done again after a redo; with cards of its own each counts by itself', async () => {
+  const only = await undoRig(); const grown = {}; const out = Promise.resolve({ status: 'succeeded', titles: ['X'], step: grown }); only.chat.finish('Here.', [{ status: 'done', text: 'Expanding A', work: [out], basis: { ...bare, existingChildren: 0 } }], { work: { expand: [{ done: out }] }, record: only.record });
+  await tick(); only.top(grown); assert.match(only.line(), /Done.*1/); only.undo(grown); assert.match(only.line(), /Undone/); assert.doesNotMatch(only.said(), /Title only/i); only.top(grown); assert.match(only.line(), /Done.*1/); assert.deepEqual(only.events, ['undo', 'redo']);
+  const both = await undoRig(); const [own, late] = [{}, {}]; const gate = deferred(); both.top(own);
+  both.chat.finish('Here.', [{ status: 'done', text: 'Added A', basis: bare }, { status: 'done', text: 'Added B', basis: bare }, { status: 'done', text: 'Expanding C', work: [gate.promise] }], { step: own, work: { expand: [{ done: gate.promise }] }, record: both.record });
+  assert.match(both.line(), /Done.*3/); assert.match(both.said(), /cards: 2/); both.undo(own); assert.match(both.line(), /Undone/);
+  gate.resolve({ status: 'succeeded', titles: ['X'], step: late }); await tick(); both.top(late); assert.match(both.line(), /Done.*1/, 'only what stands is counted'); assert.doesNotMatch(both.said(), /cards: 2/); assert.doesNotMatch(both.said(), /Undone/, 'no word of an undo beside work that stands');
+  both.undo(late); assert.match(both.line(), /Undone/, 'the late work is undone too'); both.top(late); assert.match(both.line(), /Done.*1/); assert.deepEqual(both.events, ['redo', 'undo', 'redo']);
+  const part = await undoRig(); const [mine, theirs] = [{}, {}]; const c = Promise.resolve({ status: 'succeeded', titles: ['X'], step: theirs }); part.chat.finish('Here.', [{ status: 'done', text: 'Added A' }, { status: 'done', text: 'Expanding C', work: [c] }], { step: mine, work: { expand: [{ done: c }] } });
+  await tick(); part.top(mine); part.top(theirs); assert.match(part.line(), /Done.*2/); part.undo(theirs); assert.match(part.line(), /Done.*1/); part.undo(mine); assert.match(part.line(), /Undone/); part.top(mine); assert.match(part.line(), /Done.*1/); part.top(theirs); assert.match(part.line(), /Done.*2/);
+});
+
+integrationTest('undo: a finding that was undone is not told under the reply, before or after the research ends; a redo tells it', async () => {
+  const r = await undoRig(); const { h, chat, message } = r; const [own, sa, sb] = [{}, {}, {}]; r.top(own);
+  chat.finish('Here.', [{ status: 'done', text: 'Added A', basis: bare }, { status: 'done', text: 'Research', work: [h.ids.a, h.ids.b] }], { step: own, record: r.record });
+  const write = async (key, summary) => { const node = h.view.map.nodes.find(item => item.id === h.ids[key]); await h.repo.updateNote(node.path, { summary }); };
+  const topics = ['a', 'b'].map(key => ({ id: h.ids[key], title: key })); const batch = { turn: 1, topics, succeeded: [], failed: [], ended: false, request: {} }; chat.attachBatch(batch); const watch = h.view.chatResearch.watchChatBatch(chat, message, batch, h.view.chatTurn.chatConversation, false);
+  const found = (key, step) => ({ id: h.ids[key], title: key, status: 'succeeded', step });
+  await write('a', 'FOUND A'); watch.onTopic(found('a', sa)); r.top(sa); assert.doesNotMatch(r.line(), /Undone/); assert.match(r.said(), /cards: 1/);
+  await write('a', 'OLD A'); r.undo(sa); r.undo(own); assert.doesNotMatch(r.said(), /cards: 1/, 'its added card is gone'); await write('b', 'FOUND B'); watch.onTopic(found('b', sb)); r.top(sb);
+  watch.settled({ kind: 'settled', succeeded: 2, failed: 0, stopped: 0, topics: [found('a', sa), found('b', sb)] }); await until(() => /FOUND B/.test(r.said()));
+  assert.doesNotMatch(r.said(), /OLD A|FOUND A/); assert.doesNotMatch(r.said(), /Undone/); r.undo(sb); assert.match(r.line(), /Undone/); assert.doesNotMatch(r.said(), /FOUND B/); assert.equal(r.events.at(-1), 'undo');
+  r.top(sb); assert.match(r.said(), /FOUND B/); assert.equal(r.events.at(-1), 'redo'); await write('a', 'FOUND A'); r.top(sa); await until(() => /FOUND A/.test(r.said()), 'never told before, so it is told now');
+});
+
+integrationTest('undo: a card looked up twice tells the finding that is on the map', async () => {
+  const r = await undoRig(); const { h, chat, message } = r; const [first, second] = [{}, {}]; chat.finish('Here.', [{ status: 'done', text: 'Research', work: [h.ids.a] }], { record: r.record }); const node = h.view.map.nodes.find(item => item.id === h.ids.a); const write = summary => h.repo.updateNote(node.path, { summary });
+  const batch = { turn: 1, topics: [{ id: node.id, title: 'a' }], succeeded: [], failed: [], ended: false, request: {} }; chat.attachBatch(batch);
+  const run = async (step, summary) => { const watch = h.view.chatResearch.watchChatBatch(chat, message, batch, h.view.chatTurn.chatConversation, true); await write(summary); const topic = { id: node.id, title: 'a', status: 'succeeded', step }; watch.onTopic(topic); r.top(step); watch.settled({ kind: 'settled', succeeded: 1, failed: 0, stopped: 0, topics: [topic] }); await until(() => r.said().includes(summary)); };
+  await run(first, 'FINDING ONE'); batch.answers[0].looking = true; await run(second, 'FINDING TWO'); assert.doesNotMatch(r.said(), /FINDING ONE/);
+  r.undo(second); assert.match(r.said(), /FINDING ONE/); assert.doesNotMatch(r.said(), /FINDING TWO|Looking/); assert.doesNotMatch(r.line(), /Undone/); r.undo(first); assert.match(r.line(), /Undone/); assert.doesNotMatch(r.said(), /FINDING/);
+  r.top(first); assert.match(r.said(), /FINDING ONE/); r.top(second); assert.match(r.said(), /FINDING TWO/); assert.doesNotMatch(r.said(), /FINDING ONE/);
+});
+
+integrationTest('undo: two expansions, and work the chat does not follow, each count by themselves', async () => {
+  const two = await undoRig(); const [sa, sb] = [{}, {}]; const [a, b, none] = [deferred(), deferred(), deferred()]; const done = (text, ...work) => ({ status: 'done', text, work });
+  two.chat.finish('Here.', [done('Expanding A', a.promise), done('Expanding B', b.promise), done('Expanding C', none.promise)], { work: { expand: [a, b, none].map(({ promise }) => ({ done: promise })) }, record: two.record });
+  a.resolve({ status: 'succeeded', titles: ['X'], step: sa }); await tick(); two.top(sa); two.undo(sa); assert.match(two.line(), /Done.*2/, 'the others still run'); b.resolve({ status: 'succeeded', titles: ['X'], step: sb }); none.resolve({ status: 'failed', reason: 'x' }); await tick();
+  two.top(sa); two.top(sb); assert.match(two.line(), /Done.*3/); two.undo(sb); assert.match(two.line(), /Done.*2/); two.undo(sa); assert.match(two.line(), /Undone/, 'an expansion that failed left nothing to undo'); assert.deepEqual(two.events, ['undo']);
+  const mixed = await undoRig(); const step = {}; const out = Promise.resolve({ status: 'succeeded', titles: ['X'], step }); mixed.chat.finish('Here.', [done('Integrating B'), done('Expanding A', out)], { work: { expand: [{ done: out }] } });
+  await tick(); mixed.top(step); mixed.undo(step); assert.match(mixed.line(), /Done.*1/, 'the integration still stands');
+});
+
+integrationTest('undo: added a card and researched another: undoing the research alone leaves one thing done', async () => {
+  const r = await undoRig(); const { h, chat, message } = r; const [own, found] = [{}, {}]; r.top(own); const { id } = h.view.map.nodes.find(item => item.id === h.ids.a);
+  chat.finish('Here.', [{ status: 'done', text: 'Added A' }, { status: 'done', text: 'Research', work: [id] }], { step: own, record: r.record }); const batch = { turn: 1, topics: [{ id, title: 'a' }], succeeded: [], failed: [], ended: false, request: {} }; chat.attachBatch(batch);
+  const watch = h.view.chatResearch.watchChatBatch(chat, message, batch, h.view.chatTurn.chatConversation, false); const topic = { id, title: 'a', status: 'succeeded', step: found, undone: true };
+  watch.onTopic(topic); r.undo(found); watch.settled({ kind: 'settled', succeeded: 1, failed: 0, stopped: 0, topics: [topic] }); await tick(); assert.match(r.line(), /Done.*1/); assert.doesNotMatch(r.line(), /2/); r.top(found); assert.match(r.line(), /Done|record/i); r.undo(found); r.undo(own); assert.match(r.line(), /Undone/);
+});
+
+integrationTest('undo: a finding taken back while it was proofread is never told as the finding; a parent speaks for its subtopic through undo and redo', async () => {
+  const r = await undoRig(); const { h, chat, message } = r; const [sp, sc] = [{}, {}]; const [parent, child] = [h.ids.root, h.ids.a].map(id => h.view.map.nodes.find(item => item.id === id)); assert.equal(child.parentId, parent.id);
+  const write = (node, summary) => h.repo.updateNote(node.path, { summary }); chat.finish('Here.', [{ status: 'done', text: 'Research', work: [parent.id, child.id] }], { record: r.record });
+  const batch = { turn: 1, topics: [parent, child].map(({ id }) => ({ id, title: id })), succeeded: [], failed: [], ended: false, request: {} }; chat.attachBatch(batch); const watch = h.view.chatResearch.watchChatBatch(chat, message, batch, h.view.chatTurn.chatConversation, false);
+  await write(parent, 'MY OLD TEXT'); await write(child, 'FOUND CHILD'); const topics = [{ id: child.id, title: 'c', status: 'succeeded', step: sc }, { id: parent.id, title: 'p', status: 'succeeded', step: sp, undone: true }]; topics.forEach(watch.onTopic);
+  watch.settled({ kind: 'settled', succeeded: 2, failed: 0, stopped: 0, topics }); await tick(); await tick(); assert.doesNotMatch(r.said(), /MY OLD TEXT/);
+  await write(parent, 'FOUND PARENT'); r.top(sp); await until(() => /FOUND PARENT/.test(r.said())); r.undo(sp); r.undo(sc); assert.match(r.line(), /Undone/); assert.doesNotMatch(r.said(), /FOUND/);
+  r.top(sc); await tick(); await tick(); r.top(sp); await tick(); assert.match(r.said(), /FOUND PARENT/); assert.doesNotMatch(r.said(), /FOUND CHILD/, 'one finding, as before the undo'); assert.equal(batch.answers.length, 1);
+});
+
+integrationTest('undo: a restored reply whose left-over cards are run now is not Undone while its earlier findings stand', async () => {
+  const r = await undoRig(); const { h, chat } = r; const [a, b] = [h.ids.a, h.ids.b]; const step = {}; const batch = { turn: 1, topics: [{ id: a, title: 'a' }, { id: b, title: 'b' }], succeeded: [a], failed: [], ended: false, restored: true, request: {}, answers: [{ id: a, title: 'a', text: 'EARLIER' }] };
+  chat.messages.splice(0, 2, { role: 'user', text: 'Q', lines: [] }, { role: 'assistant', text: 'Here.', lines: [{ status: 'done', text: 'Research' }], batch }); chat.renderLog(); const message = chat.messages.at(-1);
+  Object.assign(batch, { running: true, restored: false }); const watch = h.view.chatResearch.watchChatBatch(chat, message, batch, h.view.chatTurn.chatConversation, true); const topic = { id: b, title: 'b', status: 'succeeded', step }; watch.onTopic(topic); r.top(step); watch.settled({ kind: 'settled', succeeded: 1, failed: 0, stopped: 0, topics: [topic] }); await tick();
+  r.undo(step); assert.doesNotMatch(r.said(), /Undone/); assert.match(r.said(), /EARLIER/); eq(batch.undone, [b]);
+});
+
+integrationTest('undo: "expand A and research B" in one reply: each line follows its own work', async () => {
+  const h = await harness(); await h.view.mapWrite.hydrate(); const chat = h.open(); chainSpy(chat); growOutline(h); researchStub(h);
+  chainReplies(h, say('On it.', [expandBody(h), researchAct({ nodeIds: [h.ids.b] })], '')); h.type('expand body and research the other'); await h.view.chatControl.sendMapChat(); await settled(h);
+  const lines = chat.transcript().at(-1).lines.filter(line => line.work); eq(lines.map(line => line.work.map(key => typeof key === 'string' ? key : 'expansion')), [['expansion'], [h.ids.b]]);
+});
+
+integrationTest('undo: what the record is told: a later round undone and redone with the first, and a finding that came out undone, read back as they stood', async () => {
+  const r = await undoRig(); const { chat } = r; const step = {}; const log = []; const note = n => ({ event: kind => log.push([n, kind]) }); chat.finish('One.', [{ status: 'done', text: 'Added A' }], { step, record: note(1) });
+  chat.messages.push({ role: 'user', text: 'go on', auto: true, lines: [] }, { role: 'assistant', text: '', lines: [], streaming: true }); chat.finish('Two.', [{ status: 'done', text: 'Integrating B', work: [] }], { record: note(2) });
+  r.top(step); r.undo(step); r.top(step); assert.deepEqual(log, [[2, 'undo'], [2, 'redo']], 'the step itself writes the events of the first');
+});
+
+integrationTest('undo: a later round that expanded and also did work the chat does not follow goes with the first round', async () => {
+  const r = await undoRig(); const { chat } = r; const [first, grown] = [{}, {}]; const out = Promise.resolve({ status: 'succeeded', titles: ['X'], step: grown }); chat.finish('One.', [{ status: 'done', text: 'Added A' }], { step: first });
+  chat.messages.push({ role: 'user', text: 'go on', auto: true, lines: [] }, { role: 'assistant', text: '', lines: [], streaming: true }); chat.finish('Two.', [{ status: 'done', text: 'Integrating B', work: [] }, { status: 'done', text: 'Expanding C', work: [out] }], { work: { expand: [{ done: out }] } });
+  await tick(); r.top(first); r.top(grown); assert.match(r.line(), /Done.*3/); r.undo(grown); assert.match(r.line(), /Done.*2/); r.undo(first); assert.match(r.line(), /Undone/); r.top(first); assert.match(r.line(), /Done.*2/); r.top(grown); assert.match(r.line(), /Done.*3/);
+});
+
+integrationTest('undo: a second look undone before it was told does not lend its place to the first finding', async () => {
+  const r = await undoRig(); const { h, chat, message } = r; const [first, second] = [{}, {}]; const node = h.view.map.nodes.find(item => item.id === h.ids.a); chat.finish('Here.', [{ status: 'done', text: 'Research', work: [node.id] }], {}); const write = summary => h.repo.updateNote(node.path, { summary });
+  const batch = { turn: 1, topics: [{ id: node.id, title: 'a' }], succeeded: [], failed: [], ended: false, request: {} }; chat.attachBatch(batch); const topic = step => ({ id: node.id, title: 'a', status: 'succeeded', step }); const end = (watch, step) => watch.settled({ kind: 'settled', succeeded: 1, failed: 0, stopped: 0, topics: [topic(step)] });
+  const one = h.view.chatResearch.watchChatBatch(chat, message, batch, h.view.chatTurn.chatConversation, false); await write('FINDING ONE'); one.onTopic(topic(first)); r.top(first); end(one, first); await until(() => /FINDING ONE/.test(r.said()));
+  const two = h.view.chatResearch.watchChatBatch(chat, message, batch, h.view.chatTurn.chatConversation, true); await write('FINDING TWO'); two.onTopic(topic(second)); await write('FINDING ONE'); r.undo(second); end(two, second); await tick(); await tick(); assert.match(r.said(), /FINDING ONE/);
+  await write('FINDING TWO'); r.top(second); await until(() => /FINDING TWO/.test(r.said())); assert.doesNotMatch(r.said(), /FINDING ONE/); await write('FINDING ONE'); r.undo(second); assert.match(r.said(), /FINDING ONE/);
+});
+
 integrationTest('undo: a restored conversation reads the order of events: a round that was there goes with the undone one, a later round or a later finding stands', async () => {
   const { restoreConversation } = load('core/map-chat-records.ts'); const lines = [{ status: 'done', text: 'x' }];
   const turn = (n, auto) => [{ v: 1, type: 'turn_start', turn: n, at: 'a', message: 'm', ...(auto ? { auto: true, round: n } : {}) }, { v: 1, type: 'turn_end', turn: n, at: 'a', status: 'done', raw: null, reply: 'r', modelLabel: '', lines }];
@@ -4709,6 +4817,8 @@ integrationTest('undo: a restored conversation reads the order of events: a roun
   assert.equal(undone(turn(1), event(1, 'undo'), turn(2, true)), '[true,false]'); assert.equal(undone(turn(1), turn(2), event(1, 'undo')), '[true,false]', 'the next question is another task');
   assert.equal(undone(turn(1), turn(2, true), event(2, 'undo'), event(1, 'undo'), event(1, 'redo')), '[false,true]');
   const batch = [event(1, 'research_batch', { topics: [{ id: 'a', title: 'A' }], request: {} })]; const found = event(1, 'research_batch_topic', { id: 'a', status: 'succeeded' });
+  const mark = status => event(1, 'research_batch_topic', { id: 'a', status }); assert.equal(undone(turn(1), batch, event(1, 'undo'), mark('undone')), '[true]', 'a finding that came out undone brings nothing back'); assert.equal(restoreConversation('x', [turn(1), batch, mark('undone')].flat()).turns[0].batch.succeeded.length, 1); const answer = event(1, 'research_batch_answer', { id: 'a', text: 'F' }); const gone = (...all) => restoreConversation('x', [turn(1), batch, found, answer, ...all].flat()).turns[0].batch;
+  assert.equal(JSON.stringify([gone(mark('undone')).undone, gone(mark('undone'), mark('redone')).undone, gone(mark('undone'), found).undone]), '[["a"],[],[]]'); assert.equal(gone(mark('undone')).succeeded.length, 1);
   assert.equal(undone(turn(1), batch, found, event(1, 'undo')), '[true]'); assert.equal(undone(turn(1), batch, event(1, 'undo'), found), '[false]');
 });
 
@@ -4797,8 +4907,9 @@ test('a new map held back only by its name: which reasons are taken apart, and w
   for (const yes of ['好', '要', '行', '好喔！', '對啊', '就這樣做', '好，就這樣', '開始吧', 'go ahead', 'Do it', 'please do it', 'Yes, please', 'OK, do it.']) assert.equal(typed(yes), 'Why is coffee sour', yes);
   assert.equal(JSON.stringify(apart('好', { before: [] })), JSON.stringify({ actions: [actions[1]], suggested: 'AI name' }), 'nothing to name it by: only the offer');
   assert.equal(typed('', { chain: { round: 2, researchSoFar: 0 }, before: [{ role: 'user', text: 'Map tea' }, { role: 'user', text: 'Round 2', auto: true }] }), 'Map tea', 'an automatic round'); assert.equal(typed('Map tea', { chatStartedResearch: true }), 'Map tea');
+  assert.equal(typed('Map tea', { map: { title: 'Untitled mind map', nodes: [], canvasItems: [{}] } }), 'Map tea', 'a map with only a picture is empty');
   const held = { ...actions[1], kind: 'delete_topic', nodeId: 'x', branch: false };
-  for (const options of [{ autoApply: false, chatReadSources: true }, { changeRequested: false }, { map: { title: 'Untitled mind map', nodes: [{}] } }, { map: { title: 'Untitled mind map', nodes: [], canvasItems: [{}] } }, { given: [...actions, held] }, { given: [actions[0], { ...actions[1], question: 'A brief' }] }, { callsSoFar: 9999, given: [...actions, { kind: 'run_map_action', action: 'expand', nodeIds: ['new:r'], title: '', direction: '', mode: '', images: false }] }]) assert.equal(apart('Map tea', options), null, JSON.stringify(options));
+  for (const options of [{ autoApply: false, chatReadSources: true }, { changeRequested: false }, { map: { title: 'Untitled mind map', nodes: [{}] } }, { given: [...actions, held] }, { given: [actions[0], { ...actions[1], question: 'A brief' }] }, { callsSoFar: 9999, given: [...actions, { kind: 'run_map_action', action: 'expand', nodeIds: ['new:r'], title: '', direction: '', mode: '', images: false }] }]) assert.equal(apart('Map tea', options), null, JSON.stringify(options));
   assert.equal(planFor(actions, context, { imageMode: 'direct', imageAttached: true, changeRequested: true }).nameHeld, 'image_other_actions'); assert.equal(planFor([...actions, held], context, { autoApply: true, changeRequested: true }).nameHeld, undefined);
 });
 
@@ -12892,6 +13003,10 @@ integrationTest('grow each: after a card with a parent grew one level the reply 
   eq((await h.saved()).length, before.length); assert.equal(h.view.history.undoEntry.label, 'earlier');
   h.view.history.redo(); await step.redo(); await h.view.mapWrite.hydrate();
   eq((await h.saved()).length, after.length);
+  // The reply that only grew the branches follows its step.
+  const line = () => visibleText(findAll(chat.logEl, i => hasClass(i, 'vam-map-chat-lines-toggle')).at(-1)); const travel = async redo => { await h.view.historyTravel.travel(redo); h.view.historyTravel.updateHistoryButtons(); };
+  h.view.historyTravel.updateHistoryButtons(); assert.match(line(), /Done/); await travel(false); assert.match(line(), /Undone/); await travel(true); assert.match(line(), /Done/);
+  await travel(false); await travel(false); await travel(false); eq((await h.saved()).length, before.length - 1); const lines = findAll(chat.logEl, i => hasClass(i, 'vam-map-chat-lines-toggle')); eq(lines.map(i => /Undone/.test(visibleText(i))), [true, true], 'the first expansion too');
 });
 integrationTest('grow each: no offer after a root card, after several cards, after a failure, or with more branch ends than the limit; a new message ends the offer', async () => {
   const h = await harness(); await h.view.mapWrite.hydrate(); const chat = h.open(); const spy = chainSpy(chat);

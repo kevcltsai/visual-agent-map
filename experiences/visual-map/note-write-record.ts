@@ -242,6 +242,7 @@ export class NoteWriteRecord {
       run.items.push({ name: after.title || path, undo: scope => step.undo(scope), redo: scope => step.redo(scope) });
     } else if (diagrams) this.history.pushDiagrams(step, path);
     else this.history.push(step);
+    if (!run && !diagrams) this.history.noteWrites(step, [path]);
     this.host.updateHistoryButtons();
   }
   /** The runs whose note writes become one undo step at their end instead of a step each (see {@link collectWrites}). */

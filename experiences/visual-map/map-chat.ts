@@ -49,7 +49,7 @@ import {
   chatNoteTexts
 } from "./map-chat-types";
 import { ChatReplyBasis } from "./chat-reply-basis";
-import { allUndone, followUndos, markWritten, offersName, type ReplyWrites } from "./chat-undone";
+import { allUndone, followUndos, markWritten, offersName, offersUndo, standKey, type ReplyWrites } from "./chat-undone";
 import { ChatImages, NextStep } from "./chat-images";
 import { ChatPlanCard } from "./chat-plan-card";
 import { ChatImpact } from "./chat-impact";
@@ -2362,7 +2362,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
           .map(line => `${line.status}:${line.text}`)
           .join(
             "\n"
-          )}|${JSON.stringify(answer.lines.map(line => line.basis ?? null))}|${answer.plan ? `${answer.plan.state}:${answer.plan.stale ? 1 : 0}` : ""}|${answer.replyUndo ? 1 : 0}${answer.written?.gone ? "u" : ""}`
+          )}|${JSON.stringify(answer.lines.map(line => line.basis ?? null))}|${answer.plan ? `${answer.plan.state}:${answer.plan.stale ? 1 : 0}` : ""}|${answer.replyUndo ? 1 : 0}${standKey(answer)}`
     );
     const running = this.stage && this.stageMessage() === message;
     const live = this.runSettings.flow;
@@ -2402,7 +2402,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
       message.linesOpen ? "o" : "",
       message.seenImage ? `seen:${message.seenImage.note}` : "",
       message.replyUndo ? "undo" : "",
-      message.written?.gone ? "gone" : "",
+      standKey(message),
       message.stopped ? "stp" : "",
       message.comparison
         ? `cmp:${JSON.stringify(message.comparison)}:${t("ui.map_chat_comparison_title")}:${t("ui.map_chat_comparison_unknown")}:${this.planCard.comparisonTitles(message.comparison)}`
@@ -2553,7 +2553,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     const asked = this.messages[this.messages.indexOf(message) - 1];
     const retryable = this.canRetry(message, asked);
     const resumable = this.resumeBlock.resumeShown(message) && !!message.resume;
-    const undoable = !!message.replyUndo && !undoPlaced;
+    const undoable = offersUndo(message) && !undoPlaced;
     const actions = resumable || undoable || retryable ? row.createDiv({ cls: "vam-map-chat-actions" }) : null;
     if (resumable && message.resume && actions) {
       this.resumeBlock.buildResume(row, message, message.resume, actions);

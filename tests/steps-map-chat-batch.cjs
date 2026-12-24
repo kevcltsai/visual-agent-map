@@ -229,7 +229,7 @@ function chatStub() {
     messages,
     transcript: () => [],
     appendLines() {},
-    attachBatch(batch) { const message = { batch }; messages.push(message); return message; },
+    attachBatch(batch) { const message = { batch, lines: [] }; messages.push(message); return message; },
     refreshed: 0,
     refreshBatch() { this.refreshed++; }
   };
@@ -263,7 +263,7 @@ async function rig(options = {}) {
 test('6 view: rerunChatBatch runs only the pending cards still on the map and counts them', async () => {
   const { instance, chat, starts } = await rig();
   const batch = batchOf(6, 2);
-  const message = { batch };
+  const message = { batch, lines: [] };
   instance.map.nodes = instance.map.nodes.filter(node => node.id !== 'n6');
   await instance.chatResearch.rerunChatBatch(message);
   assert.equal(starts.length, 1);
@@ -281,7 +281,7 @@ test('6 view: rerunChatBatch runs only the pending cards still on the map and co
 });
 test('6 view: a rerun that finishes every pending card leaves nothing to summarise', async () => {
   const { instance, starts } = await rig();
-  const message = { batch: batchOf(4, 2) };
+  const message = { batch: batchOf(4, 2), lines: [] };
   await instance.chatResearch.rerunChatBatch(message);
   for (const id of ['n3', 'n4']) starts[0].onTopic({ id, title: id, status: 'succeeded' });
   starts[0].outcome({ kind: 'settled', succeeded: 2, failed: 0, stopped: 0, topics: [] });

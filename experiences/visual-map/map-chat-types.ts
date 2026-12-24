@@ -7,7 +7,7 @@ import { type MapChatBasis, type ReplyBasis } from "../../core/map-chat-basis";
 import { MAP_CHAT_TURN_CHAR_LIMIT, type MapChatContinuationInput } from "../../core/map-chat-context";
 import { type MapChatChainEndReason, type MapChatChainState } from "../../core/map-chat-chain";
 import type { RestoredChainResume } from "../../core/map-chat-records";
-import { type ChatBatch } from "../../core/map-chat-batch";
+import { type ChatBatch, type ChatBatchAnswer } from "../../core/map-chat-batch";
 import type { ResumeSummary } from "../../core/map-chat-resume";
 import { type MapChatComparison } from "../../core/map-chat-comparison";
 import type { MapChatUpgrade } from "../../core/steps/map-chat/step";
@@ -78,6 +78,8 @@ export interface MapChatLine {
   tally?: boolean;
   /** The one card the line is about: the panel offers "Locate" while it is on the map. In memory only (the record drops it). */
   nodeId?: string;
+  /** Work the reply started: what comes of it has undo steps of its own. Empty: work the chat does not follow. In memory only. */
+  work?: readonly WorkKey[];
 }
 
 /** A search block that ended with a picture put into its card. */
@@ -436,6 +438,14 @@ export interface MapChatMessage {
   nameOffer?: NameOffer;
   /** On an assistant message: the undo step of what it wrote, applied at once or from its plan (in memory only). */
   written?: UndoMark;
+  /** On an assistant message: what the research and the expansions it started put on the map, in order (in memory only). */
+  landed?: LandedWork[];
+  /** Expansions this answer started that ended without a card (in memory only). */
+  barren?: WorkKey[];
+  /** What the record was last told: all this answer did is undone (in memory only). */
+  notedUndone?: boolean;
+  /** Writes in the conversation's record that all this answer did is undone, or stands again (in memory only). */
+  noteUndo?(undone: boolean): void;
   /** On an assistant message: it ended early and its finished cards went on the map; while they are there, sending the question again would make them twice. */
   kept?: KeptCards;
   /** On a failed assistant message: what it says once its question went out again (in memory only). */
@@ -446,6 +456,20 @@ export interface MapChatMessage {
 export interface UndoMark {
   step?: object;
   gone?: boolean;
+  /** `step` belongs to an earlier answer of the task, which this one goes with. */
+  borrowed?: true;
+}
+/** One piece of work a reply started: the id of a card it researches, or the promise of an expansion. */
+export type WorkKey = string | Promise<unknown>;
+/** One expansion, or the finding of one researched card, that is on the map. No `step`: it goes with the reply's own. */
+export interface LandedWork extends UndoMark {
+  of: WorkKey;
+  /** The chat told this finding, not an earlier one of the card. */
+  told?: boolean;
+  /** What the chat told of it, kept while another finding of the card stands in its place. */
+  answer?: ChatBatchAnswer;
+  /** Its finding was undone or came back. */
+  moved?(): void;
 }
 /** The name the AI would give the map; `step` is there once the user took it. */
 export interface NameOffer extends UndoMark {
@@ -480,6 +504,8 @@ export interface TaskBatch {
   done: number;
   failed: number;
   phase: "running" | "done" | "partial" | "failed";
+  /** It ended, and every finding it brought is undone. */
+  undone?: boolean;
   items: { title: string; status: "done" | "failed" | "running" | "not_run" }[];
 }
 

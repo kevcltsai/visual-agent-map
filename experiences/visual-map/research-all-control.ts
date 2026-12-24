@@ -501,6 +501,8 @@ export class ResearchAllControl {
           integrate: async (id, signal) => {
             const unsure = summaryOwner(this.session.notes.get(id) ?? {}) === "unknown";
             const basePath = pathsNow.get(id);
+            let step: object | undefined;
+            const unwatch = basePath && this.session.history.watchWrites(basePath, entry => (step = entry));
             const outcome = await this.topicIntegration
               .integrateOne(id, signal, referenceGroups, live, {
                 session,
@@ -515,7 +517,8 @@ export class ResearchAllControl {
               .catch((error: unknown) => {
                 noteFailedIds([id]);
                 throw error;
-              });
+              })
+              .finally(() => unwatch && unwatch());
             if (outcome === "written" || outcome === "failed")
               cameOut.set(id, {
                 id,
@@ -524,7 +527,7 @@ export class ResearchAllControl {
               });
             if (outcome === "written") {
               writtenIds.add(id);
-              done.written(mapId, id);
+              done.written(mapId, id, step);
               if (unsure && basePath) done.unsure(mapId, id, basePath);
             } else if (outcome === "failed") noteFailedIds([id]);
             return outcome;

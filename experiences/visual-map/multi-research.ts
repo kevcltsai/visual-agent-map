@@ -16,7 +16,7 @@ import { instructionLanguageOf, t } from "../../i18n";
 import { Notice } from "obsidian";
 import { knowledgeBrief } from "../../core/steps/task/fragments";
 import { ProgressRender } from "./progress-render";
-import { MapSession } from "./session/map-session";
+import { MapSession, type Action } from "./session/map-session";
 import { type MapNode } from "../../map-model";
 import { buildKnowledgeOutline, type PlanNode } from "./subtree-plan";
 import { justDoneOf, type ResearchRest } from "./just-done";
@@ -327,7 +327,7 @@ export class MultiResearch {
         const topics = new Map<string, ChatWorkTopic>();
         const come = (topic: ChatWorkTopic): void => {
           topics.set(topic.id, topic);
-          if (topic.status === "succeeded") done.written(batchMap.id, topic.id);
+          if (topic.status === "succeeded") done.written(batchMap.id, topic.id, topic.step, topic.undone);
           try {
             onTopic?.(topic);
           } catch (error) {
@@ -564,6 +564,11 @@ export class MultiResearch {
                 return "skipped";
               }
               const note = await this.plugin.repo.readNote(child.path, this.session.map ?? undefined);
+              const { history } = this.session;
+              // The undo step of the text this run saved, not of an edit of the user or of a later correction.
+              let step: Action | undefined;
+              let last: Action | undefined;
+              const unwatch = history.watchWrites(child.path, entry => (last = entry));
               let outcome: "written" | undefined;
               let proof: ResearchProofOutcome | undefined;
               try {
@@ -652,7 +657,10 @@ export class MultiResearch {
                     staged: inFlow ? flow!.research(child.id, outputLanguage, presentBrief) : undefined,
                     watch: (flow ?? checks)?.watch(child.id),
                     chartOwner: plan?.chartOwner,
-                    onSaved: saved,
+                    onSaved: () => {
+                      step ??= last;
+                      saved();
+                    },
                     onTextFinal: result => {
                       // Its dependants start now: they need its figures and its outcome.
                       if (planned) {
@@ -672,16 +680,20 @@ export class MultiResearch {
                   error: errorMessage(error)
                 });
                 throw error;
+              } finally {
+                unwatch();
               }
               if (outcome && summaryOwner(note) === "unknown") {
                 web.unsure = (web.unsure ?? 0) + 1;
                 done.unsure(batchMap.id, child.id, child.path);
               }
               session?.settle(child.id, batchSignal.aborted && !outcome ? "stopped" : "written");
+              step ??= last;
               come({
                 id: child.id,
                 title: note.title,
                 status: batchSignal.aborted && !outcome ? "stopped" : "succeeded",
+                ...(step ? { step, ...(history.takenBack(step) ? { undone: true as const } : {}) } : {}),
                 ...(proof ? { proof } : {})
               });
               return outcome;

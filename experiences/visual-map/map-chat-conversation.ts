@@ -679,7 +679,12 @@ export class MapChatConversation {
     }
     if (!this.ports.closed()) {
       // The lines as shown (failures that came in meanwhile merged): the screen, the record and the chain's next round agree.
-      lines = chat.settlePlan(card, "applied", lines, { step: this.ports.replyEntry(), work }) ?? lines;
+      lines =
+        chat.settlePlan(card, "applied", lines, {
+          step: this.ports.replyEntry(),
+          work,
+          record: this.ports.plans().get(card)
+        }) ?? lines;
       this.ports
         .plans()
         .get(card)
@@ -1185,7 +1190,7 @@ export class MapChatConversation {
             if (alive() && chat.isBusy) {
               // Read at once: the next reply's step replaces `chatReplyEntry`.
               const entry = this.ports.replyEntry();
-              const shown = chat.finish(result.reply, lines, { step: entry, work });
+              const shown = chat.finish(result.reply, lines, { step: entry, work, record });
               if (result.comparison) chat.attachComparison(result.comparison, anchor);
               if (result.upgrades) chat.attachUpgrades(result.upgrades, asked.held !== null);
               chat.setReplyBasis(turn, replyBasisOf(request.context.basis));

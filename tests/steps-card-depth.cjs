@@ -129,6 +129,14 @@ test('a merged or integrated card is marked alone, with the step that takes it b
   assert.equal(store.cards('m', nodes, notes).join(), ''); assert.equal(store.stepOf('m'), undefined);
 });
 
+test('an undone research takes the mark of its card along, a redo brings it back; a card that was looked at stays unmarked', () => {
+  const store = new JustDone(plugin()), step = {}, seen = {}; const cards = () => store.cards('m', nodes, notes).join();
+  store.begin('m'); store.written('m', 'a', step); store.written('m', 'b', seen); store.see('m', 'b'); assert.equal(cards(), 'a');
+  store.undone('m', seen); store.redone('m', seen); assert.equal(cards(), 'a');
+  store.undone('m', step); assert.equal(cards(), ''); store.redone('m', step); assert.equal(cards(), 'a'); store.redone('m', {}); assert.equal(cards(), 'a');
+  store.see('m', 'a'); const early = {}; store.written('m', 'a', early, true); assert.equal(cards(), '', 'undone before the card ended'); store.redone('m', early); assert.equal(cards(), 'a');
+});
+
 test('a replaced summary comes first and stays through a new research and a look at the list, until its row is used or all are put away', () => {
   const store = new JustDone(plugin());
   store.failed('m', 'a'); store.backedUp('b.md', 'Backups/b.md'); store.unsure('m', 'b', 'b.md');

@@ -53,6 +53,8 @@ export interface ExpandEachResult {
   added: number;
   failed: { title: string; reason: string }[];
   stopped: boolean;
+  /** The undo step of all the new cards. */
+  step?: Action;
 }
 
 /** Adds subtopics to a card for the map chat, the topic chat and a new card, and starts a chat task behind the usage notice. */
@@ -176,8 +178,13 @@ export class ChatExpander {
       }
       if (generated.length >= EXPAND_NEAR_LIMIT) new Notice(t("ui.expand_near_limit", OUTLINE_NODE_LIMIT));
       // The parent may have been removed while the AI worked; the writer then refuses and says so.
-      await outline.create(proposalOutline(items), options.pushEntry);
-      return { status: "succeeded", titles: items.map(item => item.title) };
+      let step: Action | undefined;
+      await outline.create(proposalOutline(items), entry => {
+        step = entry;
+        if (options.pushEntry) options.pushEntry(entry);
+        else this.host.session().history.push(entry);
+      });
+      return { status: "succeeded", titles: items.map(item => item.title), ...(step ? { step } : {}) };
     } catch (error) {
       if (controller.signal.aborted) return { status: "stopped" };
       new Notice(this.plugin.recordFailure(t("log.ai_split_failed"), error));
@@ -257,6 +264,7 @@ export class ChatExpander {
     );
     collected.collapseSince(start, t("ui.expand_each_label_0", title));
     const entry = collected.undoEntry;
+    let step: Action | undefined;
     if (
       entry &&
       !this.closed &&
@@ -264,11 +272,12 @@ export class ChatExpander {
       this.map?.id === mapId &&
       session.history.mark().epoch === historyMark.epoch
     ) {
-      session.history.pushSolo(entry);
+      session.history.pushSolo((step = entry));
       // The toolbar's undo and redo buttons are repainted with it.
       this.host.render();
     }
     return {
+      ...(step ? { step } : {}),
       targets: targets.length,
       added: outcomes.reduce(
         (sum, { outcome }) => sum + (outcome.status === "succeeded" ? outcome.titles.length : 0),
@@ -310,7 +319,8 @@ export class ChatExpander {
             expandChat.appendLines([
               {
                 status: result.added || !result.failed.length ? "done" : "failed",
-                text: ChatExpander.expandEachLine(title, result)
+                text: ChatExpander.expandEachLine(title, result),
+                work: [done]
               },
               ...result.failed.map(failure => expandFailureLine(failure.title, failure.reason))
             ]);
@@ -321,7 +331,7 @@ export class ChatExpander {
               ? { status: "stopped" }
               : result.failed.length && !result.added && result.failed.length === result.targets
                 ? { status: "failed", reason: result.failed[0]?.reason ?? "" }
-                : { status: "succeeded", titles: [] }
+                : { status: "succeeded", titles: [], ...(result.step ? { step: result.step } : {}) }
           );
         })
       ).then(

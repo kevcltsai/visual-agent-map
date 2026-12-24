@@ -20,13 +20,21 @@ const headingOf = (line: string, level: 3 | 4): string | undefined => {
 };
 
 const HEADINGS = new Set(LOCALES.map(locale => lower(translateNote(locale, "note.searched_pages"))));
-const EXPLAINED = new Set(LOCALES.map(locale => lower(translateNote(locale, "note.searched_pages_explained"))));
+/** Until 2026-12-24 the line said that quick research opens no page. Since the program reads them for pictures it no longer does; notes written before keep it. */
+const EXPLAINED_BEFORE = [
+  "快速研究只搜尋，沒有打開這些網頁，所以分不出哪句話出自哪一頁。要逐項核對，請做「完整研究」。",
+  "快速研究只搜索，没有打开这些网页，所以分不出哪句话出自哪一页。要逐项核对，请做“完整研究”。",
+  "Quick research only searches and did not open these pages, so it cannot tell which sentence comes from which page. To check them one by one, run Full research."
+];
+const EXPLAINED = new Set(
+  [...LOCALES.map(locale => translateNote(locale, "note.searched_pages_explained")), ...EXPLAINED_BEFORE].map(lower)
+);
 /** A list line that holds one link and nothing else. */
 const PAGE_LINE = /^[ \t]*(?:[-*+]|\d+[.)])[ \t]+\[(.*)\]\(<?(https?:\/\/[^\s>]+?)>?\)[ \t]*$/;
 
 /**
- * `detail` without the block {@link listSearchedPages} wrote, and the pages it held. The block says quick research opened no page
- * and points to Full research, so it is taken out before any other run's text is used: `keepLinks` (a full research) leaves the links
+ * `detail` without the block {@link listSearchedPages} wrote, and the pages it held. The block says quick research did not check
+ * the text against them and points to Full research, so it is taken out before any other run's text is used: `keepLinks` (a full research) leaves the links
  * as plain lines of the sources section. Lines someone else wrote into the block stay.
  */
 export function takeSearchedPages(detail: string, keepLinks = false): { detail: string; pages: SearchedPage[] } {
@@ -56,7 +64,7 @@ export function takeSearchedPages(detail: string, keepLinks = false): { detail: 
 }
 
 /**
- * 快速研究 reads search results and opens no page, so the program cannot tell which page holds which sentence (38% of the links it
+ * 快速研究 writes from search results, so the program cannot tell which page holds which sentence (38% of the links it
  * used to put beside a sentence led to a page without that statement). The pages are listed here, by the program, in their own block
  * at the end of the sources section, with one line saying what they are. `detail` holds no such block any more
  * ({@link takeSearchedPages}); a page the note links elsewhere is not listed. A note without a sources section gets one, before its

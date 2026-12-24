@@ -2,8 +2,7 @@
 
 ## [Unreleased]
 
-- The AI chat no longer says after every tree that the cards are written from its own knowledge; the frame of a card shows how far it was checked. Only when it thinks a claim in a new card is probably wrong does it name that one card and the claim, with a button that starts a quick research of it, told what to check.
-- The list "Recently removed" is no longer cut off on its left side when the map is narrow.
+- Reading a card while its research runs: the state no longer runs together ("0/2 steps doneWaiting"), and when an answer takes long, "Send again" stands beside "Stop research". Until now it was only on the card of the map, behind the page.
 - When VAM moves or renames a note, a link written as `[text](<folder/name with spaces.md>)` follows it, and so does one with brackets in the file name. Before, such a link was left pointing at the old place and nothing said so.
 - Research: a right calculation that starts from a range such as "3萬7,616~4萬" is no longer refused, and a web address inside double backticks no longer gets "(source not verified)" put into the code.
 - Export as PNG or SVG no longer starts a line with a comma, a full stop or a closing bracket. A picture you add keeps its name in Chinese and other languages; before, every such letter became "_".
@@ -11,6 +10,8 @@
 - What you type while the AI chat carries on by itself now shows in the conversation. Before, the text left the field and nothing showed that it had been sent.
 - A plan that only adds marks to a picture no longer says that it wants to "delete or rewrite". A translated picture is named after the picture, not after its folders.
 - "Level by level": a research that runs on the card you are reading can be stopped there, beside its state. When several cards find nothing on the web, that is said once and no longer once for each card.
+- The AI chat no longer says after every tree that the cards are written from its own knowledge; the frame of a card shows how far it was checked. Only when it thinks a claim in a new card is probably wrong does it name that one card and the claim, with a button that starts a quick research of it, told what to check.
+- The list "Recently removed" is no longer cut off on its left side when the map is narrow.
 - Picture book: the list of what is left for you to look at shows three at first, so it no longer covers most of the map. One press shows the others, and another folds them again.
 - A research starts from the conclusion a card has instead of writing it anew: what agrees with the findings stays, what does not is changed or removed, and what is new is added. This holds for Quick research, Full research, Research all and Integrate. The note's update log says which sentence changed or went and why, which one stays although nothing was found for it, and when the AI gave no reason. A conclusion you wrote yourself is not touched.
 - Research no longer washes away the examples in a card. An example in the conclusion ("for example …") stays behind the new conclusion unless the AI gives a reason to change or remove it, which the update log shows. When a research updates a card's text, an example it left out is put back too; a whole rewrite still starts the text anew, with a backup.

@@ -541,12 +541,18 @@ export function applyAiProof(
     locked?: readonly string[];
     /** The earlier problems the check said are still there (their ids, the skipped ones as {@link skippedPrior} names them). */
     still?: readonly string[];
+    /** The program marked sentences in the chapter's text with this check: the new text's key (the card's revision rises, as after a fix). */
+    key?: string;
   }
 ): Committed {
   const found = token.step === "proof" ? aiCurrent(data, token) : undefined;
   if (!found) return { state: data, accepted: false };
   const next = clone(data);
   const slot: AiProofState = { ...found, checked: Math.max(found.checked, result.checked), attempts: 0 };
+  if (result.key && result.key !== found.key && token.nodeId !== undefined) {
+    slot.key = result.key;
+    next.revisions[token.nodeId] = cardRevision(next, token.nodeId) + 1;
+  }
   delete slot.pending;
   // A problem the reader skipped stays skipped, and nothing on that sentence goes to the fix by itself: a new problem there is listed.
   const { hits, touches } = skippedAgain([...result.pending, ...result.open], found, result.still ?? []);

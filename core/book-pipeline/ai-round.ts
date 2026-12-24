@@ -25,15 +25,18 @@ export function setAiSlot(next: BookPipelineData, nodeId: string | undefined, st
   else next.aiProof = { ...(next.aiProof ?? {}), [nodeId]: state };
 }
 export const squash = (text: string): string => text.replace(/\s+/g, "");
-/** What an item says about two versions, for the copy of it. An older save's `sources_conflict` had only its reason. */
+/** What an item says about its fix (give two versions, or take the claim out), for the copy of it. An older save's `sources_conflict` had only its reason. */
 export const bothOf = (item: {
   both?: true;
   otherChapter?: number;
+  absent?: true;
   reason?: string;
-}): { both?: true; otherChapter?: number } =>
+}): { both?: true; otherChapter?: number; absent?: true } =>
   item.both || item.reason === "sources_conflict"
     ? { both: true, ...(item.otherChapter ? { otherChapter: item.otherChapter } : {}) }
-    : {};
+    : item.absent
+      ? { absent: true }
+      : {};
 /** An unwritten second version is told as that; a fix that was blocked keeps what blocked it. */
 const openReason = (item: { both?: true }, reason: string): string =>
   item.both && ["not_fixed", "not_fixed_in_time"].includes(reason) ? "sources_conflict" : reason;

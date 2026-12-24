@@ -549,7 +549,7 @@ export function applyAiProof(
   if (!found) return { state: data, accepted: false };
   const next = clone(data);
   const slot: AiProofState = { ...found, checked: Math.max(found.checked, result.checked), attempts: 0 };
-  if (result.key && token.nodeId !== undefined) {
+  if (result.key && result.key !== found.key && token.nodeId !== undefined) {
     slot.key = result.key;
     next.revisions[token.nodeId] = cardRevision(next, token.nodeId) + 1;
   }

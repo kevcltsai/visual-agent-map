@@ -281,6 +281,20 @@ export const fixTargetsOf = (checks: readonly AiCheck[]): AiFixTarget[] =>
       ...(check.both && check.otherChapter ? { otherChapter: check.otherChapter } : {})
     }));
 
+/** The problems no edit can fix, as they stay listed. */
+export const unfixableOf = (
+  checks: readonly AiCheck[]
+): { id: string; chapter?: number; quote: string; problem: string; reason: string }[] =>
+  checks
+    .filter(check => checkState(check) === "unfixable")
+    .map(check => ({
+      id: check.id,
+      ...(check.chapter ? { chapter: check.chapter } : {}),
+      quote: check.quote,
+      problem: check.problem,
+      reason: check.why ?? "unfixable"
+    }));
+
 /** What was left open from the previous round, as the next check is told (never the program's own findings). */
 export interface AiPriorIssue {
   id: string;

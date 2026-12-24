@@ -16,6 +16,8 @@ const saidBefore = (): string[] => LANGUAGES.map(language => translateNote(langu
 const numbersOf = (text: string): string[] =>
   (text.normalize("NFKC").match(/\d(?:[\d,.]*\d)?/g) ?? []).map(number => number.replace(/,/g, ""));
 
+const isUnread = (check: AiCheck): boolean => check.verdict === "unverifiable" && check.why === "source_unreachable";
+
 /** Whether the researched cards state every number of `quote` (at least one): then a page that lacks it is no reason to doubt it. */
 export function heldByCards(quote: string, cards: readonly string[]): boolean {
   const wanted = numbersOf(quote.replace(/\]\([^)]*\)|\[\^?[^\]\s]+\](?!\()/g, "]"));
@@ -45,7 +47,7 @@ export function markUnreadChecks(
   let text = detail;
   const missed: AiCheck[] = [];
   for (const check of checks) {
-    const unread = check.verdict === "unverifiable" && check.why === "source_unreachable";
+    const unread = isUnread(check);
     if (!unread && check.verdict !== "ok") continue;
     const quote = marks.reduce((rest, mark) => (rest.endsWith(mark) ? rest.slice(0, -mark.length) : rest), check.quote);
     const at = text.indexOf(quote);
@@ -69,4 +71,24 @@ export function markUnreadChecks(
     }
   }
   return { text, missed };
+}
+
+/**
+ * What becomes of the sentences whose page could not be opened: `text` is the chapter with its notes, when that changes it, and `open`
+ * lists the ones that could not take a note (`mayWrite` false: the chapter is the reader's own text). A chapter that lists no source
+ * (`listed` false) has no page that could have been opened: nothing is marked.
+ */
+export function settleUnread(
+  detail: string,
+  checks: readonly AiCheck[],
+  chapter: { listed: boolean; mayWrite: boolean; language: ContentLanguage }
+): { text?: string; open: { id: string; quote: string; problem: string; reason: string }[] } {
+  if (!chapter.listed) return { open: [] };
+  const marked = chapter.mayWrite
+    ? markUnreadChecks(detail, checks, chapter.language)
+    : { text: detail, missed: checks.filter(isUnread) };
+  return {
+    ...(marked.text === detail ? {} : { text: marked.text }),
+    open: marked.missed.map(({ id, quote, problem }) => ({ id, quote, problem, reason: "source_unreachable" }))
+  };
 }

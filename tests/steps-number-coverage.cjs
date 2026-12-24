@@ -69,6 +69,19 @@ test('a sentence that cites an unread page gets the mark once; read pages, table
   assert.equal(markUnreadSources(note(['月租 3,200 元[^1]。']), pageOf, 'zh-TW').marked, 0);
 });
 
+// The first full research with PR 805 in it said "too long" after six sentences in a row (2026-12-24).
+test('one unread page is named once per section; a sentence with a number always says it; an older wording goes', () => {
+  const long = { tooLong: () => true };
+  const lines = ['### 一', '人未必完全理性[^2]。因此要改用別的觀念[^2]。', '- 找到夠好的就停[^2]。', '- 約 40% 的人這樣做[^2]。', '- 讀過的那一頁[^1]。', '#### 小段', '同一頁[^2]。', '### 二', '也有爭議[^2]。'];
+  const mark = '（這頁太長，沒有核對）';
+  const out = markUnreadSources(note(lines), pageOf, 'zh-TW', long).text;
+  assert.ok(out.startsWith(note(['### 一', `人未必完全理性[^2]。${mark}因此要改用別的觀念[^2]。`, '- 找到夠好的就停[^2]。', `- 約 40% 的人這樣做[^2]。${mark}`, '- 讀過的那一頁[^1]。', '#### 小段', '同一頁[^2]。', '### 二', `也有爭議[^2]。${mark}`]).slice(0, 60)), out);
+  assert.equal(out.split(mark).length - 1, 3);
+  assert.equal(markUnreadSources(out, pageOf, 'zh-TW', long).text, out, 'again: nothing changes');
+  const before = note(lines.map(line => line.replaceAll('[^2]。', '[^2]。（這頁太長，沒有讀）')));
+  assert.equal(markUnreadSources(before, pageOf, 'zh-TW', long).text, out);
+});
+
 test('a picture or an address with a query is no sentence of the note: its digits are never counted', () => {
   const lines = ['![圖](https://img.example.tw/a.webp?w=600&output=webp)', '詳見 https://x.example.tw/p?id=9731&page=4。'];
   const out = dropUncovered(note(lines), [], pageOf);

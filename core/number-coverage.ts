@@ -372,10 +372,14 @@ export function dropUncovered(
   return { text: out.join("\n"), removed: dropped.length, dropped };
 }
 
+/** Earlier wordings of the marks, in notes already written. */
+const OLD_MARKS = ["（這頁太長，沒有讀）", "（这页太长，没有读）", "(this page was too long to read)"];
+
 /**
  * `text` with a plain mark after each sentence that cites a page the program could not read ("（這個來源沒讀到）"), so a reader sees which
- * sentence stands on a source nobody read. Program only (no model call). A sentence already marked, a table row, a heading, code and a
- * footnote definition are left alone; with `only`, just the sentences found in that text.
+ * sentence stands on a source nobody read. Said once per section for the same source; a sentence that states a number always says it,
+ * since that is what a reader would look up. Program only (no model call). A sentence already marked, a table row, a heading, code and
+ * a footnote definition are left alone; with `only`, just the sentences found in that text.
  */
 export function markUnreadSources(
   text: string,
@@ -392,17 +396,27 @@ export function markUnreadSources(
     urls.filter(url => !pageOf(url)).every(url => options.tooLong?.(url)) ? long : unread;
   const onlyText = options.only?.normalize("NFKC").replace(CITE, "").replace(/\s+/g, "");
   let marked = 0;
+  /** The unread pages this section (with its #### parts) has already named. */
+  let named = new Set<string>();
+  const isDue = (sentence: string, urls: readonly string[]): boolean => {
+    const missing = urls.filter(url => !pageOf(url)).map(webUrlKey);
+    if (!missing.length) return false;
+    const isNew = missing.some(key => !named.has(key));
+    for (const key of missing) named.add(key);
+    return isNew || /\d/.test(sentence.normalize("NFKC").replace(CITE, ""));
+  };
   const out = lines.map((line, at) => {
+    if (!code[at] && /^\s*#{1,3}\s/.test(line)) named = new Set();
     if (code[at] || DEFINITION.test(line) || /^\s*#{1,6}\s/.test(line) || MEDIA_LINE.test(line)) return line;
     // A mark written before is taken off and put back, so a second pass changes nothing.
-    const bare = line.split(unread).join("").split(long).join("");
+    const bare = [unread, long, ...OLD_MARKS].reduce((rest, mark) => rest.split(mark).join(""), line);
     if (/^[\s>]*\|/.test(line)) {
       if (onlyText && !onlyText.includes(bare.normalize("NFKC").replace(/\s+/g, "").replace(CITE, ""))) return line;
       // In a table the cell that names the source says it.
       const row = bare
         .split(/(?<!\\)\|/)
         .map(cell =>
-          citedBy(cell, byLabel).some(url => !pageOf(url))
+          isDue(cell, citedBy(cell, byLabel))
             ? `${cell.trimEnd()}${markOf(citedBy(cell, byLabel))}${/\s$/.test(cell) ? " " : ""}`
             : cell
         )
@@ -414,13 +428,14 @@ export function markUnreadSources(
     let added = 0;
     const next = linkSafeSentences(bare.slice(prefix.length)).map(sentence => {
       const urls = citedBy(sentence, byLabel);
-      if (!urls.length || !urls.some(url => !pageOf(url))) return sentence;
       if (onlyText && !onlyText.includes(sentence.normalize("NFKC").replace(/\s+/g, "").replace(CITE, "")))
         return sentence;
+      if (!isDue(sentence, urls)) return sentence;
       added += 1;
       return `${sentence.replace(/\s+$/, "")}${markOf(urls)}${/\s$/.test(sentence) ? " " : ""}`;
     });
-    if (!added) return line;
+    // The section has said it already: the mark of an earlier run goes. Any other line is left as it is.
+    if (!added) return !onlyText && citedBy(bare, byLabel).some(url => !pageOf(url)) ? bare : line;
     const result = prefix + next.join("");
     if (result !== line) marked += added;
     return result;

@@ -214,7 +214,11 @@ export class WholeMeasure {
       const columns = noWider(flowColumns(width, this.of(root).parts.length > 0, size, small), widest);
       const card = looseWidth(columns);
       const names = columns.stacked ? card - 12 : columns.names;
-      return { ...looseLayout(root, columns, this.measure(tree, card, null, names, { across: 1 }, lines)), zoom, lines };
+      return {
+        ...looseLayout(root, columns, this.measure(tree, card, null, names, { across: 1 }, lines)),
+        zoom,
+        lines
+      };
     }
     const names = tree.kids(root).some(id => tree.kids(id).length || this.of(id).parts.length);
     const columns = flowColumns(width, names, size, small);

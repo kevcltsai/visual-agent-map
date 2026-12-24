@@ -26,7 +26,8 @@ export interface MapDiskSyncHost {
   /** After cards are refreshed in place: the edges (when a card was) and the header's "researched x / y" follow. */
   followCards(drawn: boolean): void;
   render(): void;
-  refreshCard(node: MapNode, redraw: boolean, measure: boolean): void;
+  /** Shows the notes of these cards on them, and fits the cards once at the end. */
+  refreshEach(nodes: readonly MapNode[]): void;
   /** A run holds the card, or it waits for one: what is drawn on it (its mark, the text coming in) is the run's. */
   running(node: MapNode): boolean;
   /** A hidden tab is drawn when it is shown, not now. */
@@ -80,9 +81,6 @@ export class MapDiskSync {
   }
   private render(): void {
     this.host.render();
-  }
-  private refreshCard(node: MapNode, redraw: boolean, measure: boolean): void {
-    this.host.refreshCard(node, redraw, measure);
   }
   private get app(): VisualAgentMapPlugin["app"] {
     return this.host.plugin().repo.app;
@@ -212,10 +210,7 @@ export class MapDiskSync {
   /** Shows the notes of `nodes` (default: all) on the cards already drawn, without replacing any element (a field being typed in stays). */
   refreshCards(nodes: readonly MapNode[] = this.map?.nodes ?? []): void {
     // Cards are refreshed without redrawing the edges each time (a redraw reads every card's layout); once at the end.
-    if (nodes.length)
-      this.cardMarks.withPaintMarks(() => {
-        for (const node of nodes) this.refreshCard(node, false, false);
-      });
+    if (nodes.length) this.cardMarks.withPaintMarks(() => this.host.refreshEach(nodes));
     // Also with no card to refresh: a run that ended changes the header's count of running ones.
     this.host.followCards(nodes.length > 0);
   }

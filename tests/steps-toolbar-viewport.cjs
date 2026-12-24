@@ -1181,7 +1181,7 @@ test('card tool rows: stay clickable below 60% zoom, and with several cards sele
 
 test('card tool rows: a full repaint keeps the several-selected class on the new viewport', () => {
   const src = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
-  const made = src.indexOf('this.mapCanvas.viewportEl = canvas.createDiv("vam-viewport");');
+  const made = src.indexOf('this.mapCanvas.viewportEl = this.levels.mark(canvas.createDiv("vam-viewport"));');
   assert.ok(made > 0, 'render makes the viewport');
   const next = src.slice(made, src.indexOf('const overlay = canvas.createDiv', made));
   assert.match(next, /this\.cardToolbar\.syncToolsVisibility\(\);/, 'the new viewport gets is-multi-selected before cards show');

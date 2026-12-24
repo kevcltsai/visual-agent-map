@@ -1668,7 +1668,8 @@ export class VisualAgentMapView extends ItemView {
         this.suggested.list.sync();
       },
       render: () => this.render(),
-      refreshCard: (node, redraw, measure) => this.refreshCard(node, redraw, measure),
+      refreshEach: nodes =>
+        this.cardPaintPass.fitTogether(() => nodes.forEach(node => this.refreshCard(node, false, false))),
       running: node => this.cardRuns.holds(node, "paint") || this.researchPaint.isResearchQueued(node),
       renderLater: () => (this.renderWhenShown = true)
     }));
@@ -2985,8 +2986,8 @@ export class VisualAgentMapView extends ItemView {
     else this.headerBar.renderMapTools(tools);
     const workspace = this.contentEl.createDiv("vam-workspace");
     // The workspace is a row: the chat window (put in first by mountMapChat) and the canvas.
-    const canvas = workspace.createDiv("vam-canvas");
-    this.mapCanvas.viewportEl = canvas.createDiv("vam-viewport");
+    const canvas = this.canvasChrome.startClear(workspace.createDiv("vam-canvas"));
+    this.mapCanvas.viewportEl = this.levels.mark(canvas.createDiv("vam-viewport"));
     if (this.selection.state.multiSelectMode) this.mapCanvas.viewportEl.addClass("is-selecting");
     // A full repaint makes a new viewport, so it takes the several-selected class again (else every selected card shows its row).
     this.cardToolbar.syncToolsVisibility();
@@ -3063,6 +3064,7 @@ export class VisualAgentMapView extends ItemView {
     this.selection.resetTabStop(shown.map(node => ({ id: node.id, parentId: node.parentId ?? null })));
     this.cardPaintPass.drawCards(cut => {
       for (const node of shown) this.renderNode(node, cut);
+      this.levels.hideCards();
     });
     this.canvasImageLayer.renderCanvasItems();
     this.topicRemoval.paintRemovedBranch();
@@ -3406,9 +3408,7 @@ export class VisualAgentMapView extends ItemView {
     if (shownNode.height && !typingSummary && !rootBox) this.cardFit.ensureClipParts(card);
     // During a paint every card is built first and measured afterwards: measuring each card as it is added would make the
     // browser lay out the whole stage once per card.
-    const shapeKind = this.cardContext.topicKindOf(node.id);
-    if (this.cardPaintPass.pendingCardFits) this.cardPaintPass.pendingCardFits.push([card, shapeKind]);
-    else this.cardFit.fitKindShape(card, shapeKind);
+    this.cardPaintPass.fitCard(card, this.cardContext.topicKindOf(node.id));
   }
   /** Removes the hover preview at once, so it does not sit over a handle drag. */
   private dropHoverCard(): void {
@@ -3508,7 +3508,7 @@ export class VisualAgentMapView extends ItemView {
     this.cardMarks.paintCardStyle(card, note);
     if (header) this.aiLockControl.paintAiLock(card, header, node);
     // A new title or summary changes the text's height, and the shape's padding follows it.
-    this.cardFit.fitKindShape(card, this.cardContext.topicKindOf(node.id));
+    this.cardPaintPass.fitCard(card, this.cardContext.topicKindOf(node.id));
     if (redrawEdges) this.edgeLayer.drawEdges();
   }
   /** Where an outside folder is judged from: this vault's real location (absent on a vault the plugin cannot locate). */

@@ -694,6 +694,45 @@ test('first look: a map opened zoomed out (under 60%) has no cards covering each
   assert.equal(h.view.history.past.length, writes, 'back at normal zoom nothing more is written');
 });
 
+// A card with a picture: until the picture is there its frame is 96 px high. `sizes`: card name -> [text height, picture height or null while it loads, long summary].
+const picturedHarness = async (rows, sizes) => {
+  const h = await openingHarness(rows, new Set());
+  const nameOf = id => h.view.notes.get(id)?.title, of = id => sizes[nameOf(id)];
+  const heightOf = id => (of(id) ? of(id)[0] + (of(id)[1] ?? 96) : 100);
+  h.view.mapLayout.cardHeightOf = heightOf;
+  const ownerDocument = { defaultView: { getComputedStyle: () => ({ lineHeight: '20px' }) } };
+  h.view.mapCanvas.cardEls = new Map(h.view.map.nodes.map(n => [n.id, { isConnected: false, style: {}, dataset: { nodeId: n.id }, get offsetHeight() { return heightOf(n.id); }, querySelector: sel => (sel === '.vam-card-summary-input' ? null : sel === '.vam-card-cover' ? (of(n.id) ? { offsetHeight: of(n.id)[1] ?? 96 } : null) : { ownerDocument, offsetHeight: of(n.id)?.[2] ? 140 : 40 }) }]));
+  const asked = [], layer = h.view.cardCoverLayer;
+  layer.unsized = card => !!of(card.dataset.nodeId) && of(card.dataset.nodeId)[1] === null;
+  layer.loadNow = cards => cards.forEach(card => asked.push(nameOf(card.dataset.nodeId)));
+  const wait = async () => { for (let i = 0; i < 12; i++) { await h.settled(); await new Promise(resolve => setTimeout(resolve, 2)); } };
+  h.arrive = async (name, height) => { sizes[name][1] = height; const id = h.named(name).id, card = h.view.mapCanvas.cardEls.get(id); h.view.mapLayout.heightsSeen.set(id, card.offsetHeight); h.view.cardFit.settleCardHeights([card], new Map([[id, card]])); await wait(); };
+  return { h, asked };
+};
+test('first look: a long summary whose picture is still loading gets its picture at once and makes room when it arrives, with no undo step; a second opening moves nothing', async () => {
+  // Without the picture a (260 + 96) leaves b alone; with it (260 + 300) it covers b by 60. c stands clear.
+  const sizes = { a: [260, null, true], d: [100, null, false] };
+  const { h, asked } = await picturedHarness([['a', 'r', 380, 0], ['b', 'r', 380, 500], ['c', 'r', 380, 2000], ['d', 'r', 380, 3000], ['e', 'r', 380, 3250]], sizes);
+  await h.open();
+  assert.deepEqual(asked, ['a'], 'only the card that needs its picture now; the others load when they are scrolled to');
+  assert.equal(h.named('b').y, 500);
+  await h.arrive('a', 300);
+  assert.deepEqual(['b', 'c', 'd', 'e'].map(name => h.named(name).y), [584, 2000, 3000, 3250]);
+  assert.equal(h.view.history.canUndo, false);
+  await h.arrive('d', 300);
+  assert.equal(h.named('e').y, 3250, 'a card the user put over another, short summary: stays');
+  const before = places(h);
+  h.view.mapLayout.heightsSeenMap = null; h.view.mapLayout.heightsSeen = new Map();
+  await h.open();
+  assert.deepEqual(movedFrom(h, before), [], 'second opening');
+});
+test('first look: a card placed under one whose picture was not there yet makes room, also when the whole-px heights are 1 px apart', async () => {
+  for (const off of [0, -1, 1]) {
+    const { h, asked } = await picturedHarness([['a', 'r', 380, 0], ['b', 'r', 380, 100 + 96 + 24 + off]], { a: [100, null, false] });
+    await h.open(); await h.arrive('a', 300);
+    assert.deepEqual([asked, h.named('b').y], [['a'], 424], `off by ${off}`);
+  }
+});
 test('a card that grew while zoomed out (a research ended) pushes the next card when the zoom returns to normal', async () => {
   const tall = new Set();
   const h = await openingHarness([['a', 'r', 380, 0], ['b', 'r', 380, 124]], tall);

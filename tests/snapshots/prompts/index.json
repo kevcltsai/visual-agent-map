@@ -1981,6 +1981,21 @@
       "language": "zh-CN",
       "schema": true
     },
+    "service.task-near-cards.en": {
+      "builder": "AiTaskService instructions: mode task, web research after a look-up, with what the cards next to this one say",
+      "language": "en",
+      "schema": true
+    },
+    "service.task-near-cards.zh": {
+      "builder": "AiTaskService instructions: mode task, web research after a look-up, with what the cards next to this one say",
+      "language": "zh-TW",
+      "schema": true
+    },
+    "service.task-near-cards.zh-CN": {
+      "builder": "AiTaskService instructions: mode task, web research after a look-up, with what the cards next to this one say",
+      "language": "zh-CN",
+      "schema": true
+    },
     "service.task-note-preview.en": {
       "builder": "AiTaskService instructions: mode task with the notePreview opt-in (optional preview field)",
       "language": "en",

@@ -1,6 +1,6 @@
+import type { ChatTurns } from "./chat-turns";
 import { type MapSession } from "./session/map-session";
 import { type MapChatPanel } from "./map-chat";
-import { type MapChatConversation } from "./map-chat-conversation";
 import { type CardMenu } from "./card-menu";
 import { type MapDocument } from "../../map-model";
 import { t } from "../../i18n";
@@ -14,7 +14,7 @@ export interface EmptyMapHost {
   closed(): boolean;
   plugin(): VisualAgentMapPlugin;
   chat(): MapChatPanel | null;
-  mapChatConversation(): MapChatConversation;
+  chatTurns(): Pick<ChatTurns, "applying" | "growing" | "onGrowing">;
   cardMenu(): CardMenu;
 }
 
@@ -33,8 +33,8 @@ export class EmptyMap {
   private get chat(): MapChatPanel | null {
     return this.host.chat();
   }
-  private get mapChatConversation(): MapChatConversation {
-    return this.host.mapChatConversation();
+  private get chatTurns(): ReturnType<EmptyMapHost["chatTurns"]> {
+    return this.host.chatTurns();
   }
   private get cardMenu(): CardMenu {
     return this.host.cardMenu();
@@ -60,7 +60,7 @@ export class EmptyMap {
   });
   /** Draws the cards written so far; the hint steps aside once there is one. */
   private paintGrowing(box: HTMLElement, building: boolean): void {
-    const cards = building ? this.mapChatConversation.growing : null;
+    const cards = building ? this.chatTurns.growing : null;
     const viewport = box.parentElement;
     if (!cards || !viewport) this.growing.clear();
     box.toggleClass("is-growing", !!cards && !!viewport && this.growing.show(viewport, cards));
@@ -79,7 +79,7 @@ export class EmptyMap {
         this.plugin.usageNoticePending?.(this.plugin.currentModelChoice().model))
     )
       return "consent";
-    if (chat.isBusy || this.mapChatConversation.applying) return "building";
+    if (chat.isBusy || this.chatTurns.applying) return "building";
     return chat.pendingPlan() ? "plan" : "idle";
   }
   fillEmptyMap(box: HTMLElement): void {
@@ -88,7 +88,7 @@ export class EmptyMap {
     box.toggleClass("is-building", state === "building");
     box.toggleClass("is-waiting", state === "plan" || state === "consent");
     box.toggleClass("is-add-first", state === "idle");
-    this.mapChatConversation.onGrowing = () => {
+    this.chatTurns.onGrowing = () => {
       const current = this.emptyMapEl;
       if (current && !this.closed && this.map && !this.map.nodes.length)
         this.paintGrowing(current, this.emptyCanvasState() === "building");

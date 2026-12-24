@@ -97,7 +97,6 @@ import { BookBar } from "./book-bar";
 import { BookStructurePanel } from "./book-structure-panel";
 import { CardRuns } from "./card-runs";
 import { type MergeTask } from "./merge-drafts";
-import { type TransactionEntry } from "./map-transaction";
 import { TopicSelection } from "./topic-selection";
 import { RelationEditor, type RelationEditorPorts } from "./relation-editor";
 import { backgroundResultNotice } from "../../ui/background-run";
@@ -512,7 +511,7 @@ export class VisualAgentMapView extends ItemView {
       cross: {
         locate: card => void this.locateCrossMapCard(card),
         cite: card => this.chatMapLinks.citeCrossMapCard(card),
-        toChat: card => this.chatTurns.request.addCrossMapCardToChat(card)
+        toChat: card => this.chatTurns.addCrossMapCard(card)
       }
     }));
   }
@@ -575,17 +574,14 @@ export class VisualAgentMapView extends ItemView {
    * {@link MapQueue.dropMapBackground}, abortMapChat and the map-change branch of the chat mount).
    */
   hasRunningWork(): boolean {
-    if (this.chatTurns.conversation.controller || this.chatTurns.conversation.applying) return true;
-    // The chat's preparing stage (before its controller exists) is stopped by a map change too.
-    if (this.chat?.isBusy || this.chatTurns.conversation.prepAbandon) return true;
-    return this.hasRunningWorkBesideChatTurn();
+    return this.chatTurns.busy || this.hasRunningWorkBesideChatTurn();
   }
   /**
    * {@link hasRunningWork} without the chat turn itself: inside its own turn the chat always counts as running, so a chat
    * open_map asks this to know whether switching would stop anything else.
    */
   private hasRunningWorkBesideChatTurn(): boolean {
-    if (this.chatTurns.imageFinder.isRunning()) return true;
+    if (this.chatTurns.searchesPictures) return true;
     if (this.plugin.topicRuns.synthesis.anyRunning(this)) return true;
     if (this.cardRuns.hasStarting() || this.mergeFlow.mergeDrafts.isRunning()) return true;
     if (this.outlineAi.task) return true;
@@ -671,7 +667,7 @@ export class VisualAgentMapView extends ItemView {
           this.knowledgeRefLayer.invalidateKnowledgeRefs(file.path);
           this.bookBar.onBookNoteModified(file.path);
           // A target card of the waiting chat plan: Apply greys now (E3-z).
-          this.chatTurns.conversation.noteModified(file.path);
+          this.chatTurns.noteModified(file.path);
         })
       );
     }
@@ -740,7 +736,7 @@ export class VisualAgentMapView extends ItemView {
   }
   /** True while this view has AI work going, also between two calls of it. */
   aiWorking(): boolean {
-    const phase = this.chatTurns.chain.current?.state.phase;
+    const phase = this.chatTurns.round?.state.phase;
     const runs = [this.researchAllRuns, this.treeProof.proofRuns];
     return phase === "round" || phase === "waiting" || this.hasRunningWork() || runs.some(run => run.anyRunning);
   }
@@ -870,7 +866,6 @@ export class VisualAgentMapView extends ItemView {
     this.chapterReview.drop();
     this.levels.stop();
     this.relatedJumps.close();
-    this.chatTurns.state.chatSourceCache = null;
     this.mapDiskSync.unsyncedPaths = null;
     this.topicChatWindows.closeTopicChatWindow();
     this.cardStyle.styleOpen?.pop.close();
@@ -916,10 +911,8 @@ export class VisualAgentMapView extends ItemView {
     this.plugin.releaseOutline(this);
     // The conversation is memory-only (DATA_CONTRACTS): tell the user before it is dropped, unless it was saved as a note
     // or the conversation record has it (switch on, file written, no failed write).
-    if (this.chat?.hasUnsavedTurns && !this.chatTurns.records.saved()) new Notice(t("ui.map_chat_unsaved_on_close"));
-    this.chatTurns.records.end("aborted", { reason: "view_closed" });
-    this.chatTurns.records.close();
-    this.chatTurns.control.abortMapChat();
+    if (this.chat?.hasUnsavedTurns && !this.chatTurns.saved()) new Notice(t("ui.map_chat_unsaved_on_close"));
+    this.chatTurns.close();
     this.chat?.dispose();
     this.mapSourcesControl?.dispose();
     this.plugin.topicRuns.synthesis.dropSyntheses(this);
@@ -1012,7 +1005,7 @@ export class VisualAgentMapView extends ItemView {
       followDone: id => this.researchPaint.followDone(id),
       noteStyles: () => this.cardContext.noteStyles,
       cardContext: () => this.cardContext,
-      chatUndo: () => this.chatTurns.undo
+      chatTurns: () => this.chatTurns
     }));
   }
   private noteLoadingState?: NoteLoading;
@@ -1352,7 +1345,7 @@ export class VisualAgentMapView extends ItemView {
       closed: () => this.closed,
       plugin: () => this.plugin,
       chat: () => this.chat,
-      mapChatConversation: () => this.chatTurns.conversation,
+      chatTurns: () => this.chatTurns,
       cardMenu: () => this.cardMenu
     }));
   }
@@ -1523,8 +1516,7 @@ export class VisualAgentMapView extends ItemView {
       mapCamera: () => this.mapCamera,
       mapCanvas: () => this.mapCanvas,
       chat: () => this.chat,
-      mapChatConversation: () => this.chatTurns.conversation,
-      chatReplyLoop: () => this.chatTurns.replyLoop,
+      chatTurns: () => this.chatTurns,
       summaries: () => this.summaries,
       render: () => this.render()
     }));
@@ -2109,7 +2101,7 @@ export class VisualAgentMapView extends ItemView {
   private get planPreview(): PlanPreview {
     return (this.planPreviewState ??= new PlanPreview({
       session: this.session,
-      planToken: () => this.chatTurns.conversation.planToken,
+      planToken: () => this.chatTurns.planToken,
       levels: () => this.levels,
       stage: () => this.mapCanvas.stageEl,
       cardEls: () => this.mapCanvas.cardEls,
@@ -3296,11 +3288,10 @@ export class VisualAgentMapView extends ItemView {
       app: () => this.app,
       session: () => this.session,
       plugin: () => this.plugin,
-      chatRequest: () => this.chatTurns.request,
+      chatParts: () => this.chatTurns.forCardChat(),
       cardContext: () => this.cardContext,
       cardRuns: () => this.cardRuns,
       runAvailability: () => this.runAvailability,
-      chatExpander: () => this.chatTurns.expander,
       closed: () => this.closed,
       mapLayout: () => this.mapLayout,
       topicChatWork: () => this.topicChatWork,
@@ -3416,7 +3407,7 @@ export class VisualAgentMapView extends ItemView {
       researchRun: () => this.researchRun,
       treeAlignment: () => this.treeAlignment,
       noteRecord: () => this.noteRecord,
-      cardsResearched: (...args) => this.chatTurns.research.cardsResearched(...args),
+      cardsResearched: (...args) => this.chatTurns.cardsResearched(...args),
       render: step => this.render(step),
       closed: () => this.closed
     }));
@@ -3451,7 +3442,7 @@ export class VisualAgentMapView extends ItemView {
       cardContext: () => this.cardContext,
       cardRuns: () => this.cardRuns,
       runAvailability: () => this.runAvailability,
-      chatExpander: () => this.chatTurns.expander,
+      chatParts: () => this.chatTurns.forCardChat(),
       closed: () => this.closed,
       backgroundHooks: (key, node) => this.backgroundHooks(key, node),
       startSynthesis: (...args) => this.synthesisDialog.startSynthesis(...args),
@@ -3478,8 +3469,7 @@ export class VisualAgentMapView extends ItemView {
       presentation: () => !!this.presentationSession.presentation,
       contentEl: () => this.contentEl,
       chat: () => this.chat,
-      chatChainRunner: () => this.chatTurns.chain,
-      mapChatConversation: () => this.chatTurns.conversation,
+      chatTurns: () => this.chatTurns,
       uiParts: () => this.uiParts,
       hoverPreview: () => this.hoverPreview
     }));
@@ -3495,9 +3485,9 @@ export class VisualAgentMapView extends ItemView {
       unregisterTask: key => this.plugin.activeTasks?.delete(key),
       requestChat: (...a) => this.plugin.mapChat.chat(...a),
       buildRequest: (e, n, no, m, s) => this.topicChatRequest.buildTopicChatRequest(e, n, no, m, s),
-      applyActions: (...a) => this.chatTurns.replyLoop.applyMapChatActions(...a),
+      applyActions: (...a) => this.chatTurns.apply(...a),
       runAction: (...a) => this.topicChatRequest.runTopicChatAction(...a),
-      errorText: e => this.chatTurns.control.chatErrorText(e),
+      errorText: e => this.chatTurns.forCardChat().errorText(e),
       notice: t => void new Notice(t),
       researchBasis: () => this.runAvailability.researchCallBasis(),
       window: e => this.topicChatRequest.windowFor(e),
@@ -3671,7 +3661,7 @@ export class VisualAgentMapView extends ItemView {
       app: () => this.app,
       chapterReview: () => this.chapterReview,
       chapterRewrite: () => this.chapterRewrite,
-      chatLog: () => this.chatTurns.records,
+      chatTurns: () => this.chatTurns,
       researchStageClock: () => this.researchStageClock,
       bookStructurePanel: () => this.bookStructurePanel,
       closed: () => this.closed,
@@ -3768,33 +3758,7 @@ export class VisualAgentMapView extends ItemView {
       this.chat = new MapChatPanel(this.chatHost());
       this.chat.restoreOpen(normalizeMapChatOpen(this.plugin.settings.mapChatOpen));
     }
-    if (this.chatTurns.mapSwitch.mapId !== this.map.id) {
-      // The picture the chat was about belongs to the map it was on.
-      this.chatPicture.clearChatImage();
-      this.planPreview.clear();
-      if (this.chatTurns.mapSwitch.carrying) {
-        // The conversation opened this map itself (create_map, open_map): it goes along and its running turn goes on.
-        this.chatTurns.mapSwitch.mapId = this.map.id;
-      } else {
-        // Another map opened some other way: the conversation belongs to the one it was about.
-        this.chatTurns.records.end("aborted", { reason: "map_switch" });
-        this.chatTurns.control.abortMapChat();
-        this.chatTurns.conversation.planToken++;
-        this.planPreview.clear();
-        // The first map of the view has no conversation to leave: a switch turned on before the window was built stays on.
-        const keepAutoApply = this.chatTurns.mapSwitch.mapId === "" && this.chatTurns.state.chatAutoApply;
-        this.chat.reset();
-        this.chatTurns.state.resetChatResearch();
-        if (keepAutoApply) {
-          this.chatTurns.state.chatAutoApply = true;
-          this.chat.refreshAutoApply();
-        }
-        this.chatTurns.mapSwitch.mapId = this.map.id;
-        this.chatTurns.records.start();
-      }
-    }
-    // The map's folder may have been renamed or moved: a record not written yet goes where the map is now.
-    this.chatTurns.records.session?.writer?.setTarget(this.chatTurns.records.target());
+    this.chatTurns.showMap(this.map.id);
     this.chatWindow.syncChatNarrow();
     this.chatWindow.placeChatPanel();
     // A press on the canvas puts a window that was laid over it back to the edge.
@@ -3821,36 +3785,27 @@ export class VisualAgentMapView extends ItemView {
     this.chat?.toggleFromCommand();
   }
   private chatHost(): MapChatHost {
+    const turns = this.chatTurns.forPanel();
     return {
+      ...turns,
       ...openingScreenHost(this.plugin, () => this.chat, this.mapFiles),
       startBook: prefill => void this.startBookPipelineFromUi(prefill ? { prefill } : {}),
       hasChapters: () => !!this.map?.nodes.some(node => node.parentId),
-      sendUpgrade: text => {
-        const chat = this.chat;
-        if (!chat || chat.isBusy || this.chatTurns.conversation.applying || this.closed) return;
-        this.chatTurns.state.aiTargets = null;
-        void this.chatTurns.control.sendMapChat({ text, chips: [], selectedIds: [] });
-      },
+      sendUpgrade: text => this.chatTurns.sendPlain(text),
       ...this.chatMapLinks.titleHost(this.treeProof.levels),
       bookReady: () => bookReadiness(this.map),
       comparisonSaveBlock: (comparison, anchor) => this.comparisons.block(comparison, anchor),
       saveComparison: (comparison, anchor) => this.comparisons.save(comparison, anchor),
-      selectedIds: () => this.chatTurns.control.chatSelectionIds(),
       deselectTopic: id =>
         this.selectionState.applySelectionChange(this.selection.deselect(id), { keepChatImage: true }),
-      prewarm: () => this.chatTurns.control.prewarmMapChat(),
-      send: () => this.topicChatWindows.cardAi.send() || this.chatTurns.control.sendNewMapChat(),
-      stop: () => this.topicChatWindows.cardAi.stop() || this.chatTurns.conversation.stopMapChat(),
-      steer: () => this.topicChatWindows.cardAi.steer() || this.chatTurns.conversation.steerMapChat(),
+      send: () => this.topicChatWindows.cardAi.send() || turns.send(),
+      stop: () => this.topicChatWindows.cardAi.stop() || turns.stop(),
+      steer: () => this.topicChatWindows.cardAi.steer() || turns.steer(),
       cardHistory: id => this.topicChatRequest.pastTurns(id),
       models: modelMenuSource(this.plugin),
-      runningModel: () => this.chatTurns.chain.current?.choice ?? null,
-      retry: origin => void this.chatTurns.control.sendMapChat(origin),
       ...(this.plugin.feedback?.available
         ? { reportProblem: message => this.plugin.feedback.report(message.technical ?? message.text) }
         : {}),
-      resumeChain: message => this.chatTurns.chain.resumeChatChain(message),
-      ...this.chatTurns.research.batchActions(),
       planReview: () => reviewRun(this.map) !== undefined || replanRun(this.map) !== undefined,
       resolveLink: link => {
         const file = this.app.metadataCache.getFirstLinkpathDest(
@@ -3871,16 +3826,12 @@ export class VisualAgentMapView extends ItemView {
       image: () => this.chatPicture.chatImage(),
       imageNotice: () => this.chatPicture.chatImageNotice(),
       watchImage: changed => this.chatPicture.watchChatImage(changed),
-      imageMode: () => this.chatTurns.control.chatImageMode(),
       setImageMode: mode => {
         if (this.plugin.settings.mapChatImageMode === mode) return;
         this.plugin.settings.mapChatImageMode = mode;
         void this.plugin.saveSettings();
       },
       researchSwitches: () => this.researchBar.switchItems(),
-      improvePrompt: (draft, signal) => this.chatTurns.control.improveChatPrompt(draft, signal),
-      replyUndoState: token => this.chatTurns.undo.chatReplyUndoState(token as TransactionEntry),
-      undoReply: token => this.chatTurns.undo.undoChatReply(token as TransactionEntry),
       setWidth: (width, commit) => {
         if (!commit) return;
         this.plugin.settings.mapChatWidth = clampMapChatWidth(width);
@@ -3889,12 +3840,7 @@ export class VisualAgentMapView extends ItemView {
         this.chatWindow.syncChatNarrow();
       },
       canSave: () => (!this.map ? { ok: false, reason: t("ui.map_chat_save_unavailable") } : { ok: true }),
-      saveTranscript: turns => this.chatTurns.records.saveTranscript(turns),
       ...chatRecordsSwitch(this.plugin),
-      autoApply: () => this.chatTurns.state.chatAutoApply,
-      setAutoApply: on => this.chatTurns.state.setChatAutoApply(on),
-      newConversation: () => this.chatTurns.control.newChatConversation(),
-      resumeSummary: () => this.chatTurns.records.resumeSummary(),
       locateTopic: id => this.chatMapLinks.locateChatTopic(id)
     };
   }
@@ -4402,7 +4348,7 @@ export class VisualAgentMapView extends ItemView {
       closed: () => this.closed,
       cards: () => this.cardContext,
       alignment: () => this.treeAlignment,
-      chatRollup: () => this.chatTurns.rollup,
+      chatTurns: () => this.chatTurns,
       render: () => this.render(),
       hydrate: () => this.mapWrite.hydrate(),
       treeRunActive: () => this.runAvailability.treeRunActive(),
@@ -4423,7 +4369,7 @@ export class VisualAgentMapView extends ItemView {
       cards: () => this.cardContext,
       mergeFlow: () => this.mergeFlow,
       researchAllRuns: () => this.researchAllRuns,
-      chatChain: () => this.chatTurns.chain.current ?? null
+      chatChain: () => this.chatTurns.round
     }));
   }
   private noteRecordState?: NoteWriteRecord;
@@ -4668,7 +4614,7 @@ export class VisualAgentMapView extends ItemView {
       app: () => this.app,
       bookBar: () => this.bookBar,
       chapterReview: () => this.chapterReview,
-      chatChainRunner: () => this.chatTurns.chain,
+      chatTurns: () => this.chatTurns,
       researchRun: () => this.researchRun,
       runAvailability: () => this.runAvailability,
       closed: () => this.closed,
@@ -4738,9 +4684,8 @@ export class VisualAgentMapView extends ItemView {
       plugin: () => this.plugin,
       session: () => this.session,
       selection: () => this.selection,
-      chatTurn: () => this.chatTurns.state,
+      chatTurns: () => this.chatTurns,
       runAvailability: () => this.runAvailability,
-      chatChainRunner: () => this.chatTurns.chain,
       closed: () => this.closed,
       render: () => this.render(),
       canvasControlsEl: () => this.canvasChrome.canvasControlsEl,

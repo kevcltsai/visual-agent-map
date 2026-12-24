@@ -1,3 +1,4 @@
+import type { ChatView } from "./chat-view";
 import { PLACEHOLDER_MAP_NAMES, isPlaceholderMapTitle, uniqueDefaultName } from "../../core/default-names";
 import { mapChoiceParts, matchMapTitle } from "../../core/map-chat-plan";
 import type { MapChatAction } from "../../core/steps/map-chat/step";
@@ -6,7 +7,6 @@ import { t } from "../../i18n";
 import type VisualAgentMapPlugin from "../../main";
 import { errorMessage } from "../../core/error-message";
 import { chatFailureReason, skipped, type ChatOutcome } from "./chat-action-writer";
-import type { MapChatPanel } from "./map-chat";
 import type { MapChatRecordTarget, MapChatRecordWriter } from "./map-chat-record-writer";
 import type { MapSession } from "./session/map-session";
 
@@ -14,7 +14,7 @@ export interface ChatMapSwitchHost {
   plugin: Pick<VisualAgentMapPlugin, "mutate" | "openMapInNewTab" | "repo" | "settings">;
   session: MapSession;
   closed(): boolean;
-  chat(): MapChatPanel | null;
+  chat(): ChatView | null;
   /** True while a plan or a pick of the chat is being applied. */
   applying(): boolean;
   setApplying(on: boolean): void;

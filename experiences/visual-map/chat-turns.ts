@@ -1,3 +1,4 @@
+import type { ChatView } from "./chat-view";
 import { TFile, type App, type Editor } from "obsidian";
 import { findAnnotatedImage } from "./canvas-items";
 import { readKnowledgeRefs } from "./knowledge-refs";
@@ -19,7 +20,8 @@ import type { TopicSelection } from "./topic-selection";
 import type { HistoryTravel } from "./history-travel";
 import type { RunAvailability } from "./run-availability";
 import type { CardTaskContext } from "./card-task-context";
-import type { MapChatPanel } from "./map-chat";
+import type { MapChatHost } from "./map-chat-types";
+import type { TransactionEntry } from "./map-transaction";
 import type { PlanPreview } from "./chat-plan-overlay";
 import { ChatRequest, type ChatRequestHost } from "./chat-request";
 import { ChatRecords, type ChatRecordsHost } from "./chat-records";
@@ -45,7 +47,7 @@ import { ChatTurnState } from "./chat-turn-state";
 import { ChatUndo } from "./chat-undo";
 import { ChatWriteBatch, type ChatWriteBatchHost } from "./chat-write-batch";
 import { ChatWriteGate, type ChatWriteGateHost } from "./chat-write-gate";
-import { MapChatChainRunner, type MapChatChainPorts } from "./map-chat-chain-run";
+import { MapChatChainRunner, type ChatChainRun, type MapChatChainPorts } from "./map-chat-chain-run";
 import { MapChatConversation, type MapChatConversationPorts } from "./map-chat-conversation";
 
 /** The open map of a turn: what it reads, how it writes, and the undo step the writes leave. */
@@ -150,7 +152,7 @@ export interface ChatTurnAi
 
 /** What a turn shows: the conversation, and what it draws and moves on the canvas. */
 export interface ChatTurnShow {
-  panel(): MapChatPanel | null;
+  panel(): ChatView | null;
   preview(): Pick<PlanPreview, "show" | "clear">;
   /** The view the reply runs in: its repaints wait while a long reply is written. */
   view: ChatWriteBatchHost["view"];
@@ -175,7 +177,10 @@ export interface ChatTurnShow {
   /** The marks on the canvas: the cards the chat works on, and a reply's new branch. */
   highlight(): Pick<ChatHighlight, "selectReply" | "showChatAddedHint" | "chatSelect" | "chatTargetIds">;
   /** The canvas picture the next message is about. */
-  picture(): Pick<ChatPicture, "chatImageId" | "chatImageNotice" | "chatSelectedImage" | "readChatImage">;
+  picture(): Pick<
+    ChatPicture,
+    "chatImageId" | "chatImageNotice" | "chatSelectedImage" | "readChatImage" | "clearChatImage"
+  >;
   /** Moves the conversation between the opening screen and its window. */
   relocate(): void;
   notice(text: string): void;
@@ -184,6 +189,36 @@ export interface ChatTurnShow {
   refLabel(id: string): string | null;
   pickKind(ids: string[], kind: TopicKind): Promise<void>;
 }
+
+/** The part of the panel's host that a turn answers. */
+export type ChatTurnControls = Required<
+  Pick<
+    MapChatHost,
+    | "selectedIds"
+    | "prewarm"
+    | "send"
+    | "stop"
+    | "steer"
+    | "retry"
+    | "runningModel"
+    | "resumeChain"
+    | "rerunBatch"
+    | "skipOpen"
+    | "lookUpAgain"
+    | "imageMode"
+    | "improvePrompt"
+    | "replyUndoState"
+    | "undoReply"
+    | "saveTranscript"
+    | "autoApply"
+    | "setAutoApply"
+    | "newConversation"
+    | "resumeSummary"
+  >
+>;
+export type CardChatParts = Pick<ChatRequest, "chatTopicState" | "chatMapSources"> &
+  Pick<ChatExpander, "chatExpand" | "expandEach" | "expandEachOffer"> &
+  Pick<MapChatConversationPorts, "errorText">;
 
 export interface ChatTurnsHost {
   map: ChatTurnMap;
@@ -199,42 +234,42 @@ export interface ChatTurnsHost {
  */
 export class ChatTurns {
   /** What the conversation and its current turn remember. */
-  readonly state: ChatTurnState;
+  private readonly state: ChatTurnState;
   /** The files of this conversation: what it wrote, what the user dragged in, what it may read back. */
-  readonly files: MapChatFiles;
+  private readonly files: MapChatFiles;
   /** Sends, stops, the plan that waits for a yes, and the order of all of them. */
-  readonly conversation: MapChatConversation;
+  private readonly conversation: MapChatConversation;
   /** The rounds that go on by themselves after a reply. */
-  readonly chain: MapChatChainRunner;
-  readonly control: ChatControl;
+  private readonly chain: MapChatChainRunner;
+  private readonly control: ChatControl;
   /** Writes a reply's actions one at a time. */
-  readonly writer: ChatActionWriter;
+  private readonly writer: ChatActionWriter;
   /** Repaints and re-reads held while a long reply is written. */
-  readonly batch: ChatWriteBatch;
-  readonly gate: ChatWriteGate;
+  private readonly batch: ChatWriteBatch;
+  private readonly gate: ChatWriteGate;
   /** Applies a reply: its order, its writes, where its cards land, and what runs after the writes. */
-  readonly replyLoop: ChatReplyLoop;
-  readonly replyBatch: ChatReplyBatch;
-  readonly replyLayout: ChatReplyLayout;
-  readonly replyLater: ChatReplyLater;
-  readonly undo: ChatUndo;
+  private readonly replyLoop: ChatReplyLoop;
+  private readonly replyBatch: ChatReplyBatch;
+  private readonly replyLayout: ChatReplyLayout;
+  private readonly replyLater: ChatReplyLater;
+  private readonly undo: ChatUndo;
   /** What a message sends: the outline, the attachments, past cards and map sources. */
-  readonly request: ChatRequest;
+  private readonly request: ChatRequest;
   /** The conversation's record files and what is marked in them. */
-  readonly records: ChatRecords;
+  private readonly records: ChatRecords;
   /** The maps the chat creates, renames and opens, and which map its conversation belongs to. */
-  readonly mapSwitch: ChatMapSwitch;
+  private readonly mapSwitch: ChatMapSwitch;
   /** The roll-up of final questions. */
-  readonly rollup: ChatRollup;
+  private readonly rollup: ChatRollup;
   /** Starts a reply's card actions: research, expand, integrate and merge, pictures. */
-  readonly actions: ChatActionStart;
-  readonly research: ChatResearchRun;
-  readonly expander: ChatExpander;
-  readonly combine: ChatCombine;
+  private readonly actions: ChatActionStart;
+  private readonly research: ChatResearchRun;
+  private readonly expander: ChatExpander;
+  private readonly combine: ChatCombine;
   /** Picture searches the chat started, and the writes behind them; closing the view or leaving the map stops them. */
-  readonly imageFinder: ChatImageFinder;
-  readonly imagesStart: ChatImagesStart;
-  readonly images: ChatImageWrites;
+  private readonly imageFinder: ChatImageFinder;
+  private readonly imagesStart: ChatImagesStart;
+  private readonly images: ChatImageWrites;
 
   constructor(private readonly host: ChatTurnsHost) {
     const { map, show } = host;
@@ -431,6 +466,177 @@ export class ChatTurns {
       onTab: id => map.onTab(id)
     });
   }
+  // ---- what goes on -------------------------------------------------------------------------------------------------
+  /** A reply, a plan or a pick of the chat is being written to the map. */
+  get applying(): boolean {
+    return this.conversation.applying;
+  }
+  set applying(on: boolean) {
+    this.conversation.applying = on;
+  }
+  /** A turn is being prepared, answered or applied: another map in this tab would stop it. */
+  get busy(): boolean {
+    const { controller, prepAbandon, applying } = this.conversation;
+    return !!controller || applying || !!this.host.show.panel()?.isBusy || !!prepAbandon;
+  }
+  /** The rounds that go on by themselves, or null. */
+  get round(): ChatChainRun | null {
+    return this.chain.current ?? null;
+  }
+  get searchesPictures(): boolean {
+    return this.imageFinder.isRunning();
+  }
+  /** The cards of the running turn as far as the AI has written them. */
+  get growing(): MapChatConversation["growing"] {
+    return this.conversation.growing;
+  }
+  /** Told each time {@link growing} changes. */
+  set onGrowing(changed: MapChatConversation["onGrowing"]) {
+    this.conversation.onGrowing = changed;
+  }
+  /** Changes when the plans shown so far no longer count. */
+  get planToken(): number {
+    return this.conversation.planToken;
+  }
+  /** The cards the chat works on, as the AI or the user chose them. */
+  get aiTargets(): ChatTurnState["aiTargets"] {
+    return this.state.aiTargets;
+  }
+  set aiTargets(ids: ChatTurnState["aiTargets"]) {
+    this.state.aiTargets = ids;
+  }
+
+  // ---- a turn ---------------------------------------------------------------------------------------------------------
+  /** Sends `text` with nothing attached (a button that asks for the user). */
+  sendPlain(text: string): void {
+    if (this.host.show.panel()?.isBusy || this.applying || this.host.map.closed()) return;
+    this.state.aiTargets = null;
+    void this.control.sendMapChat({ text, chips: [], selectedIds: [] });
+  }
+  /** Writes the actions of an answer to the map as one undo step; a card's own chat and a pick in the chat use it too. */
+  apply(...args: Parameters<ChatReplyLoop["applyMapChatActions"]>): ReturnType<ChatReplyLoop["applyMapChatActions"]> {
+    return this.replyLoop.applyMapChatActions(...args);
+  }
+  /** What was typed while a reply was applied is sent now, or given back. */
+  flushSteers(send: boolean): void {
+    this.conversation.flushSteers(send);
+  }
+  /** The user speaks elsewhere: the rounds that go on by themselves and a waiting plan end, as with any new message. */
+  takeOver(): void {
+    this.chain.interruptChain(this.chain.current, "user_took_over");
+    this.conversation.supersedeChatPlan();
+  }
+  closeReply(...args: Parameters<ChatUndo["closeReply"]>): ReturnType<ChatUndo["closeReply"]> {
+    return this.undo.closeReply(...args);
+  }
+
+  // ---- the open map ---------------------------------------------------------------------------------------------------
+  /** The panel is shown on the open map: a conversation about another map ends, unless it opened this one itself. */
+  showMap(id: string): void {
+    const { show } = this.host;
+    if (this.mapSwitch.mapId !== id) {
+      // The picture the chat was about belongs to the map it was on.
+      show.picture().clearChatImage();
+      show.preview().clear();
+      if (this.mapSwitch.carrying) {
+        // The conversation opened this map itself (create_map, open_map): it goes along and its running turn goes on.
+        this.mapSwitch.mapId = id;
+      } else {
+        // Another map opened some other way: the conversation belongs to the one it was about.
+        this.records.end("aborted", { reason: "map_switch" });
+        this.control.abortMapChat();
+        this.conversation.planToken++;
+        show.preview().clear();
+        // The first map of the view has no conversation to leave: a switch turned on before the window was built stays on.
+        const keepAutoApply = this.mapSwitch.mapId === "" && this.state.chatAutoApply;
+        show.panel()?.reset();
+        this.state.resetChatResearch();
+        if (keepAutoApply) {
+          this.state.chatAutoApply = true;
+          show.panel()?.refreshAutoApply();
+        }
+        this.mapSwitch.mapId = id;
+        this.records.start();
+      }
+    }
+    // The map's folder may have been renamed or moved: a record not written yet goes where the map is now.
+    this.records.session?.writer?.setTarget(this.records.target());
+  }
+  /** A note was changed outside VAM. */
+  noteModified(path: string): void {
+    this.conversation.noteModified(path);
+  }
+  /** Closing the view loses no turn: the record has every one. */
+  saved(): boolean {
+    return this.records.saved();
+  }
+  /** The view closes: the running turn stops and the record takes no new line. */
+  close(): void {
+    this.state.chatSourceCache = null;
+    this.records.end("aborted", { reason: "view_closed" });
+    this.records.close();
+    this.control.abortMapChat();
+  }
+  /** A research that ended: what the chat said about these cards follows. */
+  cardsResearched(
+    ...args: Parameters<ChatResearchRun["cardsResearched"]>
+  ): ReturnType<ChatResearchRun["cardsResearched"]> {
+    return this.research.cardsResearched(...args);
+  }
+  /** The final questions of the open map. */
+  finalQuestions(): ReturnType<ChatRollup["finalQuestions"]> {
+    return this.rollup.finalQuestions();
+  }
+  /** The book's plan was changed: the record says so. */
+  syncChiefEditor(): void {
+    this.records.syncChiefEditor();
+  }
+  addCrossMapCard(
+    ...args: Parameters<ChatRequest["addCrossMapCardToChat"]>
+  ): ReturnType<ChatRequest["addCrossMapCardToChat"]> {
+    return this.request.addCrossMapCardToChat(...args);
+  }
+
+  // ---- the two chats --------------------------------------------------------------------------------------------------
+  /** What the buttons and switches of the chat panel do to a turn. */
+  forPanel(): ChatTurnControls {
+    return {
+      selectedIds: () => this.control.chatSelectionIds(),
+      prewarm: () => this.control.prewarmMapChat(),
+      send: () => this.control.sendNewMapChat(),
+      stop: () => this.conversation.stopMapChat(),
+      steer: () => this.conversation.steerMapChat(),
+      retry: origin => void this.control.sendMapChat(origin),
+      runningModel: () => this.chain.current?.choice ?? null,
+      resumeChain: message => this.chain.resumeChatChain(message),
+      ...this.research.batchActions(),
+      imageMode: () => this.control.chatImageMode(),
+      improvePrompt: (draft, signal) => this.control.improveChatPrompt(draft, signal),
+      replyUndoState: token => this.undo.chatReplyUndoState(token as TransactionEntry),
+      undoReply: token => this.undo.undoChatReply(token as TransactionEntry),
+      saveTranscript: turns => this.records.saveTranscript(turns),
+      autoApply: () => this.state.chatAutoApply,
+      setAutoApply: on => this.state.setChatAutoApply(on),
+      newConversation: () => this.control.newChatConversation(),
+      resumeSummary: () => this.records.resumeSummary()
+    };
+  }
+  /**
+   * What a card's own chat shares with a turn. It asks for itself: every card has a conversation of its own, several of them run at
+   * once beside the map chat, and they have no plan, no rounds and no record in the map's conversation.
+   */
+  forCardChat(): CardChatParts {
+    return {
+      chatTopicState: (...args) => this.request.chatTopicState(...args),
+      chatMapSources: (...args) => this.request.chatMapSources(...args),
+      chatExpand: (...args) => this.expander.chatExpand(...args),
+      expandEach: (...args) => this.expander.expandEach(...args),
+      expandEachOffer: (...args) => this.expander.expandEachOffer(...args),
+      errorText: error => this.control.chatErrorText(error)
+    };
+  }
+
+  // ---- wiring ---------------------------------------------------------------------------------------------------------
   private recordsPorts(): ChatRecordsHost {
     const { map, show } = this.host;
     return {

@@ -88,6 +88,21 @@ export async function perform(app, step) {
       if (!(await app.inApp(emptyAt, spot.x, spot.y))) return false;
       if (step.kind === "blank") await app.press(spot); else await app.drag(spot, by(spot), step.kind === "marquee" ? 8 : 0);
       break;
+    case "many": { // 「全部研究」 for every card that has none: the window picks those by itself.
+      for (const text of ["全部研究", "開始"]) {
+        let at = null; // On a map of hundreds a button can take seconds to come.
+        for (let i = 0; i < 20 && !at; i++) {
+          if (i) await delay(500);
+          const name = text === "開始" ? await app.evaluate(`[...document.querySelectorAll(".modal-container button")].map(button => button.textContent.trim().replace(/\\s+/g, " ")).find(text => text.startsWith("開始")) ?? ""`) : text;
+          at = name && await app.inApp(findPoint, BUTTON, name);
+        }
+        if (!at) return false;
+        await app.press(at);
+        await delay(700);
+      }
+      slow = true;
+      break;
+    }
     case "outside": await app.press({ x: 8, y: 300 }); break;
     case "size": await app.size(step.width, step.height); break;
     case "map": await app.openMap((await app.evaluate(`app.workspace.activeLeaf?.view?.path?.split("/").at(-2)`)) === BIG ? LITTLE : BIG); break;
@@ -98,7 +113,7 @@ export async function perform(app, step) {
   return true;
 }
 
-const WORDS = { click: "點", cmd: "⌘ 點", shift: "Shift 點", double: "雙擊", right: "右鍵", button: "按", menu: "選單選", key: "按鍵", type: "打字", wheel: "捲動", zoom: "⌘ 捲動縮放", pan: "拖空白", marquee: "Shift 拖框", drag: "拖卡片", blank: "點空白", outside: "點視窗外", size: "改視窗大小", map: "換一張圖", tab: "回到圖" };
+const WORDS = { many: "開始「全部研究」", click: "點", cmd: "⌘ 點", shift: "Shift 點", double: "雙擊", right: "右鍵", button: "按", menu: "選單選", key: "按鍵", type: "打字", wheel: "捲動", zoom: "⌘ 捲動縮放", pan: "拖空白", marquee: "Shift 拖框", drag: "拖卡片", blank: "點空白", outside: "點視窗外", size: "改視窗大小", map: "換一張圖", tab: "回到圖" };
 /** The step in words, for someone who repeats it by hand. */
 export function describe(step) {
   const amount = step.kind === "size" ? ` ${step.width}×${step.height}` : step.dy && !step.text ? ` ${step.dy}` : "";

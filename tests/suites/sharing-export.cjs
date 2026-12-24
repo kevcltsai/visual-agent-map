@@ -1307,6 +1307,18 @@ test('share exporter embeds: a picture dropped in the image check is also left o
   assert.ok(seen.includes('x.png'), 'cleared: the picture is back');
 });
 
+test('share exporter embeds: a card\'s own cover that is a picture of the embedded note goes with it, and comes back', async () => {
+  const files = { 'Notes/Sub/Emb.md': { ...mk('Notes/Sub/Emb.md', 5, 'md'), text: '![[../img/x.png]]\nSource: [Site](https://example.org/p) · by X · CC-BY-NC 4.0\n\nKept\n' }, 'Notes/img/x.png': mk('Notes/img/x.png', 5) };
+  const { exporter } = p5Exporter(files, { detail: '![[Notes/Sub/Emb]]' });
+  exporter.source.covers = new Map([['a', 'Notes/img/x.png']]);
+  let drawn = '';
+  exporter.renderOne = async md => { drawn = md; return { html: md, diagrams: [], diagramsUnsourced: 0, localRefs: 0, attachments: [], files: [], mermaidUndrawn: 0, mermaidBlocked: 0 }; };
+  const covered = async choice => { exporter.dropFigures(new Map(choice)); await exporter.ensureRendered(ticket(), () => {}); return drawn.includes('x.png'); };
+  assert.equal(await covered([]), true, 'first build: the cover is on top');
+  assert.equal(await covered([['a', new Set([0])]]), false, 'left out after a first build: no cover either');
+  assert.equal(await covered([]), true, 'kept again: the cover is back');
+});
+
 test('share export P6b: formulas are read before the sanitizer and filled as MathML after scrub and node links, with a visible source fallback', () => {
   const source = fs.readFileSync(path.join(repoRoot, 'experiences/sharing/share-exporter.ts'), 'utf8');
   const body = source.slice(source.indexOf('private finish('), source.indexOf('private fillFormulas('));

@@ -1,6 +1,6 @@
 ---
 name: vam-tester
-description: Runs live checks of the VAM Obsidian plugin in an isolated test vault (background Obsidian over CDP) and reports PASS, FAIL or BLOCKED per scenario. Use for the live step of vam-verify, or whenever an Obsidian feature needs to be tested in the real app.
+description: Runs live checks of the VAM Obsidian plugin in an isolated test vault (background Obsidian over CDP) and reports PASS, FAIL or BLOCKED per scenario. Use for the live step of verify, or whenever an Obsidian feature needs to be tested in the real app.
 tools: Read, Grep, Glob, Bash, Edit, Write
 model: haiku
 hooks:

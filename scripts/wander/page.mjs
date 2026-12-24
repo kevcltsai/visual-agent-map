@@ -98,3 +98,12 @@ export function mapBox() {
 export function emptyAt(x, y) {
   return !document.elementFromPoint(x, y)?.closest("button,a,input,textarea,[role=button],.vam-node,.vam-level-card,.vam-map-chat,.vam-read-paper,.modal");
 }
+
+/** The longest time, in ms, that the window ran nothing since the last call. Starts the watch when it is not there. */
+export function longestStall() {
+  const watch = (window.vamStall ??= { longest: 0, last: performance.now(), timer: 0 });
+  if (!watch.timer) watch.timer = window.setInterval(() => { const now = performance.now(); watch.longest = Math.max(watch.longest, now - watch.last - 100); watch.last = now; }, 100);
+  const now = performance.now(), longest = Math.max(watch.longest, now - watch.last - 100);
+  Object.assign(watch, { longest: 0, last: now });
+  return Math.round(longest);
+}

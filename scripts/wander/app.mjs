@@ -108,7 +108,11 @@ export async function openApp(vault) {
         if (leaf) window.app.workspace.setActiveLeaf(leaf, { focus: true });
         else await window.app.workspace.getLeaf(false).openFile(file);
       }, title);
-      await delay(1500);
+      // A map of hundreds takes seconds. Opened before the other one stands, that one takes the tab back.
+      for (let i = 0; i < 40; i++) {
+        await delay(i ? 250 : 1500);
+        if (await inApp(name => { const view = window.app.workspace.activeLeaf?.view; return view?.path?.split("/").at(-2) === name && Boolean(view.map) && !view.noteLoading?.notesLoading?.(); }, title)) break;
+      }
     }
   };
 
@@ -132,8 +136,9 @@ export async function openApp(vault) {
       }
     }, gone, put);
   };
-  app.build = async () => {
-    await evaluate(buildMaps);
+  app.build = async cards => {
+    // Every card is a note the plugin writes: a map of hundreds takes minutes.
+    await answered(link.evaluate(buildMaps(cards)), "building the maps", 600_000);
     await app.size(1280, 800);
     // A person tidies a map once before using it: without it every card stands in one column.
     for (const title of [LITTLE, BIG]) { await app.openMap(title); await app.key("t"); await delay(1200); }

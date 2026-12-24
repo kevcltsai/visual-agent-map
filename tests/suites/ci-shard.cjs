@@ -297,6 +297,27 @@ test('test:push lists only files that exist (node --test skips a missing one wit
   assert.ok(filesFor([chatSuite]).includes(chatSuite));
   assert.ok(!filesFor(['main.ts', 'tests/steps-chat-record-codec.cjs']).includes(chatSuite));
 });
+test('merge gate: a product change says what was seen when it was opened and when someone tried to break it', async () => {
+  const { testedRefusal } = await mod('merge-pr.mjs');
+  const product = ['experiences/visual-map/view.ts'], refuse = (...lines) => testedRefusal(lines.map(line => `Tested: ${line}`).join('\r\n'), product);
+  const opened = 'opened | removed a card in 逐層看 | the map stayed where it was | Linux', broke = 'broke | removed ten in a row, then undo | all came back';
+  const big = 'big | 675 cards, 128 at once | all finished', rounds = 'rounds | 2 | nothing';
+  assert.equal(refuse(opened, broke, big, rounds), '');
+  assert.equal(testedRefusal('', ['scripts/a.mjs', '.claude/skills/verify/SKILL.md']), '', 'nothing a user meets');
+  assert.match(testedRefusal('DCS: none - a plain fix', product), /done and seen in a real Obsidian/);
+  assert.match(refuse(opened.replace('Linux', 'CI'), broke, big, rounds), /Linux or Mac/);
+  assert.match(refuse(opened, big, rounds), /tried to break it/);
+  assert.match(refuse(opened, broke, rounds), /big map/);
+  assert.match(refuse(opened, broke, 'big | not needed', rounds), /big map/);
+  assert.equal(refuse(opened, broke, 'big | not needed: one label, no list behind it', rounds), '');
+  assert.match(refuse(opened, broke, big, 'rounds | 1 | one card still jumps'), /has to find nothing/);
+  assert.equal(refuse('opened | 移除卡片 | 都還在 | Linux', 'broke | 連按復原 | 都回來', big, 'rounds | 2 | 沒有問題'), '');
+  assert.match(refuse('opened | <what you did> | <what you saw> | Linux or Mac', broke, big, rounds), /done and seen/, 'the pattern itself says nothing');
+  assert.match(refuse(opened, broke, big, 'rounds | 2 | nothing new, one card still jumps'), /has to find nothing/);
+  assert.match(refuse(opened, 'none - no reason to try the rest'), /tried to break it/);
+  assert.match(refuse('none'), /needs a reason/);
+  assert.equal(refuse('none - only a type that no screen shows'), '');
+});
 test('merge gate: a new or rewritten text on the screen must answer the three questions', async () => {
   const { newKeys, textRefusal } = await mod('merge-pr.mjs');
   const patch = [

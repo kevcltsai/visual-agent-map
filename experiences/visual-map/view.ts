@@ -712,7 +712,8 @@ export class VisualAgentMapView extends ItemView {
       selection: () => this.selection,
       mapCanvas: () => this.mapCanvas,
       zonesAllowed: () => this.researchAll.areasShown(),
-      textAnchoredX: (id, from, to) => this.textNodes.textAnchoredX(id, from, to)
+      textAnchoredX: (id, from, to) => this.textNodes.textAnchoredX(id, from, to),
+      heights: () => this.cardFit.heights
     }));
   }
   private mapFindState?: MapSearchControl;
@@ -1767,7 +1768,8 @@ export class VisualAgentMapView extends ItemView {
       mapCamera: () => this.mapCamera,
       mapCanvas: () => this.mapCanvas,
       keyboardNav: () => this.keyboardNav,
-      whenEditing: (action, ids) => this.whenEditing(action, ids)
+      whenEditing: (action, ids) => this.whenEditing(action, ids),
+      readingId: () => this.levels.readingId
     }));
   }
   private presentationSessionState?: PresentationSession;
@@ -2217,15 +2219,13 @@ export class VisualAgentMapView extends ItemView {
       app: () => this.app,
       cardContext: () => this.cardContext,
       mapWrite: () => this.mapWrite,
-      mapLayout: () => this.mapLayout,
       markersEditable: node => this.topicProperties.markersEditable(node),
       closed: () => this.closed,
       button: (parent, text, action) => this.uiParts.button(parent, text, action),
       enqueue: work => this.mapQueue.enqueue(work),
-      fitKindShape: (card, kind) => this.cardFit.fitKindShape(card, kind),
+      cardFit: () => this.cardFit,
       drawEdges: () => this.edgeLayer.drawEdges(),
       mapCanvas: () => this.mapCanvas,
-      settleCardHeights: (sized, opened) => this.cardFit.settleCardHeights(sized, opened),
       updateHistoryButtons: () => this.historyTravel.updateHistoryButtons()
     }));
   }
@@ -2582,13 +2582,10 @@ export class VisualAgentMapView extends ItemView {
     const refsEditable = (): boolean =>
       this.knowledgeRefLayer.canEditKnowledgeRefs() && !(node && this.runAvailability.isMerging(node.id));
     this.cardActionHost ??= {
-      addTopic: () => this.mapQueue.enqueue(() => this.topicCreate.addNode(null)),
-      addChild: card => this.mapQueue.enqueue(() => this.topicCreate.addNode(card)),
+      addTopic: () => void this.topicCreate.ask(null),
+      addChild: card => void this.topicCreate.ask(card),
       addTopicFromEdge: card => this.topicCreate.addTopicFromEdge(card),
-      addSibling: card =>
-        this.mapQueue.enqueue(() =>
-          this.topicCreate.addNode(this.map?.nodes.find(item => item.id === card.parentId) ?? null)
-        ),
+      addSibling: card => void this.topicCreate.ask(this.map?.nodes.find(item => item.id === card.parentId) ?? null),
       ...this.treeProof.cardActions,
       research: () => askAiAboutSelectedCard(this.chat, this.plugin),
       openAiMenu: (card, opener) => this.topicChatWindows.cardAi.openMenu(card, opener),
@@ -2815,10 +2812,8 @@ export class VisualAgentMapView extends ItemView {
     this.mapSourcesControl?.detach();
     // A name being typed survives the repaint as its draft; one whose card is gone is dropped.
     this.cardTextEdit.suspendInlineName?.();
-    if (
-      this.cardTextEdit.inlineName?.target === "card" &&
-      !this.map?.nodes.some(node => node.id === this.cardTextEdit.inlineName?.id)
-    )
+    const naming = this.cardTextEdit.inlineName;
+    if (naming?.target === "card" && (naming.left?.() || !this.map?.nodes.some(node => node.id === naming.id)))
       this.cardTextEdit.inlineName = null;
     if (this.cardTextEdit.inlineName?.target === "map" && !this.map) this.cardTextEdit.inlineName = null;
     this.cardTextEdit.inlineNameInput = null;
@@ -3629,7 +3624,7 @@ export class VisualAgentMapView extends ItemView {
       notesLoading: () => this.noteLoading.notesLoading(),
       whenEditing: (action, ids) => this.whenEditing(action, ids),
       contentEl: () => this.contentEl,
-      uiParts: () => this.uiParts
+      owner: () => this
     }));
   }
   private treeProofMenuState?: TreeProofMenu;
@@ -4855,11 +4850,10 @@ export class VisualAgentMapView extends ItemView {
       noteLoading: () => this.noteLoading,
       selection: () => this.selection,
       runAvailability: () => this.runAvailability,
-      mapQueue: () => this.mapQueue,
       canvasItemEdits: () => this.canvasItemEdits,
       textNodes: () => this.textNodes,
       presentation: () => this.presentationSession.presentation,
-      addNode: (...args) => this.topicCreate.addNode(...args),
+      askTopic: (...args) => this.topicCreate.ask(...args),
       cardActionContext: target => this.cardActionContext(target),
       whenEditing: (action, ids) => this.whenEditing(action, ids)
     }));
@@ -5206,8 +5200,7 @@ export class VisualAgentMapView extends ItemView {
       arrangeAll: (...args) => this.mapLayout.arrangeAll(...args),
       cardHeightOf: () => this.mapLayout.cardHeightOf,
       cardWidthOf: () => this.mapLayout.cardWidthOf,
-      ringTidyNeeded: (...args) => this.mapLayout.ringTidyNeeded(...args),
-      tidyAfterResize: (...args) => this.mapLayout.tidyAfterResize(...args),
+      cardsGrewLate: (...args) => this.mapLayout.cardsGrewLate(...args),
       placeRingMember: (...args) => this.mapLayout.placeRingMember(...args),
       solveRingsIn: (...args) => this.mapLayout.solveRingsIn(...args),
       camera: () => this.mapCamera,

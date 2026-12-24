@@ -190,19 +190,16 @@ export class SelectedCardList {
     this.placedFor = key;
     const layout = this.host.mapLayout();
     const texts = new Map<string, Place>();
-    layout.viewHeights = new Map([[id, height]]);
-    try {
-      this.places = computeTidy(map, copy => {
-        layout.tidyAfterResize(copy, new Set([id]));
+    this.places = layout.heights.assume(new Map([[id, height]]), () =>
+      computeTidy(map, copy => {
+        layout.cardsGrew(copy, new Set([id]), "shown");
         const stored = new Map((map.canvasItems ?? []).filter(isTextItem).map(item => [item.id, item]));
         for (const { id: text, x, y } of (copy.canvasItems ?? []).filter(isTextItem)) {
           const was = stored.get(text);
           if (was && (was.x !== x || was.y !== y)) texts.set(text, { x, y });
         }
-      }).positions;
-    } finally {
-      layout.viewHeights = null;
-    }
+      })
+    ).positions;
     this.textPlaces = texts;
   }
 

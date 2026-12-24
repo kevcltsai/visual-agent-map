@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+- Undo now takes back what the AI chat says about its work too. A reply that only expanded cards or only started a research says "Undone" once that is undone, and still says so after a restart. The findings you undid, also while the research still runs, leave the reply, the "Titles only" count and the "just done" count, and a redo brings them back. With "Apply automatically" on, a map that holds only pictures gets its first cards at once, like an empty map, and the first cards of such a map stand beside the pictures instead of on top of them.
+- When a number in a card changes, the cards that quote it no longer keep the old one unnoticed. A line above the map says how many numbers changed, who changed them and how many cards are behind. "Use the new" lets the AI bring those cards and the ones above them in line; "Put the cards back" returns the changed cards to what they were. "Details" shows each number, old and new, with the reason the AI gave, and lets you pick. One undo takes it all back, and the line says which cards it could not change. It finds cards that link to the changed card ("see [[Rent]]"), for changes made while Obsidian is open.
+- A new research keeps a number in the conclusion that was right: AI is told to replace it only when it found newer data or the old one was wrong, and to say which of the two in the update log. Another way of calculating is no longer a reason.
+- When several cards were backed up at the same moment for the first time, one of them could be skipped and left unchanged, because the backup folder was still being made. All of them are saved and changed now.
+- After you give up a picture book, "Proofread all" and the other whole-map entries come back at once. Before, they stayed away until the map was opened again.
+
 ## [0.40.0] - 2026-12-25
 
 Your mind map is now something you can read: see the whole picture first, then open a card for the full text. If you merged cards in an earlier version, check "Good to know" below.

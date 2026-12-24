@@ -38,6 +38,7 @@ export const files = [
   "tests/steps-ai-task-calls.cjs",
   "tests/steps-ai-task-media.cjs",
   "tests/steps-ai-usage.cjs",
+  "tests/steps-ai-note-write.cjs",
   "tests/steps-ai-write-gate.cjs",
   "tests/steps-anchor-context.cjs",
   "tests/steps-anchor-hide.cjs",

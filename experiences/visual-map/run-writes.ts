@@ -1,11 +1,12 @@
 import { carryIssue } from "./book-pipeline-reasons";
 import { formatPipelineLog } from "../../core/book-pipeline/log";
-import { applyReset, autoFixesOf, requestAutoFix } from "../../core/book-pipeline/machine";
+import { applyReset, autoFixesOf, isAiCurrent, requestAutoFix, type AiToken } from "../../core/book-pipeline/machine";
 import { type PipelineFieldsPatch, type PipelineStage, type PipelineStep } from "../../core/book-pipeline/model";
-import { replaceProofSection, chapterBody } from "../../core/book-pipeline/note-sections";
+import { replaceDetailBlock, replaceProofSection, chapterBody } from "../../core/book-pipeline/note-sections";
 import { composeProofSection, proofSectionHeading, type ProofResult } from "../../core/book-pipeline/proof";
 import { lengthBody, lengthToken, type LengthReason } from "../../core/book-pipeline/settings";
 import { isKeptRaw, programStampRaw } from "../../core/book-pipeline/body-integrity";
+import { aiProofBody, aiProofKey } from "../../core/book-pipeline/ai-proof";
 import { code, type Drive, type GuardOptions, type PipelineCard } from "./book-run-types";
 import { leafKindOf } from "./run-place";
 
@@ -52,6 +53,32 @@ export class RunWrites {
       drive.backupPaths.set(nodeId, saved.path);
     }
     return saved.ok;
+  }
+  /**
+   * One guarded write of a chapter's text (`raw`: the note it was read from; no `detail`: nothing to change) by its AI proofread; the key of the text it became, or
+   * undefined when the note changed or the step is no longer the live one: nothing was written.
+   */
+  async rewriteDetail(
+    drive: Drive,
+    token: AiToken & { nodeId: string },
+    raw: string,
+    detail: string | undefined
+  ): Promise<string | undefined> {
+    if (detail === undefined) return token.key;
+    const { nodeId } = token;
+    const signal = drive.controller.signal;
+    const path = await this.host.stillOnMap(drive, nodeId);
+    if (!path) throw new Error("card_removed");
+    if (!(await this.ensureBackup(drive, nodeId, path, raw))) throw new Error("backup_failed");
+    const next = programStampRaw(raw, replaceDetailBlock(raw, detail));
+    const written = await this.host.updateNoteRawGuarded(path, () => next, {
+      expectedContent: raw,
+      authorize: () => !this.host.dead(drive) && !signal.aborted && isAiCurrent(drive.store.state, token),
+      rejectAiCard: true
+    });
+    if (written === "discarded") return undefined;
+    const after = await this.host.readCard(path).catch(() => undefined);
+    return aiProofKey(token.revision + 1, aiProofBody(chapterBody(after?.detail ?? detail)));
   }
   async setStage(drive: Drive, nodeId: string, stage: PipelineStage, issue: string | null): Promise<void> {
     drive.stages.set(nodeId, stage);

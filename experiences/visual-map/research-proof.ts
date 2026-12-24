@@ -52,7 +52,8 @@ import { CLAIM_CHECK_ENABLED, checkClaims, cutFromSummary, removable, removeClai
 import { allowedUrl } from "../../core/argument-map/source-proof";
 import { sourceQuotesWanted } from "../../core/steps/task/prompt-policy";
 import { webUrlKey } from "../../core/web-sources";
-import { stopWindow, proofReason, type GuardedNoteStore, type ResearchGuard } from "./research-guard";
+import type { AiNoteWriter, GuardedNoteStore } from "./ai-note-write";
+import { followUpWrite, proofReason, stopWindow, FollowUpProgressIds } from "./research-guard";
 import {
   backedBy,
   CITED_MAX,
@@ -114,7 +115,7 @@ export interface ResearchProofHost {
   progress(): ProofProgress | undefined;
   isBusy(path: string): boolean;
   hasTask(path: string): boolean;
-  guard(): ResearchGuard;
+  writer(): AiNoteWriter;
 }
 
 /** The part of the research progress store the proofread's own entry uses. */
@@ -132,6 +133,8 @@ function wakesMedia(next: { summary: string; detail: string }, saved: { summary:
 
 /** The proofread and fix of a researched note, the cross proofread between the saved notes of a tree, and the tree proofread's one call and write. */
 export class ResearchProof {
+  /** The ids of the progress entries of the proofread and of the picture search beside it. */
+  readonly progressIds = new FollowUpProgressIds();
   constructor(private readonly host: ResearchProofHost) {}
   /** Whether cards researched at this depth are proofread: not Quick, and not on a host without the port. */
   proofreads(depth: TaskContext["researchDepth"]): boolean {
@@ -171,17 +174,18 @@ export class ResearchProof {
     if (fixed && summaryLeftByProof(saved)) fixed.summary = saved.summary;
     if (!fixed || wakesMedia(fixed, saved) || (fixed.summary === saved.summary && fixed.detail === saved.detail))
       return null;
-    const wrote = await this.host.guard().write(
-      path,
-      saved,
-      { summary: neutralizeText(fixed.summary), detail: neutralizeText(fixed.detail) },
-      { template: undefined, options: { map: input.map, origin: input.origin } },
-      signal,
-      () => "stopped",
-      input.onWritten,
-      () => this.host.isBusy(path) || this.host.hasTask(path)
+    const wrote = await this.host.writer().write(
+      followUpWrite({
+        path,
+        saved,
+        patch: { summary: neutralizeText(fixed.summary), detail: neutralizeText(fixed.detail) },
+        options: { map: input.map, origin: input.origin },
+        signal,
+        busy: () => this.host.isBusy(path) || this.host.hasTask(path),
+        written: input.onWritten
+      })
     );
-    return typeof wrote === "string" ? null : wrote;
+    return wrote.answer === "written" ? wrote.after : null;
   }
 
   /**
@@ -211,28 +215,23 @@ export class ResearchProof {
     if (saved.aiLocked === true) return "locked";
     if (saved.summary !== read.summary || saved.detail !== read.detail) return "edited";
     if (wakesMedia(next, saved)) return "failed";
-    const wrote = await this.host.guard().write(
-      path,
-      saved,
-      {
-        // A longer preview of the card is left alone when its summary did not change.
-        ...(next.summary === saved.summary ? {} : { summary: neutralizeText(next.summary) }),
-        detail: neutralizeText(next.detail),
-        previewEdits: (input.edits ?? []).map(edit => ({ old: edit.old, new: neutralizeText(edit.new) }))
-      },
-      { template: undefined, options: { map: input.map, origin: input.origin } },
-      signal,
-      () => "stopped",
-      input.onWritten,
-      () => this.host.isBusy(path) || this.host.hasTask(path)
+    const { answer } = await this.host.writer().write(
+      followUpWrite({
+        path,
+        saved,
+        patch: {
+          // A longer preview of the card is left alone when its summary did not change.
+          ...(next.summary === saved.summary ? {} : { summary: neutralizeText(next.summary) }),
+          detail: neutralizeText(next.detail),
+          previewEdits: (input.edits ?? []).map(edit => ({ old: edit.old, new: neutralizeText(edit.new) }))
+        },
+        options: { map: input.map, origin: input.origin },
+        signal,
+        busy: () => this.host.isBusy(path) || this.host.hasTask(path),
+        written: input.onWritten
+      })
     );
-    return typeof wrote !== "string"
-      ? "written"
-      : wrote === "locked"
-        ? "locked"
-        : wrote === "edited"
-          ? "edited"
-          : "failed";
+    return answer === "gone" || answer === "stopped" ? "failed" : answer;
   }
 
   /**
@@ -261,7 +260,7 @@ export class ResearchProof {
 
   /** 校對中 on cards no run is on; the returned function takes it away (an entry another run replaced stays). */
   showProofreading(paths: readonly string[], model: string): () => void {
-    const id = this.host.guard().nextProgressId("proof");
+    const id = this.progressIds.next("proof");
     const progress = this.host.progress();
     const shown = paths.filter(path => !this.host.isBusy(path));
     for (const path of shown) {
@@ -289,18 +288,17 @@ export class ResearchProof {
     // 可信度 2: it was compared with its pages, and numbers were left that nobody could read the source of.
     const compared = web && comparedWithPages(outcome);
     if ((count === undefined && !matched && !compared) || input.controller.signal.aborted) return outcome;
-    const marked = await this.host
-      .guard()
-      .write(
-        input.path,
-        latest,
-        count === undefined ? { researchChecked: matched || "part" } : { researchUnsourced: { count } },
-        { template: input.template, options: input.options },
-        input.controller.signal,
-        () => "failed",
-        undefined
-      );
-    if (typeof marked !== "string") input.written(marked);
+    const marked = await this.host.writer().write(
+      followUpWrite({
+        path: input.path,
+        saved: latest,
+        patch: count === undefined ? { researchChecked: matched || "part" } : { researchUnsourced: { count } },
+        options: input.options,
+        template: input.template,
+        signal: input.controller.signal
+      })
+    );
+    if (marked.answer === "written") input.written(marked.after);
     return outcome;
   }
 
@@ -778,48 +776,51 @@ export class ResearchProof {
       // backslash of `\![x](url)`). The saved note is `old` and nothing is newly given, so what was live there stays.
       const guard = (text: string, old: string): string =>
         documents.length ? guardGivenMedia(text, new Set(), old) : text;
-      const wrote = await this.host.guard().write(
-        path,
-        saved,
-        applied
-          ? {
-              summary: neutralizeText(guard(summaryOut, saved.summary)),
-              detail: neutralizeText(guard(detail, saved.detail)),
-              // The AI's longer preview stays when no fact changed and the summary is as the run wrote it. The proofreader did not read
-              // it, so after a fact fix it could still say the old fact, and after a reworded summary it would put the old wording back
-              // as a second paragraph: the corrected summary takes its place.
-              ...(result.preview &&
-              summaryOut === saved.summary &&
-              edits.every(edit => proof?.wording.includes(edit.id))
-                ? { autoPreview: neutralizeText(previewOut ?? result.preview) }
-                : {})
-            }
-          : // Only the quotes (and a statement taken out of the summary): its preview stays as it is.
-            {
-              detail: neutralizeText(guard(detail, saved.detail)),
-              ...(summaryCut || previewCut ? { summary: neutralizeText(guard(summaryOut, saved.summary)) } : {}),
-              // The longer preview loses the same statements; one that made none goes along too, or the new summary would take its place.
-              ...(previewOut !== undefined && (summaryCut || previewCut)
-                ? { autoPreview: neutralizeText(previewOut) }
-                : {})
-            },
-        input,
-        own.signal,
-        why,
-        options.onProofWritten
+      const wrote = await this.host.writer().write(
+        followUpWrite({
+          path,
+          saved,
+          patch: applied
+            ? {
+                summary: neutralizeText(guard(summaryOut, saved.summary)),
+                detail: neutralizeText(guard(detail, saved.detail)),
+                // The AI's longer preview stays when no fact changed and the summary is as the run wrote it. The proofreader did not read
+                // it, so after a fact fix it could still say the old fact, and after a reworded summary it would put the old wording back
+                // as a second paragraph: the corrected summary takes its place.
+                ...(result.preview &&
+                summaryOut === saved.summary &&
+                edits.every(edit => proof?.wording.includes(edit.id))
+                  ? { autoPreview: neutralizeText(previewOut ?? result.preview) }
+                  : {})
+              }
+            : // Only the quotes (and a statement taken out of the summary): its preview stays as it is.
+              {
+                detail: neutralizeText(guard(detail, saved.detail)),
+                ...(summaryCut || previewCut ? { summary: neutralizeText(guard(summaryOut, saved.summary)) } : {}),
+                // The longer preview loses the same statements; one that made none goes along too, or the new summary would take its place.
+                ...(previewOut !== undefined && (summaryCut || previewCut)
+                  ? { autoPreview: neutralizeText(previewOut) }
+                  : {})
+              },
+          options,
+          template: input.template,
+          signal: own.signal,
+          written: options.onProofWritten
+        })
       );
-      if (typeof wrote === "string") {
+      if (wrote.answer !== "written") {
         // A quote that could not be written is no skipped proofread: the note simply has none. A statement that was to go still stands.
-        if (applied || outcome.claimsRemoved) outcome.skipped = { phase, reason: wrote };
+        if (applied || outcome.claimsRemoved)
+          outcome.skipped = { phase, reason: wrote.answer === "stopped" ? why(undefined) : wrote.answer };
         if (outcome.openNumbers !== undefined) outcome.openNumbers += removed.length;
         return outcome;
       }
-      input.written(wrote);
-      noteNow = proseOf(wrote);
+      input.written(wrote.after);
+      noteNow = proseOf(wrote.after);
       // Research editor: a figure whose number the fix took out of the note is not handed to the cards that wait for it.
       if (result.figures) {
         const before = noteNumbers(`${saved.summary}\n${saved.detail}`);
-        const after = noteNumbers(`${wrote.summary}\n${wrote.detail}`);
+        const after = noteNumbers(`${wrote.after.summary}\n${wrote.after.detail}`);
         result.figures = result.figures.filter(
           figure => !numberTokens(figure.value).some(number => before.has(number) && !after.has(number))
         );

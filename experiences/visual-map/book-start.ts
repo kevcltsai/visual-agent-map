@@ -7,7 +7,12 @@ import { bookReadingOrder } from "./presentation-order";
 import { t } from "../../i18n";
 import { Notice } from "obsidian";
 import { BookPipelineRunError, type AuthorInput, type AuthorOutcome } from "./book-pipeline-run";
-import { BOOK_OPEN_SOURCES_RULE, bookAuthorRequirements, effectiveSettings } from "../../core/book-pipeline/settings";
+import {
+  BOOK_OPEN_SOURCES_RULE,
+  bookAuthorRequirements,
+  bookCheckedCardsRule,
+  effectiveSettings
+} from "../../core/book-pipeline/settings";
 import { parseBookPlanDecisions } from "../../core/book-pipeline/plan-text";
 import {
   BOOK_SETTING_FIELDS,
@@ -444,14 +449,20 @@ export class BookStart {
       // The research cards this chapter points at (cross-map references) are read now, from the originals: their latest text, nothing stored.
       const linked = this.map
         ? await chapterReferenceSources(this.map, node.id, this.plugin.repo.knowledgeRefIO(), "chapter-refs").catch(
-            () => ({ group: null, cut: 0 })
+            () => ({ group: null, cut: 0, checked: [] })
           )
-        : { group: null, cut: 0 };
+        : { group: null, cut: 0, checked: [] };
       if (linked.cut)
         this.plugin.logs.appendLog("warn", `Book chapter ${node.id}: ${linked.cut} linked cards not sent`);
       await this.researchRun.researchCard(node, {
         // A chapter is written from its requirements and the research cards linked to it: no map sources, no research plan.
-        choices: { ...choices, referenceGroups: linked.group ? [linked.group] : [] },
+        choices: {
+          ...choices,
+          ...(linked.checked.length
+            ? { requirements: `${choices.requirements ?? ""}\n\n${bookCheckedCardsRule(linked.checked)}` }
+            : {}),
+          referenceGroups: linked.group ? [linked.group] : []
+        },
         plan: "none",
         signal: input.signal,
         charts: false,
@@ -477,7 +488,8 @@ export class BookStart {
             noContentLog: true,
             sourceCheck: input.sourceCheck ?? "summary",
             bookPictures: true,
-            ...(input.inPlace ? { searchOptional: true } : {})
+            // With researched cards the web is only for what they do not have, which may be nothing.
+            ...(input.inPlace || linked.checked.length ? { searchOptional: true } : {})
           },
           template: "book-chapter"
         }

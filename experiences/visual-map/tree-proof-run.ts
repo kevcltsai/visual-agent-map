@@ -8,7 +8,17 @@ import type { NoteText } from "../../core/steps/research-proof/step";
 import type { TreeFound, TreeKind, TreeProofReply, TreeProofRequest } from "../../core/steps/tree-proof/step";
 import { proofJudge, type JudgeFamily } from "../../core/steps/tree-proof/judge";
 import { oldPreview } from "../../core/steps/tree-proof/guards";
-import { alignmentOf, changedCards, families, ownEntry, topCards, type Family, type TreeCard } from "./tree-changes";
+import {
+  alignmentOf,
+  behindCards,
+  changedCards,
+  families,
+  ownEntry,
+  topCards,
+  withCardsAbove,
+  type Family,
+  type TreeCard
+} from "./tree-changes";
 
 /** The most families asked at the same time. */
 export const PROOF_WAVE_LIMIT = 12;
@@ -76,7 +86,21 @@ export interface TreeProofOptions {
   cards: readonly ProofCard[];
   /** The cards of the picked trees: only families headed by them run. */
   scope: ReadonlySet<string>;
+  /** Only what follows from numbers that changed is read: the cards that quote them, then the cards above those that are behind. */
+  numbers?: NumberFollow;
 }
+/** Which cards still quote a number that went. */
+export interface NumberFollow {
+  /** The cards whose numbers changed: they count as right. */
+  sources: ReadonlySet<string>;
+  /** `written`: the cards this run wrote, as they were before; what they said may be quoted too. */
+  quoting(
+    now: ReadonlyMap<string, NoteText>,
+    written: ReadonlyMap<string, NoteText>
+  ): Array<{ head: string; sources: string[] }>;
+}
+/** A quote of a quote of a quote: longer chains are left for the user to see. */
+const QUOTE_ROUNDS = 3;
 
 /** "own": the number of the summary is the user's and stays; "cited": the change would differ from the card that number comes from. */
 /** "chart": a chart of the card holds a changed number it could not be sure of, so it may be out of date (the text was written); "preview": the same of its preview. */
@@ -144,7 +168,8 @@ export async function runTreeProofs(
     stopped: false
   };
   const wanted = new Set<string>();
-  const judge = proofJudge(options.cards, changedCards(options.cards));
+  const { numbers } = options;
+  const judge = proofJudge(options.cards, new Set([...changedCards(options.cards), ...(numbers?.sources ?? [])]));
   /** The cards this run wrote, as they were before its first write. */
   const original = new Map<string, NoteText>();
   const finished = new Set<string>();
@@ -176,6 +201,8 @@ export async function runTreeProofs(
     /** The write count of each basis card when it was read (and after the family's own writes). */
     versions: Map<string, number>;
     started: boolean;
+    /** The card only follows the cards it quotes: what those say is known, so nothing is looked up. */
+    quoting?: true;
     /** The head as it was before the first write of this family; absent when it was not written. */
     headBefore?: NoteText;
   }
@@ -210,7 +237,9 @@ export async function runTreeProofs(
     }
     const judged = judge.family(members, reads, {
       now: texts,
-      changed: changedCards(stateCards()),
+      changed: seen.quoting
+        ? new Set(members.filter(member => member.readonly).map(member => member.id))
+        : new Set([...changedCards(stateCards()), ...(numbers?.sources ?? [])]),
       written: id => writes.has(id),
       quote: quotes
     });
@@ -221,7 +250,7 @@ export async function runTreeProofs(
     try {
       reply = await call(() => ports.ask({ kind, cards: asked }, signal));
       if (signal.aborted) return "stopped";
-      if (reply.lookup.length) {
+      if (reply.lookup.length && !seen.quoting) {
         found = await call(() =>
           ports.lookUp(
             reply.lookup.map(item => ({ card: item.id, question: item.question })),
@@ -363,19 +392,71 @@ export async function runTreeProofs(
     ports.progress({ phase: "checked", cards, notChecked, head: item.head, done: finished.size, total: wanted.size });
   }
 
+  async function inPool<T>(items: readonly T[], work: (item: T) => Promise<void>): Promise<void> {
+    const queue = [...items];
+    const worker = async (): Promise<void> => {
+      for (let next = queue.shift(); next && !signal.aborted; next = queue.shift()) await work(next);
+    };
+    await Promise.all(Array.from({ length: Math.min(PROOF_WAVE_LIMIT, items.length) }, worker));
+  }
+
   async function waves(list: Family[][], kept: Map<string, Seen>): Promise<void> {
     for (const wave of list) {
-      const queue = [...wave];
-      const worker = async (): Promise<void> => {
-        for (let next = queue.shift(); next && !signal.aborted; next = queue.shift()) await family(next, kept);
-      };
-      await Promise.all(Array.from({ length: Math.min(PROOF_WAVE_LIMIT, wave.length) }, worker));
+      await inPool(wave, item => family(item, kept));
       if (signal.aborted) return;
     }
   }
 
-  const first = families(options.cards, options.scope);
-  result.families = first.flat().length;
+  /** One card that quotes others: it is read beside them and only it is written. Its own basis is another family, so it takes no aligned-to. */
+  async function quoteFamily({ head, sources }: { head: string; sources: string[] }): Promise<void> {
+    const cards = [head, ...sources];
+    const read = await ports.read(head);
+    if (signal.aborted) return;
+    let outcome: Outcome = "ok";
+    // Not asked about: the answer could not be written.
+    if (read?.locked) named(result.outdated, head);
+    else {
+      const seen: Seen = { basis: new Map(), versions: new Map(), started: false, quoting: true };
+      const members = [{ id: head, readonly: false }, ...sources.map(id => ({ id, readonly: true }))];
+      try {
+        outcome = await part(head, members, seen);
+      } catch {
+        outcome = signal.aborted ? "stopped" : "failed";
+      }
+    }
+    if (outcome === "stopped") return;
+    if (outcome !== "ok" && outcome !== "unaligned") result.notProofread.push({ card: head, reason: outcome });
+    finished.add(head);
+    ports.progress({ phase: "checked", cards, notChecked: cards, head, done: finished.size, total: wanted.size });
+  }
+
+  async function followNumbers(follow: NumberFollow): Promise<Set<string>> {
+    const asked = new Set<string>();
+    for (let round = 0; round < QUOTE_ROUNDS; round++) {
+      // A card that was read beside these sources and kept its sentence is not asked the same again.
+      const next = follow
+        .quoting(texts, original)
+        .filter(({ head, sources }) =>
+          sources.some(source => !asked.has(`${head} ${source} ${writes.get(source) ?? 0}`))
+        );
+      if (!next.length) break;
+      for (const { head, sources } of next) {
+        wanted.add(head);
+        for (const source of sources) asked.add(`${head} ${source} ${writes.get(source) ?? 0}`);
+      }
+      result.families += next.length;
+      await inPool(next, quoteFamily);
+      if (signal.aborted) break;
+    }
+    // The cards above them, but only those that have not seen what is there now.
+    const now = stateCards();
+    const behind = behindCards(now);
+    return new Set([...withCardsAbove(now, [...follow.sources, ...writes.keys()])].filter(id => behind.has(id)));
+  }
+
+  const scope = numbers ? await followNumbers(numbers) : options.scope;
+  const first = signal.aborted ? [] : families(numbers ? stateCards() : options.cards, scope);
+  result.families += first.flat().length;
   for (const item of first.flat()) for (const member of item.members) wanted.add(member.id);
   const kept = new Map<string, Seen>();
   await waves(first, kept);

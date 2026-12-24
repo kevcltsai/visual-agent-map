@@ -628,10 +628,10 @@ export class ShareExporter {
     for (const node of nodes) {
       assertCurrent(ticket);
       onProgress({ phase: "render", done, total });
-      const detail = this.renderSource(node.id);
       const own = shareNoteMarkdown(this.source.notes.get(node.id));
-      const embeds = await this.readEmbeds(detail, node.path, node.id, figuresOf(own).length);
+      const embeds = await this.readEmbeds(this.renderSource(node.id), node.path, node.id, figuresOf(own).length);
       assertCurrent(ticket);
+      const detail = this.renderSource(node.id); // Read again: only now is it known whether the cover is a picture left out.
       const result = await this.renderOne(detail, titles, nodeIds, embeds, node.path, ticket);
       assertCurrent(ticket);
       const draw = async (text: string): Promise<string> => {

@@ -19,6 +19,8 @@ export interface WholeLayout {
   across?: number;
   /** Its long names stand on two lines. */
   fold?: boolean;
+  /** Its names are a size smaller. */
+  tight?: boolean;
   /** The most lines a conclusion gets here; none: all of it. */
   lines?: number;
   /** The same for the conclusion of the topic. */

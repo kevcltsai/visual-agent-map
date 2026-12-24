@@ -3243,12 +3243,15 @@ body:not(.show-view-header) .vam-book-reader-corner { display: block; }
 .vam-view .is-whole .vam-level-title > .vam-level-tag { position: static; display: inline-block; margin-inline-start: 8px; vertical-align: 1px; }
 .vam-level-inside { position: absolute; color: var(--text-muted); font-size: 13.5px; line-height: 1.6; }
 .vam-level-small { display: grid; grid-template-columns: repeat(var(--vam-across, 1), minmax(0, 1fr)); grid-auto-rows: auto; gap: 4px 9px; }
-.vam-view .vam-level-small > .vam-level-card { position: relative; inset: auto; width: auto; height: 22px; min-height: 0; padding: 0 9px; border-radius: 5px; }
-.vam-level-small > .is-name > .vam-level-said > .vam-level-title { color: var(--text-normal); font-weight: 550; }
-.vam-view .vam-level-small > .is-long { height: 38px; }
-.vam-level-small > .is-long > .vam-level-said > .vam-level-title { display: -webkit-box; line-height: 16px; white-space: normal; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
-.vam-view .is-calm .vam-level-small .vam-level-tag.vam-change-tag { flex: none; width: 7px; height: 22px; margin-inline-start: 7px; overflow: hidden; font-size: 0; }
-.vam-level-small-name { position: absolute; font-size: 13px; font-weight: 600; white-space: nowrap; }
+.vam-view .vam-level-small > .vam-level-card { position: relative; inset: auto; width: auto; height: 24px; min-height: 0; padding: 0 9px; border-radius: 5px; }
+.vam-level-small > .is-name > .vam-level-said > .vam-level-title { color: var(--text-normal); font-weight: 600; }
+.vam-view .vam-level-small > .is-long { height: 41px; }
+.vam-level-small > .is-long > .vam-level-said > .vam-level-title { display: -webkit-box; line-height: 17px; white-space: normal; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.vam-view .is-calm .vam-level-small .vam-level-tag.vam-change-tag { flex: none; width: 7px; height: 24px; margin-inline-start: 7px; overflow: hidden; font-size: 0; }
+.vam-view .vam-level-small.is-tight > .vam-level-card { height: 22px; }
+.vam-view .vam-level-small.is-tight > .is-long { height: 38px; }
+.vam-level-small.is-tight > .is-long > .vam-level-said > .vam-level-title { line-height: 16px; }
+.vam-level-small-name { position: absolute; font-size: 14px; font-weight: 600; white-space: nowrap; }
 .vam-view .vam-level-inside .vam-read-part button { display: inline; height: auto; padding: 0; border: 0; background: transparent; box-shadow: none; color: inherit; font-size: inherit; font-weight: inherit; line-height: inherit; white-space: normal; cursor: pointer; }
 .vam-view .vam-level-inside .vam-read-part button:is(:hover, :focus-visible) { color: var(--text-accent); }
 .vam-viewport.is-zoom-overview .vam-level-inside { visibility: hidden; }

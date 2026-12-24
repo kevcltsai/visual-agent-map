@@ -19,11 +19,12 @@ const WIDEST_GAP = 22;
 const BESIDE_EACH_OTHER = 9;
 /** And under each other: nearer than two groups ever are. */
 const UNDER_EACH_OTHER = 4;
-const SMALL_CARD = 22;
+/** Its name is as large as it was before the reading page: 14 (whole-measure.ts, styles.css). */
+const SMALL_CARD = 24;
 /** Columns that have to share the room are no wider than this. */
-const LONGEST_NAME = 264;
+const LONGEST_NAME = 284;
 /** Where there is room to spare a column is as wide as a name of some thirty characters. */
-const WIDEST_NAME = 480;
+const WIDEST_NAME = 510;
 /** A column is as wide as this share of the names needs. */
 const MOST_NAMES = 0.8;
 /** No conclusion gets a card narrower than this for the sake of another column of small cards. */
@@ -32,7 +33,12 @@ const LEAST_CARD = 340;
 const LEAST_BESIDE_WIDE = 520;
 /** The most columns of small cards, and the smallest the whole map gets so that a tree fits on the screen. */
 export const MOST_COLUMNS = 3;
-export const SMALLER = [1, 0.93, 0.86] as const;
+export const SMALLER: ReadonlyArray<{ zoom: number; tight?: boolean }> = [
+  { zoom: 1 },
+  { zoom: 0.93 },
+  { zoom: 0.86 },
+  { zoom: 0.86, tight: true }
+];
 
 export interface FlowColumns {
   stacked: boolean;
@@ -59,18 +65,21 @@ export interface SmallCards {
   narrow?: boolean;
   /** A long name stands on two lines in its own column, instead of taking two columns. */
   fold?: boolean;
+  /** Its names are a size smaller: the last thing that gives way before a conclusion is cut short. */
+  tight?: boolean;
 }
 /**
  * The columns to try for names this wide, the better one first: as wide as the longest name, so that all stand in even columns; or as wide
- * as most of them, where a longer one takes two columns; or half as wide as the longest, where a longer one takes a second line. No name is cut for the sake of a column.
+ * as most of them, where a longer one takes two columns; or half as wide as the longest, where a longer one takes a second line. No name is
+ * cut for the sake of a column.
  */
 export function smallCards(widths: readonly number[]): Pick<SmallCards, "each" | "fold">[] {
   const sorted = [...widths].sort((a, b) => a - b);
-  const most = Math.min(LONGEST_NAME, Math.max(110, sorted[Math.floor((sorted.length - 1) * MOST_NAMES)] ?? 0));
-  const longest = Math.min(WIDEST_NAME, Math.max(110, sorted.at(-1) ?? 0));
+  const most = Math.min(LONGEST_NAME, Math.max(118, sorted[Math.floor((sorted.length - 1) * MOST_NAMES)] ?? 0));
+  const longest = Math.min(WIDEST_NAME, Math.max(118, sorted.at(-1) ?? 0));
   if (longest - most <= 8) return [{ each: Math.max(longest, most) }];
   // Two lines of this hold the longest name, with room for the word that does not fit at the end of the first.
-  const half = Math.min(LONGEST_NAME, Math.max(110, Math.ceil(longest / 2) + 40));
+  const half = Math.min(LONGEST_NAME, Math.max(118, Math.ceil(longest / 2) + 40));
   return [{ each: longest }, { each: most }, { each: half, fold: true }];
 }
 export interface SmallPlace {
@@ -81,7 +90,7 @@ export interface SmallPlace {
 /** The small cards of a group, in reading order, and how tall the group is. */
 export function placeSmall(
   widths: readonly number[],
-  { across, each, fold }: SmallCards
+  { across, each, fold, tight }: SmallCards
 ): { places: SmallPlace[]; height: number } {
   const wide = (span: number): number => sideBySide({ across: span, each });
   const rows: number[] = [];
@@ -99,10 +108,11 @@ export function placeSmall(
     return { span, lines };
   });
   const height =
-    rows.reduce((sum, lines) => sum + smallHeight(lines), 0) + Math.max(0, rows.length - 1) * UNDER_EACH_OTHER;
+    rows.reduce((sum, lines) => sum + smallHeight(lines, tight), 0) + Math.max(0, rows.length - 1) * UNDER_EACH_OTHER;
   return { places, height };
 }
-export const smallHeight = (lines: number): number => SMALL_CARD + (lines - 1) * 16;
+export const smallHeight = (lines: number, tight?: boolean): number =>
+  tight ? SMALL_CARD - 2 + (lines - 1) * 16 : SMALL_CARD + (lines - 1) * 17;
 const sideBySide = ({ across, each }: SmallCards): number => across * each + (across - 1) * BESIDE_EACH_OTHER;
 const howMany = (width: number, each: number): number =>
   Math.max(1, Math.min(MOST_COLUMNS, Math.floor((width + BESIDE_EACH_OTHER) / (each + BESIDE_EACH_OTHER))));

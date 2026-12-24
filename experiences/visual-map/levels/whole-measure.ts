@@ -74,7 +74,7 @@ export class WholeMeasure {
     parent: HTMLElement,
     id: string,
     { x, y, w, h }: LevelBox,
-    { across = 1, fold }: Pick<WholeLayout, "across" | "fold">,
+    { across = 1, fold, tight }: Pick<WholeLayout, "across" | "fold" | "tight">,
     openPart: (event: MouseEvent, part: string) => void = () => {}
   ): HTMLElement {
     const el = parent.createDiv("vam-level-inside");
@@ -83,14 +83,15 @@ export class WholeMeasure {
     if (below.length) {
       const group = el.createDiv("vam-level-small");
       group.style.setProperty("--vam-across", String(across));
-      const { places } = placeSmall(this.namesOf(id), { across, each: eachOf(w, across), fold });
+      group.toggleClass("is-tight", !!tight);
+      const { places } = placeSmall(this.namesOf(id, tight), { across, each: eachOf(w, across), fold, tight });
       below.forEach(({ id: kid }, i) => {
         const card = this.of(kid);
         const { span, lines } = places[i];
         const face = drawFace(group, card, {
           box: { x: 0, y: 0, w: w / across, h: smallHeight(1) },
           face: "name",
-          font: 13,
+          font: tight ? 13 : 14,
           more: card.below.length
         });
         // The grid of the group places it.
@@ -117,9 +118,10 @@ export class WholeMeasure {
   private choose(trees: readonly Drawn[], viewport: HTMLElement, size: TopicSize): SameForAll {
     const alone = trees.length === 1;
     const firsts = trees.map(({ tree }) => tree.kids(tree.rootId));
-    const names = firsts.flat().flatMap(id => this.namesOf(id));
-    if (!names.length) return { size, alone, zoom: 1 };
-    const wide = smallCards(names);
+    const columnsFor = (tight?: boolean): ReturnType<typeof smallCards> =>
+      smallCards(firsts.flat().flatMap(id => this.namesOf(id, tight)));
+    if (!firsts.flat().some(id => this.of(id).below.length)) return { size, alone, zoom: 1 };
+    const wide = columnsFor();
     const whole: SameForAll = { size, alone, small: { across: 1, each: (wide[1] ?? wide[0]).each }, zoom: 1 };
     const rows = trees.filter(
       ({ tree, direction }) => tree.kids(tree.rootId).length && (direction === "right" || direction === "left")
@@ -131,23 +133,25 @@ export class WholeMeasure {
     const least = (small: SmallCards): number =>
       Math.max(
         ...rows.map(({ tree }) =>
-          tree.kids(tree.rootId).reduce((sum, id) => sum + placeSmall(this.namesOf(id), small).height + LISTS, 0)
+          tree
+            .kids(tree.rootId)
+            .reduce((sum, id) => sum + placeSmall(this.namesOf(id, small.tight), small).height + LISTS, 0)
         )
       ) - LISTS;
     let nearest = { same: whole, tall: Infinity };
     for (const cut of size === "short" ? [0, 2, 1] : [0, 3, 2, 1])
-      for (const zoom of SMALLER) {
+      for (const { zoom, tight } of SMALLER) {
         const lines = cut === 3 ? undefined : cut || undefined;
         const topicLines = !cut
           ? undefined
           : size === "above"
             ? Math.min(3, cut + 1)
             : Math.max(3, Math.floor((room / zoom - TOPIC_AROUND) / TOPIC_LINE));
-        for (const column of wide)
+        for (const column of tight ? columnsFor(tight) : wide)
           for (const narrow of [false, true]) {
             let best = { same: whole, tall: Infinity };
             for (let across = 1; across <= MOST_COLUMNS; across++) {
-              const small = { across, ...column, narrow };
+              const small = { across, ...column, narrow, tight };
               if (!leavesRoom(flowColumns(width / zoom, true, size, small), small)) continue;
               if ((cut || zoom < 1) && least(small) * zoom > room) continue;
               const same = { size, alone, small, zoom, lines, topicLines };
@@ -162,7 +166,7 @@ export class WholeMeasure {
     return nearest.same;
   }
   /** How wide the names of the cards below this one are on one line, with what else stands in a small card. */
-  private namesOf(id: string): number[] {
+  private namesOf(id: string, tight = false): number[] {
     const below = this.of(id).below.map(kid => {
       const { title, below: more, status, failed, tag } = this.of(kid.id);
       const beside =
@@ -180,7 +184,7 @@ export class WholeMeasure {
       unknown.forEach(({ key }, i) => this.heights.set(key, widths[i]));
       probe.remove();
     }
-    return below.map(({ key, beside }) => this.heights.get(key)! + beside);
+    return below.map(({ key, beside }) => Math.ceil(this.heights.get(key)! * (tight ? 13 / 14 : 1)) + beside);
   }
   /** How wide the widest tree of the map is, if it has one with cards. */
   widest(
@@ -222,14 +226,14 @@ export class WholeMeasure {
     }
     const names = tree.kids(root).some(id => tree.kids(id).length || this.of(id).parts.length);
     const columns = flowColumns(width, names, size, small);
-    const fold = small?.fold;
+    const { fold, tight } = small ?? {};
     if (columns.stacked || direction === "right" || direction === "left") {
       const heights = this.measure(
         tree,
         columns.card,
         columns.topic,
         columns.names,
-        { across: columns.across, fold },
+        { across: columns.across, fold, tight },
         lines,
         topicLines
       );
@@ -237,6 +241,7 @@ export class WholeMeasure {
         ...flowLayout({ tree, direction, height, columns, heights, alone }),
         across: columns.across,
         fold,
+        tight,
         zoom,
         lines,
         topicLines
@@ -265,7 +270,7 @@ export class WholeMeasure {
     card: number,
     topic: number | null,
     names: number,
-    { across, fold }: { across: number; fold?: boolean },
+    { across, fold, tight }: Pick<SmallCards, "across" | "fold" | "tight">,
     lines?: number,
     topicLines?: number
   ): Heights {
@@ -326,7 +331,7 @@ export class WholeMeasure {
       card: id => known.get(cardKey(id))!,
       names: id =>
         tree.kids(id).length
-          ? placeSmall(this.namesOf(id), { across, each: eachOf(names, across), fold }).height
+          ? placeSmall(this.namesOf(id, tight), { across, each: eachOf(names, across), fold, tight }).height
           : known.get(namesKey(id))!
     };
   }

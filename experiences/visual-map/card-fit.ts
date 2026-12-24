@@ -278,7 +278,7 @@ export class CardFit {
       for (const id of grew) this.settleLater.add(id);
       return;
     }
-    this.queueSettle(new Set(grew), previous);
+    this.queueSettle(new Set(grew), previous, first);
   }
   /**
    * A zoom tier's own heights never push, but a card that is taller because its picture arrived does, at once: the same
@@ -323,9 +323,9 @@ export class CardFit {
     void this.plugin
       .mutate(async () => {
         if (!this.map || this.closed || this.map.id !== mapId || this.renderHold > 0 || this.history.grouping) return;
-        if (!this.mapLayout.crowded(this.map, ids)) return;
+        if (!this.mapLayout.crowded(this.map, ids, true)) return;
         await this.mapWrite.followGrowth(
-          map => this.mapLayout.tidyAfterResize(map, ids),
+          map => this.mapLayout.tidyAfterResize(map, ids, { opening: true }),
           { ids, waits: false },
           [],
           true
@@ -395,9 +395,15 @@ export class CardFit {
     if (this.running && this.running.mapId !== this.map?.id) this.running = null;
     return !!this.running && ![...this.running.ids].some(id => this.host.workOn(id).running);
   }
-  private queueSettle(grew: Set<string>, previous: Map<string, number>): void {
+  /**
+   * `opening`: the map was only opened (also after the plugin was reloaded), the user did nothing. Only cards that really cover
+   * another make room then, the rest of the map stays where the user left it, and there is no undo step for it.
+   */
+  private queueSettle(grew: Set<string>, previous: Map<string, number>, opening = false): void {
     if (!this.map) return;
-    if (!this.runsOver() && !this.mapLayout.crowded(this.map, grew) && !this.mapLayout.ringTidyNeeded(grew)) return;
+    const inTheWay = (map: NonNullable<typeof this.map>): boolean =>
+      this.mapLayout.crowded(map, grew, opening) || this.mapLayout.ringTidyNeeded(grew);
+    if (!this.runsOver() && !inTheWay(this.map)) return;
     this.settling = true;
     const mapId = this.map.id;
     // One write at a time with every other Map.md write: it waits in the plugin queue. Undo takes it back together with the
@@ -415,16 +421,14 @@ export class CardFit {
         this.settleLater.clear();
         // What was seen may be stale after the wait (another job moved cards): write only when a card is still in the way.
         const over = this.runsOver() ? this.running : null;
-        if (!over && !this.mapLayout.crowded(this.map, grew) && !this.mapLayout.ringTidyNeeded(grew)) return;
+        if (!over && !inTheWay(this.map)) return;
         for (const id of over?.ids ?? []) grew.add(id);
-        // With "tidy map after fold / unfold" on, a card that grew late (a cover picture) tidies the whole map too.
+        // "Tidy map after fold / unfold" tidies the whole map at the fold itself, never here: a card that grew is no fold.
         const move = await this.mapWrite.followGrowth(
-          map =>
-            this.plugin.settings.autoTidyOnFold
-              ? this.mapLayout.arrangeAll(map)
-              : this.mapLayout.tidyAfterResize(map, grew),
+          map => this.mapLayout.tidyAfterResize(map, grew, { opening: opening && !over }),
           { ids: grew, waits: [...grew].some(id => this.host.workOn(id).writing) },
-          over?.moves
+          over?.moves,
+          opening && !over
         );
         if (over) this.running = null;
         else if (move && (this.running || [...grew].some(id => this.host.workOn(id).running))) {

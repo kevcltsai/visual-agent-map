@@ -90,6 +90,7 @@
 - Fixed: with Claude, some notes were written twice. The program asked for two extra parts of the reply that the instructions to the AI never mentioned, refused the note when they were missing, and the AI wrote the whole note again. In our check with Sonnet this happened to 7 of 9 notes and about doubled the tokens and time of writing them. It has been so since 0.38.0.
 - "Research all" now asks before it runs: choose the cards and a full or quick research, see the estimated tokens, then press Start. Cards that already have content are not ticked at first. "Quick research" and "Full research" in the arrow menu open the same window with that depth set, and "Re-research all" opens it with every card ticked.
 - AI conversations are now saved by default, so the chat is still there when you reopen a map. They are kept in each map's folder, under "Chats/records"; if you sync your vault, they sync with it. Turn it off with "Save conversations" in the ⚙ below the chat. If you had turned saving off yourself, it stays off; for everyone else this update turns it on. A plan that waits for Apply still has to be asked for again after reopening.
+- Opening a map no longer lays the whole map out again. Only a card that really covers another makes room; everything else stays where you left it, also after Obsidian or VAM was restarted. Undo of such a move now holds: before, the cards moved back at once.
 
 ## [0.39.0] - 2026-12-20
 

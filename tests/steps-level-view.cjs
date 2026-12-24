@@ -764,3 +764,13 @@ test('switches in place are left alone: a change on the map measures no name aga
   assert.match(css, /\.vam-level-switch \{[^}]*left: calc\(var\(--vam-name-x, 0px\) \+ var\(--vam-name-width, 0px\) \* min\(2, max\(1, calc\(0\.9 \/ var\(--vam-zoom, 1\)\)\)\)\)/);
   assert.match(css, /\.vam-tree-zone text \{ font-size: calc\(16px \* min\(2, max\(1, calc\(0\.9 \/ var\(--vam-zoom, 1\)\)\)\)\)/, 'the name grows by the same rule');
 });
+
+test('a map framed again by itself (the bar of the ticked cards takes room) stays at the tree it stands at', () => {
+  const { LevelView } = replay.load(`${base}/level-view.ts`, { obsidian });
+  const view = more => Object.assign(Object.create(LevelView.prototype), { trees: new Map([['a', {}], ['b', {}]]), framedRoot: 'b', framed: null, refit: false, ...more });
+  assert.equal(view({ refit: true }).stands(), 'b');
+  assert.equal(view({ framed: {} }).stands(), 'b', 'while its notes are still being read');
+  assert.equal(view({}).stands(), undefined, 'a map just opened looks for its tree');
+  assert.equal(view({ refit: true, framedRoot: 'gone' }).stands(), undefined);
+  assert.match(require('node:fs').readFileSync(`${__dirname}/../${base}/level-view.ts`, 'utf8'), /this\.anchor\.card\.id\) : this\.stands\(\)/);
+});

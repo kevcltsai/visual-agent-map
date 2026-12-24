@@ -5,6 +5,7 @@ import { type KnowledgeRefLayer } from "./knowledge-ref-layer";
 import { type MapCamera } from "./map-camera";
 import { type MapCanvas } from "./map-canvas";
 import { type MapChatPanel } from "./map-chat";
+import { type MapChatHost } from "./map-chat-types";
 import { type MapChatConversation } from "./map-chat-conversation";
 import { type ChatReplyLoop } from "./chat-reply-loop";
 import { type Summaries } from "./summaries";
@@ -176,6 +177,20 @@ export class ChatMapLinks {
   chatTopicTitle(id: string): string | null {
     const node = this.map?.nodes.find(item => item.id === id);
     return node ? (this.notes.get(id)?.title ?? node.path) : null;
+  }
+  /** What the chat asks about cards by their title, and the quick research of the card a reply doubts. */
+  titleHost(levels: {
+    card(id: string, requirements?: string): Promise<boolean>;
+  }): Pick<MapChatHost, "topicTitle"> & Required<Pick<MapChatHost, "newestCard" | "researchCard">> {
+    return {
+      topicTitle: id => this.chatTopicTitle(id),
+      newestCard: title => this.map?.nodes.filter(node => this.chatTopicTitle(node.id) === title).at(-1)?.id ?? null,
+      researchCard: async (id, words) => {
+        if (this.chatTopicTitle(id) !== null) return levels.card(id, words);
+        new Notice(t("ui.card_task_gone"));
+        return false;
+      }
+    };
   }
   /** The selection bar's "Add frame": frames the selected topics at once and opens the frame's label for typing (it may stay empty). */
   openAddBoundary(): void {

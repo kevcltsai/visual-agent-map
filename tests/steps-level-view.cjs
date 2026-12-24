@@ -626,6 +626,28 @@ test('a card with a text is read without buttons to edit it; one without a text 
   assert.deepEqual(drawn({ text: true }), [], 'a text block of the map has no note');
 });
 
+test('a research on the card being read can be stopped there: the button of the hidden card stands beside its state, once, and goes with it', async () => {
+  const h = await harness(), { levels } = h.view, a = h.id('A'), head = dom.element('div'), pressed = [];
+  levels.settle();
+  levels.open(a);
+  let behind = { textContent: 'Stop research', click: () => pressed.push('stop') };
+  h.view.mapCanvas.cardEls = new Map([[a, { querySelector: () => behind }]]);
+  let here = null;
+  const made = head.createEl.bind(head);
+  head.createEl = (...args) => (here = Object.defineProperty(Object.assign(made(...args), { remove() { here = null; } }), 'textContent', { value: '', writable: true }));
+  head.querySelector = selector => (selector.includes('vam-read-stop') ? here : null);
+  levels.paintStop(head);
+  const first = here;
+  levels.paintStop(head);
+  assert.equal(here, first, 'the same button stays, so a press on it is not lost');
+  assert.equal(here.textContent, 'Stop research');
+  here.click();
+  assert.deepEqual(pressed, ['stop']);
+  behind = null;
+  levels.paintStop(head);
+  assert.equal(here, null, 'nothing runs, no button');
+});
+
 test('⋯ on the card being read opens the list its right button has, and the press does not open the card again', async () => {
   const h = await harness(), { levels } = h.view, a = h.id('A'), opened = [];
   levels.settle();

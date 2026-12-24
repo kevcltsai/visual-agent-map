@@ -209,3 +209,13 @@ export function statusOf(from: HTMLElement, chip: HTMLElement): HTMLElement {
   chip.title = from.textContent ?? "";
   return chip;
 }
+
+/** The button of the card behind that stops its run, shown in this head as well; gone when there is none. */
+export function mirrorStop(head: HTMLElement, stopOf: () => HTMLElement | null | undefined): void {
+  const label = stopOf()?.textContent;
+  const here = head.querySelector<HTMLElement>(":scope > .vam-read-stop");
+  if (!label) return void here?.remove();
+  const stop = here ?? head.createEl("button", { cls: "vam-read-stop", attr: { type: "button" } });
+  if (!here) stop.addEventListener("click", () => stopOf()?.click());
+  if (stop.textContent !== label) stop.textContent = label;
+}

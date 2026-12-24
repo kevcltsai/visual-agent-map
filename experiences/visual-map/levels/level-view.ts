@@ -7,12 +7,12 @@ import { treeTextNodes } from "../canvas-items";
 import { ZONE_TITLE, type Zone } from "../tree-zones";
 import { focusViewport, READABLE_ZOOM } from "../viewport-inset";
 import { CARD_WIDTH } from "../../../map-graph";
-import { drawFace, statusOf, type LevelCard } from "./level-face";
+import { drawFace, mirrorStop, statusOf, type LevelCard } from "./level-face";
 import { drawLevelLines, wholeLines } from "./level-lines";
 import type { CardSource, LevelViewHost } from "./level-host";
 import { BESIDE, WholeMeasure } from "./whole-measure";
 import { LevelTree } from "./level-tree";
-import { fadeCut, slide, turnPage } from "./level-motion";
+import { LEAVING_ZOOM, sameCamera, fadeCut, slide, turnPage } from "./level-motion";
 import { LevelSwitch, TwoLevels } from "./level-switch";
 import {
   hideOriginalCards,
@@ -25,7 +25,7 @@ import {
 import { clearanceOf, menuLayout } from "./menu-layout";
 import { isPlanned, PlannedCards, plannedUnder, scrollToPlanned } from "./planned-cards";
 import { drawReadingFlow, hideEndDots, showFootnote, type Flow, type NextCard } from "./reading-flow";
-import { inSight, scrollFor, type InSight } from "./reading-place";
+import { PagePlace } from "./reading-place";
 import { drawReadingPage, keepsPlaceOnPinch, type LevelShow, type ReadingActions } from "./reading-page";
 import { topicSize, WIDEST } from "./flow-layout";
 import { areaOf, closeGaps, FRAME_PAD, inColumn, pushClear, framed, hold, putBack, type Held } from "./tree-column";
@@ -526,7 +526,7 @@ export class LevelView {
     const typing = !!this.page?.querySelector(".vam-card-title-input");
     if (drawn !== this.drawn && !typing) {
       this.drawn = drawn;
-      if (this.away || this.drawnAt !== this.at) this.sight = null;
+      if (this.away || this.drawnAt !== this.at) this.pagePlace.clear();
       this.faces.clear();
       this.layer.empty();
       this.page?.remove();
@@ -735,7 +735,15 @@ export class LevelView {
     main.querySelector(".vam-card-title-input")?.scrollIntoView?.({ block: "nearest" });
     if (flow) this.arrive(flow, tree, id, texts);
     // Kept as it goes: behind another tab it can no longer be read.
-    page.addEventListener("scroll", () => page.clientWidth && !this.away && this.keepScroll(), true);
+    page.addEventListener(
+      "scroll",
+      () => {
+        if (!page.clientWidth || this.away) return;
+        this.keepScroll();
+        if (page === this.page) this.pagePlace.note(page);
+      },
+      true
+    );
     if (this.passage) this.markPassage(main, texts);
     fadeCut(main, texts);
     const here = this.faces.get(id);
@@ -1313,7 +1321,16 @@ export class LevelView {
       into.querySelector(":scope > .vam-level-title")?.after(chip);
       statusOf(from, chip);
     }
+    if (head) this.paintStop(head);
   }
+
+  /** The button that stops the run stands on the card behind, out of reach: the one here presses it. */
+  private paintStop(head: HTMLElement): void {
+    mirrorStop(head, () =>
+      this.at ? this.host.mapCanvas().cardEls.get(this.at)?.querySelector(".vam-node-header > .vam-node-stop") : null
+    );
+  }
+
   /** The cards behind are refreshed one by one (a research, an edit): this view follows them. */
   private watchFor(stage: HTMLElement, viewport: HTMLElement): void {
     const view = stage.ownerDocument?.defaultView;
@@ -1373,7 +1390,7 @@ export class LevelView {
     if (this.away) return;
     this.keepScroll();
     // Also for a paint of the whole map, which takes the page away before the new one is drawn (a plan is applied).
-    if (this.page.isConnected && this.drawnAt === this.at && !this.unread) this.sight = inSight(this.page);
+    if (this.page.isConnected && this.drawnAt === this.at) this.pagePlace.note(this.page);
   }
   private keepScroll(): void {
     for (const el of this.scrollers()) {
@@ -1398,27 +1415,14 @@ export class LevelView {
       if (this.cut === cut) this.cut = new Map();
     });
   }
-  /** What was in sight on the page before it was drawn anew; kept until its text stands again. */
-  private sight: InSight | null = null;
-  /** The text of the page is still being drawn: what was in sight before counts, not what stands there now. */
-  private unread = false;
   /** The lines being read stay where they are, whatever came or went above them and however wide the page is now. */
+  private readonly pagePlace = new PagePlace();
   private keepSight(main: HTMLElement, texts: readonly Promise<void>[]): void {
-    const was = this.sight;
     const page = main.querySelector<HTMLElement>("[data-scroll=page]");
-    const put = was && page && scrollFor(page, was);
-    if (put !== null) this.scrolls.set(this.scrollKey(page!), put);
+    const wanted = page && this.pagePlace.wanted(page);
+    if (wanted !== null) this.scrolls.set(this.scrollKey(page!), wanted);
     this.putBack(texts);
-    this.unread = !!(was && page);
-    if (!was || !page) return;
-    const start = page.scrollTop;
-    void Promise.allSettled(texts).then(() => {
-      if (this.sight !== was) return;
-      this.sight = null;
-      this.unread = false;
-      const to = page.isConnected && [start, put].includes(page.scrollTop) ? scrollFor(page, was) : null;
-      if (to !== null) page.scrollTop = to;
-    });
+    if (page) this.pagePlace.drawn(page, wanted, texts);
   }
   private places(): Map<string, DOMRect> {
     return new Map([...this.faces].map(([id, face]) => [id, face.getBoundingClientRect()]));
@@ -1433,8 +1437,3 @@ export class LevelView {
     slide(moves, before, this.at ? 1 : this.map!.viewport.zoom);
   }
 }
-
-/** The words of a card can be read on the map from here on. */
-const LEAVING_ZOOM = 0.9;
-const sameCamera = (a: Camera | null | undefined, b: Camera | null | undefined): boolean =>
-  !!a && !!b && Math.abs(a.x - b.x) < 0.01 && Math.abs(a.y - b.y) < 0.01 && Math.abs(a.zoom - b.zoom) < 0.0001;

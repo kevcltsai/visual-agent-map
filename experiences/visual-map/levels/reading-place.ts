@@ -53,3 +53,40 @@ export function scrollFor(flow: HTMLElement, was: InSight): number | null {
   }
   return null;
 }
+
+/**
+ * What the reader has in sight, kept from the moment they last scrolled. While the window or the AI chat is being resized the page is
+ * squeezed for a moment and drawn several times: noting the place anew each time would let it drift.
+ */
+export class PagePlace {
+  private sight: InSight | null = null;
+  /** Where the page was put by itself, and how wide it was drawn. */
+  private put: number | null = null;
+  private wide = 0;
+  clear(): void {
+    this.sight = null;
+  }
+  note(root: HTMLElement): void {
+    const flow = root.querySelector<HTMLElement>("[data-scroll=page]");
+    if (!flow || flow.clientWidth !== this.wide || (this.sight && flow.scrollTop === this.put)) return;
+    this.sight = inSight(root);
+    this.put = flow.scrollTop;
+  }
+  /** After a page was drawn: how far it has to be scrolled; null when nothing has to be put back. */
+  wanted(flow: HTMLElement): number | null {
+    return this.sight && scrollFor(flow, this.sight);
+  }
+  /** The page stands where `wanted` said, as far as it is long enough yet: its text may still come. */
+  drawn(flow: HTMLElement, wanted: number | null, texts: readonly Promise<void>[]): void {
+    this.wide = flow.clientWidth;
+    this.put = flow.scrollTop;
+    const { sight, put } = this;
+    if (!sight) return;
+    void Promise.allSettled(texts).then(() => {
+      // Scrolled by the reader meanwhile, or drawn anew.
+      if (this.sight !== sight || !flow.isConnected || ![put, wanted].includes(flow.scrollTop)) return;
+      flow.scrollTop = this.wanted(flow) ?? flow.scrollTop;
+      this.put = flow.scrollTop;
+    });
+  }
+}

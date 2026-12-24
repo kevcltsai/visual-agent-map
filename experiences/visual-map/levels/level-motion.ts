@@ -44,3 +44,11 @@ export function turnPage(event: KeyboardEvent, part: HTMLElement): boolean {
   event.stopPropagation();
   return true;
 }
+
+/** The words of a card can be read on the map from here on. */
+export const LEAVING_ZOOM = 0.9;
+export const sameCamera = (
+  a: { x: number; y: number; zoom: number } | null | undefined,
+  b: { x: number; y: number; zoom: number } | null | undefined
+): boolean =>
+  !!a && !!b && Math.abs(a.x - b.x) < 0.01 && Math.abs(a.y - b.y) < 0.01 && Math.abs(a.zoom - b.zoom) < 0.0001;

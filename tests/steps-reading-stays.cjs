@@ -242,14 +242,38 @@ test('a page drawn anew puts the line being read back where it stood, whatever c
   assert.equal(scrollFor(page(0, [['card z', 50]]).flow, onCards), null, 'nothing of it is left');
 });
 
-test('what is in sight is noted before a paint of the whole map takes the page away, not while its text is still being drawn', () => {
-  const { LevelView } = replay.load('experiences/visual-map/levels/level-view.ts', { obsidian });
-  const title = { dataset: {}, textContent: 'T', classList: { contains: name => name === 'vam-read-title' }, offsetHeight: 40, getBoundingClientRect: () => ({ top: 90 }) };
-  const flow = { scrollTop: 50, clientHeight: 600, getBoundingClientRect: () => ({ top: 0 }), querySelectorAll: () => [title] };
-  const view = more => Object.assign(Object.create(LevelView.prototype), { page: { isConnected: true, contains: () => false, querySelector: () => flow }, at: 'a', drawnAt: 'a', away: false, unread: false, sight: null, keepScroll() {}, ...more });
-  const noted = more => { const v = view(more); v.keepPlace(); return plain(v.sight); };
-  assert.deepEqual(noted({}), [{ key: 'vam-read-title', nth: 0, top: 90 }]);
-  assert.equal(noted({ unread: true, sight: 'before' }), 'before', 'the text is still being drawn: the place from before counts');
-  assert.equal(noted({ drawnAt: 'b' }), null, 'another card is opened');
-  assert.equal(noted({ away: true }), null, 'behind another tab nothing has a place');
+test('the place on the page is the one the reader scrolled to: a page squeezed for a moment, or drawn again by itself, does not move it', async () => {
+  const { PagePlace } = replay.load('experiences/visual-map/levels/reading-place.ts');
+  // Two paragraphs; a narrow page makes the first one higher.
+  const page = (scrollTop, clientWidth) => {
+    const flow = { scrollTop, clientWidth, clientHeight: 600, isConnected: true, getBoundingClientRect: () => ({ top: 0 }) };
+    const el = (name, top, height) => ({ dataset: {}, textContent: name, classList: { contains: () => false }, offsetHeight: height, getBoundingClientRect: () => ({ top: top() - flow.scrollTop }) });
+    const first = () => 300000 / flow.clientWidth;
+    flow.querySelectorAll = () => [el('First', () => 0, first()), el('Second', first, 200), el('Third', () => first() + 200, 200)];
+    return { flow, root: { querySelector: () => flow } };
+  };
+  const place = new PagePlace(), wide = page(0, 1000);
+  place.drawn(wide.flow, null, []);
+  wide.flow.scrollTop = 100;
+  place.note(wide.root); // Second stands at 200, in the middle
+  wide.flow.clientWidth = 150; // the chat slides in: the old page is squeezed before anything is drawn
+  place.note(wide.root);
+  const thin = page(0, 150), wanted = place.wanted(thin.flow);
+  assert.equal(wanted, 1800);
+  thin.flow.scrollTop = 1200; // its text is not there yet, so it is shorter
+  place.drawn(thin.flow, wanted, [Promise.resolve()]);
+  place.note(thin.root);
+  await new Promise(done => setTimeout(done));
+  assert.equal(thin.flow.scrollTop, 1800, 'put right when the text is there');
+  place.note(thin.root);
+  const last = page(0, 600);
+  assert.equal(place.wanted(last.flow), 300, 'the same line, at the same height');
+  last.flow.scrollTop = 300;
+  place.drawn(last.flow, 300, []);
+  last.flow.scrollTop = 500;
+  place.note(last.root);
+  assert.equal(place.wanted(page(0, 600).flow), 500, 'the reader scrolled on: that place counts now');
+  place.clear();
+  assert.equal(place.wanted(last.flow), null, 'another card is opened');
+  assert.match(readFileSync(join(root, 'experiences/visual-map/levels/level-view.ts'), 'utf8'), /private keepPlace\(\): void \{[^}]*this\.pagePlace\.note\(this\.page\)/, 'noted before a paint of the whole map takes the page away');
 });

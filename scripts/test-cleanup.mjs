@@ -153,7 +153,7 @@ export function lockVault(vault) {
   }
   return () => rmSync(lock, { recursive: true });
 }
-function vaultRecord(vault) {
+export function vaultRecord(vault) {
   const path = join(vault, VAULT_MARKER);
   if (!isRealFile(path)) return null;
   const record = json(path);

@@ -13,7 +13,7 @@ import type { LevelView } from "./levels/level-view";
 import { type MapCanvas } from "./map-canvas";
 import { type MapLayout, TEXT_NODE_HEIGHT } from "./map-layout";
 import { type MapDocument, type MapNode, visibleNodes } from "../../map-model";
-import { nextZoomTier } from "./zoom-tier";
+import { nextZoomTier, TOOLS_MIN_ZOOM } from "./zoom-tier";
 import { t } from "../../i18n";
 import {
   isObscured,
@@ -39,8 +39,6 @@ import { computeTidy } from "./layout-preview";
 import { cardsOverlapAny } from "../../map-layout";
 import type VisualAgentMapPlugin from "../../main";
 
-/** Zoom below which a card's tool row is hidden (its counter-scaled size would cover the neighbouring cards). */
-export const TOOLS_MIN_ZOOM = 0.6;
 /** Below this zoom the gap between columns has no room for the words on the edge button. */
 const EDGE_WORDS_MIN_ZOOM = 0.8;
 /** Below this zoom the relation names are hidden; at it they show. */

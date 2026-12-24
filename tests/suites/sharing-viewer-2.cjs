@@ -214,26 +214,26 @@ test('sharing viewer types, frames and free pictures: whitelisted kinds draw the
         const f1 = frame('f1');
         const members = ${JSON.stringify([ids[0], ids[1]])}.map(id => rect(card(id)));
         return {
-          cards: ${JSON.stringify(ids)}.map(id => { const c = card(id); return { kind: c.dataset.shareKind ?? null, shape: c.dataset.shareShape ?? null, svg: c.querySelectorAll('svg.vam-kind-shape').length, polygons: c.querySelectorAll('svg.vam-kind-shape polygon').length, label: c.getAttribute('aria-label'), kindText: c.querySelector('.vam-card-kind')?.textContent ?? null, padding: c.style.padding }; }),
-          frames: [...document.querySelectorAll('.vam-share-frame')].map(f => f.dataset.frameId),
-          frameLabel: f1 && f1.querySelector('.vam-share-frame-label')?.textContent,
+          cards: ${JSON.stringify(ids)}.map(id => { const c = card(id); return { kind: c.dataset.topicKind ?? null, corners: c.querySelector('svg.vam-kind-shape polygon')?.getAttribute('points').trim().split(/ +/).length ?? 0, svg: c.querySelectorAll('svg.vam-kind-shape').length, polygons: c.querySelectorAll('svg.vam-kind-shape polygon').length, label: c.getAttribute('aria-label'), kindText: c.querySelector('.vam-hypothesis-tag')?.textContent ?? null, padding: c.style.padding }; }),
+          frames: [...document.querySelectorAll('.vam-boundary')].map(f => f.dataset.frameId),
+          frameLabel: f1 && f1.querySelector('.vam-boundary-label')?.textContent,
           frameChildren: f1 ? f1.querySelectorAll('*').length : -1,
           frameAria: f1 && f1.getAttribute('aria-label'),
           frameRole: f1 && f1.getAttribute('role'),
           frameContains: f1 ? members.every(m => { const r = rect(f1); return r.l <= m.l && r.t <= m.t && r.r >= m.r && r.b >= m.b; }) : false,
-          frameBehind: !!document.querySelector('.vam-share-frames') && !!(document.querySelector('.vam-share-frames').compareDocumentPosition(card(${JSON.stringify(ids[0])})) & Node.DOCUMENT_POSITION_FOLLOWING),
+          frameBehind: !!document.querySelector('.vam-boundaries') && !!(document.querySelector('.vam-boundaries').compareDocumentPosition(card(${JSON.stringify(ids[0])})) & Node.DOCUMENT_POSITION_FOLLOWING),
           pics: ['freeok', 'freegone', 'oldplain'].map(id => { const e = document.querySelector('[data-item-id="' + id + '"]'); return { annotated: e.classList.contains('is-annotated'), bar: !!e.querySelector('.vam-annotated-bar'), missing: e.classList.contains('is-missing'), name: e.querySelector('.vam-canvas-image-name')?.textContent ?? null, img: !!e.querySelector('img') }; }),
           title: document.title, injected: document.querySelectorAll('img[src="x"]').length
         };
       })()`);
     });
     const [hyp, con, forged, plainTopic, rectOnly, listKind] = report.cards;
-    assert.equal(hyp.kind, 'hypothesis'); assert.equal(hyp.shape, 'diamond'); assert.equal(hyp.svg, 1); assert.equal(hyp.polygons, 1);
+    assert.equal(hyp.kind, 'hypothesis'); assert.equal(hyp.corners, 4); assert.equal(hyp.svg, 1); assert.equal(hyp.polygons, 1);
     assert.match(hyp.label, /Type: Hypothesis/); assert.equal(hyp.kindText, 'Hypothesis');
     assert.ok(hyp.padding, 'the text is fitted inside the shape');
-    assert.equal(con.kind, 'conclusion'); assert.equal(con.shape, 'hexagon', 'a kind without a shape takes the map\'s shape for it'); assert.equal(con.svg, 1);
-    for (const card of [forged, plainTopic, listKind]) { assert.equal(card.kind, null); assert.equal(card.shape, null); assert.equal(card.svg, 0); assert.equal(card.kindText, null); assert.ok(!/Type:/.test(card.label ?? ''), 'no type text'); }
-    assert.equal(rectOnly.shape, 'rect'); assert.equal(rectOnly.kind, null); assert.equal(rectOnly.svg, 0, 'a rectangle is the card\'s own frame');
+    assert.equal(con.kind, 'conclusion'); assert.equal(con.corners, 6, 'a kind without a shape takes the map\'s shape for it'); assert.equal(con.svg, 1);
+    for (const card of [forged, plainTopic, listKind]) { assert.equal(card.kind, null); assert.equal(card.svg, 0); assert.equal(card.kindText, null); assert.ok(!/Type:/.test(card.label ?? ''), 'no type text'); }
+    assert.equal(rectOnly.kind, null); assert.equal(rectOnly.svg, 0, 'a rectangle is the card\'s own frame');
     assert.deepEqual(report.frames, ['f1', 'f3', null], 'a frame with no member in the file is not drawn; an id outside the safe charset is drawn without a frame id');
     assert.equal(report.frameLabel, '<img src=x onerror="document.title=1">', 'a frame name stays text');
     assert.equal(report.frameChildren, 1); assert.equal(report.frameRole, 'group'); assert.match(report.frameAria, /^Frame: /);

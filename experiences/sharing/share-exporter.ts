@@ -72,7 +72,7 @@ import {
   type LeakCategory
 } from "./share-leak-scan";
 import { RECORDS_SUBPATH } from "../../core/map-chat-records";
-import { TOPIC_KIND_SHAPES } from "../visual-map/topic-kind-shape";
+import { cardLook, hasTreeAreas, shownSummary, type ShownMarks } from "./share-card-look";
 import { externalForbiddenPaths, loadExternalSources } from "../visual-map/external-sources";
 import { shareViewerUiFor } from "./share-viewer-text";
 import type { ShareTranslateDiagram, ShareTranslateSource } from "./share-translate-service";
@@ -92,7 +92,7 @@ import {
 } from "./share-web-images";
 
 /** Everything the exporter reads from the open map. A snapshot: later edits to the map do not change an export in progress. */
-export interface ShareSource {
+export interface ShareSource extends ShownMarks {
   map: MapDocument;
   notes: ReadonlyMap<string, Note>;
   /** topic id -> vault path of the card's cover picture (`topic-cover` or its first embed); the cover is part of what the card shows, so it travels with the note. */
@@ -108,6 +108,8 @@ export interface ShareSource {
   ringHeights?: ReadonlyMap<string, number>;
   /** reference id -> the original's title read when the share dialog opened, null when it could not be used. Titles only. */
   refTitles?: ReadonlyMap<string, string | null>;
+  /** The size of the map's canvas when the share dialog opened: with the map's own place and zoom it says what was on screen. */
+  canvasSize?: { width: number; height: number };
   /** Vault path of the map file (only used to build the leak scan's forbidden strings; never written out). */
   mapPath: string;
   /** Set when the source was cut down to one tree (core/share-trees.ts): the whole map and notes, for card embeds and the leak scan. */
@@ -1312,13 +1314,9 @@ export class ShareExporter {
       if (!note) continue;
       const entry: ShareNoteInput = {
         title: plainWikilinks(note.title),
-        summary: plainWikilinks(note.summary),
+        summary: plainWikilinks(shownSummary(note)),
         status: note.status,
-        ...(note.topicKind ? { kind: note.topicKind } : {}),
-        shape: TOPIC_KIND_SHAPES[note.topicKind ?? "topic"].shape,
-        ...(note.markers?.length ? { markers: note.markers } : {}),
-        ...(note.color ? { color: note.color } : {}),
-        ...(note.style?.length ? { style: note.style } : {}),
+        ...cardLook(note, this.source.unsourced?.get(node.id)),
         ...(note.links?.length ? { links: note.links } : {})
       };
       const rendered = this.rendered.get(node.id);
@@ -1371,6 +1369,8 @@ export class ShareExporter {
       imageAssets: Object.fromEntries(this.imageNames),
       ...(this.source.ringHeights?.size ? { ringHeights: Object.fromEntries(this.source.ringHeights) } : {}),
       ...(this.source.refTitles?.size ? { refTitles: Object.fromEntries(this.source.refTitles) } : {}),
+      ...(this.source.canvasSize ? { canvasSize: this.source.canvasSize } : {}),
+      treeAreas: hasTreeAreas(this.source.whole?.map ?? this.source.map),
       plainText: plainWikilinks,
       ...(isIllustratedBook(this.source) ? { bookTitle: this.bookTitle() } : {}),
       ...(isIllustratedBook(this.source) && (options.layout || options.bookOpen)

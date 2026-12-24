@@ -23,7 +23,7 @@ import {
   type BracketRect,
   type BracketResult
 } from "./summary-bracket-geometry";
-import { wrapText } from "./map-export";
+import { wrapText } from "./wrap-text";
 import { boxOf, MapCanvas } from "./map-canvas";
 import { MapLayout } from "./map-layout";
 import { MapWrite } from "./map-write";

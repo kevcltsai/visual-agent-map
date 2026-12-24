@@ -101,8 +101,8 @@ export class MultiResearch {
   private get closed(): boolean {
     return this.host.closed();
   }
-  private render(): void {
-    this.host.render();
+  private render(step = false): void {
+    this.host.render(step);
   }
   stopMultiResearch(): void {
     this.plugin.expansionCoordinator.stop(this.runAvailability.multiResearchKey());
@@ -270,7 +270,8 @@ export class MultiResearch {
         }
         // The batch runs in the background: leave selection mode so the selection bar gets out of the way.
         this.selection.exitMultiSelect("backgroundRun");
-        if (!this.closed) this.render();
+        // 全部研究 drew the press already: these are steps, drawn at once where nothing was drawn just before (paint-pace.ts).
+        if (!this.closed) this.render(true);
         // Too large for one request: condensed once for the whole batch, by the first topic that runs, and shared.
         const sources = await this.researchRun.batchSources(
           request.referenceGroups ?? [],
@@ -472,7 +473,7 @@ export class MultiResearch {
                 if (this.closed || this.session.path !== batchMap.path || this.session.map?.id !== batchMap.id)
                   throw Object.assign(new Error(t("ui.research_plan_map_changed")), { code: "stopped" });
                 this.planningBatches.add(key);
-                if (!this.closed) this.render();
+                if (!this.closed) this.render(true);
                 // A card alone with a stored plan follows it; with 「先做企劃再查」 on, one without is planned.
                 await fillSingles(aloneIds(), planSignal);
                 const alone = aloneIds().filter(id => !pointByPoint() || singles.has(id));

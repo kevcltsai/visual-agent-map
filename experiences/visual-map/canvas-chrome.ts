@@ -145,6 +145,21 @@ export class CanvasChrome {
     if (!(canvasHeight > 0) || !anchor) return null;
     return Math.max(0, this.bottomLimit(overlay, canvasHeight) - anchor.bottom - SOURCES_PANEL_GAP);
   }
+  private readonly clearances = new Map<string, string>();
+  private readonly cleared = new WeakMap<HTMLElement, string>();
+  /** Written only when it changes: everything inside inherits it, so a write makes the browser style every card again. */
+  private keepClearance(el: HTMLElement, selector: string, clearance: string): void {
+    this.clearances.set(selector, clearance);
+    if (this.cleared.get(el) === clearance) return;
+    this.cleared.set(el, clearance);
+    el.style.setProperty("--vam-status-clearance", clearance);
+  }
+  /** A new canvas starts with the last one's clearance, before it holds any card. */
+  startClear(canvas: HTMLElement): HTMLElement {
+    const last = this.clearances.get(".vam-canvas");
+    if (last !== undefined) this.keepClearance(canvas, ".vam-canvas", last);
+    return canvas;
+  }
   /**
    * Obsidian's status bar floats over the window's bottom-right corner. How far it reaches into the canvas and into the
    * chat is written as `--vam-status-clearance` (px), which the zoom controls, the canvas hint, the selection bar and the
@@ -168,8 +183,7 @@ export class CanvasChrome {
     for (const selector of [".vam-canvas", ".vam-map-chat"]) {
       const el = this.contentEl.querySelector<HTMLElement>(selector);
       if (typeof el?.getBoundingClientRect !== "function" || typeof el.style?.setProperty !== "function") continue;
-      const clearance = statusBarClearance(el.getBoundingClientRect(), statusRect);
-      el.style.setProperty("--vam-status-clearance", `${clearance}px`);
+      this.keepClearance(el, selector, `${statusBarClearance(el.getBoundingClientRect(), statusRect)}px`);
     }
     // The suggestion card's room ends above the zoom bar and hint, which this clearance moves.
     this.placeMapTools();

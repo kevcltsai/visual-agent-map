@@ -1,0 +1,227 @@
+import { setIcon } from "obsidian";
+import { t, type TranslationKey } from "../../i18n";
+import type VisualAgentMapPlugin from "../../main";
+import type { MapNode } from "../../map-model";
+import type { HistoryTravel } from "./history-travel";
+import { NumberDoneModal, NumberRowsModal, type NumberFixDone } from "./number-fix-modals";
+import { numberChangesOf, type NumberRow } from "./number-changes";
+import type { ResearchBar } from "./research-bar";
+import type { Action, MapSession } from "./session/map-session";
+import type { TreeProofControl } from "./tree-proof-control";
+import type { TreeProofResult } from "./tree-proof-run";
+import type { UiParts } from "./ui-parts";
+
+export interface NumberFixHost {
+  session(): MapSession;
+  plugin(): VisualAgentMapPlugin;
+  treeProof(): Pick<TreeProofControl, "startTreeProof" | "stopTreeProof" | "proof">;
+  researchBar(): Pick<ResearchBar, "researchAllRunning" | "proofOffered">;
+  historyTravel(): Pick<HistoryTravel, "undoStep">;
+  uiParts(): Pick<UiParts, "openMapModal">;
+  /** A card is being written by a run that is not of the whole map. */
+  writing(): boolean;
+  show(id: string): void;
+  render(): void;
+}
+
+/** What a fix did, until it is put away or undone. */
+interface Done extends NumberFixDone {
+  mapId: string;
+  /** The changed cards it was about: another one means there is something new to tell. */
+  sources: Set<string>;
+  step: Action | null;
+}
+
+const LEFT_WHY: Partial<Record<string, TranslationKey>> = {
+  locked: "ui.number_fix_left_locked",
+  calc: "ui.number_fix_left_refused",
+  source: "ui.number_fix_left_source",
+  refused: "ui.number_fix_left_refused",
+  cited: "ui.number_fix_left_refused",
+  own: "ui.number_fix_left_own"
+};
+
+/** 「AI 改了 6 個數字，6 張卡還寫著舊的」 above the map: one press brings the cards in line, another goes back, and a window with each number. */
+export class NumberFix {
+  private running = false;
+  private done: Done | null = null;
+  constructor(private readonly host: NumberFixHost) {}
+
+  /** The line shows the progress and Stop, so the toolbar shows neither. */
+  get isRunning(): boolean {
+    return this.running;
+  }
+  /** Draws what there is to say; false: nothing. */
+  paint(parent: HTMLElement, nodes: readonly MapNode[]): boolean {
+    const { map, notes, history } = this.host.session();
+    if (!map) return false;
+    const store = numberChangesOf(this.host.plugin());
+    const rows = store.rows(map.id, nodes, notes);
+    if (this.running) {
+      const run = this.host.treeProof().proof;
+      const box = this.box(parent);
+      box.createSpan({
+        cls: "vam-number-fix-text",
+        text: run?.total ? t("ui.number_fix_running_0_1", run.done, run.total) : t("ui.number_fix_running")
+      });
+      this.button(box, "vam-number-fix-stop", t("ui.related_stop"), undefined, () =>
+        this.host.treeProof().stopTreeProof()
+      );
+      return true;
+    }
+    // Numbers still move while a research writes: told when it is through.
+    if (this.host.researchBar().researchAllRunning() || this.host.writing()) return false;
+    const { done } = this;
+    if (
+      done &&
+      (done.mapId !== map.id || (done.step && !history.holds(done.step)) || rows.some(row => !done.sources.has(row.id)))
+    )
+      this.done = null;
+    if (this.done) this.paintDone(parent, this.done);
+    else if (rows.length && this.host.researchBar().proofOffered()) this.paintRows(parent, rows);
+    else return false;
+    return true;
+  }
+
+  private box(parent: HTMLElement): HTMLElement {
+    parent.addClass("has-run", "has-numbers");
+    return parent.createDiv({ cls: "vam-number-fix", attr: { role: "status" } });
+  }
+  private button(parent: HTMLElement, cls: string, text: string, hint: string | undefined, run: () => void): void {
+    parent
+      .createEl("button", {
+        cls,
+        text,
+        attr: { type: "button", ...(hint ? { title: hint, "aria-label": `${text}: ${hint}` } : {}) }
+      })
+      .addEventListener("click", run);
+  }
+  private close(parent: HTMLElement, hint: string): void {
+    parent
+      .createEl("button", {
+        cls: "vam-just-done-close",
+        text: "✕",
+        attr: { type: "button", title: hint, "aria-label": hint }
+      })
+      .addEventListener("click", () => this.putAway());
+  }
+  private putAway(): void {
+    const { map } = this.host.session();
+    this.done = null;
+    if (map) numberChangesOf(this.host.plugin()).drop(map.id);
+    this.host.render();
+  }
+
+  private paintRows(parent: HTMLElement, rows: readonly NumberRow[]): void {
+    const box = this.box(parent);
+    const numbers = rows.reduce((sum, row) => sum + row.changes.length, 0);
+    const cards = new Set(rows.flatMap(row => row.quotedIn)).size;
+    const by = new Set(rows.map(row => row.by));
+    const key =
+      by.size > 1 || by.has("unknown")
+        ? "ui.number_fix_by_both_0_1"
+        : by.has("user")
+          ? "ui.number_fix_by_you_0_1"
+          : "ui.number_fix_by_ai_0_1";
+    const text = t(key, numbers, cards);
+    box.createSpan({ cls: "vam-number-fix-text", text, attr: { title: text } });
+    this.button(box, "vam-number-fix-new", t("ui.number_fix_new"), t("ui.number_fix_new_hint"), () =>
+      this.start(rows, new Set())
+    );
+    this.button(box, "vam-number-fix-old", t("ui.number_fix_old"), t("ui.number_fix_old_hint"), () =>
+      this.start(rows, new Set(rows.map(row => row.id)))
+    );
+    this.button(box, "vam-number-fix-more", t("ui.number_fix_details"), undefined, () =>
+      this.host.uiParts().openMapModal(
+        new NumberRowsModal(this.host.plugin().app, rows, {
+          titleOf: id => this.titleOf(id),
+          show: id => this.host.show(id),
+          start: old => this.start(rows, old)
+        })
+      )
+    );
+    this.close(box, t("ui.number_fix_close"));
+  }
+
+  private paintDone(parent: HTMLElement, done: Done): void {
+    const box = this.box(parent);
+    const cards = new Set(done.changed.map(item => item.card)).size;
+    const parts = [
+      ...(cards ? [t("ui.number_fix_done_0", cards)] : []),
+      ...(done.kept.length ? [t("ui.number_fix_done_kept_0", done.kept.length)] : []),
+      ...(done.left.length ? [t("ui.number_fix_done_left_0", done.left.length)] : [])
+    ];
+    const text = box.createDiv({ cls: "vam-number-fix-text", attr: { title: parts.join(t("ui.proof_join")) } });
+    for (const part of parts) text.createSpan({ text: part });
+    const { step } = done;
+    if (step && this.host.session().history.stepsBackTo(step)) {
+      const undo = box.createEl("button", { cls: "vam-number-fix-old", attr: { type: "button" } });
+      setIcon(undo.createSpan("vam-number-fix-icon"), "undo-2");
+      undo.createSpan({ text: t("ui.undo") });
+      undo.addEventListener("click", () => this.host.historyTravel().undoStep(step));
+    }
+    this.button(box, "vam-number-fix-more", t("ui.number_fix_details"), undefined, () =>
+      this.host.uiParts().openMapModal(
+        new NumberDoneModal(this.host.plugin().app, done, {
+          titleOf: id => this.titleOf(id),
+          show: id => this.host.show(id)
+        })
+      )
+    );
+    this.close(box, t("ui.close"));
+  }
+  private titleOf(id: string): string {
+    return this.host.session().notes.get(id)?.title ?? "";
+  }
+
+  /** `old`: the changed cards that go back to what they were; the numbers of the others count. */
+  private start(rows: readonly NumberRow[], old: ReadonlySet<string>): void {
+    const { map } = this.host.session();
+    if (!map || this.running) return;
+    const store = numberChangesOf(this.host.plugin());
+    const restore = new Map(
+      rows.flatMap(({ id }) => {
+        const before = old.has(id) ? store.before(map.id, id) : undefined;
+        return before ? [[id, before] as const] : [];
+      })
+    );
+    this.running = true;
+    void this.host
+      .treeProof()
+      .startTreeProof(undefined, {
+        sources: new Map(rows.flatMap(({ id }) => (old.has(id) ? [] : [[id, store.texts(map.id, id)] as const]))),
+        restore,
+        ended: ({ result, step, notRestored }) => {
+          // Stopped: what is not done yet is told as before.
+          if (result.stopped) return;
+          this.done = {
+            mapId: map.id,
+            changed: result.changed,
+            kept: [...restore.keys()].filter(id => !notRestored.includes(id)),
+            left: this.leftOf(result, notRestored),
+            sources: new Set(rows.map(row => row.id)),
+            step
+          };
+        }
+      })
+      .finally(() => {
+        this.running = false;
+        this.host.render();
+      });
+  }
+  /** The cards that still show an old number, looked up in the notes, and those the run could not read; each with the reason it gave. */
+  private leftOf(result: TreeProofResult, notRestored: readonly string[]): NumberFixDone["left"] {
+    const { map, notes } = this.host.session();
+    if (!map) return [];
+    const rows = numberChangesOf(this.host.plugin()).rows(map.id, map.nodes, notes);
+    const failed = new Set([...notRestored, ...result.notProofread.map(item => item.card)]);
+    const reasons = new Map(result.notChanged.map(item => [item.card, LEFT_WHY[item.reason] ?? LEFT_FAILED]));
+    for (const id of result.outdated) reasons.set(id, "ui.number_fix_left_locked");
+    const still = rows.flatMap(row => (notRestored.includes(row.id) ? [] : row.quotedIn));
+    return [...new Set([...still, ...failed])].map(id => ({
+      id,
+      why: failed.has(id) ? LEFT_FAILED : (reasons.get(id) ?? "ui.number_fix_left_none")
+    }));
+  }
+}
+const LEFT_FAILED: TranslationKey = "ui.number_fix_left_failed";

@@ -4628,7 +4628,40 @@ export const en = {
   "ui.suggested_cards_more_0": "{0} more",
   "ui.tag_close_all_0_1": 'Put away all {0} "{1}" tags',
   "ui.tag_show_all_0_1": 'Show all {0} "{1}" tags again',
-  "ui.tag_again_all_0": "Research all {0} again…"
+  "ui.tag_again_all_0": "Research all {0} again…",
+  "ui.number_fix_by_ai_0_1": "Numbers AI changed: {0}, cards that still have the old: {1}",
+  "ui.number_fix_by_you_0_1": "Numbers you changed: {0}, cards that still have the old: {1}",
+  "ui.number_fix_by_both_0_1": "Numbers changed: {0}, cards that still have the old: {1}",
+  "ui.number_fix_new": "Use the new",
+  "ui.number_fix_new_hint":
+    "AI brings these cards in line, and the cards whose numbers follow from them. One undo takes it all back.",
+  "ui.number_fix_old": "Put the cards back",
+  "ui.number_fix_old_hint":
+    "The cards whose numbers changed go back to what they were, whole: what was new in them goes too. You can undo it.",
+  "ui.number_fix_picked": "Use what is ticked",
+  "ui.number_fix_details": "Details",
+  "ui.number_fix_close": "Leave the cards as they are",
+  "ui.number_fix_running": "Changing…",
+  "ui.number_fix_running_0_1": "Changing {0}/{1}",
+  "ui.number_fix_done_0": "✓ Cards changed: {0}",
+  "ui.number_fix_done_kept_0": "put back: {0}",
+  "ui.number_fix_done_left_0": "to change by hand: {0}",
+  "ui.number_fix_done_title": "What was changed",
+  "ui.number_fix_undo": "Numbers that changed",
+  "ui.number_fix_title": "Numbers that changed",
+  "ui.number_fix_gone": "no longer there",
+  "ui.number_fix_why_you": "You changed it",
+  "ui.number_fix_why_none": "AI rewrote this card and gave no reason",
+  "ui.number_fix_why_unknown": "The card was changed",
+  "ui.number_fix_quoted_0": "Still in: {0}",
+  "ui.number_fix_kept": "The whole card was put back",
+  "ui.number_fix_left_none": "AI read it and left the sentence as it is. Open the card if it should change",
+  "ui.number_fix_left_failed": "It did not work this time. Open the card to change it",
+  "ui.number_fix_left_refused": "AI's change did not pass the check. Open the card to change it",
+  "ui.number_fix_left_source": "This sentence has an outside source, so AI left it. Open the card to change it",
+  "ui.number_fix_left_locked": "The card is locked. Unlock it to let AI change it",
+  "ui.number_fix_left_own": "You wrote this, so AI left it. Open the card to change it",
+  "ui.number_fix_chart": "Follows the changed numbers"
 } as const;
 
 export type TranslationKey = keyof typeof en;

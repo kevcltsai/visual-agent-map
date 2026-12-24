@@ -46,7 +46,7 @@ export interface ResearchPaintHost {
     readonly uiParts: Pick<UiParts, "newMenu" | "openMapModal" | "iconButton">;
     readonly researchStatus: ResearchStatus;
     readonly historyTravel: Pick<HistoryTravel, "undoStep" | "offeredByReply">;
-    readonly researchBar: Pick<ResearchBar, "proofOffered" | "chooseProof" | "finishRest">;
+    readonly researchBar: Pick<ResearchBar, "proofOffered" | "chooseProof" | "finishRest" | "numberFix">;
   };
 }
 export interface ResearchMeter {
@@ -332,6 +332,7 @@ export class ResearchPaint {
     const run = this.host.researchRun();
     if (run) this.renderRun(progress, run);
     else this.renderDone(progress);
+    this.host.owner().researchBar.numberFix.paint(progress, nodes);
     this.renderRunLeft(progress, nodes);
     if (plain)
       progress.createSpan({

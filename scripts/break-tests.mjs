@@ -27,6 +27,8 @@ export const BREAKS = [
   ["the × of the outline bar does nothing", MAP + "outline-ai-draft.ts", "this.task = null;\n        draft.notice?.hide();", "draft.notice?.hide();", SCENES, "outline-bar"],
   ["putting all tags away puts one away", MAP + "card-marks.ts", '"list-x", all)', '"list-x", all.slice(0, 1))', SCENES, "tag-"],
   ["of more than 500 closed in one press the first are forgotten", "core/closed-hints.ts", "Math.max(KEPT, added.size)", "500", SCENES, "bars-over-500"],
+  ["the ✕ of the changed numbers is forgotten on closing", MAP + "number-changes.ts", "this.save(mapId, state.told);\n  }\n}", "}\n}", SCENES, "numbers-behind"],
+  ["the ✕ of the changed numbers puts one away", MAP + "number-changes.ts", "state.kept.clear();", "state.kept.delete([...state.kept.keys()][0]);", SCENES, "numbers-behind"],
   ["skip all skips one", MAP + "book-must-list.ts", "left.map(item => item.ref),", "left.slice(0, 1).map(item => item.ref),", SCENES, "book-must"],
   ["skip all leaves a count to close", MAP + "book-bar.ts", "if (on && (!advisory || hints.closed))", "if (false)", SCENES, "book-must"],
   ["all chapters checked removes one tag", MAP + "card-book-face.ts", "run: done(all)", "run: done(all.slice(0, 1))", SCENES, "book-seam"],

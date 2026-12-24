@@ -10,6 +10,9 @@ import { researchAllMenu, type ResearchAllRuns } from "./research-all";
 import { type ResearchAllControl } from "./research-all-control";
 import { type ResearchLevel } from "./research-levels";
 import { justDoneOf } from "./just-done";
+import type { CardRuns } from "./card-runs";
+import type { HistoryTravel } from "./history-travel";
+import { NumberFix } from "./number-fix";
 import { ResearchPickModal, researchPickTrees, ResearchRestModal, type ResearchDepth } from "./research-pick";
 import { type RunAvailability } from "./run-availability";
 import { type MapSession } from "./session/map-session";
@@ -33,12 +36,36 @@ export interface ResearchBarHost {
   notesLoading(): boolean;
   whenEditing(action: () => void, ids: readonly string[]): void;
   contentEl(): HTMLElement;
-  uiParts(): Pick<UiParts, "iconButton" | "openMapModal">;
+  /** The view: `revealPath` opens folded branches, selects the card and centres it. */
+  owner(): {
+    readonly uiParts: Pick<UiParts, "iconButton" | "openMapModal">;
+    readonly historyTravel: Pick<HistoryTravel, "undoStep">;
+    readonly cardRuns: Pick<CardRuns, "holds">;
+    revealPath(path: string): Promise<boolean>;
+    render(): void;
+  };
 }
 
 /** The toolbar's 全部執行 and 全部研究 buttons, and what a press of 全部研究 opens or starts. */
 export class ResearchBar {
-  constructor(private readonly host: ResearchBarHost) {}
+  /** The cards behind a number that changed: told above the map, and brought in line in one press. */
+  readonly numberFix: NumberFix;
+  constructor(private readonly host: ResearchBarHost) {
+    this.numberFix = new NumberFix({
+      session: () => host.session(),
+      plugin: () => host.plugin(),
+      treeProof: () => host.treeProof(),
+      researchBar: () => this,
+      historyTravel: () => host.owner().historyTravel,
+      uiParts: () => host.owner().uiParts,
+      writing: () => !!this.map?.nodes.some(node => host.owner().cardRuns.holds(node, "write")),
+      show: id => {
+        const node = this.map?.nodes.find(item => item.id === id);
+        if (node) void host.owner().revealPath(node.path);
+      },
+      render: () => host.owner().render()
+    });
+  }
   private get map(): MapDocument | null {
     return this.host.session().map;
   }
@@ -48,8 +75,9 @@ export class ResearchBar {
    */
   renderResearchAllButton(parent: HTMLElement): void {
     if (!this.map) return;
-    const proofing = this.host.treeProof().proofRuns.isRunning(this.host.researchAll().treeProofKey());
-    const running = proofing || this.researchRunning();
+    const fixing = this.numberFix.isRunning;
+    const proofing = !fixing && this.host.treeProof().proofRuns.isRunning(this.host.researchAll().treeProofKey());
+    const running = !fixing && (proofing || this.researchRunning());
     const button = parent.createEl("button", { cls: "vam-research-all vam-header-wide", attr: { type: "button" } });
     // While 全部校對 runs this key is its progress, and a press stops it.
     const proof = this.host.treeProof().proof;
@@ -64,10 +92,11 @@ export class ResearchBar {
     button.setAttr("aria-label", label);
     button.setAttr("title", label);
     if (running) button.addClass("is-running");
+    button.disabled = fixing;
     // The arrow beside it opens the research levels and switches, and 全部校對 (with the number of cards the user changed) where it applies.
     const more = this.host
-      .uiParts()
-      .iconButton(parent, "chevron-down", t("ui.tree_proof_more"), event =>
+      .owner()
+      .uiParts.iconButton(parent, "chevron-down", t("ui.tree_proof_more"), event =>
         this.host.treeProofMenu().openTreeProofMenu(event, more)
       );
     more.addClass("vam-research-all-more");
@@ -198,7 +227,7 @@ export class ResearchBar {
     const rest = justDoneOf(this.host.plugin()).restOf(map.id, map.nodes);
     if (!rest) return;
     const ids = new Set(rest.ids);
-    this.host.uiParts().openMapModal(
+    this.host.owner().uiParts.openMapModal(
       new ResearchRestModal(this.host.plugin().app, {
         depth: rest.depth,
         count: ids.size,
@@ -226,7 +255,7 @@ export class ResearchBar {
     const trees = every.filter(tree => mine.has(tree.rootId));
     const roots = trees.map(tree => tree.rootId);
     const { selected, multiSelected } = this.host.selection().state;
-    this.host.uiParts().openMapModal(
+    this.host.owner().uiParts.openMapModal(
       new ResearchPickModal(this.host.plugin().app, {
         trees: researchPickTrees(
           trees,

@@ -1,0 +1,197 @@
+// 「AI 改了 1 個數字，2 張卡還寫著舊的」 over the map: told when a card's number changes while others quote the old one, and one press brings them
+// in line, puts the card back, or puts the line away. The real view, runner and repository; the AI's reply is written here. No AI call.
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const dom = require('./support-dom.cjs');
+const { load, obsidian } = require('./support.cjs');
+const { harness, notices, MAP } = require('./support-research-plan.cjs');
+
+const words = el => dom.findAll(el, item => item.text).map(item => item.text).join(' ').trim();
+const all = (el, cls) => dom.findAll(el, item => dom.hasCls(item, cls));
+const OLD = 'Income is 312,000 a month.', NEW = 'Income is 288,000 a month.';
+
+/** Question tree Q: Income, Costs (Beans, Rent), Break-even. Beans and Break-even quote Income. */
+async function cafe(options = {}) {
+  const h = await harness({ children: 3, ...options });
+  const { view, repo } = h, doc = view.map;
+  const [income, costs, even] = h.kids;
+  const make = async (title, parent) => { const node = await repo.createNote(title, 'gpt-6-luna', doc, MAP, 'workspace'); node.parentId = parent.id; doc.nodes.push(node); return node; };
+  const beans = await make('Beans', costs), rent = await make('Rent', costs);
+  doc.nodes.find(node => node.id === h.root.id).treeKind = 'analysis';
+  await repo.saveMap(MAP, doc);
+  const file = node => node.path.split('/').pop().replace(/\.md$/, '');
+  const link = `(see [[${file(income)}]])`;
+  const texts = [[h.root, 'It can work.'], [income, OLD], [costs, 'Beans and rent are the big ones.'], [beans, `With an income of 312,000 ${link}, beans are 26,000.`], [rent, 'Rent is 47,000.'], [even, `An income of 312,000 ${link} is 70 cups.`]];
+  for (const [node, detail] of texts) await repo.updateNote(node.path, { status: 'completed', summary: 'A short summary.', detail });
+  const store = {};
+  const app = (view.plugin.app ??= view.app ?? {});
+  app.loadLocalStorage = key => store[key] ?? null;
+  app.saveLocalStorage = (key, data) => { if (data === null) delete store[key]; else store[key] = JSON.parse(JSON.stringify(data)); };
+  view.contentEl = dom.element('div');
+  view.contentEl.createDiv('vam-canvas-overlay');
+  view.cardContext.readMapSourceGroups = async () => [];
+  const backups = [];
+  view.noteRecord.bookBackupNote = async path => { backups.push(path); return { ok: true, path: `backup/${path}` }; };
+  view.noteRecord.writebackHooks = () => ({ readRaw: async path => h.contents.get(path) });
+  const requests = [];
+  Object.assign(h, { income, costs, beans, rent, even, link, store, backups, requests, repo });
+  h.reply = () => ({ edits: [], missing: [], lookup: [] });
+  view.plugin.topicRuns.proof.treeProof = async (request, signal) => { requests.push(request); return h.reply(request, signal); };
+  h.detail = async node => (await repo.readNote(node.path, doc)).detail;
+  h.sync = async () => { for (const node of doc.nodes) view.notes.set(node.id, await repo.readNote(node.path, doc)); };
+  h.bar = () => { const el = dom.element('div'); view.researchBar.numberFix.paint(el, view.map.nodes); return el; };
+  h.press = async cls => { const [button] = all(h.bar(), cls); assert.ok(button, `${cls} is there: ${words(h.bar())}`); button.click(); for (let i = 0; i < 400 && (i < 3 || view.researchBar.numberFix.running); i++) await new Promise(resolve => setTimeout(resolve, 2)); };
+  h.change = async (node, detail) => { await repo.updateNote(node.path, { detail }); await h.sync(); };
+  await h.sync();
+  view.treeAlignment.takeAlignBaseline(doc);
+  h.bar();
+  return h;
+}
+const edit = (node, old, next, calc = []) => ({ id: node.id, old, new: next, why: 'The income changed.', calc, answerChanged: false });
+/** The AI does what it is asked: the quoted number and what is worked out from it. */
+const follows = h => request => {
+  const head = request.cards[0].id;
+  const edits = head === h.beans.id ? [edit(h.beans, `With an income of 312,000 ${h.link}, beans are 26,000.`, `With an income of 288,000 ${h.link}, beans are 24,000.`, ['288,000÷12=24,000'])]
+    : head === h.even.id ? [edit(h.even, `An income of 312,000 ${h.link} is 70 cups.`, `An income of 288,000 ${h.link} is 70 cups.`)] : [];
+  return { edits, missing: [], lookup: [] };
+};
+
+test('nothing is told until a quoted number changes; then one line says how many, whoever changed it', async () => {
+  const h = await cafe();
+  assert.equal(words(h.bar()), '');
+  await h.change(h.rent, 'Rent is 32,000.');
+  assert.equal(words(h.bar()), '', 'nobody quotes the rent');
+  await h.change(h.income, NEW);
+  assert.match(words(h.bar()), /1, cards that still have the old: 2/);
+  await h.change(h.income, OLD);
+  assert.equal(words(h.bar()), '', 'changed back: nobody is behind');
+});
+
+test('one press: each card that quotes it is read beside it, only that card is written, and the cards above are read again', async () => {
+  const h = await cafe();
+  await h.change(h.income, NEW);
+  h.reply = follows(h);
+  const before = notices.length;
+  await h.press('vam-number-fix-new');
+  assert.match(await h.detail(h.even), /288,000/);
+  assert.equal(await h.detail(h.income), NEW);
+  const quoting = h.requests.filter(item => [h.beans.id, h.even.id].includes(item.cards[0].id));
+  assert.equal(quoting.length, 2);
+  for (const { cards } of quoting) {
+    assert.deepEqual([...cards].map(card => card.id).slice(1), [h.income.id]);
+    assert.match(cards[1].detail, /288,000/, 'the AI reads the whole card the number is from');
+    assert.deepEqual([cards[0].readonly, cards[1].readonly, cards[1].changed], [false, true, true]);
+  }
+  assert.ok(h.requests.some(item => item.cards[0].id === h.root.id), 'the card above is read');
+  assert.equal(notices.length, before, 'no notice: it is said where the button was');
+  assert.match(words(h.bar()), /✓ Cards changed: 2/);
+});
+
+test('one undo takes all of it back, and the line is there again', async () => {
+  const h = await cafe();
+  await h.change(h.income, NEW);
+  h.reply = follows(h);
+  await h.press('vam-number-fix-new');
+  const [step] = h.view.history.past.slice(-1);
+  await step.undo();
+  h.view.history.past.pop();
+  await h.sync();
+  assert.match(await h.detail(h.even), /312,000/);
+  assert.match(words(h.bar()), /cards that still have the old: 2/);
+});
+
+test('keep the old: the changed card goes back, nothing is asked where nobody has the new number, and it can be undone', async () => {
+  const h = await cafe();
+  await h.change(h.income, NEW);
+  await h.press('vam-number-fix-old');
+  assert.equal(await h.detail(h.income), OLD);
+  assert.deepEqual(h.requests.filter(item => [h.beans.id, h.even.id].includes(item.cards[0].id)), []);
+  assert.deepEqual(h.backups, [h.income.path]);
+  assert.match(words(h.bar()), /put back: 1/);
+  await h.view.history.past.at(-1).undo();
+  assert.equal(await h.detail(h.income), NEW);
+});
+
+test('keep the old: a card that already had the new number follows back', async () => {
+  const h = await cafe();
+  await h.change(h.income, NEW);
+  await h.change(h.even, `An income of 288,000 ${h.link} is 70 cups.`);
+  h.reply = request => ({ edits: request.cards[0].id === h.even.id ? [edit(h.even, `An income of 288,000 ${h.link} is 70 cups.`, `An income of 312,000 ${h.link} is 70 cups.`)] : [], missing: [], lookup: [] });
+  await h.press('vam-number-fix-old');
+  assert.equal(await h.detail(h.income), OLD);
+  assert.match(await h.detail(h.even), /312,000/);
+});
+
+test('a locked card is not asked about and not written, and the line says so; ✕ puts all of it away for good', async () => {
+  const h = await cafe();
+  await h.repo.writeAiLocked(h.even.path, true);
+  await h.change(h.income, NEW);
+  h.reply = follows(h);
+  await h.press('vam-number-fix-new');
+  assert.match(await h.detail(h.even), /312,000/);
+  assert.ok(!h.requests.some(item => item.cards[0].id === h.even.id));
+  assert.match(words(h.bar()), /to change by hand: 1/);
+  await h.press('vam-just-done-close');
+  assert.equal(words(h.bar()), '');
+  assert.deepEqual(Object.keys(h.store).filter(key => key.startsWith('vam-number')), []);
+});
+
+test('the AI fails: nothing is said to be done, and the cards keep their text', async () => {
+  const h = await cafe();
+  await h.change(h.income, NEW);
+  h.reply = () => { throw new Error('no AI'); };
+  await h.press('vam-number-fix-new');
+  assert.match(await h.detail(h.even), /312,000/);
+  assert.doesNotMatch(words(h.bar()), /✓/);
+  assert.match(words(h.bar()), /to change by hand: /);
+});
+
+test('the AI may not take the old number back into the card it is from, nor put in one nobody has', async () => {
+  const h = await cafe();
+  await h.change(h.income, NEW);
+  h.reply = request => ({ edits: request.cards[0].id === h.even.id ? [edit(h.income, NEW, OLD), edit(h.even, `An income of 312,000 ${h.link} is 70 cups.`, `An income of 999,000 ${h.link} is 70 cups.`)] : [], missing: [], lookup: [] });
+  await h.press('vam-number-fix-new');
+  assert.equal(await h.detail(h.income), NEW);
+  assert.match(await h.detail(h.even), /312,000/);
+});
+
+test('it is still told after Obsidian was closed, and Stop leaves the rest to do', async () => {
+  const h = await cafe();
+  await h.change(h.income, NEW);
+  h.bar();
+  let toolbar = '';
+  const slot = Object.keys(h.store).find(key => key.startsWith('vam-number'));
+  assert.deepEqual(Object.keys(h.store[slot]), [h.income.id]);
+  // Stop stands where the progress is; the toolbar's 全部研究 does not tell the same thing a second time.
+  h.reply = () => {
+    const bar = dom.element('div'); h.view.researchBar.renderResearchAllButton(bar);
+    toolbar = words(bar);
+    all(h.bar(), 'vam-number-fix-stop')[0].click();
+    return { edits: [], missing: [], lookup: [] };
+  };
+  await h.press('vam-number-fix-new');
+  assert.match(words(h.bar()), /cards that still have the old: 2/);
+  assert.match(toolbar, /Research all/);
+});
+
+test('the window tells a sentence that was changed twice once, with the names of the cards instead of links', () => {
+  const { NumberDoneModal } = load('experiences/visual-map/number-fix-modals.ts', { obsidian: { ...obsidian, Modal: dom.makeModal() } });
+  const edits = [{ before: 'A (see [[Income]]) is 1.', after: 'A (see [[Income]]) is 2.', why: 'first' }, { before: 'A (see [[Income]]) is 2.', after: 'A (see [[Income]]) is 3.', why: 'second' }];
+  const modal = new NumberDoneModal({}, { changed: [{ card: 'c', edits: [edits[0]] }, { card: 'c', edits: [edits[1]] }], kept: [], left: [] }, { titleOf: id => id, show: () => {} });
+  modal.open();
+  const text = words(modal.contentEl);
+  assert.match(text, /A \(see Income\) is 1\. A \(see Income\) is 3\. second/);
+  assert.doesNotMatch(text, /is 2|\[\[/);
+});
+
+test('a number that changed twice: a card written in between is behind too, also after the changed card went back to its first text', async () => {
+  const h = await cafe();
+  await h.change(h.income, NEW);
+  h.bar();
+  await h.change(h.even, `An income of 288,000 ${h.link} is 70 cups.`);
+  h.bar();
+  await h.change(h.income, OLD);
+  assert.match(words(h.bar()), /cards that still have the old: 1/, 'only the one with the number in between');
+  await h.change(h.income, 'Income is 401,000 a month.');
+  assert.match(words(h.bar()), /cards that still have the old: 2/);
+});

@@ -628,7 +628,7 @@ test('a research of a card on a picture, and a rewrite that left old numbers out
     view.anchorContextText = () => anchors;
     await view.researchRun.runAgent({ id: 'n1', path: 'A.md' }, {});
     options.accepted?.(); options.putBack(count);
-    await Promise.resolve(options.onWritten({ before: {}, after: {} })).catch(() => undefined);
+    await Promise.resolve(options.onWritten({ before: { summary: '', detail: '' }, after: {} })).catch(() => undefined);
     options.done?.({});
     assert.deepEqual([...kept], expected);
     assert.deepEqual(told, []);

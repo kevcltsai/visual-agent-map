@@ -1,6 +1,7 @@
 import { Modal, type App } from "obsidian";
 import { t } from "../../i18n";
 import type VisualAgentMapPlugin from "../../main";
+import { contentHash } from "../../core/content-hash";
 import type { MapNode } from "../../map-model";
 import type { Note } from "../../repository";
 import type { SkipReason } from "./research-report";
@@ -35,7 +36,12 @@ export interface LeftItem {
   why?: string;
   /** "kept": how many numbers and links. */
   count?: number;
+  /** "no-picture": the text the card had before; with that one back on it (an undo) nothing is told. */
+  before?: string;
 }
+/** The words of a card, as one short value. */
+export const textMark = ({ summary, detail }: Pick<Note, "summary" | "detail">): string =>
+  contentHash(`${summary.trim()}\n${detail.trim()}`);
 /** For reference only, in the grey 「N 張換了新內容」: the earlier text is still there. They stay told until the user puts them away. */
 const EARLIER: ReadonlySet<LeftKind> = new Set(["unsure", "kept"]);
 export const isEarlier = ({ kind }: LeftItem): boolean => EARLIER.has(kind);
@@ -100,7 +106,8 @@ function readState(value: unknown): MapState {
                 ...(typeof item.backup === "string" ? { backup: item.backup } : {}),
                 ...(typeof item.why === "string" ? { why: item.why } : {}),
                 ...(item.detail === true ? { detail: true as const } : {}),
-                ...(typeof item.count === "number" ? { count: item.count } : {})
+                ...(typeof item.count === "number" ? { count: item.count } : {}),
+                ...(typeof item.before === "string" ? { before: item.before } : {})
               }
             ]
           : []
@@ -174,7 +181,8 @@ export class JustDone {
   }
   private keep(mapId: string, item: LeftItem): void {
     const state = this.state(mapId);
-    if (item.id && !isEarlier(item)) this.cameOut(state, item.id);
+    // What is said of a text is known before its card is through (its proofread is still to come).
+    if (item.id && !isEarlier(item) && !ABOUT_TEXT.has(item.kind)) this.cameOut(state, item.id);
     if (item.kind === "failed") state.quiet.delete(item.id);
     const same = (other: LeftItem): boolean =>
       other.id === item.id && (item.id ? slotOfKind(other.kind) === slotOfKind(item.kind) : other.kind === item.kind);
@@ -236,15 +244,18 @@ export class JustDone {
     this.tell(mapId, id, "no-web", !found);
   }
   /** A research wrote this card. `looked` false: the card belongs to a picture, and only the words about the picture were read. */
-  lookedAt(mapId: string, id: string, looked: boolean): void {
-    this.tell(mapId, id, "no-picture", !looked);
+  lookedAt(mapId: string, id: string, looked: boolean, before: Pick<Note, "summary" | "detail">): void {
+    this.tell(mapId, id, "no-picture", !looked, { before: textMark(before) });
   }
-  /** A rewrite left `count` old numbers and links out; they stand quoted at the end of the note. */
+  /**
+   * A rewrite left `count` old numbers and links out; they stand quoted in the note, and are told as long as they do. A later text without
+   * them takes nothing away here: its undo brings them back.
+   */
   putBack(mapId: string, id: string, count: number): void {
-    this.tell(mapId, id, "kept", count > 0, count);
+    if (count > 0) this.keep(mapId, { kind: "kept", id, count });
   }
-  private tell(mapId: string, id: string, kind: LeftKind, holds: boolean, count?: number): void {
-    if (holds) return this.keep(mapId, { kind, id, ...(count ? { count } : {}) });
+  private tell(mapId: string, id: string, kind: LeftKind, holds: boolean, more?: Pick<LeftItem, "before">): void {
+    if (holds) return this.keep(mapId, { kind, id, ...more });
     const state = this.state(mapId);
     if (!state.left.some(item => item.id === id && item.kind === kind)) return;
     state.left = state.left.filter(item => item.id !== id || item.kind !== kind);
@@ -255,6 +266,7 @@ export class JustDone {
     const { done } = this.state(mapId);
     done.clear();
     done.add(id);
+    this.tell(mapId, id, "no-picture", false);
     if (step) this.steps.set(mapId, step);
     else this.steps.delete(mapId);
     this.changed(mapId);

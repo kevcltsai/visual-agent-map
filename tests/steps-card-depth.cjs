@@ -231,7 +231,7 @@ test('"nothing from the web" outlives the card coming out, and goes when the car
 
 test('what a research says of its text: each thing once with all its cards; the two that say what it rests on are to be looked at, the older lines are not', () => {
   const store = new JustDone(plugin()), kinds = () => store.left('m', nodes, []);
-  for (const id of ['a', 'b']) { store.searched('m', id, false); store.lookedAt('m', id, false); store.putBack('m', id, id === 'a' ? 2 : 3); store.written('m', id); }
+  for (const id of ['a', 'b']) { store.searched('m', id, false); store.lookedAt('m', id, false, { summary: 'old', detail: '' }); store.putBack('m', id, id === 'a' ? 2 : 3); store.written('m', id); }
   store.failed('m', 'a', 'Network');
   assert.equal(left(store), 'kept:a,kept:b,failed:a,no-web:a,no-web:b,no-picture:a,no-picture:b', 'none of them takes the place of another');
   const open = items => { const modal = new RunLeftModal({}, items, { titleOf: id => id, show() {}, openBackup() {}, sawUnsure() {}, again() {}, lookUp() {}, proofread: null, retry() {}, seen() {}, quiet() {} }); modal.open(); return modal; };
@@ -247,8 +247,18 @@ test('what a research says of its text: each thing once with all its cards; the 
   assert.match(open(kinds().filter(item => item.kind !== 'kept')).titleEl.textContent, /^2 to look at/, 'two cards, five reasons');
   store.sawList('m'); assert.equal(left(store), 'kept:a,kept:b', 'the grey ones have their own way out');
   store.dropReplaced('m', new Set(['no-web'])); assert.equal(left(store), 'kept:a,kept:b', 'not shown there, so not put away there');
-  store.begin('m', { depth: 'quick', ids: ['a'] }); store.putBack('m', 'a', 0); assert.equal(left(store), 'kept:b', 'the next text has all of them');
+  store.begin('m', { depth: 'quick', ids: ['a'] }); store.putBack('m', 'a', 0); assert.equal(left(store), 'kept:a,kept:b', 'the note itself says whether they still stand there');
   store.dropReplaced('m'); assert.equal(left(store), '');
+});
+
+test('a card on a picture stays one to finish until it is through; an integration of it says nothing of the picture any more', () => {
+  const store = new JustDone(plugin());
+  store.begin('m', { depth: 'quick', ids: ['a', 'b'] });
+  store.lookedAt('m', 'a', false, { summary: '', detail: '' }); store.putBack('m', 'a', 1);
+  assert.equal(store.restOf('m', nodes).ids.length, 2);
+  store.written('m', 'a');
+  assert.equal(store.restOf('m', nodes).ids.length, 1);
+  store.made('m', 'a'); assert.equal(left(store), 'kept:a');
 });
 
 test('a button of the list that opens a window the user may cancel puts nothing else away', () => {

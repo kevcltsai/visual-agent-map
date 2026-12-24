@@ -187,13 +187,15 @@ for (const [name, detail] of Object.entries(notes)) {
     const [general] = await promptsFor({ ...plain, outputLanguage: 'en' }, { language: 'en' });
     assert.equal(asked.prompt, general.prompt);
     assert.equal(h.logged.filter(message => message === noticeText('ui.note_style_note_sections_unusable')).length, 1);
-    // The comparison ran: the old value is back in the note and the user was told.
+    // The comparison ran: the old value is back in the note.
     const note = await h.read();
     const value = detail.match(/\d{3}/)[0];
     assert.ok(note.detail.includes(value), note.detail);
     // A number on a line with a link comes back with the link in the sources section; any other line comes back as a quote.
     assert.ok(note.detail.split('\n').some(line => (line.startsWith('> ') || line.startsWith('- ')) && line.includes(value)), note.detail);
-    assert.deepEqual([...h.told.left.map(item => item.kind)], ['kept']);
+    // Only what stands in the box of the earlier version is told.
+    assert.deepEqual((h.told.left ?? []).map(item => item.kind).join(), note.detail.includes('Earlier version') ? 'kept' : '');
+    assert.equal(note.detail.includes('Earlier version'), !detail.includes('https'));
   });
 }
 

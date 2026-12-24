@@ -181,7 +181,10 @@ test('old lines the user deleted from the note, or an undone research, are not t
   };
   assert.deepEqual([shown(withOldLines(false)), shown(withOldLines(true))], [3, 0]);
   const picture = left('no-picture', overMap);
-  assert.deepEqual([shown(picture), shown(picture, note => { note.status = 'idea'; })], [3, 0]);
+  const { textMark } = load('experiences/visual-map/just-done.ts', { obsidian });
+  const before = textMark({ summary: 'Old', detail: 'D' });
+  const written = { ...picture, put: (disk, n) => { picture.put(disk, n); for (const item of disk.storage['vam-just-done:m'].left) item.before = before; } };
+  assert.deepEqual([shown(written), shown(written, note => { note.summary = 'Old'; })], [3, 0], 'the text it had before is back');
 });
 
 test('a card said to have nothing from the web is not told any more once its text is another one', () => {

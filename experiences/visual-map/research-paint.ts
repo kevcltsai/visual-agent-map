@@ -28,6 +28,7 @@ import {
   isEarlier,
   justDoneOf,
   RunLeftModal,
+  textMark,
   type LeftItem,
   type LeftKind,
   type RunLeftActions
@@ -455,8 +456,8 @@ export class ResearchPaint {
         );
     }
     const byId = new Map(nodes.map(node => [node.id, node]));
-    // These are about the text that run wrote: gone once it was undone, edited or written anew, not told while that goes on.
-    const all = store.left(mapId, nodes, failedNow).filter(({ kind, id }) => {
+    // These are about the text that run wrote: gone once it was undone or written anew, not told while that goes on.
+    const all = store.left(mapId, nodes, failedNow).filter(({ kind, id, before }) => {
       if (only && !only.has(kind)) return false;
       if (!ABOUT_TEXT.has(kind)) return true;
       const node = byId.get(id);
@@ -464,7 +465,7 @@ export class ResearchPaint {
       const note = this.notes.get(id);
       if (!note) return true;
       if (kind === "kept") return holdsKeptLines(note.detail);
-      return kind === "no-web" ? webBasisNow(note) === "memory" : note.status !== "idea";
+      return kind === "no-web" ? webBasisNow(note) === "memory" : textMark(note) !== before;
     });
     if (!all.length) return;
     parent.addClass("has-run");

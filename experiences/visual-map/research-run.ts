@@ -574,7 +574,7 @@ export class ResearchRun {
       onWritten: ({ before, after }) => {
         const written = Promise.resolve(hooks.readRaw?.(node.path)).catch(() => undefined);
         if (startMapId && !pipeline) {
-          justDoneOf(this.plugin).lookedAt(startMapId, node.id, !noImage);
+          justDoneOf(this.plugin).lookedAt(startMapId, node.id, !noImage, before);
           justDoneOf(this.plugin).putBack(startMapId, node.id, putBack);
         }
         // The note must be recorded at once (the batch and its undo step wait for it); the bytes join the step when read.

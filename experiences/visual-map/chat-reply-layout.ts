@@ -1,11 +1,10 @@
 import { subtreeIds } from "../../core/subtree-ids";
-import { isAnnotatedImage, isTextItem, type CanvasItem, type ImageItem } from "./canvas-items";
+import { isAnnotatedImage, isTextItem, TEXT_AUTO_WIDTH_MAX, type CanvasItem, type ImageItem } from "./canvas-items";
 import { t } from "../../i18n";
 import { type MapDocument, type MapNode } from "../../map-model";
 import { arrangeNewTree, cardsOverlapAny, DEFAULT_CARD_HEIGHT, layoutOf } from "../../map-layout";
 import { CARD_WIDTH, visibleNodes } from "../../map-graph";
 import { TEXT_NODE_HEIGHT } from "./map-layout";
-import { TEXT_NODE_WIDTH } from "./text-node-layer";
 import { ringMemberIds } from "../../map-layout-text";
 import { ringMembers } from "./image-ring";
 import { imageRoots } from "./image-root";
@@ -214,7 +213,12 @@ export class ChatReplyLayout {
     const loose = canvasItems.flatMap(item => {
       if (isTextItem(item))
         return [
-          { x: item.x, y: item.y, w: item.width ?? TEXT_NODE_WIDTH, h: this.cardHeightOf(item.id) ?? TEXT_NODE_HEIGHT }
+          {
+            x: item.x,
+            y: item.y,
+            w: item.width ?? TEXT_AUTO_WIDTH_MAX,
+            h: this.cardHeightOf(item.id) ?? TEXT_NODE_HEIGHT
+          }
         ];
       return isAnnotatedImage(item) || item.kind === "image" ? [item as ImageItem] : [];
     });

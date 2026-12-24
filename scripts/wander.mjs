@@ -12,6 +12,7 @@ import { mergeReports } from "./wander/report.mjs";
 import { sessionVault } from "./test-harness.mjs";
 
 const usage = `Usage: node scripts/wander.mjs --session=<name> [--seed=1] [--rounds=3] [--steps=45] [--time=<seconds>] [--view=levels|all] [--out=<folder>] [--keep]
+         [--cards=675] a big map; [--many] each round starts 「全部研究」 for all cards that have none, then plays while it runs
        node scripts/wander.mjs --session=<name> --replay=<found.json> [--shrink]
        node scripts/wander.mjs --merge=<folder> [--expect=<number of shards>]
 On a Mac open the session first: node scripts/test-harness.mjs --session=<name>. On Linux it opens and closes its own Obsidian (VAM_OBSIDIAN=<program>).
@@ -32,7 +33,7 @@ async function run() {
     const began = Date.now();
     if (own) await openOnLinux(vault, process.env.VAM_OBSIDIAN);
     const app = await openApp(vault);
-    await app.build();
+    await app.build(Number(options.cards ?? 60));
     const ready = Date.now(), until = options.time ? ready + Number(options.time) * 1000 : Infinity;
     if (options.replay) return await again(app, resolve(options.replay), out, until);
     const seed = Number(options.seed ?? 1), rounds = Number(options.rounds ?? 3), found = new Map();
@@ -42,7 +43,7 @@ async function run() {
     save({ text: "還沒跑完" });
     try { for (let round = 0; round < rounds && Date.now() < until; round++) {
       steps += await explore(app, {
-        seed, round, steps: Number(options.steps ?? 45), view: options.view ?? "levels", until,
+        seed, round, steps: Number(options.steps ?? 45), view: options.view ?? "levels", until, many: Boolean(options.many),
         onFound: async fault => {
           const known = found.get(fault.key);
           if (known) { known.times++; return; }

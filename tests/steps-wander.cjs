@@ -85,3 +85,10 @@ test('wander: shards are merged into one list, and a missing shard is said out l
     assert.equal(mergeReports(mkdtempSync(join(folder, 'none-'))).complete, false, 'no shard at all is not a pass');
   } finally { rmSync(folder, { recursive: true, force: true }); }
 });
+test('wander: a big map has the asked number of cards, and a window that stops answering is a finding', async () => {
+  const { moreTrees } = await load('maps'), { stalled } = await load('judge');
+  const count = tree => Object.values(tree).reduce((sum, kids) => sum + 1 + (kids ? count(kids) : 0), 0);
+  for (const cards of [60, 61, 62, 150, 675]) assert.equal(60 + moreTrees(cards).reduce((sum, tree) => sum + count(tree), 0), cards);
+  assert.deepEqual(stalled(900), []);
+  assert.match(stalled(3700)[0].text, /3\.7 秒/);
+});

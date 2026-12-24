@@ -714,7 +714,8 @@ export class VisualAgentMapView extends ItemView {
       selection: () => this.selection,
       mapCanvas: () => this.mapCanvas,
       zonesAllowed: () => this.researchAll.areasShown(),
-      textAnchoredX: (id, from, to) => this.textNodes.textAnchoredX(id, from, to)
+      textAnchoredX: (id, from, to) => this.textNodes.textAnchoredX(id, from, to),
+      heights: () => this.cardFit.heights
     }));
   }
   private mapFindState?: MapSearchControl;
@@ -2214,15 +2215,13 @@ export class VisualAgentMapView extends ItemView {
       app: () => this.app,
       cardContext: () => this.cardContext,
       mapWrite: () => this.mapWrite,
-      mapLayout: () => this.mapLayout,
       markersEditable: node => this.topicProperties.markersEditable(node),
       closed: () => this.closed,
       button: (parent, text, action) => this.uiParts.button(parent, text, action),
       enqueue: work => this.mapQueue.enqueue(work),
-      fitKindShape: (card, kind) => this.cardFit.fitKindShape(card, kind),
+      cardFit: () => this.cardFit,
       drawEdges: () => this.edgeLayer.drawEdges(),
       mapCanvas: () => this.mapCanvas,
-      settleCardHeights: (sized, opened) => this.cardFit.settleCardHeights(sized, opened),
       updateHistoryButtons: () => this.historyTravel.updateHistoryButtons()
     }));
   }

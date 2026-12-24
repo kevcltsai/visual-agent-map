@@ -769,8 +769,8 @@ async function drawnTall(zoomTier) {
   const cards = new Map(h.view.map.nodes.map(node => [node.id, { offsetHeight: 600, offsetWidth: 320 }]));
   h.view.mapCanvas.cardEls = cards;
   h.view.mapCanvas.zoomTier = zoomTier;
-  h.view.mapLayout.heightsSeenMap = h.view.map.id;
-  h.view.mapLayout.heightsSeen = new Map(h.view.map.nodes.map(node => [node.id, 100]));
+  h.view.cardFit.heights.seenOn = h.view.map.id;
+  h.view.cardFit.heights.seen = new Map(h.view.map.nodes.map(node => [node.id, 100]));
   h.pv.display(h.view.map.nodes);
   h.apart = () => {
     const [a, b] = h.pv.display(h.view.map.nodes).filter(node => node.parentId).sort((one, two) => one.y - two.y);
@@ -784,7 +784,7 @@ test('zoomed in or out, the cards of a tab are placed by their drawn heights, no
     const h = await drawnTall(zoomTier);
     await h.pv.afterPaint();
     assert.ok(h.apart() >= 600, `${zoomTier}: ${h.apart()}`);
-    assert.equal(h.view.mapLayout.viewHeights, null, 'the drawn heights are gone again');
+    assert.equal(h.view.cardFit.heights.drawnAs, null, 'the drawn heights are gone again');
   }
 });
 
@@ -897,7 +897,7 @@ test('a direction or spacing chosen on a tab writes the very places it writes on
       const h = await shortThenTall(onTab);
       h.view.layoutControls.setLayout(patch);
       await h.settled();
-      assert.equal(h.view.mapLayout.viewHeights, null);
+      assert.equal(h.view.cardFit.heights.drawnAs, null);
       assert.ok(h.view.map.layout, 'the choice was written');
       places.push(h.places());
     }
@@ -922,7 +922,7 @@ test('folding another tree, or giving a branch of it its own direction, writes t
       h.view.focusNode = () => {};
       await run(h, h.view.map.nodes.find(node => node.id === 'o'));
       await h.settled();
-      assert.equal(h.view.mapLayout.viewHeights, null);
+      assert.equal(h.view.cardFit.heights.drawnAs, null);
       assert.ok(name === 'fold' ? h.view.map.nodes.find(node => node.id === 'o').collapsed : h.view.map.nodes.some(node => node.layout), `${name}: the choice was written`);
       places.push(h.places());
     }

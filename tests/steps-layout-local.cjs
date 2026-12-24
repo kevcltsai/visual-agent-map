@@ -501,7 +501,7 @@ test('the end of a brief research batch lays its cards out in the usual space, a
 });
 test('a card that got a longer text while no view showed the map gets its room when the map is opened again; opening moves nothing else', async () => {
   const h = await grownHarness('standard', ROWS);
-  const { view } = h, open = async () => { view.mapLayout.heightsSeenMap = null; view.render(); await h.still(); };
+  const { view } = h, open = async () => { view.cardFit.heights.seenOn = null; view.render(); await h.still(); };
   const start = h.ys();
   await open();
   assert.deepEqual(h.ys(), start);
@@ -670,7 +670,7 @@ test('a card a chat reply adds with a long summary makes room when the reply end
   assert.equal(view.map.nodes.length, old.size + 1);
   assert.deepEqual(covering(), [], 'no card is covered once the reply ended');
   const placed = places(h);
-  view.mapLayout.heightsSeenMap = null;
+  view.cardFit.heights.seenOn = null;
   view.render(); await still();
   assert.deepEqual(movedFrom(h, placed), [], 'opening again moves nothing');
   await view.historyTravel.travel(false); await still();
@@ -706,7 +706,7 @@ const picturedHarness = async (rows, sizes) => {
   layer.unsized = card => !!of(card.dataset.nodeId) && of(card.dataset.nodeId)[1] === null;
   layer.loadNow = cards => cards.forEach(card => asked.push(nameOf(card.dataset.nodeId)));
   const wait = async () => { for (let i = 0; i < 12; i++) { await h.settled(); await new Promise(resolve => setTimeout(resolve, 2)); } };
-  h.arrive = async (name, height) => { sizes[name][1] = height; const id = h.named(name).id, card = h.view.mapCanvas.cardEls.get(id); h.view.mapLayout.heightsSeen.set(id, card.offsetHeight); h.view.cardFit.settleCardHeights([card], new Map([[id, card]])); await wait(); };
+  h.arrive = async (name, height) => { sizes[name][1] = height; const id = h.named(name).id, card = h.view.mapCanvas.cardEls.get(id); h.view.cardFit.heights.seen.set(id, card.offsetHeight); h.view.cardFit.settleCardHeights([card], new Map([[id, card]])); await wait(); };
   return { h, asked };
 };
 test('first look: a long summary whose picture is still loading gets its picture at once and makes room when it arrives, with no undo step; a second opening moves nothing', async () => {
@@ -722,7 +722,7 @@ test('first look: a long summary whose picture is still loading gets its picture
   await h.arrive('d', 300);
   assert.equal(h.named('e').y, 3250, 'a card the user put over another, short summary: stays');
   const before = places(h);
-  h.view.mapLayout.heightsSeenMap = null; h.view.mapLayout.heightsSeen = new Map();
+  h.view.cardFit.heights.seenOn = null; h.view.cardFit.heights.seen = new Map();
   await h.open();
   assert.deepEqual(movedFrom(h, before), [], 'second opening');
 });

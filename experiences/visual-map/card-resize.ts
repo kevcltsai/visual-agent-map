@@ -181,13 +181,11 @@ export class CardResize {
    */
   drawCardSize(ids: Iterable<string>, change: BatchSizeChange): Set<string> {
     const grew = new Set<string>();
-    const seen =
-      this.mapLayout.heightsSeenMap === this.map?.id ? this.mapLayout.heightsSeen : new Map<string, number>();
     for (const id of ids) {
       const card = this.mapCanvas.cardEls.get(id),
         node = this.cardPaintPass.mapNodeById(id);
       if (!card || !node) continue;
-      const before = seen.get(id) ?? card.offsetHeight,
+      const before = this.mapLayout.heights.seenHeight(id) ?? card.offsetHeight,
         next = { ...node };
       applyCardSize(next, change);
       card.style.width = next.width ? `${next.width}px` : "";

@@ -8,6 +8,7 @@ import {
 import { MapCanvas } from "./map-canvas";
 import { alignSiblingsToScreen } from "./presentation-order";
 import { TopicSelection } from "./topic-selection";
+import { type LayoutHeights } from "./height-ledger";
 import { MapSession } from "./session/map-session";
 import { descendants, type MapDocument, type MapNode, supersededAimNodeIds, visibleNodes } from "../../map-model";
 import { CARD_WIDTH } from "../../map-graph";
@@ -77,6 +78,7 @@ export interface MapLayoutHost {
   mapCanvas(): MapCanvas;
   zonesAllowed(): boolean;
   textAnchoredX(id: string, from: number, to: number): number;
+  heights(): LayoutHeights;
 }
 
 /** Where the cards go: their measured sizes, arranging the map or a branch, the rings around pictures, and pushing what is covered. */
@@ -94,6 +96,10 @@ export class MapLayout {
   private get map(): MapDocument | null {
     return this.session.map;
   }
+  /** The card heights kept between two looks at the map. */
+  get heights(): LayoutHeights {
+    return this.host.heights();
+  }
   zonesAllowed(): boolean {
     return this.host.zonesAllowed();
   }
@@ -105,20 +111,19 @@ export class MapLayout {
     // An image root is its picture's title bar: one fixed height.
     this.imageRootBox(id, this.map, roots)?.h ||
     // A card being folded or unfolded is laid out at the height it last had in its new state (a folded card shows a badge).
-    (this.heightPin?.id === id ? this.heightPin.height : undefined) ||
     // A tab being laid out: its cards are as tall as they are drawn, at any zoom.
-    this.viewHeights?.get(id) ||
+    this.heights.assumedHeight(id) ||
     this.layoutCardHeightOf(id) ||
     // card-height: a card that is not drawn yet is as tall as the user set it, before the median guess.
     this.map?.nodes.find(node => node.id === id)?.height ||
     // A card folded away since it was last drawn keeps that height.
-    (this.heightsSeenMap === this.map?.id ? this.heightsKnown.get(this.foldKey(id)) : undefined) ||
+    this.heights.foldHeight(id) ||
     // A text node is no card: its measured height (drawn, or measured in a hidden copy), else the default.
     (this.isTextId(id)
       ? this.textBoxOf(id)?.height || TEXT_NODE_HEIGHT
       : medianHeight(
           this.inZoomTier()
-            ? [...this.heightsSeen.values()]
+            ? [...this.heights.last.values()]
             : [...this.mapCanvas.cardEls.values()].map(card => card.offsetHeight)
         ));
   /** Root topic id -> picture of the paint under way (one lookup per pass, not one per card); null outside a paint. */
@@ -165,9 +170,8 @@ export class MapLayout {
   layoutCardHeightOf(id: string): number | undefined {
     const card = this.mapCanvas.cardEls.get(id);
     if (!this.inZoomTier()) return card?.offsetHeight;
-    const seen = this.heightsSeenMap === this.map?.id ? this.heightsSeen.get(id) : undefined;
     // A card first painted in the tier was never seen at normal zoom; it is held at its measured normal height.
-    return seen ?? (card?.dataset.detailHold ? parseFloat(card.style.height) : undefined);
+    return this.heights.seenHeight(id) ?? (card?.dataset.detailHold ? parseFloat(card.style.height) : undefined);
   }
   /** A text block's width for the layout: its measured width, else a guess from its text when nothing can be measured. */
   textWidthOf = (id: string): number | undefined => {
@@ -575,20 +579,5 @@ export class MapLayout {
       }
     }
     return out;
-  }
-  /** Heights (canvas units) the cards had at the last check, and the map they belong to. */
-  heightsSeen = new Map<string, number>();
-  heightsSeenMap: string | null = null;
-  /** The user had the map laid out again since its first look: a picture still on its way is no longer part of opening. */
-  relaid = false;
-  /** Last normal-zoom height of every card drawn on this map, kept while the card is folded away. */
-  heightsKnown = new Map<string, number>();
-  /** See cardHeightOf: drawn heights of the cards of a tab while its picture is laid out (never set for a write). */
-  viewHeights: ReadonlyMap<string, number> | null = null;
-  /** See cardHeightOf: the toggled card's height while a fold or unfold lays the map out. */
-  heightPin: { id: string; height: number } | null = null;
-  /** A card's remembered height depends on whether it is folded (`id|1`) or not (`id|0`). */
-  foldKey(id: string, collapsed = !!this.map?.nodes.find(node => node.id === id)?.collapsed): string {
-    return `${id}|${collapsed ? 1 : 0}`;
   }
 }

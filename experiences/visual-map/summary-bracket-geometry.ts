@@ -77,6 +77,10 @@ export function bracketGeometry(
   return { ok: true, ...shape(side, extent) };
 }
 
+/** The brace on the given side of these cards (at least one): the exported HTML knows the side, it travels in the file. */
+export function bracketShape(side: BracketSide, rects: readonly BracketRect[]): BracketGeometry {
+  return shape(side, unionRects(rects)!);
+}
 function shape(side: BracketSide, e: BracketRect): BracketGeometry {
   const d = BRACKET_DEPTH;
   // Work along a "run" axis (u, the side of the framed area the brace runs along) and an "out" axis (v, away from it).

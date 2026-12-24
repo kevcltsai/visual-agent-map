@@ -66,6 +66,7 @@ import {
 } from "./steps/research-lookup/step";
 import { taskResponseShape } from "./steps/task/schemas";
 import { detachLinks } from "./detach-links";
+import { numberSources, numbersWanted } from "./numbered-sources";
 import { listSearchedPages, takeSearchedPages } from "./steps/task/searched-pages";
 import {
   fetchableSearches,
@@ -929,8 +930,15 @@ export class AiTaskService {
           result.sourceQuotes = [...(result.sourceQuotes ?? []), ...context.lookup.quotes].slice(0, 120);
         // A full research opened pages: the line that says none was, and to run one, goes; the links stay.
         if (provesWeb && !isLightResearch(context)) result.detail = takeSearchedPages(result.detail, true).detail;
-        const before = webUrlsIn(result.detail).length;
         const searchedPages = withLookup ? context.lookup?.searchedPages : undefined;
+        if (!searchedPages && numbersWanted(context))
+          result.detail = numberSources(result.detail, {
+            language: outputLanguage,
+            template:
+              result.decidedTemplate ?? input.detailTemplate ?? standardTemplate(noteLanguageOf(outputLanguage)),
+            own: input.detail
+          });
+        const before = webUrlsIn(result.detail).length;
         if (searchedPages) {
           // A search-only look-up: which page holds which sentence is unknown. The writer cites as in every other run, then the program
           // moves its links from the sentences to one list at the end. The earlier list vouches for no sentence either: it is taken
@@ -1056,11 +1064,7 @@ export class AiTaskService {
         );
         // A quote line the model copied is never kept as the program's; the earlier ones go back under the sources the reply still
         // cites (a top reply is only the new part: the old Detail keeps its own).
-        result.detail = attachSourceQuotes(
-          splitSourceQuotes(result.detail).text,
-          top ? new Map() : priorQuotes.quotes,
-          outputLanguage
-        );
+        result.detail = attachSourceQuotes(splitSourceQuotes(result.detail).text, top ? new Map() : priorQuotes.quotes);
       }
       if (signal?.aborted) throw cancelled();
       console.debug("Visual Agent Map AI metrics", {

@@ -2182,7 +2182,7 @@ export const en = {
   "ui.research_stopped_saved_0": "Saved: {0} finished.",
   "ui.research_stopped_untouched_0": "Not reached: {0}; their content is unchanged.",
   "ui.the_topic_changed_so_the_outdated_ai_result_was_not_saved":
-    "The AI result was not saved: this card was edited while AI was working, and saving would overwrite that edit. Your map was not changed. Run it again; it uses 1 more AI call.",
+    "The AI result was not saved: this card was edited while AI was working, and saving would overwrite that edit. Your map was not changed. You can run it again; that uses AI again.",
   "ui.select_the_parent_topic_before_its_child": "Select the parent card before its child.",
   "ui.first_level_topic_names_must_be_unique": "First-level card names must be unique.",
   "ui.specify_an_expansion_direction_or_ask_ai_to_suggest_one_prev":
@@ -2191,7 +2191,7 @@ export const en = {
   "ui.discard_synthesis": "Discard",
   "ui.synthesis_pending_review_first": "Choose or discard the pending synthesis on this card first.",
   "ui.the_topic_changed_the_synthesis_draft_was_not_saved":
-    "Integration was not saved: something else, such as research on a subcard, wrote to this card while AI was working, and saving would overwrite it. Your map was not changed. Run integration again; it uses 1 more AI call.",
+    "Integration was not saved: something else, such as research on a subcard, wrote to this card while AI was working, and saving would overwrite it. Your map was not changed. You can run integration again; that uses AI again.",
   "detail.core_conclusions": "Core conclusions",
   "detail.key_knowledge": "Key knowledge",
   "detail.evidence_and_sources": "Evidence and sources",
@@ -2665,11 +2665,7 @@ export const en = {
   "note.source_topic_label": "Source topic: ",
   "note.source_quote": 'Original: "{0}"',
   "note.source_quote_open": "Open page",
-  "note.source_quote_unread": "Original: not found (the page could not be opened, or is not a web page)",
-  "note.source_quote_unmatched": "Original: not found (no sentence on the page matches word for word)",
-  "note.source_quote_none": "Original: none given, so this source was not checked word for word",
   "note.source_quote_from": 'Original ({1}): "{0}"',
-  "note.source_quote_same": 'Original: the same page as "{0}"; see the lines under that source',
   "note.source_number_gap": "Check: {0} in the note is not found on this source's page",
   "note.source_number_gap_from": "Check ({1}): {0} in the note is not found on this page",
   "note.research_plan_title": "Research plan",
@@ -2723,12 +2719,12 @@ export const en = {
   "error.plain_reason_busy": "the card or one of its sources changed or was busy while it started",
   "error.plain_reason_too_large": "the sources are too large to send",
   "error.plain_map_unchanged": "Your map was not changed.",
-  "error.plain_next_retry": "Try again to run it once more; this uses 1 more AI call.",
+  "error.plain_next_retry": "You can try again; that uses AI again.",
   "error.plain_next_shrink": "Remove or shorten some sources, then run it again; nothing was sent to the AI.",
   "error.plain_next_section":
     "Choose a more specific section in the sources, then run it again; nothing was sent to the AI.",
-  "error.plain_next_signin": "Sign in again in Settings, then try again; a try uses 1 AI call.",
-  "error.plain_next_quota": "Wait for the limit to reset or switch provider; a new try uses 1 AI call.",
+  "error.plain_next_signin": "Sign in again in Settings, then try again; that uses AI.",
+  "error.plain_next_quota": "Wait for the limit to reset or switch provider; a new try uses AI.",
   "error.plain_card_context": "This card's AI step did not finish",
   "error.plain_chat_context": "The AI chat did not finish",
   "error.plain_outline_context": "The outline draft did not finish",
@@ -2755,7 +2751,6 @@ export const en = {
   "share.viewer_attachment_download_0": "Download ({0})",
   "share.viewer_attachment_not_included": "Not included",
   "share.viewer_ref_label": "Reference",
-  "share.viewer_ref_unavailable": "Unavailable reference",
   "share.viewer_resize_panel": "Resize the side panel",
   "share.viewer_outline": "Outline",
   "share.viewer_untitled": "Untitled map",
@@ -3049,13 +3044,13 @@ export const en = {
   "ui.note_style_format_label": "Length and layout",
   "ui.note_style_sample_caption": "It will read like this",
   "ui.note_style_sample_academic":
-    "Total housing cost is driven mainly by rent and how often you move; in Taipei, buying only costs less per year than renting after 10 or more years ([source]).",
+    "Total housing cost is driven mainly by rent and how often you move; in Taipei, buying only costs less per year than renting after 10 or more years.¹",
   "ui.note_style_sample_plain":
-    "In short: if you will live in Taipei for under 10 years, renting is usually cheaper; the longer you stay, the more buying pays off ([source]).",
+    "In short: if you will live in Taipei for under 10 years, renting is usually cheaper; the longer you stay, the more buying pays off.¹",
   "ui.note_style_sample_magazine":
-    "Picture year 11 in Taipei: rent has kept rising, and only now does the home you stretched to buy start saving you money ([source]).",
+    "Picture year 11 in Taipei: rent has kept rising, and only now does the home you stretched to buy start saving you money.¹",
   "ui.note_style_sample_picture_book":
-    "This 1990 Taipei lease on the wall says rent was NT$18,000 a month; the question it opens is how many years you must stay before buying beats renting ([source]).",
+    "This 1990 Taipei lease on the wall says rent was NT$18,000 a month; the question it opens is how many years you must stay before buying beats renting.¹",
   "ui.note_style_voice_other_0": "The current voice is “{0}”, which is not one of the choices above.",
   "ui.note_style_chip_format_standard": "Standard",
   "ui.note_style_chip_format_lean": "Lean",
@@ -4243,7 +4238,13 @@ export const en = {
   "ui.research_pick_full_only": "Needs full research",
   "ui.research_pick_start_quick_0": "Start quick research ({0})",
   "ui.research_pick_rewrites": "Ticked cards with content are rewritten; the old version is backed up.",
+  "ui.research_pick_rewrites_own":
+    "These cards may hold text you wrote. It is replaced, and the old version is backed up.",
   "ui.research_pick_tokens_0_1": "About {0}M–{1}M tokens",
+  "ui.research_pick_minutes_0": "About {0} min",
+  "ui.research_pick_checked": "Checks the web pages again",
+  "ui.research_pick_unchecked": "Sources are not checked",
+  "ui.research_pick_stay_0": "Left as they are, because they need full research: {0}",
   "ui.research_rest_0": "Finish the other {0} cards",
   "ui.plan_then_search": "Plan, then look up",
   "ui.sentence_end": ".",
@@ -4559,11 +4560,13 @@ export const en = {
   "ui.run_left_locked": 'Locked, so it was left as it is. To let the AI change it, press "Locked" on the card.',
   "ui.run_left_vague": "The title does not say what the card is about. Give it a clearer title and research it again.",
   "ui.run_left_nothing": "No card below it has content yet. Research those first.",
-  "ui.run_left_changed": "You edited it during the run, so your text stayed. To replace it, research it again.",
+  "ui.run_left_changed":
+    "You edited this card during the research, so nothing was written to it. If you still want it, research again.",
   "ui.run_left_again": "Research again",
   "ui.run_left_cross": "These cards were not all compared with each other, so they may disagree.",
   "ui.run_left_busy": "The AI is working on it. Research it again when that is done.",
   "ui.run_left_not_started": "The research did not start. Press “Research all” again.",
+  "ui.run_left_text_kept": "The text inside was replaced. The original is kept.",
   "ui.merged_cards_relinked_0":
     "Fixed cards that an earlier merge had linked to the wrong note: {0}. The cards they were merged from are in “Unassigned notes”.",
   "ui.just_done_0": "{0} just finished. Press to mark all as seen.",
@@ -4585,6 +4588,11 @@ export const en = {
   "ui.level_path": "Cards above",
   "ui.level_back_whole": "Whole map",
   "ui.level_sentence_gap": ". ",
+  "ui.level_drawn_in_all":
+    "Frames and brackets are drawn in All summaries. Type the text; Level by level then comes back.",
+  "ui.level_size_in_all": "Size changed. To see it, switch to All summaries.",
+  "ui.level_folded_in_all":
+    "These cards are folded in All summaries. Unfold the card above them there, then add the frame or bracket.",
   "ui.recently_removed": "Recently removed",
   "ui.recently_removed_none": "No removed cards",
   "ui.related_cards": "Related cards",

@@ -145,7 +145,7 @@ export class CanvasImageLayer {
         if (annotated) picture?.remove();
         else el.empty();
         el.addClass("is-missing");
-        el.createSpan({ text: name });
+        el.createSpan({ text: t("ui.card_cover_missing_0", name) });
       };
       if (!source) placeholder();
       else {
@@ -470,7 +470,7 @@ export class CanvasImageLayer {
       id,
       items => resizeKeepRatio(items, id, width),
       map => {
-        this.mapLayout.tidyAfterResize(map, new Set(), new Set([id]));
+        this.mapLayout.tidyAfterResize(map, new Set(), { resizedImages: new Set([id]) });
         map.nodes = dockImageRoots(map.nodes, map.canvasItems ?? [], new Set([id]));
       }
     );

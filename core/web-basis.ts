@@ -5,7 +5,8 @@ import type { Note, NotePatch } from "./repository-note-types";
 /**
  * Frontmatter `web-basis`: `"<kind> v1:<hex>"`, for a text with no web look-up of its own. The hash is that of Summary and Detail as the program
  * wrote them, so a later edit is seen also where no `detail-ai-hash` is kept (a merge by hand holds the user's words, and that hash would
- * let a research rewrite them). Never shared, exported or sent to an AI.
+ * let a research rewrite them). The record is never shared, exported or sent to an AI; a shared map
+ * carries what the card shows of it (share-card-look.ts).
  *  cards   put together (integrated or merged) from cards that had all been looked up
  *  mixed   put together from cards of which at least one had not
  *  memory  a research that found nothing on the web

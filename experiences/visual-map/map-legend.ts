@@ -59,6 +59,13 @@ export class MapLegend {
     this.stop();
     this.openTrust = openTrust;
     this.root = controls.createDiv("vam-map-legend");
+    // Esc in the open panel closes the panel, and nothing else on the map.
+    this.root.addEventListener("keydown", event => {
+      if (event.key !== "Escape" || !this.openDrawn) return;
+      event.preventDefault();
+      event.stopPropagation();
+      this.setOpen(false);
+    });
     this.draw();
     this.keepLow(controls);
     if (this.open && this.byItself) this.later(() => this.leaveCards(), STILL_MS);

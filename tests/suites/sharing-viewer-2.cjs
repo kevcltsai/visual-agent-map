@@ -214,26 +214,26 @@ test('sharing viewer types, frames and free pictures: whitelisted kinds draw the
         const f1 = frame('f1');
         const members = ${JSON.stringify([ids[0], ids[1]])}.map(id => rect(card(id)));
         return {
-          cards: ${JSON.stringify(ids)}.map(id => { const c = card(id); return { kind: c.dataset.shareKind ?? null, shape: c.dataset.shareShape ?? null, svg: c.querySelectorAll('svg.vam-kind-shape').length, polygons: c.querySelectorAll('svg.vam-kind-shape polygon').length, label: c.getAttribute('aria-label'), kindText: c.querySelector('.vam-card-kind')?.textContent ?? null, padding: c.style.padding }; }),
-          frames: [...document.querySelectorAll('.vam-share-frame')].map(f => f.dataset.frameId),
-          frameLabel: f1 && f1.querySelector('.vam-share-frame-label')?.textContent,
+          cards: ${JSON.stringify(ids)}.map(id => { const c = card(id); return { kind: c.dataset.topicKind ?? null, corners: c.querySelector('svg.vam-kind-shape polygon')?.getAttribute('points').trim().split(/ +/).length ?? 0, svg: c.querySelectorAll('svg.vam-kind-shape').length, polygons: c.querySelectorAll('svg.vam-kind-shape polygon').length, label: c.getAttribute('aria-label'), kindText: c.querySelector('.vam-hypothesis-tag')?.textContent ?? null, padding: c.style.padding }; }),
+          frames: [...document.querySelectorAll('.vam-boundary')].map(f => f.dataset.frameId),
+          frameLabel: f1 && f1.querySelector('.vam-boundary-label')?.textContent,
           frameChildren: f1 ? f1.querySelectorAll('*').length : -1,
           frameAria: f1 && f1.getAttribute('aria-label'),
           frameRole: f1 && f1.getAttribute('role'),
           frameContains: f1 ? members.every(m => { const r = rect(f1); return r.l <= m.l && r.t <= m.t && r.r >= m.r && r.b >= m.b; }) : false,
-          frameBehind: !!document.querySelector('.vam-share-frames') && !!(document.querySelector('.vam-share-frames').compareDocumentPosition(card(${JSON.stringify(ids[0])})) & Node.DOCUMENT_POSITION_FOLLOWING),
+          frameBehind: !!document.querySelector('.vam-boundaries') && !!(document.querySelector('.vam-boundaries').compareDocumentPosition(card(${JSON.stringify(ids[0])})) & Node.DOCUMENT_POSITION_FOLLOWING),
           pics: ['freeok', 'freegone', 'oldplain'].map(id => { const e = document.querySelector('[data-item-id="' + id + '"]'); return { annotated: e.classList.contains('is-annotated'), bar: !!e.querySelector('.vam-annotated-bar'), missing: e.classList.contains('is-missing'), name: e.querySelector('.vam-canvas-image-name')?.textContent ?? null, img: !!e.querySelector('img') }; }),
           title: document.title, injected: document.querySelectorAll('img[src="x"]').length
         };
       })()`);
     });
     const [hyp, con, forged, plainTopic, rectOnly, listKind] = report.cards;
-    assert.equal(hyp.kind, 'hypothesis'); assert.equal(hyp.shape, 'diamond'); assert.equal(hyp.svg, 1); assert.equal(hyp.polygons, 1);
+    assert.equal(hyp.kind, 'hypothesis'); assert.equal(hyp.corners, 4); assert.equal(hyp.svg, 1); assert.equal(hyp.polygons, 1);
     assert.match(hyp.label, /Type: Hypothesis/); assert.equal(hyp.kindText, 'Hypothesis');
     assert.ok(hyp.padding, 'the text is fitted inside the shape');
-    assert.equal(con.kind, 'conclusion'); assert.equal(con.shape, 'hexagon', 'a kind without a shape takes the map\'s shape for it'); assert.equal(con.svg, 1);
-    for (const card of [forged, plainTopic, listKind]) { assert.equal(card.kind, null); assert.equal(card.shape, null); assert.equal(card.svg, 0); assert.equal(card.kindText, null); assert.ok(!/Type:/.test(card.label ?? ''), 'no type text'); }
-    assert.equal(rectOnly.shape, 'rect'); assert.equal(rectOnly.kind, null); assert.equal(rectOnly.svg, 0, 'a rectangle is the card\'s own frame');
+    assert.equal(con.kind, 'conclusion'); assert.equal(con.corners, 6, 'a kind without a shape takes the map\'s shape for it'); assert.equal(con.svg, 1);
+    for (const card of [forged, plainTopic, listKind]) { assert.equal(card.kind, null); assert.equal(card.svg, 0); assert.equal(card.kindText, null); assert.ok(!/Type:/.test(card.label ?? ''), 'no type text'); }
+    assert.equal(rectOnly.kind, null); assert.equal(rectOnly.svg, 0, 'a rectangle is the card\'s own frame');
     assert.deepEqual(report.frames, ['f1', 'f3', null], 'a frame with no member in the file is not drawn; an id outside the safe charset is drawn without a frame id');
     assert.equal(report.frameLabel, '<img src=x onerror="document.title=1">', 'a frame name stays text');
     assert.equal(report.frameChildren, 1); assert.equal(report.frameRole, 'group'); assert.match(report.frameAria, /^Frame: /);
@@ -255,7 +255,7 @@ test('sharing viewer relations: lines, arrows and names for known kinds only; fo
   try {
     const data = payload();
     data.nodes.find(node => node.id === 'heat').collapsed = true;
-    data.nodes.find(node => node.id === 'root').detailHtml = '<p><a class="vam-node-link" href="#vam-node-ghost">G</a> <a class="vam-node-link" href="#vam-node-water">W</a></p>';
+    data.nodes.find(node => node.id === 'root').detailHtml = '<p><a class="vam-node-link" href="#vam-node-ghost">G</a> <a class="vam-node-link" href="#vam-node-water">W</a> <sup><a class="footnote-link" href="#fn-1" target="_blank">1</a></sup></p><ol><li id="fn-1">S</li></ol>';
     data.relations = [
       { kind: 'supports', from: 'water', to: 'salt', description: '<img src=x onerror="window.__pwned=1">hostile' },
       { kind: 'contradicts', from: 'salt', to: 'water' },
@@ -279,11 +279,12 @@ test('sharing viewer relations: lines, arrows and names for known kinds only; fo
       const panel = await evaluate(`(() => ({ rows: [...document.querySelectorAll('.vam-relation-item')].map(e => e.textContent), imgs: document.querySelectorAll('.vam-relations img').length, pwned: !!window.__pwned }))()`);
       await evaluate(`document.querySelector('[data-node-id="root"]').click()`);
       await wait(200);
+      const numberTarget = await evaluate(`document.querySelector('a.footnote-link').getAttribute('target')`);
       await evaluate(`document.querySelector('a.vam-node-link[href="#vam-node-ghost"]').click()`);
       const afterGhost = await evaluate(`document.querySelector('.vam-node.is-selected')?.dataset.nodeId`);
       await evaluate(`document.querySelector('a.vam-node-link[href="#vam-node-water"]').click()`);
       await wait(200);
-      return { lines, panel, afterGhost, afterWater: await evaluate(`document.querySelector('.vam-node.is-selected')?.dataset.nodeId`), hash: await evaluate('location.hash') };
+      return { lines, panel, numberTarget, afterGhost, afterWater: await evaluate(`document.querySelector('.vam-node.is-selected')?.dataset.nodeId`), hash: await evaluate('location.hash') };
     });
     assert.deepEqual(report.lines.paths.sort(), ['vam-relation vam-relation-contradicts', 'vam-relation vam-relation-derives_from', 'vam-relation vam-relation-related', 'vam-relation vam-relation-supports'], 'forged kind, folded end and unknown end draw nothing');
     assert.equal(report.lines.polygons, 4, 'supports 1, contradicts head and bar 2, derives 1, related 0');
@@ -297,6 +298,7 @@ test('sharing viewer relations: lines, arrows and names for known kinds only; fo
     assert.ok(report.panel.rows.some(row => row.includes('hostile') && row.includes('<img')), 'the description is shown as text');
     assert.equal(report.panel.imgs, 0);
     assert.equal(report.panel.pwned, false);
+    assert.equal(report.numberTarget, null, 'a source number leads to its place in the panel, not to a second tab');
     assert.equal(report.afterGhost, 'root', 'a link to an id that is not in the file does nothing');
     assert.equal(report.afterWater, 'water');
     assert.equal(report.hash, '', 'the link never changes the address');

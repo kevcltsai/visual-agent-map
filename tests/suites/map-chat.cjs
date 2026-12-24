@@ -1600,7 +1600,7 @@ test('map chat paint lifecycle: disposing a waiting panel releases its timer and
   s.clock.run();
   let paints = 0;
   f.panel.chainWait.paintWait = () => { paints++; };
-  f.panel.scrollToEnd = () => { paints++; };
+  f.panel.logScroll.toEnd = () => { paints++; };
   f.panel.scrollToEndWhenSettled();
   const lateFrame = s.clock.queue.find(Boolean);
   const lateWait = [...s.intervals.values()][0].fn;
@@ -1679,7 +1679,7 @@ integrationTest('map chat: service errors become readable chat text and unlock t
   assert.match(await fail(named('over_budget', 'big')), /too large to send/);
   assert.match(await fail(named('invalid', 'bad')), /could not be read/);
   assert.equal(await fail(named('stopped', 'stopped')), 'Stopped.');
-  assert.match(await fail(new Error('network down')), /^The AI chat did not finish: (?!.*not changed).*Try again/, 'an earlier step of the turn may have changed the map: not claimed');
+  assert.match(await fail(new Error('network down')), /^The AI chat did not finish: (?!.*not changed).*try again/, 'an earlier step of the turn may have changed the map: not claimed');
   assert.equal(chat.isBusy, false); assert.equal(h.plugin.activeTasks.size, 0);
 });
 
@@ -1689,7 +1689,7 @@ integrationTest('F40: a failed map chat turn reads as plain sentences and keeps 
   h.control.reply = async () => { throw new Error(raw); }; h.type('go'); await h.view.chatControl.sendMapChat();
   const text = chat.transcript().at(-1).text;
   assert.doesNotMatch(text, /[{}]|invalid_request|schema|400/, 'raw JSON is not in the main message');
-  assert.match(text, /^The AI chat did not finish\. Try again .*1 more AI call/);
+  assert.match(text, /^The AI chat did not finish\. You can try again; that uses AI again/);
   const details = findAll(chat.el, i => hasClass(i, 'vam-map-chat-error-details'));
   assert.equal(details.length, 1, 'one folded Technical details block');
   const parts = findAll(details[0], () => true);
@@ -4908,7 +4908,7 @@ test('B1 fix 18: a failure is announced once: a text that already says the chat 
 });
 integrationTest('B1 fix 18: the view announces a service failure once', async () => {
   const h = await harness(); await h.view.mapWrite.hydrate(); const chat = h.open(); h.control.reply = async () => { throw new Error('boom'); };
-  h.type('hi'); await h.view.chatControl.sendMapChat(); const live = chat.liveEl.text; assert.match(live, /^The AI chat did not finish: boom\. Try again/); assert.equal((live.match(/did not finish/g) ?? []).length, 1);
+  h.type('hi'); await h.view.chatControl.sendMapChat(); const live = chat.liveEl.text; assert.match(live, /^The AI chat did not finish: boom\. You can try again/); assert.equal((live.match(/did not finish/g) ?? []).length, 1);
 });
 
 integrationTest('B1 fix 20 and 24: the opening screen asks for a topic and hides the old empty hint; a map with content opens the window onto one line of guidance, not a blank log', async () => {
@@ -4928,6 +4928,12 @@ integrationTest('B1 fix 22: the failed count in a folded summary is set apart in
   assert.equal(failed, undefined, 'a failure is no longer a count: its line is always shown'); assert.equal(visibleText(find(summary, i => hasClass(i, 'vam-map-chat-lines-counts'))), '6 done');
   eq(findAll(chat.logEl, i => hasClass(i, 'vam-map-chat-line')).map(l => l.text), ['Skipped x', 'Failed y'], 'skipped and failed lines are shown with their word, folded or not');
   assert.ok(find(chat.logEl, i => hasClass(i, 'is-failed')), 'the failed line carries its own state class');
+});
+
+test('a conversation put back while the window is folded opens at its newest message, once', () => {
+  const f = panelFixture(); f.panel.setNarrow(true); const log = f.parts.log(); f.panel.restore(restoredConversation());
+  Object.assign(log, { scrollHeight: 1000, clientHeight: 300, scrollTop: 0 }); f.parts.toggle().click(); assert.equal(log.scrollTop, 1000, 'the end of the talk, not its first line');
+  log.scrollTop = 100; f.panel.setOpen(false); f.panel.setOpen(true); assert.equal(log.scrollTop, 100, 'folded and opened again: where the reader was');
 });
 
 test('B1 fix 14 and 26: opening the window onto an unread reply lands on the newest message; a repaint keeps the log where it was (at the end stays at the end)', () => {

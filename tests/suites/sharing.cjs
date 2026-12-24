@@ -624,7 +624,7 @@ test('sharing text-nodes: counterexample - script and img text stay literal in t
   const src = fs.readFileSync(path.join(root, 'experiences', 'sharing', 'viewer', 'main.ts'), 'utf8');
   const start = src.indexOf('function renderTexts');
   const block = src.slice(start, src.indexOf('function renderCards'));
-  assert.ok(start > 0 && block.includes('el.textContent = text.text'));
+  assert.ok(start > 0 && block.includes('make("div", "vam-text-node-body", text.text)'));
   assert.ok(!/innerHTML|outerHTML|insertAdjacentHTML|createContextualFragment/.test(block));
 });
 
@@ -1301,11 +1301,11 @@ test('ebook build: the ebook bundle imports no map code; its stylesheet takes on
   for (const text of [bundle.SHARE_EBOOK_JS, bundle.SHARE_EBOOK_CSS]) assert.doesNotMatch(text, /(?<!#)vam-node\b|vam-workspace|vam-canvas|vam-edge|vam-read-map|<\/script|<!--/);
   const styles = fs.readFileSync(path.join(root, 'styles.css'), 'utf8');
   const ebookCss = fs.readFileSync(path.join(root, 'experiences/sharing/ebook/ebook.css'), 'utf8');
-  assert.equal(bundle.SHARE_EBOOK_CSS, tools.composeViewerCss(ebookCss, styles, ['vam-sample-summary', 'vam-sample-detail', 'vam-figure']), 'run npm run build: viewer-bundle.generated.ts is stale');
-  const picked = tools.extractViewerRules(styles, ['vam-sample-summary', 'vam-sample-detail', 'vam-figure']).map(item => item.text).join('\n');
+  assert.equal(bundle.SHARE_EBOOK_CSS, tools.composeViewerCss(ebookCss, styles, { prefixes: ['vam-sample-summary', 'vam-sample-detail', 'vam-figure'] }), 'run npm run build: viewer-bundle.generated.ts is stale');
+  const picked = tools.extractViewerRules(styles, { prefixes: ['vam-sample-summary', 'vam-sample-detail', 'vam-figure'] }).map(item => item.text).join('\n');
   assert.ok(picked.includes('.vam-sample-detail'));
   assert.doesNotMatch(picked, /\.vam-(node|toolbar|edge|inspector|card-)/);
-  assert.equal(tools.composeViewerCss('/* @@vam-extracted-rules@@ */', styles), tools.composeViewerCss('/* @@vam-extracted-rules@@ */', styles, undefined), 'the default allow list is the map viewer');
+  assert.equal(tools.composeViewerCss('/* @@vam-extracted-rules@@ */', styles), tools.composeViewerCss('/* @@vam-extracted-rules@@ */', styles, { list: tools.pageList() }), 'the default is the page of a map');
   const cache = fs.readFileSync(path.join(root, 'scripts/viewer-cache.mjs'), 'utf8');
   assert.match(cache, /"experiences\/sharing\/ebook\/ebook\.css"/);
   assert.match(fs.readFileSync(path.join(root, 'scripts/build-viewer.mjs'), 'utf8'), /\.\.\.bundle\.metafile\.inputs, \.\.\.ebook\.metafile\.inputs/);
@@ -1327,30 +1327,14 @@ test('ebook golden: the mind-map share of the fixture is byte-identical to the o
       const out = path.join(directory, `${args.length}.html`);
       execFileSync(process.execPath, [path.join(root, 'scripts/make-share-demo.mjs'), '--out', out, ...args], { cwd: root, stdio: 'pipe' });
       // The one line that follows the plugin's version (the license page's source label) is fixed before hashing.
-      const text = fs.readFileSync(out, 'utf8').replace(/<p>(?:Corresponding Source for (?:release|version) )[^\n]*<\/p>/, '<p>SOURCE</p>');
+      const text = fs.readFileSync(out, 'utf8').replace(/<p>(?:Corresponding Source for (?:release|version) )[^\n]*<\/p>/, '<p>SOURCE</p>')
+        // The style and the program follow the map (another test holds them to styles.css and to the built bundle), so a new look of the map is no change here.
+        .replace(/<style>[\s\S]*?<\/style>/g, '<style></style>').replace(/<script>[\s\S]*?<\/script>/g, '<script></script>');
       return crypto.createHash('sha256').update(text).digest('hex');
     };
-    // Re-taken when the overlap check of cards began to work out each box once (viewer script); the rest is the same.
-    // Re-taken when the viewer began to measure all cards in one layout and to look up question trees once a paint (viewer script); the rest is the same.
-    // Re-taken when a card stopped showing the marks of a short list (viewer script) and the change tag moved onto the card's edge (viewer style); the rest is the same.
-    // Re-taken for the deep summary: a card shows its first sentence (viewer script) and a summary keeps its lines (viewer style).
-    // Re-taken when card summaries stopped being cut at 2 or 3 lines (viewer style).
-    // Re-taken when the cards' unused bottom line (links, type, sub-topics) left the stylesheet the viewer style is cut from.
-    // Golden values taken from origin/main 2efdaa64; re-taken in 0.37.2 when viewer.css lost its duplicate min-height (the 100dvh line now sits in an @supports block, same rendering); re-taken for the image root (A3): only the viewer script and style differ from the file built at 08e4e5a19; re-taken again for picture nesting in the viewer drag (same: only the viewer script and style differ); re-taken when a question tree follows the map direction (only the viewer script differs); re-taken for the side lines of a question tree laid out sideways (only the viewer script differs); re-taken when the argument map was removed (only its card styles left the viewer); re-taken when the change tag grew a reason line (only the card rules the viewer takes from styles.css differ).
-    // Re-taken when show all starts at the top of a map too tall for the zoom floor (fitViewport in the viewer script); the rest is the same.
-    // Re-taken when a picture's label became "Image" instead of "Annotated image" (image question 1A; only the viewer's text differs).
-    // Re-taken for the book tree: the layout the viewer shares gives a book root room for its name (only the viewer script differs).
-    // Re-taken when the install link moved from GitHub to the Obsidian directory page (only the viewer script differs).
-    // Re-taken when a zoomed-out map began to show only a plus beside a card (viewer style) and the shared fit learned to keep a covered strip free, which the viewer does not use (viewer script); the rest is the same.
-    // Re-taken when the shared fit learned a smallest zoom, which the viewer does not use (only the viewer script differs, by that parameter).
-    // Re-taken when a card that is not researched lost its dashed frame (viewer style); the zoom percentage's own rule moved into viewer.css, same look.
-    // Re-taken when the map's usage button lost its number (its rule sits in the stylesheet the viewer style is cut from; the viewer has no such button).
-    // Re-taken when a running card began to breathe instead of being scanned, and the map got its glow, sheets, legend and level view (viewer style, rules the viewer has no elements for); the viewer script is the same.
-    // Re-taken when the level view's titles began to grow far out (viewer style, rules the viewer has no elements for); the viewer script is the same.
-    // Re-taken when a derives_from line began to run from the basis to the conclusion (viewer script) and got its new name (interface text); the rest is the same.
-    // Re-taken when 逐層看 got its larger headings, fading points and styles (viewer style, rules the viewer has no elements for): with the old styles.css the file is the same as before.
-    assert.equal(hashOf([]), '3aa89db862e98c24633889ac50a1cba71335b204eef195f28563347e40c89798');
-    assert.equal(hashOf(['--translate', 'ja', '--content-language', 'en']), '45600e424487239b1a7fcd6f4248b9c1ed98f3bd93689dba47ff29ff89d9b2a0');
+    // Re-taken when the style and the program left the hash; what it holds is the page round them, the interface text and the payload.
+    assert.equal(hashOf([]), '32c8bd4b729fa4af2cb84cfb50752b2c7976b944f4e489909dcbff2d06137853');
+    assert.equal(hashOf(['--translate', 'ja', '--content-language', 'en']), '37fedefb2723c169dbb01a31a6c5056a5b36b214e7b46bcf036b0c12f7543180');
   } finally { fs.rmSync(directory, { recursive: true, force: true }); }
 });
 

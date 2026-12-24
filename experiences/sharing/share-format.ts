@@ -7,6 +7,12 @@ import { layoutOf, type MapLayout } from "../../map-layout";
 import { shownEnds } from "../../core/relation-direction";
 import { readTopicMarkers, type TopicMarker } from "../../topic-markers";
 import { readTopicLinks } from "../../topic-links";
+import {
+  HYPOTHESIS_LEANINGS,
+  HYPOTHESIS_STRENGTHS,
+  type HypothesisLeaning,
+  type HypothesisStrength
+} from "../../note-values";
 import { visibleKnowledgeRefs } from "../visual-map/knowledge-refs";
 
 /** The `vam-share` v1 file format: one self-contained HTML file carrying this payload in `<script id="vam-map">`. */
@@ -137,8 +143,17 @@ export interface ShareNodePayload {
   detailHtml?: string;
   /** Optional (share-match-map): this branch's own growth direction (already cleaned by the map reader). Absent means the map's. `version` stays 1. */
   layout?: { direction: BranchDirection };
-  /** Optional (analysis tree v3): only on a root; "analysis" means its whole tree grows down like the map's Analysis tree. Absent otherwise. `version` stays 1. */
-  treeKind?: "analysis";
+  /** Optional (analysis tree v3): only on a root; "analysis" means its whole tree grows down like the map's Analysis tree, "book" names it a book tree. Absent otherwise. `version` stays 1. */
+  treeKind?: "analysis" | "book";
+  /** Optional: how far the card's text can be trusted, as the map worked it out (core/card-trust.ts); the viewer draws the same frame. Absent in older files. */
+  trust?: 1 | 2 | 3;
+  /** Optional: how many claims of the card have no source (0: no cited source could be opened), while the map shows its 查不到來源 tag. */
+  unsourced?: number;
+  /** Optional: how many sheets lie under the card in the map (core/card-depth.ts). Absent means none. Only written with the notes: without them there is nothing more to read. */
+  depth?: 1 | 2;
+  /** Optional: a hypothesis's leaning and strength, for the tag on its card; only whitelisted words are written. */
+  leaning?: HypothesisLeaning;
+  strength?: HypothesisStrength;
   /** Optional (share-match-map): the card's cover picture; only with notes and images in the file. Default look values are not written. `version` stays 1. */
   cover?: ShareCoverPayload;
   /** Optional (D-2026-10-116): this note's text per translated language, keyed by language id. The original stays in the fields above. */
@@ -155,6 +170,8 @@ export interface ShareTextNodePayload {
   text: string;
   x: number;
   y: number;
+  /** Optional: the width the user set (px). Absent means as wide as the text. */
+  width?: number;
   /** Optional (canvas-text-node): ids of the topics a free text block is linked to; present only when it has live links. */
   links?: string[];
 }
@@ -259,7 +276,10 @@ export interface SharePayload {
   language: ShareLanguage;
   exportedAt: string;
   source: { vamVersion: string; mapId: string };
-  viewport: { x: number; y: number; zoom: number };
+  /** Where the map stood when the file was made. `width` and `height` are the size its canvas had, so the file opens on the same part of the map; absent in older files, which open zoomed to show everything. */
+  viewport: { x: number; y: number; zoom: number; width?: number; height?: number };
+  /** Optional: the map draws a named area behind each of its trees. */
+  treeAreas?: true;
   nodes: ShareNodePayload[];
   /** Optional (tree-text-node): present only when the map has text nodes; absent keeps older files byte-identical. `version` stays 1. */
   textNodes?: ShareTextNodePayload[];
@@ -299,6 +319,13 @@ export interface ShareNoteInput {
   kind?: unknown;
   /** The card's shape (computed by the exporter); anything not on the whitelist is dropped when the payload is built. */
   shape?: unknown;
+  /** Worked out by the exporter from the note's records. */
+  trust?: 1 | 2 | 3;
+  unsourced?: number;
+  depth?: 0 | 1 | 2;
+  /** Hypothesis leaning and strength; anything not on the whitelist is dropped when the payload is built. */
+  leaning?: unknown;
+  strength?: unknown;
   /** Topic marker ids from the note; anything not on the whitelist is dropped when the payload is built. */
   markers?: readonly unknown[];
   /** Topic colour id from the note; anything not on the whitelist is dropped when the payload is built. */
@@ -338,6 +365,10 @@ export interface ShareOptions {
   plainText?: (text: string) => string;
   /** Illustrated book only (the exporter decides): the page the file opens on. Written only together with includeDetail. */
   bookOpen?: "read" | "map";
+  /** The size of the map's canvas when the share dialog opened. */
+  canvasSize?: { width: number; height: number };
+  /** Whether the map draws a named area behind each tree. */
+  treeAreas?: boolean;
   /** An illustrated book's title (the root card's title); the map's name is used when it is empty. */
   bookTitle?: string;
 }
@@ -391,7 +422,8 @@ function shareTextNodes(map: MapDocument): ShareTextNodePayload[] {
     if (parentId === null && Array.isArray(raw.links))
       for (const link of raw.links)
         if (typeof link === "string" && ids.has(link) && !links.includes(link)) links.push(link);
-    out.push({ id: raw.id, parentId, text, x: raw.x, y: raw.y, ...(links.length ? { links } : {}) });
+    const width = finiteNumber(raw.width) && raw.width > 0 ? { width: raw.width } : {};
+    out.push({ id: raw.id, parentId, text, x: raw.x, y: raw.y, ...width, ...(links.length ? { links } : {}) });
   }
   return out;
 }
@@ -650,6 +682,17 @@ export function buildSharePayload(
       out.ringHeight = Math.round(ringHeight);
     if (isOneOf(SHARE_NODE_KINDS, note?.kind)) out.kind = note.kind;
     if (isOneOf(SHARE_NODE_SHAPES, note?.shape)) out.shape = note.shape;
+    if (
+      out.kind === "hypothesis" &&
+      isOneOf(HYPOTHESIS_LEANINGS, note?.leaning) &&
+      isOneOf(HYPOTHESIS_STRENGTHS, note?.strength)
+    ) {
+      out.leaning = note.leaning;
+      out.strength = note.strength;
+    }
+    if (note?.trust) out.trust = note.trust;
+    if (note?.unsourced !== undefined) out.unsourced = note.unsourced;
+    if (note?.depth && options.includeDetail) out.depth = note.depth;
     const markers = readTopicMarkers({ "topic-markers": note?.markers });
     if (markers.length) out.markers = markers;
     const color = readTopicColor({ "topic-color": note?.color });
@@ -663,7 +706,7 @@ export function buildSharePayload(
     }
     const branch = branchDirectionOf(node);
     if (branch) out.layout = { direction: branch };
-    if (!node.parentId && node.treeKind === "analysis") out.treeKind = "analysis";
+    if (!node.parentId && (node.treeKind === "analysis" || node.treeKind === "book")) out.treeKind = node.treeKind;
     const coverEntry = withImages ? options.covers?.[node.id] : undefined;
     const cover = coverEntry ? shareCover(coverEntry, assets) : undefined;
     if (cover) out.cover = cover;
@@ -703,7 +746,8 @@ export function buildSharePayload(
     language: options.language,
     exportedAt: options.exportedAt,
     source: { vamVersion: options.vamVersion, mapId: map.id },
-    viewport: { x: map.viewport.x, y: map.viewport.y, zoom: map.viewport.zoom },
+    viewport: { x: map.viewport.x, y: map.viewport.y, zoom: map.viewport.zoom, ...options.canvasSize },
+    ...(options.treeAreas ? { treeAreas: true as const } : {}),
     nodes,
     ...(textNodes.length ? { textNodes } : {}),
     ...(summaries.length ? { summaries } : {}),

@@ -22,6 +22,12 @@ import AiDecidedOutlineZH from "./ai-decided-outline.zh.md";
 import AiDecidedOutlineEN from "./ai-decided-outline.en.md";
 import AiDecidedSectionsZH from "./ai-decided-sections.zh.md";
 import AiDecidedSectionsEN from "./ai-decided-sections.en.md";
+import AiDecidedNormsZH from "./ai-decided-norms.zh.md";
+import AiDecidedNormsEN from "./ai-decided-norms.en.md";
+import AiDecidedClosingZH from "./ai-decided-closing.zh.md";
+import AiDecidedClosingEN from "./ai-decided-closing.en.md";
+import AiDecidedClosingFreshZH from "./ai-decided-closing-fresh.zh.md";
+import AiDecidedClosingFreshEN from "./ai-decided-closing-fresh.en.md";
 import AiDecidedNamesZH from "./ai-decided-names.zh.md";
 import AiDecidedNamesEN from "./ai-decided-names.en.md";
 import AiFollowedSectionsZH from "./ai-followed-sections.zh.md";
@@ -177,16 +183,25 @@ export const ADAPTIVE_DETAIL_STRUCTURE: FragmentPair = pair(AdaptiveDetailStruct
 const AI_DECIDED_OUTLINE: FragmentPair = { zh: AiDecidedOutlineZH, en: AiDecidedOutlineEN };
 const FIGURE_MISSING: FragmentPair = pair(AiDecidedFigureMissingZH, AiDecidedFigureMissingEN);
 const FIGURE_SEARCHED: FragmentPair = pair(AiDecidedFigureSearchedZH, AiDecidedFigureSearchedEN);
+const AI_DECIDED_SECTIONS: FragmentPair = { zh: AiDecidedSectionsZH, en: AiDecidedSectionsEN };
+const AI_DECIDED_NORMS: FragmentPair = pair(AiDecidedNormsZH, AiDecidedNormsEN);
+const AI_DECIDED_CLOSING: FragmentPair = pair(AiDecidedClosingZH, AiDecidedClosingEN);
+const AI_DECIDED_CLOSING_FRESH: FragmentPair = pair(AiDecidedClosingFreshZH, AiDecidedClosingFreshEN);
 /**
- * The look-up already drafted the sections from the card's question: the writer follows that outline. A figure that cannot be laid
- * out in words is named as missing, or, when the note gets a picture search afterwards, left to that search.
+ * "AI suggested" style, first research: the AI decides the sections, or follows the outline the look-up drafted from the card's
+ * question (`outlined`). A figure that cannot be laid out in words is named as missing, or, when the note gets a picture search
+ * afterwards (`pictures`), left to that search. `log`: the writer adds the update log (a whole rewrite gets it from the plugin).
+ * What every note keeps whatever its sections (AI_DECIDED_NORMS) is one text for both; tests/steps-note-norms.cjs holds the list.
  */
-export const aiDecidedOutline = (language: ContentLanguage, pictures: boolean): string =>
-  renderTemplate(inLanguage(AI_DECIDED_OUTLINE, language), {
-    no_layout: inLanguage(pictures ? FIGURE_SEARCHED : FIGURE_MISSING, language).trimEnd()
+export const aiDecidedSections = (
+  language: ContentLanguage,
+  { outlined, pictures, log }: { outlined: boolean; pictures: boolean; log: boolean }
+): string =>
+  renderTemplate(inLanguage(outlined ? AI_DECIDED_OUTLINE : AI_DECIDED_SECTIONS, language), {
+    norms: inLanguage(AI_DECIDED_NORMS, language),
+    closing: inLanguage(log ? AI_DECIDED_CLOSING : AI_DECIDED_CLOSING_FRESH, language),
+    ...(outlined ? { no_layout: inLanguage(pictures ? FIGURE_SEARCHED : FIGURE_MISSING, language).trimEnd() } : {})
   });
-/** "AI suggested" style: the AI decides the sections (first research), or keeps the note's own (later research). */
-export const AI_DECIDED_SECTIONS: FragmentPair = pair(AiDecidedSectionsZH, AiDecidedSectionsEN);
 const AI_DECIDED_NAMES: FragmentPair = { zh: AiDecidedNamesZH, en: AiDecidedNamesEN };
 /** The list above is English; in a language without its own list the AI's own section names follow the text. */
 export const aiDecidedNames = (language: ContentLanguage, anchor: FollowAnchor): string =>
@@ -196,6 +211,7 @@ export const aiDecidedNames = (language: ContentLanguage, anchor: FollowAnchor):
         languageVariables(language, { language: "plain" }, language, undefined, anchor)
       )
     : "";
+/** The AI keeps the note's own sections (later research). */
 export const AI_FOLLOWED_SECTIONS: FragmentPair = pair(AiFollowedSectionsZH, AiFollowedSectionsEN);
 export const DEFAULT_TASK: FragmentPair = pair(DefaultTaskZH, DefaultTaskEN);
 /** A template, not text: {@link detailStructure} fills its `{{headings}}` placeholder. */

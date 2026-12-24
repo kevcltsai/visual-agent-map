@@ -1,8 +1,11 @@
 /** The three zoom tiers of the map view: a view-only state that never touches a card's bounds or the map file. */
 export type ZoomTier = "overview" | "normal" | "detail";
 
+/** Zoom below which a card's tool row is hidden (its counter-scaled size would cover the neighbouring cards). */
+export const TOOLS_MIN_ZOOM = 0.6;
+
 // Entering a tier takes the first pair; leaving it takes the second, 5 points further in, so a wheel resting on a line does not flicker.
-const OVERVIEW_IN = 0.6;
+export const OVERVIEW_IN = 0.6;
 const OVERVIEW_OUT = 0.65;
 const DETAIL_IN = 1.25;
 const DETAIL_OUT = 1.2;

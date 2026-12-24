@@ -1,3 +1,4 @@
+import { unsourcedOnCard } from "./card-marks";
 import { summaryLead } from "../../core/deep-summary";
 import { type App, Notice, TFile } from "obsidian";
 import { t } from "../../i18n";
@@ -318,8 +319,10 @@ export class MapExport {
         covers: Map<string, string>;
         coverLooks: Map<string, { frame: CoverFrame | null; size: number; position: CoverPosition }>;
         lostPictures: Map<string, number>;
+        unsourced?: Map<string, number>;
         ringHeights?: Map<string, number>;
         refTitles?: Map<string, string | null>;
+        canvasSize?: { width: number; height: number };
         mapPath: string;
       }
     | "none"
@@ -336,10 +339,13 @@ export class MapExport {
     const covers = new Map<string, string>();
     const coverLooks = new Map<string, { frame: CoverFrame | null; size: number; position: CoverPosition }>();
     const lostPictures = new Map<string, number>();
+    const unsourced = new Map<string, number>();
     for (const node of copy.nodes) {
       const cover = this.cardCoverLayer.coverPictureOf(node);
       const lost = this.cardCoverLayer.lostPictures(node, this.notes.get(node.id));
       if (lost) lostPictures.set(node.id, lost);
+      const claims = unsourcedOnCard(this.plugin, node.id, this.notes.get(node.id));
+      if (claims !== undefined) unsourced.set(node.id, claims);
       if (!cover) continue;
       covers.set(node.id, cover.path);
       coverLooks.set(node.id, { frame: cover.frame, size: cover.size, position: cover.position });
@@ -355,14 +361,23 @@ export class MapExport {
       if (height) ringHeights.set(id, height);
     }
     if (!ringMeasured) ringHeights.clear();
+    const canvas = this.mapCanvas.viewportEl;
     return {
       map: copy,
       notes: new Map(this.notes),
       covers,
       coverLooks,
       lostPictures,
+      ...(unsourced.size ? { unsourced } : {}),
       ...(ringHeights.size ? { ringHeights } : {}),
       ...(this.shareRefTitles?.size ? { refTitles: new Map(this.shareRefTitles) } : {}),
+      // 逐層看 and a tree's other tone place the cards elsewhere: where the screen stood says nothing about the file's cards.
+      ...(canvas?.clientWidth &&
+      canvas.clientHeight &&
+      !canvas.classList.contains("has-levels") &&
+      !canvas.querySelector(".vam-plain-held")
+        ? { canvasSize: { width: canvas.clientWidth, height: canvas.clientHeight } }
+        : {}),
       mapPath: this.path
     };
   }

@@ -568,6 +568,54 @@ test('first look: a long summary that covers the next card pushes it; a second l
   assert.equal(roomy.named('b').y, 300, 'room enough: nothing moves');
   assert.equal(roomy.view.history.past.length, 0);
 });
+// The plugin was reloaded (an update, a restart) under a big map with cards the AI just added: nobody touched the map.
+const bigMap = () => {
+  const rows = [];
+  // Every branch stands where its user left it, not where a whole layout would put it.
+  for (let b = 0; b < 20; b++) {
+    rows.push([`b${b}`, 'r', 380, b * 900 + (b % 3) * 70]);
+    for (let c = 0; c < 6; c++) rows.push([`b${b}c${c}`, `b${b}`, 760, b * 900 + c * 124]);
+  }
+  return rows;
+};
+const places = h => new Map(h.view.map.nodes.map(n => [n.id, `${n.x},${n.y}`]));
+const movedFrom = (h, before) => Array.from(h.view.map.nodes).filter(n => before.get(n.id) !== `${n.x},${n.y}`).map(n => h.view.notes.get(n.id).title).sort();
+test('reload under a big map, "Tidy map after fold / unfold" on: only the card a long summary covers and those after it make room, with no undo step', async () => {
+  const tall = new Set();
+  const h = await openingHarness(bigMap(), tall);
+  h.view.plugin.settings.autoTidyOnFold = true;
+  tall.add(h.named('b7c3').id);
+  const before = places(h);
+  await h.open();
+  assert.deepEqual(movedFrom(h, before), ['b7c4', 'b7c5']);
+  assert.equal(h.view.history.canUndo, false, 'undo is not spent on a move the user did not make');
+});
+test('reload under a big map: long summaries that cover no card move nothing, also when they stand closer than the layout would put them', async () => {
+  const tall = new Set();
+  const h = await openingHarness(bigMap().filter(([name]) => name !== 'b7c4').map(row => (row[0] === 'b7c5' ? ['b7c5', 'b7', 760, 7 * 900 + 3 * 124 + 185] : row)), tall);
+  h.view.plugin.settings.autoTidyOnFold = true;
+  tall.add(h.named('b7c3').id);
+  const before = places(h);
+  await h.open();
+  assert.deepEqual(movedFrom(h, before), []);
+});
+test('undo of a move made for a card that grew is not made again right away', async () => {
+  const tall = new Set();
+  const h = await openingHarness(bigMap(), tall);
+  h.view.plugin.settings.autoTidyOnFold = true;
+  await h.open();
+  const before = places(h);
+  tall.add(h.named('b7c3').id);
+  h.installCards();
+  // No summary field is open and no picture is there: only the card's text grew.
+  h.view.mapCanvas.cardEls.forEach(c => { const q = c.querySelector; c.querySelector = sel => (sel === '.vam-card-cover' || sel === '.vam-card-summary-input' ? null : q(sel)); });
+  await h.open();
+  assert.deepEqual(movedFrom(h, before), ['b7c4', 'b7c5'], 'a card that grew moves what it covers, not the whole map');
+  assert.equal(h.view.history.canUndo, true);
+  await h.view.historyTravel.travel(false);
+  await h.open();
+  assert.deepEqual(movedFrom(h, before), [], 'undo holds');
+});
 test('first look: a map opened zoomed out (under 60%) has no cards covering each other, and a later look moves nothing', async () => {
   const tall = new Set();
   const h = await openingHarness([['a', 'r', 380, 0], ['b', 'r', 380, 124]], tall);
@@ -610,6 +658,16 @@ test('push hints measure a card at the zoom it is drawn at, not the stored zoom 
   const card = { isConnected: true, offsetWidth: 400, getBoundingClientRect: () => ({ left: 10, top: 20, right: 410, bottom: 220, width: 400, height: 200 }), querySelectorAll: () => [] };
   const hints = layout.pushHintsFor({ viewport: { x: 0, y: 0, zoom: 0.3 }, nodes: [], canvasItems: [] }, new Map([['a', card]]), new Map());
   assert.deepEqual({ ...hints.boxOf('a') }, { dx: 0, dy: 0, w: 400, h: 200 });
+});
+test('push hints: a summary bracket reaches as far as its line and text are drawn, not to the dot its svg has at the origin of the map', () => {
+  const layout = support.load('experiences/visual-map/map-layout.ts');
+  const box = (left, top, width, height) => ({ left, top, width, height, right: left + width, bottom: top + height });
+  const card = { isConnected: true, offsetWidth: 280, getBoundingClientRect: () => box(800, 2500, 280, 240), querySelectorAll: () => [] };
+  const svg = { getBoundingClientRect: () => box(0, 0, 1, 1) }, line = { getBoundingClientRect: () => box(1090, 2500, 16, 240) }, text = { getBoundingClientRect: () => box(1112, 2600, 200, 30) };
+  const bracket = { isConnected: true, children: [svg, text], querySelectorAll: sel => (assert.equal(sel, '.vam-summary-brace path, .vam-summary-text'), [line, text]) };
+  const map = { viewport: { x: 0, y: 0, zoom: 1 }, nodes: [{ id: 'a', parentId: null, x: 800, y: 2500 }], canvasItems: [{ id: 's', kind: 'summary', parentId: 'p', members: ['a'], text: 'S' }] };
+  const { decorations } = layout.pushHintsFor(map, new Map([['a', card]]), new Map([['s', bracket]]));
+  assert.deepEqual(JSON.parse(JSON.stringify(decorations)), [{ members: ['a'], pad: { l: 0, t: 0, r: 232, b: 0 } }]);
 });
 test('cardsOverlapAny measures each shown card at most once and answers as it did with a measure per pair', () => {
   const layout = support.load('map-layout.ts'), graph = support.load('map-graph.ts');

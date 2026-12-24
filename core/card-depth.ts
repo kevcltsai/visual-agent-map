@@ -42,6 +42,11 @@ export function cardDepth(note: DepthNote | undefined): CardDepth {
   return looked >= QUICK_MARKED_SINCE && !note.webBasis ? 2 : 1;
 }
 
+/** A full research keeps its text: the short note of a quick one never replaces it. An older note without a mark counts as one. */
+export const keepsFullResearch = (
+  note: (Pick<Note, "researchOverview" | "researchDepthMark"> & { status?: string }) | undefined
+): boolean => note?.status === "completed" && !note.researchOverview && note.researchDepthMark !== "quick";
+
 /** The mark of a card put together from the cards below it: full as a part of a full research, else as deep as it was. */
 export const integratedDepth = (note: DepthNote, inFullResearch: boolean): ResearchDepthMark =>
   inFullResearch || cardDepth(note) === 2 ? "full" : "quick";

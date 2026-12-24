@@ -1,0 +1,1 @@
+Compare only the sentences listed below. Someone else compares the rest of the note at the same time and looks for contradictions and unclear sentences: list in checks only the sentences that are different or found.

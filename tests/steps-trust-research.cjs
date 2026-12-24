@@ -21,7 +21,6 @@ class Notice {
 const Modal = dom.makeModal();
 const M = load('experiences/visual-map/trust-research.ts', { obsidian: { ...obsidian, Modal, Notice, setIcon: () => {} } });
 const { TrustInfoModal } = load('experiences/visual-map/card-trust.ts', { obsidian: { ...obsidian, Modal, setIcon: () => {} } });
-const { ALL_MODELS_FACTOR } = load('core/ai-usage-measurement.ts', { obsidian });
 const { detailAiHash, summaryTextHash } = load('core/detail-ai-hash.ts', { obsidian });
 const { patchChecked, readChecked } = load('core/research-checked.ts', { obsidian });
 
@@ -75,10 +74,11 @@ test('nothing is ticked by itself, so no large run starts by accident; the card 
   assert.equal(none.go().disabled, true);
   const one = picker(['b', 'gone']);
   assert.equal(boxes(one.modal).map(box => box.checked).join(), 'false,true,false');
-  assert.match(text(one.modal.modalEl), /0\.1M–0\.5M tokens/);
-  // Every live run measured so far, tokens a card (the sources are at the constant). They counted the main model only.
-  for (const run of [77_964, 101_686, 140_814, 100_307, 158_080, 258_333])
-    assert.ok(run * ALL_MODELS_FACTOR >= M.FULL_RESEARCH_TOKENS.low && run * ALL_MODELS_FACTOR <= M.FULL_RESEARCH_TOKENS.high, String(run));
+  assert.match(text(one.modal.modalEl), /0\.6M–1\.3M tokens/);
+  // One card measured before and after the shared look-ups, and its two sisters scaled by it (the source is at the constant).
+  const now = 879_045, before = 1_475_287;
+  for (const run of [1_045_088, before, 2_157_343].map(was => was * now / before))
+    assert.ok(run >= M.FULL_RESEARCH_TOKENS.low && run <= M.FULL_RESEARCH_TOKENS.high, String(run));
   assert.match(text(one.modal.modalEl), /Estimate/, 'the number is called an estimate');
   one.go().click();
   assert.deepEqual(one.started, [['b']]);

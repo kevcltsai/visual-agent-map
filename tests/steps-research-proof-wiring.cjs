@@ -684,7 +684,7 @@ test('no cited source could be read: no proofread call, the note stays as writte
   assert.equal((await down.note()).status, 'completed');
 });
 
-test('web research: the writer\'s sentence shows only when it stands word for word in the page the program fetched; every other cited page says why it has none', async () => {
+test('web research: the writer\'s sentence shows only when it stands word for word in the page the program fetched; the other sources stand there with their title alone', async () => {
   const SC = 'https://e.org/c';
   const detail = `### Background\n\n${SENTENCE}[^1]\n\n${OTHER}[^2] More[^3].\n\n### Sources\n\n[^1]: [Tower survey](${SA})\n[^2]: [Guild book](${SB})\n[^3]: [Town page](${SC})`;
   const pages = { [SA]: 'Town history\nRecords show the tower was built in 1530 by the guild of masons. It still stands.', [SB]: 'The guild book lists members and dues for every year since 1600.' };
@@ -705,12 +705,25 @@ test('web research: the writer\'s sentence shows only when it stands word for wo
   const lines = (await h.note()).detail.split('\n');
   const under = id => lines[lines.findIndex(line => line.startsWith(`[^${id}]:`)) + 1];
   assert.match(under(1), /^ {4}Original: "Records show the tower was built in 1530 by the guild of masons\." \[Open page\]\(https:\/\/a\.example\.org\/tower#:~:text=[^)]+\) %%vam-q:[0-9a-f]{8}%%$/);
-  assert.match(under(2), /^ {4}Original: not found \(no sentence on the page matches word for word\) %%vam-q:/);
-  assert.match(under(3), /^ {4}Original: not found \(the page could not be opened, or is not a web page\) %%vam-q:/);
-  assert.equal(lines.filter(line => line.includes('%%vam-q:')).length, 3);
+  assert.equal(lines.filter(line => line.includes('%%vam-q:')).length, 1);
+  // The page that was not read is named where it matters: beside the sentence that rests on it.
+  assert.match(lines.join('\n'), /More\[\^3\]\.? ?\(this source could not be read\)|More\[\^3\].*not read/i);
 });
 
-test('full research end to end (look-up, writer without web, proofread): the sentence the look-up handed in is checked word for word and written; each other page says why it has none', async () => {
+test('a note whose summary the user wrote says too which sentence stands on a page nobody read', async () => {
+  const detail = `### Background\n\n${SENTENCE}[^1]\n\n${OTHER}[^2]\n\n### Sources\n\n[^1]: [Tower survey](${SA})\n[^2]: [Guild book](${SB})`;
+  const h = await sourced({ detail, down: [SB], script: { proof: () => proofReply() } });
+  // The AI wrote one, then the user changed it in the file.
+  await h.repo.updateNote(h.node.path, { summary: 'What the AI wrote.', aiDetail: 'result' });
+  h.contents.set(h.node.path, h.raw().replaceAll('What the AI wrote.', 'My own words about the tower.'));
+  await h.hydrate();
+  await h.run({ request: { researchMode: 'research' } });
+  const note = await h.note();
+  assert.equal(note.summary, 'My own words about the tower.');
+  assert.ok(note.detail.includes(`${OTHER}[^2](this source could not be read)`), note.detail);
+});
+
+test('full research end to end (look-up, writer without web, proofread): the sentence the look-up handed in is checked word for word and written; the other sources stand there with their title alone', async () => {
   const { AiTaskService } = S.load('core/ai-task-service.ts', {}, { window: { setTimeout, clearTimeout } });
   const SC = 'https://e.org/c';
   const SD = 'https://e.org/d';
@@ -751,9 +764,7 @@ test('full research end to end (look-up, writer without web, proofread): the sen
   const lines = (await h.note()).detail.split('\n');
   const under = id => lines[lines.findIndex(line => line.startsWith(`[^${id}]:`)) + 1];
   assert.match(under(1), /^ {4}Original: "Records show the tower was built in 1530 by the guild of masons\." \[Open page\]\(https:\/\/a\.example\.org\/tower#:~:text=[^)]+\) %%vam-q:[0-9a-f]{8}%%$/);
-  assert.match(under(2), /^ {4}Original: not found \(no sentence on the page matches word for word\) %%vam-q:/, 'a sentence was handed in, the page does not hold it');
-  assert.match(under(3), /^ {4}Original: none given, so this source was not checked word for word %%vam-q:/, 'nobody handed in a sentence: not said to be the page\'s fault');
-  assert.match(under(4), /^ {4}Original: not found \(the page could not be opened, or is not a web page\) %%vam-q:/);
+  assert.equal(lines.filter(line => line.includes('%%vam-q:')).length, 1);
 });
 
 test('local research: no writer sentences are asked for and no cited page gets a not-found line', async () => {
@@ -913,14 +924,16 @@ test('a worked-out number the body lost is gone from the summary, the preview an
 });
 
 // ---- Sentences with a source are compared with the page ------------------------------------------------------------------------
-test('one proofread call compares the sentences; the source beside a compared one opens the page at its passage, the other, with a number the page has not, is gone', async () => {
+test('one proofread call compares the sentences; the source of a compared one opens the page at its passage, the other, with a number the page has not, is gone', async () => {
   const other = 'The guild sold 40 lamps.';
   const h = await fullResearch({ detail: `${SENTENCE} [a](${READ})\n\n${other} [a](${READ})`, page: 'The tower was built in 1530 by the guild. The guild sold 30 lamps.', claims: [held], right: [] });
   assert.equal(h.log.order.filter(kind => kind === 'proof').length, 1);
   const { proof } = h.log.done[0];
   assert.deepEqual([proof.compared, proof.unverified, proof.open], [3, 0, undefined]);
   const note = await h.note();
-  assert.ok(note.detail.includes(`${SENTENCE} [a](${READ}#:~:text=`), note.detail);
+  // The text carries the number; the page sentence and the way to it stand under the source.
+  assert.ok(note.detail.includes(`${SENTENCE}[^1]\n`), note.detail);
+  assert.match(note.detail, /\[\^1\]: \[a\]\(\S+\)\n {4}Original: "The tower was built in 1530[^\n]*\[Open page\]\(\S+#:~:text=/);
   assert.ok(!note.detail.split('### Update log')[0].includes('40 lamps'), note.detail);
   assert.equal(note.researchUnsourced, undefined);
   assert.equal(trustOf(note), 3);
@@ -939,7 +952,7 @@ test('a sentence whose page did not open says so and is not asked about; nobody 
   const { proof } = h.log.done[0];
   assert.deepEqual([proof.compared, proof.unreadable], [1, 1]);
   const note = await h.note();
-  assert.ok(note.detail.includes(`A ticket costs 185 crowns. [b](${shut})(this source could not be read)`), note.detail);
+  assert.ok(note.detail.includes('A ticket costs 185 crowns.[^2](this source could not be read)'), note.detail);
   assert.equal(trustOf(note), 2);
 });
 
@@ -965,7 +978,8 @@ test('a sentence the fix rewrote is held once more against the passages already 
   assert.ok(input.items[0].passages[0].startsWith(`${fixed} And much more that stands near.`));
   assert.ok(!JSON.stringify(input).includes('far away'), 'what stands around the passage, not the page');
   const note = await h.note();
-  assert.ok(note.detail.includes(`${fixed} [a](${READ}#:~:text=`), note.detail);
+  assert.ok(note.detail.includes(`${fixed}[^1]\n`), note.detail);
+  assert.match(note.detail, /Original: "The tower was built in 1503[^\n]*\[Open page\]\(\S+#:~:text=/);
   assert.deepEqual([h.log.done[0].proof.open, trustOf(note)], [undefined, 3]);
   // Not confirmed, or no answer because the call failed: it is named, and the rest of the proofread stands.
   for (const again of [() => ({ facts: [] }), () => { throw new Error('boom'); }]) {

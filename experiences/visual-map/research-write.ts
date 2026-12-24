@@ -9,6 +9,8 @@ import { chartPreserves, composeWriteback, type WritebackMode, type WritebackRec
 
 /** The backup and raw-read hooks the "fresh" write-back needs; the view builds them over the vault. */
 export interface WritebackHooks {
+  /** The text inside the card was not all the AI's, so the note was backed up before it was replaced. */
+  onTextReplaced?: () => void;
   /** Copies the note file (its whole text, `content`) to the backup folder; never throws. */
   backupNote?: (path: string, content: string) => Promise<{ ok: true; path: string } | { ok: false }>;
   /** The whole text of the note file as it is on disk now. */

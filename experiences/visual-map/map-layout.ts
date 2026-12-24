@@ -133,8 +133,9 @@ export function pushHintsFor(
     const rects = [...members]
       .map(id => cards.get(id)?.getBoundingClientRect())
       .filter((rect): rect is DOMRect => !!rect && rect.width > 0);
-    const parts = Array.from(bracket.children)
-      .map(child => child.getBoundingClientRect())
+    // The brace's own box is a dot at the map's origin (its line overflows it): only the line itself says where it is drawn.
+    const parts = Array.from(bracket.querySelectorAll(".vam-summary-brace path, .vam-summary-text"))
+      .map(part => part.getBoundingClientRect())
       .filter(rect => rect.width > 0);
     if (!rects.length || !parts.length) continue;
     const union = (list: DOMRect[]) => ({
@@ -333,9 +334,10 @@ export class MapLayout {
       sides.every(keeps => keeps(dx, dy))
     );
   }
-  /** True when a card that grew covers another card or left it less than the usual space (the tag above it needs that too). */
-  crowded(map: MapDocument, grown: ReadonlySet<string>): boolean {
-    return cardsOverlapAny(map.nodes, grown, this.cardHeightOf, this.cardWidthOf, this.roomUnder(map));
+  /** True when a card that grew covers another card or, unless `coveringOnly`, left it less than the usual space (the tag above it needs that too). */
+  crowded(map: MapDocument, grown: ReadonlySet<string>, coveringOnly = false): boolean {
+    const room = coveringOnly ? 0 : this.roomUnder(map);
+    return cardsOverlapAny(map.nodes, grown, this.cardHeightOf, this.cardWidthOf, room);
   }
   /** True when a card stands exactly the layout's space below where `id` would end at height `bare`, and `height` reaches over it. */
   placedUnder(map: MapDocument, id: string, bare: number, height: number): boolean {
@@ -542,18 +544,23 @@ export class MapLayout {
    * After cards grew: one that now covers another card, or stands closer to it than the arrangement would, pushes it on (or
    * the whole map is laid out again, as "Auto layout" does); when there is room nothing moves, so a position the user set stays. A card that
    * moved away from a parent had its old branch closed up already, at the move.
+   * `opening`: the map was only opened. Cards that really cover another push it on, and where cards are placed locally the
+   * whole map is never laid out again: a cover the push can't clear stays.
    */
-  tidyAfterResize(map: MapDocument, resized: ReadonlySet<string>, resizedImages?: ReadonlySet<string>): boolean {
+  tidyAfterResize(
+    map: MapDocument,
+    resized: ReadonlySet<string>,
+    { resizedImages, opening = false }: { resizedImages?: ReadonlySet<string>; opening?: boolean } = {}
+  ): boolean {
     const items = map.canvasItems ?? [];
     // A ring card is judged by its ring (below); every other card by the old rule.
     const members = ringMemberIds(map.nodes, items);
     const plain = members.size ? new Set([...resized].filter(id => !members.has(id))) : resized;
-    if (plain.size && this.crowded(map, plain)) {
+    if (plain.size && this.crowded(map, plain, opening)) {
       // Where cards are placed locally, only what a grown card covers or crowds (and the siblings after it) is pushed.
       if (this.placesLocally(map)) this.pushFrom(map, plain, this.roomUnder(map));
       // A card that still covers another (a card under its own parent, a push that found no sibling to move) falls back to the whole layout.
-      if (!this.placesLocally(map) || cardsOverlapAny(map.nodes, plain, this.cardHeightOf, this.cardWidthOf))
-        this.arrangeAll(map);
+      if (!this.placesLocally(map) || (!opening && this.crowded(map, plain, true))) this.arrangeAll(map);
       return true;
     }
     if (!members.size) return false;

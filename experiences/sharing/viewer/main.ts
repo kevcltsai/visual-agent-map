@@ -419,8 +419,12 @@ export function startViewer(doc: Document): void {
     items: () => imageItems(),
     ui: () => ui,
     changed: () => {
+      const shown = new Set(cards.keys());
       renderCards();
       labelImages();
+      // Cards may have been arranged or got other texts meanwhile: a card that comes back pushes on what it covers, as at an unfold.
+      revealed = new Set([...cards.keys()].filter(id => !shown.has(id)));
+      if (revealed.size && (arranged || tones.any())) arrange();
       drawEdges();
     },
     pointed: () => syncRelations()
@@ -1810,10 +1814,7 @@ export function startViewer(doc: Document): void {
       list.append(make("strong", undefined, ui.subtopics));
       for (const kid of kids)
         button(list, String(textOf(info.get(kid.id)!).title ?? ""), undefined, () => {
-          if (node.collapsed) {
-            node.collapsed = false;
-            relayout(node.id);
-          }
+          if (!cards.has(kid.id) && openAncestors(kid.id)) relayout(node.id);
           select(kid.id);
           center(kid.id);
         });

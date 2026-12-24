@@ -22,6 +22,7 @@ export interface AnchorsHost {
 export function createAnchors({ doc, nodes, images, items, ui, changed, pointed }: AnchorsHost) {
   const hidden = new Set<string>();
   let at: string | null = null;
+  const dots = new Map<string, HTMLElement>();
   const span = (className: string): HTMLElement => {
     const el = doc.createElement("span");
     el.className = className;
@@ -76,6 +77,7 @@ export function createAnchors({ doc, nodes, images, items, ui, changed, pointed 
         };
         for (const name of ["pointerenter", "focus"]) dot.addEventListener(name, () => mark(true));
         for (const name of ["pointerleave", "blur"]) dot.addEventListener(name, () => mark(false));
+        dots.set(anchorRef(image.id, anchor.id), dot);
         el.append(dot);
       }
     },
@@ -110,8 +112,11 @@ export function createAnchors({ doc, nodes, images, items, ui, changed, pointed 
       all.addEventListener("pointerdown", event => event.stopPropagation());
       all.addEventListener("click", event => {
         event.stopPropagation();
+        const first = image.anchors.find(anchor => hidden.has(anchorRef(image.id, anchor.id)));
         for (const anchor of image.anchors) hidden.delete(anchorRef(image.id, anchor.id));
         changed();
+        // This button is gone: the keyboard goes on from the first point that was off.
+        if (first) dots.get(anchorRef(image.id, first.id))?.focus({ preventScroll: true });
       });
       bar.append(all);
     },

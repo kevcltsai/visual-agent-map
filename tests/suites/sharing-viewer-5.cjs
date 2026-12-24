@@ -760,6 +760,8 @@ test('sharing viewer: a click on a picture\'s point hides the cards it links to,
       await point('p'); await point('q'); out.both = await state();
       await evaluate(`document.querySelector('.vam-annotated-showall').click()`); out.all = await state();
       await point('p'); await evaluate(`[...document.querySelectorAll('.vam-outline [role=treeitem], .vam-outline button')].find(e => e.textContent.trim() === 'a1').click()`); out.reached = await state();
+      // From the parent's details, a hidden card comes back too.
+      await point('p'); await evaluate(`document.querySelector('[data-node-id="root"]').click()`); await evaluate(`[...document.querySelectorAll('.vam-subtopics button')].find(e => e.textContent === 'a').click()`); out.listed = await state();
       return out;
     });
     const all = JSON.stringify(r);
@@ -776,6 +778,20 @@ test('sharing viewer: a click on a picture\'s point hides the cards it links to,
     assert.deepEqual({ ...r.back, focus: null }, { ...r.open, focus: null }, all);
     assert.equal(r.both.all, 'Show all (3 hidden)');
     assert.deepEqual({ ...r.all, focus: null }, { ...r.open, focus: null }, all);
+    assert.deepEqual(r.listed.cards, r.open.cards, `so does the list of subtopics: ${all}`);
     assert.deepEqual(r.reached.cards, r.open.cards, `the outline leads to a hidden card: ${all}`);
+    // Arranged while tall cards are hidden: they still cover nothing when they come back.
+    const tall = 'A conclusion that takes many lines on its card and so needs much more room than the others. '.repeat(5);
+    data.nodes = [node('root', null, 0, 0), node('a', 'root', 420, 0), node('a1', 'a', 840, 0), node('a2', 'a', 840, 400), node('b', 'root', 420, 800), node('b1', 'b', 840, 800), node('b2', 'b', 840, 1000), node('b3', 'b', 840, 1200)];
+    for (const one of data.nodes) if (['a', 'a1', 'a2'].includes(one.id)) one.summary = tall;
+    data.images[0].y = 2000;
+    const boxes = await dumpDomLight(chrome, directory, await pageOf(directory, data), 60000, async send => {
+      const { evaluate } = pageTools(send);
+      const point = () => evaluate(`document.querySelector('.vam-anchor[data-anchor-id="p"]').click()`);
+      await point(); await evaluate(`document.querySelector('.vam-toolbar [aria-haspopup]').click()`); await evaluate(`[...document.querySelectorAll('[role=menuitem]')].find(b => b.textContent.startsWith('Auto layout')).click()`); await point();
+      return evaluate(`[...document.querySelectorAll('.vam-node')].map(n => [n.dataset.nodeId, n.offsetLeft, n.offsetTop, n.offsetWidth, n.offsetHeight])`);
+    });
+    assert.equal(boxes.length, 8);
+    for (const p of boxes) for (const q of boxes) assert.ok(p === q || p[1] >= q[1] + q[3] || q[1] >= p[1] + p[3] || p[2] >= q[2] + q[4] || q[2] >= p[2] + p[4], `${p[0]} and ${q[0]} do not cover each other: ${JSON.stringify(boxes)}`);
   });
 });

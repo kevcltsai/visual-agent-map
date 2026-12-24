@@ -45,7 +45,7 @@ export interface LayoutControlsHost {
   /** The tabs: a fold or a tidy while one shows changes only the picture. */
   plain(): PlainView;
   /** 「閱讀」 folds the third level or shows it; null: it is not on the screen, or the map has none. */
-  thirdLevel(): { shown: boolean; toggle(): void } | null;
+  thirdLevel(): { shown: boolean; waits: boolean; toggle(): void } | null;
 }
 
 /** How the map is arranged: tidy, direction and spacing, folding branches, a branch's own direction, and the menu over them. */
@@ -261,6 +261,7 @@ export class LayoutControls {
         item
           .setTitle(third.shown ? t("ui.level_fold_third") : t("ui.level_unfold_third"))
           .setIcon(third.shown ? "chevrons-down-up" : "chevrons-up-down")
+          .setDisabled(third.waits)
           .onClick(() => third.toggle())
       );
     const choices: { title: string; icon: string; levels: number | null }[] = [

@@ -4287,6 +4287,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.level_read_below": "從底下第一張開始讀",
   "ui.level_sources_0": "來源 {0} 筆",
   "ui.level_fold_third": "收起第三層",
+  "ui.level_fold_wait": "先取消選取第三層的卡，才能收起",
   "ui.level_unfold_third": "展開第三層",
   "ui.level_hidden_failed_0": "底下 {0} 張失敗",
   "ui.level_hidden_running_0": "底下 {0} 張研究中",

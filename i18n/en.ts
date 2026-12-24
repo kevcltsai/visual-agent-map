@@ -4600,6 +4600,7 @@ export const en = {
   "ui.level_read_below": "Start with the first card below",
   "ui.level_sources_0": "Sources ({0})",
   "ui.level_fold_third": "Fold third level",
+  "ui.level_fold_wait": "Clear the ticked third-level cards first, then you can fold",
   "ui.level_unfold_third": "Unfold third level",
   "ui.level_hidden_failed_0": "{0} failed below",
   "ui.level_hidden_running_0": "{0} in research below",

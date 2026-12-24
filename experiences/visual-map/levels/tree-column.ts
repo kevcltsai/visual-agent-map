@@ -15,6 +15,35 @@ const ROOM = 96;
 const BETWEEN = 12;
 const LOOSE_GAP = 9;
 
+export interface Held {
+  /** Where the first tree's corner stood on the canvas. */
+  left: number;
+  top: number;
+  /** The start of the map was above the canvas: this card stays level instead. */
+  card: { id: string; y: number } | null;
+}
+type Camera = { x: number; y: number; zoom: number };
+/** What a map keeps in its place while its trees get narrower or lower. `cards`: how far below the canvas's top each one stands. */
+export function hold({ at }: Placed, { x, y, zoom }: Camera, cards: readonly { id: string; y: number }[]): Held {
+  const top = at.y * zoom + y;
+  const first = cards.filter(card => card.y >= 0).sort((a, b) => a.y - b.y)[0];
+  return { left: at.x * zoom + x, top, card: top < 0 && first ? first : null };
+}
+/** The camera that puts it back. `yOf`: where a card stands now, for the camera given. */
+export function putBack(
+  { left, top, card }: Held,
+  { at }: Placed,
+  { y, zoom }: Camera,
+  yOf: (id: string) => number | undefined
+): Camera {
+  const now = card && yOf(card.id);
+  return {
+    x: left - at.x * zoom,
+    y: card ? (now === undefined ? y : y + card.y - now!) : top - at.y * zoom,
+    zoom
+  };
+}
+
 export const areaOf = (
   at: { x: number; y: number },
   { width, height }: { width: number; height: number }

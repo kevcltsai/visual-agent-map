@@ -40,8 +40,8 @@ import { clearPassage, markPassage } from "../related-cards/passage-mark";
 import type { RelatedJumps } from "../related-cards/related-jumps";
 import { drawReadingFlow, hideEndDots, type Flow, type NextCard } from "./reading-flow";
 import { drawReadingPage, type LevelShow, type ReadingActions } from "./reading-page";
-import { topicSize, WIDEST } from "./flow-layout";
-import { areaOf, closeGaps, FRAME_PAD, inColumn, pushClear } from "./tree-column";
+import { topicSize, WIDEST, widthWithCards } from "./flow-layout";
+import { areaOf, closeGaps, FRAME_PAD, inColumn, pushClear, hold, putBack, type Held } from "./tree-column";
 import { LEVEL_FOOT, LEVEL_TOP, wholeLayout, type LevelBox, type WholeLayout } from "./whole-layout";
 
 type Camera = { x: number; y: number; zoom: number };
@@ -559,8 +559,8 @@ export class LevelView {
       if (move) this.host.relatedJumps().paintBack();
     }
     if (!this.framed || (this.loading && sameCamera(this.map?.viewport, this.framed)))
-      this.frame(this.stays ? this.rootOf.get(this.stays.id) : undefined);
-    this.putBackCard();
+      this.frame(this.anchor?.card ? this.rootOf.get(this.anchor.card.id) : undefined);
+    this.letGo();
     this.host.edgeLayer().drawTreeZones();
     this.switches.place();
     this.paintLive();
@@ -1209,7 +1209,7 @@ export class LevelView {
     // Trees in one column start at the same left edge, so the widest one that fits says where that is.
     const column = this.flows && this.trees.size > 1 ? [...this.trees.values()] : [];
     const widths = column.map(other => other.layout?.width ?? 0).filter(wide => wide * zoom <= width - 40);
-    const widest = Math.max(layout.width, ...widths);
+    const widest = Math.max(layout.width, ...widths, this.two ? widthWithCards(width / zoom) : 0);
     let left = (width - widest * zoom) / 2;
     const last = this.was && tree.has(this.was) ? this.was : null;
     if (column.length && !last) left = Math.max(24, left);
@@ -1283,40 +1283,40 @@ export class LevelView {
     const third = [...this.trees.values()].some(({ tree }) => tree.kids(tree.rootId).some(id => tree.kids(id).length));
     return third ? (this.twoLevels.on(this.map!.id) ? 2 : 3) : null;
   }
-  /** The same choice in the layout menu; not while a card of the third level is ticked. */
-  thirdLevel(): { shown: boolean; toggle(): void } | null {
+  /** The same choice in the layout menu; it waits while a card of the third level is ticked. */
+  thirdLevel(): { shown: boolean; waits: boolean; toggle(): void } | null {
     const levels = this.levelsShown();
-    if (!levels || this.reading || (levels === 3 && this.pickedBelow())) return null;
-    return { shown: levels === 3, toggle: () => this.showLevels(levels === 3 ? 2 : 3) };
+    if (!levels || this.reading) return null;
+    const waits = levels === 3 && this.pickedBelow();
+    return { shown: levels === 3, waits, toggle: () => this.showLevels(levels === 3 ? 2 : 3) };
   }
   private pickedBelow(): boolean {
     const { ids } = this.host.picks();
     return [...ids].some(id => this.rootOf.has(id) && this.trees.get(this.rootOf.get(id)!)!.tree.depth(id) > 1);
   }
   private showLevels(levels: 2 | 3): void {
-    const { viewportEl } = this.host.mapCanvas();
-    // The first card of the second level on the screen stays where it is, whatever gets taller or lower around it.
-    const edge = viewportEl?.getBoundingClientRect().top ?? 0;
-    const placed = [...this.trees.values()].flatMap(({ tree }) =>
-      tree
-        .kids(tree.rootId)
-        .flatMap(id => (this.faces.get(id) ? [{ id, y: this.faces.get(id)!.getBoundingClientRect().top }] : []))
-    );
-    this.stays = placed.filter(({ y }) => y >= edge).sort((a, b) => a.y - b.y)[0] ?? null;
+    const [first] = this.trees.values();
+    const cards = [...this.trees.values()]
+      .flatMap(({ tree }) => tree.kids(tree.rootId))
+      .flatMap(id => (this.faces.has(id) ? [{ id, y: this.topOf(id)! }] : []));
+    this.anchor = hold(first, this.map!.viewport, cards);
     this.twoLevels.set(this.map!.id, levels === 2);
     this.framed = null;
     this.host.render();
   }
   /** The whole map is drawn with its third level folded. */
   private two = false;
-  private stays: { id: string; y: number } | null = null;
-  private putBackCard(): void {
-    const { stays } = this;
-    const face = stays && this.faces.get(stays.id);
-    this.stays = null;
-    if (!stays || !face || !this.map) return;
-    // Like a map the user moved: a window that is measured anew does not take it back to the start.
-    this.map.viewport.y += stays.y - face.getBoundingClientRect().top;
+  private anchor: Held | null = null;
+  private topOf(id: string): number | undefined {
+    const top = this.host.mapCanvas().viewportEl!.getBoundingClientRect().top;
+    return this.faces.has(id) ? this.faces.get(id)!.getBoundingClientRect().top - top : undefined;
+  }
+  private letGo(): void {
+    const { anchor } = this;
+    const [first] = this.trees.values();
+    this.anchor = null;
+    if (!anchor || !first || !this.map) return;
+    this.map.viewport = putBack(anchor, first, this.map.viewport, id => this.topOf(id));
     this.host.transform();
   }
   private choose(view: "levels" | "all"): void {

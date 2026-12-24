@@ -4285,6 +4285,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.level_read_below": "从底下第一张开始读",
   "ui.level_sources_0": "来源 {0} 条",
   "ui.level_fold_third": "收起第三层",
+  "ui.level_fold_wait": "先取消选取第三层的卡，才能收起",
   "ui.level_unfold_third": "展开第三层",
   "ui.level_hidden_failed_0": "底下 {0} 张失败",
   "ui.level_hidden_running_0": "底下 {0} 张研究中",

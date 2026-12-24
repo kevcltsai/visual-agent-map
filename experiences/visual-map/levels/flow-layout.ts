@@ -117,8 +117,10 @@ const sideBySide = ({ across, each }: SmallCards): number => across * each + (ac
 const howMany = (width: number, each: number): number =>
   Math.max(1, Math.min(MOST_COLUMNS, Math.floor((width + BESIDE_EACH_OTHER) / (each + BESIDE_EACH_OTHER))));
 /** `small`: the map has cards below its first-level cards; without them only words stand there. */
+/** How wide a map with its third level is drawn; folded it keeps this left edge, so the switch stays where it was pressed. */
+export const widthWithCards = (width: number): number => Math.min(WIDEST_WITH_CARDS, Math.max(240, width - SIDES));
 export function flowColumns(width: number, names: boolean, size: TopicSize = "short", small?: SmallCards): FlowColumns {
-  const room = Math.min(small ? WIDEST_WITH_CARDS : WIDEST, Math.max(240, width - SIDES));
+  const room = small ? widthWithCards(width) : Math.min(WIDEST, Math.max(240, width - SIDES));
   if (width < STACKED)
     return {
       stacked: true,

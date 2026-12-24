@@ -3001,7 +3001,7 @@ body:not(.show-view-header) .vam-book-reader-corner { display: block; }
 .vam-view .vam-level-pick button[aria-pressed="true"] { background: var(--background-primary); color: var(--text-normal); font-weight: 600; }
 .vam-view .vam-level-fold { height: auto; margin-inline-start: 12px; padding: 4px 6px; border: 0; border-radius: 6px; background: transparent; box-shadow: none; color: var(--text-muted); font-size: var(--font-ui-small); line-height: 1.5; cursor: pointer; }
 .vam-view .vam-level-fold:hover { background: var(--background-modifier-hover); color: var(--text-normal); }
-.is-picked-below > .vam-level-fold { display: none; }
+.vam-view .vam-level-fold[aria-disabled="true"] { background: transparent; color: var(--text-muted); opacity: .5; cursor: default; }
 .vam-level-folded { display: inline-block; margin-inline-end: 6px; vertical-align: -1px; }
 .vam-level-folded > span { display: block; box-sizing: border-box; width: 12px; height: 12px; border-radius: 50%; font-size: 10px; font-weight: 800; line-height: 12px; text-align: center; }
 .vam-level-folded > .is-failed { background: var(--color-red); color: white; }

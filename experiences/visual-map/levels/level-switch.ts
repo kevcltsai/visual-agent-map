@@ -73,14 +73,19 @@ export class LevelSwitch {
     const fold = bar.createEl("button", { cls: "vam-level-fold", text, attr: { type: "button" } });
     fold.addEventListener("click", event => {
       event.stopPropagation();
-      this.port.showLevels(levels === 3 ? 2 : 3);
+      if (fold.getAttribute("aria-disabled") !== "true") this.port.showLevels(levels === 3 ? 2 : 3);
     });
     return bar;
   }
-  /** Cards of the third level are ticked: folding would leave an action on cards nobody sees. */
+  /** While cards of the third level are ticked the button waits, or the next action would meet cards nobody sees. */
   mayFold(): void {
     const picked = this.port.levelsShown() === 3 && this.port.pickedBelow();
-    for (const bar of this.els) bar.toggleClass("is-picked-below", picked);
+    for (const bar of this.els) {
+      const fold = bar.querySelector(".vam-level-fold");
+      fold?.setAttribute("aria-disabled", String(picked));
+      if (picked) fold?.setAttribute("title", t("ui.level_fold_wait"));
+      else fold?.removeAttribute("title");
+    }
   }
   /** The way to the other view stays in reach: with no tree's name on the screen, the switch stands at the top left of the map. */
   private keep(bars: ReadonlyMap<string, HTMLElement>): void {

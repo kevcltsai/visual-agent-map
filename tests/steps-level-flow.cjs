@@ -283,6 +283,20 @@ test('the card above stands level with the card nearest to it: a straight line i
   assert.equal(menu.lines.length, 1);
 });
 
+test('folding keeps the tree at its left edge and at its top, or the card that stood first on the screen', () => {
+  const column = replay.load(`${base}/tree-column.ts`), own = value => JSON.parse(JSON.stringify(value));
+  const hold = (...args) => own(column.hold(...args)), putBack = (...args) => own(column.putBack(...args));
+  const first = { at: { x: 40, y: 1000 } };
+  // From the start of the map: the corner stays, also when the other layout is drawn at another size.
+  const start = hold(first, { x: 300, y: -900, zoom: 1 }, [{ id: 'a', y: 120 }]);
+  assert.deepEqual(putBack(start, first, { x: 0, y: 0, zoom: 0.9 }, () => 0), { x: 340 - 36, y: 100 - 900, zoom: 0.9 });
+  // Its start has left the screen: the first card in sight keeps its height, not one above it.
+  const middle = hold(first, { x: 300, y: -1500, zoom: 1 }, [{ id: 'b', y: 400 }, { id: 'a', y: 60 }, { id: 'c', y: -80 }]);
+  assert.deepEqual(middle.card, { id: 'a', y: 60 });
+  assert.deepEqual(putBack(middle, first, { x: 0, y: -1400, zoom: 1 }, id => (id === 'a' ? 90 : 0)), { x: 300, y: -1430, zoom: 1 });
+  assert.equal(putBack(middle, first, { x: 0, y: -1400, zoom: 1 }, () => undefined).y, -1400);
+});
+
 test('in a low window the menu moves its rows together instead of cutting its last card', () => {
   const { tree } = map(cards(5, 2), 'right', 1700);
   const rows = { a0: 100, a1: 160, a2: 220, a3: 280, a4: 340 };

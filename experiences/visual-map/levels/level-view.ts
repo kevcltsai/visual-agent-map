@@ -25,7 +25,7 @@ import {
 import { clearanceOf, menuLayout } from "./menu-layout";
 import { isPlanned, PlannedCards, plannedUnder, scrollToPlanned } from "./planned-cards";
 import { drawReadingFlow, hideEndDots, showFootnote, type Flow, type NextCard } from "./reading-flow";
-import { PagePlace } from "./reading-place";
+import { PagePlace, PartScrolls } from "./reading-place";
 import { drawReadingPage, keepsPlaceOnPinch, type LevelShow, type ReadingActions } from "./reading-page";
 import { topicSize, WIDEST } from "./flow-layout";
 import { areaOf, closeGaps, FRAME_PAD, inColumn, pushClear, framed, hold, putBack, type Held } from "./tree-column";
@@ -109,9 +109,10 @@ export class LevelView {
   private faces = new Map<string, HTMLElement>();
   private drawn = "";
   private hadFocus = false;
-  private scrolls = new Map<string, number>();
-  /** Parts still too short to stand where they stood, because their texts are not there yet: where they belong and where they are. */
-  private cut = new Map<HTMLElement, { top: number; now: number }>();
+  private readonly scrolls = new PartScrolls(
+    () => this.scrollers(),
+    el => this.scrollKey(el)
+  );
   /** The tab each card was left on, for as long as this map is open. */
   private shows = new Map<string, LevelShow>();
   /** The card the reading screen was drawn for: while moving, `at` is already the next one. */
@@ -125,8 +126,6 @@ export class LevelView {
   private ticked = 0;
   /** Cards of this map opened by a link in a text: back goes to that text first. */
   private links: Array<{ from: string; to: string }> = [];
-  /** Pages scrolled to their end: read again, they start at the top. */
-  private ended = new Set<string>();
   private openedAt = 0;
   /** Another tab stands in front: what was scrolled reads as 0 now. */
   private away = false;
@@ -258,7 +257,6 @@ export class LevelView {
   /** The user chose the other look in the settings. */
   lookChanged(): void {
     this.scrolls.clear();
-    this.ended.clear();
     this.framed = null;
     this.host.render();
   }
@@ -277,7 +275,6 @@ export class LevelView {
       this.trail = [];
       this.scrolls.clear();
       this.shows.clear();
-      this.ended.clear();
       this.cards.forget();
       this.links = [];
       this.passage = null;
@@ -372,6 +369,7 @@ export class LevelView {
     );
     const texts = [
       ...attached.map(({ id, parentId, x, y }) => ({ id, parentId: parentId!, x, y })),
+      ...this.host.refs().linked.take(map.nodes),
       ...this.planned.take(this.host.plan().cards())
     ];
     for (const { rootId, kind } of this.host.edgeLayer().zoneTreesNow()) {
@@ -493,6 +491,10 @@ export class LevelView {
   /** Something the reading screen shows beside the map changed (「相關卡片」). */
   refresh(): void {
     if (this.reading) this.draw();
+  }
+  /** What a card says that no note of this map holds was read: the whole map and the menu show it too. */
+  redraw(): void {
+    this.draw();
   }
   /** Draws what is to be seen now; the map behind it is not touched. */
   private draw(move = false): void {
@@ -742,7 +744,7 @@ export class LevelView {
       "scroll",
       () => {
         if (!page.clientWidth || this.away) return;
-        this.keepScroll();
+        this.scrolls.note();
         if (page === this.page) this.pagePlace.scrolled(page);
       },
       true
@@ -826,7 +828,7 @@ export class LevelView {
   }
   /** Where reading goes from the end of a card: into the cards below, else to the next one, else to the next group. */
   private nextOf(tree: LevelTree, id: string): NextCard | null {
-    const [first] = tree.there(id);
+    const [first] = tree.reads(id);
     if (first) return { id: first, title: this.cards.titleOf(first), kind: "below" };
     // Topics without cards are read one after the other, like the cards of a group.
     const next = this.looseAfter(id) ?? tree.step(id, 1);
@@ -942,6 +944,7 @@ export class LevelView {
     if (!this.reading) this.was = id;
     if (this.map?.nodes.some(node => node.id === id))
       this.host.cardMenu().openCardMenu(event, id, at, () => this.anchorOf(id));
+    else this.host.refs().openRefMenu(event, id);
     event.preventDefault();
     event.stopPropagation();
   }
@@ -951,6 +954,7 @@ export class LevelView {
   /** Opens a card for reading; false when this view does not show it. */
   open(id: string, select = true, how: Opening = {}): boolean {
     if (!this.holds(id) || isPlanned(id)) return false;
+    if (this.host.refs().linked.open(id)) return true;
     // The map centres a card again when its room changes: one that is open already stays as it is.
     if (!select && this.at === id) return true;
     const node = this.map?.nodes.find(item => item.id === id);
@@ -967,7 +971,7 @@ export class LevelView {
     this.passage = null;
     const key = `${id}|page`;
     this.keepPlace();
-    if (how.fresh || (!how.back && this.ended.has(key))) this.scrolls.delete(key);
+    if (how.fresh || (!how.back && this.scrolls.ended.has(key))) this.scrolls.tops.delete(key);
     this.arriving = { part: how.part, from: this.at ?? undefined };
     this.openedAt = Date.now();
     this.was = this.at;
@@ -993,7 +997,7 @@ export class LevelView {
   place(): LevelPlace | null {
     if (!this.reading) return null;
     this.keepPlace();
-    return { id: this.at!, show: this.show, beside: this.beside, scrolls: new Map(this.scrolls) };
+    return { id: this.at!, show: this.show, beside: this.beside, scrolls: new Map(this.scrolls.tops) };
   }
   /** Shows a card, already open, as it was left. */
   restore({ id, show, beside, scrolls }: LevelPlace): void {
@@ -1004,7 +1008,7 @@ export class LevelView {
     this.drawn = "";
     this.show = show;
     this.beside = beside;
-    for (const [key, top] of scrolls) this.scrolls.set(key, top);
+    for (const [key, top] of scrolls) this.scrolls.tops.set(key, top);
     this.draw();
   }
   /** The user came to this card, already open, for one sentence of it. */
@@ -1356,7 +1360,7 @@ export class LevelView {
       if (!viewport.clientWidth) return void (this.away = true);
       if (this.away) {
         this.away = false;
-        this.putBack();
+        this.scrolls.putBack();
       }
       if (!this.active) return later();
       // Nobody moved the map: it is laid out for the new size and framed again, at the tree it stands at.
@@ -1389,40 +1393,17 @@ export class LevelView {
     const active = this.page.ownerDocument?.activeElement ?? null;
     if (this.page.isConnected) this.hadFocus ||= this.page.contains(active);
     if (this.away) return;
-    this.keepScroll();
+    this.scrolls.note();
     // Also for a paint of the whole map, which takes the page away before the new one is drawn (a plan is applied).
     if (this.page.isConnected && this.drawnAt === this.at) this.pagePlace.note(this.page);
-  }
-  private keepScroll(): void {
-    for (const el of this.scrollers()) {
-      const cut = this.cut.get(el);
-      this.scrolls.set(this.scrollKey(el), cut && cut.now === el.scrollTop ? cut.top : el.scrollTop);
-      const ended = el.scrollTop > 0 && el.scrollTop + el.clientHeight >= el.scrollHeight - 4;
-      if (ended) this.ended.add(this.scrollKey(el));
-      else this.ended.delete(this.scrollKey(el));
-    }
-  }
-  private putBack(texts: readonly Promise<void>[] = []): void {
-    const cut = new Map<HTMLElement, { top: number; now: number }>();
-    for (const el of this.scrollers()) {
-      const top = this.scrolls.get(this.scrollKey(el)) ?? 0;
-      el.scrollTop = top;
-      if (texts.length && el.scrollTop < top) cut.set(el, { top, now: el.scrollTop });
-    }
-    this.cut = cut;
-    if (!cut.size) return;
-    void Promise.allSettled(texts).then(() => {
-      for (const [el, { top, now }] of cut) if (el.isConnected && el.scrollTop === now) el.scrollTop = top;
-      if (this.cut === cut) this.cut = new Map();
-    });
   }
   /** The lines being read stay where they are, whatever came or went above them and however wide the page is now. */
   private readonly pagePlace = new PagePlace();
   private keepSight(main: HTMLElement, texts: readonly Promise<void>[]): void {
     const page = main.querySelector<HTMLElement>("[data-scroll=page]");
     const wanted = page && this.pagePlace.wanted(page);
-    if (wanted !== null) this.scrolls.set(this.scrollKey(page!), wanted);
-    this.putBack(texts);
+    if (wanted !== null) this.scrolls.tops.set(this.scrollKey(page!), wanted);
+    this.scrolls.putBack(texts);
     if (page) this.pagePlace.drawn(page, wanted, texts);
   }
   private places(): Map<string, DOMRect> {

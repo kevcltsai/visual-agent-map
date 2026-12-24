@@ -1,3 +1,4 @@
+import { MAP_CHAT_NEW_PREFIX } from "../../map-chat-prefix";
 import { joinLooseRoots } from "./single-root";
 import { escapeRegExp } from "../../escape-regexp";
 import { localDate } from "../../map-chat-transcript";
@@ -110,7 +111,7 @@ export const MAP_CHAT_ANCHOR_PREFIX = "anchor:";
 /** A kind a reply may still name (an AI card setup): always refused as a bad value, never offered. */
 const RETIRED_KIND = "configure_ai_card";
 /** Prefix of a temporary id a reply gives to a card it creates itself; `ref: "n1"` is named `new:n1` by later actions. */
-export const MAP_CHAT_NEW_PREFIX = "new:";
+export { MAP_CHAT_NEW_PREFIX };
 const REF_FORMAT = /^[A-Za-z0-9_-]{1,40}$/;
 /**
  * Most tokens a map chat prompt (with its schema) may be estimated at; a larger one is refused before sending (`over_budget`).

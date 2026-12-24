@@ -2813,6 +2813,7 @@ export const en = {
   "share.viewer_size_xlarge": "Extra large",
   "share.viewer_sources_0": "Sources ({0})",
   "share.viewer_enlarge_image": "Enlarge image",
+  "share.viewer_all_cards": "All cards",
   "share.media_video_0": "Video: {0}",
   "share.media_audio_0": "Audio: {0}",
   "share.media_embed_0": "Embedded content: {0}",

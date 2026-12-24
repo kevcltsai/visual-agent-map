@@ -1,9 +1,11 @@
 // The suggested cards of one open map: what is open, the list in the selected card, and the window for the whole map.
 import type { App } from "obsidian";
+import { t } from "../../../i18n";
 import type { LevelView } from "../levels/level-view";
 import type { PlainView } from "../plain-view";
 import { SelectedCardList, type SelectedCardListHost } from "./selected-card-list";
 import { SuggestedCards, type SuggestedCardsHost } from "./suggested-cards";
+import { drawSuggestionFoot, drawSuggestionRows, suggestionButton } from "./suggestion-rows";
 import { SuggestionsModal } from "./suggestions-modal";
 
 export interface SuggestedInViewHost
@@ -48,6 +50,20 @@ export class SuggestedInView {
         dismiss: chosen => this.cards.dismiss(chosen)
       })
     );
+  }
+  /** The suggestions of the card being read, with the way to those of the whole map. */
+  draw(root: HTMLElement, id: string, titles: readonly string[]): void {
+    const actions = {
+      add: (chosen: readonly string[]) => this.cards.add([{ id, titles: chosen }]),
+      dismiss: (chosen: readonly string[]) => this.cards.dismiss([{ id, titles: chosen }])
+    };
+    const list = root.createDiv("vam-suggest-list");
+    list.dataset.scroll = "suggested";
+    drawSuggestionRows(list, titles, true, actions);
+    const foot = root.createDiv("vam-suggest-foot");
+    drawSuggestionFoot(foot, titles, actions);
+    suggestionButton(foot, "", t("ui.suggested_cards_whole_map"), false, () => this.open());
+    foot.lastElementChild?.classList.add("is-whole-map");
   }
   /** A drag is over: after what the drop writes, so the cards do not step aside for places that are about to change. */
   dragEnded(): void {

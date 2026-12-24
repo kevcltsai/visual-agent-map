@@ -42,9 +42,12 @@ export class BookRefindSlot {
     return !!this.lastUndo;
   }
 
-  /** The menu item and the command: start a search for the picture at `url`, or cancel when this chapter's job is running. */
-  press(path: string, url: string): void {
-    if (this.disposed) return;
+  /**
+   * The menu item and the command: start a search for the picture at `url`, or cancel when this chapter's job is running. `running` is
+   * what the control said when it was drawn: a "stop" whose search has ended meanwhile does nothing instead of starting another one.
+   */
+  press(path: string, url: string, running = this.isRunning(path)): void {
+    if (this.disposed || running !== this.isRunning(path)) return;
     const job = this.jobs.get(path);
     if (job) {
       job.cancelled = true;

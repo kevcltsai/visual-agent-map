@@ -124,13 +124,13 @@ export class BookNoteView {
     const url = figureUrlAt(editor.getValue(), editor.getCursor().line);
     return url ? { path, url } : undefined;
   }
-  /** "Change picture" on hover, in every window: the same job as the menu item. */
+  /** "Change picture" on hover and in a picture's own menu, in every window: the same job as the menu item. */
   watchPictures(plugin: Plugin, refind: BookRefindSlot): BookRefindSlot {
     registerPictureSwap(plugin, this.host.app(), {
       chapterAt: element => this.chapterAt(element),
       isFigure: (path, url) => this.isChapterFigure(path, url),
       isRunning: path => refind.isRunning(path),
-      press: (path, url) => refind.press(path, url)
+      press: (path, url, running) => refind.press(path, url, running)
     });
     return refind;
   }
@@ -143,11 +143,17 @@ export class BookNoteView {
     }
     return undefined;
   }
-  /** Whether `url` is one of the chapter's own pictures (its image line stands in the chapter's text). */
-  async isChapterFigure(path: string, url: string): Promise<boolean> {
-    const file = this.host.app().vault.getAbstractFileByPath(path);
-    if (!(file instanceof TFile)) return false;
-    return !!readFigure(await this.host.app().vault.cachedRead(file), url, this.host.language());
+  /** Whether `url` is one of the chapter's own pictures (its image line stands in the text the open note shows, reading view included). */
+  isChapterFigure(path: string, url: string): boolean {
+    return this.host
+      .app()
+      .workspace.getLeavesOfType("markdown")
+      .some(
+        ({ view }) =>
+          view instanceof MarkdownView &&
+          view.file?.path === path &&
+          !!readFigure(view.getViewData(), url, this.host.language())
+      );
   }
   /**
    * An annotation that asks for another picture (see the annotation controller): the picture at or nearest `line` of a book chapter is

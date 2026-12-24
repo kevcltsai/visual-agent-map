@@ -1,5 +1,5 @@
 import { instructionLanguageOf, translate, type ContentLanguage } from "../../../i18n";
-import type { TaskContext } from "../../../ai/types";
+import type { TaskContext, WebSearchEvent } from "../../../ai/types";
 import { openedUrlsFromEvents, searchedUrlsFromEvents } from "../../argument-map/source-proof";
 import { parseSourceQuotes } from "../task/parse";
 import { renderTemplate, type StepDefinition } from "../../step-runner";
@@ -79,6 +79,18 @@ export interface ResearchLookupRequest {
   timeoutMs?: number;
   admission?: TaskContext["admission"];
   noContentLog?: boolean;
+}
+
+/** What a look-up returns: the cleaned material and the web events that vouch for its addresses (`TaskContext.lookup`). */
+export interface ResearchLookup {
+  text: string;
+  webEvents: WebSearchEvent[];
+  /** The page sentences the look-up handed in (candidates; see `lookupQuotes`). Absent when it gave none. */
+  quotes?: { url: string; quote: string }[];
+  /** `text` opens with the sections the look-up drafted from the card's question; the writing call follows them. */
+  outlined?: true;
+  /** A search-only look-up: the pages its facts named, listed by the program at the end of the note. */
+  searchedPages?: { url: string; title: string }[];
 }
 
 export interface LookupFact {

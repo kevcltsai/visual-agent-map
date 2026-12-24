@@ -1,8 +1,6 @@
 import { anchorRef } from "../../visual-map/anchor-hide";
 import { startArrow } from "./relation-data";
-import { pointToBoxPathData, pointToBoxStraightPathData, type RelationBox } from "../../visual-map/relation-geometry";
-import { ringSide } from "../../visual-map/image-ring";
-import type { ViewerImage } from "./image-data";
+import type { TreeLine } from "../../visual-map/tree-lines";
 
 /** A relation line as drawn, with the cards at its ends and, for a line to a picture, the picture and its anchor. */
 export interface DrawnRelation {
@@ -40,30 +38,19 @@ export function lightRelations(
     for (const dot of Array.from(el.querySelectorAll<HTMLElement>(".vam-anchor")))
       dot.classList.toggle("is-related", dots.has(anchorRef(id, dot.dataset.anchorId ?? "")));
 }
-/** The dashed line from a picture to a part of its root that has no anchor: from the exact middle of the picture's lower edge (view.ts partLineData). */
-export function partLineData(image: ViewerImage, box: RelationBox): string {
-  const point = { x: image.x + image.w / 2, y: image.y + image.h };
-  const cx = box.x + box.width / 2,
-    cy = box.y + box.height / 2;
-  const inside = cx > image.x && cx < image.x + image.w && cy > image.y && cy < image.y + image.h;
-  return inside
-    ? pointToBoxPathData(point, box, true)
-    : pointToBoxStraightPathData(
-        point,
-        box,
-        ringSide(
-          { x: image.x, y: image.y, w: image.w, h: image.h },
-          { x: box.x, y: box.y, w: box.width, h: box.height }
-        ),
-        true,
-        0
-      );
-}
-
-/** The arrowhead of an issue tree's line, at the end where the line starts (a polygon: the file may not contain `url(`). */
-export function startHead(doc: Document, line: SVGPathElement): SVGPolygonElement {
-  const head = doc.createElementNS("http://www.w3.org/2000/svg", "polygon");
-  head.setAttribute("points", startArrow(line.getAttribute("d") ?? ""));
-  head.setAttribute("class", "vam-analysis-arrow");
-  return head;
+const SVG_NS = "http://www.w3.org/2000/svg";
+/** The described tree lines as the page's elements (`edge-layer.ts` makes the map's). */
+export function treeLineShapes(doc: Document, lines: readonly TreeLine[]): SVGElement[] {
+  return lines.flatMap(line => {
+    const path = doc.createElementNS(SVG_NS, "path");
+    path.setAttribute("d", line.d);
+    path.setAttribute("class", line.classes.join(" "));
+    for (const mark of line.marks) path.setAttribute(mark, "");
+    if (!line.startArrow) return [path];
+    // A polygon instead of the map's marker: the file may not contain `url(`.
+    const head = doc.createElementNS(SVG_NS, "polygon");
+    head.setAttribute("points", startArrow(line.d));
+    head.setAttribute("class", "vam-analysis-arrow");
+    return [head, path];
+  });
 }

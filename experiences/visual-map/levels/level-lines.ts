@@ -148,3 +148,8 @@ export function wholeLines(tree: LevelTree, direction: LayoutKind, layout: Whole
   }
   return lines;
 }
+/** The cards of a plan that AI proposes come and go on the map without changing it. */
+export const isGhost = (record: MutationRecord): boolean =>
+  [...Array.from(record.addedNodes), ...Array.from(record.removedNodes)].some(
+    node => node.nodeType === 1 && (node as Element).classList.contains("vam-plan-ghosts")
+  );

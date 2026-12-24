@@ -33,6 +33,8 @@ const CLEARLY = 40;
 /** The title of a topic with what is around its words, and one line of its conclusion. */
 const TOPIC_AROUND = 120;
 const TOPIC_LINE = 25.6;
+/** The widest card of the second level while the third is folded. */
+const FOLDED_CARD = 960;
 
 /** A changed card shows a dot there; what else a card says about itself keeps its words. */
 const tagRoom = ({ text, look }: NonNullable<LevelCard["tag"]>): number =>
@@ -59,17 +61,19 @@ interface Drawn {
 
 export class WholeMeasure {
   private heights = new Map<string, number>();
-  /** `layer`: where the cards to be measured are drawn for a moment. */
+  /** `layer`: where the cards to be measured are drawn for a moment. `two`: the map shows two levels, so nothing is told of what is in a card. */
   constructor(
     private readonly cards: LevelCards,
-    private readonly layer: () => HTMLElement
+    private readonly layer: () => HTMLElement,
+    private readonly two: () => boolean = () => false
   ) {}
-  /** While the sizes are chosen nothing on the map changes, and reading a card with its note takes its time. */
-  private seen: Map<string, LevelCard> | null = null;
   private of(id: string): LevelCard {
-    const card = this.seen?.get(id) ?? this.cards.of(id);
-    this.seen?.set(id, card);
-    return card;
+    const card = this.cards.of(id);
+    return this.two() ? { ...card, below: [], parts: [] } : card;
+  }
+  /** How many cards under this one the whole map leaves out. */
+  hidden(id: string, tree: LevelTree): number {
+    return this.two() && id !== tree.rootId ? this.cards.of(id).below.length : 0;
   }
   /** What is in a card: a small card for each card below it, in `across` columns, or the names of the parts of its text. */
   drawInside(
@@ -110,14 +114,6 @@ export class WholeMeasure {
    * first. What does not fit even so keeps its size and its words.
    */
   sameForAll(trees: readonly Drawn[], viewport: HTMLElement, size: TopicSize): SameForAll {
-    this.seen = new Map();
-    try {
-      return this.choose(trees, viewport, size);
-    } finally {
-      this.seen = null;
-    }
-  }
-  private choose(trees: readonly Drawn[], viewport: HTMLElement, size: TopicSize): SameForAll {
     const alone = trees.length === 1;
     const firsts = trees.map(({ tree }) => tree.kids(tree.rootId));
     const columnsFor = (tight?: boolean): ReturnType<typeof smallCards> =>
@@ -232,6 +228,8 @@ export class WholeMeasure {
     const names = tree.kids(root).some(id => tree.kids(id).length || this.of(id).parts.length);
     const columns = flowColumns(width, names, size, small);
     const { fold, tight } = small ?? {};
+    // Alone on a wide screen a line of a conclusion would get too long to follow.
+    if (this.two()) columns.card = Math.min(columns.card, FOLDED_CARD);
     if (columns.stacked || direction === "right" || direction === "left") {
       const heights = this.measure(
         tree,
@@ -293,6 +291,7 @@ export class WholeMeasure {
         line,
         look,
         tag?.text,
+        this.hidden(id, tree),
         status,
         root ? topicLines : lines
       ]);
@@ -315,7 +314,7 @@ export class WholeMeasure {
       const look = {
         face: "full",
         font: root ? 20 : 15.5,
-        more: 0,
+        more: this.hidden(id, tree),
         topic: root,
         whole: true,
         lines: root ? topicLines : lines

@@ -1296,7 +1296,6 @@ export class VisualAgentMapView extends ItemView {
       relatedJumps: () => this.relatedJumps,
       suggested: () => this.suggested,
       cardToolbar: () => this.cardToolbar,
-      cardMarks: () => this.cardMarks,
       cardMenu: () => this.cardMenu,
       cardTextEdit: () => this.cardTextEdit,
       researchAgain: id => this.researchStatus.researchAgain(id)
@@ -1427,7 +1426,8 @@ export class VisualAgentMapView extends ItemView {
       updateHistoryButtons: () => this.historyTravel.updateHistoryButtons(),
       flushChatRender: () => this.flushChatRender(),
       camera: () => this.mapCamera,
-      plain: () => this.treeProof.plain
+      plain: () => this.treeProof.plain,
+      thirdLevel: () => this.levels.thirdLevel()
     }));
   }
   private imageDropState?: ImageDrop;
@@ -4797,7 +4797,7 @@ export class VisualAgentMapView extends ItemView {
     }));
   }
   private cardMarksState?: CardMarks;
-  private get cardMarks(): CardMarks {
+  get cardMarks(): CardMarks {
     return (this.cardMarksState ??= new CardMarks({
       session: () => this.session,
       plugin: () => this.plugin,

@@ -21,6 +21,67 @@ const { drawReadingFlow } = replay.load(`${base}/reading-flow.ts`, { obsidian })
 const plain = value => JSON.parse(JSON.stringify(value));
 const DIRECTIONS = ['right', 'left', 'balanced', 'down', 'up', 'radial', 'timeline', 'fishbone'];
 
+test('laying a map out reads each card once, and a text is worked out again only when it changed', () => {
+  const { LevelCards } = replay.load(`${base}/level-cards.ts`, { obsidian });
+  let reads = 0;
+  const note = { title: 'A', summary: 'So it is.', preview: 'So it is.', detail: '## Why\nBecause of this and that.' };
+  const notes = { get: id => (reads++, id === 'a' ? note : undefined) };
+  const plainTexts = { previewNote: (_, shown) => shown, lacksSummary: () => false };
+  const host = { session: () => ({ map: { nodes: [{ id: 'a', path: 'x/A.md' }] }, notes }), plain: () => plainTexts, mapCanvas: () => ({ cardEls: new Map() }), suggested: () => ({ cards: { textWithout: (_, text) => text } }) };
+  const cards = new LevelCards(host, () => ({ kids: () => [] }), () => true);
+  cards.still(() => {
+    const first = cards.of('a'), once = reads;
+    for (let i = 0; i < 20; i++) assert.equal(cards.of('a'), first);
+    assert.equal(reads, once);
+  });
+  assert.match(cards.of('a').body, /this and that/);
+  note.detail = '## Why\nFor another reason.';
+  assert.match(cards.of('a').body, /another reason/, 'a new text is read');
+  note.summary = 'For another reason.';
+  assert.equal(cards.of('a').line, 'For another reason.');
+});
+
+test('the third level folded: the tree is laid out without it, and a card says how many it holds and the worst of what they show', () => {
+  const at = (id, parentId, y) => ({ id, parentId, x: 0, y });
+  const tree = new LevelTree('r', [at('r', null, 0), at('a', 'r', 0), at('b', 'r', 1), at('c', 'a', 0), at('d', 'c', 0)], [], 'right');
+  const top = tree.top();
+  assert.deepEqual([plain(top.ids()), plain(top.kids('r')), plain(top.kids('a')), top.depth('b')], [['r', 'a', 'b'], ['a', 'b'], [], 1]);
+  assert.deepEqual(plain(tree.kids('a')), ['c'], 'the tree itself stays whole');
+
+  const { LevelCards } = replay.load(`${base}/level-cards.ts`, { obsidian });
+  let marks = {};
+  const els = { get: id => ({ querySelector: selector => (marks[id] && selector.includes(marks[id]) ? {} : null) }) };
+  const cards = new LevelCards({ mapCanvas: () => ({ cardEls: els }) }, () => tree, () => true);
+  const shows = given => {
+    marks = given;
+    const face = dom.element('div'), more = face.createDiv('vam-level-more');
+    face.querySelector = () => more;
+    more.querySelector = () => null;
+    let look;
+    more.createSpan = () => ({ createSpan: cls => (look = cls) });
+    cards.markFolded(face, 'a');
+    return look;
+  };
+  assert.equal(shows({}), undefined);
+  assert.equal(shows({ c: 'vam-change-tag' }), 'is-affected');
+  assert.equal(shows({ c: 'vam-change-tag', d: 'vam-status-running' }), 'is-running', 'cards further down count too');
+  assert.equal(shows({ c: 'vam-status-running', d: 'vam-status-error' }), 'is-failed');
+});
+
+test('which maps show two levels is kept on this device, for each map', () => {
+  const { TwoLevels } = replay.load(`${base}/level-switch.ts`, { obsidian });
+  let kept = null;
+  const app = { loadLocalStorage: () => kept, saveLocalStorage: (_, value) => (kept = plain(value)) };
+  const two = new TwoLevels(() => ({ app }));
+  two.set('m1', true);
+  assert.deepEqual([new TwoLevels(() => ({ app })).on('m1'), two.on('m2')], [true, false]);
+  two.set('m1', false);
+  assert.deepEqual([two.on('m1'), kept], [false, []]);
+  const nowhere = new TwoLevels(() => ({}));
+  nowhere.set('m1', true);
+  assert.equal(nowhere.on('m1'), true, 'without a device that keeps it: until the map closes');
+});
+
 test('the parts of a text: its own headings on the highest level; what every note has at its end is not a part', () => {
   const note = '## 核心結論\n一句。\n## 為什麼[^1]\n### 細節\n```\n## 不是標題\n```\n## **怎麼做**：[[A|步驟]]\n## 來源\n- [a](https://a.example)\n### 2026-12-01\n## 更新紀錄\n### 2026-12-02\n';
   assert.deepEqual(plain(outline.partsOf(note)), ['為什麼', '怎麼做：步驟']);

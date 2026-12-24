@@ -2999,6 +2999,16 @@ body:not(.show-view-header) .vam-book-reader-corner { display: block; }
 .vam-view .vam-level-pick button { height: auto; padding: 2px 11px; border: 0; border-radius: 6px; background: transparent; box-shadow: none; color: var(--text-muted); font-size: var(--font-ui-small); line-height: 1.5; cursor: pointer; }
 .vam-view .vam-level-pick button:hover { color: var(--text-normal); }
 .vam-view .vam-level-pick button[aria-pressed="true"] { background: var(--background-primary); color: var(--text-normal); font-weight: 600; }
+.vam-view .vam-level-fold { height: auto; margin-inline-start: 12px; padding: 4px 6px; border: 0; border-radius: 6px; background: transparent; box-shadow: none; color: var(--text-muted); font-size: var(--font-ui-small); line-height: 1.5; cursor: pointer; }
+.vam-view .vam-level-fold:hover { background: var(--background-modifier-hover); color: var(--text-normal); }
+.is-picked-below > .vam-level-fold { display: none; }
+.vam-level-folded { display: inline-block; margin-inline-end: 6px; vertical-align: -1px; }
+.vam-level-folded > span { display: block; box-sizing: border-box; width: 12px; height: 12px; border-radius: 50%; font-size: 10px; font-weight: 800; line-height: 12px; text-align: center; }
+.vam-level-folded > .is-failed { background: var(--color-red); color: white; }
+.vam-level-folded > .is-failed::before { content: "!"; }
+.vam-level-folded > .is-running { border: 2px solid var(--text-normal); border-top-color: color-mix(in srgb, var(--text-normal) 25%, transparent); animation: vam-turn 1.1s linear infinite; }
+.vam-level-folded > .is-affected { width: 7px; height: 7px; margin-bottom: 3px; background: var(--color-orange); }
+@media (prefers-reduced-motion: reduce) { .vam-level-folded > .is-running { animation: none; } }
 .vam-level-switch { position: absolute; z-index: 1; margin: -6px 0 0 12px; white-space: nowrap; transform: scale(min(2, max(1, calc(0.9 / var(--vam-zoom, 1))))); transform-origin: 0 50%; }
 /* One card of it, on the whole map and in the menu. */
 .vam-view .vam-level-card { display: flex; align-items: center; padding: 0 14px; cursor: pointer; transition: none; }

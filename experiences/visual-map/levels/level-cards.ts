@@ -1,6 +1,7 @@
 // What each card says in 逐層看: its words from its note, the marks of the map's own card behind it, and the names of what is in it.
-import type { MapDocument } from "../../../map-model";
+import type { MapDocument, MapNode } from "../../../map-model";
 import { cardSummary, unsaidSummary } from "../../../core/deep-summary";
+import { t } from "../../../i18n";
 import type { TextItem } from "../canvas-items";
 import { pressTag } from "../card-marks";
 import type { LevelCard } from "./level-face";
@@ -12,6 +13,10 @@ import { partsOf, saysMore, withoutRepeat } from "./text-outline";
 export class LevelCards {
   private words = new Map<string, { text: string; words: NoteWords }>();
   private template = new MapWords();
+  /** What was worked out from the words of a card, with those words. */
+  private own = new Map<string, { of: readonly unknown[]; is: unknown }>();
+  /** While `still` runs nothing on the map changes: each card is read once. */
+  private seen: { cards: Map<string, LevelCard>; nodes: Map<string, MapNode> } | null = null;
   /** `treeOf`: the tree a card stands in. `flows`: the look read from top to bottom. */
   constructor(
     private readonly host: Pick<LevelViewHost, "session" | "plain" | "mapCanvas" | "suggested">,
@@ -24,9 +29,33 @@ export class LevelCards {
   /** Another map: nothing kept is true of it. */
   forget(): void {
     this.words.clear();
+    this.own.clear();
+  }
+  /** Laying a map out and drawing it asks for the same cards many times; on a map of hundreds that is what takes long. */
+  still<T>(run: () => T): T {
+    if (this.seen) return run();
+    this.seen = { cards: new Map(), nodes: new Map(this.map?.nodes.map(node => [node.id, node])) };
+    try {
+      return run();
+    } finally {
+      this.seen = null;
+    }
   }
 
   of(id: string): LevelCard {
+    const card = this.seen?.cards.get(id) ?? this.read(id);
+    this.seen?.cards.set(id, card);
+    return card;
+  }
+  /** Worked out again only when one of `from` is another. */
+  private once<T>(key: string, from: readonly unknown[], work: () => T): T {
+    const known = this.own.get(key);
+    if (known && known.of.every((part, i) => part === from[i])) return known.is as T;
+    const is = work();
+    this.own.set(key, { of: from, is });
+    return is;
+  }
+  private read(id: string): LevelCard {
     const { notes } = this.host.session();
     const tree = this.treeOf(id);
     const below = tree.kids(id).map(kid => ({ id: kid, title: this.titleOf(kid) }));
@@ -41,7 +70,7 @@ export class LevelCards {
     const shown = note && plain.previewNote(id, note);
     const drawn = this.host.mapCanvas().cardEls.get(id);
     const said = shown?.preview.trim() === shown?.summary.trim();
-    const preview = shown ? this.ownText(shown.preview, shown.summary) : "";
+    const preview = shown ? this.ownText(id, "preview", shown.preview, shown.summary) : "";
     const summary = shown && !plain.lacksSummary(id, note.summary) ? shown.summary : "";
     return {
       id,
@@ -49,10 +78,11 @@ export class LevelCards {
       line: summary ? this.lines(cardSummary(summary)) : "",
       points: shown && !said ? [unsaidSummary(summary, shown.preview), preview].filter(Boolean).join("\n\n") : "",
       body:
-        note && saysMore(note.detail, summary)
+        note && this.once(`${id}|more`, [note.detail, summary], () => saysMore(note.detail, summary))
           ? [
               note.detailLead,
-              note.detail && this.host.suggested().cards.textWithout(id, this.ownText(note.detail, summary))
+              note.detail &&
+                this.host.suggested().cards.textWithout(id, this.ownText(id, "detail", note.detail, summary))
             ]
               .filter(Boolean)
               .join("\n\n")
@@ -73,8 +103,9 @@ export class LevelCards {
   private lines(summary: string): string {
     return this.flows() ? summary.replace(/\n\s*\n/g, "\n") : summary;
   }
-  private ownText(detail: string, summary: string): string {
-    return this.flows() ? withoutRepeat(detail, summary) : detail;
+  private ownText(id: string, part: string, detail: string, summary: string): string {
+    if (!this.flows()) return detail;
+    return this.once(`${id}|${part}`, [detail, summary], () => withoutRepeat(detail, summary));
   }
   private wordsOf(id: string, text: string): NoteWords {
     const known = this.words.get(id);
@@ -95,13 +126,38 @@ export class LevelCards {
       .map(name => this.template.part(name));
   }
   titleOf(id: string): string {
-    const node = this.map?.nodes.find(item => item.id === id);
+    const node = this.seen ? this.seen.nodes.get(id) : this.map?.nodes.find(item => item.id === id);
     if (node) return this.host.session().notes.get(id)?.title ?? node.path.split("/").pop()!.replace(/\.md$/, "");
     return this.textOf(id)?.split("\n")[0].trim() ?? "";
   }
   private textOf(id: string): string | undefined {
     const item = this.map?.canvasItems?.find(each => each.id === id);
     return item?.kind === "text" ? (item as TextItem).text : undefined;
+  }
+  /** On a card whose cards are folded: the most urgent of what they would show, so that folding hides no failure. */
+  markFolded(face: HTMLElement, id: string): void {
+    const more = face.querySelector<HTMLElement>(":scope > .vam-level-more");
+    if (!more) return;
+    const worst = this.worstOf(this.treeOf(id).under(id));
+    let mark = more.querySelector<HTMLElement>(".vam-level-folded");
+    if (!worst) return void mark?.remove();
+    if (mark?.firstElementChild?.className !== worst.look) {
+      mark?.remove();
+      mark = more.createSpan({ cls: "vam-level-folded", prepend: true });
+      mark.createSpan(worst.look);
+    }
+    mark.title = worst.said;
+  }
+  /** The most urgent mark on any of these cards, as a class, and how many have it. */
+  private worstOf(ids: readonly string[]): { look: string; said: string } | null {
+    const { cardEls } = this.host.mapCanvas();
+    const count = (selector: string): number => ids.filter(id => cardEls.get(id)?.querySelector(selector)).length;
+    const failed = count(":scope > .vam-card-error, .vam-node-header > :is(.vam-status-error, .vam-status-failed)");
+    if (failed) return { look: "is-failed", said: t("ui.level_hidden_failed_0", failed) };
+    const running = count(".vam-node-header > :is(.vam-status-running, .vam-status-queued, .vam-status-waiting)");
+    if (running) return { look: "is-running", said: t("ui.level_hidden_running_0", running) };
+    const affected = count(":scope > .vam-change-tag");
+    return affected ? { look: "is-affected", said: t("ui.level_hidden_affected_0", affected) } : null;
   }
   chipOf(id: string): HTMLElement | null | undefined {
     return this.host.mapCanvas().cardEls.get(id)?.querySelector<HTMLElement>(".vam-node-header > .vam-status");

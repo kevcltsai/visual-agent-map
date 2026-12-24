@@ -42,6 +42,13 @@ export class LevelTree {
       queue.push(...this.children.get(id)!);
     }
   }
+  /** The same tree without what hangs under its first level. */
+  top(): LevelTree {
+    const top = new LevelTree(this.rootId, [], [], "right");
+    for (const kid of this.kids(this.rootId)) top.parents.set(kid, this.rootId);
+    top.children.set(this.rootId, [...this.kids(this.rootId)]);
+    return top;
+  }
   has(id: string): boolean {
     return this.parents.has(id);
   }

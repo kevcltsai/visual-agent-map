@@ -656,6 +656,8 @@
         "vam-level-menu",
         "vam-level-menu-in",
         "vam-level-more",
+        "vam-level-fold",
+        "vam-level-folded",
         "vam-level-pick",
         "vam-level-read",
         "vam-level-said",

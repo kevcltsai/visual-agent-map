@@ -571,8 +571,8 @@ test('a card is removed after the notes came in: the map stays where the user dr
   const h = await harness({ more: [['C', 800]] }), { levels, map } = h.view;
   Object.assign(h.view.mapCanvas, { viewportEl: Object.assign(dom.element('div'), { clientWidth: 1000, clientHeight: 800 }), stageEl: dom.element('div') });
   // Only the camera counts here, not what is drawn.
-  for (const part of ['arrange', 'drawWhole', 'placeSwitches', 'paintLive', 'paintPicks', 'takeKeys', 'watchFor']) levels[part] = () => {};
-  h.view.edgeLayer.drawTreeZones = () => {};
+  for (const part of ['arrange', 'drawWhole', 'paintLive', 'paintPicks', 'takeKeys', 'watchFor']) levels[part] = () => {};
+  h.view.edgeLayer.drawTreeZones = levels.switches.place = () => {};
   let loading = true, framed = 0;
   h.view.cardMenu.cardMenuWhileLoading = () => loading;
   levels.frame = () => { framed++; levels.framed = { ...map.viewport }; };

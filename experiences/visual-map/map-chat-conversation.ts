@@ -53,6 +53,7 @@ import type { TransactionEntry } from "./map-transaction";
 import type { MapChatTurnRecord, TurnEndFields } from "./map-chat-turn-record";
 import type { ChatPreviewAnchor, ChatPreviewMove } from "./map-chat-types";
 import { TopicChatSteers, type TopicSteerEntry } from "./topic-chat-steer";
+import { dropUnmadeDoubt, nameDoubt } from "./map-chat-doubt";
 
 /** The part of the chat window the plan flow uses. */
 export type ChatPlanPanel = Pick<
@@ -679,12 +680,8 @@ export class MapChatConversation {
     }
     if (!this.ports.closed()) {
       // The lines as shown (failures that came in meanwhile merged): the screen, the record and the chain's next round agree.
-      lines =
-        chat.settlePlan(card, "applied", lines, {
-          step: this.ports.replyEntry(),
-          work,
-          record: this.ports.plans().get(card)
-        }) ?? lines;
+      const how = { step: this.ports.replyEntry(), work, record: this.ports.plans().get(card) };
+      lines = chat.settlePlan(card, "applied", lines, how) ?? lines;
       this.ports
         .plans()
         .get(card)
@@ -1114,6 +1111,13 @@ export class MapChatConversation {
               // What is left rests on the research that did not start.
               result.remaining = "";
             }
+            const doubt = nameDoubt(
+              run,
+              result,
+              request.context.webOff === true,
+              run.heldResearch === true || !!asked.held,
+              id => this.ports.chain().titleOf(id)
+            );
             // The follow-ups that went into this round are part of the message every later round asks.
             run.message = fullMessage;
             run.replyRemaining = result.remaining;
@@ -1187,6 +1191,7 @@ export class MapChatConversation {
                 chain: run
               }
             );
+            dropUnmadeDoubt(result, doubt, lines);
             if (alive() && chat.isBusy) {
               // Read at once: the next reply's step replaces `chatReplyEntry`.
               const entry = this.ports.replyEntry();

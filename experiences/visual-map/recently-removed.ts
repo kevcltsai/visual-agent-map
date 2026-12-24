@@ -138,6 +138,10 @@ export class RecentlyRemoved {
         }
       );
     } else if (!rows.length) list.createDiv({ cls: "vam-recent-detail is-empty", text: t("ui.recently_removed_none") });
+    // It hangs from the arrow to the left; in a narrow pane that would cut its first words off.
+    const cut =
+      (anchor.closest(".vam-view")?.getBoundingClientRect().left ?? 0) + 8 - list.getBoundingClientRect().left;
+    if (cut > 0) list.style.right = `${-cut}px`;
     list.querySelector<HTMLElement>("button")?.focus({ preventScroll: true });
   }
   /** The branches that can go back, and the notes in Unassigned that belong to none of them. */

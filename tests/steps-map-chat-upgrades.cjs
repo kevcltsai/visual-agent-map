@@ -143,3 +143,25 @@ test('default upgrades: left alone when not a finished tree, when the model sent
   assert.equal(run({}, 'ja').upgrades, undefined);
   assert.equal(run({}, 'same-as-input').reply, '好。');
 });
+
+// The from-memory sentence is gone (owner 2026-12-24): the model names at most one new card, and only for a claim it thinks is wrong.
+const doubt = (unsure, extra = {}) =>
+  plain(parseMapChat(JSON.stringify({ reply: '已建好。', actions: tree(2), remaining: '', ...extra, unsure }), ctx)).unsure;
+
+test('unsure: kept only for a card the same reply creates, with a reason in one line without its full stop', () => {
+  assert.deepEqual(doubt({ title: ' 子0 ', reason: '年份可能\n記錯。' }), { title: '子0', reason: '年份可能 記錯' });
+  assert.equal(doubt({ title: '子0', reason: 'x'.repeat(400) }).reason.length, 120);
+  assert.deepEqual(doubt({ title: '子0', reason: 'y' }, { remaining: '再補' }), { title: '子0', reason: 'y' }, 'a round with work left hands it on');
+  for (const bad of [undefined, null, 'x', [], {}, { title: '子0' }, { title: '子0', reason: ' 。' }, { title: '沒有的卡', reason: 'y' }, { title: 3, reason: 'y' }])
+    assert.equal(doubt(bad), undefined, JSON.stringify(bad));
+});
+
+test('unsure: the prompts no longer ask for the from-memory sentence', () => {
+  assert.deepEqual(plain(MAP_CHAT_SCHEMA.properties.unsure.required), ['title', 'reason']);
+  assert.equal(MAP_CHAT_SCHEMA.required.includes('unsure'), false);
+  for (const file of ['prompt.zh.md', 'prompt.en.md', 'web-off.zh.md', 'web-off.en.md']) {
+    const text = fs.readFileSync(path.join(__dirname, '..', 'core/steps/map-chat', file), 'utf8');
+    assert.doesNotMatch(text, /最沒把握的一兩張|一句話說明內容是憑|least sure of|from-memory note|says that researching that card/, file);
+    if (file.startsWith('prompt')) assert.match(text, /"unsure"：?:? ?\{"title":"","reason":""\}/, file);
+  }
+});

@@ -10,7 +10,7 @@ import { paintGlow } from "./card-depth";
 /** What a research left for the user to look at. "cross": the cards of the run were not all compared with each other; "not-started": no card was
  * started and nothing said why; these two name no card. */
 export type LeftKind =
-  "unsure" | "failed" | "cross" | "locked" | "busy" | "vague" | "nothing" | "changed" | "not-started";
+  "unsure" | "failed" | "cross" | "no-web" | "locked" | "busy" | "vague" | "nothing" | "changed" | "not-started";
 export interface LeftItem {
   kind: LeftKind;
   /** The card; "" for "cross" and "not-started". */
@@ -44,6 +44,7 @@ const KINDS: readonly LeftKind[] = [
   "not-started",
   "failed",
   "cross",
+  "no-web",
   "locked",
   "busy",
   "vague",
@@ -165,7 +166,8 @@ export class JustDone {
     const state = this.state(mapId);
     state.done.clear();
     this.steps.delete(mapId);
-    state.left = state.left.filter(item => item.kind === "unsure");
+    // Nothing from the web: still so until the card really gets another text (a run may be stopped before it reaches the card).
+    state.left = state.left.filter(item => item.kind === "unsure" || item.kind === "no-web");
     state.rest = rest?.ids.length ? { depth: rest.depth, ids: [...rest.ids] } : null;
     for (const id of all?.ids ?? []) {
       if (all!.depth === "quick") state.quick.add(id);
@@ -203,7 +205,16 @@ export class JustDone {
     this.cameOut(state, id);
     state.quick.delete(id);
     if (!undone) state.done.add(id);
-    state.left = state.left.filter(item => item.id !== id || item.kind === "unsure");
+    // What this very run found out about the card it wrote stays; it was told before the card came out.
+    state.left = state.left.filter(item => item.id !== id || item.kind === "unsure" || item.kind === "no-web");
+    this.changed(mapId);
+  }
+  /** A research with the web on wrote this card. `found` false: nothing came from the web, the text is what the AI knew already. */
+  searched(mapId: string, id: string, found: boolean): void {
+    if (!found) return this.keep(mapId, { kind: "no-web", id });
+    const state = this.state(mapId);
+    if (!state.left.some(item => item.id === id && item.kind === "no-web")) return;
+    state.left = state.left.filter(item => item.id !== id || item.kind !== "no-web");
     this.changed(mapId);
   }
   /** `step` takes back what a research wrote to all these cards. */
@@ -288,10 +299,15 @@ export class JustDone {
     this.steps.delete(mapId);
     this.changed(mapId);
   }
-  /** The list was looked at. The replaced texts have their own label and list, which stay until the user puts them away. */
-  sawList(mapId: string): void {
+  /**
+   * The list was looked at, or only this card of it ("": the line that names no card); `only`: the list showed nothing but this kind. The replaced texts have their own label and list, which stay until the user puts
+   * them away.
+   */
+  sawList(mapId: string, id?: string, only?: LeftKind): void {
     const state = this.state(mapId);
-    state.left = state.left.filter(item => item.kind === "unsure");
+    state.left = state.left.filter(
+      item => item.kind === "unsure" || (id !== undefined && item.id !== id) || (!!only && item.kind !== only)
+    );
     this.changed(mapId);
   }
   /** 「清掉這些提醒」 for all replaced texts at once: the earlier versions stay, and the card's menu opens them. */
@@ -379,6 +395,7 @@ const WHY = {
   changed: "ui.run_left_changed",
   busy: "ui.run_left_busy",
   cross: "ui.run_left_cross",
+  "no-web": "ui.research_web_none",
   "not-started": "ui.run_left_not_started"
 } as const;
 
@@ -390,17 +407,25 @@ export interface RunLeftActions {
   sawUnsure(id: string): void;
   /** Opens the window that researches this one card again. */
   again(id: string): void;
+  /** Opens 全部研究's window with these cards ticked: quick or full, with what each takes. Nothing runs before the user starts it there. */
+  lookUp(ids: readonly string[]): void;
   /** Opens the choice of trees for 全部校對; null where it is not offered. */
   proofread: (() => void) | null;
   /** Adds the ways to try the failed cards again. */
   retry(parent: HTMLElement, close: () => void): void;
-  seen(): void;
+  /**
+   * The list was closed. `went`: by a press on this card's name, to look at it; the others are still to be looked at. Not called when
+   * 「再研究」 closed it: that opens a window the user may cancel, and a research that starts clears the list itself.
+   */
+  seen(went?: string): void;
   /** 「清掉這些提醒」: everything in the list goes at once. */
   quiet(): void;
 }
 
 /** 「N 件要看」: each card a research left something on, why, and what to do. Or, with only replaced texts, 「N 張換了新內容」: for reference. */
 export class RunLeftModal extends Modal {
+  private went?: string;
+  private kept = false;
   constructor(
     app: App,
     private readonly items: readonly LeftItem[],
@@ -413,19 +438,19 @@ export class RunLeftModal extends Modal {
     this.titleEl.setText(t(replaced ? "ui.run_replaced_0" : "ui.run_left_0", this.items.length));
     this.modalEl.addClass("vam-trust-modal");
     const list = this.contentEl.createDiv("vam-trust-left vam-run-left");
+    const noWeb = this.items.filter(item => item.kind === "no-web");
     for (const item of this.items) {
-      const row = list.createDiv("vam-trust-left-row");
-      if (item.id) {
-        const go = row.createEl("button", {
-          cls: "vam-run-left-card",
-          text: this.actions.titleOf(item.id),
-          attr: { type: "button", dir: "auto" }
-        });
-        go.addEventListener("click", () => {
-          this.close();
-          this.actions.show(item.id);
-        });
+      if (item.kind === "no-web" && noWeb.length > 1) {
+        // The same reason and the same next step for each of them: said once above their names, with one button for all.
+        if (item !== noWeb[0]) continue;
+        const group = list.createDiv("vam-trust-left-row");
+        group.createDiv({ text: t(WHY["no-web"]) });
+        this.next(group, item);
+        for (const { id } of noWeb) this.card(group, id);
+        continue;
       }
+      const row = list.createDiv("vam-trust-left-row");
+      if (item.id) this.card(row, item.id);
       if (item.why) row.createDiv({ text: item.why });
       if (item.kind !== "failed")
         row.createDiv({
@@ -443,7 +468,7 @@ export class RunLeftModal extends Modal {
     // The other rows go when the list is closed; these stay, so the list itself has the way to put them all away.
     if (!failed && !replaced) return;
     const foot = this.contentEl.createDiv("vam-trust-actions vam-run-left-foot");
-    if (failed) this.actions.retry(foot.createDiv("vam-run-left-retry"), () => this.close());
+    if (failed) this.actions.retry(foot.createDiv("vam-run-left-retry"), () => this.leave());
     foot
       .createEl("button", { text: t("ui.run_left_quiet"), attr: { type: "button" } })
       .addEventListener("click", () => {
@@ -451,24 +476,53 @@ export class RunLeftModal extends Modal {
         this.actions.quiet();
       });
   }
+  /** The card's name; a press goes to it on the map. */
+  private card(row: HTMLElement, id: string): void {
+    row
+      .createEl("button", {
+        cls: "vam-run-left-card",
+        text: this.actions.titleOf(id),
+        attr: { type: "button", dir: "auto" }
+      })
+      .addEventListener("click", () => {
+        this.went = id;
+        this.close();
+        this.actions.show(id);
+      });
+  }
   /** The row's next step, as a button: it opens the window or the note it names. Only a quick research starts at once, as from the card's menu. */
   private next(row: HTMLElement, { kind, id, backup }: LeftItem): void {
     const { proofread } = this.actions;
-    const button = (text: string, run: () => void): void =>
+    const button = (text: string, run: () => void, went?: string): void =>
       row.createEl("button", { text, attr: { type: "button" } }).addEventListener("click", () => {
+        this.went = went;
         this.close();
         run();
       });
-    if (kind === "failed" || kind === "changed") button(t("ui.run_left_again"), () => this.actions.again(id));
-    if (kind === "cross" && proofread) button(t("ui.tree_proof_all"), proofread);
+    const again = (run: () => void): void =>
+      row
+        .createEl("button", { text: t("ui.run_left_again"), attr: { type: "button" } })
+        .addEventListener("click", () => {
+          this.leave();
+          run();
+        });
+    if (kind === "failed" || kind === "changed") again(() => this.actions.again(id));
+    if (kind === "no-web")
+      again(() => this.actions.lookUp(this.items.filter(item => item.kind === kind).map(item => item.id)));
+    if (kind === "cross" && proofread) button(t("ui.tree_proof_all"), () => proofread(), "");
     if (backup)
       button(t("ui.run_left_backup"), () => {
         this.actions.sawUnsure(id);
         this.actions.openBackup(backup);
       });
   }
+  /** Closes the list for a window the user may still cancel: nothing of it is put away. */
+  private leave(): void {
+    this.kept = true;
+    this.close();
+  }
   onClose(): void {
     this.contentEl.empty();
-    this.actions.seen();
+    if (!this.kept) this.actions.seen(this.went);
   }
 }

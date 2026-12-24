@@ -1,13 +1,7 @@
 // The reading screen of 逐層看 as it was until 2026-12-24 (「閱讀的樣子」 in the settings goes back to it): the path, the title, one conclusion, and the cards below or the text. It knows which card is read and
 // how much room it has, never which layout the map has or what the menu beside it looks like.
-import { t } from "../../../i18n";
-import { paintCardTrust } from "../card-trust";
-import {
-  drawSuggestionFoot,
-  drawSuggestionRows,
-  suggestionButton,
-  type SuggestionActions
-} from "../suggested-cards/suggestion-rows";
+import { t } from "./level-words";
+import { showTrust } from "../trust-frame";
 import { countBelow, isPlanned } from "./planned-cards";
 import { drawTag, paintCardMarks, type LevelCard } from "./level-face";
 
@@ -29,10 +23,8 @@ export interface ReadingPage {
 /** What is shown under the title: the cards below, the text, 「建議卡片」 or 「相關卡片」. */
 export type LevelShow = "kids" | "text" | "suggested" | "related";
 export interface ReadingActions {
-  /** Adds or dismisses suggested cards of the open card. */
-  suggested: SuggestionActions;
-  /** The suggested cards of the whole map. */
-  allSuggested(): void;
+  /** The suggested cards of the open card, to add or dismiss. */
+  suggestedList(into: HTMLElement, titles: readonly string[]): void;
   open(id: string): void;
   /** A press on a card below: opens it, or ticks it while cards are being picked. */
   press(event: MouseEvent | KeyboardEvent, id: string): void;
@@ -88,7 +80,7 @@ export function drawReadingPage(parent: HTMLElement, page: ReadingPage, actions:
     root.createDiv({ cls: "vam-read-why", text: why, attr: { title: card.why } });
   }
   if (page.show === "related") actions.relatedList(root, card.id);
-  else if (page.show === "suggested") drawSuggested(root, page.suggested, actions);
+  else if (page.show === "suggested") actions.suggestedList(root, page.suggested);
   else if (kids.length && page.show === "kids") drawKids(root, kids, actions);
   else drawText(root, card, actions);
   return root;
@@ -147,20 +139,6 @@ function drawTabs(root: HTMLElement, page: ReadingPage, actions: ReadingActions)
   }
 }
 
-export function drawSuggested(
-  root: HTMLElement,
-  titles: readonly string[],
-  actions: Pick<ReadingActions, "suggested" | "allSuggested">
-): void {
-  const list = root.createDiv("vam-suggest-list");
-  list.dataset.scroll = "suggested";
-  drawSuggestionRows(list, titles, true, actions.suggested);
-  const foot = root.createDiv("vam-suggest-foot");
-  drawSuggestionFoot(foot, titles, actions.suggested);
-  suggestionButton(foot, "", t("ui.suggested_cards_whole_map"), false, () => actions.allSuggested());
-  foot.lastElementChild?.classList.add("is-whole-map");
-}
-
 function drawKids(root: HTMLElement, kids: readonly LevelCard[], actions: ReadingActions): void {
   const list = root.createDiv("vam-read-list");
   list.dataset.scroll = "kids";
@@ -208,7 +186,7 @@ function drawKids(root: HTMLElement, kids: readonly LevelCard[], actions: Readin
 function drawText(root: HTMLElement, card: LevelCard, actions: ReadingActions): void {
   const paper = root.createDiv("vam-read-paper");
   paper.dataset.scroll = "text";
-  paintCardTrust(paper, card.note);
+  showTrust(paper, card.trust);
   const inside = paper.createDiv("vam-read-paper-in vam-hover-markdown");
   if (card.points) actions.markdown(card.points, inside.createDiv("vam-read-points"), card.id);
   if (card.body) actions.markdown(card.body, inside.createDiv("vam-read-body"), card.id);

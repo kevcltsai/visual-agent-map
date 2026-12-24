@@ -365,15 +365,16 @@ export class ResearchLevels {
     this.progress.soon();
   }
   /** 淺研究 of one card, beside whatever else runs on the map; it is stopped on the card like any research. */
-  async card(id: string): Promise<void> {
+  async card(id: string, requirements = ""): Promise<boolean> {
     const map = this.session.map;
-    if (!map || this.host.closed()) return;
+    if (!map || this.host.closed()) return false;
     const { path } = this.session;
     const outcome = await this.host
       .researchAll()
-      .runBriefs([id], undefined, new AbortController().signal, `brief:${path}:${id}`);
-    if (outcome.kind !== "settled") return;
+      .runBriefs([id], undefined, new AbortController().signal, `brief:${path}:${id}`, requirements);
+    if (outcome.kind !== "settled") return false;
     if (!this.host.closed() && this.session.map?.id === map.id) await this.host.mapWrite().hydrate();
+    return outcome.succeeded > 0;
   }
   /**
    * 用 AI 重寫摘要 of one card: the summary is replaced whoever wrote it, after a backup and as one undo step. The AI does not see

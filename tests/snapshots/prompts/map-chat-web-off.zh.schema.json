@@ -514,6 +514,22 @@
           "message"
         ]
       }
+    },
+    "unsure": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "title",
+        "reason"
+      ]
     }
   },
   "required": [

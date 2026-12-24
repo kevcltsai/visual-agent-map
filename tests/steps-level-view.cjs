@@ -661,23 +661,36 @@ test('switches in place are left alone: a change on the map measures no name aga
   const { LevelView } = replay.load(`${base}/level-view.ts`, { obsidian });
   const view = Object.create(LevelView.prototype), made = [];
   let measured = 0, x = 10;
-  const label = { getAttribute: name => (name === 'x' ? x : 5), getBBox: () => (measured++, { width: 100 }) };
+  let zoom = '1';
+  const larger = () => Math.min(2, Math.max(1, 0.9 / Number(zoom)));
+  const label = { textContent: 'Tree', getAttribute: name => (name === 'x' ? x : 5), getBBox: () => (measured++, { width: 100 * larger() }) };
+  const stageEl = { style: { getPropertyValue: () => zoom } };
+  const at = (x, width) => ({ '--vam-name-x': `${x}px`, '--vam-name-y': '5px', '--vam-name-width': `${width}px` });
   const settings = { mapView: 'levels' }, zoneEls = new Map([['r', { label }]]);
   Object.assign(view, {
-    host: { mapCanvas: () => ({ stageEl: {}, zoneEls }), suspended: () => false, plugin: () => ({ settings }), edgeLayer: () => ({ zoneTreesNow: () => [{ rootId: 'r', kind: 'knowledge', ids: ['r', 'a'] }] }) },
+    host: { mapCanvas: () => ({ stageEl, zoneEls }), suspended: () => false, plugin: () => ({ settings }), edgeLayer: () => ({ zoneTreesNow: () => [{ rootId: 'r', kind: 'knowledge', ids: ['r', 'a'] }] }) },
     map: { nodes: [] }, switchEls: [], switchesFor: '', labelWidths: new WeakMap(), keepSwitch() {},
-    drawSwitch() { const bar = { dataset: {}, style: {}, isConnected: true, remove() { bar.isConnected = false; } }; made.push(bar); this.switchEls.push(bar); return bar; }
+    drawSwitch() { const bar = { dataset: {}, css: null, setCssProps(css) { bar.css = { ...css }; }, isConnected: true, remove() { bar.isConnected = false; } }; made.push(bar); this.switchEls.push(bar); return bar; }
   });
   view.placeSwitches();
   view.placeSwitches();
-  assert.deepEqual([made.length, measured, made[0].style.left], [1, 1, '110px']);
+  assert.deepEqual([made.length, measured, made[0].css], [1, 1, at(10, 100)]);
   x = 40;
   view.placeSwitches();
-  assert.deepEqual([made.length, measured, made[0].style.left], [1, 1, '140px'], 'a tree that moved takes its switch along');
+  assert.deepEqual([made.length, measured, made[0].css], [1, 1, at(40, 100)], 'a tree that moved takes its switch along');
   settings.mapView = 'all';
   view.placeSwitches();
   assert.deepEqual([made.length, measured, made[0].isConnected], [2, 1, false], 'the other view is a new switch');
   made[1].isConnected = false; // a new paint threw the stage away
   view.placeSwitches();
   assert.equal(made.length, 3);
+  // Zoomed out, the name is drawn larger: the place says so itself, whatever the zoom the name was measured at.
+  zoom = '0.6';
+  label.textContent = 'Longer tree';
+  view.placeSwitches();
+  assert.equal(measured, 2, 'a new name is measured');
+  assert.equal(Math.round(parseFloat(made[2].css['--vam-name-width'])), 100, 'its width is kept as at full size');
+  const css = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'styles.css'), 'utf8');
+  assert.match(css, /\.vam-level-switch \{[^}]*left: calc\(var\(--vam-name-x, 0px\) \+ var\(--vam-name-width, 0px\) \* min\(2, max\(1, calc\(0\.9 \/ var\(--vam-zoom, 1\)\)\)\)\)/);
+  assert.match(css, /\.vam-tree-zone text \{ font-size: calc\(16px \* min\(2, max\(1, calc\(0\.9 \/ var\(--vam-zoom, 1\)\)\)\)\)/, 'the name grows by the same rule');
 });

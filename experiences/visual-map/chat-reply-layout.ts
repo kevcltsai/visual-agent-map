@@ -2,7 +2,7 @@ import { subtreeIds } from "../../core/subtree-ids";
 import { type CanvasItem } from "./canvas-items";
 import { t } from "../../i18n";
 import { type MapDocument, type MapNode } from "../../map-model";
-import { arrangeNewTree, cardsOverlapAny, layoutOf } from "../../map-layout";
+import { arrangeNewTree, layoutOf } from "../../map-layout";
 import { ringMemberIds } from "../../map-layout-text";
 import { ringMembers } from "./image-ring";
 import { imageRoots } from "./image-root";
@@ -11,6 +11,7 @@ import { MAP_CHAT_AUTO_LAYOUT_MIN_NEW } from "../../core/map-chat-plan";
 import type { ChatReplyBatch } from "./chat-reply-batch";
 import type { ChatHighlight } from "./chat-highlight";
 import type { MapCamera } from "./map-camera";
+import type { MapLayout } from "./map-layout";
 import type { MapSession } from "./session/map-session";
 import type { ChatReply } from "./chat-reply-batch";
 import { READABLE_ZOOM } from "./viewport-inset";
@@ -25,9 +26,7 @@ export interface ChatReplyLayoutHost {
   mapChange(change: (map: MapDocument) => void, rebuildDerivedData: boolean): Promise<void>;
   arrangeAll(map: MapDocument): void;
   cardHeightOf(): (id: string) => number | undefined;
-  cardWidthOf(): (id: string) => number | undefined;
-  ringTidyNeeded(cards: ReadonlySet<string>): boolean;
-  tidyAfterResize(map: MapDocument, resized: ReadonlySet<string>): void;
+  cardsGrewLate: MapLayout["cardsGrewLate"];
   placeRingMember(map: MapDocument, imageId: string, topicId: string, pending: ReadonlySet<string>): void;
   solveRingsIn(map: MapDocument, options: { imageIds: ReadonlySet<string>; enlarge: boolean }): void;
   camera(): Pick<MapCamera, "fitCards" | "wholeZoom">;
@@ -54,9 +53,6 @@ export class ChatReplyLayout {
   }
   private get cardHeightOf(): (id: string) => number | undefined {
     return this.host.cardHeightOf();
-  }
-  private get cardWidthOf(): (id: string) => number | undefined {
-    return this.host.cardWidthOf();
   }
   private get chatHighlight(): ChatHighlight {
     return this.host.chatHighlight();
@@ -106,17 +102,12 @@ export class ChatReplyLayout {
       // The layout measures the cards, so the held repaint comes first. Looked at before any mutate is taken: a reply whose
       // cards still fit writes nothing more (one mutate per action).
       this.host.flushChatRender();
-      if (
-        cardsOverlapAny(this.map.nodes, resized, this.cardHeightOf, this.cardWidthOf) ||
-        this.host.ringTidyNeeded(resized)
-      ) {
-        await batch.tidy(reply, async () => {
+      await this.host.cardsGrewLate(resized, "reply", change =>
+        batch.tidy(reply, async () => {
           if (!same() || !this.map) return;
-          await this.host.mapChange(map => {
-            this.host.tidyAfterResize(map, resized);
-          }, false);
-        });
-      }
+          await this.host.mapChange(change, false);
+        })
+      );
     }
     if (arranged) lines.push({ status: "done", text: t("ui.map_chat_auto_layout_added") });
     // A stop that lands after the last action is a stop too.

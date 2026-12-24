@@ -151,7 +151,7 @@ test('the list of the selected card: the card under it steps aside on the screen
   const map = { id: 'm', viewport: { x: 0, y: 0, zoom: 1 }, nodes: [{ id: 'a', x: 0, y: 0, parentId: null }, { id: 'b', x: 0, y: 120, parentId: null }] };
   const cardEls = new Map([['a', card(0)], ['b', card(120)]]), before = JSON.stringify(map);
   let selected = 'a', titles = ['One', 'Two'], drawn = 0;
-  const layout = { heights: { assume: (heights, layOut) => layOut() }, imageRootBox: () => undefined, tidyAfterResize(copy, grown) { assert.deepEqual([...grown], ['a']); copy.nodes[1].y = 300; } };
+  const layout = { heights: { assume: (heights, layOut) => layOut() }, imageRootBox: () => undefined, cardsGrew(copy, grown) { assert.deepEqual([...grown], ['a']); copy.nodes[1].y = 300; } };
   const list = new SelectedCardList({
     session: () => ({ map }), selection: () => ({ state: { selected, multiSelectMode: false, multiSelected: new Set() } }),
     mapCanvas: () => ({ cardEls, textEls: new Map(), zoomTier: 'normal', viewportEl: null }), mapLayout: () => layout,

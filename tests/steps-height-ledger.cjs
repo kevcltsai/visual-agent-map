@@ -28,7 +28,7 @@ const world = (cards = { a: [0, 100], b: [124, 100] }, { mapId = 'm', owner = {}
     selecting: () => w.selecting,
     placing: () => w.placing,
     dragging: () => w.dragging,
-    inTheWay: (map, ids, how) => how !== 'ring' && cardsOverlapAny(map.nodes, ids, height, () => 280, room(how)),
+    inTheWay: (map, ids, how) => how === 'ring' ? !!w.ring : cardsOverlapAny(map.nodes, ids, height, () => 280, room(how)),
     placedUnder: (_map, id, bare, tall) => Object.values(cards).some(([y]) => Math.abs(y - cards[id][0] - bare - GAP) < 2 && y - cards[id][0] < tall),
     // The write waits until the test lets it run.
     enqueue: job => new Promise((resolve, reject) => w.jobs.push(() => job().then(resolve, reject))),
@@ -270,6 +270,16 @@ test('after an undo only a card that kept its longer text gets its room again', 
   w.cards.b[0] = 60; w.cards.a[1] = 100; const tall = w.ledger.last; w.look();
   w.ledger.settleAgain(new Set(['a']), tall); await w.run();
   assert.deepEqual(w.ys(), [0, 60], 'back at its old text it stands as the user had it');
+});
+
+test('what the user resized, dropped or only shows goes with its own change; a reply and a new ring card write only for a real cover', () => {
+  const near = world({ a: [0, 110], b: [124, 100] }), over = world({ a: [0, 200], b: [124, 100] });
+  const ask = (w, reason, ids = ['a']) => w.ledger.roomFor(w.map, new Set(ids), reason);
+  for (const reason of ['resized', 'dropped', 'shown']) assert.deepEqual([ask(near, reason), ask(near, reason, [])], ['usual', 'none'], reason);
+  assert.deepEqual([ask(near, 'reply'), ask(over, 'reply')], ['none', 'usual']);
+  assert.deepEqual([ask(over, 'placed')], ['none'], 'a card placed on a ring is judged by its ring');
+  over.ring = true; near.ring = true;
+  assert.deepEqual([ask(over, 'placed'), ask(near, 'reply')], ['usual', 'usual']);
 });
 
 test('a failed write leaves the ledger working', async () => {

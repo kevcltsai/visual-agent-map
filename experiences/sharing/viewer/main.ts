@@ -1197,7 +1197,7 @@ export function startViewer(doc: Document): void {
         : (readViewerShape(item.shape) ?? (kind ? readViewerShape(TOPIC_KIND_SHAPES[kind]) : undefined));
       if (kind) card.dataset.topicKind = kind;
       if (shape && renderShapeBackground(doc, card, shape)) cardShapes.set(node.id, shape);
-      const unsourced = markTrust(card, make, ui, item);
+      const unsourced = markTrust(card, make, ui, item, cjk() ? "：" : ": ");
       if (item.depth === 1 || item.depth === 2) drawSheets(card, item.depth, firstIn(card, make));
       const markedName = nameWithMarkers(String(shown.title ?? ""), markers);
       const separator = cjk() ? "，" : ", ";

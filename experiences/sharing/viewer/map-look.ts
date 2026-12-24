@@ -117,11 +117,17 @@ export const firstIn =
  * How far the text of a card can be trusted, as the map shows it: the colour of its frame, and 查不到來源 where the proofread found no
  * source. A press says how many claims, or shuts that again; the map's menu also starts a research, which a page cannot.
  */
-export function markTrust(card: HTMLElement, make: Make, ui: ShareViewerUi, item: ShareNodePayload): string {
+export function markTrust(
+  card: HTMLElement,
+  make: Make,
+  ui: ShareViewerUi,
+  item: ShareNodePayload,
+  colon: string
+): string {
   if (item.trust === 1 || item.trust === 2 || item.trust === 3) card.dataset.trust = String(item.trust);
   const count = item.unsourced;
   if (typeof count !== "number" || !Number.isInteger(count) || count < 0) return "";
-  const why = `${ui.unsourced}${ui.lang.startsWith("zh") ? "：" : ": "}${count ? ui.unsourcedCount.replace("{0}", String(count)) : ui.unsourcedUnread}`;
+  const why = `${ui.unsourced}${colon}${count ? ui.unsourcedCount.replace("{0}", String(count)) : ui.unsourcedUnread}`;
   const tag = make("button", "vam-proof-tag is-unsourced", ui.unsourced);
   tag.type = "button";
   tag.setAttribute("aria-label", why);

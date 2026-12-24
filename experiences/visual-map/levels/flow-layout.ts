@@ -111,6 +111,18 @@ export function placeSmall(
     rows.reduce((sum, lines) => sum + smallHeight(lines, tight), 0) + Math.max(0, rows.length - 1) * UNDER_EACH_OTHER;
   return { places, height };
 }
+/** Every small card is one column wide, with its name on one line. */
+export const isEven = (groups: readonly (readonly number[])[], small: SmallCards): boolean =>
+  groups.every(widths => placeSmall(widths, small).places.every(({ span, lines }) => span * lines === 1));
+/** A way to divide the small cards that was tried, and how tall the tallest tree gets with it. */
+export interface Tried<Same> {
+  same: Same;
+  tall: number;
+  even: boolean;
+}
+/** Of two that fit the screen: even columns first, then the one that is lower, by more than `lower`. */
+export const better = (one: Tried<unknown>, other: Tried<unknown> | null, lower: number): boolean =>
+  !other || (one.even === other.even ? one.tall < other.tall - lower : one.even);
 export const smallHeight = (lines: number, tight?: boolean): number =>
   tight ? SMALL_CARD - 2 + (lines - 1) * 16 : SMALL_CARD + (lines - 1) * 17;
 const sideBySide = ({ across, each }: SmallCards): number => across * each + (across - 1) * BESIDE_EACH_OTHER;

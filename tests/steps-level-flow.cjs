@@ -283,6 +283,17 @@ test('the card above stands level with the card nearest to it: a straight line i
   assert.equal(menu.lines.length, 1);
 });
 
+test('of the ways that fit, small cards of one width go before a lower tree; only among equals the lowest wins', () => {
+  const { better, isEven } = replay.load(`${base}/flow-layout.ts`);
+  const names = [[100, 260], [120]];
+  assert.equal(isEven(names, { across: 2, each: 260 }), true);
+  assert.equal(isEven(names, { across: 3, each: 150 }), false, 'a name over two columns');
+  assert.equal(isEven(names, { across: 3, each: 150, fold: true }), false, 'a name on two lines');
+  const even = { tall: 700, even: true }, low = { tall: 500, even: false };
+  assert.deepEqual([better(even, low, 40), better(low, even, 40), better(low, null, 40)], [true, false, true]);
+  assert.deepEqual([better({ tall: 650, even: true }, even, 40), better({ tall: 670, even: true }, even, 40)], [true, false]);
+});
+
 test('folding keeps the tree at its left edge and at its top, or the card that stood first on the screen', () => {
   const column = replay.load(`${base}/tree-column.ts`), own = value => JSON.parse(JSON.stringify(value));
   const hold = (...args) => own(column.hold(...args)), putBack = (...args) => own(column.putBack(...args));

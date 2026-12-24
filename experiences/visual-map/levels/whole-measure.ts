@@ -20,7 +20,10 @@ import {
   smallCards,
   smallHeight,
   type SmallCards,
-  type TopicSize
+  type TopicSize,
+  better,
+  isEven,
+  type Tried
 } from "./flow-layout";
 import { drawNames } from "./reading-flow";
 import { shortName } from "./text-outline";
@@ -53,9 +56,13 @@ export interface SameForAll {
   topicLines?: number;
   /** No card that stands alone is wider than the trees around it. */
   widest?: number;
+  /** The third level is folded: the topic stays as wide as it is with it. */
+  topic?: number;
 }
 interface Drawn {
   tree: LevelTree;
+  /** With its third level, where `tree` leaves it out. */
+  full?: LevelTree;
   direction: LayoutKind;
 }
 
@@ -67,13 +74,18 @@ export class WholeMeasure {
     private readonly layer: () => HTMLElement,
     private readonly two: () => boolean = () => false
   ) {}
+  /** While the third level is folded: what the map would look like with it. */
+  private asShown = false;
+  private folded(): boolean {
+    return this.two() && !this.asShown;
+  }
   private of(id: string): LevelCard {
     const card = this.cards.of(id);
-    return this.two() ? { ...card, below: [], parts: [] } : card;
+    return this.folded() ? { ...card, below: [], parts: [] } : card;
   }
   /** How many cards under this one the whole map leaves out. */
   hidden(id: string, tree: LevelTree): number {
-    return this.two() && id !== tree.rootId ? this.cards.of(id).below.length : 0;
+    return this.folded() && id !== tree.rootId ? this.cards.of(id).below.length : 0;
   }
   /** What is in a card: a small card for each card below it, in `across` columns, or the names of the parts of its text. */
   drawInside(
@@ -115,6 +127,17 @@ export class WholeMeasure {
    */
   sameForAll(trees: readonly Drawn[], viewport: HTMLElement, size: TopicSize): SameForAll {
     const alone = trees.length === 1;
+    if (this.folded()) {
+      this.asShown = true;
+      const shown = this.sameForAll(
+        trees.map(({ tree, full = tree, direction }) => ({ tree: full, direction })),
+        viewport,
+        size
+      );
+      this.asShown = false;
+      const { topic } = flowColumns((viewport.clientWidth - BESIDE) / shown.zoom, true, size, shown.small);
+      return { size, alone, zoom: 1, topic: topic * shown.zoom };
+    }
     const firsts = trees.map(({ tree }) => tree.kids(tree.rootId));
     const columnsFor = (tight?: boolean): ReturnType<typeof smallCards> =>
       smallCards(firsts.flat().flatMap(id => this.namesOf(id, tight)));
@@ -136,7 +159,9 @@ export class WholeMeasure {
             .reduce((sum, id) => sum + placeSmall(this.namesOf(id, small.tight), small).height + LISTS, 0)
         )
       ) - LISTS;
-    let nearest = { same: whole, tall: Infinity };
+    const groups = (tight?: boolean): number[][] =>
+      rows.flatMap(({ tree }) => tree.kids(tree.rootId).map(id => this.namesOf(id, tight)));
+    let nearest: Tried<SameForAll> = { same: whole, tall: Infinity, even: false };
     for (const cut of size === "short" ? [0, 2, 1] : [0, 3, 2, 1])
       for (const { zoom, tight } of SMALLER) {
         const lines = cut === 3 ? undefined : cut || undefined;
@@ -146,10 +171,10 @@ export class WholeMeasure {
             ? Math.min(3, cut + 1)
             : Math.max(3, Math.floor((room / zoom - TOPIC_AROUND) / TOPIC_LINE));
         // Of those that fit the earlier one, with its evener columns, unless another makes the tree clearly lower.
-        let fits: typeof nearest | null = null;
+        let fits: Tried<SameForAll> | null = null;
         for (const column of tight ? columnsFor(tight) : wide)
           for (const narrow of [false, true]) {
-            let best = { same: whole, tall: Infinity };
+            let best: Tried<SameForAll> | null = null;
             for (let across = 1; across <= MOST_COLUMNS; across++) {
               const small = { across, ...column, narrow, tight };
               if (!leavesRoom(flowColumns(width / zoom, true, size, small), small)) continue;
@@ -157,10 +182,12 @@ export class WholeMeasure {
               const same = { size, alone, small, zoom, lines, topicLines };
               const layouts = rows.map(tree => this.flowWhole(tree, viewport, null, { ...same, alone: false }));
               const tall = Math.max(...layouts.map(layout => layout.height)) * zoom;
-              if (tall < best.tall - 1) best = { same, tall };
+              const tried = { same, tall, even: isEven(groups(tight), small) };
+              if (tall <= room && better(tried, best, 1)) best = tried;
+              // What does not fit keeps the lowest: the less of it runs on below the screen, the better.
+              if (!cut && zoom === 1 && tall < nearest.tall - 1) nearest = tried;
             }
-            if (best.tall <= room && (!fits || best.tall < fits.tall - CLEARLY)) fits = best;
-            if (!cut && zoom === 1 && best.tall < nearest.tall - 1) nearest = best;
+            if (best && better(best, fits, CLEARLY)) fits = best;
           }
         if (fits) return fits.same;
       }
@@ -210,7 +237,7 @@ export class WholeMeasure {
     { tree, direction }: Drawn,
     viewport: HTMLElement,
     map: MapDocument | null,
-    { size, alone, small, zoom, lines, topicLines, widest }: SameForAll
+    { size, alone, small, zoom, lines, topicLines, widest, topic }: SameForAll
   ): WholeLayout {
     const width = (viewport.clientWidth - BESIDE) / zoom,
       height = (viewport.clientHeight - LEVEL_TOP - LEVEL_FOOT) / zoom + LEVEL_TOP + LEVEL_FOOT;
@@ -229,7 +256,11 @@ export class WholeMeasure {
     const columns = flowColumns(width, names, size, small);
     const { fold, tight } = small ?? {};
     // Alone on a wide screen a line of a conclusion would get too long to follow.
-    if (this.two()) columns.card = Math.min(columns.card, FOLDED_CARD);
+    if (topic && !columns.stacked && !columns.above) {
+      columns.card += columns.topic - topic;
+      columns.topic = topic;
+    }
+    if (this.folded()) columns.card = Math.min(columns.card, FOLDED_CARD);
     if (columns.stacked || direction === "right" || direction === "left") {
       const heights = this.measure(
         tree,

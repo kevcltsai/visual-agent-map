@@ -582,7 +582,7 @@ export class LevelView {
     this.two = this.levelsShown() === 2;
     // Laid out and drawn without the third level; reading walks the whole tree.
     for (const shown of this.trees.values()) shown.map = this.two ? shown.tree.top() : shown.tree;
-    const trees = [...this.trees.values()].map(({ map, direction }) => ({ tree: map!, direction }));
+    const trees = [...this.trees.values()].map(({ map, tree, direction }) => ({ tree: map!, full: tree, direction }));
     const says = trees.flatMap(({ tree }) => (tree.kids(tree.rootId).length ? [this.cards.of(tree.rootId).line] : []));
     const same = this.flows ? this.measure.sameForAll(trees, viewport, topicSize(says)) : null;
     if (same) same.widest = this.measure.widest(trees, viewport, this.map, same);

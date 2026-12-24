@@ -1178,6 +1178,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.parent_conclusions_started_0": "正在读 {0} 张上层卡片，改好的句子会自己出现。",
   "ui.parent_conclusions_done_0": "已改写 {0} 张上层卡片的结论，按一次撤销就全部还原。",
   "ui.parent_conclusions_none": "没有需要改的。研究过、锁住、你自己写的，或看不出是谁写的卡片不会动。",
+  "ui.parent_conclusions_bar": "正在写上层卡片的结论",
   "ui.no_parent_root_topic": "无上层卡片（最上层卡片）",
   "ui.circular_links_are_not_allowed": "不能把卡片放到它自己的分支底下。请改选其他卡片。",
   "ui.outline_move_readonly": "现在不能移动这张图的卡片。等演示、读取或写书结束后再试。",

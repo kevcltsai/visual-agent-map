@@ -1261,6 +1261,7 @@ export const en = {
   "ui.parent_conclusions_done_0": "Conclusion rewritten on {0} upper cards. Undo takes them all back.",
   "ui.parent_conclusions_none":
     "Nothing to change. Cards that are researched, locked, written by you or of unknown origin stay as they are.",
+  "ui.parent_conclusions_bar": "Writing the conclusions of the upper cards",
   "ui.no_parent_root_topic": "No parent (top-level card)",
   "ui.circular_links_are_not_allowed": "A card cannot go under its own branch. Select another card.",
   "ui.outline_move_readonly":

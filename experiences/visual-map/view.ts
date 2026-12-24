@@ -1118,7 +1118,6 @@ export class VisualAgentMapView extends ItemView {
     this.mapClipboard.unbindClipboard?.();
     this.mapClipboard.unbindClipboard = null;
     this.mapWindow.release();
-    this.concludeState?.sentences.stop();
     this.canvasChrome.statusBarObserver?.disconnect();
     this.canvasChrome.statusBarObserver = null;
     this.canvasChrome.toolPlacementObserver?.disconnect();
@@ -4001,7 +4000,8 @@ export class VisualAgentMapView extends ItemView {
       titleSuggest: () => this.titleSuggest,
       mergeFlow: () => this.mergeFlow,
       researchStageClock: () => this.researchStageClock,
-      noteRecord: () => this.noteRecord
+      noteRecord: () => this.noteRecord,
+      conclude: () => this.conclude
     }));
   }
   /** Each saved AI card's validity and dependencies, from the last hydrate (map-write.ts). */

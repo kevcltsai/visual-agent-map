@@ -41,6 +41,8 @@ export interface ParentConclusionsHost {
   updateHistoryButtons(): void;
   /** The map is redrawn once after `work`, not at each card it writes: on a big map every redraw stops the window. */
   drawnOnce(work: () => Promise<void>): Promise<void>;
+  /** A run started or ended: the bar with its Stop comes or goes. */
+  runningChanged(): void;
 }
 export interface ConcludeOptions {
   /** Only these cards; absent: every card of the map that has cards below it. */
@@ -56,6 +58,8 @@ export interface ConcludeOptions {
 /** What a run came to: the sentences it wrote, and the failure that ended it early. */
 export interface ConcludeResult {
   written: number;
+  /** The user pressed Stop, or the map was closed: what was written stays. */
+  stopped?: true;
   error?: Error;
 }
 
@@ -89,6 +93,7 @@ export class ParentConclusions {
   private async start(options: ConcludeOptions, same: () => boolean): Promise<ConcludeResult> {
     const controller = new AbortController();
     this.running = controller;
+    this.host.runningChanged();
     const alive = (): boolean => same() && !controller.signal.aborted;
     // The map was closed or another one opened: its answer would have nowhere to go, so the call ends too.
     const watch = window.setInterval(() => {
@@ -97,15 +102,16 @@ export class ParentConclusions {
     const written = new Map<string, string>();
     try {
       await this.write(options, controller.signal, alive, written);
-      return { written: written.size };
+      return { written: written.size, ...(alive() ? {} : { stopped: true as const }) };
     } catch (error) {
       return {
         written: written.size,
-        ...(alive() ? { error: error instanceof Error ? error : new Error(String(error)) } : {})
+        ...(alive() ? { error: error instanceof Error ? error : new Error(String(error)) } : { stopped: true as const })
       };
     } finally {
       window.clearInterval(watch);
       this.running = null;
+      if (same()) this.host.runningChanged();
     }
   }
 

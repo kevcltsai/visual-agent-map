@@ -792,6 +792,8 @@
         "ui.plain_writing_0_1",
         "ui.integration_running",
         "ui.merge_bar_title",
+        "ui.parent_conclusions_bar",
+        "ui.map_chat_stop",
         "ui.merge_stop",
         "ui.stop_research",
         "ui.merging",

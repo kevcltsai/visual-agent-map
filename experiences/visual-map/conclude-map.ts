@@ -2,6 +2,7 @@ import { Notice } from "obsidian";
 import type VisualAgentMapPlugin from "../../main";
 import { mapChatLanguageSources, outputLanguageForMap } from "../../core/content-language";
 import { errorMessage } from "../../core/error-message";
+import { renderBackgroundStatus } from "../../ui/background-run";
 import type { MapNode } from "../../map-model";
 import { t } from "../../i18n";
 import type { CardRuns } from "./card-runs";
@@ -61,7 +62,8 @@ export class ConcludeMap {
       },
       usageMapField: () => host.cardContext().usageMapField(),
       updateHistoryButtons: () => host.updateHistoryButtons(),
-      drawnOnce: work => drawnOnce(host.repaints(), work)
+      drawnOnce: work => drawnOnce(host.repaints(), work),
+      runningChanged: () => host.repaints().render()
     });
   }
   /** The chat built a map: its upper cards say what the cards below show. The map is on the screen already and nobody waits for this. */
@@ -87,6 +89,17 @@ export class ConcludeMap {
       })
       .catch(error => this.failed(error));
   }
+  /** It runs behind the map, so the map says so and has its Stop. */
+  renderBar(parent: HTMLElement): void {
+    if (!this.sentences.busy) return;
+    renderBackgroundStatus(parent, {
+      title: t("ui.parent_conclusions_bar"),
+      value: "",
+      running: true,
+      onStop: () => this.sentences.stop(),
+      stopLabel: t("ui.map_chat_stop")
+    });
+  }
   private failed(error: unknown): void {
     this.host.plugin().logs.appendLog("error", `Upper card sentences: ${errorMessage(error)}`);
   }
@@ -103,9 +116,12 @@ export class ConcludeMap {
       const same = this.host.captureSession();
       this.wholeRunning = true;
       try {
-        const { written, error } = await this.sentences.run({ model, label: t("ui.command_parent_conclusions") });
+        const { written, error, stopped } = await this.sentences.run({
+          model,
+          label: t("ui.command_parent_conclusions")
+        });
         if (!same()) return;
-        if (written || !error)
+        if (written || !(error || stopped))
           new Notice(written ? t("ui.parent_conclusions_done_0", written) : t("ui.parent_conclusions_none"));
         if (error) throw error;
       } finally {

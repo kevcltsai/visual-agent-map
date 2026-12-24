@@ -8,6 +8,7 @@ const assert = require('node:assert/strict');
 const { load, plain } = require('./support.cjs');
 const { chatHarness, MAP } = require('./support-chat-harness.cjs');
 
+const dom = require('./support-dom.cjs');
 const core = load('core/parent-conclusions.ts');
 const step = load('core/steps/parent-conclusions/step.ts');
 const same = (actual, expected, message) => assert.deepEqual(plain(actual), expected, message);
@@ -317,4 +318,16 @@ test('words typed into a note while the cards before it are written stay', async
   };
   await h.view.conclude.wholeMap(); await h.settled();
   assert.equal(await h.said(typed), 'Typed just now.');
+});
+
+test('while it runs the map has a bar with Stop: pressed, the call ends, nothing more is written and the bar goes', async () => {
+  const bars = h => { const el = dom.element('div'); h.view.backgroundBars.renderBackgroundBars(el); return dom.findAll(el, item => dom.hasCls(item, 'vam-background-statusbar')); };
+  let aborted = false, drawn = 0;
+  const h = await built({ reply: (_prompt, signal) => new Promise((_, reject) => signal.addEventListener('abort', () => { aborted = true; reject(new Error('stopped')); })) });
+  await until(() => h.calls.length === 1);
+  const render = h.view.render.bind(h.view); h.view.render = (...args) => { drawn++; return render(...args); };
+  const [bar] = bars(h); assert.ok(bar);
+  dom.findAll(bar, item => item.tag === 'button')[0].fire('click'); await h.settled();
+  assert.equal(aborted, true); assert.ok(drawn > 0, 'the map is drawn without it'); same(bars(h), []);
+  assert.equal(await h.said('Beans'), TREE[1].summary); same(h.later, []); same(h.logs, []);
 });

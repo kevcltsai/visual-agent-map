@@ -27,7 +27,7 @@ export interface NumberFixHost {
 /** What a fix did, until it is put away or undone. */
 interface Done extends NumberFixDone {
   mapId: string;
-  /** The changed cards it was about: another one means there is something new to tell. */
+  /** The changed cards it was about, and those it changed: another one means there is something new to tell. */
   sources: Set<string>;
   step: Action | null;
 }
@@ -199,7 +199,7 @@ export class NumberFix {
             changed: result.changed,
             kept: [...restore.keys()].filter(id => !notRestored.includes(id)),
             left: this.leftOf(result, notRestored),
-            sources: new Set(rows.map(row => row.id)),
+            sources: new Set([...rows.map(row => row.id), ...result.changed.map(item => item.card)]),
             step
           };
         }

@@ -195,3 +195,13 @@ test('a number that changed twice: a card written in between is behind too, also
   await h.change(h.income, 'Income is 401,000 a month.');
   assert.match(words(h.bar()), /cards that still have the old: 2/);
 });
+
+test('a card that quotes a number the fix itself changed and was left is in the result, not a new line without its undo', async () => {
+  const h = await cafe();
+  await h.change(h.rent, `Rent is 47,000, more than the 26,000 of the beans (see [[${h.beans.path.split('/').pop().replace(/\.md$/, '')}]]).`);
+  await h.change(h.income, NEW);
+  h.reply = follows(h);
+  await h.press('vam-number-fix-new');
+  assert.match(await h.detail(h.beans), /24,000/);
+  assert.match(words(h.bar()), /✓ Cards changed: 2 to change by hand: 1/);
+});

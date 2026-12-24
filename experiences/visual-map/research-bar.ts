@@ -63,7 +63,10 @@ export class ResearchBar {
         const node = this.map?.nodes.find(item => item.id === id);
         if (node) void host.owner().revealPath(node.path);
       },
-      render: () => host.owner().render()
+      render: () => {
+        // The map was closed while the cards were written.
+        if (host.contentEl()?.isConnected !== false) host.owner().render();
+      }
     });
   }
   private get map(): MapDocument | null {

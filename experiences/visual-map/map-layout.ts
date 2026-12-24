@@ -248,7 +248,7 @@ export class MapLayout {
     const room = coveringOnly ? 0 : this.roomUnder(map);
     return cardsOverlapAny(map.nodes, grown, this.cardHeightOf, this.cardWidthOf, room);
   }
-  /** True when a card stands exactly the layout's space below where `id` would end at height `bare`, and `height` reaches over it. */
+  /** True when a card stands exactly the layout's space below where `id` would end at height `bare`, and `height` reaches over it. Heights are read as whole px, so the picture and the card can be 1 px apart. */
   placedUnder(map: MapDocument, id: string, bare: number, height: number): boolean {
     const nodes = visibleNodes(map.nodes);
     const card = nodes.find(node => node.id === id);
@@ -262,12 +262,12 @@ export class MapLayout {
         other.x < card.x + width(card.id) &&
         card.x < other.x + width(other.id) &&
         down < height &&
-        [gap, column - CARD_WIDTH].some(space => Math.abs(down - bare - space) < 1)
+        [gap, column - CARD_WIDTH].some(space => Math.abs(down - bare - space) < 2)
       );
     });
   }
-  /** Pushes apart what the cards `moving` (grown or just unfolded, at their stored places) cover, with the siblings after it; every other card keeps its x and y. */
-  pushFrom(map: MapDocument, moving: ReadonlySet<string>, room = 0): void {
+  /** Pushes apart what the cards `moving` (grown or just unfolded, at their stored places) cover, with the siblings after it (`spare`: only those without room for the push); every other card keeps its x and y. */
+  pushFrom(map: MapDocument, moving: ReadonlySet<string>, room = 0, spare = false): void {
     const items = map.canvasItems ?? [];
     const hints = pushHintsFor(map, this.mapCanvas.cardEls, this.mapCanvas.summaryEls);
     const fixed = ringTreeIds(map.nodes, items);
@@ -278,7 +278,8 @@ export class MapLayout {
       decorations: hints.decorations ?? [],
       layout: { direction: layoutOf(map).direction, gap: resolveLayout(layoutOf(map)).gap },
       settleMoving: true,
-      room
+      room,
+      spare
     });
     this.take(map, { nodes, items }, fixed);
   }
@@ -469,7 +470,7 @@ export class MapLayout {
       // Where cards are placed locally, only what a grown card covers or crowds (and the siblings after it) is pushed.
       // Opening a map moves only what is really covered (and gives that the usual space): a card that merely stands closer than the layout
       // would put it is where the user left it, and one push for each of those adds up down a column.
-      if (this.placesLocally(map)) this.pushFrom(map, plain, opening ? 0 : this.roomUnder(map));
+      if (this.placesLocally(map)) this.pushFrom(map, plain, opening ? 0 : this.roomUnder(map), opening);
       // A card that still covers another (a card under its own parent, a push that found no sibling to move) falls back to the whole layout.
       if (!this.placesLocally(map) || (!opening && this.crowded(map, plain, true))) this.arrangeAll(map);
       return true;

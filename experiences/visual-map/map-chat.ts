@@ -2075,7 +2075,8 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     // A question of the same reply still waiting for an answer (a topic type, which map to open) keeps its place.
     if (message.choices && !message.choices.picked) return;
     const choices = upgradeChoices(upgrades, host, again => {
-      if (this.messages.at(-1) !== message) return;
+      // Its row is built anew: a press only greys the buttons of the row that is there.
+      if (this.messages.at(-1) !== message || !this.rows.delete(message)) return;
       again.picked = false;
       this.renderLog();
     });
@@ -2083,7 +2084,6 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     this.retireChoices();
     message.choices = choices;
   }
-
   private onKey(event: KeyboardEvent): void {
     if (event.key === "Escape" && !event.isComposing && !this.composing) {
       // A "Complete my prompt" request in work: Escape cancels it, and only it.

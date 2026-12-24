@@ -53,7 +53,7 @@ import { allowedUrl } from "../../core/argument-map/source-proof";
 import { sourceQuotesWanted } from "../../core/steps/task/prompt-policy";
 import { webUrlKey } from "../../core/web-sources";
 import type { AiNoteWriter, GuardedNoteStore } from "./ai-note-write";
-import { followUpWrite, proofReason, stopWindow, FollowUpProgressIds } from "./research-guard";
+import { followUpWrite, proofReason, stopWindow, writeSkipped, FollowUpProgressIds } from "./research-guard";
 import {
   backedBy,
   CITED_MAX,
@@ -231,7 +231,7 @@ export class ResearchProof {
         written: input.onWritten
       })
     );
-    return answer === "gone" || answer === "stopped" ? "failed" : answer;
+    return answer === "written" || answer === "edited" || answer === "locked" ? answer : "failed";
   }
 
   /**
@@ -811,7 +811,7 @@ export class ResearchProof {
       if (wrote.answer !== "written") {
         // A quote that could not be written is no skipped proofread: the note simply has none. A statement that was to go still stands.
         if (applied || outcome.claimsRemoved)
-          outcome.skipped = { phase, reason: wrote.answer === "stopped" ? why(undefined) : wrote.answer };
+          outcome.skipped = { phase, reason: writeSkipped(wrote.answer, () => why(undefined)) };
         if (outcome.openNumbers !== undefined) outcome.openNumbers += removed.length;
         return outcome;
       }

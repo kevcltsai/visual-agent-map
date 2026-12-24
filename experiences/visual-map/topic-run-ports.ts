@@ -69,7 +69,7 @@ export interface RunRepository {
     }
   ): Promise<void>;
   /** The guarded write (Repository.updateNoteGuarded); the real repository checks at the vault write boundary. */
-  updateNoteGuarded?(
+  updateNoteGuarded(
     path: string,
     patch: NotePatch,
     options?: {

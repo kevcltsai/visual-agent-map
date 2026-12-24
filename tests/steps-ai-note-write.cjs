@@ -123,9 +123,105 @@ test('several reasons at once: a stop is told first, then a lock, then a change'
   assert.equal(aiWriteRefusal({ owned: true, version: changed }), 'edited');
   assert.equal(aiWriteRefusal({ owned: true, identity: changed }), 'edited');
   assert.equal(aiWriteRefusal({ owned: true }), undefined);
+  // A run that writes a whole research says a stop last (its card is told what else kept it from being written).
+  assert.equal(aiWriteRefusal({ owned: false, aiLocked: true, version: changed }, true), 'locked');
+  assert.equal(aiWriteRefusal({ owned: false, version: changed }, true), 'edited');
+  assert.equal(aiWriteRefusal({ owned: false }, true), 'stopped');
+});
+
+// ---- a whole new text: the three write-back ways ----------------------------------------------------------------------------------
+const { standardTemplate } = load('ai/detail-templates.ts', { obsidian });
+async function rewriting(mode, over = {}) {
+  const s = await setup();
+  const started = s.raw();
+  s.backups = [];
+  s.hooks = {
+    readRaw: async () => { s.order.push('read'); return s.raw(); },
+    backupNote: async (path, content) => { s.order.push('backup'); s.backups.push(content); return { ok: true, path: 'Backups/Cost.md' }; }
+  };
+  s.controller = new AbortController();
+  s.stopNow = () => { s.stopped = true; s.controller.abort(); };
+  const base = s.job;
+  s.job = (extra = {}) => ({
+    ...base(), mode, signal: s.controller.signal, hooks: s.hooks, unsure: null, stopToldLast: true, inQueue: true,
+    raw: mode === 'fresh' ? { original: 'the file before the run', started } : null,
+    text: () => ({ aiDetail: '### Core Insights\n\nRent is 15.', summary: 'New.', template: standardTemplate('en'), language: 'en' }),
+    content: (_now, composed) => { s.order.push('content'); return { patch: { detail: composed.detail, aiDetail: 'rewrite' } }; },
+    ...over, ...extra
+  });
+  // `untouched` tries the rewrite.
+  s.writer.write = job => s.writer.rewrite(job);
+  return s;
+}
+
+test('fresh: the file from before the run is backed up, then read again, then written; the queue is the caller\'s', async () => {
+  const s = await rewriting('fresh');
+  const out = await s.writer.rewrite(s.job());
+  assert.equal(out.answer, 'written');
+  assert.deepEqual(s.backups, ['the file before the run']);
+  assert.deepEqual(s.order, ['read', 'backup', 'read', 'content', 'step', 'clear']);
+  assert.match(s.raw(), /Rent is 15/);
+});
+
+test('backup_failed: without a backup the old text stays, and the user is told in words', async () => {
+  const s = await rewriting('fresh');
+  const failing = { ...s.hooks, backupNote: async () => ({ ok: false }) };
+  assert.ok((await s.untouched({ hooks: failing }, 'backup_failed')).message);
+  await s.untouched({ hooks: {} }, 'backup_failed');
+  await s.untouched({ raw: null }, 'backup_failed');
+  assert.equal(s.backups.length, 0);
+});
+
+test('backup_failed: a summary nobody knows the writer of is only replaced after its file was copied', async () => {
+  const s = await rewriting('merge');
+  await s.untouched({ unsure: 'the file', hooks: { ...s.hooks, backupNote: async () => ({ ok: false }) } }, 'backup_failed');
+  await s.untouched({ unsure: 'the file', hooks: { ...s.hooks, backupNote: async () => { throw new Error('disk full'); } } }, 'backup_failed');
+  assert.equal((await s.writer.rewrite(s.job({ unsure: 'the file' }))).answer, 'written');
+  assert.deepEqual(s.backups, ['the file']);
+});
+
+test('fresh, edited: a file changed in any byte since the run marked it is neither backed up nor replaced', async () => {
+  const s = await rewriting('fresh');
+  s.contents.set(s.note, `${s.raw()}\nan extra line outside every section\n`);
+  await s.untouched({}, 'edited');
+  assert.equal(s.backups.length, 0);
+});
+
+test('fresh: a file changed while it was being backed up is not replaced', async () => {
+  const s = await rewriting('fresh');
+  const { backupNote } = s.hooks;
+  s.hooks.backupNote = async (...args) => { s.contents.set(s.note, `${s.raw()}\ntyped meanwhile\n`); return backupNote(...args); };
+  assert.notEqual((await s.writer.rewrite(s.job())).answer, 'written');
+  assert.match(s.raw(), /typed meanwhile/);
+  assert.doesNotMatch(s.raw(), /Rent is 15/);
+});
+
+test('a card locked, changed or stopped before a whole rewrite is not backed up either', async () => {
+  const s = await rewriting('fresh');
+  s.stopNow();
+  await s.untouched({}, 'stopped');
+  s.contents.set(s.note, s.raw().replace('---\n', '---\nai-locked: true\n'));
+  await s.untouched({}, 'locked');
+  assert.deepEqual([s.backups.length, s.order.includes('read')], [0, false]);
+});
+
+test('refused: an insert on top with nothing in it, and a finished text the caller\'s own check turns down', async () => {
+  const s = await rewriting('top');
+  assert.ok((await s.untouched({ compose: () => ({ ok: false, reason: 'nothing_added' }) }, 'refused')).message);
+  const merge = await rewriting('merge');
+  const out = await merge.untouched({ finalize: () => null }, 'refused');
+  assert.equal(out.late, true);
+  assert.equal((await merge.untouched({ allows: () => false }, 'edited')).late, true);
+});
+
+test('a write whose caller has nothing to write after all leaves the file, and one that says so keeps the other histories', async () => {
+  const s = await setup();
+  await s.untouched({ content: () => undefined }, 'refused');
+  assert.equal((await s.writer.write(s.job({ keepsOtherHistories: true }))).answer, 'written');
+  assert.deepEqual(s.cleared, []);
 });
 
 test('the module stands below the features: no obsidian, no view, no feature', () => {
   const source = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/ai-note-write.ts'), 'utf8');
-  assert.deepEqual([...source.matchAll(/^import (?!type).* from ["']([^"']+)["']/gm)].map(match => match[1]), ['../../core/ai-write-gate']);
+  assert.deepEqual([...source.matchAll(/^import (?!type).* from ["']([^"']+)["']/gm)].map(match => match[1]), ['../../core/ai-write-gate', '../../ai/note-writeback', '../../i18n']);
 });

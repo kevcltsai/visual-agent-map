@@ -141,7 +141,8 @@ function runs(answer, ask) {
   const store = new Map([['A.md', fakeNote()]]);
   const repo = {
     readNote: async p => ({ ...store.get(p) }),
-    updateNote: async (p, patch) => { Object.assign(store.get(p), patch); }
+    updateNote: async (p, patch) => { Object.assign(store.get(p), patch); },
+    updateNoteGuarded: async (p, patch, opt) => { if (opt?.authorize && !opt.authorize()) return 'discarded'; await repo.updateNote(p, patch); return 'written'; }
   };
   const run = new TopicRuns({
     running: () => new Set(), activeTasks: () => new Map(), repository: () => repo,

@@ -244,7 +244,7 @@ const ENTRY_END_ALLOWED = [
 ];
 const EXCHANGE_WRITE_ALLOWED = [
   { file: 'core/ai-task-service.ts', count: 5, reason: 'AttemptSetup failed marking and the observed main call' },
-  { file: 'experiences/visual-map/topic-run.ts', count: 6, reason: 'research run: failed (a draft dropped because an upstream card was not saved with the settled figures), failed, failed, failed (write-back refused), failed (pipeline guarded write discarded) and completed marks of its own exchange' }
+  { file: 'experiences/visual-map/topic-run.ts', count: 4, reason: 'research run: failed (a draft dropped because an upstream card was not saved with the settled figures), failed (nothing written, whatever the reason), failed (the write threw) and completed marks of its own exchange' }
 ];
 const ACTIVE_TASKS_SET_ALLOWED = [
   { file: 'core/ai-calls.ts', count: 1, reason: 'the per-call registration' },

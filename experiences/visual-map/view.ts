@@ -4347,7 +4347,6 @@ export class VisualAgentMapView extends ItemView {
       session: () => this.session,
       mapCanvas: () => this.mapCanvas,
       mapLayout: () => this.mapLayout,
-      textNodes: () => this.textNodes,
       relationLines: () => this.relationLines,
       knowledgeRefLayer: () => this.knowledgeRefLayer,
       cardMarks: () => this.cardMarks,

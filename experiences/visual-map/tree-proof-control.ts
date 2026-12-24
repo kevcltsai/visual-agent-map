@@ -528,7 +528,9 @@ export class TreeProofControl {
       try {
         const now = await repo.readNote(node.path, map);
         if (this.cardRuns.holds(node, "write") || !(await backup(id))) throw new Error("not restored");
-        await noteUndoStep({ repo, path: node.path, before: was, after: now, label: "" }).undo();
+        // The old text was last seen while the research that changed it was on: only the text goes back, not "running".
+        const before = { ...was, status: now.status };
+        await noteUndoStep({ repo, path: node.path, before, after: now, label: "" }).undo();
         const after = await repo.readNote(node.path, map);
         record(id, node.path, now, after);
         if (live()) this.session.notes.set(id, after);

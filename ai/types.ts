@@ -227,8 +227,8 @@ export interface WebSearchEvent {
 }
 /** What a research did with one sentence of the summary the card had (core/conclusion-base.ts). */
 export interface SummaryChange {
-  /** "unfound": kept, but nothing found speaks for or against it. "unexplained": gone, and the reply does not say why. */
-  kind: "changed" | "removed" | "unfound" | "unexplained";
+  /** "unfound": kept, but nothing found speaks for or against it. "unexplained": gone, and the reply does not say why. "cut": copied by the reply, but there was no room. "detail": an example of the Detail, given up with a reason. */
+  kind: "changed" | "removed" | "unfound" | "unexplained" | "cut" | "detail";
   was: string;
   now?: string;
   why?: string;

@@ -100,6 +100,8 @@ import BaseRuleZH from "./base-rule.zh.md";
 import BaseRuleEN from "./base-rule.en.md";
 import BaseUnfoundZH from "./base-unfound.zh.md";
 import BaseUnfoundEN from "./base-unfound.en.md";
+import BaseDetailZH from "./base-detail.zh.md";
+import BaseDetailEN from "./base-detail.en.md";
 import BaseExamplesZH from "./base-examples.zh.md";
 import BaseExamplesEN from "./base-examples.en.md";
 import LabelBaseZH from "./label-base.zh.md";
@@ -272,6 +274,7 @@ export const DETAIL_SUMMARY_RULE: FragmentPair = pair(DetailSummaryRuleZH, Detai
 /** The new conclusion starts from the one the card has (see core/conclusion-base.ts); BASE_EXAMPLES is a template. */
 export const BASE_RULE: FragmentPair = pair(BaseRuleZH, BaseRuleEN);
 export const BASE_UNFOUND: FragmentPair = pair(BaseUnfoundZH, BaseUnfoundEN);
+export const BASE_DETAIL: FragmentPair = pair(BaseDetailZH, BaseDetailEN);
 export const BASE_EXAMPLES: FragmentPair = { zh: BaseExamplesZH.trim(), en: BaseExamplesEN.trim() };
 export const LABEL_BASE: FragmentPair = pair(LabelBaseZH, LabelBaseEN);
 export const PLAN_BRIEF_RULES: FragmentPair = pair(PlanBriefRulesZH, PlanBriefRulesEN);

@@ -71,7 +71,7 @@ export function pictureSlotsWanted(context: TaskContext): boolean {
  */
 export function summaryBase(context: TaskContext): ConclusionBase | undefined {
   return ["task", "synthesize"].includes(context.mode ?? "task") && wantsNotePreview(context)
-    ? conclusionBase(context.summary ?? "")
+    ? conclusionBase(context.summary ?? "", (context.updateMode ?? "merge") === "merge" ? context.detail : "")
     : undefined;
 }
 /** Only a run with web material can say that it found nothing about a sentence. */

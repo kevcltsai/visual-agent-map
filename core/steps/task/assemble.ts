@@ -90,6 +90,7 @@ import {
   DETAIL_SUMMARY_RULE,
   BASE_RULE,
   BASE_UNFOUND,
+  BASE_DETAIL,
   BASE_EXAMPLES,
   LABEL_BASE,
   PLAN_BRIEF_RULES,
@@ -463,6 +464,7 @@ function baseRule(base: ConclusionBase, unfound: boolean, language: ContentLangu
   return [
     inLanguage(BASE_RULE, language),
     ...(unfound ? [inLanguage(BASE_UNFOUND, language)] : []),
+    ...(base.detail ? [inLanguage(BASE_DETAIL, language)] : []),
     ...(numbers ? [renderTemplate(inLanguage(BASE_EXAMPLES, language), { numbers })] : [])
   ].join(chinese ? "" : " ");
 }

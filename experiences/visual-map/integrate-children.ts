@@ -9,7 +9,7 @@ import {
   snapshotRaw
 } from "./research-write";
 import type { RunProgressHandle, RunRepository, TopicRunPorts } from "./topic-run-ports";
-import { changeLog } from "../../core/conclusion-base";
+import { changeLog, settledTexts } from "../../core/conclusion-base";
 import { isPureAiDetail, SUMMARY_MANUAL, summaryOwner } from "../../core/detail-ai-hash";
 import { dropPlaceholderPictures } from "../../core/placeholder-pictures";
 import { noteIdentity } from "./research-guard";
@@ -162,8 +162,9 @@ export class IntegrateChildren {
           // Read from the note before the run: its status says more than "running".
           const owner = summaryOwner(note);
           const own = owner === "user";
-          // The log speaks of the AI's conclusion: a draft the user edited says nothing of it.
-          const changes = own || summary !== result.summary ? "" : changeLog(result.summaryChanges, noteLanguage);
+          // A draft the user edited is theirs: nothing the reply says of its own text holds for it.
+          const said = summary === result.summary && draft === result.detail ? result.summaryChanges : undefined;
+          const changes = changeLog(said, noteLanguage, own);
           let written: string;
           let issues: AiResult["formatIssues"];
           let record: WritebackRecord | undefined;
@@ -212,7 +213,8 @@ export class IntegrateChildren {
                     newDetail: canonicalOnly,
                     template: detailTemplate,
                     language: noteLanguage,
-                    planned: !!context.planBrief
+                    planned: !!context.planBrief,
+                    settled: settledTexts(said, own)
                   });
                 // Links the parent's earlier research had and the rewrite dropped are kept (no AI call; part of the saved detail).
                 // A note whose section list stays (no sources section) has nowhere to carry them: nothing is carried.

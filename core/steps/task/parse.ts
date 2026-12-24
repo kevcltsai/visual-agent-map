@@ -7,7 +7,7 @@ import {
   type ConclusionBase,
   type ReplyRows
 } from "../../conclusion-base";
-import { withExamples, withLostExamples } from "../../summary-examples";
+import { pointsWithLostExamples, withExamples, withLostExamples } from "../../summary-examples";
 import { DEEP_SUMMARY_MAX_RANGE } from "../../repository-settings";
 import { neutralizeUnsafeMermaid } from "../../../ai/mermaid-safety";
 import { parsePictureSlots } from "../../picture-slots";
@@ -149,24 +149,17 @@ const PARAGRAPH_MAX = DEEP_SUMMARY_MAX_RANGE.max;
 function summaryText(reply: string, deep?: string, held = deep ?? ""): string {
   const points = deepSummaryOf(reply);
   if (deep === undefined) return truncateSummary(points?.lead ?? reply);
-  if (deepSummaryOf(deep))
-    return points
-      ? withLostExamples(
-          held,
-          composeDeepSummary(
-            truncateSummary(points.lead),
-            points.points.slice(0, DEEP_SUMMARY_MAX_POINTS).map(line => truncateSummary(line))
-          )
-        )
-      : deep;
+  if (deepSummaryOf(deep)) {
+    if (!points) return deep;
+    const lines = points.points.map(line => truncateSummary(line));
+    const kept = pointsWithLostExamples(held, truncateSummary(points.lead), lines, DEEP_SUMMARY_MAX_POINTS);
+    return composeDeepSummary(kept.lead, kept.points);
+  }
   const paragraph = reply.trim().replace(/\s*\n\s*(?:[-*]\s+)?/g, " ");
   const width = summaryWidth(deep);
   return summaryWidth(paragraph) <= Math.max(SUMMARY_LIMIT, width * KEPT_SHARE)
     ? deep
-    : withLostExamples(
-        held,
-        truncateSummary(paragraph, Math.max(width, Math.min(width * PARAGRAPH_GROWTH, PARAGRAPH_MAX)))
-      );
+    : withLostExamples(held, paragraph, Math.max(width, Math.min(width * PARAGRAPH_GROWTH, PARAGRAPH_MAX)));
 }
 
 /** The text without the Mermaid charts that `before` does not have. */
@@ -269,13 +262,13 @@ export function parseAiResult(
   const quotes = parseSourceQuotes(parsed.sourceQuotes);
   const claims = parseClaims(parsed.claims);
   const detail = briefOf === undefined ? parsed.detail.trim() : withoutNewCharts(parsed.detail.trim(), briefOf);
-  const rows: ReplyRows = base ? replyRows(parsed.changes, base) : new Map();
+  const rows: ReplyRows = base ? replyRows(parsed.changes, base) : { statements: new Map(), detail: [] };
   const summary = wikimediaThumbnails(
     base?.examples
-      ? withExamples(deepSummaryOf(parsed.summary)?.lead ?? parsed.summary, keptExamples(base, rows))
+      ? withExamples(deepSummaryOf(parsed.summary)?.lead ?? parsed.summary, [...keptExamples(base, rows).values()])
       : summaryText(parsed.summary, deepSummary, base && heldText(base, rows))
   );
-  const changes = base ? summaryChanges(base, rows, summary) : [];
+  const changes = base ? summaryChanges(base, rows, { now: summary, reply: parsed.summary, detail }) : [];
   const result: AiResult = {
     summary,
     ...(changes.length ? { summaryChanges: changes } : {}),

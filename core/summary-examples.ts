@@ -64,26 +64,38 @@ export function conclusionParts(summary: string): { conclusion: string; examples
   return short ? { conclusion, examples } : undefined;
 }
 
-/** The words of a text alone, to tell a copy from another text. */
+/**
+ * The words of a text alone, to tell a copy from another text. What makes a figure another one counts as a word: the sign, the
+ * percent sign, and the mark between two digits (1.5 and 15), but not the comma of 1,500.
+ */
 export const sameWords = (text: string): string =>
   text
     .normalize("NFKC")
-    .replace(/[\p{P}\s]/gu, "")
+    .replace(/(?<=\d),(?=\d{3})/g, "")
+    .replace(/−(?=\d)/g, "-")
+    .replace(/((?<=\d)%|-(?=\d)|(?<=\d)\p{P}(?=\d))|[\p{P}\s]/gu, (_all, figure?: string) => figure ?? "")
     .toLowerCase();
 
 /** Another example in the place of `old`, as it is stored: it still names itself one, so the next research sees it. */
-export function changedExample(old: string, reply: string): string | undefined {
+export function changedExample(old: string, reply: string, limit: number): string | undefined {
   const text = reply.replace(/\s+/g, " ").trim();
   if (!sameWords(text.replace(STARTS_WITH_MARKER, ""))) return undefined;
   const marker = STARTS_WITH_MARKER.exec(old)?.[0] ?? "";
   const marked = STARTS_WITH_MARKER.test(text) ? text : `${marker}${WIDE.test(marker) ? "" : " "}${text}`;
-  return closed(truncateSummary(marked, Math.max(SUMMARY_LIMIT, summaryWidth(old))));
+  return closed(truncateSummary(marked, limit));
 }
 
-/** The reply's conclusion with the examples behind it. An example the reply wrote into the conclusion all the same is not said twice. */
+/**
+ * The reply's conclusion with the examples behind it. An example the reply wrote into the conclusion all the same is not said twice;
+ * a new one stays while the examples together are no longer than a summary.
+ */
 export function withExamples(reply: string, examples: readonly string[]): string {
-  const { conclusion } = split(reply.trim());
-  return joined([closed(truncateSummary(conclusion || reply)), ...examples]);
+  const own = split(reply.trim());
+  const all = [...examples];
+  for (const example of own.examples)
+    if (lostExamples(example, all.join("\n")).length && summaryWidth([...all, example].join("")) <= SUMMARY_LIMIT)
+      all.push(example);
+  return joined([closed(truncateSummary(own.conclusion || (all.length ? "" : reply))), ...all]);
 }
 
 /** Pairs of characters of a script without spaces, whole words of any other: what two wordings of one example share. */
@@ -104,9 +116,12 @@ const sentences = (text: string): string[] =>
 /** How much of an example must stand in one or two sentences beside each other for it to be the same example in other words. */
 const SAME_EXAMPLE = 0.5;
 
+/** Every example in a text, sentence by sentence. */
+export const examplesIn = (text: string): string[] => sentences(text).flatMap(sentence => split(sentence).examples);
+
 /** The example sentences of `before` that `now` no longer has, not even in other words. */
 export function lostExamples(before: string, now: string): string[] {
-  const had = sentences(before).flatMap(sentence => split(sentence).examples);
+  const had = examplesIn(before);
   if (!had.length) return [];
   const parts = sentences(now).map(grams);
   const places = parts.map((part, index) => new Set([...part, ...(parts[index + 1] ?? [])]));
@@ -118,11 +133,39 @@ export function lostExamples(before: string, now: string): string[] {
   });
 }
 
-/** A 詳細摘要 written anew, with the examples it lost put back at its end (a list gets a line for each). */
-export function withLostExamples(before: string, now: string): string {
-  const lost = lostExamples(before, now);
-  if (!lost.length) return now;
-  return sentenceWithList(now)
-    ? `${now}\n${lost.map(example => `- ${example}`).join("\n")}`
-    : joined([closed(now), ...lost]);
+/** The words `example` and `other` share are enough for them to be one example. */
+export const sameExample = (example: string, other: string): boolean => !lostExamples(example, other).length;
+
+/**
+ * A 詳細摘要 written anew, with the examples it lost put back at its end, within `limit`: the new text makes room for them, but they
+ * take no more than half of it. What does not fit stays out.
+ */
+export function withLostExamples(before: string, now: string, limit: number): string {
+  let text = truncateSummary(now, limit);
+  let back: string[] = [];
+  // Cutting the text can lose another example, which then needs room too.
+  for (let round = 0; round < 4; round++) {
+    const next: string[] = [];
+    for (const example of lostExamples(before, text))
+      if (summaryWidth([...next, example].join("")) <= limit / 2) next.push(example);
+    if (next.every(example => back.includes(example))) break;
+    back = [...new Set([...back, ...next])].filter(example => next.includes(example) || !sameExample(example, text));
+    text = truncateSummary(now, limit - summaryWidth(back.join("")) - 1);
+  }
+  return back.length ? joined([closed(text), ...back]) : text;
+}
+
+/** The same for the points of a list, of which there are at most `max`. */
+export function pointsWithLostExamples(
+  before: string,
+  lead: string,
+  points: readonly string[],
+  max: number
+): { lead: string; points: string[] } {
+  for (let own = Math.min(points.length, max); ; own--) {
+    const kept = points.slice(0, own);
+    const lost = lostExamples(before, [lead, ...kept].join("\n")).map(example => truncateSummary(example));
+    if (own + lost.length <= max || own <= Math.ceil(max / 2))
+      return { lead, points: [...kept, ...lost].slice(0, max) };
+  }
 }

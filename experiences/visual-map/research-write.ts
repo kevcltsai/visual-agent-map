@@ -1,3 +1,4 @@
+import { settledTexts } from "../../core/conclusion-base";
 import { t, type ContentLanguage, type NoteLanguage } from "../../i18n";
 import type { AiResult, ReasoningLevel, TaskContext } from "../../ai/types";
 import { standardTemplate, type DetailTemplate } from "../../ai/detail-templates";
@@ -174,6 +175,8 @@ export function keepOldContent(input: {
   oldDetail: string;
   newDetail: string;
   superseded: readonly string[];
+  /** The conclusion is the user's: what the AI says of it settles nothing. */
+  own: boolean;
   result: AiResult;
   context: TaskContext;
   language: NoteLanguage;
@@ -181,7 +184,8 @@ export function keepOldContent(input: {
   restored: (count: number) => void;
 }): string {
   const { context, language } = input;
-  const oldDetail = withoutSentences(input.oldDetail, input.superseded);
+  const settled = settledTexts(input.result.summaryChanges, input.own);
+  const oldDetail = withoutSentences(input.oldDetail, [...input.superseded, ...settled]);
   const template = context.detailTemplate ?? standardTemplate(language);
   let detail = input.newDetail;
   if (context.aiSections === "follow" || context.aiSections === "general") {
@@ -197,5 +201,12 @@ export function keepOldContent(input: {
     detail = kept.detail;
     if (kept.restored > 0) input.restored(kept.restored);
   }
-  return keepDroppedExamples({ oldDetail, newDetail: detail, template, language, planned: !!context.planBrief });
+  return keepDroppedExamples({
+    oldDetail,
+    newDetail: detail,
+    template,
+    language,
+    planned: !!context.planBrief,
+    settled
+  });
 }

@@ -1036,6 +1036,9 @@ export class TopicRuns {
     // top gets the raw reply (new findings only); merge and fresh get the canonical Detail.
     // Images: "top" keeps the old Detail, so its images count as seen; a full rewrite replaces it, so only repeats
     // inside the new Detail are dropped.
+    // A summary the user wrote stays; the preview then says what was found. Read from the note before the run: its status says more than "running".
+    const owner = options.pipeline ? "ai" : summaryOwner(note);
+    const own = owner === "user";
     const aiDetail = intakeAiMarkdown(result.detail, {
       kind: "task-detail",
       seenImages: mode === "top" ? imageKeysIn(latest.detail) : undefined,
@@ -1048,6 +1051,7 @@ export class TopicRuns {
               oldDetail: latest.detail,
               newDetail: composed,
               superseded: options.superseded ?? [],
+              own,
               result,
               context,
               language: writeLanguage,
@@ -1057,9 +1061,6 @@ export class TopicRuns {
           : composed;
       }
     });
-    // A summary the user wrote stays; the preview then says what was found. Read from the note before the run: its status says more than "running".
-    const owner = options.pipeline ? "ai" : summaryOwner(note);
-    const own = owner === "user";
     const composed = await composeWrite({
       compose: this.ports.composeWriteback,
       mode,
@@ -1068,7 +1069,7 @@ export class TopicRuns {
       aiDetail,
       planned: !!writeContext.planBrief,
       summary: result.summary,
-      changes: own || options.pipeline ? "" : changeLog(result.summaryChanges, writeLanguage),
+      changes: options.pipeline ? "" : changeLog(result.summaryChanges, writeLanguage, own),
       template: writeContext.detailTemplate ?? standardTemplate(writeLanguage),
       language: writeLanguage,
       signal: controller.signal,

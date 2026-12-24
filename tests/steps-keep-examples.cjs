@@ -20,7 +20,7 @@ const result = (reply, over) => {
 const read = (reply, over) => result(reply, over).summary;
 /** What the update log says became of the old conclusion. */
 const logged = (reply, over) => load('core/conclusion-base.ts', { obsidian }).changeLog(result(reply, over).summaryChanges, 'zh-TW');
-const UNEXPLAINED = `結論原本寫「${CLAIM.slice(0, -1)}」，這次改寫了，AI 沒有說明原因`;
+const UNEXPLAINED = `結論原本寫「${CLAIM.slice(0, -1)}」，這次沒有留下，AI 沒有說明原因`;
 
 /** Root with two Kids that all have an example in the conclusion and one in the AI's text; the model forgets both. */
 async function forgetful(knowledge = true) {
@@ -37,6 +37,48 @@ async function forgetful(knowledge = true) {
   await h.view.mapWrite.hydrate();
   return h;
 }
+test('an example the AI calls wrong is not put back into the text of the card, one it only forgets is', async () => {
+  const bad = '例如研究證明每個人都要用紅字。', only = '例如老花眼的人一定要用斜體。';
+  const { createTaskStep } = load('core/steps/task/step.ts', { obsidian });
+  const run = async (changes, over = {}) => {
+    const h = await fast({ make: raHarness, knowledge: true, children: 2, language: 'zh-TW', ask: entry => createTaskStep('task.run', {}).parse(JSON.stringify({ summary: '大字卡有用。', detail: '### 核心結論\n\nNEW-黑字最好讀。', suggestions: [], changes }), { context: entry.context, language: 'zh-TW', providerLabel: 'x' }) });
+    Object.assign(h.host.settings, { cliModel: 'claude:opus', planThenSearch: false });
+    h.host.currentModelChoice = () => ({ model: 'claude:opus', reasoning: 'low' });
+    h.host.logs = { appendLog: () => {} };
+    h.view.mapWrite.hydrate = async () => { for (const node of h.view.map.nodes) h.view.notes.set(node.id, await h.repo.readNote(node.path, h.view.map)); };
+    await h.repo.updateNote(h.kids[0].path, { summary: `大字卡有用。${bad}`, detail: `### 核心結論\n\n大字卡有用。${bad}${only}`, aiDetail: 'rewrite', ...over });
+    await h.view.mapWrite.hydrate();
+    for (let round = 0; round < 2; round++) { await h.view.treeProof.levels.card(h.kids[0].id); await settled(); }
+    const note = await h.note(h.kids[0]);
+    assert.match(note.detail, /NEW-/);
+    const [text, log] = note.detail.split(/### 更新紀錄/);
+    return { summary: note.summary, text, log };
+  };
+  const conclusion = { n: 2, what: 'removed', text: '', why: '查到的是黑字最好讀。' }, inText = { n: 0, what: 'removed', text: only, why: '斜體更難讀。' };
+  const one = await run([conclusion]);
+  assert.equal(one.summary, '大字卡有用。');
+  assert.ok(!one.text.includes(bad) && one.text.includes(only), one.text);
+  assert.equal(one.log.split(`結論拿掉「${bad.slice(0, -1)}」：查到的是黑字最好讀`).length, 2, one.log);
+  const both = await run([conclusion, inText]);
+  assert.ok(!both.text.includes(bad) && !both.text.includes(only), both.text);
+  assert.equal(both.log.split(`內文不再寫「${only.slice(0, -1)}」：斜體更難讀`).length, 2, both.log);
+  const none = await run([{ ...conclusion, why: '' }, { ...inText, why: '' }]);
+  assert.ok(none.text.includes(bad) && none.text.includes(only) && !none.log.includes('內文不再寫'));
+  const mine = await run([conclusion, inText], { summaryTextHash: 'manual' });
+  assert.ok(mine.summary.endsWith(bad) && mine.text.includes(bad) && !mine.text.includes(only) && !mine.log.includes('結論拿掉'), 'what the AI says of a conclusion that stays settles nothing');
+});
+
+test('no form of a summary grows with every research, whatever the AI does with its examples', () => {
+  const body = '人照著腦中的想像操作東西。想像錯了，做法就會錯。所以教人之前，要先問出他怎麼想，再示範正確的做法，最後請他自己做一次，看想像有沒有跟著改變。一次只改一個想像，改太多會記不住。';
+  const topics = ['煮飯忘了關火要設鬧鐘', '搭車坐過站先記前一站', '買菜漏掉雞蛋就寫清單', '長輩誤刪照片先開回收區', '孩子怕游泳從吹泡泡開始', '新人寄錯信先存草稿', '開會離題請人看時間', '種花爛根改用淺盆', '跑步膝痛先縮短步伐', '學琴手痠先放慢節拍', '拍照模糊要扶住手肘', '修車漏油先查墊片'];
+  const width = text => Array.from(text).length;
+  const over = (start, reply, rounds = 36) => { let summary = start; const seen = []; for (let i = 0; i < rounds; i++) { summary = read(reply(summary, `例如${topics[i % 12]}${'甲乙丙'[Math.floor(i / 12)]}。`), { summary }); seen.push(summary); } return seen; };
+  for (const summary of over(body + EXAMPLE, (was, example) => ({ summary: example + was }))) assert.ok(width(summary) <= 250, `new example in front: ${width(summary)}`);
+  for (const summary of over(body + EXAMPLE, (was, example) => ({ summary: body + example }))) assert.ok(width(summary) <= 250, `last example swapped: ${width(summary)}`);
+  for (const summary of over('主句。\n\n- 一\n- 二\n- 三', (was, example) => ({ summary: `主句。\n\n- 一\n- 二\n- ${example}` }))) { const points = summary.split('\n').filter(line => line.startsWith('- ')).length; assert.ok(points >= 3 && points <= 5, summary); }
+  for (const summary of over('先做甲。例如乙。', (was, example) => ({ summary: `先做甲。${example}`, changes: [{ n: 2, what: 'changed', text: example.repeat(4), why: 'w' }] }))) assert.ok(width(summary) <= 165, `${width(summary)}: ${summary}`);
+});
+
 const RUNS = {
   'quick research of one card': [h => h.view.treeProof.levels.card(h.kids[0].id), h => [h.kids[0]]],
   'quick research of all cards': [h => h.view.treeProof.levels.start('preview'), h => [h.root, ...h.kids]],
@@ -118,7 +160,18 @@ test('a detailed summary keeps an example it lost, and one said in other words i
 test('the update log says what became of each old sentence, and only what is true of the stored text', () => {
   const row = (n, what, text, why) => ({ n, what, text, why });
   assert.equal(logged({ summary: CLAIM }), '', 'a copy, the example behind it');
-  assert.equal(logged({ summary: CLAIM.replace('。', '，會隨經驗修正。') }), '', 'copied and added to');
+  assert.equal(logged({ summary: `${CLAIM}它會隨經驗修正。` }), '', 'copied, with a new sentence behind it');
+  // Inside a longer sentence the old one may mean the opposite, and one mark makes a figure another figure.
+  for (const [was, now] of [['喝咖啡會傷胃。', '沒有證據顯示喝咖啡會傷胃。'], ['成長率是 -5%。', '成長率是 5%。'], ['費用是 1.5 萬。', '費用是 15 萬。'], ['每天練習有效。', '有人說每天練習有效，但研究發現沒有用。'], ['約 5%。', '約 5。']]) {
+    const bare = text => text.slice(0, -1);
+    assert.equal(logged({ summary: now, changes: [row(1, 'changed', now, '查到的不是這樣。')] }, { summary: was }), `結論原本寫「${bare(was)}」，改成「${bare(now)}」：查到的不是這樣`);
+    assert.equal(logged({ summary: now }, { summary: was }), `結論原本寫「${bare(was)}」，這次沒有留下，AI 沒有說明原因`);
+  }
+  assert.equal(logged({ summary: '費用是1500元' }, { summary: '費用是 1,500 元。' }), '');
+  const [one, two] = ['心智模型是人對事物怎麼運作的想像，會影響他怎麼操作。', '學習者在操作新的東西以前，會先用過去的經驗去猜它怎麼運作，所以第一步要先問出他的想法。'];
+  assert.equal(logged({ summary: `研究發現心智模型會隨經驗修正，而且常常不完整也不精確。${one}${two}` }, { summary: one + two }), `結論放不下「${two.slice(0, -1)}」，這次沒有留`, 'the program cut it, not the AI');
+  const longer = `例如${'長輩以為關掉螢幕就省電，要先問他怎麼想。'.repeat(6)}`;
+  assert.match(logged({ summary: '先做甲。', changes: [row(2, 'changed', longer, '不符。')] }, { summary: '先做甲。例如乙。' }), /^結論原本寫「例如乙」，改成「例如長輩.+」：不符$/, 'cut, but the new example is there');
   assert.equal(logged({ changes: [row(1, 'changed', NEW, '研究說它也可能有錯。')] }), `結論原本寫「${CLAIM.slice(0, -1)}」，改成「${NEW.slice(0, -1)}」：研究說它也可能有錯`);
   assert.equal(logged({ changes: [row(1, 'removed', '', '沒有研究這樣說。')] }), `結論拿掉「${CLAIM.slice(0, -1)}」：沒有研究這樣說`);
   assert.equal(logged({ changes: [row(1, 'changed', '別的句子。', '不符。')] }), `結論拿掉「${CLAIM.slice(0, -1)}」：不符`, 'the new sentence it names is not there');

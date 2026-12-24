@@ -671,7 +671,7 @@ export interface MapChatHost {
   setImageMode?(mode: "preview" | "direct"): void;
   /** The four research switches (web, images, videos, charts), read on every paint; the same settings as everywhere. Absent: no rows. */
   researchSwitches?(): ResearchSwitchItem[];
-  /** "Complete my prompt": one AI call on the current model that rewrites `draft` into a fuller instruction. Absent: no key. */
+  /** "Complete it": one AI call on the current model that rewrites `draft` into a fuller instruction. Absent: no key. */
   improvePrompt?(draft: string, signal: AbortSignal): Promise<{ prompt: string; added: string } | null>;
   /** "Apply this conversation automatically" is on (the view owns it; it is never saved). Absent together with `setAutoApply`: no switch. */
   autoApply?(): boolean;

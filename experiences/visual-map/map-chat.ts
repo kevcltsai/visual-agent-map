@@ -1809,7 +1809,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
       this.resumeBlock.build(form);
     }
     this.cardBar.history.build(form);
-    // "Complete my prompt"'s suggestion, right above the message box; nothing in it sends. Not live: the panel has one live region.
+    // "Complete it"'s suggestion, right above the message box; nothing in it sends. Not live: the panel has one live region.
     this.improveKey.buildBox(form);
     // The send / stop key sits inside the message box, bottom right: one box, one key at a time (↵ when idle, ■ while working).
     // What this turn may change, said as it is: the whole map, and the selection an action that names no card falls back to.
@@ -2078,7 +2078,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
   }
   private onKey(event: KeyboardEvent): void {
     if (event.key === "Escape" && !event.isComposing && !this.composing) {
-      // A "Complete my prompt" request in work: Escape cancels it, and only it.
+      // A "Complete it" request in work: Escape cancels it, and only it.
       if (this.improveKey.improveRun) {
         event.preventDefault();
         this.dismissImprove();

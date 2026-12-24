@@ -1,4 +1,4 @@
-// The map chat's "Complete my prompt" step (owner 2026-12-03): parse, render, policy and the one call the service makes. No AI.
+// The map chat's "Complete it" step (owner 2026-12-03): parse, render, policy and the one call the service makes. No AI.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { load } = require('./support-replay.cjs');

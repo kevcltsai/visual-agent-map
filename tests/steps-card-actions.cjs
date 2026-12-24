@@ -134,6 +134,7 @@ const TABLE = [
   ['knowledge-ref-paste', 'context', 'a', 'ok ro ok ok pr ms ok ok', { knowledgeRefs: { editable: true, copied: true } }],
   // F09: read only; only the notes-loading gate (decision #35) greys it.
   ['impact', 'context', 'a', 'ok ro ok ok ok ok ok ok'],
+  ['open-old-version', 'context', 'a', 'ok ro ok ok pr ms ok ok', { oldVersion: () => () => {} }],
   ['remove', 'context', 'a', 'ok ro mg ok pr ms ok bk'], // single && !bookLock.structure; removeByKey → confirmRemoveNode refuses a merging branch
   // Keys (card keydown in renderNode, the view scope in installUndoScope, searchKey).
   ['add-child', 'key', 'a', 'ok ro ok ok pr ms ok bk'], // Mod+Enter: presentation/notesLoading/bookLock.structure swallowed, selection mode passed on
@@ -596,7 +597,7 @@ test('a 白話 tab greys every structure action with its own reason; notes still
   assert.notEqual(en[R.plainTab], en[R.readOnly]);
   assert.match(zhTW[R.plainTab], /分頁只能看.*原版/);
   // What only looks or marks is named here, so an action added later is refused on a tab until somebody decides it may run there.
-  eq(CARD_ACTIONS.filter(action => action.onTab).map(action => action.id), ['open-note', 'related', 'focus-branch', 'leave-focus', 'select-subtopics', 'knowledge-ref-copy', 'impact', 'toggle-collapse', 'zoom-fit', 'zoom-reset', 'search', 'shortcuts', 'ai-lock-selected', 'finish-selection']);
+  eq(CARD_ACTIONS.filter(action => action.onTab).map(action => action.id), ['open-note', 'related', 'focus-branch', 'leave-focus', 'select-subtopics', 'knowledge-ref-copy', 'impact', 'open-old-version', 'toggle-collapse', 'zoom-fit', 'zoom-reset', 'search', 'shortcuts', 'ai-lock-selected', 'finish-selection']);
   for (const action of CARD_ACTIONS.filter(item => !item.onTab)) {
     const ctx = ctxFor(action.scope.includes('card') ? 'b' : null, 'normal', { readOnly: 'plain' });
     eq(action.available(ctx), { ok: false, reasonKey: R.plainTab }, action.id);

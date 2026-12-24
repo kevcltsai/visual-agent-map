@@ -45,7 +45,7 @@ export interface BookBarHost {
   app(): App;
   chapterReview(): BookChapterReview;
   chapterRewrite(): BookChapterRewrite;
-  chatLog(): ChatRecords;
+  chatLog(): Pick<ChatRecords, "syncChiefEditor">;
   researchStageClock(): ResearchStageClock;
   bookStructurePanel(): BookStructurePanel;
   closed(): boolean;
@@ -86,7 +86,7 @@ export class BookBar {
   private get chapterRewrite(): BookChapterRewrite {
     return this.host.chapterRewrite();
   }
-  private get chatLog(): ChatRecords {
+  private get chatLog(): ReturnType<BookBarHost["chatLog"]> {
     return this.host.chatLog();
   }
   private get researchStageClock(): ResearchStageClock {

@@ -462,7 +462,7 @@ test('the picture search of a researched card is started only by the shared rese
   }
   assert.match(readSource('main.ts'), /image: \(\) => \(\{[\s\S]*?search: \(query, model, signal, run\) => this\.searchImages\(query, model, signal, run\)[\s\S]*?timeoutMs: \(\) => this\.settings\.aiTaskTimeoutMinutes \* 60_000/);
   assert.match(readSource('experiences/visual-map/research-run.ts'), /onImageWritten: /);
-  // The image search step has two callers: the map chat's finder and this port.
+  // The image search step has two callers: the map chat's finder (chat-turns.ts and view.ts only hand it on) and this port.
   const callers = sourceFiles('.').filter(file => /\bsearchImages\(/.test(readSource(file)) && !file.startsWith('core/steps/book-pipeline/')).sort();
-  assert.deepEqual(callers, ['experiences/visual-map/chat-image-finder.ts', 'experiences/visual-map/view.ts', 'main.ts']);
+  assert.deepEqual(callers, ['experiences/visual-map/chat-image-finder.ts', 'experiences/visual-map/chat-turns.ts', 'experiences/visual-map/view.ts', 'main.ts']);
 });

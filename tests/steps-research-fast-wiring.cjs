@@ -681,7 +681,7 @@ test('charts of integrated parents: 全部研究 in one batch, one by one and th
   const chat = await raHarness({ children: 1 }), rolled = record(chat);
   await chat.repo.updateNote(chat.kids[0].path, { summary: 'S', detail: 'D', status: 'completed' });
   const controller = new AbortController();
-  assert.equal(await chat.view.chatRollup.card(chat.root.id, controller.signal), 'written');
+  assert.equal(await chat.view.chatTurns.rollup.card(chat.root.id, controller.signal), 'written');
   assert.deepEqual(rolled.map(job => [job.path, job.owner]), [[chat.root.path, controller.signal]]);
 });
 

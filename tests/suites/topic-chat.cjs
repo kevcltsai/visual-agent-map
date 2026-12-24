@@ -1051,7 +1051,7 @@ integrationTest('topic chat counterexample 6: the sidebar switch count and delet
   const res = await turnMapChatRecordsOff({ app, writers: [], ask: async () => { asked++; return true; } });
   assert.deepEqual([res.deleted, res.failed, asked, trashed.length], [0, 0, 0, 0], 'nothing counted, nothing deleted');
   assert.ok(await topicText(h, 'a'), 'the topic chat file is still there');
-  assert.equal(h.view.chatLog.session?.writer ?? null, null, 'the sidebar writer was never made by a topic chat');
+  assert.equal(h.view.chatTurns.records.session?.writer ?? null, null, 'the sidebar writer was never made by a topic chat');
 });
 
 integrationTest('topic chat counterexample 9: a node id with a slash or dots writes no file, the conversation stays in memory', async () => {
@@ -2463,7 +2463,7 @@ integrationTest('a model or level change while a topic chat question works appli
   const h = await harness(); const expands = [], researches = [];
   Object.assign(h.plugin.settings, { cliModel: 'claude:opus', cliReasoning: 'high' });
   const change = () => Object.assign(h.plugin.settings, { cliModel: 'claude:haiku', cliReasoning: 'low' });
-  h.view.chatExpander.chatExpand = async (...args) => { expands.push(args[5]); return { status: 'succeeded', titles: ['X'] }; };
+  h.view.chatTurns.expander.chatExpand = async (...args) => { expands.push(args[5]); return { status: 'succeeded', titles: ['X'] }; };
   h.view.topicChatWork.runTopicChatResearch = async (...args) => { researches.push(args[9]); return { result: { summary: 'S', detail: 'D' }, media: '' }; };
   mockChat(h, () => { change(); return answer([ACT.runMap('expand', [h.ids.a]), ACT.runMap('research_standard', [h.ids.a])]); });
   await h.host('a').submit('ask', 'expand and research it'); await finished(h);

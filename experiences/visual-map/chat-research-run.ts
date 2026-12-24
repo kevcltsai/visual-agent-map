@@ -135,15 +135,15 @@ const answerRecord = ({
 
 /** What the chat's research batches need from the map view. */
 export interface ChatResearchHost {
-  plugin(): VisualAgentMapPlugin;
+  plugin(): Pick<VisualAgentMapPlugin, "expansionCoordinator" | "logs" | "repo" | "settings">;
   session(): MapSession;
   chatTurn(): ChatTurnState;
-  runAvailability(): RunAvailability;
-  cards(): CardTaskContext;
-  chatLog(): ChatRecords;
-  chatHighlight(): ChatHighlight;
-  chatUndo(): ChatUndo;
-  selection(): TopicSelection;
+  runAvailability(): Pick<RunAvailability, "chatChoice" | "modeOptions" | "multiResearchKey" | "otherProviderTarget">;
+  cards(): Pick<CardTaskContext, "isFinalQuestionId" | "readMapSourceGroups" | "subtreePlanNodes">;
+  chatLog(): Pick<ChatRecords, "markResearchRecorded" | "session">;
+  chatHighlight(): Pick<ChatHighlight, "chatSelect" | "chatTargetIds">;
+  chatUndo(): Pick<ChatUndo, "chatFileText">;
+  selection(): Pick<TopicSelection, "chatSelect" | "state">;
   chat(): MapChatPanel | null;
   closed(): boolean;
   startMultiResearch(
@@ -292,7 +292,7 @@ export class ChatResearchRun {
     new Notice(t("ui.multi_research_already_running"));
     return true;
   }
-  private get plugin(): VisualAgentMapPlugin {
+  private get plugin(): ReturnType<ChatResearchHost["plugin"]> {
     return this.host.plugin();
   }
   private get map(): MapDocument | null {
@@ -304,22 +304,22 @@ export class ChatResearchRun {
   private get chatTurn(): ChatTurnState {
     return this.host.chatTurn();
   }
-  private get runAvailability(): RunAvailability {
+  private get runAvailability(): ReturnType<ChatResearchHost["runAvailability"]> {
     return this.host.runAvailability();
   }
-  private get cardContext(): CardTaskContext {
+  private get cardContext(): ReturnType<ChatResearchHost["cards"]> {
     return this.host.cards();
   }
-  private get chatLog(): ChatRecords {
+  private get chatLog(): ReturnType<ChatResearchHost["chatLog"]> {
     return this.host.chatLog();
   }
-  private get chatHighlight(): ChatHighlight {
+  private get chatHighlight(): ReturnType<ChatResearchHost["chatHighlight"]> {
     return this.host.chatHighlight();
   }
-  private get chatUndo(): ChatUndo {
+  private get chatUndo(): ReturnType<ChatResearchHost["chatUndo"]> {
     return this.host.chatUndo();
   }
-  private get selection(): TopicSelection {
+  private get selection(): ReturnType<ChatResearchHost["selection"]> {
     return this.host.selection();
   }
   private get closed(): boolean {

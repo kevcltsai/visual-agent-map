@@ -105,6 +105,8 @@ export interface TreeSource<M, N> {
   coverLooks?: ReadonlyMap<string, unknown>;
   previewCovers?: ReadonlyMap<string, unknown>;
   ringHeights?: ReadonlyMap<string, number>;
+  /** What the tone tabs hold; what belongs to no card of the file is not read from it (share-tones.ts). */
+  tones?: unknown;
   /** The whole map and notes a restricted source was cut from (see restrictSourceToTree). */
   whole?: { map: unknown; notes: ReadonlyMap<string, unknown> };
 }

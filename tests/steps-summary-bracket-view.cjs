@@ -415,7 +415,8 @@ test('F2 fit: the text box of a bracket follows the side transform, and fit coun
   const viewer = read('experiences/sharing/viewer/main.ts');
   const viewerFit = viewer.slice(viewer.indexOf('function fit(): void'), viewer.indexOf('function center('));
   assert.ok(viewerFit.includes('.vam-summary-text') && viewerFit.includes('is-side-left'));
-  assert.ok(!/import .*summary-bracket-geometry/.test(viewer));
+  // The page reads the drawn text's box itself; it takes only the bracket's shape from the map's geometry (the import has several names, on one line or more).
+  assert.ok(!/summaryTextBox/.test(viewer));
 });
 
 // bug bash A #26: the bracket text steps outward past cards that are not part of the run; layout and braces stay as they were.

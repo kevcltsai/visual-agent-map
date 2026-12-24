@@ -16,6 +16,8 @@ import { createAssetRegistry, cleanShareMarkdown } from "./share-clean";
 import { anchorEmbeddedFiles, extractEmbedContent, isManagedShareEmbed, shareNoteMarkdown } from "./share-embeds";
 import { classifyShareTarget, markdownProtectedRanges, normalizeNewlines } from "./share-code";
 import { encodeShareImage } from "./share-picture";
+import type { MapTones } from "../visual-map/plain-texts";
+import { carriedTones, renderTones, shareTones } from "./share-tones";
 import { onlyPicturesOf, previewCovers, PREVIEW_COVER_EDGE, previewMarkdown, type PreviewCover } from "./share-preview";
 import { applyNodeLinks } from "./share-node-links";
 import { replaceMediaWithLinks } from "./share-media";
@@ -63,6 +65,7 @@ import {
   type ShareOriginalLanguage,
   type SharePayload,
   type ShareNoteInput,
+  type ShareToneText,
   type ShareOptions
 } from "./share-format";
 import { renderEbookHtml, renderEbookShell, renderShareHtml, renderShareShell, serializeEbookJson } from "./share-html";
@@ -114,6 +117,8 @@ export interface ShareSource extends ShownMarks {
   previewCovers?: ReadonlyMap<string, PreviewCover>;
   /** The size the maker reads previews at (設定 → 預覽大小). */
   previewScale?: number;
+  /** The tone tabs beside the trees and what they hold. */
+  tones?: MapTones;
   /** topic id -> how many cover or preview pictures its note names that are gone from the vault: the dialog counts them as unreadable. */
   lostPictures?: ReadonlyMap<string, number>;
   /** ring member topic id -> its rendered card height in the map; the viewer solves the ring with it. Absent for maps without rings. */
@@ -244,6 +249,8 @@ interface RenderedNote {
   html: string;
   /** What the preview of the card shows. */
   preview?: string;
+  /** The same card in the tone tabs of its tree. */
+  tones?: Record<string, ShareToneText>;
   /** Diagrams in the final html: the place among its top-level `<svg>` elements and the source the renderer showed. */
   diagrams: ShareTranslateDiagram[];
   /** Drawn diagrams in the final html whose source was not captured: a translation cannot redraw them (they keep their original drawing). */
@@ -609,7 +616,9 @@ export class ShareExporter {
     const book = isIllustratedBook(this.source);
     const previewOf = (id: string): ReturnType<typeof previewMarkdown> =>
       previewMarkdown(this.source.notes.get(id), book);
-    const shown = this.source.map.nodes.filter(node => this.renderSource(node.id) || previewOf(node.id));
+    const texts = this.source.tones?.texts;
+    const says = (id: string): boolean => !!(this.renderSource(id) || previewOf(id) || texts?.has(id));
+    const shown = this.source.map.nodes.filter(node => says(node.id));
     const nodes = shown.filter(node => !this.rendered.has(node.id));
     const total = shown.length;
     let done = total - nodes.length;
@@ -624,16 +633,18 @@ export class ShareExporter {
       assertCurrent(ticket);
       const result = await this.renderOne(detail, titles, nodeIds, embeds, node.path, ticket);
       assertCurrent(ticket);
-      const preview = previewOf(node.id);
-      if (preview) {
-        const drawn = await this.renderOne(preview.text, titles, nodeIds, new Map(), node.path, ticket);
+      const draw = async (text: string): Promise<string> => {
+        const drawn = await this.renderOne(text, titles, nodeIds, new Map(), node.path, ticket);
         assertCurrent(ticket);
         // One file can be written in two ways (with its folder or without): the file decides, not the reference.
         const refs = new Map(this.registry.entries().map(item => [item.name, item.ref]));
         const fileOf = (name: string): string => this.locateFile(refs.get(name) ?? "", node.path)?.path ?? name;
-        result.preview = onlyPicturesOf(result.html, preview.split(drawn.html), fileOf);
         result.localRefs += drawn.localRefs;
-      }
+        return onlyPicturesOf(result.html, drawn.html, fileOf);
+      };
+      const preview = previewOf(node.id);
+      if (preview) result.preview = preview.split(await draw(preview.text));
+      result.tones = await renderTones(texts?.get(node.id), draw);
       if (this.disposed) return;
       this.rendered.set(node.id, result);
       for (const name of result.attachments) if (!this.ownerPath.has(name)) this.ownerPath.set(name, node.path);
@@ -1307,12 +1318,13 @@ export class ShareExporter {
         undrawn += rendered.mermaidUndrawn;
         blocked += rendered.mermaidBlocked;
       }
+      const dropNames = options.includeImages ? failed : null;
+      const carried = (html: string): string => embedWebImages(omitAssetImages(html, dropNames, omitted), webNames);
       if (options.includeDetail && rendered) {
-        const dropNames = options.includeImages ? failed : null;
-        const carried = (html: string): string => embedWebImages(omitAssetImages(html, dropNames, omitted), webNames);
         entry.detailHtml = carried(rendered.html);
         entry.previewHtml = carried(rendered.preview ?? "");
       }
+      entry.tones = carriedTones(this.source.tones?.texts.get(node.id), rendered?.tones, plainWikilinks, carried);
       notesById[node.id] = entry;
     }
     const assets: Record<string, string> = {};
@@ -1352,6 +1364,7 @@ export class ShareExporter {
       covers,
       previewCovers: previewCovers(this.previewNames, this.source.previewCovers),
       previewScale: this.source.previewScale,
+      tones: shareTones(this.source.map, this.source.tones, plainWikilinks),
       imageAssets: Object.fromEntries(this.imageNames),
       ...(this.source.ringHeights?.size ? { ringHeights: Object.fromEntries(this.source.ringHeights) } : {}),
       ...(this.source.refTitles?.size ? { refTitles: Object.fromEntries(this.source.refTitles) } : {}),

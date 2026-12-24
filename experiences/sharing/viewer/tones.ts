@@ -62,6 +62,15 @@ export function nearestMiddle(
     .sort((a, b) => away(a) - away(b));
 }
 
+/** The card the reader is at: the selected one while it can be seen, else the one nearest the middle of the screen. */
+export function cardInView(viewport: HTMLElement, selected: string | null, cards: ReadonlyMap<string, HTMLElement>) {
+  const { left, top, right, bottom } = viewport.getBoundingClientRect();
+  const near = nearestMiddle(viewport, [...cards.keys()], cards);
+  const seen = ({ rect }: { rect: DOMRect }): boolean =>
+    rect.right > left && rect.left < right && rect.bottom > top && rect.top < bottom;
+  return near.find(one => one.id === selected && seen(one)) ?? near[0];
+}
+
 export function createTones(value: unknown, trees: readonly ZoneTree[], host: TonesHost) {
   const { make, nodes } = host;
   const tabs = readTones(value, trees);

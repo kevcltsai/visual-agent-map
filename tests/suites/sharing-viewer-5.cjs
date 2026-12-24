@@ -713,14 +713,24 @@ test('sharing viewer: a translation longer than its original covers no card, and
       const language = code => evaluate(`(() => { const s = document.querySelector('.vam-language'); s.value = '${code}'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
       await evaluate(`document.querySelector('[data-node-id="n8"]').click()`);
       const before = await top(); await language('fr'); const after = await top();
+      // The selected card is out of sight: the one the reader looks at stays.
+      await language('de');
+      const drawn = () => evaluate(`Object.fromEntries([...document.querySelectorAll('.vam-node')].map(n => [n.dataset.nodeId, Math.round(n.getBoundingClientRect().top)]))`);
+      await evaluate(`document.querySelector('[data-node-id="n0"]').click()`);
+      await evaluate(`(() => { const v = document.querySelector('.vam-viewport'); for (let i = 0; i < 12; i++) v.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: -100, clientX: 640, clientY: 400 })); })()`);
+      await evaluate(`(() => { const v = document.querySelector('.vam-viewport'); v.setPointerCapture = () => {}; const at = (type, y) => v.dispatchEvent(new PointerEvent(type, { bubbles: true, button: 0, buttons: 1, pointerId: 1, isPrimary: true, clientX: 5, clientY: y })); const down = document.querySelector('[data-node-id="n9"]').getBoundingClientRect().top - 350; at('pointerdown', 0); at('pointermove', -20); at('pointermove', -down); at('pointerup', -down); })()`);
+      const away = await drawn(); await language('fr'); const still = await drawn();
+      await language('de'); await evaluate(`document.querySelector('[data-node-id="n8"]').click()`); await language('fr');
       // A card the reader drags in the translation stays there.
       const place = () => evaluate(`(() => { const n = document.querySelector('[data-node-id="n8"]'); return [n.offsetLeft, n.offsetTop].map(Math.round); })()`);
       const stood = await place();
       await evaluate(`(() => { const n = document.querySelector('[data-node-id="n8"]'), r = n.getBoundingClientRect(); n.setPointerCapture = () => {}; const at = (type, d) => n.dispatchEvent(new PointerEvent(type, { bubbles: true, button: 0, buttons: 1, pointerId: 1, isPrimary: true, clientX: r.left + 20 + d, clientY: r.top + 8 })); at('pointerdown', 0); at('pointermove', 40); at('pointermove', 900); at('pointerup', 900); })()`);
       const dragged = await place(); await language('es');
-      return { before, after, stood, dragged, kept: await place() };
+      return { before, after, away, still, stood, dragged, kept: await place() };
     });
     assert.ok(Math.abs(middle.before - middle.after) <= 2, JSON.stringify(middle));
+    assert.ok(middle.away.n0 < -300, `the selected card is out of sight: ${JSON.stringify(middle)}`);
+    assert.ok(['n8', 'n9', 'n10'].some(id => Math.abs(middle.away[id] - middle.still[id]) <= 2), `what the reader looks at stays: ${JSON.stringify(middle)}`);
     assert.ok(middle.dragged[0] > middle.stood[0] + 300, `it was dragged: ${JSON.stringify(middle)}`);
     assert.deepEqual(middle.kept, middle.dragged, JSON.stringify(middle));
     // Opened in the translation: the same.

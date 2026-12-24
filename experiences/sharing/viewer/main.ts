@@ -50,7 +50,7 @@ import { pickShareLanguage, shareLanguageKey, shareReadKey } from "./language";
 import { buildCover, placeCardCover, removeCardCover } from "./cover-dom";
 import { readLayout, readRefs, readSummaries, readTexts } from "./text-data";
 import { takePlaces, type Spot } from "./take-places";
-import { createTones, nearestMiddle } from "./tones";
+import { cardInView, createTones, nearestMiddle } from "./tones";
 import { readCover, readImages, type ViewerCover, type ViewerImage } from "./image-data";
 import { carryFolded, drawnCovered, placesWhole, pushRevealed, rememberPlaces, withCover } from "./fold";
 import { createHoverPreview } from "./hover-preview";
@@ -1981,11 +1981,7 @@ export function startViewer(doc: Document): void {
   function switchLanguage(code: string): void {
     if (code === language || !languages.includes(code)) return;
     const fromOriginal = !isTranslated();
-    const [held] = nearestMiddle(
-      viewport,
-      selected !== null && cards.has(selected) ? [selected] : [...cards.keys()],
-      cards
-    );
+    const held = cardInView(viewport, selected, cards);
     language = code;
     ui = uiOf(code);
     if (languageStorageKey) storageSet(languageStorageKey, code);

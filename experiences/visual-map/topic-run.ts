@@ -13,6 +13,7 @@ import {
   backupUnsure,
   notePictures,
   readUnsure,
+  keepOldContent,
   type QueuedCharts
 } from "./research-write";
 import type {
@@ -77,9 +78,9 @@ import { neutralizeText } from "../../core/book-pipeline/note-sections";
 import { dropPlaceholderPictures } from "../../core/placeholder-pictures";
 import { formatIssuesPatch, summaryForPrompt } from "./note-write-helpers";
 import { isBudgetExhausted } from "../../core/admission";
+import { changeLog } from "../../core/conclusion-base";
 import { plannedUpdateMode, SUMMARY_MANUAL, summaryOwner } from "../../core/detail-ai-hash";
 import { keptWebBasis } from "../../core/web-basis";
-import { keepDroppedContent, withoutSentences } from "../../core/steps/task/merge-check";
 import { isLookupOverBudget } from "../../ai/context-builder";
 import { lookThenWrite, lookupRequest } from "./card-lookup";
 import type { RunStyle } from "../../ai/note-style-store";
@@ -1040,29 +1041,25 @@ export class TopicRuns {
       seenImages: mode === "top" ? imageKeysIn(latest.detail) : undefined,
       pictures: options.pipeline ? false : notePictures(repo, path, latest.detail),
       compose: fresh => {
-        let composed = mode === "top" ? fresh : canonicalDetail(fresh, writeLanguage, writeContext.detailTemplate);
-        // "AI suggested" later research (or a note whose sections cannot be followed): the numbers and links the rewrite
-        // dropped are put back from the Detail this run started from; the write is never refused for it.
-        if (
-          (context.aiSections === "follow" || context.aiSections === "general") &&
-          mode === "merge" &&
-          latest.detail.trim()
-        ) {
-          const kept = keepDroppedContent({
-            oldDetail: withoutSentences(latest.detail, options.superseded ?? []),
-            newDetail: composed,
-            summary: result.summary,
-            references: visualReferencesMarkdown(result.visualReferences, noteLanguageOf(language)),
-            template: writeContext.detailTemplate ?? standardTemplate(writeLanguage),
-            language: writeLanguage,
-            linkOnly: !!writeContext.planBrief
-          });
-          composed = kept.detail;
-          if (kept.restored > 0) options.notify?.(t("ui.note_style_restored_0", kept.restored));
-        }
-        return composed;
+        const composed = mode === "top" ? fresh : canonicalDetail(fresh, writeLanguage, writeContext.detailTemplate);
+        // What a later research dropped from the Detail this run started from is put back; the write is never refused for it.
+        return mode === "merge" && latest.detail.trim() && !options.pipeline
+          ? keepOldContent({
+              oldDetail: latest.detail,
+              newDetail: composed,
+              superseded: options.superseded ?? [],
+              result,
+              context,
+              language: writeLanguage,
+              references: visualReferencesMarkdown(result.visualReferences, noteLanguageOf(language)),
+              restored: count => options.notify?.(t("ui.note_style_restored_0", count))
+            })
+          : composed;
       }
     });
+    // A summary the user wrote stays; the preview then says what was found. Read from the note before the run: its status says more than "running".
+    const owner = options.pipeline ? "ai" : summaryOwner(note);
+    const own = owner === "user";
     const composed = await composeWrite({
       compose: this.ports.composeWriteback,
       mode,
@@ -1071,6 +1068,7 @@ export class TopicRuns {
       aiDetail,
       planned: !!writeContext.planBrief,
       summary: result.summary,
+      changes: own || options.pipeline ? "" : changeLog(result.summaryChanges, writeLanguage),
       template: writeContext.detailTemplate ?? standardTemplate(writeLanguage),
       language: writeLanguage,
       signal: controller.signal,
@@ -1089,9 +1087,6 @@ export class TopicRuns {
       return;
     }
     // Model text never makes a hidden callout (the stylesheet hides that type vault-wide); the pipeline writes its own after this.
-    // A summary the user wrote stays; the preview then says what was found. Read from the note before the run: its status says more than "running".
-    const owner = options.pipeline ? "ai" : summaryOwner(note);
-    const own = owner === "user";
     const preview = result.preview || (own ? result.summary : "");
     const patch: NotePatch = {
       ...(options.pipeline?.keepSummary ? {} : { summary: own ? latest.summary : neutralizeText(result.summary) }),

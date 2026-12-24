@@ -7,6 +7,7 @@ import { localSectionNames } from "../../../i18n/section-names";
 import { withoutHiddenCallouts } from "./program-callouts";
 import { linksOf, normalNumber, noteNumbers } from "../../evidence-tokens";
 import { carryForwardSources } from "./carry-sources";
+import { lostExamples } from "../../summary-examples";
 
 export { linksOf } from "../../evidence-tokens";
 
@@ -237,6 +238,57 @@ export function keepDroppedContent(input: {
   const added = addedLines(input.newDetail, detail);
   const rest = check(detail, added.join("\n")).missing.length;
   return { detail, restored: Math.max(0, before.length - rest) };
+}
+
+/**
+ * The examples of the older Detail that a rewrite left out, not even in other words, quoted at the end of the section of the same
+ * name, as {@link keepDroppedContent} does with numbers. `planned`: an example with a number the new Detail does not have stays out,
+ * because a planned run writes each figure once.
+ */
+export function keepDroppedExamples(input: {
+  oldDetail: string;
+  newDetail: string;
+  template: DetailTemplate;
+  language: ContentLanguage;
+  planned?: boolean;
+}): string {
+  const { newDetail, template, language } = input;
+  const lines = withoutLogSections(
+    withoutHiddenCallouts(input.oldDetail.replace(/\r\n/g, "\n").split("\n")).join("\n")
+  ).split("\n");
+  const code = fencedLines(lines);
+  const lookup = sectionLookup(template);
+  const definitions = footnoteDefinitions(input.oldDetail);
+  const numbers = numbersOf([newDetail], []);
+  const groups = new Map<number, string[]>();
+  let section = -1;
+  lines.forEach((line, index) => {
+    if (code[index] || FOOTNOTE_DEFINITION.test(line)) return;
+    const heading = HEADING_ANY.exec(line);
+    if (heading) {
+      if (heading[1].length === 3) section = lookup.get(key(heading[2])) ?? -1;
+      return;
+    }
+    if (template.sections[section]?.role === "sources") return;
+    const lost = lostExamples(line.replace(/^[ \t]*(?:>[ \t]*)+/, ""), newDetail).filter(
+      example => !input.planned || [...numbersOf([example], [])].every(number => numbers.has(number))
+    );
+    if (lost.length)
+      groups.set(section, [
+        ...(groups.get(section) ?? []),
+        ...lost.map(example => remapFootnotes(example, definitions, newDetail))
+      ]);
+  });
+  const title = `> [!note] ${translateNote(language, "note.kept_from_earlier_version")}`;
+  let out = newDetail;
+  for (const [index, examples] of groups)
+    out = insertIntoSection(out, index, [title, ...examples.map(example => `> ${example}`)], template, lookup);
+  // Beside a box this run already put there: one box, not two with the same name.
+  return out.split(`\n\n${title}\n`).reduce((text, part) => {
+    const box = text.slice(text.lastIndexOf(`${title}\n`));
+    const beside = text.includes(`${title}\n`) && box.split("\n").every(line => line.startsWith(">"));
+    return `${text}${beside ? "\n" : `\n\n${title}\n`}${part}`;
+  });
 }
 
 const SOURCE_NUMBER =

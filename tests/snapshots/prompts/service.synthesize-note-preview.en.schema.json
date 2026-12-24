@@ -75,6 +75,37 @@
         "additionalProperties": false
       }
     },
+    "changes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "n": {
+            "type": "integer"
+          },
+          "what": {
+            "type": "string",
+            "enum": [
+              "changed",
+              "removed"
+            ]
+          },
+          "text": {
+            "type": "string"
+          },
+          "why": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "n",
+          "what",
+          "text",
+          "why"
+        ]
+      }
+    },
     "preview": {
       "type": "string",
       "description": "What the whole topic has converged to, about 100–180 words, condensed from detail alone; prose, no table or list"
@@ -85,6 +116,7 @@
     "detail",
     "suggestions",
     "visualReferences",
+    "changes",
     "preview"
   ],
   "additionalProperties": false

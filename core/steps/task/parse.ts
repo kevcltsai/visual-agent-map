@@ -1,4 +1,14 @@
 import { composeDeepSummary, DEEP_SUMMARY_MAX_POINTS, deepSummaryOf } from "../../deep-summary";
+import {
+  heldText,
+  keptExamples,
+  replyRows,
+  summaryChanges,
+  type ConclusionBase,
+  type ReplyRows
+} from "../../conclusion-base";
+import { withExamples, withLostExamples } from "../../summary-examples";
+import { DEEP_SUMMARY_MAX_RANGE } from "../../repository-settings";
 import { neutralizeUnsafeMermaid } from "../../../ai/mermaid-safety";
 import { parsePictureSlots } from "../../picture-slots";
 import { SUMMARY_LIMIT, summaryWidth, truncateSummary } from "../../../ai/result-utils";
@@ -129,25 +139,34 @@ function parseTreeProposals(value: unknown): TreeProposalDraft[] {
 const KEPT_SHARE = 0.5;
 /** How much longer than before an updated paragraph may get. */
 const PARAGRAPH_GROWTH = 1.2;
+/** Past this length an updated paragraph does not grow any more, however often it is researched (the longest 字數上限 of the settings). */
+const PARAGRAPH_MAX = DEEP_SUMMARY_MAX_RANGE.max;
 /**
  * The summary as it is stored. `deep` is the 詳細摘要 the card has: the reply keeps its form, each line of a list cut like a
  * one-sentence summary. A reply that lost the points, or most of the paragraph, is not used: the card keeps what it has.
+ * The examples it had stay in every form (`held`: the old text without what the reply changed or removed with a reason).
  */
-function summaryText(reply: string, deep?: string): string {
+function summaryText(reply: string, deep?: string, held = deep ?? ""): string {
   const points = deepSummaryOf(reply);
   if (deep === undefined) return truncateSummary(points?.lead ?? reply);
   if (deepSummaryOf(deep))
     return points
-      ? composeDeepSummary(
-          truncateSummary(points.lead),
-          points.points.slice(0, DEEP_SUMMARY_MAX_POINTS).map(line => truncateSummary(line))
+      ? withLostExamples(
+          held,
+          composeDeepSummary(
+            truncateSummary(points.lead),
+            points.points.slice(0, DEEP_SUMMARY_MAX_POINTS).map(line => truncateSummary(line))
+          )
         )
       : deep;
   const paragraph = reply.trim().replace(/\s*\n\s*(?:[-*]\s+)?/g, " ");
   const width = summaryWidth(deep);
   return summaryWidth(paragraph) <= Math.max(SUMMARY_LIMIT, width * KEPT_SHARE)
     ? deep
-    : truncateSummary(paragraph, width * PARAGRAPH_GROWTH);
+    : withLostExamples(
+        held,
+        truncateSummary(paragraph, Math.max(width, Math.min(width * PARAGRAPH_GROWTH, PARAGRAPH_MAX)))
+      );
 }
 
 /** The text without the Mermaid charts that `before` does not have. */
@@ -169,7 +188,9 @@ export function parseAiResult(
   /** The 詳細摘要 the card has, when the reply is to keep it up to date. */
   deepSummary?: string,
   /** A brief: the note as it was, whose own charts may stay; every new one is dropped. */
-  briefOf?: string
+  briefOf?: string,
+  /** The card's own summary, which the reply starts from. */
+  base?: ConclusionBase
 ): AiResult {
   const cleaned = raw
     .replace(/^```(?:json)?\s*/i, "")
@@ -187,6 +208,7 @@ export function parseAiResult(
     pictureSlots?: unknown;
     sourceQuotes?: unknown;
     claims?: unknown;
+    changes?: unknown;
   } = JSON.parse(extractJsonObject(cleaned)) as {
     summary?: unknown;
     detail?: unknown;
@@ -199,6 +221,7 @@ export function parseAiResult(
     pictureSlots?: unknown;
     sourceQuotes?: unknown;
     claims?: unknown;
+    changes?: unknown;
   };
   if (typeof parsed.summary !== "string" || typeof parsed.detail !== "string")
     throw new Error(t("error.ai_reply_missing_summary_0", label));
@@ -246,8 +269,16 @@ export function parseAiResult(
   const quotes = parseSourceQuotes(parsed.sourceQuotes);
   const claims = parseClaims(parsed.claims);
   const detail = briefOf === undefined ? parsed.detail.trim() : withoutNewCharts(parsed.detail.trim(), briefOf);
+  const rows: ReplyRows = base ? replyRows(parsed.changes, base) : new Map();
+  const summary = wikimediaThumbnails(
+    base?.examples
+      ? withExamples(deepSummaryOf(parsed.summary)?.lead ?? parsed.summary, keptExamples(base, rows))
+      : summaryText(parsed.summary, deepSummary, base && heldText(base, rows))
+  );
+  const changes = base ? summaryChanges(base, rows, summary) : [];
   const result: AiResult = {
-    summary: wikimediaThumbnails(summaryText(parsed.summary, deepSummary)),
+    summary,
+    ...(changes.length ? { summaryChanges: changes } : {}),
     // Checked before anything is written: an unsafe mermaid block is kept as plain code, never rendered.
     detail: wikimediaThumbnails(neutralizeUnsafeMermaid(detail)),
     suggestions,

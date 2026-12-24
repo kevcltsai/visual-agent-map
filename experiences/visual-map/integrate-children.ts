@@ -9,6 +9,7 @@ import {
   snapshotRaw
 } from "./research-write";
 import type { RunProgressHandle, RunRepository, TopicRunPorts } from "./topic-run-ports";
+import { changeLog } from "../../core/conclusion-base";
 import { isPureAiDetail, SUMMARY_MANUAL, summaryOwner } from "../../core/detail-ai-hash";
 import { dropPlaceholderPictures } from "../../core/placeholder-pictures";
 import { noteIdentity } from "./research-guard";
@@ -22,6 +23,7 @@ import { canonicalDetail, visualReferencesMarkdown } from "../../ai/result-utils
 import { intakeAiMarkdown } from "../../ai/markdown-intake";
 import { imageKeysIn } from "../../core/image-keys";
 import { carryForwardSources } from "../../core/steps/task/carry-sources";
+import { keepDroppedExamples } from "../../core/steps/task/merge-check";
 import { retryForOthers, retryOverloaded } from "../../core/overload-retry";
 import { failureReason, type Note, type NotePatch } from "../../repository";
 import type { WritebackMode, WritebackRecord } from "../../ai/note-writeback";
@@ -156,6 +158,12 @@ export class IntegrateChildren {
           if (blocked.length) throw changed();
           const noteLanguage = noteLanguageOf(outputLanguage);
           const references = visualReferencesMarkdown(result.visualReferences, noteLanguageOf(language));
+          // As in a card's own research: a summary the user wrote stays, and the preview then says what was found.
+          // Read from the note before the run: its status says more than "running".
+          const owner = summaryOwner(note);
+          const own = owner === "user";
+          // The log speaks of the AI's conclusion: a draft the user edited says nothing of it.
+          const changes = own || summary !== result.summary ? "" : changeLog(result.summaryChanges, noteLanguage);
           let written: string;
           let issues: AiResult["formatIssues"];
           let record: WritebackRecord | undefined;
@@ -175,6 +183,7 @@ export class IntegrateChildren {
               }),
               planned: !!context.planBrief,
               summary,
+              changes,
               template: detailTemplate,
               language: noteLanguage,
               signal,
@@ -197,6 +206,14 @@ export class IntegrateChildren {
               pictures: notePictures(repo, path, latest.detail),
               compose: guarded => {
                 canonicalOnly = canonicalDetail(guarded, noteLanguage, detailTemplate);
+                if (mode === "merge")
+                  canonicalOnly = keepDroppedExamples({
+                    oldDetail: latest.detail,
+                    newDetail: canonicalOnly,
+                    template: detailTemplate,
+                    language: noteLanguage,
+                    planned: !!context.planBrief
+                  });
                 // Links the parent's earlier research had and the rewrite dropped are kept (no AI call; part of the saved detail).
                 // A note whose section list stays (no sources section) has nowhere to carry them: nothing is carried.
                 return keepsSections
@@ -225,6 +242,7 @@ export class IntegrateChildren {
               aiDetail,
               planned: !!context.planBrief,
               summary,
+              changes,
               template: detailTemplate,
               language: noteLanguage,
               signal,
@@ -235,10 +253,6 @@ export class IntegrateChildren {
             written = composed.detail;
             record = composed.record;
           }
-          // As in a card's own research: a summary the user wrote stays, and the preview then says what was found.
-          // Read from the note before the run: its status says more than "running".
-          const owner = summaryOwner(note);
-          const own = owner === "user";
           if (!(await backupUnsure(unsure, path, options))) throw new Error(t("ui.writeback_backup_failed"));
           // The AI's preview only goes with the AI's own text: an edited summary or draft carries none.
           const preview =

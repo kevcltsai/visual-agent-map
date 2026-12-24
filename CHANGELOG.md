@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- A research starts from the conclusion a card has instead of writing it anew: what agrees with the findings stays, what does not is changed or removed, and what is new is added. This holds for Quick research, Full research, Research all and Integrate. The note's update log says which sentence changed or went and why, which one stays although nothing was found for it, and when the AI gave no reason. A conclusion you wrote yourself is not touched.
+- Research no longer washes away the examples in a card. An example in the conclusion ("for example …") stays behind the new conclusion unless the AI gives a reason to change or remove it, which the update log shows. When a research updates a card's text, an example it left out is put back too; a whole rewrite still starts the text anew, with a backup.
 - Research on a big map no longer waits for the screen. The whole map was drawn again at every step of every card, and finished answers waited in line to be saved: on a map of 675 cards, twelve quick researches need a fraction of the time now. While a run goes on, such a map is redrawn with pauses; what you do yourself still shows at once.
 - A big map is drawn again in about half the time, the small switch beside a tree's name no longer makes the browser lay out every card after each change, and getting many cards ready for research no longer goes through the whole map again for each of them, so the screen stops less often and for less long.
 - A source sentence that differs from its page only in curly or straight quotation marks is found.

@@ -1,4 +1,6 @@
 import { deepSummaryOf } from "../../deep-summary";
+import { conclusionBase, type ConclusionBase } from "../../conclusion-base";
+import { conclusionExamples } from "../../summary-examples";
 import type { TaskContext } from "../../../ai/types";
 import { SUMMARY_LIMIT, summaryWidth } from "../../../ai/result-utils";
 import { researchDepthText } from "../../../ai/task-policy";
@@ -64,8 +66,20 @@ export function pictureSlotsWanted(context: TaskContext): boolean {
 }
 
 /**
+ * The summary a card's own research or integration starts from. A planned run gets it too: that its planner has read every summary
+ * does not tell the writer, who gets only the questions and points, what to keep or correct.
+ */
+export function summaryBase(context: TaskContext): ConclusionBase | undefined {
+  return ["task", "synthesize"].includes(context.mode ?? "task") && wantsNotePreview(context)
+    ? conclusionBase(context.summary ?? "")
+    : undefined;
+}
+/** Only a run with web material can say that it found nothing about a sentence. */
+export const unfoundWanted = (context: TaskContext): boolean => !!context.lookup || context.researchMode !== "local";
+
+/**
  * The 詳細摘要 a research or integration of its card keeps up to date instead of replacing it with one sentence: "points" (the
- * older form, a sentence and a list) or "paragraph" (today's form: longer than any one-sentence summary may be). The paragraph
+ * older form, a sentence and a list) or "paragraph" (today's form: longer than any one-sentence summary may be, its examples aside). The paragraph
  * only for a card's own run, which asks for the preview: a picture book's chapter may have a long summary that is none.
  */
 export function deepSummaryForm(context: TaskContext): "points" | "paragraph" | undefined {
@@ -73,7 +87,9 @@ export function deepSummaryForm(context: TaskContext): "points" | "paragraph" | 
     return undefined;
   const summary = context.summary ?? "";
   if (deepSummaryOf(summary)) return "points";
-  return wantsNotePreview(context) && summaryWidth(summary) > SUMMARY_LIMIT ? "paragraph" : undefined;
+  return wantsNotePreview(context) && summaryWidth(summary) > SUMMARY_LIMIT && !conclusionExamples(summary).length
+    ? "paragraph"
+    : undefined;
 }
 /** A research or integration of a card that has a 詳細摘要: the reply keeps its form. */
 export const deepSummaryWanted = (context: TaskContext): boolean => deepSummaryForm(context) !== undefined;

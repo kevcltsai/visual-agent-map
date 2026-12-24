@@ -1,0 +1,1 @@
+Number {{numbers}}: an example. Do not write it in summary; the plugin puts it behind the conclusion. The same rule holds: one that agrees, or that you found nothing about, stays and is not listed; one that does not agree becomes one that does, with changed, and only when that cannot be done is it removed.

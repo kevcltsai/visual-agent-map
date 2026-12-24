@@ -733,6 +733,18 @@ test('first look: a card placed under one whose picture was not there yet makes 
     assert.deepEqual([asked, h.named('b').y], [['a'], 424], `off by ${off}`);
   }
 });
+test('first look: a card pushed at the opening gets its own picture at once, and with it makes room for the next one', async () => {
+  // a covers b. Without its picture b (100 + 96) fits above c; with it (100 + 300) it covers c. d has room for all of it.
+  const { h, asked } = await picturedHarness([['a', 'r', 380, 0], ['b', 'r', 380, 150], ['c', 'r', 380, 620], ['d', 'r', 380, 3000]], { a: [180, 1, true], b: [100, null, false] });
+  await h.open();
+  assert.deepEqual([asked, ['b', 'c', 'd'].map(name => h.named(name).y)], [['b'], [205, 620, 3000]]);
+  await h.arrive('b', 420);
+  assert.deepEqual(['b', 'c', 'd'].map(name => h.named(name).y), [205, 749, 3000]);
+  const before = places(h);
+  h.view.mapLayout.heightsSeenMap = null; h.view.mapLayout.heightsSeen = new Map();
+  await h.open();
+  assert.deepEqual([movedFrom(h, before), h.view.history.canUndo], [[], false], 'second opening');
+});
 test('a card that grew while zoomed out (a research ended) pushes the next card when the zoom returns to normal', async () => {
   const tall = new Set();
   const h = await openingHarness([['a', 'r', 380, 0], ['b', 'r', 380, 124]], tall);

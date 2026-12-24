@@ -26,6 +26,7 @@ import { CardTaskContext } from "./card-task-context";
 import { StructureReviewControl } from "./structure-review-control";
 import { MapWrite } from "./map-write";
 import { RunAvailability } from "./run-availability";
+import { isCardTaskSentence } from "./chat-card-task";
 import { MapLayout } from "./map-layout";
 import type VisualAgentMapPlugin from "../../main";
 import { sayOnce } from "../../ui/background-run";
@@ -467,6 +468,13 @@ export class ResearchRun {
         ...(plan?.userText ? { planUserText: plan.userText } : {}),
         ...(plan?.figureNames.length ? { planFigureNames: [...plan.figureNames] } : {}),
         ...(book?.request ?? {}),
+        // A picture book's requirements are its own settings; the sentence of the chat's button is not the user's own.
+        ...(!book &&
+        !choices.noOwnRequest &&
+        choices.requirements?.trim() &&
+        !isCardTaskSentence("research", choices.requirements)
+          ? { extraRequest: true as const }
+          : {}),
         task: [
           note.prompt || researchTopicTask(outputLanguage, note.title),
           plan?.carriesRequirements ? "" : choices.requirements

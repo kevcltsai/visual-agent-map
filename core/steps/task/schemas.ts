@@ -17,7 +17,9 @@ import {
   pictureSlotsWanted,
   previewCoversExistingNote,
   sourceQuotesWanted,
+  pagePicturesWanted,
   summaryBase,
+  checkAnswerWanted,
   unfoundWanted,
   claimsWanted,
   wantsNotePreview
@@ -35,6 +37,8 @@ export interface TaskResponseShape {
   treeProposals?: true;
   /** The reply carries `pictureSlots`: where the note's pictures belong. */
   pictureSlots?: true;
+  /** The reply carries `pagePictures`: how many pictures were listed for it. */
+  pagePictures?: number;
 }
 
 /** The optional `figures` list of a card that owns plan figures, limited to the owned names. */
@@ -131,6 +135,22 @@ const PICTURE_SLOTS_SCHEMA = {
   }
 };
 
+const PAGE_PICTURES_SCHEMA = {
+  type: "array",
+  maxItems: MAX_PICTURE_SLOTS,
+  items: {
+    type: "object",
+    additionalProperties: false,
+    properties: {
+      picture: { type: "integer" },
+      section: { type: "string" },
+      after: { type: "string" },
+      caption: { type: "string" }
+    },
+    required: ["picture", "section", "after", "caption"]
+  }
+};
+
 /**
  * The response schema with its two prose field descriptions written for the output language. The descriptions are part of
  * what the model reads, so the fixed Chinese wording in `response-schema.json` pulled English and other runs into Chinese.
@@ -196,10 +216,23 @@ export function taskResponseShape(context: TaskContext, language: ContentLanguag
   // Research editor: the figures this card owns.
   const names = [...new Set(context.planFigureNames ?? [])];
   const pictures = pictureSlotsWanted(context);
+  const listed = pagePicturesWanted(context);
   const quotes = sourceQuotesWanted(context);
   const claims = claimsWanted(context);
   const changes = !!summaryBase(context);
-  if (!tree && !preview && !pictures && !quotes && !claims && !changes && !context.titleCheck && !names.length)
+  const check = checkAnswerWanted(context);
+  if (
+    !tree &&
+    !preview &&
+    !pictures &&
+    !listed &&
+    !quotes &&
+    !claims &&
+    !changes &&
+    !check &&
+    !context.titleCheck &&
+    !names.length
+  )
     return { schema: responseSchema };
   return {
     schema: {
@@ -208,12 +241,14 @@ export function taskResponseShape(context: TaskContext, language: ContentLanguag
         ...(planned ? { outline: { type: "string" } } : {}),
         ...responseSchema.properties,
         ...(changes ? { changes: changesSchema(unfoundWanted(context)) } : {}),
+        ...(check ? { checkAnswer: { type: "string" } } : {}),
         // Optional (not in `required`): a reply without it keeps the note; the proofread then finds no sentence to check.
         ...(quotes ? { sourceQuotes: SOURCE_QUOTES_SCHEMA } : {}),
         ...(claims ? { claims: CLAIMS_SCHEMA } : {}),
         ...(preview ? { preview: previewSchema(context, language) } : {}),
         ...(tree ? { treeProposals: TREE_PROPOSALS_SCHEMA } : {}),
         ...(pictures ? { pictureSlots: PICTURE_SLOTS_SCHEMA } : {}),
+        ...(listed ? { pagePictures: PAGE_PICTURES_SCHEMA } : {}),
         // Optional (not in `required`): Claude may leave it out; strict Codex output makes it required and nullable.
         ...(context.titleCheck
           ? {
@@ -231,13 +266,16 @@ export function taskResponseShape(context: TaskContext, language: ContentLanguag
         ...(planned ? ["outline"] : []),
         ...responseSchema.required,
         ...(changes ? ["changes"] : []),
+        ...(check ? ["checkAnswer"] : []),
         ...(preview ? ["preview"] : []),
         ...(tree ? ["treeProposals"] : []),
-        ...(pictures ? ["pictureSlots"] : [])
+        ...(pictures ? ["pictureSlots"] : []),
+        ...(listed ? ["pagePictures"] : [])
       ]
     },
     ...(tree ? { treeProposals: true } : {}),
     ...(pictures ? { pictureSlots: true } : {}),
+    ...(listed ? { pagePictures: context.lookup?.pagePictures?.length } : {}),
     ...(names.length ? { planFigureNames: names } : {})
   };
 }

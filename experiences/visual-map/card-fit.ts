@@ -344,16 +344,34 @@ export class CardFit {
       .mutate(async () => {
         if (!this.map || this.closed || this.map.id !== mapId || this.renderHold > 0 || this.history.grouping) return;
         if (!this.mapLayout.crowded(this.map, ids, true)) return;
-        await this.mapWrite.followGrowth(
-          map => this.mapLayout.tidyAfterResize(map, ids, { opening: true }),
-          { ids, waits: false },
-          [],
-          true
+        this.lookAtMoved(
+          await this.mapWrite.followGrowth(
+            map => this.mapLayout.tidyAfterResize(map, ids, { opening: true }),
+            { ids, waits: false },
+            [],
+            true
+          )
         );
       })
       .catch(() => {
         // Only the tidy-up failed; the user can lay the map out by hand.
       });
+  }
+  /**
+   * Cards an opening moved were given a place while their own picture may not have been there: with it they can cover the next
+   * card. Their pictures load now, and with them they are looked at once more. Ends when a look moves nothing.
+   */
+  private lookAtMoved(move: GrowthMove | null): void {
+    if (!move || !this.map) return;
+    const was = new Map(move.before.nodes.map(node => [node.id, node]));
+    const moved: Array<[string, HTMLElement]> = [];
+    for (const { id, x, y } of move.after.nodes) {
+      const card = this.mapCanvas.cardEls.get(id);
+      if (card && (was.get(id)?.x !== x || was.get(id)?.y !== y)) moved.push([id, card]);
+    }
+    if (!moved.length) return;
+    this.openedLong = new Set([...this.openedLong, ...moved.map(([id]) => id)]);
+    this.uncoverPictures(moved, true);
   }
   /** A map opened zoomed out had no first look yet (settleCardHeights skips the zoom tiers): when the zoom returns to normal it gets it. */
   settleFirstLookAfterTier(): void {
@@ -419,7 +437,7 @@ export class CardFit {
   private openedWith: unknown = null;
   /** What the cards said at the map's first look. */
   private openedTexts: ReadonlyMap<string, string> = new Map();
-  /** Cards whose summary shows more lines than it was once cut at, at the map's first look. */
+  /** Cards to look at again when their picture is there: a summary with more lines than it was once cut at, or moved by the opening itself. */
   private openedLong: ReadonlySet<string> = new Set();
   private textOf(id: string): string {
     const note = this.host.session().notes.get(id);
@@ -471,6 +489,7 @@ export class CardFit {
           over?.moves,
           opening
         );
+        if (opening) this.lookAtMoved(move);
         if (over) this.running = null;
         else if (move && (this.running || [...grew].some(id => this.host.workOn(id).running))) {
           this.running ??= { mapId, ids: new Set(), moves: [] };

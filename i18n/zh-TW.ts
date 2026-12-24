@@ -3914,7 +3914,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.research_all_redo_summary_0": "只要重寫摘要，請選「{0}」。",
   "ui.research_all_no_tree": "沒有可以研究的樹：卡片底下要先有子卡片。",
   "ui.research_needs_web": "需要上網研究。請先打開「上網研究」。",
-  "ui.research_web_none": "這次沒有查到網路資料。",
+  "ui.research_web_none": "沒有查到網路資料。這次寫的是 AI 已有的知識，要用之前先確認。",
   "ui.research_switches_scope": "套用到所有研究",
   "ui.research_switch_needs_web_0": "{0}（需要上網）",
   "ui.research_switch_on_0": "{0}：開",

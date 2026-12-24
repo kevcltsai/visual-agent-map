@@ -233,8 +233,9 @@ export class History<
       if (held?.includes(move)) held.splice(held.indexOf(move), 1);
     }
   }
-  /** The cards whose growth moved others in the step `entry`. */
+  /** The cards whose growth moved others in the step `entry`. None when the step is only that move: undoing it is what the user asked for. */
   grownIn(entry: T): Set<string> {
+    if (this.alone.has(entry)) return new Set();
     return new Set((this.following.get(entry) ?? []).flatMap(move => [...move.ids]));
   }
   private attach(entry: T, move: FollowingMove): void {

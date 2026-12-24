@@ -1350,8 +1350,9 @@ test('ebook golden: the mind-map share of the fixture is byte-identical to the o
     // Re-taken when a derives_from line began to run from the basis to the conclusion (viewer script) and got its new name (interface text); the rest is the same.
     // Re-taken when 逐層看 got its larger headings, fading points and styles (viewer style, rules the viewer has no elements for): with the old styles.css the file is the same as before.
     // Re-taken when a source number in the panel began to jump to its source instead of opening a second tab (viewer script); the rest is the same.
-    assert.equal(hashOf([]), 'fed312ddb1dd75f84bc0aeeac6167f2270a87228718ea1e3152f23095e9fec36');
-    assert.equal(hashOf(['--translate', 'ja', '--content-language', 'en']), 'c3974862f5489e6917f636e8fe044996eaa513d15b72d3dee9ac64da1e0974fe');
+    // Re-taken when a source kept one arrow back instead of one per citation (viewer style, that one rule); the rest is the same.
+    assert.equal(hashOf([]), '11f451c534c2b811bd8b5d704f73c0e10276b313e354ddcf3820b5b81a85b482');
+    assert.equal(hashOf(['--translate', 'ja', '--content-language', 'en']), 'aaa2d7602b3e850759c89f9c2b3a670b359f8b1fd348abeb1aa0e2aa300a1787');
   } finally { fs.rmSync(directory, { recursive: true, force: true }); }
 });
 

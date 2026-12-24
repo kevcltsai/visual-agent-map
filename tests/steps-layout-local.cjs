@@ -636,6 +636,31 @@ test('undo of a move made for a card that grew is not made again right away', as
   await h.open();
   assert.deepEqual(movedFrom(h, before), [], 'undo holds');
 });
+test('a card a chat reply adds with a long summary makes room when the reply ends, in the reply\'s own undo step; opening the map again moves nothing', async () => {
+  const tall = new Set();
+  const h = await openingHarness(bigMap(), tall);
+  const { view } = h;
+  await h.open();
+  // Only waits: a look of the test's own would hide that the reply left none.
+  const still = async () => { for (let i = 0; i < 12; i++) { await h.settled(); await new Promise(resolve => setTimeout(resolve, 2)); } };
+  const before = places(h), old = new Set(view.map.nodes.map(n => n.id));
+  // Every card not on the map before the reply is drawn tall.
+  view.render = () => { for (const n of view.map.nodes) if (!old.has(n.id)) tall.add(n.id); drawnAgain(h); view.cardFit.settleCardHeights(); };
+  view.chatHighlight.selectReply = () => {}; // these cards are only heights: nothing to highlight
+  await chatApply(h, [{ kind: 'add_child', parentId: h.named('b7').id, title: 'long', summary: 'A long summary. '.repeat(20) }]);
+  await still();
+  const at = () => Array.from(view.map.nodes, n => ({ id: n.id, x: n.x, y: n.y, h: view.mapLayout.cardHeightOf(n.id) }));
+  const covering = () => at().flatMap(a => at().filter(b => a.id !== b.id && Math.abs(a.x - b.x) < 280 && a.y <= b.y && a.y + a.h > b.y).map(b => [a.id, b.id]));
+  assert.equal(view.map.nodes.length, old.size + 1);
+  assert.deepEqual(covering(), [], 'no card is covered once the reply ended');
+  const placed = places(h);
+  view.mapLayout.heightsSeenMap = null;
+  view.render(); await still();
+  assert.deepEqual(movedFrom(h, placed), [], 'opening again moves nothing');
+  await view.historyTravel.travel(false); await still();
+  assert.equal(view.map.nodes.length, old.size, 'one undo takes the card back');
+  assert.deepEqual(movedFrom(h, before), [], 'and every card stands where it was');
+});
 test('first look: a map opened zoomed out (under 60%) has no cards covering each other, and a later look moves nothing', async () => {
   const tall = new Set();
   const h = await openingHarness([['a', 'r', 380, 0], ['b', 'r', 380, 124]], tall);

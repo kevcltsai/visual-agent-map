@@ -48,6 +48,8 @@ export interface MultiResearchHost {
   /** Research ended: the chat's earlier answers about these cards follow. */
   cardsResearched(topics: readonly ChatWorkTopic[], quick: boolean, offline: boolean): void;
   render(): void;
+  /** The same for a step of a run: paced on a big map (paint-pace.ts). */
+  renderForRun(): void;
   closed(): boolean;
 }
 
@@ -315,9 +317,12 @@ export class MultiResearch {
         if (retryBatchKey && this.plugin.expansionBatches.get(retryBatchKey)?.status !== "running")
           this.plugin.expansionBatches.delete(retryBatchKey);
         let reported = false;
-        const progress = new ProgressRender(() => {
-          if (!this.closed) this.render();
-        });
+        const progress = new ProgressRender(
+          () => {
+            if (!this.closed) this.render();
+          },
+          () => this.host.renderForRun()
+        );
         let skipped = 0;
         // Older notes the parents' integrations read as summaries only (the planned batch's parents).
         let summaryOnly = 0;

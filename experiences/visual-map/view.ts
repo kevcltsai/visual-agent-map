@@ -1512,7 +1512,8 @@ export class VisualAgentMapView extends ItemView {
       canvasHold: () => this.canvasHold,
       cardCoverLayer: () => this.cardCoverLayer,
       researchRun: () => this.researchAll.meter(),
-      owner: () => this
+      owner: () => this,
+      render: () => this.render()
     }));
   }
   private synthesisDialogState?: SynthesisDialog;
@@ -1668,6 +1669,7 @@ export class VisualAgentMapView extends ItemView {
         this.researchPaint.follow(drawn, this.contentEl, this.treeProof.levels.plainProgress());
         this.suggested.list.sync();
       },
+      renderForRun: () => this.researchPaint.renderForRun(),
       render: () => this.render(),
       refreshCard: (node, redraw, measure) => this.refreshCard(node, redraw, measure),
       running: node => this.cardRuns.holds(node, "paint") || this.researchPaint.isResearchQueued(node),
@@ -2749,6 +2751,8 @@ export class VisualAgentMapView extends ItemView {
       return;
     }
     if (this.mapCanvas.holdWhileComposing() || this.mapCanvas.holdWhileTyping()) return;
+    const from = Date.now(),
+      painted = this.paintCount;
     this.paint();
     // Outside paint(): the paint tail is pinned by the view.ts wiring tests (34, 42).
     this.noteLoading.lockWhileLoading();
@@ -2757,6 +2761,7 @@ export class VisualAgentMapView extends ItemView {
     if (this.treeProof.plain.any() || this.map?.plainTabs) void this.treeProof.plain.afterPaint();
     this.chat?.refreshPlan?.(); // A waiting suggestion's Adopt follows the cards (merged or deleted greys it at once).
     this.reviewControl.treeProposalsWindow?.refresh(); // So does the open proposals list (an undo brings its rows back).
+    if (this.paintCount !== painted) this.researchPaint.drew(from);
   }
   private paint(): void {
     // A hidden tab paints like any other (outline, title, canvas), so its other consumers stay live; its measures are 0, so it paints again when shown.
@@ -3610,6 +3615,7 @@ export class VisualAgentMapView extends ItemView {
         opened: this.mapFind.searchOpen?.expanded ?? new Set(),
         selected: this.selection.state.selected
       }),
+      renderForRun: () => this.researchPaint.renderForRun(),
       render: () => this.render(),
       closed: () => this.closed,
       updateHistoryButtons: () => this.historyTravel.updateHistoryButtons(),
@@ -3684,6 +3690,7 @@ export class VisualAgentMapView extends ItemView {
       treeAlignment: () => this.treeAlignment,
       noteRecord: () => this.noteRecord,
       cardsResearched: (...args) => this.chatResearch.cardsResearched(...args),
+      renderForRun: () => this.researchPaint.renderForRun(),
       render: () => this.render(),
       closed: () => this.closed
     }));
@@ -3703,6 +3710,7 @@ export class VisualAgentMapView extends ItemView {
       anchorContextText: (...args) => this.anchorContextText(...args),
       planBlocks: () => this.planBlocks,
       topicIntegration: () => this.topicIntegration,
+      renderForRun: () => this.researchPaint.renderForRun(),
       render: () => this.render(),
       closed: () => this.closed
     }));

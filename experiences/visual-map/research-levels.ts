@@ -232,9 +232,12 @@ export class ResearchLevels {
     briefResearch: card => void this.card(card.id),
     rewriteSummary: card => void this.rewriteSummary(card.id)
   };
-  private readonly progress = new ProgressRender(() => {
-    if (!this.host.closed()) this.host.render();
-  });
+  private readonly progress = new ProgressRender(
+    () => {
+      if (!this.host.closed()) this.host.render();
+    },
+    () => this.host.renderForRun()
+  );
   /** The rewritten version of a tree (see plain-language-run.ts). */
   readonly plainRun: PlainLanguageRun;
   constructor(

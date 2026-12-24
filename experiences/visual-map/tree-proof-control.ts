@@ -57,6 +57,8 @@ export interface TreeProofControlHost {
     selected: string | null;
   };
   render(): void;
+  /** The same for a step of a run: paced on a big map (paint-pace.ts). */
+  renderForRun(): void;
   closed(): boolean;
   updateHistoryButtons(): void;
   /** The view as the origin of its own note writes. */

@@ -510,6 +510,25 @@ test('the end of a run redraws at once when nobody types', async () => {
   assert.equal(h.view.paintCount, before + 1);
 });
 
+test('on a map that is slow to draw the steps of a run wait, are all shown by one redraw, and never hold back the user', async () => {
+  const h = await harness();
+  h.view.render();
+  const slow = () => h.view.researchPaint.drew(Date.now() - 120);
+  slow();
+  const before = h.view.paintCount;
+  await writeLeaf(h);
+  await runEnd(h); await runEnd(h);
+  assert.equal(h.view.paintCount, before, 'the run goes on without a redraw');
+  await new Promise(resolve => setTimeout(resolve, 600));
+  assert.equal(h.view.paintCount, before + 1, 'then one redraw shows both steps');
+  slow();
+  await runEnd(h);
+  h.view.render();
+  assert.equal(h.view.paintCount, before + 2, 'what the user does is drawn at once');
+  await new Promise(resolve => setTimeout(resolve, 600));
+  assert.equal(h.view.paintCount, before + 2, 'and shows the step too: no second redraw');
+});
+
 test('a press that ends the composition keeps its button until the click is over', async () => {
   const h = await harness();
   h.view.mapFind.mapSearch = { query: 'le', currentId: null, announceTimer: null };

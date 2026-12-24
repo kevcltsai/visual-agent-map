@@ -161,6 +161,11 @@ export class LevelView {
   private loading = false;
   /** The tree it was last set to. */
   private framedRoot = "";
+  private refit = false;
+  /** The tree the map stands at, when it is only framed again: ticking a second card may not lead to another tree. */
+  private stands(): string | undefined {
+    return (this.framed || this.refit) && this.trees.has(this.framedRoot) ? this.framedRoot : undefined;
+  }
   private layer: HTMLElement | null = null;
   private page: HTMLElement | null = null;
   private faces = new Map<string, HTMLElement>();
@@ -299,12 +304,10 @@ export class LevelView {
     if (face?.offsetWidth) return face;
     return this.at === id ? (this.page?.querySelector<HTMLElement>(".vam-read-title") ?? null) : null;
   }
-
   /** The look of 2026-12-24: one page to read from top to bottom. False: the look before it, which the user can go back to. */
   private get flows(): boolean {
     return this.host.plugin().settings?.readingLook !== "tabs";
   }
-
   /** The user chose the other look in the settings. */
   lookChanged(): void {
     this.scrolls.clear();
@@ -312,9 +315,7 @@ export class LevelView {
     this.framed = null;
     this.host.render();
   }
-
   // ---- With each paint of the map ----
-
   /** Before the map draws: whether this view shows, and which camera counts. */
   settle(): void {
     // The ticked cards were removed or moved: the picking is over, and a press opens a card again.
@@ -594,8 +595,10 @@ export class LevelView {
       if (move) this.host.relatedJumps().paintBack();
       this.host.plan().paintGhosts();
     }
-    if (!this.framed || (this.loading && sameCamera(this.map?.viewport, this.framed)))
-      this.frame(this.anchor?.card ? this.rootOf.get(this.anchor.card.id) : undefined);
+    if (!this.framed || (this.loading && sameCamera(this.map?.viewport, this.framed))) {
+      this.frame(this.anchor?.card ? this.rootOf.get(this.anchor.card.id) : this.stands());
+      this.refit = false;
+    }
     this.letGo();
     this.host.edgeLayer().drawTreeZones();
     this.switches.place();
@@ -1193,9 +1196,7 @@ export class LevelView {
     }
     return true;
   }
-
   // ---- The camera: this view's own, never saved ----
-
   /** What 「顯示全部」 frames of this view, in map units. */
   boxes(): LevelBox[] {
     return this.active
@@ -1267,7 +1268,6 @@ export class LevelView {
     )
       this.frame(rootId);
   }
-
   // ---- What belongs to the map around it ----
 
   /** The areas behind the trees: this view's trees take less room. */
@@ -1419,8 +1419,9 @@ export class LevelView {
         this.putBack();
       }
       if (!this.active) return later();
-      // Nobody moved the map: it is laid out for the new size and framed again.
-      if (sameCamera(this.map?.viewport, this.framed)) this.framed = null;
+      // Nobody moved the map: it is laid out for the new size and framed again, at the tree it stands at.
+      this.refit = sameCamera(this.map?.viewport, this.framed);
+      if (this.refit) this.framed = null;
       later();
     });
     this.sized.observe(viewport);

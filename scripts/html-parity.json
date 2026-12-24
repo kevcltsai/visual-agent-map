@@ -532,9 +532,8 @@
     },
     {
       "why": "running",
-      "note": "Cards of a picture book that is being written, and those the owner leaves out of it while choosing.",
+      "note": "The card the writing of a picture book is at.",
       "names": [
-        "vam-book-out",
         "vam-book-working"
       ]
     }
@@ -631,6 +630,13 @@
         "vam-hover-markdown",
         "vam-hover-table",
         "vam-hover-why"
+      ]
+    },
+    {
+      "what": "The faded look of a card that a finished picture book leaves out, on the map of that book.",
+      "who": "Leon",
+      "names": [
+        "vam-book-out"
       ]
     }
   ],

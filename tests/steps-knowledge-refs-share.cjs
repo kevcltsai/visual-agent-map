@@ -90,7 +90,7 @@ test('13: the viewer draws the title and the mark with textContent, imports noth
     assert.ok(u.refLabel && u.refUnavailable, lang);
   }
   assert.equal(text.shareViewerUiFor('zh-TW').refLabel, '引用');
-  assert.equal(text.shareViewerUiFor('zh-TW').refUnavailable, '無法取用的引用');
+  assert.equal(text.shareViewerUiFor('zh-TW').refUnavailable, '⚠ 原卡無法取用');
   assert.equal(ui.SHARE_VIEWER_UI_DEFAULT.refLabel, 'Reference');
   const bundle = load('experiences/sharing/viewer-bundle.generated.ts');
   assert.ok(bundle.SHARE_VIEWER_JS.includes('vam-knowledge-ref'), 'the generated viewer draws references (npm run build)');

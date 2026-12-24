@@ -2582,7 +2582,6 @@ export const zhTW: Record<TranslationKey, string> = {
   "share.viewer_attachment_download_0": "下載（{0}）",
   "share.viewer_attachment_not_included": "未附上",
   "share.viewer_ref_label": "引用",
-  "share.viewer_ref_unavailable": "無法取用的引用",
   "share.viewer_resize_panel": "調整側欄寬度",
   "share.viewer_outline": "大綱",
   "share.viewer_untitled": "未命名的心智圖",

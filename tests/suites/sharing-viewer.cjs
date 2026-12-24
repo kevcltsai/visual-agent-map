@@ -599,7 +599,7 @@ test('P4.3: a shared reference draws its title as plain text with the mark, and 
     assert.match(report.refs[0].text, /Original <b>card<\/b>/, 'the title is text, not markup');
     assert.equal(report.refs[0].markup, false);
     assert.equal(report.refs[1].unavailable, true);
-    assert.match(report.refs[1].text, /Unavailable reference/);
+    assert.match(report.refs[1].text, /Original card unavailable/);
     assert.equal(report.cards, data.nodes.length, 'references are not topics');
   } finally {
     try { fs.rmSync(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); } catch (error) { console.warn(`could not remove temp directory: ${error.message}`); }

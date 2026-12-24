@@ -2582,7 +2582,6 @@ export const zhCN: Record<TranslationKey, string> = {
   "share.viewer_attachment_download_0": "下载（{0}）",
   "share.viewer_attachment_not_included": "未附上",
   "share.viewer_ref_label": "引用",
-  "share.viewer_ref_unavailable": "无法取用的引用",
   "share.viewer_resize_panel": "调整侧栏宽度",
   "share.viewer_outline": "大纲",
   "share.viewer_untitled": "未命名的地图",

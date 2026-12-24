@@ -1,0 +1,55 @@
+// What a shared map opens on, and the tag of a card whose text has claims without a source (viewer/map-look.ts, share-card-look.ts).
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { load, obsidian } = require('./support.cjs');
+
+const { openPosition } = load('experiences/sharing/viewer/map-look.ts', { obsidian });
+const { cardLook } = load('experiences/sharing/share-card-look.ts', { obsidian });
+const { unsourcedOnCard } = load('experiences/visual-map/card-marks.ts', { obsidian });
+const { unsourcedHash } = load('core/research-unsourced.ts', { obsidian });
+const { buildSharePayload } = load('experiences/sharing/share-format.ts', { obsidian });
+
+const ZOOMS = { min: 0.25, max: 2 };
+const card = (x, y) => ({ x, y, w: 280, h: 160 });
+// A screen of 1600 x 1000 at 70%: its top left corner is the map's 0, 0.
+const saved = { x: 0, y: 0, zoom: 0.7, width: 1600, height: 1000 };
+const seen = (at, box, size) => [at.x + box.x * at.zoom, at.y + box.y * at.zoom, size.width - at.x - (box.x + box.w) * at.zoom, size.height - at.y - (box.y + box.h) * at.zoom].every(edge => edge >= 0);
+
+test('a smaller window shows as much as the maker saw, but never without the summaries the maker saw', () => {
+  const drawn = [card(100, 100), card(900, 600)];
+  assert.equal(openPosition(saved, { width: 1600, height: 1000 }, drawn, false, ZOOMS).zoom, 0.7);
+  assert.equal(openPosition(saved, { width: 1440, height: 900 }, drawn, false, ZOOMS).zoom, 0.63);
+  for (const width of [1280, 1366]) assert.equal(openPosition(saved, { width, height: 650 }, drawn, false, ZOOMS).zoom, 0.6, 'the titles-only look starts under 60%');
+  assert.equal(openPosition({ ...saved, zoom: 0.5 }, { width: 800, height: 1000 }, drawn, false, ZOOMS).zoom, 0.5, 'a maker who saw titles alone keeps that size');
+});
+
+test('a phone opens on the first whole card that was on screen, at the size it had', () => {
+  const size = { width: 390, height: 700 };
+  const cut = card(-50, 300);
+  const first = card(100, 400);
+  const at = openPosition(saved, size, [cut, first, card(900, 600)], true, ZOOMS);
+  assert.equal(at.zoom, 0.7);
+  assert.ok(seen(at, first, size));
+  const wide = { ...card(100, 100), w: 560 };
+  const big = openPosition({ ...saved, zoom: 1.2 }, size, [wide], true, ZOOMS);
+  assert.ok(seen(big, wide, size), 'a card wider than the phone is made to fit');
+  assert.equal(openPosition(saved, size, [card(9000, 9000)], true, ZOOMS), null, 'nothing of the file was there');
+});
+
+test('查不到來源 travels as a count while the map shows it, and not once it was put away or the text changed', () => {
+  const note = { title: 'A', summary: 'one', detail: 'two', status: 'completed' };
+  note.researchUnsourced = [{ count: 4, hash: unsourcedHash(note) }];
+  const store = { settings: { closedHints: [] }, saveSettings: async () => {} };
+  assert.equal(unsourcedOnCard(store, 'a', note), 4);
+  assert.equal(unsourcedOnCard(store, 'a', { ...note, detail: 'mine' }), undefined);
+  assert.equal(cardLook(note, 4).unsourced, 4);
+  assert.ok(!('unsourced' in cardLook(note)));
+  const map = { id: 'm', title: 'M', version: 1, nodes: [{ id: 'a', parentId: null, path: 'a.md', x: 0, y: 0, collapsed: false }], viewport: { x: 0, y: 0, zoom: 1 } };
+  const options = { includeDetail: true, includeImages: false, language: 'en', vamVersion: '1', exportedAt: '2026-12-24T00:00:00Z' };
+  const payload = buildSharePayload(map, { a: { title: 'A', summary: 'one', status: 'completed', ...cardLook(note, 4) } }, options);
+  assert.equal(payload.nodes[0].unsourced, 4);
+  assert.ok(!JSON.stringify(payload).includes(note.researchUnsourced[0].hash), 'the record itself stays');
+  const { hintKey } = load('core/closed-hints.ts', { obsidian });
+  store.settings.closedHints = [hintKey('unsourced', 'a', unsourcedHash(note))];
+  assert.equal(unsourcedOnCard(store, 'a', note), undefined, 'put away');
+});

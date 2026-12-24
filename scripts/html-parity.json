@@ -53,6 +53,16 @@
   },
   "notInPage": [
     {
+      "why": "edit",
+      "note": "說明 as it opens when asked for (map-help-panel.ts): its pages say how to change the map and what the AI does. The page keeps the legend, which stands on the first level of 說明.",
+      "names": [
+        "is-help",
+        "is-deeper",
+        "vam-legend-all",
+        "vam-maphelp-*"
+      ]
+    },
+    {
       "why": "ai",
       "note": "The AI chat of the map and of one card, and what an AI proposes or asks there.",
       "names": [

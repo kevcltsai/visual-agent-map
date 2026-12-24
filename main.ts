@@ -317,7 +317,7 @@ export default class VisualAgentMapPlugin extends Plugin {
     }),
     image: () => ({
       search: (query, model, signal, run) => this.searchImages(query, model, signal, run),
-      probe: (found, signal) => loadableImages(found, signal),
+      probe: (found, signal, minEdge) => loadableImages(found, signal, minEdge),
       timeoutMs: () => this.settings.aiTaskTimeoutMinutes * 60_000
     }),
     stages: () => ({

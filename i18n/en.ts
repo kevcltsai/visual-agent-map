@@ -349,6 +349,8 @@ export const en = {
   "ui.research_media_line_0_1_2_3": "Find images: {0} ({1}) · Find videos: {2} ({3})",
   "ui.research_media_web_off": "Web research is off: no images or videos were looked for.",
   "ui.research_media_light": "Find images and videos: off · A quick research looks for neither",
+  "ui.research_media_light_pages":
+    "Pictures: only from the web pages it found · A quick research does not search for images or videos",
   "ui.outline_import_partial": "Created {0} of {1} cards: {2}",
   "ui.outline_ai_generate": "Generate an outline with AI",
   "ui.outline_ai_topic": "Research topic",
@@ -2683,7 +2685,7 @@ export const en = {
   "note.sentence_compare": "(compare with the source)",
   "note.searched_pages": "Pages the search found",
   "note.searched_pages_explained":
-    "Quick research only searches and did not open these pages, so it cannot tell which sentence comes from which page. To check them one by one, run Full research.",
+    "Quick research did not check the text against these pages, so it cannot tell which sentence comes from which page. To check them one by one, run Full research.",
   "note.book_closing_title": "Closing",
   "note.book_closing_summary": "Draws the book together and says what the reader takes away.",
   "note.year_not_given": " (the source gives no year)",
@@ -2695,8 +2697,11 @@ export const en = {
   "note.conclusion_unfound_0": 'kept in the conclusion, though this research found nothing for or against it: "{0}"',
   "note.conclusion_unexplained_0": 'the conclusion said "{0}"; that is no longer there, and the AI gave no reason',
   "note.conclusion_cut_0": 'no room was left in the conclusion for "{0}"',
+  "note.conclusion_kept_0_1": 'the AI wanted to change "{0}" in the conclusion ({1}), but it was left as it was',
   "note.log_joined_0_1": "{0}; {1}",
   "note.detail_example_removed_0_1": 'the text no longer says "{0}": {1}',
+  "note.check_answer_0": "Result of the check you asked for: {0}",
+  "note.summary_aside_0": 'the AI also wrote another conclusion, which was not used: "{0}"',
   "error.outline_generate_empty_topic": "Enter a research topic before generating an outline.",
   "error.outline_generate_over_budget": "The topic and preset are too long to send; shorten them.",
   "error.outline_generate_note_too_long": "This card's note is too long to expand.",
@@ -4230,11 +4235,12 @@ export const en = {
   "ui.research_summary_max_0": "Detailed summary limit: {0} characters",
   "ui.research_hint_quick": "Text and charts",
   "ui.research_hint_quick_offline": "Text and charts, no web",
+  "ui.research_hint_quick_pictures": "Text, charts, pictures from web pages",
   "ui.research_hint_full": "With images, videos, charts",
   "ui.research_hint_full_offline": "With charts, no web",
   "ui.research_settings_open": "Research settings…",
   "ui.research_by_depth_note":
-    "Everything else follows the research depth: quick research gives text and charts; full research also finds images and videos.",
+    "Everything else follows the research depth: quick research gives text, charts and pictures from the web pages it found; full research also searches for images and videos.",
   "ui.research_no_image_start":
     "This research does not look at the picture: it reads only the picture's note and the anchor notes.",
   "ui.research_no_image_done":

@@ -1,4 +1,5 @@
 import type { WebSearchEvent } from "../ai/types";
+import type { PagePicture } from "./page-pictures";
 import { isOverloaded } from "./overload-retry";
 import { planPrerequisites, type SettledReport } from "./research-plan";
 import type { SettledFigure } from "./steps/research-figures/step";
@@ -11,6 +12,7 @@ export interface LookupResult {
   quotes?: readonly { url: string; quote: string }[];
   outlined?: true;
   searchedPages?: readonly { url: string; title: string }[];
+  pagePictures?: readonly PagePicture[];
 }
 
 export interface ResearchStagesInput {

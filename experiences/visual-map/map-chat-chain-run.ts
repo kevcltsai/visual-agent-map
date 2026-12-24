@@ -55,6 +55,8 @@ export interface ChatWorkTopic {
   error?: string;
   /** What the proofread of a card this batch researched on the web came to; absent for a card written from the ones below it. */
   proof?: ResearchProofOutcome;
+  /** What a check the user asked for came to for this card; its conclusion does not say it. */
+  answer?: string;
 }
 /** How a research batch that the chat started came out. Told exactly once, whichever way the batch ends (or never starts). */
 export type ChatResearchOutcome =

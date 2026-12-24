@@ -212,7 +212,8 @@ export function simulateStructure(
   locked: ReadonlySet<string>,
   /**
    * `closers`: a book that comes out complete. Its closing chapters (these cards, and an added one with that role) stay last, whatever
-   * the reply says, and a card added without a sibling goes to the end of its parent, not in front of everything.
+   * the reply says: a chapter sent behind one goes in front of it, and a closing chapter is only ever moved to the end. A card added
+   * without a sibling goes to the end of its parent, not in front of everything.
    */
   options: { uncapped?: boolean; closers?: ReadonlySet<string> } = {}
 ): SimulatedStructure {
@@ -229,9 +230,13 @@ export function simulateStructure(
   const gone = new Set<string>();
 
   const isClosing = (op: StructureOp): boolean => op.kind === "add" && op.role === "closing";
-  const inOrder = options.closers ? [...ops.filter(op => !isClosing(op)), ...ops.filter(isClosing)] : ops;
+  const closers =
+    options.closers &&
+    new Set([...options.closers, ...ops.flatMap(op => (op.kind === "add" && isClosing(op) ? [op.ref] : []))]);
+  const inOrder = closers ? [...ops.filter(op => !isClosing(op)), ...ops.filter(isClosing)] : ops;
   for (const raw of inOrder) {
     const op = placed({ ...raw, reason: cleanReason(raw.reason) });
+    if (!op) continue;
     const code = check(op);
     if (code) {
       rejected.push({ op, code });
@@ -242,14 +247,21 @@ export function simulateStructure(
   }
   return { applied, rejected, result: tree.nodes() };
 
-  /** An add of a complete book where it belongs (see `closers`). */
-  function placed(op: StructureOp): StructureOp {
-    const closers = options.closers;
-    if (!closers || op.kind !== "add") return op;
-    const siblings = tree.children(op.parent);
-    if (isClosing(op)) return { ...op, after: siblings.at(-1) };
-    const open = siblings.filter(id => !closers.has(id));
-    return op.after === undefined || closers.has(op.after) ? { ...op, after: open.at(-1) } : op;
+  /** An add or a move of a complete book where it belongs (see `closers`); undefined when that leaves nothing to do. */
+  function placed(op: StructureOp): StructureOp | undefined {
+    if (!closers || (op.kind !== "add" && op.kind !== "move")) return op;
+    if (isClosing(op)) return { ...op, after: tree.children(op.parent).at(-1) };
+    if (op.kind === "move" && closers.has(op.card)) {
+      const parent = tree.parent.get(op.card);
+      if (!parent) return op;
+      const siblings = tree.children(parent);
+      const behind = siblings.slice(siblings.indexOf(op.card) + 1);
+      return behind.some(id => !closers.has(id)) ? { ...op, parent, after: behind.at(-1) } : undefined;
+    }
+    const toEnd = op.after === undefined ? op.kind === "add" : closers.has(op.after);
+    if (!toEnd) return op;
+    const open = tree.children(op.parent).filter(id => !closers.has(id) && !(op.kind === "move" && id === op.card));
+    return { ...op, after: open.at(-1) };
   }
 
   function refsOf(op: StructureOp): string[] {
@@ -392,19 +404,11 @@ export function undoClosure(applied: readonly AppliedOp[], opIds: Iterable<strin
     // It took away, or moved, the place an undone card goes back to.
     return [op.card, ...(before.subtree ?? []).map(n => n.id)].some(id => homes.has(id) || named.has(id));
   };
-  for (const a of applied) if (picked.has(a.id)) touch(a);
-  let grew = true;
-  while (grew) {
-    grew = false;
-    let seen = false;
-    for (const a of applied) {
-      if (picked.has(a.id)) seen = true;
-      else if (seen && leans(a)) {
-        picked.add(a.id);
-        touch(a);
-        grew = true;
-      }
-    }
+  // Once through, in order: an op leans only on what was done before it, so undoing two at once takes what each would take alone.
+  for (const a of applied) {
+    if (!picked.has(a.id) && !leans(a)) continue;
+    picked.add(a.id);
+    touch(a);
   }
   return new Set(applied.filter(a => picked.has(a.id)).map(a => a.id));
 }
@@ -450,6 +454,24 @@ export function applyInverseOps(input: StructureInput, inverse: readonly Inverse
 }
 
 /**
+ * The ops that stay when the `out` ones are undone, to be played again on the structure from before the edit. One that was placed after a
+ * card the editor added, and that card is gone, goes where that card had been: after the one before it.
+ */
+export function opsWithout(applied: readonly AppliedOp[], out: ReadonlySet<string>): StructureOp[] {
+  const before = new Map(
+    applied.flatMap(({ id, op }) => (out.has(id) && op.kind === "add" ? [[op.ref, op] as const] : []))
+  );
+  return applied.flatMap(({ id, op }): StructureOp[] => {
+    if (out.has(id)) return [];
+    if (op.kind !== "add" && op.kind !== "move") return [op];
+    let after = op.after;
+    for (let gone = before.get(after ?? ""); gone?.parent === op.parent; gone = before.get(after ?? ""))
+      after = gone.after;
+    return [after === op.after ? op : { ...op, after }];
+  });
+}
+
+/**
  * The structure after undoing `ids`: who is on the map and under which parent comes from the inverse ops on `current`; the order inside
  * each parent comes from replaying the ops that stay (not undone before, not undone now) on the structure from before the edit, so undoing
  * ops one at a time and in any order lands on the same sibling order as undoing them together. A card the replay does not place keeps
@@ -463,7 +485,7 @@ export function structureAfterUndo(
   undoneBefore: ReadonlySet<string>
 ): StructureNode[] {
   const nodes = applyInverseOps(current, inverseOps(applied, ids));
-  const stay = applied.filter(a => !ids.has(a.id) && !undoneBefore.has(a.id)).map(a => a.op);
+  const stay = opsWithout(applied, new Set([...ids, ...undoneBefore]));
   const replay = simulateStructure(original, stay, new Set(), { uncapped: true }).result;
   const rank = new Map(replay.map((n, at) => [n.id, at]));
   const children = new Map<string | null, StructureNode[]>();

@@ -38,6 +38,8 @@ export type SynthesisContent = "full" | "summary";
 export interface TaskOptions {
   /** Sentences of the old note a rewrite may drop: the user had them looked up again. */
   superseded?: readonly string[];
+  /** `requirements` holds only the words of the program itself (see `MultiResearchRequest`). */
+  noOwnRequest?: true;
   synthesisContent?: SynthesisContent;
   referenceGroups?: ReferenceGroup[];
   /** A batch's sources condensed once (set by the view while a batch runs): the request uses them instead of condensing `referenceGroups` itself. */
@@ -48,6 +50,8 @@ export interface TaskOptions {
   signal?: AbortSignal;
   outputLanguage?: ContentLanguage;
   requirements?: string;
+  /** An integration the user asked for in their own words: hears what a check among them came to; the card's conclusion does not say it. */
+  onAnswer?: (answer: string) => void;
   researchMode: ResearchMode;
   researchDepth: ResearchDepth;
   visualMode: VisualMode;

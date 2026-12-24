@@ -1831,6 +1831,21 @@
       "language": "zh-CN",
       "schema": true
     },
+    "service.task-check-answer.en": {
+      "builder": "AiTaskService instructions: mode task, web research, notePreview, with a request of the user beside the topic (check-answer text and the required checkAnswer field)",
+      "language": "en",
+      "schema": true
+    },
+    "service.task-check-answer.zh": {
+      "builder": "AiTaskService instructions: mode task, web research, notePreview, with a request of the user beside the topic (check-answer text and the required checkAnswer field)",
+      "language": "zh-TW",
+      "schema": true
+    },
+    "service.task-check-answer.zh-CN": {
+      "builder": "AiTaskService instructions: mode task, web research, notePreview, with a request of the user beside the topic (check-answer text and the required checkAnswer field)",
+      "language": "zh-CN",
+      "schema": true
+    },
     "service.task-fresh.en": {
       "builder": "AiTaskService instructions: mode task, web research, update mode fresh",
       "language": "en",

@@ -61,6 +61,14 @@ test("something to act on is tried too, or says why not", () => {
   assert.match(problems({ list: edited(copy => { delete copy.marks.find(mark => mark.id === "integration").notTried; }) }).join("\n"), /"integration" has no scene/);
 });
 
+test("a new mark can not say that it can not be tried, and a red one can not come back under another name", () => {
+  const as = edit => problems({ base: list, list: edited(edit) }).join("\n");
+  const act = { id: "mood", what: "cards in a mood", kind: "act", keys: [], ends: "the card is opened", all: "open each card one by one", notTried: "needs a whole canvas; read in the code" };
+  assert.match(as(copy => copy.marks.push(act)), /"mood" is new and not tried/);
+  assert.match(as(copy => { copy.marks.find(mark => mark.id === "just-done").notShown = { "ui.just_done_0": "stands in many places" }; }), /just_done_0 is new, so a scene must show it/);
+  assert.match(as(copy => { const mark = copy.marks.find(item => item.id === "book-must"); mark.id = "book-rows"; }), /"book-must" was red and is off the list/);
+});
+
 test("a text whose name is put together can not slip through", () => {
   assert.match(problems({ files: added(PAINT, "bar.setText(t(`ui.mood_${kind}`));") }).join("\n"), /puts the name of a text together/);
 });

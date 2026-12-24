@@ -151,6 +151,9 @@ export function findProblems({ files, english, list, scenes, base }) {
     if ((mark.what ?? "").length < 4) problems.push(`${name} needs "what": what it tells the user.`);
     if (was.get(mark.id)?.red && !mark.red && mark.kind !== "tell") problems.push(`${name} was red: calling it "${mark.kind}" does not clear it. Give it a way to clear all at once.`);
     for (const [key, why] of Object.entries(mark.notShown ?? {})) if (!mark.keys.includes(key) || String(why).length < 8) problems.push(`${name}: "notShown" names ${key}; it must be one of its keys and say why no scene shows it.`);
+    // "Can not be tried" was accepted once, for what was there when this check was made. A new mark is made so that it can be tried.
+    if (base && (mark.notTried || mark.red?.notTried) && !was.get(mark.id)?.notTried && !was.get(mark.id)?.red?.notTried) problems.push(`${name} is new and not tried: write a scene for it in ${SCENES}. "notTried" is only for the marks that were there before.`);
+    for (const key of Object.keys(mark.notShown ?? {})) if (base && !was.get(mark.id)?.notShown?.[key]) problems.push(`${name}: ${key} is new, so a scene must show it. "notShown" is only for the texts that were there before.`);
     if (mark.red) {
       if (!mark.red.why || !mark.red.who) problems.push(`${name} is known to be red: say "why" and "who" repairs it.`);
       if (base && !was.get(mark.id)?.red) problems.push(`${name} can not be cleared and is new among the red ones: give it a way to clear all at once instead. Red marks can only become fewer.`);
@@ -166,6 +169,9 @@ export function findProblems({ files, english, list, scenes, base }) {
     if (mark.kind === "act" && !scenes.has(mark.id) && (mark.notTried ?? "").length < 8) problems.push(`${name} has no scene in ${SCENES}: show there that a hundred can be dealt with in one go, or say in "notTried" why it can not be tried.`);
     if (mark.kind === "act" && (mark.all ?? "").length < 8) problems.push(`${name} needs "all": how a user deals with a hundred of them at once, or why there is never more than one.`);
   }
+
+  for (const mark of was.values())
+    if (mark.red && !ids.has(mark.id) && mark.keys.some(key => where.has(key))) problems.push(`The mark "${mark.id}" was red and is off the list, but its texts are still on the screen: keep it under its name until all of them can be cleared at once.`);
 
   for (const [file, code] of files) {
     const now = keepersOf(code);

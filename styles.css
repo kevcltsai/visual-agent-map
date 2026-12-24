@@ -2293,7 +2293,12 @@ a.vam-link-scope.footnote-backref ~ a.footnote-backref { display: none; }
 .vam-book-unfinished-item { display: flex; flex-wrap: wrap; align-items: center; gap: var(--vam-space-2, 8px); font-size: var(--font-ui-small); }
 .vam-book-unfinished-all { margin-top: var(--vam-space-2, 8px); display: flex; align-items: center; gap: var(--vam-space-2, 8px); font-size: var(--font-ui-small); }
 /* The link starts where the rows under it start. */
-.vam-book-bar button.vam-book-unfinished-skip-all { padding-left: 0; }
+.vam-book-bar button:is(.vam-book-unfinished-skip-all, .vam-book-unfinished-more) { padding-left: 0; }
+.vam-book-unfinished-item[hidden] { display: none; }
+/* Unfolded, a long list scrolls in itself: the map stays in sight, and so does the button that folds it. */
+.vam-book-unfinished { max-height: 40vh; overflow-y: auto; }
+.vam-book-unfinished-item { flex-shrink: 0; }
+.vam-book-bar button.vam-book-unfinished-more { justify-self: start; margin-top: var(--vam-space-1, 4px); font-size: var(--font-ui-small); }
 .vam-book-unfinished-text { color: var(--vam-muted, var(--text-muted)); }
 .vam-book-unfinished-item.is-skipped > .vam-book-unfinished-chapter, .vam-book-unfinished-skipped { color: var(--vam-muted, var(--text-muted)); font-weight: normal; }
 .vam-book-left-hint { margin-top: var(--vam-space-1, 4px); color: var(--vam-muted, var(--text-muted)); font-size: var(--font-ui-smaller); }

@@ -244,13 +244,7 @@ export class PlainView {
   }
   /** Runs a layout that is written to the map: cards of a tab count with the height they have on the original. */
   asOriginal(layOut: () => void): void {
-    const layout = this.host.mapLayout();
-    layout.viewHeights = this.originals;
-    try {
-      layOut();
-    } finally {
-      layout.viewHeights = null;
-    }
+    this.host.mapLayout().heights.assume(this.originals, layOut);
   }
   private entry(id: string): Cached | undefined {
     const root = this.held.get(id);
@@ -462,10 +456,8 @@ export class PlainView {
     if (![...drawn.values()].some(value => value > 0)) return false;
     const grew = new Set(this.held.keys());
     const layout = this.host.mapLayout();
-    let positions: Map<string, { x: number; y: number }>;
-    layout.viewHeights = drawn;
-    try {
-      ({ positions } = computeTidy(map, copy => {
+    const { positions } = layout.heights.assume(drawn, () =>
+      computeTidy(map, copy => {
         for (const node of copy.nodes) {
           if (grew.has(node.id)) delete node.height;
           const fold = this.folds.get(node.id);
@@ -481,10 +473,8 @@ export class PlainView {
             arrangeBranch: (root, cards) => layout.arrangeBranch(copy, root, cards),
             box: node => layout.topicBox(node, undefined, copy)
           });
-      }));
-    } finally {
-      layout.viewHeights = null;
-    }
+      })
+    );
     const same =
       positions.size === this.positions.size &&
       [...positions].every(([id, at]) => {

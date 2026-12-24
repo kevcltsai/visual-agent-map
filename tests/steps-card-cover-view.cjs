@@ -675,11 +675,11 @@ test('pictures that load in one frame redraw the lines and settle the heights on
   Object.assign(view, { map: { id: 'm', nodes: [] } });
   const cards = new Map(['a', 'b', 'c'].map(id => { const c = card(); c.dataset.nodeId = id; c.offsetHeight = 300; return [id, c]; }));
   view.mapCanvas.cardEls = cards;
-  view.mapLayout.heightsSeenMap = 'm'; view.mapLayout.heightsSeen = new Map([['a', 100], ['b', 100], ['c', 100]]);
+  view.cardFit.heights.seenOn = 'm'; view.cardFit.heights.seen = new Map([['a', 100], ['b', 100], ['c', 100]]);
   view.cardCoverLayer.openingCovers = new Set(['b']);
   for (const each of cards.values()) view.cardCoverLayer.afterCoverSized(each);
-  assert.equal(view.mapLayout.heightsSeen.get('b'), 300, 'the height of a first-look picture is recorded at once, so no repaint takes it for growth');
-  assert.equal(view.mapLayout.heightsSeen.get('a'), 100);
+  assert.equal(view.cardFit.heights.seen.get('b'), 300, 'the height of a first-look picture is recorded at once, so no repaint takes it for growth');
+  assert.equal(view.cardFit.heights.seen.get('a'), 100);
   // A repaint before the frame: card c is drawn again, card a is folded away.
   const again = card(); again.dataset.nodeId = 'c'; cards.set('c', again); cards.delete('a');
   nextFrame();

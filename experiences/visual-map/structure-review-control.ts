@@ -5,6 +5,10 @@ import { ChoiceModal } from "../../ui/modals/choice-modal";
 import { type MapDocument, type MapNode } from "../../map-model";
 import { type Note } from "../../repository";
 import { type PlanNode } from "./subtree-plan";
+import type { Action, MapSession } from "./session/map-session";
+import type { ChatHighlight } from "./chat-highlight";
+import type { TopicCreate } from "./topic-create";
+import type { TopicMove } from "./topic-move";
 import type { TreeProposalDraft } from "../../ai/types";
 import {
   addTreeProposals,
@@ -74,8 +78,33 @@ export interface StructureReviewHost {
     removeInQueue(node: MapNode, branch: boolean, adopterId?: string): Promise<void>;
     openMerge(ids: Set<string>, done: (merged: boolean) => void): void;
     importOutline(request: OutlineImportRequest): Promise<unknown>;
+    /** Several new cards and what `change` does, as one write; the ids of the cards. */
+    addMany(
+      adds: readonly { parentId: string; title: string }[],
+      change: (map: MapDocument) => void
+    ): Promise<string[]>;
+    moveWithin(map: MapDocument, id: string, parentId: string): void;
+    /** The newest undo step. */
+    lastStep(): Action | undefined;
+    /** Says in the corner of the map how many cards came, with the way to them. */
+    showAdded(ids: readonly string[]): void;
   };
 }
+
+/** The writes that add and move cards, one by one or many as one step. */
+export const treeWrites = (
+  parts: () => [TopicCreate, TopicMove, MapSession, ChatHighlight]
+): Pick<
+  StructureReviewHost["writes"],
+  "addNode" | "moveTopic" | "addMany" | "moveWithin" | "lastStep" | "showAdded"
+> => ({
+  addNode: (parent, title, edit, focus) => parts()[0].addNode(parent, title, edit, focus),
+  moveTopic: (node, parent) => parts()[1].moveTopic(node, parent),
+  addMany: (adds, change) => parts()[0].addMany(adds, change),
+  moveWithin: (map, id, parentId) => parts()[1].moveWithin(map, id, parentId),
+  lastStep: () => parts()[2].history.undoEntry,
+  showAdded: ids => parts()[3].showChatAddedHint(ids)
+});
 
 /** The review window of title suggestions with its marks on the cards, and the tree proposals a research leaves. */
 export class StructureReviewControl {
@@ -241,11 +270,11 @@ export class StructureReviewControl {
     else store.delete(this.map.id);
   }
   /** Why a proposal no longer fits the cards (card gone, renamed, under another parent, a loop), or null. */
-  private treeProposalStale(proposal: TreeProposal): string | null {
-    if (!this.map) return t("ui.tree_proposal_stale_missing");
+  private treeProposalStale(proposal: TreeProposal, nodes = this.map?.nodes): string | null {
+    if (!nodes) return t("ui.tree_proposal_stale_missing");
     const why = structureStaleKind(
       proposal as StructureSuggestion,
-      buildStructureReviewNodes(this.map.nodes, id => this.host.describe(id), null)
+      buildStructureReviewNodes(nodes, id => this.host.describe(id), null)
     );
     return why && t(`ui.tree_proposal_stale_${why}`);
   }
@@ -332,6 +361,7 @@ export class StructureReviewControl {
       describe: proposal => this.describeTreeProposal(proposal),
       staleReason: stale,
       apply: proposal => this.applyTreeProposal(proposal, session),
+      applyAll: () => this.applyAllTreeProposals(session),
       dismiss: proposal => {
         if (!session() || !this.treeProposalsOfMap().includes(proposal)) return;
         this.dropTreeProposals([proposal]);
@@ -404,5 +434,85 @@ export class StructureReviewControl {
       this.host.render();
     }
     return true;
+  }
+  /**
+   * Applies every proposal that adds, splits or moves as one write and one undo step; undoing it puts them back on the list.
+   * Merges stay for the user to press one by one: each takes a card off the map and may ask the AI. A proposal that no longer
+   * fits, or whose card is locked or at work, stays and is returned with its reason; the others go on.
+   */
+  async applyAllTreeProposals(session: () => boolean): Promise<{ applied: number; failed: Map<TreeProposal, string> }> {
+    const failed = new Map<TreeProposal, string>();
+    const applied: TreeProposal[] = [];
+    const mapId = this.map?.id;
+    let made: string[] = [];
+    await this.plugin.mutate(async () => {
+      const here = (): boolean => session() && !!this.map && this.map.id === mapId;
+      if (!here()) throw new Error(t("ui.tree_proposal_gone"));
+      const fresh = await this.host.freshNotes();
+      if (!here() || !this.map) throw new Error(t("ui.tree_proposal_gone"));
+      // The tree as the moves before this one leave it: two moves can each fit the map and still make a loop together.
+      const tree = this.map.nodes.map(({ id, parentId }) => ({ id, parentId }));
+      for (const proposal of this.treeProposalsOfMap()) {
+        if (proposal.kind === "merge" || applyingTreeProposals.has(proposal)) continue;
+        // What is added goes under its card wherever a move of this same press puts that card.
+        const stale =
+          this.treeProposalStale(proposal) ??
+          (proposal.kind === "move" ? this.treeProposalStale(proposal, tree as MapNode[]) : null);
+        const ids = [proposal.targetId, proposal.newParentId].filter((id): id is string => !!id);
+        const reason = stale
+          ? t("ui.tree_proposal_stale_0", stale)
+          : (this.treeProposalLock(proposal, fresh) ??
+            (ids.some(id => this.host.locks.merging(id)) ? t("ui.merge_locked") : null));
+        if (reason) {
+          failed.set(proposal, reason);
+          continue;
+        }
+        applied.push(proposal);
+        if (proposal.kind === "move")
+          tree.find(node => node.id === proposal.targetId)!.parentId = proposal.newParentId!;
+      }
+      if (!applied.length) return;
+      for (const proposal of applied) applyingTreeProposals.add(proposal);
+      try {
+        made = await this.host.writes.addMany(
+          applied.flatMap(({ kind, targetId, title, titles }) =>
+            kind === "move" ? [] : (titles ?? [title ?? ""]).map(name => ({ parentId: targetId, title: name }))
+          ),
+          map => {
+            for (const { kind, targetId, newParentId } of applied)
+              if (kind === "move") this.host.writes.moveWithin(map, targetId, newParentId!);
+          }
+        );
+        this.dropTreeProposals(applied);
+        this.returnOnUndo(mapId!, applied);
+      } finally {
+        for (const proposal of applied) applyingTreeProposals.delete(proposal);
+      }
+    });
+    if (session()) {
+      this.host.render();
+      if (made.length > 1) this.host.writes.showAdded(made);
+    }
+    return { applied: applied.length, failed };
+  }
+  /** The newest undo step also takes these proposals back to the list, and off it again on redo. */
+  private returnOnUndo(mapId: string, applied: readonly TreeProposal[]): void {
+    const step = this.host.writes.lastStep();
+    const store = this.plugin.pendingTreeProposals;
+    if (!step || !store) return;
+    const keys = new Set(applied.map(proposalKey));
+    const others = (): TreeProposal[] => (store.get(mapId) ?? []).filter(proposal => !keys.has(proposalKey(proposal)));
+    const { undo, redo } = step;
+    step.label = t("ui.tree_proposals_title");
+    step.undo = async scope => {
+      await undo.call(step, scope);
+      store.set(mapId, [...applied, ...others()]);
+    };
+    step.redo = async scope => {
+      await redo.call(step, scope);
+      const rest = others();
+      if (rest.length) store.set(mapId, rest);
+      else store.delete(mapId);
+    };
   }
 }

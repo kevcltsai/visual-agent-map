@@ -9,7 +9,7 @@ import {
   snapshotRaw
 } from "./research-write";
 import type { RunProgressHandle, RunRepository, TopicRunPorts } from "./topic-run-ports";
-import { changeLog, settledTexts } from "../../core/conclusion-base";
+import { changeLog, withoutSettled } from "../../core/conclusion-base";
 import { isPureAiDetail, SUMMARY_MANUAL, summaryOwner } from "../../core/detail-ai-hash";
 import { dropPlaceholderPictures } from "../../core/placeholder-pictures";
 import { noteIdentity } from "./research-guard";
@@ -209,12 +209,11 @@ export class IntegrateChildren {
                 canonicalOnly = canonicalDetail(guarded, noteLanguage, detailTemplate);
                 if (mode === "merge")
                   canonicalOnly = keepDroppedExamples({
-                    oldDetail: latest.detail,
+                    oldDetail: withoutSettled(latest.detail, said, own),
                     newDetail: canonicalOnly,
                     template: detailTemplate,
                     language: noteLanguage,
-                    planned: !!context.planBrief,
-                    settled: settledTexts(said, own)
+                    planned: !!context.planBrief
                   });
                 // Links the parent's earlier research had and the rewrite dropped are kept (no AI call; part of the saved detail).
                 // A note whose section list stays (no sources section) has nowhere to carry them: nothing is carried.

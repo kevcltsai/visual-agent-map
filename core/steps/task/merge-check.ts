@@ -7,7 +7,7 @@ import { localSectionNames } from "../../../i18n/section-names";
 import { withoutHiddenCallouts } from "./program-callouts";
 import { linksOf, normalNumber, noteNumbers } from "../../evidence-tokens";
 import { carryForwardSources } from "./carry-sources";
-import { lostExamples, sameExample } from "../../summary-examples";
+import { lostExamples } from "../../summary-examples";
 
 export { linksOf } from "../../evidence-tokens";
 
@@ -251,8 +251,6 @@ export function keepDroppedExamples(input: {
   template: DetailTemplate;
   language: ContentLanguage;
   planned?: boolean;
-  /** Old sentences the run gave up with a reason: an example among them stays out. */
-  settled?: readonly string[];
 }): string {
   const { newDetail, template, language } = input;
   const lines = withoutLogSections(
@@ -273,9 +271,7 @@ export function keepDroppedExamples(input: {
     }
     if (template.sections[section]?.role === "sources") return;
     const lost = lostExamples(line.replace(/^[ \t]*(?:>[ \t]*)+/, ""), newDetail).filter(
-      example =>
-        !input.settled?.some(was => sameExample(example, was)) &&
-        (!input.planned || [...numbersOf([example], [])].every(number => numbers.has(number)))
+      example => !input.planned || [...numbersOf([example], [])].every(number => numbers.has(number))
     );
     if (lost.length)
       groups.set(section, [

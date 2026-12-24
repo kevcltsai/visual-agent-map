@@ -2,7 +2,7 @@ import type { SummaryChange } from "../ai/types";
 import { translateNote, type NoteLanguage } from "../i18n";
 import { isPlaceholder } from "./note-placeholder";
 import { SUMMARY_LIMIT, summaryWidth, truncateSummary } from "../ai/result-utils";
-import { changedExample, conclusionParts, examplesIn, sameExample, sameWords } from "./summary-examples";
+import { changedExample, conclusionParts, examplesIn, sameWords, withoutExamples } from "./summary-examples";
 
 /**
  * A research starts from the conclusion a card has: what holds is copied, what the findings contradict is changed or removed, what is
@@ -53,7 +53,7 @@ const QUOTE_MAX = SUMMARY_LIMIT;
 /** Text a log line can quote and two texts can be compared by: no picture, link, source marker, tag or code is left to act in the note. */
 const plain = (text: string): string =>
   text
-    .replace(/!\[[^\]]*\]\([^)]*\)|!\[\[[^\]]*\]\]|\[S\d+\]|<\/?[a-z!][^>]*>/gi, "")
+    .replace(/!\[[^\]]*\]\([^)]*\)|!\[\[[^\]]*\]\]|\[S\d+\]|\[\^[^\]]+\]|<\/?[a-z!][^>]*>/gi, "")
     .replace(
       /\[\[(?:[^\]|]*\|)?([^\]]*)\]\]|\[([^\]]*)\]\([^)]*\)/g,
       (_all, wiki?: string, link?: string) => wiki ?? link ?? ""
@@ -61,6 +61,14 @@ const plain = (text: string): string =>
     .replace(/[`[\]]|%%/g, "")
     .replace(/</g, "＜");
 const words = (text: string): string => sameWords(plain(text));
+/**
+ * Whether an example is one of these texts, or an example in one of them, word for word: two examples that differ in a place or a
+ * figure are two, and giving up one says nothing of the other.
+ */
+export function isOneOf(texts: readonly string[]): (example: string) => boolean {
+  const known = new Set(texts.flatMap(text => [text, ...examplesIn(text)]).map(words));
+  return example => known.has(words(example));
+}
 const oneLine = (value: unknown): string => (typeof value === "string" ? value.replace(/\s+/g, " ").trim() : "");
 export function replyRows(reply: unknown, base: ConclusionBase): ReplyRows {
   const statements = new Map<number, ReplyRow>();
@@ -71,7 +79,8 @@ export function replyRows(reply: unknown, base: ConclusionBase): ReplyRows {
     const row = { text: oneLine(text), why: oneLine(why) };
     if (n === 0 && (what === "removed" || what === "changed") && row.text && row.why) {
       // Quoted from the Detail; only an example that stands there can be given up.
-      const was = examplesIn(base.detail ?? "").find(example => sameExample(example, row.text));
+      const quoted = isOneOf([row.text]);
+      const was = examplesIn(base.detail ?? "").find(quoted);
       if (was && !detail.some(it => it.was === was)) detail.push({ was, why: row.why });
     }
     if (typeof n !== "number" || !base.statements[n - 1] || statements.has(n - 1)) continue;
@@ -134,14 +143,14 @@ export function summaryChanges(
     if (!row || row.what === "unfound") return [{ kind: stands(text.reply, was) ? "cut" : "unexplained", was }];
     const now = (row.what === "changed" && stored.get(index)) || row.text;
     // Said to have become a sentence that does not stand there: all that is true is that the old one is gone, and why.
-    return row.what === "changed" && words(text.now).includes(words(now))
+    return row.what === "changed" && stands(text.now, now)
       ? [{ kind: "changed", was, now, why: row.why }]
       : [{ kind: "removed", was, why: row.why }];
   });
   return [
     ...changes,
     ...rows.detail
-      .filter(({ was }) => !words(text.detail).includes(words(was)))
+      .filter(({ was }) => !stands(text.detail, was) && !examplesIn(text.detail).some(isOneOf([was])))
       .map(({ was, why }): SummaryChange => ({ kind: "detail", was, why }))
   ];
 }
@@ -150,11 +159,14 @@ export function summaryChanges(
 const counted = (changes: readonly SummaryChange[] | undefined, own: boolean): readonly SummaryChange[] =>
   (changes ?? []).filter(change => !own || change.kind === "detail");
 
-/** The old sentences that were given up with a reason: they are not put back into the Detail either. */
+/** The old sentences the reply gave up with a reason. */
 export const settledTexts = (changes: readonly SummaryChange[] | undefined, own: boolean): string[] =>
-  counted(changes, own)
-    .filter(change => change.why)
-    .map(change => change.was);
+  counted(changes, own).flatMap(({ was, why }) => (why ? [was] : []));
+/** The old Detail without the examples among them: they are not put back into the new one. */
+export function withoutSettled(detail: string, changes: readonly SummaryChange[] | undefined, own: boolean): string {
+  const settled = settledTexts(changes, own);
+  return settled.length ? withoutExamples(detail, isOneOf(settled)) : detail;
+}
 
 /** Those changes as the end of the run's line in the update log; "" when the old text is still there word for word. */
 export function changeLog(changes: readonly SummaryChange[] | undefined, language: NoteLanguage, own = false): string {

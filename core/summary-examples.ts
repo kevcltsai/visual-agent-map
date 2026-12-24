@@ -65,15 +65,16 @@ export function conclusionParts(summary: string): { conclusion: string; examples
 }
 
 /**
- * The words of a text alone, to tell a copy from another text. What makes a figure another one counts as a word: the sign, the
- * percent sign, and the mark between two digits (1.5 and 15), but not the comma of 1,500.
+ * The words of a text alone, to tell a copy from another text. A mark that makes another statement or figure of it counts too: a
+ * question mark, a minus, a percent sign, and what stands between two digits (1.5 and 15), but not the comma of 1,500.
  */
 export const sameWords = (text: string): string =>
   text
     .normalize("NFKC")
+    .replace(/\s/g, "")
     .replace(/(?<=\d),(?=\d{3})/g, "")
-    .replace(/−(?=\d)/g, "-")
-    .replace(/((?<=\d)%|-(?=\d)|(?<=\d)\p{P}(?=\d))|[\p{P}\s]/gu, (_all, figure?: string) => figure ?? "")
+    .replace(/[−–](?=\p{Sc}?\d)/gu, "-")
+    .replace(/(\?|(?<=\d)%|-(?=\p{Sc}?\d)|(?<=\d)\p{P}(?=\d))|\p{P}/gu, (_all, meant?: string) => meant ?? "")
     .toLowerCase();
 
 /** Another example in the place of `old`, as it is stored: it still names itself one, so the next research sees it. */
@@ -133,8 +134,18 @@ export function lostExamples(before: string, now: string): string[] {
   });
 }
 
-/** The words `example` and `other` share are enough for them to be one example. */
-export const sameExample = (example: string, other: string): boolean => !lostExamples(example, other).length;
+/** `text` without the examples `gone` picks; the sentence one stands in keeps the rest of its words. */
+export function withoutExamples(text: string, gone: (example: string) => boolean): string {
+  let out = text;
+  for (const sentence of new Set(sentences(text))) {
+    const { conclusion, examples } = split(sentence);
+    const kept = examples.filter(example => !gone(example));
+    if (kept.length === examples.length) continue;
+    const before = /^\s*/.exec(sentence)![0];
+    out = out.replaceAll(sentence, () => before + joined([sameWords(conclusion) ? conclusion : "", ...kept]));
+  }
+  return out;
+}
 
 /**
  * A 詳細摘要 written anew, with the examples it lost put back at its end, within `limit`: the new text makes room for them, but they
@@ -149,7 +160,9 @@ export function withLostExamples(before: string, now: string, limit: number): st
     for (const example of lostExamples(before, text))
       if (summaryWidth([...next, example].join("")) <= limit / 2) next.push(example);
     if (next.every(example => back.includes(example))) break;
-    back = [...new Set([...back, ...next])].filter(example => next.includes(example) || !sameExample(example, text));
+    back = [...new Set([...back, ...next])].filter(
+      example => next.includes(example) || lostExamples(example, text).length > 0
+    );
     text = truncateSummary(now, limit - summaryWidth(back.join("")) - 1);
   }
   return back.length ? joined([closed(text), ...back]) : text;

@@ -59,9 +59,10 @@ export const plainWords = (text: string): string =>
     .replace(/\[\^[^\]]*\]/g, "")
     .replace(/\*\*|__|==|[*`]/g, "")
     .trim();
+const withoutComments = (markdown: string): string => markdown.replace(/<!--[\s\S]*?-->|%%[\s\S]*?%%/g, "");
 /** Without what is not read: comments and blocks of code. */
 export const tidyText = (markdown: string): string =>
-  markdown.replace(/<!--[\s\S]*?-->|%%[\s\S]*?%%/g, "").replace(/^[ \t]*(```+|~~~+)[\s\S]*?^[ \t]*\1.*$/gm, "");
+  withoutComments(markdown).replace(/^[ \t]*(```+|~~~+)[\s\S]*?^[ \t]*\1.*$/gm, "");
 
 interface Heading {
   level: number;
@@ -70,7 +71,7 @@ interface Heading {
 function headings(markdown: string): Heading[] {
   const found: Heading[] = [];
   let fence = "";
-  for (const line of markdown.split("\n")) {
+  for (const line of withoutComments(markdown).split("\n")) {
     const mark = /^\s*(```+|~~~+)/.exec(line)?.[1];
     if (mark && (!fence || mark.startsWith(fence))) fence = fence ? "" : mark;
     const heading = !fence && /^(#{1,6})\s+(.+?)\s*#*\s*$/.exec(line);

@@ -49,6 +49,13 @@ test('a card tells what its page shows; without the notes nothing of them travel
   assert.ok(!/Why|How|text|preview/.test(without), without);
 });
 
+test('what a note hides and the folders of the notes it links to do not travel in the names of its parts', () => {
+  const detail = ['## Why', 'Because.', '%%', '## Hidden by percent', '%%', '<!-- ## Hidden by comment -->', '<!--', '## Hidden below', '-->', '## See [[Private/M/b]]', 'x', '## With ![[Private/pic.png]] picture', 'y', '## Called [[Private/M/b|by name]]', 'z'].join('\n');
+  const { nodes } = file({ shown: true, tabs: false, two: false, card: null }, { a: note({ detail }), b: note({ detail: '- **[[Private/M/c]]**: one\n- **Two**: two\n- **Three**: three' }) });
+  assert.deepEqual(nodes.find(item => item.id === 'a').reading.parts, ['Why', 'See b', 'With  picture', 'Called by name']);
+  assert.ok(!/Private|Hidden/.test(JSON.stringify(nodes.map(item => item.reading))));
+});
+
 const STATE = `(() => {
   const canvas = document.querySelector('.vam-canvas'), seen = el => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden';
   const cards = selector => [...document.querySelectorAll(selector)].filter(seen).map(el => el.dataset.levelId);

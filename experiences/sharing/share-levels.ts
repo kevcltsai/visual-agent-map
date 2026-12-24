@@ -27,6 +27,10 @@ export interface LevelsShown {
 const partOf = ({ text, at }: CardPart): SharePart =>
   text === at ? plainWikilinks(text) : [plainWikilinks(text), plainWikilinks(at)];
 
+/** A link says its words, as in the note of the file: never the folder of the note it leads to. A picture stays, it is not read as words. */
+const linksByName = (text: string): string =>
+  text.replace(/!?\[\[[^\]\n]+\]\]/g, link => (link.startsWith("!") ? link : plainWikilinks(link)));
+
 /** topic id -> what its page and the place beside it say that only the Markdown of its note tells. */
 export function shareReadings(
   map: MapDocument,
@@ -34,9 +38,13 @@ export function shareReadings(
   { withNotes, tabs = false }: { withNotes: boolean; tabs?: boolean }
 ): Map<string, ShareReading> {
   // Without the notes in the file its cards have nothing more to say.
-  const given = withNotes
-    ? notes
-    : new Map([...notes].map(([id, note]) => [id, { ...note, detail: "", detailLead: "", preview: "" }]));
+  const read = (text: string): string => (withNotes ? linksByName(text) : "");
+  const given = new Map(
+    [...notes].map(([id, note]) => [
+      id,
+      { ...note, detail: read(note.detail), detailLead: read(note.detailLead ?? ""), preview: read(note.preview) }
+    ])
+  );
   const below = new Map<string, string[]>();
   for (const { id, parentId } of [
     ...map.nodes,

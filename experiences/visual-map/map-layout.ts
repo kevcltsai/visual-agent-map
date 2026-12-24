@@ -467,7 +467,9 @@ export class MapLayout {
     const plain = members.size ? new Set([...resized].filter(id => !members.has(id))) : resized;
     if (plain.size && this.crowded(map, plain, opening)) {
       // Where cards are placed locally, only what a grown card covers or crowds (and the siblings after it) is pushed.
-      if (this.placesLocally(map)) this.pushFrom(map, plain, this.roomUnder(map));
+      // Opening a map moves only what is really covered (and gives that the usual space): a card that merely stands closer than the layout
+      // would put it is where the user left it, and one push for each of those adds up down a column.
+      if (this.placesLocally(map)) this.pushFrom(map, plain, opening ? 0 : this.roomUnder(map));
       // A card that still covers another (a card under its own parent, a push that found no sibling to move) falls back to the whole layout.
       if (!this.placesLocally(map) || (!opening && this.crowded(map, plain, true))) this.arrangeAll(map);
       return true;

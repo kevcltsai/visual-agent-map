@@ -1,12 +1,14 @@
 'use strict';
 // What the actions of a chat answer write: cards, notes, relations, looks, order and Markdown files, each reply one undo step. Runs
 // ChatTurns without a view (support-chat-turns.cjs). Moved from suites/map-chat.cjs, which keeps what needs the panel or the view.
-const { test } = require('node:test');
+const nodeTest = require('node:test').test;
 const assert = require('node:assert/strict');
 const { root, load, core, plain, obsidian } = require('./support.cjs');
 const { tick } = require('./support-dom.cjs');
 const { turnWorld, SLEEP, MAP, NOT_UNDOABLE, topicBaseline, applyReply: apply } = require('./support-chat-turns.cjs');
 const eq = (actual, expected, message) => assert.deepEqual(plain(actual), plain(expected), message);
+/** Bounded: a write made from inside a write waits for itself, and must fail the test, not hang it. */
+const test = (name, run) => nodeTest(name, { timeout: 15000 }, run);
 const CANON_REPLACED = 'Replaced by the AI';
 const addRoot = (ref, title, parentId = '') => ({ kind: 'add_child', parentId, title, summary: '', ref });
 // B2-feat: research options, shallow research, headless integration, two merges
@@ -56,7 +58,7 @@ const hypNote = async (h, key, values = {}) => {
   await h.repo.writeTopicKind(h.node(key).path, 'hypothesis');
   if (values.leaning) await h.repo.writeHypothesisLeaning(h.node(key).path, values.leaning);
   if (values.strength) await h.repo.writeHypothesisStrength(h.node(key).path, values.strength);
- 
+  await h.write.hydrate();
 };
 const setKind = (nodeIds, extra) => ({ kind: 'set_topic_kind', nodeIds, topicKind: 'hypothesis', ...extra });
 // Ticket 03: map chat writes are new AI text; an angle-bracket link inside an inline tag is rewritten without the brackets
@@ -183,7 +185,7 @@ test('map chat: F1 (reviewer probe) / chat 04 - a card moved by the user, then a
 }); // the default style is AI suggested: the chat's rewrite adds no empty template sections
 test('map chat: F2 - edit_topic_note needs the card\'s Detail baseline: a card seen only in the outline is never overwritten', async () => {
   const h = await turnWorld(SLEEP);
-  await h.repo.updateNote(h.node('a').path, { detail: 'Original body' });
+  await h.repo.updateNote(h.node('a').path, { detail: 'Original body' }); await h.write.hydrate();
   const act = [{ kind: 'edit_topic_note', nodeId: h.ids.a, detail: 'Replaced by the AI' }];
   const blind = await apply(h, act, {}, undefined, topicBaseline(h, { full: false }));
   eq(blind.map(l => l.status), ['skipped']); assert.match(blind[0].text, /was not shown/);
@@ -194,9 +196,9 @@ test('map chat: F2 - edit_topic_note needs the card\'s Detail baseline: a card s
 
 test('map chat: F2 - the Detail changed after the message was sent, so edit_topic_note is skipped and the new text stays', async () => {
   const h = await turnWorld(SLEEP);
-  await h.repo.updateNote(h.node('a').path, { detail: 'Original body' });
+  await h.repo.updateNote(h.node('a').path, { detail: 'Original body' }); await h.write.hydrate();
   const baseline = topicBaseline(h);
-  await h.repo.updateNote(h.node('a').path, { detail: 'User typed this meanwhile' });
+  await h.repo.updateNote(h.node('a').path, { detail: 'User typed this meanwhile' }); await h.write.hydrate();
   const lines = await apply(h, [{ kind: 'edit_topic_note', nodeId: h.ids.a, detail: 'AI text' }], {}, undefined, baseline);
   eq(lines.map(l => l.status), ['skipped']); assert.match(lines[0].text, /changed after you sent/);
   assert.equal((await h.note('a')).detail.trim(), 'User typed this meanwhile');
@@ -205,7 +207,7 @@ test('map chat: F2 - the Detail changed after the message was sent, so edit_topi
 test('map chat: a card that became an AI card after the chat snapshot is refused at the note write, bytes unchanged', async () => {
   for (const act of [{ kind: 'edit_topic_note', nodeId: null, detail: 'AI text' }, { kind: 'update_summary', nodeId: null, summary: 'AI summary' }]) {
     const h = await turnWorld(SLEEP);
-    await h.repo.updateNote(h.node('a').path, { detail: 'Original body', summary: 'Original summary' });
+    await h.repo.updateNote(h.node('a').path, { detail: 'Original body', summary: 'Original summary' }); await h.write.hydrate();
     const baseline = topicBaseline(h);
     const path = h.node('a').path;
     // Another view flips the card on disk right after the chat's own freshness read (the view's cache and the baseline still say "ordinary").
@@ -223,7 +225,7 @@ test('map chat: a card that became an AI card after the chat snapshot is refused
 test('map chat: F3 - the summary changed while the AI was replying: that action is skipped, the others still apply', async () => {
   const h = await turnWorld(SLEEP);
   const baseline = topicBaseline(h);
-  await h.repo.updateNote(h.node('a').path, { summary: 'User wrote this summary' });
+  await h.repo.updateNote(h.node('a').path, { summary: 'User wrote this summary' }); await h.write.hydrate();
   const lines = await apply(h, [
     { kind: 'update_summary', nodeId: h.ids.a, summary: 'AI summary' },
     { kind: 'rename_topic', nodeId: h.ids.b, title: 'Mind work' }
@@ -235,12 +237,12 @@ test('map chat: F3 - the summary changed while the AI was replying: that action 
 test('map chat: F3 - a changed title or parent makes rename, move and delete stale; an outline-only card is judged by title, parent and summary (P2.10-c c5)', async () => {
   const h = await turnWorld(SLEEP);
   const baseline = topicBaseline(h, { full: false });
-  await h.repo.updateNote(h.node('a').path, { summary: 'Edited summary' });
+  await h.repo.updateNote(h.node('a').path, { summary: 'Edited summary' }); await h.write.hydrate();
   const ok = await apply(h, [{ kind: 'rename_topic', nodeId: h.ids.a, title: 'Body clock' }], {}, undefined, baseline);
   eq(ok.map(l => l.status), ['skipped'], 'chat-data:37 compares the summary of every card the reply saw, outline-only included');
   const base2 = topicBaseline(h);
-  await h.repo.updateNote(h.node('b').path, { title: 'Mind renamed by user' });
-  await h.plugin.mutate(() => h.write.mapChange(map => { map.nodes.find(n => n.id === h.ids.c).parentId = h.ids.b; }));
+  await h.repo.updateNote(h.node('b').path, { title: 'Mind renamed by user' }); await h.write.hydrate();
+  await h.plugin.mutate(() => h.write.mapChange(map => { map.nodes.find(n => n.id === h.ids.c).parentId = h.ids.b; })); await h.write.hydrate();
   const lines = await apply(h, [
     { kind: 'rename_topic', nodeId: h.ids.b, title: 'X' },
     { kind: 'move_topic', nodeId: h.ids.c, newParentId: h.ids.root },
@@ -409,7 +411,7 @@ test('map chat: invalid items the parser dropped are counted in the chat', async
 
 test('map chat R2 N1: Detail edited in the file during the reply, view cache not refreshed -> edit_topic_note skips (PROBE R2)', async () => {
   const h = await turnWorld(SLEEP);
-  await h.repo.updateNote(h.node('a').path, { detail: 'Original body' });
+  await h.repo.updateNote(h.node('a').path, { detail: 'Original body' }); await h.write.hydrate();
   const baseline = topicBaseline(h);
   await h.repo.updateNote(h.node('a').path, { detail: 'User typed this meanwhile' }); // no hydrate: the modify event's refresh is still pending
   const lines = await apply(h, [{ kind: 'edit_topic_note', nodeId: h.ids.a, detail: 'AI text' }], {}, undefined, baseline);
@@ -497,7 +499,7 @@ test('hypothesis-evidence: a chat edit that touches a hypothesis key is skipped 
   const h = await turnWorld(SLEEP);
   const topicPath = h.node('a').path;
   h.contents.set(topicPath, h.contents.get(topicPath).replace('---\n', '---\ntopic-kind: hypothesis\nhypothesis-strength: weak\n'));
- 
+  await h.write.hydrate();
   const snapshot = h.contents.get(topicPath);
   const lines = await apply(h, [
     { kind: 'edit_md_file', path: topicPath, find: 'hypothesis-strength: weak', replace: 'hypothesis-strength: strong' },
@@ -537,7 +539,7 @@ test('final question: the plan row of an add_child or set_topic_kind that carrie
   assert.equal(h.turns.replyLater.chatActionLabel({ kind: 'set_topic_kind', nodeIds: [h.ids.a], topicKind: 'conclusion' }), set.slice(0, set.length - brief.length - 1));
 });
 test('chat 03: set_topic_kind with only a strength keeps a hypothesis and changes its strength', async () => {
-  const h = await turnWorld(SLEEP); await h.repo.writeTopicKind(h.node('a').path, 'hypothesis');
+  const h = await turnWorld(SLEEP); await h.repo.writeTopicKind(h.node('a').path, 'hypothesis'); await h.write.hydrate();
   await apply(h, [{ kind: 'set_topic_kind', nodeIds: [h.ids.a], topicKind: 'hypothesis', strength: 'medium' }]);
   const note = await h.note('a'); assert.equal(note.topicKind, 'hypothesis'); assert.equal(note.hypothesisStrength, 'medium');
 });
@@ -603,7 +605,7 @@ test('chat 05 / M3: editing the note of a card the reply deleted refuses the who
   const parked = [...h.contents.keys()].filter(path => /Unassigned/.test(path));
   assert.equal(parked.length, 1, `the deleted card's note is parked: ${[...h.contents.keys()]}`);
   await h.app.vault.process(h.app.vault.getAbstractFileByPath(parked[0]), text => `${text}\nedited by hand\n`);
- 
+  await h.write.hydrate();
   const entry = h.history.undoEntry; const state = JSON.stringify([...h.contents.entries()].sort()); const nodes = JSON.stringify((await h.saved()).map(n => n.id).sort());
   await assert.rejects(() => h.travel(false), /Files have changed since; this cannot be undone\./);
   assert.equal(JSON.stringify([...h.contents.entries()].sort()), state, 'no file was touched'); assert.equal(JSON.stringify((await h.saved()).map(n => n.id).sort()), nodes, 'the map is as it was');
@@ -782,7 +784,7 @@ test('chat 08 / L1: set_appearance counts the cards it could not touch (gone, or
 test('chat 08: the text size keeps one choice, as in the panel (P1.10b: the single-choice marker groups are gone)', async () => {
   const h = await turnWorld(SLEEP);
   const path = h.node('a').path;
-  await h.repo.writeTopicStyle(path, { set: ['text-small'] });
+  await h.repo.writeTopicStyle(path, { set: ['text-small'] }); await h.write.hydrate();
   await apply(h, [lookAct([h.ids.a], { formats: ['text-large'] })]);
   eq(await looksOf(h, 'a'), { color: null, markers: [], style: ['text-large'] });
 });
@@ -790,14 +792,14 @@ test('chat 08: set_appearance clears a colour, every marker and every style; unk
   const h = await turnWorld(SLEEP); const path = h.node('a').path;
   await h.repo.writeTopicColor(path, 'blue'); await h.repo.writeTopicMarkers(path, 'star'); await h.repo.writeTopicStyle(path, { set: ['bold', 'border-thick'] });
   await h.app.vault.process(h.app.vault.getAbstractFileByPath(path), text => text.replace('topic-style:\n', 'topic-style:\n  - "glow"\n'));
- 
+  await h.write.hydrate();
   await apply(h, [lookAct([h.ids.a], { color: 'none', removeMarkers: ['all'], removeFormats: ['all'] })]);
   eq(await looksOf(h, 'a'), { color: null, markers: [], style: [] });
   const text = h.contents.get(path);
   assert.equal(/topic-color|topic-markers/.test(text), false, 'emptied keys are removed'); assert.match(text, /"glow"/, 'an unknown style value is kept');
 });
 test('chat 08: Undo takes back every appearance change of one reply in one step, with its other writes; Redo puts them back', async () => {
-  const h = await turnWorld(SLEEP); await h.repo.writeTopicMarkers(h.node('b').path, 'priority-1');
+  const h = await turnWorld(SLEEP); await h.repo.writeTopicMarkers(h.node('b').path, 'priority-1'); await h.write.hydrate();
   const state = async () => JSON.stringify([await Promise.all(['a', 'b', 'c'].map(key => looksOf(h, key))), (await h.note('c')).title]);
   const before = await state();
   await apply(h, [
@@ -972,7 +974,7 @@ test('chat 04 (P2.2-c): a reply that deletes three cards (uuid file names, one w
     const node = h.node(key); const to = `${node.path.split('/').slice(0, -1).join('/')}/${uuid}.md`;
     await h.app.vault.rename(h.app.vault.getAbstractFileByPath(node.path), to); node.path = to;
   }
-  await h.repo.saveMap(MAP, h.map);
+  await h.repo.saveMap(MAP, h.map); await h.write.hydrate();
   const before = JSON.stringify((await h.saved()).map(n => [n.id, n.path, n.parentId]).sort());
   const paths = (await h.saved()).map(n => n.path);
   const lines = await apply(h, [{ kind: 'delete_topic', nodeId: h.ids.c, branch: false }, { kind: 'delete_topic', nodeId: h.ids.b, branch: false }, { kind: 'delete_topic', nodeId: h.ids.a, branch: false }]);
@@ -1014,7 +1016,7 @@ test('map chat: same reply - an own summary edit of A, then an outside title edi
 });
 test('final question N4: a brief that turns an existing root card into a final question lists it (and what rests on it) as a roll-up rewrite; an ordinary root with no brief in the reply is not listed', async () => {
   const h = await turnWorld(SLEEP); const path = id => h.map.nodes.find(n => n.id === id).path;
-  await h.repo.updateNote(path(h.ids.b), { detail: 'Mind text', status: 'completed' });
+  await h.repo.updateNote(path(h.ids.b), { detail: 'Mind text', status: 'completed' }); await h.write.hydrate();
   assert.equal(h.cards.isFinalQuestionId(h.ids.root), false, 'an ordinary root card to begin with');
   const run = () => ({ aiSelection: [], researched: new Set(), createdIds: new Set(), rollupAllowed: new Set() });
   const research = researchAct({ nodeIds: [h.ids.c] });

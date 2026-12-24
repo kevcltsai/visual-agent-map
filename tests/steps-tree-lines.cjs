@@ -92,3 +92,7 @@ test('a fishbone draws a spine for each head with a topic on screen, last', () =
   assert.deepEqual(ends(lines), ['tree root>kid', 'spine root>root']);
   assert.deepEqual(lines[1].marks, ['data-spine', 'data-parent-line']);
 });
+
+test('a head with an empty id (only a damaged export file has one) takes no other head for its topic', () => {
+  assert.deepEqual(describe([node('', null, 1000, 400), node('b', null, 500, 0)], { direction: 'fishbone' }), []);
+});

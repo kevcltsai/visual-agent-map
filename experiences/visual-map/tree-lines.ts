@@ -206,7 +206,9 @@ export function treeLines(input: TreeLinesInput): TreeLine[] {
     for (const head of shown) {
       const box = head.parentId || drawn.has(head.id) ? undefined : cardBox(head.id);
       if (!box) continue;
-      const topics = (children.get(head.id) ?? []).flatMap(node => (node.afterTextId ? [] : (cardBox(node.id) ?? [])));
+      const topics = (children.get(head.id) ?? []).flatMap(node =>
+        node.parentId !== head.id || node.afterTextId ? [] : (cardBox(node.id) ?? [])
+      );
       const d = fishboneSpinePathData(box, topics);
       if (!d) continue;
       drawn.add(head.id);

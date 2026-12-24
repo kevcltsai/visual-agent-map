@@ -762,7 +762,7 @@ export function startViewer(doc: Document): void {
       textBox: boxIn(textEls),
       refBox: boxIn(refEls)
     });
-    edges.append(...treeLineShapes(doc, lines));
+    for (const shape of treeLineShapes(doc, lines)) edges.append(shape);
     drawRelations(boxFor);
     drawAnchorLines(boxFor);
     drawSummaries();

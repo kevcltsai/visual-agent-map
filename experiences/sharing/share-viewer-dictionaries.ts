@@ -52,6 +52,10 @@ export const SHARE_VIEWER_UI_EXTRA: Readonly<Record<ShareExtraUiLanguage, ShareV
     annotatedAnchors: "アンカー {0} 個",
     anchorNamed: "アンカー：{0}",
     anchorUnnamed: "アンカー（説明なし）",
+    anchorLinks: "カード {0} 枚にリンク",
+    anchorClickToHide: "：クリックで隠す",
+    anchorTopicsHidden: "カード {0} 枚を非表示中：クリックで表示",
+    anchorShowAll: "すべて表示（{0} 枚が非表示）",
     markerNames: {
       done: "完了",
       warning: "警告",
@@ -161,6 +165,10 @@ export const SHARE_VIEWER_UI_EXTRA: Readonly<Record<ShareExtraUiLanguage, ShareV
     annotatedAnchors: "앵커 {0}개",
     anchorNamed: "앵커: {0}",
     anchorUnnamed: "앵커(설명 없음)",
+    anchorLinks: "카드 {0}개에 연결됨",
+    anchorClickToHide: " · 클릭하면 숨김",
+    anchorTopicsHidden: "카드 {0}개 숨김 · 클릭하면 표시",
+    anchorShowAll: "모두 표시({0}개 숨김)",
     markerNames: {
       done: "완료",
       warning: "경고",
@@ -270,6 +278,10 @@ export const SHARE_VIEWER_UI_EXTRA: Readonly<Record<ShareExtraUiLanguage, ShareV
     annotatedAnchors: "{0} anclas",
     anchorNamed: "Ancla: {0}",
     anchorUnnamed: "Ancla (sin nota)",
+    anchorLinks: "Vinculada a {0} tarjeta(s)",
+    anchorClickToHide: " · haz clic para ocultarlas",
+    anchorTopicsHidden: "{0} tarjeta(s) oculta(s) · haz clic para mostrarlas",
+    anchorShowAll: "Mostrar todo ({0} ocultas)",
     markerNames: {
       done: "Hecho",
       warning: "Aviso",

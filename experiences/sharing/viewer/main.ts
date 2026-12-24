@@ -50,6 +50,7 @@ import { pickShareLanguage, shareLanguageKey, shareReadKey } from "./language";
 import { buildCover, placeCardCover, removeCardCover } from "./cover-dom";
 import { readLayout, readRefs, readSummaries, readTexts } from "./text-data";
 import { takePlaces, type Spot } from "./take-places";
+import { createAnchors } from "./anchors";
 import { cardInView, createTones, nearestMiddle } from "./tones";
 import { readCover, readImages, type ViewerCover, type ViewerImage } from "./image-data";
 import { carryFolded, drawnCovered, placesWhole, pushRevealed, rememberPlaces, withCover } from "./fold";
@@ -58,7 +59,7 @@ import { ICONS } from "./icons";
 import { createLegend } from "./legend";
 import { lightRelations, partLineData, startHead, type DrawnRelation } from "./map-lines";
 import { firstIn, holdHeights, kindTag, markTrust, openPosition, speak, treeAreaShapes } from "./map-look";
-import { readJson, readUiExtras, uiFrom } from "./ui-text";
+import { fill, readJson, readUiExtras, uiFrom } from "./ui-text";
 import { createScaleControl } from "./scale-control";
 import { arrowPolygons, readFrames, readRelations, relationRows, type ViewerRelationKind } from "./relation-data";
 import {
@@ -85,8 +86,6 @@ const PANEL_MIN = 240;
 const ZOOM_MIN = 0.25;
 const ZOOM_MAX = 2;
 const DRAG_THRESHOLD = 4;
-
-const fill = (template: string, value: string | number): string => template.replace("{0}", String(value));
 
 const isText = (value: unknown): value is string => typeof value === "string" && value.trim() !== "";
 
@@ -413,6 +412,23 @@ export function startViewer(doc: Document): void {
     allowed: () => !isTranslated(),
     changed: root => showTone(root)
   });
+  const anchors = createAnchors({
+    doc,
+    nodes,
+    images,
+    items: () => imageItems(),
+    ui: () => ui,
+    changed: () => {
+      const shown = new Set(cards.keys());
+      renderCards();
+      labelImages();
+      // Cards may have been arranged or got other texts meanwhile: a card that comes back pushes on what it covers, as at an unfold.
+      revealed = new Set([...cards.keys()].filter(id => !shown.has(id)));
+      if (revealed.size && (arranged || tones.any())) arrange();
+      drawEdges();
+    },
+    pointed: () => syncRelations()
+  });
   const textLayer = make("div", "vam-text-nodes");
   const refLayer = make("div", "vam-knowledge-refs");
   if (frames.length) {
@@ -491,6 +507,7 @@ export function startViewer(doc: Document): void {
       }
     };
     for (const root of nodes) if (!root.parentId) walk(root, root.collapsed);
+    for (const id of anchors.topics()) hidden.add(id);
     return hidden;
   };
   const depthOf = (node: MapNode): number => {
@@ -856,7 +873,7 @@ export function startViewer(doc: Document): void {
   /** The relation lines as last drawn. */
   let relationEls: DrawnRelation[] = [];
   const syncRelations = (): void =>
-    lightRelations(relationEls, imageEls, selected, hovered, id => rootImages.get(id)?.id);
+    lightRelations(relationEls, imageEls, selected, hovered, anchors.at(), id => rootImages.get(id)?.id);
   /** One semantic line: the stroke in the kind's pattern, an arrowhead unless "related", a canvas-coloured gap for "derives from", and its name. */
   function drawRelationShape(
     d: string,
@@ -1156,6 +1173,7 @@ export function startViewer(doc: Document): void {
         // The bar shows one line: the title, the state and the number of anchors the old bar showed.
         const anchorCount = make("span", "vam-annotated-count", fill(ui.annotatedAnchors, rootImage.anchors.length));
         card.append(anchorCount);
+        anchors.showAll(card, rootImage);
       } else if (typeof shown.summary === "string" && shown.summary.trim()) {
         card.append((summaryEl = make("p", "vam-card-summary", cardSummary(shown.summary))));
       }
@@ -1288,26 +1306,7 @@ export function startViewer(doc: Document): void {
         img.src = image.src;
         el.append(img);
       }
-      for (const anchor of image.anchors) {
-        const dot = make("button", anchor.linked ? "vam-anchor is-linked" : "vam-anchor");
-        dot.type = "button";
-        dot.dataset.anchorId = anchor.id;
-        // Only numbers reach the style: the position was clamped to 0-1 when the file was read.
-        dot.style.left = `${Math.round(anchor.x * 1e6) / 1e4}%`;
-        dot.style.top = `${Math.round(anchor.y * 1e6) / 1e4}%`;
-        if (anchor.note) {
-          const tip = make("span", "vam-anchor-tip");
-          tip.id = `vam-anchor-tip-${image.id}-${anchor.id}`;
-          tip.setAttribute("role", "tooltip");
-          tip.append(make("span", "vam-anchor-tip-note", anchor.note));
-          dot.append(tip);
-          dot.setAttribute("aria-describedby", tip.id);
-        }
-        // A press on an anchor never pans the canvas.
-        dot.addEventListener("pointerdown", event => event.stopPropagation());
-        dot.addEventListener("click", event => event.stopPropagation());
-        el.append(dot);
-      }
+      anchors.render(el, image);
       imageEls.set(image.id, el);
       imageLayer.append(el);
     }
@@ -1339,10 +1338,9 @@ export function startViewer(doc: Document): void {
       set(".vam-annotated-note", image.note);
       set(".vam-annotated-count", fill(ui.annotatedAnchors, image.anchors.length));
       set(".vam-canvas-image-name", imageName(image));
-      for (const dot of Array.from(el.querySelectorAll<HTMLElement>(".vam-anchor"))) {
-        const anchor = image.anchors.find(each => each.id === dot.dataset.anchorId);
-        if (anchor) dot.setAttribute("aria-label", anchor.note ? fill(ui.anchorNamed, anchor.note) : ui.anchorUnnamed);
-      }
+      anchors.label(el, image);
+      const bar = el.querySelector<HTMLElement>(".vam-annotated-bar");
+      if (bar) anchors.showAll(bar, image);
     }
   }
   function placeImages(): void {
@@ -1733,10 +1731,7 @@ export function startViewer(doc: Document): void {
     preview.close();
     const targetId = href.slice("#vam-node-".length);
     if (!byId.has(targetId) || !info.has(targetId)) return;
-    if (!cards.has(targetId)) {
-      openAncestors(targetId);
-      relayout(targetId);
-    }
+    if (!cards.has(targetId) && openAncestors(targetId)) relayout(targetId);
     select(targetId);
     center(targetId);
   });
@@ -1803,10 +1798,7 @@ export function startViewer(doc: Document): void {
         const otherId = row.otherId;
         if (otherId)
           button(item, row.text, undefined, () => {
-            if (!cards.has(otherId)) {
-              openAncestors(otherId);
-              relayout(otherId);
-            }
+            if (!cards.has(otherId) && openAncestors(otherId)) relayout(otherId);
             select(otherId);
             center(otherId);
           });
@@ -1822,10 +1814,7 @@ export function startViewer(doc: Document): void {
       list.append(make("strong", undefined, ui.subtopics));
       for (const kid of kids)
         button(list, String(textOf(info.get(kid.id)!).title ?? ""), undefined, () => {
-          if (node.collapsed) {
-            node.collapsed = false;
-            relayout(node.id);
-          }
+          if (!cards.has(kid.id) && openAncestors(kid.id)) relayout(node.id);
           select(kid.id);
           center(kid.id);
         });
@@ -2225,6 +2214,7 @@ export function startViewer(doc: Document): void {
   /** Unfolds every card above `id`; true when one was folded. */
   function openAncestors(id: string): boolean {
     let reopened = false;
+    anchors.reveal(id);
     for (let above = byId.get(id)?.parentId, guard = 0; above && guard++ <= nodes.length;) {
       const ancestor = byId.get(above);
       if (ancestor?.collapsed) reopened = !(ancestor.collapsed = false);

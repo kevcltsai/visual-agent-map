@@ -52,7 +52,7 @@ import type { MapChatBasis } from "../../core/map-chat-basis";
 import { contentHash } from "../../core/content-hash";
 import { isMdStale, type MapChatContext, type MapChatTopicHash } from "../../core/map-chat-context";
 import { applyMdEdit, guardMapChatWrite, normalizeVaultPath, type MapChatGuardCode } from "../../core/map-chat-guard";
-import { aiWriteGate } from "../../core/ai-write-gate";
+import { aiWriteRefusal } from "./ai-note-write";
 import { aiLockBlock, type AiLockOp, type AiLockReason } from "../../core/ai-lock";
 import { MAP_CHAT_ANCHOR_PREFIX, MAP_CHAT_NEW_PREFIX, type MapChatAction } from "../../core/steps/map-chat/step";
 import type VisualAgentMapPlugin from "../../main";
@@ -341,7 +341,7 @@ export class ChatActionWriter {
     // The picture addresses the program gave this turn; a baseline without any gives none (every web picture is written as text).
     const given = baseline.givenMedia ?? new Set<string>();
     // The shared AI write gate, owner part: the reply still writes to the map it was asked on.
-    if (aiWriteGate({ owned: same() }).length || !this.map) return skipped("ui.map_chat_skip_map_changed");
+    if (aiWriteRefusal({ owned: same() }) || !this.map) return skipped("ui.map_chat_skip_map_changed");
     const nodeOf = (id: string): MapNode | undefined => this.map?.nodes.find(item => item.id === id);
     const gone = skipped("ui.map_chat_skip_topic_gone");
     const done: ChatOutcome = { status: "done" };
@@ -521,8 +521,7 @@ export class ChatActionWriter {
         // The shared AI write gate on the card as the vault has it now (the stale check above read it again): a lock set
         // since the lock check is refused.
         const now = this.notes.get(node.id);
-        const blocked = aiWriteGate({ owned: true, aiLocked: now?.aiLocked === true });
-        if (blocked.includes("ai_locked")) return skipped("ui.ai_locked_notice");
+        if (aiWriteRefusal({ owned: true, aiLocked: now?.aiLocked === true })) return skipped("ui.ai_locked_notice");
         run.notes?.add(node.id);
         const written = await this.ports.noteChange(
           node,

@@ -694,3 +694,29 @@ test('switches in place are left alone: a change on the map measures no name aga
   assert.match(css, /\.vam-level-switch \{[^}]*left: calc\(var\(--vam-name-x, 0px\) \+ var\(--vam-name-width, 0px\) \* min\(2, max\(1, calc\(0\.9 \/ var\(--vam-zoom, 1\)\)\)\)\)/);
   assert.match(css, /\.vam-tree-zone text \{ font-size: calc\(16px \* min\(2, max\(1, calc\(0\.9 \/ var\(--vam-zoom, 1\)\)\)\)\)/, 'the name grows by the same rule');
 });
+
+test('notes read again (a run on another map) leave the camera: at its tree after a right click on another one, and where the user moved it', () => {
+  const { LevelView } = replay.load(`${base}/level-view.ts`, { obsidian });
+  const view = Object.create(LevelView.prototype), none = () => {};
+  const shown = (id, y) => ({ tree: { has: other => other === id }, at: { x: 0, y }, home: { x: 0, y }, layout: { width: 400, height: 200, zoom: 1, boxes: new Map() } });
+  const el = () => ({ clientWidth: 1000, clientHeight: 800, isConnected: true, toggleClass: none, remove: none, empty: none, createDiv: el });
+  const canvas = { viewportEl: el(), stageEl: el() };
+  Object.assign(view, {
+    host: {
+      mapCanvas: () => canvas, cardTextEdit: () => ({}), cardMenu: () => ({ cardMenuWhileLoading: () => true }), edgeLayer: () => ({ drawTreeZones: none }),
+      transform: none, reading: none, plan: () => ({ paintGhosts: none })
+    },
+    active: true, map: { nodes: [], viewport: { x: 0, y: 0, zoom: 1 } }, faces: new Map(), at: null, was: null, kept: null, framed: null, framedRoot: '', drawn: '',
+    trees: new Map([['one', shown('one', 0)], ['two', shown('two', 900)]]), rootOf: new Map([['one', 'one'], ['two', 'two']]),
+    ...Object.fromEntries(['stop', 'arrange', 'drawWhole', 'keepPlace', 'placeSwitches', 'paintLive', 'paintPicks', 'takeKeys', 'watchFor', 'endPicking'].map(name => [name, none])), shownIds: () => []
+  });
+  const camera = () => ({ ...view.map.viewport });
+  view.paintAll();
+  const first = camera();
+  view.was = 'two'; // the right click
+  view.paintAll();
+  assert.deepEqual(camera(), first, 'still at the first tree');
+  view.map.viewport = { x: 5, y: -300, zoom: 1 };
+  view.paintAll();
+  assert.deepEqual(camera(), { x: 5, y: -300, zoom: 1 }, 'the user moved the map');
+});

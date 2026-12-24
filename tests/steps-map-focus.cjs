@@ -541,3 +541,14 @@ test('#18-keyboard: the shortcuts window lists copy, cut and paste in every lang
     for (const language of ['en', 'zh-TW', 'zh-CN']) assert.notEqual(translate(language, entry.action), entry.action);
   }
 });
+
+test('an Escape nobody claimed stays with the map that is active: Obsidian would go to the note in the sidebar', async () => {
+  const h = await harness();
+  let active = h.view;
+  h.view.app.workspace = { getActiveViewOfType: () => active };
+  const press = key => { const event = keydown(h, h.doc.body, key); h.view.keepEscape(event); return event.defaultPrevented; };
+  assert.equal(press('Escape'), true);
+  assert.equal(press('a'), false);
+  active = null;
+  assert.equal(press('Escape'), false, 'in a note Escape is Obsidian\'s');
+});

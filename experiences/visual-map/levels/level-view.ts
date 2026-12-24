@@ -136,6 +136,8 @@ export class LevelView {
   private lent: { own: Camera; camera: Camera } | null = null;
   /** The camera as this view set it: still the same means nobody moved the map. */
   private framed: Camera | null = null;
+  /** The last paint was made while notes were still coming in. */
+  private notesCame = false;
   /** The tree it was last set to. */
   private framedRoot = "";
   private layer: HTMLElement | null = null;
@@ -257,6 +259,7 @@ export class LevelView {
     const camera = this.map ? { ...this.map.viewport } : null;
     if (map?.id !== this.map?.id) {
       this.kept = this.framed = this.at = this.was = this.read = this.lent = this.gone = null;
+      this.framedRoot = "";
       this.trail = [];
       this.scrolls.clear();
       this.shows.clear();
@@ -284,6 +287,7 @@ export class LevelView {
         if (!sameCamera(map.viewport, this.kept)) this.lent = { own: this.kept, camera: { ...map.viewport } };
       }
       this.kept = this.framed = this.read = null;
+      this.framedRoot = "";
     }
     this.drawn = "";
   }
@@ -393,8 +397,11 @@ export class LevelView {
     // Its last card below is gone: its text is what is left to show.
     if (this.at && this.show === "kids" && !this.trees.get(this.rootOf.get(this.at)!)!.tree.kids(this.at).length)
       this.show = "text";
+    // The notes that came in since the last paint changed the layout. A map the user has moved stays where it is: a research
+    // run on another map makes this one read its notes again too.
+    if (this.notesCame && sameCamera(this.map.viewport, this.framed)) this.framed = null;
+    this.notesCame = this.host.cardMenu().cardMenuWhileLoading();
     this.draw();
-    if (this.host.cardMenu().cardMenuWhileLoading()) this.framed = null;
     this.watchFor(stageEl, viewportEl);
     this.endPicking();
   }
@@ -469,7 +476,8 @@ export class LevelView {
       if (move) this.host.relatedJumps().paintBack();
       this.host.plan().paintGhosts();
     }
-    if (!this.framed) this.frame();
+    // Framed anew it stays at its tree: a right click on a card of another one is no reason to go there.
+    if (!this.framed) this.frameTree();
     this.host.edgeLayer().drawTreeZones();
     this.placeSwitches();
     this.paintLive();

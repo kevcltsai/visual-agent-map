@@ -341,7 +341,7 @@ export class ResearchPickModal extends Modal {
     const full = this.depth === "full";
     const mine = chosen.filter(card => card.own).length;
     const own = full ? mine : 0;
-    const redone = chosen.filter(card => card.written && !(full && card.own)).length;
+    const redone = chosen.filter(card => card.written && !card.own).length;
     // Cards the depth leaves are said, not only greyed: on a phone nothing can be pointed at.
     const stay = !left
       ? ""
@@ -583,8 +583,8 @@ export class ResearchPickModal extends Modal {
       tag.setText(
         !takes
           ? t("ui.research_pick_full_only")
-          : card.own && this.depth === "full"
-            ? t("ui.trust_pick_own")
+          : card.own
+            ? t(this.depth === "full" ? "ui.trust_pick_own" : "ui.research_pick_own")
             : card.written
               ? t(card.written === "filled" ? "ui.research_pick_filled" : "ui.research_pick_done")
               : ""

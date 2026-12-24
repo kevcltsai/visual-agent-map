@@ -620,6 +620,22 @@ test('a card drawn taller a moment after the map opened (its text is the same) i
     assert.equal(h.view.history.canUndo, false);
   }
 });
+test('opening a map with one covered card and many tall cards that stand close: only the covered one gets room, the small gaps do not add up', async () => {
+  const tall = new Set();
+  // Fifteen tall cards (180) that stand 6 apart, closer than the layout would put them; the third covers the fourth by 10.
+  let y = 0;
+  const rows = Array.from({ length: 15 }, (_, i) => { const row = [`c${i}`, 'r', 380, y]; y += i === 2 ? 170 : 186; return row; });
+  const h = await openingHarness(rows, tall);
+  for (const [title] of rows) tall.add(h.named(title).id);
+  const before = new Map(rows.map(([title, , , at]) => [title, at]));
+  await h.open();
+  const shifts = rows.map(([title]) => h.named(title).y - before.get(title));
+  assert.deepEqual(shifts.slice(0, 3), [0, 0, 0]);
+  assert.ok(shifts[3] >= 10 && shifts[3] <= 60, `one push: ${shifts}`);
+  assert.deepEqual(new Set(shifts.slice(3)), new Set([shifts[3]]), 'the cards after it keep their places to each other');
+  await h.open();
+  assert.deepEqual(rows.map(([title]) => h.named(title).y - before.get(title)), shifts, 'a second look moves nothing');
+});
 test('undo of a move made for a card that grew is not made again right away', async () => {
   const tall = new Set();
   const h = await openingHarness(bigMap(), tall);

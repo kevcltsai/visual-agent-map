@@ -4462,7 +4462,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.number_fix_left_source": "这句有外部来源，AI 没有动；要改请打开卡片",
   "ui.number_fix_left_locked": "这张卡锁定了，解锁后 AI 才能改",
   "ui.number_fix_left_own": "这段是你写的，AI 没有动；要改请打开卡片",
-  "ui.number_fix_left_preview": "内文改好了，但笔记的「预览」还是旧数字；请打开卡片改",
+  "ui.number_fix_left_preview": "内文改好了，但笔记的“预览”还是旧数字；请打开卡片改",
   "ui.number_fix_left_chart": "内文改好了，但图表可能还是旧数字；请打开卡片看一下",
   "ui.number_fix_chart": "跟着新的数字改"
 };

@@ -41,8 +41,12 @@ export function readScreen() {
     scroll: Object.fromEntries(reading ? [...reading.querySelectorAll("[data-scroll]")].map(element => [element.dataset.scroll, Math.round(element.scrollTop)]) : []),
     // What stands where in each of these parts: cards that come in above a text move its scroll place, not its lines.
     lines: Object.fromEntries(reading ? [...reading.querySelectorAll("[data-scroll]")].map(part => {
-      const area = part.getBoundingClientRect();
-      return [part.dataset.scroll, [...part.querySelectorAll("h1,h2,h3,h4,p,li,.vam-level-card")].map(element => [element.textContent.trim().replace(/⋯$/, "").slice(0, 40), Math.round(element.getBoundingClientRect().top), element.ariaCurrent === "true"]).filter(([text, top]) => text && top >= area.top && top < area.bottom)];
+      const area = part.getBoundingClientRect(), middle = (area.top + area.bottom) / 2;
+      return [part.dataset.scroll, [...part.querySelectorAll("h1,h2,h3,h4,p,li,.vam-level-card")].map(element => {
+        const { top, bottom } = element.getBoundingClientRect();
+        // The eye is on what covers the middle: below a long paragraph that wraps anew everything moves, and rightly so.
+        return [element.textContent.trim().replace(/⋯$/, "").slice(0, 40), Math.round(top), element.ariaCurrent === "true" || (part.dataset.scroll === "page" && top <= middle && bottom > middle)];
+      }).filter(([text, top]) => text && top >= area.top && top < area.bottom)];
     }) : []),
     camera: spot(viewport), own: spot(leaf.levels?.kept), framed: !!leaf.levels?.framed && String(spot(leaf.levels.framed)) === String(spot(viewport)),
     // A fingerprint of everything else, to tell that a press did nothing at all.

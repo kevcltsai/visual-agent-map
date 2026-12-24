@@ -13,6 +13,7 @@ import { guardInlineHtmlLinks } from "../../ai/markdown-blocks";
 import type { DetailTemplate } from "../../ai/detail-templates";
 import type { UpdateMode } from "../../ai/note-style-recipe";
 import { justDoneOf, type JustDone } from "./just-done";
+import { AiNoteWriter } from "./ai-note-write";
 import { backupNoteFile } from "./note-backup";
 import { type QueuedCharts, type WritebackHooks } from "./topic-run";
 import type { CardWatch } from "./research-flow";
@@ -42,6 +43,12 @@ export interface NoteWriteRecordHost {
 export class NoteWriteRecord {
   /** The text an AI run last wrote to each note: what {@link markAligned} counts as seen, so a change the user made since still shows. */
   readonly runTexts = new Map<string, { summary: string; detail: string }>();
+  /** The writes of an AI result this window makes itself. */
+  readonly writer = new AiNoteWriter({
+    repository: () => this.plugin.repo,
+    mutate: () => work => this.plugin.mutate(work),
+    clearOtherHistory: () => this.host.clearOtherViewHistories()
+  });
   constructor(private readonly host: NoteWriteRecordHost) {}
   private get plugin(): VisualAgentMapPlugin {
     return this.host.plugin();
@@ -171,8 +178,8 @@ export class NoteWriteRecord {
     const path = job.path;
     // AI lock: no diagrams are asked for a locked topic, and a result that lands after a lock is not written.
     if (job.saved.aiLocked) return;
-    const snapshot = this.chartSnapshot(job.saved);
     const map = this.map ?? undefined;
+    const read = { ...job.saved };
     this.plugin.addChartsAfterWrite({
       path,
       context: job.context,
@@ -184,35 +191,40 @@ export class NoteWriteRecord {
       apply: async charted => {
         // A later undo may have parked the note (an undone AI card goes to Unassigned): the diagrams are stale, not an error.
         if (this.plugin.topicRuns.isBusy(path) || !this.plugin.repo.hasNote(path)) return false;
-        const { note: latest, content: expectedContent } = await this.plugin.repo.readNoteSnapshot(path, map);
-        if (latest.aiLocked || this.chartSnapshot(latest) !== snapshot) return false;
-        // A legacy AI card (a marked region kept after the flag was cleared, or its metadata) refuses this writer at
-        // commit; the write is guarded on these same bytes, so the refusal is a stale chart, not an error.
-        if (isLegacyAiCard(expectedContent, frontmatter(expectedContent))) return false;
-        // "Add new findings on top": the diagrams may only touch the new text. The whole Detail is not normalized (that
-        // would move the old text); the diagrammed text must still hold every old piece, or the diagrams are dropped.
-        const top = job.updateMode === "top";
-        if (top && !job.preserve?.(charted)) return false;
-        const outcome = await this.plugin.repo.updateNoteGuarded(
+        const outcome = await this.writer.write({
           path,
-          {
-            detail: top
-              ? charted
-              : canonicalDetail(guardInlineHtmlLinks(charted), noteLanguageOf(job.language), job.template),
-            aiDetail: "follow-up"
+          map,
+          inQueue: true,
+          read,
+          anyTopic: true,
+          version: note => this.chartSnapshot(note),
+          // The caller (the chart queue) has just looked, and nothing here waits for an AI.
+          stopped: () => false,
+          content: (_latest, raw) => {
+            // A legacy AI card (a marked region kept after the flag was cleared, or its metadata) refuses this writer at
+            // commit; the write is guarded on these same bytes, so the refusal is a stale chart, not an error.
+            if (raw !== undefined && isLegacyAiCard(raw, frontmatter(raw))) return undefined;
+            // "Add new findings on top": the diagrams may only touch the new text. The whole Detail is not normalized (that
+            // would move the old text); the diagrammed text must still hold every old piece, or the diagrams are dropped.
+            const top = job.updateMode === "top";
+            if (top && !job.preserve?.(charted)) return undefined;
+            return {
+              patch: {
+                detail: top
+                  ? charted
+                  : canonicalDetail(guardInlineHtmlLinks(charted), noteLanguageOf(job.language), job.template),
+                aiDetail: "follow-up"
+              },
+              options: { detailTemplate: job.template, structure: outputStructure(job.language) }
+            };
           },
-          {
-            detailTemplate: job.template,
-            expectedContent,
-            rejectAiCard: true,
-            structure: outputStructure(job.language)
+          written: ({ before, after }) => {
+            if (!this.closed)
+              this.recordNoteWrite(path, before, after, t("ui.add_charts_history"), false, undefined, true);
           }
-        );
-        if (outcome !== "written") return false;
-        const after = await this.plugin.repo.readNote(path, map);
-        if (!this.closed) this.recordNoteWrite(path, latest, after, t("ui.add_charts_history"), false, undefined, true);
-        this.host.clearOtherViewHistories();
-        return true;
+        });
+        if (outcome.answer === "gone") throw outcome.error;
+        return outcome.answer === "written";
       }
     });
   }

@@ -9,7 +9,7 @@ import { dedupeImageEmbeds, imageKey, imageKeysIn, pictureLinksIn } from "../../
 import { type Note } from "../../repository";
 import type { MapDocument } from "../../map-model";
 import type { AiNoteWriter, GuardedNoteStore } from "./ai-note-write";
-import { followUpWrite, stopWindow } from "./research-guard";
+import { followUpWrite, stopWindow, writeSkipped } from "./research-guard";
 
 /** The one picture search of a researched card: the existing image search (web search, one call), its thumbnail check and its time limit. */
 export interface ImagePorts {
@@ -198,7 +198,7 @@ export class ResearchImage {
         })
       );
       if (wrote.answer !== "written") {
-        outcome.skipped = wrote.answer === "stopped" ? why(undefined) : wrote.answer;
+        outcome.skipped = writeSkipped(wrote.answer, () => why(undefined));
         return outcome;
       }
       input.written?.(wrote.after);

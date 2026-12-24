@@ -435,7 +435,7 @@ export default class VisualAgentMapPlugin extends Plugin {
           item
             .setTitle(t(running ? "ui.book_refind_cancel" : "ui.book_refind_menu"))
             .setIcon("image")
-            .onClick(() => refind.press(at.path, at.url))
+            .onClick(() => refind.press(at.path, at.url, running))
         );
       })
     );

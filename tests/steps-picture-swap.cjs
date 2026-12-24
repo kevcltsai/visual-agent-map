@@ -40,7 +40,7 @@ test('it shows on a chapter\'s picture, presses the same job as the menu item, a
   s.button.onOver(s.picture);
   assert.equal(s.shown.length, 1);
   s.shown[0].on.click();
-  assert.deepEqual(s.pressed, [['Book/1.md', 'https://upload.wikimedia.org/a.jpg']]);
+  assert.deepEqual(s.pressed, [['Book/1.md', 'https://upload.wikimedia.org/a.jpg', false]]);
   assert.equal(s.shown.length, 0);
   s.button.onOver(s.picture);
   s.button.onOver(s.elsewhere);
@@ -63,15 +63,6 @@ test('while a search runs in the chapter the button stops it', () => {
   assert.equal(s.shown[0].textContent, '停止重找這張圖');
 });
 
-test('a "stop" button left standing after the search ended does not start another one', () => {
-  const s = scene({ running: true });
-  s.button.onOver(s.picture);
-  s.state.running = false;
-  s.shown[0].on.click();
-  assert.deepEqual(s.pressed, []);
-  assert.equal(s.shown.length, 0);
-});
-
 test('a right click on the picture itself offers the same job in the menu, and takes the click from the enlarged view', () => {
   const s = scene(), event = { target: s.picture };
   s.button.onOver(s.picture);
@@ -80,10 +71,13 @@ test('a right click on the picture itself offers the same job in the menu, and t
   assert.equal(s.shown.length, 0, 'the hover button makes room');
   assert.deepEqual(menus.get(event).items.map(item => item.title), ['讓 AI 上網重找這張圖']);
   menus.get(event).items[0].run();
-  assert.deepEqual(s.pressed, [['Book/1.md', 'https://upload.wikimedia.org/a.jpg']]);
+  assert.deepEqual(s.pressed, [['Book/1.md', 'https://upload.wikimedia.org/a.jpg', false]]);
   const running = scene({ running: true }), again = { target: running.picture };
   running.button.onMenu(again);
   assert.deepEqual(menus.get(again).items.map(item => item.title), ['停止重找這張圖']);
+  running.state.running = false;
+  menus.get(again).items[0].run();
+  assert.deepEqual(running.pressed, [['Book/1.md', 'https://upload.wikimedia.org/a.jpg', true]], 'it passes on what it said, not what is true by now');
 });
 
 test('a right click anywhere else is left to the host', () => {

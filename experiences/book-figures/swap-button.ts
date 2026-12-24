@@ -8,8 +8,8 @@ export interface PictureSwapPorts {
   /** True when `url` is a picture of this chapter that can be searched for again. */
   isFigure(path: string, url: string): boolean;
   isRunning(path: string): boolean;
-  /** Starts the search for another picture, or stops the one that runs in this chapter (the menu item's own action). */
-  press(path: string, url: string): void;
+  /** Starts the search for another picture, or stops the one that runs in this chapter; `running`: which of the two the control said. */
+  press(path: string, url: string, running: boolean): void;
 }
 
 const GAP = 6;
@@ -67,7 +67,7 @@ export class PictureSwapButton {
       item
         .setTitle(t(running ? "ui.book_refind_cancel" : "ui.book_refind_menu"))
         .setIcon("image")
-        .onClick(() => this.ports.press(figure.path, figure.url))
+        .onClick(() => this.ports.press(figure.path, figure.url, running))
     );
   }
 
@@ -102,8 +102,7 @@ export class PictureSwapButton {
     button.addEventListener("mousedown", event => event.preventDefault());
     button.addEventListener("click", () => {
       this.hide();
-      // The search ended while the button stood there: "stop" must not start another one.
-      if (this.ports.isRunning(path) === running) this.ports.press(path, url);
+      this.ports.press(path, url, running);
     });
     doc.body.appendChild(button);
     this.button = button;

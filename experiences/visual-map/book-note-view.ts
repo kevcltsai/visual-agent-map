@@ -130,7 +130,7 @@ export class BookNoteView {
       chapterAt: element => this.chapterAt(element),
       isFigure: (path, url) => this.isChapterFigure(path, url),
       isRunning: path => refind.isRunning(path),
-      press: (path, url) => refind.press(path, url)
+      press: (path, url, running) => refind.press(path, url, running)
     });
     return refind;
   }

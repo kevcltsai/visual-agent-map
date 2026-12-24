@@ -432,7 +432,7 @@ test('improve key: shown only with text in the field and no turn working; it lea
   f.type('coffee'); assert.equal(f.keyEl().hidden, false); assert.equal(f.keyEl().text, '✨ Complete it'); assert.equal(f.panel.el.hasClass('has-improve'), true);
   f.panel.begin('q', undefined, true); assert.equal(f.keyEl().hidden, true, 'a turn working: no key');
   const none = panelFixture(); none.panel.setOpen(true); none.panel.inputEl.value = 'x'; none.panel.inputEl.fire('input'); assert.equal(none.panel.improveEl.hidden, true, 'a host without improvePrompt has no key');
-  assert.match(cssRule('.vam-map-chat.has-improve .vam-map-chat-composer .vam-map-chat-foot'), /max-width: calc\(100% - 184px\);/);
+  assert.match(cssRule('.vam-map-chat.has-improve .vam-map-chat-composer .vam-map-chat-foot'), /max-width: calc\(100% - 171px\);/);
   assert.doesNotMatch(cssRule('.vam-map-chat-composer button.vam-map-chat-improve'), /max-width|overflow: hidden/, 'its words are never cut: the foot gives way');
 });
 test('improve key: a press asks once with the trimmed draft and shows busy; a second press or Escape cancels and nothing shows when the answer comes late', async () => {

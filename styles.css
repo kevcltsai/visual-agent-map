@@ -3008,7 +3008,7 @@ body:not(.show-view-header) .vam-book-reader-corner { display: block; }
 .vam-view .vam-level-pick button { height: auto; padding: 2px 11px; border: 0; border-radius: 6px; background: transparent; box-shadow: none; color: var(--text-muted); font-size: var(--font-ui-small); line-height: 1.5; cursor: pointer; }
 .vam-view .vam-level-pick button:hover { color: var(--text-normal); }
 .vam-view .vam-level-pick button[aria-pressed="true"] { background: var(--background-primary); color: var(--text-normal); font-weight: 600; }
-.vam-level-switch { position: absolute; z-index: 1; margin: -6px 0 0 12px; white-space: nowrap; transform: scale(min(2, max(1, calc(0.9 / var(--vam-zoom, 1))))); transform-origin: 0 50%; }
+.vam-level-switch { position: absolute; z-index: 1; left: calc(var(--vam-name-x, 0px) + var(--vam-name-width, 0px) * min(2, max(1, calc(0.9 / var(--vam-zoom, 1))))); top: var(--vam-name-y, 0px); margin: -6px 0 0 12px; white-space: nowrap; transform: scale(min(2, max(1, calc(0.9 / var(--vam-zoom, 1))))); transform-origin: 0 50%; }
 /* One card of it, on the whole map and in the menu. */
 .vam-view .vam-level-card { display: flex; align-items: center; padding: 0 14px; cursor: pointer; transition: none; }
 .vam-view .vam-level-card.is-name { padding: 0 10px; border-radius: 6px; }

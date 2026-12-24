@@ -1,0 +1,1 @@
+If "What the cards next to this one say now" in the scope calls the evidence mixed, or says it does not work or the opposite, about the very thing this card will state, add one search and pick one page for it and one against.

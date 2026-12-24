@@ -2842,7 +2842,13 @@ integrationTest('a done notice\'s Undo takes the newest step back; a press that 
   assert.deepEqual(travelled, []); assert.equal(told.at(-1), t('ui.undo_not_newest'));
   newer.click();
   assert.deepEqual(travelled, [false]); assert.equal(told.length, 3, 'nothing to explain');
-  history.undo(); history.undo(); older.click();
+  // Another change waited in the queue before the press: it is the newest step when the press has its turn.
+  const wait = []; record.host.enqueue = work => wait.push(work);
+  const pressed = write('pressed'); pressed.click(); history.push({ label: 'waited', undo: async () => {}, redo: async () => {} });
+  wait.shift()();
+  assert.deepEqual(travelled, [false], 'the other change stays'); assert.equal(told.at(-1), t('ui.undo_not_newest'));
+  record.host.enqueue = work => void work();
+  history.undo(); history.undo(); history.undo(); history.undo(); older.click();
   assert.deepEqual(travelled, [false]); assert.equal(told.at(-1), t('ui.undo_already_gone'));
 });
 

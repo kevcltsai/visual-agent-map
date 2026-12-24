@@ -321,12 +321,12 @@ test('c: nothing is written before the last note is read (settle, cover resize, 
   assert.deepEqual(h.writes, []);
   assert.equal(h.mutateCalls(), 1, 'only the fenced drop waits in the queue; settling queued no tidy');
   assert.deepEqual(h.marks, [], 'the interrupted run is marked only after every read');
-  assert.equal(h.view.mapLayout.heightsSeenMap, null, 'heights are not recorded while reading');
+  assert.equal(h.view.cardFit.heights.looked, false, 'heights are not recorded while reading');
   h.release(2);
   await done;
   const lastRead = Math.max(...h.nodes.map(n => h.log.indexOf(`read:${n.path}`))), mark = h.log.indexOf(`mark:${h.nodes[2].path}`);
   assert.ok(lastRead >= 0 && mark > lastRead, `mark after the last read: ${h.log.join(' | ')}`);
-  assert.equal(h.view.mapLayout.heightsSeenMap, h.doc.id);
+  assert.equal(h.view.cardFit.heights.looked, true);
 });
 
 test('d: while reading, the edit switches are off and edit keys, menus, details and chat do nothing', async () => {
@@ -368,7 +368,7 @@ test('e: after the last note the loading state is gone, one full render follows,
   const h = await harness();
   const done = h.open();
   await tick(); fireFrame();
-  assert.equal(h.view.mapLayout.heightsSeenMap, null);
+  assert.equal(h.view.cardFit.heights.looked, false);
   h.release(0, 1, 2);
   await flush();
   // The cards were first drawn short (grey bars) and end up tall and overlapping: opening still moves nothing.
@@ -377,8 +377,8 @@ test('e: after the last note the loading state is gone, one full render follows,
   assert.equal(h.view.noteLoading.noteLoad, null);
   assert.equal(h.view.renders.length, 2, 'one frame and one final render');
   assert.equal(h.view.renders[1].some(c => c.loading), false);
-  assert.equal(h.view.mapLayout.heightsSeenMap, h.doc.id);
-  assert.equal(h.view.mapLayout.heightsSeen.size, 3);
+  assert.equal(h.view.cardFit.heights.looked, true);
+  assert.equal(h.view.cardFit.heights.last.size, 3);
   assert.equal(h.mutateCalls(), 0, 'no tidy for a map that was just opened');
   assert.deepEqual(h.writes, []);
   assert.equal(h.view.notes.size, 3);
@@ -525,7 +525,7 @@ test('m: wiring: the outline waits, settle returns first, the open clears its st
   const source = ['view', 'card-fit'].map(name => fs.readFileSync(nodePath.join(__dirname, '..', 'experiences', 'visual-map', `${name}.ts`), 'utf8')).join('\n');
   assert.match(source, /if \(!this\.noteLoading\.noteLoad\) this\.plugin\.syncOutline\(this\.map, this\.notes, this\);/);
   const settle = source.slice(source.indexOf('  settleCardHeights(\n'));
-  assert.ok(settle.indexOf('if (this.noteLoading.noteLoad) return;') > 0 && settle.indexOf('if (this.noteLoading.noteLoad) return;') < settle.indexOf('const now = new Map'));
+  assert.ok(settle.indexOf('if (this.noteLoading.noteLoad) return;') > 0 && settle.indexOf('if (this.noteLoading.noteLoad) return;') < settle.indexOf('this.heights.look('));
   const open = source.slice(source.indexOf('private async openMapInMutation('), source.indexOf('private async recoverInterruptedNotes('));
   assert.ok(open.indexOf('await this.mapWrite.hydrate(') < open.indexOf('await this.recoverInterruptedNotes(isCurrent)'));
   assert.ok(open.indexOf('await this.recoverInterruptedNotes(isCurrent)') < open.indexOf('this.noteLoading.endNoteLoad(load);\n      this.render();'));
@@ -759,7 +759,7 @@ test('z (map drift): a cover that arrives for the first look moves no card and l
   assert.equal(h.mutateCalls(), before, 'no tidy is queued for a picture of the first look');
   assert.equal(h.writes.length, writes);
   assert.equal(await h.app.vault.adapter.read(MAP), bytes);
-  assert.equal(h.view.mapLayout.heightsSeen.get(card.dataset.nodeId), 400, 'the picture height is the recorded one now');
+  assert.equal(h.view.cardFit.heights.seenHeight(card.dataset.nodeId), 400, 'the picture height is the recorded one now');
   // Counter-case: the same picture shape arriving again (no first look behind it) is ordinary growth and still tidies.
   card.offsetHeight = 500;
   h.view.cardCoverLayer.afterCoverSized(card);
@@ -856,7 +856,7 @@ test('R2: a card the user put over a picture card stays where it was put', async
 });
 
 test('R2: after a new layout, a picture still on its way is ordinary growth', async () => {
-  const { h, nextCardY } = await pictureOver('relaid', 231, h => { h.view.mapLayout.relaid = true; });
+  const { h, nextCardY } = await pictureOver('relaid', 231, h => { h.view.cardFit.heights.layOutAgain(); });
   assert.ok((await nextCardY()) >= 353);
   assert.ok(h.mutateCalls() > 0);
 });

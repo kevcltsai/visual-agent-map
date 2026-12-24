@@ -127,6 +127,9 @@ export function findGaps({ css, source, list, fields, format }) {
     }
   for (const [name, where] of missing) problems.push(`${name} is on the map and not in the exported page (styles.css: ${where})`);
   for (const [name, where] of onCanvas) problems.push(`${name} is drawn on the map (styles.css: ${where}): draw it in the page too, or list it by its full name with its reason.`);
+  // The page's own program draws it, yet its rules would be left out with the family.
+  for (const name of seen)
+    if (name.startsWith("vam-") && left(name) && !spelled(name) && named(name)) problems.push(`${name} is drawn by the page, but the list leaves out its whole family, and so its rules: name the members of the family instead.`);
   for (const name of names) {
     const own = nameMatcher([name]);
     if (![...seen].some(own)) problems.push(`${name} is listed but no longer in styles.css: take it off the list.`);

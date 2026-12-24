@@ -108,6 +108,8 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
 @container vam-canvas (max-width: 460px) { .vam-zoom-controls .vam-zoom { min-width: 40px; padding: 0 2px; } }
 .vam-node { touch-action: none; }
 .vam-node.is-dragging { cursor: grabbing; z-index: 2; }
+/* While 查不到來源 says why, the buttons that would lie over the words wait. */
+.vam-node > .vam-proof-tag[aria-expanded="true"] ~ .vam-node-tools { display: none; }
 .vam-layout-menu { position: absolute; right: 0; bottom: calc(100% + 6px); z-index: 6; display: flex; flex-direction: column; min-width: 190px; padding: 4px; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); background: var(--background-primary); box-shadow: var(--shadow-l); }
 .vam-layout-menu[hidden] { display: none; }
 .vam-layout-menu button { justify-content: flex-start; width: 100%; border: 0; background: transparent; height: 30px; }

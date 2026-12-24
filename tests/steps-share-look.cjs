@@ -33,6 +33,9 @@ test('a phone opens on the first whole card that was on screen, at the size it h
   const wide = { ...card(100, 100), w: 560 };
   const big = openPosition({ ...saved, zoom: 1.2 }, size, [wide], true, ZOOMS);
   assert.ok(seen(big, wide, size), 'a card wider than the phone is made to fit');
+  const tall = { ...card(100, 100), h: 1200 };
+  const top = openPosition({ ...saved, height: 1200 }, size, [tall], true, ZOOMS);
+  assert.equal(Math.round(top.y + tall.y * top.zoom), 16, 'a card higher than the phone starts at its title');
   assert.equal(openPosition(saved, size, [card(9000, 9000)], true, ZOOMS), null, 'nothing of the file was there');
 });
 

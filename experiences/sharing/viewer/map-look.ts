@@ -65,7 +65,8 @@ export function openPosition(
   if (first) {
     scale = Math.max(zooms.min, Math.min(scale, (size.width - 2 * PHONE_EDGE) / first.w));
     middle.x = first.x + first.w / 2;
-    middle.y = first.y + first.h / 2;
+    // A card higher than the phone starts at its title.
+    middle.y = first.y + Math.min(first.h / 2, (size.height / 2 - PHONE_EDGE) / scale);
   }
   const at = { x: size.width / 2 - middle.x * scale, y: size.height / 2 - middle.y * scale, zoom: scale };
   const seen = drawn.some(box => {

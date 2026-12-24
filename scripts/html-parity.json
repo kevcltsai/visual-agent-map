@@ -536,6 +536,13 @@
       "names": [
         "vam-book-working"
       ]
+    },
+    {
+      "why": "viewer",
+      "note": "The page has an outline of its own (viewer.css), which uses this name too.",
+      "names": [
+        "vam-outline-tree"
+      ]
     }
   ],
   "notYet": [

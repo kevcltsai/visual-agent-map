@@ -1581,6 +1581,15 @@ integrationTest('box selection: Shift+drag enters selection mode, an empty box c
   assert.equal(viewport.classes.has('is-marquee'), false); assert.equal(view.map.viewport.x, 20); assert.equal(view.map.viewport.y, 40);
   viewport.handlers.get('pointerup')({}); view.map.viewport.x = 0; view.map.viewport.y = 0; fixture.renders();
   const before = fixture.renders();
+  // While the whole map is read a drag that starts on a card pans; a press alone takes no pointer, so its click opens the card.
+  { const captured = [], timers = []; viewport.setPointerCapture = id => captured.push(id); viewport.win = { setTimeout: run => timers.push(run) };
+    const onRead = { closest: selector => (selector === 'button, a' ? null : /vam-level-card|^\.vam-node$|role="button"/.test(selector) ? {} : null) };
+    down({ target: onRead }); drag(152, -9);
+    assert.deepEqual(captured, []); assert.equal(view.map.viewport.y, 0, 'a press that trembles moves nothing'); assert.equal(viewport.handlers.get('click'), undefined);
+    down({ target: onRead }); drag(150, -210);
+    assert.deepEqual(captured, [1]); assert.equal(view.map.viewport.y, -200); assert.equal(viewport.classes.has('is-panning'), false);
+    let stopped = 0; viewport.handlers.get('click')({ stopPropagation: () => stopped++ }); assert.equal(stopped, 1, 'the click that ends the drag opens nothing');
+    const last = viewport.handlers.get('pointermove'); down({ target: onRead, ctrlKey: true }); assert.equal(viewport.handlers.get('pointermove'), last, 'Ctrl picks'); view.map.viewport.y = 0; }
   // Shift+drag over nothing: no state change.
   down({ shiftKey: true, clientX: 600, clientY: 300 }); drag(650, 340);
   assert.equal(view.selection.state.multiSelectMode, false); assert.equal(view.selection.state.multiSelected.size, 0); assert.equal(fixture.renders(), before);

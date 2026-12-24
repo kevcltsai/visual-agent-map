@@ -95,6 +95,8 @@ test('image-translate menu lists the output-only languages in their own group an
   }
   assert.equal(imageFileBase(''), 'image');
   assert.equal(imageFileBase('A cat: tea!'), 'A-cat-tea');
+  assert.equal(imageFileBase('Agent Workspace/Mind Maps/Cafe/Assets/pic-2.png'), 'pic-2', 'an embed written with its whole path');
+  assert.equal(imageFileBase('Open 24/7'), 'Open-24-7', 'a slash in real alt text stays part of the name');
 });
 
 test('no interface text shows a money amount for AI usage: VAM runs on the owner\'s own subscription, so only tokens and time are shown', () => {

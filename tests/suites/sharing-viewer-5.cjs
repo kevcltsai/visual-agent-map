@@ -532,3 +532,98 @@ test('sharing viewer: resting on a card opens its preview, as on the map; the wh
     assert.equal(report.bare, null, `nothing more to say, no box: ${seen}`);
   });
 });
+
+test('sharing viewer: the tone tabs beside a tree change its texts and its places, and the original puts everything back', async t => {
+  await withChrome(t, 'vam-viewer-tones-', async (chrome, directory) => {
+    const node = { collapsed: false, status: 'completed' };
+    const long = 'A longer text that takes more lines on the card. '.repeat(8);
+    const data = { ...payload(), treeAreas: true, tones: [{ root: 'root', id: 'p1', name: 'Long' }, { root: 'root', id: 'p2', name: 'Short', shown: true, folds: { b: true } }, { root: 'nowhere', id: 'p3', name: 'No' }], nodes: [
+      { ...node, id: 'root', parentId: null, x: 0, y: 0, title: 'Root', summary: 'Root said.', detailHtml: '<p>note of root</p>', tones: { p1: { summary: 'Long root', detailHtml: '<p>long content</p>' } } },
+      { ...node, id: 'a', parentId: 'root', x: 360, y: 0, title: 'A', summary: 'A said.', tones: { p1: { summary: long }, p2: { summary: 'a' } } },
+      { ...node, id: 'b', parentId: 'root', x: 360, y: 130, title: 'B', summary: 'B said.', tones: { p2: { summary: 'b' } } },
+      { ...node, id: 'c', parentId: 'b', x: 720, y: 130, title: 'C', summary: 'C said.' }
+    ], assets: {} };
+    for (const key of ['textNodes', 'summaries', 'refs', 'images', 'relations', 'boundaries', 'attachments', 'book', 'layout']) delete data[key];
+    const report = await dumpDomLight(chrome, directory, await pageOf(directory, data), 60000, async send => {
+      const { evaluate } = pageTools(send);
+      const state = () => evaluate(`(() => ({ cards: Object.fromEntries([...document.querySelectorAll('.vam-node')].map(n => [n.dataset.nodeId, { x: n.offsetLeft, y: n.offsetTop, h: n.offsetHeight, text: n.querySelector('.vam-card-summary')?.textContent ?? null }])), tabs: [...document.querySelectorAll('.vam-plain-bar')].map(bar => [...bar.children].map(b => b.textContent + (b.getAttribute('aria-selected') === 'true' ? '*' : '')).join()), note: document.querySelector('.vam-inspector').hidden ? null : document.querySelector('.vam-sample-detail').textContent }))()`);
+      const press = at => evaluate(`document.querySelectorAll('.vam-plain-bar button')[${at}].click()`);
+      const r = { open: await state() };
+      await press(0); r.original = await state();
+      await press(1); r.long = await state();
+      await evaluate(`document.querySelector('.vam-node').click()`); r.panel = (await state()).note;
+      await press(2); r.panelShort = (await state()).note;
+      await evaluate(`document.querySelector('.vam-plain-bar .is-active').focus()`);
+      await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'ArrowDown', code: 'ArrowDown', windowsVirtualKeyCode: 40 });
+      r.key = await state(); r.focus = await evaluate('document.activeElement.textContent');
+      return r;
+    });
+    const seen = JSON.stringify(report);
+    assert.deepEqual(report.open.tabs, ['Original,Long,Short*'], `one column, for the tree that has tabs: ${seen}`);
+    assert.deepEqual(Object.keys(report.open.cards), ['root', 'a', 'b'], `what was folded in the tab is folded: ${seen}`);
+    assert.deepEqual([report.open.cards.root.text, report.open.cards.a.text], [null, 'a'], seen);
+    const { root, a, b, c } = report.original.cards;
+    assert.deepEqual([root.text, a.text, [a.x, a.y], [b.x, b.y], [c.x, c.y]], ['Root said.', 'A said.', [360, 0], [360, 130], [720, 130]], seen);
+    const grown = report.long.cards;
+    assert.ok(grown.a.h > 130 && grown.b.y >= grown.a.h, `the taller card pushes the next one on: ${seen}`);
+    assert.equal(grown.a.y, 0, seen);
+    assert.equal(grown.b.text, null, `no text in this tab: the title only: ${seen}`);
+    assert.deepEqual([report.panel, report.panelShort], ['long content', 'note of root'], seen);
+    assert.deepEqual(report.key.cards, report.original.cards, `back on the original everything stands as saved: ${seen}`);
+    assert.equal(report.focus, 'Original', seen);
+  });
+});
+
+test('sharing viewer: while one tree shows a tab, the tree next to it folds, moves with its picture and is tidied as if no tab showed', async t => {
+  await withChrome(t, 'vam-viewer-two-trees-', async (chrome, directory) => {
+    const long = 'A longer text that takes more lines on the card. '.repeat(8);
+    const said = 'What this card found, in a sentence that needs a few lines to be read.';
+    const node = { collapsed: false, status: 'completed', detailHtml: '<p>n</p>' };
+    const data = { ...payload(), treeAreas: true, tones: [{ root: 'root', id: 'p1', name: 'Long' }], nodes: [
+      { ...node, id: 'root', parentId: null, x: 0, y: 0, title: 'Root', summary: 'Root said.', tones: { p1: { summary: long } } },
+      { ...node, id: 'a', parentId: 'root', x: 360, y: 0, title: 'A', summary: 'A said.', tones: { p1: { summary: long } } },
+      { ...node, id: 'b', parentId: 'root', x: 360, y: 130, title: 'B', summary: 'B said.', tones: { p1: { summary: long } } },
+      { ...node, id: 'other', parentId: null, x: 0, y: 420, title: 'Other', summary: said },
+      { ...node, id: 'o1', parentId: 'other', x: 360, y: 420, title: 'O1', summary: said, collapsed: true },
+      ...[1, 2, 3].map(i => ({ ...node, id: `p${i}`, parentId: 'o1', x: 720, y: 420 + i * 20, title: `P${i}`, summary: said })),
+      { ...node, id: 'pic', parentId: null, x: 0, y: 1300, title: 'Picture' },
+      { ...node, id: 'part', parentId: 'pic', x: 500, y: 1500, title: 'Part', summary: said }
+    ], images: [{ id: 'img', x: 0, y: 1344, w: 400, h: 260, topic: 'pic', anchors: [], links: [] }], assets: {} };
+    for (const key of ['textNodes', 'summaries', 'refs', 'relations', 'boundaries', 'attachments', 'book', 'layout']) delete data[key];
+    const visit = tab => async send => {
+      const { evaluate } = pageTools(send);
+      const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+      const state = () => evaluate(`(() => ({ ...Object.fromEntries([...document.querySelectorAll('.vam-node')].map(n => [n.dataset.nodeId, { x: Math.round(n.offsetLeft), y: Math.round(n.offsetTop), w: n.offsetWidth, h: n.offsetHeight }])), img: (e => ({ x: Math.round(e.offsetLeft), y: Math.round(e.offsetTop) }))(document.querySelector('.vam-canvas-image')) }))()`);
+      const show = at => tab && evaluate(`document.querySelectorAll('.vam-plain-bar button')[${at}].click()`);
+      const r = {};
+      await show(1);
+      await evaluate(`document.querySelector('[data-node-id="o1"] .vam-collapse-button').click()`); await wait(100);
+      r.unfolded = await state();
+      const grip = await evaluate(`(() => { const r = document.querySelector('[data-node-id="pic"] .vam-card-title').getBoundingClientRect(); return { x: r.left + 10, y: r.top + r.height / 2, zoom: document.querySelector('.vam-stage').getBoundingClientRect().width / document.querySelector('.vam-stage').offsetWidth || 1 }; })()`);
+      // Pointer events on the card itself: the bar may stand outside the window at this zoom.
+      await evaluate(`(() => { const el = document.querySelector('[data-node-id="pic"]'); el.setPointerCapture = () => {}; const fire = (type, dx) => el.dispatchEvent(new PointerEvent(type, { bubbles: true, isPrimary: true, button: 0, pointerId: 1, clientX: ${grip.x} + dx, clientY: ${grip.y} + dx })); fire('pointerdown', 0); fire('pointermove', 30); fire('pointermove', 60); fire('pointerup', 60); })()`);
+      await wait(100); r.dragged = await state();
+      if (tab) {
+        await evaluate(`[...document.querySelectorAll('[role=menuitem]')].find(b => b.textContent === 'Auto layout')?.click() ?? document.querySelector('[aria-haspopup]').click()`);
+        await evaluate(`[...document.querySelectorAll('[role=menuitem]')].find(b => b.textContent === 'Auto layout').click()`); await wait(100);
+        r.tidied = await state();
+      }
+      await show(0); await wait(100); r.original = await state();
+      return r;
+    };
+    const page = await pageOf(directory, data);
+    const plainMap = await dumpDomLight(chrome, directory, page, 60000, visit(false));
+    const seen = await dumpDomLight(chrome, directory, page, 60000, visit(true));
+    const covered = cards => { const ids = Object.keys(cards).filter(id => id !== 'img'); return ids.flatMap((one, i) => ids.slice(i + 1).filter(two => { const p = cards[one], q = cards[two]; return p.x < q.x + q.w && q.x < p.x + p.w && p.y < q.y + q.h && q.y < p.y + p.h; }).map(two => `${one}+${two}`)); };
+    const all = JSON.stringify({ plainMap, seen });
+    assert.ok(seen.unfolded.a.h > plainMap.unfolded.a.h && seen.unfolded.p3, all);
+    for (const step of ['unfolded', 'tidied', 'original']) assert.deepEqual(covered(seen[step]), [], `${step}: no card stands on another: ${all}`);
+    const shift = (state, id) => [state[id].x - state.img.x, state[id].y - state.img.y];
+    assert.notDeepEqual(plainMap.dragged.img, plainMap.unfolded.img, `the picture was dragged: ${all}`);
+    for (const id of ['pic', 'part']) for (const step of ['dragged', 'original']) assert.deepEqual(shift(seen[step], id), shift(plainMap.dragged, id), `${id} keeps to its picture (${step}): ${all}`);
+    for (const id of ['other', 'o1', 'p1', 'p2', 'p3']) {
+      assert.deepEqual(seen.original[id], plainMap.dragged[id], `back on the original ${id} stands where it would have without a tab: ${all}`);
+      assert.deepEqual([seen.tidied[id].x, seen.tidied[id].y], [seen.original[id].x, seen.original[id].y], `Auto layout leaves the tree on its original alone: ${id}: ${all}`);
+    }
+  });
+});

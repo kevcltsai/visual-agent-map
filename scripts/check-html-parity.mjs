@@ -12,7 +12,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { build } from "esbuild";
 import ts from "typescript";
-import { cssRules, neededNames, nameMatcher } from "./viewer-css.mjs";
+import { cssRules, extractViewerRules, neededNames, nameMatcher } from "./viewer-css.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const LIST = "scripts/html-parity.json";
@@ -81,7 +81,10 @@ export function storedFields(types, base = root) {
   return out;
 }
 
-export function findGaps({ css, source, list, fields, format }) {
+/** The plugin's classes a style sheet has rules for. */
+const styledBy = css => new Set(cssRules(css).flatMap(rule => rule.prelude.match(/\.vam-[\w-]+/g) ?? []).map(name => name.slice(1)));
+
+export function findGaps({ css, own, source, list, fields, format }) {
   const problems = [];
   // Names the page's program puts together from two parts (`vam-relation-${kind}`), given by hand: the start must be in the program.
   const built = new Set();
@@ -134,6 +137,11 @@ export function findGaps({ css, source, list, fields, format }) {
     const own = nameMatcher([name]);
     if (![...seen].some(own)) problems.push(`${name} is listed but no longer in styles.css: take it off the list.`);
   }
+  // The page's own part (its contents list, its bar) under the name of a new thing of the map would take that thing's rules (#802).
+  const fromMap = styledBy(extractViewerRules(css, { list }).map(item => item.text).join("\n")), ofPage = styledBy(own), shared = new Set(list.sameThing);
+  for (const name of ofPage)
+    if (fromMap.has(name) && !shared.has(name)) problems.push(`${name} has rules in styles.css and in the page's own viewer.css: name one of them differently, or add it to "sameThing" when both draw the same thing.`);
+  for (const name of shared) if (!fromMap.has(name) || !ofPage.has(name)) problems.push(`${name} is in "sameThing" but no longer in both style sheets: take it off.`);
   for (const field of fields) {
     const entry = list.fields[field];
     if (entry === undefined) problems.push(`${field} is stored and not in the exported file: carry it (share-format.ts) and draw it, or say why not.`);
@@ -159,7 +167,7 @@ export function addedLater(list, before) {
 export async function checkParity(base = root) {
   const read = file => readFileSync(path.join(base, file), "utf8");
   const list = readList(base);
-  return findGaps({ css: read("styles.css"), source: await viewerSource(base), list, fields: storedFields(list.types, base), format: read("experiences/sharing/share-format.ts") });
+  return findGaps({ css: read("styles.css"), own: read("experiences/sharing/viewer/viewer.css"), source: await viewerSource(base), list, fields: storedFields(list.types, base), format: read("experiences/sharing/share-format.ts") });
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

@@ -2202,7 +2202,7 @@ export class VisualAgentMapView extends ItemView {
       contentEl: () => this.contentEl,
       noteLoading: () => this.noteLoading,
       openShare: () => this.plugin.openShare(this),
-      onOriginal: work => this.treeProof.plain.onOriginal(work)
+      plainView: () => this.treeProof.plain
     }));
   }
   private cardCoverLayerState?: CardCoverLayer;

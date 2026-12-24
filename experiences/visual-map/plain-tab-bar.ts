@@ -4,7 +4,7 @@ import { PLAIN_TABS_MAX, type PlainTab } from "../../core/plain-language/tabs";
 import type { PlainTemplateStore } from "../../ui/plain-templates-list";
 import { PlainTabModal } from "./plain-tab-modal";
 import type { PlainTabDraft, PlainView } from "./plain-view";
-import { placeMarks, roomAt, type Box } from "./plain-tab-place";
+import { openForKeyboard, placeColumns, stepOf } from "./plain-tab-column";
 import type { Zone } from "./tree-zones";
 
 export interface PlainTabBarHost {
@@ -30,17 +30,6 @@ export interface PlainTabBarHost {
   view(): { el: HTMLElement; x: number; y: number; zoom: number } | null;
 }
 
-/** The floating controls on the canvas a bookmark keeps clear of. */
-const CONTROLS = [
-  ".vam-map-tools",
-  ".vam-zoom-controls",
-  ".vam-exit-focus",
-  ".vam-branch-focus",
-  ".vam-chat-added-hint",
-  ".vam-selection-bar"
-];
-/** Below the zone's rounded corners, where the line in the shown tab's colour starts and ends. */
-const LINE_INSET = 18;
 /** So many cards are named on a bookmark's update button; the rest are counted. */
 const NAMED = 5;
 /** A collapsed column opens under the pointer: a click this soon after it came only opens it. */
@@ -104,7 +93,7 @@ export class PlainTabBar {
         bar.setAttr("aria-label", t("ui.plain_tabs_label"));
         for (const type of ["pointerdown", "mousedown", "dblclick"])
           bar.addEventListener(type, event => event.stopPropagation());
-        this.openForKeyboard(bar);
+        openForKeyboard(bar);
         const column = bar;
         bar.addEventListener("pointerenter", event => this.entered.set(column, event.timeStamp));
         this.bars.set(zone.rootId, bar);
@@ -177,68 +166,17 @@ export class PlainTabBar {
   /** Moves the bookmarks to where the screen now is: after a paint, a pan, a zoom or a resize. */
   place(): void {
     const view = this.host.view();
-    if (!view || !this.zones.length) return;
-    const { el, x, y, zoom } = view;
-    const canvas = el.getBoundingClientRect?.();
-    if (!canvas || !el.clientWidth) return;
-    const root = el.closest?.<HTMLElement>(".vam-view");
-    const boxOf = (selector: string): Box[] => {
-      const rect = root?.querySelector<HTMLElement>(selector)?.getBoundingClientRect();
-      if (!rect || rect.width <= 0 || rect.height <= 0) return [];
-      return [
-        {
-          left: rect.left - canvas.left,
-          top: rect.top - canvas.top,
-          right: rect.right - canvas.left,
-          bottom: rect.bottom - canvas.top
-        }
-      ];
-    };
-    // On a narrow screen the card panel lies over the canvas: what is left of it is the canvas that can be seen.
-    const panel = boxOf(".vam-inspector")[0];
-    const width = panel && panel.left < el.clientWidth ? Math.max(0, panel.left) : el.clientWidth;
-    const controls = CONTROLS.flatMap(boxOf);
-    const trees = this.zones.map(zone => ({
-      left: x + zone.rect.x * zoom,
-      top: y + zone.rect.y * zoom,
-      right: x + (zone.rect.x + zone.rect.w) * zoom,
-      bottom: y + (zone.rect.y + zone.rect.h) * zoom
-    }));
-    const bars = this.zones.map(zone => this.bars.get(zone.rootId)!);
-    // A short window: the bookmarks shrink, their names cut.
-    const [top, bottom] = roomAt(width - 42, 42, el.clientHeight, controls);
-    for (const bar of bars) {
-      bar.style.maxHeight = `${Math.max(0, bottom - top)}px`;
-      // Still too tall with the names cut: the buttons give up their room for a name, so none ends up under a control.
-      bar.toggleClass("is-tight", false);
-      if (bar.scrollHeight > bar.offsetHeight + 1) bar.toggleClass("is-tight", true);
-    }
-    const sizes = bars.map(bar => ({ width: bar.offsetWidth || 42, height: bar.offsetHeight || 0 }));
-    const places = placeMarks(trees, sizes, { width, height: el.clientHeight }, controls);
-    this.zones.forEach((zone, i) => {
-      const bar = bars[i],
-        at = places[i];
-      bar.style.visibility = at ? "" : "hidden";
-      if (at) {
-        bar.toggleClass("is-edge", at.edge);
-        bar.toggleClass("is-narrow", !!at.narrow);
-        bar.style.left = `${(at.x - x) / zoom}px`;
-        bar.style.top = `${(at.y - y) / zoom}px`;
-        bar.style.transform = `scale(${1 / zoom})`;
-      }
-      const line = this.lines.get(zone.rootId)!;
-      const active = this.host.plainView().activeTab(zone.rootId);
-      const colour =
-        this.host
-          .plainView()
-          .tabsOf(zone.rootId)
-          .findIndex(tab => tab.id === active) + 1;
-      line.className = `vam-plain-line vam-plain-c${colour}`;
-      line.style.left = `${zone.rect.x + zone.rect.w - 5 / zoom}px`;
-      line.style.top = `${zone.rect.y + LINE_INSET}px`;
-      line.style.width = `${5 / zoom}px`;
-      line.style.height = `${Math.max(0, zone.rect.h - 2 * LINE_INSET)}px`;
-    });
+    if (!view) return;
+    const plain = this.host.plainView();
+    placeColumns(
+      view,
+      this.zones.map(zone => ({
+        rect: zone.rect,
+        bar: this.bars.get(zone.rootId)!,
+        line: this.lines.get(zone.rootId)!,
+        colour: plain.tabsOf(zone.rootId).findIndex(tab => tab.id === plain.activeTab(zone.rootId)) + 1
+      }))
+    );
   }
 
   private fill(
@@ -271,13 +209,8 @@ export class PlainTabBar {
         void view.select(rootId, id);
       });
       button.addEventListener("keydown", event => {
-        const step = { ArrowUp: -1, ArrowLeft: -1, ArrowDown: 1, ArrowRight: 1 }[event.key];
-        // The map's own keys (arrows between cards, Space to fold) are not for a bookmark.
-        if (step || event.key === "Enter" || event.key === " ") event.stopPropagation();
-        if (!step) return;
-        event.preventDefault();
-        const next = (colour + step + ids.length) % ids.length;
-        return void this.choose(rootId, ids[next], next);
+        const next = stepOf(event, colour, ids.length);
+        if (next !== null) void this.choose(rootId, ids[next], next);
       });
     };
     const shown = tabs.find(item => item.id === active);
@@ -305,22 +238,6 @@ export class PlainTabBar {
     more.addEventListener("click", event => {
       event.stopPropagation();
       void this.openMenu(event, rootId, shown, bar);
-    });
-  }
-
-  /**
-   * A narrow column (styles.css) opens for the keyboard, not for focus alone: a button clicked with the mouse keeps the focus,
-   * and the column would stay over the next tree after the pointer left.
-   */
-  private openForKeyboard(bar: HTMLElement): void {
-    bar.addEventListener("focusin", event =>
-      bar.toggleClass("is-keyboard", !!(event.target as HTMLElement).matches?.(":focus-visible"))
-    );
-    bar.addEventListener("keydown", () => bar.addClass("is-keyboard"));
-    bar.addEventListener("pointerdown", () => bar.removeClass("is-keyboard"));
-    // Only when the focus leaves the column: between its own buttons, closing it would hide ⋯ before ⋯ gets the focus.
-    bar.addEventListener("focusout", event => {
-      if (!bar.contains(event.relatedTarget as Node | null)) bar.removeClass("is-keyboard");
     });
   }
 

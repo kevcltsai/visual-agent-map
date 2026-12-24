@@ -4,7 +4,34 @@
     "vam-figure-svg",
     "vam-figure-note"
   ],
+  "sameThing": [
+    "vam-anchor",
+    "vam-canvas-hint",
+    "vam-canvas-image",
+    "vam-canvas-overlay",
+    "vam-inspector",
+    "vam-inspector-heading",
+    "vam-map-legend",
+    "vam-map-switcher",
+    "vam-node",
+    "vam-node-tools",
+    "vam-proof-tag",
+    "vam-relation-arrow-bar",
+    "vam-sample-detail",
+    "vam-sample-summary",
+    "vam-toolbar",
+    "vam-toolbar-actions",
+    "vam-view",
+    "vam-workspace",
+    "vam-zoom-controls"
+  ],
   "built": {
+    "vam-plain-c": [
+      "0",
+      "1",
+      "2",
+      "3"
+    ],
     "vam-relation-": [
       "supports",
       "contradicts",
@@ -101,6 +128,7 @@
         "vam-outline-*",
         "vam-picker-*",
         "vam-plain-template*",
+        "vam-plain-tone",
         "vam-presentation-*",
         "vam-progress-*",
         "vam-recent-*",
@@ -590,12 +618,14 @@
         "vam-read-kind",
         "vam-read-line",
         "vam-read-list",
+        "vam-read-next",
         "vam-read-page",
         "vam-read-paper",
         "vam-read-paper-in",
         "vam-read-path",
         "vam-read-pick",
         "vam-read-points",
+        "vam-read-title",
         "vam-read-tools",
         "vam-read-why"
       ],
@@ -606,22 +636,6 @@
         "has-levels",
         "has-suggestions",
         "is-in-levels"
-      ]
-    },
-    {
-      "what": "The tone tabs beside a tree, with the text each tab gives its cards.",
-      "who": "Leon",
-      "names": [
-        "vam-plain-bar",
-        "vam-plain-c0",
-        "vam-plain-c1",
-        "vam-plain-c2",
-        "vam-plain-c3",
-        "vam-plain-held",
-        "vam-plain-label",
-        "vam-plain-line",
-        "vam-plain-tabs",
-        "vam-plain-tone"
       ]
     },
     {
@@ -698,9 +712,7 @@
     "MapDocument.removedBranches": {
       "why": "edit"
     },
-    "MapDocument.plainTabs": {
-      "notYet": "The tone tabs beside a tree"
-    },
+    "MapDocument.plainTabs": "tones",
     "TopicRelation.kind": "kind",
     "TopicRelation.from": "from",
     "TopicRelation.to": "to",

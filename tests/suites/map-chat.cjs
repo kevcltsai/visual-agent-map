@@ -8501,6 +8501,17 @@ test('map chat steer: a follow-up is a bubble under the question and above the a
   eq(f.panel.takeQueued(), [], 'taken once');
 });
 
+test('map chat steer: a follow-up typed during an automatic round shows as the user\'s own words, without the label of the round', () => {
+  const f = panelFixture({ steer() {} }); f.panel.setOpen(true); f.panel.begin('five cards'); f.panel.finish('One card.', []);
+  f.panel.beginAutoRound(2, 8, 'four more', { text: 'five cards', chips: [], selectedIds: [] });
+  const rows = () => findAll(f.panel.logEl, i => hasClass(i, 'vam-map-chat-msg')); const before = rows().length;
+  f.panel.addSteer('that is enough', 'live');
+  eq(steerTexts(f.panel), ['that is enough']); assert.equal(rows().length, before + 1);
+  const row = rows().find(r => hasClass(r, 'is-follow-ups')); const body = row.children.find(c => hasClass(c, 'vam-map-chat-text'));
+  assert.equal(body.hidden, true); assert.equal(body.text ?? '', '', 'the label of the round is not shown as the user\'s words');
+  f.panel.finish('Stopped here.', []); eq(steerTexts(f.panel), ['that is enough'], 'it stays after the reply');
+  f.panel.beginAutoRound(3, 8, 'x', { text: 'five cards', chips: [], selectedIds: [] }); assert.equal(rows().filter(r => hasClass(r, 'is-follow-ups')).length, 1, 'a round without a follow-up has no row');
+});
 test('map chat steer N4: a send taken back while preparing puts the question and the follow-ups into the field, in order; the three languages have every steer word', () => {
   const f = panelFixture({ steer() {} }); f.panel.setOpen(true); const turn = f.panel.begin('q', undefined, false, 'preparing');
   f.panel.addSteer('one', 'live'); f.panel.addSteer('two', 'live'); f.parts.input().value = 'typing';

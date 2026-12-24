@@ -594,7 +594,17 @@ function judgePlan(
     (isPlaceImage(action) && !readsResearch && options.imageAttached !== true) ||
     (imageAddsOnly && isImageSafe(action));
   const allAllowed = auto && actions.every(autoAllowed);
-  if (readsResearch && !onlySafe && !allAllowed)
+  // Anchors the user asked to see first are held back by their own reason: "delete or rewrite" would be untrue of them.
+  const onlyAnchorsHeld =
+    reasons.includes("image_preview") &&
+    resolveSelectionTargets(actions).every(
+      action =>
+        action.kind === "add_anchor" ||
+        action.kind === "link_anchor" ||
+        isFindImages(action) ||
+        isChainSafeFor(action, options.trusted)
+    );
+  if (readsResearch && !onlySafe && !onlyAnchorsHeld && !allAllowed)
     reasons.push(
       autoRound
         ? "auto_round_other_actions"

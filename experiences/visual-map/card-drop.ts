@@ -60,7 +60,7 @@ export class CardDrop {
       const clear = this.mapLayout.clearOffset(map, at);
       if (this.takesPlace(map, at, clear)) {
         this.placeDroppedCard(map, current, position);
-        this.mapLayout.tidyAfterResize(map, new Set([current.id]));
+        this.mapLayout.cardsGrew(map, new Set([current.id]), "dropped");
       } else this.placeDroppedCard(map, current, { x: position.x + clear.x, y: position.y + clear.y });
     };
   }
@@ -136,7 +136,7 @@ export class CardDrop {
       }
       for (const parentId of aligned) map.nodes = this.mapLayout.onScreenSiblingOrder(map, parentId);
       this.reorderDroppedByRow(map, rows);
-      if (inPlace) this.mapLayout.tidyAfterResize(map, new Set(from.keys()));
+      if (inPlace) this.mapLayout.cardsGrew(map, new Set(from.keys()), "dropped");
     };
   }
   /** True when a picked card dropped with the group's offset has its middle over a card of a dragged branch that stays put. */

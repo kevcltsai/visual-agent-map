@@ -7,6 +7,12 @@ import { type GrowthMove } from "./map-write";
  * no undo step (the map was only opened). "usual": what stands closer than the arrangement's space is pushed on too.
  */
 export type Room = "none" | "covered" | "usual";
+/**
+ * Why cards take more room. "itself": a text, a picture or an AI run made the card taller. "resized", "dropped": the user did it.
+ * "shown": on screen only (a tab's texts, an open list), worked out on a copy of the map. "reply": a chat reply wrote longer texts.
+ * "placed": a new card on a picture's ring was placed at a guessed height and is measured now.
+ */
+export type GrowthReason = "itself" | "resized" | "dropped" | "shown" | "reply" | "placed";
 
 /** What the ledger asks about the open map, and the one thing it has done: making room. Values and callbacks only, so a test needs no view. */
 export interface HeightLedgerHost {
@@ -74,7 +80,7 @@ const lastDrawn = new WeakMap<object, Map<string, ReadonlyMap<string, number>>>(
 /** What laying out cards asks of the ledger, and tells it. */
 export type LayoutHeights = Pick<
   HeightLedger,
-  "assumedHeight" | "seenHeight" | "foldHeight" | "last" | "pin" | "assume" | "layOutAgain"
+  "roomFor" | "assumedHeight" | "seenHeight" | "foldHeight" | "last" | "pin" | "assume" | "layOutAgain"
 >;
 
 /**
@@ -256,8 +262,16 @@ export class HeightLedger {
     const kept = new Set([...ids].filter(id => (this.seen.get(id) ?? 0) >= (before.get(id) ?? Infinity)));
     if (kept.size && !this.settling) this.queueSettle(kept, this.seen);
   }
-  /** Whether room is to be made for cards that grew by themselves (a text, a picture, an AI run), and which. */
-  roomFor(map: MapDocument, grew: ReadonlySet<string>): Room {
+  /** Whether room is to be made for these cards, and which: the one place this is judged. */
+  roomFor(map: MapDocument, grew: ReadonlySet<string>, reason: GrowthReason = "itself"): Room {
+    if (!grew.size) return "none";
+    // It goes with the write (or the drawing) that is under way, which moves only what is in the way.
+    if (reason === "resized" || reason === "dropped" || reason === "shown") return "usual";
+    // These take a write of their own: only when a card is really covered, or in the way of a ring.
+    if (reason !== "itself") {
+      const covers = reason === "reply" && this.host.inTheWay(map, grew, "covered");
+      return covers || this.host.inTheWay(map, grew, "ring") ? "usual" : "none";
+    }
     const opening = this.onlyOpened(grew);
     const needed =
       this.host.inTheWay(map, grew, "covered") ||

@@ -34,6 +34,7 @@ export function readScreen() {
     chose: leaf.plugin?.settings.mapView ?? "", trees: (leaf.edgeLayer?.zoneTreesNow?.() ?? []).filter(({ kind, ids }) => kind !== "book" && ids.length > 1).length,
     tool: !!(leaf.presentationSession?.presentation || leaf.branchFocusView?.branchFocus || leaf.summaries?.drawing || leaf.textNodes?.linkingTextId || leaf.imageAnchors?.placing || leaf.imageAnchors?.picking),
     read: reading?.querySelector(".vam-read-title")?.textContent ?? "",
+    card: leaf.levels?.readingId ?? "",
     picked: [...(picks?.multiSelected ?? [])].sort(), picking: !!picks?.multiSelectMode,
     typing: typing ? (active.className || active.tagName).toString().split(" ")[0] : "",
     modal: all(".modal", document).map(element => element.innerText.trim().slice(0, 60).replace(/\s+/g, " ")).at(-1) ?? "", popover: all("[class*=popover]", document).length,

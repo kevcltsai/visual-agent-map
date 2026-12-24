@@ -30,6 +30,9 @@ test('wander judge: only the switch and the tools a user starts leave 逐層看,
   assert.deepEqual(await rules({ kind: 'button', text: '摘要全開' }, on, { ...gone, chose: 'all' }), []);
   assert.deepEqual(await rules(menu, on, { ...gone, trees: 0 }), [], 'no tree is left to read');
   assert.deepEqual(await rules({ kind: 'say', text: '還少了什麼？' }, on, { ...on, read: '人流', look: 'b' }), ['畫面跳走'], 'nor open another card');
+  const naming = { read: '新卡片', card: 'a', typing: 'vam-level-title-input' }, right = { kind: 'right', text: '人流', where: '左邊的樹' };
+  assert.deepEqual(await rules(right, naming, { read: '？', card: 'a', look: 'b' }), [], 'the card being named got its name');
+  assert.deepEqual(await rules(right, naming, { read: '人流', card: 'b', look: 'b' }), ['畫面跳走']);
 });
 test('wander: the chat gets cards at once, a plan that waits and a proposal back', async () => {
   const { chatActions, SAYS } = await load('stand-in');

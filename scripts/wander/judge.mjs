@@ -22,7 +22,9 @@ export function judge(step, before, after, files, errors) {
     return found;
   }
   const place = screen => screen.read || "整張圖";
-  const jump = before.map !== after.map ? `換到別張圖 ${after.map}` : before.face !== after.face ? `${before.face} → ${after.face}` : before.read !== after.read ? `${place(before)} → ${place(after)}` : "";
+  // The card being read got the name just typed: still the same card.
+  const named = !!before.typing && !!before.card && before.card === after.card;
+  const jump = before.map !== after.map ? `換到別張圖 ${after.map}` : before.face !== after.face ? `${before.face} → ${after.face}` : before.read !== after.read && !named ? `${place(before)} → ${place(after)}` : "";
   // Only the switch leaves 逐層看, and the tools a user starts by hand: never the AI, a run, a menu or a key.
   if (before.face !== "全開" && after.face === "全開" && before.map === after.map && after.trees && (after.chose === "levels" ? !after.tool || step.kind === "say" : step.text !== "摘要全開")) add("自己跳到摘要全開", `${before.face} → 全開`);
   // The text of a frame or bracket is typed on the map's own cards. A press elsewhere or Escape ends the typing, and 逐層看 comes back:

@@ -56,7 +56,7 @@ import { createHoverPreview } from "./hover-preview";
 import { ICONS } from "./icons";
 import { createLegend } from "./legend";
 import { lightRelations, partLineData, startHead, type DrawnRelation } from "./map-lines";
-import { firstIn, holdHeights, kindTag, markTrust, openPosition, treeAreaShapes } from "./map-look";
+import { firstIn, holdHeights, kindTag, markTrust, openPosition, speak, treeAreaShapes } from "./map-look";
 import { readJson, readUiExtras, uiFrom } from "./ui-text";
 import { createScaleControl } from "./scale-control";
 import { arrowPolygons, readFrames, readRelations, relationRows, type ViewerRelationKind } from "./relation-data";
@@ -223,10 +223,8 @@ export function startViewer(doc: Document): void {
   // An original whose language is unknown has no name: the menu says "Original" and the notice names no source.
   const originalUnknown = multilingual && original === UNKNOWN_ORIGINAL;
   const isTranslated = (): boolean => multilingual && language !== original;
-  if (multilingual) {
-    ui = uiOf(language);
-    doc.documentElement.lang = language;
-  }
+  if (multilingual) ui = uiOf(language);
+  speak(doc, multilingual ? language : doc.documentElement.lang, data.viewport, isTranslated());
   type Shown = Pick<ShareNodePayload, "title" | "summary" | "detailHtml" | "previewHtml"> & {
     /** A compact translation (D-2026-10-122): the note is rebuilt from `detailHtml`, the original, with it. */
     compact?: ShareNodeTranslation;
@@ -1984,7 +1982,7 @@ export function startViewer(doc: Document): void {
     language = code;
     ui = uiOf(code);
     if (languageStorageKey) storageSet(languageStorageKey, code);
-    doc.documentElement.lang = code;
+    speak(doc, code, data?.viewport, isTranslated());
     const scroll = inspector.scrollTop;
     if (isTranslated() && tones.any()) {
       tones.clear();

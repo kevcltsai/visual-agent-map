@@ -19,6 +19,7 @@ import { type MapLayout } from "./map-layout";
 import { hasPicture, previewCoverOf } from "./hover-card";
 import { type PreviewCover } from "../sharing/share-preview";
 import { type MapQueue } from "./map-queue";
+import type { ShareCanvas } from "../sharing/share-format";
 import { readToneTexts, type MapTones } from "./plain-texts";
 import { type PlainView } from "./plain-view";
 import { type NoteLoading } from "./note-loading";
@@ -331,7 +332,7 @@ export class MapExport {
         unsourced?: Map<string, number>;
         ringHeights?: Map<string, number>;
         refTitles?: Map<string, string | null>;
-        canvasSize?: { width: number; height: number };
+        canvas?: ShareCanvas;
         mapPath: string;
       }
     | "none"
@@ -388,9 +389,17 @@ export class MapExport {
       ...(unsourced.size ? { unsourced } : {}),
       ...(ringHeights.size ? { ringHeights } : {}),
       ...(this.shareRefTitles?.size ? { refTitles: new Map(this.shareRefTitles) } : {}),
-      // 逐層看 places the cards elsewhere: where the screen stood says nothing about the file's cards.
-      ...(canvas?.clientWidth && canvas.clientHeight && !canvas.classList.contains("has-levels")
-        ? { canvasSize: { width: canvas.clientWidth, height: canvas.clientHeight } }
+      ...(canvas?.clientWidth && canvas.clientHeight
+        ? {
+            canvas: {
+              font: getComputedStyle(canvas).fontFamily,
+              locale: canvas.ownerDocument.documentElement.lang,
+              // 逐層看 places the cards elsewhere: where the screen stood says nothing about the file's cards.
+              ...(canvas.classList.contains("has-levels")
+                ? {}
+                : { width: canvas.clientWidth, height: canvas.clientHeight })
+            }
+          }
         : {}),
       mapPath: this.path
     };

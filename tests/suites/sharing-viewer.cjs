@@ -1013,7 +1013,7 @@ test('sharing viewer language: switching goes through the same text and detail p
   assert.match(main, /fillDetail\(doc, container, item\.detailHtml, assets, ui\)/);
   assert.match(main, /detailHtml: isText\(translation\.detailHtml\) \? translation\.detailHtml : item\.detailHtml/);
   assert.doesNotMatch(main, /innerHTML|insertAdjacentHTML/);
-  assert.match(main, /doc\.documentElement\.lang = code/);
+  assert.match(main, /speak\(doc, code, /);
   assert.match(main, /languageSelect\.setAttribute\("aria-label", ui\.language\)/);
 });
 test('sharing viewer colour: every text and icon in the outline, toolbar, cards and tags meets WCAG AA in both light and dark (headless Chrome, opacity and translucent fills blended in)', async t => {

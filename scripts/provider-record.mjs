@@ -78,7 +78,7 @@ function save(folder, call, fresh = false) {
   try { linkSync(draft, file); } finally { rmSync(draft); } // fails when another call already has this number
 }
 const alive = pid => { try { process.kill(pid, 0); return true; } catch (error) { return error.code === "EPERM"; } };
-const open = call => (call.state === "waiting" || call.state === "running") && alive(call.pid);
+const open = call => (call.state === "waiting" || call.state === "running" || call.ending) && alive(call.pid);
 
 // What the folder's calls used so far. `unknown` lists the calls that were sent and have no readable count.
 export function tally(calls) {
@@ -115,7 +115,7 @@ async function main([folder, limitText, real, ...args]) {
   save(folder, { ...call, state: "running" }); // before the start: a crash from here on counts as unknown use, not as 0
   const child = spawn(real, args, { stdio: ["pipe", "pipe", "pipe"] });
   const out = [], err = [];
-  let stopped = null;
+  let stopped = null, ended = false;
   child.stdin.on("error", () => { /* the exit code says why */ });
   child.stdin.write(first);
   process.stdin.on("data", chunk => { input.push(chunk); child.stdin.write(chunk); });
@@ -123,12 +123,17 @@ async function main([folder, limitText, real, ...args]) {
   process.stdin.resume();
   child.stdout.on("data", chunk => { out.push(chunk); process.stdout.write(chunk); });
   child.stderr.on("data", chunk => { err.push(chunk); process.stderr.write(chunk); });
-  // The product follows a stop with SIGKILL after 1.5 s; the CLI is gone and the call written down before that.
-  for (const signal of ["SIGTERM", "SIGINT", "SIGHUP"]) process.on(signal, () => { stopped ??= signal; child.kill(signal); setTimeout(() => child.kill("SIGKILL"), 800); });
+  // The product follows a stop with SIGKILL after 1.5 s. On a busy computer that can come before the CLI is gone, so the stop is written down
+  // at once, with unknown use; `ending`: the full record still follows while this process lives.
+  for (const signal of ["SIGTERM", "SIGINT", "SIGHUP"]) process.on(signal, () => {
+    if (!stopped && !ended) save(folder, { ...call, state: "done", ending: true, stopped: signal, tokens: null });
+    stopped ??= signal; child.kill(signal); setTimeout(() => child.kill("SIGKILL"), 800);
+  });
   const { code, failed } = await new Promise(done => {
     child.on("error", error => done({ code: 127, failed: error })); child.on("close", status => done({ code: status }));
     child.on("exit", status => { if (stopped) done({ code: status }); }); // a process the CLI left behind may hold its output open
   });
+  ended = true;
   const text = chunks => redact(Buffer.concat(chunks).toString("utf8"));
   const tokens = failed ? null : callTokens(Buffer.concat(out).toString("utf8"));
   save(folder, { ...call, state: failed ? "not-started" : "done", ms: Date.now() - started, exit: code, ...(stopped ? { stopped } : {}), tokens, input: text(input), stdout: text(out), stderr: text(err) });

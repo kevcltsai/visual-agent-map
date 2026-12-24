@@ -1,0 +1,1 @@
+Keep the examples of the current detail too; list each one you change or remove because it does not agree in changes as well: n is 0, text is the example as it was, why gives the reason.

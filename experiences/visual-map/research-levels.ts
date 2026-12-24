@@ -8,6 +8,9 @@ import { isPlaceholder, type Note } from "../../repository";
 import { ProgressRender } from "./progress-render";
 import { summaryOwner } from "../../core/detail-ai-hash";
 import { deepSummaryOf, summaryLead } from "../../core/deep-summary";
+import { withLostExamples } from "../../core/summary-examples";
+import { summaryWidth } from "../../ai/result-utils";
+import { DEEP_SUMMARY_MAX_RANGE } from "../../core/repository-settings";
 import { followedPreview } from "../../core/repository-note-body";
 import { localDate } from "../../core/map-chat-transcript";
 import {
@@ -778,7 +781,14 @@ export class ResearchLevels {
         path,
         saved,
         researched: contents.has(id),
-        summary: rule === "keep" ? undefined : text.summary,
+        summary:
+          rule === "keep"
+            ? undefined
+            : withLostExamples(
+                saved.summary,
+                text.summary,
+                Math.max(summaryWidth(text.summary), DEEP_SUMMARY_MAX_RANGE.max)
+              ),
         preview: text.preview,
         language,
         map,

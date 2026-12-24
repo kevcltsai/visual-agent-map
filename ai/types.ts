@@ -225,8 +225,19 @@ export interface WebSearchEvent {
   method: "item/started" | "item/completed";
   params: unknown;
 }
+/** What a research did with one sentence of the summary the card had (core/conclusion-base.ts). */
+export interface SummaryChange {
+  /** "unfound": kept, but nothing found speaks for or against it. "unexplained": gone, and the reply does not say why. "cut": copied by the reply, but there was no room. "detail": an example of the Detail, given up with a reason. */
+  kind: "changed" | "removed" | "unfound" | "unexplained" | "cut" | "detail";
+  was: string;
+  now?: string;
+  why?: string;
+}
+
 export interface AiResult {
   summary: string;
+  /** What became of the summary the card had, for the update log; absent when nothing changed or there was none. */
+  summaryChanges?: SummaryChange[];
   detail: string;
   suggestions: Suggestion[];
   visualReferences: VisualReference[];

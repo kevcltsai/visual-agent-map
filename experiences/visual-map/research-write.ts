@@ -1,6 +1,8 @@
+import { settledTexts, withoutSettled } from "../../core/conclusion-base";
 import { t, type ContentLanguage, type NoteLanguage } from "../../i18n";
 import type { AiResult, ReasoningLevel, TaskContext } from "../../ai/types";
-import type { DetailTemplate } from "../../ai/detail-templates";
+import { standardTemplate, type DetailTemplate } from "../../ai/detail-templates";
+import { keepDroppedContent, keepDroppedExamples, withoutSentences } from "../../core/steps/task/merge-check";
 import { type Note } from "../../repository";
 import type { UpdateMode } from "../../ai/note-style-recipe";
 import { summaryOwner } from "../../core/detail-ai-hash";
@@ -110,6 +112,8 @@ export async function composeWrite(input: {
   /** See {@link WritebackInput.planned}. */
   planned?: boolean;
   summary: string;
+  /** See {@link WritebackInput.changes}. */
+  changes?: string;
   template: DetailTemplate;
   language: NoteLanguage;
   signal: AbortSignal;
@@ -126,6 +130,7 @@ export async function composeWrite(input: {
     aiDetail: input.aiDetail,
     ...(input.planned ? { planned: true } : {}),
     summary: input.summary,
+    ...(input.changes ? { changes: input.changes } : {}),
     template: input.template,
     language: input.language
   };
@@ -160,4 +165,50 @@ export async function composeWrite(input: {
   } catch {
     return failed;
   }
+}
+
+/**
+ * What a rewrite of a researched text left out goes back in, with no AI call: numbers and links where the sections are the note's own
+ * ("AI suggested"), examples whatever the sections. `restored` hears how many numbers and links came back.
+ */
+export function keepOldContent(input: {
+  oldDetail: string;
+  newDetail: string;
+  superseded: readonly string[];
+  /** The conclusion is the user's: what the AI says of it settles nothing. */
+  own: boolean;
+  result: AiResult;
+  context: TaskContext;
+  language: NoteLanguage;
+  references: string;
+  restored: (count: number) => void;
+}): string {
+  const { context, language } = input;
+  const changes = input.result.summaryChanges;
+  const oldDetail = withoutSentences(withoutSettled(input.oldDetail, changes, input.own), [
+    ...input.superseded,
+    ...settledTexts(changes, input.own)
+  ]);
+  const template = context.detailTemplate ?? standardTemplate(language);
+  let detail = input.newDetail;
+  if (context.aiSections === "follow" || context.aiSections === "general") {
+    const kept = keepDroppedContent({
+      oldDetail,
+      newDetail: detail,
+      summary: input.result.summary,
+      references: input.references,
+      template,
+      language,
+      linkOnly: !!context.planBrief
+    });
+    detail = kept.detail;
+    if (kept.restored > 0) input.restored(kept.restored);
+  }
+  return keepDroppedExamples({
+    oldDetail,
+    newDetail: detail,
+    template,
+    language,
+    planned: !!context.planBrief
+  });
 }

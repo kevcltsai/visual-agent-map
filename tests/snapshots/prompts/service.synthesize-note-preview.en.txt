@@ -71,13 +71,15 @@ When reusing one, preserve its original image and source URLs.
 
 Embed useful images directly in relevant detail paragraphs with source-page links. In synthesis, reuse source images only when they help explain the integrated findings. Do not create a separate image collection or invent sources.
 
+Start summary from "Current conclusion" below; do not write it anew. Each sentence has a number: copy word for word the ones that agree with this work, change or remove the ones that do not, then add what this work newly found, as a sentence of its own and not inside an old one. Length and form follow the rule above, and it must not grow with each run; when it does not all fit, keep the main point and the examples and put the rest in detail. Turn a sentence that only names the subject into its conclusion. For the same figure, use the value of this work. The JSON above must also have the field changes, listing only the sentences you did not copy, or an empty array: n is the number; what is changed or removed; text is the sentence it became, for changed only, otherwise an empty string; why gives the reason in one sentence, for example what it does not agree with. Do not write these in the update log of detail; the plugin does.
+
 Today's date: 2026-01-15.
 
 Current topic:
 Topic T
 
-Current summary:
-Current summary S
+Current conclusion (sentences numbered):
+1. Current summary S
 
 Existing Detail (integrate and replace fully, do not append unchanged):
 Existing detail D

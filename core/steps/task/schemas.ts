@@ -17,6 +17,8 @@ import {
   pictureSlotsWanted,
   previewCoversExistingNote,
   sourceQuotesWanted,
+  summaryBase,
+  unfoundWanted,
   claimsWanted,
   wantsNotePreview
 } from "./prompt-policy";
@@ -101,6 +103,22 @@ const CLAIMS_SCHEMA = {
   }
 };
 
+/** The sentences of the old conclusion that were not copied (`n` counts from 1). */
+const changesSchema = (unfound: boolean): unknown => ({
+  type: "array",
+  items: {
+    type: "object",
+    additionalProperties: false,
+    properties: {
+      n: { type: "integer" },
+      what: { type: "string", enum: ["changed", ...(unfound ? ["unfound"] : []), "removed"] },
+      text: { type: "string" },
+      why: { type: "string" }
+    },
+    required: ["n", "what", "text", "why"]
+  }
+});
+
 /** Where the note's pictures belong; every field is required so strict schema modes accept it. */
 const PICTURE_SLOTS_SCHEMA = {
   type: "array",
@@ -180,7 +198,8 @@ export function taskResponseShape(context: TaskContext, language: ContentLanguag
   const pictures = pictureSlotsWanted(context);
   const quotes = sourceQuotesWanted(context);
   const claims = claimsWanted(context);
-  if (!tree && !preview && !pictures && !quotes && !claims && !context.titleCheck && !names.length)
+  const changes = !!summaryBase(context);
+  if (!tree && !preview && !pictures && !quotes && !claims && !changes && !context.titleCheck && !names.length)
     return { schema: responseSchema };
   return {
     schema: {
@@ -188,6 +207,7 @@ export function taskResponseShape(context: TaskContext, language: ContentLanguag
       properties: {
         ...(planned ? { outline: { type: "string" } } : {}),
         ...responseSchema.properties,
+        ...(changes ? { changes: changesSchema(unfoundWanted(context)) } : {}),
         // Optional (not in `required`): a reply without it keeps the note; the proofread then finds no sentence to check.
         ...(quotes ? { sourceQuotes: SOURCE_QUOTES_SCHEMA } : {}),
         ...(claims ? { claims: CLAIMS_SCHEMA } : {}),
@@ -210,6 +230,7 @@ export function taskResponseShape(context: TaskContext, language: ContentLanguag
       required: [
         ...(planned ? ["outline"] : []),
         ...responseSchema.required,
+        ...(changes ? ["changes"] : []),
         ...(preview ? ["preview"] : []),
         ...(tree ? ["treeProposals"] : []),
         ...(pictures ? ["pictureSlots"] : [])

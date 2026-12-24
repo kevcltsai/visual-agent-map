@@ -17,7 +17,7 @@ Reading a map is new in this version: one page per card, and three levels of the
 **Many of your cards will now show Low trust.** Your notes have not changed and nothing in them became wrong. The level, shown by the frame of a card, now says one thing: how far the text was compared with the web pages it cites.
 
 - **Low:** not compared, or no record of it: what the AI already knew, a quick research (it only reads search results), any research from an older version, or text you wrote or edited.
-- **Medium:** compared, but part of it is not confirmed, mostly because a page could not be read. Those sentences are marked in the note.
+- **Medium:** compared, but part of it is not confirmed, mostly because a page could not be read. Those sentences are marked in the note. A card put together from other cards is Medium at most.
 - **High:** compared, and every number on the card was found on its pages. The numbers have a source; that does not mean everything is right.
 
 There is no need to redo all your cards. For the ones that matter to you, run a full research again.
@@ -48,12 +48,12 @@ There is no need to redo all your cards. For the ones that matter to you, run a 
 - A number found on none of the pages is taken out and named in the note's update log, or marked "(compare with the source)". When a page could not be opened the sentence stays, marked "(this source could not be read)".
 - A research builds on the conclusion a card has instead of replacing it, and the update log says what changed and why. A conclusion you wrote is not touched.
 - Quick research lists the pages it found at the end of the note, not beside each sentence: it never opens them.
-- "Research all" lets you choose the cards and the depth, and shows the estimated tokens before it starts.
+- "Research all" lets you choose the cards and the depth, and shows the estimated tokens before it starts. It opens on quick research, and cards that already have content are not ticked.
 - No more black message for every card. New results glow until you click them, and what needs you stands in one list, "N to look at", at the top left.
 
 ### AI on a card and in the chat
 
-- A selected card has an "AI" menu. Quick research, Expand and Integrate **start as soon as you press them**; a full research waits until you send it.
+- A selected card has an "AI" menu. Quick research, Expand and Integrate **start as soon as you press them**, and so do integrating and merging several cards; a full research waits until you send it.
 - "Undo" stands beside the reply that changed the map.
 - Only when the AI doubts a claim in a card it just made does it name that card, with a button to research it.
 - Click any picture on a map to ask AI about it, or right-click a spot in it to ask about just that part.
@@ -75,9 +75,10 @@ There is no need to redo all your cards. For the ones that matter to you, run a 
 
 ### Token counts are higher because they are now right
 
-- When Claude searched the web, the smaller model that does the searching was not counted. In the one run we could compare, VAM showed 53.5k and the real use was 98.3k. Now every model counts, also toward a limit you set on a book. Numbers recorded before stay as they were.
+- When Claude searched the web, the smaller model that does the searching was not counted. In the one run we could compare, VAM showed 53.5k and the real use was 98.3k. Now every model counts. Numbers recorded before stay as they were.
 - With Claude, some notes were written twice since 0.38.0, which about doubled the tokens of writing them. That is fixed.
-- Estimates before a run are still rough.
+- The estimates before a research were too low and are higher now: about 0.6M to 1.3M tokens for a full research of one card, 0.14M to 0.21M for a quick one. They are still rough.
+- A limit you set on a book counts the searches too, so the book may pause earlier. You can add more and go on.
 
 ### Other changes
 
@@ -85,6 +86,7 @@ There is no need to redo all your cards. For the ones that matter to you, run a 
 - The AI now decides the sections of an ordinary card's note ("AI suggested"). Notes that already have sections keep them. If you had picked the general style before this version, pick it once more under Note style in the settings.
 - The arrow of a "Derives from" line is now called "Leads to" and points from the card something rests on to the card that follows from it. Your maps are unchanged; only the drawing is.
 - Settings open with what most people choose; the rest is under "Advanced".
+- Gone from the map: the orange "To check" line and the count of open questions (what is worth researching next stays in the note), the purple "Changed" tag (point at the card to see what changed), the "AI explore" button (use "AI" on the card) and the ways to explore in the chat's ＋ menu (type what you want instead).
 - "Report a problem or an idea" is new in the ⋯ menu. What you write becomes a public issue on GitHub. Your email address and an error log go only to the author, never notes, file names or passwords. If you have used VAM for a while it may ask how it went, at most twice.
 
 ### Fixes

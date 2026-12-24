@@ -23,8 +23,7 @@ export function readScreen() {
     if (!top || element.contains(top) || top.contains(element) || top.closest(".notice,.tooltip,[class*=popover]")) return [];
     return [`${name(element)} ← ${(top.className?.toString() || top.tagName).slice(0, 50)}`];
   });
-  // While a card is read the map is out of sight and may be framed anew for its return; what must not move is the user's own place on it.
-  const viewport = (reading && leaf.levels?.kept) || leaf.map?.viewport,
+  const viewport = leaf.map?.viewport, spot = camera => camera ? [Math.round(camera.x), Math.round(camera.y), Number(camera.zoom.toFixed(2))] : null,
     // As one number, by place: the choice going from one button to the next keeps the length of all the names together.
     classes = root => [...root].map(element => `${element.className}${element.ariaPressed ?? ""}${element.ariaChecked ?? ""}${element.checked ?? ""}${element.value ?? ""}`).join().split("").reduce((sum, letter) => (sum * 31 + letter.charCodeAt(0)) | 0, 0);
   return {
@@ -40,7 +39,7 @@ export function readScreen() {
     modal: all(".modal", document).map(element => element.innerText.trim().slice(0, 60).replace(/\s+/g, " ")).at(-1) ?? "", popover: all("[class*=popover]", document).length,
     panels: { chat: all(".vam-map-chat.is-open").length, note: all(".vam-reader,.vam-details,.vam-note-pane").length, search: all(".vam-map-search-input").length, list: all(".vam-level-menu").length },
     scroll: Object.fromEntries(reading ? [...reading.querySelectorAll("[data-scroll]")].map(element => [element.dataset.scroll, Math.round(element.scrollTop)]) : []),
-    camera: viewport ? [Math.round(viewport.x), Math.round(viewport.y), Number(viewport.zoom.toFixed(2))] : null,
+    camera: spot(viewport), own: spot(leaf.levels?.kept), framed: !!leaf.levels?.framed && String(spot(leaf.levels.framed)) === String(spot(viewport)),
     // A fingerprint of everything else, to tell that a press did nothing at all.
     look: [view.innerText.length, all("textarea,input").map(element => element.value).join(), all("*").length, classes(view.querySelectorAll("[class*=is-],[aria-pressed]")), classes(document.querySelectorAll(".modal *,.menu")), document.querySelector(".modal")?.innerText.length ?? 0, (box => box ? `${box.scrollLeft},${box.scrollTop}` : "")(view.querySelector(".vam-viewport"))].join("|")
   };

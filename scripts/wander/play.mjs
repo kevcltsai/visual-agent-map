@@ -1,7 +1,7 @@
 // Plays steps and checks each one; plays them again; finds the shortest list that still shows a fault.
 import { setTimeout as delay } from "node:timers/promises";
 import { changed } from "./app.mjs";
-import { judge, same, stalled } from "./judge.mjs";
+import { judge, stalled } from "./judge.mjs";
 import { choose, describe, perform, random, targetsOf } from "./moves.mjs";
 import { longestStall, readScreen } from "./page.mjs";
 
@@ -28,9 +28,7 @@ async function play(app, step, before) {
   if (screen.tool) screen.home = before.screen.tool ? before.screen.home : before.screen.read;
   const running = Object.values(before.files).some(text => /^status: running$/m.test(text));
   const names = running ? [] : changed(before.files, files).map(([path, parts]) => `${path.split("/").pop()} ${parts.slice(0, 3).join(",")}`);
-  const found = [...judge(step, before.screen, screen, names, app.errors().slice(errors)), ...stalled(await app.inApp(longestStall))];
-  if (step.kind === "button" && screen.modal && (before.screen.did === step.text || !same(before.screen, screen))) screen.did = step.text;
-  return { screen, files, found };
+  return { screen, files, found: [...judge(step, before.screen, screen, names, app.errors().slice(errors)), ...stalled(await app.inApp(longestStall))] };
 }
 
 /** Waits for the cards AI is on. 0 when all ended (done, failed or stopped); how many still say "running" when none ended for a minute. */

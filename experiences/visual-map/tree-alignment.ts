@@ -3,7 +3,8 @@ import { basisIds, withRootFallback, type BasisLink } from "./question-plan";
 import { type MapDocument, type MapNode, relationAllowed, setTopicRelations } from "../../map-model";
 import { type Note, type Repository } from "../../repository";
 import { type PlanNode } from "./subtree-plan";
-import { isSplitRef, type KnowledgeRef, visibleKnowledgeRefs } from "./knowledge-refs";
+import { type KnowledgeRef, visibleKnowledgeRefs } from "./knowledge-refs";
+import { isSplitRef } from "./branch-split/split-ref";
 import {
   affectedCards,
   alignmentOf,

@@ -3,7 +3,7 @@ import type { MapNode } from "../../../map-graph";
 import type { LayoutKind } from "../../../map-layout";
 import { sideFromOffset } from "../../../layouts/balanced";
 import { bySiblingAxis } from "../presentation-order";
-import { isSplitRef } from "../knowledge-refs";
+import { isSplitRef } from "../branch-split/split-ref";
 import { isPlanned } from "./planned-cards";
 
 /** A text block hung on a card: read as a card without anything under it. */

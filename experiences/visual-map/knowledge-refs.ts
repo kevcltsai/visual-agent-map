@@ -9,6 +9,7 @@
  */
 import { NOTE_READS, mapPool } from "../../core/map-pool";
 import { isArchivedVamNote } from "./archived-note";
+import { HOME_REF } from "./branch-split/split-ref";
 
 export interface KnowledgeRef {
   id: string;
@@ -65,13 +66,6 @@ export function readKnowledgeRefs(map: RefHost): KnowledgeRef[] {
   return out;
 }
 
-/**
- * What a branch that became a map of its own leaves (branch-split/): in its place a reference that says what the branch says and
- * leads there, and in the new map one that leads back. Told by their ids, so an older version reads both as plain references.
- */
-export const SPLIT_REF = "split-";
-export const HOME_REF = "home-";
-export const isSplitRef = (id: string): boolean => id.startsWith(SPLIT_REF);
 /** Where a map that was split off came from. It is the way back at the map's edge, not a card. */
 export const homeRefOf = (map: RefHost): KnowledgeRef | undefined =>
   readKnowledgeRefs(map).find(ref => ref.id.startsWith(HOME_REF));

@@ -20,7 +20,8 @@ import {
   removeSummaryMembers,
   type SummaryItem
 } from "../canvas-items";
-import { appendKnowledgeRef, HOME_REF, type KnowledgeRef, rawKnowledgeRefs, SPLIT_REF } from "../knowledge-refs";
+import { appendKnowledgeRef, type KnowledgeRef, rawKnowledgeRefs } from "../knowledge-refs";
+import { HOME_REF, SPLIT_REF } from "./split-ref";
 
 /** Where the branch's top card stands in its own map. */
 const AT = { x: 80, y: 80 };

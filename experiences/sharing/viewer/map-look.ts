@@ -1,6 +1,6 @@
 import { HYPOTHESIS_LEANINGS, HYPOTHESIS_STRENGTHS } from "../../../note-values";
 import { OVERVIEW_IN } from "../../visual-map/zoom-tier";
-import { isSplitRef } from "../../visual-map/knowledge-refs";
+import { isSplitRef } from "../../visual-map/branch-split/split-ref";
 import { ZONE_PAD, type Zone } from "../../visual-map/tree-zones";
 import type { ShareNodePayload, SharePayload } from "../share-format";
 import type { ShareViewerUi } from "../share-viewer-ui";

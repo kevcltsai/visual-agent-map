@@ -8,11 +8,11 @@ import {
   resolveKnowledgeRefs,
   visibleKnowledgeRefs,
   homeRefOf,
-  isSplitRef,
   type KnowledgeRef,
   rawKnowledgeRefs,
   type RefResolution
 } from "./knowledge-refs";
+import { isSplitRef } from "./branch-split/split-ref";
 import { cardSummary } from "../../core/deep-summary";
 import { boxOf, MapCanvas } from "./map-canvas";
 import { MapLayout } from "./map-layout";

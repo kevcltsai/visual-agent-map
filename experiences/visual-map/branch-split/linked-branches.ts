@@ -2,7 +2,8 @@
 // leads there. Drawn only; the reference is what the map keeps (knowledge-refs.ts).
 import { cardSummary } from "../../../core/deep-summary";
 import { t } from "../../../i18n";
-import { isSplitRef, type KnowledgeRef, type RefResolution } from "../knowledge-refs";
+import { type KnowledgeRef, type RefResolution } from "../knowledge-refs";
+import { isSplitRef } from "./split-ref";
 import type { LevelCard } from "../levels/level-face";
 import type { LevelText } from "../levels/level-tree";
 

@@ -1,5 +1,6 @@
 // The reading screen of 逐層看 as one page, read from top to bottom: the name and its conclusion once, the cards below with their
 // conclusions, the card's own text, and the way on. `reading-page.ts` draws the earlier one with tabs, which the user can go back to.
+import { topIn, UNDER_BAR } from "./reading-place";
 import { t } from "../../../i18n";
 import { paintCardTrust } from "../card-trust";
 import { drawTag, paintCardMarks, type LevelCard } from "./level-face";
@@ -366,22 +367,6 @@ function headingsIn(body: HTMLElement | null): Map<string, HTMLElement> {
   }
   return found;
 }
-const topIn = (flow: HTMLElement, el: HTMLElement): number =>
-  el.getBoundingClientRect().top - flow.getBoundingClientRect().top + flow.scrollTop;
-/** The line with the names stands over the top of the text by then. */
-const UNDER_BAR = 44;
-
-/** Where the card's own text begins on the page. */
-export function paperTop(flow: HTMLElement): number | null {
-  const paper = flow.querySelector<HTMLElement>(".vam-read-paper");
-  return paper && topIn(flow, paper);
-}
-/** The same while that text is what is being read: it has reached the upper half of the screen. */
-export function textTop(root: HTMLElement): number | null {
-  const flow = root.querySelector<HTMLElement>("[data-scroll=page]");
-  const top = flow && flow.scrollTop > 0 ? paperTop(flow) : null;
-  return top !== null && top < flow!.scrollTop + flow!.clientHeight / 2 ? top : null;
-}
 /** The point or the row of a table that starts with these words. */
 const startsWith = (body: HTMLElement | null, key: string): HTMLElement | undefined =>
   Array.from(body?.querySelectorAll<HTMLElement>("li, p, td") ?? []).find(el =>
@@ -393,6 +378,14 @@ function scrollToPart(flow: HTMLElement, body: HTMLElement | null, name?: string
   const key = name ? headingKey(name) : "";
   const to = (key && (headingsIn(body).get(key) ?? startsWith(body, key))) || own;
   if (to) flow.scrollTop = topIn(flow, to) - UNDER_BAR;
+  if (to && to !== own) pointOut(to);
+}
+/** Lights up once: on a page too short to scroll nothing else would answer the press. */
+function pointOut(el: HTMLElement): void {
+  el.removeClass("is-part-found");
+  void el.offsetWidth; // read once, so a second press starts it again
+  el.addClass("is-part-found");
+  window.setTimeout(() => el.removeClass("is-part-found"), 1200);
 }
 
 /** Scrolled past the title, the card's name and the names of its parts stay above the text, and the part being read is marked. */

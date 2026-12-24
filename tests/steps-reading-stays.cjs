@@ -209,3 +209,29 @@ test('a card made out of several others does not take the place of the one being
   h.view.integratedNode.host.showMade(made);
   assert.equal(went.at(-1), `opens ${made.id}`, 'in 編輯 as before');
 });
+
+test('a page drawn anew puts the line being read back where it stood, whatever came above it and however wide it is now', () => {
+  const { inSight, scrollFor } = replay.load('experiences/visual-map/levels/reading-place.ts');
+  // [name, height] from the top down; the paper holds what follows it.
+  const page = (scrollTop, parts) => {
+    const flow = { scrollTop, clientHeight: 600, getBoundingClientRect: () => ({ top: 100 }) };
+    let at = 0;
+    const els = parts.map(([name, height]) => {
+      const top = at, own = name.startsWith('vam-');
+      if (name !== 'vam-read-paper') at += height;
+      return { dataset: name.startsWith('card') ? { levelId: name } : {}, textContent: name, classList: { contains: other => own && other === name }, offsetHeight: height, getBoundingClientRect: () => ({ top: 100 + top - flow.scrollTop }) };
+    });
+    flow.querySelectorAll = () => els;
+    return { flow, root: { querySelector: () => flow } };
+  };
+  const cards = [['vam-read-title', 100], ['card a', 200], ['card b', 200]], text = [['vam-read-paper', 2000], ['First', 400], ['Again', 300], ['Again', 300], ['Last', 1000]];
+  assert.equal(inSight(page(0, cards).root), null, 'at its start the page stays at its start');
+  const deep = inSight(page(1250, [...cards, ...text]).root);
+  assert.deepEqual(plain(deep[0]), { key: 'Again', nth: 1, top: -50 }, 'the second of two alike');
+  const added = page(0, [['vam-read-title', 100], ['card a', 200], ['card new', 200], ['card b', 260], ...text]);
+  assert.equal(scrollFor(added.flow, deep), 1510, 'a card above it and a taller one: 260 further down');
+  assert.equal(scrollFor(page(0, [...cards, ['vam-read-paper', 0]]).flow, deep), 1250, 'its text is not drawn yet: by the start of the text');
+  const onCards = inSight(page(150, [...cards, ...text]).root);
+  assert.equal(scrollFor(added.flow, onCards), 150, 'the card read first stays, and new ones below it push nothing');
+  assert.equal(scrollFor(page(0, [['card z', 50]]).flow, onCards), null, 'nothing of it is left');
+});

@@ -42,15 +42,8 @@ import { clearanceOf, menuLayout } from "./menu-layout";
 import { isPlanned, PlannedCards, plannedUnder, scrollToPlanned } from "./planned-cards";
 import { clearPassage, markPassage } from "../related-cards/passage-mark";
 import type { RelatedJumps } from "../related-cards/related-jumps";
-import {
-  drawReadingFlow,
-  hideEndDots,
-  paperTop,
-  showFootnote,
-  textTop,
-  type Flow,
-  type NextCard
-} from "./reading-flow";
+import { drawReadingFlow, hideEndDots, showFootnote, type Flow, type NextCard } from "./reading-flow";
+import { inSight, scrollFor, type InSight } from "./reading-place";
 import { drawReadingPage, keepsPlaceOnPinch, type LevelShow, type ReadingActions } from "./reading-page";
 import { topicSize, WIDEST } from "./flow-layout";
 import { areaOf, closeGaps, FRAME_PAD, inColumn, pushClear, framed, hold, putBack, type Held } from "./tree-column";
@@ -586,7 +579,8 @@ export class LevelView {
     const typing = !!this.page?.querySelector(".vam-card-title-input");
     if (drawn !== this.drawn && !typing) {
       this.drawn = drawn;
-      this.textAt = this.page && !this.away && this.drawnAt === this.at ? textTop(this.page) : null;
+      const same = this.page && !this.away && this.drawnAt === this.at;
+      this.sight = same ? (this.sight ?? inSight(this.page!)) : null;
       this.faces.clear();
       this.layer.empty();
       this.page?.remove();
@@ -794,8 +788,7 @@ export class LevelView {
     });
     page.addEventListener("click", event => void this.followLink(event, id));
     this.trail = [...way];
-    this.keepText(main);
-    this.putBack(texts);
+    this.keepSight(main, texts);
     // Its name is being written: where the page was scrolled to, the field could not be seen.
     main.querySelector(".vam-card-title-input")?.scrollIntoView?.({ block: "nearest" });
     if (flow) this.arrive(flow, tree, id, texts);
@@ -1463,17 +1456,23 @@ export class LevelView {
       if (this.cut === cut) this.cut = new Map();
     });
   }
-  /** Where the text began that is being read, before the page is drawn anew. */
-  private textAt: number | null = null;
-  /** Cards that come or go above the text do not push away the lines being read. */
-  private keepText(main: HTMLElement): void {
-    const was = this.textAt;
-    this.textAt = null;
+  /** What was in sight on the page before it was drawn anew; kept until its text stands again. */
+  private sight: InSight | null = null;
+  /** The lines being read stay where they are, whatever came or went above them and however wide the page is now. */
+  private keepSight(main: HTMLElement, texts: readonly Promise<void>[]): void {
+    const was = this.sight;
     const page = main.querySelector<HTMLElement>("[data-scroll=page]");
-    const now = was === null || !page ? null : paperTop(page);
-    if (now === null) return;
-    const key = this.scrollKey(page!);
-    this.scrolls.set(key, Math.max(0, (this.scrolls.get(key) ?? 0) + now - was!));
+    const put = was && page && scrollFor(page, was);
+    if (put !== null) this.scrolls.set(this.scrollKey(page!), put);
+    this.putBack(texts);
+    if (!was || !page) return;
+    const start = page.scrollTop;
+    void Promise.allSettled(texts).then(() => {
+      if (this.sight !== was) return;
+      this.sight = null;
+      const to = page.isConnected && [start, put].includes(page.scrollTop) ? scrollFor(page, was) : null;
+      if (to !== null) page.scrollTop = to;
+    });
   }
   private places(): Map<string, DOMRect> {
     return new Map([...this.faces].map(([id, face]) => [id, face.getBoundingClientRect()]));

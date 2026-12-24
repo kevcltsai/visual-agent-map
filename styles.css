@@ -3301,6 +3301,10 @@ body:not(.show-view-header) .vam-book-reader-corner { display: block; }
 /* Cards the AI proposes: names in the list, and the way to them in the line of the parts. */
 .vam-view .vam-read-inside button.vam-card-name.is-planned { padding: 0 5px; border: 1.5px dashed var(--interactive-accent); color: color-mix(in srgb, var(--interactive-accent) 50%, var(--text-normal)); opacity: 1; cursor: default; }
 .vam-view .vam-read-parts button.vam-planned-more { padding: 0 8px; border: 1.5px dashed var(--interactive-accent); border-radius: 6px; color: color-mix(in srgb, var(--interactive-accent) 50%, var(--text-normal)); white-space: nowrap; }
+/* The part a press on its name led to lights up once. */
+.vam-read-paper .is-part-found { animation: vam-part-found 1.2s ease-out; }
+@keyframes vam-part-found { 0%, 50% { background: var(--text-highlight-bg); } 100% { background: transparent; } }
+@media (prefers-reduced-motion: reduce) { .vam-read-paper .is-part-found { animation: none; background: var(--text-highlight-bg); } }
 .vam-read-inside.is-cards { display: flex; flex-flow: row wrap; align-content: flex-start; gap: 4px 14px; }
 .vam-read-inside-parts { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 4; }
 /* A card's name, wherever it stands without its card: white, with the sign of a card. */

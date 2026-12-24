@@ -28,6 +28,8 @@ export type CardActionId =
   | "leave-focus"
   | "open-note"
   | "related"
+  | "refit"
+  | "split"
   | "rename"
   | "add-summary-field"
   | "card-settings"
@@ -103,6 +105,8 @@ export interface CardActionHost {
   openStyle(node: MapNode, opener?: HTMLElement): void;
   /** 「相關卡片」 of a card that is not open for reading: the list in a small window under the button. */
   openRelated(node: MapNode, opener?: HTMLElement): void;
+  /** 「AI 配合新位置改寫」: the branch's texts fitted to the card it hangs under now (branch-refit.ts). */
+  refit(node: MapNode): void;
   rename(node: MapNode): void;
   openNote(node: MapNode, newTab: boolean): void;
   addSummaryField(node: MapNode): void;
@@ -121,6 +125,8 @@ export interface CardActionHost {
   /** B13: shows the card's branch alone (enterBranchFocus); leaves it (exitBranchFocus). */
   enterBranchFocus(node: MapNode): void;
   exitBranchFocus(): void;
+  /** 「拆成另一張心智圖」: the card and all below it become a map of their own (branch-split.ts). */
+  splitOff(node: MapNode): void;
   /** Copy as reference (copyAsKnowledgeRef) / Paste reference under the card (pasteKnowledgeRef). */
   copyKnowledgeRef(node: MapNode): void;
   pasteKnowledgeRef(node: MapNode): void;
@@ -196,6 +202,10 @@ export interface CardActionContext {
   bookMenu(): boolean;
   /** There is another map to find related cards in, and the card shows no tab for it (a card open for reading has one). */
   relatedOffered?(): boolean;
+  /** The card was moved under another card and its branch was not fitted to it yet. */
+  refitOffered?(): boolean;
+  /** The card's branch can become a map of its own: it belongs to no book. */
+  splitOffered?(): boolean;
   /** Why the selection cannot be merged (mergeCheck), or null. */
   mergeBlock(): TranslationKey | null;
   multiResearchRunning(): boolean;
@@ -451,6 +461,27 @@ const ACTIONS: readonly CardAction[] = [
     run: ctx => ctx.host.briefResearch(card(ctx))
   },
   {
+    // Moving changes no text. The toolbar offers this only after a move; the right-click menu has it for every card under another one.
+    id: "refit",
+    titleKey: "ui.refit_action",
+    titles: { toolbar: "ui.refit_action_moved" },
+    icon: "git-pull-request-arrow",
+    scope: ["card"],
+    surfaces: ["toolbar", "context"],
+    order: 47,
+    group: 3,
+    applies: ctx =>
+      !!ctx.node?.parentId &&
+      !!ctx.note(ctx.node.id) &&
+      !ctx.aimMap &&
+      (ctx.surface !== "toolbar" || !!ctx.refitOffered?.()),
+    available: ctx =>
+      then(gate(ctx, [...CARD, "bookAi"]), () =>
+        ctx.note(card(ctx).id)?.aiLocked ? off(CARD_ACTION_REASONS.aiLock) : merging(ctx, branch(ctx, card(ctx).id))
+      ),
+    run: ctx => ctx.host.refit(card(ctx))
+  },
+  {
     id: "rename",
     titleKey: "ui.shortcut_rename",
     icon: "pencil",
@@ -622,6 +653,25 @@ const ACTIONS: readonly CardAction[] = [
     run: (ctx, options) => {
       if (options?.menu) ctx.host.fillAddMenu(options.menu, card(ctx));
     }
+  },
+  {
+    id: "split",
+    titleKey: "ui.split_action",
+    icon: "split",
+    scope: ["card"],
+    surfaces: ["context"],
+    order: 162,
+    group: 4,
+    // An old AIM map, a question tree and a book are read as one: nothing is taken out of them.
+    applies: ctx =>
+      !!ctx.node?.parentId && hasChildren(ctx) && !ctx.aimMap && !inAnalysisTree(ctx) && !!ctx.splitOffered?.(),
+    available: ctx =>
+      then(gate(ctx, [...CARD, "bookStructure"]), () => {
+        const ids = branch(ctx, card(ctx).id);
+        const busy = ids.some(id => ctx.aiWriting?.(id));
+        return busy ? off("ui.split_busy") : merging(ctx, ids);
+      }),
+    run: ctx => ctx.host.splitOff(card(ctx))
   },
   {
     id: "knowledge-ref-copy",
@@ -967,9 +1017,9 @@ export const CARD_ACTIONS: readonly CardAction[] = ACTIONS.map(action => ({
         : off(CARD_ACTION_REASONS.plainTab)
 }));
 
-/** The toolbar sets, in their order (B08, mockup §4): the card toolbar "AI | Style | Note | Related cards" and the selection bar. ⋯ follows on a card. */
+/** The toolbar sets, in their order (B08, mockup §4): the card toolbar "AI | Style | Note | Related cards", after a move "AI: fit to the new place", and the selection bar. ⋯ follows on a card. */
 export const CARD_TOOLBAR: Readonly<Record<"card" | "multi", readonly CardActionId[]>> = {
-  card: ["ai", "style", "open-note", "related"],
+  card: ["ai", "style", "open-note", "related", "refit"],
   multi: ["merge", "multi-research", "batch-color", "batch-size", "move-to", "finish-selection"]
 };
 

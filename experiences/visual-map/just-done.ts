@@ -138,6 +138,8 @@ export class JustDone {
   private readonly backups = new Map<string, string>();
   /** The undo step of the last merge or integration of a map, while its card is still marked. */
   private readonly steps = new Map<string, Action>();
+  /** The cards each undo step of a research wrote; `marked`: those that were still marked when the step was undone. */
+  private readonly writes = new WeakMap<object, { ids: readonly string[]; marked: string[] }>();
   constructor(private readonly plugin: VisualAgentMapPlugin) {}
 
   private state(mapId: string): MapState {
@@ -230,11 +232,13 @@ export class JustDone {
     const ids = rest?.ids.filter(id => nodes.some(node => node.id === id)) ?? [];
     return rest && ids.length ? { depth: rest.depth, ids } : null;
   }
-  written(mapId: string, id: string): void {
+  /** `step`: the undo step of the write. */
+  written(mapId: string, id: string, step?: object, undone = false): void {
+    if (step) this.writes.set(step, { ids: [id], marked: undone ? [id] : [] });
     const state = this.state(mapId);
     this.cameOut(state, id);
     state.quick.delete(id);
-    state.done.add(id);
+    if (!undone) state.done.add(id);
     // What this very run found out about the card it wrote stays; it was told before the card came out.
     state.left = state.left.filter(item => item.id !== id || item.kind === "unsure" || ABOUT_TEXT.has(item.kind));
     this.changed(mapId);
@@ -261,6 +265,10 @@ export class JustDone {
     state.left = state.left.filter(item => item.id !== id || item.kind !== kind);
     this.changed(mapId);
   }
+  /** `step` takes back what a research wrote to all these cards. */
+  wroteAll(step: object, ids: readonly string[]): void {
+    this.writes.set(step, { ids, marked: [] });
+  }
   /** A merge or an integration wrote this card: only it is marked now, and `step` takes it back. */
   made(mapId: string, id: string, step: Action | undefined): void {
     const { done } = this.state(mapId);
@@ -274,6 +282,18 @@ export class JustDone {
   /** `step` was taken back: what it made is no longer marked. */
   undone(mapId: string, step: object): void {
     if (this.steps.get(mapId) === step) this.seeAll(mapId);
+    const write = this.writes.get(step);
+    if (!write) return;
+    const { done } = this.state(mapId);
+    write.marked = write.ids.filter(id => done.delete(id));
+    if (write.marked.length) this.changed(mapId);
+  }
+  /** `step` was done again: the cards it wrote are marked again when they were. */
+  redone(mapId: string, step: object): void {
+    const write = this.writes.get(step);
+    if (!write?.marked.length) return;
+    for (const id of write.marked) this.state(mapId).done.add(id);
+    this.changed(mapId);
   }
   stepOf(mapId: string): Action | undefined {
     return this.steps.get(mapId);

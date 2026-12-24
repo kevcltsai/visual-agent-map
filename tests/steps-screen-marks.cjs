@@ -90,6 +90,24 @@ const withOldLines = gone => {
 scenes.get('run-left')['old numbers put back'] = withOldLines(false);
 scene('just-done', { done: { put: (disk, n) => { disk.storage['vam-just-done:m'] = { done: ids(n), left: [] }; }, count: said('vam-just-done') } });
 scene('research-rest', { rest: { put: (disk, n) => { disk.storage['vam-just-done:m'] = { done: [], left: [], rest: { depth: 'full', ids: ids(n) } }; }, count: said('vam-research-rest') } });
+/** `n` cards whose number changed, each quoted by the first card, or a finished fix that left `n` cards; shown as one line. */
+const behind = by => ({
+  put: (disk, n) => {
+    const link = disk.notes.slice(1, n + 1).map(note => `It is 312,000 (see [[${note.id}]]).`);
+    disk.notes[0].detail = link.join('\n');
+    disk.storage['vam-number-changes:m'] = Object.fromEntries(disk.notes.slice(1, n + 1).map(note => [note.id, { before: { summary: 's', detail: 'It is 312,000.' } }]));
+    for (const note of disk.notes.slice(1)) Object.assign(note, by(note));
+  },
+  open: view => { view.researchBar.numberFix.start = () => {}; view.researchAll.zonesAllowed = () => true; },
+  count: shown('vam-number-fix'), few: () => 1
+});
+const { detailAiHash } = load('core/detail-ai-hash.ts');
+const aiWrote = () => ({ detail: 'It is 284,000.', detailAiHash: detailAiHash('It is 284,000.') });
+scene('numbers-behind', {
+  ai: behind(aiWrote), you: { ...behind(() => ({ detail: 'It is 284,000.', detailAiHash: detailAiHash('x') })), counts: [16] },
+  both: { ...behind(note => (note.id === 'c1' ? aiWrote() : { detail: 'It is 284,000.', detailAiHash: detailAiHash('x') })), counts: [16] },
+  done: { ...behind(aiWrote), open: (view, _plugin, n, again) => { behind(aiWrote).open(view); if (!again) view.researchBar.numberFix.done = { mapId: 'm', changed: ids(n).map(card => ({ card, edits: [] })), kept: ids(n), left: ids(n).map(id => ({ id, why: 'ui.number_fix_left_none' })), sources: new Set(ids(n)), step: null }; } }
+});
 /** `n` cards that say they are affected, with this reason; `manual`: why the proofread keeps them as they are. */
 const affected = (why, manual, notes = () => {}) => ({
   put: (disk, n) => disk.notes.slice(1, n + 1).forEach(notes),

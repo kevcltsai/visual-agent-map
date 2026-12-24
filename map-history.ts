@@ -153,12 +153,18 @@ export class History<
   }
   undo(): T | undefined {
     const entry = this.past.pop();
-    if (entry) this.future.push(entry);
+    if (entry) {
+      this.future.push(entry);
+      this.back.add(entry);
+    }
     return entry;
   }
   redo(): T | undefined {
     const entry = this.future.pop();
-    if (entry) this.past.push(entry);
+    if (entry) {
+      this.past.push(entry);
+      this.back.delete(entry);
+    }
     return entry;
   }
   clear(): void {
@@ -253,6 +259,11 @@ export class History<
       for (const item of moves) await item.redo(scope);
     };
   }
+  private readonly folded = new WeakMap<object, T[]>();
+  /** The step and the steps collapseSince folded into it. */
+  stepsIn(entry: T): T[] {
+    return [entry, ...(this.folded.get(entry) ?? []).flatMap(part => this.stepsIn(part))];
+  }
   /** Whether undo can still reach `entry`. */
   holds(entry: T): boolean {
     return this.past.includes(entry);
@@ -261,12 +272,26 @@ export class History<
   undone(entry: T): boolean {
     return this.future.includes(entry);
   }
+  private readonly back = new WeakSet<object>();
+  /** Whether `entry` was undone and not redone, also when a later step made redo impossible. */
+  takenBack(entry: T): boolean {
+    return this.back.has(entry);
+  }
   /** The notes a step wrote, and the note a step only added diagrams to. */
   private wrote = new WeakMap<object, ReadonlySet<string>>();
   private diagrams = new WeakMap<object, string>();
   /** Notes which files `entry` wrote, so diagrams added to them later count as part of it (see {@link stepsBackTo}). */
   noteWrites(entry: T, paths: Iterable<string>): void {
-    this.wrote.set(entry, new Set(paths));
+    const files = new Set(paths);
+    this.wrote.set(entry, files);
+    for (const { path, wrote } of this.watchers) if (files.has(path)) wrote(entry);
+  }
+  private readonly watchers = new Set<{ path: string; wrote: (entry: T) => void }>();
+  /** Hears each step that writes this file, until the returned function is called. */
+  watchWrites(path: string, wrote: (entry: T) => void): () => void {
+    const watcher = { path, wrote };
+    this.watchers.add(watcher);
+    return () => void this.watchers.delete(watcher);
   }
   /** Pushes the step of diagrams VAM added by itself to the note at `path`, after the step that wrote it. */
   pushDiagrams(entry: T, path: string): void {
@@ -367,6 +392,7 @@ export class History<
     // The folded entries still run their own moves (wrapped in their undo/redo); the combined one only reports the cards they grew.
     const grown = entries.flatMap(entry => this.following.get(entry) ?? []);
     if (grown.length) this.following.set(combined, grown);
+    this.folded.set(combined, entries);
     this.past.push(combined);
     this.future = [];
   }

@@ -107,3 +107,43 @@ export class PagePlace {
     });
   }
 }
+
+/** How far each part was scrolled, kept while it is drawn anew. */
+export class PartScrolls {
+  readonly tops = new Map<string, number>();
+  /** The parts read to their end. */
+  readonly ended = new Set<string>();
+  /** Parts still too short for where they stood: their text is on its way. */
+  private cut = new Map<HTMLElement, { top: number; now: number }>();
+  constructor(
+    private readonly parts: () => HTMLElement[],
+    private readonly keyOf: (el: HTMLElement) => string
+  ) {}
+  clear(): void {
+    this.tops.clear();
+    this.ended.clear();
+  }
+  note(): void {
+    for (const el of this.parts()) {
+      const cut = this.cut.get(el);
+      this.tops.set(this.keyOf(el), cut && cut.now === el.scrollTop ? cut.top : el.scrollTop);
+      const ended = el.scrollTop > 0 && el.scrollTop + el.clientHeight >= el.scrollHeight - 4;
+      if (ended) this.ended.add(this.keyOf(el));
+      else this.ended.delete(this.keyOf(el));
+    }
+  }
+  putBack(texts: readonly Promise<void>[] = []): void {
+    const cut = new Map<HTMLElement, { top: number; now: number }>();
+    for (const el of this.parts()) {
+      const top = this.tops.get(this.keyOf(el)) ?? 0;
+      el.scrollTop = top;
+      if (texts.length && el.scrollTop < top) cut.set(el, { top, now: el.scrollTop });
+    }
+    this.cut = cut;
+    if (!cut.size) return;
+    void Promise.allSettled(texts).then(() => {
+      for (const [el, { top, now }] of cut) if (el.isConnected && el.scrollTop === now) el.scrollTop = top;
+      if (this.cut === cut) this.cut = new Map();
+    });
+  }
+}

@@ -4563,7 +4563,7 @@ export const en = {
   "ui.run_left_0": "{0} to look at",
   "ui.run_left_unsure": "The summary was replaced with a new one.",
   "ui.run_left_unsure_kept": "The summary was replaced with a new one. The old one is kept.",
-  "ui.run_left_backup": "Open the old text",
+  "ui.run_left_backup": "Open the earlier version",
   "ui.run_left_locked": 'Locked, so it was left as it is. To let the AI change it, press "Locked" on the card.',
   "ui.run_left_vague": "The title does not say what the card is about. Give it a clearer title and research it again.",
   "ui.run_left_nothing": "No card below it has content yet. Research those first.",
@@ -4574,6 +4574,9 @@ export const en = {
   "ui.run_left_busy": "The AI is working on it. Research it again when that is done.",
   "ui.run_left_not_started": "The research did not start. Press “Research all” again.",
   "ui.run_left_text_kept": "The text inside was replaced. The original is kept.",
+  "ui.run_left_quiet": "Clear these reminders",
+  "ui.run_replaced_0": "{0} with new text",
+  "ui.run_replaced_close": "Clear these reminders. The earlier versions are kept.",
   "ui.merged_cards_relinked_0":
     "Fixed cards that an earlier merge had linked to the wrong note: {0}. The cards they were merged from are in “Unassigned notes”.",
   "ui.just_done_0": "{0} just finished. Press to mark all as seen.",

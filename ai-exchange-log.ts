@@ -57,6 +57,15 @@ export interface AiMilestones {
     completedAt?: string;
     query?: string;
     failed?: boolean;
+    /** Of an opened page, as Claude's CLI reports it: what one page costs can only be told from its length. */
+    url?: string;
+    status?: number;
+    /** What was downloaded, before the CLI turned it into text. */
+    bytes?: number;
+    /** The page's length as text, only known when it was too long to be read whole. */
+    pageChars?: number;
+    /** The length of what the calling model got back. */
+    answerChars?: number;
   }>;
   stages?: Array<{ stage: string; at: string }>;
   slowShownAt?: string;

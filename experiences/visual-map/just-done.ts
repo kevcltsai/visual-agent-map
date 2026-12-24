@@ -35,6 +35,8 @@ interface MapState {
   rest: ResearchRest | null;
   /** Cards whose last research was a quick one that has not come out. */
   quick: Set<string>;
+  /** Failed cards the user wants to hear nothing more about. The card itself still says that it failed. */
+  quiet: Set<string>;
 }
 
 const KINDS: readonly LeftKind[] = [
@@ -57,8 +59,10 @@ function readState(value: unknown): MapState {
     left?: unknown;
     rest?: Partial<ResearchRest> | null;
     quick?: unknown;
+    quiet?: unknown;
   };
-  const done = Array.isArray(saved.done) ? saved.done.filter((id): id is string => typeof id === "string") : [];
+  const idsIn = (list: unknown): string[] =>
+    Array.isArray(list) ? list.filter((id): id is string => typeof id === "string") : [];
   const left = Array.isArray(saved.left)
     ? (saved.left as Array<Partial<LeftItem> | null>).flatMap(item =>
         item && KINDS.includes(item.kind as LeftKind) && typeof item.id === "string"
@@ -76,8 +80,13 @@ function readState(value: unknown): MapState {
     : [];
   const ids = Array.isArray(saved.rest?.ids) ? saved.rest.ids.filter(id => typeof id === "string") : [];
   const depth = saved.rest?.depth === "quick" ? "quick" : "full";
-  const quick = Array.isArray(saved.quick) ? saved.quick.filter((id): id is string => typeof id === "string") : [];
-  return { done: new Set(done), left, rest: ids.length ? { depth, ids } : null, quick: new Set(quick) };
+  return {
+    done: new Set(idsIn(saved.done)),
+    left,
+    rest: ids.length ? { depth, ids } : null,
+    quick: new Set(idsIn(saved.quick)),
+    quiet: new Set(idsIn(saved.quiet))
+  };
 }
 
 interface DeviceStorage {
@@ -116,12 +125,18 @@ export class JustDone {
   }
   private changed(mapId: string): void {
     if (this.closing) return;
-    const { done, left, rest, quick } = this.state(mapId);
+    const { done, left, rest, quick, quiet } = this.state(mapId);
     try {
       (this.plugin.app as DeviceStorage | undefined)?.saveLocalStorage?.(
         slotOf(mapId),
-        done.size || left.length || rest || quick.size
-          ? { done: [...done], left, ...(rest ? { rest } : {}), ...(quick.size ? { quick: [...quick] } : {}) }
+        done.size || left.length || rest || quick.size || quiet.size
+          ? {
+              done: [...done],
+              left,
+              ...(rest ? { rest } : {}),
+              ...(quick.size ? { quick: [...quick] } : {}),
+              ...(quiet.size ? { quiet: [...quiet] } : {})
+            }
           : null
       );
     } catch {
@@ -132,6 +147,7 @@ export class JustDone {
   private keep(mapId: string, item: LeftItem): void {
     const state = this.state(mapId);
     if (item.id && item.kind !== "unsure") this.cameOut(state, item.id);
+    if (item.kind === "failed") state.quiet.delete(item.id);
     const same = (other: LeftItem): boolean =>
       other.id === item.id &&
       (item.id ? (other.kind === "unsure") === (item.kind === "unsure") : other.kind === item.kind);
@@ -252,11 +268,33 @@ export class JustDone {
     this.steps.delete(mapId);
     this.changed(mapId);
   }
-  /** The list was looked at; a replaced summary only once its own row was used. */
+  /** The list was looked at. The replaced texts have their own label and list, which stay until the user puts them away. */
   sawList(mapId: string): void {
     const state = this.state(mapId);
     state.left = state.left.filter(item => item.kind === "unsure");
     this.changed(mapId);
+  }
+  /** 「清掉這些提醒」 for all replaced texts at once: the earlier versions stay, and the card's menu opens them. */
+  dropReplaced(mapId: string): void {
+    const state = this.state(mapId);
+    state.left = state.left.filter(item => item.kind !== "unsure");
+    this.changed(mapId);
+  }
+  /** 「清掉這些提醒」 for what is left of a research. `failed`: the cards that say they failed; they are told again when they fail again. */
+  dropLeft(mapId: string, failed: readonly string[]): void {
+    const state = this.state(mapId);
+    state.left = state.left.filter(item => item.kind === "unsure");
+    for (const id of failed) state.quiet.add(id);
+    this.changed(mapId);
+  }
+  /** These cards run or no longer say they failed: the next failure is a new one. */
+  failedNoMore(mapId: string, ids: readonly string[]): void {
+    const { quiet } = this.state(mapId);
+    // Not a repaint: this is called while the header is drawn, and what it shows does not change by it.
+    for (const id of ids) quiet.delete(id);
+  }
+  quietOf(mapId: string): ReadonlySet<string> {
+    return this.state(mapId).quiet;
   }
   sawUnsure(mapId: string, id: string): void {
     const state = this.state(mapId);
@@ -279,7 +317,8 @@ export class JustDone {
     const known = new Set(nodes.map(node => node.id));
     const kept = this.state(mapId).left.filter(item => !item.id || known.has(item.id));
     const told = new Set(kept.filter(item => item.kind === "failed").map(item => item.id));
-    return [...kept, ...failedNow.filter(item => !told.has(item.id))].sort(
+    const { quiet } = this.state(mapId);
+    return [...kept, ...failedNow.filter(item => !told.has(item.id) && !quiet.has(item.id))].sort(
       (a, b) => KINDS.indexOf(a.kind) - KINDS.indexOf(b.kind)
     );
   }
@@ -336,9 +375,11 @@ export interface RunLeftActions {
   /** Adds the ways to try the failed cards again. */
   retry(parent: HTMLElement, close: () => void): void;
   seen(): void;
+  /** 「清掉這些提醒」: everything in the list goes at once. */
+  quiet(): void;
 }
 
-/** 「N 件要看」: each card a research left something on, why, and what to do. */
+/** 「N 件要看」: each card a research left something on, why, and what to do. Or, with only replaced texts, 「N 張換了新內容」: for reference. */
 export class RunLeftModal extends Modal {
   constructor(
     app: App,
@@ -348,7 +389,8 @@ export class RunLeftModal extends Modal {
     super(app);
   }
   onOpen(): void {
-    this.titleEl.setText(t("ui.run_left_0", this.items.length));
+    const replaced = this.items.every(item => item.kind === "unsure");
+    this.titleEl.setText(t(replaced ? "ui.run_replaced_0" : "ui.run_left_0", this.items.length));
     this.modalEl.addClass("vam-trust-modal");
     const list = this.contentEl.createDiv("vam-trust-left vam-run-left");
     for (const item of this.items) {
@@ -361,7 +403,6 @@ export class RunLeftModal extends Modal {
         });
         go.addEventListener("click", () => {
           this.close();
-          if (item.kind === "unsure") this.actions.sawUnsure(item.id);
           this.actions.show(item.id);
         });
       }
@@ -378,8 +419,17 @@ export class RunLeftModal extends Modal {
         });
       this.next(row, item);
     }
-    if (this.items.some(item => item.kind === "failed"))
-      this.actions.retry(this.contentEl.createDiv("vam-trust-actions"), () => this.close());
+    const failed = this.items.some(item => item.kind === "failed");
+    // The other rows go when the list is closed; these stay, so the list itself has the way to put them all away.
+    if (!failed && !replaced) return;
+    const foot = this.contentEl.createDiv("vam-trust-actions vam-run-left-foot");
+    if (failed) this.actions.retry(foot.createDiv("vam-run-left-retry"), () => this.close());
+    foot
+      .createEl("button", { text: t("ui.run_left_quiet"), attr: { type: "button" } })
+      .addEventListener("click", () => {
+        this.close();
+        this.actions.quiet();
+      });
   }
   /** The row's next step, as a button: it opens the window or the note it names. Only a quick research starts at once, as from the card's menu. */
   private next(row: HTMLElement, { kind, id, backup }: LeftItem): void {

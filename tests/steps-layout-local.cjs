@@ -620,6 +620,22 @@ test('a card drawn taller a moment after the map opened (its text is the same) i
     assert.equal(h.view.history.canUndo, false);
   }
 });
+test('opening a map with one covered card and many tall cards that stand close: only the covered one gets room, the small gaps do not add up', async () => {
+  const tall = new Set();
+  // Fifteen tall cards (180) that stand 6 apart, closer than the layout would put them; the third covers the fourth by 10.
+  let y = 0;
+  const rows = Array.from({ length: 15 }, (_, i) => { const row = [`c${i}`, 'r', 380, y]; y += i === 2 ? 170 : 186; return row; });
+  const h = await openingHarness(rows, tall);
+  for (const [title] of rows) tall.add(h.named(title).id);
+  const before = new Map(rows.map(([title, , , at]) => [title, at]));
+  await h.open();
+  const shifts = rows.map(([title]) => h.named(title).y - before.get(title));
+  assert.deepEqual(shifts.slice(0, 3), [0, 0, 0]);
+  assert.ok(shifts[3] >= 10 && shifts[3] <= 60, `one push: ${shifts}`);
+  assert.deepEqual(new Set(shifts.slice(3)), new Set([shifts[3]]), 'the cards after it keep their places to each other');
+  await h.open();
+  assert.deepEqual(rows.map(([title]) => h.named(title).y - before.get(title)), shifts, 'a second look moves nothing');
+});
 test('undo of a move made for a card that grew is not made again right away', async () => {
   const tall = new Set();
   const h = await openingHarness(bigMap(), tall);
@@ -635,6 +651,31 @@ test('undo of a move made for a card that grew is not made again right away', as
   await h.view.historyTravel.travel(false);
   await h.open();
   assert.deepEqual(movedFrom(h, before), [], 'undo holds');
+});
+test('a card a chat reply adds with a long summary makes room when the reply ends, in the reply\'s own undo step; opening the map again moves nothing', async () => {
+  const tall = new Set();
+  const h = await openingHarness(bigMap(), tall);
+  const { view } = h;
+  await h.open();
+  // Only waits: a look of the test's own would hide that the reply left none.
+  const still = async () => { for (let i = 0; i < 12; i++) { await h.settled(); await new Promise(resolve => setTimeout(resolve, 2)); } };
+  const before = places(h), old = new Set(view.map.nodes.map(n => n.id));
+  // Every card not on the map before the reply is drawn tall.
+  view.render = () => { for (const n of view.map.nodes) if (!old.has(n.id)) tall.add(n.id); drawnAgain(h); view.cardFit.settleCardHeights(); };
+  view.chatHighlight.selectReply = () => {}; // these cards are only heights: nothing to highlight
+  await chatApply(h, [{ kind: 'add_child', parentId: h.named('b7').id, title: 'long', summary: 'A long summary. '.repeat(20) }]);
+  await still();
+  const at = () => Array.from(view.map.nodes, n => ({ id: n.id, x: n.x, y: n.y, h: view.mapLayout.cardHeightOf(n.id) }));
+  const covering = () => at().flatMap(a => at().filter(b => a.id !== b.id && Math.abs(a.x - b.x) < 280 && a.y <= b.y && a.y + a.h > b.y).map(b => [a.id, b.id]));
+  assert.equal(view.map.nodes.length, old.size + 1);
+  assert.deepEqual(covering(), [], 'no card is covered once the reply ended');
+  const placed = places(h);
+  view.mapLayout.heightsSeenMap = null;
+  view.render(); await still();
+  assert.deepEqual(movedFrom(h, placed), [], 'opening again moves nothing');
+  await view.historyTravel.travel(false); await still();
+  assert.equal(view.map.nodes.length, old.size, 'one undo takes the card back');
+  assert.deepEqual(movedFrom(h, before), [], 'and every card stands where it was');
 });
 test('first look: a map opened zoomed out (under 60%) has no cards covering each other, and a later look moves nothing', async () => {
   const tall = new Set();

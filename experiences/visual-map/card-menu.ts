@@ -20,6 +20,7 @@ import {
 } from "./card-actions";
 import { type CardMarks } from "./card-marks";
 import { type MapQueue } from "./map-queue";
+import { latestNoteBackup } from "./note-backup";
 import { type NoteLoading } from "./note-loading";
 import { type PresentationState } from "./presentation-mode";
 import { type RunAvailability } from "./run-availability";
@@ -196,7 +197,9 @@ export class CardMenu {
     at?: () => HTMLElement | null
   ): void {
     const contextNow = (): CardActionContext =>
-      "image" in node ? { ...this.host.cardActionContext(null), image: node.image } : this.host.cardActionContext(node);
+      "image" in node
+        ? { ...this.host.cardActionContext(null), image: node.image }
+        : { ...this.host.cardActionContext(node), oldVersion: () => this.oldVersion(node) };
     const ctx = { ...contextNow(), surface };
     const kind = cardActionKind(ctx);
     const toolbar: readonly CardActionId[] = kind === "card" ? CARD_TOOLBAR[kind] : [];
@@ -242,6 +245,18 @@ export class CardMenu {
       // The other topic types fill its submenu (or this menu, where submenus are not drawn); choosing one adds the topic.
       if (action.id === "add-other" && availability.ok) action.run(ctx, { menu: sub ?? menu });
     }
+  }
+  private oldVersion({ path }: MapNode): (() => void) | null {
+    let kept: string | null = null;
+    try {
+      const { noteStyles, settings } = this.host.plugin();
+      kept = latestNoteBackup(this.app, { styleFolder: noteStyles.folder(), language: settings.language, path });
+    } catch {
+      // One extra row must never keep the card's whole menu from opening.
+    }
+    const file = kept;
+    if (!file) return null;
+    return () => void this.app.workspace.openLinkText(file, "", "tab").catch((error: unknown) => errorNotice(error));
   }
   /** Opens the topic note in a new main-area tab (the details sidebar is the other way to read it). */
   openNoteInTab(node: MapNode): void {

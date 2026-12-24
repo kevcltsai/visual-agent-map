@@ -863,7 +863,7 @@ export function renderBookBar(parent: HTMLElement, state: BookBarState, actions:
       ...(state.updating === undefined ? { skip: actions.skipItem } : {})
     };
     const rows = mustRows(state.mustItems, rowActions);
-    if (rows.length) renderMustList(bar, rows, rowActions, state.mustHint);
+    if (rows.length || rowActions.skip?.all?.length) renderMustList(bar, rows, rowActions, state.mustHint);
   }
   if (oneStop) renderOneStop(bar, oneStop, actions, state.structureEdit);
   if (state.mode === "gate1" && state.planReview)

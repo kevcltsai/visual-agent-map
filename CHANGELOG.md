@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Tags on cards can be put away all at once. Press one of "Affected", "May be out of date", "No source found" and the like, and the last row of its menu puts away every tag that says the same on this map, without AI; a tag comes back when its card changes, and the card's right-click menu shows all of them again. "Format not met" is no longer a red error that could not be pressed: it is a quiet tag that says what is missing. Picture books: "Skip all" above the list of what is left, with the way back, and one press for all "Check seam" tags. A suggestion about more than 500 cards stays closed.
 - Opening a map only makes room for cards that really cover each other. Cards that merely stood close together were pushed apart too, and in a long column those pushes added up to hundreds of pixels.
 - A card the AI chat adds with a long summary gets its room at once. It used to cover the card below it until Obsidian or VAM was started again; then the cards below moved down, and Undo could not take that back. Now Undo takes back the cards and the move together.
 - Cards whose text a research replaced are no longer counted in the orange "N to look at", which could only be emptied card by card. They have a quiet label of their own, "N with new text": ✕ clears all at once, and a press lists them. The earlier version of a card stays within reach: right-click the card, More, "Open the earlier version". Cards that failed can be cleared from "N to look at" too; the card still says so, and it is counted again when it fails again.

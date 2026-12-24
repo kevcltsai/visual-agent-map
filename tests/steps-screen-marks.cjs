@@ -11,6 +11,8 @@ const dom = require('./support-dom.cjs');
 const { fewestLeft, openView, words, Notice, openNotices } = require('./support-screen-marks.cjs');
 
 const { marks } = JSON.parse(readFileSync(path.join(__dirname, '../scripts/screen-marks.json'), 'utf8'));
+const { aiProofKey } = load('core/book-pipeline/ai-proof.ts');
+const { bookProofKey } = load('core/book-pipeline/round-plan.ts');
 const { unsourcedHash } = load('core/research-unsourced.ts');
 const { otherLanguageNotice } = load('ui/other-language-notice.ts', { obsidian: { ...obsidian, Notice } });
 
@@ -28,10 +30,12 @@ const screen = view => {
   const el = dom.element('div');
   view.researchPaint.renderResearchProgress(el.createDiv(), null);
   view.backgroundBars.renderBackgroundBars(el.createDiv());
+  if (view.map.bookPipeline) view.bookBar.renderBookPipelineBar(el.createDiv());
   const cards = el.createDiv();
   for (const node of view.map.nodes) {
     const card = cards.createDiv('vam-node'), note = view.notes.get(node.id);
     view.cardMarks.paintTreeTag(card, node.id);
+    if (view.map.bookPipeline) view.cardBookFace.paintBookHeader(card, node, note, view.cardBookFace.bookCardOf(node, note));
     if (note.titleSuggestion) view.titleSuggest.paintTitleSuggestion(card, node, note, note.titleSuggestion);
   }
   return el;
@@ -65,13 +69,57 @@ scene('run-left', {
 });
 scene('just-done', { done: { put: (disk, n) => { disk.storage['vam-just-done:m'] = { done: ids(n), left: [] }; }, count: said('vam-just-done') } });
 scene('research-rest', { rest: { put: (disk, n) => { disk.storage['vam-just-done:m'] = { done: [], left: [], rest: { depth: 'full', ids: ids(n) } }; }, count: said('vam-research-rest') } });
-scene('tag-affected', {
-  affected: { open: (view, _plugin, n) => { const changes = { changed: new Set(), affected: new Set(ids(n)), why: new Map() }; view.treeAlignment.treeChanges = () => changes; }, count: shown('vam-change-tag') }
+/** `n` cards that say they are affected, with this reason; `manual`: why the proofread keeps them as they are. */
+const affected = (why, manual, notes = () => {}) => ({
+  put: (disk, n) => disk.notes.slice(1, n + 1).forEach(notes),
+  open: (view, _plugin, n) => {
+    const changes = { changed: new Set(), affected: new Set(ids(n)), why: new Map(why ? ids(n).map(id => [id, { kind: 'affected', viaChanged: false, ...why }]) : []) };
+    view.treeAlignment.treeChanges = () => changes;
+    if (manual) view.treeProof.manualReasonOf = () => manual;
+  },
+  count: shown('vam-change-tag')
 });
+/** The other reasons differ in their words, not in what can be pressed: one number of them is enough. */
+const reasons = kinds => Object.fromEntries(Object.entries(kinds).map(([name, kind]) => [name, { ...kind, counts: [16], presses: 2 }]));
+scene('tag-affected', { affected: affected(), ...reasons({
+  'one below': affected({ below: ['c0'] }), 'more below': affected({ below: ['c0', 'c1'] }), 'cards came or went': affected({ below: [] }),
+  ...Object.fromEntries(['calc', 'source', 'refused', 'own'].map(reason => [reason, affected(undefined, reason)])),
+  locked: affected(undefined, undefined, note => { note.aiLocked = true; })
+}) });
 const proof = mark => ({ put: (disk, n) => { const view = openView(disk); view.treeProof.keptMarks.save(view.map, [], { answer: [], outdated: [], [mark]: ids(n) }); }, count: shown(`is-${mark}`) });
 scene('tag-answer', { answer: proof('answer') });
 scene('tag-outdated', { outdated: proof('outdated') });
-scene('tag-unsourced', { unsourced: { put: disk => { for (const note of disk.notes.slice(1)) note.researchUnsourced = [{ count: 1, hash: unsourcedHash(note) }]; }, count: shown('is-unsourced') } });
+const unsourced = count => ({ put: disk => { for (const note of disk.notes.slice(1)) note.researchUnsourced = [{ count, hash: unsourcedHash(note) }]; }, count: shown('is-unsourced') });
+scene('tag-unsourced', { unsourced: unsourced(3), 'no source opens': unsourced(0) });
+scene('format-unmet', { format: { put: disk => { for (const note of disk.notes.slice(1)) note.detailFormatIssues = ['3 points asked, 1 found']; }, count: shown('is-format') } });
+/**
+ * A finished book with one thing left in each chapter (`reason` says of what kind), or with all of them in the whole-book proofread; `locked`:
+ * the chapters the AI may not touch. The proofread is of the text as it stands (`key`), else VAM checks again before it says who must act.
+ */
+const book = ({ reason = () => 'unfixable', locked = () => false, whole = false }) => (disk, n) => {
+  const slot = (key, open) => ({ key, attempts: 0, round: 2, step: 'proof', done: true, checked: 1, fixed: n, open });
+  const item = i => ({ id: `${i}`, quote: `q${i}`, problem: 'p', reason: reason(i) });
+  disk.notes.forEach((note, i) => { Object.assign(note, { pipelineStage: 'checked', ...(locked(i) ? { aiLocked: true } : {}) }); });
+  const at = '2026-12-24T00:00:00.000Z', order = disk.notes.map(note => note.id), texts = disk.notes.map(note => note.detail);
+  disk.book = { v: 1, runId: 'r1', phase: 'done', status: 'running', order, globalPlanned: true, attempts: { global: 1 }, revisions: {}, budget: { used: 1, limit: 300 }, revision: 1, startedAt: at, phaseStartedAt: at,
+    bookProof: slot(bookProofKey(texts), whole ? ids(n).map((_id, i) => item(i + 1)) : []),
+    aiProof: Object.fromEntries(order.map((id, i) => [id, slot(aiProofKey(0, texts[i]), i && !whole ? [item(i)] : [])])) };
+};
+const noticed = el => Number(/(\d+) notices/.exec(all(el, 'vam-book-done-counts').map(words).join())?.[1] ?? 0);
+/** The rows still to do, the number the title of the bar gives, and the count of notices that skipping may not leave behind. */
+const rows = el => Math.max(all(el, 'vam-book-unfinished-item').filter(item => !dom.hasCls(item, 'is-skipped')).length, Number(/(\d+) left for you/.exec(all(el, 'vam-book-bar-title').map(words).join())?.[1] ?? 0), noticed(el));
+/** A book is slow to draw over and over: two presses are enough for it, and in one of a hundred chapters only the control the smaller one was cleared with is tried. */
+const small = kind => ({ ...kind, counts: [1, 16], presses: 2 });
+const hundred = (kind, only) => ({ ...kind, counts: [100], only });
+const must = kind => ({ put: book(kind), count: rows });
+scene('book-must', {
+  'the user must': small(must({})), 'a hundred': hundred(must({}), /skip-all/),
+  ...reasons({ 'the whole book': must({ whole: true }), locked: must({ reason: () => 'not_fixed', locked: () => true }), both: must({ locked: i => i % 2 === 0 }) })
+});
+const notices = { put: book({ reason: () => 'source_unreachable' }), count: noticed };
+scene('book-left', { notices: small(notices), 'a hundred': hundred(notices, /hints-close/) });
+const seams = { put: (disk, n) => { book({})(disk, n); Object.assign(disk.book, { phase: 'gate2' }); for (const note of disk.notes.slice(1, n + 1)) note.pipelineSeam = 'v2'; }, count: shown('is-seam') };
+scene('book-seam', { seams: small(seams), 'a hundred': hundred(seams, /Check seam|checked all/) });
 const titles = disk => { for (const note of disk.notes.slice(1)) note.titleSuggestion = { title: `New ${note.id}`, reason: 'r', for: note.title }; };
 scene('title-bar', { titles: { put: titles, count: bar('title'), few: n => (n > 1 ? 1 : 0) } });
 scene('tree-bar', {
@@ -86,7 +134,7 @@ scene('outline-bar', { ready: outline({ state: 'done', markdown: '# A' }), stopp
 scene('other-language', { notice: { open: (_view, _plugin, n, again) => { if (!again) for (const id of ids(n)) otherLanguageNotice(`Card ${id}`, 'ja'); }, count: () => openNotices().length, few: () => 1 } });
 
 // The program remembers the last 500 closed hints. More of them than that in one bar can not be closed (Leon, 2026-12-24).
-scene('bars-over-500', { titles: { counts: [600], put: titles, count: bar('title'), few: () => 1 } });
+scene('bars-over-500', { titles: { counts: [600], presses: 1, put: titles, count: bar('title'), few: () => 1 } });
 
 test('the list and the scenes name the same marks', () => {
   assert.deepEqual([...scenes.keys()].filter(id => !marks.some(mark => mark.id === id)), []);
@@ -109,7 +157,7 @@ for (const [id, cases] of scenes) {
     const stuck = [], seen = new Set(), says = saysOneOf(own(mark));
     for (const [name, one] of Object.entries(cases))
       for (const n of one.counts ?? HOW_MANY) {
-        const result = fewestLeft({ ...one, draw: screen, says }, n, one.counts ? 1 : PRESSES);
+        const result = fewestLeft({ ...one, draw: screen, says }, n, one.presses ?? PRESSES);
         for (const text of result.seen) seen.add(text);
         assert.equal(result.before, one.few ? one.few(n) : n, `${name}: ${n} must be on the screen before anything is pressed`);
         if (result.left) stuck.push(`${name}: of ${result.before} (${n} cards) at best ${result.left} are left, after ${result.tried} ways to press${result.by.length ? ` (best: ${result.by.join(', ')})` : ''}`);

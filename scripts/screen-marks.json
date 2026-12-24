@@ -273,6 +273,8 @@
     "ui.ai_task_interrupted_by_reload",
     "ui.ai_unlock_card",
     "ui.became_root_topic",
+    "ui.book_bar_chapters_one",
+    "ui.book_bar_places_one",
     "ui.book_button",
     "ui.book_cell_book_left",
     "ui.book_cell_chief_left",
@@ -283,6 +285,10 @@
     "ui.book_cell_skip",
     "ui.book_cell_trial",
     "ui.book_cell_write",
+    "ui.book_item_skip",
+    "ui.book_item_skip_all",
+    "ui.book_item_skipped",
+    "ui.book_item_unskip",
     "ui.book_panel_rerun_card",
     "ui.book_plan_sources_none",
     "ui.book_plan_sources_title",
@@ -353,12 +359,19 @@
     "ui.research_all_notes",
     "ui.research_all_pick_start",
     "ui.researched",
+    "ui.run_left_again",
     "ui.show_all",
     "ui.source_topics",
     "ui.structure_review_stale_changed",
     "ui.structure_review_stale_missing",
     "ui.this_mind_map_has_no_topics_click_topic_to_create_the_first",
     "ui.topic_cover_off",
+    "ui.tree_change_changed",
+    "ui.tree_change_next_edit",
+    "ui.tree_change_next_proof",
+    "ui.tree_change_next_self",
+    "ui.tree_change_next_unlock",
+    "ui.tree_change_why_own",
     "ui.tree_grip_label",
     "ui.tree_kind_analysis",
     "ui.tree_kind_book",
@@ -379,15 +392,24 @@
     "ui.trust_mid_text",
     "ui.trust_title",
     "ui.undo",
+    "ui.unsourced_again",
+    "ui.unsourced_close",
     "ui.zoom_in",
     "ui.zoom_out"
   ],
   "facts": {
     "ui.0_moved": "a choice in the card settings",
+    "ui.book_bar_chapters_0": "what a finished book holds; nothing is left when this stands there",
+    "ui.book_bar_done_0_1_2": "what a finished book holds; nothing is left when this stands there",
+    "ui.book_bar_places_0": "what a finished book holds; nothing is left when this stands there",
     "ui.book_cell_done_0_1": "how far a step of the book is",
+    "ui.book_cell_warn_0_1_2": "how far a step of the book is, among the other steps, while it is written",
+    "ui.book_item_skipped_all_0": "answer to \"Skip all\", with the way back; gone when the map is opened again",
     "ui.book_panel_rerun_card_0": "the name of a button",
+    "ui.book_seam_done_all_0": "a row of the menu of a tag",
     "ui.book_stopped_done_0_1": "how far a stopped book is; goes on with the button beside it",
     "ui.book_stopped_done_cards_0_1": "how far a stopped book is; goes on with the button beside it",
+    "ui.book_work_needs_you_0": "how far the book is, in the line that says which chapter is written now",
     "ui.branch_focus_label": "the user chose to see one branch",
     "ui.canvas_image_label": "the name of a picture for a screen reader",
     "ui.card_image_relations_0": "how many pictures a card is linked to",
@@ -410,8 +432,15 @@
     "ui.plain_write_cards_0": "hover text of a button: which cards it writes",
     "ui.related_back_0": "a way back after a jump, gone with the next one",
     "ui.support_uses_figure_0": "which figure a card took over, inside an opened list",
+    "ui.tag_again_all_0": "a row of the menu of a tag",
+    "ui.tag_close_all_0_1": "a row of the menu of a tag",
+    "ui.tag_show_all_0_1": "a row of the card's menu",
     "ui.topic_card_label_0_1": "puts a name and a state together for a screen reader",
     "ui.topic_style_aria_0": "the style the user gave the card",
+    "ui.tree_change_next_below_0": "in the preview beside the card the pointer is on: why it changed and what to do; there is no tag to clear",
+    "ui.tree_change_next_synthesize_0": "in the preview beside the card the pointer is on: why it changed and what to do; there is no tag to clear",
+    "ui.tree_change_why_unseen_0": "in the preview beside the card the pointer is on: why it changed and what to do; there is no tag to clear",
+    "ui.tree_change_why_unseen_0_1": "in the preview beside the card the pointer is on: why it changed and what to do; there is no tag to clear",
     "ui.tree_proof_all_0": "a button with the number of cards it will read",
     "ui.tree_proof_changed_0_1": "the notice at the end of a proofread",
     "ui.tree_proof_left_0_1": "the notice at the end of a proofread",
@@ -469,7 +498,6 @@
       "kind": "tell",
       "keys": [
         "ui.tree_change_affected",
-        "ui.tree_change_changed",
         "ui.tree_change_manual",
         "ui.tree_change_locked",
         "ui.tree_change_manual_why_locked",
@@ -477,23 +505,11 @@
         "ui.tree_change_manual_why_source",
         "ui.tree_change_manual_why_refused",
         "ui.tree_change_manual_why_own",
-        "ui.tree_change_next_unlock",
-        "ui.tree_change_next_edit",
-        "ui.tree_change_next_proof",
-        "ui.tree_change_why_own",
-        "ui.tree_change_why_unseen_0",
-        "ui.tree_change_why_unseen_0_1",
-        "ui.tree_change_next_synthesize_0",
         "ui.tree_change_why_below_0",
         "ui.tree_change_why_below_0_1",
-        "ui.tree_change_why_basis",
-        "ui.tree_change_next_self",
-        "ui.tree_change_next_below_0"
+        "ui.tree_change_why_basis"
       ],
-      "red": {
-        "why": "put away card by card; all at once only by a proofread, which uses AI",
-        "who": "Leon"
-      }
+      "clear": "press one tag, then the row of its menu that puts away all tags that say the same"
     },
     {
       "id": "tag-answer",
@@ -503,10 +519,7 @@
         "ui.tree_proof_answer_changed",
         "ui.tree_proof_next_answer"
       ],
-      "red": {
-        "why": "put away card by card",
-        "who": "Leon"
-      }
+      "clear": "press one tag, then the row of its menu that puts away all tags that say the same"
     },
     {
       "id": "tag-outdated",
@@ -516,10 +529,7 @@
         "ui.tree_proof_tag_outdated",
         "ui.tree_proof_next_outdated"
       ],
-      "red": {
-        "why": "put away card by card",
-        "who": "Leon"
-      }
+      "clear": "press one tag, then the row of its menu that puts away all tags that say the same"
     },
     {
       "id": "tag-unsourced",
@@ -530,10 +540,7 @@
         "ui.unsourced_no_sources",
         "ui.proof_unverified_0"
       ],
-      "red": {
-        "why": "put away card by card",
-        "who": "Leon"
-      }
+      "clear": "press one tag, then the row of its menu that puts away all tags that say the same"
     },
     {
       "id": "title-bar",
@@ -590,11 +597,7 @@
       "keys": [
         "ui.detail_format_unmet"
       ],
-      "red": {
-        "why": "nothing clears it but writing the card again",
-        "who": "Leon",
-        "notTried": "drawn by paintNode, which needs a whole canvas; read in the code"
-      }
+      "clear": "press one tag, then the row of its menu that puts away all tags that say the same"
     },
     {
       "id": "card-failed",
@@ -649,21 +652,13 @@
       "what": "what the reader should look at before the book is shared",
       "kind": "tell",
       "keys": [
-        "ui.book_item_skipped",
-        "ui.book_item_unskip",
-        "ui.book_item_skip",
         "ui.book_unfinished_open_chapter",
         "ui.book_unfinished_open_issue",
         "ui.book_left_hint_both",
         "ui.book_left_hint_locked",
         "ui.book_left_hint_self"
       ],
-      "ends": "the row is skipped or repaired",
-      "red": {
-        "why": "what the AI can not repair is skipped row by row",
-        "who": "Leon",
-        "notTried": "drawn by the book bar, which needs a whole book; read in the code"
-      }
+      "clear": "\"Skip all\" above the list"
     },
     {
       "id": "book-seam",
@@ -673,33 +668,16 @@
         "ui.book_seam_label",
         "ui.book_seam_reason"
       ],
-      "ends": "the menu says the join is fine, or the chapter is written again",
-      "red": {
-        "why": "each join is said to be fine chapter by chapter",
-        "who": "Leon",
-        "notTried": "needs a whole book; read in the code"
-      }
+      "clear": "press one tag, then the row of its menu that says all chapters were checked"
     },
     {
       "id": "book-left",
       "what": "how many things in a finished book still need a look",
       "kind": "tell",
       "keys": [
-        "ui.book_bar_chapters_one",
-        "ui.book_bar_chapters_0",
-        "ui.book_bar_places_one",
-        "ui.book_bar_places_0",
-        "ui.book_bar_done_hints_0_1",
-        "ui.book_bar_done_0_1_2",
-        "ui.book_cell_warn_0_1_2",
-        "ui.book_work_needs_you_0"
+        "ui.book_bar_done_hints_0_1"
       ],
-      "ends": "each row of the list under it is skipped or repaired",
-      "red": {
-        "why": "it only falls when each row of its list is skipped or repaired",
-        "who": "Leon",
-        "notTried": "drawn by the book bar, which needs a whole book; read in the code"
-      }
+      "clear": "the × beside the count of notices"
     },
     {
       "id": "missing-note",
@@ -858,13 +836,10 @@
     },
     {
       "id": "bars-over-500",
-      "what": "a bar about more than 500 cards comes back after it was closed",
+      "what": "a bar about more than 500 cards stays away after it was closed",
       "kind": "tell",
       "keys": [],
-      "red": {
-        "why": "only the last 500 closed hints are remembered (core/closed-hints.ts)",
-        "who": "Leon"
-      }
+      "clear": "the × of the bar"
     }
   ],
   "stored": {

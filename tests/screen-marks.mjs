@@ -16,6 +16,9 @@ const edited = edit => { const copy = structuredClone(list); edit(copy); return 
 
 test("the repository passes", () => assert.deepEqual(checkScreenMarks().problems, []));
 
+/** The list of a day when these could not be cleared; none is red today. */
+const red = edited(copy => { for (const mark of copy.marks) if (["tag-answer", "book-must"].includes(mark.id)) mark.red = { why: "card by card", who: "Leon" }; });
+
 test("a new text on the map stops, in an old file and in a new one", () => {
   const more = { ...english, "ui.mood_0": '"{0} moods to look at"', "ui.mood": '"In a mood"' };
   for (const file of [PAINT, "experiences/visual-map/mood.ts"])
@@ -52,9 +55,9 @@ test("red ones can only become fewer", () => {
 });
 
 test("a red mark can not be renamed away, nor take new texts in", () => {
-  const as = edit => problems({ base: list, list: edited(copy => edit(copy.marks.find(mark => mark.id === "tag-answer"))) }).join("\n");
+  const as = edit => problems({ base: red, list: edited(copy => edit(copy.marks.find(mark => mark.id === "tag-answer"))) }).join("\n");
   assert.match(as(mark => { delete mark.red; Object.assign(mark, { kind: "act", ends: "the card is opened", all: "open each card one by one" }); }), /was red: calling it "act" does not clear it/);
-  assert.match(as(mark => mark.keys.push("ui.cancel")), /is red and says more than before/);
+  assert.match(as(mark => { mark.red = { why: "card by card", who: "Leon" }; mark.keys.push("ui.cancel"); }), /is red and says more than before/);
 });
 
 test("something to act on is tried too, or says why not", () => {
@@ -62,11 +65,11 @@ test("something to act on is tried too, or says why not", () => {
 });
 
 test("a new mark can not say that it can not be tried, and a red one can not come back under another name", () => {
-  const as = edit => problems({ base: list, list: edited(edit) }).join("\n");
+  const as = (edit, base = list) => problems({ base, list: edited(edit) }).join("\n");
   const act = { id: "mood", what: "cards in a mood", kind: "act", keys: [], ends: "the card is opened", all: "open each card one by one", notTried: "needs a whole canvas; read in the code" };
   assert.match(as(copy => copy.marks.push(act)), /"mood" is new and not tried/);
   assert.match(as(copy => { copy.marks.find(mark => mark.id === "just-done").notShown = { "ui.just_done_0": "stands in many places" }; }), /just_done_0 is new, so a scene must show it/);
-  assert.match(as(copy => { const mark = copy.marks.find(item => item.id === "book-must"); mark.id = "book-rows"; }), /"book-must" was red and is off the list/);
+  assert.match(as(copy => { const mark = copy.marks.find(item => item.id === "book-must"); mark.id = "book-rows"; }, red), /"book-must" was red and is off the list/);
 });
 
 test("a text whose name is put together can not slip through", () => {

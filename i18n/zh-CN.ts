@@ -3706,6 +3706,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.book_panel_rerun_card_0": "重跑图文书这一张：{0}（企划 → 写 → 校）",
   "ui.book_seam_label": "接缝需看",
   "ui.book_seam_done": "看过了，移除这个标签",
+  "ui.book_seam_done_all_0": "全部 {0} 章都看过了，移除这些标签",
   "ui.book_seam_reason": "前后章改过，衔接还没确认",
   "ui.book_card_menu_rerun": "重写这一篇",
   "ui.book_card_menu_rerun_sub": "约 2 分钟，前后章只改衔接句",
@@ -3821,8 +3822,10 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.book_tree_unavailable": "这张思维导图不能加图文树。",
   "ui.book_tree_failed": "无法建立图文树，思维导图保持原样。",
   "ui.book_item_skip": "跳过",
+  "ui.book_item_skip_all": "全部跳过",
   "ui.book_item_unskip": "还原",
   "ui.book_item_skipped": "已跳过",
+  "ui.book_item_skipped_all_0": "已跳过 {0} 项",
   "ui.book_round_title_0": "〈{0}〉",
   "ui.book_round_rewrite_0": "重写{0}的正文。",
   "ui.book_round_fix_0": "改{0}的几句。",
@@ -4299,5 +4302,8 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.suggested_cards_drop_one": "不要",
   "ui.suggested_cards_whole_map": "看整张图的建议卡片…",
   "ui.suggested_cards_menu": "加入建议卡片…",
-  "ui.suggested_cards_more_0": "还有 {0} 个"
+  "ui.suggested_cards_more_0": "还有 {0} 个",
+  "ui.tag_close_all_0_1": "收起全部 {0} 个“{1}”标签",
+  "ui.tag_show_all_0_1": "重新显示全部 {0} 个“{1}”标签",
+  "ui.tag_again_all_0": "全部 {0} 张再研究…"
 };

@@ -3707,6 +3707,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.book_panel_rerun_card_0": "重跑圖文書這一張：{0}（企劃 → 寫 → 校）",
   "ui.book_seam_label": "接縫需看",
   "ui.book_seam_done": "看過了，拿掉這個標籤",
+  "ui.book_seam_done_all_0": "全部 {0} 章都看過了，拿掉這些標籤",
   "ui.book_seam_reason": "前後章改過，銜接還沒確認",
   "ui.book_card_menu_rerun": "重寫這一篇",
   "ui.book_card_menu_rerun_sub": "約 2 分鐘，前後章只改銜接句",
@@ -3822,8 +3823,10 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.book_tree_unavailable": "這張心智圖不能加圖文樹。",
   "ui.book_tree_failed": "無法建立圖文樹，心智圖維持原樣。",
   "ui.book_item_skip": "略過",
+  "ui.book_item_skip_all": "全部略過",
   "ui.book_item_unskip": "還原",
   "ui.book_item_skipped": "已略過",
+  "ui.book_item_skipped_all_0": "已略過 {0} 項",
   "ui.book_round_title_0": "〈{0}〉",
   "ui.book_round_rewrite_0": "重寫{0}的正文。",
   "ui.book_round_fix_0": "改{0}的幾句。",
@@ -4301,5 +4304,8 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.suggested_cards_drop_one": "不要",
   "ui.suggested_cards_whole_map": "看整張圖的建議卡片…",
   "ui.suggested_cards_menu": "加入建議卡片…",
-  "ui.suggested_cards_more_0": "還有 {0} 個"
+  "ui.suggested_cards_more_0": "還有 {0} 個",
+  "ui.tag_close_all_0_1": "收起全部 {0} 個「{1}」標籤",
+  "ui.tag_show_all_0_1": "再顯示全部 {0} 個「{1}」標籤",
+  "ui.tag_again_all_0": "全部 {0} 張再研究…"
 };

@@ -438,12 +438,11 @@
         "ui.run_left_changed",
         "ui.run_left_busy",
         "ui.run_left_cross",
-        "ui.run_left_not_started"
+        "ui.run_left_not_started",
+        "ui.run_replaced_0",
+        "ui.run_replaced_close"
       ],
-      "red": {
-        "why": "cards with a new summary clear one by one, failed ones not at all",
-        "who": "Nora"
-      }
+      "clear": "the ✕ of .vam-run-replaced; for the orange count closing its list, or \"Clear these reminders\" in it when a card failed"
     },
     {
       "id": "just-done",

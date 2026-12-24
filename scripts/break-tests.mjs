@@ -1,5 +1,5 @@
 // Breaks the program on purpose, one place at a time, and runs the test that should notice: a test that does not is no test (the owner, 2026-12-24).
-// `node scripts/break-tests.mjs` (about half a minute; `--only=<words of a name>` for some). Works on copies in the temp folder, never on this checkout.
+// `node scripts/break-tests.mjs` (about a minute; `--only=<words of a name>` for some). Works on copies in the temp folder, never on this checkout.
 // Only for the marks on the screen: the checks of 2026-12-24. `npm run test:push` runs it when one of WATCHED changes, so an ordinary push and
 // a merge do not wait for it. Add a line here when a check gets a new duty.
 import { spawn } from "node:child_process";
@@ -17,6 +17,9 @@ export const BREAKS = [
   ["it takes a card with it", MAP + "research-paint.ts", '"click", () => store.seeAll(mapId)', '"click", () => { store.seeAll(mapId); this.notes.delete("c1"); }', SCENES],
   ["it clears one card", MAP + "just-done.ts", "this.state(mapId).done.clear();\n    this.steps.delete(mapId);", "this.state(mapId).done.delete([...this.state(mapId).done][0]);\n    this.steps.delete(mapId);", SCENES],
   ["the ✕ of the rest is forgotten on closing", MAP + "just-done.ts", "state.rest = null;\n    this.changed(mapId);", "state.rest = null;", SCENES],
+  ["the ✕ of the replaced texts clears one", MAP + "just-done.ts", 'dropReplaced(mapId: string): void {\n    const state = this.state(mapId);\n    state.left = state.left.filter(item => item.kind !== "unsure");', 'dropReplaced(mapId: string): void {\n    const state = this.state(mapId);\n    state.left = state.left.slice(1);', SCENES],
+  ["failed cards come back after they were cleared", MAP + "just-done.ts", "for (const id of failed) state.quiet.add(id);", "void failed;", SCENES],
+  ["closing the list leaves all of it", MAP + "just-done.ts", 'sawList(mapId: string): void {\n    const state = this.state(mapId);\n    state.left = state.left.filter(item => item.kind === "unsure");', "sawList(mapId: string): void {\n    const state = this.state(mapId);\n    void state;", SCENES],
   ["the × of the title bar closes the first card's only", MAP + "title-suggest.ts", "closeHints(this.plugin, waitingKeys);", "closeHints(this.plugin, waitingKeys.slice(0, 1));", SCENES],
   ["the × of the tree bar does nothing", MAP + "structure-review-control.ts", "closeHints(this.plugin, this.treeProposalKeys());\n    this.host.render();", "this.host.render();", SCENES],
   ["closed hints are not saved", "core/closed-hints.ts", "withClosedHints(store.settings.closedHints, keys);\n  void store.saveSettings();", "withClosedHints(store.settings.closedHints, keys);", SCENES],

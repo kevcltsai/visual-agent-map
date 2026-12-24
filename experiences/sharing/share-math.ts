@@ -119,3 +119,31 @@ export function mathFromLatex(latex: string, display: boolean, deps: MathDeps): 
     return null;
   }
 }
+
+/** What stands where a formula was while the note is cleaned. */
+export const FORMULA_SLOT = "vam-math-slot";
+export interface Formula {
+  latex: string;
+  display: boolean;
+}
+
+/**
+ * Takes every rendered formula (`.math`) out of the note and leaves a slot; returns the LaTeX and display mode of each.
+ * A formula whose LaTeX cannot be read keeps an empty source, which the fill step shows as the note's fallback line.
+ */
+export function collectFormulas(host: HTMLElement): Formula[] {
+  const formulas: Formula[] = [];
+  for (const unit of Array.from(host.querySelectorAll<HTMLElement>(".math"))) {
+    if (!unit.isConnected || unit.parentElement?.closest(".math")) continue;
+    const latex =
+      unit.querySelector("mjx-math[data-latex]")?.getAttribute("data-latex") ??
+      unit.getAttribute("data-latex") ??
+      unit.querySelector("annotation")?.textContent ??
+      "";
+    const slot = createSpan();
+    slot.className = FORMULA_SLOT;
+    formulas.push({ latex, display: unit.classList.contains("math-block") });
+    unit.replaceWith(slot);
+  }
+  return formulas;
+}

@@ -141,6 +141,10 @@ export interface ShareNodePayload {
   shape?: ShareNodeShape;
   /** Detail rendered to sanitized HTML at export time; images reference `assets` by name. */
   detailHtml?: string;
+  /** Optional: what the map shows beside the card while the pointer rests on it; only with the notes in the file. Cleaned like `detailHtml`. */
+  previewHtml?: string;
+  /** Optional: the picture in that preview, which the card itself does not show; only with notes and images in the file. */
+  previewCover?: SharePreviewCover;
   /** Optional (share-match-map): this branch's own growth direction (already cleaned by the map reader). Absent means the map's. `version` stays 1. */
   layout?: { direction: BranchDirection };
   /** Optional (analysis tree v3): only on a root; "analysis" means its whole tree grows down like the map's Analysis tree, "book" names it a book tree. Absent otherwise. `version` stays 1. */
@@ -187,6 +191,13 @@ export interface ShareSummaryPayload {
   members: string[];
   side: "right" | "left" | "down" | "up";
   text: string;
+}
+
+/** The picture in a card's preview, with its author and licence and the page it comes from. */
+export interface SharePreviewCover {
+  asset: string;
+  credit?: string;
+  source?: string;
 }
 
 /** The card's cover picture: `asset` names an `assets` entry; `frame` is [x, y, w, h] as 0-1 fractions of the picture. */
@@ -280,6 +291,8 @@ export interface SharePayload {
   viewport: { x: number; y: number; zoom: number; width?: number; height?: number };
   /** Optional: the map draws a named area behind each of its trees. */
   treeAreas?: true;
+  /** Optional: the size its maker reads previews at, in percent. Absent means 120, the standard. */
+  previewScale?: number;
   nodes: ShareNodePayload[];
   /** Optional (tree-text-node): present only when the map has text nodes; absent keeps older files byte-identical. `version` stays 1. */
   textNodes?: ShareTextNodePayload[];
@@ -336,6 +349,8 @@ export interface ShareNoteInput {
   links?: readonly unknown[];
   /** Rendered, sanitized HTML (supplied by the Obsidian-side exporter). */
   detailHtml?: string;
+  /** The same for the preview beside the card. */
+  previewHtml?: string;
 }
 
 export interface ShareOptions {
@@ -367,6 +382,10 @@ export interface ShareOptions {
   bookOpen?: "read" | "map";
   /** The size of the map's canvas when the share dialog opened. */
   canvasSize?: { width: number; height: number };
+  /** topic id -> the picture in its preview. */
+  previewCovers?: Readonly<Record<string, SharePreviewCover>>;
+  /** The size the maker reads previews at, in percent; 120 is the standard. */
+  previewScale?: number;
   /** Whether the map draws a named area behind each tree. */
   treeAreas?: boolean;
   /** An illustrated book's title (the root card's title); the map's name is used when it is empty. */
@@ -703,6 +722,7 @@ export function buildSharePayload(
     if (links.length) out.links = links;
     if (options.includeDetail) {
       if (note?.detailHtml?.trim()) out.detailHtml = note.detailHtml;
+      if (note?.previewHtml?.trim()) out.previewHtml = note.previewHtml;
     }
     const branch = branchDirectionOf(node);
     if (branch) out.layout = { direction: branch };
@@ -710,6 +730,8 @@ export function buildSharePayload(
     const coverEntry = withImages ? options.covers?.[node.id] : undefined;
     const cover = coverEntry ? shareCover(coverEntry, assets) : undefined;
     if (cover) out.cover = cover;
+    const previewCover = withImages ? options.previewCovers?.[node.id] : undefined;
+    if (previewCover && assets[previewCover.asset]) out.previewCover = previewCover;
     return out;
   });
   const textNodes = shareTextNodes(map);
@@ -748,6 +770,7 @@ export function buildSharePayload(
     source: { vamVersion: options.vamVersion, mapId: map.id },
     viewport: { x: map.viewport.x, y: map.viewport.y, zoom: map.viewport.zoom, ...options.canvasSize },
     ...(options.treeAreas ? { treeAreas: true as const } : {}),
+    ...(options.previewScale && options.previewScale !== 120 ? { previewScale: options.previewScale } : {}),
     nodes,
     ...(textNodes.length ? { textNodes } : {}),
     ...(summaries.length ? { summaries } : {}),

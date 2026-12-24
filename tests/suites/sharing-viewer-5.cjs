@@ -490,3 +490,45 @@ test('sharing ebook reader: a 圖集 switches to pages: one section shows, the p
   assert.ok(Math.abs(report.scrolledTop) <= 2, `switching back scrolls to the section that was shown (${report.shownBefore}): ${seen}`);
   assert.equal(report.reloadedScroll.paged, false, `the scrolling mode survives a reload: ${seen}`);
 });
+test('sharing viewer: resting on a card opens its preview, as on the map; the wheel, a press and leaving take it away', async t => {
+  await withChrome(t, 'vam-viewer-preview-', async (chrome, directory) => {
+    const node = { collapsed: false, status: 'completed' };
+    const data = { ...payload(), nodes: [
+      { ...node, id: 'root', parentId: null, x: 0, y: 0, title: 'Root', summary: 'One.\n\n- first\n- second', previewHtml: '<div class="vam-hover-summary"><p>One.</p><ul><li>first</li><li>second</li></ul></div><p>Own <strong>preview</strong></p>', previewCover: { asset: 'pic', credit: 'Ann', source: 'https://commons.wikimedia.org/wiki/File:P.png' } },
+      { ...node, id: 'bare', parentId: 'root', x: 360, y: 0, title: 'Bare', summary: 'Two.' }
+    ], assets: { pic: pngDataUri(40, 20, [40, 90, 160]) } };
+    for (const key of ['textNodes', 'summaries', 'refs', 'images', 'relations', 'boundaries', 'attachments', 'book']) delete data[key];
+    const report = await dumpDomLight(chrome, directory, await pageOf(directory, data), 60000, async send => {
+      const { evaluate } = pageTools(send);
+      const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+      const at = title => evaluate(`(() => { const r = [...document.querySelectorAll('.vam-node')].find(n => n.querySelector('.vam-card-title').textContent === '${title}').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+      const move = point => send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...point });
+      const open = () => evaluate(`(() => { const e = document.querySelector('.vam-hover-card'); if (!e) return null; const p = e.getBoundingClientRect(), c = document.querySelector('.vam-node').getBoundingClientRect(); return { parts: [...e.children].map(n => n.textContent), items: e.querySelectorAll('li').length, img: e.querySelector('img')?.src.slice(0, 11), href: e.querySelector('a')?.href, clear: p.left >= c.right || p.right <= c.left || p.top >= c.bottom || p.bottom <= c.top }; })()`);
+      const away = { x: 3, y: 300 };
+      const root = await at('Root');
+      const rest = async point => { await move(away); await wait(350); await move(point); await wait(1100); };
+      const r = {};
+      await move(root); await wait(200); r.early = await open();
+      await rest(root); r.shown = await open();
+      await move(away); await wait(500); r.left = await open();
+      await rest(root); r.again = !!(await open());
+      await send('Input.dispatchMouseEvent', { type: 'mouseWheel', ...root, deltaX: 0, deltaY: 10 }); await wait(150); r.wheel = await open();
+      await rest(root); await send('Input.dispatchMouseEvent', { type: 'mousePressed', ...root, button: 'left', buttons: 1, clickCount: 1 }); await wait(100); r.pressed = await open();
+      await send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...root, button: 'left', clickCount: 1 });
+      await rest(await at('Bare')); r.bare = await open();
+      return r;
+    });
+    const seen = JSON.stringify(report);
+    assert.equal(report.early, null, seen);
+    assert.deepEqual(report.shown.parts, ['Root', 'One.firstsecond', 'Ann · Wikimedia Commons', 'Own preview'], seen);
+    assert.equal(report.shown.items, 2, seen);
+    assert.equal(report.shown.img, 'data:image/', seen);
+    assert.equal(report.shown.href, 'https://commons.wikimedia.org/wiki/File:P.png', seen);
+    assert.equal(report.shown.clear, true, `beside the card, not over it: ${seen}`);
+    assert.equal(report.left, null, seen);
+    assert.equal(report.again, true, seen);
+    assert.equal(report.wheel, null, seen);
+    assert.equal(report.pressed, null, seen);
+    assert.equal(report.bare, null, `nothing more to say, no box: ${seen}`);
+  });
+});

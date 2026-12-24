@@ -49,6 +49,7 @@
         "vam-annotation*",
         "vam-batch-*",
         "vam-chat-*",
+        "vam-hover-label",
         "vam-hover-research*",
         "vam-integration-*",
         "vam-just-done*",
@@ -524,6 +525,13 @@
       ]
     },
     {
+      "why": "edit",
+      "note": "The line in a card's preview that tells its owner what to look at again and how (受影響, 有變動, 答案已改變). A preview's own picture that its note does not show is left out as well: the export window lists only the note's.",
+      "names": [
+        "vam-hover-why"
+      ]
+    },
+    {
       "why": "ai",
       "note": "Cards an AI only proposes in a review of the structure.",
       "names": [
@@ -623,20 +631,6 @@
         "is-topics-hidden",
         "vam-anchor-tip-links",
         "vam-annotated-showall"
-      ]
-    },
-    {
-      "what": "The preview that opens when the pointer rests on a card.",
-      "who": "Leon",
-      "names": [
-        "vam-hover-card",
-        "vam-hover-cover",
-        "vam-hover-image",
-        "vam-hover-image-grid",
-        "vam-hover-label",
-        "vam-hover-markdown",
-        "vam-hover-table",
-        "vam-hover-why"
       ]
     },
     {

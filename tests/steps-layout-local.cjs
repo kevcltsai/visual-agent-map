@@ -741,7 +741,7 @@ test('first look: a card pushed at the opening gets its own picture at once, and
   await h.arrive('b', 420);
   assert.deepEqual(['b', 'c', 'd'].map(name => h.named(name).y), [205, 749, 3000]);
   const before = places(h);
-  h.view.mapLayout.heightsSeenMap = null; h.view.mapLayout.heightsSeen = new Map();
+  h.view.cardFit.heights.seenOn = null; h.view.cardFit.heights.seen = new Map();
   await h.open();
   assert.deepEqual([movedFrom(h, before), h.view.history.canUndo], [[], false], 'second opening');
 });

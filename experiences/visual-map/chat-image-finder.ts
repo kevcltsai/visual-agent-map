@@ -1,3 +1,4 @@
+import type { ChatView } from "./chat-view";
 import type { ModelChoice } from "../../ai/model-resolution";
 import type { ReasoningLevel } from "../../ai/types";
 import { errorMessage } from "../../core/error-message";
@@ -7,7 +8,7 @@ import { imageKey } from "../../core/image-keys";
 import { t, type TranslationKey } from "../../i18n";
 import { acceptImage, safeImageName } from "./image-input";
 import type { ImageLook } from "../../core/steps/image-suitability/step";
-import type { ChatImageCheckCode, MapChatImages, MapChatPanel } from "./map-chat";
+import type { ChatImageCheckCode, MapChatImages } from "./map-chat";
 
 /** What the picture searches of one reply share: the cards already searched, the usage notices answered, and the blocks. */
 export interface ChatImageBatch {
@@ -102,7 +103,7 @@ export type ChatImageFind = { blocks: MapChatImages[] } | { skipped: Translation
 
 /** What the finder needs of its view. Every port is bound late (an arrow that calls the view's method when it runs). */
 export interface ChatImagePorts {
-  where(): { closed: boolean; chat: MapChatPanel | null; path: string; mapId: string | undefined };
+  where(): { closed: boolean; chat: ChatView | null; path: string; mapId: string | undefined };
   readNote(path: string, map: MapDocument): Promise<{ title: string }>;
   modelLabel(model: string): string;
   /** Why no search may start for the card of `block` (map switched, AI lock, being merged, an AI task on it), or null. */
@@ -147,10 +148,10 @@ export interface ChatImagePorts {
     signal: AbortSignal;
   }): Promise<ImageLook>;
   /** The blocks are shown in the chat (and recorded). */
-  added(chat: MapChatPanel, blocks: MapChatImages[]): void;
-  running(chat: MapChatPanel, block: MapChatImages): void;
+  added(chat: ChatView, blocks: MapChatImages[]): void;
+  running(chat: ChatView, block: MapChatImages): void;
   settle(
-    chat: MapChatPanel,
+    chat: ChatView,
     block: MapChatImages,
     patch: Partial<Pick<MapChatImages, "state" | "reason" | "items" | "code">>
   ): void;
@@ -198,7 +199,7 @@ export class ChatImageFinder {
   /** `readsResearch`: the chat reads researched web text, so the search words come from the cards' own titles. */
   async find(
     map: MapDocument,
-    chat: MapChatPanel,
+    chat: ChatView,
     cards: string[],
     direction: string,
     readsResearch: boolean,
@@ -333,7 +334,7 @@ export class ChatImageFinder {
    */
   async findCanvas(
     map: MapDocument,
-    chat: MapChatPanel,
+    chat: ChatView,
     direction: string,
     batch: ChatImageBatch,
     /** The chain's Stop signal: aborting it stops this search like the block's own Stop. */
@@ -424,7 +425,7 @@ export class ChatImageFinder {
   private async runCanvas(
     block: MapChatImages,
     controller: AbortController,
-    chat: MapChatPanel,
+    chat: ChatView,
     model: string,
     lookChoice: ModelChoice,
     request: string
@@ -574,7 +575,7 @@ export class ChatImageFinder {
     return this.ports.models().search ? null : t("ui.research_needs_web");
   }
 
-  private currentSession(chat: MapChatPanel, anchor: { path: string; id: string }, generation: number): boolean {
+  private currentSession(chat: ChatView, anchor: { path: string; id: string }, generation: number): boolean {
     const here = this.ports.where();
     return (
       this.generation === generation &&
@@ -623,7 +624,7 @@ export class ChatImageFinder {
   async run(
     block: MapChatImages,
     controller: AbortController,
-    chat: MapChatPanel,
+    chat: ChatView,
     model: string,
     request = ""
   ): Promise<void> {

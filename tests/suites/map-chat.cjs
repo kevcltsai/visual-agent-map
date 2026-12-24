@@ -9,6 +9,7 @@ const { test, integrationTest, root, load, core, plain, DEFAULT_SETTINGS, fixtur
 /** A research batch that never ends while the test looks. */
 const openBatch = () => new Promise(() => {});
 const dom = require('../support-dom.cjs');
+const { NOT_UNDOABLE, topicBaseline, applyReply } = require('../support-chat-turns.cjs');
 const { repoFiles } = require('../support-repo-scan.cjs');
 const { element, find, findAll, byLabel, tick } = dom;
 
@@ -771,7 +772,7 @@ async function harness({ aim = false, document = false, empty = false, realRende
   const rawSend = view.chatTurns.control.sendMapChat.bind(view.chatTurns.control); view.chatTurns.control.sendMapChat = (...args) => withTimeout(rawSend(...args));
   const reload = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
   view.mapWrite.hydrate = reload;
-  view.chatImages.probe = async (found, signal) => control.probe ? control.probe(found, signal) : found;
+  view.chatTurns.images.probe = async (found, signal) => control.probe ? control.probe(found, signal) : found;
   let renders = 0;
   // `realRender` keeps the view's own render() (which can hold a repaint back) and counts the repaints it really makes.
   if (realRender) view.paint = () => { renders++; view.paintCount++; repaint(); };
@@ -804,98 +805,7 @@ async function harness({ aim = false, document = false, empty = false, realRende
 // Every wait on the view is bounded: a mutate made from inside a mutate never returns, and must fail the test, not hang it.
 // The message names the real time that passed and the caller, so a timeout seen once on a slow CI runner shows whether the runner was slow or the promise was stuck.
 const withTimeout = (promise, ms = 1500) => { let timer; const from = Date.now(); const caller = (new Error().stack.split('\n')[2] ?? '').trim(); return Promise.race([promise, new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`timed out (deadlock?) after ${Date.now() - from} real ms of ${ms} allowed; started at ${caller}`)), ms); })]).finally(() => clearTimeout(timer)); };
-// The default baseline is a context sent right now with every card in full (selected), so only a real change since then is stale.
-const topicBaseline = (h, { full = true } = {}) => {
-  const state = id => h.view.chatRequest.chatTopicState(id);
-  const outline = h.view.map.nodes.map(n => ({ id: n.id, title: state(n.id).title, summary: state(n.id).summary, parentId: n.parentId, depth: 0 }));
-  const selected = full ? h.view.map.nodes.map(n => ({ id: n.id, ...state(n.id), path: n.path })) : [];
-  return buildMapChatContext({ mapTitle: 'm', outline, selected, references: [], snippets: [], files: [], history: [] }).topicHashes;
-};
-const NOT_UNDOABLE = 'Undo takes back this reply’s changes, but not the AI work it started (research, expand, integrate, rating, merge, picture search); that work records its own undo step when it finishes. Once it writes to these cards, this reply can no longer be undone.';
-// Resolves with the action lines; the closing "cannot be undone" line is left out and reported as `.notice` (true when it was there).
-// The selection is snapshotted when apply is called, as a send fixes it; the view never reads the live selection while applying.
-const apply = async (h, actions, hashes = {}, alive, topicHashes, extra = {}) => {
-  const all = await withTimeout(h.view.chatTurns.replyLoop.applyMapChatActions({ actions, rejected: [] }, { mdHashes: hashes, topicHashes: topicHashes ?? topicBaseline(h), selectedIds: h.view.chatTurns.control.chatSelectionIds(), ...extra }, alive));
-  const lines = all.filter(l => l.text !== NOT_UNDOABLE); lines.notice = lines.length !== all.length;
-  return lines;
-};
-
-integrationTest('map chat: one reply applies add_child, rename_topic, move_topic and edit_md_file in order, each in its own mutate, and leaves one undo step on top of the earlier ones', async () => {
-  const h = await harness(); await h.view.mapWrite.hydrate();
-  h.view.history.push({ undo: async () => {}, redo: async () => {}, label: 'earlier' });
-  h.control.mutates = 0;
-  const lines = await withTimeout(apply(h, [
-    { kind: 'add_child', parentId: h.ids.b, title: 'Dreams', summary: 'What we dream' },
-    { kind: 'rename_topic', nodeId: h.ids.a, title: 'Body clock' },
-    { kind: 'move_topic', nodeId: h.ids.c, newParentId: h.ids.b },
-    { kind: 'edit_md_file', path: 'Notes/Research.md', find: 'needs darkness', replace: 'needs total darkness' }
-  ], h.hashes('Notes/Research.md')));
-  eq(lines.map(l => l.status), ['done', 'done', 'done', 'done'], JSON.stringify(lines));
-  assert.equal(h.control.mutates, 4, 'one mutate per write action'); assert.equal(h.control.nested, 0, 'never a mutate inside a mutate');
-  const nodes = await h.saved(); const dreams = nodes.find(n => n.parentId === h.ids.b && n.id !== h.ids.c);
-  assert.ok(dreams, 'the new subtopic is under Mind'); assert.equal((await h.repo.readNote(dreams.path)).title, 'Dreams'); assert.equal((await h.repo.readNote(dreams.path)).summary, 'What we dream');
-  assert.equal((await h.note('a')).title, 'Body clock'); assert.equal(nodes.find(n => n.id === h.ids.c).parentId, h.ids.b);
-  assert.equal(h.contents.get('Notes/Research.md'), '# Research\n\nSleep needs total darkness.\nSleep needs quiet.\n');
-  assert.equal(h.view.history.undoEntry.label, 'AI chat reply', 'the reply is one undo step, named as the chat\'s'); assert.equal(lines.notice, false, 'no AI work: no closing note');
-  h.view.history.undo(); assert.equal(h.view.history.undoEntry.label, 'earlier', 'the earlier entry is kept under it'); h.view.history.redo();
-  eq(lines.map(l => l.text.split(':')[0]), ['Done', 'Done', 'Done', 'Done']);
-});
-
-// D1-x2 (V3.3 D1 P3.9): the guarded writer says "discarded" when the note changed between the chat's gate and the write; that action
-// is reported as skipped, pushes no undo step and leaves the bytes as the other writer left them.
-integrationTest('map chat: D1-x2 - an edit discarded at commit (the card got locked after the gate) is skipped, pushes no undo step and writes nothing', async () => {
-  const h = await harness(); await h.view.mapWrite.hydrate();
-  const earlier = { undo: async () => {}, redo: async () => {}, label: 'earlier' };
-  h.view.history.push(earlier);
-  const path = h.view.map.nodes.find(n => n.id === h.ids.a).path;
-  const process = h.app.vault.process;
-  let injected = null;
-  h.app.vault.process = async (file, change) => {
-    if (file.path === path && !injected) { injected = h.contents.get(path).replace(/^---\n/, '---\nai-locked: true\n'); h.contents.set(path, injected); }
-    return process.call(h.app.vault, file, change);
-  };
-  const lines = await apply(h, [{ kind: 'update_summary', nodeId: h.ids.a, summary: 'AI summary' }], {}, undefined, topicBaseline(h));
-  assert.ok(injected, 'the lock was set after the gate, before the commit');
-  eq(lines.map(l => l.status), ['skipped'], JSON.stringify(lines));
-  assert.equal(h.contents.get(path), injected, 'the file is byte-identical to what the other writer left');
-  assert.equal(h.view.history.undoEntry, earlier, 'no undo step was pushed for the discarded write');
-  assert.notEqual(lines[0].text.split(':')[0], 'Done');
-});
-
-integrationTest('map chat: ticket 09 - a tree reply where one subtopic has no summary still adds it; it keeps the placeholder and stays unresearched', async () => {
-  const h = await harness(); await h.view.mapWrite.hydrate();
-  const lines = await apply(h, [
-    { kind: 'add_child', parentId: h.ids.b, title: 'Brewing', summary: 'How to brew', ref: 'n1' },
-    { kind: 'add_child', parentId: 'new:n1', title: 'Grind', summary: 'Grind size by method', ref: 'n2' },
-    { kind: 'add_child', parentId: 'new:n1', title: 'Water', summary: '', ref: 'n3' }
-  ]);
-  eq(lines.map(l => l.status), ['done', 'done', 'done'], JSON.stringify(lines));
-  const { isPlaceholder } = load('repository.ts', { obsidian });
-  const nodes = await h.saved();
-  const notes = await Promise.all(nodes.map(n => h.repo.readNote(n.path)));
-  const read = async title => { const note = notes.find(x => x.title === title); assert.ok(note, `${title} is on the saved map`); return note; };
-  const brewing = await read('Brewing'), grind = await read('Grind'), water = await read('Water');
-  assert.equal(brewing.summary, 'How to brew'); assert.equal(grind.summary, 'Grind size by method');
-  assert.ok(isPlaceholder(water.summary) || water.summary.includes('No conclusion yet'), `Water keeps the placeholder: ${water.summary}`);
-  eq([brewing.status, grind.status, water.status], ['idea', 'idea', 'idea']);
-});
-
-// F1 (reviewer R1): an undo entry holds the map as it was before the chat wrote, so undoing it after the chat renamed files and moved cards
-// puts the map out of step with the notes (an orphan file, a parent that no longer exists, "File not found"). The history is cleared instead.
-integrationTest('map chat: F1 / chat 04 - an earlier entry, then a chat write, then Undo: only the reply is taken back, the earlier entry is not run, and the map and the files stay in step', async () => {
-  const h = await harness(); await h.view.mapWrite.hydrate();
-  let earlierRan = 0;
-  const dragged = { undo: async () => { earlierRan++; }, redo: async () => {}, label: 'drag card' };
-  h.view.history.push(dragged);
-  const lines = await apply(h, [{ kind: 'add_child', parentId: h.ids.b, title: 'Dreams', summary: '' }, { kind: 'move_topic', nodeId: h.ids.c, newParentId: h.ids.b }]);
-  eq(lines.map(l => l.status), ['done', 'done']);
-  assert.equal(h.view.history.undoEntry.label, 'AI chat reply');
-  await h.view.historyTravel.travel(false);
-  assert.equal(earlierRan, 0, 'the reply\'s undo runs only its own writes'); assert.equal(h.view.history.undoEntry, dragged, 'the earlier entry is next');
-  const nodes = await h.saved();
-  for (const n of nodes) assert.ok(h.files.has(n.path), `${n.path} exists`);
-  assert.equal(nodes.length, 4, 'the new card is off the map'); assert.equal(nodes.find(n => n.id === h.ids.c).parentId, h.ids.a, 'the moved card is back');
-});
+const apply = (...args) => withTimeout(applyReply(...args));
 
 integrationTest('map chat: F1 / chat 04 - other views of the same map lose their undo history; this view keeps its own and gets the reply on top; a view of another map keeps it; skipped writes change nothing', async () => {
   const h = await harness(); await h.view.mapWrite.hydrate();
@@ -912,137 +822,6 @@ integrationTest('map chat: F1 / chat 04 - other views of the same map lose their
   h.view.history.undo(); assert.equal(h.view.history.undoEntry, entry, 'this view\'s own earlier entry stays');
 });
 
-integrationTest('map chat: F1 (reviewer probe) / chat 04 - a card moved by the user, then a chat reply that adds, moves and deletes cards: Undo takes the reply back as one step, then the drag, and every card points at an existing file; Redo puts the reply back', async () => {
-  const h = await harness(); await h.view.mapWrite.hydrate();
-  await h.plugin.mutate(() => h.view.mapWrite.mapChange(map => { map.nodes.find(n => n.id === h.ids.b).x += 50; }));
-  assert.ok(h.view.history.undoEntry, 'the user\'s drag made a snapshot entry');
-  await apply(h, [
-    { kind: 'add_child', parentId: h.ids.b, title: 'Dreams', summary: '' },
-    { kind: 'move_topic', nodeId: h.ids.c, newParentId: h.ids.b },
-    { kind: 'delete_topic', nodeId: h.ids.a, branch: false }
-  ]);
-  const after = await h.saved();
-  for (const n of after) assert.ok(h.app.vault.getAbstractFileByPath(n.path), `${n.path} exists`);
-  assert.ok(!after.some(n => n.id === h.ids.a), 'the deleted card is off the map');
-  const exists = nodes => { for (const n of nodes) assert.ok(h.app.vault.getAbstractFileByPath(n.path), `${n.path} exists`); };
-  await h.view.historyTravel.travel(false);
-  const undone = await h.saved(); exists(undone);
-  assert.equal(undone.length, 4); assert.ok(undone.some(n => n.id === h.ids.a), 'the deleted card is back');
-  assert.equal(undone.find(n => n.id === h.ids.c).parentId, h.ids.a, 'the moved card is back under its parent');
-  assert.equal(undone.find(n => n.id === h.ids.b).x, after.find(n => n.id === h.ids.b).x, 'the user\'s drag is still there');
-  await h.view.historyTravel.travel(false); exists(await h.saved());
-  await h.view.historyTravel.travel(true); await h.view.historyTravel.travel(true);
-  const redone = await h.saved(); exists(redone);
-  assert.ok(!redone.some(n => n.id === h.ids.a)); assert.equal(redone.find(n => n.id === h.ids.c).parentId, h.ids.b); assert.equal(redone.length, 4);
-});
-
-const CANON_REPLACED = 'Replaced by the AI'; // the default style is AI suggested: the chat's rewrite adds no empty template sections
-integrationTest('map chat: F2 - edit_topic_note needs the card\'s Detail baseline: a card seen only in the outline is never overwritten', async () => {
-  const h = await harness(); await h.view.mapWrite.hydrate();
-  await h.repo.updateNote(h.node('a').path, { detail: 'Original body' }); await h.view.mapWrite.hydrate();
-  const act = [{ kind: 'edit_topic_note', nodeId: h.ids.a, detail: 'Replaced by the AI' }];
-  const blind = await apply(h, act, {}, undefined, topicBaseline(h, { full: false }));
-  eq(blind.map(l => l.status), ['skipped']); assert.match(blind[0].text, /was not shown/);
-  assert.notEqual((await h.note('a')).detail.trim(), 'Replaced by the AI'); assert.equal(blind.notice, false);
-  const seen = await apply(h, act);
-  eq(seen.map(l => l.status), ['done']); assert.equal((await h.note('a')).detail.trim(), CANON_REPLACED); // the canonical Detail step (as research) adds the empty template sections
-});
-
-integrationTest('map chat: F2 - the Detail changed after the message was sent, so edit_topic_note is skipped and the new text stays', async () => {
-  const h = await harness(); await h.view.mapWrite.hydrate();
-  await h.repo.updateNote(h.node('a').path, { detail: 'Original body' }); await h.view.mapWrite.hydrate();
-  const baseline = topicBaseline(h);
-  await h.repo.updateNote(h.node('a').path, { detail: 'User typed this meanwhile' }); await h.view.mapWrite.hydrate();
-  const lines = await apply(h, [{ kind: 'edit_topic_note', nodeId: h.ids.a, detail: 'AI text' }], {}, undefined, baseline);
-  eq(lines.map(l => l.status), ['skipped']); assert.match(lines[0].text, /changed after you sent/);
-  assert.equal((await h.note('a')).detail.trim(), 'User typed this meanwhile');
-});
-
-integrationTest('map chat: a card that became an AI card after the chat snapshot is refused at the note write, bytes unchanged', async () => {
-  for (const act of [{ kind: 'edit_topic_note', nodeId: null, detail: 'AI text' }, { kind: 'update_summary', nodeId: null, summary: 'AI summary' }]) {
-    const h = await harness(); await h.view.mapWrite.hydrate();
-    await h.repo.updateNote(h.node('a').path, { detail: 'Original body', summary: 'Original summary' }); await h.view.mapWrite.hydrate();
-    const baseline = topicBaseline(h);
-    const path = h.node('a').path;
-    // Another view flips the card on disk right after the chat's own freshness read (the view's cache and the baseline still say "ordinary").
-    const flip = () => h.contents.set(path, h.contents.get(path).replace(/^---\n/, '---\nai-card: true\n'));
-    const untouched = h.contents.get(path).replace(/^---\n/, '---\nai-card: true\n');
-    const read = h.repo.readNote.bind(h.repo); let armed = true;
-    h.repo.readNote = async (...args) => { const note = await read(...args); if (armed && new Error().stack.includes('chatTopicNow')) { armed = false; flip(); } return note; };
-    const lines = await apply(h, [{ ...act, nodeId: h.ids.a }], {}, undefined, baseline);
-    const flipped = h.contents.get(path); assert.match(flipped, /ai-card: true/); assert.equal(armed, false);
-    assert.notEqual(lines[0]?.status, 'done');
-    assert.equal(flipped, untouched, act.kind + ' leaves the AI card bytes untouched');
-  }
-});
-
-integrationTest('map chat: F3 - the summary changed while the AI was replying: that action is skipped, the others still apply', async () => {
-  const h = await harness(); await h.view.mapWrite.hydrate();
-  const baseline = topicBaseline(h);
-  await h.repo.updateNote(h.node('a').path, { summary: 'User wrote this summary' }); await h.view.mapWrite.hydrate();
-  const lines = await apply(h, [
-    { kind: 'update_summary', nodeId: h.ids.a, summary: 'AI summary' },
-    { kind: 'rename_topic', nodeId: h.ids.b, title: 'Mind work' }
-  ], {}, undefined, baseline);
-  eq(lines.map(l => l.status), ['skipped', 'done']); assert.match(lines[0].text, /changed after you sent/);
-  assert.equal((await h.note('a')).summary, 'User wrote this summary'); assert.equal((await h.note('b')).title, 'Mind work');
-});
-
-integrationTest('map chat: F3 - a changed title or parent makes rename, move and delete stale; an outline-only card is judged by title, parent and summary (P2.10-c c5)', async () => {
-  const h = await harness(); await h.view.mapWrite.hydrate();
-  const baseline = topicBaseline(h, { full: false });
-  await h.repo.updateNote(h.node('a').path, { summary: 'Edited summary' }); await h.view.mapWrite.hydrate();
-  const ok = await apply(h, [{ kind: 'rename_topic', nodeId: h.ids.a, title: 'Body clock' }], {}, undefined, baseline);
-  eq(ok.map(l => l.status), ['skipped'], 'chat-data:37 compares the summary of every card the reply saw, outline-only included');
-  const base2 = topicBaseline(h);
-  await h.repo.updateNote(h.node('b').path, { title: 'Mind renamed by user' }); await h.view.mapWrite.hydrate();
-  await h.plugin.mutate(() => h.view.mapWrite.mapChange(map => { map.nodes.find(n => n.id === h.ids.c).parentId = h.ids.b; })); await h.view.mapWrite.hydrate();
-  const lines = await apply(h, [
-    { kind: 'rename_topic', nodeId: h.ids.b, title: 'X' },
-    { kind: 'move_topic', nodeId: h.ids.c, newParentId: h.ids.root },
-    { kind: 'delete_topic', nodeId: h.ids.c, branch: false }
-  ], {}, undefined, base2);
-  eq(lines.map(l => l.status), ['skipped', 'skipped', 'skipped'], JSON.stringify(lines));
-  assert.equal(h.node('c').parentId, h.ids.b);
-});
-
-integrationTest('map chat: edit_topic_note neutralizes an unsafe mermaid block and demotes one the parser rejects; a block that parses is written as is', async () => {
-  const h = await harness(); await h.view.mapWrite.hydrate();
-  h.plugin.mermaidSyntax = async code => (/^pie showTitle/.test(code) ? 'invalid' : 'ok');
-  const unsafe = '```mermaid\nflowchart TD\n  A["x"]\n  click A "https://evil.example"\n```';
-  const broken = '```mermaid\npie showTitle\n  title x\n  "a" : 3\n```';
-  const fine = '```mermaid\npie\n  title x\n  "a" : 3\n```';
-  const lines = await apply(h, [{ kind: 'edit_topic_note', nodeId: h.ids.a, detail: `${unsafe}\n\n${broken}\n\n${fine}` }]);
-  eq(lines.map(l => l.status), ['done'], JSON.stringify(lines));
-  const detail = (await h.note('a')).detail;
-  assert.ok(detail.includes(unsafe.replace('```mermaid', '```text')), detail);
-  assert.ok(detail.includes(broken.replace('```mermaid', '```text')), detail);
-  assert.ok(detail.includes(fine), detail);
-});
-
-integrationTest('map chat: create_md_file neutralizes an unsafe mermaid block and demotes one the parser rejects; edit_md_file never adds an unsafe block but keeps the user\'s own', async () => {
-  const h = await harness(); await h.view.mapWrite.hydrate();
-  h.plugin.mermaidSyntax = async code => (/^pie showTitle/.test(code) ? 'invalid' : 'ok');
-  const unsafe = '```mermaid\nflowchart TD\n  A["x"]\n  click A "https://evil.example"\n```';
-  const broken = '```mermaid\npie showTitle\n  title x\n  "a" : 3\n```';
-  const fine = '```mermaid\npie\n  title x\n  "a" : 3\n```';
-  const created = await apply(h, [{ kind: 'create_md_file', path: 'Notes/New.md', content: `${unsafe}\n\n${broken}\n\n${fine}\n` }]);
-  eq(created.map(l => l.status), ['done'], JSON.stringify(created));
-  const text = h.contents.get('Notes/New.md');
-  assert.ok(text.includes(unsafe.replace('```mermaid', '```text')), text);
-  assert.ok(text.includes(broken.replace('```mermaid', '```text')), text);
-  assert.ok(text.includes(fine), text);
-  const hashes = h.hashes('Notes/Research.md');
-  const before = h.contents.get('Notes/Research.md');
-  const refused = await apply(h, [{ kind: 'edit_md_file', path: 'Notes/Research.md', find: 'needs darkness', replace: `needs\n\n${unsafe}\n` }], hashes);
-  eq(refused.map(l => l.status), ['skipped'], JSON.stringify(refused));
-  assert.equal(h.contents.get('Notes/Research.md'), before, 'an edit that adds an unsafe block writes nothing');
-  // A block the user already had is not touched, and an edit elsewhere in the file still goes through.
-  h.contents.set('Notes/Research.md', `${unsafe}\n\nSleep needs darkness.\n`);
-  const kept = await apply(h, [{ kind: 'edit_md_file', path: 'Notes/Research.md', find: 'needs darkness', replace: 'needs quiet' }], h.hashes('Notes/Research.md'));
-  eq(kept.map(l => l.status), ['done'], JSON.stringify(kept));
-  assert.equal(h.contents.get('Notes/Research.md'), `${unsafe}\n\nSleep needs quiet.\n`);
-});
 
 const EDIT_MD = (() => {
   const unsafe = '```mermaid\nflowchart TD\n  A["x"]\n  click A "https://evil.example"\n```';
@@ -1122,18 +901,12 @@ editMdCase('the user\'s own unsafe block stays byte for byte, an edit elsewhere 
   eq(status(r), ['done'], JSON.stringify(r.lines)); assert.equal(r.after, `${userStyle}\n\nSleep needs quiet.\n`); assert.equal(r.seen.length, 0);
 });
 
-integrationTest('map chat: F3 - two actions on the same card in one reply are not mistaken for a user edit', async () => {
-  const h = await harness(); await h.view.mapWrite.hydrate();
-  const lines = await apply(h, [{ kind: 'rename_topic', nodeId: h.ids.a, title: 'Body clock' }, { kind: 'update_summary', nodeId: h.ids.a, summary: 'Rhythm' }, { kind: 'edit_topic_note', nodeId: h.ids.a, detail: 'Fresh body' }]);
-  eq(lines.map(l => l.status), ['done', 'done', 'done'], JSON.stringify(lines));
-});
-
 integrationTest('map chat: F4 - a chat-started expand asks the confirmation of the tree model first; when it is declined no AI call is made', async () => {
   const h = await harness(); await h.view.mapWrite.hydrate();
   h.plugin.currentModelChoice = () => ({ model: 'claude:opus', reasoning: 'low' });
   const models = []; let proposed = 0;
   h.plugin.confirmAiUsage = async (model, run) => { models.push(model); h.control.calls.push('confirm'); if (h.control.decline) return false; await run(); return true; };
-  h.view.chatExpander.chatExpand = async () => { proposed++; };
+  h.view.chatTurns.expander.chatExpand = async () => { proposed++; };
   const act = [{ kind: 'run_map_action', action: 'expand', nodeIds: [h.ids.a], title: '', goal: '', direction: '' }];
   h.control.decline = true;
   const declined = await apply(h, act); eq(declined.map(l => l.status), ['done']);
@@ -1141,78 +914,6 @@ integrationTest('map chat: F4 - a chat-started expand asks the confirmation of t
   eq(models, ['claude:opus'], 'asked once, for the tree model'); assert.equal(proposed, 0, 'declined: the outline call never starts');
   h.control.decline = false;
   await apply(h, act); await withTimeout(until(() => proposed === 1));
-});
-
-integrationTest('map chat: a stale Markdown file is skipped with its reason, nothing is written to it, and the other actions still run', async () => {
-  const h = await harness(); await h.view.mapWrite.hydrate();
-  const hashes = h.hashes('Notes/Research.md', 'Notes/Other.md');
-  h.contents.set('Notes/Research.md', 'Someone edited this meanwhile.\nSleep needs darkness.\n');
-  const staleText = h.contents.get('Notes/Research.md');
-  const lines = await apply(h, [
-    { kind: 'edit_md_file', path: 'Notes/Research.md', find: 'needs darkness', replace: 'X' },
-    { kind: 'rename_topic', nodeId: h.ids.b, title: 'Still renamed' },
-    { kind: 'edit_md_file', path: 'Notes/Other.md', find: 'naps', replace: 'sleep' }
-  ], hashes);
-  eq(lines.map(l => l.status), ['skipped', 'done', 'done']);
-  assert.match(lines[0].text, /the file changed after you sent the message/);
-  assert.equal(h.contents.get('Notes/Research.md'), staleText, 'the stale file is untouched');
-  assert.equal((await h.note('b')).title, 'Still renamed'); assert.equal(h.contents.get('Notes/Other.md'), 'Other note about sleep.\n');
-});
-
-integrationTest('map chat: one reply can edit the same file several times, and edit a file it created earlier in the reply; another writer still makes it stale', async () => {
-  const h = await harness(); await h.view.mapWrite.hydrate();
-  const lines = await apply(h, [
-    { kind: 'edit_md_file', path: 'Notes/Research.md', find: 'needs darkness', replace: 'needs total darkness' },
-    { kind: 'edit_md_file', path: 'Notes/Research.md', find: 'Sleep needs total', replace: 'Deep sleep needs total' },
-    { kind: 'create_md_file', path: 'Notes/進度.md', content: '# 進度\n下一步：寫大綱\n' },
-    { kind: 'edit_md_file', path: 'Notes/進度.md', find: '寫大綱', replace: '寫第一章' }
-  ], h.hashes('Notes/Research.md'));
-  eq(lines.map(l => l.status), ['done', 'done', 'done', 'done']);
-  assert.match(h.contents.get('Notes/Research.md'), /Deep sleep needs total darkness/);
-  assert.equal(h.contents.get('Notes/進度.md'), '# 進度\n下一步：寫第一章\n');
-  const hashes = h.hashes('Notes/Research.md');
-  const first = await apply(h, [{ kind: 'edit_md_file', path: 'Notes/Research.md', find: 'total', replace: 'full' }], hashes);
-  eq(first.map(l => l.status), ['done']);
-  h.contents.set('Notes/Research.md', `${h.contents.get('Notes/Research.md')}typed by the user\n`);
-  const after = await apply(h, [{ kind: 'edit_md_file', path: 'Notes/Research.md', find: 'full', replace: 'x' }], hashes);
-  eq(after.map(l => l.status), ['skipped']); assert.match(after[0].text, /changed after you sent/);
-});
-
-integrationTest('map chat: a file that was never sent, text that is not found exactly once, and a missing file are all skipped without writes', async () => {
-  const h = await harness(); await h.view.mapWrite.hydrate();
-  const hashes = h.hashes('Notes/Research.md');
-  const before = new Map(h.contents);
-  const lines = await apply(h, [
-    { kind: 'edit_md_file', path: 'Notes/Other.md', find: 'naps', replace: 'x' },
-    { kind: 'edit_md_file', path: 'Notes/Research.md', find: 'Sleep needs', replace: 'x' },
-    { kind: 'edit_md_file', path: 'Notes/Research.md', find: 'not there', replace: 'x' }
-  ], hashes);
-  eq(lines.map(l => l.status), ['skipped', 'skipped', 'skipped']);
-  assert.match(lines[0].text, /not part of this message/); assert.match(lines[1].text, /not found exactly once/); assert.match(lines[2].text, /not found exactly once/);
-  for (const [file, text] of before) assert.equal(h.contents.get(file), text, `${file} is unchanged`);
-});
-
-integrationTest('map chat: the write guard refuses the settings folder, paths outside the vault, a broken map file, changed topic identity and overwriting; no file is created or changed', async () => {
-  const h = await harness(); await h.view.mapWrite.hydrate();
-  const topicPath = h.node('a').path;
-  const hashes = h.hashes('.obsidian/plugins/x.md', MAP, topicPath, 'Notes/Other.md');
-  const snapshot = new Map(h.contents);
-  const lines = await apply(h, [
-    { kind: 'edit_md_file', path: '.obsidian/plugins/x.md', find: 'config', replace: 'hacked' },
-    { kind: 'create_md_file', path: '.obsidian/new.md', content: 'x' },
-    { kind: 'create_md_file', path: '../outside.md', content: 'x' },
-    { kind: 'create_md_file', path: '/abs.md', content: 'x' },
-    { kind: 'create_md_file', path: 'Notes/Other.md', content: 'overwrite' },
-    { kind: 'create_md_file', path: 'Notes/data.txt', content: 'x' },
-    { kind: 'edit_md_file', path: MAP, find: '```agent-map', replace: '```broken' },
-    { kind: 'edit_md_file', path: topicPath, find: 'agent-map-node', replace: 'agent-map-gone' }
-  ], hashes);
-  eq(lines.map(l => l.status), Array(8).fill('skipped'), JSON.stringify(lines));
-  assert.match(lines[0].text, /settings folder/); assert.match(lines[1].text, /settings folder/); assert.match(lines[2].text, /outside the vault/); assert.match(lines[3].text, /outside the vault/);
-  assert.match(lines[4].text, /already exists/); assert.match(lines[5].text, /only \.md/);
-  assert.match(lines[6].text, /break the map file|not found exactly once/); assert.match(lines[7].text, /identity|not found exactly once/);
-  for (const [file, text] of snapshot) assert.equal(h.contents.get(file), text, `${file} is unchanged`);
-  for (const file of h.contents.keys()) assert.ok(snapshot.has(file), `${file} was not created`);
 });
 
 integrationTest('map chat: a legal new file is created with its folders, and an open note is edited through its editor, not the vault', async () => {
@@ -1238,30 +939,6 @@ integrationTest('map chat: an unsaved edit in the open editor makes the file sta
   h.setActive('Notes/Research.md', sent, editor);
   const lines = await apply(h, [{ kind: 'edit_md_file', path: 'Notes/Research.md', find: 'needs quiet', replace: 'x' }], h.hashes('Notes/Research.md'));
   assert.equal(lines[0].status, 'skipped'); assert.match(lines[0].text, /changed after you sent/);
-});
-
-integrationTest('map chat: a topic that disappeared, a move that would make a loop and a closed view are skipped, not failed', async () => {
-  const h = await harness(); await h.view.mapWrite.hydrate();
-  const lines = await apply(h, [
-    { kind: 'rename_topic', nodeId: 'gone', title: 'x' },
-    { kind: 'move_topic', nodeId: h.ids.root, newParentId: h.ids.c },
-    { kind: 'update_summary', nodeId: h.ids.b, summary: 'fine' }
-  ]);
-  eq(lines.map(l => l.status), ['skipped', 'skipped', 'done']);
-  assert.match(lines[0].text, /no longer on the map/); assert.match(lines[1].text, /loop/);
-  let live = true; const mutatesBefore = h.control.mutates;
-  const skippedAll = await apply(h, [{ kind: 'rename_topic', nodeId: h.ids.a, title: 'late' }, { kind: 'run_map_action', action: 'synthesize', nodeIds: [], title: '', goal: '', direction: '' }], {}, () => live && false);
-  eq(skippedAll.map(l => l.status), ['skipped', 'skipped']); assert.equal(h.control.mutates, mutatesBefore, 'a dead run writes nothing');
-  assert.notEqual((await h.note('a')).title, 'late'); void live;
-});
-
-integrationTest('map chat: a failing write is reported and the next action still runs', async () => {
-  const h = await harness(); await h.view.mapWrite.hydrate();
-  const original = h.view.mapWrite.noteChange.bind(h.view.mapWrite); let calls = 0;
-  h.view.mapWrite.noteChange = async (node, patch) => { if (calls++ === 0) throw new Error('disk full'); return original(node, patch); };
-  const lines = await apply(h, [{ kind: 'rename_topic', nodeId: h.ids.a, title: 'One' }, { kind: 'rename_topic', nodeId: h.ids.b, title: 'Two' }]);
-  eq(lines.map(l => l.status), ['failed', 'done']); assert.match(lines[0].text, /disk full/);
-  assert.equal((await h.note('b')).title, 'Two');
 });
 
 integrationTest('map chat: a card the user clicks after the AI picked cards does not become the target of a later action that names none', async () => {
@@ -1313,17 +990,6 @@ integrationTest('map chat: P2.2d: with one card selected, a research action that
   const lines = await apply(h, [{ kind: 'run_map_action', action: 'research_standard', nodeIds: [], title: '', goal: '', direction: '' }]);
   eq(lines.map(l => l.status), ['done']); await tick();
   assert.equal(started.length, 1); eq(started[0].selected, [h.ids.b], 'only the one selected card is researched');
-});
-
-integrationTest('map chat: with no selection snapshot an action that names no card does not fall back to the live selection', async () => {
-  const h = await harness(); await h.view.mapWrite.hydrate();
-  const started = [];
-  h.view.multiResearch.startMultiResearch = ({ request }) => { started.push({ request, selected: [...h.view.selection.state.multiSelected] }); return openBatch(); };
-  h.view.selection.selectSubtopics([h.ids.b, h.ids.c]);
-  const all = await withTimeout(h.view.chatTurns.replyLoop.applyMapChatActions({ actions: [{ kind: 'run_map_action', action: 'research_standard', nodeIds: [], title: '', goal: '', direction: '' }], rejected: [] }, { mdHashes: {}, topicHashes: topicBaseline(h) }));
-  await tick();
-  assert.equal(started.length, 0, 'the live selection b, c is not read: nothing was selected at send');
-  eq(all.map(l => l.status), ['skipped']);
 });
 
 integrationTest('map chat: select_topics(all) then research_standard starts the research once on every topic (Quick when nothing names a mode), outside any mutate', async () => {
@@ -1511,12 +1177,6 @@ integrationTest('map chat: run actions are skipped, not guessed, when the map ca
     { kind: 'run_map_action', action: 'research_standard', nodeIds: ['nope'], title: '', goal: '', direction: '' }
   ]);
   eq(result.map(l => l.status), ['skipped', 'skipped', 'skipped']);
-});
-
-integrationTest('map chat: invalid items the parser dropped are counted in the chat', async () => {
-  const h = await harness(); await h.view.mapWrite.hydrate();
-  const lines = await h.view.chatTurns.replyLoop.applyMapChatActions({ actions: [], rejected: [{ index: 0, code: 'unknown_node' }, { index: 1, code: 'bad_item' }] }, {});
-  eq(lines, [{ status: 'skipped', text: '2 suggested changes were invalid and were ignored.' }]);
 });
 
 integrationTest('map chat: sending asks for usage consent first, builds the context from the references and the open note, streams, then applies', async () => {
@@ -1935,33 +1595,6 @@ test('map chat: render() detaches the panel before it clears the page and mounts
   eq([...order].sort((a, b) => a - b), order, 'in that order');
 });
 
-integrationTest('map chat R2 N1: Detail edited in the file during the reply, view cache not refreshed -> edit_topic_note skips (PROBE R2)', async () => {
-  const h = await harness(); await h.view.mapWrite.hydrate();
-  await h.repo.updateNote(h.node('a').path, { detail: 'Original body' }); await h.view.mapWrite.hydrate();
-  const baseline = topicBaseline(h);
-  await h.repo.updateNote(h.node('a').path, { detail: 'User typed this meanwhile' }); // no hydrate: the modify event's refresh is still pending
-  const lines = await apply(h, [{ kind: 'edit_topic_note', nodeId: h.ids.a, detail: 'AI text' }], {}, undefined, baseline);
-  assert.equal(lines[0].status, 'skipped', JSON.stringify(plain(lines)));
-  assert.equal((await h.note('a')).detail.trim(), 'User typed this meanwhile');
-});
-integrationTest('map chat R2 N1: summary edited in the file, cache not refreshed -> update_summary skips (PROBE R2)', async () => {
-  const h = await harness(); await h.view.mapWrite.hydrate();
-  const baseline = topicBaseline(h);
-  await h.repo.updateNote(h.node('a').path, { summary: 'User wrote this' });
-  const lines = await apply(h, [{ kind: 'update_summary', nodeId: h.ids.a, summary: 'AI summary' }], {}, undefined, baseline);
-  assert.equal(lines[0].status, 'skipped', JSON.stringify(plain(lines)));
-  assert.equal((await h.note('a')).summary, 'User wrote this');
-});
-
-integrationTest('map chat R2 N2: an edit that adds an identity key says so, not "new file"', async () => {
-  const h = await harness(); await h.view.mapWrite.hydrate();
-  const lines = await apply(h, [{ kind: 'edit_md_file', path: 'Notes/Other.md', find: 'Other note', replace: '---\nagent-map-node: x\n---\nOther note' }], h.hashes('Notes/Other.md'));
-  assert.equal(lines[0].status, 'skipped', JSON.stringify(plain(lines)));
-  assert.match(lines[0].text, /would add the card fields reserved by this plugin to a regular note/);
-  assert.doesNotMatch(lines[0].text, /new file/);
-  assert.equal(h.contents.get('Notes/Other.md'), 'Other note about naps.\n');
-});
-
 test('map chat R2 N3: Detail past the budget is sent without detail or detailHash', () => {
   const ref = (id, detail) => ({ id, title: id, summary: '', detail, path: `${id}.md` });
   const outline = ['a', 'b', 'c'].map(id => ({ id, title: id, summary: '', parentId: null, depth: 0 }));
@@ -1971,12 +1604,6 @@ test('map chat R2 N3: Detail past the budget is sent without detail or detailHas
   assert.equal(sent.selected[1].detail, undefined); assert.equal(ctx.topicHashes.b.detailHash, undefined); assert.equal(sent.selected[1].detailOmitted, true);
   assert.equal(sent.references[0].detail.length, 10, 'a later, smaller card still fits'); assert.ok(ctx.topicHashes.c.detailHash);
   assert.equal(load('core/map-chat-context.ts').MAP_CHAT_DETAIL_BUDGET, 60000);
-});
-integrationTest('map chat R2 N3: edit_topic_note on a card whose Detail was over budget is skipped as not seen', async () => {
-  const h = await harness(); await h.view.mapWrite.hydrate();
-  const baseline = topicBaseline(h); delete baseline[h.ids.a].detailHash;
-  const lines = await apply(h, [{ kind: 'edit_topic_note', nodeId: h.ids.a, detail: 'AI' }], {}, undefined, baseline);
-  assert.equal(lines[0].status, 'skipped', JSON.stringify(plain(lines)));
 });
 
 // ---- Packet C1: answer length, "say it in more detail", answer-length switch, chat model ----------------------------------------
@@ -3017,19 +2644,6 @@ integrationTest('B1 core: a root card plus three levels, tied together with new:
   assert.equal(byTitle.Ethiopia.parentId, byTitle.Origins.id); assert.equal(byTitle.Washed.parentId, byTitle.Processing.id); assert.equal(byTitle.Anaerobic.parentId, byTitle.Processing.id);
   assert.equal(h.control.nested, 0, 'never a mutate inside a mutate');
 });
-integrationTest('B1 core: a card whose parent was not created is skipped with a reason, its own children too, and the other cards still build', async () => {
-  const h = await harness(); await h.view.mapWrite.hydrate();
-  const lines = await apply(h, [{ kind: 'add_child', parentId: 'ghost-id', title: 'Orphan', summary: '', ref: 'o' }, addRoot('k', 'Kid', 'new:o'), addRoot('kk', 'Grandkid', 'new:k'), { kind: 'add_child', parentId: h.ids.a, title: 'Fine', summary: '' }]);
-  eq(lines.map(l => l.status), ['skipped', 'skipped', 'skipped', 'done'], JSON.stringify(lines));
-  assert.match(lines[0].text, /no longer on the map/); assert.match(lines[1].text, /parent card was not created/); assert.match(lines[2].text, /parent card was not created/);
-  assert.equal((await h.saved()).length, 5);
-});
-integrationTest('B1 core: a new root card on a map that has cards goes in beside the others; no parent card is needed', async () => {
-  const h = await harness(); await h.view.mapWrite.hydrate();
-  const lines = await apply(h, [addRoot('r', 'Second root'), addRoot('k', 'Its child', 'new:r')]);
-  eq(lines.map(l => l.status), ['done', 'done']);
-  const roots = (await h.saved()).filter(n => !n.parentId); assert.equal(roots.length, 2);
-});
 
 // ---- E4a P2.8 (decision 2026-11-28-vam-v3-3#33): a question that comes back with changes waits as a plan ----
 const NOT_ASKED = 'You did not ask for changes';
@@ -3170,40 +2784,6 @@ integrationTest('B1 plan: Apply on a plan whose map is no longer the open one wr
   assert.equal(card.state, 'cancelled'); assert.equal(h.control.mutates, 0); assert.equal(vaultState(h), before);
   assert.match(chat.transcript().at(-1).lines[0].text, /map was changed or closed/);
 });
-integrationTest('hypothesis-evidence: delete_topic from the map chat removes the evidence and prerequisite links of the removed cards (branch false and true); other links stay', async () => {
-  for (const branch of [false, true]) {
-    const h = await harness();
-    const keep = { kind: 'prerequisite', from: h.ids.root, to: h.ids.b };
-    h.view.map.topicRelations = [
-      { kind: 'supports', from: h.ids.c, to: h.ids.b }, { kind: 'prerequisite', from: h.ids.a, to: h.ids.c }, { kind: 'supports', from: h.ids.a, to: h.ids.b }, { kind: 'prerequisite', from: h.ids.b, to: h.ids.a }, keep
-    ];
-    await h.repo.saveMap(MAP, h.view.map); h.view.map = await h.repo.readMap(MAP);
-    const stored = plain(h.view.map.topicRelations);
-    const lines = await apply(h, [{ kind: 'delete_topic', nodeId: h.ids.a, branch }]);
-    eq(lines.map(l => l.status), ['done'], `branch ${branch}: ${JSON.stringify(lines)}`);
-    const saved = await h.repo.readMap(MAP);
-    assert.equal(saved.nodes.some(n => n.id === h.ids.a), false, `branch ${branch}: the card is gone`);
-    assert.equal(saved.nodes.some(n => n.id === h.ids.c), !branch, `branch ${branch}: the subtopic goes only with the branch`);
-    const expected = branch ? [keep] : [{ kind: 'supports', from: h.ids.c, to: h.ids.b }, keep];
-    eq(saved.topicRelations, expected, `branch ${branch}: links touching a removed card are gone, the others stay`);
-    assert.equal(h.view.history.undoEntry.label, 'AI chat reply', `branch ${branch}: the reply is one undo step (chat 04)`);
-    await h.view.historyTravel.travel(false);
-    eq((await h.repo.readMap(MAP)).topicRelations, stored, `branch ${branch}: undo brings the removed links back with the cards`);
-  }
-});
-integrationTest('annotated image: delete_topic from the map chat drops the anchor relations of the removed cards only; anchors stay; undo brings them back', async () => {
-  const h = await harness();
-  const keep = { kind: 'related', from: 'p2', to: h.ids.root };
-  h.view.map.canvasItems = [{ id: 'g1', kind: 'annotated-image', path: 'a/b.png', x: 1, y: 2, w: 30, h: 40, anchors: [{ id: 'p1', at: { kind: 'image-2d', x: 0.5, y: 0.5 } }, { id: 'p2', at: { kind: 'image-2d', x: 0.2, y: 0.2 } }], relations: [{ kind: 'supports', from: 'p1', to: h.ids.a }, keep] }];
-  await h.repo.saveMap(MAP, h.view.map); h.view.map = await h.repo.readMap(MAP);
-  const stored = plain(h.view.map.canvasItems);
-  const lines = await apply(h, [{ kind: 'delete_topic', nodeId: h.ids.a, branch: false }]);
-  eq(lines.map(l => l.status), ['done']);
-  const saved = plain((await h.repo.readMap(MAP)).canvasItems);
-  eq(saved[0].relations, [keep]); eq(saved[0].anchors, stored[0].anchors);
-  await h.view.historyTravel.travel(false);
-  eq(plain((await h.repo.readMap(MAP)).canvasItems), stored);
-});
 integrationTest('B1 plan: exactly 15 actions are applied at once, with no plan card', async () => {
   const h = await harness(); await h.view.mapWrite.hydrate(); const chat = h.open();
   h.control.reply = async () => ({ reply: 'adding', actions: Array.from({ length: 15 }, (_, i) => ({ kind: 'add_child', parentId: h.ids.root, title: `Card ${i}`, summary: '' })), rejected: [] });
@@ -3248,7 +2828,7 @@ integrationTest('B1 map: create_map waits for Apply, then opens the new map, bui
   assert.equal(h.view.map.nodes.length, 3); const root = h.view.map.nodes.find(n => !n.parentId); assert.equal(children(h, root.id).length, 2);
   assert.equal(JSON.stringify((await h.repo.readMap(oldPath)).nodes), oldNodes, 'the old map is unchanged');
   assert.equal(chat.transcript().length, 4, 'the conversation was kept: earlier turn + this turn'); assert.equal(chat.transcript()[0].text, 'earlier');
-  assert.equal(h.view.mapSwitch.mapId, h.view.map.id); assert.equal(chat.isBusy, false);
+  assert.equal(h.view.chatTurns.mapSwitch.mapId, h.view.map.id); assert.equal(chat.isBusy, false);
   eq(chat.transcript().at(-1).lines.slice(0, 4).map(l => l.status), ['done', 'done', 'done', 'done'], JSON.stringify(chat.transcript().at(-1).lines));
   // A later manual switch still starts a new conversation.
   h.view.map.id = 'another-map'; h.repaint(); assert.equal(chat.transcript().length, 0);
@@ -3273,7 +2853,7 @@ integrationTest('B1 map: open_map switches at once when exactly one map matches,
   assert.equal(h.view.path, coffee); assert.equal(planCard(h).length, 0, 'open_map needs no plan');
   assert.equal(chat.isBusy, false, 'the turn finished although the map changed under it'); assert.equal(chat.transcript().length, 4);
   assert.equal(chat.transcript().at(-1).text, 'Switching.'); assert.equal(chat.transcript().at(-1).lines[0].status, 'done');
-  assert.equal(h.view.mapSwitch.mapId, h.view.map.id); assert.equal(h.plugin.activeTasks.size, 0);
+  assert.equal(h.view.chatTurns.mapSwitch.mapId, h.view.map.id); assert.equal(h.plugin.activeTasks.size, 0);
 });
 integrationTest('B1 map: open_map with several matches lists them and opens nothing until one is picked; none writes the reason', async () => {
   const h = await harness(); await h.view.mapWrite.hydrate(); const chat = h.open();
@@ -3343,13 +2923,6 @@ integrationTest('P2.4: after a reply adds five cards the corner says so (role=st
   // B6: a map that had no card (made from the opening screen) has no frame to keep: the view shows the whole new map, no hint.
   const blank = await withCorner({ empty: true }); await apply(blank, tree(5)); assert.equal(hint(blank).length, 0, 'an empty map: no hint'); eq(blank.fits.length, 1, 'an empty map: the view shows the whole new map'); eq(blank.focused, []);
   const blankFour = await withCorner({ empty: true }); await apply(blankFour, tree(4)); eq(blankFour.fits, [], 'four cards on an empty map: nothing moves, as before');
-});
-integrationTest('P2.4a: each result line names the one card it is about (the card an add_child made, a new: ref, a single nodeIds), none for many cards', async () => {
-  const h = await harness(); await h.view.mapWrite.hydrate();
-  const lines = await apply(h, [addRoot('r', 'Root'), { kind: 'rename_topic', nodeId: 'new:r', title: 'Root 2' }, { kind: 'rename_topic', nodeId: h.ids.a, title: 'Body clock' }, { kind: 'select_topics', nodeIds: [h.ids.b], all: false }, { kind: 'select_topics', nodeIds: [h.ids.b, h.ids.c], all: false }]);
-  const made = h.view.map.nodes.find(n => n.title === 'Root 2' || n.path.includes('Root'));
-  eq(lines.map(l => l.nodeId), [made.id, made.id, h.ids.a, h.ids.b, undefined]);
-  assert.match(lines[2].text, /Body clock/, 'the line text is as before');
 });
 integrationTest('P2.4a: Locate on a result goes to the card at the same zoom and flashes it once; a card that is gone gets no button', async () => {
   const h = await harness(); await h.view.mapWrite.hydrate(); const chat = h.open();
@@ -3441,8 +3014,6 @@ const press = (el, event) => { let prevented = false; el.fire('keydown', { preve
 const resizerOf = chat => chat.resizerEl;
 // The old suggested messages stay gone; the opening screen's examples came back as the book entry (owner, 2026-11-23, 方案甲) and are checked on their own.
 const noSuggestions = chat => findAll(chat.el, i => ['vam-map-chat-suggest', 'vam-map-chat-suggestion'].some(c => hasClass(i, c)));
-const sendOf = chat => findAll(chat.el, i => hasClass(i, 'vam-map-chat-send'));
-const stopOf = chat => findAll(chat.el, i => hasClass(i, 'vam-map-chat-stop'));
 const layoutModule = () => load('core/map-chat-layout.ts');
 
 test('B1 ui: the width is 340 by default, 280 to 560 at most, whole numbers, and anything unreadable is the default', () => {
@@ -4364,7 +3935,7 @@ integrationTest('B1 fix 8: the plan card names the same research count as the pl
 });
 
 integrationTest('B1 fix 11: a map that was made but could not be opened says so, and the rest of the reply says the same', async () => {
-  const h = await harness(); await h.view.mapWrite.hydrate(); const original = h.view.mapSwitch.switchTo.bind(h.view.mapSwitch); h.view.mapSwitch.switchTo = async () => '';
+  const h = await harness(); await h.view.mapWrite.hydrate(); const original = h.view.chatTurns.mapSwitch.switchTo.bind(h.view.chatTurns.mapSwitch); h.view.chatTurns.mapSwitch.switchTo = async () => '';
   const lines = await apply(h, [{ kind: 'create_map', title: 'Lost map' }, addRoot('r', 'Root')]);
   assert.match(lines[0].text, /created but could not be opened here/); assert.doesNotMatch(lines[0].text, /changed or closed/); assert.match(lines[1].text, /created but could not be opened here/);
   const none = await harness(); await none.view.mapWrite.hydrate(); none.view.plugin.repo.createMap = async () => { throw new Error('disk full'); };
@@ -4567,7 +4138,7 @@ integrationTest('growing map: a first try that made nothing does not end the fir
   const many = [['r', 'Coffee'], ...Array.from({ length: 20 }, (_, i) => [`c${i}`, `Part ${i}`, 'new:r'])]; const name = [{ kind: 'rename_map', title: 'Sour coffee' }];
   const second = async (otherMaps, reply) => {
     const g = await growingMap(); const { h } = g; h.view.map.title = 'Untitled mind map';
-    if (otherMaps) { h.view.chatRequest.takeOtherMapCards = async () => [{ mapTitle: 'Tea', title: 'Bitter', notePath: 'Tea/Bitter.md', detail: 'Tannins.' }]; h.view.chatTurns.state.chatReadsSources = true; }
+    if (otherMaps) { h.view.chatTurns.request.takeOtherMapCards = async () => [{ mapTitle: 'Tea', title: 'Bitter', notePath: 'Tea/Bitter.md', detail: 'Tannins.' }]; h.view.chatTurns.state.chatReadsSources = true; }
     g.gate.resolve(Promise.reject(new Error('socket hang up'))); await g.sent; assert.equal(h.view.map.nodes.length, 0);
     h.control.reply = async (_request, _signal, _onReply, _onProgress, _onSteer, onCards) => { onCards(grow(many, null, name)); return reply(); };
     findAll(h.view.chat.el, i => hasClass(i, 'vam-map-chat-retry'))[0].click(); await until(() => h.control.requests.length === 2 && !h.view.chat.isBusy && !h.view.chatTurns.conversation.applying); return h;
@@ -4710,9 +4281,9 @@ integrationTest('undo: a research counts card by card: a finding from before the
     const h = await harness({}); await h.view.mapWrite.hydrate(); h.repaint(); const chat = h.view.chat; let at = 'top'; chat.host.replyUndoState = () => at;
     chat.messages.push({ role: 'user', text: 'Q', lines: [] }, { role: 'assistant', text: '', lines: [], streaming: true }); chat.finish('Here.', [{ status: 'done', text: 'Added A' }], { step: {} });
     const topics = ['a', 'b'].map(id => ({ id, title: id })); const batch = { turn: 1, topics, succeeded: [], failed: [], ended: false, request: {} }; const message = chat.attachBatch(batch);
-    let watch = h.view.chatResearch.watchChatBatch(chat, message, batch, h.view.chatTurns.state.chatConversation, false); const result = status => ({ kind: 'settled', succeeded: 1, failed: 0, stopped: 1, topics: [{ id: 'a', title: 'a', status: 'succeeded' }, { id: 'b', title: 'b', status }] });
+    let watch = h.view.chatTurns.research.watchChatBatch(chat, message, batch, h.view.chatTurns.state.chatConversation, false); const result = status => ({ kind: 'settled', succeeded: 1, failed: 0, stopped: 1, topics: [{ id: 'a', title: 'a', status: 'succeeded' }, { id: 'b', title: 'b', status }] });
     const act = { a: () => watch.onTopic({ id: 'a', title: 'a', status: 'succeeded' }), b: () => watch.onTopic({ id: 'b', title: 'b', status: 'succeeded' }), fail: () => { watch.onTopic({ id: 'b', title: 'b', status: 'failed' }); watch.settled(result('failed')); }, stop: () => watch.settled(result('stopped')), undo: () => { at = 'undone'; chat.refreshReplyUndo(); },
-      again: () => { Object.assign(batch, { running: true, ended: false }); watch = h.view.chatResearch.watchChatBatch(chat, message, batch, h.view.chatTurns.state.chatConversation, true, [topics[1]]); chat.refreshBatch(message); }, end: () => watch.settled(result('succeeded')) };
+      again: () => { Object.assign(batch, { running: true, ended: false }); watch = h.view.chatTurns.research.watchChatBatch(chat, message, batch, h.view.chatTurns.state.chatConversation, true, [topics[1]]); chat.refreshBatch(message); }, end: () => watch.settled(result('succeeded')) };
     for (const event of events) act[event](); await tick(); return /Undone/.test(visibleText(findAll(chat.logEl, i => hasClass(i, 'vam-map-chat-lines-toggle')).at(-1)));
   };
   for (const [events, undone] of [[['a', 'undo', 'stop'], true], [['a', 'undo', 'fail'], true], [['a', 'b', 'end', 'undo'], true], [['a', 'undo', 'b', 'end'], false], [['a', 'stop', 'undo'], true], [['a', 'stop', 'undo', 'again', 'b', 'end'], false]]) assert.equal(await run(events), undone, events.join());
@@ -4760,7 +4331,7 @@ integrationTest('undo: a finding that was undone is not told under the reply, be
   const r = await undoRig(); const { h, chat, message } = r; const [own, sa, sb] = [{}, {}, {}]; r.top(own);
   chat.finish('Here.', [{ status: 'done', text: 'Added A', basis: bare }, { status: 'done', text: 'Research', work: [h.ids.a, h.ids.b] }], { step: own, record: r.record });
   const write = async (key, summary) => { const node = h.view.map.nodes.find(item => item.id === h.ids[key]); await h.repo.updateNote(node.path, { summary }); };
-  const topics = ['a', 'b'].map(key => ({ id: h.ids[key], title: key })); const batch = { turn: 1, topics, succeeded: [], failed: [], ended: false, request: {} }; chat.attachBatch(batch); const watch = h.view.chatResearch.watchChatBatch(chat, message, batch, h.view.chatTurns.state.chatConversation, false);
+  const topics = ['a', 'b'].map(key => ({ id: h.ids[key], title: key })); const batch = { turn: 1, topics, succeeded: [], failed: [], ended: false, request: {} }; chat.attachBatch(batch); const watch = h.view.chatTurns.research.watchChatBatch(chat, message, batch, h.view.chatTurns.state.chatConversation, false);
   const found = (key, step) => ({ id: h.ids[key], title: key, status: 'succeeded', step });
   await write('a', 'FOUND A'); watch.onTopic(found('a', sa)); r.top(sa); assert.doesNotMatch(r.line(), /Undone/); assert.match(r.said(), /cards: 1/);
   await write('a', 'OLD A'); r.undo(sa); r.undo(own); assert.doesNotMatch(r.said(), /cards: 1/, 'its added card is gone'); await write('b', 'FOUND B'); watch.onTopic(found('b', sb)); r.top(sb);
@@ -4772,7 +4343,7 @@ integrationTest('undo: a finding that was undone is not told under the reply, be
 integrationTest('undo: a card looked up twice tells the finding that is on the map', async () => {
   const r = await undoRig(); const { h, chat, message } = r; const [first, second] = [{}, {}]; chat.finish('Here.', [{ status: 'done', text: 'Research', work: [h.ids.a] }], { record: r.record }); const node = h.view.map.nodes.find(item => item.id === h.ids.a); const write = summary => h.repo.updateNote(node.path, { summary });
   const batch = { turn: 1, topics: [{ id: node.id, title: 'a' }], succeeded: [], failed: [], ended: false, request: {} }; chat.attachBatch(batch);
-  const run = async (step, summary) => { const watch = h.view.chatResearch.watchChatBatch(chat, message, batch, h.view.chatTurns.state.chatConversation, true); await write(summary); const topic = { id: node.id, title: 'a', status: 'succeeded', step }; watch.onTopic(topic); r.top(step); watch.settled({ kind: 'settled', succeeded: 1, failed: 0, stopped: 0, topics: [topic] }); await until(() => r.said().includes(summary)); };
+  const run = async (step, summary) => { const watch = h.view.chatTurns.research.watchChatBatch(chat, message, batch, h.view.chatTurns.state.chatConversation, true); await write(summary); const topic = { id: node.id, title: 'a', status: 'succeeded', step }; watch.onTopic(topic); r.top(step); watch.settled({ kind: 'settled', succeeded: 1, failed: 0, stopped: 0, topics: [topic] }); await until(() => r.said().includes(summary)); };
   await run(first, 'FINDING ONE'); batch.answers[0].looking = true; await run(second, 'FINDING TWO'); assert.doesNotMatch(r.said(), /FINDING ONE/);
   r.undo(second); assert.match(r.said(), /FINDING ONE/); assert.doesNotMatch(r.said(), /FINDING TWO|Looking/); assert.doesNotMatch(r.line(), /Undone/); r.undo(first); assert.match(r.line(), /Undone/); assert.doesNotMatch(r.said(), /FINDING/);
   r.top(first); assert.match(r.said(), /FINDING ONE/); r.top(second); assert.match(r.said(), /FINDING TWO/); assert.doesNotMatch(r.said(), /FINDING ONE/);
@@ -4790,14 +4361,14 @@ integrationTest('undo: two expansions, and work the chat does not follow, each c
 integrationTest('undo: added a card and researched another: undoing the research alone leaves one thing done', async () => {
   const r = await undoRig(); const { h, chat, message } = r; const [own, found] = [{}, {}]; r.top(own); const { id } = h.view.map.nodes.find(item => item.id === h.ids.a);
   chat.finish('Here.', [{ status: 'done', text: 'Added A' }, { status: 'done', text: 'Research', work: [id] }], { step: own, record: r.record }); const batch = { turn: 1, topics: [{ id, title: 'a' }], succeeded: [], failed: [], ended: false, request: {} }; chat.attachBatch(batch);
-  const watch = h.view.chatResearch.watchChatBatch(chat, message, batch, h.view.chatTurns.state.chatConversation, false); const topic = { id, title: 'a', status: 'succeeded', step: found, undone: true };
+  const watch = h.view.chatTurns.research.watchChatBatch(chat, message, batch, h.view.chatTurns.state.chatConversation, false); const topic = { id, title: 'a', status: 'succeeded', step: found, undone: true };
   watch.onTopic(topic); r.undo(found); watch.settled({ kind: 'settled', succeeded: 1, failed: 0, stopped: 0, topics: [topic] }); await tick(); assert.match(r.line(), /Done.*1/); assert.doesNotMatch(r.line(), /2/); r.top(found); assert.match(r.line(), /Done|record/i); r.undo(found); r.undo(own); assert.match(r.line(), /Undone/);
 });
 
 integrationTest('undo: a finding taken back while it was proofread is never told as the finding; a parent speaks for its subtopic through undo and redo', async () => {
   const r = await undoRig(); const { h, chat, message } = r; const [sp, sc] = [{}, {}]; const [parent, child] = [h.ids.root, h.ids.a].map(id => h.view.map.nodes.find(item => item.id === id)); assert.equal(child.parentId, parent.id);
   const write = (node, summary) => h.repo.updateNote(node.path, { summary }); chat.finish('Here.', [{ status: 'done', text: 'Research', work: [parent.id, child.id] }], { record: r.record });
-  const batch = { turn: 1, topics: [parent, child].map(({ id }) => ({ id, title: id })), succeeded: [], failed: [], ended: false, request: {} }; chat.attachBatch(batch); const watch = h.view.chatResearch.watchChatBatch(chat, message, batch, h.view.chatTurns.state.chatConversation, false);
+  const batch = { turn: 1, topics: [parent, child].map(({ id }) => ({ id, title: id })), succeeded: [], failed: [], ended: false, request: {} }; chat.attachBatch(batch); const watch = h.view.chatTurns.research.watchChatBatch(chat, message, batch, h.view.chatTurns.state.chatConversation, false);
   await write(parent, 'MY OLD TEXT'); await write(child, 'FOUND CHILD'); const topics = [{ id: child.id, title: 'c', status: 'succeeded', step: sc }, { id: parent.id, title: 'p', status: 'succeeded', step: sp, undone: true }]; topics.forEach(watch.onTopic);
   watch.settled({ kind: 'settled', succeeded: 2, failed: 0, stopped: 0, topics }); await tick(); await tick(); assert.doesNotMatch(r.said(), /MY OLD TEXT/);
   await write(parent, 'FOUND PARENT'); r.top(sp); await until(() => /FOUND PARENT/.test(r.said())); r.undo(sp); r.undo(sc); assert.match(r.line(), /Undone/); assert.doesNotMatch(r.said(), /FOUND/);
@@ -4807,7 +4378,7 @@ integrationTest('undo: a finding taken back while it was proofread is never told
 integrationTest('undo: a restored reply whose left-over cards are run now is not Undone while its earlier findings stand', async () => {
   const r = await undoRig(); const { h, chat } = r; const [a, b] = [h.ids.a, h.ids.b]; const step = {}; const batch = { turn: 1, topics: [{ id: a, title: 'a' }, { id: b, title: 'b' }], succeeded: [a], failed: [], ended: false, restored: true, request: {}, answers: [{ id: a, title: 'a', text: 'EARLIER' }] };
   chat.messages.splice(0, 2, { role: 'user', text: 'Q', lines: [] }, { role: 'assistant', text: 'Here.', lines: [{ status: 'done', text: 'Research' }], batch }); chat.renderLog(); const message = chat.messages.at(-1);
-  Object.assign(batch, { running: true, restored: false }); const watch = h.view.chatResearch.watchChatBatch(chat, message, batch, h.view.chatTurns.state.chatConversation, true); const topic = { id: b, title: 'b', status: 'succeeded', step }; watch.onTopic(topic); r.top(step); watch.settled({ kind: 'settled', succeeded: 1, failed: 0, stopped: 0, topics: [topic] }); await tick();
+  Object.assign(batch, { running: true, restored: false }); const watch = h.view.chatTurns.research.watchChatBatch(chat, message, batch, h.view.chatTurns.state.chatConversation, true); const topic = { id: b, title: 'b', status: 'succeeded', step }; watch.onTopic(topic); r.top(step); watch.settled({ kind: 'settled', succeeded: 1, failed: 0, stopped: 0, topics: [topic] }); await tick();
   r.undo(step); assert.doesNotMatch(r.said(), /Undone/); assert.match(r.said(), /EARLIER/); eq(batch.undone, [b]);
 });
 
@@ -4832,8 +4403,8 @@ integrationTest('undo: a later round that expanded and also did work the chat do
 integrationTest('undo: a second look undone before it was told does not lend its place to the first finding', async () => {
   const r = await undoRig(); const { h, chat, message } = r; const [first, second] = [{}, {}]; const node = h.view.map.nodes.find(item => item.id === h.ids.a); chat.finish('Here.', [{ status: 'done', text: 'Research', work: [node.id] }], {}); const write = summary => h.repo.updateNote(node.path, { summary });
   const batch = { turn: 1, topics: [{ id: node.id, title: 'a' }], succeeded: [], failed: [], ended: false, request: {} }; chat.attachBatch(batch); const topic = step => ({ id: node.id, title: 'a', status: 'succeeded', step }); const end = (watch, step) => watch.settled({ kind: 'settled', succeeded: 1, failed: 0, stopped: 0, topics: [topic(step)] });
-  const one = h.view.chatResearch.watchChatBatch(chat, message, batch, h.view.chatTurns.state.chatConversation, false); await write('FINDING ONE'); one.onTopic(topic(first)); r.top(first); end(one, first); await until(() => /FINDING ONE/.test(r.said()));
-  const two = h.view.chatResearch.watchChatBatch(chat, message, batch, h.view.chatTurns.state.chatConversation, true); await write('FINDING TWO'); two.onTopic(topic(second)); await write('FINDING ONE'); r.undo(second); end(two, second); await tick(); await tick(); assert.match(r.said(), /FINDING ONE/);
+  const one = h.view.chatTurns.research.watchChatBatch(chat, message, batch, h.view.chatTurns.state.chatConversation, false); await write('FINDING ONE'); one.onTopic(topic(first)); r.top(first); end(one, first); await until(() => /FINDING ONE/.test(r.said()));
+  const two = h.view.chatTurns.research.watchChatBatch(chat, message, batch, h.view.chatTurns.state.chatConversation, true); await write('FINDING TWO'); two.onTopic(topic(second)); await write('FINDING ONE'); r.undo(second); end(two, second); await tick(); await tick(); assert.match(r.said(), /FINDING ONE/);
   await write('FINDING TWO'); r.top(second); await until(() => /FINDING TWO/.test(r.said())); assert.doesNotMatch(r.said(), /FINDING ONE/); await write('FINDING ONE'); r.undo(second); assert.match(r.said(), /FINDING ONE/);
 });
 
@@ -4878,7 +4449,7 @@ integrationTest('growing map: a failure before a card is finished keeps nothing 
 integrationTest('first build with cards found in other maps: the cards are made at once under the user\'s own words, and only the AI\'s name waits for a press; anything else their text could have asked for still waits', async () => {
   const build = async (extra, title = 'Untitled mind map') => {
     const h = await harness({ empty: true }); await h.view.mapWrite.hydrate(); h.view.map.title = title; h.repaint();
-    h.view.chatRequest.takeOtherMapCards = async () => [{ mapTitle: 'Tea', title: 'Bitter', notePath: 'Tea/Bitter.md', detail: 'Tannins.' }];
+    h.view.chatTurns.request.takeOtherMapCards = async () => [{ mapTitle: 'Tea', title: 'Bitter', notePath: 'Tea/Bitter.md', detail: 'Tannins.' }];
     h.control.reply = async () => ({ reply: 'Here is the map.', actions: [...extra, addRoot('r', 'Coffee'), ...Array.from({ length: 29 }, (_, i) => addRoot(`l${i}`, `Leaf ${i}`, 'new:r'))], rejected: [], changeRequested: true });
     h.type('Why is coffee sour?'); await h.view.chatTurns.control.sendMapChat(); return h;
   };
@@ -5186,10 +4757,10 @@ integrationTest('B2-0 F5: open_map with two maps of the same name lists them wit
   const h = await harness(); await h.view.mapWrite.hydrate(); h.open();
   h.plugin.repo.topics = async () => [{ id: '1', title: 'Sleep', mapPath: 'Agent Workspace/Topics/a/Map.md' }, { id: '2', title: 'Sleep', mapPath: 'Agent Workspace/Topics/b/Map.md' }, { id: '3', title: 'Sleep log', mapPath: 'Agent Workspace/Topics/c/Map.md' }];
   const shown = []; h.view.chat.showChoices = choices => { shown.push(choices); };
-  const outcome = await h.view.mapSwitch.open('Sleep', { path: MAP, id: h.view.map.id }, () => true);
+  const outcome = await h.view.chatTurns.mapSwitch.open('Sleep', { path: MAP, id: h.view.map.id }, () => true);
   eq(outcome.status, 'skipped'); eq(shown[0].options.map(o => o.label), ['Sleep (Agent Workspace/Topics/a)', 'Sleep (Agent Workspace/Topics/b)']);
   h.plugin.repo.topics = async () => [{ id: '3', title: 'Sleep log', mapPath: 'X/c/Map.md' }, { id: '4', title: 'Sleeping', mapPath: 'X/d/Map.md' }];
-  await h.view.mapSwitch.open('Sleep', { path: MAP, id: h.view.map.id }, () => true); eq(shown[1].options.map(o => o.label), ['Sleep log', 'Sleeping'], 'different names: no path');
+  await h.view.chatTurns.mapSwitch.open('Sleep', { path: MAP, id: h.view.map.id }, () => true); eq(shown[1].options.map(o => o.label), ['Sleep log', 'Sleeping'], 'different names: no path');
 });
 
 // ---- B2-0 F4: a batch of add_child rebuilds the derived data once ------------------------------------------------------
@@ -5888,7 +5459,7 @@ integrationTest('B3 find_images: the Stop button ends the searches that have not
   await apply(h, [findAct(h, null, { nodeIds: [h.ids.a, h.ids.b] })]); await withTimeout(until(() => lastImages(h, 0).state === 'ready'));
   const done = lastImages(h, 0); const waiting = lastImages(h, 1); assert.equal(waiting.state, 'searching');
   find(h.view.chat.logEl, i => hasClass(i, 'vam-map-chat-images-stop')).click();
-  assert.equal(waiting.state, 'stopped'); assert.equal(done.state, 'ready', 'the picture that was put in stays'); assert.equal(h.view.chatImageFinder.searches.size, 0);
+  assert.equal(waiting.state, 'stopped'); assert.equal(done.state, 'ready', 'the picture that was put in stays'); assert.equal(h.view.chatTurns.imageFinder.searches.size, 0);
   assert.equal(h.control.searches[1].signal.aborted, true);
   assert.match(visibleText(h.view.chat.logEl), /The picture search was stopped\. Nothing was put in\./);
   const probedBefore = probed; gate.resolve(); await tick(); await tick();
@@ -5909,17 +5480,19 @@ integrationTest('B3 find_images: closing the view, or opening another map by han
     h.control.search = async () => { await gate.promise; return imageItems(2); }; h.control.probe = async found => { probed++; return found; };
     const settle = chat.settleImages.bind(chat); chat.settleImages = (...args) => { settled++; return settle(...args); };
     const file = noteFile(h, 'a'); const before = h.contents.get(file);
-    await apply(h, [findAct(h, 'a')]); await withTimeout(until(() => h.control.searches.length === 1)); assert.equal(h.view.chatImageFinder.searches.size, 1);
+    await apply(h, [findAct(h, 'a')]); await withTimeout(until(() => h.control.searches.length === 1)); assert.equal(h.view.chatTurns.imageFinder.searches.size, 1);
     const asBefore = settled;
     if (how === 'close') { h.view.closed = true; h.view.chatTurns.control.abortMapChat(); }
     else { h.view.map = { ...h.view.map, id: 'map-b' }; h.repaint(); }
-    assert.equal(h.control.searches[0].signal.aborted, true, how); assert.equal(h.view.chatImageFinder.searches.size, 0, how);
+    assert.equal(h.control.searches[0].signal.aborted, true, how); assert.equal(h.view.chatTurns.imageFinder.searches.size, 0, how);
     gate.resolve(); await tick(); await tick();
     assert.equal(probed, 0, how); assert.equal(settled, asBefore, `${how}: the block is not updated`); assert.equal(h.contents.get(file), before, how);
   }
   const source = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
   const close = source.slice(source.indexOf('async onClose()'), source.indexOf('this.mapQueue.dropMapBackground();', source.indexOf('async onClose()')));
-  assert.ok(close.includes('this.chatTurns.control.abortMapChat()'), 'onClose stops the chat\'s searches through abortMapChat');
+  assert.ok(close.includes('this.chatTurns.close();'), 'onClose closes the turns');
+  const turns = fs.readFileSync(path.join(root, 'experiences/visual-map/chat-turns.ts'), 'utf8');
+  assert.ok(turns.slice(turns.indexOf('  close(): void {'), turns.indexOf('\n  }\n', turns.indexOf('  close(): void {'))).includes('this.control.abortMapChat()'), 'which stops the searches through abortMapChat');
   const control = fs.readFileSync(path.join(root, 'experiences/visual-map/chat-controller.ts'), 'utf8');
   const abort = control.slice(control.indexOf('  abortMapChat()'), control.indexOf('\n  }\n', control.indexOf('  abortMapChat()')));
   assert.ok(abort.includes('this.abortChatImageSearches()'));
@@ -5976,8 +5549,8 @@ integrationTest('B3 find_images: the target card is deleted while the search run
 });
 integrationTest('B3 find_images: the note gets the picture and, when the cover step has bytes for it, the cover is written inside the same write - and the two are ONE undo step', async () => {
   const { h } = await imageHarness(); h.control.search = perQuery; const calls = []; const undone = [];
-  h.view.chatImageFinder.coverBytes = async (block, candidate) => ({ name: `${block.nodeId}.png`, data: new ArrayBuffer(4), url: candidate.url });
-  h.view.chatImages.coverWrite = async (block, cover) => { calls.push([block.nodeId, cover.name]); return { undo: async () => { undone.push(`cover ${block.nodeId}`); }, redo: async () => {}, label: 'cover' }; };
+  h.view.chatTurns.imageFinder.coverBytes = async (block, candidate) => ({ name: `${block.nodeId}.png`, data: new ArrayBuffer(4), url: candidate.url });
+  h.view.chatTurns.images.coverWrite = async (block, cover) => { calls.push([block.nodeId, cover.name]); return { undo: async () => { undone.push(`cover ${block.nodeId}`); }, redo: async () => {}, label: 'cover' }; };
   h.view.history.push({ undo: async () => {}, redo: async () => {}, label: 'earlier' }); const detailBefore = (await h.note('a')).detail;
   await apply(h, [findAct(h, null, { nodeIds: [h.ids.a, h.ids.b] })]); await waitImages(h);
   eq(calls.map(c => c[0]).sort(), [h.ids.a, h.ids.b].sort()); assert.match((await h.note('a')).detail, /!\[Pic espresso Body\]/);
@@ -5998,20 +5571,20 @@ integrationTest('B3 find_images: a plan is not asked for 16 find_images (or one 
 });
 const pngBytes = () => { const b = new Uint8Array(33); b.set([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82]); new DataView(b.buffer).setUint32(16, 400); new DataView(b.buffer).setUint32(20, 200); return b.buffer; };
 integrationTest('R1-7 place: the cover download is outside the write queue - a slow download holds no other card back, ends after its time limit (the picture stays in the note), and ends at once on Stop (nothing written)', async () => {
-  const { h } = await imageHarness(); h.control.search = perQuery; const hang = deferred(); h.view.chatImages.hasNoCover = () => true;
-  h.view.chatImages.fetchImage = async url => { if (/Body/.test(decodeURIComponent(url))) await hang.promise; return pngBytes(); };
+  const { h } = await imageHarness(); h.control.search = perQuery; const hang = deferred(); h.view.chatTurns.images.hasNoCover = () => true;
+  h.view.chatTurns.images.fetchImage = async url => { if (/Body/.test(decodeURIComponent(url))) await hang.promise; return pngBytes(); };
   await apply(h, [findAct(h, null, { nodeIds: [h.ids.a, h.ids.b] })]); await withTimeout(until(() => lastImages(h, 1).state === 'ready'));
   assert.equal(lastImages(h, 0).state, 'searching', 'Body is still downloading its cover'); assert.match((await h.note('b')).detail, /!\[Pic espresso Mind\]/, 'Mind was written meanwhile');
   assert.doesNotMatch((await h.note('a')).detail, /!\[/, 'nothing yet for Body'); h.clock.advance(15000); await waitImages(h);
   assert.equal(lastImages(h, 0).state, 'ready', 'after the time limit the picture goes into the note without a cover'); assert.match((await h.note('a')).detail, /!\[Pic espresso Body\]/);
-  const { h: h2 } = await imageHarness(); h2.control.search = perQuery; h2.view.chatImages.hasNoCover = () => true; h2.view.chatImages.fetchImage = () => new Promise(() => {});
+  const { h: h2 } = await imageHarness(); h2.control.search = perQuery; h2.view.chatTurns.images.hasNoCover = () => true; h2.view.chatTurns.images.fetchImage = () => new Promise(() => {});
   const file = noteFile(h2, 'a'); const before = h2.contents.get(file); await apply(h2, [findAct(h2, 'a')]); await withTimeout(until(() => h2.control.searches.length === 1)); await tick(); await tick();
   find(h2.view.chat.logEl, i => hasClass(i, 'vam-map-chat-images-stop')).click(); await tick(); await tick();
   assert.equal(lastImages(h2).state, 'stopped'); assert.equal(h2.contents.get(file), before, 'a stop during the download writes nothing'); h2.clock.advance(15000); await tick(); assert.equal(h2.contents.get(file), before);
 });
 integrationTest('R1-6 place: the cover and the note are written inside ONE mutate, and a reply being applied at that moment (its ownWrites, an open group) cannot split them', async () => {
-  const { h } = await imageHarness(); h.control.search = perQuery; h.view.chatImages.hasNoCover = () => true; h.view.chatImages.fetchImage = async () => pngBytes();
-  h.view.chatImages.coverWrite = async block => ({ undo: async () => {}, redo: async () => {}, label: 'cover' });
+  const { h } = await imageHarness(); h.control.search = perQuery; h.view.chatTurns.images.hasNoCover = () => true; h.view.chatTurns.images.fetchImage = async () => pngBytes();
+  h.view.chatTurns.images.coverWrite = async block => ({ undo: async () => {}, redo: async () => {}, label: 'cover' });
   h.view.history.push({ undo: async () => {}, redo: async () => {}, label: 'earlier' }); h.control.mutates = 0;
   h.view.history.openGroup(); const next = deferred();
   const reply = h.view.history.ownWrites(async () => { await next.promise; });
@@ -6024,7 +5597,7 @@ integrationTest('R1-6 place: the cover and the note are written inside ONE mutat
 integrationTest('R1-8 find_images: starting a new conversation stops the picture searches; a late result writes nothing', async () => {
   const { h } = await imageHarness(); const gate = deferred(); let probed = 0; h.control.search = async () => { await gate.promise; return imageItems(2); }; h.control.probe = async found => { probed++; return found; };
   const file = noteFile(h, 'a'); const before = h.contents.get(file); await apply(h, [findAct(h, 'a')]); await withTimeout(until(() => h.control.searches.length === 1));
-  h.view.chatTurns.control.newChatConversation(); assert.equal(h.control.searches[0].signal.aborted, true); assert.equal(h.view.chatImageFinder.searches.size, 0);
+  h.view.chatTurns.control.newChatConversation(); assert.equal(h.control.searches[0].signal.aborted, true); assert.equal(h.view.chatTurns.imageFinder.searches.size, 0);
   gate.resolve(); await tick(); await tick(); assert.equal(probed, 0); assert.equal(h.contents.get(file), before);
 });
 integrationTest('R1-9 save: a card that was refused (locked, busy) is written with its own reason, never as "no loadable picture"; the heading no longer says candidates', async () => {
@@ -6395,34 +5968,6 @@ test('hypothesis-evidence: writing the map file is still refused with map_file',
   const mapText = '```agent-map\n{"id":"m","title":"T","version":1,"nodes":[],"viewport":{"x":0,"y":0,"zoom":1}}\n```\n';
   eq(heEdit(mapText, mapText.replace('"T"', '"U"'), 'Map.md'), { ok: false, code: 'map_file' });
 });
-integrationTest('hypothesis-evidence: a chat edit that touches a hypothesis key is skipped with a reason and the note is unchanged; other edits still apply', async () => {
-  const h = await harness();
-  const topicPath = h.node('a').path;
-  h.contents.set(topicPath, h.contents.get(topicPath).replace('---\n', '---\ntopic-kind: hypothesis\nhypothesis-strength: weak\n'));
-  await h.view.mapWrite.hydrate();
-  const snapshot = h.contents.get(topicPath);
-  const lines = await apply(h, [
-    { kind: 'edit_md_file', path: topicPath, find: 'hypothesis-strength: weak', replace: 'hypothesis-strength: strong' },
-    { kind: 'edit_md_file', path: topicPath, find: 'topic-kind: hypothesis\n', replace: '' },
-    { kind: 'edit_md_file', path: 'Notes/Research.md', find: '# Research', replace: '---\ntopic-kind: hypothesis\n---\n# Research' },
-    { kind: 'edit_md_file', path: 'Notes/Research.md', find: 'needs darkness', replace: 'needs total darkness' }
-  ], h.hashes(topicPath, 'Notes/Research.md'));
-  eq(lines.map(l => l.status), ['skipped', 'skipped', 'skipped', 'done'], JSON.stringify(lines));
-  for (const line of lines.slice(0, 3)) assert.match(line.text, /hypothesis fields/);
-  assert.equal(h.contents.get(topicPath), snapshot, 'the hypothesis note is unchanged');
-  assert.match(h.contents.get('Notes/Research.md'), /needs total darkness/);
-  assert.doesNotMatch(h.contents.get('Notes/Research.md'), /topic-kind/);
-});
-integrationTest('hypothesis-evidence: move_topic leaves every relation as it was', async () => {
-  const h = await harness();
-  const relations = [{ kind: 'supports', from: h.ids.c, to: h.ids.b }, { kind: 'prerequisite', from: h.ids.a, to: h.ids.c }];
-  h.view.map.topicRelations = relations; await h.repo.saveMap(MAP, h.view.map); h.view.map = await h.repo.readMap(MAP);
-  const lines = await apply(h, [{ kind: 'move_topic', nodeId: h.ids.c, newParentId: h.ids.b }]);
-  eq(lines.map(l => l.status), ['done'], JSON.stringify(lines));
-  const saved = await h.repo.readMap(MAP);
-  assert.equal(saved.nodes.find(n => n.id === h.ids.c).parentId, h.ids.b, 'the topic really moved');
-  eq(saved.topicRelations, relations);
-});
 test('hypothesis-evidence: the guard refuses adding, switching and removing topic-kind for all six values; the map file is still map_file', () => {
   const refused = { ok: false, code: 'hypothesis_frontmatter_changed' };
   const kinds = ['topic', 'action', 'atomic', 'hypothesis', 'evidence', 'conclusion'];
@@ -6485,7 +6030,7 @@ function assertTakenBack(h, chat, before, base, why) {
 integrationTest('map chat 16: the press shows the messages and a Preparing bubble before the AI is checked or the request is built', async () => {
   const h = await harness(); await h.view.mapWrite.hydrate(); const chat = h.open(); const base = h.intervals.size;
   const gate = deferred(); const seen = [];
-  h.view.chatRequest.buildChatRequest = async () => { seen.push(['build', chat.isBusy, chat.stage?.kind, chat.transcript().length, chat.draft]); await gate.promise; throw new Error('stop here'); };
+  h.view.chatTurns.request.buildChatRequest = async () => { seen.push(['build', chat.isBusy, chat.stage?.kind, chat.transcript().length, chat.draft]); await gate.promise; throw new Error('stop here'); };
   h.type('hello'); const sending = h.view.chatTurns.control.sendMapChat();
   assert.equal(chat.isBusy, true); assert.equal(chat.stage.kind, 'preparing'); assert.equal(chat.transcript().length, 2);
   await tick(); eq(seen, [['build', true, 'preparing', 2, '']]);
@@ -6503,7 +6048,7 @@ integrationTest('map chat 16 counter-example: the usage notice is declined, the 
   const cases = [
     ['usage notice declined', h => { h.control.decline = true; }, /Not sent\. Your message is back in the box\./],
     ['AI not ready', h => { h.plugin.aiReadyForModel = async () => false; }, /Not sent\. Your message is back in the box\./],
-    ['request cannot be built', h => { h.view.chatRequest.buildChatRequest = async () => { throw new Error('No readable map'); }; }, /^No readable map$/],
+    ['request cannot be built', h => { h.view.chatTurns.request.buildChatRequest = async () => { throw new Error('No readable map'); }; }, /^No readable map$/],
     ['the check itself throws', h => { h.plugin.confirmAiUsage = async () => { throw new Error('readiness failed'); }; }, /^readiness failed$/]
   ];
   for (const [why, arrange, notice] of cases) {
@@ -6535,7 +6080,7 @@ integrationTest('map chat 16 counter-example: the map is switched while the usag
 
 integrationTest('map chat 16: a retry that fails before sending leaves the conversation as it was, with a Notice that needs no draft', async () => {
   for (const [why, send] of [['retry', (h, origin) => h.view.chatTurns.control.sendMapChat(origin)]]) {
-    for (const [label, expected, arrange] of [['declined', 'Not sent. The conversation is unchanged.', h => { h.control.decline = true; }], ['build error', 'boom', h => { h.view.chatRequest.buildChatRequest = async () => { throw new Error('boom'); }; }]]) {
+    for (const [label, expected, arrange] of [['declined', 'Not sent. The conversation is unchanged.', h => { h.control.decline = true; }], ['build error', 'boom', h => { h.view.chatTurns.request.buildChatRequest = async () => { throw new Error('boom'); }; }]]) {
       const h = await harness(); await h.view.mapWrite.hydrate(); const chat = h.open(); const base = h.intervals.size;
       h.control.reply = async () => ({ reply: 'first answer', actions: [], rejected: [] }); h.type('question'); await h.view.chatTurns.control.sendMapChat();
       h.control.requests.length = 0; const before = plain(chat.transcript()); const origin = chat.messages[0].origin; h.notices.length = 0; h.type('half-typed next question');
@@ -6558,7 +6103,7 @@ integrationTest('map chat 16 counter-example: Stop while preparing takes the sen
     const h = await harness(); await h.view.mapWrite.hydrate(); const chat = h.open(); const base = h.intervals.size;
     h.control.reply = async () => ({ reply: 'first answer', actions: [], rejected: [] }); h.type('earlier'); await h.view.chatTurns.control.sendMapChat(); h.control.requests.length = 0; h.control.calls.length = 0;
     const before = plain(chat.transcript()); const origin = chat.messages[0].origin; h.notices.length = 0;
-    const gate = deferred(); const build = h.view.chatRequest.buildChatRequest.bind(h.view.chatRequest); h.view.chatRequest.buildChatRequest = async (...args) => { const request = await build(...args); await gate.promise; return request; };
+    const gate = deferred(); const build = h.view.chatTurns.request.buildChatRequest.bind(h.view.chatTurns.request); h.view.chatTurns.request.buildChatRequest = async (...args) => { const request = await build(...args); await gate.promise; return request; };
     if (why !== 'normal') h.type('next typed');
     const sending = send(h, origin); await tick(); assert.equal(chat.stage.kind, 'preparing');
     chat.stopEl.click(); assert.equal(chat.isBusy, false, `${why}: Stop ends busy at once`);
@@ -6579,11 +6124,11 @@ integrationTest('map chat 16: Stop while the usage notice is open takes the send
 
 integrationTest('map chat 16: closing the view while the request is built shows no error Notice and no usage notice', async () => {
   const h = await harness(); await h.view.mapWrite.hydrate(); const chat = h.open(); const base = h.intervals.size;
-  const gate = deferred(); h.view.chatRequest.buildChatRequest = async () => { await gate.promise; throw new Error('map is gone'); };
+  const gate = deferred(); h.view.chatTurns.request.buildChatRequest = async () => { await gate.promise; throw new Error('map is gone'); };
   h.type('hello'); const sending = h.view.chatTurns.control.sendMapChat(); await h.view.onClose(); gate.resolve(); await sending;
   assertTakenBack(h, chat, [], base, 'closed while building'); assert.equal(h.notices.length, 0); assert.equal(h.control.usageAsks, 0);
-  const second = await harness(); await second.view.mapWrite.hydrate(); second.open(); const gate2 = deferred(); const build = second.view.chatRequest.buildChatRequest.bind(second.view.chatRequest);
-  second.view.chatRequest.buildChatRequest = async (...args) => { const request = await build(...args); await gate2.promise; return request; };
+  const second = await harness(); await second.view.mapWrite.hydrate(); second.open(); const gate2 = deferred(); const build = second.view.chatTurns.request.buildChatRequest.bind(second.view.chatTurns.request);
+  second.view.chatTurns.request.buildChatRequest = async (...args) => { const request = await build(...args); await gate2.promise; return request; };
   second.type('hello'); const sending2 = second.view.chatTurns.control.sendMapChat(); await second.view.onClose(); gate2.resolve(); await sending2;
   assert.equal(second.control.usageAsks, 0, 'a closed view never opens the usage notice'); assert.equal(second.notices.length, 0);
 });
@@ -6765,7 +6310,7 @@ integrationTest('MS-03: with Claude as the current model and no override, a chat
 integrationTest('MS-03: research, expand, picture search and synthesis from the chat ask the notice of the settings model, whatever model an old card stored', async () => {
   const { h } = await imageHarness();
   await ms03Old(h, 'a', 'gpt-x', 'high'); await ms03Old(h, 'b', 'gpt-x', 'high');
-  h.view.chatExpander.chatExpand = async () => {}; h.control.search = async () => [];
+  h.view.chatTurns.expander.chatExpand = async () => {}; h.control.search = async () => [];
   h.view.synthesisDialog.startSynthesis = async (_node, _options, _direction, _failed, accepted) => { accepted(); };
   h.view.selectionSynthesis.startSelectionSynthesis = async (_nodes, _options, _direction, _failed, accepted) => { accepted(); };
   for (const act of [ms03Act('expand', [h.ids.b]), findAct(h, 'b'), ms03Act('synthesize', [h.ids.a]), ms03Act('synthesize', [h.ids.a, h.ids.b])]) {
@@ -7007,21 +6552,6 @@ integrationTest('bug bash #31: the plan card lists an add_child without a parent
   assert.ok(lines.includes('Add subcard “Child 0”'), JSON.stringify(lines));
   assert.ok(!lines.some(line => line.startsWith('Add subcard “Rootling')), 'a root topic is not called a subtopic');
 });
-integrationTest('bug bash #31: a chat add_child without a parent is labelled as a root topic; with a parent it stays a subtopic', async () => {
-  const h = await harness(); await h.view.mapWrite.hydrate();
-  const add = parentId => ({ kind: 'add_child', title: 'T', summary: '', ...(parentId === undefined ? {} : { parentId }) });
-  for (const empty of [undefined, null, '']) assert.equal(h.view.chatTurns.replyLater.chatActionLabel(add(empty)), 'Add top-level card “T”', `parentId=${String(empty)}`);
-  assert.equal(h.view.chatTurns.replyLater.chatActionLabel(add(h.ids.a)), 'Add subcard “T”');
-});
-integrationTest('final question: the plan row of an add_child or set_topic_kind that carries a brief shows the whole brief, and one without does not change', async () => {
-  const h = await harness(); await h.view.mapWrite.hydrate();
-  const brief = 'Budget 1M, Taipei\nChoose by rent per ping';
-  assert.equal(h.view.chatTurns.replyLater.chatActionLabel({ kind: 'add_child', parentId: '', title: 'Q', summary: '', topicKind: 'conclusion', question: brief }), 'Add top-level card “Q”\n' + brief);
-  assert.equal(h.view.chatTurns.replyLater.chatActionLabel({ kind: 'add_child', parentId: '', title: 'Q', summary: '', topicKind: 'conclusion' }), 'Add top-level card “Q”');
-  const set = h.view.chatTurns.replyLater.chatActionLabel({ kind: 'set_topic_kind', nodeIds: [h.ids.a], topicKind: 'conclusion', question: brief });
-  assert.ok(set.endsWith('\n' + brief) && set.length > brief.length + 1, set);
-  assert.equal(h.view.chatTurns.replyLater.chatActionLabel({ kind: 'set_topic_kind', nodeIds: [h.ids.a], topicKind: 'conclusion' }), set.slice(0, set.length - brief.length - 1));
-});
 
 // Bug bash C Packet 2 (#27, #33): the real view in a real language switch (a fresh main.ts bundle, so the language is its own).
 async function languageView(language) {
@@ -7088,17 +6618,6 @@ integrationTest('chat 03: set_topic_kind changes only the type (and a strength) 
   assert.equal(JSON.stringify((await h.saved()).map(n => ({ id: n.id, parentId: n.parentId, path: n.path }))), nodes, 'ids, parents and paths unchanged');
   eq(h.view.map.topicRelations, [{ kind: 'supports', from: h.ids.b, to: h.ids.a }]);
 });
-integrationTest('chat 03: set_topic_kind with only a strength keeps a hypothesis and changes its strength', async () => {
-  const h = await harness(); await h.repo.writeTopicKind(h.node('a').path, 'hypothesis'); await h.view.mapWrite.hydrate();
-  await apply(h, [{ kind: 'set_topic_kind', nodeIds: [h.ids.a], topicKind: 'hypothesis', strength: 'medium' }]);
-  const note = await h.note('a'); assert.equal(note.topicKind, 'hypothesis'); assert.equal(note.hypothesisStrength, 'medium');
-});
-integrationTest('chat 03: add_child with a type creates the card with that type and strength', async () => {
-  const h = await harness();
-  await apply(h, [{ kind: 'add_child', parentId: h.ids.a, title: 'A claim', summary: 's', topicKind: 'hypothesis', strength: 'medium' }]);
-  const made = h.view.map.nodes.find(n => h.view.notes.get(n.id)?.title === 'A claim');
-  const note = await h.repo.readNote(made.path); assert.equal(note.topicKind, 'hypothesis'); assert.equal(note.hypothesisStrength, 'medium');
-});
 integrationTest('chat 03: ask_topic_kind changes nothing and offers three choices; "type only" then applies the type', async () => {
   const h = await harness(); h.open(); const before = h.contents.get(h.node('a').path);
   const shown = []; const original = h.view.chat.showChoices.bind(h.view.chat); h.view.chat.showChoices = choices => { shown.push(choices); original(choices); };
@@ -7150,23 +6669,6 @@ const chat04State = async h => JSON.stringify({
   titles: await Promise.all(h.view.map.nodes.map(async n => (await h.repo.readNote(n.path)).title)),
   c: (await h.note('c')).summary, kind: (await h.note('root')).topicKind ?? 'topic',
   research: h.contents.get('Notes/Research.md'), plan: h.app.vault.getAbstractFileByPath('Notes/New/Plan.md') ? h.contents.get('Notes/New/Plan.md') : null
-});
-integrationTest('chat 04: Undo takes a whole reply back (map, card notes, the edited and the created Markdown file) in one step, and Redo puts it all back', async () => {
-  const h = await harness(); await h.view.mapWrite.hydrate();
-  // The fixture's trash keeps the file; here it takes it away, like Obsidian's.
-  const trashed = []; h.app.fileManager.trashFile = async file => { trashed.push(file.path); h.files.delete(file.path); h.contents.delete(file.path); };
-  const before = await chat04State(h);
-  const lines = await apply(h, chat04Reply(h), h.hashes('Notes/Research.md'));
-  eq(lines.map(l => l.status), Array(7).fill('done'), JSON.stringify(lines));
-  const after = await chat04State(h); assert.notEqual(after, before);
-  assert.equal(h.view.history.undoEntry.label, 'AI chat reply');
-  await h.view.historyTravel.travel(false);
-  assert.equal(await chat04State(h), before, 'everything the reply did is taken back'); eq(trashed, ['Notes/New/Plan.md'], 'the created file goes to the trash');
-  assert.equal(h.view.history.canUndo, false, 'one step: nothing else to undo'); assert.equal(h.view.history.redoEntry.label, 'AI chat reply');
-  for (const n of await h.saved()) assert.ok(h.app.vault.getAbstractFileByPath(n.path), `${n.path} exists`);
-  await h.view.historyTravel.travel(true);
-  assert.equal(await chat04State(h), after, 'redo puts the reply back');
-  await h.view.historyTravel.travel(false); assert.equal(await chat04State(h), before, 'and it can be undone again');
 });
 for (const [what, change, ...rest] of [
   ['a card note the reply wrote', async h => h.repo.updateNote(h.node('a').path, { title: 'Edited by hand' })],
@@ -7222,14 +6724,6 @@ integrationTest('chat 04: a reply that starts AI work keeps its writes undoable,
   await h.view.historyTravel.travel(false);
   assert.equal((await h.note('a')).title, 'Body', 'the rename is undone'); assert.equal(started.length, 1, 'the research is not run or cancelled again');
 });
-integrationTest('chat 04: a reply of more writes than the history keeps (80) is still one step, and undo takes all of them back', async () => {
-  const h = await harness(); await h.view.mapWrite.hydrate(); h.view.history.push({ undo: async () => {}, redo: async () => {}, label: 'earlier' });
-  await apply(h, Array.from({ length: 90 }, (_, i) => ({ kind: 'add_child', parentId: h.ids.root, title: `Card ${i}`, summary: '' })));
-  assert.equal(h.view.map.nodes.length, 94);
-  assert.equal(h.view.history.undoEntry.label, 'AI chat reply');
-  await h.view.historyTravel.travel(false);
-  assert.equal((await h.saved()).length, 4, 'every card of the reply is taken back'); assert.equal(h.view.history.undoEntry.label, 'earlier');
-});
 integrationTest('chat 04: after create_map the reply\'s step belongs to the new map: undo takes back the cards built there, the new map and the old one stay', async () => {
   const h = await harness(); await h.view.mapWrite.hydrate(); const chat = h.open(); const oldPath = h.view.path; const oldNodes = JSON.stringify(await h.saved());
   h.control.reply = async () => ({ reply: 'I will create a map.', actions: [{ kind: 'create_map', title: 'Quantum computing' }, addRoot('r', 'Quantum'), addRoot('q', 'Qubits', 'new:r')], rejected: [] });
@@ -7243,31 +6737,6 @@ integrationTest('chat 04: after create_map the reply\'s step belongs to the new 
 });
 // ---- chat 05: reply undo fixes (review M1-M3) ---------------------------------------------------------------------------
 const foreignEntry = (label, log) => ({ label, undo: async () => { log.push(`${label}.undo`); }, redo: async () => { log.push(`${label}.redo`); } });
-integrationTest('chat 05 / M1: an entry another job pushes while a reply is applied stays its own undo step; undoing the reply leaves it alone', async () => {
-  const h = await harness(); await h.view.mapWrite.hydrate(); const log = [];
-  const pending = apply(h, [{ kind: 'rename_topic', nodeId: h.ids.a, title: 'Body clock' }, { kind: 'rename_topic', nodeId: h.ids.b, title: 'Sleep cycle' }]);
-  // Queued behind the reply's first write: it runs between the reply's writes, like an expand job's.
-  const queued = h.plugin.mutate(async () => { h.view.history.push(foreignEntry('expand', log)); });
-  eq((await pending).map(l => l.status), ['done', 'done']); await queued;
-  const labels = h.view.history.past.map(e => e.label);
-  eq(labels, ['expand', 'AI chat reply'], 'the foreign entry is not inside the reply');
-  await h.view.historyTravel.travel(false);
-  eq(log, [], 'undoing the reply does not undo the other job');
-  assert.equal((await h.note('a')).title, 'Body'); assert.equal((await h.note('b')).title !== 'Sleep cycle', true);
-  assert.equal(h.view.history.undoEntry.label, 'expand', 'the other step is still there to undo on its own');
-});
-integrationTest('chat 05 / M1: a collapseSince of a job that straddles the end of the reply does not fold the reply\'s entry into its own step', async () => {
-  const h = await harness(); await h.view.mapWrite.hydrate(); const log = [];
-  const mark = h.view.history.mark();
-  const pending = apply(h, [{ kind: 'rename_topic', nodeId: h.ids.a, title: 'Body clock' }, { kind: 'rename_topic', nodeId: h.ids.b, title: 'Sleep cycle' }]);
-  const queued = h.plugin.mutate(async () => { h.view.history.push(foreignEntry('expand-1', log)); });
-  await pending; await queued;
-  h.view.history.push(foreignEntry('expand-2', log)); h.view.history.collapseSince(mark, 'expand');
-  assert.equal(h.view.history.past.filter(e => e.label === 'AI chat reply').length, 1, 'the reply is still a step of its own');
-  await h.view.history.undoEntry.undo();
-  eq(log, ['expand-2.undo', 'expand-1.undo'], 'the folded step holds only the job\'s entries');
-  assert.equal((await h.note('a')).title, 'Body clock', 'the reply\'s rename was not undone by it');
-});
 integrationTest('chat 05 / M2: when the AI work a reply started writes to a card the reply made, Undo refuses with the stale notice and changes nothing', async () => {
   const h = await harness(); await h.view.mapWrite.hydrate(); const wrote = { done: false };
   const before = new Set(h.view.map.nodes.map(n => n.id));
@@ -7301,26 +6770,6 @@ integrationTest('chat 05 / M2: the texts say the AI work is not undone and that 
     for (const key of ['ui.map_chat_not_undoable', 'ui.map_chat_plan_irreversible']) assert.match(table[key], pattern, `${language} ${key}`);
   }
 });
-integrationTest('chat 05 / M3: editing the note of a card the reply deleted refuses the whole undo', async () => {
-  const h = await harness(); await h.view.mapWrite.hydrate();
-  eq((await apply(h, [{ kind: 'rename_topic', nodeId: h.ids.b, title: 'Sleep cycle' }, { kind: 'delete_topic', nodeId: h.ids.a, branch: false }])).map(l => l.status), ['done', 'done']);
-  const parked = [...h.contents.keys()].filter(path => /Unassigned/.test(path));
-  assert.equal(parked.length, 1, `the deleted card's note is parked: ${[...h.contents.keys()]}`);
-  await h.app.vault.process(h.app.vault.getAbstractFileByPath(parked[0]), text => `${text}\nedited by hand\n`);
-  await h.view.mapWrite.hydrate();
-  const entry = h.view.history.undoEntry; const state = JSON.stringify([...h.contents.entries()].sort()); const nodes = JSON.stringify((await h.saved()).map(n => n.id).sort());
-  await assert.rejects(() => h.view.historyTravel.travel(false), /Files have changed since; this cannot be undone\./);
-  assert.equal(JSON.stringify([...h.contents.entries()].sort()), state, 'no file was touched'); assert.equal(JSON.stringify((await h.saved()).map(n => n.id).sort()), nodes, 'the map is as it was');
-  assert.equal(h.view.history.undoEntry, entry);
-});
-integrationTest('chat 05 / M3: an entry that fails part-way through the reply\'s undo puts back the ones already undone', async () => {
-  const h = await harness(); await h.view.mapWrite.hydrate(); const log = [];
-  const first = { undo: async () => { log.push('first.undo'); throw new Error('boom'); }, redo: async () => { log.push('first.redo'); } };
-  const second = { undo: async () => { log.push('second.undo'); }, redo: async () => { log.push('second.redo'); } };
-  await h.view.chatTurns.undo.pushChatReplyEntry([first, second], h.view.path, new Set(), new Set());
-  await assert.rejects(() => h.view.history.undoEntry.undo(), /boom/);
-  eq(log, ['second.undo', 'first.undo', 'second.redo'], 'newest first; the one that ran is run back');
-});
 
 // ---- chat 06: the AI chat adds and removes relations ---------------------------------------------------------------------
 const linkOnDisk = async (h, relations) => {
@@ -7328,57 +6777,6 @@ const linkOnDisk = async (h, relations) => {
   h.view.history.clear();
 };
 const diskRelations = async h => (await h.repo.readMap(MAP)).topicRelations ?? [];
-const addRel = (fromId, toId, relationKind, description) => ({ kind: 'add_relation', fromId, toId, relationKind, ...(description ? { description } : {}) });
-integrationTest('chat 06: add_relation writes the relation (with its description) to Map.md, the same shape as one added by hand', async () => {
-  const h = await harness(); await h.view.mapWrite.hydrate();
-  const lines = await apply(h, [addRel(h.ids.c, h.ids.b, 'supports', 'A short reason'), addRel(h.ids.a, h.ids.b, 'related')]);
-  eq(lines.map(l => l.status), ['done', 'done'], JSON.stringify(lines));
-  assert.equal(lines[0].text, 'Done: Link “REM” to “Mind” (Supports)');
-  eq(await diskRelations(h), [{ kind: 'supports', from: h.ids.c, to: h.ids.b, description: 'A short reason' }, { kind: 'related', from: h.ids.a, to: h.ids.b }]);
-});
-integrationTest('chat 06: add_relation can link a card the same reply created', async () => {
-  const h = await harness(); await h.view.mapWrite.hydrate();
-  const lines = await apply(h, [{ kind: 'add_child', parentId: h.ids.b, title: 'Dreams', summary: 's', ref: 'd' }, addRel('new:d', h.ids.a, 'contradicts')]);
-  eq(lines.map(l => l.status), ['done', 'done']);
-  const made = h.view.map.nodes.find(n => h.view.notes.get(n.id)?.title === 'Dreams');
-  eq(await diskRelations(h), [{ kind: 'contradicts', from: made.id, to: h.ids.a }]);
-});
-integrationTest('chat 06: remove_relation removes that one relation; reversing is remove then add', async () => {
-  const h = await harness(); await h.view.mapWrite.hydrate();
-  await linkOnDisk(h, [{ kind: 'supports', from: h.ids.c, to: h.ids.b }, { kind: 'related', from: h.ids.a, to: h.ids.b }]);
-  const lines = await apply(h, [{ kind: 'remove_relation', fromId: h.ids.b, toId: h.ids.c }, addRel(h.ids.b, h.ids.c, 'supports')]);
-  eq(lines.map(l => l.status), ['done', 'done']);
-  assert.equal(lines[0].text, 'Done: Remove the relation between “Mind” and “REM”');
-  eq(await diskRelations(h), [{ kind: 'related', from: h.ids.a, to: h.ids.b }, { kind: 'supports', from: h.ids.b, to: h.ids.c }]);
-});
-integrationTest('relation references 02: an AI chat add or remove rewrites both end notes at once (only those); undo of the reply puts the lines back', async () => {
-  const h = await harness(); await h.view.mapWrite.hydrate();
-  const scopes = [];
-  h.plugin.rebuildDerivedData = scope => { scopes.push(scope); return h.repo.rebuildDerivedData(scope ? { roots: [], paths: scope } : undefined); };
-  const pathOf = key => h.view.map.nodes.find(n => n.id === h.ids[key]).path;
-  const link = key => `[[${pathOf(key).replace(/\.md$/, '')}]]`;
-  const lines = key => h.contents.get(pathOf(key)).split('\n').filter(line => /^- (Supports|Supported by|Related):/.test(line));
-  const untouched = h.contents.get(pathOf('root'));
-  eq((await apply(h, [addRel(h.ids.c, h.ids.b, 'supports', 'A reason')])).map(l => l.status), ['done']);
-  eq(lines('c'), [`- Supports: ${link('b')}`]); eq(lines('b'), [`- Supported by: ${link('c')}`]);
-  eq(scopes.map(scope => [...scope].sort()), [[pathOf('b'), pathOf('c')].sort()], 'one refresh, limited to the two ends');
-  assert.equal(h.contents.get(pathOf('root')), untouched, 'another note is not written');
-  assert.doesNotMatch(h.contents.get(pathOf('c')), /A reason/, 'the description is not written');
-  eq((await apply(h, [{ kind: 'remove_relation', fromId: h.ids.b, toId: h.ids.c }])).map(l => l.status), ['done']);
-  eq(lines('c'), []); eq(lines('b'), []);
-  await h.view.historyTravel.travel(false);
-  eq(lines('c'), [`- Supports: ${link('b')}`], 'undoing the removal brings the lines back');
-});
-integrationTest('chat 06: a relation the map no longer allows (duplicate pair, cycle, self) or a pair with none is skipped and writes nothing', async () => {
-  const h = await harness(); await h.view.mapWrite.hydrate();
-  await linkOnDisk(h, [{ kind: 'prerequisite', from: h.ids.a, to: h.ids.b }, { kind: 'prerequisite', from: h.ids.b, to: h.ids.c }]);
-  const before = h.contents.get(MAP);
-  const lines = await apply(h, [addRel(h.ids.b, h.ids.a, 'supports'), addRel(h.ids.c, h.ids.a, 'prerequisite'), addRel(h.ids.a, h.ids.a, 'related'), { kind: 'remove_relation', fromId: h.ids.root, toId: h.ids.a }]);
-  eq(lines.map(l => l.status), ['skipped', 'skipped', 'skipped', 'skipped']);
-  eq(lines.map(l => l.text), ['Skipped: Link “Mind” to “Body” (Supports) (the map does not allow that relation)', 'Skipped: Link “REM” to “Body” (Prerequisite) (the map does not allow that relation)', 'Skipped: Link “Body” to “Body” (Related) (the map does not allow that relation)', 'Skipped: Remove the relation between “Sleep” and “Body” (the two cards hold no relation)']);
-  assert.equal(h.contents.get(MAP), before, 'Map.md is not written');
-  assert.equal(h.view.history.canUndo, false, 'nothing to undo');
-});
 integrationTest('chat 06: a real send checks a duplicate relation against the map it sent, and counts it as skipped', async () => {
   const h = await harness(); await h.view.mapWrite.hydrate();
   await linkOnDisk(h, [{ kind: 'supports', from: h.ids.c, to: h.ids.b }]); h.view.map = await h.repo.readMap(MAP);
@@ -7387,26 +6785,6 @@ integrationTest('chat 06: a real send checks a duplicate relation against the ma
   await until(() => !h.view.chat.isBusy);
   eq(await diskRelations(h), [{ kind: 'supports', from: h.ids.c, to: h.ids.b }]);
   assert.ok(resultTexts(h).includes('1 suggested changes were invalid and were ignored.'), resultTexts(h).join(' | '));
-});
-integrationTest('chat 06: Undo takes back every relation write of one reply in one step, with the reply\'s other writes; Redo puts them back', async () => {
-  const h = await harness(); await h.view.mapWrite.hydrate();
-  await linkOnDisk(h, [{ kind: 'supports', from: h.ids.c, to: h.ids.b }]);
-  const before = JSON.stringify(await diskRelations(h));
-  await apply(h, [
-    { kind: 'add_child', parentId: h.ids.b, title: 'Dreams', summary: 's', ref: 'd' },
-    addRel('new:d', h.ids.a, 'verifies', 'why'),
-    { kind: 'remove_relation', fromId: h.ids.c, toId: h.ids.b },
-    addRel(h.ids.b, h.ids.c, 'supports'),
-    { kind: 'rename_topic', nodeId: h.ids.a, title: 'Body clock' }
-  ]);
-  const after = JSON.stringify(await diskRelations(h)); assert.notEqual(after, before);
-  assert.equal(h.view.history.undoEntry.label, 'AI chat reply');
-  await h.view.historyTravel.travel(false);
-  assert.equal(JSON.stringify(await diskRelations(h)), before, 'every relation change is taken back');
-  assert.equal((await h.note('a')).title, 'Body'); assert.equal((await h.saved()).length, 4);
-  assert.equal(h.view.history.canUndo, false, 'one step');
-  await h.view.historyTravel.travel(true);
-  assert.equal(JSON.stringify((await diskRelations(h)).map(r => [r.kind, r.description ?? ''])), JSON.stringify(JSON.parse(after).map(r => [r.kind, r.description ?? ''])), 'redo puts them back');
 });
 
 // ---- chat 07: the AI chat reorders siblings --------------------------------------------------------------------------------
@@ -7417,40 +6795,6 @@ const fiveUnderRoot = async h => {
   const id = title => h.view.map.nodes.find(n => h.view.notes.get(n.id)?.title === title).id;
   return { Body: h.ids.a, Mind: h.ids.b, Dawn: id('Dawn'), Noon: id('Noon'), Dusk: id('Dusk') };
 };
-integrationTest('chat 07: one reply reorders five siblings; the order is right, Map.md is written, and Undo takes it back in one step', async () => {
-  const h = await harness(); await h.view.mapWrite.hydrate(); const ids = await fiveUnderRoot(h);
-  eq(await kidsOf(h, h.ids.root), ['Body', 'Mind', 'Dawn', 'Noon', 'Dusk']);
-  const before = h.contents.get(MAP);
-  // The wanted order, each in front of the card that ends last (the prompt's recipe).
-  const lines = await apply(h, ['Dusk', 'Noon', 'Mind', 'Dawn'].map(title => ({ kind: 'move_topic', nodeId: ids[title], newParentId: h.ids.root, beforeId: ids.Body })));
-  eq(lines.map(l => l.status), Array(4).fill('done'), JSON.stringify(lines));
-  assert.equal(lines[0].text, 'Done: Move “Dusk” in front of “Body”');
-  eq(await kidsOf(h, h.ids.root), ['Dusk', 'Noon', 'Mind', 'Dawn', 'Body']);
-  // The cards are laid out in that order too (a right map: top to bottom).
-  const ys = (await h.saved()).filter(n => n.parentId === h.ids.root).sort((l, r) => l.y - r.y).map(n => h.view.notes.get(n.id)?.title);
-  eq(ys, ['Dusk', 'Noon', 'Mind', 'Dawn', 'Body']);
-  assert.equal(h.view.history.undoEntry.label, 'AI chat reply');
-  await h.view.historyTravel.travel(false);
-  eq(await kidsOf(h, h.ids.root), ['Body', 'Mind', 'Dawn', 'Noon', 'Dusk']);
-  assert.equal(h.contents.get(MAP), before, 'Map.md is back byte for byte');
-  assert.equal(h.view.history.canUndo, false, 'one step');
-});
-integrationTest('chat 07: beforeId also moves a card to a new parent at that place; without beforeId a move is as before', async () => {
-  const h = await harness(); await h.view.mapWrite.hydrate();
-  const lines = await apply(h, [{ kind: 'move_topic', nodeId: h.ids.c, newParentId: h.ids.root, beforeId: h.ids.b }]);
-  eq(lines.map(l => l.status), ['done']);
-  eq(await kidsOf(h, h.ids.root), ['Body', 'REM', 'Mind']);
-  const order = (await h.saved()).map(n => n.id);
-  await apply(h, [{ kind: 'move_topic', nodeId: h.ids.c, newParentId: h.ids.a }]);
-  eq((await h.saved()).map(n => n.id), order, 'a plain move keeps the map order (the old behaviour)');
-});
-integrationTest('chat 07: a card to go in front of that is not under the target parent is skipped and writes nothing', async () => {
-  const h = await harness(); await h.view.mapWrite.hydrate(); const before = h.contents.get(MAP);
-  const lines = await apply(h, [{ kind: 'move_topic', nodeId: h.ids.b, newParentId: h.ids.root, beforeId: h.ids.c }]);
-  eq(lines.map(l => l.status), ['skipped']);
-  assert.equal(lines[0].text, 'Skipped: Move “Mind” in front of “REM” (the card to go in front of is not under that parent)');
-  assert.equal(h.contents.get(MAP), before);
-});
 integrationTest('chat 07: a real send counts a beforeId under another parent as skipped, and the context lists siblings in their order', async () => {
   const h = await harness(); await h.view.mapWrite.hydrate(); const before = h.contents.get(MAP);
   h.control.reply = async request => stepApi.parseMapChat(JSON.stringify({ reply: 'ok', actions: [{ kind: 'move_topic', nodeId: h.ids.b, newParentId: h.ids.root, beforeId: h.ids.c }] }), request.context);
@@ -7477,15 +6821,6 @@ integrationTest('chat 07 / B2: after a plain move (moveTopic) the moved card is 
   const outline = await sentOutline(h);
   eq(outline.filter(n => n.parentId === h.ids.root).map(n => n.id), screen);
 });
-integrationTest('chat 07 / B2: "move Mind to the front" after a drag gives the screen order the user expects (Mind first), not the array order', async () => {
-  const h = await harness(); await h.view.mapWrite.hydrate(); const ids = await fiveUnderRoot(h);
-  await dragTo(h, ids.Dusk, Math.min(...h.view.map.nodes.map(n => n.y)) - 200);
-  // On screen Dusk is first, so "to the front" is in front of Dusk.
-  const lines = await apply(h, [{ kind: 'move_topic', nodeId: ids.Mind, newParentId: h.ids.root, beforeId: ids.Dusk }]);
-  eq(lines.map(l => l.status), ['done'], JSON.stringify(lines));
-  const ys = (await h.saved()).filter(n => n.parentId === h.ids.root).sort((l, r) => l.y - r.y).map(n => h.view.notes.get(n.id)?.title);
-  eq(ys, ['Mind', 'Dusk', 'Body', 'Dawn', 'Noon'], 'screen order: Mind in front of Dusk, the rest as they were seen');
-});
 integrationTest('chat 07: in a timeline map a first-level topic is reordered along the axis, and Undo takes it back', async () => {
   const h = await harness(); await h.view.mapWrite.hydrate(); const ids = await fiveUnderRoot(h);
   await h.plugin.mutate(() => h.view.mapWrite.mapChange(map => { map.layout = { direction: 'timeline' }; h.view.mapLayout.arrangeAll(map); }, false));
@@ -7498,75 +6833,8 @@ integrationTest('chat 07: in a timeline map a first-level topic is reordered alo
   assert.equal(h.contents.get(MAP), before);
 });
 
-integrationTest('persona 23: one reorder_topics action sorts the five siblings, Map.md and the layout follow, and Undo takes it back in one step', async () => {
-  const h = await harness(); await h.view.mapWrite.hydrate(); const ids = await fiveUnderRoot(h);
-  const before = h.contents.get(MAP);
-  const order = ['Dusk', 'Noon', 'Mind', 'Dawn', 'Body'];
-  const lines = await apply(h, [{ kind: 'reorder_topics', parentId: h.ids.root, nodeIds: order.map(title => ids[title]) }]);
-  eq(lines.map(l => l.status), ['done'], JSON.stringify(lines));
-  assert.equal(lines[0].text, 'Done: Put 5 cards under “Sleep” in a new order');
-  eq(await kidsOf(h, h.ids.root), order);
-  const ys = (await h.saved()).filter(n => n.parentId === h.ids.root).sort((l, r) => l.y - r.y).map(n => h.view.notes.get(n.id)?.title);
-  eq(ys, order);
-  await h.view.historyTravel.travel(false);
-  eq(await kidsOf(h, h.ids.root), ['Body', 'Mind', 'Dawn', 'Noon', 'Dusk']);
-  assert.equal(h.contents.get(MAP), before, 'Map.md is back byte for byte');
-  assert.equal(h.view.history.canUndo, false, 'one step');
-});
-integrationTest('persona 23: reorder_topics of some siblings keeps the others in their places, and a card that moved away since is skipped without a write', async () => {
-  const h = await harness(); await h.view.mapWrite.hydrate(); const ids = await fiveUnderRoot(h);
-  eq((await apply(h, [{ kind: 'reorder_topics', parentId: h.ids.root, nodeIds: [ids.Noon, ids.Body] }])).map(l => l.status), ['done']);
-  eq(await kidsOf(h, h.ids.root), ['Noon', 'Mind', 'Dawn', 'Body', 'Dusk']);
-  await apply(h, [{ kind: 'move_topic', nodeId: ids.Dusk, newParentId: h.ids.a }]);
-  const before = h.contents.get(MAP);
-  const lines = await apply(h, [{ kind: 'reorder_topics', parentId: h.ids.root, nodeIds: [ids.Dusk, ids.Mind] }]);
-  eq(lines.map(l => l.status), ['skipped'], JSON.stringify(lines));
-  assert.equal(h.contents.get(MAP), before);
-});
-
 // ---- chat 08: the AI chat sets the appearance ------------------------------------------------------------------------------
 const lookAct = (nodeIds, fields = {}) => ({ kind: 'set_appearance', nodeIds, ...fields });
-const looksOf = async (h, key) => { const note = await h.note(key); return { color: note.color ?? null, markers: note.markers ?? [], style: note.style ?? [] }; };
-integrationTest('chat 08: set_appearance sets colour, markers and styles on every card it names, with the panel\'s writes; the note text stays', async () => {
-  const h = await harness(); await h.view.mapWrite.hydrate();
-  const before = { a: h.contents.get(h.node('a').path), b: h.contents.get(h.node('b').path) };
-  // P1.10b: a removed marker id the model still sends is dropped without an error; the status marker is set.
-  const lines = await apply(h, [lookAct([h.ids.a, h.ids.b], { color: 'red', markers: ['flag-red', 'star', 'priority-2'], formats: ['bold', 'text-large'] })]);
-  eq(lines.map(l => l.status), ['done']); assert.equal(lines[0].text, 'Done: Set the appearance of 2 cards');
-  for (const key of ['a', 'b']) {
-    eq(await looksOf(h, key), { color: 'red', markers: ['star'], style: ['bold', 'text-large'] });
-    assert.doesNotMatch(h.contents.get(h.node(key).path), /flag-red|priority-2/, 'a removed id is not written');
-    assert.equal(body(h.contents.get(h.node(key).path)), body(before[key]), 'the note body is not rewritten');
-  }
-  eq(await looksOf(h, 'c'), { color: null, markers: [], style: [] }, 'other cards are untouched');
-});
-integrationTest('chat 08 / L1: set_appearance counts the cards it could not touch (gone, or no note) as skipped in its line, while the others are set', async () => {
-  const h = await harness(); await h.view.mapWrite.hydrate();
-  h.view.notes.delete(h.ids.c);
-  const lines = await apply(h, [lookAct([h.ids.a, h.ids.c, 'no-such-card'], { color: 'red' })]);
-  eq(lines.map(l => l.status), ['done']); assert.match(lines[0].text, /^Done: Set the appearance of 3 cards/);
-  assert.match(lines[0].text, /2 cards skipped/, lines[0].text);
-  eq((await looksOf(h, 'a')).color, 'red');
-  const clean = await apply(h, [lookAct([h.ids.b], { color: 'red' })]);
-  assert.doesNotMatch(clean[0].text, /skipped/, 'no filtered card, nothing to count');
-});
-integrationTest('chat 08: the text size keeps one choice, as in the panel (P1.10b: the single-choice marker groups are gone)', async () => {
-  const h = await harness();
-  const path = h.node('a').path;
-  await h.repo.writeTopicStyle(path, { set: ['text-small'] }); await h.view.mapWrite.hydrate();
-  await apply(h, [lookAct([h.ids.a], { formats: ['text-large'] })]);
-  eq(await looksOf(h, 'a'), { color: null, markers: [], style: ['text-large'] });
-});
-integrationTest('chat 08: set_appearance clears a colour, every marker and every style; unknown frontmatter values stay', async () => {
-  const h = await harness(); const path = h.node('a').path;
-  await h.repo.writeTopicColor(path, 'blue'); await h.repo.writeTopicMarkers(path, 'star'); await h.repo.writeTopicStyle(path, { set: ['bold', 'border-thick'] });
-  await h.app.vault.process(h.app.vault.getAbstractFileByPath(path), text => text.replace('topic-style:\n', 'topic-style:\n  - "glow"\n'));
-  await h.view.mapWrite.hydrate();
-  await apply(h, [lookAct([h.ids.a], { color: 'none', removeMarkers: ['all'], removeFormats: ['all'] })]);
-  eq(await looksOf(h, 'a'), { color: null, markers: [], style: [] });
-  const text = h.contents.get(path);
-  assert.equal(/topic-color|topic-markers/.test(text), false, 'emptied keys are removed'); assert.match(text, /"glow"/, 'an unknown style value is kept');
-});
 integrationTest('chat 08: a card that already looks like that is not written, and the reply has nothing to undo', async () => {
   const h = await harness(); await h.repo.writeTopicColor(h.node('a').path, 'red'); await h.view.mapWrite.hydrate(); const before = h.contents.get(h.node('a').path);
   eq((await apply(h, [lookAct([h.ids.a], { color: 'red' })])).map(l => l.status), ['done']);
@@ -7586,23 +6854,6 @@ integrationTest('chat 08: a real send carries each card\'s appearance (default l
   assert.equal(['color', 'markers', 'formats'].some(key => key in card(h.ids.b)), false);
   assert.equal(h.contents.get(h.node('b').path), before);
   assert.ok(resultTexts(h).includes('1 suggested changes were invalid and were ignored.'), resultTexts(h).join(' | '));
-});
-integrationTest('chat 08: Undo takes back every appearance change of one reply in one step, with its other writes; Redo puts them back', async () => {
-  const h = await harness(); await h.repo.writeTopicMarkers(h.node('b').path, 'priority-1'); await h.view.mapWrite.hydrate();
-  const state = async () => JSON.stringify([await Promise.all(['a', 'b', 'c'].map(key => looksOf(h, key))), (await h.note('c')).title]);
-  const before = await state();
-  await apply(h, [
-    lookAct([h.ids.a, h.ids.c], { color: 'purple', markers: ['star'], formats: ['line-thick'] }),
-    lookAct([h.ids.b], { markers: ['priority-5'], removeFormats: ['all'] }),
-    { kind: 'rename_topic', nodeId: h.ids.c, title: 'Dream sleep' }
-  ]);
-  const after = await state(); assert.notEqual(after, before);
-  assert.equal(h.view.history.undoEntry.label, 'AI chat reply');
-  await h.view.historyTravel.travel(false);
-  assert.equal(await state(), before, 'every change is taken back');
-  assert.equal(h.view.history.canUndo, false, 'one step');
-  await h.view.historyTravel.travel(true);
-  assert.equal(await state(), after);
 });
 
 test('hypothesis-leaning: edit_md_file cannot add, change or remove hypothesis-leaning, bare or quoted; quote style alone is not a change', () => {
@@ -7643,24 +6894,6 @@ integrationTest('hypothesis-leaning: S15 a send on an ordinary map tells the mod
   const node = JSON.parse(h.control.requests[0].context.json).outline.find(n => n.id === h.ids.a);
   assert.equal(node.leaning, 'refuted'); assert.equal(node.strength, 'medium');
 });
-integrationTest('hypothesis-leaning: S18 set_topic_kind to hypothesis starts undecided and none without writing the keys; leaning and strength are written when given', async () => {
-  const h = await harness();
-  await apply(h, [setKind([h.ids.a], {})]);
-  const bare = h.contents.get(h.node('a').path);
-  assert.doesNotMatch(bare, /hypothesis-leaning|hypothesis-strength/, 'nothing is backfilled');
-  const a = await h.note('a'); assert.equal(a.hypothesisLeaning, 'undecided'); assert.equal(a.hypothesisStrength, 'none');
-  await apply(h, [setKind([h.ids.b], { leaning: 'supported', strength: 'medium' }), setKind([h.ids.c], { leaning: 'refuted' })]);
-  const b = await h.note('b'); assert.equal(b.hypothesisLeaning, 'supported'); assert.equal(b.hypothesisStrength, 'medium');
-  const c = await h.note('c'); assert.equal(c.hypothesisLeaning, 'refuted'); assert.equal(c.hypothesisStrength, 'weak', 'a leaning lifts a missing strength to weak');
-});
-integrationTest('hypothesis-leaning: S18 strength none next to a leaning is written as weak; an empty leaning or strength keeps the value', async () => {
-  const h = await harness(); await hypNote(h, 'a', { leaning: 'supported', strength: 'strong' }); await hypNote(h, 'b');
-  const lines = await apply(h, [setKind([h.ids.a], { leaning: '', strength: '' }), setKind([h.ids.b], { leaning: 'supported', strength: 'none' })]);
-  eq(lines.map(l => l.status), ['done', 'done']);
-  const a = await h.note('a'); assert.equal(a.hypothesisLeaning, 'supported'); assert.equal(a.hypothesisStrength, 'strong', 'empty keeps');
-  const b = await h.note('b'); assert.equal(b.hypothesisLeaning, 'supported'); assert.equal(b.hypothesisStrength, 'weak');
-  assert.match(h.contents.get(h.node('b').path), /hypothesis-strength: "?weak/);
-});
 integrationTest('hypothesis-leaning: S18 a value equal to the effective one rewrites nothing and opens no undo step; a non-hypothesis ignores the leaning', async () => {
   const h = await harness(); await hypNote(h, 'a', { leaning: 'supported', strength: 'weak' });
   const before = h.contents.get(h.node('a').path), c = h.contents.get(h.node('c').path);
@@ -7679,53 +6912,12 @@ integrationTest('hypothesis-leaning: S18 a stored none under a supported leaning
   await apply(h, [setKind([h.ids.a], { strength: 'weak' })]);
   assert.equal(h.contents.get(h.node('a').path), before);
 });
-integrationTest('hypothesis-leaning: S18 a reply that sets leaning on several cards is one undo step, and undo and redo restore the notes', async () => {
-  const h = await harness(); await hypNote(h, 'a'); await hypNote(h, 'b');
-  const before = [h.contents.get(h.node('a').path), h.contents.get(h.node('b').path)];
-  await apply(h, [setKind([h.ids.a, h.ids.b], { leaning: 'refuted', strength: 'strong' })]);
-  const after = [h.contents.get(h.node('a').path), h.contents.get(h.node('b').path)];
-  assert.notDeepEqual(after, before); assert.equal(h.view.history.undoEntry.label, 'AI chat reply');
-  await h.view.historyTravel.travel(false);
-  assert.deepEqual([h.contents.get(h.node('a').path), h.contents.get(h.node('b').path)], before, 'undo restores');
-  await h.view.historyTravel.travel(true);
-  assert.deepEqual([h.contents.get(h.node('a').path), h.contents.get(h.node('b').path)], after, 'redo restores');
-});
-integrationTest('hypothesis-leaning: S18 the write changes only frontmatter; title, body, parent and relations stay', async () => {
-  const h = await harness(); h.view.map.topicRelations = [{ kind: 'supports', from: h.ids.b, to: h.ids.a }];
-  const before = h.contents.get(h.node('a').path), parents = JSON.stringify((await h.saved()).map(n => [n.id, n.parentId]));
-  await apply(h, [setKind([h.ids.a], { leaning: 'supported', strength: 'strong' })]);
-  assert.equal(body(h.contents.get(h.node('a').path)), body(before));
-  assert.equal(JSON.stringify((await h.saved()).map(n => [n.id, n.parentId])), parents);
-  eq(h.view.map.topicRelations, [{ kind: 'supports', from: h.ids.b, to: h.ids.a }]);
-});
-integrationTest('hypothesis-leaning: S19 add_child writes topicKind, leaning and strength at creation (a none strength under a leaning is weak)', async () => {
-  const h = await harness();
-  await apply(h, [
-    { kind: 'add_child', parentId: h.ids.a, title: 'Claim', summary: 's', topicKind: 'hypothesis', leaning: 'supported', strength: 'medium' },
-    { kind: 'add_child', parentId: h.ids.a, title: 'Claim2', summary: 's', topicKind: 'hypothesis', leaning: 'refuted', strength: 'none' },
-    { kind: 'add_child', parentId: h.ids.a, title: 'Claim3', summary: 's', topicKind: 'hypothesis' }
-  ]);
-  const read = async title => h.repo.readNote(h.view.map.nodes.find(n => h.view.notes.get(n.id)?.title === title).path);
-  const one = await read('Claim'); assert.equal(one.hypothesisLeaning, 'supported'); assert.equal(one.hypothesisStrength, 'medium');
-  const two = await read('Claim2'); assert.equal(two.hypothesisLeaning, 'refuted'); assert.equal(two.hypothesisStrength, 'weak');
-  const three = await read('Claim3'); assert.equal(three.hypothesisLeaning, 'undecided'); assert.equal(three.hypothesisStrength, 'none');
-});
 integrationTest('hypothesis-leaning: S20 set_topic_kind with a leaning skips a card being merged, and writes nothing', async () => {
   const h = await harness(); await hypNote(h, 'a');
   h.view.mergeFlow.mergeDrafts.tasks.set(h.view.path, { mapPath: h.view.path, sources: [{ id: h.ids.a, path: h.node('a').path }], controller: new AbortController(), state: 'running' });
   const before = h.contents.get(h.node('a').path);
   const lines = await apply(h, [setKind([h.ids.a], { leaning: 'refuted' })]);
   eq(lines.map(l => l.status), ['skipped']); assert.equal(h.contents.get(h.node('a').path), before);
-});
-integrationTest('hypothesis-leaning: S25 the result row names the leaning and strength the action gives, and only those', async () => {
-  const h = await harness();
-  const lines = await apply(h, [setKind([h.ids.a], { leaning: 'supported', strength: 'weak' }), setKind([h.ids.b], { leaning: 'refuted' }), setKind([h.ids.c], { strength: 'strong' }), setKind([h.ids.root], {})]);
-  eq(lines.map(l => l.text), [
-    'Done: Set the type of “Body” to Hypothesis (Supported · Weak)',
-    'Done: Set the type of “Mind” to Hypothesis (Refuted)',
-    'Done: Set the type of “REM” to Hypothesis (Strong)',
-    'Done: Set the type of “Sleep” to Hypothesis'
-  ], JSON.stringify(lines.map(l => l.text)));
 });
 
 // ---- persona 12: the layout follows a reply that changes card sizes or moves a card away --------------------------------
@@ -8305,7 +7497,7 @@ integrationTest('map chat records: A1 records off writes nothing', async () => {
   await sendOne(h, 'again', 'after the switch');
   await h.view.onClose(); await tick();
   eq(allRecordFiles(h), [], 'no record file or folder'); assert.equal([...h.files.keys()].some(p => p.includes('Chats/records')), false);
-  eq(h.control.writers, [], 'no writer was made or registered'); assert.equal(h.view.chatLog.session?.writer ?? null, null);
+  eq(h.control.writers, [], 'no writer was made or registered'); assert.equal(h.view.chatTurns.records.session?.writer ?? null, null);
   assert.equal(unsavedNotice(h).length, 1, 'closing still says the chat is not kept');
   const f = await harness(); await f.view.mapWrite.hydrate(); const c = f.open(); assert.equal(find(c.headEl, i => i.tag === 'button' && hasClass(i, 'vam-map-chat-new')), undefined, 'no New conversation button');
 });
@@ -8437,7 +7629,7 @@ integrationTest('map chat records: A7 a restored plan and choice do nothing, and
     rec('images', { turn: 1, at: REC_AT, state: 'ready', items: [{ title: 'Pic', sourceUrl: 'https://example.com/1' }], inserted: [] })
   ]);
   const chat = h.open(); await until(() => chat.hasMessages);
-  const calls = []; h.view.chatTurns.conversation.applyChatPlan = async () => { calls.push('apply'); }; h.view.chatImageFinder.place = async () => { calls.push('insert'); return { ok: true }; };
+  const calls = []; h.view.chatTurns.conversation.applyChatPlan = async () => { calls.push('apply'); }; h.view.chatTurns.imageFinder.place = async () => { calls.push('insert'); return { ok: true }; };
   const send = h.view.chatTurns.control.sendMapChat; h.view.chatTurns.control.sendMapChat = async (...args) => { calls.push('send'); return send(...args); };
   const controls = findAll(chat.logEl, i => i.tag === 'button' && (hasClass(i, 'is-stale') || i.attrs['aria-disabled'] === 'true'));
   assert.ok(controls.length >= 2, 'the plan buttons are there but inert'); assert.equal(findAll(chat.logEl, i => i.tag === 'button' && /images/.test(i.cls)).length, 0, 'the restored picture block has no button'); assert.equal(findAll(chat.logEl, i => hasClass(i, 'vam-map-chat-images-item')).length, 1, 'but it is listed');
@@ -8473,12 +7665,12 @@ integrationTest('map chat records: A8 unmanaged start is written only into the c
   h.view.path = 'Elsewhere/Map.md';
   h.control.reply = async () => ({ reply: 'I will create a map.', actions: [{ kind: 'create_map', title: 'Fresh start' }, addRoot('r', 'Fresh')], rejected: [] });
   h.type('start from nothing'); await h.view.chatTurns.control.sendMapChat(); await recordIdle(h);
-  eq(allRecordFiles(h), [], 'nothing written while there is no map to hold it'); assert.equal(h.view.chatLog.session.writer.unsaved, true);
+  eq(allRecordFiles(h), [], 'nothing written while there is no map to hold it'); assert.equal(h.view.chatTurns.records.session.writer.unsaved, true);
   planButton(h, 'apply').click(); await until(() => !h.view.chatTurns.conversation.applying && chat.pendingPlan() === null && chat.transcript().at(-1).lines.length > 0); await recordIdle(h);
   const root = h.repo.topicRoot(h.view.path); eq(recordFiles(h, root).length, 1); eq(allRecordFiles(h).length, 1);
   assert.equal([...h.files.keys()].some(p => p.startsWith('Elsewhere')), false, 'the old place has nothing');
   const kinds = lineKinds(recordLines(h, recordFiles(h, root)[0])); assert.deepEqual(kinds.slice(0, 3), ['conversation', 'turn_start', 'end:plan']);
-  assert.equal(h.view.chatLog.session.writer.unsaved, false);
+  assert.equal(h.view.chatTurns.records.session.writer.unsaved, false);
 });
 
 integrationTest('map chat records: A9 manual switch with records on: clears, then switching back restores', async () => {
@@ -8561,7 +7753,7 @@ integrationTest('map chat records: A12 delete map keeps records; undo delete res
   assert.equal(h.contents.get(file), text, 'the record is not touched'); assert.equal(h.files.has(MAP), false, 'only the map file went to the trash');
   await h.view.historyTravel.travel(false); await until(() => h.view.map);
   assert.equal(h.files.has(MAP), true); assert.equal(h.contents.get(file), text);
-  chat.reset(); h.view.mapSwitch.mapId = ''; h.repaint(); await until(() => chat.hasMessages);
+  chat.reset(); h.view.chatTurns.mapSwitch.mapId = ''; h.repaint(); await until(() => chat.hasMessages);
   eq(chat.transcript().map(m => m.text), ['keep me', 'kept'], 'the conversation is back after the map is');
 });
 
@@ -8573,18 +7765,18 @@ integrationTest('map chat records: A13 append failure keeps chat working, shows 
   await sendOne(h, 'two', 'second answer');
   assert.equal(chat.transcript().at(-1).text, 'second answer');
   eq(h.notices.filter(m => /could not be saved|not saved|record/i.test(m) && !/not kept/.test(m)).length, 1, `one notice only: ${JSON.stringify(h.notices)}`);
-  assert.equal(h.view.chatLog.session.writer.failed, true);
+  assert.equal(h.view.chatTurns.records.session.writer.failed, true);
   await h.view.onClose(); assert.equal(unsavedNotice(h).length, 1, 'closing warns again');
 });
 
 integrationTest('map chat records: A14 records on: closing the view shows no unsaved notice', async () => {
   const h = await harness({ records: true }); await h.view.mapWrite.hydrate(); h.open();
-  await sendOne(h, 'one', 'saved'); assert.equal(h.view.chatLog.session.writer.landed, true);
+  await sendOne(h, 'one', 'saved'); assert.equal(h.view.chatTurns.records.session.writer.landed, true);
   await h.view.onClose(); eq(unsavedNotice(h), []);
   eq(h.control.writers.length, 0);
   // a map outside the managed folders holds nothing: the old warning stays
   const u = await harness({ records: true }); await u.view.mapWrite.hydrate(); u.open(); u.view.path = 'Elsewhere/Map.md';
-  await sendOne(u, 'one', 'not saved'); assert.equal(u.view.chatLog.session.writer.landed, false);
+  await sendOne(u, 'one', 'not saved'); assert.equal(u.view.chatTurns.records.session.writer.landed, false);
   await u.view.onClose(); assert.equal(unsavedNotice(u).length, 1);
 });
 
@@ -9105,7 +8297,7 @@ integrationTest('P3 A4: Stop during a round and Stop while waiting both end the 
   w.view.chatTurns.conversation.stopMapChat(); await chainEnded(wspy); eq(wspy.reasons(), ['stopped']); assert.equal(runs[0].signal.aborted, true, 'the research that was not started yet is told to stop'); eq(stops, [`multi-research:${MAP}`]);
   settleRun(runs[0]); await tick(); await tick(); assert.equal(w.control.requests.length, 1); eq(wspy.reasons(), ['stopped'], 'the late outcome changes nothing');
   const x = await harness(); await x.view.mapWrite.hydrate(); const xchat = x.open(); const xspy = chainSpy(xchat); let expandSignal = null;
-  x.view.chatExpander.chatExpand = (parent, _d, signal) => { expandSignal = signal; return new Promise(resolve => signal.addEventListener('abort', () => resolve({ status: 'stopped' }), { once: true })); };
+  x.view.chatTurns.expander.chatExpand = (parent, _d, signal) => { expandSignal = signal; return new Promise(resolve => signal.addEventListener('abort', () => resolve({ status: 'stopped' }), { once: true })); };
   chainReplies(x, say('Expanding.', [{ kind: 'run_map_action', action: 'expand', nodeIds: [x.ids.a], title: '', goal: '', direction: '', mode: '', images: false }], 'More'));
   x.type('expand'); await x.view.chatTurns.control.sendMapChat(); await until(() => expandSignal); x.view.chatTurns.conversation.stopMapChat(); await chainEnded(xspy); eq(xspy.reasons(), ['stopped']); assert.equal(expandSignal.aborted, true, 'Stop reaches the expansion the chain started');
 });
@@ -9249,19 +8441,19 @@ integrationTest('P3 expand: a chat expansion that fails (including note_too_long
   const h = await harness(); await h.view.mapWrite.hydrate(); const chat = h.open(); const spy = chainSpy(chat);
   await h.repo.updateNote(h.node('a').path, { detail: 'The note of Body.' }); await h.view.mapWrite.hydrate();
   const expandAct = key => ({ kind: 'run_map_action', action: 'expand', nodeIds: [h.ids[key]], title: '', goal: '', direction: '', mode: '', images: false });
-  h.view.chatExpander.chatExpand = async () => ({ status: 'failed', reason: 'The topic and preset are too long to send; shorten them.' });
+  h.view.chatTurns.expander.chatExpand = async () => ({ status: 'failed', reason: 'The topic and preset are too long to send; shorten them.' });
   chainReplies(h, say('Expanding.', [expandAct('a')], 'Then the rest'));
   h.type('expand body'); await h.view.chatTurns.control.sendMapChat(); await chainEnded(spy); eq(spy.reasons(), ['no_progress']);
   const lines = chat.transcript().at(-1).lines.filter(l => l.text !== NOT_UNDOABLE); eq(lines.map(l => l.status), ['failed']); assert.match(lines[0].text, /Failed: .*Body.*too long/); // R3: with no expansion left the failure takes the place of the start line (P6 F1), so there is no basis either
   assert.equal(lines[0].basis, undefined);
   const ok = await harness(); await ok.view.mapWrite.hydrate(); const ochat = ok.open(); const ospy = chainSpy(ochat);
-  ok.view.chatExpander.chatExpand = async () => ({ status: 'succeeded' }); chainReplies(ok, say('Expanding.', [{ kind: 'run_map_action', action: 'expand', nodeIds: [ok.ids.c], title: '', goal: '', direction: '', mode: '', images: false }], 'Then more'), say('Done.', [], ''));
+  ok.view.chatTurns.expander.chatExpand = async () => ({ status: 'succeeded' }); chainReplies(ok, say('Expanding.', [{ kind: 'run_map_action', action: 'expand', nodeIds: [ok.ids.c], title: '', goal: '', direction: '', mode: '', images: false }], 'Then more'), say('Done.', [], ''));
   ok.type('expand rem'); await ok.view.chatTurns.control.sendMapChat(); await until(() => ok.control.requests.length === 2 && ok.view.chatTurns.chain.current === null); eq(ospy.rounds(), [2]); eq(ochat.transcript()[1].lines[0].basis, { kind: 'outline_only', alsoRead: [], existingChildren: 0 });
   const t = await harness(); await t.view.mapWrite.hydrate(); t.open(); const { OutlineGenerateError } = load('core/steps/outline-generate/step.ts', { obsidian }); await t.repo.updateNote(t.node('a').path, { detail: 'x' });
   t.view.outlineAi.quickOutline = () => ({ generate: async () => { throw new OutlineGenerateError('note_too_long', 'too long to send'); }, create: async () => { throw new Error('not reached'); } });
-  const result = await t.view.chatExpander.chatExpand(t.node('a'), ''); eq(result, { status: 'failed', reason: 'too long to send' });
+  const result = await t.view.chatTurns.expander.chatExpand(t.node('a'), ''); eq(result, { status: 'failed', reason: 'too long to send' });
   t.view.outlineAi.quickOutline = () => ({ generate: async (_r, signal) => { await new Promise(resolve => signal.addEventListener('abort', resolve, { once: true })); return []; }, create: async () => {} });
-  const stopper = new AbortController(); const running = t.view.chatExpander.chatExpand(t.node('a'), '', stopper.signal); await tick(); t.plugin.activeTasks.get(t.node('a').path).abort(); eq(await running, { status: 'stopped' });
+  const stopper = new AbortController(); const running = t.view.chatTurns.expander.chatExpand(t.node('a'), '', stopper.signal); await tick(); t.plugin.activeTasks.get(t.node('a').path).abort(); eq(await running, { status: 'stopped' });
 });
 integrationTest('P3 records: an automatic round is written with auto and its round, lines keep their basis, an unfinished chain writes its end as an event, and reopening restores only finished turns and no chain', async () => {
   const h = await harness({ records: true }); await h.view.mapWrite.hydrate(); const { chat, runs } = await researchChain(h, { remaining: 'Add the subtopics' });
@@ -9762,7 +8954,7 @@ integrationTest('R3 M2: retrying an old failed automatic round while another cha
 integrationTest('R3 M3: an expansion that fails after the reply is saved in the record too: restoring the conversation shows the same lines as the screen', async () => {
   const h = await harness({ records: true }); await h.view.mapWrite.hydrate(); const chat = h.open();
   await h.repo.updateNote(h.node('a').path, { detail: 'The note of Body.' }); await h.view.mapWrite.hydrate();
-  h.view.chatExpander.chatExpand = async parent => parent.id === h.ids.a ? { status: 'failed', reason: 'The topic and preset are too long to send; shorten them.' } : { status: 'succeeded' };
+  h.view.chatTurns.expander.chatExpand = async parent => parent.id === h.ids.a ? { status: 'failed', reason: 'The topic and preset are too long to send; shorten them.' } : { status: 'succeeded' };
   const expandAct = key => ({ kind: 'run_map_action', action: 'expand', nodeIds: [h.ids[key]], title: '', goal: '', direction: '', mode: '', images: false });
   chainReplies(h, say('Expanding.', [expandAct('a')], ''));
   h.type('expand body'); await h.view.chatTurns.control.sendMapChat(); await until(() => chat.transcript().at(-1).lines.some(l => l.status === 'failed')); await recordIdle(h);
@@ -9819,7 +9011,7 @@ integrationTest('R4 B1: no successful research in the conversation: a first-roun
 integrationTest('R4 M1: the expansion fails while a later action of the reply is still starting: screen, turn_end and restore show the failure once, no lines record before turn_end', async () => {
   const h = await harness({ records: true }); await h.view.mapWrite.hydrate(); const chat = h.open();
   await h.repo.updateNote(h.node('a').path, { detail: 'N' }); await h.view.mapWrite.hydrate();
-  h.view.chatExpander.chatExpand = async () => ({ status: 'failed', reason: 'too long' });
+  h.view.chatTurns.expander.chatExpand = async () => ({ status: 'failed', reason: 'too long' });
   h.view.multiResearch.startMultiResearch = openBatch;
   const act = { kind: 'run_map_action', action: 'expand', nodeIds: [h.ids.a], title: '', goal: '', direction: '', mode: '', images: false };
   chainReplies(h, say('Expanding.', [addRoot('n1', 'N1'), act, researchAct({ nodeIds: [h.ids.c] })], ''));
@@ -9923,7 +9115,7 @@ integrationTest('R5: research that failed or was stopped still starts the conver
 integrationTest('R5 M-1: an expansion fails while an applied plan is still being applied: the screen, the record and the restored conversation show the same lines', async () => {
   const h = await harness({ records: true }); await h.view.mapWrite.hydrate(); const chat = h.open();
   await h.repo.updateNote(h.node('a').path, { detail: 'N' }); await h.view.mapWrite.hydrate();
-  h.view.chatExpander.chatExpand = async () => ({ status: 'failed', reason: 'too long' });
+  h.view.chatTurns.expander.chatExpand = async () => ({ status: 'failed', reason: 'too long' });
   h.view.multiResearch.startMultiResearch = openBatch;
   const act = { kind: 'run_map_action', action: 'expand', nodeIds: [h.ids.a], title: '', goal: '', direction: '', mode: '', images: false };
   chainReplies(h, say('Expanding.', [{ kind: 'rename_topic', nodeId: h.ids.c, title: 'X' }, ...Array.from({ length: 17 }, (_, i) => addRoot('n' + i, 'N' + i)), act, researchAct({ nodeIds: [h.ids.c] })], ''));
@@ -10042,13 +9234,13 @@ integrationTest('R8 F2e: the real settings flow (switch off, delete all records,
   const { turnMapChatRecordsOff } = load('ui/modals/map-chat-records-off-modal.ts', { obsidian });
   const h = await harness({ records: true }); await h.view.mapWrite.hydrate(); h.open();
   const started = await researchChain(h, { remaining: '' }); await until(() => !started.chat.isBusy); await r5Wait(); await recordIdle(h);
-  const writer = h.view.chatLog.session.writer; assert.equal(r8Marks(h), 1);
+  const writer = h.view.chatTurns.records.session.writer; assert.equal(r8Marks(h), 1);
   h.view.plugin.settings.mapChatRecords = false;
   const app = { vault: Object.assign(Object.create(h.app.vault), { getFiles: () => [...h.files.values()].filter(f => f instanceof obsidian.TFile) }), fileManager: { trashFile: async file => { h.files.delete(file.path); h.contents.delete(file.path); } } };
   const res = await turnMapChatRecordsOff({ app, writers: h.plugin.mapChatRecordWriters, ask: async () => true }); assert.equal(res.deleted > 0, true, 'the files were deleted');
   assert.equal(allRecordFiles(h).filter(p => p.endsWith('.jsonl')).length, 0);
   await h.plugin.setMapChatRecords(true);
-  assert.equal(h.view.chatLog.session.writer, writer, 'the same writer and conversation carry on (nothing swaps them)');
+  assert.equal(h.view.chatTurns.records.session.writer, writer, 'the same writer and conversation carry on (nothing swaps them)');
   await r8Send(h, 'after'); assert.equal(r8Marks(h), 1);
   await r8Ask(recordLines(h, recordFiles(h)[0]), 'settings flow');
 });
@@ -10059,7 +9251,7 @@ integrationTest('R7 F1: the first turn stopped with a chain_end: nothing is push
     rec('turn_start', { turn: 1, at, message: 'first' }), rec('turn_end', { turn: 1, at, status: 'stopped', raw: null, reply: 'half', lines: [], modelLabel: '' }),
     rec('event', { turn: 1, at, kind: 'chain_end', reason: 'stopped', round: 2, remaining: 'More' })];
   const h = await harness({ records: true }); await h.view.mapWrite.hydrate(); await seedRecord(h, seed, REC_ID); const chat = h.open();
-  await until(() => h.view.chatLog.session?.writer?.conversationId === REC_ID); await tick(); await tick();
+  await until(() => h.view.chatTurns.records.session?.writer?.conversationId === REC_ID); await tick(); await tick();
   eq(chat.transcript().map(m => m.role), [], 'no lone message');
   await sendOne(h, 'one', 'First answer'); await sendOne(h, 'two', 'Second answer');
   eq(JSON.parse(h.control.requests[1].context.json).earlierTurns, [{ role: 'user', text: 'one' }, { role: 'assistant', text: 'First answer' }]);
@@ -10073,7 +9265,7 @@ integrationTest('R7 F1: the first turn stopped with a chain_end: nothing is push
 integrationTest('R6 B-2: an expansion fails after the plan was applied: the restored lines are the screen (the result once, no old start line), and the plan card has no Apply / Cancel', async () => {
   const h = await harness({ records: true }); await h.view.mapWrite.hydrate(); const chat = h.open();
   await h.repo.updateNote(h.node('a').path, { detail: 'N' }); await h.view.mapWrite.hydrate();
-  const gate = deferred(); h.view.chatExpander.chatExpand = async () => { await gate.promise; return { status: 'failed', reason: 'too long' }; };
+  const gate = deferred(); h.view.chatTurns.expander.chatExpand = async () => { await gate.promise; return { status: 'failed', reason: 'too long' }; };
   const act = { kind: 'run_map_action', action: 'expand', nodeIds: [h.ids.a], title: '', goal: '', direction: '', mode: '', images: false };
   chainReplies(h, say('Expanding.', [...Array.from({ length: 16 }, (_, i) => addRoot('n' + i, 'N' + i)), act], ''));
   h.type('expand'); await h.view.chatTurns.control.sendMapChat(); await r5Wait(); assert.ok(chat.pendingPlan(), 'plan');
@@ -10137,8 +9329,8 @@ integrationTest('R2-B1 find_images: an automatic round (a real chain, no researc
   assert.doesNotMatch(h.control.searches[0].query, /web text/);
 });
 integrationTest('counterexample 9 find_images: a card that already has a cover gets the picture in its note only: no download, no cover write', async () => {
-  const { h } = await imageHarness(); h.control.search = perQuery; h.view.chatImages.hasNoCover = () => false;
-  let fetched = 0; h.view.chatImages.fetchImage = async () => { fetched++; return pngBytes(); };
+  const { h } = await imageHarness(); h.control.search = perQuery; h.view.chatTurns.images.hasNoCover = () => false;
+  let fetched = 0; h.view.chatTurns.images.fetchImage = async () => { fetched++; return pngBytes(); };
   const file = noteFile(h, 'a');
   await apply(h, [findAct(h, 'a')]); await waitImages(h);
   assert.match((await h.note('a')).detail, /!\[Pic /, 'the picture is in the note');
@@ -10148,22 +9340,22 @@ integrationTest('counterexample 9 find_images: a card that already has a cover g
 integrationTest('D1 find_images: in multi-select mode (the way to pick several cards) a card without a cover still gets the picture as its cover; a card with one keeps it; a merging or AIM card gets none', async () => {
   const { h } = await imageHarness(); h.control.search = perQuery; coverStub(h); h.view.selection.mode = true;
   // The real coverTarget and chatCoverBytes run; only the download and the transaction of the cover write are stood in for.
-  let downloaded = 0; h.view.chatImages.fetchImage = async () => { downloaded++; return pngBytes(); };
-  const written = []; h.view.chatImages.coverWrite = async (block, cover) => { if (!h.view.chatImages.coverTarget(block)) return null; written.push(cover.name); return { undo: async () => {}, redo: async () => {}, label: 'cover' }; };
+  let downloaded = 0; h.view.chatTurns.images.fetchImage = async () => { downloaded++; return pngBytes(); };
+  const written = []; h.view.chatTurns.images.coverWrite = async (block, cover) => { if (!h.view.chatTurns.images.coverTarget(block)) return null; written.push(cover.name); return { undo: async () => {}, redo: async () => {}, label: 'cover' }; };
   await apply(h, [findAct(h, 'a')]); await waitImages(h);
   assert.match((await h.note('a')).detail, /!\[Pic /, 'the picture is in the note'); assert.equal(downloaded, 1, 'multi-select does not stop the cover download'); assert.equal(written.length, 1, 'and the cover is written');
-  const { h: h2 } = await imageHarness(); h2.control.search = perQuery; h2.view.chatImages.hasNoCover = () => false; h2.view.selection.mode = true;
-  let fetched = 0; h2.view.chatImages.fetchImage = async () => { fetched++; return pngBytes(); }; const file2 = noteFile(h2, 'a');
+  const { h: h2 } = await imageHarness(); h2.control.search = perQuery; h2.view.chatTurns.images.hasNoCover = () => false; h2.view.selection.mode = true;
+  let fetched = 0; h2.view.chatTurns.images.fetchImage = async () => { fetched++; return pngBytes(); }; const file2 = noteFile(h2, 'a');
   await apply(h2, [findAct(h2, 'a')]); await waitImages(h2);
   assert.equal(fetched, 0); assert.doesNotMatch(h2.contents.get(file2), /topic-cover/, 'an existing cover is left alone');
   const { h: h3 } = await imageHarness(); h3.view.selection.mode = true;
   const block = { mapPath: h3.view.path, mapId: h3.view.map.id, nodeId: h3.ids.a };
-  assert.equal(h3.view.chatImages.coverTarget(block)?.id, h3.ids.a, 'the card is the cover target');
-  h3.view.runAvailability.isMerging = () => true; assert.equal(h3.view.chatImages.coverTarget(block), null, 'a merging card gets no cover');
+  assert.equal(h3.view.chatTurns.images.coverTarget(block)?.id, h3.ids.a, 'the card is the cover target');
+  h3.view.runAvailability.isMerging = () => true; assert.equal(h3.view.chatTurns.images.coverTarget(block), null, 'a merging card gets no cover');
   h3.view.runAvailability.isMerging = () => false; h3.view.map.nodes.find(n => n.id === h3.ids.a).aimKind = 'question';
-  assert.equal(h3.view.chatImages.coverTarget(block)?.id, h3.ids.a, 'an old AIM card takes a cover like any card');
+  assert.equal(h3.view.chatTurns.images.coverTarget(block)?.id, h3.ids.a, 'an old AIM card takes a cover like any card');
 });
-const coverStub = h => { h.view.chatImages.hasNoCover = () => true; h.view.chatImages.fetchImage = async () => pngBytes(); };
+const coverStub = h => { h.view.chatTurns.images.hasNoCover = () => true; h.view.chatTurns.images.fetchImage = async () => pngBytes(); };
 const undoLabels = h => h.view.history.past.map(e => e.label);
 integrationTest('R2-B2 place: another write that lands while the picture waits its turn stays its own undo step, and undoing the picture leaves it alone', async () => {
   const { h } = await imageHarness(); h.control.search = perQuery;
@@ -10185,18 +9377,18 @@ integrationTest('R2-B2 place: an open reply group that wrote nothing does not ta
 });
 integrationTest('R2-B2 place: the note is written and the cover step then fails - the note\'s undo step is still pushed', async () => {
   const { h } = await imageHarness(); h.control.search = perQuery; coverStub(h); const detailBefore = (await h.note('a')).detail;
-  h.view.chatImages.coverWrite = () => { throw new Error('cover boom'); };
+  h.view.chatTurns.images.coverWrite = () => { throw new Error('cover boom'); };
   await apply(h, [findAct(h, 'a')]); await waitImages(h);
   assert.match((await h.note('a')).detail, /!\[Pic espresso\]/, 'the picture is in the note'); assert.equal(h.view.history.canUndo, true, 'and can be undone');
   await h.view.history.undo().undo(); assert.equal((await h.note('a')).detail, detailBefore);
 });
 integrationTest('R2-B2 place: the history cleared, or another map in view, before the step is pushed - the step stays out of the history', async () => {
   const { h } = await imageHarness(); h.control.search = perQuery; coverStub(h);
-  h.view.chatImages.coverWrite = async () => { h.view.history.clear(); return { undo: async () => {}, redo: async () => {}, label: 'cover' }; };
+  h.view.chatTurns.images.coverWrite = async () => { h.view.history.clear(); return { undo: async () => {}, redo: async () => {}, label: 'cover' }; };
   await apply(h, [findAct(h, 'a')]); await waitImages(h);
   assert.match((await h.note('a')).detail, /!\[Pic espresso\]/); assert.equal(h.view.history.canUndo, false, 'cleared history: no step from before the clear');
   const { h: h2 } = await imageHarness(); h2.control.search = perQuery; coverStub(h2);
-  h2.view.chatImages.coverWrite = async () => { h2.view.path = 'Elsewhere/Map.md'; return { undo: async () => {}, redo: async () => {}, label: 'cover' }; };
+  h2.view.chatTurns.images.coverWrite = async () => { h2.view.path = 'Elsewhere/Map.md'; return { undo: async () => {}, redo: async () => {}, label: 'cover' }; };
   await apply(h2, [findAct(h2, 'a')]); await waitImages(h2);
   assert.equal(h2.view.history.canUndo, false, 'another map in view: its history gets no step of the old map');
 });
@@ -10632,19 +9824,6 @@ integrationTest('map sources review: a reopened conversation keeps "sources were
   assert.equal(older.chat.pendingPlan(), null, 'a record without the mark: false, as before'); assert.ok(older.h.contents.get('Notes/Research.md').includes('LATER'));
 });
 
-integrationTest('map sources review: a card that is also a source file is not rewritten by rename_topic / update_summary / edit_topic_note, also after Apply, and no write happens', async () => {
-  const h = await harness(); await h.view.mapWrite.hydrate(); const node = h.view.map.nodes.find(n => n.path);
-  const baseline = { mdHashes: {}, topicHashes: {}, mapSourcePaths: [node.path] };
-  let writes = 0; const original = h.view.mapWrite.noteChange.bind(h.view.mapWrite); h.view.mapWrite.noteChange = async (...args) => { writes++; return original(...args); };
-  for (const action of [{ kind: 'rename_topic', nodeId: node.id, title: 'HACKED' }, { kind: 'update_summary', nodeId: node.id, summary: 'HACKED' }, { kind: 'edit_topic_note', nodeId: node.id, detail: 'HACKED' }, { kind: 'delete_topic', nodeId: node.id, branch: false }]) {
-    const outcome = await h.view.chatTurns.gate.apply(action, baseline, () => true);
-    assert.equal(outcome.status, 'skipped', action.kind); assert.match(outcome.reason, /one of this map's data sources/, action.kind);
-  }
-  assert.equal(writes, 0); assert.ok(h.view.map.nodes.some(n => n.id === node.id));
-  const other = await h.view.chatTurns.gate.apply({ kind: 'rename_topic', nodeId: node.id, title: 'Fine' }, { ...baseline, mapSourcePaths: ['Elsewhere/x.md'] }, () => true);
-  assert.notEqual(other.reason ?? '', load('i18n.ts').translate('en', 'ui.map_chat_guard_map_source'), 'a card that is not a source is not refused as one'); void other;
-});
-
 // Source `c` is a card (child of `a`). Every action that would write a card's note file must be refused when `c` is among what it
 // touches (a target, or a descendant of a deleted branch), with the one write boundary (noteChange / map transaction) as the check.
 const sourceCardActions = h => [
@@ -10722,11 +9901,11 @@ integrationTest('map sources 05: sources too large to condense are refused with 
   // late result
   const gate = deferred(); h.view.cardContext.readMapSourceGroups = async () => [{ id: 'g', name: 'S', location: 'N', documents: [{ path: 'Notes/A.md', content: 'a'.repeat(70_000) }] }];
   h.plugin.aiTasks = { condenseReferences: async () => { await gate.promise; return 'LATE'; } };
-  const pending = h.view.chatRequest.chatMapSources(new AbortController().signal, { model: 'claude:sonnet', reasoning: 'low' }); h.view.chatTurns.state.resetChatResearch(); gate.resolve();
+  const pending = h.view.chatTurns.request.chatMapSources(new AbortController().signal, { model: 'claude:sonnet', reasoning: 'low' }); h.view.chatTurns.state.resetChatResearch(); gate.resolve();
   assert.equal(await pending, undefined, 'the conversation changed: dropped'); assert.equal(h.view.chatTurns.state.chatSourceCache, null, 'and not cached');
   // abort
   h.view.cardContext.taskSourceSettings = () => ({ mapSources: async () => { throw Object.assign(new Error('x'), { name: 'AbortError' }); } }); delete h.view.cardContext.readMapSourceGroups;
-  await assert.rejects(h.view.chatRequest.chatMapSources(new AbortController().signal, { model: 'claude:sonnet', reasoning: 'low' }), error => error.name === 'AbortError');
+  await assert.rejects(h.view.chatTurns.request.chatMapSources(new AbortController().signal, { model: 'claude:sonnet', reasoning: 'low' }), error => error.name === 'AbortError');
   // read failure: no sources, the chat goes on
   h.view.cardContext.taskSourceSettings = () => ({ mapSources: async () => { throw new Error('unreadable'); } }); h.control.requests.length = 0;
   h.type('again'); await h.view.chatTurns.control.sendMapChat(); assert.equal(h.control.requests.length, 1); assert.equal(sentSources(h.control.requests[0]), undefined); assert.equal(h.view.chatTurns.state.chatReadsSources, false);
@@ -10743,25 +9922,6 @@ const T03 = (() => {
   };
   return { RAW, FIXED, later, parses };
 })();
-integrationTest('ticket 03: edit_md_file and create_md_file rewrite an angle-bracket link inside <sup>; headings and mermaid after it still parse; undo restores the file', async () => {
-  const { RAW, FIXED, later, parses } = T03;
-  const h = await harness(); await h.view.mapWrite.hydrate(); h.plugin.mermaidSyntax = async () => 'ok';
-  h.view.history.push({ undo: async () => {}, redo: async () => {}, label: 'earlier' });
-  const before = '# Research\n\nSleep needs darkness.\nSleep needs quiet.\n';
-  const edit = await apply(h, [{ kind: 'edit_md_file', path: 'Notes/Research.md', find: 'Sleep needs darkness.', replace: `Sleep needs darkness.\n${RAW(1, 'Cited.')}${later}\n\n<details>\n<summary>x</summary>\n</details>` }], h.hashes('Notes/Research.md'));
-  eq(edit.map(l => l.status), ['done'], JSON.stringify(edit));
-  const after = h.contents.get('Notes/Research.md');
-  assert.ok(after.includes(`\n${FIXED(1, 'Cited.')}\n`), after); assert.doesNotMatch(after, /\]\(<https/);
-  assert.match(after, /^<details>$/m, 'a lone <details> line stays'); parses(after, 'edit_md_file');
-  assert.ok(after.startsWith('# Research\n\nSleep needs darkness.\n'), 'the text before the edit is unchanged');
-  const entry = h.view.history.undo(); await entry.undo();
-  assert.equal(h.contents.get('Notes/Research.md'), before, 'undo restores the text before the write');
-  const created = await apply(h, [{ kind: 'create_md_file', path: 'Notes/New.md', content: `---\ntitle: x\n---\n${RAW(1, 'First.')}\n<kbd>K</kbd> key${later}\n\n\`\`\`text\n<sup>2</sup> fenced\n\`\`\`\n` }]);
-  eq(created.map(l => l.status), ['done'], JSON.stringify(created));
-  const text = h.contents.get('Notes/New.md');
-  assert.ok(text.startsWith(`---\ntitle: x\n---\n${FIXED(1, 'First.')}\n<kbd>K</kbd> key\n`), text);
-  assert.ok(text.includes('```text\n<sup>2</sup> fenced\n```'), 'fence content unchanged'); parses(text, 'create_md_file');
-});
 integrationTest('ticket 03: edit_md_file inserting into an existing fence or frontmatter does not transform; the editor write uses the same result as the check', async () => {
   const { RAW, FIXED } = T03;
   const h = await harness(); await h.view.mapWrite.hydrate();
@@ -10779,23 +9939,6 @@ integrationTest('ticket 03: edit_md_file inserting into an existing fence or fro
   const viaEditor = await apply(h, [{ kind: 'edit_md_file', path: 'Notes/Research.md', find: 'Sleep needs darkness.', replace: `Sleep needs darkness.\n${RAW(2, 'outside')}` }], h.hashes('Notes/Research.md'));
   eq(viaEditor.map(l => l.status), ['done'], JSON.stringify(viaEditor));
   eq(replaced, [`Sleep needs darkness.\n${FIXED(2, 'outside')}`]);
-});
-integrationTest('ticket 03: edit_topic_note detail rewrites an angle-bracket link inside <sup>; twice equals once; undo restores the note', async () => {
-  const { RAW, FIXED, later, parses } = T03;
-  const h = await harness(); await h.view.mapWrite.hydrate(); h.plugin.mermaidSyntax = async () => 'ok';
-  h.view.history.push({ undo: async () => {}, redo: async () => {}, label: 'earlier' });
-  const before = (await h.note('a')).detail;
-  const detail = `${RAW(1, 'Cited first.')}\n<details>${later}\n\n\`\`\`text\n<u>u</u> fenced\n\`\`\``;
-  const lines = await apply(h, [{ kind: 'edit_topic_note', nodeId: h.ids.a, detail }]);
-  eq(lines.map(l => l.status), ['done'], JSON.stringify(lines));
-  const written = (await h.note('a')).detail;
-  assert.ok(written.startsWith(`${FIXED(1, 'Cited first.')}\n<details>\n`), written); // the chat write-back runs the canonical Detail step like research; the AI-suggested default adds no section around it
-  assert.ok(written.includes('```text\n<u>u</u> fenced\n```')); parses(written, 'edit_topic_note');
-  const again = await apply(h, [{ kind: 'edit_topic_note', nodeId: h.ids.a, detail: written }], {}, undefined, topicBaseline(h));
-  eq(again.map(l => l.status), ['done'], JSON.stringify(again));
-  assert.equal((await h.note('a')).detail, written, 'transforming twice equals once');
-  await h.view.history.undo().undo(); await h.view.history.undo().undo();
-  assert.equal((await h.note('a')).detail, before, 'undo restores the note before the writes');
 });
 
 // Ticket 04: find_images does not embed a picture the card already has, and prefers one no other card of the map shows.
@@ -11324,12 +10467,6 @@ integrationTest('P3 (h) auto-apply: a card the chain created itself and a file i
   const out = (await applyIn(f, frun, [{ kind: 'update_summary', nodeId: f.ids.a, summary: 'AI summary' }, { kind: 'rename_topic', nodeId: f.ids.a, title: 'Body clock' }])).filter(l => l.text !== NOT_UNDOABLE);
   eq(out.map(l => l.status), ['skipped', 'skipped']); assert.match(out[0].text, /Could not save a backup/); assert.equal(failing.length, 2, 'a failed backup is not remembered as done'); assert.equal((await f.note('a')).summary, original, 'nothing was written'); assert.equal((await f.note('a')).title, 'Body');
 });
-integrationTest('P3 (h) not an auto-apply chain: no backup call, the write goes through as before', async () => {
-  const h = await harness(); await h.view.mapWrite.hydrate(); const calls = backupSpy(h); const run = autoRun(h, false); assert.equal(run.state.autoApply, undefined);
-  const lines = await applyIn(h, run, [{ kind: 'update_summary', nodeId: h.ids.a, summary: 'AI summary' }, { kind: 'move_topic', nodeId: h.ids.c, newParentId: h.ids.b }]);
-  eq(lines.filter(l => l.text !== NOT_UNDOABLE).map(l => l.status), ['done', 'done']); eq(calls, []);
-  const plain = await apply(h, [{ kind: 'rename_topic', nodeId: h.ids.b, title: 'Mind map' }]); eq(plain.map(l => l.status), ['done']); eq(calls, []);
-});
 integrationTest('P3 (i) auto-apply: a round that fails is sent once more; the second failure ends the chain; a non-auto chain does not retry', async () => {
   const boom = () => { throw new Error('provider exited with code 1'); };
   const h = await harness(); await h.view.mapWrite.hydrate(); h.view.chatTurns.state.setChatAutoApply(true); const chat = h.open(); chainReplies(h, boom, say('Back again.', [addRoot('x', 'X')], ''));
@@ -11388,7 +10525,7 @@ integrationTest('P3 review M2: set_appearance on an existing card backs up its n
 });
 const expandWait = async (h, ids) => {
   const chat = h.open(); const spy = chainSpy(chat); const open = new Map();
-  h.view.chatExpander.chatExpand = (parent, _d, signal) => new Promise(resolve => { open.set(parent.id, resolve); signal.addEventListener('abort', () => resolve({ status: 'stopped' }), { once: true }); });
+  h.view.chatTurns.expander.chatExpand = (parent, _d, signal) => new Promise(resolve => { open.set(parent.id, resolve); signal.addEventListener('abort', () => resolve({ status: 'stopped' }), { once: true }); });
   chainReplies(h, say('Expanding.', [{ kind: 'run_map_action', action: 'expand', nodeIds: ids, title: '', goal: '', direction: '', mode: '', images: false }], 'Then more'));
   h.type('expand'); await h.view.chatTurns.control.sendMapChat(); await until(() => open.size === ids.length); assert.equal(h.view.chatTurns.chain.current.state.phase, 'waiting');
   return { spy, finish: id => open.get(id)({ status: 'succeeded', titles: [] }) };
@@ -11679,7 +10816,7 @@ integrationTest('attached file: edited by hand after the drag it is neither carr
   const h = await harness(); await h.view.mapWrite.hydrate(); h.open(); await attachOld(h);
   h.contents.set(OLD, '# Old\n\nHand edit.\n');
   const next = await ownTurn(h); assert.equal(next.ownFiles, undefined);
-  assert.equal(await h.view.chatLog.acceptChatRead(OLD, null), false);
+  assert.equal(await h.view.chatTurns.records.acceptChatRead(OLD, null), false);
   const out = await applyIn(h, autoRun(h), [{ kind: 'edit_md_file', path: OLD, find: 'Hand edit.', replace: 'X' }], h.control.requests.at(-1).context.mdHashes);
   assert.equal(out.at(-1).status, 'skipped'); assert.equal(h.contents.get(OLD), '# Old\n\nHand edit.\n');
 });
@@ -11689,11 +10826,11 @@ integrationTest('attached file outside the map folder: carried and readable, nev
   const next = await ownTurn(h); eq(next.ownFiles.map(f => f.path), [out]);
   const edited = await applyIn(h, autoRun(h), [{ kind: 'edit_md_file', path: out, find: 'needs darkness', replace: 'PWNED' }], h.control.requests.at(-1).context.mdHashes);
   assert.equal(edited.at(-1).status, 'skipped'); assert.equal(h.contents.get(out), text);
-  assert.equal(await h.view.chatLog.acceptChatRead(out, null), true);
+  assert.equal(await h.view.chatTurns.records.acceptChatRead(out, null), true);
 });
 integrationTest('existing file that was not attached: not carried, not readable; a create on it says drag it in or use a new name; an attached one is offered read then edit', async () => {
   const h = await harness(); await h.view.mapWrite.hydrate(); h.open(); const other = `${ownRoot}/Other.md`; await h.app.vault.create(other, 'Other.\n');
-  assert.equal((await ownTurn(h)).ownFiles, undefined); assert.equal(await h.view.chatLog.acceptChatRead(other, null), false);
+  assert.equal((await ownTurn(h)).ownFiles, undefined); assert.equal(await h.view.chatTurns.records.acceptChatRead(other, null), false);
   const a = await applyIn(h, autoRun(h), [{ kind: 'create_md_file', path: other, content: 'x' }]); assert.match(a.at(-1).text, /drag/i); assert.match(a.at(-1).text, /new file name/);
   await attachOld(h); const b = await applyIn(h, autoRun(h), [{ kind: 'create_md_file', path: OLD, content: 'x' }]);
   assert.match(b.at(-1).text, /read_md_file/);
@@ -11731,7 +10868,7 @@ integrationTest('attached file (L4): create on a map-folder file edited by hand 
 integrationTest('attached file: a new conversation clears the attachments', async () => {
   const h = await harness(); await h.view.mapWrite.hydrate(); h.open(); await attachOld(h);
   eq((await ownTurn(h)).ownFiles.map(f => f.path), [OLD]); h.view.chatTurns.state.resetChatResearch();
-  assert.equal((await ownTurn(h)).ownFiles, undefined); assert.equal(await h.view.chatLog.acceptChatRead(OLD, null), false);
+  assert.equal((await ownTurn(h)).ownFiles, undefined); assert.equal(await h.view.chatTurns.records.acceptChatRead(OLD, null), false);
 });
 
 // ---- attempt runner (characterization, written against the view's own loop first): resend twice, and resend then Stop with a record open ----
@@ -11901,30 +11038,30 @@ const FALLBACK = 'Chief editorThe plan is ready. Tell me anything you\'d like to
 
 integrationTest('book plan chat: the opening comes once per conversation and plan (planOpening, else the fixed line); a new conversation says it again; leaving review says nothing', async () => {
   const h = await harness(); await h.view.mapWrite.hydrate(); const chat = h.open();
-  h.view.chatLog.syncChiefEditor(); eq(openingRows(chat), [], 'no plan review, no opening');
+  h.view.chatTurns.records.syncChiefEditor(); eq(openingRows(chat), [], 'no plan review, no opening');
   h.view.map.bookPipeline = reviewData(h.view);
-  h.view.chatLog.syncChiefEditor(); h.view.chatLog.syncChiefEditor();
+  h.view.chatTurns.records.syncChiefEditor(); h.view.chatTurns.records.syncChiefEditor();
   eq(openingRows(chat), [FALLBACK], 'once, with the fixed line when the plan has no opening');
   assert.equal(chat.inputEl.attrs.placeholder, 'Tell the chief editor how you want to change this book...');
   // A new conversation (the panel is empty again) says it again; this plan's own opening text is used.
   h.view.map.bookPipeline = reviewData(h.view, { planOpening: 'I arranged 8 chapters. What do you think?' });
-  chat.reset(); h.view.chatTurns.control.newChatConversation(); h.view.chatLog.syncChiefEditor();
+  chat.reset(); h.view.chatTurns.control.newChatConversation(); h.view.chatTurns.records.syncChiefEditor();
   eq(openingRows(chat), ['Chief editorI arranged 8 chapters. What do you think?']);
   // The same book at its next gate (a new gate entry time) is a new plan: another opening, after the first one.
   h.view.map.bookPipeline = reviewData(h.view, { phaseStartedAt: '2026-11-17T00:00:00.000Z' });
-  h.view.chatLog.syncChiefEditor();
+  h.view.chatTurns.records.syncChiefEditor();
   eq(openingRows(chat).length, 2);
   // Leaving the review: no more openings, and the field is the usual one again.
   h.view.map.bookPipeline = { ...reviewData(h.view), phase: 'writing', phaseStartedAt: '2026-11-18T00:00:00.000Z' };
-  h.view.chatLog.syncChiefEditor();
+  h.view.chatTurns.records.syncChiefEditor();
   eq(openingRows(chat).length, 2); assert.match(chat.inputEl.attrs.placeholder, /^What do you want to do/);
 });
 
 integrationTest('book plan chat: with records on the opening is written as an editor_opening event, and after a reload it is put back and not said twice', async () => {
   const h = await harness({ records: true }); await h.view.mapWrite.hydrate(); const chat = h.open();
-  await until(() => h.view.chatLog.chatRestoring === false);
+  await until(() => h.view.chatTurns.records.chatRestoring === false);
   h.view.map.bookPipeline = reviewData(h.view);
-  h.view.chatLog.syncChiefEditor(); await recordIdle(h);
+  h.view.chatTurns.records.syncChiefEditor(); await recordIdle(h);
   eq(openingRows(chat), [FALLBACK]);
   const [file] = recordFiles(h); const lines = recordLines(h, file);
   const event = lines.find(line => line.kind === 'editor_opening');
@@ -11933,23 +11070,23 @@ integrationTest('book plan chat: with records on the opening is written as an ed
   const again = await harness({ records: true }); await again.view.mapWrite.hydrate();
   again.view.map.bookPipeline = reviewData(again.view);
   await seedRecord(again, lines.map(line => ({ ...line })), file.split('/').at(-1).replace('.jsonl', ''));
-  const back = again.open(); await until(() => again.view.chatLog.chatRestoring === false);
-  again.view.chatLog.syncChiefEditor(); await recordIdle(again);
+  const back = again.open(); await until(() => again.view.chatTurns.records.chatRestoring === false);
+  again.view.chatTurns.records.syncChiefEditor(); await recordIdle(again);
   eq(openingRows(back), [FALLBACK], 'restored in place, not duplicated');
   eq(lineKinds(recordLines(again, recordFiles(again)[0])).filter(kind => kind === 'event:editor_opening'), ['event:editor_opening'], 'no second event');
 });
 
 integrationTest('book plan chat: a view that just switched to a plan-review map says no opening into the old conversation (toolbar renders before the chat is mounted)', async () => {
   const h = await harness({ records: true }); await h.view.mapWrite.hydrate(); const chat = h.open();
-  await until(() => h.view.chatLog.chatRestoring === false);
+  await until(() => h.view.chatTurns.records.chatRestoring === false);
   const before = recordFiles(h).length;
   // The map is now another one; the chat still belongs to the old map until mountMapChat runs.
   h.view.map.id = 'other-map'; h.view.map.bookPipeline = reviewData(h.view);
-  h.view.chatLog.syncChiefEditor(); await recordIdle(h);
+  h.view.chatTurns.records.syncChiefEditor(); await recordIdle(h);
   eq(openingRows(chat), [], 'no opening in the old conversation');
   eq(recordFiles(h).length, before, 'no record file is made for the new map by the old conversation');
   // Once the chat belongs to the map again, the opening comes.
-  h.view.mapSwitch.mapId = 'other-map'; h.view.chatLog.syncChiefEditor();
+  h.view.chatTurns.mapSwitch.mapId = 'other-map'; h.view.chatTurns.records.syncChiefEditor();
   eq(openingRows(chat), [FALLBACK]);
 });
 
@@ -12112,15 +11249,6 @@ integrationTest('book plan chat: the plan card shows a mixed reply whole: thread
   assert.ok(findAll(card, i => i.tag === 'button').length >= 2, 'the two buttons');
 });
 
-integrationTest('map chat: dropped book codes are said in words once each, other drops stay a count', async () => {
-  const h = await harness(); await h.view.mapWrite.hydrate();
-  const lines = await h.view.chatTurns.replyLoop.applyMapChatActions({ actions: [], rejected: [{ index: 0, code: 'book_duplicate' }, { index: 1, code: 'book_duplicate' }, { index: 2, code: 'book_busy' }, { index: 3, code: 'book_reorder' }, { index: 4, code: 'bad_item' }] }, {});
-  const texts = lines.map(line => line.text);
-  assert.equal(texts.filter(x => /changed twice/.test(x)).length, 1, JSON.stringify(texts));
-  assert.equal(texts.some(x => /planned again/.test(x)), true); assert.equal(texts.some(x => /Reordering everything/.test(x)), true);
-  assert.equal(texts.filter(x => /1 suggestion|invalid/i.test(x)).length, 1, JSON.stringify(texts));
-});
-
 integrationTest('book plan chat: a structure card lists remove with the stay-on-the-map note, and a refusal the rules already predict', async () => {
   const { h } = await planReviewHarness();
   // c gets a plan too (a card with no covers counts as the author's); a still has a section.
@@ -12156,33 +11284,6 @@ integrationTest('book plan chat: a reply with two edit_book_plan actions shows b
   openDetails(h.view.chat.logEl);
   const text = visibleText(planCard(h)[0]);
   assert.match(text, /entry A2/); assert.match(text, /entry B2/);
-});
-
-// D1-x4: a rename is an AI write too, so a lock set while the reply ran refuses it at commit.
-integrationTest('map chat: D1-x4 - a rename whose card got ai-locked after the gate is skipped, writes nothing and pushes no undo step', async () => {
-  const h = await harness(); await h.view.mapWrite.hydrate();
-  const earlier = { undo: async () => {}, redo: async () => {}, label: 'earlier' };
-  h.view.history.push(earlier);
-  const path = h.node('a').path;
-  const process = h.app.vault.process;
-  let injected = null;
-  h.app.vault.process = async (file, change) => {
-    if (file.path === path && !injected) { injected = h.contents.get(path).replace(/^---\n/, '---\nai-locked: true\n'); h.contents.set(path, injected); }
-    return process.call(h.app.vault, file, change);
-  };
-  const lines = await apply(h, [{ kind: 'rename_topic', nodeId: h.ids.a, title: 'Locked rename' }], {}, undefined, topicBaseline(h));
-  assert.ok(injected, 'the lock was set after the gate, before the commit');
-  eq(lines.map(l => l.status), ['skipped'], JSON.stringify(lines));
-  assert.equal(h.contents.get(path), injected, 'the title on disk is unchanged');
-  assert.equal(h.view.history.undoEntry, earlier, 'no undo step was pushed');
-});
-
-integrationTest('map chat: D1-x4 - a normal rename writes and leaves one undo step', async () => {
-  const h = await harness(); await h.view.mapWrite.hydrate();
-  const lines = await apply(h, [{ kind: 'rename_topic', nodeId: h.ids.a, title: 'Plain rename' }], {}, undefined, topicBaseline(h));
-  eq(lines.map(l => l.status), ['done'], JSON.stringify(lines));
-  assert.equal((await h.note('a')).title, 'Plain rename');
-  assert.equal(h.view.history.undoEntry.label, 'AI chat reply');
 });
 
 
@@ -12338,26 +11439,6 @@ test('F08b comparison save: no host method or no anchor = no button; it follows 
   eq(cmpHeads(cmpBlock(h)), ['', 'Fee (NT$)', 'Fee (US$)', 'Discount (%)']);
   h.panel.reset(); assert.equal(cmpSaveButton(h), undefined);
 });
-integrationTest('chat 04 (P2.2-c): a reply that deletes three cards (uuid file names, one with a child) is one undo step, and Undo puts the cards and their notes back', async () => {
-  const h = await harness(); await h.view.mapWrite.hydrate();
-  const trashed = []; h.app.fileManager.trashFile = async file => { trashed.push(file.path); h.files.delete(file.path); h.contents.delete(file.path); };
-  // Give two cards uuid file names, like the cards a chat creates.
-  for (const [key, uuid] of [['b', '3f2b8c1e-5a47-4d0e-9a61-7c1d2e4f8a90'], ['c', '9d4e7a20-1b3c-4f58-8e6a-0a5b6c7d8e91']]) {
-    const node = h.node(key); const to = `${node.path.split('/').slice(0, -1).join('/')}/${uuid}.md`;
-    await h.app.vault.rename(h.app.vault.getAbstractFileByPath(node.path), to); node.path = to;
-  }
-  await h.repo.saveMap(MAP, h.view.map); await h.view.mapWrite.hydrate();
-  const before = JSON.stringify((await h.saved()).map(n => [n.id, n.path, n.parentId]).sort());
-  const paths = (await h.saved()).map(n => n.path);
-  const lines = await apply(h, [{ kind: 'delete_topic', nodeId: h.ids.c, branch: false }, { kind: 'delete_topic', nodeId: h.ids.b, branch: false }, { kind: 'delete_topic', nodeId: h.ids.a, branch: false }]);
-  eq(lines.map(l => l.status), ['done', 'done', 'done'], JSON.stringify(lines));
-  assert.equal(h.view.map.nodes.some(n => [h.ids.a, h.ids.b, h.ids.c].includes(n.id)), false, 'the three cards left the map');
-  assert.equal(h.view.history.undoEntry.label, 'AI chat reply');
-  await h.view.historyTravel.travel(false);
-  assert.equal(JSON.stringify((await h.saved()).map(n => [n.id, n.path, n.parentId]).sort()), before, 'the three cards are back with their paths');
-  for (const p of paths) assert.ok(h.app.vault.getAbstractFileByPath(p), `${p} exists`);
-  assert.equal(h.view.history.redoEntry.label, 'AI chat reply');
-});
 integrationTest('chat 04 (P2.2-c): a typed chat reply that deletes cards (changeRequested, no auto-apply) leaves an enabled Undo button named for the reply, and its click path (queued travel) restores the cards', async () => {
   const h = await harness({ viaSync: true }); await h.view.mapWrite.hydrate(); const chat = h.open();
   const buttons = { undo: { dataset: { icon: 'x' }, attrs: {}, disabled: true, setAttr(name, value) { this.attrs[name] = value; } }, redo: { dataset: { icon: 'x' }, attrs: {}, disabled: true, setAttr(name, value) { this.attrs[name] = value; } } };
@@ -12375,22 +11456,6 @@ integrationTest('chat 04 (P2.2-c): a typed chat reply that deletes cards (change
 
 // A reply's own earlier step is not an outside edit: deleting a card (branch false) re-parents its children, so a later step on a child must not be stale.
 const extEdit = (h, key, field, value, path = h.node(key).path) => { const p = path; h.contents.set(p, h.contents.get(p).replace(new RegExp(`^${field}:.*$`, 'm'), `${field}: ${value}`).replace(field === 'title' ? /^# .*$/m : /(## Current Summary\n\n).*/, field === 'title' ? `# ${value}` : `$1${value}`)); };
-integrationTest('map chat: same reply - delete the parent, then its child: both steps are done, one undo restores ids, paths, parents and files', async () => {
-  const h = await harness(); await h.view.mapWrite.hydrate();
-  const snap = () => h.view.map.nodes.map(n => `${n.id}|${n.path}|${n.parentId}`).sort();
-  const files = () => [...h.contents.keys()].sort();
-  const beforeMap = snap(), beforeFiles = files();
-  assert.equal(h.node('c').parentId, h.ids.a);
-  const lines = await apply(h, [
-    { kind: 'delete_topic', nodeId: h.ids.a, branch: false },
-    { kind: 'delete_topic', nodeId: h.ids.c, branch: false }
-  ]);
-  eq(lines.map(l => l.status), ['done', 'done'], JSON.stringify(lines));
-  assert.ok(!h.view.map.nodes.some(n => n.id === h.ids.a || n.id === h.ids.c));
-  await h.view.historyTravel.travel(false);
-  eq(snap(), beforeMap); eq(files(), beforeFiles);
-  for (const n of h.view.map.nodes) assert.ok(h.app.vault.getAbstractFileByPath(n.path), `${n.path} exists`);
-});
 integrationTest('map chat: same reply - delete the parent, then an outside edit of the child\'s summary: the child step is still stale and the edit stays', async () => {
   const h = await harness(); await h.view.mapWrite.hydrate();
   const remove = h.view.topicRemoval.removeToUnassignedEntry.bind(h.view.topicRemoval), childPath = h.node('c').path; let edited = false;
@@ -12402,18 +11467,6 @@ integrationTest('map chat: same reply - delete the parent, then an outside edit 
   eq(lines.map(l => l.status), ['done', 'skipped'], JSON.stringify(lines)); assert.match(lines[1].text, /changed after you sent/);
   assert.ok(h.view.map.nodes.some(n => n.id === h.ids.c), 'the child stays');
   assert.match(h.contents.get(childPath), /Owner wrote this/);
-});
-integrationTest('map chat: same reply - an own summary edit of A, then an outside title edit of A: the next step on A is still stale', async () => {
-  const h = await harness(); await h.view.mapWrite.hydrate();
-  // The outside edit lands right after this reply's own first write has been taken into the baseline.
-  const read = h.repo.readNote.bind(h.repo); let injected = false;
-  h.repo.readNote = async (...args) => { const note = await read(...args); if (!injected && new Error().stack.includes('chatTopicAccept')) { injected = true; extEdit(h, 'a', 'title', 'Owner title'); } return note; };
-  const lines = await apply(h, [
-    { kind: 'update_summary', nodeId: h.ids.a, summary: 'AI summary' },
-    { kind: 'update_summary', nodeId: h.ids.a, summary: 'AI summary 2' }
-  ]);
-  assert.ok(injected); eq(lines.map(l => l.status), ['done', 'skipped'], JSON.stringify(lines));
-  assert.match(h.contents.get(h.node('a').path), /Owner title/);
 });
 
 test('AI-04 grouping: a question and the rounds that continued it are one task; a retried round of a closed chain is a new attempt, linked and never regrouped', () => {
@@ -12793,17 +11846,6 @@ integrationTest('final question N3: on a map with cards, 「新增一張結論�
   const node = h.view.map.nodes.find(n => h.view.notes.get(n.id)?.title === 'Which district?');
   assert.equal(h.view.cardContext.isFinalQuestionId(node.id), false);
 });
-integrationTest('final question N4: a brief that turns an existing root card into a final question lists it (and what rests on it) as a roll-up rewrite; an ordinary root with no brief in the reply is not listed', async () => {
-  const h = await harness(); const path = id => h.view.map.nodes.find(n => n.id === id).path;
-  await h.repo.updateNote(path(h.ids.b), { detail: 'Mind text', status: 'completed' }); await h.view.mapWrite.hydrate();
-  assert.equal(h.view.cardContext.isFinalQuestionId(h.ids.root), false, 'an ordinary root card to begin with');
-  const run = () => ({ aiSelection: [], researched: new Set(), createdIds: new Set(), rollupAllowed: new Set() });
-  const research = researchAct({ nodeIds: [h.ids.c] });
-  const listed = actions => h.view.chatRollup.rewrites(run(), actions).map(card => card.id);
-  assert.ok(listed([{ kind: 'set_topic_kind', nodeIds: [h.ids.root], topicKind: 'conclusion', question: 'Which sleep habit?' }, research]).includes(h.ids.root), 'the new final question is listed');
-  eq(listed([research]), [], 'no brief: still an ordinary root, nothing to list');
-  eq(listed([{ kind: 'set_topic_kind', nodeIds: [h.ids.a], topicKind: 'conclusion', question: 'Q?' }, research]), [], 'a card under a parent is never a final question');
-});
 // ---- the roll-up writes only what the chain made or the user agreed to on an applied plan ----
 // The map: Sleep (final question) over Body (over REM) and Mind. The reply researches REM, so the roll-up would write Body and Sleep again: both are
 // hand-written, so they go on the plan; Mind rests on nothing and is not part of it.
@@ -12889,7 +11931,7 @@ integrationTest('roll-up consent: a link the reply itself adds counts for the pr
 const fallbackOf = async (h, message, origin = {}, arrange) => {
   await h.view.mapWrite.hydrate(); const chat = h.open();
   if (arrange) await arrange(h);
-  const request = await h.view.chatRequest.buildChatRequest(message, chat, { text: message, chips: [], selectedIds: [], ...origin });
+  const request = await h.view.chatTurns.request.buildChatRequest(message, chat, { text: message, chips: [], selectedIds: [], ...origin });
   return h.view.chatTurns.state.chatBriefFallback.get(request.context);
 };
 integrationTest('brief fallback conditions: the typed message is the brief only when nothing else was read or no final question exists, one case each', async () => {
@@ -12903,8 +11945,8 @@ integrationTest('brief fallback conditions: the typed message is the brief only 
     ['an own file of the conversation', async () => fallbackOf(await harness({ empty: true }), text, {}, h => { h.view.chatTurns.files.carry = async () => [{ path: 'Agent Workspace/own.md', content: 'x' }]; })],
     ['a selected picture', async () => fallbackOf(await harness({ empty: true }), text, { imageId: 'img' }, h => { h.view.map.canvasItems = [{ id: 'img', kind: 'image', path: 'p.png', x: 0, y: 0, width: 1, height: 1 }]; h.view.chatPicture.readChatImage = async () => 'data:image/png;base64,AA=='; })],
     ['research text of the conversation', async () => fallbackOf(await harness(), text, {}, async h => { h.view.chatTurns.state.chatResearched.set(h.ids.c, { title: 'REM', status: 'succeeded' }); await h.repo.updateNote(h.view.map.nodes.find(n => n.id === h.ids.c).path, { detail: 'REM text', status: 'completed' }); })],
-    ['the map data sources', async () => fallbackOf(await harness({ empty: true }), text, {}, h => { h.view.chatRequest.chatMapSources = async () => ({ text: 'Facts.', paths: [] }); })],
-    ['cards of other maps', async () => fallbackOf(await harness({ empty: true }), text, {}, h => { h.view.chatRequest.takeOtherMapCards = async () => [{ id: 'o', title: 'Other', summary: '', detail: '', mapTitle: 'M', path: 'o.md' }]; })],
+    ['the map data sources', async () => fallbackOf(await harness({ empty: true }), text, {}, h => { h.view.chatTurns.request.chatMapSources = async () => ({ text: 'Facts.', paths: [] }); })],
+    ['cards of other maps', async () => fallbackOf(await harness({ empty: true }), text, {}, h => { h.view.chatTurns.request.takeOtherMapCards = async () => [{ id: 'o', title: 'Other', summary: '', detail: '', mapTitle: 'M', path: 'o.md' }]; })],
     ['a final question already on the map', async () => fallbackOf(await harness(), text, {}, async h => {
       const path = id => h.view.map.nodes.find(n => n.id === id).path;
       await h.repo.updateNote(path(h.ids.root), { prompt: 'Which sleep habit?' }); await h.repo.writeTopicKind(path(h.ids.root), 'conclusion'); await h.view.mapWrite.hydrate();
@@ -12917,7 +11959,7 @@ integrationTest('brief fallback conditions: the typed message is the brief only 
 // ---- the final question's facts, as the view tells the chain ----
 integrationTest('final facts: a changed brief makes the final card part of the chain; research outside its support, or nothing, does not', async () => {
   const w = await rollupWorld(); const view = w.h.view;
-  const facts = (extra = {}) => view.chatRollup.finalFacts({ researched: new Set(), briefChanged: new Set(), created: [], asked: false, ...extra });
+  const facts = (extra = {}) => view.chatTurns.rollup.finalFacts({ researched: new Set(), briefChanged: new Set(), created: [], asked: false, ...extra });
   assert.equal(facts(), null, 'nothing touches it');
   assert.equal(facts({ researched: new Set(['not-on-the-map']) }), null, 'research of a card it does not rest on');
   const changed = facts({ briefChanged: new Set([w.h.ids.root]) });
@@ -12931,7 +11973,7 @@ integrationTest('final facts: the chain re-checks only the finals its roll-up wr
   const w = await rollupWorld(); const view = w.h.view;
   const open = ids => view.chatTurns.chainPorts().finalOpen(ids);
   await w.h.repo.updateNote(view.map.nodes.find(n => n.id === w.h.ids.root).path, { summary: 'To check: the rent.', status: 'completed' }); await view.mapWrite.hydrate();
-  assert.equal(view.chatRollup.finalQuestions().find(q => q.id === w.h.ids.root).open, true);
+  assert.equal(view.chatTurns.rollup.finalQuestions().find(q => q.id === w.h.ids.root).open, true);
   assert.equal(open([w.h.ids.root]), true, 'the written final is still open');
   assert.equal(open([]), false, 'a final the roll-up did not write never asks for another round');
   assert.equal(open([w.h.ids.a]), false, 'a card that is not a final question');
@@ -12968,7 +12010,7 @@ integrationTest('M3: "continue the unfinished" after a stop follows the stored p
   await r5Wait();
   await until(() => chat.messages.at(-1)?.batch?.ended === true);
   const message = chat.messages.at(-1), before = sent.runs.length;
-  void h.view.chatResearch.rerunChatBatch(message);
+  void h.view.chatTurns.research.rerunChatBatch(message);
   await until(() => sent.runs.length > before);
   assert.equal(plans.length, 1, 'the stored plan is complete and nothing new was asked: no second planning call');
   const next = sent.runs[before], stored = await h.repo.readPlanBlock(h.view.map.nodes.find(node => node.id === next.id).path);
@@ -13073,7 +12115,7 @@ integrationTest('grow each: no offer after a root card, after several cards, aft
   h.type('expand both'); await h.view.chatTurns.control.sendMapChat(); await settled(h);
   await withTimeout(until(() => h.plugin.running.size === 0 && h.plugin.activeTasks.size === 0), 4000);
   assert.equal(chat.transcript().at(-1).choices, undefined, 'several cards');
-  h.view.chatExpander.chatExpand = async () => ({ status: 'failed', reason: 'boom' });
+  h.view.chatTurns.expander.chatExpand = async () => ({ status: 'failed', reason: 'boom' });
   chainReplies(h, say('Expanding.', [act([h.ids.a])], ''));
   h.type('expand body'); await h.view.chatTurns.control.sendMapChat(); await settled(h);
   await withTimeout(until(() => h.plugin.running.size === 0), 4000);
@@ -13082,9 +12124,9 @@ integrationTest('grow each: no offer after a root card, after several cards, aft
   assert.equal(EXPAND_EACH_LIMIT, 12);
   const many = Array.from({ length: EXPAND_EACH_LIMIT + 1 }, (_, i) => ({ ...h.node('c'), id: `x${i}`, parentId: h.ids.a, path: `p${i}` }));
   const real = h.view.map.nodes; h.view.map.nodes = [...real, ...many];
-  assert.equal(h.view.chatExpander.expandEachOffer(h.node('a')), null, 'more branch ends than the limit');
+  assert.equal(h.view.chatTurns.expander.expandEachOffer(h.node('a')), null, 'more branch ends than the limit');
   h.view.map.nodes = real;
-  assert.ok(h.view.chatExpander.expandEachOffer(h.node('a')), 'within the limit');
+  assert.ok(h.view.chatTurns.expander.expandEachOffer(h.node('a')), 'within the limit');
   // An offer stands only until the next message: a typed message clears it, so the sentence later goes to the model as written.
   chat.nextStep.offer('Grow each branch of "Body" one more level', h.ids.a);
   chainReplies(h, say('Just a question.', [], '', false));

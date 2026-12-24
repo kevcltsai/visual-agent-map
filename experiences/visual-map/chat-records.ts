@@ -1,3 +1,4 @@
+import type { ChatView } from "./chat-view";
 import { errorMessage } from "../../core/error-message";
 import type { CorpusCard } from "./cross-map-corpus";
 import { t } from "../../i18n";
@@ -5,13 +6,7 @@ import { Notice, TFile } from "obsidian";
 import { type MapDocument } from "../../map-model";
 import { isManagedMapPath, type Note } from "../../repository";
 import { reviewRun } from "./book-plan-chat";
-import {
-  MapChatPanel,
-  type MapChatOrigin,
-  type MapChatSavedTurn,
-  type MapChatTurnHandle,
-  settledLine
-} from "./map-chat";
+import { type MapChatOrigin, type MapChatSavedTurn, type MapChatTurnHandle, settledLine } from "./map-chat";
 import {
   chatNoteName,
   transcriptMarkdown,
@@ -41,11 +36,14 @@ export const chatRecordsSwitch = (
 /** What the conversation records need from the map view. */
 export interface ChatRecordsHost {
   app(): App;
-  plugin(): VisualAgentMapPlugin;
+  plugin(): Pick<
+    VisualAgentMapPlugin,
+    "logs" | "manifest" | "mutate" | "registerMapChatRecordWriter" | "repo" | "settings"
+  >;
   map(): MapDocument | null;
   path(): string;
   closed(): boolean;
-  chat(): MapChatPanel | null;
+  chat(): ChatView | null;
   notes(): Map<string, Note>;
   files(): MapChatFiles;
   autoApply(): boolean;
@@ -84,7 +82,7 @@ export class ChatRecords {
   private get app(): App {
     return this.host.app();
   }
-  private get plugin(): VisualAgentMapPlugin {
+  private get plugin(): ReturnType<ChatRecordsHost["plugin"]> {
     return this.host.plugin();
   }
   private get map(): MapDocument | null {
@@ -96,7 +94,7 @@ export class ChatRecords {
   private get closed(): boolean {
     return this.host.closed();
   }
-  private get chat(): MapChatPanel | null {
+  private get chat(): ChatView | null {
     return this.host.chat();
   }
   /** "New conversation": the next send starts a new file. */
@@ -172,7 +170,7 @@ export class ChatRecords {
    * turns first). Returns the turn's record, or null with the switch off.
    */
   begin(
-    chat: MapChatPanel,
+    chat: ChatView,
     turn: MapChatTurnHandle,
     request: MapChatRequest,
     origin: MapChatOrigin

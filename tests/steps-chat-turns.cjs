@@ -20,11 +20,11 @@ test('one turn: the message is asked, the action is applied and reported, and on
   assert.deepEqual(told(world), ['begin: add sirloin', 'finish: Added.']);
   assert.deepEqual(outcomes(world), 'done');
   assert.deepEqual(await world.children(), ['Ribeye', 'Filet', 'Sirloin']);
-  await world.history.travel(false);
+  await world.travel(false);
   assert.deepEqual(await world.children(), ['Ribeye', 'Filet']);
   assert.equal(await world.file(), before, 'Map.md is as before the turn');
-  assert.equal(world.session.history.canUndo, false);
-  await world.history.travel(true);
+  assert.equal(world.history.canUndo, false);
+  await world.travel(true);
   assert.deepEqual(await world.children(), ['Ribeye', 'Filet', 'Sirloin']);
 });
 
@@ -35,9 +35,9 @@ test('all actions of one answer are one undo step, however many cards it makes',
     world.ai.reply = answer('Added.', ...titles.map(title => child(world, title)));
     await world.send('add more cuts');
     assert.deepEqual(await world.children(), ['Ribeye', 'Filet', ...titles]);
-    await world.history.travel(false);
+    await world.travel(false);
     assert.deepEqual(await world.children(), ['Ribeye', 'Filet'], `${count} cards in one step`);
-    assert.equal(world.session.history.canUndo, false);
+    assert.equal(world.history.canUndo, false);
   }
 });
 
@@ -48,9 +48,9 @@ test('a second turn builds on the first, and each has its own undo step', async 
   world.ai.reply = answer('Added too.', child(world, 'Rump'));
   await world.send('add rump');
   assert.match(world.ai.requests[1].context.json, /Sirloin/, 'the AI is told the map as the first turn left it');
-  await world.history.travel(false);
+  await world.travel(false);
   assert.deepEqual(await world.children(), ['Ribeye', 'Filet', 'Sirloin']);
-  await world.history.travel(false);
+  await world.travel(false);
   assert.deepEqual(await world.children(), ['Ribeye', 'Filet']);
 });
 
@@ -62,13 +62,13 @@ test('stopped while the AI answers: the late answer writes nothing, and the next
   const sending = world.send('add something');
   await flush();
   assert.equal(world.ai.tasks.size, 1, 'the running call is known to the plugin');
-  world.turns.conversation.stopMapChat();
+  world.panel.stop();
   assert.equal(signal.aborted, true);
   release();
   await sending;
   assert.equal(world.ai.tasks.size, 0);
   assert.equal(await world.file(), before);
-  assert.equal(world.session.history.canUndo, false);
+  assert.equal(world.history.canUndo, false);
   world.ai.reply = answer('Added.', child(world, 'Sirloin'));
   await world.send('add sirloin');
   assert.deepEqual(await world.children(), ['Ribeye', 'Filet', 'Sirloin']);
@@ -81,10 +81,11 @@ test('the AI fails: the panel is told, nothing is written, and the same question
   await world.send('add sirloin');
   assert.deepEqual(world.chat.calls.map(([what]) => what), ['begin', 'fail']);
   assert.equal(await world.file(), before);
-  assert.equal(world.turns.conversation.applying, false);
+  assert.equal(world.turns.busy, false);
   world.ai.reply = answer('Added.', child(world, 'Sirloin'));
   const { origin } = world.chat.turnsList[0];
-  await world.turns.control.sendMapChat(origin);
+  world.panel.retry(origin);
+  await world.over();
   assert.equal(world.ai.requests[1].message, 'add sirloin');
   assert.deepEqual(await world.children(), ['Ribeye', 'Filet', 'Sirloin']);
 });
@@ -95,7 +96,9 @@ test('a message sent while the AI answers another starts no second call', async 
   world.ai.reply = () => new Promise(resolve => { release = () => resolve({ reply: 'Fine.', actions: [] }); });
   const first = world.send('one');
   await flush();
-  await world.send('two');
+  world.chat.draft = 'two';
+  world.panel.send();
+  await flush();
   assert.equal(world.ai.requests.length, 1);
   release();
   await first;
@@ -106,9 +109,12 @@ test('the map is closed while the AI answers: the answer writes nothing', async 
   const world = await turnWorld();
   const before = await world.file();
   world.ai.reply = async () => { world.close(); return { reply: 'Late.', actions: [child(world, 'Late')] }; };
-  await world.send('add something');
+  world.chat.draft = 'add something';
+  world.panel.send();
+  await flush();
+  assert.equal(world.ai.requests.length, 1);
   assert.equal(await world.file(), before);
-  assert.equal(world.session.history.canUndo, false);
+  assert.equal(world.history.canUndo, false);
 });
 
 test('an answer that says something is left goes on by itself, in rounds that each can be undone', async () => {
@@ -120,6 +126,6 @@ test('an answer that says something is left goes on by itself, in rounds that ea
   assert.equal(world.ai.requests.length, 2);
   assert.deepEqual(world.shown.failed, []);
   assert.deepEqual(await world.children(), ['Ribeye', 'Filet', 'Sirloin', 'Rump']);
-  await world.history.travel(false);
+  await world.travel(false);
   assert.deepEqual(await world.children(), ['Ribeye', 'Filet', 'Sirloin']);
 });

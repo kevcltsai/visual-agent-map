@@ -12,7 +12,7 @@ export interface MapQueueHost {
   notesLoading(): boolean;
   outlineAi(): OutlineAiDraft;
   reviewControl(): StructureReviewControl;
-  chatHighlight(): ChatHighlight;
+  chatHighlight(): Pick<ChatHighlight, "clearChatHighlight">;
   cardRuns(): CardRuns;
 }
 
@@ -46,7 +46,7 @@ export class MapQueue {
   private get reviewControl(): StructureReviewControl {
     return this.host.reviewControl();
   }
-  private get chatHighlight(): ChatHighlight {
+  private get chatHighlight(): ReturnType<MapQueueHost["chatHighlight"]> {
     return this.host.chatHighlight();
   }
   private get cardRuns(): CardRuns {

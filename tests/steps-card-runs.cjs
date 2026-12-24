@@ -80,7 +80,7 @@ const QUESTIONS = {
   chat: f => f.view.cardRuns.holds(f.topic, 'chat'),
   paint: f => all(painted(f), item => /(^| )vam-node( |$)/.test(item.cls ?? ''))[0]?.dataset.status === 'running',
   stopButton: f => all(painted(f), item => item.tag === 'button' && item.cls?.includes('vam-node-stop')).length > 0,
-  synthesize: async f => (await f.view.chatCombine.chatSynthesize([f.topic.id], 'x').catch(() => ({}))).status === 'skipped',
+  synthesize: async f => (await f.view.chatTurns.combine.chatSynthesize([f.topic.id], 'x').catch(() => ({}))).status === 'skipped',
   paintOrQueued: f => f.view.cardRuns.holds(f.topic, 'paintOrQueued'),
   treeProof: f => f.view.cardRuns.holds(f.topic, 'treeProof'),
   tab: f => f.view.cardRuns.holds(f.topic, 'tab'),

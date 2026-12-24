@@ -1,3 +1,4 @@
+import type { ChatTurns } from "./chat-turns";
 import { type LooseNotes } from "./loose-notes";
 import { type MapSession, type Action } from "./session/map-session";
 import { type NoteStyleStore } from "../../ai/note-style-store";
@@ -29,7 +30,7 @@ export interface HistoryTravelHost {
   followDone(mapId: string): void;
   noteStyles(): NoteStyleStore;
   cardContext(): CardTaskContext;
-  chatUndo(): ChatUndo;
+  chatTurns(): Pick<ChatTurns, "closeReply">;
   looseNotes(): LooseNotes;
 }
 
@@ -69,9 +70,6 @@ export class HistoryTravel {
   }
   private get cardContext(): CardTaskContext {
     return this.host.cardContext();
-  }
-  private get chatUndo(): ChatUndo {
-    return this.host.chatUndo();
   }
   /** Another view changed a note by AI: this view's undo steps no longer match it. */
   clearUndoHistory(): void {
@@ -181,7 +179,7 @@ export class HistoryTravel {
     own: boolean,
     wrote: boolean
   ): Promise<void> {
-    await this.chatUndo.closeReply(run, path, touched, record, own, wrote);
+    await this.host.chatTurns().closeReply(run, path, touched, record, own, wrote);
     if (wrote) {
       for (const view of this.plugin.views())
         if (view.historyTravel !== this && touched.has(view.mapPath)) view.historyTravel.clearUndoHistory();

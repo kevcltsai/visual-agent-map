@@ -34,7 +34,7 @@ import { rereadNote } from "./reread-note";
 import { describeCard, type CardTaskContext } from "./card-task-context";
 import { justDoneOf } from "./just-done";
 import type { TreeAlignment } from "./tree-alignment";
-import type { ChatRollup } from "./chat-rollup";
+import type { ChatTurns } from "./chat-turns";
 
 /**
  * Writes an AI synthesis result into the parent topic. `save` re-checks the map, sources and parent note and throws
@@ -103,7 +103,7 @@ export interface TopicIntegrationHost {
   closed(): boolean;
   cards(): CardTaskContext;
   alignment(): TreeAlignment;
-  chatRollup(): ChatRollup;
+  chatTurns(): Pick<ChatTurns, "finalQuestions">;
   render(): void;
   hydrate(): Promise<unknown>;
   treeRunActive(): boolean;
@@ -469,7 +469,7 @@ export class TopicIntegration {
       this.host.cards().topicReferenceGroup(read, options?.synthesisContent === "summary" ? "summary" : "strong", {
         language: options?.outputLanguage,
         // On a map with a final question the integration must see which cards were never researched.
-        markUnresearched: this.host.chatRollup().finalQuestions().length > 0,
+        markUnresearched: this.host.chatTurns().finalQuestions().length > 0,
         ...(scope
           ? {
               fullPaths: scope.fullPaths,

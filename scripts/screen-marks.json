@@ -427,6 +427,7 @@
     "ui.level_hidden_affected_0": "what the cards folded under this one show themselves; one press on the switch unfolds them, and it ends when their own mark does",
     "ui.level_hidden_failed_0": "what the cards folded under this one show themselves; one press on the switch unfolds them, and it ends when their own mark does",
     "ui.level_hidden_running_0": "what the cards folded under this one show themselves; one press on the switch unfolds them, and it ends when their own mark does",
+    "ui.map_chat_line_parent_conclusions_0": "a line in the folded list of what one answer of the chat did; undo of that answer takes it back",
     "ui.map_sources_added_0": "answer to a press, a notice that goes",
     "ui.map_sources_already_added_0": "answer to a press, a notice that goes",
     "ui.map_sources_removed_0": "answer to a press, a notice that goes",

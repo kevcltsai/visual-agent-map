@@ -115,7 +115,6 @@ import { type TransactionEntry } from "./map-transaction";
 import { ChatActionWriter } from "./chat-action-writer";
 import { TopicSelection } from "./topic-selection";
 import { RelationEditor, type RelationEditorPorts } from "./relation-editor";
-import { backgroundResultNotice } from "../../ui/background-run";
 import { formatIssuesPatch } from "./note-write-helpers";
 
 export { formatIssuesPatch };
@@ -150,6 +149,8 @@ import { ChatImageWrites, pictureObstacles } from "./chat-image-writes";
 import { ChatMapSwitch } from "./chat-map-switch";
 import { PlanPreview } from "./chat-plan-overlay";
 import { ChatRollup } from "./chat-rollup";
+import { ConcludeMap } from "./conclude-map";
+import { cardBackgroundHooks } from "./card-background-hooks";
 import { ChatWriteBatch } from "./chat-write-batch";
 import { ChatWriteGate } from "./chat-write-gate";
 
@@ -1117,6 +1118,7 @@ export class VisualAgentMapView extends ItemView {
     this.mapClipboard.unbindClipboard?.();
     this.mapClipboard.unbindClipboard = null;
     this.mapWindow.release();
+    this.concludeState?.sentences.stop();
     this.canvasChrome.statusBarObserver?.disconnect();
     this.canvasChrome.statusBarObserver = null;
     this.canvasChrome.toolPlacementObserver?.disconnect();
@@ -2350,6 +2352,27 @@ export class VisualAgentMapView extends ItemView {
         this.topicIntegration.integrateOne(id, signal, groups, alive, undefined, this.runAvailability.chatChoice())
     }));
   }
+  private concludeState?: ConcludeMap;
+  /** The sentences of the cards with cards under them, written after the map stands (conclude-map.ts). */
+  get conclude(): ConcludeMap {
+    return (this.concludeState ??= new ConcludeMap({
+      plugin: () => this.plugin,
+      session: () => this.session,
+      closed: () => this.closed,
+      captureSession: () => this.mapQueue.captureBackgroundSession(),
+      chat: () => this.chat,
+      chatBusy: () => !!this.chat?.isBusy || this.mapChatConversation.applying || this.chatChainRunner.current !== null,
+      replyStep: () => this.chatTurn.chatReplyStep,
+      runAvailability: () => this.runAvailability,
+      cardContext: () => this.cardContext,
+      cardRuns: () => this.cardRuns,
+      mapWrite: () => this.mapWrite,
+      lastRecord: () => this.chatTurn.chatLastRecord,
+      onTab: node => this.treeProof.plain.holds(node.id),
+      repaints: () => this,
+      updateHistoryButtons: () => this.historyTravel.updateHistoryButtons()
+    }));
+  }
   private mapSwitchState?: ChatMapSwitch;
   /** The maps the chat creates, renames and opens, and which map its conversation belongs to (chat-map-switch.ts). */
   private get mapSwitch(): ChatMapSwitch {
@@ -3504,44 +3527,16 @@ export class VisualAgentMapView extends ItemView {
     const adapter = this.app.vault.adapter;
     return { vaultBase: adapter instanceof FileSystemAdapter ? adapter.getBasePath() : undefined };
   }
-  /**
-   * What a Next Step dialog needs to hide itself once AI starts: the card shows running and Stop from `begin` until
-   * the provider accepts (`end`), and a result that arrives with the dialog closed is announced by one Notice.
-   */
+  /** What a dialog needs to hide itself once AI starts (card-background-hooks.ts). */
   private backgroundHooks(key: string, node?: MapNode): BackgroundHooks {
-    let own: AbortController | undefined;
-    const session = this.mapQueue.captureBackgroundSession();
-    const currentNode = (): MapNode | undefined =>
-      session() && node ? this.map?.nodes.find(item => item.id === node.id) : undefined;
-    return {
-      begin: controller => {
-        if (!session() || controller.signal.aborted) {
-          controller.abort();
-          return;
-        }
-        own = controller;
-        this.cardRuns.beginStarting(key, controller);
-        this.render();
-      },
-      end: () => {
-        const owned = this.cardRuns.endStarting(key, own);
-        own = undefined;
-        if (owned && session()) this.render();
-      },
-      completed: () => {
-        const current = currentNode();
-        if (!current) return;
-        const title = this.notes.get(current.id)?.title ?? current.path;
-        const view = {
-          label: t("ui.background_view"),
-          open: () => {
-            const current = currentNode();
-            if (current) this.openDetails(current);
-          }
-        };
-        backgroundResultNotice(t("ui.background_research_done_0", title), view);
-      }
+    const host = {
+      session: () => this.session,
+      captureSession: () => this.mapQueue.captureBackgroundSession(),
+      cardRuns: () => this.cardRuns,
+      render: () => this.render(),
+      openDetails: (node: MapNode) => this.openDetails(node)
     };
+    return cardBackgroundHooks(host, key, node);
   }
   // ---- Topic chat (the small window next to a card) ------------------------------------------------------------
   private topicChatRequestState?: TopicChatRequest;
@@ -4173,6 +4168,7 @@ export class VisualAgentMapView extends ItemView {
       rollupPlan: changed => this.chatRollup.plan(changed),
       rollupCard: (id, signal) => this.chatRollup.card(id, signal),
       rollupModel: () => this.runAvailability.chatChoice().model,
+      mapMade: run => this.conclude.newMap(run),
       confirmUsage: (model, run) => this.plugin.confirmAiUsage(model, run),
       finalOpen: ids => this.chatRollup.finalQuestions().some(question => ids.includes(question.id) && question.open),
       refresh: async () => {

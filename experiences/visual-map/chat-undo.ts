@@ -230,7 +230,8 @@ export class ChatUndo {
       absorb: async (entry: TransactionEntry): Promise<void> => {
         entries.push(entry);
         expected = await fingerprint();
-      }
+      },
+      intact: async () => (await fingerprint()) === expected
     };
   }
   /**

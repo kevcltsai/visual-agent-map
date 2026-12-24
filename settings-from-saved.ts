@@ -169,6 +169,7 @@ export function settingsFromSaved(saved: Partial<Settings> | null, appLocale?: s
       ? Number(saved?.aiTaskTimeoutMinutes)
       : DEFAULT_SETTINGS.aiTaskTimeoutMinutes,
     autoShortResearch: saved?.autoShortResearch === true,
+    ...(saved?.parentConclusions === true ? { parentConclusions: true as const } : {}),
     maxAutoCalls: (MAX_AUTO_CALLS_CHOICES as readonly number[]).includes(Number(saved?.maxAutoCalls))
       ? Number(saved?.maxAutoCalls)
       : DEFAULT_SETTINGS.maxAutoCalls,

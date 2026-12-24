@@ -791,6 +791,21 @@
       "language": "zh-CN",
       "schema": false
     },
+    "parent-conclusions.en": {
+      "builder": "core/steps/parent-conclusions/step.ts parentConclusionsStep (two upper cards, one above the other)",
+      "language": "en",
+      "schema": true
+    },
+    "parent-conclusions.zh": {
+      "builder": "core/steps/parent-conclusions/step.ts parentConclusionsStep (two upper cards, one above the other)",
+      "language": "zh-TW",
+      "schema": true
+    },
+    "parent-conclusions.zh-CN": {
+      "builder": "core/steps/parent-conclusions/step.ts parentConclusionsStep (two upper cards, one above the other)",
+      "language": "zh-CN",
+      "schema": true
+    },
     "related-pick.en": {
       "builder": "core/steps/related-pick/step.ts relatedPickStep (two candidates, one a topic of its own)",
       "language": "en",

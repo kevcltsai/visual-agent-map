@@ -11,6 +11,26 @@ export interface ChatBatchView {
   mapDiskSync: { syncHold: number; syncPending: boolean };
 }
 
+/** A view whose repaints can wait. */
+export interface HeldRepaints {
+  renderHold: number;
+  renderPending: boolean;
+  render(): void;
+}
+/** Repaints the view once after `work`, not at each note it writes: on a big map every repaint stops the window. */
+export async function drawnOnce(view: HeldRepaints, work: () => Promise<void>): Promise<void> {
+  view.renderHold++;
+  try {
+    await work();
+  } finally {
+    view.renderHold = Math.max(0, view.renderHold - 1);
+    if (view.renderHold === 0 && view.renderPending) {
+      view.renderPending = false;
+      view.render();
+    }
+  }
+}
+
 export interface ChatWriteBatchHost {
   /** The view the reply runs in: its repaints wait too. */
   view: ChatBatchView & { renderHold: number; renderPending: boolean };

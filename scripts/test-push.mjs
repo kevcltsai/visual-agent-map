@@ -301,6 +301,7 @@ export const ciOnly = {
   "tests/steps-research-cross-proof.cjs": 75,
   "tests/steps-research-proof-wiring.cjs": 52,
   "tests/suites/topic-chat.cjs": 99,
+  "tests/test-vault.mjs": 17,
 };
 
 // map-chat.cjs failed most often but takes about a minute alone: it runs when the branch changes a chat file or the suite itself.

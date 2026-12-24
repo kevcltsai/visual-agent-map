@@ -147,3 +147,9 @@ test('a sentence too long to show whole is never cut inside a number or a word',
   assert.match(shown('safe to refreeze it '.repeat(9)), /(?:safe|to|refreeze|it)…$/);
   assert.equal(shown('x'.repeat(200)), `${'x'.repeat(160)}…`);
 });
+
+test('one arrow back per source wherever a note is drawn: the level view and the hover card have no .markdown-rendered around it', () => {
+  const css = file => require('node:fs').readFileSync(require('node:path').join(__dirname, '..', file), 'utf8');
+  assert.match(css('styles.css'), /^a\.vam-link-scope\.footnote-backref ~ a\.footnote-backref \{ display: none; \}$/m);
+  assert.match(css('experiences/sharing/viewer/viewer.css'), /^\.vam-sample-detail a\.footnote-backref ~ a\.footnote-backref \{ display: none; \}$/m);
+});

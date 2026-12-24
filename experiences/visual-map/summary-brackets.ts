@@ -25,9 +25,7 @@ function bracketRun(
   const run: BracketRun = { topics: new Set(), own: [], all: [] };
   for (const id of range) {
     const own = rectOf(id);
-    // A folded branch takes all its cards along: under a card that is not drawn there is none that is.
-    if (!own) continue;
-    run.own.push(own);
+    if (own) run.own.push(own);
     const pending = [id];
     const seen = new Set<string>();
     while (pending.length) {
@@ -72,7 +70,7 @@ export function summaryBracket(
   shape: (run: BracketRun) => BracketResult
 ): BracketResult | null {
   const run = bracketRun(range, kids, rectOf);
-  if (!run.own.length) return null;
+  if (!run.all.length) return null;
   const bracket = shape(run);
   if (!bracket.ok || text === undefined) return bracket;
   return { ...bracket, label: bracketTextAt(bracket, text, run, drawn, rectOf) };

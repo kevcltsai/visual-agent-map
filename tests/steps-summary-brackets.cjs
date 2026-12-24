@@ -52,3 +52,8 @@ test('a damaged tree that runs in a circle ends', () => {
   const kids = new Map([['a', [{ id: 'b' }]], ['b', [{ id: 'a' }]]]);
   assert.equal(describe(['a'], 'Both', CARDS, kids).run.all.length, 2);
 });
+
+test('a member without a card still counts what is drawn under it (only a damaged export file has that)', () => {
+  const { a, ...cards } = CARDS;
+  assert.equal(describe(['a'], 'Both', cards).out.path, bracketShape('right', [CARDS.a1]).path);
+});

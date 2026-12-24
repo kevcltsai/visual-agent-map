@@ -211,7 +211,9 @@ export class Summaries {
       const box = boxOf(card);
       return { x: box.x, y: box.y, w: box.width, h: box.height };
     };
-    return summaryBracket(range, text, childIndex(map.nodes), this.mapCanvas.cardEls.keys(), rectOf, run =>
+    // A root is nobody's child, also not of a hand-written card whose id is empty.
+    const kids = childIndex(map.nodes.filter(node => node.parentId));
+    return summaryBracket(range, text, kids, this.mapCanvas.cardEls.keys(), rectOf, run =>
       bracketGeometry(this.mapLayout.directionOf(map, range[0]), run.all, rectOf(parentId), run.own)
     );
   }

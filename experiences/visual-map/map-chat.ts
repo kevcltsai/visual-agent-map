@@ -2090,7 +2090,12 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
   /** Researches the card a reply doubts; when that did not start or failed, the button can be pressed again until the next message. */
   private async researchDoubted(message: MapChatMessage, id: string, reason: string): Promise<void> {
     const { choices } = message;
-    if ((await this.host.researchCard?.(id, reason)) || !choices || this.messages.at(-1) !== message) return;
+    if (
+      (await this.host.researchCard?.(id, t("ui.map_chat_unsure_check_0", reason))) ||
+      !choices ||
+      this.messages.at(-1) !== message
+    )
+      return;
     choices.picked = false;
     this.renderLog();
   }

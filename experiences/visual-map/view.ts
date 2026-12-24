@@ -4095,9 +4095,8 @@ export class VisualAgentMapView extends ItemView {
       },
       newestCard: title =>
         this.map?.nodes.filter(item => this.chatMapLinks.chatTopicTitle(item.id) === title).at(-1)?.id ?? null,
-      researchCard: async (id, reason) => {
-        if (this.map?.nodes.some(item => item.id === id))
-          return this.treeProof.levels.card(id, t("ui.map_chat_unsure_check_0", reason));
+      researchCard: async (id, words) => {
+        if (this.map?.nodes.some(item => item.id === id)) return this.treeProof.levels.card(id, words);
         new Notice(t("ui.card_task_gone"));
         return false;
       },

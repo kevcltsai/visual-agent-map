@@ -617,7 +617,7 @@ export interface MapChatHost {
   /** The newest card with this title; null: there is none. */
   newestCard?(title: string): string | null;
   /** Quick research of one card, at once, told what to check. False: it did not start or brought nothing, so it can be asked again. */
-  researchCard?(id: string, reason: string): Promise<boolean>;
+  researchCard?(id: string, words: string): Promise<boolean>;
   /** The clock the stage seconds are counted on (tests); the real time when absent. */
   now?(): number;
   /** Resolves a `[[link]]` target to the vault path of the note it names, or null. */

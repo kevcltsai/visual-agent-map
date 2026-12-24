@@ -3910,7 +3910,7 @@ test('Upgrade offers: the button of a doubted card researches exactly that card,
   c.begin('build'); c.finish('Built.', done); c.attachUpgrades([one]); ids = { A: 'another card of that name' };
   assert.doesNotMatch(visibleText(c.logEl), /Ways to take this map further:/); choices()[0].click(); assert.equal(choices().length, 0, 'not twice while it runs'); await tick();
   assert.equal(choices().length, 1, 'it did not start: press again'); works = true; choices()[0].click(); await tick(); assert.equal(choices().length, 0);
-  assert.deepEqual([studied, sent], [[['id-a', 'the year'], ['id-a', 'the year']], []]);
+  assert.deepEqual([studied, sent], [Array(2).fill(['id-a', 'Check this first, and say in the conclusion whether it holds: the year']), []]);
   ids = { A: 'id-a' }; c.begin('more'); c.finish('Built.', done); c.attachUpgrades([one, { label: 'b', message: 'B' }]);
   assert.match(visibleText(c.logEl), /Ways to take this map further:/); choices()[1].click(); assert.deepEqual([studied.length, sent], [2, ['B']]);
   ids = {}; c.begin('gone'); c.finish('Built.', done); c.attachUpgrades([one]); assert.equal(choices().length, 0, 'the card was not made: no button');

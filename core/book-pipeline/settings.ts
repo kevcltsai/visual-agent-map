@@ -88,6 +88,16 @@ export const BOOK_OPEN_SOURCES_RULE = [
   "- The program removes every link you did not open in this call (unless it was already in the note or given above)."
 ].join("\n");
 
+/** Appended to the author's requirements when cards linked to the chapter were already compared with their web pages (`paths`: those cards). */
+export const bookCheckedCardsRule = (paths: readonly string[]): string =>
+  [
+    "Cards already researched (this goes before every other rule about when to search):",
+    `- These supplied cards were already checked against their web pages: ${JSON.stringify(paths)}.`,
+    "- Take their facts as they stand, with the same figure, year, place, scope and doubt. Do not look them up again, and do not replace them with what you find elsewhere.",
+    "- Keep the source link a card gives for a figure when you use that figure.",
+    "- Search only for what these cards do not have and a reader would take as true: numbers, years, real people and events, quoted words, steps that can hurt someone or cost money. One page that states it is enough; when none does, leave it out. What the reader wrote stays, and so does a figure you work out or mark as an assumption (say from which figures): neither needs a search. An imagined scene, a comparison or an opinion needs none either."
+  ].join("\n");
+
 /** A card's scope in its chapter group: what it owns and what it leaves to another card (from its Prompt's 負責 / 不寫 lines). */
 export interface AuthorGroupCard {
   title: string;

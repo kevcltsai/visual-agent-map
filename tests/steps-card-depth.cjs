@@ -129,6 +129,14 @@ test('a merged or integrated card is marked alone, with the step that takes it b
   assert.equal(store.cards('m', nodes, notes).join(), ''); assert.equal(store.stepOf('m'), undefined);
 });
 
+test('an undone research takes the mark of its card along, a redo brings it back; a card that was looked at stays unmarked', () => {
+  const store = new JustDone(plugin()), step = {}, seen = {}; const cards = () => store.cards('m', nodes, notes).join();
+  store.begin('m'); store.written('m', 'a', step); store.written('m', 'b', seen); store.see('m', 'b'); assert.equal(cards(), 'a');
+  store.undone('m', seen); store.redone('m', seen); assert.equal(cards(), 'a');
+  store.undone('m', step); assert.equal(cards(), ''); store.redone('m', step); assert.equal(cards(), 'a'); store.redone('m', {}); assert.equal(cards(), 'a');
+  store.see('m', 'a'); const early = {}; store.written('m', 'a', early, true); assert.equal(cards(), '', 'undone before the card ended'); store.redone('m', early); assert.equal(cards(), 'a');
+});
+
 test('a replaced summary comes first and stays through a new research and a look at the list, until its row is used or all are put away', () => {
   const store = new JustDone(plugin());
   store.failed('m', 'a'); store.backedUp('b.md', 'Backups/b.md'); store.unsure('m', 'b', 'b.md');
@@ -195,6 +203,47 @@ test('「N 件要看」: a failed card and an unfinished comparison have their o
   dom.button(rows[2], 'Research again').click(); dom.button(rows[3], 'Proofread all').click();
   assert.deepEqual(calls, ['again a', 'proofread']);
   assert.equal(dom.button(open(null), 'Proofread all'), undefined, 'not offered where the trees get no areas');
+});
+
+test('cards without anything from the web: the reason and the button stand there once for all of them; the button takes them all', () => {
+  const calls = [], many = Array.from({ length: 11 }, (_, i) => ({ kind: 'no-web', id: `n${i}` }));
+  const modal = new RunLeftModal({}, [...many, { kind: 'locked', id: 'a' }], {
+    titleOf: id => id, show: id => calls.push(`show ${id}`), openBackup() {}, sawUnsure() {}, again() {}, lookUp: ids => calls.push(`again ${ids.join()}`), proofread: null, retry() {}, seen: went => calls.push(`seen ${went}`), quiet() {}
+  });
+  modal.open();
+  const rows = modal.contentEl.querySelectorAll('.vam-trust-left-row');
+  assert.equal(rows.length, 2);
+  assert.equal(rows[0].children.length, 13, 'eleven names, one reason, one button');
+  assert.match(rows[0].children[0].text, /^Nothing was found on the web/);
+  rows[0].children[5].click();
+  assert.deepEqual(calls.splice(0), ['seen n3', 'show n3']);
+  const again = new RunLeftModal({}, many, modal.actions); again.open();
+  again.contentEl.querySelectorAll('.vam-trust-left-row')[0].children[1].click();
+  // Its window may be cancelled: the list is not put away by it.
+  assert.deepEqual(calls, [`again ${many.map(item => item.id).join()}`]);
+});
+
+test('"nothing from the web" outlives the card coming out, and goes when the card is looked up or the list is closed', () => {
+  const store = new JustDone(plugin());
+  store.searched('m', 'a', false); store.written('m', 'a'); store.searched('m', 'b', false);
+  assert.equal(left(store), 'no-web:a,no-web:b');
+  store.searched('m', 'a', true);
+  assert.equal(left(store), 'no-web:b');
+  store.sawList('m', 'x'); assert.equal(left(store), 'no-web:b', 'pressing one name in the list keeps the others');
+  store.sawList('m', 'b'); assert.equal(left(store), '');
+  store.searched('m', 'b', false); store.begin('m', { depth: 'quick', ids: ['a', 'b'] }); assert.equal(left(store), 'no-web:b', 'a run stopped at once wrote nothing: it still holds');
+  store.searched('m', 'b', true); assert.equal(left(store), '');
+  store.searched('m', 'b', false); store.skipped('m', 'a', 'locked'); store.sawList('m', undefined, 'no-web');
+  assert.equal(left(store), 'locked:a', 'a list that showed one kind puts only that away');
+});
+
+test('a button of the list that opens a window the user may cancel puts nothing else away', () => {
+  const calls = [];
+  const modal = items => { const m = new RunLeftModal({}, items, { titleOf: id => id, show() {}, openBackup() {}, sawUnsure() {}, again() {}, lookUp() {}, proofread: () => calls.push('proofread'), retry: (el, close) => el.addEventListener('click', close), seen: went => calls.push(`seen ${JSON.stringify(went)}`), quiet() {} }); m.open(); return m; };
+  modal([{ kind: 'failed', id: 'a' }, { kind: 'no-web', id: 'b' }]).contentEl.querySelectorAll('.vam-run-left-retry')[0].click();
+  assert.deepEqual(calls, []);
+  dom.button(modal([{ kind: 'cross', id: '' }, { kind: 'no-web', id: 'b' }]).contentEl, 'Proofread all').click();
+  assert.deepEqual(calls, ['seen ""', 'proofread'], 'only the line about the proofread goes');
 });
 
 test('sixteen replaced texts are put away at once, and what is left to do stays', () => {

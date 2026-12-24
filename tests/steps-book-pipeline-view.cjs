@@ -2504,15 +2504,16 @@ test('counterexamples: a finished book and a stopped book: nothing blinks, no ti
 
 test('toolbar (live 12-04): the "researched x / y" meter stays hidden whenever the book bar is shown, a finished or stopped book included', async () => {
   lang('zh-TW');
-  const source = fs.readFileSync(path.join(__dirname, '..', 'experiences', 'visual-map', 'view.ts'), 'utf8');
-  const call = source.indexOf('this.researchPaint.renderResearchProgress(toolbar');
-  assert.match(source.slice(call - 160, call), /!this\.bookBar\.showsBookBar\(\)/, 'the meter asks the same question as the bar');
   const look = async (opts, progress) => {
     const h = await harness(opts);
     if (progress) h.plugin.getBookPipelineProgress = () => progress;
     const toolbar = dom.element('div');
     h.view.bookBar.renderBookPipelineBar(toolbar);
-    return { hidesMeter: h.view.bookBar.showsBookBar(), bar: !!dom.find(toolbar, i => (i.cls ?? '').split(/\s+/).includes('vam-book-bar')) };
+    // The header draws the meter with nothing in it while the bar shows, also for a run that is on.
+    const meter = dom.element('div');
+    h.view.researchPaint.host.researchRun = () => ({ done: 1, total: 3 });
+    h.view.researchPaint.renderResearchProgress(meter, null);
+    return { hidesMeter: h.view.bookBar.showsBookBar() && !meter.children[0].children.length, bar: !!dom.find(toolbar, i => (i.cls ?? '').split(/\s+/).includes('vam-book-bar')) };
   };
   for (const phase of ['done', 'writing', 'gate1']) assert.deepEqual(await look({ book: true, phase }), { hidesMeter: true, bar: true }, phase);
   assert.deepEqual(await look({ book: true, phase: 'writing' }, { phase: 'done', status: 'done' }), { hidesMeter: true, bar: true }, 'the runner says done');
@@ -3337,4 +3338,13 @@ test('header start to a written chapter: research notes (VAM-made and hand-made)
   assert.ok(written.length >= 1, 'at least one chapter was written (on the book tree)');
   assert.deepEqual(await read(), before, 'every research note is byte-for-byte what it was');
   assert.equal(place(), placed, 'research cards keep their positions');
+});
+
+test('a book given up on a map that stays open: the map is an ordinary one again at once (全部校對 and its like come back)', async () => {
+  const h = await harness({ book: true, phase: 'planning', stages: { root: 'planned', a: 'planned', b: 'planned' } });
+  assert.equal(h.view.runAvailability.hasBookPipeline(), true);
+  assert.equal(h.view.researchAll.zonesAllowed(), false);
+  delete h.view.map.bookPipeline;
+  assert.equal(h.view.runAvailability.hasBookPipeline(), false);
+  assert.equal(h.view.researchAll.zonesAllowed(), true);
 });

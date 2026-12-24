@@ -57,13 +57,14 @@ function ownName({ message, transcript }: MapNaming): string {
 export function nameApart(
   actions: readonly MapChatAction[],
   words: MapNaming,
-  map: { title: string; nodes: readonly unknown[]; canvasItems?: readonly unknown[] } | null | undefined,
+  map: { title: string; nodes: readonly unknown[] } | null | undefined,
   options: { firstBuild?: boolean; autoApply?: boolean },
   judge: (actions: readonly MapChatAction[]) => MapChatPlan | null
 ): { actions: MapChatAction[]; suggested: string } | null {
   const [first, ...rest] = actions;
   if (first?.kind !== "rename_map" || !rest.some(action => action.kind === "add_child")) return null;
-  const empty = !!map && !map.nodes.length && !map.canvasItems?.length;
+  // Pictures are no cards: a map that only holds some is as empty as a new one.
+  const empty = !!map && !map.nodes.length;
   if (!options.firstBuild && !(options.autoApply && empty)) return null;
   const plan = judge(actions);
   if (!plan?.nameHeld || plan.reasons.length !== 1 || judge(rest)) return null;

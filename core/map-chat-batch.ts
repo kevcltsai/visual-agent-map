@@ -33,6 +33,15 @@ export interface ChatBatch {
   request: ChatBatchRequest;
   /** What the research found out, told under the reply that started it. */
   answers?: ChatBatchAnswer[];
+  /** Cards whose finding was undone and not redone: it is not on the map, so it is not told either. */
+  undone?: string[];
+}
+/** The findings that are on the map. */
+export const standingAnswers = (batch: ChatBatch | undefined): ChatBatchAnswer[] =>
+  (batch?.answers ?? []).filter(answer => !batch?.undone?.includes(answer.id));
+/** The finding of this card was undone, or came (back). */
+export function markFindingUndone(batch: ChatBatch, id: string, undone: boolean): void {
+  batch.undone = [...(batch.undone ?? []).filter(other => other !== id), ...(undone ? [id] : [])];
 }
 /** One researched card's finding, as its note says it. */
 export interface ChatBatchAnswer {

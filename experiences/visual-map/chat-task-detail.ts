@@ -226,7 +226,8 @@ export class ChatTaskDetail {
         : done > 0
           ? "partial"
           : "failed";
-    return { total: items.length, done, failed: failedCount, phase, items };
+    const undone = !inProgress && done > 0 && batch.succeeded.every(id => batch.undone?.includes(id));
+    return { total: items.length, done, failed: failedCount, phase, items, ...(undone ? { undone } : {}) };
   }
   shownFlow(task: TaskContext): MapChatFlow | null {
     const flow = this.host.flow();

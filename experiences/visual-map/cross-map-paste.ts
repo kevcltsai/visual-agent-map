@@ -590,7 +590,7 @@ export class CrossMapPaste {
    * through the plugin when it is needed. `verify` runs on the source map after its open view settled any conflict and
    * before anything is written.
    */
-  private beginCrossTransaction(sourcePath: string, verify: () => Promise<void>): Transaction {
+  beginCrossTransaction(sourcePath: string, verify: () => Promise<void>): Transaction {
     const plugin = this.plugin;
     return beginTransaction({
       repo: plugin.repo,
@@ -605,10 +605,16 @@ export class CrossMapPaste {
       }
     });
   }
+  /** One undo step for a change over two maps, offered in the views of the maps in `paths`, also after such a view was reopened. */
+  pushCrossStep(paths: readonly string[], step: { undo(): Promise<void>; redo(): Promise<void> }, label: string): void {
+    const id = crypto.randomUUID();
+    ledgerFor(this.plugin).push({ id, paths, entry: step, label });
+    this.history.push(this.crossMapEntry(id, label));
+  }
   /** History proxy of a change that touched two maps: undo and redo go through the plugin's ledger, which runs each once. */
-  private crossMapEntry(id: string): Action {
+  private crossMapEntry(id: string, label = t("ui.clipboard_cut_cross_history")): Action {
     return {
-      label: t("ui.clipboard_cut_cross_history"),
+      label,
       undo: () => this.runCrossMap(id, "undo"),
       redo: () => this.runCrossMap(id, "redo")
     };
@@ -643,7 +649,7 @@ export class CrossMapPaste {
   restoreCrossProxies(): void {
     if (!this.path) return;
     for (const item of ledgerFor(this.plugin).entriesFor(this.path))
-      if (item.status === "applied") this.history.push(this.crossMapEntry(item.id));
+      if (item.status === "applied") this.history.push(this.crossMapEntry(item.id, item.label));
   }
   /** One history step for a copy: the commit's entry, with its own message when undo cannot be fully restored. */
   private copyEntry(entry: TransactionEntry): TransactionEntry {

@@ -1197,8 +1197,6 @@ export class TopicRuns {
     if (job.exchangeId) this.exchanges()?.completed(job.exchangeId);
     // A batch says it once, at its end.
     if (owner === "unknown" && !options.sendAgain) options.notify?.(t("ui.summary_unsure_backed_up_0", 1));
-    // The web switch is on and nothing was retrieved: the note is kept, and the user is told. No retry.
-    if (context.switches?.web && result.retrievals === 0) options.notify?.(t("ui.research_web_none"));
     this.ports.clearOtherHistory(options.origin);
     // Read later for the share of a map's cards that went this deep.
     if (!options.pipeline && options.map) {

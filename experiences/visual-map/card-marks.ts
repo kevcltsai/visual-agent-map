@@ -311,6 +311,8 @@ export class CardMarks {
   }
   /** The rows of a card's menu that name its tags that were put away; a press shows the tag again. */
   addPutAwayTag(menu: Menu, id: string): void {
+    const node = this.nodeOf(id);
+    if (node) this.treeProof.refit.addOfferRow(menu, node);
     const alignment = this.host.view().treeAlignment;
     const { changed, affected } = alignment.treeChanges();
     const mark = this.map ? this.treeProof.tagOf(id) : undefined;

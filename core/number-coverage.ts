@@ -372,8 +372,9 @@ export function dropUncovered(
   return { text: out.join("\n"), removed: dropped.length, dropped };
 }
 
-/** A sentence that states an amount, also in words: 八成, 十萬, 三分之一, 翻倍. */
-const AMOUNT = /\d|[一二兩两三四五六七八九十百千][成倍十百千萬万億亿]|分之|翻倍|加倍|[過过一減减]半/;
+/** A sentence that may state an amount, also in words: 八成, 半數, 倍增, ten percent. One mark too many is better than one too few. */
+const AMOUNT =
+  /[\d二兩两三四五六七八九十百千萬万億亿半倍折]|一[成倍折]|\b(?:two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\w+teen|(?:twen|thir|for|fif|six|seven|eigh|nine)ty|hundreds?|thousands?|[mb]illions?|dozens?|half|halved|twice|double[ds]?|triple[ds]?|percent|per cent|thirds?|quarters?)\b/i;
 
 /** Earlier wordings of the marks, in notes already written. */
 const OLD_MARKS = ["（這頁太長，沒有讀）", "（这页太长，没有读）", "(this page was too long to read)"];

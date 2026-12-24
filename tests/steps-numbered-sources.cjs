@@ -112,16 +112,13 @@ test('with numbers, the page sentences stand under their source, and a source ad
 });
 
 // The first full research after the numbers came back (2026-12-24) had names left in the text right before their number.
-test('a source the note clearly cites goes also at the end of a cell or a line without a stop', () => {
-  const wide = 'https://openstax.org/books/economics/2-1-how-individuals-make-choices';
-  const econ = 'https://www.econlib.org/library/Columns/y2007/Whitman.html';
-  assert.equal(text(`有代價。[OpenStax 2.1](${wide})\n\n也有反應。[Econlib](${econ})\n\n| 工具 | 錯 |\n|---|---|\n| 機會成本 | 漏掉等候時間 [OpenStax 2.1](${wide}) |\n| 規則 | 忽略後果 [Econlib](${econ}) |`), '有代價。[^1]\n\n也有反應。[^2]\n\n| 工具 | 錯 |\n|---|---|\n| 機會成本 | 漏掉等候時間[^1] |\n| 規則 | 忽略後果[^2] |');
-  assert.equal(text(`他們的問題不同：[a.org](${A}#:~:text=x)`), '他們的問題不同：[^1]', 'a link the program put there');
+test("a site's name the program put beside a sentence without a stop leaves only its number", () => {
+  assert.equal(text(`他們的問題不同：[a.org](${A}#:~:text=x)`), '他們的問題不同：[^1]');
 });
 
 test('a name that may be the subject or the answer is never taken: one name too many reads better than a sentence without one', () => {
   const clear = `有上限。[Notion](${A})`;
-  for (const words of ['小團隊推薦', '改用', '例子取自', '開發商是', '得獎者包括', '最受歡迎的工具：', 'The winner was', 'Microsoft later bought']) assert.equal(text(`${clear}\n\n${words} [Notion](${A})`), `有上限。[^1]\n\n${words} Notion[^1]`);
+  for (const words of ['小團隊推薦', '改用', '例子取自', '開發商是', '得獎者包括', '最受歡迎的工具：', '市占第一名', 'The winner was', 'Microsoft later bought']) assert.equal(text(`${clear}\n\n${words} [Notion](${A})`), `有上限。[^1]\n\n${words} Notion[^1]`);
   for (const [before, name, url, after] of [
     ['共有兩家公司。', 'OpenAI', 'https://openai.com/index/gpt-4-research', ' 在 2023 年推出 GPT-4。'],
     ['有兩類資料庫。', 'Neo4j', 'https://neo4j.com/docs/what-is-neo4j.html', ' 使用 Cypher。'],

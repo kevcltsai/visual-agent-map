@@ -77,9 +77,6 @@ const RUN = new RegExp(`(${LABEL})?(${LINKS})`, "gi");
 const NUMBERS = new RegExp(`${OPEN}(\\d+)${CLOSE}`, "g");
 const LEAD = /^[ \t>]*(?:(?:[-*+]|\d+[.)])[ \t]+(?:\[[ xX]\][ \t]+)?)?/;
 const SENTENCE_END = /(?:[。！？；!?…」』）)”"]|[^\s.]{2}\.|\[\^[^\]\s]+\])$/;
-/** Words that need the name after them: `例子取自 [Lander](a)`, `推薦 [Notion](a)`. */
-const WANTS_A_NAME =
-  /(?:[依按自見见是為为叫稱称用選选在到與与和或像如從从讀读看找問问給给對对把被]|(?<![理事])由|(?<![證证數数])[據据]|(?<![對对])照|參考|参考|推薦|推荐|下載|下载|包括|包含|[：:]|\b(?:a|an|and|as|at|by|from|in|is|of|on|or|see|the|to|use|using|via|with))$/i;
 const ENDS = /^[ \t]*(?:$|\||[。，；、,.;）)（(])/;
 const POINTING = /^(?:此文|本文|這篇|这篇|該文|该文|這裡|这里|此處|此处|here|this (?:page|article))$/i;
 /** A table column that holds sources and nothing else. */
@@ -106,21 +103,11 @@ interface Link {
 /** A link named by its address, as linkPassages writes one after a sentence, says nothing in the text; `Booking.com` is a name. */
 const isBareName = ({ title, url }: Link): boolean => saysNothing(title) || title.trim() === siteOf(url);
 
-/** A link linkPassages put there: the site's name, at a passage of the page. */
+/**
+ * A link linkPassages put there: the site's name, at a passage of the page. A name the AI wrote after words without a stop stays: it may
+ * be the answer (`得獎者包括 [Notion](a)`), and no list of words tells the two apart.
+ */
 const isOurs = ({ title, url }: Link): boolean => title.trim() === siteOf(url) && url.includes("#:~:text=");
-
-/** `Econlib` for an article on econlib.org: the site, never what an article on it is about. The site's own front pages stay a name. */
-function isPublisher({ title, url }: Link): boolean {
-  const [, host = "", path = ""] = /^https?:\/\/(?:www\.)?([^/?#]+)([^?#]*)/i.exec(url) ?? [];
-  const name = title.toLowerCase().replace(/[^a-z0-9]/g, "");
-  const isArticle = /(?:[^/]*[-_]){2}|\d{4}|\.(?:html?|pdf|php|aspx?)$/i.test(path);
-  return isArticle && name.length > 2 && !/[^\x20-\x7e]/.test(title) && host.split(".").slice(0, -1).includes(name);
-}
-
-/** `OpenStax 2.1`, `Porter et al., 2022`, a whole title: written to say where something stands, not to name a thing. */
-const isReference = ({ title }: Link): boolean =>
-  /(?<!\d)(?:1[89]|20)\d{2}(?!\d)|(?<![\d.])\d+\.\d+|第.{1,4}[章節节]|\bet al\b/.test(title) ||
-  title.trim().split(/\s+/).length > 3;
 
 /** Where the sources section is: its heading, and one past its last line. */
 function sectionAt(
@@ -340,16 +327,7 @@ export function numberSources(detail: string, { language, template, own = "" }: 
           !cell &&
           (SENTENCE_END.test(said.trimEnd())
             ? (ENDS.test(after) && !/[？?]$/.test(said.trimEnd())) || linksOf(tokens).every(isSource)
-            : ENDS.test(after) &&
-              linksOf(tokens).every(
-                link =>
-                  saysNothing(link.title) ||
-                  isOurs(link) ||
-                  (!WANTS_A_NAME.test(said.trimEnd()) &&
-                    /\s$/.test(said) &&
-                    isSource(link) &&
-                    (isPublisher(link) || isReference(link)))
-              )));
+            : ENDS.test(after) && linksOf(tokens).every(link => saysNothing(link.title) || isOurs(link))));
       rest = after;
       if (citation) {
         // `見[來源](a)` in a sentence keeps its verb; after a finished sentence the label only repeated what the number says.

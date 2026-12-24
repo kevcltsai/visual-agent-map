@@ -78,7 +78,8 @@ test('one unread page is named once per section; a sentence with a number always
   assert.ok(out.startsWith(note(['### 一', `人未必完全理性[^2]。${mark}因此要改用別的觀念[^2]。`, '- 找到夠好的就停[^2]。', `- 約 40% 的人這樣做[^2]。${mark}`, '- 讀過的那一頁[^1]。', '#### 小段', '同一頁[^2]。', '### 二', `也有爭議[^2]。${mark}`]).slice(0, 60)), out);
   assert.equal(out.split(mark).length - 1, 3);
   assert.equal(markUnreadSources(out, pageOf, 'zh-TW', long).text, out, 'again: nothing changes');
-  assert.equal(markUnreadSources(note(['甲[^2]。八成員工離職[^2]。價格翻倍[^2]。十萬人[^2]。']), pageOf, 'zh-TW', long).marked, 4, 'an amount in words too');
+  for (const words of ['八成員工離職', '價格翻倍', '十萬人', '十二人', '五人死亡', '半數的人離職', '七折', '成長五個百分點', '數十人', '倍增', 'It fell by ten percent', 'Sales doubled'])
+    assert.equal(markUnreadSources(note([`甲[^2]。${words}[^2]。`]), pageOf, 'zh-TW', long).marked, 2, words);
   const before = note(lines.map(line => line.replaceAll('[^2]。', '[^2]。（這頁太長，沒有讀）')));
   assert.equal(markUnreadSources(before, pageOf, 'zh-TW', long).text, out);
 });

@@ -587,7 +587,8 @@ export class AiTaskService {
       providerLabel: provider === "claude" ? "Claude Code" : "Codex App Server",
       planFigureNames: shape.planFigureNames,
       treeProposals: shape.treeProposals,
-      pictureSlots: shape.pictureSlots
+      pictureSlots: shape.pictureSlots,
+      pagePictures: shape.pagePictures
     });
 
     console.debug("Visual Agent Map AI metrics", prepared.metrics);
@@ -834,7 +835,7 @@ export class AiTaskService {
       ) {
         result.detail = foldEmptySections(
           result.detail,
-          result.pictureSlots?.map(slot => slot.section)
+          (result.pictureSlots ?? result.chosenPictures?.map(({ slot }) => slot))?.map(slot => slot.section)
         );
         const decided = decidedTemplateFromDetail(result.detail, noteLanguageOf(outputLanguage));
         if (decided.ok) result.decidedTemplate = decided.template;

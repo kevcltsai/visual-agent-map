@@ -1,3 +1,4 @@
+import type { ChosenPicture, PagePicture } from "../core/page-pictures";
 import type { PictureSlot } from "../core/picture-slots";
 import type { CountIssue, DetailTemplate } from "./detail-templates";
 import type { ContentLanguage } from "../i18n";
@@ -76,6 +77,8 @@ export interface ResearchSwitches {
   plan?: boolean;
   /** 快速研究 pressed by the user: its brief notes get the chart step too (a new card's overview does not); absent: off. */
   briefCharts?: boolean;
+  /** 快速研究 pressed by the user, with finding pictures on: pictures of the pages its search found may be used; absent: off. */
+  briefPictures?: boolean;
 }
 export interface TaskContext {
   title: string;
@@ -121,6 +124,8 @@ export interface TaskContext {
     outlined?: true;
     /** Set by a search-only look-up (淺研究), which opens no page: the pages its facts named. The program lists them at the end of the note. */
     searchedPages?: readonly { url: string; title: string }[];
+    /** The pictures of those pages, as `text` numbers them (快速研究; read by the program). */
+    pagePictures?: readonly PagePicture[];
   };
   /**
    * A planned card only: the lines of the user's original requirements that hold a link this card's ask copied (other links removed).
@@ -257,6 +262,8 @@ export interface AiResult {
   treeProposals?: TreeProposalDraft[];
   /** Research that asked for them: where the note's pictures belong, searched for after the write. */
   pictureSlots?: PictureSlot[];
+  /** 快速研究: the pictures of the source pages the writer chose, put in before the write. */
+  chosenPictures?: ChosenPicture[];
   /** The reply's optional longer preview (only when the request asked for it and it is non-empty text); absent otherwise. */
   preview?: string;
   /**

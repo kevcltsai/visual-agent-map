@@ -48,6 +48,7 @@ import { noteIdentity, outlinePatch, ResearchGuard, researchVersion } from "./re
 import { ResearchProof } from "./research-proof";
 import { ResearchImage } from "./research-image";
 import { ResearchCharts } from "./research-charts";
+import { placeChosenPictures, withPagePictures } from "./page-picture-run";
 import { treeFoundFrom, type TreeFound } from "../../core/steps/tree-proof/step";
 import { aiWriteGate } from "../../core/ai-write-gate";
 import {
@@ -198,6 +199,8 @@ export interface IntegrateChildrenStart extends WritebackHooks {
   queueCharts?: ResearchStart["queueCharts"];
   failed?: (message: string) => void;
   notify?: (message: string) => void;
+  /** The text inside the card was not all the AI's, so the note was backed up before it was replaced. */
+  onTextReplaced?: () => void;
   /** One card of a run over several: that run tells at its end how many summaries of unknown writers were backed up. */
   batched?: boolean;
   /** Part of a full research: the text counts as one (core/card-depth.ts). */
@@ -686,8 +689,7 @@ export class TopicRuns {
         ? await options.resolveStyle(outputLanguage)
         : this.ports.runStyle({ note, outputLanguage }));
     // The note's sections decide an "AI suggested" run, and the Detail can change between the caller's resolution and
-    // here: resolve again from the Detail this run sends. A whole rewrite ("fresh" is set only by it) is not held to the
-    // note's sections: the AI decides them again.
+    // here: resolve again from the Detail this run sends. A whole rewrite ("fresh") is not held to the note's sections.
     const rewrite = overrides.updateMode === "fresh";
     if (needsNewStyle(runStyle, note, rewrite))
       runStyle = this.ports.runStyle({ note, outputLanguage, ...(rewrite ? { rewrite } : {}) });
@@ -939,18 +941,19 @@ export class TopicRuns {
       const { signal } = controller;
       const lookupModel = mediaModelFor("research", used);
       const web = job.context.switches?.web !== false;
-      const write = (parts: Partial<TaskContext>): Promise<AiResult> => {
+      const write = async (parts: Partial<TaskContext>): Promise<AiResult> => {
         // What follows the write (proofread, charts) reads the request without the looked-up material.
         job.context = { ...job.context, ...parts, lookup: undefined };
         const lookup = web ? parts.lookup : undefined;
         // Without looked-up material the call goes online itself, on the look-up model (see AiCallsOptions.webModel).
         job.progress.setModel?.(web && !lookup ? lookupModel : used.model);
-        return again(signal, () => ask({ ...job.context, lookup }));
+        const result = await again(signal, () => ask({ ...job.context, lookup }));
+        return placeChosenPictures(result, lookup?.pagePictures, job.context, this.ports.image?.(), signal);
       };
       // Web switched off: nothing is looked up; the figures are still settled and the cards written at the same time.
-      const settled = await staged.look((about, lookSignal) => {
-        if (!web) return Promise.resolve({ text: "", webEvents: [] });
-        return retryOverloaded(lookSignal, () =>
+      const settled = await staged.look(async (about, lookSignal) => {
+        if (!web) return { text: "", webEvents: [] };
+        const found = await retryOverloaded(lookSignal, () =>
           ports.lookUp(
             lookupRequest(job.context, about, this.ports.settings().language),
             lookupModel,
@@ -960,6 +963,7 @@ export class TopicRuns {
             observer
           )
         );
+        return withPagePictures(found, job.context, this.ports.settings().language, this.ports.proof?.(), lookSignal);
       }, signal);
       if (settled) {
         let draft: AiResult | undefined;
@@ -1035,8 +1039,7 @@ export class TopicRuns {
     const mode: WritebackMode = writeContext.updateMode ?? "merge";
     const writeLanguage = noteLanguageOf(context.outputLanguage ?? this.ports.settings().language);
     // top gets the raw reply (new findings only); merge and fresh get the canonical Detail.
-    // Images: "top" keeps the old Detail, so its images count as seen; a full rewrite replaces it, so only repeats
-    // inside the new Detail are dropped.
+    // Images: "top" keeps the old Detail, so its images count as seen; a full rewrite only drops repeats inside itself.
     // A summary the user wrote stays; the preview then says what was found. Read from the note before the run: its status says more than "running".
     const owner = options.pipeline ? "ai" : summaryOwner(note);
     const own = owner === "user";
@@ -1213,8 +1216,7 @@ export class TopicRuns {
     const { path, options, used, controller, context } = job;
     const { saved, writeContext, mode, composed } = after;
     let written = saved;
-    // One picture search, never for the book: setting on for this run, and picture slots or no working picture in the note. It looks
-    // while the text is proofread, and writes after it.
+    // One picture search, never for the book, while the text is proofread: setting on, and picture slots or no working picture.
     const imagePorts = this.ports.image?.();
     const imageModel = mediaModelFor("image", used);
     let textDone = (): void => {};

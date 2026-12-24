@@ -2071,6 +2071,21 @@
       "language": "zh-CN",
       "schema": true
     },
+    "service.task-quick-pictures.en": {
+      "builder": "AiTaskService instructions: mode task, AI suggested style, quick research whose source pages have pictures (the writer chooses by number)",
+      "language": "en",
+      "schema": true
+    },
+    "service.task-quick-pictures.zh": {
+      "builder": "AiTaskService instructions: mode task, AI suggested style, quick research whose source pages have pictures (the writer chooses by number)",
+      "language": "zh-TW",
+      "schema": true
+    },
+    "service.task-quick-pictures.zh-CN": {
+      "builder": "AiTaskService instructions: mode task, AI suggested style, quick research whose source pages have pictures (the writer chooses by number)",
+      "language": "zh-CN",
+      "schema": true
+    },
     "service.task-quick-subtopic.en": {
       "builder": "AiTaskService instructions: Quick AI mode subtopic research (short overview depth)",
       "language": "en",

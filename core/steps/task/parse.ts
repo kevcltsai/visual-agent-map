@@ -15,6 +15,7 @@ import {
 import { pointsWithLostExamples, withExamples, withLostExamples } from "../../summary-examples";
 import { DEEP_SUMMARY_MAX_RANGE } from "../../repository-settings";
 import { neutralizeUnsafeMermaid } from "../../../ai/mermaid-safety";
+import { parseChosenPictures } from "../../page-pictures";
 import { parsePictureSlots } from "../../picture-slots";
 import { SUMMARY_LIMIT, summaryWidth, truncateSummary } from "../../../ai/result-utils";
 import { wikimediaThumbnail, wikimediaThumbnails } from "../../image-candidates";
@@ -202,6 +203,8 @@ export function parseAiResult(
   briefOf?: string,
   /** The card's own summary, which the reply starts from. */
   base?: ConclusionBase,
+  /** How many pictures of the source pages the request listed. */
+  pagePictures = 0,
   /** The run was asked for a `checkAnswer`. */
   check = false
 ): AiResult {
@@ -219,6 +222,7 @@ export function parseAiResult(
     treeProposals?: unknown;
     titleSuggestion?: unknown;
     pictureSlots?: unknown;
+    pagePictures?: unknown;
     sourceQuotes?: unknown;
     claims?: unknown;
     changes?: unknown;
@@ -233,6 +237,7 @@ export function parseAiResult(
     treeProposals?: unknown;
     titleSuggestion?: unknown;
     pictureSlots?: unknown;
+    pagePictures?: unknown;
     sourceQuotes?: unknown;
     claims?: unknown;
     changes?: unknown;
@@ -281,6 +286,7 @@ export function parseAiResult(
   const proposals = treeProposals ? parseTreeProposals(parsed.treeProposals) : [];
   const titleSuggestion = readTitleSuggestionReply(parsed.titleSuggestion);
   const slots = pictureSlots ? parsePictureSlots(parsed.pictureSlots) : [];
+  const chosen = pagePictures ? parseChosenPictures(parsed.pagePictures, pagePictures) : [];
   const quotes = parseSourceQuotes(parsed.sourceQuotes);
   const claims = parseClaims(parsed.claims);
   const detail = briefOf === undefined ? parsed.detail.trim() : withoutNewCharts(parsed.detail.trim(), briefOf);
@@ -324,6 +330,7 @@ export function parseAiResult(
     ...(treeProposals && proposals.length ? { treeProposals: proposals } : {}),
     ...(titleSuggestion ? { titleSuggestion } : {}),
     ...(slots.length ? { pictureSlots: slots } : {}),
+    ...(chosen.length ? { chosenPictures: chosen } : {}),
     ...(quotes.length ? { sourceQuotes: quotes } : {}),
     ...(claims.length ? { claims } : {}),
     // Optional: only non-empty text counts; absent, null, empty or any other type is no preview, never an error.

@@ -21,6 +21,8 @@ export interface TaskStepInput {
   treeProposals?: boolean;
   /** A research that asked where its pictures belong: the reply may carry `pictureSlots`. */
   pictureSlots?: boolean;
+  /** How many pictures of the source pages were listed: the reply may carry `pagePictures`. */
+  pagePictures?: number;
   /** Selects provider-specific output instructions; Codex prompts stay as they were. Absent: Codex. */
   provider?: AiProviderId;
 }
@@ -54,6 +56,7 @@ export function createTaskStep(id: string, schema: unknown): StepDefinition<Task
         deepSummaryWanted(input.context) ? input.context.summary : undefined,
         isLightResearch(input.context) ? input.context.detail : undefined,
         summaryBase(input.context),
+        input.pagePictures,
         checkAnswerWanted(input.context)
       );
       return input.context.researchMode === "local" ? result : uncheckedResult(result, input.context);

@@ -572,7 +572,10 @@ export class ChatResearchRun {
     if (request.researchDepth !== "fast") return {};
     const { webResearch, mapChatFindImages } = this.plugin.settings;
     return {
-      settled: briefOptions(aiModeOptions(mapChatFindImages, false, "fast", webResearch !== false, true)),
+      settled: briefOptions(
+        aiModeOptions(mapChatFindImages, false, "fast", webResearch !== false, true),
+        mapChatFindImages && !request.imagesOff
+      ),
       // A card that holds the user's own text keeps it, unless they asked for a rewrite.
       rewrite: request.rewrite === true
     };

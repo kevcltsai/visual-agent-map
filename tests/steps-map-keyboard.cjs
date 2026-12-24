@@ -824,3 +824,32 @@ test('Remove selected rechecks AI writing when it runs: a card that started rese
   assert.equal(h.view.history.past.length, steps, 'no step');
   assert.equal(String(h.Notice.all.at(-1).message), '"Kid" is being researched; remove it when that finishes');
 });
+
+test('a new card that has to wait does not take the user away from another card they went to meanwhile', async () => {
+  const add = async (went, slow) => {
+    const h = await harness(); realAdd(h);
+    const { topicCreate, selection, mapWrite, cardTextEdit } = h.view, node = id => h.map().nodes.find(n => n.id === id);
+    let reading = null, go;
+    topicCreate.host.readingId = () => reading;
+    selection.setSelected(h.ids.leaf);
+    const waits = new Promise(done => (go = done));
+    if (slow === 'queue') h.view.mapQueue.enqueue = work => void waits.then(work);
+    else {
+      const write = mapWrite.mapChangeSnapshots;
+      mapWrite.mapChangeSnapshots = async (...args) => { await waits; return write.apply(mapWrite, args); };
+    }
+    const asked = topicCreate.ask(node(h.ids.leaf));
+    await tick(); await tick(); await tick();
+    went({ choose: id => selection.setSelected(h.ids[id]), read: id => (reading = id && h.ids[id]) });
+    const chosen = selection.state.selected;
+    go(); await asked;
+    const fresh = freshCard(h);
+    assert.equal(fresh.parentId, h.ids.leaf, 'the card is made all the same');
+    return { opens: cardTextEdit.namingCard === fresh.id, moved: h.cameraMoves.length, kept: selection.state.selected === chosen };
+  };
+  for (const slow of ['queue', 'write']) {
+    assert.deepEqual(await add(() => {}, slow), { opens: true, moved: 1, kept: slow === 'write' }, `${slow}: who waits for it gets its name field`);
+    assert.deepEqual(await add(({ choose }) => choose('root'), slow), { opens: false, moved: 0, kept: true }, `${slow}: another card was chosen`);
+    assert.equal((await add(({ read }) => read('root'), slow)).opens, false, `${slow}: another card was opened for reading`);
+  }
+});

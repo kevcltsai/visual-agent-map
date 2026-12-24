@@ -1,7 +1,7 @@
 import { isLegacyAiCard } from "../../core/legacy-ai-card";
 import { frontmatter } from "../../core/repository-frontmatter";
 import { MERGE_DONE_NOTICE_MS } from "./merge-flow";
-import { backgroundResultNotice, lateUndoNotice } from "../../ui/background-run";
+import { backgroundResultNotice, lateUndoNotice, type BackgroundAction } from "../../ui/background-run";
 import { noteLanguageOf, outputStructure, t, type ContentLanguage } from "../../i18n";
 import { parseYaml, TFile } from "obsidian";
 import { noteTextAiLocked } from "../../note-values";
@@ -113,26 +113,34 @@ export class NoteWriteRecord {
   }
   /**
    * A done Notice with Undo while the write is still the newest history step (the merge pattern). A press that comes too late
-   * says so: the button never does nothing without a word.
+   * says so: the button never does nothing without a word. `more`: buttons before it.
    */
-  undoNotice(message: string, previous: Action | undefined, timeout = MERGE_DONE_NOTICE_MS): void {
+  undoNotice(
+    message: string,
+    previous: Action | undefined,
+    timeout = MERGE_DONE_NOTICE_MS,
+    more: readonly BackgroundAction[] = []
+  ): void {
     const entry = this.history.undoEntry;
     // Collected for a step of its run (see collectWrites): the run tells it, with one Undo for all of it.
     if (entry === previous && this.collecting.length) return;
     if (entry && entry !== previous)
       backgroundResultNotice(
         message,
-        {
-          label: t("ui.undo"),
-          open: () => {
-            if (this.closed) return;
-            if (this.history.undoEntry === entry) this.host.enqueue(() => this.host.travel(false));
-            else lateUndoNotice(this.history.holds(entry));
+        [
+          ...more,
+          {
+            label: t("ui.undo"),
+            open: () => {
+              if (this.closed) return;
+              if (this.history.undoEntry === entry) this.host.enqueue(() => this.host.travel(false));
+              else lateUndoNotice(this.history.holds(entry));
+            }
           }
-        },
+        ],
         timeout
       );
-    else backgroundResultNotice(message, undefined, timeout);
+    else backgroundResultNotice(message, more, timeout);
   }
   /** A merge or an integration wrote the card `id`: it is marked on the map with its Undo in the header, and nothing is said. */
   markMade(id: string, previous: Action | undefined): void {
@@ -262,6 +270,7 @@ export class NoteWriteRecord {
       run.items.push({ name: after.title || path, undo: scope => step.undo(scope), redo: scope => step.redo(scope) });
     } else if (diagrams) this.history.pushDiagrams(step, path);
     else this.history.push(step);
+    if (!run && !diagrams) this.history.noteWrites(step, [path]);
     this.host.updateHistoryButtons();
   }
   /** The runs whose note writes become one undo step at their end instead of a step each (see {@link collectWrites}). */

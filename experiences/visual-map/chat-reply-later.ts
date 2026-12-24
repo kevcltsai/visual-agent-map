@@ -26,6 +26,7 @@ import type { RunAvailability } from "./run-availability";
 import type { ChatMapSwitch } from "./chat-map-switch";
 import type { MapSession } from "./session/map-session";
 import type VisualAgentMapPlugin from "../../main";
+import { startedWork } from "./chat-undone";
 import type { ChatReply } from "./chat-reply-batch";
 import type { ChatApplyOptions } from "./chat-reply-loop";
 
@@ -158,6 +159,7 @@ export class ChatReplyLater {
       const action = result.actions[index];
       const label = this.chatActionLabel(action, refTitles, selection.ids);
       let outcome: ChatOutcome;
+      const before = startedWork(options.work);
       if (!same()) outcome = lost();
       else if (reply.noNewMap) outcome = skipped(reply.noNewMapReason);
       else if (chatTouchesTab(action, run, this.map?.nodes ?? [])) outcome = skipped("ui.map_chat_skip_plain_tab");
@@ -246,7 +248,11 @@ export class ChatReplyLater {
           outcome = { status: "failed", reason: chatFailureReason(error) };
         }
       }
-      lines[index] = chatTargetLine(chatLine(label, outcome), action, run, run.created.length);
+      const line = chatTargetLine(chatLine(label, outcome), action, run, run.created.length);
+      lines[index] =
+        action.kind === "run_map_action"
+          ? { ...line, work: startedWork(options.work).filter(key => !before.includes(key)) }
+          : line;
       if (outcome.status === "done" && outcome.web)
         webLines.push(...outcome.web.map(text => ({ status: "done" as const, text, tally: true })));
     }

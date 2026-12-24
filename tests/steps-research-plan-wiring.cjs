@@ -73,6 +73,20 @@ test('a dependant waits for its owner and gets the reported value; the parent in
   assert.equal(h.state().succeeded, 3);
 });
 
+test('each card tells the undo step of its first write, a card researched again too; undoing it takes the mark of the card along', async () => {
+  const h = await harness({ plan: goodPlan, ask: reportFig1 }); const { history } = h.view;
+  const run = async () => { h.select(allIds(h)); const topics = []; await h.view.multiResearch.startMultiResearch({ requirements: RAW, researchMode: 'local', researchDepth: 'normal', imageSearch: false }, undefined, undefined, undefined, undefined, topic => topics.push(topic), undefined, undefined, { userWords: [] }); await h.finished(); return topics; };
+  const first = await run(); assert.equal(first.length, 3); assert.equal(new Set(first.map(topic => topic.step)).size, 3); assert.ok(first.every(topic => history.holds(topic.step)));
+  const again = await run(); assert.equal(new Set([...first, ...again].map(topic => topic.step)).size, 6, 'the steps of the second run');
+});
+
+test('a card whose text was undone during its proofread says so and gets no mark, also when another card came out since', async () => {
+  const h = await harness({ plan: goodPlan, ask: reportFig1 }); const { history } = h.view; const topics = []; const marks = watchDone(h.view);
+  const { push } = history; let taken; history.push = function (entry) { const out = push.call(this, entry); if (!taken) { taken = entry; assert.equal(this.undo(), entry); } return out; };
+  h.select(allIds(h)); await h.view.multiResearch.startMultiResearch({ requirements: RAW, researchMode: 'local', researchDepth: 'normal', imageSearch: false }, undefined, undefined, undefined, undefined, topic => topics.push(topic), undefined, undefined, { userWords: [] }); await h.finished();
+  assert.deepEqual(topics.map(topic => !!topic.undone).sort(), [false, false, true]); assert.equal(topics.find(topic => topic.undone).step, taken); assert.equal(history.undone(taken), false, 'redo is gone, the step is still known'); assert.equal(marks().done.length, 2);
+});
+
 test('an owner that failed leaves the dependant the gap text and no number', async () => {
   const h = await harness({ plan: goodPlan, ask: entry => { if (entry.title === 'Kid1') throw new Error('boom'); return reportFig1(entry); } });
   h.select(allIds(h));

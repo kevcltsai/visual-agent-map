@@ -198,18 +198,29 @@ export const changedCards = (cards: readonly TreeCard[]): Set<string> => judge(c
  * across trees. A card that is also changed is not in it.
  */
 export function affectedCards(cards: readonly TreeCard[]): Set<string> {
-  const { behind, changed, users } = judge(cards);
+  const affected = behindCards(cards);
+  for (const id of judge(cards).changed) affected.delete(id);
+  return affected;
+}
+
+/** The same, with the changed cards among them: every card that has yet to be read against its basis again. */
+export function behindCards(cards: readonly TreeCard[]): Set<string> {
+  return withCardsAbove(cards, judge(cards).behind);
+}
+
+/** These cards and the researched ones built on them, up to the top and across trees. */
+export function withCardsAbove(cards: readonly TreeCard[], ids: Iterable<string>): Set<string> {
+  const { users } = judge(cards);
   const researched = new Set(cards.filter(card => card.researched).map(card => card.id));
-  const affected = new Set<string>();
-  const queue = [...behind];
+  const found = new Set<string>();
+  const queue = [...ids];
   while (queue.length) {
     const id = queue.pop() as string;
-    if (affected.has(id)) continue;
-    affected.add(id);
+    if (found.has(id)) continue;
+    found.add(id);
     queue.push(...(users.get(id) ?? []).filter(user => researched.has(user)));
   }
-  for (const id of changed) affected.delete(id);
-  return affected;
+  return found;
 }
 
 /**

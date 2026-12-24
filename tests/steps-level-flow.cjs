@@ -39,7 +39,8 @@ test('the conclusion is not read twice: a text that opens with it, and one that 
   assert.equal(outline.saysMore('尚未形成结论', ''), false);
   assert.equal(outline.saysMore('先分清楚\n\n| a | b |\n|---|---|\n| 1 | 2 |', '先分清楚'), true, 'a table is more');
   assert.equal(outline.withoutRepeat('<!-- x -->\n先分清楚，再判斷。\n\n因為…', '先分清楚，再判斷'), '因為…');
-  for (const text of ['## 為什麼\n先分清楚', '別的話。\n\n先分清楚', '先分清楚，因為…']) assert.equal(outline.withoutRepeat(text, '先分清楚'), text);
+  assert.equal(outline.withoutRepeat('先分清楚，再判斷。\n![[a.png]]\n\n因為…', '先分清楚，再判斷'), '![[a.png]]\n\n因為…', 'the picture right below it stays');
+  for (const text of ['## 為什麼\n先分清楚', '別的話。\n![[a.png]]', '別的話。\n\n先分清楚', '先分清楚，因為…']) assert.equal(outline.withoutRepeat(text, '先分清楚'), text);
   assert.equal(outline.saysMore('![[a.png]]\n先分清楚', '先分清楚'), true, 'a picture is more');
 });
 

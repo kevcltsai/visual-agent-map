@@ -684,7 +684,9 @@ export class LevelView {
     const aside = this.flows ? Math.max(0, (canvas.clientWidth - WIDEST) / 2) : 0;
     side.style.left = `${aside}px`;
     const inside = side.createDiv("vam-level-menu-in");
-    inside.style.height = `${menu.height}px`;
+    // In the look read from top to bottom the list ends above the legend's button, and is no longer than its cards.
+    const end = Math.max(...[...menu.boxes.values()].map(box => box.y + box.h)) + 16;
+    inside.style.height = `${this.flows ? end : menu.height}px`;
     drawLevelLines(inside, menu.lines);
     const way = new Set([...tree.above(id), id]);
     for (const [key, box] of menu.boxes) {
@@ -732,7 +734,7 @@ export class LevelView {
     if (this.passage) this.markPassage(main, texts);
     this.fadeCut(main, texts);
     const here = this.faces.get(id);
-    if (here && menu.height > canvas.clientHeight) here.scrollIntoView?.({ block: "nearest" });
+    if (here && (this.flows || menu.height > canvas.clientHeight)) here.scrollIntoView?.({ block: "nearest" });
     if (this.hadFocus && !this.host.cardTextEdit().namingCard) page.focus({ preventScroll: true });
   }
 
@@ -1175,14 +1177,22 @@ export class LevelView {
     const width = viewportEl.clientWidth - BESIDE,
       height = viewportEl.clientHeight;
     const zoom = layout.zoom;
-    let left = (width - layout.width * zoom) / 2;
-    if (layout.width * zoom > width - 40) {
-      // Too wide: it opens at the card read last, else at the topic.
-      const box = layout.boxes.get(this.was && tree.has(this.was) ? this.lastShown(tree, layout, this.was) : rootId)!;
+    // Trees in one column start at the same left edge, so the widest one that fits says where that is.
+    const column = this.flows && this.trees.size > 1 ? [...this.trees.values()] : [];
+    const widths = column.map(other => other.layout?.width ?? 0).filter(wide => wide * zoom <= width - 40);
+    const widest = Math.max(layout.width, ...widths);
+    let left = (width - widest * zoom) / 2;
+    const last = this.was && tree.has(this.was) ? this.was : null;
+    if (column.length && !last) left = Math.max(24, left);
+    else if (layout.width * zoom > width - 40) {
+      const box = layout.boxes.get(this.lastShown(tree, layout, last ?? rootId))!; // the card read last, else the topic
       left = Math.min(30, Math.max(width - 30 - layout.width * zoom, width / 2 - (box.x + box.w / 2) * zoom));
     }
-    const top = layout.top ?? LEVEL_TOP + Math.max(0, (height - LEVEL_TOP - LEVEL_FOOT - layout.height * zoom) / 2);
-    this.map.viewport = { x: left - at.x * zoom, y: top - at.y * zoom, zoom };
+    const room = height - LEVEL_TOP - LEVEL_FOOT;
+    const top = layout.top ?? LEVEL_TOP + (column.length ? 0 : Math.max(0, (room - layout.height * zoom) / 2));
+    // The column shows from its start as long as the tree still fits below it.
+    const start = column.length && (at.y + layout.height - column[0].at.y) * zoom <= room ? column[0].at.y : at.y;
+    this.map.viewport = { x: left - at.x * zoom, y: top - start * zoom, zoom };
     this.framed = { ...this.map.viewport };
     this.framedRoot = rootId;
     this.host.transform();

@@ -3213,6 +3213,9 @@ body:not(.show-view-header) .vam-book-reader-corner { display: block; }
 .is-flow .vam-read-body table { display: block; width: fit-content; max-width: 100%; overflow-x: auto; }
 .is-flow .vam-read-body :is(td, th) { min-width: 4em; overflow-wrap: break-word; }
 .is-flow .vam-read-body :is(pre, .mermaid, .math-block) { max-width: 100%; overflow-x: auto; }
+.is-flow .vam-read-body mjx-container { max-width: 100%; overflow: auto hidden; }
+.is-flow .vam-read-body mjx-container:not([display="true"]) { display: inline-block; vertical-align: middle; }
+.is-flow .vam-read-body :is(iframe, webview, video, img, .external-embed, .internal-embed) { max-width: 100%; }
 .is-flow .vam-read-card { overflow-wrap: anywhere; }
 .is-flow .vam-read-card-said p { text-wrap: pretty; white-space: pre-line; }
 /* The whole map in this look: a card with all it says, and beside it the names of what is in it (flow-layout.ts). */
@@ -3233,6 +3236,8 @@ body:not(.show-view-header) .vam-book-reader-corner { display: block; }
 .vam-card-name > .vam-level-status { margin: 0; vertical-align: -1px; }
 .vam-view .is-whole.is-root > .vam-level-said > .vam-level-status { display: block; width: fit-content; margin: -4px 0 6px; }
 .vam-view .is-calm .is-whole > .vam-level-status { position: absolute; top: -9px; right: 10px; max-width: 60%; margin: 0; }
+.vam-canvas.is-level-reading.is-calm .vam-level-menu { bottom: calc(80px + var(--vam-status-clearance, 0px)); }
+.is-calm .vam-level-menu .is-here { scroll-margin-block: 16px; }
 .vam-canvas.is-level-reading.is-calm.has-legend-open :is(.vam-level-menu, .is-thin > .vam-level-main) { bottom: calc(24px + var(--vam-legend-room, 0px) + var(--vam-status-clearance, 0px)); }
 /* While a card is read the row above the map steps back; everything stays in its place. */
 .vam-view.is-reading-card .vam-toolbar button:not(:hover, :focus-visible, [aria-expanded="true"], .vam-just-done-undo) { border-color: transparent; background: transparent; box-shadow: none; color: var(--text-muted); }

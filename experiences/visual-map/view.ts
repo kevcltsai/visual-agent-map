@@ -246,8 +246,6 @@ export type MapCommandAction =
   | "zoom-reset"
   | "search"
   | "shortcuts";
-/** How long a map open reads before the cards are drawn ahead of their notes. */
-const NOTE_LOAD_FRAME_DELAY_MS = 150;
 
 export class VisualAgentMapView extends ItemView {
   private sessionState?: MapSession;
@@ -1973,12 +1971,7 @@ export class VisualAgentMapView extends ItemView {
       load = state;
       this.noteLoading.noteLoad = state;
       // A fast read paints once, as it always did; the cards come early only when the wait is long enough to notice.
-      state.frameTimer = window.setTimeout(() => {
-        state.frameTimer = null;
-        if (this.noteLoading.noteLoad !== state || !isCurrent()) return;
-        state.framed = true;
-        this.render();
-      }, NOTE_LOAD_FRAME_DELAY_MS);
+      this.noteLoading.drawEarly(state, map.nodes, () => this.render());
     }
     try {
       await this.mapWrite.hydrate(

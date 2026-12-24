@@ -121,7 +121,13 @@ export function saysMore(markdown: string | undefined, line: string): boolean {
 export function withoutRepeat(markdown: string, line: string): string {
   const [, before = "", first = ""] =
     /^((?:\s|<!--[\s\S]*?-->)*)([^\s#<][\s\S]*?)(?=\n\s*\n|\n#|$)/.exec(markdown) ?? [];
-  return line && first && isSaid(first, line) ? markdown.slice(before.length + first.length).trim() : markdown;
+  if (!line || !first) return markdown;
+  if (isSaid(first, line)) return markdown.slice(before.length + first.length).trim();
+  // A picture or a table right below the sentence, without a blank line between them, stays.
+  const rows = first.split("\n");
+  const more = rows.findIndex(row => HAS_MORE.test(row));
+  const said = rows.slice(0, more).join("\n");
+  return more > 0 && isSaid(said, line) ? markdown.slice(before.length + said.length).trim() : markdown;
 }
 
 /** The text starts with its own conclusion: the sentence of the card would say it twice. */

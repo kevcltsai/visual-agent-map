@@ -26,9 +26,10 @@ Report every gate with the command you ran and its result. What you did not run 
 - Look at the screenshots yourself: out of place, covered, cut off, empty.
 - **Then have the look checked, not only the function** (the owner, 2026-12-24):
   1. *A program measures.* `node scripts/wander.mjs --session=<name> --looks` walks a map in wide, middle and narrow windows, light and dark, takes a picture of every step and lists words cut off, out of their frame or covered, too small or too pale, buttons outside the window or out of reach of the keyboard. `--steps=<file>` walks through your own change instead (a list of steps, as `TOUR` in `scripts/wander/looks.mjs`). Run it on `main` too and pass that folder as `--before=`: what is new is yours, repair it.
-  2. *Someone who did not make the change looks* at all pictures in order, for a new or redesigned view, a changed layout, a new control or a changed way through: a fresh subagent whose whole prompt is "Read `<path>/.claude/skills/verify/look.md` and follow it. The folder is `<pictures>`. Read no other file." Take `looks.json` out of that folder first. Do not tell it what changed or what you doubt. One reader; two for a redesign (of two in the exam the weaker found 5 of 9, the better 7).
-  3. Check each finding on the picture. Plainly broken and yours: back to gate 1. It would change how people use the product: ask the owner. There before your change: write it down, do not start on it.
-- It is not proven to find faults by itself. In the one exam so far the reader's questions had been written after seeing the answers: 11 of the 13 faults they hinted at were found, 1 of the 4 they did not, and there was no control group. Look yourself for messy lines, things that are missing, content that is the same on every card, buttons that disturb while reading, and things that disappear when the window gets narrower.
+  2. *Someone who did not make the change looks* at all pictures in order, for a new or redesigned view, a changed layout, a new control or a changed way through: a fresh subagent whose whole prompt is the text of `look.md` (next to this file), word for word, with only `<資料夾>` filled in. Its one question is fixed by the owner (2026-12-24): asked for problems, an AI will always find some. So add nothing: not what changed, not what you doubt, no kinds of faults, no number of findings. The folder's name gives nothing away either; take `looks.json` out of it first. One reader; two for a redesign.
+  3. *Keep what was asked with what was answered.* Save the whole prompt exactly as sent and the whole answer, in one file with the date, the model and the commit, in vam-ai-team `assets/<role>/<date>-<topic>/`, and name that file in the `Tested: looked` line. The same goes for what you send to `vam-tester` or to a design reviewer.
+  4. Check each finding on the picture. Plainly broken and yours: back to gate 1. It would change how people use the product: ask the owner. There before your change: write it down, do not start on it.
+- It is not proven to find faults by itself. In the first exam the reader's questions had been written after seeing the answers: 11 of the 13 faults they hinted at were found, 1 of the 4 they did not, and there was no control group; the fixed question has no result yet. An answer without complaints is not a pass. Look yourself for messy lines, things that are missing, content that is the same on every card, buttons that disturb while reading, and things that disappear when the window gets narrower.
 
 ## Gate 3: try to break it
 In the isolated vault, with real mouse and keys and replayed AI answers. How much depends on the change; when unsure, take the larger one.
@@ -53,7 +54,7 @@ In the isolated vault, with real mouse and keys and replayed AI answers. How muc
 - **What you saw goes in the PR text**, in lines that `scripts/merge-pr.mjs` asks for. It refuses a product change without them:
   ```
   Tested: opened | <what you did> | <what you saw> | Linux or Mac
-  Tested: looked | <how many pictures, who looked at them> | <what was found and what became of it>
+  Tested: looked | <how many pictures, who looked at them, the file with prompt and answer> | <what was found and what became of it>
   Tested: broke | <what you tried> | <what happened>
   Tested: big | <how many cards, how many at once> | <what happened>
   Tested: rounds | <how often you went through gates 2 and 3> | <what the last one found: nothing>

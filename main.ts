@@ -199,6 +199,7 @@ import { ShallowExpansionCoordinator, type ExpansionBatchState } from "./experie
 import { ResearchProgressStore } from "./experiences/visual-map/research-progress";
 import { TopicRuns } from "./experiences/visual-map/topic-run";
 import { inertHtmlText } from "./core/argument-map/source-proof";
+import { pageOpener } from "./core/page-lookup";
 import { createPageFetch } from "./experiences/visual-map/page-transport";
 import type { ResearchObserver } from "./ai/research-observer";
 import { AiTaskService } from "./core/ai-task-service";
@@ -789,6 +790,10 @@ export default class VisualAgentMapPlugin extends Plugin {
       return { status, headers, text, arrayBuffer };
     },
     videoPlayable: youtubePlayable,
+    pages: {
+      reading: () => this.settings.pageReading ?? "ai",
+      opener: () => pageOpener(signal => createPageFetch({ signal }), inertHtmlText)
+    },
     otherLanguage: otherLanguageNotice,
     // The same mermaid Obsidian renders with; a missing or failing parser refuses the diagram rather than trusting it.
     mermaidParses: async (code: string): Promise<boolean> => (await this.mermaidSyntax(code)) === "ok"

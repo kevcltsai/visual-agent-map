@@ -4096,8 +4096,8 @@ export class VisualAgentMapView extends ItemView {
         this.chatTurn.aiTargets = null;
         void this.chatControl.sendMapChat({ text, chips: [], selectedIds: [] });
       },
+      ...this.chatMapLinks.titleHost(this.treeProof.levels),
       bookReady: () => bookReadiness(this.map),
-      topicTitle: id => this.chatMapLinks.chatTopicTitle(id),
       comparisonSaveBlock: (comparison, anchor) => this.comparisons.block(comparison, anchor),
       saveComparison: (comparison, anchor) => this.comparisons.save(comparison, anchor),
       selectedIds: () => this.chatControl.chatSelectionIds(),

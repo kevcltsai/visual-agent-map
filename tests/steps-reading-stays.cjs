@@ -232,6 +232,10 @@ test('a page drawn anew puts the line being read back where it stood, whatever c
   assert.equal(scrollFor(added.flow, deep), 1510, 'a card above it and a taller one: 260 further down');
   assert.equal(scrollFor(page(0, [...cards, ['vam-read-paper', 0]]).flow, deep), 1250, 'its text is not drawn yet: by the start of the text');
   const onCards = inSight(page(150, [...cards, ...text]).root);
-  assert.equal(scrollFor(added.flow, onCards), 150, 'the card read first stays, and new ones below it push nothing');
+  assert.equal(scrollFor(added.flow, onCards), 350, 'the card in the middle of the screen stays, and the new one above it goes out at the top');
+  const half = inSight(page(300, [...cards, ...text]).root);
+  assert.equal(half[0].key, 'First', 'cards in the upper half, text in the middle: the text is what is read');
+  const many = page(0, [...cards, ['card c', 200], ['card d', 200], ['card e', 200], ...text]);
+  assert.equal(scrollFor(many.flow, half), 900, 'three cards planned between them do not push it away');
   assert.equal(scrollFor(page(0, [['card z', 50]]).flow, onCards), null, 'nothing of it is left');
 });

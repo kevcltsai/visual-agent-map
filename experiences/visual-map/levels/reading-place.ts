@@ -29,7 +29,7 @@ function marksIn(flow: HTMLElement): Mark[] {
   });
 }
 
-/** What the reader has in sight, from the top down; last the text as a whole. Null at the start of the page: it stays there. */
+/** What the reader has in sight, first what is nearest to the middle of the screen; last the text as a whole. Null at the start of the page: it stays there. */
 export function inSight(root: HTMLElement): InSight | null {
   const flow = root.querySelector<HTMLElement>("[data-scroll=page]");
   if (!flow || !(flow.scrollTop > 0)) return null;
@@ -38,6 +38,9 @@ export function inSight(root: HTMLElement): InSight | null {
     return { key, nth, top, middle: top + el.offsetHeight / 2 };
   });
   const seen = marks.filter(({ key, middle }) => key !== PAPER && middle > UNDER_BAR && middle < flow.clientHeight);
+  // With cards above and text below on one screen, a card that comes in between may move only what is further from the middle.
+  const off = ({ middle }: { middle: number }): number => Math.abs(middle - flow.clientHeight / 2);
+  seen.sort((a, b) => off(a) - off(b));
   return [...seen, ...marks.filter(({ key }) => key === PAPER)].map(({ key, nth, top }) => ({ key, nth, top }));
 }
 

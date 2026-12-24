@@ -6,9 +6,9 @@ const STAYS = new Set(["say", "cmd", "right", "wheel", "zoom", "pan", "marquee",
 /** Steps that only look: no file may change. */
 const LOOKS = new Set(["click", "cmd", "shift", "right", "wheel", "zoom", "pan", "marquee", "size", "map", "outside"]);
 const far = (a, b) => Math.abs(a[0] - b[0]) > 40 || Math.abs(a[1] - b[1]) > 40 || a[2] !== b[2];
-/** What the eye is on kept its height: the first line in sight, or in the menu the card being read. A narrower page still wraps the rest anew. */
+/** What the eye is on kept its height: the line in the middle of what is in sight, or in the menu the card being read. A narrower page wraps the rest anew. */
 const stood = (before = [], after = []) => {
-  const eye = before.find(line => line[2]) ?? before[0];
+  const eye = before.find(line => line[2]) ?? before[Math.floor(before.length / 2)];
   return !!eye && after.some(line => line[0] === eye[0] && Math.abs(line[1] - eye[1]) <= 20);
 };
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);

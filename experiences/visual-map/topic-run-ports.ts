@@ -200,6 +200,8 @@ export type OutlineWrite = {
   map: MapDocument;
   origin: unknown;
   signal: AbortSignal;
+  /** Asked for when the summary that is replaced may not be the AI's: backs the note up first. */
+  backup?: () => Promise<boolean>;
   onWritten: (change: { before: Note; after: Note }) => void;
 };
 

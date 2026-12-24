@@ -24,7 +24,7 @@ const PICTURE_GAP = 80;
 /** What laying out a reply's cards needs from the map view. */
 export interface ChatReplyLayoutHost {
   session(): MapSession;
-  chatHighlight(): ChatHighlight;
+  chatHighlight(): Pick<ChatHighlight, "showChatAddedHint">;
   closed(): boolean;
   flushChatRender(): void;
   placesLocally(map: MapDocument): boolean;
@@ -63,7 +63,7 @@ export class ChatReplyLayout {
   private get cardWidthOf(): (id: string) => number | undefined {
     return this.host.cardWidthOf();
   }
-  private get chatHighlight(): ChatHighlight {
+  private get chatHighlight(): ReturnType<ChatReplyLayoutHost["chatHighlight"]> {
     return this.host.chatHighlight();
   }
   private get closed(): boolean {

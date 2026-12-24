@@ -504,6 +504,7 @@ test('backupNote failures never throw and never claim success: create throws, re
 // (where a test says so) the composer are replaced. The old note, the written note and the vault files are read back.
 
 const S = require('./support.cjs');
+const { runCard } = S;
 const L = loadSource('export { translate } from "./i18n";');
 const TRANSLATED = key => ['zh-TW', 'zh-CN', 'en'].map(language => L.translate(language, key));
 const MSG = {
@@ -561,7 +562,7 @@ async function wiring({ kind = 'hypothesis', detail = OLD, reply, language = 'zh
   Object.assign(view, { path: MAP_PATH, map: mapDoc, contentEl: { querySelector: () => null }, render() {}, ancestorContext: async () => '' }); Object.assign(view.mapWrite ??= {}, { hydrate: async () => {} }); view.historyTravel.updateHistoryButtons = () => {};
   const before = await repo.readNote(node.path);
   const run = async (request = {}, over = {}) => {
-    const handle = await view.researchRun.runAgent(node, { failed: message => calls.failed.push(message), request: { task: 'go', researchMode: 'local', outputLanguage: language, ...request } });
+    const handle = await runCard(view, node, { failed: message => calls.failed.push(message), request: { task: 'go', researchMode: 'local', outputLanguage: language, ...request } });
     await handle?.finished;
     return handle;
   };
@@ -843,7 +844,7 @@ test('not touched by the write-back: merge-topics and AIM never import it, and t
   const path = require('node:path');
   const walk = dir => fs.readdirSync(path.join(S.root, dir), { withFileTypes: true }).flatMap(entry => entry.isDirectory() ? (entry.name === 'node_modules' || entry.name === 'tests' ? [] : walk(path.join(dir, entry.name))) : /\.ts$/.test(entry.name) ? [path.join(dir, entry.name)] : []);
   const users = ['experiences', 'core', 'ai'].flatMap(walk).filter(file => /note-writeback/.test(fs.readFileSync(path.join(S.root, file), 'utf8')));
-  assert.deepEqual(users.sort(), ['experiences/visual-map/ai-note-write.ts', 'experiences/visual-map/integrate-children.ts', 'experiences/visual-map/note-backup.ts', 'experiences/visual-map/research-proof.ts', 'experiences/visual-map/research-write.ts', 'experiences/visual-map/topic-run-ports.ts', 'experiences/visual-map/topic-run.ts']);
+  assert.deepEqual(users.sort(), ['experiences/visual-map/ai-note-write.ts', 'experiences/visual-map/card-research.ts', 'experiences/visual-map/integrate-children.ts', 'experiences/visual-map/note-backup.ts', 'experiences/visual-map/research-proof.ts', 'experiences/visual-map/research-write.ts', 'experiences/visual-map/topic-run-ports.ts']);
   const run = fs.readFileSync(path.join(S.root, 'experiences/visual-map/topic-run.ts'), 'utf8');
   assert.equal(run.match(/composeWriteback\b/g).length >= 1, true);
   const selection = fs.readFileSync(path.join(S.root, 'experiences/visual-map/selection-synthesis-run.ts'), 'utf8');

@@ -49,6 +49,7 @@ import { type BookChapterReview } from "./book-chapter-review";
 import { type MapChatChainRunner } from "./map-chat-chain-run";
 import { Modal } from "obsidian";
 import { type ResearchRun } from "./research-run";
+import { type ResearchOutcome } from "./card-research";
 import { type RunAvailability } from "./run-availability";
 import { type MapSession } from "./session/map-session";
 import { chapterReferenceSources } from "./chapter-ref-sources";
@@ -427,9 +428,7 @@ export class BookStart {
   async runBookAuthor(input: AuthorInput): Promise<AuthorOutcome> {
     const node = this.map?.nodes.find(item => item.id === input.nodeId);
     if (!node || node.path !== input.path) return { outcome: "failed", reason: "missing" };
-    let written = false;
-    let exhausted = false;
-    let discarded = false;
+    let outcome: ResearchOutcome | undefined;
     const choices: TaskOptions = {
       rewrite: true,
       runOnce: { model: input.model, reasoning: input.reasoning },
@@ -454,7 +453,7 @@ export class BookStart {
         : { group: null, cut: 0, checked: [] };
       if (linked.cut)
         this.plugin.logs.appendLog("warn", `Book chapter ${node.id}: ${linked.cut} linked cards not sent`);
-      await this.researchRun.researchCard(node, {
+      outcome = await this.researchRun.researchCard(node, {
         // A chapter is written from its requirements and the research cards linked to it: no map sources, no research plan.
         choices: {
           ...choices,
@@ -466,22 +465,13 @@ export class BookStart {
         plan: "none",
         signal: input.signal,
         charts: false,
-        onResult: () => {
-          written = true;
-        },
         book: {
           pipeline: {
             authorize: input.authorize,
             finalize: input.finalize,
             ...(input.refusal ? { refusal: input.refusal } : {}),
             ...(input.keepSummary ? { keepSummary: true } : {}),
-            ...(input.inPlace ? { keepStatusOnFailure: true } : {}),
-            onBudgetExhausted: () => {
-              exhausted = true;
-            },
-            onDiscarded: () => {
-              discarded = true;
-            }
+            ...(input.inPlace ? { keepStatusOnFailure: true } : {})
           },
           request: {
             admission: input.admission,
@@ -495,14 +485,14 @@ export class BookStart {
         }
       });
     } catch {
-      // The outcome comes from the flags above and the signal; the error text is never inspected.
+      // It did not start: told like any failure below; the error text is never inspected.
     } finally {
       this.bookBar.bookAuthoring.delete(node.path);
     }
-    if (exhausted) return { outcome: "budget-exhausted" };
-    if (written) return { outcome: "written" };
+    if (outcome?.kind === "written") return { outcome: "written" };
+    if (outcome?.why === "budget") return { outcome: "budget-exhausted" };
     if (input.signal.aborted) return { outcome: "cancelled" };
-    if (discarded) return { outcome: "discarded" };
+    if (outcome?.why === "outdated") return { outcome: "discarded" };
     return { outcome: "failed", reason: "author_failed" };
   }
   /** The action is off because a picture-book run owns the map: the bar and its More leave such an action out. */

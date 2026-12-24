@@ -25,7 +25,7 @@ export interface RawSnapshot {
   started: string;
 }
 
-/** The job the view's chart step gets after a write-back. */
+/** The charts to ask for a note that was just written. */
 export interface QueuedCharts {
   path: string;
   saved: Note;
@@ -40,8 +40,6 @@ export interface QueuedCharts {
   /** "top": the diagrams may only be applied when `preserve` accepts the diagrammed text. */
   updateMode?: UpdateMode;
   preserve?: (charted: string) => boolean;
-  /** The run whose Stop also stops this chart step (research all); none: only Stop on the card, a newer run or unload do. */
-  owner?: AbortSignal;
 }
 
 /** What tells a picture of AI text for the note at `path` from one that is not there (`old`: the Detail the note has). */

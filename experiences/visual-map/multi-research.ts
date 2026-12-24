@@ -1,7 +1,7 @@
 import { providerReason } from "../../ai/plain-error";
 import { summaryOwner } from "../../core/detail-ai-hash";
 import { errorMessage } from "../../core/error-message";
-import { ResearchRun } from "./research-run";
+import { cardOfBatch, ResearchRun } from "./research-run";
 import { StructureReviewControl } from "./structure-review-control";
 import { CardTaskContext } from "./card-task-context";
 import { TreeAlignment } from "./tree-alignment";
@@ -581,8 +581,7 @@ export class MultiResearch {
                       ...(light ? {} : { inFullResearch: true }),
                       ...(request.noteStyle ? { noteStyle: request.noteStyle } : {}),
                       ...(choices.runOnce ? { runOnce: choices.runOnce } : {}),
-                      queueCharts: job =>
-                        this.noteRecord.queueBatchCharts(job, flow?.watch(child.id), batch.chartOwner),
+                      charts: { owner: batch.chartOwner, hold: flow?.watch(child.id)?.holdCharts },
                       scope: {
                         ...this.topicIntegration.integrationScopeOf(
                           session!,
@@ -604,23 +603,11 @@ export class MultiResearch {
                   if (integrated.outcome !== "written")
                     throw new Error(integrated.message || t("ui.research_plan_parent_not_written"));
                   outcome = "written";
-                } else
-                  outcome = await this.researchRun.researchCard(child, {
+                } else {
+                  const watch = (flow ?? checks)?.watch(child.id);
+                  const run = await this.researchRun.researchCard(child, {
                     choices,
                     signal: batchSignal,
-                    accepted,
-                    onResult: result => {
-                      // Only reached once the note is written: a failed card reports nothing and its dependants see the gap.
-                      if (planned) session!.report(child.id, result.figures);
-                      proof = result.proof;
-                      answer = result.checkAnswer;
-                      if (result.proof) (web.proof ??= []).push(result.proof);
-                      if (result.image) (web.image ??= []).push(result.image);
-                      if (!choices.switches?.web || result.retrievals === undefined) return;
-                      const searches = result.searches ?? result.retrievals;
-                      web.searches += searches;
-                      web.opened = (web.opened ?? 0) + result.retrievals - searches;
-                    },
                     gate,
                     languageSource,
                     // The plan made (or read) once for the batch. A planned card never gets the raw requirements.
@@ -635,21 +622,40 @@ export class MultiResearch {
                         ? { brief: singles.get(child.id)!.text, figureNames: singles.get(child.id)!.figureNames }
                         : "none",
                     staged: inFlow ? flow!.research(child.id, outputLanguage, presentBrief) : undefined,
-                    watch: (flow ?? checks)?.watch(child.id),
-                    chartOwner: batch.chartOwner,
-                    onSaved: () => {
-                      step ??= last;
-                      saved();
-                    },
-                    onTextFinal: result => {
-                      // Its dependants start now: they need its figures and its outcome.
-                      if (planned) {
-                        session!.report(child.id, result.figures);
-                        session!.settle(child.id, "written");
+                    chartSteps: { owner: batch.chartOwner, hold: watch?.holdCharts },
+                    onStage: stage => {
+                      if (stage.step === "accepted") accepted();
+                      else if (stage.step === "written") {
+                        watch?.saved(stage.after);
+                        step ??= last;
+                        saved();
+                      } else if (stage.step === "corrected" || stage.step === "pictured") watch?.changed(stage.after);
+                      else if (stage.step === "textFinal") {
+                        // Its dependants start now: they need its figures and its outcome.
+                        if (planned) {
+                          session!.report(child.id, stage.result.figures);
+                          session!.settle(child.id, "written");
+                        }
+                        ready();
                       }
-                      ready();
                     }
                   });
+                  if (run.kind === "written") {
+                    // A card that was not written reports nothing and its dependants see the gap.
+                    const { result } = run;
+                    if (planned) session!.report(child.id, result.figures);
+                    proof = result.proof;
+                    answer = result.checkAnswer;
+                    if (result.proof) (web.proof ??= []).push(result.proof);
+                    if (result.image) (web.image ??= []).push(result.image);
+                    if (choices.switches?.web && result.retrievals !== undefined) {
+                      const searches = result.searches ?? result.retrievals;
+                      web.searches += searches;
+                      web.opened = (web.opened ?? 0) + result.retrievals - searches;
+                    }
+                  }
+                  outcome = cardOfBatch(run, batchSignal);
+                }
               } catch (error) {
                 const status = batchSignal.aborted || isCardStopped(error) ? "stopped" : "failed";
                 session?.settle(child.id, status);

@@ -141,7 +141,7 @@ function authorView(behaviour) {
 }
 
 test('runBookAuthor: calls researchCard as a rewrite without charts, with admission, no content log and the pipeline guard; written on done', async () => {
-  const h = authorView(async (child, { onResult }) => onResult({}));
+  const h = authorView(async () => ({ kind: 'written', result: {} }));
   const input = h.input();
   same(await startOf(h.view).runBookAuthor(input), { outcome: 'written' });
   const [child, { signal, choices, charts, book }] = h.calls[0];
@@ -156,7 +156,7 @@ test('runBookAuthor: calls researchCard as a rewrite without charts, with admiss
 });
 
 test('runBookAuthor: keepSummary and whole requirements (the expansion) reach researchCard; a normal write has neither', async () => {
-  const h = authorView(async (child, { onResult }) => onResult({}));
+  const h = authorView(async () => ({ kind: 'written', result: {} }));
   await startOf(h.view).runBookAuthor(h.input({ keepSummary: true, requirements: 'EXPAND' }));
   await startOf(h.view).runBookAuthor(h.input());
   assert.equal(h.calls[0][1].book.pipeline.keepSummary, true); assert.equal(h.calls[0][1].choices.requirements, 'EXPAND');
@@ -164,7 +164,7 @@ test('runBookAuthor: keepSummary and whole requirements (the expansion) reach re
 });
 
 test('runBookAuthor: inPlace (a fix or expansion of a chapter that has its text, live v6 Y) asks with searchOptional and keeps the status on failure; a first draft has neither', async () => {
-  const h = authorView(async (child, { onResult }) => onResult({}));
+  const h = authorView(async () => ({ kind: 'written', result: {} }));
   await startOf(h.view).runBookAuthor(h.input({ inPlace: true, keepSummary: true, requirements: 'EXPAND' }));
   await startOf(h.view).runBookAuthor(h.input());
   assert.equal(h.calls[0][1].book.request.searchOptional, true); assert.equal(h.calls[0][1].book.pipeline.keepStatusOnFailure, true);
@@ -172,14 +172,14 @@ test('runBookAuthor: inPlace (a fix or expansion of a chapter that has its text,
 });
 
 test('runBookAuthor: every author call (first draft and inPlace) carries bookPictures so the generic picture restore does not run', async () => {
-  const h = authorView(async (child, { onResult }) => onResult({}));
+  const h = authorView(async () => ({ kind: 'written', result: {} }));
   await startOf(h.view).runBookAuthor(h.input({ inPlace: true }));
   await startOf(h.view).runBookAuthor(h.input());
   assert.equal(h.calls[0][1].book.request.bookPictures, true); assert.equal(h.calls[1][1].book.request.bookPictures, true);
 });
 
 test('runBookAuthor: the card\'s image slots reach the author requirements; no slots (or an input without the field) gives the rules and no plan block', async () => {
-  const h = authorView(async (child, { onResult }) => onResult({}));
+  const h = authorView(async () => ({ kind: 'written', result: {} }));
   await startOf(h.view).runBookAuthor(h.input({ slots: [{ index: 1, kind: 'map', explains: 'the route', anchor: 'after paragraph 1' }] }));
   assert.match(h.calls[0][1].choices.requirements, /Image slots: when an image plan is given/); assert.match(h.calls[0][1].choices.requirements, /- slot 1: kind "map", explains "the route"/);
   await startOf(h.view).runBookAuthor(h.input({ slots: [] }));
@@ -188,15 +188,15 @@ test('runBookAuthor: the card\'s image slots reach the author requirements; no s
 });
 
 test('runBookAuthor: forces the book-chapter template for the run (never the card\'s own template); researchCard hands it to detailTemplateFor', async () => {
-  const h = authorView(async (child, { onResult }) => onResult({}));
+  const h = authorView(async () => ({ kind: 'written', result: {} }));
   await startOf(h.view).runBookAuthor(h.input());
   assert.equal(h.calls[0][1].book.template, 'book-chapter');
   const source = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'experiences/visual-map/research-run.ts'), 'utf8');
-  assert.match(source, /detailTemplateFor\(\s*child,\s*choices\.noteStyle,\s*gate,\s*outputLanguage,\s*book\?\.template\s*\)/);
+  assert.match(source, /detailTemplateFor\(\s*node,\s*choices\.noteStyle,\s*gate,\s*outputLanguage,\s*book\?\.template\s*\)/);
 });
 
 test('runBookAuthor: budget exhaustion is its own outcome (not failed, no thrown error)', async () => {
-  const h = authorView(async (...args) => args[1].book.pipeline.onBudgetExhausted());
+  const h = authorView(async () => ({ kind: 'failed', why: 'budget' }));
   same(await startOf(h.view).runBookAuthor(h.input()), { outcome: 'budget-exhausted' });
 });
 
@@ -206,15 +206,15 @@ test('runBookAuthor: aborted -> cancelled; stale message -> discarded; other err
   same(await startOf(h.view).runBookAuthor(h.input({ signal: controller.signal })), { outcome: 'cancelled' });
   h = authorView(async () => { throw new Error('boom secret text'); });
   same(await startOf(h.view).runBookAuthor(h.input()), { outcome: 'failed', reason: 'author_failed' });
-  h = authorView(async () => {});
+  h = authorView(async () => ({ kind: 'written', result: {} }));
   assert.equal((await startOf(h.view).runBookAuthor(h.input({ nodeId: 'zz' }))).outcome, 'failed');
 });
 
-test('runBookAuthor: discarded comes from the onDiscarded callback, never from the message text', async () => {
-  let h = authorView(async (...args) => { args[1].book.pipeline.onDiscarded(); throw new Error('any wording at all'); });
+test('runBookAuthor: discarded comes from the reason of the outcome, never from the message text', async () => {
+  let h = authorView(async () => ({ kind: 'failed', why: 'outdated', message: 'any wording at all' }));
   same(await startOf(h.view).runBookAuthor(h.input()), { outcome: 'discarded' });
   const { t } = load('i18n.ts');
-  h = authorView(async () => { throw new Error(t('ui.the_topic_changed_so_the_outdated_ai_result_was_not_saved')); });
+  h = authorView(async () => ({ kind: 'failed', message: t('ui.the_topic_changed_so_the_outdated_ai_result_was_not_saved') }));
   same(await startOf(h.view).runBookAuthor(h.input()), { outcome: 'failed', reason: 'author_failed' });
 });
 
@@ -228,7 +228,7 @@ test('bookBackupNote: wraps writebackHooks().backupNote; a missing hook is not o
 
 test('runBookAuthor: open source check appends the open-pages rule to the requirements (also a whole-requirements expansion) and every call asks with sourceCheck; summary keeps today\'s requirements', async () => {
   const { BOOK_OPEN_SOURCES_RULE, bookAuthorRequirements } = require('./support.cjs').load('core/book-pipeline/settings.ts');
-  const h = authorView(async (child, { onResult }) => onResult({}));
+  const h = authorView(async () => ({ kind: 'written', result: {} }));
   await startOf(h.view).runBookAuthor(h.input());
   await startOf(h.view).runBookAuthor(h.input({ sourceCheck: 'summary' }));
   await startOf(h.view).runBookAuthor(h.input({ sourceCheck: 'open' }));

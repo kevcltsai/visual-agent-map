@@ -2575,10 +2575,6 @@ export default class VisualAgentMapPlugin extends Plugin {
   abortChartJobs(path?: string): void {
     this.topicRuns.charts.abortCharts(path);
   }
-  /** Runs the chart step in the background for a note that was just written; see {@link TopicRuns.addChartsAfterWrite}. */
-  addChartsAfterWrite(job: Parameters<TopicRuns["charts"]["addChartsAfterWrite"]>[0]): void {
-    this.topicRuns.charts.addChartsAfterWrite(job);
-  }
   private pluginDirectory(): string {
     const adapter = this.app.vault.adapter;
     if (!(adapter instanceof FileSystemAdapter)) throw new Error(t("ui.cli_mode_requires_desktop_obsidian"));

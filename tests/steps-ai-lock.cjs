@@ -6,6 +6,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const S = require('./support.cjs');
+const { runCard } = S;
 const dom = require('./support-dom.cjs');
 const { core, fixture, DEFAULT_SETTINGS, obsidian, withExpansionCoordinator, attachTopicRuns, startResearch, until } = S;
 
@@ -97,7 +98,7 @@ async function harness(titles = ['A', 'B'], plugin = {}, modalBase = null) {
   view.chatHighlight.armHighlightFade = () => {}; // the 5 s fade is not under test here
   const hydrate = async () => { view.notes = new Map(await Promise.all(mapDoc.nodes.map(async n => [n.id, await repo.readNote(n.path, mapDoc)]))); };
   Object.assign(view, { path: MAP, map: mapDoc, contentEl: { querySelector: () => null }, render() {}, ancestorContext: async () => '' }); Object.assign(view.mapWrite ??= {}, { hydrate });
-  view.noteRecord.queueCharts = () => {};
+  view.plugin.topicRuns.charts.ask = () => {};
   await hydrate();
   const raw = node => contents.get(node.path);
   return { repo, app, contents, view, host, nodes, calls, notices, raw, modals, reply, hold: () => { gate = []; return gate; } };
@@ -453,9 +454,9 @@ test('04 charts: a chart result for a topic locked meanwhile is not written; loc
   const jobs = [], aborted = [];
   h.host.addChartsAfterWrite = job => jobs.push(job);
   h.host.abortChartJobs = path => aborted.push(path);
-  delete h.view.noteRecord.queueCharts; // the harness stubs it out; this test drives the real one
+  delete h.view.plugin.topicRuns.charts.ask; // the harness stubs it out; this test drives the real one
   const saved = await h.repo.readNote(a.path);
-  h.view.noteRecord.queueCharts({ path: a.path, saved, context: { title: 'A' }, detail: saved.detail, model: 'gpt-6-luna', language: 'zh-TW' });
+  h.view.plugin.topicRuns.charts.queue({ path: a.path, saved, context: { title: 'A' }, detail: saved.detail, model: 'gpt-6-luna', language: 'zh-TW' }, h.view.noteRecord.charts());
   assert.equal(jobs.length, 1);
   await h.view.aiLockControl.setAiLock([a], true);
   assert.ok(aborted.includes(a.path), 'locking stops the chart job of the topic');
@@ -463,7 +464,7 @@ test('04 charts: a chart result for a topic locked meanwhile is not written; loc
   assert.equal(await jobs[0].apply('Detail with a chart'), false);
   assert.equal(h.raw(a), before, 'no chart is written to a locked topic');
   jobs.length = 0;
-  h.view.noteRecord.queueCharts({ path: a.path, saved: await h.repo.readNote(a.path), context: { title: 'A' }, detail: saved.detail, model: 'gpt-6-luna', language: 'zh-TW' });
+  h.view.plugin.topicRuns.charts.queue({ path: a.path, saved: await h.repo.readNote(a.path), context: { title: 'A' }, detail: saved.detail, model: 'gpt-6-luna', language: 'zh-TW' }, h.view.noteRecord.charts());
   assert.equal(jobs.length, 0, 'a locked topic gets no chart job at all');
 });
 
@@ -484,12 +485,14 @@ for (const [name, becomeAi] of [
     failExchange: (id, reason) => failed.push([id, reason])
   };
   const applied = [];
-  h.host.addChartsAfterWrite = job => h.host.topicRuns.charts.addChartsAfterWrite({ ...job, apply: async charted => { const ok = await job.apply(charted); applied.push(ok); return ok; } });
-  delete h.view.noteRecord.queueCharts; // the harness stubs it out; this test drives the real one
+  const { charts } = h.host.topicRuns; delete charts.addChartsAfterWrite; // the harness stubs it out
+  const ask = charts.addChartsAfterWrite.bind(charts);
+  charts.addChartsAfterWrite = job => ask({ ...job, apply: async charted => { const ok = await job.apply(charted); applied.push(ok); return ok; } });
+  delete h.view.plugin.topicRuns.charts.ask; // the harness stubs it out; this test drives the real one
   await h.repo.updateNote(a.path, { detail: 'Written detail' });
   const saved = await h.repo.readNote(a.path);
   assert.ok(!saved.aiLocked, 'the card is ordinary when the chart is queued');
-  h.view.noteRecord.queueCharts({ path: a.path, saved, context: { title: 'A' }, detail: saved.detail, model: 'gpt-6-luna', language: 'zh-TW' });
+  h.view.plugin.topicRuns.charts.queue({ path: a.path, saved, context: { title: 'A' }, detail: saved.detail, model: 'gpt-6-luna', language: 'zh-TW' }, h.view.noteRecord.charts());
   await until(() => release.length === 1);
   await becomeAi(h, a);
   const before = h.raw(a);
@@ -516,14 +519,14 @@ async function lateChartHarness() {
   };
   const errors = [];
   h.host.mutate = async work => { try { await work(); } catch (error) { errors.push(error); throw error; } };
-  h.host.addChartsAfterWrite = job => h.host.topicRuns.charts.addChartsAfterWrite(job);
+  delete h.host.topicRuns.charts.addChartsAfterWrite; // the harness stubs it out
   h.host.abortChartJobs = path => h.host.topicRuns.charts.abortCharts(path);
-  delete h.view.noteRecord.queueCharts; // the harness stubs it out; this test drives the real one
+  delete h.view.plugin.topicRuns.charts.ask; // the harness stubs it out; this test drives the real one
   const before = await h.repo.readNote(a.path);
   await h.repo.updateNote(a.path, { summary: 'Researched', detail: 'Researched detail', status: 'completed' });
   const saved = await h.repo.readNote(a.path);
   h.view.noteRecord.recordNoteWrite(a.path, before, saved, 'Research');
-  h.view.noteRecord.queueCharts({ path: a.path, saved, context: { title: 'A' }, detail: saved.detail, model: 'gpt-6-luna', language: 'zh-TW' });
+  h.view.plugin.topicRuns.charts.queue({ path: a.path, saved, context: { title: 'A' }, detail: saved.detail, model: 'gpt-6-luna', language: 'zh-TW' }, h.view.noteRecord.charts());
   await until(() => release.length === 1);
   return { h, a, failed, release, errors };
 }
@@ -1207,7 +1210,7 @@ test('1-ii undo order: research writes the suggestion; apply, undo, redo and a m
   const original = h.raw(a), before = await h.repo.readNote(a.path);
   h.view.cardContext.mapStyle = async () => ({ style: undefined });
   h.reply.titleSuggestion = { title: SUGGESTED.title, reason: SUGGESTED.reason };
-  const handle = await h.view.researchRun.runAgent(a, { request: { task: 'go', ...research } });
+  const handle = await runCard(h.view, a, { request: { task: 'go', ...research } });
   await handle.finished;
   await h.view.mapWrite.hydrate();
   assert.equal(h.view.notes.get(a.id).titleSuggestion?.for, 'A', 'research stored the suggestion for the title it ran on');

@@ -218,6 +218,7 @@ export const files = [
   "tests/steps-note-style-editor.cjs",
   "tests/steps-note-style-kinds.cjs",
   "tests/steps-note-writeback.cjs",
+  "tests/steps-onboarding-recording.cjs",
   "tests/steps-outline-sources.cjs",
   "tests/steps-paint-focus.cjs",
   "tests/steps-plain-tabs.cjs",

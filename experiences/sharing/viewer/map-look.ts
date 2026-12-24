@@ -165,7 +165,9 @@ export function speak(
 ): void {
   doc.documentElement.lang = language;
   const { font, locale } = canvas ?? {};
-  if (typeof font === "string" && font) doc.documentElement.style.setProperty("--font-interface", font);
+  // The map's list names no Chinese font (its system finds one): these two are for a reader on a system set to another language.
+  if (typeof font === "string" && font)
+    doc.documentElement.style.setProperty("--font-interface", `${font}, "Microsoft JhengHei", "Noto Sans TC"`);
   const known = typeof locale === "string" && /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/.test(locale) && !translated;
   doc.body.style.setProperty("-webkit-locale", known ? `"${locale}"` : "");
 }

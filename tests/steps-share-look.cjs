@@ -64,8 +64,9 @@ test('the page is drawn in the fonts the map was drawn in, and keeps the languag
   assert.deepEqual(JSON.parse(JSON.stringify(viewport)), { x: 0, y: 0, zoom: 1, ...canvas });
   const page = () => { const styled = () => { const set = {}; return { set, style: { setProperty: (name, value) => { set[name] = value; } } }; }; return { documentElement: styled(), body: styled() }; };
   const dressed = (language, saved, translated) => { const doc = page(); speak(doc, language, saved, translated); return [doc.documentElement.lang, doc.documentElement.set['--font-interface'], doc.body.set['-webkit-locale']]; };
-  assert.deepEqual(dressed('zh-TW', viewport, false), ['zh-TW', canvas.font, '"en"']);
-  assert.deepEqual(dressed('ja', viewport, true), ['ja', canvas.font, ''], 'a translated version breaks its own lines');
+  const fonts = `${canvas.font}, "Microsoft JhengHei", "Noto Sans TC"`;
+  assert.deepEqual(dressed('zh-TW', viewport, false), ['zh-TW', fonts, '"en"']);
+  assert.deepEqual(dressed('ja', viewport, true), ['ja', fonts, ''], 'a translated version breaks its own lines');
   assert.deepEqual(dressed('zh-TW', { x: 0, y: 0, zoom: 1 }, false), ['zh-TW', undefined, ''], 'an older file keeps the page\'s own fonts');
   for (const locale of ['"; x', 'en us', '', 7]) assert.equal(dressed('en', { ...viewport, locale }, false)[2], '', 'only a language code is taken');
 });

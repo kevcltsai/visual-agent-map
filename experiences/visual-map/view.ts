@@ -944,7 +944,6 @@ export class VisualAgentMapView extends ItemView {
       capture: true
     });
     this.registerDomEvent(this.contentEl, "keydown", event => this.onMapKeydown(event));
-    this.registerDomEvent(this.contentEl.ownerDocument, "keydown", event => this.keepEscape(event));
     this.registerDomEvent(this.contentEl, "focusin", event => this.uiParts.trackMapFocus(event.target));
     this.mapWindow.bind();
     await this.plugin.ready;
@@ -1026,14 +1025,6 @@ export class VisualAgentMapView extends ItemView {
       event.stopPropagation();
       this.mapCanvas.restoreMapFocus(anchor);
     }
-  }
-  /**
-   * An Escape that nothing claimed, wherever on the page the keyboard was, stays with the map: Obsidian would make the note in
-   * the sidebar active with it, and the next key would change that note. On the document, so just before Obsidian's own on the window.
-   */
-  private keepEscape(event: KeyboardEvent): void {
-    if (event.key === "Escape" && this.app.workspace.getActiveViewOfType(VisualAgentMapView) === this)
-      event.preventDefault();
   }
   private installUndoScope(): void {
     const scope = new Scope(this.app.scope);

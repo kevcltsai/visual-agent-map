@@ -15,6 +15,10 @@ export interface WholeLayout {
   faces: Map<string, LevelFace>;
   /** Beside a first-level card: the names of what is in it, instead of a card for each (flow-layout.ts). */
   inside?: ReadonlyMap<string, LevelBox>;
+  /** Small cards side by side in `inside`. */
+  across?: number;
+  /** The most lines a conclusion gets here; none: all of it. */
+  lines?: number;
   /** On a narrow screen: everything under each other. */
   stacked?: boolean;
   /** The topic says so much that it stands over its cards, not beside them. */

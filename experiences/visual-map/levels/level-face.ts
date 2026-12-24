@@ -73,6 +73,8 @@ export interface FaceLook {
   topic?: boolean;
   /** It says everything it has to say: the words set its height. */
   whole?: boolean;
+  /** The most lines of its conclusion, where a tree would not fit on the screen otherwise; it is whole on the page of the card. */
+  lines?: number;
 }
 
 /**
@@ -126,7 +128,12 @@ export function drawFace(parent: HTMLElement, card: LevelCard, given: FaceLook):
   const look = { ...given, font: given.font * size };
   const el = parent.createDiv({
     cls: `vam-node vam-level-card is-${look.face}${look.topic ? " is-root" : ""}${look.more ? " has-more" : ""}${look.whole ? " is-whole" : ""}`,
-    attr: { role: "button", tabindex: "-1", title: card.title }
+    attr: {
+      role: "button",
+      tabindex: "-1",
+      // Where its conclusion is cut short, pointing at the card shows all of it.
+      title: look.lines && card.line ? `${card.title}\n${card.line}` : card.title
+    }
   });
   el.dataset.levelId = card.id;
   const { box } = look;
@@ -147,7 +154,7 @@ export function drawFace(parent: HTMLElement, card: LevelCard, given: FaceLook):
     const [around, row] = look.topic
       ? [36, look.face === "slim" ? 23.2 : 25.6]
       : [look.face === "slim" ? 34 : 12, 19.6];
-    if (look.whole) line.style.setProperty("--vam-level-lines", "none");
+    if (look.whole) line.style.setProperty("--vam-level-lines", look.lines ? String(look.lines) : "none");
     if (size !== 1) line.style.fontSize = `${(look.topic && look.face !== "slim" ? 16 : 14.5) * size}px`;
     if (!look.whole)
       line.style.setProperty("--vam-level-lines", String(roomFor(el, title, look, [around, row * size])));

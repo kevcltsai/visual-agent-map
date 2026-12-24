@@ -105,7 +105,11 @@ export function wholeLines(tree: LevelTree, direction: LayoutKind, layout: Whole
     const card = layout.boxes.get(id)!;
     const right = x > card.x;
     const from = right ? card.x + card.w + 5 : card.x;
-    add(`M ${from} ${y + h / 2} H ${right ? x - 5 : x + w + 5}`);
+    const cards = tree.kids(id).length;
+    const to = right ? x - (cards ? 8 : 5) : x + w + (cards ? 14 : 5);
+    add(`M ${from} ${y + h / 2} H ${to}`);
+    // A group of small cards: a line as tall as the group says which card they belong to.
+    if (cards > (layout.across ?? 1)) add(`M ${to} ${y} v ${h}`);
   }
   if (layout.stacked || layout.above) {
     // One line down the left side, a branch to each card.

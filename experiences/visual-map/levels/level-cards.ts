@@ -41,12 +41,13 @@ export class LevelCards {
     const shown = note && plain.previewNote(id, note);
     const drawn = this.host.mapCanvas().cardEls.get(id);
     const said = shown?.preview.trim() === shown?.summary.trim();
+    const preview = shown ? this.ownText(shown.preview, shown.summary) : "";
     const summary = shown && !plain.lacksSummary(id, note.summary) ? shown.summary : "";
     return {
       id,
       title: this.titleOf(id),
       line: summary ? this.lines(cardSummary(summary)) : "",
-      points: shown && !said ? [unsaidSummary(summary, shown.preview), shown.preview].filter(Boolean).join("\n\n") : "",
+      points: shown && !said ? [unsaidSummary(summary, shown.preview), preview].filter(Boolean).join("\n\n") : "",
       body:
         note && saysMore(note.detail, summary)
           ? [

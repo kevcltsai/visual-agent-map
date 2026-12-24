@@ -553,16 +553,13 @@ export class LevelView {
     const others = this.others();
     const taken = [...others];
     const trees = [...this.trees.values()];
-    const same = {
-      size: topicSize(
-        trees.flatMap(({ tree }) => (tree.kids(tree.rootId).length ? [this.cards.of(tree.rootId).line] : []))
-      ),
-      alone: trees.length === 1
-    };
+    const says = trees.flatMap(({ tree }) => (tree.kids(tree.rootId).length ? [this.cards.of(tree.rootId).line] : []));
+    const same = this.flows ? this.measure.sameForAll(trees, viewport, topicSize(says)) : null;
+    if (same) same.widest = this.measure.widest(trees, viewport, this.map, same);
     for (const shown of this.trees.values()) {
       const { tree, direction } = shown;
       const nodes = new Map(this.map!.nodes.map(node => [node.id, node]));
-      if (this.flows) shown.layout = this.measure.flowWhole(shown, viewport, this.map!, same);
+      if (same) shown.layout = this.measure.flowWhole(shown, viewport, this.map, same);
       else
         shown.layout = wholeLayout({
           tree,
@@ -634,7 +631,8 @@ export class LevelView {
         font: layout.fonts[depth],
         more: depth === 2 || (depth === 1 && layout.folded) ? below : 0,
         topic: id === rootId && !layout.loose,
-        whole: !!layout.inside
+        whole: !!layout.inside,
+        lines: layout.lines
       });
       if (id === last) face.addClass("is-last");
       this.listen(face, id);
@@ -642,10 +640,10 @@ export class LevelView {
       face.tabIndex = id === (last ?? rootId) ? 0 : -1;
     }
     for (const [id, box] of layout.inside ?? []) {
-      const names = drawInside(tier, this.cards.of(id), box, !layout.beside, (event, part) =>
+      const names = drawInside(tier, this.cards, id, box, layout.across ?? 1, (event, part) =>
         this.press(event, id, () => this.open(id, true, { part }))
       );
-      for (const name of Array.from(names.querySelectorAll<HTMLElement>(".vam-card-name"))) {
+      for (const name of Array.from(names.querySelectorAll<HTMLElement>(".vam-level-card"))) {
         this.listen(name, name.dataset.levelId!);
         if (!this.at) this.faces.set(name.dataset.levelId!, name);
       }

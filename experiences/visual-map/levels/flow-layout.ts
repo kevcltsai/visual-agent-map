@@ -1,5 +1,6 @@
 // The whole map of 逐層看 for a tree that runs to the right or to the left: the topic and every first-level card with its whole
-// conclusion, and beside each card the names of what is in it. The words set the heights; a map with more than fits runs on below.
+// conclusion, and beside each card a small card for every card below it, so three levels are in sight at once. The words set the
+// heights; what is still too much for one screen runs on below.
 import type { LayoutKind } from "../../../map-layout";
 import type { LevelTree } from "./level-tree";
 import { levelWith } from "./trunk";
@@ -9,8 +10,23 @@ import { LEVEL_FOOT, LEVEL_TOP, type Heights, type LevelBox, type LevelFace, typ
 const STACKED = 720;
 const SIDES = 48;
 const GAP = 9;
+/** Cards stand this near before anything is made smaller, and two lists of small cards never nearer than LISTS. */
+const LEAST_GAP = 5;
+const LISTS = 12;
 /** The most that cards get apart where there is room left. */
 const WIDEST_GAP = 22;
+/** Between two small cards of the third level that stand side by side. */
+const BESIDE_EACH_OTHER = 9;
+/** And under each other: nearer than two groups ever are. */
+const UNDER_EACH_OTHER = 4;
+const SMALL_CARD = 22;
+/** The longest name a small card makes room for; a longer one ends in an ellipsis. */
+const LONGEST_NAME = 264;
+/** No conclusion gets a card narrower than this for the sake of another column of small cards. */
+const LEAST_CARD = 340;
+/** The most columns of small cards, and the smallest the whole map gets so that a tree fits on the screen. */
+export const MOST_COLUMNS = 3;
+export const SMALLER = [1, 0.93, 0.86] as const;
 
 export interface FlowColumns {
   stacked: boolean;
@@ -18,6 +34,8 @@ export interface FlowColumns {
   topic: number;
   card: number;
   names: number;
+  /** Small cards side by side in `names`. */
+  across: number;
   /** Between the topic and the cards, and between a card and its names. */
   gaps: readonly [number, number];
 }
@@ -27,20 +45,55 @@ export function topicSize(conclusions: readonly string[]): TopicSize {
   const longest = Math.max(0, ...conclusions.map(line => line.length));
   return longest > 400 ? "above" : longest > 100 ? "long" : "short";
 }
-export function flowColumns(width: number, names: boolean, size: TopicSize = "short"): FlowColumns {
-  const room = Math.min(WIDEST, Math.max(240, width - SIDES));
-  if (width < STACKED)
-    return { stacked: true, above: false, topic: room, card: room - INDENT, names: room - INDENT - 12, gaps: [14, 5] };
-  const above = size === "above";
-  const topic = above ? room : Math.min(270, Math.max(size === "long" ? 250 : 166, room * 0.17));
-  const inside = names ? Math.min(560, Math.max(240, room * 0.35)) : 0;
-  const gaps = [above ? 14 : 30, names ? 18 : 0] as const;
-  const left = above ? INDENT : topic + gaps[0];
-  return { stacked: false, above, topic, card: room - left - inside - gaps[1], names: inside, gaps };
+/** The third level of a map: how many small cards stand side by side, each as wide as the longest name needs. */
+export interface SmallCards {
+  across: number;
+  each: number;
+  /** The column of the topic gives up what it can. */
+  narrow?: boolean;
 }
+export const smallCard = (longestName: number): number => Math.min(LONGEST_NAME, Math.max(110, longestName));
+/** How tall a group of small cards is. */
+export const groupHeight = (cards: number, across: number): number => {
+  const rows = Math.ceil(cards / across);
+  return rows * SMALL_CARD + (rows - 1) * UNDER_EACH_OTHER;
+};
+const sideBySide = ({ across, each }: SmallCards): number => across * each + (across - 1) * BESIDE_EACH_OTHER;
+const howMany = (width: number, each: number): number =>
+  Math.max(1, Math.min(MOST_COLUMNS, Math.floor((width + BESIDE_EACH_OTHER) / (each + BESIDE_EACH_OTHER))));
+/** `small`: the map has cards below its first-level cards; without them only words stand there. */
+export function flowColumns(width: number, names: boolean, size: TopicSize = "short", small?: SmallCards): FlowColumns {
+  const room = Math.min(small ? WIDEST_WITH_CARDS : WIDEST, Math.max(240, width - SIDES));
+  if (width < STACKED)
+    return {
+      stacked: true,
+      above: false,
+      topic: room,
+      card: room - INDENT,
+      names: room - INDENT - 12,
+      across: howMany(room - INDENT - 12, small?.each ?? LONGEST_NAME),
+      gaps: [14, 5]
+    };
+  const above = size === "above";
+  const least = size === "long" ? 250 : 166;
+  const topic = above ? room : small?.narrow ? least : Math.min(270, Math.max(least, room * 0.17));
+  const words = names ? Math.min(560, Math.max(240, room * 0.35)) : 0;
+  const inside = small ? sideBySide(small) : words;
+  const gaps = [above ? 14 : 30, small ? 26 : names ? 18 : 0] as const;
+  const left = above ? INDENT : topic + gaps[0];
+  const card = room - left - inside - gaps[1];
+  return { stacked: false, above, topic, card, names: inside, across: small?.across ?? 1, gaps };
+}
+/** Whether this many columns of small cards leave the conclusions room to be read. */
+export const leavesRoom = ({ card }: FlowColumns, { across }: SmallCards): boolean =>
+  across === 1 || card >= LEAST_CARD;
+/** Small cards under a card of this width. */
+export const acrossUnder = (width: number, each: number): number => howMany(width, each);
 const INDENT = 16;
 /** On a very wide screen the columns stay as near to each other as the eye can follow, in the middle. */
 export const WIDEST = 1640;
+/** Small cards on the right need no reading from line to line: there it may be wider. */
+const WIDEST_WITH_CARDS = 2000;
 
 export interface FlowInput {
   tree: LevelTree;
@@ -76,21 +129,34 @@ export function flowLayout({ tree, direction, height, columns, heights, alone = 
       y += 16;
     }
   } else {
-    const tall = branches.map(id => Math.max(cardHeight(id), namesHeight(id)));
-    const least = tall.reduce((sum, h) => sum + h, 0);
-    const spare = alone && !above ? (room - least) / Math.max(1, branches.length - 1) : 0;
-    const gap = Math.min(WIDEST_GAP, Math.max(GAP, spare));
     const left = above ? INDENT : topic + gaps[0];
+    const tall = branches.map(id => Math.max(cardHeight(id), namesHeight(id)));
+    // From the middle of one row to the middle of the next: the cards keep `gap`, their lists stay apart enough to be told apart.
+    const steps = (gap: number): number[] =>
+      branches.slice(1).map((id, i) => {
+        const cards = (cardHeight(branches[i]) + cardHeight(id)) / 2 + gap;
+        const lists = [branches[i], id].map(namesHeight);
+        return lists[0] && lists[1] ? Math.max(cards, (lists[0] + lists[1]) / 2 + LISTS) : Math.max(cards, 0);
+      });
+    const total = (gap: number): number =>
+      steps(gap).reduce((sum, step) => sum + step, 0) + (tall[0] + tall[tall.length - 1]) / 2;
+    const most = alone && !above ? WIDEST_GAP : GAP;
+    let gap: number = most;
+    while (gap > LEAST_GAP && total(gap) > room) gap--;
+    // It runs on below the screen all the same: then the cards need not be that close.
+    if (total(gap) > room) gap = GAP;
     if (above) y = rootH + gaps[0];
+    y += tall[0] / 2;
+    const step = steps(gap);
     branches.forEach((id, i) => {
       const h = cardHeight(id),
         beside = namesHeight(id);
-      boxes.set(id, { x: left, y: y + (tall[i] - h) / 2, w: card, h });
-      if (beside) inside.set(id, { x: left + card + gaps[1], y: y + (tall[i] - beside) / 2, w: names, h: beside });
-      y += tall[i] + gap;
+      boxes.set(id, { x: left, y: y - h / 2, w: card, h });
+      if (beside) inside.set(id, { x: left + card + gaps[1], y: y - beside / 2, w: names, h: beside });
+      y += step[i] ?? tall[i] / 2;
     });
     // Beside the middle of its cards; at the top where they run on below the screen or another tree follows.
-    const end = y - gap;
+    const end = y;
     const cards = branches.map(id => boxes.get(id)!).map(box => box.y + box.h / 2);
     const middle = levelWith(alone && end <= room ? end / 2 : rootH / 2, cards);
     boxes.set(tree.rootId, { x: 0, y: above ? 0 : Math.max(0, middle - rootH / 2), w: topic, h: rootH });
@@ -104,6 +170,17 @@ export function flowLayout({ tree, direction, height, columns, heights, alone = 
 /** Its card takes the place of the topic too. */
 export const looseWidth = ({ stacked, above, topic, card, gaps }: FlowColumns): number =>
   stacked ? topic : card + (above ? INDENT : topic + gaps[0]);
+/** The same columns, together no wider than this: the card gives way. */
+export function noWider(columns: FlowColumns, widest = Infinity): FlowColumns {
+  if (columns.stacked) return columns;
+  const all = looseWidth(columns) + (columns.names ? columns.gaps[1] + columns.names : 0);
+  return all <= widest
+    ? columns
+    : {
+        ...columns,
+        card: Math.max(LEAST_CARD, looseWidth(columns) - all + widest) - looseWidth(columns) + columns.card
+      };
+}
 /** A topic without cards below it: one row over the whole width, with what is in it beside or under it. */
 export function looseLayout(id: string, columns: FlowColumns, heights: Heights): WholeLayout {
   const { stacked, gaps } = columns;

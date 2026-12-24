@@ -53,6 +53,7 @@ import type { TransactionEntry } from "./map-transaction";
 import type { MapChatTurnRecord, TurnEndFields } from "./map-chat-turn-record";
 import type { ChatPreviewAnchor, ChatPreviewMove } from "./map-chat-types";
 import { TopicChatSteers, type TopicSteerEntry } from "./topic-chat-steer";
+import { dropUnmadeDoubt, nameDoubt } from "./map-chat-doubt";
 
 /** The part of the chat window the plan flow uses. */
 export type ChatPlanPanel = Pick<
@@ -1109,26 +1110,13 @@ export class MapChatConversation {
               // What is left rests on the research that did not start.
               result.remaining = "";
             }
-            // One doubted card of the request is named once, when the work is done, with a button that researches it at once.
-            let doubt: { title: string; said: string } | undefined;
-            run.unsure = result.unsure ?? run.unsure;
-            if (run.unsure && !result.remaining) {
-              const { title, reason } = run.unsure;
-              run.unsure = undefined;
-              const webOff = request.context.webOff === true;
-              const said = t(webOff ? "ui.map_chat_unsure_web_off_0_1" : "ui.map_chat_unsure_0_1", title, reason);
-              const researched = [...run.everResearched].some(id => this.ports.chain().titleOf(id) === title);
-              if (!researched) {
-                result.reply = `${result.reply.trimEnd()}\n\n${said}`;
-                doubt = { title, said };
-              }
-              // Research held for a button already covers this card.
-              if (!researched && !webOff && !run.heldResearch && !asked.held)
-                result.upgrades = [
-                  { label: t("ui.map_chat_quick_request_0", title), message: "", card: { title, reason } },
-                  ...(result.upgrades ?? [])
-                ].slice(0, 3);
-            }
+            const doubt = nameDoubt(
+              run,
+              result,
+              request.context.webOff === true,
+              run.heldResearch === true || !!asked.held,
+              id => this.ports.chain().titleOf(id)
+            );
             // The follow-ups that went into this round are part of the message every later round asks.
             run.message = fullMessage;
             run.replyRemaining = result.remaining;
@@ -1202,10 +1190,7 @@ export class MapChatConversation {
                 chain: run
               }
             );
-            // The doubted card could not be made: there is nothing to name.
-            const made = result.actions.findIndex(a => a.kind === "add_child" && a.title === doubt?.title);
-            if (doubt && made >= 0 && (lines[made]?.status ?? "done") !== "done")
-              result.reply = result.reply.replace(`\n\n${doubt.said}`, "");
+            dropUnmadeDoubt(result, doubt, lines);
             if (alive() && chat.isBusy) {
               // Read at once: the next reply's step replaces `chatReplyEntry`.
               const entry = this.ports.replyEntry();

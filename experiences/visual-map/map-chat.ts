@@ -69,6 +69,7 @@ import { ChatTaskLine } from "./chat-task-line";
 import { ModelMenu } from "./model-menu";
 import { renderExampleTiles } from "./map-chat-example-tiles";
 import { OpeningTip } from "./map-chat-opening-tip";
+import { offersDue, upgradeChoices } from "./map-chat-doubt";
 export { openingScreenHost } from "./opening-screen-port";
 export * from "./map-chat-types";
 
@@ -2069,35 +2070,18 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     const upgrades = message.upgrades;
     const host = this.host;
     if (!upgrades || !host.sendUpgrade) return;
-    // Shown although nothing was written: the last round of a chain may only check the earlier tree; held research needs its button.
-    const free = !message.plan && (heldResearch || !!this.messages[this.messages.indexOf(message) - 1]?.auto);
-    if (!free && !message.lines.some(line => line.status === "done")) return;
+    if (!offersDue(message, this.messages[this.messages.indexOf(message) - 1], heldResearch)) return;
     message.upgrades = undefined;
     // A question of the same reply still waiting for an answer (a topic type, which map to open) keeps its place.
     if (message.choices && !message.choices.picked) return;
-    // The card is looked up now, while it is the newest of its title: a rename or a second card of that name changes nothing later.
-    const options = upgrades.flatMap(({ label, message: text, card }) => {
-      if (!card) return [{ label, pick: () => host.sendUpgrade?.(text) }];
-      const id = host.newestCard?.(card.title);
-      return id ? [{ label, pick: () => void this.researchDoubted(message, id, card.reason) }] : [];
+    const choices = upgradeChoices(upgrades, host, again => {
+      if (this.messages.at(-1) !== message) return;
+      again.picked = false;
+      this.renderLog();
     });
-    if (!options.length) return;
+    if (!choices) return;
     this.retireChoices();
-    // A research button alone needs no heading: the reply above it names the card.
-    const prompt = upgrades.every(upgrade => upgrade.card) ? "" : t("ui.map_chat_upgrade_prompt");
-    message.choices = { prompt, options, picked: false, upgrade: true };
-  }
-  /** Researches the card a reply doubts; when that did not start or failed, the button can be pressed again until the next message. */
-  private async researchDoubted(message: MapChatMessage, id: string, reason: string): Promise<void> {
-    const { choices } = message;
-    if (
-      (await this.host.researchCard?.(id, t("ui.map_chat_unsure_check_0", reason))) ||
-      !choices ||
-      this.messages.at(-1) !== message
-    )
-      return;
-    choices.picked = false;
-    this.renderLog();
+    message.choices = choices;
   }
 
   private onKey(event: KeyboardEvent): void {

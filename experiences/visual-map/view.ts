@@ -4093,15 +4093,8 @@ export class VisualAgentMapView extends ItemView {
         this.chatTurn.aiTargets = null;
         void this.chatControl.sendMapChat({ text, chips: [], selectedIds: [] });
       },
-      newestCard: title =>
-        this.map?.nodes.filter(item => this.chatMapLinks.chatTopicTitle(item.id) === title).at(-1)?.id ?? null,
-      researchCard: async (id, words) => {
-        if (this.map?.nodes.some(item => item.id === id)) return this.treeProof.levels.card(id, words);
-        new Notice(t("ui.card_task_gone"));
-        return false;
-      },
+      ...this.chatMapLinks.titleHost(this.treeProof.levels),
       bookReady: () => bookReadiness(this.map),
-      topicTitle: id => this.chatMapLinks.chatTopicTitle(id),
       comparisonSaveBlock: (comparison, anchor) => this.comparisons.block(comparison, anchor),
       saveComparison: (comparison, anchor) => this.comparisons.save(comparison, anchor),
       selectedIds: () => this.chatControl.chatSelectionIds(),

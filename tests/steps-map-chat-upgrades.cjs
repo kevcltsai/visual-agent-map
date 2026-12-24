@@ -161,7 +161,7 @@ test('unsure: the prompts no longer ask for the from-memory sentence', () => {
   assert.equal(MAP_CHAT_SCHEMA.required.includes('unsure'), false);
   for (const file of ['prompt.zh.md', 'prompt.en.md', 'web-off.zh.md', 'web-off.en.md']) {
     const text = fs.readFileSync(path.join(__dirname, '..', 'core/steps/map-chat', file), 'utf8');
-    assert.doesNotMatch(text, /最沒把握的一兩張|憑你的知識寫的、|least sure of|from-memory note|says that researching that card/, file);
+    assert.doesNotMatch(text, /最沒把握的一兩張|一句話說明內容是憑|least sure of|from-memory note|says that researching that card/, file);
     if (file.startsWith('prompt')) assert.match(text, /"unsure"：?:? ?\{"title":"","reason":""\}/, file);
   }
 });

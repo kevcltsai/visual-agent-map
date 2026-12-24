@@ -3908,7 +3908,7 @@ test('Upgrade offers: the button of a doubted card researches exactly that card,
   const choices = () => findAll(c.logEl, i => i.tag === 'button' && hasClass(i, 'vam-map-chat-choice') && !i.disabled);
   const one = { label: 'Quick research: A', message: '', card: { title: 'A', reason: 'the year' } }, done = [{ status: 'done', text: 'Done: x' }];
   c.begin('build'); c.finish('Built.', done); c.attachUpgrades([one]); ids = { A: 'another card of that name' };
-  assert.doesNotMatch(visibleText(c.logEl), /Ways to take this map further:/); choices()[0].click(); assert.equal(choices().length, 0, 'not twice while it runs'); await tick();
+  assert.doesNotMatch(visibleText(c.logEl), /Ways to take this map further:/); choices()[0].click(); assert.equal(choices().length, 0, 'not twice while it runs'); await until(() => choices().length);
   assert.equal(choices().length, 1, 'it did not start: press again'); works = true; choices()[0].click(); await tick(); assert.equal(choices().length, 0);
   assert.deepEqual([studied, sent], [Array(2).fill(['id-a', 'Check this first, and say in the conclusion whether it holds: the year']), []]);
   ids = { A: 'id-a' }; c.begin('more'); c.finish('Built.', done); c.attachUpgrades([one, { label: 'b', message: 'B' }]);

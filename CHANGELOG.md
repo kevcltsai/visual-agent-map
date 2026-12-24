@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- The black message at the top right that listed cards of your other maps is gone. When the AI chat reads such cards, a small tag under its reply says how many; press it to see them, one per line under the name of their map, and press a card to open it; the conversation stays open in its own tab.
 - "Research all" now starts on quick research, and "Re-research all" too, while a card can be done that way. Full research is one click beside it. Each of the two says what it gives, and about how many tokens and minutes the ticked cards take; the start button names the kind, the cards and the tokens. "Full research" in the arrow menu still opens on full.
 - A card's preview is written as text. It no longer has to hold a table whenever the note compares something: it says what the comparison shows, and the table stays in the note. Previews you already have do not change until the card is researched again.
 - Full research is meant to be faster and lighter: up to three AI look-ups share a card's sections and run at the same time, each web page is opened once and at most 15 are asked for in all, and the picture is searched for while the text is being checked. A note with many sentences is checked in two parts at the same time.

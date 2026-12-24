@@ -23,6 +23,7 @@ import { type MapDocument, type MapNode } from "../../map-model";
 import { isManagedMapPath, type Note, isPlaceholder } from "../../repository";
 import { bookPlanChatInput, type BookPlanChatDeps } from "./book-plan-chat";
 import { MapChatPanel, type MapChatChip, type MapChatOrigin } from "./map-chat";
+import type { FoundCards } from "./map-chat-types";
 import {
   buildMapChatContext,
   MAP_CHAT_OTHER_CARDS_LIMIT,
@@ -63,6 +64,7 @@ export interface ChatRequestHost {
   refResolved(): ReadonlyMap<string, RefResolution>;
   onScreenSiblingOrder(map: MapDocument): MapNode[];
   bookPlanChatDeps(): BookPlanChatDeps;
+  /** Shows a card of another map; the conversation stays open in this tab. */
   locateCrossMapCard(card: CorpusCard): Promise<void>;
   readChatFile(path: string): Promise<{ file: TFile; text: string; editor: Editor | null } | null>;
 }
@@ -209,8 +211,8 @@ export class ChatRequest {
   }
   /**
    * The waiting cards for this message (the ones the user added first, then `found` ones), read again now under the reference rules
-   * (a card that is gone, archived or unreadable is dropped), then forgotten. The found ones carry `foundByAi` and are named in a
-   * notice that can locate each.
+   * (a card that is gone, archived or unreadable is dropped), then forgotten. The found ones carry `foundByAi` and are named under
+   * the reply (see {@link foundForReply}).
    */
   private async takeOtherMapCards(
     found: readonly CorpusCard[] = [],
@@ -268,25 +270,25 @@ export class ChatRequest {
     this.chatTurn.foundSent = { cards: sentFound, cut, byWords: this.chatTurn.foundByWords };
     return cards;
   }
-  /** "AI found N past cards", each a link that locates it, so a reply that names a card can be followed. */
-  noticeFoundCards(found: { cards: readonly CorpusCard[]; cut: boolean }): void {
-    const make = (window as { createFragment?: typeof createFragment }).createFragment;
-    const text = `${t("ui.map_chat_found_0", found.cards.length)}${found.cut ? ` ${t("ui.map_chat_found_cut")}` : ""}`;
-    new Notice(
-      make
-        ? make(frag => {
-            frag.createSpan({ text });
-            for (const card of found.cards)
-              frag
-                .createEl("a", { text: `${card.mapTitle}: ${card.title}`, href: "#" })
-                .addEventListener("click", event => {
-                  event.preventDefault();
-                  void this.host.locateCrossMapCard(card);
-                });
-          })
-        : text,
-      8000
-    );
+  /** The past cards VAM found and sent, for the reply they went with: each opens the card it names. */
+  foundForReply(found: { cards: readonly CorpusCard[]; cut: boolean }): FoundCards {
+    return {
+      cut: found.cut,
+      cards: found.cards.map(card => ({
+        mapId: card.mapId,
+        mapTitle: card.mapTitle,
+        title: card.title,
+        open: () => void this.openFound(card)
+      }))
+    };
+  }
+  /** The list stays with the conversation, so the card's note and map may have been renamed or moved since: they are looked up by id. */
+  private async openFound(card: CorpusCard): Promise<void> {
+    const ref = { id: "", mapId: card.mapId, nodeId: card.nodeId, pathHint: card.mapPath };
+    const now = await resolveKnowledgeRefs([ref], this.plugin.repo.knowledgeRefIO())
+      .then(found => found.get(""))
+      .catch(() => undefined);
+    await this.host.locateCrossMapCard(now?.ok ? { ...card, mapPath: now.mapPath, notePath: now.notePath } : card);
   }
   /** Every bracket of the map for the chat context: the effective range, so the AI reads what the canvas shows (decision #6). */
   private chatSummaries(): MapChatSummary[] | undefined {

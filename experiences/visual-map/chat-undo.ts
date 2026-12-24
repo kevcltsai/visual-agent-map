@@ -109,13 +109,13 @@ export class ChatUndo {
     });
     return undone ? "undone" : later();
   }
-  /** What the finished turn tells the panel: the picture it sent ("AI looked at this picture"). */
+  /** What the finished turn tells the panel: the cards of other maps VAM found for it, and the picture it sent ("AI looked at this picture"). */
   markChatTurn(origin: MapChatOrigin, request: { imageDataUrl?: string; context?: object }): void {
     // The cards VAM found are named only now that the request went through (a failed or stopped one tells nothing).
     const found = request.context ? this.chatTurn.chatFound.get(request.context) : undefined;
     if (found && request.context) {
       this.chatTurn.chatFound.delete(request.context);
-      this.chatRequest.noticeFoundCards(found);
+      this.host.chat()?.markTurn({ foundCards: this.chatRequest.foundForReply(found) });
     }
     if (!request.imageDataUrl) return;
     const picture = this.chatPicture.chatSelectedImage(origin.imageId);

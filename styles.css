@@ -1060,6 +1060,17 @@ button.vam-card-error-report:hover { background: transparent; color: var(--text-
 .vam-map-chat-reply-basis { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
 .vam-map-chat-reply-basis-tag { padding: 0 8px; border-radius: 999px; font-size: var(--font-ui-smaller); }
 .vam-map-chat-reply-basis-tag.is-read { background: color-mix(in srgb, var(--color-green) 12%, transparent); color: var(--color-green); }
+.vam-view .vam-map-chat-reply-basis-tag.is-found { display: inline-flex; align-items: center; gap: 2px; height: auto; border: 0; box-shadow: none; font-weight: inherit; line-height: inherit; cursor: pointer; }
+.vam-view .vam-map-chat-reply-basis-tag.is-found:hover { background: color-mix(in srgb, var(--color-green) 22%, transparent); }
+.vam-view .vam-map-chat-reply-basis-tag.is-found:focus-visible, .vam-view .vam-map-chat-found-card:focus-visible { outline: 2px solid var(--interactive-accent); outline-offset: 1px; }
+.vam-map-chat-found-arrow { display: inline-flex; }
+.vam-map-chat-found-arrow svg { width: 12px; height: 12px; }
+.vam-map-chat-found { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; font-size: var(--font-ui-smaller); }
+.vam-map-chat-found[hidden] { display: none; }
+.vam-map-chat-found-title { padding: 0 6px; overflow: hidden; color: var(--text-muted); text-overflow: ellipsis; white-space: nowrap; }
+.vam-view .vam-map-chat-found-card { display: block; width: 100%; height: auto; padding: 3px 6px; border: 0; background: transparent; box-shadow: none; color: var(--text-accent); font-size: inherit; line-height: var(--line-height-tight); text-align: left; white-space: normal; overflow-wrap: anywhere; cursor: pointer; }
+.vam-view .vam-map-chat-found-card:hover { background: var(--background-modifier-hover); }
+.vam-map-chat-found-cut { padding: 0 6px; color: var(--text-muted); }
 .vam-map-chat-reply-basis-tag.is-inference { background: color-mix(in srgb, var(--color-orange) 12%, transparent); color: var(--color-orange); }
 /* The waiting row and the sentence that ends a continuation. */
 .vam-map-chat-chain-wait, .vam-map-chat-chain-note { display: flex; flex-direction: column; gap: 1px; margin-top: 6px; color: var(--text-muted); font-size: var(--font-ui-smaller); overflow-wrap: anywhere; }

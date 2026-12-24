@@ -203,7 +203,7 @@ export interface ChatWriterPorts {
   /** A picture book was asked for: the reply builds its outline (see ChatBookAsk). */
   bookOutline(): boolean;
   path(): string;
-  plugin(): VisualAgentMapPlugin;
+  plugin(): Pick<VisualAgentMapPlugin, "repo" | "mermaidSyntax">;
   notes(): Map<string, Note>;
   history(): { push(entry: { undo(): Promise<void>; redo(): Promise<void>; label?: string }): void };
   isMerging(nodeId: string): boolean;
@@ -290,7 +290,7 @@ export class ChatActionWriter {
   private get path(): string {
     return this.ports.path();
   }
-  private get plugin(): VisualAgentMapPlugin {
+  private get plugin(): ReturnType<ChatWriterPorts["plugin"]> {
     return this.ports.plugin();
   }
   private get notes(): Map<string, Note> {

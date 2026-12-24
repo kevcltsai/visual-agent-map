@@ -87,15 +87,15 @@ export function chatTargetLine(line: MapChatLine, action: MapChatAction, run: Ch
 
 /** What finishing a chat reply needs from the map view. */
 export interface ChatReplyLaterHost {
-  plugin(): VisualAgentMapPlugin;
+  plugin(): Pick<VisualAgentMapPlugin, "modelLabel" | "mutate">;
   session(): MapSession;
-  cardContext(): CardTaskContext;
-  mapSwitch(): ChatMapSwitch;
-  chatActions(): ChatActionStart;
+  cardContext(): Pick<CardTaskContext, "relationsEnabled">;
+  mapSwitch(): Pick<ChatMapSwitch, "open">;
+  chatActions(): Pick<ChatActionStart, "runChatSelection">;
   chatWriter(): ChatActionWriter;
-  chat(): MapChatPanel | null;
-  chatRequest(): ChatRequest;
-  runAvailability(): RunAvailability;
+  chat(): Pick<MapChatPanel, "isBusy" | "showChoices"> | null;
+  chatRequest(): Pick<ChatRequest, "chatTopicState">;
+  runAvailability(): Pick<RunAvailability, "chatChoice">;
   closed(): boolean;
   chatApplying(): boolean;
   sendMapChat(again: MapChatOrigin): Promise<void>;
@@ -115,28 +115,28 @@ export class ChatReplyLater {
   private get history(): MapSession["history"] {
     return this.host.session().history;
   }
-  private get plugin(): VisualAgentMapPlugin {
+  private get plugin(): ReturnType<ChatReplyLaterHost["plugin"]> {
     return this.host.plugin();
   }
-  private get mapSwitch(): ChatMapSwitch {
+  private get mapSwitch(): ReturnType<ChatReplyLaterHost["mapSwitch"]> {
     return this.host.mapSwitch();
   }
-  private get cardContext(): CardTaskContext {
+  private get cardContext(): ReturnType<ChatReplyLaterHost["cardContext"]> {
     return this.host.cardContext();
   }
-  private get chatActions(): ChatActionStart {
+  private get chatActions(): ReturnType<ChatReplyLaterHost["chatActions"]> {
     return this.host.chatActions();
   }
   private get chatWriter(): ChatActionWriter {
     return this.host.chatWriter();
   }
-  private get chat(): MapChatPanel | null {
+  private get chat(): ReturnType<ChatReplyLaterHost["chat"]> {
     return this.host.chat();
   }
-  private get chatRequest(): ChatRequest {
+  private get chatRequest(): ReturnType<ChatReplyLaterHost["chatRequest"]> {
     return this.host.chatRequest();
   }
-  private get runAvailability(): RunAvailability {
+  private get runAvailability(): ReturnType<ChatReplyLaterHost["runAvailability"]> {
     return this.host.runAvailability();
   }
   /** The actions that run once the writes are done, then the reply's lines. */

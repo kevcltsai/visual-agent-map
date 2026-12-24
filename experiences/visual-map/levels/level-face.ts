@@ -54,7 +54,11 @@ export function drawTag(parent: HTMLElement, { tag }: LevelCard): void {
   const cls = `${tag.look} vam-level-tag`;
   const { press } = tag;
   if (!press) return void parent.createSpan({ cls, text: tag.text });
-  const button = parent.createEl("button", { cls, text: tag.text, attr: { type: "button", "aria-haspopup": "menu" } });
+  const button = parent.createEl("button", {
+    cls,
+    text: tag.text,
+    attr: { type: "button", "aria-haspopup": "menu", title: tag.text }
+  });
   button.addEventListener("pointerdown", event => event.stopPropagation());
   button.addEventListener("keydown", event => event.stopPropagation());
   button.addEventListener("click", event => {

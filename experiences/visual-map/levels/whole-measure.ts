@@ -32,6 +32,9 @@ export const BESIDE = 40;
 const TOPIC_AROUND = 120;
 const TOPIC_LINE = 25.6;
 
+/** A changed card shows a dot there; what else a card says about itself keeps its words. */
+const tagRoom = ({ text, look }: NonNullable<LevelCard["tag"]>): number =>
+  look.includes("vam-change-tag") ? 14 : text.length * 12 + 36;
 /** What the trees of a map have in common, so that they look the same. */
 export interface SameForAll {
   size: TopicSize;
@@ -71,7 +74,7 @@ export class WholeMeasure {
     parent: HTMLElement,
     id: string,
     { x, y, w, h }: LevelBox,
-    across: number,
+    { across = 1, fold }: Pick<WholeLayout, "across" | "fold">,
     openPart: (event: MouseEvent, part: string) => void = () => {}
   ): HTMLElement {
     const el = parent.createDiv("vam-level-inside");
@@ -80,7 +83,7 @@ export class WholeMeasure {
     if (below.length) {
       const group = el.createDiv("vam-level-small");
       group.style.setProperty("--vam-across", String(across));
-      const { places } = placeSmall(this.namesOf(id), { across, each: eachOf(w, across) });
+      const { places } = placeSmall(this.namesOf(id), { across, each: eachOf(w, across), fold });
       below.forEach(({ id: kid }, i) => {
         const card = this.of(kid);
         const { span, lines } = places[i];
@@ -117,7 +120,7 @@ export class WholeMeasure {
     const names = firsts.flat().flatMap(id => this.namesOf(id));
     if (!names.length) return { size, alone, zoom: 1 };
     const wide = smallCards(names);
-    const whole: SameForAll = { size, alone, small: { across: 1, each: wide.at(-1)! }, zoom: 1 };
+    const whole: SameForAll = { size, alone, small: { across: 1, each: (wide[1] ?? wide[0]).each }, zoom: 1 };
     const rows = trees.filter(
       ({ tree, direction }) => tree.kids(tree.rootId).length && (direction === "right" || direction === "left")
     );
@@ -140,11 +143,11 @@ export class WholeMeasure {
           : size === "above"
             ? Math.min(3, cut + 1)
             : Math.max(3, Math.floor((room / zoom - TOPIC_AROUND) / TOPIC_LINE));
-        for (const each of wide)
+        for (const column of wide)
           for (const narrow of [false, true]) {
             let best = { same: whole, tall: Infinity };
             for (let across = 1; across <= MOST_COLUMNS; across++) {
-              const small = { across, each, narrow };
+              const small = { across, ...column, narrow };
               if (!leavesRoom(flowColumns(width / zoom, true, size, small), small)) continue;
               if ((cut || zoom < 1) && least(small) * zoom > room) continue;
               const same = { size, alone, small, zoom, lines, topicLines };
@@ -163,7 +166,10 @@ export class WholeMeasure {
     const below = this.of(id).below.map(kid => {
       const { title, below: more, status, failed, tag } = this.of(kid.id);
       const beside =
-        20 + (more.length ? 34 : 0) + (status || failed || this.cards.chipOf(kid.id) ? 20 : 0) + (tag ? 15 : 0);
+        20 +
+        (more.length ? 34 : 0) +
+        (status || failed || this.cards.chipOf(kid.id) ? 20 : 0) +
+        (tag ? tagRoom(tag) : 0);
       return { title, key: `name|${title}`, beside };
     });
     const unknown = below.filter(({ key }) => !this.heights.has(key));
@@ -208,15 +214,25 @@ export class WholeMeasure {
       const columns = noWider(flowColumns(width, this.of(root).parts.length > 0, size, small), widest);
       const card = looseWidth(columns);
       const names = columns.stacked ? card - 12 : columns.names;
-      return { ...looseLayout(root, columns, this.measure(tree, card, null, names, 1, lines)), zoom, lines };
+      return { ...looseLayout(root, columns, this.measure(tree, card, null, names, { across: 1 }, lines)), zoom, lines };
     }
     const names = tree.kids(root).some(id => tree.kids(id).length || this.of(id).parts.length);
     const columns = flowColumns(width, names, size, small);
+    const fold = small?.fold;
     if (columns.stacked || direction === "right" || direction === "left") {
-      const heights = this.measure(tree, columns.card, columns.topic, columns.names, columns.across, lines, topicLines);
+      const heights = this.measure(
+        tree,
+        columns.card,
+        columns.topic,
+        columns.names,
+        { across: columns.across, fold },
+        lines,
+        topicLines
+      );
       return {
         ...flowLayout({ tree, direction, height, columns, heights, alone }),
         across: columns.across,
+        fold,
         zoom,
         lines,
         topicLines
@@ -234,7 +250,7 @@ export class WholeMeasure {
       },
       (card, topic) => {
         across = small ? acrossUnder(card - 10, small.each) : 1;
-        return this.measure(tree, card, topic, card - 10, across);
+        return this.measure(tree, card, topic, card - 10, { across });
       }
     );
     return { ...said, across };
@@ -245,7 +261,7 @@ export class WholeMeasure {
     card: number,
     topic: number | null,
     names: number,
-    across: number,
+    { across, fold }: { across: number; fold?: boolean },
     lines?: number,
     topicLines?: number
   ): Heights {
@@ -298,7 +314,7 @@ export class WholeMeasure {
         return face;
       });
       if (!root && !tree.kids(id).length)
-        probe(namesKey(id), () => this.drawInside(this.layer(), id, { x: 0, y: 0, w: names, h: 0 }, 1));
+        probe(namesKey(id), () => this.drawInside(this.layer(), id, { x: 0, y: 0, w: names, h: 0 }, {}));
     }
     for (const [key, el] of probes) known.set(key, el.childElementCount ? el.offsetHeight : 0);
     for (const [, el] of probes) el.remove();
@@ -306,7 +322,7 @@ export class WholeMeasure {
       card: id => known.get(cardKey(id))!,
       names: id =>
         tree.kids(id).length
-          ? placeSmall(this.namesOf(id), { across, each: eachOf(names, across) }).height
+          ? placeSmall(this.namesOf(id), { across, each: eachOf(names, across), fold }).height
           : known.get(namesKey(id))!
     };
   }

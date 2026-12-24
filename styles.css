@@ -3247,6 +3247,7 @@ body:not(.show-view-header) .vam-book-reader-corner { display: block; }
 .vam-level-small > .is-name > .vam-level-said > .vam-level-title { color: var(--text-normal); font-weight: 550; }
 .vam-view .vam-level-small > .is-long { height: 38px; }
 .vam-level-small > .is-long > .vam-level-said > .vam-level-title { display: -webkit-box; line-height: 16px; white-space: normal; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.vam-view .is-calm .vam-level-small .vam-level-tag.vam-change-tag { flex: none; width: 7px; height: 22px; margin-inline-start: 7px; overflow: hidden; font-size: 0; }
 .vam-level-small-name { position: absolute; font-size: 13px; font-weight: 600; white-space: nowrap; }
 .vam-view .vam-level-inside .vam-read-part button { display: inline; height: auto; padding: 0; border: 0; background: transparent; box-shadow: none; color: inherit; font-size: inherit; font-weight: inherit; line-height: inherit; white-space: normal; cursor: pointer; }
 .vam-view .vam-level-inside .vam-read-part button:is(:hover, :focus-visible) { color: var(--text-accent); }

@@ -17,6 +17,8 @@ export interface WholeLayout {
   inside?: ReadonlyMap<string, LevelBox>;
   /** Small cards side by side in `inside`. */
   across?: number;
+  /** Its long names stand on two lines. */
+  fold?: boolean;
   /** The most lines a conclusion gets here; none: all of it. */
   lines?: number;
   /** The same for the conclusion of the topic. */

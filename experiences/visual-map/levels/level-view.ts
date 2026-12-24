@@ -640,7 +640,7 @@ export class LevelView {
       face.tabIndex = id === (last ?? rootId) ? 0 : -1;
     }
     for (const [id, box] of layout.inside ?? []) {
-      const names = this.measure.drawInside(tier, id, box, layout.across ?? 1, (event, part) =>
+      const names = this.measure.drawInside(tier, id, box, layout, (event, part) =>
         this.press(event, id, () => this.open(id, true, { part }))
       );
       for (const name of Array.from(names.querySelectorAll<HTMLElement>(".vam-level-card"))) {

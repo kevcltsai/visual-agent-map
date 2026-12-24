@@ -153,9 +153,10 @@ test('three levels on one screen: small cards for the third, whole names in colu
   assert.equal(new Set(groups.map(({ x, w }) => `${x} ${w}`)).size, 1, 'the columns of all groups are aligned');
 });
 test('a long name is read whole: it takes two small columns, or two lines where there is one column; it does not widen all the others', () => {
-  const names = [100, 120, 130, 140, 150, 160, 400], [longest, most] = smallCards(names);
-  assert.deepEqual([longest, most], [400, 150]);
-  assert.deepEqual(plain(smallCards([200, 201, 205])), [205], 'names of about one length stand in even columns');
+  const names = [100, 120, 130, 140, 150, 160, 400], [longest, most, half] = plain(smallCards(names));
+  assert.deepEqual([longest, most, half], [{ each: 400 }, { each: 150 }, { each: 240, fold: true }]);
+  assert.deepEqual(plain(placeSmall([400, 100, 400], { across: 2, ...half })), { places: [2, 1, 2].map(lines => ({ span: 1, lines })), height: 38 + 4 + 38 });
+  assert.deepEqual(plain(smallCards([200, 201, 205])), [{ each: 205 }], 'names of about one length stand in even columns');
   const { places, height } = placeSmall(names, { across: 3, each: 150 });
   assert.deepEqual(plain(places), [1, 1, 1, 1, 1, 2, 3].map(span => ({ span, lines: 1 })));
   assert.equal(height, 4 * 22 + 3 * 4, 'three, two, one of two columns, one of three');

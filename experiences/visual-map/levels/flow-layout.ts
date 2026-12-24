@@ -57,16 +57,21 @@ export interface SmallCards {
   each: number;
   /** The column of the topic gives up what it can. */
   narrow?: boolean;
+  /** A long name stands on two lines in its own column, instead of taking two columns. */
+  fold?: boolean;
 }
 /**
  * The columns to try for names this wide, the better one first: as wide as the longest name, so that all stand in even columns; or as wide
- * as most of them, where a longer one takes two columns or a second line. No name is cut for the sake of a column.
+ * as most of them, where a longer one takes two columns; or half as wide as the longest, where a longer one takes a second line. No name is cut for the sake of a column.
  */
-export function smallCards(widths: readonly number[]): number[] {
+export function smallCards(widths: readonly number[]): Pick<SmallCards, "each" | "fold">[] {
   const sorted = [...widths].sort((a, b) => a - b);
   const most = Math.min(LONGEST_NAME, Math.max(110, sorted[Math.floor((sorted.length - 1) * MOST_NAMES)] ?? 0));
   const longest = Math.min(WIDEST_NAME, Math.max(110, sorted.at(-1) ?? 0));
-  return longest - most > 8 ? [longest, most] : [Math.max(longest, most)];
+  if (longest - most <= 8) return [{ each: Math.max(longest, most) }];
+  // Two lines of this hold the longest name, with room for the word that does not fit at the end of the first.
+  const half = Math.min(LONGEST_NAME, Math.max(110, Math.ceil(longest / 2) + 40));
+  return [{ each: longest }, { each: most }, { each: half, fold: true }];
 }
 export interface SmallPlace {
   /** How many columns it takes, and on how many lines its name stands. */
@@ -76,14 +81,14 @@ export interface SmallPlace {
 /** The small cards of a group, in reading order, and how tall the group is. */
 export function placeSmall(
   widths: readonly number[],
-  { across, each }: SmallCards
+  { across, each, fold }: SmallCards
 ): { places: SmallPlace[]; height: number } {
   const wide = (span: number): number => sideBySide({ across: span, each });
   const rows: number[] = [];
   let used = across;
   const places = widths.map((width): SmallPlace => {
     let span = 1;
-    while (span < across && wide(span) < width) span++;
+    while (!fold && span < across && wide(span) < width) span++;
     const lines = wide(span) < width - 1 ? 2 : 1;
     if (used + span > across) {
       rows.push(1);

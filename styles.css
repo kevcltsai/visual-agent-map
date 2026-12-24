@@ -2989,9 +2989,19 @@ body:not(.show-view-header) .vam-book-reader-corner { display: block; }
 .vam-toolbar .vam-research-rest button { height: auto; padding: 3px 4px 3px 12px; border: 0; border-radius: 14px; box-shadow: none; background: transparent; color: var(--text-normal); font-size: inherit; cursor: pointer; }
 .vam-toolbar .vam-research-rest button.vam-just-done-close { padding: 3px 10px 3px 4px; color: var(--text-muted); }
 .vam-toolbar .vam-research-rest button:focus-visible { outline: 2px solid var(--interactive-accent); outline-offset: 1px; }
+.vam-toolbar .vam-research-rest.vam-run-replaced { background: var(--background-modifier-hover); }
+/* In a narrow header the words give way, never the number or the ✕: first the label that is only for reference, then 「把剩下 N 張做完」. */
+.vam-view .vam-toolbar .vam-research-progress > .vam-research-rest { flex: 0 10 auto; min-width: 76px; }
+.vam-view .vam-toolbar .vam-research-progress > .vam-run-replaced { flex: 0 1000 auto; min-width: 74px; }
+.vam-view .vam-toolbar .vam-research-progress > .vam-research-rest ~ .vam-research-progress-open { min-width: 52px; }
+.vam-toolbar .vam-research-rest button:first-child { flex: 0 1 auto; display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.vam-toolbar .vam-research-rest .vam-just-done-close { flex: none; }
 .vam-just-done-close { color: var(--text-muted); }
 .vam-run-left button.vam-run-left-card:not(.clickable-icon) { height: auto; padding: 0; border: 0; background: transparent; box-shadow: none; font-weight: var(--font-semibold); white-space: normal; text-align: start; color: var(--text-accent); cursor: pointer; }
 .vam-run-left > .vam-trust-left-row > button { width: fit-content; }
+.vam-run-left-foot { margin: 12px 0 0; }
+.vam-run-left-retry { display: flex; flex-wrap: wrap; gap: 8px; }
+.vam-run-left-retry:empty { display: none; }
 /* 逐層看 (experiences/visual-map/levels/). The map's own cards stay in place and measured behind it, unseen; its lines keep their colours for the picture export, so they only turn transparent. */
 .vam-view .vam-viewport.has-levels .vam-stage :is(.vam-node, .vam-text-node, .vam-knowledge-ref, .vam-boundary, .vam-summary).is-in-levels,
 .vam-view .vam-viewport.has-levels .vam-stage :is(.vam-node, .vam-text-node, .vam-knowledge-ref, .vam-boundary, .vam-summary).is-in-levels * { visibility: hidden; pointer-events: none; }

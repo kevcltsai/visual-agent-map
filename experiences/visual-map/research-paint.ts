@@ -20,7 +20,7 @@ import type VisualAgentMapPlugin from "../../main";
 import { setIcon } from "obsidian";
 import type { HistoryTravel } from "./history-travel";
 import type { ResearchBar } from "./research-bar";
-import { justDoneOf, RunLeftModal, type LeftItem } from "./just-done";
+import { justDoneOf, RunLeftModal, type LeftItem, type RunLeftActions } from "./just-done";
 import { errorNotice } from "./note-style-picker";
 import type { ResearchStatus } from "./research-status";
 
@@ -409,7 +409,7 @@ export class ResearchPaint {
       })
       .addEventListener("click", () => store.dropRest(mapId));
   }
-  /** 「N 件要看」: what the last research left for the user, and every card whose last research failed. */
+  /** 「N 件要看」: what the last research left for the user, and every card whose last research failed. Beside it 「N 張換了新內容 ✕」, only for reference. */
   private renderRunLeft(parent: HTMLElement, nodes: readonly MapNode[]): void {
     if (!this.map) return;
     const { id: mapId } = this.map;
@@ -422,22 +422,30 @@ export class ResearchPaint {
         const why = this.notes.get(node.id)?.lastError;
         return { kind: "failed", id: node.id, ...(why ? { why } : {}) };
       });
-    const items = store.left(mapId, nodes, failedNow);
-    if (!items.length) return;
+    const quiet = store.quietOf(mapId);
+    if (quiet.size) {
+      const failing = new Set(failedNow.map(item => item.id));
+      // A note that is still being read says nothing yet.
+      const over = nodes.filter(({ id }) => quiet.has(id) && !failing.has(id) && this.notes.has(id));
+      if (over.length)
+        store.failedNoMore(
+          mapId,
+          over.map(({ id }) => id)
+        );
+    }
+    const all = store.left(mapId, nodes, failedNow);
+    if (!all.length) return;
     parent.addClass("has-run");
+    const items = all.filter(item => item.kind !== "unsure");
+    const replaced = all.filter(item => item.kind === "unsure");
     const owner = this.host.owner();
     const show = (id: string): void => {
       const node = this.map?.nodes.find(item => item.id === id);
       if (node) void owner.revealPath(node.path);
     };
-    const button = parent.createEl("button", {
-      cls: "vam-research-progress-open",
-      text: t("ui.run_left_0", items.length),
-      attr: { type: "button", "aria-haspopup": "dialog" }
-    });
-    button.addEventListener("click", () =>
+    const open = (rows: readonly LeftItem[], ends: Pick<RunLeftActions, "seen" | "quiet">): void => {
       owner.uiParts.openMapModal(
-        new RunLeftModal(this.plugin.app, items, {
+        new RunLeftModal(this.plugin.app, rows, {
           titleOf: id => this.notes.get(id)?.title ?? "",
           show,
           openBackup: path =>
@@ -446,10 +454,44 @@ export class ResearchPaint {
           again: id => owner.researchStatus.researchAgain(id),
           proofread: owner.researchBar.proofOffered() ? () => owner.researchBar.chooseProof() : null,
           retry: (el, close) => owner.researchStatus.renderRetry(el, close),
-          seen: () => store.sawList(mapId)
+          ...ends
         })
-      )
-    );
+      );
+    };
+    if (items.length)
+      parent
+        .createEl("button", {
+          cls: "vam-research-progress-open",
+          text: t("ui.run_left_0", items.length),
+          attr: { type: "button", "aria-haspopup": "dialog" }
+        })
+        .addEventListener("click", () =>
+          open(items, {
+            seen: () => store.sawList(mapId),
+            quiet: () =>
+              store.dropLeft(
+                mapId,
+                items.filter(item => item.kind === "failed").map(item => item.id)
+              )
+          })
+        );
+    if (!replaced.length) return;
+    const chip = parent.createDiv("vam-research-rest vam-run-replaced");
+    const label = t("ui.run_replaced_0", replaced.length);
+    chip
+      .createEl("button", {
+        text: label,
+        attr: { type: "button", title: label, "aria-haspopup": "dialog" }
+      })
+      .addEventListener("click", () => open(replaced, { seen: () => {}, quiet: () => store.dropReplaced(mapId) }));
+    const close = t("ui.run_replaced_close");
+    chip
+      .createEl("button", {
+        cls: "vam-just-done-close",
+        text: "✕",
+        attr: { type: "button", title: close, "aria-label": close }
+      })
+      .addEventListener("click", () => store.dropReplaced(mapId));
   }
   private renderCount(parent: HTMLElement, done: number, total: number): void {
     const label = t("ui.research_progress_0_of_1", done, total);

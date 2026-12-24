@@ -133,11 +133,25 @@ export class CardBookFace {
   }
   /** 接縫需看: read the chapter, or say its joins were looked at (the mark goes until a chapter beside it changes again). */
   private seamSteps(id: string): TagStep[] {
-    const done = (): void => void this.plugin.confirmBookSeam(this.path, id).catch(errorNotice);
+    const done = (ids: readonly string[]) => (): void =>
+      void this.plugin.confirmBookSeams(this.path, ids).catch(errorNotice);
+    const all = this.seams();
     return [
       { title: t("ui.book_unfinished_open_chapter"), icon: "file-text", run: () => this.host.openCard(id) },
-      { title: t("ui.book_seam_done"), icon: "check", run: done }
+      { title: t("ui.book_seam_done"), icon: "check", run: done([id]) },
+      ...(all.length > 1
+        ? [{ title: t("ui.book_seam_done_all_0", all.length), icon: "check-check", run: done(all) }]
+        : [])
     ];
+  }
+  /** The chapters of the book that show 接縫需看 now. */
+  private seams(): string[] {
+    return (this.map?.nodes ?? [])
+      .filter(node => {
+        const note = this.notes.get(node.id);
+        return !!note && this.runAvailability.hasBookPipelineFor(node.id) && this.bookCardOf(node, note).seam;
+      })
+      .map(node => node.id);
   }
   paintBookHeader(
     header: HTMLElement,

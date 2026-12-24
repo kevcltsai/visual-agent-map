@@ -2023,6 +2023,10 @@ export default class VisualAgentMapPlugin extends Plugin {
   confirmBookSeam(mapPath: string, nodeId: string): Promise<void> {
     return this.bookPipelineRuns.confirmSeam(mapPath, nodeId);
   }
+  /** One after another: a book takes one change at a time. */
+  async confirmBookSeams(mapPath: string, nodeIds: readonly string[]): Promise<void> {
+    for (const nodeId of nodeIds) await this.confirmBookSeam(mapPath, nodeId);
+  }
   getBookPipelineProgress(mapPath: string): BookPipelineProgress | undefined {
     return this.bookPipelineRuns.getProgress(mapPath);
   }

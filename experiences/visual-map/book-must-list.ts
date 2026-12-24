@@ -138,7 +138,13 @@ export interface MustListActions {
   /** Opens the closing page: a problem of the whole book has no chapter to open. */
   openIssues?: () => void;
   /** Leaves one thing as it is, or takes that back; `recent`: skipped just now, so its row stays with the way back. Absent while the book is at work. */
-  skip?: { set: (ref: BookItemRef, on: boolean) => void; recent: (ref: BookItemRef) => boolean };
+  skip?: {
+    set: (ref: BookItemRef, on: boolean) => void;
+    recent: (ref: BookItemRef) => boolean;
+    /** The same for all of them at once; `all`: what "skip all" skipped just now, told in one line with the way back. */
+    setAll?: (refs: readonly BookItemRef[], on: boolean) => void;
+    all?: readonly BookItemRef[];
+  };
 }
 /** The rows the list shows: what is left, and what was skipped just now. */
 export const mustRows = (items: readonly BookMustView[] | undefined, actions: MustListActions): BookMustView[] =>
@@ -152,15 +158,35 @@ export function renderMustList(
   /** What settles the ones neither button does ({@link leftHint}). */
   hint?: string
 ): void {
-  const list = bar.createDiv("vam-book-unfinished");
-  // No aria-label: Obsidian shows it as a tooltip over the rows, and the title right above says the same.
-  list.setAttr("role", "list");
   const button = (row: HTMLElement, cls: string, text: string, run: () => void): void => {
     row.createEl("button", { cls, text }).addEventListener("click", event => {
       event.stopPropagation();
       run();
     });
   };
+  // All at once stands above the rows: a long list would push it out of sight.
+  const { skip: skipping } = actions;
+  const all = skipping?.all ?? [];
+  const left = items.filter(item => !item.skipped);
+  if (skipping?.setAll && (all.length || left.length > 1)) {
+    const { setAll } = skipping;
+    const row = bar.createDiv("vam-book-unfinished-all");
+    if (left.length > 1)
+      button(row, "vam-book-link vam-book-unfinished-skip-all", t("ui.book_item_skip_all"), () =>
+        setAll(
+          left.map(item => item.ref),
+          true
+        )
+      );
+    else {
+      row.createSpan({ cls: "vam-book-unfinished-skipped", text: t("ui.book_item_skipped_all_0", all.length) });
+      button(row, "vam-book-link vam-book-unfinished-undo", t("ui.book_item_unskip"), () => setAll(all, false));
+    }
+  }
+  if (!items.length) return;
+  const list = bar.createDiv("vam-book-unfinished");
+  // No aria-label: Obsidian shows it as a tooltip over the rows, and the title right above says the same.
+  list.setAttr("role", "list");
   for (const item of items) {
     const row = list.createDiv(`vam-book-unfinished-item${item.skipped ? " is-skipped" : ""}`);
     row.setAttr("role", "listitem");

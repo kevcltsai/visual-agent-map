@@ -206,6 +206,7 @@
         "experiences/visual-map/research-proof-lines.ts",
         "experiences/visual-map/research-proof.ts",
         "experiences/visual-map/research-run.ts",
+        "experiences/visual-map/research-scopes.ts",
         "experiences/visual-map/research-write.ts",
         "experiences/visual-map/selection-synthesis-run.ts",
         "experiences/visual-map/session/map-file.ts",

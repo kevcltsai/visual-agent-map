@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- "Research all": which cards is now one press instead of ticking a long list. The window offers whole groups, each with how many cards: what the map has not researched yet, the branch you are reading, or exactly the cards you selected on the map (those are chosen at first when you selected several; before, the window took the whole tree they are in). Once everything is researched nothing is chosen by itself. "Pick by hand…" opens the list, closed into branches: a tick on a branch takes the cards below it too. A text that may be yours is still never replaced without the window saying so.
 - When VAM moves or renames a note, a link written as `[text](<folder/name with spaces.md>)` follows it, and so does one with brackets in the file name. Before, such a link was left pointing at the old place and nothing said so.
 - Research: a right calculation that starts from a range such as "3萬7,616~4萬" is no longer refused, and a web address inside double backticks no longer gets "(source not verified)" put into the code.
 - Export as PNG or SVG no longer starts a line with a comma, a full stop or a closing bracket. A picture you add keeps its name in Chinese and other languages; before, every such letter became "_".

@@ -1,4 +1,4 @@
-import { Modal, type App } from "obsidian";
+import { Modal, setIcon, type App } from "obsidian";
 import { noWebSource, trustLevel, type TrustLevel } from "../../core/card-trust";
 import { t } from "../../i18n";
 import type { Note } from "../../repository";
@@ -7,6 +7,14 @@ import { researchDepthHints } from "./ai-mode";
 import { bookTokensNumber } from "./book-tokens-text";
 import { trustSample } from "./card-trust";
 import type { PlanNode } from "./subtree-plan";
+import {
+  choiceForest,
+  firstScope,
+  researchScopes,
+  scopeCards,
+  type ChoiceNode,
+  type ResearchScope
+} from "./research-scopes";
 import type { PickableTree } from "./tree-picker";
 import { FULL_RESEARCH_TOKENS, ownText } from "./trust-research";
 
@@ -33,11 +41,11 @@ export interface ResearchPickCard {
   id: string;
   title: string;
   level: TrustLevel;
-  /** How far below its tree's root it is. */
-  depth: number;
-  /** It has a text already, from a look-up or not: not ticked at first. */
+  /** The nearest card above it that is in the list; none for the first of a tree. */
+  parentId?: string;
+  /** It has a text already, from a look-up or not: 「還沒研究的」 leaves it. */
   written: false | "researched" | "filled";
-  /** Its text is or may be the user's. 完整研究 would replace it, so it is not ticked at first there; 快速研究 leaves that text. */
+  /** Its text is or may be the user's. 完整研究 would replace it, so only a tick of its own or a group done again takes it there; 快速研究 leaves that text. */
   own: boolean;
   /** 快速研究 does not take it: a short note never replaces a full text, and a final question rests on the other cards. */
   fullOnly: boolean;
@@ -59,7 +67,7 @@ export function researchPickTrees(
   const below = new Map<string, PlanNode[]>();
   for (const node of nodes)
     if (node.parentId !== null) below.set(node.parentId, [...(below.get(node.parentId) ?? []), node]);
-  const listed = (node: PlanNode, depth: number, seen: Set<string>): ResearchPickCard[] => {
+  const listed = (node: PlanNode, parentId: string | undefined, seen: Set<string>): ResearchPickCard[] => {
     // A cycle in a damaged map must not hang the window.
     if (seen.has(node.id)) return [];
     seen.add(node.id);
@@ -71,34 +79,21 @@ export function researchPickTrees(
               id: node.id,
               title: note.title,
               level: trustLevel(note) ?? 1,
-              depth,
+              ...(parentId ? { parentId } : {}),
               written: !node.researched ? false : noWebSource(note) ? "filled" : "researched",
               own: ownText(note),
               fullOnly: isFinalQuestion(node.id) || (node.researched && !node.overview)
             }
           ]
         : [];
-    return [...card, ...(below.get(node.id) ?? []).flatMap(child => listed(child, depth + 1, seen))];
+    const above = card[0]?.id ?? parentId;
+    return [...card, ...(below.get(node.id) ?? []).flatMap(child => listed(child, above, seen))];
   };
   return trees.flatMap(({ rootId, title }) => {
     const root = nodes.find(node => node.id === rootId);
-    const cards = root ? listed(root, 0, new Set()) : [];
+    const cards = root ? listed(root, undefined, new Set()) : [];
     return cards.length ? [{ rootId, title, cards }] : [];
   });
-}
-
-/** The cards ticked at first: those with no text yet, but not one whose text 完整研究 would take from the user. `all`: every one it can take. */
-export function firstPicks(
-  trees: readonly ResearchPickTree[],
-  roots: readonly string[],
-  depth: ResearchDepth,
-  all = false
-): string[] {
-  return trees
-    .filter(tree => roots.includes(tree.rootId))
-    .flatMap(tree => tree.cards)
-    .filter(card => (all || !card.written) && (depth === "full" ? all || !card.own : !card.fullOnly))
-    .map(card => card.id);
 }
 
 /** The depth nobody asked for by name: 快速研究 while it can take one of these cards, 完整研究 once all of them need it. */
@@ -107,13 +102,18 @@ export function firstDepth(trees: readonly ResearchPickTree[], roots: readonly s
   return cards.length && cards.every(card => card.fullOnly) ? "full" : "quick";
 }
 
+/** Up to this many cards the list opens with nothing closed. */
+const SHORT_LIST = 12;
+
 export interface ResearchPickOptions {
   trees: readonly ResearchPickTree[];
-  /** The trees whose cards are ticked at first. */
-  roots: readonly string[];
+  /** The cards selected on the map. */
+  selected: readonly string[];
+  /** The tree it was opened for, by name. */
+  only?: string;
   /** The depth the user pressed by name; without one the window picks it (`firstDepth`). The user can change it there. */
   depth?: ResearchDepth;
-  /** 全部重新研究: every card is ticked at first. */
+  /** 全部重新研究: the whole map again is chosen at first. */
   all: boolean;
   /** Whether 快速研究 is offered on this map. */
   quick: boolean;
@@ -163,11 +163,18 @@ export class ResearchRestModal extends Modal {
   }
 }
 
-/** What 全部研究 opens: which cards, and quick or full. Nothing runs before its start button. */
+/**
+ * What 全部研究 opens: quick or full, and which cards. The first look offers whole groups, each one press (research-scopes.ts); 「自己挑」 opens
+ * the list of cards, closed into branches. Nothing runs before its start button.
+ */
 export class ResearchPickModal extends Modal {
   private depth: ResearchDepth;
-  private picked: Set<string>;
-  /** The user ticked something: another depth no longer sets the ticks anew. */
+  private readonly groups: ResearchScope[];
+  private readonly cards: ResearchPickCard[];
+  /** The group chosen; "own": the cards ticked in the list. */
+  private group: ResearchScope | "own" | undefined;
+  private readonly picked: Set<string>;
+  /** The user chose which cards: another depth no longer chooses for them. */
   private touched = false;
   private submitted = false;
   constructor(
@@ -175,39 +182,44 @@ export class ResearchPickModal extends Modal {
     private readonly options: ResearchPickOptions
   ) {
     super(app);
-    const { trees, roots, depth, all } = options;
-    const possible = firstDepth(trees, roots);
-    // 快速研究 pressed where every card needs the full one: that one is shown, but nothing is ticked for it.
+    const { trees, depth, all, only, selected } = options;
+    this.cards = trees.flatMap(tree => tree.cards);
+    this.groups = researchScopes(trees, { selected, only, all });
+    const possible = firstDepth(trees, only ? [only] : trees.map(tree => tree.rootId));
+    // 快速研究 pressed where every card needs the full one: that one is shown, but nothing is chosen for it.
     const refused = options.quick && depth === "quick" && possible === "full";
     this.depth = !options.quick || refused ? "full" : (depth ?? possible);
-    this.picked = new Set(refused ? [] : firstPicks(trees, roots, this.depth, all));
+    this.touched = refused;
+    const listed = new Set(this.cards.map(card => card.id));
+    this.picked = new Set(selected.length > 1 ? selected.filter(id => listed.has(id)) : []);
+    this.group = this.groupAt(this.depth);
   }
-  private get cards(): ResearchPickCard[] {
-    return this.options.trees.flatMap(tree => tree.cards);
+  /** The group chosen under a depth: the user's own choice, else the first one that depth can do something for. */
+  private groupAt(depth: ResearchDepth): ResearchScope | "own" | undefined {
+    return this.touched ? this.group : firstScope(this.groups, depth);
   }
-  /** Every card may hold the user's words: said once under the list instead of on each row. */
-  private get allOwn(): boolean {
-    return this.cards.every(card => card.own);
+  /** Every card the choice names, also those the depth leaves as they are. */
+  private named(depth = this.depth): ResearchPickCard[] {
+    const scope = this.groupAt(depth);
+    return scope === "own" ? this.cards.filter(card => this.picked.has(card.id)) : [...(scope?.cards ?? [])];
   }
-  /** The cards ticked under a depth: what is ticked now, or the depth's own first ticks while the user has ticked nothing. */
-  private ticked(depth: ResearchDepth): ResearchPickCard[] {
-    const { trees, roots, all } = this.options;
-    const ids = this.touched || depth === this.depth ? this.picked : new Set(firstPicks(trees, roots, depth, all));
-    return this.cards.filter(card => ids.has(card.id));
-  }
-  /** The ticked cards the depth takes, in the map's order. */
-  private chosen(depth = this.depth): string[] {
-    return this.ticked(depth)
-      .filter(card => this.takes(card, depth))
-      .map(card => card.id);
+  /** The cards a start would take, in the map's order. */
+  private chosen(depth = this.depth): ResearchPickCard[] {
+    const scope = this.groupAt(depth);
+    if (scope === "own") return this.named(depth).filter(card => this.takes(card, depth));
+    return scope ? scopeCards(scope, depth) : [];
   }
   private takes(card: ResearchPickCard, depth = this.depth): boolean {
     return depth === "full" || !card.fullOnly;
   }
+  /** Taken without a tick of its own: a text of the user's is not, where the depth would replace it. */
+  private freely(card: ResearchPickCard): boolean {
+    return this.takes(card) && (this.depth === "quick" || !card.own);
+  }
   onOpen(): void {
     const { contentEl, options } = this;
     this.titleEl.setText(t(this.options.all ? "ui.research_all_again" : "ui.research_all"));
-    this.modalEl.addClass("vam-trust-modal");
+    this.modalEl.addClass("vam-trust-modal", "vam-research-pick");
     if (!options.trees.length) {
       contentEl.createEl("p", { cls: "vam-modal-intro", text: t("ui.research_pick_none") });
       return;
@@ -215,30 +227,38 @@ export class ResearchPickModal extends Modal {
     const updates: Array<() => void> = [];
     const update = (): void => updates.forEach(run => run());
     if (options.quick) updates.push(this.depthChoice(contentEl, update));
-    const head = contentEl.createDiv("vam-trust-pick-head");
+    updates.push(
+      this.scopeChoice(contentEl, () => {
+        update();
+        // In a low window the list opens below the edge: its first rows come into view.
+        if (this.group !== "own") return;
+        list.querySelectorAll?.(".vam-trust-pick-row")[1]?.scrollIntoView?.({ block: "nearest" });
+      })
+    );
+    const own = contentEl.createDiv("vam-research-pick-own");
+    const head = own.createDiv("vam-trust-pick-head");
     const every = head.createEl("button", { attr: { type: "button" } });
-    const list = contentEl.createDiv("vam-trust-pick");
-    for (const tree of options.trees) {
-      if (options.trees.length > 1) updates.push(this.treeRow(list, tree, update));
-      for (const card of tree.cards) updates.push(this.cardRow(list, card, update));
-    }
-    const stay = contentEl.createEl("p", { cls: "vam-trust-note" });
-    const rewrites = contentEl.createEl("p", {
-      cls: "vam-trust-note",
-      text: t(this.allOwn ? "ui.research_pick_rewrites_own" : "ui.research_pick_rewrites")
-    });
+    const list = own.createDiv("vam-trust-pick");
+    const forest = options.trees.flatMap(choiceForest);
+    // The branches of a single tree show at once; a list that is short anyway has nothing closed.
+    const open = new Set(this.cards.length <= SHORT_LIST ? this.cards.map(card => card.id) : []);
+    if (forest.length === 1 && forest[0].id) open.add(forest[0].id);
+    const parents = new Map(this.cards.map(card => [card.id, card.parentId]));
+    for (const id of options.selected)
+      for (let up = parents.get(id); up && !open.has(up); up = parents.get(up)) open.add(up);
+    for (const node of forest) this.branch(list, node, 0, open, updates, update);
+    const note = contentEl.createEl("p", { cls: "vam-trust-note" });
     const actions = modalActions(this);
     const go = actions.createEl("button", { cls: "mod-cta vam-research-pick-go" });
-    // The user's own texts are ticked one by one, as in the ⓘ window's list.
-    const wanted = (): ResearchPickCard[] =>
-      this.cards.filter(card => this.takes(card) && (this.depth === "quick" || !card.own));
+    const wanted = (): ResearchPickCard[] => this.cards.filter(card => this.freely(card));
     every.addEventListener("click", () => {
-      this.touched = true;
-      this.picked = new Set(this.chosen().length ? [] : wanted().map(card => card.id));
+      const ids = this.chosen().length ? [] : wanted().map(card => card.id);
+      this.picked.clear();
+      for (const id of ids) this.picked.add(id);
       update();
     });
     go.addEventListener("click", () => {
-      const ids = this.chosen();
+      const ids = this.chosen().map(card => card.id);
       if (this.submitted || !ids.length) return;
       this.submitted = true;
       this.close();
@@ -246,29 +266,24 @@ export class ResearchPickModal extends Modal {
     });
     updates.push(() => {
       const count = this.chosen().length;
-      const full = this.depth === "full";
+      own.hidden = this.group !== "own";
       every.setText(
         t(
           count
             ? "ui.trust_pick_clear"
-            : full && this.cards.some(card => card.own)
+            : this.depth === "full" && this.cards.some(card => card.own)
               ? "ui.trust_pick_all_ai"
               : "ui.trust_pick_all"
         )
       );
       every.disabled = !count && !wanted().length;
-      // Said only when a ticked card has a text to lose.
-      rewrites.hidden = !full || !this.cards.some(card => (card.written || card.own) && this.picked.has(card.id));
-      // Cards left out by the depth are said, not only greyed: on a phone nothing can be pointed at.
-      // 全部重新研究 was asked for every card, so there each one left out counts, whatever was ticked since.
-      const asked = options.all ? this.cards : this.ticked(this.touched ? "quick" : "full");
-      const left = full ? 0 : asked.filter(card => card.fullOnly).length;
-      stay.hidden = !left;
-      stay.setText(left ? t("ui.research_pick_stay_0", left) : "");
+      const said = this.said();
+      note.hidden = !said;
+      note.setText(said);
       go.setText(
         count
           ? [
-              t(full ? "ui.trust_pick_start_0" : "ui.research_pick_start_quick_0", count),
+              t(this.depth === "full" ? "ui.trust_pick_start_0" : "ui.research_pick_start_quick_0", count),
               tokensText(this.depth, count, options.web)
             ]
               .filter(Boolean)
@@ -279,7 +294,68 @@ export class ResearchPickModal extends Modal {
     });
     update();
   }
-  /** The two depths side by side, each with what it gives and what the ticked cards would take of it. */
+  /** Under the choice, only when it matters: which cards stay as they are, and which texts are replaced. */
+  private said(): string {
+    // Nothing is chosen because the depth leaves every card of the group that would have been: that needs saying too.
+    const blocked = this.groupAt(this.depth) ? undefined : this.groups.find(group => group.first);
+    const named = blocked && !scopeCards(blocked, this.depth).length ? blocked.cards : this.named();
+    const chosen = this.chosen();
+    // Cards the depth leaves are said, not only greyed: on a phone nothing can be pointed at.
+    if (this.depth === "quick") {
+      const left = named.length - chosen.length;
+      return left ? t("ui.research_pick_stay_0", left) : "";
+    }
+    const own = chosen.filter(card => card.own).length;
+    const kept = named.length - chosen.length;
+    return [
+      own && own === chosen.length
+        ? t("ui.research_pick_rewrites_own")
+        : own
+          ? t("ui.research_pick_rewrites_own_0", own)
+          : chosen.some(card => card.written)
+            ? t("ui.research_pick_rewrites")
+            : "",
+      kept ? t("ui.research_pick_own_stay_0", kept) : ""
+    ]
+      .filter(Boolean)
+      .join(" ");
+  }
+  /** The groups, each with how many cards a press on it would take; last 「自己挑」. */
+  private scopeChoice(parent: HTMLElement, update: () => void): () => void {
+    const group = parent.createDiv({
+      cls: "vam-research-pick-which",
+      attr: { role: "radiogroup", "aria-label": t("ui.research_pick_which") }
+    });
+    const row = (label: string, scope: ResearchScope | "own"): (() => void) => {
+      const el = group.createEl("label", { cls: "vam-research-pick-which-row" });
+      const box = el.createEl("input", { attr: { type: "radio", name: "vam-research-pick-which" } });
+      el.createSpan({ cls: "vam-trust-pick-title", text: label, attr: { dir: "auto" } });
+      const side = el.createSpan({ cls: "vam-research-pick-count" });
+      box.addEventListener("change", () => {
+        this.touched = true;
+        this.group = scope;
+        update();
+      });
+      return () => {
+        box.checked = this.group === scope;
+        el.toggleClass("is-chosen", box.checked);
+        if (scope === "own") return;
+        const count = scopeCards(scope, this.depth).length;
+        // Nothing it could do: why, in place of the number.
+        box.disabled = !count;
+        el.toggleClass("is-disabled", !count);
+        side.setText(
+          count
+            ? t("ui.research_pick_count_0", count)
+            : t(this.depth === "quick" ? "ui.research_pick_full_only" : "ui.research_pick_own")
+        );
+      };
+    };
+    const rows = this.groups.map(scope => row(scope.label, scope));
+    if (this.cards.length > 1) rows.push(row(t("ui.research_pick_by_hand"), "own"));
+    return () => rows.forEach(run => run());
+  }
+  /** The two depths side by side, each with what it gives and what the chosen cards would take of it. */
   private depthChoice(parent: HTMLElement, update: () => void): () => void {
     const { web, images } = this.options;
     const hints = researchDepthHints({ webResearch: web, mapChatFindImages: images });
@@ -303,7 +379,7 @@ export class ResearchPickModal extends Modal {
       box.disabled = depth === "quick" && !possible;
       row.toggleClass("is-disabled", box.disabled);
       box.addEventListener("change", () => {
-        this.picked = new Set(this.ticked(depth).map(card => card.id));
+        this.group = this.groupAt(depth);
         this.depth = depth;
         update();
       });
@@ -324,40 +400,82 @@ export class ResearchPickModal extends Modal {
       }
     };
   }
-  /** One tick for the tree's cards that `firstPicks` would take, or for all of them when there are none. */
-  private treeRow(list: HTMLElement, tree: ResearchPickTree, update: () => void): () => void {
-    const row = list.createEl("label", { cls: "vam-trust-pick-row vam-research-pick-tree" });
-    const box = row.createEl("input", { attr: { type: "checkbox" } });
-    row.createSpan({ cls: "vam-trust-pick-title", text: tree.title, attr: { dir: "auto" } });
-    const open = (): ResearchPickCard[] => tree.cards.filter(card => this.takes(card));
-    const ticked = (): number => open().filter(card => this.picked.has(card.id)).length;
-    box.addEventListener("change", () => {
-      this.touched = true;
-      const first = firstPicks([tree], [tree.rootId], this.depth, this.options.all);
-      const ids = first.length
-        ? first
-        : open()
-            .filter(card => this.depth === "quick" || !card.own)
-            .map(card => card.id);
-      if (ticked()) for (const card of tree.cards) this.picked.delete(card.id);
-      else for (const id of ids) this.picked.add(id);
+  /**
+   * A card of the list with the cards below it closed under it. Its tick takes the whole branch, the cards with no text yet first (as the
+   * groups above do); opened, its first row is the card alone. The rows below are made when it is opened: a map can have hundreds.
+   */
+  private branch(
+    parent: HTMLElement,
+    node: ChoiceNode,
+    depth: number,
+    open: ReadonlySet<string>,
+    updates: Array<() => void>,
+    update: () => void
+  ): void {
+    if (!node.below.length && node.card)
+      return void updates.push(this.cardRow(parent, node.card, node.title, depth, update));
+    const row = parent.createDiv("vam-trust-pick-row vam-research-pick-branch");
+    row.style.setProperty("--vam-pick-depth", String(Math.min(depth, 5)));
+    const fold = row.createEl("button", { cls: "clickable-icon", attr: { type: "button", "aria-label": node.title } });
+    const label = row.createEl("label");
+    const box = label.createEl("input", { attr: { type: "checkbox" } });
+    label.createSpan({ cls: "vam-trust-pick-title", text: node.title, attr: { dir: "auto" } });
+    const part = row.createSpan({ cls: "vam-research-pick-count" });
+    const below = parent.createDiv("vam-research-pick-below");
+    let made = false;
+    const show = (on: boolean): void => {
+      setIcon(fold, on ? "chevron-down" : "chevron-right");
+      fold.setAttr("aria-expanded", String(on));
+      below.hidden = !on;
+      if (!on || made) return;
+      made = true;
+      if (node.card) updates.push(this.cardRow(below, node.card, t("ui.research_pick_only_this"), depth + 1, update));
+      for (const child of node.below) this.branch(below, child, depth + 1, open, updates, update);
+    };
+    show(!!node.id && open.has(node.id));
+    fold.addEventListener("click", () => {
+      show(!!below.hidden);
       update();
     });
-    return () => {
-      box.checked = ticked() > 0;
-      box.indeterminate = ticked() > 0 && ticked() < open().length;
-      box.disabled = !open().length;
+    const wanted = (): ResearchPickCard[] => {
+      const free = node.cards.filter(card => this.freely(card));
+      const fresh = free.filter(card => !card.written);
+      return fresh.length ? fresh : free;
     };
+    const ticked = (): ResearchPickCard[] => node.cards.filter(card => this.takes(card) && this.picked.has(card.id));
+    const complete = (): boolean => {
+      const cards = wanted();
+      return cards.length > 0 && cards.every(card => this.picked.has(card.id));
+    };
+    box.addEventListener("change", () => {
+      const cards = complete() || !wanted().length ? [] : wanted();
+      if (!cards.length) for (const card of node.cards) this.picked.delete(card.id);
+      for (const card of cards) this.picked.add(card.id);
+      update();
+    });
+    updates.push(() => {
+      const count = ticked().length;
+      box.checked = complete();
+      box.indeterminate = count > 0 && !box.checked;
+      box.disabled = !count && !wanted().length;
+      row.toggleClass("is-disabled", box.disabled);
+      part.setText(`${count}/${node.cards.length}`);
+    });
   }
-  private cardRow(list: HTMLElement, card: ResearchPickCard, update: () => void): () => void {
+  private cardRow(
+    list: HTMLElement,
+    card: ResearchPickCard,
+    title: string,
+    depth: number,
+    update: () => void
+  ): () => void {
     const row = list.createEl("label", { cls: "vam-trust-pick-row" });
-    row.style.setProperty("--vam-pick-depth", String(Math.min(card.depth, 5)));
+    row.style.setProperty("--vam-pick-depth", String(Math.min(depth, 5)));
     const box = row.createEl("input", { attr: { type: "checkbox" } });
     trustSample(row, card.level);
-    row.createSpan({ cls: "vam-trust-pick-title", text: card.title, attr: { dir: "auto" } });
+    row.createSpan({ cls: "vam-trust-pick-title", text: title, attr: { dir: "auto" } });
     const tag = row.createSpan({ cls: "vam-trust-pick-own" });
     box.addEventListener("change", () => {
-      this.touched = true;
       if (box.checked) this.picked.add(card.id);
       else this.picked.delete(card.id);
       update();
@@ -367,8 +485,8 @@ export class ResearchPickModal extends Modal {
       box.disabled = !takes;
       box.checked = takes && this.picked.has(card.id);
       row.toggleClass("is-disabled", !takes);
-      // In words only what the user would lose; why another card is not ticked shows on hover.
-      tag.setText(card.own && this.depth === "full" && !this.allOwn ? t("ui.trust_pick_own") : "");
+      // In words only what the user would lose; what another card has already shows on hover.
+      tag.setText(card.own && this.depth === "full" ? t("ui.trust_pick_own") : "");
       const why = !takes
         ? "ui.research_pick_full_only"
         : card.written === "filled"

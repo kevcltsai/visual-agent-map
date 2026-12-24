@@ -115,6 +115,8 @@ export interface ResearchPickOptions {
   depth?: ResearchDepth;
   /** 全部重新研究: every card is ticked at first. */
   all: boolean;
+  /** Only these cards are ticked at first, written or not: 「再研究」 of cards a research found nothing on the web for. */
+  only?: readonly string[];
   /** Whether 快速研究 is offered on this map. */
   quick: boolean;
   /** 上網研究 is on. */
@@ -175,12 +177,14 @@ export class ResearchPickModal extends Modal {
     private readonly options: ResearchPickOptions
   ) {
     super(app);
-    const { trees, roots, depth, all } = options;
-    const possible = firstDepth(trees, roots);
+    const { trees, roots, depth, all, only } = options;
+    const asked = only && trees.map(tree => ({ ...tree, cards: tree.cards.filter(card => only.includes(card.id)) }));
+    const possible = firstDepth(asked ?? trees, roots);
     // 快速研究 pressed where every card needs the full one: that one is shown, but nothing is ticked for it.
     const refused = options.quick && depth === "quick" && possible === "full";
     this.depth = !options.quick || refused ? "full" : (depth ?? possible);
-    this.picked = new Set(refused ? [] : firstPicks(trees, roots, this.depth, all));
+    this.picked = new Set(only ?? (refused ? [] : firstPicks(trees, roots, this.depth, all)));
+    this.touched = !!only;
   }
   private get cards(): ResearchPickCard[] {
     return this.options.trees.flatMap(tree => tree.cards);

@@ -13,6 +13,7 @@ const { fewestLeft, openView, words, Notice, openNotices } = require('./support-
 const { marks } = JSON.parse(readFileSync(path.join(__dirname, '../scripts/screen-marks.json'), 'utf8'));
 const { aiProofKey } = load('core/book-pipeline/ai-proof.ts');
 const { bookProofKey } = load('core/book-pipeline/round-plan.ts');
+const { patchWebBasis, WEB_BASIS_KEY } = load('core/web-basis.ts');
 const { unsourcedHash } = load('core/research-unsourced.ts');
 const { otherLanguageNotice } = load('ui/other-language-notice.ts', { obsidian: { ...obsidian, Notice } });
 
@@ -67,6 +68,19 @@ scene('run-left', {
   ...Object.fromEntries(['cross', 'not-started'].map(kind => [kind, { put: disk => { disk.storage['vam-just-done:m'] = { done: [], left: [{ kind, id: '' }] }; }, count: overMap, few: () => 1 }])),
   failed: { put: (disk, n) => { for (const note of disk.notes.slice(1, n + 1)) Object.assign(note, { status: 'error', lastError: 'x' }); }, count: overMap }
 });
+/** The text of a card that nothing from the web stands behind, as its note says it; an edited one is no longer that text. */
+const fromMemory = edited => ({
+  ...left('no-web', overMap),
+  put: (disk, n) => {
+    left('no-web').put(disk, n);
+    for (const note of disk.notes.slice(1, n + 1)) {
+      const fm = {}, text = { summary: note.summary ?? '', detail: note.detail ?? '' };
+      patchWebBasis(fm, { webBasis: 'memory' }, () => text, () => text);
+      Object.assign(note, text, { webBasis: fm[WEB_BASIS_KEY] }, edited ? { summary: 'My own words' } : {});
+    }
+  }
+});
+scenes.get('run-left')['nothing from the web'] = fromMemory(false);
 scene('just-done', { done: { put: (disk, n) => { disk.storage['vam-just-done:m'] = { done: ids(n), left: [] }; }, count: said('vam-just-done') } });
 scene('research-rest', { rest: { put: (disk, n) => { disk.storage['vam-just-done:m'] = { done: [], left: [], rest: { depth: 'full', ids: ids(n) } }; }, count: said('vam-research-rest') } });
 /** `n` cards whose number changed, each quoted by the first card, or a finished fix that left `n` cards; shown as one line. */
@@ -153,6 +167,29 @@ scene('other-language', { notice: { open: (_view, _plugin, n, again) => { if (!a
 
 // The program remembers the last 500 closed hints. More of them than that in one bar can not be closed (Leon, 2026-12-24).
 scene('bars-over-500', { titles: { counts: [600], presses: 1, put: titles, count: bar('title'), few: () => 1 } });
+
+test('beside the bar of a picture book the meter shows nothing but the cards with nothing from the web', () => {
+  const beside = put => {
+    const disk = { notes: ids(4).map((id, i) => ({ id: i ? `c${i}` : 'c0', title: id, summary: 'S', detail: 'D', status: 'completed' })), storage: {}, closedHints: [], files: [] };
+    put(disk, 3);
+    const el = dom.element('div'), view = openView(disk);
+    view.bookBar.showsBookBar = () => true;
+    view.researchPaint.renderResearchProgress(el, null);
+    return overMap(el) + said('vam-just-done')(el);
+  };
+  assert.equal(beside(fromMemory(false).put), 3);
+  assert.equal(beside(left('locked').put), 0);
+  assert.equal(beside(disk => { disk.storage['vam-just-done:m'] = { done: ids(3), left: [] }; }), 0);
+});
+
+test('a card said to have nothing from the web is not told any more once its text is another one', () => {
+  const shownAfter = edited => {
+    const disk = { notes: ids(4).map((id, i) => ({ id: i ? `c${i}` : 'c0', title: id, summary: 'S', detail: 'D', status: 'completed' })), storage: {}, closedHints: [], files: [] };
+    fromMemory(edited).put(disk, 3);
+    return overMap(screen(openView(disk)));
+  };
+  assert.deepEqual([shownAfter(false), shownAfter(true)], [3, 0]);
+});
 
 test('the list and the scenes name the same marks', () => {
   assert.deepEqual([...scenes.keys()].filter(id => !marks.some(mark => mark.id === id)), []);

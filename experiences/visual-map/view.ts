@@ -2862,7 +2862,7 @@ export class VisualAgentMapView extends ItemView {
       });
     }
     this.headerBar.renderNewMapButton(toolbar);
-    if (this.map && this.map.nodes.length && !this.noteLoading.notesLoading() && !this.bookBar.showsBookBar())
+    if (this.map && this.map.nodes.length && !this.noteLoading.notesLoading())
       this.researchPaint.renderResearchProgress(toolbar, this.treeProof.levels.plainProgress());
     const headerActions = toolbar.createDiv("vam-toolbar-actions");
     if (this.map) this.headerBar.renderHeaderActions(headerActions);
@@ -3919,7 +3919,7 @@ export class VisualAgentMapView extends ItemView {
   }
   private bookBarInstance?: BookBar;
   /** The map's picture-book bar and what it keeps in memory (book-bar.ts). */
-  private get bookBar(): BookBar {
+  get bookBar(): BookBar {
     return (this.bookBarInstance ??= new BookBar({
       session: () => this.session,
       plugin: () => this.plugin,

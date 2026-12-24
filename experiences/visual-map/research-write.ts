@@ -1,5 +1,5 @@
 import { settledTexts, withoutSettled } from "../../core/conclusion-base";
-import { t, type ContentLanguage, type NoteLanguage } from "../../i18n";
+import { type ContentLanguage, type NoteLanguage } from "../../i18n";
 import type { AiResult, ReasoningLevel, TaskContext } from "../../ai/types";
 import { standardTemplate, type DetailTemplate } from "../../ai/detail-templates";
 import { keepDroppedContent, keepDroppedExamples, withoutSentences } from "../../core/steps/task/merge-check";
@@ -7,7 +7,7 @@ import { type Note } from "../../repository";
 import type { UpdateMode } from "../../ai/note-style-recipe";
 import { summaryOwner } from "../../core/detail-ai-hash";
 import type { PictureCheck } from "../../core/placeholder-pictures";
-import { chartPreserves, composeWriteback, type WritebackMode, type WritebackRecord } from "../../ai/note-writeback";
+import { chartPreserves, type WritebackMode, type WritebackRecord } from "../../ai/note-writeback";
 
 /** The backup and raw-read hooks the "fresh" write-back needs; the view builds them over the vault. */
 export interface WritebackHooks {
@@ -70,11 +70,6 @@ export async function readUnsure(note: Note, path: string, hooks: WritebackHooks
   return hooks.readRaw && hooks.backupNote && summaryOwner(note) === "unknown" ? hooks.readRaw(path) : null;
 }
 
-/** Backs that file up; false: it failed, so the summary is not replaced. */
-export async function backupUnsure(content: string | null, path: string, hooks: WritebackHooks): Promise<boolean> {
-  return content === null || (await hooks.backupNote!(path, content).catch(() => ({ ok: false }))).ok;
-}
-
 /** "fresh" only: reads the whole note file before the run changes any field; null when it cannot be read. */
 export async function readOriginal(mode: WritebackMode, path: string, hooks: WritebackHooks): Promise<string | null> {
   if (mode !== "fresh" || !hooks.readRaw) return null;
@@ -96,74 +91,6 @@ export async function snapshotRaw(
     return { original, started: await hooks.readRaw(path) };
   } catch {
     return null;
-  }
-}
-
-/**
- * Builds the text to save for one of the three write-back ways. Runs inside the mutation queue after the stale fence.
- * `top`: pure insert, blocked when the old text would not come back. `fresh`: the whole note file is backed up first and
- * read again just before the write; anything that fails or differs means nothing is written (`message` says why).
- */
-export async function composeWrite(input: {
-  mode: WritebackMode;
-  path: string;
-  oldDetail: string;
-  aiDetail: string;
-  /** See {@link WritebackInput.planned}. */
-  planned?: boolean;
-  summary: string;
-  /** See {@link WritebackInput.changes}. */
-  changes?: string;
-  template: DetailTemplate;
-  language: NoteLanguage;
-  signal: AbortSignal;
-  hooks: WritebackHooks;
-  /** "fresh" only: the note file as the run found it, and as it was once the run had marked it running. */
-  raw?: RawSnapshot | null;
-  /** The host's composer (a test double); absent: the real one. */
-  compose?: typeof composeWriteback;
-}): Promise<{ ok: true; detail: string; record: WritebackRecord } | { ok: false; message: string; discarded?: true }> {
-  const { mode, path, signal, hooks, raw } = input;
-  const base = {
-    mode,
-    oldDetail: input.oldDetail,
-    aiDetail: input.aiDetail,
-    ...(input.planned ? { planned: true } : {}),
-    summary: input.summary,
-    ...(input.changes ? { changes: input.changes } : {}),
-    template: input.template,
-    language: input.language
-  };
-  const compose = input.compose ?? composeWriteback;
-  if (mode !== "fresh") {
-    const composed = compose({ ...base, now: new Date() });
-    if (composed.ok) return composed;
-    const nothing = composed.reason === "nothing_added";
-    return { ok: false, message: t(nothing ? "ui.writeback_top_nothing_added" : "ui.writeback_top_failed") };
-  }
-  const stopped = { ok: false as const, message: t("ui.research_stopped_existing_content_was_preserved") };
-  const failed = { ok: false as const, message: t("ui.writeback_backup_failed") };
-  if (!hooks.backupNote || !hooks.readRaw || !raw) return failed;
-  if (signal.aborted) return stopped;
-  try {
-    // The file must still be as the run left it before a backup is made; otherwise the result is outdated.
-    if ((await hooks.readRaw(path)) !== raw.started)
-      return {
-        ok: false as const,
-        message: t("ui.the_topic_changed_so_the_outdated_ai_result_was_not_saved"),
-        discarded: true as const
-      };
-    // The backup is the file from before the run touched anything (status, stamp), byte for byte.
-    const backup = await hooks.backupNote(path, raw.original);
-    if (!backup.ok) return failed;
-    const composed = compose({ ...base, now: new Date(), backupPath: backup.path });
-    if (!composed.ok) return failed;
-    // The stale fence has shown the topic's content is unchanged; the file itself must also be as the run left it.
-    if ((await hooks.readRaw(path)) !== raw.started) return failed;
-    if (signal.aborted) return stopped;
-    return composed;
-  } catch {
-    return failed;
   }
 }
 

@@ -424,6 +424,7 @@
         "vam-map-load-status",
         "vam-node-rerun",
         "vam-node-stop",
+        "vam-read-resend",
         "vam-read-stop",
         "vam-status",
         "vam-status-blocked",

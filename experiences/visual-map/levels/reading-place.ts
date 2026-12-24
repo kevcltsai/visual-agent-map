@@ -63,8 +63,25 @@ export class PagePlace {
   /** Where the page was put by itself, and how wide it was drawn. */
   private put: number | null = null;
   private wide = 0;
+  /** The reader scrolled the list on the left past the card that is open. */
+  private listLeft = false;
   clear(): void {
     this.sight = null;
+    this.listLeft = false;
+  }
+  /** Something on the page was scrolled. */
+  scrolled(root: HTMLElement): void {
+    const list = root.querySelector<HTMLElement>("[data-scroll=menu]");
+    const here = list?.querySelector<HTMLElement>(".is-here");
+    if (list && here) {
+      const top = topIn(list, here) - list.scrollTop;
+      this.listLeft = top + here.offsetHeight <= 0 || top >= list.clientHeight;
+    }
+    this.note(root);
+  }
+  /** The open card is brought into sight in the list, but not taken back to while the reader looks further along it. */
+  showInList(here: HTMLElement): void {
+    if (!this.listLeft) here.scrollIntoView?.({ block: "nearest" });
   }
   note(root: HTMLElement): void {
     const flow = root.querySelector<HTMLElement>("[data-scroll=page]");

@@ -69,7 +69,7 @@ export interface RunRepository {
     }
   ): Promise<void>;
   /** The guarded write (Repository.updateNoteGuarded); the real repository checks at the vault write boundary. */
-  updateNoteGuarded?(
+  updateNoteGuarded(
     path: string,
     patch: NotePatch,
     options?: {
@@ -200,6 +200,8 @@ export type OutlineWrite = {
   map: MapDocument;
   origin: unknown;
   signal: AbortSignal;
+  /** Asked for when the summary that is replaced may not be the AI's: backs the note up first. */
+  backup?: () => Promise<boolean>;
   onWritten: (change: { before: Note; after: Note }) => void;
 };
 

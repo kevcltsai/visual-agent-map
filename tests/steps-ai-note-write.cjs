@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { load, fixture, topicNote, obsidian } = require('./support.cjs');
-const { AiNoteWriter, aiWriteRefusal } = load('experiences/visual-map/ai-note-write.ts', { obsidian });
+const { AiNoteWriter, NoteTextWriter, aiWriteRefusal } = load('experiences/visual-map/ai-note-write.ts', { obsidian });
 
 async function setup(over = {}) {
   const { repo, app, contents } = fixture('en');
@@ -123,9 +123,208 @@ test('several reasons at once: a stop is told first, then a lock, then a change'
   assert.equal(aiWriteRefusal({ owned: true, version: changed }), 'edited');
   assert.equal(aiWriteRefusal({ owned: true, identity: changed }), 'edited');
   assert.equal(aiWriteRefusal({ owned: true }), undefined);
+  // A run that writes a whole research says a stop last (its card is told what else kept it from being written).
+  assert.equal(aiWriteRefusal({ owned: false, aiLocked: true, version: changed }, true), 'locked');
+  assert.equal(aiWriteRefusal({ owned: false, version: changed }, true), 'edited');
+  assert.equal(aiWriteRefusal({ owned: false }, true), 'stopped');
+});
+
+// ---- a whole new text: the three write-back ways ----------------------------------------------------------------------------------
+const { standardTemplate } = load('ai/detail-templates.ts', { obsidian });
+async function rewriting(mode, over = {}) {
+  const s = await setup();
+  const started = s.raw();
+  s.backups = [];
+  s.hooks = {
+    readRaw: async () => { s.order.push('read'); return s.raw(); },
+    backupNote: async (path, content) => { s.order.push('backup'); s.backups.push(content); return { ok: true, path: 'Backups/Cost.md' }; }
+  };
+  s.controller = new AbortController();
+  s.stopNow = () => { s.stopped = true; s.controller.abort(); };
+  const base = s.job;
+  s.job = (extra = {}) => ({
+    ...base(), mode, signal: s.controller.signal, hooks: s.hooks, unsure: null, stopToldLast: true, inQueue: true,
+    raw: mode === 'fresh' ? { original: 'the file before the run', started } : null,
+    text: () => ({ aiDetail: '### Core Insights\n\nRent is 15.', summary: 'New.', template: standardTemplate('en'), language: 'en' }),
+    content: (_now, composed) => { s.order.push('content'); return { patch: { detail: composed.detail, aiDetail: 'rewrite' } }; },
+    ...over, ...extra
+  });
+  // `untouched` tries the rewrite.
+  s.writer.write = job => s.writer.rewrite(job);
+  return s;
+}
+
+test('fresh: the file from before the run is backed up, then read again, then written; the queue is the caller\'s', async () => {
+  const s = await rewriting('fresh');
+  const out = await s.writer.rewrite(s.job());
+  assert.equal(out.answer, 'written');
+  assert.deepEqual(s.backups, ['the file before the run']);
+  assert.deepEqual(s.order, ['read', 'backup', 'read', 'content', 'step', 'clear']);
+  assert.match(s.raw(), /Rent is 15/);
+});
+
+test('backup_failed: without a backup the old text stays, and the user is told in words', async () => {
+  const s = await rewriting('fresh');
+  const failing = { ...s.hooks, backupNote: async () => ({ ok: false }) };
+  assert.ok((await s.untouched({ hooks: failing }, 'backup_failed')).message);
+  await s.untouched({ hooks: {} }, 'backup_failed');
+  await s.untouched({ raw: null }, 'backup_failed');
+  assert.equal(s.backups.length, 0);
+});
+
+test('backup_failed: a summary nobody knows the writer of is only replaced after its file was copied', async () => {
+  const s = await rewriting('merge');
+  await s.untouched({ unsure: 'the file', hooks: { ...s.hooks, backupNote: async () => ({ ok: false }) } }, 'backup_failed');
+  await s.untouched({ unsure: 'the file', hooks: { ...s.hooks, backupNote: async () => { throw new Error('disk full'); } } }, 'backup_failed');
+  assert.equal((await s.writer.rewrite(s.job({ unsure: 'the file' }))).answer, 'written');
+  assert.deepEqual(s.backups, ['the file']);
+});
+
+test('fresh, edited: a file changed in any byte since the run marked it is neither backed up nor replaced', async () => {
+  const s = await rewriting('fresh');
+  s.contents.set(s.note, `${s.raw()}\nan extra line outside every section\n`);
+  await s.untouched({}, 'edited');
+  assert.equal(s.backups.length, 0);
+});
+
+test('fresh: a file changed while it was being backed up is not replaced', async () => {
+  const s = await rewriting('fresh');
+  const { backupNote } = s.hooks;
+  s.hooks.backupNote = async (...args) => { s.contents.set(s.note, `${s.raw()}\ntyped meanwhile\n`); return backupNote(...args); };
+  assert.notEqual((await s.writer.rewrite(s.job())).answer, 'written');
+  assert.match(s.raw(), /typed meanwhile/);
+  assert.doesNotMatch(s.raw(), /Rent is 15/);
+});
+
+test('a card locked, changed or stopped before a whole rewrite is not backed up either', async () => {
+  const s = await rewriting('fresh');
+  s.stopNow();
+  await s.untouched({}, 'stopped');
+  s.contents.set(s.note, s.raw().replace('---\n', '---\nai-locked: true\n'));
+  await s.untouched({}, 'locked');
+  assert.deepEqual([s.backups.length, s.order.includes('read')], [0, false]);
+});
+
+test('refused: an insert on top with nothing in it, and a finished text the caller\'s own check turns down', async () => {
+  const s = await rewriting('top');
+  assert.ok((await s.untouched({ compose: () => ({ ok: false, reason: 'nothing_added' }) }, 'refused')).message);
+  const merge = await rewriting('merge');
+  const out = await merge.untouched({ finalize: () => null }, 'refused');
+  assert.equal(out.late, true);
+  assert.equal((await merge.untouched({ allows: () => false }, 'edited')).late, true);
+});
+
+test('a write whose caller has nothing to write after all leaves the file, and one that says so keeps the other histories', async () => {
+  const s = await setup();
+  await s.untouched({ content: () => undefined }, 'refused');
+  assert.equal((await s.writer.write(s.job({ keepsOtherHistories: true }))).answer, 'written');
+  assert.deepEqual(s.cleared, []);
+});
+
+test('a backup the job asks for comes before everything else; when it fails nothing is read, written or queued', async () => {
+  const s = await setup();
+  await s.untouched({ backup: async () => false }, 'backup_failed');
+  assert.deepEqual(s.order, []);
+  await s.writer.write(s.job({ backup: async () => { s.order.push('backup'); return true; } }));
+  assert.deepEqual(s.order.slice(0, 2), ['backup', 'queue']);
+});
+
+// ---- a change of the note's own text (the texts of a tab) -------------------------------------------------------------------------
+async function texts() {
+  const s = await setup();
+  s.contents.set(s.note, `${s.raw().trimEnd()}\n\nTAB: old\n`);
+  s.backups = [];
+  s.host = {
+    repository: () => s.repo,
+    readRaw: async () => s.raw(),
+    backupNote: async (_path, content) => { s.backups.push(content); return { ok: true }; },
+    isLocked: raw => /^ai-locked: true$/m.test(raw)
+  };
+  s.texts = new NoteTextWriter(s.host);
+  const tab = raw => /^TAB: (.*)$/m.exec(raw)?.[1];
+  const put = (raw, text) => raw.replace(/^TAB: .*$/m, `TAB: ${text}`);
+  s.type = change => s.contents.set(s.note, change(s.raw()));
+  s.change = (extra = {}) => s.texts.change({
+    path: s.note, name: 'Cost', build: raw => put(raw, 'new'), replaces: raw => tab(raw) !== undefined,
+    putBack: (now, from, to) => (tab(now) === tab(from) ? put(now, tab(to)) : null), ...extra
+  });
+  s.stays = async (extra, answer) => {
+    const before = s.raw();
+    assert.equal((await s.change(extra)).answer, answer);
+    assert.equal(s.raw(), before);
+  };
+  return s;
+}
+
+test('a text change is backed up, written, and undone and redone byte for byte', async () => {
+  const s = await texts();
+  const before = s.raw();
+  const out = await s.change();
+  const after = s.raw();
+  assert.equal(out.answer, 'written');
+  assert.equal(out.undo.name, 'Cost');
+  assert.match(after, /TAB: new/);
+  assert.deepEqual(s.backups, [before]);
+  await out.undo.undo();
+  assert.equal(s.raw(), before);
+  await out.undo.redo();
+  assert.equal(s.raw(), after);
+});
+
+test('undo of a note written again since takes back only the change; when its own text was changed since it refuses and leaves the note', async () => {
+  const s = await texts();
+  const { undo } = await s.change();
+  s.type(raw => raw.replace('Rent is 12.', 'Rent is 99, says the user.'));
+  await undo.undo();
+  assert.match(s.raw(), /TAB: old/);
+  assert.match(s.raw(), /Rent is 99, says the user\./);
+  s.type(raw => raw.replace('TAB: old', 'TAB: mine'));
+  const mine = s.raw();
+  await assert.rejects(undo.redo());
+  assert.equal(s.raw(), mine);
+});
+
+test('a text change answers why nothing was written: unchanged, locked, stopped, gone, backup_failed', async () => {
+  const s = await texts();
+  await s.stays({ build: raw => raw }, 'unchanged');
+  await s.stays({ stopped: () => true }, 'stopped');
+  assert.equal(s.backups.length, 0);
+  s.host.backupNote = async () => ({ ok: false });
+  await s.stays({}, 'backup_failed');
+  s.host.backupNote = async () => { throw new Error('disk full'); };
+  await s.stays({}, 'backup_failed');
+  s.type(raw => raw.replace('---\n', '---\nai-locked: true\n'));
+  await s.stays({}, 'locked');
+  s.app.vault.getAbstractFileByPath = () => null;
+  await s.stays({}, 'gone');
+  await assert.rejects(s.texts.restore(s.note, raw => raw));
+});
+
+test('the lock is against the AI: the user\'s own change of a locked card is written', async () => {
+  const s = await texts();
+  s.type(raw => raw.replace('---\n', '---\nai-locked: true\n'));
+  assert.equal((await s.change({ byUser: true })).answer, 'written');
+});
+
+test('a text change over a file that changed meanwhile is built again on the new text; one that never rests is left alone', async () => {
+  const s = await texts();
+  let typed = 0;
+  s.host.backupNote = async () => { if (!typed++) s.type(raw => `${raw}typed meanwhile\n`); return { ok: true }; };
+  assert.equal((await s.change()).answer, 'written');
+  assert.match(s.raw(), /TAB: new\ntyped meanwhile/);
+  s.host.backupNote = async () => { s.type(raw => `${raw}again ${typed++}\n`); return { ok: true }; };
+  assert.equal((await s.change({ build: raw => raw.replace('TAB: new', 'TAB: third') })).answer, 'edited');
+  assert.doesNotMatch(s.raw(), /TAB: third/);
+});
+
+test('a stop between the backup and the write keeps the text', async () => {
+  const s = await texts();
+  let stop = false;
+  s.host.backupNote = async () => { stop = true; return { ok: true }; };
+  await s.stays({ stopped: () => stop }, 'stopped');
 });
 
 test('the module stands below the features: no obsidian, no view, no feature', () => {
   const source = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/ai-note-write.ts'), 'utf8');
-  assert.deepEqual([...source.matchAll(/^import (?!type).* from ["']([^"']+)["']/gm)].map(match => match[1]), ['../../core/ai-write-gate']);
+  assert.deepEqual([...source.matchAll(/^import (?!type).* from ["']([^"']+)["']/gm)].map(match => match[1]), ['../../core/ai-write-gate', '../../ai/note-writeback', '../../i18n']);
 });

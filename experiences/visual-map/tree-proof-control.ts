@@ -538,13 +538,7 @@ export class TreeProofControl {
     };
     const backup = async (id: string): Promise<boolean> => {
       const node = nodeOf(id);
-      if (!node) return false;
-      try {
-        const raw = await this.noteRecord.writebackHooks().readRaw!(node.path);
-        return (await this.noteRecord.bookBackupNote(node.path, raw)).ok;
-      } catch {
-        return false;
-      }
+      return node ? this.noteRecord.texts.backup(node.path) : false;
     };
     /** The changed cards by id, as they were when the cards that quote them were written: what those are read against. */
     const quoted = new Map<string, readonly NoteText[]>(fix?.sources);

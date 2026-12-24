@@ -244,7 +244,9 @@ function researchRuns({ reply, ask, notes = {}, extra = {} } = {}) {
   const running = new Set(); const activeTasks = new Map();
   const repo = {
     readNote: async p => ({ ...store.get(p) }),
-    updateNote: async (p, patch, opt) => { log.writes.push([p, patch]); log.writeOptions.push(opt); Object.assign(store.get(p), patch); }
+    updateNote: async (p, patch, opt) => { log.writes.push([p, patch]); log.writeOptions.push(opt); Object.assign(store.get(p), patch); },
+    // Like the real one: an AI result is only ever written guarded.
+    updateNoteGuarded: async (p, patch, { expectedContent: _expected, authorize, ...opt } = {}) => { if (authorize && !authorize()) return 'discarded'; await repo.updateNote(p, patch, opt); return 'written'; }
   };
   const resolveModel = runOnce => ({ model: runOnce.model, reasoning: runOnce.reasoning });
   const answer = { summary: 'S', detail: 'D', visualReferences: [], suggestions: [], ...reply };

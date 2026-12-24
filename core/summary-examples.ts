@@ -66,7 +66,7 @@ export function conclusionParts(summary: string): { conclusion: string; examples
 
 /**
  * The words of a text alone, to tell a copy from another text. A mark that makes another statement or figure of it counts too: a
- * question mark, a minus, a percent sign, and what stands between two digits (1.5 and 15), but not the comma of 1,500.
+ * question mark, the # of C#, a minus, a percent sign, and what stands between two digits (1.5 and 15), but not the comma of 1,500.
  */
 export const sameWords = (text: string): string =>
   text
@@ -74,7 +74,10 @@ export const sameWords = (text: string): string =>
     .replace(/\s/g, "")
     .replace(/(?<=\d),(?=\d{3})/g, "")
     .replace(/[−–](?=\p{Sc}?\d)/gu, "-")
-    .replace(/(\?|(?<=\d)%|-(?=\p{Sc}?\d)|(?<=\d)\p{P}(?=\d))|\p{P}/gu, (_all, meant?: string) => meant ?? "")
+    .replace(
+      /(\?|(?<=[a-z])#|(?<=\d)%|-(?=\p{Sc}?\d)|(?<=\d)\p{P}(?=\d))|\p{P}/giu,
+      (_all, meant?: string) => meant ?? ""
+    )
     .toLowerCase();
 
 /** Another example in the place of `old`, as it is stored: it still names itself one, so the next research sees it. */
@@ -136,15 +139,17 @@ export function lostExamples(before: string, now: string): string[] {
 
 /** `text` without the examples `gone` picks; the sentence one stands in keeps the rest of its words. */
 export function withoutExamples(text: string, gone: (example: string) => boolean): string {
-  let out = text;
-  for (const sentence of new Set(sentences(text))) {
-    const { conclusion, examples } = split(sentence);
-    const kept = examples.filter(example => !gone(example));
-    if (kept.length === examples.length) continue;
-    const before = /^\s*/.exec(sentence)![0];
-    out = out.replaceAll(sentence, () => before + joined([sameWords(conclusion) ? conclusion : "", ...kept]));
-  }
-  return out;
+  // Sentence by sentence in its place, never by looking for its words: another example may begin with them.
+  return text
+    .split(/(?<=[。！？!?\n|])|(?<=\.)(?=\s)|(?=[\n|])/)
+    .map(sentence => {
+      const { conclusion, examples } = split(sentence);
+      const kept = examples.filter(example => !gone(example));
+      if (kept.length === examples.length) return sentence;
+      const before = /^\s*/.exec(sentence)![0];
+      return before + joined([sameWords(conclusion) ? conclusion : "", ...kept]);
+    })
+    .join("");
 }
 
 /**

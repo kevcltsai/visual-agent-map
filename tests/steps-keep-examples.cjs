@@ -101,6 +101,14 @@ test('giving up one example leaves another one alone that is much like it', () =
     const unknown = run('店租看營收。', `${taipei}${other}`, '新的內文。', [{ ...inText[0], text: '例如台中店。' }], aiSections);
     assert.ok(unknown.detail.includes(taipei) && unknown.detail.includes(other) && !unknown.log, 'one that does not stand there settles nothing');
   }
+  // The one given up is how the other one begins, in a list without full stops.
+  for (const [short, long] of [['例如台北店', '例如台北店去年賣出 300 杯拿鐵'], ['For example Notion', 'For example Notion Calendar plans 5 trips']])
+    for (const list of [[short, long], [long, short]]) for (const aiSections of [undefined, 'follow'])
+      for (const [summary, changes] of [['店租看營收。', [{ ...inText[0], text: short }]], [`店租看營收。${short}`, [{ n: 2, what: 'removed', text: '', why: '查無此事。' }]]]) {
+        const { detail } = run(summary, list.map(example => `- ${example}`).join('\n'), '新的內文。', changes, aiSections);
+        assert.equal(detail.split(short).length, 2, `${aiSections}: ${detail}`);
+        assert.ok(detail.includes(long), detail);
+      }
   const gone = [{ kind: 'detail', was: other, why: 'w' }];
   assert.equal(withoutSettled(`- 一坪 80 元，${other}\n- 二`, gone, false), '- 一坪 80 元。\n- 二', 'the rest of its sentence stays');
   assert.equal(logged({ summary: CLAIM, detail: `沒有研究支持${other}`, changes: inText }, { detail: other }), `內文不再寫「${other.slice(0, -1)}」：查無此事`);
@@ -189,7 +197,7 @@ test('the update log says what became of each old sentence, and only what is tru
   assert.equal(logged({ summary: CLAIM }), '', 'a copy, the example behind it');
   assert.equal(logged({ summary: `${CLAIM}它會隨經驗修正。` }), '', 'copied, with a new sentence behind it');
   // Inside a longer sentence the old one may mean the opposite, and one mark makes a figure another figure.
-  for (const [was, now] of [['喝咖啡會傷胃。', '沒有證據顯示喝咖啡會傷胃。'], ['成長率是 -5%。', '成長率是 5%。'], ['費用是 1.5 萬。', '費用是 15 萬。'], ['每天練習有效。', '有人說每天練習有效，但研究發現沒有用。'], ['約 5%。', '約 5。'], ['虧損 -$5。', '虧損 $5。'], ['約 5 %。', '約 5。'], ['喝咖啡會傷胃。', '喝咖啡會傷胃？']]) {
+  for (const [was, now] of [['喝咖啡會傷胃。', '沒有證據顯示喝咖啡會傷胃。'], ['成長率是 -5%。', '成長率是 5%。'], ['費用是 1.5 萬。', '費用是 15 萬。'], ['每天練習有效。', '有人說每天練習有效，但研究發現沒有用。'], ['約 5%。', '約 5。'], ['虧損 -$5。', '虧損 $5。'], ['溫度是 –5 度。', '溫度是 5 度。'], ['用 C 寫。', '用 C# 寫。'], ['約 5 %。', '約 5。'], ['喝咖啡會傷胃。', '喝咖啡會傷胃？']]) {
     const bare = text => text.replace(/。$/, '');
     assert.equal(logged({ summary: now, changes: [row(1, 'changed', now, '查到的不是這樣。')] }, { summary: was }), `結論原本寫「${bare(was)}」，改成「${bare(now)}」：查到的不是這樣`);
     assert.equal(logged({ summary: now }, { summary: was }), `結論原本寫「${bare(was)}」，這次沒有留下，AI 沒有說明原因`);

@@ -112,19 +112,22 @@ if(p.writing>0)busy.push("writing");return busy})()`;
 export const OWNER_UNDO_WINDOW_MS = 30 * 60 * 1000;
 
 // What an install into the owner's Obsidian waits for: the running work, a plan that waits for Apply (`chatPlan`), a map changed a short
-// while ago that undo could still take back (`undo`; it happened on 2026-12-24), and the owner at work in it.
+// while ago that undo could still take back (`undo`; it happened on 2026-12-24), a card of an open map that still says running (`unsaved`:
+// its AI answer may be there but wait to be saved; seen on 2026-12-24, 31 s a card on a big map), and the owner at work in it.
 export const ownerHoldsExpression = `(()=>{const holds=[...${runningWorkExpression}];
 if(app.workspace.getLeavesOfType("visual-agent-map-view").some(leaf=>leaf.view.chat?.pendingPlan?.()))holds.push("chatPlan");
 if(app.workspace.getLeavesOfType("visual-agent-map-view").some(({view})=>view.history?.canUndo&&Date.now()-(app.vault?.getAbstractFileByPath(view.mapPath)?.stat?.mtime??Date.now())<${OWNER_UNDO_WINDOW_MS}))holds.push("undo");
+if(app.workspace.getLeavesOfType("visual-agent-map-view").some(({view})=>[...(view.notes?.values?.()??[])].some(note=>note?.status==="running")))holds.push("unsaved");
 if((globalThis.activeDocument??globalThis.document)?.hasFocus())holds.push("inUse");return holds})()`;
 
 /** The names a probe found, as reasons to wait. */
 export function ownerReasons(names) {
-  const busy = names.filter(name => !["chatPlan", "undo", "inUse"].includes(name));
+  const busy = names.filter(name => !["chatPlan", "undo", "unsaved", "inUse"].includes(name));
   return [
     ...(busy.length ? [`Obsidian 正在執行 AI 工作或寫入（${busy.join("、")}）`] : []),
     ...(names.includes("chatPlan") ? ["AI 對話裡有一份等使用者確認的計畫，重新載入會讓它失效"] : []),
     ...(names.includes("undo") ? ["心智圖剛改過，還能按「復原」，重新載入會讓它不能復原（30 分鐘沒再改就會裝）"] : []),
+    ...(names.includes("unsaved") ? ["有卡片還在跑，或 AI 寫好了還沒存進筆記，重新載入會弄丟"] : []),
     ...(names.includes("inUse") ? ["使用者正在用 Obsidian"] : [])
   ];
 }
@@ -159,14 +162,23 @@ export function assertOwnerIdle(vault, { probe = ownerRunningWork } = {}) {
 
 export const WAIT_IDLE_TIMEOUT_MS = 60 * 60 * 1000;
 export const WAIT_IDLE_INTERVAL_MS = 60 * 1000;
+/** A queued install goes ahead only after nothing held it for this long: between two saves or two cards of one batch it can look over. */
+export const QUIET_MS = 5 * 60 * 1000;
 
-// --wait-idle: re-checks until nothing holds the install, then returns; after the timeout it refuses with the current reasons.
-export function waitOwnerIdle(vault, { timeoutMs = WAIT_IDLE_TIMEOUT_MS, intervalMs = WAIT_IDLE_INTERVAL_MS, clock = Date.now, sleep, probe = ownerRunningWork, out = text => process.stdout.write(text) } = {}) {
+// --wait-idle: re-checks until nothing has held the install for `quietMs`, then returns; after the timeout it refuses with the current reasons.
+export function waitOwnerIdle(vault, { timeoutMs = WAIT_IDLE_TIMEOUT_MS, intervalMs = WAIT_IDLE_INTERVAL_MS, quietMs = 0, clock = Date.now, sleep, probe = ownerRunningWork, out = text => process.stdout.write(text) } = {}) {
   const startedAt = clock();
-  let shown = "";
+  let shown = "", quietSince = null;
   for (;;) {
     const reasons = probe(vault);
-    if (!reasons.length) return;
+    if (reasons.length) quietSince = null;
+    else {
+      quietSince ??= clock();
+      if (clock() - quietSince >= quietMs) return;
+      shown = "";
+      sleep(intervalMs);
+      continue;
+    }
     if (clock() - startedAt >= timeoutMs) return assertOwnerIdle(vault, { probe });
     const text = reasons.join("\n");
     if (text !== shown) out(`--wait-idle: waiting for the owner's Obsidian; re-checking every ${Math.round(intervalMs / 1000)}s for up to ${Math.round(timeoutMs / 60000)} minutes.\n${reasons.map(reason => `- ${reason}`).join("\n")}\n`);

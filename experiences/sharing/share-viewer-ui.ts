@@ -95,6 +95,9 @@ export interface ShareViewerUi {
   strengthNames: Record<HypothesisStrength, string>;
   /** The names the map writes on the area behind each kind of tree. */
   treeKindNames: Record<"issue" | "knowledge" | "book", string>;
+  /** The tone tabs beside a tree: their name, and the first one, which is the tree as it was written. */
+  tonesLabel: string;
+  toneOriginal: string;
   /** The map's legend: its name, its two groups, what each number of sheets and each frame colour means. */
   legend: string;
   legendDepth: string;
@@ -229,6 +232,8 @@ export const SHARE_VIEWER_UI_DEFAULT: Readonly<ShareViewerUi> = {
   leaningNames: { supported: "Supported", undecided: "Undecided", refuted: "Refuted" },
   strengthNames: { none: "None", weak: "Weak", medium: "Medium", strong: "Strong" },
   treeKindNames: { issue: "Issue tree", knowledge: "Knowledge tree", book: "Book tree" },
+  tonesLabel: "Original and tabs of this tree",
+  toneOriginal: "Original",
   legend: "Legend",
   legendDepth: "Inside the card",
   legendDepthSummary: "Summary only",

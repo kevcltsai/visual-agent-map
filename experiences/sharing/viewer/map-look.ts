@@ -1,6 +1,6 @@
 import { HYPOTHESIS_LEANINGS, HYPOTHESIS_STRENGTHS } from "../../../note-values";
 import { OVERVIEW_IN } from "../../visual-map/zoom-tier";
-import { zoneNeighbours, zoneRects, ZONE_PAD, type zoneTrees } from "../../visual-map/tree-zones";
+import { ZONE_PAD, type Zone } from "../../visual-map/tree-zones";
 import type { ShareNodePayload, SharePayload } from "../share-format";
 import type { ShareViewerUi } from "../share-viewer-ui";
 import type { ViewerKind } from "./topic-shapes";
@@ -80,15 +80,9 @@ export function openPosition(
 /** The named areas behind the trees, by the map's own rules (tree-zones.ts). */
 export function treeAreaShapes(
   doc: Document,
-  trees: ReturnType<typeof zoneTrees>,
-  rects: ReadonlyMap<string, Box>,
+  zones: readonly Zone[],
   names: ShareViewerUi["treeKindNames"]
 ): SVGElement[] {
-  const zones = zoneRects(
-    trees,
-    id => rects.get(id),
-    ids => zoneNeighbours(rects, ids)
-  );
   return zones.map(({ kind, rect }) => {
     const group = doc.createElementNS(SVG_NS, "g");
     group.setAttribute("class", `vam-tree-zone is-${kind}`);

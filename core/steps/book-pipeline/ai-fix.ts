@@ -7,6 +7,7 @@ import { renderTemplate, type StepDefinition } from "../../step-runner";
 import { arrayOf, fail, languageInstruction, overBudget, parseJson, recordOf, type BookStepBase } from "./base";
 import { runPlanStep } from "./run";
 import bothTemplate from "./ai-fix-both.md";
+import absentTemplate from "./ai-fix-absent.md";
 import template from "./ai-fix.md";
 
 export const AI_FIX_MAX_EDITS = 40;
@@ -72,6 +73,7 @@ export const aiFixStep: StepDefinition<AiFixRequest, RawAiEdit[]> = {
     renderTemplate(template, {
       languageInstruction: languageInstruction(request.language, request.chapters[0]?.text ?? ""),
       both: request.targets.some(target => target.cite) ? `\n${bothTemplate.trim()}` : "",
+      absent: request.targets.some(target => target.absent) ? `\n${absentTemplate.trim()}` : "",
       problems: JSON.stringify(
         request.targets.map(target => ({
           id: target.id,
@@ -79,7 +81,8 @@ export const aiFixStep: StepDefinition<AiFixRequest, RawAiEdit[]> = {
           quote: target.quote,
           problem: singleLine(target.problem, 300),
           suggestion: singleLine(target.suggestion, 300),
-          ...(target.cite ? { cite: target.cite } : {})
+          ...(target.cite ? { cite: target.cite } : {}),
+          ...(target.absent ? { absent: true } : {})
         }))
       ),
       chapters: JSON.stringify(

@@ -150,6 +150,7 @@ import {
   serializeMapSources,
   type MapSource
 } from "./experiences/visual-map/map-sources";
+import { linkedCardFacts } from "./core/card-trust";
 import { upgradeLegacyAimText } from "./core/legacy-names";
 import { isNoteBackupPath } from "./core/blocks/block-files";
 import {
@@ -1394,9 +1395,7 @@ export class Repository {
         try {
           const { note, content } = await this.readNoteSnapshot(path);
           return {
-            title: note.title,
-            summary: note.summary,
-            detail: note.detail,
+            ...linkedCardFacts(note),
             revision: sourceRevision(content)
           };
         } catch {

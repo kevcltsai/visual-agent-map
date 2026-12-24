@@ -579,8 +579,7 @@ export class LevelView {
     const typing = !!this.page?.querySelector(".vam-card-title-input");
     if (drawn !== this.drawn && !typing) {
       this.drawn = drawn;
-      const same = this.page && !this.away && this.drawnAt === this.at;
-      this.sight = same ? (this.sight ?? inSight(this.page!)) : null;
+      if (this.away || this.drawnAt !== this.at) this.sight = null;
       this.faces.clear();
       this.layer.empty();
       this.page?.remove();
@@ -1431,7 +1430,10 @@ export class LevelView {
     if (!this.page) return;
     const active = this.page.ownerDocument?.activeElement ?? null;
     if (this.page.isConnected) this.hadFocus ||= this.page.contains(active);
-    if (!this.away) this.keepScroll();
+    if (this.away) return;
+    this.keepScroll();
+    // Also for a paint of the whole map, which takes the page away before the new one is drawn (a plan is applied).
+    if (this.page.isConnected && this.drawnAt === this.at && !this.unread) this.sight = inSight(this.page);
   }
   private keepScroll(): void {
     for (const el of this.scrollers()) {
@@ -1458,6 +1460,8 @@ export class LevelView {
   }
   /** What was in sight on the page before it was drawn anew; kept until its text stands again. */
   private sight: InSight | null = null;
+  /** The text of the page is still being drawn: what was in sight before counts, not what stands there now. */
+  private unread = false;
   /** The lines being read stay where they are, whatever came or went above them and however wide the page is now. */
   private keepSight(main: HTMLElement, texts: readonly Promise<void>[]): void {
     const was = this.sight;
@@ -1465,11 +1469,13 @@ export class LevelView {
     const put = was && page && scrollFor(page, was);
     if (put !== null) this.scrolls.set(this.scrollKey(page!), put);
     this.putBack(texts);
+    this.unread = !!(was && page);
     if (!was || !page) return;
     const start = page.scrollTop;
     void Promise.allSettled(texts).then(() => {
       if (this.sight !== was) return;
       this.sight = null;
+      this.unread = false;
       const to = page.isConnected && [start, put].includes(page.scrollTop) ? scrollFor(page, was) : null;
       if (to !== null) page.scrollTop = to;
     });

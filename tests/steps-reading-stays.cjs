@@ -239,3 +239,15 @@ test('a page drawn anew puts the line being read back where it stood, whatever c
   assert.equal(scrollFor(many.flow, half), 900, 'three cards planned between them do not push it away');
   assert.equal(scrollFor(page(0, [['card z', 50]]).flow, onCards), null, 'nothing of it is left');
 });
+
+test('what is in sight is noted before a paint of the whole map takes the page away, not while its text is still being drawn', () => {
+  const { LevelView } = replay.load('experiences/visual-map/levels/level-view.ts', { obsidian });
+  const title = { dataset: {}, textContent: 'T', classList: { contains: name => name === 'vam-read-title' }, offsetHeight: 40, getBoundingClientRect: () => ({ top: 90 }) };
+  const flow = { scrollTop: 50, clientHeight: 600, getBoundingClientRect: () => ({ top: 0 }), querySelectorAll: () => [title] };
+  const view = more => Object.assign(Object.create(LevelView.prototype), { page: { isConnected: true, contains: () => false, querySelector: () => flow }, at: 'a', drawnAt: 'a', away: false, unread: false, sight: null, keepScroll() {}, ...more });
+  const noted = more => { const v = view(more); v.keepPlace(); return plain(v.sight); };
+  assert.deepEqual(noted({}), [{ key: 'vam-read-title', nth: 0, top: 90 }]);
+  assert.equal(noted({ unread: true, sight: 'before' }), 'before', 'the text is still being drawn: the place from before counts');
+  assert.equal(noted({ drawnAt: 'b' }), null, 'another card is opened');
+  assert.equal(noted({ away: true }), null, 'behind another tab nothing has a place');
+});

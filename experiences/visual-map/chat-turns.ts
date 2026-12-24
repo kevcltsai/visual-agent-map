@@ -21,15 +21,19 @@ import type { RunAvailability } from "./run-availability";
 import type { CardTaskContext } from "./card-task-context";
 import type { MapChatPanel } from "./map-chat";
 import type { PlanPreview } from "./chat-plan-overlay";
-import type { ChatRequest } from "./chat-request";
-import type { ChatRecords } from "./chat-records";
-import type { ChatMapSwitch } from "./chat-map-switch";
-import type { ChatRollup } from "./chat-rollup";
+import { ChatRequest, type ChatRequestHost } from "./chat-request";
+import { ChatRecords, type ChatRecordsHost } from "./chat-records";
+import { ChatMapSwitch, type ChatMapSwitchHost } from "./chat-map-switch";
+import { ChatRollup, type ChatRollupHost } from "./chat-rollup";
 import type { ChatHighlight } from "./chat-highlight";
 import type { ChatPicture } from "./chat-picture";
-import type { ChatImagesStart } from "./chat-images-start";
-import type { ChatImageFinder } from "./chat-image-finder";
-import type { ChatActionStart } from "./chat-action-start";
+import { ChatImagesStart } from "./chat-images-start";
+import { ChatImageFinder, type ChatImagePorts } from "./chat-image-finder";
+import { ChatActionStart } from "./chat-action-start";
+import { ChatResearchRun, type ChatResearchHost } from "./chat-research-run";
+import { ChatExpander, type ChatExpanderHost } from "./chat-expand";
+import { ChatCombine, type ChatCombineHost } from "./chat-combine";
+import { ChatImageWrites, type ChatImageWritesHost } from "./chat-image-writes";
 import { chatRefTitles } from "./chat-action-label";
 import { ChatActionWriter, type ChatWriterPorts } from "./chat-action-writer";
 import { ChatControl, type ChatControlHost } from "./chat-controller";
@@ -52,15 +56,38 @@ export interface ChatTurnMap {
   app(): App;
   /** The vault behind the map, and the one queue its writes wait in. */
   store(): Pick<VisualAgentMapPlugin, "repo" | "mutate" | "orphansAdopted" | "logs" | "mermaidSyntax" | "modelLabel"> &
-    ReturnType<ChatWriteBatchHost["plugin"]>;
+    ReturnType<ChatWriteBatchHost["plugin"]> &
+    ReturnType<ChatRequestHost["plugin"]> &
+    ReturnType<ChatRecordsHost["plugin"]> &
+    ReturnType<ChatResearchHost["plugin"]> &
+    ReturnType<ChatExpanderHost["plugin"]> &
+    ReturnType<ChatCombineHost["plugin"]> &
+    ChatMapSwitchHost["plugin"] &
+    ChatImageWritesHost["plugin"];
   write(): Pick<
     MapWrite,
-    "mapChange" | "beginMapTransaction" | "noteChange" | "newCard" | "readMadeNotes" | "adoptSavedMap" | "hydrate"
+    | "mapChange"
+    | "beginMapTransaction"
+    | "noteChange"
+    | "newCard"
+    | "readMadeNotes"
+    | "adoptSavedMap"
+    | "hydrate"
+    | "refreshAfterSavedChange"
   >;
   cards(): Pick<
     CardTaskContext,
-    "relationsEnabled" | "topicKindOf" | "hypothesisLeaningOf" | "hypothesisStrengthOf" | "usageMapField"
-  >;
+    | "relationsEnabled"
+    | "topicKindOf"
+    | "hypothesisLeaningOf"
+    | "hypothesisStrengthOf"
+    | "usageMapField"
+    | "basisRelations"
+  > &
+    ReturnType<ChatRequestHost["cards"]> &
+    ReturnType<ChatResearchHost["cards"]> &
+    ReturnType<ChatExpanderHost["cards"]> &
+    ReturnType<ChatCombineHost["cards"]>;
   tree(): Pick<TopicCreate, "addNode"> &
     Pick<TopicMove, "moveTopic" | "chatMoveBefore" | "chatReorderChildren"> &
     Pick<TopicRemoval, "removeToUnassignedEntry">;
@@ -68,16 +95,40 @@ export interface ChatTurnMap {
   locks(): Pick<
     RunAvailability,
     "isMerging" | "aiLockReason" | "freshNotes" | "freshNotesOf" | "researchCallBasis" | "chatChoice"
-  >;
-  history(): Pick<HistoryTravel, "chatCanonicalDetailOf" | "closeChatReply" | "travelBackTo">;
+  > &
+    ReturnType<ChatRequestHost["runAvailability"]> &
+    ReturnType<ChatResearchHost["runAvailability"]> &
+    ReturnType<ChatCombineHost["runAvailability"]>;
+  history(): Pick<HistoryTravel, "chatCanonicalDetailOf" | "closeChatReply" | "travelBackTo" | "updateHistoryButtons">;
   /** Why a plan made for this map cannot be applied now (another map, read-only here), or null. */
   planBlock(anchor: { path: string; id: string | undefined }): string | null;
   readFile(path: string): Promise<{ file: TFile; text: string; editor: Editor | null } | null>;
   gate: Pick<ChatWriteGateHost, "cardsOnTab" | "writebackHooks">;
+  /** The card stands on a tab (a tab is not researched and changes no tree). */
+  onTab(id: string): boolean;
+  /** The path is inside the folder of the map the chat is on. */
+  insideMapFolder(key: string): boolean;
+  /** The cards of other maps shown here, as they were found, and the order the user sees siblings in. */
+  refResolved: ChatRequestHost["refResolved"];
+  onScreenSiblingOrder: ChatRequestHost["onScreenSiblingOrder"];
+  /** Another map in this tab, this map's name, and a card of another map. */
+  maps: Pick<ChatMapSwitchHost, "openMapInMutation" | "renameMapTo" | "runningWorkBesideTurn"> &
+    Pick<ChatRequestHost, "locateCrossMapCard">;
+  /** The canvas as a place for a new picture. */
+  canvas: ChatImageWritesHost["canvas"];
   /** The picture book of this map: its plan is changed by the book, never by the map writer. */
   book: Pick<ChatWriterPorts, "applyBookPlanEdit" | "applyBookThreadEdit" | "applyBookStructureEdit"> &
+    Pick<ChatRequestHost, "bookPlanChatDeps"> &
     Required<Pick<MapChatConversationPorts, "bookGate1Confirm" | "bookProgressAnswer">>;
 }
+
+/** The card work a reply starts and the map carries out: it goes on beside the conversation. */
+export interface ChatTurnWork
+  extends
+    Pick<ChatResearchHost, "startMultiResearch">,
+    Pick<ChatExpanderHost, "outlineAi">,
+    Pick<ChatCombineHost, "cardRuns" | "selectionSynthesis" | "mergeFlow" | "startSynthesis" | "owner">,
+    Pick<ChatRollupHost, "integrate"> {}
 
 /** The AI of a turn: asking it, whether it may be asked, and the work that runs beside the conversation. */
 export interface ChatTurnAi
@@ -89,6 +140,8 @@ export interface ChatTurnAi
     Required<Pick<MapChatConversationPorts, "aiBlocked">> {
   /** `hooks`: what the caller says while a notice is open (see {@link MapChatConversationPorts.confirmAiUsage}). */
   confirmAiUsage: VisualAgentMapPlugin["confirmAiUsage"];
+  searchImages: VisualAgentMapPlugin["searchImages"];
+  work: ChatTurnWork;
   taskKey(): string;
   stopResearch(key: string): void;
   /** Improving a draft and starting the AI process while the user types. */
@@ -116,7 +169,13 @@ export interface ChatTurnShow {
     | "arrangeBranchNodes"
   >;
   camera(): Pick<MapCamera, "focusNode" | "fitCards" | "wholeZoom">;
-  selection(): Pick<TopicSelection, "state">;
+  selection(): Pick<TopicSelection, "state" | "chatSelect">;
+  canSelectTopics(): boolean;
+  presentation(): object | null;
+  /** The marks on the canvas: the cards the chat works on, and a reply's new branch. */
+  highlight(): Pick<ChatHighlight, "selectReply" | "showChatAddedHint" | "chatSelect" | "chatTargetIds">;
+  /** The canvas picture the next message is about. */
+  picture(): Pick<ChatPicture, "chatImageId" | "chatImageNotice" | "chatSelectedImage" | "readChatImage">;
   /** Moves the conversation between the opening screen and its window. */
   relocate(): void;
   notice(text: string): void;
@@ -126,29 +185,10 @@ export interface ChatTurnShow {
   pickKind(ids: string[], kind: TopicKind): Promise<void>;
 }
 
-/** Chat parts the view still owns; they move in here next, and this goes away. */
-export interface ChatTurnNeighbours {
-  request(): Pick<ChatRequest, "buildChatRequest" | "chatTopicState" | "foundForReply">;
-  records(): Pick<
-    ChatRecords,
-    "session" | "acceptChatRead" | "markOwnFilesRecorded" | "begin" | "end" | "newFile" | "sourcesMarkedIn"
-  >;
-  mapSwitch(): Pick<ChatMapSwitch, "create" | "rename" | "open">;
-  rollup(): Pick<ChatRollup, "finalFacts" | "plan" | "card" | "finalQuestions" | "rewrites">;
-  highlight(): Pick<ChatHighlight, "selectReply" | "showChatAddedHint">;
-  picture(): Pick<ChatPicture, "chatImageId" | "chatImageNotice" | "chatSelectedImage">;
-  imagesStart(): Pick<ChatImagesStart, "chatPlaceCanvasImage">;
-  imageFinder(): Pick<ChatImageFinder, "stopAll">;
-  actions(): Pick<ChatActionStart, "runChatSelection">;
-  /** The path is inside the folder of the map the chat is on. */
-  insideMapFolder(key: string): boolean;
-}
-
 export interface ChatTurnsHost {
   map: ChatTurnMap;
   ai: ChatTurnAi;
   show: ChatTurnShow;
-  rest: ChatTurnNeighbours;
 }
 
 /**
@@ -178,9 +218,26 @@ export class ChatTurns {
   readonly replyLayout: ChatReplyLayout;
   readonly replyLater: ChatReplyLater;
   readonly undo: ChatUndo;
+  /** What a message sends: the outline, the attachments, past cards and map sources. */
+  readonly request: ChatRequest;
+  /** The conversation's record files and what is marked in them. */
+  readonly records: ChatRecords;
+  /** The maps the chat creates, renames and opens, and which map its conversation belongs to. */
+  readonly mapSwitch: ChatMapSwitch;
+  /** The roll-up of final questions. */
+  readonly rollup: ChatRollup;
+  /** Starts a reply's card actions: research, expand, integrate and merge, pictures. */
+  readonly actions: ChatActionStart;
+  readonly research: ChatResearchRun;
+  readonly expander: ChatExpander;
+  readonly combine: ChatCombine;
+  /** Picture searches the chat started, and the writes behind them; closing the view or leaving the map stops them. */
+  readonly imageFinder: ChatImageFinder;
+  readonly imagesStart: ChatImagesStart;
+  readonly images: ChatImageWrites;
 
   constructor(private readonly host: ChatTurnsHost) {
-    const { map, show, rest } = host;
+    const { map, show } = host;
     const session = (): MapSession => map.session();
     const closed = (): boolean => map.closed();
     const store = (): ReturnType<ChatTurnMap["store"]> => map.store();
@@ -191,7 +248,7 @@ export class ChatTurns {
       },
       mapFolder: () => normalizeVaultPath(store().repo.topicRoot(session().path))
     });
-    this.state = new ChatTurnState({ chatLog: () => rest.records(), chatFiles: () => this.files });
+    this.state = new ChatTurnState({ chatLog: () => this.records, chatFiles: () => this.files });
     this.writer = new ChatActionWriter(this.writerPorts());
     this.batch = new ChatWriteBatch({ view: show.view, plugin: store, render: () => show.render() });
     this.gate = new ChatWriteGate({
@@ -214,7 +271,7 @@ export class ChatTurns {
     });
     this.replyLayout = new ChatReplyLayout({
       session,
-      chatHighlight: () => rest.highlight(),
+      chatHighlight: () => show.highlight(),
       closed,
       flushChatRender: () => show.flushRender(),
       placesLocally: (...args) => show.layout().placesLocally(...args),
@@ -232,11 +289,11 @@ export class ChatTurns {
       plugin: store,
       session,
       cardContext: () => map.cards(),
-      mapSwitch: () => rest.mapSwitch(),
-      chatActions: () => rest.actions(),
+      mapSwitch: () => this.mapSwitch,
+      chatActions: () => this.actions,
       chatWriter: () => this.writer,
       chat: () => show.panel(),
-      chatRequest: () => rest.request(),
+      chatRequest: () => this.request,
       runAvailability: () => map.locks(),
       closed,
       chatApplying: () => this.conversation.applying,
@@ -250,14 +307,14 @@ export class ChatTurns {
       chatTurn: () => this.state,
       chatFiles: () => this.files,
       chatBatch: () => this.batch,
-      chatLog: () => rest.records(),
+      chatLog: () => this.records,
       chatReplyLater: () => this.replyLater,
-      chatImageStart: () => rest.imagesStart(),
-      mapSwitch: () => rest.mapSwitch(),
+      chatImageStart: () => this.imagesStart,
+      mapSwitch: () => this.mapSwitch,
       chatGate: () => this.gate,
       chatReplyBatch: () => this.replyBatch,
       chatReplyLayout: () => this.replyLayout,
-      chatHighlight: () => rest.highlight(),
+      chatHighlight: () => show.highlight(),
       closed,
       closeReply: (...args) => map.history().closeChatReply(...args)
     });
@@ -266,8 +323,8 @@ export class ChatTurns {
       plugin: store,
       session,
       chatTurn: () => this.state,
-      chatPicture: () => rest.picture(),
-      chatRequest: () => rest.request(),
+      chatPicture: () => show.picture(),
+      chatRequest: () => this.request,
       chat: () => show.panel(),
       applying: () => this.conversation.applying,
       travelBackTo: step => map.history().travelBackTo(step),
@@ -279,19 +336,230 @@ export class ChatTurns {
     this.control = new ChatControl({
       plugin: () => host.ai.drafts(),
       chat: () => show.panel(),
-      chatPicture: () => rest.picture(),
+      chatPicture: () => show.picture(),
       chatTurn: () => this.state,
-      chatLog: () => rest.records(),
-      chatImageFinder: () => rest.imageFinder(),
+      chatLog: () => this.records,
+      chatImageFinder: () => this.imageFinder,
       chatChainRunner: () => this.chain,
       mapChatConversation: () => this.conversation,
       planPreview: () => show.preview(),
       selection: () => show.selection(),
       cardContext: () => map.cards()
     });
+    this.records = new ChatRecords(this.recordsPorts());
+    this.mapSwitch = new ChatMapSwitch(this.mapSwitchPorts());
+    this.rollup = new ChatRollup(this.rollupPorts());
+    this.request = new ChatRequest({
+      plugin: store,
+      session,
+      chatTurn: () => this.state,
+      runAvailability: () => map.locks(),
+      cards: () => map.cards(),
+      chatFiles: () => this.files,
+      chatLog: () => this.records,
+      chatPicture: () => show.picture(),
+      chatRollup: () => this.rollup,
+      closed,
+      refResolved: () => map.refResolved(),
+      onScreenSiblingOrder: shown => map.onScreenSiblingOrder(shown),
+      bookPlanChatDeps: () => map.book.bookPlanChatDeps(),
+      locateCrossMapCard: card => map.maps.locateCrossMapCard(card),
+      readChatFile: path => map.readFile(path)
+    });
+    this.images = new ChatImageWrites(this.imageWritesPorts());
+    this.imageFinder = new ChatImageFinder(this.imageFinderPorts());
+    this.imagesStart = new ChatImagesStart({
+      session,
+      chatTurn: () => this.state,
+      chat: () => show.panel(),
+      chatImageFinder: () => this.imageFinder
+    });
+    this.research = new ChatResearchRun({
+      plugin: store,
+      session,
+      chatTurn: () => this.state,
+      runAvailability: () => map.locks(),
+      cards: () => map.cards(),
+      chatLog: () => this.records,
+      chatHighlight: () => show.highlight(),
+      chatUndo: () => this.undo,
+      selection: () => show.selection(),
+      chat: () => show.panel(),
+      closed,
+      startMultiResearch: (...args) => host.ai.work.startMultiResearch(...args)
+    });
+    this.expander = new ChatExpander({
+      plugin: store,
+      session,
+      chatTurn: () => this.state,
+      runAvailability: () => map.locks(),
+      cards: () => map.cards(),
+      outlineAi: () => host.ai.work.outlineAi(),
+      chatHighlight: () => show.highlight(),
+      chat: () => show.panel(),
+      closed,
+      render: () => show.render()
+    });
+    this.combine = new ChatCombine({
+      plugin: store,
+      session,
+      chatTurn: () => this.state,
+      runAvailability: () => map.locks(),
+      cards: () => map.cards(),
+      cardRuns: () => host.ai.work.cardRuns(),
+      chatHighlight: () => show.highlight(),
+      selectionSynthesis: () => host.ai.work.selectionSynthesis(),
+      mergeFlow: () => host.ai.work.mergeFlow(),
+      chatExpander: () => this.expander,
+      chat: () => show.panel(),
+      closed,
+      owner: () => host.ai.work.owner(),
+      startSynthesis: (...args) => host.ai.work.startSynthesis(...args)
+    });
+    this.actions = new ChatActionStart({
+      session,
+      runAvailability: () => map.locks(),
+      chatHighlight: () => show.highlight(),
+      chatImageStart: () => this.imagesStart,
+      chatResearch: () => this.research,
+      chatExpander: () => this.expander,
+      chatCombine: () => this.combine,
+      chat: () => show.panel(),
+      notesLoading: () => map.notesLoading(),
+      presentation: () => show.presentation(),
+      canSelectTopics: () => show.canSelectTopics(),
+      onTab: id => map.onTab(id)
+    });
+  }
+  private recordsPorts(): ChatRecordsHost {
+    const { map, show } = this.host;
+    return {
+      app: () => map.app(),
+      plugin: () => map.store(),
+      map: () => map.session().map,
+      path: () => map.session().path,
+      closed: () => map.closed(),
+      chat: () => show.panel(),
+      notes: () => map.session().notes,
+      files: () => this.files,
+      autoApply: () => this.state.chatAutoApply,
+      found: context => this.state.chatFound.get(context),
+      flags: {
+        startedResearch: () => this.state.chatStartedResearch,
+        readsSources: () => this.state.chatReadsSources,
+        restore: flag => {
+          if (flag === "startedResearch") this.state.chatStartedResearch = true;
+          else this.state.chatReadsSources = true;
+        }
+      },
+      applying: () => this.conversation.applying,
+      shownMapId: () => this.mapSwitch.mapId,
+      relocate: () => show.relocate()
+    };
+  }
+  private mapSwitchPorts(): ChatMapSwitchHost {
+    const { map, show } = this.host;
+    return {
+      get plugin() {
+        return map.store();
+      },
+      get session() {
+        return map.session();
+      },
+      closed: () => map.closed(),
+      chat: () => show.panel(),
+      applying: () => this.conversation.applying,
+      setApplying: on => (this.conversation.applying = on),
+      runningWorkBesideTurn: () => map.maps.runningWorkBesideTurn(),
+      openMapInMutation: path => map.maps.openMapInMutation(path),
+      renameMapTo: title => map.maps.renameMapTo(title),
+      records: () => this.records.session?.writer ?? null,
+      recordTarget: () => this.records.target(),
+      flushSteers: send => this.conversation.flushSteers(send)
+    };
+  }
+  private rollupPorts(): ChatRollupHost {
+    const { map, ai } = this.host;
+    return {
+      get session() {
+        return map.session();
+      },
+      get runs() {
+        return ai.work.cardRuns();
+      },
+      closed: () => map.closed(),
+      chain: () => this.chain.current ?? null,
+      selectionIds: () => this.control.chatSelectionIds(),
+      planNodes: () => map.cards().subtreePlanNodes(),
+      basisRelations: () => map.cards().basisRelations(),
+      isFinalQuestion: id => map.cards().isFinalQuestionId(id),
+      locked: id => !!map.locks().aiLockReason("write", [id]),
+      readSources: signal => map.cards().readMapSourceGroups(signal),
+      integrate: (id, signal, groups, alive) => ai.work.integrate(id, signal, groups, alive)
+    };
+  }
+  private imageWritesPorts(): ChatImageWritesHost {
+    const { map } = this.host;
+    return {
+      get app() {
+        return map.app();
+      },
+      get plugin() {
+        return map.store();
+      },
+      get session() {
+        return map.session();
+      },
+      closed: () => map.closed(),
+      beginMapTransaction: () => map.write().beginMapTransaction(),
+      changeNote: (node, patch, sink) => map.write().noteChange(node, patch, sink, true),
+      refreshAfterSavedChange: () => map.write().refreshAfterSavedChange(),
+      updateHistoryButtons: () => map.history().updateHistoryButtons(),
+      isMerging: nodeId => map.locks().isMerging(nodeId),
+      usageMapField: () => map.cards().usageMapField(),
+      modelChoice: () => map.locks().chatChoice(),
+      canvas: map.canvas
+    };
+  }
+  private imageFinderPorts(): ChatImagePorts {
+    const { map, ai, show } = this.host;
+    return {
+      where: () => {
+        const { path, map: open } = map.session();
+        return { closed: map.closed(), chat: show.panel(), path, mapId: open?.id };
+      },
+      readNote: (path, open) => map.store().repo.readNote(path, open),
+      modelLabel: model => map.store().modelLabel(model),
+      preflight: block => this.images.preflight(block),
+      confirmUsage: model => ai.confirmAiUsage(model, async () => undefined),
+      searchImages: (words, model, signal, said) => ai.searchImages(words, model, signal, undefined, said),
+      probe: (found, signal, minEdge) => this.images.probe(found, signal, minEdge),
+      usedImageKeys: () => this.images.keysOfMap(),
+      coverWanted: block => {
+        const node = this.images.coverTarget(block);
+        return !!node && this.images.hasNoCover(node);
+      },
+      fetchBytes: url => this.images.fetchImage(url),
+      write: (block, candidate, alive, cover) => this.images.placeNow(block, candidate, alive, cover),
+      models: () => this.images.models(),
+      canvasPreflight: (block, model) => this.images.canvasRefusal(block) ?? this.images.lookRefusal(model),
+      writeCanvas: (block, _candidate, file, alive) => this.images.writeCanvas(block, file, alive),
+      lookAtCanvasImage: look => this.images.look(look),
+      added: (chat, blocks) => {
+        for (const block of blocks) {
+          chat.addImages(block);
+          if (this.state.chatLastRecord) this.records.session.images.set(block, this.state.chatLastRecord);
+        }
+        // The cards that could not start are settled now (their record line is written with the others).
+        for (const block of blocks)
+          if (block.state !== "searching") this.records.session.images.get(block)?.images(block);
+      },
+      running: (chat, block) => chat.markImagesRunning(block),
+      settle: (chat, block, patch) => this.control.settleChatImages(chat, block, patch)
+    };
   }
   private writerPorts(): ChatWriterPorts {
-    const { map, show, rest } = this.host;
+    const { map, show } = this.host;
     const session = (): MapSession => map.session();
     return {
       map: () => session().map,
@@ -312,7 +580,7 @@ export class ChatTurns {
       canonicalDetailOf: node => map.history().chatCanonicalDetailOf(node),
       freshNotes: () => map.locks().freshNotes(),
       freshNotesOf: ids => map.locks().freshNotesOf(ids),
-      topicState: (id, fresh) => rest.request().chatTopicState(id, fresh),
+      topicState: (id, fresh) => this.request.chatTopicState(id, fresh),
       addNode: (
         parentNode,
         suggestedTitle,
@@ -360,9 +628,9 @@ export class ChatTurns {
       chatUndoRefusal: () => this.undo.chatUndoRefusal(),
       chatReadableNow: key => this.files.readableNow(key),
       attachedReadOnly: (key, baseline) =>
-        this.files.isAttached(key) && !this.state.chatChipPaths.get(baseline)?.has(key) && !rest.insideMapFolder(key),
+        this.files.isAttached(key) && !this.state.chatChipPaths.get(baseline)?.has(key) && !map.insideMapFolder(key),
       noteChatOwnFile: (path, text, created) => {
-        if (this.files.noteWrite(path, text, created)) rest.records().markOwnFilesRecorded(this.state.chatLastRecord);
+        if (this.files.noteWrite(path, text, created)) this.records.markOwnFilesRecorded(this.state.chatLastRecord);
       },
       fileOf: path => {
         const file = map.app().vault.getAbstractFileByPath(path);
@@ -374,7 +642,7 @@ export class ChatTurns {
     };
   }
   private chainPorts(): MapChatChainPorts {
-    const { map, ai, show, rest } = this.host;
+    const { map, ai, show } = this.host;
     return {
       panel: () => show.panel(),
       closed: () => map.closed(),
@@ -389,16 +657,12 @@ export class ChatTurns {
       lastRecord: () => this.state.chatLastRecord,
       stopResearch: key => ai.stopResearch(key),
       titleOf: id => map.session().notes.get(id)?.title ?? id,
-      finalFacts: input => rest.rollup().finalFacts(input),
-      rollupPlan: changed => rest.rollup().plan(changed),
-      rollupCard: (id, signal) => rest.rollup().card(id, signal),
+      finalFacts: input => this.rollup.finalFacts(input),
+      rollupPlan: changed => this.rollup.plan(changed),
+      rollupCard: (id, signal) => this.rollup.card(id, signal),
       rollupModel: () => map.locks().chatChoice().model,
       confirmUsage: (model, run) => ai.confirmAiUsage(model, run),
-      finalOpen: ids =>
-        rest
-          .rollup()
-          .finalQuestions()
-          .some(question => ids.includes(question.id) && question.open),
+      finalOpen: ids => this.rollup.finalQuestions().some(question => ids.includes(question.id) && question.open),
       refresh: async () => {
         await map.write().hydrate();
       },
@@ -409,7 +673,7 @@ export class ChatTurns {
     };
   }
   private conversationPorts(): MapChatConversationPorts {
-    const { map, ai, show, rest } = this.host;
+    const { map, ai, show } = this.host;
     const open = (): MapSession["map"] => map.session().map;
     return {
       panel: () => show.panel(),
@@ -417,7 +681,7 @@ export class ChatTurns {
       path: () => map.session().path,
       map: open,
       chain: () => this.chain,
-      plans: () => rest.records().session.plans,
+      plans: () => this.records.session.plans,
       showPreview: (...args) => show.preview().show(...args),
       clearPreview: () => show.preview().clear(),
       applyBlock: anchor => map.planBlock(anchor),
@@ -446,21 +710,21 @@ export class ChatTurns {
       applyActions: (...args) => this.replyLoop.applyMapChatActions(...args),
       notesLoading: () => map.notesLoading(),
       selectionIds: () => this.control.chatSelectionIds(),
-      imageId: () => rest.picture().chatImageId,
+      imageId: () => show.picture().chatImageId,
       modelChoice: () => ai.modelChoice(),
       aiBlocked: () => ai.aiBlocked(),
       usageNoticePending: model => ai.usageNoticePending(model),
       buildRequest: async (message, origin, signal, choice) => ({
-        ...(await rest.request().buildChatRequest(message, show.panel()!, origin, signal, choice)),
+        ...(await this.request.buildChatRequest(message, show.panel()!, origin, signal, choice)),
         ...map.cards().usageMapField()
       }),
       confirmAiUsage: (model, run, hooks) => ai.confirmAiUsage(model, run, hooks),
-      rollupRewrites: (run, actions) => rest.rollup().rewrites(run, actions),
+      rollupRewrites: (run, actions) => this.rollup.rewrites(run, actions),
       briefFallback: request => this.state.chatBriefFallback.get(request.context) ?? "",
       briefAnyCard: request => this.state.chatBriefMayApply.has(request.context),
-      beginRecord: (turn, request, origin) => rest.records().begin(show.panel()!, turn, request, origin),
-      endRecord: (status, fields) => rest.records().end(status, fields),
-      markLogged: answer => rest.records().session.markLogged(answer),
+      beginRecord: (turn, request, origin) => this.records.begin(show.panel()!, turn, request, origin),
+      endRecord: (status, fields) => this.records.end(status, fields),
+      markLogged: answer => this.records.session.markLogged(answer),
       taskKey: () => ai.taskKey(),
       registerTask: (key, controller) => ai.registerTask(key, controller),
       unregisterTask: key => ai.unregisterTask(key),

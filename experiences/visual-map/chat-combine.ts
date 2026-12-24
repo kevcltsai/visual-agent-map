@@ -23,16 +23,19 @@ import type { MergeFlow } from "./merge-flow";
 
 /** What integrating or merging from the chat needs from the map view. */
 export interface ChatCombineHost {
-  plugin(): VisualAgentMapPlugin;
+  plugin(): Pick<VisualAgentMapPlugin, "mutate" | "repo" | "settings" | "topicRuns">;
   session(): MapSession;
   chatTurn(): ChatTurnState;
-  runAvailability(): RunAvailability;
-  cards(): CardTaskContext;
-  cardRuns(): CardRuns;
-  chatHighlight(): ChatHighlight;
-  selectionSynthesis(): SelectionSynthesisRun;
-  mergeFlow(): MergeFlow;
-  chatExpander(): ChatExpander;
+  runAvailability(): Pick<RunAvailability, "chatChoice" | "freshNotes" | "mergeLockReason">;
+  cards(): Pick<
+    CardTaskContext,
+    "basisNodes" | "isFinalQuestionId" | "outputLanguageMemory" | "readMapSourceGroups" | "subtreePlanNodes"
+  >;
+  cardRuns(): Pick<CardRuns, "holds">;
+  chatHighlight(): Pick<ChatHighlight, "chatSelect" | "chatTargetIds">;
+  selectionSynthesis(): Pick<SelectionSynthesisRun, "startSelectionSynthesis">;
+  mergeFlow(): Pick<MergeFlow, "mergeCheck" | "mergeDrafts" | "mergeSelected" | "startMergeDraft">;
+  chatExpander(): Pick<ChatExpander, "launchChatTask">;
   chat(): MapChatPanel | null;
   closed(): boolean;
   owner(): object;
@@ -57,19 +60,19 @@ export class ChatCombine {
   private get notes(): Map<string, Note> {
     return this.host.session().notes;
   }
-  private get cardContext(): CardTaskContext {
+  private get cardContext(): ReturnType<ChatCombineHost["cards"]> {
     return this.host.cards();
   }
-  private get plugin(): VisualAgentMapPlugin {
+  private get plugin(): ReturnType<ChatCombineHost["plugin"]> {
     return this.host.plugin();
   }
   private get chatTurn(): ChatTurnState {
     return this.host.chatTurn();
   }
-  private get runAvailability(): RunAvailability {
+  private get runAvailability(): ReturnType<ChatCombineHost["runAvailability"]> {
     return this.host.runAvailability();
   }
-  private get chatHighlight(): ChatHighlight {
+  private get chatHighlight(): ReturnType<ChatCombineHost["chatHighlight"]> {
     return this.host.chatHighlight();
   }
   private get chat(): MapChatPanel | null {
@@ -78,16 +81,16 @@ export class ChatCombine {
   private get closed(): boolean {
     return this.host.closed();
   }
-  private get cardRuns(): CardRuns {
+  private get cardRuns(): ReturnType<ChatCombineHost["cardRuns"]> {
     return this.host.cardRuns();
   }
-  private get selectionSynthesis(): SelectionSynthesisRun {
+  private get selectionSynthesis(): ReturnType<ChatCombineHost["selectionSynthesis"]> {
     return this.host.selectionSynthesis();
   }
-  private get mergeFlow(): MergeFlow {
+  private get mergeFlow(): ReturnType<ChatCombineHost["mergeFlow"]> {
     return this.host.mergeFlow();
   }
-  private get chatExpander(): ChatExpander {
+  private get chatExpander(): ReturnType<ChatCombineHost["chatExpander"]> {
     return this.host.chatExpander();
   }
   /**

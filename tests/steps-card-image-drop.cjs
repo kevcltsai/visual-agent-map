@@ -287,8 +287,8 @@ test('a clipboard with text next to the picture is not taken by the card (the ou
 const pick = { url: 'https://example.org/a.png', title: 'A picture', source: 'https://example.org/page' };
 const chatPick = async (h, fetchImage = async () => png()) => {
   h.view.plugin.topicRuns = { isBusy: () => false, hasTask: () => false, stopTask() {} };
-  h.view.chatImages.fetchImage = fetchImage;
-  const result = await h.view.chatImageFinder.place({ mapPath: MAP, mapId: h.view.map.id, nodeId: h.node.id }, pick, () => true);
+  h.view.chatTurns.images.fetchImage = fetchImage;
+  const result = await h.view.chatTurns.imageFinder.place({ mapPath: MAP, mapId: h.view.map.id, nodeId: h.node.id }, pick, () => true);
   await h.settle();
   return result;
 };

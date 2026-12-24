@@ -37,11 +37,11 @@ export interface TopicChatRequestHost {
   app(): App;
   session(): MapSession;
   plugin(): VisualAgentMapPlugin;
-  chatRequest(): ChatRequest;
+  chatRequest(): Pick<ChatRequest, "chatMapSources" | "chatTopicState">;
   cardContext(): CardTaskContext;
   cardRuns(): CardRuns;
   runAvailability(): RunAvailability;
-  chatExpander(): ChatExpander;
+  chatExpander(): Pick<ChatExpander, "chatExpand">;
   closed(): boolean;
   mapLayout(): MapLayout;
   topicChatWork(): TopicChatWork;
@@ -86,7 +86,7 @@ export class TopicChatRequest {
   private get plugin(): VisualAgentMapPlugin {
     return this.host.plugin();
   }
-  private get chatRequest(): ChatRequest {
+  private get chatRequest(): ReturnType<TopicChatRequestHost["chatRequest"]> {
     return this.host.chatRequest();
   }
   private get cardContext(): CardTaskContext {
@@ -98,7 +98,7 @@ export class TopicChatRequest {
   private get runAvailability(): RunAvailability {
     return this.host.runAvailability();
   }
-  private get chatExpander(): ChatExpander {
+  private get chatExpander(): ReturnType<TopicChatRequestHost["chatExpander"]> {
     return this.host.chatExpander();
   }
   private get closed(): boolean {

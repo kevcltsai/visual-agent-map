@@ -11,7 +11,7 @@ import type { MapChatRecordTarget, MapChatRecordWriter } from "./map-chat-record
 import type { MapSession } from "./session/map-session";
 
 export interface ChatMapSwitchHost {
-  plugin: VisualAgentMapPlugin;
+  plugin: Pick<VisualAgentMapPlugin, "mutate" | "openMapInNewTab" | "repo" | "settings">;
   session: MapSession;
   closed(): boolean;
   chat(): MapChatPanel | null;

@@ -16,12 +16,12 @@ import type { ChatResearchRun } from "./chat-research-run";
 /** What starting a chat reply's card actions needs from the map view. */
 export interface ChatActionStartHost {
   session(): MapSession;
-  runAvailability(): RunAvailability;
-  chatHighlight(): ChatHighlight;
-  chatImageStart(): ChatImagesStart;
-  chatResearch(): ChatResearchRun;
-  chatExpander(): ChatExpander;
-  chatCombine(): ChatCombine;
+  runAvailability(): Pick<RunAvailability, "aiLockReason" | "freshNotesOf">;
+  chatHighlight(): Pick<ChatHighlight, "chatSelect" | "chatTargetIds">;
+  chatImageStart(): Pick<ChatImagesStart, "chatFindImages">;
+  chatResearch(): Pick<ChatResearchRun, "research">;
+  chatExpander(): Pick<ChatExpander, "expandFromChat">;
+  chatCombine(): Pick<ChatCombine, "merge" | "synthesize">;
   chat(): MapChatPanel | null;
   notesLoading(): boolean;
   presentation(): object | null;
@@ -36,25 +36,25 @@ export class ChatActionStart {
   private get map(): MapDocument | null {
     return this.host.session().map;
   }
-  private get runAvailability(): RunAvailability {
+  private get runAvailability(): ReturnType<ChatActionStartHost["runAvailability"]> {
     return this.host.runAvailability();
   }
-  private get chatHighlight(): ChatHighlight {
+  private get chatHighlight(): ReturnType<ChatActionStartHost["chatHighlight"]> {
     return this.host.chatHighlight();
   }
   private get chat(): MapChatPanel | null {
     return this.host.chat();
   }
-  private get chatExpander(): ChatExpander {
+  private get chatExpander(): ReturnType<ChatActionStartHost["chatExpander"]> {
     return this.host.chatExpander();
   }
-  private get chatImageStart(): ChatImagesStart {
+  private get chatImageStart(): ReturnType<ChatActionStartHost["chatImageStart"]> {
     return this.host.chatImageStart();
   }
-  private get chatResearch(): ChatResearchRun {
+  private get chatResearch(): ReturnType<ChatActionStartHost["chatResearch"]> {
     return this.host.chatResearch();
   }
-  private get chatCombine(): ChatCombine {
+  private get chatCombine(): ReturnType<ChatActionStartHost["chatCombine"]> {
     return this.host.chatCombine();
   }
   /** Selecting cards, and the run actions that start the map's own tasks; both after every write, outside a mutate. */

@@ -65,6 +65,23 @@ interface Drawn {
   full?: LevelTree;
   direction: LayoutKind;
 }
+const roomIn = (viewport: HTMLElement): number => viewport.clientHeight - LEVEL_TOP - LEVEL_FOOT;
+/** What gives way when a map is higher than the screen, in this order: the size, then the conclusions, the topic's first. */
+function* waysToFit(
+  size: TopicSize,
+  room: number
+): Generator<{ cut: number; zoom: number; tight?: boolean; lines?: number; topicLines?: number }> {
+  for (const cut of size === "short" ? [0, 2, 1] : [0, 3, 2, 1])
+    for (const { zoom, tight } of SMALLER) {
+      const lines = cut === 3 ? undefined : cut || undefined;
+      const topicLines = !cut
+        ? undefined
+        : size === "above"
+          ? Math.min(3, cut + 1)
+          : Math.max(3, Math.floor((room / zoom - TOPIC_AROUND) / TOPIC_LINE));
+      yield { cut, zoom, tight, lines, topicLines };
+    }
+}
 
 export class WholeMeasure {
   private heights = new Map<string, number>();
@@ -136,7 +153,17 @@ export class WholeMeasure {
       );
       this.asShown = false;
       const { topic } = flowColumns((viewport.clientWidth - BESIDE) / shown.zoom, true, size, shown.small);
-      return { size, alone, zoom: 1, topic: topic * shown.zoom };
+      const all: SameForAll = { size, alone, zoom: 1, topic: topic * shown.zoom };
+      const rows = this.rowsOf(trees, viewport, size);
+      if (!rows.length) return all;
+      // Folding makes a map lower, never higher: what gives way with the third level gives way without it, as far as it has to.
+      const room = roomIn(viewport);
+      for (const { zoom, tight, lines, topicLines } of waysToFit(size, room)) {
+        if (tight) continue;
+        const same = { ...all, zoom, lines, topicLines, topic: all.topic! / zoom };
+        if (this.tallest(rows, viewport, same) <= room) return same;
+      }
+      return all;
     }
     const firsts = trees.map(({ tree }) => tree.kids(tree.rootId));
     const columnsFor = (tight?: boolean): ReturnType<typeof smallCards> =>
@@ -144,12 +171,10 @@ export class WholeMeasure {
     if (!firsts.flat().some(id => this.of(id).below.length)) return { size, alone, zoom: 1 };
     const wide = columnsFor();
     const whole: SameForAll = { size, alone, small: { across: 1, each: (wide[1] ?? wide[0]).each }, zoom: 1 };
-    const rows = trees.filter(
-      ({ tree, direction }) => tree.kids(tree.rootId).length && (direction === "right" || direction === "left")
-    );
+    const rows = this.rowsOf(trees, viewport, size);
     const width = viewport.clientWidth - BESIDE,
-      room = viewport.clientHeight - LEVEL_TOP - LEVEL_FOOT;
-    if (!rows.length || flowColumns(width, true, size).stacked) return whole;
+      room = roomIn(viewport);
+    if (!rows.length) return whole;
     /** The small cards alone, so that nothing is measured for what cannot fit. */
     const least = (small: SmallCards): number =>
       Math.max(
@@ -162,36 +187,40 @@ export class WholeMeasure {
     const groups = (tight?: boolean): number[][] =>
       rows.flatMap(({ tree }) => tree.kids(tree.rootId).map(id => this.namesOf(id, tight)));
     let nearest: Tried<SameForAll> = { same: whole, tall: Infinity, even: false };
-    for (const cut of size === "short" ? [0, 2, 1] : [0, 3, 2, 1])
-      for (const { zoom, tight } of SMALLER) {
-        const lines = cut === 3 ? undefined : cut || undefined;
-        const topicLines = !cut
-          ? undefined
-          : size === "above"
-            ? Math.min(3, cut + 1)
-            : Math.max(3, Math.floor((room / zoom - TOPIC_AROUND) / TOPIC_LINE));
-        // Of those that fit the earlier one, with its evener columns, unless another makes the tree clearly lower.
-        let fits: Tried<SameForAll> | null = null;
-        for (const column of tight ? columnsFor(tight) : wide)
-          for (const narrow of [false, true]) {
-            let best: Tried<SameForAll> | null = null;
-            for (let across = 1; across <= MOST_COLUMNS; across++) {
-              const small = { across, ...column, narrow, tight };
-              if (!leavesRoom(flowColumns(width / zoom, true, size, small), small)) continue;
-              if ((cut || zoom < 1) && least(small) * zoom > room) continue;
-              const same = { size, alone, small, zoom, lines, topicLines };
-              const layouts = rows.map(tree => this.flowWhole(tree, viewport, null, { ...same, alone: false }));
-              const tall = Math.max(...layouts.map(layout => layout.height)) * zoom;
-              const tried = { same, tall, even: isEven(groups(tight), small) };
-              if (tall <= room && better(tried, best, 1)) best = tried;
-              // What does not fit keeps the lowest: the less of it runs on below the screen, the better.
-              if (!cut && zoom === 1 && tall < nearest.tall - 1) nearest = tried;
-            }
-            if (best && better(best, fits, CLEARLY)) fits = best;
+    for (const { cut, zoom, tight, lines, topicLines } of waysToFit(size, room)) {
+      // Of those that fit the earlier one, with its evener columns, unless another makes the tree clearly lower.
+      let fits: Tried<SameForAll> | null = null;
+      for (const column of tight ? columnsFor(tight) : wide)
+        for (const narrow of [false, true]) {
+          let best: Tried<SameForAll> | null = null;
+          for (let across = 1; across <= MOST_COLUMNS; across++) {
+            const small = { across, ...column, narrow, tight };
+            if (!leavesRoom(flowColumns(width / zoom, true, size, small), small)) continue;
+            if ((cut || zoom < 1) && least(small) * zoom > room) continue;
+            const same = { size, alone, small, zoom, lines, topicLines };
+            const tall = this.tallest(rows, viewport, same);
+            const tried = { same, tall, even: isEven(groups(tight), small) };
+            if (tall <= room && better(tried, best, 1)) best = tried;
+            // What does not fit keeps the lowest: the less of it runs on below the screen, the better.
+            if (!cut && zoom === 1 && tall < nearest.tall - 1) nearest = tried;
           }
-        if (fits) return fits.same;
-      }
+          if (best && better(best, fits, CLEARLY)) fits = best;
+        }
+      if (fits) return fits.same;
+    }
     return nearest.same;
+  }
+  /** The trees that stand in rows, which is what can be fitted to the screen; none in a window where everything stands in one column. */
+  private rowsOf(trees: readonly Drawn[], viewport: HTMLElement, size: TopicSize): Drawn[] {
+    if (flowColumns(viewport.clientWidth - BESIDE, true, size).stacked) return [];
+    return trees.filter(
+      ({ tree, direction }) => tree.kids(tree.rootId).length && (direction === "right" || direction === "left")
+    );
+  }
+  /** On the screen. */
+  private tallest(rows: readonly Drawn[], viewport: HTMLElement, same: SameForAll): number {
+    const layouts = rows.map(tree => this.flowWhole(tree, viewport, null, { ...same, alone: false }));
+    return Math.max(...layouts.map(layout => layout.height)) * same.zoom;
   }
   /** How wide the names of the cards below this one are on one line, with what else stands in a small card. */
   private namesOf(id: string, tight = false): number[] {

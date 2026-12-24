@@ -68,6 +68,26 @@ test('the third level folded: the tree is laid out without it, and a card says h
   assert.equal(shows({ c: 'vam-status-running', d: 'vam-status-error' }), 'is-failed');
 });
 
+test('folding the third level never makes a map higher: it gives way to the screen as it does with three levels', () => {
+  const { WholeMeasure } = replay.load(`${base}/whole-measure.ts`, { obsidian });
+  const at = (id, parentId, y) => ({ id, parentId, x: 0, y });
+  const full = new LevelTree('r', [at('r', null, 0), at('a', 'r', 0), at('b', 'r', 1), at('c', 'a', 0)], [], 'right');
+  const viewport = { clientWidth: 1440, clientHeight: 700 };
+  const measure = new WholeMeasure({ of: () => ({ below: [], parts: [] }) }, () => null, () => true);
+  measure.namesOf = () => [120];
+  const fold = heightOf => {
+    measure.tallest = (_rows, _viewport, same) => heightOf(same);
+    return measure.sameForAll([{ tree: full.top(), full, direction: 'right' }], viewport, 'short');
+  };
+  const low = fold(() => 100);
+  assert.deepEqual([low.zoom, low.lines], [1, undefined], 'what fits stays as large as it is');
+  const smaller = fold(({ zoom }) => 580 * zoom);
+  assert.ok(smaller.zoom < 1 && smaller.lines === undefined, 'first a little smaller');
+  assert.ok(Math.abs(smaller.topic * smaller.zoom - low.topic) < 0.01, 'the topic keeps its width on the screen, and so the button its place');
+  assert.equal(fold(({ lines }) => (lines ? 100 : 9000)).lines, 2, 'then conclusions are cut');
+  assert.equal(fold(() => 9000).zoom, 1, 'what never fits keeps its size and its words');
+});
+
 test('which maps show two levels is kept on this device, for each map', () => {
   const { TwoLevels } = replay.load(`${base}/level-switch.ts`, { obsidian });
   let kept = null;

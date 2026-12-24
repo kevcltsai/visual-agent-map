@@ -578,6 +578,13 @@ export class MapCamera {
   inLevels(id: string): boolean {
     return this.host.levels().holds(id);
   }
+  /** A card a run just made. 閱讀 stays as it is: an open card is not left for it, and the whole map only scrolls to it. */
+  showMade(target: MapNode): void {
+    const levels = this.host.levels();
+    if (levels.reading) return;
+    if (levels.showing) this.showCard(target.id);
+    else this.focusNode(target);
+  }
   /** Moves just enough to have the card on the screen. 逐層看 draws only the upper levels: a card further down is opened. */
   showCard(id: string): void {
     const card = this.inLevels(id)

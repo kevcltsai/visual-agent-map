@@ -16,7 +16,7 @@ function legendHarness({ seen = 0, depth = '1', cardAt = { left: 600, top: 100, 
   const card = { depth, getBoundingClientRect: () => cardAt };
   let cards = [card], zoomLeft = null;
   const stage = { ownerDocument: { defaultView: { MutationObserver: Watch } }, querySelector: () => (Number(card.depth) > 0 ? card : null), querySelectorAll: () => cards };
-  const canvas = { querySelector: name => (name === '.vam-stage' ? stage : name === '.vam-zoom-controls' && zoomLeft !== null ? { getBoundingClientRect: () => ({ left: zoomLeft, top: 650, right: 988, bottom: 690 }) } : null), toggleClass() {}, querySelectorAll: name => (name.includes('.vam-level-card') ? levelCards : []), getBoundingClientRect: () => ({ left: 0, top: 0, right: 1000, bottom: 700 }) };
+  const canvas = { querySelector: name => (name === '.vam-stage' ? stage : name === '.vam-zoom-controls' && zoomLeft !== null ? { getBoundingClientRect: () => ({ left: zoomLeft, top: 650, right: 988, bottom: 690 }) } : null), toggleClass() {}, style: { setProperty() {} }, querySelectorAll: name => (name.includes('.vam-level-card') ? levelCards : []), getBoundingClientRect: () => ({ left: 0, top: 0, right: 1000, bottom: 700 }) };
   let trust = 0, root;
   const at = () => {
     const [y, x] = root.dataset.corner.split('-');
@@ -206,7 +206,7 @@ test('a whole question in Chinese lands on the paragraph that answers it', () =>
   for (const [query, expected] of [
     ['這條線是什麼', /^line: 中間有字的線/],
     ['為什麼多了一條線', /^line: 一起研究幾張卡時/],
-    ['看不到線', /^line: 切到「摘要全開」/],
+    ['看不到線', /^line: 切到「編輯」/],
     ['怎麼連接兩張卡', /^line: 點卡片的.*「關係」/],
     ['加一條線', /^line: 點卡片的.*「關係」/],
     ['为什么卡片变黄', /^line: 店租改了/],

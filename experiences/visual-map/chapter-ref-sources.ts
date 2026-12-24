@@ -19,6 +19,11 @@ export interface ChapterRefSources {
   group: ReferenceGroup | null;
   /** References left out because the chapter has more than {@link CHAPTER_REF_LIMIT} or the text would not fit one request. */
   cut: number;
+  /**
+   * Which of the documents are cards already compared with their web pages (可信度 中 or 高, core/card-trust.ts): the book takes their facts
+   * as they stand, and neither its author nor its proofreader looks them up again.
+   */
+  checked: string[];
 }
 
 export async function chapterReferenceSources(
@@ -34,13 +39,14 @@ export async function chapterReferenceSources(
 ): Promise<ChapterRefSources> {
   const all = visibleKnowledgeRefs(map).filter(ref => ref.parentId === chapterId);
   const own = sameMapSources(map, chapterId);
-  if (!all.length && !own.length) return { group: null, cut: 0 };
+  if (!all.length && !own.length) return { group: null, cut: 0, checked: [] };
   const refs = all.slice(0, CHAPTER_REF_LIMIT);
   let cut = all.length - refs.length;
   const resolved = refs.length
     ? await resolveKnowledgeRefs(refs, io, { withBody: true })
     : new Map<string, Awaited<ReturnType<typeof resolveKnowledgeRefs>> extends Map<string, infer V> ? V : never>();
   const documents: ReferenceDocument[] = [];
+  const checked: string[] = [];
   let size = 0;
   // The research cards this chapter was derived from on the same map (a book tree's "derived from" link), read the same way:
   // the original card's latest text, nothing copied, a locked or unreadable card left out.
@@ -55,6 +61,7 @@ export async function chapterReferenceSources(
     }
     size += content.length;
     documents.push({ path, content, ...(read.revision ? { rev: read.revision } : {}) });
+    if ((read.trust ?? 1) >= 2) checked.push(path);
   }
   for (const ref of refs) {
     const read = resolved.get(ref.id);
@@ -68,10 +75,28 @@ export async function chapterReferenceSources(
     }
     size += content.length;
     documents.push({ path: read.notePath, content, ...(read.revision ? { rev: read.revision } : {}) });
+    if ((read.trust ?? 1) >= 2) checked.push(read.notePath);
   }
   return documents.length
-    ? { group: { id: `chapter-refs:${chapterId}`, name, location: "", documents }, cut }
-    : { group: null, cut };
+    ? { group: { id: `chapter-refs:${chapterId}`, name, location: "", documents }, cut, checked }
+    : { group: null, cut, checked };
+}
+
+/** The most characters of researched cards the proofread of one chapter is given; a card that does not fit is left out whole. */
+export const CHECKED_CARDS_MAX_CHARS = 40_000;
+/** The texts of the cards linked to a chapter that were already compared with their web pages, as the proofread takes them. */
+export async function checkedCardTexts(
+  map: Parameters<typeof chapterReferenceSources>[0],
+  chapterId: string,
+  io: KnowledgeRefIO
+): Promise<string[]> {
+  const { group, checked } = await chapterReferenceSources(map, chapterId, io, "chapter-refs");
+  let room = CHECKED_CARDS_MAX_CHARS;
+  return (group?.documents ?? []).flatMap(document => {
+    if (!checked.includes(document.path) || document.content.length > room) return [];
+    room -= document.content.length;
+    return [document.content];
+  });
 }
 
 /**

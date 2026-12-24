@@ -178,6 +178,8 @@ export type RefResolution =
       summary?: string;
       /** Only when it was asked for the body. */
       detail?: string;
+      /** 可信度 of the card (core/card-trust.ts). */
+      trust?: number;
     }
   | { ok: false; reason: RefUnavailable };
 
@@ -194,7 +196,9 @@ export interface KnowledgeRefIO {
   /** Frontmatter of a note, for the archive check. */
   noteFrontmatter(path: string): Promise<Record<string, unknown> | null | undefined>;
   /** The note's title and text, or null when it cannot be read. */
-  readNote(path: string): Promise<{ title: string; summary: string; detail: string; revision?: string } | null>;
+  readNote(
+    path: string
+  ): Promise<{ title: string; summary: string; detail: string; trust?: number; revision?: string } | null>;
 }
 
 type ResolveTarget = Pick<KnowledgeRef, "mapId" | "nodeId" | "pathHint">;
@@ -266,7 +270,7 @@ export async function resolveKnowledgeRefs(
       title: note.title,
       ...(note.revision ? { revision: note.revision } : {}),
       ...(options.withBody || options.withSummary ? { summary: note.summary } : {}),
-      ...(options.withBody ? { detail: note.detail } : {})
+      ...(options.withBody ? { detail: note.detail, trust: note.trust } : {})
     });
   }
   return out;

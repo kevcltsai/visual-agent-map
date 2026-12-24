@@ -8,6 +8,8 @@ import { LevelView } from "../../visual-map/levels/level-view";
 import type { MapViewport } from "../../visual-map/viewport-inset";
 import type { Zone, ZoneTree } from "../../visual-map/tree-zones";
 import type { SharePayload } from "../share-format";
+import { isSplitRef } from "../../visual-map/branch-split/split-ref";
+import type { ViewerRef } from "./text-data";
 import { createLevelTexts, type LevelTexts, type LevelTextsHost } from "./level-texts";
 import { addObsidianHelpers } from "./obsidian-dom";
 
@@ -40,7 +42,7 @@ export interface LevelsPort extends LevelTextsHost {
   nodes: readonly MapNode[];
   items(): CanvasItem[];
   textEls: ReadonlyMap<string, HTMLElement>;
-  refs: ReadonlyArray<{ id: string; parentId: string }>;
+  refs: readonly ViewerRef[];
   refEls: ReadonlyMap<string, HTMLElement>;
   lines: DrawnLines;
   areas: ZoneTree[];
@@ -166,6 +168,20 @@ export function createLevels(told: SharePayload["levels"], mapId: string, port: 
       draw: none,
       cards: { of: () => [], textWithout: (_id: string, text: string) => text },
       list: { sync: none }
+    }),
+    // A branch that became a map of its own keeps its place; that map is not in this file, so a press leads nowhere.
+    refs: () => ({
+      openRefMenu: none,
+      linked: {
+        take: nodes =>
+          port.refs.flatMap(({ id, parentId, dx, dy }) => {
+            const parent = isSplitRef(id) && nodes.find(node => node.id === parentId);
+            return parent ? [{ id, parentId, x: parent.x + dx, y: parent.y + dy }] : [];
+          }),
+        titleOf: () => undefined,
+        cardOf: () => undefined,
+        open: isSplitRef
+      }
     }),
     cardToolbar: () => ({ paintCardToolbar: none, alignCardTools: none }),
     cardMarks: () => ({

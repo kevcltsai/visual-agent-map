@@ -9,6 +9,7 @@
  */
 import { NOTE_READS, mapPool } from "../../core/map-pool";
 import { isArchivedVamNote } from "./archived-note";
+import { HOME_REF } from "./branch-split/split-ref";
 
 export interface KnowledgeRef {
   id: string;
@@ -65,10 +66,14 @@ export function readKnowledgeRefs(map: RefHost): KnowledgeRef[] {
   return out;
 }
 
+/** Where a map that was split off came from. It is the way back at the map's edge, not a card. */
+export const homeRefOf = (map: RefHost): KnowledgeRef | undefined =>
+  readKnowledgeRefs(map).find(ref => ref.id.startsWith(HOME_REF));
+
 /** The usable entries whose parent card is in this map: a reference whose parent is gone is kept in the file but not shown. */
 export function visibleKnowledgeRefs(map: RefHost): KnowledgeRef[] {
   const alive = new Set(map.nodes.map(node => node.id));
-  return readKnowledgeRefs(map).filter(ref => alive.has(ref.parentId));
+  return readKnowledgeRefs(map).filter(ref => alive.has(ref.parentId) && !ref.id.startsWith(HOME_REF));
 }
 
 /** How many visible references hang on the given cards (what a branch copy leaves behind). */
@@ -169,8 +174,9 @@ export type RefResolution =
       title: string;
       /** `contentHash` of the note's text now, when the reader gave it. */
       revision?: string;
-      /** Only when the resolution was asked for the body. */
+      /** Only when the resolution was asked for the summary or the body. */
       summary?: string;
+      /** Only when it was asked for the body. */
       detail?: string;
       /** 可信度 of the card (core/card-trust.ts). */
       trust?: number;
@@ -207,7 +213,7 @@ type MapRead = Awaited<ReturnType<KnowledgeRefIO["readMap"]>>;
 export async function resolveKnowledgeRefs(
   refs: readonly (ResolveTarget & { id: string })[],
   io: KnowledgeRefIO,
-  options: { withBody?: boolean } = {}
+  options: { withBody?: boolean; withSummary?: boolean } = {}
 ): Promise<Map<string, RefResolution>> {
   const out = new Map<string, RefResolution>();
   if (!refs.length) return out;
@@ -263,7 +269,8 @@ export async function resolveKnowledgeRefs(
       notePath: node.path,
       title: note.title,
       ...(note.revision ? { revision: note.revision } : {}),
-      ...(options.withBody ? { summary: note.summary, detail: note.detail, trust: note.trust } : {})
+      ...(options.withBody || options.withSummary ? { summary: note.summary } : {}),
+      ...(options.withBody ? { detail: note.detail, trust: note.trust } : {})
     });
   }
   return out;

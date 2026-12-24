@@ -4272,6 +4272,7 @@ export const en = {
   "ui.research_pick_unchecked": "Sources are not checked",
   "ui.research_pick_stay_0": "Left as they are, because they need full research: {0}",
   "ui.research_rest_0": "Finish the other {0} cards",
+  "ui.research_blocked_by_refit": "A branch of this map is being rewritten. Stop it or wait until it is done.",
   "ui.plan_then_search": "Plan, then look up",
   "ui.sentence_end": ".",
   "ui.other_language_0_1":
@@ -4765,7 +4766,38 @@ export const en = {
   "ui.suggested_cards_more_0": "{0} more",
   "ui.tag_close_all_0_1": 'Put away all {0} "{1}" tags',
   "ui.tag_show_all_0_1": 'Show all {0} "{1}" tags again',
-  "ui.tag_again_all_0": "Research all {0} again…"
+  "ui.tag_again_all_0": "Research all {0} again…",
+  "ui.refit_action": "AI: rewrite this branch to fit the card above",
+  "ui.refit_action_moved": "AI: rewrite this branch for its new place",
+  "ui.refit_offer_hide": "Stop offering an AI rewrite after a move",
+  "ui.refit_offer_show": "Offer an AI rewrite after a move",
+  "ui.refit_tag": "Rewriting",
+  "ui.refit_running": "Rewriting  Stop",
+  "ui.refit_running_0_1": "Rewriting {0}/{1}  Stop",
+  "ui.refit_already_running": "A branch of this map is being rewritten. Stop it or wait until it is done.",
+  "ui.refit_nothing":
+    "Nothing to rewrite: the cards of this branch have no text yet, are locked against AI, or AI is working on them.",
+  "ui.refit_done_0_1": "Rewritten to fit “{1}”. Cards changed: {0}.",
+  "ui.refit_left_0_1": "Not rewritten: {0} ({1}). Right-click the branch to try again.",
+  "ui.refit_same_0": "The branch already fits “{0}”. Nothing was changed.",
+  "ui.refit_stopped_same": "Stopped. No card was changed.",
+  "ui.refit_stopped_0": "Stopped. Cards rewritten before that: {0}.",
+  "ui.refit_failed": "The branch could not be rewritten. No card was changed; right-click it to try again.",
+  "ui.refit_changes": "See the changes",
+  "ui.refit_changes_title": "What was rewritten",
+  "ui.refit_changes_hint": "Clear a tick to get the old sentence back.",
+  "ui.refit_change_not_set": "Not changed: this card was edited since. Open the card to change it.",
+  "ui.split_action": "Make this branch a map of its own",
+  "ui.split_busy": "AI is working on a card of this branch. Wait until it is done, or stop it.",
+  "ui.split_changed": "The map was changed just now, so nothing was taken off it. Please try again.",
+  "ui.split_done_0_1": "Cards moved to the new map “{1}”: {0}.",
+  "ui.split_lost_0": " Relation lines that could not be kept: {0}. Undo brings them back.",
+  "ui.split_open": "Go to that map",
+  "ui.split_ref_0": "↗ In the map “{0}”",
+  "ui.split_ref_aria_0_1": "{0}, in the map “{1}”",
+  "ui.split_ref_gone": "That map can’t be found. It may have been deleted.",
+  "ui.split_ref": "↗ In its own map",
+  "ui.split_moving_0": "Moving cards: {0}. Please wait."
 } as const;
 
 export type TranslationKey = keyof typeof en;

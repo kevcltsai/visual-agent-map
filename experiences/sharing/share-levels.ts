@@ -58,7 +58,8 @@ export function shareReadings(
     session: () => ({ map, notes: given, path: "" }),
     plain: () => ({ previewNote: (_id: string, note: Note) => note, lacksSummary: () => false }),
     mapCanvas: () => ({ cardEls: new Map<string, HTMLElement>() }),
-    suggested: () => ({ cards: { of: () => [], textWithout: (_id: string, text: string) => text } })
+    suggested: () => ({ cards: { of: () => [], textWithout: (_id: string, text: string) => text } }),
+    refs: () => ({ linked: { titleOf: () => undefined, cardOf: () => undefined } })
   } as unknown as LevelViewHost;
   const cards = new LevelCards(
     host,

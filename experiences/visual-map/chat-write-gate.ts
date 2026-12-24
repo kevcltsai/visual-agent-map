@@ -2,7 +2,7 @@ import { TFile, type App } from "obsidian";
 import type { MapChatAction } from "../../core/steps/map-chat/step";
 import { MAP_CHAT_NEW_PREFIX } from "../../core/steps/map-chat/step";
 import { normalizeVaultPath } from "../../core/map-chat-guard";
-import type { MapDocument, MapNode } from "../../map-model";
+import type { MapNode } from "../../map-model";
 import { AiWriterRefusal } from "../../repository";
 import {
   chatTouchesTab,
@@ -25,11 +25,9 @@ class MapSourceWriteError extends Error {
 }
 
 export interface ChatWriteGateHost {
-  app: App;
-  session: MapSession;
+  app(): App;
+  session(): MapSession;
   writer: ChatActionWriter;
-  map(): MapDocument | null;
-  path(): string;
   cardsOnTab(): ReadonlySet<string>;
   writebackHooks(): { backupNote?: (path: string, content: string) => Promise<{ ok: boolean }> };
 }
@@ -55,13 +53,13 @@ export class ChatWriteGate {
     same: () => boolean,
     run: ChatRun = { refs: new Map(), created: [] }
   ): Promise<ChatOutcome> {
-    if (chatTouchesTab(action, run, this.host.map()?.nodes ?? [])) return skipped("ui.map_chat_skip_plain_tab");
+    if (chatTouchesTab(action, run, this.host.session().map?.nodes ?? [])) return skipped("ui.map_chat_skip_plain_tab");
     // The map's data sources are read-only for the whole action: every note or Map.md write of it checks this guard (noteChange
     // and each map transaction step call session.assertWritable), so an action added later is covered without a check of its own.
     const sources = new Set(
       (baseline.mapSourcePaths ?? []).map(path => (normalizeVaultPath(path) ?? path).toLowerCase())
     );
-    const unguard = this.host.session.addWriteGuard(path => {
+    const unguard = this.host.session().addWriteGuard(path => {
       if (sources.has((normalizeVaultPath(path) ?? path).toLowerCase())) throw new MapSourceWriteError();
     });
     try {
@@ -89,7 +87,7 @@ export class ChatWriteGate {
         ? (run.refs.get(raw.slice(MAP_CHAT_NEW_PREFIX.length)) ?? null)
         : raw;
       if (!id || chain.createdIds.has(id) || run.created.includes(id)) return null;
-      return this.host.map()?.nodes.find(item => item.id === id) ?? null;
+      return this.host.session().map?.nodes.find(item => item.id === id) ?? null;
     };
     const noteOf = (raw: string | undefined | null): void => {
       const node = existing(raw);
@@ -104,11 +102,11 @@ export class ChatWriteGate {
       // Map.md itself: structure, relations, looks and layout live in it (a rename is a card's own note, not Map.md). The cards whose
       // notes these actions also rewrite (frontmatter, derived Parent/Child lines) are backed up too.
       case "add_child":
-        paths.push(this.host.path());
+        paths.push(this.host.session().path);
         noteOf(action.parentId);
         break;
       case "move_topic": {
-        paths.push(this.host.path());
+        paths.push(this.host.session().path);
         noteOf(action.nodeId);
         noteOf(action.newParentId);
         const moved = existing(action.nodeId);
@@ -117,7 +115,7 @@ export class ChatWriteGate {
       }
       case "set_appearance":
       case "set_topic_kind":
-        paths.push(this.host.path());
+        paths.push(this.host.session().path);
         for (const id of action.nodeIds) noteOf(id);
         break;
       case "reorder_topics":
@@ -129,7 +127,7 @@ export class ChatWriteGate {
       case "move_anchor":
       case "set_image_note":
       case "auto_layout":
-        paths.push(this.host.path());
+        paths.push(this.host.session().path);
         break;
       case "edit_md_file":
         paths.push(normalizeVaultPath(action.path) ?? action.path);
@@ -139,11 +137,11 @@ export class ChatWriteGate {
     }
     for (const path of paths) {
       if (chain.backedUp.has(path) || chain.createdFiles.has(path)) continue;
-      const file = this.host.app.vault.getAbstractFileByPath(path);
+      const file = this.host.app().vault.getAbstractFileByPath(path);
       // Nothing there yet (or not a file): there is nothing to copy, and the write's own checks say what is wrong.
       if (!(file instanceof TFile)) continue;
       const backup = this.host.writebackHooks().backupNote;
-      const result = backup ? await backup(path, await this.host.app.vault.read(file)) : { ok: false };
+      const result = backup ? await backup(path, await this.host.app().vault.read(file)) : { ok: false };
       if (!result.ok) return skipped("ui.writeback_backup_failed");
       chain.backedUp.add(path);
     }

@@ -255,12 +255,8 @@ async function rig(options = {}) {
   instance.multiResearch.startMultiResearch = async (request, _retry, web, outcome, _signal, onTopic, _ids, _key, planned) => {
     starts.push({ plan: plain(planned ?? {}), web, request: plain(request), selected: [...instance.selection.state.multiSelected], onTopic, outcome });
   };
-<<<<<<< /tmp/ours.79062
-  Object.assign(instance.chatTurn, { chatConversation: 1, chatResearched: new Map(), chatTurnReferences: [] });
-=======
   instance.chatTurns.records = { session: { writer: null, last: null }, markResearchRecorded() {} };
   Object.assign(instance.chatTurns.state, { chatConversation: 1, chatResearched: new Map(), chatTurnReferences: [] });
->>>>>>> /tmp/theirs.79062
   globalThis.__notices = notices;
   return { instance, chat, starts, nodes };
 }
@@ -359,7 +355,7 @@ test('chat research: a batch that never started leaves no batch and records not_
   const b = await chatRig();
   await b.run();
   const before = b.writes.length;
-  b.instance.chatTurn.chatConversation++;
+  b.instance.chatTurns.state.chatConversation++;
   b.starts[0].onTopic({ id: 'n1', title: 'Topic 1', status: 'succeeded' });
   b.starts[0].outcome({ kind: 'settled', succeeded: 1, failed: 0, stopped: 0, topics: [] });
   assert.equal(b.writes.length, before);
@@ -754,7 +750,7 @@ test('answer: a look-up again that found a source says so, the answer unchanged'
 });
 test('answer: nothing is told in another conversation', async () => {
   const { instance, message, start } = await answered();
-  instance.plugin.repo.readNote = async () => { instance.chatTurn.chatConversation = 2; return { title: 'T', summary: 'Late.', status: 'completed' }; };
+  instance.plugin.repo.readNote = async () => { instance.chatTurns.state.chatConversation = 2; return { title: 'T', summary: 'Late.', status: 'completed' }; };
   await settle(start, [done(1)]);
   assert.equal(message.batch.answers, undefined);
 });

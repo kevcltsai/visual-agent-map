@@ -92,6 +92,8 @@ interface AiNoteJob {
   /** The caller's own checks inside the write: of the text being replaced, and of the finished file text (null: refused). */
   allows?(current?: string): boolean;
   finalize?: (content: string) => string | null;
+  /** Backs the card's file up before anything else is done; false: nothing is written. */
+  backup?(): Promise<boolean>;
   /** The caller is in the mutation queue already. */
   inQueue?: true;
   /** The note before and after, for the undo step. Before is the note as it was at the write, not as the run read it. */
@@ -171,6 +173,7 @@ export class AiNoteWriter {
   }
 
   private async queued(job: AiNoteJob, make: Make, expected?: string): Promise<AiWriteAnswer> {
+    if (job.backup && !(await job.backup())) return { answer: "backup_failed" };
     if (job.inQueue) return this.writeNow(job, make, expected);
     let answer: AiWriteAnswer = { answer: "stopped" };
     await this.host.mutate()(async () => {
@@ -296,5 +299,115 @@ async function composeRewrite(
     return composed;
   } catch {
     return failed;
+  }
+}
+
+/** The part of the repository a change of a note's own text goes through. */
+export interface NoteTextStore {
+  hasNote(path: string): boolean;
+  updateNoteRawGuarded(
+    path: string,
+    transform: (content: string) => string,
+    options?: { expectedContent?: string; authorize?: () => boolean }
+  ): Promise<"written" | "discarded">;
+}
+export interface NoteTextWriterHost {
+  repository(): NoteTextStore;
+  /** The whole text of the note file as it is on disk now. */
+  readRaw(path: string): Promise<string>;
+  /** Copies `content` to the backup folder. */
+  backupNote(path: string, content: string): Promise<{ ok: boolean }>;
+  /** The AI lock as the file text has it. */
+  isLocked(raw: string): boolean;
+}
+
+/** One change of a note's own text: a part of it that has no field of its own (the texts of a tab). */
+export interface NoteTextChange {
+  path: string;
+  /** What the undo step calls the card. */
+  name: string;
+  /** The user's own change: neither a stop nor the card's lock against the AI holds it back. */
+  byUser?: true;
+  /** What it is for is gone: nothing more is written. */
+  stopped?(): boolean;
+  /** The new file text; the same text: nothing to write. Asked again when the file changed meanwhile. */
+  build(raw: string): string;
+  /** This text of the note is replaced or removed, so the file is backed up first. */
+  replaces(raw: string): boolean;
+  /**
+   * The undo of a note that was written again since by something else: `now` with only this change's part put back from `from` to
+   * `to`, or null when that part is no longer the one written (the user's words stay).
+   */
+  putBack(now: string, from: string, to: string): string | null;
+}
+export type NoteTextAnswer =
+  | { answer: "written"; undo: { name: string; undo: () => Promise<void>; redo: () => Promise<void> } }
+  | { answer: "unchanged" | Exclude<AiWriteRefusal, "refused"> };
+
+/** How often a change is built again on a file that keeps changing under it. */
+const TEXT_ATTEMPTS = 3;
+
+/** Changes a part of a note's file text, in the same order as {@link AiNoteWriter}: read, check, back up, write guarded, undo. */
+export class NoteTextWriter {
+  constructor(private readonly host: NoteTextWriterHost) {}
+
+  /** Backs the note up as it is now; false (never a throw): it was not, and its text may not be replaced. */
+  async backup(path: string): Promise<boolean> {
+    try {
+      return await this.copied(path, await this.host.readRaw(path));
+    } catch {
+      return false;
+    }
+  }
+
+  async change(job: NoteTextChange): Promise<NoteTextAnswer> {
+    const { path } = job;
+    const repo = this.host.repository();
+    const stopped = (): boolean => !job.byUser && !!job.stopped?.();
+    for (let attempt = 0; attempt < TEXT_ATTEMPTS; attempt++) {
+      if (!repo.hasNote(path)) return { answer: "gone" };
+      const raw = await this.host.readRaw(path);
+      const refused = aiWriteRefusal({ owned: !stopped(), aiLocked: !job.byUser && this.host.isLocked(raw) });
+      if (refused) return { answer: refused };
+      const next = job.build(raw);
+      if (next === raw) return { answer: "unchanged" };
+      if (job.replaces(raw) && !(await this.copied(path, raw))) return { answer: "backup_failed" };
+      if (!repo.hasNote(path)) return { answer: "gone" };
+      const outcome = await repo.updateNoteRawGuarded(path, () => next, {
+        expectedContent: raw,
+        authorize: () => !stopped()
+      });
+      if (outcome === "written")
+        return {
+          answer: "written",
+          undo: {
+            name: job.name,
+            undo: () => this.restore(path, now => (now === next ? raw : job.putBack(now, next, raw))),
+            redo: () => this.restore(path, now => (now === raw ? next : job.putBack(now, raw, next)))
+          }
+        };
+    }
+    return { answer: "edited" };
+  }
+
+  /** The user's own way back over the note as it is at the write; throws, and leaves the note alone, when `back` has none (null). */
+  async restore(path: string, back: (now: string) => string | null): Promise<void> {
+    const repo = this.host.repository();
+    if (!repo.hasNote(path)) throw new Error(path);
+    let done = false;
+    await repo.updateNoteRawGuarded(path, now => {
+      const text = back(now);
+      done = text !== null;
+      return text ?? now;
+    });
+    if (!done) throw new Error(path);
+  }
+
+  private async copied(path: string, raw: string): Promise<boolean> {
+    try {
+      return (await this.host.backupNote(path, raw)).ok;
+    } catch {
+      return false;
+    }
   }
 }

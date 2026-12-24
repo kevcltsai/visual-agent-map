@@ -428,8 +428,8 @@ export class ResearchLevels {
         );
         const text = reply.get(id);
         const changes: SummaryChange[] = [];
-        if (!text?.summary || !(await this.backup(path)))
-          return void new Notice(t("ui.summary_rewrite_failed_0", saved.title));
+        const failed = (): void => void new Notice(t("ui.summary_rewrite_failed_0", saved.title));
+        if (!text?.summary) return failed();
         const wrote = await this.plugin.topicRuns.writeOutline({
           path,
           saved,
@@ -440,8 +440,10 @@ export class ResearchLevels {
           map,
           origin: this.host.owner(),
           signal,
+          backup: () => this.host.noteRecord().texts.backup(path),
           onWritten: change => changes.push({ id, ...change })
         });
+        if (wrote === "backup_failed") return failed();
         await this.host.treeAlignment().followSummaries(map, changes);
         if (changes.length && live()) {
           const label = t("ui.card_menu_rewrite_summary");
@@ -779,7 +781,6 @@ export class ResearchLevels {
       const saved = read.get(id)!;
       const path = pathOf.get(id)!;
       const rule = summaryRule(saved);
-      if (rule === "backup" && !(await this.backup(path))) return fail(id);
       const wrote = await runs.writeOutline({
         path,
         saved,
@@ -797,8 +798,10 @@ export class ResearchLevels {
         map,
         origin: this.host.owner(),
         signal,
+        ...(rule === "backup" ? { backup: () => this.host.noteRecord().texts.backup(path) } : {}),
         onWritten: change => written(path, saved.title, { id, ...change })
       });
+      if (wrote === "backup_failed") return fail(id);
       if (wrote !== "written") {
         // A stop during the write is not a change of the card: it is one of those not written yet.
         if (!signal.aborted) result.skipped.push("changed");
@@ -897,13 +900,5 @@ export class ResearchLevels {
       state.queued.add(id);
     }
     return result;
-  }
-  private async backup(path: string): Promise<boolean> {
-    try {
-      const record = this.host.noteRecord();
-      return (await record.bookBackupNote(path, await record.writebackHooks().readRaw!(path))).ok;
-    } catch {
-      return false;
-    }
   }
 }

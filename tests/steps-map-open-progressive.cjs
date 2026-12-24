@@ -349,7 +349,7 @@ test('d: while reading, the edit switches are off and edit keys, menus, details 
   view.onCanvasContextMenu({ target: { closest: sel => (sel === '.vam-node' ? card : null) }, preventDefault() {}, clientX: 1, clientY: 1 });
   let draftRead = false;
   view.chat = { isBusy: false, refreshPlan() {}, get draft() { draftRead = true; return 'hello'; } };
-  await view.chatControl.sendMapChat();
+  await view.chatTurns.control.sendMapChat();
   assert.equal(draftRead, false, 'the chat message is not even read');
   assert.equal(view.mapFind.searchKey({ isComposing: false, defaultPrevented: false }), false, 'Mod+F is swallowed');
   assert.equal(view.mapFind.mapSearch, null);
@@ -778,7 +778,7 @@ test('AI highlight: old callbacks cannot clear a newer highlight or its timer', 
     plugin: {}
   });
   view.selectionState.applySelectionChange = () => { fades++; };
-  view.chatTurn.aiTargets = ['a'];
+  view.chatTurns.state.aiTargets = ['a'];
   const arm = () => view.chatHighlight.armHighlightFade(Date.now() - 6000);
   arm();
   const old = clock.timers[0].fn;
@@ -789,13 +789,13 @@ test('AI highlight: old callbacks cannot clear a newer highlight or its timer', 
   assert.equal(fades, 0);
   const late = clock.timers[0].fn;
   view.chatHighlight.clearChatHighlight();
-  assert.equal(view.chatTurn.aiTargets, null);
+  assert.equal(view.chatTurns.state.aiTargets, null);
   assert.equal(view.chatHighlight.highlightFadeTimer, null);
   assert.equal(clock.timers.length, 0);
-  view.map = { id: 'b' }; view.chatTurn.aiTargets = ['b'];
+  view.map = { id: 'b' }; view.chatTurns.state.aiTargets = ['b'];
   late();
   assert.equal(fades, 0);
-  assert.deepEqual(view.chatTurn.aiTargets, ['b']);
+  assert.deepEqual(view.chatTurns.state.aiTargets, ['b']);
   arm();
   const due = clock.timers.shift();
   due.fn();

@@ -267,7 +267,7 @@ test('a folder rename while a chat batch holds the views is read back correctly 
   const a = await h.map('Alpha', 3);
   const view = await h.open(a);
   const folder = folderOf(a), moved = `${folder} renamed`;
-  view.chatBatch.hold();
+  view.chatTurns.batch.hold();
   h.reset();
   await h.app.fileManager.renameFile(h.files.get(folder), moved);
   await settle(h.plugin);
@@ -277,7 +277,7 @@ test('a folder rename while a chat batch holds the views is read back correctly 
   // A card changed outside meanwhile: the read-back on release must see it.
   const card = view.map.nodes[0];
   await h.repo.updateNote(card.path, { summary: 'changed during the hold' });
-  await view.chatBatch.release();
+  await view.chatTurns.batch.release();
   await settle(h.plugin);
   assert.ok(h.counts.hydrates >= 1, 'released: the map is read back');
   assert.equal(view.notes.size, 3);

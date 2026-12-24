@@ -22,38 +22,41 @@ const PREWARM_EVERY_MS = 60_000;
 
 /** What driving the map chat's turns needs from the map view. */
 export interface ChatControlHost {
-  plugin(): VisualAgentMapPlugin;
-  chat(): MapChatPanel | null;
-  chatPicture(): ChatPicture;
+  plugin(): Pick<
+    VisualAgentMapPlugin,
+    "aiCalls" | "confirmAiUsage" | "currentModelChoice" | "knowledgeIndex" | "settings" | "usageNoticePending"
+  >;
+  chat(): Pick<MapChatPanel, "refreshAutoApply" | "settleImages"> | null;
+  chatPicture(): Pick<ChatPicture, "chatImageNotice">;
   chatTurn(): ChatTurnState;
-  chatLog(): ChatRecords;
-  chatImageFinder(): ChatImageFinder;
+  chatLog(): Pick<ChatRecords, "session" | "newFile">;
+  chatImageFinder(): Pick<ChatImageFinder, "stopAll">;
   chatChainRunner(): MapChatChainRunner;
   mapChatConversation(): MapChatConversation;
-  planPreview(): PlanPreview;
-  selection(): TopicSelection;
-  cardContext(): CardTaskContext;
+  planPreview(): Pick<PlanPreview, "clear">;
+  selection(): Pick<TopicSelection, "state">;
+  cardContext(): Pick<CardTaskContext, "usageMapField">;
 }
 
 /** The map chat's turns: send, a new conversation, the abort, and the few things the window asks about them. */
 export class ChatControl {
   constructor(private readonly host: ChatControlHost) {}
-  private get plugin(): VisualAgentMapPlugin {
+  private get plugin(): ReturnType<ChatControlHost["plugin"]> {
     return this.host.plugin();
   }
-  private get chat(): MapChatPanel | null {
+  private get chat(): ReturnType<ChatControlHost["chat"]> {
     return this.host.chat();
   }
-  private get chatPicture(): ChatPicture {
+  private get chatPicture(): ReturnType<ChatControlHost["chatPicture"]> {
     return this.host.chatPicture();
   }
   private get chatTurn(): ChatTurnState {
     return this.host.chatTurn();
   }
-  private get chatLog(): ChatRecords {
+  private get chatLog(): ReturnType<ChatControlHost["chatLog"]> {
     return this.host.chatLog();
   }
-  private get chatImageFinder(): ChatImageFinder {
+  private get chatImageFinder(): ReturnType<ChatControlHost["chatImageFinder"]> {
     return this.host.chatImageFinder();
   }
   private get chatChainRunner(): MapChatChainRunner {
@@ -62,13 +65,13 @@ export class ChatControl {
   private get mapChatConversation(): MapChatConversation {
     return this.host.mapChatConversation();
   }
-  private get planPreview(): PlanPreview {
+  private get planPreview(): ReturnType<ChatControlHost["planPreview"]> {
     return this.host.planPreview();
   }
-  private get selection(): TopicSelection {
+  private get selection(): ReturnType<ChatControlHost["selection"]> {
     return this.host.selection();
   }
-  private get cardContext(): CardTaskContext {
+  private get cardContext(): ReturnType<ChatControlHost["cardContext"]> {
     return this.host.cardContext();
   }
   /** The map chat's "Complete it": one call on the chat's current model; declining the usage notice closes it quietly (null). */

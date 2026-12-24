@@ -1179,7 +1179,7 @@ integrationTest('topic chat ask: the request carries only the subtree, no mapNee
   const lines = await topicLines(h, 'a');
   assert.deepEqual([lines[0].kind, lines[1].status, lines[1].text], ['ask', 'done', 'The **body** sleeps.']);
   // The side panel keeps nothing of it.
-  assert.equal(h.view.chatTurn.chatLastRecord ?? null, null);
+  assert.equal(h.view.chatTurns.state.chatLastRecord ?? null, null);
   const { restoreTopicChat } = load('core/topic-chat-records.ts');
   const turns = restoreTopicChat(lines);
   assert.equal(turns[0].kind, 'ask'); assert.equal(turns[0].result.text, 'The **body** sleeps.');
@@ -1866,7 +1866,7 @@ integrationTest('topic chat steer: an addition the reply took in is shown, writt
     if (h.requests.length === 1) { onSteer(async text => { sent.push(text); await slow.promise; }); await gate.promise; return answer([{ kind: 'add_child', parentId: h.ids.a, title: 'Light', summary: 'S' }], 'ok'); }
     return answer([], 'second');
   } };
-  h.view.chatReplyLoop.applyMapChatActions = async result => { message = result.message; return []; };
+  h.view.chatTurns.replyLoop.applyMapChatActions = async result => { message = result.message; return []; };
   await host.submit('ask', 'q'); await waitFor(() => h.requests.length === 1);
   host.steer('s1'); await tick(); assert.deepEqual(sent, ['s1']);
   assert.deepEqual(plain(entry.session.turns[0].steers), [{ text: 's1', state: 'live' }]);
@@ -2018,7 +2018,7 @@ integrationTest('topic chat steer: a retried attempt (a new handler through the 
     }
     return answer([], 'second');
   } };
-  h.view.chatReplyLoop.applyMapChatActions = async result => { applied++; message = result.message; return []; };
+  h.view.chatTurns.replyLoop.applyMapChatActions = async result => { applied++; message = result.message; return []; };
   await host.submit('ask', 'q'); await waitFor(() => h.requests.length === 1);
   host.steer('s1'); host.steer('s2'); await tick(); await tick();
   assert.deepEqual(a1, ['s1', 's2']);
@@ -2628,7 +2628,7 @@ async function cardAiHarness() {
   h.settled = () => waitFor(() => !chat.isBusy && h.plugin.running.size === 0 && h.plugin.activeTasks.size === 0 && h.ai.work && !h.ai.work.entry.session.running);
   h.last = () => chat.messages.at(-1);
   h.choices = () => findAll(chat.el, i => hasClass(i, 'vam-map-chat-choice'));
-  h.free = 0; h.view.chatControl.sendNewMapChat = () => { h.free++; };
+  h.free = 0; h.view.chatTurns.control.sendNewMapChat = () => { h.free++; };
   return h;
 }
 

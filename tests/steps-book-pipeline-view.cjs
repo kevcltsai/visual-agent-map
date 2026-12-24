@@ -501,9 +501,9 @@ test('T3 card button: gate 2 and done book cards carry "重寫這一篇" in the 
   withProgress({ busyCards: [h.ids.b] });
   assert.equal(rerunButtons(h.paint())[2].attrs.title, '這一張正在重跑');
   withProgress({});
-  h.view.chatChainRunner = { current: {} };
+  h.view.chatTurns.chain = { current: {} };
   assert.equal(rerunButtons(h.paint())[0].attrs.title, '對話進行中，等它結束後再重跑');
-  h.view.chatChainRunner = null;
+  h.view.chatTurns.chain = { current: null };
   for (const phase of ['gate1', 'writing', 'planning']) { withProgress({ phase }); assert.equal(rerunButtons(h.paint()).length, 0, phase); }
   const plain = await harness({ book: false, stages: { a: 'checked' } });
   assert.equal(rerunButtons(plain.paint()).length, 0);
@@ -1193,7 +1193,7 @@ test('start card: a map the entry would refuse is refused before the card opens 
   const writes = [];
   h.plugin.repo.writeBookSettings = async (path, patch) => { writes.push([path, patch]); };
   const modal = await openCard(h);
-  h.view.chatChainRunner = { current: {} };
+  h.view.chatTurns.chain = { current: {} };
   dom.findAll(modal.modalEl, i => i.tag === 'textarea').find(f => f.attrs['aria-label'] === '讀者').value = 'kids';
   cardButton(modal, '開始').click();
   await dom.tick(); await dom.tick();

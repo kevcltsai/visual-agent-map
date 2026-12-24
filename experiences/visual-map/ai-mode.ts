@@ -53,9 +53,12 @@ export function aiModeOptions(
   };
 }
 
-/** 快速研究 pressed by the user: its brief notes get the chart step too. */
-export function briefOptions(options: AiModeOptions): AiModeOptions {
-  return { ...options, switches: { ...options.switches, briefCharts: true } };
+/** 快速研究 pressed by the user: its brief notes get the chart step too and, with `findImages`, pictures of the pages its search found. */
+export function briefOptions(options: AiModeOptions, findImages: boolean): AiModeOptions {
+  return {
+    ...options,
+    switches: { ...options.switches, briefCharts: true, ...(findImages ? { briefPictures: true } : {}) }
+  };
 }
 
 /** The settings the research switches are stored in. */
@@ -96,8 +99,13 @@ export function researchContext(
   };
 }
 
-/** What each depth of a research gives, as every place that offers both says it; `web`: the 上網研究 setting. */
-export const researchDepthHints = (web: boolean): { quick: string; full: string } => ({
-  quick: t(web ? "ui.research_hint_quick" : "ui.research_hint_quick_offline"),
+/** What each depth of a research gives, as every place that offers both says it; `webResearch`: 上網研究, `mapChatFindImages`: 研究時找圖. */
+export const researchDepthHints = ({
+  webResearch: web = true,
+  mapChatFindImages: images
+}: Partial<Pick<ResearchSettings, "webResearch" | "mapChatFindImages">>): { quick: string; full: string } => ({
+  quick: t(
+    web ? (images ? "ui.research_hint_quick_pictures" : "ui.research_hint_quick") : "ui.research_hint_quick_offline"
+  ),
   full: t(web ? "ui.research_hint_full" : "ui.research_hint_full_offline")
 });

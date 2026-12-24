@@ -1,3 +1,4 @@
+import { Notice } from "obsidian";
 import { defaultOutputLanguage, existingNoteLanguage } from "../../core/content-language";
 import { chatSynthesisOptions } from "./topic-integration";
 import { resolveMapTextLanguage, synthesisDefaultName } from "./map-text-language";
@@ -109,6 +110,7 @@ export class ChatCombine {
     const runOnce = this.host.runAvailability().chatChoice();
     // The same sources as a research this turn starts: the map's own plus what this turn attached (taken now, before any wait).
     const turnGroups = this.chatTurn.chatTurnReferences;
+    const onAnswer = this.tellAnswer();
     if (nodes.length === 1) {
       const node = nodes[0];
       if (!this.cardContext.basisNodes(node.id).length) return skipped("ui.map_chat_skip_no_children");
@@ -125,7 +127,7 @@ export class ChatCombine {
         referenceGroups: [...(await this.cardContext.readMapSourceGroups(new AbortController().signal)), ...turnGroups]
       });
       return this.chatExpander.launchChatTask(runOnce.model, (failed, accepted) =>
-        this.host.startSynthesis(node, { ...options, runOnce }, message, failed, accepted)
+        this.host.startSynthesis(node, { ...options, runOnce, onAnswer }, message, failed, accepted)
       );
     }
     const synthesisState = this.plugin.topicRuns.synthesis.syntheses(this.host.owner());
@@ -141,8 +143,31 @@ export class ChatCombine {
     // The run lives on the selection bar, so the sources are the selection while it runs.
     this.chatHighlight.chatSelect(nodes.map(node => node.id));
     return this.chatExpander.launchChatTask(runOnce.model, (failed, accepted) =>
-      this.selectionSynthesis.startSelectionSynthesis(nodes, { ...options, runOnce }, message, failed, accepted)
+      this.selectionSynthesis.startSelectionSynthesis(
+        nodes,
+        { ...options, runOnce, onAnswer },
+        message,
+        failed,
+        accepted
+      )
     );
+  }
+  /**
+   * Tells what a check among the user's words came to. The integration ends after the reply that started it: the answer goes under that
+   * reply while it is still the last one, else into a notice.
+   */
+  private tellAnswer(): (text: string) => void {
+    const chat = this.chat;
+    const turns = chat?.transcript().length ?? 0;
+    const record = this.chatTurn.chatLastRecord;
+    return text => {
+      if (!chat || this.chat !== chat || this.closed || chat.transcript().length !== turns) {
+        new Notice(text);
+        return;
+      }
+      chat.appendLines([{ status: "done", text, loud: true }]);
+      record?.relines();
+    };
   }
   /** The chat's "integrate" action: one card's children, or several cards, into one. */
   async synthesize(

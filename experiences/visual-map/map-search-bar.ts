@@ -8,6 +8,8 @@ export interface MapSearchResult {
   matches: string[];
   /** Matches found only in the summary or Detail, not the title. */
   bodyOnly: ReadonlySet<string>;
+  /** How many of them, at the start, have the query as their whole title. */
+  exact: number;
 }
 
 /**
@@ -31,7 +33,7 @@ export function searchMap(
 
 /** The match to jump to from `currentId`, cycling. Null when nothing matches. */
 export function stepSearch(result: MapSearchResult, currentId: string | null, delta: 1 | -1): MapMatchStep | null {
-  return nextMatch(result.order, result.matches, currentId, delta);
+  return nextMatch(result.order, result.matches, currentId, delta, result.exact);
 }
 
 export interface MapSearchBarOptions {

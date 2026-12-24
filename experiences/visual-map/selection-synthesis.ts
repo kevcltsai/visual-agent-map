@@ -200,6 +200,8 @@ export class SelectionSynthesisRun {
           detailTemplate: integrationStyle.template,
           ...integrationStyle.contextFields,
           addCharts: true,
+          // From the chat, in the user's own words: they may ask to check the cards.
+          ...(runOptions.onAnswer ? { extraRequest: true as const } : {}),
           notePreview: true
         };
         return draftContext;
@@ -219,6 +221,7 @@ export class SelectionSynthesisRun {
       closed: () => this.closed,
       undoMark: () => this.history.undoEntry,
       write: (result, task, model) => {
+        if (result.checkAnswer) task.options.onAnswer?.(result.checkAnswer);
         const language = task.options.outputLanguage ?? this.plugin.settings.language;
         return this.host.saveIntegratedNode(
           task.title,

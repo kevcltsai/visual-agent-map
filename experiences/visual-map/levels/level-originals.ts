@@ -1,7 +1,17 @@
 // What of the map's own drawing steps back while 逐層看 shows a tree: it stays in place and measured, only unseen. Everything that
 // belongs to no such tree (a book tree, a picture, loose text) stays as it is.
-import type { BoundaryItem, CanvasItem, SummaryItem } from "../canvas-items";
-import type { MapCanvas } from "../map-canvas";
+import type { MapNode } from "../../../map-model";
+import {
+  isAnnotatedImage,
+  type AnnotatedImageItem,
+  type BoundaryItem,
+  type CanvasItem,
+  type ImageItem,
+  type SummaryItem,
+  type TextItem
+} from "../canvas-items";
+import type { LevelCanvas } from "./level-host";
+import type { LevelBox } from "./whole-layout";
 
 const HIDDEN = "is-in-levels";
 /** The knowledge references drawn beside their cards (knowledge-ref-layer.ts). */
@@ -10,11 +20,11 @@ export interface RefCards {
   refConnectorEls: ReadonlyMap<string, SVGElement>;
 }
 
-export function hideOriginalCards(canvas: MapCanvas, holds: (id: string) => boolean): void {
+export function hideOriginalCards(canvas: LevelCanvas, holds: (id: string) => boolean): void {
   for (const [id, card] of canvas.cardEls) card.toggleClass(HIDDEN, holds(id));
 }
 export function hideOriginals(
-  canvas: MapCanvas,
+  canvas: LevelCanvas,
   items: readonly CanvasItem[],
   holds: (id: string) => boolean,
   lines: { spineEls: ReadonlyMap<string, SVGElement>; refs: RefCards }
@@ -44,4 +54,52 @@ export function hideOriginals(
   }
   for (const line of Array.from(edgesEl.children))
     (line as SVGElement).classList.toggle(HIDDEN, line.tagName !== "defs" && !kept.has(line));
+}
+/** Where the cards this view does not show, the pictures and the loose text stand. */
+export function standsBeside(
+  { cardEls, textEls }: LevelCanvas,
+  nodes: readonly MapNode[],
+  items: readonly CanvasItem[]
+): LevelBox[] {
+  const boxes = nodes.flatMap(({ id, x, y }) => {
+    const el = cardEls.get(id);
+    return el ? [{ x, y, w: el.offsetWidth, h: el.offsetHeight }] : [];
+  });
+  for (const item of items) {
+    if (item.kind === "image" || isAnnotatedImage(item)) {
+      const { x, y, w, h } = item as ImageItem | AnnotatedImageItem;
+      boxes.push({ x, y, w, h });
+    }
+    const el = item.kind === "text" ? textEls.get((item as TextItem).id) : undefined;
+    if (!el?.hasClass("is-free")) continue;
+    const { x, y } = item as TextItem;
+    boxes.push({ x, y, w: el.offsetWidth, h: el.offsetHeight });
+  }
+  return boxes;
+}
+
+/** What is watched on the map's own cards while 逐層看 stands in front of them. */
+export const WATCHED: MutationObserverInit = {
+  subtree: true,
+  childList: true,
+  characterData: true,
+  attributes: true,
+  attributeFilter: [
+    "data-topic-style-bold",
+    "data-topic-style-border",
+    "data-topic-style-size",
+    "data-depth",
+    "data-trust",
+    "data-topic-color",
+    "data-status",
+    "data-change-why"
+  ]
+};
+/** Something changed on the map's own cards, not only in what 逐層看 or a waiting plan draws. */
+export function touchesCards(records: readonly MutationRecord[], stage: HTMLElement): boolean {
+  const ours = ".vam-level-layer, .vam-level-switch, .vam-plain-tabs, .vam-edges, .vam-tree-zones, .vam-plan-ghosts";
+  return records.some(({ target }) => {
+    const el = target.nodeType === 1 ? (target as Element) : target.parentElement;
+    return target !== stage && !el?.closest(ours);
+  });
 }

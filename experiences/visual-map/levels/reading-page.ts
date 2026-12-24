@@ -1,14 +1,8 @@
-// The reading screen of 逐層看: the path, the title, one conclusion, and the cards below or the text. It knows which card is read and
+// The reading screen of 逐層看 as it was until 2026-12-24 (「閱讀的樣子」 in the settings goes back to it): the path, the title, one conclusion, and the cards below or the text. It knows which card is read and
 // how much room it has, never which layout the map has or what the menu beside it looks like.
-import { t } from "../../../i18n";
-import { paintCardTrust } from "../card-trust";
-import {
-  drawSuggestionFoot,
-  drawSuggestionRows,
-  suggestionButton,
-  type SuggestionActions
-} from "../suggested-cards/suggestion-rows";
-import { isPlanned } from "./planned-cards";
+import { t } from "./level-words";
+import { showTrust } from "../trust-frame";
+import { countBelow, isPlanned } from "./planned-cards";
 import { drawTag, paintCardMarks, type LevelCard } from "./level-face";
 
 export interface ReadingPage {
@@ -17,6 +11,8 @@ export interface ReadingPage {
   path: readonly LevelCard[];
   kids: readonly LevelCard[];
   show: LevelShow;
+  /** What showed before a list was opened. */
+  beside: LevelShow;
   /** The AI's suggested cards that are still open, by title. */
   suggested: readonly string[];
   /** The card can be looked up in the user's other maps. */
@@ -27,10 +23,8 @@ export interface ReadingPage {
 /** What is shown under the title: the cards below, the text, 「建議卡片」 or 「相關卡片」. */
 export type LevelShow = "kids" | "text" | "suggested" | "related";
 export interface ReadingActions {
-  /** Adds or dismisses suggested cards of the open card. */
-  suggested: SuggestionActions;
-  /** The suggested cards of the whole map. */
-  allSuggested(): void;
+  /** The suggested cards of the open card, to add or dismiss. */
+  suggestedList(into: HTMLElement, titles: readonly string[]): void;
   open(id: string): void;
   /** A press on a card below: opens it, or ticks it while cards are being picked. */
   press(event: MouseEvent | KeyboardEvent, id: string): void;
@@ -86,14 +80,18 @@ export function drawReadingPage(parent: HTMLElement, page: ReadingPage, actions:
     root.createDiv({ cls: "vam-read-why", text: why, attr: { title: card.why } });
   }
   if (page.show === "related") actions.relatedList(root, card.id);
-  else if (page.show === "suggested") drawSuggested(root, page.suggested, actions);
+  else if (page.show === "suggested") actions.suggestedList(root, page.suggested);
   else if (kids.length && page.show === "kids") drawKids(root, kids, actions);
   else drawText(root, card, actions);
   return root;
 }
 
 /** Why the last run failed, and the way to run it again. */
-function drawFailure(root: HTMLElement, { id, failed, status }: LevelCard, actions: ReadingActions): void {
+export function drawFailure(
+  root: HTMLElement,
+  { id, failed, status }: LevelCard,
+  actions: Pick<ReadingActions, "again">
+): void {
   const row = root.createDiv("vam-read-failed");
   row.createSpan({ text: failed });
   if (status !== "error") return;
@@ -141,16 +139,6 @@ function drawTabs(root: HTMLElement, page: ReadingPage, actions: ReadingActions)
   }
 }
 
-function drawSuggested(root: HTMLElement, titles: readonly string[], actions: ReadingActions): void {
-  const list = root.createDiv("vam-suggest-list");
-  list.dataset.scroll = "suggested";
-  drawSuggestionRows(list, titles, true, actions.suggested);
-  const foot = root.createDiv("vam-suggest-foot");
-  drawSuggestionFoot(foot, titles, actions.suggested);
-  suggestionButton(foot, "", t("ui.suggested_cards_whole_map"), false, () => actions.allSuggested());
-  foot.lastElementChild?.classList.add("is-whole-map");
-}
-
 function drawKids(root: HTMLElement, kids: readonly LevelCard[], actions: ReadingActions): void {
   const list = root.createDiv("vam-read-list");
   list.dataset.scroll = "kids";
@@ -164,7 +152,7 @@ function drawKids(root: HTMLElement, kids: readonly LevelCard[], actions: Readin
     const title = left.createEl("h3", { text: kid.title, attr: { dir: "auto" } });
     if (kid.kind) title.createSpan({ cls: "vam-read-kind", text: kid.kind });
     drawTag(title, kid);
-    const below = kid.below.filter(({ id }) => kid.planned || !isPlanned(id)).length;
+    const below = countBelow(kid);
     if (below) title.createEl("small", { text: t("ui.level_below_0", below) });
     actions.marks(left, kid.id);
     if (kid.line) left.createEl("p", { text: kid.line, attr: { dir: "auto" } });
@@ -198,7 +186,7 @@ function drawKids(root: HTMLElement, kids: readonly LevelCard[], actions: Readin
 function drawText(root: HTMLElement, card: LevelCard, actions: ReadingActions): void {
   const paper = root.createDiv("vam-read-paper");
   paper.dataset.scroll = "text";
-  paintCardTrust(paper, card.note);
+  showTrust(paper, card.trust);
   const inside = paper.createDiv("vam-read-paper-in vam-hover-markdown");
   if (card.points) actions.markdown(card.points, inside.createDiv("vam-read-points"), card.id);
   if (card.body) actions.markdown(card.body, inside.createDiv("vam-read-body"), card.id);

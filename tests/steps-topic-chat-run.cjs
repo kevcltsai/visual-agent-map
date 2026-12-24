@@ -221,6 +221,21 @@ test('10 out-of-scope action: not applied, sentence gets the out_of_scope line',
   assert.equal(lines(r)[0].status, 'done');
 });
 
+test('10b a doubted new card is named with its next step; a failed or refused one is not', async () => {
+  const unsure = { title: 'T', reason: 'the year may be wrong' };
+  const said = async (options, actions = [addChild]) => {
+    const r = rig({ chat: async () => ({ ...reply(actions), unsure }), ...options });
+    await r.ask();
+    return lastTurn(r).text;
+  };
+  assert.equal(await said({}), 'R\n\nI am not sure about “T”: the year may be wrong. To check it, press “Quick research” on that card.');
+  const off = request();
+  off.context.webOff = true;
+  assert.match(await said({ build: async () => off }), /turn on “Web research”/);
+  assert.doesNotMatch(await said({ apply: async () => [{ status: 'failed', text: 'no' }] }), /not sure/);
+  assert.doesNotMatch(await said({}, [addOut]), /not sure/);
+});
+
 test('11 reply needs a plan: not applied, too_big / notice / done / plan; endSteers does not follow up', async () => {
   const r = rig({ chat: async () => reply([del]) });
   r.entry.readsSources = true;

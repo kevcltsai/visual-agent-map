@@ -331,9 +331,12 @@ export class NoteStyleManageModal extends Modal {
 
   /**
    * Obsidian's Modal constructor binds Escape to `onEscapeKey` (Obsidian 1.15.0; not in obsidian.d.ts), and the scope runs
-   * that first. With a "..." menu open the key closes only the menu; otherwise it closes the window.
+   * that first. With a "..." menu open the key closes only the menu; otherwise it closes the window. Claimed, as Obsidian's own does:
+   * unclaimed, the same key would make the note in the sidebar active.
    */
-  onEscapeKey(): void {
+  onEscapeKey(event: KeyboardEvent): void {
+    if (event.defaultPrevented) return;
+    event.preventDefault();
     if (this.menu) this.menu.close(true);
     else this.close();
   }

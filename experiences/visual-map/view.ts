@@ -247,8 +247,6 @@ export type MapCommandAction =
   | "zoom-reset"
   | "search"
   | "shortcuts";
-/** How long a map open reads before the cards are drawn ahead of their notes. */
-const NOTE_LOAD_FRAME_DELAY_MS = 150;
 
 export class VisualAgentMapView extends ItemView {
   private sessionState?: MapSession;
@@ -1293,11 +1291,10 @@ export class VisualAgentMapView extends ItemView {
         if (this.plugin.detailsShown() && !this.noteLoading.notesLoading()) this.openDetails(node, "follow");
       },
       reading: on => this.layoutControls.legend.setReading(on),
-      ...readingPort(this, this.mapCanvas, this.selection, this.selectionState),
+      ...readingPort(this, this.mapCanvas, this.selection, this.selectionState, this.plugin),
       relatedJumps: () => this.relatedJumps,
       suggested: () => this.suggested,
       cardToolbar: () => this.cardToolbar,
-      cardMarks: () => this.cardMarks,
       cardMenu: () => this.cardMenu,
       cardTextEdit: () => this.cardTextEdit,
       researchAgain: id => this.researchStatus.researchAgain(id)
@@ -1428,7 +1425,8 @@ export class VisualAgentMapView extends ItemView {
       updateHistoryButtons: () => this.historyTravel.updateHistoryButtons(),
       flushChatRender: () => this.flushChatRender(),
       camera: () => this.mapCamera,
-      plain: () => this.treeProof.plain
+      plain: () => this.treeProof.plain,
+      thirdLevel: () => this.levels.thirdLevel()
     }));
   }
   private imageDropState?: ImageDrop;
@@ -1973,12 +1971,7 @@ export class VisualAgentMapView extends ItemView {
       load = state;
       this.noteLoading.noteLoad = state;
       // A fast read paints once, as it always did; the cards come early only when the wait is long enough to notice.
-      state.frameTimer = window.setTimeout(() => {
-        state.frameTimer = null;
-        if (this.noteLoading.noteLoad !== state || !isCurrent()) return;
-        state.framed = true;
-        this.render();
-      }, NOTE_LOAD_FRAME_DELAY_MS);
+      this.noteLoading.drawEarly(state, map.nodes, () => this.render());
     }
     try {
       await this.mapWrite.hydrate(
@@ -2202,11 +2195,11 @@ export class VisualAgentMapView extends ItemView {
       contentEl: () => this.contentEl,
       noteLoading: () => this.noteLoading,
       openShare: () => this.plugin.openShare(this),
-      plainView: () => this.treeProof.plain
+      plainView: () => this.treeProof.plain,
+      levels: () => this.levels
     }));
   }
   private cardCoverLayerState?: CardCoverLayer;
-  /** The cover pictures on the map's cards (card-cover-layer.ts). */
   private get cardCoverLayer(): CardCoverLayer {
     return (this.cardCoverLayerState ??= new CardCoverLayer({
       session: () => this.session,
@@ -2869,7 +2862,7 @@ export class VisualAgentMapView extends ItemView {
       });
     }
     this.headerBar.renderNewMapButton(toolbar);
-    if (this.map && this.map.nodes.length && !this.noteLoading.notesLoading() && !this.bookBar.showsBookBar())
+    if (this.map && this.map.nodes.length && !this.noteLoading.notesLoading())
       this.researchPaint.renderResearchProgress(toolbar, this.treeProof.levels.plainProgress());
     const headerActions = toolbar.createDiv("vam-toolbar-actions");
     if (this.map) this.headerBar.renderHeaderActions(headerActions);
@@ -3926,7 +3919,7 @@ export class VisualAgentMapView extends ItemView {
   }
   private bookBarInstance?: BookBar;
   /** The map's picture-book bar and what it keeps in memory (book-bar.ts). */
-  private get bookBar(): BookBar {
+  get bookBar(): BookBar {
     return (this.bookBarInstance ??= new BookBar({
       session: () => this.session,
       plugin: () => this.plugin,
@@ -4093,8 +4086,8 @@ export class VisualAgentMapView extends ItemView {
         this.chatTurn.aiTargets = null;
         void this.chatControl.sendMapChat({ text, chips: [], selectedIds: [] });
       },
+      ...this.chatMapLinks.titleHost(this.treeProof.levels),
       bookReady: () => bookReadiness(this.map),
-      topicTitle: id => this.chatMapLinks.chatTopicTitle(id),
       comparisonSaveBlock: (comparison, anchor) => this.comparisons.block(comparison, anchor),
       saveComparison: (comparison, anchor) => this.comparisons.save(comparison, anchor),
       selectedIds: () => this.chatControl.chatSelectionIds(),
@@ -4799,7 +4792,7 @@ export class VisualAgentMapView extends ItemView {
     }));
   }
   private cardMarksState?: CardMarks;
-  private get cardMarks(): CardMarks {
+  get cardMarks(): CardMarks {
     return (this.cardMarksState ??= new CardMarks({
       session: () => this.session,
       plugin: () => this.plugin,
@@ -4992,7 +4985,7 @@ export class VisualAgentMapView extends ItemView {
       owner: () => this,
       closed: () => this.closed,
       render: () => this.render(),
-      focusNode: target => this.mapCamera.focusNode(target)
+      showMade: target => this.mapCamera.showMade(target)
     }));
   }
   private bookStartState?: BookStart;

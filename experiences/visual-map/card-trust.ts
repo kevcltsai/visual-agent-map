@@ -2,18 +2,15 @@ import { Modal, type App } from "obsidian";
 import { t } from "../../i18n";
 import { trustLevel, type TrustLevel } from "../../core/card-trust";
 import type { Note } from "../../repository";
+import { showTrust } from "./trust-frame";
 
 export const LEVEL_NAME = { 1: "ui.trust_low", 2: "ui.trust_mid", 3: "ui.trust_high" } as const;
 const LEVEL_TEXT = { 1: "ui.trust_low_text", 2: "ui.trust_mid_text", 3: "ui.trust_high_text" } as const;
 
-/**
- * 可信度: the card only carries its level as `data-trust`, which colours its frame (styles.css). Nothing is ever drawn on the card: a
- * card is for reading (Kevin, 2026-12-22, who turned down a digit in its corner). The level is the program's (core/card-trust.ts).
- */
+/** The frame of a card, by the level the program worked out (core/card-trust.ts). */
 export function paintCardTrust(card: HTMLElement, note: Note | undefined): TrustLevel | undefined {
   const level = trustLevel(note);
-  if (level) card.dataset.trust = String(level);
-  else delete card.dataset.trust;
+  showTrust(card, level);
   return level;
 }
 

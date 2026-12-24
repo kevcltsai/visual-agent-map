@@ -425,3 +425,7 @@ function close(
   const fits = Math.min(1, (width - 60) / (w + 48), (height - LEVEL_TOP - LEVEL_FOOT) / h);
   return { ...made, width: w, height: h, zoom: asIs ? 1 : Math.max(fits, least), top: asIs ? top : null };
 }
+
+/** Where one line has no room for all of a long name: the word before its colon, which most long ones start with. */
+export const shortName = (title: string): string =>
+  textWidth(title, 1) > 12 ? (/^(.{2,}?)(?:：|:\s)/.exec(title)?.[1] ?? title) : title;

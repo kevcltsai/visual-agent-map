@@ -130,8 +130,12 @@ test('a chosen picture stands after its paragraph with a link to its page; one t
   const at = '每條線是一個鼓。\n\n![圖 1](<https://cdn.example/key.png>)\n\n[圖 1](<https://drums.example/how-to-read>)\n\n### 來源';
   assert.ok((await place({ detail: DETAIL, chosenPictures: chosen(1) })).includes(at));
   assert.ok((await place({ detail: DETAIL, chosenPictures: chosen(1, 2) }, {}, async found => found.slice(0, 1))).includes(at));
-  for (const [extra, probe] of [[{}, async () => []], [{}, async () => { throw new Error('offline'); }], [{ detail: '![x](https://cdn.example/key.png)' }, undefined], [{ detail: '![a](https://a.example/1.png) ![b](https://a.example/2.png) ![c](https://a.example/3.png)' }, undefined]])
+  for (const [extra, probe] of [[{}, async () => []], [{}, async () => { throw new Error('offline'); }], [{ detail: '![x](https://cdn.example/key.png)', updateMode: 'top' }, undefined], [{ detail: '![a](https://a.example/1.png) ![b](https://a.example/2.png) ![c](https://a.example/3.png)' }, undefined]])
     assert.equal(await place({ detail: DETAIL, chosenPictures: chosen(1) }, extra, probe), DETAIL);
+  assert.ok((await place({ detail: DETAIL, chosenPictures: chosen(1) }, { detail: '![x](https://cdn.example/key.png)' })).includes(at), 'left out by a rewrite and chosen again: at its new place');
+  const elsewhere = DETAIL.replace('### 來源', '![舊的字](<https://cdn.example/key.png>)\n\n[舊的字](<https://drums.example/how-to-read>)\n\n### 來源');
+  assert.equal(await place({ detail: elsewhere, chosenPictures: chosen(1) }, { detail: elsewhere }), await place({ detail: DETAIL, chosenPictures: chosen(1) }), 'one the note already has moves with its link, and stands there once');
+  assert.equal(await place({ detail: elsewhere, chosenPictures: chosen(1) }, { detail: elsewhere }, async () => []), elsewhere, 'one that does not load now stays where it was');
   assert.equal(await place({ detail: DETAIL }), DETAIL);
 });
 

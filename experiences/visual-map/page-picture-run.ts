@@ -10,6 +10,7 @@ import { imageKey, imageKeysIn, pictureLinksIn } from "../../core/image-keys";
 import { pagePicturesText, picturesOfPage, type PagePicture } from "../../core/page-pictures";
 import { MAX_PICTURE_SLOTS, placePictures } from "../../core/picture-slots";
 import { readPage } from "../../core/steps/research-proof/sources";
+import { fencedLines } from "../../ai/markdown-blocks";
 import type { LookupResult } from "../../core/research-stages";
 import { webUrlKey } from "../../core/web-sources";
 import type { ContentLanguage } from "../../i18n";
@@ -59,6 +60,7 @@ export async function withPagePictures(
           fetch: async (request, stopped) => {
             const page = await fetch(request, stopped);
             address = page.url || url;
+            await nextTurn();
             return page;
           },
           parseHtml: html => {
@@ -86,21 +88,45 @@ export async function withPagePictures(
   }
 }
 
+/** The text without this picture where it stands on a line of its own, and without the link to the same page right under it. */
+function withoutPicture(detail: string, markdown: string): string {
+  const [picture = "", , link = ""] = markdown.split("\n");
+  const target = (line: string): string => line.slice(line.indexOf("]("));
+  const lines = detail.split("\n");
+  const code = fencedLines(lines);
+  const at = lines.findIndex(
+    (line, index) => !code[index] && line.startsWith("![") && target(line) === target(picture)
+  );
+  if (at < 0) return detail;
+  const next = lines.findIndex((line, index) => index > at && !!line.trim());
+  const end = next > 0 && lines[next]?.startsWith("[") && target(lines[next]) === target(link) ? next + 1 : at + 1;
+  return [...lines.slice(0, at), ...lines.slice(end)].join("\n").replace(/\n{3,}/g, "\n\n");
+}
+
+/** One page at a time, each in a task of its own: twelve cards bring dozens of pages at once, and reading them in one go stops the window. */
+let turn: Promise<void> = Promise.resolve();
+const nextTurn = (): Promise<void> => (turn = turn.then(() => new Promise(done => window.setTimeout(done, 0))));
+
 /** Puts the pictures the writer chose into its Detail: those that load, are large enough and are not in the note yet. */
 export async function placeChosenPictures(
   result: AiResult,
   pictures: readonly PagePicture[] | undefined,
-  context: Pick<TaskContext, "detail" | "detailTemplate">,
+  context: Pick<TaskContext, "detail" | "updateMode">,
   ports: Pick<PagePicturePorts, "probe">,
   signal: AbortSignal
 ): Promise<void> {
   if (!pictures?.length || !result.chosenPictures?.length) return;
-  const seen = imageKeysIn(`${context.detail}\n${result.detail}`);
-  const room = MAX_PICTURE_SLOTS - pictureLinksIn(context.detail, () => true).web.length;
+  // The old text of a "top" update stays below the reply as it is; otherwise a picture it had moves to where the writer wants it now.
+  const old = imageKeysIn(context.detail);
+  const seen =
+    context.updateMode === "top" ? old : new Set([...imageKeysIn(result.detail)].filter(key => !old.has(key)));
   const chosen = result.chosenPictures.flatMap(({ picture, slot }) => {
     const item = pictures[picture - 1];
     return item && !seen.has(imageKey(noteImageLink(item.url))) ? [{ item, slot }] : [];
   });
+  const again = new Set(chosen.map(({ item }) => imageKey(noteImageLink(item.url))));
+  const stay = pictureLinksIn(context.detail, () => true).web.filter(link => !again.has(imageKey(link)));
+  const room = MAX_PICTURE_SLOTS - stay.length;
   if (room <= 0 || !chosen.length) return;
   const loaded = new Set(
     (
@@ -120,5 +146,7 @@ export async function placeChosenPictures(
       slot,
       markdown: imageMarkdown({ ...item, title: cleanImageTitle(slot.want) || cleanImageTitle(item.title) })
     }));
-  if (placed.length) result.detail = placePictures(result.detail, placed, result.decidedTemplate);
+  if (!placed.length) return;
+  const detail = placed.reduce((text, { markdown }) => withoutPicture(text, markdown), result.detail);
+  result.detail = placePictures(detail, placed, result.decidedTemplate);
 }

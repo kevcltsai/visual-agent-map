@@ -12,7 +12,7 @@ import { PlanPreview } from "./chat-plan-overlay";
 import { normalizeMapChatImageMode } from "../../repository";
 import { MapChatPanel, type MapChatImages, type MapChatOrigin } from "./map-chat";
 import { ChatImageFinder } from "./chat-image-finder";
-import { MapChatConversation } from "./map-chat-conversation";
+import { MapChatConversation, type MapChatConversationPorts } from "./map-chat-conversation";
 import { MapChatChainRunner, type ChatChainRun } from "./map-chat-chain-run";
 import { type MapChatImageMode } from "../../core/map-chat-plan";
 import type VisualAgentMapPlugin from "../../main";
@@ -96,6 +96,13 @@ export class ChatControl {
   chatSelectionIds(): string[] {
     if (this.selection.state.multiSelected.size) return [...this.selection.state.multiSelected];
     return this.selection.state.selected ? [this.selection.state.selected] : [];
+  }
+  /** What a chat turn asks about cards. */
+  cardPorts(): Pick<MapChatConversationPorts, "selectionIds" | "hasFullResearch"> {
+    return {
+      selectionIds: () => this.chatSelectionIds(),
+      hasFullResearch: id => this.cardContext.hasFullResearch(id)
+    };
   }
   /** "AI changes to a picture: show me first" or "apply at once": the chat panel's switch, remembered in the settings. */
   chatImageMode(): MapChatImageMode {

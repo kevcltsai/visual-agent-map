@@ -1,13 +1,7 @@
 import { isTimeoutError } from "../../core/abort";
 import { errorMessage } from "../../core/error-message";
 import { runAttempts } from "../../core/attempt-runner";
-import {
-  isResumeKeyword,
-  mapChatAutoMaxCalls,
-  pauseForPlan,
-  syncAutoApply,
-  type MapChatChainInterrupt
-} from "../../core/map-chat-chain";
+import { isResumeKeyword, pauseForPlan, syncAutoApply, type MapChatChainInterrupt } from "../../core/map-chat-chain";
 import { replyBasisOf } from "../../core/map-chat-basis";
 import { isBookProgressQuestion } from "../../core/book-pipeline/progress";
 import type { MapChatContext } from "../../core/map-chat-context";
@@ -17,15 +11,14 @@ import {
   holdNewTreeResearch,
   holdUnaskedResearch,
   planFor,
-  researchTargetsOf,
   applyUserImagesOff,
   keepPastedVideoUrls,
   resolveSelectionTargets,
   withTypedBrief,
-  type MapChatPlan,
-  type MapChatPlanReason
+  type MapChatPlan
 } from "../../core/map-chat-plan";
-import { applyUserQuickResearch, asksQuickResearch } from "../../core/quick-research";
+import { BOOK_REQUEST } from "../../core/steps/map-chat/default-upgrades";
+import { chatResearchKind, researchKindOf, withResearchKind, type ResearchKind } from "../../core/quick-research";
 import type { RecordTurnStatus } from "../../core/map-chat-records";
 import type { MapChatRequest, MapChatResult, MapChatService } from "../../core/map-chat-service";
 import { mapChatStep, type MapChatAction } from "../../core/steps/map-chat/step";
@@ -53,6 +46,8 @@ import type { TransactionEntry } from "./map-transaction";
 import type { MapChatTurnRecord, TurnEndFields } from "./map-chat-turn-record";
 import type { ChatPreviewAnchor, ChatPreviewMove } from "./map-chat-types";
 import { TopicChatSteers, type TopicSteerEntry } from "./topic-chat-steer";
+import { planReasonText } from "./chat-plan-reason";
+import { bothResearchKinds, heldResearchLine, userMessages } from "./chat-research-offers";
 import { dropUnmadeDoubt, nameDoubt } from "./map-chat-doubt";
 
 /** The part of the chat window the plan flow uses. */
@@ -112,6 +107,8 @@ export interface MapChatConversationPorts {
   map(): Pick<MapDocument, "id" | "nodes" | "title"> | null;
   notesLoading(): boolean;
   selectionIds(): string[];
+  /** The card holds a full research, which a quick one never replaces. */
+  hasFullResearch?(id: string): boolean;
   imageId(): string | null;
   chain(): Pick<
     MapChatChainRunner,
@@ -311,54 +308,6 @@ export class MapChatConversation {
       })
       .catch(() => undefined);
   }
-  private planReasonText(
-    reason: MapChatPlanReason,
-    result: Pick<MapChatResult, "actions">,
-    selectedCount: number,
-    /** Research targets the earlier rounds of the continuation started (the plan counts the whole chain). */
-    researchSoFar = 0,
-    nameHeld?: MapChatPlanReason
-  ): string {
-    if (reason === nameHeld) return t("ui.map_chat_plan_reason_name");
-    switch (reason) {
-      case "not_requested":
-        return t("ui.map_chat_plan_reason_not_requested");
-      case "many_actions":
-        return t(
-          "ui.map_chat_plan_reason_many_actions_0",
-          result.actions.filter(action => action.kind !== "read_md_file").length
-        );
-      case "many_research":
-        // The same count the plan was judged by: the whole continuation (earlier rounds too), and a selection made earlier in the reply.
-        return t(
-          "ui.map_chat_plan_reason_many_research_0",
-          researchTargetsOf(result.actions, selectedCount) + researchSoFar
-        );
-      case "new_map":
-        return t("ui.map_chat_plan_reason_new_map");
-      case "image_preview":
-        return t("ui.map_chat_plan_reason_image_preview");
-      case "image_other_actions":
-        return t("ui.map_chat_plan_reason_image_other_actions");
-      case "auto_round_other_actions":
-        // Reachable from round 2 of a continuation.
-        return t("ui.map_chat_plan_reason_auto_round_other_actions");
-      case "research_text_other_actions":
-        return t("ui.map_chat_plan_reason_research_text_other_actions");
-      case "source_text_other_actions":
-        return t("ui.map_chat_plan_reason_source_text_other_actions");
-      case "call_budget":
-        return t("ui.map_chat_plan_reason_call_budget_0", mapChatAutoMaxCalls());
-      case "auto_apply_confirm":
-        return t("ui.map_chat_plan_reason_auto_apply_confirm");
-      case "book_plan_edit":
-        return t("ui.map_chat_plan_reason_book_plan_edit");
-      case "move_anchor_confirm":
-        return t("ui.map_chat_plan_reason_move_anchor_confirm");
-      case "rollup_rewrite":
-        return t("ui.map_chat_plan_reason_rollup_rewrite");
-    }
-  }
   /** Shows the plan card under the answer; only its Apply button ever writes anything. */
   offerChatPlan(
     result: MapChatResult,
@@ -372,7 +321,9 @@ export class MapChatConversation {
     /** The continuation the round belongs to: it goes on after Apply and ends when the card is cancelled. */
     run: ChatChainRun | null = null,
     /** Existing cards the roll-up would integrate again (see {@link MapChatConversationPorts.rollupRewrites}): listed, and freed by Apply. */
-    rewrites: readonly { id: string; title: string }[] = []
+    rewrites: readonly { id: string; title: string }[] = [],
+    /** The AI calls of the plan with other actions: its research may be switched to the other kind. */
+    callsOf: (actions: readonly MapChatAction[]) => number = () => plan.estimatedCalls
   ): void {
     const chat = this.ports.panel();
     if (!chat) return;
@@ -432,14 +383,14 @@ export class MapChatConversation {
     const refTitles = this.ports.refTitles(result.actions);
     // A read_md_file is never shown (decision 2026-11-15-map-chat-file-bugs#2), on the plan card as in the result lines.
     const shown = result.actions.flatMap((action, index) => (action.kind === "read_md_file" ? [] : [index]));
-    const listed = shown.map(index =>
-      this.ports.actionLabel(result.actions[index], refTitles, baseline.selectedIds ?? [])
-    );
+    const listLabels = (): string[] =>
+      shown.map(index => this.ports.actionLabel(result.actions[index], refTitles, baseline.selectedIds ?? []));
+    let listed = listLabels();
     // One more row of the list: the existing cards that will be integrated again (the roll-up writes no other existing card).
     const rewriteRow = rewrites.length
       ? t("ui.map_chat_plan_rollup_row_0", rewrites.map(card => card.title).join(t("ui.map_chat_count_separator")))
       : "";
-    const items = rewriteRow ? [...listed, rewriteRow] : listed;
+    const itemsOf = (): string[] => (rewriteRow ? [...listed, rewriteRow] : listed);
     // A change to the book plan shows each card as before and after, with its own two buttons.
     const bookDiffs = result.actions.flatMap(action =>
       action.kind === "edit_book_plan" ? (bookPlanDiff(action, baseline) ?? []) : []
@@ -461,24 +412,56 @@ export class MapChatConversation {
     ]);
     // The same lines by kind of work, so a 100-action plan reads as five folded lists. Next to a diff the groups are the other actions
     // of the reply: the buttons apply all of them, so none may be left unseen.
-    const groups = CHAT_PLAN_GROUP_ORDER.flatMap(group => {
-      const own = listed.filter(
-        (_, at) =>
-          chatPlanGroupOf(result.actions[shown[at]].kind) === group && !carded.has(result.actions[shown[at]].kind)
+    const groupsOf = (): NonNullable<MapChatPlanCard["groups"]> =>
+      CHAT_PLAN_GROUP_ORDER.flatMap(group => {
+        const own = listed.filter(
+          (_, at) =>
+            chatPlanGroupOf(result.actions[shown[at]].kind) === group && !carded.has(result.actions[shown[at]].kind)
+        );
+        // The integrations the roll-up adds are AI work: the row sits with the research.
+        if (group === "research" && rewriteRow) own.push(rewriteRow);
+        return own.length
+          ? [
+              {
+                label: t(`ui.map_chat_plan_group_${group}_0`, own.length),
+                items: own,
+                // Removing cards is said in words as well as in the warning colour.
+                ...(group === "delete" ? { danger: { mark: t("ui.map_chat_plan_mark_delete") } } : {})
+              }
+            ]
+          : [];
+      });
+    const groups = groupsOf();
+    const reasonsOf = (): string[] =>
+      plan.reasons.map(reason =>
+        planReasonText(reason, result, baseline.selectedCount, run?.state.researchTargets ?? 0, plan.nameHeld)
       );
-      // The integrations the roll-up adds are AI work: the row sits with the research.
-      if (group === "research" && rewriteRow) own.push(rewriteRow);
-      return own.length
-        ? [
-            {
-              label: t(`ui.map_chat_plan_group_${group}_0`, own.length),
-              items: own,
-              // Removing cards is said in words as well as in the warning colour.
-              ...(group === "delete" ? { danger: { mark: t("ui.map_chat_plan_mark_delete") } } : {})
-            }
-          ]
-        : [];
-    });
+    const estimateOf = (calls: number): string =>
+      calls ? t("ui.map_chat_plan_calls_0", calls) : t("ui.map_chat_plan_calls_none");
+    /** The button that switches the research of the plan to the other kind before it is applied. */
+    const otherResearch = (): Pick<MapChatPlanCard, "otherResearch"> => {
+      const kind = researchKindOf(result.actions);
+      if (!kind) return {};
+      return {
+        otherResearch: {
+          label: t(kind === "quick" ? "ui.map_chat_plan_swap_full" : "ui.map_chat_plan_swap_quick"),
+          pick: () => {
+            const quick = kind === "full";
+            result.actions = withResearchKind(result.actions, quick);
+            // The later rounds of the request keep what the user picked.
+            if (run) run.quickPicked = quick;
+            listed = listLabels();
+            Object.assign(card, {
+              reasons: reasonsOf(),
+              items: itemsOf(),
+              groups: groupsOf(),
+              estimate: estimateOf(callsOf(result.actions)),
+              ...otherResearch()
+            });
+          }
+        }
+      };
+    };
     // Nothing in the reply can be applied: the structure cards only say what was refused (no cost note then) and no other action is left.
     const noApply =
       !!diff &&
@@ -514,14 +497,11 @@ export class MapChatConversation {
       )
         ? { openGroups: true }
         : {}),
-      reasons: plan.reasons.map(reason =>
-        this.planReasonText(reason, result, baseline.selectedCount, run?.state.researchTargets ?? 0, plan.nameHeld)
-      ),
-      items,
+      reasons: reasonsOf(),
+      items: itemsOf(),
       groups,
-      estimate: plan.estimatedCalls
-        ? t("ui.map_chat_plan_calls_0", plan.estimatedCalls)
-        : t("ui.map_chat_plan_calls_none"),
+      estimate: estimateOf(plan.estimatedCalls),
+      ...otherResearch(),
       // Undo takes the plan's changes back; only the AI work it starts is said to stay.
       aiWork: result.actions.some(action => action.kind === "run_map_action"),
       state: "pending",
@@ -1026,7 +1006,7 @@ export class MapChatConversation {
                 ? { ...outcome, reply: t("ui.map_chat_reply_format_rejected") }
                 : {
                     ...outcome,
-                    actions: keepPastedVideoUrls(applyUserQuickResearch(images.actions, fullMessage), userWords)
+                    actions: keepPastedVideoUrls(images.actions, userWords)
                   };
             if (eachOffer) {
               result.actions = [
@@ -1056,9 +1036,15 @@ export class MapChatConversation {
               if (!kept.length) result.remaining = "";
               result.actions = kept;
             }
-            // A research that waits for a button keeps the depth the user named.
-            const asQuick = (text: string): string =>
-              asksQuickResearch(fullMessage) ? t("ui.map_chat_quick_request_0", text) : text;
+            const said = [fullMessage, ...userMessages(chat.transcript())];
+            const kindOf = (actions: readonly MapChatAction[]): ResearchKind =>
+              chatResearchKind(actions, said, {
+                partOfAnswer:
+                  run.builtTree?.needsResearch === true ||
+                  autoOrigin?.continuation.finalCheck === true ||
+                  BOOK_REQUEST.test(fullMessage),
+                hasFull: id => this.ports.hasFullResearch?.(id) ?? false
+              });
             // Building a tree does not start its research: the last reply of the request offers it as a button instead.
             const tree = holdNewTreeResearch(result.actions, run.builtTree, run.createdIds);
             run.builtTree = tree.tree;
@@ -1068,12 +1054,13 @@ export class MapChatConversation {
               if (!tree.actions.length) result.remaining = "";
             }
             if (run.heldResearch && !result.remaining) {
-              const label = asQuick(t("ui.map_chat_research_tree_label"));
-              result.reply = `${result.reply.trimEnd()}\n\n${t("ui.map_chat_research_tree_held_0", label)}`;
-              result.upgrades = [
-                { label, message: asQuick(t("ui.map_chat_research_tree_message")) },
-                ...(result.upgrades ?? [])
-              ].slice(0, 3);
+              const offers = bothResearchKinds(
+                kindOf([]),
+                t("ui.map_chat_research_tree_label"),
+                t("ui.map_chat_research_tree_message")
+              );
+              result.reply = `${result.reply.trimEnd()}\n\n${heldResearchLine(offers)}`;
+              result.upgrades = [...offers, ...(result.upgrades ?? [])].slice(0, 3);
             }
             // Research nobody asked for, or that stopped or failed a round ago, waits for a press of the button too.
             const asked = holdUnaskedResearch(
@@ -1087,30 +1074,26 @@ export class MapChatConversation {
               )
             );
             if (asked.held) {
-              const label = asQuick(t("ui.map_chat_research_ask_label"));
               const titles = asked.held.map(id => {
                 const made = result.actions.find(a => a.kind === "add_child" && a.ref && id === `new:${a.ref}`);
                 return made?.kind === "add_child" ? made.title : this.ports.chain().titleOf(id);
               });
-              const message = asQuick(
-                titles.length
-                  ? t("ui.map_chat_research_ask_message_0", titles.map(title => `「${title}」`).join(""))
-                  : t("ui.map_chat_research_ask_selected")
+              const message = titles.length
+                ? t("ui.map_chat_research_ask_message_0", titles.map(title => `「${title}」`).join(""))
+                : t("ui.map_chat_research_ask_selected");
+              const offers = bothResearchKinds(
+                kindOf([]),
+                t("ui.map_chat_research_ask_label"),
+                result.remaining ? `${message}\n${t("ui.map_chat_research_ask_then_0", result.remaining)}` : message
               );
-              result.upgrades = [
-                {
-                  label,
-                  message: result.remaining
-                    ? `${message}\n${t("ui.map_chat_research_ask_then_0", result.remaining)}`
-                    : message
-                },
-                ...(result.upgrades ?? [])
-              ].slice(0, 3);
-              result.reply = `${result.reply.trimEnd()}\n\n${t("ui.map_chat_research_tree_held_0", label)}`;
+              result.upgrades = [...offers, ...(result.upgrades ?? [])].slice(0, 3);
+              result.reply = `${result.reply.trimEnd()}\n\n${heldResearchLine(offers)}`;
               result.actions = asked.actions;
               // What is left rests on the research that did not start.
               result.remaining = "";
             }
+            // The kind is settled before the plan is judged: the estimate, the card and the run all read it.
+            result.actions = withResearchKind(result.actions, run.quickPicked ?? kindOf(result.actions) === "quick");
             const doubt = nameDoubt(
               run,
               result,
@@ -1153,6 +1136,7 @@ export class MapChatConversation {
                 chat.setReplyBasis(turn, replyBasisOf(request.context.basis));
                 this.showUnreadResearch(chat, turn, request.context);
                 this.ports.markTurn(origin, request);
+                const planned = result.actions;
                 // The continuation stops where it is until the plan is applied (it goes on) or cancelled (it ends).
                 run.state = pauseForPlan(run.state);
                 this.offerChatPlan(
@@ -1163,7 +1147,12 @@ export class MapChatConversation {
                   fullMessage,
                   record,
                   run,
-                  rewrites
+                  rewrites,
+                  // The roll-up's own calls stay; only those of the actions change.
+                  actions =>
+                    plan.estimatedCalls -
+                    estimateChatCalls(planned, request.context, planOptions) +
+                    estimateChatCalls(actions, request.context, planOptions)
                 );
                 // After the card, which holds them back: shown once the plan is applied (the card holds what they would upgrade); a cancelled plan never shows them.
                 if (result.upgrades) chat.attachUpgrades(result.upgrades, asked.held !== null);

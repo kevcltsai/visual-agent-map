@@ -1345,9 +1345,9 @@ integrationTest('map chat (requirement change D-2026-12-02): the research row na
   // requirement change D-2026-12-02: no mode is named in the row (the AI decides about the web), whatever the action or the map carries.
   // MS-03: the result rows end with the model the task runs on (the harness labels a model as label(<id>)).
   const sfx = ' (label(claude:sonnet))';
-  for (const mode of ['', 'standard', 'quick']) assert.equal(h.view.chatReplyLater.chatActionLabel(research(mode)), 'Start research on the selected cards' + sfx, `mode "${mode}": one label`);
+  for (const mode of ['', 'standard', 'quick']) assert.equal(h.view.chatReplyLater.chatActionLabel(research(mode)), 'Start a full research of the selected cards' + sfx, `mode "${mode}": one label`);
   h.view.map.aiMode = 'quick';
-  assert.equal(h.view.chatReplyLater.chatActionLabel(research('')), 'Start research on the selected cards' + sfx, 'an old stored map value changes nothing');
+  assert.equal(h.view.chatReplyLater.chatActionLabel(research('')), 'Start a full research of the selected cards' + sfx, 'an old stored map value changes nothing');
   const expand = h.view.chatReplyLater.chatActionLabel({ kind: 'run_map_action', action: 'expand', nodeIds: [h.ids.a, h.ids.b], title: '', goal: '', direction: '' });
   assert.equal(expand, 'Expand subcards for 2 cards' + sfx); assert.equal(/suggest/i.test(expand), false);
 });
@@ -4357,7 +4357,7 @@ integrationTest('B1 fix 8: the plan card names the same research count as the pl
   const h = await harness(); await h.view.mapWrite.hydrate(); const chat = h.open(); const ids = Array.from({ length: 12 }, (_, i) => `x${i}`);
   h.control.reply = async () => ({ reply: 'I will research.', actions: [{ kind: 'select_topics', nodeIds: ids, all: false }, { kind: 'run_map_action', action: 'research_standard', nodeIds: [] }], rejected: [] });
   h.type('research'); await h.view.chatControl.sendMapChat();
-  openDetails(h.view.chat.logEl); assert.match(visibleText(planCard(h)[0]), /Starts research on 12 cards/);
+  openDetails(h.view.chat.logEl); assert.match(visibleText(planCard(h)[0]), /Starts a quick research of 12 cards/);
   const live = chat.liveEl.text; assert.match(live, /I will research\./); assert.match(live, /A plan is waiting for you: This plan needs your confirmation/);
 });
 
@@ -5537,6 +5537,31 @@ integrationTest('D-2026-12-02: the real startMultiResearch override path runs th
     eq(runs, [{ id: h.ids.a, ...expected }]);
   }
 });
+integrationTest('Quick research asked in the chat leaves a card with a full research as it is, says so, and runs the others; a rewrite the user asked for still runs', async () => {
+  const h = await harness(); await h.view.mapWrite.hydrate();
+  const pathOf = id => h.view.map.nodes.find(node => node.id === id).path;
+  await h.repo.updateNote(pathOf(h.ids.a), { detail: 'Long and checked.', aiDetail: 'result', status: 'completed', researchDepthMark: 'full' });
+  await h.view.mapWrite.hydrate();
+  const runs = [];
+  h.view.researchRun.researchCard = async (child, { accepted, choices, onResult: done }) => { runs.push([child.id, choices.researchDepth]); accepted(); done?.({ retrievals: 1 }); };
+  const lines = await apply(h, [researchAct({ nodeIds: [h.ids.a, h.ids.b], quick: true })]);
+  await withTimeout(until(() => runs.length >= 1), 3000); await tick();
+  eq(runs, [[h.ids.b, 'fast']], 'only the card without a full research');
+  assert.ok(lines.some(line => /1 left as they are: they already have a full research/.test(line.text)), JSON.stringify(lines));
+  // Nothing left to do: said, and nothing starts.
+  runs.length = 0;
+  await withTimeout(until(() => !h.view.plugin.expansionCoordinator.isRunning(h.view.runAvailability.multiResearchKey())), 3000);
+  const all = await apply(h, [researchAct({ nodeIds: [h.ids.a], quick: true })]); await tick();
+  assert.equal(all[0].status, 'skipped'); assert.match(all[0].text, /they already have a full research/); eq(runs, []);
+  // A rewrite the user asked for, and a full research, still run.
+  for (const more of [{ quick: true, rewrite: true }, {}]) {
+    runs.length = 0;
+    await apply(h, [researchAct({ nodeIds: [h.ids.a], ...more })]);
+    await withTimeout(until(() => runs.length >= 1), 3000); await tick();
+    eq(runs.map(run => run[0]), [h.ids.a]);
+    await withTimeout(until(() => !h.view.plugin.expansionCoordinator.isRunning(h.view.runAvailability.multiResearchKey())), 3000);
+  }
+});
 integrationTest('D-231: researching cards the reply created no longer means a fast first look: the web research runs whatever the user\'s words or the map mode say', async () => {
   const h = await harness(); await h.view.mapWrite.hydrate(); const started = startedResearch(h);
   await apply(h, [newCard('n1'), newCard('n2'), researchAct({ nodeIds: ['new:n1', 'new:n2'] })]); await tick();
@@ -5549,21 +5574,34 @@ integrationTest('D-231: researching cards the reply created no longer means a fa
   await apply(h, [newCard('n5'), researchAct({ nodeIds: [] })]); await tick();
   eq(started[3].request, standardRequest, 'an empty target list (the current selection) runs the same');
 });
-integrationTest('B2 shallow research: researching 12 new cards waits as a plan; after Apply all 12 are in one Quick research batch', async () => {
+integrationTest('B2 shallow research: researching 12 new cards waits as a plan; after Apply all 12 are in one batch', async () => {
   const h = await harness(); await h.view.mapWrite.hydrate(); h.view.plugin.settings.mapChatFindImages = false; const chat = h.open(); const started = startedResearch(h);
   const refs = Array.from({ length: 12 }, (_, i) => `r${i}`);
   h.control.reply = async () => ({ reply: 'I will build and research.', actions: [...refs.map(newCard), researchAct({ nodeIds: refs.map(r => `new:${r}`) })], rejected: [] });
-  h.type('build and research'); await h.view.chatControl.sendMapChat();
+  h.type('build and do a full research'); await h.view.chatControl.sendMapChat();
   assert.equal(started.length, 0, 'nothing runs before Apply'); assert.equal(h.view.map.nodes.length, 4);
-  openDetails(h.view.chat.logEl); assert.match(visibleText(planCard(h)[0]), /Starts research on 12 cards/); assert.match(visibleText(planCard(h)[0]), /At most 72 AI calls/, 'pictures off (this test), Standard, diagrams on, the default style lets the AI decide the sections: 12 cards x 6 (sections, look-up, write, proofread, fix, charts); each is a tree of its own and the plan switch is off here, so the batch adds nothing');
+  openDetails(h.view.chat.logEl); assert.match(visibleText(planCard(h)[0]), /Starts a full research of 12 cards/); assert.match(visibleText(planCard(h)[0]), /At most 72 AI calls/, 'pictures off (this test), Standard, diagrams on, the default style lets the AI decide the sections: 12 cards x 6 (sections, look-up, write, proofread, fix, charts); each is a tree of its own and the plan switch is off here, so the batch adds nothing');
   planButton(h, 'apply').click(); await until(() => chat.pendingPlan() === null && !h.view.mapChatConversation.applying); await tick();
   assert.equal(started.length, 1); assert.equal(started[0].selected.length, 12); eq(started[0].request, standardRequest); assert.equal(h.view.map.nodes.length, 16);
+});
+integrationTest('The plan card switches its research to the other kind before Apply: words, estimate and run follow, and nothing starts by the press', async () => {
+  const h = await harness(); await h.view.mapWrite.hydrate(); const chat = h.open(); const started = startedResearch(h);
+  const refs = Array.from({ length: 12 }, (_, i) => `r${i}`);
+  h.control.reply = async () => ({ reply: 'ok', actions: [...refs.map(newCard), researchAct({ nodeIds: refs.map(r => `new:${r}`) })], rejected: [] });
+  h.type('build and research'); await h.view.chatControl.sendMapChat();
+  const swap = () => find(planCard(h)[0], i => hasClass(i, 'vam-map-chat-plan-swap'));
+  const quickCalls = chat.pendingPlan().estimate;
+  assert.equal(swap().text, 'Use full research'); swap().click();
+  assert.match(visibleText(planCard(h)[0]), /Starts a full research of 12 cards/); assert.notEqual(chat.pendingPlan().estimate, quickCalls); assert.equal(started.length, 0);
+  assert.equal(swap().text, 'Use quick research'); swap().click(); assert.equal(chat.pendingPlan().estimate, quickCalls); swap().click();
+  planButton(h, 'apply').click(); await until(() => chat.pendingPlan() === null && !h.view.mapChatConversation.applying); await tick();
+  assert.equal(started.length, 1); assert.equal(started[0].request.researchDepth, 'normal');
 });
 integrationTest('find images (owner 2026-12-03, on by default): a chat research that names no mode follows the setting for pictures (not marked as this chat request); switched off it runs web without pictures', async () => {
   const run = async on => {
     const h = await harness(); await h.view.mapWrite.hydrate(); if (on !== undefined) h.view.plugin.settings.mapChatFindImages = on; h.open(); const started = startedResearch(h);
     h.control.reply = async () => ({ reply: 'Researching.', actions: [researchAct({ nodeIds: [h.ids.a] })], rejected: [] });
-    h.type('research it'); await h.view.chatControl.sendMapChat(); await until(() => started.length === 1); return started[0].request;
+    h.type('full research of it'); await h.view.chatControl.sendMapChat(); await until(() => started.length === 1); return started[0].request;
   };
   const byDefault = await run(); assert.equal(byDefault.mapAiMode, 'standard'); assert.equal(byDefault.imageSearch, false, 'the setting decides images (modeOptions); the chat does not claim the request asked for them'); assert.equal(byDefault.imagesRequired, false);
   eq(await run(false), standardRequest);
@@ -6812,7 +6850,7 @@ integrationTest('MS-03: result rows end with the current model label, whatever a
 integrationTest('MS-03: the result line a chat research shows carries the model label', async () => {
   const h = await harness(); await h.view.mapWrite.hydrate(); h.view.multiResearch.startMultiResearch = async () => {};
   const lines = await apply(h, [ms03Act('research_standard', [h.ids.a])]);
-  assert.equal(lines[0].text, 'Done: Start research on the selected cards (label(claude:sonnet))');
+  assert.equal(lines[0].text, 'Done: Start a full research of the selected cards (label(claude:sonnet))');
 });
 
 integrationTest('MS-03: every picture-search line (looking, placed, none, failed) ends with the label of the picture search model', async () => {
@@ -9200,7 +9238,7 @@ integrationTest('P3 A9: from round 2 a reply of only safe actions is applied wit
   const six = Array.from({ length: 6 }, (_, i) => `a${i}`); const five = Array.from({ length: 5 }, (_, i) => `b${i}`);
   chainReplies(r, say('Six.', [...six.map(ref => addRoot(ref, ref)), researchAct({ nodeIds: six.map(ref => `new:${ref}`) })], 'Five more'), say('Five.', [...five.map(ref => addRoot(ref, ref)), researchAct({ nodeIds: five.map(ref => `new:${ref}`) })], ''));
   r.type('go'); await r.view.chatControl.sendMapChat(); settleRun(runs[0]); await until(() => rchat.pendingPlan());
-  openDetails(r.view.chat.logEl); assert.match(visibleText(planCard(r)[0]), /Starts research/, 'five targets alone would not ask: the six of round 1 are counted'); assert.match(visibleText(planCard(r)[0]), /Starts research on 11 cards/, 'P4: the card shows the count of the whole chain (6 + 5), not the 5 of this round'); assert.equal(runs.length, 1, 'the second research waits for the card'); eq(rspy.rounds(), [2]);
+  openDetails(r.view.chat.logEl); assert.match(visibleText(planCard(r)[0]), /Starts a quick research/, 'five targets alone would not ask: the six of round 1 are counted'); assert.match(visibleText(planCard(r)[0]), /Starts a quick research of 11 cards/, 'P4: the card shows the count of the whole chain (6 + 5), not the 5 of this round'); assert.equal(runs.length, 1, 'the second research waits for the card'); eq(rspy.rounds(), [2]);
 });
 integrationTest('Upgrade offers: an automatic round whose plan card waits shows them only after Apply', async () => {
   const h = await harness(); await h.view.mapWrite.hydrate(); const chat = h.open();
@@ -11497,7 +11535,7 @@ integrationTest('P2 view: the call budget counts across rounds - three rounds of
   // A researched card is at most 7 calls now (sections, look-up, write, proofread, fix, charts, picture search; the harness has Standard, diagrams and pictures on): a round of 20 is 1 + 140 = 141, round 2 ends at 282, round 3 would pass 300. (60 cards a round would already pass 300 in round 1, which ends the chain at call_limit.)
   const round = tag => say(`Round ${tag}.`, [...Array.from({ length: 20 }, (_, i) => addRoot(`${tag}${i}`, `C${tag}${i}`)), researchAct({ nodeIds: Array.from({ length: 20 }, (_, i) => `new:${tag}${i}`), mode: 'standard' })], 'More');
   chainReplies(h, round('p'), round('q'), round('r'));
-  h.type('go'); await h.view.chatControl.sendMapChat(); await until(() => runs.length === 1); settleRun(runs[0]); await until(() => runs.length === 2); settleRun(runs[1]); await until(() => chat.pendingPlan() !== null);
+  h.type('full research'); await h.view.chatControl.sendMapChat(); await until(() => runs.length === 1); settleRun(runs[0]); await until(() => runs.length === 2); settleRun(runs[1]); await until(() => chat.pendingPlan() !== null);
   assert.equal(h.control.requests.length, 3); assert.match(chat.pendingPlan().reasons.join(' '), /300 AI calls/); assert.equal(runs.length, 2, 'the third round started no research before Apply');
 });
 integrationTest('P2 view (k): a 59-chapter book - research for 59 cards, 59 summaries, a file made then edited, run to the end: done, no plan card, at most 300 calls; a delete in a later message still gets a card', async () => {
@@ -11509,7 +11547,7 @@ integrationTest('P2 view (k): a 59-chapter book - research for 59 cards, 59 summ
     say('Chapters.', [...refs.map((r, i) => addRoot(r, `Chapter ${i + 1}`, h.ids.root)), researchAct({ nodeIds: refs.map(r => `new:${r}`), mode: 'standard' })], 'Summaries and a file'),
     () => say('Summaries.', h.view.map.nodes.filter(n => /^Chapter /.test(n.path.split('/').at(-1) ?? '') || /Chapter/.test(n.path)).slice(0, 59).map(n => ({ kind: 'update_summary', nodeId: n.id, summary: `S ${n.id.slice(0, 4)}` })), 'Write the file'),
     say('File.', [{ kind: 'create_md_file', path: 'Agent Workspace/Topics/map-a/Book.md', content: '# Book\n' }, { kind: 'edit_md_file', path: 'Agent Workspace/Topics/map-a/Book.md', find: 'Book', replace: 'The Book' }], ''));
-  h.type('research the chapters and make the book'); await h.view.chatControl.sendMapChat(); await until(() => runs.length === 1); settleRun(runs[0]); await until(() => h.view.chatChainRunner.current === null && h.control.requests.length === 3, 8000);
+  h.type('do a full research of the chapters and make the book'); await h.view.chatControl.sendMapChat(); await until(() => runs.length === 1); settleRun(runs[0]); await until(() => h.view.chatChainRunner.current === null && h.control.requests.length === 3, 8000);
   eq(spy.reasons(), ['done']); assert.equal(chat.pendingPlan(), null, 'no plan card'); assert.equal(planCard(h).length, 0); assert.ok(endedRun.calls <= 300 && endedRun.calls >= 295, `calls ${endedRun.calls}`);
   assert.equal(h.view.map.nodes.filter(n => /Chapter/.test(n.path)).length, 59);
   assert.ok(runs[0].ids.length >= 59, 'every chapter was researched');
@@ -12653,7 +12691,7 @@ integrationTest('new tree: building it starts no research, even when asked in th
   await until(() => h.view.chatChainRunner.current === null && !chat.isBusy);
   assert.ok(leaf(), 'the tree is built'); assert.equal(runs.length, 0, 'no research started');
   const last = chat.transcript().at(-1); assert.match(last.text, /Research has not started/);
-  assert.equal(last.choices.options[0].label, 'Research this tree');
+  assert.equal(last.choices.options[0].label, 'Quick research: this tree');
   last.choices.options[0].pick();
   await until(() => runs.length === 1); eq(runs[0].ids, [leaf().id]);
   settleRun(runs[0]); await until(() => h.view.chatChainRunner.current === null && !chat.isBusy);
@@ -12947,11 +12985,11 @@ integrationTest('M3: a chat research_standard on several cards makes the researc
   const h = await harness(); await h.view.mapWrite.hydrate(); h.open();
   const sent = researchRuns(h), plans = countPlans(h, sent);
   h.control.reply = async () => ({ reply: 'Researching.', actions: [researchAct({ nodeIds: [h.ids.a, h.ids.c] })], rejected: [] });
-  h.type('research a and c with care'); await h.view.chatControl.sendMapChat();
+  h.type('do a full research of a and c with care'); await h.view.chatControl.sendMapChat();
   await until(() => sent.runs.length >= 1);
   assert.equal(plans.length, 1, 'one plan for the batch');
   assert.equal(plans[0].runsBefore, 0, 'the plan is made before any card starts');
-  assert.ok(JSON.stringify(plans[0].request.userWords).includes('research a and c with care'), 'the user\'s message is in the plan request');
+  assert.ok(JSON.stringify(plans[0].request.userWords).includes('do a full research of a and c with care'), 'the user\'s message is in the plan request');
   eq([...plans[0].request.nodes.filter(node => node.role !== 'outside').map(node => node.id)].sort(), [h.ids.a, h.ids.c].sort());
   sent.finishAll();
 });
@@ -12959,7 +12997,7 @@ integrationTest('M3: "continue the unfinished" after a stop follows the stored p
   const h = await harness(); await h.view.mapWrite.hydrate(); const chat = h.open();
   const sent = researchRuns(h), plans = countPlans(h, sent);
   h.control.reply = async () => ({ reply: 'Researching.', actions: [researchAct({ nodeIds: [h.ids.a, h.ids.c] })], rejected: [] });
-  h.type('research a and c with care'); await h.view.chatControl.sendMapChat();
+  h.type('do a full research of a and c with care'); await h.view.chatControl.sendMapChat();
   await until(() => sent.runs.length >= 1);
   assert.equal(plans.length, 1);
   h.view.multiResearch.stopMultiResearch(); sent.finishAll();
@@ -12994,7 +13032,7 @@ const chatClaimRun = async (h, { language, mapLanguage, failAll = false }) => {
   const planOnce = h.plugin.researchPlan.plan;
   h.plugin.researchPlan.plan = async (request, signal) => { const made = await planOnce(request, signal); if (!failAll) h.plugin.quickExpandPending.add(bNode.path); return made; };
   h.control.reply = async () => ({ reply: 'Researching.', actions: [researchAct({ nodeIds: failAll ? [h.ids.root, h.ids.a] : [h.ids.root, h.ids.a, h.ids.b] })], rejected: [] });
-  h.type('research all of these'); await h.view.chatControl.sendMapChat();
+  h.type('full research all of these'); await h.view.chatControl.sendMapChat();
   const key = `multi-research:${MAP}`;
   await until(() => h.plugin.expansionBatches.get(key)?.status && h.plugin.expansionBatches.get(key).status !== 'running');
   const state = h.plugin.expansionBatches.get(key);

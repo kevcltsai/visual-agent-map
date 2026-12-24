@@ -39,10 +39,10 @@ integrationTest('multi-select research dialog: the line says each topic keeps it
   // The separate "Writing tone" select is gone: the tone comes with the chosen note style.
   assert.equal(byLabel(modal.contentEl, 'Writing tone'), undefined);
   assert.equal(styleLine(modal.contentEl), "Note style: Each card's own setting");
-  button(modal.modalEl, 'Start research (2)').click();
+  button(modal.modalEl, 'Start full research (2)').click();
   noStyleKeys(submitted[0]);
   const second = new MultiResearchModal({}, ['A', 'B'], 8, request => submitted.push(request));
-  second.open(); pick(openStyle(second.contentEl), 'builtin:textbook'); button(second.modalEl, 'Start research (2)').click();
+  second.open(); pick(openStyle(second.contentEl), 'builtin:textbook'); button(second.modalEl, 'Start full research (2)').click();
   assert.equal(submitted[1].noteStyle, 'builtin:textbook');
   assert.equal('toneId' in submitted[1], false); assert.equal('detailTemplateId' in submitted[1], false);
 });
@@ -549,7 +549,7 @@ integrationTest('multi-select research dialog: one style line "Each topic\'s own
   modal.open();
   assert.equal(findAll(modal.contentEl, i => i.tag === 'select' && i['aria-label'] === 'Note style for this run').length, 1);
   assert.equal(styleSelect(modal.contentEl).children[0].text, "Keep (Each card's own setting)");
-  pick(openStyle(modal.contentEl), 'builtin:textbook'); button(modal.modalEl, 'Start research (2)').click();
+  pick(openStyle(modal.contentEl), 'builtin:textbook'); button(modal.modalEl, 'Start full research (2)').click();
   assert.equal(submitted[0].noteStyle, 'builtin:textbook'); assert.equal('detailTemplateId' in submitted[0], false); assert.equal('toneId' in submitted[0], false);
 });
 integrationTest('outline import dialog: the line says "Follow the card type"; the style is sent only with quick research and is restored on reopen (was: "Follow default (Standard)" and detailTemplateId/toneId; Q18, #44)', async () => {

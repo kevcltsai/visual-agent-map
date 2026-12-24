@@ -3,6 +3,8 @@ import type { MapChatAction } from "./steps/map-chat/step";
 const QUICK = /快速研究|\bquick(?:ly)? research\b/i;
 /** Titles and quoted words name a subject, not a wish: 「請研究「快速研究法」」. */
 const QUOTED = /「[^」]*」|『[^』]*』|“[^”]*”|"[^"\n]*"/g;
+/** What the research button adds for afterwards (`ui.map_chat_research_ask_then_0`): it says nothing about the research itself. */
+const AFTERWARDS = /\n(?:研究完成後|研究完成后|After the research)[:：][\s\S]*$/;
 /** Everyday words with a "no" in them that turn nothing down, and a "no" to something else: to depth, pictures or videos. */
 const HARMLESS = new RegExp(
   [
@@ -28,30 +30,76 @@ const MORE =
 const REFUSED =
   /^\s*(?:先|還是|还是|就)?(?:不要|不用|不必|不需要|算了|取消)(?:了|吧|啦)?\s*$|^\s*(?:no|nope|no thanks|never mind)\s*$/i;
 
+const plainWords = (userWords: string): string =>
+  userWords.replace(AFTERWARDS, "").replace(QUOTED, " ").replace(HARMLESS, " ");
+
 /**
  * The user asks for 快速研究 by name (the card menu's own name), and nothing they wrote speaks against it. People turn it down in
  * too many ways to list, so any sign of that is enough: a full research nobody needed takes longer, while a quick one instead of the
  * thorough one they asked for gives them an answer nobody checked.
  */
 export function asksQuickResearch(userWords: string): boolean {
-  const parts = userWords
-    .replace(QUOTED, " ")
-    .replace(HARMLESS, " ")
-    .split(/[，,。.;；：:！!？?\n]/);
+  const parts = plainWords(userWords).split(/[，,。.;；：:！!？?\n]/);
   if (!parts.some(part => QUICK.test(part))) return false;
   return parts.every(part =>
     QUICK.test(part) ? !DOUBT.test(part) && !MORE.test(part) : !MORE.test(part) && !REFUSED.test(part)
   );
 }
+export type ResearchKind = "quick" | "full";
+/** Words that ask for what only a full research gives: checked facts, their sources, pictures or videos. */
+const FULL =
+  /審核|审核|驗證|验证|檢查|检查|核實|核实|查清楚|正確|正确|來源|来源|出處|出处|引用|佐證|佐证|找圖|找图|配圖|配图|附圖|附图|圖片|图片|照片|影片|视频|\b(?:verify|audit|fact[- ]?check|double[- ]check|cite|citations?|references?|(?<!open[- ])sources?|pictures?|images?|photos?|videos?)\b/i;
+/** The kind of research the user's own words ask for; null when they only say to research. The name 快速研究 with a doubt beside it asks for a full one. */
+export function askedResearchKind(userWords: string): ResearchKind | null {
+  if (asksQuickResearch(userWords)) return "quick";
+  const words = plainWords(userWords);
+  return QUICK.test(words) || MORE.test(words) || FULL.test(words) ? "full" : null;
+}
+/** A message that only goes on with what was said before it: a yes, or another try. */
+const FOLLOWS =
+  /^(?:好|好的|好啊|可以|要|對|对|是|沒問題|没问题|開始|开始|繼續|继续|(?:請|请)?(?:再|重)(?:試|试|跑|查|做|研究)?(?:一次|一遍|看看)?|重試|重试|ok|okay|yes|sure|go(?: ahead)?|continue|retry|(?:please )?try(?: it)? again)[\s。.!！~吧啊]*$/i;
+
 /**
- * The research they get is then the quick one, not the full one, which takes longer and uses more. The program decides it from
- * `userWords`, as it does for pictures, so no prompt is needed.
+ * Which research the map chat runs (Kevin's definition 2026-12-25, assets/marcus/2026-12-25-one-standard in vam-ai-team): the quick
+ * one, unless the user's words, or what the cards need, ask for the full one. Decided by the program from `messages` (the user's own,
+ * newest first), as it is for pictures, so no prompt is needed. The plan card and the buttons name the kind and offer the other one.
  */
-export function applyUserQuickResearch(actions: readonly MapChatAction[], userWords: string): MapChatAction[] {
-  if (!asksQuickResearch(userWords)) return [...actions];
-  return actions.map(action =>
-    action.kind === "run_map_action" && action.action === "research_standard"
-      ? { ...action, quick: true as const }
-      : action
-  );
+export function chatResearchKind(
+  actions: readonly MapChatAction[],
+  messages: readonly string[],
+  needs: {
+    /** The research is part of an answer the user will rely on (a final question, a picture to study, a picture book). */
+    partOfAnswer: boolean;
+    hasFull: (id: string) => boolean;
+  }
+): ResearchKind {
+  const research = actions.filter(isResearch);
+  // A quick research never looks for a video.
+  if (research.some(action => action.videos)) return "full";
+  // A yes or another try means the message it answers.
+  const said = messages.find(message => !FOLLOWS.test(message.trim())) ?? "";
+  const asked = askedResearchKind(said);
+  if (asked) return asked;
+  if (needs.partOfAnswer || research.some(action => action.images || action.rewrite)) return "full";
+  const ids = research.flatMap(action => action.nodeIds);
+  // Every card has a full research already: a quick one would leave them all as they are.
+  return ids.length && ids.every(needs.hasFull) ? "full" : "quick";
+}
+
+const isResearch = (action: MapChatAction): action is Extract<MapChatAction, { kind: "run_map_action" }> =>
+  action.kind === "run_map_action" && action.action === "research_standard";
+
+/** The same actions with every research as 快速研究 (`quick`) or as 完整研究. */
+export function withResearchKind(actions: readonly MapChatAction[], quick: boolean): MapChatAction[] {
+  return actions.map(action => {
+    if (!isResearch(action)) return action;
+    const { quick: _quick, ...full } = action;
+    return quick ? { ...full, quick: true as const } : full;
+  });
+}
+/** Which research the actions start: the quick one, the full one, or none (null). A reply has one kind only. */
+export function researchKindOf(actions: readonly MapChatAction[]): ResearchKind | null {
+  const research = actions.filter(isResearch);
+  if (!research.length) return null;
+  return research.some(action => action.quick) ? "quick" : "full";
 }

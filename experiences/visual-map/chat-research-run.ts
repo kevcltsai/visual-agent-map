@@ -586,7 +586,11 @@ export class ChatResearchRun {
     // A card deleted since is not part of the batch any more.
     const onMap = new Set(this.map.nodes.map(node => node.id));
     batch.topics = batch.topics.filter(topic => onMap.has(topic.id) || batch.succeeded.includes(topic.id));
-    const pending = summary.pending.filter(topic => onMap.has(topic.id));
+    const left = summary.pending.filter(topic => onMap.has(topic.id));
+    // A card the user gave a full research meanwhile needs the quick one no more.
+    const pending = left.filter(topic => !this.keepsFull(topic.id, batch.request));
+    if (pending.length < left.length)
+      batch.topics = batch.topics.filter(topic => !left.includes(topic) || pending.includes(topic));
     if (!pending.length) {
       chat.refreshBatch(message);
       return;
@@ -596,6 +600,10 @@ export class ChatResearchRun {
       // The cards left over do what the whole batch did, also when only one is left.
       ...(total >= 2 && batch.request.researchDepth !== "fast" ? { rewrite: true } : {})
     });
+  }
+  /** 快速研究 never replaces a full research, as on the card menu, unless the user asked for the note to be rewritten. */
+  private keepsFull(id: string, request: Pick<ChatBatchRequest, "researchDepth" | "rewrite">): boolean {
+    return request.researchDepth === "fast" && request.rewrite !== true && this.cardContext.hasFullResearch(id);
   }
   /** The options of 快速研究, the same as when it is started on a card; nothing for a full research. */
   private quickOptions(request: ChatBatchRequest): Pick<ResearchRequestWithReferences, "settled" | "rewrite"> {
@@ -676,10 +684,17 @@ export class ChatResearchRun {
     continuation: boolean
   ): Promise<ChatOutcome> {
     // The final question is worked out from what the research finds, never looked up itself (the program integrates it last).
-    const researchTargets = (targets.length ? targets : this.chatHighlight.chatTargetIds(selection.ids)).filter(
+    const asked = (targets.length ? targets : this.chatHighlight.chatTargetIds(selection.ids)).filter(
       id => !this.cardContext.isFinalQuestionId(id)
     );
-    if (!researchTargets.length) return skipped("ui.map_chat_skip_unavailable");
+    if (!asked.length) return skipped("ui.map_chat_skip_unavailable");
+    const kind = {
+      researchDepth: action.quick ? ("fast" as const) : this.runAvailability.modeOptions().researchDepth,
+      rewrite: action.rewrite
+    };
+    const researchTargets = asked.filter(id => !this.keepsFull(id, kind));
+    const kept = asked.length - researchTargets.length;
+    if (!researchTargets.length) return skipped("ui.map_chat_skip_full_kept");
     this.chatHighlight.chatSelect(researchTargets);
     if (!this.selection.state.multiSelected.size) return skipped("ui.map_chat_skip_unavailable");
     // A batch already running is told in the result, not only by the Notice the research itself shows.
@@ -793,6 +808,6 @@ export class ChatResearchRun {
       work.researchIds = [...(work.researchIds ?? []), ...researchIds];
       work.researchKeys.add(key);
     }
-    return { status: "done" };
+    return kept ? { status: "done", note: t("ui.map_chat_full_kept_0", kept) } : { status: "done" };
   }
 }

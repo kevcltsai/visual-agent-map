@@ -155,7 +155,7 @@ test('1 panel: a partial stop shows the sentence, the first 5 titles in 「」 a
   assert.doesNotMatch(text, /Topic 24/);
   assert.match(text, /等 48 篇|and 48 more/);
   assert.equal(box().attrs.role, 'status');
-  assert.match(rerunButton(box()).text, /重跑沒做的 53 篇|Run the 53 not done again/);
+  assert.match(rerunButton(box()).text, /完整研究沒做的 53 篇|Full research of the 53 not done/);
 });
 test('2 panel: all succeeded, or a first run that has not ended -> no box', () => {
   const a = makePanel();

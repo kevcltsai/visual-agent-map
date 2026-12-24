@@ -1,3 +1,4 @@
+import { hasFullResearch } from "../../core/card-depth";
 import { handwritingRequest } from "../../ai/note-style-handwriting";
 import { isPureAiDetail } from "../../core/detail-ai-hash";
 import {
@@ -470,6 +471,10 @@ export class CardTaskContext {
         ...(note?.researchOverview ? { overview: true } : {})
       };
     });
+  }
+  /** Whether this card holds a full research, which a quick one never replaces. */
+  hasFullResearch(id: string): boolean {
+    return hasFullResearch(this.notes.get(id));
   }
   /** Whether this card is the map's final-question card (see question-plan.ts `isFinalQuestion`). */
   isFinalQuestionId(id: string): boolean {

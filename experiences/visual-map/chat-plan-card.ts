@@ -153,6 +153,21 @@ export class ChatPlanCard {
       text: plan.cancelLabel ?? t("ui.map_chat_plan_cancel"),
       attr: { type: "button" }
     });
+    const other = plan.otherResearch;
+    if (other) {
+      const swap = buttons.createEl("button", {
+        cls: "vam-map-chat-plan-swap",
+        text: other.label,
+        attr: { type: "button" }
+      });
+      swap.addEventListener("click", () => {
+        if (plan.state !== "pending") return;
+        other.pick();
+        this.host.renderLog();
+        // The row was rebuilt: the keyboard goes to the same button of the new one.
+        this.host.rowOf(message)?.querySelector<HTMLElement>(".vam-map-chat-plan-swap")?.focus();
+      });
+    }
     if (folds) this.buildDetailToggle(buttons, message, open);
     if (folds) addDetail();
     // A second press does nothing: the buttons stop working as soon as one is used. They disappear with the repaint, so the

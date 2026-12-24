@@ -3629,7 +3629,7 @@ export class VisualAgentMapView extends ItemView {
       notesLoading: () => this.noteLoading.notesLoading(),
       whenEditing: (action, ids) => this.whenEditing(action, ids),
       contentEl: () => this.contentEl,
-      uiParts: () => this.uiParts
+      owner: () => this
     }));
   }
   private treeProofMenuState?: TreeProofMenu;

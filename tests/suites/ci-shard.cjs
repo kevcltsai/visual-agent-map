@@ -319,6 +319,27 @@ test('merge gate: a product change says what was seen when it was opened and whe
   assert.match(refuse('none'), /needs a reason/);
   assert.equal(refuse('none - only a type that no screen shows'), '');
 });
+test('merge gate: the exception the owner gave holds for one version of one PR, and only for its last round', async () => {
+  const { EXCEPTION, excused, testedRefusal } = await mod('merge-pr.mjs');
+  assert.deepEqual(EXCEPTION, { pr: 835, commit: 'e7ad4c91c78fc589aa1171ff0742a8204428c98e', files: ['scripts/merge-pr.mjs', 'tests/suites/ci-shard.cjs'] }, 'what he chose, no more');
+  assert.match(fs.readFileSync(path.join(root, 'scripts/merge-pr.mjs'), 'utf8'), /testedRefusal\(pr\.body, [^\n]+, exception\);/, 'the program asks for it instead of taking it for granted');
+  const later = 'f'.repeat(40), pr = (number, sha) => ({ number, head: { sha } });
+  const since = (files, more = {}) => ({ status: 'ahead', merge_base_commit: { sha: EXCEPTION.commit }, files: files.map(filename => ({ filename, status: 'modified' })), ...more });
+  assert.ok(excused(pr(835, EXCEPTION.commit)));
+  assert.ok(excused(pr(835, later), since(EXCEPTION.files)), 'only the note itself came after');
+  assert.ok(!excused(pr(836, EXCEPTION.commit)) && !excused(pr(836, later), since(EXCEPTION.files)), 'another PR');
+  assert.ok(!excused(pr(835, later), since([...EXCEPTION.files, 'experiences/visual-map/view.ts'])), 'the product changed after he chose');
+  assert.ok(!excused(pr(835, later), since([...EXCEPTION.files, 'scripts/wander/judge.mjs'])), 'so did what judges it');
+  assert.ok(!excused(pr(835, later), since(EXCEPTION.files, { status: 'diverged' })) && !excused(pr(835, later), since(EXCEPTION.files, { merge_base_commit: { sha: later } })), 'the version he chose is not in it');
+  assert.ok(!excused(pr(835, later), since([], { files: [{ filename: EXCEPTION.files[0], status: 'renamed' }] })), 'only edited');
+  assert.ok(!excused(pr(835, later), since([])) && !excused(pr(835, later)), 'nothing known');
+  const product = ['experiences/visual-map/view.ts'], body = (last, broke = 'broke | removed ten in a row | all came back') => ['opened | removed a card | the map stayed | Linux', 'looked | 30, a reader | one pale label', broke, 'big | 675 cards | all finished', `rounds | 13${last}`].map(line => `Tested: ${line}`).join('\n');
+  const listed = ' | five things, none a jump';
+  assert.equal(testedRefusal(body(listed), product, false, true), '');
+  assert.match(testedRefusal(body(listed), product), /has to find nothing/, 'every other PR');
+  assert.match(testedRefusal(body(''), product, false, true), /has to find nothing/, 'it still says what the round listed');
+  assert.match(testedRefusal(body(listed, 'broke'), product, false, true), /tried to break it/, 'the other gates stay');
+});
 test('merge gate: a change to keys, mouse or scrolling was seen on a Mac, or says why not', async () => {
   const { forMac, testedRefusal } = await mod('merge-pr.mjs');
   const file = 'experiences/visual-map/view.ts';

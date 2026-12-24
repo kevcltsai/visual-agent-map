@@ -111,7 +111,22 @@ export function decisionRefusal(body, files, check, gone = []) {
 const HANDS = /^\+.*\b(keydown|keyup|metaKey|ctrlKey|wheel|pointer(down|move|up)|mouse(down|move|up)|dblclick|contextmenu|dragstart|scrollTop)\b/m;
 export const forMac = files => files.some(file => /\.(ts|css)$/.test(file.filename) && !NOT_PRODUCT.test(file.filename) && HANDS.test(file.patch ?? ""));
 
-export function testedRefusal(body, files, mac = false) {
+// The one time the owner let a change in although its last round of testing found something. He picked 「開一次例外，先合併」 on
+// 2026-12-24, on a card that said this program refuses it and that only this version of PR 835 gets through. The last round found no
+// jump and no stop; it listed five other things, each played again on main (the table is in the text of PR 835): the switch under the
+// legend, three times, and a template pressed twice came back there; the switch under the zoom controls did not. PR 802 repairs the switch.
+// Only the "rounds" line is excused, and only while nothing outside these two files changed after `commit`.
+export const EXCEPTION = { pr: 835, commit: "e7ad4c91c78fc589aa1171ff0742a8204428c98e", files: ["scripts/merge-pr.mjs", "tests/suites/ci-shard.cjs"] };
+
+// since: GitHub's comparison of EXCEPTION.commit with the head of the PR.
+export function excused(pr, since) {
+  if (pr.number !== EXCEPTION.pr) return false;
+  if (pr.head.sha === EXCEPTION.commit) return true;
+  const { status, merge_base_commit: from, files = [] } = since ?? {};
+  return status === "ahead" && from?.sha === EXCEPTION.commit && files.length > 0 && files.every(file => EXCEPTION.files.includes(file.filename) && file.status === "modified");
+}
+
+export function testedRefusal(body, files, mac = false, roundsExcused = false) {
   if (files.every(file => NOT_PRODUCT.test(file))) return "";
   const how =
     'Go through .claude/skills/verify and put what you saw in the PR text: "Tested: opened | <did> | <saw> | Linux or Mac", "Tested: looked | <how many pictures, who looked at them> | <found, and what became of it>", "Tested: broke | <tried> | <happened>", "Tested: big | <cards, how many at once> | <happened>", ' +
@@ -131,7 +146,8 @@ export function testedRefusal(body, files, mac = false) {
   }
   if (mac && !/\bmac\b/i.test(where) && !said(/^not seen\b[\s:-]*(.*)$/i.exec(line("mac")[0] ?? "")?.[1])) return "it changes keys, mouse or scrolling, and those count only when seen on a Mac: open it there too, or write \"Tested: mac | not seen: <why>\"";
   const [rounds = "", last = ""] = line("rounds");
-  if (!/^[1-9]\d*\b/.test(rounds) || !/^(nothing( broken)?|沒有(問題|壞掉?)?)[.。]?$/i.test(last)) return `the last round of testing has to find nothing: repair, then go through it again. ${how}`;
+  const empty = /^(nothing( broken)?|沒有(問題|壞掉?)?)[.。]?$/i.test(last);
+  if (!/^[1-9]\d*\b/.test(rounds) || !(empty || (roundsExcused && said(last)))) return `the last round of testing has to find nothing: repair, then go through it again. ${how}`;
   return "";
 }
 
@@ -195,7 +211,8 @@ async function main(number, checkOnly) {
     goneKeys(words?.patch ?? "")
   );
   if (undecided) return undecided;
-  const untested = testedRefusal(pr.body, files.map(file => file.filename), forMac(files));
+  const exception = pr.number === EXCEPTION.pr && excused(pr, gh(`${repo}/compare/${EXCEPTION.commit}...${pr.head.sha}`));
+  const untested = testedRefusal(pr.body, files.map(file => file.filename), forMac(files), exception);
   if (untested) return untested;
   const unasked = textRefusal(pr.body, newKeys(words?.patch ?? ""));
   if (unasked) return unasked;

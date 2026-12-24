@@ -203,11 +203,13 @@ test('picking several cards stays in 逐層看: the open card stays open and sel
   selection.click(h.id('A'));
   levels.at = h.id('A');
   press(h.id('B'), { metaKey: true });
+  assert.deepEqual([...selection.state.multiSelected], [h.id('B')], 'the open card is read, not picked');
+  press(h.id('A'), { metaKey: true });
   paint();
   assert.equal(levels.holds(h.id('A')), true, 'the map does not change to 「摘要全開」');
   assert.equal(levels.readingId, h.id('A'));
   assert.deepEqual([selection.state.multiSelectMode, selection.state.selected], [true, h.id('A')]);
-  assert.deepEqual([...selection.state.multiSelected], [h.id('A'), h.id('B')]);
+  assert.deepEqual([...selection.state.multiSelected], [h.id('B'), h.id('A')]);
   press(h.id('C'));
   assert.equal(selection.state.multiSelected.has(h.id('C')), true, 'while picking a press without a key ticks too');
   assert.equal(levels.readingId, h.id('A'));
@@ -787,4 +789,30 @@ test('a map framed again by itself (the bar of the ticked cards takes room) stay
   assert.equal(view({}).stands(), undefined, 'a map just opened looks for its tree');
   assert.equal(view({ refit: true, framedRoot: 'gone' }).stands(), undefined);
   assert.match(require('node:fs').readFileSync(`${__dirname}/../${base}/level-view.ts`, 'utf8'), /this\.anchor\.card\.id\) : this\.stands\(\)/);
+});
+
+test('the card read before is not picked along: picking starts with the card that is pressed', () => {
+  const { readingPort } = replay.load(`${base}/reading-port.ts`, { obsidian });
+  const { TopicSelection } = replay.load('experiences/visual-map/topic-selection.ts', { obsidian });
+  const start = () => {
+    const selection = new TopicSelection(), touched = [];
+    const port = readingPort({ app: {}, contentEl: {} }, {}, selection, { canSelectTopics: () => true, applySelectionChange: change => touched.push(...change.touched) });
+    return { selection, port, touched, ids: () => [...selection.state.multiSelected] };
+  };
+  const { selection, port, touched, ids } = start();
+  selection.setSelected('a'); // Opened and closed again.
+  port.pick('b', null);
+  assert.deepEqual([ids(), selection.state.selected], [['b'], 'b']);
+  assert.ok(touched.includes('a'), 'its frame goes');
+  port.pick('c', null);
+  assert.deepEqual([ids(), selection.state.multiSelectMode], [['b', 'c'], true], 'a ticked card stays ticked');
+  port.pick('b', null);
+  assert.deepEqual(ids(), ['c']);
+
+  const reading = start();
+  reading.selection.setSelected('a');
+  reading.port.pick('b', 'a');
+  assert.deepEqual([reading.ids(), reading.selection.state.selected], [['b'], 'a'], 'the open card stays the one that is read');
+  reading.port.pick('a', 'a');
+  assert.deepEqual(reading.ids(), ['b', 'a'], 'and can be ticked itself');
 });

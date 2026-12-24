@@ -96,6 +96,16 @@ import LabelPlanBriefZH from "./label-plan-brief.zh.md";
 import LabelPlanBriefEN from "./label-plan-brief.en.md";
 import DeepSummaryRuleZH from "./deep-summary-rule.zh.md";
 import DeepSummaryRuleEN from "./deep-summary-rule.en.md";
+import BaseRuleZH from "./base-rule.zh.md";
+import BaseRuleEN from "./base-rule.en.md";
+import BaseUnfoundZH from "./base-unfound.zh.md";
+import BaseUnfoundEN from "./base-unfound.en.md";
+import BaseDetailZH from "./base-detail.zh.md";
+import BaseDetailEN from "./base-detail.en.md";
+import BaseExamplesZH from "./base-examples.zh.md";
+import BaseExamplesEN from "./base-examples.en.md";
+import LabelBaseZH from "./label-base.zh.md";
+import LabelBaseEN from "./label-base.en.md";
 import KeptSummaryDescriptionZH from "./schema-kept-summary.zh.md";
 import KeptSummaryDescriptionEN from "./schema-kept-summary.en.md";
 import DetailSummaryRuleZH from "./detail-summary-rule.zh.md";
@@ -261,6 +271,12 @@ export const DEEP_SUMMARY_RULE: FragmentPair = pair(DeepSummaryRuleZH, DeepSumma
 export const KEPT_SUMMARY_DESCRIPTION: FragmentPair = pair(KeptSummaryDescriptionZH, KeptSummaryDescriptionEN);
 /** The same rule for a 詳細摘要 written as one paragraph. */
 export const DETAIL_SUMMARY_RULE: FragmentPair = pair(DetailSummaryRuleZH, DetailSummaryRuleEN);
+/** The new conclusion starts from the one the card has (see core/conclusion-base.ts); BASE_EXAMPLES is a template. */
+export const BASE_RULE: FragmentPair = pair(BaseRuleZH, BaseRuleEN);
+export const BASE_UNFOUND: FragmentPair = pair(BaseUnfoundZH, BaseUnfoundEN);
+export const BASE_DETAIL: FragmentPair = pair(BaseDetailZH, BaseDetailEN);
+export const BASE_EXAMPLES: FragmentPair = { zh: BaseExamplesZH.trim(), en: BaseExamplesEN.trim() };
+export const LABEL_BASE: FragmentPair = pair(LabelBaseZH, LabelBaseEN);
 export const PLAN_BRIEF_RULES: FragmentPair = pair(PlanBriefRulesZH, PlanBriefRulesEN);
 /** A template, not text: assemble fills its `<<names>>` with the JSON array of the figure names the card owns. */
 export const PLAN_FIGURES: FragmentPair = pair(PlanFiguresZH, PlanFiguresEN);

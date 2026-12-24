@@ -1,3 +1,4 @@
+import type { ConclusionBase } from "../../conclusion-base";
 import { researchGuidance } from "../../../ai/task-policy";
 import type { BlockChoice, StyleSelection, TaskContext } from "../../../ai/types";
 import { mayReturnVisualReferences, visualGuidance } from "../../../ai/visual-guidance";
@@ -10,7 +11,7 @@ import {
   TEXTBOOK_TEMPLATE_ID,
   type DetailTemplate
 } from "../../../ai/detail-templates";
-import { noteLanguageOf, type ContentLanguage, type FollowAnchor } from "../../../i18n";
+import { instructionLanguageOf, noteLanguageOf, type ContentLanguage, type FollowAnchor } from "../../../i18n";
 import type { AiProviderId } from "../../../ai/providers/provider";
 import { normalizeStyleContent } from "../../../ai/note-style-file";
 import {
@@ -87,6 +88,11 @@ import {
   outputLanguage,
   DEEP_SUMMARY_RULE,
   DETAIL_SUMMARY_RULE,
+  BASE_RULE,
+  BASE_UNFOUND,
+  BASE_DETAIL,
+  BASE_EXAMPLES,
+  LABEL_BASE,
   PLAN_BRIEF_RULES,
   PLAN_FIGURES,
   SOURCE_QUOTES,
@@ -106,6 +112,8 @@ import {
   mapTreeWanted,
   pictureSlotsWanted,
   deepSummaryForm,
+  summaryBase,
+  unfoundWanted,
   outlineWanted,
   quickGuidance,
   readerFacingDetail,
@@ -448,6 +456,19 @@ type Piece = readonly [string, SegmentSource];
 const fixed = (text: string, id: string): Piece => [text, { kind: "fixed", id }];
 const input = (text: string, id: string): Piece => [text, { kind: "input", id }];
 
+/** The rule for the summary the card has, with what it needs for its examples and for a run that looked things up. */
+function baseRule(base: ConclusionBase, unfound: boolean, language: ContentLanguage): string {
+  const chinese = instructionLanguageOf(language) === "zh";
+  const first = base.statements.length - base.examples + 1;
+  const numbers = Array.from({ length: base.examples }, (_, index) => first + index).join(chinese ? "、" : ", ");
+  return [
+    inLanguage(BASE_RULE, language),
+    ...(unfound ? [inLanguage(BASE_UNFOUND, language)] : []),
+    ...(base.detail ? [inLanguage(BASE_DETAIL, language)] : []),
+    ...(numbers ? [renderTemplate(inLanguage(BASE_EXAMPLES, language), { numbers })] : [])
+  ].join(chinese ? "" : " ");
+}
+
 /**
  * Builds the regular task prompt from a style selection and the task's inputs. The parts and the empty-part layout are the
  * original builder's, so the default selection reproduces its text exactly; every part is also returned with its source.
@@ -613,11 +634,20 @@ export function assembleTaskPrompt(
   const deepForm = deepSummaryForm(context);
   if (deepForm === "points") add(fixed(inLanguage(DEEP_SUMMARY_RULE, language), "deep-summary-rule"));
   if (deepForm === "paragraph") add(fixed(inLanguage(DETAIL_SUMMARY_RULE, language), "detail-summary-rule"));
+  const base = summaryBase(context);
+  if (base) add(fixed(baseRule(base, unfoundWanted(context), language), "base-rule"));
   if (context.planBrief) add(fixed(inLanguage(PLAN_BRIEF_RULES, language), "plan-brief-rules"));
   if (context.today) add(fixed(`Today's date: ${context.today}.`, "today"));
   add(input(`${inLanguage(LABEL_TOPIC, language)}:\n${context.title}`, "topic"));
-  // A planned run has read every summary in the plan: the card's old summary is left out (a 深摘要 is kept up to date, so it stays) and the ancestors are titles only.
-  if (!planned || deepForm) add(input(`${inLanguage(LABEL_SUMMARY, language)}:\n${context.summary}`, "summary"));
+  // The card's own summary is numbered, for the reply to say what it changed. Elsewhere a planned run, whose planner has read every summary, leaves it out (a 深摘要 is kept up to date, so it stays).
+  if (base)
+    add(
+      input(
+        `${inLanguage(LABEL_BASE, language)}:\n${base.statements.map((line, index) => `${index + 1}. ${line}`).join("\n")}`,
+        "summary"
+      )
+    );
+  else if (!planned || deepForm) add(input(`${inLanguage(LABEL_SUMMARY, language)}:\n${context.summary}`, "summary"));
   // A fresh integration shows the old note as one source among others; a fresh research still hides it.
   const freshSynthesis = updateMode === "fresh" && step === "synthesize";
   const detailLabel =

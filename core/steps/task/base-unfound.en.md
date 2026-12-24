@@ -1,0 +1,1 @@
+Also list in changes each sentence you copied although nothing you found speaks for or against it: what is unfound, text and why are empty strings.

@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- When VAM moves or renames a note, a link written as `[text](<folder/name with spaces.md>)` follows it, and so does one with brackets in the file name. Before, such a link was left pointing at the old place and nothing said so.
+- Research: a right calculation that starts from a range such as "3萬7,616~4萬" is no longer refused, and a web address inside double backticks no longer gets "(source not verified)" put into the code.
 - Export as PNG or SVG no longer starts a line with a comma, a full stop or a closing bracket. A picture you add keeps its name in Chinese and other languages; before, every such letter became "_".
 - Export as OPML or FreeMind now takes the conclusion of each card along: it opens the card's note, before the text. Until now only titles and note texts went out, and nothing said so.
 - What you type while the AI chat carries on by itself now shows in the conversation. Before, the text left the field and nothing showed that it had been sent.

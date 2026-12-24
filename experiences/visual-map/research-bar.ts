@@ -55,8 +55,8 @@ export class ResearchBar {
     const proof = this.host.treeProof().proof;
     const label = proofing
       ? proof?.total
-        ? t("ui.tree_proof_running_0_1", proof.done, proof.total)
-        : t("ui.tree_proof_running")
+        ? t(proof.refit ? "ui.refit_running_0_1" : "ui.tree_proof_running_0_1", proof.done, proof.total)
+        : t(proof?.refit ? "ui.refit_running" : "ui.tree_proof_running")
       : this.runLabel(running);
     setIcon(button.createSpan("vam-run-all-icon"), running ? "square" : "flask-conical");
     // The word always stays: in a narrow pane the header drops secondary things instead (styles.css, the container rules).

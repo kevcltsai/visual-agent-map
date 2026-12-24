@@ -2586,7 +2586,7 @@ export class VisualAgentMapView extends ItemView {
         this.mapQueue.enqueue(() =>
           this.topicCreate.addNode(this.map?.nodes.find(item => item.id === card.parentId) ?? null)
         ),
-      ...this.treeProof.levels.cardActions,
+      ...this.treeProof.cardActions,
       research: () => askAiAboutSelectedCard(this.chat, this.plugin),
       openAiMenu: (card, opener) => this.topicChatWindows.cardAi.openMenu(card, opener),
       openStyle: (card, opener) => this.cardStyle.openStyleFor(card, opener),

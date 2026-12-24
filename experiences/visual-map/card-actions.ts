@@ -28,6 +28,7 @@ export type CardActionId =
   | "leave-focus"
   | "open-note"
   | "related"
+  | "refit"
   | "rename"
   | "add-summary-field"
   | "card-settings"
@@ -103,6 +104,8 @@ export interface CardActionHost {
   openStyle(node: MapNode, opener?: HTMLElement): void;
   /** 「相關卡片」 of a card that is not open for reading: the list in a small window under the button. */
   openRelated(node: MapNode, opener?: HTMLElement): void;
+  /** 「AI 配合新位置改寫」: the branch's texts fitted to the card it hangs under now (branch-refit.ts). */
+  refit(node: MapNode): void;
   rename(node: MapNode): void;
   openNote(node: MapNode, newTab: boolean): void;
   addSummaryField(node: MapNode): void;
@@ -196,6 +199,8 @@ export interface CardActionContext {
   bookMenu(): boolean;
   /** There is another map to find related cards in, and the card shows no tab for it (a card open for reading has one). */
   relatedOffered?(): boolean;
+  /** The card was moved under another card and its branch was not fitted to it yet. */
+  refitOffered?(): boolean;
   /** Why the selection cannot be merged (mergeCheck), or null. */
   mergeBlock(): TranslationKey | null;
   multiResearchRunning(): boolean;
@@ -449,6 +454,27 @@ const ACTIONS: readonly CardAction[] = [
         return keepsFullResearch(note) ? off(CARD_ACTION_REASONS.deeper) : OK;
       }),
     run: ctx => ctx.host.briefResearch(card(ctx))
+  },
+  {
+    // Moving changes no text. The toolbar offers this only after a move; the right-click menu has it for every card under another one.
+    id: "refit",
+    titleKey: "ui.refit_action",
+    titles: { toolbar: "ui.refit_action_moved" },
+    icon: "git-pull-request-arrow",
+    scope: ["card"],
+    surfaces: ["toolbar", "context"],
+    order: 47,
+    group: 3,
+    applies: ctx =>
+      !!ctx.node?.parentId &&
+      !!ctx.note(ctx.node.id) &&
+      !ctx.aimMap &&
+      (ctx.surface !== "toolbar" || !!ctx.refitOffered?.()),
+    available: ctx =>
+      then(gate(ctx, [...CARD, "bookAi"]), () =>
+        ctx.note(card(ctx).id)?.aiLocked ? off(CARD_ACTION_REASONS.aiLock) : merging(ctx, branch(ctx, card(ctx).id))
+      ),
+    run: ctx => ctx.host.refit(card(ctx))
   },
   {
     id: "rename",
@@ -967,9 +993,9 @@ export const CARD_ACTIONS: readonly CardAction[] = ACTIONS.map(action => ({
         : off(CARD_ACTION_REASONS.plainTab)
 }));
 
-/** The toolbar sets, in their order (B08, mockup §4): the card toolbar "AI | Style | Note | Related cards" and the selection bar. ⋯ follows on a card. */
+/** The toolbar sets, in their order (B08, mockup §4): the card toolbar "AI | Style | Note | Related cards", after a move "AI: fit to the new place", and the selection bar. ⋯ follows on a card. */
 export const CARD_TOOLBAR: Readonly<Record<"card" | "multi", readonly CardActionId[]>> = {
-  card: ["ai", "style", "open-note", "related"],
+  card: ["ai", "style", "open-note", "related", "refit"],
   multi: ["merge", "multi-research", "batch-color", "batch-size", "move-to", "finish-selection"]
 };
 

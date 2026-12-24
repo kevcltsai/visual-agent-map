@@ -354,6 +354,9 @@
     "ui.plain_tab_original",
     "ui.reader_toggle",
     "ui.redo",
+    "ui.refit_action",
+    "ui.refit_failed",
+    "ui.refit_stopped_same",
     "ui.rename_mind_map",
     "ui.research_all",
     "ui.research_all_again",
@@ -431,6 +434,10 @@
     "ui.plain_update_cards_0": "hover text of a button: which cards it writes",
     "ui.plain_write_0": "the name of a button",
     "ui.plain_write_cards_0": "hover text of a button: which cards it writes",
+    "ui.refit_done_0_1": "the notice at the end of a branch's AI rewrite; a click closes it",
+    "ui.refit_left_0_1": "the notice at the end of a branch's AI rewrite; a click closes it",
+    "ui.refit_same_0": "the notice at the end of a branch's AI rewrite; a click closes it",
+    "ui.refit_stopped_0": "the notice at the end of a branch's AI rewrite; a click closes it",
     "ui.related_back_0": "a way back after a jump, gone with the next one",
     "ui.support_uses_figure_0": "which figure a card took over, inside an opened list",
     "ui.tag_again_all_0": "a row of the menu of a tag",
@@ -831,7 +838,10 @@
         "ui.book_eta_0",
         "ui.book_foot_0",
         "ui.book_cell_running_0_1_2",
-        "ui.book_bar_fix_again_0_1_2"
+        "ui.book_bar_fix_again_0_1_2",
+        "ui.refit_running_0_1",
+        "ui.refit_running",
+        "ui.refit_tag"
       ],
       "ends": "the run ends or is stopped"
     },

@@ -655,7 +655,7 @@ integrationTest('topic chat entries: the card toolbar has one AI menu, the right
   assert.match(research, /titleKey: "ui\.card_ask_ai"/);
   assert.match(research, /surfaces: \["command"\]/, 'only the palette command is left');
   assert.match(research, /run: \(ctx, options\) => ctx\.host\.research\(/);
-  assert.match(list, /card: \["ai", "style", "open-note", "related"\]/, 'AI comes first on the card toolbar');
+  assert.match(list, /card: \["ai", "style", "open-note", "related", "refit"\]/, 'AI comes first on the card toolbar');
   assert.match(source, /research: \(\) => askAiAboutSelectedCard\(this\.chat, this\.plugin\)/);
   assert.doesNotMatch(source, /openTopicChatWithReadiness/, 'nothing opens the topic window from a card entry');
 });

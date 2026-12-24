@@ -185,6 +185,14 @@
         "vam-presentation-*",
         "vam-progress-*",
         "vam-recent-*",
+        "vam-refit-hint",
+        "vam-refit-modal",
+        "vam-refit-new",
+        "vam-refit-old",
+        "vam-refit-row",
+        "vam-refit-said",
+        "vam-refit-texts",
+        "vam-refit-why",
         "vam-related-back",
         "vam-related-back-to",
         "vam-related-list",
@@ -602,6 +610,7 @@
       "names": [
         "is-answer",
         "is-checking",
+        "is-refitting",
         "is-format",
         "is-outdated"
       ]

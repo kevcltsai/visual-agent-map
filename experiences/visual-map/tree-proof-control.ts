@@ -1,5 +1,6 @@
 import { outputLanguageForMap } from "../../core/content-language";
 import { ResearchLevels } from "./research-levels";
+import { BranchRefit } from "./branch-refit/branch-refit";
 import { PlainView } from "./plain-view";
 import { PlainTabBar } from "./plain-tab-bar";
 import { plainTemplateStore } from "../../ui/plain-templates-setting";
@@ -7,6 +8,7 @@ import type { MapLayout } from "./map-layout";
 import type { MapCamera } from "./map-camera";
 import { ResearchAllControl } from "./research-all-control";
 import { CardTaskContext } from "./card-task-context";
+import type { CardActionHost } from "./card-actions";
 import { TreeAlignment } from "./tree-alignment";
 import { MapWrite } from "./map-write";
 import { NoteWriteRecord } from "./note-write-record";
@@ -67,17 +69,30 @@ export interface TreeProofControlHost {
 /** The words of the tags 全部校對 puts on the cards . */
 export const PROOF_TAGS = {
   checking: "ui.tree_proof_tag_checking",
+  refitting: "ui.refit_tag",
   answer: "ui.tree_proof_answer_changed",
   outdated: "ui.tree_proof_tag_outdated"
 } as const;
 
 /** 全部校對 on this map, in memory: the progress, and the tags on the cards (proof-kept-marks.ts keeps those the user must look at). */
 export interface ProofState {
+  /** The branch is being fitted to its new place (branch-refit.ts), which holds the map as a proofread does. */
+  refit?: true;
   path: string;
   done: number;
   total: number;
   /** "checked" is the run's own record: a card shows nothing for it (owner 2026-12-23), the end notice says the run is done. */
   tags: Map<string, keyof typeof PROOF_TAGS | "checked">;
+}
+
+/** A run while it holds the map's texts. */
+export interface HeldRun {
+  map: MapDocument;
+  state: ProofState;
+  signal: AbortSignal;
+  /** The map it began on is still open here. */
+  live: () => boolean;
+  stop: () => void;
 }
 
 /** The reasons a proofread leaves a card as it is every time: the card is marked "needs you", not "changed". */
@@ -173,6 +188,7 @@ export class TreeProofControl {
   proof: ProofState | null = null;
   /** 全部研究大綱 and 全部研究預覽: whole-tree runs too, over the same parts of the view. */
   readonly levels: ResearchLevels;
+  readonly refit: BranchRefit;
   /** The "needs you" records of the map on screen, read from the device once per map. */
   private manualCache: { mapId: string; records: Map<string, ManualRecord> } | null = null;
   /** The keys of the cards, made from the change list they were read with (the same object while nothing changed). */
@@ -193,6 +209,7 @@ export class TreeProofControl {
   });
   constructor(private readonly host: TreeProofControlHost) {
     this.levels = new ResearchLevels(host, (id, tabs) => this.plain.shows(id, tabs));
+    this.refit = new BranchRefit(host, run => void this.hold(true, held => run(held)));
     this.plain = new PlainView({
       session: () => host.session(),
       mapWrite: () => host.mapWrite(),
@@ -260,13 +277,17 @@ export class TreeProofControl {
     return this.levels.start("plain", roots, { tabs: this.plain.activeTabs(), redo });
   }
   /** The summary a card shows in a tab, and the save that makes it the user's (see CardTextEditHost). */
+  get cardActions(): Pick<CardActionHost, "briefResearch" | "rewriteSummary" | "refit"> {
+    return { ...this.levels.cardActions, refit: card => this.refit.start(card) };
+  }
   /** What the card actions read of the tabs: a card on one is not edited from here, and folds in the tab's own view. */
   actionState(
     node: MapNode | null,
     ids: readonly string[],
     loading: boolean | "copy"
-  ): { readOnly: boolean | "plain" | "copy"; folded: boolean } {
+  ): { readOnly: boolean | "plain" | "copy"; folded: boolean; refitOffered: () => boolean } {
     return {
+      refitOffered: () => !!node && this.refit.offered(node),
       readOnly: loading || (ids.some(id => this.plain.holds(id)) && "plain"),
       folded: !!node && !!this.plain.folded([node])[0].collapsed
     };
@@ -359,21 +380,27 @@ export class TreeProofControl {
       return true;
     }
     if (this.proofRuns.isRunning(this.researchAll.treeProofKey())) {
-      new Notice(t("ui.tree_proof_already_running"));
+      new Notice(t(this.proof?.refit ? "ui.refit_already_running" : "ui.tree_proof_already_running"));
       return true;
     }
     return false;
   }
   /** 全部校對 of the picked trees (all of them when none is given): one proofread per family, one undo step for the whole run. */
   async startTreeProof(roots?: readonly string[]): Promise<void> {
+    if (!this.researchAll.zonesAllowed()) return;
+    await this.hold(false, run => this.runTreeProof({ ...run, roots }));
+  }
+  /** A run that holds the map's texts: one at a time, with its progress and Stop in the header. */
+  private async hold(refit: boolean, work: (run: HeldRun) => Promise<void>): Promise<void> {
     const map = this.session.map;
-    if (!map || this.closed || !this.researchAll.zonesAllowed() || this.treeProofBlocked()) return;
+    if (!map || this.closed || this.treeProofBlocked()) return;
     const key = this.researchAll.treeProofKey();
     const controller = this.proofRuns.begin(key);
     if (!controller) return;
     this.dropTreeProof();
+    this.researchAll.refitting = refit;
     const path = this.session.path;
-    const state: ProofState = { path, done: 0, total: 0, tags: new Map() };
+    const state: ProofState = { ...(refit ? { refit: true } : {}), path, done: 0, total: 0, tags: new Map() };
     this.proof = state;
     const live = (): boolean =>
       !this.closed && this.proof === state && this.session.path === path && this.session.map?.id === map.id;
@@ -382,7 +409,7 @@ export class TreeProofControl {
       this.render();
       await this.plugin.confirmAiUsage(this.runAvailability.currentModelId(), async () => {
         ran = true;
-        await this.runTreeProof({ map, roots, state, signal: controller.signal, live });
+        await work({ map, state, signal: controller.signal, live, stop: () => controller.abort() });
       });
     } catch (error) {
       errorNotice(error);
@@ -398,7 +425,7 @@ export class TreeProofControl {
     const { map, path } = this.session;
     const live = this.proof?.path === path ? this.proof.tags.get(id) : undefined;
     if (live === "checked") return undefined;
-    if (live === "checking" || !map) return live;
+    if (live === "checking" || live === "refitting" || !map) return live;
     const kept = this.keptMarks.of(map, id);
     return kept === "stale" ? undefined : (live ?? kept);
   }

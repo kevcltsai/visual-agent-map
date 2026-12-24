@@ -794,7 +794,8 @@ export class AiTaskService {
         result.detail = normalizeOutputScriptHeadings(result.detail, outputLanguage, input.detailTemplate, input);
         result.summary = normalizeMathDelimiters(result.summary);
       }
-      if (referenceGroups.length) result.summary = resolveSummaryReferences(result.summary, referenceGroups);
+      for (const key of referenceGroups.length ? (["summary", "checkAnswer"] as const) : [])
+        if (result[key]) result[key] = resolveSummaryReferences(result[key], referenceGroups);
       // The optional preview is read only when this request asked for it; like the summary it carries no [S#] markers and uses the note's math delimiters.
       if (!wantsNotePreview(input)) delete result.preview;
       else if (result.preview !== undefined) {

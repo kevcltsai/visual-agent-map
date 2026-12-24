@@ -265,7 +265,8 @@ export class ChatResearchRun {
         researchDepth: this.runAvailability.modeOptions().researchDepth,
         // What was asked first still stands, so the new finding answers it too.
         requirements: [request.requirements, ask].filter(Boolean).join("\n\n"),
-        superseded: open
+        superseded: open,
+        ...(request.requirements?.trim() ? {} : { noOwnRequest: true as const })
       });
     } finally {
       // Never started (the usage notice was declined): no outcome came.
@@ -480,6 +481,7 @@ export class ChatResearchRun {
     if (!map) return false;
     const cards = new Map(map.nodes.map(node => [node.id, node]));
     const proofs = new Map(topics.map(topic => [topic.id, topic.proof]));
+    const answers = new Map(topics.map(topic => [topic.id, topic.answer]));
     // In batch order: a rerun of the cards left over keeps its place among those done before. An undone card still counts when it is
     // decided who speaks, so a redo card by card does not make a card below it speak too.
     const written = batch.topics.filter(topic => batch.succeeded.includes(topic.id) && cards.has(topic.id));
@@ -498,8 +500,12 @@ export class ChatResearchRun {
       const note = await this.plugin.repo.readNote(cards.get(id)!.path, map);
       // A summary the user wrote stays on the card; what the research found is then in the preview.
       const summary = summaryOwner(note) === "user" ? note.preview : note.summary;
-      if (!summary?.trim() || isPlaceholder(summary)) continue;
-      const text = clip(summary.trim(), CHAT_ANSWER_CHARS);
+      // Asked to check the cards: the answer, not the conclusion the card keeps.
+      const finding = answers.get(id) ?? (isPlaceholder(summary ?? "") ? "" : summary);
+      if (!finding?.trim()) continue;
+      const text = clip(finding.trim(), CHAT_ANSWER_CHARS);
+      // What the proofread left open is looked for in the conclusion the card keeps too.
+      const stated = answers.get(id) ? `${text}\n${summary ?? ""}` : text;
       const looked = earlier?.looking ? earlier : undefined;
       // What an answer already said about its sources stands until a proofread says otherwise.
       const prior = renew ? earlier : looked;
@@ -522,9 +528,9 @@ export class ChatResearchRun {
             sentence => openSentences([sentence], `${text}\n${detail}`).length || stillSaid([sentence], detail)
           )
         : [];
-      const left = leftInFinding(text, [...(proof?.gone ?? []), ...before], detail);
+      const left = leftInFinding(stated, [...(proof?.gone ?? []), ...before], detail);
       const found = [
-        ...new Set([...openInFinding(text, proof?.open ?? [], detail, [...standing, ...left]), ...standing, ...left])
+        ...new Set([...openInFinding(stated, proof?.open ?? [], detail, [...standing, ...left]), ...standing, ...left])
       ].slice(0, CHAT_OPEN_KEPT);
       // Another answer nobody checked: none of the old sentences may be left, yet the user still has something to decide.
       const unsourced = unchecked && !found.length && looked && said !== text ? [text] : found;
@@ -614,7 +620,7 @@ export class ChatResearchRun {
     message: MapChatMessage,
     batch: NonNullable<MapChatMessage["batch"]>,
     pending: ChatBatch["topics"],
-    request: ChatBatchRequest & Pick<ResearchRequestWithReferences, "superseded">
+    request: ChatBatchRequest & Pick<ResearchRequestWithReferences, "superseded" | "noOwnRequest">
   ): Promise<void> {
     const conversation = this.chatTurn.chatConversation;
     const sourceGroups = await this.cardContext.readMapSourceGroups(new AbortController().signal);

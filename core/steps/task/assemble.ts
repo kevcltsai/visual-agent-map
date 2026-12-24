@@ -95,6 +95,7 @@ import {
   BASE_DETAIL,
   BASE_EXAMPLES,
   LABEL_BASE,
+  CHECK_ANSWER,
   PLAN_BRIEF_RULES,
   PLAN_FIGURES,
   SOURCE_QUOTES,
@@ -117,6 +118,7 @@ import {
   pictureSlotsWanted,
   deepSummaryForm,
   summaryBase,
+  checkAnswerWanted,
   unfoundWanted,
   outlineWanted,
   quickGuidance,
@@ -641,6 +643,7 @@ export function assembleTaskPrompt(
   if (deepForm === "paragraph") add(fixed(inLanguage(DETAIL_SUMMARY_RULE, language), "detail-summary-rule"));
   const base = summaryBase(context);
   if (base) add(fixed(baseRule(base, unfoundWanted(context), language), "base-rule"));
+  if (checkAnswerWanted(context)) add(fixed(inLanguage(CHECK_ANSWER, language), "check-answer"));
   if (context.planBrief) add(fixed(inLanguage(PLAN_BRIEF_RULES, language), "plan-brief-rules"));
   if (context.today) add(fixed(`Today's date: ${context.today}.`, "today"));
   add(input(`${inLanguage(LABEL_TOPIC, language)}:\n${context.title}`, "topic"));

@@ -59,6 +59,8 @@ export interface ChatWorkTopic {
   step?: object;
   /** That step was undone before the card ended (its text is saved long before the proofread is through). */
   undone?: true;
+  /** What a check the user asked for came to for this card; its conclusion does not say it. */
+  answer?: string;
 }
 /** How a research batch that the chat started came out. Told exactly once, whichever way the batch ends (or never starts). */
 export type ChatResearchOutcome =

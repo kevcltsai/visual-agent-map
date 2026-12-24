@@ -79,7 +79,7 @@ import { neutralizeText } from "../../core/book-pipeline/note-sections";
 import { dropPlaceholderPictures } from "../../core/placeholder-pictures";
 import { formatIssuesPatch, summaryForPrompt } from "./note-write-helpers";
 import { isBudgetExhausted } from "../../core/admission";
-import { changeLog } from "../../core/conclusion-base";
+import { runLog } from "../../core/conclusion-base";
 import { plannedUpdateMode, SUMMARY_MANUAL, summaryOwner } from "../../core/detail-ai-hash";
 import { keptWebBasis } from "../../core/web-basis";
 import { isLookupOverBudget } from "../../ai/context-builder";
@@ -195,7 +195,7 @@ export interface IntegrateChildrenStart extends WritebackHooks {
   accepted?: () => void;
   drafted: IntegrateWrite;
   /** The note before and after the write: the view records undo, reloads and redraws. */
-  onWritten: (change: { before: Note; after: Note }) => Promise<void>;
+  onWritten: (change: { before: Note; after: Note; checkAnswer?: string }) => Promise<void>;
   queueCharts?: ResearchStart["queueCharts"];
   failed?: (message: string) => void;
   notify?: (message: string) => void;
@@ -1073,7 +1073,7 @@ export class TopicRuns {
       aiDetail,
       planned: !!writeContext.planBrief,
       summary: result.summary,
-      changes: options.pipeline ? "" : changeLog(result.summaryChanges, writeLanguage, own),
+      changes: options.pipeline ? "" : runLog(result, writeLanguage, own),
       template: writeContext.detailTemplate ?? standardTemplate(writeLanguage),
       language: writeLanguage,
       signal: controller.signal,

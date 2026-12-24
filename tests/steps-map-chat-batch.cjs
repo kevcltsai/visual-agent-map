@@ -472,6 +472,11 @@ test('answer: the user\'s own summary is never told as the finding; the preview 
   await settle(start, [done(1)]);
   assert.equal(message.batch.answers[0].text, 'What was found.');
 });
+test('answer: asked to check the cards, the chat tells what the check came to, not the conclusion the card keeps', async () => {
+  const { message, start } = await answered({ size: 3, notes: { n1: { summary: 'Kept conclusion.' }, n2: { summary: '' } } });
+  await settle(start, [done(1, { answer: 'Two cards need correcting.' }), done(2, { answer: 'Nothing is wrong.' }), done(3)]);
+  assert.deepEqual(plain(message.batch.answers).map(answer => answer.text), ['Two cards need correcting.', 'Nothing is wrong.', 'Finding of n3.']);
+});
 test('answer: the sentences without a source stand under their finding; the user has them looked up again or skips them, once', async () => {
   const clean = { fixed: 1, unverified: 0, unreadable: 0, unchanged: 0, noSources: false };
   const { instance, message, start, starts } = await answered({ size: 2, notes: { n2: { summary: 'About 700 by taxi.' } } });
@@ -487,6 +492,7 @@ test('answer: the sentences without a source stand under their finding; the user
   assert.equal(message.batch.answers[1].looking, true);
   assert.deepEqual(plain(starts[1].request.superseded), ['A taxi costs 700.'], 'a rewrite may drop just these sentences');
   assert.equal('superseded' in message.batch.request, false, 'only for this one run');
+  assert.equal('noOwnRequest' in starts[1].request, false, 'the first request had words of the user, which still stand');
   await instance.chatResearch.lookUpAgain(message, 'n2');
   assert.equal(starts.length, 2, 'a second press does nothing');
   // A run that fails gives the choice back.

@@ -598,6 +598,7 @@
         "vam-read-kind",
         "vam-read-line",
         "vam-read-list",
+        "vam-read-onward",
         "vam-read-own",
         "vam-read-page",
         "vam-read-paper",
@@ -609,6 +610,7 @@
         "vam-read-pick",
         "vam-read-pick-list",
         "vam-read-points",
+        "vam-read-strip",
         "vam-read-to-text",
         "vam-read-tools",
         "vam-read-why"

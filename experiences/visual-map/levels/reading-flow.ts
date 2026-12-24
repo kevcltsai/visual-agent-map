@@ -46,7 +46,7 @@ export function drawReadingFlow(parent: HTMLElement, page: FlowPage, actions: Fl
   else actions.relatedBack(root);
   drawPath(root, page, actions);
   const hold = root.createDiv("vam-read-hold");
-  const bar = hold.createDiv("vam-read-bar");
+  const bar = hold.createDiv("vam-read-strip");
   const flow = hold.createDiv("vam-read-flow");
   const list = page.show === "related" || page.show === "suggested";
   flow.dataset.scroll = list ? page.show : "page";
@@ -252,7 +252,7 @@ function drawText(
 }
 
 function drawEnd(flow: HTMLElement, { path, next }: FlowPage, actions: FlowActions): void {
-  const end = flow.createDiv({ cls: "vam-read-end", attr: { role: "navigation" } });
+  const end = flow.createDiv({ cls: "vam-read-onward", attr: { role: "navigation" } });
   const go = (said: string, title: string, run: () => void, cls = ""): void => {
     const el = button(end, "", run, cls);
     el.createEl("small", { text: said });

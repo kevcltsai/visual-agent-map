@@ -3187,19 +3187,19 @@ body:not(.show-view-header) .vam-book-reader-corner { display: block; }
 .is-flow .vam-read-head { min-height: 0; margin-top: 2px; }
 /* A conclusion keeps the lines it has in the note. */
 .is-flow .vam-read-line { margin-bottom: 4px; overflow-wrap: anywhere; text-wrap: pretty; white-space: pre-line; }
-.vam-read-bar { position: absolute; z-index: 1; inset: 0 12px auto -4px; padding-inline-start: 4px; border-bottom: 1px solid var(--background-modifier-border); background: var(--background-secondary); visibility: hidden; }
-.theme-dark .vam-read-bar { background: var(--background-primary); }
-.is-flow.is-down .vam-read-bar { visibility: visible; }
-.vam-read-bar:empty { display: none; }
+.vam-read-strip { position: absolute; z-index: 1; inset: 0 12px auto -4px; padding-inline-start: 4px; border-bottom: 1px solid var(--background-modifier-border); background: var(--background-secondary); visibility: hidden; }
+.theme-dark .vam-read-strip { background: var(--background-primary); }
+.is-flow.is-down .vam-read-strip { visibility: visible; }
+.vam-read-strip:empty { display: none; }
 .vam-read-parts { display: flex; align-items: flex-start; gap: 4px 12px; margin: 4px 0 10px; font-size: 14.5px; line-height: 1.6; }
-.vam-read-bar > .vam-read-parts { align-items: center; margin: 2px 0 6px; }
+.vam-read-strip > .vam-read-parts { align-items: center; margin: 2px 0 6px; }
 .vam-view .vam-read-parts button, .vam-view .vam-read-inside button, .vam-view button.vam-card-name { display: inline; height: auto; min-width: 0; padding: 0; border: 0; border-radius: 3px; background: transparent; box-shadow: none; color: inherit; font-size: inherit; font-weight: inherit; line-height: inherit; text-align: start; white-space: normal; cursor: pointer; }
 .vam-view :is(.vam-read-parts, .vam-read-inside) button:is(:hover, :focus-visible), .vam-view button.vam-card-name:is(:hover, :focus-visible) { color: var(--text-accent); }
 .vam-view .vam-read-parts > .vam-read-to-text { flex: none; color: var(--text-normal); font-weight: 650; }
 .vam-read-part-names { flex: 1 1 0; min-width: 0; color: var(--text-muted); }
-.vam-read-bar .vam-read-part-names { overflow: hidden; white-space: nowrap; }
+.vam-read-strip .vam-read-part-names { overflow: hidden; white-space: nowrap; }
 /* Room to scroll the last name to the start of the line, so that it never starts with half a name. */
-.vam-read-bar .vam-read-part-names::after { content: ""; display: inline-block; width: 100%; }
+.vam-read-strip .vam-read-part-names::after { content: ""; display: inline-block; width: 100%; }
 .vam-view .vam-read-parts .is-now { color: var(--text-accent); font-weight: 600; }
 .vam-read-part { display: inline-block; }
 .vam-read-dot { margin: 0 6px; opacity: 0.55; }
@@ -3264,11 +3264,11 @@ body:not(.show-view-header) .vam-book-reader-corner { display: block; }
 .vam-read-fold > details[open] { flex: 1 0 100%; }
 .vam-read-fold summary { width: fit-content; cursor: pointer; }
 .vam-read-fold summary:hover { color: var(--text-normal); }
-.vam-read-end { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 0 5px 10px 0; }
-.vam-view .vam-read-end button { display: block; width: 100%; height: auto; padding: 12px 18px; border: 1px solid var(--background-modifier-border-hover); border-radius: 12px; background: transparent; box-shadow: none; color: var(--text-normal); font-size: 17px; font-weight: 650; line-height: 1.4; text-align: start; white-space: normal; cursor: pointer; }
-.vam-view .vam-read-end button:hover { border-color: var(--interactive-accent); }
-.vam-read-end small { display: block; color: var(--text-muted); font-size: 14px; font-weight: 400; }
-.vam-view .vam-read-end .is-next { grid-column: 2; border-color: var(--interactive-accent); text-align: end; }
+.vam-read-onward { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 0 5px 10px 0; }
+.vam-view .vam-read-onward button { display: block; width: 100%; height: auto; padding: 12px 18px; border: 1px solid var(--background-modifier-border-hover); border-radius: 12px; background: transparent; box-shadow: none; color: var(--text-normal); font-size: 17px; font-weight: 650; line-height: 1.4; text-align: start; white-space: normal; cursor: pointer; }
+.vam-view .vam-read-onward button:hover { border-color: var(--interactive-accent); }
+.vam-read-onward small { display: block; color: var(--text-muted); font-size: 14px; font-weight: 400; }
+.vam-view .vam-read-onward .is-next { grid-column: 2; border-color: var(--interactive-accent); text-align: end; }
 .is-flow :is(.vam-suggest-list, .vam-related-list) { overflow: visible; margin-block-end: 16px; margin-inline-end: 5px; }
 /* 受影響 and 有變動: a dot and the word; the card keeps its own look. */
 .vam-view .is-calm .vam-level-tag.vam-change-tag { border: 0; padding: 0; background: transparent; box-shadow: none; color: var(--text-muted); font-size: 12px; font-weight: 500; }
@@ -3283,8 +3283,8 @@ body:not(.show-view-header) .vam-book-reader-corner { display: block; }
   .vam-read-flow .vam-read-part-names { flex: 1 1 100%; order: 3; }
   .vam-read-part-names.is-below { display: none; }
   .is-flow .vam-read-paper-in { padding: 12px 16px; }
-  .vam-read-end { grid-template-columns: 1fr; }
-  .vam-view .vam-read-end .is-next { grid-column: 1; }
+  .vam-read-onward { grid-template-columns: 1fr; }
+  .vam-view .vam-read-onward .is-next { grid-column: 1; }
 }
 .vam-canvas.is-level-reading .vam-map-legend { bottom: calc(12px + var(--vam-status-clearance, 0px)); }
 /* 「相關卡片」 (experiences/visual-map/related-cards/): the list, its small window in 「摘要全開」, the way back and the marked sentence. */

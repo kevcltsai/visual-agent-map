@@ -183,8 +183,11 @@ export function stripHtmlCode(html: string): string {
   return html.replace(/<(pre|code)(?=[\s>/])[^>]*>[\s\S]*?<\/\1\s*>/gi, " ");
 }
 
+/** The fields that hold a note as HTML: the note itself and the preview beside its card. */
+const isNoteHtml = (key: string): boolean => key === "detailHtml" || key === "previewHtml";
+
 /**
- * Scans the payload field by field. Only the wikilink category ignores code (`detailHtml` code and pre contents);
+ * Scans the payload field by field. Only the wikilink category ignores code (`detailHtml` and `previewHtml` code and pre contents);
  * every other category looks at the full text of every string field, code included. The payload carries no Markdown
  * (D-2026-10-110), so no Markdown code heuristic is involved here; the real link check is the DOM gate in the exporter.
  */
@@ -203,7 +206,7 @@ export function scanPayloadForLeaks(payload: SharePayload, forbidden: readonly F
   };
   const visit = (value: unknown, key: string): void => {
     if (typeof value === "string") {
-      const codeFree = key === "detailHtml" ? stripHtmlCode(value) : value;
+      const codeFree = isNoteHtml(key) ? stripHtmlCode(value) : value;
       scanText(value, codeFree);
     } else if (Array.isArray(value)) for (const item of value) visit(item, key);
     else if (value && typeof value === "object")
@@ -225,7 +228,7 @@ export function leakExcerpt(node: unknown, forbidden: readonly ForbiddenString[]
   const visit = (value: unknown, key: string): void => {
     if (typeof value === "string")
       texts.push(
-        decodeHtmlEntities((key === "detailHtml" ? stripHtmlCode(value) : value).replace(/<[^>]*>/g, " "))
+        decodeHtmlEntities((isNoteHtml(key) ? stripHtmlCode(value) : value).replace(/<[^>]*>/g, " "))
           .replace(/\s+/g, " ")
           .trim()
       );

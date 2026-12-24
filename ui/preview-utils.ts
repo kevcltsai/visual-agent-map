@@ -36,6 +36,22 @@ export function previewMetrics(scaleValue: number): PreviewMetrics {
   };
 }
 
+/** The custom properties `.vam-hover-card` in styles.css takes its sizes from. */
+export function previewProperties(size: PreviewMetrics): Record<string, string> {
+  return {
+    "--vam-hover-image-max": size.image,
+    "--vam-hover-title-size": size.title,
+    "--vam-hover-body-size": size.body,
+    "--vam-hover-label-size": size.labelSize,
+    "--vam-hover-table-size": size.table,
+    "--vam-hover-line-height": size.line,
+    "--vam-hover-padding": size.padding
+  };
+}
+/** How long the pointer (or the focus) rests on a card before its preview shows, and how long the preview stays after it left (ms). */
+export const PREVIEW_AFTER = 700;
+export const PREVIEW_STAYS = 220;
+
 interface PreviewBox {
   left: number;
   top: number;
@@ -140,6 +156,39 @@ export function shrinkHoverPreview(
   const height = Math.min(preview.height, Math.max(belowRoom, aboveRoom));
   if (width < MIN_SHRUNK_PREVIEW_WIDTH || height < MIN_SHRUNK_PREVIEW_HEIGHT) return null;
   return { left, top: belowRoom >= aboveRoom ? below : above - height, width, height };
+}
+
+/** Where the preview of `card` goes in the canvas and how large it is there; null when nothing beside the card has room. `selected`: the other cards that are selected. */
+export function fitHoverPreview(
+  canvas: HTMLElement,
+  card: HTMLElement,
+  selected: readonly HTMLElement[],
+  size: PreviewMetrics
+): { left: number; top: number; width: number; height: number } | null {
+  const host = canvas.getBoundingClientRect();
+  const availableWidth = Math.max(180, host.width - 24);
+  const width = Math.min(size.max, Math.max(Math.min(size.min, availableWidth), availableWidth));
+  const height = Math.min(size.height, Math.max(180, host.height - 24));
+  const local = (el: HTMLElement): PreviewBox => {
+    const box = el.getBoundingClientRect();
+    return {
+      left: box.left - host.left,
+      top: box.top - host.top,
+      right: box.right - host.left,
+      bottom: box.bottom - host.top
+    };
+  };
+  // The hovered card's own tool row stays uncovered; so do the tools and resize handles of a selected card beside it.
+  const toolsOf = (el: HTMLElement): HTMLElement | null => el.querySelector<HTMLElement>(".vam-node-tools");
+  const tools = toolsOf(card);
+  const placement = {
+    keepClear: tools && tools.getBoundingClientRect().width > 0 ? [local(tools)] : [],
+    avoid: selected.flatMap(other => [other, toolsOf(other)]).flatMap(el => (el ? [local(el)] : []))
+  };
+  // The first side of the card that clears it (right, left, below, above). No full-size side clear (a narrow pane with a large
+  // preview size): the preview is made narrower or lower to fit.
+  const spot = placeHoverPreview(host, local(card), { width, height }, 12, placement);
+  return spot ? { ...spot, width, height } : shrinkHoverPreview(host, local(card), { width, height }, 12, placement);
 }
 
 /**

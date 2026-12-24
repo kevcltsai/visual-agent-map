@@ -16,6 +16,8 @@ import { browserPngEnv, svgToPngBlob, type MapScene } from "./map-export";
 import { collectExportScene, exportMap, type MapExportPorts } from "./map-export-run";
 import { boxOf, type MapCanvas } from "./map-canvas";
 import { type MapLayout } from "./map-layout";
+import { hasPicture, previewCoverOf } from "./hover-card";
+import { type PreviewCover } from "../sharing/share-preview";
 import { type MapQueue } from "./map-queue";
 import { type NoteLoading } from "./note-loading";
 import { exportMapWithNotice } from "./outline-exchange-io";
@@ -318,6 +320,8 @@ export class MapExport {
         notes: Map<string, Note>;
         covers: Map<string, string>;
         coverLooks: Map<string, { frame: CoverFrame | null; size: number; position: CoverPosition }>;
+        previewCovers: Map<string, PreviewCover>;
+        previewScale: number;
         lostPictures: Map<string, number>;
         unsourced?: Map<string, number>;
         ringHeights?: Map<string, number>;
@@ -338,6 +342,7 @@ export class MapExport {
     }
     const covers = new Map<string, string>();
     const coverLooks = new Map<string, { frame: CoverFrame | null; size: number; position: CoverPosition }>();
+    const previewCovers = new Map<string, PreviewCover>();
     const lostPictures = new Map<string, number>();
     const unsourced = new Map<string, number>();
     for (const node of copy.nodes) {
@@ -346,6 +351,9 @@ export class MapExport {
       if (lost) lostPictures.set(node.id, lost);
       const claims = unsourcedOnCard(this.plugin, node.id, this.notes.get(node.id));
       if (claims !== undefined) unsourced.set(node.id, claims);
+      const inPreview = hasPicture(this.notes.get(node.id)?.preview ?? "") ? null : previewCoverOf(this.app, node.path);
+      if (inPreview)
+        previewCovers.set(node.id, { path: inPreview.file.path, credit: inPreview.credit, source: inPreview.source });
       if (!cover) continue;
       covers.set(node.id, cover.path);
       coverLooks.set(node.id, { frame: cover.frame, size: cover.size, position: cover.position });
@@ -367,6 +375,8 @@ export class MapExport {
       notes: new Map(this.notes),
       covers,
       coverLooks,
+      previewCovers,
+      previewScale: this.plugin.settings.previewScale,
       lostPictures,
       ...(unsourced.size ? { unsourced } : {}),
       ...(ringHeights.size ? { ringHeights } : {}),

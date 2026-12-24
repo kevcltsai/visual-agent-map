@@ -3331,6 +3331,11 @@ export const en = {
   "ui.map_chat_quick_request_0": "Quick research: {0}",
   "ui.map_chat_keep": "Save conversations",
   "ui.map_chat_keep_on": "In this map's folder: Chats/records",
+  "ui.map_chat_unsure_0_1": "I am not sure about “{0}”: {1}.",
+  "ui.map_chat_unsure_web_off_0_1":
+    "I am not sure about “{0}”: {1}. To check it, turn on “Web research” in the research settings.",
+  "ui.map_chat_unsure_card_0_1": "I am not sure about “{0}”: {1}. To check it, press “Quick research” on that card.",
+  "ui.map_chat_unsure_check_0": "Check this first, and say in the conclusion whether it holds: {0}",
   "ui.map_growing_0_1": "{0} cards so far. Writing the branch “{1}”",
   "ui.map_growing_stopped_0": "Stopped. The {0} finished cards stay on the map; it is not complete.",
   "ui.map_growing_done_0": "{0} cards written. Finishing…",

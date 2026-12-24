@@ -3902,6 +3902,20 @@ test('Upgrade offers: a reply that wrote cards shows its offers as buttons; a cl
   assert.deepEqual(sent, [], 'nothing is sent before a click');
   choices()[0].click(); assert.deepEqual(sent, ['Add a bridge at the end of each chapter']); assert.ok(choices().every(b => b.disabled), 'one pick ends the offers');
 });
+test('Upgrade offers: the button of a doubted card researches exactly that card, told what to check; alone it has no heading; it can be pressed again when nothing came of it', async () => {
+  const sent = [], studied = []; let works = false, ids = { A: 'id-a' };
+  const f = heroFixture({ sendUpgrade: text => sent.push(text), newestCard: title => ids[title] ?? null, researchCard: async (id, reason) => { studied.push([id, reason]); return works; } }); const c = f.panel;
+  const choices = () => findAll(c.logEl, i => i.tag === 'button' && hasClass(i, 'vam-map-chat-choice') && !i.disabled);
+  const one = { label: 'Quick research: A', message: '', card: { title: 'A', reason: 'the year' } }, done = [{ status: 'done', text: 'Done: x' }];
+  c.begin('build'); c.finish('Built.', done); c.attachUpgrades([one]); ids = { A: 'another card of that name' };
+  assert.doesNotMatch(visibleText(c.logEl), /Ways to take this map further:/); choices()[0].click(); assert.equal(choices().length, 0, 'not twice while it runs'); await tick();
+  assert.equal(choices().length, 1, 'it did not start: press again'); works = true; choices()[0].click(); await tick(); assert.equal(choices().length, 0);
+  assert.deepEqual([studied, sent], [[['id-a', 'the year'], ['id-a', 'the year']], []]);
+  ids = { A: 'id-a' }; c.begin('more'); c.finish('Built.', done); c.attachUpgrades([one, { label: 'b', message: 'B' }]);
+  assert.match(visibleText(c.logEl), /Ways to take this map further:/); choices()[1].click(); assert.deepEqual([studied.length, sent], [2, ['B']]);
+  ids = {}; c.begin('gone'); c.finish('Built.', done); c.attachUpgrades([one]); assert.equal(choices().length, 0, 'the card was not made: no button');
+  ids = { A: 'id-a' }; works = false; c.begin('late'); c.finish('Built.', done); c.attachUpgrades([one]); choices()[0].click(); c.begin('next'); await tick(); assert.equal(choices().length, 0, 'the next message ended the offer');
+});
 test('Upgrade offers: the last automatic round that only checked the tree still shows its offers', () => {
   const f = heroFixture({ sendUpgrade: () => {} }); const c = f.panel;
   const live = () => findAll(c.logEl, i => i.tag === 'button' && hasClass(i, 'vam-map-chat-choice') && !i.disabled);
@@ -8209,7 +8223,7 @@ integrationTest('map chat records: A4 records failed, stopped, resent turns and 
   assert.equal(ends[1].error.text.length > 0, true); assert.match(ends[1].error.technical, /model exploded/);
   assert.equal(ends[0].raw, JSON.stringify({ reply: 'Renamed.', actions: [{ kind: 'rename_topic', nodeId: h.ids.a, title: 'Body clock' }], rejected: [] }));
   assert.equal(ends[4].reply, 'second try'); assert.equal(ends[4].raw, JSON.stringify({ reply: 'second try', actions: [], rejected: [] }));
-  const start = lines.find(l => l.type === 'turn_start'); eq(start.request.step, { id: 'map-chat', version: 53 }); assert.equal(start.request.model, 'claude:sonnet');
+  const start = lines.find(l => l.type === 'turn_start'); eq(start.request.step, { id: 'map-chat', version: 54 }); assert.equal(start.request.model, 'claude:sonnet');
   assert.equal(JSON.stringify(lines).includes('Sleep needs'), false, 'no note text outside the context');
   assert.equal(lines.every(l => l.v === 1), true);
   assert.equal(allRecordFiles(h).every(p => p.startsWith(`${ROOT_A}/Chats/records/`)), true, 'only under the map\'s Chats/records');
@@ -9060,6 +9074,18 @@ integrationTest('Upgrade offers: an automatic round whose plan card waits shows 
   chainReplies(h, say('Start.', [addRoot('s', 'Start')], 'Delete one'), { ...say('Delete.', [{ kind: 'delete_topic', nodeId: h.ids.c }], ''), upgrades: [{ label: 'a', message: 'A' }] });
   h.type('go'); await h.view.chatControl.sendMapChat(); await until(() => chat.pendingPlan()); assert.equal(offers().length, 0, 'the plan waits: no offer that would replace it');
   planButton(h, 'apply').click(); await until(() => h.view.chatChainRunner.current === null); assert.deepEqual(offers().map(b => b.text), ['a']);
+});
+integrationTest('A doubted card: the reply names it, the button starts the quick research of exactly that new card, and a card taken off says so', async () => {
+  const h = await harness(); await h.view.mapWrite.hydrate(); const chat = h.open(); const studied = [];
+  h.view.treeProof.levels.card = async (id, words) => { studied.push(id); assert.match(words, /whether it holds: the year may be wrong$/); return true; };
+  const button = () => findAll(chat.logEl, i => i.tag === 'button' && hasClass(i, 'vam-map-chat-choice') && !i.disabled)[0];
+  const add = title => ({ ...say('Built.', [{ kind: 'add_child', parentId: h.ids.root, title, summary: 's' }], ''), unsure: { title, reason: 'the year may be wrong' } });
+  chainReplies(h, add('Doubted'), add('Gone'));
+  h.type('go'); await h.view.chatControl.sendMapChat(); await until(() => h.view.chatChainRunner.current === null && button());
+  assert.match(visibleText(chat.logEl), /I am not sure about “Doubted”: the year may be wrong/); assert.equal(button().text, 'Quick research: Doubted'); assert.deepEqual(studied, [], 'nothing runs before the press');
+  button().click(); await tick(); eq(studied, [h.view.map.nodes.at(-1).id]); assert.equal(h.control.requests.length, 1, 'no message is sent');
+  h.type('again'); await h.view.chatControl.sendMapChat(); await until(() => h.view.chatChainRunner.current === null && button());
+  h.view.map.nodes.pop(); button().click(); await tick(); assert.equal(studied.length, 1); assert.equal(h.control.requests.length, 2);
 });
 integrationTest('P3 A10: every round is one undo step and Undo takes back the newest round only; the follow-up goes into the chain\'s message; the image is for round 1 only; nothing is written twice', async () => {
   const h = await harness(); await h.view.mapWrite.hydrate(); const chat = h.open(); const s = steerReply(h); const base = h.view.map.nodes.length;

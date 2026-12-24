@@ -2075,13 +2075,24 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     message.upgrades = undefined;
     // A question of the same reply still waiting for an answer (a topic type, which map to open) keeps its place.
     if (message.choices && !message.choices.picked) return;
+    // The card is looked up now, while it is the newest of its title: a rename or a second card of that name changes nothing later.
+    const options = upgrades.flatMap(({ label, message: text, card }) => {
+      if (!card) return [{ label, pick: () => host.sendUpgrade?.(text) }];
+      const id = host.newestCard?.(card.title);
+      return id ? [{ label, pick: () => void this.researchDoubted(message, id, card.reason) }] : [];
+    });
+    if (!options.length) return;
     this.retireChoices();
-    message.choices = {
-      prompt: t("ui.map_chat_upgrade_prompt"),
-      options: upgrades.map(upgrade => ({ label: upgrade.label, pick: () => host.sendUpgrade?.(upgrade.message) })),
-      picked: false,
-      upgrade: true
-    };
+    // A research button alone needs no heading: the reply above it names the card.
+    const prompt = upgrades.every(upgrade => upgrade.card) ? "" : t("ui.map_chat_upgrade_prompt");
+    message.choices = { prompt, options, picked: false, upgrade: true };
+  }
+  /** Researches the card a reply doubts; when that did not start or failed, the button can be pressed again until the next message. */
+  private async researchDoubted(message: MapChatMessage, id: string, reason: string): Promise<void> {
+    const { choices } = message;
+    if ((await this.host.researchCard?.(id, reason)) || !choices || this.messages.at(-1) !== message) return;
+    choices.picked = false;
+    this.renderLog();
   }
 
   private onKey(event: KeyboardEvent): void {

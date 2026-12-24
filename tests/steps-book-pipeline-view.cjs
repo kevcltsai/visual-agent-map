@@ -3339,3 +3339,12 @@ test('header start to a written chapter: research notes (VAM-made and hand-made)
   assert.deepEqual(await read(), before, 'every research note is byte-for-byte what it was');
   assert.equal(place(), placed, 'research cards keep their positions');
 });
+
+test('a book given up on a map that stays open: the map is an ordinary one again at once (全部校對 and its like come back)', async () => {
+  const h = await harness({ book: true, phase: 'planning', stages: { root: 'planned', a: 'planned', b: 'planned' } });
+  assert.equal(h.view.runAvailability.hasBookPipeline(), true);
+  assert.equal(h.view.researchAll.zonesAllowed(), false);
+  delete h.view.map.bookPipeline;
+  assert.equal(h.view.runAvailability.hasBookPipeline(), false);
+  assert.equal(h.view.researchAll.zonesAllowed(), true);
+});

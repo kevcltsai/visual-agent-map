@@ -17,7 +17,7 @@ import { CardRuns } from "./card-runs";
 import { t, type TranslationKey } from "../../i18n";
 import { Notice } from "obsidian";
 import { ResearchAllRuns } from "./research-all";
-import { MapSession } from "./session/map-session";
+import { MapSession, type Action } from "./session/map-session";
 import { noteUndoStep, sameForUndo } from "./note-undo";
 import { type MapDocument, type MapNode } from "../../map-model";
 import { joinCardUndo, type CardUndoItem } from "../../map-history";
@@ -34,6 +34,8 @@ import {
 } from "./tree-proof-run";
 import { ProofKeptMarks } from "./proof-kept-marks";
 import type VisualAgentMapPlugin from "../../main";
+import type { NoteText } from "../../core/steps/research-proof/step";
+import { oldQuotes } from "../../core/old-numbers";
 import { backgroundResultNotice } from "../../ui/background-run";
 
 /** What 全部校對 needs from the map view. */
@@ -64,6 +66,16 @@ export interface TreeProofControlHost {
   updateHistoryButtons(): void;
   /** The view as the origin of its own note writes. */
   owner(): object;
+}
+
+/** 「照新的改」 or 「退回原本的卡」 on numbers that changed. */
+export interface NumberFixRun {
+  /** The changed cards whose new numbers count, each with all it was before. */
+  sources: ReadonlyMap<string, readonly NoteText[]>;
+  /** The changed cards that go back to what they were. */
+  restore: ReadonlyMap<string, Note>;
+  /** Called while the map still shows. `step`: the one undo of all of it; null when nothing was written. */
+  ended(end: { result: TreeProofResult; step: Action | null; notRestored: readonly string[] }): void;
 }
 
 /** The words of the tags 全部校對 puts on the cards . */
@@ -385,10 +397,13 @@ export class TreeProofControl {
     }
     return false;
   }
-  /** 全部校對 of the picked trees (all of them when none is given): one proofread per family, one undo step for the whole run. */
-  async startTreeProof(roots?: readonly string[]): Promise<void> {
+  /**
+   * 全部校對 of the picked trees (all of them when none is given): one proofread per family, one undo step for the whole run. `fix`: only
+   * the cards behind a changed number are read, and what came of it goes to the one who asked instead of into a notice.
+   */
+  async startTreeProof(roots?: readonly string[], fix?: NumberFixRun): Promise<void> {
     if (!this.researchAll.zonesAllowed()) return;
-    await this.hold(false, run => this.runTreeProof({ ...run, roots }));
+    await this.hold(false, run => this.runTreeProof({ ...run, roots, fix }));
   }
   /** A run that holds the map's texts: one at a time, with its progress and Stop in the header. */
   private async hold(refit: boolean, work: (run: HeldRun) => Promise<void>): Promise<void> {
@@ -483,8 +498,9 @@ export class TreeProofControl {
     state: ProofState;
     signal: AbortSignal;
     live: () => boolean;
+    fix?: NumberFixRun;
   }): Promise<void> {
-    const { map, roots, state, signal, live } = run;
+    const { map, roots, state, signal, live, fix } = run;
     const repo = this.plugin.repo;
     const runs = this.plugin.topicRuns;
     const nodeOf = (id: string): MapNode | undefined => map.nodes.find(item => item.id === id);
@@ -495,14 +511,6 @@ export class TreeProofControl {
       for (let steps = map.nodes.length; parents.get(at) && steps > 0; steps--) at = parents.get(at)!;
       return at;
     };
-    const cards: ProofCard[] = this.treeAlignment.treeCardList().map(card => ({
-      ...card,
-      title: titleOf(card.id),
-      path: nodeOf(card.id)?.path,
-      file: nodeOf(card.id)?.path.split("/").pop()?.replace(/\.md$/, ""),
-      kind: this.researchAll.isQuestionRootId(rootOf(card.id)) ? "question" : "knowledge"
-    }));
-    const scope = new Set(cards.filter(card => !roots || roots.includes(rootOf(card.id))).map(card => card.id));
     const base = this.cardContext.planRequestBase(
       this.runAvailability.currentModelId(),
       this.cardContext.batchLanguageSource()
@@ -528,6 +536,45 @@ export class TreeProofControl {
       else list.push({ path, before, after });
       touched.set(id, list);
     };
+    const backup = async (id: string): Promise<boolean> => {
+      const node = nodeOf(id);
+      if (!node) return false;
+      try {
+        const raw = await this.noteRecord.writebackHooks().readRaw!(node.path);
+        return (await this.noteRecord.bookBackupNote(node.path, raw)).ok;
+      } catch {
+        return false;
+      }
+    };
+    /** The changed cards by id, as they were when the cards that quote them were written: what those are read against. */
+    const quoted = new Map<string, readonly NoteText[]>(fix?.sources);
+    const notRestored: string[] = [];
+    for (const [id, was] of fix?.restore ?? []) {
+      const node = nodeOf(id);
+      if (!node || signal.aborted) continue;
+      try {
+        const now = await repo.readNote(node.path, map);
+        if (this.cardRuns.holds(node, "write") || !(await backup(id))) throw new Error("not restored");
+        // The old text was last seen while the research that changed it was on: only the text goes back, not "running".
+        const before = { ...was, status: now.status };
+        await noteUndoStep({ repo, path: node.path, before, after: now, label: "" }).undo();
+        const after = await repo.readNote(node.path, map);
+        record(id, node.path, now, after);
+        if (live()) this.session.notes.set(id, after);
+        // The cards that already followed the new number are behind now.
+        quoted.set(id, [now]);
+      } catch {
+        notRestored.push(id);
+      }
+    }
+    const cards: ProofCard[] = this.treeAlignment.treeCardList().map(card => ({
+      ...card,
+      title: titleOf(card.id),
+      path: nodeOf(card.id)?.path,
+      file: nodeOf(card.id)?.path.split("/").pop()?.replace(/\.md$/, ""),
+      kind: this.researchAll.isQuestionRootId(rootOf(card.id)) ? "question" : "knowledge"
+    }));
+    const scope = new Set(cards.filter(card => !roots || roots.includes(rootOf(card.id))).map(card => card.id));
     /** Heads of the families that took no aligned-to (they never show 已校對). */
     const unaligned = new Set<string>();
     const result = await runTreeProofs(
@@ -555,16 +602,7 @@ export class TreeProofControl {
           const node = nodeOf(id);
           return !node || this.cardRuns.holds(node, "write") || !!this.plugin.expansionCoordinator?.isQueued(node.path);
         },
-        backup: async id => {
-          const node = nodeOf(id);
-          if (!node) return false;
-          try {
-            const raw = await this.noteRecord.writebackHooks().readRaw!(node.path);
-            return (await this.noteRecord.bookBackupNote(node.path, raw)).ok;
-          } catch {
-            return false;
-          }
-        },
+        backup,
         write: async (id, read, next, stop, edits) => {
           const node = nodeOf(id);
           if (!node) return "failed";
@@ -614,19 +652,38 @@ export class TreeProofControl {
           this.progress.soon();
         }
       },
-      { cards, scope },
+      {
+        cards,
+        scope,
+        ...(fix
+          ? {
+              numbers: {
+                sources: new Set(quoted.keys()),
+                quoting: (now, written) => {
+                  const heads = new Map<string, Set<string>>();
+                  const texts = cards.map(card => ({ ...card, ...now.get(card.id) }));
+                  const before = new Map([...[...written].map(([id, was]) => [id, [was]] as const), ...quoted]);
+                  for (const { card, source } of oldQuotes(texts, before))
+                    heads.set(card, (heads.get(card) ?? new Set()).add(source));
+                  return [...heads].map(([head, sources]) => ({ head, sources: [...sources] }));
+                }
+              }
+            }
+          : {})
+      },
       signal
     );
     if (!live()) return;
-    this.saveManual(map, scope, result.notChanged);
+    this.saveManual(map, fix ? new Set() : scope, result.notChanged);
+    const label = t(fix ? "ui.number_fix_undo" : "ui.tree_proof_all");
     // A run that changed no sentence leaves only its aligned-to bookkeeping: no undo step for that.
-    const items: CardUndoItem[] = (result.changed.length ? [...touched] : [])
+    const items: CardUndoItem[] = (result.changed.length || fix?.restore.size ? [...touched] : [])
       .flatMap(([id, list]) => list.map(entry => [id, entry] as const))
       .map(([id, entry]) => {
-        const step = noteUndoStep({ repo: this.plugin.repo, ...entry, label: t("ui.tree_proof_all") });
+        const step = noteUndoStep({ repo: this.plugin.repo, ...entry, label });
         return { name: titleOf(id), undo: step.undo, redo: step.redo };
       });
-    const step = items.length ? joinCardUndo(items, t("ui.tree_proof_all")) : null;
+    const step = items.length ? joinCardUndo(items, label) : null;
     const groups = cards.filter(card => scope.has(card.id) && card.basisIds.length).length;
     const ended = treeProofEndNotice(result, groups, titleOf);
     // A run takes minutes and leaves no other sign, so its end waits for the user, like that of 全部研究; whoever pressed Stop is there.
@@ -635,6 +692,9 @@ export class TreeProofControl {
     if (step) {
       this.session.history.pushSolo(step);
       this.updateHistoryButtons();
+    }
+    if (fix) fix.ended({ result, step, notRestored });
+    else if (step) {
       // Told while the run's step is the newest: the button takes back all it changed in the user's notes.
       this.noteRecord.undoNotice(ended, previous, shown);
     } else backgroundResultNotice(ended, undefined, shown);

@@ -315,7 +315,9 @@ export class TopicChatTurns {
         [
           `${t("ui.topic_chat_research_done")} ${media ?? researchMediaLine(this.runAvailability.modeOptions(), { images: false, videos: false })}`,
           researchProofLine(result.proof ? [result.proof] : []),
-          researchImageLine(result.image ? [result.image] : [])
+          researchImageLine(result.image ? [result.image] : []),
+          // Asked to check the card: its conclusion does not say what came of it.
+          result.checkAnswer
         ]
           .filter(Boolean)
           .join(" "),
@@ -397,6 +399,7 @@ export class TopicChatTurns {
     }
     let written = false;
     let failure: string | undefined;
+    let answer = "";
     await this.startSynthesis(
       node,
       {
@@ -409,6 +412,7 @@ export class TopicChatTurns {
         runOnce: choice,
         signal: controller.signal,
         onProgress: () => {},
+        onAnswer: text => (answer = text),
         steer: steers
       },
       direction,
@@ -427,7 +431,7 @@ export class TopicChatTurns {
       }
     );
     endHooks();
-    this.settleSynthesis(job, { chain, researchedFirst, children, web, written, failure });
+    this.settleSynthesis(job, { chain, researchedFirst, children, web, written, failure, answer });
   }
   /** Researches the subtopics that never were; returns how many succeeded, or null when the request is already settled. */
   private async researchChildrenFirst(
@@ -486,10 +490,12 @@ export class TopicChatTurns {
       web: ResearchWebTally;
       written: boolean;
       failure: string | undefined;
+      /** What a check the user asked for came to. */
+      answer: string;
     }
   ): void {
     const { entry, controller, live } = job;
-    const { chain, researchedFirst, children, web, written, failure } = result;
+    const { chain, researchedFirst, children, web, written, failure, answer } = result;
     const webText = researchWebText(web);
     if (written && chain) {
       this.settleTopicChat(
@@ -499,7 +505,8 @@ export class TopicChatTurns {
           chain.unfinished.length
             ? t("ui.topic_chat_subtree_unfinished_0", chain.unfinished.join(t("ui.list_separator")))
             : "",
-          webText
+          webText,
+          answer
         ]
           .filter(Boolean)
           .join(" "),
@@ -514,7 +521,8 @@ export class TopicChatTurns {
           researchedFirst
             ? t("ui.topic_chat_synthesis_researched_first_0_1", researchedFirst, children)
             : t("ui.topic_chat_synthesis_done_0", children),
-          webText
+          webText,
+          answer
         ]
           .filter(Boolean)
           .join(" "),

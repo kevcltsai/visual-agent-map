@@ -1,3 +1,4 @@
+import { MAP_CHAT_NEW_PREFIX } from "../../map-chat-prefix";
 import { joinLooseRoots } from "./single-root";
 import { escapeRegExp } from "../../escape-regexp";
 import { localDate } from "../../map-chat-transcript";
@@ -110,7 +111,7 @@ export const MAP_CHAT_ANCHOR_PREFIX = "anchor:";
 /** A kind a reply may still name (an AI card setup): always refused as a bad value, never offered. */
 const RETIRED_KIND = "configure_ai_card";
 /** Prefix of a temporary id a reply gives to a card it creates itself; `ref: "n1"` is named `new:n1` by later actions. */
-export const MAP_CHAT_NEW_PREFIX = "new:";
+export { MAP_CHAT_NEW_PREFIX };
 const REF_FORMAT = /^[A-Za-z0-9_-]{1,40}$/;
 /**
  * Most tokens a map chat prompt (with its schema) may be estimated at; a larger one is refused before sending (`over_budget`).
@@ -352,6 +353,13 @@ export interface MapChatResult {
   comparison?: MapChatComparison;
   /** After a tree was built (only on a reply with nothing `remaining`): next steps the user can send with one click; absent = none. */
   upgrades?: MapChatUpgrade[];
+  /** The one card this reply creates that holds a claim the model thinks is probably wrong; absent = none. */
+  unsure?: MapChatUnsure;
+}
+/** A new card worth checking: its title as created, and which claim may be wrong. */
+export interface MapChatUnsure {
+  title: string;
+  reason: string;
 }
 /** At most this many upgrade offers are kept from one reply (the first valid ones). */
 export const MAP_CHAT_UPGRADE_LIMIT = 3;
@@ -359,6 +367,8 @@ export const MAP_CHAT_UPGRADE_LIMIT = 3;
 export interface MapChatUpgrade {
   label: string;
   message: string;
+  /** The doubted new card a click researches at once (quick research), without another round of the chat. */
+  card?: MapChatUnsure;
 }
 export { MAP_CHAT_COMPARISON_LIMIT };
 /** At most this many relation suggestions are kept from one reply (the first valid ones). */
@@ -587,6 +597,12 @@ export const MAP_CHAT_SCHEMA = {
         properties: { label: STRING, message: STRING },
         required: ["label", "message"]
       }
+    },
+    unsure: {
+      type: "object",
+      additionalProperties: false,
+      properties: { title: STRING, reason: STRING },
+      required: ["title", "reason"]
     }
   },
   required: ["reply", "actions", "remaining"]
@@ -1250,6 +1266,7 @@ export function parseMapChat(
   const remaining = normalizeRemaining(body.remaining);
   // Offered only once the work is done: a reply that leaves something for the next round offers nothing yet.
   const upgrades = remaining ? [] : upgradeOffers(body.upgrades);
+  const unsure = unsureCard(body.unsure, actions);
   return {
     reply: body.reply,
     actions,
@@ -1259,8 +1276,24 @@ export function parseMapChat(
     ...(progress ? { progress } : {}),
     ...(suggestions ? { suggestions } : {}),
     ...(comparison ? { comparison } : {}),
-    ...(upgrades.length ? { upgrades } : {})
+    ...(upgrades.length ? { upgrades } : {}),
+    ...(unsure ? { unsure } : {})
   };
+}
+
+const UNSURE_REASON_MAX = 120;
+/** The doubted card of a reply: only one the same reply creates, with a reason (one line, cut); anything else is left out. */
+function unsureCard(value: unknown, actions: readonly MapChatAction[]): MapChatUnsure | undefined {
+  if (!value || typeof value !== "object") return undefined;
+  const { title, reason } = value as Record<string, unknown>;
+  if (typeof title !== "string" || typeof reason !== "string") return undefined;
+  const name = title.trim();
+  const line = [...reason.replace(/\s+/g, " ").trim()]
+    .slice(0, UNSURE_REASON_MAX)
+    .join("")
+    .replace(/[。.]+$/, "");
+  const made = actions.some(action => action.kind === "add_child" && action.title === name);
+  return made && line ? { title: name, reason: line } : undefined;
 }
 
 /** A button label is one line of at most this many characters; the message it sends, at most {@link UPGRADE_MESSAGE_MAX}. */
@@ -1389,7 +1422,7 @@ export function renderMapChatSteer(text: string): string {
 /** One conversation turn: the user's message plus the context the panel gathered. The reply is JSON; actions are applied by the view. */
 export const mapChatStep: StepDefinition<MapChatRequest, MapChatResult> = {
   id: "map-chat",
-  version: 53,
+  version: 54,
   render: request => {
     const language = request.contentLanguage ?? request.language;
     const zh = instructionLanguageOf(language) === "zh";

@@ -1,6 +1,7 @@
 import { setIcon } from "obsidian";
 import { t } from "../../i18n";
 import { LEVEL_NAME, trustSample } from "./card-trust";
+import { MapHelpPanel } from "./map-help-panel";
 import { rectsIntersect, type ScreenRect } from "./viewport-inset";
 import type VisualAgentMapPlugin from "../../main";
 
@@ -12,7 +13,7 @@ export const LEGEND_MARKS = 1;
 /** The corners it may open in by itself, in this order (styles.css `[data-corner]`); the button always stands in the first. */
 const CORNERS = ["bottom-left", "bottom-right", "top-left", "top-right"] as const;
 /** The cards 逐層看 draws in place of the map's own. */
-const LEVEL_CARDS = ".vam-level-layer .vam-level-card";
+const LEVEL_CARDS = ".vam-level-layer :is(.vam-level-card, .vam-level-inside)";
 /** What else stands over the canvas and must stay in sight, the names of the trees included. */
 const CONTROLS =
   ".vam-zoom-controls, .vam-map-tools, .vam-map-search, .vam-plain-bar, .vam-selection-bar, .vam-branch-focus, .vam-exit-focus, .vam-tree-zone text, .vam-level-switch, .vam-suggest-panel";
@@ -30,7 +31,8 @@ const TRUST = [
 ] as const;
 
 /**
- * 圖例, bottom left of the map: what the sheets under a card and the colour of its frame mean. A small button; it opens by itself the
+ * 說明, bottom left of the map: one place to look up what stands on a map and how to use it (map-help-panel.ts), with the legend on its
+ * first level: what the sheets under a card and the colour of its frame mean. A small button; the legend alone opens by itself the
  * first time a card has more than a summary, and never again once it was closed, on any map. By itself it opens in the first corner
  * where it covers no card (bottom left first) and stays the button when no corner is free. It looks again when the other view (逐層看 or
  * 摘要全開) draws a card under it. One per map view.
@@ -52,6 +54,11 @@ export class MapLegend {
   private openTrust: () => void = () => {};
   private watch: MutationObserver | null = null;
   private timer: number | null = null;
+  private readonly help = new MapHelpPanel({
+    canvas: () => this.canvas,
+    legend: box => this.drawMarks(box),
+    openTrust: () => this.openTrust()
+  });
   constructor(private readonly plugin: () => VisualAgentMapPlugin) {}
 
   /** `controls`: the layer over the canvas that is drawn anew with the map; `openTrust`: the window behind 「怎麼提高可信度」. */
@@ -64,7 +71,7 @@ export class MapLegend {
       if (event.key !== "Escape" || !this.openDrawn) return;
       event.preventDefault();
       event.stopPropagation();
-      this.setOpen(false);
+      if (this.byItself || !this.help.stepBack()) this.setOpen(false);
     });
     this.draw();
     this.keepLow(controls);
@@ -107,8 +114,10 @@ export class MapLegend {
     this.open = open;
     this.byItself = false;
     this.corner = CORNERS[0];
+    if (!open) this.help.reset();
     this.draw();
-    this.root?.querySelector<HTMLElement>("button")?.focus({ preventScroll: true });
+    if (open) this.help.focus();
+    else this.root?.querySelector<HTMLElement>("button")?.focus({ preventScroll: true });
     if (open || !this.unseen) return;
     this.plugin().settings.legendSeen = LEGEND_MARKS;
     void this.plugin().saveSettings();
@@ -121,6 +130,7 @@ export class MapLegend {
     const open = this.open && !this.aside && !this.under;
     this.openDrawn = open;
     root.toggleClass("is-open", open);
+    root.toggleClass("is-help", open && !this.byItself);
     root.dataset.corner = open ? this.corner : CORNERS[0];
     this.canvas?.toggleClass("has-legend-open", open);
     if (open) root.toggleClass("is-low", false);
@@ -128,7 +138,7 @@ export class MapLegend {
     else {
       const button = root.createEl("button", {
         cls: "vam-legend-button",
-        text: t("ui.legend"),
+        text: t("ui.maphelp_title"),
         attr: { type: "button", "aria-expanded": "false" }
       });
       button.addEventListener("click", event => {
@@ -137,6 +147,8 @@ export class MapLegend {
       });
       this.stepDown();
     }
+    // What is read moves up above it.
+    this.canvas?.style.setProperty("--vam-legend-room", open ? `${root.offsetHeight}px` : "0px");
   }
   private openDrawn = false;
   private sizes: ResizeObserver | null = null;
@@ -158,7 +170,7 @@ export class MapLegend {
   }
   private drawPanel(root: HTMLElement): void {
     const head = root.createDiv("vam-legend-head");
-    head.createSpan({ cls: "vam-legend-title", text: t("ui.legend") });
+    head.createSpan({ cls: "vam-legend-title", text: t("ui.maphelp_title") });
     const close = head.createEl("button", {
       cls: "clickable-icon vam-legend-close",
       attr: { type: "button", "aria-label": t("ui.close"), "aria-expanded": "true" }
@@ -168,6 +180,21 @@ export class MapLegend {
       event.stopPropagation();
       this.setOpen(false);
     });
+    // Opened by itself it shows the marks alone, small enough to cover no card; asked for, the whole 說明.
+    if (!this.byItself) return this.help.mount(head, root);
+    this.drawMarks(root);
+    const all = root.createEl("button", {
+      cls: "vam-legend-raise vam-legend-all",
+      text: `${t("ui.maphelp_all")} ›`,
+      attr: { type: "button" }
+    });
+    all.addEventListener("click", event => {
+      event.stopPropagation();
+      this.help.openAll();
+      this.setOpen(true);
+    });
+  }
+  private drawMarks(root: HTMLElement): void {
     const groups = root.createDiv("vam-legend-groups");
     const group = (title: string): HTMLElement => {
       const box = groups.createDiv("vam-legend-group");
@@ -258,19 +285,18 @@ export class MapLegend {
     const { root, canvas } = this;
     // Closed in another tab meanwhile, or this tab is not on the screen.
     if (!root?.isConnected || !root.offsetParent || !canvas || !this.unseen) return;
-    this.open = true;
+    this.open = this.byItself = true;
     this.draw();
     const area = canvas.getBoundingClientRect();
     const taken = [...allCards(canvas, stage), ...Array.from(canvas.querySelectorAll(CONTROLS), screenRect)];
     for (const corner of CORNERS) {
       root.dataset.corner = this.corner = corner;
       if (legendFits(root.getBoundingClientRect(), area, taken)) {
-        this.byItself = true;
         this.openedOverLevels = showsLevels(canvas);
         return this.stop();
       }
     }
-    this.open = false;
+    this.open = this.byItself = false;
     this.corner = CORNERS[0];
     this.draw();
   }

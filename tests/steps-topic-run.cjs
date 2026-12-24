@@ -622,6 +622,17 @@ test('view.runAgent passes the topic, the request, the run-once model and the ca
   assert.equal(plugin.running.size, 0); assert.equal(plugin.activeTasks.size, 0);
 });
 
+test('a text without anything from the web is kept for the list; not for a chapter of a picture book, which checks its own sources', async () => {
+  for (const pipeline of [undefined, {}]) {
+    let options;
+    const { view, plugin } = viewOverDouble(async (_p, _kind, given) => { options = given; return null; });
+    const kept = []; plugin.app = { ...plugin.app, loadLocalStorage: () => null, saveLocalStorage: (_key, data) => kept.push(...(data?.left ?? []).map(item => item.kind)) };
+    await view.researchRun.runAgent({ id: 'n1', path: 'A.md' }, { request: { switches: { web: true } }, ...(pipeline ? { pipeline } : {}) });
+    options.done?.({ retrievals: 0 });
+    assert.deepEqual(kept, pipeline ? [] : ['no-web']);
+  }
+});
+
 test('the undo data the module reports becomes one undo step of the starting view', async () => {
   let captured;
   const { view } = viewOverDouble(async (_p, _kind, options) => { captured = options; return null; });

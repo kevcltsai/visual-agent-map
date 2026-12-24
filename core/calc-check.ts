@@ -29,6 +29,8 @@ interface Quantity {
   shown: number;
   tol: number;
   scale: number;
+  /** Written in two parts or more, each with its own unit: "3萬7,616". */
+  compound: boolean;
   percent: boolean;
 }
 
@@ -82,6 +84,7 @@ class Reader {
     let shown = 0;
     let tol = 0;
     let scale = 1;
+    let compound = false;
     for (;;) {
       this.at += part[0].length;
       scale = part[2] ? scaleOf(part[2]) : 1;
@@ -91,8 +94,9 @@ class Reader {
       const next: RegExpExecArray | null = part[2] ? PART.exec(this.rest) : null;
       if (!next) break;
       part = next;
+      compound = true;
     }
-    return { shown: clean(shown), tol, scale, percent: !!this.eat(/^%/) };
+    return { shown: clean(shown), tol, scale, compound, percent: !!this.eat(/^%/) };
   }
   private record(quantity: Quantity): { value: number; tol: number } {
     const value = quantity.percent ? clean(quantity.shown / 100) : quantity.shown;
@@ -112,7 +116,10 @@ class Reader {
       if (high) {
         this.eat(TRAILING);
         // "3–4萬" and "20–30%": the lower end has the unit of the upper one.
-        if (low.scale === 1 && !low.percent && (high.scale !== 1 || high.percent)) {
+        // Not when it is written out itself: "3萬7,616~4萬" and "37,616~4萬" start at 37,616.
+        const writtenOut =
+          low.compound || (!high.percent && low.shown >= high.scale && low.shown * high.scale > high.shown);
+        if (low.scale === 1 && !low.percent && !writtenOut && (high.scale !== 1 || high.percent)) {
           low.shown = clean(low.shown * high.scale);
           low.tol *= high.scale;
           low.percent = high.percent;

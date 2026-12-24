@@ -702,6 +702,7 @@
         "vam-read-strip",
         "vam-read-title",
         "vam-read-to-text",
+        "vam-read-topic",
         "vam-read-tools",
         "vam-read-why"
       ],

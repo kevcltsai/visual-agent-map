@@ -35,7 +35,7 @@ export interface TopicChatTurnHost {
   cardContext(): CardTaskContext;
   cardRuns(): CardRuns;
   runAvailability(): RunAvailability;
-  chatExpander(): ChatExpander;
+  chatExpander(): Pick<ChatExpander, "chatExpand" | "expandEach" | "expandEachOffer">;
   closed(): boolean;
   backgroundHooks(key: string, node?: MapNode): BackgroundHooks;
   startSynthesis(
@@ -94,7 +94,7 @@ export class TopicChatTurns {
   private get runAvailability(): RunAvailability {
     return this.host.runAvailability();
   }
-  private get chatExpander(): ChatExpander {
+  private get chatExpander(): ReturnType<TopicChatTurnHost["chatExpander"]> {
     return this.host.chatExpander();
   }
   private get closed(): boolean {

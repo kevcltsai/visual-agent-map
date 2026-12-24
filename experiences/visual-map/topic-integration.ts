@@ -103,7 +103,7 @@ export interface TopicIntegrationHost {
   closed(): boolean;
   cards(): CardTaskContext;
   alignment(): TreeAlignment;
-  chatRollup(): ChatRollup;
+  chatRollup(): Pick<ChatRollup, "finalQuestions">;
   render(): void;
   hydrate(): Promise<unknown>;
   treeRunActive(): boolean;

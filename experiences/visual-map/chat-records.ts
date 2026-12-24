@@ -41,7 +41,10 @@ export const chatRecordsSwitch = (
 /** What the conversation records need from the map view. */
 export interface ChatRecordsHost {
   app(): App;
-  plugin(): VisualAgentMapPlugin;
+  plugin(): Pick<
+    VisualAgentMapPlugin,
+    "logs" | "manifest" | "mutate" | "registerMapChatRecordWriter" | "repo" | "settings"
+  >;
   map(): MapDocument | null;
   path(): string;
   closed(): boolean;
@@ -84,7 +87,7 @@ export class ChatRecords {
   private get app(): App {
     return this.host.app();
   }
-  private get plugin(): VisualAgentMapPlugin {
+  private get plugin(): ReturnType<ChatRecordsHost["plugin"]> {
     return this.host.plugin();
   }
   private get map(): MapDocument | null {

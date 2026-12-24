@@ -30,13 +30,22 @@ const EXPAND_NEAR_LIMIT = 90;
 
 /** What expanding a card from a chat needs from the map view. */
 export interface ChatExpanderHost {
-  plugin(): VisualAgentMapPlugin;
+  plugin(): Pick<
+    VisualAgentMapPlugin,
+    | "confirmAiUsage"
+    | "expansionCoordinator"
+    | "quickExpandPending"
+    | "recordFailure"
+    | "repo"
+    | "settings"
+    | "topicRuns"
+  >;
   session(): MapSession;
   chatTurn(): ChatTurnState;
-  runAvailability(): RunAvailability;
-  cards(): CardTaskContext;
-  outlineAi(): OutlineAiDraft;
-  chatHighlight(): ChatHighlight;
+  runAvailability(): Pick<RunAvailability, "aiLockReason" | "chatChoice">;
+  cards(): Pick<CardTaskContext, "outputLanguageMemory">;
+  outlineAi(): Pick<OutlineAiDraft, "quickOutline">;
+  chatHighlight(): Pick<ChatHighlight, "chatTargetIds">;
   chat(): MapChatPanel | null;
   closed(): boolean;
   render(): void;
@@ -63,22 +72,22 @@ export class ChatExpander {
   private get map(): MapDocument | null {
     return this.host.session().map;
   }
-  private get cardContext(): CardTaskContext {
+  private get cardContext(): ReturnType<ChatExpanderHost["cards"]> {
     return this.host.cards();
   }
-  private get plugin(): VisualAgentMapPlugin {
+  private get plugin(): ReturnType<ChatExpanderHost["plugin"]> {
     return this.host.plugin();
   }
   private get chatTurn(): ChatTurnState {
     return this.host.chatTurn();
   }
-  private get runAvailability(): RunAvailability {
+  private get runAvailability(): ReturnType<ChatExpanderHost["runAvailability"]> {
     return this.host.runAvailability();
   }
-  private get outlineAi(): OutlineAiDraft {
+  private get outlineAi(): ReturnType<ChatExpanderHost["outlineAi"]> {
     return this.host.outlineAi();
   }
-  private get chatHighlight(): ChatHighlight {
+  private get chatHighlight(): ReturnType<ChatExpanderHost["chatHighlight"]> {
     return this.host.chatHighlight();
   }
   private get chat(): MapChatPanel | null {

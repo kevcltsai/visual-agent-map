@@ -11,7 +11,7 @@ const { fakeChat } = require('./support-chat-harness.cjs');
 const MAP = 'Agent Workspace/Topics/map-a/Map.md';
 let modules;
 const product = () => (modules ??= loadSource(
-  ['chat-turns', 'session/map-session', 'map-write', 'topic-create', 'history-travel', 'run-availability', 'card-task-context', 'chat-request', 'chat-records']
+  ['chat-turns', 'session/map-session', 'map-write', 'topic-create', 'history-travel', 'run-availability', 'card-task-context']
     .map(name => `export * from './experiences/visual-map/${name}';`).join('\n'),
   { obsidian: { ...obsidian, Notice: dom.makeNotice([]) } },
   { window: { setTimeout, clearTimeout, setInterval, clearInterval } }
@@ -83,41 +83,27 @@ async function turnWorld() {
     enqueue: work => { void plugin.mutate(work); }, followDone() {}, noteStyles: () => cards.noteStyles, cardContext: () => cards,
     chatUndo: () => turns.current.undo, looseNotes: () => untouched('looseNotes')
   });
-  const picture = { chatImageId: null, chatImageNotice: () => null, chatSelectedImage: () => null };
-  const rollup = { finalFacts: () => null, plan: () => null, card: async () => {}, finalQuestions: () => [], rewrites: () => [] };
-  const records = new P.ChatRecords({
-    app: () => app, plugin: () => plugin, map: () => session.map, path: () => session.path, closed: () => closed, chat: () => chat, notes: () => session.notes,
-    files: () => turns.current.files, autoApply: () => turns.current.state.chatAutoApply, found: () => undefined,
-    flags: { startedResearch: () => turns.current.state.chatStartedResearch, readsSources: () => turns.current.state.chatReadsSources, restore() {} },
-    applying: () => turns.current.conversation.applying, shownMapId: () => session.map?.id, relocate() {}
-  });
-  const request = new P.ChatRequest({
-    plugin: () => plugin, session: () => session, chatTurn: () => turns.current.state, runAvailability: () => locks, cards: () => cards,
-    chatFiles: () => turns.current.files, chatLog: () => records, chatPicture: () => picture, chatRollup: () => rollup, closed: () => closed,
-    refResolved: () => new Map(), onScreenSiblingOrder: map => map.nodes, bookPlanChatDeps: () => untouched('bookPlanChatDeps'),
-    locateCrossMapCard: async () => {}, readChatFile: readFile
-  });
+  const picture = { chatImageId: null, chatImageNotice: () => null, chatSelectedImage: () => null, readChatImage: async () => null };
   turns.current = new P.ChatTurns({
     map: {
       session: () => session, closed: () => closed, notesLoading: () => false, app: () => app, store: () => plugin, write: () => write, cards: () => cards,
       tree: () => ({ addNode: (...args) => create.addNode(...args) }), locks: () => locks, history: () => history, planBlock: () => null, readFile,
-      gate: { cardsOnTab: () => new Set(), writebackHooks: () => ({ backupNote: async path => { shown.backups.push(path); return { ok: true }; } }) }, book: untouched('book')
+      onTab: () => false, insideMapFolder: () => false, refResolved: () => new Map(), onScreenSiblingOrder: map => map.nodes, maps: untouched('maps'), canvas: untouched('canvas'),
+      gate: { cardsOnTab: () => new Set(), writebackHooks: () => ({ backupNote: async path => { shown.backups.push(path); return { ok: true }; } }) }, book: { bookPlanChatDeps: () => untouched('bookPlanChatDeps'), bookGate1Confirm: () => null, bookProgressAnswer: () => null }
     },
     ai: {
       requestChat: async (...args) => { ai.requests.push(args[0]); return { changeRequested: true, rejected: [], ...(await ai.reply(...args)) }; },
       confirmAiUsage: async (_model, run) => { await run(); return true; }, modelChoice: plugin.currentModelChoice, usageNoticePending: () => false, aiBlocked: () => false,
       taskKey: () => 'turn', registerTask: (key, controller) => ai.tasks.set(key, controller), unregisterTask: key => ai.tasks.delete(key),
-      stopResearch() {}, drafts: () => plugin
+      searchImages: async () => untouched('searchImages'), stopResearch() {}, drafts: () => plugin,
+      // No card has an answer to roll up here; the rest of the card work is not started by these turns.
+      work: { cardRuns: () => ({ holds: () => false }), outlineAi: () => untouched('outlineAi'), selectionSynthesis: () => untouched('selectionSynthesis'), mergeFlow: () => untouched('mergeFlow'), owner: () => null, startSynthesis: () => untouched('work').startSynthesis, startMultiResearch: () => untouched('work').startMultiResearch, integrate: () => untouched('work').integrate }
     },
     show: {
       panel: () => chat, preview: () => ({ show() {}, clear() {} }), view: { mapDiskSync: { syncHold: 0, syncPending: false } }, render, flushRender() {},
       layout: () => layout, camera: () => camera, selection: () => selection, relocate() {}, notice: text => shown.notices.push(text),
-      failed: error => shown.failed.push(error), refLabel: () => null, pickKind: async () => {}
-    },
-    rest: {
-      request: () => request, records: () => records, mapSwitch: () => untouched('mapSwitch'), rollup: () => rollup,
-      highlight: () => ({ selectReply() {}, showChatAddedHint() {} }), picture: () => picture, imagesStart: () => untouched('imagesStart'),
-      imageFinder: () => ({ stopAll() {} }), actions: () => untouched('actions'), insideMapFolder: () => false
+      failed: error => shown.failed.push(error), refLabel: () => null, pickKind: async () => {},
+      canSelectTopics: () => true, presentation: () => null, highlight: () => ({ selectReply() {}, showChatAddedHint() {}, chatSelect() {}, chatTargetIds: () => [] }), picture: () => picture
     }
   });
   await write.hydrate();

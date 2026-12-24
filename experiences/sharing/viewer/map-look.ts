@@ -152,3 +152,22 @@ export function kindTag(make: Make, ui: ShareViewerUi, item: ShareNodePayload, k
   tag.dataset.leaning = leaning;
   return tag;
 }
+
+/**
+ * The page speaks `language` and is drawn in the map's own fonts; the map's words also with the glyphs and line breaks its maker saw
+ * (`lang` itself stays the language of the words, for a screen reader). A translated version has words of its own.
+ */
+export function speak(
+  doc: Document,
+  language: string,
+  canvas: Partial<SharePayload["viewport"]> | undefined,
+  translated: boolean
+): void {
+  doc.documentElement.lang = language;
+  const { font, locale } = canvas ?? {};
+  // The map's list names no Chinese font (its system finds one): these two are for a reader on a system set to another language.
+  if (typeof font === "string" && font)
+    doc.documentElement.style.setProperty("--font-interface", `${font}, "Microsoft JhengHei", "Noto Sans TC"`);
+  const known = typeof locale === "string" && /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/.test(locale) && !translated;
+  doc.body.style.setProperty("-webkit-locale", known ? `"${locale}"` : "");
+}

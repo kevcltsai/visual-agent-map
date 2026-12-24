@@ -61,6 +61,7 @@ import {
   buildSharePayload,
   SHARE_ATTACHMENT_DATA_PREFIX,
   SHARE_ATTACHMENT_MAX_BYTES,
+  type ShareCanvas,
   type ShareLanguage,
   type ShareOriginalLanguage,
   type SharePayload,
@@ -126,7 +127,7 @@ export interface ShareSource extends ShownMarks {
   /** reference id -> the original's title read when the share dialog opened, null when it could not be used. Titles only. */
   refTitles?: ReadonlyMap<string, string | null>;
   /** The size of the map's canvas when the share dialog opened: with the map's own place and zoom it says what was on screen. */
-  canvasSize?: { width: number; height: number };
+  canvas?: ShareCanvas;
   /** Vault path of the map file (only used to build the leak scan's forbidden strings; never written out). */
   mapPath: string;
   /** Set when the source was cut down to one tree (core/share-trees.ts): the whole map and notes, for card embeds and the leak scan. */
@@ -1368,7 +1369,7 @@ export class ShareExporter {
       imageAssets: Object.fromEntries(this.imageNames),
       ...(this.source.ringHeights?.size ? { ringHeights: Object.fromEntries(this.source.ringHeights) } : {}),
       ...(this.source.refTitles?.size ? { refTitles: Object.fromEntries(this.source.refTitles) } : {}),
-      ...(this.source.canvasSize ? { canvasSize: this.source.canvasSize } : {}),
+      ...(this.source.canvas ? { canvas: this.source.canvas } : {}),
       treeAreas: hasTreeAreas(this.source.whole?.map ?? this.source.map),
       plainText: plainWikilinks,
       ...(isIllustratedBook(this.source) ? { bookTitle: this.bookTitle() } : {}),

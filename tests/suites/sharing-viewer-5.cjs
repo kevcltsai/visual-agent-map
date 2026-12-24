@@ -627,3 +627,52 @@ test('sharing viewer: while one tree shows a tab, the tree next to it folds, mov
     }
   });
 });
+
+test('sharing viewer: folding moves no card where the map is not tidied at a fold; unfolding moves only what the cards that come back cover', async t => {
+  await withChrome(t, 'vam-viewer-fold-place-', async (chrome, directory) => {
+    const node = { collapsed: false, status: 'completed', detailHtml: '<p>n</p>', summary: 'What this card found, in a sentence that needs a few lines to be read.' };
+    const data = { ...payload(), nodes: [
+      { ...node, id: 'root', parentId: null, x: 0, y: 0, title: 'Root' },
+      { ...node, id: 'a', parentId: 'root', x: 420, y: 15, title: 'A' },
+      { ...node, id: 'a1', parentId: 'a', x: 840, y: 25, title: 'A1' },
+      // Folded in the file, and the card below stands where its cards come back.
+      { ...node, id: 'b', parentId: 'root', x: 420, y: 300, title: 'B', collapsed: true },
+      { ...node, id: 'b1', parentId: 'b', x: 840, y: 300, title: 'B1' },
+      { ...node, id: 'b2', parentId: 'b', x: 840, y: 470, title: 'B2' },
+      { ...node, id: 'c', parentId: 'root', x: 420, y: 440, title: 'C' },
+      { ...node, id: 'c1', parentId: 'c', x: 840, y: 440, title: 'C1' }
+    ], assets: {} };
+    for (const key of ['textNodes', 'summaries', 'refs', 'images', 'relations', 'boundaries', 'attachments', 'book', 'layout']) delete data[key];
+    const visit = async send => {
+      const { evaluate } = pageTools(send);
+      const state = () => evaluate(`Object.fromEntries([...document.querySelectorAll('.vam-node')].map(n => [n.dataset.nodeId, [Math.round(n.offsetLeft), Math.round(n.offsetTop), n.offsetHeight]]))`);
+      const fold = id => evaluate(`document.querySelector('[data-node-id="${id}"] .vam-collapse-button').click()`);
+      const r = { open: await state() };
+      await fold('a'); r.folded = await state();
+      await fold('a'); r.back = await state();
+      await fold('b'); r.revealed = await state();
+      const menu = async name => { await evaluate(`document.querySelector('.vam-toolbar [aria-haspopup]').click()`); await evaluate(`[...document.querySelectorAll('[role=menuitem]')].find(b => b.textContent.startsWith(${JSON.stringify(name)})).click()`); };
+      // A whole arrangement moves the folded cards far: what they hide comes back beside them.
+      await menu('Expand all'); await menu('Expand to level 1'); await fold('c'); r.beside = await state();
+      await menu('Expand all'); await fold('c'); await fold('b'); await menu('Auto layout'); await fold('c'); r.tidied = await state();
+      return r;
+    };
+    const run = async viewport => dumpDomLight(chrome, directory, await pageOf(directory, { ...data, viewport: { x: 0, y: 0, zoom: 1, ...viewport } }), 60000, visit);
+    const kept = await run({ foldsInPlace: true });
+    const all = JSON.stringify(kept);
+    const { a1, ...rest } = kept.open;
+    assert.deepEqual(kept.folded, { ...rest, a: kept.folded.a }, `only the folded branch goes: ${all}`);
+    assert.deepEqual(kept.folded.a.slice(0, 2), kept.open.a.slice(0, 2), all);
+    assert.deepEqual(kept.back, kept.open, `and it comes back where it stood: ${all}`);
+    for (const id of ['root', 'a', 'a1']) assert.deepEqual(kept.revealed[id], kept.open[id], `${id} is in nobody's way: ${all}`);
+    const cards = Object.values(kept.revealed);
+    assert.ok(kept.revealed.c1[1] > kept.open.c1[1], `what is covered is pushed on: ${all}`);
+    assert.ok(cards.every((p, i) => cards.every((q, k) => k <= i || Math.abs(p[0] - q[0]) >= 280 || p[1] >= q[1] + q[2] || q[1] >= p[1] + p[2])), `no card stands on another: ${all}`);
+    for (const step of ['beside', 'tidied']) {
+      const { c, c1 } = kept[step];
+      assert.ok(c1 && c1[0] > c[0] && Math.abs(c1[1] - c[1]) < 150, `${step}: C1 comes back beside C: ${all}`);
+    }
+    const tidied = await run({});
+    assert.notDeepEqual(tidied.folded.root, tidied.open.root, 'a file that does not say so arranges the whole map, as before');
+  });
+});

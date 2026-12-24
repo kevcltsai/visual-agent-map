@@ -3,7 +3,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { load, obsidian } = require('./support.cjs');
 
-const { openPosition } = load('experiences/sharing/viewer/map-look.ts', { obsidian });
+const { openPosition, speak } = load('experiences/sharing/viewer/map-look.ts', { obsidian });
 const { cardLook } = load('experiences/sharing/share-card-look.ts', { obsidian });
 const { unsourcedOnCard } = load('experiences/visual-map/card-marks.ts', { obsidian });
 const { unsourcedHash } = load('core/research-unsourced.ts', { obsidian });
@@ -55,4 +55,18 @@ test('查不到來源 travels as a count while the map shows it, and not once it
   const { hintKey } = load('core/closed-hints.ts', { obsidian });
   store.settings.closedHints = [hintKey('unsourced', 'a', unsourcedHash(note))];
   assert.equal(unsourcedOnCard(store, 'a', note), undefined, 'put away');
+});
+
+test('the page is drawn in the fonts the map was drawn in, and keeps the language of its words for a screen reader', () => {
+  const map = { id: 'm', title: 'M', version: 1, nodes: [], viewport: { x: 0, y: 0, zoom: 1 } };
+  const canvas = { font: 'ui-sans-serif, system-ui, sans-serif', locale: 'en' };
+  const { viewport } = buildSharePayload(map, {}, { includeDetail: false, includeImages: false, language: 'zh-TW', vamVersion: '1', exportedAt: '2026-12-24T00:00:00Z', canvas });
+  assert.deepEqual(JSON.parse(JSON.stringify(viewport)), { x: 0, y: 0, zoom: 1, ...canvas });
+  const page = () => { const styled = () => { const set = {}; return { set, style: { setProperty: (name, value) => { set[name] = value; } } }; }; return { documentElement: styled(), body: styled() }; };
+  const dressed = (language, saved, translated) => { const doc = page(); speak(doc, language, saved, translated); return [doc.documentElement.lang, doc.documentElement.set['--font-interface'], doc.body.set['-webkit-locale']]; };
+  const fonts = `${canvas.font}, "Microsoft JhengHei", "Noto Sans TC"`;
+  assert.deepEqual(dressed('zh-TW', viewport, false), ['zh-TW', fonts, '"en"']);
+  assert.deepEqual(dressed('ja', viewport, true), ['ja', fonts, ''], 'a translated version breaks its own lines');
+  assert.deepEqual(dressed('zh-TW', { x: 0, y: 0, zoom: 1 }, false), ['zh-TW', undefined, ''], 'an older file keeps the page\'s own fonts');
+  for (const locale of ['"; x', 'en us', '', 7]) assert.equal(dressed('en', { ...viewport, locale }, false)[2], '', 'only a language code is taken');
 });

@@ -52,11 +52,12 @@ import { readLayout, readRefs, readSummaries, readTexts } from "./text-data";
 import { takePlaces, type Spot } from "./take-places";
 import { createTones, nearestMiddle } from "./tones";
 import { readCover, readImages, type ViewerCover, type ViewerImage } from "./image-data";
+import { carryFolded, placesWhole, pushRevealed, withCover } from "./fold";
 import { createHoverPreview } from "./hover-preview";
 import { ICONS } from "./icons";
 import { createLegend } from "./legend";
 import { lightRelations, partLineData, startHead, type DrawnRelation } from "./map-lines";
-import { firstIn, holdHeights, kindTag, markTrust, openPosition, treeAreaShapes } from "./map-look";
+import { firstIn, holdHeights, kindTag, markTrust, openPosition, speak, treeAreaShapes } from "./map-look";
 import { readJson, readUiExtras, uiFrom } from "./ui-text";
 import { createScaleControl } from "./scale-control";
 import { arrowPolygons, readFrames, readRelations, relationRows, type ViewerRelationKind } from "./relation-data";
@@ -223,10 +224,8 @@ export function startViewer(doc: Document): void {
   // An original whose language is unknown has no name: the menu says "Original" and the notice names no source.
   const originalUnknown = multilingual && original === UNKNOWN_ORIGINAL;
   const isTranslated = (): boolean => multilingual && language !== original;
-  if (multilingual) {
-    ui = uiOf(language);
-    doc.documentElement.lang = language;
-  }
+  if (multilingual) ui = uiOf(language);
+  speak(doc, multilingual ? language : doc.documentElement.lang, data.viewport, isTranslated());
   type Shown = Pick<ShareNodePayload, "title" | "summary" | "detailHtml" | "previewHtml"> & {
     /** A compact translation (D-2026-10-122): the note is rebuilt from `detailHtml`, the original, with it. */
     compact?: ShareNodeTranslation;
@@ -1233,6 +1232,7 @@ export function startViewer(doc: Document): void {
         const anchorId = selected ?? lastActed;
         const anchor = anchorId ? cards.get(anchorId) : undefined;
         const before = anchor?.getBoundingClientRect();
+        if (revealed) revealed = withCover(cards);
         arrange();
         if (anchor && before) {
           const rect = anchor.getBoundingClientRect();
@@ -1389,6 +1389,7 @@ export function startViewer(doc: Document): void {
   }
   /** Arranges what is on screen the way the map does after a fold change or "Auto layout": the map's direction and spacing, branch layouts, and rings around pictures. */
   function layout(): void {
+    const before = nodes.map(node => ({ ...node }));
     const widthOf = (id: string): number | undefined => textEls.get(id)?.offsetWidth || undefined;
     const cardHeightOf = cardHeights();
     // A text block that has topics after it takes part as a node (its drawn size), so those topics land after it and clear of it.
@@ -1446,6 +1447,10 @@ export function startViewer(doc: Document): void {
         text.dy = placed.y - parent.y;
       });
     }
+    carryFolded(before, nodes, drawnItems());
+    settleCards();
+  }
+  function settleCards(): void {
     dockRoots();
     for (const id of cards.keys()) place(id);
     placeImages();
@@ -1459,18 +1464,23 @@ export function startViewer(doc: Document): void {
       for (const id of cards.keys()) place(id);
       drawEdges();
     }
-    const items = [
-      ...imageItems(),
-      ...textItems(),
-      ...summaries.map(one => ({ ...one, kind: "summary" }))
-    ] as CanvasItem[];
-    const whole = !tones.any() || (tidied && tones.all());
-    if (whole || !tones.settle(cardHeights(), cards, textEls, summaryLayer, items, ringTreeIds(nodes, items), tidied))
+    const items = drawnItems();
+    if (!tones.any()) return settleFold();
+    if (
+      (tidied && tones.all()) ||
+      !tones.settle(cardHeights(), cards, textEls, summaryLayer, items, ringTreeIds(nodes, items), tidied)
+    )
       return layout();
-    dockRoots();
-    for (const id of cards.keys()) place(id);
-    placeImages();
-    markClipped();
+    settleCards();
+  }
+  const drawnItems = (): CanvasItem[] =>
+    [...imageItems(), ...textItems(), ...summaries.map(one => ({ ...one, kind: "summary" }))] as CanvasItem[];
+  /** The cards the last fold brought back (none when it folded), where a fold moves only what they cover; null: every fold arranges the map. */
+  let revealed: ReadonlySet<string> | null = null;
+  function settleFold(): void {
+    const drawn = { cards, bracketLayer: summaryLayer, view };
+    if (!revealed || !pushRevealed(nodes, drawnItems(), revealed, mapLayout, cardHeights(), drawn)) return layout();
+    settleCards();
   }
   /** Draws a tree in the tab just chosen (or on its original again); the card nearest the middle of the screen stays where it is. */
   function showTone(root: string): void {
@@ -1493,18 +1503,29 @@ export function startViewer(doc: Document): void {
   /** "Auto layout" was pressed while a tab shows: the whole arrangement is made for its texts. */
   let tidied = false;
   /** Rebuilds the cards after a fold change, keeping the card the user acted on where it was on screen. */
-  function relayout(focusId?: string, focusButton = false): void {
+  function relayout(focusId?: string, focusButton = false, whole = false): void {
     const before = focusId ? cards.get(focusId)?.getBoundingClientRect() : undefined;
     arranged = true;
     lastActed = focusId ?? null;
     // A fold change or level is the reader's doing: a cover that loads later must not fit the view away from it.
     viewTouched = true;
+    const inPlace = data?.viewport?.foldsInPlace === true && !whole && !placesWhole(mapLayout) && !isTranslated();
+    const shown = new Set(cards.keys());
+    revealed = null;
+    const again = (): boolean => !revealed && (data?.viewport?.foldsInPlace === true || needsSecondPass());
+    const reveal = (): void => {
+      if (!inPlace) return;
+      renderCards();
+      revealed = new Set([...cards.keys()].filter(id => !shown.has(id)));
+    };
     // The map arranges first and draws after (toggleCollapsed -> arrangeAll), so new cards are laid out with the median height.
     tones.followFolds(renderCards, () => {
-      layout();
+      reveal();
+      settleFold();
       renderCards();
-      if (needsSecondPass()) layout();
+      if (again()) layout();
     });
+    if (!tones.any()) reveal();
     const blocksBefore = [...textEls.keys()].sort().join("\n");
     arrange();
     renderCards();
@@ -1513,8 +1534,8 @@ export function startViewer(doc: Document): void {
     for (const id of cards.keys()) place(id);
     placeImages();
     markClipped();
-    // The map's one conditional second pass, with the heights now drawn.
-    if (tones.any() || needsSecondPass()) arrange();
+    // The map's second pass, with the heights now drawn (a folded card is taller: it shows its count).
+    if (tones.any() || again()) arrange();
     drawEdges();
     const after = focusId ? cards.get(focusId) : undefined;
     if (after) {
@@ -1722,14 +1743,7 @@ export function startViewer(doc: Document): void {
     const targetId = href.slice("#vam-node-".length);
     if (!byId.has(targetId) || !info.has(targetId)) return;
     if (!cards.has(targetId)) {
-      for (
-        let parent = byId.get(targetId)?.parentId, guard = 0;
-        parent && guard++ <= nodes.length;
-        parent = byId.get(parent)?.parentId ?? null
-      ) {
-        const ancestor = byId.get(parent);
-        if (ancestor?.collapsed) ancestor.collapsed = false;
-      }
+      openAncestors(targetId);
       relayout(targetId);
     }
     select(targetId);
@@ -1799,14 +1813,7 @@ export function startViewer(doc: Document): void {
         if (otherId)
           button(item, row.text, undefined, () => {
             if (!cards.has(otherId)) {
-              for (
-                let parent = byId.get(otherId)?.parentId, guard = 0;
-                parent && guard++ <= nodes.length;
-                parent = byId.get(parent)?.parentId ?? null
-              ) {
-                const ancestor = byId.get(parent);
-                if (ancestor?.collapsed) ancestor.collapsed = false;
-              }
+              openAncestors(otherId);
               relayout(otherId);
             }
             select(otherId);
@@ -1846,7 +1853,7 @@ export function startViewer(doc: Document): void {
   // ---- layout menu
   const collapseTo = (levels: number | null): void => {
     applyCollapseLevel(nodes, levels);
-    relayout();
+    relayout(undefined, false, true);
     settleView = fit;
     fit();
     // "Show all" is meant to last until the reader moves the view themselves: a cover that loads later fits again.
@@ -1870,6 +1877,7 @@ export function startViewer(doc: Document): void {
         run: () => {
           arranged = true;
           tidied = tones.any();
+          revealed = null;
           arrange();
           drawEdges();
         }
@@ -1984,7 +1992,7 @@ export function startViewer(doc: Document): void {
     language = code;
     ui = uiOf(code);
     if (languageStorageKey) storageSet(languageStorageKey, code);
-    doc.documentElement.lang = code;
+    speak(doc, code, data?.viewport, isTranslated());
     const scroll = inspector.scrollTop;
     if (isTranslated() && tones.any()) {
       tones.clear();
@@ -2146,19 +2154,7 @@ export function startViewer(doc: Document): void {
     setMapHidden(false);
     const node = byId.get(id);
     if (node) {
-      let reopened = false;
-      for (
-        let parent = node.parentId, guard = 0;
-        parent && guard++ <= nodes.length;
-        parent = byId.get(parent)?.parentId ?? null
-      ) {
-        const ancestor = byId.get(parent);
-        if (ancestor?.collapsed) {
-          ancestor.collapsed = false;
-          reopened = true;
-        }
-      }
-      if (reopened) relayout();
+      if (openAncestors(id)) relayout();
       readingId = id;
       markReading();
       center(id);
@@ -2231,19 +2227,21 @@ export function startViewer(doc: Document): void {
       card.setAttribute("aria-selected", String(key === selected));
     }
   }
+  /** Unfolds every card above `id`; true when one was folded. */
+  function openAncestors(id: string): boolean {
+    let reopened = false;
+    for (let above = byId.get(id)?.parentId, guard = 0; above && guard++ <= nodes.length;) {
+      const ancestor = byId.get(above);
+      if (ancestor?.collapsed) reopened = !(ancestor.collapsed = false);
+      above = ancestor?.parentId;
+    }
+    return reopened;
+  }
   /** A click on an outline topic: open the folded ancestors, bring the card to the middle, select and focus it. */
   function goTo(id: string): void {
     const node = byId.get(id);
     if (!node) return;
-    let reopened = false;
-    let guard = 0;
-    for (let parent = node.parentId; parent && guard++ <= nodes.length; parent = byId.get(parent)?.parentId ?? null) {
-      const ancestor = byId.get(parent);
-      if (ancestor?.collapsed) {
-        ancestor.collapsed = false;
-        reopened = true;
-      }
-    }
+    const reopened = openAncestors(id);
     selected = id;
     if (reopened) relayout();
     center(id);

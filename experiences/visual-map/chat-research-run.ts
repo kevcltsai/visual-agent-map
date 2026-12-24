@@ -1,3 +1,4 @@
+import type { ChatView } from "./chat-view";
 import { landed, noteStand } from "./chat-undone";
 import { withoutLogSections } from "../../core/steps/task/merge-check";
 import { errorMessage } from "../../core/error-message";
@@ -11,7 +12,7 @@ import { clip } from "../../core/clip";
 import { errorNotice } from "./note-style-picker";
 import { aiModeOptions, briefOptions } from "./ai-mode";
 import type { PlanNode } from "./subtree-plan";
-import { MapChatPanel, type MapChatLine, type MapChatHost, type MapChatMessage } from "./map-chat";
+import { type MapChatLine, type MapChatHost, type MapChatMessage } from "./map-chat";
 import type { LandedWork } from "./map-chat-types";
 import { type MapChatAction } from "../../core/steps/map-chat/step";
 import { type ChatResearchOutcome, type ChatRoundWork, type ChatWorkTopic } from "./map-chat-chain-run";
@@ -144,7 +145,7 @@ export interface ChatResearchHost {
   chatHighlight(): Pick<ChatHighlight, "chatSelect" | "chatTargetIds">;
   chatUndo(): Pick<ChatUndo, "chatFileText">;
   selection(): Pick<TopicSelection, "chatSelect" | "state">;
-  chat(): MapChatPanel | null;
+  chat(): ChatView | null;
   closed(): boolean;
   startMultiResearch(
     request: ResearchRequestWithReferences,
@@ -346,7 +347,7 @@ export class ChatResearchRun {
    * that is gone. `rerun`: the batch was already told once, so a start that never happened only ends the rerun.
    */
   private watchChatBatch(
-    chat: MapChatPanel | null,
+    chat: ChatView | null,
     message: MapChatMessage | null,
     batch: NonNullable<MapChatMessage["batch"]>,
     conversation: number,
@@ -616,7 +617,7 @@ export class ChatResearchRun {
   }
   /** Researches some cards of a batch the chat already told about, with `request`. */
   private async runAgain(
-    chat: MapChatPanel,
+    chat: ChatView,
     message: MapChatMessage,
     batch: NonNullable<MapChatMessage["batch"]>,
     pending: ChatBatch["topics"],

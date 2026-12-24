@@ -1,3 +1,4 @@
+import type { ChatView } from "./chat-view";
 import { findAnnotatedImage } from "./canvas-items";
 import {
   ChatActionWriter,
@@ -13,7 +14,7 @@ import { chatActionLabel, chatKindText, type ChatLabelMap } from "./chat-action-
 import { type MapDocument } from "../../map-model";
 import { type Note, type TopicAppearanceChange } from "../../repository";
 import { type TopicKind } from "../../note-values";
-import { MapChatPanel, type MapChatLine, type MapChatOrigin, settledLine } from "./map-chat";
+import { type MapChatLine, type MapChatOrigin, settledLine } from "./map-chat";
 import { mediaModelFor } from "./model-choices";
 import { newChatImageBatch } from "./chat-image-finder";
 import { chatBasisFor, createdParentsOf } from "../../core/map-chat-basis";
@@ -93,7 +94,7 @@ export interface ChatReplyLaterHost {
   mapSwitch(): Pick<ChatMapSwitch, "open">;
   chatActions(): Pick<ChatActionStart, "runChatSelection">;
   chatWriter(): ChatActionWriter;
-  chat(): Pick<MapChatPanel, "isBusy" | "showChoices"> | null;
+  chat(): Pick<ChatView, "isBusy" | "showChoices"> | null;
   chatRequest(): Pick<ChatRequest, "chatTopicState">;
   runAvailability(): Pick<RunAvailability, "chatChoice">;
   closed(): boolean;

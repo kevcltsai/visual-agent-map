@@ -24,12 +24,11 @@ import { chatSynthesisOptions } from "./topic-integration";
 import { TaskOptions, type SynthesisObserver } from "./modals";
 import type VisualAgentMapPlugin from "../../main";
 import type { MapSession } from "./session/map-session";
-import type { ChatRequest } from "./chat-request";
+import type { CardChatParts } from "./chat-turns";
 import type { CardTaskContext } from "./card-task-context";
 import type { CardRuns } from "./card-runs";
 import type { MapLayout } from "./map-layout";
 import type { RunAvailability } from "./run-availability";
-import type { ChatExpander } from "./chat-expand";
 import type { TopicChatWork } from "./topic-chat-work";
 
 /** What a topic's chat entry, its records and the request of a question need from the map view. */
@@ -37,11 +36,10 @@ export interface TopicChatRequestHost {
   app(): App;
   session(): MapSession;
   plugin(): VisualAgentMapPlugin;
-  chatRequest(): Pick<ChatRequest, "chatMapSources" | "chatTopicState">;
+  chatParts(): Pick<CardChatParts, "chatTopicState" | "chatMapSources" | "chatExpand">;
   cardContext(): CardTaskContext;
   cardRuns(): CardRuns;
   runAvailability(): RunAvailability;
-  chatExpander(): Pick<ChatExpander, "chatExpand">;
   closed(): boolean;
   mapLayout(): MapLayout;
   topicChatWork(): TopicChatWork;
@@ -86,8 +84,8 @@ export class TopicChatRequest {
   private get plugin(): VisualAgentMapPlugin {
     return this.host.plugin();
   }
-  private get chatRequest(): ReturnType<TopicChatRequestHost["chatRequest"]> {
-    return this.host.chatRequest();
+  private get chatParts(): ReturnType<TopicChatRequestHost["chatParts"]> {
+    return this.host.chatParts();
   }
   private get cardContext(): CardTaskContext {
     return this.host.cardContext();
@@ -97,9 +95,6 @@ export class TopicChatRequest {
   }
   private get runAvailability(): RunAvailability {
     return this.host.runAvailability();
-  }
-  private get chatExpander(): ReturnType<TopicChatRequestHost["chatExpander"]> {
-    return this.host.chatExpander();
   }
   private get closed(): boolean {
     return this.host.closed();
@@ -204,8 +199,8 @@ export class TopicChatRequest {
     const settings = this.plugin.settings;
     const scope = topicSubtreeIds(map.nodes, node.id);
     const byId = new Map(map.nodes.map(item => [item.id, item]));
-    const summaryOf = (id: string): string => this.chatRequest.chatTopicState(id)?.summary ?? "";
-    const titleOf = (item: MapNode): string => this.chatRequest.chatTopicState(item.id)?.title ?? item.path;
+    const summaryOf = (id: string): string => this.chatParts.chatTopicState(id)?.summary ?? "";
+    const titleOf = (item: MapNode): string => this.chatParts.chatTopicState(item.id)?.title ?? item.path;
     const depthOf = (item: MapNode): number => {
       let depth = 0;
       for (let at: MapNode | undefined = item; at && at.id !== node.id && depth < 200; depth++)
@@ -255,7 +250,7 @@ export class TopicChatRequest {
     )
       throw new Error(t("ui.ai_task_cancelled"));
     if (signal.aborted) throw new Error(t("ui.ai_task_cancelled"));
-    const mapSources = await this.chatRequest.chatMapSources(signal, choice);
+    const mapSources = await this.chatParts.chatMapSources(signal, choice);
     const context = buildMapChatContext({
       mapTitle: map.title,
       mapFolder: this.plugin.repo.topicRoot(this.path),
@@ -360,14 +355,7 @@ export class TopicChatRequest {
       } else if (action.action === "expand") {
         const expanded: { outcome?: ChatExpandOutcome } = {};
         await this.plugin.confirmAiUsage(choice.model, async () => {
-          expanded.outcome = await this.chatExpander.chatExpand(
-            target,
-            action.direction,
-            signal,
-            undefined,
-            [],
-            choice
-          );
+          expanded.outcome = await this.chatParts.chatExpand(target, action.direction, signal, undefined, [], choice);
         });
         const { outcome } = expanded;
         if (!outcome) {

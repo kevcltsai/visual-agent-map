@@ -1,3 +1,4 @@
+import type { ChatView } from "./chat-view";
 import { outputLanguageForMap, mapChatLanguageSources } from "../../core/content-language";
 import { unitForLanguage } from "../../core/book-pipeline/length-plan";
 import { effectiveSummaryRange, type SummaryItem, type TextItem } from "./canvas-items";
@@ -22,7 +23,7 @@ import { PLACEHOLDER_MAP_NAMES, isPlaceholderMapTitle } from "../../core/default
 import { type MapDocument, type MapNode } from "../../map-model";
 import { isManagedMapPath, type Note, isPlaceholder } from "../../repository";
 import { bookPlanChatInput, type BookPlanChatDeps } from "./book-plan-chat";
-import { MapChatPanel, type MapChatChip, type MapChatOrigin } from "./map-chat";
+import { type MapChatChip, type MapChatOrigin } from "./map-chat";
 import type { FoundCards } from "./map-chat-types";
 import {
   buildMapChatContext,
@@ -525,7 +526,7 @@ export class ChatRequest {
     context: MapChatRequest["context"],
     facts: {
       message: string;
-      chat: MapChatPanel;
+      chat: ChatView;
       origin: MapChatOrigin;
       continuation: NonNullable<MapChatOrigin["chain"]>["continuation"] | undefined;
       map: MapDocument;
@@ -627,7 +628,7 @@ export class ChatRequest {
   }
   async buildChatRequest(
     message: string,
-    chat: MapChatPanel,
+    chat: ChatView,
     origin: MapChatOrigin,
     signal: AbortSignal = new AbortController().signal,
     /** The model of this turn, resolved once by the conversation (after its usage notice): every AI call of the build uses it. */

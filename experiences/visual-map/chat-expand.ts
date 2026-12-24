@@ -1,3 +1,4 @@
+import type { ChatView } from "./chat-view";
 import { errorMessage } from "../../core/error-message";
 import { defaultOutputLanguage, existingNoteLanguage } from "../../core/content-language";
 import { skipped, type ChatOutcome, chatFailureReason } from "./chat-action-writer";
@@ -7,7 +8,7 @@ import { type ReferenceGroup } from "../../ai/reference-materials";
 import { type MapDocument, type MapNode } from "../../map-model";
 import { DEFAULT_OUTLINE_PRESET_ID } from "../../ai/prompt-presets";
 import { errorNotice } from "./note-style-picker";
-import { MapChatPanel, expandFailureLine } from "./map-chat";
+import { expandFailureLine } from "./map-chat";
 import { expandBasisOf, type MapChatBasis } from "../../core/map-chat-basis";
 import { type MapChatAction } from "../../core/steps/map-chat/step";
 import { type ChatExpandOutcome, type ChatRoundWork } from "./map-chat-chain-run";
@@ -46,7 +47,7 @@ export interface ChatExpanderHost {
   cards(): Pick<CardTaskContext, "outputLanguageMemory">;
   outlineAi(): Pick<OutlineAiDraft, "quickOutline">;
   chatHighlight(): Pick<ChatHighlight, "chatTargetIds">;
-  chat(): MapChatPanel | null;
+  chat(): ChatView | null;
   closed(): boolean;
   render(): void;
 }
@@ -90,7 +91,7 @@ export class ChatExpander {
   private get chatHighlight(): ReturnType<ChatExpanderHost["chatHighlight"]> {
     return this.host.chatHighlight();
   }
-  private get chat(): MapChatPanel | null {
+  private get chat(): ChatView | null {
     return this.host.chat();
   }
   private get closed(): boolean {

@@ -1,3 +1,4 @@
+import type { ChatView } from "./chat-view";
 import { Notice } from "obsidian";
 import { defaultOutputLanguage, existingNoteLanguage } from "../../core/content-language";
 import { chatSynthesisOptions } from "./topic-integration";
@@ -5,7 +6,6 @@ import { resolveMapTextLanguage, synthesisDefaultName } from "./map-text-languag
 import { skipped, type ChatOutcome } from "./chat-action-writer";
 import { type MapDocument, type MapNode } from "../../map-model";
 import { type Note, isPlaceholder, type TopicAppearanceChange } from "../../repository";
-import { MapChatPanel } from "./map-chat";
 import { type MapChatAction } from "../../core/steps/map-chat/step";
 import { type ChatRoundWork } from "./map-chat-chain-run";
 import { hasMergeContent } from "./merge-topics";
@@ -36,7 +36,7 @@ export interface ChatCombineHost {
   selectionSynthesis(): Pick<SelectionSynthesisRun, "startSelectionSynthesis">;
   mergeFlow(): Pick<MergeFlow, "mergeCheck" | "mergeDrafts" | "mergeSelected" | "startMergeDraft">;
   chatExpander(): Pick<ChatExpander, "launchChatTask">;
-  chat(): MapChatPanel | null;
+  chat(): ChatView | null;
   closed(): boolean;
   owner(): object;
   startSynthesis(
@@ -75,7 +75,7 @@ export class ChatCombine {
   private get chatHighlight(): ReturnType<ChatCombineHost["chatHighlight"]> {
     return this.host.chatHighlight();
   }
-  private get chat(): MapChatPanel | null {
+  private get chat(): ChatView | null {
     return this.host.chat();
   }
   private get closed(): boolean {

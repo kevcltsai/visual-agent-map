@@ -1569,7 +1569,7 @@ test('toolbar done: the sentence has the chapters, what the AI fixed and what is
   done.view.map.bookPipeline.aiProof = { [done.ids.a]: aiSlot(true, 1, 2), [done.ids.b]: aiSlot(true, 0, 1) };
   done.view.map.bookPipeline.bookProof = aiSlot(true, 1, 2);
   const bar = done.drawBar();
-  assert.deepEqual(done.labels(bar), ['讀這本書', '存成 HTML', '分享', '看仍有問題', '再修一輪', '改回一般心智圖', '全部略過', '打開這一章', '略過', '看問題說明', '略過'], 'open AI proofread problems offer one more round, and the not-finished list offers the chapter, or the closing page for a problem of the whole book');
+  assert.deepEqual(done.labels(bar), ['讀這本書', '存成 HTML', '分享', '看仍有問題', '再修一輪', '改回一般心智圖', '略過全部 2 項', '打開這一章', '略過', '看問題說明', '略過'], 'open AI proofread problems offer one more round, and the not-finished list offers the chapter, or the closing page for a problem of the whole book');
   assert.ok(texts(bar).includes('圖文書：還有 2 項要你看'), JSON.stringify(texts(bar)));
   for (const cls of ['vam-book-panel', 'vam-book-finish', 'vam-book-confirm', 'vam-book-gate1-ask']) assert.equal(dom.find(bar, i => i.cls.includes(cls)), undefined, cls);
   const plain = await harness({ book: false });
@@ -2998,6 +2998,34 @@ test('the line under the left-over list: only what no button settles, one line a
   // The closing moments of an update: no card is in work, so no row of full cells.
   const closing = ui.bookBarState(againData({}), doneProg({ active: true }), () => 'checked');
   assert.equal(classOf(ui.renderBookBar(dom.element('div'), closing, calls().actions), 'vam-book-stages'), undefined);
+});
+
+test('a long list shows three of what is left and unfolds the rest; a skipped row makes room for the next, and the choice stays while the map is open', async () => {
+  const h = await harness({ book: true, phase: 'done', stages: { root: 'checked', a: 'checked' } }), view = h.view;
+  const bar = () => { const tb = dom.element('div'); view.bookBar.renderBookPipelineBar(tb); return tb.children[0]; };
+  const fill = n => { view.map.bookPipeline = { ...againData({ [h.ids.a]: slot({ open: Array.from({ length: n }, (_, i) => item(String(i))) }) }), order: [h.ids.root, h.ids.a] }; };
+  h.plugin.getBookPipelineProgress = () => doneProg();
+  h.plugin.bookPipelineRuns = { skipBookItem: async (_p, ref, on) => { const at = view.map.bookPipeline.aiProof[h.ids.a].open.find(one => one.id === ref.id); if (on) at.skipped = true; else delete at.skipped; } };
+  view.bookBar.rereadBookRun = async () => {};
+  const rows = el => dom.findAll(el, i => i.cls?.includes('vam-book-unfinished-item')).filter(row => !row.hidden).length;
+  const more = el => classOf(el, 'vam-book-unfinished-more');
+  for (const [n, seen] of [[1, 1], [3, 3], [4, 4], [5, 3], [100, 3]]) { fill(n); const el = bar(); assert.equal(rows(el), seen, `${n} left`); assert.equal(more(el)?.text, n > 4 ? `展開其餘 ${n - 3} 項` : undefined); }
+  fill(17);
+  buttonsOf(bar()).find(b => b.text === '略過').click(); await dom.tick(); await dom.tick();
+  let el = bar();
+  assert.equal(rows(el), 4, 'the skipped one with its way back, and three left');
+  assert.equal(more(el).text, '展開其餘 13 項');
+  assert.equal(more(el).attrs['aria-expanded'], 'false');
+  more(el).click();
+  assert.equal(rows(el), 17); assert.equal(more(el).text, '收合'); assert.equal(more(el).attrs['aria-expanded'], 'true');
+  el = bar();
+  assert.equal(rows(el), 17, 'still unfolded when the bar is drawn again');
+  more(el).click();
+  assert.equal(rows(el), 4); assert.equal(rows(bar()), 4);
+  // One was skipped by itself before: "skip all" still leaves no count of hints to close.
+  buttonsOf(bar()).find(b => b.text === '略過全部 16 項').click(); await dom.tick(); await dom.tick();
+  for (const one of view.map.bookPipeline.aiProof[h.ids.a].open) one.skipped = true;
+  assert.ok(!texts(bar()).some(text => /項提示/.test(text)), texts(bar()).join('|'));
 });
 
 test('skip: the row says 已略過 with 還原 while it is recent, the count drops at once; with only an unfinished check skipped the book is never called finished and the button reads 繼續校對', async () => {

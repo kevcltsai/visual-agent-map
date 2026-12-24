@@ -707,6 +707,7 @@ export class TopicRuns {
         // Only when there is text: a topic without anchors keeps the exact request it had before.
         ...(anchorText ? { anchorContext: anchorText } : {}),
         ...(mapTree ? { mapTree: mapTree.text } : {}),
+        ...(mapTree?.near ? { nearCards: mapTree.near } : {}),
         workingFindings: note.newFindings,
         sourceContext: "",
         mode: "task",

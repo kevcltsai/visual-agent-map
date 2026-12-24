@@ -261,6 +261,8 @@ export class CardFit {
     if (first) this.mapLayout.heightsKnown = new Map();
     for (const [id, height] of now) if (height) this.mapLayout.heightsKnown.set(this.mapLayout.foldKey(id), height);
     if (first) {
+      this.openedWith = this.history.undoEntry ?? null;
+      this.openedTexts = new Map([...now.keys()].map(id => [id, this.textOf(id)]));
       this.cardCoverLayer.recordOpeningCovers(this.mapCanvas.cardEls);
       // A map saved when summaries were cut at 3 lines has its cards placed for those heights. Cards whose summary now shows
       // more lines are looked at once; only a card really covering another moves, so a map without overlap is not written.
@@ -323,9 +325,9 @@ export class CardFit {
     void this.plugin
       .mutate(async () => {
         if (!this.map || this.closed || this.map.id !== mapId || this.renderHold > 0 || this.history.grouping) return;
-        if (!this.mapLayout.crowded(this.map, ids)) return;
+        if (!this.mapLayout.crowded(this.map, ids, true)) return;
         await this.mapWrite.followGrowth(
-          map => this.mapLayout.tidyAfterResize(map, ids),
+          map => this.mapLayout.tidyAfterResize(map, ids, { opening: true }),
           { ids, waits: false },
           [],
           true
@@ -395,9 +397,33 @@ export class CardFit {
     if (this.running && this.running.mapId !== this.map?.id) this.running = null;
     return !!this.running && ![...this.running.ids].some(id => this.host.workOn(id).running);
   }
+  /** The newest undo step at the map's first look (null: none). */
+  private openedWith: unknown = null;
+  /** What the cards said at the map's first look. */
+  private openedTexts: ReadonlyMap<string, string> = new Map();
+  private textOf(id: string): string {
+    const note = this.host.session().notes.get(id);
+    return `${note?.title ?? ""}\n${note?.summary ?? ""}`;
+  }
+  /**
+   * The map was only opened (also after the plugin was reloaded): nothing was changed on it since, these cards say what they
+   * said and no work runs on them. Cards are often drawn taller a moment after the first look, so this is not only the first look itself. Only cards
+   * that really cover another make room then, the rest of the map stays where the user left it, and there is no undo step for it.
+   */
+  private onlyOpened(grew: ReadonlySet<string>): boolean {
+    if ((this.history.undoEntry ?? null) !== this.openedWith || this.running) return false;
+    return [...grew].every(id => {
+      const work = this.host.workOn(id);
+      return this.openedTexts.get(id) === this.textOf(id) && !work.running && !work.writing;
+    });
+  }
   private queueSettle(grew: Set<string>, previous: Map<string, number>): void {
     if (!this.map) return;
-    if (!this.runsOver() && !this.mapLayout.crowded(this.map, grew) && !this.mapLayout.ringTidyNeeded(grew)) return;
+    const inTheWay = (map: NonNullable<typeof this.map>): boolean =>
+      this.mapLayout.crowded(map, grew, true) ||
+      (this.mapLayout.crowded(map, grew) && !this.onlyOpened(grew)) ||
+      this.mapLayout.ringTidyNeeded(grew);
+    if (!this.runsOver() && !inTheWay(this.map)) return;
     this.settling = true;
     const mapId = this.map.id;
     // One write at a time with every other Map.md write: it waits in the plugin queue. Undo takes it back together with the
@@ -415,16 +441,15 @@ export class CardFit {
         this.settleLater.clear();
         // What was seen may be stale after the wait (another job moved cards): write only when a card is still in the way.
         const over = this.runsOver() ? this.running : null;
-        if (!over && !this.mapLayout.crowded(this.map, grew) && !this.mapLayout.ringTidyNeeded(grew)) return;
+        if (!over && !inTheWay(this.map)) return;
         for (const id of over?.ids ?? []) grew.add(id);
-        // With "tidy map after fold / unfold" on, a card that grew late (a cover picture) tidies the whole map too.
+        const opening = !over && this.onlyOpened(grew);
+        // "Tidy map after fold / unfold" tidies the whole map at the fold itself, never here: a card that grew is no fold.
         const move = await this.mapWrite.followGrowth(
-          map =>
-            this.plugin.settings.autoTidyOnFold
-              ? this.mapLayout.arrangeAll(map)
-              : this.mapLayout.tidyAfterResize(map, grew),
+          map => this.mapLayout.tidyAfterResize(map, grew, { opening }),
           { ids: grew, waits: [...grew].some(id => this.host.workOn(id).writing) },
-          over?.moves
+          over?.moves,
+          opening
         );
         if (over) this.running = null;
         else if (move && (this.running || [...grew].some(id => this.host.workOn(id).running))) {

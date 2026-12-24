@@ -1,8 +1,6 @@
 import { cardDepth, type CardDepth } from "../../core/card-depth";
 import type { Note } from "../../repository";
-
-const SHEETS = "vam-depth-sheets";
-const SHAPE = "vam-depth-shape";
+import { drawSheets, SHAPE } from "./depth-sheets";
 
 /**
  * How much there is to read in a card, as sheets of paper under it: none, one or two (core/card-depth.ts). The card itself, its
@@ -10,23 +8,7 @@ const SHAPE = "vam-depth-shape";
  */
 export function paintCardDepth(card: HTMLElement, note: Note | undefined): CardDepth {
   const depth = cardDepth(note);
-  if (card.dataset.depth)
-    for (const old of Array.from(card.querySelectorAll(`:scope > .${SHEETS}, :scope > .${SHAPE}`))) old.remove();
-  if (depth) card.dataset.depth = String(depth);
-  else delete card.dataset.depth;
-  if (!depth) return depth;
-  // A type drawn as a shape has no frame of its own: its sheets are the same shape again.
-  const shape = card.querySelector<SVGElement>(":scope > .vam-kind-shape");
-  if (shape) {
-    for (let sheet = depth; sheet > 0; sheet--) {
-      const copy = shape.cloneNode(true) as SVGElement;
-      copy.setAttribute("class", `${SHAPE} is-sheet-${sheet}`);
-      card.insertBefore(copy, shape);
-    }
-    return depth;
-  }
-  const sheets = card.createDiv({ cls: SHEETS, prepend: true, attr: { "aria-hidden": "true" } });
-  card.querySelector(":scope > .vam-done-glow")?.after(sheets);
+  drawSheets(card, depth, cls => card.createDiv({ cls, prepend: true, attr: { "aria-hidden": "true" } }));
   return depth;
 }
 

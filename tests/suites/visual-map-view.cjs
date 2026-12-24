@@ -2532,14 +2532,15 @@ integrationTest('hypothesis-evidence: styles.css clamps an atomic title to two l
   // An ordinary topic is not styled by any of this: its own rules are unchanged.
   assert.match(css, /^\.vam-node \{ --vam-card-bg: var\(--vam-surface\); position: absolute; box-sizing: border-box; width: 280px; padding: var\(--vam-card-padding\); border: 1px solid var\(--vam-border\); border-radius: var\(--vam-radius-card\);/m);
 });
-integrationTest('hypothesis-evidence: every type rule starts with the data-topic-kind attribute or vam-kind-shape, so the share viewer picks none of them up', async () => {
+integrationTest('hypothesis-evidence: every type rule starts with the data-topic-kind attribute or vam-kind-shape, and the exported page draws a type with the same rules', async () => {
   const css = fs.readFileSync(path.join(root, 'styles.css'), 'utf8');
   const { parseCss, extractViewerRules } = await import(require('node:url').pathToFileURL(path.join(root, 'scripts/viewer-css.mjs')).href);
   const own = parseCss(css).filter(chunk => /data-topic-kind|vam-kind-/.test(chunk.prelude));
   assert.ok(own.length >= 10, 'the type rules exist');
   for (const chunk of own) for (const selector of chunk.prelude.split(/,\s*(?=\[data-topic-kind=|\.vam-kind-shape)/)) assert.match(selector.trim(), /^(?:\[data-topic-kind=|\.vam-kind-shape)/, `selector starts with the attribute or vam-kind-shape: ${selector.slice(0, 60)}`);
   const viewer = extractViewerRules(css).map(item => item.text).join('\n');
-  assert.doesNotMatch(viewer, /data-topic-kind|vam-kind-/, 'the viewer stylesheet carries no type rule');
+  for (const kind of ['atomic', 'hypothesis', 'evidence', 'conclusion', 'action']) assert.ok(viewer.includes(`[data-topic-kind="${kind}"]`), `the page has the rules of ${kind}`);
+  assert.doesNotMatch(viewer, /vam-kind-icon/, 'the icons of the type menu stay out');
 });
 integrationTest('hypothesis-evidence: the SVG types hide the card frame and shadow, draw solid outlines (no relevance-tier dash), and mark running, error and selected on the outline', () => {
   const css = fs.readFileSync(path.join(root, 'styles.css'), 'utf8');
@@ -3032,14 +3033,13 @@ integrationTest('hypothesis-evidence: a hypothesis title clamps at 3 lines, a hy
   const card = f.view.mapCanvas.stageEl.children[0], has = name => dom.find(card, c => (c.cls ?? '').split(/\s+/).includes(name));
   assert.equal(has('vam-card-title').attrs.title, long); assert.equal(has('vam-card-summary').attrs.title, long.toUpperCase());
 });
-integrationTest('hypothesis-evidence: the polish rules start with a selector the share viewer does not collect, so its stylesheet carries none of them and keeps the plain .vam-edge and .vam-node rules (A1, A3, B1, B3)', async () => {
+integrationTest('hypothesis-evidence: the polish rules are in the stylesheet of the exported page too, so its lines and frames look like the map (A1, A3, B1, B3)', async () => {
   const css = fs.readFileSync(path.join(root, 'styles.css'), 'utf8');
   const { parseCss, extractViewerRules } = await import(require('node:url').pathToFileURL(path.join(root, 'scripts/viewer-css.mjs')).href);
   const mine = parseCss(css).filter(chunk => /data-parent-line|:where\(\[data-node-id\]\)|\.vam-hypothesis-tag/.test(chunk.prelude));
   assert.ok(mine.length >= 4, 'the polish rules exist');
   const viewer = extractViewerRules(css).map(item => item.text).join('\n');
-  for (const chunk of mine) assert.equal(viewer.includes(chunk.text), false, `not in the viewer: ${chunk.prelude.slice(0, 60)}`);
-  assert.doesNotMatch(viewer, /data-parent-line|:where\(|vam-hypothesis-tag|vam-relation/);
+  for (const part of ['data-parent-line', ':where([data-node-id])', '.vam-hypothesis-tag', '.vam-relation-supports']) assert.ok(viewer.includes(part), `${part} is in the page`);
   assert.match(viewer, /^\.vam-edge \{ fill: none; stroke: var\(--interactive-accent\); stroke-width: 2; opacity: 1; \}$/m, 'the viewer still draws the accent edge');
   assert.match(viewer, /^\.vam-node \{[^}]*border: 1px solid var\(--vam-border\); border-radius: var\(--vam-radius-card\);/m, 'and the unchanged card frame (V3.3 spec sets the radius to the token)');
 });

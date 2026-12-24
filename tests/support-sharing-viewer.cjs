@@ -15,7 +15,7 @@ const bundle = load('experiences/sharing/viewer-bundle.generated.ts');
 const text = load('experiences/sharing/share-viewer-text.ts');
 const uiModule = load('experiences/sharing/share-viewer-ui.ts');
 const scan = load('experiences/sharing/share-leak-scan.ts');
-const edge = load('experiences/sharing/viewer/edge-path.ts');
+const edge = load('experiences/visual-map/relation-geometry.ts');
 const { parseMap } = load('map-model.ts');
 const language = load('experiences/sharing/viewer/language.ts');
 const viewerDetail = load('experiences/sharing/viewer/detail.ts');
@@ -128,6 +128,7 @@ function findChrome() {
 }
 
 /** Page helpers for the outline tests: evaluate, real mouse clicks, real key events, a reload that keeps the emulation. */
+const TOGGLE = '.vam-toolbar button[aria-controls]';
 function pageTools(send) {
   const evaluate = async expression => (await send('Runtime.evaluate', { expression, returnByValue: true })).result.value;
   const centerOf = selector => evaluate(`(() => { const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
@@ -150,6 +151,8 @@ function pageTools(send) {
     await Promise.race([loaded, new Promise(resolve => setTimeout(resolve, 1800))]);
     await settled(send, 1800);
   };
+  // The outline starts closed: the page opens looking like the map. It stays as the reader leaves it.
+  const openOutline = () => evaluate(`document.querySelector('${TOGGLE}').click()`);
   const row = id => `.vam-outline [data-outline-id="${id}"]`;
   const focusedRow = () => evaluate(`document.activeElement?.closest('.vam-outline [role="treeitem"]')?.dataset.outlineId ?? null`);
   const visibleRows = () => evaluate(`Array.from(document.querySelectorAll('.vam-outline [role="treeitem"]')).filter(r => r.getClientRects().length).map(r => r.dataset.outlineId)`);
@@ -157,7 +160,7 @@ function pageTools(send) {
   const transformOf = () => evaluate('document.querySelector(".vam-stage").style.transform');
   const current = () => evaluate(`Array.from(document.querySelectorAll('.vam-outline [aria-current]')).map(r => r.dataset.outlineId)`);
   const panelHidden = () => evaluate('document.querySelector(".vam-inspector").hidden');
-  return { evaluate, click, key, reload, row, focusedRow, visibleRows, cardCount, transformOf, current, panelHidden };
+  return { evaluate, openOutline, click, key, reload, row, focusedRow, visibleRows, cardCount, transformOf, current, panelHidden };
 }
 
 function depthsOf(data) {
@@ -166,7 +169,6 @@ function depthsOf(data) {
   return Object.fromEntries(data.nodes.map(node => [node.id, depth(node.id)]));
 }
 
-const TOGGLE = '.vam-toolbar button[aria-controls]';
 
 /** In-page WCAG contrast: text colour against the background actually behind it, with every ancestor's opacity and translucent background blended in. */
 const CONTRAST_PROBE = `(() => {
@@ -209,14 +211,12 @@ const CONTRAST_PROBE = `(() => {
     madeWith: '.vam-made-with',
     cardTitle: '.vam-node .vam-card-title',
     cardSummary: '.vam-node .vam-card-summary',
-    collapse: '.vam-node .vam-collapse-button',
-    idea: '.vam-status-idea',
+    collapse: '.vam-node-header > .vam-collapse-button, .vam-node.is-selected .vam-collapse-button',
     hint: '.vam-canvas-hint',
     zoom: '.vam-zoom'
   };
   for (const [name, selector] of Object.entries(text)) out[name] = worst(selector);
   out.twist = worst('.vam-outline-twist');
-  out.ideaCircle = worst('.vam-status-idea', e => getComputedStyle(e, '::before').borderTopColor);
   return out;
 })()`;
 
@@ -318,7 +318,7 @@ const ROOTED_STATE = `(() => {
     parts: Object.fromEntries(['p1', 'p2', 'p3'].map(id => [id, box(document.querySelector('[data-node-id="' + id + '"]'))])),
     dashed: [...document.querySelectorAll('.vam-image-part-line')].map(p => num(p.getAttribute('d'))),
     edges: document.querySelectorAll('.vam-edges path.vam-edge').length,
-    anchorLines: document.querySelectorAll('.vam-anchor-line').length,
+    anchorLines: document.querySelectorAll('.vam-relation').length,
     barClass: document.querySelector('[data-node-id="rt"]').className,
     title: document.querySelector('[data-node-id="rt"] .vam-card-title').textContent,
     zoom: Number(/scale\\(([^)]+)\\)/.exec(document.querySelector('.vam-stage').style.transform)?.[1] ?? 1)
@@ -354,7 +354,7 @@ const NESTED_STATE = `(() => {
   const pics = [...document.querySelectorAll('.vam-canvas-image')].map(e => box(e));
   return { pics, nodes: Object.fromEntries(['up', 'rt', 'p1', 'p2', 'p3', 'ir', 'q1', 'q2', 'side'].map(id => [id, box(document.querySelector('[data-node-id="' + id + '"]'))])),
     dashed: [...document.querySelectorAll('.vam-image-part-line')].map(p => (p.getAttribute('d').match(/-?\\d+(?:\\.\\d+)?/g) || []).slice(0, 2).map(Number)),
-    nan: [...document.querySelectorAll('.vam-edges path, .vam-anchor-line')].filter(p => /NaN|undefined/.test(p.getAttribute('d') || '')).length };
+    nan: [...document.querySelectorAll('.vam-edges path')].filter(p => /NaN|undefined/.test(p.getAttribute('d') || '')).length };
 })()`;
 
 // A one-line title must show its whole line (descenders, Chinese glyphs): the box is at least as high as the line and nothing is hidden below it.
@@ -461,7 +461,8 @@ const driveRingSample = async ({ page, snapshot, send }) => {
   const result = {};
   result.opened = await snapshot();
   result.image = await page.evaluate(`(() => { const i = document.querySelector('.vam-canvas-image'); return { x: i.offsetLeft, y: i.offsetTop, w: i.offsetWidth, h: i.offsetHeight }; })()`);
-  await page.click(`[data-node-id="${RING_ROOT}"] .vam-collapse-button`);
+  // Pressed from the program: this map is so big that at the first zoom a card shows its title only, as the map does.
+  await page.evaluate(`document.querySelector('[data-node-id="${RING_ROOT}"] .vam-collapse-button').click()`);
   await settled(send, 600);
   result.expanded = await snapshot();
   await page.click('.vam-layout-button');

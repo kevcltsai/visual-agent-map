@@ -17,7 +17,6 @@ import {
   mapOutline,
   normalizeCssColor,
   toDataUri,
-  wrapText,
   oneLineTitle,
   type MapScene,
   type SceneBoundary,
@@ -28,6 +27,7 @@ import {
   type SceneImage,
   type SceneLabel
 } from "./map-export";
+import { wrapText } from "./wrap-text";
 import type { ReferenceOutline } from "./knowledge-refs";
 import type { BracketResult } from "./summary-bracket-geometry";
 import type { CoverFrame } from "./card-cover";

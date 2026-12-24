@@ -7,7 +7,7 @@ export const DEEP_SUMMARY_MAX_POINTS = 5;
 const POINT = /^[-*]\s+/;
 
 /** A sentence followed only by a list, however short (a 深摘要 whose points the user cut, a summary written by hand). */
-function sentenceWithList(summary: string): { lead: string; points: string[] } | undefined {
+export function sentenceWithList(summary: string): { lead: string; points: string[] } | undefined {
   const [lead, ...rest] = summary
     .split(/\r\n?|\n/)
     .map(line => line.trim())

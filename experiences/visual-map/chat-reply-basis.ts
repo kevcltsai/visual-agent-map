@@ -1,7 +1,13 @@
 import { setIcon } from "obsidian";
 import { t } from "../../i18n";
-import { summarizeBasis, type BasisSummaryEntry, type ReplyBasis } from "../../core/map-chat-basis";
-import { type MapChatSteer, type MapChatMessage, type MapChatReplyUndoState, clip } from "./map-chat-types";
+import { summarizeBasis, type BasisSummaryEntry } from "../../core/map-chat-basis";
+import {
+  type FoundCards,
+  type MapChatSteer,
+  type MapChatMessage,
+  type MapChatReplyUndoState,
+  clip
+} from "./map-chat-types";
 
 /** What the parts of a reply need from the panel. */
 export interface ChatReplyBasisHost {
@@ -20,19 +26,73 @@ export class ChatReplyBasis {
 
   /**
    * The line under an answer: the notes and research the program gave the round to read, then "inference" (what the answer adds
-   * beyond them, or all of it when nothing was read). The model's own claims of reading are never shown here.
+   * beyond them, or all of it when nothing was read). The model's own claims of reading are never shown here. Cards of other maps
+   * VAM found for the turn are a tag that unfolds their list.
    */
-  buildReplyBasis(row: HTMLElement, basis: ReplyBasis): void {
+  buildReplyBasis(row: HTMLElement, message: MapChatMessage): void {
+    const found = message.foundCards;
+    // A research batch says itself what it was built from.
+    const basis = message.batch ? undefined : message.replyBasis;
+    if (!basis && !found) return;
     const line = row.createDiv({ cls: "vam-map-chat-reply-basis" });
     const tag = (cls: string, text: string): void =>
       void line.createSpan({ cls: `vam-map-chat-reply-basis-tag ${cls}`, text });
-    if (basis.notes)
+    if (basis?.notes)
       tag(
         "is-read",
         basis.notes === 1 ? t("ui.map_chat_reply_basis_note_one") : t("ui.map_chat_reply_basis_notes_0", basis.notes)
       );
-    if (basis.research) tag("is-read", t("ui.map_chat_reply_basis_research"));
-    tag("is-inference", t("ui.map_chat_reply_basis_inference"));
+    if (basis?.research) tag("is-read", t("ui.map_chat_reply_basis_research"));
+    const toggle = found
+      ? line.createEl("button", {
+          cls: "vam-map-chat-reply-basis-tag is-read is-found",
+          attr: { type: "button" }
+        })
+      : null;
+    if (basis) tag("is-inference", t("ui.map_chat_reply_basis_inference"));
+    if (toggle && found) this.buildFound(row, toggle, found);
+  }
+
+  /** What {@link buildReplyBasis} shows, for the row's key. */
+  replyBasisKey({ replyBasis, foundCards }: MapChatMessage): string {
+    return [
+      replyBasis ? `rb:${replyBasis.notes}:${replyBasis.research ? 1 : 0}` : "",
+      foundCards ? `found:${foundCards.cards.length}:${t("ui.map_chat_found_0", "")}` : "",
+      t("ui.map_chat_reply_basis_inference")
+    ].join("\u0001");
+  }
+
+  /** The list behind the tag: each map once, its cards below it, one per line; a press opens the card on its map. */
+  private buildFound(row: HTMLElement, toggle: HTMLButtonElement, found: FoundCards): void {
+    toggle.createSpan({ text: t("ui.map_chat_found_0", found.cards.length) });
+    const arrow = toggle.createSpan({ cls: "vam-map-chat-found-arrow", attr: { "aria-hidden": "true" } });
+    const list = row.createDiv({ cls: "vam-map-chat-found" });
+    const maps = new Map<string, FoundCards["cards"]>();
+    for (const card of found.cards) maps.set(card.mapId, [...(maps.get(card.mapId) ?? []), card]);
+    for (const cards of maps.values()) {
+      const group = list.createDiv({ cls: "vam-map-chat-found-map" });
+      group.createDiv({
+        cls: "vam-map-chat-found-title",
+        text: cards[0].mapTitle,
+        attr: { title: cards[0].mapTitle }
+      });
+      for (const card of cards)
+        group
+          .createEl("button", { cls: "vam-map-chat-found-card", text: card.title, attr: { type: "button" } })
+          .addEventListener("click", () => card.open());
+    }
+    if (found.cut) list.createDiv({ cls: "vam-map-chat-found-cut", text: t("ui.map_chat_found_cut") });
+    const show = (): void => {
+      list.hidden = !found.shown;
+      toggle.setAttr("aria-expanded", String(!!found.shown));
+      setIcon(arrow, found.shown ? "chevron-up" : "chevron-down");
+    };
+    show();
+    toggle.addEventListener("click", () => {
+      found.shown = !found.shown;
+      show();
+      if (found.shown) list.scrollIntoView?.({ block: "nearest" });
+    });
   }
 
   /**

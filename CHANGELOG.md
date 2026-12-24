@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- The black message at the top right that listed cards of your other maps is gone. When the AI chat reads such cards, a small tag under its reply says how many; press it to see them, one per line under the name of their map, and press a card to open it; the conversation stays open in its own tab.
 - "Research all" now starts on quick research, and "Re-research all" too, while a card can be done that way. Full research is one click beside it. Each of the two says what it gives, and about how many tokens and minutes the ticked cards take; the start button names the kind, the cards and the tokens. "Full research" in the arrow menu still opens on full.
 - A card's preview is written as text. It no longer has to hold a table whenever the note compares something: it says what the comparison shows, and the table stays in the note. Previews you already have do not change until the card is researched again.
 - Full research is meant to be faster and lighter: up to three AI look-ups share a card's sections and run at the same time, each web page is opened once, and the picture is searched for while the text is being checked. A note with many sentences is checked in two parts at the same time.
@@ -91,6 +92,7 @@
 - Fixed: with Claude, some notes were written twice. The program asked for two extra parts of the reply that the instructions to the AI never mentioned, refused the note when they were missing, and the AI wrote the whole note again. In our check with Sonnet this happened to 7 of 9 notes and about doubled the tokens and time of writing them. It has been so since 0.38.0.
 - "Research all" now asks before it runs: choose the cards and a full or quick research, see the estimated tokens, then press Start. Cards that already have content are not ticked at first. "Quick research" and "Full research" in the arrow menu open the same window with that depth set, and "Re-research all" opens it with every card ticked.
 - AI conversations are now saved by default, so the chat is still there when you reopen a map. They are kept in each map's folder, under "Chats/records"; if you sync your vault, they sync with it. Turn it off with "Save conversations" in the ⚙ below the chat. If you had turned saving off yourself, it stays off; for everyone else this update turns it on. A plan that waits for Apply still has to be asked for again after reopening.
+- Opening a map no longer lays the whole map out again. Only a card that really covers another makes room; everything else stays where you left it, also after Obsidian or VAM was restarted. Undo of such a move now holds: before, the cards moved back at once.
 
 ## [0.39.0] - 2026-12-20
 

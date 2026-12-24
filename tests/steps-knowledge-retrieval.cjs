@@ -334,28 +334,35 @@ async function harness({ detail = 'Starter and Team', locked = false, many = 0, 
   });
   const view = new VisualAgentMapView({ app }, plugin);
   view.path = HOST; view.map = await repo.readMap(HOST); view.mapCanvas.stageEl = element('div'); view.contentEl = element('div');
-  return { view, plugin, repo, app, notices, ids: { original: original.id }, notePath: original.path, variants };
+  return { view, plugin, repo, app, contents, notices, ids: { original: original.id }, notePath: original.path, variants };
 }
 const live = () => new AbortController().signal;
 const MESSAGE = 'what about the pricing tiers';
 
-test('view: a found card is read again at send time, marked foundByAi, and sent without a notice (the notice waits for the request to go through)', async () => {
+test('view: a found card is read again at send time, marked foundByAi, and named under the reply only when the request went through, never in a notice', async () => {
   const h = await harness();
   const found = await h.view.chatRequest.findPastCards(MESSAGE, live());
   same(found.map(c => c.title), ['Pricing tiers'], "the host map's own card is not found");
   const sent = await h.view.chatRequest.takeOtherMapCards(found, MESSAGE);
   assert.equal(sent.length, 1); assert.equal(sent[0].foundByAi, true); assert.equal(sent[0].detail, 'Starter and Team'); assert.equal(sent[0].notePath, h.notePath);
   assert.equal(h.notices.length, 0, 'building the request tells nothing yet');
+  const marks = []; h.view.chat = { markTurn: extra => marks.push(extra) };
+  const located = []; h.view.locateCrossMapCard = async (card, keepTab) => { located.push([card.nodeId, card.notePath, keepTab]); return null; };
   const context = {};
   h.view.chatTurn.chatFound.set(context, h.view.chatTurn.foundSent);
   h.view.chatUndo.markChatTurn({}, { context });
-  assert.equal(h.notices.length, 1, 'the request went through: now the user is told');
-  assert.match(h.notices[0], /AI found 1/);
+  assert.equal(marks.length, 1, 'the request went through: its reply names the card');
+  same(marks[0].foundCards.cards.map(card => [card.mapId, card.mapTitle, card.title]), [['map-other', 'Other map', 'Pricing tiers']]);
+  marks[0].foundCards.cards[0].open(); await tick();
+  same(located, [[h.ids.original, h.notePath, true]], 'and opens it beside the conversation, not over it');
+  // The list outlives a rename of the card: its note has another path now.
+  const other = await h.repo.readMap(OTHER); const moved = other.nodes.find(n => n.id === h.ids.original);
+  const to = h.notePath.replace(/[^/]+$/, 'Renamed.md'); await h.app.vault.create(to, h.contents.get(h.notePath)); moved.path = to; await h.repo.saveMap(OTHER, other);
+  marks[0].foundCards.cards[0].open(); await tick();
+  assert.equal(located[1][1], to, 'found again by its id, not by the path it had');
   h.view.chatUndo.markChatTurn({}, { context });
-  assert.equal(h.notices.length, 1, 'told once');
-  const lost = {};
-  h.view.chatTurn.chatFound.set(lost, h.view.chatTurn.foundSent);
-  assert.equal(h.notices.length, 1, 'a request that failed or was stopped never reaches markChatTurn: no notice');
+  assert.equal(marks.length, 1, 'told once');
+  assert.equal(h.notices.length, 0, 'no black notice');
 });
 
 test('view: the record gets one cards_found line (title and map name), only when cards were found', async () => {
@@ -370,7 +377,7 @@ test('view: the record gets one cards_found line (title and map name), only when
   assert.equal(lines.length, 1, 'nothing found: no line');
 });
 
-test('view: a long text is sent as an excerpt only, and the notice says it was cut', async () => {
+test('view: a long text is sent as an excerpt only, and the reply says it was cut', async () => {
   const long = `${'plants and water. '.repeat(300)}The pricing tiers decision was Starter, Team. ${'more filler text. '.repeat(300)}`;
   const h = await harness({ detail: long });
   const found = await h.view.chatRequest.findPastCards(MESSAGE, live());
@@ -380,8 +387,9 @@ test('view: a long text is sent as an excerpt only, and the notice says it was c
   const context = {}; h.view.chatTurn.chatFound.set(context, h.view.chatTurn.foundSent);
   const lines = []; h.view.chatLog.markFoundRecorded({ event: (kind, extra) => lines.push(extra.reason) }, { context });
   same(lines, ['cut'], 'the record line (written when the turn starts) says it was cut');
+  const marks = []; h.view.chat = { markTurn: extra => marks.push(extra) };
   h.view.chatUndo.markChatTurn({}, { context });
-  assert.match(h.notices[0], /cut down/);
+  assert.equal(marks[0].foundCards.cut, true);
 });
 
 test('view: an archived card and a card whose map lost its marker are each dropped at send time, even though the index still holds them', async () => {

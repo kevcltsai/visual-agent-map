@@ -1,4 +1,4 @@
-import { landedAfterUndo } from "./chat-undone";
+import { landed, noteStand } from "./chat-undone";
 import { withoutLogSections } from "../../core/steps/task/merge-check";
 import { errorMessage } from "../../core/error-message";
 import { skipped, type ChatOutcome } from "./chat-action-writer";
@@ -12,6 +12,7 @@ import { errorNotice } from "./note-style-picker";
 import { aiModeOptions, briefOptions } from "./ai-mode";
 import type { PlanNode } from "./subtree-plan";
 import { MapChatPanel, type MapChatLine, type MapChatHost, type MapChatMessage } from "./map-chat";
+import type { LandedWork } from "./map-chat-types";
 import { type MapChatAction } from "../../core/steps/map-chat/step";
 import { type ChatResearchOutcome, type ChatRoundWork, type ChatWorkTopic } from "./map-chat-chain-run";
 import {
@@ -386,13 +387,47 @@ export class ChatResearchRun {
     let finished = false;
     // As the run starts: switching it while the cards are researched does not change what was looked up.
     const offline = this.plugin.settings.webResearch === false;
+    const marks = new Map<string, LandedWork>();
+    const tellStanding = (topics: readonly ChatWorkTopic[]): Promise<boolean> =>
+      this.tellAnswers(batch, topics, { offline, quick: batch.request.researchDepth === "fast" }, answer => {
+        if (!current() || marks.get(answer.id)?.gone) return;
+        setChatBatchAnswer(batch, answer);
+        const mark = marks.get(answer.id);
+        if (mark) mark.told = true;
+        record("research_batch_answer", answerRecord(answer));
+      });
+    let proofed: readonly ChatWorkTopic[] = [];
+    /** An undo or a redo moved the finding of this card. One that comes back and was never told is told now. */
+    const moved = ({ id }: ChatWorkTopic): void => {
+      const undone = batch.undone?.includes(id) === true;
+      record("research_batch_topic", { id, status: undone ? "undone" : "redone" });
+      if (undone) return;
+      const answer = batch.answers?.find(item => item.id === id);
+      if (answer) record("research_batch_answer", answerRecord(answer));
+      else
+        void tellStanding(proofed.filter(topic => topic.id === id)).then(
+          told => told && show(),
+          (error: unknown) => this.plugin.logs.appendLog("warn", `Map chat answer: ${errorMessage(error)}`)
+        );
+    };
     return {
       onTopic: topic => {
         if (!current()) return;
         markChatBatchTopic(batch, topic.id, topic.status);
         // Card by card, not at the end of the batch: findings from before an undo went with it.
-        if (topic.status === "succeeded" && message) landedAfterUndo(message);
-        if (topic.status !== "stopped") record("research_batch_topic", { id: topic.id, status: topic.status });
+        if (topic.status === "succeeded" && message) {
+          const mark: LandedWork = {
+            of: topic.id,
+            step: topic.step,
+            ...(topic.undone ? { gone: true } : {}),
+            moved: () => moved(topic)
+          };
+          marks.set(topic.id, mark);
+          landed(message, mark);
+        }
+        // "succeeded" brings an undone reply back when it is read again, so a finding that came out undone is told as that only.
+        if (topic.status !== "stopped")
+          record("research_batch_topic", { id: topic.id, status: topic.undone ? "undone" : topic.status });
         // A first run repaints too, so the chat's task line counts each card as it finishes, like the map banner.
         if (batch.running || !batch.ended) show();
       },
@@ -405,16 +440,10 @@ export class ChatResearchRun {
           for (const topic of result.topics) markChatBatchTopic(batch, topic.id, topic.status);
           batch.ended = true;
           record("research_batch_end");
-          void this.tellAnswers(
-            batch,
-            result.topics,
-            { offline, quick: batch.request.researchDepth === "fast" },
-            answer => {
-              if (!current()) return;
-              setChatBatchAnswer(batch, answer);
-              record("research_batch_answer", answerRecord(answer));
-            }
-          )
+          if (message) noteStand(message);
+          proofed = result.topics;
+          // A finding that was undone before it was told is not on the card any more.
+          void tellStanding(result.topics.filter(topic => !marks.get(topic.id)?.gone))
             .then(told => {
               if (told) show();
               if (message && batch.answers?.some(answer => answer.looking))
@@ -453,7 +482,8 @@ export class ChatResearchRun {
     const cards = new Map(map.nodes.map(node => [node.id, node]));
     const proofs = new Map(topics.map(topic => [topic.id, topic.proof]));
     const answers = new Map(topics.map(topic => [topic.id, topic.answer]));
-    // In batch order: a rerun of the cards left over keeps its place among those done before.
+    // In batch order: a rerun of the cards left over keeps its place among those done before. An undone card still counts when it is
+    // decided who speaks, so a redo card by card does not make a card below it speak too.
     const written = batch.topics.filter(topic => batch.succeeded.includes(topic.id) && cards.has(topic.id));
     const speaking = new Set(
       answeringCards(
@@ -466,7 +496,7 @@ export class ChatResearchRun {
     let told = false;
     for (const { id, title } of written) {
       const earlier = batch.answers?.find(answer => answer.id === id);
-      if (!(renew ? earlier : speaking.has(id)) || !ran.has(id)) continue;
+      if (!(renew ? earlier : speaking.has(id)) || !ran.has(id) || batch.undone?.includes(id)) continue;
       const note = await this.plugin.repo.readNote(cards.get(id)!.path, map);
       // A summary the user wrote stays on the card; what the research found is then in the preview.
       const summary = summaryOwner(note) === "user" ? note.preview : note.summary;
@@ -730,10 +760,10 @@ export class ChatResearchRun {
           },
           undefined,
           web => {
-            const lines: MapChatLine[] = [
+            const lines = [
               ...researchWebLines(web),
               ...(web.written ? [{ status: "done" as const, text: t("ui.map_chat_research_undo") }] : [])
-            ];
+            ].map((line: MapChatLine) => (line.status === "done" ? { ...line, work: researchIds } : line));
             if (lines.length && chat && this.host.chat() === chat && !this.closed && chat.transcript().length === turns)
               chat.appendLines(lines);
           },

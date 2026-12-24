@@ -47,10 +47,10 @@ test('wiring: onunload disposes the runner (start refused afterwards)', async ()
 });
 
 test('blocked: true while a conversation chain runs or a multi-research batch is running, false otherwise', () => {
-  const make = (over = {}) => ({ path: 'M.vam', bookBar: {}, runAvailability: { multiResearchKey: () => 'multi-research:M.vam' }, chatChainRunner: { current: null }, plugin: { expansionBatches: new Map() }, ...over });
+  const make = (over = {}) => ({ path: 'M.vam', bookBar: {}, runAvailability: { multiResearchKey: () => 'multi-research:M.vam' }, chatTurns: { chain: { current: null } }, plugin: { expansionBatches: new Map() }, ...over });
   const blocked = view => startOf(view).bookPipelineBlocked();
   assert.equal(blocked(make()), false);
-  assert.equal(blocked(make({ chatChainRunner: { current: {} } })), true);
+  assert.equal(blocked(make({ chatTurns: { chain: { current: {} } } })), true);
   assert.equal(blocked(make({ bookBar: { bookPlanApplying: true } })), true, 'the chief editor writing the plan blocks "direction is right"');
   assert.equal(blocked(make({ plugin: { expansionBatches: new Map([['multi-research:M.vam', { status: 'running' }]]) } })), true);
   assert.equal(blocked(make({ plugin: { expansionBatches: new Map([['multi-research:M.vam', { status: 'done' }]]) } })), false);

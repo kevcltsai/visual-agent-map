@@ -23,7 +23,7 @@ Fixed scenarios find only what someone expected. In the isolated vault, with rea
 
 - **Prove the check first.** Run it on the version before the fix: it must hit the known fault by itself. If it does not, change the check; until then it shows nothing.
 - **Long tasks.** On a map like a real one (dozens of cards, long notes, cards researched more than once), go from a goal to its end through many features: research twice, switch views, undo, close and reopen.
-- **Random play.** Act on whatever is on the screen in random order, and keep the order so a fault can be replayed. After each step ask whether anything changed that this action should not change: view, selection, reading place, text, files. Repeat a finding by hand before you report it.
+- **Random play.** Act on whatever is on the screen in random order, and keep the order so a fault can be replayed. After each step ask whether anything changed that this action should not change: view, selection, reading place, text, files. Repeat a finding by hand before you report it. The tool: `node scripts/wander.mjs --session=<name> --seed=1 --rounds=3` (it writes `found-<seed>.json` and screenshots), then `--replay=<that file> --shrink` for the shortest steps.
 - **Exploring.** Use it with a goal, change your mind, press the wrong thing, interrupt. Look at every screenshot and note each "why did that happen?", even without an error.
 - **A Mac.** ⌘, trackpad, Mac fonts and window sizes count only when seen in a test Obsidian on a Mac, never in the owner's vault.
 

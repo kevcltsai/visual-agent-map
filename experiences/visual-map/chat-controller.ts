@@ -71,7 +71,7 @@ export class ChatControl {
   private get cardContext(): CardTaskContext {
     return this.host.cardContext();
   }
-  /** The map chat's "Complete my prompt": one call on the chat's current model; declining the usage notice closes it quietly (null). */
+  /** The map chat's "Complete it": one call on the chat's current model; declining the usage notice closes it quietly (null). */
   async improveChatPrompt(draft: string, signal: AbortSignal): Promise<PromptImproveResult | null> {
     const settings = this.plugin.settings;
     const { model, reasoning } = this.plugin.currentModelChoice();

@@ -26,9 +26,10 @@ import { CardTaskContext } from "./card-task-context";
 import { StructureReviewControl } from "./structure-review-control";
 import { MapWrite } from "./map-write";
 import { RunAvailability } from "./run-availability";
+import { isCardTaskSentence } from "./chat-card-task";
 import { MapLayout } from "./map-layout";
 import type VisualAgentMapPlugin from "../../main";
-import { backgroundResultNotice } from "../../ui/background-run";
+import { sayOnce } from "../../ui/background-run";
 
 /** What running a research needs from the map view. */
 export interface ResearchRunHost {
@@ -467,6 +468,13 @@ export class ResearchRun {
         ...(plan?.userText ? { planUserText: plan.userText } : {}),
         ...(plan?.figureNames.length ? { planFigureNames: [...plan.figureNames] } : {}),
         ...(book?.request ?? {}),
+        // A picture book's requirements are its own settings; the sentence of the chat's button is not the user's own.
+        ...(!book &&
+        !choices.noOwnRequest &&
+        choices.requirements?.trim() &&
+        !isCardTaskSentence("research", choices.requirements)
+          ? { extraRequest: true as const }
+          : {}),
         task: [
           note.prompt || researchTopicTask(outputLanguage, note.title),
           plan?.carriesRequirements ? "" : choices.requirements
@@ -547,7 +555,7 @@ export class ResearchRun {
       done,
       failed,
       // Off the header: the button that stops the run is there.
-      notify: message => void backgroundResultNotice(message),
+      notify: sayOnce,
       accepted,
       resolveStyle: language => this.cardContext.detailTemplateFor(node, undefined, undefined, language),
       ancestors: language =>

@@ -416,7 +416,7 @@ test('AI-03 keyboard: arrows/Home/End move over the reachable controls and wrap,
   plusBtn(f).click(); assert.equal(setMenu(f).hidden, true, 'one popover at a time'); assert.equal(plusMenu(f).hidden, false);
   f.panel.dispose(); assert.equal((f.page.doc.listeners.pointerdown ?? []).length, 0);
 });
-// ---- "Complete my prompt" beside Send (owner 2026-12-03); the research switches in ⚙ are tested in steps-map-chat-run-settings.cjs ----
+// ---- "Complete it" beside Send (owner 2026-12-03); the research switches in ⚙ are tested in steps-map-chat-run-settings.cjs ----
 const improveHost = () => {
   const asks = [];
   const improvePrompt = (draft, signal) => new Promise((resolve, reject) => { const call = { draft, signal, resolve, reject }; asks.push(call); signal.addEventListener('abort', () => { call.aborted = true; }); });
@@ -429,16 +429,17 @@ const improveHost = () => {
 test('improve key: shown only with text in the field and no turn working; it leaves room in the foot', () => {
   const f = improveHost(); assert.equal(f.keyEl().hidden, true, 'empty field: no key'); assert.equal(f.panel.el.hasClass('has-improve'), false);
   f.type('   '); assert.equal(f.keyEl().hidden, true, 'blank text: no key');
-  f.type('coffee'); assert.equal(f.keyEl().hidden, false); assert.equal(f.keyEl().text, '✨ Complete my prompt'); assert.equal(f.panel.el.hasClass('has-improve'), true);
+  f.type('coffee'); assert.equal(f.keyEl().hidden, false); assert.equal(f.keyEl().text, '✨ Complete it'); assert.equal(f.panel.el.hasClass('has-improve'), true);
   f.panel.begin('q', undefined, true); assert.equal(f.keyEl().hidden, true, 'a turn working: no key');
   const none = panelFixture(); none.panel.setOpen(true); none.panel.inputEl.value = 'x'; none.panel.inputEl.fire('input'); assert.equal(none.panel.improveEl.hidden, true, 'a host without improvePrompt has no key');
-  assert.match(cssRule('.vam-map-chat.has-improve .vam-map-chat-composer .vam-map-chat-foot'), /max-width: calc\(50% - 34px\);/);
+  assert.match(cssRule('.vam-map-chat.has-improve .vam-map-chat-composer .vam-map-chat-foot'), /max-width: calc\(100% - 171px\);/);
+  assert.doesNotMatch(cssRule('.vam-map-chat-composer button.vam-map-chat-improve'), /max-width|overflow: hidden/, 'its words are never cut: the foot gives way');
 });
 test('improve key: a press asks once with the trimmed draft and shows busy; a second press or Escape cancels and nothing shows when the answer comes late', async () => {
   const f = improveHost(); f.type('  coffee  ');
   f.keyEl().click(); assert.equal(f.asks.length, 1); assert.equal(f.asks[0].draft, 'coffee');
   assert.equal(f.keyEl().text, '✨ Writing…'); assert.equal(f.keyEl().attrs['aria-busy'], 'true'); assert.equal(f.keyEl().attrs.title, 'Click or press Esc to cancel'); assert.ok(hasClass(f.keyEl(), 'is-busy'));
-  f.keyEl().click(); assert.equal(f.asks[0].aborted, true, 'a second press aborts'); assert.equal(f.keyEl().text, '✨ Complete my prompt');
+  f.keyEl().click(); assert.equal(f.asks[0].aborted, true, 'a second press aborts'); assert.equal(f.keyEl().text, '✨ Complete it');
   f.asks[0].resolve({ prompt: 'late', added: '' }); await f.settle(); assert.equal(f.box().hidden, true, 'a cancelled answer says nothing');
   f.keyEl().click(); assert.equal(f.asks.length, 2);
   assert.equal(key(f.panel.inputEl, { key: 'Escape' }), true, 'Escape in the field is taken'); assert.equal(f.asks[1].aborted, true); assert.equal(f.panel.isOpen, true, 'the window stays open');
@@ -449,7 +450,7 @@ test('improve key: a press asks once with the trimmed draft and shows busy; a se
 test('improve box: "Use this" replaces the field and focuses it without sending; "Keep mine" closes it; typing closes it; an error is one line without "Use this"', async () => {
   const f = improveHost(); f.type('coffee'); f.keyEl().click();
   f.asks[0].resolve({ prompt: 'Break coffee into origins, roasts and brewing, three levels, cite sources', added: 'directions, depth' }); await f.settle();
-  assert.equal(f.box().hidden, false); assert.equal(f.keyEl().text, '✨ Complete my prompt', 'the key is idle again');
+  assert.equal(f.box().hidden, false); assert.equal(f.keyEl().text, '✨ Complete it', 'the key is idle again');
   assert.match(visibleText(f.box()), /Suggested wording/); assert.match(visibleText(f.box()), /Break coffee into origins/); assert.match(visibleText(f.box()), /Added: directions, depth/);
   const [use, keep] = findAll(f.box(), i => i.tag === 'button'); assert.equal(use.text, 'Use this'); assert.equal(keep.text, 'Keep mine');
   use.click(); assert.equal(f.panel.inputEl.value, 'Break coffee into origins, roasts and brewing, three levels, cite sources'); assert.equal(f.page.doc.activeElement, f.panel.inputEl);
@@ -468,7 +469,7 @@ test('improve box: "Use this" replaces the field and focuses it without sending;
 test('improve: a declined usage notice (null answer) closes the box quietly, with no error line', async () => {
   const f = improveHost(); f.type('coffee'); f.keyEl().click();
   f.asks[0].resolve(null); await f.settle();
-  assert.equal(f.box().hidden, true); assert.ok(!find(f.box(), i => hasClass(i, 'vam-map-chat-improve-error'))); assert.equal(f.keyEl().text, '✨ Complete my prompt');
+  assert.equal(f.box().hidden, true); assert.ok(!find(f.box(), i => hasClass(i, 'vam-map-chat-improve-error'))); assert.equal(f.keyEl().text, '✨ Complete it');
 });
 test('AI-03 flow: the whole-flow block is in the popover, reachable by keyboard while auto-apply is on, and is not shown with the switch off', () => {
   const f = autoHost(); setBtn(f).click(); findAll(setMenu(f), i => i.tag === 'button' && i.text === 'On')[0].click();
@@ -3901,6 +3902,20 @@ test('Upgrade offers: a reply that wrote cards shows its offers as buttons; a cl
   assert.deepEqual(choices().map(b => b.text), ['Bridge the chapters', 'Finish the stories']); assert.match(visibleText(c.logEl), /Ways to take this map further:/);
   assert.deepEqual(sent, [], 'nothing is sent before a click');
   choices()[0].click(); assert.deepEqual(sent, ['Add a bridge at the end of each chapter']); assert.ok(choices().every(b => b.disabled), 'one pick ends the offers');
+});
+test('Upgrade offers: the button of a doubted card researches exactly that card, told what to check; alone it has no heading; it can be pressed again when nothing came of it', async () => {
+  const sent = [], studied = []; let works = false, ids = { A: 'id-a' };
+  const f = heroFixture({ sendUpgrade: text => sent.push(text), newestCard: title => ids[title] ?? null, researchCard: async (id, reason) => { studied.push([id, reason]); return works; } }); const c = f.panel;
+  const choices = () => findAll(c.logEl, i => i.tag === 'button' && hasClass(i, 'vam-map-chat-choice') && !i.disabled);
+  const one = { label: 'Quick research: A', message: '', card: { title: 'A', reason: 'the year' } }, done = [{ status: 'done', text: 'Done: x' }];
+  c.begin('build'); c.finish('Built.', done); c.attachUpgrades([one]); ids = { A: 'another card of that name' };
+  assert.doesNotMatch(visibleText(c.logEl), /Ways to take this map further:/); choices()[0].click(); assert.equal(choices().length, 0, 'not twice while it runs'); await until(() => choices().length);
+  assert.equal(choices().length, 1, 'it did not start: press again'); works = true; choices()[0].click(); await tick(); assert.equal(choices().length, 0);
+  assert.deepEqual([studied, sent], [Array(2).fill(['id-a', 'Check this first, and say in the conclusion whether it holds: the year']), []]);
+  ids = { A: 'id-a' }; c.begin('more'); c.finish('Built.', done); c.attachUpgrades([one, { label: 'b', message: 'B' }]);
+  assert.match(visibleText(c.logEl), /Ways to take this map further:/); choices()[1].click(); assert.deepEqual([studied.length, sent], [2, ['B']]);
+  ids = {}; c.begin('gone'); c.finish('Built.', done); c.attachUpgrades([one]); assert.equal(choices().length, 0, 'the card was not made: no button');
+  ids = { A: 'id-a' }; works = false; c.begin('late'); c.finish('Built.', done); c.attachUpgrades([one]); choices()[0].click(); c.begin('next'); await tick(); assert.equal(choices().length, 0, 'the next message ended the offer');
 });
 test('Upgrade offers: the last automatic round that only checked the tree still shows its offers', () => {
   const f = heroFixture({ sendUpgrade: () => {} }); const c = f.panel;
@@ -8209,7 +8224,7 @@ integrationTest('map chat records: A4 records failed, stopped, resent turns and 
   assert.equal(ends[1].error.text.length > 0, true); assert.match(ends[1].error.technical, /model exploded/);
   assert.equal(ends[0].raw, JSON.stringify({ reply: 'Renamed.', actions: [{ kind: 'rename_topic', nodeId: h.ids.a, title: 'Body clock' }], rejected: [] }));
   assert.equal(ends[4].reply, 'second try'); assert.equal(ends[4].raw, JSON.stringify({ reply: 'second try', actions: [], rejected: [] }));
-  const start = lines.find(l => l.type === 'turn_start'); eq(start.request.step, { id: 'map-chat', version: 53 }); assert.equal(start.request.model, 'claude:sonnet');
+  const start = lines.find(l => l.type === 'turn_start'); eq(start.request.step, { id: 'map-chat', version: 54 }); assert.equal(start.request.model, 'claude:sonnet');
   assert.equal(JSON.stringify(lines).includes('Sleep needs'), false, 'no note text outside the context');
   assert.equal(lines.every(l => l.v === 1), true);
   assert.equal(allRecordFiles(h).every(p => p.startsWith(`${ROOT_A}/Chats/records/`)), true, 'only under the map\'s Chats/records');
@@ -8501,6 +8516,17 @@ test('map chat steer: a follow-up is a bubble under the question and above the a
   eq(f.panel.takeQueued(), [], 'taken once');
 });
 
+test('map chat steer: a follow-up typed during an automatic round shows as the user\'s own words, without the label of the round', () => {
+  const f = panelFixture({ steer() {} }); f.panel.setOpen(true); f.panel.begin('five cards'); f.panel.finish('One card.', []);
+  f.panel.beginAutoRound(2, 8, 'four more', { text: 'five cards', chips: [], selectedIds: [] });
+  const rows = () => findAll(f.panel.logEl, i => hasClass(i, 'vam-map-chat-msg')); const before = rows().length;
+  f.panel.addSteer('that is enough', 'live');
+  eq(steerTexts(f.panel), ['that is enough']); assert.equal(rows().length, before + 1);
+  const row = rows().find(r => hasClass(r, 'is-follow-ups')); const body = row.children.find(c => hasClass(c, 'vam-map-chat-text'));
+  assert.equal(body.hidden, true); assert.equal(body.text ?? '', '', 'the label of the round is not shown as the user\'s words');
+  f.panel.finish('Stopped here.', []); eq(steerTexts(f.panel), ['that is enough'], 'it stays after the reply');
+  f.panel.beginAutoRound(3, 8, 'x', { text: 'five cards', chips: [], selectedIds: [] }); assert.equal(rows().filter(r => hasClass(r, 'is-follow-ups')).length, 1, 'a round without a follow-up has no row');
+});
 test('map chat steer N4: a send taken back while preparing puts the question and the follow-ups into the field, in order; the three languages have every steer word', () => {
   const f = panelFixture({ steer() {} }); f.panel.setOpen(true); const turn = f.panel.begin('q', undefined, false, 'preparing');
   f.panel.addSteer('one', 'live'); f.panel.addSteer('two', 'live'); f.parts.input().value = 'typing';
@@ -9060,6 +9086,18 @@ integrationTest('Upgrade offers: an automatic round whose plan card waits shows 
   chainReplies(h, say('Start.', [addRoot('s', 'Start')], 'Delete one'), { ...say('Delete.', [{ kind: 'delete_topic', nodeId: h.ids.c }], ''), upgrades: [{ label: 'a', message: 'A' }] });
   h.type('go'); await h.view.chatControl.sendMapChat(); await until(() => chat.pendingPlan()); assert.equal(offers().length, 0, 'the plan waits: no offer that would replace it');
   planButton(h, 'apply').click(); await until(() => h.view.chatChainRunner.current === null); assert.deepEqual(offers().map(b => b.text), ['a']);
+});
+integrationTest('A doubted card: the reply names it, the button starts the quick research of exactly that new card, and a card taken off says so', async () => {
+  const h = await harness(); await h.view.mapWrite.hydrate(); const chat = h.open(); const studied = [];
+  h.view.treeProof.levels.card = async (id, words) => { studied.push(id); assert.match(words, /whether it holds: the year may be wrong$/); return true; };
+  const button = () => findAll(chat.logEl, i => i.tag === 'button' && hasClass(i, 'vam-map-chat-choice') && !i.disabled)[0];
+  const add = title => ({ ...say('Built.', [{ kind: 'add_child', parentId: h.ids.root, title, summary: 's' }], ''), unsure: { title, reason: 'the year may be wrong' } });
+  chainReplies(h, add('Doubted'), add('Gone'));
+  h.type('go'); await h.view.chatControl.sendMapChat(); await until(() => h.view.chatChainRunner.current === null && button());
+  assert.match(visibleText(chat.logEl), /I am not sure about “Doubted”: the year may be wrong/); assert.equal(button().text, 'Quick research: Doubted'); assert.deepEqual(studied, [], 'nothing runs before the press');
+  button().click(); await tick(); eq(studied, [h.view.map.nodes.at(-1).id]); assert.equal(h.control.requests.length, 1, 'no message is sent');
+  h.type('again'); await h.view.chatControl.sendMapChat(); await until(() => h.view.chatChainRunner.current === null && button());
+  h.view.map.nodes.pop(); button().click(); await tick(); assert.equal(studied.length, 1); assert.equal(h.control.requests.length, 2);
 });
 integrationTest('P3 A10: every round is one undo step and Undo takes back the newest round only; the follow-up goes into the chain\'s message; the image is for round 1 only; nothing is written twice', async () => {
   const h = await harness(); await h.view.mapWrite.hydrate(); const chat = h.open(); const s = steerReply(h); const base = h.view.map.nodes.length;

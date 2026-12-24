@@ -12,6 +12,7 @@ import {
 } from "../../core/book-pipeline/structure";
 import {
   simulateStructure,
+  opsWithout,
   undoClosure,
   type AppliedOp,
   type StructureNode
@@ -433,7 +434,7 @@ function structureEditField(
       edit.before.rootId,
       simulateStructure(
         edit.before,
-        ops.map(a => a.op),
+        opsWithout(edit.applied, new Set(edit.applied.filter(a => !ops.includes(a)).map(a => a.id))),
         new Set()
       ).result,
       nameOf
@@ -635,6 +636,7 @@ export interface BookBarActions {
   openChapter?: (nodeId: string) => void;
   /** The same list: "skip" on one row, and "undo" while the row stays. */
   skipItem?: MustListActions["skip"];
+  unfoldItems?: MustListActions["unfold"];
   /** A finished book with fixable AI proofread problems: "fix again" and its in-bar confirmation card; a bar drawn without it shows no such button. */
   fixAgain?: { asking: boolean; ask: () => void; cancel: () => void; confirm: () => void };
   /** Gate 2 or done: a card rerun found a hand-edited chapter; the bar asks once before it overwrites it (decision G). */
@@ -860,7 +862,8 @@ export function renderBookBar(parent: HTMLElement, state: BookBarState, actions:
       openChapter: actions.openChapter,
       ...(state.noClosingPage ? {} : { openIssues: actions.openIssues }),
       // Nothing is skipped under a chapter in work.
-      ...(state.updating === undefined ? { skip: actions.skipItem } : {})
+      ...(state.updating === undefined ? { skip: actions.skipItem } : {}),
+      unfold: actions.unfoldItems
     };
     const rows = mustRows(state.mustItems, rowActions);
     if (rows.length || rowActions.skip?.all?.length) renderMustList(bar, rows, rowActions, state.mustHint);

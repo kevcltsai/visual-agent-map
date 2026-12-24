@@ -40,7 +40,7 @@ import type { AiExchangeLog, AiMilestones } from "../ai-exchange-log";
 import type { AiUsageStore, UsageAction } from "./ai-usage-store";
 import type { ResearchObserver, ResearchStageName } from "../ai/research-observer";
 import type { AiRuntimeId, RuntimeTaskControls } from "./ai-runtime";
-import { prepareStep } from "./step-runner";
+import { prepareStep, type StepDefinition } from "./step-runner";
 import { runAttempts, type Attempt, type AttemptClock } from "./attempt-runner";
 import { AiCalls, type AiCallExchange } from "./ai-calls";
 import { aiRuntimeForModel } from "./ai-runtime-service";
@@ -52,7 +52,9 @@ import {
   estimateCondenseCalls,
   CLAUDE_WHOLE_SOURCE_TOKEN_LIMIT
 } from "./source-gateway";
-import { joinLookupReplies, LOOKUP_PAGES, lookupGroups, shareObserver } from "./steps/research-lookup/groups";
+import { LOOKUP_PAGES, lookupGroups, runLookupGroups, type LookupGroup } from "./steps/research-lookup/groups";
+import { findPagesStep, readPagesStep } from "./steps/research-pages/step";
+import { lookUpPages, programReads, type FoundReply, type PageOpener, type PageReading } from "./page-lookup";
 import { referenceTask } from "./steps/reference/step";
 import {
   lookupQuotes,
@@ -62,7 +64,7 @@ import {
   researchLookupDraftStep,
   researchLookupOutlineStep,
   researchLookupStep,
-  type LookupReply,
+  type ResearchLookup,
   type ResearchLookupRequest
 } from "./steps/research-lookup/step";
 import { taskResponseShape } from "./steps/task/schemas";
@@ -148,18 +150,6 @@ interface AttemptSetup {
   afterReply: () => void;
 }
 
-/** What a look-up returns: the cleaned material and the web events that vouch for its addresses (`TaskContext.lookup`). */
-export interface ResearchLookup {
-  text: string;
-  webEvents: CodexWebSearchEvent[];
-  /** The page sentences the look-up handed in (candidates; see `lookupQuotes`). Absent when it gave none. */
-  quotes?: { url: string; quote: string }[];
-  /** `text` opens with the sections the look-up drafted from the card's question; the writing call follows them. */
-  outlined?: true;
-  /** A search-only look-up: the pages its facts named, listed by the program at the end of the note. */
-  searchedPages?: { url: string; title: string }[];
-}
-
 export interface AiTaskServiceOptions {
   /** Clock of the first-event watchdog. Absent: the real one. */
   clock?: AttemptClock;
@@ -192,6 +182,8 @@ export interface AiTaskServiceOptions {
   fetchPage?: FetchFile;
   /** YouTube oEmbed check of a video the research opened: false (private, deleted, embedding off) removes its embed; null (cannot tell) keeps it. Absent: no check. */
   videoPlayable?: VideoPlayableCheck;
+  /** How a full research reads web pages, and a page opener of its own for each card. Absent: the AI opens pages itself. */
+  pages?: { reading: () => PageReading; opener: () => PageOpener };
 }
 
 /** The usage action of a request: every task (quick or standard) is research, merge is a kind of synthesis; reference rounds and count repairs are "other"; chart calls name their own. */
@@ -255,36 +247,42 @@ export class AiTaskService {
         ? await this.settleSections(request, noteLanguage, model, effort, calls, signal, onRequestAccepted)
         : "";
     if (signal?.aborted) throw cancelled();
+    const heard = { onExchange, onRequestAccepted, onWebSearchEvent };
+    const step = request.outline && request.searchOnly ? researchLookupOutlineStep : researchLookupStep;
     const ask = (part: Partial<ResearchLookupRequest>, stop?: AbortSignal, watch?: ResearchObserver) =>
-      this.lookUpOnce({ ...request, ...part }, model, effort, calls, stop, watch, {
-        onExchange,
-        onRequestAccepted,
-        onWebSearchEvent
-      });
+      this.lookUpOnce(step, { ...request, ...part }, model, effort, calls, stop, watch, heard);
+    const pages = this.options.pages;
+    const open = pages && programReads(pages.reading(), request, settled) ? pages.opener() : undefined;
     // A deep research decides by itself how far it goes, so it stays one look-up.
     const groups = settled && request.researchDepth !== "deep" ? lookupGroups(settled) : [];
-    let found: { reply: LookupReply; events: CodexWebSearchEvent[] };
-    if (groups.length > 1) {
-      // One that fails ends the others: the writer needs every section.
-      const own = new AbortController();
-      const stop = (): void => own.abort();
-      signal?.addEventListener("abort", stop, { once: true });
-      const share = observer && shareObserver(observer, groups.length);
-      const pages = Math.ceil(LOOKUP_PAGES / groups.length);
-      const all = groups.map(({ media, ...group }, i) =>
-        ask({ ...group, pages, ...(media ? {} : { pictures: false, videos: false }) }, own.signal, share?.(i))
+    const look = (group: LookupGroup, stop?: AbortSignal, watch?: ResearchObserver): Promise<FoundReply> => {
+      const { media, ...share } = group;
+      const part = {
+        ...share,
+        ...(groups.length > 1 ? { pages: Math.ceil(LOOKUP_PAGES / groups.length) } : {}),
+        ...(media ? {} : { pictures: false, videos: false })
+      };
+      if (!open) return ask(part, stop, watch);
+      return lookUpPages(
+        { ...request, ...part },
+        {
+          find: (it, end, eye) =>
+            this.lookUpOnce(findPagesStep, { ...it, searchOnly: true }, model, effort, calls, end, eye, heard),
+          read: (it, end, eye) => this.lookUpOnce(readPagesStep, it, model, effort, calls, end, eye, heard, false),
+          ask: (it, end, eye) => ask(it, end, eye),
+          open,
+          playable: async (id, end) => (await this.options.videoPlayable?.(id, end)) === true
+        },
+        stop,
+        watch
       );
-      try {
-        const parts = await Promise.all(all);
-        found = { reply: joinLookupReplies(parts.map(part => part.reply)), events: parts.flatMap(part => part.events) };
-      } catch (error) {
-        stop();
-        await Promise.allSettled(all);
-        throw error;
-      } finally {
-        signal?.removeEventListener("abort", stop);
-      }
-    } else found = await ask(settled ? { settled } : {}, signal, observer);
+    };
+    const found =
+      groups.length > 1
+        ? await runLookupGroups(groups, look, signal, observer)
+        : open
+          ? await look(groups[0], signal, observer)
+          : await ask(settled ? { settled } : {}, signal, observer);
     const { reply, events } = found;
     const quotes = lookupQuotes(reply, events);
     const outline = settled || outlineText(reply, noteLanguage);
@@ -299,8 +297,9 @@ export class AiTaskService {
   }
 
   /** One look-up call: its reply and the web events of the attempt that gave it. */
-  private async lookUpOnce(
-    request: ResearchLookupRequest,
+  private async lookUpOnce<Request extends ResearchLookupRequest, Reply>(
+    definition: StepDefinition<Request, Reply>,
+    request: Request,
     model: string,
     effort: ReasoningLevel,
     calls: AiCalls,
@@ -314,10 +313,11 @@ export class AiTaskService {
       onExchange?: (id: string) => void;
       onRequestAccepted?: () => void;
       onWebSearchEvent?: (event: CodexWebSearchEvent) => void;
-    }
-  ): Promise<{ reply: LookupReply; events: CodexWebSearchEvent[] }> {
+    },
+    web = true
+  ): Promise<{ reply: Reply; events: CodexWebSearchEvent[] }> {
     const events: CodexWebSearchEvent[] = [];
-    const step = prepareStep(request.outline && request.searchOnly ? researchLookupOutlineStep : researchLookupStep, {
+    const step = prepareStep(definition, {
       ...request,
       today: request.today ?? this.options.today?.() ?? localDate(new Date())
     });
@@ -337,7 +337,7 @@ export class AiTaskService {
             mode: "task",
             taskName: "ai-lookup",
             signal: setup?.signal ?? signal ?? new AbortController().signal,
-            localCodex: false,
+            localCodex: !web,
             usage: { action: "research", mapPath: request.usageMapPath },
             ...(request.admission ? { admission: request.admission } : {}),
             ...(request.noContentLog ? { noContentLog: true } : {}),
@@ -354,14 +354,18 @@ export class AiTaskService {
                     )
                   }
                 : {}),
-              // Search and page opening are both allowed; a card that needs no web may do without.
-              webSearchOnly: true,
-              optionalWebSearch: true,
-              ...(request.searchOnly ? { webSearchOnly: true, webFetch: false } : {}),
-              // One dead page would hold up every card that waits for this look-up.
-              pageDeadlineMs: LOOKUP_PAGE_DEADLINE_MS,
+              ...(web
+                ? {
+                    // Search and page opening are both allowed; a card that needs no web may do without.
+                    webSearchOnly: true,
+                    optionalWebSearch: true,
+                    ...(request.searchOnly ? { webFetch: false } : {}),
+                    // One dead page would hold up every card that waits for this look-up.
+                    pageDeadlineMs: LOOKUP_PAGE_DEADLINE_MS
+                  }
+                : { textOnly: true }),
               searchBudget: 0,
-              webSearch: true,
+              webSearch: web,
               onAccepted: onRequestAccepted,
               onWebSearchEvent: event => {
                 if (!live()) return;
@@ -394,7 +398,7 @@ export class AiTaskService {
       ? await this.sendObserved(observer, signal, onRequestAccepted, sendLookup)
       : await sendLookup();
     if (signal?.aborted) throw cancelled();
-    return { reply: JSON.parse(raw) as LookupReply, events: [...events] };
+    return { reply: JSON.parse(raw) as Reply, events: [...events] };
   }
 
   /** The question and sections of one card as text, from a call without the web; empty when the reply named none. */
@@ -583,7 +587,8 @@ export class AiTaskService {
       providerLabel: provider === "claude" ? "Claude Code" : "Codex App Server",
       planFigureNames: shape.planFigureNames,
       treeProposals: shape.treeProposals,
-      pictureSlots: shape.pictureSlots
+      pictureSlots: shape.pictureSlots,
+      pagePictures: shape.pagePictures
     });
 
     console.debug("Visual Agent Map AI metrics", prepared.metrics);
@@ -789,7 +794,8 @@ export class AiTaskService {
         result.detail = normalizeOutputScriptHeadings(result.detail, outputLanguage, input.detailTemplate, input);
         result.summary = normalizeMathDelimiters(result.summary);
       }
-      if (referenceGroups.length) result.summary = resolveSummaryReferences(result.summary, referenceGroups);
+      for (const key of referenceGroups.length ? (["summary", "checkAnswer"] as const) : [])
+        if (result[key]) result[key] = resolveSummaryReferences(result[key], referenceGroups);
       // The optional preview is read only when this request asked for it; like the summary it carries no [S#] markers and uses the note's math delimiters.
       if (!wantsNotePreview(input)) delete result.preview;
       else if (result.preview !== undefined) {
@@ -829,7 +835,7 @@ export class AiTaskService {
       ) {
         result.detail = foldEmptySections(
           result.detail,
-          result.pictureSlots?.map(slot => slot.section)
+          (result.pictureSlots ?? result.chosenPictures?.map(({ slot }) => slot))?.map(slot => slot.section)
         );
         const decided = decidedTemplateFromDetail(result.detail, noteLanguageOf(outputLanguage));
         if (decided.ok) result.decidedTemplate = decided.template;

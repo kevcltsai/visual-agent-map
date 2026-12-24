@@ -70,6 +70,8 @@ test('a page that is missing or refused is no opened page, and the log keeps eac
   assert.equal(kept[1].pageChars, 282281);
   assert.deepEqual(kept.map(page => page.failed === true), [false, false, true, true, false]);
   assert.ok(!JSON.stringify(kept).includes('small answer'), 'sizes only, never the text of a page');
+  for (let i = 0; i < 30; i++) observer.read({ type: 'assistant', parent_tool_use_id: null, message: { content: [{ type: 'tool_use', id: `m${i}`, name: 'WebFetch', input: { url: `https://example.org/m${i}`, prompt: 'p' } }] } });
+  assert.equal(observer.milestones().searches.length, 35, 'a look-up of more than 20 pages is listed whole');
 });
 test('Claude stream mode skips plain-text warning lines between JSON records', async () => {
   const { EventEmitter } = require('node:events');

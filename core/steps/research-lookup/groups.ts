@@ -121,3 +121,34 @@ export function shareObserver(observer: ResearchObserver, count: number): (index
       : {})
   });
 }
+
+/**
+ * Runs `look` for every group at the same time and joins what they found; one that fails ends the others, because the writer needs
+ * every section. The card shows them as one attempt.
+ */
+export async function runLookupGroups<Event>(
+  groups: readonly LookupGroup[],
+  look: (
+    group: LookupGroup,
+    signal: AbortSignal,
+    observer: ResearchObserver | undefined
+  ) => Promise<{ reply: LookupReply; events: Event[] }>,
+  signal: AbortSignal | undefined,
+  observer: ResearchObserver | undefined
+): Promise<{ reply: LookupReply; events: Event[] }> {
+  const own = new AbortController();
+  const stop = (): void => own.abort();
+  signal?.addEventListener("abort", stop, { once: true });
+  const share = observer && shareObserver(observer, groups.length);
+  const all = groups.map((group, at) => look(group, own.signal, share?.(at)));
+  try {
+    const parts = await Promise.all(all);
+    return { reply: joinLookupReplies(parts.map(part => part.reply)), events: parts.flatMap(part => part.events) };
+  } catch (error) {
+    stop();
+    await Promise.allSettled(all);
+    throw error;
+  } finally {
+    signal?.removeEventListener("abort", stop);
+  }
+}

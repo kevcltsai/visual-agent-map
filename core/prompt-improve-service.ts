@@ -5,7 +5,7 @@ import { promptImproveStep, type PromptImproveRequest, type PromptImproveResult 
 export type { PromptImproveRequest, PromptImproveResult } from "./steps/prompt-improve/step";
 
 /**
- * One AI call that rewrites the map chat's draft into a fuller instruction (the "Complete my prompt" button). The exchange log
+ * One AI call that rewrites the map chat's draft into a fuller instruction (the "Complete it" button). The exchange log
  * keeps no content (the draft is the owner's writing). Resolves to the suggestion; nothing is sent to the chat.
  */
 export async function runPromptImprove(

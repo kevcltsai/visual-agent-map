@@ -44,7 +44,7 @@ In the isolated vault, with real mouse and keys and replayed AI answers. How muc
 | A new or redesigned view or flow | everything |
 
 - **Prove the check first**: on the version before the fix it must hit the known fault by itself. If not, change the check.
-- **Random play**: `node scripts/wander.mjs --session=<name> --seed=1 --rounds=3` presses whatever is on the screen and after each step asks whether anything changed that should not. It writes `found-<seed>.json` and screenshots; `--replay=<that file> --shrink` gives the shortest steps. Repeat a finding by hand before you call it a fault.
+- **Random play**: `node scripts/wander.mjs --session=<name> --seed=1 --rounds=3` presses whatever is on the screen and after each step asks whether anything changed that should not. It writes `found-<seed>.json` and screenshots; `--replay=<that file> --shrink` gives the shortest steps. Repeat a finding by hand before you call it a fault. Is it old? Play the same seed and options on `main` too; `node scripts/wander.mjs --old=<your found.json> --main=<that one>` says which faults `main` has and which are new.
 - **Big map, many at once**: add `--cards=675 --many`. It starts 「全部研究」 for more than a hundred cards and plays while they run. The window may not stop answering for 2 seconds (the tool lists each time), and no card may stay "running" when the batch has ended (listed as 研究沒做完). On the version of that morning the tool finds 11 stops in 19 steps. The owner's own map has 675 cards; a batch on it froze Obsidian on 2026-12-24 while our long tasks used at most 60.
 - **Long tasks**: on a map like a real one, from a goal to its end through many features: research twice, switch views, undo, close and reopen.
 - **Exploring**: use it with a goal, change your mind, press the wrong thing, interrupt. Look at every screenshot and note each "why did that happen?", even without an error.
@@ -57,9 +57,10 @@ In the isolated vault, with real mouse and keys and replayed AI answers. How muc
   Tested: looked | <how many pictures, who looked at them, the file with prompt and answer> | <what was found and what became of it>
   Tested: broke | <what you tried> | <what happened>
   Tested: big | <how many cards, how many at once> | <what happened>
-  Tested: rounds | <how often you went through gates 2 and 3> | <what the last one found: nothing>
+  Tested: rounds | <how often you went through gates 2 and 3> | <what the last one found: nothing, or "4 old">
+  Tested: old | <printed by --old, one line per old fault> | … | … | owner: <who keeps it>
   ```
-  `looked`, `broke` and `big` may be `not needed: <why>`. A change to keys, mouse or scrolling needs `Mac` in the first line, or `Tested: mac | not seen: <why>`. A change nobody can see in a running Obsidian: `Tested: none - <why>`. The script cannot tell whether the lines are true; you can.
+  A fault `main` shows too with the same steps does not stop a merge when every one is listed with an owner (the owner of VAM, 2026-12-24); a new one does. `looked`, `broke` and `big` may be `not needed: <why>`. A change to keys, mouse or scrolling needs `Mac` in the first line, or `Tested: mac | not seen: <why>`. A change nobody can see in a running Obsidian: `Tested: none - <why>`. The script cannot tell whether the lines are true; you can.
 - **CI** on the pushed commit: `sh scripts/find-green-ci-run.sh <full commit sha>` prints the green full run's id (exit 0). If there is none, read the failure with `gh run view <run id> --log-failed`, repair it and go back to gate 1.
 - **Owner's vault**, after the merge into `main`: from an up-to-date `main` checkout run `npm run test:ui:update -- --queue`. It queues until the owner's Obsidian has been quiet for 5 minutes; report when it landed (its log). Merges meanwhile do not stop it once the full CI of its commit is green.
 - Report one list by severity, one item per cause, each marked Linux, Mac or not seen. For every kind of test you left out, say why.

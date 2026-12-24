@@ -24,7 +24,7 @@ import {
 import { pendingResearchCount, type MapChatContext, type MapChatContinuationInput } from "../../core/map-chat-context";
 import type { MapChatResult } from "../../core/map-chat-service";
 import type { ResearchProofOutcome } from "../../core/steps/research-proof/outcome";
-import type { MapChatAction } from "../../core/steps/map-chat/step";
+import type { MapChatAction, MapChatUnsure } from "../../core/steps/map-chat/step";
 import {
   estimateChatCalls,
   mapChatCallsPerTask,
@@ -55,6 +55,8 @@ export interface ChatWorkTopic {
   error?: string;
   /** What the proofread of a card this batch researched on the web came to; absent for a card written from the ones below it. */
   proof?: ResearchProofOutcome;
+  /** What a check the user asked for came to for this card; its conclusion does not say it. */
+  answer?: string;
 }
 /** How a research batch that the chat started came out. Told exactly once, whichever way the batch ends (or never starts). */
 export type ChatResearchOutcome =
@@ -144,6 +146,8 @@ export interface ChatChainRun {
   /** Whether the chain built a new tree, and whether research of its cards was held back for the user to start. */
   builtTree?: ChatBuiltTree;
   heldResearch?: boolean;
+  /** A card of this request the model doubts, until the last reply names it. */
+  unsure?: MapChatUnsure;
   /** The chips of the user's message (not the follow-ups'): every round of the chain is built with them. */
   chips: MapChatChip[];
   /** What the work waited for came to, for the next round. */

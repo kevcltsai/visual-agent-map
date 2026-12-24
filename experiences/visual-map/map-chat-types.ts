@@ -614,6 +614,10 @@ export interface MapChatHost {
   bookReady?(): { ok: true } | { ok: false; reason: "root" | "empty" | "exists" };
   /** A picked upgrade offer: `text` is sent as the user's next message. Absent: no offer is shown. */
   sendUpgrade?(text: string): void;
+  /** The newest card with this title; null: there is none. */
+  newestCard?(title: string): string | null;
+  /** Quick research of one card, at once, told what to check. False: it did not start or brought nothing, so it can be asked again. */
+  researchCard?(id: string, words: string): Promise<boolean>;
   /** The clock the stage seconds are counted on (tests); the real time when absent. */
   now?(): number;
   /** Resolves a `[[link]]` target to the vault path of the note it names, or null. */
@@ -667,7 +671,7 @@ export interface MapChatHost {
   setImageMode?(mode: "preview" | "direct"): void;
   /** The four research switches (web, images, videos, charts), read on every paint; the same settings as everywhere. Absent: no rows. */
   researchSwitches?(): ResearchSwitchItem[];
-  /** "Complete my prompt": one AI call on the current model that rewrites `draft` into a fuller instruction. Absent: no key. */
+  /** "Complete it": one AI call on the current model that rewrites `draft` into a fuller instruction. Absent: no key. */
   improvePrompt?(draft: string, signal: AbortSignal): Promise<{ prompt: string; added: string } | null>;
   /** "Apply this conversation automatically" is on (the view owns it; it is never saved). Absent together with `setAutoApply`: no switch. */
   autoApply?(): boolean;

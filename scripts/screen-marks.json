@@ -35,6 +35,7 @@
         "experiences/visual-map/integrated-node.ts",
         "experiences/visual-map/keyboard-nav.ts",
         "experiences/visual-map/layout-controls.ts",
+        "experiences/visual-map/levels/reading-flow.ts",
         "experiences/visual-map/levels/reading-page.ts",
         "experiences/visual-map/locate-card.ts",
         "experiences/visual-map/loose-notes.ts",
@@ -168,6 +169,7 @@
         "experiences/visual-map/map-chat-book-ask.ts",
         "experiences/visual-map/map-chat-chain-run.ts",
         "experiences/visual-map/map-chat-conversation.ts",
+        "experiences/visual-map/map-chat-doubt.ts",
         "experiences/visual-map/map-chat-opening-tip.ts",
         "experiences/visual-map/map-chat-run-settings.ts",
         "experiences/visual-map/map-chat-turn-record.ts",
@@ -286,7 +288,6 @@
     "ui.book_cell_trial",
     "ui.book_cell_write",
     "ui.book_item_skip",
-    "ui.book_item_skip_all",
     "ui.book_item_skipped",
     "ui.book_item_unskip",
     "ui.book_panel_rerun_card",
@@ -305,6 +306,7 @@
     "ui.changing_the_parent_affects_context_for_the_next_ai_task_the",
     "ui.clipboard_cut_mark",
     "ui.close",
+    "ui.collapse",
     "ui.command_map_search",
     "ui.drag_empty_space_to_pan_scroll_to_zoom_click_a_node_to_open",
     "ui.exchange_export_freemind",
@@ -331,6 +333,8 @@
     "ui.legend_trust_high",
     "ui.legend_trust_low",
     "ui.legend_trust_mid",
+    "ui.level_fold_third",
+    "ui.level_unfold_third",
     "ui.level_view",
     "ui.level_view_all",
     "ui.list_separator",
@@ -405,6 +409,7 @@
     "ui.book_bar_places_0": "what a finished book holds; nothing is left when this stands there",
     "ui.book_cell_done_0_1": "how far a step of the book is",
     "ui.book_cell_warn_0_1_2": "how far a step of the book is, among the other steps, while it is written",
+    "ui.book_item_skip_all": "a button; its number says how many it takes along, the folded ones too",
     "ui.book_item_skipped_all_0": "answer to \"Skip all\", with the way back; gone when the map is opened again",
     "ui.book_panel_rerun_card_0": "the name of a button",
     "ui.book_seam_done_all_0": "a row of the menu of a tag",
@@ -420,6 +425,9 @@
     "ui.knowledge_ref_aria_0": "the name of a card for a screen reader",
     "ui.knowledge_ref_from_0": "where a card comes from",
     "ui.level_cards_0": "how many cards a group holds",
+    "ui.level_hidden_affected_0": "what the cards folded under this one show themselves; one press on the switch unfolds them, and it ends when their own mark does",
+    "ui.level_hidden_failed_0": "what the cards folded under this one show themselves; one press on the switch unfolds them, and it ends when their own mark does",
+    "ui.level_hidden_running_0": "what the cards folded under this one show themselves; one press on the switch unfolds them, and it ends when their own mark does",
     "ui.map_sources_added_0": "answer to a press, a notice that goes",
     "ui.map_sources_already_added_0": "answer to a press, a notice that goes",
     "ui.map_sources_removed_0": "answer to a press, a notice that goes",
@@ -657,7 +665,8 @@
         "ui.book_unfinished_open_issue",
         "ui.book_left_hint_both",
         "ui.book_left_hint_locked",
-        "ui.book_left_hint_self"
+        "ui.book_left_hint_self",
+        "ui.book_left_more_0"
       ],
       "clear": "\"Skip all\" above the list"
     },
@@ -875,6 +884,10 @@
     "main.ts": {
       "n": 1,
       "what": "books that were being written when Obsidian closed"
+    },
+    "experiences/visual-map/levels/level-switch.ts": {
+      "n": 1,
+      "what": "which maps show two levels: the same switch puts the third back"
     }
   },
   "stays": {

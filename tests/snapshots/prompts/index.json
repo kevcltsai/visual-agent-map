@@ -841,6 +841,21 @@
       "language": "zh-CN",
       "schema": true
     },
+    "research-find-pages.en": {
+      "builder": "core/steps/research-pages/step.ts findPagesStep (two of three sections, cards next to it, videos)",
+      "language": "en",
+      "schema": true
+    },
+    "research-find-pages.zh": {
+      "builder": "core/steps/research-pages/step.ts findPagesStep (two of three sections, cards next to it, videos)",
+      "language": "zh-TW",
+      "schema": true
+    },
+    "research-find-pages.zh-CN": {
+      "builder": "core/steps/research-pages/step.ts findPagesStep (two of three sections, cards next to it, videos)",
+      "language": "zh-CN",
+      "schema": true
+    },
     "research-outline-lookup.en": {
       "builder": "core/steps/research-outline-lookup/step.ts researchOutlineLookupStep (one look-up for the whole tree)",
       "language": "en",
@@ -913,6 +928,21 @@
     },
     "research-plan.zh-CN": {
       "builder": "core/steps/research-plan/step.ts researchPlanStep (no existing plan)",
+      "language": "zh-CN",
+      "schema": true
+    },
+    "research-read-pages.en": {
+      "builder": "core/steps/research-pages/step.ts readPagesStep (two pages, one cut, one with a picture)",
+      "language": "en",
+      "schema": true
+    },
+    "research-read-pages.zh": {
+      "builder": "core/steps/research-pages/step.ts readPagesStep (two pages, one cut, one with a picture)",
+      "language": "zh-TW",
+      "schema": true
+    },
+    "research-read-pages.zh-CN": {
+      "builder": "core/steps/research-pages/step.ts readPagesStep (two pages, one cut, one with a picture)",
       "language": "zh-CN",
       "schema": true
     },
@@ -1786,6 +1816,21 @@
       "language": "zh-CN",
       "schema": true
     },
+    "service.task-check-answer.en": {
+      "builder": "AiTaskService instructions: mode task, web research, notePreview, with a request of the user beside the topic (check-answer text and the required checkAnswer field)",
+      "language": "en",
+      "schema": true
+    },
+    "service.task-check-answer.zh": {
+      "builder": "AiTaskService instructions: mode task, web research, notePreview, with a request of the user beside the topic (check-answer text and the required checkAnswer field)",
+      "language": "zh-TW",
+      "schema": true
+    },
+    "service.task-check-answer.zh-CN": {
+      "builder": "AiTaskService instructions: mode task, web research, notePreview, with a request of the user beside the topic (check-answer text and the required checkAnswer field)",
+      "language": "zh-CN",
+      "schema": true
+    },
     "service.task-fresh.en": {
       "builder": "AiTaskService instructions: mode task, web research, update mode fresh",
       "language": "en",
@@ -2023,6 +2068,21 @@
     },
     "service.task-quick-count-repair.zh-CN": {
       "builder": "AiTaskService instructions: Quick AI mode research with count repair",
+      "language": "zh-CN",
+      "schema": true
+    },
+    "service.task-quick-pictures.en": {
+      "builder": "AiTaskService instructions: mode task, AI suggested style, quick research whose source pages have pictures (the writer chooses by number)",
+      "language": "en",
+      "schema": true
+    },
+    "service.task-quick-pictures.zh": {
+      "builder": "AiTaskService instructions: mode task, AI suggested style, quick research whose source pages have pictures (the writer chooses by number)",
+      "language": "zh-TW",
+      "schema": true
+    },
+    "service.task-quick-pictures.zh-CN": {
+      "builder": "AiTaskService instructions: mode task, AI suggested style, quick research whose source pages have pictures (the writer chooses by number)",
       "language": "zh-CN",
       "schema": true
     },

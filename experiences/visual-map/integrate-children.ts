@@ -9,7 +9,7 @@ import {
   snapshotRaw
 } from "./research-write";
 import type { RunProgressHandle, RunRepository, TopicRunPorts } from "./topic-run-ports";
-import { changeLog, withoutSettled } from "../../core/conclusion-base";
+import { runLog, withoutSettled } from "../../core/conclusion-base";
 import { isPureAiDetail, SUMMARY_MANUAL, summaryOwner } from "../../core/detail-ai-hash";
 import { dropPlaceholderPictures } from "../../core/placeholder-pictures";
 import { noteIdentity } from "./research-guard";
@@ -164,7 +164,7 @@ export class IntegrateChildren {
           const own = owner === "user";
           // A draft the user edited is theirs: nothing the reply says of its own text holds for it.
           const said = summary === result.summary && draft === result.detail ? result.summaryChanges : undefined;
-          const changes = changeLog(said, noteLanguage, own);
+          const changes = runLog({ ...result, summaryChanges: said }, noteLanguage, own);
           let written: string;
           let issues: AiResult["formatIssues"];
           let record: WritebackRecord | undefined;
@@ -290,7 +290,11 @@ export class IntegrateChildren {
             if (outcome === "discarded") throw changed();
           } else await repo.updateNote(path, patch, { ...writeOptions, rejectAiCard: true });
           const saved = await repo.readNote(path, options.map());
-          await options.onWritten({ before: { ...latest, status: note.status }, after: saved });
+          await options.onWritten({
+            before: { ...latest, status: note.status },
+            after: saved,
+            checkAnswer: result.checkAnswer
+          });
           // A run over several cards says it once, at its end.
           if (owner === "unknown" && !options.batched) options.notify?.(t("ui.summary_unsure_backed_up_0", 1));
           options.queueCharts?.({

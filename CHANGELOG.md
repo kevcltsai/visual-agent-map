@@ -4,7 +4,7 @@
 
 ## [0.40.0] - 2026-12-25
 
-Maps now open as something to read: one page per card, and the topic and two levels below it at a glance. If you have ever merged cards, please read "After you update" at the end.
+Maps now open as something to read: one page per card, and the topic and two levels below it at a glance. If you have ever merged cards, please read "Good to know" below.
 
 ### Read a map like a page
 
@@ -26,7 +26,7 @@ A full research now opens the pages it cites and compares the text with them.
 ### Tidy up big maps
 
 - "Make this branch a map of its own" moves a branch out with its notes and pictures, and leaves a card that leads there.
-- After you move a branch, the AI can rewrite the sentences that no longer fit. This is new, so look over the changes; one undo takes them back.
+- After you move a branch, the AI can rewrite the sentences that no longer fit. One undo takes them back.
 - "Recently removed", beside Undo, puts back a branch you removed, also days later. Removing no longer asks first.
 - Opening a map no longer lays it out again.
 
@@ -43,33 +43,33 @@ A full research now opens the pages it cites and compares the text with them.
 - It writes chapter 1 first and waits for you to look before writing the rest.
 - A finished book opens with a cover, contents and pages to turn, and no longer writes into your research cards.
 
-### After you update
+### Good to know
 
-- **Merged cards.** Since at least 0.34.0, a merged card that kept the name already filled in could overwrite the first card's note when you edited or researched it later. This is fixed. Cards you have not changed since are repaired when VAM starts, after a backup, and a notice names them. If a merged card shows only the first card's text and no notice names it, copy that text elsewhere before you edit the card. Text already overwritten may still be in Obsidian's Settings → File recovery: look for the note with the card's name in the map's "Unassigned" folder.
-- **Many cards now show Low trust.** Your notes have not changed. Low now means the text was never compared with its sources, as with quick research and all older research. High means every number on the card was found on its pages, not that everything is right.
-- **Token counts are higher.** Earlier versions left out part of what Claude uses for web searches. The estimates before a research were too low as well and are higher now, and a book with a limit may pause sooner.
-- **AI conversations are saved by default** in each map's folder, and sync with your vault. Turn it off in the ⚙ below the chat.
+- **Merged cards are safe again.** Merging could lose note text. VAM repairs what it can. If a merged card shows only one card's text, [read this before you edit it](https://github.com/kevcltsai/visual-agent-map/blob/0.40.0/INSTALL.md#after-updating-to-0400).
+- **More cards say Low trust.** Your notes are the same. Low now means "not compared with its sources".
+- **Token counts look higher** because Claude's web searches are now fully counted.
+- **AI conversations are saved** with each map. You can turn this off in the ⚙ below the chat.
 
-### Also changed
+### Removed
 
-- Gone from the map: the "To check" line, the count of open questions, the "Changed" tag, the "AI explore" button (use "AI" on the card) and the ways to explore in the chat's ＋ menu.
-- The AI now picks the sections of a new note. If you had chosen the general style, choose it again in the settings.
-- "Derives from" is now "Leads to", and its arrow points the way you read.
-- "Report a problem or an idea" is new in the ⋯ menu. What you write is public on GitHub; your email address and an error log go only to the author, without your notes or file names.
+- The "AI explore" button. Use "AI" on the card instead.
+- The ways to explore in the chat's ＋ menu. Type what you want instead.
+- The "To check" line, the question count and the "Changed" tag on the map.
 
-### Fixes
+### Fixed
 
-- With Claude, some notes were written twice since 0.38.0, which about doubled the tokens of writing them. Now they are written once.
-- Renaming a map folder and answering "Just once" when Obsidian asks about links could cut text out of notes.
-- Editing a map folder copied outside Obsidian changed the original's notes. Such a copy now opens view only.
-- PNG and SVG exports no longer draw summaries over titles, and big maps are drawn faster.
+- With Claude, some notes are no longer written twice, so they use fewer tokens.
+- Renaming a map folder no longer cuts text out of notes.
+- Editing a copied map folder no longer changes the original.
+- Summaries no longer cover titles in exported pictures.
+- Big maps draw faster.
 
 ### Known limits
 
-- The new AI features were tested with a real AI only a few times. Read results that matter to you, also on cards that show High.
-- A plan in the AI chat that waits for Apply is lost when the plugin updates. Apply or cancel it first.
+- The new AI features have had few real runs. Check results that matter to you, even with High trust.
+- Apply or cancel a waiting AI plan before you update, or it is lost.
 - Undoing a full research can take two undos.
-- Not fully tested on Windows and Linux.
+- Windows and Linux are not fully tested.
 
 ## [0.39.0] - 2026-12-20
 

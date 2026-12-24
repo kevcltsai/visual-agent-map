@@ -85,6 +85,29 @@ VAM contacts us only when you press **Send**, in the survey or in **Report a pro
 - **A problem report** has a public part and a private one. What you wrote is published as an issue on [VAM's GitHub page](https://github.com/kevcltsai/visual-agent-map/issues), with the VAM version and the kind of error; email addresses, links, file names and paths that VAM recognizes in it are taken out first, but it cannot recognize every name. Only we get your email address, if you leave one, and a ZIP file: the latest failures in VAM's own wording with every inserted value removed, the names of the VAM buttons you pressed lately, the latest AI calls (time, action, model, duration, tokens), your VAM settings that are switches or choices, the number of cards in the open maps, and the versions of VAM and Obsidian. For this, VAM keeps its latest failures and button names in `diagnostics.json` in its plugin folder; an error message there can hold a file name, which is taken out before anything is sent.
 - **Never included:** notes, card content, mind map names, file names and paths, AI chats, passwords and keys. We see your email address only if you type it in, and it is not published. The issue does hold every other word you type, so leave out what should not be public.
 
+## After updating to 0.40.0
+
+### A merged card looks wrong
+
+From 0.34.0 to 0.39.0, a merged card that kept the name already filled in stayed tied to the first card's old note. Editing or researching it later wrote over that note.
+
+- **VAM names the card in a notice:** it is repaired, and a copy of the map was saved first in `Note styles/Backups/Notes`.
+- **No notice, and the card shows only the first card's text:** copy that text to another place before you edit the card.
+- **Text was already overwritten:** copy what you wrote since the merge to another place. Then open Obsidian's Settings → File recovery → Snapshots → View, pick the note with the card's name in the map's `Unassigned` folder, and restore the version from the time of the merge. Obsidian keeps versions for 7 days unless you changed that, and only if File recovery was on.
+- **The other cards you merged** are unchanged: ⋯ → "Organize notes and folders" → "Unassigned notes" → "Add to mind map".
+
+### What the trust levels mean now
+
+- **Low:** not compared with web pages, or no record of it. This includes quick research, research from older versions, and text you wrote.
+- **Medium:** compared, but part of it is not confirmed. Those sentences are marked in the note.
+- **High:** compared, and every number on the card was found on its pages. It does not mean everything is right.
+
+You need not redo all your cards. Run a full research again for the ones that matter to you.
+
+### Your general note style
+
+The AI now chooses the sections of a new note. If you had picked the general style before, pick it once more under Note style in the settings.
+
 ## Interrupted Markdown writes
 
 Before VAM changes an existing Markdown file through its repository, it saves and checks a temporary recovery copy in the plugin's `write-recovery/` folder. A successful write removes its own copy; a failure or interrupted write may leave one. A complete `.json` file contains the original vault-relative `path` and the exact previous Markdown in `content`. The `.writing` files may be incomplete. These files may contain private notes; they are not sent to AI or included in a share. They reside in your vault configuration folder and are subject to your own sync and backup settings.
@@ -201,6 +224,29 @@ AI 對話也會送出你選取的標註圖（圖片本身）。研究、展開�
 - **問卷** 送出你的回答、VAM 版本和介面語言。你建了幾張心智圖、用了一陣子之後，VAM 才可能問你，同一台電腦不管用幾個筆記庫，最多兩次、AI 執行時不會跳出，按「不用了」就不再出現。判斷用的資料（卡片數、編輯日期、開啟 VAM 的日子）只存在 VAM 的外掛資料夾，不會送給我們，填到一半關掉的回答也是。為了不讓其他筆記庫再問一次，Obsidian 在這台電腦的本機儲存空間會記下問過幾次、哪一天問的、是否已結束，不含回答和筆記庫名稱。
 - **問題回報** 分成公開和不公開兩部分。你寫的內容會在 [VAM 的 GitHub 頁面](https://github.com/kevcltsai/visual-agent-map/issues) 公開成一則 issue，附上 VAM 版本和錯誤類型；裡面認得出來的 email、網址、檔名和路徑會先拿掉，但不是每個名稱都認得出來。只有我們看得到的，是你留的信箱和一個 ZIP 檔：最近的錯誤（VAM 自己的句子，插入的值全部拿掉）、最近按過的 VAM 按鈕名稱、最近的 AI 呼叫（時間、動作、模型、花多久、token）、開關和選項類的 VAM 設定、開著的心智圖有幾張卡片，以及 VAM 和 Obsidian 的版本。為了這個用途，VAM 會把最近的錯誤和按鈕名稱存在外掛資料夾的 `diagnostics.json`；裡面的錯誤訊息可能含檔名，送出前會拿掉。
 - **一定不包含：** 筆記、卡片內容、心智圖名稱、檔名和路徑、AI 對話、密碼和金鑰。你自己填了信箱，我們才看得到，而且不會公開。你寫的其他文字都會出現在 issue 裡，不想公開的請不要寫。
+
+## 更新到 0.40.0 之後
+
+### 合併過的卡看起來不對
+
+在 0.34.0 到 0.39.0，合併卡片時如果沒有改掉先填好的名稱，合併後的卡會接到第一張卡的舊筆記。之後編輯或研究這張卡，會蓋掉那份筆記。
+
+- **VAM 跳出通知，寫了這張卡的名稱：** 已經修好了。修之前先備份了心智圖，放在 `Note styles/Backups/Notes`。
+- **沒有通知，而且卡上只剩第一張卡的文字：** 先把文字複製到別處，再編輯這張卡。
+- **文字已經被蓋掉：** 先把合併後寫的內容複製到別處，再到 Obsidian 的「設定 → 檔案復原」，在那張心智圖的 `Unassigned` 資料夾找到和卡片同名的筆記，還原合併當時的版本。Obsidian 預設保留 7 天，而且要有開這個功能。
+- **其他被合併的卡**沒有變：⋯ →「整理筆記與資料夾」→「未歸類筆記」→「放回心智圖」。
+
+### 可信度現在代表什麼
+
+- **低：** 沒跟網頁比對過，或沒有紀錄。快速研究、舊版做的研究、你自己寫的都算。
+- **中：** 比對過，但有一部分沒確認。那些句子在筆記裡有標示。
+- **高：** 比對過，而且卡上每個數字都在網頁上找到了。這不代表內容全對。
+
+不用全部重做。重要的卡再跑一次完整研究就好。
+
+### 你選過的通用筆記格式
+
+新筆記的段落現在由 AI 決定。以前選過通用格式的，請在設定的筆記格式再選一次。
 
 ## Markdown 寫入中斷
 

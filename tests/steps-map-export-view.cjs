@@ -635,6 +635,9 @@ test('persona 32: latin words are not cut in the middle when the title wraps', (
   assert.ok(lines.some(l => l.includes('subscription')));
   assert.deepEqual(JSON.parse(JSON.stringify(wrapText('abcdefghij', 35))), ['abcde', 'fghij'], 'a word wider than a line is still cut');
   assert.deepEqual(JSON.parse(JSON.stringify(wrapText('中文標題很長很長', 39))), ['中文標', '題很長', '很長']);
+  assert.deepEqual(JSON.parse(JSON.stringify(wrapText('中文標，題很長', 39))), ['中文', '標，題', '很長'], 'a line never starts with a closing mark');
+  for (let width = 39; width < 120; width += 13) assert.equal(wrapText('超過（兩成。）就難留下利潤，真的「很難」。', width).some(line => /^[，。）」]/.test(line)), false, `width ${width}`);
+  assert.equal(wrapText('，，，，，', 13).join(''), '，，，，，', 'marks alone: nothing is lost');
 });
 
 test('annotated image (P3a): exported as a plain picture, with no title bar, pill, note or anchors', async () => {

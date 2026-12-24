@@ -84,8 +84,18 @@
       "reason": "CSS selector of the fields the reader may be typing in; not a prompt."
     },
     {
-      "file": "experiences/visual-map/levels/level-view.ts",
-      "text": ".vam-level-layer, .vam-level-switch, .vam-plain-tabs",
+      "file": "experiences/visual-map/levels/level-cards.ts",
+      "text": ":scope > .vam-card-error",
+      "reason": "CSS selector that finds a card's status mark on the map, never sent to an AI"
+    },
+    {
+      "file": "experiences/visual-map/levels/level-cards.ts",
+      "text": ".vam-node-header > :is(.vam-status-running",
+      "reason": "CSS selector that finds a card's status mark on the map, never sent to an AI"
+    },
+    {
+      "file": "experiences/visual-map/levels/level-originals.ts",
+      "text": ".vam-level-layer, .vam-level-switch, .vam-plain-tabs, .vam-edges, .vam-tree-zones, .vam-plan-ghosts",
       "reason": "CSS selector for the controls that lie over the map, not natural language"
     },
     {

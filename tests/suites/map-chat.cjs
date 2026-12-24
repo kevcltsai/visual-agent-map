@@ -416,7 +416,7 @@ test('AI-03 keyboard: arrows/Home/End move over the reachable controls and wrap,
   plusBtn(f).click(); assert.equal(setMenu(f).hidden, true, 'one popover at a time'); assert.equal(plusMenu(f).hidden, false);
   f.panel.dispose(); assert.equal((f.page.doc.listeners.pointerdown ?? []).length, 0);
 });
-// ---- "Complete my prompt" beside Send (owner 2026-12-03); the research switches in ⚙ are tested in steps-map-chat-run-settings.cjs ----
+// ---- "Complete it" beside Send (owner 2026-12-03); the research switches in ⚙ are tested in steps-map-chat-run-settings.cjs ----
 const improveHost = () => {
   const asks = [];
   const improvePrompt = (draft, signal) => new Promise((resolve, reject) => { const call = { draft, signal, resolve, reject }; asks.push(call); signal.addEventListener('abort', () => { call.aborted = true; }); });
@@ -429,16 +429,17 @@ const improveHost = () => {
 test('improve key: shown only with text in the field and no turn working; it leaves room in the foot', () => {
   const f = improveHost(); assert.equal(f.keyEl().hidden, true, 'empty field: no key'); assert.equal(f.panel.el.hasClass('has-improve'), false);
   f.type('   '); assert.equal(f.keyEl().hidden, true, 'blank text: no key');
-  f.type('coffee'); assert.equal(f.keyEl().hidden, false); assert.equal(f.keyEl().text, '✨ Complete my prompt'); assert.equal(f.panel.el.hasClass('has-improve'), true);
+  f.type('coffee'); assert.equal(f.keyEl().hidden, false); assert.equal(f.keyEl().text, '✨ Complete it'); assert.equal(f.panel.el.hasClass('has-improve'), true);
   f.panel.begin('q', undefined, true); assert.equal(f.keyEl().hidden, true, 'a turn working: no key');
   const none = panelFixture(); none.panel.setOpen(true); none.panel.inputEl.value = 'x'; none.panel.inputEl.fire('input'); assert.equal(none.panel.improveEl.hidden, true, 'a host without improvePrompt has no key');
-  assert.match(cssRule('.vam-map-chat.has-improve .vam-map-chat-composer .vam-map-chat-foot'), /max-width: calc\(50% - 34px\);/);
+  assert.match(cssRule('.vam-map-chat.has-improve .vam-map-chat-composer .vam-map-chat-foot'), /max-width: calc\(100% - 171px\);/);
+  assert.doesNotMatch(cssRule('.vam-map-chat-composer button.vam-map-chat-improve'), /max-width|overflow: hidden/, 'its words are never cut: the foot gives way');
 });
 test('improve key: a press asks once with the trimmed draft and shows busy; a second press or Escape cancels and nothing shows when the answer comes late', async () => {
   const f = improveHost(); f.type('  coffee  ');
   f.keyEl().click(); assert.equal(f.asks.length, 1); assert.equal(f.asks[0].draft, 'coffee');
   assert.equal(f.keyEl().text, '✨ Writing…'); assert.equal(f.keyEl().attrs['aria-busy'], 'true'); assert.equal(f.keyEl().attrs.title, 'Click or press Esc to cancel'); assert.ok(hasClass(f.keyEl(), 'is-busy'));
-  f.keyEl().click(); assert.equal(f.asks[0].aborted, true, 'a second press aborts'); assert.equal(f.keyEl().text, '✨ Complete my prompt');
+  f.keyEl().click(); assert.equal(f.asks[0].aborted, true, 'a second press aborts'); assert.equal(f.keyEl().text, '✨ Complete it');
   f.asks[0].resolve({ prompt: 'late', added: '' }); await f.settle(); assert.equal(f.box().hidden, true, 'a cancelled answer says nothing');
   f.keyEl().click(); assert.equal(f.asks.length, 2);
   assert.equal(key(f.panel.inputEl, { key: 'Escape' }), true, 'Escape in the field is taken'); assert.equal(f.asks[1].aborted, true); assert.equal(f.panel.isOpen, true, 'the window stays open');
@@ -449,7 +450,7 @@ test('improve key: a press asks once with the trimmed draft and shows busy; a se
 test('improve box: "Use this" replaces the field and focuses it without sending; "Keep mine" closes it; typing closes it; an error is one line without "Use this"', async () => {
   const f = improveHost(); f.type('coffee'); f.keyEl().click();
   f.asks[0].resolve({ prompt: 'Break coffee into origins, roasts and brewing, three levels, cite sources', added: 'directions, depth' }); await f.settle();
-  assert.equal(f.box().hidden, false); assert.equal(f.keyEl().text, '✨ Complete my prompt', 'the key is idle again');
+  assert.equal(f.box().hidden, false); assert.equal(f.keyEl().text, '✨ Complete it', 'the key is idle again');
   assert.match(visibleText(f.box()), /Suggested wording/); assert.match(visibleText(f.box()), /Break coffee into origins/); assert.match(visibleText(f.box()), /Added: directions, depth/);
   const [use, keep] = findAll(f.box(), i => i.tag === 'button'); assert.equal(use.text, 'Use this'); assert.equal(keep.text, 'Keep mine');
   use.click(); assert.equal(f.panel.inputEl.value, 'Break coffee into origins, roasts and brewing, three levels, cite sources'); assert.equal(f.page.doc.activeElement, f.panel.inputEl);
@@ -468,7 +469,7 @@ test('improve box: "Use this" replaces the field and focuses it without sending;
 test('improve: a declined usage notice (null answer) closes the box quietly, with no error line', async () => {
   const f = improveHost(); f.type('coffee'); f.keyEl().click();
   f.asks[0].resolve(null); await f.settle();
-  assert.equal(f.box().hidden, true); assert.ok(!find(f.box(), i => hasClass(i, 'vam-map-chat-improve-error'))); assert.equal(f.keyEl().text, '✨ Complete my prompt');
+  assert.equal(f.box().hidden, true); assert.ok(!find(f.box(), i => hasClass(i, 'vam-map-chat-improve-error'))); assert.equal(f.keyEl().text, '✨ Complete it');
 });
 test('AI-03 flow: the whole-flow block is in the popover, reachable by keyboard while auto-apply is on, and is not shown with the switch off', () => {
   const f = autoHost(); setBtn(f).click(); findAll(setMenu(f), i => i.tag === 'button' && i.text === 'On')[0].click();

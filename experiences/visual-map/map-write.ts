@@ -16,6 +16,7 @@ import { History, type FollowingMove } from "../../map-history";
 import { type Note, type NotePatch, type Repository, isPlaceholder } from "../../repository";
 import { justDoneOf } from "./just-done";
 import { MapConflictModal } from "./modals";
+import { readOrder } from "./note-loading";
 
 /** Puts the cards and canvas items that still stand where `from` has them to where `to` has them. */
 function movePlaces(map: MapDocument, from: MapDocument, to: MapDocument): void {
@@ -159,10 +160,11 @@ export class MapWrite {
     if (!alive()) return { failedPaths: [] };
     const nodes = map?.nodes ?? [];
     const read = new Array<Note | undefined>(nodes.length);
+    const order = readOrder(nodes);
     let next = 0;
     const worker = async () => {
       while (next < nodes.length && alive()) {
-        const index = next++;
+        const index = order[next++];
         if (only && !only.has(nodes[index].path)) {
           read[index] = this.notes.get(nodes[index].id);
           if (read[index]) continue;

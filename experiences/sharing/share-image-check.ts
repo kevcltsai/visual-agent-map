@@ -138,7 +138,7 @@ export function pictureRefs(markdown: string, indexes: ReadonlySet<number>): str
     .filter(figure => indexes.has(figure.index))
     .flatMap(figure => {
       const match = IMAGE_LINE.exec(lines[figure.from]);
-      const ref = match?.[2]?.replace(/\s+"[^"]*"$/, "").replace(/^<(.*)>$/, "$1") ?? match?.[3]?.split("|")[0];
+      const ref = match?.[2]?.replace(/\s+"[^"]*"$/, "").replace(/^<(.*)>$/, "$1") ?? match?.[3]?.split(/[|#]/)[0];
       if (!ref) return [];
       try {
         return [decodeURIComponent(ref.trim())];

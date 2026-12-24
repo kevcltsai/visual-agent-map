@@ -35,11 +35,15 @@ export const hasPicture = (preview: string): boolean => /!\[/.test(preview);
 
 /** The picture the preview of the card at `path` shows, with its credit and the page it comes from; null without one or when the file is gone. */
 export function previewCoverOf(app: App, path: string): { file: TFile; credit: string; source?: string } | null {
-  const note = app.vault.getAbstractFileByPath(path);
-  const cover = note instanceof TFile ? readCardCover(app.metadataCache.getFileCache(note)?.frontmatter) : undefined;
-  const name = typeof cover?.link === "string" ? /^!?\[\[([^\]|#]+)/.exec(cover.link.trim())?.[1] : undefined;
-  const file = name ? app.metadataCache.getFirstLinkpathDest(name, path) : null;
-  return cover && file ? { file, credit: cover.credit, ...(cover.source ? { source: cover.source } : {}) } : null;
+  try {
+    const note = app.vault.getAbstractFileByPath(path);
+    const cover = note instanceof TFile ? readCardCover(app.metadataCache.getFileCache(note)?.frontmatter) : undefined;
+    const name = typeof cover?.link === "string" ? /^!?\[\[([^\]|#]+)/.exec(cover.link.trim())?.[1] : undefined;
+    const file = name ? app.metadataCache.getFirstLinkpathDest(name, path) : null;
+    return cover && file ? { file, credit: cover.credit, ...(cover.source ? { source: cover.source } : {}) } : null;
+  } catch {
+    return null; // a note Obsidian cannot read has no picture, as for a cover (card-cover-layer.ts)
+  }
 }
 
 /** The preview beside a card on hover or focus, and the text a card and its preview show for research not yet saved. */

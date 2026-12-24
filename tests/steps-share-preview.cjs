@@ -68,17 +68,17 @@ test('the map and the export take the picture of a preview from the same place',
   assert.equal(previewCoverOf(app({}), file.path), null);
 });
 
-const exportOf = async ({ detail, preview = 'text', cover, drop, book = false, deep = 'S' }) => {
+const exportOf = async ({ detail, preview = 'text', cover, cardCover, drop, dropLater, embedded, book = false, deep = 'S' }) => {
   class FileSystemAdapter { getBasePath() { return '/Users/me/Vault'; } }
   const { ShareExporter } = load('experiences/sharing/share-exporter.ts', { obsidian: { ...obsidian, FileSystemAdapter, Component: class { load() {} unload() {} addChild() {} removeChild() {} } } });
   const clean = load('experiences/sharing/share-clean.ts');
-  const files = ['Pics/p.png', 'Pics/q.png'];
+  const files = ['Pics/p.png', 'Pics/q.png', ...(embedded ? ['Notes/e.md'] : [])];
   const app = {
-    vault: { adapter: new FileSystemAdapter(), getName: () => 'V', getFileByPath: path => (files.includes(path) ? { path } : null), readBinary: async file => new TextEncoder().encode(file.path).buffer },
-    metadataCache: { getFirstLinkpathDest: ref => { const hit = files.find(path => path === ref || path.split('/').pop() === ref); return hit ? { path: hit } : null; } }
+    vault: { adapter: new FileSystemAdapter(), getName: () => 'V', cachedRead: async () => embedded, getFileByPath: path => (files.includes(path) ? { path } : null), readBinary: async file => new TextEncoder().encode(file.path).buffer },
+    metadataCache: { getFirstLinkpathDest: ref => { const hit = files.find(path => path === ref || path.split('/').pop() === ref); return hit ? { path: hit, extension: hit.split('.').pop(), basename: 'e' } : null; } }
   };
   const one = { ...map, outputLanguage: 'en', nodes: map.nodes.map(node => ({ ...node })) };
-  const exporter = new ShareExporter(app, { map: one, notes: new Map([['a', { title: 'A', summary: deep, status: 'completed', model: '', detail, preview, ...(book ? { bookRole: 'chapter' } : {}) }]]), previewCovers: new Map(cover ? [['a', cover]] : []), mapPath: 'Maps/Map.md' }, { vamVersion: '1', language: 'en' });
+  const exporter = new ShareExporter(app, { map: one, notes: new Map([['a', { title: 'A', summary: deep, status: 'completed', model: '', detail, preview, ...(book ? { bookRole: 'chapter' } : {}) }]]), covers: new Map(cardCover ? [['a', cardCover]] : []), previewCovers: new Map(cover ? [['a', cover]] : []), mapPath: 'Maps/Map.md' }, { vamVersion: '1', language: 'en' });
   exporter.renderOne = async markdown => {
     const cleaned = clean.cleanShareMarkdown(markdown, { titleOf: () => undefined, assets: exporter.registry });
     const out = cleaned.markdown.split('\n\n').map(part => `<p>${part.replace(/!\[[^\]]*\]\((vam-asset:[^)]+)\)/g, '<img src="$1">')}</p>`).join('');
@@ -86,10 +86,17 @@ const exportOf = async ({ detail, preview = 'text', cover, drop, book = false, d
   };
   if (drop) exporter.dropFigures(new Map([['a', new Set(drop)]]));
   const ticket = { generation: 0, signal: new AbortController().signal, isCurrent: () => true };
-  await exporter.ensureRendered(ticket, () => {});
-  await exporter.ensureImages(ticket, () => {});
-  for (const name of [...exporter.images.keys()]) exporter.images.set(name, `data:image/webp;base64,${exporter.resolveImageFile(name).path}`);
-  return exporter.assemble({ includeDetail: true, includeImages: true }).payload;
+  const build = async () => {
+    await exporter.ensureRendered(ticket, () => {});
+    await exporter.ensureImages(ticket, () => {});
+    for (const name of [...exporter.images.keys()]) exporter.images.set(name, `data:image/webp;base64,${exporter.resolveImageFile(name).path}`);
+    return exporter.assemble({ includeDetail: true, includeImages: true }).payload;
+  };
+  const first = await build();
+  if (!dropLater) return first;
+  assert.ok(JSON.stringify(plain(first.assets)).includes('Pics/p.png'), 'it is there before');
+  exporter.dropFigures(new Map([['a', new Set(dropLater)]]));
+  return build();
 };
 
 test('the picture of a preview stays out with the one its owner left out of the note, however it is written there', async () => {
@@ -118,4 +125,14 @@ test('a picture the note shows is in the preview too, also when the two write it
 test('the summary of a deep card is rendered like the rest of the preview', async () => {
   const payload = await exportOf({ detail: 'x', deep: 'One.\n\n- *first*\n- second' });
   assert.match(payload.nodes[0].previewHtml, /^<div class="vam-hover-summary"><p>One\.<\/p>.*first.*<\/div><p>text<\/p>$/s);
+});
+
+test('a picture left out after the file was made once leaves no bytes, as a cover, in a preview or in an embedded note', async () => {
+  const cover = { path: 'Pics/p.png', credit: 'Ann', source: 'https://commons.wikimedia.org/wiki/File:P.png' };
+  const detail = 'x\n\n![[p.png#center]]\n來源：x.example';
+  for (const input of [{ detail }, { detail, cover }, { detail, cardCover: 'Pics/p.png' }, { detail: 'x\n\n![[Notes/e.md]]', embedded: 'y\n\n![[p.png]]\n來源：x.example', cover }]) {
+    const payload = await exportOf({ ...input, dropLater: [0] });
+    assert.ok(!JSON.stringify(plain(payload)).includes('Pics/p.png'), JSON.stringify(input));
+    assert.ok(!('cover' in payload.nodes[0]) && !('previewCover' in payload.nodes[0]));
+  }
 });

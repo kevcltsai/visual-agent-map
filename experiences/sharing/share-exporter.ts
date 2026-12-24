@@ -8,7 +8,7 @@ import {
   type App,
   type TFile
 } from "obsidian";
-import type { MapDocument } from "../../map-model";
+import type { MapDocument, MapNode } from "../../map-model";
 import type { PictureFetch } from "../../core/steps/book-pipeline/image-fit-check";
 import type { Note } from "../../repository";
 import { translate } from "../../i18n";
@@ -19,7 +19,15 @@ import { encodeShareImage } from "./share-picture";
 import { onlyPicturesOf, previewCovers, PREVIEW_COVER_EDGE, previewMarkdown, type PreviewCover } from "./share-preview";
 import { applyNodeLinks } from "./share-node-links";
 import { replaceMediaWithLinks } from "./share-media";
-import { mathFromLatex, MATHML_NS, MATH_NOTE_CLASS, MATH_SOURCE_CLASS } from "./share-math";
+import {
+  type Formula,
+  collectFormulas,
+  FORMULA_SLOT,
+  mathFromLatex,
+  MATHML_NS,
+  MATH_NOTE_CLASS,
+  MATH_SOURCE_CLASS
+} from "./share-math";
 import {
   assertCurrent,
   StaleBuildError,
@@ -288,33 +296,6 @@ const IMAGE_MIME: Record<string, string> = {
   bmp: "image/bmp",
   avif: "image/avif"
 };
-const FORMULA_SLOT = "vam-math-slot";
-interface Formula {
-  latex: string;
-  display: boolean;
-}
-
-/**
- * Takes every rendered formula (`.math`) out of the note and leaves a slot; returns the LaTeX and display mode of each.
- * A formula whose LaTeX cannot be read keeps an empty source, which the fill step shows as the note's fallback line.
- */
-function collectFormulas(host: HTMLElement): Formula[] {
-  const formulas: Formula[] = [];
-  for (const unit of Array.from(host.querySelectorAll<HTMLElement>(".math"))) {
-    if (!unit.isConnected || unit.parentElement?.closest(".math")) continue;
-    const latex =
-      unit.querySelector("mjx-math[data-latex]")?.getAttribute("data-latex") ??
-      unit.getAttribute("data-latex") ??
-      unit.querySelector("annotation")?.textContent ??
-      "";
-    const slot = createSpan();
-    slot.className = FORMULA_SLOT;
-    formulas.push({ latex, display: unit.classList.contains("math-block") });
-    unit.replaceWith(slot);
-  }
-  return formulas;
-}
-
 const MERMAID_UNIT = ".mermaid-wrapper, .mermaid";
 
 /** Pictures converted at the same time; more would hold that many decoded pictures in memory. */
@@ -459,6 +440,8 @@ export class ShareExporter {
   private readonly rendered = new Map<string, RenderedNote>();
   /** name -> data URL, or null when the file could not be read or decoded. */
   private readonly images = new Map<string, string | null>();
+  /** The names of `images` that the file shows now; null before the pictures were read. */
+  private shownImages: ReadonlySet<string> | null = null;
   /** A web picture's `src` value (as the note HTML writes it) -> its asset name and data URL; null when it stays a web link. */
   private readonly webImages = new Map<string, { name: string; data: string } | null>();
   /** Bytes of the web pictures downloaded so far (WEB_IMAGES_MAX_TOTAL_BYTES). */
@@ -590,6 +573,16 @@ export class ShareExporter {
       for (const figure of figuresOf(raw)) if (figure.problem === "unknown") drop.add(figure.index);
     return drop;
   }
+  /** The vault files of the pictures left out of a card's note and of the notes embedded in it. */
+  private leftOutFiles(node: MapNode): string[] {
+    const raw = shareNoteMarkdown(this.source.notes.get(node.id));
+    return [...this.filesOf(raw, this.leftOut(node.id, raw), node.path), ...(this.embeddedLeftOut.get(node.id) ?? [])];
+  }
+  /** The card's cover; none when it is a picture left out of its note (a card without a cover of its own shows its first picture). */
+  private coverOf(node: MapNode): string | undefined {
+    const cover = this.source.covers?.get(node.id);
+    return cover && !this.leftOutFiles(node).includes(cover) ? cover : undefined;
+  }
   private filesOf(text: string, indexes: ReadonlySet<number>, fromPath: string): string[] {
     return pictureRefs(text, indexes).flatMap(ref => this.locateFile(ref, fromPath)?.path ?? []);
   }
@@ -603,7 +596,8 @@ export class ShareExporter {
     const book = isIllustratedBook(this.source);
     const kept = withoutFigures(raw, this.leftOut(id, raw));
     const detail = book ? cleanBookForReader(kept) : kept;
-    const cover = this.source.covers?.get(id);
+    const node = this.source.map.nodes.find(item => item.id === id);
+    const cover = node && this.coverOf(node);
     if (!cover) return detail;
     const base = cover.split("/").pop() ?? cover;
     if (detail.includes(cover) || detail.includes(base)) return detail;
@@ -1068,7 +1062,7 @@ export class ShareExporter {
       if (file && !nameOfFile.has(file)) nameOfFile.set(file, name);
     }
     for (const node of this.source.map.nodes) {
-      const cover = this.source.covers?.get(node.id);
+      const cover = this.coverOf(node);
       if (cover) this.coverNames.set(node.id, this.assetNameFor(cover, node.path, nameOfFile));
     }
     for (const item of this.source.map.canvasItems ?? []) {
@@ -1084,11 +1078,7 @@ export class ShareExporter {
     const large = new Set(nameOfFile.values());
     const nodes = this.source.map.nodes;
     // A picture left out of a note is not brought back by a preview, whatever card it stands on.
-    const out = new Set([...this.embeddedLeftOut.values()].flat());
-    for (const node of nodes) {
-      const raw = shareNoteMarkdown(this.source.notes.get(node.id));
-      for (const path of this.filesOf(raw, this.leftOut(node.id, raw), node.path)) out.add(path);
-    }
+    const out = new Set(nodes.flatMap(node => this.leftOutFiles(node)));
     const needsSource = isIllustratedBook(this.source) && !this.config.ownReading;
     for (const node of nodes) {
       const cover = this.source.previewCovers?.get(node.id);
@@ -1110,6 +1100,7 @@ export class ShareExporter {
         ...this.previewNames.values()
       ])
     ];
+    this.shownImages = new Set(names);
     const todo = names.filter(name => !this.images.has(name));
     const web = this.config.fetchWebImage
       ? [...new Set([...this.rendered.values()].flatMap(note => webImageSources(note.html)))]
@@ -1292,7 +1283,9 @@ export class ShareExporter {
   } {
     const language = this.config.language;
     const omitted = translate(language, "share.viewer_image_omitted");
-    const failed = new Set([...this.images].filter(([, data]) => data === null).map(([name]) => name));
+    // A picture read for an earlier version of the file and left out since stays behind.
+    const images = [...this.images].filter(([name]) => !this.shownImages || this.shownImages.has(name));
+    const failed = new Set(images.filter(([, data]) => data === null).map(([name]) => name));
     const notesById: Record<string, ShareNoteInput> = {};
     let notesWithContent = 0;
     const webNames = this.webAssetNames(options.includeImages);
@@ -1324,7 +1317,7 @@ export class ShareExporter {
     }
     const assets: Record<string, string> = {};
     if (options.includeDetail && options.includeImages)
-      for (const [name, data] of this.images) if (data) assets[name] = data;
+      for (const [name, data] of images) if (data) assets[name] = data;
     // A downloaded web picture travels only when a note of this file shows it.
     if (options.includeDetail && options.includeImages) {
       const shown = new Set(Object.values(notesById).flatMap(note => (note.detailHtml ? [note.detailHtml] : [])));

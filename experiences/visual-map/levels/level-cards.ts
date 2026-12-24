@@ -25,7 +25,7 @@ export class LevelCards {
   private seen: { cards: Map<string, LevelCard>; nodes: Map<string, MapNode> } | null = null;
   /** `treeOf`: the tree a card stands in. `flows`: the look read from top to bottom. */
   constructor(
-    private readonly host: Pick<LevelViewHost, "session" | "plain" | "mapCanvas" | "suggested">,
+    private readonly host: Pick<LevelViewHost, "session" | "plain" | "mapCanvas" | "suggested" | "refs">,
     private readonly treeOf: (id: string) => LevelTree,
     private readonly flows: () => boolean,
     private readonly planned = new PlannedCards()
@@ -68,6 +68,8 @@ export class LevelCards {
     const below = tree.kids(id).map(kid => ({ id: kid, title: this.titleOf(kid) }));
     const planned = this.planned.cardOf(id, below);
     if (planned) return planned;
+    const linked = this.host.refs().linked.cardOf(id);
+    if (linked) return linked;
     const text = this.textOf(id);
     if (text !== undefined) {
       const [, ...rest] = text.split("\n");
@@ -140,7 +142,9 @@ export class LevelCards {
   titleOf(id: string): string {
     const node = this.seen ? this.seen.nodes.get(id) : this.map?.nodes.find(item => item.id === id);
     if (node) return this.host.session().notes.get(id)?.title ?? node.path.split("/").pop()!.replace(/\.md$/, "");
-    return this.planned.titleOf(id) ?? this.textOf(id)?.split("\n")[0].trim() ?? "";
+    return (
+      this.planned.titleOf(id) ?? this.host.refs().linked.titleOf(id) ?? this.textOf(id)?.split("\n")[0].trim() ?? ""
+    );
   }
   private textOf(id: string): string | undefined {
     const item = this.map?.canvasItems?.find(each => each.id === id);

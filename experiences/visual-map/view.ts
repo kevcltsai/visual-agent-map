@@ -37,7 +37,7 @@ import { ImageMenu } from "./image-menu";
 import { TextMenu } from "./text-menu";
 import { outputLanguageForMap } from "../../core/content-language";
 import { findAnnotatedImage } from "./canvas-items";
-import { readKnowledgeRefs, rawKnowledgeRefs } from "./knowledge-refs";
+import { readKnowledgeRefs } from "./knowledge-refs";
 import { MapExport } from "./map-export-control";
 import { focusIsLost } from "./map-focus";
 import { MapSearchControl } from "./map-search-control";
@@ -1294,6 +1294,7 @@ export class VisualAgentMapView extends ItemView {
       reading: on => this.layoutControls.legend.setReading(on),
       ...readingPort(this, this.mapCanvas, this.selection, this.selectionState, this.plugin),
       relatedJumps: () => this.relatedJumps,
+      refs: () => this.knowledgeRefLayer,
       suggested: () => this.suggested,
       cardToolbar: () => this.cardToolbar,
       cardMenu: () => this.cardMenu,
@@ -1333,6 +1334,7 @@ export class VisualAgentMapView extends ItemView {
       mapCanvas: () => this.mapCanvas,
       contentEl: () => this.contentEl,
       render: () => this.render(),
+      home: () => this.knowledgeRefLayer.home,
       openCard: card => this.locateCrossMapCard(card)
     }));
   }
@@ -1766,7 +1768,8 @@ export class VisualAgentMapView extends ItemView {
       mapCamera: () => this.mapCamera,
       mapCanvas: () => this.mapCanvas,
       keyboardNav: () => this.keyboardNav,
-      whenEditing: (action, ids) => this.whenEditing(action, ids)
+      whenEditing: (action, ids) => this.whenEditing(action, ids),
+      readingId: () => this.levels.readingId
     }));
   }
   private presentationSessionState?: PresentationSession;
@@ -2103,7 +2106,15 @@ export class VisualAgentMapView extends ItemView {
       enqueue: work => this.mapQueue.enqueue(work),
       drawEdges: () => this.edgeLayer.drawEdges(),
       canvasNodes: () => this.keyboardNav.canvasNodes(),
-      clipboardReadOnly: () => this.clipboardReadOnly()
+      clipboardReadOnly: () => this.clipboardReadOnly(),
+      branches: () => ({
+        crossMapPaste: () => this.crossMapPaste,
+        noteRecord: () => this.noteRecord,
+        selection: () => this.selection,
+        levels: () => this.levels,
+        relatedJumps: () => this.relatedJumps,
+        newMenu: () => this.uiParts.newMenu()
+      })
     }));
   }
   private canvasItemEditsState?: CanvasItemEdits;
@@ -2400,7 +2411,7 @@ export class VisualAgentMapView extends ItemView {
   private onCanvasContextMenu(event: MouseEvent): void {
     const hit = event.target as Element | null;
     const refEl = hit?.closest?.<HTMLElement>(".vam-knowledge-ref");
-    if (refEl) return this.knowledgeRefLayer.openRefMenu(event, refEl.dataset.refId, () => this.uiParts.newMenu());
+    if (refEl) return this.knowledgeRefLayer.openRefMenu(event, refEl.dataset.refId);
     const card = hit?.closest?.<HTMLElement>(".vam-node");
     // While the notes load one card's list still opens, its rows that write greyed with the reason (decision #35, P1.1).
     const loadingCard = this.cardMenu.cardMenuWhileLoading();
@@ -2571,14 +2582,11 @@ export class VisualAgentMapView extends ItemView {
     const refsEditable = (): boolean =>
       this.knowledgeRefLayer.canEditKnowledgeRefs() && !(node && this.runAvailability.isMerging(node.id));
     this.cardActionHost ??= {
-      addTopic: () => this.mapQueue.enqueue(() => this.topicCreate.addNode(null)),
-      addChild: card => this.mapQueue.enqueue(() => this.topicCreate.addNode(card)),
+      addTopic: () => void this.topicCreate.ask(null),
+      addChild: card => void this.topicCreate.ask(card),
       addTopicFromEdge: card => this.topicCreate.addTopicFromEdge(card),
-      addSibling: card =>
-        this.mapQueue.enqueue(() =>
-          this.topicCreate.addNode(this.map?.nodes.find(item => item.id === card.parentId) ?? null)
-        ),
-      ...this.treeProof.levels.cardActions,
+      addSibling: card => void this.topicCreate.ask(this.map?.nodes.find(item => item.id === card.parentId) ?? null),
+      ...this.treeProof.cardActions,
       research: () => askAiAboutSelectedCard(this.chat, this.plugin),
       openAiMenu: (card, opener) => this.topicChatWindows.cardAi.openMenu(card, opener),
       openStyle: (card, opener) => this.cardStyle.openStyleFor(card, opener),
@@ -2598,8 +2606,7 @@ export class VisualAgentMapView extends ItemView {
       remove: card => this.topicRemoval.removeByKey(card),
       enterBranchFocus: card => void this.branchFocusView.enterBranchFocus(card.id),
       exitBranchFocus: () => void this.branchFocusView.exitBranchFocus(),
-      copyKnowledgeRef: card => this.knowledgeRefLayer.copyAsKnowledgeRef(card),
-      pasteKnowledgeRef: card => this.knowledgeRefLayer.pasteKnowledgeRef(card.id),
+      ...this.knowledgeRefLayer.cardActions,
       impactAnalysis: card => void this.chatMapLinks.showCardImpact(card.id),
       zoomFit: () => this.mapCamera.fit(),
       zoomReset: () => void (this.map && this.mapCamera.zoomBy(1 / this.map.viewport.zoom)),
@@ -2638,6 +2645,7 @@ export class VisualAgentMapView extends ItemView {
         },
         copied: !!sessionFor(this.plugin).getReference()
       },
+      splitOffered: () => !!node && this.knowledgeRefLayer.split.offered(node),
       analysisRole: id => analysisRoles(this.map?.nodes ?? []).get(id) ?? null,
       note: id => this.notes.get(id),
       isMerging: id => this.runAvailability.isMerging(id),
@@ -2804,10 +2812,8 @@ export class VisualAgentMapView extends ItemView {
     this.mapSourcesControl?.detach();
     // A name being typed survives the repaint as its draft; one whose card is gone is dropped.
     this.cardTextEdit.suspendInlineName?.();
-    if (
-      this.cardTextEdit.inlineName?.target === "card" &&
-      !this.map?.nodes.some(node => node.id === this.cardTextEdit.inlineName?.id)
-    )
+    const naming = this.cardTextEdit.inlineName;
+    if (naming?.target === "card" && (naming.left?.() || !this.map?.nodes.some(node => node.id === naming.id)))
       this.cardTextEdit.inlineName = null;
     if (this.cardTextEdit.inlineName?.target === "map" && !this.map) this.cardTextEdit.inlineName = null;
     this.cardTextEdit.inlineNameInput = null;
@@ -2861,7 +2867,7 @@ export class VisualAgentMapView extends ItemView {
       });
     }
     this.headerBar.renderNewMapButton(toolbar);
-    if (this.map && this.map.nodes.length && !this.noteLoading.notesLoading() && !this.bookBar.showsBookBar())
+    if (this.map && this.map.nodes.length && !this.noteLoading.notesLoading())
       this.researchPaint.renderResearchProgress(toolbar, this.treeProof.levels.plainProgress());
     const headerActions = toolbar.createDiv("vam-toolbar-actions");
     if (this.map) this.headerBar.renderHeaderActions(headerActions);
@@ -3618,7 +3624,7 @@ export class VisualAgentMapView extends ItemView {
       notesLoading: () => this.noteLoading.notesLoading(),
       whenEditing: (action, ids) => this.whenEditing(action, ids),
       contentEl: () => this.contentEl,
-      uiParts: () => this.uiParts
+      owner: () => this
     }));
   }
   private treeProofMenuState?: TreeProofMenu;
@@ -3918,7 +3924,7 @@ export class VisualAgentMapView extends ItemView {
   }
   private bookBarInstance?: BookBar;
   /** The map's picture-book bar and what it keeps in memory (book-bar.ts). */
-  private get bookBar(): BookBar {
+  get bookBar(): BookBar {
     return (this.bookBarInstance ??= new BookBar({
       session: () => this.session,
       plugin: () => this.plugin,
@@ -4288,23 +4294,13 @@ export class VisualAgentMapView extends ItemView {
       send: (...args) => this.chatControl.sendMapChat(...args)
     };
   }
-  // ---- conversation records (the settings switch "save map AI conversations") -----------------------------------------
-  /** The relation text of a reference end: "<card title> · ↗ Reference from “<map>”", or the unavailable text. Resolved data only. */
-  private knowledgeRefLabel(id: string): string | null {
-    // Any stored entry counts, shown or not (a hidden or malformed one still never reaches the user as its id).
-    if (!this.map || !rawKnowledgeRefs(this.map).some(raw => (raw as { id?: unknown } | null)?.id === id)) return null;
-    const found = this.knowledgeRefLayer.refResolved.get(id);
-    return found?.ok
-      ? `${found.title} · ${t("ui.knowledge_ref_from_0", found.mapTitle)}`
-      : t("ui.knowledge_ref_unavailable");
-  }
   /** What the relation editor reads from this view (all lazily: a test may replace a member after the view is built). */
   private relationEditorPorts(): RelationEditorPorts {
     return {
       app: () => this.app,
       map: () => this.map,
       notes: () => this.notes,
-      refLabel: id => this.knowledgeRefLabel(id),
+      refLabel: id => this.knowledgeRefLayer.label(id),
       selection: () => this.selection,
       relationsEnabled: () => this.cardContext.relationsEnabled(),
       anchorEditable: () => this.relationLines.anchorRelationsEditable(),
@@ -4669,7 +4665,7 @@ export class VisualAgentMapView extends ItemView {
       relationEditor: () => this.relationEditor,
       cardContext: () => this.cardContext,
       shownChanges: () => this.edgeLayer.shownChanges(),
-      knowledgeRefLabel: id => this.knowledgeRefLabel(id),
+      knowledgeRefLabel: id => this.knowledgeRefLayer.label(id),
       relationMarkerId: () => this.edgeLayer.relationMarkerId
     }));
   }
@@ -4854,11 +4850,10 @@ export class VisualAgentMapView extends ItemView {
       noteLoading: () => this.noteLoading,
       selection: () => this.selection,
       runAvailability: () => this.runAvailability,
-      mapQueue: () => this.mapQueue,
       canvasItemEdits: () => this.canvasItemEdits,
       textNodes: () => this.textNodes,
       presentation: () => this.presentationSession.presentation,
-      addNode: (...args) => this.topicCreate.addNode(...args),
+      askTopic: (...args) => this.topicCreate.ask(...args),
       cardActionContext: target => this.cardActionContext(target),
       whenEditing: (action, ids) => this.whenEditing(action, ids)
     }));
@@ -5204,6 +5199,7 @@ export class VisualAgentMapView extends ItemView {
       mapChange: (...args) => this.mapWrite.mapChange(...args),
       arrangeAll: (...args) => this.mapLayout.arrangeAll(...args),
       cardHeightOf: () => this.mapLayout.cardHeightOf,
+      cardWidthOf: () => this.mapLayout.cardWidthOf,
       cardsGrewLate: (...args) => this.mapLayout.cardsGrewLate(...args),
       placeRingMember: (...args) => this.mapLayout.placeRingMember(...args),
       solveRingsIn: (...args) => this.mapLayout.solveRingsIn(...args),
@@ -5228,7 +5224,7 @@ export class VisualAgentMapView extends ItemView {
       chatApplying: () => this.mapChatConversation.applying,
       sendMapChat: (...args) => this.chatControl.sendMapChat(...args),
       chatPickKind: (...args) => this.chatMapLinks.chatPickKind(...args),
-      knowledgeRefLabel: (...args) => this.knowledgeRefLabel(...args)
+      knowledgeRefLabel: (...args) => this.knowledgeRefLayer.label(...args)
     }));
   }
   private chatControlState?: ChatControl;

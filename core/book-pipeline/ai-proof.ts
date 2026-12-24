@@ -10,6 +10,7 @@ import { stripImageLines } from "./image-slots";
 import { projectProofBody } from "./book-notes";
 import { chapterBody } from "./note-sections";
 import { safeHref } from "./proof";
+import { heldByCards } from "./source-marks";
 import { hashText, singleLine } from "./text";
 
 export const AI_PROOF_MAX_ITEMS = 40;
@@ -24,6 +25,8 @@ export type AiVerdict = (typeof AI_VERDICTS)[number];
 /** Why the proofreader says a problem cannot be fixed by editing the text. */
 export const AI_UNFIXABLE_WHY = ["sources_conflict", "source_unreachable"] as const;
 export type AiUnfixableWhy = (typeof AI_UNFIXABLE_WHY)[number];
+/** The proofreader opened pages and none states the claim: a fix takes it out. */
+export const AI_ABSENT_WHY = "not_in_source";
 
 /** Why an item is still open, as a neutral code (the screen turns it into a plain sentence). */
 export const AI_OPEN_REASONS = [
@@ -75,6 +78,8 @@ export interface AiCheck {
   why?: AiUnfixableWhy;
   /** Two sources say different things here: the fix gives both versions, each with its source. */
   both?: true;
+  /** No page that was opened states it: the fix takes the claim out. */
+  absent?: true;
   suggestion: string;
   sources: string[];
   chapter?: number;
@@ -110,6 +115,8 @@ export interface AiReviewInput {
   kinds?: readonly string[];
   /** A book: where the sources disagree the text gives both versions, so that is a problem a fix can repair. */
   bothVersions?: boolean;
+  /** The researched cards the chapter was written from: what they state is not doubted for want of a page. */
+  cards?: readonly string[];
   /** What a name in a check's `sources` is kept as (undefined: dropped); `safeHref` (https addresses only) when absent. */
   keepName?: (name: string) => string | undefined;
 }
@@ -176,7 +183,7 @@ export function reviewAiProof(raw: RawAiProof, input: AiReviewInput): AiProofRev
     // Sources that disagree are not a dead end: the sentence gives both versions, when the chapter lists two sources to cite.
     const conflict = !!input.bothVersions && entry.verdict === "problem" && entry.why === "sources_conflict";
     const both = conflict && (!input.allowedSources || allowed.size >= 2);
-    const why = !conflict && oneOf(AI_UNFIXABLE_WHY, entry.why) ? entry.why : undefined;
+
     const sources: string[] = [];
     for (const source of entry.sources) {
       const href = (input.keepName ?? safeHref)(source);
@@ -186,10 +193,28 @@ export function reviewAiProof(raw: RawAiProof, input: AiReviewInput): AiProofRev
       sources.push(href);
     }
     // A chapter that lists no sources gave the model nothing to check a fact or a number against: its "ok" is not a verification.
-    const verdict: AiVerdict =
-      entry.verdict === "ok" && input.allowedSources?.length === 0 && (entry.kind === "fact" || entry.kind === "number")
+    // "No page states it" counts only when this call did open a page; else it could not be checked. What a researched card states stands.
+    const notThere = !!opened && entry.verdict === "problem" && entry.why === AI_ABSENT_WHY;
+    const held =
+      (notThere || (entry.verdict === "unverifiable" && entry.why === "source_unreachable")) &&
+      heldByCards(quote, input.cards ?? []);
+    const absent = notThere && !held && opened.size > 0;
+    const verdict: AiVerdict = held
+      ? "ok"
+      : (notThere && !absent) ||
+          (entry.verdict === "ok" &&
+            input.allowedSources?.length === 0 &&
+            !input.cards?.length &&
+            (entry.kind === "fact" || entry.kind === "number"))
         ? "unverifiable"
         : entry.verdict;
+    const why: AiUnfixableWhy | undefined = held
+      ? undefined
+      : notThere && !absent
+        ? "source_unreachable"
+        : !conflict && oneOf(AI_UNFIXABLE_WHY, entry.why)
+          ? entry.why
+          : undefined;
     const other =
       book && validChapter(entry.otherChapter, chapters.length) && entry.otherChapter !== at
         ? entry.otherChapter
@@ -200,7 +225,8 @@ export function reviewAiProof(raw: RawAiProof, input: AiReviewInput): AiProofRev
       quote,
       verdict,
       problem,
-      fixable: both || (entry.verdict === "problem" && entry.fixable === true && !why && !conflict),
+      fixable: both || absent || (verdict === "problem" && entry.fixable === true && !why && !conflict),
+      ...(absent ? { absent: true as const } : {}),
       ...(both ? { both: true as const } : {}),
       ...(why ? { why } : {}),
       suggestion: singleLine(entry.suggestion, AI_TEXT_MAX),
@@ -236,6 +262,8 @@ export interface AiFixTarget {
   /** The sentence has to give both versions, each with its source (`otherChapter`: the second version stands in that chapter). */
   both?: true;
   otherChapter?: number;
+  /** No page states the claim: the fix takes it out of the sentence, or the whole sentence. */
+  absent?: true;
   /** With `both`, in the fix call only: the sources the sentence may cite, by the mark to write. */
   cite?: readonly { mark: string; title: string }[];
 }
@@ -249,7 +277,22 @@ export const fixTargetsOf = (checks: readonly AiCheck[]): AiFixTarget[] =>
       suggestion: check.suggestion,
       ...(check.chapter ? { chapter: check.chapter } : {}),
       ...(check.both ? { both: true as const } : {}),
+      ...(check.absent ? { absent: true as const } : {}),
       ...(check.both && check.otherChapter ? { otherChapter: check.otherChapter } : {})
+    }));
+
+/** The problems no edit can fix, as they stay listed. */
+export const unfixableOf = (
+  checks: readonly AiCheck[]
+): { id: string; chapter?: number; quote: string; problem: string; reason: string }[] =>
+  checks
+    .filter(check => checkState(check) === "unfixable")
+    .map(check => ({
+      id: check.id,
+      ...(check.chapter ? { chapter: check.chapter } : {}),
+      quote: check.quote,
+      problem: check.problem,
+      reason: check.why ?? "unfixable"
     }));
 
 /** What was left open from the previous round, as the next check is told (never the program's own findings). */

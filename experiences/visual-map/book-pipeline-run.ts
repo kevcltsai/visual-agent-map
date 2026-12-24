@@ -12,7 +12,7 @@ import {
   aiProofBody,
   aiProofKey,
   chapterSources,
-  checkState,
+  unfixableOf,
   fixTargetsOf,
   priorOf,
   stillOf
@@ -55,7 +55,6 @@ import {
   applyAiProof,
   applyAiStopped,
   beginAiStep,
-  isAiCurrent,
   BOOK_PROOF_BUSY,
   applyFailure,
   applySuccess,
@@ -182,6 +181,7 @@ import {
 } from "../../core/book-pipeline/body-integrity";
 import { type AtlasReservation, ChapterPictures, shortAtlasCard } from "./book-chapter-pictures";
 import { PROBE_PARALLEL, PROBE_PER_CHAPTER, bookStepBase } from "./book-picture-search";
+import { settleUnread } from "../../core/book-pipeline/source-marks";
 import { composeChapterFigures } from "./book-figure-compose";
 import { previewWithoutAuto } from "./book-preview-auto";
 import { fixAgainStepsOf } from "./book-fix-again-retry";
@@ -273,6 +273,8 @@ export interface BookPipelinePorts {
    * The AI proofread runs only when `aiProof`, `aiFix` and `aiBookProof` are all given.
    */
   aiProof?(request: AiProofRequest, run: AiProofRun): Promise<AiProofReview>;
+  /** The texts of the cards linked to a chapter that were already compared with their web pages. Absent, or a failed read: none. */
+  checkedCards?(mapPath: string, nodeId: string): Promise<string[]>;
   /** Production: `runAiFix(aiCalls, request, run)`: the author model's edits for the problems the proofread found. */
   aiFix?(request: AiFixRequest, run: { signal: AbortSignal; admission?: AdmissionContext }): Promise<RawAiEdit[]>;
   /** Production: `runChapterRead(aiCalls, request, run)`: the author model's cut-only edits for one chapter page and its sections. Absent: no read-through. */
@@ -2138,6 +2140,7 @@ export class BookPipelineRuns {
               title: card.title,
               body,
               sources: chapterSources(card.detail),
+              cards: await this.ports.checkedCards?.(drive.mapPath, nodeId).catch(() => []),
               ...(prior.length ? { prior } : {})
             },
             run
@@ -2145,17 +2148,25 @@ export class BookPipelineRuns {
         );
         if (this.dead(drive)) return;
         const pending = fixTargetsOf(review.checks);
-        const open = review.checks
-          .filter(check => checkState(check) === "unfixable")
-          .map(check => ({
-            id: check.id,
-            ...(check.chapter ? { chapter: check.chapter } : {}),
-            quote: check.quote,
-            problem: check.problem,
-            reason: check.why ?? "unfixable"
-          }));
+        const unread = settleUnread(detailBlockOf(card.raw) ?? "", review.checks, {
+          listed: chapterSources(card.detail).length > 0,
+          mayWrite: mayRewriteRaw(card.raw),
+          language: drive.config.language
+        });
+        const open = [...unfixableOf(review.checks), ...unread.open];
+        const key = await this.writes.rewriteDetail(drive, { ...token, nodeId }, card.raw, unread.text);
+        if (!key) {
+          await drive.store.commit(state => applyAiStopped(state, token, false));
+          return report("dropped");
+        }
         const done = await drive.store.commit(state =>
-          applyAiProof(state, token, { checked: review.checks.length, pending, open, still: stillOf(review) })
+          applyAiProof(state, token, {
+            checked: review.checks.length,
+            pending,
+            open,
+            still: stillOf(review),
+            key
+          })
         );
         if (!done?.accepted) {
           await drive.store.commit(state => applyAiStopped(state, token, false));
@@ -2192,22 +2203,11 @@ export class BookPipelineRuns {
         ...bookFixGuard(leafKindOf(drive, nodeId))
       });
       const refused = refusedReasons(result.outcomes);
-      let newKey: string | undefined;
-      if (result.applied > 0) {
-        const path = await this.stillOnMap(drive, nodeId);
-        if (!path) throw new Error("card_removed");
-        if (!(await this.writes.ensureBackup(drive, nodeId, path, raw))) throw new Error("backup_failed");
-        const next = programStampRaw(raw, replaceDetailBlock(raw, result.text));
-        const written = await this.ports.updateNoteRawGuarded(path, () => next, {
-          expectedContent: raw,
-          authorize: () => !this.dead(drive) && !signal.aborted && isAiCurrent(drive.store.state, token)
-        });
-        if (written === "discarded") {
-          await drive.store.commit(current => applyAiStopped(current, token, false));
-          return report("dropped");
-        }
-        const after = await this.ports.readCard(path).catch(() => undefined);
-        newKey = aiProofKey(token.revision + 1, aiProofBody(chapterBody(after?.detail ?? card.detail)));
+      const text = result.applied > 0 ? result.text : undefined;
+      const key = await this.writes.rewriteDetail(drive, { ...token, nodeId }, raw, text);
+      if (!key) {
+        await drive.store.commit(current => applyAiStopped(current, token, false));
+        return report("dropped");
       }
       const done = await drive.store.commit(current =>
         applyAiFix(current, token, {
@@ -2216,7 +2216,7 @@ export class BookPipelineRuns {
           replacements: replacementsOf(edits, appliedIdsOf(result.outcomes)),
           replacementOf: replacementMapOf(edits, appliedIdsOf(result.outcomes)),
           refused,
-          ...(newKey ? { key: newKey, changed: [nodeId] } : {})
+          ...(text === undefined ? {} : { key, changed: [nodeId] })
         })
       );
       report(done?.accepted ? "ok" : "dropped", { applied: result.applied, pending: targets.length });

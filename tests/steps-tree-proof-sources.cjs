@@ -358,6 +358,18 @@ test('counterexamples: a footnote with an address, to a note that is no card, or
   // A link that belongs to the next clause is not the source of this one.
   const clause = world(footnoted('月租約3.2–6.4萬元，[591](https://example.com/e) 則較低。'), () => [edit('成本', '月租約3.2–6.4萬元', '月租約3.2–7.4萬元')]);
   assert.deepEqual((await clause.go()).notChanged, []);
+  // The AI copied the whole line: a link in a sentence it leaves as it is is not the source of the one it changes.
+  const law = '超過20萬元[要用發票](https://example.com/f)。', rent = '月租約3.2–6.4萬元（見 [[租金]]）。', more = rent.replace('6.4', '7.4');
+  for (const [old, next] of [[law + rent, law + more], [rent + law, more + law], [law + rent + law, law + more + law]]) {
+    const whole = world(footnoted(old), () => [edit('成本', old, next)]);
+    assert.deepEqual((await whole.go()).notChanged, [], old);
+    assert.ok(whole.notes.get('成本').detail.includes(next));
+  }
+  // Counterexamples: the linked sentence itself takes the new number, or the link behind the unchanged end belongs to it.
+  for (const [old, next] of [[law + rent, law.replace('20', '7.4') + rent], ['月租約3.2–6.4萬元。[591](https://example.com/e)。', '月租約3.2–7.4萬元。[591](https://example.com/e)。']]) {
+    const bad = world(footnoted(old), () => [edit('成本', old, next)]);
+    assert.deepEqual((await bad.go()).notChanged, [{ card: '成本', reason: 'source' }], old);
+  }
   // The card footnote is in the passage, the outside one right behind it.
   const split = world(footnoted('月租約3.2–6.4萬元 [^1]、[^2]。'), () => [edit('成本', '月租約3.2–6.4萬元 [^1]', '月租約3.2–7.4萬元 [^1]')]);
   assert.deepEqual((await split.go()).notChanged, [{ card: '成本', reason: 'source' }]);

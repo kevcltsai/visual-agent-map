@@ -1,14 +1,12 @@
 // The menu left of what is being read: the level you are in and the card above it. It says how much room it takes; the reading screen
 // asks for nothing else, so another menu can take its place.
 import type { LayoutKind } from "../../../map-layout";
-import { edgePathData } from "../relation-geometry";
 import { LEVEL_FOOT, levelRows, type LevelBox } from "./whole-layout";
 import type { LevelTree } from "./level-tree";
+import { levelWith, trunkPath } from "./trunk";
 
 export interface MenuLine {
   d: string;
-  /** On the way to the card being read. */
-  on: boolean;
   /** Drawn with an arrow head: time runs down, a cause points at its result. */
   arrow?: boolean;
 }
@@ -24,6 +22,10 @@ const ROW = 48;
 /** Two lines of a name. */
 const CARD = 40;
 
+/** What Obsidian's own status bar takes from the bottom of the canvas (canvas-chrome.ts measures it). */
+export const clearanceOf = (canvas: HTMLElement): number =>
+  parseFloat(getComputedStyle(canvas).getPropertyValue("--vam-status-clearance")) || 0;
+
 export function menuLayout(input: {
   tree: LevelTree;
   at: string;
@@ -33,8 +35,10 @@ export function menuLayout(input: {
   rowOf?: (id: string) => number;
   /** Little room: only the level you are in. */
   thin: boolean;
+  /** Where the list stops being visible; its rows move together to stay above it, as long as the names keep their lines apart. */
+  floor?: number;
 }): MenuLayout {
-  const { tree, at, direction, height, rowOf, thin } = input;
+  const { tree, at, direction, height, rowOf, thin, floor = Infinity } = input;
   const parent = tree.parent(at) ?? at;
   const level = tree.kids(parent);
   const boxes = new Map<string, LevelBox>();
@@ -48,6 +52,12 @@ export function menuLayout(input: {
     const start = Math.max(64, Math.min(131, room - 24 - (level.length - 1) * ROW));
     level.forEach((id, i) => middle.set(id, start + i * ROW));
   }
+  const ys = [...middle.values()];
+  const from = Math.min(...ys),
+    to = Math.max(...ys);
+  const fit = (floor - CARD / 2 - from) / (to - from);
+  if (to + CARD / 2 > floor && (floor - CARD / 2 - from) / (ys.length - 1) >= ROW)
+    for (const [id, y] of middle) middle.set(id, from + (y - from) * fit);
   const left = 14,
     parentW = 132,
     gap = 30,
@@ -58,20 +68,27 @@ export function menuLayout(input: {
     last = middle.get(level[level.length - 1]) ?? first;
   const lines: MenuLine[] = [];
   if (!thin) {
-    const y = (first + last) / 2;
+    const y = levelWith((first + last) / 2, [...middle.values()]);
     const above = { x: left, y: y - 26, w: parentW, h: 52 };
     boxes.set(parent, above);
     const meaning = parent === tree.rootId && level.length > 0 ? direction : null;
     const end = left + parentW;
     if (meaning === "timeline") {
       const axis = x - 15;
-      lines.push({ d: `M ${end} ${y} H ${axis}`, on: false });
-      lines.push({ d: `M ${axis} ${first - 20} V ${last + 20}`, on: false, arrow: true });
-      for (const id of level) lines.push({ d: `M ${axis} ${middle.get(id)!} H ${x}`, on: id === at });
+      lines.push({ d: `M ${end} ${y} H ${axis}` });
+      lines.push({ d: `M ${axis} ${first - 20} V ${last + 20}`, arrow: true });
+      for (const id of level) lines.push({ d: `M ${axis} ${middle.get(id)!} H ${x}` });
     } else if (meaning === "fishbone") {
-      for (const id of level) lines.push({ d: `M ${x} ${middle.get(id)!} L ${end + 12} ${y}`, on: id === at });
-      lines.push({ d: `M ${end + 12} ${y} H ${end + 3}`, on: true, arrow: true });
-    } else for (const id of level) lines.push({ d: edgePathData(end, y, x, middle.get(id)!), on: id === at });
+      for (const id of level) lines.push({ d: `M ${x} ${middle.get(id)!} L ${end + 12} ${y}` });
+      lines.push({ d: `M ${end + 12} ${y} H ${end + 3}`, arrow: true });
+    } else
+      lines.push({
+        d: trunkPath(
+          { x: end, y },
+          level.map(id => ({ x, y: middle.get(id)! })),
+          "x"
+        )
+      });
   }
   return { boxes, lines, end: x + cardW, height: Math.max(height, last + CARD / 2 + LEVEL_FOOT) };
 }

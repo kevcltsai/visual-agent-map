@@ -35,6 +35,7 @@
         "experiences/visual-map/integrated-node.ts",
         "experiences/visual-map/keyboard-nav.ts",
         "experiences/visual-map/layout-controls.ts",
+        "experiences/visual-map/levels/reading-flow.ts",
         "experiences/visual-map/levels/reading-page.ts",
         "experiences/visual-map/locate-card.ts",
         "experiences/visual-map/loose-notes.ts",
@@ -332,6 +333,8 @@
     "ui.legend_trust_high",
     "ui.legend_trust_low",
     "ui.legend_trust_mid",
+    "ui.level_fold_third",
+    "ui.level_unfold_third",
     "ui.level_view",
     "ui.level_view_all",
     "ui.list_separator",
@@ -437,6 +440,9 @@
     "ui.knowledge_ref_aria_0": "the name of a card for a screen reader",
     "ui.knowledge_ref_from_0": "where a card comes from",
     "ui.level_cards_0": "how many cards a group holds",
+    "ui.level_hidden_affected_0": "what the cards folded under this one show themselves; one press on the switch unfolds them, and it ends when their own mark does",
+    "ui.level_hidden_failed_0": "what the cards folded under this one show themselves; one press on the switch unfolds them, and it ends when their own mark does",
+    "ui.level_hidden_running_0": "what the cards folded under this one show themselves; one press on the switch unfolds them, and it ends when their own mark does",
     "ui.map_sources_added_0": "answer to a press, a notice that goes",
     "ui.map_sources_already_added_0": "answer to a press, a notice that goes",
     "ui.map_sources_removed_0": "answer to a press, a notice that goes",
@@ -909,6 +915,10 @@
     "main.ts": {
       "n": 1,
       "what": "books that were being written when Obsidian closed"
+    },
+    "experiences/visual-map/levels/level-switch.ts": {
+      "n": 1,
+      "what": "which maps show two levels: the same switch puts the third back"
     },
     "experiences/visual-map/number-changes.ts": {
       "n": 1,

@@ -3,10 +3,12 @@ import { isIP } from "node:net";
 import {
   allowedUrl,
   FETCH_TIMEOUT_MS,
+  inertHtmlText,
   MAX_PAGE_BYTES,
   type FetchPage,
   type FetchResponse
 } from "../../core/argument-map/source-proof";
+import { pageOpener, type PageOpener, type PageReading } from "../../core/page-lookup";
 import { createSafeLookup, isPrivateAddress, type Request, safeHop } from "./picture-transport";
 
 /** The Node https transport for pages a proofread reads (desktop only; the manifest says isDesktopOnly). Kept out of core/, which stays platform-free. */
@@ -92,3 +94,17 @@ export function createPageFetch(
     }
   };
 }
+
+/** How the product opens a web page and turns it into text; the proofread and the look-up share it. */
+export const safePages = {
+  pageFetch: (signal?: AbortSignal): FetchPage => createPageFetch({ signal }),
+  parseHtml: inertHtmlText
+};
+
+/** The look-up's pages (`AiTaskServiceOptions.pages`): each card gets an opener of its own. */
+export const programPages = (
+  setting: () => PageReading | undefined
+): { reading: () => PageReading; opener: () => PageOpener } => ({
+  reading: () => setting() ?? "ai",
+  opener: () => pageOpener(safePages.pageFetch, safePages.parseHtml)
+});

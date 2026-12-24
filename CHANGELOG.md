@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Opening a map only makes room for cards that really cover each other. Cards that merely stood close together were pushed apart too, and in a long column those pushes added up to hundreds of pixels.
+- A card the AI chat adds with a long summary gets its room at once. It used to cover the card below it until Obsidian or VAM was started again; then the cards below moved down, and Undo could not take that back. Now Undo takes back the cards and the move together.
 - Cards whose text a research replaced are no longer counted in the orange "N to look at", which could only be emptied card by card. They have a quiet label of their own, "N with new text": ✕ clears all at once, and a press lists them. The earlier version of a card stays within reach: right-click the card, More, "Open the earlier version". Cards that failed can be cleared from "N to look at" too; the card still says so, and it is counted again when it fails again.
 - A web page that is missing or refuses to open ("404", "403") no longer counts as a page the AI opened, so research can't show it as a checked source. The AI log on your computer also keeps the address and size of each page a Claude research opened, to find out which pages use the most tokens.
 - Research on a big map no longer waits for the screen. The whole map was drawn again at every step of every card, and finished answers waited in line to be saved: on a map of 675 cards, twelve quick researches need a fraction of the time now. While a run goes on, such a map is redrawn with pauses; what you do yourself still shows at once.

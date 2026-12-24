@@ -86,14 +86,20 @@ test('brake: a call whose token use cannot be read fails, and nothing is sent af
   assert.equal(call(shim).status, 98); assert.equal(ran(dir), 1); assert.match(cli('status', folder).stdout, /UNKNOWN use of call 1: stop here/);
 });
 
-// 100 ms: the kill comes before the CLI is gone, as on a computer that is busy.
-for (const killAfter of [1500, 100]) test(`brake: a stopped call is written down even when the CLI ignores the stop (killed after ${killAfter} ms); it has no readable use, so it blocks the next one too`, async t => {
-  const dir = box(t); const { folder, shim } = await recorder(dir, fake(dir, "trap '' TERM; sleep 5 & wait; sleep 5"));
-  const child = spawn(shim, ['--model', 'sonnet']); child.stdin.end('PROMPT');
-  while (!ran(dir)) await new Promise(done => setTimeout(done, 50));
-  child.kill('SIGTERM'); const kill = setTimeout(() => child.kill('SIGKILL'), killAfter); // as the product does
-  await new Promise(done => child.on('exit', done)); clearTimeout(kill);
-  const saved = JSON.parse(fs.readFileSync(path.join(folder, 'call-001.json'), 'utf8')); assert.deepEqual([saved.state, saved.stopped, saved.tokens], ['done', 'SIGTERM', null]);
+// `written`: killed as soon as the stop is on disk, which must be while the CLI still runs; 1500 ms: killed when the product would.
+for (const when of ['1500 ms', 'written']) test(`brake: a stopped call is written down even when the CLI ignores the stop (killed: ${when}); it has no readable use, so it blocks the next one too`, async t => {
+  const dir = box(t), pid = path.join(dir, 'cli.pid'); const { folder, shim } = await recorder(dir, fake(dir, `echo $$ > '${pid}'; trap '' TERM; sleep 5 & wait; sleep 5`));
+  const read = () => JSON.parse(fs.readFileSync(path.join(folder, 'call-001.json'), 'utf8'));
+  const child = spawn(shim, ['--model', 'sonnet']); child.stdin.end('PROMPT'); const gone = new Promise(done => child.on('exit', done));
+  while (!ran(dir) || !fs.existsSync(pid) || !fs.readFileSync(pid, 'utf8').trim()) await new Promise(done => setTimeout(done, 50));
+  child.kill('SIGTERM');
+  if (when === 'written') {
+    // No clock: a busy computer may need longer than any short wait. The recorder lets the CLI run on for 0.8 s after the stop.
+    while (read().state !== 'done') await new Promise(done => setTimeout(done, 5));
+    assert.doesNotThrow(() => process.kill(Number(fs.readFileSync(pid, 'utf8')), 0), 'written before the CLI is gone');
+    child.kill('SIGKILL'); await gone;
+  } else { const kill = setTimeout(() => child.kill('SIGKILL'), 1500); await gone; clearTimeout(kill); }
+  const saved = read(); assert.deepEqual([saved.state, saved.stopped, saved.tokens], ['done', 'SIGTERM', null]);
   assert.equal(call(shim).status, 98); assert.equal(ran(dir), 1);
 });
 

@@ -25,7 +25,7 @@ export interface OutlineImportHost {
   cardContext(): CardTaskContext;
   openMapInMutation(path: string): Promise<void>;
   closed(): boolean;
-  fit(): void;
+  fitNew(): void;
 }
 
 /** Adding an outline to the open map, or creating a new map from one (the import window and the AI outline both end here). */
@@ -126,11 +126,11 @@ export class OutlineImport {
           return;
         }
         await this.host.openMapInMutation(result.mapPath);
-        if (!this.closed && this.path === result.mapPath) this.host.fit();
+        if (!this.closed && this.path === result.mapPath) this.host.fitNew();
       });
       if (inNewTab) {
         const view = await this.plugin.openMapInNewTab(result.mapPath);
-        if (view && !view.closed && view.path === result.mapPath) view.mapCamera.fit();
+        if (view && !view.closed && view.path === result.mapPath) view.mapCamera.fitNew();
       }
     } catch {
       // mutate() has already shown the Notice.

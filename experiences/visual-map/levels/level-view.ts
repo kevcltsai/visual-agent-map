@@ -220,6 +220,12 @@ export class LevelView {
   get keptViewport(): Camera | null {
     return this.kept ?? (this.lent && sameCamera(this.map?.viewport, this.lent.camera) ? this.lent.own : null);
   }
+  /** Another camera for the map to go back to; false while this view does not show. */
+  keepCamera(camera: Camera): boolean {
+    if (!this.active) return false;
+    this.kept = camera;
+    return true;
+  }
   /** The card behind an element this view drew; the open one for the reading screen itself. */
   cardOf(el: Element | null): string | undefined {
     if (el && el === this.page) return this.at ?? undefined;

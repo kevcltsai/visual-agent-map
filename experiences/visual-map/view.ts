@@ -1903,7 +1903,7 @@ export class VisualAgentMapView extends ItemView {
       cardContext: () => this.cardContext,
       openMapInMutation: path => this.openMapInMutation(path),
       closed: () => this.closed,
-      fit: () => this.mapCamera.fit()
+      fitNew: () => this.mapCamera.fitNew()
     }));
   }
   async openMap(path: string): Promise<void> {

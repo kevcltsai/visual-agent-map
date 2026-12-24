@@ -169,7 +169,7 @@ export class CardFit {
     this.padCards([[card, kind]]);
   }
   /**
-   * Runs a measure with the zoom tier's class off: zoomed out a card's title is laid over it, and zoomed in it shows more lines,
+   * Runs a measure with the zoom tier's class off: zoomed out a card's title is laid over it,
    * so only this way has a card the height it has at normal zoom.
    */
   private atNormalZoom(measure: () => void): void {

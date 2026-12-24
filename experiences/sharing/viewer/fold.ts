@@ -1,7 +1,7 @@
 // Folding and unfolding one branch, as on a map that is not tidied at every fold (experiences/visual-map/layout-controls.ts toggleCollapsed).
 import type { MapNode } from "../../../map-graph";
 import { cardsOverlapAny, resolveLayout, type MapLayout } from "../../../map-layout";
-import { ringTreeIds } from "../../../map-layout-text";
+import { ringImagesInTheWay, ringTreeIds } from "../../../map-layout-text";
 import { pushAffected } from "../../../layouts/push";
 import type { CanvasItem } from "../../visual-map/canvas-items";
 import { carryFoldedBranches } from "../../visual-map/folded-branch";
@@ -64,4 +64,23 @@ export function pushRevealed(
   out.nodes.forEach(({ x, y }, i) => Object.assign(nodes[i], { x, y }));
   carryFolded(before, nodes, items);
   return !cardsOverlapAny(nodes, revealed, heightOf);
+}
+
+/** Whether a drawn card stands on another card or on a ring's picture: the map's one conditional second pass. */
+export function drawnCovered(
+  nodes: MapNode[],
+  items: CanvasItem[],
+  drawn: ReadonlySet<string>,
+  heightOf: (id: string) => number | undefined,
+  widthOf: (id: string) => number | undefined
+): boolean {
+  if (cardsOverlapAny(nodes, drawn, heightOf)) return true;
+  const images = new Set(items.filter(item => item.kind !== "text").map(item => String(item.id)));
+  return ringImagesInTheWay(nodes, items, heightOf, widthOf, { cards: drawn, images }).size > 0;
+}
+
+/** Remembers where everything stands and gives back what puts it there again. */
+export function rememberPlaces(...lists: (readonly object[])[]): () => void {
+  const kept = lists.flatMap(list => list.map(item => [item, { ...item }] as const));
+  return () => kept.forEach(([item, was]) => Object.assign(item, was));
 }

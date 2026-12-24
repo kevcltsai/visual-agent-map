@@ -676,3 +676,39 @@ test('sharing viewer: folding moves no card where the map is not tidied at a fol
     assert.notDeepEqual(tidied.folded.root, tidied.open.root, 'a file that does not say so arranges the whole map, as before');
   });
 });
+
+test('sharing viewer: a translation longer than its original covers no card, and the original comes back as it stood', async t => {
+  await withChrome(t, 'vam-viewer-translation-place-', async (chrome, directory) => {
+    const long = 'A much longer translated conclusion that needs many more lines than the original did. '.repeat(4);
+    const node = (id, parentId, x, y) => ({ id, parentId, x, y, title: id, summary: id === 'c' ? 'Ein langer Schluss, der im Original mehr Platz braucht als in der Übersetzung. '.repeat(3) : 'Kurz.', collapsed: false, status: 'completed', detailHtml: '<p>n</p>', translations: { fr: { title: id, summary: id === 'a' || id === 'b' ? long : 'Court.' } } });
+    const data = { ...payload(), contentLanguage: 'de', languages: ['de', 'fr'], defaultLanguage: 'de', translations: { fr: { title: 'Carte' } },
+      nodes: [node('root', null, 0, 0), node('a', 'root', 420, 0), node('b', 'root', 420, 130), node('c', 'root', 420, 260), node('d', 'root', 420, 500)], assets: {} };
+    for (const key of ['textNodes', 'summaries', 'refs', 'images', 'relations', 'boundaries', 'attachments', 'book', 'layout']) delete data[key];
+    const visit = async send => {
+      const { evaluate } = pageTools(send);
+      const state = () => evaluate(`Object.fromEntries([...document.querySelectorAll('.vam-node')].map(n => [n.dataset.nodeId, [Math.round(n.offsetLeft), Math.round(n.offsetTop), n.offsetHeight]]))`);
+      const language = code => evaluate(`(() => { const s = [...document.querySelectorAll('select')].find(one => [...one.options].some(o => o.value === 'fr')); s.value = '${code}'; s.dispatchEvent(new Event('change')); })()`);
+      const r = {};
+      await language('de'); r.open = await state();
+      await language('fr'); r.translated = await state();
+      await language('de'); r.back = await state();
+      // Folded in the translation: the original has no old places to go back to, and still covers nothing.
+      await language('fr'); await evaluate(`document.querySelector('[data-node-id="root"] .vam-collapse-button').click()`); await evaluate(`document.querySelector('[data-node-id="root"] .vam-collapse-button').click()`);
+      await language('de'); r.folded = await state();
+      return r;
+    };
+    const free = ({ a, b, c, d }) => a[1] + a[2] <= b[1] && b[1] + b[2] <= c[1] && c[1] + c[2] <= d[1];
+    const r = await dumpDomLight(chrome, directory, await pageOf(directory, data), 60000, visit);
+    const all = JSON.stringify(r);
+    assert.ok(r.translated.a[2] > 130, `the translation is taller than its place: ${all}`);
+    assert.ok(free(r.open) && free(r.translated) && free(r.folded), `no card stands on another: ${all}`);
+    assert.deepEqual(r.translated.root.slice(0, 2), r.open.root.slice(0, 2), `a card in nobody's way stays: ${all}`);
+    assert.deepEqual(r.back, r.open, `the original is as it was: ${all}`);
+    // Opened in the translation: the same.
+    const direct = await dumpDomLight(chrome, directory, await pageOf(directory, { ...data, defaultLanguage: 'fr' }), 60000, async send => {
+      const { evaluate } = pageTools(send);
+      return evaluate(`Object.fromEntries([...document.querySelectorAll('.vam-node')].map(n => [n.dataset.nodeId, [Math.round(n.offsetLeft), Math.round(n.offsetTop), n.offsetHeight]]))`);
+    });
+    assert.ok(direct.a[2] > 130 && free(direct), JSON.stringify(direct));
+  });
+});

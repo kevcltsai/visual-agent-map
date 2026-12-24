@@ -10,8 +10,8 @@ import {
   walkDescendants,
   type MapNode
 } from "../../../map-graph";
-import { arrangeMap, cardsOverlapAny, medianHeight, type LayoutKind } from "../../../map-layout";
-import { arrangeMapWithRings, ringImagesInTheWay, ringOutwardDirections, ringTreeIds } from "../../../map-layout-text";
+import { arrangeMap, medianHeight, type LayoutKind } from "../../../map-layout";
+import { arrangeMapWithRings, ringOutwardDirections, ringTreeIds } from "../../../map-layout-text";
 import { isBranchDirection } from "../../../layouts/compose";
 import { withTextParents } from "../../../map-graph";
 import { boundaryBounds, type AnnotatedImageItem, type CanvasItem, type TextItem } from "../../visual-map/canvas-items";
@@ -52,7 +52,7 @@ import { readLayout, readRefs, readSummaries, readTexts } from "./text-data";
 import { takePlaces, type Spot } from "./take-places";
 import { createTones, nearestMiddle } from "./tones";
 import { readCover, readImages, type ViewerCover, type ViewerImage } from "./image-data";
-import { carryFolded, placesWhole, pushRevealed, withCover } from "./fold";
+import { carryFolded, drawnCovered, placesWhole, pushRevealed, rememberPlaces, withCover } from "./fold";
 import { createHoverPreview } from "./hover-preview";
 import { ICONS } from "./icons";
 import { createLegend } from "./legend";
@@ -1245,27 +1245,14 @@ export function startViewer(doc: Document): void {
     });
   }
   let coverRefit: number | null = null;
-  /** The card the reader last folded or unfolded by itself (a whole-map level action clears it). */
-  let lastActed: string | null = null;
+  let lastActed: string | null = null; // the card the reader last folded or unfolded by itself (a whole-map level action clears it)
   /** True after the first fold change or Auto layout: until then the saved places are what is drawn. */
   let arranged = false;
   /** The map's one conditional second pass: a card over another card or the centre image needs one more arrangement, with the heights now drawn. */
   function needsSecondPass(): boolean {
-    const drawn = new Set(cards.keys());
-    const cardHeightOf = cardHeights();
-    return (
-      cardsOverlapAny(nodes, drawn, cardHeightOf) ||
-      ringImagesInTheWay(
-        nodes,
-        [...imageItems(), ...textItems()] as CanvasItem[],
-        cardHeightOf,
-        id => textEls.get(id)?.offsetWidth || undefined,
-        {
-          cards: drawn,
-          images: new Set(images.map(image => image.id))
-        }
-      ).size > 0
-    );
+    const widthOf = (id: string): number | undefined => textEls.get(id)?.offsetWidth || undefined;
+    const items = [...imageItems(), ...textItems()] as CanvasItem[];
+    return drawnCovered(nodes, items, new Set(cards.keys()), cardHeights(), widthOf);
   }
   /** Marks the fixed-height cards whose content does not fit, so the fade and the ellipsis show (read after layout, not at render). */
   function markClipped(): void {
@@ -1482,6 +1469,17 @@ export function startViewer(doc: Document): void {
     if (!revealed || !pushRevealed(nodes, drawnItems(), revealed, mapLayout, cardHeights(), drawn)) return layout();
     settleCards();
   }
+  /** Puts the original back where it stood; null when the reader arranged the map in the language shown. */
+  let originalPlaces: (() => void) | null = null;
+  /** A translation can be longer than its original: what its cards cover is pushed on, and the original comes back as it was. */
+  function settleLanguage(): void {
+    const asItStood = !isTranslated() && originalPlaces;
+    originalPlaces = isTranslated() ? (originalPlaces ?? rememberPlaces(nodes, texts, images)) : null;
+    if (asItStood) return;
+    arranged = true;
+    revealed = new Set(cards.keys());
+    if (needsSecondPass()) settleFold();
+  }
   /** Draws a tree in the tab just chosen (or on its original again); the card nearest the middle of the screen stays where it is. */
   function showTone(root: string): void {
     const tree = areas.find(area => area.rootId === root)?.ids ?? [];
@@ -1506,6 +1504,7 @@ export function startViewer(doc: Document): void {
   function relayout(focusId?: string, focusButton = false, whole = false): void {
     const before = focusId ? cards.get(focusId)?.getBoundingClientRect() : undefined;
     arranged = true;
+    originalPlaces = null;
     lastActed = focusId ?? null;
     // A fold change or level is the reader's doing: a cover that loads later must not fit the view away from it.
     viewTouched = true;
@@ -1877,7 +1876,7 @@ export function startViewer(doc: Document): void {
         run: () => {
           arranged = true;
           tidied = tones.any();
-          revealed = null;
+          originalPlaces = revealed = null;
           arrange();
           drawEdges();
         }
@@ -1994,13 +1993,13 @@ export function startViewer(doc: Document): void {
     if (languageStorageKey) storageSet(languageStorageKey, code);
     speak(doc, code, data?.viewport, isTranslated());
     const scroll = inspector.scrollTop;
-    if (isTranslated() && tones.any()) {
-      tones.clear();
-      placeImages();
-    }
+    if (isTranslated() && tones.any()) tones.clear();
+    originalPlaces?.();
+    placeImages();
     applyText();
     reading?.render();
     renderCards();
+    settleLanguage();
     drawEdges();
     buildOutline();
     if (selected !== null && byId.has(selected) && !inspector.hidden) {
@@ -2417,6 +2416,7 @@ export function startViewer(doc: Document): void {
   renderImages();
   renderCards();
   if (tones.any()) arrange();
+  if (isTranslated()) settleLanguage();
   drawEdges();
   openView();
   applyPhoneChrome();

@@ -4247,7 +4247,7 @@ test('B1 ui: the stylesheet takes colours and sizes from Obsidian variables only
 
 test('B1 ui: render() builds the workspace as the chat window, the canvas (viewport + overlay), and the selection bar lives in the canvas', () => {
   const source = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8'); const render = source.slice(source.indexOf('  render(step = false): void {'), source.indexOf('  /** `shownNode` may be a display copy'));
-  assert.match(render, /const canvas = workspace\.createDiv\("vam-canvas"\)/); assert.match(render, /this\.mapCanvas\.viewportEl = canvas\.createDiv\("vam-viewport"\)/); assert.match(render, /const overlay = canvas\.createDiv\("vam-canvas-overlay"\)/);
+  assert.match(render, /const canvas = this\.canvasChrome\.startClear\(workspace\.createDiv\("vam-canvas"\)\)/); assert.match(render, /this\.mapCanvas\.viewportEl = this\.levels\.mark\(canvas\.createDiv\("vam-viewport"\)\)/); assert.match(render, /const overlay = canvas\.createDiv\("vam-canvas-overlay"\)/);
   assert.match(render, /this\.selectionBar\.renderSelectionBar\(canvas\)/);
 });
 

@@ -163,8 +163,7 @@ export class MapDiskSync {
     const compared = only && map.nodes.filter(node => only.has(node.path) || !this.notes.has(node.id));
     const shown = (): string =>
       JSON.stringify(compared ? compared.map(node => this.notes.get(node.id) ?? null) : Array.from(this.notes));
-    const before = shown(),
-      notesBefore = this.notes;
+    const before = shown();
     const hydrationMap = this.map;
     const read = await this.mapWrite.hydrate(current, undefined, meta, only);
     if (!current() || this.map !== hydrationMap) return;
@@ -177,8 +176,7 @@ export class MapDiskSync {
       const editing = this.mapCanvas.typingInField();
       if (structureChanged && !this.canvasHold.dragging) this.render();
       else if (!editing && !this.canvasHold.dragging) this.mapCanvas.renderForRun();
-      else if (structureChanged) this.refreshCards();
-      else this.refreshChanged(notesBefore);
+      else this.refreshCards();
     }
   }
   /**
@@ -193,24 +191,21 @@ export class MapDiskSync {
         node => JSON.stringify(before.get(node.id)) !== JSON.stringify(this.notes.get(node.id))
       );
       if (this.mapCanvas.typingInField()) {
-        this.refreshChanged(before);
+        // A card whose result was read back while its run still held it keeps its running mark until the run is over: now.
+        const marked = (this.map?.nodes ?? []).filter(node => {
+          const drawn = this.mapCanvas.cardEls.get(node.id)?.dataset.status;
+          return (
+            !changed.includes(node) &&
+            drawn !== undefined &&
+            drawn !== this.notes.get(node.id)?.status &&
+            !this.host.running(node)
+          );
+        });
+        this.refreshCards([...changed, ...marked]);
         later();
       } else if (!changed.length && this.mapCanvas.hiddenTab()) this.host.renderLater();
       else this.mapCanvas.renderForRun();
     });
-  }
-  /** Shows what differs from the notes of before on the cards already drawn. */
-  private refreshChanged(before: MapSession["notes"]): void {
-    this.refreshCards(
-      (this.map?.nodes ?? []).filter(node => {
-        const note = this.notes.get(node.id),
-          old = before.get(node.id);
-        if (old !== note && JSON.stringify(old) !== JSON.stringify(note)) return true;
-        // A card whose result was read back while its run still held it keeps its running mark until the run is over: now.
-        const drawn = this.mapCanvas.cardEls.get(node.id)?.dataset.status;
-        return drawn !== undefined && drawn !== note?.status && !this.host.running(node);
-      })
-    );
   }
   /** Shows the notes of `nodes` (default: all) on the cards already drawn, without replacing any element (a field being typed in stays). */
   refreshCards(nodes: readonly MapNode[] = this.map?.nodes ?? []): void {

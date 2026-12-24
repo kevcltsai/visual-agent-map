@@ -1072,7 +1072,7 @@ export class LevelView {
         bar.dataset.rootId = rootId;
         bars.set(rootId, bar);
       }
-      this.keepSwitch(bars);
+      if (bars.size) this.keepSwitch(bars);
       this.switchesFor = trees.length ? made : "";
     }
     for (const bar of this.switchEls) {
@@ -1110,7 +1110,7 @@ export class LevelView {
   private keepSwitch(bars: ReadonlyMap<string, HTMLElement>): void {
     const { viewportEl } = this.host.mapCanvas();
     const Observer = viewportEl?.ownerDocument.defaultView?.IntersectionObserver;
-    if (!viewportEl || !bars.size || !Observer) return;
+    if (!viewportEl || !Observer) return;
     const fixed = this.drawSwitch(viewportEl);
     fixed.addClass("is-fixed", "is-away");
     const seen = new Set<Element>();

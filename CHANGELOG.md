@@ -78,6 +78,10 @@ Pick a few cards, or just give a title. The AI plans the missing chapters.
 - Undoing a full research can take two undos.
 - Windows and Linux are not fully tested.
 
+### Tell us how it goes
+
+Choose "Report a problem or an idea" in the ⋯ menu. What you write becomes public on GitHub; your email address stays private.
+
 ## [0.39.0] - 2026-12-20
 
 VAM now introduces itself with one sentence: turn a fuzzy question into a map you can see, with AI that helps you think instead of thinking for you.

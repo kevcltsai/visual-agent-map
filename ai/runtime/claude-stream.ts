@@ -251,6 +251,8 @@ export interface ClaudeStreamHooks {
 }
 
 const LIST_LIMIT = 20;
+/** Searches and opened pages of one call share this list, and a full look-up can have more than 20 of them. */
+const WEB_LIST_LIMIT = 60;
 const QUERY_LIMIT = 200;
 const URL_LIMIT = 500;
 /** Characters kept of the CLI's reason for rejecting a StructuredOutput call (a schema message, not the reply). */
@@ -432,7 +434,7 @@ export class ClaudeStreamObserver {
     if (name === "WebSearch" || name === "WebFetch") {
       const searches = (this.milestoneData.searches ??= []);
       const entry = { name } as { name: string; search?: number };
-      if (searches.length < LIST_LIMIT) {
+      if (searches.length < WEB_LIST_LIMIT) {
         searches.push({ kind: name === "WebSearch" ? "search" : "openPage", startedAt: at });
         entry.search = searches.length - 1;
       }

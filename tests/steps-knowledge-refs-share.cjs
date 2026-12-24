@@ -162,7 +162,7 @@ test('14: the OPML/FreeMind file export tells about titles only first, only when
   const vault = { getAbstractFileByPath: p => files.get(p) ?? null, adapter: { exists: async () => false }, create: async (p, data) => { files.set(p, data); } };
   const map = baseMap({ knowledgeRefs: [ref()] });
   const refs = kr.referenceOutline(map, new Map([['ref-1', 'Original card']]), prefixes);
-  const request = format_ => ({ mapPath: 'Topics/Map.md', map, notes: new Map([['r', { title: 'Root', detail: '' }], ['c', { title: 'Kid', detail: '' }]]), format: format_ });
+  const request = format_ => ({ mapPath: 'Topics/Map.md', map, notes: new Map([['r', { title: 'Root', summary: '', detail: '' }], ['c', { title: 'Kid', summary: '', detail: '' }]]), format: format_ });
   notices.length = 0;
   await io.exportMapWithNotice(vault, { ...request('opml'), references: refs });
   assert.match(notices[0], /title only/, `notices: ${notices}`);

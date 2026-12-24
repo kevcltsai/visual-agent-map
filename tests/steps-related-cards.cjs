@@ -188,7 +188,7 @@ test('the way back: one card at a time, to the place that was left; gone once an
   const at = { s: ['S/s1.md', 's1', 'One'], m: ['M/m2.md', 'm2', 'Two'], k: ['K/k1.md', 'k1', 'Three'] };
   const show = id => { const [path, node, title] = at[id]; session = { path: `${id}/Map.md`, map: { id, nodes: [{ id: node, path }] }, notes: new Map([[node, { title }]]) }; };
   const did = [], levels = { reading: true, refresh() {}, place: () => ({ id: at[session.map.id][1], show: 'text', scrolls: new Map([['x', 7]]) }), land: (id, quote) => did.push(['land', id, quote]), restore: place => did.push(['restore', place.id, place.scrolls.get('x')]) };
-  const jumps = new RelatedJumps({ session: () => session, plugin: () => ({}), levels: () => levels, mapCanvas: () => ({ viewportEl: null }), contentEl: () => dom.element('div'), openCard: async card => { show(card.mapId); return { relatedJumps: jumps }; } });
+  const jumps = new RelatedJumps({ home: () => null, session: () => session, plugin: () => ({}), levels: () => levels, mapCanvas: () => ({ viewportEl: null }), contentEl: () => dom.element('div'), openCard: async card => { show(card.mapId); return { relatedJumps: jumps }; } });
   const go = (id, quote) => jumps.go({ card: { mapId: id, mapPath: '', notePath: '', nodeId: at[id][1] }, quote });
   assert.equal(jumps.backTitle(), null);
   await go('m', 'q'); await go('k', '');

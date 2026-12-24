@@ -409,7 +409,7 @@ integrationTest('structure panel: choosing a parent moves the topic at once and 
   // Every card on a map has coordinates; moving under another parent lays the branch out from them.
   const nodes = [{ id: 'a', path: 'A.md', parentId: null, x: 80, y: 80 }, { id: 'b', path: 'B.md', parentId: null, x: 80, y: 400 }, { id: 'c', path: 'C.md', parentId: 'a', x: 400, y: 80 }];
   const changes = []; let closed = 0, removed = 0;
-  const view = {
+  const view = { plugin: {},
     inspectorSections: { renderHypothesisSection() {}, renderMarkerSection() {} }, topicLinks: { renderLinkSection() {} }, cardCoverLayer: { renderCoverSection() {} }, aiLockControl: { renderAiLockSection() {} }, layoutControls: { renderBranchLayoutSection() {}, branchLayoutChoices: () => [] }, chatSources: Object.assign(Object.create(load('experiences/visual-map/chat-sources.ts', { obsidian: heObsidian }).ChatSources.prototype), { host: { session: () => view }, referenceSourcePaths: () => [] }),
     selection: { state: {}, afterMove() { return { touched: [] }; } }, render() {},
     map: { nodes }, notes: new Map([['a', { title: 'Heat' }], ['b', { title: 'Water' }], ['c', { title: 'Pan', sourcePaths: [] }]]),
@@ -5045,7 +5045,7 @@ test('B12-y: release measures the cards that kept their own height in one batch 
 test('B12-y: holdDetailHeights(false) holds from the last normal heights, then measures all cards in one batch', () => {
   const { view, log, makeCard, phases } = batchProbe();
   const cards = ['a', 'b', 'c'].map(makeCard);
-  view.map = { id: 'm' }; view.mapLayout.heightsSeenMap = 'm'; view.mapLayout.heightsSeen = new Map([['n1', 70], ['n2', 70], ['n3', 70]]);
+  view.map = { id: 'm' }; view.cardFit.heights.seenOn = 'm'; view.cardFit.heights.seen = new Map([['n1', 70], ['n2', 70], ['n3', 70]]);
   view.mapCanvas.cardEls = new Map(cards.map((card, i) => [`n${i + 1}`, card]));
   view.cardFit.holdDetailHeights(false);
   assert.equal(phases(), 'wrw', 'writes, then one measuring read, then the classes on');

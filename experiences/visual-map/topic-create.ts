@@ -32,6 +32,8 @@ export interface TopicCreateHost {
   mapCanvas(): MapCanvas;
   keyboardNav(): KeyboardNav;
   whenEditing(action: () => void, ids: readonly string[]): void;
+  /** The card open for reading, or null. */
+  readingId(): string | null;
 }
 
 /** Makes topic cards and puts them where they belong. */
@@ -82,19 +84,42 @@ export class TopicCreate {
   private get keyboardNav(): KeyboardNav {
     return this.host.keyboardNav();
   }
+  /**
+   * Where the user is now; answers later whether they went to another card since. A new card is written after what waits before it
+   * (many cards being researched), which can take seconds.
+   */
+  private leaving(...own: (string | undefined)[]): () => boolean {
+    const place = (): (string | null)[] => [this.host.readingId(), this.selection.state.selected];
+    const [reading, selected] = place();
+    return () => {
+      const [readingNow, selectedNow] = place();
+      const other = (id: string | null, before: string | null): boolean =>
+        id !== before && !own.includes(id ?? undefined);
+      return other(readingNow, reading) || (!!selectedNow && other(selectedNow, selected));
+    };
+  }
+  /** A card the user asks for. It opens for its name, unless the user went to another card while it had to wait. */
+  ask(parent: MapNode | null, kind?: TopicKind, afterTextId?: string): Promise<void> {
+    const left = this.leaving(parent?.id);
+    return new Promise(done =>
+      this.mapQueue.enqueue(async () => {
+        try {
+          const stays = !left();
+          if (afterTextId) await this.addNode(parent, undefined, true, stays, kind, false, {}, afterTextId);
+          else await this.addNode(parent, undefined, true, stays, kind);
+        } finally {
+          done();
+        }
+      })
+    );
+  }
   /** True from the click on an edge entry until its topic is made: a second click (or an old button) adds nothing. */
   private edgeAddPending = false;
   addTopicFromEdge(node: MapNode): void {
     if (this.edgeAddPending || this.cardTextEdit.inlineName?.created) return;
     this.host.whenEditing(() => {
       this.edgeAddPending = true;
-      this.mapQueue.enqueue(async () => {
-        try {
-          await this.addNode(node);
-        } finally {
-          this.edgeAddPending = false;
-        }
-      });
+      void this.ask(node).then(() => (this.edgeAddPending = false));
     }, [node.id]);
   }
   /**
@@ -197,6 +222,7 @@ export class TopicCreate {
       mapId = this.map.id;
     let node: MapNode;
     let preview: string | undefined;
+    let left = (): boolean => false;
     if (deferred) {
       const shown = this.plugin.repo.previewNote(title, model, this.map, this.path, modelSource, initial, waiting);
       node = shown.node;
@@ -217,6 +243,7 @@ export class TopicCreate {
       this.notes.set(node.id, preparedNote);
       // A batch card (focus false) leaves the selection to its caller.
       if (focus) this.selection.setSelected(node.id);
+      left = this.leaving(node.id);
       // Set before the repaint that shows the card, so the card is drawn with its title field.
       if (interactive && focus && !this.cardTextEdit.inlineName)
         this.cardTextEdit.inlineName = {
@@ -224,7 +251,8 @@ export class TopicCreate {
           id: node.id,
           draft: this.notes.get(node.id)?.title ?? defaultName,
           fresh: true,
-          created: true
+          created: true,
+          left
         };
       if (start.refused?.()) {
         this.notes.delete(node.id);
@@ -281,15 +309,19 @@ export class TopicCreate {
         deferred ? [{ node, title, model, modelSource, initial }] : []
       );
       // The step that made the topic (pushed by the change above): Esc in its name field takes it back.
-      if (this.cardTextEdit.inlineName?.id === node.id)
-        this.cardTextEdit.inlineName.createdStep = this.history.undoEntry;
+      const naming = this.cardTextEdit.inlineName;
+      if (naming?.id === node.id) {
+        naming.createdStep = this.history.undoEntry;
+        if (left()) this.cardTextEdit.inlineName = null;
+        delete naming.left;
+      }
     } catch (error) {
       if (this.cardTextEdit.inlineName?.id === node.id) this.cardTextEdit.inlineName = null;
       if (deferred) this.notes.delete(node.id);
       else await this.parkUnlisted(node, mapPath, mapId);
       throw error;
     }
-    if (!focus) return this.map?.nodes.find(n => n.id === node.id) ?? node;
+    if (!focus || left()) return this.map?.nodes.find(n => n.id === node.id) ?? node;
     // The camera pans to the new card and keeps the user's zoom (V3.3 B28 fix: a 0.7 floor here threw a zoomed-out map back to 70%).
     const placed = this.map?.nodes.find(n => n.id === node.id) ?? node;
     // The camera follows in memory only: a saved camera would be a second Map.md write about 300 ms after the card's

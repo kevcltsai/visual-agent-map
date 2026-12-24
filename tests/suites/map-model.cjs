@@ -101,7 +101,10 @@ test('saved parent validation accepts a deep unordered forest and rejects distan
 });
 
 test('undo and redo preserve ordering; new edit invalidates redo', () => {
-  const h = new (load('map-history.ts').History)(); h.push('move'); h.push('delete'); assert.equal(h.undo(), 'delete'); assert.equal(h.undo(), 'move'); assert.equal(h.redo(), 'move'); h.push('edit'); assert.equal(h.canRedo, false); assert.equal(h.undo(), 'edit');
+  const h = new (load('map-history.ts').History)(); const [move, del, edit] = ['move', 'delete', 'edit'].map(label => ({ label, undo: async () => {}, redo: async () => {} }));
+  h.push(move); h.push(del); assert.equal(h.undo(), del); assert.equal(h.undo(), move); assert.equal(h.redo(), move);
+  assert.deepEqual([h.takenBack(move), h.takenBack(del)], [false, true]);
+  h.push(edit); assert.equal(h.canRedo, false); assert.equal(h.undo(), edit); assert.equal(h.takenBack(del), true, 'also once redo is gone');
 });
 
 test('map default content template survives parse and serialize; non-strings are dropped', () => {

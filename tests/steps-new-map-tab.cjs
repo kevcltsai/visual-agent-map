@@ -507,9 +507,9 @@ test('M3 a camera request for a map the tab has since left is dropped', async ()
 
 test('a hidden tab records no card heights', async () => {
   const w = makeWorld({ focusNewTab: false }); const { view } = await w.hiddenTab();
-  view.mapCanvas.cardEls = new Map([['n', { offsetHeight: 0 }]]); view.mapLayout.heightsSeen = new Map();
+  view.mapCanvas.cardEls = new Map([['n', { offsetHeight: 0 }]]); view.cardFit.heights.seen = new Map();
   view.cardFit.settleCardHeights();
-  assert.equal(view.mapLayout.heightsSeen.size, 0, 'no height 0 recorded');
+  assert.equal(view.cardFit.heights.seen.size, 0, 'no height 0 recorded');
 });
 
 for (const event of [...SHOW_EVENTS, ...HANDLER_ONLY]) {

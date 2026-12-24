@@ -530,16 +530,16 @@ test('settle: a card folded away keeps its last drawn height for the next layout
   drawnCards(h, { [a1]: 260 });
   // A view with the real height lookup (the harness stubs it) and the heights this one has seen.
   const probe = new h.view.constructor({ app: h.view.app }, h.view.plugin);
-  probe.map = h.view.map; Object.assign(probe.mapLayout, { heightsSeenMap: h.view.mapLayout.heightsSeenMap, heightsKnown: h.view.mapLayout.heightsKnown });
+  probe.map = h.view.map; probe.cardFit.heights = h.view.cardFit.heights;
   Object.assign(probe.mapCanvas ??= {}, { cardEls: new Map(h.view.mapCanvas.cardEls) });
   probe.mapCanvas.cardEls.delete(a1);
   assert.equal(probe.mapLayout.cardHeightOf(a1), 260);
 });
 test('tidy after fold: the toggled card is laid out at its height in its new state, so a re-unfold is one layout write', async () => {
   const h = await harness(SPEC);
-  // The real height lookup (the harness stubs it): a fresh view's, re-bound to this one's state through the same fields.
+  // The real height lookup (the harness stubs it): a fresh view's, on this one's height ledger.
   const probe = new h.view.constructor({ app: h.view.app }, h.view.plugin);
-  h.view.mapLayout.cardHeightOf = id => { probe.map = h.view.map; Object.assign(probe.mapLayout, { heightsSeenMap: h.view.mapLayout.heightsSeenMap, heightsKnown: h.view.mapLayout.heightsKnown, heightPin: h.view.mapLayout.heightPin });
+  h.view.mapLayout.cardHeightOf = id => { probe.map = h.view.map; probe.cardFit.heights = h.view.cardFit.heights;
   Object.assign(probe.mapCanvas ??= {}, { cardEls: h.view.mapCanvas.cardEls, zoomTier: h.view.mapCanvas.zoomTier }); return probe.mapLayout.cardHeightOf(id); };
   h.view.plugin.settings.autoTidyOnFold = true;
   const a = h.named('A').id;

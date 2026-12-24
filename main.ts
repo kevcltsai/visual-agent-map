@@ -84,6 +84,7 @@ import { drawContactSheet } from "./ui/contact-sheet";
 import { runAiBookProof, runAiProof } from "./core/steps/book-pipeline/ai-proof";
 import { runAiFix } from "./core/steps/book-pipeline/ai-fix";
 import { runChapterRead } from "./core/steps/book-pipeline/chapter-read";
+import { checkedCardTexts } from "./experiences/visual-map/chapter-ref-sources";
 import { createCommonsPorts } from "./experiences/visual-map/commons-ports";
 import { ResearchCovers } from "./experiences/visual-map/research-covers";
 import { withCover } from "./experiences/visual-map/card-cover";
@@ -629,6 +630,8 @@ export default class VisualAgentMapPlugin extends Plugin {
     runPlan: (step, request, run) => runPlanStep(this.aiCalls, step, request, run),
     runProofread: (request, run) => runProofread(this.aiCalls, request, run),
     aiProof: (request, run) => runAiProof(this.aiCalls, request, run),
+    checkedCards: async (mapPath, nodeId) =>
+      checkedCardTexts(await this.repo.readMap(mapPath), nodeId, this.repo.knowledgeRefIO()),
     aiFix: (request, run) => runAiFix(this.aiCalls, request, run),
     chapterRead: (request, run) => runChapterRead(this.aiCalls, request, run),
     aiBookProof: (request, run) => runAiBookProof(this.aiCalls, request, run),

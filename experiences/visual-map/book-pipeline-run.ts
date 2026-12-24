@@ -182,6 +182,7 @@ import {
 } from "../../core/book-pipeline/body-integrity";
 import { type AtlasReservation, ChapterPictures, shortAtlasCard } from "./book-chapter-pictures";
 import { PROBE_PARALLEL, PROBE_PER_CHAPTER, bookStepBase } from "./book-picture-search";
+import { markUnreadChecks } from "../../core/book-pipeline/source-marks";
 import { composeChapterFigures } from "./book-figure-compose";
 import { previewWithoutAuto } from "./book-preview-auto";
 import { fixAgainStepsOf } from "./book-fix-again-retry";
@@ -273,6 +274,8 @@ export interface BookPipelinePorts {
    * The AI proofread runs only when `aiProof`, `aiFix` and `aiBookProof` are all given.
    */
   aiProof?(request: AiProofRequest, run: AiProofRun): Promise<AiProofReview>;
+  /** The texts of the cards linked to a chapter that were already compared with their web pages. Absent, or a failed read: none. */
+  checkedCards?(mapPath: string, nodeId: string): Promise<string[]>;
   /** Production: `runAiFix(aiCalls, request, run)`: the author model's edits for the problems the proofread found. */
   aiFix?(request: AiFixRequest, run: { signal: AbortSignal; admission?: AdmissionContext }): Promise<RawAiEdit[]>;
   /** Production: `runChapterRead(aiCalls, request, run)`: the author model's cut-only edits for one chapter page and its sections. Absent: no read-through. */
@@ -2127,8 +2130,23 @@ export class BookPipelineRuns {
       );
     };
     const run = { signal, admission: drive.admission };
+    /** One guarded write of the chapter's text; the key of the text it became, or undefined when it was not written. */
+    const rewrite = async (raw: string, text: string): Promise<string | undefined> => {
+      const path = await this.stillOnMap(drive, nodeId);
+      if (!path) throw new Error("card_removed");
+      if (!(await this.writes.ensureBackup(drive, nodeId, path, raw))) throw new Error("backup_failed");
+      const next = programStampRaw(raw, replaceDetailBlock(raw, text));
+      const written = await this.ports.updateNoteRawGuarded(path, () => next, {
+        expectedContent: raw,
+        authorize: () => !this.dead(drive) && !signal.aborted && isAiCurrent(drive.store.state, token)
+      });
+      if (written === "discarded") return undefined;
+      const after = await this.ports.readCard(path).catch(() => undefined);
+      return aiProofKey(token.revision + 1, aiProofBody(chapterBody(after?.detail ?? card.detail)));
+    };
     try {
       if (step === "proof") {
+        const cards = (await this.ports.checkedCards?.(drive.mapPath, nodeId).catch(() => [])) ?? [];
         const prior = [...priorOf(same?.pending ?? []), ...skippedPrior(same)];
         const review = await untilAborted(
           signal,
@@ -2138,6 +2156,7 @@ export class BookPipelineRuns {
               title: card.title,
               body,
               sources: chapterSources(card.detail),
+              ...(cards.length ? { cards } : {}),
               ...(prior.length ? { prior } : {})
             },
             run
@@ -2154,8 +2173,33 @@ export class BookPipelineRuns {
             problem: check.problem,
             reason: check.why ?? "unfixable"
           }));
+        // A sentence whose page could not be opened stays and says so; one that cannot take the note is listed instead.
+        const block = detailBlockOf(card.raw) ?? "";
+        const listed = chapterSources(card.detail).length > 0;
+        const marked = listed
+          ? markUnreadChecks(block, review.checks, drive.config.language)
+          : { text: block, missed: [] };
+        const mayWrite = mayRewriteRaw(card.raw);
+        const newKey = mayWrite && marked.text !== block ? await rewrite(card.raw, marked.text) : undefined;
+        if (mayWrite && marked.text !== block && !newKey) {
+          await drive.store.commit(state => applyAiStopped(state, token, false));
+          return report("dropped");
+        }
+        const unread = mayWrite
+          ? marked.missed
+          : listed
+            ? review.checks.filter(check => check.verdict === "unverifiable" && check.why === "source_unreachable")
+            : [];
+        for (const check of unread)
+          open.push({ id: check.id, quote: check.quote, problem: check.problem, reason: "source_unreachable" });
         const done = await drive.store.commit(state =>
-          applyAiProof(state, token, { checked: review.checks.length, pending, open, still: stillOf(review) })
+          applyAiProof(state, token, {
+            checked: review.checks.length,
+            pending,
+            open,
+            still: stillOf(review),
+            ...(newKey ? { key: newKey } : {})
+          })
         );
         if (!done?.accepted) {
           await drive.store.commit(state => applyAiStopped(state, token, false));
@@ -2194,20 +2238,11 @@ export class BookPipelineRuns {
       const refused = refusedReasons(result.outcomes);
       let newKey: string | undefined;
       if (result.applied > 0) {
-        const path = await this.stillOnMap(drive, nodeId);
-        if (!path) throw new Error("card_removed");
-        if (!(await this.writes.ensureBackup(drive, nodeId, path, raw))) throw new Error("backup_failed");
-        const next = programStampRaw(raw, replaceDetailBlock(raw, result.text));
-        const written = await this.ports.updateNoteRawGuarded(path, () => next, {
-          expectedContent: raw,
-          authorize: () => !this.dead(drive) && !signal.aborted && isAiCurrent(drive.store.state, token)
-        });
-        if (written === "discarded") {
+        newKey = await rewrite(raw, result.text);
+        if (!newKey) {
           await drive.store.commit(current => applyAiStopped(current, token, false));
           return report("dropped");
         }
-        const after = await this.ports.readCard(path).catch(() => undefined);
-        newKey = aiProofKey(token.revision + 1, aiProofBody(chapterBody(after?.detail ?? card.detail)));
       }
       const done = await drive.store.commit(current =>
         applyAiFix(current, token, {

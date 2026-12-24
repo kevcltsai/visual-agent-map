@@ -1,0 +1,1 @@
+- A problem with "absent": true is a claim that no page gives. Take that claim out of the sentence and keep the rest, so that it reads naturally and says nothing new; only here may you delete a claim and make the sentence shorter. When nothing worth keeping is left, replacement is an empty string. Never say that something was not found, not confirmed or removed.

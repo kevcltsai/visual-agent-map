@@ -44,7 +44,8 @@ export type { QueuedCharts, WritebackHooks } from "./research-write";
 import { TopicSyntheses, type SelectionSynthesisTask, type TopicSynthesisTask } from "./topic-synthesis";
 import { lookUpResearchOutline, runResearchOutline } from "../../core/research-outline-service";
 import type { ResearchOutlineReply, ResearchOutlineRequest } from "../../core/steps/research-outline/step";
-import { noteIdentity, outlinePatch, ResearchGuard, researchVersion } from "./research-guard";
+import { AiNoteWriter, noteIdentity } from "./ai-note-write";
+import { followUpWrite, outlinePatch, researchVersion } from "./research-guard";
 import { ResearchProof } from "./research-proof";
 import { ResearchImage } from "./research-image";
 import { ResearchCharts } from "./research-charts";
@@ -380,8 +381,7 @@ export class TopicRuns {
   private readonly kinds = new Map<string, TopicRunKind>();
   readonly failures = new RunFailures();
   private disposed = false;
-  /** The guarded writes of the proofread and the picture search, and their progress ids. */
-  private readonly guard = new ResearchGuard({
+  private readonly writer = new AiNoteWriter({
     repository: () => this.ports.repository(),
     mutate: () => this.ports.mutate(),
     clearOtherHistory: origin => this.ports.clearOtherHistory(origin)
@@ -393,12 +393,12 @@ export class TopicRuns {
     progress: () => this.ports.progress(),
     isBusy: path => this.isBusy(path),
     hasTask: path => this.hasTask(path),
-    guard: () => this.guard
+    writer: () => this.writer
   });
   /** The one picture search of a researched card. */
   private readonly image = new ResearchImage({
     repository: () => this.ports.repository(),
-    guard: () => this.guard
+    writer: () => this.writer
   });
   /** The background chart steps of written notes. */
   readonly charts = new ResearchCharts({
@@ -601,25 +601,27 @@ export class TopicRuns {
   /** 全部研究深摘要's write of one card, only while the note is as the call read it (`saved`). The status stays; a
    * card written from its note only gets the new summary, its preview and all else stay. */
   async writeOutline(input: OutlineWrite): Promise<"written" | "skipped"> {
-    const { path, summary, saved, researched } = input;
-    const structure = outputStructure(input.language);
+    const { path, summary, saved, researched, map, origin } = input;
     const patch = outlinePatch(saved, researched, {
       ...input,
       summary: summary && neutralizeText(summary),
       preview: dropPlaceholderPictures(input.preview)
     });
     if (!patch) return "skipped";
-    const wrote = await this.guard.write(
-      path,
-      saved,
-      patch,
-      { template: undefined, options: { map: input.map, origin: input.origin }, keepPreview: researched, structure },
-      input.signal,
-      () => "stopped",
-      input.onWritten,
-      () => this.isBusy(path) || this.hasTask(path)
+    const { answer } = await this.writer.write(
+      followUpWrite({
+        path,
+        saved,
+        patch,
+        options: { map, origin },
+        structure: outputStructure(input.language),
+        keepPreview: researched,
+        signal: input.signal,
+        busy: () => this.isBusy(path) || this.hasTask(path),
+        written: input.onWritten
+      })
     );
-    return typeof wrote === "string" ? "skipped" : "written";
+    return answer === "written" ? "written" : "skipped";
   }
 
   /**
@@ -1244,7 +1246,7 @@ export class TopicRuns {
     const proofPorts = this.ports.proof?.();
     if (!options.pipeline && proofPorts && context.mode === "task" && context.researchDepth !== "fast") {
       // 校對中: the note is already written and readable; the entry ends with the proofread, on success, failure and Stop.
-      const proofId = this.guard.nextProgressId("proof");
+      const proofId = this.proof.progressIds.next("proof");
       const shown = this.ports.progress();
       shown?.begin(path, proofId, Date.now(), used.model, undefined, "proof");
       shown?.stage(path, proofId, "proof", Date.now());
@@ -1274,7 +1276,7 @@ export class TopicRuns {
     if (!controller.signal.aborted) options.textFinal?.(result);
     if (image) {
       this.waits.picturesOnly(path);
-      const imageId = this.guard.nextProgressId("image");
+      const imageId = this.proof.progressIds.next("image");
       const shown = this.ports.progress();
       shown?.begin(path, imageId, Date.now(), imageModel, undefined, "image");
       shown?.stage(path, imageId, "image", Date.now());

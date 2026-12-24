@@ -3397,7 +3397,7 @@ body:not(.show-view-header) .vam-book-reader-corner { display: block; }
 mark.vam-related-mark { padding: 2px 0; border-radius: 3px; background: color-mix(in srgb, var(--interactive-accent) 24%, transparent); color: inherit; box-decoration-break: clone; }
 /* The state gets longer and shorter as a run goes on: it comes last, so the button before it stays where it is. */
 .vam-read-head > .vam-level-status { order: 1; }
-.vam-read-stop { flex: none; height: 26px; padding: 0 10px; font-size: var(--font-ui-smaller); }
+.vam-read-stop, .vam-read-resend { flex: none; height: 26px; padding: 0 10px; font-size: var(--font-ui-smaller); }
 .vam-read-kind { flex: none; color: var(--text-muted); font-size: 13px; font-weight: 500; white-space: nowrap; }
 h3 > .vam-read-kind { margin-inline-start: 10px; }
 .vam-view .vam-level-card.is-name[data-topic-color]::before { top: 5px; bottom: 5px; }

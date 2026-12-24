@@ -9213,6 +9213,26 @@ test('E4b basis: the line under the answer shows the notes read, the research re
   }
 });
 
+test('cards VAM found in other maps are one tag under the answer; it unfolds each map once with its cards, one per line, and stays open when the row is drawn again', () => {
+  const f = panelFixture(); f.panel.setOpen(true); const turn = f.panel.begin('q'); f.panel.finish('Answer.', []);
+  f.panel.setReplyBasis(turn, { notes: 0, research: false });
+  const opened = []; const card = (mapId, mapTitle, title) => ({ mapId, mapTitle, title, open: () => opened.push(title) });
+  f.panel.markTurn({ foundCards: { cut: true, cards: [card('a', 'Map A', 'One'), card('b', 'Map B', 'Two'), card('a', 'Map A', '<b>Three</b>')] } });
+  const one = cls => findAll(f.parts.log(), i => hasClass(i, cls));
+  eq(classTexts(f.parts.log(), 'vam-map-chat-reply-basis-tag'), ['Cards read from other maps: 3', 'Inference']);
+  assert.equal(one('vam-map-chat-found')[0].hidden, true, 'folded at first');
+  assert.equal(one('is-found')[0].getAttribute('aria-expanded'), 'false');
+  one('is-found')[0].click();
+  assert.equal(one('vam-map-chat-found')[0].hidden, false); assert.equal(one('is-found')[0].getAttribute('aria-expanded'), 'true');
+  eq(classTexts(f.parts.log(), 'vam-map-chat-found-title'), ['Map A', 'Map B'], 'a map is named once');
+  eq(classTexts(f.parts.log(), 'vam-map-chat-found-card'), ['One', '<b>Three</b>', 'Two'], 'plain text, one row per card');
+  eq(classTexts(f.parts.log(), 'vam-map-chat-found-cut'), ['Of long cards, only the parts that matched were sent.']);
+  one('vam-map-chat-found-card')[2].click(); eq(opened, ['Two']);
+  f.panel.setReplyBasis(turn, { notes: 1, research: false });
+  assert.equal(one('vam-map-chat-found')[0].hidden, false, 'drawn again: still open');
+  one('is-found')[0].click(); assert.equal(one('vam-map-chat-found')[0].hidden, true);
+});
+
 integrationTest('E4b view: the line under the answer follows the notes the request carried, not the reply; a reply that claims to have read sources with nothing read is inference', async () => {
   const h = await harness(); await h.view.mapWrite.hydrate(); const chat = h.open();
   const tags = () => classTexts(chat.logEl, 'vam-map-chat-reply-basis-tag');

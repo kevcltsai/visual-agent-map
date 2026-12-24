@@ -1081,8 +1081,8 @@ export class VisualAgentMapView extends ItemView {
     this.scope = scope;
   }
   /** The card of this map, or of another one, shown where it is (locate-card.ts); null when it could not. */
-  locateCrossMapCard(card: LocatedCard): Promise<VisualAgentMapView | null> {
-    const openHere = (path: string): Promise<void> => this.openMapInMutation(path);
+  locateCrossMapCard(card: LocatedCard, keepTab = false): Promise<VisualAgentMapView | null> {
+    const openHere = keepTab ? null : (path: string): Promise<void> => this.openMapInMutation(path);
     return locateCard({ view: this, plugin: this.plugin, mapId: this.map?.id, openHere }, card);
   }
   async onClose(): Promise<void> {
@@ -4775,7 +4775,7 @@ export class VisualAgentMapView extends ItemView {
       refResolved: () => this.knowledgeRefLayer.refResolved,
       onScreenSiblingOrder: map => this.mapLayout.onScreenSiblingOrder(map),
       bookPlanChatDeps: () => this.bookPlanChatDeps(),
-      locateCrossMapCard: async card => void (await this.locateCrossMapCard(card)),
+      locateCrossMapCard: async card => void (await this.locateCrossMapCard(card, true)),
       readChatFile: path => this.chatSources.readChatFile(path)
     }));
   }
@@ -5061,7 +5061,7 @@ export class VisualAgentMapView extends ItemView {
       contentEl: () => this.contentEl,
       floatingControlRects: () => this.keyboardNav.floatingControlRects(),
       canvasHold: () => this.canvasHold,
-      transform: () => this.mapCamera.transform()
+      mapCamera: () => this.mapCamera
     }));
   }
   private chatHighlightState?: ChatHighlight;

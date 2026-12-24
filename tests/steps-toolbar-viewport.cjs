@@ -1115,6 +1115,24 @@ test('F13b: a user selection (not a framing action) still pans a card clear of t
   assert.notEqual(view.map.viewport.x, before, 'the canvas still pans outside a framing action');
 });
 
+test('A card that 逐層看 draws in place of the map moves no camera, also while a repaint has not hidden the map card yet', () => {
+  const { view } = fitWithToolsFixture();
+  view.map.viewport = { ...inset.fitViewport({ minX: -360, minY: 0, maxX: 280, maxY: 540 }, { width: 640, height: 674 }, { top: 0, right: 0, bottom: 0, left: 0 }) };
+  const before = { ...view.map.viewport };
+  const card = view.mapCanvas.cardEls.get('c2');
+  card.dataset = { nodeId: 'c2' };
+  card.hasClass = () => false;
+  view.mapCamera.inLevels = id => id === 'c2';
+  view.cardToolbar.alignCardTools(card);
+  assert.deepEqual({ ...view.map.viewport }, before);
+});
+test('The pinned 逐層看／摘要全開 switch leaves the corner to 完成選取 while cards are picked', () => {
+  const css = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'styles.css'), 'utf8');
+  const left = rule => Number(css.match(new RegExp(rule + ' \\{[^}]*left: (\\d+)px'))[1]);
+  // The icon: 30px wide, 2px padding and 1px border on both sides.
+  assert.ok(left('\\.is-selecting > \\.vam-level-switch\\.is-fixed') >= left('\\.vam-map-tools') + 36);
+});
+
 // Review round 1, M3: framing a reply's ring with one to three cards must show the picture they circle too.
 test('M3: fitCards on ring cards frames the picture as well, not only the cards (and plain fit-only frames are unchanged)', () => {
   const { view, nodes } = makeView();

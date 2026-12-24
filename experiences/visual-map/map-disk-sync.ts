@@ -176,7 +176,8 @@ export class MapDiskSync {
       // The chat field is a text field too, but it is where the user waits for the map to change: only an IME
       // composition in it counts as editing (same rule as changed()).
       const editing = this.mapCanvas.typingInField();
-      if ((!editing || structureChanged) && !this.canvasHold.dragging) this.render();
+      if (structureChanged && !this.canvasHold.dragging) this.render();
+      else if (!editing && !this.canvasHold.dragging) this.mapCanvas.renderForRun();
       else this.refreshCards();
     }
   }
@@ -205,7 +206,7 @@ export class MapDiskSync {
         this.refreshCards([...changed, ...marked]);
         later();
       } else if (!changed.length && this.mapCanvas.hiddenTab()) this.host.renderLater();
-      else this.render();
+      else this.mapCanvas.renderForRun();
     });
   }
   /** Shows the notes of `nodes` (default: all) on the cards already drawn, without replacing any element (a field being typed in stays). */

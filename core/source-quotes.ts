@@ -41,8 +41,12 @@ const MARK = /[ \t]*%%vam-q:([0-9a-f]{8})%%[ \t]*\r?$/;
  */
 const UNSAFE = /[[\]`<>|\\]|%%|\$\$/;
 
-/** One character as compared: compatibility form, lower case; white space is no character. */
-const normalChar = (char: string): string => (/\s/.test(char) ? "" : char.normalize("NFKC").toLocaleLowerCase());
+/** Typographic quotation marks and the plain ones a model types for them: the same mark, written another way. */
+const PLAIN_MARK: Record<string, string> = { "\u2018": "'", "\u2019": "'", "\u201c": '"', "\u201d": '"' };
+
+/** One character as compared: compatibility form, lower case, plain quotation marks; white space is no character. */
+const normalChar = (char: string): string =>
+  /\s/.test(char) ? "" : (PLAIN_MARK[char] ?? char.normalize("NFKC").toLocaleLowerCase());
 
 /** `words` with up to `each` characters of the page on both sides of them, or undefined when they do not stand there in one piece. */
 export function surroundings(page: string, words: string, each: number): string | undefined {

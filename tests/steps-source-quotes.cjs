@@ -37,6 +37,9 @@ test('a quote never runs over a paragraph or heading boundary, and grows to its 
   assert.equal(quotes.pageSentence(PAGE, '巷弄店面租金約為主要幹道'), '其中巷弄店面租金約為主要幹道的六至七成。');
   const english = 'Intro line.\nRents rose 3.5% in 2026 across the city. Vacancy fell.';
   assert.equal(quotes.pageSentence(english, 'rose 3.5% in 2026'), 'Rents rose 3.5% in 2026 across the city.');
+  const curly = 'The city\u2019s \u201cprime\u201d rents rose 3.5% in 2026.';
+  assert.equal(quotes.pageSentence(curly, `The city's "prime" rents rose 3.5% in 2026.`), curly, 'the same marks, typed plainly');
+  assert.equal(quotes.pageSentence(curly, 'The citys prime rents rose 3.5% in 2026.'), undefined, 'a mark left out is another text');
 });
 
 test('a page sentence that could run as math is refused; a dollar sign is written as itself', () => {

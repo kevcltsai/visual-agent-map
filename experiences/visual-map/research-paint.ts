@@ -195,6 +195,7 @@ export class ResearchPaint {
       // Like AIM progress: never interrupt a drag or an open input; try again shortly instead.
       const typing = this.mapCanvas.typingInField();
       if (this.canvasHold.dragging || typing || this.mapCanvas.pointerHeld) this.scheduleResearchRender();
+      else if (this.mapCanvas.pace.wait()) this.mapCanvas.renderForRun();
       else this.mapCanvas.renderPreservingFocus();
     }, 150);
   }

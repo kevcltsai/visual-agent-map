@@ -10,7 +10,7 @@ import {
   type SummaryItem,
   type TextItem
 } from "../canvas-items";
-import type { MapCanvas } from "../map-canvas";
+import type { LevelCanvas } from "./level-host";
 import type { LevelBox } from "./whole-layout";
 
 const HIDDEN = "is-in-levels";
@@ -20,11 +20,11 @@ export interface RefCards {
   refConnectorEls: ReadonlyMap<string, SVGElement>;
 }
 
-export function hideOriginalCards(canvas: MapCanvas, holds: (id: string) => boolean): void {
+export function hideOriginalCards(canvas: LevelCanvas, holds: (id: string) => boolean): void {
   for (const [id, card] of canvas.cardEls) card.toggleClass(HIDDEN, holds(id));
 }
 export function hideOriginals(
-  canvas: MapCanvas,
+  canvas: LevelCanvas,
   items: readonly CanvasItem[],
   holds: (id: string) => boolean,
   lines: { spineEls: ReadonlyMap<string, SVGElement>; refs: RefCards }
@@ -57,7 +57,7 @@ export function hideOriginals(
 }
 /** Where the cards this view does not show, the pictures and the loose text stand. */
 export function standsBeside(
-  { cardEls, textEls }: MapCanvas,
+  { cardEls, textEls }: LevelCanvas,
   nodes: readonly MapNode[],
   items: readonly CanvasItem[]
 ): LevelBox[] {

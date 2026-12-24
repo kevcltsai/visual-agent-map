@@ -34,7 +34,8 @@ test('wander judge: only the switch and the tools a user starts leave 逐層看,
 test('wander: the chat gets cards at once, a plan that waits and a proposal back', async () => {
   const { chatActions, SAYS } = await load('stand-in');
   const outline = ['n0', 'n1', 'n2', 'n3'].map(id => ({ id, title: id })), ask = words => chatActions(`規則\n${JSON.stringify({ mapTitle: 'A', outline })}\n\n使用者訊息（JSON 字串）：\n${JSON.stringify(words)}`);
-  assert.deepEqual(SAYS.map(words => [ask(words).actions.length, ask(words).changeRequested]), [[1, true], [18, true], [1, false], [2, false]]);
+  assert.deepEqual(SAYS.map(words => [ask(words).actions.length, ask(words).changeRequested]), [[1, true], [18, true], [1, false], [2, false], [1, true]]);
+  assert.deepEqual(ask(SAYS[4]).unsure, { title: '沒把握的卡', reason: '年份可能記錯' });
   assert.deepEqual(ask('別的話'), {});
 });
 test('wander judge: Escape closes only what is on top, and looking never changes a file', async () => {

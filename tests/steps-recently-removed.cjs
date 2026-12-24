@@ -158,9 +158,12 @@ async function harness() {
   };
   const settle = async () => { for (let i = 0; i < 6; i++) { await pending; await dom.tick(); } };
   const shape = async () => { const m = await repo.readMap(MAP); return JSON.stringify([m.nodes.map(n => [n.id, n.parentId, n.x, n.y, n.path]), m.topicRelations]); };
-  const list = async (view, others = []) => {
-    const parent = element('div');
-    parent.createDiv = (build => options => Object.assign(build(options), { ownerDocument: { addEventListener() {}, removeEventListener() {} } }))(parent.createDiv.bind(parent));
+  const list = async (view, others = [], left = 400) => {
+    const parent = element('div'), at = x => ({ getBoundingClientRect: () => ({ left: x }) });
+    parent.createDiv = (build => options => {
+      const anchor = build(options), make = anchor.createDiv.bind(anchor);
+      return Object.assign(anchor, { ownerDocument: { addEventListener() {}, removeEventListener() {} }, closest: () => at(44), createDiv: o => Object.assign(make(o), at(left)) });
+    })(parent.createDiv.bind(parent));
     view.topicMove.recentlyRemoved.close();
     view.topicMove.recentlyRemoved.render(parent, files => others.push(...files));
     find(parent, i => i.hasClass('vam-recent-button')).click();
@@ -257,4 +260,10 @@ test('level by level: nothing is drawn at the map\'s own places, and a card it d
   button(rows[0]).click();
   await h.settle();
   assert.deepEqual(opened, [h.made.Rent.id]);
+});
+
+test('in a narrow pane the list moves right until its left side shows; with room it stays under its arrow', async () => {
+  const h = await harness(), view = await h.open();
+  const right = async left => find((await h.list(view, [], left)).parent, i => i.hasClass('vam-recent-list')).style.right;
+  assert.deepEqual([await right(-2), await right(52)], ['-54px', undefined]);
 });

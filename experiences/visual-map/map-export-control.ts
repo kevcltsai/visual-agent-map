@@ -19,6 +19,8 @@ import { type MapLayout } from "./map-layout";
 import { hasPicture, previewCoverOf } from "./hover-card";
 import { type PreviewCover } from "../sharing/share-preview";
 import { type MapQueue } from "./map-queue";
+import type { LevelsShown } from "../sharing/share-levels";
+import type { LevelView } from "./levels/level-view";
 import type { ShareCanvas } from "../sharing/share-format";
 import { readToneTexts, type MapTones } from "./plain-texts";
 import { type PlainView } from "./plain-view";
@@ -57,6 +59,7 @@ export interface MapExportHost {
   noteLoading(): NoteLoading;
   openShare(): Promise<void>;
   plainView(): Pick<PlainView, "onOriginal" | "shownNow">;
+  levels(): Pick<LevelView, "keptViewport" | "shownNow">;
 }
 
 /** Export of the open map (Markdown, PNG, SVG, OPML, FreeMind) and the snapshot the share dialog reads. */
@@ -333,6 +336,7 @@ export class MapExport {
         ringHeights?: Map<string, number>;
         refTitles?: Map<string, string | null>;
         canvas?: ShareCanvas;
+        levels: LevelsShown;
         mapPath: string;
       }
     | "none"
@@ -340,6 +344,9 @@ export class MapExport {
     if (!this.map || !this.path || this.noteLoading.notesLoading()) return "none";
     if (!this.map.nodes.length) return "empty";
     const copy = JSON.parse(JSON.stringify(this.map)) as MapDocument;
+    const levels = this.host.levels();
+    // While 「閱讀」 shows, the map carries that view's camera.
+    copy.viewport = { ...(levels.keptViewport ?? copy.viewport) };
     if (copy.aim) {
       // An old AIM map shares like any map (AIM was removed): without its interim results and without any AIM data.
       const superseded = supersededAimNodeIds(copy);
@@ -395,13 +402,12 @@ export class MapExport {
               font: getComputedStyle(canvas).fontFamily,
               locale: canvas.ownerDocument.documentElement.lang,
               ...(this.plugin.settings.autoTidyOnFold ? {} : { foldsInPlace: true as const }),
-              // 逐層看 places the cards elsewhere: where the screen stood says nothing about the file's cards.
-              ...(canvas.classList.contains("has-levels")
-                ? {}
-                : { width: canvas.clientWidth, height: canvas.clientHeight })
+              width: canvas.clientWidth,
+              height: canvas.clientHeight
             }
           }
         : {}),
+      levels: levels.shownNow(),
       mapPath: this.path
     };
   }

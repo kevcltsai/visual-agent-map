@@ -80,7 +80,7 @@ export function createReading(host: ReadingHost): Reading {
   barInstall.href = host.installUrl;
   barInstall.target = "_blank";
   barInstall.rel = "noopener noreferrer";
-  const body = make("div", "vam-read-body");
+  const body = make("div", "vam-read-columns");
   const toc = make("nav", "vam-read-toc");
   toc.id = "vam-read-toc";
   // The page itself scrolls (the document); this box only lays the column out beside the contents.

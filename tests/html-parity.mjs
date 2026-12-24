@@ -46,7 +46,7 @@ test("a new thing drawn on a card is caught although its name is of a family tha
     assert.match(gaps({ css: `${css}\n.vam-node > .${name} { color: red; }` })[0], new RegExp(`^${name} is drawn on the map`), name);
   assert.match(gaps({ css: `${css}\n.vam-next-badge { color: red; }`, source: `${source}\nvam-next-badge` })[0], /^vam-next-badge is drawn by the page, but/);
   assert.deepEqual(gaps({ css: `${css}\n.vam-modal-new .vam-next-badge { color: red; }` }), []);
-  assert.match(gaps({ list: changed(copy => copy.notYet.find(group => group.growing).names.push("vam-mood-ring")) }).join("\n"), /vam-mood-ring does not belong to the group/);
+  assert.match(gaps({ list: changed(copy => copy.notYet.push({ what: "The mood ring", who: "somebody", growing: "being drawn", names: ["vam-mood-ring"] })), css: `${css}\n.vam-mood-ring { color: red; }` }).join("\n"), /vam-mood-ring does not belong to the group/);
 });
 
 test("a new thing of the map under the name of a part of the page is caught", () => {
@@ -67,9 +67,9 @@ test("a new stored field is caught, and so is one the file has and the page neve
   assert.match(gaps({ fields: [...fields, "MapNode.mood"], list: unread, format: `${format}\n  mood?: string;` })[0], /which the page never reads/);
 });
 
-test("the view that reads layer by layer would be caught if it were not on the list", () => {
-  const found = gaps({ list: changed(copy => (copy.notYet = copy.notYet.filter(group => !group.what.startsWith("逐層看")))) });
-  for (const name of ["vam-level-card", "vam-read-page"]) assert.ok(found.some(each => each.startsWith(`${name} is on the map`)), name);
+test("the view that reads layer by layer is in the page: without it there its names would be caught", () => {
+  const found = gaps({ source: source.replace(/vam-(?:level-card|read-card)\b/g, "vam-gone") });
+  for (const name of ["vam-level-card", "vam-read-card"]) assert.ok(found.some(each => each.startsWith(`${name} is on the map`)), name);
 });
 
 test("leaving something out needs a known reason, a note and its full name", () => {
@@ -91,8 +91,8 @@ test("the list of what is still to come only gets shorter, save for a feature th
 });
 
 test("the page's stylesheet follows the same list: a new rule goes in by itself, a listed one stays out", () => {
-  const text = extractViewerRules(`${css}\n.vam-mood-ring { color: red; }\n.vam-view .vam-mood-ring, .vam-read-page .vam-mood-ring { color: blue; }`).flatMap(item => item.rules).join("\n");
+  const text = extractViewerRules(`${css}\n.vam-mood-ring { color: red; }\n.vam-view .vam-mood-ring, .vam-map-chat .vam-mood-ring { color: blue; }`).flatMap(item => item.rules).join("\n");
   assert.ok(text.includes(".vam-mood-ring { color: red; }"));
   assert.ok(text.includes(".vam-view .vam-mood-ring { color: blue; }"), "only the selector of the thing that is not in the page goes");
-  assert.ok(!text.includes("vam-read-page"));
+  assert.ok(!text.includes("vam-map-chat"));
 });

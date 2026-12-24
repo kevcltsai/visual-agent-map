@@ -1,5 +1,5 @@
 import { translate } from "../../i18n";
-import type { ShareViewerUi, ShareViewerUiExtras } from "./share-viewer-ui";
+import { LEVEL_WORDS, type ShareViewerUi, type ShareViewerUiExtras } from "./share-viewer-ui";
 import type { ShareLanguage } from "./share-format";
 import { SHARE_VIEWER_UI_EXTRA, type ShareExtraUiLanguage } from "./share-viewer-dictionaries";
 import { LANGUAGES, OUTPUT_LANGUAGES } from "../../i18n/languages";
@@ -103,6 +103,11 @@ export function shareViewerUiFor(language: ShareLanguage): ShareViewerUi {
       issue: text("ui.tree_kind_analysis"),
       knowledge: text("ui.tree_kind_topdown"),
       book: text("ui.tree_kind_book")
+    },
+    levels: {
+      ...(Object.fromEntries(LEVEL_WORDS.map(word => [word, text(`ui.${word}`)])) as ShareViewerUi["levels"]),
+      level_view_all: text("share.viewer_all_cards"),
+      level_nothing: text("share.viewer_no_content")
     },
     tonesLabel: text("ui.plain_tabs_label"),
     toneOriginal: text("ui.plain_tab_original"),

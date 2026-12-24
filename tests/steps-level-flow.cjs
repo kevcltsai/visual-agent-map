@@ -9,7 +9,7 @@ const dom = require('./support-dom.cjs');
 const base = 'experiences/visual-map/levels';
 const outline = replay.load(`${base}/text-outline.ts`);
 const { LevelTree } = replay.load(`${base}/level-tree.ts`);
-const { saidLayout, textWidth } = replay.load(`${base}/whole-layout.ts`);
+const { saidLayout, shortName, textWidth } = replay.load(`${base}/whole-layout.ts`);
 const { flowColumns, flowLayout, leavesRoom, looseLayout, looseWidth, noWider, placeSmall, smallCards, topicSize, WIDEST } = replay.load(`${base}/flow-layout.ts`);
 const { inColumn } = replay.load(`${base}/tree-column.ts`);
 const { MapWords, readWords } = replay.load(`${base}/card-words.ts`);
@@ -17,7 +17,8 @@ const { trunkPath, levelWith } = replay.load(`${base}/trunk.ts`);
 const { menuLayout } = replay.load(`${base}/menu-layout.ts`);
 const { wholeLines } = replay.load(`${base}/level-lines.ts`);
 const { LevelView } = replay.load(`${base}/level-view.ts`, { obsidian });
-const { drawReadingFlow } = replay.load(`${base}/reading-flow.ts`, { obsidian });
+const { drawReadingFlow } = replay.loadLevels(`${base}/reading-flow.ts`, { obsidian });
+const { ownOf } = replay.load(`${base}/level-cards.ts`, { obsidian });
 const plain = value => JSON.parse(JSON.stringify(value));
 const DIRECTIONS = ['right', 'left', 'balanced', 'down', 'up', 'radial', 'timeline', 'fishbone'];
 
@@ -126,10 +127,10 @@ test('the conclusion is not read twice: a text that opens with it, and one that 
 });
 
 test('a long name stands for itself by what comes before its colon; without one it stays whole', () => {
-  assert.equal(outline.shortName('邊際報酬遞減：加人為什麼越來越沒用'), '邊際報酬遞減');
-  assert.equal(outline.shortName('定義：有理由'), '定義：有理由');
+  assert.equal(shortName('邊際報酬遞減：加人為什麼越來越沒用'), '邊際報酬遞減');
+  assert.equal(shortName('定義：有理由'), '定義：有理由');
   const long = '開一家小型文青咖啡廳要準備多少錢';
-  assert.equal(outline.shortName(long), long);
+  assert.equal(shortName(long), long);
 });
 
 const besides = (texts, title = '一張卡') => { const notes = texts.map(readWords); return plain(new MapWords(notes).beside(notes[0], title)).map(({ text }) => text); };
@@ -341,7 +342,7 @@ test('in a low window the menu moves its rows together instead of cutting its la
 // ---- Presses and keys --------------------------------------------------------------------------------------------------------------
 
 function view(picks = { on: false, ids: new Set(), selected: null }) {
-  const keys = [], levels = new LevelView({ picks: () => picks, keysAreLoose: () => false, cardKey: event => keys.push(event.key), pick() {}, plugin: () => ({ settings: {} }) });
+  const keys = [], levels = new LevelView({ cards: () => ({}), picks: () => picks, keysAreLoose: () => false, cardKey: event => keys.push(event.key), pick() {}, plugin: () => ({ settings: {} }) });
   levels.map = { nodes: [{ id: 'a' }] };
   return { levels, keys };
 }
@@ -373,6 +374,7 @@ const blank = { points: '', body: '', why: '', kind: '', tag: null, change: '', 
 function page(more, said = []) {
   const into = dom.element('div');
   const card = { ...blank, id: 'a', title: 'A', line: 'So it is.', ...more.card };
+  Object.assign(card, ownOf(card.points, card.body));
   const actions = { naming: () => false, marks() {}, tools: () => said.push('tools'), more() {}, markdown: text => said.push(['text', text]), relatedBack() {}, open: (_event, id, part) => said.push(['open', id, part]), press: (_event, id) => said.push(['press', id]), menu() {}, goOn: id => said.push(['on', id]), up: () => said.push('up'), whole: () => said.push('whole'), show: what => said.push(['show', what]), backToText: () => said.push('text again'), toText: part => said.push(['to text', part]), relatedList() {} };
   drawReadingFlow(into, { card, path: [{ id: 'r', title: 'Root' }], kids: [], show: 'text', beside: 'text', suggested: [], related: true, next: null, cameFrom: null, parts: [], ...more, card }, actions);
   const buttons = dom.findAll(into, el => el.tag === 'button');

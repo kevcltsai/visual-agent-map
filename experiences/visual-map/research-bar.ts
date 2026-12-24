@@ -268,6 +268,7 @@ export class ResearchBar {
         ...(only ? { only } : {}),
         quick: researchAll.zonesAllowed(),
         web: this.host.plugin().settings.webResearch !== false,
+        images: this.host.plugin().settings.mapChatFindImages,
         start: (depth, ids) =>
           void (depth === "quick"
             ? this.host.treeProof().levels.start("preview", roots, undefined, new Set(ids))
@@ -296,7 +297,7 @@ export class ResearchBar {
   ): Array<{ title: string; hint?: string; icon: string; run: () => void }> {
     const press = (level: ResearchLevel | "notes") => (): void =>
       this.pressResearchAll(anchor, false, false, roots, level);
-    const hints = researchDepthHints(this.host.plugin().settings.webResearch !== false);
+    const hints = researchDepthHints(this.host.plugin().settings);
     return [
       ...(this.proofOffered()
         ? [

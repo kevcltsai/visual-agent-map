@@ -319,6 +319,29 @@ test('merge gate: a product change says what was seen when it was opened and whe
   assert.match(refuse('none'), /needs a reason/);
   assert.equal(refuse('none - only a type that no screen shows'), '');
 });
+test('merge gate: faults main has too do not stop a merge when the same play shows them there and each is listed; a new one does', async () => {
+  const { testedRefusal, marksRefusal } = await mod('merge-pr.mjs'), { oldMarks } = await mod('wander/old-marks.mjs');
+  const [A, B] = ['a'.repeat(40), 'b'.repeat(40)], play = { seed: 8, rounds: 1, limit: 45, cards: 675, view: 'levels', many: false, steps: 43 };
+  const report = (commit, keys, more = {}) => ({ commit, ...play, ...more, found: keys.map(key => ({ key })) });
+  const stop = '畫面停住｜讀｜⌘ 捲動', covered = '按鈕被蓋住｜全開｜按鍵', jump = '畫面跳走｜逐層｜點';
+  const same = oldMarks(report(A, [stop, covered]), report(B, [covered, stop, jump]));
+  assert.deepEqual([same.lines.length, [...same.fresh], same.refusal], [2, [], '']);
+  assert.deepEqual([...oldMarks(report(A, [stop, jump]), report(B, [stop])).fresh], [jump], 'a new fault');
+  for (const [other, why] of [[{ seed: 9 }, /seed/], [{ cards: 60 }, /cards/], [{ many: true }, /many/], [{ limit: 20 }, /limit/], [{ commit: undefined }, /commit/], [{ commit: A }, /same commit/], [{ stopped: { text: 'x' } }, /end/]])
+    assert.match(oldMarks(report(A, [stop]), report(B, [stop], other)).refusal, why);
+  const product = ['experiences/visual-map/view.ts'], owned = same.lines.map(line => line.replace('owner: ?', 'owner: Leon'));
+  const body = (last, lines = []) => ['Tested: opened | opened a map | nothing moved | Linux', 'Tested: looked | 3, a reader | one pale label', 'Tested: broke | random play | as below', 'Tested: big | 675 cards | as below', `Tested: rounds | 2 | ${last}`, ...lines].join('\n');
+  assert.equal(testedRefusal(body('2 old', owned), product), '');
+  assert.match(testedRefusal(body('2 old', same.lines), product), /owner/, 'nobody keeps it');
+  assert.match(testedRefusal(body('2 old', owned.slice(1)), product), /says 2 old, and lists 1/);
+  assert.match(testedRefusal(body('2 old', [owned[0], owned[0]]), product), /lists 1/, 'the same one twice');
+  assert.match(testedRefusal(body('1 old', owned), product), /lists 2/);
+  assert.match(testedRefusal(body('2 old', [owned[0], owned[1].replace(/main b+/, 'main')]), product), /commit of main/);
+  for (const last of ['2 old, 1 new', 'old ones', '0 old', 'one new fault']) assert.match(testedRefusal(body(last, owned), product), /has to find nothing/, last);
+  assert.equal(marksRefusal(body('2 old', owned), commit => commit === B), '');
+  assert.match(marksRefusal(body('2 old', owned), () => false), /not a commit of main/);
+  assert.equal(marksRefusal(body('nothing'), () => false), '');
+});
 test('merge gate: the exception the owner gave holds for one version of one PR, and only for its last round', async () => {
   const { EXCEPTION, excused, testedRefusal } = await mod('merge-pr.mjs');
   assert.deepEqual(EXCEPTION, { pr: 835, commit: 'e7ad4c91c78fc589aa1171ff0742a8204428c98e', files: ['scripts/merge-pr.mjs', 'tests/suites/ci-shard.cjs'] }, 'what he chose, no more');

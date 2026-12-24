@@ -439,7 +439,9 @@ test('the picture search of a researched card is started only by the shared rese
   const image = readSource('experiences/visual-map/research-image.ts');
   const all = `${run}\n${image}`;
   assert.equal([...all.matchAll(/\.findImage\(/g)].length, 1, 'one start, in startResearch');
-  assert.equal([...all.matchAll(/\.ports\.image\?\.\(\)/g)].length, 1, 'the port is read in one place');
+  assert.equal([...all.matchAll(/\.ports\.image\?\.\(\)/g)].length, 2, 'the port is read in two places');
+  assert.match(run, /return placeChosenPictures\([^;]*this\.ports\.image\?\.\(\), signal\);/, 'the second only checks that the pictures of the source pages load: it searches nothing');
+  assert.doesNotMatch(readSource('experiences/visual-map/page-picture-run.ts'), /\.search\(/);
   assert.equal([...all.matchAll(/\bports\.search\(/g)].length, 1, 'one search call, in findImage');
   assert.equal([...all.matchAll(/researchImageQuery\(/g)].length, 1, 'the one query builder');
   const start = run.indexOf('private async startResearch(');

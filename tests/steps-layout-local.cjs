@@ -568,6 +568,54 @@ test('first look: a long summary that covers the next card pushes it; a second l
   assert.equal(roomy.named('b').y, 300, 'room enough: nothing moves');
   assert.equal(roomy.view.history.past.length, 0);
 });
+// The plugin was reloaded (an update, a restart) under a big map with cards the AI just added: nobody touched the map.
+const bigMap = () => {
+  const rows = [];
+  // Every branch stands where its user left it, not where a whole layout would put it.
+  for (let b = 0; b < 20; b++) {
+    rows.push([`b${b}`, 'r', 380, b * 900 + (b % 3) * 70]);
+    for (let c = 0; c < 6; c++) rows.push([`b${b}c${c}`, `b${b}`, 760, b * 900 + c * 124]);
+  }
+  return rows;
+};
+const places = h => new Map(h.view.map.nodes.map(n => [n.id, `${n.x},${n.y}`]));
+const movedFrom = (h, before) => Array.from(h.view.map.nodes).filter(n => before.get(n.id) !== `${n.x},${n.y}`).map(n => h.view.notes.get(n.id).title).sort();
+test('reload under a big map, "Tidy map after fold / unfold" on: only the card a long summary covers and those after it make room, with no undo step', async () => {
+  const tall = new Set();
+  const h = await openingHarness(bigMap(), tall);
+  h.view.plugin.settings.autoTidyOnFold = true;
+  tall.add(h.named('b7c3').id);
+  const before = places(h);
+  await h.open();
+  assert.deepEqual(movedFrom(h, before), ['b7c4', 'b7c5']);
+  assert.equal(h.view.history.canUndo, false, 'undo is not spent on a move the user did not make');
+});
+test('reload under a big map: long summaries that cover no card move nothing, also when they stand closer than the layout would put them', async () => {
+  const tall = new Set();
+  const h = await openingHarness(bigMap().filter(([name]) => name !== 'b7c4').map(row => (row[0] === 'b7c5' ? ['b7c5', 'b7', 760, 7 * 900 + 3 * 124 + 185] : row)), tall);
+  h.view.plugin.settings.autoTidyOnFold = true;
+  tall.add(h.named('b7c3').id);
+  const before = places(h);
+  await h.open();
+  assert.deepEqual(movedFrom(h, before), []);
+});
+test('undo of a move made for a card that grew is not made again right away', async () => {
+  const tall = new Set();
+  const h = await openingHarness(bigMap(), tall);
+  h.view.plugin.settings.autoTidyOnFold = true;
+  await h.open();
+  const before = places(h);
+  tall.add(h.named('b7c3').id);
+  h.installCards();
+  // No summary field is open and no picture is there: only the card's text grew.
+  h.view.mapCanvas.cardEls.forEach(c => { const q = c.querySelector; c.querySelector = sel => (sel === '.vam-card-cover' || sel === '.vam-card-summary-input' ? null : q(sel)); });
+  await h.open();
+  assert.deepEqual(movedFrom(h, before), ['b7c4', 'b7c5'], 'a card that grew moves what it covers, not the whole map');
+  assert.equal(h.view.history.canUndo, true);
+  await h.view.historyTravel.travel(false);
+  await h.open();
+  assert.deepEqual(movedFrom(h, before), [], 'undo holds');
+});
 test('first look: a map opened zoomed out (under 60%) has no cards covering each other, and a later look moves nothing', async () => {
   const tall = new Set();
   const h = await openingHarness([['a', 'r', 380, 0], ['b', 'r', 380, 124]], tall);

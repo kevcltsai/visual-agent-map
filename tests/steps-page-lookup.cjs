@@ -310,16 +310,25 @@ test('Chinese text behind an address, glued or part of it: what stands before it
     const right = await setup({ [cut]: 'My page.' }, saw(asked)).lookUp({ named });
     assert.match(right.text, /Yield: 20%/);
     assert.doesNotMatch(right.text, /was read instead|could not be opened/);
-    // The program opens neither: the AI gets both, and either will do.
+    // The program opens neither: the AI gets both, and when only the shorter one gave something that is said.
     const both = setup({ [site('a')]: 'Text of page a.' }, saw(cut));
     const either = await both.lookUp({ named });
     assert.ok(sent(both).includes(JSON.stringify([asked, cut])));
     assert.match(either.text, /Yield: 20%/);
-    assert.doesNotMatch(either.text, /could not be opened/);
+    assert.match(either.text, /the address without the text at its end was read instead: a\.example/);
     // A fact without an opened page is no reading of it.
     const claimed = await setup({ [site('a')]: 'Text of page a.' }, saw(asked, false)).lookUp({ named });
     assert.doesNotMatch(claimed.text, /Yield/);
     assert.match(claimed.text, /could not be opened and was not read: a\.example/);
+  }
+});
+
+test('the AI that looks a card up its own way cannot call a named page read without opening it', async () => {
+  const gone = 'https://d.example/gone', claim = { facts: [{ fact: 'Yield', value: '20%', date: '', url: gone, title: 'Gone', opened: true, quote: '' }], media: [], notFound: [] };
+  for (const event of [false, true]) {
+    const r = rig({ sections: ['Rent'], answers: { find: find([]), openNamed: () => ({ facts: [], media: [], notFound: [] }), ask: call => { if (event) call.controls.onWebSearchEvent?.(aiOpened(gone)); return claim; } } });
+    const looked = await r.lookUp({ named: [gone] });
+    assert.equal(/could not be opened and was not read: d\.example\/gone/.test(looked.text), !event);
   }
 });
 

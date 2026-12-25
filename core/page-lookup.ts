@@ -394,20 +394,23 @@ export async function lookUpPages(
   const all = [...events, ...result.events];
   const opened = new Set(openedUrlsFromEvents(all).map(webUrlKey));
   const { facts, media } = result.reply;
+  // Which pages were opened comes from the events, never from what the model says about itself.
   const used = new Set(
-    [...facts.filter(fact => fact.opened).map(fact => fact.url), ...media.map(it => it.sourceUrl)].map(webUrlKey)
+    [...facts.map(fact => fact.url), ...media.map(it => it.sourceUrl)].map(webUrlKey).filter(key => opened.has(key))
   );
   const language = request.contentLanguage ?? request.language;
   const notes = (request.named ?? []).flatMap((asked, at) => {
-    if (at >= NAMED_PAGES) return [namedNote("over", asked, language)];
+    const itself = webUrlKey(asked);
+    if (used.has(itself)) return [];
+    if (at >= NAMED_PAGES) return opened.has(itself) ? [] : [namedNote("over", asked, language)];
     const { url, opened: read, retry } = namedPages[at];
     const key = webUrlKey(url);
     const tried = retry.map(webUrlKey);
-    if (tried.some(it => used.has(it))) return [];
-    if (tried.length && read) return [namedNote("parent", asked, language)];
+    if (!tried.length) return used.has(key) ? [] : [namedNote(cutShort.has(key) ? "part" : "empty", asked, language)];
+    // Only the address without the text behind it was read: it may be another page than the one meant.
+    if (read || tried.some(it => used.has(it))) return [namedNote("parent", asked, language)];
     // An address that only sends on counts as opened too, so without a fact nobody knows whether the AI saw the page.
-    if (tried.length) return [namedNote(tried.some(it => opened.has(it)) ? "asked" : "unopened", asked, language)];
-    return used.has(key) ? [] : [namedNote(cutShort.has(key) ? "part" : "empty", asked, language)];
+    return [namedNote(tried.some(it => opened.has(it)) ? "asked" : "unopened", asked, language)];
   });
   return { reply: { ...result.reply, notFound: [...notes, ...result.reply.notFound] }, events: all };
 }

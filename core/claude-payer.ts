@@ -43,6 +43,13 @@ const OTHER_WAYS =
   /^(?:ANTHROPIC_(?:API_KEY|AUTH_TOKEN|BASE_URL|CUSTOM_HEADERS)|CLAUDE_CONFIG_DIR|CLAUDE_CODE_USE_(?:BEDROCK|VERTEX|FOUNDRY|MANTLE|ANTHROPIC_AWS|ANTHROPIC_GOOGLE_CLOUD))$/i;
 
 /**
+ * Marks of a Claude session that Obsidian was started from (by a script or an agent). With them Claude Code reports VAM's call as that
+ * app's own, and the monthly API credits of a Claude plan cover `claude -p` but not Claude Code or its desktop app.
+ */
+const SESSION_MARKS =
+  /^(?:CLAUDECODE|CLAUDE_AGENT_SDK_VERSION|CLAUDE_CODE_(?:ENTRYPOINT|CHILD_SESSION|SESSION_ID|SIMPLE))$/i;
+
+/**
  * `configDirectory`: a folder of VAM's own in place of the user's `~/.claude`. An `env` entry in the user's `~/.claude.json` would
  * otherwise replace the key or send it to another host, and `--setting-sources ""` does not stop that file (Claude Code 2.1.358).
  */
@@ -51,7 +58,7 @@ export function apiKeyEnvironment(
   key: string,
   configDirectory: string
 ): ProcessEnvironment {
-  const kept = Object.entries(environment).filter(([name]) => !OTHER_WAYS.test(name));
+  const kept = Object.entries(environment).filter(([name]) => !OTHER_WAYS.test(name) && !SESSION_MARKS.test(name));
   return { ...Object.fromEntries(kept), ANTHROPIC_API_KEY: key, CLAUDE_CONFIG_DIR: configDirectory };
 }
 

@@ -274,7 +274,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.outline_import_preview_count": "{0} 張卡片，{1} 層",
   "ui.outline_import_preview_empty": "貼上或生成大綱，就會顯示預覽。",
   "ui.outline_import_shallow":
-    "建立後逐一對每個子卡片做快速研究，不含最上層卡片（只有一張卡片時研究它本身；會使用 AI 額度）",
+    "建立後對每個子卡片做快速研究，不含最上層卡片（只有一張卡片時研究它本身；會使用 AI 額度）",
   "ui.outline_import_add": "加入心智圖",
   "ui.outline_import_placement": "放到哪裡",
   "ui.outline_import_placement_tree": "目前心智圖（新增一棵樹）",
@@ -2891,7 +2891,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.settings_find_videos_name": "研究時找影片",
   "ui.settings_auto_short_research_name": "匯入大綱後自動做快速研究",
   "ui.settings_auto_short_research_desc":
-    "逐一替新的子卡片做一次快速研究；大綱只有一張卡片時研究它本身。這是匯入視窗裡勾選框的起始值，每次匯入仍可更改。",
+    "替每個新的子卡片做一次快速研究；大綱只有一張卡片時研究它本身。這是匯入視窗裡勾選框的起始值，每次匯入仍可更改。",
   "ui.settings_auto_short_research_cost": "每個新卡片最多增加 3 次 AI 呼叫：查資料、寫作、找圖；關閉上網研究時 1 次",
   "ui.settings_max_auto_calls_name": "一次自動作業最多幾次 AI 呼叫",
   "ui.settings_max_auto_calls_desc":

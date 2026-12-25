@@ -2962,6 +2962,27 @@ test('P2.4a: the record keeps a line as {status, text}: the card id stays in mem
   const f = panelFixture({ locateTopic: () => true }); f.panel.restore({ id: 'c1', restoredAt: new Date(2026, 10, 5).toISOString(), turns: restored.turns }); openDetails(f.panel.logEl);
   assert.equal(findAll(f.panel.logEl, i => hasClass(i, 'vam-map-chat-line-locate')).length, 0);
 });
+test('summaries the AI had not read: one line and one button however many; a press picks the cards and writes the request; the line goes once they are rewritten', () => {
+  const picked = []; const titles = Object.fromEntries(Array.from({ length: 100 }, (_, i) => [`n${i}`, `Card ${i}`]));
+  const f = panelFixture({ topicTitle: id => titles[id] ?? null, selectTopics: ids => picked.push([...ids]) }); f.panel.setOpen(true);
+  const kept = id => ({ status: 'skipped', text: `Skipped: ${id}`, nodeId: id, summaryCard: id }); const done = id => ({ status: 'done', text: `Done: ${id}`, nodeId: id, summaryCard: id });
+  const shown = () => findAll(f.panel.logEl, i => hasClass(i, 'vam-map-chat-line') && !hasClass(i, 'is-done')); const pick = () => find(f.panel.logEl, i => i.tag === 'button' && i.text === 'Select them and ask again');
+  f.panel.begin('update every summary'); f.panel.finish('r', [...Object.keys(titles).map(kept), kept('gone'), { status: 'skipped', text: 'Skipped: locked' }]);
+  eq(shown().map(i => i.text), ['Skipped: locked', 'The summary was not changed for “Card 0”, “Card 1”, “Card 2” and others (100 cards in all): the AI had not read all of the current ones.']);
+  pick().click(); eq(picked, [Object.keys(titles)]); assert.equal(f.parts.input().value, 'Update the summaries of the selected cards, as I asked before.'); assert.equal(f.calls.send, 0, 'nothing is sent by the button');
+  f.parts.input().value = 'my own words'; pick().click(); assert.equal(f.parts.input().value, 'my own words', 'typed words stay');
+  f.panel.begin('again'); f.panel.finish('r', Object.keys(titles).slice(2).map(done));
+  assert.ok(shown().some(i => i.text === 'The summary was not changed for “Card 0”, “Card 1”: the AI had not read all of the current one.'), 'only what is left');
+  f.panel.begin('again'); f.panel.finish('r', [done('n0'), done('n1')]); assert.equal(pick(), undefined); eq(shown().map(i => i.text), ['Skipped: locked']);
+});
+test('summaries the AI had not read: a conversation read back from its record still shows one line, not one for each card', () => {
+  const { MapChatTurnRecord } = load('experiences/visual-map/map-chat-turn-record.ts', { obsidian }); const { restoreConversation } = load('core/map-chat-records.ts'); const written = [];
+  const answer = { reply: 'ok', lines: ['a', 'b'].map(id => ({ status: 'skipped', text: `Skipped: ${id}`, nodeId: id, summaryCard: id })), modelLabel: 'Sonnet' };
+  new MapChatTurnRecord({ conversationId: 'c1', write: line => written.push({ v: 1, at: 'a', ...line }) }, 'c1', 1, answer, () => {}).end('done', { lines: answer.lines });
+  const restored = restoreConversation('c1', JSON.parse(JSON.stringify([{ v: 1, type: 'turn_start', turn: 1, at: 'a', message: 'm' }, ...written])));
+  const f = panelFixture(); f.panel.restore({ id: 'c1', restoredAt: new Date(2026, 10, 5).toISOString(), turns: restored.turns });
+  assert.equal(findAll(f.panel.logEl, i => hasClass(i, 'is-skipped')).length, 1);
+});
 test('AI-01: no scope line under the composer (the real scope moves to settings); the field asks what to do, or how to continue once there is context; three languages', () => {
   const f = panelFixture(); f.panel.setOpen(true);
   assert.ok(!find(f.panel.el, i => hasClass(i, 'vam-map-chat-scope')), 'no scope row');

@@ -15,6 +15,7 @@
 - When several cards were backed up at the same moment for the first time, one of them could be skipped and left unchanged, because the backup folder was still being made. All of them are saved and changed now.
 - After you give up a picture book, "Proofread all" and the other whole-map entries come back at once. Before, they stayed away until the map was opened again.
 - Pictures in the text of a card are as large in the reading view as in the note itself. Before, they were shrunk to a small strip, and one with a width of its own was cut flat. The exported HTML follows.
+- The AI chat no longer replaces a card's summary it has not read. On a large map, or for a long summary, the chat may be sent only part of it; that card now keeps its summary, and one line says which cards stayed. "Select them and ask again" picks them on the map, so the AI reads them in full before it changes anything.
 
 ## [0.40.0] - 2026-12-25
 

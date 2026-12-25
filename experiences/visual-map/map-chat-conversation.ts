@@ -432,9 +432,14 @@ export class MapChatConversation {
     const refTitles = this.ports.refTitles(result.actions);
     // A read_md_file is never shown (decision 2026-11-15-map-chat-file-bugs#2), on the plan card as in the result lines.
     const shown = result.actions.flatMap((action, index) => (action.kind === "read_md_file" ? [] : [index]));
-    const listed = shown.map(index =>
-      this.ports.actionLabel(result.actions[index], refTitles, baseline.selectedIds ?? [])
-    );
+    // A summary the AI was not shown whole stays (see chat-unseen.ts): the plan says so before Apply, not only after it.
+    const listed = shown.map(index => {
+      const action = result.actions[index];
+      const label = this.ports.actionLabel(action, refTitles, baseline.selectedIds ?? []);
+      return action.kind === "update_summary" && baseline.topicHashes?.[action.nodeId]?.summaryUnseen
+        ? t("ui.map_chat_line_skipped_0_1", label, t("ui.map_chat_skip_summary_not_seen"))
+        : label;
+    });
     // One more row of the list: the existing cards that will be integrated again (the roll-up writes no other existing card).
     const rewriteRow = rewrites.length
       ? t("ui.map_chat_plan_rollup_row_0", rewrites.map(card => card.title).join(t("ui.map_chat_count_separator")))

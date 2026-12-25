@@ -885,7 +885,7 @@ test('chat action writer: P2.10-c c5 - a card the model saw only in the outline:
   assert.equal(w.notes.get('a').summary, 'OWNER-EDIT');
   assert.deepEqual(w.only('noteChange'), []);
   const second = await apply(w, { kind: 'update_summary', nodeId: 'b', summary: 'B1' }, baseline);
-  assert.deepEqual(second.outcome, { status: 'done' });
+  assert.deepEqual(second.outcome, { status: 'done', summaryCard: 'b' });
   assert.equal(w.notes.get('b').summary, 'B1');
 });
 
@@ -949,7 +949,7 @@ test('chat action writer: P2.1-b (iii) topic chat update_summary on a, the owner
   const baseline = sent(w, ['a']);
   w.notes.get('a').preview += '\nOWNER-EDIT';
   const { outcome } = await apply(w, { kind: 'update_summary', nodeId: 'a', summary: 'AI' }, baseline);
-  assert.deepEqual(outcome, { status: 'done' });
+  assert.deepEqual(outcome, { status: 'done', summaryCard: 'a' });
   assert.equal(w.notes.get('a').summary, 'AI');
   assert.equal(w.notes.get('a').preview, 'P0\nOWNER-EDIT');
   for (const field of ['detail', 'summary', 'title']) {
@@ -1175,4 +1175,37 @@ test('the same summary again in a chat reply does not turn the user\'s words int
   const w = lateWorld();
   await apply(w, { kind: 'update_summary', nodeId: 'a', summary: 'S0' }, sent(w, ['a']));
   assert.ok(w.only('noteChange').every(([, , patch]) => !patch.aiDetail));
+});
+
+// Usage of 2026-12-25: a big map was sent without its summaries, and the reply rewrote 271 of them unread.
+const KEPT = id => ({ ...skippedOutcome('ui.map_chat_skip_summary_not_seen'), summaryCard: id });
+const outlineOf = w => w.map.nodes.map(item => ({ id: item.id, title: w.notes.get(item.id).title, summary: w.notes.get(item.id).summary, parentId: item.parentId, depth: item.parentId ? 1 : 0 }));
+const baselineOf = (w, input) => ({ mdHashes: {}, mapSourcePaths: [], topicHashes: buildMapChatContext({ ...baseInput, outline: outlineOf(w), activeFile: null, ...input }).topicHashes });
+
+test('a summary the AI was not sent is never replaced: left out, or cut to its beginning; other changes of the card still go through', async () => {
+  const long = '原本的長摘要。'.repeat(60);
+  for (const [summary, input] of [['S0', { tokenBudget: 1 }], [long, {}], ['一句話。\n\n- 甲\n- 乙\n- 丙', {}]]) {
+    const w = world({ notes: { a: { title: 'A', summary }, b: { title: 'B' }, c: { title: 'C' } } });
+    const baseline = baselineOf(w, input);
+    assert.deepEqual((await apply(w, { kind: 'update_summary', nodeId: 'a', summary: 'AI' }, baseline)).outcome, KEPT('a'));
+    assert.equal(w.notes.get('a').summary, summary);
+    // Neither does another change of the same reply open the way.
+    assert.deepEqual((await apply(w, { kind: 'rename_topic', nodeId: 'a', title: 'A2' }, baseline)).outcome, { status: 'done' });
+    assert.deepEqual((await apply(w, { kind: 'update_summary', nodeId: 'a', summary: 'AI' }, baseline)).outcome, KEPT('a'));
+    assert.equal(w.notes.get('a').summary, summary);
+    // A card without a summary has nothing to lose.
+    assert.deepEqual((await apply(w, { kind: 'update_summary', nodeId: 'b', summary: 'New' }, baseline)).outcome, { status: 'done', summaryCard: 'b' });
+  }
+});
+
+test('a card selected, attached or sent with its research note is read whole, so its summary may be replaced', async () => {
+  const card = { id: 'a', title: 'A', summary: 'S0', detail: 'D', path: 'a.md' };
+  for (const input of [{ selected: [card] }, { references: [card] }]) {
+    const w = world({ notes: { a: { title: 'A', summary: 'S0', detail: 'D' }, b: { title: 'B' }, c: { title: 'C' } } });
+    assert.deepEqual((await apply(w, { kind: 'update_summary', nodeId: 'a', summary: 'AI' }, baselineOf(w, { ...input, tokenBudget: 1 }))).outcome, { status: 'done', summaryCard: 'a' });
+  }
+  const long = '原本的長摘要。'.repeat(60);
+  const w = world({ notes: { a: { title: 'A', summary: long }, b: { title: 'B' }, c: { title: 'C' } } });
+  const baseline = baselineOf(w, { researchNotes: [{ id: 'a', title: 'A', path: 'a.md', detail: 'found' }] });
+  assert.deepEqual((await apply(w, { kind: 'update_summary', nodeId: 'a', summary: 'AI' }, baseline)).outcome, { status: 'done', summaryCard: 'a' });
 });

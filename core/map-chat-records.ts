@@ -32,6 +32,8 @@ export interface RecordLineItem {
   text: string;
   /** What a new or expanded card was built from (read back through `parseChatBasis`; added fields only, the schema stays v1). */
   basis?: MapChatBasis;
+  /** The card whose summary the line replaced or kept (added field only). */
+  summaryCard?: string;
 }
 export interface RecordOriginChip {
   kind: string;

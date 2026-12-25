@@ -2042,6 +2042,8 @@ export const en = {
   "ui.map_chat_image_alt": "Picture",
   "ui.map_chat_skip_images_dup": "this card was already searched in this reply",
   "ui.map_chat_skip_plain_tab": "this tree shows a tab: go to “Original” first",
+  "ui.map_chat_skip_summary_not_seen":
+    "The AI was not shown this card's full summary, so it was not changed. Select the card and ask again",
   "ui.map_chat_images_queued": "Waiting to search",
   "ui.map_chat_images_progress_0_1": "Handled {0}/{1}",
   "ui.map_chat_images_progress_missed_0_1_2": "Handled {0}/{1}, {2} not found",
@@ -3379,6 +3381,12 @@ export const en = {
     "I am not sure about “{0}”: {1}. To check it, turn on “Web research” in the research settings.",
   "ui.map_chat_unsure_card_0_1": "I am not sure about “{0}”: {1}. To check it, press “Quick research” on that card.",
   "ui.map_chat_unsure_check_0": "Check this first, and say in the conclusion whether it holds: {0}",
+  "ui.map_chat_unseen_title_0": "“{0}”",
+  "ui.map_chat_unseen_few_0": "The summary was not changed for {0}: the AI had not read all of the current one.",
+  "ui.map_chat_unseen_many_0_1":
+    "The summary was not changed for {0} and others ({1} cards in all): the AI had not read all of the current ones.",
+  "ui.map_chat_unseen_select": "Select them and ask again",
+  "ui.map_chat_unseen_draft": "Update the summaries of the selected cards, as I asked before.",
   "ui.map_growing_0_1": "{0} cards so far. Writing the branch “{1}”",
   "ui.map_growing_stopped_0": "Stopped. The {0} finished cards stay on the map; it is not complete.",
   "ui.map_growing_done_0": "{0} cards written. Finishing…",

@@ -84,12 +84,7 @@ export class PlanBlocks {
       write: async (id, edit) => {
         const node = byId.get(id);
         if (!node || this.closed || signal.aborted || this.runAvailability.aiLockReason("write", [id])) return false;
-        if (
-          this.plugin.topicRuns.isBusy(node.path) ||
-          this.plugin.quickExpandPending.has(node.path) ||
-          this.plugin.topicRuns.hasTask(node.path)
-        )
-          return false;
+        if (this.plugin.topicRuns.noteRuns.holds(node.path, "research")) return false;
         try {
           const outcome = await this.plugin.repo.updatePlanBlock(node.path, edit, {
             authorize: () => !signal.aborted && !this.closed

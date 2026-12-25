@@ -120,7 +120,7 @@ export class ChatExpander {
     options: { levels?: ExpandLevels; pushEntry?: (entry: Action) => void; emptyIsDone?: true } = {}
   ): Promise<ChatExpandOutcome> {
     // A batch that is still reading its sources has marked the parent but not registered yet.
-    if (this.plugin.expansionCoordinator.isRunning(parent.path) || this.plugin.quickExpandPending.has(parent.path)) {
+    if (this.plugin.topicRuns.noteRuns.holds(parent.path, "expandNow")) {
       new Notice(t("ui.ai_running_ai"));
       return { status: "failed", reason: t("ui.ai_running_ai") };
     }
@@ -225,8 +225,7 @@ export class ChatExpander {
     return ends.filter(
       node =>
         !this.runAvailability.aiLockReason("addChild", [node.id]) &&
-        !this.plugin.topicRuns.isBusy(node.path) &&
-        !this.plugin.quickExpandPending.has(node.path)
+        !this.plugin.topicRuns.noteRuns.holds(node.path, "growEnd")
     );
   }
   /**

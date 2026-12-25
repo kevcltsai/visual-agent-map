@@ -94,7 +94,6 @@ async function harness({ count = 3, running = [], gate = true, heights = 100, ma
     releaseOutline() {}, setOutlineActive() {}, detailsShown: () => true, closeStaleDetails() {}, syncOutline() {},
     mutate: work => { mutateCalls++; return (chain = chain.then(work)); }
   });
-  plugin.isNoteTaskBusy = p => Plugin.prototype.isNoteTaskBusy.call(plugin, p);
   const view = new VisualAgentMapView({ app }, plugin);
   const stage = wrapReplace(make('div'));
   Object.assign(view, { contentEl: dom.element('div') });

@@ -68,7 +68,7 @@ async function turnWorld(start = STEAK) {
     currentModelChoice: () => ({ model: settings.cliModel, reasoning: normalizeReasoningLevel(settings.cliReasoning) }),
     confirmAiUsage: async (_model, run) => { await run(); return true; },
     registerMapChatRecordWriter: () => () => {},
-    quickExpandPending: new Set(), topicRuns: { isBusy: () => false, hasTask: () => false, stopTask() {} },
+    quickExpandPending: new Set(), topicRuns: { noteRuns: { holds: () => false }, stopTask() {} },
     // Like the real one: a queue that is not re-entrant, after which the open map reads its notes back unless a reply is being applied.
     mutate(work) {
       ai.mutates++; if (ai.depth) ai.nested++;

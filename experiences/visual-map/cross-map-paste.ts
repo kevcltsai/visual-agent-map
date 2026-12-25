@@ -515,7 +515,8 @@ export class CrossMapPaste {
     const problem = cutSourceProblem(sourceMap, record, found);
     if (problem === "gone") return refuse("ui.clipboard_cut_missing", true);
     if (problem === "changed" || !found) return refuse("ui.clipboard_cut_cross_changed");
-    if (found.branch.some(node => this.plugin.topicRuns.isBusy(node.path))) return refuse("ui.merge_locked");
+    if (found.branch.some(node => this.plugin.topicRuns.noteRuns.holds(node.path, "running")))
+      return refuse("ui.merge_locked");
     return found;
   }
   /** The source side of a cross-map cut: re-check before writing; transfer or park originals. */
@@ -552,7 +553,8 @@ export class CrossMapPaste {
         this.beginCrossTransaction(from, async () => {
           const sourceMap = await repo.readMap(from);
           assertSource(sourceMap);
-          if (branch.some(node => plugin.topicRuns.isBusy(node.path))) throw new Error(t("ui.merge_locked"));
+          if (branch.some(node => plugin.topicRuns.noteRuns.holds(node.path, "running")))
+            throw new Error(t("ui.merge_locked"));
         }),
       join: tx => {
         const parkFolder = repo.topicFolder(from, "Unassigned");

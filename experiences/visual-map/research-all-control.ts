@@ -60,7 +60,6 @@ export interface ResearchAllControlHost {
   topicIntegration(): TopicIntegration;
   treeAlignment(): TreeAlignment;
   researchAllRuns(): ResearchAllRuns;
-  proofRuns(): ResearchAllRuns;
   render(): void;
   closed(): boolean;
 }
@@ -105,9 +104,6 @@ export class ResearchAllControl {
   }
   private get researchAllRuns(): ResearchAllRuns {
     return this.host.researchAllRuns();
-  }
-  private get proofRuns(): ResearchAllRuns {
-    return this.host.proofRuns();
   }
   private get closed(): boolean {
     return this.host.closed();
@@ -649,7 +645,7 @@ export class ResearchAllControl {
   }
   /** 全部校對 runs on this map: says so. */
   blockedByProof(): boolean {
-    if (!this.proofRuns.isRunning(this.treeProofKey())) return false;
+    if (!this.cardRuns.treeProofRunning()) return false;
     new Notice(t(this.refitting ? "ui.research_blocked_by_refit" : "ui.research_all_blocked_by_proof"));
     return true;
   }

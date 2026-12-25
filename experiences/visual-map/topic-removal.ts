@@ -171,7 +171,7 @@ export class TopicRemoval {
   }
   /** AI is on this card, which leaves the map: it stops, and the note does not go away as "running" with nobody to end it. */
   private async stopResearch(card: MapNode): Promise<void> {
-    if (!this.plugin.topicRuns.hasTask(card.path)) return;
+    if (!this.plugin.topicRuns.noteRuns.holds(card.path, "takeOff")) return;
     this.plugin.topicRuns.stopTask(card.path);
     if (!this.app.vault.getAbstractFileByPath(card.path)) return;
     const was = this.notes.get(card.id)?.detail.trim() ? "completed" : "idea";

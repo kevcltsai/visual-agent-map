@@ -383,7 +383,7 @@ export class ResearchLevels {
   async rewriteSummary(id: string): Promise<void> {
     const { map, path: mapPath } = this.session;
     const node = map?.nodes.find(item => item.id === id);
-    if (!map || !node || this.host.closed() || this.isWriting(id) || this.isQueued(id)) return;
+    if (!map || !node || this.host.closed() || this.host.cardRuns().holds(node, "tab")) return;
     const { path } = node;
     if (this.host.cardRuns().holds(node, "write")) return void new Notice(t("ui.research_all_already_running"));
     const { model, reasoning } = this.host.runAvailability().runChoice();

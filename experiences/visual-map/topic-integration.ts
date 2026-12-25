@@ -429,7 +429,7 @@ export class TopicIntegration {
     failed?: (message: string) => void,
     accepted?: () => void
   ): Promise<void> {
-    if (!this.map || this.plugin.topicRuns.isBusy(node.path)) {
+    if (!this.map || this.plugin.topicRuns.noteRuns.holds(node.path, "running")) {
       failed?.(t("ui.ai_running_ai"));
       return;
     }

@@ -1068,7 +1068,7 @@ test('busy: Stop on a chat expand reaches it through the topic runs and clears e
   h.host.outlineGeneration = { generate: (_request, sig) => { seen = sig; return new Promise((_, reject) => sig.addEventListener('abort', () => reject(new Error('aborted')))); } };
   const expanding = h.view.chatTurns.expander.chatExpand(p, '');
   await dom.tick();
-  assert.equal(h.host.topicRuns.hasTask(p.path), true);
+  assert.equal(h.host.topicRuns.noteRuns.has(p.path, 'task'), true);
   h.host.topicRuns.stopTask(p.path);
   assert.equal(seen.aborted, true);
   assert.equal((await expanding).status, 'stopped');

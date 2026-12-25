@@ -37,7 +37,6 @@ async function harness({ count = 1 } = {}) {
     releaseOutline() {}, setOutlineActive() {}, detailsShown: () => false, closeStaleDetails() {},
     mutate: work => (pending = Promise.resolve().then(work))
   });
-  plugin.isNoteTaskBusy = p => Plugin.prototype.isNoteTaskBusy.call(plugin, p);
   const view = new VisualAgentMapView({ app }, plugin);
   Object.assign(view, { contentEl: dom.element('div') });
   Object.assign(view.mapCanvas ??= {}, { stageEl: dom.element('div') });

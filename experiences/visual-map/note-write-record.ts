@@ -209,7 +209,7 @@ export class NoteWriteRecord {
       owner: job.owner,
       apply: async charted => {
         // A later undo may have parked the note (an undone AI card goes to Unassigned): the diagrams are stale, not an error.
-        if (this.plugin.topicRuns.isBusy(path) || !this.plugin.repo.hasNote(path)) return false;
+        if (this.plugin.topicRuns.noteRuns.holds(path, "running") || !this.plugin.repo.hasNote(path)) return false;
         const outcome = await this.writer.write({
           path,
           map,
@@ -369,7 +369,7 @@ export class NoteWriteRecord {
   /** Charts that waited for the rest of the batch: none are asked for a note that changed, was locked or has another run on it since. */
   private async startHeldCharts(job: QueuedCharts, signal: AbortSignal): Promise<void> {
     const latest = await this.plugin.repo.readNote(job.path, this.map ?? undefined);
-    if (signal.aborted || latest.aiLocked || this.plugin.topicRuns.isBusy(job.path)) return;
+    if (signal.aborted || latest.aiLocked || this.plugin.topicRuns.noteRuns.holds(job.path, "running")) return;
     if (this.chartSnapshot(latest) === this.chartSnapshot(job.saved)) this.queueCharts(job);
   }
 }

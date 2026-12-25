@@ -41,6 +41,7 @@ function fixture() {
 }
 const batch = over => ({ status: 'running', queuedPaths: [], failedPaths: [], failures: [], completed: 0, total: 1, ...over });
 const synthesis = (f, over) => f.runs.synthesis.syntheses(f.view).topics.set(f.path, { state: 'running', mapPath: f.view.path, progress: '', ...over });
+const levels = (f, over) => { Object.assign(f.view.treeProof.levels, { holdsStep: () => false, isWriting: () => false, isQueued: () => false, ...over }); };
 const task = f => f.runs.ports.activeTasks().set(f.path, f.controller('task'));
 
 /** One way AI work can sit on the card, each set up on its own. */
@@ -59,7 +60,12 @@ const KINDS = {
   synthesisHere: f => synthesis(f),
   synthesisElsewhere: f => synthesis(f, { mapPath: 'Other/Map.md' }),
   synthesisSource: f => { f.runs.synthesis.syntheses(f.view).selection = { state: 'running', mapPath: f.view.path, sources: [{ id: f.topic.id }] }; },
-  merge: f => { f.view.mergeFlow.mergeDrafts.isMerging = id => id === f.topic.id; }
+  merge: f => { f.view.mergeFlow.mergeDrafts.isMerging = id => id === f.topic.id; },
+  // The runs that keep their own list of cards: 深摘要 (`ids` until its undo step), 全部改寫 / 重寫摘要, and 全部校對.
+  outline: f => levels(f, { holdsStep: () => true }),
+  tabWriting: f => levels(f, { isWriting: () => true }),
+  tabQueued: f => levels(f, { isQueued: () => true }),
+  treeProof: f => { f.view.treeProof.proofRuns.begin(f.view.researchAll.treeProofKey()); }
 };
 
 const painted = f => {
@@ -74,26 +80,36 @@ const QUESTIONS = {
   chat: f => f.view.cardRuns.holds(f.topic, 'chat'),
   paint: f => all(painted(f), item => /(^| )vam-node( |$)/.test(item.cls ?? ''))[0]?.dataset.status === 'running',
   stopButton: f => all(painted(f), item => item.tag === 'button' && item.cls?.includes('vam-node-stop')).length > 0,
-  synthesize: async f => (await f.view.chatTurns.combine.chatSynthesize([f.topic.id], 'x').catch(() => ({}))).status === 'skipped'
+  synthesize: async f => (await f.view.chatTurns.combine.chatSynthesize([f.topic.id], 'x').catch(() => ({}))).status === 'skipped',
+  paintOrQueued: f => f.view.cardRuns.holds(f.topic, 'paintOrQueued'),
+  treeProof: f => f.view.cardRuns.holds(f.topic, 'treeProof'),
+  tab: f => f.view.cardRuns.holds(f.topic, 'tab'),
+  textChanging: f => f.view.treeProof.workOn(f.topic.id).writing,
+  anything: f => f.view.treeProof.workOn(f.topic.id).running,
+  treeProofRunning: f => f.view.cardRuns.treeProofRunning()
 };
 
-// Columns: write, merge, chat, paint, stopButton, synthesize.
+// Columns: write, merge, chat, paint, stopButton, synthesize | paintOrQueued, treeProof, tab, textChanging, anything, treeProofRunning.
 const TABLE = {
-  none: '......',
-  run: 'xxxx.x',
-  task: 'xx...x',
-  'run+task': 'xxxxxx',
-  expand: 'xxxxx.',
-  starting: 'x.xxx.',
-  progress: 'x.....',
-  chart: 'x.....',
-  batchOwn: 'x...x.',
-  batchQueue: '.x....',
-  batchCurrent: '.x....',
-  synthesisHere: '..x.xx',
-  synthesisElsewhere: '..x..x',
-  synthesisSource: '.x....',
-  merge: 'xx.x..'
+  none: '......' + '......',
+  run: 'xxxx.x' + 'xx..x.',
+  task: 'xx...x' + '.x..x.',
+  'run+task': 'xxxxxx' + 'xx..x.',
+  expand: 'xxxxx.' + 'xx..x.',
+  starting: 'x.xxx.' + 'xx..x.',
+  progress: 'x.....' + '.x..x.',
+  chart: 'x.....' + '.x..x.',
+  batchOwn: 'x...x.' + '.x..x.',
+  batchQueue: '.x....' + 'xx..x.',
+  batchCurrent: '.x....' + '....x.',
+  synthesisHere: '..x.xx' + '......',
+  synthesisElsewhere: '..x..x' + '......',
+  synthesisSource: '.x....' + '....x.',
+  merge: 'xx.x..' + 'xx..x.',
+  outline: '......' + '...xx.',
+  tabWriting: '......' + '..xx..',
+  tabQueued: '......' + '..x...',
+  treeProof: '......' + '.....x'
 };
 
 test('which AI work holds a card, per question', async () => {
@@ -118,4 +134,45 @@ test('Stop on a card (locking it) stops the starting run, the task, the charts a
   synthesis(f, { controller: f.controller('synthesis') });
   f.view.cardRuns.stop(f.path);
   assert.deepEqual(f.aborted, ['starting', 'task', 'chart', 'synthesis']);
+});
+
+// The questions of the plugin, by note path. The table records what each caller put together for itself before (`isBusy ||
+// hasTask || quickExpandPending ...`); no view is built.
+const { NoteRuns } = load('experiences/visual-map/card-runs.ts', { obsidian });
+const NOTE_KINDS = {
+  none: {},
+  run: { running: new Set(['A.md']) },
+  task: { tasks: new Map([['A.md', {}]]) },
+  expand: { expanding: new Set(['A.md']) },
+  chart: { charts: new Map([['A.md', {}]]) },
+  batchOwn: { batches: new Map([['A.md', batch()]]) },
+  batchCurrent: { batches: new Map([['map', batch({ currentPath: 'A.md' })]]) },
+  batchQueue: { batches: new Map([['map', batch({ queuedPaths: ['A.md'] })]]) },
+  'run+batchQueue': { running: new Set(['A.md']), batches: new Map([['map', batch({ queuedPaths: ['A.md'] })]]) },
+  batchDone: { batches: new Map([['A.md', batch({ status: 'done', currentPath: 'A.md', queuedPaths: ['A.md'] })]]) },
+  noBatches: { expanding: undefined, batches: undefined }
+};
+const NOTE_COLUMNS = ['research', 'followUp', 'running', 'expandNow', 'growEnd', 'researching', 'leaveMap', 'alive', 'takeOff'];
+const NOTE_TABLE = {
+  none: '.........',
+  run: 'xxx.xxxx.',
+  task: 'xx.....xx',
+  expand: 'x..xxxxx.',
+  chart: '.....x...',
+  batchOwn: '...x..xx.',
+  batchCurrent: '.......x.',
+  batchQueue: '.....xxx.',
+  'run+batchQueue': 'xxx.xxxx.',
+  batchDone: '.........',
+  noBatches: '.........'
+};
+test('which AI work holds a note, per question', () => {
+  const actual = {};
+  for (const [kind, held] of Object.entries(NOTE_KINDS)) {
+    const now = { running: new Set(), tasks: new Map(), charts: new Map(), expanding: new Set(), batches: new Map(), ...held };
+    const runs = new NoteRuns(Object.fromEntries(Object.keys(now).map(key => [key, () => now[key]])));
+    actual[kind] = NOTE_COLUMNS.map(question => (runs.holds('A.md', question) ? 'x' : '.')).join('');
+    assert.equal(NOTE_COLUMNS.some(question => runs.holds('B.md', question)), false, 'another note is not held');
+  }
+  assert.deepEqual(actual, NOTE_TABLE);
 });

@@ -113,8 +113,8 @@ integrationTest('a topic waiting in a research batch shows a scheduled frame and
   });
   const all = (root, predicate) => [...(predicate(root) ? [root] : []), ...root.children.flatMap(child => all(child, predicate))];
   const topic = node('waiting');
-  const queued = new Set(['waiting.md']);
-  const plugin = { repo: {}, settings: { ...DEFAULT_SETTINGS }, expansionBatches: new Map(), running: new Set(), abortChartJobs: () => {}, addChartsAfterWrite: () => {}, quickExpandPending: new Set(), expansionCoordinator: { isQueued: path => queued.has(path) } };
+  const batches = new Map([['batch', { status: 'running', queuedPaths: ['waiting.md'] }]]);
+  const plugin = { repo: {}, settings: { ...DEFAULT_SETTINGS }, expansionBatches: batches, running: new Set(), abortChartJobs: () => {}, addChartsAfterWrite: () => {}, quickExpandPending: new Set() };
   const view = new VisualAgentMapView({ app: {} }, plugin); view.mapCanvas.stageEl = element('stage'); view.map = map([topic]);
   view.notes = new Map([[topic.id, { title: 'Waiting topic', summary: '', status: 'idea' }]]);
   view.renderNode(topic);
@@ -124,7 +124,7 @@ integrationTest('a topic waiting in a research batch shows a scheduled frame and
   assert.equal(card['aria-label'], undefined, 'Obsidian would show aria-label as a hover tooltip');
   const label = all(card, item => item.cls === 'vam-card-label')[0];
   assert.equal(card['aria-labelledby'], label.id); assert.equal(label.textContent, 'Waiting topic, Research scheduled');
-  queued.clear(); view.mapCanvas.stageEl = element('stage'); view.renderNode(topic);
+  batches.clear(); view.mapCanvas.stageEl = element('stage'); view.renderNode(topic);
   card = view.mapCanvas.stageEl.children[0];
   assert.equal(card.dataset.status, 'idea'); assert.equal(all(card, item => item.cls === 'vam-status vam-status-queued').length, 0);
 });
@@ -1125,7 +1125,7 @@ integrationTest('status pill: researched and unresearched topics show none (no s
   assert.equal(pills('idea').found.length, 0, 'unresearched cards have no pill');
   assert.equal(pills('idea').card.dataset.status, 'idea', 'the card still carries its status');
   assert.equal(pills('error').found.length, 1, 'error keeps its pill');
-  const running = pills('idea', view => { view.plugin.topicRuns.isBusy = path => path === 'a.md'; });
+  const running = pills('idea', view => { view.plugin.running = new Set(['a.md']); });
   assert.deepEqual(running.found.map(item => item.text), ['AI running'], 'a running card keeps its pill');
   const labelled = selectionView(load); labelled.build();
   assert.ok(labelled.cards().a.attrs['aria-labelledby'], 'the card is still named');
@@ -5124,8 +5124,8 @@ integrationTest('1-ii card: the block is hidden in multi-select, when AI-locked,
   assert.ok(tsCard().block, 'control: shown');
   assert.equal(tsCard({ setup: view => { view.selection.toggleMultiSelect(); } }).block, undefined, 'multi-select');
   assert.equal(tsCard({ notes: { fact: { aiLocked: true } } }).block, undefined, 'AI-locked');
-  assert.equal(tsCard({ setup: view => { view.plugin.topicRuns.isBusy = path => path === 'fact.md'; } }).block, undefined, 'a run on the card');
-  assert.equal(tsCard({ setup: view => { view.plugin.topicRuns.isBusy = path => path === 'fact.md'; }, id: 'hyp' }).block !== undefined, true, 'a run on another card does not hide it');
+  assert.equal(tsCard({ setup: view => { view.plugin.running = new Set(['fact.md']); } }).block, undefined, 'a run on the card');
+  assert.equal(tsCard({ setup: view => { view.plugin.running = new Set(['fact.md']); }, id: 'hyp' }).block !== undefined, true, 'a run on another card does not hide it');
   assert.equal(tsCard({ setup: view => { view.cardRuns.startingTasks.set('fact.md', new AbortController()); } }).block, undefined, 'a run starting on the card');
   assert.equal(tsCard({ setup: view => { view.researchAllRuns.isRunning = () => true; } }).block, undefined, 'Research All');
   assert.equal(tsCard({ setup: view => { view.presentationSession.presentation = {}; } }).block, undefined, 'a presentation');

@@ -244,10 +244,7 @@ export class MultiResearch {
         }
         // Stop pressed on the continuation while the usage notice was open: nothing is started.
         if (signal?.aborted) return;
-        const busy = (node: MapNode): boolean =>
-          this.plugin.topicRuns.isBusy(node.path) ||
-          this.plugin.quickExpandPending.has(node.path) ||
-          this.plugin.topicRuns.hasTask(node.path);
+        const busy = (node: MapNode): boolean => this.plugin.topicRuns.noteRuns.holds(node.path, "research");
         // A locked topic is skipped before any AI call (AI lock), and counted apart from the busy ones.
         const unlocked = selected.filter(node => !this.runAvailability.aiLockReason("write", [node.id]));
         const nodes = unlocked.filter(node => !busy(node));

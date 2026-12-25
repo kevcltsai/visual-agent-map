@@ -154,7 +154,6 @@ export class LevelView {
       () => this.layer!,
       () => this.two
     );
-    host.watchPictures?.(path => this.pictureChanged(path));
     this.switches = new LevelSwitch(host, {
       order: () => (this.active ? [...this.trees.keys()] : []),
       flows: () => this.flows,
@@ -518,6 +517,7 @@ export class LevelView {
     this.pictured.set(id, stamp);
     return stamp;
   }
+  private watching = false;
   /** The picture each card had when it was drawn last. */
   private pictured = new Map<string, string>();
   /** Draws what is to be seen now; the map behind it is not touched. */
@@ -532,6 +532,8 @@ export class LevelView {
     if (this.flows) this.cards.countNames(this.rootOf.keys());
     if (!this.layer?.isConnected) this.layer = stageEl.createDiv("vam-level-layer");
     this.arrange(viewportEl);
+    if (!this.watching) this.host.watchPictures?.(path => this.pictureChanged(path));
+    this.watching = true;
     this.pictured.clear();
     const drawn = JSON.stringify([
       this.at,

@@ -28,6 +28,8 @@
 - Pictures in the text of a card are as large in the reading view as in the note itself. Before, they were shrunk to a small strip, and one with a width of its own was cut flat. The exported HTML follows.
 - The AI chat no longer replaces a card's summary it has not read. On a large map, or for a long summary, the chat may be sent only part of it; that card now keeps its summary, and one line says which cards stayed. "Select them and ask again" picks them on the map, so the AI reads them in full before it changes anything.
 - Research no longer puts up a black message for every card on a picture, twice, or for every card whose rewrite left old numbers out. What a text was made from without looking at the picture stands once in "N to look at" with its cards; old lines kept in the note stand once in the grey "N with new text". That line now counts only what really is in the note's "Earlier version": a link that went to the sources is not in it any more.
+- A screen reader no longer finds "Waiting for the model" on the map after a research was stopped or failed.
+- The box that researches new cards after importing an outline no longer says "one at a time": several run together.
 
 ## [0.40.0] - 2026-12-25
 

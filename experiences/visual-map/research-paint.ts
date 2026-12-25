@@ -128,6 +128,8 @@ export class ResearchPaint {
   }
   researchRenderTimer: number | null = null;
   onResearchProgress(path: string): void {
+    // Before the returns below: the card may be gone, or another map open, when its work ends.
+    if (!this.plugin.researchProgress.get(path)) this.researchStageClock.hush(path);
     if (this.closed || !this.map || !this.mapCanvas.stageEl) return;
     if (path.startsWith(TASK_PROGRESS_PREFIX)) {
       const kind =

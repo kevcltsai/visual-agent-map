@@ -1,4 +1,6 @@
 import { t } from "../../i18n";
+import type { MapChatContext } from "../../core/map-chat-context";
+import type { MapChatAction } from "../../core/steps/map-chat/step";
 import { standingLines } from "./chat-undone";
 import type { MapChatLine, MapChatMessage } from "./map-chat-types";
 
@@ -54,3 +56,13 @@ export function buildUnseen(list: HTMLElement, ids: string[], host: ChatUnseenHo
     host.draft(t("ui.map_chat_unseen_draft"));
   });
 }
+
+/** A plan's row: a summary that will stay says so before Apply, not only after it. */
+export const plannedLabel = (
+  action: MapChatAction,
+  baseline: Partial<Pick<MapChatContext, "topicHashes">>,
+  label: string
+): string =>
+  action.kind === "update_summary" && baseline.topicHashes?.[action.nodeId]?.summaryUnseen
+    ? t("ui.map_chat_line_skipped_0_1", label, t("ui.map_chat_skip_summary_not_seen"))
+    : label;

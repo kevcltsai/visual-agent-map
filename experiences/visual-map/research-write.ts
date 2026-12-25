@@ -94,7 +94,8 @@ export async function snapshotRaw(
 
 /**
  * What a rewrite of a researched text left out goes back in, with no AI call: numbers and links where the sections are the note's own
- * ("AI suggested"), examples whatever the sections. `restored` hears how many numbers and links came back.
+ * ("AI suggested"), examples whatever the sections. `quoted` hears how many numbers and links stand in the
+ * box of the earlier version.
  */
 export function keepOldContent(input: {
   oldDetail: string;
@@ -106,7 +107,7 @@ export function keepOldContent(input: {
   context: TaskContext;
   language: NoteLanguage;
   references: string;
-  restored: (count: number) => void;
+  quoted: (count: number) => void;
 }): string {
   const { context, language } = input;
   const changes = input.result.summaryChanges;
@@ -127,7 +128,7 @@ export function keepOldContent(input: {
       linkOnly: !!context.planBrief
     });
     detail = kept.detail;
-    if (kept.restored > 0) input.restored(kept.restored);
+    if (kept.quoted > 0) input.quoted(kept.quoted);
   }
   return keepDroppedExamples({
     oldDetail,

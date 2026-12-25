@@ -22,7 +22,18 @@ import { setIcon } from "obsidian";
 import type { HistoryTravel } from "./history-travel";
 import type { ResearchBar } from "./research-bar";
 import type { BookBar } from "./book-bar";
-import { justDoneOf, RunLeftModal, type LeftItem, type RunLeftActions } from "./just-done";
+import {
+  ABOUT_TEXT,
+  cardsIn,
+  isEarlier,
+  justDoneOf,
+  RunLeftModal,
+  textMark,
+  type LeftItem,
+  type LeftKind,
+  type RunLeftActions
+} from "./just-done";
+import { holdsKeptLines } from "../../core/steps/task/merge-check";
 import { errorNotice } from "./note-style-picker";
 import type { ResearchStatus } from "./research-status";
 
@@ -320,7 +331,7 @@ export class ResearchPaint {
   }
   /**
    * `plain`: how far 全部改寫 is, shown where research shows how many it runs; so is 深摘要. `book`: a picture book shows its own bar here, so
-   * the meter is left out; only cards with nothing from the web behind them are told, which nothing else on such a map says.
+   * the meter is left out; only what a research says of the text it wrote is told, which nothing else on such a map says.
    */
   renderResearchProgress(
     parent: HTMLElement,
@@ -332,7 +343,7 @@ export class ResearchPaint {
     const nodes = withoutBookTrees(allNodes);
     const progress = parent.createDiv("vam-research-progress");
     this.meter = { el: progress, plain };
-    if (book) return this.renderRunLeft(progress, nodes, "no-web");
+    if (book) return this.renderRunLeft(progress, nodes, ABOUT_TEXT);
     // Only while 全部研究 runs, and only that run (owner 2026-12-23: a standing count of researched cards is not needed). A full count
     // would read as finished, so the last closing steps show none.
     const run = this.host.researchRun();
@@ -417,7 +428,7 @@ export class ResearchPaint {
       .addEventListener("click", () => store.dropRest(mapId));
   }
   /** 「N 件要看」: what the last research left for the user, and every card whose last research failed. Beside it 「N 張換了新內容 ✕」, only for reference. */
-  private renderRunLeft(parent: HTMLElement, nodes: readonly MapNode[], only?: LeftItem["kind"]): void {
+  private renderRunLeft(parent: HTMLElement, nodes: readonly MapNode[], only?: ReadonlySet<LeftKind>): void {
     if (!this.map) return;
     const { id: mapId } = this.map;
     const store = justDoneOf(this.plugin);
@@ -442,19 +453,21 @@ export class ResearchPaint {
         );
     }
     const byId = new Map(nodes.map(node => [node.id, node]));
-    // "Nothing from the web" is about the text that run wrote: gone once it was undone, edited or written anew, not told while that goes on.
-    const all = store.left(mapId, nodes, failedNow).filter(({ kind, id }) => {
-      if (only && kind !== only) return false;
-      if (kind !== "no-web") return true;
+    // These are about the text that run wrote: gone once it was undone or written anew, not told while that goes on.
+    const all = store.left(mapId, nodes, failedNow).filter(({ kind, id, before }) => {
+      if (only && !only.has(kind)) return false;
+      if (!ABOUT_TEXT.has(kind)) return true;
       const node = byId.get(id);
       if (node && this.plugin.topicRuns.noteRuns.holds(node.path, "researching")) return false;
       const note = this.notes.get(id);
-      return !note || webBasisNow(note) === "memory";
+      if (!note) return true;
+      if (kind === "kept") return holdsKeptLines(note.detail);
+      return kind === "no-web" ? webBasisNow(note) === "memory" : textMark(note) !== before;
     });
     if (!all.length) return;
     parent.addClass("has-run");
-    const items = all.filter(item => item.kind !== "unsure");
-    const replaced = all.filter(item => item.kind === "unsure");
+    const items = all.filter(item => !isEarlier(item));
+    const replaced = all.filter(isEarlier);
     const owner = this.host.owner();
     const show = (id: string): void => {
       const node = this.map?.nodes.find(item => item.id === id);
@@ -482,7 +495,7 @@ export class ResearchPaint {
       parent
         .createEl("button", {
           cls: "vam-research-progress-open",
-          text: t("ui.run_left_0", items.length),
+          text: t("ui.run_left_0", cardsIn(items)),
           attr: { type: "button", "aria-haspopup": "dialog" }
         })
         .addEventListener("click", () =>
@@ -497,13 +510,15 @@ export class ResearchPaint {
         );
     if (!replaced.length) return;
     const chip = parent.createDiv("vam-research-rest vam-run-replaced");
-    const label = t("ui.run_replaced_0", replaced.length);
+    const label = t("ui.run_replaced_0", cardsIn(replaced));
     chip
       .createEl("button", {
         text: label,
         attr: { type: "button", title: label, "aria-haspopup": "dialog" }
       })
-      .addEventListener("click", () => open(replaced, { seen: () => {}, quiet: () => store.dropReplaced(mapId) }));
+      .addEventListener("click", () =>
+        open(replaced, { seen: () => {}, quiet: () => store.dropReplaced(mapId, only) })
+      );
     const close = t("ui.run_replaced_close");
     chip
       .createEl("button", {
@@ -511,7 +526,7 @@ export class ResearchPaint {
         text: "✕",
         attr: { type: "button", title: close, "aria-label": close }
       })
-      .addEventListener("click", () => store.dropReplaced(mapId));
+      .addEventListener("click", () => store.dropReplaced(mapId, only));
   }
   private renderCount(parent: HTMLElement, done: number, total: number): void {
     const label = t("ui.research_progress_0_of_1", done, total);

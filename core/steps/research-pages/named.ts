@@ -1,7 +1,14 @@
 import type { TaskContext } from "../../../ai/types";
 import { instructionLanguageOf, type ContentLanguage } from "../../../i18n";
 import { allowedUrl } from "../../argument-map/source-proof";
+import { renderTemplate } from "../../step-runner";
 import { webUrlKey, webUrlsIn } from "../../web-sources";
+import emptyEn from "./note-empty.en.md";
+import emptyZh from "./note-empty.zh.md";
+import overEn from "./note-over.en.md";
+import overZh from "./note-over.zh.md";
+import unopenedEn from "./note-unopened.en.md";
+import unopenedZh from "./note-unopened.zh.md";
 
 const EMBED = /!\[[^\]\n]*\]\([^)\n]*\)/g;
 
@@ -20,18 +27,10 @@ export function namedPages(context: Pick<TaskContext, "title" | "task" | "userTe
 }
 
 const NOTES = {
-  zh: {
-    unopened: "使用者指定的網頁打不開，沒有讀到：",
-    empty: "使用者指定的網頁讀過了，沒有這幾段要的內容：",
-    over: "使用者指定的網頁太多，這一頁沒有讀："
-  },
-  en: {
-    unopened: "A page the user named could not be opened and was not read: ",
-    empty: "A page the user named was read and holds nothing for these sections: ",
-    over: "The user named too many pages; this one was not read: "
-  }
+  zh: { unopened: unopenedZh, empty: emptyZh, over: overZh },
+  en: { unopened: unopenedEn, empty: emptyEn, over: overEn }
 } as const;
 
 /** What the writer is told about a named page that gave nothing. Its address goes without the scheme: a full one is taken out of this list. */
 export const namedNote = (what: keyof (typeof NOTES)["en"], url: string, language: ContentLanguage): string =>
-  NOTES[instructionLanguageOf(language)][what] + url.replace(/^https?:\/\//i, "");
+  renderTemplate(NOTES[instructionLanguageOf(language)][what], { page: url.replace(/^https?:\/\//i, "") }).trimEnd();

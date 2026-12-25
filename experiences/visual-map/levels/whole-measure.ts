@@ -232,12 +232,28 @@ export class WholeMeasure {
   }
   /** The small cards below this one in their columns; one with a picture is as tall as two lines. */
   private placed(id: string, small: SmallCards): ReturnType<typeof placeSmall> {
-    const pictured = this.of(id).below.map(kid => !!this.of(kid.id).picture);
-    return placeSmall(this.namesOf(id, small.tight), small, pictured);
+    const names = this.namesOf(id, small.tight);
+    return placeSmall(names, small, this.pictured.get(this.of(id).below));
   }
+  /** Of the cards below a card, for as long as the cards are read once (LevelCards.still): a layout asks for them hundreds of times. */
+  private readonly names = { wide: new WeakMap<object, number[]>(), tight: new WeakMap<object, number[]>() };
+  private readonly pictured = new WeakMap<object, boolean[]>();
   /** How wide the names of the cards below this one are on one line, with what else stands in a small card. */
   private namesOf(id: string, tight = false): number[] {
-    const below = this.of(id).below.map(kid => {
+    const { below } = this.of(id);
+    const known = tight ? this.names.tight : this.names.wide;
+    let names = known.get(below);
+    if (!names) {
+      known.set(below, (names = this.measureNames(below, tight)));
+      this.pictured.set(
+        below,
+        below.map(kid => !!this.of(kid.id).picture)
+      );
+    }
+    return names;
+  }
+  private measureNames(cards: LevelCard["below"], tight: boolean): number[] {
+    const below = cards.map(kid => {
       const { title, below: more, status, failed, tag, picture } = this.of(kid.id);
       const beside =
         20 +

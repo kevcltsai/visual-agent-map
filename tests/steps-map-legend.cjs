@@ -5,13 +5,13 @@ const { load, obsidian } = require('./support.cjs');
 const dom = require('./support-dom.cjs');
 
 /** A map view's canvas with one card, a fake clock and a hand-driven MutationObserver. */
-function legendHarness({ seen = 0, marks = [], depth = '1', cardAt = { left: 600, top: 100, right: 800, bottom: 160 } } = {}) {
+function legendHarness({ seen = 0, marks = [], depth = '1', cardAt = { left: 600, top: 100, right: 800, bottom: 160 }, feedback, empty = false } = {}) {
   const timers = [], watchers = [], levelCards = [];
   class Watch { constructor(run) { this.run = run; this.on = true; watchers.push(this); } observe() {} disconnect() { this.on = false; } }
   const { MapLegend, LEGEND_MARKS, legendFits } = load('experiences/visual-map/map-legend.ts', { obsidian: { ...obsidian, Modal: dom.makeModal(), setIcon: () => {} } }, {
     createSvg: dom.createSvg, setTimeout: run => timers.push(run), clearTimeout: id => { timers[id - 1] = null; }
   });
-  const plugin = { settings: { legendSeen: seen }, saves: 0, async saveSettings() { this.saves += 1; } };
+  const plugin = { feedback, settings: { legendSeen: seen }, saves: 0, async saveSettings() { this.saves += 1; } };
   const chat = { draft: '', open: 0, slot: null, toggleFromCommand(keep) { assert.equal(keep, true); this.open += 1; }, fillDraft(text, slot) { this.draft = text; this.slot = slot; } };
   const legend = new MapLegend(() => plugin, () => chat);
   const card = { depth, getBoundingClientRect: () => cardAt };
@@ -30,7 +30,7 @@ function legendHarness({ seen = 0, marks = [], depth = '1', cardAt = { left: 600
       root = create(options);
       return Object.assign(root, { closest: () => canvas, isConnected: true, offsetParent: canvas, getBoundingClientRect: at });
     };
-    legend.mount(controls, () => (trust += 1));
+    legend.mount(controls, () => (trust += 1), empty);
   };
   mount();
   const settle = () => { for (let i = 0; i < timers.length; i++) { const run = timers[i]; timers[i] = null; run?.(); } };
@@ -322,4 +322,20 @@ test('the first level has three groups: the basics, what is on this map with its
   bare.press('Help');
   assert.match(bare.text(), /On this map .*Summary only/, 'the group is never empty');
   assert.doesNotMatch(bare.text(), /Lines between cards/);
+});
+
+test('「回報問題」 stands beside 說明 and opens the report window in one press; an empty map has it alone; without a receiver it is left out', () => {
+  let opened = 0;
+  const feedback = { available: true, report: failure => { assert.equal(failure, undefined); opened += 1; } };
+  const h = legendHarness({ seen: 9, feedback });
+  assert.equal(h.text(), 'Help Report a problem');
+  h.press('Report a problem');
+  assert.equal(opened, 1);
+  h.press('Help');
+  h.press('Report a problem');
+  assert.equal(opened, 2, 'also while 說明 is open');
+  const empty = legendHarness({ feedback, empty: true });
+  empty.settle();
+  assert.equal(empty.text(), 'Report a problem', 'nothing on it to explain, and nothing opens by itself');
+  assert.equal(legendHarness({ seen: 9, feedback: { ...feedback, available: false } }).text(), 'Help');
 });

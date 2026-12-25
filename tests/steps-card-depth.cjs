@@ -188,7 +188,7 @@ test('「N 件要看」: a failed card and an unfinished comparison have their o
   const open = proofread => {
     const modal = new RunLeftModal({}, items, {
       titleOf: id => id, show: id => calls.push(`show ${id}`), openBackup: path => calls.push(`backup ${path}`), sawUnsure: id => calls.push(`saw ${id}`),
-      again: id => calls.push(`again ${id}`), proofread, retry() {}, seen() {}, quiet() {}
+      again: id => calls.push(`again ${id}`), report: why => calls.push(`report ${why}`), proofread, retry() {}, seen: () => calls.push('closed'), quiet() {}
     });
     modal.open();
     return modal.contentEl;
@@ -197,9 +197,11 @@ test('「N 件要看」: a failed card and an unfinished comparison have their o
   assert.deepEqual(rows.map(row => row.children.slice(row.children[0].tag === 'button' ? 1 : 0).map(el => el.text)), [
     ['The summary was replaced with a new one. The old one is kept.', 'Open the earlier version'],
     ['The summary was replaced with a new one.'],
-    ['Network', 'Research again'],
+    ['Network', 'Research again', 'Report this problem'],
     ['These cards were not all compared with each other, so they may disagree.', 'Proofread all']
   ]);
+  dom.button(rows[2], 'Report this problem').click();
+  assert.deepEqual(calls.splice(0), ['report Network'], 'the list stays open: the other cards are still to be looked at');
   dom.button(rows[2], 'Research again').click(); dom.button(rows[3], 'Proofread all').click();
   assert.deepEqual(calls, ['again a', 'proofread']);
   assert.equal(dom.button(open(null), 'Proofread all'), undefined, 'not offered where the trees get no areas');

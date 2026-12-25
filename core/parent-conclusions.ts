@@ -1,0 +1,160 @@
+import type { AiCalls } from "./ai-calls";
+import { amountsIn } from "./evidence-tokens";
+import { estimateMapChatTokens } from "./map-chat-tokens";
+import { providerStepRunner } from "./provider-step-runner";
+import { prepareStep } from "./step-runner";
+import {
+  PARENT_CONCLUSIONS_TOKEN_BUDGET,
+  parentConclusionsStep,
+  type ParentCard,
+  type ParentConclusionsRequest,
+  type ParentSentence,
+  type ParentUnder
+} from "./steps/parent-conclusions/step";
+
+/**
+ * After a map is built, the cards with cards under them get a sentence that says what those cards show together. The map's structure is
+ * finished by then and out of reach here: only the one sentence of a card may change, and what does not pass {@link refusedSentence}
+ * leaves the sentence the card has.
+ */
+
+/** A card as it stands on the map. `text`: its sentence, "" when it has none. */
+export interface ConclusionCard {
+  id: string;
+  parentId: string | null;
+  title: string;
+  text: string;
+}
+/** One card to write for, with the words it and the cards under it had when the AI was asked. */
+export interface ConclusionTarget {
+  id: string;
+  title: string;
+  now: string;
+  under: { id: string; title: string; text: string }[];
+}
+
+/**
+ * The cards to write for, the lowest first (so the sentences below are there before the one above is written). `mayWrite` decides about one
+ * card. A card without a sentence is left without one: the user asked for none. One whose cards below say nothing has nothing to rest on.
+ */
+export function conclusionTargets(
+  cards: readonly ConclusionCard[],
+  mayWrite: (id: string) => boolean
+): ConclusionTarget[] {
+  const byId = new Map(cards.map(card => [card.id, card]));
+  const below = new Map<string, ConclusionCard[]>();
+  for (const card of cards) if (card.parentId) below.set(card.parentId, [...(below.get(card.parentId) ?? []), card]);
+  const depthOf = (card: ConclusionCard): number => {
+    const seen = new Set([card.id]);
+    for (let at = card.parentId; at && !seen.has(at); at = byId.get(at)?.parentId ?? null) seen.add(at);
+    return seen.size;
+  };
+  return cards
+    .filter(card => card.text.trim() && below.get(card.id)?.some(child => child.text.trim()) && mayWrite(card.id))
+    .map(card => ({ card, depth: depthOf(card) }))
+    .sort((a, b) => b.depth - a.depth)
+    .map(({ card }) => ({
+      id: card.id,
+      title: card.title,
+      now: card.text,
+      under: below.get(card.id)!.map(({ id, title, text }) => ({ id, title, text }))
+    }));
+}
+
+/** Room for the instructions and the user's request beside the cards. */
+const CARDS_BUDGET = PARENT_CONCLUSIONS_TOKEN_BUDGET - 3_000;
+
+/** The next call: as many of `left` (from its start) as fit. A card that alone is too long is not sent and comes back in `tooLong`. */
+export function nextConclusionCall(
+  left: readonly ConclusionTarget[],
+  /** The sentences written by the calls before, by card. */
+  written: ReadonlyMap<string, string>
+): { cards: ParentCard[]; targets: ConclusionTarget[]; tooLong: ConclusionTarget[] } {
+  const names = new Map<string, string>();
+  const cards: ParentCard[] = [];
+  const targets: ConclusionTarget[] = [];
+  const tooLong: ConclusionTarget[] = [];
+  let size = 0;
+  for (const target of left) {
+    const id = `c${cards.length + 1}`;
+    const under = target.under.map((child): ParentUnder => {
+      const name = names.get(child.id);
+      return name ? { card: name } : { title: child.title, text: written.get(child.id) ?? child.text };
+    });
+    const card = { id, title: target.title, now: target.now, under };
+    const cost = estimateMapChatTokens(JSON.stringify(card));
+    if (cost > CARDS_BUDGET) {
+      tooLong.push(target);
+      continue;
+    }
+    if (size + cost > CARDS_BUDGET) break;
+    size += cost;
+    names.set(target.id, id);
+    cards.push(card);
+    targets.push(target);
+  }
+  return { cards, targets, tooLong };
+}
+
+/** A card's sentence is read at a glance: one Chinese character counts as two. */
+const MAX_WIDTH = 200;
+const widthOf = (text: string): number => [...text].reduce((sum, char) => sum + (char > "\u2e7f" ? 2 : 1), 0);
+/** A link, a picture, an address, HTML, a tag or code: a sentence on a card is plain words. */
+const MARKUP = /\[\[|\]\(|!\[|https?:|<[a-z/!]|```|%%|(?:^|\s)#[^\s\d#]/i;
+const same = (a: string, b: string): boolean =>
+  a.replace(/[\s\p{P}]/gu, "").toLowerCase() === b.replace(/[\s\p{P}]/gu, "").toLowerCase();
+
+/** Why a sentence is not used, or null. The numbers are the program's to check: each must stand on the card or right under it. */
+export function refusedSentence(
+  text: string,
+  target: ConclusionTarget,
+  written: ReadonlyMap<string, string>
+): "unchanged" | "form" | "long" | "title" | "number" | null {
+  if (!text || same(text, target.now)) return "unchanged";
+  if (/[\r\n]/.test(text) || MARKUP.test(text)) return "form";
+  if (widthOf(text) > Math.max(MAX_WIDTH, widthOf(target.now))) return "long";
+  if (same(text, target.title)) return "title";
+  const basis = [
+    target.title,
+    target.now,
+    ...target.under.flatMap(child => [child.title, child.text, written.get(child.id) ?? ""])
+  ];
+  const known = new Set(basis.flatMap(amountsIn));
+  // "3 種做法" over three cards is counted, not made up.
+  known.add(String(target.under.length));
+  return amountsIn(text).every(amount => known.has(amount)) ? null : "number";
+}
+
+/** The sentences of one reply that may be written, by card id. Judged from the lowest up: one may rest on a sentence of the same reply. */
+export function acceptedSentences(
+  call: { cards: readonly ParentCard[]; targets: readonly ConclusionTarget[] },
+  reply: readonly ParentSentence[],
+  written: ReadonlyMap<string, string>
+): Map<string, string> {
+  const said = new Map(reply.map(item => [item.id, item.text]));
+  const accepted = new Map<string, string>();
+  call.targets.forEach((target, index) => {
+    const text = said.get(call.cards[index].id);
+    if (text !== undefined && !refusedSentence(text, target, new Map([...written, ...accepted])))
+      accepted.set(target.id, text);
+  });
+  return accepted;
+}
+
+const stopped = (): Error => Object.assign(new Error("Upper cards stopped"), { name: "AbortError" });
+
+/** One call. Never online, never sent again. */
+export async function runParentConclusions(
+  aiCalls: AiCalls,
+  request: ParentConclusionsRequest,
+  signal: AbortSignal
+): Promise<ParentSentence[]> {
+  const prepared = prepareStep(parentConclusionsStep, request);
+  const run = providerStepRunner<ParentConclusionsRequest, ParentSentence[]>(aiCalls, {
+    name: "parent-conclusions",
+    topic: () => "Upper cards",
+    stopped,
+    ownSystemPrompt: true
+  });
+  return prepared.parse(await run(request, signal, prepared));
+}

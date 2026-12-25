@@ -2882,9 +2882,34 @@ body.theme-dark { --vam-hot-bg: #4a3a10; --vam-hot-border: #e0aa35; --vam-hot-in
 .vam-trust-pick-row + .vam-trust-pick-row, .vam-trust-left-row + .vam-trust-left-row, .vam-trust-left-group + .vam-trust-left-group { border-top: 1px solid var(--background-modifier-border); }
 .vam-trust-pick-row input { flex: none; margin: 0; }
 .vam-trust-pick-title { flex: 1 1 auto; min-width: 0; }
+/* A card's level stands right after its title, what is said about the card at the end of the row. */
+.vam-trust-pick-row > .vam-trust-pick-title { flex: 0 1 auto; }
+.vam-trust-pick-row > .vam-trust-pick-own { margin-inline-start: auto; }
 .vam-trust-pick-row { padding-inline-start: calc(12px + var(--vam-pick-depth, 0) * 16px); }
 .vam-trust-pick-row.is-disabled { opacity: 0.55; cursor: default; }
-.vam-research-pick-tree { background: var(--background-secondary); font-weight: var(--font-semibold); }
+/* Fixed at its top: opening the list below makes the window longer, and what was above stays where it is. */
+.modal.vam-research-pick { align-self: flex-start; margin-top: 10vh; max-height: 85vh; }
+/* One thing scrolls, the window: not a list inside it as well. */
+.vam-research-pick .vam-trust-pick { max-height: none; overflow: visible; }
+.vam-research-pick-which { margin-bottom: 10px; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); overflow: hidden; }
+.vam-research-pick-which-row { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 6px 12px; cursor: pointer; }
+.vam-research-pick-which-row + .vam-research-pick-which-row { border-top: 1px solid var(--background-modifier-border); }
+.vam-research-pick-which-row:hover, .vam-research-pick-which-row.is-chosen { background: var(--background-modifier-hover); }
+.vam-research-pick-which-row.is-disabled { opacity: 0.55; cursor: default; }
+.vam-research-pick-which-row input { flex: none; margin: 0; }
+.vam-research-pick-count { flex: none; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.vam-research-pick-branch { gap: 4px; padding-block: 0; }
+.vam-research-pick-branch > button { flex: none; min-width: 28px; min-height: 28px; margin-inline-start: -8px; }
+.vam-research-pick-branch > label { display: flex; flex: 1 1 auto; align-items: center; gap: 10px; min-width: 0; min-height: 36px; cursor: pointer; }
+/* A card has no arrow: its box stands under the box of the branch above it, one step in, not under that arrow. */
+.vam-research-pick .vam-trust-pick-row:not(.vam-research-pick-branch) { padding-inline-start: calc(36px + var(--vam-pick-depth, 0) * 16px); }
+/* Some of the branch: Obsidian's own checkbox shows nothing for it. */
+.vam-research-pick-branch input:indeterminate { position: relative; border-color: var(--interactive-accent); }
+.vam-research-pick-branch input:indeterminate::before { content: ""; position: absolute; inset: calc(50% - 1px) 2px auto; height: 2px; background: var(--interactive-accent); }
+.vam-research-pick-branch.is-disabled > button { opacity: 1; }
+.vam-research-pick-branch > .vam-trust-pick-own { margin-inline-end: 8px; }
+.vam-research-pick-below:not(:empty) { border-top: 1px solid var(--background-modifier-border); }
+.vam-research-pick-below + .vam-trust-pick-row { border-top: 1px solid var(--background-modifier-border); }
 .vam-research-pick-depth { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; margin-bottom: 10px; }
 .vam-research-pick-depth-row { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); cursor: pointer; }
 .vam-research-pick-depth-row.is-chosen { border-color: var(--interactive-accent); box-shadow: inset 0 0 0 1px var(--interactive-accent); }

@@ -23,6 +23,8 @@ import { mergeGoalTask, noSummaryYet } from "./steps/fragments";
 export interface ChatReplyStep {
   entry: TransactionEntry;
   absorb: (entry: TransactionEntry) => Promise<void>;
+  /** The reply's notes and cards are as it left them: a step that joins now does not cover up an edit made elsewhere. */
+  intact: () => Promise<boolean>;
 }
 export interface MergeTask {
   /** The reply step this merge may join when it is written (the chat's merge); see {@link ChatReplyStep}. */

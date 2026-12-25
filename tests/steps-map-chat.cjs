@@ -7,7 +7,7 @@ const { estimateTokens } = load('ai/context-builder.ts');
 const { MAP_CHAT_TOKEN_BUDGET, renderMapChatSteer, mapChatStep, parseMapChat, MAP_CHAT_SCHEMA, MAP_CHAT_ACTION_KINDS, MAP_RUN_ACTIONS, MapChatError } = load('core/steps/map-chat/step.ts');
 const { buildMapChatContext, contentHash, isMdStale, MAP_CHAT_MAP_TITLE_LIMIT } = load('core/map-chat-context.ts');
 const { aiModeOptions } = load('experiences/visual-map/ai-mode.ts');
-const { estimateChatCalls, isInsideMapFolder, planFor, withTypedBrief, BRIEF_MAX_CHARS, matchMapTitle, chatResearchRequest, MAP_CHAT_PLAN_ACTION_LIMIT, MAP_CHAT_PLAN_RESEARCH_LIMIT } = load('core/map-chat-plan.ts');
+const { estimateChatCalls, isInsideMapFolder, planFor, withTypedBrief, BRIEF_MAX_CHARS, matchMapTitle, chatResearchRequest, MAP_CHAT_PLAN_ACTION_LIMIT, MAP_CHAT_PLAN_RESEARCH_LIMIT, MAP_CHAT_PLAN_EXPAND_LIMIT } = load('core/map-chat-plan.ts');
 const { guardMapChatWrite, normalizeVaultPath, applyMdEdit } = load('core/map-chat-guard.ts');
 const { mapChatSourceMaterial, mapSourcePaths, MAP_CHAT_SOURCE_CHAR_LIMIT } = load('core/map-chat-sources.ts');
 const { scrubReferenceGroups } = load('core/source-gateway.ts');
@@ -886,6 +886,23 @@ test('B1 plan: 10 research targets need a plan, 9 do not; no targets means the s
   assert.equal(plan([researchOn([])], { selectedCount: 9 }), null);
   assert.deepEqual(plain(plan([{ kind: 'select_topics', nodeIds: ids(12), all: false }, researchOn([])]).reasons), ['many_research'], 'a select_topics before it sets the selection');
   assert.deepEqual(plain(plan([researchOn(ids(6)), researchOn(ids(5))]).reasons), ['many_research'], 'research actions add up');
+});
+// Growing every card by a level makes a map many times as large: the reply says so before it does it.
+test('expanding 10 cards or more waits as a plan that says about how many cards it adds; 9 do not', () => {
+  const expandOn = (nodeIds, levels) => ({ kind: 'run_map_action', action: 'expand', nodeIds, title: '', goal: '', direction: '', mode: '', images: false, ...(levels === undefined ? {} : { levels }) });
+  assert.equal(MAP_CHAT_PLAN_EXPAND_LIMIT, 10);
+  assert.equal(plan([expandOn(ids(9), 1)]), null, 'a few cards still grow at once');
+  assert.deepEqual(plain(plan([expandOn(ids(80), 1)]).reasons), ['many_expand'], 'one action with many cards');
+  assert.deepEqual(plain(plan(ids(10).map(id => expandOn([id]))).reasons), ['many_expand'], 'the same cards as separate actions');
+  assert.deepEqual(plain(plan([expandOn([])], { selectedCount: 10 }).reasons), ['many_expand'], 'the selection');
+  assert.deepEqual(plain(plan([{ kind: 'select_topics', nodeIds: ids(12), all: false }, expandOn([])]).reasons), ['many_expand'], 'a selection made in the reply');
+  assert.equal(plan([{ ...expandOn(['a']), each: true }]), null, 'the "each branch" button names its own small amount');
+  assert.equal(plan([expandOn(ids(80), 1)], {}, { autoApply: true, changeRequested: true }), null, 'auto-apply asks nothing, as for research');
+  const { planReasonText } = load('experiences/visual-map/chat-plan-reason.ts');
+  const text = (actions, selected = 0) => planReasonText('many_expand', { actions }, selected);
+  assert.match(text([expandOn(ids(80), 1)]), /\b800\b/, 'about 10 cards for each card, one level');
+  assert.match(text([expandOn([])], 12), /\b120\b/);
+  assert.notEqual(text([expandOn(ids(10), 2)]), text([expandOn(ids(10), 1)]), 'more levels: at least that many');
 });
 test('B1 plan: create_map needs a plan', () => {
   assert.deepEqual(plain(plan([{ kind: 'create_map', title: 'Q' }]).reasons), ['new_map']);

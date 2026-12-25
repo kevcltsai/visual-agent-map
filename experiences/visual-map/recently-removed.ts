@@ -9,7 +9,13 @@ import { type MapCanvas } from "./map-canvas";
 import { type MapLayout } from "./map-layout";
 import { type MapQueue } from "./map-queue";
 import { type MapWrite } from "./map-write";
-import { putBranchBack, type PutBack, readRemovedBranches, type RemovedBranchRecord } from "./removed-branches";
+import {
+  closedGapOf,
+  putBranchBack,
+  type PutBack,
+  readRemovedBranches,
+  type RemovedBranchRecord
+} from "./removed-branches";
 import { type RunAvailability } from "./run-availability";
 import { type MapSession } from "./session/map-session";
 import { type TopicSelection } from "./topic-selection";
@@ -191,6 +197,11 @@ export class RecentlyRemoved {
           .map(node => node.id)
           .join();
       const wanted = siblings(map.nodes);
+      const closed = closedGapOf(record);
+      if (closed)
+        layout.reopen(map, back.ids[0], closed, id =>
+          record.before.includes(id) ? true : record.after.includes(id) ? false : undefined
+        );
       layout.pushFrom(map, ids);
       if (back.parentId && siblings(layout.onScreenSiblingOrder(map, back.parentId)) !== wanted)
         layout.arrangeBranch(map, back.parentId, ids, undefined, undefined, true);

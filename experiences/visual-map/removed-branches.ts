@@ -12,6 +12,7 @@ import {
   setTopicRelations,
   type TopicRelation
 } from "../../map-model";
+import { type ClosedGap } from "../../layouts/close-gap";
 import { isRecord } from "../../core/is-record";
 import {
   type AnchorRelation,
@@ -36,6 +37,8 @@ export interface RemovedBranchRecord {
   under: NamedCard[];
   /** Where the nearest of them stood. */
   parentAt?: { x: number; y: number };
+  /** How far the others came closer when it left, level by level (layouts/close-gap.ts); absent: nothing moved. */
+  closed?: ClosedGap;
   /** Its siblings before and after it, nearest first. */
   before: string[];
   after: string[];
@@ -88,6 +91,15 @@ const usable = (value: unknown): value is RemovedBranchRecord =>
 
 const raw = (map: Pick<MapDocument, "removedBranches">): unknown[] =>
   Array.isArray(map.removedBranches) ? (map.removedBranches as unknown[]) : [];
+/** What a record says about the room its branch left; null when it is not usable (written by hand, by another version). */
+export function closedGapOf(record: RemovedBranchRecord): ClosedGap | null {
+  const { closed } = record as { closed?: unknown };
+  if (!Array.isArray(closed)) return null;
+  const pairs = closed.filter(
+    (pair): pair is [number, number] => Array.isArray(pair) && pair.length === 2 && pair.every(Number.isFinite)
+  );
+  return pairs.length === closed.length ? pairs : null;
+}
 /** The records this version can use, the latest removal first. */
 export function readRemovedBranches(map: Pick<MapDocument, "removedBranches">): RemovedBranchRecord[] {
   return raw(map).filter(usable).reverse();
@@ -102,7 +114,8 @@ export function rememberRemoved(
   was: MapDocument,
   topIds: readonly string[],
   titleOf: (node: MapNode) => string,
-  at = new Date()
+  at = new Date(),
+  closed?: ReadonlyMap<string, ClosedGap>
 ): void {
   const stays = new Set(map.nodes.map(node => node.id)),
     byId = new Map(was.nodes.map(node => [node.id, node]));
@@ -127,6 +140,7 @@ export function rememberRemoved(
         cards: nodes.map(node => ({ node: clone(node), title: titleOf(node) })),
         under,
         ...(parent && { parentAt: { x: parent.x, y: parent.y } }),
+        ...(closed?.get(topId)?.some(([before, after]) => before || after) && { closed: closed.get(topId) }),
         before: siblings
           .slice(0, place)
           .reverse()

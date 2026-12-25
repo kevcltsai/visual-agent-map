@@ -815,3 +815,23 @@ test('cardsOverlapAny measures each shown card at most once and answers as it di
   layout.cardsOverlapAny([support.node('a', null), support.node('b', null)], new Set(['gone']), () => { measured++; return 10; });
   assert.equal(measured, 0, 'nothing is measured when no card of the set is shown');
 });
+
+// ---- taking cards off the map closes the place they took ----
+const spanOf = h => { const ys = h.view.map.nodes.map(n => n.y); return Math.max(...ys) - Math.min(...ys); };
+test('removing a branch closes its place for one card (a key, the menu, the AI chat) and for several picked; undo puts every card back', async () => {
+  const ways = {
+    key: (h, id) => h.view.topicRemoval.removeToUnassigned(h.view.map.nodes.find(n => n.id === id), true),
+    picked: async (h, id) => { h.view.selection.replaceMulti([id]); await h.view.topicRemoval.removeSelected(); }
+  };
+  for (const [way, remove] of Object.entries(ways)) {
+    const h = await fixtureHarness('right');
+    const before = snapshot(h), tall = spanOf(h);
+    await remove(h, h.id('perf-b2')); await h.settled();
+    assert.equal(h.view.map.nodes.some(n => n.id === [...before.keys()][0]), true, way);
+    assert.equal(h.view.map.nodes.length, 32, way);
+    assert.ok(spanOf(h) <= tall - 500, `${way}: ${spanOf(h)} after, ${tall} before`);
+    assert.deepEqual((await h.saved()).nodes.map(n => [n.id, n.x, n.y]), h.view.map.nodes.map(n => [n.id, n.x, n.y]), `${way}: saved as shown`);
+    await h.view.historyTravel.travel(false);
+    assert.deepEqual([...snapshot(h)].sort(), [...before].sort(), `${way}: undo`);
+  }
+});

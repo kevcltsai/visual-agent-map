@@ -29,6 +29,7 @@ import { NoteRemoval } from "./note-removal";
 import { type NoteWriteRecord } from "./note-write-record";
 import { type CardActionHost } from "./card-actions";
 import { rememberRemoved } from "./removed-branches";
+import { type ClosedGap } from "../../layouts/close-gap";
 import { type RunAvailability } from "./run-availability";
 import { type MapSession } from "./session/map-session";
 import { type TopicSelection } from "./topic-selection";
@@ -227,7 +228,11 @@ export class TopicRemoval {
               adopted.add(item.id);
               for (const id of descendants(map.nodes, item.id)) adopted.add(id);
             }
-        map.nodes = removeNodes(map.nodes, node.id, branch);
+        // Cards that stay where the picked one was the parent keep their places; else the place it leaves closes up.
+        const leaves = !map.nodes.some(item => item.parentId === node.id);
+        let closed: ReadonlyMap<string, ClosedGap> | undefined;
+        if (!adopted.size && (branch || leaves)) closed = this.mapLayout.removeBranches(map, [node.id]);
+        else map.nodes = removeNodes(map.nodes, node.id, branch);
         if (adopterId) {
           removeRelationsForTopics(
             map,
@@ -237,7 +242,7 @@ export class TopicRemoval {
         } else removeRelationsForTopics(map, ids);
         this.crossMapPaste.dropTextLinks(map, ids);
         // Cards handed to another one were merged into it: that is not a branch to put back.
-        if (!adopterId) this.remember(map, before, [node.id]);
+        if (!adopterId) this.remember(map, before, [node.id], closed);
         if (adopterId && adopted.size) {
           const adopter = map.nodes.find(item => item.id === adopterId);
           if (adopter) adopter.collapsed = false;
@@ -256,9 +261,14 @@ export class TopicRemoval {
     return removeBookTree(this.host, mapPath, runId);
   }
   /** Keeps in the map what the branches under `topIds` looked like in `was`, so the ▾ beside Undo can put them back on any day. */
-  private remember(map: MapDocument, was: MapDocument, topIds: readonly string[]): void {
+  private remember(
+    map: MapDocument,
+    was: MapDocument,
+    topIds: readonly string[],
+    closed?: ReadonlyMap<string, ClosedGap>
+  ): void {
     const seen = { ...was, nodes: this.mapLayout.onScreenSiblingOrder(was) };
-    rememberRemoved(map, seen, topIds, node => this.notes.get(node.id)?.title ?? node.path);
+    rememberRemoved(map, seen, topIds, node => this.notes.get(node.id)?.title ?? node.path, new Date(), closed);
   }
   /** AI is writing this card's note now (research, its charts, a task): the card may not leave the map. */
   aiWriting(id: string): boolean {
@@ -581,13 +591,17 @@ export class TopicRemoval {
         .editMap(this.path, map => {
           // Map.md on disk may hold an older viewport: the edit starts from the one on screen.
           map.viewport = clone(viewport);
-          map.nodes = map.nodes.filter(node => !ids.has(node.id));
+          const closed = this.mapLayout.removeBranches(
+            map,
+            roots.map(root => root.id)
+          );
           removeRelationsForTopics(map, ids);
           this.crossMapPaste.dropTextLinks(map, ids);
           this.remember(
             map,
             before,
-            roots.map(root => root.id)
+            roots.map(root => root.id),
+            closed
           );
         })
         .commit();

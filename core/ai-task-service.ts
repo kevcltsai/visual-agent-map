@@ -64,6 +64,7 @@ import {
   researchLookupDraftStep,
   researchLookupOutlineStep,
   researchLookupStep,
+  quickSearches,
   searchLimit,
   type ResearchLookup,
   type ResearchLookupRequest
@@ -610,6 +611,10 @@ export class AiTaskService {
     const withLookup = !!context.lookup && role === undefined && !input.countRepair;
     const lookupEvents: readonly CodexWebSearchEvent[] = withLookup ? (context.lookup?.webEvents ?? []) : [];
     const requiresWeb = countsWeb && !context.searchOptional && !withLookup;
+    const ownSearches =
+      !withLookup && role === undefined && context.researchMode !== "local" && isLightResearch(context)
+        ? quickSearches(context.videoMode === "on")
+        : undefined;
     // Any run that may search the web (a research, an expansion, a brief research; not a helper request).
     const webEnabled = context.researchMode !== "local" && role === undefined && !input.countRepair && !withLookup;
     let retrievals = 0;
@@ -659,9 +664,10 @@ export class AiTaskService {
         // Both carry text that came from web pages and only write: no shell, files, MCP or other tools on Codex.
         ...(withLookup || input.countRepair ? { textOnly: true } : {}),
         onAccepted: accepted,
-        // Search depth guides investigation; it does not impose a per-task query cap.
+        // Search depth guides investigation; it imposes no query cap, except on a 快速研究 that goes online in this call itself.
         // Codex uses 0 as no steering budget; Claude receives webSearch separately.
-        searchBudget: 0,
+        ...(ownSearches ? { maxSearches: ownSearches } : {}),
+        searchBudget: ownSearches ?? 0,
         webSearch: context.researchMode !== "local" && !withLookup,
         onRequest: (): void => {
           stage = t("log.stage_waiting_reply");

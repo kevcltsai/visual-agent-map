@@ -4,7 +4,7 @@
 
 - Asking the AI chat to research now runs the quick research, so you can keep exploring. The full one runs when you ask for it, or for checked facts or sources. The chat says which of the two it runs, and while a plan waits you can change it with one press.
 - You decide what a quick research does besides: the settings button of the AI chat has three switches, "Search for pictures", "Search for videos" and "Check against sources". They are off until you turn them on, because each takes longer, and they stay as you left them. Asking for pictures or videos in your own words works for that one time. A quick research that was checked against its sources shows its trust as a full one does. Pictures that stand on the web pages it found still come along with all three off; they take no extra AI.
-- A quick research makes at most five web searches (one more when it looks for videos); before it made about seven. VAM holds it to that with Claude Code; Codex is told to stop.
+- A quick research makes at most five web searches for its text (one more when it looks for videos); before it made about seven. "Search for pictures" searches on its own, outside that number. VAM holds it to that with Claude Code; Codex is told to stop.
 - A full research now looks for both sides of what is disputed, such as whether something works or is worth it: one page for it and one against. For everything else one page is still enough.
 - A quick research started in the chat leaves a card with a full research as it is and says so. It also writes the cards above again from what it found below them, as a full research does.
 - Researching a large branch: writing the upper cards no longer redraws the whole map each time, so the map answers sooner while it runs.

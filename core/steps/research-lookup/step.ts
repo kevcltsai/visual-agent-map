@@ -89,11 +89,12 @@ export interface ResearchLookupRequest {
 
 /** The searches a 快速研究 may make; one more when it also looks for videos. */
 const QUICK_SEARCHES = 5;
+export const quickSearches = (videos: boolean): number => QUICK_SEARCHES + (videos ? 1 : 0);
 /** The most searches the program lets this look-up make; undefined: only a quick one has a limit. */
 export const searchLimit = (
   request: Pick<ResearchLookupRequest, "searchOnly" | "researchDepth" | "videos">
 ): number | undefined =>
-  request.searchOnly && request.researchDepth === "fast" ? QUICK_SEARCHES + (request.videos ? 1 : 0) : undefined;
+  request.searchOnly && request.researchDepth === "fast" ? quickSearches(!!request.videos) : undefined;
 
 /** What a look-up returns: the cleaned material and the web events that vouch for its addresses (`TaskContext.lookup`). */
 export interface ResearchLookup {

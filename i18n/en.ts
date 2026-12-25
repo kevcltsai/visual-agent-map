@@ -1866,7 +1866,7 @@ export const en = {
   "ui.map_chat_locate": "Locate ›",
   "ui.map_chat_skip_parent_missing": "the parent card was not created",
   "ui.map_chat_skip_no_children": "the card has no subcards",
-  "ui.map_chat_skip_research_running": "research is already running on this map; try again when it is done",
+  "ui.map_chat_skip_research_running": "already being researched",
   "ui.map_chat_skip_researched_in_chain": "already researched in this chain",
   "ui.map_chat_skip_book_outline":
     "for a picture book only the outline is built now; sources are looked up when the book is written",
@@ -1897,6 +1897,8 @@ export const en = {
   "ui.map_chat_plan_reason_many_actions_0": "{0} actions",
   "ui.map_chat_plan_reason_many_research_0": "Starts a full research of {0} cards",
   "ui.map_chat_plan_reason_many_quick_research_0": "Starts a quick research of {0} cards",
+  "ui.map_chat_plan_reason_many_expand_0": "Adds about {0} cards",
+  "ui.map_chat_plan_reason_many_expand_deeper_0": "Adds {0} cards or more",
   "ui.map_chat_plan_reason_new_map": "Creates a new map and opens it",
   "ui.map_chat_plan_reason_move_anchor_confirm": "Moves an anchor on the picture",
   "ui.map_chat_plan_reason_rollup_rewrite": "Integrates existing cards again",

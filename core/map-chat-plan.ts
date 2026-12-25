@@ -2,6 +2,7 @@ import { toSimplifiedFold } from "../i18n/han-fold";
 import type { MapAiMode, ResearchDepth, ResearchMode } from "../ai/types";
 import type { MapChatContext } from "./map-chat-context";
 import { mapChatAutoMaxCalls } from "./map-chat-chain";
+import { levelsFromAction, requestedLevels } from "./expand-levels";
 import { costliestTrees, quickResearchCalls, researchBatchCalls, type ResearchCallBasis } from "./research-calls";
 import { groupByRoot } from "./research-plan";
 import { BOOK_REQUEST } from "./steps/map-chat/default-upgrades";
@@ -18,6 +19,10 @@ import { videoUrlsInText, youtubeVideoId } from "./video-embeds";
 export const MAP_CHAT_PLAN_ACTION_LIMIT = 15;
 /** This many research targets or more need a plan. */
 export const MAP_CHAT_PLAN_RESEARCH_LIMIT = 10;
+/** This many cards or more to grow need a plan: a level under each of them can make the map several times as large. */
+export const MAP_CHAT_PLAN_EXPAND_LIMIT = 10;
+/** About how many cards one level under a card adds, as measured on a large batch: only for the "about N" of a plan. */
+export const MAP_CHAT_EXPAND_NEW_PER_CARD = 10;
 
 /** A reply that adds this many cards or more is followed by one automatic layout and a move of the view to the new cards. */
 export const MAP_CHAT_AUTO_LAYOUT_MIN_NEW = 5;
@@ -45,6 +50,8 @@ export const MAP_CHAT_EXPAND_CALLS_PER_CARD = 2;
  *
  * `book_plan_edit`: the reply changes a book plan under review (cards, structure or thread); it writes the author's cards, so it is always a plan, auto-apply or not.
  *
+ * `many_expand`: the reply grows many cards at once; the plan says about how many cards that adds, so nobody is surprised by the size of the map.
+ *
  * `rollup_rewrite`: the roll-up after this reply would integrate again existing cards the chain did not create (a final question's support or
  * the final card itself); they are listed on the plan, and only those the user applies may be rewritten. Also under auto-apply.
  *
@@ -58,6 +65,7 @@ export type MapChatPlanReason =
   | "not_requested"
   | "many_actions"
   | "many_research"
+  | "many_expand"
   | "new_map"
   | "image_preview"
   | "image_other_actions"
@@ -303,6 +311,8 @@ export interface MapChatPlanChain {
   round: number;
   /** Research targets the earlier rounds of this chain already started: splitting the work over rounds does not get around `many_research`. */
   researchSoFar: number;
+  /** The same for `many_expand`: cards the earlier rounds grew. The round that passes the limit asks; after that only a large one does. */
+  expandSoFar?: number;
 }
 
 export interface MapChatPlan {
@@ -343,6 +353,30 @@ export function researchTargetsOf(actions: readonly MapChatAction[], selectedCou
     }
   }
   return research;
+}
+
+/**
+ * What the expands of a reply grow: `cards`, counted like {@link researchTargetsOf}, and whether any is asked for more than one
+ * level. "Grow each branch of X" is not counted: its button is offered for a few branch ends only.
+ */
+export function expandGrowthOf(
+  actions: readonly MapChatAction[],
+  selectedCount: number
+): { cards: number; deeper: boolean } {
+  let cards = 0;
+  let deeper = false;
+  let selection = selectedCount;
+  for (const action of actions) {
+    if (action.kind === "select_topics") selection = action.nodeIds.length;
+    else if (action.kind === "run_map_action") {
+      if (action.nodeIds.length) selection = action.nodeIds.length;
+      if (action.action !== "expand" || action.each) continue;
+      cards += targetCount(action.nodeIds, selection);
+      const levels = levelsFromAction(action.levels) ?? requestedLevels(action.direction);
+      if (levels !== undefined && levels !== 1) deeper = true;
+    }
+  }
+  return { cards, deeper };
 }
 
 /** Calls one synthesis makes on its own: the main call, then (when diagrams are on) the diagram call, then (a style with section counts) the count repair. A researched card is counted by `researchCardCalls`. */
@@ -570,6 +604,10 @@ function judgePlan(
   const createsMap = actions.some(action => action.kind === "create_map");
   if (!auto && research > 0 && research + (options.chain?.researchSoFar ?? 0) >= MAP_CHAT_PLAN_RESEARCH_LIMIT)
     reasons.push("many_research");
+  const grown = expandGrowthOf(actions, context.selectedCount).cards;
+  const grownBefore = options.chain?.expandSoFar ?? 0;
+  const passesLimit = grownBefore < MAP_CHAT_PLAN_EXPAND_LIMIT && grownBefore + grown >= MAP_CHAT_PLAN_EXPAND_LIMIT;
+  if (!auto && grown > 0 && (grown >= MAP_CHAT_PLAN_EXPAND_LIMIT || passesLimit)) reasons.push("many_expand");
   if (createsMap) reasons.push("new_map");
   if (
     actions.some(

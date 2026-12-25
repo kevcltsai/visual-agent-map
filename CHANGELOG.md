@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-- Reporting a problem or an idea takes one press: "Report a problem" stands at the bottom left of every map, beside "Help", also on an empty one. When an AI step failed, "Report this problem" is now also on the card you opened in "Read" and in "N to look at"; before, only the card on the fully opened map had it.
+- Reporting a problem or an idea takes one press: "Report a problem" stands at the bottom left of every map, beside "Help", also on an empty one. It is no longer in the map's "⋯" menu. When an AI step failed, "Report this problem" is now also on the card you opened in "Read" and in "N to look at"; before, only the card on the fully opened map had it.
 - The opening screen's examples now say what you want to do: learn a new field, compare options, plan something, or make a picture book. "Start from a picture" moved to "Help", where one press still puts its sentence into the message field.
 - Keys on a card are now the ones most mind map programs use: Tab adds a subcard and Enter a card beside it (on a top card, Enter adds a subcard). F2 or a double-click changes the title, F6 goes into the card's tools and Esc comes back. Ctrl/Cmd+Enter and Shift+Enter no longer add cards. "Keyboard shortcuts" lists them all.
 - "Add first card" on an empty map and the "+" of a text block add a card at once; before, a list of types came first. To give a card another type, open its card settings, or use "Add another type" in its "⋯".

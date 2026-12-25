@@ -40,7 +40,7 @@ export interface SectionsRequest extends Omit<ResearchLookupRequest, "settled"> 
  * another when videos are wanted. Without a limit this way made 17 a card (9 real cards, 2026-12-25), each about 23,000 tokens.
  */
 export const cardSearches = (sections: number, videos: boolean): number => sections + 1 + (videos ? 1 : 0);
-/** The pages read for one card besides those the user named: two a section, and no more than the AI opened by itself (9.9 on average). */
+/** The pages read for one card, those the user named included: two a section, and no more than the AI opened by itself (9.9 on average). */
 export const cardPages = (sections: number): number => Math.min(10, sections * 2);
 
 /** The sections of a settled outline, in their order; a section's number is its place, from 1. */

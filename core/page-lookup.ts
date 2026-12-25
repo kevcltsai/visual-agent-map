@@ -192,6 +192,9 @@ const finding = (observer: ResearchObserver | undefined): ResearchObserver | und
     onStage: (id, stage, query) => observer.onStage?.(id, stage === "writing" ? "reading" : stage, query)
   };
 
+/** A page the user named: `url` is the one that was read, `retry` the address the AI is to open because the program could not. */
+type NamedPage = { asked: string; url: string; opened: OpenedPage | null; retry?: string };
+
 /** One call of those that run at the same time once the pages are open. */
 type Share = (signal: AbortSignal, observer: ResearchObserver | undefined) => Promise<FoundReply>;
 
@@ -214,10 +217,13 @@ export async function lookUpPages(
   const named = (request.named ?? []).slice(0, NAMED_PAGES);
   const isVideo = (url: string): boolean => youtubeVideoId(url) !== null;
   const openingNamed = Promise.all(
-    named.map(async (asked): Promise<{ asked: string; url: string; opened: OpenedPage | null }> => {
-      const opened = await ports.open(asked, signal);
-      const cut = opened ? undefined : withoutGluedText(asked);
-      return cut ? { asked, url: cut, opened: await ports.open(cut, signal) } : { asked, url: asked, opened };
+    named.map(async (asked): Promise<NamedPage> => {
+      const page = await ports.open(asked, signal);
+      const cut = page ? undefined : withoutGluedText(asked);
+      const opened = cut ? await ports.open(cut, signal) : page;
+      // Behind a slash the address may be right as it stands: the AI still tries it, and the reader hears which page was read.
+      if (cut?.endsWith("/")) return { asked, url: opened ? cut : asked, opened, retry: asked };
+      return { asked, url: cut ?? asked, opened, ...(opened ? {} : { retry: cut ?? asked }) };
     })
   );
   const found = await ports.find(
@@ -258,7 +264,7 @@ export async function lookUpPages(
     opened ? [{ ...opened, url, title: opened.title || new URL(url).hostname, sections: every }] : []
   );
   signal?.throwIfAborted();
-  const unopened = namedPages.filter(it => !it.opened).map(it => it.url);
+  const unopened = namedPages.flatMap(it => it.retry ?? []);
   const otherSides = Math.min(2, proposed.filter(page => page.otherSide).length);
   const pages = await openPages(
     proposed,
@@ -387,8 +393,12 @@ export async function lookUpPages(
   const language = request.contentLanguage ?? request.language;
   const notes = (request.named ?? []).flatMap((asked, at) => {
     if (at >= NAMED_PAGES) return [namedNote("over", asked, language)];
-    const key = webUrlKey(namedPages[at].url);
-    if (!opened.has(key)) return [namedNote("unopened", asked, language)];
+    const { url, opened: read, retry } = namedPages[at];
+    const key = webUrlKey(url);
+    if (retry && used.has(webUrlKey(retry))) return [];
+    if (retry && read) return [namedNote("parent", asked, language)];
+    // An address that only sends on counts as opened too, so without a fact nobody knows whether the AI saw the page.
+    if (retry) return [namedNote(opened.has(webUrlKey(retry)) ? "asked" : "unopened", asked, language)];
     return used.has(key) ? [] : [namedNote(cutShort.has(key) ? "part" : "empty", asked, language)];
   });
   return { reply: { ...result.reply, notFound: [...notes, ...result.reply.notFound] }, events: all };

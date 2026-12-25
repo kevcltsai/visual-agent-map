@@ -303,6 +303,30 @@ test('Chinese text typed right behind an address does not hide the page', async 
   assert.doesNotMatch(looked.text, /could not be opened/);
 });
 
+test('Chinese text behind a slash: the page before it is read, the AI still tries the address as it stands, and which one was read is said', async () => {
+  const asked = 'https://a.example/x/這篇';
+  const setup = openNamed => rig({ sections: ['Rent'], pages: { 'https://a.example/x/': 'My page.' }, answers: { find: find([]), read: () => ({ facts: [fact()], pictures: [], notFound: [] }), openNamed } });
+  const named = [...namedPages({ title: 'T', task: `請讀${asked}` })];
+  const glued = setup(() => ({ facts: [], media: [], notFound: [] }));
+  const looked = await glued.lookUp({ named });
+  assert.ok(glued.calls.find(it => it.kind === 'openNamed').prompt.includes(asked));
+  assert.match(looked.text, /\(<https:\/\/a\.example\/x\/>\)/);
+  assert.match(looked.text, /the page before the last part of its address was read instead: a\.example\/x\//);
+  const real = setup(call => { call.controls.onWebSearchEvent?.(aiOpened(asked)); return { facts: [{ fact: 'Yield', value: '20%', date: '', url: asked, title: 'Paper', opened: true, quote: '' }], media: [], notFound: [] }; });
+  const right = await real.lookUp({ named });
+  assert.match(right.text, /Yield: 20%/);
+  assert.doesNotMatch(right.text, /was read instead|could not be opened/);
+});
+
+test('a named page that only the AI could open and that gave nothing is not called read: it may have sent on to a page nobody saw', async () => {
+  const short = 'https://s.example/abc';
+  const r = rig({ sections: ['Rent'], pages: { [site('a')]: 'Text of page a.' }, answers: { find: find([{ url: site('a') }]), read: () => ({ facts: [fact()], pictures: [], notFound: [] }),
+    openNamed: call => { call.controls.onWebSearchEvent?.(aiOpened(short)); return { facts: [], media: [], notFound: [] }; } } });
+  const looked = await r.lookUp({ named: [short] });
+  assert.match(looked.text, /it may not have been read: s\.example\/abc/);
+  assert.doesNotMatch(looked.text, /was read and holds nothing/);
+});
+
 test('fifteen named pages are read, the rest are said; a video is not one of them', async () => {
   const named = Array.from({ length: 17 }, (_, i) => `https://n${i}.example/p`);
   const r = rig({ sections: ['Rent'], pages: Object.fromEntries(named.map(url => [url, `Text of ${url}`])), answers: {

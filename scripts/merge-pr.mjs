@@ -3,7 +3,7 @@
 // file; the sum passed its line limit), and CI tests a branch as it is, not as it will be after the merge. A full CI run of every
 // combination would never end while main moves every few minutes; the full run on main after the merge covers the rest. It also refuses
 // while a test file that failed on this branch and on another one within 14 days is unknown to the push check (scripts/test-push.mjs),
-// so a repeated failure becomes a check before the work lands, while a product change names no complete decision sheet ("DCS:" line), while a new text on the screen has no answer to the three questions ("Text:" line), and while nobody says what they saw when they opened it and tried to break it ("Tested:" lines). Exit 1 with the next step when the PR is not ready.
+// so a repeated failure becomes a check before the work lands, while real AI was run without a complete sheet ("Real AI:" line), while a text is taken off the screen without the owner's own words ("Removed:" line), while a new text on the screen has no answer to the three questions ("Text:" line), and while nobody says what they saw when they opened it and tried to break it ("Tested:" lines). Exit 1 with the next step when the PR is not ready.
 // --check only says whether it would merge. Run it in the background or with a 10-minute timeout: the check of the merged result takes 4 to 6.
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
@@ -24,7 +24,8 @@ export function refusal(pr, runs) {
   return "";
 }
 
-// A change a user can meet must name the decision sheet it follows, so that the finished screen can be traced back to its reason.
+// The owner chose on 2026-12-26 (cmsg_019FpzVaC7q4FXLaoAXCBhwV5c8yMXKgefAGHFmWj1SYQ1): only a change that spent his usage on real AI needs a
+// decision sheet, and one that takes text off the screen needs his own words. Any other decision is not stopped here; the checker looks at it.
 // The sheets and the program that checks them are in the owner's private team repository: one master, nothing copied here.
 // Only the .md files at the root are documents: those in core/, ai/ and experiences/ are prompts the product sends.
 const NOT_PRODUCT = /^(tests|docs|scripts|tools|\.github|\.githooks|\.claude)\/|^[^/]+\.md$|^(package(-lock)?|tsconfig|versions|release-channel)\.json$|^(esbuild|eslint)\.config\.mjs$/;
@@ -51,6 +52,14 @@ export function newKeys(patch) {
   return [...keys];
 }
 
+const linesOf = (body, name) => [...(body ?? "").replace(/\r/g, "").matchAll(new RegExp(`^${name}:[ \\t]*(.+)$`, "gm"))].map(([, line]) => line.trim());
+
+// names: "ui.a, ui.b_*" as a PR line lists them. Returns whether a key is one of them.
+const naming = names => {
+  const named = names.split(/[,、\s]+/).filter(Boolean);
+  return key => named.some(name => (name.endsWith("*") && name.length > 6 ? key.startsWith(name.slice(0, -1)) : key === name));
+};
+
 // The owner's three questions for every text on the screen (vam-ai-team shared/onscreen-info.md), one line in the PR text for each answer.
 // It catches an answer that was left out, not one that is wrong.
 const HARM = /^(做錯|卡住|白等|失去|看錯)[：:]\s*\S.{3,}/;
@@ -61,11 +70,9 @@ export function textRefusal(body, added) {
     'Put a line for them in the PR text: "Text: <keys, * at the end for a group> | <做錯/卡住/白等/失去/看錯>：<what goes wrong without it> | <要你處理/進行中/做完了/給你參考/現在的狀態> | 下一步：<...>；消失：<...>". ' +
     'The name of a button, field or menu item: "Text: <keys> | 名稱". The questions: shared/onscreen-info.md in vam-ai-team';
   const answered = new Set();
-  for (const [, line] of (body ?? "").replace(/\r/g, "").matchAll(/^Text:[ \t]*(.+)$/gm)) {
+  for (const line of linesOf(body, "Text")) {
     const [names, harm = "", kind = "", complete = ""] = line.split(/[|｜]/).map(part => part.trim());
-    const named = names.split(/[,\s]+/).filter(Boolean);
-    const covers = key => named.some(name => (name.endsWith("*") && name.length > 6 ? key.startsWith(name.slice(0, -1)) : key === name));
-    const keys = added.filter(covers);
+    const keys = added.filter(naming(names));
     if (!keys.length) continue;
     const lacks =
       harm === "名稱"
@@ -88,22 +95,52 @@ export function textRefusal(body, added) {
   return open.length ? `it adds or rewrites ${open.length} text(s) on the screen (${open.slice(0, 5).join(", ")}) and does not say why they are needed. ${how}` : "";
 }
 
-// body: the PR text; files: its changed paths; check(id): "" when that sheet is complete, or what it lacks.
-export function decisionRefusal(body, files, check, gone = []) {
-  if (files.every(file => NOT_PRODUCT.test(file))) return "";
-  const said = /^DCS:[ \t]*(.+)$/m.exec((body ?? "").replace(/\r/g, ""))?.[1].trim() ?? "";
-  const how = "Put \"DCS: <sheet name>\" in the PR text; the sheet is decisions/<sheet name>.md on main of vam-ai-team, made with python3 scripts/sheet.py new there. A fix that decides nothing: \"DCS: none - <why nothing was decided>\"";
-  if (!said) return `it changes the product and names no decision sheet. ${how}`;
-  const none = /^none\b[\s:-]*(.*)$/i.exec(said);
-  const reworded = /^Reworded:[ \t]*\S.{9,}$/m.test((body ?? "").replace(/\r/g, ""));
-  const removed = reworded ? [] : gone;
-  if (none && removed.length) return `it takes ${removed.length} text(s) off the screen (${removed.slice(0, 5).join(", ")}), so something was decided. Name the decision sheet that lists why each was made; if they were only written differently, add "Reworded: <what replaced them>" to the PR text`;
-  if (none) return none[1].length >= 10 ? "" : `"DCS: none" needs a reason. ${how}`;
-  for (const id of said.split(/[,\s]+/).filter(Boolean)) {
-    const lacks = /^[\p{L}\p{N}_-]+$/u.test(id) ? check(id, removed) : "no such sheet";
-    if (lacks) return `the decision sheet ${id} is not ready: ${lacks}. ${how}`;
+// What the product sends to the AI: whoever changes it is the likeliest to have tried it with real AI.
+const PROMPT = /^(core|ai|experiences)\/.*\.md$|^scripts\/prompt-budget\.json$/;
+const REAL_AI = /\b(real|live)[ -](AI|Claude|Codex)\b|真的? ?(AI|Claude|Codex)/i;
+
+// Real AI spends the owner's usage. body: the PR text; files: its changed paths; check(id): "" when that sheet is complete, or what it lacks.
+// No file shows that real AI was run, so a change that touches a prompt or speaks of real AI has to say it. It cannot catch a false "none".
+export function usageRefusal(body, files, check) {
+  const how =
+    'Put "Real AI: none" in the PR text, or "Real AI: <sheet name>" when it was run for this change; the sheet is decisions/<sheet name>.md on main of vam-ai-team, made before the run with python3 scripts/sheet.py new <name> --flags 花用量 there';
+  const said = linesOf(body, "Real AI");
+  if (!said.length) {
+    if (files.every(file => NOT_PRODUCT.test(file))) return "";
+    if (files.some(file => PROMPT.test(file))) return `it changes what the AI is sent and does not say whether real AI was run. ${how}`;
+    return REAL_AI.test(body ?? "") ? `its text speaks of real AI and does not say whether it was run. ${how}` : "";
+  }
+  for (const line of said) {
+    if (/^none\b/i.test(line)) continue;
+    for (const id of line.split(/[,\s]+/).filter(Boolean)) {
+      const lacks = /^[\p{L}\p{N}_-]+$/u.test(id) ? check(id) : "no such sheet";
+      if (lacks) return `the decision sheet ${id} is not ready: ${lacks}. ${how}`;
+    }
   }
   return "";
+}
+
+// gone: the texts a change takes off the screen. Each needs the owner's own words and the id of the message that holds them, or the text
+// that replaced it. This program cannot open the message: made-up words or a wrong id pass, and the checker has to compare the two.
+export function removalRefusal(body, gone) {
+  const how =
+    'Put a line for them in the PR text: "Removed: <keys, * at the end for a group> | 「<his words, copied>」 | <cmsg_… of that message, or a link with it>". He has not said it? Ask him first. ' +
+    'Only written differently: "Reworded: <the old keys> | <what replaced them>"';
+  const answered = new Set();
+  for (const line of linesOf(body, "Reworded")) {
+    const [names, by = ""] = line.split(/[|｜]/).map(part => part.trim());
+    if (by.length >= 5) for (const key of gone.filter(naming(names))) answered.add(key);
+  }
+  for (const line of linesOf(body, "Removed")) {
+    const keys = gone.filter(naming(line.split(/[|｜]/)[0]));
+    if (!keys.length) continue;
+    const words = /「([^」]+)」/.exec(line)?.[1].replace(/[^\p{L}\p{N}]/gu, "") ?? "";
+    const lacks = words.length < 2 || /「\s*<.*>\s*」/.test(line) ? "without the owner's own words in 「」" : /cmsg_\w{20,}/.test(line) ? "" : "without the id of the owner's message (cmsg_…)";
+    if (lacks) return `it takes ${keys.slice(0, 5).join(", ")} off the screen ${lacks}. ${how}`;
+    for (const key of keys) answered.add(key);
+  }
+  const open = gone.filter(key => !answered.has(key));
+  return open.length ? `it takes ${open.length} text(s) off the screen (${open.slice(0, 5).join(", ")}) and does not show that the owner agreed. ${how}` : "";
 }
 
 // The owner's four gates (.claude/skills/verify): a product change is handed in with what was seen when it was opened and when someone
@@ -168,18 +205,19 @@ export function testedRefusal(body, files, mac = false, roundsExcused = false) {
   return "";
 }
 
-// Runs the team's own check on one sheet. gone: what the change takes off the screen; read(path): a file on main of the team repository, or null.
-export function checkSheet(id, read, gone = []) {
+// Runs the team's own check on one sheet for real AI. read(path): a file on main of the team repository, or null.
+export function checkSheet(id, read) {
   const sheet = read(`decisions/${id}.md`);
   const program = read("scripts/sheet.py");
   const origin = read("scripts/origin.py"); // looks up in this repository's history why each removed thing was made
   if (sheet === null || program === null) return `${sheet === null ? `decisions/${id}.md` : "scripts/sheet.py"} is not on main of vam-ai-team, or this login cannot read it`;
+  if (!/^- \*\*這張單[^*]*\*\*[：:].*花用量/m.test(sheet)) return "it is not a sheet for real AI: 「這張單」 does not say 花用量";
   const dir = mkdtempSync(join(tmpdir(), "vam-sheet-"));
   try {
     writeFileSync(join(dir, "sheet.py"), program);
     if (origin !== null) writeFileSync(join(dir, "origin.py"), origin);
     writeFileSync(join(dir, "sheet.md"), sheet);
-    const run = spawnSync("python3", [join(dir, "sheet.py"), "check", join(dir, "sheet.md"), "--at", "merge", ...(gone.length ? ["--gone", gone.join(",")] : [])], { encoding: "utf8", env: { ...process.env, VAM_PRODUCT: root } });
+    const run = spawnSync("python3", [join(dir, "sheet.py"), "check", join(dir, "sheet.md"), "--at", "merge"], { encoding: "utf8", env: { ...process.env, VAM_PRODUCT: root } });
     if (run.status === 0) return "";
     return (run.stdout || run.stderr || String(run.error ?? "the check did not run")).trim().replace(/\n/g, "; ");
   } finally {
@@ -221,13 +259,10 @@ async function main(number, checkOnly) {
   };
   const words = files.find(file => file.filename === "i18n/zh-TW.ts");
   if (words && words.patch === undefined) return "GitHub does not show what it changes in i18n/zh-TW.ts, so what it takes off the screen cannot be checked. Split it";
-  const undecided = decisionRefusal(
-    pr.body,
-    files.map(file => file.filename),
-    (id, gone) => checkSheet(id, read, gone),
-    goneKeys(words?.patch ?? "")
-  );
-  if (undecided) return undecided;
+  const unpaid = usageRefusal(pr.body, files.map(file => file.filename), id => checkSheet(id, read));
+  if (unpaid) return unpaid;
+  const unagreed = removalRefusal(pr.body, goneKeys(words?.patch ?? ""));
+  if (unagreed) return unagreed;
   const exception = pr.number === EXCEPTION.pr && excused(pr, gh(`${repo}/compare/${EXCEPTION.commit}...${pr.head.sha}`));
   const untested = testedRefusal(pr.body, files.map(file => file.filename), forMac(files), exception);
   if (untested) return untested;

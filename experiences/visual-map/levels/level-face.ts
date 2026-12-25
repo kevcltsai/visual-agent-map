@@ -169,8 +169,8 @@ function roomFor(
 }
 /** 「小」 and 「大」 under 「樣式」. */
 const SIZES: Record<string, number> = { small: 0.88, large: 1.15 };
-/** From this width on a topic has room for its picture beside its words. */
-const PICTURE_BESIDE = 560;
+/** From this width on a topic has room for its picture beside its words, and any other card too: ten letters on a line. */
+const PICTURE_BESIDE = { topic: 560, card: 270 };
 /** A card at its place on the whole map or in the menu. */
 export function drawFace(parent: HTMLElement, card: LevelCard, given: FaceLook): HTMLElement {
   const size = SIZES[card.look.size ?? ""] ?? 1;
@@ -189,8 +189,9 @@ export function drawFace(parent: HTMLElement, card: LevelCard, given: FaceLook):
   paintCardMarks(el, card);
   if (card.picture && !look.plain) {
     el.addClass("has-picture");
-    // A narrow topic has its picture above its words, any other card beside them.
-    if (look.topic && box.w < PICTURE_BESIDE) el.addClass("is-picture-above");
+    // A narrow card has its picture above its words, where the words set its height.
+    if (look.topic ? box.w < PICTURE_BESIDE.topic : look.whole && box.w < PICTURE_BESIDE.card)
+      el.addClass("is-picture-above");
     drawSmallPicture(el, card.picture, look.fold);
   }
   const said = el.createDiv("vam-level-said");

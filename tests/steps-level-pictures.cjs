@@ -32,6 +32,14 @@ test('where names go over two lines the small pictures are square', () => {
   assert.deepEqual([true, false].map(fold => face(fold).querySelectorAll('.is-square').length), [1, 0]);
 });
 
+test('a narrow card has its picture above its words, a wider one beside them, and a name always beside', () => {
+  const { drawFace } = replay.loadLevels(`${base}/level-face.ts`, { obsidian });
+  const above = (w, look) => drawFace(dom.element('div'), { ...blank, id: 'a', title: 'A', line: 'So it is.', picture }, { box: { x: 0, y: 0, w, h: 80 }, face: 'full', font: 15.5, more: 0, whole: true, ...look }).hasClass('is-picture-above');
+  assert.deepEqual([184, 269, 270, 640].map(w => above(w)), [true, true, false, false]);
+  assert.deepEqual([269, 559, 560].map(w => above(w, { topic: true })), [true, true, false]);
+  assert.equal(above(184, { face: 'name', whole: undefined }), false);
+});
+
 test('a small card with a picture is two lines high; on a map that is short of room it stays one line', () => {
   const cards = { across: 1, each: 284 };
   assert.equal(placeSmall([100, 100], cards).height, 24 + 4 + 24);
@@ -106,5 +114,28 @@ test('the exported page shows the covers in the reading view too, with who made 
       await pause(700);
       const open = await evaluate(PICTURES);
       assert.deepEqual([open.page, open.loaded, open.credit], [1, true, 'Someone · Wikimedia Commons']);
+    });
+  }));
+test('in a narrow window the words of a card stand below its picture, in a wider one beside it (headless Chrome)', t =>
+  withChrome(t, 'vam-level-narrow-', async (chrome, directory) => {
+    const data = payload();
+    const dot = `data:image/svg+xml;base64,${Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="60" height="40"><rect width="60" height="40" fill="red"/></svg>').toString('base64')}`;
+    Object.assign(data, { levels: { shown: true }, treeAreas: true, assets: { ...data.assets, dot } });
+    for (const node of data.nodes) node.cover = { asset: 'dot' };
+    const root = data.nodes.find(item => !item.parentId).id;
+    await dumpDomLight(chrome, directory, await pageOf(directory, data), 60000, async send => {
+      const { evaluate, click } = pageTools(send);
+      const size = width => send('Emulation.setDeviceMetricsOverride', { width, height: 800, deviceScaleFactor: 1, mobile: false });
+      const cards = `[...document.querySelectorAll('.vam-read-card.has-picture')].map(card => { const [picture, said] = ['.vam-level-picture', '.vam-read-card-said'].map(name => card.querySelector(name).getBoundingClientRect()); return { below: said.top >= picture.bottom, wide: said.width / card.clientWidth > 0.7, room: said.width }; })`;
+      await size(700);
+      await pause(700);
+      await click(`.vam-node[data-level-id="${root}"]`);
+      await pause(700);
+      const wide = await evaluate(cards);
+      assert.ok(wide.length > 0 && wide.every(card => !card.below), `beside it: ${JSON.stringify(wide)}`);
+      await size(260);
+      await pause(700);
+      const narrow = await evaluate(cards);
+      assert.ok(narrow.length === wide.length && narrow.every(card => card.below && card.wide), `below it: ${JSON.stringify(narrow)}`);
     });
   }));

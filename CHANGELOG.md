@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-- Pictures in the text of a card are as large in the reading view as in the note itself. Before, they were shrunk to a small strip, and one with a width of its own was cut flat. The exported HTML follows.
+- "Tree suggestions" can be applied in one press. "Apply all" adds, splits and moves everything on the list, says first how many cards that adds and moves, and one Undo takes it all back. What cannot be done stays on the list with its reason. Merges are not included, because each takes a card off the map; apply those one by one.
 - The example you can open before connecting an AI (Traditional Chinese) now has a note to read: press "看筆記" on the card 怎麼切比較不會流淚. Every sentence in it was checked against its source, and what the sources disagree on is said.
 - "Research all": which cards is now one press instead of ticking a long list. The window offers whole groups, each with how many cards: what the map has not researched yet, the branch you are reading, or exactly the cards you selected on the map (those are chosen at first when you selected several; before, the window took the whole tree they are in). Once everything is researched nothing is chosen by itself. "Pick by hand…" opens the list, closed into branches: a tick on a branch takes the cards below it too. A text that may be yours stays in every group of a full research, also in one that is done again; the window says how many stay, and “Pick by hand” opens at them. Only “Re-research all” or a tick on the card itself replaces it. Cards that are researched already and done again are counted before you start, in quick research too.
 - Reading a card you had left halfway and opened again: the page no longer scrolls away by itself when the AI then adds or picks cards.
@@ -12,6 +12,7 @@
 - A new research keeps a number in the conclusion that was right: AI is told to replace it only when it found newer data or the old one was wrong, and to say which of the two in the update log. Another way of calculating is no longer a reason.
 - When several cards were backed up at the same moment for the first time, one of them could be skipped and left unchanged, because the backup folder was still being made. All of them are saved and changed now.
 - After you give up a picture book, "Proofread all" and the other whole-map entries come back at once. Before, they stayed away until the map was opened again.
+- Pictures in the text of a card are as large in the reading view as in the note itself. Before, they were shrunk to a small strip, and one with a width of its own was cut flat. The exported HTML follows.
 
 ## [0.40.0] - 2026-12-25
 

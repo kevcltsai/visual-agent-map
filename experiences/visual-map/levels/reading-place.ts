@@ -3,8 +3,12 @@
 
 /** The line with the names of the parts stands over the top of the text by then. */
 export const UNDER_BAR = 44;
-export const topIn = (flow: HTMLElement, el: HTMLElement): number =>
-  el.getBoundingClientRect().top - flow.getBoundingClientRect().top + flow.scrollTop;
+/** Where the layout puts it. Not where it is painted: a card still sliding to its place (level-motion.ts) counts as there. */
+function placed(el: HTMLElement): number {
+  const parent = el.offsetParent as HTMLElement | null;
+  return el.offsetTop + (parent ? parent.clientTop + placed(parent) : 0);
+}
+export const topIn = (flow: HTMLElement, el: HTMLElement): number => placed(el) - placed(flow);
 
 interface Mark {
   key: string;

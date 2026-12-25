@@ -69,7 +69,8 @@ export class TreeProposalsModal extends Modal {
 
   /** The map changed while the list is open (a card back by undo, one merged away): draw the rows again if any reads differently. */
   refresh(): void {
-    if (this.done || !this.result) return;
+    // While all are applied the map changes before the list does: half of the rows would read as out of date for a moment.
+    if (this.done || !this.result || this.applyingAll) return;
     const shape = this.shape();
     if (shape === this.drawn) return;
     const active = this.contentEl.ownerDocument?.activeElement;

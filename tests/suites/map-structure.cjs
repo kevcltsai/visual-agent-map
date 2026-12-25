@@ -756,6 +756,16 @@ integrationTest('tree proposals: Apply all skips what cannot be done, names the 
   await h.view.history.undo().undo(); assert.equal(h.view.history.canUndo, false);
 });
 
+integrationTest('tree proposals: while all are applied the list stays as it was pressed, though the map already changed', async () => {
+  const h = await treeHarness(['move', 'add', 'merge']);
+  const w = h.open(), read = () => JSON.stringify([w.rows().map((_, i) => [w.title(i), w.note(i)]), find(w.modal.contentEl, i => hasCls(i, 'vam-tree-proposals-all'))?.children.at(-1).text]);
+  const pressed = read(), save = h.view.mapWrite.mapChangeSnapshots.bind(h.view.mapWrite);
+  let during;
+  h.view.mapWrite.mapChangeSnapshots = async (...args) => { await save(...args); w.modal.refresh(); during = read(); };
+  button(w.modal.contentEl, 'Apply all').click(); await settle(); await settle();
+  assert.equal(during, pressed); assert.equal(w.rows().length, 1);
+});
+
 integrationTest('tree proposals: Apply all closes the window when nothing is left; a write that fails changes nothing and keeps the list', async () => {
   const h = await treeHarness(['move', 'add']);
   const before = await h.mapText();

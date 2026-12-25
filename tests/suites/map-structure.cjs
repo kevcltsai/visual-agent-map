@@ -766,6 +766,43 @@ integrationTest('tree proposals: while all are applied the list stays as it was 
   assert.equal(during, pressed); assert.equal(w.rows().length, 1);
 });
 
+integrationTest('tree proposals: Apply all takes only what was on the screen; one that research adds meanwhile waits on the list', async () => {
+  const h = await treeHarness(['move', 'add']);
+  const w = h.open(), count = (await h.saved()).length;
+  h.put([...h.store.get('map-a'), 'split']);
+  button(w.modal.contentEl, 'Apply all').click(); await settle(); await settle();
+  assert.equal((await h.saved()).length, count + 1);
+  assert.deepEqual(plain(h.store.get('map-a').map(p => p.kind)), ['split']); assert.equal(w.title(0), 'Split “Body”');
+});
+
+integrationTest('tree proposals: a merge of a card that Apply all moved can still be decided, and undo puts the list back whole', async () => {
+  const h = await treeHarness([]), all = treeProposalsFor(h.ids);
+  const merge = { ...all.merge, targetId: all.move.targetId, basis: all.move.basis, mergeIntoId: h.ids.e };
+  h.put(['move', 'add', merge]);
+  const listed = plain(h.store.get('map-a')).map(p => JSON.stringify(p)).sort(), w = h.open();
+  button(w.modal.contentEl, 'Apply all').click(); await settle(); await settle();
+  assert.equal(w.rows().length, 1); assert.doesNotMatch(w.note(0), /Out of date/);
+  w.modal.close();
+  assert.deepEqual(plain(h.store.get('map-a').map(p => p.kind)), ['merge'], 'closing the window keeps it');
+  const listNow = () => plain(h.store.get('map-a')).map(p => JSON.stringify(p)).sort();
+  const after = listNow();
+  await h.view.history.undo().undo(); assert.deepEqual(listNow(), listed);
+  await h.view.history.redo().redo(); assert.deepEqual(listNow(), after);
+});
+
+integrationTest('tree proposals: when the work after saving fails, Apply all says so and a second press adds nothing twice', async () => {
+  const h = await treeHarness(['move', 'add', 'split']);
+  const before = await h.snapshot(), count = (await h.saved()).length;
+  const rebuild = h.plugin.rebuildDerivedData;
+  h.plugin.rebuildDerivedData = async () => { throw new Error('rebuild failed'); };
+  const w = h.open();
+  button(w.modal.contentEl, 'Apply all').click(); await settle(); await settle();
+  h.plugin.rebuildDerivedData = rebuild;
+  assert.ok(find(w.modal.modalEl, i => i.text === 'rebuild failed'));
+  assert.equal((await h.saved()).length, count + 3); assert.equal(button(w.modal.contentEl, 'Apply all'), undefined); assert.equal(w.rows().length, 0);
+  await h.view.history.undo().undo(); assert.equal(await h.snapshot(), before); assert.equal(h.store.get('map-a').length, 3);
+});
+
 integrationTest('tree proposals: Apply all closes the window when nothing is left; a write that fails changes nothing and keeps the list', async () => {
   const h = await treeHarness(['move', 'add']);
   const before = await h.mapText();

@@ -15,7 +15,7 @@ export interface TreeProposalsHost {
   /** Applies it (locks and staleness checked again inside); false when the user cancelled its merge window; rejects with the reason. The row stays unless it resolves true. */
   apply: (proposal: TreeProposal) => Promise<boolean>;
   /** Applies every one that adds, splits or moves, in one undo step; the reasons of those that could not be. */
-  applyAll: () => Promise<{ applied: number; failed: Map<TreeProposal, string> }>;
+  applyAll: (shown: readonly TreeProposal[]) => Promise<{ applied: number; failed: Map<TreeProposal, string> }>;
   dismiss: (proposal: TreeProposal) => void;
   /** The window closed: the stale ones are removed, the rest stay. */
   closed: (stale: TreeProposal[]) => void;
@@ -31,6 +31,8 @@ export class TreeProposalsModal extends Modal {
   private done = false;
   /** All of them are being applied: no other button answers until that is done. */
   private applyingAll = false;
+  /** The proposals on the screen: Apply all takes these, not one that research put on the list since. */
+  private shown: readonly TreeProposal[] = [];
 
   constructor(
     app: App,
@@ -90,6 +92,7 @@ export class TreeProposalsModal extends Modal {
     this.drawn = this.shape();
     this.result.empty();
     const proposals = this.host.proposals();
+    this.shown = [...proposals];
     if (!proposals.length) {
       this.result.createEl("p", { cls: "vam-hint", text: t("ui.tree_proposals_none") });
       return;
@@ -157,23 +160,26 @@ export class TreeProposalsModal extends Modal {
   private async applyAll(): Promise<void> {
     if (this.applyingAll || this.busy.size || this.done) return;
     this.applyingAll = true;
+    const shown = this.shown;
     this.messages.clear();
     this.status.setText("");
     this.renderRows();
     let said: string;
+    let broke = false;
     try {
-      const { applied, failed } = await this.host.applyAll();
+      const { applied, failed } = await this.host.applyAll(shown);
       for (const [proposal, reason] of failed) this.messages.set(proposal, reason);
       said = failed.size
         ? t("ui.tree_proposals_all_partly_0_1", applied, failed.size)
         : t("ui.tree_proposals_all_done_0", applied);
     } catch (error) {
+      broke = true;
       said = errorMessage(error);
     }
     this.applyingAll = false;
     if (this.done) return;
     // Nothing left to decide: the map with its new cards is what the user wants to see.
-    if (!this.host.proposals().length) return this.close();
+    if (!broke && !this.host.proposals().length) return this.close();
     this.afterChange(said);
   }
 

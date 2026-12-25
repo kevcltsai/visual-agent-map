@@ -4675,7 +4675,7 @@ export const en = {
   "ui.legend_raise": "How to raise trust",
   "ui.maphelp_title": "Help",
   "ui.maphelp_search": "Search help…",
-  "ui.maphelp_here": "Also on this map",
+  "ui.maphelp_here": "On this map",
   "ui.maphelp_all": "All help",
   "ui.maphelp_back": "Back",
   "ui.maphelp_back_words":
@@ -4944,6 +4944,7 @@ export const en = {
   "ui.maphelp_say_order": "Put the subcards of the selected card in order of importance",
   "ui.maphelp_say_tidy": "Tidy the layout of the whole map",
   "ui.maphelp_say_delete": "Delete the selected card",
+  "ui.maphelp_basics": "The basics",
   "ui.level_view": "Read",
   "ui.level_view_all": "Edit",
   "ui.level_cards_0": "{0} cards",

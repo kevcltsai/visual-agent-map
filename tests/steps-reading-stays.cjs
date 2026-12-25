@@ -216,12 +216,12 @@ test('a page drawn anew puts the line being read back where it stood, whatever c
   const { inSight, scrollFor } = replay.load('experiences/visual-map/levels/reading-place.ts');
   // [name, height] from the top down; the paper holds what follows it.
   const page = (scrollTop, parts) => {
-    const flow = { scrollTop, clientHeight: 600, getBoundingClientRect: () => ({ top: 100 }) };
+    const flow = { scrollTop, clientHeight: 600, clientTop: 0, offsetTop: 100, offsetParent: null };
     let at = 0;
     const els = parts.map(([name, height]) => {
       const top = at, own = name.startsWith('vam-');
       if (name !== 'vam-read-paper') at += height;
-      return { dataset: name.startsWith('card') ? { levelId: name } : {}, textContent: name, classList: { contains: other => own && other === name }, offsetHeight: height, getBoundingClientRect: () => ({ top: 100 + top - flow.scrollTop }) };
+      return { dataset: name.startsWith('card') ? { levelId: name } : {}, textContent: name, classList: { contains: other => own && other === name }, offsetHeight: height, offsetTop: top, offsetParent: flow };
     });
     flow.querySelectorAll = () => els;
     return { flow, root: { querySelector: () => flow } };
@@ -246,8 +246,8 @@ test('the place on the page is the one the reader scrolled to: a page squeezed f
   const { PagePlace } = replay.load('experiences/visual-map/levels/reading-place.ts');
   // Two paragraphs; a narrow page makes the first one higher.
   const page = (scrollTop, clientWidth) => {
-    const flow = { scrollTop, clientWidth, clientHeight: 600, isConnected: true, getBoundingClientRect: () => ({ top: 0 }) };
-    const el = (name, top, height) => ({ dataset: {}, textContent: name, classList: { contains: () => false }, offsetHeight: height, getBoundingClientRect: () => ({ top: top() - flow.scrollTop }) });
+    const flow = { scrollTop, clientWidth, clientHeight: 600, isConnected: true, clientTop: 0, offsetTop: 0, offsetParent: null };
+    const el = (name, top, height) => ({ dataset: {}, textContent: name, classList: { contains: () => false }, offsetHeight: height, offsetTop: top(), offsetParent: flow });
     const first = () => 300000 / flow.clientWidth;
     flow.querySelectorAll = () => [el('First', () => 0, first()), el('Second', first, 200), el('Third', () => first() + 200, 200)];
     return { flow, root: { querySelector: () => flow } };
@@ -282,8 +282,8 @@ test('the list on the left is not taken back to the open card while the reader l
   const { PagePlace } = replay.load('experiences/visual-map/levels/reading-place.ts');
   // The open card is 40 high and stands 300 down in a list of which 200 are in sight.
   const page = scrollTop => {
-    const list = { scrollTop, clientHeight: 200, getBoundingClientRect: () => ({ top: 50 }) };
-    const here = { offsetHeight: 40, shown: 0, scrollIntoView: () => here.shown++, getBoundingClientRect: () => ({ top: 50 + 300 - list.scrollTop }) };
+    const list = { scrollTop, clientHeight: 200, clientTop: 0, offsetTop: 50, offsetParent: null };
+    const here = { offsetHeight: 40, shown: 0, scrollIntoView: () => here.shown++, offsetTop: 300, offsetParent: list };
     list.querySelector = () => here;
     return { list, here, root: { querySelector: what => (what.includes('menu') ? list : null) } };
   };
@@ -296,4 +296,15 @@ test('the list on the left is not taken back to the open card while the reader l
   place.scrolled(page(0).root);
   place.clear();
   assert.equal(drawn(), 1, 'another card is opened');
+});
+
+test('the place on the page is where the layout puts a card, also while the card still slides there', () => {
+  const { topIn } = replay.load('experiences/visual-map/levels/reading-place.ts');
+  // Read halfway, left, opened again: the page is noted while its cards are still painted on their way from the map.
+  const sliding = { getBoundingClientRect: () => ({ top: 132 }) };
+  const outer = { ...sliding, offsetTop: 40, offsetParent: null, clientTop: 0 }, flow = { ...sliding, offsetTop: 60, offsetParent: outer, clientTop: 1, scrollTop: 300 };
+  assert.equal(topIn(flow, { ...sliding, offsetTop: 700, offsetParent: flow }), 701, 'the border of the page counts, how far it is scrolled does not');
+  const paper = { ...sliding, offsetTop: 800, offsetParent: flow, clientTop: 2 };
+  assert.equal(topIn(flow, { ...sliding, offsetTop: 50, offsetParent: paper }), 853, 'a line in a box');
+  assert.equal(topIn({ ...flow, offsetParent: outer }, { ...sliding, offsetTop: 760, offsetParent: outer }), 700, 'a page that is no reference for its cards');
 });

@@ -46,7 +46,7 @@ import { drawBrackets } from "./brackets";
 import { createLevels, noLines, type Levels } from "./levels";
 import { setupPan } from "./pan";
 import { cardInView, createTones, nearestMiddle } from "./tones";
-import { readCover, readImages, type ViewerCover, type ViewerImage } from "./image-data";
+import { readCover, readImages, type ViewerImage } from "./image-data";
 import { carryFolded, drawnCovered, placesWhole, pushRevealed, rememberPlaces, withCover } from "./fold";
 import { createHoverPreview } from "./hover-preview";
 import { ICONS } from "./icons";
@@ -117,7 +117,6 @@ export function startViewer(doc: Document): void {
   const assets: Record<string, string> = data.assets && typeof data.assets === "object" ? data.assets : {};
   const info = new Map<string, ShareNodePayload>();
   const nodes: MapNode[] = [];
-  const covers = new Map<string, ViewerCover>();
   const coverShapes = new Map<string, number>();
   /** Ring members' card heights as the map measured them (optional `ringHeight`); empty for a map without rings. */
   const ringHeights = new Map<string, number>();
@@ -141,8 +140,6 @@ export function startViewer(doc: Document): void {
         ? { treeKind: item.treeKind }
         : {})
     });
-    const cover = readCover(item.cover, assets);
-    if (cover) covers.set(item.id, cover);
     const ringHeight = item.ringHeight as unknown;
     if (typeof ringHeight === "number" && Number.isFinite(ringHeight) && ringHeight >= 1 && ringHeight <= 20000)
       ringHeights.set(item.id, ringHeight);
@@ -923,7 +920,7 @@ export function startViewer(doc: Document): void {
         mark.append(pin, make("span", "vam-image-relations-mark-text", fill(ui.imageRelations, joined)));
         card.append(mark);
       }
-      const cover = rootImage ? undefined : covers.get(node.id);
+      const cover = rootImage ? undefined : readCover(item.cover, assets);
       if (cover) {
         // Same order and classes as the map card; a picture that cannot be decoded takes the cover out again.
         const frame = buildCover(doc, cover, coverShapes, afterCoverSized, () => {
@@ -2097,6 +2094,7 @@ export function startViewer(doc: Document): void {
     language: () => language,
     translated: isTranslated,
     info,
+    assets,
     texts: textById,
     textOf,
     toned: id => tones.holds(id),

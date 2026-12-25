@@ -341,6 +341,8 @@ export const HELP_PAGES: readonly HelpPage[] = [
     ]
   }
 ];
+/** What everybody needs first: these stand at the top of 說明 on every map. */
+export const HELP_BASICS: readonly HelpPageId[] = ["talk", "parts", "back"];
 /** The two things of the first level, as the contents name them. */
 export const HELP_PLACES: readonly { id: HelpPlace; title: TranslationKey; words: TranslationKey }[] = [
   { id: "trust", title: "ui.trust_title", words: "ui.maphelp_trust_words" },

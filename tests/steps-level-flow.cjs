@@ -114,6 +114,13 @@ test('the parts of a text: its own headings on the highest level; what every not
 test('the conclusion is not read twice: a text that opens with it, and one that is nothing but it', () => {
   assert.equal(outline.opensWithConclusion('<!-- x -->\n## 核心結論\n…'), true);
   assert.equal(outline.opensWithConclusion('先說別的。\n## 核心結論\n…'), false);
+  // A new card (「展開」, an imported outline) has the heading with nothing under it yet: its sentence is the only conclusion there is.
+  const { NOTE_LANGUAGES, translate } = replay.load('i18n.ts');
+  const { LOCAL_NOTHING_NEW } = replay.load('i18n/section-names.ts');
+  const nothing = [...NOTE_LANGUAGES.map(language => translate(language, 'note.no_new_information')), ...LOCAL_NOTHING_NEW];
+  for (const words of ['', ...nothing]) assert.equal(outline.opensWithConclusion(`\n### 核心結論\n\n${words}\n\n### 背景與機制\n\n有寫。\n`), false, words);
+  assert.equal(outline.opensWithConclusion('### 核心結論\n\n本次無新增內容。\n\n#### 細看\n先分清楚。\n\n### 背景'), true, 'said under a heading of its own');
+  assert.equal(outline.opensWithConclusion('### 核心結論\n\n本次無新增內容。\n\n先分清楚。'), true);
   assert.equal(outline.saysMore('## 核心結論\n**先分清楚**，再判斷。', '先分清楚，再判斷'), false);
   assert.equal(outline.saysMore('尚未形成結論', ''), false);
   assert.equal(outline.saysMore('先分清楚，再判斷。因為…', '先分清楚，再判斷'), true);

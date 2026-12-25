@@ -1388,9 +1388,9 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     this.renderLog();
   }
   /** Adds result lines to the last answer (after something that happened later, such as a picked map). */
-  appendLines(lines: MapChatLine[]): void {
+  appendLines(lines: MapChatLine[], onlyTo?: MapChatMessage): void {
     const last = this.messages.at(-1);
-    if (!last || last.role !== "assistant") return;
+    if (!last || last.role !== "assistant" || (onlyTo && last !== onlyTo)) return;
     if (last.streaming || last.lateFailures) {
       last.lateFailures = [...(last.lateFailures ?? []), ...lines.map(failure => ({ was: null, next: null, failure }))];
       return;

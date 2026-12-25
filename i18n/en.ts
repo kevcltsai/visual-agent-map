@@ -1269,6 +1269,11 @@ export const en = {
   "ui.topic_chat_quick_scope_0": "Integrating the {0} direct subcards only.",
   "ui.topic_chat_other_ways": "Other ways to integrate",
   "ui.parent_topic": "Parent card",
+  "ui.parent_conclusions_started_0": "Reading {0} upper cards. The new sentences appear by themselves.",
+  "ui.parent_conclusions_done_0": "Conclusion rewritten on {0} upper cards. Undo takes them all back.",
+  "ui.parent_conclusions_none":
+    "Nothing to change. Cards that are researched, locked, written by you or of unknown origin stay as they are.",
+  "ui.parent_conclusions_bar": "Writing the conclusions of the upper cards",
   "ui.no_parent_root_topic": "No parent (top-level card)",
   "ui.circular_links_are_not_allowed": "A card cannot go under its own branch. Select another card.",
   "ui.outline_move_readonly":
@@ -2037,6 +2042,7 @@ export const en = {
   "ui.map_chat_line_images_progress_missed_0_1_2": "Looking online for pictures: handled {0} of {1}, {2} not found",
   "ui.map_chat_line_images_group_0_1": "Pictures put into {0} card(s), {1} not found",
   "ui.map_chat_line_images_group_0": "Pictures put into {0} card(s)",
+  "ui.map_chat_line_parent_conclusions_0": "Conclusion written on {0} upper cards",
   "ui.map_chat_images_none": "No loadable picture was found. Nothing was put in.",
   "ui.map_chat_image_look_unsupported":
     "This model cannot read pictures, so it cannot check whether a picture shows what is needed. No picture was searched for. Pick a model that can read pictures.",
@@ -3980,6 +3986,7 @@ export const en = {
   "ui.book_note_ai_failed_0":
     "The AI rewrite failed ({0}). The chapter was not changed and your notes are still there.",
   "ui.command_book_note_undo": "Picture book: undo the last applied notes",
+  "ui.command_parent_conclusions": "Make upper cards state their conclusion",
   "ui.book_note_undo_unavailable": "There is nothing to undo.",
   "ui.book_note_undo_refused": "The undo did not go through, so the chapter was not changed.",
   "ui.book_note_undo_none": "Nothing was restored: those paragraphs were edited after the rewrite.",

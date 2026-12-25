@@ -46,9 +46,21 @@ export function asksQuickResearch(userWords: string): boolean {
   );
 }
 export type ResearchKind = "quick" | "full";
-/** Words that ask for what only a full research gives: checked facts, their sources, pictures or videos. */
-const FULL =
-  /審核|审核|驗證|验证|檢查|检查|核實|核实|查清楚|正確|正确|來源|来源|出處|出处|引用|佐證|佐证|找圖|找图|配圖|配图|附圖|附图|圖片|图片|照片|影片|视频|\b(?:verify|audit|fact[- ]?check|double[- ]check|cite|citations?|references?|(?<!open[- ])sources?|pictures?|images?|photos?|videos?)\b/i;
+/**
+ * Words that ask for what only a full research gives: checked facts, their sources, pictures or videos. The bare word is not
+ * enough, as it may be the subject: 「研究短影片行銷」 and 「正確的睡姿」 are looked up quickly.
+ */
+const FULL = new RegExp(
+  [
+    "審核|审核|核實|核实|查清楚|佐證|佐证|出處|出处|找圖|找图|配圖|配图|附圖|附图",
+    "(?:附上?|要有?|有|加上?|列出?|標明?|标明?|給我?|给我?|補上?|补上?|找出?)[^，,。.！!？?\\n]{0,4}(?:來源|来源|引用)",
+    "(?:檢查|检查|驗證|验证|確認|确认)[^，,。.！!？?\\n]{0,12}(?:對不對|对不对|正確|正确|來源|来源|引用|數字|数字|事實|事实|真假)",
+    "(?:要有?|附上?|加上?|放上?|找)[^，,。.！!？?\\n]{0,3}(?:圖片|图片|照片|影片|视频)",
+    "\\b(?:verify|audit|fact[- ]?check|double[- ]check|cite|citations?)\\b",
+    "\\b(?:with|include|including|add|find|give|show|list)\\b[^,.!?\\n]{0,20}\\b(?:references|(?<!open[- ])sources|pictures?|images?|photos?|videos?)\\b"
+  ].join("|"),
+  "i"
+);
 /** The kind of research the user's own words ask for; null when they only say to research. The name 快速研究 with a doubt beside it asks for a full one. */
 export function askedResearchKind(userWords: string): ResearchKind | null {
   if (asksQuickResearch(userWords)) return "quick";
@@ -60,16 +72,16 @@ const FOLLOWS =
   /^(?:好|好的|好啊|可以|要|對|对|是|沒問題|没问题|開始|开始|繼續|继续|(?:請|请)?(?:再|重)(?:試|试|跑|查|做|研究)?(?:一次|一遍|看看)?|重試|重试|ok|okay|yes|sure|go(?: ahead)?|continue|retry|(?:please )?try(?: it)? again)[\s。.!！~吧啊]*$/i;
 
 /**
- * Which research the map chat runs (Kevin's definition 2026-12-25, assets/marcus/2026-12-25-one-standard in vam-ai-team): the quick
- * one, unless the user's words, or what the cards need, ask for the full one. Decided by the program from `messages` (the user's own,
+ * Which research the map chat runs (Kevin 2026-12-25, assets/marcus/2026-12-25-one-standard in vam-ai-team): the quick
+ * one, unless the user asks for the full one: that is for when the outline is there and needs more solid material. Decided by the program from `messages` (the user's own,
  * newest first), as it is for pictures, so no prompt is needed. The plan card and the buttons name the kind and offer the other one.
  */
 export function chatResearchKind(
   actions: readonly MapChatAction[],
   messages: readonly string[],
   needs: {
-    /** The research is part of an answer the user will rely on (a final question, a picture to study, a picture book). */
-    partOfAnswer: boolean;
+    /** The research is for a picture book: its pages need the pictures only a full research looks for. */
+    book: boolean;
     hasFull: (id: string) => boolean;
   }
 ): ResearchKind {
@@ -80,7 +92,9 @@ export function chatResearchKind(
   const said = messages.find(message => !FOLLOWS.test(message.trim())) ?? "";
   const asked = askedResearchKind(said);
   if (asked) return asked;
-  if (needs.partOfAnswer || research.some(action => action.images || action.rewrite)) return "full";
+  if (needs.book || research.some(action => action.images)) return "full";
+  // A rewrite never makes a full research shorter.
+  if (research.some(action => action.rewrite && action.nodeIds.some(needs.hasFull))) return "full";
   const ids = research.flatMap(action => action.nodeIds);
   // Every card has a full research already: a quick one would leave them all as they are.
   return ids.length && ids.every(needs.hasFull) ? "full" : "quick";

@@ -1294,7 +1294,7 @@ export class VisualAgentMapView extends ItemView {
       cardContext: () => this.cardContext,
       selectionSynthesis: () => this.selectionSynthesis,
       uiParts: () => this.uiParts,
-      render: () => this.render(),
+      render: step => this.render(step),
       backgroundHooks: key => this.backgroundHooks(key)
     }));
   }
@@ -4335,7 +4335,7 @@ export class VisualAgentMapView extends ItemView {
       cards: () => this.cardContext,
       alignment: () => this.treeAlignment,
       chatTurns: () => this.chatTurns,
-      render: () => this.render(),
+      render: step => this.render(step),
       hydrate: () => this.mapWrite.hydrate(),
       treeRunActive: () => this.runAvailability.treeRunActive(),
       markMade: (id, previous) => this.noteRecord.markMade(id, previous),

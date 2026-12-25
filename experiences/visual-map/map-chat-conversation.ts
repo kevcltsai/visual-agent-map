@@ -1039,10 +1039,7 @@ export class MapChatConversation {
             const said = [fullMessage, ...userMessages(chat.transcript())];
             const kindOf = (actions: readonly MapChatAction[]): ResearchKind =>
               chatResearchKind(actions, said, {
-                partOfAnswer:
-                  run.builtTree?.needsResearch === true ||
-                  autoOrigin?.continuation.finalCheck === true ||
-                  BOOK_REQUEST.test(fullMessage),
+                book: BOOK_REQUEST.test(fullMessage),
                 hasFull: id => this.ports.hasFullResearch?.(id) ?? false
               });
             // Building a tree does not start its research: the last reply of the request offers it as a button instead.

@@ -59,17 +59,20 @@ test('map chat: a request that names the quick research gets the quick one; aski
 test('chat research is quick unless the words or the cards need a full one', () => {
   const { chatResearchKind } = load('core/quick-research.ts');
   const research = more => ({ kind: 'run_map_action', action: 'research_standard', nodeIds: ['a', 'b'], title: '', direction: '', mode: '', ...more });
-  const kind = (said, { full = [], part = false, ...more } = {}) =>
-    chatResearchKind([research(more)], [said].flat(), { partOfAnswer: part, hasFull: id => full.includes(id) });
+  const kind = (said, { full = [], book = false, ...more } = {}) =>
+    chatResearchKind([research(more)], [said].flat(), { book, hasFull: id => full.includes(id) });
   for (const words of ['研究這張卡', '研究這些卡片', '上網查一下', '幫我查這家店幾點開', 'research these', 'look it up', '研究，不要找圖', '研究這張心智圖', 'research open source licences', '研究，不用太仔細',
-    '快速研究：請研究這些卡片：「甲」\n研究完成後：核對圖片來源', '研究「完整性與來源」'])
+    '快速研究：請研究這些卡片：「甲」\n研究完成後：核對圖片來源', '研究「完整性與來源」',
+    // The word is the subject here, not a wish.
+    '研究短影片行銷', '研究正確的睡姿', '研究 AI 圖片生成的工具', '研究能量的來源', '研究健康檢查要做哪些項目', 'research video marketing', 'research renewable energy sources', '該不該買電動車？幫我查'])
     assert.equal(kind(words), 'quick', words);
-  for (const words of ['完整研究這張卡', '完整研究：請研究這些卡片：「快速研究法」\n研究完成後：寫摘要', '查清楚', '核對這些數字', '檢查整張心智圖對不對', '研究並附上來源', '研究這張，要有圖片', '仔細查', '不要快速研究', 'research this with sources', 'verify the figures', 'find a video about it'])
+  for (const words of ['完整研究這張卡', '完整研究：請研究這些卡片：「快速研究法」\n研究完成後：寫摘要', '查清楚', '核對這些數字', '檢查整張心智圖對不對', '研究並附上來源', '研究這張，要有圖片', '仔細查', '不要快速研究', 'research this with sources', 'verify the figures', 'find a video about it', '研究這張，要附來源', '研究並檢查數字對不對', '研究，找影片', '研究，加上照片', 'research it and give me the sources'])
     assert.equal(kind(words), 'full', words);
   assert.equal(kind('研究這張卡', { images: true }), 'full');
-  assert.equal(kind('重寫這張卡', { rewrite: true }), 'full', 'a rewrite never makes a full research shorter');
+  assert.equal(kind('重寫這張卡', { rewrite: true, full: ['a'] }), 'full', 'a rewrite never makes a full research shorter');
+  assert.equal(kind('重寫這張卡', { rewrite: true }), 'quick');
   assert.equal(kind('快速研究，找影片', { videos: true }), 'full', 'a quick one finds no video');
-  assert.equal(kind('研究', { part: true }), 'full');
+  assert.equal(kind('研究', { book: true }), 'full');
   assert.equal(kind('研究', { full: ['a', 'b'] }), 'full', 'all of them have one already');
   assert.equal(kind('研究', { full: ['a'] }), 'quick', 'the other card gets a quick one');
   assert.equal(kind('快速研究', { full: ['a', 'b'] }), 'quick', 'named: it is told that they stay');

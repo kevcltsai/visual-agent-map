@@ -163,7 +163,7 @@ export class TopicChatRun {
       // The same rule as in the chat about the whole map: 「研究」 alone is the quick one.
       const said = [text, ...steers.delivered()].join("\n\n");
       const kind = chatResearchKind(result.actions, [said, ...earlierWords(entry)], {
-        partOfAnswer: false,
+        book: false,
         hasFull: id => this.ports.hasFullResearch(id)
       });
       result.actions = withResearchKind(result.actions, kind === "quick");

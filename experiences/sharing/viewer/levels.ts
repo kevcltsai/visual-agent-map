@@ -193,7 +193,8 @@ export function createLevels(told: SharePayload["levels"], mapId: string, port: 
     cardMenu: () => ({ openCardMenu: none, cardMenuWhileLoading: () => false }),
     cardTextEdit: () => ({ namingCard: null, paintCardNameEdit: () => port.doc.createElement("input") }),
     cardKey: none,
-    researchAgain: none
+    researchAgain: none,
+    reportFailure: () => undefined
   };
   const view = new LevelView(host);
   let first = told.card;

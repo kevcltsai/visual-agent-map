@@ -27,11 +27,12 @@ export type ReadingPort = Pick<
   | "endPicks"
   | "readPicking"
   | "keysAreLoose"
+  | "reportFailure"
 >;
 
 export function readingPort(
   view: ItemView & { readonly cardMarks: CardMarks; readonly cardCoverLayer: CardCoverLayer },
-  mapCanvas: Pick<MapCanvas, "mapWindowIsActive">,
+  mapCanvas: Pick<MapCanvas, "mapWindowIsActive" | "cardEls">,
   selection: Pick<
     TopicSelection,
     "state" | "isPureHighlight" | "cmdClick" | "toggleByClick" | "exitMultiSelect" | "setSelected"
@@ -75,6 +76,11 @@ export function readingPort(
     },
     endPicks: () => void selection.exitMultiSelect("emptyMap"),
     readPicking: id => void selection.setSelected(id),
+    // The map's own card knows every reason and its raw text: its button does it.
+    reportFailure: id => {
+      const button = mapCanvas.cardEls.get(id)?.querySelector<HTMLElement>(":scope > .vam-card-error-report");
+      return button ? () => button.click() : undefined;
+    },
     keysAreLoose: () => {
       const active = view.contentEl.ownerDocument?.activeElement;
       const loose = active === view.contentEl || active === active?.ownerDocument.body;

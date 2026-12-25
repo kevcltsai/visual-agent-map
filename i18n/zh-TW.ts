@@ -4201,6 +4201,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.feedback_report_example": "發生什麼事，或你希望怎麼改？例如：按了研究，一直轉圈",
   "ui.feedback_report_note":
     "會公開在 GitHub：這段話、VAM 版本和錯誤類型。只有我們看得到：你的信箱、錯誤紀錄和設定。不含筆記和密碼。",
+  "ui.feedback_report_button": "回報問題",
   "ui.feedback_decline": "不用了",
   "ui.feedback_back": "上一題",
   "ui.feedback_q_trouble": "是哪一種情況？",

@@ -18,7 +18,7 @@ export interface MapActionsMenu {
   organize: () => void;
   repair: () => void;
   shortcuts: () => void;
-  /** Absent: there is nowhere to send feedback to. */
+  /** Only without a map: on one, 「回報問題」 stands beside 說明 (map-legend.ts). Absent too where there is nowhere to send it to. */
   feedback?: () => void;
 }
 

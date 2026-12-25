@@ -387,17 +387,18 @@ test('a map with several trees opens: the switch asks for the nearest tree befor
   assert.ok([h.id('Root'), h.id('B')].includes(h.view.levels.nearest()));
 });
 
-test('a card open for reading: the conclusion right under the title, then why it failed with 「再研究」, then why it is marked, in one line', () => {
+test('a card open for reading: the conclusion right under the title, then why it failed with 「再研究」 and 「回報這個問題」, then why it is marked, in one line', () => {
   const { drawReadingPage } = replay.loadLevels(`${base}/reading-page.ts`, { obsidian });
-  const root = dom.element('div'), again = [];
+  const root = dom.element('div'), again = [], reported = [];
   const marked = { id: 'a', title: 'A', line: 'So it is.', points: '', body: '', why: 'A card below changed\nNext: Integrate', kind: '', tag: { text: 'Affected', look: 'vam-change-tag is-affected' }, change: 'affected', status: 'error', failed: 'The network was cut off.', below: [], note: undefined, color: undefined, text: false };
-  drawReadingPage(root, { card: marked, path: [], kids: [], suggested: [], show: 'text' }, { naming: () => false, marks() {}, tools() {}, more() {}, markdown() {}, relatedBack() {}, again: id => again.push(id) });
+  drawReadingPage(root, { card: marked, path: [], kids: [], suggested: [], show: 'text' }, { naming: () => false, marks() {}, tools() {}, more() {}, markdown() {}, relatedBack() {}, again: id => again.push(id), report: id => () => reported.push(id) });
   const page = root.children[0], rows = page.children.map(child => child.cls ?? child.className);
   assert.deepEqual(plain(rows).slice(1, 5), ['vam-read-head', 'vam-read-line', 'vam-read-failed', 'vam-read-why']);
   assert.match(dom.texts(page.children[1]).join('|'), /Affected/);
   assert.equal(dom.texts(page.children[4]).join(''), 'A card below changed. Next: Integrate');
-  page.querySelector('.vam-read-failed').querySelector('button').click();
-  assert.deepEqual(again, ['a']);
+  const [retry, report] = page.querySelector('.vam-read-failed').querySelectorAll('button');
+  retry.click(); report.click();
+  assert.deepEqual([again, reported], [['a'], ['a']]);
 });
 
 test('the switch of an open card has 「建議卡片」 only while there are some; pressed, each can be added or dismissed, or all', () => {

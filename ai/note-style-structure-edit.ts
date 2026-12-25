@@ -53,9 +53,6 @@ export function splitStructure(text: string): StructureChunks {
   };
 }
 
-/** The names of a list of rows. */
-export const rowNames = (rows: readonly SectionRow[]): string[] => rows.map(row => row.name);
-
 /** The rows of the text as read: every section, in order, with its position as `origin`. */
 export function rowsOf(chunks: StructureChunks): SectionRow[] {
   return chunks.sections.map((section, origin) => ({ origin, name: section.name }));

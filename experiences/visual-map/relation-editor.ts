@@ -73,12 +73,6 @@ export function relationPairKey(a: string, b: string): string {
 export const anchorLineKey = (imageId: string, anchorId: string, topicId: string): string =>
   `anchor:${imageId}:${anchorId}:${topicId}`;
 
-/** The end of an anchor relation the editor is opened for: the image, its anchor and the topic at the other end. */
-export interface AnchorEnd {
-  imageId: string;
-  anchorId: string;
-  topicId: string;
-}
 /** One structure panel's focus targets, kept across its repaints. */
 export interface RelationListFocus {
   editByPair: Map<string, HTMLElement>;

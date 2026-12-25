@@ -1,5 +1,5 @@
 // 0.25 A4: keyboard flow on map cards. Delete/Backspace remove (leaf with Undo, branch with the confirmation),
-// Mod+Enter adds a subtopic, Shift+Enter a sibling, double-clicking a title renames, and Mod+Z / Mod+Shift+Z run from
+// Tab adds a subcard, Enter a card beside it, F6 goes into the card's tools, double-clicking a title renames, and Mod+Z / Mod+Shift+Z run from
 // the view's scope. Real view + repository; the DOM is the stand-in from tests/support-dom.cjs.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -188,9 +188,9 @@ test('A4: keys typed in a field or during IME composition never reach a card act
   const input = element('input');
   // Backspace in an input inside the card: the card handler ignores events whose target is not the card.
   for (const key of ['Backspace', 'Delete']) { const event = send(h, 'leaf', key, { target: input }); assert.equal(event.defaultPrevented, false); }
-  send(h, 'leaf', 'Enter', { target: input, ctrlKey: true }); send(h, 'leaf', 'Enter', { target: input, shiftKey: true });
+  send(h, 'leaf', 'Enter', { target: input }); send(h, 'leaf', 'Tab', { target: input });
   // IME composition on the card itself.
-  for (const [key, init] of [['Delete', {}], ['Backspace', {}], ['Enter', { ctrlKey: true }], ['Enter', { shiftKey: true }]]) {
+  for (const [key, init] of [['Delete', {}], ['Backspace', {}], ['Enter', {}], ['Tab', {}]]) {
     const event = send(h, 'leaf', key, { ...init, isComposing: true });
     assert.equal(event.defaultPrevented, false, `${key} during composition is left alone`);
   }
@@ -198,55 +198,52 @@ test('A4: keys typed in a field or during IME composition never reach a card act
   assert.equal(h.map().nodes.length, 4); assert.deepEqual(h.added, []); assert.deepEqual(modalNames(h), []);
 });
 
-test('A4: Mod+Enter adds a subtopic of the focused card; Shift+Enter adds a sibling (a new root for a root card); Tab is unchanged and plain Enter edits the title', async () => {
+test('A4: Tab adds a subcard and Enter a card beside it; a root has none beside it, so Enter adds a subcard; a held key adds one', async () => {
   const h = await harness();
-  let details = 0; h.view.openDetails = () => { details++; };
-  assert.equal(send(h, 'leaf', 'Enter', { ctrlKey: true }).defaultPrevented, true);
-  assert.equal(send(h, 'leaf', 'Enter', { metaKey: true }).defaultPrevented, true);
-  assert.deepEqual(h.added, [h.ids.leaf, h.ids.leaf], 'Ctrl or Cmd+Enter: child of the card');
+  assert.equal(send(h, 'leaf', 'Tab').defaultPrevented, true);
+  assert.deepEqual(h.added, [h.ids.leaf], 'Tab: child of the card');
   h.added.length = 0;
-  send(h, 'kid', 'Enter', { shiftKey: true });
-  send(h, 'root', 'Enter', { shiftKey: true });
-  assert.deepEqual(h.added, [h.ids.branch, null], 'Shift+Enter: parent of the card, or null (a new root) for a root');
+  assert.equal(send(h, 'kid', 'Enter').defaultPrevented, true);
+  assert.deepEqual(h.added, [h.ids.branch], 'Enter: under the card\'s own parent');
   h.added.length = 0;
-  const tab = send(h, 'leaf', 'Tab');
-  assert.equal(tab.defaultPrevented, false, 'Tab keeps moving focus into the card tools'); assert.deepEqual(h.added, []);
-  const enter = send(h, 'leaf', 'Enter');
-  assert.equal(details, 0, 'plain Enter no longer opens details (the toolbar Note does)'); assert.deepEqual(h.added, []);
-  assert.equal(enter.defaultPrevented, true); assert.equal(h.view.cardTextEdit.inlineName?.id, h.ids.leaf, 'plain Enter opens the title field');
+  send(h, 'root', 'Enter');
+  assert.deepEqual(h.added, [h.ids.root], 'Enter on a root: a subcard, not a second root');
+  h.added.length = 0;
+  for (const key of ['Tab', 'Enter']) assert.equal(send(h, 'leaf', key, { repeat: true }).defaultPrevented, true, `held ${key}: taken`);
+  assert.deepEqual(h.added, [], 'a held key adds nothing more');
 });
 
-test('A4: double-clicking a card title opens the inline title field even though the pointer is captured by the card', async () => {
-  const h = await harness();
-  const card = h.card('leaf'), title = findAll(card, i => i.tag === 'h3')[0];
-  title.getBoundingClientRect = () => ({ left: 20, right: 120, top: 30, bottom: 50 });
-  const dbl = (x, y, target = card) => { const event = { target, clientX: x, clientY: y, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; } }; card.handlers.get('dblclick')(event); return event; };
-  assert.ok(card.handlers.get('dblclick'), 'the card listens for dblclick');
-  assert.equal(dbl(300, 300).defaultPrevented, false, 'outside the title: nothing');
-  assert.equal(dbl(60, 70).defaultPrevented, false, 'just below the title: nothing');
-  const tool = element('button'); tool.closest = sel => (sel === 'button' ? tool : null);
-  dbl(60, 40, tool);
-  assert.equal(h.view.cardTextEdit.inlineName, null, 'a tool button never edits');
-  assert.equal(dbl(60, 40).defaultPrevented, true, 'inside the title rect, target is the card');
-  assert.deepEqual(modalNames(h), [], 'no rename dialog');
-  assert.equal(h.view.cardTextEdit.inlineName?.id, h.ids.leaf); assert.equal(h.view.cardTextEdit.inlineName.draft, 'Leaf');
+test('A4: the old keys add nothing and Shift+Tab leaves the card natively', async () => {
+  const h = await harness(); const rec = recordHost(h);
+  for (const [key, init] of [['Enter', { ctrlKey: true }], ['Enter', { metaKey: true }], ['Enter', { shiftKey: true }], ['Enter', { altKey: true }], ['Tab', { shiftKey: true }], ['Tab', { ctrlKey: true }]])
+    assert.equal(send(h, 'leaf', key, init).defaultPrevented, false, `${key} ${JSON.stringify(init)}`);
+  assert.deepEqual(h.added, []); assert.deepEqual(rec.ids, []); assert.equal(h.view.cardTextEdit.inlineName, null, 'no title field either');
+  assert.deepEqual(h.view.scope.keys.filter(k => k.key === 'Enter'), [], 'the view scope takes no Enter: Obsidian keeps its own');
 });
 
-test('A4: F2 on the view scope edits the focused card title in place and passes through when no card has focus', async () => {
+test('A4: F6 goes from the card to its first usable tool, Esc on a tool goes back to the card', async () => {
   const h = await harness();
-  const f2 = h.view.scope.keys.filter(k => k.key === 'F2' && k.modifiers.length === 0);
-  assert.equal(f2.length, 1, 'F2 is registered on the view scope');
-  const doc = { activeElement: null }; h.view.contentEl.ownerDocument = doc;
-  const fire = () => f2[0].func({ key: 'F2', isComposing: false, defaultPrevented: false }, {});
-  assert.equal(fire(), true, 'no focused card: left to Obsidian'); doc.activeElement = element('div');
-  assert.equal(fire(), true, 'focus elsewhere: left to Obsidian'); assert.equal(h.view.cardTextEdit.inlineName, null);
-  doc.activeElement = h.card('leaf');
-  assert.equal(fire(), false, 'a focused card: handled'); assert.equal(h.view.cardTextEdit.inlineName?.id, h.ids.leaf); assert.deepEqual(modalNames(h), []); h.view.cardTextEdit.inlineName = null;
-  setSelection(h.view, true); assert.equal(fire(), true, 'selection mode: passes through'); assert.equal(h.view.cardTextEdit.inlineName, null);
-  setSelection(h.view, false); h.view.closed = true; assert.equal(fire(), true, 'closed view: passes through');
-  h.view.closed = false;
-  const card = h.card('leaf'); card.handlers.get('keydown')({ key: 'F2', target: card, defaultPrevented: true, preventDefault() {} });
-  assert.equal(h.view.cardTextEdit.inlineName, null, 'the card handler does not start a second edit when the scope already handled F2');
+  const card = h.card('leaf'), focused = [];
+  const tool = { focus: () => focused.push('tool') };
+  let asked = '', has = true;
+  card.querySelector = selector => { asked = selector; return has ? tool : null; };
+  assert.equal(send(h, 'leaf', 'F6').defaultPrevented, true);
+  assert.deepEqual(focused, ['tool']); assert.match(asked, /vam-node-tools button:not\(\[disabled\]\)/);
+  has = false;
+  assert.equal(send(h, 'leaf', 'F6').defaultPrevented, false, 'a card without tools leaves the key alone');
+  const button = { closest: selector => (selector.startsWith('button') ? button : selector.startsWith('.vam-node') ? { focus: () => focused.push('card') } : null) };
+  const event = { key: 'Escape', target: button, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; }, stopPropagation() {} };
+  h.view.contentEl.ownerDocument = { querySelector: () => null };
+  h.view.selection.setSelected(h.ids.leaf);
+  h.view.onMapKeydown(event);
+  assert.equal(event.defaultPrevented, true); assert.deepEqual(focused, ['tool', 'card']);
+  assert.equal(h.view.selection.state.selected, h.ids.leaf, 'this Esc does not clear the selection');
+  h.view.uiParts.menuClosedByKey = true; h.view.onMapKeydown({ ...event, defaultPrevented: false });
+  assert.deepEqual(focused, ['tool', 'card'], 'the Esc that closed a menu stays on the tool');
+  // Tab goes on from the tools to the width and height handles; they are no buttons.
+  const handle = { closest: selector => (selector.includes('[role=separator]') ? handle : button.closest(selector)) };
+  h.view.uiParts.menuClosedByKey = false; h.view.onMapKeydown({ ...event, target: handle, defaultPrevented: false });
+  assert.deepEqual(focused, ['tool', 'card', 'card'], 'Esc on a resize handle goes back to the card too');
 });
 
 test('A4: selection mode ignores the new keys and the title double-click', async () => {
@@ -254,9 +251,8 @@ test('A4: selection mode ignores the new keys and the title double-click', async
     const h = await harness();
     if (mode === 'select') setSelection(h.view, true);
     h.build();
-    for (const [key, init] of [['Delete', {}], ['Backspace', {}], ['Enter', { ctrlKey: true }], ['Enter', { shiftKey: true }]]) {
+    for (const [key, init] of [['Delete', {}], ['Backspace', {}], ['Tab', {}], ['F6', {}]]) {
       const event = send(h, 'leaf', key, init);
-      if (key === 'Enter') continue; // plain Enter behaviour varies by mode and is covered elsewhere; only the new keys matter
       assert.equal(event.defaultPrevented, false, `${mode}: ${key} is not handled`);
     }
     assert.equal(h.card('leaf').handlers.has('dblclick'), false, `${mode}: no card dblclick`);
@@ -308,40 +304,6 @@ test('A4: the old contentEl Mod+Z branch is gone (no double undo with the scope)
   assert.equal((source.match(/this\.historyTravel\.travel\(redo\)/g) ?? []).length, 1, 'one undo/redo entry point from the keyboard');
 });
 
-test('0.25 retest: Mod+Enter and Shift+Enter live on the view scope (Obsidian eats Mod+Enter before the card), act only on a focused card, and the card handler does not add twice', async () => {
-  const h = await harness();
-  const scope = h.view.scope;
-  const find = (modifiers, key) => scope.keys.filter(k => k.key === key && k.modifiers.length === modifiers.length && modifiers.every(m => k.modifiers.includes(m)));
-  assert.equal(find(['Mod'], 'Enter').length, 1, 'Mod+Enter is registered on the view scope');
-  assert.equal(find(['Shift'], 'Enter').length, 1, 'Shift+Enter is registered on the view scope');
-  const doc = { activeElement: null }; h.view.contentEl.ownerDocument = doc;
-  const fire = (modifiers, init = {}) => find(modifiers, 'Enter')[0].func({ key: 'Enter', isComposing: false, defaultPrevented: false, ...init }, {});
-  // Pass-through branches: Obsidian's own command still runs.
-  assert.equal(fire(['Mod']), true, 'no focused card'); doc.activeElement = element('div');
-  assert.equal(fire(['Mod']), true, 'focus elsewhere'); await tick();
-  assert.deepEqual(h.added, []);
-  doc.activeElement = h.card('leaf');
-  assert.equal(fire(['Mod'], { isComposing: true }), true, 'IME composition'); assert.equal(fire(['Mod'], { defaultPrevented: true }), true, 'already handled');
-  for (const mode of ['integrationMode']) { h.view.selection.toggleMultiSelect(); assert.equal(fire(['Mod']), true, mode); h.view.selection.exitMultiSelect('emptyMap'); }
-  h.view.closed = true; assert.equal(fire(['Mod']), true, 'closed view'); h.view.closed = false;
-  await tick(); assert.deepEqual(h.added, [], 'no pass-through branch added anything');
-  // Handled branches.
-  assert.equal(fire(['Mod']), false, 'a focused card: handled'); await tick();
-  assert.deepEqual(h.added, [h.ids.leaf], 'Mod+Enter: child of the focused card');
-  assert.equal(fire(['Shift']), false); await tick();
-  assert.deepEqual(h.added, [h.ids.leaf, h.ids.root], 'Shift+Enter: sibling (the parent as the new parent)');
-  doc.activeElement = h.card('root'); assert.equal(fire(['Shift']), false); await tick();
-  assert.deepEqual(h.added.at(-1), null, 'Shift+Enter on a root: a new root');
-  // The card handler sees the same key after the scope already handled it: no second topic.
-  h.added.length = 0;
-  for (const init of [{ ctrlKey: true }, { metaKey: true }, { shiftKey: true }]) {
-    const target = h.card('leaf');
-    const event = { key: 'Enter', target, isComposing: false, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, ...init, defaultPrevented: true, preventDefault() {} };
-    target.handlers.get('keydown')(event);
-  }
-  await tick(); assert.deepEqual(h.added, [], 'defaultPrevented key: the card handler adds nothing');
-});
-
 // Ticket 36: the real addNode (NameModal and all). Only the camera (focusNode) stays a stub, counted per call.
 const realAdd = h => { delete h.view.topicCreate.addNode; h.cameraMoves = []; h.view.mapCamera.focusNode = (node, persist) => { h.cameraMoves.push([node.id, persist]); }; };
 const nameModal = h => h.modals.filter(m => m.constructor.name === 'NameModal').at(-1);
@@ -353,13 +315,11 @@ const noteCount = h => [...h.contents.keys()].filter(p => p.endsWith('.md') && !
 const nameField = (h, id) => findAll(cardOf(h, id), i => i.classes.has('vam-card-title-input'))[0];
 const press = (field, key, init = {}) => field.handlers.get('keydown')({ key, isComposing: false, stopPropagation() {}, preventDefault() {}, ...init });
 const freshCard = h => h.map().nodes.find(n => !Object.values(h.ids).includes(n.id));
-const modCtrlEnter = h => h.view.scope.keys.find(k => k.key === 'Enter' && k.modifiers.includes('Mod')).func({ key: 'Enter', isComposing: false, defaultPrevented: false }, {});
 
-test('21: Mod+Enter makes a card named "New card" at once (no dialog); its title field is focused with the name selected, and one undo step removes the card (redo restores it)', async () => {
+test('21: Tab makes a card named "New card" at once (no dialog); its title field is focused with the name selected, and one undo step removes the card (redo restores it)', async () => {
   const h = await harness(); realAdd(h);
   const notesBefore = noteCount(h), past = h.view.history.past.length;
-  h.view.contentEl.ownerDocument = { activeElement: h.card('leaf') };
-  modCtrlEnter(h);
+  send(h, 'leaf', 'Tab');
   await until(() => h.map().nodes.length === 5); await tick(); await tick();
   assert.equal(h.modals.filter(m => m.constructor.name === 'NameModal').length, 0, 'no name dialog');
   const fresh = freshCard(h);
@@ -376,20 +336,22 @@ test('21: Mod+Enter makes a card named "New card" at once (no dialog); its title
   assert.equal(noteCount(h), notesBefore + 1);
 });
 
-test('21: typing in the field and Enter renames the card (one more undo step); the type row is gone once the edit ends', async () => {
+test('21: typing in the field and Enter or Tab renames the card (one more undo step); the type row is gone once the edit ends', async () => {
+  for (const end of ['Enter', 'Tab']) {
   const h = await harness(); realAdd(h);
   await h.view.topicCreate.addNode(h.map().nodes.find(n => n.id === h.ids.leaf));
   const fresh = freshCard(h), past = h.view.history.past.length;
   const field = nameField(h, fresh.id); field.value = '手機設計';
-  press(field, 'Enter');
+  press(field, end);
   await until(() => h.view.notes.get(fresh.id).title === '手機設計'); await tick(); await tick();
   assert.equal(h.view.history.past.length, past + 1);
   assert.equal(h.view.cardTextEdit.inlineName, null, 'the edit ended');
   assert.equal(nameField(h, fresh.id), undefined);
+  }
 });
 
 // V3.3 P1.3 / A6 spec change (was: "a blank name keeps the default name"): a blank name on a new card cancels it, like Esc,
-// for every way of adding (Mod+Enter, Shift+Enter, toolbar, edge entry). Enter and leaving (blur) both count.
+// for every way of adding (Tab, Enter, toolbar, edge entry). Enter and leaving (blur) both count.
 test('21 (V3.3 P1.3): a blank name on a new card, by Enter or by blur, takes the add back: no card, no Map.md node, no note, no redo', async () => {
   for (const how of ['Enter', 'blur']) {
     const h = await harness(); realAdd(h);
@@ -542,16 +504,22 @@ test('21: the undo key in a pristine new-card field removes the card in one step
   assert.equal(h.map().nodes.length, 4); assert.equal(h.view.cardTextEdit.inlineName, null);
 });
 
-test('21: Shift+Enter on a root adds a new root named "New card" and its field has the focus', async () => {
+test('21: Enter adds a card beside this one, named "New card", and its field has the focus; a key still held from the add neither ends the name nor leaves the field', async () => {
   const h = await harness(); realAdd(h);
-  const roots = h.map().nodes.filter(n => !n.parentId).length;
-  h.view.contentEl.ownerDocument = { activeElement: h.card('root') };
-  h.view.scope.keys.find(k => k.key === 'Enter' && k.modifiers.length === 1 && k.modifiers[0] === 'Shift').func({ key: 'Enter', isComposing: false, defaultPrevented: false }, {});
+  send(h, 'kid', 'Enter');
   await until(() => h.map().nodes.length === 5); await tick(); await tick();
   const fresh = freshCard(h);
-  assert.equal(fresh.parentId ?? null, null); assert.equal(h.map().nodes.filter(n => !n.parentId).length, roots + 1);
-  assert.equal(make.last, nameField(h, fresh.id)); assert.equal(h.view.notes.get(fresh.id).title, 'New card');
+  assert.equal(fresh.parentId, h.ids.branch);
+  const field = nameField(h, fresh.id);
+  assert.equal(make.last, field); assert.equal(h.view.notes.get(fresh.id).title, 'New card');
   assert.equal(h.modals.filter(m => m.constructor.name === 'NameModal').length, 0);
+  for (const key of ['Enter', 'Tab']) {
+    let stopped = false;
+    press(field, key, { repeat: true, preventDefault() { stopped = true; } });
+    assert.equal(stopped, true, `held ${key}`); assert.equal(h.view.cardTextEdit.inlineName?.id, fresh.id, `held ${key}: still naming`);
+  }
+  press(field, 'Enter'); await tick(); await tick();
+  assert.equal(h.view.cardTextEdit.inlineName, null, 'a fresh Enter ends it'); assert.equal(h.map().nodes.length, 5);
 });
 
 // F21: the field's real selection (not just the "fresh" flag) must cover the whole default name after every entry point settles.
@@ -562,13 +530,13 @@ const assertAllSelected = (h, label) => {
   assert.deepEqual([field.selectionStart, field.selectionEnd], [0, 'New card'.length], `${label}: the whole default name is selected, so typing replaces it`);
 };
 
-test('F21: Mod+Enter, Shift+Enter and the "+" all leave the new card\'s whole name selected after the repaints settle', async () => {
-  for (const entry of ['mod', 'shift', 'plus']) {
+test('F21: Tab, Enter and the "+" all leave the new card\'s whole name selected after the repaints settle', async () => {
+  for (const entry of ['tab', 'enter', 'plus']) {
     const h = await harness(); realAdd(h);
     if (entry === 'plus') {
       h.view.cardMenu.addCard(h.map().nodes.find(n => n.id === h.ids.leaf));
-    } else if (entry === 'mod') { h.view.contentEl.ownerDocument = { activeElement: h.card('leaf') }; modCtrlEnter(h); }
-    else { h.view.contentEl.ownerDocument = { activeElement: h.card('root') }; h.view.scope.keys.find(k => k.key === 'Enter' && k.modifiers.length === 1 && k.modifiers[0] === 'Shift').func({ key: 'Enter', isComposing: false, defaultPrevented: false }, {}); }
+    } else if (entry === 'tab') send(h, 'leaf', 'Tab');
+    else send(h, 'kid', 'Enter');
     await until(() => h.map().nodes.length === 5); await tick(); await tick();
     assertAllSelected(h, entry);
     // Every later focus of the field (addNode focuses it again after the paint, so does each repaint) must keep the untouched default name selected.
@@ -651,10 +619,9 @@ test('B10: every map key runs the same card action id, through the same host cal
   const leaf = h.ids.leaf, branch = h.ids.branch;
   const rows = [
     // [key on the card, init, card, action id, host call, the same action from a menu or the palette]
-    ['Enter', { ctrlKey: true }, 'leaf', 'add-child', [['addChild', leaf]], () => viaMenu('Add subcard', 'leaf')],
-    ['Enter', { metaKey: true }, 'leaf', 'add-child', [['addChild', leaf]], () => viaCommand('add-subtopic', 'leaf')],
-    ['Enter', { shiftKey: true }, 'leaf', 'add-sibling', [['addSibling', leaf]], () => viaCommand('add-sibling', 'leaf')],
-    ['Enter', {}, 'leaf', 'rename', [['rename', leaf]], () => viaCommand('rename', 'leaf')],
+    ['Tab', {}, 'leaf', 'add-child', [['addChild', leaf]], () => viaMenu('Add subcard', 'leaf')],
+    ['Tab', {}, 'leaf', 'add-child', [['addChild', leaf]], () => viaCommand('add-subtopic', 'leaf')],
+    ['Enter', {}, 'leaf', 'add-sibling', [['addSibling', leaf]], () => viaCommand('add-sibling', 'leaf')],
     ['F2', {}, 'leaf', 'rename', [['rename', leaf]], () => viaCommand('rename', 'leaf')],
     ['Delete', {}, 'leaf', 'remove', [['remove', leaf]], () => viaMenu('Remove from map', 'leaf')],
     ['Backspace', {}, 'leaf', 'remove', [['remove', leaf]], () => viaMenu('Remove from map', 'leaf')],
@@ -669,9 +636,7 @@ test('B10: every map key runs the same card action id, through the same host cal
     assert.deepEqual(got.calls, calls, `${label}: the action's host call`);
     if (other) assert.deepEqual(other(), calls, `${label}: the menu / palette entry makes the same call`);
   }
-  // The view scope's keys (Obsidian takes Mod+Enter before the card; F2 is Obsidian's Rename file).
-  assert.deepEqual(viaScope(['Mod'], 'Enter', 'leaf'), { handled: true, ids: ['add-child'], calls: [['addChild', leaf]] });
-  assert.deepEqual(viaScope(['Shift'], 'Enter', 'leaf'), { handled: true, ids: ['add-sibling'], calls: [['addSibling', leaf]] });
+  // The view scope's key (F2 is Obsidian's Rename file).
   assert.deepEqual(viaScope([], 'F2', 'leaf'), { handled: true, ids: ['rename'], calls: [['rename', leaf]] });
   // The dialog lists the same keys the action list names.
   const fs = require('node:fs'), path = require('node:path');
@@ -685,7 +650,7 @@ test('B10: every map key runs the same card action id, through the same host cal
 test('B10: a key whose card action cannot run now runs nothing and leaves the event alone (no preventDefault)', async () => {
   const h = await harness();
   const rec = recordHost(h);
-  const keys = [['Enter', { ctrlKey: true }, 'leaf'], ['Enter', { shiftKey: true }, 'leaf'], ['Enter', {}, 'leaf'], ['F2', {}, 'leaf'], ['Delete', {}, 'leaf'], ['Backspace', {}, 'leaf'], [' ', { code: 'Space' }, 'branch'], ['ArrowDown', { altKey: true }, 'leaf']];
+  const keys = [['Tab', {}, 'leaf'], ['Enter', {}, 'leaf'], ['F2', {}, 'leaf'], ['Delete', {}, 'leaf'], ['Backspace', {}, 'leaf'], [' ', { code: 'Space' }, 'branch'], ['ArrowDown', { altKey: true }, 'leaf']];
   const none = why => {
     for (const [key, init, cardKey] of keys) {
       const event = send(h, cardKey, key, init); h.view.canvasHold.onSpaceKeyUp();
@@ -697,14 +662,14 @@ test('B10: a key whose card action cannot run now runs nothing and leaves the ev
   h.view.presentationSession.presentation = { order: [], currentId: 'x' }; none('presenting'); h.view.presentationSession.presentation = null;
   // Picture-book structure lock: adding and removing stop; rename and fold still run.
   h.view.runAvailability.bookLock = () => ({ ai: false, structure: true });
-  for (const [key, init] of [['Enter', { ctrlKey: true }], ['Enter', { shiftKey: true }], ['Delete', {}]]) assert.equal(send(h, 'leaf', key, init).defaultPrevented, false, `book lock: ${key}`);
+  for (const [key, init] of [['Tab', {}], ['Enter', {}], ['Delete', {}]]) assert.equal(send(h, 'leaf', key, init).defaultPrevented, false, `book lock: ${key}`);
   assert.deepEqual(rec.calls, [], 'book lock: nothing added or removed'); delete h.view.runAvailability.bookLock;
-  assert.deepEqual(rec.ids, [], 'book lock: Mod/Shift+Enter do not fall through to Rename'); assert.equal(h.view.cardTextEdit.inlineName, null, 'book lock: no title field opened');
-  // Not offered at all: Alt+arrow on a root, Space on a leaf, F2 / Enter on a card without a read note.
+  assert.deepEqual(rec.ids, [], 'book lock: Tab and Enter do not fall through to Rename'); assert.equal(h.view.cardTextEdit.inlineName, null, 'book lock: no title field opened');
+  // Not offered at all: Alt+arrow on a root, Space on a leaf, F2 on a card without a read note.
   assert.equal(send(h, 'root', 'ArrowDown', { altKey: true }).defaultPrevented, false, 'a root has no sibling order to change');
   assert.equal(send(h, 'leaf', ' ', { code: 'Space' }).defaultPrevented, false, 'a leaf has nothing to fold'); h.view.canvasHold.onSpaceKeyUp();
   h.view.notes.delete(h.ids.leaf);
-  for (const key of ['F2', 'Enter']) assert.equal(send(h, 'leaf', key).defaultPrevented, false, `${key} without a note`);
+  assert.equal(send(h, 'leaf', 'F2').defaultPrevented, false, 'F2 without a note');
   assert.deepEqual(rec.calls, []);
 });
 
@@ -723,7 +688,7 @@ test('B10: a merging card refuses Delete and Alt+arrow without taking the key; o
 test('B10: keys in a field inside the card, during IME composition, or with focus off the card are never taken', async () => {
   const h = await harness();
   const rec = recordHost(h);
-  const keys = [['Enter', { ctrlKey: true }, 'leaf'], ['Enter', { shiftKey: true }, 'leaf'], ['Enter', {}, 'leaf'], ['F2', {}, 'leaf'], ['Delete', {}, 'leaf'], ['Backspace', {}, 'leaf'], [' ', { code: 'Space' }, 'branch'], ['ArrowDown', { altKey: true }, 'leaf']];
+  const keys = [['Tab', {}, 'leaf'], ['Enter', {}, 'leaf'], ['F2', {}, 'leaf'], ['Delete', {}, 'leaf'], ['Backspace', {}, 'leaf'], [' ', { code: 'Space' }, 'branch'], ['ArrowDown', { altKey: true }, 'leaf']];
   const input = element('input');
   for (const [key, init, cardKey] of keys) {
     assert.equal(send(h, cardKey, key, { ...init, target: input }).defaultPrevented, false, `field: ${key}`); h.view.canvasHold.onSpaceKeyUp();
@@ -732,7 +697,7 @@ test('B10: keys in a field inside the card, during IME composition, or with focu
   assert.equal(h.view.cardTextEdit.inlineName, null, 'no title field opened');
   // The view scope: IME, a field in the card, the map chat or another pane (anything but the card itself) pass on.
   const doc = { activeElement: h.card('leaf') }; h.view.contentEl.ownerDocument = doc;
-  for (const [mods, key] of [[['Mod'], 'Enter'], [['Shift'], 'Enter'], [[], 'F2']]) {
+  for (const [mods, key] of [[[], 'F2']]) {
     doc.activeElement = h.card('leaf');
     assert.equal(scopeKey(h, mods, key).func({ key, isComposing: true, defaultPrevented: false }, {}), true, `scope IME: ${key}`);
     for (const other of [input, element('div')]) {
@@ -847,4 +812,35 @@ test('a new card that has to wait does not take the user away from another card 
     assert.deepEqual(await add(({ choose }) => choose('root'), slow), { opens: false, moved: 0, kept: true }, `${slow}: another card was chosen`);
     assert.equal((await add(({ read }) => read('root'), slow)).opens, false, `${slow}: another card was opened for reading`);
   }
+});
+test('A4: double-clicking a card title opens the inline title field even though the pointer is captured by the card', async () => {
+  const h = await harness();
+  const card = h.card('leaf'), title = findAll(card, i => i.tag === 'h3')[0];
+  title.getBoundingClientRect = () => ({ left: 20, right: 120, top: 30, bottom: 50 });
+  const dbl = (x, y, target = card) => { const event = { target, clientX: x, clientY: y, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; } }; card.handlers.get('dblclick')(event); return event; };
+  assert.ok(card.handlers.get('dblclick'), 'the card listens for dblclick');
+  assert.equal(dbl(300, 300).defaultPrevented, false, 'outside the title: nothing');
+  assert.equal(dbl(60, 70).defaultPrevented, false, 'just below the title: nothing');
+  const tool = element('button'); tool.closest = sel => (sel === 'button' ? tool : null);
+  dbl(60, 40, tool);
+  assert.equal(h.view.cardTextEdit.inlineName, null, 'a tool button never edits');
+  assert.equal(dbl(60, 40).defaultPrevented, true, 'inside the title rect, target is the card');
+  assert.deepEqual(modalNames(h), [], 'no rename dialog');
+  assert.equal(h.view.cardTextEdit.inlineName?.id, h.ids.leaf); assert.equal(h.view.cardTextEdit.inlineName.draft, 'Leaf');
+});
+test('A4: F2 on the view scope edits the focused card title in place and passes through when no card has focus', async () => {
+  const h = await harness();
+  const f2 = h.view.scope.keys.filter(k => k.key === 'F2' && k.modifiers.length === 0);
+  assert.equal(f2.length, 1, 'F2 is registered on the view scope');
+  const doc = { activeElement: null }; h.view.contentEl.ownerDocument = doc;
+  const fire = () => f2[0].func({ key: 'F2', isComposing: false, defaultPrevented: false }, {});
+  assert.equal(fire(), true, 'no focused card: left to Obsidian'); doc.activeElement = element('div');
+  assert.equal(fire(), true, 'focus elsewhere: left to Obsidian'); assert.equal(h.view.cardTextEdit.inlineName, null);
+  doc.activeElement = h.card('leaf');
+  assert.equal(fire(), false, 'a focused card: handled'); assert.equal(h.view.cardTextEdit.inlineName?.id, h.ids.leaf); assert.deepEqual(modalNames(h), []); h.view.cardTextEdit.inlineName = null;
+  setSelection(h.view, true); assert.equal(fire(), true, 'selection mode: passes through'); assert.equal(h.view.cardTextEdit.inlineName, null);
+  setSelection(h.view, false); h.view.closed = true; assert.equal(fire(), true, 'closed view: passes through');
+  h.view.closed = false;
+  const card = h.card('leaf'); card.handlers.get('keydown')({ key: 'F2', target: card, defaultPrevented: true, preventDefault() {} });
+  assert.equal(h.view.cardTextEdit.inlineName, null, 'the card handler does not start a second edit when the scope already handled F2');
 });

@@ -190,7 +190,7 @@ async function limitsOfMap(cdp, vault, topic, cards, report, groups) {
   let n = await size();
   if (does("structure")) {
   await focus("perf-b1-l2");
-  await measure("add a card", "click", () => cdp.press("Mod+Enter"), count(n + 1));
+  await measure("add a card", "click", () => cdp.press("Tab"), count(n + 1));
   await cdp.press("Escape"); await delay(600);
   await cdp.evaluate(`document.activeElement?.blur()`);
   n = await size();

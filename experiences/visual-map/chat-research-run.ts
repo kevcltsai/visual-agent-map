@@ -50,7 +50,7 @@ import type { TopicSelection } from "./topic-selection";
 import type { AiResult } from "../../ai/types";
 import type { ResearchRequestWithReferences } from "./chat-research-sources";
 import type { ResearchBatch, ResearchBatchResult } from "./multi-research";
-import { ResearchQueue } from "./research-queue";
+import { type Asked, ResearchQueue } from "./research-queue";
 
 /** Web activity of the topics a research batch finished: the searches made. */
 export interface ResearchWebTally {
@@ -700,14 +700,20 @@ export class ChatResearchRun {
     const kept = asked.length - lacking.length;
     if (!lacking.length) return skipped("ui.map_chat_skip_full_kept");
     const key = this.runAvailability.multiResearchKey();
-    const quick = kind.researchDepth === "fast";
+    const wish: Asked = {
+      quick: kind.researchDepth === "fast",
+      words: action.direction.trim(),
+      images: action.images === true,
+      videos: action.videos === true,
+      round: work,
+      going: continuation
+    };
     // A card that is being looked up is not looked up twice; the continuation waits for the batch that does it.
-    const covered = this.queue.covered(key, action.rewrite ? [] : lacking, quick);
+    const covered = this.queue.covered(key, action.rewrite ? [] : lacking, wish);
     if (work && covered.ids.length) {
       work.research.push(...covered.outcomes);
       work.researchTargets += covered.ids.length;
       work.researchIds = [...(work.researchIds ?? []), ...covered.ids];
-      work.researchKeys.add(key);
     }
     const researchTargets = lacking.filter(id => !covered.ids.includes(id));
     if (!researchTargets.length) return skipped("ui.map_chat_skip_research_running");
@@ -778,8 +784,10 @@ export class ChatResearchRun {
     const userWords = [...(continuation ? [] : [message]), ...this.chatUserWords()].filter(Boolean);
     const sameAnswer = (): boolean =>
       !!chat && this.host.chat() === chat && !this.closed && chat.transcript().length === turns;
-    const start = (): Promise<ResearchBatchResult> =>
-      this.host.startMultiResearch({
+    const start = (): Promise<ResearchBatchResult> => {
+      // Stop reaches it from now on. Not earlier: until its turn comes the key belongs to a batch the user may have started.
+      work?.researchKeys.add(key);
+      return this.host.startMultiResearch({
         // By the time its turn comes the user may have selected other cards.
         ...(waits ? { ids: researchIds } : {}),
         request: {
@@ -797,11 +805,12 @@ export class ChatResearchRun {
         userWords,
         ...this.quickPlan(request)
       });
+    };
     const map = this.map?.id;
     const outcome = this.queue
       .enter(
         key,
-        { ids: researchIds, quick },
+        { ...wish, ids: researchIds },
         start,
         () =>
           !this.closed &&
@@ -839,7 +848,6 @@ export class ChatResearchRun {
       work.research.push(outcome);
       work.researchTargets += researchIds.length;
       work.researchIds = [...(work.researchIds ?? []), ...researchIds];
-      work.researchKeys.add(key);
     }
     return kept ? { status: "done", note: t("ui.map_chat_full_kept_0", kept) } : { status: "done" };
   }

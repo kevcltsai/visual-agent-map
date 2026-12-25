@@ -386,9 +386,10 @@ test('chat research: records off -> nothing written, the panel still follows the
 // ---- a research asked for while another one runs waits for its turn ----
 const settledOf = (...topics) => ({ kind: 'settled', succeeded: topics.length, failed: 0, stopped: 0, topics });
 const newWork = () => ({ controller: new AbortController(), research: [], researchTargets: 0, researchKeys: new Set(), researchIds: [], created: [], expand: [], otherBackground: false, reads: new Set() });
-const ask = (r, nodeIds, work, extra = {}) => {
+/** `going`: the program's own next round (true), or an answer to what the user just wrote. */
+const ask = (r, nodeIds, work, extra = {}, going = true) => {
   r.instance.plugin.repo = { readNote: async () => ({ title: 'T', summary: 'S.', status: 'completed', detail: '' }) };
-  return r.instance.chatTurns.research.research({ kind: 'run_map_action', action: 'research_standard', nodeIds, direction: `about ${nodeIds[0]}`, ...extra }, nodeIds, { ids: [] }, 'research', work, true);
+  return r.instance.chatTurns.research.research({ kind: 'run_map_action', action: 'research_standard', nodeIds, direction: `about ${nodeIds[0]}`, ...extra }, nodeIds, { ids: [] }, 'research', work, going);
 };
 test('chat research while another batch runs: it starts when that one has ended, on its own cards, and the continuation has something to wait for', async () => {
   const r = await chatRig({ running: true });
@@ -456,6 +457,33 @@ test('a card that is being researched is not researched again: the continuation 
   await r.starts[0].outcome(settledOf(done(1), done(2)));
   assert.equal((await next.research[0]).succeeded, 2);
   assert.deepEqual(r.starts[1].plan.ids, ['n3']);
+});
+test('Stop in the chat stops only what this chat round started, never the batch it waits behind or counts on', async () => {
+  const waiting = await chatRig({ running: true }), work = newWork();
+  await ask(waiting, ['n1'], work);
+  assert.deepEqual([...work.researchKeys], [], 'the running batch is the user\'s own');
+  await waiting.coordinator.end();
+  assert.equal(work.researchKeys.size, 1, 'its own has started: Stop reaches it');
+  const r = await chatRig(), first = newWork(), next = newWork();
+  await ask(r, ['n1'], first);
+  assert.equal(first.researchKeys.size, 1);
+  await ask(r, ['n1'], next);
+  assert.equal(next.research.length, 1); assert.deepEqual([...next.researchKeys], []);
+});
+test('another question about a card that is being researched is not lost: it runs after that research', async () => {
+  for (const extra of [{ direction: 'the law' }, { images: true }, { videos: true }]) {
+    const r = await chatRig();
+    await ask(r, ['n1'], newWork());
+    assert.equal((await ask(r, ['n1'], newWork(), extra, false)).status, 'done', JSON.stringify(extra));
+    await r.starts[0].outcome(settledOf(done(1)));
+    assert.equal(r.starts.length, 2);
+  }
+  // Two researches of one card in the same reply; asked again without anything new, it is covered.
+  const r = await chatRig(), work = newWork();
+  await ask(r, ['n1'], work); await ask(r, ['n1'], work, { direction: 'the law' });
+  assert.equal((await ask(r, ['n1'], newWork(), { direction: '' }, false)).status, 'skipped');
+  await r.starts[0].outcome(settledOf(done(1)));
+  assert.equal(r.starts[1].request.requirements, 'the law');
 });
 test('a full research of a card a quick one looks up now is still done, after it', async () => {
   const r = await chatRig();

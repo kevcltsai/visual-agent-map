@@ -141,7 +141,7 @@ test('request level: the multi-select dialog and "retry with another provider" c
     modelChoices: () => []
   });
   Object.assign(view.uiParts, { fieldLinks: () => ({}), openMapModal: dialog => { view.dialog = dialog; } });
-  view.multiResearch.startMultiResearch = async request => { sent.push(request); };
+  view.multiResearch.startMultiResearch = async ({ request }) => { sent.push(request); };
   view.selection.replaceMulti(['a']);
   view.researchStatus.openMultiResearch();
   view.dialog.submit({ requirements: 'x' });
@@ -216,7 +216,7 @@ test('research all sends no mode of its own: every leaf takes the quality settin
     
     currentModelId: () => 'm',
   }); Object.assign(view.mapWrite ??= {}, { hydrate: async () => {} });
-  view.multiResearch.startMultiResearch = async (request, _retry, _settled, onOutcome) => { sent.push(request); onOutcome({ kind: 'not_started' }); };
+  view.multiResearch.startMultiResearch = async ({ request }) => { sent.push(request); return { kind: 'not_started' }; };
   view.cardContext.subtreePlanNodes = () => [
     { id: 'r', parentId: null, title: 'Root', summary: '', researched: true },
     { id: 'a', parentId: 'r', title: 'Topic', summary: '', researched: false }

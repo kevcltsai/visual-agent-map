@@ -395,7 +395,7 @@ test('map chat: a failing write is reported and the next action still runs', asy
 test('map chat: with no selection snapshot an action that names no card does not fall back to the live selection', async () => {
   const h = await turnWorld(SLEEP);
   const started = [];
-  h.multiResearch.startMultiResearch = async request => { started.push({ request, selected: [...h.selection.state.multiSelected] }); };
+  h.multiResearch.startMultiResearch = ({ request }) => { started.push({ request, selected: [...h.selection.state.multiSelected] }); return new Promise(() => {}); };
   h.selection.selectSubtopics([h.ids.b, h.ids.c]);
   const all = await h.turns.apply({ actions: [{ kind: 'run_map_action', action: 'research_standard', nodeIds: [], title: '', goal: '', direction: '' }], rejected: [] }, { mdHashes: {}, topicHashes: topicBaseline(h) });
   await tick();

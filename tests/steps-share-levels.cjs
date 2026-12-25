@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { load, obsidian } = require('./support.cjs');
-const { payload, withChrome, pageOf, dumpDomLight, pageTools } = require('./support-sharing-viewer.cjs');
+const { payload, withChrome, pageOf, dumpDomLight, pageTools, pngDataUri } = require('./support-sharing-viewer.cjs');
 
 const root = path.resolve(__dirname, '..');
 const read = file => fs.readFileSync(path.join(root, file), 'utf8');
@@ -167,3 +167,18 @@ test('a drag that starts on a card moves the whole map and opens nothing (headle
     assert.equal(moved.reading, false);
     assert.notEqual(moved.stage, stage);
   }));
+
+test('a picture in the text of a card is as large as in its note, and a size written there counts (headless Chrome)', t => {
+  const { nodes } = payload(), img = (name, size = '') => `<p>Text.</p><p><img src="vam-asset:${name}" alt="${name}"${size}></p>`;
+  nodes.find(item => item.id === 'heat').detailHtml = img('square') + img('small') + img('square', ' width="500"') + '<h2>Sources</h2>' + img('square');
+  const assets = { square: pngDataUri(900, 900, [60, 60, 180]), small: pngDataUri(120, 80, [180, 60, 60]) };
+  return visit(t, { shown: true, card: 'heat', sources: ['Sources'] }, async ({ evaluate }) => {
+    const { sizes, cap } = await evaluate(`(() => {
+      for (const part of document.querySelectorAll('.vam-read-paper details')) part.open = true;
+      return { cap: Math.min(innerHeight * 0.6, 440), sizes: [...document.querySelectorAll('.vam-read-paper img')].map(el => { const box = el.getBoundingClientRect(); return [Math.round(box.width), Math.round(box.height)]; }) };
+    })()`);
+    const large = [Math.round(cap), Math.round(cap)];
+    assert.ok(cap > 200, 'the window is high enough to tell it from the 150 px of the preview');
+    assert.deepEqual(sizes, [large, [120, 80], [500, 500], large]);
+  }, { nodes, assets });
+});

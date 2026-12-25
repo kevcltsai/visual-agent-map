@@ -73,6 +73,10 @@ export function researchBatchCalls(trees: readonly number[], basis: ResearchCall
   return trees.reduce((sum, size) => sum + perTree(size), cards * researchCardCalls(basis));
 }
 
+/** 快速研究 of `cards` cards: no plan, proofread or picture search; its charts are always drawn (`briefOptions`). */
+export const quickResearchCalls = (cards: number, basis: ResearchCallBasis = {}): number =>
+  cards * (researchCardCalls({ ...basis, depth: "fast" }) + 1);
+
 /** The plan switch needs the web. */
 const plansFirst = (basis: ResearchCallBasis): boolean => basis.web !== false && basis.plan !== false;
 

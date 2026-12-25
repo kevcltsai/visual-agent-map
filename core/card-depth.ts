@@ -47,6 +47,10 @@ export const keepsFullResearch = (
   note: (Pick<Note, "researchOverview" | "researchDepthMark"> & { status?: string }) | undefined
 ): boolean => note?.status === "completed" && !note.researchOverview && note.researchDepthMark !== "quick";
 
+/** The same for the chat, which can name any card: one with nothing written in it has nothing to keep. */
+export const hasFullResearch = (note: (DepthNote & { status?: string }) | undefined): boolean =>
+  keepsFullResearch(note) && cardDepth(note) > 0;
+
 /** The mark of a card put together from the cards below it: full as a part of a full research, else as deep as it was. */
 export const integratedDepth = (note: DepthNote, inFullResearch: boolean): ResearchDepthMark =>
   inFullResearch || cardDepth(note) === 2 ? "full" : "quick";

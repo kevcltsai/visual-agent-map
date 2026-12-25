@@ -1293,7 +1293,7 @@ export class VisualAgentMapView extends ItemView {
       cardContext: () => this.cardContext,
       selectionSynthesis: () => this.selectionSynthesis,
       uiParts: () => this.uiParts,
-      render: () => this.render(),
+      render: step => this.render(step),
       backgroundHooks: key => this.backgroundHooks(key)
     }));
   }
@@ -3280,6 +3280,7 @@ export class VisualAgentMapView extends ItemView {
       closed: () => this.closed,
       mapLayout: () => this.mapLayout,
       topicChatWork: () => this.topicChatWork,
+      researchAll: () => this.researchAll,
       startSynthesis: (...args) => this.synthesisDialog.startSynthesis(...args),
       topicChatRunPorts: () => this.topicChatRunPorts()
     }));
@@ -3459,7 +3460,7 @@ export class VisualAgentMapView extends ItemView {
     }));
   }
   /** What the topic chat run needs of this view; every port reads the view when called (tests patch it). */
-  private topicChatRunPorts(): TopicChatRunPorts {
+  private topicChatRunPorts(): Omit<TopicChatRunPorts, "buildRequest" | "runAction" | "hasFullResearch"> {
     return {
       closed: () => this.closed,
       path: () => this.path,
@@ -3468,9 +3469,7 @@ export class VisualAgentMapView extends ItemView {
       registerTask: (key, controller) => this.plugin.activeTasks?.set(key, controller),
       unregisterTask: key => this.plugin.activeTasks?.delete(key),
       requestChat: (...a) => this.plugin.mapChat.chat(...a),
-      buildRequest: (e, n, no, m, s) => this.topicChatRequest.buildTopicChatRequest(e, n, no, m, s),
       applyActions: (...a) => this.chatTurns.apply(...a),
-      runAction: (...a) => this.topicChatRequest.runTopicChatAction(...a),
       errorText: e => this.chatTurns.forCardChat().errorText(e),
       notice: t => void new Notice(t),
       researchBasis: () => this.runAvailability.researchCallBasis(),
@@ -4335,7 +4334,7 @@ export class VisualAgentMapView extends ItemView {
       cards: () => this.cardContext,
       alignment: () => this.treeAlignment,
       chatTurns: () => this.chatTurns,
-      render: () => this.render(),
+      render: step => this.render(step),
       hydrate: () => this.mapWrite.hydrate(),
       treeRunActive: () => this.runAvailability.treeRunActive(),
       markMade: (id, previous) => this.noteRecord.markMade(id, previous),

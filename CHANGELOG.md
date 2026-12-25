@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Asking the AI chat to research now runs the quick research, so you can keep exploring. The full one runs when you ask for it, or for checked facts, sources, pictures or videos. The chat says which of the two it runs, and while a plan waits you can change it with one press.
+- A quick research started in the chat leaves a card with a full research as it is and says so. It also writes the cards above again from what it found below them, as a full research does.
+- Researching a large branch: writing the upper cards no longer redraws the whole map each time, so the map answers sooner while it runs.
 - "Read" shows the cover picture of your cards again: small on the whole map and on the cards below an open one, larger on the card's own page. An exported HTML file shows them too.
 - "Tree suggestions" can be applied in one press. "Apply all" adds, splits and moves everything on the list, says first how many cards that adds and moves, and one Undo takes it all back. What cannot be done stays on the list with its reason. Merges are not included, because each takes a card off the map; apply those one by one. The text at a merge now says what happens: the cards are merged right away, no window opens first.
 - The example you can open before connecting an AI (Traditional Chinese) now has a note to read: press "看筆記" on the card 怎麼切比較不會流淚. Every sentence in it was checked against its source, and what the sources disagree on is said.

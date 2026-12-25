@@ -1381,7 +1381,7 @@ for (const [name, fields] of [['images:false and no imagesOff', { images: false 
 
 test('pictures off: the plan gate estimate does not count a picture search (the same actions are applied)', async () => {
   const r = picturesRig();
-  await r.user(REPLY([research({ images: true })], { changeRequested: false }));
+  await r.user(REPLY([research({ images: true })], { changeRequested: false }), `完整研究咖啡機，${NO_PICTURES}`);
   assert.equal(r.plans.length, 1);
   const off = r.plans[0].estimatedCalls;
   const free = picturesRig();
@@ -1434,7 +1434,7 @@ test('pictures off: a follow-up typed during the run that says it counts, for th
   assert.equal(r.run.message, '研究咖啡機\n\n這次不要找圖', 'the next automatic rounds ask the follow-up too');
   const gate = picturesRig();
   gate.panel.takeSteerTexts = () => ['這次不要找圖'];
-  await gate.user(REPLY([research({ images: true })], { changeRequested: false }), '研究咖啡機');
+  await gate.user(REPLY([research({ images: true })], { changeRequested: false }), '完整研究咖啡機');
   assert.equal(gate.plans[0].estimatedCalls, 6);
 });
 
@@ -1483,12 +1483,12 @@ test('turn: a new tree with research applies the tree only, says so, and offers 
   await r.sending;
   assert.deepEqual(r.applied, ['add_child', 'add_child']);
   assert.match(first(r, 'finish')[1], /Research has not started/);
-  assert.deepEqual(offers.map(o => o.label), ['Research this tree', 'a', 'b']);
+  assert.deepEqual(offers.map(o => o.label), ['Quick research: this tree', 'Full research: this tree', 'a']);
 });
 
-test('turn: the button of a held research keeps the quick research the user named', async () => {
+test('turn: a held research is offered as both kinds, the one it would have run first', async () => {
   const { asksQuickResearch } = load('core/quick-research.ts');
-  for (const [words, quick] of [['build a tree and quick research it', true], ['build a tree and research it', false]]) {
+  for (const [words, quick] of [['build a tree and quick research it', true], ['build a tree and research it', true], ['build a tree and do a full research of it', false]]) {
     const r = turnRig();
     const offers = [];
     r.panel.attachUpgrades = list => offers.push(...list);
@@ -1497,7 +1497,7 @@ test('turn: the button of a held research keeps the quick research the user name
     await start(r);
     r.state.requests[0].resolve(REPLY([add('r', ''), add('c', 'new:r'), study('new:c')], { remaining: '' }));
     await r.sending;
-    assert.equal(asksQuickResearch(offers[0].message), quick, offers[0].message);
+    assert.deepEqual(offers.map(offer => asksQuickResearch(offer.message)), [quick, !quick], words);
   }
 });
 
@@ -1529,7 +1529,7 @@ test('turn: unasked research does not run, the chain ends, and the button carrie
   await r.sending;
   assert.deepEqual(r.applied, ['add_child']);
   assert.match(first(r, 'finish')[1], /Research has not started/);
-  assert.equal(offers.length, 1);
+  assert.deepEqual(offers.map(o => o.label), ['Quick research: these cards', 'Full research: these cards']);
   assert.match(offers[0].message, /Weights/);
   assert.match(offers[0].message, /write the weights/);
   assert.equal(r.state.requests.length, 1, 'no further round');
@@ -1587,5 +1587,5 @@ test('turn: a doubted card that could not be made is not named', async () => {
 test('turn: research held for its own button gets no second one for the doubted card', async () => {
   const held = await doubtTurn({ reply: { unsure, actions: [add('r', ''), add('c', 'new:r'), study('new:c')] } });
   assert.match(held.said, /not sure about “c”/);
-  assert.deepEqual(held.offers.map(o => o.label), ['Research this tree']);
+  assert.deepEqual(held.offers.map(o => o.label), ['Quick research: this tree', 'Full research: this tree']);
 });

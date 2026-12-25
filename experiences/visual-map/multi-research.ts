@@ -23,7 +23,13 @@ import { justDoneOf, type ResearchRest } from "./just-done";
 import { errorNotice } from "./note-style-picker";
 import { type ChatResearchOutcome, type ChatWorkTopic } from "./map-chat-chain-run";
 import { type ResearchRequestWithReferences } from "./chat-research-sources";
-import { batchPlanModes, groupByRoot, planBatchTrees, type ResearchPlanSession } from "../../core/research-plan";
+import {
+  batchPlanModes,
+  groupByRoot,
+  planBatchTrees,
+  type CardOutcome,
+  type ResearchPlanSession
+} from "../../core/research-plan";
 import { KnowledgeChecks, ResearchFlow, citedWaits, type CrossPorts, type StagedParent } from "./research-flow";
 import type { ResearchProofOutcome } from "../../core/steps/research-proof/outcome";
 import { CardStopped, isCardStopped, MAX_BATCH_CONCURRENCY, type CardRun } from "./expansion-batch";
@@ -47,6 +53,8 @@ export interface ResearchBatch {
   session?: ResearchPlanSession;
   /** The outline each card gets as its brief, instead of a plan. */
   outline?: readonly PlanNode[];
+  /** With `outline`: a parent of cards of this batch is written from the cards below it, as in a planned batch, not looked up itself. */
+  parentsFromBelow?: boolean;
   /** 全部研究 on knowledge trees with 「先做企劃再查」 on: the tree a batch outside the fast flow is proofread against. */
   proofTree?: readonly PlanNode[];
   /** Aborting it also stops the chart steps of the cards this batch wrote. */
@@ -327,6 +335,12 @@ export class MultiResearch {
           if (ownsSession) session?.end();
         };
         const batchIds = nodes.map(node => node.id);
+        // How each card came out, for the parents written from the cards below them without a plan.
+        const outcomes = new Map<string, CardOutcome>();
+        const settle = (id: string, outcome: CardOutcome): void => {
+          session?.settle(id, outcome);
+          outcomes.set(id, outcome);
+        };
         // A card alone in its tree is never planned: it follows the plan stored in its notes (decided per tree, not per batch).
         const singles = new Map<string, { text: string; figureNames: readonly string[] }>();
         // 「先做企劃再查」 of this run: off, only the division of labour of two or more cards is planned.
@@ -350,6 +364,7 @@ export class MultiResearch {
           [...groupByRoot(this.cardContext.subtreePlanNodes(), batchIds).values()]
             .filter(group => group.length === 1)
             .map(group => group[0]);
+        const fromBelow = new Set(outline && batch.parentsFromBelow ? this.parentsFromBelow(batchIds, aloneIds()) : []);
         // Two plan blocks in any card of the batch or in its roots stop it before any planning or AI call (research all checked already).
         const stopOnTwoBlocks = async (planSignal: AbortSignal): Promise<void> => {
           if (await this.planBlocks.twoBlocksStop(batchIds, planSignal))
@@ -500,7 +515,9 @@ export class MultiResearch {
                     after: (child: MapNode): string[] =>
                       (flow?.has(child.id)
                         ? []
-                        : [...(session?.prerequisitesOf(child.id) ?? []), ...(cited.get(child.id) ?? [])]
+                        : fromBelow.has(child.id)
+                          ? this.cardContext.basisNodes(child.id).map(node => node.id)
+                          : [...(session?.prerequisitesOf(child.id) ?? []), ...(cited.get(child.id) ?? [])]
                       ).flatMap(id => {
                         const path = batchPaths.get(id);
                         return path ? [path] : [];
@@ -534,7 +551,7 @@ export class MultiResearch {
             heard(async (child, batchSignal, accepted, saved, ready) => {
               if (busy(child)) {
                 skipped++;
-                session?.settle(child.id, "skipped");
+                settle(child.id, "skipped");
                 accepted();
                 return "skipped";
               }
@@ -566,7 +583,7 @@ export class MultiResearch {
                 const brief = inFlow ? "" : presentBrief();
                 // Only the links the plan gave this card (and the lines beside them) vouch for a pasted video, a source and a full-text request.
                 const planUserText = planned ? session!.userTextOf(child.id) : "";
-                if (planned && session!.modeOf(child.id) === "integrate") {
+                if (fromBelow.has(child.id) || (planned && session!.modeOf(child.id) === "integrate")) {
                   accepted();
                   const integrate = (
                     planBrief: string,
@@ -584,14 +601,14 @@ export class MultiResearch {
                       charts: { owner: batch.chartOwner, hold: flow?.watch(child.id)?.holdCharts },
                       scope: {
                         ...this.topicIntegration.integrationScopeOf(
-                          session!,
+                          planned ? session! : { outcomeOf: id => outcomes.get(id) },
                           child,
                           batchMap,
                           count => (summaryOnly += count)
                         ),
                         ...(staged ? { staged } : {}),
                         onSaved: saved => flow?.watch(child.id)?.saved(saved),
-                        ...(request.requirements?.trim() && !request.noOwnRequest
+                        ...(planned && request.requirements?.trim() && !request.noOwnRequest
                           ? { onAnswer: (text: string | undefined) => (answer = text) }
                           : {})
                       }
@@ -634,7 +651,7 @@ export class MultiResearch {
                         // Its dependants start now: they need its figures and its outcome.
                         if (planned) {
                           session!.report(child.id, stage.result.figures);
-                          session!.settle(child.id, "written");
+                          settle(child.id, "written");
                         }
                         ready();
                       }
@@ -658,7 +675,7 @@ export class MultiResearch {
                 }
               } catch (error) {
                 const status = batchSignal.aborted || isCardStopped(error) ? "stopped" : "failed";
-                session?.settle(child.id, status);
+                settle(child.id, status);
                 come({
                   id: child.id,
                   title: note.title,
@@ -673,7 +690,7 @@ export class MultiResearch {
                 web.unsure = (web.unsure ?? 0) + 1;
                 done.unsure(batchMap.id, child.id, child.path);
               }
-              session?.settle(child.id, batchSignal.aborted && !outcome ? "stopped" : "written");
+              settle(child.id, batchSignal.aborted && !outcome ? "stopped" : "written");
               step ??= last;
               come({
                 id: child.id,
@@ -751,6 +768,14 @@ export class MultiResearch {
     } catch (error) {
       errorNotice(error);
     }
+  }
+  /** The parents of an unplanned batch that are written from the cards below them (a card alone in its tree is researched itself). */
+  private parentsFromBelow(batchIds: readonly string[], alone: readonly string[]): string[] {
+    const tree = this.cardContext.subtreePlanNodes();
+    const researched = new Set(tree.filter(item => item.researched).map(item => item.id));
+    return [...batchPlanModes(tree, batchIds, researched)]
+      .filter(([id, mode]) => mode === "integrate" && !alone.includes(id))
+      .map(([id]) => id);
   }
   /** The proofread between the notes of a planned batch, over the run module; each fix is its own undo step. */
   private crossPorts(

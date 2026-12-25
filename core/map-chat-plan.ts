@@ -2,7 +2,7 @@ import { toSimplifiedFold } from "../i18n/han-fold";
 import type { MapAiMode, ResearchDepth, ResearchMode } from "../ai/types";
 import type { MapChatContext } from "./map-chat-context";
 import { mapChatAutoMaxCalls } from "./map-chat-chain";
-import { costliestTrees, researchBatchCalls, type ResearchCallBasis } from "./research-calls";
+import { costliestTrees, quickResearchCalls, researchBatchCalls, type ResearchCallBasis } from "./research-calls";
 import { groupByRoot } from "./research-plan";
 import { BOOK_REQUEST } from "./steps/map-chat/default-upgrades";
 import { MAP_CHAT_NEW_PREFIX, type MapChatAction } from "./steps/map-chat/step";
@@ -394,6 +394,10 @@ export function estimateChatCalls(
         case "research_standard": {
           // The worst case of a researched card; this action's own "images this time" words win over the setting.
           const cards = targetCount(action.nodeIds, selection);
+          if (action.quick) {
+            calls += quickResearchCalls(cards, options);
+            break;
+          }
           const basis = {
             ...options,
             ...(action.images ? { images: true } : action.imagesOff ? { images: false } : {})

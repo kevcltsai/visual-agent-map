@@ -1582,8 +1582,6 @@ integrationTest('map chat: keys inside the chat field are not taken by the view 
   assert.equal(find2(['Mod'], 'z').func(eventOn(chatField)), true, 'Mod+Z stays with the text field (its own undo)'); assert.equal(travel.length, 0);
   assert.equal(find2(['Mod', 'Shift'], 'z').func(eventOn(chatField)), true); assert.equal(travel.length, 0);
   h.view.mapCanvas.cardEls = new Map([['x', { id: 'card' }]]); // a card exists, but it does not have focus
-  assert.equal(find2(['Mod'], 'Enter').func(eventOn(chatField)), true, 'Mod+Enter is not turned into "add subtopic" inside the chat');
-  assert.equal(find2(['Shift'], 'Enter').func(eventOn(chatField)), true, 'Shift+Enter stays a line break');
   assert.equal(find2([], 'F2').func(eventOn(chatField)), true);
 });
 

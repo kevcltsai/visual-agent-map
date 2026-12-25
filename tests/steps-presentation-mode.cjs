@@ -183,7 +183,7 @@ test('42: a folded branch is presented as itself, never its descendants', async 
   assert.equal(h.view.map.nodes.find(n => n.id === h.ids.branch).collapsed, true, 'the fold is not opened');
 });
 
-test('42: Delete, Backspace, Enter, F2, Mod+Enter and Shift+Enter do nothing during a presentation; they work again afterwards', async () => {
+test('42: Delete, Backspace, Enter, F2 and Enter with a modifier do nothing during a presentation; they work again afterwards', async () => {
   const h = await harness();
   h.view.selection.setSelected(null); h.view.presentationSession.startPresentation();
   const notes = h.view.map.nodes.length, history = h.view.history.past.length, files = [...h.contents.keys()].join('|');
@@ -214,7 +214,7 @@ test('42: keys in a text field or the chat are left alone; composition is ignore
   assert.equal(h.view.presentationSession.presentation, null);
 });
 
-test('42: Mod+Z, Mod+Shift+Z, F2, Mod+Enter, Shift+Enter and Mod+F on the view scope are swallowed while presenting', async () => {
+test('42: Mod+Z, Mod+Shift+Z, F2 and Mod+F on the view scope are swallowed while presenting', async () => {
   const h = await harness();
   let travelled = 0, renamed = 0;
   h.view.historyTravel.travel = async () => { travelled++; }; h.view.cardTextEdit.startCardTitleEdit = () => { renamed++; };
@@ -225,7 +225,7 @@ test('42: Mod+Z, Mod+Shift+Z, F2, Mod+Enter, Shift+Enter and Mod+F on the view s
   h.view.presentationSession.startPresentation();
   assert.equal(fire('z', ['Mod']), false); assert.equal(fire('z', ['Mod', 'Shift']), false); assert.equal(fire('Z', ['Mod', 'Shift']), false); await h.settle();
   assert.equal(travelled, 1, 'no undo or redo while presenting, yet the key is swallowed');
-  for (const [key, mods] of [['F2', []], ['Enter', ['Mod']], ['Enter', ['Shift']], ['f', ['Mod']]]) assert.equal(fire(key, mods), false, `${key} swallowed`);
+  for (const [key, mods] of [['F2', []], ['f', ['Mod']]]) assert.equal(fire(key, mods), false, `${key} swallowed`);
   assert.equal(renamed, 0); assert.equal(h.view.mapFind.mapSearch, null, 'Mod+F opens no search box');
   h.view.presentationSession.exitPresentation();
   h.doc.activeElement = h.card('alpha');
@@ -381,7 +381,7 @@ test('bug bash #05: during a presentation the card toolbar (AI explore, Style, M
   const before = bytes();
   h.view.selection.setSelected(h.ids.root);
   h.view.presentationSession.startPresentation();
-  // B08: Style, Note, More (no Add: the edge + and Cmd-Enter add a subtopic).
+  // B08: Style, Note, More (no Add: the edge + and Tab add a subtopic).
   const tools = [byClass('root', 'vam-card-tool-style'), byClass('root', 'vam-card-tool-more')];
   assert.ok(tools.every(Boolean), 'Style and More exist on the card as their own buttons');
   assert.ok(byClass('root', 'vam-detail-button'), 'and Note');
@@ -402,9 +402,9 @@ test('bug bash #05: during a presentation the card toolbar (AI explore, Style, M
   await h.view.topicCreate.addNode(h.view.map.nodes[0], 'from AI', false, false); await h.settle();
   assert.equal(h.view.map.nodes.length, count + 1, 'the internal path (AI write-back) still creates a node during a presentation');
   h.view.presentationSession.exitPresentation();
-  // The toolbar has no Add since B08; Cmd-Enter on the card adds a subtopic (the edge + is covered in steps-card-edge-entry).
-  h.press('Enter', { metaKey: true }, h.card('root')); await h.settle();
-  assert.equal(h.view.map.nodes.length, count + 2, 'after leaving, Cmd-Enter creates a subtopic again');
+  // The toolbar has no Add since B08; Tab on the card adds a subtopic (the edge + is covered in steps-card-edge-entry).
+  h.press('Tab', {}, h.card('root')); await h.settle();
+  assert.equal(h.view.map.nodes.length, count + 2, 'after leaving, Tab creates a subtopic again');
 });
 
 // Overlaps the tools test above on purpose: there the stylesheet assertion fails first on the old code, so this one shows the undo assertion failing on its own.

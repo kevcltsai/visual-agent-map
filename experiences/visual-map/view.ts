@@ -756,6 +756,11 @@ export class VisualAgentMapView extends ItemView {
       event.stopPropagation();
       return;
     }
+    if (event.key === "Escape" && this.cardKeys.leaveTools(target)) {
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
     // An open search closes first, also when the focus went back to the map; so does a branch an outline reveal opened (no box).
     if (event.key === "Escape" && (this.mapFind.mapSearch || this.mapFind.searchOpen)) {
       event.preventDefault();
@@ -822,23 +827,6 @@ export class VisualAgentMapView extends ItemView {
       run?.();
       return false;
     });
-    // Mod+Enter adds a subtopic and Shift+Enter a sibling of the focused card. Obsidian binds Mod+Enter to "open link in new tab"
-    // before the card ever sees the key, so the view scope claims it while a card has focus.
-    const cardKey =
-      (sibling: boolean) =>
-      (event: KeyboardEvent): boolean => {
-        if (this.closed || event.isComposing || event.defaultPrevented) return true;
-        // The book lock is asked per card by cardKeyAction below (only the book tree is locked, not a research tree beside it).
-        if (this.presentationSession.presentation || this.noteLoading.notesLoading()) return false;
-        if (this.selection.state.multiSelectMode) return true;
-        const node = this.levels.focusedCard(this.contentEl.ownerDocument?.activeElement);
-        const run = node && this.keyboardNav.cardKeyAction(sibling ? "add-sibling" : "add-child", node, event);
-        if (!run) return true;
-        run();
-        return false;
-      };
-    scope.register(["Mod"], "Enter", cardKey(false));
-    scope.register(["Shift"], "Enter", cardKey(true));
     // Mod+F opens the map search only while the keyboard is on the map itself; in an editor, the chat or any field it stays Obsidian's.
     scope.register(["Mod"], "f", (event: KeyboardEvent): boolean => this.mapFind.searchKey(event));
     scope.register([], "Escape", (event: KeyboardEvent): boolean => {
@@ -1038,7 +1026,7 @@ export class VisualAgentMapView extends ItemView {
   /** 逐層看: the whole map with three levels and one card opened for reading (levels/level-view.ts). */
   get levels(): LevelView {
     return (this.levelsState ??= new LevelView({
-      cardKey: (event, el, node) => this.cardKeys.onCardKeydown(event, el, node, this.notes.get(node.id)),
+      cardKey: (event, el, node) => this.cardKeys.onCardKeydown(event, el, node),
       session: () => this.session,
       plugin: () => this.plugin,
       mapCanvas: () => this.mapCanvas,
@@ -3077,7 +3065,7 @@ export class VisualAgentMapView extends ItemView {
       },
       true
     );
-    card.addEventListener("keydown", event => this.cardKeys.onCardKeydown(event, card, node, note));
+    card.addEventListener("keydown", event => this.cardKeys.onCardKeydown(event, card, node));
     const aimTopic = (on: boolean): void => {
       if (on) this.relationLines.hoverTopic = node.id;
       else if (this.relationLines.hoverTopic === node.id) this.relationLines.hoverTopic = null;

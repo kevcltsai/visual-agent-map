@@ -206,7 +206,13 @@ export class CardTextEdit {
       // The field owns its keys: shortcuts, arrows and Delete must not reach the canvas.
       event.stopPropagation();
       if (event.isComposing) return;
-      if (event.key === "Enter") {
+      // The Tab or Enter that added this card may still be held down: its repeats neither end the name nor leave the field.
+      if (event.repeat && (event.key === "Tab" || event.key === "Enter")) {
+        event.preventDefault();
+        return;
+      }
+      // Tab on a card's name goes back to its card, as Enter does: natively it lands on the card's width handle.
+      if (event.key === "Enter" || (event.key === "Tab" && !event.shiftKey && state.target === "card")) {
         event.preventDefault();
         finish(true);
       } else if (event.key === "Escape") {
@@ -544,7 +550,7 @@ export class CardTextEdit {
   }
   /**
    * A plain click on a card (no drag, no modifier): a click on the summary text turns it into a field. The title is not
-   * edited by a click (a click selects the card); double-click, Enter or F2 edits it.
+   * edited by a click (a click selects the card); double-click or F2 edits it.
    * The point is checked against the boxes because enableDrag captures the pointer, so the target is often the card.
    * The add-summary line (faint, shown while the card is selected) only counts when the card was already selected
    * before this press. Returns true when an editor opened.
@@ -598,6 +604,12 @@ export class CardTextEdit {
       if (this.earlyName !== early || early.end || event.isComposing || event.ctrlKey || event.metaKey || event.altKey)
         return;
       if ((event.target as Element | null)?.closest?.("input, textarea, select, [contenteditable=true]")) return;
+      // The key that asked for the card is still down, or was pressed twice: one card, and its name stays open.
+      if (event.key === "Tab" || (event.key === "Enter" && event.repeat)) {
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+      }
       if (event.key === "Enter") early.end = "save";
       else if (event.key === "Escape") early.end = "cancel";
       else if (event.key === "Backspace") early.text = [...early.text].slice(0, -1).join("");

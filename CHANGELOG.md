@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 - The opening screen's examples now say what you want to do: learn a new field, compare options, plan something, or make a picture book. "Start from a picture" moved to "Help", where one press still puts its sentence into the message field.
+- Keys on a card are now the ones most mind map programs use: Tab adds a subcard and Enter a card beside it (on a top card, Enter adds a subcard). F2 or a double-click changes the title, F6 goes into the card's tools and Esc comes back. Ctrl/Cmd+Enter and Shift+Enter no longer add cards. "Keyboard shortcuts" lists them all.
 - "Add first card" on an empty map and the "+" of a text block add a card at once; before, a list of types came first. To give a card another type, open its card settings, or use "Add another type" in its "⋯".
 - The nine "Maintenance" and "Diagnostics" commands are now one, "Maintenance and diagnostics…", which lists them and says when you need each. If you had set a hotkey for one of the nine, set it again for the new command.
 - Asking the AI chat to research now runs the quick research, so you can keep exploring. The full one runs when you ask for it, or for checked facts or sources. The chat says which of the two it runs, and while a plan waits you can change it with one press.

@@ -4,13 +4,14 @@ import { t, type TranslationKey } from "../../i18n";
 /** The map's keys, as the card and view handlers bind them; `Mod` reads ⌘ on macOS and Ctrl elsewhere. */
 export const MAP_KEYBOARD_SHORTCUTS: readonly { keys: readonly string[]; action: TranslationKey }[] = [
   { keys: ["↑", "↓", "←", "→"], action: "ui.shortcut_move_between_cards" },
-  { keys: ["Enter", "F2"], action: "ui.shortcut_rename" },
-  { keys: ["Mod+Enter"], action: "ui.shortcut_add_subtopic" },
-  { keys: ["Shift+Enter"], action: "ui.shortcut_add_sibling" },
+  { keys: ["Tab"], action: "ui.shortcut_add_subtopic" },
+  { keys: ["Enter"], action: "ui.shortcut_add_sibling" },
+  { keys: ["F2"], action: "ui.shortcut_rename" },
   { keys: ["Alt+↑", "Alt+↓"], action: "ui.shortcut_reorder_sibling" },
   { keys: ["Space"], action: "ui.shortcut_toggle_collapse" },
   { keys: ["Delete", "Backspace"], action: "ui.shortcut_remove" },
-  { keys: ["Tab"], action: "ui.shortcut_card_tools" },
+  { keys: ["F6"], action: "ui.shortcut_card_tools" },
+  { keys: ["Shift+Tab"], action: "ui.shortcut_leave_card" },
   { keys: ["Shift+F10"], action: "ui.shortcut_context_menu" },
   { keys: ["Mod+F"], action: "ui.shortcut_search_map" },
   { keys: ["Mod+Z"], action: "ui.shortcut_undo" },

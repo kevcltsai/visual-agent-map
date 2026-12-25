@@ -139,16 +139,16 @@ test('no key hint line under either field: the card holds only the field, and th
   for (const lang of ['en', 'zh-TW', 'zh-CN']) for (const key of ['ui.card_edit_title_keys', 'ui.card_edit_summary_keys']) assert.equal(translate(lang, key), key, `${lang} ${key} no longer defined`);
 });
 
-test('a single click on the title selects the card and opens no field; Enter on the focused card opens the title field', async () => {
+test('a single click on the title selects the card and opens no field; F2 on the focused card opens the title field', async () => {
   const h = await harness(); place(h, 'leaf');
   press(h, 'leaf', centre(TITLE));
   assert.equal(nothingOpen(h, 'leaf'), true, 'a click only selects');
   assert.equal(h.view.selection.state.selected, h.ids.leaf, 'the card is selected');
   h.card('leaf').handlers.get('click')({ target: h.card('leaf'), clientX: centre(TITLE).x, clientY: centre(TITLE).y, metaKey: false, ctrlKey: false });
   assert.equal(nothingOpen(h, 'leaf'), true, 'the click event that follows opens nothing either');
-  const event = { key: 'Enter', target: h.card('leaf'), isComposing: false, shiftKey: false, ctrlKey: false, metaKey: false, altKey: false, preventDefault() { this.prevented = true; } };
+  const event = { key: 'F2', target: h.card('leaf'), isComposing: false, shiftKey: false, ctrlKey: false, metaKey: false, altKey: false, preventDefault() { this.prevented = true; } };
   h.card('leaf').handlers.get('keydown')(event);
-  assert.ok(titleField(h, 'leaf'), 'Enter opens the title field'); assert.equal(event.prevented, true);
+  assert.ok(titleField(h, 'leaf'), 'F2 opens the title field'); assert.equal(event.prevented, true);
 });
 
 test('click on the summary opens a textarea with the whole summary; Enter saves it to the note; Shift+Enter is a new line and saves nothing', async () => {

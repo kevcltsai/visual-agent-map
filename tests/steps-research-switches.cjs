@@ -6,7 +6,7 @@ const { load } = require('./support-replay.cjs');
 const S = require('./support.cjs');
 
 const { AiTaskService } = load('core/ai-task-service.ts', {}, { window: { setTimeout, clearTimeout } });
-const { aiModeOptions, briefOptions, researchContext } = load('experiences/visual-map/ai-mode.ts');
+const { aiModeOptions, quickOptions, researchContext } = load('experiences/visual-map/ai-mode.ts');
 const { settingsFromSaved } = load('settings-from-saved.ts');
 const { DEFAULT_SETTINGS } = load('core/repository-settings.ts');
 
@@ -89,20 +89,47 @@ test('charts: the switch taken at the start decides; without one the live settin
   assert.equal(on.chartEligible({ ...input, switches: { web: true, charts: false } }), false);
 });
 
-test('the switch row: 上網研究 alone, saved on press; pictures, videos and charts follow the depth and a saved off is dropped', () => {
+test('the switch row: 上網研究 and the three of a quick research, off until turned on, saved on press and kept', () => {
   const { researchSwitchItems } = S.load('experiences/visual-map/web-switch.ts', { obsidian: S.obsidian });
   let saved = 0;
   const plugin = { settings: { ...DEFAULT_SETTINGS }, saveSettings: async () => { saved++; } };
   const items = () => researchSwitchItems(plugin);
-  assert.deepEqual(S.plain(items().map(item => item.key)), ['web']);
-  assert.ok(items()[0].checked && !items()[0].disabled);
+  const on = () => S.plain(items().map(item => [item.key, item.quick, item.checked, item.disabled]));
+  assert.deepEqual(on(), [['web', false, true, false], ['images', true, false, false], ['videos', true, false, false], ['proof', true, false, false]]);
+  items()[1].toggle(); items()[3].toggle();
+  assert.equal(saved, 2);
+  const kept = settingsFromSaved(JSON.parse(JSON.stringify(plugin.settings)));
+  assert.deepEqual([kept.quickFindImages, kept.quickFindVideos, kept.quickProof], [true, false, true]);
   items()[0].toggle();
-  assert.equal(plugin.settings.webResearch, false);
-  assert.equal(saved, 1);
-  assert.equal(items()[0].checked, false);
+  assert.deepEqual(on(), [['web', false, false, false], ['images', true, true, true], ['videos', true, false, true], ['proof', true, true, true]], 'without the web they wait, their values stay');
   const old = { mapChatFindImages: false, findVideos: false, addDiagramsAfterResearch: false };
   const now = settingsFromSaved(old);
   assert.deepEqual([now.mapChatFindImages, now.findVideos, now.addDiagramsAfterResearch], [true, true, true]);
+  assert.deepEqual([now.quickFindImages, now.quickFindVideos, now.quickProof], [false, false, false]);
+});
+
+test('快速研究 does what the user turned on and nothing more: each switch alone, all, none, and without the web', () => {
+  const { proofreadsRun } = load('ai/types.ts');
+  const { quickResearchCalls } = load('core/research-calls.ts');
+  const does = (more, none) => {
+    const run = quickOptions({ ...DEFAULT_SETTINGS, ...more }, none);
+    assert.equal(run.researchDepth, 'fast');
+    return [run.visualMode, run.videoMode, proofreadsRun(run), !!run.switches.briefPictures].map(String).join(' ');
+  };
+  assert.equal(does({}), 'off off false true');
+  assert.equal(does({ quickFindImages: true }), 'on off false true');
+  assert.equal(does({ quickFindVideos: true }), 'off on false true');
+  assert.equal(does({ quickProof: true }), 'off off true true');
+  const all = { quickFindImages: true, quickFindVideos: true, quickProof: true };
+  assert.equal(does(all), 'on on true true');
+  assert.equal(does(all, true), 'off on true false', 'no pictures this time');
+  assert.equal(does({ ...all, webResearch: false }), 'off off false true');
+  assert.equal(proofreadsRun(aiModeOptions()), true, 'a full one always');
+  assert.equal(proofreadsRun(aiModeOptions(true, true, 'fast')), false, 'a new card\'s overview never');
+  const calls = more => quickResearchCalls(10, more);
+  assert.equal(calls({ quickImages: true }) - calls({}), 10);
+  assert.equal(calls({ quickProof: true }) - calls({}), 20);
+  assert.equal(calls({ web: false, quickImages: true, quickProof: true }), calls({ web: false }));
 });
 
 test('features that need the web say so and do nothing with the switch off', () => {
@@ -120,8 +147,8 @@ test('switch off: a request with no research mode set gets no web tool either', 
 test('charts by depth: 快速研究 adds them (briefCharts), a new card\'s overview at the same depth does not, standard and deep do', () => {
   const fast = aiModeOptions(true, true, 'fast', true, true);
   assert.equal(researchContext(fast, true).addCharts, false, 'the overview of a newly expanded card');
-  assert.equal(researchContext(briefOptions(fast), true).addCharts, true, '快速研究');
-  assert.equal(researchContext(briefOptions(aiModeOptions(true, true, 'fast', false, true)), true).addCharts, true, 'without the web too');
+  assert.equal(researchContext(quickOptions(DEFAULT_SETTINGS), true).addCharts, true, '快速研究');
+  assert.equal(researchContext(quickOptions({ webResearch: false }), true).addCharts, true, 'without the web too');
   assert.equal(researchContext(aiModeOptions(true, true, 'normal', true, true), true).addCharts, true);
-  assert.equal(researchContext(briefOptions(fast), false).addCharts, false, 'a caller with charts off');
+  assert.equal(researchContext(quickOptions(DEFAULT_SETTINGS), false).addCharts, false, 'a caller with charts off');
 });

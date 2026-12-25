@@ -3,7 +3,7 @@ import type { MapChatRequest, MapChatResult } from "../../core/map-chat-service"
 import type { MapChatAction } from "../../core/steps/map-chat/step";
 import type { TopicChatLineInput, TopicRecordStatus } from "../../core/topic-chat-records";
 import { planFor } from "../../core/map-chat-plan";
-import { chatResearchKind, withResearchKind } from "../../core/quick-research";
+import { askedMedia, chatResearchKind, withResearchKind } from "../../core/quick-research";
 import type { ResearchCallBasis } from "../../core/research-calls";
 import { t } from "../../i18n";
 import type { ContentLanguage } from "../../i18n";
@@ -162,11 +162,12 @@ export class TopicChatRun {
       }
       // The same rule as in the chat about the whole map: 「研究」 alone is the quick one.
       const said = [text, ...steers.delivered()].join("\n\n");
-      const kind = chatResearchKind(result.actions, [said, ...earlierWords(entry)], {
+      const messages = [said, ...earlierWords(entry)];
+      const kind = chatResearchKind(result.actions, messages, {
         book: false,
         hasFull: id => this.ports.hasFullResearch(id)
       });
-      result.actions = withResearchKind(result.actions, kind === "quick");
+      result.actions = withResearchKind(result.actions, kind === "quick", askedMedia(messages));
       const verdicts = judgeTopicScope(result.actions, map.nodes, node.id);
       const allowed = result.actions.filter((_, index) => verdicts[index] === "ok");
       // A reply that would need the user's yes first (a plan) is not applied here: the side panel has the plan screen.

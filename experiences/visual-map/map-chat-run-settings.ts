@@ -51,10 +51,15 @@ export class MapChatRunSettings {
   private autoLabelEl!: HTMLElement;
   /** "Find images while researching" [Off | On]: its row (after a separator from the switch above), built on first use. */
   private switchesEl!: HTMLElement;
+  /** What a quick research does besides: a group of its own under a line that says so. */
+  private quickEl!: HTMLElement;
+  private quickHeadEl!: HTMLElement;
   private switchesSepEl!: HTMLElement;
   private switchButtons: HTMLButtonElement[] = [];
   /** 「保存對話」: its key, and under it where the conversation is kept. */
   private recordsEl!: HTMLElement;
+  /** Keeps 「保存對話」 apart from the research rows above it. */
+  private recordsSepEl!: HTMLElement;
   private recordsButton: HTMLButtonElement | null = null;
   private recordsExplainEl: HTMLElement | null = null;
   /** Whether the whole-flow block shows its step list (closed by default, closed again by a new conversation). */
@@ -96,6 +101,16 @@ export class MapChatRunSettings {
       attr: { role: "group", "aria-label": t("ui.research_switches_scope") }
     });
     this.switchesEl.hidden = true;
+    this.quickEl = menu.createDiv({
+      cls: "vam-map-chat-switches",
+      attr: { role: "group", "aria-labelledby": `${this.ports.idBase}-quick` }
+    });
+    this.quickEl.hidden = true;
+    this.quickHeadEl = this.quickEl.createDiv({
+      cls: "vam-map-chat-settings-explain",
+      attr: { id: `${this.ports.idBase}-quick` }
+    });
+    this.recordsSepEl = menu.createEl("hr", { attr: { role: "separator" } });
     this.recordsEl = menu.createDiv({ cls: "vam-map-chat-switches" });
     this.recordsEl.hidden = true;
   }
@@ -110,7 +125,8 @@ export class MapChatRunSettings {
     if (!this.imageModeEl.hidden && this.imageModeButtons)
       keys.push(this.imageModeButtons.preview, this.imageModeButtons.direct);
     if (!this.flowEl.hidden && this.flowHeadEl) keys.push(this.flowHeadEl);
-    if (!this.switchesEl.hidden) keys.push(...this.switchButtons.filter(button => !button.disabled));
+    if (!this.switchesEl.hidden || !this.quickEl.hidden)
+      keys.push(...this.switchButtons.filter(button => !button.disabled));
     if (!this.recordsEl.hidden && this.recordsButton) keys.push(this.recordsButton);
     return keys;
   }
@@ -208,17 +224,23 @@ export class MapChatRunSettings {
     this.renderSwitches();
   }
 
-  /** The research switch (上網研究), a key that says its name and On or Off (on the opening screen and in a conversation). */
+  /** The research switches (上網研究, and what a quick research does besides), each a key that says its name and On or Off (on the opening screen and in a conversation). */
   renderSwitches(): void {
     if (!this.ports.built()) return;
     const items = this.ports.host.researchSwitches?.() ?? [];
-    this.switchesEl.hidden = !items.length;
+    this.switchesEl.hidden = !items.some(item => !item.quick);
+    this.quickEl.hidden = !items.some(item => item.quick);
+    const offline = items.some(item => item.quick && item.disabled);
+    this.quickHeadEl.setText(t(offline ? "ui.quick_switches_head_offline" : "ui.quick_switches_head"));
     this.switchesSepEl.hidden = !items.length || this.autoApplyEl.hidden;
     this.renderRecords();
     for (const [index, item] of items.entries()) {
       let button = this.switchButtons[index];
       if (!button) {
-        button = this.switchesEl.createEl("button", { cls: "vam-map-chat-switch", attr: { type: "button" } });
+        button = (item.quick ? this.quickEl : this.switchesEl).createEl("button", {
+          cls: "vam-map-chat-switch",
+          attr: { type: "button" }
+        });
         button.addEventListener("click", () => {
           this.ports.host.researchSwitches?.()[index]?.toggle();
           this.renderSwitches();
@@ -237,6 +259,7 @@ export class MapChatRunSettings {
     if (!this.ports.built()) return;
     const { host } = this.ports;
     this.recordsEl.hidden = !host.setRecords;
+    this.recordsSepEl.hidden = !host.setRecords || (this.switchesEl.hidden && this.quickEl.hidden);
     if (!host.setRecords) return;
     const on = host.recordsEnabled?.() === true;
     if (!this.recordsButton) {

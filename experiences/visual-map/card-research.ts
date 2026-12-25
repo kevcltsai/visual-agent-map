@@ -39,7 +39,13 @@ import {
   instructionLanguageOf,
   type UiLanguage
 } from "../../i18n";
-import type { AiResult, ReasoningLevel, TaskContext, TreeProposalDraft } from "../../ai/types";
+import {
+  proofreadsRun,
+  type AiResult,
+  type ReasoningLevel,
+  type TaskContext,
+  type TreeProposalDraft
+} from "../../ai/types";
 import { standardTemplate } from "../../ai/detail-templates";
 import { steerObserver, type ResearchObserver, type ResearchSteer } from "../../ai/research-observer";
 import { canonicalDetail, visualReferencesMarkdown } from "../../ai/result-utils";
@@ -120,8 +126,10 @@ export interface ResearchStart extends WritebackHooks {
   usageMapPath?: string;
   request?: Partial<TaskContext> & { runStyle?: RunStyle };
   runOnce?: RunOnceModel;
-  /** Shows what the user should know about a run that goes on (a summary that was backed up, an old text put back). */
+  /** Shows what the user should know about a run that goes on (a summary that was backed up). */
   notify?: (message: string) => void;
+  /** The rewrite left so many old numbers and links out; they stand in the note's box of the earlier version. Heard before the note is written. */
+  putBack?: (count: number) => void;
   /** Hears each step as it is reached, in the order of {@link ResearchStage}. */
   onStage?: (stage: ResearchStage) => void;
   /** Resolves the note style when `request.runStyle` is not given (the view's version also writes choices and shows notices). */
@@ -533,7 +541,7 @@ export class CardResearchRun {
                 context,
                 language: writeLanguage,
                 references: visualReferencesMarkdown(result.visualReferences, noteLanguageOf(language)),
-                restored: count => options.notify?.(t("ui.note_style_restored_0", count))
+                quoted: count => options.putBack?.(count)
               })
             : composed;
         }
@@ -715,9 +723,9 @@ export class CardResearchRun {
             written: after => void (written = after)
           })
         : undefined;
-    // The book (`pipeline`), Quick and a host without the port run no proofread.
+    // The book (`pipeline`), a quick research without 「多重校對」 and a host without the port run no proofread.
     const proofPorts = this.ports.proof?.();
-    if (!options.pipeline && proofPorts && context.mode === "task" && context.researchDepth !== "fast") {
+    if (!options.pipeline && proofPorts && context.mode === "task" && proofreadsRun(context)) {
       // 校對中: the note is already written and readable; the entry ends with the proofread, on success, failure and Stop.
       const proofId = this.host.proof().progressIds.next("proof");
       const shown = this.ports.progress();

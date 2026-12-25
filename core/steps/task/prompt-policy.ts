@@ -1,7 +1,7 @@
 import { deepSummaryOf } from "../../deep-summary";
 import { conclusionBase, type ConclusionBase } from "../../conclusion-base";
 import { conclusionExamples } from "../../summary-examples";
-import type { TaskContext } from "../../../ai/types";
+import { proofreadsRun, type TaskContext } from "../../../ai/types";
 import { SUMMARY_LIMIT, summaryWidth } from "../../../ai/result-utils";
 import { researchDepthText } from "../../../ai/task-policy";
 import type { ContentLanguage } from "../../../i18n";
@@ -118,13 +118,13 @@ export function outlineWanted(context: TaskContext): boolean {
 
 /**
  * A standard or deep web research of a card asks for the page sentence each cited page rests on (`sourceQuotes`), written down when
- * it cites. The proofread checks every one word for word against the page the program fetched itself. Quick research opens no page,
+ * it cites. The proofread checks every one word for word against the page the program fetched itself. A quick research counts when the user had it proofread, else it opens no page,
  * a look-up-based writer has no web and no page text (the look-up call asks instead: `research-lookup`, which opens the pages and hands the sentences on to `AiResult.sourceQuotes`), a search-only run has no page text, and local research cites no web page: none of them asks.
  */
 export function sourceQuotesWanted(context: TaskContext): boolean {
   return (
     context.researchMode === "research" &&
-    context.researchDepth !== "fast" &&
+    proofreadsRun(context) &&
     (context.mode ?? "task") === "task" &&
     !context.searchOnly &&
     !context.lookup &&
@@ -133,11 +133,11 @@ export function sourceQuotesWanted(context: TaskContext): boolean {
   );
 }
 
-/** A full web research (standard or deep, a look-up-based writer too) asks for `claims`: each checkable statement tagged as quoted from a page or worked out of page numbers; the program checks them against the pages it fetched. */
+/** A web research that is proofread (standard, deep, or quick with 「多重校對」; a look-up-based writer too) asks for `claims`: each checkable statement tagged as quoted from a page or worked out of page numbers; the program checks them against the pages it fetched. */
 export function claimsWanted(context: TaskContext): boolean {
   return (
     context.researchMode === "research" &&
-    context.researchDepth !== "fast" &&
+    proofreadsRun(context) &&
     (context.mode ?? "task") === "task" &&
     !context.searchOnly &&
     !context.countRepair &&

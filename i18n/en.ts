@@ -379,9 +379,9 @@ export const en = {
   "ui.research_media_chat": "this chat request",
   "ui.research_media_line_0_1_2_3": "Find images: {0} ({1}) · Find videos: {2} ({3})",
   "ui.research_media_web_off": "Web research is off: no images or videos were looked for.",
-  "ui.research_media_light": "Find images and videos: off · A quick research looks for neither",
+  "ui.research_media_light": "Images, videos: off · not turned on for quick research",
   "ui.research_media_light_pages":
-    "Pictures: only from the web pages it found · A quick research does not search for images or videos",
+    "Images: only from the pages it found · searching for pictures and videos was not turned on",
   "ui.outline_import_partial": "Created {0} of {1} cards: {2}",
   "ui.outline_ai_generate": "Generate an outline with AI",
   "ui.outline_ai_topic": "Research topic",
@@ -4309,15 +4309,16 @@ export const en = {
   "ui.research_hint_quick": "Text and charts",
   "ui.research_hint_quick_offline": "Text and charts, no web",
   "ui.research_hint_quick_pictures": "Text, charts, pictures from web pages",
+  "ui.research_hint_quick_find_images": " + pictures searched for",
+  "ui.research_hint_quick_find_videos": " + videos searched for",
+  "ui.research_hint_quick_proof": " + check against sources",
   "ui.research_hint_full": "With images, videos, charts",
   "ui.research_hint_full_offline": "With charts, no web",
   "ui.research_settings_open": "Research settings…",
   "ui.research_by_depth_note":
-    "Everything else follows the research depth: quick research gives text, charts and pictures from the web pages it found; full research also searches for images and videos.",
-  "ui.research_no_image_start":
-    "This research does not look at the picture: it reads only the picture's note and the anchor notes.",
+    "Everything else follows the research depth: quick research gives text, charts and pictures from the web pages it found. To add a picture search, videos or a check against sources, open the settings button in the AI chat. Full research does all of them.",
   "ui.research_no_image_done":
-    "Research done. It did not look at the picture: it used only the picture's note and the anchor notes.",
+    "This research did not look at the picture: it read only the picture's note and the anchor notes. Compare with the picture before you use it.",
   "ui.research_step_0_1": "{0} of {1} done",
   "ui.research_step_with_stage_0_1": "{0}, {1}",
   "ui.research_cross_left":
@@ -4334,7 +4335,9 @@ export const en = {
     "These cards may hold text you wrote. It is replaced, and the old version is backed up.",
   "ui.research_pick_rewrites_own_0": "{0} may hold text you wrote. It is replaced; the old version is backed up.",
   "ui.research_pick_tokens_0_1": "About {0}M–{1}M tokens",
+  "ui.research_pick_tokens_least_0": "{0}M tokens or more",
   "ui.research_pick_minutes_0": "About {0} min",
+  "ui.research_pick_minutes_least_0": "{0} min or more",
   "ui.research_pick_checked": "Checks the web pages again",
   "ui.research_pick_unchecked": "Sources are not checked",
   "ui.research_pick_stay_0": "Left as they are, because they need full research: {0}",
@@ -4454,7 +4457,7 @@ export const en = {
   "ui.trust_title": "Trust",
   "ui.trust_low": "Low",
   "ui.trust_low_text":
-    'Not compared with web pages, or with no record of it: what the AI already knew, a quick research (it only reads search results), a research from an older version (a full one too: run it again), or text you wrote or edited. Cards marked "No source found" are Low too. Not necessarily wrong; check before you use it.',
+    'Not compared with web pages, or with no record of it: what the AI already knew, a quick research without the check against sources (it only reads search results), a research from an older version (a full one too: run it again), or text you wrote or edited. Cards marked "No source found" are Low too. Not necessarily wrong; check before you use it.',
   "ui.trust_mid": "Medium",
   "ui.trust_mid_text":
     "Compared with the web pages it cites, but part of it is not confirmed, mostly because a page could not be read. Those sentences are marked in the note. A card put together from other cards is Medium at most.",
@@ -4463,7 +4466,7 @@ export const en = {
     "Compared with the web pages it cites, and every number on the card was found there. That means the numbers have a source, not that everything is right.",
   "ui.trust_raise_title": "Want it higher?",
   "ui.trust_raise":
-    'Pick cards for a full research. AI sometimes writes things a page does not say, so VAM then goes back to the pages and compares. A number it cannot find there is taken out and named in the note\'s update log. A quick research has no such step, so it stays Low. "Proofread all" looks for cards that contradict each other; it does not raise trust.',
+    'Pick cards for a full research. AI sometimes writes things a page does not say, so VAM then goes back to the pages and compares. A number it cannot find there is taken out and named in the note\'s update log. A quick research without the check against sources has no such step, so it stays Low. "Proofread all" looks for cards that contradict each other; it does not raise trust.',
   "ui.trust_raise_button": "Pick cards for full research",
   "ui.trust_left_button_0": "Last time: {0} not High",
   "ui.trust_left_title_0": "{0} did not reach High trust",
@@ -5099,7 +5102,12 @@ export const en = {
   "ui.split_moving_0": "Moving cards: {0}. Please wait.",
   "ui.maintenance_title": "Maintenance and diagnostics",
   "ui.maintenance_intro": "You only need these when a map or a note looks wrong.",
-  "ui.maintenance_run": "Run"
+  "ui.maintenance_run": "Run",
+  "ui.quick_switches_head": "What quick research does besides (slower, more tokens)",
+  "ui.quick_switches_head_offline": "Quick research: also (turn on web research first)",
+  "ui.quick_switch_images": "Search for pictures",
+  "ui.quick_switch_videos": "Search for videos",
+  "ui.quick_switch_proof": "Check against sources"
 } as const;
 
 export type TranslationKey = keyof typeof en;

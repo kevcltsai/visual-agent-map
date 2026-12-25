@@ -188,7 +188,8 @@ const key = (value: string): string => value.trim().toLocaleLowerCase();
  * heading, so the template's counts do not change. Lines in code, headings and the log section are not taken. A run again
  * on a note that already has the quoted lines takes them once more as one quote, not nested.
  * `linkOnly` (a planned run): only the links go back; an old line would put its old figure beside the new one.
- * `restored` is how many missing items the new detail has again.
+ * `restored` is how many missing items the new detail has again, `quoted` how many of them stand in that callout (a link that
+ * went to the sources section does not).
  */
 export function keepDroppedContent(input: {
   oldDetail: string;
@@ -198,7 +199,7 @@ export function keepDroppedContent(input: {
   template: DetailTemplate;
   language: ContentLanguage;
   linkOnly?: boolean;
-}): { detail: string; restored: number } {
+}): { detail: string; restored: number; quoted: number } {
   const { template, language } = input;
   // A mermaid fence is a chart: the chart step may draw it again and its numbers are not facts (the merge check ignores them
   // too), so it is neither compared nor put back.
@@ -226,7 +227,7 @@ export function keepDroppedContent(input: {
       logHeadings
     });
   const before = check(input.newDetail).missing;
-  if (!before.length) return { detail: input.newDetail, restored: 0 };
+  if (!before.length) return { detail: input.newDetail, restored: 0, quoted: 0 };
   let detail = input.newDetail;
   if (template.sections.some(section => section.role === "sources"))
     detail = carryForwardSources(detail, [oldDetail], [input.summary, detail, input.references], language, template, {
@@ -237,7 +238,11 @@ export function keepDroppedContent(input: {
     detail = quoteMissingLines(oldDetail, detail, missing, template, language, logHeadings, kept);
   const added = addedLines(input.newDetail, detail);
   const rest = check(detail, added.join("\n")).missing.length;
-  return { detail, restored: Math.max(0, before.length - rest) };
+  return {
+    detail,
+    restored: Math.max(0, before.length - rest),
+    quoted: input.linkOnly ? 0 : Math.max(0, missing.size - rest)
+  };
 }
 
 /**
@@ -329,6 +334,15 @@ function addedLines(base: string, now: string): string[] {
     const n = left.get(line) ?? 0;
     if (n) left.set(line, n - 1);
     return !n;
+  });
+}
+
+/** The note still has a box with lines of its earlier version. */
+export function holdsKeptLines(detail: string): boolean {
+  const titles = keptTitles();
+  return detail.split("\n").some(line => {
+    const match = /^>[ \t]*\[!note\][ \t]*(.+)$/.exec(line.trim());
+    return !!match && titles.has(key(match[1]));
   });
 }
 

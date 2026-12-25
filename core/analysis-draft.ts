@@ -10,16 +10,6 @@ import { contentHash } from "./content-hash";
 export const DRAFT_MAX_LEVELS = 6;
 export const DRAFT_MAX_NODES = 30;
 
-export interface BuildRequest {
-  sourceMapId: string;
-  scopeRootId: string;
-  analysisGoal: string;
-  userFramework?: readonly string[];
-  outputLanguage: string;
-  authorizedReadScope: readonly string[];
-  sourceSnapshotRevision: string;
-}
-
 export interface DraftNode {
   /** Ephemeral and unique inside one draft; carries no authority to create a path. */
   draftId: string;

@@ -395,7 +395,10 @@ export function estimateChatCalls(
           // The worst case of a researched card; this action's own "images this time" words win over the setting.
           const cards = targetCount(action.nodeIds, selection);
           if (action.quick) {
-            calls += quickResearchCalls(cards, options);
+            calls += quickResearchCalls(cards, {
+              ...options,
+              ...(action.images ? { quickImages: true } : action.imagesOff ? { quickImages: false } : {})
+            });
             break;
           }
           const basis = {

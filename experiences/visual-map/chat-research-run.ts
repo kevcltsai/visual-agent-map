@@ -10,7 +10,7 @@ import { isPlaceholder, type Note } from "../../repository";
 import { summaryOwner } from "../../core/detail-ai-hash";
 import { clip } from "../../core/clip";
 import { errorNotice } from "./note-style-picker";
-import { aiModeOptions, briefOptions } from "./ai-mode";
+import { quickOptions } from "./ai-mode";
 import type { PlanNode } from "./subtree-plan";
 import { type MapChatLine, type MapChatHost, type MapChatMessage } from "./map-chat";
 import type { LandedWork } from "./map-chat-types";
@@ -531,7 +531,7 @@ export class ChatResearchRun {
           ? unchecked && !unsourced.length
             ? "unchecked"
             : undefined
-          : quick
+          : quick && !proofed.length
             ? "quick"
             : proofed.length && unproofed
               ? "unchecked"
@@ -590,12 +590,8 @@ export class ChatResearchRun {
   /** The options of 快速研究, the same as when it is started on a card; nothing for a full research. */
   private quickOptions(request: ChatBatchRequest): Pick<ResearchRequestWithReferences, "settled" | "rewrite"> {
     if (request.researchDepth !== "fast") return {};
-    const { webResearch, mapChatFindImages } = this.plugin.settings;
     return {
-      settled: briefOptions(
-        aiModeOptions(mapChatFindImages, false, "fast", webResearch !== false, true),
-        mapChatFindImages && !request.imagesOff
-      ),
+      settled: quickOptions(this.plugin.settings, request.imagesOff),
       // A card that holds the user's own text keeps it, unless they asked for a rewrite.
       rewrite: request.rewrite === true
     };

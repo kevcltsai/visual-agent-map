@@ -30,6 +30,13 @@ const TRUST = [
   [3, "ui.legend_trust_high"]
 ] as const;
 
+/** The message field of the AI chat. */
+interface ChatField {
+  readonly draft: string;
+  toggleFromCommand(keepOpen?: boolean): void;
+  fillDraft(text: string, slot: string): void;
+}
+
 /**
  * 說明, bottom left of the map: one place to look up what stands on a map and how to use it (map-help-panel.ts), with the legend on its
  * first level: what the sheets under a card and the colour of its frame mean. A small button; the legend alone opens by itself the
@@ -57,9 +64,26 @@ export class MapLegend {
   private readonly help = new MapHelpPanel({
     canvas: () => this.canvas,
     legend: box => this.drawMarks(box),
-    openTrust: () => this.openTrust()
+    openTrust: () => this.openTrust(),
+    say: (text, slot) => this.say(text, slot)
   });
-  constructor(private readonly plugin: () => VisualAgentMapPlugin) {}
+  /** The sentence of 說明 that stands in the message field: the next one takes its place. */
+  private said = "";
+  constructor(
+    private readonly plugin: () => VisualAgentMapPlugin,
+    private readonly chat: () => ChatField | null = () => null
+  ) {}
+
+  /** What the user typed stays: the sentence goes under it. */
+  private say(text: string, slot: string): void {
+    const chat = this.chat();
+    if (!chat) return;
+    const typed = chat.draft.trim();
+    const own = typed && typed !== this.said ? `${typed}\n` : "";
+    chat.toggleFromCommand(true);
+    chat.fillDraft(own + text, slot);
+    this.said = own ? "" : text;
+  }
 
   /** `controls`: the layer over the canvas that is drawn anew with the map; `openTrust`: the window behind 「怎麼提高可信度」. */
   mount(controls: HTMLElement, openTrust: () => void): void {

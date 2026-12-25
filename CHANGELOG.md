@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- The opening screen's examples now say what you want to do: learn a new field, compare options, plan something, or make a picture book. "Start from a picture" moved to "Help", where one press still puts its sentence into the message field.
+- "Add first card" on an empty map and the "+" of a text block add a card at once; before, a list of types came first. To give a card another type, open its card settings, or use "Add another type" in its "⋯".
+- The nine "Maintenance" and "Diagnostics" commands are now one, "Maintenance and diagnostics…", which lists them and says when you need each. If you had set a hotkey for one of the nine, set it again for the new command.
 - Asking the AI chat to research now runs the quick research, so you can keep exploring. The full one runs when you ask for it, or for checked facts or sources. The chat says which of the two it runs, and while a plan waits you can change it with one press.
 - You decide what a quick research does besides: the settings button of the AI chat has three switches, "Search for pictures", "Search for videos" and "Check against sources". They are off until you turn them on, because each takes longer, and they stay as you left them. Asking for pictures or videos in your own words works for that one time. A quick research that was checked against its sources shows its trust as a full one does. Pictures that stand on the web pages it found still come along with all three off; they take no extra AI.
 - A quick research makes at most five web searches for its text (one more when it looks for videos); before it made about seven. "Search for pictures" searches on its own, outside that number. VAM holds it to that with Claude Code; Codex is told to stop.

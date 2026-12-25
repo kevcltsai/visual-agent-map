@@ -28,7 +28,8 @@ type Block =
   | { readonly kind: "go"; readonly page: HelpPageId }
   /** From here to the end of the page: folded behind this title. */
   | { readonly kind: "more"; readonly key: TranslationKey };
-export type HelpPageId = "talk" | "parts" | "one" | "back" | "hot" | "src" | "rel" | "line" | "tone" | "hyp" | "tree";
+export type HelpPageId =
+  "talk" | "parts" | "one" | "pic" | "back" | "hot" | "src" | "rel" | "line" | "tone" | "hyp" | "tree";
 export interface HelpPage {
   readonly id: HelpPageId;
   readonly title: TranslationKey;
@@ -153,6 +154,17 @@ export const HELP_PAGES: readonly HelpPage[] = [
       text("ui.maphelp_one_stop_0", "ui.map_chat_stop"),
       title("ui.maphelp_one_unseen"),
       text("ui.maphelp_one_unseen_0", "ui.level_view_all")
+    ]
+  },
+  {
+    id: "pic",
+    title: "ui.maphelp_pic",
+    words: "ui.maphelp_pic_words",
+    blocks: [
+      lead("ui.maphelp_pic_lead"),
+      title("ui.maphelp_talk_try"),
+      small("ui.maphelp_pic_try"),
+      say("ui.maphelp_say_pic_0", "ui.maphelp_slot_pic")
     ]
   },
   {

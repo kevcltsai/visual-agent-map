@@ -47,7 +47,8 @@ integrationTest('AI exchange log persists exact request and reply with a bounded
 test('debug log command opens the custom modal and exposes copy and clear actions', () => {
   const source = fs.readFileSync(path.join(root, 'main.ts'), 'utf8');
   const modal = fs.readFileSync(path.join(root, 'ui/modals/debug-log-modal.ts'), 'utf8');
-  assert.match(source, /addLocalizedCommand\("open-debug-log"/); assert.match(source, /new DebugLogModal\(this\.app, this\.logs, this\.exchanges/);
+  const list = fs.readFileSync(path.join(root, 'ui/maintenance.ts'), 'utf8');
+  assert.match(source, /addLocalizedCommand\("maintenance", "ui\.command_maintenance", \(\) => openMaintenance\(this\)\)/); assert.match(list, /new DebugLogModal\(\s*plugin\.app,\s*plugin\.logs,\s*plugin\.exchanges/);
   assert.match(modal, /navigator\.clipboard\.writeText/); assert.match(modal, /this\.logs\.clear\(\)/);
   assert.match(modal, /ui\.debug_log/);
   assert.match(modal, /this\.logs\.subscribe/);

@@ -532,7 +532,7 @@ test('card actions: the edge "+ card" (V3.3 A6) as paintCardEdgeEntries and addT
   const view = read('experiences/visual-map/view.ts');
   assert.match(view, /private paintCardEdgeEntries[\s\S]{0,200}!this\.cardTextEdit\.cardTextEditable\(\) \|\|\s*this\.runAvailability\.bookLock\(\[node\.id\]\)\.structure \|\|\s*!this\.plugin\.settings \|\|\s*!isManagedMapPath\(this\.plugin\.settings, this\.path\)/);
   assert.match(view, /if \(note\) this\.paintCardEdgeEntries\(card, node\);/);
-  assert.match(read('experiences/visual-map/topic-create.ts'), /\n  addTopicFromEdge\(node: MapNode\): void \{\s*if \(this\.edgeAddPending \|\| this\.cardTextEdit\.inlineName\?\.created\) return;\s*this\.host\.whenEditing\(/);
+  assert.match(read('experiences/visual-map/topic-create.ts'), /\n  addTopicFromEdge\(node: MapNode \| null, afterTextId\?: string\): void \{\s*if \(this\.edgeAddPending \|\| this\.cardTextEdit\.inlineName\?\.created\) return;\s*this\.host\.whenEditing\(/);
 });
 
 // Analysis trees (v3 M1-M4): the conclusion and its evidence leave out five entries; Top-down cards keep every one.

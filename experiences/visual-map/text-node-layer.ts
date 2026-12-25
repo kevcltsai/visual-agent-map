@@ -75,7 +75,7 @@ export interface TextNodeLayerHost {
   enqueue(work: () => Promise<void>): void;
   drawEdges(): void;
   promoteTextNode(id: string): Promise<void>;
-  openAddMenu(event: MouseEvent, parent: MapNode | null, afterTextId?: string): void;
+  addCard(parent: MapNode | null, afterTextId?: string): void;
   openUnlinkMenu(id: string, anchor: HTMLElement): void;
   liveLinks(text: TextItem): string[];
   suppressClicksUntil(time: number): void;
@@ -126,9 +126,6 @@ export class TextNodeLayer {
   }
   private promoteTextNode(id: string): Promise<void> {
     return this.host.promoteTextNode(id);
-  }
-  private openAddMenu(event: MouseEvent, parent: MapNode | null, afterTextId?: string): void {
-    return this.host.openAddMenu(event, parent, afterTextId);
   }
   private openUnlinkMenu(id: string, anchor: HTMLElement): void {
     return this.host.openUnlinkMenu(id, anchor);
@@ -221,12 +218,12 @@ export class TextNodeLayer {
         const add = el.createEl("button", {
           cls: "vam-text-add",
           text: "+",
-          attr: { type: "button", "aria-label": t("ui.text_node_add_topic_label"), "aria-haspopup": "menu" }
+          attr: { type: "button", "aria-label": t("ui.text_node_add_topic_label") }
         });
         add.addEventListener("click", event => {
           event.stopPropagation();
           const owner = this.map?.nodes.find(node => node.id === text.parentId);
-          if (owner) this.openAddMenu(event, owner, text.id);
+          if (owner) this.host.addCard(owner, text.id);
         });
         add.addEventListener("keydown", event => event.stopPropagation());
         add.addEventListener("dblclick", event => event.stopPropagation());

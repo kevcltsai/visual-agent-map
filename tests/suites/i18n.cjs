@@ -146,16 +146,13 @@ test('localized command and ribbon labels follow the selected VAM language', () 
   plugin.settings.language = 'zh-TW'; plugin.refreshLocalizedEntrypoints();
   assert.equal(command.name, 'Visual Agent Map: 開啟心智圖');
 });
-test('C4: every command keeps its id, takes its name from a ui.command_* key without the plugin name, and maintenance and diagnostics commands share a category word in every language', () => {
+test('C4: every command keeps its id, takes its name from a ui.command_* key without the plugin name; upkeep and logs are one command', () => {
   const source = fs.readFileSync(path.join(root, 'main.ts'), 'utf8');
   const { translate } = load('i18n.ts');
   const ids = [], keys = new Map();
   for (const match of source.matchAll(/addLocalizedCommand\(\s*("[^"]+"),\s*"([^"]+)"/g)) { ids.push(match[1].replace(/"/g, '')); keys.set(ids.at(-1), match[2]); }
   for (const match of source.matchAll(/id: "([^"]+)",\s*name: t\("([^"]+)"\)/g)) { ids.push(match[1]); keys.set(match[1], match[2]); }
-  assert.deepEqual(ids.slice().sort(), ['add-summary-bracket', 'add-text-node', 'book-dedupe-pictures', 'book-note-add', 'book-note-apply', 'book-note-undo', 'book-pipeline', 'book-refind-image', 'build-analysis-tree', 'build-book-tree', 'fix-math-formulas', 'import-outline', 'import-outline-exchange', 'markdown-annotations-run', 'markdown-selection-ai', 'normalize-note-filenames', 'open-debug-log', 'open-map', 'open-note-styles-folder', 'open-prompt-monitor', 'open-topic-outline', 'organize-workspace-folders', 'parent-conclusions', 'preview-full-prompt', 'rebuild-references', 'reconnect-workspace', 'repair-note-presentation', 'repair-workspace', 'share-map', 'toggle-map-chat'].sort(), 'the 30 command ids (parent-conclusions only with its hidden setting; the 21 old ones less open-coffee-tables, plus the picture-book command, its three note commands and the V3.3 G03 re-find image command and the repeated-pictures repair; the AIM create command left with AIM, ticket 07; plus KF-T9a build-analysis-tree, plus markdown-annotations-run, plus build-book-tree), so hotkeys keep working');
-  const category = { en: ['Maintenance: ', 'Diagnostics: '], 'zh-TW': ['維護：', '診斷：'], 'zh-CN': ['维护：', '诊断：'] };
-  const maintenance = ['rebuild-references', 'normalize-note-filenames', 'repair-note-presentation', 'fix-math-formulas', 'organize-workspace-folders', 'repair-workspace', 'reconnect-workspace'];
-  const diagnostics = ['open-prompt-monitor', 'open-debug-log'];
+  assert.deepEqual(ids.slice().sort(), ['add-summary-bracket', 'add-text-node', 'book-dedupe-pictures', 'book-note-add', 'book-note-apply', 'book-note-undo', 'book-pipeline', 'book-refind-image', 'build-analysis-tree', 'build-book-tree', 'import-outline', 'import-outline-exchange', 'maintenance', 'markdown-annotations-run', 'markdown-selection-ai', 'open-map', 'open-note-styles-folder', 'open-topic-outline', 'parent-conclusions', 'preview-full-prompt', 'share-map', 'toggle-map-chat'].sort(), 'the 22 command ids (maintenance opens the list of the nine upkeep and log ones; parent-conclusions only with its hidden setting; the 21 old ones less open-coffee-tables, plus the picture-book command, its three note commands and the V3.3 G03 re-find image command and the repeated-pictures repair; the AIM create command left with AIM, ticket 07; plus KF-T9a build-analysis-tree, plus markdown-annotations-run, plus build-book-tree), so hotkeys keep working');
   for (const [id, key] of keys) {
     // toggle-map-chat keeps its older key (the map chat's own tests name it); every other command has a ui.command_* key.
     assert.match(key, id === 'toggle-map-chat' ? /^ui\.map_chat_toggle_command$/ : /^ui\.command_/, `${id} has its own command name key`);
@@ -164,9 +161,6 @@ test('C4: every command keeps its id, takes its name from a ui.command_* key wit
       assert.doesNotMatch(name, /Visual Agent Map|VAM\)|^VAM:/, `${language} ${id}: Obsidian adds the plugin name`);
       assert.ok(name.length <= 45, `${language} ${id} is short: ${name}`);
       if (language !== 'en') assert.doesNotMatch(name, /\([A-Za-z ]+\)/, `${language} ${id} has no English gloss in brackets`);
-      const [care, diag] = category[language];
-      assert.equal(name.startsWith(care), maintenance.includes(id), `${language} ${id}: ${name}`);
-      assert.equal(name.startsWith(diag), diagnostics.includes(id), `${language} ${id}: ${name}`);
     }
   }
 });

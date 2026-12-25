@@ -116,12 +116,15 @@ export class TopicCreate {
   }
   /** True from the click on an edge entry until its topic is made: a second click (or an old button) adds nothing. */
   private edgeAddPending = false;
-  addTopicFromEdge(node: MapNode): void {
+  addTopicFromEdge(node: MapNode | null, afterTextId?: string): void {
     if (this.edgeAddPending || this.cardTextEdit.inlineName?.created) return;
-    this.host.whenEditing(() => {
-      this.edgeAddPending = true;
-      void this.ask(node).then(() => (this.edgeAddPending = false));
-    }, [node.id]);
+    this.host.whenEditing(
+      () => {
+        this.edgeAddPending = true;
+        void this.ask(node, undefined, afterTextId).then(() => (this.edgeAddPending = false));
+      },
+      node ? [node.id] : []
+    );
   }
   /**
    * `focus` false leaves the camera to the caller (a batch frames the whole branch once it is laid out).

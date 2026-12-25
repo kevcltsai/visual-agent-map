@@ -527,6 +527,8 @@
         "ui.run_left_cross",
         "ui.run_left_not_started",
         "ui.research_web_none",
+        "ui.research_no_image_done",
+        "ui.note_style_restored_0",
         "ui.run_replaced_0",
         "ui.run_replaced_close"
       ],

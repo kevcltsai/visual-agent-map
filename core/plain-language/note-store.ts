@@ -11,7 +11,6 @@ import { isPlainTabId } from "./tabs";
  * two markers. Writing touches only these keys and this section: every other byte of the note stays.
  * Nothing in the AI flows reads these: what goes to a provider is read through `withoutPlainTabs` (strip.ts).
  */
-export const PLAIN_KEY_PREFIX = "plain-";
 const keys = (tab: string) => ({
   summary: `plain-summary-${tab}`,
   source: `plain-source-${tab}`,

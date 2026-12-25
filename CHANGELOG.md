@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Copy a tree to a new mind map: right-click a card, More, "Copy to a new mind map", with its notes or without them (titles, summaries and structure only). The new map opens at once and its files are written behind it; close Obsidian halfway and the next start finishes them. The menu beside a map's name has the same for the whole map.
+- Delete only the notes of a card, of several cards or of a whole branch: titles and summaries stay, every note is backed up first, and one Undo brings them all back.
+- Copy and paste now takes branches of up to 5,000 cards instead of 500, says so while a large one is being pasted, and says why when it refuses one.
+- A message that offers "Undo" goes away as soon as that step is undone, also with the keyboard.
 - Asking the AI chat to research now runs the quick research, so you can keep exploring. The full one runs when you ask for it, or for checked facts, sources, pictures or videos. The chat says which of the two it runs, and while a plan waits you can change it with one press.
 - A quick research started in the chat leaves a card with a full research as it is and says so. It also writes the cards above again from what it found below them, as a full research does.
 - Researching a large branch: writing the upper cards no longer redraws the whole map each time, so the map answers sooner while it runs.
@@ -20,6 +24,7 @@
 - After you give up a picture book, "Proofread all" and the other whole-map entries come back at once. Before, they stayed away until the map was opened again.
 - Pictures in the text of a card are as large in the reading view as in the note itself. Before, they were shrunk to a small strip, and one with a width of its own was cut flat. The exported HTML follows.
 - The AI chat no longer replaces a card's summary it has not read. On a large map, or for a long summary, the chat may be sent only part of it; that card now keeps its summary, and one line says which cards stayed. "Select them and ask again" picks them on the map, so the AI reads them in full before it changes anything.
+- Research no longer puts up a black message for every card on a picture, twice, or for every card whose rewrite left old numbers out. What a text was made from without looking at the picture stands once in "N to look at" with its cards; old lines kept in the note stand once in the grey "N with new text". That line now counts only what really is in the note's "Earlier version": a link that went to the sources is not in it any more.
 
 ## [0.40.0] - 2026-12-25
 

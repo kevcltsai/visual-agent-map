@@ -248,9 +248,6 @@ export function invalidMergedContentsText(error: unknown): string {
   return syntax ? t("ui.invalid_merged_json") : t("ui.invalid_merged_contents");
 }
 
-export interface AgentTaskHandle {
-  finished: Promise<void>;
-}
 export interface TaskSourceSettings {
   /** The map's saved sources resolved to reference groups when a task starts; rejects when the signal aborts. */
   mapSources: (signal: AbortSignal) => Promise<ReferenceGroup[]>;

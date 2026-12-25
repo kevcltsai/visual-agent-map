@@ -81,6 +81,13 @@ const fromMemory = edited => ({
   }
 });
 scenes.get('run-left')['nothing from the web'] = fromMemory(false);
+scenes.get('run-left')['the picture was not looked at'] = left('no-picture', overMap);
+/** Cards whose note ends with lines of its earlier version; `gone`: the user deleted them. */
+const withOldLines = gone => {
+  const scene = left('kept', overMap);
+  return { ...scene, put: (disk, n) => { scene.put(disk, n); if (!gone) for (const note of disk.notes.slice(1, n + 1)) note.detail = 'D\n\n> [!note] Earlier version (not kept in the rewrite)\n> 12 seats'; } };
+};
+scenes.get('run-left')['old numbers put back'] = withOldLines(false);
 scene('just-done', { done: { put: (disk, n) => { disk.storage['vam-just-done:m'] = { done: ids(n), left: [] }; }, count: said('vam-just-done') } });
 scene('research-rest', { rest: { put: (disk, n) => { disk.storage['vam-just-done:m'] = { done: [], left: [], rest: { depth: 'full', ids: ids(n) } }; }, count: said('vam-research-rest') } });
 /** `n` cards whose number changed, each quoted by the first card, or a finished fix that left `n` cards; shown as one line. */
@@ -168,7 +175,7 @@ scene('other-language', { notice: { open: (_view, _plugin, n, again) => { if (!a
 // The program remembers the last 500 closed hints. More of them than that in one bar can not be closed (Leon, 2026-12-24).
 scene('bars-over-500', { titles: { counts: [600], presses: 1, put: titles, count: bar('title'), few: () => 1 } });
 
-test('beside the bar of a picture book the meter shows nothing but the cards with nothing from the web', () => {
+test('beside the bar of a picture book the meter shows nothing but what a research says of the text it wrote', () => {
   const beside = put => {
     const disk = { notes: ids(4).map((id, i) => ({ id: i ? `c${i}` : 'c0', title: id, summary: 'S', detail: 'D', status: 'completed' })), storage: {}, closedHints: [], files: [] };
     put(disk, 3);
@@ -178,8 +185,24 @@ test('beside the bar of a picture book the meter shows nothing but the cards wit
     return overMap(el) + said('vam-just-done')(el);
   };
   assert.equal(beside(fromMemory(false).put), 3);
+  assert.equal(beside(left('no-picture').put), 3);
+  assert.equal(beside(withOldLines(false).put), 3);
   assert.equal(beside(left('locked').put), 0);
   assert.equal(beside(disk => { disk.storage['vam-just-done:m'] = { done: ids(3), left: [] }; }), 0);
+});
+
+test('old lines the user deleted from the note, or an undone research, are not told any more', () => {
+  const shown = (scene, change = () => {}) => {
+    const disk = { notes: ids(4).map((id, i) => ({ id: i ? `c${i}` : 'c0', title: id, summary: 'S', detail: 'D', status: 'completed' })), storage: {}, closedHints: [], files: [] };
+    scene.put(disk, 3); disk.notes.slice(1).forEach(change);
+    return overMap(screen(openView(disk)));
+  };
+  assert.deepEqual([shown(withOldLines(false)), shown(withOldLines(true))], [3, 0]);
+  const picture = left('no-picture', overMap);
+  const { textMark } = load('experiences/visual-map/just-done.ts', { obsidian });
+  const before = textMark({ summary: 'Old', detail: 'D' });
+  const written = { ...picture, put: (disk, n) => { picture.put(disk, n); for (const item of disk.storage['vam-just-done:m'].left) item.before = before; } };
+  assert.deepEqual([shown(written), shown(written, note => { note.summary = 'Old'; })], [3, 0], 'the text it had before is back');
 });
 
 test('a card said to have nothing from the web is not told any more once its text is another one', () => {

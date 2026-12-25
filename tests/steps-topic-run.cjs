@@ -592,8 +592,8 @@ test('research: the module still imports neither obsidian nor the view and drops
 });
 
 // ---- the view hands its research entry to the module (02b) ----
-function viewOverDouble(start) {
-  const { VisualAgentMapView } = S.load('main.ts', { obsidian: { ...S.obsidian, Notice: class { hide() {} } } });
+function viewOverDouble(start, told = []) {
+  const { VisualAgentMapView } = S.load('main.ts', { obsidian: { ...S.obsidian, Notice: class { constructor(text) { told.push(text); } hide() {} } } });
   const note = { title: 'A', prompt: 'go', detail: '' };
   const plugin = { settings: { ...S.DEFAULT_SETTINGS, language: 'en' }, running: new Set(), activeTasks: new Map(), topicRuns: { start }, views: () => [], repo: { readNote: async () => note } };
   const view = new VisualAgentMapView({ app: {} }, plugin);
@@ -620,6 +620,23 @@ test('the view gives the run module the card, its request and its undo; the outc
   assert.equal(view.history.canUndo, false);
   options.record({ kind: 'text', path: 'A.md', before, after });
   assert.equal(view.history.canUndo, true, 'one undo step of the view that started the run');
+});
+
+test('a research of a card on a picture, and a rewrite that left old numbers out: no black message, both are kept for the list; not for a chapter of a picture book', async () => {
+  const book = { request: {}, pipeline: {}, template: 'book-chapter' };
+  for (const [anchors, count, more, expected] of [['- ANCHOR', 2, {}, ['kept', 'no-picture']], ['', 0, {}, []], ['- ANCHOR', 2, { book }, []]]) {
+    const told = [];
+    const { view, plugin } = viewOverDouble(async (_p, _kind, options) => {
+      options.onStage({ step: 'accepted' }); options.putBack(count);
+      options.record({ kind: 'text', path: 'A.md', before: { summary: '', detail: '' }, after: { summary: 'new', detail: '' } });
+      return { kind: 'written', result: {} };
+    }, told);
+    let kept = []; plugin.app = { ...plugin.app, loadLocalStorage: () => null, saveLocalStorage: (_key, data) => { kept = (data?.left ?? []).map(item => item.kind).sort(); } };
+    view.anchorContextText = () => anchors;
+    await research(view, more);
+    assert.deepEqual([...kept], expected);
+    assert.deepEqual(told, []);
+  }
 });
 
 test('a text without anything from the web is kept for the list; not for a chapter of a picture book, which checks its own sources', async () => {

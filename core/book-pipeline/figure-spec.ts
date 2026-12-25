@@ -37,7 +37,6 @@ export interface BoardFigure {
 }
 export type FigureSpec = BarFigure | ScaleFigure | GraphFigure | BoardFigure;
 
-export const FIGURE_TYPES = ["bar", "scale", "graph", "board"] as const;
 export const FIGURE_LIMITS = {
   groups: 6,
   series: 3,

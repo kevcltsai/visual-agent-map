@@ -7,26 +7,6 @@ import {
   type StylePicker
 } from "./note-style-picker";
 
-/**
- * A field whose label row can carry a small link (edit, fix). A div, not a label: the link must not become the label's
- * control, so each select keeps its own aria-label.
- */
-export function linkedField(parent: HTMLElement, label: string): { field: HTMLDivElement; head: HTMLDivElement } {
-  const field = parent.createDiv("vam-field");
-  const head = field.createDiv("vam-field-head");
-  head.createSpan({ text: label });
-  return { field, head };
-}
-
-export function fieldLink(head: HTMLElement, text: string, run: () => void): void {
-  const link = head.createEl("button", { text, cls: "vam-field-link" });
-  link.type = "button";
-  link.addEventListener("click", event => {
-    event.preventDefault();
-    run();
-  });
-}
-
 /** What a research dialog shows beside its fields. */
 export interface FieldLinks {
   /** The styles for the one-line note-style choice. */

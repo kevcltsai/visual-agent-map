@@ -57,31 +57,42 @@ async function takeText(repo: Repository, backup: Backup, note: RemovedNote): Pr
 
 /**
  * Goes on with what a closed Obsidian cut off. `removed`: the notes that are without their text now because of it. A removal that fails
- * (`failure`) stays kept for the next start, and none of its notes is named: put back now, they would be emptied again then.
+ * (`failure`) ends there, as one the user sees does: tried again at a later start, it would empty notes that were put back meanwhile. An
+ * undo that fails stays kept, since it only gives back.
  */
 export async function finishRemovals(
   repo: Repository,
   kept: UnfinishedWork<NoteRemovalWork>,
   backup: Backup
-): Promise<{ removed: RemovedNote[]; failure?: unknown }> {
+): Promise<{ removed: RemovedNote[]; failure?: Error }> {
   const removed: RemovedNote[] = [];
-  let failure: unknown;
-  for (const work of await kept.left())
+  let failure: Error | undefined;
+  for (const work of await kept.left()) {
+    let failed = false;
     try {
-      const gone: RemovedNote[] = [];
       await writePool(work.notes, NOTE_READS, async note => {
         if (repo.isDisposed() || !repo.hasNote(note.path)) return;
         const now = await repo.readNoteText(note.path);
         if (work.back) {
           if (now === note.after) await replaceNote(repo, note.path, note.after, note.before);
-        } else if (now === note.after || (now === note.before && (await takeText(repo, backup, note)))) gone.push(note);
+        } else if (now === note.before) await takeText(repo, backup, note);
       });
-      if (repo.isDisposed()) break;
-      await kept.done(work.id);
-      removed.push(...gone);
     } catch (error) {
-      failure ??= error;
+      failed = true;
+      failure ??= error instanceof Error ? error : new Error(String(error));
     }
+    if (repo.isDisposed()) break;
+    if (work.back) {
+      if (!failed) await kept.done(work.id);
+      continue;
+    }
+    // Asked of the files: the run before this one took some of them.
+    const gone = await mapPool(work.notes, NOTE_READS, async note =>
+      repo.hasNote(note.path) && (await repo.readNoteText(note.path)) === note.after ? [note] : []
+    );
+    await kept.done(work.id);
+    removed.push(...gone.flat());
+  }
   return { removed, failure };
 }
 

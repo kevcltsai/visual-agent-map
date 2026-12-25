@@ -176,19 +176,36 @@ test('the Undo of that start leaves a note changed since, and names it', async (
   assert.doesNotMatch(h.Notice.all[1].message, /Trip/);
 });
 
-test('a backup that fails at that start is told, and the removal waits for the next one', async () => {
-  const h = await harness(), good = h.plugin.backupBookNote;
+test('a backup that fails at that start: what is gone is told with its Undo, the rest keeps its text, and no later start deletes again', async () => {
+  const h = await harness(), before = new Map(h.contents), good = h.plugin.backupBookNote, notes = workOf(h, ['Trip', 'Food']);
+  await h.kept.keep({ id: 'cut', notes });
+  h.contents.set(h.path.Trip, notes[0].after); // done before it was closed
+  const copies = new h.bundle.MapCopies(h.plugin);
+  copies.removals = h.kept;
+  h.plugin.backupBookNote = async () => ({ ok: false });
+  await copies.finish();
+  assert.deepEqual(['Trip', 'Food'].map(h.has), [false, true]);
+  const [notice] = h.Notice.all;
+  assert.deepEqual([h.Notice.all.length, notice.timeout], [1, 0], 'it stays until it is read');
+  assert.match(h.said(), /backup could not be saved[^]*: 1\./);
+  notice.actions[0].click();
+  await h.idle();
+  for (const [file, text] of before) assert.equal(h.contents.get(file), text, `${file} is back`);
+  h.plugin.backupBookNote = good;
+  await copies.finish();
+  for (const [file, text] of before) assert.equal(h.contents.get(file), text, `${file} stays`);
+  assert.equal((await h.kept.left()).length, 0);
+});
+
+test('a backup that fails at that start before any note is gone: it is told, without an Undo', async () => {
+  const h = await harness();
   await h.kept.keep({ id: 'cut', notes: workOf(h, ['Trip', 'Food']) });
   const copies = new h.bundle.MapCopies(h.plugin);
   copies.removals = h.kept;
   h.plugin.backupBookNote = async () => ({ ok: false });
   await copies.finish();
   assert.deepEqual(['Trip', 'Food'].map(h.has), [true, true]);
-  assert.deepEqual([h.notices.length, (await h.kept.left()).length], [1, 1]);
-  h.plugin.backupBookNote = good;
-  await copies.finish();
-  assert.deepEqual(['Trip', 'Food'].map(h.has), [false, false]);
-  assert.equal(h.Notice.all.at(-1).actions.length, 1, 'now with its Undo');
+  assert.deepEqual([h.Notice.all.length, h.Notice.all[0].actions.length, h.Notice.all[0].timeout], [1, 0, 0]);
 });
 
 test('an undo that was cut off is finished at the next start, without a word', async () => {

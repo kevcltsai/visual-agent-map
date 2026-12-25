@@ -107,8 +107,11 @@ export class MapCopies {
       plugin.backupBookNote(path, text)
     );
     if (repo.isDisposed()) return;
-    if (failure) errorNotice(failure);
-    if (!removed.length) return;
+    if (failure) plugin.logs.appendLog("error", failure.message, failure);
+    if (!removed.length) {
+      if (failure) backgroundResultNotice(t("ui.notes_delete_late_failed_0", failure.message), undefined, 0);
+      return;
+    }
     const putBack = async (): Promise<void> => {
       const step = removalStep(repo, removals, removed);
       await plugin.mutate(() => step.undo());
@@ -117,7 +120,9 @@ export class MapCopies {
         new Notice(t("ui.history_kept_cards_0", [...new Set(step.skipped)].join(t("ui.proof_join"))));
     };
     backgroundResultNotice(
-      t("ui.notes_deleted_late_0", removed.length),
+      failure
+        ? t("ui.notes_delete_late_failed_0_1", failure.message, removed.length)
+        : t("ui.notes_deleted_late_0", removed.length),
       { label: t("ui.undo"), open: () => void putBack().catch(() => undefined) },
       0
     );

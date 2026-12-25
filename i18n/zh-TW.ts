@@ -4765,6 +4765,9 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.notes_delete_none": "這些卡片沒有筆記可以刪。",
   "ui.notes_delete_none_one": "這張卡片沒有筆記可以刪。",
   "ui.notes_delete_no_backup": "備份存不進去，所以剩下的筆記沒有刪。請確認磁碟還有空間，再試一次。",
+  "ui.notes_delete_late_failed_0": "上次還沒刪完筆記就關掉了 Obsidian，這次也沒能刪完。{0}",
+  "ui.notes_delete_late_failed_0_1":
+    "上次還沒刪完筆記就關掉了 Obsidian，這次也沒能刪完。{0}已經刪掉筆記的卡片：{1} 張，按「復原」就放回來。",
   "ui.notes_deleted_0": "已刪除 {0} 張卡片的筆記，標題和摘要都在。",
   "ui.notes_deleted_one": "已刪除這張卡片的筆記，標題和摘要都在。",
   "ui.notes_deleted_late_0": "上次還沒刪完就關掉了 Obsidian，現在刪完了。刪掉筆記的卡片：{0} 張，標題和摘要都在。",

@@ -2006,7 +2006,7 @@ export class VisualAgentMapView extends ItemView {
       enqueue: work => this.mapQueue.enqueue(work),
       drawEdges: () => this.edgeLayer.drawEdges(),
       promoteTextNode: id => this.textMenu.promoteTextNode(id),
-      openAddMenu: (event, parent, afterTextId) => this.cardMenu.openAddMenu(event, parent, afterTextId),
+      addCard: (parent, afterTextId) => this.cardMenu.addCard(parent, afterTextId),
       openUnlinkMenu: (id, anchor) => this.textMenu.openUnlinkMenu(id, anchor),
       liveLinks: text => this.edgeLayer.liveLinks(text),
       suppressClicksUntil: time => (this.canvasHold.suppressClickUntil = time)
@@ -4460,7 +4460,7 @@ export class VisualAgentMapView extends ItemView {
       canvasItemEdits: () => this.canvasItemEdits,
       textNodes: () => this.textNodes,
       presentation: () => this.presentationSession.presentation,
-      askTopic: (...args) => this.topicCreate.ask(...args),
+      topicCreate: () => this.topicCreate,
       cardActionContext: target => this.cardActionContext(target),
       whenEditing: (action, ids) => this.whenEditing(action, ids)
     }));

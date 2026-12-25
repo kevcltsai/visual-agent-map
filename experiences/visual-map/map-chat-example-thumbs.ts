@@ -3,7 +3,7 @@
  * no words so every language shares them. A thumbnail is a list of SVG shapes (tag + attributes) that the panel turns into
  * elements, so no markup is parsed.
  */
-export type MapChatExampleThumb = "image" | "book" | "atomic" | "bottomup";
+export type MapChatExampleThumb = "learn" | "compare" | "plan" | "book";
 export interface ThumbShape {
   tag: "rect" | "line" | "path" | "circle";
   attrs: Record<string, string | number>;
@@ -38,52 +38,43 @@ const card = (x: number, y: number, w: number, h: number, cls = ""): ThumbShape[
 ];
 const link = (x1: number, y1: number, x2: number, y2: number): ThumbShape =>
   path("vam-thumb-link", "M", x1, y1, "C", (x1 + x2) / 2, y1, (x1 + x2) / 2, y2, x2, y2);
-const linkDown = (x1: number, y1: number, x2: number, y2: number): ThumbShape =>
-  path("vam-thumb-link", "M", x1, y1, "C", x1, (y1 + y2) / 2, x2, (y1 + y2) / 2, x2, y2);
-/** A small filled arrowhead pointing up at (x, y): shows the flow runs upward. */
-const arrowHead = (x: number, y: number): ThumbShape =>
-  path("vam-thumb-arrow", "M", x - 3.2, y + 5, "L", x, y, "L", x + 3.2, y + 5, "Z");
 
-function image(): ThumbShape[] {
-  // A picture (a landscape: sun and hills, the same glyph as a photo placeholder) with three marked points, each linked to a card.
-  const anchors: [number, number][] = [
-    [26, 34],
-    [48, 50],
-    [30, 66]
-  ];
-  const rows = [8, 36, 64];
+function learn(): ThumbShape[] {
+  // One subject on the left, its parts on the right in the order to take them: an arrow leads from each to the next.
+  const rows = [6, 37, 68];
   return [
-    rect("vam-thumb-card", 6, 8, 70, 80, 4),
-    rect("vam-thumb-photo", 10, 12, 62, 72, 3),
-    circle("vam-thumb-photo-ink", 56, 26, 6),
-    path(
-      "vam-thumb-photo-ink",
-      "M",
-      10,
-      84,
-      "L",
-      10,
-      62,
-      "L",
-      28,
-      40,
-      "L",
-      42,
-      56,
-      "L",
-      54,
-      46,
-      "L",
-      72,
-      66,
-      "L",
-      72,
-      84,
-      "Z"
-    ),
-    ...anchors.map(([x, y]) => circle("vam-thumb-anchor", x, y, 3.8)),
-    ...anchors.map(([x, y], i) => link(x, y, 100, rows[i] + 10)),
-    ...rows.flatMap(y => card(100, y, 54, 20))
+    ...rows.map(y => link(56, 48, 78, y + 11)),
+    ...card(6, 34, 50, 28, "is-top"),
+    ...rows.flatMap(y => card(78, y, 70, 22)),
+    ...[28, 59].flatMap(y => [
+      line("vam-thumb-link", 113, y, 113, y + 6),
+      path("vam-thumb-arrow", "M", 109.8, y + 4, "L", 113, y + 9, "L", 116.2, y + 4, "Z")
+    ])
+  ];
+}
+
+function compare(): ThumbShape[] {
+  // Two choices side by side at the top, the same three points under each.
+  const rows = [36, 56, 76];
+  return [18, 90].flatMap((x, i) => [
+    line("vam-thumb-link", x + 26, 26, x + 26, 76),
+    ...card(x, 4, 52, 22, "is-top"),
+    ...rows.map(y => rect("vam-thumb-card is-leaf", x, y, 52, 14, 2)),
+    ...rows.map((y, j) => line("vam-thumb-text", x + 5, y + 7, x + [40, 26, 34][(j + i) % 3], y + 7))
+  ]);
+}
+
+function plan(): ThumbShape[] {
+  // One thing to do on the left, what it takes on the right: a list of cards, each with a box to tick.
+  const rows = [6, 29, 52, 75];
+  return [
+    ...rows.map(y => link(56, 48, 78, y + 8)),
+    ...card(6, 34, 50, 28, "is-top"),
+    ...rows.flatMap((y, i) => [
+      rect("vam-thumb-card", 78, y, 72, 16, 3),
+      rect(i ? "vam-thumb-card" : "vam-thumb-card is-atom", 83, y + 4, 8, 8, 1.5),
+      line("vam-thumb-text", 97, y + 8, [140, 128, 136, 122][i], y + 8)
+    ])
   ];
 }
 
@@ -131,38 +122,7 @@ function book(): ThumbShape[] {
   ];
 }
 
-function atomic(): ThumbShape[] {
-  // One topic splitting level by level, left to right, into many small leaf cards.
-  const leafYs = [6, 21, 36, 51, 66, 81];
-  const mids = [20, 44, 68];
-  const out: ThumbShape[] = [];
-  mids.forEach((y, i) => {
-    out.push(link(52, 48, 62, y + 8));
-    [0, 1].forEach(j => out.push(link(92, y + 8, 112, leafYs[i * 2 + j] + 5)));
-  });
-  out.push(...card(4, 36, 48, 24));
-  mids.forEach(y => out.push(...card(62, y, 30, 16)));
-  leafYs.forEach(y => out.push(rect("vam-thumb-card is-atom", 112, y, 44, 10, 2)));
-  return out;
-}
-
-function bottomup(): ThumbShape[] {
-  // Many small facts at the bottom, each pointing up into a group, the groups pointing up into one conclusion on top.
-  const facts = [8, 34, 60, 86, 112, 138];
-  const groups = [20, 72, 124];
-  const out: ThumbShape[] = [];
-  groups.forEach((gx, i) => {
-    out.push(linkDown(facts[i * 2] + 10, 74, gx + 8, 56), linkDown(facts[i * 2 + 1] + 10, 74, gx + 16, 56));
-    out.push(linkDown(gx + 12, 40, 80 + (i - 1) * 14, 28));
-  });
-  out.push(...card(50, 4, 60, 24, "is-top"));
-  groups.forEach(gx => out.push(...card(gx - 6, 40, 36, 16)));
-  facts.forEach(x => out.push(rect("vam-thumb-card is-leaf", x, 74, 20, 14, 2)));
-  groups.forEach((gx, i) => out.push(arrowHead(gx + 8, 57), arrowHead(gx + 16, 57), arrowHead(80 + (i - 1) * 14, 29)));
-  return out;
-}
-
-const SHAPES: Record<MapChatExampleThumb, () => ThumbShape[]> = { image, book, atomic, bottomup };
+const SHAPES: Record<MapChatExampleThumb, () => ThumbShape[]> = { learn, compare, plan, book };
 
 /** The shapes of one thumbnail (fixed, wordless). */
 export function mapChatExampleThumbShapes(kind: MapChatExampleThumb): ThumbShape[] {

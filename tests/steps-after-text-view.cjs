@@ -139,20 +139,17 @@ test('add: a text block of another topic, a missing block or none gives an ordin
   for (const title of ['Wrong', 'Gone', 'Plain']) assert.equal('afterTextId' in h.node(title), false, title);
 });
 
-test('plus: an attached text block has a + like a card; its menu lists topic kinds, no Add text; a pick adds a follower', async () => {
+test('plus: an attached text block has a + like a card; one press adds a follower, no list first', async () => {
   const h = await harness();
   const add = find(h.textEl('t1'), i => i.hasClass('vam-text-add'));
   assert.ok(add, 'the + is drawn');
   assert.equal(add.attrs['aria-label'], 'Add a card after this text');
+  const past = h.view.history.past.length, menus = h.menus.length;
   add.fire('click', { stopPropagation() {} });
-  const menu = h.menus.at(-1);
-  assert.ok(menu.items.length >= 1);
-  assert.equal(menu.items.some(i => /Add text/i.test(i.title)), false, 'no text row');
-  const past = h.view.history.past.length;
-  menu.items[0].click();
   await h.settle();
   const added = h.view.map.nodes.find(n => n.afterTextId === 't1');
-  assert.ok(added, 'the pick added a follower');
+  assert.equal(h.menus.length, menus, 'no list opens');
+  assert.ok(added, 'the press added a follower');
   assert.equal(added.parentId, h.root.id);
   assert.equal(h.view.history.past.length, past + 1);
 });

@@ -183,16 +183,16 @@ test('book lock: done, and a map without a book, give every tool back', async ()
   assert.equal(byCls(stage, 'vam-card-tool-style').length, 3);
 });
 
-test('book lock: the entries refuse too while the book writes (AI chat, the + list, Delete key, drag onto a card)', async () => {
+test('book lock: the entries refuse too while the book writes (AI chat, the + of a text block, Delete key, drag onto a card)', async () => {
   const h = await harness({ book: true, stages: { a: 'planned' } });
   atPhase(h, 'writing');
   const node = h.view.map.nodes.find(n => n.id === h.ids.a);
   h.view.topicChatWindows.openTopicChat(node);
   assert.equal(h.view.topicChatRequest.topicChatOpen ?? null, null, 'no topic chat opens');
-  let menus = 0;
-  h.view.uiParts.newMenu = () => { menus++; return { addItem() { return this; }, addSeparator() { return this; }, showAtMouseEvent() {}, select() {} }; };
-  h.view.cardMenu.openAddMenu({ clientX: 1, clientY: 1, preventDefault() {}, stopPropagation() {} }, node);
-  assert.equal(menus, 0, 'the + list does not open');
+  let added = 0;
+  h.view.topicCreate.addNode = async () => { added++; };
+  h.view.cardMenu.addCard(node);
+  assert.equal(added, 0, 'no card is added');
   const count = h.view.map.nodes.length;
   const card = (h.paint(), h.view.mapCanvas.cardEls.get(h.ids.a));
   let removed = 0;

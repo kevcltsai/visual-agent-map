@@ -208,6 +208,62 @@ test('a backup that fails at that start before any note is gone: it is told, wit
   assert.deepEqual([h.Notice.all.length, h.Notice.all[0].actions.length, h.Notice.all[0].timeout], [1, 0, 0]);
 });
 
+/** Every write in the plugin's folder and of these notes fails until the returned function is called. */
+function fullDisk(h, titles) {
+  const { write } = h.app.vault.adapter, raw = h.repo.updateNoteRawGuarded, full = async () => { throw new Error('no space left'); };
+  h.app.vault.adapter.write = full;
+  h.repo.updateNoteRawGuarded = function (file, ...rest) { return titles.some(title => h.path[title] === file) ? full() : raw.call(this, file, ...rest); };
+  return () => { h.app.vault.adapter.write = write; h.repo.updateNoteRawGuarded = raw; };
+}
+
+test('the Undo of that start on a full disk: what fits goes back, the rest is told with its reason and can be pressed again', async () => {
+  const h = await harness(), before = new Map(h.contents);
+  await h.kept.keep({ id: 'cut', notes: workOf(h, ['Trip', 'Food']) });
+  const copies = new h.bundle.MapCopies(h.plugin);
+  copies.removals = h.kept;
+  await copies.finish();
+  const room = fullDisk(h, ['Food']);
+  h.Notice.all[0].actions[0].click();
+  await h.idle();
+  assert.deepEqual(['Trip', 'Food'].map(h.has), [true, false]);
+  assert.equal(h.Notice.all.length, 2, 'no word of a change that nobody made');
+  assert.match(h.said(), /not back yet: 1\.[^]*no space left/);
+  room();
+  h.Notice.all[1].actions[0].click();
+  await h.idle();
+  for (const [file, text] of before) assert.equal(h.contents.get(file), text, `${file} is back`);
+  assert.equal(h.Notice.all.length, 2);
+  assert.equal((await h.kept.left()).length, 0);
+});
+
+test('an undo that was cut off and cannot be finished: it says that notes are not back, and the next start or a press gives them back', async () => {
+  for (const press of [true, false]) {
+    const h = await harness(), before = new Map(h.contents), notes = workOf(h, ['Trip', 'Food']);
+    await h.kept.keep({ id: 'cut', back: true, notes });
+    for (const note of notes) h.contents.set(note.path, note.after);
+    const copies = new h.bundle.MapCopies(h.plugin);
+    copies.removals = h.kept;
+    const room = fullDisk(h, ['Trip', 'Food']);
+    await copies.finish();
+    assert.equal(h.Notice.all.length, 1);
+    assert.match(h.said(), /not back yet: 2\./);
+    assert.doesNotMatch(h.said(), /deleted/);
+    room();
+    if (press) { h.Notice.all[0].actions[0].click(); await h.idle(); } else await copies.finish();
+    for (const [file, text] of before) assert.equal(h.contents.get(file), text, `${file} is back`);
+    assert.equal((await h.kept.left()).length, 0);
+  }
+});
+
+test('undo of a removal on a full disk still puts the notes back where they fit', async () => {
+  const h = await harness(), before = new Map(h.contents);
+  await h.remove(['Trip'], true);
+  const room = fullDisk(h, []);
+  await h.travel(false);
+  room();
+  for (const [file, text] of before) assert.equal(h.contents.get(file), text, `${file} is back`);
+});
+
 test('an undo that was cut off is finished at the next start, without a word', async () => {
   const h = await harness(), before = new Map(h.contents);
   await h.remove(['Trip'], true);

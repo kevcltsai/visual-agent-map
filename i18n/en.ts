@@ -5140,6 +5140,8 @@ export const en = {
   "ui.notes_deleted_one": "Deleted the note of this card. Its title and summary stay.",
   "ui.notes_deleted_late_0":
     "Obsidian was closed before all notes were deleted. That is finished now. Cards without their notes: {0}. Titles and summaries stay.",
+  "ui.notes_back_failed_0_1":
+    "Cards whose notes are not back yet: {0}. Nothing is lost. Check that the disk has free space, then press “Undo”. Cause: {1}",
   "ui.maintenance_title": "Maintenance and diagnostics",
   "ui.maintenance_intro": "You only need these when a map or a note looks wrong.",
   "ui.maintenance_run": "Run",

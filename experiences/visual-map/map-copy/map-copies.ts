@@ -8,7 +8,14 @@ import type { Repository } from "../../../repository";
 import { backgroundResultNotice } from "../../../ui/background-run";
 import { errorNotice } from "../note-style-picker";
 import { finishCopies, writeCopiedNotes } from "./copy-map";
-import { finishRemovals, readNoteRemoval, removalStep, type NoteRemovalWork } from "../note-removal";
+import {
+  finishRemovals,
+  giveBack,
+  readNoteRemoval,
+  type NoteRemovalWork,
+  type UnfinishedUndo,
+  workOf
+} from "../note-removal";
 
 /** 「複製」 and 「複製成新的心智圖」: the new map opens at once and its notes are written behind it, also over a restart. */
 export class MapCopies {
@@ -103,29 +110,40 @@ export class MapCopies {
   private async finishRemovals(): Promise<void> {
     const { removals, plugin, repo } = this;
     if (!removals) return;
-    const { removed, failure } = await finishRemovals(repo, removals, (path, text) =>
+    const { removed, failure, undos } = await finishRemovals(repo, removals, (path, text) =>
       plugin.backupBookNote(path, text)
     );
     if (repo.isDisposed()) return;
     if (failure) plugin.logs.appendLog("error", failure.message, failure);
-    if (!removed.length) {
-      if (failure) backgroundResultNotice(t("ui.notes_delete_late_failed_0", failure.message), undefined, 0);
-      return;
-    }
+    for (const undo of undos) this.restNotice(undo);
+    if (removed.length)
+      this.undoNotice(
+        failure
+          ? t("ui.notes_delete_late_failed_0_1", failure.message, removed.length)
+          : t("ui.notes_deleted_late_0", removed.length),
+        workOf(removed, true)
+      );
+    else if (failure) backgroundResultNotice(t("ui.notes_delete_late_failed_0", failure.message), undefined, 0);
+  }
+  private restNotice({ work, failure }: UnfinishedUndo): void {
+    this.plugin.logs.appendLog("error", failure.message, failure);
+    this.undoNotice(t("ui.notes_back_failed_0_1", work.notes.length, failure.message), work);
+  }
+  /** A press takes the notice away, so what could not be written is offered again. */
+  private undoNotice(message: string, work: NoteRemovalWork): void {
+    const { removals, plugin, repo } = this;
+    if (!removals) return;
     const putBack = async (): Promise<void> => {
-      const step = removalStep(repo, removals, removed);
-      await plugin.mutate(() => step.undo());
+      let result: Awaited<ReturnType<typeof giveBack>> = { changed: [] };
+      await plugin.mutate(async () => {
+        result = await giveBack(repo, removals, work);
+      });
       plugin.rereadAllViews();
-      if (step.skipped.length)
-        new Notice(t("ui.history_kept_cards_0", [...new Set(step.skipped)].join(t("ui.proof_join"))));
+      if (result.changed.length)
+        new Notice(t("ui.history_kept_cards_0", [...new Set(result.changed)].join(t("ui.proof_join"))));
+      if (result.left) this.restNotice(result.left);
     };
-    backgroundResultNotice(
-      failure
-        ? t("ui.notes_delete_late_failed_0_1", failure.message, removed.length)
-        : t("ui.notes_deleted_late_0", removed.length),
-      { label: t("ui.undo"), open: () => void putBack().catch(() => undefined) },
-      0
-    );
+    backgroundResultNotice(message, { label: t("ui.undo"), open: () => void putBack().catch(() => undefined) }, 0);
   }
   /** The rest of what a closed Obsidian cut off. Inside `mutate`, before a repair takes a card without a file for a lost one. */
   async finish(): Promise<void> {

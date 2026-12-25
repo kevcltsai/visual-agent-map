@@ -4769,6 +4769,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.notes_deleted_0": "已删除 {0} 张卡片的笔记，标题和摘要都在。",
   "ui.notes_deleted_one": "已删除这张卡片的笔记，标题和摘要都在。",
   "ui.notes_deleted_late_0": "上次还没删完就关掉了 Obsidian，现在删完了。删掉笔记的卡片：{0} 张，标题和摘要都在。",
+  "ui.notes_back_failed_0_1": "还没放回笔记的卡片：{0} 张，内容都还在。请确认磁盘还有空间，再按“复原”。原因：{1}",
   "ui.maintenance_title": "维护与诊断",
   "ui.maintenance_intro": "平常用不到。心智图或笔记看起来不对时，再从这里选。",
   "ui.maintenance_run": "执行",

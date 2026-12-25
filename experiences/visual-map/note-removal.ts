@@ -6,6 +6,8 @@
 import { Notice } from "obsidian";
 import { isRecord } from "../../core/is-record";
 import { hasNoteText } from "../../core/bare-note";
+import { frontmatter } from "../../core/repository-frontmatter";
+import { noteTitle } from "../../core/repository-note-body";
 import { mapPool, NOTE_READS, writePool } from "../../core/map-pool";
 import type { UnfinishedWork } from "../../core/unfinished-work";
 import { t } from "../../i18n";
@@ -30,7 +32,7 @@ export interface NoteRemovalWork {
   back?: boolean;
   notes: RemovedNote[];
 }
-interface RemovedNote {
+export interface RemovedNote {
   path: string;
   before: string;
   after: string;
@@ -55,37 +57,75 @@ async function takeText(repo: Repository, backup: Backup, note: RemovedNote): Pr
   return replaceNote(repo, note.path, note.before, note.after);
 }
 
+/** An undo that did not get to write all its notes: `work` has the ones that are left. */
+export interface UnfinishedUndo {
+  work: NoteRemovalWork;
+  failure: Error;
+}
+const asError = (error: unknown): Error => (error instanceof Error ? error : new Error(String(error)));
+
+/**
+ * Puts the notes of an undo that is in no history back. `changed`: the titles of those that were changed since, which stay as they are.
+ * `left`: what could not be written; it stays kept, and the same work can be given back again.
+ */
+export async function giveBack(
+  repo: Repository,
+  kept: UnfinishedWork<NoteRemovalWork>,
+  work: NoteRemovalWork
+): Promise<{ changed: string[]; left?: UnfinishedUndo }> {
+  // Without room for it the notes themselves may still fit.
+  await kept.keep(work).catch(() => undefined);
+  const changed: string[] = [],
+    notes: RemovedNote[] = [];
+  let failure: Error | undefined;
+  await writePool(work.notes, NOTE_READS, async note => {
+    if (repo.isDisposed()) return;
+    try {
+      if (repo.hasNote(note.path)) {
+        if (await replaceNote(repo, note.path, note.after, note.before)) return;
+        if ((await repo.readNoteText(note.path)) === note.before) return;
+      }
+      changed.push(titleOf(note));
+    } catch (error) {
+      failure ??= asError(error);
+      notes.push(note);
+    }
+  });
+  if (failure) return { changed, left: { work: { ...work, notes }, failure } };
+  if (!repo.isDisposed()) await kept.done(work.id);
+  return { changed };
+}
+const titleOf = ({ path, before }: RemovedNote): string =>
+  noteTitle(before, frontmatter(before), path.slice(path.lastIndexOf("/") + 1).replace(/\.md$/, ""));
+
 /**
  * Goes on with what a closed Obsidian cut off. `removed`: the notes that are without their text now because of it. A removal that fails
  * (`failure`) ends there, as one the user sees does: tried again at a later start, it would empty notes that were put back meanwhile. An
- * undo that fails stays kept, since it only gives back.
+ * undo that fails (`undos`) stays kept, since it only gives back.
  */
 export async function finishRemovals(
   repo: Repository,
   kept: UnfinishedWork<NoteRemovalWork>,
   backup: Backup
-): Promise<{ removed: RemovedNote[]; failure?: Error }> {
-  const removed: RemovedNote[] = [];
+): Promise<{ removed: RemovedNote[]; failure?: Error; undos: UnfinishedUndo[] }> {
+  const removed: RemovedNote[] = [],
+    undos: UnfinishedUndo[] = [];
   let failure: Error | undefined;
   for (const work of await kept.left()) {
-    let failed = false;
+    if (work.back) {
+      const { left } = await giveBack(repo, kept, work);
+      if (left) undos.push(left);
+      continue;
+    }
     try {
       await writePool(work.notes, NOTE_READS, async note => {
         if (repo.isDisposed() || !repo.hasNote(note.path)) return;
-        const now = await repo.readNoteText(note.path);
-        if (work.back) {
-          if (now === note.after) await replaceNote(repo, note.path, note.after, note.before);
-        } else if (now === note.before) await takeText(repo, backup, note);
+        if ((await repo.readNoteText(note.path)) === note.before) await takeText(repo, backup, note);
       });
     } catch (error) {
-      failed = true;
-      failure ??= error instanceof Error ? error : new Error(String(error));
+      failure ??= asError(error);
     }
     if (repo.isDisposed()) break;
-    if (work.back) {
-      if (!failed) await kept.done(work.id);
-      continue;
-    }
     // Asked of the files: the run before this one took some of them.
     const gone = await mapPool(work.notes, NOTE_READS, async note =>
       repo.hasNote(note.path) && (await repo.readNoteText(note.path)) === note.after ? [note] : []
@@ -93,7 +133,7 @@ export async function finishRemovals(
     await kept.done(work.id);
     removed.push(...gone.flat());
   }
-  return { removed, failure };
+  return { removed, failure, undos };
 }
 
 /** Runs `run` with its work kept until it ended: only a closed Obsidian leaves it for the next start. */
@@ -103,7 +143,10 @@ async function keptWhile(
   work: NoteRemovalWork,
   run: () => Promise<void>
 ): Promise<void> {
-  await kept?.keep(work);
+  // An undo is worth a try also where its work cannot be kept: it only gives back.
+  await kept?.keep(work).catch(error => {
+    if (!work.back) throw error;
+  });
   try {
     await run();
   } finally {
@@ -111,25 +154,25 @@ async function keptWhile(
   }
 }
 
-const workOf = (notes: readonly RemovedNote[], back: boolean): NoteRemovalWork => ({
+export const workOf = (notes: readonly RemovedNote[], back: boolean): NoteRemovalWork => ({
   id: crypto.randomUUID(),
   back,
   notes: notes.map(({ path, before, after }) => ({ path, before, after }))
 });
 
-/** One step that puts all these notes back, and takes their text out again; a note changed since stays, and `skipped` names it. */
-export function removalStep(
+/** The history step: puts all these notes back, and takes their text out again; a note changed since stays, and `skipped` names it. */
+function removalStep(
   repo: Repository,
   kept: UnfinishedWork<NoteRemovalWork> | undefined,
-  notes: ReadonlyArray<RemovedNote & { title?: string }>
+  notes: readonly RemovedNote[]
 ): ReturnType<typeof joinCardUndo> {
-  const items = notes.map(({ path, before, after, title }): CardUndoItem => {
+  const items = notes.map((note): CardUndoItem => {
+    const { path, before, after } = note;
     const swap = (from: string, to: string) => async (scope?: Repository) => {
       const place = scope ?? repo;
       if (!place.hasNote(path) || !(await replaceNote(place, path, from, to))) throw new Error(path);
     };
-    const name = title || path.slice(path.lastIndexOf("/") + 1).replace(/\.md$/, "");
-    return { name, undo: swap(after, before), redo: swap(before, after) };
+    return { name: titleOf(note), undo: swap(after, before), redo: swap(before, after) };
   });
   const step = joinCardUndo(items, t("ui.notes_delete_history"), NOTE_READS);
   const { undo, redo } = step;
@@ -198,7 +241,7 @@ export class NoteRemoval {
     // Unloaded in the middle: what is left is done at the next start.
     if (repo.isDisposed()) return;
     const previous = history.undoEntry;
-    const taken = notes.filter(item => done.has(item.id)).map(item => ({ ...item, title: item.note.title }));
+    const taken = notes.filter(item => done.has(item.id));
     if (taken.length)
       history.pushSolo(
         removalStep(repo, kept, taken),

@@ -69,7 +69,7 @@ async function harness({ children = 2, extraTree = false, plan, ask, language = 
     settle: async (request, signal) => { order.push('figures'); settles.push(request); return settle(request, signal); }
   };
   repo.settings = host.settings;
-  const { VisualAgentMapView } = load('main.ts', { obsidian: { ...obsidian, Notice: class { constructor(message) { notices.push(message); } } } });
+  const { VisualAgentMapView } = load('main.ts', { obsidian: { ...obsidian, Notice: class { constructor(message) { notices.push(message); } hide() {} } } });
   const view = new VisualAgentMapView({ app }, attachTopicRuns(host));
   Object.assign(view, { path: MAP, map: mapDoc, contentEl: { querySelector: () => null }, render() {}, ancestorContext: async () => '' }); Object.assign(view.mapWrite ??= {}, { hydrate: async () => {} });
   view.plugin.topicRuns.charts.ask = () => {};

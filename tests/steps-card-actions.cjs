@@ -111,6 +111,13 @@ const TABLE = [
   ['refit', 'context', 'b', 'ok ro mg al pr ms bk ok'],
   // Moves notes, never their text: an AI lock does not hold it back. A book's own cards are not offered it (branch-split.ts).
   ['split', 'context', 'b', 'ok ro mg ok pr ms ok bk', { splitOffered: () => true, nodes: [...nodes, { id: 'bb', parentId: 'b', path: 'bb.md', collapsed: false }] }],
+  // Reads this map only, so neither book lock nor a merge holds it back; on a 白話 tab too (onTab below).
+  ['copy-as-map', 'context', 'a', 'ok ro ok ok pr ms ok ok'],
+  ['copy-as-map-bare', 'context', 'a', 'ok ro ok ok pr ms ok ok'],
+  // Takes text out of notes the AI may be writing (a merge, a book run); a lock against the AI does not stop the user.
+  ['delete-notes', 'context', 'b', 'ok ro mg ok pr ms bk ok'],
+  ['delete-notes-branch', 'context', 'a', 'ok ro mg ok pr ms bk ok'],
+  ['delete-notes-selected', 'more', ['a', 'd'], 'ok ro mg ok pr ok bk ok'],
   ['add-summary-field', 'more', 'a', 'ok ro ok ok pr ms ok ok'], // B08: out of the toolbar into ⋯ (summaryFieldOffered)
   // Edge "+ card" (paintCardEdgeEntries, V3.3 A6): drawn while cardTextEditable (not loading, presenting or picking) and
   // !bookLock.structure; the click goes through whenEditing. It reads neither merging nor the AI locks.
@@ -295,7 +302,7 @@ test('card actions: order, groups and the toolbar sets reproduce the entries of 
   // openCardMoreMenu (B06, ticket 06 and mockup §4): settings, focus this branch (B13), add summary (B08), select subtopics, summary bracket, tidy this branch (A10), note style, book |
   // add subtopic (B08: off the toolbar), add sibling, add another type | fold, remove.
   const grouped = (surface, ctx) => actionsFor(surface, ctx).map(entry => `${entry.action.group}:${entry.action.id}`);
-  eq(grouped('more', ctxFor('a', 'normal')), ['3:brief-research', '3:card-settings', '3:focus-branch', '3:add-summary-field', '3:select-subtopics', '3:summary-add', '3:tidy-branch', '3:note-style', '3:book', '4:add-child', '4:add-sibling', '4:add-other', '4:impact', '5:toggle-collapse', '5:remove']);
+  eq(grouped('more', ctxFor('a', 'normal')), ['3:brief-research', '3:card-settings', '3:focus-branch', '3:add-summary-field', '3:select-subtopics', '3:summary-add', '3:tidy-branch', '3:note-style', '3:book', '4:add-child', '4:add-sibling', '4:add-other', '4:copy-as-map', '4:copy-as-map-bare', '4:impact', '5:toggle-collapse', '5:delete-notes', '5:delete-notes-branch', '5:remove']);
   // addCardMenuActions (B07): the toolbar's actions in its order (without AI, which only the toolbar has), then the ⋯ list in its order (the view puts a separator between them).
   eq(ids('context', ctxFor('a', 'normal')), ['style', 'open-note', ...ids('more', ctxFor('a', 'normal'))]);
   eq(ids('context', ctxFor('ai', 'normal')), ['style', 'open-note', ...ids('more', ctxFor('ai', 'normal'))]);
@@ -303,7 +310,7 @@ test('card actions: order, groups and the toolbar sets reproduce the entries of 
   // renderSelectionBar (canvas controls cleanup P3): Merge, Research | Color, Size, Move to | (⋯) Done; openSelectionMoreMenu: Synthesize … AI lock | Remove (warning, last).
   eq(ids('toolbar', ctxFor(['a', 'd'], 'normal')), ['merge', 'multi-research', 'batch-color', 'batch-size', 'move-to', 'finish-selection']);
   eq(ids('toolbar', ctxFor(['a', 'd'], 'normal', { aimMap: true })), ['merge', 'multi-research', 'batch-color', 'move-to', 'finish-selection'], 'B19c: an old AIM map has no card size');
-  eq(actionsFor('more', ctxFor(['a', 'd'], 'normal')).map(entry => `${entry.action.group}:${entry.action.id}`), ['1:synthesize', '1:synthesize-setup', '1:merge-plain', '1:copy-to', '1:add-frame', '1:summary-add-selected', '1:ai-lock-selected', '2:remove-selected']);
+  eq(actionsFor('more', ctxFor(['a', 'd'], 'normal')).map(entry => `${entry.action.group}:${entry.action.id}`), ['1:synthesize', '1:synthesize-setup', '1:merge-plain', '1:copy-to', '1:add-frame', '1:summary-add-selected', '1:ai-lock-selected', '2:delete-notes-selected', '2:remove-selected']);
   // The rules B06/B07 move to: ⋯ = the card's menu actions minus the toolbar set; right-click = toolbar, separator, ⋯.
   const more = ruleMoreSet();
   assert.ok(more.every(id => !CARD_TOOLBAR.card.includes(id)));
@@ -460,7 +467,7 @@ test('card actions: F01 Copy as reference / Paste reference join the card list (
   for (const surface of ['toolbar', 'command', 'key', 'edge', 'canvas']) eq(refs(ids(surface, ctxFor('a', 'normal', copied))), [], surface);
   // After Add another type, before the fold / remove group.
   const grouped = actionsFor('more', ctxFor('a', 'normal', copied)).map(entry => `${entry.action.group}:${entry.action.id}`);
-  eq(grouped.slice(grouped.indexOf('4:add-other')), ['4:add-other', '4:knowledge-ref-copy', '4:knowledge-ref-paste', '4:impact', '5:toggle-collapse', '5:remove']);
+  eq(grouped.slice(grouped.indexOf('4:add-other')), ['4:add-other', '4:copy-as-map', '4:copy-as-map-bare', '4:knowledge-ref-copy', '4:knowledge-ref-paste', '4:impact', '5:toggle-collapse', '5:delete-notes', '5:delete-notes-branch', '5:remove']);
   const calls = recorder();
   for (const id of ['knowledge-ref-copy', 'knowledge-ref-paste']) action(id).run({ ...ctxFor('a', 'normal', copied), host: calls.host, surface: 'context' });
   eq(calls.calls.map(([name, node]) => [name, node.id]), [['copyKnowledgeRef', 'a'], ['pasteKnowledgeRef', 'a']]);
@@ -561,9 +568,24 @@ test('analysis tree menus: M4 a Top-down card (null or no role) keeps every entr
   }
   for (const id of ['summary-add', 'note-style', 'add-other']) assert.ok(before.more.b.includes(id) || before.context.b.includes(id), `${id} stays on a Top-down card`);
   assert.ok(before.context.b.includes('add-sibling') && before.context.a.includes('add-sibling'));
-  // Snapshot of the lists before analysis trees existed, plus 淺研究.
-  eq(before.more.a, ['brief-research', 'card-settings', 'focus-branch', 'add-summary-field', 'select-subtopics', 'summary-add', 'tidy-branch', 'note-style', 'book', 'add-child', 'add-sibling', 'add-other', 'impact', 'toggle-collapse', 'remove']);
-  eq(before.context.b, ['style', 'open-note', 'refit', 'brief-research', 'card-settings', 'add-summary-field', 'summary-add', 'note-style', 'book', 'add-child', 'add-sibling', 'add-other', 'impact', 'remove']);
+  // Snapshot of the lists before analysis trees existed, plus 淺研究, copying to a new map and deleting notes.
+  eq(before.more.a, ['brief-research', 'card-settings', 'focus-branch', 'add-summary-field', 'select-subtopics', 'summary-add', 'tidy-branch', 'note-style', 'book', 'add-child', 'add-sibling', 'add-other', 'copy-as-map', 'copy-as-map-bare', 'impact', 'toggle-collapse', 'delete-notes', 'delete-notes-branch', 'remove']);
+  eq(before.context.b, ['style', 'open-note', 'refit', 'brief-research', 'card-settings', 'add-summary-field', 'summary-add', 'note-style', 'book', 'add-child', 'add-sibling', 'add-other', 'impact', 'delete-notes', 'remove']);
+});
+
+test('delete notes: a card the AI is writing, itself or below a branch, holds it back; an old AIM map has no entry', () => {
+  const busy = { aiWriting: id => id === 'b' };
+  eq(availability('delete-notes', 'context', ctxFor('b', 'normal', busy)), { ok: false, reasonKey: 'ui.split_busy' });
+  eq(availability('delete-notes-branch', 'context', ctxFor('a', 'normal', busy)), { ok: false, reasonKey: 'ui.split_busy' });
+  eq(availability('delete-notes', 'context', ctxFor('a', 'normal', busy)), { ok: true }, 'the card alone is free');
+  eq(availability('delete-notes-selected', 'more', ctxFor(['b', 'd'], 'normal', busy)), { ok: false, reasonKey: 'ui.split_busy' });
+  const mine = /^(copy-as-map|delete-notes)/;
+  eq(actionsFor('context', ctxFor('a', 'normal', { aimMap: true })).filter(entry => mine.test(entry.action.id)), []);
+  eq(actionsFor('context', ctxFor('b', 'normal')).map(entry => entry.action.id).filter(id => mine.test(id)), ['delete-notes'], 'a card with nothing below it: no branch entries');
+  const calls = recorder();
+  for (const id of ['copy-as-map', 'copy-as-map-bare', 'delete-notes', 'delete-notes-branch']) action(id).run({ ...ctxFor('a', 'normal'), host: calls.host });
+  action('delete-notes-selected').run({ ...ctxFor(['a', 'd'], 'normal'), host: calls.host });
+  eq(calls.calls.map(([name, what, flag]) => [name, what.id ?? what, flag]), [['copyAsMap', 'a', false], ['copyAsMap', 'a', true], ['deleteNotes', ['a'], false], ['deleteNotes', ['a'], true], ['deleteNotes', ['a', 'd'], false]]);
 });
 
 test('map chat is not offered AI card actions and drops them from a reply', () => {
@@ -601,7 +623,7 @@ test('a 白話 tab greys every structure action with its own reason; notes still
   assert.notEqual(en[R.plainTab], en[R.readOnly]);
   assert.match(zhTW[R.plainTab], /分頁只能看.*原版/);
   // What only looks or marks is named here, so an action added later is refused on a tab until somebody decides it may run there.
-  eq(CARD_ACTIONS.filter(action => action.onTab).map(action => action.id), ['open-note', 'related', 'focus-branch', 'leave-focus', 'select-subtopics', 'knowledge-ref-copy', 'impact', 'open-old-version', 'toggle-collapse', 'zoom-fit', 'zoom-reset', 'search', 'shortcuts', 'ai-lock-selected', 'finish-selection']);
+  eq(CARD_ACTIONS.filter(action => action.onTab).map(action => action.id), ['open-note', 'related', 'focus-branch', 'leave-focus', 'select-subtopics', 'copy-as-map', 'copy-as-map-bare', 'knowledge-ref-copy', 'impact', 'open-old-version', 'toggle-collapse', 'zoom-fit', 'zoom-reset', 'search', 'shortcuts', 'ai-lock-selected', 'finish-selection']);
   for (const action of CARD_ACTIONS.filter(item => !item.onTab)) {
     const ctx = ctxFor(action.scope.includes('card') ? 'b' : null, 'normal', { readOnly: 'plain' });
     eq(action.available(ctx), { ok: false, reasonKey: R.plainTab }, action.id);

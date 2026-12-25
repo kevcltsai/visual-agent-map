@@ -61,7 +61,7 @@ async function harness({ slots, proof = false, detail = `${SENTENCE}${proof ? ` 
     };
   }
   repo.settings = host.settings;
-  const { VisualAgentMapView } = S.load('main.ts', { obsidian: { ...obsidian, Notice: class { constructor(message) { log.notices.push(message); } } } });
+  const { VisualAgentMapView } = S.load('main.ts', { obsidian: { ...obsidian, Notice: class { constructor(message) { log.notices.push(message); } hide() {} } } });
   const view = new VisualAgentMapView({ app }, attachTopicRuns(host));
   view.chatHighlight.armHighlightFade = () => {};
   const hydrate = async () => { view.notes = new Map(await Promise.all(mapDoc.nodes.map(async n => [n.id, await repo.readNote(n.path, mapDoc)]))); };

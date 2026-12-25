@@ -184,7 +184,7 @@ test('run: no proposals without a tree, with an empty list, on a stale note, on 
 
 // ---- the view keeps the valid ones per map, and never touches the map ----
 test('view.reviewControl.keepTreeProposals: valid proposals are stored under the map id, locked and structurally refused merges are not', () => {
-  const { VisualAgentMapView } = S.load('main.ts', { obsidian: { ...S.obsidian, Notice: class {} } });
+  const { VisualAgentMapView } = S.load('main.ts', { obsidian: { ...S.obsidian, Notice: class { hide() {} } } });
   const store = new Map();
   const map = { id: 'map-1', nodes: nodes.map(n => ({ ...n, x: 0, y: 0, path: `${n.id}.md` })), viewport: {} };
   const before = JSON.stringify(map);
@@ -203,7 +203,7 @@ test('view.reviewControl.keepTreeProposals: valid proposals are stored under the
 });
 
 test('the bar of the proposals: closed, it stays closed after a reload, the menu still opens them, and a new proposal brings it back', () => {
-  const { VisualAgentMapView } = S.load('main.ts', { obsidian: { ...S.obsidian, Notice: class {} } });
+  const { VisualAgentMapView } = S.load('main.ts', { obsidian: { ...S.obsidian, Notice: class { hide() {} } } });
   const settings = { ...S.DEFAULT_SETTINGS, language: 'en' }, store = new Map([['map-1', [good]]]);
   let saved = 0;
   const open = () => {
@@ -224,7 +224,7 @@ test('the bar of the proposals: closed, it stays closed after a reload, the menu
   assert.equal(again.menuState().proposals, null);
 });
 test('view.reviewControl.keepTreeProposals: a pane that shows another map, no map, or the same map reopened', () => {
-  const { VisualAgentMapView } = S.load('main.ts', { obsidian: { ...S.obsidian, Notice: class {} } });
+  const { VisualAgentMapView } = S.load('main.ts', { obsidian: { ...S.obsidian, Notice: class { hide() {} } } });
   const mk = id => ({ id, nodes: nodes.map(n => ({ ...n, x: 0, y: 0, path: `${n.id}.md` })), viewport: {} });
   const store = new Map();
   const view = new VisualAgentMapView({ app: {} }, { settings: { ...S.DEFAULT_SETTINGS, language: 'en' }, pendingTreeProposals: store, views: () => [] });
@@ -242,7 +242,7 @@ test('view.reviewControl.keepTreeProposals: a pane that shows another map, no ma
 
 // ---- the list names a card that was merged away or deleted since the proposal was made ----
 test('view.reviewControl.describeTreeProposal: a card gone from the map keeps its name in the row; cards still there are unchanged', () => {
-  const { VisualAgentMapView } = S.load('main.ts', { obsidian: { ...S.obsidian, Notice: class {} } });
+  const { VisualAgentMapView } = S.load('main.ts', { obsidian: { ...S.obsidian, Notice: class { hide() {} } } });
   const map = { id: 'map-1', nodes: nodes.map(n => ({ ...n, x: 0, y: 0, path: `${n.id}.md` })), viewport: {} };
   const view = new VisualAgentMapView({ app: {} }, { settings: { ...S.DEFAULT_SETTINGS, language: 'en' }, pendingTreeProposals: new Map(), views: () => [] });
   view.map = map;
@@ -262,7 +262,7 @@ test('view.reviewControl.describeTreeProposal: a card gone from the map keeps it
 });
 
 test('view.reviewControl.describeTreeProposal: a proposal saved before names were kept says the card is gone, never empty quotes', () => {
-  const { VisualAgentMapView } = S.load('main.ts', { obsidian: { ...S.obsidian, Notice: class {} } });
+  const { VisualAgentMapView } = S.load('main.ts', { obsidian: { ...S.obsidian, Notice: class { hide() {} } } });
   const map = { id: 'map-1', nodes: nodes.filter(n => n.id === 'root').map(n => ({ ...n, x: 0, y: 0, path: `${n.id}.md` })), viewport: {} };
   const view = new VisualAgentMapView({ app: {} }, { settings: { ...S.DEFAULT_SETTINGS, language: 'en' }, pendingTreeProposals: new Map(), views: () => [] });
   view.map = map;
@@ -299,7 +299,7 @@ test('proposals list: refresh() redraws the rows when the map changed under the 
 });
 
 test('view.render() refreshes the open proposals list', () => {
-  const { VisualAgentMapView } = S.load('main.ts', { obsidian: { ...S.obsidian, Notice: class {} } });
+  const { VisualAgentMapView } = S.load('main.ts', { obsidian: { ...S.obsidian, Notice: class { hide() {} } } });
   const view = new VisualAgentMapView({ app: {} }, { settings: { ...S.DEFAULT_SETTINGS, language: 'en' }, pendingTreeProposals: new Map(), views: () => [] });
   let refreshed = 0;
   view.paint = () => {}; view.noteLoading = { lockWhileLoading() {} }; view.cardFit = { settleCardHeights() {} };

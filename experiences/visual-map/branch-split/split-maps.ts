@@ -88,10 +88,20 @@ export function fillSplitMap(
   plan: SplitPlan,
   pathOf: (path: string) => string
 ): void {
-  const ids = new Set(plan.nodes.map(node => node.id));
-  const [top] = plan.nodes;
+  fillBranch(map, was, plan.nodes, pathOf);
+  appendKnowledgeRef(map, plan.home);
+}
+/** Fills an empty map with the cards `nodes` of `was` (one branch, its top card first) and with what belongs to them alone. */
+export function fillBranch(
+  map: MapDocument,
+  was: MapDocument,
+  nodes: readonly MapNode[],
+  pathOf: (path: string) => string = path => path
+): void {
+  const ids = new Set(nodes.map(node => node.id));
+  const [top] = nodes;
   const by = { x: AT.x - top.x, y: AT.y - top.y };
-  map.nodes = plan.nodes.map((node, i) => {
+  map.nodes = nodes.map((node, i) => {
     const card: MapNode = { ...clone(node), path: pathOf(node.path), x: node.x + by.x, y: node.y + by.y };
     if (i) return card;
     // The text block it followed belongs to the card above, which stays.
@@ -115,7 +125,6 @@ export function fillSplitMap(
   removeRelationsForTopics(map, others);
   const refs = rawKnowledgeRefs(was).filter(ref => isRecord(ref) && ids.has(ref.parentId as string));
   if (refs.length) map.knowledgeRefs = clone(refs);
-  appendKnowledgeRef(map, plan.home);
 }
 
 /**

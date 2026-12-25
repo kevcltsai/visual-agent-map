@@ -593,7 +593,7 @@ test('research: the module still imports neither obsidian nor the view and drops
 
 // ---- the view hands its research entry to the module (02b) ----
 function viewOverDouble(start) {
-  const { VisualAgentMapView } = S.load('main.ts', { obsidian: { ...S.obsidian, Notice: class {} } });
+  const { VisualAgentMapView } = S.load('main.ts', { obsidian: { ...S.obsidian, Notice: class { hide() {} } } });
   const note = { title: 'A', prompt: 'go', detail: '' };
   const plugin = { settings: { ...S.DEFAULT_SETTINGS, language: 'en' }, running: new Set(), activeTasks: new Map(), topicRuns: { start }, views: () => [], repo: { readNote: async () => note } };
   const view = new VisualAgentMapView({ app: {} }, plugin);

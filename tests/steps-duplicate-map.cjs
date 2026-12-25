@@ -72,15 +72,16 @@ test('duplicateMap: the pictures of the map are copied with it, and the copy poi
 });
 
 test('duplicateMap: a copy that fails leaves nothing behind: its folder goes to the trash, the original is untouched', async () => {
-  const { repo, mapPath, trashed } = await sourceMap();
-  const real = repo.duplicateNote.bind(repo);
+  const { repo, app, mapPath, trashed } = await sourceMap();
+  const real = app.vault.create.bind(app.vault);
   let calls = 0;
-  repo.duplicateNote = async (...args) => { if (++calls === 2) throw new Error('disk full'); return real(...args); };
+  app.vault.create = async (path, text) => { if (path.includes('/Notes/') && ++calls === 2) throw new Error('disk full'); return real(path, text); };
   const before = JSON.stringify(await repo.readMap(mapPath));
   await assert.rejects(repo.duplicateMap(mapPath, 'Trip copy'), /disk full/);
   assert.equal(trashed.length, 1, 'one folder is trashed');
   assert.ok(!(trashed[0] + '/').startsWith(mapPath.replace(/Map\.md$/, '')), "it is the copy's folder, not the original's");
   assert.equal(JSON.stringify(await repo.readMap(mapPath)), before);
+  assert.equal(repo.pendingNotes.has(`${trashed[0]}/Notes/Child.md`), false, 'nothing of it is held any more');
 });
 
 test('19 duplicateMap: an AIM map is refused', async () => {
@@ -93,21 +94,22 @@ function makeView(existing, mapOverrides = {}) {
   const calls = [], opened = [], items = [];
   class Menu { addItem(fn) { const item = { title: '', setTitle(t) { this.title = t; return this; }, setIcon() { return this; }, onClick(f) { this.fn = f; return this; }, setWarning() { return this; } }; fn(item); items.push(item); } addSeparator() {} showAtPosition() {} showAtMouseEvent() {} }
   const { VisualAgentMapView } = load('main.ts', { obsidian: { ...obsidian, Menu } }, { createFragment: dom.createFragment });
-  const plugin = { settings: { ...DEFAULT_SETTINGS, language: 'en' }, repo: { topics: async () => existing.map(t => ({ title: t })), duplicateMap: async (p, t) => { calls.push([p, t]); return `${t}/Map.md`; } }, mutate: async w => w(), openMapInNewTab: async p => { opened.push(p); } };
+  const plugin = { settings: { ...DEFAULT_SETTINGS, language: 'en' }, repo: { topics: async () => existing.map(t => ({ title: t })), duplicateMap: async (p, t, options) => { calls.push([p, t, !!options.withoutNotes]); return `${t}/Map.md`; } }, mutate: async w => w(), openMapInNewTab: async p => { opened.push(p); } };
+  plugin.mapCopies = new (load('experiences/visual-map/map-copy/map-copies.ts', { obsidian }).MapCopies)(plugin);
   const view = new VisualAgentMapView({ app: {} }, plugin);
   view.openMapInMutation = async p => { opened.push(p); };
   view.map = { id: 'm', title: 'Trip', nodes: [], ...mapOverrides }; view.path = 'Agent Workspace/Mind Maps/Trip/Map.md';
   return { view, calls, opened, items };
 }
 
-test('19 title ▾ menu: "Duplicate" copies as "<title> copy", then " 1" when taken, and opens the copy', async () => {
-  for (const [existing, expected] of [[['Trip'], 'Trip copy'], [['Trip', 'Trip copy'], 'Trip copy 1']]) {
+test('19 title ▾ menu: "Duplicate" copies as "<title> copy", then " 1" when taken, and opens the copy; so does the one without notes', async () => {
+  for (const [entry, bare] of [['ui.duplicate_current_mind_map', false], ['ui.duplicate_map_bare', true]]) for (const [existing, expected] of [[['Trip'], 'Trip copy'], [['Trip', 'Trip copy'], 'Trip copy 1']]) {
     const { view, calls, opened, items } = makeView(existing);
     view.mapFiles.openMapTitleMenu();
-    const item = items.find(i => i.title === 'Duplicate');
+    const item = items.find(i => i.title === load('i18n/en.ts').en[entry]);
     assert.ok(item, 'menu entry exists');
     item.fn(); await dom.tick(); await dom.tick();
-    assert.deepEqual(calls, [['Agent Workspace/Mind Maps/Trip/Map.md', expected]]);
+    assert.deepEqual(calls, [['Agent Workspace/Mind Maps/Trip/Map.md', expected, bare]]);
     assert.deepEqual(opened, [`${expected}/Map.md`]);
   }
 });

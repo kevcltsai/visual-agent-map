@@ -39,7 +39,7 @@ async function harness(topics, plugin = {}) {
     ...plugin
   });
   repo.settings = host.settings;
-  const { VisualAgentMapView } = load('main.ts', { obsidian: { ...obsidian, Notice: class {} } });
+  const { VisualAgentMapView } = load('main.ts', { obsidian: { ...obsidian, Notice: class { hide() {} } } });
   const view = new VisualAgentMapView({ app }, attachTopicRuns(host));
   Object.assign(view, { path: MAP, map: mapDoc, contentEl: { querySelector: () => null }, render() {}, ancestorContext: async () => '' }); Object.assign(view.mapWrite ??= {}, { hydrate: async () => {} });
   view.plugin.topicRuns.charts.ask = () => {};

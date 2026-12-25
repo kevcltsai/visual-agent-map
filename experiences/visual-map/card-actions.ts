@@ -30,6 +30,10 @@ export type CardActionId =
   | "related"
   | "refit"
   | "split"
+  | "copy-as-map"
+  | "copy-as-map-bare"
+  | "delete-notes"
+  | "delete-notes-branch"
   | "rename"
   | "add-summary-field"
   | "card-settings"
@@ -61,6 +65,7 @@ export type CardActionId =
   | "add-frame"
   | "summary-add-selected"
   | "ai-lock-selected"
+  | "delete-notes-selected"
   | "remove-selected"
   | "finish-selection";
 /**
@@ -127,6 +132,10 @@ export interface CardActionHost {
   exitBranchFocus(): void;
   /** 「拆成另一張心智圖」: the card and all below it become a map of their own (branch-split.ts). */
   splitOff(node: MapNode): void;
+  /** 「複製成新的心智圖」: the card and all below it copied to a map of their own, with or without their notes (map-copy/). */
+  copyAsMap(node: MapNode, withoutNotes: boolean): void;
+  /** 「刪除筆記」 of these cards, or of everything below them too: titles and summaries stay (note-removal.ts). */
+  deleteNotes(ids: readonly string[], branch: boolean): void;
   /** Copy as reference (copyAsKnowledgeRef) / Paste reference under the card (pasteKnowledgeRef). */
   copyKnowledgeRef(node: MapNode): void;
   pasteKnowledgeRef(node: MapNode): void;
@@ -276,6 +285,9 @@ const writing = (ctx: CardActionContext, ids: readonly string[]): CardAvailabili
   const busy = ids.find(id => ctx.aiWriting?.(id));
   return busy ? { ok: false, reasonKey: "ui.remove_selected_ai_writing_0", reasonArgs: [ctx.titles([busy])] } : OK;
 };
+/** Whether the notes of these cards may lose their text now: no AI is writing one, and none is part of a merge. */
+const notesFree = (ctx: CardActionContext, ids: readonly string[]): CardAvailability =>
+  ids.some(id => ctx.aiWriting?.(id)) ? off("ui.split_busy") : merging(ctx, ids);
 /**
  * P1.9: a selection holding an AI-locked or merging card refuses its batch actions (colour, size, position, merge) as a
  * whole, and the reason names those cards.
@@ -674,6 +686,33 @@ const ACTIONS: readonly CardAction[] = [
     run: ctx => ctx.host.splitOff(card(ctx))
   },
   {
+    // It only reads this map, so nothing here holds it back but a note that is not read yet.
+    id: "copy-as-map",
+    onTab: true,
+    titleKey: "ui.copy_as_map",
+    icon: "copy",
+    scope: ["card"],
+    surfaces: ["context"],
+    order: 162.2,
+    group: 4,
+    applies: ctx => hasChildren(ctx) && !ctx.aimMap,
+    available: ctx => gate(ctx, CARD),
+    run: ctx => ctx.host.copyAsMap(card(ctx), false)
+  },
+  {
+    id: "copy-as-map-bare",
+    onTab: true,
+    titleKey: "ui.copy_as_map_bare",
+    icon: "copy-minus",
+    scope: ["card"],
+    surfaces: ["context"],
+    order: 162.4,
+    group: 4,
+    applies: ctx => hasChildren(ctx) && !ctx.aimMap,
+    available: ctx => gate(ctx, CARD),
+    run: ctx => ctx.host.copyAsMap(card(ctx), true)
+  },
+  {
     id: "knowledge-ref-copy",
     onTab: true,
     titleKey: "ui.knowledge_ref_copy",
@@ -741,6 +780,32 @@ const ACTIONS: readonly CardAction[] = [
     applies: hasChildren,
     available: ctx => gate(ctx, CARD),
     run: ctx => ctx.host.toggleCollapse(card(ctx), ctx.surface !== "context")
+  },
+  {
+    id: "delete-notes",
+    titleKey: "ui.notes_delete",
+    icon: "file-x",
+    scope: ["card"],
+    surfaces: ["context"],
+    order: 172,
+    group: 5,
+    warning: true,
+    applies: ctx => !!ctx.node && !!ctx.note(ctx.node.id) && !ctx.aimMap,
+    available: ctx => then(gate(ctx, [...CARD, "bookAi"]), () => notesFree(ctx, [card(ctx).id])),
+    run: ctx => ctx.host.deleteNotes([card(ctx).id], false)
+  },
+  {
+    id: "delete-notes-branch",
+    titleKey: "ui.notes_delete_branch",
+    icon: "folder-x",
+    scope: ["card"],
+    surfaces: ["context"],
+    order: 174,
+    group: 5,
+    warning: true,
+    applies: ctx => hasChildren(ctx) && !ctx.aimMap,
+    available: ctx => then(gate(ctx, [...CARD, "bookAi"]), () => notesFree(ctx, branch(ctx, card(ctx).id))),
+    run: ctx => ctx.host.deleteNotes([card(ctx).id], true)
   },
   {
     id: "remove",
@@ -976,6 +1041,19 @@ const ACTIONS: readonly CardAction[] = [
       const { nodes, all } = lockState(ctx);
       ctx.host.setAiLock(nodes, !all);
     }
+  },
+  {
+    id: "delete-notes-selected",
+    titleKey: "ui.notes_delete",
+    icon: "file-x",
+    scope: ["multi"],
+    surfaces: ["more"],
+    order: 380,
+    group: 2,
+    warning: true,
+    applies: ctx => !ctx.aimMap,
+    available: ctx => then(gate(ctx, ["presentation", "readOnly", "bookAi"]), () => notesFree(ctx, ctx.ids)),
+    run: ctx => ctx.host.deleteNotes(ctx.ids, false)
   },
   {
     id: "remove-selected",

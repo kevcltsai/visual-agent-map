@@ -517,7 +517,7 @@ test('Bug bash E #35 (round 2): the header title refresh (same file, map switche
 test('Bug bash E #35 (follow-up): through the real paint() and a leaf that behaves like Obsidian (setViewState -> view.setState(state, result) -> updateTitle when result.layout), a map switch and a rename each refresh the window title once, with no loop', async () => {
   // paint() is run for real up to the title refresh; the first thing after it reads activeDocument, which ends the run on purpose.
   const stop = new Error('paint stops here: the title refresh is the part under test');
-  const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian: { ...obsidian, Component: class {}, MarkdownRenderChild: class {}, Notice: class {} } }, {
+  const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian: { ...obsidian, Component: class {}, MarkdownRenderChild: class {}, Notice: class { hide() {} } } }, {
     window: { setTimeout, clearTimeout, clearInterval }, CSS: { escape: s => s },
     get activeDocument() { return { get activeElement() { throw stop; } }; }
   });

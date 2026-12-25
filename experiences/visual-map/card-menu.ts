@@ -239,6 +239,10 @@ export class CardMenu {
   }
   /** Opens the topic note in a new main-area tab (the details sidebar is the other way to read it). */
   openNoteInTab(node: MapNode): void {
+    const { pendingNotes } = this.host.plugin().repo;
+    // A copied map still writing its files: this one first.
+    if (pendingNotes?.has(node.path))
+      return void pendingNotes.write(node.path).then(() => this.openNoteInTab(node), errorNotice);
     const file = this.app.vault.getAbstractFileByPath(node.path);
     if (!(file instanceof TFile)) {
       new Notice(t("ui.the_file_was_moved_or_deleted_you_can_remove_this_node_from"));

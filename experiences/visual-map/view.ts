@@ -155,6 +155,7 @@ import {
 import { bookLanguage } from "../../core/book-pipeline/model";
 import { BookChapterReview } from "./book-chapter-review";
 import { BookChapterRewrite } from "./book-chapter-rewrite";
+import { withNoteFile } from "./map-copy/map-copies";
 import { errorNotice, stylePickerFor, type StylePicker } from "./note-style-picker";
 import { targetIs } from "../../ui/preview-utils";
 import { hypothesisTagText } from "./hypothesis-label";
@@ -2296,9 +2297,9 @@ export class VisualAgentMapView extends ItemView {
   }
   /** Shows the card in the right pane: the user's request, or (`follow`) a selection the pane follows when it is shown. */
   openDetails(node: MapNode, intent: "user" | "follow" = "user"): void {
-    void this.plugin
-      .openDetails(this.plugin.repo.file(node.path), intent, this.treeProof.openedCard(node.id))
-      .catch(error => errorNotice(error));
+    withNoteFile(this.plugin.repo, node.path, file =>
+      this.plugin.openDetails(file, intent, this.treeProof.openedCard(node.id)).catch(error => errorNotice(error))
+    );
   }
   /**
    * The map commands of the command palette (they can take a hotkey; main.ts registers CARD_COMMANDS): `checking` answers
@@ -2319,8 +2320,7 @@ export class VisualAgentMapView extends ItemView {
   /** The card action registry's view methods (card-actions.ts), made once. */
   private cardActionHost?: CardActionHost;
   /**
-   * What a card action reads now (card-actions.ts): one card, a selection or the right-clicked cards (`ids`), or the map
-   * (null). The palette, the card ⋯ and the right-click menu read it (B05–B07); the other entries move to it in B08–B10.
+   * What a card action reads now (card-actions.ts): one card, a selection or the right-clicked cards (`ids`), or the map (null).
    */
   cardActionContext(target: MapNode | readonly string[] | null): CardActionContext {
     const node = target && "id" in target ? target : null;
@@ -2348,7 +2348,6 @@ export class VisualAgentMapView extends ItemView {
       fillBookMenu: (menu, card) => this.chapterRewrite.addMenu(menu, card),
       toggleCollapse: (card, byKey) => (byKey ? this.collapseByKey(card) : this.layoutControls.toggleCollapsed(card)),
       reorderSibling: (card, offset) => this.mapQueue.enqueue(() => this.topicMove.shiftSiblingByKey(card, offset)),
-      remove: card => this.topicRemoval.removeByKey(card),
       enterBranchFocus: card => void this.branchFocusView.enterBranchFocus(card.id),
       exitBranchFocus: () => void this.branchFocusView.exitBranchFocus(),
       ...this.knowledgeRefLayer.cardActions,
@@ -2367,7 +2366,7 @@ export class VisualAgentMapView extends ItemView {
       synthesizeSetup: () => this.synthesisDialog.openSelectionSynthesis(null),
       addFrame: () => this.chatMapLinks.openAddBoundary(),
       setAiLock: (nodes, locked) => this.mapQueue.enqueue(() => this.aiLockControl.setAiLock(nodes, locked)),
-      removeSelected: () => this.topicRemoval.removeSelectedNow(),
+      ...this.topicRemoval.cardActions,
       finishSelection: () => this.selectionState.applySelectionChange(this.selection.toggleMultiSelect())
     };
     const ids = node ? [node.id] : ((target as readonly string[] | null) ?? []);
@@ -4569,6 +4568,7 @@ export class VisualAgentMapView extends ItemView {
       closed: () => this.closed,
       render: () => this.render(),
       travel: forward => this.historyTravel.travel(forward),
+      noteRecord: () => this.noteRecord,
       aiWriting: card => this.cardRuns.holds(card, "write")
     }));
   }

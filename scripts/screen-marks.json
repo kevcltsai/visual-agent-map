@@ -362,6 +362,7 @@
     "ui.new_map",
     "ui.no_parent_root_topic",
     "ui.note_style_menu",
+    "ui.notes_delete_history",
     "ui.number_fix_close",
     "ui.number_fix_details",
     "ui.number_fix_left_chart",
@@ -456,6 +457,7 @@
     "ui.branch_focus_label": "the user chose to see one branch",
     "ui.canvas_image_label": "the name of a picture for a screen reader",
     "ui.card_image_relations_0": "how many pictures a card is linked to",
+    "ui.duplicate_map_title": "the name a copied map gets; nothing to clear",
     "ui.expand_0": "the name of a button",
     "ui.hypothesis_tag_0_1": "how sure the user or the research is of a hypothesis",
     "ui.image_note_edit_0": "the user's own words under a picture",
@@ -987,9 +989,13 @@
       "n": 1,
       "what": "progress of moving folders; it closes itself at the end"
     },
-    "experiences/visual-map/branch-split/branch-split.ts": {
+    "experiences/visual-map/slow-notice.ts": {
       "n": 1,
-      "what": "the cards of a branch are being moved to a map of their own; it goes when they are there"
+      "what": "the cards of a branch are being moved or pasted; it goes when they are there"
+    },
+    "experiences/visual-map/map-copy/map-copies.ts": {
+      "n": 1,
+      "what": "how many notes of a copied map could not be written; one notice for all, a click closes it, the next start tries again"
     }
   },
   "built": {

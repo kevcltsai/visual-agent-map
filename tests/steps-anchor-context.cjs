@@ -161,7 +161,7 @@ async function harness(canvasItems) {
     askModel: async (context, _model, _reasoning, _signal, _exchange, accepted) => { contexts.push(context); accepted?.(); return reply; }
   });
   repo.settings = host.settings;
-  const { VisualAgentMapView } = load('main.ts', { obsidian: { ...obsidian, Notice: class {} } });
+  const { VisualAgentMapView } = load('main.ts', { obsidian: { ...obsidian, Notice: class { hide() {} } } });
   const view = new VisualAgentMapView({ app }, attachTopicRuns(host));
   view.notes = new Map(nodes.map((created, index) => [created.id, { title: ['Ribeye', 'Steak method'][index] }]));
   Object.assign(view, { path: MAP, map: mapDoc, contentEl: { querySelector: () => null }, render() {}, ancestorContext: async () => '' }); Object.assign(view.mapWrite ??= {}, { hydrate: async () => {} });

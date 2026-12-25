@@ -47,7 +47,7 @@ async function harness({ style = 'builtin:ai-suggested', detail } = {}) {
   });
   host.addChartsAfterWrite = job => jobs.push(job);
   repo.settings = host.settings;
-  const { VisualAgentMapView } = load('main.ts', { obsidian: { ...obsidian, Notice: class { constructor(message) { notices.push(message); } } } });
+  const { VisualAgentMapView } = load('main.ts', { obsidian: { ...obsidian, Notice: class { constructor(message) { notices.push(message); } hide() {} } } });
   const view = new VisualAgentMapView({ app }, attachTopicRuns(host));
   view.notes = new Map([[node.id, { title: 'Swing plane' }]]);
   Object.assign(view, { path: MAP, map: mapDoc, contentEl: { querySelector: () => null }, render() {}, ancestorContext: async () => '' }); Object.assign(view.mapWrite ??= {}, { hydrate: async () => {} });

@@ -303,7 +303,7 @@ test('6 view: the one card left of a batch of several is replaced as the batch w
 test('7 view: a batch already running -> no start, a Notice, nothing changes', async () => {
   const notices = [];
   const { instance, starts } = await rig({ running: true });
-  const { VisualAgentMapView } = S.load('main.ts', { obsidian: { ...S.obsidian, Notice: class { constructor(message) { notices.push(message); } } } });
+  const { VisualAgentMapView } = S.load('main.ts', { obsidian: { ...S.obsidian, Notice: class { constructor(message) { notices.push(message); } hide() {} } } });
   const other = Object.assign(Object.create(VisualAgentMapView.prototype), instance, { chatTurnsState: undefined });
   const message = { batch: batchOf(4, 1) };
   await begun(other.chatTurns.research.rerunChatBatch(message));

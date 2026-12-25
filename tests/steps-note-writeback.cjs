@@ -557,7 +557,7 @@ async function wiring({ kind = 'hypothesis', detail = OLD, reply, language = 'zh
   repo.settings = host.settings;
   if (kind === 'hypothesis') topHypothesisStyles(host);
   else host.settings.noteStyleByKind = { topic: 'builtin:general' };
-  const { VisualAgentMapView } = S.load('main.ts', { obsidian: { ...S.obsidian, Notice: class {} } });
+  const { VisualAgentMapView } = S.load('main.ts', { obsidian: { ...S.obsidian, Notice: class { hide() {} } } });
   const view = new VisualAgentMapView({ app }, S.attachTopicRuns(host));
   Object.assign(view, { path: MAP_PATH, map: mapDoc, contentEl: { querySelector: () => null }, render() {}, ancestorContext: async () => '' }); Object.assign(view.mapWrite ??= {}, { hydrate: async () => {} }); view.historyTravel.updateHistoryButtons = () => {};
   const before = await repo.readNote(node.path);

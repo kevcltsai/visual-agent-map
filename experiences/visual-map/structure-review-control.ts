@@ -106,6 +106,10 @@ export const treeWrites = (
   showAdded: ids => parts()[3].showChatAddedHint(ids)
 });
 
+const uniqueBy = <T>(items: readonly T[], key: (item: T) => string): T[] => [
+  ...new Map(items.map(item => [key(item), item])).values()
+];
+
 /** The review window of title suggestions with its marks on the cards, and the tree proposals a research leaves. */
 export class StructureReviewControl {
   structureReviewWindow: StructureReviewModal | null = null;
@@ -484,8 +488,12 @@ export class StructureReviewControl {
       for (const proposal of applied) applyingTreeProposals.add(proposal);
       try {
         made = await this.host.writes.addMany(
-          applied.flatMap(({ kind, targetId, title, titles }) =>
-            kind === "move" ? [] : (titles ?? [title ?? ""]).map(name => ({ parentId: targetId, title: name }))
+          // "Split into X and Y" and "add X" under the same card ask for one X.
+          uniqueBy(
+            applied.flatMap(({ kind, targetId, title, titles }) =>
+              kind === "move" ? [] : (titles ?? [title ?? ""]).map(name => ({ parentId: targetId, title: name }))
+            ),
+            ({ parentId, title }) => JSON.stringify([parentId, title.trim()])
           ),
           map => {
             for (const { kind, targetId, newParentId } of applied)
@@ -528,6 +536,7 @@ export class StructureReviewControl {
       else store.delete(mapId);
     };
     const done = new Set(applied.map(proposalKey));
+    const order = (store.get(mapId) ?? []).map(proposalKey);
     const others = (): TreeProposal[] => (store.get(mapId) ?? []).filter(proposal => !done.has(proposalKey(proposal)));
     const parents = new Map(
       applied.flatMap(({ kind, ...move }) => (kind === "move" ? [[move.targetId, move.newParentId!]] : []))
@@ -560,7 +569,10 @@ export class StructureReviewControl {
       await undo.call(step, scope);
       const rest = swapped(before);
       const listed = new Set(rest.map(proposalKey));
-      put([...applied, ...lost.filter(proposal => !listed.has(proposalKey(proposal))), ...rest]);
+      const back = [...applied, ...lost.filter(proposal => !listed.has(proposalKey(proposal)))];
+      const place = (proposal: TreeProposal): number => order.indexOf(proposalKey(proposal)) + 1 || Infinity;
+      // The order they had; one that came since stays last.
+      put([...back, ...rest].sort((a, b) => (place(a) === place(b) ? 0 : place(a) - place(b))));
     };
     step.redo = async scope => {
       await redo.call(step, scope);

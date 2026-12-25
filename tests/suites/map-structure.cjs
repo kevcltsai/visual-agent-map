@@ -778,13 +778,14 @@ integrationTest('tree proposals: Apply all takes only what was on the screen; on
 integrationTest('tree proposals: a merge of a card that Apply all moved can still be decided, and undo puts the list back whole', async () => {
   const h = await treeHarness([]), all = treeProposalsFor(h.ids);
   const merge = { ...all.merge, targetId: all.move.targetId, basis: all.move.basis, mergeIntoId: h.ids.e };
-  h.put(['move', 'add', merge]);
-  const listed = plain(h.store.get('map-a')).map(p => JSON.stringify(p)).sort(), w = h.open();
+  h.put([merge, 'move', 'add', 'split', { ...all.split, kind: 'strengthen', title: all.split.titles[0], titles: undefined }]);
+  const listed = plain(h.store.get('map-a')).map(p => JSON.stringify(p)), w = h.open(), count = (await h.saved()).length;
   button(w.modal.contentEl, 'Apply all').click(); await settle(); await settle();
+  assert.equal((await h.saved()).length, count + 3, 'the split and the add ask for the same card: one of it');
   assert.equal(w.rows().length, 1); assert.doesNotMatch(w.note(0), /Out of date/);
   w.modal.close();
   assert.deepEqual(plain(h.store.get('map-a').map(p => p.kind)), ['merge'], 'closing the window keeps it');
-  const listNow = () => plain(h.store.get('map-a')).map(p => JSON.stringify(p)).sort();
+  const listNow = () => plain(h.store.get('map-a')).map(p => JSON.stringify(p));
   const after = listNow();
   await h.view.history.undo().undo(); assert.deepEqual(listNow(), listed);
   await h.view.history.redo().redo(); assert.deepEqual(listNow(), after);

@@ -716,6 +716,110 @@ integrationTest('tree proposals: a fast double click applies once; a second wind
   assert.equal(third.store.has('map-b'), false);
 });
 
+integrationTest('tree proposals: Apply all adds, moves and splits in one undo step, says so first, and leaves the merge; undo gives the list back', async () => {
+  const h = await treeHarness(['move', 'add', 'split', 'merge']);
+  const before = await h.snapshot(), listed = plain(h.store.get('map-a'));
+  const w = h.open();
+  const bar = () => find(w.modal.contentEl, i => hasCls(i, 'vam-tree-proposals-all'));
+  assert.ok(find(bar(), i => i.text === 'Will add cards: 3, move cards: 1. One Undo takes it all back. Merges are not included (1); apply those one by one.'));
+  button(bar(), 'Apply all').click(); button(w.rows()[0], 'Apply')?.click(); await settle(); await settle();
+  const nodes = await h.saved(), old = new Set(Object.values(h.ids)), names = await Promise.all(nodes.filter(n => !old.has(n.id)).map(async n => [n.parentId, (await h.repo.readNote(n.path)).title]));
+  assert.deepEqual(names.sort(), [[h.ids.root, 'Habits'], [h.ids.a, 'Brain'], [h.ids.a, 'Muscles']].sort());
+  assert.equal(nodes.find(n => n.id === h.ids.c).parentId, h.ids.b);
+  assert.ok(nodes.some(n => n.id === h.ids.e), 'nothing is merged');
+  assert.deepEqual(plain(h.store.get('map-a').map(p => p.kind)), ['merge']); assert.equal(w.rows().length, 1);
+  assert.equal(bar(), undefined, 'one left: no Apply all');
+  const after = await h.snapshot(), step = h.view.history.undo();
+  await step.undo();
+  assert.equal(await h.snapshot(), before, 'one undo takes all of it back'); assert.equal(h.view.history.canUndo, false);
+  assert.deepEqual(new Set(h.store.get('map-a').map(p => JSON.stringify(p))), new Set(listed.map(p => JSON.stringify(p))), 'and they can be decided again');
+  await h.view.history.redo().redo();
+  assert.equal(await h.snapshot(), after); assert.deepEqual(plain(h.store.get('map-a').map(p => p.kind)), ['merge']);
+});
+
+integrationTest('tree proposals: Apply all skips what cannot be done, names the reason in its row, and does the rest', async () => {
+  const h = await treeHarness([]);
+  const all = treeProposalsFor(h.ids), title = key => h.view.notes.get(h.ids[key]).title;
+  const under = (key, to) => ({ kind: 'move', targetId: h.ids[key], newParentId: h.ids[to], reason: 'r', basis: { targetTitle: title(key), targetParentId: h.ids.root } });
+  // Mind under Misc and Misc under Mind each fit the map; together they would be a loop. Body is locked on disk only.
+  h.put([under('b', 'e'), under('e', 'b'), all.split, all.add, { ...all.add, targetId: h.ids.b, title: 'Naps', basis: { targetTitle: 'Mind', targetParentId: h.ids.root } }]);
+  await h.repo.writeAiLocked(h.view.map.nodes.find(n => n.id === h.ids.a).path, true);
+  const w = h.open();
+  button(w.modal.contentEl, 'Apply all').click(); await settle(); await settle();
+  assert.equal(await h.parentOf('b'), h.ids.e); assert.equal(await h.parentOf('e'), h.ids.root);
+  const nodes = await h.saved();
+  assert.equal(nodes.filter(n => n.parentId === h.ids.b && !Object.values(h.ids).includes(n.id)).length, 1, 'a card moved in the same press still gets its new card');
+  assert.equal(nodes.length, Object.keys(h.ids).length + 2);
+  assert.deepEqual(w.rows().map((_, i) => w.title(i)), ['Move “Misc” under “Mind”', 'Split “Body”']);
+  assert.match(w.note(0), /^Out of date: /); assert.match(w.note(1), /locked/);
+  assert.ok(find(w.modal.modalEl, i => i.text === 'Applied: 3. Not applied: 2, each with its reason in the list.'));
+  await h.view.history.undo().undo(); assert.equal(h.view.history.canUndo, false);
+});
+
+integrationTest('tree proposals: while all are applied the list stays as it was pressed, though the map already changed', async () => {
+  const h = await treeHarness(['move', 'add', 'merge']);
+  const w = h.open(), read = () => JSON.stringify([w.rows().map((_, i) => [w.title(i), w.note(i)]), find(w.modal.contentEl, i => hasCls(i, 'vam-tree-proposals-all'))?.children.at(-1).text]);
+  const pressed = read(), save = h.view.mapWrite.mapChangeSnapshots.bind(h.view.mapWrite);
+  let during;
+  h.view.mapWrite.mapChangeSnapshots = async (...args) => { await save(...args); w.modal.refresh(); during = read(); };
+  button(w.modal.contentEl, 'Apply all').click(); await settle(); await settle();
+  assert.equal(during, pressed); assert.equal(w.rows().length, 1);
+});
+
+integrationTest('tree proposals: Apply all takes only what was on the screen; one that research adds meanwhile waits on the list', async () => {
+  const h = await treeHarness(['move', 'add']);
+  const w = h.open(), count = (await h.saved()).length;
+  h.put([...h.store.get('map-a'), 'split']);
+  button(w.modal.contentEl, 'Apply all').click(); await settle(); await settle();
+  assert.equal((await h.saved()).length, count + 1);
+  assert.deepEqual(plain(h.store.get('map-a').map(p => p.kind)), ['split']); assert.equal(w.title(0), 'Split “Body”');
+});
+
+integrationTest('tree proposals: a merge of a card that Apply all moved can still be decided, and undo puts the list back whole', async () => {
+  const h = await treeHarness([]), all = treeProposalsFor(h.ids);
+  const merge = { ...all.merge, targetId: all.move.targetId, basis: all.move.basis, mergeIntoId: h.ids.e };
+  h.put([merge, 'move', 'add', 'split', { ...all.split, kind: 'strengthen', title: all.split.titles[0], titles: undefined }]);
+  const listed = plain(h.store.get('map-a')).map(p => JSON.stringify(p)), w = h.open(), count = (await h.saved()).length;
+  button(w.modal.contentEl, 'Apply all').click(); await settle(); await settle();
+  assert.equal((await h.saved()).length, count + 3, 'the split and the add ask for the same card: one of it');
+  assert.equal(w.rows().length, 1); assert.doesNotMatch(w.note(0), /Out of date/);
+  w.modal.close();
+  assert.deepEqual(plain(h.store.get('map-a').map(p => p.kind)), ['merge'], 'closing the window keeps it');
+  const listNow = () => plain(h.store.get('map-a')).map(p => JSON.stringify(p));
+  const after = listNow();
+  await h.view.history.undo().undo(); assert.deepEqual(listNow(), listed);
+  await h.view.history.redo().redo(); assert.deepEqual(listNow(), after);
+});
+
+integrationTest('tree proposals: when the work after saving fails, Apply all says so and a second press adds nothing twice', async () => {
+  const h = await treeHarness(['move', 'add', 'split']);
+  const before = await h.snapshot(), count = (await h.saved()).length;
+  const rebuild = h.plugin.rebuildDerivedData;
+  h.plugin.rebuildDerivedData = async () => { throw new Error('rebuild failed'); };
+  const w = h.open();
+  button(w.modal.contentEl, 'Apply all').click(); await settle(); await settle();
+  h.plugin.rebuildDerivedData = rebuild;
+  assert.ok(find(w.modal.modalEl, i => i.text === 'rebuild failed'));
+  assert.equal((await h.saved()).length, count + 3); assert.equal(button(w.modal.contentEl, 'Apply all'), undefined); assert.equal(w.rows().length, 0);
+  await h.view.history.undo().undo(); assert.equal(await h.snapshot(), before); assert.equal(h.store.get('map-a').length, 3);
+});
+
+integrationTest('tree proposals: Apply all closes the window when nothing is left; a write that fails changes nothing and keeps the list', async () => {
+  const h = await treeHarness(['move', 'add']);
+  const before = await h.mapText();
+  const save = h.view.mapWrite.mapChangeSnapshots;
+  h.view.mapWrite.mapChangeSnapshots = async () => { throw new Error('disk full'); };
+  const w = h.open();
+  button(w.modal.contentEl, 'Apply all').click(); await settle();
+  assert.equal(await h.mapText(), before); assert.equal(h.store.get('map-a').length, 2); assert.equal(h.view.history.canUndo, false);
+  assert.ok(find(w.modal.modalEl, i => i.text === 'disk full'));
+  h.view.mapWrite.mapChangeSnapshots = save;
+  button(w.modal.contentEl, 'Apply all').click(); await settle(); await settle();
+  assert.equal(h.store.has('map-a'), false); assert.equal(h.view.reviewControl.treeProposalsWindow, null, 'closed');
+  const none = await treeHarness(['merge', 'add']);
+  assert.equal(button(none.open().modal.contentEl, 'Apply all'), undefined, 'one to add and one merge: nothing to do at once');
+});
+
 integrationTest('tree proposals: the status bar shows only when this map has proposals; text from the AI is shown as text', async () => {
   const h = await treeHarness([]);
   const bars = () => { const parent = element('div'); h.view.backgroundBars.renderBackgroundBars(parent); return findAll(parent, i => hasCls(i, 'vam-background-statusbar')); };

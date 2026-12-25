@@ -200,24 +200,26 @@ export class TopicMove {
   /** Moves one topic and its branch under a new parent, in one undo step. */
   async moveTopic(node: MapNode, parent: MapNode): Promise<void> {
     if (!this.runAvailability.mergeUnlocked([node.id, parent.id])) return;
-    this.leaving([node.id]);
-    await this.mapWrite.mapChange(map => {
-      if (!canParent(map.nodes, node.id, parent.id)) throw new Error(t("ui.circular_links_are_not_allowed"));
-      // The siblings first take the order on screen, so the moved topic's place among them in the map's order is what is seen.
-      map.nodes = this.mapLayout.onScreenSiblingOrder(map);
-      const moving = map.nodes.find(item => item.id === node.id)!;
-      const oldParentId = moving.parentId;
-      moving.parentId = parent.id;
-      // A move is explicit: the topic no longer follows a text block (moving it onto its own topic makes it a direct child).
-      delete moving.afterTextId;
-      map.nodes.find(item => item.id === parent.id)!.collapsed = false;
-      // The order is decided before the layout: the topic comes last among the new parent's direct children (text-follower
-      // groups and every other card keep their places), the place the arrangement gives it below them.
-      map.nodes = this.moveLastAmongSiblings(map.nodes, parent.id, node.id);
-      const movedIds = new Set([node.id, ...descendants(map.nodes, node.id)]);
-      this.closeGapAt(map, oldParentId, parent.id, movedIds);
-      this.mapLayout.arrangeBranch(map, parent.id, movedIds, undefined);
-    });
+    await this.mapWrite.mapChange(map => this.moveWithin(map, node.id, parent.id));
+  }
+  /** What moving a topic and its branch does to `map` (inside a map change). */
+  moveWithin(map: MapDocument, id: string, parentId: string): void {
+    this.leaving([id]);
+    if (!canParent(map.nodes, id, parentId)) throw new Error(t("ui.circular_links_are_not_allowed"));
+    // The siblings first take the order on screen, so the moved topic's place among them in the map's order is what is seen.
+    map.nodes = this.mapLayout.onScreenSiblingOrder(map);
+    const moving = map.nodes.find(item => item.id === id)!;
+    const oldParentId = moving.parentId;
+    moving.parentId = parentId;
+    // A move is explicit: the topic no longer follows a text block (moving it onto its own topic makes it a direct child).
+    delete moving.afterTextId;
+    map.nodes.find(item => item.id === parentId)!.collapsed = false;
+    // The order is decided before the layout: the topic comes last among the new parent's direct children (text-follower
+    // groups and every other card keep their places), the place the arrangement gives it below them.
+    map.nodes = this.moveLastAmongSiblings(map.nodes, parentId, id);
+    const movedIds = new Set([id, ...descendants(map.nodes, id)]);
+    this.closeGapAt(map, oldParentId, parentId, movedIds);
+    this.mapLayout.arrangeBranch(map, parentId, movedIds, undefined);
   }
   /** `id` placed after the other direct children of `parentId` (not text followers) in the map's order; the rest keep their places. */
   private moveLastAmongSiblings(nodes: MapNode[], parentId: string, id: string): MapNode[] {

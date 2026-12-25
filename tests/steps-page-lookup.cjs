@@ -245,23 +245,73 @@ test('named pages alone carry a card when the search finds nothing; with nothing
   const r = rig({ sections: ['Rent'], pages: { [mine]: 'My page.' }, answers: { find: find([]), read: () => ({ facts: [fact()], pictures: [], notFound: [] }) } });
   await r.lookUp({ named: [mine] });
   assert.deepEqual(r.kinds(), ['draft', 'find', 'read']);
-  const none = rig({ sections: ['A', 'B', 'C'], answers: { find: find([{ url: site('a') }]), ask: call => { call.controls.onWebSearchEvent?.(aiOpened(mine)); return { facts: [{ fact: 'F', value: 'v', date: '', url: mine, title: 'M', opened: true, quote: '' }], media: [], notFound: [] }; } } });
+  // The AI's own way need not open the named page by itself, so a call of its own opens it first.
+  const none = rig({ sections: ['A', 'B', 'C'], answers: { find: find([{ url: site('a') }]), ask: () => ({ facts: [], media: [], notFound: [] }),
+    openNamed: call => { call.controls.onWebSearchEvent?.(aiOpened(mine)); return { facts: [{ fact: 'F', value: 'v', date: '', url: mine, title: 'M', opened: true, quote: '' }, { fact: 'Stray', value: 'v', date: '', url: site('z'), title: 'Z', opened: true, quote: '' }], media: [], notFound: [] }; } } });
   const looked = await none.lookUp({ named: [mine] });
-  assert.deepEqual(none.kinds(), ['draft', 'find', 'ask', 'ask', 'ask']);
-  assert.ok(none.calls.slice(2).every(call => call.controls.maxSearches === undefined));
+  assert.deepEqual(none.kinds(), ['draft', 'find', 'openNamed', 'ask', 'ask', 'ask']);
+  assert.ok(none.calls.slice(3).every(call => call.controls.maxSearches === undefined));
+  assert.match(looked.text, /F: v \[M\]/);
+  assert.doesNotMatch(looked.text, /could not be opened|Stray/, 'only the named pages count in that call');
+});
+
+test('a named page the AI fails on costs the card nothing else; it is said', async () => {
+  const pdf = 'https://c.example/paper.pdf';
+  const r = rig({ sections: ['Rent'], pages: { [site('a')]: 'Text of page a.' }, answers: { find: find([{ url: site('a') }]), read: () => ({ facts: [fact()], pictures: [], notFound: [] }), openNamed: () => { throw new Error('timeout'); } } });
+  const looked = await r.lookUp({ named: [pdf] });
+  assert.match(looked.text, /Rent: 1,200/);
+  assert.match(looked.text, /could not be opened and was not read: c\.example\/paper\.pdf/);
+});
+
+test('Stop while the named pages open sends nothing more, also when the search found no page', async () => {
+  const stop = new AbortController();
+  const r = rig({ sections: ['A', 'B'], pages: { get [site('mine')]() { stop.abort(); return undefined; } }, answers: { find: find([]) } });
+  await assert.rejects(r.lookUp({ named: [site('mine')] }, stop.signal), error => error.name === 'AbortError');
+  assert.ok(!r.kinds().some(kind => ['openNamed', 'ask', 'read'].includes(kind)));
+});
+
+test('a card never runs more than three calls at once; a long named page that gave nothing says only its first part was read', async () => {
+  let running = 0, most = 0;
+  const slow = reply => async () => { most = Math.max(most, ++running); await new Promise(done => setTimeout(done, 5)); running--; return reply; };
+  const mine = site('mine'), sections = ['A', 'B', 'C', 'D', 'E'];
+  const urls = sections.map((_, i) => ({ url: site(`s${i}`), sections: [i + 1] }));
+  const r = rig({ sections, pages: { [mine]: 'word '.repeat(PAGE_TOKENS * 6), ...Object.fromEntries(urls.map(({ url }) => [url, `Text of ${url}.`])) }, answers: {
+    find: find(urls), openNamed: slow({ facts: [], media: [], notFound: [] }),
+    read: call => /word word/.test(call.prompt) ? slow({ facts: [], pictures: [], notFound: [] })() : slow({ facts: sections.map((_, i) => fact({ section: i + 1 })), pictures: [], notFound: [] })()
+  } });
+  const looked = await r.lookUp({ named: [mine, 'https://c.example/paper.pdf'] });
+  assert.deepEqual(r.kinds().slice(2).sort(), ['openNamed', 'read', 'read']);
+  assert.equal(most, 3);
+  assert.match(looked.text, /only its first part was read, and it holds nothing for these sections: mine\.example/);
+});
+
+test('the page for the other side of a dispute is opened before any second page, also when the user named many', async () => {
+  const sections = ['A', 'B', 'C', 'D', 'E'], pro = sections.flatMap((_, i) => [1, 2].map(n => ({ url: site(`s${i + 1}-${n}`), sections: [i + 1] })));
+  const against = { url: site('against'), sections: [5], otherSide: true }, named = [1, 2, 3, 4, 5, 6].map(n => site(`mine${n}`));
+  const r = rig({ sections, pages: Object.fromEntries([...pro, against, ...named.map(url => ({ url }))].map(({ url }) => [url, `Text of ${url}.`])), answers: {
+    find: find([...pro, against]), read: call => ({ facts: [1, 2, 3, 4, 5].map(section => fact({ section })), pictures: [], notFound: [] })
+  } });
+  await r.lookUp({ named });
+  assert.deepEqual(r.opened.filter(url => !named.includes(url)).sort(), [...[1, 2, 3, 4, 5].map(n => site(`s${n}-1`)), site('against')].sort());
+});
+
+test('Chinese text typed right behind an address does not hide the page', async () => {
+  const r = rig({ sections: ['Rent'], pages: { 'https://a.example/x': 'My page.' }, answers: { find: find([]), read: () => ({ facts: [fact()], pictures: [], notFound: [] }) } });
+  const looked = await r.lookUp({ named: [...namedPages({ title: 'T', task: '請讀https://a.example/x這篇' })] });
+  assert.deepEqual(r.kinds(), ['draft', 'find', 'read']);
+  assert.match(looked.text, /\(<https:\/\/a\.example\/x>\)/);
   assert.doesNotMatch(looked.text, /could not be opened/);
 });
 
-test('fifteen named pages are read, the rest are said; a video is never read as a page', async () => {
-  const named = [VIDEO, ...Array.from({ length: 16 }, (_, i) => `https://n${i}.example/p`)];
+test('fifteen named pages are read, the rest are said; a video is not one of them', async () => {
+  const named = Array.from({ length: 17 }, (_, i) => `https://n${i}.example/p`);
   const r = rig({ sections: ['Rent'], pages: Object.fromEntries(named.map(url => [url, `Text of ${url}`])), answers: {
-    find: find([]), read: call => ({ facts: given(call).map(page => fact({ page: page.id, fact: page.text })), pictures: [], notFound: [] }), openNamed: () => ({ facts: [], media: [], notFound: [] })
+    find: find([]), read: call => ({ facts: given(call).map(page => fact({ page: page.id, fact: page.text })), pictures: [], notFound: [] })
   } });
   const looked = await r.lookUp({ named });
-  assert.equal(r.opened.length, 14);
-  assert.ok(!r.opened.includes(VIDEO));
+  assert.equal(r.opened.length, 15);
+  assert.deepEqual([...namedPages({ title: 'T', task: VIDEO })], []);
   assert.equal((looked.text.match(/named too many pages/g) ?? []).length, 2);
-  assert.match(looked.text, /not read: www\.youtube\.com\/watch/);
 });
 
 test('which pages the user named: from the title, the task, the request and the text blocks; not pictures, private addresses or repeats', () => {

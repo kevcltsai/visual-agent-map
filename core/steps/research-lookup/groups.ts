@@ -16,11 +16,11 @@ export interface LookupGroup {
   media: boolean;
 }
 
-/** The settled sections (`outlineText`) shared out in their order, as evenly as they go; one group when there is only one section. */
-export function lookupGroups(settled: string): LookupGroup[] {
+/** The settled sections (`outlineText`) shared out in their order, as evenly as they go, in at most `most` groups; one group when there is only one section. */
+export function lookupGroups(settled: string, most = MAX_LOOKUP_GROUPS): LookupGroup[] {
   const lines = settled.split("\n");
   const sections = lines.filter(line => line.startsWith("- "));
-  const count = Math.min(MAX_LOOKUP_GROUPS, sections.length);
+  const count = Math.min(most, sections.length);
   if (count < 2) return [{ settled, others: [], media: true }];
   const head = lines.filter(line => !line.startsWith("- "));
   const parts = Array.from({ length: count }, (_, i) =>

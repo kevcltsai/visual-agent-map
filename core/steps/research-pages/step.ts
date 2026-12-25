@@ -37,7 +37,7 @@ export interface SectionsRequest extends Omit<ResearchLookupRequest, "settled"> 
 
 /**
  * The searches of one card: one a section, and one more for the other side of what is disputed or for a section still without a page;
- * another when videos are wanted. Without a limit a card made 17 on average (22 real cards, 2026-12-25), each about 22,000 tokens.
+ * another when videos are wanted. Without a limit this way made 17 a card (9 real cards, 2026-12-25), each about 23,000 tokens.
  */
 export const cardSearches = (sections: number, videos: boolean): number => sections + 1 + (videos ? 1 : 0);
 /** The pages read for one card besides those the user named: two a section, and no more than the AI opened by itself (9.9 on average). */
@@ -92,6 +92,8 @@ export interface ProposedPage {
   sections: number[];
   url: string;
   title: string;
+  /** Picked for the other side of a disputed conclusion. */
+  otherSide?: boolean;
 }
 export interface FindReply {
   pages: ProposedPage[];
@@ -114,7 +116,12 @@ export const findPagesStep: StepDefinition<SectionsRequest, FindReply> = {
     });
   },
   schema: reply({
-    pages: list({ sections: { type: "array", items: { type: "integer" } }, url: string, title: string }),
+    pages: list({
+      sections: { type: "array", items: { type: "integer" } },
+      url: string,
+      title: string,
+      otherSide: { type: "boolean" }
+    }),
     videos: list({ url: string, title: string })
   }),
   parse: raw => {
@@ -124,7 +131,8 @@ export const findPagesStep: StepDefinition<SectionsRequest, FindReply> = {
       pages: records(found.pages, "pages").map(page => ({
         sections: Array.isArray(page.sections) ? page.sections.filter((at): at is number => Number.isInteger(at)) : [],
         url: text(page.url),
-        title: text(page.title)
+        title: text(page.title),
+        ...(page.otherSide === true ? { otherSide: true } : {})
       })),
       videos: records(found.videos, "videos").map(video => ({ url: text(video.url), title: text(video.title) }))
     };

@@ -8,9 +8,15 @@ import {
   type FetchPage
 } from "./argument-map/source-proof";
 import { pageSentence } from "./source-quotes";
-import { joinLookupReplies, lookupGroups, runLookupGroups, shareObserver } from "./steps/research-lookup/groups";
+import {
+  joinLookupReplies,
+  lookupGroups,
+  MAX_LOOKUP_GROUPS,
+  runLookupGroups,
+  shareObserver
+} from "./steps/research-lookup/groups";
 import type { LookupFact, LookupMedia, LookupReply, ResearchLookupRequest } from "./steps/research-lookup/step";
-import { namedNote } from "./steps/research-pages/named";
+import { namedNote, withoutGluedText } from "./steps/research-pages/named";
 import {
   cardPages,
   cardSearches,
@@ -139,7 +145,8 @@ const completed = (url: string): CodexWebSearchEvent => ({
 
 /**
  * Up to `count` pages of `left` to open next, taken out of it: each time the best one for the section that has the fewest so far, so a
- * section whose page could not be opened gets its spare before another gets a second page. `have`: the pages each section has already.
+ * section whose page could not be opened gets its spare before another gets a second page. Once every section has one, the pages picked
+ * for the other side of a dispute come before second pages. `have`: the pages each section has already.
  */
 export function nextPages(left: ProposedPage[], have: readonly number[], count: number): ProposedPage[] {
   const has = [...have];
@@ -147,7 +154,8 @@ export function nextPages(left: ProposedPage[], have: readonly number[], count: 
   while (next.length < count && left.length) {
     const order = has.map((_, at) => at + 1).sort((a, b) => has[a - 1] - has[b - 1] || a - b);
     const section = order.find(at => left.some(page => page.sections.includes(at)));
-    const page = left.find(it => section === undefined || it.sections.includes(section)) as ProposedPage;
+    const best = left.find(it => section === undefined || it.sections.includes(section)) as ProposedPage;
+    const page = (section !== undefined && !has[section - 1] ? undefined : left.find(it => it.otherSide)) ?? best;
     left.splice(left.indexOf(page), 1);
     next.push(page);
     for (const at of page.sections) has[at - 1]++;
@@ -205,9 +213,12 @@ export async function lookUpPages(
   const card = observer && shareObserver(observer, 1)(0);
   const named = (request.named ?? []).slice(0, NAMED_PAGES);
   const isVideo = (url: string): boolean => youtubeVideoId(url) !== null;
-  // A video's page has no text to read.
   const openingNamed = Promise.all(
-    named.map(async url => ({ url, opened: isVideo(url) ? null : await ports.open(url, signal) }))
+    named.map(async (asked): Promise<{ asked: string; url: string; opened: OpenedPage | null }> => {
+      const opened = await ports.open(asked, signal);
+      const cut = opened ? undefined : withoutGluedText(asked);
+      return cut ? { asked, url: cut, opened: await ports.open(cut, signal) } : { asked, url: asked, opened };
+    })
   );
   const found = await ports.find(
     { ...request, named, searches: cardSearches(sections.length, !!request.videos) },
@@ -218,7 +229,7 @@ export async function lookUpPages(
   const searched = new Map<string, string>();
   for (const url of searchedUrlsFromEvents(fetchableSearches(found.events)))
     if (!searched.has(webUrlKey(url))) searched.set(webUrlKey(url), url);
-  const taken = new Set(named.map(webUrlKey));
+  const taken = new Set(named.flatMap(url => [url, withoutGluedText(url) ?? url]).map(webUrlKey));
   const real = <Item extends { url: string }>(items: readonly Item[]): Item[] =>
     items.flatMap(item => {
       const url = searched.get(webUrlKey(item.url));
@@ -246,14 +257,17 @@ export async function lookUpPages(
   const own = namedPages.flatMap(({ url, opened }): ReadPage[] =>
     opened ? [{ ...opened, url, title: opened.title || new URL(url).hostname, sections: every }] : []
   );
+  signal?.throwIfAborted();
   const unopened = namedPages.filter(it => !it.opened).map(it => it.url);
+  const otherSides = Math.min(2, proposed.filter(page => page.otherSide).length);
   const pages = await openPages(
     proposed,
     sections.length,
-    Math.max(sections.length, cardPages(sections.length) - own.length),
+    Math.max(sections.length + otherSides, cardPages(sections.length) - own.length),
     ports.open,
     signal
   );
+  signal?.throwIfAborted();
   for (const { url } of [...own, ...pages]) card?.onSource?.("", { kind: "page", url });
   const events = [
     ...found.events,
@@ -263,6 +277,22 @@ export async function lookUpPages(
   const videos: LookupMedia[] = playable.map(({ url, title }) => ({ kind: "video", title, url, sourceUrl: url }));
 
   const answered = new Set<number>();
+  /** What each share did not find, with its sections. */
+  const gaps: { at: readonly number[]; notFound: string[] }[] = [];
+  const cutShort = new Set<string>();
+  const openNamed: Share = async (stop, eye) => {
+    const nothing: FoundReply = { reply: { facts: [], media: [], notFound: [] }, events: [] };
+    try {
+      const { reply, events } = await ports.openNamed({ ...request, named: unopened }, stop, eye);
+      const asked = new Set(unopened.map(webUrlKey));
+      const facts = reply.facts.filter(fact => asked.has(webUrlKey(fact.url)));
+      return { reply: { ...nothing.reply, facts }, events };
+    } catch (error) {
+      // The note does not hang on these pages: it says that they were not read.
+      if (stop.aborted) throw error;
+      return nothing;
+    }
+  };
   /** One call that reads `given` for the sections `at`. */
   const reading =
     (given: readonly ReadPage[], at: readonly number[], pictures: boolean, tokens?: number): Share =>
@@ -272,12 +302,16 @@ export async function lookUpPages(
           ...request,
           settled: only(at),
           pictures: !!request.pictures && pictures,
-          given: given.map((page, index) => ({
-            id: `P${index + 1}`,
-            title: page.title,
-            ...pageStart(page.text, tokens),
-            images: page.images.map(({ alt }, image) => ({ id: `P${index + 1}-${image + 1}`, alt }))
-          }))
+          given: given.map((page, index) => {
+            const start = pageStart(page.text, tokens);
+            if (start.cut) cutShort.add(webUrlKey(page.url));
+            return {
+              id: `P${index + 1}`,
+              title: page.title,
+              ...start,
+              images: page.images.map(({ alt }, image) => ({ id: `P${index + 1}-${image + 1}`, alt }))
+            };
+          })
         },
         stop,
         eye
@@ -295,39 +329,36 @@ export async function lookUpPages(
         const picture = page?.images[Number(image.split("-")[1]) - 1];
         return page && picture ? [{ kind: "picture", title, url: picture.url, sourceUrl: page.url }] : [];
       });
-      return { reply: { facts, media, notFound: reply.notFound }, events: [] };
+      // What the named pages lack is no gap of the note: the other pages are there for it.
+      if (given !== own) gaps.push({ at, notFound: reply.notFound });
+      return { reply: { facts, media, notFound: [] }, events: [] };
     };
 
   let result: FoundReply;
   if (!own.length && !pages.length) {
-    // Nothing the program can open: the whole card goes the AI's own way.
+    // Nothing the program can open: the AI opens the named pages, then the whole card goes the AI's own way.
+    const mine = unopened.length
+      ? [await runLookupGroups([openNamed], (it, stop, eye) => it(stop, eye), signal, card)]
+      : [];
     const all = await ports.ask({ ...request, ...(videos.length ? { videos: false } : {}) }, signal, card);
-    result = { reply: joinLookupReplies([{ facts: [], media: videos, notFound: [] }, all.reply]), events: all.events };
+    const parts = [...mine, { reply: { facts: [], media: videos, notFound: [] }, events: [] }, all];
+    result = { reply: joinLookupReplies(parts.map(part => part.reply)), events: parts.flatMap(part => part.events) };
   } else {
     const shares: Share[] = [];
-    // What the named pages lack is no gap of the note: the other pages are there for it.
-    if (own.length) {
-      const read = reading(own, every, true, namedPageTokens(own.length));
-      shares.push(async (stop, eye) => {
-        const { reply } = await read(stop, eye);
-        return { reply: { ...reply, notFound: [] }, events: [] };
-      });
-    }
-    if (unopened.length) shares.push((stop, eye) => ports.openNamed({ ...request, named: unopened }, stop, eye));
-    for (const group of lookupGroups(request.settled)) {
+    if (own.length) shares.push(reading(own, every, true, namedPageTokens(own.length)));
+    if (unopened.length) shares.push(openNamed);
+    // Each call is a process on the user's computer: with these the card keeps to the same number.
+    for (const group of lookupGroups(request.settled, MAX_LOOKUP_GROUPS - shares.length)) {
       const lines = sectionLines(group.settled);
       const at = every.filter(section => lines.includes(sections[section - 1]));
       const given = pages.filter(page => page.sections.some(section => at.includes(section)));
-      if (!given.length) continue;
-      const read = reading(given, at, group.media);
-      shares.push(async (stop, eye) => {
-        const part = await read(stop, eye);
-        // Nothing for any of its sections: they are looked up again below, and only that look-up's gaps count.
-        return at.some(section => answered.has(section)) ? part : { ...part, reply: { ...part.reply, notFound: [] } };
-      });
+      if (given.length) shares.push(reading(given, at, group.media));
     }
     result = await runLookupGroups(shares, (share, stop, eye) => share(stop, eye), signal, card);
     result.reply.media.push(...videos);
+    // A share that found nothing for any of its sections: they are looked up again, and only that look-up's gaps count.
+    for (const { at, notFound } of gaps)
+      if (at.some(section => answered.has(section))) result.reply.notFound.push(...notFound);
     const missing = every.filter(at => !answered.has(at));
     if (missing.length) {
       const names = (at: number): string => sections[at - 1].slice(2).split(" | ")[0];
@@ -354,10 +385,11 @@ export async function lookUpPages(
   const opened = new Set(openedUrlsFromEvents(all).map(webUrlKey));
   const used = new Set(result.reply.facts.map(fact => webUrlKey(fact.url)));
   const language = request.contentLanguage ?? request.language;
-  const notes = (request.named ?? []).flatMap((url, at) => {
-    const key = webUrlKey(url);
-    if (opened.has(key) && used.has(key)) return [];
-    return [namedNote(opened.has(key) ? "empty" : at < NAMED_PAGES ? "unopened" : "over", url, language)];
+  const notes = (request.named ?? []).flatMap((asked, at) => {
+    if (at >= NAMED_PAGES) return [namedNote("over", asked, language)];
+    const key = webUrlKey(namedPages[at].url);
+    if (!opened.has(key)) return [namedNote("unopened", asked, language)];
+    return used.has(key) ? [] : [namedNote(cutShort.has(key) ? "part" : "empty", asked, language)];
   });
   return { reply: { ...result.reply, notFound: [...notes, ...result.reply.notFound] }, events: all };
 }

@@ -31,15 +31,17 @@ export function refusal(pr, runs) {
 const NOT_PRODUCT = /^(tests|docs|scripts|tools|\.github|\.githooks|\.claude)\/|^[^/]+\.md$|^(package(-lock)?|tsconfig|versions|release-channel)\.json$|^(esbuild|eslint)\.config\.mjs$/;
 const TEAM = "repos/kevcltsai/vam-ai-team/contents";
 
+// The log, and the parts of the dictionary that only the AI reads.
+const NOT_ON_SCREEN = /^(log|research|schema)\./;
+
 // The words of the interface that a change to its dictionary takes away or empties. A text whose key stays while the code stops using it is not seen. patch: the diff of i18n/zh-TW.ts.
 export function goneKeys(patch) {
   const keys = sign => new Set([...patch.matchAll(new RegExp(`^\\${sign}\\s*"([\\w.-]+)":(?!\\s*"\\s*",?\\s*$)`, "gm"))].map(found => found[1]));
   const added = keys("+");
-  return [...keys("-")].filter(key => !added.has(key));
+  return [...keys("-")].filter(key => !added.has(key) && !NOT_ON_SCREEN.test(key));
 }
 
 // The words of the interface that a change to its dictionary adds or writes differently (a long text stands on the line after its key).
-// Not the log, and not the parts of the dictionary that only the AI reads.
 export function newKeys(patch) {
   const keys = new Set();
   let key = "";
@@ -47,7 +49,7 @@ export function newKeys(patch) {
     if (line.startsWith("@@")) key = "";
     if (line.startsWith("-")) continue;
     key = /^.\s*"([a-z]+\.\w+)":/.exec(line)?.[1] ?? key;
-    if (/^\+\s*"/.test(line) && key && !/^(log|research|schema)\./.test(key)) keys.add(key);
+    if (/^\+\s*"/.test(line) && key && !NOT_ON_SCREEN.test(key)) keys.add(key);
   }
   return [...keys];
 }
@@ -101,7 +103,7 @@ const REAL_AI = /\b(real|live)[ -](AI|Claude|Codex)\b|真的? ?(AI|Claude|Codex)
 
 // Real AI spends the owner's usage. body: the PR text; files: its changed paths; check(id): "" when that sheet is complete, or what it lacks.
 // No file shows that real AI was run, so a change that touches a prompt or speaks of real AI has to say it. It cannot catch a false "none", nor a run
-// that nobody mentions.
+// that nobody mentions in these words, nor a sheet of another run.
 export function usageRefusal(body, files, check) {
   const how =
     'Put "Real AI: none" in the PR text, or "Real AI: <sheet name>" when it was run for this change; the sheet is decisions/<sheet name>.md on main of vam-ai-team, made before the run with python3 scripts/sheet.py new <name> --quote "<his words>" --flags 花用量 there';
@@ -129,7 +131,7 @@ export function removalRefusal(body, gone) {
   const answered = new Set();
   for (const line of linesOf(body, "Reworded")) {
     const [names, by = ""] = line.split(/[|｜]/).map(part => part.trim());
-    if (by.length >= 5) for (const key of gone.filter(naming(names))) answered.add(key);
+    if (by.length >= 10 && !/^<.*>$/.test(by)) for (const key of gone.filter(naming(names))) answered.add(key);
   }
   for (const line of linesOf(body, "Removed")) {
     const keys = gone.filter(naming(line.split(/[|｜]/)[0]));

@@ -219,6 +219,7 @@ test('merge-pr: a text taken off the screen needs the owner\'s own words and the
   const gone = goneKeys('@@ -1,4 +1,3 @@\n-  "ui.old": "閱讀器",\n-  "ui.older": "書",\n-  "ui.kept": "舊",\n+  "ui.kept": "新",\n+  "ui.new": "筆記",\n   "ui.same": "x",');
   assert.deepEqual(gone, ['ui.old', 'ui.older']);
   assert.deepEqual(goneKeys('-  "share.leak_vault-path": "路徑",\n-  "ui.emptied": "字",\n+  "ui.emptied": "",\n-  "ui.long": "字",\n+  "ui.long":\n+    "長字",'), ['share.leak_vault-path', 'ui.emptied'], 'a key with a hyphen, a text made empty');
+  assert.deepEqual(goneKeys('-  "log.run": "x",\n-  "research.rule": "x",\n-  "schema.a": "x",\n-  "ui.a": "x",'), ['ui.a'], 'the log and what only the AI reads are not on the screen');
   const id = 'cmsg_019FpzVaC7q4FXLaoAXCBhwV5c8yMXKgefAGHFmWj1SYQ1';
   const refuse = body => removalRefusal(body, gone);
   assert.equal(removalRefusal('', []), '', 'nothing was taken away');
@@ -227,7 +228,7 @@ test('merge-pr: a text taken off the screen needs the owner\'s own words and the
   for (const body of [`Removed: ui.old* | he agreed | ${id}`, `Removed: ui.old* | 「」 | ${id}`, `Removed: ui.old* | 「…」 | ${id}`, `Removed: ui.old* | 「<his words, copied>」 | ${id}`]) assert.match(refuse(body), /without the owner's own words/);
   for (const body of ['Removed: ui.old* | 「拿掉」', 'Removed: ui.old* | 「拿掉」 | cmsg_…', 'Removed: ui.old* | 「拿掉」 | 2026-12-26']) assert.match(refuse(body), /without the id/);
   for (const body of [`Removed: ui.old | 「拿掉」 | ${id}`, 'Reworded: ui.old | ui.new says the same', `Removed: ui.old, ui.other | 「拿掉」 | ${id}`]) assert.match(refuse(body), /takes 1 text\(s\) off the screen \(ui\.older\)/, 'one line does not excuse the others');
-  assert.match(refuse('Reworded: ui.new says the same'), /takes 2 text/);
+  for (const body of ['Reworded: ui.new says the same', 'Reworded: ui.old* | <what replaced them>', 'Reworded: ui.old* | ui.new']) assert.match(refuse(body), /takes 2 text/);
 });
 
 test('merge-pr: the program asks for both before it merges', () => {

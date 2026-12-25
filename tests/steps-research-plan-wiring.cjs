@@ -33,7 +33,7 @@ test('B2: a planned card carries only the requirement lines of the links its pla
   }) });
   const h = await harness({ plan, ask: reportFig1 });
   h.select(allIds(h));
-  await h.view.multiResearch.startMultiResearch({ requirements: REQ, researchMode: 'local', researchDepth: 'normal', imageSearch: false }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { userWords: [] });
+  await h.view.multiResearch.startMultiResearch({ request: { requirements: REQ, researchMode: 'local', researchDepth: 'normal', imageSearch: false }, userWords: [] });
   await h.finished();
   const kid1 = h.asks.find(e => e.title === 'Kid1').context;
   assert.equal(kid1.planUserText, `${RAW}\n把 https://example.com/SKILL.md 全文放進去`, 'the lines without a link stay with a card that has one (F1a)');
@@ -50,7 +50,7 @@ test('M-e: a full-text request with no link triggers only the card whose own ask
   }) });
   const h = await harness({ plan, ask: reportFig1 });
   h.select(allIds(h));
-  await h.view.multiResearch.startMultiResearch({ requirements: REQ, researchMode: 'local', researchDepth: 'normal', imageSearch: false }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { userWords: [] });
+  await h.view.multiResearch.startMultiResearch({ request: { requirements: REQ, researchMode: 'local', researchDepth: 'normal', imageSearch: false }, userWords: [] });
   await h.finished();
   assert.equal(h.asks.find(e => e.title === 'Kid1').context.planUserText, REQ);
   assert.ok(!h.asks.find(e => e.title === 'Kid2').context.planUserText, 'another card is not triggered');
@@ -73,6 +73,20 @@ test('a dependant waits for its owner and gets the reported value; the parent in
   assert.equal(h.state().succeeded, 3);
 });
 
+test('each card tells the undo step of its first write, a card researched again too; undoing it takes the mark of the card along', async () => {
+  const h = await harness({ plan: goodPlan, ask: reportFig1 }); const { history } = h.view;
+  const run = async () => { h.select(allIds(h)); const topics = []; await h.view.multiResearch.startMultiResearch({ request: { requirements: RAW, researchMode: 'local', researchDepth: 'normal', imageSearch: false }, onCard: topic => topics.push(topic), userWords: [] }); await h.finished(); return topics; };
+  const first = await run(); assert.equal(first.length, 3); assert.equal(new Set(first.map(topic => topic.step)).size, 3); assert.ok(first.every(topic => history.holds(topic.step)));
+  const again = await run(); assert.equal(new Set([...first, ...again].map(topic => topic.step)).size, 6, 'the steps of the second run');
+});
+
+test('a card whose text was undone during its proofread says so and gets no mark, also when another card came out since', async () => {
+  const h = await harness({ plan: goodPlan, ask: reportFig1 }); const { history } = h.view; const topics = []; const marks = watchDone(h.view);
+  const { push } = history; let taken; history.push = function (entry) { const out = push.call(this, entry); if (!taken) { taken = entry; assert.equal(this.undo(), entry); } return out; };
+  h.select(allIds(h)); await h.view.multiResearch.startMultiResearch({ request: { requirements: RAW, researchMode: 'local', researchDepth: 'normal', imageSearch: false }, onCard: topic => topics.push(topic), userWords: [] }); await h.finished();
+  assert.deepEqual(topics.map(topic => !!topic.undone).sort(), [false, false, true]); assert.equal(topics.find(topic => topic.undone).step, taken); assert.equal(history.undone(taken), false, 'redo is gone, the step is still known'); assert.equal(marks().done.length, 2);
+});
+
 test('an owner that failed leaves the dependant the gap text and no number', async () => {
   const h = await harness({ plan: goodPlan, ask: entry => { if (entry.title === 'Kid1') throw new Error('boom'); return reportFig1(entry); } });
   h.select(allIds(h));
@@ -87,7 +101,7 @@ test('the integration that writes nothing is a failed card, not a success', asyn
   const h = await harness({ plan: goodPlan, ask: entry => { if (entry.mode === 'synthesize') throw new Error('synth down'); return reportFig1(entry); } });
   h.select(allIds(h));
   const topics = [];
-  await h.view.multiResearch.startMultiResearch({ requirements: RAW, researchMode: 'local', researchDepth: 'normal', imageSearch: false }, undefined, undefined, undefined, undefined, topic => topics.push(topic), undefined, undefined, { userWords: [] });
+  await h.view.multiResearch.startMultiResearch({ request: { requirements: RAW, researchMode: 'local', researchDepth: 'normal', imageSearch: false }, onCard: topic => topics.push(topic), userWords: [] });
   await h.finished();
   assert.equal(h.state().succeeded, 2);
   assert.equal(h.state().failures.length, 1);
@@ -163,7 +177,7 @@ test('a retry does what its batch did: a batch of one card keeps the text, one c
     await h.finished();
     const before = h.asks.length;
     h.select([h.kids[0].id]);
-    await h.view.multiResearch.startMultiResearch({ requirements: '' }, KEY);
+    await h.view.multiResearch.startMultiResearch({ request: { requirements: '' }, retryOf: KEY });
     await h.finished();
     assert.equal(h.asks.length, before + 1);
     assert.equal(h.asks.at(-1).updateMode === 'fresh', several);
@@ -222,7 +236,7 @@ test('the plan failing twice starts no research; every card is failed and the ch
   h.select(allIds(h));
   const topics = [];
   const outcomes = [];
-  await h.view.multiResearch.startMultiResearch({ requirements: RAW, researchMode: 'local', researchDepth: 'normal', imageSearch: false }, undefined, undefined, o => outcomes.push(o), undefined, topic => topics.push(topic), undefined, undefined, { userWords: [] });
+  await h.view.multiResearch.startMultiResearch({ request: { requirements: RAW, researchMode: 'local', researchDepth: 'normal', imageSearch: false }, onCard: topic => topics.push(topic), userWords: [] }).then(result => outcomes.push(result));
   await h.finished();
   assert.equal(runs, 2, 'one retry');
   assert.equal(h.asks.length, 0, 'no research call');
@@ -351,7 +365,7 @@ test('two trees plan once each; a tree with one card is left unplanned', async (
 test('the conversation words reach the plan: the chat helper reads user messages and follow-ups, not the plugin rounds', async () => {
   const h = await harness({ plan: goodPlan });
   h.view.chat = { transcript: () => [{ role: 'user', text: 'one' }, { role: 'assistant', text: 'no' }, { role: 'user', text: 'auto', auto: true }, { role: 'user', text: 'two', steers: [{ text: 'three' }] }] };
-  assert.deepEqual(h.view.chatResearch.chatUserWords(), ['one', 'two', 'three']);
+  assert.deepEqual(h.view.chatTurns.research.chatUserWords(), ['one', 'two', 'three']);
 });
 
 // ---- P3c: research all ----
@@ -465,7 +479,7 @@ test('research all: a usage notice that is refused starts nothing and plans noth
 async function otherMap(h) {
   // What the real openMap touches beyond the vault: the workspace layout and the host's model and run lists.
   h.app.workspace = h.app.workspace ?? { requestSaveLayout() {} };
-  Object.assign(h.host, { availableModels: () => [], isNoteTaskBusy: () => false, modelLabel: model => model, refreshModelDiscovery() {}, subscribeModelDiscovery: () => () => {} });
+  Object.assign(h.host, { availableModels: () => [], modelLabel: model => model, refreshModelDiscovery() {}, subscribeModelDiscovery: () => () => {} });
   const doc = { id: 'map-b', title: 'map-b', version: 1, nodes: [], viewport: { x: 0, y: 0, zoom: 1 } };
   await h.repo.ensureTopicFolders('Agent Workspace/Topics/map-b');
   await h.app.vault.create(MAP_B, core.serializeMap(doc));
@@ -516,7 +530,7 @@ for (const how of ['swap', 'close']) {
     hook.during = () => leave(h, how);
     h.select(allIds(h));
     const topics = [];
-    await h.view.multiResearch.startMultiResearch({ requirements: RAW, researchMode: 'local', researchDepth: 'normal', imageSearch: false, referenceGroups: [SRC] }, undefined, undefined, undefined, undefined, topic => topics.push(topic), undefined, undefined, { userWords: [] });
+    await h.view.multiResearch.startMultiResearch({ request: { requirements: RAW, researchMode: 'local', researchDepth: 'normal', imageSearch: false, referenceGroups: [SRC] }, onCard: topic => topics.push(topic), userWords: [] });
     await h.finished();
     assert.deepEqual(h.asks.map(e => `${e.mode}:${e.title}`), ['task:Kid1', 'task:Kid2'], 'the research cards run on, the parent is never asked');
     assert.equal(await rootDetail(h), 'HANDWRITTEN ROOT', 'the parent keeps its text');
@@ -534,9 +548,9 @@ test('B1: the screen changes to another map right as the parent integration star
   await otherMap(h);
   await handWrite(h);
   const second = await h.repo.readMap(MAP_B);
-  const busy = h.host.topicRuns.isBusy.bind(h.host.topicRuns);
+  const { noteRuns } = h.host.topicRuns, holds = noteRuns.holds.bind(noteRuns);
   // The change lands inside the integration's own start, where only the second fence can see it.
-  h.host.topicRuns.isBusy = path => { if (path === h.root.path && h.view.topicIntegration.integrationScopes.has(path)) Object.assign(h.view, { path: MAP_B, map: second }); return busy(path); };
+  noteRuns.holds = (path, question) => { if (path === h.root.path && h.view.topicIntegration.integrationScopes.has(path)) Object.assign(h.view, { path: MAP_B, map: second }); return holds(path, question); };
   h.select(allIds(h));
   await startRaw(h, { referenceGroups: [SRC] });
   await h.finished();
@@ -620,7 +634,7 @@ test('B5: every sub-card failed and none had a text before: the parent is not as
   await handWrite(h);
   h.select(allIds(h));
   const topics = [];
-  await h.view.multiResearch.startMultiResearch({ requirements: RAW, researchMode: 'local', researchDepth: 'normal', imageSearch: false }, undefined, undefined, undefined, undefined, topic => topics.push(topic), undefined, undefined, { userWords: [] });
+  await h.view.multiResearch.startMultiResearch({ request: { requirements: RAW, researchMode: 'local', researchDepth: 'normal', imageSearch: false }, onCard: topic => topics.push(topic), userWords: [] });
   await h.finished();
   assert.equal(h.asks.some(e => e.mode === 'synthesize'), false, 'the integration is never asked');
   assert.equal(await rootDetail(h), 'HANDWRITTEN ROOT');
@@ -1129,9 +1143,9 @@ test('H3: a Detail the real chart write re-formats is still the AI\'s; undo and 
   await aiDetail(h, h.root, `AI text.\n\n${line}`);
   const saved = await h.repo.readNote(h.root.path), jobs = [];
   h.host.addChartsAfterWrite = job => jobs.push(job);
-  delete h.view.noteRecord.queueCharts;
-  h.view.noteRecord.queueCharts({ path: h.root.path, saved, context: { title: 'Root' }, detail: saved.detail, model: 'gpt-6-luna', language: 'en' });
-  h.view.noteRecord.queueCharts = () => {};
+  delete h.view.plugin.topicRuns.charts.ask;
+  h.view.plugin.topicRuns.charts.queue({ path: h.root.path, saved, context: { title: 'Root' }, detail: saved.detail, model: 'gpt-6-luna', language: 'en' }, h.view.noteRecord.charts());
+  h.view.plugin.topicRuns.charts.ask = () => {};
   assert.equal(await jobs[0].apply(saved.detail.replace('AI text.', 'AI text.\n\n```mermaid\nflowchart LR\n  A --> B\n```')), true);
   const charted = await h.repo.readNote(h.root.path);
   assert.ok(charted.detail.includes('A --> B') && charted.detail.includes(guardInlineHtmlLinks(line)), charted.detail);
@@ -1160,13 +1174,13 @@ const holdKid1Picture = h => {
   };
   return { searched, release };
 };
-const startPictures = h => h.view.multiResearch.startMultiResearch({ requirements: RAW, researchMode: 'local', researchDepth: 'normal', imageSearch: true }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { userWords: [] });
+const startPictures = h => h.view.multiResearch.startMultiResearch({ request: { requirements: RAW, researchMode: 'local', researchDepth: 'normal', imageSearch: true }, userWords: [] });
 
 test('a dependant and the parent do not wait for a picture search; the picture is written after them', async () => {
   const h = await harness({ plan: goodPlan, ask: reportFig1 });
   const picture = holdKid1Picture(h);
   h.select(allIds(h));
-  await startPictures(h);
+  void startPictures(h);
   await until(() => h.asks.some(e => e.title === 'Root'));
   assert.match(h.asks.find(e => e.title === 'Kid2').planBrief, /42/, 'the dependant has the figure of the card whose picture is still searched for');
   const rootPath = h.root.path;
@@ -1194,7 +1208,7 @@ test('a picture found while the parent is written waits for the parent: neither 
   });
   picture = holdKid1Picture(h);
   h.select(allIds(h));
-  await startPictures(h);
+  void startPictures(h);
   await until(() => h.asks.some(e => e.title === 'Root'));
   for (let i = 0; i < 20; i++) await new Promise(resolve => setImmediate(resolve));
   assert.ok(!h.contents.get(h.kids[0].path).includes(PIC.url), 'held while the parent reads the note');

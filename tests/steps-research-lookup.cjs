@@ -278,15 +278,15 @@ test('7: a request with a look-up carries the material as its own input and no w
   assert.ok(!plain.calls[0].prompt.includes('Looked-up material'));
 });
 
-test('a look-up stops once every point has a checked answer; normal opens two or three sites per point, deep keeps its open-ended rule', async () => {
+test('a look-up stops once every point has a checked answer; normal opens one page per point, deep keeps its open-ended rule', async () => {
   const ask = async extra => (await lookUp([claudeOpen(OPENED)], reply(), extra)).calls[0].prompt;
   const [unset, normal, quick, deep] = [await ask({}), await ask({ researchDepth: 'normal' }), await ask({ researchDepth: 'fast' }), await ask({ researchDepth: 'deep' })];
-  const stop = /When every point has checked facts that answer it, stop/, two = /two independent sources/, sites = /two or three best source pages/;
+  const stop = /When every point has checked facts that answer it, stop/, two = /two independent sources/, one = /the one best source page of every point/;
   assert.equal(unset, normal);
-  assert.ok(stop.test(normal) && two.test(normal) && sites.test(normal));
+  assert.ok(stop.test(normal) && !two.test(normal) && one.test(normal));
   // 淺研究 is looked up search-only (its own test below); without that mark a fast depth reads as a standard one.
   assert.equal(quick, normal);
-  assert.ok(!stop.test(deep) && two.test(deep) && !sites.test(deep));
+  assert.ok(!stop.test(deep) && two.test(deep) && !one.test(deep));
   for (const prompt of [normal, deep]) assert.ok(/Every point needs at least one source you opened/.test(prompt));
 });
 

@@ -49,8 +49,7 @@ async function harness({ change = () => {} } = {}) {
     repo, app, settings, running: new Set(), logs: { appendLog() {} }, rebuildDerivedData: () => repo.rebuildDerivedData(), expansionBatches: new Map(), releaseOutline() {}, setOutlineActive() {}, detailsShown: () => false, closeStaleDetails() {}, syncOutline() {}, views: () => views,
     mutate(work) { const result = queue.then(async () => { await work(); for (const view of views) await view.mapDiskSync.synchronize(); }); queue = result.catch(error => { errors.push(error); }); return result; }
   });
-  const isBusy = plugin.topicRuns.isBusy.bind(plugin.topicRuns);
-  plugin.topicRuns.isBusy = path => busy.has(path) || isBusy(path);
+  plugin.running = busy;
   const open = async path => {
     const view = new bundle.VisualAgentMapView({ app }, plugin);
     view.path = path; view.map = await repo.readMap(path); view.contentEl = dom.element('div'); view.mapCanvas.stageEl = dom.element('div');

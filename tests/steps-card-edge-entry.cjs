@@ -167,6 +167,26 @@ test('Esc on a new card still cancels it (existing behaviour)', async () => {
   assert.equal(h.view.history.canRedo, false);
 });
 
+test('Esc on a new card takes back only that card: a branch whose removal waited in the queue does not come back', async () => {
+  const h = await harness(); realAdd(h);
+  const before = h.view.map.nodes.length;
+  click(addBtn(h, 'leaf'));
+  await until(() => h.view.map.nodes.length === before + 1 && h.view.cardTextEdit.inlineName?.createdStep);
+  const field = findAll(h.stage, i => i.classes.has('vam-card-title-input'))[0];
+  const other = h.view.map.nodes.find(n => n.id === h.ids.branch);
+  // One write at a time, as in the plugin.
+  let last = Promise.resolve(); const { mutate } = h.view.plugin; h.view.plugin.mutate = work => (last = last.then(() => mutate(work)));
+  // Pressed before Escape, written after it: a research run keeps the queue busy.
+  let go; h.view.mapQueue.enqueue(() => new Promise(resolve => (go = resolve)));
+  h.view.mapQueue.enqueue(() => h.view.topicRemoval.removeInQueue(other, true));
+  keys(field, 'Escape');
+  await tick(); go();
+  let done = false; h.view.mapQueue.enqueue(async () => { done = true; });
+  await until(() => done); await tick();
+  const names = h.view.map.nodes.map(n => n.id);
+  assert.deepEqual([h.ids.branch, h.ids.kid].filter(id => names.includes(id)), [], 'the removed branch stays removed');
+});
+
 test('the edge container sits on the side the children grow toward (layout direction), right by default', async () => {
   const h = await harness();
   assert.ok(edgeOf(h, 'leaf').classes.has('is-edge-right'), 'default right');

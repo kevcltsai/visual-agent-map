@@ -99,7 +99,7 @@ export class LayoutControls {
     this.runTidy();
   }
   private tidyArrange(map: MapDocument, branchId?: string): void {
-    this.mapLayout.relaid = true;
+    this.mapLayout.heights.layOutAgain();
     if (branchId) this.mapLayout.arrangeBranch(map, branchId, visibleDescendants(map.nodes, branchId));
     else this.mapLayout.arrangeAll(map);
   }
@@ -157,7 +157,7 @@ export class LayoutControls {
       const before = layoutOf(this.map);
       const direction = patch.direction ?? before.direction;
       const spacing = patch.spacing ?? before.spacing ?? "standard";
-      this.mapLayout.relaid = true;
+      this.mapLayout.heights.layOutAgain();
       await this.mapWrite.mapChange(map => {
         if (direction === "right" && spacing === "standard") delete map.layout;
         else map.layout = spacing === "standard" ? { direction } : { direction, spacing };
@@ -284,7 +284,7 @@ export class LayoutControls {
     this.mapQueue.enqueue(async () => {
       if (!this.map) return;
       const plain = this.host.plain();
-      this.mapLayout.relaid = true;
+      this.mapLayout.heights.layOutAgain();
       if (plain.applyLevel(clone(this.map.nodes), shownLevels)) {
         await this.mapWrite.mapChange(map => {
           plain.applyLevel(map.nodes, shownLevels);
@@ -304,17 +304,13 @@ export class LayoutControls {
     const tidy = this.plugin.settings.autoTidyOnFold;
     this.mapQueue.enqueue(async () => {
       const mark = this.history.mark();
-      this.mapLayout.relaid = true;
-      try {
-        await this.mapWrite.mapChange(map => {
-          const n = map.nodes.find(item => item.id === node.id);
-          if (!n) return;
-          // The layout takes the card at the height it last had in its new state (one pass, no second tidy).
-          const pinned =
-            tidy && this.mapLayout.heightsSeenMap === map.id
-              ? this.mapLayout.heightsKnown.get(this.mapLayout.foldKey(n.id, !n.collapsed))
-              : undefined;
-          this.mapLayout.heightPin = pinned ? { id: n.id, height: pinned } : null;
+      this.mapLayout.heights.layOutAgain();
+      await this.mapWrite.mapChange(map => {
+        const n = map.nodes.find(item => item.id === node.id);
+        if (!n) return;
+        const { heights } = this.mapLayout;
+        // The layout takes the card at the height it last had in its new state (one pass, no second tidy).
+        heights.pin(n.id, tidy ? heights.foldHeight(n.id, !n.collapsed) : undefined, () => {
           n.collapsed = !n.collapsed;
           // Folding moves nothing; unfolding keeps the revealed cards where they were stored and pushes only what they cover.
           this.host.plain().asOriginal(() => {
@@ -337,11 +333,8 @@ export class LayoutControls {
               }
             }
           });
-          this.mapLayout.heightPin = null;
         });
-      } finally {
-        this.mapLayout.heightPin = null;
-      }
+      });
       if (!this.map) return;
       if (!tidy) {
         if (this.map.nodes.some(item => item.id === node.id && !item.collapsed)) {

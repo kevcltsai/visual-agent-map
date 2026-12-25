@@ -1,6 +1,7 @@
 // The tabs of a knowledge tree or a question tree: the same tree in another tone. What a tab shows, and what showing it may and may not touch.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+const { sawHeights } = require('./support-heights.cjs');
 const fs = require('node:fs');
 const path = require('node:path');
 const { load, obsidian, plain } = require('./support.cjs');
@@ -773,8 +774,7 @@ async function drawnTall(zoomTier) {
   const cards = new Map(h.view.map.nodes.map(node => [node.id, { offsetHeight: 600, offsetWidth: 320 }]));
   h.view.mapCanvas.cardEls = cards;
   h.view.mapCanvas.zoomTier = zoomTier;
-  h.view.mapLayout.heightsSeenMap = h.view.map.id;
-  h.view.mapLayout.heightsSeen = new Map(h.view.map.nodes.map(node => [node.id, 100]));
+  sawHeights(h.view, Object.fromEntries(h.view.map.nodes.map(node => [node.id, 100])));
   h.pv.display(h.view.map.nodes);
   h.apart = () => {
     const [a, b] = h.pv.display(h.view.map.nodes).filter(node => node.parentId).sort((one, two) => one.y - two.y);
@@ -788,7 +788,7 @@ test('zoomed in or out, the cards of a tab are placed by their drawn heights, no
     const h = await drawnTall(zoomTier);
     await h.pv.afterPaint();
     assert.ok(h.apart() >= 600, `${zoomTier}: ${h.apart()}`);
-    assert.equal(h.view.mapLayout.viewHeights, null, 'the drawn heights are gone again');
+    assert.equal(h.view.cardFit.heights.assumedHeight(h.view.map.nodes[0].id), undefined, 'the drawn heights are gone again');
   }
 });
 
@@ -901,7 +901,7 @@ test('a direction or spacing chosen on a tab writes the very places it writes on
       const h = await shortThenTall(onTab);
       h.view.layoutControls.setLayout(patch);
       await h.settled();
-      assert.equal(h.view.mapLayout.viewHeights, null);
+      assert.equal(h.view.cardFit.heights.assumedHeight(h.view.map.nodes[0].id), undefined);
       assert.ok(h.view.map.layout, 'the choice was written');
       places.push(h.places());
     }
@@ -926,7 +926,7 @@ test('folding another tree, or giving a branch of it its own direction, writes t
       h.view.focusNode = () => {};
       await run(h, h.view.map.nodes.find(node => node.id === 'o'));
       await h.settled();
-      assert.equal(h.view.mapLayout.viewHeights, null);
+      assert.equal(h.view.cardFit.heights.assumedHeight(h.view.map.nodes[0].id), undefined);
       assert.ok(name === 'fold' ? h.view.map.nodes.find(node => node.id === 'o').collapsed : h.view.map.nodes.some(node => node.layout), `${name}: the choice was written`);
       places.push(h.places());
     }
@@ -1165,7 +1165,7 @@ const WRITERS = {
   // Its only doors ask: the card action table, whenEditing, the drop, the paste, the card settings window (opened by such an action).
   door: ['ai-lock-control:setAiLock', 'card-cover-layer:changeTopicCover', 'card-cover-layer:changeTopicCoverFrame', 'card-drag-drop:drop', 'card-resize:resizeCard', 'card-text-edit:paintCardNameEdit', 'card-text-edit:paintCardSummaryEdit', 'cross-map-paste:crossCutOf', 'cross-map-paste:transferAndAdd', 'cross-map-paste:transferToTopic', 'cross-map-paste:writeNewBranches', 'image-drop:attachCardImages', 'layout-controls:changeBranchLayout', 'merge-flow:mergeIntoNew', 'merge-flow:mergeIntoParent', 'summaries:addBoundary', 'summaries:saveSummaryItem', 'topic-create:createNode', 'topic-links:changeTopicLinks', 'topic-move:shiftSiblingByKey', 'topic-properties:changeHypothesisLeaning', 'topic-properties:changeHypothesisStrength', 'topic-properties:changeSelectionSize', 'topic-properties:changeTopicKind', 'topic-properties:changeTopicMarker', 'topic-properties:changeTopicStyle', 'topic-properties:recolorTopics', 'topic-removal:relinkMissingNode', 'topic-removal:removeSelected', 'topic-removal:removeToUnassignedEntry'],
   // The map chat: chatTouchesTab asks before each action of a reply.
-  chat: ['chat-action-writer:chatChangeAnchor', 'chat-action-writer:chatSetImageNote', 'chat-action-writer:chatChangeRelation', 'chat-action-writer:chatMoveAnchor', 'chat-action-writer:chatSetAppearance', 'chat-action-writer:chatSetTopicKind', 'chat-action-writer:write', 'chat-image-writes:coverWrite', 'chat-image-writes:writeCanvas', 'chat-reply-batch:flushChatMapBatch', 'chat-reply-layout:arrangeFolded', 'chat-reply-layout:layOut', 'topic-move:chatMoveBefore', 'topic-move:chatReorderChildren', 'topic-move:moveTopic', 'view:chatImages', 'view:chatReplyBatch', 'view:chatReplyLayout', 'view:chatWriter'],
+  chat: ['chat-action-writer:chatChangeAnchor', 'chat-action-writer:chatSetImageNote', 'chat-action-writer:chatChangeRelation', 'chat-action-writer:chatMoveAnchor', 'chat-action-writer:chatSetAppearance', 'chat-action-writer:chatSetTopicKind', 'chat-action-writer:write', 'chat-image-writes:coverWrite', 'chat-image-writes:writeCanvas', 'chat-reply-batch:flushChatMapBatch', 'chat-reply-layout:arrangeFolded', 'chat-reply-layout:clearOfPictures', 'chat-reply-layout:layOut', 'topic-move:chatMoveBefore', 'topic-move:chatReorderChildren', 'topic-move:moveTopic'],
   // It changes no tree: folds and places of the whole map, the tabs themselves, a new free item or a new tree of its own.
   noTree: ['image-drop:insertCanvasImages', 'layout-controls:collapseTo', 'layout-controls:runTidy', 'layout-controls:setLayout', 'layout-controls:toggleCollapsed', 'outline-import:now', 'plain-view:saveTabs', 'plain-view:takeTabOut', 'text-node-layer:addFreeText', 'topic-move:claimToCurrent', 'topic-removal:parkFile'],
   // It takes a picture book tree off the map: only knowledge and question trees have tabs (plain-tab-bar.ts leaves the book out).
@@ -1173,7 +1173,7 @@ const WRITERS = {
   // A run the user started on the original: it finishes, whatever is shown now.
   running: ['book-structure-port:createBookStructurePort', 'card-task-context:outputLanguageMemory', 'integrated-node:saveIntegratedNode', 'tree-alignment:queueSupportLines'],
   // The write itself, and the ports handed to the ones above.
-  plumbing: ['map-transaction:begin', 'map-transaction:editMap', 'map-write:changeStored', 'map-write:followGrowth', 'map-write:mapChange', 'map-write:mapChangeSnapshots', 'map-write:noteChange', 'map-write:persist', 'view:cardContext', 'view:mergeFlow', 'view:relationEditorPorts', 'view:treeAlignment']
+  plumbing: ['chat-turns:constructor', 'chat-turns:imageWritesPorts', 'chat-turns:writerPorts', 'map-transaction:begin', 'map-transaction:editMap', 'map-write:changeStored', 'map-write:followGrowth', 'map-write:mapChange', 'map-write:mapChangeSnapshots', 'map-write:noteChange', 'map-write:persist', 'view:cardContext', 'view:mergeFlow', 'view:relationEditorPorts', 'view:treeAlignment']
 };
 function mapWriters() {
   const found = new Map();

@@ -1,3 +1,4 @@
+import type { CardChatParts } from "./chat-turns";
 import { oneTimeMediaFrom } from "../../core/one-time-media";
 import { errorMessage } from "../../core/error-message";
 import { defaultOutputLanguage, existingNoteLanguage } from "../../core/content-language";
@@ -7,7 +8,7 @@ import { researchMediaLine, type TopicChatWork, type SubtreeChainOutcome } from 
 import { ChatExpander } from "./chat-expand";
 import { expandFailureLine } from "./map-chat";
 import { requestedLevels } from "../../core/expand-levels";
-import { addTally, researchWebText, tallyResearch, type ResearchWebTally } from "./chat-research-run";
+import { researchWebText, tallyResearch, type ResearchWebTally } from "./chat-research-run";
 import type { TopicChatRequest } from "./topic-chat-request";
 import type { MapWrite } from "./map-write";
 import type { NoteWriteRecord } from "./note-write-record";
@@ -35,7 +36,7 @@ export interface TopicChatTurnHost {
   cardContext(): CardTaskContext;
   cardRuns(): CardRuns;
   runAvailability(): RunAvailability;
-  chatExpander(): ChatExpander;
+  chatParts(): Pick<CardChatParts, "chatExpand" | "expandEach" | "expandEachOffer">;
   closed(): boolean;
   backgroundHooks(key: string, node?: MapNode): BackgroundHooks;
   startSynthesis(
@@ -94,8 +95,8 @@ export class TopicChatTurns {
   private get runAvailability(): RunAvailability {
     return this.host.runAvailability();
   }
-  private get chatExpander(): ChatExpander {
-    return this.host.chatExpander();
+  private get chatParts(): ReturnType<TopicChatTurnHost["chatParts"]> {
+    return this.host.chatParts();
   }
   private get closed(): boolean {
     return this.host.closed();
@@ -187,7 +188,7 @@ export class TopicChatTurns {
         entry.eachOf = null;
         if (eachOf === node.id) {
           // "Grow each branch of X one more level": every branch end grows one level, as one undo step.
-          const result = await this.chatExpander.expandEach(node, controller.signal, entry.runModel);
+          const result = await this.chatParts.expandEach(node, controller.signal, entry.runModel);
           const line = ChatExpander.expandEachLine(note.title, result);
           const failures = result.failed.map(failure => expandFailureLine(failure.title, failure.reason).text);
           if (result.stopped && !result.added)
@@ -197,7 +198,7 @@ export class TopicChatTurns {
           else this.settleTopicChat(entry, [line, ...failures].join("\n"), live, true, "done");
           return;
         }
-        const outcome = await this.chatExpander.chatExpand(node, text, controller.signal, steers, [], entry.runModel);
+        const outcome = await this.chatParts.chatExpand(node, text, controller.signal, steers, [], entry.runModel);
         // A failure was already told by chatExpand's own Notice; a success with the window closed is told here.
         if (outcome.status === "succeeded") {
           this.settleTopicChat(
@@ -210,7 +211,7 @@ export class TopicChatTurns {
             "done"
           );
           // A card with a parent grew its one level: the next step waits under the reply (not after a named depth or a whole branch).
-          const offer = live() && requestedLevels(text) === undefined ? this.chatExpander.expandEachOffer(node) : null;
+          const offer = live() && requestedLevels(text) === undefined ? this.chatParts.expandEachOffer(node) : null;
           if (offer) {
             entry.session.nextStep = offer;
             this.topicChatRequest.notifyTopicChat(entry);
@@ -268,17 +269,14 @@ export class TopicChatTurns {
   ): Promise<void> {
     // A batch takes no additions while it runs: they wait and go back into the field.
     steers.live(false);
-    const web: ResearchWebTally = { searches: 0 };
     const key = `brief:${this.host.session().path}:${node.id}`;
     const stop = (): void => this.plugin.expansionCoordinator.stop(key);
     controller.signal.addEventListener("abort", stop, { once: true });
-    const outcome = await this.host
-      .researchAll()
-      .runBriefs([node.id], tally => addTally(web, tally), controller.signal, key, text);
+    const outcome = await this.host.researchAll().runBriefs([node.id], controller.signal, key, text);
     controller.signal.removeEventListener("abort", stop);
     if (outcome.kind === "settled" && outcome.succeeded) {
       if (live()) await this.mapWrite.hydrate();
-      const line = [t("ui.topic_chat_research_done"), researchWebText(web)].filter(Boolean).join(" ");
+      const line = [t("ui.topic_chat_research_done"), researchWebText(outcome.web)].filter(Boolean).join(" ");
       this.settleTopicChat(entry, line, live, true, "done");
     } else if (controller.signal.aborted || (outcome.kind === "settled" && outcome.stopped && !outcome.failed))
       this.settleTopicChat(entry, t("ui.topic_chat_stopped"), live, false, "stopped");
@@ -295,7 +293,6 @@ export class TopicChatTurns {
       language,
       text,
       controller.signal,
-      endHooks,
       endHooks,
       steers,
       true,
@@ -452,7 +449,6 @@ export class TopicChatTurns {
         language,
         "",
         controller.signal,
-        undefined,
         undefined,
         undefined,
         true,

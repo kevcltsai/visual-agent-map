@@ -68,7 +68,7 @@ function fixture({ notes, available = ['gpt-5.6-luna', 'claude:sonnet'], current
   });
   view.cardContext.readMapSourceGroups = view.readMapSourceGroups;
   view.uiParts.button = (parent, text, onClick) => { view.buttons.push({ text, onClick }); return { addClass() {}, setAttr() {} }; };
-  view.multiResearch.startMultiResearch = async (request, key) => { started.push({ request, key, selected: [...view.selection.state.multiSelected] }); };
+  view.multiResearch.startMultiResearch = async ({ request, retryOf: key }) => { started.push({ request, key, selected: [...view.selection.state.multiSelected] }); };
   return { view, nodes, started };
 }
 const failed = (model, lastError) => ({ title: 'T', status: 'error', model, lastError });

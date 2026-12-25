@@ -8,7 +8,8 @@ import { MAX_PICTURE_SLOTS, placePictures, type PictureSlot } from "../../core/p
 import { dedupeImageEmbeds, imageKey, imageKeysIn, pictureLinksIn } from "../../core/image-keys";
 import { type Note } from "../../repository";
 import type { MapDocument } from "../../map-model";
-import { stopWindow, type GuardedNoteStore, type ResearchGuard } from "./research-guard";
+import type { AiNoteWriter, GuardedNoteStore } from "./ai-note-write";
+import { followUpWrite, stopWindow, writeSkipped } from "./research-guard";
 
 /** The one picture search of a researched card: the existing image search (web search, one call), its thumbnail check and its time limit. */
 export interface ImagePorts {
@@ -40,7 +41,7 @@ export interface ImageOptions {
 /** What the picture search needs from the run registry. */
 export interface ResearchImageHost {
   repository(): (GuardedNoteStore & { linkedFileExists?(target: string, fromPath: string): boolean }) | undefined;
-  guard(): ResearchGuard;
+  writer(): AiNoteWriter;
 }
 
 /** The one picture search of a researched card, and its write. */
@@ -185,14 +186,22 @@ export class ResearchImage {
       const now = (await input.beforeWrite?.(own.signal)) ?? saved;
       // The old text stays as it was; only paragraphs are added.
       const detail = placePictures(now.detail, picked, input.template);
-      const wrote = await this.host
-        .guard()
-        .write(path, now, { detail }, input, own.signal, why, options.onImageWritten);
-      if (typeof wrote === "string") {
-        outcome.skipped = wrote === "refused" || wrote === "bad_reply" || wrote === "too_long" ? "failed" : wrote;
+      const wrote = await this.host.writer().write(
+        followUpWrite({
+          path,
+          saved: now,
+          patch: { detail },
+          options,
+          template: input.template,
+          signal: own.signal,
+          written: options.onImageWritten
+        })
+      );
+      if (wrote.answer !== "written") {
+        outcome.skipped = writeSkipped(wrote.answer, () => why(undefined));
         return outcome;
       }
-      input.written?.(wrote);
+      input.written?.(wrote.after);
       outcome.added = true;
       if (picked.length > 1) outcome.count = picked.length;
       return outcome;

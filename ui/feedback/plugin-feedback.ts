@@ -54,6 +54,7 @@ const systemName = (): string =>
 
 /** Settings that change how VAM works, by name: only switches, numbers and choices, never a folder, a path or a template. */
 const SETTINGS = [
+  "claudePayer",
   "aiTaskTimeoutMinutes",
   "maxAutoCalls",
   "autoShortResearch",

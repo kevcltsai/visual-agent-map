@@ -621,11 +621,9 @@ test('sharing text-nodes: counterexample - script and img text stay literal in t
   const json = format.serializeShareJson(payload);
   assert.ok(!json.includes('<'), 'every < is escaped in the JSON block');
   assert.equal(JSON.parse(json).textNodes[0].text, evil);
-  const src = fs.readFileSync(path.join(root, 'experiences', 'sharing', 'viewer', 'main.ts'), 'utf8');
-  const start = src.indexOf('function renderTexts');
-  const block = src.slice(start, src.indexOf('function renderCards'));
-  assert.ok(start > 0 && block.includes('make("div", "vam-text-node-body", text.text)'));
-  assert.ok(!/innerHTML|outerHTML|insertAdjacentHTML|createContextualFragment/.test(block));
+  const src = fs.readFileSync(path.join(root, 'experiences', 'sharing', 'viewer', 'text-nodes.ts'), 'utf8');
+  assert.ok(src.includes('make("div", "vam-text-node-body", block.source.text)'));
+  assert.ok(!/innerHTML|outerHTML|insertAdjacentHTML|createContextualFragment/.test(src));
 });
 
 // canvas-text-node: a free text block's links travel as an optional `links` list of live topic ids.
@@ -643,10 +641,13 @@ test('sharing text-nodes: links appear only when live, dangling and duplicate id
   assert.deepEqual(plain(byId.f1.links), [a]);
   assert.ok(!('links' in byId.f2), 'no live link means no key');
   assert.ok(!('links' in byId.f3), 'a text node under a topic has no links');
-  const src = fs.readFileSync(path.join(root, 'experiences', 'sharing', 'viewer', 'main.ts'), 'utf8');
-  const start = src.indexOf('Free text linked to topics');
-  const block = src.slice(start, src.indexOf('let edgeFrame'));
-  assert.ok(start > 0 && block.includes('vam-text-link'));
+  // The line itself is described in visual-map/tree-lines.ts (tests/steps-tree-lines.cjs); the page only makes the elements.
+  const viewer = name => fs.readFileSync(path.join(root, 'experiences', 'sharing', 'viewer', name), 'utf8');
+  const src = viewer('main.ts');
+  const start = src.indexOf('function drawEdges(');
+  const drawing = src.slice(start, src.indexOf('let edgeFrame'));
+  assert.ok(start > 0 && drawing.includes('treeLineShapes('));
+  const block = drawing + viewer('map-lines.ts');
   assert.ok(!/innerHTML|outerHTML|insertAdjacentHTML|createContextualFragment/.test(block));
 });
 

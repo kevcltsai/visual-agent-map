@@ -62,7 +62,7 @@ async function rig(over = {}) {
   let ids = 0;
   const script = { global: () => ({ thread: 'one thread', cards: nodes.map((n, i) => ({ id: n.id, role: i ? 'body' : 'intro' })), materials: [{ name: 'm', use: 'u' }], decisions: { reader: 'kids' } }),
     card: request => ({ covers: `covers ${(request.chapters.findIndex(c => c.title === request.card.title) + 1)}`, entry: 'entry', handoff: 'handoff', previous: 'p', next: 'n', checklist: [{ id: 'C1', type: 'structure', text: 'has a beginning' }, { id: 'C2', type: 'structure', text: 'has an end' }] }),
-    author: async input => { await input.admission.reserve(); const note = await repo.readNote(input.path); const r = await repo.updateNoteGuarded(input.path, { detail: input.requirements !== undefined ? fixOf(bodyOf(note.title)) : bodyOf(note.title) }, { authorize: input.authorize, finalize: input.finalize }); return r === 'written' ? { outcome: 'written' } : { outcome: 'discarded' }; },
+    author: async input => { await input.admission.reserve(); const note = await repo.readNote(input.path); const r = await repo.updateNoteGuarded(input.path, { detail: input.requirements !== undefined ? fixOf((over.body ?? bodyOf)(note.title)) : (over.body ?? bodyOf)(note.title) }, { authorize: input.authorize, finalize: input.finalize }); return r === 'written' ? { outcome: 'written' } : { outcome: 'discarded' }; },
     proof: async request => ({ items: request.checklist.map(c => ({ id: c.id, type: c.type, status: 'met', note: 'fine', sources: [] })), aggregate: 'checked' }),
     // The independent AI proofread (opt-in with `over.ai`): by default no check. 
     aiProof: async () => ({ checks: [], prior: [], dropped: {} }), aiFix: async () => [], aiBookProof: async () => ({ checks: [], prior: [], dropped: {} }),
@@ -9320,4 +9320,41 @@ test('one stop: a gap filled from a card left out points at it, and the link goe
   assert.ok(!map.nodes.some(n => n.id === added));
   assert.ok(map.nodes.some(n => n.id === 'left'), 'the research card stays');
   assert.equal(map.topicRelations.length, 2);
+});
+
+// ---- The sources of a chapter: an unread page is marked by the program, a claim no page states goes, researched cards are handed over ----
+const SOURCED = title => `SecretBody ${title}。羊毛 9,870 噸[甲](https://a.example/1)。店在二樓 12 坪。`;
+const sourceCheck = over => ({ id: 'P1', kind: 'number', quote: '羊毛 9,870 噸[甲](https://a.example/1)。', verdict: 'unverifiable', why: 'source_unreachable', problem: '', fixable: false, suggestion: '', sources: [], ...over });
+
+test('ai chapter: an unread page is marked once by the program, without a call more; a later round still fits the text it wrote', async () => {
+  let n = 0;
+  const r = await aiRig({
+    aiProof: async request => {
+      if (request.title !== 'SecretTitleA') return { checks: [], prior: [], dropped: {} };
+      n++;
+      return { checks: [sourceCheck(), ...(n === 1 ? [sourceCheck({ id: 'P2', quote: '店在二樓 12 坪。', verdict: 'problem', why: undefined, fixable: true, absent: true, problem: '沒有' })] : [])], prior: [], dropped: {} };
+    },
+    aiFix: async request => { assert.equal(request.targets[0].absent, true); return [{ id: 'P2', quote: '店在二樓 12 坪。', replacement: '' }]; }
+  }, { ports: { checkedCards: async () => ['卡片全文'] }, body: SOURCED });
+  await finishAi(r);
+  const note = await r.note(1);
+  assert.match(note.detail, /https:\/\/a\.example\/1\)。（這個來源沒讀到）/);
+  assert.equal(note.detail.split('（這個來源沒讀到）').length, 2, 'once, although two checks said it');
+  assert.ok(!note.detail.includes('12 坪'), 'the claim no page states is gone');
+  assert.equal(aiRuns(r, 'proof', 'SecretTitleA').length, 2);
+  assert.equal(aiRuns(r, 'fix').length, 1);
+  assert.equal(JSON.stringify(aiRuns(r, 'proof', 'SecretTitleA')[0][1].cards), JSON.stringify(['卡片全文']));
+  const s = await r.state();
+  assert.equal(s.phase, 'done');
+  assert.ok(Object.values(s.aiProof).every(slot => slot.done && !slot.incomplete && !slot.open.length));
+});
+
+test('ai chapter: only an unread page, and the cards cannot be read: the mark costs no second check and the book is done', async () => {
+  const r = await aiRig({
+    aiProof: async request => ({ checks: request.title === 'SecretTitleA' ? [sourceCheck()] : [], prior: [], dropped: {} })
+  }, { ports: { checkedCards: async () => { throw new Error('gone'); } }, body: SOURCED });
+  await finishAi(r);
+  assert.match((await r.note(1)).detail, /（這個來源沒讀到）/);
+  assert.equal(aiRuns(r, 'proof', 'SecretTitleA').length, 1);
+  assert.equal((await r.state()).phase, 'done');
 });

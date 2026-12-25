@@ -28,12 +28,17 @@ test('AI write gate: every reason code has a case in the table', () => {
   assert.deepEqual(plain(AI_WRITE_GATE_CODES).filter(code => !covered.has(code)), []);
 });
 
-test('AI write gate: the AI write paths call it; it holds no structure rule and no manual writer calls it', () => {
+test('AI write gate: the AI write paths ask one module; it holds no structure rule and no manual writer calls it', () => {
   const read = file => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
   const gate = read('core/ai-write-gate.ts');
   assert.doesNotMatch(gate, /canParent\(|mergeEligibility\(|^import /m, 'pure and structure-free');
-  for (const file of ['repository.ts', 'experiences/visual-map/topic-run.ts', 'experiences/visual-map/selection-synthesis-run.ts', 'experiences/visual-map/integrate-children.ts', 'experiences/visual-map/research-guard.ts', 'experiences/visual-map/chat-action-writer.ts', 'experiences/visual-map/merge-flow.ts'])
-    assert.match(read(file), /aiWriteGate\(/, file);
+  // One module reads the gate for every feature (and the repository, on the bytes being replaced); a feature asks for its answer.
+  const dir = 'experiences/visual-map';
+  const callers = fs.readdirSync(path.join(__dirname, '..', dir), { recursive: true }).filter(name => name.endsWith('.ts')).map(name => `${dir}/${name}`)
+    .concat('repository.ts', 'main.ts').filter(file => /aiWriteGate\(/.test(read(file)));
+  assert.deepEqual(callers, [`${dir}/ai-note-write.ts`, 'repository.ts']);
+  for (const name of ['chat-action-writer', 'merge-flow', 'selection-synthesis-run', 'structure-review-control'])
+    assert.match(read(`${dir}/${name}.ts`), /aiWriteRefusal\(/, name);
   // The repository runs it only for an AI writer: the manual branch keeps the plain content and authorize checks.
   assert.match(read('repository.ts'), /rejectAiCard\s*\?\s*this\.aiWriteBlocked\(/);
   for (const file of ['experiences/visual-map/card-actions.ts']) assert.doesNotMatch(read(file), /aiWriteGate/, file);

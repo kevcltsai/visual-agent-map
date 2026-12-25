@@ -84,10 +84,11 @@ test('13: the viewer draws the title and the mark with textContent, imports noth
   const look = read('experiences/sharing/viewer/map-look.ts');
   const drawn = look.slice(look.indexOf('export function refCard'));
   assert.match(source, /refCard\(make, ref, ui\)/);
-  assert.match(drawn, /"vam-knowledge-ref-title", ref\.title \?\? ui\.refUnavailable/);
+  assert.match(drawn, /title: ref\.title \?\? ui\.refUnavailable/);
+  assert.match(drawn, /make\("div", part\.cls, part\.text\)/);
   assert.equal(/import\s+(?!type)[^;]*share-format/.test(source + look), false, 'type-only import of share-format');
   assert.equal(/innerHTML/.test(source.slice(source.indexOf('function renderRefs'), source.indexOf('function renderCards'))), false);
-  assert.equal(/innerHTML/.test(drawn), false);
+  assert.equal(/innerHTML|outerHTML|insertAdjacentHTML|createContextualFragment/.test(drawn + read('experiences/visual-map/ref-cards.ts')), false);
   for (const lang of ['en', 'zh-TW', 'zh-CN', 'ja', 'ko', 'es']) {
     const u = text.shareViewerUiFor(lang);
     assert.ok(u.refLabel && u.refUnavailable, lang);
@@ -181,7 +182,7 @@ test('14: the OPML/FreeMind file export tells about titles only first, only when
 test('references stay out of layout, and in-map search: none of them reads knowledgeRefs', () => {
   const walkers = ['map-layout.ts', 'map-layout-text.ts', 'map-graph.ts', 'experiences/visual-map/map-search.ts'];
   for (const file of walkers) assert.equal(/knowledgeRefs|knowledge-refs/.test(read(file)), false, file);
-  const consumers = fs.readdirSync(path.join(root, 'experiences/visual-map')).filter(name => /^(map-chat|run-all|topic-run|topic-synthesis|research-charts|research-guard|research-proof|research-image|research-write|argument-run)/.test(name) && name.endsWith('.ts'));
+  const consumers = fs.readdirSync(path.join(root, 'experiences/visual-map')).filter(name => /^(map-chat|run-all|topic-run|topic-synthesis|research-charts|research-guard|ai-note-write|research-proof|research-image|research-write|argument-run)/.test(name) && name.endsWith('.ts'));
   assert.ok(consumers.length > 3);
   for (const file of consumers) assert.equal(/knowledgeRefs|knowledge-refs/.test(read(`experiences/visual-map/${file}`)), false, file);
   // The data itself: a reference is an entry of its own key, never a node, so a walk over map.nodes cannot meet it.

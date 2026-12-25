@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Reporting a problem or an idea takes one press: "Report a problem" stands at the bottom left of every map, beside "Help", also on an empty one. When an AI step failed, "Report this problem" is now also on the card you opened in "Read" and in "N to look at"; before, only the card on the fully opened map had it.
 - The opening screen's examples now say what you want to do: learn a new field, compare options, plan something, or make a picture book. "Start from a picture" moved to "Help", where one press still puts its sentence into the message field.
 - "Add first card" on an empty map and the "+" of a text block add a card at once; before, a list of types came first. To give a card another type, open its card settings, or use "Add another type" in its "⋯".
 - The nine "Maintenance" and "Diagnostics" commands are now one, "Maintenance and diagnostics…", which lists them and says when you need each. If you had set a hotkey for one of the nine, set it again for the new command.

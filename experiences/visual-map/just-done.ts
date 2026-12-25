@@ -458,6 +458,8 @@ export interface RunLeftActions {
   sawUnsure(id: string): void;
   /** Opens the window that researches this one card again. */
   again(id: string): void;
+  /** Opens the report window with this failure. Absent: there is nowhere to send it to. */
+  report?: (why: string) => void;
   /** Opens 全部研究's window with these cards ticked: quick or full, with what each takes. Nothing runs before the user starts it there. */
   lookUp(ids: readonly string[]): void;
   /** Opens the choice of trees for 全部校對; null where it is not offered. */
@@ -547,8 +549,8 @@ export class RunLeftModal extends Modal {
       });
   }
   /** The row's next step, as a button: it opens the window or the note it names. Only a quick research starts at once, as from the card's menu. */
-  private next(row: HTMLElement, { kind, id, backup }: LeftItem): void {
-    const { proofread } = this.actions;
+  private next(row: HTMLElement, { kind, id, why, backup }: LeftItem): void {
+    const { proofread, report } = this.actions;
     const button = (text: string, run: () => void, went?: string): void =>
       row.createEl("button", { text, attr: { type: "button" } }).addEventListener("click", () => {
         this.went = went;
@@ -563,6 +565,11 @@ export class RunLeftModal extends Modal {
           run();
         });
     if (kind === "failed" || kind === "changed") again(() => this.actions.again(id));
+    // Over the list, which stays: the other cards in it are still to be looked at.
+    if (kind === "failed" && report)
+      row
+        .createEl("button", { text: t("ui.feedback_report_this"), attr: { type: "button" } })
+        .addEventListener("click", () => report(why ?? ""));
     if (kind === "no-web")
       again(() => this.actions.lookUp(this.items.filter(item => item.kind === kind).map(item => item.id)));
     if (kind === "cross" && proofread) button(t("ui.tree_proof_all"), () => proofread(), "");

@@ -56,6 +56,7 @@ export class MapLegend {
   private under = false;
   /** Asked for while that list shows: it stays. */
   private asked = false;
+  private empty = false;
   private corner: (typeof CORNERS)[number] = CORNERS[0];
   private root: HTMLElement | null = null;
   private openTrust: () => void = () => {};
@@ -85,9 +86,13 @@ export class MapLegend {
     this.said = own ? "" : text;
   }
 
-  /** `controls`: the layer over the canvas that is drawn anew with the map; `openTrust`: the window behind 「怎麼提高可信度」. */
-  mount(controls: HTMLElement, openTrust: () => void): void {
+  /**
+   * `controls`: the layer over the canvas that is drawn anew with the map; `openTrust`: the window behind 「怎麼提高可信度」; `empty`: no
+   * card has a mark to explain yet, so only 「回報問題」 stands there.
+   */
+  mount(controls: HTMLElement, openTrust: () => void, empty = false): void {
     this.stop();
+    this.empty = empty;
     this.openTrust = openTrust;
     this.root = controls.createDiv("vam-map-legend");
     // Esc in the open panel closes the panel, and nothing else on the map.
@@ -151,7 +156,7 @@ export class MapLegend {
     const { root } = this;
     if (!root) return;
     root.empty();
-    const open = this.open && !this.aside && !this.under;
+    const open = this.open && !this.aside && !this.under && !this.empty;
     this.openDrawn = open;
     root.toggleClass("is-open", open);
     root.toggleClass("is-help", open && !this.byItself);
@@ -160,19 +165,37 @@ export class MapLegend {
     if (open) root.toggleClass("is-low", false);
     if (open) this.drawPanel(root);
     else {
-      const button = root.createEl("button", {
-        cls: "vam-legend-button",
-        text: t("ui.maphelp_title"),
-        attr: { type: "button", "aria-expanded": "false" }
-      });
-      button.addEventListener("click", event => {
-        event.stopPropagation();
-        this.setOpen(true);
-      });
+      if (!this.empty) this.drawHelpButton(root);
+      this.drawReportButton(root);
       this.stepDown();
     }
     // What is read moves up above it.
     this.canvas?.style.setProperty("--vam-legend-room", open ? `${root.offsetHeight}px` : "0px");
+  }
+  private drawHelpButton(root: HTMLElement): void {
+    const button = root.createEl("button", {
+      cls: "vam-legend-button",
+      text: t("ui.maphelp_title"),
+      attr: { type: "button", "aria-expanded": "false" }
+    });
+    button.addEventListener("click", event => {
+      event.stopPropagation();
+      this.setOpen(true);
+    });
+  }
+  /** 「回報問題」 beside 說明: one press to the report window, on every map. Left out where there is nowhere to send to. */
+  private drawReportButton(root: HTMLElement): void {
+    const { feedback } = this.plugin();
+    if (!feedback?.available) return;
+    const button = root.createEl("button", {
+      cls: "vam-legend-button",
+      text: t("ui.feedback_report_button"),
+      attr: { type: "button", title: t("ui.feedback_menu"), "aria-haspopup": "dialog" }
+    });
+    button.addEventListener("click", event => {
+      event.stopPropagation();
+      feedback.report();
+    });
   }
   private openDrawn = false;
   private sizes: ResizeObserver | null = null;
@@ -283,7 +306,7 @@ export class MapLegend {
   }
   /** Never closed yet: looks whenever a card gets a mark or the map was moved, once it stands still. */
   private waitForMarks(): void {
-    if (this.open || !this.unseen) return;
+    if (this.open || this.empty || !this.unseen) return;
     // The cards are drawn after the layer the legend stands on.
     this.later(() => {
       const stage = this.canvas?.querySelector<HTMLElement>(".vam-stage");

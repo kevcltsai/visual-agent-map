@@ -325,6 +325,7 @@
     "ui.exchange_export_opml",
     "ui.exit_branch_focus",
     "ui.exit_focus_mode",
+    "ui.feedback_report_button",
     "ui.hypothesis_medium",
     "ui.hypothesis_none",
     "ui.hypothesis_refuted",

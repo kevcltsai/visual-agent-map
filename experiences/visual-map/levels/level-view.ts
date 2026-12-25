@@ -930,7 +930,7 @@ export class LevelView {
   /** What the reading screen has of the card itself: its texts, its own row of buttons, its markers and its list. */
   private cardActions(
     texts: Promise<void>[]
-  ): Pick<ReadingActions, "markdown" | "tools" | "marks" | "menu" | "more" | "naming" | "again"> {
+  ): Pick<ReadingActions, "markdown" | "tools" | "marks" | "menu" | "more" | "naming" | "again" | "report"> {
     const { host } = this;
     const nodeOf = (id: string): MapNode | undefined => this.map?.nodes.find(node => node.id === id);
     return {
@@ -946,6 +946,7 @@ export class LevelView {
       menu: (event, id) => this.menu(event, id),
       more: (into, id) => this.drawMore(into, id),
       again: id => host.researchAgain(id),
+      ...(host.reportFailure ? { report: host.reportFailure } : {}),
       naming: (into, id) => {
         const node = nodeOf(id);
         const note = host.session().notes.get(id);

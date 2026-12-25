@@ -1,5 +1,5 @@
 import type { ResearchObserver, ResearchSource, SteerSender } from "../../../ai/research-observer";
-import type { LookupReply } from "./step";
+import type { LookupReply, ResearchLookupRequest } from "./step";
 
 /** The look-ups one card runs at the same time, at most. Each is a process of its own on the user's computer. */
 export const MAX_LOOKUP_GROUPS = 3;
@@ -16,11 +16,11 @@ export interface LookupGroup {
   media: boolean;
 }
 
-/** The settled sections (`outlineText`) shared out in their order, as evenly as they go; one group when there is only one section. */
-export function lookupGroups(settled: string): LookupGroup[] {
+/** The settled sections (`outlineText`) shared out in their order, as evenly as they go, in at most `most` groups; one group when there is only one section. */
+export function lookupGroups(settled: string, most = MAX_LOOKUP_GROUPS): LookupGroup[] {
   const lines = settled.split("\n");
   const sections = lines.filter(line => line.startsWith("- "));
-  const count = Math.min(MAX_LOOKUP_GROUPS, sections.length);
+  const count = Math.min(most, sections.length);
   if (count < 2) return [{ settled, others: [], media: true }];
   const head = lines.filter(line => !line.startsWith("- "));
   const parts = Array.from({ length: count }, (_, i) =>
@@ -123,13 +123,13 @@ export function shareObserver(observer: ResearchObserver, count: number): (index
 }
 
 /**
- * Runs `look` for every group at the same time and joins what they found; one that fails ends the others, because the writer needs
- * every section. The card shows them as one attempt.
+ * Runs `look` for every group (or other share of the work) at the same time and joins what they found; one that fails ends the others,
+ * because the writer needs every section. The card shows them as one attempt.
  */
-export async function runLookupGroups<Event>(
-  groups: readonly LookupGroup[],
+export async function runLookupGroups<Event, Group = LookupGroup>(
+  groups: readonly Group[],
   look: (
-    group: LookupGroup,
+    group: Group,
     signal: AbortSignal,
     observer: ResearchObserver | undefined
   ) => Promise<{ reply: LookupReply; events: Event[] }>,
@@ -151,4 +151,35 @@ export async function runLookupGroups<Event>(
   } finally {
     signal?.removeEventListener("abort", stop);
   }
+}
+
+/** The look-up in which the AI searches and opens pages itself: settled sections are shared out, and searches and pages with them. */
+export function askInGroups<Event>(
+  request: ResearchLookupRequest,
+  ask: (
+    part: ResearchLookupRequest,
+    signal: AbortSignal | undefined,
+    observer: ResearchObserver | undefined
+  ) => Promise<{ reply: LookupReply; events: Event[] }>,
+  signal: AbortSignal | undefined,
+  observer: ResearchObserver | undefined
+): Promise<{ reply: LookupReply; events: Event[] }> {
+  // A deep research decides by itself how far it goes, so it stays one look-up.
+  const groups = request.settled && request.researchDepth !== "deep" ? lookupGroups(request.settled) : [];
+  if (groups.length < 2) return ask(request, signal, observer);
+  const share = (total: number): number => Math.ceil(total / groups.length);
+  const look = ({ media, others, settled }: LookupGroup, stop: AbortSignal, watch: ResearchObserver | undefined) =>
+    ask(
+      {
+        ...request,
+        settled,
+        others: [...(request.others ?? []), ...others],
+        pages: share(request.pages ?? LOOKUP_PAGES),
+        ...(request.searches ? { searches: share(request.searches) } : {}),
+        ...(media ? {} : { pictures: false, videos: false })
+      },
+      stop,
+      watch
+    );
+  return runLookupGroups(groups, look, signal, observer);
 }

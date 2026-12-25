@@ -7,6 +7,7 @@ import {
   LABEL_USER_TEXT,
   type FragmentPair
 } from "../../core/steps/_shared/fragments";
+import { namedPages } from "../../core/steps/research-pages/named";
 import type { ResearchLookupRequest } from "../../core/steps/research-lookup/step";
 import { briefWithoutSearch } from "../../core/research-plan";
 import { LABEL_DETAIL, LABEL_FINDINGS } from "../../core/steps/task/fragments";
@@ -47,6 +48,7 @@ export function lookupRequest(
   about: { scope: string; known: string },
   language: UiLanguage
 ): ResearchLookupRequest {
+  const named = context.researchDepth === "fast" ? [] : namedPages(context);
   return {
     title: context.title,
     scope: joined([
@@ -58,6 +60,7 @@ export function lookupRequest(
       nearCardsWanted(context) ? part(context, language, LABEL_NEAR_CARDS, context.nearCards) : ""
     ]),
     known: about.known,
+    ...(named.length ? { named } : {}),
     ...(nearCardsWanted(context) ? { nearCards: true } : {}),
     language,
     ...(context.outputLanguage ? { contentLanguage: context.outputLanguage } : {}),

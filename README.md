@@ -8,7 +8,7 @@ Start with a question, a topic or a picture. VAM's AI lays it out as a visual ma
 
 - **Your notes stay yours.** Everything VAM makes is plain Markdown in your vault.
 - **VAM collects nothing on its own.** No telemetry; AI runs on your own Codex or Claude Code account, or on an Anthropic API key you choose, which stays in Obsidian's secret storage. VAM sends something to us only when you press Send in its survey or its problem report ([what is sent](INSTALL.md#feedback)).
-- **It asks before spending.** VAM asks you to confirm AI usage first, and big jobs say how many AI calls they may take.
+- **It asks before spending.** Most AI features ask you once, before you first use them. **Research all** and a picture book open a window each time, so you decide before they start.
 
 Details: [Data and permissions](INSTALL.md#data-and-permissions)
 

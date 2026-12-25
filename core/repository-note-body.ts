@@ -839,7 +839,13 @@ export function proofreadPreview(
   const auto = paragraphs.slice(0, matched);
   if (!auto.some(item => item !== old && !image.test(item.trim()))) return null;
   const next = auto.map(item => (old && item === old ? normalizePreviewText(initialPreview(newSummary, "")) : item));
-  for (const edit of edits) {
+  const unmarked = (text: string): string => text.replace(/\*\*|==/g, "");
+  for (const passage of edits) {
+    // A preview has the words of a passage without its bold.
+    const edit =
+      !next.some(item => item.includes(passage.old)) && next.some(item => item.includes(unmarked(passage.old)))
+        ? { old: unmarked(passage.old), new: unmarked(passage.new) }
+        : passage;
     // Plain words only: no link, picture, tag, code or new line goes in or out, and none that is there is touched.
     if (!edit.old || MARKUP.test(edit.old) || MARKUP.test(edit.new)) continue;
     // The paragraph that is the summary already is the new one.

@@ -19,6 +19,9 @@ import {
   type CrossProofRequest
 } from "../../core/steps/research-proof/cross";
 import { runRefit, type RefitEdit, type RefitRequest } from "../../core/steps/branch-refit/step";
+import { previewNumberEdits } from "../../core/old-numbers";
+import { proofreadPreview } from "../../core/repository-note-body";
+import { oldPreview } from "../../core/steps/tree-proof/guards";
 import { runTreeProof, type TreeProofReply, type TreeProofRequest } from "../../core/steps/tree-proof/step";
 import { fetchProofSources, fetchQuotePages, readPage } from "../../core/steps/research-proof/sources";
 import {
@@ -198,6 +201,8 @@ export class ResearchProof {
     read: { summary: string; detail: string };
     next: { summary: string; detail: string };
     edits?: ReadonlyArray<{ old: string; new: string }>;
+    /** A preview that would still show an old number beside the new ones stays as it is. */
+    wholePreview?: boolean;
     map: MapDocument | undefined;
     origin: unknown;
     signal: AbortSignal;
@@ -215,6 +220,17 @@ export class ResearchProof {
     if (saved.aiLocked === true) return "locked";
     if (saved.summary !== read.summary || saved.detail !== read.detail) return "edited";
     if (wakesMedia(next, saved)) return "failed";
+    let previewEdits = (input.edits ?? []).map(edit => ({ old: edit.old, new: neutralizeText(edit.new) }));
+    const followed = (edits: typeof previewEdits): ReturnType<typeof proofreadPreview> =>
+      proofreadPreview(saved.previewSection ?? "", saved.previewAutoHash ?? "", saved.summary, next.summary, edits);
+    let preview = followed(previewEdits);
+    const isHalf = (): boolean => !!input.wholePreview && !!preview && oldPreview(saved, next, preview.preview);
+    if (preview && isHalf()) {
+      // Its own words for the same numbers: they follow where it is certain.
+      previewEdits = [...previewEdits, ...previewNumberEdits(preview.preview, previewEdits, next)];
+      preview = followed(previewEdits);
+    }
+    const half = isHalf();
     const { answer } = await this.host.writer().write(
       followUpWrite({
         path,
@@ -223,7 +239,7 @@ export class ResearchProof {
           // A longer preview of the card is left alone when its summary did not change.
           ...(next.summary === saved.summary ? {} : { summary: neutralizeText(next.summary) }),
           detail: neutralizeText(next.detail),
-          previewEdits: (input.edits ?? []).map(edit => ({ old: edit.old, new: neutralizeText(edit.new) }))
+          ...(half ? { previewSection: saved.previewSection } : { previewEdits })
         },
         options: { map: input.map, origin: input.origin },
         signal,

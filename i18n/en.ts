@@ -5077,6 +5077,7 @@ export const en = {
   "ui.number_fix_done_kept_0": "put back: {0}",
   "ui.number_fix_done_left_0": "to change by hand: {0}",
   "ui.number_fix_done_title": "What was changed",
+  "ui.number_fix_done_look_0": "to double-check: {0}",
   "ui.number_fix_undo": "Numbers that changed",
   "ui.number_fix_title": "Numbers that changed",
   "ui.number_fix_gone": "no longer there",
@@ -5095,6 +5096,22 @@ export const en = {
     "The text is changed, but the note's Preview still shows the old number. Open the card to change it",
   "ui.number_fix_left_chart":
     "The text is changed, but a chart may still show the old number. Open the card to check it",
+  "ui.number_fix_left_no_answer": "AI gave no answer for this card. Open the card to change it",
+  "ui.number_fix_left_long": "The card is too long for AI to read. Open the card to change it",
+  "ui.number_fix_left_busy": "AI was working on this card, so it was left. Open the card to change it",
+  "ui.number_fix_left_edited": "You changed the card meanwhile, so AI left it. Open the card to change it",
+  "ui.number_fix_left_back":
+    "The card it rests on did not take its change, so this one went back too. Open the card to change it",
+  "ui.number_fix_left_half":
+    "It may show old and new numbers together, and VAM could not put it back. Open the card to check it",
+  "ui.number_fix_left_missed":
+    "AI left an old number in it, so the card was not changed at all: old and new are never mixed. Open the card to change it",
+  "ui.number_fix_left_unsure":
+    "Changed. These sentences still show a number that changed elsewhere in the card. Open the card if it is the same thing",
+  "ui.number_fix_left_more":
+    "Changed. AI then wanted one more change, which did not pass the check, so it was left out. Open the card to look at it",
+  "ui.number_fix_left_unread":
+    "Changed, but AI could not compare it with the cards below it again. Open the card to look at it",
   "ui.number_fix_chart": "Follows the changed numbers",
   "ui.refit_action": "AI: rewrite this branch to fit the card above",
   "ui.refit_action_moved": "AI: rewrite this branch for its new place",

@@ -174,6 +174,48 @@ test('it is still told after Obsidian was closed, and Stop leaves the rest to do
   assert.match(toolbar, /Research all/);
 });
 
+test('Stop halfway: a card that was written and may still show an old number is told beside the rest, and after the rest is done', async () => {
+  const h = await cafe();
+  await h.change(h.beans, `With an income of 312,000 ${h.link}, beans are 26,000.\n312,000 is a good month.`);
+  await h.change(h.income, NEW);
+  const beans = [edit(h.beans, `With an income of 312,000 ${h.link}`, `With an income of 288,000 ${h.link}`)];
+  let stopped = false;
+  h.reply = async request => {
+    const head = request.cards[0].id;
+    if (head === h.beans.id && /312,000 \(see/.test(await h.detail(h.beans))) return { edits: beans, missing: [], lookup: [] };
+    if (head !== h.even.id) return { edits: [], missing: [], lookup: [] };
+    if (stopped) return follows(h)(request);
+    for (let i = 0; i < 200 && !/288,000/.test(await h.detail(h.beans)); i++) await new Promise(resolve => setTimeout(resolve, 2));
+    stopped = true;
+    all(h.bar(), 'vam-number-fix-stop')[0].click();
+    return { edits: [], missing: [], lookup: [] };
+  };
+  await h.press('vam-number-fix-new');
+  assert.match(words(h.bar()), /cards that still have the old: 1.*to double-check: 1/);
+  const { numberFix } = h.view.researchBar;
+  assert.equal(numberFix.stillThere(numberFix.done.left).length, 1);
+  h.view.notes.set(h.beans.id, { ...h.view.notes.get(h.beans.id), detail: 'All new.' });
+  assert.equal(numberFix.stillThere(numberFix.done.left).length, 0, 'the user has changed that sentence since');
+  await h.sync();
+  await h.press('vam-number-fix-new');
+  assert.match(words(h.bar()), /✓ Cards changed: 1 to double-check: 1/);
+});
+
+test('the card the user changed is not told as one to change: its summary may have numbers its text does not', async () => {
+  const h = await cafe();
+  const text = 'There are 104 guests a day.';
+  await h.repo.updateNote(h.income.path, { summary: 'About 312,000 a month.', detail: text, aiDetail: 'rewrite', aiSummary: 'rewrite' });
+  await h.sync();
+  h.bar();
+  await h.repo.updateNote(h.income.path, { summary: 'About 288,000 a month, 25 seats.' });
+  await h.sync();
+  assert.match(words(h.bar()), /cards that still have the old: 2/);
+  h.reply = follows(h);
+  await h.press('vam-number-fix-new');
+  assert.match(await h.detail(h.even), /288,000/);
+  assert.equal(h.view.researchBar.numberFix.done.left.length, 0, JSON.stringify(h.view.researchBar.numberFix.done.left));
+});
+
 test('the window tells a sentence that was changed twice once, with the names of the cards instead of links', () => {
   const { NumberDoneModal } = load('experiences/visual-map/number-fix-modals.ts', { obsidian: { ...obsidian, Modal: dom.makeModal() } });
   const edits = [{ before: 'A (see [[Income]]) is 1.', after: 'A (see [[Income]]) is 2.', why: 'first' }, { before: 'A (see [[Income]]) is 2.', after: 'A (see [[Income]]) is 3.', why: 'second' }];
@@ -214,6 +256,75 @@ test('a card whose text is in line but whose Preview still shows the old number 
   h.reply = follows(h);
   await h.press('vam-number-fix-new');
   assert.match(await h.detail(h.beans), /288,000/);
-  assert.match(words(h.bar()), /✓ Cards changed: 2 to change by hand: 1/);
+  assert.match(words(h.bar()), /✓ Cards changed: 1 to change by hand: 1/);
   assert.equal(JSON.stringify(h.view.researchBar.numberFix.done.left), JSON.stringify([{ id: h.beans.id, why: 'ui.number_fix_left_preview' }]));
+});
+
+test('a card is told as done or as left, never both; each one left has its reason, and it keeps its whole old text', async () => {
+  const h = await cafe();
+  await h.repo.updateNote(h.even.path, { detail: `An income of 312,000 ${h.link} is 70 cups.\nWith 312,000 ${h.link} the rent is paid.` });
+  await h.sync();
+  const was = await h.detail(h.even);
+  await h.change(h.income, NEW);
+  const good = follows(h);
+  // The first sentence is right, the second has a number nobody has.
+  h.reply = request => request.cards[0].id === h.even.id
+    ? { edits: [edit(h.even, `An income of 312,000 ${h.link} is 70 cups.`, `An income of 288,000 ${h.link} is 70 cups.`), edit(h.even, `With 312,000 ${h.link} the rent`, `With 299,000 ${h.link} the rent`)], missing: [], lookup: [] }
+    : good(request);
+  await h.press('vam-number-fix-new');
+  assert.equal(await h.detail(h.even), was);
+  assert.match(words(h.bar()), /✓ Cards changed: 1 to change by hand: 1/);
+  assert.equal(JSON.stringify(h.view.researchBar.numberFix.done.left), JSON.stringify([{ id: h.even.id, why: 'ui.number_fix_left_refused' }]));
+});
+
+test('no answer for one card: it says so, and the other one is still done', async () => {
+  const h = await cafe();
+  await h.change(h.income, NEW);
+  const good = follows(h);
+  h.reply = request => { if (request.cards[0].id === h.even.id) throw new Error('no AI'); return good(request); };
+  await h.press('vam-number-fix-new');
+  assert.match(words(h.bar()), /✓ Cards changed: 1 to change by hand: 1/);
+  assert.equal(JSON.stringify(h.view.researchBar.numberFix.done.left), JSON.stringify([{ id: h.even.id, why: 'ui.number_fix_left_no_answer' }]));
+});
+
+test('a card the run wrote and then put back is as it was, also in its undo', async () => {
+  const h = await cafe();
+  const beansLink = `(see [[${h.beans.path.split('/').pop().replace(/\.md$/, '')}]])`;
+  await h.change(h.even, `An income of 312,000 ${h.link} pays beans of 26,000 ${beansLink}.`);
+  const was = await h.detail(h.even), beans = await h.detail(h.beans);
+  await h.change(h.income, NEW);
+  const good = follows(h);
+  // Beans change once more after Break-even has quoted them, and it does not follow.
+  h.reply = request => {
+    const [head] = request.cards;
+    if (head.id === h.costs.id) return { edits: head && /24,000/.test(request.cards.find(card => card.id === h.beans.id)?.detail ?? '') ? [edit(h.beans, 'beans are 24,000.', 'beans and rent are 71,000.', ['24,000+47,000=71,000'])] : [], missing: [], lookup: [] };
+    if (head.id === h.even.id) return { edits: head.detail === was ? [edit(h.even, was, was.replace('312,000', '288,000').replace('26,000', '24,000'))] : [], missing: [], lookup: [] };
+    return good(request);
+  };
+  await h.press('vam-number-fix-new');
+  assert.match(await h.detail(h.beans), /71,000/);
+  assert.equal(await h.detail(h.even), was);
+  assert.match(words(h.bar()), /✓ Cards changed: 1 to change by hand: 1/);
+  await h.view.history.past.at(-1).undo();
+  assert.equal(await h.detail(h.even), was);
+  assert.equal(await h.detail(h.beans), beans);
+});
+
+test('each reason a card was left has its own words, and a card that was only read is not called left', async () => {
+  const h = await cafe();
+  await h.change(h.income, NEW);
+  const fix = h.view.researchBar.numberFix;
+  const why = (reason, part = 'notChanged') => {
+    const result = { changed: [], notChanged: [], notProofread: [], outdated: [], unsure: [], [part]: [{ card: h.rent.id, reason }] };
+    return fix.leftOf(result, []).find(item => item.id === h.rent.id)?.why;
+  };
+  assert.deepEqual(['edited', 'back', 'half', 'old', 'calc', 'unsure'].map(reason => why(reason)), ['edited', 'back', 'half', 'missed', 'refused', 'unsure'].map(name => `ui.number_fix_left_${name}`));
+  assert.deepEqual(['busy', 'too long', 'failed'].map(reason => why(reason, 'notProofread')), ['busy', 'long', 'no_answer'].map(name => `ui.number_fix_left_${name}`));
+  assert.deepEqual([why('cited'), why('readonly')], [undefined, undefined]);
+  const more = { changed: [{ card: h.rent.id, edits: [] }], notChanged: [{ card: h.rent.id, reason: 'calc' }], notProofread: [], outdated: [], unsure: [] };
+  const whyDone = result => fix.leftOf(result, []).find(item => item.id === h.rent.id)?.why;
+  assert.equal(whyDone(more), 'ui.number_fix_left_more', 'the card is right already');
+  const both = fix.leftOf({ ...more, notChanged: ['chart', 'preview'].map(reason => ({ card: h.rent.id, reason })) }, []).find(item => item.id === h.rent.id);
+  assert.deepEqual([both.why, [...both.also]], ['ui.number_fix_left_preview', ['ui.number_fix_left_chart']], 'both are told');
+  assert.equal(whyDone({ ...more, notChanged: [], notProofread: [{ card: h.rent.id, reason: 'failed' }] }), 'ui.number_fix_left_unread');
 });

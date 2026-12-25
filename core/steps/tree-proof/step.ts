@@ -258,6 +258,49 @@ function columnNumbers(before: string, edit: Pick<TreeEdit, "old" | "new">, know
   });
 }
 
+/** Something is needed, so a part of one is a whole one more: enough to break even, at least so many. */
+const NEEDED =
+  /至少|最少|打平|[損损]益[兩两]平|需要|[還还]要|要[賣卖]|才[夠够能]|\bat least\b|\bbreak(?:ing)?[- ]?even\b|\bneed(?:s|ed)?\b/i;
+/** What there is, not what is needed. */
+const ACTUAL =
+  /平均|只[賣卖有剩]|最多|目前|[現现]在|[現现]有|[實实]際|[實实]际|\b(?:average|currently|actual(?:ly)?|now)\b/i;
+/** What is counted in whole ones. */
+const COUNTED =
+  /(?:[杯桌份件碗]|人(?![事力])|位(?!置)|[個个](?!月|百分)|(?:cups?|guests?|people|customers?|orders?|tables?|units?|pieces?)\b)/i;
+
+/** The whole numbers of the new text that count things of which so many are needed; in a table the column's header may name them. */
+function neededCounts(before: string, line: string, edit: Pick<TreeEdit, "old" | "new">, title: string): number[] {
+  const numbers = (text: string): number[] => amountsIn(text).map(Number).filter(Number.isInteger);
+  const pattern = new RegExp(String.raw`\d[\d,.]*(?:\s*[-–—~～至到]\s*\d[\d,.]*)?[\s*]*${COUNTED.source}`, "gi");
+  /** The sentences of the line that the edit writes anew, each with the counts it says are needed. */
+  const [sentencesWere, sentencesAre] = [line, line.replace(edit.old, () => edit.new)].map(text =>
+    text.split(/(?<=[。！？!?；;])|\n/)
+  );
+  /** The title asks how many, not how much money. */
+  const asksCount = NEEDED.test(title) && COUNTED.test(title);
+  const needed = (sentence: string): boolean => (NEEDED.test(sentence) || asksCount) && !ACTUAL.test(sentence);
+  const counted = sentencesAre
+    .filter(sentence => !sentencesWere.includes(sentence) && !sentence.trim().startsWith("|") && needed(sentence))
+    .flatMap(sentence => [...sentence.matchAll(pattern)].flatMap(match => numbers(match[0])));
+  let header = "";
+  if (line.trim().startsWith("|")) {
+    const lines = before.split("\n").slice(0, -1);
+    let first = lines.length;
+    while (first && lines[first - 1].trim().startsWith("|")) first--;
+    header = lines[first] ?? "";
+    const [names, was, is] = [header, line, line.replace(edit.old, () => edit.new)].map(cellsOf);
+    if (names.length === is.length && was.length === is.length)
+      is.forEach((cell, at) => {
+        if (!needed(`${names.join(" ")} ${is.filter(text => !/\d/.test(text)).join(" ")}`) || ACTUAL.test(names[at]))
+          return;
+        counted.push(...[...cell.matchAll(pattern)].flatMap(match => numbers(match[0])));
+        if (COUNTED.test(names[at]) && /^[\s*]*\d[\d,]*(?:\s*[-–—~～]\s*\d[\d,]*)?[\s*]*$/.test(cell))
+          counted.push(...numbers(cell));
+      });
+  }
+  return counted;
+}
+
 /** `new` is `old` as it is and then sentences of their own, where the note has no more of the old sentence (`after`: the text after `old`). */
 function addsSentences(before: string, edit: Pick<TreeEdit, "old" | "new">, after: string): boolean {
   if (!edit.new.startsWith(edit.old) || !WHOLE.test(edit.old)) return false;
@@ -308,6 +351,8 @@ export function applyTreeEdit(
     figures?: readonly CrossFigure[];
     /** The calculations of every edit of this card: the number a checked one rests on may also stand in a sentence without one. */
     calcs?: ReadonlyArray<readonly string[]>;
+    /** The card's title: "how many cups to break even" says that a part of one is not enough. */
+    title?: string;
   }
 ): TreeEditResult {
   if (card.locked || card.readonly) return { reason: "locked" };
@@ -325,15 +370,16 @@ export function applyTreeEdit(
     ...familyAmounts,
     ...figures.flatMap(figure => amountsIn(`${figure.value} ${figure.note}`))
   ].map(Number);
-  const checked = [edit.calc, ...(context.calcs ?? [])].filter(calc => verifyCalcs(calc, held));
   const shown = [card.summary, card.detail].map(proofBody).find(part => part.includes(edit.old)) ?? "";
   const at = shown.indexOf(edit.old);
   const after = shown.slice(at + edit.old.length);
+  const line = `${shown.slice(0, Math.max(at, 0)).split("\n").pop()}${edit.old}${after.split("\n")[0]}`;
+  const counts = neededCounts(shown.slice(0, Math.max(at, 0)), line, edit, context.title ?? "");
+  const checked = [edit.calc, ...(context.calcs ?? [])].filter(calc => verifyCalcs(calc, held, counts));
   // A total that is the sum of its rows needs no calculation of the reply.
   const totals = totalNumbers(shown.slice(0, Math.max(at, 0)), edit, after);
-  const verified = totals.length ? totals : verifyCalcs(edit.calc, held);
+  const verified = totals.length ? totals : verifyCalcs(edit.calc, held, counts);
   if (!verified) return { reason: "calc" };
-  const line = `${shown.slice(0, Math.max(at, 0)).split("\n").pop()}${edit.old}${after.split("\n")[0]}`;
   const own = addsSentences(shown.slice(0, Math.max(at, 0)), edit, after);
   const outside = (text: string): string => withCardNotes(text, card.cardNotes ?? {}, () => "");
   // A source in a sentence the edit leaves alone is not the source of the one it changes.
@@ -366,6 +412,7 @@ export function applyTreeEdit(
         .map(Number)
         .filter(value => held.includes(value))
     ],
+    worked: verified,
     append: true,
     own,
     // A line with a source in it may not take in more than that source says.

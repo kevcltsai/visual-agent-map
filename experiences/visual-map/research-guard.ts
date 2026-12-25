@@ -110,6 +110,7 @@ export type FollowUpPatch = Pick<
   | "summaryTextHash"
   | "autoPreview"
   | "previewEdits"
+  | "previewSection"
   | "detail"
   | "researchOutline"
   | "aiDetail"

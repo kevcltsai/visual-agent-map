@@ -98,6 +98,9 @@ export interface CitedCard extends NoteText {
 const shape = (text: string): string => text.replace(/\d[\d,]*(?:\.\d+)?/g, "#");
 /** A number below 100 without decimals (60 guests, 30%) stands in many cards by chance. */
 const telling = (value: number): boolean => Math.abs(value) >= 100 || !Number.isInteger(value);
+/** "this page's own estimate": the number is the card's, whatever cards the sentence links to. "The rent this page uses" is quoted. */
+const OWN_NUMBER =
+  /(?:本[頁页卡文]|[這这](?:一)?[頁页]|[這这][張张]卡|\bthis (?:page|card|note)(?:'s)?)[^。；;，,|[\]\d]{0,6}(?:[試试推估][算計计]|estimates?|calculat\w+|work(?:s|ed) out)[^。；;，,|[\]\d]{0,6}\d[\d,.]*(?:\s*[-–—~～至到]\s*\d[\d,.]*)?\s*(?:[百千]?[萬万億亿]|千)?/gi;
 const proof = (note: NoteText): string => `${proofBody(note.summary)}\n${proofBody(note.detail)}`;
 /** "see [[a card]]": the number is that card's. ("worked out from [[a card]]" is the card's own.) */
 const QUOTE = /(?:見|见|\bsee)\s*\[\[/i;
@@ -129,7 +132,8 @@ export function leavesCited(
 ): boolean {
   const before = amounts(edit.old);
   const after = amounts(edit.new);
-  const gone = without(before, after).filter(telling);
+  const own = (edit.old.match(OWN_NUMBER) ?? []).flatMap(amounts);
+  const gone = without(before, after).filter(value => telling(value) && !own.includes(value));
   const came = without(after, before);
   if (!gone.length || !came.length) return false;
   const known = trusted.flatMap(note =>
@@ -156,23 +160,31 @@ export function leavesCited(
 
 /**
  * The edit takes out a number that card X has now as its own, and what it puts in (or works it out from) stands in the family only in
- * sentences that link to X, while X no longer has it: an old quote of X, wherever the edited card names X.
+ * sentences that link to X, while X no longer has it: an old quote of X, wherever the edited card names X. What a calculation of the reply
+ * (`calcs`, of the whole card) gives is no quote: the numbers it starts from are looked at instead. A number it only starts from and that
+ * the edited card (`mine`) had already in a sentence that does not link to X is the card's own.
  */
 export function takesOldQuote(
   edit: Change & { calc: readonly string[] },
   family: readonly NoteText[],
-  cardsIn: (sentence: string) => readonly CitedCard[]
+  cardsIn: (sentence: string) => readonly CitedCard[],
+  calcs: ReadonlyArray<readonly string[]> = [edit.calc],
+  mine: NoteText = { summary: "", detail: "" }
 ): boolean {
   const gone = without(amounts(edit.old), amounts(edit.new)).filter(telling);
   const came = without(amounts(edit.new), amounts(edit.old));
   if (!gone.length || !came.some(telling)) return false;
   const parts = family.flatMap(amountSentences);
-  return [...came, ...amounts(edit.calc.join("\n"))].filter(telling).some(value => {
+  const results = calcs.flat().flatMap(calc => amounts(calc.slice(calc.lastIndexOf("=") + 1)));
+  const from = without([...came, ...amounts(edit.calc.join("\n"))].filter(telling), results);
+  return from.some(value => {
     const where = parts.filter(part => holds(part.has, value) || part.has.includes(value));
     if (!where.length || !where.every(part => part.text.includes("[["))) return false;
+    const has = came.includes(value) ? [] : amountSentences(mine).filter(part => part.has.includes(value));
     return [...new Set(where.flatMap(part => cardsIn(part.text)))].some(card => {
       const all = [...shownAmounts(card), ...card.next.flatMap(amounts)];
       const own = ownAmounts(card);
+      if (has.some(part => !cardsIn(part.text).includes(card))) return false;
       return (
         !holds(all, value) && gone.some(old => holds(own, old)) && came.some(next => telling(next) && !holds(all, next))
       );

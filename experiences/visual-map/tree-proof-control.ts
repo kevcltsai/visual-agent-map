@@ -36,7 +36,7 @@ import {
 import { ProofKeptMarks } from "./proof-kept-marks";
 import type VisualAgentMapPlugin from "../../main";
 import type { NoteText } from "../../core/steps/research-proof/step";
-import { oldQuotes } from "../../core/old-numbers";
+import { oldQuotes, saidBefore } from "../../core/old-numbers";
 import { backgroundResultNotice } from "../../ui/background-run";
 
 /** What 全部校對 needs from the map view. */
@@ -73,6 +73,8 @@ export interface TreeProofControlHost {
 export interface NumberFixRun {
   /** The changed cards whose new numbers count, each with all it was before. */
   sources: ReadonlyMap<string, readonly NoteText[]>;
+  /** Those of them that an AI run changed. */
+  byAi: ReadonlySet<string>;
   /** The changed cards that go back to what they were. */
   restore: ReadonlyMap<string, Note>;
   /** Called while the map still shows. `step`: the one undo of all of it; null when nothing was written. */
@@ -538,6 +540,10 @@ export class TreeProofControl {
     };
     /** The changed cards by id, as they were when the cards that quote them were written: what those are read against. */
     const quoted = new Map<string, readonly NoteText[]>(fix?.sources);
+    /** The cards the run wrote, as they were before its first write. */
+    const firstOf = new Map<string, Note>();
+    /** Each text as its card: the numbers of a text are read once, however often it is asked who is behind. */
+    const asCards = new WeakMap<NoteText, ProofCard>();
     const notRestored: string[] = [];
     for (const [id, was] of fix?.restore ?? []) {
       const node = nodeOf(id);
@@ -604,11 +610,30 @@ export class TreeProofControl {
             map,
             origin: this.host.owner(),
             signal: stop,
+            ...(fix ? { wholePreview: true } : {}),
             onWritten: ({ before, after }) => {
+              if (!firstOf.has(id)) firstOf.set(id, before);
               record(id, node.path, before, after);
               if (live()) this.session.notes.set(id, after);
             }
           });
+        },
+        restore: async id => {
+          const node = nodeOf(id);
+          const before = firstOf.get(id);
+          const list = touched.get(id) ?? [];
+          // Text the user changed in between is not undone.
+          if (!node || !before || list.length !== 1) return false;
+          try {
+            await noteUndoStep({ repo, path: node.path, before, after: list[0].after, label: "" }).undo();
+            const now = await repo.readNote(node.path, map);
+            if (sameForUndo(list[0].before, now)) touched.delete(id);
+            else list[0].after = now;
+            if (live()) this.session.notes.set(id, now);
+            return true;
+          } catch {
+            return false;
+          }
         },
         ask: (asked, stop) => runs.proof.treeProof({ ...request, ...asked }, stop),
         lookUp: (about, stop) => runs.lookUpTree({ about, title: map.title, ...request }, stop),
@@ -649,13 +674,23 @@ export class TreeProofControl {
           ? {
               numbers: {
                 sources: new Set(quoted.keys()),
-                quoting: (now, written) => {
-                  const heads = new Map<string, Set<string>>();
-                  const texts = cards.map(card => ({ ...card, ...now.get(card.id) }));
-                  const before = new Map([...[...written].map(([id, was]) => [id, [was]] as const), ...quoted]);
-                  for (const { card, source } of oldQuotes(texts, before))
-                    heads.set(card, (heads.get(card) ?? new Set()).add(source));
-                  return [...heads].map(([head, sources]) => ({ head, sources: [...sources] }));
+                byAi: fix.byAi,
+                quoting: (now, written, only) => {
+                  const heads = new Map<string, { sources: Set<string>; amounts: Set<number> }>();
+                  const texts = cards.map(card => {
+                    const text = now.get(card.id) ?? card;
+                    let is = asCards.get(text);
+                    if (!is) asCards.set(text, (is = { ...card, summary: text.summary, detail: text.detail }));
+                    return is;
+                  });
+                  const before = saidBefore(quoted, written);
+                  for (const { card, source, amounts } of oldQuotes(texts, before, only)) {
+                    const of = heads.get(card) ?? { sources: new Set(), amounts: new Set() };
+                    heads.set(card, of);
+                    of.sources.add(source);
+                    amounts.forEach(value => of.amounts.add(value));
+                  }
+                  return [...heads].map(([head, of]) => ({ head, sources: [...of.sources], amounts: [...of.amounts] }));
                 }
               }
             }

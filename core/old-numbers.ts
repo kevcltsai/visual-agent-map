@@ -30,16 +30,50 @@ const SENTENCES = /(?<=[。！？!?])|\n/;
 export const goneNumbers = (before: NoteText, now: NoteText): number[] =>
   [...ownAmounts(before)].filter(value => telling(value) && !ownAmounts(now).has(value));
 
-/** `before`: the texts each changed card had when the cards that quote it were written. */
-export function oldQuotes(cards: readonly NumberCard[], before: ReadonlyMap<string, readonly NoteText[]>): OldQuote[] {
+/** The parts of a sentence between its links, each with the links right after it (those before it, when none follow). */
+function linkedPlaces(sentence: string): Array<{ text: string; links: string }> {
+  const parts = sentence.split(/((?:\[\[[^\]\n]*\]\][\s、,，和及與与]*)+)/);
+  return parts.flatMap((text, at) => (at % 2 ? [] : [{ text, links: parts[at + 1] ?? parts[at - 1] ?? "" }]));
+}
+
+/** What each card may still be quoted with: the changed ones, and those a run wrote; of a card that is both, all of it. */
+export function saidBefore(
+  changed: ReadonlyMap<string, readonly NoteText[]>,
+  written: ReadonlyMap<string, readonly NoteText[]>
+): Map<string, readonly NoteText[]> {
+  const before = new Map(changed);
+  for (const [id, was] of written) before.set(id, [...(before.get(id) ?? []), ...was]);
+  return before;
+}
+
+/** `before`: the texts each changed card had when the cards that quote it were written. `only`: the one card to look in. */
+export function oldQuotes(
+  cards: readonly NumberCard[],
+  before: ReadonlyMap<string, readonly NoteText[]>,
+  only?: string
+): OldQuote[] {
   const sources = cards.flatMap(card => {
     const gone = (before.get(card.id) ?? []).flatMap(was => goneNumbers(was, card));
     return gone.length ? [{ card, gone: new Set(gone) }] : [];
   });
   if (!sources.length) return [];
   const { citedIn, notesOf } = cardCiter(cards);
+  const byId = new Map(cards.map(card => [card.id, card]));
+  /** The card has the number in a sentence that does not take it from `source`. */
+  const hasOwn = (id: string, value: number, source: string): boolean => {
+    const card = byId.get(id);
+    if (!card || !ownAmounts(card).has(value)) return false;
+    const notes = notesOf(card);
+    return body(card)
+      .split(SENTENCES)
+      .some(
+        sentence =>
+          amountsOf(sentence).includes(value) &&
+          !citedIn(withCardNotes(sentence, notes, name => `[[${name}]]`)).includes(source)
+      );
+  };
   return cards.flatMap(card => {
-    if (!card.researched) return [];
+    if (!card.researched || (only !== undefined && card.id !== only)) return [];
     const text = `${card.summary}\n${card.detail}`;
     // Reading the sentences of every card takes long on a big map; a card that never names a source needs none of it.
     const named = sources.filter(
@@ -54,15 +88,27 @@ export function oldQuotes(cards: readonly NumberCard[], before: ReadonlyMap<stri
         const has = amountsOf(sentence);
         const old = named.filter(({ gone }) => has.some(value => gone.has(value)));
         if (!old.length) return [];
-        const cited = new Set(citedIn(withCardNotes(sentence, notes, name => `[[${name}]]`)));
+        const linked = withCardNotes(sentence, notes, name => `[[${name}]]`);
+        const cited = new Set(citedIn(linked));
+        /** Every time the number stands here it is that of another card, by the link next to it, and that card has it now as its own. */
+        const others = (source: string, value: number): boolean => {
+          const places = linkedPlaces(linked).filter(place => amountsIn(place.text).map(Number).includes(value));
+          return (
+            places.length > 0 &&
+            places.every(place =>
+              citedIn(place.links).some(id => id !== source && id !== card.id && hasOwn(id, value, source))
+            )
+          );
+        };
         return old
           .filter(({ card: source }) => cited.has(source.id))
           .map(({ card: source, gone }) => ({
             card: card.id,
             source: source.id,
             sentence: sentence.trim(),
-            amounts: has.filter(value => gone.has(value))
-          }));
+            amounts: has.filter(value => gone.has(value) && !others(source.id, value))
+          }))
+          .filter(quote => quote.amounts.length);
       });
   });
 }
@@ -109,6 +155,112 @@ const written = oncePerNote((note): Written[] =>
       });
     })
 );
+/** One number of a text; `off`: how far a rounded one ("0.24萬" for 2,380) may be from what it stands for. */
+interface Single {
+  value: number;
+  unit: string;
+  off: number;
+}
+/** What it counts, without 萬 and 億; "4.8萬" alone is money. */
+const counts = ({ unit }: Written): string =>
+  unit.replace(/[百千萬万億亿]/g, "") || (/[萬万億亿]/.test(unit) ? "元" : "");
+const singles = (item: Written): Single[] => {
+  const last = /(\d[\d,]*(?:\.(\d+))?)\s*[百千]?[萬万億亿]\D*$/.exec(item.text);
+  const shown = last ? Number(last[1].replace(/,/g, "")) : 0;
+  // In one card a small number says enough when it counts the same thing: 23 cups in the text and in the summary.
+  return item.amounts
+    .filter(value => telling(value) || counts(item))
+    .map(value => {
+      const off =
+        last && shown ? (0.5 * 10 ** -(last[2] ?? "").length * item.amounts[item.amounts.length - 1]) / shown : 0;
+      // One that may be off by more says too little.
+      return { value, unit: counts(item), off: off <= value * 0.05 ? off : 0 };
+    });
+};
+const alikeUnits = (a: Single, b: Single): boolean =>
+  a.unit === b.unit || (telling(a.value) && telling(b.value) && (!a.unit || !b.unit));
+const sameNumber = (a: Single, b: Single, off = 0): boolean =>
+  alikeUnits(a, b) && Math.abs(a.value - b.value) <= off + 1e-9 * Math.abs(a.value);
+
+/**
+ * The sentences a changed card left alone that show a number it took out of another one. Two numbers that are the same are not always the
+ * same thing (the rent, and what a second shop would cost), so this only tells where to look; it never decides about the card. Another
+ * way to write it ("0.24萬" for 2,380) counts only in the summary, which says what the text says. `held`: the sentence quotes a card that
+ * has this number now. `quoted`: the old numbers of other cards it had, which may also stand in a new sentence ("less than the 354,000 of before").
+ */
+export function maybeOld(
+  was: NoteText,
+  now: NoteText,
+  held: (sentence: string, amounts: number[]) => boolean,
+  quoted: ReadonlySet<number> = new Set()
+): { summary: string[]; detail: string[] } {
+  const sentences = (text: string): string[] => proofBody(text).split(SENTENCES).filter(Boolean);
+  const numbers = (list: string[]): Single[] =>
+    list.flatMap(sentence => written({ summary: "", detail: sentence }).flatMap(singles));
+  const all = (note: NoteText): string[] => [...sentences(note.summary), ...sentences(note.detail)];
+  const [before, after] = [was, now].map(all);
+  const [had, has] = [new Set(before), new Set(after)];
+  const fresh = numbers(after.filter(sentence => !had.has(sentence)));
+  const old = numbers(before.filter(sentence => !has.has(sentence)));
+  const gone = old.filter(item => !fresh.some(other => sameNumber(item, other)));
+  // Taken out with nothing in its place: a shorter text, no other number.
+  const came = fresh.filter(item => !old.some(other => sameNumber(item, other)));
+  const replaced = [
+    ...gone.filter(item => came.some(other => alikeUnits(item, other))),
+    ...old.filter(item => quoted.has(item.value))
+  ];
+  const left = (text: string, rounded: boolean): string[] =>
+    sentences(text).filter(
+      sentence =>
+        had.has(sentence) &&
+        numbers([sentence]).some(
+          item =>
+            replaced.some(other => sameNumber(other, item, rounded ? item.off : 0)) && !held(sentence, [item.value])
+        )
+    );
+  return { summary: left(now.summary, true), detail: left(now.detail, false) };
+}
+
+const unmarked = (text: string): string => text.replace(/\*\*|==/g, "");
+/**
+ * What a preview in its own words needs to follow the changed numbers: each of its lines that has one, and the line with the new one.
+ * Only a number that one edit replaced at its place, the words around it staying the same, that always became the same new one, and that
+ * the text has nowhere any more. With one it can not be sure of there is nothing: a preview follows as a whole or stays as it was.
+ */
+export function previewNumberEdits(
+  preview: string,
+  edits: ReadonlyArray<{ old: string; new: string }>,
+  now: NoteText
+): Array<{ old: string; new: string }> {
+  const tokens = (text: string): Written[] => written({ summary: "", detail: unmarked(text) });
+  const key = (item: Written): string => `${item.amounts.join()} ${counts(item)}`;
+  const stands = new Set(tokens(`${now.summary}\n${now.detail}`).map(key));
+  const pairs = new Map<string, string | null>();
+  let certain = true;
+  for (const edit of edits) {
+    const [was, is] = [edit.old, edit.new].map(tokens);
+    const [words, wordsNow] = [edit.old, edit.new].map(text => unmarked(text).replace(WRITTEN, "#").replace(/\s/g, ""));
+    const fits = words === wordsNow && was.length === is.length;
+    was.forEach((item, at) => {
+      // In a sentence written anew, a number it still has did not change.
+      if (!fits && is.some(other => key(other) === key(item))) return;
+      const next = !fits || (is[at].text !== item.text && stands.has(key(item))) ? null : is[at].text;
+      const known = pairs.get(key(item));
+      pairs.set(key(item), known !== undefined && known !== next ? null : next);
+    });
+  }
+  const lines = preview.split("\n").flatMap(line => {
+    const next = line.replace(WRITTEN, match => {
+      const [item] = tokens(match);
+      const to = item && (counts(item) || item.amounts.some(telling)) ? pairs.get(key(item)) : undefined;
+      if (to === null) certain = false;
+      return to ? match.replace(match.trim(), () => to) : match;
+    });
+    return next === line ? [] : [{ old: line, new: next }];
+  });
+  return certain ? lines : [];
+}
+
 const alike = (a: Written, b: Written): number => {
   const same = [...a.words].filter(word => b.words.has(word)).length;
   return same / Math.max(1, Math.min(a.words.size, b.words.size));

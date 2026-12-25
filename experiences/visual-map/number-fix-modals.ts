@@ -8,7 +8,7 @@ export interface NumberFixDone {
   changed: TreeProofResult["changed"];
   /** The cards that went back to what they were. */
   kept: string[];
-  left: Array<{ id: string; why: TranslationKey }>;
+  left: Array<{ id: string; why: TranslationKey; also?: TranslationKey[]; sentences?: string[] }>;
 }
 interface RowActions {
   titleOf: (id: string) => string;
@@ -35,12 +35,26 @@ const joined = (edits: Edits): Edits =>
     return at < 0 ? [...all, edit] : all.map((item, index) => (index === at ? { ...edit, before: item.before } : item));
   }, []);
 
+/** What the user may have to do by hand. */
+function leftRows(modal: Modal, list: HTMLElement, left: NumberFixDone["left"], actions: RowActions): void {
+  for (const { id, why, also = [], sentences = [] } of left) {
+    const el = list.createDiv("vam-trust-left-row");
+    cardButton(modal, el, id, actions);
+    for (const reason of [why, ...also]) el.createDiv({ text: t(reason) });
+    // Listed for another reason too: then the sentences need their own.
+    if (sentences.length && why !== "ui.number_fix_left_unsure") el.createDiv({ text: t("ui.number_fix_left_unsure") });
+    for (const sentence of sentences) el.createDiv({ cls: "vam-number-now", text: read(sentence) });
+  }
+}
+
 /** Each changed card with its numbers, old and new, and why; a tick takes the new ones. */
 export class NumberRowsModal extends Modal {
   constructor(
     app: App,
     private readonly rows: readonly NumberRow[],
-    private readonly actions: RowActions & { start(old: ReadonlySet<string>): void }
+    private readonly actions: RowActions & { start(old: ReadonlySet<string>): void },
+    /** Of a fix that was stopped: the cards it wrote that need a look. */
+    private readonly left: NumberFixDone["left"] = []
   ) {
     super(app);
   }
@@ -96,6 +110,7 @@ export class NumberRowsModal extends Modal {
         text: t("ui.number_fix_quoted_0", row.quotedIn.map(titleOf).join(t("ui.list_separator")))
       });
     }
+    leftRows(this, list, this.left, this.actions);
     name();
     start.addEventListener("click", () => {
       this.close();
@@ -125,8 +140,7 @@ export class NumberDoneModal extends Modal {
       cardButton(this, el, id, this.actions);
       return el;
     };
-    // First what the user may have to do by hand.
-    for (const { id, why } of this.done.left) row(id).createDiv({ text: t(why) });
+    leftRows(this, list, this.done.left, this.actions);
     for (const id of this.done.kept) row(id).createDiv({ text: t("ui.number_fix_kept") });
     const cards = new Map<string, Edits>();
     for (const { card, edits } of this.done.changed) {

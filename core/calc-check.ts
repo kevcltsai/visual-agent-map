@@ -61,6 +61,13 @@ export function shownTolerance(shown: number): number {
 export const roundsTo = (shown: number, exact: number): boolean =>
   Math.abs(shown - exact) <= shownTolerance(shown) + EPS * Math.max(1, Math.abs(exact));
 
+/** A worked-out figure written as a round one: "7,500" for 7,509, never more than 2% off. From 1,000 up; from ten thousand up {@link roundsTo} knows it. */
+export const roundsToHundred = (shown: number, exact: number): boolean =>
+  shown >= 1000 &&
+  shown < 10_000 &&
+  shown % 100 === 0 &&
+  Math.abs(shown - exact) <= Math.min(50, exact * 0.02) + EPS * exact;
+
 class Reader {
   at = 0;
   /** The numbers read since the last {@link takeNumbers}. */
@@ -158,11 +165,15 @@ const normalized = (text: string): string =>
 const close = (a: number, b: number, tol: number): boolean =>
   Math.abs(a - b) <= tol + EPS * Math.max(1, Math.abs(a), Math.abs(b));
 
+/** 26 for 25.25: 25 would not be enough. */
+const nextWhole = (exact: number): number => Math.ceil(clean(exact));
+
 /**
  * Checks one calculation: every side is understood, at least one side calculates, and all the sides are equal (to the digits a side shows).
  * The numbers of the sides that calculate are the operands; a side that is one number is a result.
+ * `counts`: whole things that are needed (26 cups for 25.25): such a result may be the next whole number.
  */
-export function checkCalc(calc: string): CheckedCalc {
+export function checkCalc(calc: string, counts: readonly number[] = []): CheckedCalc {
   const reader = new Reader(normalized(calc));
   const bad: CheckedCalc = { ok: false, operands: [], values: [] };
   const expr = (): Span | undefined => {
@@ -200,7 +211,7 @@ export function checkCalc(calc: string): CheckedCalc {
     }
     return reader.literal();
   };
-  const sides: Span[] = [];
+  const sides: Array<Span & { calculates: boolean }> = [];
   const operands: CalcOperand[] = [];
   let calculates = false;
   for (;;) {
@@ -208,7 +219,7 @@ export function checkCalc(calc: string): CheckedCalc {
     reader.numbers = [];
     const value = expr();
     if (!value) return bad;
-    sides.push(value);
+    sides.push({ ...value, calculates: reader.ops > 0 });
     if (reader.ops) {
       calculates = true;
       operands.push(...reader.numbers);
@@ -218,7 +229,10 @@ export function checkCalc(calc: string): CheckedCalc {
   if (reader.rest || sides.length < 2 || !calculates) return bad;
   for (let at = 1; at < sides.length; at++) {
     const [a, b] = [sides[at - 1], sides[at]];
-    if (!close(a.lo, b.lo, Math.max(a.tolLo, b.tolLo)) || !close(a.hi, b.hi, Math.max(a.tolHi, b.tolHi))) return bad;
+    const worked = a.calculates && !b.calculates;
+    const same = (exact: number, shown: number, tol: number): boolean =>
+      close(exact, shown, tol) || (worked && counts.includes(shown) && shown === nextWhole(exact));
+    if (!same(a.lo, b.lo, Math.max(a.tolLo, b.tolLo)) || !same(a.hi, b.hi, Math.max(a.tolHi, b.tolHi))) return bad;
   }
   // A share ("12÷36=33%") is written as its per cent; an amount never is a hundred times itself.
   const share = calc.normalize("NFKC").includes("%");
@@ -228,6 +242,7 @@ export function checkCalc(calc: string): CheckedCalc {
         .flatMap(side => [side.lo, side.hi])
         // A loss of 7.5萬 is written without its sign.
         .flatMap(value => (value < 0 ? [value, -value] : [value]))
+        .flatMap(value => [value, ...counts.filter(count => count === nextWhole(value))])
         .flatMap(value => (share && Math.abs(value) <= 10 ? [value, clean(value * 100)] : [value]))
     )
   ];
@@ -235,12 +250,19 @@ export function checkCalc(calc: string): CheckedCalc {
 }
 
 /** What one calculation proves from `held`, or null. */
-function proves(calc: string, held: readonly number[]): number[] | null {
-  const checked = checkCalc(calc);
+function proves(
+  calc: string,
+  held: readonly number[],
+  proved: readonly number[],
+  counts: readonly number[]
+): number[] | null {
+  const checked = checkCalc(calc, counts);
   if (!checked.ok) return null;
   let sourced = false;
   for (const operand of checked.operands) {
-    const fromHeld = operand.some(({ n, tol }) => held.some(item => close(n, item, tol)));
+    const fromHeld = operand.some(
+      ({ n, tol }) => held.some(item => close(n, item, tol)) || proved.some(item => roundsToHundred(n, item))
+    );
     if (!fromHeld && !operand.some(({ n }) => CALC_CONSTANTS.includes(n))) return null;
     sourced ||= fromHeld;
   }
@@ -274,21 +296,27 @@ export const withoutProvedCalcs = (text: string, held: readonly number[]): strin
 /**
  * What the calculations prove, or null when one of them is wrong, is not a calculation, or starts from a number that has no source:
  * every operand is a constant ({@link CALC_CONSTANTS}), one of `held` (to the digits the operand shows) or what a calculation before it
- * proves, and at least one is no constant.
+ * proves (also as the round figure a text shows of it), and at least one is no constant.
  * A sum of bare numbers without a source may leave out the one unit all its numbers share ("15+36=51" for 15萬 and 36萬); it then
  * proves the amounts with the unit.
  */
-export function verifyCalcs(calcs: readonly string[], held: readonly number[]): number[] | null {
+export function verifyCalcs(
+  calcs: readonly string[],
+  held: readonly number[],
+  counts: readonly number[] = []
+): number[] | null {
   const proved: number[] = [];
   for (const calc of calcs) {
     const known = [...held, ...proved];
-    let values = proves(calc, known);
+    let values = proves(calc, known, proved, counts);
     const plain = normalized(calc);
     if (!values && BARE_SUM.test(plain))
       for (const unit of ["萬", "億", "k", "M", "billion"])
         values ??= proves(
           plain.replace(new RegExp(NUMBER, "g"), number => number + unit),
-          known
+          known,
+          proved,
+          counts
         );
     if (!values) return null;
     proved.push(...values);

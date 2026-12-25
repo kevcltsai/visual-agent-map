@@ -12,7 +12,7 @@ interface MaintenanceEntry {
   run(plugin: VisualAgentMapPlugin): void;
 }
 
-/** What "Maintenance and diagnostics" lists: upkeep first, then the logs. Each one that moves or rewrites files asks first itself. */
+/** What "Maintenance and diagnostics" lists: upkeep first, then the logs. The two that move files or change formulas ask first; the other repairs run at once, as their lines say. */
 export const MAINTENANCE: readonly MaintenanceEntry[] = [
   {
     name: "ui.command_refresh_data",

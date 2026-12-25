@@ -155,9 +155,10 @@ export const en = {
   "ui.command_refresh_data": "Refresh VAM data",
   "ui.command_refresh_data_desc": "Links between cards are missing or out of date: builds them again from your maps.",
   "ui.command_sync_filenames": "Sync card names and filenames",
-  "ui.command_sync_filenames_desc": "Note files that still have the default name: renames them after their cards.",
+  "ui.command_sync_filenames_desc":
+    "Note files are still called “新的子卡片” (new subcard): renames them after their cards right away.",
   "ui.command_repair_note_display": "Repair card note display",
-  "ui.command_repair_note_display_desc": "A card's note does not have VAM's look: puts it back.",
+  "ui.command_repair_note_display_desc": "A card's note does not have VAM's look: puts it back right away.",
   "ui.command_fix_math": "Fix math formulas in notes",
   "ui.command_fix_math_desc": "Formulas show as plain code. Tells you first how many notes will change.",
   "ui.command_organize_folders": "Organize workspace folders",
@@ -4979,7 +4980,7 @@ export const en = {
   "ui.maphelp_pic_words": "photo picture map start from a picture",
   "ui.maphelp_pic_lead": "Put one picture in the middle and pin anchors on its parts. Each part leads to its own card.",
   "ui.maphelp_pic_try":
-    "Click it and it only goes into the message field. Change it to your own topic, then send it. It works best on a new, empty map.",
+    "Click it and it only goes into the message field. Write your own topic, picture and parts over the ones there, then send it.",
   "ui.level_view": "Read",
   "ui.level_view_all": "Edit",
   "ui.level_cards_0": "{0} cards",

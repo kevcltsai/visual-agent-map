@@ -1,5 +1,5 @@
 import type { ResearchObserver, ResearchSource, SteerSender } from "../../../ai/research-observer";
-import type { LookupReply } from "./step";
+import type { LookupReply, ResearchLookupRequest } from "./step";
 
 /** The look-ups one card runs at the same time, at most. Each is a process of its own on the user's computer. */
 export const MAX_LOOKUP_GROUPS = 3;
@@ -151,4 +151,35 @@ export async function runLookupGroups<Event, Group = LookupGroup>(
   } finally {
     signal?.removeEventListener("abort", stop);
   }
+}
+
+/** The look-up in which the AI searches and opens pages itself: settled sections are shared out, and searches and pages with them. */
+export function askInGroups<Event>(
+  request: ResearchLookupRequest,
+  ask: (
+    part: ResearchLookupRequest,
+    signal: AbortSignal | undefined,
+    observer: ResearchObserver | undefined
+  ) => Promise<{ reply: LookupReply; events: Event[] }>,
+  signal: AbortSignal | undefined,
+  observer: ResearchObserver | undefined
+): Promise<{ reply: LookupReply; events: Event[] }> {
+  // A deep research decides by itself how far it goes, so it stays one look-up.
+  const groups = request.settled && request.researchDepth !== "deep" ? lookupGroups(request.settled) : [];
+  if (groups.length < 2) return ask(request, signal, observer);
+  const share = (total: number): number => Math.ceil(total / groups.length);
+  const look = ({ media, others, settled }: LookupGroup, stop: AbortSignal, watch: ResearchObserver | undefined) =>
+    ask(
+      {
+        ...request,
+        settled,
+        others: [...(request.others ?? []), ...others],
+        pages: share(request.pages ?? LOOKUP_PAGES),
+        ...(request.searches ? { searches: share(request.searches) } : {}),
+        ...(media ? {} : { pictures: false, videos: false })
+      },
+      stop,
+      watch
+    );
+  return runLookupGroups(groups, look, signal, observer);
 }

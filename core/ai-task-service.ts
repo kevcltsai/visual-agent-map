@@ -52,7 +52,7 @@ import {
   estimateCondenseCalls,
   CLAUDE_WHOLE_SOURCE_TOKEN_LIMIT
 } from "./source-gateway";
-import { LOOKUP_PAGES, lookupGroups, runLookupGroups } from "./steps/research-lookup/groups";
+import { askInGroups } from "./steps/research-lookup/groups";
 import { findPagesStep, openNamedStep, readPagesStep } from "./steps/research-pages/step";
 import { lookUpPages, programReads, type FoundReply, type PageOpener, type PageReading } from "./page-lookup";
 import { referenceTask } from "./steps/reference/step";
@@ -252,35 +252,8 @@ export class AiTaskService {
     const step = request.outline && request.searchOnly ? researchLookupOutlineStep : researchLookupStep;
     const ask = (part: Partial<ResearchLookupRequest>, stop?: AbortSignal, watch?: ResearchObserver) =>
       this.lookUpOnce(step, { ...request, ...part }, model, effort, calls, stop, watch, heard);
-    // The AI searches and opens pages itself, up to three shares of the sections at the same time.
-    const askAll = (
-      whole: ResearchLookupRequest,
-      stop?: AbortSignal,
-      watch?: ResearchObserver
-    ): Promise<FoundReply> => {
-      // A deep research decides by itself how far it goes, so it stays one look-up.
-      const groups = whole.settled && whole.researchDepth !== "deep" ? lookupGroups(whole.settled) : [];
-      if (groups.length < 2) return ask(whole, stop, watch);
-      const share = (total: number): number => Math.ceil(total / groups.length);
-      return runLookupGroups(
-        groups,
-        ({ media, others, ...group }, end, eye) =>
-          ask(
-            {
-              ...whole,
-              ...group,
-              others: [...(whole.others ?? []), ...others],
-              pages: share(whole.pages ?? LOOKUP_PAGES),
-              ...(whole.searches ? { searches: share(whole.searches) } : {}),
-              ...(media ? {} : { pictures: false, videos: false })
-            },
-            end,
-            eye
-          ),
-        stop,
-        watch
-      );
-    };
+    const askAll = (whole: ResearchLookupRequest, stop?: AbortSignal, watch?: ResearchObserver): Promise<FoundReply> =>
+      askInGroups(whole, ask, stop, watch);
     const pages = this.options.pages;
     const open = pages && programReads(pages.reading(), request, settled) ? pages.opener() : undefined;
     const found = open

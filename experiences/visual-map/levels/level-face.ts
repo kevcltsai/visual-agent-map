@@ -5,6 +5,7 @@ import type { TrustLevel } from "../../../core/card-trust";
 import { drawSheets } from "../depth-sheets";
 import { showTrust } from "../trust-frame";
 import type { CardPart } from "./card-words";
+import { drawSmallPicture, type LevelPicture } from "./level-picture";
 import type { LevelBox, LevelFace } from "./whole-layout";
 
 export interface LevelCard {
@@ -42,6 +43,8 @@ export interface LevelCard {
   look: { bold?: string; border?: string; size?: string };
   /** A text block of the map: it has no note and no buttons. */
   text: boolean;
+  /** Its cover picture, when it has one and it is not turned off. */
+  picture?: LevelPicture;
   /** A card a waiting chat plan would make (planned-cards.ts). */
   planned?: boolean;
 }
@@ -111,6 +114,10 @@ export interface FaceLook {
   more: number;
   /** The topic of the tree on the whole map. */
   topic?: boolean;
+  /** In the menu beside an open card: names alone. */
+  plain?: boolean;
+  /** Its name goes over two lines beside a narrower picture. */
+  fold?: boolean;
   /** It says everything it has to say: the words set its height. */
   whole?: boolean;
   /** The most lines of its conclusion, where a tree would not fit on the screen otherwise; it is whole on the page of the card. */
@@ -162,6 +169,8 @@ function roomFor(
 }
 /** 「小」 and 「大」 under 「樣式」. */
 const SIZES: Record<string, number> = { small: 0.88, large: 1.15 };
+/** From this width on a topic has room for its picture beside its words. */
+const PICTURE_BESIDE = 560;
 /** A card at its place on the whole map or in the menu. */
 export function drawFace(parent: HTMLElement, card: LevelCard, given: FaceLook): HTMLElement {
   const size = SIZES[card.look.size ?? ""] ?? 1;
@@ -178,6 +187,12 @@ export function drawFace(parent: HTMLElement, card: LevelCard, given: FaceLook):
   const { box } = look;
   Object.assign(el.style, { left: `${box.x}px`, top: `${box.y}px`, width: `${box.w}px`, height: `${box.h}px` });
   paintCardMarks(el, card);
+  if (card.picture && !look.plain) {
+    el.addClass("has-picture");
+    // A narrow topic has its picture above its words, any other card beside them.
+    if (look.topic && box.w < PICTURE_BESIDE) el.addClass("is-picture-above");
+    drawSmallPicture(el, card.picture, look.fold);
+  }
   const said = el.createDiv("vam-level-said");
   const title = said.createDiv({ cls: "vam-level-title", text: card.title, attr: { dir: "auto" } });
   title.style.fontSize = `${look.font}px`;

@@ -3398,6 +3398,9 @@ body:not(.show-view-header) .vam-book-reader-corner { display: block; }
 .is-flow .vam-related-say { margin-bottom: 24px; }
 .vam-view .is-flow .vam-read-card { grid-template-columns: minmax(0, 1fr) 38%; gap: 0 14px; padding: 11px 18px; }
 .vam-view .is-flow .vam-read-card.is-short { grid-template-columns: 1fr; }
+.vam-view .is-flow .vam-read-card.has-picture { grid-template-columns: auto minmax(0, 1fr) 38%; }
+.vam-view .is-flow .vam-read-card.has-picture.is-short { grid-template-columns: auto minmax(0, 1fr); }
+.vam-read-card > .vam-level-picture.is-small { width: 132px; margin: 2px 0; }
 /* What is wider than the page scrolls by itself; the page does not move sideways. */
 .is-flow :is(.vam-read-body, .vam-read-fold) table { display: block; width: fit-content; max-width: 100%; overflow-x: auto; }
 .is-flow :is(.vam-read-body, .vam-read-fold) :is(td, th) { min-width: 4em; overflow-wrap: break-word; }
@@ -3425,6 +3428,23 @@ body:not(.show-view-header) .vam-book-reader-corner { display: block; }
 .vam-view .vam-level-small.is-tight > .vam-level-card { height: 22px; }
 .vam-view .vam-level-small.is-tight > .is-long { height: 38px; }
 .vam-level-small.is-tight > .is-long > .vam-level-said > .vam-level-title { line-height: 16px; }
+/* The cover of a card (level-picture.ts): small and all of one shape, so words stay in line; whole on the card's own page. */
+.vam-level-picture { position: relative; flex: none; box-sizing: border-box; overflow: hidden; border-radius: var(--radius-s); background: var(--background-modifier-hover); }
+/* Out-specifies Obsidian's core rule for pictures in a leaf, which caps the width. */
+.vam-view .vam-level-picture > img { position: absolute; display: block; width: 100%; height: 100%; max-width: none; margin: 0; border-radius: 0; object-fit: fill; -webkit-user-drag: none; }
+.vam-level-picture.is-small { width: 90px; aspect-ratio: 3 / 2; margin-inline-end: 12px; }
+.is-picture-above > .vam-level-picture.is-small { width: 100%; margin: 0 0 10px; }
+.vam-view .vam-level-card.is-picture-above { flex-direction: column; align-items: stretch; justify-content: center; }
+.vam-level-card.is-picture-above > .vam-level-said { flex: 0 1 auto; }
+.vam-view .vam-level-small > .has-picture { height: 41px; padding-inline-start: 4px; }
+.vam-level-small > .has-picture > .vam-level-picture.is-small { width: 49.5px; margin-inline-end: 9px; border-radius: 3px; }
+.vam-level-small > .has-picture > .vam-level-picture.is-square { width: 33px; aspect-ratio: 1; margin-inline-end: 7px; }
+.vam-view .vam-level-small.is-tight > .has-picture:not(.is-long) { height: 22px; }
+.vam-level-small.is-tight > .has-picture > .vam-level-picture.is-small { width: 27px; }
+.vam-level-small > .vam-level-card { align-self: center; }
+.vam-viewport.is-zoom-overview .vam-level-card:not(.is-measuring) > .vam-level-picture { display: none; }
+.vam-read-picture { margin: 6px 0 12px; }
+.vam-read-picture > .external-link { display: inline-block; margin-top: 4px; color: var(--text-muted); font-size: var(--font-ui-smaller); }
 .vam-level-small-name { position: absolute; font-size: 14px; font-weight: 600; white-space: nowrap; }
 .vam-view .vam-level-inside .vam-read-part button { display: inline; height: auto; padding: 0; border: 0; background: transparent; box-shadow: none; color: inherit; font-size: inherit; font-weight: inherit; line-height: inherit; white-space: normal; cursor: pointer; }
 .vam-view .vam-level-inside .vam-read-part button:is(:hover, :focus-visible) { color: var(--text-accent); }
@@ -3475,6 +3495,9 @@ body:not(.show-view-header) .vam-book-reader-corner { display: block; }
 .is-calm .vam-level-menu .vam-level-tag.vam-change-tag { display: block; position: absolute; top: -10px; right: 8px; margin: 0; padding: 0 4px; background: var(--background-primary); line-height: 1.5; }
 @container vam-level-read (max-width: 760px) {
   .vam-view .is-flow .vam-read-card { grid-template-columns: 1fr; gap: 8px; padding: 12px 16px; }
+  .vam-view .is-flow .vam-read-card:is(.has-picture, .has-picture.is-short) { grid-template-columns: auto minmax(0, 1fr); gap: 8px 12px; }
+  .vam-read-card > .vam-level-picture.is-small { width: 90px; }
+  .has-picture > .vam-read-inside { grid-column: 1 / -1; }
   .vam-read-inside { padding: 7px 0 0; border-block-start: 1px solid var(--background-modifier-border); border-inline-start: 0; }
   .is-flow .vam-read-head { padding-bottom: 2px; }
   .vam-read-parts { flex-wrap: wrap; }

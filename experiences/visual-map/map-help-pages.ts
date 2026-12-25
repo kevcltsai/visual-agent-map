@@ -17,16 +17,25 @@ type Block =
       readonly names?: readonly Name[];
     }
   | { readonly kind: "figure"; readonly figure: HelpFigure }
+  /** A sentence for the AI chat: a press puts it in the message field; `slot` are the words to type over. */
+  | {
+      readonly kind: "say";
+      readonly key: TranslationKey;
+      readonly names?: readonly Name[];
+      readonly slot?: TranslationKey;
+    }
+  /** Leads to another page. */
+  | { readonly kind: "go"; readonly page: HelpPageId }
   /** From here to the end of the page: folded behind this title. */
   | { readonly kind: "more"; readonly key: TranslationKey };
-export type HelpPageId = "line" | "tone" | "hyp" | "tree";
+export type HelpPageId = "talk" | "parts" | "one" | "back" | "hot" | "src" | "rel" | "line" | "tone" | "hyp" | "tree";
 export interface HelpPage {
   readonly id: HelpPageId;
   readonly title: TranslationKey;
   /** Other words people look for, never shown. */
   readonly words: TranslationKey;
-  /** Finds on the canvas what the page explains. */
-  readonly mark: string;
+  /** Finds on the canvas what the page explains; none for something to do. */
+  readonly mark?: string;
   readonly blocks: readonly Block[];
 }
 /** What 說明 finds besides its pages: it stands elsewhere already. */
@@ -43,10 +52,184 @@ const term = (name: TranslationKey, key: TranslationKey, ...names: Name[]): Bloc
   key,
   names
 });
+const say = (key: TranslationKey, slot?: TranslationKey): Block => ({ kind: "say", key, names: slot && [slot], slot });
 const figure = (name: HelpFigure): Block => ({ kind: "figure", figure: name });
 
 /** The pages, in the order of the contents. A new kind of mark on the map gets its page here. */
 export const HELP_PAGES: readonly HelpPage[] = [
+  {
+    id: "talk",
+    title: "ui.maphelp_talk",
+    words: "ui.maphelp_talk_words",
+    blocks: [
+      lead("ui.maphelp_talk_lead"),
+      title("ui.maphelp_talk_steps"),
+      figure("chat"),
+      text("ui.maphelp_talk_step_1"),
+      text("ui.maphelp_talk_step_2"),
+      text("ui.maphelp_talk_step_3_0", "ui.map_chat_send"),
+      title("ui.maphelp_talk_try"),
+      small("ui.maphelp_talk_try_text"),
+      say("ui.maphelp_say_sub"),
+      say("ui.maphelp_say_summary"),
+      say("ui.maphelp_say_look"),
+      say("ui.maphelp_say_branch_0", "ui.maphelp_slot_card"),
+      say("ui.maphelp_say_order"),
+      say("ui.maphelp_say_tidy"),
+      say("ui.maphelp_say_delete"),
+      title("ui.maphelp_talk_well"),
+      text("ui.maphelp_talk_well_text"),
+      term("ui.maphelp_talk_bad", "ui.maphelp_talk_bad_text"),
+      term("ui.maphelp_talk_good", "ui.maphelp_talk_good_text"),
+      { kind: "go", page: "parts" },
+      title("ui.maphelp_talk_wait"),
+      text("ui.maphelp_talk_wait_0", "ui.map_chat_plan_apply"),
+      title("ui.maphelp_talk_undo"),
+      text("ui.maphelp_talk_undo_0", "ui.undo"),
+      title("ui.maphelp_talk_not"),
+      text("ui.maphelp_talk_not_0", "ui.tree_change_locked")
+    ]
+  },
+  {
+    id: "parts",
+    title: "ui.maphelp_parts",
+    words: "ui.maphelp_parts_words",
+    blocks: [
+      lead("ui.maphelp_parts_lead"),
+      small("ui.maphelp_parts_try"),
+      title("ui.maphelp_parts_map"),
+      figure("parts"),
+      term("ui.maphelp_part_tree", "ui.maphelp_part_tree_text"),
+      say("ui.maphelp_say_tree_0", "ui.maphelp_slot_topic"),
+      term("ui.maphelp_part_top", "ui.maphelp_part_top_text"),
+      say("ui.maphelp_say_top_0", "ui.maphelp_slot_name"),
+      term("ui.maphelp_part_sub", "ui.maphelp_part_sub_text"),
+      say("ui.maphelp_say_sub"),
+      term("ui.maphelp_part_branch", "ui.maphelp_part_branch_text"),
+      say("ui.maphelp_say_branch_0", "ui.maphelp_slot_card"),
+      term("ui.maphelp_part_line", "ui.maphelp_part_line_text"),
+      say("ui.maphelp_say_line_0", "ui.maphelp_slot_card"),
+      title("ui.maphelp_parts_card"),
+      figure("card"),
+      term("ui.maphelp_part_title", "ui.maphelp_part_title_text"),
+      say("ui.maphelp_say_title_0", "ui.maphelp_slot_name"),
+      term("ui.maphelp_part_summary", "ui.maphelp_part_summary_text"),
+      say("ui.maphelp_say_summary"),
+      term("ui.maphelp_part_look", "ui.maphelp_part_look_text"),
+      say("ui.maphelp_say_look"),
+      term("ui.maphelp_part_note", "ui.maphelp_part_note_text_0", "ui.card_tool_note"),
+      say("ui.maphelp_say_note"),
+      term("ui.topic_type", "ui.maphelp_part_kind_text_0_1", "ui.topic_kind_hypothesis", "ui.topic_kind_conclusion"),
+      say("ui.maphelp_say_kind"),
+      title("ui.maphelp_parts_more"),
+      term("ui.maphelp_part_picture", "ui.maphelp_part_picture_text"),
+      say("ui.maphelp_say_picture_0", "ui.maphelp_slot_topic"),
+      term("ui.maphelp_part_anchor", "ui.maphelp_part_anchor_text"),
+      term("ui.summaries_group", "ui.maphelp_part_bracket_text"),
+      term("ui.maphelp_part_text", "ui.maphelp_part_text_text"),
+      term("ui.maphelp_part_tab", "ui.maphelp_part_tab_text"),
+      { kind: "go", page: "talk" }
+    ]
+  },
+  {
+    id: "one",
+    title: "ui.maphelp_one",
+    words: "ui.maphelp_one_words",
+    blocks: [
+      lead("ui.maphelp_one_lead"),
+      title("ui.maphelp_one_when"),
+      text("ui.maphelp_one_when_text"),
+      title("ui.maphelp_one_how"),
+      figure("ask"),
+      text("ui.maphelp_one_how_0", "ui.card_tool_ai"),
+      term("ui.card_menu_brief_research", "ui.maphelp_one_quick"),
+      term("ui.research_all_notes", "ui.maphelp_one_full_0", "ui.topic_chat_send"),
+      small("ui.maphelp_one_uses"),
+      title("ui.maphelp_one_after"),
+      text("ui.maphelp_one_after_0", "ui.card_tool_note"),
+      title("ui.maphelp_one_drop"),
+      text("ui.maphelp_one_drop_0", "ui.undo"),
+      title("ui.maphelp_one_stop"),
+      text("ui.maphelp_one_stop_0", "ui.map_chat_stop"),
+      title("ui.maphelp_one_unseen"),
+      text("ui.maphelp_one_unseen_0", "ui.level_view_all")
+    ]
+  },
+  {
+    id: "back",
+    title: "ui.maphelp_back_page",
+    words: "ui.maphelp_back_words",
+    blocks: [
+      lead("ui.maphelp_back_lead"),
+      title("ui.maphelp_back_now"),
+      text("ui.maphelp_back_now_0", "ui.undo"),
+      title("ui.maphelp_back_later"),
+      figure("removed"),
+      text("ui.maphelp_back_later_0_1_2", "ui.undo", "ui.recently_removed", "ui.add_to_mind_map"),
+      title("ui.maphelp_back_where"),
+      text("ui.maphelp_back_where_text"),
+      title("ui.maphelp_back_del"),
+      text("ui.maphelp_back_del_0", "ui.remove_from_map"),
+      title("ui.maphelp_back_only"),
+      text("ui.maphelp_back_only_0", "ui.removed_branch_only_this"),
+      small("ui.maphelp_back_file")
+    ]
+  },
+  {
+    id: "hot",
+    title: "ui.maphelp_hot",
+    words: "ui.maphelp_hot_words",
+    mark: '[data-tree-change="affected"]',
+    blocks: [
+      lead("ui.maphelp_hot_lead"),
+      figure("affected"),
+      text("ui.maphelp_hot_example"),
+      title("ui.maphelp_hot_do"),
+      text("ui.maphelp_hot_do_0_1", "ui.tree_change_affected", "ui.synthesize"),
+      title("ui.maphelp_hot_keep"),
+      text("ui.maphelp_hot_keep_0_1", "ui.tree_change_affected", "ui.unsourced_close"),
+      title("ui.maphelp_hot_when"),
+      text("ui.maphelp_hot_when_0_1", "ui.relation_name_supports", "ui.relation_name_derives_from")
+    ]
+  },
+  {
+    id: "src",
+    title: "ui.maphelp_src",
+    words: "ui.maphelp_src_words",
+    mark: ".vam-proof-tag.is-unsourced",
+    blocks: [
+      lead("ui.maphelp_src_lead"),
+      figure("unsourced"),
+      text("ui.maphelp_src_mean"),
+      title("ui.maphelp_src_do"),
+      text("ui.maphelp_src_do_0_1", "ui.unsourced_tag", "ui.unsourced_again"),
+      title("ui.maphelp_src_self"),
+      text("ui.maphelp_src_self_0", "ui.card_tool_note"),
+      title("ui.maphelp_src_close"),
+      text("ui.maphelp_src_close_0_1", "ui.unsourced_tag", "ui.unsourced_close"),
+      small("ui.maphelp_src_none")
+    ]
+  },
+  {
+    id: "rel",
+    title: "ui.maphelp_rel",
+    words: "ui.maphelp_rel_words",
+    blocks: [
+      lead("ui.maphelp_rel_lead"),
+      figure("maps"),
+      title("ui.maphelp_rel_when"),
+      text("ui.maphelp_rel_when_text"),
+      title("ui.maphelp_rel_how"),
+      text("ui.maphelp_rel_how_0_1", "ui.related_cards", "ui.related_find"),
+      text("ui.maphelp_rel_list"),
+      title("ui.maphelp_rel_back"),
+      text("ui.maphelp_rel_back_text"),
+      title("ui.maphelp_rel_safe"),
+      text("ui.maphelp_rel_safe_text"),
+      title("ui.maphelp_rel_unseen"),
+      text("ui.maphelp_rel_unseen_text")
+    ]
+  },
   {
     id: "line",
     title: "ui.maphelp_line",
@@ -175,10 +358,14 @@ export function helpText(key: TranslationKey, names: readonly Name[] = [], langu
   );
 }
 function blockText(block: Block): string {
-  if (block.kind === "figure") return "";
+  // A sentence to click is no answer: the search does not look in it.
+  if (block.kind === "figure" || block.kind === "go" || block.kind === "say") return "";
   const body = helpText(block.key, "names" in block ? block.names : []);
   return block.kind === "term" ? `${t(block.term)} ${body}` : body;
 }
+
+/** These two mention everything a map has, so a page about the thing itself goes first. */
+const OVERVIEWS: readonly HelpPageId[] = ["talk", "parts"];
 
 /** Words that only make a question of it. Longer ones first. */
 const FILLERS =
@@ -202,8 +389,9 @@ export function searchHelp(typedQuery: string): HelpHit[] {
   if (!typed.length) return [];
   const kept = words(foldSearchText(query.replace(FILLERS, " ")));
   const asked = kept.length ? kept : typed;
+  const overview = (page: HelpPage): number => Number(OVERVIEWS.includes(page.id));
   const entries = [
-    ...HELP_PAGES.map(page => ({ ...page, page })),
+    ...[...HELP_PAGES].sort((a, b) => overview(a) - overview(b)).map(page => ({ ...page, page })),
     ...HELP_PLACES.map(place => ({ ...place, page: null }))
   ];
   const named = entries.map(entry => ({
@@ -221,15 +409,23 @@ export function searchHelp(typedQuery: string): HelpHit[] {
         ? !GRADES.test(name) && question.some(part => part.includes(name))
         : name.length > 2 && question.some(part => part.startsWith(name))
     );
+  const isAsked = (term: TranslationKey, spoken: string[]): boolean => {
+    const name = foldSearchText(t(term).replace(/^[\u2460-\u2473]\s*/u, ""));
+    return asked.join(" ") === name || (HAN.test(name) && spoken.includes(name));
+  };
   const weight = (word: string): number => (HAN.test(word) ? word.length : 2) * (letters.length + 1);
   const sum = (list: string[], body: string): number =>
     list.reduce((total, word) => total + (body.includes(word) ? weight(word) : 0), 0);
   /** Where a page answers it; null for its first sentence, which says what the thing is. */
   const placeIn = (page: HelpPage, names: string): number | null => {
-    if (WHAT.test(query)) return null;
     const why = WHY.test(query),
       how = HOW.test(query),
       spoken = spokenIn(names);
+    // The name itself was typed: what it means.
+    const named =
+      why || how ? -1 : page.blocks.findIndex(block => block.kind === "term" && isAsked(block.term, spoken));
+    if (named >= 0) return named;
+    if (WHAT.test(query)) return null;
     const score = page.blocks.map((block, at) => {
       if (how && !at) return 0;
       const body = foldSearchTextCached(blockText(block));
@@ -243,11 +439,14 @@ export function searchHelp(typedQuery: string): HelpHit[] {
     const best = score.indexOf(Math.max(...score));
     // A title only asks; the answer is under it.
     const answer = (at: number): number =>
-      ["title", "figure"].includes(page.blocks[at]?.kind) && at + 1 < page.blocks.length ? answer(at + 1) : at;
+      ["title", "figure", "go", "say"].includes(page.blocks[at]?.kind) && at + 1 < page.blocks.length
+        ? answer(at + 1)
+        : at;
     return best > 0 ? answer(best) : null;
   };
   const hits: HelpHit[] = [];
-  for (const { entry, names } of named)
+  const said = (names: string): number => spokenIn(names).join("").length;
+  for (const { entry, names } of [...named].sort((a, b) => said(b.names) - said(a.names)))
     if (asked.every(word => names.includes(word)))
       hits.push({ id: entry.id, block: entry.page && placeIn(entry.page, names) });
   for (const { entry, names } of named) {
@@ -260,7 +459,7 @@ export function searchHelp(typedQuery: string): HelpHit[] {
   const spoken = named.map(({ entry, names }) => ({
     entry,
     names,
-    n: spokenIn(names).reduce((total, name) => total + name.length, 0)
+    n: said(names)
   }));
   const most = Math.max(...spoken.map(item => item.n));
   if (most)

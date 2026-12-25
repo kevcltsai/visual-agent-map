@@ -2042,7 +2042,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     this.openingTip.typed();
     this.renderSteerHint();
     this.inputEl.focus();
-    const at = text.indexOf(slot);
+    const at = slot ? text.lastIndexOf(slot) : -1;
     this.inputEl.setSelectionRange(at < 0 ? text.length : at, at < 0 ? text.length : at + slot.length);
   }
   /** The finished reply offers ways to upgrade the tree it built; they show once something it wrote is on the map (a plan: once applied). */

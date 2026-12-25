@@ -3,7 +3,7 @@ import { Notice, TFile, type App, type Menu } from "obsidian";
 import type VisualAgentMapPlugin from "../../main";
 import { t } from "../../i18n";
 import { type MapDocument, type MapNode } from "../../map-model";
-import { TOPIC_KINDS, type TopicKind } from "../../note-values";
+import { TOPIC_KINDS } from "../../note-values";
 import { shortcutLabel } from "../../ui/modals/keyboard-shortcuts-modal";
 import { type CanvasItemEdits } from "./canvas-item-edits";
 import {
@@ -27,6 +27,7 @@ import { type MapSession } from "./session/map-session";
 import { keepSubmenuBeside } from "./submenu-beside";
 import { type TextNodeLayer } from "./text-node-layer";
 import { TOPIC_KIND_SHAPES, kindIconId } from "./topic-kind-shape";
+import { type TopicCreate } from "./topic-create";
 import { type TopicSelection } from "./topic-selection";
 import { type UiParts } from "./ui-parts";
 
@@ -42,8 +43,7 @@ export interface CardMenuHost {
   canvasItemEdits(): CanvasItemEdits;
   textNodes(): TextNodeLayer;
   presentation(): PresentationState | null;
-  askTopic(parent: MapNode | null, kind: TopicKind): Promise<void>;
-  addTopicFromEdge(parent: MapNode | null, afterTextId?: string): void;
+  topicCreate(): Pick<TopicCreate, "ask" | "addTopicFromEdge">;
   /** For one card, a selection of cards, or (null) none. */
   cardActionContext(target: MapNode | readonly string[] | null): CardActionContext;
   whenEditing(action: () => void, ids: readonly string[]): void;
@@ -70,7 +70,7 @@ export class CardMenu {
    */
   addCard(parent: MapNode | null, afterTextId?: string): void {
     if (this.presentation || this.host.runAvailability().bookLock(parent ? [parent.id] : undefined).structure) return;
-    this.host.addTopicFromEdge(parent, afterTextId);
+    this.host.topicCreate().addTopicFromEdge(parent, afterTextId);
   }
   /** The rows of "Add another type": the six topic types and a text block. */
   fillAddMenu(menu: Menu, parent: MapNode | null): void {
@@ -79,7 +79,9 @@ export class CardMenu {
         item
           .setTitle(t(TOPIC_KIND_SHAPES[kind].labelKey))
           .setIcon(kindIconId(kind))
-          .onClick(() => this.host.whenEditing(() => void this.host.askTopic(parent, kind), parent ? [parent.id] : []))
+          .onClick(() =>
+            this.host.whenEditing(() => void this.host.topicCreate().ask(parent, kind), parent ? [parent.id] : [])
+          )
       );
     menu.addSeparator();
     if (this.host.canvasItemEdits().canEditText())

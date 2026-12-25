@@ -4460,8 +4460,7 @@ export class VisualAgentMapView extends ItemView {
       canvasItemEdits: () => this.canvasItemEdits,
       textNodes: () => this.textNodes,
       presentation: () => this.presentationSession.presentation,
-      askTopic: (parent, kind) => this.topicCreate.ask(parent, kind),
-      addTopicFromEdge: (parent, afterTextId) => this.topicCreate.addTopicFromEdge(parent, afterTextId),
+      topicCreate: () => this.topicCreate,
       cardActionContext: target => this.cardActionContext(target),
       whenEditing: (action, ids) => this.whenEditing(action, ids)
     }));

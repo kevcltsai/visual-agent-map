@@ -42,6 +42,7 @@ export function chatLine(label: string, outcome: ChatOutcome): MapChatLine {
       status: "done",
       ...(outcome.basis ? { basis: outcome.basis } : {}),
       ...(outcome.loud ? { loud: true } : {}),
+      ...(outcome.summaryCard ? { summaryCard: outcome.summaryCard } : {}),
       text:
         t("ui.map_chat_line_done_0", outcome.label ?? label) +
         (outcome.note ?? "") +
@@ -50,6 +51,7 @@ export function chatLine(label: string, outcome: ChatOutcome): MapChatLine {
   return {
     status: outcome.status,
     ...(outcome.noticed ? { noticed: true } : {}),
+    ...(outcome.summaryCard ? { summaryCard: outcome.summaryCard } : {}),
     text: t(
       outcome.status === "skipped" ? "ui.map_chat_line_skipped_0_1" : "ui.map_chat_line_failed_0_1",
       label,

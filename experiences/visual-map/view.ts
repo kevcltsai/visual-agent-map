@@ -3825,7 +3825,7 @@ export class VisualAgentMapView extends ItemView {
       },
       canSave: () => (!this.map ? { ok: false, reason: t("ui.map_chat_save_unavailable") } : { ok: true }),
       ...chatRecordsSwitch(this.plugin),
-      locateTopic: id => this.chatMapLinks.locateChatTopic(id)
+      ...this.chatMapLinks.chatCards()
     };
   }
   /** What the chat's turns read and do here (all lazily: a test may replace a member after the view is built). */

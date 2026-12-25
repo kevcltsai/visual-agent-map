@@ -45,6 +45,7 @@ import { planGhostRelations, planGhostSpecs, type PlanGhostRelation, type PlanGh
 import type { TransactionEntry } from "./map-transaction";
 import type { MapChatTurnRecord, TurnEndFields } from "./map-chat-turn-record";
 import type { ChatPreviewAnchor, ChatPreviewMove } from "./map-chat-types";
+import { plannedLabel } from "./chat-unseen";
 import { TopicChatSteers, type TopicSteerEntry } from "./topic-chat-steer";
 import { planReasonText } from "./chat-plan-reason";
 import { bothResearchKinds, heldResearchLine, userMessages } from "./chat-research-offers";
@@ -384,7 +385,10 @@ export class MapChatConversation {
     // A read_md_file is never shown (decision 2026-11-15-map-chat-file-bugs#2), on the plan card as in the result lines.
     const shown = result.actions.flatMap((action, index) => (action.kind === "read_md_file" ? [] : [index]));
     const listLabels = (): string[] =>
-      shown.map(index => this.ports.actionLabel(result.actions[index], refTitles, baseline.selectedIds ?? []));
+      shown.map(index => {
+        const action = result.actions[index];
+        return plannedLabel(action, baseline, this.ports.actionLabel(action, refTitles, baseline.selectedIds ?? []));
+      });
     let listed = listLabels();
     // One more row of the list: the existing cards that will be integrated again (the roll-up writes no other existing card).
     const rewriteRow = rewrites.length

@@ -170,6 +170,7 @@
         "experiences/visual-map/chat-settings-menu.ts",
         "experiences/visual-map/chat-task-detail.ts",
         "experiences/visual-map/chat-task-line.ts",
+        "experiences/visual-map/chat-unseen.ts",
         "experiences/visual-map/chat-undo.ts",
         "experiences/visual-map/chat-waiting.ts",
         "experiences/visual-map/chat-write-gate.ts",

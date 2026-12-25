@@ -62,7 +62,7 @@ export const MAP_CHAT_TURN_CHAR_LIMIT = 6_000;
 export const MAP_CHAT_USER_TEXT_CHAR_LIMIT = 4_000;
 /** The fixed note sent when any part of the context was shortened (a constant, never built from the content). */
 export const MAP_CHAT_SHORTENED_NOTE =
-  "This context was shortened to fit what you can read. A part with truncated: true holds only the beginning of its text (totalChars is its whole length); outlineSummariesOmitted: true means the outline cards are sent without their summaries; outlineOmitted counts cards left out of the outline (those deeper than outlineDepthLimit, or past the card limit), and they still exist on the map; earlierTurnsOmitted counts older conversation messages left out; a card with detailOmitted: true is sent without its Detail; researchDeferred lists research notes not sent this round; ownFilesDeferred lists files you made earlier in this conversation, or the user attached, that were not sent this round (read_md_file asks for one of them; it arrives in the next round). Text that was cut or left out is not in front of you: never say or imply that you read, used or checked it, and build nothing from it. When the user's request needs that part, say it was not sent this time. A truncated file has no contentHash and cannot be edited.";
+  "This context was shortened to fit what you can read. A part with truncated: true holds only the beginning of its text (totalChars is its whole length); outlineSummariesOmitted: true means the outline cards are sent without their summaries (update_summary is refused for them until you are sent the summary); outlineOmitted counts cards left out of the outline (those deeper than outlineDepthLimit, or past the card limit), and they still exist on the map; earlierTurnsOmitted counts older conversation messages left out; a card with detailOmitted: true is sent without its Detail; researchDeferred lists research notes not sent this round; ownFilesDeferred lists files you made earlier in this conversation, or the user attached, that were not sent this round (read_md_file asks for one of them; it arrives in the next round). Text that was cut or left out is not in front of you: never say or imply that you read, used or checked it, and build nothing from it. When the user's request needs that part, say it was not sent this time. A truncated file has no contentHash and cannot be edited.";
 const TITLE_LIMIT = 200;
 const SUMMARY_LIMIT = 240;
 const ERROR_LIMIT = 200;
@@ -476,6 +476,8 @@ export interface MapChatTopicHash {
   title: string;
   parentId: string | null;
   summary?: string;
+  /** The card has a summary the model was not sent whole (left out, or only its beginning): `update_summary` may not replace it. */
+  summaryUnseen?: true;
   detailHash?: string;
   /** For a final-question card: the hash of the prompt the model was shown as its brief (a rewrite of it must still find that prompt). */
   promptHash?: string;
@@ -941,6 +943,8 @@ function buildOnce(input: MapChatContextInput, shrink: Shrink): MapChatContext {
     const sent = head(turn.text, MAP_CHAT_TURN_CHAR_LIMIT);
     return { role: turn.role, text: sent.text, ...(sent.cut ? { truncated: true, totalChars: turn.text.length } : {}) };
   });
+  const inFull = new Set([...input.selected, ...input.references].map(ref => ref.id));
+  const noted = new Set(research.sent.map(note => note.id));
   // The outline in tree order; past the depth or the card limit the deepest levels go first, so every card sent keeps its parent.
   const ordered = treeOrder(input.outline);
   let outlineDepth = shrink.outlineDepth;
@@ -954,6 +958,20 @@ function buildOnce(input: MapChatContextInput, shrink: Shrink): MapChatContext {
     outline = within(depth).slice(0, MAP_CHAT_OUTLINE_CARD_LIMIT);
   }
   const outlineOmitted = ordered.length - outline.length;
+  const leads = new Map(
+    shrink.outlineSummaries
+      ? outline.map(node => [node.id, clip(summaryLead(node.summary), SUMMARY_LIMIT)] as const)
+      : []
+  );
+  const oneLine = (text: string): string => text.replace(/\s+/g, " ").trim();
+  /** The outline row does not carry the card's whole summary (a card without one has nothing to miss). */
+  const partly = (node: MapChatOutlineNode): boolean => {
+    const whole = oneLine(node.summary);
+    return !!whole && leads.get(node.id) !== whole;
+  };
+  for (const node of input.outline)
+    if (partly(node) && !inFull.has(node.id) && !noted.has(node.id))
+      topicHashes[node.id] = { ...topicHashes[node.id], summaryUnseen: true };
   const userTexts = (input.userTexts ?? []).map(item => ({
     item,
     sent: head(item.text, MAP_CHAT_USER_TEXT_CHAR_LIMIT)
@@ -1016,7 +1034,8 @@ function buildOnce(input: MapChatContextInput, shrink: Shrink): MapChatContext {
     outline: outline.map(node => ({
       id: node.id,
       title: clip(node.title, TITLE_LIMIT),
-      ...(shrink.outlineSummaries ? { summary: clip(summaryLead(node.summary), SUMMARY_LIMIT) } : {}),
+      ...(leads.has(node.id) ? { summary: leads.get(node.id) } : {}),
+      ...(leads.has(node.id) && partly(node) ? { summaryCut: true } : {}),
       parentId: node.parentId,
       depth: node.depth,
       ...kindFields(node, !!input.aim),
@@ -1079,13 +1098,18 @@ function buildOnce(input: MapChatContextInput, shrink: Shrink): MapChatContext {
       : {}),
     ...(research.sent.length
       ? {
-          researchNotes: research.sent.map(note => ({
-            id: note.id,
-            title: note.title,
-            path: note.path,
-            readOnly: true,
-            detail: note.detail
-          })),
+          researchNotes: research.sent.map(note => {
+            const node = byId.get(note.id);
+            return {
+              id: note.id,
+              title: note.title,
+              path: note.path,
+              readOnly: true,
+              // The outline has the summary already, unless it was left out or cut there.
+              ...(node && partly(node) ? { summary: node.summary } : {}),
+              detail: note.detail
+            };
+          }),
           researchNotesNote: MAP_CHAT_RESEARCH_NOTES_NOTE
         }
       : {}),

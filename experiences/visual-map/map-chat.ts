@@ -26,6 +26,7 @@ import {
   placedImage,
   settledLine,
   onceImageLines,
+  restoredLine,
   STAGE_ORDER,
   settleExpandFailures,
   type MapChatChip,
@@ -425,6 +426,10 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
       autoApply: () => this.host.autoApply?.(),
       topicTitle: id => this.host.topicTitle(id),
       locateTopic: id => this.host.locateTopic?.(id),
+      messages: () => this.messages,
+      selectTopics: ids => this.host.selectTopics?.(ids),
+      // Words the user is typing stay as they are.
+      draft: text => void (this.inputEl.value.trim() || this.fillDraft(text, "")),
       hasRetry: () => !!this.host.retry,
       needsLook: line => this.imageParts.needsLook(line),
       buildPlan: (list, plan, message) => this.planCard.buildPlan(list, plan, message)
@@ -1593,25 +1598,14 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
       const answer: MapChatMessage = {
         role: "assistant",
         text: turn.reply,
-        lines: turn.lines.map((line): MapChatLine => ({
-          status: line.status === "skipped" || line.status === "failed" ? line.status : "done",
-          text: line.text,
-          ...(line.basis ? { basis: line.basis } : {})
-        })),
+        lines: turn.lines.map(restoredLine),
         modelLabel: turn.modelLabel || undefined,
         stale: true
       };
       if (turn.stalePlan) {
         // What the plan was left as: waiting (no plan line), cancelled, or applied (stopped midway counts) with its result lines.
         if (turn.planState && turn.planState !== "cancelled" && turn.planLines?.length)
-          answer.lines = [
-            ...answer.lines,
-            ...turn.planLines.map((line): MapChatLine => ({
-              status: line.status === "skipped" || line.status === "failed" ? line.status : "done",
-              text: line.text,
-              ...(line.basis ? { basis: line.basis } : {})
-            }))
-          ];
+          answer.lines = [...answer.lines, ...turn.planLines.map(restoredLine)];
         answer.plan = {
           reasons: [],
           items: [],
@@ -2417,6 +2411,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
       t("ui.map_chat_chain_resume_0", ""),
       (message.unread ?? []).map(item => `${item.oversize ? "o" : "d"}:${item.title}`).join("\n"),
       JSON.stringify(message.lines.map(line => line.basis ?? null)),
+      this.taskDetail.unseenKey(message),
       this.replyParts.replyBasisKey(message),
       t("ui.map_chat_basis_title_only"),
       t("ui.map_chat_chain_wait_tail"),

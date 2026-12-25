@@ -74,6 +74,8 @@ export type ChatOutcome =
       loud?: boolean;
       /** The proofread and picture lines of the research this action ran, as counts (topic chat's research_standard). */
       web?: string[];
+      /** The card whose summary was replaced. */
+      summaryCard?: string;
     }
   | {
       status: "skipped" | "failed";
@@ -81,6 +83,8 @@ export type ChatOutcome =
       created?: boolean;
       /** A failure whose own Notice was already raised: the topic chat's run end does not raise a second one. */
       noticed?: boolean;
+      /** The card that kept its summary because the model was not shown all of it. */
+      summaryCard?: string;
     };
 /** What the writes of one reply have made so far: the real id behind each `ref`, and the cards created, in order. */
 export interface ChatRun {
@@ -518,6 +522,9 @@ export class ChatActionWriter {
         if (this.ports.isMerging(node.id)) return skipped("ui.map_chat_skip_merge_locked");
         const changed = await this.chatTopicStale(node.id, baseline.topicHashes, action.kind === "edit_topic_note");
         if (changed) return changed;
+        // A summary is replaced whole: what the model did not read would be lost without anyone knowing.
+        if (action.kind === "update_summary" && baseline.topicHashes[node.id]?.summaryUnseen)
+          return { status: "skipped", reason: t("ui.map_chat_skip_summary_not_seen"), summaryCard: node.id };
         // The shared AI write gate on the card as the vault has it now (the stale check above read it again): a lock set
         // since the lock check is refused.
         const now = this.notes.get(node.id);
@@ -538,7 +545,7 @@ export class ChatActionWriter {
         );
         if (written === "discarded") return skipped("ui.map_chat_skip_stale");
         await this.chatTopicAccept(node.id, baseline.topicHashes);
-        return done;
+        return action.kind === "update_summary" ? { status: "done", summaryCard: node.id } : done;
       }
       case "move_topic": {
         const node = nodeOf(action.nodeId);
@@ -1252,6 +1259,7 @@ export class ChatActionWriter {
       title: now.title,
       parentId: now.parentId,
       ...(seen.summary !== undefined ? { summary: now.summary } : {}),
+      ...(seen.summaryUnseen ? { summaryUnseen: true as const } : {}),
       ...(seen.detailHash !== undefined ? { detailHash: contentHash(now.detail) } : {})
     };
   }

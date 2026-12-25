@@ -435,7 +435,8 @@
     "ui.zoom_out",
     "ui.split_action",
     "ui.split_ref",
-    "ui.untitled_mind_map"
+    "ui.untitled_mind_map",
+    "ui.guide_example_back"
   ],
   "facts": {
     "ui.0_moved": "a choice in the card settings",

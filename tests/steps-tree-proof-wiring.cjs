@@ -349,7 +349,7 @@ test('B4: families left out are counted with their reason; a run where every fam
 
 test('a card queued for research counts as busy', async () => {
   const h = await tree();
-  h.host.expansionCoordinator.isQueued = file => file === h.rent.path;
+  h.host.expansionBatches.set('batch', { status: 'running', queuedPaths: [h.rent.path] });
   await finish(h);
   assert.ok(!h.requests.some(request => titles(request).includes('Rent')));
 });

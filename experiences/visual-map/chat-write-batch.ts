@@ -15,7 +15,7 @@ export interface ChatWriteBatchHost {
   /** The view the reply runs in: its repaints wait too. */
   view: ChatBatchView & { renderHold: number; renderPending: boolean };
   render(): void;
-  plugin: {
+  plugin(): {
     views(): ChatBatchView[];
     mutate(work: () => Promise<void>): Promise<unknown>;
     rebuildDerivedData(scope: RebuildScope): Promise<unknown>;
@@ -38,7 +38,13 @@ export class ChatWriteBatch {
   hold(): void {
     if (this.heldViews.length) return;
     const own = this.host.view;
-    this.heldViews = [own, ...this.host.plugin.views().filter(view => view !== own)];
+    this.heldViews = [
+      own,
+      ...this.host
+        .plugin()
+        .views()
+        .filter(view => view !== own)
+    ];
     own.renderHold++;
     for (const view of this.heldViews) view.mapDiskSync.syncHold++;
   }
@@ -79,7 +85,7 @@ export class ChatWriteBatch {
       // another view queued before it (a drag released while the batch settled) still sees the batch's Map.md as the owed
       // read, not as an outside edit (resolveMapConflict).
       await this.waitAtMost(
-        this.host.plugin.mutate(async () => unhold()),
+        this.host.plugin().mutate(async () => unhold()),
         this.tailTimeoutMs
       );
     } catch {
@@ -94,8 +100,8 @@ export class ChatWriteBatch {
       try {
         // plugin.rebuildDerivedData reports its own failure; the queue only keeps it from running between two writes.
         await this.waitAtMost(
-          this.host.plugin.mutate(async () => {
-            await this.host.plugin.rebuildDerivedData({ roots: [], mapIds });
+          this.host.plugin().mutate(async () => {
+            await this.host.plugin().rebuildDerivedData({ roots: [], mapIds });
           }),
           this.tailTimeoutMs
         );

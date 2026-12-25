@@ -1,3 +1,4 @@
+import type { ChatTurns } from "./chat-turns";
 import { errorNotice } from "./note-style-picker";
 import { openBookReader } from "./book-reader-open";
 import { oneStopView, type OneStopActions } from "./book-one-stop";
@@ -28,7 +29,6 @@ import { roundCardOfNote } from "./book-round-cards";
 import type { BookItemRef } from "../../core/book-pipeline/ai-round";
 import { BookChapterReview } from "./book-chapter-review";
 import { BookChapterRewrite } from "./book-chapter-rewrite";
-import { ChatRecords } from "./chat-records";
 import { ResearchStageClock } from "./research-stage-clock";
 import { type App, Notice, TFile } from "obsidian";
 import {
@@ -45,7 +45,7 @@ export interface BookBarHost {
   app(): App;
   chapterReview(): BookChapterReview;
   chapterRewrite(): BookChapterRewrite;
-  chatLog(): ChatRecords;
+  chatTurns(): Pick<ChatTurns, "syncChiefEditor">;
   researchStageClock(): ResearchStageClock;
   bookStructurePanel(): BookStructurePanel;
   closed(): boolean;
@@ -85,9 +85,6 @@ export class BookBar {
   }
   private get chapterRewrite(): BookChapterRewrite {
     return this.host.chapterRewrite();
-  }
-  private get chatLog(): ChatRecords {
-    return this.host.chatLog();
   }
   private get researchStageClock(): ResearchStageClock {
     return this.host.researchStageClock();
@@ -231,7 +228,7 @@ export class BookBar {
         return note && roundCardOfNote(note, readPipelineStage(note.pipelineStage));
       }
     );
-    this.chatLog.syncChiefEditor();
+    this.host.chatTurns().syncChiefEditor();
     this.waitView.note(map, read.data.runId, state.mode);
     // The map-changed choice takes the keyboard once when it appears (the same way the inline asks do).
     if (state.mode !== "changed") this.bookMapFocusedRun = null;

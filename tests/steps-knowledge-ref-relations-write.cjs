@@ -38,7 +38,7 @@ async function harness() {
   await view.mapWrite.hydrate();
   return { contents, ids, paths, view, mapPath };
 }
-const relate = (h, fromId, toId) => h.view.chatWriter.chatChangeRelation({ kind: 'add_relation', fromId, toId, relationKind: 'supports' }, id => id);
+const relate = (h, fromId, toId) => h.view.chatTurns.writer.chatChangeRelation({ kind: 'add_relation', fromId, toId, relationKind: 'supports' }, id => id);
 
 test('F07b write path: add_relation card -> reference leaves the card note byte-identical and writes the relation in Map.md only', async () => {
   const h = await harness();

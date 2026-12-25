@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import vm from 'node:vm';
-import { canonicalVault, restorePreviousInstall, prepareTestVault, updateCurrentTestVault, verifyTestVault, sameRepoCleanCandidate, assertMayInstall, root, main, sourceFingerprint, assertSourceUnchanged, prepareObsidianProfile, ensureSessionProfile, selectObsidianRuntime, sessionVault, sessionVaultPrefix, ownerVaultPath, focusAction, whichInstalled, runHarnessCli, greenInstallRun, prepareSessionCandidate, assertBuildMatchesManifest, verificationSatisfies, assertSessionOwner, withSessionLock, sessionDisableExpression, reloadSessionVault, reloadPluginExpression, reloadRunningPlugin, reloadOwnerObsidian, ownerBusyViaCli, ownerHolds, vaultOpenInObsidian, ensureTestApp, testAppBundleId, launchArgs } from '../scripts/test-harness.mjs';
+import { canonicalVault, restorePreviousInstall, prepareTestVault, updateCurrentTestVault, verifyTestVault, sameRepoCleanCandidate, assertMayInstall, root, main, sourceFingerprint, assertSourceUnchanged, prepareObsidianProfile, ensureSessionProfile, selectObsidianRuntime, sessionVault, sessionVaultPrefix, ownerVaultPath, focusAction, whichInstalled, runHarnessCli, greenInstallRun, prepareSessionCandidate, assertBuildMatchesManifest, verificationSatisfies, assertSessionOwner, withSessionLock, sessionDisableExpression, reloadSessionVault, reloadPluginExpression, reloadRunningPlugin, reloadOwnerObsidian, ownerBusyViaCli, ownerHolds, vaultOpenInObsidian, ensureTestApp, testAppBundleId, launchArgs, launchEnv } from '../scripts/test-harness.mjs';
 import { fetchDepsTable, refreshDepsTable } from '../scripts/test-affected.mjs';
 import { typecheckArgs } from '../scripts/build-product.mjs';
 import { viewerCacheEnabled, viewerInputs, viewerCacheKey, viewerCacheHit, readViewerCache, saveViewerCache } from '../scripts/viewer-cache.mjs';
@@ -577,10 +577,11 @@ test('owner install guard: only running work in the open Obsidian refuses; a wai
     [{ bookRefindSlot: { jobs: one } }, 'bookRefind'], [{ livingNodes: { runs: one } }, 'livingRuns'], [{ livingNodes: { background: one } }, 'livingBackground'], [{ markdownAnnotations: { runs: one } }, 'annotations'], [{ expansionBatches: new Map([['a', { status: 'running' }]]) }, 'expansionBatches'], [{ writing: 1 }, 'writing']])
     assert.deepEqual(await busy(plugin(extra)), [name]);
   // A chat continuation runs between its rounds and while it waits for research; one that waits on a plan does not refuse.
-  const chain = phase => ({ chatChainRunner: { current: { state: { phase } } } });
-  for (const phase of ['round', 'waiting']) assert.deepEqual(await busy(plugin(), chain(phase)), ['chatChain']);
+  // `old`: how a build before 2026-12-25 names it; the owner's Obsidian may still run one.
+  const chain = (phase, old) => (old ? { chatChainRunner: { current: { state: { phase } } } } : { chatTurns: { chain: { current: { state: { phase } } }, conversation: { applying: false } } });
+  for (const old of [false, true]) for (const phase of ['round', 'waiting']) assert.deepEqual(await busy(plugin(), chain(phase, old)), ['chatChain']);
   for (const phase of ['plan', 'ended']) assert.deepEqual(await busy(plugin(), chain(phase)), []);
-  assert.deepEqual(await busy(plugin(), { mapChatConversation: { applying: true } }), ['chatApplying']);
+  for (const view of [{ chatTurns: { conversation: { applying: true } } }, { mapChatConversation: { applying: true } }]) assert.deepEqual(await busy(plugin(), view), ['chatApplying']);
   assert.deepEqual(await busy(plugin(), { researchAllRuns: { runs: one } }), ['researchAll']);
   // Not reachable: idle only when no Obsidian runs on the vault's profile.
   const failing = message => async () => { throw new Error(message); };
@@ -601,7 +602,9 @@ test('owner install guard: only running work in the open Obsidian refuses; a wai
     assert.match(source(`experiences/visual-map/${file}.ts`), new RegExp(`private readonly ${name} = new (Map|Set)`), `${file}.${name}`);
   // The probe reads the notes jobs through the run.
   assert.match(source('experiences/visual-map/book-pipeline-run.ts'), /^  get notesJobs\(\)/m);
-  for (const name of ['chatChainRunner', 'mapChatConversation', 'researchAllRuns']) assert.match(source('experiences/visual-map/view.ts'), new RegExp(`private readonly ${name} = new `), name);
+  assert.match(source('experiences/visual-map/view.ts'), /private readonly researchAllRuns = new /);
+  assert.match(source('experiences/visual-map/view.ts'), /private get chatTurns\(\): ChatTurns \{/);
+  for (const name of ['chain', 'conversation']) assert.match(source('experiences/visual-map/chat-turns.ts'), new RegExp(`^  private readonly ${name}: `, 'm'), name);
 });
 
 test('owner install: a chat plan that waits for Apply and an Obsidian in use hold the install; an answered plan does not', () => {
@@ -1316,4 +1319,9 @@ test('an owner install refuses a main.js built for another manifest version', ()
   assert.throws(check('Visual Agent Map release 0.38.0'), /not built from manifest version 0\.39\.0/);
   assert.throws(check('UNRELEASED CANDIDATE 0.39.01'), /not built/);
   assert.throws(check('Visual Agent Map release 0x39x0'), /not built/);
+});
+
+test('the Obsidian the harness opens carries no marks of the Claude session that runs it', () => {
+  // With them VAM's Claude calls would pass for that session's own.
+  assert.deepEqual(launchEnv({ PATH: '/bin', CLAUDECODE: '1', CLAUDE_CODE_ENTRYPOINT: 'claude-desktop', ANTHROPIC_BASE_URL: 'x', VAM_X: '1' }), { PATH: '/bin', VAM_X: '1' });
 });

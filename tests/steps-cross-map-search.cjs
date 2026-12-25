@@ -333,25 +333,25 @@ test('view: Cite in this map goes through addKnowledgeRef on the selected card, 
 test('view: Add to chat remembers only the identity; at send time the card is read again and a card that is no longer authorised is dropped', async () => {
   const h = await harness();
   const card = { mapId: 'map-other', mapPath: OTHER, mapTitle: 'Other map', nodeId: h.ids.original, notePath: h.notes.originalPath, title: 'Pricing in other' };
-  h.view.chatRequest.addCrossMapCardToChat(card); h.view.chatRequest.addCrossMapCardToChat(card);
-  assert.equal(h.view.chatTurn.chatOtherCards.size, 1, 'the same card is added once');
-  same(Object.keys([...h.view.chatTurn.chatOtherCards.values()][0]).sort(), ['mapId', 'mapPath', 'nodeId']);
-  const sent = await h.view.chatRequest.takeOtherMapCards();
+  h.view.chatTurns.request.addCrossMapCardToChat(card); h.view.chatTurns.request.addCrossMapCardToChat(card);
+  assert.equal(h.view.chatTurns.state.chatOtherCards.size, 1, 'the same card is added once');
+  same(Object.keys([...h.view.chatTurns.state.chatOtherCards.values()][0]).sort(), ['mapId', 'mapPath', 'nodeId']);
+  const sent = await h.view.chatTurns.request.takeOtherMapCards();
   assert.equal(sent.length, 1); assert.equal(sent[0].detail, 'ORIGINAL BODY'); assert.equal(sent[0].mapTitle, 'Other map'); assert.equal(sent[0].notePath, h.notes.originalPath);
-  assert.equal(h.view.chatTurn.chatOtherCards.size, 0, 'sent once, then cleared');
-  h.view.chatRequest.addCrossMapCardToChat(card);
+  assert.equal(h.view.chatTurns.state.chatOtherCards.size, 0, 'sent once, then cleared');
+  h.view.chatTurns.request.addCrossMapCardToChat(card);
   h.app.metadataCache.getFileCache = () => ({ frontmatter: { 'agent-map-node': true, 'topic-state': 'archived' } });
-  same(await h.view.chatRequest.takeOtherMapCards(), [], 'an archived card is not sent');
-  h.view.chatRequest.addCrossMapCardToChat(card);
-  for (let i = 0; i < 9; i++) h.view.chatRequest.addCrossMapCardToChat({ ...card, nodeId: `n${i}` });
-  assert.ok(h.view.chatTurn.chatOtherCards.size <= 5, 'at most five cards wait for a message');
+  same(await h.view.chatTurns.request.takeOtherMapCards(), [], 'an archived card is not sent');
+  h.view.chatTurns.request.addCrossMapCardToChat(card);
+  for (let i = 0; i < 9; i++) h.view.chatTurns.request.addCrossMapCardToChat({ ...card, nodeId: `n${i}` });
+  assert.ok(h.view.chatTurns.state.chatOtherCards.size <= 5, 'at most five cards wait for a message');
 });
 
 test('wiring: the new code stays out of map-search.ts and out of the files that must not know references', () => {
   const root = path.join(__dirname, '..');
   const read = f => fs.readFileSync(path.join(root, f), 'utf8');
   assert.equal(/cross-map|loadAuthorizedCards|CrossMap/.test(read('experiences/visual-map/map-search.ts')), false);
-  for (const name of fs.readdirSync(path.join(root, 'experiences/visual-map')).filter(n => /^(map-chat|living-node|run-all|topic-run|topic-synthesis|research-charts|research-guard|research-proof|research-image|research-write|argument-run)/.test(n) && n.endsWith('.ts')))
+  for (const name of fs.readdirSync(path.join(root, 'experiences/visual-map')).filter(n => /^(map-chat|living-node|run-all|topic-run|topic-synthesis|research-charts|research-guard|ai-note-write|research-proof|research-image|research-write|argument-run)/.test(n) && n.endsWith('.ts')))
     assert.equal(/cross-map-corpus|loadAuthorizedCards/.test(read(`experiences/visual-map/${name}`)), false, name);
   const corpusSource = read('experiences/visual-map/cross-map-corpus.ts');
   assert.equal(/foldSearchTextCached/.test(corpusSource), false, 'folds at read time, not into the global cache');

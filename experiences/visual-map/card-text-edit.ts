@@ -290,13 +290,14 @@ export class CardTextEdit {
       this.mapCanvas.focusNodeId = parentId;
       this.canvasHold.keepCanvasOnFieldRestore = true; // the repaint that hands focus back must not pan (consumed by render)
     };
-    if (this.history.undoEntry !== step) {
-      // Something else was recorded since the topic was made: it stays (no silent undo of another change).
-      handBackFocus();
-      this.host.render();
-      return;
-    }
     this.mapQueue.enqueue(async () => {
+      // Asked when its turn comes: during a research run many writes wait in the queue, and one of them may be the newest step by now.
+      if (this.history.undoEntry !== step) {
+        // Something else was recorded since the topic was made: it stays (no silent undo of another change).
+        handBackFocus();
+        this.host.render();
+        return;
+      }
       await this.host.travel(false);
       // A conflict window may have come up instead of the undo: then the topic stays as it was.
       if (this.history.redoEntry !== step) return;

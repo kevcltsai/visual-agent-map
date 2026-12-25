@@ -267,7 +267,7 @@ test('a folder rename while a chat batch holds the views is read back correctly 
   const a = await h.map('Alpha', 3);
   const view = await h.open(a);
   const folder = folderOf(a), moved = `${folder} renamed`;
-  view.chatBatch.hold();
+  view.chatTurns.batch.hold();
   h.reset();
   await h.app.fileManager.renameFile(h.files.get(folder), moved);
   await settle(h.plugin);
@@ -277,7 +277,7 @@ test('a folder rename while a chat batch holds the views is read back correctly 
   // A card changed outside meanwhile: the read-back on release must see it.
   const card = view.map.nodes[0];
   await h.repo.updateNote(card.path, { summary: 'changed during the hold' });
-  await view.chatBatch.release();
+  await view.chatTurns.batch.release();
   await settle(h.plugin);
   assert.ok(h.counts.hydrates >= 1, 'released: the map is read back');
   assert.equal(view.notes.size, 3);
@@ -380,7 +380,7 @@ test('a merge that keeps a source card\'s name: the merged card stays on its own
   const h = harness();
   const mapPath = await h.map('Alpha', 2);
   const view = await h.open(mapPath);
-  Object.assign(view, { ancestorContext: async () => '', focusNode() {} }); view.noteRecord.queueCharts = () => {};
+  Object.assign(view, { ancestorContext: async () => '', focusNode() {} }); view.plugin.topicRuns.charts.ask = () => {};
   const sources = view.map.nodes.map(node => ({ id: node.id, path: node.path }));
   const idle = () => h.plugin.mutate(async () => {}, { synchronize: false }).then(() => new Promise(resolve => setTimeout(resolve, 5))).then(() => h.plugin.mutate(async () => {}, { synchronize: false }));
   await h.plugin.mutate(() => view.mergeFlow.mergeSelected('Card 1', { path: mapPath, mapId: view.map.id, parentId: null, targetId: null, sources }));
@@ -422,7 +422,7 @@ async function mergedPair(prepare) {
   const mapPath = await h.map('Alpha', 3);
   await prepare?.(h, mapPath);
   const view = await h.open(mapPath);
-  Object.assign(view, { ancestorContext: async () => '', focusNode() {} }); view.noteRecord.queueCharts = () => {};
+  Object.assign(view, { ancestorContext: async () => '', focusNode() {} }); view.plugin.topicRuns.charts.ask = () => {};
   const idle = () => h.plugin.mutate(async () => {}, { synchronize: false }).then(() => new Promise(resolve => setTimeout(resolve, 5))).then(() => settle(h.plugin));
   const sources = view.map.nodes.slice(0, 2).map(node => ({ id: node.id, path: node.path }));
   const cards = async () => Object.fromEntries(Array.from((await h.repo.readMap(mapPath)).nodes, node => [node.id, node.path]));

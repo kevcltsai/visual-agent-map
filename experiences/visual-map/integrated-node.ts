@@ -207,17 +207,20 @@ export class IntegratedNode {
       try {
         // Best effort: a note that was written is never put at risk by the diagram step.
         const savedNote = await this.plugin.repo.readNote(integrated.path, this.map ?? undefined);
-        this.noteRecord.queueCharts({
-          path: integrated.path,
-          saved: savedNote,
-          context,
-          detail: savedNote.detail,
-          formatIssues: result.formatIssues,
-          model,
-          reasoning: task.reasoning,
-          language,
-          template: detailTemplate
-        });
+        this.plugin.topicRuns.charts.queue(
+          {
+            path: integrated.path,
+            saved: savedNote,
+            context,
+            detail: savedNote.detail,
+            formatIssues: result.formatIssues,
+            model,
+            reasoning: task.reasoning,
+            language,
+            template: detailTemplate
+          },
+          this.noteRecord.charts()
+        );
       } catch (error) {
         console.warn("Visual Agent Map chart step", error);
       }

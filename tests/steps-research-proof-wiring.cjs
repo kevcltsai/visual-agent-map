@@ -2,6 +2,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const S = require('./support.cjs');
+const { runCard } = S;
 const { core, fixture, DEFAULT_SETTINGS, obsidian, withExpansionCoordinator, attachTopicRuns, startResearch, until } = S;
 
 const MAP = 'Agent Workspace/Topics/map-a/Map.md';
@@ -67,7 +68,7 @@ async function harness({ read = false, detail = read ? `${SENTENCE} [a](${READ})
   view.chatHighlight.armHighlightFade = () => {};
   const hydrate = async () => { view.notes = new Map(await Promise.all(mapDoc.nodes.map(async n => [n.id, await repo.readNote(n.path, mapDoc)]))); };
   Object.assign(view, { path: MAP, map: mapDoc, contentEl: { querySelector: () => null }, render() {}, ancestorContext: async () => '' }); Object.assign(view.mapWrite ??= {}, { hydrate });
-  view.noteRecord.queueCharts = job => { log.charts.push({ job, order: log.order.length, at: [...log.order] }); };
+  view.plugin.topicRuns.charts.ask = job => { log.charts.push({ job, order: log.order.length, at: [...log.order] }); };
   await hydrate();
   const run = async (options = {}) => {
     const handle = await startResearch(host, node, { map: mapDoc, request: { task: 'go', ...research, ...(options.request ?? {}) }, done: result => { log.done.push(result); }, queueCharts: job => log.charts.push({ job, at: [...log.order] }), ...options.start });
@@ -319,7 +320,7 @@ for (const start of ['Old text.', '']) test(`the fix is its own undo step: the f
   const h = await harness({ read: true, script: { proof: () => proofReply(check()) } });
   if (!start) { await h.repo.updateNote(h.node.path, { detail: '' }); await h.hydrate(); }
   const before = await h.note();
-  await new Promise(resolve => h.view.researchRun.runAgent(h.node, { done: resolve, failed: message => { throw new Error(message); }, request: { task: 'go', ...research } }));
+  await new Promise(resolve => runCard(h.view, h.node, { done: resolve, failed: message => { throw new Error(message); }, request: { task: 'go', ...research } }));
   const fixed = await h.note();
   assert.ok(fixed.detail.includes('built in 1503'));
   await h.view.history.undo().undo();
@@ -341,7 +342,7 @@ test('the fix undo and redo carry the preview: a fact fix with a longer AI previ
   const ask = h.host.askModel;
   h.host.askModel = async (...args) => ({ ...(await ask(...args)), preview });
   const shown = async () => /> \[!info\]- Preview\n((?:> .*\n?)+)/.exec(h.raw())?.[1] ?? '';
-  await new Promise(resolve => h.view.researchRun.runAgent(h.node, { done: resolve, failed: message => { throw new Error(message); }, request: { task: 'go', ...research } }));
+  await new Promise(resolve => runCard(h.view, h.node, { done: resolve, failed: message => { throw new Error(message); }, request: { task: 'go', ...research } }));
   const fixed = await shown();
   assert.doesNotMatch(fixed, /1530/, 'the fact fix replaced the longer preview');
   await h.view.history.undo().undo();
@@ -416,14 +417,14 @@ test('a batch stopped while a card was proofread counts that card as succeeded; 
   assert.equal(state.succeeded, 1, 'the written card counts, the other never ran');
 });
 
-test('researchCard returns "written" once the note was written, also when Stop came during the proofread', async () => {
+test('a research is written once the note was written, also when Stop came during the proofread', async () => {
   const h = await harness({ read: true, script: { proof: options => forever(options.signal) } });
   const batch = new AbortController();
   const child = h.mapDoc.nodes[0];
   const running = h.view.researchRun.researchCard(child, { choices: { researchMode: 'local', researchDepth: 'normal', visualMode: 'off', referenceGroups: [] }, signal: batch.signal });
   await until(() => h.log.proof.length === 1);
   batch.abort();
-  assert.equal(await running, 'written');
+  assert.equal((await running).kind, 'written');
   assert.equal((await h.note()).status, 'completed');
 });
 

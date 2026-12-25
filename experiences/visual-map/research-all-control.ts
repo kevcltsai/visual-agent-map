@@ -1,4 +1,4 @@
-import { type MultiResearch } from "./multi-research";
+import { type MultiResearch, type ResearchBatchResult } from "./multi-research";
 import { type ResearchStatus } from "./research-status";
 import { StructureReviewControl } from "./structure-review-control";
 import { aiModeOptions, briefOptions } from "./ai-mode";
@@ -41,7 +41,6 @@ import { batchPlanModes, planBatchTrees, plannedCards, type ResearchPlanSession 
 import { pickableTrees } from "./tree-picker";
 import { MAX_BATCH_CONCURRENCY } from "./expansion-batch";
 import type VisualAgentMapPlugin from "../../main";
-import type { ResearchWebTally } from "./chat-research-run";
 import { justDoneOf } from "./just-done";
 import type { ResearchMeter } from "./research-paint";
 
@@ -60,7 +59,6 @@ export interface ResearchAllControlHost {
   topicIntegration(): TopicIntegration;
   treeAlignment(): TreeAlignment;
   researchAllRuns(): ResearchAllRuns;
-  proofRuns(): ResearchAllRuns;
   render(): void;
   closed(): boolean;
 }
@@ -105,9 +103,6 @@ export class ResearchAllControl {
   }
   private get researchAllRuns(): ResearchAllRuns {
     return this.host.researchAllRuns();
-  }
-  private get proofRuns(): ResearchAllRuns {
-    return this.host.proofRuns();
   }
   private get closed(): boolean {
     return this.host.closed();
@@ -292,41 +287,30 @@ export class ResearchAllControl {
         return blocked;
       }).length;
       const knowledge: Promise<ResearchAllLeafOutcome> = split.knowledgeIds.length
-        ? new Promise<ResearchAllLeafOutcome>(resolve => {
-            void this.multiResearch.startMultiResearch(
-              {
+        ? this.multiResearch
+            .startMultiResearch({
+              request: {
                 requirements: "",
                 settled,
                 ...batchChoice,
                 ...(whole || split.knowledgeIds.length >= 2 ? { rewrite: true } : {}),
                 ...(referenceGroups.length ? { referenceGroups } : {})
               },
-              undefined,
-              undefined,
-              outcome => {
-                for (const id of settledIds(outcome)) writtenIds.add(id);
-                noteFailed(outcome);
-                resolve(
-                  outcome.kind === "settled"
-                    ? {
-                        kind: "settled",
-                        succeeded: outcome.succeeded,
-                        failed: outcome.failed,
-                        stopped: outcome.stopped
-                      }
-                    : { kind: "not_started" }
-                );
-              },
-              controller.signal,
-              undefined,
-              split.knowledgeIds,
-              this.runAvailability.researchAllKnowledgeKey(),
+              signal: controller.signal,
+              ids: split.knowledgeIds,
+              key: this.runAvailability.researchAllKnowledgeKey(),
               // With 「先做企劃再查」 on, these cards are planned and looked up like any batch; the outline still proofreads them.
-              settled.switches?.plan
-                ? { proofTree: outline, chartOwner: controller.signal, sourcesRead }
-                : { outline, chartOwner: controller.signal, sourcesRead }
-            );
-          })
+              ...(settled.switches?.plan ? { proofTree: outline } : { outline }),
+              chartOwner: controller.signal,
+              sourcesRead
+            })
+            .then(outcome => {
+              for (const id of settledIds(outcome)) writtenIds.add(id);
+              noteFailed(outcome);
+              if (outcome.kind !== "settled") return { kind: "not_started" };
+              const { succeeded, failed, stopped } = outcome;
+              return { kind: "settled", succeeded, failed, stopped };
+            })
         : Promise.resolve({ kind: "not_started" });
       // One chain of question trees, with its own plan and leaf batch.
       const chain = async (chainRoots: string[], after: boolean): Promise<ResearchAllResult> => {
@@ -413,27 +397,21 @@ export class ResearchAllControl {
                 )
             );
             const batch = async (ids: string[]): Promise<ResearchAllLeafOutcome> => {
-              const outcome = await new Promise<ChatResearchOutcome>(resolve => {
-                void this.multiResearch.startMultiResearch(
-                  {
-                    requirements: "",
-                    settled,
-                    ...batchChoice,
-                    ...(rewrite ? { rewrite: true } : {}),
-                    ...(referenceGroups.length ? { referenceGroups } : {})
-                  },
-                  undefined,
-                  (_web, older) => {
-                    summaryOnly += older;
-                  },
-                  resolve,
-                  signal,
-                  undefined,
-                  ids,
-                  this.runAvailability.researchAllLeafKey(after),
-                  { ...(session ? { session } : {}), chartOwner: controller.signal }
-                );
+              const outcome = await this.multiResearch.startMultiResearch({
+                request: {
+                  requirements: "",
+                  settled,
+                  ...batchChoice,
+                  ...(rewrite ? { rewrite: true } : {}),
+                  ...(referenceGroups.length ? { referenceGroups } : {})
+                },
+                signal,
+                ids,
+                key: this.runAvailability.researchAllLeafKey(after),
+                ...(session ? { session } : {}),
+                chartOwner: controller.signal
               });
+              if (outcome.kind === "settled") summaryOnly += outcome.summaryOnly;
               for (const id of settledIds(outcome)) writtenIds.add(id);
               if (outcome.kind !== "settled") return { kind: "not_started" };
               const ran = (outcome.topics ?? []).filter(topic => parents.includes(topic.id));
@@ -618,38 +596,32 @@ export class ResearchAllControl {
   /** The batch of 快速研究: each card researched briefly once, from the outline of its tree, then its charts; no plan, proofread or videos. `key`: one card's own batch. */
   runBriefs(
     ids: readonly string[],
-    onWeb: ((web: ResearchWebTally) => void) | undefined,
     signal: AbortSignal,
     key = this.runAvailability.researchAllKnowledgeKey(),
     /** The user's own words for the research, sent with every card. */
     requirements = ""
-  ): Promise<ChatResearchOutcome> {
+  ): Promise<ResearchBatchResult> {
     const { webResearch, mapChatFindImages } = this.plugin.settings;
-    return new Promise(resolve => {
-      void this.multiResearch.startMultiResearch(
-        {
-          requirements,
-          settled: briefOptions(
-            aiModeOptions(mapChatFindImages, false, "fast", webResearch !== false, true),
-            mapChatFindImages
-          ),
-          // A card that holds the user's own text keeps it.
-          rewrite: false
-        },
-        undefined,
-        onWeb,
-        resolve,
-        signal,
-        undefined,
-        ids,
-        key,
-        { outline: this.cardContext.subtreePlanNodes(), chartOwner: signal }
-      );
+    return this.multiResearch.startMultiResearch({
+      request: {
+        requirements,
+        settled: briefOptions(
+          aiModeOptions(mapChatFindImages, false, "fast", webResearch !== false, true),
+          mapChatFindImages
+        ),
+        // A card that holds the user's own text keeps it.
+        rewrite: false
+      },
+      signal,
+      ids,
+      key,
+      outline: this.cardContext.subtreePlanNodes(),
+      chartOwner: signal
     });
   }
   /** 全部校對 runs on this map: says so. */
   blockedByProof(): boolean {
-    if (!this.proofRuns.isRunning(this.treeProofKey())) return false;
+    if (!this.cardRuns.treeProofRunning()) return false;
     new Notice(t(this.refitting ? "ui.research_blocked_by_refit" : "ui.research_all_blocked_by_proof"));
     return true;
   }

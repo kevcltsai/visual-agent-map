@@ -37,7 +37,6 @@ async function harness({ count = 1 } = {}) {
     releaseOutline() {}, setOutlineActive() {}, detailsShown: () => false, closeStaleDetails() {},
     mutate: work => (pending = Promise.resolve().then(work))
   });
-  plugin.isNoteTaskBusy = p => Plugin.prototype.isNoteTaskBusy.call(plugin, p);
   const view = new VisualAgentMapView({ app }, plugin);
   Object.assign(view, { contentEl: dom.element('div') });
   Object.assign(view.mapCanvas ??= {}, { stageEl: dom.element('div') });
@@ -196,7 +195,8 @@ test('both writers register the path in plugin.running before they write status 
   // The research and integrate-children runs moved into the run module, which registers through TopicRuns.begin (it adds to the same running set).
   const writers = [
     ['experiences/visual-map/view.ts', /this\.plugin\.running\.add\(/],
-    ['experiences/visual-map/topic-run.ts', /this\.begin\(path, (kind|"integrateChildren")/]
+    ['experiences/visual-map/topic-run.ts', /this\.begin\(path, "integrateChildren"/],
+    ['experiences/visual-map/card-research.ts', /this\.host\.begin\(path\)/]
   ].flatMap(([file, registration]) => {
     const source = fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
     return [...source.matchAll(/updateNote\(\s*[^)]*\{\s*status:\s*"running"/g)].map(match => ({ file, registered: registration.test(source.slice(Math.max(0, match.index - 6000), match.index)) }));

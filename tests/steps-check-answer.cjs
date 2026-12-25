@@ -172,7 +172,7 @@ async function batch(requirements, over = {}, request = {}) {
   for (const node of h.view.map.nodes) await h.repo.updateNote(node.path, { summary: OLD, detail: '### 核心結論\n\n舊的內文。', aiDetail: 'rewrite', ...over });
   const topics = [];
   h.select(allIds(h));
-  await h.view.multiResearch.startMultiResearch({ requirements, ...request, researchMode: 'local', researchDepth: 'normal', imageSearch: false }, undefined, undefined, undefined, undefined, topic => topics.push(topic), undefined, undefined, { userWords: [requirements] });
+  await h.view.multiResearch.startMultiResearch({ request: { requirements, ...request, researchMode: 'local', researchDepth: 'normal', imageSearch: false }, onCard: topic => topics.push(topic), userWords: [requirements] });
   await h.finished();
   return { h, seen, topics, notes: await Promise.all(h.view.map.nodes.map(node => h.note(node))) };
 }

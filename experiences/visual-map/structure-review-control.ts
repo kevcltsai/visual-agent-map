@@ -18,7 +18,7 @@ import {
 } from "../../core/steps/structure-review/tree-proposals";
 import { closeHints, hintKey, hintsClosed } from "../../core/closed-hints";
 import { type AiLockReason } from "../../core/ai-lock";
-import { aiWriteGate } from "../../core/ai-write-gate";
+import { aiWriteRefusal } from "./ai-note-write";
 import { type OutlineImportRequest } from "./outline-import-modal";
 import { StructureReviewModal } from "./structure-review-modal";
 import { TreeProposalsModal } from "./tree-proposals-modal";
@@ -180,7 +180,7 @@ export class StructureReviewControl {
           const note = id ? fresh.get(id) : undefined;
           if (read === undefined || !note) continue;
           // The thrown message is the one notice (mutate() shows it); a Notice here as well showed it twice.
-          if (aiWriteGate({ owned: true, version: { read, now: structureContentVersion(note) } }).length)
+          if (aiWriteRefusal({ owned: true, version: { read, now: structureContentVersion(note) } }))
             throw new Error(t("ui.structure_review_stale_content"));
         }
         await work();

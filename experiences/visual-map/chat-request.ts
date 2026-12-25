@@ -1,3 +1,4 @@
+import type { ChatView } from "./chat-view";
 import { outputLanguageForMap, mapChatLanguageSources } from "../../core/content-language";
 import { unitForLanguage } from "../../core/book-pipeline/length-plan";
 import { effectiveSummaryRange, type SummaryItem, type TextItem } from "./canvas-items";
@@ -22,7 +23,7 @@ import { PLACEHOLDER_MAP_NAMES, isPlaceholderMapTitle } from "../../core/default
 import { type MapDocument, type MapNode } from "../../map-model";
 import { isManagedMapPath, type Note, isPlaceholder } from "../../repository";
 import { bookPlanChatInput, type BookPlanChatDeps } from "./book-plan-chat";
-import { MapChatPanel, type MapChatChip, type MapChatOrigin } from "./map-chat";
+import { type MapChatChip, type MapChatOrigin } from "./map-chat";
 import type { FoundCards } from "./map-chat-types";
 import {
   buildMapChatContext,
@@ -51,15 +52,26 @@ import type { MapChatFiles } from "../../core/map-chat-files";
 
 /** What building a map chat request needs from the map view. */
 export interface ChatRequestHost {
-  plugin(): VisualAgentMapPlugin;
+  plugin(): Pick<
+    VisualAgentMapPlugin,
+    "aiCalls" | "aiTasks" | "currentModelChoice" | "knowledgeIndex" | "logs" | "modelLabel" | "repo" | "settings"
+  >;
   session(): MapSession;
   chatTurn(): ChatTurnState;
-  runAvailability(): RunAvailability;
-  cards(): CardTaskContext;
+  runAvailability(): Pick<RunAvailability, "otherProviderTarget">;
+  cards(): Pick<
+    CardTaskContext,
+    | "hypothesisLeaningOf"
+    | "hypothesisStrengthOf"
+    | "readMapSourceGroups"
+    | "relationsEnabled"
+    | "topicKindOf"
+    | "usageMapField"
+  >;
   chatFiles(): MapChatFiles;
-  chatLog(): ChatRecords;
-  chatPicture(): ChatPicture;
-  chatRollup(): ChatRollup;
+  chatLog(): Pick<ChatRecords, "markOwnFilesRecorded">;
+  chatPicture(): Pick<ChatPicture, "chatSelectedImage" | "readChatImage">;
+  chatRollup(): Pick<ChatRollup, "finalQuestions">;
   closed(): boolean;
   refResolved(): ReadonlyMap<string, RefResolution>;
   onScreenSiblingOrder(map: MapDocument): MapNode[];
@@ -72,7 +84,7 @@ export interface ChatRequestHost {
 /** Builds what one map chat message sends, and keeps the reading of files, past cards and map sources it needs. */
 export class ChatRequest {
   constructor(private readonly host: ChatRequestHost) {}
-  private get plugin(): VisualAgentMapPlugin {
+  private get plugin(): ReturnType<ChatRequestHost["plugin"]> {
     return this.host.plugin();
   }
   private get map(): MapDocument | null {
@@ -87,22 +99,22 @@ export class ChatRequest {
   private get chatTurn(): ChatTurnState {
     return this.host.chatTurn();
   }
-  private get runAvailability(): RunAvailability {
+  private get runAvailability(): ReturnType<ChatRequestHost["runAvailability"]> {
     return this.host.runAvailability();
   }
-  private get cardContext(): CardTaskContext {
+  private get cardContext(): ReturnType<ChatRequestHost["cards"]> {
     return this.host.cards();
   }
   private get chatFiles(): MapChatFiles {
     return this.host.chatFiles();
   }
-  private get chatLog(): ChatRecords {
+  private get chatLog(): ReturnType<ChatRequestHost["chatLog"]> {
     return this.host.chatLog();
   }
-  private get chatPicture(): ChatPicture {
+  private get chatPicture(): ReturnType<ChatRequestHost["chatPicture"]> {
     return this.host.chatPicture();
   }
-  private get chatRollup(): ChatRollup {
+  private get chatRollup(): ReturnType<ChatRequestHost["chatRollup"]> {
     return this.host.chatRollup();
   }
   private get closed(): boolean {
@@ -514,7 +526,7 @@ export class ChatRequest {
     context: MapChatRequest["context"],
     facts: {
       message: string;
-      chat: MapChatPanel;
+      chat: ChatView;
       origin: MapChatOrigin;
       continuation: NonNullable<MapChatOrigin["chain"]>["continuation"] | undefined;
       map: MapDocument;
@@ -616,7 +628,7 @@ export class ChatRequest {
   }
   async buildChatRequest(
     message: string,
-    chat: MapChatPanel,
+    chat: ChatView,
     origin: MapChatOrigin,
     signal: AbortSignal = new AbortController().signal,
     /** The model of this turn, resolved once by the conversation (after its usage notice): every AI call of the build uses it. */

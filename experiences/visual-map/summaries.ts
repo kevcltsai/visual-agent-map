@@ -17,13 +17,9 @@ import {
   type SummaryItem,
   type SummaryRefusal
 } from "./canvas-items";
-import {
-  avoidBracketObstacles,
-  bracketGeometry,
-  type BracketRect,
-  type BracketResult
-} from "./summary-bracket-geometry";
-import { wrapText } from "./wrap-text";
+import { bracketGeometry, type BracketRect, type BracketResult } from "./summary-bracket-geometry";
+import { summaryBracket } from "./summary-brackets";
+import { childIndex } from "../../map-graph";
 import { boxOf, MapCanvas } from "./map-canvas";
 import { MapLayout } from "./map-layout";
 import { MapWrite } from "./map-write";
@@ -208,52 +204,18 @@ export class Summaries {
   /** The rectangles of the cards drawn for a run of siblings and everything shown under them; null when none is drawn (folded away). */
   summaryGeometry(parentId: string, range: readonly string[], text?: string): BracketResult | null {
     if (!this.map || !range.length) return null;
-    const nodes = this.map.nodes,
-      children = new Map<string, string[]>();
-    for (const node of nodes)
-      if (node.parentId) children.set(node.parentId, [...(children.get(node.parentId) ?? []), node.id]);
+    const map = this.map;
     const rectOf = (id: string): BracketRect | null => {
       const card = this.mapCanvas.cardEls.get(id);
       if (!card) return null;
       const box = boxOf(card);
       return { x: box.x, y: box.y, w: box.width, h: box.height };
     };
-    const rangeRects: BracketRect[] = [],
-      all: BracketRect[] = [],
-      members = new Set<string>();
-    for (const id of range) {
-      const own = rectOf(id);
-      if (!own) continue;
-      rangeRects.push(own);
-      const stack = [id],
-        seen = new Set<string>();
-      while (stack.length) {
-        const current = stack.pop()!;
-        if (seen.has(current)) continue;
-        seen.add(current);
-        members.add(current);
-        const rect = rectOf(current);
-        if (rect) all.push(rect);
-        stack.push(...(children.get(current) ?? []));
-      }
-    }
-    if (!rangeRects.length) return null;
-    const parentCard = rectOf(parentId),
-      direction = this.mapLayout.directionOf(this.map, range[0]);
-    const geometry = bracketGeometry(direction, all, parentCard, rangeRects);
-    if (!geometry.ok || text === undefined) return geometry;
-    // The layout does not make room for a bracket, so its text steps outward past the cards that are not part of the run.
-    const obstacles: BracketRect[] = [];
-    for (const id of this.mapCanvas.cardEls.keys()) {
-      if (members.has(id)) continue;
-      const rect = rectOf(id);
-      if (rect) obstacles.push(rect);
-    }
-    const lines = wrapText(text, 200 - 12).length || 1;
-    return {
-      ...geometry,
-      label: avoidBracketObstacles(geometry.side, geometry.label, { w: 200, h: lines * 18 + 4 }, obstacles)
-    };
+    // A root is nobody's child, also not of a hand-written card whose id is empty.
+    const kids = childIndex(map.nodes.filter(node => node.parentId));
+    return summaryBracket(range, text, kids, this.mapCanvas.cardEls.keys(), rectOf, run =>
+      bracketGeometry(this.mapLayout.directionOf(map, range[0]), run.all, rectOf(parentId), run.own)
+    );
   }
   /** Whether these topics can be bracketed now; a refusal carries the i18n key that says why (shown, announced, and the button's title). */
   private summaryEntryCheck(

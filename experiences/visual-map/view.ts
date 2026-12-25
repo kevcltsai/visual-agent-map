@@ -1974,7 +1974,7 @@ export class VisualAgentMapView extends ItemView {
     }));
   }
   private cardCoverLayerState?: CardCoverLayer;
-  private get cardCoverLayer(): CardCoverLayer {
+  get cardCoverLayer(): CardCoverLayer {
     return (this.cardCoverLayerState ??= new CardCoverLayer({
       session: () => this.session,
       plugin: this.plugin,

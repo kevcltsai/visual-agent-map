@@ -5099,6 +5099,8 @@ export const en = {
     "The backup could not be saved, so the remaining notes were not deleted. Check that the disk has free space, then try again.",
   "ui.notes_deleted_0": "Deleted the notes of {0} cards. Their titles and summaries stay.",
   "ui.notes_deleted_one": "Deleted the note of this card. Its title and summary stay.",
+  "ui.notes_deleted_late_0":
+    "Obsidian was closed before all notes were deleted. That is finished now. Cards without their notes: {0}. Titles and summaries stay.",
   "ui.quick_switches_head": "What quick research does besides (slower, more tokens)",
   "ui.quick_switches_head_offline": "Quick research: also (turn on web research first)",
   "ui.quick_switch_images": "Search for pictures",

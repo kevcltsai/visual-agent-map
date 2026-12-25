@@ -135,14 +135,14 @@ test('closed in the middle: the next start backs up and empties the rest, and le
   await h.kept.keep({ id: 'cut', notes });
   h.contents.set(h.path.Trip, notes[0].after); // done before it was closed
   h.contents.set(h.path.Stay, `${h.contents.get(h.path.Stay)}\nNew words.`);
-  const removed = await h.bundle.finishRemovals(h.repo, h.kept, h.plugin.backupBookNote);
+  const { removed } = await h.bundle.finishRemovals(h.repo, h.kept, h.plugin.backupBookNote);
   assert.deepEqual(['Trip', 'Food', 'Stay'].map(h.has), [false, false, true]);
   assert.equal(h.backups.length, 1);
   assert.deepEqual(Array.from(removed, note => note.path).sort(), [h.path.Food, h.path.Trip].sort(), 'both can go back, also the one done before');
   assert.equal((await h.kept.left()).length, 0);
 });
 
-test('closed in the middle: the start says so, and its Undo puts all of them back but a note changed since', async () => {
+test('closed in the middle: the start says so, and its Undo puts all of them back', async () => {
   const h = await harness(), before = new Map(h.contents), notes = workOf(h, ['Trip', 'Food']);
   await h.kept.keep({ id: 'cut', notes });
   h.contents.set(h.path.Trip, notes[0].after);
@@ -158,6 +158,37 @@ test('closed in the middle: the start says so, and its Undo puts all of them bac
   for (const [file, text] of before) assert.equal(h.contents.get(file), text, `${file} is back`);
   assert.equal(h.plugin.reread, 1);
   assert.equal((await h.kept.left()).length, 0);
+});
+
+test('the Undo of that start leaves a note changed since, and names it', async () => {
+  const h = await harness(), before = new Map(h.contents);
+  await h.kept.keep({ id: 'cut', notes: workOf(h, ['Trip', 'Food']) });
+  const copies = new h.bundle.MapCopies(h.plugin);
+  copies.removals = h.kept;
+  await copies.finish();
+  h.contents.set(h.path.Food, `${h.contents.get(h.path.Food)}\nNew words.`);
+  h.Notice.all[0].actions[0].click();
+  await h.idle();
+  assert.equal(h.contents.get(h.path.Trip), before.get(h.path.Trip));
+  assert.match(h.contents.get(h.path.Food), /New words\./);
+  assert.equal(h.Notice.all.length, 2);
+  assert.match(h.Notice.all[1].message, /Food/);
+  assert.doesNotMatch(h.Notice.all[1].message, /Trip/);
+});
+
+test('a backup that fails at that start is told, and the removal waits for the next one', async () => {
+  const h = await harness(), good = h.plugin.backupBookNote;
+  await h.kept.keep({ id: 'cut', notes: workOf(h, ['Trip', 'Food']) });
+  const copies = new h.bundle.MapCopies(h.plugin);
+  copies.removals = h.kept;
+  h.plugin.backupBookNote = async () => ({ ok: false });
+  await copies.finish();
+  assert.deepEqual(['Trip', 'Food'].map(h.has), [true, true]);
+  assert.deepEqual([h.notices.length, (await h.kept.left()).length], [1, 1]);
+  h.plugin.backupBookNote = good;
+  await copies.finish();
+  assert.deepEqual(['Trip', 'Food'].map(h.has), [false, false]);
+  assert.equal(h.Notice.all.at(-1).actions.length, 1, 'now with its Undo');
 });
 
 test('an undo that was cut off is finished at the next start, without a word', async () => {

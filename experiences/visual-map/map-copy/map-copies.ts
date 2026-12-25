@@ -8,7 +8,7 @@ import type { Repository } from "../../../repository";
 import { backgroundResultNotice } from "../../../ui/background-run";
 import { errorNotice } from "../note-style-picker";
 import { finishCopies, writeCopiedNotes } from "./copy-map";
-import { finishRemovals, putNotesBack, readNoteRemoval, type NoteRemovalWork } from "../note-removal";
+import { finishRemovals, readNoteRemoval, removalStep, type NoteRemovalWork } from "../note-removal";
 
 /** 「複製」 and 「複製成新的心智圖」: the new map opens at once and its notes are written behind it, also over a restart. */
 export class MapCopies {
@@ -99,20 +99,26 @@ export class MapCopies {
       this.plugin.logs.appendLog("error", error instanceof Error ? error.message : String(error), error);
     }
   }
-  /** The step of a removal went with the closed Obsidian: this notice is its undo, so it stays until it is pressed. */
+  /** The history went with the closed Obsidian: the notice has the undo of a removal that ended only now, so it does not go by itself. */
   private async finishRemovals(): Promise<void> {
-    const { removals, plugin } = this;
+    const { removals, plugin, repo } = this;
     if (!removals) return;
-    const notes = await finishRemovals(this.repo, removals, (path, text) => plugin.backupBookNote(path, text));
-    if (!notes.length || this.repo.isDisposed()) return;
-    const open = (): void =>
-      void plugin
-        .mutate(() => putNotesBack(this.repo, removals, notes))
-        .then(() => plugin.rereadAllViews())
-        .catch(errorNotice);
+    const { removed, failure } = await finishRemovals(repo, removals, (path, text) =>
+      plugin.backupBookNote(path, text)
+    );
+    if (repo.isDisposed()) return;
+    if (failure) errorNotice(failure);
+    if (!removed.length) return;
+    const putBack = async (): Promise<void> => {
+      const step = removalStep(repo, removals, removed);
+      await plugin.mutate(() => step.undo());
+      plugin.rereadAllViews();
+      if (step.skipped.length)
+        new Notice(t("ui.history_kept_cards_0", [...new Set(step.skipped)].join(t("ui.proof_join"))));
+    };
     backgroundResultNotice(
-      t(notes.length > 1 ? "ui.notes_deleted_0" : "ui.notes_deleted_one", notes.length),
-      { label: t("ui.undo"), open },
+      t("ui.notes_deleted_late_0", removed.length),
+      { label: t("ui.undo"), open: () => void putBack().catch(() => undefined) },
       0
     );
   }

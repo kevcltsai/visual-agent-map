@@ -4737,6 +4737,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.notes_delete_no_backup": "备份存不进去，所以剩下的笔记没有删。请确认磁盘还有空间，再试一次。",
   "ui.notes_deleted_0": "已删除 {0} 张卡片的笔记，标题和摘要都在。",
   "ui.notes_deleted_one": "已删除这张卡片的笔记，标题和摘要都在。",
+  "ui.notes_deleted_late_0": "上次还没删完就关掉了 Obsidian，现在删完了。删掉笔记的卡片：{0} 张，标题和摘要都在。",
   "ui.quick_switches_head": "快速研究要不要多做（比较久，也比较花 token）",
   "ui.quick_switches_head_offline": "快速研究要不要多做（要先开“联网研究”）",
   "ui.quick_switch_images": "搜图片",

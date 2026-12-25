@@ -4739,6 +4739,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.notes_delete_no_backup": "備份存不進去，所以剩下的筆記沒有刪。請確認磁碟還有空間，再試一次。",
   "ui.notes_deleted_0": "已刪除 {0} 張卡片的筆記，標題和摘要都在。",
   "ui.notes_deleted_one": "已刪除這張卡片的筆記，標題和摘要都在。",
+  "ui.notes_deleted_late_0": "上次還沒刪完就關掉了 Obsidian，現在刪完了。刪掉筆記的卡片：{0} 張，標題和摘要都在。",
   "ui.quick_switches_head": "快速研究要不要多做（比較久，也比較花 token）",
   "ui.quick_switches_head_offline": "快速研究要不要多做（要先開「上網研究」）",
   "ui.quick_switch_images": "搜圖片",

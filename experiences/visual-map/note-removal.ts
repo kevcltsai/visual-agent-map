@@ -55,25 +55,34 @@ async function takeText(repo: Repository, backup: Backup, note: RemovedNote): Pr
   return replaceNote(repo, note.path, note.before, note.after);
 }
 
-/** Goes on with what a closed Obsidian cut off; returns the notes that are without their text now because of it. */
+/**
+ * Goes on with what a closed Obsidian cut off. `removed`: the notes that are without their text now because of it. A removal that fails
+ * (`failure`) stays kept for the next start, and none of its notes is named: put back now, they would be emptied again then.
+ */
 export async function finishRemovals(
   repo: Repository,
   kept: UnfinishedWork<NoteRemovalWork>,
   backup: Backup
-): Promise<RemovedNote[]> {
+): Promise<{ removed: RemovedNote[]; failure?: unknown }> {
   const removed: RemovedNote[] = [];
-  for (const work of await kept.left()) {
-    await writePool(work.notes, NOTE_READS, async note => {
-      if (repo.isDisposed() || !repo.hasNote(note.path)) return;
-      const now = await repo.readNoteText(note.path);
-      if (work.back) {
-        if (now === note.after) await replaceNote(repo, note.path, note.after, note.before);
-      } else if (now === note.after || (now === note.before && (await takeText(repo, backup, note))))
-        removed.push(note);
-    });
-    if (!repo.isDisposed()) await kept.done(work.id);
-  }
-  return removed;
+  let failure: unknown;
+  for (const work of await kept.left())
+    try {
+      const gone: RemovedNote[] = [];
+      await writePool(work.notes, NOTE_READS, async note => {
+        if (repo.isDisposed() || !repo.hasNote(note.path)) return;
+        const now = await repo.readNoteText(note.path);
+        if (work.back) {
+          if (now === note.after) await replaceNote(repo, note.path, note.after, note.before);
+        } else if (now === note.after || (now === note.before && (await takeText(repo, backup, note)))) gone.push(note);
+      });
+      if (repo.isDisposed()) break;
+      await kept.done(work.id);
+      removed.push(...gone);
+    } catch (error) {
+      failure ??= error;
+    }
+  return { removed, failure };
 }
 
 /** Runs `run` with its work kept until it ended: only a closed Obsidian leaves it for the next start. */
@@ -91,17 +100,31 @@ async function keptWhile(
   }
 }
 
-/** Puts the notes of a removal that ended at a start back: its step is in no history. */
-export function putNotesBack(
+const workOf = (notes: readonly RemovedNote[], back: boolean): NoteRemovalWork => ({
+  id: crypto.randomUUID(),
+  back,
+  notes: notes.map(({ path, before, after }) => ({ path, before, after }))
+});
+
+/** One step that puts all these notes back, and takes their text out again; a note changed since stays, and `skipped` names it. */
+export function removalStep(
   repo: Repository,
-  kept: UnfinishedWork<NoteRemovalWork>,
-  notes: RemovedNote[]
-): Promise<void> {
-  return keptWhile(repo, kept, { id: crypto.randomUUID(), back: true, notes }, () =>
-    writePool(notes, NOTE_READS, async ({ path, before, after }) => {
-      if (!repo.isDisposed() && repo.hasNote(path)) await replaceNote(repo, path, after, before);
-    })
-  );
+  kept: UnfinishedWork<NoteRemovalWork> | undefined,
+  notes: ReadonlyArray<RemovedNote & { title?: string }>
+): ReturnType<typeof joinCardUndo> {
+  const items = notes.map(({ path, before, after, title }): CardUndoItem => {
+    const swap = (from: string, to: string) => async (scope?: Repository) => {
+      const place = scope ?? repo;
+      if (!place.hasNote(path) || !(await replaceNote(place, path, from, to))) throw new Error(path);
+    };
+    const name = title || path.slice(path.lastIndexOf("/") + 1).replace(/\.md$/, "");
+    return { name, undo: swap(after, before), redo: swap(before, after) };
+  });
+  const step = joinCardUndo(items, t("ui.notes_delete_history"), NOTE_READS);
+  const { undo, redo } = step;
+  step.undo = scope => keptWhile(repo, kept, workOf(notes, true), () => undo(scope));
+  step.redo = scope => keptWhile(repo, kept, workOf(notes, false), () => redo(scope));
+  return step;
 }
 
 export class NoteRemoval {
@@ -149,15 +172,10 @@ export class NoteRemoval {
     session.useNotes(shown);
     this.host.render();
     const kept = plugin.mapCopies.removals;
-    const work = (of: readonly RemovedNote[], back = false): NoteRemovalWork => ({
-      id: crypto.randomUUID(),
-      back,
-      notes: of.map(({ path, before, after }) => ({ path, before, after }))
-    });
     const done = new Set<string>();
     let failure: Error | undefined;
     try {
-      await keptWhile(repo, kept, work(notes), () =>
+      await keptWhile(repo, kept, workOf(notes, false), () =>
         writePool(notes, NOTE_READS, async item => {
           if (repo.isDisposed()) return;
           if (await takeText(repo, (path, text) => plugin.backupBookNote(path, text), item)) done.add(item.id);
@@ -169,30 +187,19 @@ export class NoteRemoval {
     // Unloaded in the middle: what is left is done at the next start.
     if (repo.isDisposed()) return;
     const previous = history.undoEntry;
-    const taken = notes.filter(item => done.has(item.id));
-    const items: CardUndoItem[] = taken.map(({ path, before, after, note }) => {
-      const swap = (from: string, to: string) => async (scope?: Repository) => {
-        if (!(await replaceNote(scope ?? repo, path, from, to))) throw new Error(path);
-      };
-      return { name: note.title, undo: swap(after, before), redo: swap(before, after) };
-    });
-    if (items.length) {
-      const step = joinCardUndo(items, t("ui.notes_delete_history"), NOTE_READS);
-      const { undo, redo } = step;
-      step.undo = scope => keptWhile(repo, kept, work(taken, true), () => undo(scope));
-      step.redo = scope => keptWhile(repo, kept, work(taken), () => redo(scope));
+    const taken = notes.filter(item => done.has(item.id)).map(item => ({ ...item, title: item.note.title }));
+    if (taken.length)
       history.pushSolo(
-        step,
+        removalStep(repo, kept, taken),
         notes.map(item => item.id)
       );
-    }
     this.host.render();
-    if (items.length)
+    if (taken.length)
       this.host
         .noteRecord()
-        .undoNotice(t(items.length > 1 ? "ui.notes_deleted_0" : "ui.notes_deleted_one", items.length), previous);
+        .undoNotice(t(taken.length > 1 ? "ui.notes_deleted_0" : "ui.notes_deleted_one", taken.length), previous);
     // A card whose note stayed (it was changed meanwhile, or the writing failed) shows it again.
-    if (items.length < notes.length) plugin.rereadAllViews();
+    if (taken.length < notes.length) plugin.rereadAllViews();
     if (failure) throw failure;
   }
 }

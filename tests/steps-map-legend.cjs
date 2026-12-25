@@ -309,8 +309,12 @@ test('a sentence of 說明 goes into the AI chat unsent: the next one takes its 
   assert.match(h.text(), /Subcard.*Branch/, 'the two pages lead to each other');
 });
 
-test('the first level: what is on every map stands above the list that differs from map to map', () => {
+test('the first level has three groups: the basics, what is on this map with its legend, everything', () => {
   const h = legendHarness({ seen: 9, marks: ['.vam-relation'] });
   h.press('Help');
-  assert.match(h.text(), /Ask AI to change the map.*All help.*Also on this map Lines between cards/);
+  assert.match(h.text(), /The basics Ask AI to change the map.*What each part of a map is called.*Get a deleted card back.*On this map .*Summary only.*Lines between cards.*All help/);
+  const bare = legendHarness({ seen: 9 });
+  bare.press('Help');
+  assert.match(bare.text(), /On this map .*Summary only/, 'the group is never empty');
+  assert.doesNotMatch(bare.text(), /Lines between cards/);
 });

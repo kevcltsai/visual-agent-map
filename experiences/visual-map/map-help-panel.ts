@@ -1,7 +1,8 @@
 import { setIcon } from "obsidian";
-import { t } from "../../i18n";
+import { t, type TranslationKey } from "../../i18n";
 import { helpFigure } from "./map-help-figures";
 import {
+  HELP_BASICS,
   HELP_PAGES,
   HELP_PLACES,
   helpSnippet,
@@ -188,15 +189,26 @@ export class MapHelpPanel {
       open();
     });
   }
+  /** Three groups: how to work with a map, what is on this one, everything. */
   private drawHome(body: HTMLElement): void {
-    this.host.legend(body);
-    // These two are on every map, so above the list that differs from map to map.
-    this.row(body, t("ui.maphelp_talk"), () => this.go("talk"));
-    this.row(body, t("ui.maphelp_all"), () => this.go("all"));
+    const section = (title: TranslationKey, pages: readonly HelpPage[], first?: (box: HTMLElement) => void): void => {
+      const box = body.createDiv("vam-maphelp-section");
+      box.createDiv({ cls: "vam-maphelp-section-title", text: t(title) });
+      first?.(box);
+      for (const page of pages) this.row(box, t(page.title), () => this.go(page.id));
+    };
     const canvas = this.host.canvas();
-    const here = HELP_PAGES.filter(page => page.mark && canvas?.querySelector(page.mark));
-    if (here.length) body.createDiv({ cls: "vam-legend-group-title", text: t("ui.maphelp_here") });
-    for (const page of here) this.row(body, t(page.title), () => this.go(page.id));
+    section(
+      "ui.maphelp_basics",
+      HELP_BASICS.map(id => HELP_PAGES.find(page => page.id === id)!)
+    );
+    section(
+      "ui.maphelp_here",
+      HELP_PAGES.filter(page => page.mark && canvas?.querySelector(page.mark)),
+      box => this.host.legend(box)
+    );
+    const all = body.createDiv("vam-maphelp-section");
+    this.row(all, t("ui.maphelp_all"), () => this.go("all"));
   }
   private drawAll(body: HTMLElement): void {
     body.createDiv({ cls: "vam-maphelp-title", text: t("ui.maphelp_all") });

@@ -1,6 +1,8 @@
-import { t } from "../../i18n";
+import { setIcon } from "obsidian";
+import { t, type TranslationKey } from "../../i18n";
 import { helpFigure } from "./map-help-figures";
 import {
+  HELP_BASICS,
   HELP_PAGES,
   HELP_PLACES,
   helpSnippet,
@@ -18,6 +20,8 @@ interface Host {
   /** The first level as it was before 說明: the marks of a card. */
   legend(box: HTMLElement): void;
   openTrust(): void;
+  /** Puts a sentence in the message field of the AI chat, `slot` selected; sends nothing. */
+  say(text: string, slot: string): void;
 }
 
 /**
@@ -185,13 +189,26 @@ export class MapHelpPanel {
       open();
     });
   }
+  /** Three groups: how to work with a map, what is on this one, everything. */
   private drawHome(body: HTMLElement): void {
-    this.host.legend(body);
+    const section = (title: TranslationKey, pages: readonly HelpPage[], first?: (box: HTMLElement) => void): void => {
+      const box = body.createDiv("vam-maphelp-section");
+      box.createDiv({ cls: "vam-maphelp-section-title", text: t(title) });
+      first?.(box);
+      for (const page of pages) this.row(box, t(page.title), () => this.go(page.id));
+    };
     const canvas = this.host.canvas();
-    const here = HELP_PAGES.filter(page => canvas?.querySelector(page.mark));
-    if (here.length) body.createDiv({ cls: "vam-legend-group-title", text: t("ui.maphelp_here") });
-    for (const page of here) this.row(body, t(page.title), () => this.go(page.id));
-    this.row(body, t("ui.maphelp_all"), () => this.go("all"));
+    section(
+      "ui.maphelp_basics",
+      HELP_BASICS.map(id => HELP_PAGES.find(page => page.id === id)!)
+    );
+    section(
+      "ui.maphelp_here",
+      HELP_PAGES.filter(page => page.mark && canvas?.querySelector(page.mark)),
+      box => this.host.legend(box)
+    );
+    const all = body.createDiv("vam-maphelp-section");
+    this.row(all, t("ui.maphelp_all"), () => this.go("all"));
   }
   private drawAll(body: HTMLElement): void {
     body.createDiv({ cls: "vam-maphelp-title", text: t("ui.maphelp_all") });
@@ -227,6 +244,24 @@ export class MapHelpPanel {
       }
       if (block.kind === "figure") {
         box.appendChild(helpFigure(block.figure));
+        return;
+      }
+      if (block.kind === "go") {
+        this.row(box, t(HELP_PAGES.find(item => item.id === block.page)!.title), () => this.go(block.page));
+        return;
+      }
+      if (block.kind === "say") {
+        const words = helpText(block.key, block.names);
+        const say = box.createEl("button", {
+          cls: "vam-maphelp-say",
+          text: words,
+          attr: { type: "button", "data-block": String(i) }
+        });
+        setIcon(say.createSpan("vam-maphelp-say-go"), "message-square");
+        say.addEventListener("click", event => {
+          event.stopPropagation();
+          this.host.say(words, block.slot ? t(block.slot) : "");
+        });
         return;
       }
       const line = box.createDiv({ cls: `vam-maphelp-${block.kind}`, attr: { "data-block": String(i) } });

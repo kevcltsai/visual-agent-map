@@ -49,7 +49,7 @@ export interface TopicChatTurnHost {
   ): Promise<void>;
   mapWrite(): MapWrite;
   noteRecord(): Pick<NoteWriteRecord, "asOneStep">;
-  researchAll(): Pick<ResearchAllControl, "runBriefs">;
+  researchAll(): Pick<ResearchAllControl, "briefCard">;
 }
 
 /** One running research or synthesis request: what its steps share. */
@@ -269,11 +269,7 @@ export class TopicChatTurns {
   ): Promise<void> {
     // A batch takes no additions while it runs: they wait and go back into the field.
     steers.live(false);
-    const key = `brief:${this.host.session().path}:${node.id}`;
-    const stop = (): void => this.plugin.expansionCoordinator.stop(key);
-    controller.signal.addEventListener("abort", stop, { once: true });
-    const outcome = await this.host.researchAll().runBriefs([node.id], controller.signal, key, text);
-    controller.signal.removeEventListener("abort", stop);
+    const outcome = await this.host.researchAll().briefCard(node, controller.signal, text);
     if (outcome.kind === "settled" && outcome.succeeded) {
       if (live()) await this.mapWrite.hydrate();
       const line = [t("ui.topic_chat_research_done"), researchWebText(outcome.web)].filter(Boolean).join(" ");

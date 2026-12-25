@@ -50,7 +50,7 @@ import { ResearchAllControl } from "./research-all-control";
 import { TreeProofControl } from "./tree-proof-control";
 import { ResearchBar } from "./research-bar";
 import { TreeProofMenu } from "./tree-proof-menu";
-import { StructureReviewControl } from "./structure-review-control";
+import { StructureReviewControl, treeWrites } from "./structure-review-control";
 import { MergeFlow } from "./merge-flow";
 import { CardTaskContext } from "./card-task-context";
 import { CardMarks, toolsMetaCells } from "./card-marks";
@@ -99,7 +99,6 @@ import { CardRuns } from "./card-runs";
 import { type MergeTask } from "./merge-drafts";
 import { TopicSelection } from "./topic-selection";
 import { RelationEditor, type RelationEditorPorts } from "./relation-editor";
-import { backgroundResultNotice } from "../../ui/background-run";
 import { formatIssuesPatch } from "./note-write-helpers";
 
 export { formatIssuesPatch };
@@ -131,6 +130,8 @@ import { activeTitleSuggestion } from "../../core/title-suggestion";
 import { ComparisonCard } from "./chat-comparison-card";
 import { pictureObstacles } from "./chat-image-writes";
 import { PlanPreview } from "./chat-plan-overlay";
+import { ConcludeMap } from "./conclude-map";
+import { cardBackgroundHooks } from "./card-background-hooks";
 
 import { type DeletedMap, MapFile, type MapFileHost } from "./session/map-file";
 import { type Action, MapSession } from "./session/map-session";
@@ -424,8 +425,7 @@ export class VisualAgentMapView extends ItemView {
         bookStructure: () => this.runAvailability.bookLock().structure
       },
       writes: {
-        addNode: (parent, title, edit, focus) => this.topicCreate.addNode(parent, title, edit, focus),
-        moveTopic: (node, parent) => this.topicMove.moveTopic(node, parent),
+        ...treeWrites(() => [this.topicCreate, this.topicMove, this.session, this.chatHighlight]),
         confirmRemove: (node, hooks) => this.topicRemoval.confirmRemoveNode(node, hooks),
         removeInQueue: (node, branch, adopterId) => this.topicRemoval.removeInQueue(node, branch, adopterId),
         openMerge: (ids, done) => this.mergeFlow.openMerge(ids, done),
@@ -1187,12 +1187,12 @@ export class VisualAgentMapView extends ItemView {
       noteLoading: () => this.noteLoading,
       uiParts: () => this.uiParts,
       presentation: () => this.presentationSession.presentation,
-      travel: toRedo => this.historyTravel.travel(toRedo),
-      updateHistoryButtons: () => this.historyTravel.updateHistoryButtons(),
+      historyTravel: () => this.historyTravel,
       flushChatRender: () => this.flushChatRender(),
       camera: () => this.mapCamera,
       plain: () => this.treeProof.plain,
-      thirdLevel: () => this.levels.thirdLevel()
+      thirdLevel: () => this.levels.thirdLevel(),
+      chat: () => this.chat
     }));
   }
   private imageDropState?: ImageDrop;
@@ -1293,7 +1293,7 @@ export class VisualAgentMapView extends ItemView {
       cardContext: () => this.cardContext,
       selectionSynthesis: () => this.selectionSynthesis,
       uiParts: () => this.uiParts,
-      render: () => this.render(),
+      render: step => this.render(step),
       backgroundHooks: key => this.backgroundHooks(key)
     }));
   }
@@ -1974,7 +1974,7 @@ export class VisualAgentMapView extends ItemView {
     }));
   }
   private cardCoverLayerState?: CardCoverLayer;
-  private get cardCoverLayer(): CardCoverLayer {
+  get cardCoverLayer(): CardCoverLayer {
     return (this.cardCoverLayerState ??= new CardCoverLayer({
       session: () => this.session,
       plugin: this.plugin,
@@ -2102,6 +2102,25 @@ export class VisualAgentMapView extends ItemView {
       imageEls: () => this.mapCanvas.canvasImageEls,
       shownCards: () => this.keyboardNav.canvasNodes(),
       pushHints: map => pushHintsFor(map, this.mapCanvas.cardEls, this.mapCanvas.summaryEls)
+    }));
+  }
+  private concludeState?: ConcludeMap;
+  /** The sentences of the cards with cards under them, written after the map stands (conclude-map.ts). */
+  get conclude(): ConcludeMap {
+    return (this.concludeState ??= new ConcludeMap({
+      plugin: () => this.plugin,
+      session: () => this.session,
+      closed: () => this.closed,
+      captureSession: () => this.mapQueue.captureBackgroundSession(),
+      chat: () => this.chat,
+      chatBusy: () => this.chatTurns.busy || this.chatTurns.round !== null,
+      runAvailability: () => this.runAvailability,
+      cardContext: () => this.cardContext,
+      cardRuns: () => this.cardRuns,
+      mapWrite: () => this.mapWrite,
+      onTab: node => this.treeProof.plain.holds(node.id),
+      repaints: () => this,
+      updateHistoryButtons: () => this.historyTravel.updateHistoryButtons()
     }));
   }
   private chapterRewriteState?: BookChapterRewrite;
@@ -3235,44 +3254,16 @@ export class VisualAgentMapView extends ItemView {
     const adapter = this.app.vault.adapter;
     return { vaultBase: adapter instanceof FileSystemAdapter ? adapter.getBasePath() : undefined };
   }
-  /**
-   * What a Next Step dialog needs to hide itself once AI starts: the card shows running and Stop from `begin` until
-   * the provider accepts (`end`), and a result that arrives with the dialog closed is announced by one Notice.
-   */
+  /** What a dialog needs to hide itself once AI starts (card-background-hooks.ts). */
   private backgroundHooks(key: string, node?: MapNode): BackgroundHooks {
-    let own: AbortController | undefined;
-    const session = this.mapQueue.captureBackgroundSession();
-    const currentNode = (): MapNode | undefined =>
-      session() && node ? this.map?.nodes.find(item => item.id === node.id) : undefined;
-    return {
-      begin: controller => {
-        if (!session() || controller.signal.aborted) {
-          controller.abort();
-          return;
-        }
-        own = controller;
-        this.cardRuns.beginStarting(key, controller);
-        this.render();
-      },
-      end: () => {
-        const owned = this.cardRuns.endStarting(key, own);
-        own = undefined;
-        if (owned && session()) this.render();
-      },
-      completed: () => {
-        const current = currentNode();
-        if (!current) return;
-        const title = this.notes.get(current.id)?.title ?? current.path;
-        const view = {
-          label: t("ui.background_view"),
-          open: () => {
-            const current = currentNode();
-            if (current) this.openDetails(current);
-          }
-        };
-        backgroundResultNotice(t("ui.background_research_done_0", title), view);
-      }
+    const host = {
+      session: () => this.session,
+      captureSession: () => this.mapQueue.captureBackgroundSession(),
+      cardRuns: () => this.cardRuns,
+      render: () => this.render(),
+      openDetails: (node: MapNode) => this.openDetails(node)
     };
+    return cardBackgroundHooks(host, key, node);
   }
   // ---- Topic chat (the small window next to a card) ------------------------------------------------------------
   private topicChatRequestState?: TopicChatRequest;
@@ -3289,6 +3280,7 @@ export class VisualAgentMapView extends ItemView {
       closed: () => this.closed,
       mapLayout: () => this.mapLayout,
       topicChatWork: () => this.topicChatWork,
+      researchAll: () => this.researchAll,
       startSynthesis: (...args) => this.synthesisDialog.startSynthesis(...args),
       topicChatRunPorts: () => this.topicChatRunPorts()
     }));
@@ -3468,7 +3460,7 @@ export class VisualAgentMapView extends ItemView {
     }));
   }
   /** What the topic chat run needs of this view; every port reads the view when called (tests patch it). */
-  private topicChatRunPorts(): TopicChatRunPorts {
+  private topicChatRunPorts(): Omit<TopicChatRunPorts, "buildRequest" | "runAction" | "hasFullResearch"> {
     return {
       closed: () => this.closed,
       path: () => this.path,
@@ -3477,9 +3469,7 @@ export class VisualAgentMapView extends ItemView {
       registerTask: (key, controller) => this.plugin.activeTasks?.set(key, controller),
       unregisterTask: key => this.plugin.activeTasks?.delete(key),
       requestChat: (...a) => this.plugin.mapChat.chat(...a),
-      buildRequest: (e, n, no, m, s) => this.topicChatRequest.buildTopicChatRequest(e, n, no, m, s),
       applyActions: (...a) => this.chatTurns.apply(...a),
-      runAction: (...a) => this.topicChatRequest.runTopicChatAction(...a),
       errorText: e => this.chatTurns.forCardChat().errorText(e),
       notice: t => void new Notice(t),
       researchBasis: () => this.runAvailability.researchCallBasis(),
@@ -3734,7 +3724,8 @@ export class VisualAgentMapView extends ItemView {
       titleSuggest: () => this.titleSuggest,
       mergeFlow: () => this.mergeFlow,
       researchStageClock: () => this.researchStageClock,
-      noteRecord: () => this.noteRecord
+      noteRecord: () => this.noteRecord,
+      conclude: () => this.conclude
     }));
   }
   /** Each saved AI card's validity and dependencies, from the last hydrate (map-write.ts). */
@@ -3834,7 +3825,7 @@ export class VisualAgentMapView extends ItemView {
       },
       canSave: () => (!this.map ? { ok: false, reason: t("ui.map_chat_save_unavailable") } : { ok: true }),
       ...chatRecordsSwitch(this.plugin),
-      locateTopic: id => this.chatMapLinks.locateChatTopic(id)
+      ...this.chatMapLinks.chatCards()
     };
   }
   /** What the chat's turns read and do here (all lazily: a test may replace a member after the view is built). */
@@ -3907,6 +3898,7 @@ export class VisualAgentMapView extends ItemView {
           owner: () => this,
           startSynthesis: (...args) => this.synthesisDialog.startSynthesis(...args),
           startMultiResearch: (...args) => this.multiResearch.startMultiResearch(...args),
+          mapMade: made => this.conclude.newMap(made),
           integrate: (id, signal, groups, alive) =>
             this.topicIntegration.integrateOne(id, signal, groups, alive, undefined, this.runAvailability.chatChoice())
         },
@@ -4342,7 +4334,7 @@ export class VisualAgentMapView extends ItemView {
       cards: () => this.cardContext,
       alignment: () => this.treeAlignment,
       chatTurns: () => this.chatTurns,
-      render: () => this.render(),
+      render: step => this.render(step),
       hydrate: () => this.mapWrite.hydrate(),
       treeRunActive: () => this.runAvailability.treeRunActive(),
       markMade: (id, previous) => this.noteRecord.markMade(id, previous),

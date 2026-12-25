@@ -29,17 +29,18 @@ test('example line rule: every one of its five conditions is needed', () => {
   assert.equal(guide.showExampleEntry({ ...fresh(), exampleClosed: true }, all), false, 'closed');
 });
 
-test('example data: zh-TW only, a recorded run, one root, every parent exists, and a card has only what the map shows', () => {
+test('example data: zh-TW only, a recorded run, one root, every parent exists, and a card has only what the window shows', () => {
   assert.ok(data.exampleForLanguage('zh-TW')); for (const language of ['en', 'zh-CN', 'ja', '', undefined]) assert.equal(data.exampleForLanguage(language), undefined, String(language));
   for (const example of data.ONBOARDING_EXAMPLES) {
     assert.equal(example.testData, false, 'hand-made data cannot ship'); assert.match(example.about, /AI/, 'the screen says who made it');
     const ids = new Set(example.cards.map(card => card.id)); assert.equal(ids.size, example.cards.length, 'unique ids');
     assert.equal(example.cards.filter(card => card.parentId === null).length, 1, 'one root'); assert.equal(example.cards[0].parentId, null, 'the root is first: its title names the window');
-    for (const card of example.cards) { assert.ok(card.parentId === null || ids.has(card.parentId), card.id); assert.deepEqual(Object.keys(card), ['id', 'parentId', 'title', 'summary']); assert.ok(card.title && card.summary, card.id); }
+    for (const card of example.cards) { assert.ok(card.parentId === null || ids.has(card.parentId), card.id); assert.deepEqual(Object.keys(card).filter(name => name !== 'fullNote'), ['id', 'parentId', 'title', 'summary']); assert.ok(card.title && card.summary, card.id); }
     assert.ok(example.firstSentence.includes(example.slot), 'the blank is in the first sentence');
   }
   const { about, cards } = data.exampleForLanguage('zh-TW'); assert.ok(cards.length >= 6 && cards.length <= 12, `${cards.length} cards`);
-  assert.ok(cards.some(card => card.title === /「(.+?)」/.exec(about)[1]), 'the card the line names is on the map');
+  assert.match(about, /可能有錯/); assert.match(about, /改過/, 'the line says that texts were changed after the recorded run');
+  assert.equal(cards.filter(card => card.fullNote).length, 1, 'one card has a note to open');
 });
 
 test('the example shows tokens and time at most, never a money amount', () => {
@@ -48,12 +49,18 @@ test('the example shows tokens and time at most, never a money amount', () => {
   assert.doesNotMatch(text, /US\$|USD|美元|美金|\$\s?\d/);
 });
 
-const openReader = () => {
+// Stands in for Obsidian's renderer: records what it was given and whose life it is tied to, and draws the text as one paragraph.
+const renderer = () => { const calls = []; const lives = []; class Component { constructor() { this.on = false; lives.push(this); } load() { this.on = true; } unload() { this.on = false; } }
+  return { calls, lives, Component, MarkdownRenderer: { render: async (app, markdown, el, path, owner) => { calls.push({ markdown, path, owner }); await dom.tick(); el.createEl('p', { text: markdown }); } } }; };
+// `note`: a finished note on the card that answers the question, whether or not the shipped example has one.
+const openReader = ({ render = renderer(), note } = {}) => {
   const Modal = dom.makeModal();
-  const mod = S.load('experiences/visual-map/example-reader.ts', { obsidian: { ...S.obsidian, Modal, setIcon() {} } }, { createSvg: dom.createSvg });
+  const obsidian = { ...S.obsidian, Modal, Component: render.Component, MarkdownRenderer: render.MarkdownRenderer }; const createDiv = options => dom.element('div', options);
+  const mod = S.load('experiences/visual-map/example-reader.ts', { obsidian: { ...obsidian, setIcon() {} } }, { createSvg: dom.createSvg, createDiv });
   // An app that fails on any use: the reader must not touch the vault, workspace or anything else.
   const app = new Proxy({}, { get(_, key) { throw new Error(`the reader used app.${String(key)}`); } });
-  const log = []; const example = data.exampleForLanguage('zh-TW');
+  const log = []; const shipped = data.exampleForLanguage('zh-TW');
+  const example = { ...shipped, cards: shipped.cards.map(({ fullNote, ...card }, i) => (note && i === 6 ? { ...card, fullNote: note } : card)) };
   const modal = new mod.ExampleReaderModal(app, example, () => log.push('useMine'));
   modal.open();
   return { modal, log, example, button: text => dom.find(modal.contentEl, i => i.tag === 'button' && i.text === text) };
@@ -78,7 +85,7 @@ test('reader styles: the map asks for the height its tree needs and is the only 
   for (const part of ['about', 'said', 'bar']) assert.match(css, new RegExp(`\\.vam-example-reader \\.vam-example-${part} \\{ flex: none;`)); assert.match(css, /\.vam-example-viewport \{ flex: 0 1 var\(--vam-example-height, 480px\); min-height: 0;/);
 });
 
-test('reader map: drawn with the real map\'s own classes, the tree\'s area behind all cards; nothing on a card looks pressable', () => {
+test('reader map: drawn with the real map\'s own classes, the tree\'s area behind all cards; a card without a note does not look pressable', () => {
   const r = openReader(); const { stage, viewport, cards } = parts(r); const [zone, edges] = stage.children.filter(c => c.tag === 'svg');
   assert.ok(viewport.hasClass('vam-viewport')); assert.ok(stage.hasClass('vam-stage')); 
   for (const card of cards) { assert.ok(card.hasClass('vam-node')); assert.ok(card.attrs['data-node-id']); assert.equal(card.attrs.role, undefined); assert.equal(card.attrs.tabindex, undefined); assert.ok(card.children[0].hasClass('vam-card-title')); assert.ok(card.children[1].hasClass('vam-card-summary')); }
@@ -149,6 +156,45 @@ test('reader map: a drag moves the map, also when it starts on a card, and ends 
   viewport.fire('pointerup', { pointerId: 1 }); move(200, 200); assert.equal(stage.style.transform, moved);
 });
 
+// The finished note of a card, in the place of the map.
+const NOTE = '### How\n\nCut slowly.'; const area = r => dom.find(r.modal.contentEl, i => i.hasClass?.('vam-example-full')); const key = r => r.button('Read the note'); const drawn = async () => { await dom.tick(); await dom.tick(); };
+const press = (r, card, [toX, toY] = [10, 10]) => { const { viewport } = parts(r); viewport.getBoundingClientRect = () => ({ left: 0, top: 0 }); viewport.setPointerCapture = () => {}; const target = { closest: () => (card.hasClass('has-note') ? { dataset: { nodeId: card.attrs['data-node-id'] } } : null) };
+  viewport.fire('pointerdown', { button: 0, pointerId: 1, clientX: 10, clientY: 10, target }); viewport.fire('pointermove', { pointerId: 1, clientX: toX, clientY: toY }); viewport.fire('pointerup', { type: 'pointerup', pointerId: 1 }); };
+
+test('note: only the card that has one shows a key for it; a press anywhere on that card opens it, a drag from it moves the map', async () => {
+  assert.equal(key(openReader()), undefined, 'no note, no key'); const r = openReader({ note: NOTE }); const { stage, cards } = parts(r);
+  assert.deepEqual(cards.map(card => card.hasClass('has-note')), cards.map((_, i) => i === 6)); assert.equal(dom.findAll(r.modal.contentEl, i => i.tag === 'button' && i.text === 'Read the note').length, 1);
+  press(r, cards[2]); assert.equal(area(r), undefined, 'the other cards open nothing'); const home = stage.style.transform; press(r, cards[6], [12, 11]); await drawn(); assert.ok(area(r), 'a small slip of the hand is still a press'); assert.equal(stage.style.transform, home);
+  const other = openReader({ note: NOTE }); press(other, parts(other).cards[6], [60, 40]); assert.equal(area(other), undefined); assert.notEqual(parts(other).stage.style.transform, home, 'dragged');
+});
+
+test('note: takes the place of the map with a named region that holds the keyboard; the back key and Escape return to the map as it was', async () => {
+  const render = renderer(); const r = openReader({ render, note: NOTE }); const { stage, viewport } = parts(r); viewport.getBoundingClientRect = () => ({ left: 0, top: 0 });
+  viewport.fire('wheel', { deltaY: -200, deltaMode: 0, clientX: 5, clientY: 5 }); const at = stage.style.transform;
+  for (const leave of [() => dom.find(area(r), i => i.hasClass?.('vam-example-back')).click(), () => r.modal.scope.press('Escape')]) {
+    key(r).fire('click', { detail: 0 }); await drawn(); assert.ok(r.modal.modalEl.hasClass('is-reading')); const body = dom.find(area(r), i => i.attrs.role === 'region'); assert.equal(body.attrs['aria-label'], r.example.cards[6].title); assert.equal(dom.focusedNow(), body);
+    assert.ok(dom.texts(body).join().includes('Cut slowly.')); assert.equal(render.calls.at(-1).path, ''); assert.equal(render.lives.at(-1).on, true);
+    r.modal.contentEl.fire('keydown', { key: 'ArrowDown' }); assert.equal(stage.style.transform, at, 'the keys belong to the note');
+    leave(); assert.equal(r.modal.closeCount, 0, 'the window stays'); assert.equal(area(r), undefined); assert.equal(r.modal.modalEl.hasClass('is-reading'), false); assert.equal(render.lives.at(-1).on, false, 'released'); assert.equal(stage.style.transform, at); assert.equal(dom.focusedNow(), key(r));
+  }
+  r.modal.scope.press('Escape'); assert.equal(r.modal.closeCount, 1, 'on the map Escape closes the window');
+});
+
+test('note: closing the window releases it, also while it is still being drawn; "use my topic" is still there', async () => {
+  const render = renderer(); const r = openReader({ render, note: NOTE }); key(r).fire('click', { detail: 0 }); await drawn(); r.button('Use my topic').click(); assert.deepEqual(r.log, ['useMine']); assert.equal(render.lives.at(-1).on, false);
+  const slow = openReader({ render, note: NOTE }); key(slow).fire('click', { detail: 0 }); const body = dom.find(area(slow), i => i.attrs.role === 'region'); slow.modal.close(); await drawn(); assert.equal(body.children.length, 0, 'nothing is drawn into a closed window');
+  const broken = renderer(); broken.MarkdownRenderer.render = async () => { throw new Error('x'); }; const b = openReader({ render: broken, note: NOTE }); key(b).fire('click', { detail: 0 }); await drawn(); assert.ok(dom.texts(area(b)).includes(b.example.cards[6].summary), 'the summary stands in');
+});
+
+test('full note text: no frontmatter or repeated title; note links become words, pictures and embedded notes go, code stays', () => {
+  const { exampleNoteText } = S.load('experiences/visual-map/example-note.ts', { obsidian: S.obsidian });
+  assert.equal(exampleNoteText('---\nstatus: completed\n---\n# T\n\nA [[Folder/Note#Part|words]], [[Folder/Note]] and [[B#C]].', 'T'), 'A words, Note and B.');
+  assert.equal(exampleNoteText('# Other\n\nx', 'T'), '# Other\n\nx');
+  assert.equal(exampleNoteText('a ![[pic.png]]b ![alt](x.png)c ![](https://example.com/a_(1).png)d ![alt][ref]e', 'T'), 'a b c d e');
+  assert.equal(exampleNoteText('| [[A\\|a]] | `[[x]]` |\n```\n![[y]]\n```', 'T'), '| a | `[[x]]` |\n```\n![[y]]\n```');
+  assert.equal(exampleNoteText('[site](https://example.com/) [^1]\n\n[^1]: [s](https://example.com/)', 'T'), '[site](https://example.com/) [^1]\n\n[^1]: [s](https://example.com/)');
+});
+
 test('reader map: keys and the wheel move and zoom it, one press shows the whole map again', () => {
   const r = openReader(); const { stage, viewport, whole } = parts(r); const map = viewport.parent; const home = stage.style.transform; const at = () => stage.style.transform;
   for (const key of ['+', '-', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']) { map.fire('keydown', { key }); assert.notEqual(at(), home, key); map.fire('keydown', { key: '0' }); assert.equal(at(), home, `0 after ${key}`); }
@@ -157,10 +203,10 @@ test('reader map: keys and the wheel move and zoom it, one press shows the whole
 });
 
 test('reader source: builds from data only (no repository, session, AI, vault write or send call)', () => {
-  for (const file of ['experiences/visual-map/example-reader.ts', 'experiences/visual-map/example-map.ts', 'experiences/visual-map/onboarding-example.ts', 'core/beginner-guide.ts']) {
+  for (const file of ['experiences/visual-map/example-reader.ts', 'experiences/visual-map/example-map.ts', 'experiences/visual-map/example-note.ts', 'experiences/visual-map/onboarding-example.ts', 'core/beginner-guide.ts']) {
     const source = read(file);
     const imports = [...source.matchAll(/from\s+"([^"]+)"/g)].map(m => m[1]);
-    for (const spec of imports) assert.ok(['obsidian', '../../i18n', './onboarding-example', './onboarding-example.zh-TW.json', './example-map', ...PURE].includes(spec), `${file} imports ${spec}`);
+    for (const spec of imports) assert.ok(['obsidian', '../../i18n', './onboarding-example', './onboarding-example.zh-TW.json', './example-map', './example-note', '../../core/link-rewrite', ...PURE].includes(spec), `${file} imports ${spec}`);
     assert.doesNotMatch(source.replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\bpointers\.delete\(/g, ''), /\.(create|modify|process|write|append|trash|delete)\(|send\(|prompt|callAi/i, file);
   }
 });

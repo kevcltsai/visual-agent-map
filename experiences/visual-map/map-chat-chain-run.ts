@@ -24,6 +24,7 @@ import {
 } from "../../core/map-chat-chain";
 import { pendingResearchCount, type MapChatContext, type MapChatContinuationInput } from "../../core/map-chat-context";
 import type { MapChatResult } from "../../core/map-chat-service";
+import { researchKindOf } from "../../core/quick-research";
 import type { ResearchProofOutcome } from "../../core/steps/research-proof/outcome";
 import type { MapChatAction, MapChatUnsure } from "../../core/steps/map-chat/step";
 import {
@@ -139,6 +140,8 @@ export interface ChatChainRun {
    * request instead of the user's words. In memory only: a chain resumed from a record starts again from the user's words.
    */
   imagesFollowModel?: true;
+  /** The user switched the kind of research on the plan card: every later round of the request keeps it, whatever their message named. In memory only. */
+  quickPicked?: boolean;
   /** The turn of the round in flight, or of the last one. */
   turn: MapChatTurnHandle | null;
   record: MapChatTurnRecord | null;
@@ -274,6 +277,8 @@ export interface MapChatChainPorts {
   finalOpen?(ids: readonly string[]): boolean;
   /** Re-reads the notes (they lag the writes by a debounce). */
   refresh?(): Promise<void>;
+  /** The chain is over and its cards stand; not told when the user stopped it or it failed. */
+  mapMade?(run: ChatChainRun): void;
   flushSteers(send: boolean): void;
   /** Sends a round; read at call time from the view's own send, whose failure notice is the view's. */
   send(again: MapChatOrigin, restore?: string, retryOf?: ChatChainRun): void;
@@ -458,6 +463,7 @@ export class MapChatChainRunner {
     run.rollup?.abort();
     run.state = { ...run.state, phase: "ended" };
     if (this.ports.closed()) return;
+    if (run.createdIds.size && reason !== "stopped" && reason !== "failed") this.ports.mapMade?.(run);
     const chat = this.ports.panel();
     // A limit that stops a tree check round has nothing in `remaining`: the end notice would not say the tree was not checked to the end.
     if ((reason === "max_rounds" || reason === "call_limit") && run.state.checkingTree && !remaining.trim())
@@ -632,7 +638,14 @@ export class MapChatChainRunner {
       action => action.kind === "edit_topic_note" || action.kind === "edit_md_file" || action.kind === "create_md_file"
     ).length;
     const parts = [
-      research ? t("ui.map_chat_auto_applied_research_0", research) : "",
+      research
+        ? t(
+            researchKindOf(actions) === "quick"
+              ? "ui.map_chat_auto_applied_quick_research_0"
+              : "ui.map_chat_auto_applied_research_0",
+            research
+          )
+        : "",
       summaries ? t("ui.map_chat_auto_applied_summary_0", summaries) : "",
       notes ? t("ui.map_chat_auto_applied_notes_0", notes) : ""
     ].filter(Boolean);

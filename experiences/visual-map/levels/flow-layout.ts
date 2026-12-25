@@ -87,15 +87,16 @@ export interface SmallPlace {
   span: number;
   lines: 1 | 2;
 }
-/** The small cards of a group, in reading order, and how tall the group is. */
+/** The small cards of a group, in reading order, and how tall the group is. `pictured`: which of them show a picture, which needs the height of two lines. */
 export function placeSmall(
   widths: readonly number[],
-  { across, each, fold, tight }: SmallCards
+  { across, each, fold, tight }: SmallCards,
+  pictured: readonly boolean[] = []
 ): { places: SmallPlace[]; height: number } {
   const wide = (span: number): number => sideBySide({ across: span, each });
   const rows: number[] = [];
   let used = across;
-  const places = widths.map((width): SmallPlace => {
+  const places = widths.map((width, i): SmallPlace => {
     let span = 1;
     while (!fold && span < across && wide(span) < width) span++;
     const lines = wide(span) < width - 1 ? 2 : 1;
@@ -104,7 +105,7 @@ export function placeSmall(
       used = 0;
     }
     used += span;
-    if (lines === 2) rows[rows.length - 1] = 2;
+    if (lines === 2 || (pictured[i] && !tight)) rows[rows.length - 1] = 2;
     return { span, lines };
   });
   const height =

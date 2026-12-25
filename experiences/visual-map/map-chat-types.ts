@@ -6,7 +6,7 @@ import type { ImageCandidate } from "../../core/image-candidates";
 import { type MapChatBasis, type ReplyBasis } from "../../core/map-chat-basis";
 import { MAP_CHAT_TURN_CHAR_LIMIT, type MapChatContinuationInput } from "../../core/map-chat-context";
 import { type MapChatChainEndReason, type MapChatChainState } from "../../core/map-chat-chain";
-import type { RestoredChainResume } from "../../core/map-chat-records";
+import type { RecordLineItem, RestoredChainResume } from "../../core/map-chat-records";
 import { type ChatBatch, type ChatBatchAnswer } from "../../core/map-chat-batch";
 import type { ResumeSummary } from "../../core/map-chat-resume";
 import { type MapChatComparison } from "../../core/map-chat-comparison";
@@ -76,12 +76,21 @@ export interface MapChatLine {
   noticed?: boolean;
   /** A research count line (proofread, picture search): the topic chat shows it with the answer, not only in the line list. */
   tally?: boolean;
+  /** The card whose summary was replaced (done), or kept because the AI had not been shown all of it (skipped; see chat-unseen.ts). */
+  summaryCard?: string;
   /** The one card the line is about: the panel offers "Locate" while it is on the map. In memory only (the record drops it). */
   nodeId?: string;
   /** Work the reply started: what comes of it has undo steps of its own. Empty: work the chat does not follow. In memory only. */
   work?: readonly WorkKey[];
 }
 
+/** A result line read back from a conversation record. */
+export const restoredLine = (line: RecordLineItem): MapChatLine => ({
+  status: line.status === "skipped" || line.status === "failed" ? line.status : "done",
+  text: line.text,
+  ...(line.basis ? { basis: line.basis } : {}),
+  ...(typeof line.summaryCard === "string" ? { summaryCard: line.summaryCard } : {})
+});
 /** A search block that ended with a picture put into its card. */
 export function placedImage(block: MapChatImages): MapChatImageItem | undefined {
   return block.state === "ready" ? block.items.find(item => item.inserted) : undefined;
@@ -228,6 +237,8 @@ export interface MapChatPlanCard {
   noApply?: boolean;
   /** The plan's new cards are drawn as a dashed preview on the canvas: the line said next to the buttons. */
   previewNote?: string;
+  /** The plan starts research: which kind the button offers instead of the one it would run, and what a press does. */
+  otherResearch?: { label: string; pick(): void };
   /** Why Apply cannot be pressed now (read when the card is drawn and when Apply is pressed); null or absent = it can. */
   blocked?(): string | null;
   /** Relations the reply suggests (V3.3 P4.4), each with its own Adopt; none is written by Apply. */
@@ -721,6 +732,8 @@ export interface MapChatHost {
   resumeSummary?(): Promise<ResumeSummary>;
   /** "Locate" on a summary item: centres the card on the canvas without writing anything; false when the card is no longer on the map. */
   locateTopic?(id: string): boolean;
+  /** Picks these cards on the map as the user's own selection, so the next message sends them whole. */
+  selectTopics?(ids: string[]): void;
 }
 
 const LABEL_LIMIT = 40;

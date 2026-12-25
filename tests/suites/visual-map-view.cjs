@@ -251,7 +251,7 @@ test('multi research modal: no per-topic depth radios (no web/no-web switch, req
   assert.deepEqual(plain(templateSelect.children.filter(c => c.tag === 'option').map(c => c.value)), ['']);
   assert.deepEqual(plain(find(templateSelect, c => c.tag === 'optgroup').children.map(c => [c.value, c.text])), [['file:Alpha style', 'Alpha style']]);
   templateSelect.value = ''; templateSelect.listeners.change();
-  const start = find(modal.modalEl, i => i.tag === 'button' && i.text === 'Start research (2)');
+  const start = find(modal.modalEl, i => i.tag === 'button' && i.text === 'Start full research (2)');
   start.listeners.click(); start.listeners.click();
   assert.equal(modal.closed, 1); assert.equal(requests.length, 1);
   assert.deepEqual(plain(requests[0]), { requirements: '' }, 'the request sets no mode, depth or images: every topic takes the quality settings (the web is always available)');
@@ -260,13 +260,13 @@ test('multi research modal: no per-topic depth radios (no web/no-web switch, req
   find(m2.contentEl, i => i.tag === 'button' && i.text === 'Use another style this time').listeners.click({ preventDefault() {} });
   const style2 = find(m2.contentEl, i => i.tag === 'select' && i['aria-label'] === 'Note style for this run'); style2.value = 'file:Alpha style'; style2.listeners.change();
   find(m2.contentEl, i => i.tag === 'textarea').value = '  only 2025  ';
-  find(m2.modalEl, i => i.tag === 'button' && i.text === 'Start research (1)').listeners.click();
+  find(m2.modalEl, i => i.tag === 'button' && i.text === 'Start full research (1)').listeners.click();
   assert.deepEqual(plain(second[0]), { requirements: 'only 2025', noteStyle: 'file:Alpha style' }, 'no mode choice: the request carries only what the dialog asks');
   // Two topics: the same single start entry, no mode of any kind (requirement change D-2026-12-02: the downgrade reminder is gone with the switch).
   const third = []; const m3 = new mod.MultiResearchModal({}, ['A', 'B'], 8, r => third.push(r), { styles }); m3.open();
   assert.equal(find(m3.contentEl, i => /vam-multi-research-mode/.test(i.cls ?? '')), undefined, 'no mode switch or reminder');
   assert.equal(find(m3.modalEl, i => i.tag === 'button' && (i.text === 'Web' || i.text === 'No web')), undefined, 'no Web / No web buttons');
-  find(m3.modalEl, i => i.tag === 'button' && i.text === 'Start research (2)').listeners.click();
+  find(m3.modalEl, i => i.tag === 'button' && i.text === 'Start full research (2)').listeners.click();
   for (const key of ['researchMode', 'researchDepth', 'imageSearch']) assert.equal(key in third[0], false, `no ${key}: the batch takes the quality settings`);
   // Cancel: nothing submitted.
   const m5 = []; const cancelled = new mod.MultiResearchModal({}, ['A'], 8, r => m5.push(r), { styles }); cancelled.open();

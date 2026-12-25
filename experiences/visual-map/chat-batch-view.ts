@@ -104,7 +104,10 @@ export class ChatBatchView {
       cls: "vam-map-chat-batch-rerun",
       text: batch.running
         ? t("ui.map_chat_batch_running_0", summary.pending.length)
-        : t("ui.map_chat_batch_rerun_0", summary.pending.length),
+        : t(
+            batch.request.researchDepth === "fast" ? "ui.map_chat_batch_rerun_quick_0" : "ui.map_chat_batch_rerun_0",
+            summary.pending.length
+          ),
       attr: { type: "button" }
     });
     run.disabled = batch.running === true;

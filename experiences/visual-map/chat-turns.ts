@@ -48,6 +48,8 @@ import { ChatUndo } from "./chat-undo";
 import { ChatWriteBatch, type ChatWriteBatchHost } from "./chat-write-batch";
 import { ChatWriteGate, type ChatWriteGateHost } from "./chat-write-gate";
 import { MapChatChainRunner, type ChatChainRun, type MapChatChainPorts } from "./map-chat-chain-run";
+import type { MapChatTurnRecord } from "./map-chat-turn-record";
+import type { ChatReplyStep } from "./merge-drafts";
 import { MapChatConversation, type MapChatConversationPorts } from "./map-chat-conversation";
 
 /** The open map of a turn: what it reads, how it writes, and the undo step the writes leave. */
@@ -130,7 +132,18 @@ export interface ChatTurnWork
     Pick<ChatResearchHost, "startMultiResearch">,
     Pick<ChatExpanderHost, "outlineAi">,
     Pick<ChatCombineHost, "cardRuns" | "selectionSynthesis" | "mergeFlow" | "startSynthesis" | "owner">,
-    Pick<ChatRollupHost, "integrate"> {}
+    Pick<ChatRollupHost, "integrate"> {
+  /** The chat's rounds ended and left new cards: work that follows, behind the map. */
+  mapMade?(made: MadeMap): void;
+}
+
+/** What the rounds of one message left on the map. */
+export interface MadeMap {
+  run: ChatChainRun;
+  /** The record of the last turn, and the step its writes can be undone with. */
+  record: MapChatTurnRecord | null;
+  replyStep: ChatReplyStep | undefined;
+}
 
 /** The AI of a turn: asking it, whether it may be asked, and the work that runs beside the conversation. */
 export interface ChatTurnAi
@@ -867,6 +880,8 @@ export class ChatTurns {
       rollupPlan: changed => this.rollup.plan(changed),
       rollupCard: (id, signal) => this.rollup.card(id, signal),
       rollupModel: () => map.locks().chatChoice().model,
+      mapMade: run =>
+        ai.work.mapMade?.({ run, record: this.state.chatLastRecord, replyStep: this.state.chatReplyStep }),
       confirmUsage: (model, run) => ai.confirmAiUsage(model, run),
       finalOpen: ids => this.rollup.finalQuestions().some(question => ids.includes(question.id) && question.open),
       refresh: async () => {
@@ -916,6 +931,7 @@ export class ChatTurns {
       applyActions: (...args) => this.replyLoop.applyMapChatActions(...args),
       notesLoading: () => map.notesLoading(),
       selectionIds: () => this.control.chatSelectionIds(),
+      hasFullResearch: id => this.host.map.cards().hasFullResearch(id),
       imageId: () => show.picture().chatImageId,
       modelChoice: () => ai.modelChoice(),
       aiBlocked: () => ai.aiBlocked(),

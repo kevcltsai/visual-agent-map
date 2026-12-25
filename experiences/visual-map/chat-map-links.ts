@@ -163,10 +163,18 @@ export class ChatMapLinks {
   /** Starts topic selection with exactly the card's direct subtopics picked (replacing any earlier selection). */
   selectSubtopics(node: MapNode): void {
     if (!this.map) return;
-    const ids = this.map.nodes.filter(item => item.parentId === node.id).map(item => item.id);
-    if (!ids.length) return;
-    this.selection.selectSubtopics(ids);
+    this.selectTopics(this.map.nodes.filter(item => item.parentId === node.id).map(item => item.id));
+  }
+  /** Starts topic selection with exactly these cards picked; the selection stays until the user ends it. */
+  private selectTopics(ids: readonly string[]): void {
+    const known = ids.filter(id => this.map?.nodes.some(node => node.id === id));
+    if (!known.length) return;
+    this.selection.selectSubtopics(known);
     if (!this.closed) this.render();
+  }
+  /** What the chat window does with the cards its lines name. */
+  chatCards(): Pick<MapChatHost, "locateTopic" | "selectTopics"> {
+    return { locateTopic: id => this.locateChatTopic(id), selectTopics: ids => this.selectTopics(ids) };
   }
   /** The title of a card as the chat shows it (the note's title, else its path); null when the card is no longer on the map. */
   chatTopicTitle(id: string): string | null {

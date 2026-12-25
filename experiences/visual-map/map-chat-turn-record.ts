@@ -30,7 +30,12 @@ const plainLines = (lines: MapChatLine[]): RecordLineItem[] =>
   onceImageLines(lines).flatMap(line => {
     const settled = settledLine(line);
     return [
-      { status: settled.status, text: settled.text, ...(settled.basis ? { basis: settled.basis } : {}) },
+      {
+        status: settled.status,
+        text: settled.text,
+        ...(settled.basis ? { basis: settled.basis } : {}),
+        ...(settled.summaryCard ? { summaryCard: settled.summaryCard } : {})
+      },
       ...(line.imageGroup ? missedImageRows(line.imageGroup) : [])
     ];
   });

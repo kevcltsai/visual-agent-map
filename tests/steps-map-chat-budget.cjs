@@ -367,3 +367,30 @@ test('final question: with 300 cards and two questions at their caps (2,000-char
   assert.equal(json.finalQuestions[0].unresearched.length, 60); assert.equal(json.finalQuestions[0].unresearchedCount, 80);
   assert.ok(estimateMapChatTokens(mapChatStep.render({ message: '整理', context: built, language: 'zh-TW' })) < MAP_CHAT_TOKEN_BUDGET);
 });
+
+// ---- a summary that was not sent whole says so ----
+
+test('271 cards on a big map: the baseline knows exactly which summaries were not sent, and picking the cards sends them all whole', () => {
+  const outline = [node('r', '根', null, 0), ...Array.from({ length: 855 }, (_, i) => node(`n${i}`, `卡${i}`, 'r', 1, zhText(150, i + 1)))];
+  const built = buildMapChatContext({ ...base, outline });
+  assert.equal(JSON.parse(built.json).outlineSummariesOmitted, true);
+  assert.equal(Object.values(built.topicHashes).filter(card => card.summaryUnseen).length, 856);
+  const selected = outline.slice(1, 272).map(card => ({ id: card.id, title: card.title, summary: card.summary, detail: zhText(900, 7), path: `Maps/Notes/${card.id}.md` }));
+  const again = buildMapChatContext({ ...base, outline, selected });
+  assert.ok(estimateMapChatTokens(again.json) <= MAP_CHAT_CONTEXT_TOKEN_BUDGET, 'the selection fits');
+  assert.deepEqual(JSON.parse(again.json).selected.map(card => card.summary), selected.map(card => card.summary));
+  assert.ok(selected.every(card => !again.topicHashes[card.id].summaryUnseen));
+  assert.equal(again.topicHashes.n400.summaryUnseen, true);
+});
+
+test('a summary cut in the outline is marked, and its research note brings the whole of it; a whole one adds nothing', () => {
+  const long = zhText(400, 3);
+  const outline = [node('r', '根', null, 0), node('a', '長', 'r', 1, long), node('b', '短', 'r', 1, '第一行\n第二行')];
+  const note = id => ({ id, title: id, path: `Maps/Notes/${id}.md`, detail: '筆記' });
+  const built = buildMapChatContext({ ...base, outline, researchNotes: [note('a'), note('b')] });
+  const out = JSON.parse(built.json);
+  assert.deepEqual(out.outline.map(card => card.summaryCut), [undefined, true, undefined]);
+  assert.deepEqual(Object.fromEntries(out.researchNotes.map(item => [item.id, item.summary])), { a: long, b: undefined });
+  assert.ok(Object.values(built.topicHashes).every(card => !card.summaryUnseen));
+  assert.equal(buildMapChatContext({ ...base, outline }).topicHashes.a.summaryUnseen, true);
+});

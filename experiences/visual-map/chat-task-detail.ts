@@ -2,6 +2,7 @@ import { t } from "../../i18n";
 import { stepMark } from "../../ui/progress-disclosure";
 import { splitChatLines } from "../../core/map-chat-layout";
 import { autoRoundLabel } from "./map-chat-run-settings";
+import { buildUnseen, isUnseen, unseenCards, type ChatUnseenHost } from "./chat-unseen";
 import {
   retryableCheck,
   settledLine,
@@ -16,13 +17,12 @@ import {
 } from "./map-chat-types";
 
 /** What the detail of a task needs from the panel. */
-export interface ChatTaskDetailHost {
+export interface ChatTaskDetailHost extends ChatUnseenHost {
   stage(): { kind: MapChatStage; since: number; trail: MapChatStage[] } | null;
   stageLabel(kind: MapChatStage): string;
   taskTotal(): number;
   flow(): MapChatFlow | null;
   autoApply(): boolean | undefined;
-  topicTitle(id: string): string | null;
   locateTopic(id: string): void;
   hasRetry(): boolean;
   needsLook(line: MapChatLine): boolean;
@@ -37,11 +37,19 @@ export class ChatTaskDetail {
     // While a picture search runs its block shows the progress; the result line returns when every search has ended.
     const shownLines = message.lines.filter(line => !line.imageGroup?.some(block => block.state === "searching"));
     const { results, notes } = splitChatLines(shownLines.map(settledLine), chatNoteTexts());
-    const loud = results.filter(line => this.host.needsLook(line));
-    if (!loud.length && !notes.length) return;
+    const loud = results.filter(line => this.host.needsLook(line) && !isUnseen(line));
+    const unseen = unseenCards(message, this.host);
+    if (!loud.length && !notes.length && !unseen.length) return;
     const list = row.createDiv({ cls: "vam-map-chat-lines" });
     for (const line of loud) this.buildResultLine(list, line);
+    buildUnseen(list, unseen, this.host);
     for (const note of notes) list.createDiv({ cls: "vam-map-chat-line is-note", text: note.text });
+  }
+  /** What the row shows of the summaries that stayed, for its key: a later answer changes it. */
+  unseenKey(message: MapChatMessage): string {
+    return unseenCards(message, this.host)
+      .map(id => `${id}:${this.host.topicTitle(id)}`)
+      .join("\n");
   }
   buildTaskDetail(
     detail: HTMLElement,

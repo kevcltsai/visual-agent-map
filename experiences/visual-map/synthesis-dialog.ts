@@ -34,7 +34,8 @@ export interface SynthesisDialogHost {
   cardContext(): CardTaskContext;
   selectionSynthesis(): SelectionSynthesisRun;
   uiParts(): UiParts;
-  render(): void;
+  /** `step`: for a step of a run, which a map that is slow to draw paces. */
+  render(step?: boolean): void;
   backgroundHooks(key: string): BackgroundHooks;
 }
 
@@ -118,7 +119,7 @@ export class SynthesisDialog {
       failed,
       accepted,
       observer,
-      changed: () => this.render(),
+      changed: () => this.host.render(options.batched),
       draft: (runOptions, chosen, drafted, fail, markAccepted) =>
         this.topicIntegration.integrateChildren(node, runOptions, chosen, drafted, fail, markAccepted),
       undoMark: () => this.history.undoEntry,

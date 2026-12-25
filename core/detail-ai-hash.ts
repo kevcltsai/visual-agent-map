@@ -108,19 +108,20 @@ type DetailState = { detail: string; detailAiHash?: string };
 
 export const matchesAiHash = (note: DetailState): boolean => note.detailAiHash === detailAiHash(note.detail);
 
+/** A line that only stands in a part of the note nobody has written yet. */
+export const saysNothingNew = (line: string): boolean =>
+  !line ||
+  isPlaceholder(line) ||
+  NOTE_LANGUAGES.some(language => translate(language, "note.no_new_information") === line) ||
+  LOCAL_NOTHING_NEW.includes(line);
+
 /** True when Detail holds nothing of the user's: empty, only placeholders, or exactly what the AI last wrote. */
 export const isPureAiDetail = (note: DetailState): boolean =>
   matchesAiHash(note) ||
   note.detail
     .split("\n")
     .map(line => line.trim())
-    .every(
-      line =>
-        !line ||
-        isPlaceholder(line) ||
-        NOTE_LANGUAGES.some(language => translate(language, "note.no_new_information") === line) ||
-        LOCAL_NOTHING_NEW.includes(line)
-    );
+    .every(saysNothingNew);
 
 /** A research run (planned or not; `planned` is false only for the picture-book pipeline) may merge only into a pure AI Detail; any other Detail stays as it is and gets the new findings on top. */
 export const plannedUpdateMode = (

@@ -13,6 +13,7 @@ import type { CardSource, LevelViewHost } from "./level-host";
 import { BESIDE, WholeMeasure } from "./whole-measure";
 import { LevelTree } from "./level-tree";
 import { LEAVING_ZOOM, sameCamera, fadeCut, slide, turnPage } from "./level-motion";
+import { KeptPictures } from "./level-picture";
 import { LevelSwitch, TwoLevels } from "./level-switch";
 import {
   hideOriginalCards,
@@ -69,6 +70,11 @@ interface Opening {
   /** At this part of its text. */
   part?: string;
 }
+
+const pictureStamp = ({ picture }: LevelCard): string =>
+  picture
+    ? JSON.stringify([picture.key, picture.frame, picture.credit, picture.src.startsWith("data:") ? "" : picture.src])
+    : "";
 
 export class LevelView {
   private trees = new Map<string, ShownTree>();
@@ -130,6 +136,7 @@ export class LevelView {
   /** Another tab stands in front: what was scrolled reads as 0 now. */
   private away = false;
   private readonly planned = new PlannedCards();
+  private readonly pictures = new KeptPictures();
   private readonly cards: CardSource;
   private readonly measure: WholeMeasure;
   private readonly twoLevels: TwoLevels;
@@ -419,6 +426,7 @@ export class LevelView {
   private paintAll(): void {
     const { viewportEl, stageEl } = this.host.mapCanvas();
     this.stop();
+    this.pictures.take(this.layer, this.page);
     this.layer?.remove();
     this.page?.remove();
     this.layer = this.page = null;
@@ -428,6 +436,7 @@ export class LevelView {
     if (!viewportEl || !stageEl || !this.map) return;
     if (!this.active) {
       // stop() ended the watch over the switch that stays in reach.
+      this.pictures.give();
       this.switches.place();
       viewportEl.closest(".vam-view")?.removeClass("is-reading-card");
       return this.watchFor(stageEl, viewportEl);
@@ -496,6 +505,21 @@ export class LevelView {
   redraw(): void {
     this.draw();
   }
+  /** A note was read again: its picture is drawn anew only when it is another one. */
+  private pictureChanged(path: string): void {
+    const node = this.active ? this.map?.nodes.find(item => item.path === path) : undefined;
+    if (!node || !this.holds(node.id) || !this.layer?.isConnected) return;
+    const known = this.pictured.get(node.id);
+    if (known !== undefined && known !== pictureStamp(this.cards.of(node.id))) this.draw();
+  }
+  private stampOf(id: string): string {
+    const stamp = this.pictured.get(id) ?? pictureStamp(this.cards.of(id));
+    this.pictured.set(id, stamp);
+    return stamp;
+  }
+  private watching = false;
+  /** The picture each card had when it was drawn last. */
+  private pictured = new Map<string, string>();
   /** Draws what is to be seen now; the map behind it is not touched. */
   private draw(move = false): void {
     this.cards.still(() => this.drawNow(move));
@@ -508,6 +532,9 @@ export class LevelView {
     if (this.flows) this.cards.countNames(this.rootOf.keys());
     if (!this.layer?.isConnected) this.layer = stageEl.createDiv("vam-level-layer");
     this.arrange(viewportEl);
+    if (!this.watching) this.host.watchPictures?.(path => this.pictureChanged(path));
+    this.watching = true;
+    this.pictured.clear();
     const drawn = JSON.stringify([
       this.at,
       this.show,
@@ -517,8 +544,9 @@ export class LevelView {
       viewportEl.clientHeight,
       [...this.trees.values()].map(({ at, layout }) => [at, layout?.zoom, layout?.folded, layout?.height]),
       [...this.shownIds()].map(id => {
-        const { own, ...said } = this.cards.of(id);
-        return said;
+        const card = this.cards.of(id);
+        const { own, picture, ...said } = card;
+        return [said, [id, ...card.below.map(kid => kid.id)].map(each => this.stampOf(each))];
       }),
       this.map.nodes.length,
       this.host.plan().cards(),
@@ -531,12 +559,14 @@ export class LevelView {
       this.drawn = drawn;
       if (this.away || this.drawnAt !== this.at) this.pagePlace.clear();
       this.faces.clear();
+      this.pictures.take(this.layer, this.page);
       this.layer.empty();
       this.page?.remove();
       this.page = null;
       for (const [rootId, shown] of this.trees) this.drawWhole(this.layer, rootId, shown);
       const canvas = viewportEl.parentElement;
       if (this.at && canvas) this.drawReading(canvas, this.at);
+      this.pictures.give(this.layer, this.page);
       canvas?.toggleClass("is-level-reading", this.reading);
       if (this.flows) for (const part of [this.layer, this.page]) if (part) hideEndDots(part);
       this.host.reading(this.reading);
@@ -701,6 +731,7 @@ export class LevelView {
         box,
         face: "name",
         font: 14,
+        plain: true,
         more: depth >= 2 && !way.has(key) ? tree.there(key).length : 0
       });
       if (way.has(key)) face.addClass("is-way");
@@ -809,6 +840,7 @@ export class LevelView {
       },
       {
         ...actions,
+        waitFor: settled => void texts.push(settled),
         open: (event, to, part) => this.press(event, to, () => this.open(to, true, { part })),
         goOn: to => this.open(to, true, { fresh: true }),
         up: () => this.up(),

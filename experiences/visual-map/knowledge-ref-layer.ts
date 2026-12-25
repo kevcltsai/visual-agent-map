@@ -13,6 +13,7 @@ import {
   type RefResolution
 } from "./knowledge-refs";
 import { isSplitRef } from "./branch-split/split-ref";
+import { refCardLook, refPlace } from "./ref-cards";
 import { cardSummary } from "../../core/deep-summary";
 import { boxOf, MapCanvas } from "./map-canvas";
 import { MapLayout } from "./map-layout";
@@ -328,28 +329,23 @@ export class KnowledgeRefLayer {
       // A branch that became a map of its own: it says what the branch says, and a click goes there.
       const split = isSplitRef(ref.id);
       const open = (): void => (split ? this.follow(ref.id) : void this.openKnowledgeRef(ref));
-      const el = layer.createDiv("vam-knowledge-ref");
-      el.toggleClass("is-split", split);
+      const look = refCardLook({
+        state: !found ? "reading" : found.ok ? "ready" : "unavailable",
+        split,
+        // The title and the map name come from other files: they only ever go in as text.
+        source: !found?.ok ? "" : split ? splitPlace(found) : t("ui.knowledge_ref_from_0", found.mapTitle),
+        title: !found ? t("ui.knowledge_ref_loading") : found.ok ? found.title : t("ui.knowledge_ref_unavailable"),
+        ...(split && found?.ok && found.summary ? { line: cardSummary(found.summary) } : {})
+      });
+      const el = layer.createDiv(look.classes);
       el.dataset.refId = ref.id;
       this.refCardEls.set(ref.id, { el, parentId: ref.parentId });
       if (found?.ok) this.refEls.set(ref.id, el);
       el.setAttr("role", "note");
       el.tabIndex = 0;
-      el.style.left = `${parent.x + ref.x}px`;
-      el.style.top = `${parent.y + ref.y}px`;
-      if (!found) el.addClass("is-reading");
-      else if (!found.ok) el.addClass("is-unavailable");
-      // The title and the map name come from other files: they only ever go in through setText and setAttr.
-      el.createDiv({
-        cls: "vam-knowledge-ref-source",
-        text: !found?.ok ? "" : split ? splitPlace(found) : t("ui.knowledge_ref_from_0", found.mapTitle)
-      });
-      const body = el.createDiv("vam-knowledge-ref-title");
-      if (!found) body.setText(t("ui.knowledge_ref_loading"));
-      else if (found.ok) body.setText(found.title);
-      else body.setText(t("ui.knowledge_ref_unavailable"));
-      if (split && found?.ok && found.summary)
-        el.createDiv({ cls: "vam-knowledge-ref-line", text: cardSummary(found.summary), attr: { dir: "auto" } });
+      Object.assign(el.style, refPlace(parent, ref.x, ref.y));
+      for (const part of look.parts)
+        el.createDiv({ cls: part.cls, text: part.text, ...(part.auto ? { attr: { dir: "auto" } } : {}) });
       el.setAttr(
         "aria-label",
         !found?.ok

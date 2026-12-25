@@ -10,8 +10,8 @@ export interface Asked {
   videos: boolean;
   /** The round of the chat it was asked in. */
   round: unknown;
-  /** The program's own next round, not an answer to what the user just wrote. */
-  going?: boolean;
+  /** What the user wrote that led to it. */
+  message: string;
 }
 /** A batch the chat asked for that has not ended: it runs, or waits for its turn. */
 interface OpenBatch extends Asked {
@@ -31,8 +31,8 @@ export class ResearchQueue {
 
   /**
    * The cards of `ids` a batch that has not ended already looks up, and how those batches come out. It has to be as thorough and to
-   * do what is asked now: another question about the same card is a research of its own. Only a round the program goes on with by
-   * itself takes an earlier round's research as it is, for it brings no new wish of the user.
+   * do what is asked now: another question about the same card is a research of its own. Only a later round for the same message of
+   * the user takes the earlier one as it is: it brings no new wish.
    */
   covered(
     key: string,
@@ -40,7 +40,7 @@ export class ResearchQueue {
     asked: Asked
   ): { ids: string[]; outcomes: Promise<ResearchBatchResult>[] } {
     const does = (batch: OpenBatch): boolean =>
-      (asked.going === true && batch.round !== asked.round) ||
+      (batch.message === asked.message && batch.round !== asked.round) ||
       ((!asked.words || asked.words === batch.words) &&
         (!asked.images || batch.images) &&
         (!asked.videos || batch.videos));

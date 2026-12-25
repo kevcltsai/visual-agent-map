@@ -706,7 +706,7 @@ export class ChatResearchRun {
       images: action.images === true,
       videos: action.videos === true,
       round: work,
-      going: continuation
+      message
     };
     // A card that is being looked up is not looked up twice; the continuation waits for the batch that does it.
     const covered = this.queue.covered(key, action.rewrite ? [] : lacking, wish);
@@ -787,7 +787,7 @@ export class ChatResearchRun {
     const start = (): Promise<ResearchBatchResult> => {
       // Stop reaches it from now on. Not earlier: until its turn comes the key belongs to a batch the user may have started.
       work?.researchKeys.add(key);
-      return this.host.startMultiResearch({
+      const run = this.host.startMultiResearch({
         // By the time its turn comes the user may have selected other cards.
         ...(waits ? { ids: researchIds } : {}),
         request: {
@@ -805,6 +805,10 @@ export class ChatResearchRun {
         userWords,
         ...this.quickPlan(request)
       });
+      // Nor later: the next batch under this key may be the user's.
+      const over = (): void => void work?.researchKeys.delete(key);
+      run.then(over, over);
+      return run;
     };
     const map = this.map?.id;
     const outcome = this.queue

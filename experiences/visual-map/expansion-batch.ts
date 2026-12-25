@@ -93,6 +93,8 @@ export class ShallowExpansionCoordinator {
     private readonly activeTasks: Map<string, AbortController>,
     private readonly states: Map<string, ExpansionBatchState>
   ) {}
+  /** Who waits for the end of a running batch, by key. */
+  private readonly waiting = new Map<string, (() => void)[]>();
 
   async start(
     parentPath: string,
@@ -262,6 +264,8 @@ export class ShallowExpansionCoordinator {
         state.queuedPaths = [];
         if (!dispatchAccepted) rejectFirst(new Error("Shallow research stopped before launch."));
         if (this.activeTasks.get(parentPath) === controller) this.activeTasks.delete(parentPath);
+        for (const heard of this.waiting.get(parentPath) ?? []) heard();
+        this.waiting.delete(parentPath);
         externalSignal?.removeEventListener("abort", abortFromOwner);
         changed();
       }
@@ -287,6 +291,17 @@ export class ShallowExpansionCoordinator {
   }
   isRunning(parentPath: string): boolean {
     return this.states.get(parentPath)?.status === "running";
+  }
+  /** The batch that ran last under this key, or runs now. */
+  stateOf(parentPath: string): ExpansionBatchState | undefined {
+    return this.states.get(parentPath);
+  }
+  /** Resolves when the batch that runs under this key has ended; at once when none runs. */
+  whenEnded(parentPath: string): Promise<void> {
+    if (!this.isRunning(parentPath)) return Promise.resolve();
+    return new Promise(resolve =>
+      this.waiting.set(parentPath, [...(this.waiting.get(parentPath) ?? []), () => resolve()])
+    );
   }
   stopAll(): void {
     for (const state of this.states.values())

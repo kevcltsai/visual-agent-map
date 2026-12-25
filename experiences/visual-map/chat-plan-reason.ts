@@ -1,5 +1,10 @@
 import { mapChatAutoMaxCalls } from "../../core/map-chat-chain";
-import { researchTargetsOf, type MapChatPlanReason } from "../../core/map-chat-plan";
+import {
+  expandGrowthOf,
+  MAP_CHAT_EXPAND_NEW_PER_CARD,
+  researchTargetsOf,
+  type MapChatPlanReason
+} from "../../core/map-chat-plan";
 import type { MapChatResult } from "../../core/map-chat-service";
 import { researchKindOf } from "../../core/quick-research";
 import { t } from "../../i18n";
@@ -30,6 +35,13 @@ export function planReasonText(
           : "ui.map_chat_plan_reason_many_research_0",
         researchTargetsOf(result.actions, selectedCount) + researchSoFar
       );
+    case "many_expand": {
+      const { cards, deeper } = expandGrowthOf(result.actions, selectedCount);
+      return t(
+        deeper ? "ui.map_chat_plan_reason_many_expand_deeper_0" : "ui.map_chat_plan_reason_many_expand_0",
+        cards * MAP_CHAT_EXPAND_NEW_PER_CARD
+      );
+    }
     case "new_map":
       return t("ui.map_chat_plan_reason_new_map");
     case "image_preview":

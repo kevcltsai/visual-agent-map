@@ -185,6 +185,15 @@ test('A9 plan counterexample: splitting research over rounds does not get around
   // M1: the total only matters for a round that researches; after 10 a round of cards alone is not a plan.
   assert.equal(plan([add(1)], { round: 4, researchSoFar: 10 }), null, 'cumulative 10 and only add_child: no card');
 });
+test('splitting an expand over rounds does not get around many_expand; once asked, a small later round goes on', () => {
+  const expand = n => [run('expand', { nodeIds: Array.from({ length: n }, (_, i) => `c${i}`) })];
+  assert.equal(plan(expand(4), { round: 2, researchSoFar: 0, expandSoFar: 5 }), null, '4 + 5 = 9');
+  assert.deepEqual(reasons(expand(4), { round: 2, researchSoFar: 0, expandSoFar: 6 }), ['many_expand'], '4 + 6 = 10');
+  assert.equal(plan(expand(4), { round: 3, researchSoFar: 0, expandSoFar: 10 }), null, 'the user has said yes to this chain growing the map');
+  assert.deepEqual(reasons(expand(10), { round: 3, researchSoFar: 0, expandSoFar: 10 }), ['many_expand'], 'another large one is asked');
+  const first = chain.finishRound(chain.startChain(), { remaining: 'more', researchDeferred: 0, actions: [], started: { research: 0, expand: 6, otherBackground: false } }).state;
+  assert.equal(chain.planChainOf(first).expandSoFar, 6, 'the chain counts what its rounds grew');
+});
 test('R3 B1 plan counterexample: a first round or ordinary message of a conversation that started research asks before delete and rewrite, with its own reason; one that never started research does not', () => {
   // R5 (decision #17): "the conversation has started research" is the view's `chatStartedResearch`, not the context's `research.sent` and not which cards succeeded.
   const withResearch = { parents: {}, selectedCount: 0 };

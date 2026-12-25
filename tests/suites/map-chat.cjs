@@ -1029,7 +1029,7 @@ integrationTest('map chat: research on named topics selects exactly those first'
 
 integrationTest('final question: research aimed at it is taken out of the batch; a batch left empty ends as for an empty selection; without a final question nothing changes', async () => {
   const h = await harness(); await h.view.mapWrite.hydrate(); const seen = [];
-  h.view.multiResearch.startMultiResearch = () => { seen.push([...h.view.selection.state.multiSelected]); return openBatch(); };
+  h.view.multiResearch.startMultiResearch = async () => { seen.push([...h.view.selection.state.multiSelected]); return { kind: 'not_started' }; };
   const research = nodeIds => ({ kind: 'run_map_action', action: 'research_standard', nodeIds, title: '', goal: '', direction: '' });
   await apply(h, [research([h.ids.a, h.ids.b])]); await tick();
   eq(seen, [[h.ids.a, h.ids.b]], 'no final question: both cards are researched');
@@ -5071,7 +5071,9 @@ integrationTest('B2-0 L4: a reply with one automatic layout at the end is laid o
 
 // ---- B2-feat: research options, shallow research, headless integration, two merges ---------------------------------------
 const researchAct = (fields = {}) => ({ kind: 'run_map_action', action: 'research_standard', nodeIds: [], title: '', goal: '', direction: '', mode: '', images: false, ...fields });
-const startedResearch = h => { const started = []; h.view.multiResearch.startMultiResearch = ({ request, key }) => new Promise(resolve => { started.push({ request, key, settle: web => resolve({ kind: 'settled', succeeded: 0, failed: 0, stopped: 0, topics: [], web, summaryOnly: 0 }), selected: [...h.view.selection.state.multiSelected], depth: h.control.depth }); }); return started; };
+const startedResearch = h => { const started = []; h.view.multiResearch.startMultiResearch = ({ request, key, ids }) => new Promise(resolve => { started.push({ request, key, settle: web => resolve({ kind: 'settled', succeeded: 0, failed: 0, stopped: 0, topics: [], web, summaryOnly: 0 }), selected: ids ?? [...h.view.selection.state.multiSelected], depth: h.control.depth }); }); return started; };
+/** One research runs at a time: lets the first `count` start and end, one after the other. */
+const runThrough = async (started, count) => { for (let i = 0; i < count; i++) { await until(() => started.length > i); started[i].settle({ searches: 0 }); } await tick(); };
 const newCard = ref => ({ kind: 'add_child', parentId: '', title: `Card ${ref}`, summary: '', ref });
 
 // A chat batch also carries the model of the chat menu when it starts and whether the user asked for images (map-chat-hard-rules).
@@ -5083,14 +5085,14 @@ integrationTest('B2/D-231 research: a named mode, images and the extra requireme
     researchAct({ nodeIds: [h.ids.b], mode: 'standard', images: true, direction: 'only peer-reviewed' }),
     researchAct({ nodeIds: [h.ids.c], mode: 'quick', images: true })
   ]);
-  eq(lines.map(l => l.status), ['done', 'done', 'done'], JSON.stringify(lines)); await tick();
+  eq(lines.map(l => l.status), ['done', 'done', 'done'], JSON.stringify(lines)); await runThrough(started, 3);
   eq(started.map(s => s.request), [standardRequest, { ...standardRequest, requirements: 'only peer-reviewed', imageSearch: true, imagesRequired: true }, { ...standardRequest, imageSearch: true, imagesRequired: true }]);
   eq(started.map(s => s.selected), [[h.ids.a], [h.ids.b], [h.ids.c]]); assert.ok(started.every(s => s.depth === 0), 'outside any mutate');
 });
 integrationTest('D-2026-12-02 counterexample (mode resolution): a named mode and a remembered map mode change nothing; every chat research is the web research; nothing is written for a mode', async () => {
   const h = await harness(); await h.view.mapWrite.hydrate(); const started = startedResearch(h);
   h.view.map.aiMode = 'quick';
-  await apply(h, [researchAct({ nodeIds: [h.ids.a], mode: 'quick' }), researchAct({ nodeIds: [h.ids.b] }), researchAct({ nodeIds: [h.ids.c], mode: 'standard' })]); await tick();
+  await apply(h, [researchAct({ nodeIds: [h.ids.a], mode: 'quick' }), researchAct({ nodeIds: [h.ids.b] }), researchAct({ nodeIds: [h.ids.c], mode: 'standard' })]); await runThrough(started, 3);
   eq(started.map(s => s.request.mapAiMode), ['standard', 'standard', 'standard']); eq(started.map(s => s.request.researchMode), ['research', 'research', 'research']);
   assert.equal(h.view.map.aiMode, 'quick', 'a stored value is left as it is'); assert.equal((await h.repo.readMap(MAP)).aiMode, undefined, 'nothing was written for it');
 });
@@ -5171,11 +5173,11 @@ integrationTest('Quick research of a branch: a card below that failed is given t
 integrationTest('D-231: researching cards the reply created no longer means a fast first look: the web research runs whatever the user\'s words or the map mode say', async () => {
   const h = await harness(); await h.view.mapWrite.hydrate(); const started = startedResearch(h);
   await apply(h, [newCard('n1'), newCard('n2'), researchAct({ nodeIds: ['new:n1', 'new:n2'] })]); await tick();
-  assert.equal(started.length, 1); eq(started[0].request, standardRequest); assert.equal(started[0].selected.length, 2);
+  assert.equal(started.length, 1); eq(started[0].request, standardRequest); assert.equal(started[0].selected.length, 2); await runThrough(started, 1);
   h.view.map.aiMode = 'quick';
-  await apply(h, [newCard('n3'), researchAct({ nodeIds: ['new:n3'] })]); await tick();
+  await apply(h, [newCard('n3'), researchAct({ nodeIds: ['new:n3'] })]); await runThrough(started, 2);
   eq(started[1].request, standardRequest, 'new cards only: the remembered map mode no longer matters');
-  await apply(h, [newCard('n4'), researchAct({ nodeIds: ['new:n4', h.ids.a], mode: 'standard' })]); await tick();
+  await apply(h, [newCard('n4'), researchAct({ nodeIds: ['new:n4', h.ids.a], mode: 'standard' })]); await runThrough(started, 3);
   eq(started[2].request, standardRequest); assert.equal(started[2].selected.length, 2);
   await apply(h, [newCard('n5'), researchAct({ nodeIds: [] })]); await tick();
   eq(started[3].request, standardRequest, 'an empty target list (the current selection) runs the same');
@@ -5219,11 +5221,13 @@ integrationTest('B2 shallow research: 9 new cards researched are applied at once
   h.type('go'); await h.view.chatTurns.control.sendMapChat(); await tick();
   assert.equal(planCard(h).length, 0); assert.equal(chat.pendingPlan(), null); assert.equal(started.length, 1); assert.equal(started[0].selected.length, 9);
 });
-integrationTest('B2 research: a research batch already running is skipped with a reason in the result, and nothing is started', async () => {
+integrationTest('B2 research: a research batch already running is waited for, and the research starts when it has ended', async () => {
   const h = await harness(); await h.view.mapWrite.hydrate(); const started = startedResearch(h);
-  h.plugin.expansionCoordinator.isRunning = () => true;
+  let running = true; let ended = () => {}; const over = new Promise(resolve => { ended = resolve; });
+  Object.assign(h.plugin.expansionCoordinator, { isRunning: () => running, whenEnded: () => over });
   const lines = await apply(h, [researchAct({ nodeIds: [h.ids.a] })]);
-  eq(lines.map(l => l.status), ['skipped']); assert.match(lines[0].text, /research is already running/); assert.equal(started.length, 0);
+  eq(lines.map(l => l.status), ['done']); assert.equal(started.length, 0);
+  running = false; ended(); await until(() => started.length === 1);
 });
 integrationTest('B2 research: the finished batch adds its search count to the answer (no warning for a topic without a search, requirement change D-2026-12-02); a newer turn is not touched', async () => {
   const ended = async (web, newerTurn = false) => {
@@ -6503,7 +6507,7 @@ integrationTest('MS-09 (c): research_standard with otherProvider on a quota-fail
 integrationTest('MS-09 (b) counterexample: otherProvider on a timed-out topic or on a topic that did not fail is ignored and the research runs as usual', async () => {
   const h = await harness(); await ms09Fail(h, 'a', 'gpt-6-luna', 'The AI call timed out after 300 seconds'); const started = startedResearch(h);
   await apply(h, [researchAct({ nodeIds: [h.ids.a], otherProvider: true }), researchAct({ nodeIds: [h.ids.b], otherProvider: true })]);
-  assert.equal(started.length, 2); assert.equal(started[0].request.model, undefined); assert.equal(started[1].request.model, undefined);
+  await runThrough(started, 2); assert.equal(started.length, 2); assert.equal(started[0].request.model, undefined); assert.equal(started[1].request.model, undefined);
 });
 
 integrationTest('MS-09 counterexample: targets that do not all share one other-provider model run as usual (the flag is ignored)', async () => {
@@ -10123,7 +10127,7 @@ integrationTest('ticket 05 find_images: after the search was stopped, or failed,
 integrationTest('rewrite: research_standard with rewrite=true starts one research that carries rewrite; without it the request has no rewrite', async () => {
   const h = await harness(); const started = startedResearch(h);
   await apply(h, [researchAct({ nodeIds: [h.ids.a], rewrite: true })]);
-  assert.equal(started.length, 1); assert.equal(started[0].request.rewrite, true); eq(started[0].selected, [h.ids.a]);
+  assert.equal(started.length, 1); assert.equal(started[0].request.rewrite, true); eq(started[0].selected, [h.ids.a]); await runThrough(started, 1);
   await apply(h, [researchAct({ nodeIds: [h.ids.b] })]);
   assert.equal(started.length, 2); assert.equal('rewrite' in started[1].request, false);
 });

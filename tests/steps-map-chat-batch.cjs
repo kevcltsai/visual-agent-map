@@ -246,10 +246,19 @@ async function rig(options = {}) {
   const starts = [];
   const chat = chatStub();
   const nodes = ids(6).map(topic => ({ ...topic, path: `Maps/${topic.id}.md` }));
+  // One batch on the map that the chat did not start (`running`): `end(status)` ends it.
+  const other = { status: 'running' };
+  const heard = [];
+  const coordinator = {
+    isRunning: () => options.running === true && other.status === 'running',
+    stateOf: () => (options.running ? other : undefined),
+    whenEnded: () => new Promise(resolve => heard.push(resolve)),
+    end(status = 'completed') { other.status = status; for (const hear of heard.splice(0)) hear(); return soon(); }
+  };
   Object.assign(instance, {
     closed: false, chat, map: { nodes },
     selection: { state: { multiSelected: new Set() }, chatSelect(list) { this.state.multiSelected = new Set(list); } },
-    plugin: { settings: { mapChatRecords: false }, currentModelChoice() { return { model: this.settings.cliModel, reasoning: this.settings.cliReasoning ?? 'low' }; }, expansionCoordinator: { isRunning: () => options.running === true } },
+    plugin: { settings: { mapChatRecords: false }, currentModelChoice() { return { model: this.settings.cliModel, reasoning: this.settings.cliReasoning ?? 'low' }; }, expansionCoordinator: coordinator },
     notes: new Map(nodes.map(node => [node.id, { title: node.title }])),
     multiResearchKey: () => 'k',
     canSelectTopics: () => true,
@@ -262,7 +271,7 @@ async function rig(options = {}) {
   instance.chatTurns.records = { session: { writer: null, last: null }, markResearchRecorded() {} };
   Object.assign(instance.chatTurns.state, { chatConversation: 1, chatResearched: new Map(), chatTurnReferences: [] });
   globalThis.__notices = notices;
-  return { instance, chat, starts, nodes };
+  return { instance, chat, starts, nodes, coordinator };
 }
 
 test('6 view: rerunChatBatch runs only the pending cards still on the map and counts them', async () => {
@@ -314,8 +323,8 @@ test('7 view: a batch already running -> no start, a Notice, nothing changes', a
 });
 
 // ---- the chat's own research action ----
-async function chatRig() {
-  const r = await rig();
+async function chatRig(options) {
+  const r = await rig(options);
   const writes = [];
   Object.assign(r.instance, {
     aiLockReason: () => null,
@@ -372,6 +381,127 @@ test('chat research: records off -> nothing written, the panel still follows the
   await starts[0].outcome({ kind: 'settled', succeeded: 0, failed: 0, stopped: 3, topics: [] });
   assert.equal(writes.length, 0);
   assert.equal(chat.messages[0].batch.ended, true);
+});
+
+// ---- a research asked for while another one runs waits for its turn ----
+const settledOf = (...topics) => ({ kind: 'settled', succeeded: topics.length, failed: 0, stopped: 0, topics });
+const newWork = () => ({ controller: new AbortController(), research: [], researchTargets: 0, researchKeys: new Set(), researchIds: [], created: [], expand: [], otherBackground: false, reads: new Set() });
+/** `going`: the program's own next round (true), or an answer to what the user just wrote. */
+const ask = (r, nodeIds, work, extra = {}, going = true, message = going ? 'research' : 'one more thing') => {
+  r.instance.plugin.repo = { readNote: async () => ({ title: 'T', summary: 'S.', status: 'completed', detail: '' }) };
+  return r.instance.chatTurns.research.research({ kind: 'run_map_action', action: 'research_standard', nodeIds, direction: `about ${nodeIds[0]}`, ...extra }, nodeIds, { ids: [] }, message, work, going);
+};
+test('chat research while another batch runs: it starts when that one has ended, on its own cards, and the continuation has something to wait for', async () => {
+  const r = await chatRig({ running: true });
+  const work = newWork();
+  assert.equal((await ask(r, ['n1', 'n2'], work)).status, 'done', 'taken on, not turned down');
+  assert.equal(r.starts.length, 0, 'one batch at a time');
+  assert.equal(work.research.length, 1); assert.equal(work.researchTargets, 2);
+  r.instance.selection.chatSelect(['n5']);
+  await r.coordinator.end();
+  assert.equal(r.starts.length, 1);
+  assert.deepEqual(r.starts[0].plan.ids, ['n1', 'n2'], 'not what is selected by now');
+  await r.starts[0].outcome(settledOf(done(1), done(2)));
+  assert.equal((await work.research[0]).succeeded, 2);
+});
+test('chat research that waits never starts after Stop, a stopped batch, another map or a new conversation', async () => {
+  const cases = {
+    'the continuation was stopped': (r, work) => { work.controller.abort(); return r.coordinator.end(); },
+    'the batch before it was stopped': r => r.coordinator.end('stopped'),
+    'another map is open': r => { r.instance.map = { ...r.instance.map, id: 'other' }; return r.coordinator.end(); },
+    'the map was closed': r => { r.instance.closed = true; return r.coordinator.end(); },
+    'a new conversation': r => { r.instance.chatTurns.state.chatConversation++; return r.coordinator.end(); }
+  };
+  for (const [name, change] of Object.entries(cases)) {
+    const r = await chatRig({ running: true });
+    const work = newWork();
+    await ask(r, ['n1'], work);
+    await change(r, work);
+    assert.equal(r.starts.length, 0, name);
+    assert.equal((await work.research[0]).kind, 'not_started', name);
+  }
+});
+test('several research actions in one reply run one after the other, and the reply keeps one batch with all their cards and findings', async () => {
+  const r = await chatRig();
+  // The reply that holds them is one message.
+  r.chat.attachBatch = batch => { r.chat.messages[0] = r.chat.messages[0] ?? { lines: [] }; r.chat.messages[0].batch = batch; return r.chat.messages[0]; };
+  const work = newWork();
+  await ask(r, ['n1'], work); await ask(r, ['n2'], work); await ask(r, ['n3'], work);
+  assert.equal(r.starts.length, 1);
+  const { batch } = r.chat.messages[0];
+  assert.deepEqual(plain(batch.topics.map(topic => topic.id)), ['n1', 'n2', 'n3']);
+  r.starts[0].onTopic(done(1));
+  await r.starts[0].outcome(settledOf(done(1)));
+  assert.equal(r.starts.length, 2, 'the second goes on by itself');
+  assert.equal(r.starts[1].request.requirements, 'about n2', 'with its own words');
+  assert.equal(batch.ended, false, 'two are left');
+  assert.equal(r.writes.some(line => line.kind === 'research_batch_end'), false);
+  r.starts[1].onTopic({ ...done(2), status: 'failed' });
+  await r.starts[1].outcome({ kind: 'settled', succeeded: 0, failed: 1, stopped: 0, topics: [{ ...done(2), status: 'failed' }] });
+  assert.equal(r.starts.length, 3, 'a failure does not hold the rest back');
+  await r.starts[2].outcome({ kind: 'not_started' });
+  assert.equal(r.chat.messages[0].batch, batch, 'a last one that never started takes nothing away');
+  assert.equal(batch.ended, true);
+  assert.deepEqual(plain([batch.succeeded, batch.failed]), [['n1'], ['n2']]);
+  assert.match(batch.request.requirements, /about n1[\s\S]*about n2/, 'the cards left can be run again with what was asked');
+});
+test('a card that is being researched is not researched again: the continuation waits for the batch that does it', async () => {
+  const r = await chatRig();
+  await ask(r, ['n1', 'n2'], newWork());
+  const next = newWork();
+  assert.equal((await ask(r, ['n1', 'n2'], next)).status, 'skipped');
+  assert.equal(next.research.length, 1); assert.equal(next.researchTargets, 2);
+  const partly = newWork();
+  await ask(r, ['n2', 'n3'], partly);
+  assert.equal(partly.research.length, 2); assert.equal(partly.researchTargets, 2);
+  await r.starts[0].outcome(settledOf(done(1), done(2)));
+  assert.equal((await next.research[0]).succeeded, 2);
+  assert.deepEqual(r.starts[1].plan.ids, ['n3']);
+});
+test('Stop in the chat stops only what this chat round started, never the batch it waits behind or counts on', async () => {
+  const waiting = await chatRig({ running: true }), work = newWork();
+  await ask(waiting, ['n1'], work);
+  assert.deepEqual([...work.researchKeys], [], 'the running batch is the user\'s own');
+  await waiting.coordinator.end();
+  assert.equal(work.researchKeys.size, 1, 'its own has started: Stop reaches it');
+  const r = await chatRig(), first = newWork(), next = newWork();
+  await ask(r, ['n1'], first);
+  assert.equal(first.researchKeys.size, 1);
+  await ask(r, ['n1'], next);
+  assert.equal(next.research.length, 1); assert.deepEqual([...next.researchKeys], []);
+  await r.starts[0].outcome(settledOf(done(1)));
+  assert.deepEqual([...first.researchKeys], [], 'its own has ended: what runs under the key from now on is somebody else\'s');
+  const two = await chatRig(), both = newWork();
+  await ask(two, ['n1'], both); await ask(two, ['n2'], both);
+  await two.starts[0].outcome(settledOf(done(1)));
+  assert.equal(two.starts.length, 2); assert.equal(both.researchKeys.size, 1, 'the second one runs now');
+});
+test('another question about a card that is being researched is not lost: it runs after that research', async () => {
+  for (const extra of [{ direction: 'the law' }, { images: true }, { videos: true }]) {
+    const r = await chatRig();
+    await ask(r, ['n1'], newWork());
+    assert.equal((await ask(r, ['n1'], newWork(), extra, false)).status, 'done', JSON.stringify(extra));
+    await r.starts[0].outcome(settledOf(done(1)));
+    assert.equal(r.starts.length, 2);
+  }
+  // A later round of a new message brings the wish of that message.
+  const later = await chatRig();
+  await ask(later, ['n1'], newWork());
+  assert.equal((await ask(later, ['n1'], newWork(), { direction: 'the law' }, true, 'add cards, then look up the law')).status, 'done');
+  // Two researches of one card in the same reply; asked again without anything new, it is covered.
+  const r = await chatRig(), work = newWork();
+  await ask(r, ['n1'], work); await ask(r, ['n1'], work, { direction: 'the law' });
+  assert.equal((await ask(r, ['n1'], newWork(), { direction: '' }, false)).status, 'skipped');
+  await r.starts[0].outcome(settledOf(done(1)));
+  assert.equal(r.starts[1].request.requirements, 'the law');
+});
+test('a full research of a card a quick one looks up now is still done, after it', async () => {
+  const r = await chatRig();
+  r.instance.cardContext.subtreePlanNodes = () => [];
+  await ask(r, ['n1'], newWork(), { quick: true });
+  assert.equal((await ask(r, ['n1'], newWork())).status, 'done');
+  await r.starts[0].outcome(settledOf(done(1)));
+  assert.equal(r.starts.length, 2);
 });
 
 // ---- map-chat-hard-rules: what the chat asks for is a rule, not left to the AI ----

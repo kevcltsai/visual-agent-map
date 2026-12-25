@@ -12,6 +12,7 @@
 - The nine "Maintenance" and "Diagnostics" commands are now one, "Maintenance and diagnostics…", which lists them and says when you need each. If you had set a hotkey for one of the nine, set it again for the new command.
 - Asking the AI chat to research now runs the quick research, so you can keep exploring. The full one runs when you ask for it, or for checked facts or sources. The chat says which of the two it runs, and while a plan waits you can change it with one press.
 - You decide what a quick research does besides: the settings button of the AI chat has three switches, "Search for pictures", "Search for videos" and "Check against sources". They are off until you turn them on, because each takes longer, and they stay as you left them. Asking for pictures or videos in your own words works for that one time. A quick research that was checked against its sources shows its trust as a full one does. Pictures that stand on the web pages it found still come along with all three off; they take no extra AI.
+- "Help" now explains all three kinds of trees on one page: knowledge, issue and book trees, when to use which, how to make each, and how to make an issue tree from the cards of a knowledge tree. Its search finds the page by a question such as "how do I change a knowledge tree into an issue tree".
 - A quick research makes at most five web searches for its text (one more when it looks for videos); before it made about seven. "Search for pictures" searches on its own, outside that number. VAM holds it to that with Claude Code; Codex is told to stop.
 - A full research now looks for both sides of what is disputed, such as whether something works or is worth it: one page for it and one against. For everything else one page is still enough.
 - A quick research started in the chat leaves a card with a full research as it is and says so. It also writes the cards above again from what it found below them, as a full research does.
@@ -32,6 +33,8 @@
 - Pictures in the text of a card are as large in the reading view as in the note itself. Before, they were shrunk to a small strip, and one with a width of its own was cut flat. The exported HTML follows.
 - The AI chat no longer replaces a card's summary it has not read. On a large map, or for a long summary, the chat may be sent only part of it; that card now keeps its summary, and one line says which cards stayed. "Select them and ask again" picks them on the map, so the AI reads them in full before it changes anything.
 - Research no longer puts up a black message for every card on a picture, twice, or for every card whose rewrite left old numbers out. What a text was made from without looking at the picture stands once in "N to look at" with its cards; old lines kept in the note stand once in the grey "N with new text". That line now counts only what really is in the note's "Earlier version": a link that went to the sources is not in it any more.
+- A screen reader no longer finds "Waiting for the model" on the map after a research was stopped or failed.
+- The box that researches new cards after importing an outline no longer says "one at a time": several run together.
 
 ## [0.40.0] - 2026-12-25
 

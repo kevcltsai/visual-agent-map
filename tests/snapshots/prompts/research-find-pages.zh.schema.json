@@ -19,12 +19,16 @@
           },
           "title": {
             "type": "string"
+          },
+          "otherSide": {
+            "type": "boolean"
           }
         },
         "required": [
           "sections",
           "url",
-          "title"
+          "title",
+          "otherSide"
         ]
       }
     },

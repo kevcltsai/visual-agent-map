@@ -274,7 +274,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.outline_import_preview_count": "{0} 张卡片，{1} 层",
   "ui.outline_import_preview_empty": "粘贴或生成大纲，就会显示预览。",
   "ui.outline_import_shallow":
-    "建立后逐一对每个子卡片做快速研究，不含最上层卡片（只有一张卡片时研究它本身；会使用 AI 额度）",
+    "建立后对每个子卡片做快速研究，不含最上层卡片（只有一张卡片时研究它本身；会使用 AI 额度）",
   "ui.outline_import_add": "加入心智图",
   "ui.outline_import_placement": "放到哪里",
   "ui.outline_import_placement_tree": "当前心智图（添加一棵树）",
@@ -2897,7 +2897,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.settings_find_videos_name": "研究时找视频",
   "ui.settings_auto_short_research_name": "导入大纲后自动做快速研究",
   "ui.settings_auto_short_research_desc":
-    "逐一替新的子卡片做一次快速研究；大纲只有一张卡片时研究它本身。这是导入窗口里勾选框的起始值，每次导入仍可更改。",
+    "替每个新的子卡片做一次快速研究；大纲只有一张卡片时研究它本身。这是导入窗口里勾选框的起始值，每次导入仍可更改。",
   "ui.settings_auto_short_research_cost": "每个新卡片最多增加 3 次 AI 调用：查资料、写作、找图；关闭联网研究时 1 次",
   "ui.settings_max_auto_calls_name": "一次自动作业最多几次 AI 调用",
   "ui.settings_max_auto_calls_desc":
@@ -4460,19 +4460,31 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.maphelp_hyp_edit_0_1_2": "点卡片的“⋯”→“{0}”，最上面就是“{1}”和“{2}”。",
   "ui.maphelp_hyp_drop": "不想要菱形？",
   "ui.maphelp_hyp_drop_0_1_2": "在同一个地方，把“{0}”改成“{1}”。想把一张卡变成假设，就选“{2}”。",
-  "ui.maphelp_tree": "知识树和问题树",
-  "ui.maphelp_tree_words": "树 知识树 问题树 加卡片 新增卡片 紫色 底色 箭头 主题 决定 拆解 建立 全部研究",
-  "ui.maphelp_tree_lead": "知识树把一个主题拆开讲。问题树从一个问题开始，找出回答它的依据。",
-  "ui.maphelp_tree_pick": "想弄懂一个主题，用知识树。想做一个决定，用问题树。看树左上角的字，就知道是哪一种。",
-  "ui.maphelp_tree_know": "每张卡讲自己的一块，像书的章节。平常新增的都是这种。",
-  "ui.maphelp_tree_know_0_1": "怎么做：按“{0}”，用一句话写你想弄懂什么。也可以点一张卡，按“{1}”自己加。",
+  "ui.maphelp_tree": "知识树、问题树和图文树",
+  "ui.maphelp_tree_words":
+    "树 知识树 问题树 图文树 图书树 加卡片 新增卡片 紫色 橙色 底色 箭头 主题 决定 拆解 建立 换成 互换 转换 差别 全部研究",
+  "ui.maphelp_tree_lead": "知识树把一个主题拆开讲。问题树从一个问题开始，找出回答它的依据。图文树是一本有图的书。",
+  "ui.maphelp_tree_pick":
+    "想弄懂一个主题，用知识树。想决定一件事，用问题树。想从头读到尾，用图文树。看树左上角的字，就知道是哪一种。",
+  "ui.maphelp_tree_know": "每张卡讲自己的一块，合起来就是整个主题。平常新增的都是这种。",
+  "ui.maphelp_tree_know_0": "怎么做：按“{0}”，用一句话写你想弄懂什么。这会用到你的 AI 用量。",
   "ui.maphelp_tree_ask":
     "下一层是上一层答案的依据，所以箭头指向问题。例如先知道一杯赚多少、每月开销多少，才能回答该不该开。",
-  "ui.maphelp_tree_ask_0_1":
-    "怎么做：按右上角“⋮”→“{0}”，写下你想决定的事，按“{1}”。看过大纲，确定了才会加到图上。这会用到你的 AI 用量。",
+  "ui.maphelp_tree_ask_0": "怎么做：按右上角“⋮”→“{0}”，写下你想决定的事。",
   "ui.maphelp_tree_run_0": "按“{0}”时差在哪？",
   "ui.maphelp_tree_run": "知识树：所有卡一起写。问题树：先写最下层，再往上回答。",
-  "ui.maphelp_tree_swap": "目前没有按钮可以把一种树直接换成另一种。",
+  "ui.maphelp_tree_mix": "一张图可以同时放好几棵。例如先用一棵看懂各个地段，再用另一棵决定店开在哪里。",
+  "ui.maphelp_tree_book": "一章一章写好，附上图片，可以像书一样读。它用你图上的卡片写成，原本的卡都留着。",
+  "ui.maphelp_tree_book_0_1":
+    "怎么做：先有一棵知识树或问题树，再按上方的“{0}”→“{1}”，就会长出图文树。AI 写好第 1 章会停下来给你看。这会用到你的 AI 用量。",
+  "ui.maphelp_tree_change": "想换成另一种？",
+  "ui.maphelp_tree_change_text":
+    "知识树和问题树不能直接互换。但可以拿知识树的卡片再做一棵问题树，原本的树会留着。反过来目前还不行。",
+  "ui.maphelp_tree_change_0":
+    "怎么做：点知识树最上层的卡片，按右上角“⋮”→“{0}”，写下你想决定的事。AI 会读这棵树的卡片来拆问题。",
+  "ui.maphelp_tree_own_0_1": "也可以自己加：切到“{0}”，点一张卡，按“{1}”。",
+  "ui.maphelp_tree_fresh_0_1": "如果这件事和图上的卡片无关，在“{0}”里选“{1}”。",
+  "ui.maphelp_tree_outline_0": "按“{0}”，看过大纲、确定了才会加到图上。这会用到你的 AI 用量。",
   "ui.maphelp_trust_words": "可信度 框 颜色 绿色 蓝色 来源 低 中 高 核对",
   "ui.maphelp_depth_words": "叠 几张 层 后面 纸张 厚 正文 摘要 完整研究 图例",
   "ui.maphelp_fig_shop": "开一间小咖啡店",

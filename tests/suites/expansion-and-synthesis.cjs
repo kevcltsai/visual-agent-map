@@ -2315,7 +2315,7 @@ test('R2 M2: one persistent announcer speaks a stage only when it changes; the s
   const store = new ResearchProgressStore();
   view.plugin = { researchProgress: store, settings: { ...DEFAULT_SETTINGS, language: 'en' } };
   view.map = { nodes: [{ id: 'n1', path: 'a.md' }] }; view.notes = new Map([['n1', { title: 'Topic A', summary: 'S' }]]); view.mapCanvas.cardEls = new Map();
-  const spoken = []; const announcer = { setText: text => spoken.push(text) };
+  const spoken = []; const announcer = { setText(text) { this.textContent = text; spoken.push(text); } };
   view.mapCanvas.announcer = announcer; view.researchStageClock.announcedStages = new Map();
   view.closed = false; view.mapCanvas.stageEl = {}; view.hoverPreview.paintHoverResearch = () => {}; view.researchPaint.scheduleResearchRender = () => {};
   store.begin('a.md', 'x', 1);
@@ -2330,6 +2330,13 @@ test('R2 M2: one persistent announcer speaks a stage only when it changes; the s
   assert.equal(spoken.at(-1), 'Topic A: Responding slowly, still waiting');
   store.end('a.md'); view.researchPaint.onResearchProgress('a.md');
   assert.equal(view.researchStageClock.announcedStages.size, 0); assert.equal(view.mapCanvas.announcer, announcer, 'the same node is kept');
+  assert.equal(announcer.textContent, '', 'no stage stays there to be read once the work has ended');
+  store.begin('a.md', 'y', 4); view.researchPaint.onResearchProgress('a.md'); announcer.setText('Topic B: Writing');
+  store.end('a.md'); view.researchPaint.onResearchProgress('a.md');
+  assert.equal(announcer.textContent, 'Topic B: Writing', 'what another one said since stays');
+  store.begin('a.md', 'z', 5); view.researchPaint.onResearchProgress('a.md'); const { nodes } = view.map; view.map.nodes = [];
+  store.end('a.md'); view.researchPaint.onResearchProgress('a.md'); view.map.nodes = nodes;
+  assert.equal(announcer.textContent, '', 'also when the card left the map, or another map is open, before its work ended');
   // The node lives outside contentEl, which render() empties, and the card chip is not a live region.
   const source = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', '..', 'experiences/visual-map/view.ts'), 'utf8');
   assert.match(source, /this\.mapCanvas\.announcer =\s*\(this\.containerEl as HTMLElement \| undefined\)\?\.createDiv/);

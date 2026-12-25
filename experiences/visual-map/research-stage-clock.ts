@@ -22,6 +22,8 @@ export class ResearchStageClock {
   private timedTexts = new Map<HTMLElement, () => string | null>();
   private researchTick: number | null = null;
   readonly announcedStages = new Map<string, string>();
+  /** The stage the announcer holds now, and whose it is. */
+  private spoken: { key: string; text: string } | null = null;
   /** The unsaved-summary line of each synthesis/merge status bar (a plain element outside every live region). */
   private taskPreviewEls = new Map<string, HTMLElement>();
   constructor(private readonly host: ResearchStageClockHost) {}
@@ -51,22 +53,28 @@ export class ResearchStageClock {
     const node = this.session.map?.nodes.find(item => item.path === path);
     this.announceStage(path, (node && this.session.notes.get(node.id)?.title) ?? path);
   }
+  /** The work of `key` has ended. The announcer keeps its text, so 「waiting for the model」 would still be read there. */
+  hush(key: string): void {
+    this.announcedStages.delete(key);
+    const announcer = this.mapCanvas.announcer;
+    if (this.spoken?.key === key && announcer?.textContent === this.spoken.text) announcer.setText("");
+  }
   announceStage(key: string, title: string): void {
     const progress = this.plugin.researchProgress?.get(key);
     if (!progress) {
-      this.announcedStages.delete(key);
+      this.hush(key);
       return;
     }
     const signature = `${progress.stage}|${progress.slow ? 1 : 0}|${this.researchStepText(progress)}`;
     if (this.announcedStages.get(key) === signature) return;
     this.announcedStages.set(key, signature);
-    this.mapCanvas.announcer?.setText(
-      t(
-        "ui.research_announcement_0_1",
-        title,
-        this.withStep(progress, progress.slow ? t("ui.research_slow_waiting") : this.researchStageText(progress))
-      )
+    const text = t(
+      "ui.research_announcement_0_1",
+      title,
+      this.withStep(progress, progress.slow ? t("ui.research_slow_waiting") : this.researchStageText(progress))
     );
+    this.spoken = { key, text };
+    this.mapCanvas.announcer?.setText(text);
   }
   researchSig(progress: ResearchProgress | undefined): string {
     return progress

@@ -122,6 +122,8 @@
 .vam-usage-totals small { display: block; color: var(--text-muted); font-size: max(11px, var(--font-ui-smaller)); }
 .vam-usage-totals strong { font-size: var(--font-ui-medium); font-variant-numeric: tabular-nums; }
 .vam-usage-totals em span { display: block; white-space: nowrap; }
+.vam-usage-totals em span[hidden] { display: none; }
+.vam-usage-totals em span:last-child { white-space: normal; }
 .vam-usage-totals em { display: block; font-style: normal; color: var(--text-faint); font-size: max(11px, var(--font-ui-smaller)); font-variant-numeric: tabular-nums; }
 .vam-usage-empty, .vam-usage-error { margin: 0; color: var(--text-muted); }
 .vam-usage-error { color: var(--text-error); }

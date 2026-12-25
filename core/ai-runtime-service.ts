@@ -1,6 +1,6 @@
 import { execFile, spawnSync } from "node:child_process";
-import { existsSync, readdirSync } from "node:fs";
-import { platform } from "node:os";
+import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { platform, tmpdir } from "node:os";
 import { delimiter, dirname, isAbsolute, join, win32 } from "node:path";
 import { CodexAppServerRuntime, type ReadLocalFile } from "../ai/runtime/codex-app-server";
 import { ClaudeCodeCliRuntime, type ClaudeProcess, type ClaudeSpawn } from "../ai/runtime/claude-code-cli";
@@ -16,6 +16,7 @@ import {
 } from "./ai-runtime";
 import type { ModelDiscoveryState } from "./model-discovery";
 import { desktopAppCandidates } from "./desktop-app-tools";
+import { apiKeyEnvironment } from "./claude-payer";
 import { readSignIn, SIGN_IN_STATUS_ARGS, type AiSignIn } from "./ai-sign-in";
 
 export type ProcessEnvironment = Record<string, string | undefined>;
@@ -185,7 +186,14 @@ export function claudeCodeAiRuntime(
       return state.error ? { status: "error", error: state.error } : { status: "error" };
     },
     prewarm: (model, { effort, schema, webSearch, ownSystemPrompt }) => {
-      get().prewarm(providerModelId(model), effort, schema, webSearch, ownSystemPrompt);
+      let runtime;
+      try {
+        runtime = get();
+      } catch {
+        // Nothing to pay with (see `claudeKey`): the call itself says so.
+        return;
+      }
+      runtime.prewarm(providerModelId(model), effort, schema, webSearch, ownSystemPrompt);
     }
   };
 }
@@ -236,6 +244,13 @@ export function aiRuntimeForModel(
 export interface AiRuntimeServiceOptions {
   codexPath: () => string;
   claudePath: () => string;
+  /**
+   * The API key the next Claude call pays with; undefined (or no option) = the account Claude Code is signed in to. Throws when a
+   * key should pay and there is none: the call then ends before anything starts.
+   */
+  claudeKey?: () => string | undefined;
+  /** True when an API key is to pay for Claude, whether or not there is one. */
+  claudePaidByKey?: () => boolean;
   /** Time limit for an AI task that sets none of its own (the AI task time limit setting). */
   taskTimeoutMs?: () => number;
   clientVersion: () => string;
@@ -271,7 +286,10 @@ export class AiRuntimeService {
   private codexRuntime: CodexAppServerRuntime | null = null;
   private localCodexRuntime: CodexAppServerRuntime | null = null;
   /** One Claude runtime per executable and folder, so what it learns about the CLI (stream options) is remembered. */
-  private claudeRuntime: { key: string; runtime: ClaudeCodeCliRuntime } | null = null;
+  private claudeRuntime: { key: string; apiKey?: string; runtime: ClaudeCodeCliRuntime } | null = null;
+
+  /** Claude Code's own folder while an API key pays (see `apiKeyEnvironment`): empty at first, removed when VAM is unloaded. */
+  private keyConfigDirectory: string | null = null;
 
   /** The executables found so far, by what was searched: each search blocks the window. Forgotten when a start fails. */
   private readonly foundExecutables = new Map<string, string>();
@@ -325,6 +343,13 @@ export class AiRuntimeService {
   dispose(): void {
     this.warmPool.dispose();
     this.reset();
+    if (!this.keyConfigDirectory) return;
+    try {
+      rmSync(this.keyConfigDirectory, { recursive: true, force: true });
+    } catch {
+      // A call that is still ending holds a file: the system clears its temporary folder.
+    }
+    this.keyConfigDirectory = null;
   }
 
   reset(): void {
@@ -335,6 +360,12 @@ export class AiRuntimeService {
     this.localCodexRuntime = null;
     this.claudeRuntime = null;
     this.foundExecutables.clear();
+  }
+
+  /** The way Claude is paid for changed: the next call starts afresh. Calls that are running, and Codex, are left alone. */
+  forgetClaude(): void {
+    this.warmPool.release();
+    this.claudeRuntime = null;
   }
 
   /** `inApp`: only the copy inside a desktop app was found. */
@@ -351,6 +382,8 @@ export class AiRuntimeService {
 
   /** Asks an installed tool whether it is signed in: a local command of the tool, no AI call. */
   async signIn(provider: "codex" | "claude", executable: string): Promise<AiSignIn> {
+    // With an API key nobody needs to be signed in, and Claude Code calls any key, a wrong one too, a sign-in.
+    if (provider === "claude" && this.options.claudePaidByKey?.()) return "unknown";
     const run = this.options.runStatus ?? runStatusCommand;
     const { code, output } = await run(executable, SIGN_IN_STATUS_ARGS[provider], this.cliEnvironment(executable));
     return readSignIn(provider, code, output);
@@ -379,18 +412,22 @@ export class AiRuntimeService {
   claude(pluginDirectory: string): ClaudeCodeCliRuntime {
     const executable = this.resolveExecutable(this.options.claudePath());
     const key = `${executable}\0${pluginDirectory}`;
+    const apiKey = this.options.claudeKey?.();
+    if (this.claudeRuntime && this.claudeRuntime.apiKey !== apiKey) this.forgetClaude();
     if (this.claudeRuntime?.key === key) return this.claudeRuntime.runtime;
+    const environment = this.cliEnvironment(executable);
+    const keyConfig = apiKey ? (this.keyConfigDirectory ??= mkdtempSync(join(tmpdir(), "vam-claude-"))) : "";
     const runtime = new ClaudeCodeCliRuntime({
       executable,
       cwd: pluginDirectory,
-      env: this.cliEnvironment(executable),
+      ...(apiKey ? { env: apiKeyEnvironment(environment, apiKey, keyConfig), apiKey } : { env: environment }),
       warmPool: this.warmPool,
       ...(this.options.taskTimeoutMs ? { taskTimeoutMs: this.options.taskTimeoutMs } : {}),
       onSpawn: child => this.trackProcess(child),
       ...(this.options.claudeSpawn ? { spawn: this.options.claudeSpawn } : {}),
       onLog: (level, message) => this.options.onLog(level, message)
     });
-    this.claudeRuntime = { key, runtime };
+    this.claudeRuntime = { key, apiKey, runtime };
     return runtime;
   }
 

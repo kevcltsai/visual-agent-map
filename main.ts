@@ -137,7 +137,7 @@ import { adoptMapChatRecords, switchMapChatRecords } from "./ui/map-chat-records
 import { turnMapChatRecordsOff, type MapChatRecordsSwitch } from "./ui/modals/map-chat-records-off-modal";
 import { PromptPreviewModal } from "./ui/modals/prompt-preview-modal";
 import { DebugLogModal } from "./ui/modals/debug-log-modal";
-import { AiUsageModal, VisualAgentMapSettingTab } from "./ui/settings-tab";
+import { askAiUsage, VisualAgentMapSettingTab } from "./ui/settings-tab";
 import { reportSettingsSave } from "./ui/settings-save";
 import { join } from "node:path";
 import {
@@ -190,6 +190,7 @@ import { loadableImages } from "./ui/image-candidates";
 import { prepareImageSearch } from "./core/steps/research-image/slots-step";
 import { AiCalls } from "./core/ai-calls";
 import type { AiRuntimeId } from "./core/ai-runtime";
+import { claudeCallKey } from "./core/claude-payer";
 import { AiRuntimeService } from "./core/ai-runtime-service";
 import { READING_SCALES } from "./core/repository-settings";
 import { ModelDiscovery, type ModelDiscoveryState } from "./core/model-discovery";
@@ -755,6 +756,8 @@ export default class VisualAgentMapPlugin extends Plugin {
   readonly aiRuntime = new AiRuntimeService({
     codexPath: () => this.settings.codexPath,
     claudePath: () => this.settings.claudePath,
+    claudePaidByKey: () => this.settings.claudePayer === "apiKey",
+    claudeKey: () => claudeCallKey(this.settings, this.app.secretStorage),
     taskTimeoutMs: () => this.settings.aiTaskTimeoutMinutes * 60_000,
     clientVersion: () => this.manifest.version || "0.0.0",
     pluginDirectory: () => this.pluginDirectory(),
@@ -2293,14 +2296,9 @@ export default class VisualAgentMapPlugin extends Plugin {
     if (this.usageNoticePending(model)) {
       const provider = this.runtimeIdFor(model);
       hooks?.noticeOpening?.();
-      // Two runs that start together wait for one notice.
-      const open = this.usageNotices.get(provider);
-      const notice = open ?? new Promise<boolean>(resolve => new AiUsageModal(this.app, provider, resolve).open());
-      this.usageNotices.set(provider, notice);
-      const confirmed = await notice;
-      if (this.usageNotices.get(provider) === notice) this.usageNotices.delete(provider);
+      const { confirmed, first } = await askAiUsage(this, provider, this.usageNotices);
       if (!confirmed) return false;
-      if (!open) await this.setUsageNoticeSeen(model);
+      if (first) await this.setUsageNoticeSeen(model);
     }
     await run();
     return true;

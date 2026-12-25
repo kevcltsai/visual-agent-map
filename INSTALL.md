@@ -7,7 +7,7 @@ This guide takes you from installation to your first editable VAM map. VAM requi
 - Obsidian Desktop 1.13.7 or later.
 - For AI tasks only: install either the [Codex CLI](https://learn.chatgpt.com/docs/codex/cli) or [Claude Code](https://code.claude.com/docs/en/setup), then sign in with its corresponding account. You may install both and choose the model in the chat box.
 
-VAM does not require its own API key. Standalone CLI installations do not require npm; Node.js and npm are only needed when building VAM from source.
+VAM does not need an API key: it uses the account you signed in with. To pay for Claude Code with an Anthropic API key instead, open **Settings → AI connection**, set **Paid by** to **API key** and choose the key there. Then only that key pays for Claude in VAM, and VAM never switches between the two by itself. Claude Code then does not read your own Claude Code settings files in VAM, since they could replace the key; a proxy set only there does not apply. Codex always uses its account. Standalone CLI installations do not require npm; Node.js and npm are only needed when building VAM from source.
 
 ## 1. Install VAM
 
@@ -63,7 +63,7 @@ Open a mind map and choose **Share this map** (command or button). VAM saves one
 ## If setup does not complete
 
 - **CLI not found:** enter its executable path in **Settings → Visual Agent Map**, then select **Check again** for that service.
-- **Authentication failure:** run the selected CLI in Terminal and complete its sign-in flow.
+- **Authentication failure:** run the selected CLI in Terminal and complete its sign-in flow. If you pay for Claude Code with an API key, choose another key in **Settings → AI connection** instead.
 - **Workspace missing:** use **Reconnect existing Workspace** or **Repair Agent Workspace** in VAM settings. Repair does not overwrite existing notes.
 - **Need diagnostics:** run **Open Debug Log** from the Obsidian Command Palette. Runtime messages stay in memory; the latest failures are also kept in the plugin folder for a problem report. AI request and reply logging is off by default; if you enable it in VAM settings, recent exchanges are saved in the vault's plugin folder and can be cleared.
 
@@ -71,7 +71,7 @@ Open a mind map and choose **Share this map** (command or button). VAM saves one
 
 In a Markdown note you can add AI annotations (**Add AI annotation to selection**) and run them together (**Run AI annotations in this note**). A run sends the whole note (excerpts around each target if it is long), the targeted text and your instructions; the rewritten text is applied to the note directly and can be undone with Cmd/Ctrl+Z in an editing view. Clicking an image in a note offers **Translate image**: **Replace image** or **Add new image** writes a translated copy into the note; it requires Codex, sends the image data when you run it, and keeps the original image file. To stop the offer, turn off **Offer “Translate image” when clicking an image** in Settings → Advanced.
 
-VAM has no telemetry and does not store API keys. AI tasks send relevant content, including research context and selected background files, through your local CLI to OpenAI or Anthropic. The map AI chat also sends the map outline, the titles of your other maps, the cards you select or reference, the note open beside the map in full (shown as a chip you can remove), notes and text you drop in, and the last few messages; the chat can edit those notes and create new Markdown notes in your vault, but not inside the Obsidian settings folder. It can also send up to 5 cards from your other maps, read-only: cards you add, or cards VAM finds by matching words of your message (the chat names those it found). When many cards match, an extra AI call first sends titles and short excerpts of up to 20 of them to rank them. **Build issue tree**, when it uses this map's topics as material, sends the titles and summaries of the topics in the chosen scope. Your provider allowance or charges may apply. AI request/reply logging is off by default; when enabled, the local exchange log can include full prompts, requests, replies, search queries, and provider error text, including private note content. Treat it as private data before copying, sharing, or syncing the plugin folder.
+VAM has no telemetry. An Anthropic API key you choose for Claude Code stays in Obsidian's secret storage on this device: VAM's own settings keep only its name there, and the key is not written to a log or a problem report. VAM hands it to Claude Code when it starts it, and sends it to Anthropic to check that it works. AI tasks send relevant content, including research context and selected background files, through your local CLI to OpenAI or Anthropic. The map AI chat also sends the map outline, the titles of your other maps, the cards you select or reference, the note open beside the map in full (shown as a chip you can remove), notes and text you drop in, and the last few messages; the chat can edit those notes and create new Markdown notes in your vault, but not inside the Obsidian settings folder. It can also send up to 5 cards from your other maps, read-only: cards you add, or cards VAM finds by matching words of your message (the chat names those it found). When many cards match, an extra AI call first sends titles and short excerpts of up to 20 of them to rank them. **Build issue tree**, when it uses this map's topics as material, sends the titles and summaries of the topics in the chosen scope. Your provider allowance or charges may apply. AI request/reply logging is off by default; when enabled, the local exchange log can include full prompts, requests, replies, search queries, and provider error text, including private note content. Treat it as private data before copying, sharing, or syncing the plugin folder.
 
 The CLI inherits Obsidian's OS permissions; read-only or tool restrictions are not an OS sandbox. VAM runs the CLI program you installed, and when the AI decides to search the web during research, or when you use picture search, that program searches the web for you. Research that carries your reference documents works from search results and does not open pages; updating a living card with reference documents can still open pages. Picture addresses in notes are loaded from their own websites. The proofread reads only the pages the note cites that the research opened, searched or was given, fetched by VAM without following redirects to private addresses. VAM asks for your consent for a provider before any AI call to it. Thumbnails of picture candidates are loaded from their websites. VAM may read vault Markdown paths to find its workspace and probe CLI paths outside the vault. Share files are written only where you choose in the save window; VAM never uploads them. Optional AI exchange logs and temporary files are stored in plugin data. Copy actions write requested text to the clipboard; VAM does not read clipboard contents or install/update your CLI.
 
@@ -147,7 +147,7 @@ Share files: web images are not embedded: they keep their original address and a
 - Obsidian Desktop 1.13.7 或更新版本。
 - 僅執行 AI 任務時需要安裝 [Codex CLI](https://learn.chatgpt.com/docs/codex/cli) 或 [Claude Code](https://code.claude.com/docs/en/setup)，並使用對應帳號登入。兩者都安裝時，可在 AI 對話的輸入框選擇模型。
 
-VAM 不需要專屬 API key。獨立 CLI 不需要 npm；只有從原始碼建置 VAM 才需要 Node.js 與 npm。
+VAM 不需要 API key，用的是你登入的帳號。想改用 Anthropic API key 付 Claude Code 的費用，到「設定 → AI 連線」把「付費方式」改成「API key」，再選一把 key。之後 VAM 裡的 Claude 只用這把 key 付費，VAM 不會自己在兩種之間切換。這時 VAM 裡的 Claude Code 不讀你自己的 Claude Code 設定檔，因為裡面的設定可能把 key 換掉；只寫在那裡的 proxy 也不會生效。Codex 一律用它的帳號。獨立 CLI 不需要 npm；只有從原始碼建置 VAM 才需要 Node.js 與 npm。
 
 ## 1. 安裝 VAM
 
@@ -203,7 +203,7 @@ VAM 不會自行安裝或更新任一 CLI；至少需要一個服務，另一個
 ## 設定沒有完成時
 
 - **找不到 CLI：** 到 **Settings → Visual Agent Map** 填入該服務的執行檔路徑，再選擇該服務的 **重新檢查**。
-- **登入失敗：** 在 Terminal 執行所選 CLI 並完成登入。
+- **登入失敗：** 在 Terminal 執行所選 CLI 並完成登入。用 API key 付 Claude Code 的費用時，改到「設定 → AI 連線」換一把 key。
 - **Workspace 遺失：** 在 VAM settings 使用 **找回既有 Workspace** 或 **修復 Agent Workspace**。修復不會覆寫既有筆記。
 - **需要診斷資訊：** 從 Obsidian Command Palette 執行 **開啟偵錯日誌 (Open Debug Log)**。一般執行訊息只保存在記憶體，最近的錯誤另外存在外掛資料夾供問題回報使用；AI 請求與回覆紀錄預設關閉，若於 VAM 設定啟用，最近的往返紀錄會保存在 Vault 的外掛資料夾，且可清除。
 
@@ -211,7 +211,7 @@ VAM 不會自行安裝或更新任一 CLI；至少需要一個服務，另一個
 
 在 Markdown 筆記中可以「為選取文字加 AI 註解」，再用「執行這份筆記的 AI 註解」一次執行。執行時會傳送整篇筆記（長筆記只傳各目標附近的節錄）、目標文字與你的指示；改寫結果直接套用到筆記，在編輯模式下可用 Cmd/Ctrl+Z 復原。點筆記中的圖片時會提供「生成翻譯圖片」：選「取代原圖」或「新增一張」後，翻譯版圖片寫入筆記；它需要 Codex，執行時才傳送圖片資料，原始圖片檔保持不變。若不要這個選項，可在「設定 → 進階」關閉「點圖片時提供「翻譯圖片」」。
 
-VAM 不含遙測，也不儲存 API key。AI 任務會透過本機 CLI 將相關內容，包括研究脈絡與選取的背景檔，傳送至 OpenAI 或 Anthropic，可能使用帳號額度或產生費用。AI 對話另外會送出心智圖大綱、你其他心智圖的標題、你選取或加入參考的卡片、心智圖旁開著的整篇筆記（以可移除的標籤顯示）、你拖入的筆記與文字，以及最近幾則訊息；對話可以修改這些筆記，也能在 vault 新增 Markdown 筆記，但不會寫進 Obsidian 設定資料夾。對話也可能以唯讀方式送出最多 5 張其他心智圖的卡片：你自己加入的，或 VAM 比對你訊息中的字詞找到的（對話會列出它找到的卡片）。符合的卡片很多時，會先多一次 AI 呼叫，送出最多 20 張的標題與短節錄來排序。「建立問題樹」以這張圖的卡片為素材時，會送出所選範圍內卡片的標題與摘要。AI 請求／回覆紀錄預設關閉；啟用後，本機交換紀錄可能包含完整提示詞、請求、回覆、搜尋文字、提供者錯誤文字及私人筆記。複製、分享或同步外掛資料夾前，請將紀錄視為私人資料。
+VAM 不含遙測。你為 Claude Code 選的 Anthropic API key 存在這台裝置的 Obsidian 密鑰庫：VAM 自己的設定只記它在那裡的名稱，key 不會寫進紀錄檔或問題回報。VAM 啟動 Claude Code 時把 key 交給它，檢查 key 能不能用時會傳給 Anthropic。AI 任務會透過本機 CLI 將相關內容，包括研究脈絡與選取的背景檔，傳送至 OpenAI 或 Anthropic，可能使用帳號額度或產生費用。AI 對話另外會送出心智圖大綱、你其他心智圖的標題、你選取或加入參考的卡片、心智圖旁開著的整篇筆記（以可移除的標籤顯示）、你拖入的筆記與文字，以及最近幾則訊息；對話可以修改這些筆記，也能在 vault 新增 Markdown 筆記，但不會寫進 Obsidian 設定資料夾。對話也可能以唯讀方式送出最多 5 張其他心智圖的卡片：你自己加入的，或 VAM 比對你訊息中的字詞找到的（對話會列出它找到的卡片）。符合的卡片很多時，會先多一次 AI 呼叫，送出最多 20 張的標題與短節錄來排序。「建立問題樹」以這張圖的卡片為素材時，會送出所選範圍內卡片的標題與摘要。AI 請求／回覆紀錄預設關閉；啟用後，本機交換紀錄可能包含完整提示詞、請求、回覆、搜尋文字、提供者錯誤文字及私人筆記。複製、分享或同步外掛資料夾前，請將紀錄視為私人資料。
 
 CLI 繼承 Obsidian 的作業系統權限；唯讀或工具限制不等於 OS sandbox。VAM 會執行你安裝的 CLI 程式；AI 在研究中決定上網搜尋，或你使用找圖時，該程式會代你上網搜尋。帶有你的參考文件的研究只用搜尋結果、不開網頁；活卡帶參考文件的更新仍可能開網頁。筆記裡的圖片網址會從各自的網站載入。校對只讀筆記引用、且研究開啟過、搜尋到或你提供的網頁，由 VAM 抓取，不跟隨轉址到私有位址。任何 AI 呼叫前，VAM 都會先請你同意該服務的用量。找圖候選的縮圖會直接從各網站載入。分享檔只會寫到你在存檔視窗選的位置，VAM 不會上傳。VAM 可能讀取 Vault 的 Markdown 路徑來尋找工作區，也會探測 Vault 外的 CLI 路徑。選用的 AI 往返紀錄與暫存檔會保存在外掛資料中。複製操作只將指定文字寫入剪貼簿；VAM 不讀取剪貼簿內容，也不會自行安裝或更新 CLI。
 

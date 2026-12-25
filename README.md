@@ -7,7 +7,7 @@
 Start with a question, a topic or a picture. VAM's AI lays it out as a visual map, researches it with you, and keeps everything as editable Markdown in your vault.
 
 - **Your notes stay yours.** Everything VAM makes is plain Markdown in your vault.
-- **VAM collects nothing on its own.** No telemetry, no stored API keys; AI runs on your own Codex or Claude Code account. VAM sends something to us only when you press Send in its survey or its problem report ([what is sent](INSTALL.md#feedback)).
+- **VAM collects nothing on its own.** No telemetry; AI runs on your own Codex or Claude Code account, or on an Anthropic API key you choose, which stays in Obsidian's secret storage. VAM sends something to us only when you press Send in its survey or its problem report ([what is sent](INSTALL.md#feedback)).
 - **It asks before spending.** VAM asks you to confirm AI usage first, and big jobs say how many AI calls they may take.
 
 Details: [Data and permissions](INSTALL.md#data-and-permissions)
@@ -61,7 +61,7 @@ The interface is in English, Traditional Chinese and Simplified Chinese; AI answ
 
 ## Privacy
 
-VAM has no telemetry and stores no API keys. AI features start the Codex or Claude Code program you installed as a separate program on your computer, which sends the relevant notes, map content and selected pictures to OpenAI or Anthropic (your plan's allowance or charges apply) and searches the web when the AI decides to and for picture search. Research that carries your reference documents works from search results and does not open pages (updating a living card with reference documents can still open pages), and pictures in notes load from their own websites. Picture books may also search Wikimedia Commons directly, and research checks YouTube videos with YouTube's oEmbed service, and when you ask for a file's full text VAM downloads the raw file from GitHub addresses the AI opened. A map's data source can also be a folder outside the vault that you add: VAM only reads it, and keeps the list of those folders in one file on this device, outside the vault. Share files are never uploaded. Full details: [Data and permissions](INSTALL.md#data-and-permissions).
+VAM has no telemetry and keeps no API key in its own files: if you choose to pay for Claude Code with an Anthropic API key, the key stays in Obsidian's secret storage. AI features start the Codex or Claude Code program you installed as a separate program on your computer, which sends the relevant notes, map content and selected pictures to OpenAI or Anthropic (your plan's allowance or charges apply) and searches the web when the AI decides to and for picture search. Research that carries your reference documents works from search results and does not open pages (updating a living card with reference documents can still open pages), and pictures in notes load from their own websites. Picture books may also search Wikimedia Commons directly, and research checks YouTube videos with YouTube's oEmbed service, and when you ask for a file's full text VAM downloads the raw file from GitHub addresses the AI opened. A map's data source can also be a folder outside the vault that you add: VAM only reads it, and keeps the list of those folders in one file on this device, outside the vault. Share files are never uploaded. Full details: [Data and permissions](INSTALL.md#data-and-permissions).
 
 ## Credits and license
 

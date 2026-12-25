@@ -74,6 +74,8 @@ export interface AiMilestones {
   usage?: ReportedAiUsage;
   /** The model that answered, as the CLI reported it: the name VAM passes ("sonnet") can come to mean another model when the CLI updates. */
   modelId?: string;
+  /** Present when the call was paid with the user's own API key instead of the signed-in account. */
+  payer?: "apiKey";
   cliVersion?: string;
   /** How often the call used the web, counted in full: `searches` keeps only the first entries. `distinctPages` counts each address once. */
   web?: { searches: number; pages: number; distinctPages: number };

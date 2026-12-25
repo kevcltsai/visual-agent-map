@@ -4723,7 +4723,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.split_ref_gone": "找不到那张图，可能已经删除了。",
   "ui.split_ref": "↗ 另一张思维导图",
   "ui.split_moving_0": "正在搬 {0} 张卡片，请稍候。",
-  "ui.quick_switches_head": "快速研究要不要多做（会比较久）",
+  "ui.quick_switches_head": "快速研究要不要多做（比较久，也比较花 token）",
   "ui.quick_switches_head_offline": "快速研究要不要多做（要先开“联网研究”）",
   "ui.quick_switch_images": "搜图片",
   "ui.quick_switch_videos": "搜视频",

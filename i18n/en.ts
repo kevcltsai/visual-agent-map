@@ -5084,7 +5084,7 @@ export const en = {
   "ui.split_ref_gone": "That map can’t be found. It may have been deleted.",
   "ui.split_ref": "↗ In its own map",
   "ui.split_moving_0": "Moving cards: {0}. Please wait.",
-  "ui.quick_switches_head": "Quick research: also (each takes longer)",
+  "ui.quick_switches_head": "What quick research does besides (slower, more tokens)",
   "ui.quick_switches_head_offline": "Quick research: also (turn on web research first)",
   "ui.quick_switch_images": "Search for pictures",
   "ui.quick_switch_videos": "Search for videos",

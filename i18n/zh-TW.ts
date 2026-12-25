@@ -4725,7 +4725,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.split_ref_gone": "找不到那張圖，可能已經刪除了。",
   "ui.split_ref": "↗ 另一張心智圖",
   "ui.split_moving_0": "正在搬 {0} 張卡片，請稍候。",
-  "ui.quick_switches_head": "快速研究要不要多做（會比較久）",
+  "ui.quick_switches_head": "快速研究要不要多做（比較久，也比較花 token）",
   "ui.quick_switches_head_offline": "快速研究要不要多做（要先開「上網研究」）",
   "ui.quick_switch_images": "搜圖片",
   "ui.quick_switch_videos": "搜影片",

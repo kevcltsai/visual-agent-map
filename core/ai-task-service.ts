@@ -64,11 +64,10 @@ import {
   researchLookupDraftStep,
   researchLookupOutlineStep,
   researchLookupStep,
-  quickSearches,
-  searchLimit,
   type ResearchLookup,
   type ResearchLookupRequest
 } from "./steps/research-lookup/step";
+import { listsPages, lookupSearches, ownSearches } from "./steps/research-lookup/search-limit";
 import { taskResponseShape } from "./steps/task/schemas";
 import { detachLinks } from "./detach-links";
 import { numberSources, numbersWanted } from "./numbered-sources";
@@ -319,7 +318,6 @@ export class AiTaskService {
     web = true
   ): Promise<{ reply: Reply; events: CodexWebSearchEvent[] }> {
     const events: CodexWebSearchEvent[] = [];
-    const limit = searchLimit(request);
     const step = prepareStep(definition, {
       ...request,
       today: request.today ?? this.options.today?.() ?? localDate(new Date())
@@ -364,12 +362,10 @@ export class AiTaskService {
                     optionalWebSearch: true,
                     ...(request.searchOnly ? { webFetch: false } : {}),
                     // One dead page would hold up every card that waits for this look-up.
-                    pageDeadlineMs: LOOKUP_PAGE_DEADLINE_MS,
-                    ...(limit ? { maxSearches: limit } : {})
+                    pageDeadlineMs: LOOKUP_PAGE_DEADLINE_MS
                   }
                 : { textOnly: true }),
-              // Claude is held to `maxSearches`; Codex is told to stop once it made this many.
-              searchBudget: limit ?? 0,
+              ...lookupSearches(request, web),
               webSearch: web,
               onAccepted: onRequestAccepted,
               onWebSearchEvent: event => {
@@ -611,10 +607,6 @@ export class AiTaskService {
     const withLookup = !!context.lookup && role === undefined && !input.countRepair;
     const lookupEvents: readonly CodexWebSearchEvent[] = withLookup ? (context.lookup?.webEvents ?? []) : [];
     const requiresWeb = countsWeb && !context.searchOptional && !withLookup;
-    const ownSearches =
-      !withLookup && role === undefined && context.researchMode !== "local" && isLightResearch(context)
-        ? quickSearches(context.videoMode === "on")
-        : undefined;
     // Any run that may search the web (a research, an expansion, a brief research; not a helper request).
     const webEnabled = context.researchMode !== "local" && role === undefined && !input.countRepair && !withLookup;
     let retrievals = 0;
@@ -664,10 +656,8 @@ export class AiTaskService {
         // Both carry text that came from web pages and only write: no shell, files, MCP or other tools on Codex.
         ...(withLookup || input.countRepair ? { textOnly: true } : {}),
         onAccepted: accepted,
-        // Search depth guides investigation; it imposes no query cap, except on a 快速研究 that goes online in this call itself.
-        // Codex uses 0 as no steering budget; Claude receives webSearch separately.
-        ...(ownSearches ? { maxSearches: ownSearches } : {}),
-        searchBudget: ownSearches ?? 0,
+        // Search depth guides investigation; only a quick research that goes online in this call itself has a query cap.
+        ...ownSearches(context, withLookup),
         webSearch: context.researchMode !== "local" && !withLookup,
         onRequest: (): void => {
           stage = t("log.stage_waiting_reply");
@@ -944,12 +934,9 @@ export class AiTaskService {
         // The writer after a look-up has no web tool: the page sentences come from the look-up that opened the pages. Candidates only.
         if (withLookup && context.lookup?.quotes?.length)
           result.sourceQuotes = [...(result.sourceQuotes ?? []), ...context.lookup.quotes].slice(0, 120);
-        // Opened or compared with its pages afterwards: the line that says none was, and to run a full one, goes; the links stay.
-        const quickProofread = isLightResearch(context) && proofreadsRun(context);
-        if (provesWeb && (!isLightResearch(context) || quickProofread))
-          result.detail = takeSearchedPages(result.detail, true).detail;
-        // The proofread compares each sentence with the page linked beside it, so there the links stay with their sentences.
-        const searchedPages = withLookup && !quickProofread ? context.lookup?.searchedPages : undefined;
+        // Its pages were opened, or are compared afterwards: the line that says none was, and to run a full one, goes; the links stay.
+        if (provesWeb && proofreadsRun(context)) result.detail = takeSearchedPages(result.detail, true).detail;
+        const searchedPages = withLookup && listsPages(context) ? context.lookup?.searchedPages : undefined;
         if (!searchedPages && numbersWanted(context))
           result.detail = numberSources(result.detail, {
             language: outputLanguage,

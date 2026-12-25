@@ -231,12 +231,15 @@ export function applyCrossIssue(
   if (numbersIn(written).some(number => !numbers.has(number))) {
     // Only a whole-tree proofread asks for more: a number is also fine when it is one the evidence or a checked calculation shows, to the digits it has.
     if (!known.verified) return null;
-    const support = [...amountsIn(evidence).map(Number), ...known.verified];
+    const shownThere = amountsIn(evidence).map(Number);
+    const support = [...shownThere, ...known.verified];
+    // Only what was worked out is written as a round hundred, never a number a card shows.
+    const worked = known.verified.filter(value => !shownThere.includes(value));
     if (
       amountsIn(withoutProvedCalcs(written, support)).some(
         amount =>
           !support.some(value => roundsTo(Number(amount), value)) &&
-          !known.verified!.some(value => roundsToHundred(Number(amount), value))
+          !worked.some(value => roundsToHundred(Number(amount), value))
       )
     )
       return null;

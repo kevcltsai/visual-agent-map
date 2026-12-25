@@ -153,9 +153,11 @@ export function cardCiter(mapCards: readonly CitableCard[]): {
   return { citedIn, notesOf };
 }
 
-/** The edit asks for nothing (more): it changes nothing, or an applied one took its passage out and brought its text in. */
-const settled = ({ old, new: next }: TreeEdit, applied: readonly AppliedEdit[]): boolean =>
-  old === next || applied.some(({ before, after }) => before.includes(old) && after.includes(next));
+/** The edit asks for nothing (more): it changes nothing, or an applied one took its passage out of the card and brought its text in. */
+const settled = ({ old, new: next }: TreeEdit, applied: readonly AppliedEdit[], note: NoteText): boolean =>
+  old === next ||
+  (![note.summary, note.detail].some(text => text.replaceAll(next, "").includes(old)) &&
+    applied.some(({ before, after }) => before.includes(old) && after.includes(next)));
 /** It keeps whole sentences as they are and adds others. */
 const onlyAdds = ({ old, new: next }: TreeEdit): boolean =>
   next.length > old.length && next.startsWith(old) && /[。！？!?.][\s）)」”"]*$/.test(old);
@@ -320,7 +322,7 @@ export function proofJudge(
           before = applied.length;
           verdict.refused = [];
           left = left.filter(edit => {
-            const reason = state.whole && settled(edit, applied) ? undefined : attempt(edit);
+            const reason = state.whole && settled(edit, applied, note) ? undefined : attempt(edit);
             if (reason) verdict.refused.push(reason);
             return !!reason;
           });
@@ -328,6 +330,9 @@ export function proofJudge(
         // Refused: the family's head is known to be out of step, so it must not claim to be aligned.
         verdict.unaligned = verdict.refused.some(reason => reason !== "locked");
         if (!applied.length) return verdict;
+        // A total that was the sum of its rows follows them; like a chart line it is the program's own change.
+        const totals = syncTotals(read, note);
+        note = totals.note;
         if (state.whole) {
           if (!verdict.refused.length && state.whole(id, note)) verdict.refused.push("old");
           // The passed ones are held back too, so this card is not as the answer wants it, whatever the reason.
@@ -339,9 +344,6 @@ export function proofJudge(
             };
         }
         const changes = [...applied];
-        // A total that was the sum of its rows follows them; like a chart line it is the program's own change.
-        const totals = syncTotals(read, note);
-        note = totals.note;
         for (const line of totals.lines) changes.push({ ...line, why: "chart", answer: false });
         // The charts follow the numbers the applied edits replaced, where that is certain.
         const charts = syncCharts(

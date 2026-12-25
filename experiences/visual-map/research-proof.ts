@@ -19,6 +19,7 @@ import {
   type CrossProofRequest
 } from "../../core/steps/research-proof/cross";
 import { runRefit, type RefitEdit, type RefitRequest } from "../../core/steps/branch-refit/step";
+import { previewNumberEdits } from "../../core/old-numbers";
 import { proofreadPreview } from "../../core/repository-note-body";
 import { oldPreview } from "../../core/steps/tree-proof/guards";
 import { runTreeProof, type TreeProofReply, type TreeProofRequest } from "../../core/steps/tree-proof/step";
@@ -219,15 +220,17 @@ export class ResearchProof {
     if (saved.aiLocked === true) return "locked";
     if (saved.summary !== read.summary || saved.detail !== read.detail) return "edited";
     if (wakesMedia(next, saved)) return "failed";
-    const previewEdits = (input.edits ?? []).map(edit => ({ old: edit.old, new: neutralizeText(edit.new) }));
-    const preview = proofreadPreview(
-      saved.previewSection ?? "",
-      saved.previewAutoHash ?? "",
-      saved.summary,
-      next.summary,
-      previewEdits
-    );
-    const half = !!input.wholePreview && !!preview && oldPreview(saved, next, preview.preview);
+    let previewEdits = (input.edits ?? []).map(edit => ({ old: edit.old, new: neutralizeText(edit.new) }));
+    const followed = (edits: typeof previewEdits): ReturnType<typeof proofreadPreview> =>
+      proofreadPreview(saved.previewSection ?? "", saved.previewAutoHash ?? "", saved.summary, next.summary, edits);
+    let preview = followed(previewEdits);
+    const isHalf = (): boolean => !!input.wholePreview && !!preview && oldPreview(saved, next, preview.preview);
+    if (preview && isHalf()) {
+      // Its own words for the same numbers: they follow where it is certain.
+      previewEdits = [...previewEdits, ...previewNumberEdits(preview.preview, previewEdits)];
+      preview = followed(previewEdits);
+    }
+    const half = isHalf();
     const { answer } = await this.host.writer().write(
       followUpWrite({
         path,

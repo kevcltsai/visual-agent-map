@@ -5051,6 +5051,10 @@ export const en = {
   "ui.number_fix_left_long": "The card is too long for AI to read. Open the card to change it",
   "ui.number_fix_left_busy": "AI was working on this card, so it was left. Open the card to change it",
   "ui.number_fix_left_edited": "You changed the card meanwhile, so AI left it. Open the card to change it",
+  "ui.number_fix_left_back":
+    "The card it rests on did not take its change, so this one went back too. Open the card to change it",
+  "ui.number_fix_left_half":
+    "It may show old and new numbers together, and VAM could not put it back. Open the card to check it",
   "ui.number_fix_chart": "Follows the changed numbers",
   "ui.refit_action": "AI: rewrite this branch to fit the card above",
   "ui.refit_action_moved": "AI: rewrite this branch for its new place",

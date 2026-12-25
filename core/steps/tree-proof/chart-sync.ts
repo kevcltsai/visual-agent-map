@@ -75,13 +75,15 @@ function syncText(text: string, map: Map<number, number | null>, sync: ChartSync
     for (const [old, next] of map) {
       const count = values.filter(value => value === old).length;
       // Rounded, or in another unit (萬, 億) or sign: not certain, so the chart is named.
+      // One digit (1, 20) is near too many numbers to say anything.
       const near = values.some(
         value =>
           value !== old &&
+          /[1-9].*[1-9]/.test(String(value)) &&
           [old, old / 1e4, old / 1e8].some(target => roundsTo(value, target) || roundsTo(-value, target))
       );
       // Not a data chart: any number of it may be the old one.
-      const elsewhere = !shapes && amountsIn(body.join("\n")).map(Number).includes(old);
+      const elsewhere = !shapes && distinct(old) && amountsIn(body.join("\n")).map(Number).includes(old);
       if (elsewhere || near) sync.stale = true;
       if (!count) continue;
       const inAxis = !axis || next === null || (next >= Number(axis[1]) && next <= Number(axis[2]));

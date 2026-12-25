@@ -6,6 +6,7 @@ import { retryOverloaded } from "../../core/overload-retry";
 import { OVER_BUDGET_MESSAGE, isBookStepError } from "../../core/steps/book-pipeline/base";
 import type { NoteText } from "../../core/steps/research-proof/step";
 import type { TreeFound, TreeKind, TreeProofReply, TreeProofRequest } from "../../core/steps/tree-proof/step";
+import { goneNumbers, halfOld, numbersIn } from "../../core/old-numbers";
 import { cardCiter, proofJudge, type JudgeFamily } from "../../core/steps/tree-proof/judge";
 import { oldPreview, withCardNotes } from "../../core/steps/tree-proof/guards";
 import {
@@ -112,6 +113,7 @@ const QUOTE_ROUNDS = 3;
 
 /** "own": the number of the summary is the user's and stays; "cited": the change would differ from the card that number comes from. */
 /** "chart": a chart of the card holds a changed number it could not be sure of, so it may be out of date (the text was written); "preview": the same of its preview. */
+/** Of a card taken whole or not at all: "old": the answer left an old number; "back": it went back with a card it rests on; "half": it could not go back. */
 export type NotChangedReason =
   | "locked"
   | "readonly"
@@ -125,7 +127,9 @@ export type NotChangedReason =
   | "preview"
   | "own"
   | "cited"
-  | "old";
+  | "old"
+  | "back"
+  | "half";
 export type NotProofreadReason = "busy" | "not researched" | "gone" | "too long" | "failed";
 
 export interface TreeProofResult {
@@ -261,7 +265,10 @@ export async function runTreeProofs(
       written: id => writes.has(id),
       quote: quotes,
       ...(numbers
-        ? { whole: (id: string, next: NoteText) => numbers.quoting(new Map(texts).set(id, next), were, id).length > 0 }
+        ? {
+            whole: (id: string, next: NoteText) =>
+              numbers.quoting(new Map(texts).set(id, next), were, id).length > 0 || stillOld(id, next)
+          }
         : {})
     });
     const { asked } = judged;
@@ -415,6 +422,8 @@ export async function runTreeProofs(
     if (!headAligned && seen.headBefore) await followHead(item.head, seen.headBefore);
     if (outcome !== "ok" && outcome !== "stopped" && outcome !== "unaligned")
       result.notProofread.push({ card: item.head, reason: outcome });
+    // It has the new number of one card and was not read beside the others: it may not agree with them.
+    if (numbers && (outcome === "failed" || outcome === "too long" || outcome === "busy")) open.add(item.head);
     if (outcome === "stopped") return;
     const cards = item.members.map(member => member.id);
     for (const id of cards) finished.add(id);
@@ -487,29 +496,64 @@ export async function runTreeProofs(
         return [head, seen] as const;
       })
     );
-    // Two that quote each other do not wait for each other.
+    // Of those that quote each other in a circle the one that quotes the most waits: it is the longest to ask again.
+    const quotes = (id: string): number => citesOf(id).filter(other => other !== id && reached.has(other)).length;
     return behind.filter(({ head }) =>
-      [...reached].every(([other, seen]) => other === head || !reached.get(head)!.has(other) || seen.has(head))
+      [...reached].every(
+        ([other, seen]) =>
+          other === head || !reached.get(head)!.has(other) || (seen.has(head) && quotes(head) <= quotes(other))
+      )
     );
+  }
+
+  const { citedIn: citesIn, notesOf: footnotes } = cardCiter(options.cards);
+  const citedBy = (text: string, note: NoteText): string[] =>
+    citesIn(withCardNotes(text, footnotes(note), name => `[[${name}]]`));
+  /** The card would say a new number in one sentence and the old one in another. */
+  function stillOld(id: string, next: NoteText): boolean {
+    const was: NoteText = original.get(id) ?? (texts.get(id) as NoteText);
+    return halfOld(was, next, (sentence, amounts) =>
+      citedBy(sentence, next).some(other => other !== id && numbersIn(texts.get(other) as NoteText, amounts) > 0)
+    );
+  }
+  /** The cards the run wrote that took a number from `id`, which has just lost it, and that no other card they rest on shows. */
+  function tookFrom(id: string, lost: readonly number[]): string[] {
+    return [...original].flatMap(([other, was]) => {
+      const now = texts.get(other) as NoteText;
+      const rests = new Set([
+        ...(byId.get(other) as ProofCard).basisIds,
+        ...citedBy(`${now.summary}\n${now.detail}`, now)
+      ]);
+      const took = (value: number): boolean =>
+        numbersIn(now, [value]) > 0 &&
+        !numbersIn(was, [value]) &&
+        ![...rests].some(card => card !== other && numbersIn(texts.get(card) as NoteText, [value]));
+      return other !== id && rests.has(id) && lost.some(took) ? [other] : [];
+    });
   }
 
   /** The cards the run wrote that are not in line after all go back to what they were: a card is all new or all old. */
   async function putBack(follow: NumberFollow): Promise<void> {
     const left = new Set<string>();
+    const took = new Set<string>();
     for (;;) {
-      const behind = new Set([...open, ...follow.quoting(texts, were).map(item => item.head)]);
+      const behind = new Set([...open, ...took, ...follow.quoting(texts, were).map(item => item.head)]);
       const half = [...original.keys()].filter(id => !left.has(id) && behind.has(id));
       if (!half.length) return;
       for (const id of half) {
         const back = await ports.restore?.(id);
-        if (!result.notChanged.some(item => item.card === id)) notChanged(id, back ? "old" : "edited");
+        if (!back) result.notChanged = result.notChanged.filter(item => item.card !== id);
+        if (!result.notChanged.some(item => item.card === id)) notChanged(id, back ? "back" : "half");
         if (!back) {
           left.add(id);
           continue;
         }
         const now = texts.get(id) as NoteText;
-        texts.set(id, original.get(id) as NoteText);
+        const was: NoteText = original.get(id) ?? now;
+        texts.set(id, was);
+        const lost = goneNumbers(now, was);
         original.delete(id);
+        tookFrom(id, lost).forEach(card => took.add(card));
         were.set(id, now);
         result.changed = result.changed.filter(item => item.card !== id);
         result.answerChanged = result.answerChanged.filter(item => item !== id);

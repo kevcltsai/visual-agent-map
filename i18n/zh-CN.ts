@@ -4690,6 +4690,8 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.number_fix_left_long": "这张卡太长，AI 读不完；请打开卡片自己改",
   "ui.number_fix_left_busy": "AI 正在写这张卡，所以没有改；请打开卡片自己改",
   "ui.number_fix_left_edited": "你刚改过这张卡，AI 没有动；请打开卡片自己改",
+  "ui.number_fix_left_back": "它引用的卡没有改成，所以这张也退回原样；请打开卡片自己改",
+  "ui.number_fix_left_half": "这张可能新旧数字混在一起，也没能退回；请打开卡片看一下",
   "ui.number_fix_chart": "跟着新的数字改",
   "ui.refit_action": "AI 改写整支，配合上层",
   "ui.refit_action_moved": "AI 改写整支，配合新位置",

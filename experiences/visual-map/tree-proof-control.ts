@@ -35,7 +35,7 @@ import {
 import { ProofKeptMarks } from "./proof-kept-marks";
 import type VisualAgentMapPlugin from "../../main";
 import type { NoteText } from "../../core/steps/research-proof/step";
-import { oldQuotes } from "../../core/old-numbers";
+import { oldQuotes, saidBefore } from "../../core/old-numbers";
 import { backgroundResultNotice } from "../../ui/background-run";
 
 /** What 全部校對 needs from the map view. */
@@ -682,7 +682,7 @@ export class TreeProofControl {
                     if (!is) asCards.set(text, (is = { ...card, summary: text.summary, detail: text.detail }));
                     return is;
                   });
-                  const before = new Map([...[...written].map(([id, was]) => [id, [was]] as const), ...quoted]);
+                  const before = saidBefore(quoted, written);
                   for (const { card, source } of oldQuotes(texts, before, only))
                     heads.set(card, (heads.get(card) ?? new Set()).add(source));
                   return [...heads].map(([head, sources]) => ({ head, sources: [...sources] }));

@@ -30,6 +30,16 @@ const SENTENCES = /(?<=[。！？!?])|\n/;
 export const goneNumbers = (before: NoteText, now: NoteText): number[] =>
   [...ownAmounts(before)].filter(value => telling(value) && !ownAmounts(now).has(value));
 
+/** What each card may still be quoted with: the changed ones, and those a run wrote; of a card that is both, all of it. */
+export function saidBefore(
+  changed: ReadonlyMap<string, readonly NoteText[]>,
+  written: ReadonlyMap<string, NoteText>
+): Map<string, readonly NoteText[]> {
+  const before = new Map(changed);
+  for (const [id, was] of written) before.set(id, [...(before.get(id) ?? []), was]);
+  return before;
+}
+
 /** `before`: the texts each changed card had when the cards that quote it were written. `only`: the one card to look in. */
 export function oldQuotes(
   cards: readonly NumberCard[],
@@ -113,6 +123,84 @@ const written = oncePerNote((note): Written[] =>
       });
     })
 );
+/** One number of a text; `off`: how far a rounded one ("0.24萬" for 2,380) may be from what it stands for. */
+interface Single {
+  value: number;
+  unit: string;
+  off: number;
+}
+/** What it counts, without 萬 and 億; "4.8萬" alone is money. */
+const counts = ({ unit }: Written): string =>
+  unit.replace(/[百千萬万億亿]/g, "") || (/[萬万億亿]/.test(unit) ? "元" : "");
+const singles = (item: Written): Single[] => {
+  const last = /(\d[\d,]*(?:\.(\d+))?)\s*[百千]?[萬万億亿]\D*$/.exec(item.text);
+  const shown = last ? Number(last[1].replace(/,/g, "")) : 0;
+  return item.amounts.filter(telling).map(value => {
+    const off =
+      last && shown ? (0.5 * 10 ** -(last[2] ?? "").length * item.amounts[item.amounts.length - 1]) / shown : 0;
+    // One that may be off by more says too little.
+    return { value, unit: counts(item), off: off <= value * 0.05 ? off : 0 };
+  });
+};
+const alikeUnits = (a: Single, b: Single): boolean => !a.unit || !b.unit || a.unit === b.unit;
+const sameNumber = (a: Single, b: Single): boolean =>
+  alikeUnits(a, b) && Math.abs(a.value - b.value) <= Math.max(a.off, b.off);
+
+/**
+ * A changed card that took a number out of one sentence and still has it in another it left alone, also in another unit: its summary
+ * says "0.24萬" where the text said 2,380. `held`: the sentence quotes a card that has this number now.
+ */
+export function halfOld(was: NoteText, now: NoteText, held: (sentence: string, amounts: number[]) => boolean): boolean {
+  const [before, after] = [was, now].map(note => body(note).split(SENTENCES).filter(Boolean));
+  const [had, has] = [new Set(before), new Set(after)];
+  const numbers = (sentences: string[]): Single[] =>
+    sentences.flatMap(sentence => written({ summary: "", detail: sentence }).flatMap(singles));
+  const fresh = numbers(after.filter(sentence => !had.has(sentence)));
+  const old = numbers(before.filter(sentence => !has.has(sentence)));
+  const gone = old.filter(item => !fresh.some(other => sameNumber(item, other)));
+  // Taken out with nothing in its place: a shorter text, no other number.
+  const came = fresh.filter(item => !old.some(other => sameNumber(item, other)));
+  const replaced = gone.filter(item => came.some(other => alikeUnits(item, other)));
+  if (!replaced.length) return false;
+  return after.some(
+    sentence =>
+      had.has(sentence) &&
+      numbers([sentence]).some(item => replaced.some(other => sameNumber(other, item)) && !held(sentence, [item.value]))
+  );
+}
+
+const unmarked = (text: string): string => text.replace(/\*\*|==/g, "");
+/**
+ * What a preview in its own words needs to follow the changed numbers: each of its lines that has one, and the line with the new one.
+ * Only a number that one edit replaced at its place, the words around it staying the same, and that always became the same new one.
+ */
+export function previewNumberEdits(
+  preview: string,
+  edits: ReadonlyArray<{ old: string; new: string }>
+): Array<{ old: string; new: string }> {
+  const tokens = (text: string): Written[] => written({ summary: "", detail: unmarked(text) });
+  const key = (item: Written): string => `${item.amounts.join()} ${counts(item)}`;
+  const pairs = new Map<string, string | null>();
+  for (const edit of edits) {
+    const [was, is] = [edit.old, edit.new].map(tokens);
+    const [words, wordsNow] = [edit.old, edit.new].map(text => unmarked(text).replace(WRITTEN, "#").replace(/\s/g, ""));
+    const fits = words === wordsNow && was.length === is.length;
+    was.forEach((item, at) => {
+      const next = fits ? is[at].text : null;
+      const known = pairs.get(key(item));
+      pairs.set(key(item), known !== undefined && known !== next ? null : next);
+    });
+  }
+  return preview.split("\n").flatMap(line => {
+    const next = line.replace(WRITTEN, match => {
+      const [item] = tokens(match);
+      const to = item && (counts(item) || item.amounts.some(telling)) ? pairs.get(key(item)) : undefined;
+      return to ? match.replace(match.trim(), () => to) : match;
+    });
+    return next === line ? [] : [{ old: line, new: next }];
+  });
+}
+
 const alike = (a: Written, b: Written): number => {
   const same = [...a.words].filter(word => b.words.has(word)).length;
   return same / Math.max(1, Math.min(a.words.size, b.words.size));

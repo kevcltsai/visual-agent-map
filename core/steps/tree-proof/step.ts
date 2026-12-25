@@ -261,6 +261,8 @@ function columnNumbers(before: string, edit: Pick<TreeEdit, "old" | "new">, know
 /** Something is needed, so a part of one is a whole one more: enough to break even, at least so many. */
 const NEEDED =
   /至少|最少|打平|[損损]益[兩两]平|需要|[還还]要|要[賣卖]|才[夠够能]|\bat least\b|\bbreak(?:ing)?[- ]?even\b|\bneed(?:s|ed)?\b/i;
+/** What there is, not what is needed. */
+const ACTUAL = /平均|目前|[現现]在|[現现]有|[實实]際|[實实]际|\b(?:average|currently|actual(?:ly)?|now)\b/i;
 /** What is counted in whole ones. */
 const COUNTED =
   /(?:[杯桌份件碗]|人(?![事力])|位(?!置)|[個个](?!月)|(?:cups?|guests?|people|customers?|orders?|tables?|units?|pieces?)\b)/i;
@@ -268,9 +270,15 @@ const COUNTED =
 /** The whole numbers of the new text that count things of which so many are needed; in a table the column's header may name them. */
 function neededCounts(before: string, line: string, edit: Pick<TreeEdit, "old" | "new">, title: string): number[] {
   const numbers = (text: string): number[] => amountsIn(text).map(Number).filter(Number.isInteger);
-  const counted = [
-    ...edit.new.matchAll(new RegExp(String.raw`\d[\d,.]*(?:\s*[-–—~～至到]\s*\d[\d,.]*)?[\s*]*${COUNTED.source}`, "gi"))
-  ].flatMap(match => numbers(match[0]));
+  const pattern = new RegExp(String.raw`\d[\d,.]*(?:\s*[-–—~～至到]\s*\d[\d,.]*)?[\s*]*${COUNTED.source}`, "gi");
+  /** The sentences of the line that the edit writes anew, each with the counts it says are needed. */
+  const [sentencesWere, sentencesAre] = [line, line.replace(edit.old, () => edit.new)].map(text =>
+    text.split(/(?<=[。！？!?；;])|\n/)
+  );
+  const needed = (sentence: string): boolean => NEEDED.test(`${title}\n${sentence}`) && !ACTUAL.test(sentence);
+  const counted = sentencesAre
+    .filter(sentence => !sentencesWere.includes(sentence) && !sentence.trim().startsWith("|") && needed(sentence))
+    .flatMap(sentence => [...sentence.matchAll(pattern)].flatMap(match => numbers(match[0])));
   let header = "";
   if (line.trim().startsWith("|")) {
     const lines = before.split("\n").slice(0, -1);
@@ -280,11 +288,14 @@ function neededCounts(before: string, line: string, edit: Pick<TreeEdit, "old" |
     const [names, was, is] = [header, line, line.replace(edit.old, () => edit.new)].map(cellsOf);
     if (names.length === is.length && was.length === is.length)
       is.forEach((cell, at) => {
+        if (!needed(`${names.join(" ")} ${is.filter(text => !/\d/.test(text)).join(" ")}`) || ACTUAL.test(names[at]))
+          return;
+        counted.push(...[...cell.matchAll(pattern)].flatMap(match => numbers(match[0])));
         if (COUNTED.test(names[at]) && /^[\s*]*\d[\d,]*(?:\s*[-–—~～]\s*\d[\d,]*)?[\s*]*$/.test(cell))
           counted.push(...numbers(cell));
       });
   }
-  return NEEDED.test(`${title}\n${header}\n${line}\n${edit.new}`) ? counted : [];
+  return counted;
 }
 
 /** `new` is `old` as it is and then sentences of their own, where the note has no more of the old sentence (`after`: the text after `old`). */

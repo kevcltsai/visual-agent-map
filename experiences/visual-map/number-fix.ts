@@ -39,7 +39,9 @@ const LEFT_WHY: Partial<Record<string, TranslationKey>> = {
   refused: "ui.number_fix_left_refused",
   own: "ui.number_fix_left_own",
   old: "ui.number_fix_left_none",
-  edited: "ui.number_fix_left_edited"
+  edited: "ui.number_fix_left_edited",
+  back: "ui.number_fix_left_back",
+  half: "ui.number_fix_left_half"
 };
 /** Why a card was not read at all. */
 const NOT_READ: Partial<Record<string, TranslationKey>> = {
@@ -231,7 +233,7 @@ export class NumberFix {
     const rows = numberChangesOf(this.host.plugin()).rows(map.id, map.nodes, notes);
     const changed = new Set(result.changed.map(item => item.card));
     const failed = new Map<string, TranslationKey>(notRestored.map(id => [id, LEFT_FAILED]));
-    // A card that was changed and then could not be read again beside those below it is in line with what it quotes.
+    // One that was changed all the same could not go back: that is told instead.
     for (const { card, reason } of result.notProofread)
       if (!changed.has(card)) failed.set(card, NOT_READ[reason] ?? LEFT_FAILED);
     const reasons = new Map<string, TranslationKey>();

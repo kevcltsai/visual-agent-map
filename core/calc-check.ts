@@ -61,9 +61,12 @@ export function shownTolerance(shown: number): number {
 export const roundsTo = (shown: number, exact: number): boolean =>
   Math.abs(shown - exact) <= shownTolerance(shown) + EPS * Math.max(1, Math.abs(exact));
 
-/** A worked-out figure written as a round one: "7,500" for 7,509. Only from 1,000 up; from ten thousand up {@link roundsTo} knows it. */
+/** A worked-out figure written as a round one: "7,500" for 7,509, never more than 2% off. From 1,000 up; from ten thousand up {@link roundsTo} knows it. */
 export const roundsToHundred = (shown: number, exact: number): boolean =>
-  shown >= 1000 && shown < 10_000 && shown % 100 === 0 && Math.abs(shown - exact) <= 50 + EPS * exact;
+  shown >= 1000 &&
+  shown < 10_000 &&
+  shown % 100 === 0 &&
+  Math.abs(shown - exact) <= Math.min(50, exact * 0.02) + EPS * exact;
 
 class Reader {
   at = 0;
@@ -228,8 +231,7 @@ export function checkCalc(calc: string, counts: readonly number[] = []): Checked
     const [a, b] = [sides[at - 1], sides[at]];
     const worked = a.calculates && !b.calculates;
     const same = (exact: number, shown: number, tol: number): boolean =>
-      close(exact, shown, tol) ||
-      (worked && (roundsToHundred(shown, exact) || (counts.includes(shown) && shown === nextWhole(exact))));
+      close(exact, shown, tol) || (worked && counts.includes(shown) && shown === nextWhole(exact));
     if (!same(a.lo, b.lo, Math.max(a.tolLo, b.tolLo)) || !same(a.hi, b.hi, Math.max(a.tolHi, b.tolHi))) return bad;
   }
   // A share ("12÷36=33%") is written as its per cent; an amount never is a hundred times itself.

@@ -4692,6 +4692,8 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.number_fix_left_long": "這張卡太長，AI 讀不完；請打開卡片自己改",
   "ui.number_fix_left_busy": "AI 正在寫這張卡，所以沒有改；請打開卡片自己改",
   "ui.number_fix_left_edited": "你剛改過這張卡，AI 沒有動；請打開卡片自己改",
+  "ui.number_fix_left_back": "它引用的卡沒有改成，所以這張也退回原樣；請打開卡片自己改",
+  "ui.number_fix_left_half": "這張可能新舊數字混在一起，也沒能退回；請打開卡片看一下",
   "ui.number_fix_chart": "跟著新的數字改",
   "ui.refit_action": "AI 改寫整支，配合上層",
   "ui.refit_action_moved": "AI 改寫整支，配合新位置",

@@ -98,9 +98,9 @@ export interface CitedCard extends NoteText {
 const shape = (text: string): string => text.replace(/\d[\d,]*(?:\.\d+)?/g, "#");
 /** A number below 100 without decimals (60 guests, 30%) stands in many cards by chance. */
 const telling = (value: number): boolean => Math.abs(value) >= 100 || !Number.isInteger(value);
-/** "our own estimate": the number is the card's, whatever cards the sentence links to. */
+/** "this page's own estimate": the number is the card's, whatever cards the sentence links to. "The rent this page uses" is quoted. */
 const OWN_NUMBER =
-  /(?:本[頁页卡文]|[這这](?:一)?[頁页]|[這这][張张]卡|\bthis (?:page|card|note)(?:'s)?)[^。；;，,|[\]\d]{0,12}\d[\d,.]*(?:\s*[-–—~～至到]\s*\d[\d,.]*)?\s*(?:[百千]?[萬万億亿]|千)?/gi;
+  /(?:本[頁页卡文]|[這这](?:一)?[頁页]|[這这][張张]卡|\bthis (?:page|card|note)(?:'s)?)[^。；;，,|[\]\d]{0,6}(?:[試试推估][算計计]|estimates?|calculat\w+|work(?:s|ed) out)[^。；;，,|[\]\d]{0,6}\d[\d,.]*(?:\s*[-–—~～至到]\s*\d[\d,.]*)?\s*(?:[百千]?[萬万億亿]|千)?/gi;
 const proof = (note: NoteText): string => `${proofBody(note.summary)}\n${proofBody(note.detail)}`;
 /** "see [[a card]]": the number is that card's. ("worked out from [[a card]]" is the card's own.) */
 const QUOTE = /(?:見|见|\bsee)\s*\[\[/i;

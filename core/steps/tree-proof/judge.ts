@@ -67,19 +67,22 @@ export interface CardVerdict {
   outdated: boolean;
   /** A guard refused an edit: the family's head must not claim to be aligned. */
   unaligned: boolean;
+  /** What would be written; it is held back only because an old number is left in it. */
+  held?: CardWrite;
   /** Absent: the card is not to be written. */
-  write?: {
-    read: NoteText;
-    next: NoteText;
-    /** The edits of the reply that were applied. */
-    edits: AppliedEdit[];
-    /** `edits`, then what the program changed itself (totals and charts). */
-    changes: AppliedEdit[];
-    /** A chart of the card holds a changed number it could not be sure of. */
-    chartStale: boolean;
-    /** The answer at the top of a question tree changes. */
-    answerChanged: boolean;
-  };
+  write?: CardWrite;
+}
+export interface CardWrite {
+  read: NoteText;
+  next: NoteText;
+  /** The edits of the reply that were applied. */
+  edits: AppliedEdit[];
+  /** `edits`, then what the program changed itself (totals and charts). */
+  changes: AppliedEdit[];
+  /** A chart of the card holds a changed number it could not be sure of. */
+  chartStale: boolean;
+  /** The answer at the top of a question tree changes. */
+  answerChanged: boolean;
 }
 
 export interface FamilyVerdicts {
@@ -95,7 +98,13 @@ export interface JudgeFamily {
   asked: TreeProofCard[];
   /** `asked` holds cards that are only quoted. */
   quotes: boolean;
-  verdicts(head: string, edits: readonly TreeEdit[], found: readonly TreeFound[]): FamilyVerdicts;
+  /** `earlier`: the edits of the head's first answer, which are in the text already: their calculations still count. */
+  verdicts(
+    head: string,
+    edits: readonly TreeEdit[],
+    found: readonly TreeFound[],
+    earlier?: readonly TreeEdit[]
+  ): FamilyVerdicts;
 }
 
 export interface FamilyState {
@@ -224,7 +233,12 @@ export function proofJudge(
         readonly: true
       }));
 
-    function verdicts(head: string, reply: readonly TreeEdit[], found: readonly TreeFound[]): FamilyVerdicts {
+    function verdicts(
+      head: string,
+      reply: readonly TreeEdit[],
+      found: readonly TreeFound[],
+      earlier: readonly TreeEdit[] = []
+    ): FamilyVerdicts {
       const facts = found.flatMap(item => item.facts);
       // A card after the ones it cites, the head last: it is checked against what they were really given.
       const ids = new Set(reply.map(edit => edit.id));
@@ -285,7 +299,7 @@ export function proofJudge(
         const linkedFamily = others
           .filter(note => !quoted.includes(note as TreeProofCard))
           .map(note => ({ summary: linked(note.summary, note), detail: linked(note.detail, note) }));
-        const calcs = edits.map(item => item.calc);
+        const calcs = [...edits, ...earlier.filter(edit => edit.id === id)].map(item => item.calc);
         const leaves = (edit: TreeEdit): boolean =>
           // The card the number is cited from, in the same sentence; or the new number is an old quote of a card.
           leavesCited(edit, citedCards(quotesOnly(linked(sentenceOf(read, edit.old), read, "見 ")), true), trusted) ||
@@ -333,8 +347,9 @@ export function proofJudge(
         // A total that was the sum of its rows follows them; like a chart line it is the program's own change.
         const totals = syncTotals(read, note);
         note = totals.note;
+        let old = false;
         if (state.whole) {
-          if (!verdict.refused.length && state.whole(id, note)) verdict.refused.push("old");
+          if (!verdict.refused.length && state.whole(id, note)) old = true;
           // The passed ones are held back too, so this card is not as the answer wants it, whatever the reason.
           if (verdict.refused.length)
             return {
@@ -354,7 +369,7 @@ export function proofJudge(
         for (const line of charts.lines) changes.push({ ...line, why: "chart", answer: false });
         const plain = ({ before, after, why }: AppliedEdit): AppliedEdit => ({ before, after, why });
         const at = byId.get(id) as JudgeMapCard;
-        verdict.write = {
+        const write: CardWrite = {
           read: { summary: read.summary, detail: read.detail },
           next: note,
           edits: applied.map(plain),
@@ -362,7 +377,7 @@ export function proofJudge(
           chartStale: charts.stale,
           answerChanged: at.kind === "question" && at.parentId === null && changes.some(item => item.answer)
         };
-        return verdict;
+        return old ? { ...verdict, unaligned: true, refused: ["old"], held: write } : { ...verdict, write };
       }
 
       // The summary keeps the user's number; where the Detail did not follow, the user is told and the card stays marked.

@@ -8,7 +8,7 @@ export interface NumberFixDone {
   changed: TreeProofResult["changed"];
   /** The cards that went back to what they were. */
   kept: string[];
-  left: Array<{ id: string; why: TranslationKey }>;
+  left: Array<{ id: string; why: TranslationKey; sentences?: string[] }>;
 }
 interface RowActions {
   titleOf: (id: string) => string;
@@ -126,7 +126,14 @@ export class NumberDoneModal extends Modal {
       return el;
     };
     // First what the user may have to do by hand.
-    for (const { id, why } of this.done.left) row(id).createDiv({ text: t(why) });
+    for (const { id, why, sentences = [] } of this.done.left) {
+      const el = row(id);
+      el.createDiv({ text: t(why) });
+      // Listed for another reason too: then the sentences need their own.
+      if (sentences.length && why !== "ui.number_fix_left_unsure")
+        el.createDiv({ text: t("ui.number_fix_left_unsure") });
+      for (const sentence of sentences) el.createDiv({ cls: "vam-number-now", text: read(sentence) });
+    }
     for (const id of this.done.kept) row(id).createDiv({ text: t("ui.number_fix_kept") });
     const cards = new Map<string, Edits>();
     for (const { card, edits } of this.done.changed) {

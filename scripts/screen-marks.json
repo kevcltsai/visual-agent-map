@@ -373,10 +373,14 @@
     "ui.number_fix_left_half",
     "ui.number_fix_left_locked",
     "ui.number_fix_left_long",
+    "ui.number_fix_left_missed",
+    "ui.number_fix_left_more",
     "ui.number_fix_left_no_answer",
     "ui.number_fix_left_none",
     "ui.number_fix_left_own",
     "ui.number_fix_left_preview",
+    "ui.number_fix_left_unread",
+    "ui.number_fix_left_unsure",
     "ui.number_fix_left_refused",
     "ui.number_fix_left_source",
     "ui.number_fix_new",
@@ -568,7 +572,8 @@
         "ui.number_fix_by_both_0_1",
         "ui.number_fix_done_0",
         "ui.number_fix_done_kept_0",
-        "ui.number_fix_done_left_0"
+        "ui.number_fix_done_left_0",
+        "ui.number_fix_done_look_0"
       ],
       "ends": "the cards follow, the changed cards go back, or the ✕ beside it",
       "all": "one button does all of them, one ✕ puts all of it away"

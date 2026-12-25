@@ -48,11 +48,11 @@ async function fix(rows, was, reply, { failsAt, onAsk, breaksAt } = {}) {
   const quoting = (now, written, only) => {
     const heads = new Map();
     const all = saidBefore(before, written);
-    for (const { card, source } of oldQuotes(cards.map(card => ({ ...card, ...now.get(card.id) })), all, only)) heads.set(card, [...(heads.get(card) ?? []), source]);
-    return [...heads].map(([head, sources]) => ({ head, sources: [...new Set(sources)] }));
+    for (const quote of oldQuotes(cards.map(card => ({ ...card, ...now.get(card.id) })), all, only)) heads.set(quote.card, [...(heads.get(quote.card) ?? []), quote]);
+    return [...heads].map(([head, quotes]) => ({ head, sources: [...new Set(quotes.map(item => item.source))], amounts: quotes.flatMap(item => item.amounts) }));
   };
   const result = plain(await runTreeProofs(ports, { cards, scope: new Set(), numbers: { sources: new Set(before.keys()), quoting } }, controller.signal));
-  return { result, asked, text: id => notes.get(id).detail, changed: result.changed.map(item => item.card) };
+  return { result, asked, text: id => notes.get(id).detail, summary: id => notes.get(id).summary, changed: result.changed.map(item => item.card) };
 }
 
 // Cause 1: a figure worked out and then written as a round one.
@@ -196,18 +196,36 @@ const chain = [['T', null, '開店。', { alignedTo: ['Rent:old'] }], ['Rent', '
 const goodCost = edit('Cost', chain[2][2], '租金 5.2萬（見 [[Rent]]）加 10萬，共 15.2萬。', ['5.2萬+10萬=15.2萬']);
 const goodEven = edit('Even', chain[3][2], '成本 15.2萬（見 [[Cost]]）。');
 
-test('a card written earlier whose later answer can not go in goes back, and so does the one that quotes what it had written', async () => {
+test('a wrong idea about a card that is right already does not undo it, nor the one that quotes it', async () => {
   // The card above asks for one more change of Cost, and that one is wrong.
   const out = await fix(chain, { Rent: '租金 4.8萬。' }, head => head === 'Cost' ? [goodCost] : head === 'Even' ? [goodEven] : [edit('Cost', '共 15.2萬', '共 19.9萬', ['5.2萬+10萬=19.9萬'])]);
-  assert.equal(out.text('Cost'), chain[2][2]);
-  assert.equal(out.text('Even'), chain[3][2]);
-  assert.deepEqual(out.changed, []);
-  assert.deepEqual(out.result.notChanged.map(item => [item.card, item.reason]).sort(), [['Cost', 'calc'], ['Even', 'back']]);
+  assert.match(out.text('Cost'), /共 15\.2萬/);
+  assert.equal(out.text('Even'), goodEven.new);
+  assert.deepEqual(out.changed, ['Cost', 'Even']);
+  assert.deepEqual(out.result.notChanged, [{ card: 'Cost', reason: 'calc' }]);
+});
+
+/** Cost changes once more after Even has quoted it, and Even does not follow; Sum quotes Even. */
+const later = [['T', null, '開店。'], ['Rent', 'T', '租金 5.2萬。'], ['Cost', 'T', chain[2][2], { alignedTo: ['Tax:old'] }], ['Tax', 'Cost', '稅 0.1萬，租金 4.8萬（見 [[Rent]]）。'],
+  ['Even', 'T', '成本 14.8萬（見 [[Cost]]），20% 是 2.96萬。'], ['Sum', 'T', '20% 是 2.96萬（見 [[Even]]）。']];
+const laterReply = () => {
+  let nth = 0;
+  return (head, times) => head === 'Tax' ? [edit('Tax', '租金 4.8萬', '租金 5.2萬')]
+    : head === 'Cost' ? (nth++ ? [edit('Cost', '共 15.2萬', '共 15.3萬', ['5.2萬+10萬+0.1萬=15.3萬'])] : [goodCost])
+    : head === 'Even' && times === 1 ? [edit('Even', later[4][2], '成本 15.2萬（見 [[Cost]]），20% 是 3.04萬。', ['15.2萬×20÷100=3.04萬'])]
+    : head === 'Sum' && times === 1 ? [edit('Sum', '2.96萬', '3.04萬')] : [];
+};
+
+test('a card that surely shows an old number in the end goes back, and so does the one that quotes what it had written', async () => {
+  const out = await fix(later, { Rent: '租金 4.8萬。' }, laterReply());
+  assert.match(out.text('Cost'), /15\.3萬/);
+  assert.deepEqual([out.text('Even'), out.text('Sum')], [later[4][2], later[5][2]]);
+  assert.deepEqual(out.result.notChanged.map(item => [item.card, item.reason]).sort(), [['Even', 'old'], ['Sum', 'back']]);
 });
 
 test('a card that can not go back, because the user changed it, is named too', async () => {
-  const out = await fix(chain, { Rent: '租金 4.8萬。' }, head => head === 'Cost' ? [goodCost] : head === 'Even' ? [goodEven] : [edit('Cost', '共 15.2萬', '共 19.9萬', ['5.2萬+10萬=19.9萬'])], { failsAt: 'Cost' });
-  assert.deepEqual(out.result.notChanged.filter(item => item.card === 'Cost').map(item => item.reason), ['half']);
+  const out = await fix(later, { Rent: '租金 4.8萬。' }, laterReply(), { failsAt: 'Even' });
+  assert.deepEqual(out.result.notChanged.filter(item => item.card === 'Even').map(item => item.reason), ['half']);
 });
 
 test('Stop between two cards leaves none half new', async () => {
@@ -227,22 +245,30 @@ test('two cards that quote each other end', async () => {
 const rent = [['T', null, '開店。'], ['Rent', 'T', '租金 5.2萬。']];
 const takes = (id, old) => edit(id, old, old.replace('4.8萬', '5.2萬'));
 
-test('an old number left in a sentence without a link keeps the whole card old', async () => {
+test('an old number left in a sentence without a link: the card is written, and that sentence is named', async () => {
   const text = '租金 4.8萬（見 [[Rent]]）。\n4.8萬 已經偏高。';
   const run = edits => fix([...rent, ['Even', 'T', text]], { Rent: '租金 4.8萬。' }, head => (head === 'Even' ? edits : []));
   const first = takes('Even', '租金 4.8萬（見 [[Rent]]）。');
-  const half = await run([first]);
-  assert.deepEqual([half.text('Even'), half.changed, half.result.notChanged], [text, [], [{ card: 'Even', reason: 'old' }]]);
+  const told = await run([first]);
+  assert.deepEqual([told.changed, told.result.notChanged], [['Even'], [{ card: 'Even', reason: 'unsure' }]]);
+  assert.deepEqual(told.result.unsure, [{ card: 'Even', sentences: ['4.8萬 已經偏高。'] }]);
   const whole = await run([first, edit('Even', '4.8萬', '5.2萬')]);
   assert.equal(whole.text('Even'), text.replaceAll('4.8萬', '5.2萬'), 'the second edit is not taken for one that is done');
+  assert.deepEqual(whole.result.notChanged, []);
 });
 
-test('an old result of the card itself left in the summary, in another unit, keeps the whole card old', async () => {
+test('an old result left in the summary, in another unit: the card is read once more as it would be; what AI leaves again is named', async () => {
   const detail = '提撥是營收的 2%：每月 1,320–2,380 元（見 [[Income]]，營收 119,000 元）。', summary = '每月約 0.13–0.24 萬元。';
   const rows = [['T', null, '開店。'], ['Income', 'T', '營收 141,000 元。'], ['Fund', 'T', detail, { summary }]];
   const change = edit('Fund', detail, '提撥是營收的 2%：每月 1,320–2,820 元（見 [[Income]]，營收 141,000 元）。', ['141,000×2÷100=2,820']);
-  const out = await fix(rows, { Income: '營收 119,000 元。' }, head => (head === 'Fund' ? [change] : []));
-  assert.deepEqual([out.text('Fund'), out.result.notChanged], [detail, [{ card: 'Fund', reason: 'old' }]]);
+  const run = again => fix(rows, { Income: '營收 119,000 元。' }, (head, nth) => (head === 'Fund' ? (nth === 1 ? [change] : again) : []));
+  const told = await run([]);
+  assert.deepEqual([told.text('Fund'), told.result.unsure], [change.new, [{ card: 'Fund', sentences: [summary] }]]);
+  assert.equal(told.asked.filter(id => id === 'Fund').length, 2);
+  const right = await run([edit('Fund', '0.13–0.24 萬元', '0.13–0.28 萬元')]);
+  assert.deepEqual([right.result.notChanged, right.summary('Fund')], [[], '每月約 0.13–0.28 萬元。']);
+  const wrong = await run([edit('Fund', '0.13–0.24 萬元', '0.13–0.99 萬元')]);
+  assert.deepEqual([wrong.text('Fund'), wrong.result.unsure.length], [change.new, 1], 'a wrong second answer does not cost the first');
 });
 
 test('the same number for something else does not stop the card: another card that has it now, or another unit', async () => {
@@ -251,13 +277,8 @@ test('the same number for something else does not stop the card: another card th
   assert.equal(out.text('Even'), text.replace('4.8萬', '5.2萬'));
 });
 
-test('a card above that took a number without a link goes back with the card it took it from', async () => {
-  const rows = [['T', null, '成本 14.8萬。', { alignedTo: ['Rent:old'] }], ...chain.slice(1, 3)];
-  const out = await fix(rows, { Rent: '租金 4.8萬。' }, head => head === 'Cost' ? [goodCost] : [edit('T', '成本 14.8萬。', '成本 15.2萬。'), edit('Cost', '共 15.2萬', '共 19.9萬', ['5.2萬+10萬=19.9萬'])]);
-  assert.deepEqual([out.text('T'), out.text('Cost'), out.changed], [rows[0][2], chain[2][2], []]);
-});
 
-test('a card that took one new number and then got no answer beside the cards below it goes back', async () => {
+test('a card that is right and then got no answer beside the cards below it stays, and that is told', async () => {
   const rows = [['T', null, '開店。'], ['Rent', 'T', '租金 5.2萬。'], ['Sum', 'T', '租金 4.8萬（見 [[Rent]]），水電照舊。', { alignedTo: ['Water:old'] }], ['Water', 'Sum', '水電 1.1萬（見 [[Rent]]，租金 4.8萬）。']];
   let sums = 0;
   const out = await fix(rows, { Rent: '租金 4.8萬。' }, head => {
@@ -266,8 +287,8 @@ test('a card that took one new number and then got no answer beside the cards be
     return head === 'Sum' ? [takes('Sum', '租金 4.8萬')] : [];
   });
   assert.equal(sums, 2);
-  assert.equal(out.text('Sum'), rows[2][2]);
-  assert.ok(out.result.notProofread.some(item => item.card === 'Sum'));
+  assert.match(out.text('Sum'), /5\.2萬/);
+  assert.deepEqual(out.result.notProofread, [{ card: 'Sum', reason: 'failed' }]);
 });
 
 test('of cards that quote each other in a circle the one that quotes the most is asked last, once', async () => {
@@ -293,18 +314,6 @@ test('a preview in its own words follows the numbers where it is certain', () =>
   assert.deepEqual(plain(previewNumberEdits('共 2,380 元。', [{ old: 'A 2,380 元', new: 'A 2,820 元' }, { old: 'B 2,380 元', new: 'B 2,900 元' }])), [], 'two new numbers for one old: not certain');
 });
 
-test('a changed card that was corrected in the run and went back: the card that quotes the correction goes back too', async () => {
-  const rows = [['T', null, '開店。', { alignedTo: ['Price:old'] }], ['Price', 'T', '一杯 150.5 元，一個月賣 2,000 杯。'],
-    ['Income', 'T', '一杯 160.5 元（見 [[Price]]），營收 321,000 元。'], ['Cost', 'T', '營收 354,000 元（見 [[Income]]）。']];
-  const out = await fix(rows, { Price: '一杯 160.5 元，一個月賣 2,000 杯。', Income: '一杯 160.5 元，營收 354,000 元。' }, head =>
-    head === 'Income' ? [edit('Income', rows[2][2], '一杯 150.5 元（見 [[Price]]），營收 301,000 元。', ['150.5×2,000=301,000'])]
-    : head === 'Cost' ? [edit('Cost', rows[3][2], '營收 301,000 元（見 [[Income]]）。')]
-    : [edit('Income', '營收 301,000 元', '營收 909,000 元', ['150.5×2,000=909,000'])]);
-  assert.deepEqual(out.asked.slice(0, 2), ['Income', 'Cost'], 'the correction was written and quoted');
-  assert.equal(out.text('Income'), rows[2][2]);
-  assert.equal(out.text('Cost'), rows[3][2]);
-  assert.deepEqual(out.changed, []);
-});
 
 test('a card that is both changed and written by the run is looked for with all it has said', () => {
   const [first, then] = ['營收 354,000 元。', '營收 301,000 元。'].map(detail => ({ summary: '', detail }));
@@ -333,12 +342,66 @@ test('a card written twice in a run: the one that quotes what it said in between
   assert.deepEqual([...new Set(out.changed)].sort(), ['Cost', 'Even', 'Tax']);
 });
 
-test('a small number with what it counts, left in the summary, keeps the whole card old', async () => {
+test('a small number with what it counts, left in the summary, is named', async () => {
   const detail = '租金 4.8萬（見 [[Rent]]），一天至少要賣 23 杯。';
   const change = edit('Even', detail, '租金 5.2萬（見 [[Rent]]），一天至少要賣 26 杯。', ['5.2萬÷2,000=26']);
   const rows = summary => [['T', null, '開店。'], ['Rent', 'T', '租金 5.2萬，2,000 元一份。'], ['Even', 'T', detail, { summary }]];
   const run = summary => fix(rows(summary), { Rent: '租金 4.8萬，2,000 元一份。' }, head => (head === 'Even' ? [change] : []));
-  const half = await run('一天要賣 23 杯。');
-  assert.deepEqual([half.text('Even'), half.result.notChanged], [detail, [{ card: 'Even', reason: 'old' }]]);
-  assert.match((await run('一個月開 23 天。')).text('Even'), /26 杯/, 'days are no cups');
+  assert.deepEqual((await run('一天要賣 23 杯。')).result.unsure, [{ card: 'Even', sentences: ['一天要賣 23 杯。'] }]);
+  assert.deepEqual((await run('一個月開 23 天。')).result.unsure, [], 'days are no cups');
+});
+
+// What the second replay found: right answers held back because another number was near or the same.
+test('a number near the one that changed, or the same one of another plan, never holds a right answer back', async () => {
+  const gym = (old, next, other) => fix([['T', null, '開健身房。'], ['Hall', 'T', `場地 ${next}。`], ['Plan', 'T', `場地 ${old}（見 [[Hall]]）。\n${other}`]],
+    { Hall: `場地 ${old}。` }, head => (head === 'Plan' ? [edit('Plan', `場地 ${old}`, `場地 ${next}`)] : []));
+  const right = async (out, sentences) => {
+    assert.deepEqual([out.changed, out.asked.filter(id => id === 'Plan').length], [['Plan'], 1]);
+    assert.deepEqual(out.result.unsure.flatMap(item => item.sentences), sentences);
+  };
+  await right(await gym('3.4 萬元', '3.9 萬元', '器材保險一年 33,800 元。'), []);
+  await right(await gym('50.3 萬元', '58.1 萬元', '假如搬到郊區，場地約 50 萬元。'), []);
+  const plan = '另一個方案：35.2 萬加 26.6 萬，共 61.8 萬元。';
+  await right(await gym('61.8 萬元', '66.4 萬元', plan), [plan]);
+});
+
+test('one linked number left behind: the card is read once more as it would be, and the right answers are not lost', async () => {
+  const text = '租金 4.8萬（見 [[Rent]]）時要賣 60 杯。\n旺區租金 4.8萬（見 [[Rent]]）。';
+  const rows = [...rent, ['Even', 'T', text]];
+  const first = edit('Even', '租金 4.8萬（見 [[Rent]]）時', '租金 5.2萬（見 [[Rent]]）時');
+  const out = await fix(rows, { Rent: '租金 4.8萬。' }, (head, nth) => head !== 'Even' ? [] : nth === 1 ? [first] : [edit('Even', '旺區租金 4.8萬', '旺區租金 5.2萬')]);
+  assert.equal(out.text('Even'), text.replaceAll('4.8萬', '5.2萬'));
+  assert.deepEqual(out.result.notChanged, []);
+});
+
+// What the third look of the checker found.
+test('two cards with the same number in one sentence: the one that did not change is no old quote', async () => {
+  const text = '店租 4.8萬（見 [[Rent]]），倉庫 4.8萬（見 [[Store]]）。';
+  const rows = [...rent, ['Store', 'T', '倉庫 4.8萬。'], ['Even', 'T', text]];
+  const run = next => fix(rows, { Rent: '租金 4.8萬。' }, head => (head === 'Even' ? next : []));
+  const out = await run([edit('Even', '店租 4.8萬', '店租 5.2萬')]);
+  assert.equal(out.text('Even'), '店租 5.2萬（見 [[Rent]]），倉庫 4.8萬（見 [[Store]]）。');
+  assert.deepEqual([out.asked.filter(id => id === 'Even').length, out.result.notChanged], [1, []]);
+  const quoted = [['T', null, '開店。'], ['Rent', 'T', '租金 5.2萬。'], ['Store', 'T', '租金 4.8萬（見 [[Rent]]）。'], ['Even', 'T', '租金 4.8萬（見 [[Rent]]、[[Store]]）。']];
+  const behind = await fix(quoted, { Rent: '租金 4.8萬。' }, () => []);
+  assert.ok(behind.asked.includes('Even'), 'one that only quotes the changed card does not vouch for the number');
+  const chance = [['T', null, '開店。'], ['Rent', 'T', '租金 5.2萬。'], ['Store', 'T', '倉庫 1.1萬。\n搬家要 4.8萬。'], ['Even', 'T', '租金 4.8萬（見 [[Rent]]），倉庫 1.1萬（見 [[Store]]）。']];
+  assert.ok((await fix(chance, { Rent: '租金 4.8萬。' }, () => [])).asked.includes('Even'), 'nor does one that has it by chance and is named beside another number');
+});
+
+test('the second answer is held to the same rules: it may not turn a right quote into the number of another card', async () => {
+  const text = '每月營業額 4.8萬（見 [[Rent]]）。\n另一處 4.8萬（見 [[Rent]]）。\n倉庫 7.7萬（見 [[Store]]）。';
+  const rows = [...rent, ['Store', 'T', '倉庫 7.7萬。'], ['Even', 'T', text]];
+  const out = await fix(rows, { Rent: '租金 4.8萬。' }, (head, nth) => head !== 'Even' ? []
+    : nth === 1 ? [edit('Even', '每月營業額 4.8萬', '每月營業額 5.2萬')]
+    : [edit('Even', '另一處 4.8萬', '另一處 5.2萬'), edit('Even', '每月營業額 5.2萬', '每月營業額 7.7萬')]);
+  assert.doesNotMatch(out.text('Even'), /營業額 7\.7萬/);
+  assert.equal(out.result.notChanged[0].card, 'Even');
+});
+
+test('an old number that also stands in a new sentence is still looked for in the summary', async () => {
+  const rows = [['T', null, '開店。'], ['Income', 'T', '營收 312,000 元。'], ['Even', 'T', '營收 354,000 元（見 [[Income]]）。\n354,000 元夠付租金。', { summary: '每月 354,000 元。' }]];
+  const out = await fix(rows, { Income: '營收 354,000 元。' }, head => head !== 'Even' ? []
+    : [edit('Even', '營收 354,000 元', '營收 312,000 元'), edit('Even', '354,000 元夠付租金。', '有 354,000 元才夠付租金。')]);
+  assert.deepEqual([out.result.notChanged, out.result.unsure], [[{ card: 'Even', reason: 'unsure' }], [{ card: 'Even', sentences: ['每月 354,000 元。'] }]]);
 });

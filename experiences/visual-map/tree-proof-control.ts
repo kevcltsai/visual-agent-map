@@ -675,7 +675,7 @@ export class TreeProofControl {
                 sources: new Set(quoted.keys()),
                 byAi: fix.byAi,
                 quoting: (now, written, only) => {
-                  const heads = new Map<string, Set<string>>();
+                  const heads = new Map<string, { sources: Set<string>; amounts: Set<number> }>();
                   const texts = cards.map(card => {
                     const text = now.get(card.id) ?? card;
                     let is = asCards.get(text);
@@ -683,9 +683,13 @@ export class TreeProofControl {
                     return is;
                   });
                   const before = saidBefore(quoted, written);
-                  for (const { card, source } of oldQuotes(texts, before, only))
-                    heads.set(card, (heads.get(card) ?? new Set()).add(source));
-                  return [...heads].map(([head, sources]) => ({ head, sources: [...sources] }));
+                  for (const { card, source, amounts } of oldQuotes(texts, before, only)) {
+                    const of = heads.get(card) ?? { sources: new Set(), amounts: new Set() };
+                    heads.set(card, of);
+                    of.sources.add(source);
+                    amounts.forEach(value => of.amounts.add(value));
+                  }
+                  return [...heads].map(([head, of]) => ({ head, sources: [...of.sources], amounts: [...of.amounts] }));
                 }
               }
             }

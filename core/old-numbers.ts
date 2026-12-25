@@ -30,6 +30,12 @@ const SENTENCES = /(?<=[。！？!?])|\n/;
 export const goneNumbers = (before: NoteText, now: NoteText): number[] =>
   [...ownAmounts(before)].filter(value => telling(value) && !ownAmounts(now).has(value));
 
+/** The parts of a sentence between its links, each with the links right after it (those before it, when none follow). */
+function linkedPlaces(sentence: string): Array<{ text: string; links: string }> {
+  const parts = sentence.split(/((?:\[\[[^\]\n]*\]\][\s、,，和及與与]*)+)/);
+  return parts.flatMap((text, at) => (at % 2 ? [] : [{ text, links: parts[at + 1] ?? parts[at - 1] ?? "" }]));
+}
+
 /** What each card may still be quoted with: the changed ones, and those a run wrote; of a card that is both, all of it. */
 export function saidBefore(
   changed: ReadonlyMap<string, readonly NoteText[]>,
@@ -52,6 +58,20 @@ export function oldQuotes(
   });
   if (!sources.length) return [];
   const { citedIn, notesOf } = cardCiter(cards);
+  const byId = new Map(cards.map(card => [card.id, card]));
+  /** The card has the number in a sentence that does not take it from `source`. */
+  const hasOwn = (id: string, value: number, source: string): boolean => {
+    const card = byId.get(id);
+    if (!card || !ownAmounts(card).has(value)) return false;
+    const notes = notesOf(card);
+    return body(card)
+      .split(SENTENCES)
+      .some(
+        sentence =>
+          amountsOf(sentence).includes(value) &&
+          !citedIn(withCardNotes(sentence, notes, name => `[[${name}]]`)).includes(source)
+      );
+  };
   return cards.flatMap(card => {
     if (!card.researched || (only !== undefined && card.id !== only)) return [];
     const text = `${card.summary}\n${card.detail}`;
@@ -68,15 +88,27 @@ export function oldQuotes(
         const has = amountsOf(sentence);
         const old = named.filter(({ gone }) => has.some(value => gone.has(value)));
         if (!old.length) return [];
-        const cited = new Set(citedIn(withCardNotes(sentence, notes, name => `[[${name}]]`)));
+        const linked = withCardNotes(sentence, notes, name => `[[${name}]]`);
+        const cited = new Set(citedIn(linked));
+        /** Every time the number stands here it is that of another card, by the link next to it, and that card has it now as its own. */
+        const others = (source: string, value: number): boolean => {
+          const places = linkedPlaces(linked).filter(place => amountsIn(place.text).map(Number).includes(value));
+          return (
+            places.length > 0 &&
+            places.every(place =>
+              citedIn(place.links).some(id => id !== source && id !== card.id && hasOwn(id, value, source))
+            )
+          );
+        };
         return old
           .filter(({ card: source }) => cited.has(source.id))
           .map(({ card: source, gone }) => ({
             card: card.id,
             source: source.id,
             sentence: sentence.trim(),
-            amounts: has.filter(value => gone.has(value))
-          }));
+            amounts: has.filter(value => gone.has(value) && !others(source.id, value))
+          }))
+          .filter(quote => quote.amounts.length);
       });
   });
 }
@@ -147,30 +179,46 @@ const singles = (item: Written): Single[] => {
 };
 const alikeUnits = (a: Single, b: Single): boolean =>
   a.unit === b.unit || (telling(a.value) && telling(b.value) && (!a.unit || !b.unit));
-const sameNumber = (a: Single, b: Single): boolean =>
-  alikeUnits(a, b) && Math.abs(a.value - b.value) <= Math.max(a.off, b.off);
+const sameNumber = (a: Single, b: Single, off = 0): boolean =>
+  alikeUnits(a, b) && Math.abs(a.value - b.value) <= off + 1e-9 * Math.abs(a.value);
 
 /**
- * A changed card that took a number out of one sentence and still has it in another it left alone, also in another unit: its summary
- * says "0.24萬" where the text said 2,380. `held`: the sentence quotes a card that has this number now.
+ * The sentences a changed card left alone that show a number it took out of another one. Two numbers that are the same are not always the
+ * same thing (the rent, and what a second shop would cost), so this only tells where to look; it never decides about the card. Another
+ * way to write it ("0.24萬" for 2,380) counts only in the summary, which says what the text says. `held`: the sentence quotes a card that
+ * has this number now. `quoted`: the old numbers of other cards it had, which may also stand in a new sentence ("less than the 354,000 of before").
  */
-export function halfOld(was: NoteText, now: NoteText, held: (sentence: string, amounts: number[]) => boolean): boolean {
-  const [before, after] = [was, now].map(note => body(note).split(SENTENCES).filter(Boolean));
+export function maybeOld(
+  was: NoteText,
+  now: NoteText,
+  held: (sentence: string, amounts: number[]) => boolean,
+  quoted: ReadonlySet<number> = new Set()
+): { summary: string[]; detail: string[] } {
+  const sentences = (text: string): string[] => proofBody(text).split(SENTENCES).filter(Boolean);
+  const numbers = (list: string[]): Single[] =>
+    list.flatMap(sentence => written({ summary: "", detail: sentence }).flatMap(singles));
+  const all = (note: NoteText): string[] => [...sentences(note.summary), ...sentences(note.detail)];
+  const [before, after] = [was, now].map(all);
   const [had, has] = [new Set(before), new Set(after)];
-  const numbers = (sentences: string[]): Single[] =>
-    sentences.flatMap(sentence => written({ summary: "", detail: sentence }).flatMap(singles));
   const fresh = numbers(after.filter(sentence => !had.has(sentence)));
   const old = numbers(before.filter(sentence => !has.has(sentence)));
   const gone = old.filter(item => !fresh.some(other => sameNumber(item, other)));
   // Taken out with nothing in its place: a shorter text, no other number.
   const came = fresh.filter(item => !old.some(other => sameNumber(item, other)));
-  const replaced = gone.filter(item => came.some(other => alikeUnits(item, other)));
-  if (!replaced.length) return false;
-  return after.some(
-    sentence =>
-      had.has(sentence) &&
-      numbers([sentence]).some(item => replaced.some(other => sameNumber(other, item)) && !held(sentence, [item.value]))
-  );
+  const replaced = [
+    ...gone.filter(item => came.some(other => alikeUnits(item, other))),
+    ...old.filter(item => quoted.has(item.value))
+  ];
+  const left = (text: string, rounded: boolean): string[] =>
+    sentences(text).filter(
+      sentence =>
+        had.has(sentence) &&
+        numbers([sentence]).some(
+          item =>
+            replaced.some(other => sameNumber(other, item, rounded ? item.off : 0)) && !held(sentence, [item.value])
+        )
+    );
+  return { summary: left(now.summary, true), detail: left(now.detail, false) };
 }
 
 const unmarked = (text: string): string => text.replace(/\*\*|==/g, "");

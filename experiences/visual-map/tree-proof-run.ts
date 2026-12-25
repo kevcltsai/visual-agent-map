@@ -6,8 +6,8 @@ import { retryOverloaded } from "../../core/overload-retry";
 import { OVER_BUDGET_MESSAGE, isBookStepError } from "../../core/steps/book-pipeline/base";
 import type { NoteText } from "../../core/steps/research-proof/step";
 import type { TreeFound, TreeKind, TreeProofReply, TreeProofRequest } from "../../core/steps/tree-proof/step";
-import { goneNumbers, halfOld, numbersIn } from "../../core/old-numbers";
-import { cardCiter, proofJudge, type JudgeFamily } from "../../core/steps/tree-proof/judge";
+import { goneNumbers, maybeOld, numbersIn } from "../../core/old-numbers";
+import { cardCiter, proofJudge, type FamilyState, type JudgeFamily } from "../../core/steps/tree-proof/judge";
 import { oldPreview, withCardNotes } from "../../core/steps/tree-proof/guards";
 import {
   alignmentOf,
@@ -106,14 +106,14 @@ export interface NumberFollow {
     now: ReadonlyMap<string, NoteText>,
     written: ReadonlyMap<string, readonly NoteText[]>,
     only?: string
-  ): Array<{ head: string; sources: string[] }>;
+  ): Array<{ head: string; sources: string[]; amounts?: number[] }>;
 }
 /** So many times one card is asked: two cards that quote each other would never end. */
 const QUOTE_ROUNDS = 3;
 
 /** "own": the number of the summary is the user's and stays; "cited": the change would differ from the card that number comes from. */
 /** "chart": a chart of the card holds a changed number it could not be sure of, so it may be out of date (the text was written); "preview": the same of its preview. */
-/** Of a card taken whole or not at all: "old": the answer left an old number; "back": it went back with a card it rests on; "half": it could not go back. */
+/** Of a card taken whole or not at all: "old": the answer left an old number; "back": it went back with a card it rests on; "half": it could not go back; "unsure": it was written, and shows a number it changed elsewhere (`unsure` has the sentences). */
 export type NotChangedReason =
   | "locked"
   | "readonly"
@@ -129,7 +129,8 @@ export type NotChangedReason =
   | "cited"
   | "old"
   | "back"
-  | "half";
+  | "half"
+  | "unsure";
 export type NotProofreadReason = "busy" | "not researched" | "gone" | "too long" | "failed";
 
 export interface TreeProofResult {
@@ -139,6 +140,8 @@ export interface TreeProofResult {
   /** Locked cards a reply named: their text may be out of date. */
   outdated: string[];
   notChanged: Array<{ card: string; reason: NotChangedReason }>;
+  /** Of the cards that were written: the sentences that may still have an old number. */
+  unsure: Array<{ card: string; sentences: string[] }>;
   /** `card` is the head of the family. */
   notProofread: Array<{ card: string; reason: NotProofreadReason }>;
   /** How many families the run had to proofread (a head and the cards right below it). */
@@ -174,6 +177,7 @@ export async function runTreeProofs(
     answerChanged: [],
     outdated: [],
     notChanged: [],
+    unsure: [],
     notProofread: [],
     missing: [],
     families: 0,
@@ -209,8 +213,6 @@ export async function runTreeProofs(
       }
     });
 
-  /** A run after changed numbers: the cards whose last answer could not go in, so what they show may be half new. */
-  const open = new Set<string>();
   /** The cards as `NumberFollow.quoting` takes them. */
   const were = new Map<string, NoteText[]>();
   const wasOnce = (id: string, text: NoteText): void => void were.set(id, [...(were.get(id) ?? []), text]);
@@ -258,7 +260,7 @@ export async function runTreeProofs(
         total: wanted.size
       });
     }
-    const judged = judge.family(members, reads, {
+    const state: FamilyState = {
       now: texts,
       changed: seen.quoting
         ? new Set(members.filter(member => member.readonly).map(member => member.id))
@@ -267,11 +269,11 @@ export async function runTreeProofs(
       quote: quotes,
       ...(numbers
         ? {
-            whole: (id: string, next: NoteText) =>
-              numbers.quoting(new Map(texts).set(id, next), were, id).length > 0 || stillOld(id, next)
+            whole: (id: string, next: NoteText) => numbers.quoting(new Map(texts).set(id, next), were, id).length > 0
           }
         : {})
-    });
+    };
+    const judged = judge.family(members, reads, state);
     const { asked } = judged;
     const kind = (byId.get(head) as ProofCard).kind;
     let reply: TreeProofReply;
@@ -308,7 +310,42 @@ export async function runTreeProofs(
     }
     for (const item of reply.missing)
       if (!result.missing.some(old => old.topic === item.topic)) result.missing.push({ card: head, ...item });
-    return apply(head, judged.verdicts(head, reply.edits, found ?? []), seen);
+    let verdicts = judged.verdicts(head, reply.edits, found ?? []);
+    if (seen.quoting) {
+      // One number left behind would waste all the right ones: the card is read once more as it would be, by the one who can tell whether
+      // two numbers are the same thing.
+      const first = verdicts.card(head, texts);
+      const right = first.held ?? first.write;
+      if (right && (first.held || maybeLeft(head, right.next).summary.length)) {
+        try {
+          const cards = asked.map(card => (card.id === head ? { ...card, ...right.next } : card));
+          const more = await call(() => ports.ask({ kind, cards }, signal));
+          if (signal.aborted) return "stopped";
+          // Judged against the text it was written for, by the same rules.
+          const again = judge
+            .family(members, new Map(reads).set(head, { ...(reads.get(head) as ProofRead), ...right.next }), state)
+            .verdicts(head, more.edits, [], reply.edits);
+          const second = again.card(head, texts).write;
+          if (second) {
+            const write = {
+              read: right.read,
+              next: second.next,
+              edits: [...right.edits, ...second.edits],
+              changes: [...right.changes, ...second.changes],
+              chartStale: right.chartStale || second.chartStale,
+              answerChanged: right.answerChanged || second.answerChanged
+            };
+            const both = { refused: [], outdated: false, unaligned: false, write };
+            const one = verdicts;
+            verdicts = { ...one, card: (id, now) => (id === head ? both : one.card(id, now)) };
+          }
+        } catch {
+          if (signal.aborted) return "stopped";
+          // The first answer stands.
+        }
+      }
+    }
+    return apply(head, verdicts, seen);
   }
 
   async function apply(head: string, verdicts: ReturnType<JudgeFamily["verdicts"]>, seen: Seen): Promise<Outcome> {
@@ -320,8 +357,6 @@ export async function runTreeProofs(
       // An edit of a card it was only to read, or one that takes back a right number, says nothing about the card.
       const about = refused.filter(reason => reason !== "cited" && reason !== "readonly");
       if (numbers && (about.length || write)) result.notChanged = result.notChanged.filter(item => item.card !== id);
-      // A change that would leave the card it quotes is the answer's fault: the card's own number is the right one.
-      if (about.length) open.add(id);
       refused.forEach(reason => notChanged(id, reason));
       if (unaligned) outcome = "unaligned";
       if (!write) continue;
@@ -331,7 +366,6 @@ export async function runTreeProofs(
       const own = lastWritten.get(id);
       if (!backedUp.has(id) || (own && (own.summary !== read.summary || own.detail !== read.detail))) {
         if (!(await ports.backup(id))) {
-          open.add(id);
           edits.forEach(() => notChanged(id, "backup"));
           outcome = "unaligned";
           continue;
@@ -349,7 +383,6 @@ export async function runTreeProofs(
       );
       if (signal.aborted && wrote !== "written") return "stopped";
       if (wrote !== "written") {
-        open.add(id);
         if (wrote === "locked") named(result.outdated, id);
         edits.forEach(() => notChanged(id, wrote === "failed" ? "failed" : wrote));
         // The family is not aligned to a card it could not write.
@@ -361,7 +394,6 @@ export async function runTreeProofs(
         original.set(id, read);
       }
       wasOnce(id, read);
-      open.delete(id);
       texts.set(id, next);
       lastWritten.set(id, next);
       writes.set(id, (writes.get(id) ?? 0) + 1);
@@ -425,8 +457,6 @@ export async function runTreeProofs(
     if (!headAligned && seen.headBefore) await followHead(item.head, seen.headBefore);
     if (outcome !== "ok" && outcome !== "stopped" && outcome !== "unaligned")
       result.notProofread.push({ card: item.head, reason: outcome });
-    // It has the new number of one card and was not read beside the others: it may not agree with them.
-    if (numbers && (outcome === "failed" || outcome === "too long" || outcome === "busy")) open.add(item.head);
     if (outcome === "stopped") return;
     const cards = item.members.map(member => member.id);
     for (const id of cards) finished.add(id);
@@ -512,11 +542,17 @@ export async function runTreeProofs(
   const { citedIn: citesIn, notesOf: footnotes } = cardCiter(options.cards);
   const citedBy = (text: string, note: NoteText): string[] =>
     citesIn(withCardNotes(text, footnotes(note), name => `[[${name}]]`));
-  /** The card would say a new number in one sentence and the old one in another. */
-  function stillOld(id: string, next: NoteText): boolean {
+  /** The old numbers of other cards that each card had when it was asked. */
+  const quotedOld = new Map<string, Set<number>>();
+  /** Where the card would still show a number that it has changed in another sentence. */
+  function maybeLeft(id: string, next: NoteText): ReturnType<typeof maybeOld> {
     const was: NoteText = original.get(id) ?? (texts.get(id) as NoteText);
-    return halfOld(was, next, (sentence, amounts) =>
-      citedBy(sentence, next).some(other => other !== id && numbersIn(texts.get(other) as NoteText, amounts) > 0)
+    return maybeOld(
+      was,
+      next,
+      (sentence, amounts) =>
+        citedBy(sentence, next).some(other => other !== id && numbersIn(texts.get(other) as NoteText, amounts) > 0),
+      quotedOld.get(id)
     );
   }
   /** The cards the run wrote that took a number from `id`, which has just lost it, and that no other card they rest on shows. */
@@ -542,11 +578,13 @@ export async function runTreeProofs(
     const returned = new Set<string>();
     for (;;) {
       const quoting = new Map(follow.quoting(texts, were).map(item => [item.head, item.sources]));
-      const behind = new Set([...open, ...took, ...quoting.keys()]);
+      const behind = new Set([...took, ...quoting.keys()]);
       const half = [...original.keys()].filter(id => !left.has(id) && behind.has(id));
       if (!half.length) return;
       for (const id of half) {
         const back = await ports.restore?.(id);
+        // What was told of the text that goes: its chart.
+        result.notChanged = result.notChanged.filter(item => item.card !== id || item.reason !== "chart");
         if (!back) result.notChanged = result.notChanged.filter(item => item.card !== id);
         if (!result.notChanged.some(item => item.card === id)) {
           const why = took.has(id) || quoting.get(id)?.some(source => returned.has(source)) ? "back" : "old";
@@ -588,7 +626,8 @@ export async function runTreeProofs(
       if (!behind.length) break;
       const next = readyFirst(behind);
       for (const { head } of next) times.set(head, (times.get(head) ?? 0) + 1);
-      for (const { head, sources } of next) {
+      for (const { head, sources, amounts = [] } of next) {
+        quotedOld.set(head, new Set([...(quotedOld.get(head) ?? []), ...amounts]));
         wanted.add(head);
         for (const source of sources) asked.add(`${head} ${source} ${writes.get(source) ?? 0}`);
       }
@@ -625,6 +664,13 @@ export async function runTreeProofs(
   // A card above may have changed only now, and others quote it: they are asked too, once.
   if (numbers && !signal.aborted && toAsk(numbers).length) await round();
   if (numbers) await putBack(numbers);
+  if (numbers)
+    for (const id of original.keys()) {
+      const { summary, detail } = maybeLeft(id, texts.get(id) as NoteText);
+      if (!summary.length && !detail.length) continue;
+      notChanged(id, "unsure");
+      result.unsure.push({ card: id, sentences: [...new Set([...summary, ...detail].map(item => item.trim()))] });
+    }
   // A preview takes only the changes that are certain: where an old number is left in it, the user is told.
   for (const [id, text] of original) {
     const read = await ports.read(id);

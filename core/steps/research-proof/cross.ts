@@ -149,6 +149,17 @@ export const zhAmounts = (value: string): string[] => value.replace(ZH_WORDS, "�
 const percentsIn = (value: string): number[] =>
   [...value.matchAll(/(\d[\d,]*(?:\.\d+)?)\s?[%％]/g)].map(match => Number(match[1].replace(/,/g, "")));
 
+/** Amounts below ten thousand written with 萬 ("0.28萬"), each with half of its last digit: {@link roundsTo} knows only the larger ones. */
+const smallScaled = (value: string): Map<number, number> =>
+  new Map(
+    [...value.matchAll(/(?:(?<![\d.,])(0\.\d+)\s*[-–—~～至到]\s*)?(?<![\d.,])(\d+\.\d+)\s*[萬万]/g)].flatMap(match =>
+      [match[1], match[2]]
+        .filter(text => text?.startsWith("0."))
+        .map(text => [Math.round(Number(text) * 1e4), 0.5 * 10 ** (4 - (text.length - 2))] as const)
+        .filter(([amount, off]) => off <= amount * 0.05)
+    )
+  );
+
 /** What a whole-tree proofread adds to the rules of one fix; without it every rule is as it was. */
 export interface CrossKnownMore {
   /** Plain amounts that a calculation the program checked proves (see `verifyCalcs`): a number of the new text may be one of them, to the digits it shows. */
@@ -234,10 +245,16 @@ export function applyCrossIssue(
     // Only a whole-tree proofread asks for more: a number is also fine when it is one the evidence or a checked calculation shows, to the digits it has.
     if (!known.verified) return null;
     const support = [...amountsIn(evidence).map(Number), ...known.verified];
+    const scaled = smallScaled(written);
+    const inTenThousands = (amount: number): boolean => {
+      const off = scaled.get(amount);
+      return off !== undefined && support.some(value => Math.abs(value - amount) <= off);
+    };
     if (
       amountsIn(withoutProvedCalcs(written, support)).some(
         amount =>
           !support.some(value => roundsTo(Number(amount), value)) &&
+          !inTenThousands(Number(amount)) &&
           !known.worked?.some(value => roundsToHundred(Number(amount), value))
       )
     )

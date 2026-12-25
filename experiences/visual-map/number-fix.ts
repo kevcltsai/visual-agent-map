@@ -38,7 +38,7 @@ const LEFT_WHY: Partial<Record<string, TranslationKey>> = {
   source: "ui.number_fix_left_source",
   refused: "ui.number_fix_left_refused",
   own: "ui.number_fix_left_own",
-  old: "ui.number_fix_left_none",
+  old: "ui.number_fix_left_missed",
   edited: "ui.number_fix_left_edited",
   back: "ui.number_fix_left_back",
   half: "ui.number_fix_left_half"
@@ -52,7 +52,8 @@ const NOT_READ: Partial<Record<string, TranslationKey>> = {
 /** The text is in line, but a part made from it is not: told although the card counts as changed. */
 const PART_LEFT: Partial<Record<string, TranslationKey>> = {
   preview: "ui.number_fix_left_preview",
-  chart: "ui.number_fix_left_chart"
+  chart: "ui.number_fix_left_chart",
+  unsure: "ui.number_fix_left_unsure"
 };
 
 /** 「AI 改了 6 個數字，6 張卡還寫著舊的」 above the map: one press brings the cards in line, another goes back, and a window with each number. */
@@ -162,10 +163,12 @@ export class NumberFix {
     // A card the user still has to look at is not told as done.
     const left = new Set(done.left.map(item => item.id));
     const cards = new Set(done.changed.map(item => item.card).filter(id => !left.has(id))).size;
+    const look = done.left.filter(item => LOOK.has(item.why)).length;
     const parts = [
       ...(cards ? [t("ui.number_fix_done_0", cards)] : []),
       ...(done.kept.length ? [t("ui.number_fix_done_kept_0", done.kept.length)] : []),
-      ...(done.left.length ? [t("ui.number_fix_done_left_0", done.left.length)] : [])
+      ...(look ? [t("ui.number_fix_done_look_0", look)] : []),
+      ...(left.size > look ? [t("ui.number_fix_done_left_0", left.size - look)] : [])
     ];
     const text = box.createDiv({ cls: "vam-number-fix-text", attr: { title: parts.join(t("ui.proof_join")) } });
     for (const part of parts) text.createSpan({ text: part });
@@ -233,22 +236,26 @@ export class NumberFix {
     const rows = numberChangesOf(this.host.plugin()).rows(map.id, map.nodes, notes);
     const changed = new Set(result.changed.map(item => item.card));
     const failed = new Map<string, TranslationKey>(notRestored.map(id => [id, LEFT_FAILED]));
-    // One that was changed all the same could not go back: that is told instead.
-    for (const { card, reason } of result.notProofread)
-      if (!changed.has(card)) failed.set(card, NOT_READ[reason] ?? LEFT_FAILED);
     const reasons = new Map<string, TranslationKey>();
     const parts = new Map<string, TranslationKey>();
+    for (const { card, reason } of result.notProofread)
+      if (changed.has(card)) parts.set(card, LEFT_UNREAD);
+      else failed.set(card, NOT_READ[reason] ?? LEFT_FAILED);
     const refused = new Set<string>();
     for (const { card, reason } of result.notChanged) {
       const part = PART_LEFT[reason];
-      if (part) parts.set(card, part);
+      // The preview is surely old, the others only may be.
+      if (part) parts.set(card, reason === "preview" ? part : (parts.get(card) ?? part));
       // Only a wrong answer about a card whose own number is right: nothing to do there.
       else if (reason === "cited" || reason === "readonly") refused.add(card);
+      // Its text is new and has no old quote; only a further change did not go in.
+      else if (changed.has(card) && MORE.has(reason)) parts.set(card, parts.get(card) ?? LEFT_MORE);
       // Of several the first: the others mostly follow from it.
       else if (!reasons.has(card)) reasons.set(card, LEFT_WHY[reason] ?? LEFT_FAILED);
     }
     for (const id of result.outdated) reasons.set(id, "ui.number_fix_left_locked");
     const still = rows.flatMap(row => (notRestored.includes(row.id) ? [] : row.quotedIn));
+    const sentences = new Map(result.unsure.map(item => [item.card, item.sentences]));
     return [...new Set([...still, ...failed.keys(), ...reasons.keys(), ...parts.keys()])].map(id => ({
       id,
       why:
@@ -256,8 +263,19 @@ export class NumberFix {
         reasons.get(id) ??
         (refused.has(id) && still.includes(id)
           ? "ui.number_fix_left_refused"
-          : (parts.get(id) ?? "ui.number_fix_left_none"))
+          : (parts.get(id) ?? "ui.number_fix_left_none")),
+      ...(sentences.has(id) ? { sentences: sentences.get(id) } : {})
     }));
   }
 }
+const LEFT_UNREAD: TranslationKey = "ui.number_fix_left_unread";
+const LEFT_MORE: TranslationKey = "ui.number_fix_left_more";
+const MORE: ReadonlySet<string> = new Set(["calc", "source", "refused", "old"]);
+/** The text is new; there may be nothing to do. */
+const LOOK: ReadonlySet<TranslationKey> = new Set([
+  "ui.number_fix_left_unsure",
+  "ui.number_fix_left_chart",
+  LEFT_UNREAD,
+  LEFT_MORE
+]);
 const LEFT_FAILED: TranslationKey = "ui.number_fix_left_failed";

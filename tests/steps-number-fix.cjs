@@ -247,19 +247,25 @@ test('no answer for one card: it says so, and the other one is still done', asyn
 
 test('a card the run wrote and then put back is as it was, also in its undo', async () => {
   const h = await cafe();
-  const was = await h.detail(h.beans);
+  const beansLink = `(see [[${h.beans.path.split('/').pop().replace(/\.md$/, '')}]])`;
+  await h.change(h.even, `An income of 312,000 ${h.link} pays beans of 26,000 ${beansLink}.`);
+  const was = await h.detail(h.even), beans = await h.detail(h.beans);
   await h.change(h.income, NEW);
   const good = follows(h);
-  h.reply = request => request.cards.some(card => card.id === h.costs.id) && request.cards.some(card => card.id === h.beans.id)
-    ? { edits: [edit(h.beans, 'beans are 24,000.', 'beans are 25,000.', ['288,000÷12=25,000'])], missing: [], lookup: [] }
-    : good(request);
+  // Beans change once more after Break-even has quoted them, and it does not follow.
+  h.reply = request => {
+    const [head] = request.cards;
+    if (head.id === h.costs.id) return { edits: head && /24,000/.test(request.cards.find(card => card.id === h.beans.id)?.detail ?? '') ? [edit(h.beans, 'beans are 24,000.', 'beans and rent are 71,000.', ['24,000+47,000=71,000'])] : [], missing: [], lookup: [] };
+    if (head.id === h.even.id) return { edits: head.detail === was ? [edit(h.even, was, was.replace('312,000', '288,000').replace('26,000', '24,000'))] : [], missing: [], lookup: [] };
+    return good(request);
+  };
   await h.press('vam-number-fix-new');
-  assert.equal(await h.detail(h.beans), was);
-  assert.match(await h.detail(h.even), /288,000/);
+  assert.match(await h.detail(h.beans), /71,000/);
+  assert.equal(await h.detail(h.even), was);
   assert.match(words(h.bar()), /✓ Cards changed: 1 to change by hand: 1/);
   await h.view.history.past.at(-1).undo();
-  assert.equal(await h.detail(h.beans), was);
-  assert.match(await h.detail(h.even), /312,000/);
+  assert.equal(await h.detail(h.even), was);
+  assert.equal(await h.detail(h.beans), beans);
 });
 
 test('each reason a card was left has its own words, and a card that was only read is not called left', async () => {
@@ -267,10 +273,14 @@ test('each reason a card was left has its own words, and a card that was only re
   await h.change(h.income, NEW);
   const fix = h.view.researchBar.numberFix;
   const why = (reason, part = 'notChanged') => {
-    const result = { changed: [], notChanged: [], notProofread: [], outdated: [], [part]: [{ card: h.rent.id, reason }] };
+    const result = { changed: [], notChanged: [], notProofread: [], outdated: [], unsure: [], [part]: [{ card: h.rent.id, reason }] };
     return fix.leftOf(result, []).find(item => item.id === h.rent.id)?.why;
   };
-  assert.deepEqual(['edited', 'back', 'half', 'old', 'calc'].map(reason => why(reason)), ['edited', 'back', 'half', 'none', 'refused'].map(name => `ui.number_fix_left_${name}`));
+  assert.deepEqual(['edited', 'back', 'half', 'old', 'calc', 'unsure'].map(reason => why(reason)), ['edited', 'back', 'half', 'missed', 'refused', 'unsure'].map(name => `ui.number_fix_left_${name}`));
   assert.deepEqual(['busy', 'too long', 'failed'].map(reason => why(reason, 'notProofread')), ['busy', 'long', 'no_answer'].map(name => `ui.number_fix_left_${name}`));
   assert.deepEqual([why('cited'), why('readonly')], [undefined, undefined]);
+  const more = { changed: [{ card: h.rent.id, edits: [] }], notChanged: [{ card: h.rent.id, reason: 'calc' }], notProofread: [], outdated: [], unsure: [] };
+  const whyDone = result => fix.leftOf(result, []).find(item => item.id === h.rent.id)?.why;
+  assert.equal(whyDone(more), 'ui.number_fix_left_more', 'the card is right already');
+  assert.equal(whyDone({ ...more, notChanged: [], notProofread: [{ card: h.rent.id, reason: 'failed' }] }), 'ui.number_fix_left_unread');
 });

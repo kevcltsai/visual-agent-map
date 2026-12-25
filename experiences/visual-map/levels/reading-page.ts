@@ -47,6 +47,8 @@ export interface ReadingActions {
   more(into: HTMLElement, id: string): void;
   /** Opens the window that researches a card again. */
   again(id: string): void;
+  /** Opens the report window with this card's failure. Undefined: there is nowhere to send it to. */
+  report(id: string): (() => void) | undefined;
   /** The field that names the card, when it is being named; false when it is not. */
   naming(into: HTMLElement, id: string): boolean;
 }
@@ -90,13 +92,15 @@ export function drawReadingPage(parent: HTMLElement, page: ReadingPage, actions:
 export function drawFailure(
   root: HTMLElement,
   { id, failed, status }: LevelCard,
-  actions: Pick<ReadingActions, "again">
+  actions: Pick<ReadingActions, "again" | "report">
 ): void {
   const row = root.createDiv("vam-read-failed");
   row.createSpan({ text: failed });
-  if (status !== "error") return;
-  const again = row.createEl("button", { text: t("ui.run_left_again"), attr: { type: "button" } });
-  again.addEventListener("click", () => actions.again(id));
+  const button = (text: string, press: () => void): void =>
+    row.createEl("button", { text, attr: { type: "button" } }).addEventListener("click", press);
+  if (status === "error") button(t("ui.run_left_again"), () => actions.again(id));
+  const report = actions.report(id);
+  if (report) button(t("ui.feedback_report_this"), report);
 }
 
 function drawPath(root: HTMLElement, path: readonly LevelCard[], actions: ReadingActions): void {

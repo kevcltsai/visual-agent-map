@@ -2424,7 +2424,7 @@ export class VisualAgentMapView extends ItemView {
       organize: () => this.mapQueue.enqueue(() => this.looseNotes.openOrganizer()),
       repair: () => this.mapQueue.enqueue(() => this.mapFiles.repairMissingTopic()),
       shortcuts: () => this.openKeyboardShortcuts(),
-      ...(this.plugin.feedback?.available ? { feedback: () => this.plugin.feedback.report() } : {})
+      ...(!this.map && this.plugin.feedback?.available ? { feedback: () => this.plugin.feedback.report() } : {})
     });
     this.uiParts.showMenuUnder(menu, event);
   }

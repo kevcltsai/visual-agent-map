@@ -484,6 +484,7 @@ export class ResearchPaint {
             void this.plugin.app.workspace.openLinkText(path, "", "tab").catch((error: unknown) => errorNotice(error)),
           sawUnsure: id => store.sawUnsure(mapId, id),
           again: id => owner.researchStatus.researchAgain(id),
+          ...(this.plugin.feedback?.available ? { report: why => this.plugin.feedback.report(why) } : {}),
           lookUp: ids => {
             if (!owner.researchBar.chooseAgain(ids)) owner.researchStatus.researchAgain(...ids);
           },

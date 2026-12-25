@@ -79,7 +79,7 @@ The map AI chat also sends an annotated image you select (the picture itself). R
 
 ### Feedback
 
-VAM contacts us only when you press **Send**, in the survey or in **Report a problem or an idea** (⋯ menu, and next to failed AI chat replies and cards). It then connects to Google Apps Script (script.google.com), a service that mails what you sent to visualagentmap@gmail.com and opens the GitHub issue of a problem report. We use it so that you do not need a mail program or an account.
+VAM contacts us only when you press **Send**, in the survey or in **Report a problem** (bottom left of a map, and next to failed AI chat replies and cards). It then connects to Google Apps Script (script.google.com), a service that mails what you sent to visualagentmap@gmail.com and opens the GitHub issue of a problem report. We use it so that you do not need a mail program or an account.
 
 - **The survey** sends your answers, the VAM version and your interface language. VAM may ask you twice at most on one computer, however many vaults you use, never while AI runs, once you have built several mind maps and used VAM for a while; "No thanks" ends it for good. What it uses to decide (card counts, edit dates, the days you opened VAM) is kept in VAM's plugin folder and not sent to us, and so are the answers of a survey you close half-way. So that your other vaults do not ask again, Obsidian's local storage on this computer keeps how often and when VAM asked, and whether you are done; no answers and no vault name.
 - **A problem report** has a public part and a private one. What you wrote is published as an issue on [VAM's GitHub page](https://github.com/kevcltsai/visual-agent-map/issues), with the VAM version and the kind of error; email addresses, links, file names and paths that VAM recognizes in it are taken out first, but it cannot recognize every name. Only we get your email address, if you leave one, and a ZIP file: the latest failures in VAM's own wording with every inserted value removed, the names of the VAM buttons you pressed lately, the latest AI calls (time, action, model, duration, tokens), your VAM settings that are switches or choices, the number of cards in the open maps, and the versions of VAM and Obsidian. For this, VAM keeps its latest failures and button names in `diagnostics.json` in its plugin folder; an error message there can hold a file name, which is taken out before anything is sent.
@@ -219,7 +219,7 @@ AI 對話也會送出你選取的標註圖（圖片本身）。研究、展開�
 
 ### 意見與問題回報
 
-只有你按下 **送出**，VAM 才會聯絡我們。地方有兩個：問卷，以及 **回報問題或想法**（在「⋯」選單，AI 對話和卡片失敗時旁邊也有）。送出時，VAM 會連到 Google Apps Script（script.google.com），由它把內容寄到 visualagentmap@gmail.com，問題回報也由它開成 GitHub issue。這樣你不用開郵件程式，也不用註冊帳號。
+只有你按下 **送出**，VAM 才會聯絡我們。地方有兩個：問卷，以及 **回報問題或想法**（在心智圖左下角，AI 對話和卡片失敗時旁邊也有）。送出時，VAM 會連到 Google Apps Script（script.google.com），由它把內容寄到 visualagentmap@gmail.com，問題回報也由它開成 GitHub issue。這樣你不用開郵件程式，也不用註冊帳號。
 
 - **問卷** 送出你的回答、VAM 版本和介面語言。你建了幾張心智圖、用了一陣子之後，VAM 才可能問你，同一台電腦不管用幾個筆記庫，最多兩次、AI 執行時不會跳出，按「不用了」就不再出現。判斷用的資料（卡片數、編輯日期、開啟 VAM 的日子）只存在 VAM 的外掛資料夾，不會送給我們，填到一半關掉的回答也是。為了不讓其他筆記庫再問一次，Obsidian 在這台電腦的本機儲存空間會記下問過幾次、哪一天問的、是否已結束，不含回答和筆記庫名稱。
 - **問題回報** 分成公開和不公開兩部分。你寫的內容會在 [VAM 的 GitHub 頁面](https://github.com/kevcltsai/visual-agent-map/issues) 公開成一則 issue，附上 VAM 版本和錯誤類型；裡面認得出來的 email、網址、檔名和路徑會先拿掉，但不是每個名稱都認得出來。只有我們看得到的，是你留的信箱和一個 ZIP 檔：最近的錯誤（VAM 自己的句子，插入的值全部拿掉）、最近按過的 VAM 按鈕名稱、最近的 AI 呼叫（時間、動作、模型、花多久、token）、開關和選項類的 VAM 設定、開著的心智圖有幾張卡片，以及 VAM 和 Obsidian 的版本。為了這個用途，VAM 會把最近的錯誤和按鈕名稱存在外掛資料夾的 `diagnostics.json`；裡面的錯誤訊息可能含檔名，送出前會拿掉。

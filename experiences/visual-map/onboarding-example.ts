@@ -1,14 +1,18 @@
 // The finished example the opening screen offers (no Obsidian import: tests and, later, onboarding/coverage.json can read it).
-// A recorded AI run (scripts/onboarding-recording.mjs), its texts as the AI wrote them, but for one title: 怎麼切才不會流淚
-// promised more than its card says and is now 怎麼切比較不會流淚. Any other change: record again.
+// A recorded AI run (scripts/onboarding-recording.mjs), its texts as the AI wrote them, but for two cards. 怎麼切才不會流淚
+// promised more than its card said and is now 怎麼切比較不會流淚; its summary and note, and the summary of 切法與降溫, were rewritten
+// after a check of every sentence against its source (a full research had got three wrong). The line on screen says so. Any other
+// change: record again.
 // Made-up data cannot ship: scripts/check-artifacts.mjs refuses a release build that holds an example with `testData` true.
 import onionTears from "./onboarding-example.zh-TW.json";
-/** One card of the example tree: what the card on the map shows, nothing else. */
+/** One card of the example tree: what the card on the map shows, and the finished note of a researched card. */
 export interface ExampleCard {
   id: string;
   parentId: string | null;
   title: string;
   summary: string;
+  /** Markdown of the finished note (the Detail part), after it was checked against its sources; without it the card has nothing to open. */
+  fullNote?: string;
 }
 export interface OnboardingExample {
   id: string;

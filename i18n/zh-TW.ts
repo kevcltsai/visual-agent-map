@@ -4101,6 +4101,8 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.guide_example_map_label": "範例心智圖：方向鍵移動，+ 和 - 縮放，0 看全圖",
   "ui.guide_example_fit": "看全圖",
   "ui.guide_example_dismiss": "關閉這行，不再出現",
+  "ui.guide_example_note": "看筆記",
+  "ui.guide_example_back": "回到圖",
   "ui.trust_title": "可信度",
   "ui.trust_low": "低",
   "ui.trust_low_text":

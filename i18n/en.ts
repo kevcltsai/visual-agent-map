@@ -206,6 +206,8 @@ export const en = {
   "ui.claude_cli_was_not_found_follow_the_installation_guide_to_install_it":
     "Claude Code CLI was not found. Install it and check the configured path.",
   "ui.claude_usage_notice": "Before sending to Claude",
+  "ui.claude_usage_notice_api_key":
+    "Your message and the related parts of this map (with the notes and pictures you attached) go to Claude and are billed to your API key.",
   "ui.vam_runs_ai_tasks_through_your_claude_code_account_and_uses":
     "Your message and the related parts of this map (with the notes and pictures you attached) go to Claude and use your Claude allowance.",
   "ui.claude_model_is_not_supported_0": "This Claude model is not supported by VAM: {0}",
@@ -214,6 +216,15 @@ export const en = {
   "ui.claude_did_not_return_structured_output": "Claude Code did not return a structured result.",
   "ui.could_not_start_claude_code_0_1": "Could not start Claude Code at {0}: {1}",
   "ui.claude_exited_with_code_0": "Claude Code exited with code {0}.",
+  "ui.claude_payer_name": "Paid by",
+  "ui.claude_payer_desc":
+    "An API key is billed separately to your Anthropic account and does not use your plan's allowance. If you switch while a book is being written, the change starts with the next call.",
+  "ui.claude_payer_account": "Account Claude Code is signed in to",
+  "ui.claude_payer_api_key": "API key",
+  "ui.claude_key_ok": "This key works.",
+  "ui.claude_key_invalid": "This key does not work. Check it in the Claude Console, or choose another one.",
+  "ui.claude_key_unchecked": 'Could not reach Anthropic, so the key is not checked yet. Press "Check again".',
+  "ui.claude_key_missing": "No key is chosen on this computer. Choose one to use Claude.",
   "ui.to_research": "To research",
   "ui.ai_running": "AI running",
   "ui.research_queued": "Research scheduled",
@@ -1129,6 +1140,7 @@ export const en = {
   "ui.usage_footer_scope": "Counts only AI requests sent by VAM.",
   "ui.usage_footer_estimates":
     "Values marked ~ are estimates or incomplete subtotals; missing token counts are not included.",
+  "ui.usage_api_key_0": "Of it, API key: {0}",
   "ui.the_map_or_parent_topic_changed_while_ai_was_running_no_subt":
     "The map or parent card changed while AI was running. No subcards were created.",
   "ui.this_mind_map_has_no_topics_click_topic_to_create_the_first": "This mind map has no cards yet.",
@@ -2737,6 +2749,8 @@ export const en = {
   "error.plain_reason_section_ambiguous": "a chosen section matches more than one place in its note",
   "error.plain_reason_busy": "the card or one of its sources changed or was busy while it started",
   "error.plain_reason_too_large": "the sources are too large to send",
+  "error.plain_reason_api_key": "the API key cannot be used",
+  "error.plain_reason_api_credit": "the API credit is used up",
   "error.plain_map_unchanged": "Your map was not changed.",
   "error.plain_next_retry": "You can try again; that uses AI again.",
   "error.plain_next_shrink": "Remove or shorten some sources, then run it again; nothing was sent to the AI.",
@@ -2744,6 +2758,7 @@ export const en = {
     "Choose a more specific section in the sources, then run it again; nothing was sent to the AI.",
   "error.plain_next_signin": "Sign in again in Settings, then try again; that uses AI.",
   "error.plain_next_quota": "Wait for the limit to reset or switch provider; a new try uses AI.",
+  "error.plain_next_api_key": "You can also switch to an API key in Settings → AI connection.",
   "error.plain_card_context": "This card's AI step did not finish",
   "error.plain_chat_context": "The AI chat did not finish",
   "error.plain_outline_context": "The outline draft did not finish",
@@ -2752,6 +2767,13 @@ export const en = {
   "error.notice_failed": "This action did not finish. Please try again.",
   "error.notice_failed_reason_0": "That did not finish: {0}.",
   "error.notice_next": "Please try again.",
+  "error.claude_key_missing":
+    "No API key is chosen on this computer. Go to Settings → AI connection and choose one, or go back to the account Claude Code is signed in to.",
+  "error.claude_key_invalid": "The API key does not work. Go to Settings → AI connection and choose another one.",
+  "error.claude_credit_out":
+    "Your API credit is used up. Add credit in the Claude Console, or go back to the account Claude Code is signed in to.",
+  "error.claude_too_old_for_key":
+    "This version of Claude Code cannot use the API key safely. Update Claude Code, then try again.",
   "ui.technical_details": "Technical details",
   "ui.copy_technical_details": "Copy technical details",
   // Share viewer (shipped inside the exported HTML file)

@@ -1,4 +1,4 @@
-import { isImage2dAnchor, isAnnotatedImage } from "./canvas-items";
+import { isImage2dAnchor, isAnnotatedImage, type CanvasItem } from "./canvas-items";
 import { CardTaskContext } from "./card-task-context";
 import { boxOf, MapCanvas, type AnchorLine } from "./map-canvas";
 import { MapLayout } from "./map-layout";
@@ -8,16 +8,7 @@ import { ImageAnchors } from "./image-anchors";
 import { KnowledgeRefLayer } from "./knowledge-ref-layer";
 import { TopicSelection } from "./topic-selection";
 import { anchorLineKey, RELATION_NAME_KEY, relationIdentity, RelationEditor } from "./relation-editor";
-import {
-  relationAxisFor,
-  pointToBoxLabelPoint,
-  pointToBoxPathData,
-  pointToBoxStraightLabelPoint,
-  pointToBoxStraightPathData,
-  relationLabelPoint,
-  relationPathData,
-  type RelationBox
-} from "./relation-geometry";
+import { type RelationBox } from "./relation-geometry";
 import { TOPIC_KIND_SHAPES, renderShapeBackground } from "./topic-kind-shape";
 import { t } from "../../i18n";
 import { shownEnds } from "../../core/relation-direction";
@@ -30,13 +21,45 @@ import {
   type TopicRelationKind
 } from "../../map-model";
 import { layoutOf } from "../../map-layout";
-import { ringMembers, ringSide } from "./image-ring";
+import { ringMembers, type Rect } from "./image-ring";
+import { anchorLineAt, anchorLines, relationLines, type LinkLook, type PictureLink } from "./link-lines";
 import { edgeBoxReader } from "./tree-edge-rules";
 import { type Note } from "../../repository";
 import { type TopicKind } from "../../note-values";
 
 /** A note shown under an expanded label is cut to this many characters. */
 const RELATION_LABEL_NOTE_MAX = 60;
+
+/** The links of the pictures from a point with a 2D position to an id (from the data: a missing picture file does not matter). */
+function pictureLinks(items: readonly CanvasItem[]): (Rect & {
+  id: string;
+  links: (PictureLink & { anchorId: string; anchorNote: string; relation: TopicRelation })[];
+})[] {
+  return items.filter(isAnnotatedImage).map(({ id, x, y, w, h, anchors, relations }) => ({
+    id,
+    x,
+    y,
+    w,
+    h,
+    links: (relations ?? []).flatMap(relation => {
+      const anchor = anchors.find(a => a.id === relation.from || a.id === relation.to);
+      if (!anchor || !isImage2dAnchor(anchor)) return [];
+      return [
+        {
+          anchorId: anchor.id,
+          anchorNote: anchor.note ?? "",
+          topicId: anchor.id === relation.from ? relation.to : relation.from,
+          x: anchor.at.x,
+          y: anchor.at.y,
+          fromAnchor: shownEnds(relation.kind, relation.from, relation.to).from === anchor.id,
+          kind: relation.kind,
+          ring: relation.ring === true,
+          relation
+        }
+      ];
+    })
+  }));
+}
 
 /** What the relation and anchor lines need from the map view. */
 export interface RelationLinesHost {
@@ -215,62 +238,51 @@ export class RelationLines {
     this.relationExpanded.clear();
     if (!this.mapCanvas.edgesEl || !this.map || !this.cardContext.relationsEnabled()) return;
     this.anchorLinks.clear();
-    const links: {
-      from: HTMLElement;
-      to: HTMLElement;
-      key: string;
-      kind: TopicRelation["kind"];
-      relation: TopicRelation;
-      anchor?: AnchorLine;
-    }[] = [];
-    for (const relation of this.map.topicRelations ?? []) {
-      const from = this.mapCanvas.cardEls.get(relation.from) ?? this.knowledgeRefLayer.refEls.get(relation.from),
-        to = this.mapCanvas.cardEls.get(relation.to) ?? this.knowledgeRefLayer.refEls.get(relation.to);
-      if (!from || !to) continue;
-      links.push({
-        ...shownEnds(relation.kind, from, to),
-        key: relationIdentity(relation),
-        kind: relation.kind,
-        relation
-      });
-    }
-    // Anchor lines come after the topic lines, so a map without them draws exactly what it did.
-    for (const [key, anchor, relation] of this.anchorLinesToDraw()) {
-      const card = this.mapCanvas.cardEls.get(anchor.topicId);
-      if (!card) continue;
-      this.anchorLinks.set(key, anchor);
-      links.push({ from: card, to: card, key, kind: relation.kind, relation, anchor });
-    }
-    if (!links.length) return;
+    const endBox = (id: string): RelationBox | undefined => {
+      const el = this.mapCanvas.cardEls.get(id) ?? this.knowledgeRefLayer.refEls.get(id);
+      return el && boxFor(el);
+    };
+    const cardBox = (id: string): RelationBox | undefined => {
+      const el = this.mapCanvas.cardEls.get(id);
+      return el && boxFor(el);
+    };
     // Measure every endpoint once, before adding SVG elements; paths and labels share the same geometry.
-    const axis = relationAxisFor(layoutOf(this.map).direction);
-    const measured = links.map(link => {
-      const to = boxFor(link.to);
-      if (link.anchor)
-        return {
-          ...link,
-          d: this.anchorPathData(link.anchor, to),
-          at: this.anchorLabelPoint(link.anchor, to)
-        };
-      const from = boxFor(link.from);
-      return { ...link, d: relationPathData(from, to, axis), at: relationLabelPoint(from, to, axis) };
-    });
+    const drawn: (LinkLook & {
+      relation: TopicRelation;
+      kind: TopicRelationKind;
+      key: string;
+      d: string;
+      at: { x: number; y: number };
+      quiet?: boolean;
+      anchor?: AnchorLine;
+    })[] = relationLines(this.map.topicRelations ?? [], layoutOf(this.map).direction, endBox).map(line => ({
+      ...line,
+      key: relationIdentity(line.relation)
+    }));
+    // Anchor lines come after the topic lines, so a map without them draws exactly what it did.
+    const canvasItems = this.map.canvasItems ?? [];
+    const ringed = new Set(ringMembers(canvasItems, this.map.nodes).map(m => m.imageId));
+    for (const line of anchorLines(pictureLinks(canvasItems), ringed, cardBox)) {
+      const { imageId, point, fromAnchor, image, link } = line;
+      const { anchorId, topicId, anchorNote, relation } = link;
+      const key = anchorLineKey(imageId, anchorId, topicId);
+      const anchor = { imageId, anchorId, topicId, point, fromAnchor, anchorNote, ...(image ? { image } : {}) };
+      this.anchorLinks.set(key, anchor);
+      drawn.push({ ...line, relation, key, anchor });
+    }
+    if (!drawn.length) return;
     const hotShown = this.shownChanges();
     const defs = createSvg("defs");
     defs.appendChild(this.relationMarker(this.relationMarkerId, false));
     defs.appendChild(this.relationMarker(this.relationBarMarkerId, true));
     this.mapCanvas.edgesEl.appendChild(defs);
-    for (const link of measured) {
-      const d = link.d,
-        marker =
-          link.kind === "related"
-            ? null
-            : `url(#${link.kind === "contradicts" ? this.relationBarMarkerId : this.relationMarkerId})`;
+    for (const link of drawn) {
+      const { d, head } = link;
+      const marker = head && `url(#${head === "barred" ? this.relationBarMarkerId : this.relationMarkerId})`;
       const path = createSvg("path");
       path.setAttribute("d", d);
       if (marker) path.setAttribute("marker-end", marker);
-      path.addClass("vam-relation");
-      path.addClass(`vam-relation-${link.kind}`);
+      for (const name of link.classes) path.addClass(name);
       // The basis end of the line is flagged and the card built on it is affected.
       const basisEnd =
         link.kind === "derives_from" ? link.relation.to : link.kind === "supports" ? link.relation.from : "";
@@ -286,7 +298,7 @@ export class RelationLines {
       this.mapCanvas.edgesEl.appendChild(path);
       this.relationEls.set(link.key, path);
       this.relationData.set(link.key, link.relation);
-      if (link.kind === "derives_from") {
+      if (link.double) {
         // The inner line in the canvas colour leaves the outer one as two rails; its own arrowhead keeps the tip whole.
         const gap = createSvg("path");
         gap.setAttribute("d", d);
@@ -332,12 +344,11 @@ export class RelationLines {
       this.mapCanvas.edgesEl.appendChild(hit);
       this.relationHitEls.set(key, hit);
     }
-    for (const link of measured) {
+    for (const link of drawn) {
       const label = createSvg("text");
       label.addClass("vam-relation-label");
       if (link.anchor) label.setAttribute("data-anchor-relation", "");
-      if (link.anchor && (link.relation as { ring?: boolean }).ring === true && link.kind === "related")
-        label.addClass("is-ring-quiet");
+      if (link.quiet) label.addClass("is-ring-quiet");
       this.mapCanvas.edgesEl.appendChild(label);
       this.relationLabelEls.set(link.key, label);
       this.placeRelationLabel(link.key, link.at);
@@ -349,70 +360,11 @@ export class RelationLines {
   }
   /** Moves one anchor line (all its parts and its label) to meet a topic card that stands at `box`. */
   placeAnchorLine(key: string, line: AnchorLine, box: RelationBox): void {
-    const d = this.anchorPathData(line, box);
+    const { d, at } = anchorLineAt(line, box);
     this.relationEls.get(key)?.setAttribute("d", d);
     this.relationHitEls.get(key)?.setAttribute("d", d);
     this.relationGapEls.get(key)?.setAttribute("d", d);
-    this.placeRelationLabel(key, this.anchorLabelPoint(line, box));
-  }
-  /**
-   * The side of its picture a ring card stands on, or null when the line is not a ring line or the card has been dragged
-   * into the picture (the end rule does not hold there; the caller falls back to the curve). Reads only the line it is given:
-   * a drag preview passes a moved copy.
-   */
-  anchorLineSide(line: AnchorLine, box: RelationBox): ReturnType<typeof ringSide> | null {
-    const image = line.image;
-    if (!image) return null;
-    const cx = box.x + box.width / 2,
-      cy = box.y + box.height / 2;
-    if (cx > image.x && cx < image.x + image.w && cy > image.y && cy < image.y + image.h) return null;
-    return ringSide(image, { x: box.x, y: box.y, w: box.width, h: box.height });
-  }
-  private anchorPathData(line: AnchorLine, box: RelationBox): string {
-    const side = this.anchorLineSide(line, box);
-    return side
-      ? pointToBoxStraightPathData(line.point, box, side, line.fromAnchor)
-      : pointToBoxPathData(line.point, box, line.fromAnchor);
-  }
-  private anchorLabelPoint(line: AnchorLine, box: RelationBox): { x: number; y: number } {
-    const side = this.anchorLineSide(line, box);
-    return side
-      ? pointToBoxStraightLabelPoint(line.point, box, side, line.fromAnchor)
-      : pointToBoxLabelPoint(line.point, box, line.fromAnchor);
-  }
-  /**
-   * Every anchor relation that can be drawn: its anchor has a 2D position (map units from the image's data, so a missing
-   * picture file does not matter), and the other end is an id. The caller skips a topic that is not on screen.
-   */
-  private anchorLinesToDraw(): [string, AnchorLine, TopicRelation][] {
-    const out: [string, AnchorLine, TopicRelation][] = [];
-    // On a picture with a ring every line is straight (the ring's placement allows for them); other pictures keep curves.
-    const ringed = new Set(ringMembers(this.map?.canvasItems ?? [], this.map?.nodes ?? []).map(m => m.imageId));
-    for (const item of this.map?.canvasItems ?? []) {
-      if (!isAnnotatedImage(item)) continue;
-      for (const relation of item.relations ?? []) {
-        const anchor = item.anchors.find(a => a.id === relation.from || a.id === relation.to);
-        if (!anchor || !isImage2dAnchor(anchor)) continue;
-        const point = { x: item.x + anchor.at.x * item.w, y: item.y + anchor.at.y * item.h };
-        if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) continue;
-        const topicId = anchor.id === relation.from ? relation.to : relation.from,
-          fromAnchor = shownEnds(relation.kind, relation.from, relation.to).from === anchor.id;
-        out.push([
-          anchorLineKey(item.id, anchor.id, topicId),
-          {
-            imageId: item.id,
-            anchorId: anchor.id,
-            topicId,
-            point,
-            fromAnchor,
-            anchorNote: anchor.note ?? "",
-            ...(ringed.has(item.id) ? { image: { x: item.x, y: item.y, w: item.w, h: item.h } } : {})
-          },
-          relation
-        ]);
-      }
-    }
-    return out;
+    this.placeRelationLabel(key, at);
   }
   /** The arrowhead of an analysis line, drawn at the line's start (the parent's end) and turned to point at the parent. */
   analysisArrowMarker(): SVGMarkerElement {

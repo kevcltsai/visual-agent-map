@@ -48,7 +48,7 @@ async function harness(spec) {
   const hydrate = async () => { view.notes = new Map(await Promise.all(mapDoc.nodes.map(async n => [n.id, await repo.readNote(n.path, mapDoc)]))); };
   Object.assign(view, { path: MAP, map: mapDoc, contentEl: element('div'), render() {}, ancestorContext: async () => '', focusNode() {}, openDetails() {} }); Object.assign(view.mapWrite ??= {}, { hydrate });
   Object.assign(view.mapCanvas ??= {}, { stageEl: element('div') });
-  view.noteRecord.queueCharts = () => {};
+  view.plugin.topicRuns.charts.ask = () => {};
   view.mapCanvas.viewportEl = element('div');
   view.mapCanvas.viewportEl.getBoundingClientRect = () => ({ left: 10, top: 5, right: 810, bottom: 605, width: 800, height: 600 });
   view.mapCanvas.viewportEl.clientWidth = 800; view.mapCanvas.viewportEl.clientHeight = 600;

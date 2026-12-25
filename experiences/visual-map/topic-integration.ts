@@ -16,7 +16,8 @@ import { synthesisGoalTask } from "./steps/fragments";
 import { type Note } from "../../repository";
 import { plannedUpdateMode, summaryOwner } from "../../core/detail-ai-hash";
 import type { UpdateMode } from "../../ai/note-style-recipe";
-import { type WritebackHooks, type QueuedCharts } from "./topic-run";
+import { type WritebackHooks } from "./topic-run";
+import type { ChartSteps, ChartTarget } from "./research-charts";
 import { buildSubtreeOutline, subtreeOutlineText } from "./subtree-plan";
 import {
   groupByRoot,
@@ -34,7 +35,7 @@ import { rereadNote } from "./reread-note";
 import { describeCard, type CardTaskContext } from "./card-task-context";
 import { justDoneOf } from "./just-done";
 import type { TreeAlignment } from "./tree-alignment";
-import type { ChatRollup } from "./chat-rollup";
+import type { ChatTurns } from "./chat-turns";
 
 /**
  * Writes an AI synthesis result into the parent topic. `save` re-checks the map, sources and parent note and throws
@@ -103,13 +104,14 @@ export interface TopicIntegrationHost {
   closed(): boolean;
   cards(): CardTaskContext;
   alignment(): TreeAlignment;
-  chatRollup(): ChatRollup;
+  chatTurns(): Pick<ChatTurns, "finalQuestions">;
   render(): void;
   hydrate(): Promise<unknown>;
   treeRunActive(): boolean;
   markMade(id: string, previous: Action | undefined): void;
   recordNoteWrite(path: string, before: Note, after: Note, label: string, followsAligned?: boolean): void;
-  queueCharts(job: QueuedCharts): void;
+  /** Where the charts of a note of this map go. */
+  charts(steps?: ChartSteps): ChartTarget;
   writebackHooks(): WritebackHooks;
   planBlocks(): PlanBlocks;
   startSynthesis(
@@ -133,7 +135,7 @@ export class TopicIntegration {
   /** What a planned parent's integration is fenced to while it runs (kept per card like the brief, dropped when it ends). */
   private readonly integrationScopes = new Map<string, IntegrationScope>();
   /** How a running integration's charts are started when the run it belongs to decides that (kept per card like the brief). */
-  private readonly chartQueues = new Map<string, (job: QueuedCharts) => void>();
+  private readonly chartSteps = new Map<string, ChartSteps>();
   constructor(private readonly host: TopicIntegrationHost) {}
   private get plugin(): VisualAgentMapPlugin {
     return this.host.plugin();
@@ -159,7 +161,7 @@ export class TopicIntegration {
   }
   /** The fence of one planned parent: the map the batch started on, which children give their full text, which were not updated this run. */
   integrationScopeOf(
-    session: ResearchPlanSession,
+    session: Pick<ResearchPlanSession, "outcomeOf">,
     node: MapNode,
     map: { path: string; id: string },
     onSummaryOnly: (count: number) => void
@@ -290,7 +292,7 @@ export class TopicIntegration {
     }
     const own = {
       // Stopping the run ends its charts too.
-      queueCharts: (job: QueuedCharts) => this.host.queueCharts({ ...job, owner: signal }),
+      charts: { owner: signal },
       ...(planRun?.rewrite ? { rewrite: true } : {}),
       ...(planRun ? { inFullResearch: true } : {}),
       ...(runOnce ? { runOnce } : {})
@@ -342,8 +344,8 @@ export class TopicIntegration {
       outputLanguage?: ContentLanguage;
       /** A planned parent: the map must still be the batch's, and some direct child must have content, else nothing is asked or written. */
       scope?: IntegrationScope;
-      /** Starts the charts of the written note; absent: at once, on their own. */
-      queueCharts?: (job: QueuedCharts) => void;
+      /** What the charts of the written note wait for and what stops them; absent: at once, on their own. */
+      charts?: ChartSteps;
     } = {}
   ): Promise<{ outcome: ResearchAllParentOutcome; message?: string }> {
     let written = false;
@@ -370,7 +372,7 @@ export class TopicIntegration {
     }
     if (extra.planBrief) this.planBriefs.set(node.path, extra.planBrief);
     if (extra.planUserText) this.planUserTexts.set(node.path, extra.planUserText);
-    if (extra.queueCharts) this.chartQueues.set(node.path, extra.queueCharts);
+    if (extra.charts) this.chartSteps.set(node.path, extra.charts);
     try {
       await this.host.startSynthesis(
         node,
@@ -413,7 +415,7 @@ export class TopicIntegration {
       this.planBriefs.delete(node.path);
       this.planUserTexts.delete(node.path);
       this.integrationScopes.delete(node.path);
-      this.chartQueues.delete(node.path);
+      this.chartSteps.delete(node.path);
     }
     return written
       ? { outcome: "written" }
@@ -429,7 +431,7 @@ export class TopicIntegration {
     failed?: (message: string) => void,
     accepted?: () => void
   ): Promise<void> {
-    if (!this.map || this.plugin.topicRuns.isBusy(node.path)) {
+    if (!this.map || this.plugin.topicRuns.noteRuns.holds(node.path, "running")) {
       failed?.(t("ui.ai_running_ai"));
       return;
     }
@@ -461,7 +463,7 @@ export class TopicIntegration {
         direction !== t("ui.identify_shared_conclusions_key_differences_tradeoffs_and_ne") &&
         !isCardTaskSentence("synthesize", direction));
     const staged = scope?.staged;
-    const queueCharts = this.chartQueues.get(node.path) ?? ((job: QueuedCharts) => this.host.queueCharts(job));
+    const charts = this.host.charts(this.chartSteps.get(node.path));
     // The fast flow writes the batch cards below at the same time: only the other cards are read, waited for and compared.
     const read = staged ? children.filter(child => !staged.below.has(child.id)) : children;
     // `count`: the first read tells how many older notes went in as summaries only (the check read after it does not count again).
@@ -469,7 +471,7 @@ export class TopicIntegration {
       this.host.cards().topicReferenceGroup(read, options?.synthesisContent === "summary" ? "summary" : "strong", {
         language: options?.outputLanguage,
         // On a map with a final question the integration must see which cards were never researched.
-        markUnresearched: this.host.chatRollup().finalQuestions().length > 0,
+        markUnresearched: this.host.chatTurns().finalQuestions().length > 0,
         ...(scope
           ? {
               fullPaths: scope.fullPaths,
@@ -638,7 +640,7 @@ export class TopicIntegration {
         if (this.map?.id === mapId) this.notes.set(node.id, after);
         this.host.render();
       },
-      ...(options?.skipCharts ? {} : { queueCharts }),
+      ...(options?.skipCharts ? {} : { charts }),
       failed,
       notify: message => new Notice(message),
       onSettled: async () => {

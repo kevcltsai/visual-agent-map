@@ -94,7 +94,7 @@ function applyStagedDelta(target: MapDocument, base: MapDocument, final: MapDocu
 
 /** What the writes of a chat reply need from the map view. */
 export interface ChatReplyBatchHost {
-  plugin(): VisualAgentMapPlugin;
+  plugin(): Pick<VisualAgentMapPlugin, "repo" | "mutate">;
   session(): MapSession;
   chatBatch(): ChatWriteBatch;
   closed(): boolean;
@@ -123,7 +123,7 @@ export class ChatReplyBatch {
   private get session(): MapSession {
     return this.host.session();
   }
-  private get plugin(): VisualAgentMapPlugin {
+  private get plugin(): ReturnType<ChatReplyBatchHost["plugin"]> {
     return this.host.plugin();
   }
   private get chatBatch(): ChatWriteBatch {

@@ -1,5 +1,5 @@
 const assert = require('node:assert/strict');
-const { attachTopicRuns } = require('../support.cjs');
+const { attachTopicRuns, runCard } = require('../support.cjs');
 const { test, integrationTest, load, core, map, withExpansionCoordinator, obsidian, DEFAULT_SETTINGS, fixture, topicNote, deferred, until } = require('../support.cjs');
 integrationTest('Thinking Origin survives managed updates and hostile Markdown headings', async () => {
   const { repo } = fixture('en');
@@ -24,7 +24,7 @@ integrationTest('Root research uses Thinking Origin and preserves it across writ
   const {VisualAgentMapView}=load('main.ts',{obsidian});let view;const modes=[],languages=[];
   const plugin=withExpansionCoordinator({repo,settings:{...DEFAULT_SETTINGS,language:'en'},running:new Set(), abortChartJobs: () => {}, addChartsAfterWrite: () => {},activeTasks:new Map(),mutate:work=>work(),views:()=>[view],askModel:async context=>{modes.push(context.mode);languages.push(context.outputLanguage);assert.match(context.sourceContext,/Important conditions/);assert.equal(context.rules,'');return {summary:'New understanding',detail:'Research findings',suggestions:[]};},rebuildDerivedData:async()=>{}});
   view=new VisualAgentMapView({app}, attachTopicRuns(plugin));view.path=mapPath;view.map=doc;view.render=()=>{};view.mapWrite.hydrate=async()=>{};view.contentEl={querySelector:()=>null};
-  await view.researchRun.runAgent(n,{ request: {outputLanguage:'zh-TW'} });await until(()=>!plugin.running.size);assert.match((await repo.readNote(n.path)).thinkingOrigin,/Important conditions/);
+  await runCard(view, n,{ request: {outputLanguage:'zh-TW'} });await until(()=>!plugin.running.size);assert.match((await repo.readNote(n.path)).thinkingOrigin,/Important conditions/);
   assert.deepEqual(modes,['task']);assert.equal(languages[0],'zh-TW');
 });
 integrationTest('Editing Thinking Origin during root research fences stale results', async () => {
@@ -32,7 +32,7 @@ integrationTest('Editing Thinking Origin during root research fences stale resul
   const {VisualAgentMapView}=load('main.ts',{obsidian});const pending=deferred();let view,accepted=false;
   const plugin={repo,settings:{...DEFAULT_SETTINGS},running:new Set(), abortChartJobs: () => {}, addChartsAfterWrite: () => {},activeTasks:new Map(),mutate:work=>work(),views:()=>[view],askModel:(_context,_model,_reasoning,_signal,_exchange,onAccepted)=>{onAccepted?.();accepted=true;return pending.promise;}};
   view=new VisualAgentMapView({app}, attachTopicRuns(plugin));view.map=map([n]);view.render=()=>{};view.mapWrite.hydrate=async()=>{};
-  const handle=await view.researchRun.runAgent(n);assert.ok(handle);assert.equal(accepted,true);await repo.updateNote(n.path,{thinkingOrigin:'User corrected source'});pending.resolve({summary:'Stale',detail:'Stale',suggestions:[]});await handle.finished;
+  const handle=await runCard(view, n);assert.ok(handle);assert.equal(accepted,true);await repo.updateNote(n.path,{thinkingOrigin:'User corrected source'});pending.resolve({summary:'Stale',detail:'Stale',suggestions:[]});await handle.finished;
   const note=await repo.readNote(n.path);assert.equal(note.detail,'Keep');assert.equal(note.thinkingOrigin,'User corrected source');
 });
 integrationTest('Text-only structured tasks disable tools on both provider adapters', async () => {

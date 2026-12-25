@@ -1,6 +1,7 @@
 // B12: the three zoom tiers (overview / normal / detail) are a view-only state: a pure rule, one class toggle per real change, no repaint, no tidy-up.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+const { newLook, sawHeights } = require('./support-heights.cjs');
 const fs = require('node:fs');
 const path = require('node:path');
 const support = require('./support.cjs');
@@ -61,6 +62,7 @@ function makeView(zoom = 1) {
       toggleClass(name, on) { toggles.push([name, on]); on ? classes.add(name) : classes.delete(name); }
     }, stageEl: { style: { setProperty() {} }, setAttribute() {}, removeAttribute() {} }, zoomTier: 'normal', zoomTierEl: null, cardEls: new Map() });
   view.mapLayout.arrangeAll = () => { calls.arrange++; };
+  view.treeProof.workOn = () => ({ writing: false, running: false });
   return { view, toggles, classes, calls };
 }
 const tierToggles = toggles => toggles.filter(([name]) => name === 'is-zoom-overview' || name === 'is-zoom-detail');
@@ -151,7 +153,7 @@ test('a tier change redraws the edges once but a height change it causes is neve
     v.mapCanvas.cardEls = new Map(Object.keys(heights).map(id => [id, { get offsetHeight() { return heights[id]; }, dataset: {}, style: { height: '', setProperty(k, v) { this[k] = v; } }, querySelector: () => null, createSpan() {}, toggleClass() {} }]));
     v.mapCanvas.hiddenTab = () => false; v.noteLoading.noteLoad = null; v.renderHold = 0; v.history = {}; v.canvasHold.dragging = false;
     v.mapLayout.ringTidyNeeded = () => false;
-    v.mapLayout.heightsSeen = new Map(); v.mapLayout.heightsSeenMap = null; v.cardFit.settling = false;
+    newLook(v);
     v.cardFit.settleCardHeights();
     heights.a = 300;
     v.cardFit.settleCardHeights();
@@ -190,8 +192,7 @@ function tierView(tier) {
   view.map.id = 'm';
   const normal = { r: 100, a: 120, b: 100 };
   const tall = { r: 220, a: 260, b: 220 };
-  view.mapLayout.heightsSeen = new Map(Object.entries(normal));
-  view.mapLayout.heightsSeenMap = 'm';
+  sawHeights(view, normal);
   view.mapCanvas.zoomTier = tier;
   const heights = tier === 'normal' ? normal : tall;
   view.mapCanvas.cardEls = new Map(Object.entries(heights).map(([id, h]) => [id, { offsetHeight: h, dataset: {} }]));
@@ -209,14 +210,14 @@ test('B12 layout: cardHeightOf and the arranged y are the same in detail and ove
   assert.deepEqual(place('detail'), normal, 'detail');
   assert.deepEqual(place('overview'), normal, 'overview');
   const fresh = tierView('detail');
-  fresh.mapLayout.heightsSeen = new Map();
+  newLook(fresh);
   assert.equal(fresh.mapLayout.cardHeightOf('a'), undefined, 'no record in a tier and no set height: never the enlarged offsetHeight');
 });
 
 test('B12 layout: a card first painted while zoomed in or out is arranged at its held height, not the median', () => {
   for (const tier of ['detail', 'overview']) {
     const view = tierView(tier);
-    view.mapLayout.heightsSeen.delete('b');
+    sawHeights(view, { r: 100, a: 120 });
     view.mapCanvas.cardEls.set('b', { offsetHeight: 79, dataset: { detailHold: '1' }, style: { height: '79px' } });
     assert.equal(view.mapLayout.cardHeightOf('b'), 79, tier);
   }
@@ -280,31 +281,29 @@ test('a cover that arrives on a held card: it is held again at its height with t
   cards.a.pictured = true;
   cards.a.natural = 260; // the picture is in now
   Object.defineProperty(cards.a, 'scrollHeight', { get: () => cards.a.natural });
-  view.mapLayout.heightsSeenMap = view.map.id;
-  view.mapLayout.heightsSeen = new Map([['a', 119]]);
+  sawHeights(view, { a: 119 });
   view.cardFit.fitKindShape = () => {};
   view.cardCoverLayer.afterCoverSized(cards.a);
   nextFrame();
   assert.equal(cards.a.style.height, '260px');
   assert.ok(!cards.a.classes.has('is-clipped'));
-  assert.equal(view.mapLayout.heightsSeen.get('a'), 260);
+  assert.equal(view.cardFit.heights.seenHeight('a'), 260);
 });
 
 test('a picture that grows a card while zoomed in makes room at once, the same way as at normal zoom; zooming alone does not', () => {
   const { view, cards } = detailView({ a: 119 });
   view.map.viewport.zoom = 1.5; view.mapCamera.transform();
   const queued = [];
-  view.cardFit.queueSettle = (grew, previous) => queued.push([[...grew], previous.get('a')]);
+  view.mapLayout.crowded = (_map, grew) => { queued.push([...grew]); return false; };
   cards.a.pictured = true;
   cards.a.dataset.nodeId = 'a';
-  view.mapLayout.heightsSeenMap = view.map.id;
-  view.mapLayout.heightsSeen = new Map([['a', 119]]);
+  sawHeights(view, { a: 119 });
   view.cardFit.settleCardHeights();
   assert.deepEqual(queued, [], 'no picture arrived: nothing is written');
   cards.a.natural = 260;
   view.cardFit.settleCardHeights([cards.a]);
-  assert.deepEqual(queued, [[['a'], 119]]);
-  assert.equal(view.mapLayout.heightsSeen.get('a'), 260, 'the layout sees the card with its picture');
+  assert.deepEqual(queued, [['a']]);
+  assert.equal(view.cardFit.heights.seenHeight('a'), 260, 'the layout sees the card with its picture');
 });
 
 test('B12-x: at 150% each card keeps its normal frame height (nothing grows, so nothing overlaps); back at normal it is released', () => {
@@ -343,7 +342,7 @@ test('overview: a map opened already zoomed out (no normal height seen yet) stil
     yes ? on.add(name) : on.delete(name);
     for (const c of Object.values(cards)) c.natural += yes ? -33 : 33;
   };
-  view.mapLayout.heightsSeenMap = null; view.mapLayout.heightsSeen = new Map();
+  newLook(view);
   view.mapCanvas.zoomTier = 'overview'; view.mapCanvas.zoomTierEl = view.mapCanvas.viewportEl; view.mapCanvas.viewportEl.toggleClass('is-zoom-overview', true);
   view.cardFit.measureClippedBatch = () => {};
   view.cardFit.holdDetailHeights(false);
@@ -358,7 +357,7 @@ test('overview: the cards of a tab are held at the height of their own texts, an
   // The overview class takes the title out of the flow: unheld, the card collapses to its padding.
   let on = false;
   view.mapCanvas.viewportEl.toggleClass = (name, yes) => { if (name === 'is-zoom-overview' && on !== yes) { on = yes; card.natural += yes ? -33 : 33; } };
-  view.map.id = 'm'; view.mapLayout.heightsSeenMap = 'm'; view.mapLayout.heightsSeen = new Map([['a', 119]]);
+  view.map.id = 'm'; sawHeights(view, { a: 119 });
   view.mapCanvas.stageEl = { querySelector: () => card };
   view.mapCanvas.zoomTier = 'overview'; view.mapCanvas.zoomTierEl = view.mapCanvas.viewportEl; view.mapCanvas.viewportEl.toggleClass('is-zoom-overview', true);
   view.mapCanvas.hiddenTab = () => false; view.noteLoading.noteLoad = null; view.cardFit.measureClippedBatch = () => {};
@@ -368,15 +367,15 @@ test('overview: the cards of a tab are held at the height of their own texts, an
   card.natural = 150 - 33;
   assert.equal(again(), 150, 'a longer text keeps its own height');
   card.natural = 59 - 33;
-  view.mapLayout.heightsSeenMap = 'another map';
+  view.map.id = 'another map';
   assert.equal(again(), 59, 'nothing known of the original: the height of the card itself');
-  view.mapLayout.heightsSeenMap = 'm';
-  assert.equal(view.mapLayout.heightsSeen.get('a'), 119, 'what is known of the original stays');
+  view.map.id = 'm';
+  assert.equal(view.cardFit.heights.seenHeight('a'), 119, 'what is known of the original stays');
 });
 
 test('B12-x: a card painted inside the detail tier is held at its last normal height', () => {
   const { view, cards } = detailView({ a: 119 });
-  view.map.id = 'm'; view.mapLayout.heightsSeen = new Map([['a', 119]]); view.mapLayout.heightsSeenMap = 'm';
+  view.map.id = 'm'; sawHeights(view, { a: 119 });
   view.mapCanvas.zoomTier = 'detail'; cards.a.tall = true;
   view.mapCanvas.hiddenTab = () => false; view.noteLoading.noteLoad = null;
   view.cardFit.settleCardHeights();
@@ -402,15 +401,14 @@ test('cards unfolded while zoomed have no seen height: their pictures still get 
   const { view, cards } = detailView({ a: 119, b: 376 });
   view.map.viewport.zoom = 1.5; view.mapCamera.transform();
   const queued = [];
-  view.cardFit.queueSettle = grew => queued.push([...grew]);
+  view.mapLayout.crowded = (_map, grew) => { queued.push([...grew]); return false; };
   cards.b.pictured = true;
-  view.mapLayout.heightsSeenMap = view.map.id;
-  view.mapLayout.heightsSeen = new Map([['a', 119]]);
+  sawHeights(view, { a: 119 });
   view.cardFit.settleCardHeights();
   assert.deepEqual(queued, [], 'zooming alone moves nothing');
-  view.mapLayout.relaid = true;
+  view.cardFit.heights.layOutAgain();
   view.cardFit.settleCardHeights();
-  assert.deepEqual(queued, [['b']]);
+  assert.deepEqual([...new Set(queued.flat())], ['b']);
 });
 
 test('a wheel step restyles the cards only where the counter-scale changes, and reads their heights before it writes', () => {

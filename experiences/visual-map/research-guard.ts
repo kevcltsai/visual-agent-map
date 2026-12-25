@@ -2,16 +2,13 @@ import { isTimeoutError, untilAborted } from "../../core/abort";
 import { isBudgetExhausted } from "../../core/admission";
 import type { ProofSkipReason } from "../../core/steps/research-proof/outcome";
 import { OVER_BUDGET_MESSAGE } from "../../core/steps/book-pipeline/base";
-import { aiWriteGate } from "../../core/ai-write-gate";
 import type { DetailTemplate } from "../../ai/detail-templates";
 import type { NoteLanguage } from "../../i18n";
 import { type Note, type NotePatch } from "../../repository";
 import { SUMMARY_MANUAL } from "../../core/detail-ai-hash";
 import { neutralizeText } from "../../core/book-pipeline/note-sections";
 import type { MapDocument } from "../../map-model";
-
-/** Which note the run read: another note at the same path (a different map or topic id) is not the run's topic. */
-export const noteIdentity = (note: Note): string => `${note.mapId}\n${note.topicId}`;
+import type { AiNoteWrite, AiWriteRefusal } from "./ai-note-write";
 
 /** Everything a research result is written over: a different value at commit means the topic changed while the AI ran. */
 export const researchVersion = (note: Note, status: string | undefined): string =>
@@ -85,25 +82,6 @@ export function proofReason(own: ReturnType<typeof stopWindow>, caught: unknown)
   return error.message === OVER_BUDGET_MESSAGE ? "too_long" : "bad_reply";
 }
 
-/** The part of the repository the guarded write reads and writes. */
-export interface GuardedNoteStore {
-  readNote(path: string, map?: MapDocument): Promise<Note>;
-  readNoteSnapshot?(path: string, map?: MapDocument): Promise<{ note: Note; content: string }>;
-  updateNoteGuarded?(
-    path: string,
-    patch: NotePatch,
-    options?: {
-      detailTemplate?: DetailTemplate;
-      newVisualReferences?: boolean;
-      rejectAiCard?: boolean;
-      structure?: NoteLanguage;
-      expectedContent?: string;
-      authorize?: (current?: string) => boolean;
-      finalize?: (content: string) => string | null;
-    }
-  ): Promise<"written" | "discarded">;
-}
-
 /**
  * What 深摘要 and 用 AI 重寫摘要 write of one card. Of a researched card only the summary is written.
  * Undefined: never the write of an unresearched card for a researched one.
@@ -125,107 +103,69 @@ export function outlinePatch(
   };
 }
 
-/** What the guarded write of a researched note needs from the run registry. */
-export interface ResearchGuardHost {
-  repository(): GuardedNoteStore | undefined;
-  mutate(): (work: () => Promise<void>) => Promise<void>;
-  /** Every open view except `origin` forgets its undo history (the note was changed by an AI run). */
-  clearOtherHistory(origin: unknown): void;
+/** What a proofread or a picture search writes after a research run. */
+export type FollowUpPatch = Pick<
+  NotePatch,
+  | "summary"
+  | "summaryTextHash"
+  | "autoPreview"
+  | "previewEdits"
+  | "detail"
+  | "researchOutline"
+  | "aiDetail"
+  | "researchUnsourced"
+  | "researchChecked"
+>;
+
+/**
+ * The write of a program step on AI text (`patch`), while the note is still exactly as the run left it (`saved`). The text stays marked
+ * as the AI's, so a later planned run does not take it for the user's.
+ */
+export function followUpWrite(input: {
+  path: string;
+  saved: Note;
+  patch: FollowUpPatch;
+  options: { map?: MapDocument; origin?: unknown };
+  signal: AbortSignal;
+  template?: DetailTemplate;
+  structure?: NoteLanguage;
+  /** The preview stays as it is now, also what the user wrote in it since `saved`, and does not follow the summary. */
+  keepPreview?: boolean;
+  busy?: () => boolean;
+  backup?: () => Promise<boolean>;
+  written?: AiNoteWrite["written"];
+}): AiNoteWrite {
+  const { patch, options, signal } = input;
+  return {
+    path: input.path,
+    map: options.map,
+    origin: options.origin,
+    read: input.saved,
+    version: note => researchVersion(note, note.status),
+    stopped: () => signal.aborted,
+    busy: input.busy,
+    backup: input.backup,
+    content: now => ({
+      patch: { aiDetail: "follow-up", ...patch, ...(input.keepPreview ? { previewSection: now.previewSection } : {}) },
+      options: { detailTemplate: input.template, structure: input.structure }
+    }),
+    written: input.written
+  };
 }
 
-/** The writes the proofread and the picture search make after a research run, and the ids of their progress entries. */
-export class ResearchGuard {
-  private progressSeq = 0;
-  constructor(private readonly host: ResearchGuardHost) {}
-  /** The next id of a proofread's or picture search's progress entry; one counter for both. */
-  nextProgressId(kind: "proof" | "image"): string {
-    return `${kind}-${++this.progressSeq}`;
-  }
-  /**
-   * The proofread's and the picture search's own write, short and in the mutation queue: the note must be exactly as the run left it
-   * (`saved`) and `busy` must not name another run. `patch` is written as it is; `report` gets the note before and after (its own undo step). A reason string: nothing was written.
-   */
-  async write(
-    path: string,
-    saved: Note,
-    patch: Pick<
-      NotePatch,
-      | "summary"
-      | "summaryTextHash"
-      | "autoPreview"
-      | "previewEdits"
-      | "detail"
-      | "researchOutline"
-      | "aiDetail"
-      | "researchUnsourced"
-      | "researchChecked"
-    >,
-    input: {
-      template: DetailTemplate | undefined;
-      options: { map?: MapDocument; origin?: unknown };
-      /** The preview stays as it is now, also what the user wrote in it since `saved`, and does not follow the summary. */
-      keepPreview?: boolean;
-      /** The note structure of an output-only language the AI wrote this in (the repository's write option). */
-      structure?: NoteLanguage;
-    },
-    signal: AbortSignal,
-    why: (error: unknown) => ProofSkipReason,
-    report: ((change: { before: Note; after: Note }) => void) | undefined,
-    busy: () => boolean = () => false
-  ): Promise<Note | ProofSkipReason> {
-    const repo = this.host.repository()!;
-    const { options } = input;
-    let outcome: Note | ProofSkipReason = "failed";
-    await this.host.mutate()(async () => {
-      let snapshot: { note: Note; content: string | undefined };
-      try {
-        snapshot = repo.readNoteSnapshot
-          ? await repo.readNoteSnapshot(path, options.map)
-          : { note: await repo.readNote(path, options.map), content: undefined };
-      } catch {
-        outcome = "gone";
-        return;
-      }
-      const now = snapshot.note;
-      const blocked = aiWriteGate({
-        owned: !signal.aborted,
-        aiLocked: now.aiLocked === true,
-        identity: { read: noteIdentity(saved), now: noteIdentity(now) },
-        version: { read: researchVersion(saved, saved.status), now: researchVersion(now, now.status) }
-      });
-      if (!blocked.length && busy()) {
-        outcome = "edited";
-        return;
-      }
-      if (blocked.length) {
-        outcome = blocked.includes("owner_changed")
-          ? why(undefined)
-          : blocked.includes("ai_locked")
-            ? "locked"
-            : "edited";
-        return;
-      }
-      // A program step on AI text: the text stays marked as the AI's, so a later planned run does not take it for the user's.
-      const guarded = await repo.updateNoteGuarded?.(
-        path,
-        { aiDetail: "follow-up", ...patch, ...(input.keepPreview ? { previewSection: now.previewSection } : {}) },
-        {
-          detailTemplate: input.template,
-          expectedContent: snapshot.content,
-          rejectAiCard: true,
-          structure: input.structure,
-          authorize: () => !signal.aborted && !busy()
-        }
-      );
-      if (guarded !== "written") {
-        outcome = signal.aborted ? why(undefined) : "edited";
-        return;
-      }
-      outcome = await repo.readNote(path, options.map);
-      // `now`, not `saved`: what the user wrote while this waited in the queue (a preview) belongs to before.
-      report?.({ before: now, after: outcome });
-      this.host.clearOtherHistory(options.origin);
-    });
-    return outcome;
+/** Why a follow-up step has no result when its write was turned down; `why` says what ended a stopped one. */
+export function writeSkipped<Why>(
+  answer: AiWriteRefusal,
+  why: () => Why
+): Why | "edited" | "locked" | "gone" | "failed" {
+  if (answer === "stopped") return why();
+  return answer === "refused" || answer === "backup_failed" ? "failed" : answer;
+}
+
+/** The ids of the progress entries of the proofread and the picture search; one counter for both. */
+export class FollowUpProgressIds {
+  private seq = 0;
+  next(kind: "proof" | "image"): string {
+    return `${kind}-${++this.seq}`;
   }
 }

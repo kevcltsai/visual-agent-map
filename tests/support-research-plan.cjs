@@ -72,7 +72,7 @@ async function harness({ children = 2, extraTree = false, plan, ask, language = 
   const { VisualAgentMapView } = load('main.ts', { obsidian: { ...obsidian, Notice: class { constructor(message) { notices.push(message); } } } });
   const view = new VisualAgentMapView({ app }, attachTopicRuns(host));
   Object.assign(view, { path: MAP, map: mapDoc, contentEl: { querySelector: () => null }, render() {}, ancestorContext: async () => '' }); Object.assign(view.mapWrite ??= {}, { hydrate: async () => {} });
-  view.noteRecord.queueCharts = () => {};
+  view.plugin.topicRuns.charts.ask = () => {};
   view.notes = new Map(mapDoc.nodes.map(node => [node.id, { title: node.path.split('/').pop().replace(/\.md$/, ''), summary: '', status: 'idea', detail: '' }]));
   const state = () => host.expansionBatches.get(KEY);
   const finished = () => until(() => state()?.status && state().status !== 'running');
@@ -92,7 +92,7 @@ const goodPlan = request => ({
 });
 const reportFig1 = entry => ({ summary: 'S', detail: 'D', visualReferences: [], suggestions: [], ...(entry.names?.includes('Fig1') ? { figures: [{ name: 'Fig1', value: '42', note: 'from kid1' }] } : {}) });
 const allIds = h => [h.root.id, ...h.kids.map(k => k.id)];
-const startRaw = (h, extra = {}) => h.view.multiResearch.startMultiResearch({ requirements: RAW, researchMode: 'local', researchDepth: 'normal', imageSearch: false, ...extra }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { userWords: ['user said https://example.com/page'] });
+const startRaw = (h, extra = {}) => h.view.multiResearch.startMultiResearch({ request: { requirements: RAW, researchMode: 'local', researchDepth: 'normal', imageSearch: false, ...extra }, userWords: ['user said https://example.com/page'] });
 
 const RA_KEY = `research-all-leaves:${MAP}`;
 const raFinished = h => until(() => h.state2()?.status && h.state2().status !== 'running');
@@ -113,7 +113,7 @@ async function raHarness(options) {
 /** Cards researched together replace their old text by default; for the tests that are about the modes that keep it. */
 function keepText(h, research) {
   const runBatch = h.view.multiResearch.runMultiResearch.bind(h.view.multiResearch);
-  h.view.multiResearch.runMultiResearch = (request, ...rest) => runBatch({ rewrite: false, ...request, ...(research ? { rewrite: false } : {}) }, ...rest);
+  h.view.multiResearch.runMultiResearch = (batch, ...rest) => runBatch({ ...batch, request: { rewrite: false, ...batch.request, ...(research ? { rewrite: false } : {}) } }, ...rest);
   const integrateOne = h.view.topicIntegration.integrateOne.bind(h.view.topicIntegration);
   h.view.topicIntegration.integrateOne = (id, signal, groups, live, planRun) => integrateOne(id, signal, groups, live, planRun && { ...planRun, rewrite: false });
 }

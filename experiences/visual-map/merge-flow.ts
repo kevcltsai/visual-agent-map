@@ -32,7 +32,7 @@ import { dedupeImageEmbeds } from "../../core/image-keys";
 import { dropPlaceholderPictures } from "../../core/placeholder-pictures";
 import type { AiResult } from "../../ai/types";
 import { aiLockedError, type AiLockReason } from "../../core/ai-lock";
-import { aiWriteGate } from "../../core/ai-write-gate";
+import { aiWriteRefusal } from "./ai-note-write";
 import {
   hasMergeContent,
   mergedAiLocked,
@@ -610,7 +610,7 @@ export class MergeFlow {
         /* An unreadable source is a changed source. */
         latest = "\u0000unreadable";
       }
-      if (aiWriteGate({ owned: true, version: { read: content.sourceContent, now: latest } }).length) stale();
+      if (aiWriteRefusal({ owned: true, version: { read: content.sourceContent, now: latest } })) stale();
     };
     await sourcesUnchanged();
     const beforeWrite = content ? sourcesUnchanged : undefined;

@@ -17,10 +17,10 @@ import { isRecord } from "../../core/is-record";
  */
 export const CLIPBOARD_FORMAT = "vam-branch";
 export const CLIPBOARD_VERSION = 1;
-export const CLIPBOARD_MAX_CHARS = 2_000_000;
-export const CLIPBOARD_MAX_NODES = 500;
+export const CLIPBOARD_MAX_CHARS = 20_000_000;
+export const CLIPBOARD_MAX_NODES = 5_000;
 export const CLIPBOARD_MAX_BODY = 200_000;
-export const CLIPBOARD_MAX_RELATIONS = 2_000;
+export const CLIPBOARD_MAX_RELATIONS = 20_000;
 
 export interface ClipNode {
   id: string;

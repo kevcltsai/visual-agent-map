@@ -308,7 +308,7 @@ async function viewRig({ book = true, phase = 'gate2' } = {}) {
   const log = [];
   view.chat = { isHero: false, isOpen: true, setOpen: (open, focus) => { log.push(['chat', open, !!focus]); } };
   const progress = over => { plugin.getBookPipelineProgress = () => over; };
-  const menu = node => { const items = []; const m = { addItem(build) { const it = {}; const chain = { setTitle(v) { it.title = v; return chain; }, setIcon(v) { it.icon = v; return chain; }, setDisabled(v) { it.disabled = !!v; return chain; }, onClick(fn) { it.click = fn; return chain; } }; build(chain); items.push(it); return m; }, addSeparator() { items.push({ separator: true }); return m; }, hide() {} }; view.cardMenu.addCardMenuActions(m, node); return items; };
+  const menu = node => { const items = []; const m = { addItem(build) { const it = {}; const chain = { setTitle(v) { it.title = v; return chain; }, setWarning() { return chain; }, setIcon(v) { it.icon = v; return chain; }, setDisabled(v) { it.disabled = !!v; return chain; }, onClick(fn) { it.click = fn; return chain; } }; build(chain); items.push(it); return m; }, addSeparator() { items.push({ separator: true }); return m; }, hide() {} }; view.cardMenu.addCardMenuActions(m, node); return items; };
   const prog = (phase2, extra = {}) => ({ runId: 'r1', phase: phase2, status: 'running', active: false, total: 2, counts: { pending: 0, planned: 0, written: 0, checked: 2, 'needs-review': 0 }, budget: { used: 1, limit: 300 }, startedAt: 'x', phaseStartedAt: 'x', busyCards: [], ...extra });
   return { view, plugin, log, calls, progress, menu, prog };
 }
@@ -372,7 +372,7 @@ test('right-click: a map without bookPipeline gets the same items as before (no 
   const items = h.menu(node);
   assert.equal(items.some(i => /圖文書/.test(i.title ?? '')), false);
   const rebuilt = h.menu(node).map(i => i.title ?? '|');
-  assert.equal(rebuilt.filter(x => x === '|').length, 3, 'the three separators it always had');
+  assert.equal(rebuilt.filter(x => x === '|').length, 4, 'the three separators it always had, and the one before Delete notes');
 });
 
 test('runTrackedRerun: the same result is remembered, a changed result or a new run clears it, a throw leaves it clear', async () => {
@@ -398,7 +398,7 @@ const roleMenu = (h, node, mode = 'sub') => {
     const items = [];
     const m = { items, addItem(build) {
       const it = {};
-      const chain = { setTitle(v) { it.title = v; return chain; }, setIcon(v) { it.icon = v; return chain; }, setDisabled(v) { it.disabled = !!v; return chain; }, setChecked(v) { it.checked = v; return chain; }, onClick(fn) { it.click = fn; return chain; } };
+      const chain = { setTitle(v) { it.title = v; return chain; }, setWarning() { return chain; }, setIcon(v) { it.icon = v; return chain; }, setDisabled(v) { it.disabled = !!v; return chain; }, setChecked(v) { it.checked = v; return chain; }, onClick(fn) { it.click = fn; return chain; } };
       if (mode === 'sub') chain.setSubmenu = () => (it.sub = make());
       build(chain); items.push(it); return m;
     }, addSeparator() { return m; } };
@@ -431,7 +431,7 @@ test('T14 menu: a chapter card of a usable book has the role item with five choi
   }
   for (const [lang, expect] of [['en', ['Chapter role', 'Let AI decide']], ['zh-CN', ['章节角色', '交给 AI 决定']], ['zh-TW', ['章節角色', '交給 AI 決定']]]) {
     setUiLanguage(lang);
-    const items = []; h.view.cardMenu.addCardMenuActions({ addItem(b) { const it = {}; const c = { setTitle(v) { it.title = v; return c; }, setIcon() { return c; }, setDisabled() { return c; }, onClick() { return c; } }; b(c); items.push(it); return this; }, addSeparator() { return this; } }, node);
+    const items = []; h.view.cardMenu.addCardMenuActions({ addItem(b) { const it = {}; const c = { setTitle(v) { it.title = v; return c; }, setWarning() { return c; }, setIcon() { return c; }, setDisabled() { return c; }, onClick() { return c; } }; b(c); items.push(it); return this; }, addSeparator() { return this; } }, node);
     assert.ok(items.some(i => i.title === expect[0]), lang);
     assert.ok(items.some(i => i.title === expect[1]), lang);
   }

@@ -116,7 +116,7 @@ async function harness({ script = {}, depth = 'normal' } = {}) {
   });
   host.proofPorts = { aiCalls: () => aiCalls, pageFetch: () => async request => ({ status: 200, url: request.url, headers: { 'content-type': 'text/plain' }, text: 'page text' }), parseHtml: x => x, timeoutMs: () => 60_000 };
   repo.settings = host.settings;
-  const { VisualAgentMapView } = S.load('main.ts', { obsidian: { ...obsidian, Notice: class { constructor(message) { log.notices.push(message); } } } });
+  const { VisualAgentMapView } = S.load('main.ts', { obsidian: { ...obsidian, Notice: class { constructor(message) { log.notices.push(message); } hide() {} } } });
   const view = new VisualAgentMapView({ app }, attachTopicRuns(host));
   view.chatHighlight.armHighlightFade = () => {};
   const hydrate = async () => { view.notes = new Map(await Promise.all(mapDoc.nodes.map(async n => [n.id, await repo.readNote(n.path, mapDoc)]))); };

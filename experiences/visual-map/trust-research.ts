@@ -10,6 +10,7 @@ import type { MapDocument, MapNode } from "../../map-model";
 import type { Note } from "../../repository";
 import { actionStatus, modalActions } from "../../ui/modals/action-bar";
 import { errorNotice } from "./note-style-picker";
+import { withNoteFile } from "./map-copy/map-copies";
 import { bookTokensNumber } from "./book-tokens-text";
 import { TrustInfoModal, trustSample } from "./card-trust";
 import type { CardTaskContext } from "./card-task-context";
@@ -384,9 +385,9 @@ export class TrustResearch {
   }
   private readonly showSentence = (card: TrustShortfall, sentence: string): void => {
     try {
-      void this.plugin
-        .openDetails(this.plugin.repo.file(card.path), "user", undefined, sentence)
-        .catch(error => errorNotice(error));
+      withNoteFile(this.plugin.repo, card.path, file =>
+        this.plugin.openDetails(file, "user", undefined, sentence).catch(error => errorNotice(error))
+      );
     } catch (error) {
       errorNotice(error); // the note was moved or deleted since the run
     }

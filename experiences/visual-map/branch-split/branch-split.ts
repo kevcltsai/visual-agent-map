@@ -13,6 +13,7 @@ import type { TransactionEntry } from "../map-transaction";
 import type { CrossMapPaste } from "../cross-map-paste";
 import type { NoteWriteRecord } from "../note-write-record";
 import type { MapSession } from "../session/map-session";
+import { withSlowNotice } from "../slow-notice";
 import type { TopicSelection } from "../topic-selection";
 import type { MapWrite } from "../map-write";
 import type { RunAvailability } from "../run-availability";
@@ -20,20 +21,8 @@ import { fillSplitMap, leaveSplitBranch, planSplit } from "./split-maps";
 
 /** Long enough to read where the cards went and to press Undo. */
 const NOTICE_MS = 12000;
-/** A small branch is there before one could read that it is on its way. */
-const SLOW_MS = 700;
-
-/** Says that the cards are on their way while `work` takes long: moving a hundred notes takes many seconds. */
-async function shownWhileMoving<T>(cards: number, work: () => Promise<T>): Promise<T> {
-  let notice: Notice | undefined;
-  const timer = window.setTimeout(() => (notice = new Notice(t("ui.split_moving_0", cards), 0)), SLOW_MS);
-  try {
-    return await work();
-  } finally {
-    window.clearTimeout(timer);
-    notice?.hide();
-  }
-}
+const shownWhileMoving = <T>(cards: number, work: () => Promise<T>): Promise<T> =>
+  withSlowNotice(t("ui.split_moving_0", cards), work);
 
 export interface BranchSplitHost {
   session(): MapSession;

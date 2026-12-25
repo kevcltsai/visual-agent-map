@@ -8,7 +8,7 @@ const model = S.load('core/book-pipeline/model.ts');
 const machine = S.load('core/book-pipeline/machine.ts');
 const budget = S.load('core/book-pipeline/budget.ts');
 const admission = S.load('core/admission.ts');
-const Main = S.load('main.ts', { obsidian: { ...obsidian, Notice: class {} } });
+const Main = S.load('main.ts', { obsidian: { ...obsidian, Notice: class { hide() {} } } });
 
 const plain = value => JSON.parse(JSON.stringify(value));
 const baseMap = extra => ({ version: 1, id: 'm1', title: 'T', nodes: [{ id: 'a', path: 'a.md', parentId: null, x: 0, y: 0, collapsed: false }], viewport: { x: 0, y: 0, zoom: 1 }, ...extra });

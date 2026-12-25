@@ -122,8 +122,8 @@ export class NoteWriteRecord {
     const entry = this.history.undoEntry;
     // Collected for a step of its run (see collectWrites): the run tells it, with one Undo for all of it.
     if (entry === previous && this.collecting.length) return;
-    if (entry && entry !== previous)
-      backgroundResultNotice(
+    if (entry && entry !== previous) {
+      const notice = backgroundResultNotice(
         message,
         [
           ...more,
@@ -141,7 +141,13 @@ export class NoteWriteRecord {
         ],
         timeout
       );
-    else backgroundResultNotice(message, more, timeout);
+      // Undone in any way, by its button or the key, what it says is no longer so.
+      const { undo } = entry;
+      entry.undo = async scope => {
+        await undo.call(entry, scope);
+        notice.hide();
+      };
+    } else backgroundResultNotice(message, more, timeout);
   }
   /** A merge or an integration wrote the card `id`: it is marked on the map with its Undo in the header, and nothing is said. */
   markMade(id: string, previous: Action | undefined): void {

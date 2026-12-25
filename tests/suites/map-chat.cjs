@@ -3297,7 +3297,7 @@ const exampleLine = h => findAll(h.rootEl, i => hasClass(i, 'vam-map-chat-exampl
 // The real check (main.ts) with a window that is only counted; a test takes the cards opened during it.
 let setupCards = [], gatePlugin = null;
 const gateNotices = [];
-const realGate = () => (gatePlugin ??= load('main.ts', { obsidian: { ...obsidian, MarkdownView: class MarkdownView {}, Notice: class { constructor(text) { gateNotices.push(text); } }, Modal: class { constructor() { this.contentEl = { empty() {} }; } open() { setupCards.push(this); } close() { this.onClose?.(); } } } }).default);
+const realGate = () => (gatePlugin ??= load('main.ts', { obsidian: { ...obsidian, MarkdownView: class MarkdownView {}, Notice: class { constructor(text) { gateNotices.push(text); } hide() {} }, Modal: class { constructor() { this.contentEl = { empty() {} }; } open() { setupCards.push(this); } close() { this.onClose?.(); } } } }).default);
 async function openingView({ saved, installed = false, language = 'en', empty = true, agreed = false } = {}) {
   const h = await harness({ empty }); h.installed = installed; const { plugin } = h;
   const { settingsFromSaved } = load('settings-from-saved.ts', { obsidian });

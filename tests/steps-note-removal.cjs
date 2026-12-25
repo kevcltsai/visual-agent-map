@@ -1,0 +1,221 @@
+// 「刪除筆記，保留標題和摘要」 of one card, several, or a branch: backed up first, one undo for all, and finished after a closed Obsidian.
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const nodePath = require('node:path');
+const vm = require('node:vm');
+const { buildSync } = require('./build.cjs');
+const { fixture, DEFAULT_SETTINGS, obsidian, core, withExpansionCoordinator } = require('./support.cjs');
+const dom = require('./support-dom.cjs');
+
+const MAP = 'Agent Workspace/Topics/old/Map.md', FOLDER = 'plugin/pending-removals';
+let code;
+function bundleOf(Notice) {
+  code ??= buildSync({ stdin: { contents: "export * from './main'; export { finishRemovals, readNoteRemoval } from './experiences/visual-map/note-removal'; export { UnfinishedWork } from './core/unfinished-work'; export { MapCopies } from './experiences/visual-map/map-copy/map-copies';", resolveDir: nodePath.resolve(__dirname, '..'), loader: 'ts', sourcefile: 'removal-entry.ts' }, external: ['obsidian', 'node:*'] }).outputFiles[0].text;
+  const module = { exports: {} };
+  const ob = { Component: class {}, MarkdownRenderChild: class {}, ...obsidian, Notice, Modal: dom.makeModal(), setTooltip() {} };
+  vm.runInNewContext(code, { module, exports: module.exports, require: name => (name === 'obsidian' ? ob : require(name)), console, TextDecoder, TextEncoder, Blob, crypto: require('node:crypto').webcrypto, process, AbortController, Option: class {}, HTMLInputElement: class {}, HTMLTextAreaElement: class {}, HTMLSelectElement: class {}, window: { setTimeout, clearTimeout, createFragment: dom.createFragment } });
+  return module.exports;
+}
+
+/** Root over Stay and Trip; Trip over Food and Bare, a card without a note. */
+async function harness() {
+  const { repo, app, contents, files } = fixture('en', { linkIndex: true });
+  const settings = (repo.settings = { ...DEFAULT_SETTINGS, language: 'en' });
+  app.scope = { appScope: true };
+  app.workspace = { ...app.workspace, requestSaveLayout() {} };
+  app.vault.adapter.remove = async path => { files.delete(path); contents.delete(path); };
+  const map = { id: 'old', title: 'old', version: 1, nodes: [], viewport: { x: 0, y: 0, zoom: 1 } };
+  await repo.ensureTopicFolders('Agent Workspace/Topics/old');
+  await app.vault.create(MAP, core.serializeMap(map));
+  const ids = {}, path = {};
+  for (const [title, parent] of [['Root', null], ['Stay', 'Root'], ['Trip', 'Root'], ['Food', 'Trip'], ['Bare', 'Trip']]) {
+    const node = await repo.createNote(title, 'm', map, MAP, 'workspace', { detail: title === 'Bare' ? '' : `${title} text`, summary: `${title} in one line` });
+    node.parentId = ids[parent] ?? null;
+    map.nodes.push(node); ids[title] = node.id; path[title] = node.path;
+  }
+  await repo.saveMap(MAP, map);
+  await repo.rebuildDerivedData();
+  const notices = [], Notice = dom.makeNotice(notices), bundle = bundleOf(Notice), errors = [], views = [], backups = [], logs = { appendLog() {} };
+  const kept = new bundle.UnfinishedWork(app.vault.adapter, FOLDER, bundle.readNoteRemoval);
+  let queue = Promise.resolve();
+  const plugin = withExpansionCoordinator({
+    repo, app, settings, running: new Set(), logs, mapCopies: { removals: kept }, rebuildDerivedData: () => repo.rebuildDerivedData(), expansionBatches: new Map(), releaseOutline() {}, setOutlineActive() {}, detailsShown: () => false, closeStaleDetails() {}, syncOutline() {}, views: () => views,
+    reread: 0, rereadAllViews() { this.reread++; },
+    backupBookNote: async (file, text) => { backups.push([file, text]); return { ok: true }; },
+    mutate(work) { const result = queue.then(async () => { await work(); for (const view of views) await view.mapDiskSync.synchronize(); }); queue = result.catch(error => { errors.push(error); }); return result; }
+  });
+  const view = new bundle.VisualAgentMapView({ app }, plugin);
+  view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = dom.element('div'); view.mapCanvas.stageEl = dom.element('div');
+  view.mapCamera.focusNode = () => {}; view.openDetails = () => {}; view.render = () => {};
+  view.mapWrite.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async node => [node.id, await repo.readNote(node.path)]))); };
+  await view.mapWrite.hydrate();
+  views.push(view);
+  const h = { Notice, repo, app, contents, files, notices, errors, ids, path, view, plugin, bundle, backups, kept };
+  h.idle = async () => { for (let i = 0; i < 4; i++) { await queue; await dom.tick(); } };
+  h.remove = async (names, branch) => { view.topicRemoval.cardActions.deleteNotes(names.map(name => ids[name]), branch); await h.idle(); };
+  h.travel = async again => { const done = view.historyTravel.travel(again); void done?.catch(() => {}); await done; await h.idle(); };
+  h.has = title => contents.get(path[title]).includes(`${title} text`);
+  h.said = () => notices.map(notice => String(notice.message ?? notice.text ?? notice)).join('\n');
+  return h;
+}
+
+test('a branch: its notes go, titles and summaries stay, the rest of the map is untouched, and one undo brings every byte back', async () => {
+  const h = await harness(), before = new Map(h.contents);
+  await h.remove(['Trip'], true);
+  assert.deepEqual(h.errors, []);
+  assert.deepEqual(['Root', 'Stay', 'Trip', 'Food'].map(h.has), [true, true, false, false]);
+  for (const title of ['Trip', 'Food']) {
+    const note = await h.repo.readNote(h.path[title]);
+    assert.deepEqual([note.title, note.summary, note.detail], [title, `${title} in one line`, '']);
+    assert.equal(h.view.notes.get(h.ids[title]).detail, '', 'the open map shows it too');
+  }
+  assert.equal(h.contents.get(h.path.Bare), before.get(h.path.Bare), 'a card without a note is not written');
+  assert.deepEqual(h.backups.map(([file]) => file).sort(), [h.path.Food, h.path.Trip].sort());
+  for (const [file, text] of h.backups) assert.equal(text, before.get(file), 'backed up as it was');
+  assert.match(h.said(), /2/);
+  assert.equal((await h.kept.left()).length, 0);
+  await h.travel(false);
+  assert.deepEqual(h.errors, []);
+  for (const [file, text] of before) assert.equal(h.contents.get(file), text, `${file} is back`);
+  await h.travel(true);
+  assert.deepEqual(['Trip', 'Food'].map(h.has), [false, false]);
+});
+
+test('the notice with its Undo goes when the notes are back, also by the key', async () => {
+  const h = await harness();
+  await h.remove(['Trip'], true);
+  const [notice] = h.Notice.all;
+  assert.equal(notice.hidden, false);
+  await h.travel(false);
+  assert.equal(notice.hidden, true);
+});
+
+test('one card, and several: only those', async () => {
+  const one = await harness();
+  await one.remove(['Trip'], false);
+  assert.deepEqual(['Trip', 'Food'].map(one.has), [false, true]);
+  const two = await harness();
+  await two.remove(['Stay', 'Food'], false);
+  assert.deepEqual(['Root', 'Stay', 'Trip', 'Food'].map(two.has), [true, false, true, false]);
+  await two.travel(false);
+  assert.deepEqual(['Stay', 'Food'].map(two.has), [true, true]);
+});
+
+test('nothing to delete says so and is no step to undo', async () => {
+  const h = await harness();
+  await h.remove(['Bare'], false);
+  assert.deepEqual([h.backups.length, h.view.history.undoEntry], [0, undefined]);
+  assert.equal(h.notices.length, 1);
+});
+
+test('a note that cannot be backed up is not touched, and what the map shows is read again', async () => {
+  const h = await harness();
+  h.plugin.backupBookNote = async () => ({ ok: false });
+  await h.remove(['Trip'], true);
+  assert.deepEqual(['Trip', 'Food'].map(h.has), [true, true]);
+  assert.equal(h.errors.length, 1);
+  assert.equal(h.plugin.reread, 1);
+  assert.equal(h.view.history.undoEntry, undefined);
+});
+
+test('a note changed while it runs keeps its text, and undo leaves it alone', async () => {
+  const h = await harness();
+  h.plugin.backupBookNote = async (file) => { if (file === h.path.Food) h.contents.set(file, `${h.contents.get(file)}\nNew words.`); return { ok: true }; };
+  await h.remove(['Trip'], true);
+  assert.deepEqual(['Trip', 'Food'].map(h.has), [false, true]);
+  await h.travel(false);
+  assert.equal(h.has('Trip'), true);
+  assert.match(h.contents.get(h.path.Food), /New words\./);
+});
+
+const workOf = (h, titles) => titles.map(title => ({ path: h.path[title], before: h.contents.get(h.path[title]), after: h.repo.bareNote(h.path[title], h.contents.get(h.path[title])) }));
+
+test('closed in the middle: the next start backs up and empties the rest, and leaves a note that was changed since', async () => {
+  const h = await harness(), notes = workOf(h, ['Trip', 'Food', 'Stay']);
+  await h.kept.keep({ id: 'cut', notes });
+  h.contents.set(h.path.Trip, notes[0].after); // done before it was closed
+  h.contents.set(h.path.Stay, `${h.contents.get(h.path.Stay)}\nNew words.`);
+  const { removed } = await h.bundle.finishRemovals(h.repo, h.kept, h.plugin.backupBookNote);
+  assert.deepEqual(['Trip', 'Food', 'Stay'].map(h.has), [false, false, true]);
+  assert.equal(h.backups.length, 1);
+  assert.deepEqual(Array.from(removed, note => note.path).sort(), [h.path.Food, h.path.Trip].sort(), 'both can go back, also the one done before');
+  assert.equal((await h.kept.left()).length, 0);
+});
+
+test('closed in the middle: the start says so, and its Undo puts all of them back', async () => {
+  const h = await harness(), before = new Map(h.contents), notes = workOf(h, ['Trip', 'Food']);
+  await h.kept.keep({ id: 'cut', notes });
+  h.contents.set(h.path.Trip, notes[0].after);
+  const copies = new h.bundle.MapCopies(h.plugin);
+  copies.removals = h.kept;
+  await copies.finish();
+  assert.deepEqual(['Trip', 'Food'].map(h.has), [false, false]);
+  const [notice] = h.Notice.all;
+  assert.match(h.said(), /2/);
+  notice.actions[0].click();
+  await h.idle();
+  assert.deepEqual(h.errors, []);
+  for (const [file, text] of before) assert.equal(h.contents.get(file), text, `${file} is back`);
+  assert.equal(h.plugin.reread, 1);
+  assert.equal((await h.kept.left()).length, 0);
+});
+
+test('the Undo of that start leaves a note changed since, and names it', async () => {
+  const h = await harness(), before = new Map(h.contents);
+  await h.kept.keep({ id: 'cut', notes: workOf(h, ['Trip', 'Food']) });
+  const copies = new h.bundle.MapCopies(h.plugin);
+  copies.removals = h.kept;
+  await copies.finish();
+  h.contents.set(h.path.Food, `${h.contents.get(h.path.Food)}\nNew words.`);
+  h.Notice.all[0].actions[0].click();
+  await h.idle();
+  assert.equal(h.contents.get(h.path.Trip), before.get(h.path.Trip));
+  assert.match(h.contents.get(h.path.Food), /New words\./);
+  assert.equal(h.Notice.all.length, 2);
+  assert.match(h.Notice.all[1].message, /Food/);
+  assert.doesNotMatch(h.Notice.all[1].message, /Trip/);
+});
+
+test('a backup that fails at that start is told, and the removal waits for the next one', async () => {
+  const h = await harness(), good = h.plugin.backupBookNote;
+  await h.kept.keep({ id: 'cut', notes: workOf(h, ['Trip', 'Food']) });
+  const copies = new h.bundle.MapCopies(h.plugin);
+  copies.removals = h.kept;
+  h.plugin.backupBookNote = async () => ({ ok: false });
+  await copies.finish();
+  assert.deepEqual(['Trip', 'Food'].map(h.has), [true, true]);
+  assert.deepEqual([h.notices.length, (await h.kept.left()).length], [1, 1]);
+  h.plugin.backupBookNote = good;
+  await copies.finish();
+  assert.deepEqual(['Trip', 'Food'].map(h.has), [false, false]);
+  assert.equal(h.Notice.all.at(-1).actions.length, 1, 'now with its Undo');
+});
+
+test('an undo that was cut off is finished at the next start, without a word', async () => {
+  const h = await harness(), before = new Map(h.contents);
+  await h.remove(['Trip'], true);
+  // Killed after the first note: nothing is written any more, and nothing takes the kept work away.
+  const write = h.repo.updateNoteRawGuarded, done = h.kept.done;
+  let writes = 0;
+  h.repo.updateNoteRawGuarded = function (...args) { return writes++ ? new Promise(() => {}) : write.apply(this, args); };
+  h.kept.done = async () => {};
+  void h.view.historyTravel.travel(false);
+  for (let i = 0; i < 40 && writes < 2; i++) await dom.tick();
+  assert.equal(['Trip', 'Food'].filter(h.has).length, 1, 'half of them');
+  h.repo.updateNoteRawGuarded = write; h.kept.done = done;
+  const said = h.notices.length;
+  const copies = new h.bundle.MapCopies(h.plugin);
+  copies.removals = h.kept;
+  await copies.finish();
+  for (const [file, text] of before) assert.equal(h.contents.get(file), text, `${file} is back`);
+  assert.equal(h.notices.length, said);
+  assert.equal((await h.kept.left()).length, 0);
+});
+
+test('AI that started to write one of the cards after the menu opened stops all of it', async () => {
+  const h = await harness();
+  h.view.topicRemoval.aiWriting = id => id === h.ids.Food;
+  await h.remove(['Trip'], true);
+  assert.deepEqual(['Trip', 'Food'].map(h.has), [true, true]);
+  assert.equal(h.notices.length, 1);
+});

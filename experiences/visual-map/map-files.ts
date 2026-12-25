@@ -132,32 +132,18 @@ export class MapFiles {
     if (this.map) {
       menu.addSeparator();
       add(t("ui.rename_current_mind_map"), "pencil", () => this.startMapTitleEdit());
-      if (!this.map.aim && isManagedMapPath(this.plugin.settings, this.path))
+      if (!this.map.aim && isManagedMapPath(this.plugin.settings, this.path)) {
         add(t("ui.duplicate_current_mind_map"), "copy", () => this.duplicateCurrentMap());
+        add(t("ui.duplicate_map_bare"), "copy-minus", () => this.duplicateCurrentMap(true));
+      }
       menu.addSeparator();
       add(t("ui.delete_current_mind_map"), "trash-2", () => this.deleteCurrentMap(), true);
     }
     this.uiParts.showMenuUnder(menu, event);
   }
-  /** "Duplicate current mind map": copies the map and its notes into a new, independent map named "<title> copy" (or " 1", " 2" when taken) and opens it. */
-  private duplicateCurrentMap(): void {
-    if (!this.map) return;
-    const source = this.path;
-    let copy = "";
-    void this.plugin
-      .mutate(async () => {
-        if (!this.map || this.path !== source) return;
-        try {
-          const titles = (await this.plugin.repo.topics()).map(topic => topic.title);
-          const title = uniqueDefaultName(t("ui.duplicate_map_title", this.map.title), titles);
-          copy = await this.plugin.repo.duplicateMap(source, title);
-        } catch (error) {
-          errorNotice(error);
-        }
-      })
-      // Outside the mutation: the new tab opens its map through mutate.
-      .then(() => (copy ? this.plugin.openMapInNewTab(copy) : undefined))
-      .catch(error => errorNotice(error));
+  /** Copies the map into a new, independent one named "<title> copy" (or " 1", " 2" when taken), with or without its notes, and opens it. */
+  private duplicateCurrentMap(withoutNotes = false): void {
+    if (this.map) void this.plugin.mapCopies.start({ path: this.path, title: this.map.title }, { withoutNotes });
   }
   openArchive(files: TFile[]): void {
     this.uiParts.openMapModal(

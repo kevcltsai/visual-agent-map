@@ -2,7 +2,9 @@ import { isLegacyAiCard, withLegacyRegionHeld } from "./core/legacy-ai-card";
 import { managedNodeIds } from "./core/ai-lock";
 import { sourceRevision } from "./ai/reference-materials";
 import { parentPath, baseName, isCopyOfNote } from "./core/repository-paths";
-import { copyAttachments, mapAttachmentPaths } from "./core/duplicate-attachments";
+import { bareNote } from "./core/bare-note";
+import { PendingNotes } from "./core/pending-notes";
+import { copyMap, type MapCopyOptions } from "./experiences/visual-map/map-copy/copy-map";
 import {
   type OrganizePlan,
   type MoveProgress,
@@ -52,7 +54,8 @@ import {
   normalizeBodyOrder,
   notePreview,
   localizeHeadings,
-  ownLanguage
+  ownLanguage,
+  noteTitle
 } from "./core/repository-note-body";
 import {
   REFERENCE_TEXT,
@@ -102,8 +105,6 @@ import {
   type NoteLanguage,
   type TranslationKey
 } from "./i18n";
-import type { CanvasItem } from "./experiences/visual-map/canvas-items";
-import { duplicatedCardLinks } from "./experiences/visual-map/duplicated-map";
 import { type KnowledgeRefIO } from "./experiences/visual-map/knowledge-refs";
 import { MapDocument, MapNode, serializeMap, parseMap } from "./map-model";
 import { normalizeReasoningLevel } from "./ai/task-policy";
@@ -303,11 +304,7 @@ export interface MapMeta {
   sources: MapSource[];
 }
 
-function noteTitle(content: string, fm: Record<string, unknown>, fallback: string): string {
-  const body = content.replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/, "");
-  return /^# (.+)$/m.exec(body)?.[1]?.trim() || text(fm.title, fallback);
-}
-
+const noteName = (path: string): string => baseName(path).replace(/\.md$/, "");
 const VAULT_WRITES = new Set([
   "create",
   "createBinary",
@@ -399,8 +396,6 @@ function guardWrites<T extends object>(
     }
   });
 }
-
-const cloneJson = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 
 /** What a new card's note starts with (see `Repository.createNote`). */
 export type NewNoteInitial = Pick<NotePatch, "detail" | "thinkingOrigin" | "summary" | "researchMode"> & {
@@ -548,6 +543,11 @@ export class Repository {
 
   /** Which notes Obsidian's link index can be trusted for; the plugin tells it the vault and index events. */
   readonly linkIndex: LinkIndex;
+  /** The notes of a copied map whose files are still being written: read here as if they were. */
+  readonly pendingNotes = new PendingNotes(
+    () => this.app,
+    () => this.disposed
+  );
 
   /** Called once per vault-wide scan that skipped unreadable maps. */
   onUnreadableMaps?: (failures: { path: string; error: string }[]) => void;
@@ -577,7 +577,7 @@ export class Repository {
   }
 
   hasNote(path: string): boolean {
-    return this.app.vault.getAbstractFileByPath(path) instanceof TFile;
+    return this.app.vault.getAbstractFileByPath(path) instanceof TFile || this.pendingNotes.has(path);
   }
 
   /** Whether a link target written in the note at `fromPath` (a vault path, a path from the note's folder, or a bare name) is a file of the vault. */
@@ -655,7 +655,9 @@ export class Repository {
 
   /** Taken when the path exists, or when a sibling has the same name once case and Unicode form are folded. */
   private pathTaken(path: string): boolean {
-    return !!this.app.vault.getAbstractFileByPath(path) || !!this.foldedSibling(path, "");
+    return (
+      !!this.app.vault.getAbstractFileByPath(path) || !!this.foldedSibling(path, "") || this.pendingNotes.takes(path)
+    );
   }
 
   /** A child of `path`'s folder whose folded name equals `path`'s, other than `exclude`. */
@@ -711,6 +713,8 @@ export class Repository {
   }
 
   async readNote(path: string, map?: MapDocument, ctx?: NoteReadContext): Promise<Note> {
+    const held = this.pendingNotes.text(path);
+    if (held !== undefined) return this.parseNote(path, held, map, ctx);
     const file = this.file(path),
       raw = ctx ? await readOnce(ctx, path, () => this.app.vault.cachedRead(file)) : await this.app.vault.read(file);
     return this.parseNote(path, raw, map, ctx);
@@ -2468,12 +2472,26 @@ export class Repository {
 
   /** True when `path` is an existing Markdown file (a topic note a relation line can link to). */
   private isNoteFile(path: string): boolean {
-    return path.endsWith(".md") && this.app.vault.getAbstractFileByPath(path) instanceof TFile;
+    return path.endsWith(".md") && this.hasNote(path);
+  }
+
+  /** What a rebuild would make of the notes of `map`, before they have a file: written like that, no later rebuild changes them. */
+  noteDeriver(map: MapDocument, mapPath: string): (path: string, content: string) => string {
+    const ownership = new Map(map.nodes.map(node => [node.path, { map, mapPath, node }]));
+    const topics = new Map([[map.id, { map, mapPath }]]);
+    return (path, content) =>
+      this.derivedNoteContent({ path, basename: noteName(path) }, content, ownership, topics) ?? content;
+  }
+  /** The note with its text taken out: title, summary and the look of the card stay (see {@link bareNote}). */
+  bareNote(path: string, content: string): string {
+    const fm = frontmatter(content);
+    const language = this.scaffoldLanguage(content, fm);
+    return bareNote(content, noteTitle(content, fm, noteName(path)), language, this.headingsFor(language));
   }
 
   /** The node note with derived lifecycle fields and references applied, or null when it is not a VAM node note. */
   private derivedNoteContent(
-    file: TFile,
+    file: Pick<TFile, "path" | "basename">,
     content: string,
     ownership: Map<string, { map: MapDocument; mapPath: string; node: MapNode }>,
     topics: Map<string, { map: MapDocument; mapPath: string }>
@@ -2502,7 +2520,7 @@ export class Repository {
   }
 
   private derivedBody(
-    file: TFile,
+    file: Pick<TFile, "path" | "basename">,
     content: string,
     ownership: Map<string, { map: MapDocument; mapPath: string; node: MapNode }>,
     topics: Map<string, { map: MapDocument; mapPath: string }>
@@ -2700,83 +2718,9 @@ export class Repository {
     return path;
   }
 
-  /**
-   * Copies a (non-AIM) map, notes included, to a new map named `title` next to it. The copy is independent: its own
-   * map id, its own note files (new node ids, same titles, body links between the copied notes pointing at the copies)
-   * and its own Map.md. The source is only read. Returns the new Map.md path.
-   */
-  async duplicateMap(sourcePath: string, title: string): Promise<string> {
-    const source = await this.readMap(sourcePath);
-    if (source.aim) throw new Error(this.message("error.duplicate_map_unsupported"));
-    // A card without its note cannot be copied: said before anything is made, so no half a map is left behind.
-    for (const node of source.nodes) this.file(node.path);
-    const nodes = new Set(source.nodes.map(node => node.id));
-    const copies = new Map<string, MapNode>(),
-      pairs: Array<{ from: string; to: string }> = [];
-    const mapPath = await this.createMap(title);
-    try {
-      const target = await this.readMap(mapPath);
-      for (const node of source.nodes) {
-        const copy = await this.duplicateNote(node.path, target, mapPath, { keepTitle: true });
-        copies.set(node.id, copy);
-        pairs.push({ from: node.path, to: copy.path });
-      }
-      // The pictures the map holds are copied with it, so the copy keeps them when the original's are deleted.
-      const attachments = await copyAttachments(
-        this.app,
-        this.topicRoot(mapPath),
-        mapAttachmentPaths(this.app, source)
-      );
-      const attachmentCopy = new Map(attachments.map(pair => [pair.from, pair.to]));
-      await this.rewriteCopiedNoteLinks(pairs, attachments);
-      const fresh = (id: string): string => copies.get(id)?.id ?? id;
-      const freshIds = (ids: string[]): string[] => ids.map(fresh);
-      await this.updateMap(mapPath, map => {
-        map.nodes = source.nodes.map(node => {
-          const copy = copies.get(node.id)!;
-          return {
-            ...cloneJson(node),
-            id: copy.id,
-            path: copy.path,
-            parentId: node.parentId && nodes.has(node.parentId) ? fresh(node.parentId) : null
-          };
-        });
-        map.viewport = { ...source.viewport };
-        for (const key of ["outputLanguage", "aiMode", "layout", "detailTemplateId", "toneId"] as const)
-          if (source[key] !== undefined) (map as unknown as Record<string, unknown>)[key] = cloneJson(source[key]);
-        Object.assign(map, duplicatedCardLinks(source, new Map([...copies].map(([id, copy]) => [id, copy.id]))));
-        if (source.canvasItems)
-          map.canvasItems = source.canvasItems.map(item => {
-            const next = cloneJson(item) as Record<string, unknown>;
-            if (typeof next.path === "string") next.path = attachmentCopy.get(next.path) ?? next.path;
-            // Boundaries, summaries and text notes name topics by id; a copy of them names the copied topics.
-            if (typeof next.parentId === "string") next.parentId = fresh(next.parentId);
-            if (Array.isArray(next.members)) next.members = freshIds(next.members as string[]);
-            if (Array.isArray(next.links)) next.links = freshIds(next.links as string[]);
-            // An annotated image's root topic is the copied topic.
-            if (next.kind === "annotated-image" && typeof next.topicId === "string") next.topicId = fresh(next.topicId);
-            // An annotated image's anchor relations: the topic end is the copied topic, the anchor id stays.
-            if (next.kind === "annotated-image" && Array.isArray(next.relations)) {
-              const anchors = new Set(
-                (Array.isArray(next.anchors) ? (next.anchors as Array<{ id?: unknown }>) : []).map(anchor => anchor.id)
-              );
-              next.relations = (next.relations as Array<{ from: string; to: string }>).map(relation => ({
-                ...relation,
-                from: anchors.has(relation.from) ? relation.from : fresh(relation.from),
-                to: anchors.has(relation.to) ? relation.to : fresh(relation.to)
-              }));
-            }
-            return next as unknown as CanvasItem;
-          });
-      });
-      await this.rebuildDerivedData({ roots: [this.topicRoot(mapPath)] });
-      return mapPath;
-    } catch (error) {
-      // Nothing of a failed copy is left: its folder (made just now, holding only what this copy wrote) goes to the trash.
-      const folder = this.app.vault.getAbstractFileByPath(this.topicRoot(mapPath));
-      if (folder) await this.app.fileManager.trashFile(folder).catch(() => undefined);
-      throw error;
-    }
+  /** Copies a map, or one branch of it, to a new map (see {@link copyMap}). Returns the new Map.md path. */
+  duplicateMap(sourcePath: string, title: string, options: MapCopyOptions = {}): Promise<string> {
+    return copyMap(this, sourcePath, title, options);
   }
 
   /** What {@link FolderMoves} works through: this view, so a scoped view's write guard stays on its moves. */

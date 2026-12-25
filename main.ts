@@ -151,6 +151,7 @@ import { type MapDocument } from "./map-model";
 import { type MapMoves, ownMoves, rebaseMaps, refilledHolders } from "./experiences/visual-map/rebase-maps";
 import { watchLinkIndex } from "./core/link-index";
 import { relinkAtStartup } from "./experiences/visual-map/merged-card-relink";
+import { MapCopies } from "./experiences/visual-map/map-copy/map-copies";
 import { lastPlaced, outsideRenames, placedKey, touchedPaths, type QueuedMove } from "./core/rename-batch";
 import {
   DEFAULT_SETTINGS,
@@ -295,10 +296,11 @@ export default class VisualAgentMapPlugin extends Plugin {
   }
   /** Set by onunload; a write or sync that arrives after it is refused. */
   private unloaded = false;
-  /** Stage, elapsed time and the unsaved answer preview of research and chart steps in flight, keyed by note path. */
   /** Map views with a pan or zoom not yet written (waiting for the debounce or queued); unload sends them at once. */
   readonly viewportsPending = new Set<{ flushViewportOnUnload(): void }>();
+  /** Stage, elapsed time and the unsaved answer preview of research and chart steps in flight, keyed by note path. */
   readonly researchProgress = new ResearchProgressStore();
+  readonly mapCopies = new MapCopies(this);
   /** Owns the background chart queue. Every port is read on use: tests and onload replace these objects after construction. */
   readonly topicRuns = new TopicRuns({
     log: line => this.logs.appendLog("info", line),
@@ -1196,15 +1198,14 @@ export default class VisualAgentMapPlugin extends Plugin {
     this.repo = new Repository(this.app, this.settings, recovery);
     this.repo.renameWatch.log = line => this.logs.appendLog("info", line); // a stale link update of a renamed note is put right (RenameRepairWatch)
     this.repo.obsidianMayUpdateLinks(); // note which "update links" setting is on before any dialog changes it
+    await this.mapCopies.load();
     this.repo.onUnreadableMaps = failures => this.reportUnreadableMaps(failures);
-    // Takes back card notes whose Map.md write a crash cut off, before any rebuildDerivedData strips their map id and
-    // before a chat batch stages cards (the view awaits `orphansAdopted` first). `ready` does not wait for the layout:
-    // Obsidian sets layoutReady only after every visible VAM tab opened, and a tab's onOpen awaits `ready`. So a vault
-    // already migrated adopts on layout ready, when Obsidian has finished scanning the vault folder (a note added while VAM
-    // was closed is not in the file list before that). An unmigrated vault adopts at once, ahead of its migrate and rebuild,
-    // inside `ready`. A failure is logged by mutate, not fatal; views open meanwhile re-read the map through mutate.
+    // Finishes copies and takes back card notes a crash cut off, before any rebuildDerivedData strips their map id and before a chat
+    // batch stages cards (the view awaits `orphansAdopted`). `ready` cannot wait for the layout, which waits for every visible VAM tab,
+    // which awaits `ready`: a migrated vault adopts on layout ready (its folder is scanned then), an unmigrated one at once in `ready`.
     const adopt = (): Promise<void> =>
       this.mutate(async () => {
+        await this.mapCopies.finish();
         await relinkAtStartup(this.repo, line => this.logs.appendLog("warn", line), this);
         const adopted = await this.repo.adoptOrphanNodeNotes({
           skipped: path => this.logs.appendLog("warn", t("log.orphan_note_skipped_duplicate_id_0", path)),
@@ -1213,8 +1214,7 @@ export default class VisualAgentMapPlugin extends Plugin {
         });
         if (adopted) this.logs.appendLog("warn", t("log.adopted_orphan_notes_0", String(adopted)));
       }).catch(() => undefined);
-    // An unmigrated vault adopts once inside `ready` (ahead of its migrate rebuild) and again after the layout, which
-    // catches notes Obsidian had not scanned yet; adoption is idempotent. `orphansAdopted` is the last of these.
+    // Unmigrated: once in `ready`, and again after the layout (notes not scanned yet). `orphansAdopted` is the last of these.
     const firstAdopt = this.settings.migrated ? Promise.resolve() : adopt();
     const layoutReady = new Promise<void>(resolve => this.app.workspace.onLayoutReady(resolve));
     this.orphansAdopted = firstAdopt.then(() => layoutReady).then(adopt);

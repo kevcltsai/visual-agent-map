@@ -49,7 +49,7 @@ async function harness({ style = 'builtin:ai-suggested', detail } = {}) {
   repo.settings = host.settings;
   // What the map's list keeps on this device about the cards.
   const told = {}; host.app = { ...host.app, loadLocalStorage: () => null, saveLocalStorage: (_key, data) => { told.left = data?.left ?? []; } };
-  const { VisualAgentMapView } = load('main.ts', { obsidian: { ...obsidian, Notice: class { constructor(message) { notices.push(message); } } } });
+  const { VisualAgentMapView } = load('main.ts', { obsidian: { ...obsidian, Notice: class { constructor(message) { notices.push(message); } hide() {} } } });
   const view = new VisualAgentMapView({ app }, attachTopicRuns(host));
   view.notes = new Map([[node.id, { title: 'Swing plane' }]]);
   Object.assign(view, { path: MAP, map: mapDoc, contentEl: { querySelector: () => null }, render() {}, ancestorContext: async () => '' }); Object.assign(view.mapWrite ??= {}, { hydrate: async () => {} });

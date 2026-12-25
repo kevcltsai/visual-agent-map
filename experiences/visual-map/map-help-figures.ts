@@ -1,7 +1,19 @@
 import { t, type TranslationKey } from "../../i18n";
 import type { TopicRelationKind } from "../../map-model";
 
-export type HelpFigure = "line" | "affected" | "kinds" | "original" | "tab" | "hypothesis" | "knowledge" | "question";
+export type HelpFigure =
+  | "ask"
+  | "removed"
+  | "unsourced"
+  | "maps"
+  | "line"
+  | "affected"
+  | "kinds"
+  | "original"
+  | "tab"
+  | "hypothesis"
+  | "knowledge"
+  | "question";
 
 /** Drawn, not photographed: in the colours of the user's theme, in their language, and never out of date with a screenshot. */
 const WIDTH = 360;
@@ -85,9 +97,24 @@ class Drawing {
     const el = this.add("text", `vam-maphelp-mark-name ${look}`, { x: x + 13, y: y + h / 2, "font-size": 11 });
     el.textContent = name;
   }
-  tag(value: string, right: number, y: number): void {
-    this.add("rect", "vam-maphelp-tag", { x: right - 64, y: y - 9, width: 64, height: 18, rx: 6 });
-    this.text(value, "vam-maphelp-tag-name", [right - 32, y + 4], 56, 11);
+  tag(value: string, right: number, y: number, width = 64, look = ""): void {
+    this.add("rect", `vam-maphelp-tag ${look}`.trim(), { x: right - width, y: y - 9, width, height: 18, rx: 6 });
+    this.text(value, `vam-maphelp-tag-name ${look}`.trim(), [right - width / 2, y + 4], width - 8, 11);
+  }
+  /** A button or a row of a menu; `is-on`: the one to press. */
+  button(value: string, [x, y]: Point, width: number, look = "", height = 24): void {
+    this.add("rect", `vam-maphelp-button ${look}`.trim(), { x, y, width, height, rx: 5 });
+    this.text(value, `vam-maphelp-button-name ${look}`.trim(), [x + width / 2, y + height / 2 + 4], width - 10, 12);
+  }
+  /** A whole map, with its name. */
+  box(name: TranslationKey, [x, y]: Point, width: number, height: number): void {
+    this.add("rect", "vam-maphelp-zone is-knowledge", { x, y, width, height, rx: 10 });
+    this.text(t(name), "vam-maphelp-zone-name is-knowledge", [x + 12, y + 20], width - 24, 12);
+  }
+  /** From here to there: not a line of the map, so it has no word. */
+  jump(from: Point, to: Point): void {
+    this.add("path", "vam-maphelp-jump", { d: `M ${from.join(" ")} L ${to[0] - 8} ${to[1]}` });
+    this.add("path", "vam-maphelp-jump-tip", { d: `M ${to[0]} ${to[1]} l -9 -5 v 10 Z` });
   }
   diamond([x, y]: Point, w: number, h: number): void {
     this.add("path", "vam-maphelp-diamond", { d: `M ${x} ${y - h} L ${x + w} ${y} L ${x} ${y + h} L ${x - w} ${y} Z` });
@@ -126,6 +153,43 @@ const KINDS: readonly (readonly [TopicRelationKind, TranslationKey, TranslationK
 /** The picture `name` of a page. The text beside it says the same, so it is hidden from a screen reader. */
 export function helpFigure(name: HelpFigure): SVGSVGElement {
   switch (name) {
+    case "ask": {
+      const drawing = new Drawing(132);
+      const x = 24;
+      drawing.button(t("ui.card_tool_ai"), [x, 14], 40, "is-on");
+      drawing.button(t("ui.card_tool_note"), [x + 46, 14], 52);
+      drawing.button("⋯", [x + 104, 14], 28);
+      drawing.card("ui.maphelp_fig_rent", [x, 46]);
+      drawing.jump([x + CARD.w + 10, 26], [208, 26]);
+      drawing.button(t("ui.card_menu_brief_research"), [214, 14], 122, "is-row", 30);
+      drawing.button(t("ui.research_all_notes"), [214, 48], 122, "is-row", 30);
+      return drawing.svg;
+    }
+    case "removed": {
+      const drawing = new Drawing(112);
+      drawing.button("↶", [24, 12], 30);
+      drawing.button("▾", [56, 12], 26, "is-on");
+      drawing.button("", [24, 44], 312, "is-row", 54);
+      drawing.text(t("ui.maphelp_fig_rent"), "vam-maphelp-name", [104, 75], 140, 13);
+      drawing.button(t("ui.add_to_mind_map"), [212, 58], 112, "is-on", 26);
+      return drawing.svg;
+    }
+    case "unsourced": {
+      const drawing = new Drawing(84);
+      const x = (WIDTH - CARD.w) / 2;
+      drawing.card("ui.maphelp_fig_people", [x, 28]);
+      drawing.tag(`${t("ui.unsourced_tag")} ▾`, x + CARD.w + 14, 28, 96, "is-quiet");
+      return drawing.svg;
+    }
+    case "maps": {
+      const drawing = new Drawing(112);
+      drawing.box("ui.maphelp_fig_here", [6, 6], 158, 100);
+      drawing.box("ui.maphelp_fig_other", [196, 6], 158, 100);
+      drawing.jump([152, 66], [208, 66]);
+      drawing.card("ui.maphelp_fig_rent", [19, 46]);
+      drawing.card("ui.maphelp_fig_street", [209, 46]);
+      return drawing.svg;
+    }
     case "line":
       return pair(false).svg;
     case "affected":

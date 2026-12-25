@@ -19,14 +19,14 @@ type Block =
   | { readonly kind: "figure"; readonly figure: HelpFigure }
   /** From here to the end of the page: folded behind this title. */
   | { readonly kind: "more"; readonly key: TranslationKey };
-export type HelpPageId = "line" | "tone" | "hyp" | "tree";
+export type HelpPageId = "one" | "back" | "hot" | "src" | "rel" | "line" | "tone" | "hyp" | "tree";
 export interface HelpPage {
   readonly id: HelpPageId;
   readonly title: TranslationKey;
   /** Other words people look for, never shown. */
   readonly words: TranslationKey;
-  /** Finds on the canvas what the page explains. */
-  readonly mark: string;
+  /** Finds on the canvas what the page explains; none for something to do. */
+  readonly mark?: string;
   readonly blocks: readonly Block[];
 }
 /** What 說明 finds besides its pages: it stands elsewhere already. */
@@ -47,6 +47,103 @@ const figure = (name: HelpFigure): Block => ({ kind: "figure", figure: name });
 
 /** The pages, in the order of the contents. A new kind of mark on the map gets its page here. */
 export const HELP_PAGES: readonly HelpPage[] = [
+  {
+    id: "one",
+    title: "ui.maphelp_one",
+    words: "ui.maphelp_one_words",
+    blocks: [
+      lead("ui.maphelp_one_lead"),
+      title("ui.maphelp_one_when"),
+      text("ui.maphelp_one_when_text"),
+      title("ui.maphelp_one_how"),
+      figure("ask"),
+      text("ui.maphelp_one_how_0", "ui.card_tool_ai"),
+      term("ui.card_menu_brief_research", "ui.maphelp_one_quick"),
+      term("ui.research_all_notes", "ui.maphelp_one_full_0", "ui.topic_chat_send"),
+      small("ui.maphelp_one_uses"),
+      title("ui.maphelp_one_after"),
+      text("ui.maphelp_one_after_0", "ui.card_tool_note"),
+      title("ui.maphelp_one_drop"),
+      text("ui.maphelp_one_drop_0", "ui.undo"),
+      title("ui.maphelp_one_stop"),
+      text("ui.maphelp_one_stop_0", "ui.map_chat_stop"),
+      title("ui.maphelp_one_unseen"),
+      text("ui.maphelp_one_unseen_0", "ui.level_view_all")
+    ]
+  },
+  {
+    id: "back",
+    title: "ui.maphelp_back_page",
+    words: "ui.maphelp_back_words",
+    blocks: [
+      lead("ui.maphelp_back_lead"),
+      title("ui.maphelp_back_now"),
+      text("ui.maphelp_back_now_0", "ui.undo"),
+      title("ui.maphelp_back_later"),
+      figure("removed"),
+      text("ui.maphelp_back_later_0_1_2", "ui.undo", "ui.recently_removed", "ui.add_to_mind_map"),
+      title("ui.maphelp_back_where"),
+      text("ui.maphelp_back_where_text"),
+      title("ui.maphelp_back_only"),
+      text("ui.maphelp_back_only_0", "ui.removed_branch_only_this"),
+      small("ui.maphelp_back_file")
+    ]
+  },
+  {
+    id: "hot",
+    title: "ui.maphelp_hot",
+    words: "ui.maphelp_hot_words",
+    mark: '[data-tree-change="affected"]',
+    blocks: [
+      lead("ui.maphelp_hot_lead"),
+      figure("affected"),
+      text("ui.maphelp_hot_example"),
+      title("ui.maphelp_hot_do"),
+      text("ui.maphelp_hot_do_0_1", "ui.tree_change_affected", "ui.synthesize"),
+      title("ui.maphelp_hot_keep"),
+      text("ui.maphelp_hot_keep_0_1", "ui.tree_change_affected", "ui.unsourced_close"),
+      title("ui.maphelp_hot_when"),
+      text("ui.maphelp_hot_when_0_1", "ui.relation_name_supports", "ui.relation_name_derives_from")
+    ]
+  },
+  {
+    id: "src",
+    title: "ui.maphelp_src",
+    words: "ui.maphelp_src_words",
+    mark: ".vam-proof-tag.is-unsourced",
+    blocks: [
+      lead("ui.maphelp_src_lead"),
+      figure("unsourced"),
+      text("ui.maphelp_src_mean"),
+      title("ui.maphelp_src_do"),
+      text("ui.maphelp_src_do_0_1", "ui.unsourced_tag", "ui.unsourced_again"),
+      title("ui.maphelp_src_self"),
+      text("ui.maphelp_src_self_0", "ui.card_tool_note"),
+      title("ui.maphelp_src_close"),
+      text("ui.maphelp_src_close_0_1", "ui.unsourced_tag", "ui.unsourced_close"),
+      small("ui.maphelp_src_none")
+    ]
+  },
+  {
+    id: "rel",
+    title: "ui.maphelp_rel",
+    words: "ui.maphelp_rel_words",
+    blocks: [
+      lead("ui.maphelp_rel_lead"),
+      figure("maps"),
+      title("ui.maphelp_rel_when"),
+      text("ui.maphelp_rel_when_text"),
+      title("ui.maphelp_rel_how"),
+      text("ui.maphelp_rel_how_0_1", "ui.related_cards", "ui.related_find"),
+      text("ui.maphelp_rel_list"),
+      title("ui.maphelp_rel_back"),
+      text("ui.maphelp_rel_back_text"),
+      title("ui.maphelp_rel_safe"),
+      text("ui.maphelp_rel_safe_text"),
+      title("ui.maphelp_rel_unseen"),
+      text("ui.maphelp_rel_unseen_text")
+    ]
+  },
   {
     id: "line",
     title: "ui.maphelp_line",

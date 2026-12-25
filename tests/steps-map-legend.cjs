@@ -177,7 +177,7 @@ test('the search of 說明 finds a page by its name, by what people call it, by 
   assert.equal(found('連線').join(), 'line');
   assert.equal(found('连线')[0], 'line');
   assert.equal(found('怎麼把線刪掉？')[0], 'line');
-  assert.equal(found('為什麼卡片變黃')[0], 'line');
+  assert.equal(found('為什麼卡片變黃')[0], 'hot');
   assert.equal(found('菱形')[0], 'hyp');
   assert.equal(found('問題樹')[0], 'tree');
   assert.equal(found('换语气')[0], 'tone');
@@ -209,8 +209,8 @@ test('a whole question in Chinese lands on the paragraph that answers it', () =>
     ['看不到線', /^line: 切到「編輯」/],
     ['怎麼連接兩張卡', /^line: 點卡片的.*「關係」/],
     ['加一條線', /^line: 點卡片的.*「關係」/],
-    ['为什么卡片变黄', /^line: 店租改了/],
-    ['黃色的卡片', /^line: 店租改了/],
+    ['为什么卡片变黄', /^hot: /],
+    ['黃色的卡片', /^hot: /],
     ['怎麼刪除分頁', /^tone: .*「刪除分頁」/],
     ['假設怎麼改', /^hyp: 在同一個地方/],
     ['知識樹跟問題樹差在哪', /^tree: 想弄懂一個主題/],

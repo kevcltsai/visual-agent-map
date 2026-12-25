@@ -188,7 +188,7 @@ export class MapHelpPanel {
   private drawHome(body: HTMLElement): void {
     this.host.legend(body);
     const canvas = this.host.canvas();
-    const here = HELP_PAGES.filter(page => canvas?.querySelector(page.mark));
+    const here = HELP_PAGES.filter(page => page.mark && canvas?.querySelector(page.mark));
     if (here.length) body.createDiv({ cls: "vam-legend-group-title", text: t("ui.maphelp_here") });
     for (const page of here) this.row(body, t(page.title), () => this.go(page.id));
     this.row(body, t("ui.maphelp_all"), () => this.go("all"));

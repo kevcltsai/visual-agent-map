@@ -24,7 +24,7 @@ integrationTest('node plus adds a child without opening a duplicate right-click 
   view.notes = new Map([[topic.id, { title: 'Parent', summary: '', status: 'completed' }]]);
   view.render = () => {};
   let added = 0, opened = [], details = [], next = [], renders = 0;
-  view.topicCreate.addNode = parent => { added += parent.id === topic.id ? 1 : 0; }; view.cardMenu.openAddMenu = () => { throw new Error('the edge + adds right away, with no type menu'); }; view.mapQueue.enqueue = work => work(); view.openNodePanel = (topic, mode) => opened.push([topic.id, mode]);
+  view.topicCreate.addNode = parent => { added += parent.id === topic.id ? 1 : 0; }; view.mapQueue.enqueue = work => work(); view.openNodePanel = (topic, mode) => opened.push([topic.id, mode]);
   view.openDetails = topic => details.push(topic.id); view.topicChatWindows.openTopicChat = topic => next.push(topic.id); view.render = () => { renders++; };
   view.renderNode(topic);
   assert.equal(buttons.some(button => button.text === '+'), false, 'the + circle is gone');
@@ -1720,15 +1720,12 @@ const heKindNames = ['Card', 'Action', 'Atomic knowledge', 'Hypothesis', 'Eviden
 const heDialogKindIds = ['topic', 'atomic', 'hypothesis', 'evidence', 'conclusion', 'action'];
 const heDialogKindNames = ['Card', 'Atomic knowledge', 'Hypothesis', 'Evidence', 'Conclusion', 'Action'];
 const heKindIds = ['topic', 'action', 'atomic', 'hypothesis', 'evidence', 'conclusion'];
-integrationTest('hypothesis-evidence: the add menu for a new top-level topic (empty-map button) lists the six types in order, each creating that type', () => {
+integrationTest('hypothesis-evidence: the empty map button adds an ordinary top-level card at once, with no list of types', () => {
   const { view, menus } = heFixture();
-  const calls = []; view.topicCreate.addNode = (...args) => calls.push(args); view.mapQueue.enqueue = work => work();
-  view.cardMenu.openAddMenu({}, null);
-  assert.equal(menus.length, 1);
-  assert.deepEqual(menus[0].titles.slice(0, heKindNames.length), heKindNames);
-  assert.equal(menus[0].titles.some(title => /hypothesis/i.test(title) && title !== 'Hypothesis'), false, 'the old "Add hypothesis" item is gone');
-  menus[0].clicks.slice(0, heKindNames.length).forEach(click => click());
-  assert.deepEqual(calls, heKindIds.map(kind => [null, undefined, true, true, kind]));
+  const calls = []; view.topicCreate.addNode = (...args) => { calls.push(args); return Promise.resolve(); }; view.mapQueue.enqueue = work => work();
+  view.cardMenu.addCard(null);
+  assert.equal(menus.length, 0);
+  assert.deepEqual(calls, [[null, undefined, true, true, undefined]]);
 });
 integrationTest('hypothesis-evidence: the panel body has no "Add sub-hypothesis" or "Add subcard…" (V3.3 B11: card settings no longer adds cards)', () => {
   const { view } = heFixture();

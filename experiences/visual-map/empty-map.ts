@@ -117,13 +117,7 @@ export class EmptyMap {
     box.createDiv({ text: t("ui.this_mind_map_has_no_topics_click_topic_to_create_the_first") });
     add.addEventListener("click", event => {
       event.stopPropagation();
-      // The menu opens under the button, also when the click came from the keyboard.
-      const rect = add.getBoundingClientRect?.();
-      const at =
-        rect && typeof MouseEvent === "function"
-          ? new MouseEvent("click", { clientX: rect.left, clientY: rect.bottom })
-          : event;
-      this.cardMenu.openAddMenu(at, null);
+      this.cardMenu.addCard(null);
     });
   }
   /** The chat started or ended something: an empty canvas follows it. */

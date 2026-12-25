@@ -3400,29 +3400,28 @@ test('fillDraft fills the field and selects the blank; it never sends', () => {
   const f = heroFixture(); const c = f.panel; const input = c.inputEl; input.setSelectionRange = (a, b) => { input.selectionStart = a; input.selectionEnd = b; };
   c.fillDraft('我想搞懂手沖咖啡為什麼會酸', '手沖咖啡為什麼會酸'); assert.equal(input.value, '我想搞懂手沖咖啡為什麼會酸'); assert.deepEqual([input.selectionStart, input.selectionEnd], [4, 13]); assert.equal(f.calls.send, 0);
 });
-test('Book entry 12: the opening screen shows two examples under the field (owner 2026-11-23), the picture one first, then the book one, each drawn as a picture of its result; a click fills the field and selects the blank', () => {
+test('Book entry 12: the opening screen shows four things to do under the field (owner 2026-12-26), the book one last, each drawn as a picture of its result; a click fills the field and selects the blank', () => {
   const f = heroFixture(); const c = f.panel; const buttons = exampleButtons(c);
-  assert.equal(buttons.length, 4, 'four examples (owner 2026-12-02 added the atomic one, 2026-12-03 the bottom-up one)');
+  assert.equal(buttons.length, 4, 'four examples');
   assert.equal(c.examplesEl.parent, c.heroActionsEl, 'in the opening screen\'s actions, below the composer'); assert.equal(c.examplesEl.attrs.role, 'group'); assert.equal(c.examplesEl.attrs['aria-label'], 'Examples');
-  assert.match(visibleText(buttons[0]), /Start from a picture/); assert.equal(find(buttons[0], i => hasClass(i, 'vam-map-chat-example-thumb')).attrs['aria-hidden'], 'true', 'the picture is not read out');
-  assert.match(visibleText(buttons[1]), /picture book/i); assert.ok(!find(buttons[1], i => hasClass(i, 'vam-map-chat-example-new')), 'no new tag');
+  assert.match(visibleText(buttons[0]), /Learn a new field/); assert.equal(find(buttons[0], i => hasClass(i, 'vam-map-chat-example-thumb')).attrs['aria-hidden'], 'true', 'the picture is not read out');
+  assert.match(visibleText(buttons[3]), /picture book/i); assert.ok(!find(buttons[3], i => hasClass(i, 'vam-map-chat-example-new')), 'no new tag');
   assert.equal(c.heroActionsEl.hidden, false);
-  buttons[1].click();
+  buttons[3].click();
   assert.equal(c.inputEl.value, 'I want to make a picture book about “topic”. Build the outline first.');
   assert.equal(f.page.doc.activeElement, c.inputEl, 'the keyboard stays in the field');
   assert.equal(c.inputEl.value.slice(c.inputEl.selectionStart, c.inputEl.selectionEnd), 'topic', 'the blank is selected, so typing replaces it');
   assert.equal(f.calls.send, 0, 'a click does not send');
-  buttons[0].click(); assert.equal(c.inputEl.value.slice(c.inputEl.selectionStart, c.inputEl.selectionEnd), 'back stretches');
-  assert.equal(f.calls.send, 0, 'the picture example does not send either');
-  assert.match(visibleText(buttons[2]), /atomic concepts/);
-  buttons[2].click(); assert.match(c.inputEl.value, /every leaf card is one atomic concept/);
-  assert.equal(c.inputEl.value.slice(c.inputEl.selectionStart, c.inputEl.selectionEnd), 'topic');
-  assert.equal(c.bookFlow.bookIntent, false, 'the atomic example is not the book flow');
-  assert.equal(f.calls.send, 0, 'the atomic example does not send either');
-  assert.match(visibleText(buttons[3]), /Build up from the bottom/);
-  buttons[3].click(); assert.match(c.inputEl.value, /from the bottom up.*one overall conclusion/);
-  assert.equal(c.inputEl.value.slice(c.inputEl.selectionStart, c.inputEl.selectionEnd), 'topic');
-  assert.equal(c.bookFlow.bookIntent, false, 'the bottom-up example is not the book flow'); assert.equal(f.calls.send, 0, 'it does not send either');
+  for (const [at, name, sentence, blank] of [
+    [0, /Learn a new field/, /understand “topic” in two weeks/, 'topic'],
+    [1, /Compare options/, /between “A” and “B”/, 'A'],
+    [2, /Plan something/, /what I need to prepare and decide/, 'do something']
+  ]) {
+    assert.match(visibleText(buttons[at]), name);
+    buttons[at].click(); assert.match(c.inputEl.value, sentence);
+    assert.equal(c.inputEl.value.slice(c.inputEl.selectionStart, c.inputEl.selectionEnd), blank);
+    assert.equal(c.bookFlow.bookIntent, false, 'not the book flow'); assert.equal(f.calls.send, 0, 'a click does not send');
+  }
 });
 test('Book entry 12: the examples are in Traditional Chinese: labels, the picture one with the owner\'s sentence, the book one with the 「主題」 blank', () => {
   const f = heroFixture(); f.setLanguage('zh-TW'); f.panel.relabel(); const c = f.panel; const buttons = exampleButtons(c);
@@ -3557,8 +3556,8 @@ integrationTest('UX B10: "Create an empty mind map" clears the draft typed on th
   assert.match(visibleText(box), /This mind map has no cards yet\./); assert.doesNotMatch(visibleText(box), /＋ Topic|\+ Topic/, 'no pointer to the removed toolbar button');
   const addButtons = findAll(box, i => i.tag === 'button');
   assert.deepEqual(addButtons.map(b => b.text), ['+ Add first card'], 'the empty canvas has the one "Add first topic" button');
-  const opened = []; h.view.cardMenu.openAddMenu = (event, parent) => opened.push([event, parent]);
-  addButtons[0].click(); assert.equal(opened.length, 1); assert.equal(opened[0][1], null, 'the button adds a top-level topic');
+  const opened = []; h.view.cardMenu.addCard = parent => opened.push(parent);
+  addButtons[0].click(); assert.equal(opened.length, 1); assert.equal(opened[0], null, 'the button adds a top-level topic');
   const source = ['view', 'map-files', 'header-bar'].map(name => fs.readFileSync(path.join(root, `experiences/visual-map/${name}.ts`), 'utf8')).join('\n');
   assert.match(source, /this\.contentEl\.querySelector<HTMLElement>\("\.vam-empty \.vam-empty-add"\)\?\.focus\(\)/, 'the keyboard goes to the empty canvas "Add first topic"');
   assert.doesNotMatch(source, /\.vam-map-tools \.mod-cta/, 'the toolbar no longer has a primary add button to focus');
@@ -3595,7 +3594,7 @@ integrationTest('goal banner P3 (header simplify): no "+ Topic" or chevron; star
 });
 integrationTest('goal banner P3: the empty canvas button opens the add menu and the keyboard goes to it after "Create an empty mind map"', async () => {
   const h = await harness({ empty: true }); await h.view.mapWrite.hydrate();
-  const menu = []; h.view.cardMenu.openAddMenu = (event, parent) => menu.push(parent);
+  const menu = []; h.view.cardMenu.addCard = parent => menu.push(parent);
   const box = element('div'); h.view.emptyMap.fillEmptyMap(box);
   const add = findAll(box, i => i.tag === 'button')[0];
   assert.equal(add.attrs.tabindex, undefined, 'Tab reaches it'); assert.ok(add.classes.includes('vam-empty-add'));

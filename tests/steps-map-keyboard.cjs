@@ -507,25 +507,24 @@ test('21: new cards of one map are "New card", "New card 1", "New card 2" in ord
   assert.equal(JSON.stringify(titles), JSON.stringify(['New card', 'New card 1', 'New card 2']));
 });
 
-test('21: the card "+" and the toolbar "+ Topic" open a type list (six types and a text block) instead of a name dialog; a pick adds with that type', async () => {
+test('21: "Add first card" and the "+" of a text block add an ordinary card at once; a double press adds one; "Add another type" still lists six types and a text block', async () => {
   const h = await harness(); realAdd(h);
   const menus = [];
-  h.view.uiParts.newMenu = () => { const m = { items: [], addSeparator() { return m; }, addItem(cb) { const it = { setTitle(t) { this.title = t; return this; }, setIcon() { return this; }, onClick(f) { this.run = f; return this; } }; cb(it); m.items.push(it); return m; }, showAtMouseEvent() { m.shown = true; }, select(n) { m.selected = n; } }; menus.push(m); return m; };
-  h.view.canvasItemEdits.canEditText = () => true;
-  const textUnder = []; h.view.textNodes.addTextNodeUnder = parent => textUnder.push(parent?.id ?? null);
+  h.view.uiParts.newMenu = () => { menus.push(1); throw new Error('no list opens'); };
   const leaf = h.map().nodes.find(n => n.id === h.ids.leaf);
-  h.view.cardMenu.openAddMenu({}, leaf);
-  const menu = menus[0];
-  assert.equal(menu.shown, true); assert.equal(menu.selected, 0, 'Enter takes the first row');
-  assert.equal(menu.items.length, 7, 'six types, then the text block');
-  assert.ok(!menu.items.some(i => i.title === 'AI card'));
-  assert.equal(menu.items[0].title, 'Card'); assert.equal(menu.items.at(-1).title, 'Add text');
+  h.view.cardMenu.addCard(leaf); h.view.cardMenu.addCard(leaf);
+  await until(() => h.map().nodes.length === 5); await tick(); await tick();
+  assert.equal(h.map().nodes.length, 5, 'the second press of a double press adds nothing');
+  assert.equal(menus.length, 0);
   assert.equal(h.modals.filter(m => m.constructor.name === 'NameModal').length, 0);
-  assert.equal(h.map().nodes.length, 4, 'nothing is made before a pick');
-  menu.items[0].run(); await until(() => h.map().nodes.length === 5); await tick();
   const fresh = freshCard(h);
   assert.equal(fresh.parentId, h.ids.leaf); assert.equal(h.view.notes.get(fresh.id).title, 'New card'); assert.ok(h.view.cardTextEdit.inlineName, 'the title is open for typing');
-  menu.items.at(-1).run(); await tick();
+  const rows = []; const menu = { addSeparator() { return menu; }, addItem(cb) { const it = { setTitle(t) { this.title = t; return this; }, setIcon() { return this; }, onClick(f) { this.run = f; return this; } }; cb(it); rows.push(it); return menu; } };
+  h.view.canvasItemEdits.canEditText = () => true;
+  const textUnder = []; h.view.textNodes.addTextNodeUnder = parent => textUnder.push(parent?.id ?? null);
+  h.view.cardMenu.fillAddMenu(menu, leaf);
+  assert.equal(rows.length, 7, 'six types, then the text block'); assert.equal(rows[0].title, 'Card'); assert.equal(rows.at(-1).title, 'Add text');
+  rows.at(-1).run(); await tick();
   assert.equal(JSON.stringify(textUnder), JSON.stringify([h.ids.leaf]), 'the text block goes under the card');
 });
 
@@ -563,15 +562,11 @@ const assertAllSelected = (h, label) => {
   assert.deepEqual([field.selectionStart, field.selectionEnd], [0, 'New card'.length], `${label}: the whole default name is selected, so typing replaces it`);
 };
 
-test('F21: Mod+Enter, Shift+Enter, the type list and the card "+" all leave the new card\'s whole name selected after the repaints settle', async () => {
-  for (const entry of ['mod', 'shift', 'menu']) {
+test('F21: Mod+Enter, Shift+Enter and the "+" all leave the new card\'s whole name selected after the repaints settle', async () => {
+  for (const entry of ['mod', 'shift', 'plus']) {
     const h = await harness(); realAdd(h);
-    if (entry === 'menu') {
-      const menus = [];
-      h.view.uiParts.newMenu = () => { const m = { items: [], addSeparator() { return m; }, addItem(cb) { const it = { setTitle() { return this; }, setIcon() { return this; }, onClick(f) { this.run = f; return this; } }; cb(it); m.items.push(it); return m; }, showAtMouseEvent() {}, select() {} }; menus.push(m); return m; };
-      h.view.canvasItemEdits.canEditText = () => true;
-      h.view.cardMenu.openAddMenu({}, h.map().nodes.find(n => n.id === h.ids.leaf));
-      menus[0].items[0].run();
+    if (entry === 'plus') {
+      h.view.cardMenu.addCard(h.map().nodes.find(n => n.id === h.ids.leaf));
     } else if (entry === 'mod') { h.view.contentEl.ownerDocument = { activeElement: h.card('leaf') }; modCtrlEnter(h); }
     else { h.view.contentEl.ownerDocument = { activeElement: h.card('root') }; h.view.scope.keys.find(k => k.key === 'Enter' && k.modifiers.length === 1 && k.modifiers[0] === 'Shift').func({ key: 'Enter', isComposing: false, defaultPrevented: false }, {}); }
     await until(() => h.map().nodes.length === 5); await tick(); await tick();

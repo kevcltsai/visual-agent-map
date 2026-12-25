@@ -12,7 +12,8 @@ function legendHarness({ seen = 0, depth = '1', cardAt = { left: 600, top: 100, 
     createSvg: dom.createSvg, setTimeout: run => timers.push(run), clearTimeout: id => { timers[id - 1] = null; }
   });
   const plugin = { settings: { legendSeen: seen }, saves: 0, async saveSettings() { this.saves += 1; } };
-  const legend = new MapLegend(() => plugin);
+  const chat = { draft: '', open: 0, slot: null, toggleFromCommand(keep) { assert.equal(keep, true); this.open += 1; }, fillDraft(text, slot) { this.draft = text; this.slot = slot; } };
+  const legend = new MapLegend(() => plugin, () => chat);
   const card = { depth, getBoundingClientRect: () => cardAt };
   let cards = [card], zoomLeft = null;
   const stage = { ownerDocument: { defaultView: { MutationObserver: Watch } }, querySelector: () => (Number(card.depth) > 0 ? card : null), querySelectorAll: () => cards };
@@ -34,7 +35,7 @@ function legendHarness({ seen = 0, depth = '1', cardAt = { left: 600, top: 100, 
   mount();
   const settle = () => { for (let i = 0; i < timers.length; i++) { const run = timers[i]; timers[i] = null; run?.(); } };
   return {
-    plugin, card, LEGEND_MARKS, legendFits, mount, settle,
+    plugin, card, chat, LEGEND_MARKS, legendFits, mount, settle,
     moved: () => { watchers.filter(w => w.on).forEach(w => w.run()); settle(); },
     text: () => dom.texts(root).filter(Boolean).join(' '),
 key: key => { let stopped = false; root.fire('keydown', { key, stopPropagation() { stopped = true; } }); return stopped; },
@@ -214,6 +215,12 @@ test('a whole question in Chinese lands on the paragraph that answers it', () =>
     ['怎麼刪除分頁', /^tone: .*「刪除分頁」/],
     ['假設怎麼改', /^hyp: 在同一個地方/],
     ['知識樹跟問題樹差在哪', /^tree: 想弄懂一個主題/],
+    ['怎麼叫 AI 改心智圖', /^talk: /],
+    ['怎麼下指令', /^talk: /],
+    ['AI 沒有改', /^talk: AI 沒有改/],
+    ['子卡片是什麼', /^parts: ③/],
+    ['摘要在哪裡', /^parts: ② 摘要/],
+    ['錨點', /^parts: 錨點/],
     ['怎麼叫 AI 查資料', /^one: 點你要研究/],
     ['卡片沒有內容怎麼辦', /^one: 卡片只有標題/],
     ['怎麼研究一張卡', /^one: 點你要研究/],
@@ -240,7 +247,7 @@ test('every page says every text in every language, with no placeholder left', (
   for (const language of ['en', 'zh-TW', 'zh-CN'])
     for (const page of HELP_PAGES)
       for (const block of page.blocks) {
-        if (block.kind === 'figure') continue;
+        if (block.kind === 'figure' || block.kind === 'go') continue;
         const text = helpText(block.key, block.names, language);
         assert.ok(text && !/\{\d\}|undefined|^ui\./.test(text), `${language} ${block.key}: ${text}`);
       }
@@ -276,4 +283,28 @@ test('asked for, it has the search and the contents; ✕ starts over, a redraw k
   h.press('Help');
   assert.equal(h.field().value, '');
   assert.match(h.text(), /Summary only/);
+});
+
+test('a sentence of 說明 goes into the AI chat unsent: the next one takes its place, what the user typed stays', () => {
+  const h = legendHarness();
+  h.settle();
+  h.press('Close');
+  h.press('Help');
+  h.press('All help');
+  h.press('Ask AI to change the map');
+  h.press('Delete the selected card');
+  assert.equal(h.chat.open, 1);
+  assert.equal(h.chat.draft, 'Delete the selected card');
+  h.press('Move the selected card');
+  assert.equal(h.chat.draft, 'Move the selected card and its whole branch under "which card"');
+  assert.equal(h.chat.slot, 'which card', 'the words to type over');
+  h.chat.draft = 'my own words';
+  h.press('Delete the selected card');
+  h.press('Tidy the layout');
+  assert.equal(h.chat.draft, 'my own words\nDelete the selected card\nTidy the layout of the whole map');
+  h.chat.draft = '';
+  h.press('Tidy the layout');
+  assert.equal(h.chat.draft, 'Tidy the layout of the whole map', 'sent or emptied: it starts over');
+  h.press('What each part of a map');
+  assert.match(h.text(), /Subcard.*Branch/, 'the two pages lead to each other');
 });

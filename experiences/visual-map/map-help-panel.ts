@@ -18,6 +18,8 @@ interface Host {
   /** The first level as it was before 說明: the marks of a card. */
   legend(box: HTMLElement): void;
   openTrust(): void;
+  /** Puts a sentence in the message field of the AI chat, `slot` selected; sends nothing. */
+  say(text: string, slot: string): void;
 }
 
 /**
@@ -227,6 +229,23 @@ export class MapHelpPanel {
       }
       if (block.kind === "figure") {
         box.appendChild(helpFigure(block.figure));
+        return;
+      }
+      if (block.kind === "go") {
+        this.row(box, t(HELP_PAGES.find(item => item.id === block.page)!.title), () => this.go(block.page));
+        return;
+      }
+      if (block.kind === "say") {
+        const words = helpText(block.key, block.names);
+        const say = box.createEl("button", {
+          cls: "vam-maphelp-say",
+          text: words,
+          attr: { type: "button", "data-block": String(i) }
+        });
+        say.addEventListener("click", event => {
+          event.stopPropagation();
+          this.host.say(words, block.slot ? t(block.slot) : "");
+        });
         return;
       }
       const line = box.createDiv({ cls: `vam-maphelp-${block.kind}`, attr: { "data-block": String(i) } });

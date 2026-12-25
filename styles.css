@@ -2795,6 +2795,7 @@ body.theme-dark { --vam-hot-bg: #4a3a10; --vam-hot-border: #e0aa35; --vam-hot-in
 .vam-maphelp-body { flex: 1 1 auto; min-height: 0; margin-inline-end: -10px; padding-inline-end: 10px; overflow-y: auto; line-height: 1.6; user-select: text; }
 .vam-map-legend .vam-maphelp-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; height: auto; min-height: 34px; padding: 4px 4px 4px 2px; border: 0; border-top: 1px solid var(--background-modifier-border); border-radius: 0; background: transparent; box-shadow: none; color: var(--text-normal); font-size: var(--font-ui-small); text-align: start; white-space: normal; cursor: pointer; }
 .vam-map-legend .vam-maphelp-row:hover { background: var(--background-modifier-hover); }
+.vam-map-legend .vam-maphelp-term + .vam-maphelp-row { margin-top: 10px; }
 .vam-maphelp-row-words { display: flex; flex-direction: column; min-width: 0; }
 .vam-maphelp-row-under { display: -webkit-box; overflow: hidden; color: var(--text-muted); font-size: var(--font-ui-smaller); -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
 /* The paragraph a search led to; it has the focus, its colour says so. */
@@ -2841,6 +2842,13 @@ body.theme-dark { --vam-hot-bg: #4a3a10; --vam-hot-border: #e0aa35; --vam-hot-in
 .vam-maphelp-button { fill: var(--background-primary); stroke: var(--background-modifier-border); }
 .vam-maphelp-button.is-on { stroke: var(--interactive-accent); stroke-width: 2px; }
 .vam-maphelp-figure text.vam-maphelp-button-name.is-on { font-weight: 600; }
+.vam-maphelp-button.is-marked { fill: color-mix(in srgb, var(--color-yellow) 22%, var(--background-primary)); stroke: color-mix(in srgb, var(--color-yellow) 60%, var(--text-muted)); }
+.vam-maphelp-card.is-picked { stroke: var(--interactive-accent); stroke-width: 2.5px; }
+.vam-maphelp-around { fill: none; stroke: var(--interactive-accent); stroke-width: 1.5px; stroke-dasharray: 5 4; }
+.vam-maphelp-number { fill: var(--interactive-accent); }
+.vam-maphelp-figure text.vam-maphelp-number-name { fill: var(--text-on-accent); font-weight: 700; }
+.vam-map-legend .vam-maphelp-say { display: block; width: 100%; height: auto; min-height: 30px; margin: 4px 0 8px; padding: 5px 10px; border: 0; border-inline-start: 3px solid var(--interactive-accent); background: var(--background-secondary); box-shadow: none; color: var(--text-normal); text-align: start; white-space: normal; cursor: pointer; }
+.vam-map-legend .vam-maphelp-say:hover { background: var(--background-modifier-hover); }
 .vam-maphelp-jump { fill: none; stroke: var(--interactive-accent); stroke-width: 1.75px; stroke-dasharray: 4 3; }
 .vam-maphelp-jump-tip { fill: var(--interactive-accent); }
 .vam-maphelp-diamond { fill: color-mix(in srgb, var(--color-purple) 10%, var(--background-primary)); stroke: var(--color-purple); stroke-width: 1.5px; }

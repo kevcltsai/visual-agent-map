@@ -2,6 +2,9 @@ import { t, type TranslationKey } from "../../i18n";
 import type { TopicRelationKind } from "../../map-model";
 
 export type HelpFigure =
+  | "chat"
+  | "parts"
+  | "card"
   | "ask"
   | "removed"
   | "unsourced"
@@ -28,7 +31,11 @@ class Drawing {
     this.svg.setAttribute("viewBox", `0 0 ${WIDTH} ${height}`);
     this.svg.setAttribute("aria-hidden", "true");
   }
-  private add(tag: "rect" | "path" | "text", cls: string, attrs: Record<string, string | number>): SVGElement {
+  private add(
+    tag: "rect" | "path" | "text" | "circle",
+    cls: string,
+    attrs: Record<string, string | number>
+  ): SVGElement {
     const el = createSvg(tag);
     el.addClass(...cls.split(" "));
     for (const [name, value] of Object.entries(attrs)) el.setAttribute(name, String(value));
@@ -106,6 +113,15 @@ class Drawing {
     this.add("rect", `vam-maphelp-button ${look}`.trim(), { x, y, width, height, rx: 5 });
     this.text(value, `vam-maphelp-button-name ${look}`.trim(), [x + width / 2, y + height / 2 + 4], width - 10, 12);
   }
+  /** The number the text under the picture explains. */
+  number(n: number, [x, y]: Point): void {
+    this.add("circle", "vam-maphelp-number", { cx: x, cy: y, r: 9 });
+    this.text(String(n), "vam-maphelp-number-name", [x, y + 4], 14, 11);
+  }
+  /** A frame of dashes around what belongs together. */
+  around([x, y]: Point, width: number, height: number): void {
+    this.add("rect", "vam-maphelp-around", { x, y, width, height, rx: 8 });
+  }
   /** A whole map, with its name. */
   box(name: TranslationKey, [x, y]: Point, width: number, height: number): void {
     this.add("rect", "vam-maphelp-zone is-knowledge", { x, y, width, height, rx: 10 });
@@ -153,6 +169,53 @@ const KINDS: readonly (readonly [TopicRelationKind, TranslationKey, TranslationK
 /** The picture `name` of a page. The text beside it says the same, so it is hidden from a screen reader. */
 export function helpFigure(name: HelpFigure): SVGSVGElement {
   switch (name) {
+    case "chat": {
+      const drawing = new Drawing(118);
+      drawing.button("💬", [14, 14], 30, "is-on", 28);
+      drawing.card("ui.maphelp_fig_gear", [204, 38], "is-picked");
+      drawing.jump([200, 58], [150, 74]);
+      drawing.button("", [14, 60], 130, "is-row", 46);
+      drawing.button(`${t("ui.maphelp_fig_gear")} ×`, [20, 66], 74, "", 20);
+      drawing.button("↑", [116, 80], 22, "is-on", 20);
+      drawing.number(1, [58, 28]);
+      drawing.number(2, [270, 26]);
+      drawing.number(3, [158, 98]);
+      return drawing.svg;
+    }
+    case "parts": {
+      const drawing = new Drawing(236);
+      const w = CARD.w,
+        mid = CARD.h / 2;
+      drawing.zone("ui.tree_kind_topdown", "knowledge");
+      drawing.branch([14 + w, 78], [208, 60]);
+      drawing.branch([14 + w, 78], [208, 142]);
+      drawing.card("ui.maphelp_fig_shop", [14, 78 - mid]);
+      drawing.card("ui.maphelp_fig_rent", [208, 60 - mid]);
+      drawing.around([200, 112], 150, 116);
+      drawing.branch([224, 162], [230, 202]);
+      drawing.card("ui.maphelp_fig_cups", [208, 142 - mid]);
+      drawing.card("ui.maphelp_fig_sixty", [214, 202 - mid]);
+      drawing.relation("supports", [330, 80], [330, 122]);
+      drawing.number(1, [84, 13]);
+      drawing.number(2, [14 + w, 58]);
+      drawing.number(3, [208, 40]);
+      drawing.number(4, [200, 172]);
+      drawing.number(5, [290, 101]);
+      return drawing.svg;
+    }
+    case "card": {
+      const drawing = new Drawing(118);
+      drawing.button("", [84, 24], 200, "is-row", 76);
+      drawing.button("", [78, 18], 200, "is-marked", 76);
+      drawing.text(t("ui.maphelp_fig_gear"), "vam-maphelp-name", [178, 50], 150, 14);
+      drawing.text(t("ui.maphelp_fig_costs"), "vam-maphelp-name", [178, 74], 170, 11);
+      drawing.text("★", "vam-maphelp-name", [262, 38], 20, 14);
+      drawing.number(1, [100, 46]);
+      drawing.number(2, [100, 70]);
+      drawing.number(3, [294, 34]);
+      drawing.number(4, [294, 92]);
+      return drawing.svg;
+    }
     case "ask": {
       const drawing = new Drawing(100);
       const x = 24;

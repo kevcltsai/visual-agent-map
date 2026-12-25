@@ -17,6 +17,7 @@ import { t } from "../../i18n";
 import { layoutOf, type LayoutKind, type LayoutSpacing, cardsOverlapAny } from "../../map-layout";
 import { actionNotice } from "./note-style-picker";
 import { MapLegend } from "./map-legend";
+import { type MapChatPanel } from "./map-chat";
 import type VisualAgentMapPlugin from "../../main";
 
 const BRANCH_DIRECTIONS: BranchDirection[] = ["right", "left", "down", "up"];
@@ -40,6 +41,7 @@ export interface LayoutControlsHost {
   presentation(): PresentationState | null;
   travel(redo: boolean): Promise<void>;
   updateHistoryButtons(): void;
+  chat(): MapChatPanel | null;
   flushChatRender(): void;
   camera(): Pick<MapCamera, "focusNode" | "fitArranged" | "showBeside" | "inLevels">;
   /** The tabs: a fold or a tidy while one shows changes only the picture. */
@@ -50,7 +52,10 @@ export interface LayoutControlsHost {
 
 /** How the map is arranged: tidy, direction and spacing, folding branches, a branch's own direction, and the menu over them. */
 export class LayoutControls {
-  readonly legend = new MapLegend(() => this.host.plugin());
+  readonly legend = new MapLegend(
+    () => this.host.plugin(),
+    () => this.host.chat()
+  );
   constructor(private readonly host: LayoutControlsHost) {}
   private get map(): MapDocument | null {
     return this.host.session().map;

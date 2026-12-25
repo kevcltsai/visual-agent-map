@@ -1193,7 +1193,8 @@ export class VisualAgentMapView extends ItemView {
       flushChatRender: () => this.flushChatRender(),
       camera: () => this.mapCamera,
       plain: () => this.treeProof.plain,
-      thirdLevel: () => this.levels.thirdLevel()
+      thirdLevel: () => this.levels.thirdLevel(),
+      chat: () => this.chat
     }));
   }
   private imageDropState?: ImageDrop;

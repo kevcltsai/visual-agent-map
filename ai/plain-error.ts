@@ -144,6 +144,9 @@ function isProductText(raw: string, locale: ContentLanguage): boolean {
   );
 }
 
+/** A failure in the words the product wrote for the user. They are shown as they are: a count such as 518 is no HTTP status. */
+export class PlainError extends Error {}
+
 /**
  * The words for a Notice about a failed action that may not be an AI step (open the map, save, copy…). A full sentence the
  * product wrote passes through; a known cause or a short product phrase becomes the reason; anything else only says that
@@ -151,6 +154,7 @@ function isProductText(raw: string, locale: ContentLanguage): boolean {
  */
 export function plainNotice(error: unknown, locale: ContentLanguage = getUiLanguage()): string {
   const raw = rawErrorText(error);
+  if (error instanceof PlainError) return raw;
   const aboutKey = apiKeyMessage(raw);
   if (aboutKey) return translate(locale, aboutKey);
   const kind = classifyProviderError(raw);

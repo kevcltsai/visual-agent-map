@@ -4,6 +4,7 @@
  * files follow. Obsidian closed in the middle, of the removal or of its undo: the next start does the rest, and still offers the undo.
  */
 import { Notice } from "obsidian";
+import { PlainError } from "../../ai/plain-error";
 import { isRecord } from "../../core/is-record";
 import { hasNoteText } from "../../core/bare-note";
 import { frontmatter } from "../../core/repository-frontmatter";
@@ -12,7 +13,7 @@ import { mapPool, NOTE_READS, writePool } from "../../core/map-pool";
 import type { UnfinishedWork } from "../../core/unfinished-work";
 import { t } from "../../i18n";
 import type VisualAgentMapPlugin from "../../main";
-import { type CardUndoItem, joinCardUndo } from "../../map-history";
+import type { joinCardUndo } from "../../map-history";
 import { descendants, type MapNode } from "../../map-model";
 import type { Note, Repository } from "../../repository";
 import type { MapSession } from "./session/map-session";
@@ -64,36 +65,44 @@ export interface UnfinishedUndo {
 }
 const asError = (error: unknown): Error => (error instanceof Error ? error : new Error(String(error)));
 
-/**
- * Puts the notes of an undo that is in no history back. `changed`: the titles of those that were changed since, which stay as they are.
- * `left`: what could not be written; it stays kept, and the same work can be given back again.
- */
-export async function giveBack(
-  repo: Repository,
-  kept: UnfinishedWork<NoteRemovalWork>,
-  work: NoteRemovalWork
-): Promise<{ changed: string[]; left?: UnfinishedUndo }> {
-  // Without room for it the notes themselves may still fit.
-  await kept.keep(work).catch(() => undefined);
-  const changed: string[] = [],
-    notes: RemovedNote[] = [];
-  let failure: Error | undefined;
-  await writePool(work.notes, NOTE_READS, async note => {
+/** Writes the notes as they were (`back`), or without their text. `changed` reads neither way and stays; `failed` could not be written. */
+async function swapNotes(repo: Repository, notes: readonly RemovedNote[], back: boolean): Promise<Swapped> {
+  const result: Swapped = { done: [], changed: [], failed: [] };
+  await writePool(notes, NOTE_READS, async note => {
     if (repo.isDisposed()) return;
+    const [from, to] = back ? [note.after, note.before] : [note.before, note.after];
     try {
-      if (repo.hasNote(note.path)) {
-        if (await replaceNote(repo, note.path, note.after, note.before)) return;
-        if ((await repo.readNoteText(note.path)) === note.before) return;
-      }
-      changed.push(titleOf(note));
+      const there =
+        repo.hasNote(note.path) &&
+        ((await replaceNote(repo, note.path, from, to)) || (await repo.readNoteText(note.path)) === to);
+      result[there ? "done" : "changed"].push(note);
     } catch (error) {
-      failure ??= asError(error);
-      notes.push(note);
+      result.failure ??= asError(error);
+      result.failed.push(note);
     }
   });
-  if (failure) return { changed, left: { work: { ...work, notes }, failure } };
-  if (!repo.isDisposed()) await kept.done(work.id);
-  return { changed };
+  return result;
+}
+interface Swapped {
+  done: RemovedNote[];
+  changed: RemovedNote[];
+  failed: RemovedNote[];
+  failure?: Error;
+}
+
+/** Puts the notes of a removal back. `left`: what could not be written; it is kept where that is possible, and can be given back again. */
+export async function giveBack(
+  repo: Repository,
+  kept: UnfinishedWork<NoteRemovalWork> | undefined,
+  work: NoteRemovalWork
+): Promise<{ done: RemovedNote[]; changed: string[]; left?: UnfinishedUndo }> {
+  // Without room for it the notes themselves may still fit.
+  await kept?.keep(work).catch(() => undefined);
+  const { done, changed, failed, failure } = await swapNotes(repo, work.notes, true);
+  const result = { done, changed: changed.map(titleOf) };
+  if (failure) return { ...result, left: { work: { ...work, notes: failed }, failure } };
+  if (!repo.isDisposed()) await kept?.done(work.id);
+  return result;
 }
 const titleOf = ({ path, before }: RemovedNote): string =>
   noteTitle(before, frontmatter(before), path.slice(path.lastIndexOf("/") + 1).replace(/\.md$/, ""));
@@ -143,10 +152,7 @@ async function keptWhile(
   work: NoteRemovalWork,
   run: () => Promise<void>
 ): Promise<void> {
-  // An undo is worth a try also where its work cannot be kept: it only gives back.
-  await kept?.keep(work).catch(error => {
-    if (!work.back) throw error;
-  });
+  await kept?.keep(work);
   try {
     await run();
   } finally {
@@ -160,24 +166,49 @@ export const workOf = (notes: readonly RemovedNote[], back: boolean): NoteRemova
   notes: notes.map(({ path, before, after }) => ({ path, before, after }))
 });
 
-/** The history step: puts all these notes back, and takes their text out again; a note changed since stays, and `skipped` names it. */
+/**
+ * The history step of a removal: puts its notes back, and takes their text out again. A note changed since stays, and `skipped` names it.
+ * One that could not be written throws with the reason, so the step stays where it is and can be pressed again.
+ */
 function removalStep(
   repo: Repository,
   kept: UnfinishedWork<NoteRemovalWork> | undefined,
-  notes: readonly RemovedNote[]
-): ReturnType<typeof joinCardUndo> {
-  const items = notes.map((note): CardUndoItem => {
-    const { path, before, after } = note;
-    const swap = (from: string, to: string) => async (scope?: Repository) => {
-      const place = scope ?? repo;
-      if (!place.hasNote(path) || !(await replaceNote(place, path, from, to))) throw new Error(path);
-    };
-    return { name: titleOf(note), undo: swap(after, before), redo: swap(before, after) };
-  });
-  const step = joinCardUndo(items, t("ui.notes_delete_history"), NOTE_READS);
-  const { undo, redo } = step;
-  step.undo = scope => keptWhile(repo, kept, workOf(notes, true), () => undo(scope));
-  step.redo = scope => keptWhile(repo, kept, workOf(notes, false), () => redo(scope));
+  notes: RemovedNote[],
+  /** Some notes could not be written: the maps read them again, and the log keeps the cause. */
+  partly: (failure: Error) => void
+): Pick<ReturnType<typeof joinCardUndo>, "label" | "skipped" | "undo" | "redo"> {
+  const back = workOf(notes, true);
+  // Only what was put back is taken out again.
+  let going = notes;
+  const ended = (done: RemovedNote[], changed: string[]): void => {
+    if (!done.length && changed.length)
+      throw new PlainError(t("ui.history_kept_all_cards_0", [...new Set(changed)].join(t("ui.proof_join"))));
+    going = done;
+    step.skipped = changed;
+  };
+  const step = {
+    label: t("ui.notes_delete_history"),
+    skipped: [] as string[],
+    undo: async (scope?: Repository): Promise<void> => {
+      const { done, changed, left } = await giveBack(scope ?? repo, kept, { ...back, notes: going });
+      if (left) {
+        partly(left.failure);
+        throw new PlainError(t("ui.notes_back_failed_0", left.work.notes.length));
+      }
+      ended(done, changed);
+    },
+    redo: async (scope?: Repository): Promise<void> => {
+      const work = workOf(going, false);
+      await keptWhile(repo, kept, work, async () => {
+        const { done, changed, failure } = await swapNotes(scope ?? repo, going, false);
+        if (failure) {
+          partly(failure);
+          throw failure;
+        }
+        ended(done, changed.map(titleOf));
+      });
+    }
+  };
   return step;
 }
 
@@ -244,7 +275,10 @@ export class NoteRemoval {
     const taken = notes.filter(item => done.has(item.id));
     if (taken.length)
       history.pushSolo(
-        removalStep(repo, kept, taken),
+        removalStep(repo, kept, taken, failure => {
+          plugin.logs.appendLog("error", failure.message, failure);
+          plugin.rereadAllViews();
+        }),
         notes.map(item => item.id)
       );
     this.host.render();

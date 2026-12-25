@@ -216,7 +216,7 @@ function fullDisk(h, titles) {
   return () => { h.app.vault.adapter.write = write; h.repo.updateNoteRawGuarded = raw; };
 }
 
-test('the Undo of that start on a full disk: what fits goes back, the rest is told with its reason and can be pressed again', async () => {
+test('the Undo of that start on a full disk: what fits goes back, the rest is told and can be pressed again', async () => {
   const h = await harness(), before = new Map(h.contents);
   await h.kept.keep({ id: 'cut', notes: workOf(h, ['Trip', 'Food']) });
   const copies = new h.bundle.MapCopies(h.plugin);
@@ -227,7 +227,7 @@ test('the Undo of that start on a full disk: what fits goes back, the rest is to
   await h.idle();
   assert.deepEqual(['Trip', 'Food'].map(h.has), [true, false]);
   assert.equal(h.Notice.all.length, 2, 'no word of a change that nobody made');
-  assert.match(h.said(), /not back yet: 1\.[^]*no space left/);
+  assert.match(h.said(), /not back yet: 1\./);
   room();
   h.Notice.all[1].actions[0].click();
   await h.idle();
@@ -253,6 +253,29 @@ test('an undo that was cut off and cannot be finished: it says that notes are no
     for (const [file, text] of before) assert.equal(h.contents.get(file), text, `${file} is back`);
     assert.equal((await h.kept.left()).length, 0);
   }
+});
+
+test('undo of a removal whose notes cannot all be written: it says why, and pressing undo again puts the rest back', async () => {
+  for (const full of [['Food'], ['Trip', 'Food']]) {
+    const h = await harness(), before = new Map(h.contents);
+    await h.remove(['Trip'], true);
+    const room = fullDisk(h, full);
+    await assert.rejects(h.view.historyTravel.travel(false), new RegExp(`not back yet: ${full.length}\\.`));
+    await h.idle();
+    assert.deepEqual(['Trip', 'Food'].map(h.has), [full.length === 1, false]);
+    room();
+    await h.travel(false);
+    for (const [file, text] of before) assert.equal(h.contents.get(file), text, `${file} is back`);
+    assert.equal((await h.kept.left()).length, 0);
+    await h.travel(true);
+    assert.deepEqual(['Trip', 'Food'].map(h.has), [false, false], 'and both go again');
+  }
+});
+
+test('a failure in the words of the product is shown as it is, also with a count that reads like an HTTP status', () => {
+  const { PlainError, plainNotice } = require('./support.cjs').load('ai/plain-error.ts');
+  assert.equal(plainNotice(new PlainError('Cards whose notes are not back yet: 518.'), 'en'), 'Cards whose notes are not back yet: 518.');
+  assert.doesNotMatch(plainNotice(new Error('Request failed with status 518.'), 'en'), /518/);
 });
 
 test('undo of a removal on a full disk still puts the notes back where they fit', async () => {

@@ -3,6 +3,7 @@ import { uniqueDefaultName } from "../../../core/default-names";
 import { type PendingCopy, readPendingCopy } from "../../../core/pending-notes";
 import { UnfinishedWork } from "../../../core/unfinished-work";
 import { t } from "../../../i18n";
+import { plainNotice } from "../../../ai/plain-error";
 import type VisualAgentMapPlugin from "../../../main";
 import type { Repository } from "../../../repository";
 import { backgroundResultNotice } from "../../../ui/background-run";
@@ -119,28 +120,33 @@ export class MapCopies {
     if (removed.length)
       this.undoNotice(
         failure
-          ? t("ui.notes_delete_late_failed_0_1", failure.message, removed.length)
+          ? t("ui.notes_delete_late_failed_0_1", plainNotice(failure), removed.length)
           : t("ui.notes_deleted_late_0", removed.length),
         workOf(removed, true)
       );
-    else if (failure) backgroundResultNotice(t("ui.notes_delete_late_failed_0", failure.message), undefined, 0);
+    else if (failure) backgroundResultNotice(t("ui.notes_delete_late_failed_0", plainNotice(failure)), undefined, 0);
   }
   private restNotice({ work, failure }: UnfinishedUndo): void {
     this.plugin.logs.appendLog("error", failure.message, failure);
-    this.undoNotice(t("ui.notes_back_failed_0_1", work.notes.length, failure.message), work);
+    this.undoNotice(t("ui.notes_back_failed_0", work.notes.length), work);
   }
   /** A press takes the notice away, so what could not be written is offered again. */
   private undoNotice(message: string, work: NoteRemovalWork): void {
     const { removals, plugin, repo } = this;
     if (!removals) return;
     const putBack = async (): Promise<void> => {
-      let result: Awaited<ReturnType<typeof giveBack>> = { changed: [] };
+      let result: Awaited<ReturnType<typeof giveBack>> = { done: [], changed: [] };
       await plugin.mutate(async () => {
         result = await giveBack(repo, removals, work);
       });
       plugin.rereadAllViews();
       if (result.changed.length)
-        new Notice(t("ui.history_kept_cards_0", [...new Set(result.changed)].join(t("ui.proof_join"))));
+        new Notice(
+          t(
+            result.done.length ? "ui.history_kept_cards_0" : "ui.history_kept_all_cards_0",
+            [...new Set(result.changed)].join(t("ui.proof_join"))
+          )
+        );
       if (result.left) this.restNotice(result.left);
     };
     backgroundResultNotice(message, { label: t("ui.undo"), open: () => void putBack().catch(() => undefined) }, 0);

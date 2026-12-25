@@ -4771,7 +4771,8 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.notes_deleted_0": "已刪除 {0} 張卡片的筆記，標題和摘要都在。",
   "ui.notes_deleted_one": "已刪除這張卡片的筆記，標題和摘要都在。",
   "ui.notes_deleted_late_0": "上次還沒刪完就關掉了 Obsidian，現在刪完了。刪掉筆記的卡片：{0} 張，標題和摘要都在。",
-  "ui.notes_back_failed_0_1": "還沒放回筆記的卡片：{0} 張，內容都還在。請確認磁碟還有空間，再按「復原」。原因：{1}",
+  "ui.notes_back_failed_0":
+    "有些筆記寫不進檔案。還沒放回筆記的卡片：{0} 張，內容都還在。請確認磁碟還有空間，再按一次「復原」。",
   "ui.maintenance_title": "維護與診斷",
   "ui.maintenance_intro": "平常用不到。心智圖或筆記看起來不對時，再從這裡選。",
   "ui.maintenance_run": "執行",

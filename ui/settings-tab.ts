@@ -24,6 +24,7 @@ import { parseBlockRef } from "../core/blocks/block-files";
 import { NoteStyleManageModal, recipeIssueText, styleKindName } from "./modals/note-style-manage-modal";
 import { plainTemplatesGroup } from "./plain-templates-setting";
 import { researchGroup } from "./research-setting";
+import { claudeKeyMissing, claudePayerRows } from "./claude-payer-setting";
 
 /**
  * A sub-page's opening sentence as a grey description-only row. Obsidian puts the definition `name` into the row
@@ -539,7 +540,9 @@ export class AiUsageModal extends Modal {
   constructor(
     app: App,
     private provider: "codex" | "claude",
-    private resolve: (confirmed: boolean) => void
+    private resolve: (confirmed: boolean) => void,
+    /** Claude is paid with the user's own API key, not a plan. */
+    private readonly paidByKey = false
   ) {
     super(app);
   }
@@ -549,7 +552,9 @@ export class AiUsageModal extends Modal {
     this.contentEl.createEl("p", {
       text: t(
         claude
-          ? "ui.vam_runs_ai_tasks_through_your_claude_code_account_and_uses"
+          ? this.paidByKey
+            ? "ui.claude_usage_notice_api_key"
+            : "ui.vam_runs_ai_tasks_through_your_claude_code_account_and_uses"
           : "ui.vam_runs_ai_tasks_through_your_signed_in_codex_account_and_u"
       ),
       cls: "vam-modal-intro"
@@ -571,6 +576,22 @@ export class AiUsageModal extends Modal {
   onClose(): void {
     if (!this.settled) this.resolve(false);
   }
+}
+
+/** Shows the usage notice and waits for the answer. Two runs that start together wait for one notice: `open` holds it, `first` is the one that opened it. */
+export async function askAiUsage(
+  plugin: VisualAgentMapPlugin,
+  provider: "codex" | "claude",
+  open: Map<string, Promise<boolean>>
+): Promise<{ confirmed: boolean; first: boolean }> {
+  const waiting = open.get(provider);
+  if (waiting) return { confirmed: await waiting, first: false };
+  const paidByKey = plugin.settings.claudePayer === "apiKey";
+  const notice = new Promise<boolean>(resolve => new AiUsageModal(plugin.app, provider, resolve, paidByKey).open());
+  open.set(provider, notice);
+  const confirmed = await notice;
+  if (open.get(provider) === notice) open.delete(provider);
+  return { confirmed, first: true };
 }
 type BookModelKey = "bookPlanModel" | "bookWriteModel" | "bookImageModel" | "bookProofModel";
 export const BOOK_MODEL_SETTINGS: {
@@ -1075,8 +1096,9 @@ export class VisualAgentMapSettingTab extends PluginSettingTab {
     const found = [this.plugin.codexDiagnostic().installed, this.plugin.claudeDiagnostic().installed].filter(Boolean);
     return found.length ? t("ui.settings_connected_count_0", found.length) : t("ui.settings_not_connected");
   }
-  /** Entry status of the "AI connection" page: needs attention when neither CLI was found. */
+  /** Entry status of the "AI connection" page: needs attention when neither CLI was found, or Claude has no API key to pay with. */
   private aiConnectionStatus(): "warning" | null {
+    if (claudeKeyMissing(this.plugin)) return "warning";
     return this.plugin.codexDiagnostic().installed || this.plugin.claudeDiagnostic().installed ? null : "warning";
   }
   /** Entry value of the "Note style" page: the style the general topic row shows, by name, falling back to the ref. */
@@ -1133,6 +1155,7 @@ export class VisualAgentMapSettingTab extends PluginSettingTab {
             );
           }
         },
+        ...(provider === "claude" ? claudePayerRows(this.plugin, () => this.updateKeepingFocus()) : []),
         {
           name: t("ui.settings_cli_path"),
           desc: pathDesc,

@@ -626,7 +626,7 @@ const stubResearch = h => {
 };
 
 integrationTest('topic chat counterexample 7: no card menu entry opens the topic window any more; the command asks the chat window about the selected card', async () => {
-  const item = () => { const it = { setTitle(title) { it.title = title; return it; }, setIcon() { return it; }, setSection() { return it; }, setDisabled() { return it; }, onClick(fn) { it.fn = fn; return it; } }; return it; };
+  const item = () => { const it = { setTitle(title) { it.title = title; return it; }, setIcon() { return it; }, setWarning() { return it; }, setSection() { return it; }, setDisabled() { return it; }, onClick(fn) { it.fn = fn; return it; } }; return it; };
   const menuOf = (h) => { const items = []; return { items, menu: { addItem(cb) { const it = item(); cb(it); items.push(it); return this; }, addSeparator() { return this; } } }; };
   const h = await harness();
   const m = menuOf(h); h.view.cardMenu.addCardMenuActions(m.menu, h.node('a'));

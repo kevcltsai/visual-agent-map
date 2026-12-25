@@ -237,6 +237,8 @@ export interface MapChatPlanCard {
   noApply?: boolean;
   /** The plan's new cards are drawn as a dashed preview on the canvas: the line said next to the buttons. */
   previewNote?: string;
+  /** The plan starts research: which kind the button offers instead of the one it would run, and what a press does. */
+  otherResearch?: { label: string; pick(): void };
   /** Why Apply cannot be pressed now (read when the card is drawn and when Apply is pressed); null or absent = it can. */
   blocked?(): string | null;
   /** Relations the reply suggests (V3.3 P4.4), each with its own Adopt; none is written by Apply. */

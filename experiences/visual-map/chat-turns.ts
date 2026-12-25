@@ -931,6 +931,7 @@ export class ChatTurns {
       applyActions: (...args) => this.replyLoop.applyMapChatActions(...args),
       notesLoading: () => map.notesLoading(),
       selectionIds: () => this.control.chatSelectionIds(),
+      hasFullResearch: id => this.host.map.cards().hasFullResearch(id),
       imageId: () => show.picture().chatImageId,
       modelChoice: () => ai.modelChoice(),
       aiBlocked: () => ai.aiBlocked(),

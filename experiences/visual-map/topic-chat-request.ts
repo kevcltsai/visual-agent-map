@@ -28,6 +28,7 @@ import type { CardChatParts } from "./chat-turns";
 import type { CardTaskContext } from "./card-task-context";
 import type { CardRuns } from "./card-runs";
 import type { MapLayout } from "./map-layout";
+import type { ResearchAllControl } from "./research-all-control";
 import type { RunAvailability } from "./run-availability";
 import type { TopicChatWork } from "./topic-chat-work";
 
@@ -43,6 +44,7 @@ export interface TopicChatRequestHost {
   closed(): boolean;
   mapLayout(): MapLayout;
   topicChatWork(): TopicChatWork;
+  researchAll(): Pick<ResearchAllControl, "briefCard">;
   startSynthesis(
     node: MapNode,
     options: TaskOptions,
@@ -51,7 +53,7 @@ export interface TopicChatRequestHost {
     accepted: () => void,
     observer?: SynthesisObserver & { onWritten?: () => void }
   ): Promise<void>;
-  topicChatRunPorts(): TopicChatRunPorts;
+  topicChatRunPorts(): Omit<TopicChatRunPorts, "buildRequest" | "runAction" | "hasFullResearch">;
 }
 
 /**
@@ -67,7 +69,12 @@ export class TopicChatRequest {
   topicChatOpen: { entry: TopicChatEntry; win: TopicChatWindow } | null = null;
   readonly topicChatRun: TopicChatRun;
   constructor(private readonly host: TopicChatRequestHost) {
-    this.topicChatRun = new TopicChatRun(host.topicChatRunPorts());
+    this.topicChatRun = new TopicChatRun({
+      ...host.topicChatRunPorts(),
+      buildRequest: (...args) => this.buildTopicChatRequest(...args),
+      runAction: (...args) => this.runTopicChatAction(...args),
+      hasFullResearch: id => this.cardContext.hasFullResearch(id)
+    });
   }
   private get app(): App {
     return this.host.app();
@@ -314,6 +321,7 @@ export class TopicChatRequest {
     /** What a check among the words came to, for each card: the chat tells it, the conclusion does not. */
     const answers: string[] = [];
     const web: ResearchWebTally = { searches: 0 };
+    let quick = 0;
     for (const id of targets) {
       if (signal.aborted) break;
       const target = this.map?.nodes.find(item => item.id === id);
@@ -329,7 +337,26 @@ export class TopicChatRequest {
         noticed = false;
         continue;
       }
-      if (action.action === "research_standard") {
+      if (action.action === "research_standard" && action.quick) {
+        // 快速研究 never replaces a full research, as in the chat about the whole map.
+        if (this.cardContext.hasFullResearch(id)) {
+          reason = t("ui.map_chat_skip_full_kept");
+          noticed = false;
+          continue;
+        }
+        const run = await this.host
+          .researchAll()
+          .briefCard(target, signal, action.direction, { pictures: !action.imagesOff, choice });
+        const topic = run.kind === "settled" ? run.topics.find(item => item.id === id) : undefined;
+        if (topic?.status === "succeeded") {
+          done++;
+          quick++;
+          if (topic.answer) answers.push(topic.answer);
+        } else {
+          reason = topic?.error ?? t("ui.shallow_research_did_not_start");
+          noticed = false;
+        }
+      } else if (action.action === "research_standard") {
         const run = await this.topicChatWork.runTopicChatResearch(
           target,
           language,
@@ -396,7 +423,11 @@ export class TopicChatRequest {
         if (written) done++;
       }
     }
-    const lines = [...researchWebLines(web).map(line => line.text), ...answers];
+    const lines = [
+      ...(quick ? [t("ui.map_chat_auto_applied_quick_research_0", quick)] : []),
+      ...researchWebLines(web).map(line => line.text),
+      ...answers
+    ];
     return done
       ? { status: "done", ...(lines.length ? { web: lines } : {}) }
       : { status: "failed", reason, ...(noticed ? { noticed } : {}) };

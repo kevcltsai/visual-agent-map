@@ -105,7 +105,8 @@ export interface TopicIntegrationHost {
   cards(): CardTaskContext;
   alignment(): TreeAlignment;
   chatTurns(): Pick<ChatTurns, "finalQuestions">;
-  render(): void;
+  /** `step`: for a step of a run, which a map that is slow to draw paces. */
+  render(step?: boolean): void;
   hydrate(): Promise<unknown>;
   treeRunActive(): boolean;
   markMade(id: string, previous: Action | undefined): void;
@@ -161,7 +162,7 @@ export class TopicIntegration {
   }
   /** The fence of one planned parent: the map the batch started on, which children give their full text, which were not updated this run. */
   integrationScopeOf(
-    session: ResearchPlanSession,
+    session: Pick<ResearchPlanSession, "outcomeOf">,
     node: MapNode,
     map: { path: string; id: string },
     onSummaryOnly: (count: number) => void
@@ -549,7 +550,7 @@ export class TopicIntegration {
       },
       onStarted: async () => {
         await rereadNote(this.host.session(), this.plugin.repo, node);
-        this.host.render();
+        this.host.render(options?.batched);
       },
       buildContext: async note => {
         const language = this.plugin.settings.language;
@@ -638,7 +639,7 @@ export class TopicIntegration {
         wrote = true;
         // The write this runs in reads the changed notes back when it ends; the card shows its new text already now.
         if (this.map?.id === mapId) this.notes.set(node.id, after);
-        this.host.render();
+        this.host.render(options?.batched);
       },
       ...(options?.skipCharts ? {} : { charts }),
       failed,
@@ -646,8 +647,8 @@ export class TopicIntegration {
       onSettled: async () => {
         await rereadNote(this.host.session(), this.plugin.repo, node);
         // The run has freed the card now: it has seen its basis (a batch or 全部研究 marks its own cards when it ends).
-        if (wrote && !this.host.treeRunActive()) await this.host.alignment().markAligned([node.id]);
-        this.host.render();
+        if (wrote && !scope && !this.host.treeRunActive()) await this.host.alignment().markAligned([node.id]);
+        this.host.render(options?.batched);
       }
     });
   }

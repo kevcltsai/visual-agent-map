@@ -2788,6 +2788,9 @@ body.theme-dark { --vam-hot-bg: #4a3a10; --vam-hot-border: #e0aa35; --vam-hot-in
 .vam-legend-title { font-weight: var(--font-semibold); }
 .vam-legend-close { margin-inline-end: -8px; }
 .vam-legend-groups { display: flex; flex-wrap: wrap; gap: 4px 34px; }
+.vam-maphelp-section + .vam-maphelp-section { margin-top: 14px; }
+.vam-maphelp-section-title { margin-bottom: 4px; font-size: var(--font-ui-small); font-weight: var(--font-semibold); }
+.vam-maphelp-section > .vam-legend-raise { margin-bottom: 6px; }
 .vam-legend-group-title { color: var(--text-muted); font-size: var(--font-ui-smaller); font-weight: var(--font-semibold); line-height: 22px; }
 .vam-legend-row { display: flex; align-items: center; gap: 12px; min-height: 26px; white-space: nowrap; }
 .vam-legend-level { min-width: 1em; }

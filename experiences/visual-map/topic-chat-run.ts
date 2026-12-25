@@ -3,6 +3,7 @@ import type { MapChatRequest, MapChatResult } from "../../core/map-chat-service"
 import type { MapChatAction } from "../../core/steps/map-chat/step";
 import type { TopicChatLineInput, TopicRecordStatus } from "../../core/topic-chat-records";
 import { planFor } from "../../core/map-chat-plan";
+import { chatResearchKind, withResearchKind } from "../../core/quick-research";
 import type { ResearchCallBasis } from "../../core/research-calls";
 import { t } from "../../i18n";
 import type { ContentLanguage } from "../../i18n";
@@ -71,6 +72,8 @@ export type TopicChatRunPorts = Pick<
 > & {
   map(): Pick<MapDocument, "id" | "nodes"> | null;
   researchBasis(): ResearchCallBasis;
+  /** The card holds a full research, which a quick one never replaces. */
+  hasFullResearch(id: string): boolean;
   buildRequest(
     entry: TopicChatEntry,
     node: MapNode,
@@ -100,6 +103,13 @@ export type TopicChatRunPorts = Pick<
   writeLine(entry: TopicChatEntry, line: TopicChatLineInput): void;
   followUp(entry: TopicChatEntry, node: MapNode, steers: TopicChatSteers): Promise<boolean>;
 };
+/** What the user said before the request that runs now, newest first. */
+const earlierWords = (entry: TopicChatEntry): string[] =>
+  entry.session.turns
+    .filter(turn => turn.role === "user")
+    .map(turn => turn.text)
+    .slice(0, -1)
+    .reverse();
 /** The topic chat's free question and the end of a run: the entry's state machine, with everything of the view behind ports. */
 export class TopicChatRun {
   constructor(private readonly ports: TopicChatRunPorts) {}
@@ -150,6 +160,13 @@ export class TopicChatRun {
         this.settle(entry, t("ui.topic_chat_stopped"), live, false, "stopped", true);
         return;
       }
+      // The same rule as in the chat about the whole map: 「研究」 alone is the quick one.
+      const said = [text, ...steers.delivered()].join("\n\n");
+      const kind = chatResearchKind(result.actions, [said, ...earlierWords(entry)], {
+        book: false,
+        hasFull: id => this.ports.hasFullResearch(id)
+      });
+      result.actions = withResearchKind(result.actions, kind === "quick");
       const verdicts = judgeTopicScope(result.actions, map.nodes, node.id);
       const allowed = result.actions.filter((_, index) => verdicts[index] === "ok");
       // A reply that would need the user's yes first (a plan) is not applied here: the side panel has the plan screen.
@@ -179,7 +196,7 @@ export class TopicChatRun {
       }
       const lines = allowed.length
         ? await this.ports.applyActions(
-            { ...result, message: [text, ...steers.delivered()].join("\n\n") },
+            { ...result, message: said },
             request.context,
             () => live() && !controller.signal.aborted,
             { path: this.ports.path(), id: map.id },

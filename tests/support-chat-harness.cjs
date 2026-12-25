@@ -67,8 +67,8 @@ async function chatHarness() {
   const chat = fakeChat();
   view.chat = chat;
   await view.mapWrite.hydrate();
-  const send = async text => { chat.draft = text; await view.chatControl.sendMapChat(); };
+  const send = async text => { chat.draft = text; await view.chatTurns.control.sendMapChat(); };
   return { repo, app, ids, control, view, chat, send, saved: () => repo.readMap(MAP), file: () => app.vault.read(app.vault.getAbstractFileByPath(MAP)) };
 }
 
-module.exports = { chatHarness, MAP };
+module.exports = { chatHarness, fakeChat, MAP };

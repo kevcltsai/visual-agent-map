@@ -518,7 +518,7 @@ test('settle: a card that grows while an earlier settle write still waits joins 
   // Two cover pictures arrive one after the other: A first (covers B), then C (covers D) while A's write is queued.
   natural[h.named('A').id] = 350;
   h.view.render();
-  assert.equal(h.view.cardFit.settling, true, 'the first growth queued a write');
+  assert.equal(h.view.cardFit.heights.settling, true, 'the first growth queued a write');
   natural[h.named('C').id] = 400;
   h.view.render();
   await quiet(h);

@@ -409,6 +409,9 @@ export function ensureTestApp(source = obsidianApp, directory = join(homedir(), 
 // owner's CLI connection over (and delete the file when it quits). The owner's own instance keeps the real HOME.
 export const launchArgs = (app, appProfile) => ["-g", "-n", ...(app === obsidianApp ? [] : ["--env", `HOME=${join(appProfile, "home")}`]), "-a", app, "--stderr", join(appProfile, "stderr.log"), "--args", `--user-data-dir=${appProfile}`, "--enable-logging=file", `--log-file=${join(appProfile, "electron.log")}`, "--remote-debugging-port=0", "--disable-background-timer-throttling", "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows", ...(app === obsidianApp ? [] : ["--use-mock-keychain", "--password-store=basic"])];
 
+/** `open` hands its environment to the app. Marks of the Claude session that runs this script would make VAM's own Claude calls look like that session's. */
+export const launchEnv = (env = process.env) => Object.fromEntries(Object.entries(env).filter(([name]) => !/^(?:CLAUDECODE$|CLAUDE_|ANTHROPIC_)/.test(name)));
+
 function launchObsidian(appProfile) {
   if (!existsSync(obsidianApp)) throw new Error(`Obsidian app bundle not found at ${obsidianApp}.`);
   if (instanceRunning(appProfile)) return;
@@ -418,14 +421,14 @@ function launchObsidian(appProfile) {
     // One the owner already has open is left alone: a second instance on the same vault would only confuse.
     if (spawnSync("pgrep", ["-f", "--", `^${obsidianApp}/Contents/MacOS/Obsidian`]).status === 0) return void process.stdout.write("The owner's Obsidian is already open: restart it to load the new files.\n");
     keepProfile(appProfile);
-    execFileSync("open", launchArgs(obsidianApp, appProfile));
+    execFileSync("open", launchArgs(obsidianApp, appProfile), { env: launchEnv() });
     return;
   }
   keepProfile(appProfile); // left running on purpose for the owner; the end-of-run check must not stop it
   const app = ensureTestApp();
   const previous = frontApp();
   mkdirSync(join(appProfile, "home"), { recursive: true });
-  execFileSync("open", launchArgs(app, appProfile));
+  execFileSync("open", launchArgs(app, appProfile), { env: launchEnv() });
   startFocusWatcher(appProfile, previous, app);
 }
 

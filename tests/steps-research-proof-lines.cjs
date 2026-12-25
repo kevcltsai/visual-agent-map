@@ -121,7 +121,7 @@ async function harness({ script = {}, depth = 'normal' } = {}) {
   view.chatHighlight.armHighlightFade = () => {};
   const hydrate = async () => { view.notes = new Map(await Promise.all(mapDoc.nodes.map(async n => [n.id, await repo.readNote(n.path, mapDoc)]))); };
   Object.assign(view, { path: MAP, map: mapDoc, contentEl: { querySelector: () => null }, render() {}, ancestorContext: async () => '' }); Object.assign(view.mapWrite ??= {}, { hydrate });
-  view.noteRecord.queueCharts = () => {};
+  view.plugin.topicRuns.charts.ask = () => {};
   await hydrate();
   const request = { researchMode: 'local', researchDepth: depth, visualMode: 'off', referenceGroups: [] };
   const start = () => startResearch(host, node, { map: mapDoc, request: { task: 'go', ...request }, done: r => log.done.push(r), notify() {} });
@@ -174,9 +174,7 @@ test('the card and progress views name the stage 校對中 (all three languages)
 test('multi-select and 全部研究 research: what the proofread came to is tallied, and the notice does not tell it (no next step in it)', async () => {
   const h = await harness({ read: true, script: { proof: () => ({ checks: [{ ...check(), kind: 'fluency' }], prior: [] }), fix: () => ({ edits: [{ id: 'C1', chapter: 2, quote: SENTENCE, replacement: 'The guild built the tower in 1530.' }] }) } });
   h.view.selection = h.view.selection ?? { state: { multiSelected: new Set(), multiSelectMode: false }, exitMultiSelect() {} };
-  let web;
-  await h.view.multiResearch.startMultiResearch({ requirements: '', ...h.request, imageSearch: false }, undefined, settled => { web = settled; }, undefined, undefined, undefined, [h.node.id]);
-  await until(() => web);
+  const { web } = await h.view.multiResearch.startMultiResearch({ request: { requirements: '', ...h.request, imageSearch: false }, ids: [h.node.id] });
   const [outcome] = web.proof;
   assert.deepEqual([web.proof.length, outcome.fixed, outcome.unchanged], [1, 1, 0]);
   assert.ok(outcome.open.includes('The guild built the tower in 1530.'), 'nobody compared the new wording');
@@ -192,7 +190,7 @@ test('the consumers: tally, map chat, notices and topic chat', () => {
   assert.match(lines, /researchProofLine\(web\.proof \?\? \[\]\)/, 'the folded record keeps the proofread');
   assert.match(lines, /researchImageLine\(web\.image \?\? \[\]\)/, 'and the picture search');
   assert.doesNotMatch(lines.slice(lines.indexOf('researchWebText')), /researchProofLine|researchImageLine|web\.media/, 'the notice tells neither');
-  assert.equal((view.match(/researchWeb(?:Lines|Text)\(web\)/g) ?? []).length, 5, 'the definition of researchWebText is not a call; the map chat line, its line for a look-up again and the topic chat (quick research and integration) go through them');
+  assert.equal((view.match(/researchWeb(?:Lines|Text)\((?:result\.|outcome\.)?web\)/g) ?? []).length, 5, 'the definition of researchWebText is not a call; the map chat line, its line for a look-up again and the topic chat (quick research and integration) go through them');
   assert.equal((view.match(/tallyResearch\(/g) ?? []).length, 4, 'topic chat research_standard, research-first children and chain steps fill the tally (plus its definition)');
   assert.match(view, /researchProofLine\(result\.proof \? \[result\.proof\] : \[\]\)/);
 });

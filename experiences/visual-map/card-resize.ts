@@ -170,7 +170,7 @@ export class CardResize {
     await this.mapWrite.mapChange(map => {
       const node = map.nodes.find(item => item.id === id);
       if (node) applyCardSize(node, change);
-      if (grew.size) this.mapLayout.tidyAfterResize(map, grew);
+      this.mapLayout.cardsGrew(map, grew, "resized");
     }, false);
   }
   /**

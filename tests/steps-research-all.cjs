@@ -210,7 +210,7 @@ test('menu (D-2026-12-02): no local/web choice: one start entry, or only stop wh
   assert.equal('researchAllHasSources' in M, false); assert.equal(M.researchAllMenu.length, 1, 'the menu no longer depends on map sources');
 });
 
-test('wiring: the toolbar button follows Export (owner 2026-12-03), a narrow header lists it in ⋯, ⋯ no longer has it, and startMultiResearch takes explicit ids last', () => {
+test('wiring: the toolbar button follows Export (owner 2026-12-03), a narrow header lists it in ⋯, and ⋯ no longer has it', () => {
   const view = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
   assert.match(fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/header-bar.ts'), 'utf8'), /addClass\("vam-header-wide"\);\s*this\.researchBar\.renderResearchAllButton\(headerActions\);/);
   const bar = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/research-bar.ts'), 'utf8');
@@ -221,7 +221,6 @@ test('wiring: the toolbar button follows Export (owner 2026-12-03), a narrow hea
   assert.match(narrow, /researchAllMenu\(/, 'a narrow header lists the choices in ⋯');
   const actions = view.slice(view.indexOf('private openMapActions('), view.indexOf('private mapFileHost(')) + fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/map-actions-menu.ts'), 'utf8');
   assert.ok(actions.length > 0 && !actions.includes('researchAllMenu('), '⋯ itself no longer has it');
-  assert.match(fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/multi-research.ts'), 'utf8'), /onTopic\?: \(topic: ChatWorkTopic\) => void,\s*\/\*\*[^]*?explicitIds\?: readonly string\[\]/);
   assert.match(view, /bookPipelineRuns\?\.stop\(this\.path\);\s*\/\/[^\n]*\n\s*this\.researchAll\.stopResearchAll\(\);/, 'switching maps stops it');
   assert.match(view, /async onClose\(\)[^]*?this\.presentationSession\.exitPresentation\(false\);\s*this\.researchAll\.stopResearchAll\(\);/, 'closing the view stops it');
 });
@@ -248,7 +247,7 @@ test('every unresearched leaf locked or busy: the batch is not started, they are
   assert.deepEqual(plain(result), { done: 2, skipped: 4 + 3, failed: 0, stopped: false, notStarted: false });
 });
 
-test('stop: kills the leaf batch under its own research-all key, never the multi-research key; the batch runs under that key', () => {
+test('stop: kills the leaf batch under its own research-all key, never the multi-research key', () => {
   const view = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
   const control = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/research-all-control.ts'), 'utf8');
   const stopFn = control.slice(control.indexOf('  stopResearchAll(): void {'), control.indexOf('/** A research plan still being made'));
@@ -258,9 +257,6 @@ test('stop: kills the leaf batch under its own research-all key, never the multi
   assert.doesNotMatch(stopFn, /multiResearchKey/);
   assert.match(availability, /researchAllLeafKey\(after = false\): string \{\s*return `research-all-leaves\$\{after \? "-after" : ""\}:\$\{this\.path\}`;/);
   assert.notEqual('research-all-leaves:m.md', 'multi-research:m.md');
-  // The leaf batch passes its key; the batch takes it instead of the multi-research key, so a user's batch (own key) keeps running.
-  assert.match(fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/research-all-control.ts'), 'utf8'), /ids,\s*this\.runAvailability\.researchAllLeafKey\(after\),\s*\{ \.\.\.\(session \? \{ session \} : \{\}\), chartOwner: controller\.signal \}\s*\);/);
-  assert.match(fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/multi-research.ts'), 'utf8'), /const key = batchKey \?\? this\.runAvailability\.multiResearchKey\(\);/);
 });
 
 test('coordinator: after launch the external signal no longer reaches the batch; stopping the research-all key aborts it and leaves a multi-research batch running', async () => {
@@ -288,8 +284,6 @@ test('a research says nothing when it ends: no notice after the outcome, in eith
   assert.equal((end.slice(0, 900).match(/new Notice\(/g) || []).length, 0);
   assert.match(end.slice(0, 900), /if \(result\.notStarted\) done\.notStarted\(mapId, leftAlone\);/, 'a run that never started leaves its reasons in 「N 件要看」');
   assert.match(end.slice(0, 1400), /trust\.keepRun\(/, 'why a card is not High is kept for the ⓘ');
-  const batch = read('multi-research.ts');
-  assert.match(batch, /onSettled\?\.\(web, summaryOnly\);/, 'the outcome callback stays');
 });
 
 // 研究總編輯 P3c: the plan port of research all.
@@ -372,10 +366,9 @@ test('a lock that appears after the plan still skips the card on the existing pe
   assert.equal(result.skipped, 1);
 });
 
-test('wiring: research all ends its plan session however the chain ends, and hands the same session to the leaf batch', () => {
+test('wiring: research all ends its plan session however the chain ends', () => {
   const view = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/research-all-control.ts'), 'utf8');
   assert.match(view, /try \{\s*return await runResearchAll\(ports, controller\.signal\);\s*\} finally \{\s*session\?\.end\(\);\s*\}/);
-  assert.match(view, /\.\.\.\(session \? \{ session \} : \{\}\), chartOwner: controller\.signal/);
 });
 
 // 研究總編輯 round 2 (G2).

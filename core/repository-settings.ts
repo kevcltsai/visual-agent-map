@@ -1,3 +1,4 @@
+import type { ClaudePayer } from "./claude-payer";
 import type { UiLanguage } from "../i18n";
 import type { ReasoningLevel } from "../ai/types";
 import type { ModelSettingsBackup } from "./model-settings-migration";
@@ -66,6 +67,9 @@ export interface Settings {
   mapId: string;
   codexPath: string;
   claudePath: string;
+  claudePayer: ClaudePayer;
+  /** The API key's name in Obsidian's secret storage, never the key. */
+  claudeApiKeySecret: string;
   /** The one AI model: chat, tree, outlines, notes and everything else. Chosen in the chat box only. The key keeps its first name so a saved choice carries over. */
   cliModel: string;
   /** Set once the owner picks a model in the chat box; without it, a Claude-only install may switch the default model to Claude Sonnet. */
@@ -163,6 +167,8 @@ export const DEFAULT_SETTINGS: Settings = {
   mapId: "default",
   codexPath: "codex",
   claudePath: "claude",
+  claudePayer: "account",
+  claudeApiKeySecret: "",
   cliModel: FALLBACK_MODEL,
   mapChatWidth: MAP_CHAT_WIDTH_DEFAULT,
   mapChatOpen: true,

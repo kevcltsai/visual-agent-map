@@ -144,6 +144,8 @@ export function settingsFromSaved(saved: Partial<Settings> | null, appLocale?: s
     mapId: saved?.mapId || "default",
     codexPath: saved?.codexPath || legacy?.cliPath || DEFAULT_SETTINGS.codexPath,
     claudePath: saved?.claudePath || DEFAULT_SETTINGS.claudePath,
+    claudePayer: saved?.claudePayer === "apiKey" ? "apiKey" : "account",
+    claudeApiKeySecret: typeof saved?.claudeApiKeySecret === "string" ? saved.claudeApiKeySecret : "",
     cliModel: migratedChatModel(saved) || saved?.cliModel || DEFAULT_SETTINGS.cliModel,
     ...(saved?.cliModelChosen === true ? { cliModelChosen: true } : {}),
     mapChatWidth: normalizeMapChatWidth(saved?.mapChatWidth),

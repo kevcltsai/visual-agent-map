@@ -3,19 +3,7 @@
  * It imports neither obsidian nor the view; everything it needs from the plugin comes through lazy ports, because the
  * plugin replaces some of those objects after construction.
  */
-import {
-  chartGuard,
-  composeWrite,
-  readOriginal,
-  snapshotRaw,
-  type WritebackHooks,
-  type RawSnapshot,
-  backupUnsure,
-  notePictures,
-  readUnsure,
-  keepOldContent,
-  type QueuedCharts
-} from "./research-write";
+import { type WritebackHooks } from "./research-write";
 import type {
   RunProgress,
   RunProgressHandle,
@@ -24,8 +12,6 @@ import type {
   TopicRunHandle,
   TopicRunKind,
   TopicRunPorts,
-  RunExchanges,
-  StagedResearch,
   IntegratePrepared,
   IntegrateWrite,
   OutlineWrite
@@ -40,138 +26,34 @@ export type {
   TopicRunKind,
   TopicRunPorts
 } from "./topic-run-ports";
-export type { QueuedCharts, WritebackHooks } from "./research-write";
+export type { WritebackHooks } from "./research-write";
 import { TopicSyntheses, type SelectionSynthesisTask, type TopicSynthesisTask } from "./topic-synthesis";
 import { lookUpResearchOutline, runResearchOutline } from "../../core/research-outline-service";
 import type { ResearchOutlineReply, ResearchOutlineRequest } from "../../core/steps/research-outline/step";
-import { noteIdentity, outlinePatch, ResearchGuard, researchVersion } from "./research-guard";
+import { AiNoteWriter } from "./ai-note-write";
+import { followUpWrite, outlinePatch } from "./research-guard";
 import { ResearchProof } from "./research-proof";
 import { ResearchImage } from "./research-image";
-import { ResearchCharts } from "./research-charts";
-import { placeChosenPictures, withPagePictures } from "./page-picture-run";
+import { ResearchCharts, type ChartTarget } from "./research-charts";
+import { CardResearchRun, type ResearchOutcome, type ResearchStart } from "./card-research";
 import { treeFoundFrom, type TreeFound } from "../../core/steps/tree-proof/step";
-import { aiWriteGate } from "../../core/ai-write-gate";
-import {
-  noteLanguageOf,
-  outputStructure,
-  t,
-  type ContentLanguage,
-  instructionLanguageOf,
-  type UiLanguage
-} from "../../i18n";
-import type { AiResult, ReasoningLevel, Suggestion, TaskContext, TreeProposalDraft } from "../../ai/types";
-import { standardTemplate } from "../../ai/detail-templates";
+import { outputStructure, t, type ContentLanguage } from "../../i18n";
+import type { AiResult, ReasoningLevel, Suggestion, TaskContext } from "../../ai/types";
 import { type ReferenceGroup } from "../../ai/reference-materials";
-import { steerObserver, type ResearchObserver, type ResearchSteer } from "../../ai/research-observer";
-import { canonicalDetail, visualReferencesMarkdown } from "../../ai/result-utils";
-import { intakeAiMarkdown } from "../../ai/markdown-intake";
-import { imageKeysIn } from "../../core/image-keys";
-import { retryForOthers, retryOverloaded } from "../../core/overload-retry";
+import { type ResearchObserver, type ResearchSteer } from "../../ai/research-observer";
 import { RunFailures } from "./run-failures";
-import { failureReason, type Note, type NotePatch } from "../../repository";
-import { KIND_DEFAULT_RECIPE } from "../../ai/note-style-recipe";
-import type { WritebackMode, WritebackRecord } from "../../ai/note-writeback";
+import { type Note } from "../../repository";
 import type { MapDocument, MapNode } from "../../map-model";
 import type { ModelChoice } from "../../ai/model-resolution";
-import { briefWriter, mediaModelFor } from "./model-choices";
-import type { AgentTaskHandle, RunOnceModel, SynthesisObserver, TaskOptions } from "./modals";
+import { mediaModelFor } from "./model-choices";
+import type { RunOnceModel, SynthesisObserver, TaskOptions } from "./modals";
 import { neutralizeText } from "../../core/book-pipeline/note-sections";
 import { dropPlaceholderPictures } from "../../core/placeholder-pictures";
-import { formatIssuesPatch, summaryForPrompt } from "./note-write-helpers";
-import { isBudgetExhausted } from "../../core/admission";
-import { runLog } from "../../core/conclusion-base";
-import { plannedUpdateMode, SUMMARY_MANUAL, summaryOwner } from "../../core/detail-ai-hash";
-import { keptWebBasis } from "../../core/web-basis";
-import { isLookupOverBudget } from "../../ai/context-builder";
-import { lookThenWrite, lookupRequest } from "./card-lookup";
-import type { RunStyle } from "../../ai/note-style-store";
-import { runStyleLabelText } from "../../ai/note-style-label";
-import { needsNewStyle } from "../../ai/note-style-handwriting";
-import { withThinkingOrigin } from "./thinking-origin";
-import type { CardTree } from "./subtree-plan";
-import { readBookPipeline } from "../../core/book-pipeline/model";
-import { titleSuggestionToStore } from "../../core/title-suggestion";
 import { SelectionSynthesis } from "./selection-synthesis-run";
 import { IntegrateChildren } from "./integrate-children";
 import { TopicWaits } from "./topic-waits";
-import { planSteps, type ResearchSteps } from "./research-progress";
-
-/** The i18n key of the Stop button on a card: expanding (proposing subtopics) is not research. */
-export function stopLabelKey(
-  kind: TopicRunKind | undefined,
-  quickExpandPending: boolean
-): "ui.stop_expand" | "ui.stop_research" {
-  return quickExpandPending || kind === "expand" ? "ui.stop_expand" : "ui.stop_research";
-}
-
-/** What a research run needs from the entry that starts it (the view); every function is optional where a run can go on without it. */
-export interface ResearchStart extends WritebackHooks {
-  superseded?: TaskOptions["superseded"];
-  /** The caller's identity: the view that started the run keeps its undo, every other view clears its history. */
-  origin?: unknown;
-  map?: MapDocument;
-  /** The map file the run's token usage is counted under. */
-  usageMapPath?: string;
-  request?: Partial<TaskContext> & { runStyle?: RunStyle };
-  runOnce?: RunOnceModel;
-  done?: (result: AiResult) => void;
-  /** `stopped`: the user (or the batch) stopped this run; it did not fail. */
-  failed?: (message: string, stopped?: boolean) => void;
-  /** Shows a message when `failed` is not given. */
-  notify?: (message: string) => void;
-  /** Called once the AI accepted the request. */
-  accepted?: () => void;
-  /** Resolves the note style when `request.runStyle` is not given (the view's version also writes choices and shows notices). */
-  resolveStyle?: (language: ContentLanguage) => Promise<RunStyle>;
-  ancestors?: (language: ContentLanguage) => Promise<string>;
-  /** The root and path titles of `ancestors` (the part the context builder never cuts). */
-  ancestorPath?: () => Promise<string>;
-  /** The map tree with this card marked, in the output language's instruction language; null for a one-card map. Never read for a picture-book run (`pipeline`). */
-  mapTree?: (instruction: "zh" | "en") => CardTree | null;
-  /** Called after the result was written, with the reply's proposals to improve the map and the refs of the tree the prompt showed. */
-  onTreeProposals?: (drafts: TreeProposalDraft[], refs: Record<string, string>) => void;
-  userTexts?: () => string;
-  /** The anchors of annotated images that relate to this topic, as a read-only block; "" adds nothing (annotated-image P5b). */
-  anchorContext?: (language: ContentLanguage) => string;
-  /** Runs after the status was set to running (the view reloads and redraws). */
-  onStarted?: () => Promise<void>;
-  /** The note before and after the write, for the starting view's undo. */
-  onWritten?: (change: { before: Note; after: Note }) => void;
-  /** The note is saved and proofread: only the picture search and the charts are left. */
-  textFinal?: (result: AiResult) => void;
-  /** The note before and after the proofread wrote (marks or fixes): its own undo step, after the one of `onWritten`. */
-  onProofWritten?: (change: { before: Note; after: Note }) => void;
-  /** The note before and after the picture search added its picture: its own undo step, after the one of `onProofWritten`. */
-  onImageWritten?: (change: { before: Note; after: Note }) => void;
-  /** Queues the background chart step for the note that was just written. */
-  queueCharts?: (job: QueuedCharts) => void;
-  /** Takes user additions while the main call runs (the topic chat window). Absent: the run is exactly as before. */
-  steer?: ResearchSteer;
-  /** A card of a batch: see `retryForOthers`. */
-  sendAgain?: boolean;
-  /** A card of the fast multi-card research. Absent: the run is exactly as before. */
-  staged?: StagedResearch;
-  /**
-   * The picture-book pipeline's author step only; absent: the run is exactly as before. `authorize` is checked inside the
-   * write itself (with the file text the run started from), so a stopped or replaced pipeline run, or a note the owner
-   * changed after the last read, writes nothing. `onBudgetExhausted` hears the call budget's refusal as its own outcome:
-   * the topic gets its old status back and no error is recorded. `onDiscarded` hears that the result was dropped because the
-   * topic changed or the guarded write was refused (the failure text still goes to `failed`; callers must not match it).
-   */
-  pipeline?: {
-    authorize: (current?: string) => boolean;
-    /** Runs on the file text inside the write itself; null refuses the write (the author's body is never saved unchecked). */
-    finalize: (content: string) => string | null;
-    /** Why `finalize` refused (a rule code), added to the exchange log line. */
-    refusal?: () => string;
-    onBudgetExhausted: () => void;
-    onDiscarded?: () => void;
-    /** The write leaves the note's Summary as it is (a chapter expansion: the answer only describes what it added). */
-    keepSummary?: boolean;
-    /** A failed call leaves the note's status as it was (an in-place fix of a chapter that keeps its text is never an error card; live v6). */
-    keepStatusOnFailure?: boolean;
-  };
-}
+import { NoteRuns } from "./card-runs";
+import { type ResearchSteps } from "./research-progress";
 
 /** What an integrate-children run needs from the entry that starts it (the view). */
 export interface IntegrateChildrenStart extends WritebackHooks {
@@ -196,7 +78,8 @@ export interface IntegrateChildrenStart extends WritebackHooks {
   drafted: IntegrateWrite;
   /** The note before and after the write: the view records undo, reloads and redraws. */
   onWritten: (change: { before: Note; after: Note; checkAnswer?: string }) => Promise<void>;
-  queueCharts?: ResearchStart["queueCharts"];
+  /** Where the charts of the written note go; absent: none are asked for. */
+  charts?: ChartTarget;
   failed?: (message: string) => void;
   notify?: (message: string) => void;
   /** The text inside the card was not all the AI's, so the note was backed up before it was replaced. */
@@ -327,53 +210,6 @@ export interface SelectionSynthesisStart {
   undoMark: () => unknown;
 }
 
-interface ResearchPrelude {
-  note: Note;
-  used: { model: string; reasoning?: ReasoningLevel; chosen?: boolean };
-  context: TaskContext;
-  styleLabel: string | undefined;
-  /** The tree refs (n1 → card id) of the map tree the prompt carries; absent when it carries none. */
-  treeRefs?: Record<string, string>;
-}
-
-/** A research run between its start and its end: what the start settled and the later steps read. */
-interface ResearchJob {
-  readonly path: string;
-  readonly options: ResearchStart;
-  /** How the card looks up before it writes; absent: one call (web off, a book chapter). */
-  readonly staged?: StagedResearch;
-  readonly repo: RunRepository;
-  readonly note: Note;
-  readonly used: { model: string; reasoning?: ReasoningLevel; chosen?: boolean };
-  readonly treeRefs?: Record<string, string>;
-  readonly controller: AbortController;
-  /** The request as it stands: the fast flow adds what it settled, and the later steps read it. */
-  context: TaskContext;
-  /** The interface language when the run started. */
-  readonly language: UiLanguage;
-  readonly raw: RawSnapshot | null;
-  /** The note file before the run, when nobody knows who wrote its summary: backed up before that summary is replaced. */
-  readonly unsure: string | null;
-  readonly progress: RunProgressHandle;
-  readonly observer: ResearchObserver;
-  /** The exchange of the run's latest call; "" before it has one. */
-  exchangeId: string;
-  /** Resolves once the AI accepted a request. */
-  readonly accepted: Promise<boolean>;
-  readonly markAccepted: () => void;
-  /** Frees the topic and its Stop controller. */
-  readonly release: () => void;
-  readonly fail: (message: string) => void;
-}
-
-/** What the write left for the steps after it. */
-interface Written {
-  saved: Note;
-  writeContext: TaskContext;
-  mode: WritebackMode;
-  composed: { record: WritebackRecord };
-}
-
 export class TopicRuns {
   /** Topics with a run in flight: the Set the plugin holds as `running`, read through the port. */
   get running(): Set<string> {
@@ -382,9 +218,16 @@ export class TopicRuns {
   private readonly controllers = new Map<string, AbortController>();
   private readonly kinds = new Map<string, TopicRunKind>();
   readonly failures = new RunFailures();
+  /** What the plugin runs on each note, for whoever asks whether it may be written, moved or run. */
+  readonly noteRuns: NoteRuns = new NoteRuns({
+    running: () => this.running,
+    tasks: () => this.ports.activeTasks(),
+    charts: () => this.charts.chartJobs,
+    expanding: () => this.ports.expanding?.(),
+    batches: () => this.ports.batches?.()
+  });
   private disposed = false;
-  /** The guarded writes of the proofread and the picture search, and their progress ids. */
-  private readonly guard = new ResearchGuard({
+  private readonly writer = new AiNoteWriter({
     repository: () => this.ports.repository(),
     mutate: () => this.ports.mutate(),
     clearOtherHistory: origin => this.ports.clearOtherHistory(origin)
@@ -394,14 +237,13 @@ export class TopicRuns {
     proof: () => this.ports.proof?.(),
     repository: () => this.ports.repository(),
     progress: () => this.ports.progress(),
-    isBusy: path => this.isBusy(path),
-    hasTask: path => this.hasTask(path),
-    guard: () => this.guard
+    noteRuns: this.noteRuns,
+    writer: () => this.writer
   });
   /** The one picture search of a researched card. */
   private readonly image = new ResearchImage({
     repository: () => this.ports.repository(),
-    guard: () => this.guard
+    writer: () => this.writer
   });
   /** The background chart steps of written notes. */
   readonly charts = new ResearchCharts({
@@ -409,6 +251,8 @@ export class TopicRuns {
     progress: () => this.ports.progress(),
     mutate: () => this.ports.mutate(),
     repository: () => this.ports.repository(),
+    writer: () => this.writer,
+    noteRuns: () => this.noteRuns,
     wakeIdleWaiters: () => this.waits.wake()
   });
   /** Which runs wait for which topics, and which topic writes its picture after whom. */
@@ -416,6 +260,22 @@ export class TopicRuns {
     running: path => this.running.has(path),
     charting: path => this.charts.chartJobs.has(path),
     disposed: () => this.disposed
+  });
+  /** The research of one card, from its start to its last write. */
+  private readonly research = new CardResearchRun({
+    ports: () => this.ports,
+    disposed: () => this.disposed,
+    begin: path => {
+      const handle = this.begin(path, "research");
+      return handle && { handle, controller: this.controllers.get(path)! };
+    },
+    startProgress: (...args) => this.startProgress(...args),
+    failures: () => this.failures,
+    writer: () => this.writer,
+    proof: () => this.proof,
+    image: () => this.image,
+    charts: () => this.charts,
+    waits: () => this.waits
   });
   /** What each open view has in flight for synthesis. */
   readonly synthesis = new TopicSyntheses();
@@ -434,11 +294,12 @@ export class TopicRuns {
     repository: () => this.ports.repository(),
     settings: () => this.ports.settings(),
     modelOf: (note, runOnce) => this.modelOf(note, runOnce),
-    abortCharts: path => this.charts.abortCharts(path),
+    charts: () => this.charts,
     settleRunning: (repo, path, patch) => this.failures.settle(repo, path, patch),
     startProgress: (path, model) => this.startProgress(path, model),
     askModel: (...args) => this.ports.askModel(...args),
     mutate: () => this.ports.mutate(),
+    writer: () => this.writer,
     composeWriteback: () => this.ports.composeWriteback,
     markRunning: (repo, path) => this.markRunning(repo, path),
     recordFailure: (label, error) => this.ports.recordFailure(label, error)
@@ -481,13 +342,8 @@ export class TopicRuns {
     return this.waits.waitForEnds(path, others, ended, signal);
   }
 
-  /**
-   * Runs a research on one topic: reads the note, resolves model and style, registers (the topic is `running`), asks
-   * the model, then checks the note against what the run started from and writes the answer in one mutate. Resolves
-   * with null when the run did not start, otherwise with a handle whose `finished` settles when the run is over.
-   * The caller says what the run should look like; this decides when each step happens.
-   */
-  start(path: string, kind: "research", options: ResearchStart): Promise<AgentTaskHandle | null>;
+  /** Researches one card, from its start to its last write; see {@link CardResearchRun.run}. Resolves when the run is over. */
+  start(path: string, kind: "research", options: ResearchStart): Promise<ResearchOutcome>;
   /** Rewrites a topic from its children and the chosen sources, unless it changed meanwhile. Resolves when the run is over. */
   start(path: string, kind: "integrateChildren", options: IntegrateChildrenStart): Promise<void>;
   /** Synthesizes the selected topics into a new topic: directions first, then the draft. `path` is the map's. Resolves when the run is over. */
@@ -496,10 +352,10 @@ export class TopicRuns {
     path: string,
     kind: "research" | "integrateChildren" | "synthesizeSelection",
     options: ResearchStart | IntegrateChildrenStart | SynthesizeSelectionStart
-  ): Promise<AgentTaskHandle | null | void> {
+  ): Promise<ResearchOutcome | void> {
     if (kind === "synthesizeSelection") return this.selection.runSelection(path, options as SynthesizeSelectionStart);
     if (kind === "integrateChildren") return this.runIntegration(path, options as IntegrateChildrenStart);
-    return this.startResearch(path, kind, options as ResearchStart);
+    return this.research.run(path, options as ResearchStart);
   }
 
   /** One signal that aborts when the registered run is stopped (Stop, stopAll, dispose) or the entry's own signal aborts. */
@@ -603,26 +459,29 @@ export class TopicRuns {
 
   /** 全部研究深摘要's write of one card, only while the note is as the call read it (`saved`). The status stays; a
    * card written from its note only gets the new summary, its preview and all else stay. */
-  async writeOutline(input: OutlineWrite): Promise<"written" | "skipped"> {
-    const { path, summary, saved, researched } = input;
-    const structure = outputStructure(input.language);
+  async writeOutline(input: OutlineWrite): Promise<"written" | "skipped" | "backup_failed"> {
+    const { path, summary, saved, researched, map, origin } = input;
     const patch = outlinePatch(saved, researched, {
       ...input,
       summary: summary && neutralizeText(summary),
       preview: dropPlaceholderPictures(input.preview)
     });
     if (!patch) return "skipped";
-    const wrote = await this.guard.write(
-      path,
-      saved,
-      patch,
-      { template: undefined, options: { map: input.map, origin: input.origin }, keepPreview: researched, structure },
-      input.signal,
-      () => "stopped",
-      input.onWritten,
-      () => this.isBusy(path) || this.hasTask(path)
+    const { answer } = await this.writer.write(
+      followUpWrite({
+        path,
+        saved,
+        patch,
+        options: { map, origin },
+        structure: outputStructure(input.language),
+        keepPreview: researched,
+        signal: input.signal,
+        busy: () => this.noteRuns.holds(path, "followUp"),
+        backup: input.backup,
+        written: input.onWritten
+      })
     );
-    return typeof wrote === "string" ? "skipped" : "written";
+    return answer === "written" || answer === "backup_failed" ? answer : "skipped";
   }
 
   /**
@@ -660,681 +519,6 @@ export class TopicRuns {
     return treeFoundFrom(result.text, input.about);
   }
 
-  /** Reads the note, resolves the model and style and builds the request; null (after telling the entry) when the topic has no task. */
-  private async researchPrelude(
-    path: string,
-    options: ResearchStart,
-    givenStyle: RunStyle | undefined,
-    overrides: Partial<TaskContext>
-  ): Promise<ResearchPrelude | null> {
-    const repo = this.ports.repository()!;
-    const note = await repo.readNote(path, options.map);
-    const chosen = options.runOnce?.model.trim()
-      ? {
-          ...this.ports.resolveModel(options.runOnce),
-          chosen: options.runOnce.followsCurrent !== true
-        }
-      : { model: note.model, reasoning: note.reasoning, chosen: false };
-    const used = options.pipeline ? chosen : briefWriter(chosen, overrides);
-    if (!(overrides.task ?? note.prompt)) {
-      const message = t("ui.enter_a_question_or_task_for_ai_first");
-      if (options.failed) options.failed(message);
-      else options.notify?.(message);
-      return null;
-    }
-    const outputLanguage = overrides.outputLanguage ?? this.ports.settings().language;
-    let runStyle =
-      givenStyle ??
-      (options.resolveStyle
-        ? await options.resolveStyle(outputLanguage)
-        : this.ports.runStyle({ note, outputLanguage }));
-    // The note's sections decide an "AI suggested" run, and the Detail can change between the caller's resolution and
-    // here: resolve again from the Detail this run sends. A whole rewrite ("fresh") is not held to the note's sections.
-    const rewrite = overrides.updateMode === "fresh";
-    if (needsNewStyle(runStyle, note, rewrite))
-      runStyle = this.ports.runStyle({ note, outputLanguage, ...(rewrite ? { rewrite } : {}) });
-    const detailTemplate = runStyle.template;
-    const anchorText = options.anchorContext?.(outputLanguage) || undefined;
-    const mapTree = options.pipeline ? null : options.mapTree?.(instructionLanguageOf(outputLanguage));
-    const context: TaskContext = withThinkingOrigin(
-      {
-        title: note.title,
-        summary: summaryForPrompt(note.summary, outputLanguage),
-        rules: "",
-        detail: note.detail,
-        task: note.prompt,
-        ancestors: (await options.ancestors?.(outputLanguage)) ?? "",
-        ...(options.ancestorPath ? { ancestorPath: await options.ancestorPath() } : {}),
-        userTexts: options.userTexts?.() ?? "",
-        // Only when there is text: a topic without anchors keeps the exact request it had before.
-        ...(anchorText ? { anchorContext: anchorText } : {}),
-        ...(mapTree ? { mapTree: mapTree.text } : {}),
-        ...(mapTree?.near ? { nearCards: mapTree.near } : {}),
-        workingFindings: note.newFindings,
-        sourceContext: "",
-        mode: "task",
-        researchMode: note.researchMode,
-        researchDepth: "normal",
-        visualMode: note.visualMode,
-        ...(runStyle.toneText ? { toneText: runStyle.toneText } : {}),
-        ...(options.usageMapPath ? { usageMapPath: options.usageMapPath } : {}),
-        // Only a normal research asks for the preview: the picture-book pipeline writes its own text.
-        ...(options.pipeline ? {} : { notePreview: true as const }),
-        ...overrides,
-        detailTemplate,
-        ...runStyle.contextFields,
-        // A run that asks for its own update mode (a whole rewrite from the map chat) wins over the style's.
-        updateMode: plannedUpdateMode(overrides.updateMode ?? runStyle.updateMode, !options.pipeline, note),
-        addCharts: overrides.addCharts ?? true,
-        // A plain research run may report that the card's claim-title does not hold (never the picture-book pipeline).
-        ...(options.pipeline || (options.map && readBookPipeline(options.map).kind !== "absent")
-          ? {}
-          : { titleCheck: true as const })
-      },
-      note
-    );
-    const styleLabel =
-      runStyle.recipe.source !== "kind" || runStyle.recipe.ref !== KIND_DEFAULT_RECIPE.topic
-        ? runStyleLabelText(runStyle.label, this.ports.settings().language)
-        : undefined;
-    return { note, used, context, styleLabel, ...(mapTree ? { treeRefs: mapTree.refs } : {}) };
-  }
-
-  private async startResearch(path: string, kind: "research", options: ResearchStart): Promise<AgentTaskHandle | null> {
-    const job = await this.openResearch(path, kind, options);
-    if (!job) return null;
-    // The order is write, proofread, picture search, charts.
-    let after: (() => Promise<void>) | undefined;
-    const completion = this.callResearch(job)
-      .then(result =>
-        this.ports.mutate()(async () => {
-          after = await this.saveResearch(job, result);
-        })
-      )
-      .then(() => after?.())
-      .catch(error => this.ports.mutate()(() => this.failResearch(job, error)))
-      .finally(() => {
-        job.progress.end();
-        job.release();
-        this.ports.refreshViews();
-      })
-      .catch(() => {});
-    const accepted = await Promise.race([job.accepted, completion.then(() => false)]);
-    if (!accepted) {
-      await completion;
-      return null;
-    }
-    return { finished: completion };
-  }
-
-  /** The request log, when the setting keeps one. */
-  private exchanges(): RunExchanges | null | undefined {
-    return this.ports.settings().aiExchangeLoggingEnabled ? this.ports.exchanges() : undefined;
-  }
-
-  /**
-   * Start: registers the run, builds the request, refuses what may not be researched and marks the topic running. Null when
-   * the run does not start.
-   */
-  private async openResearch(path: string, kind: "research", options: ResearchStart): Promise<ResearchJob | null> {
-    if (this.disposed) return null;
-    const { runStyle: givenStyle, ...overrides } = options.request ?? {};
-    if (this.running.has(path)) {
-      options.failed?.(t("ui.ai_running_ai"));
-      return null;
-    }
-    // Registered before the first await: a second click on the topic is refused while the note is still being read.
-    const handle = this.begin(path, kind);
-    if (!handle) return null;
-    const controller = this.controllers.get(path)!;
-    let prelude: ResearchPrelude | null;
-    const repo = this.ports.repository()!;
-    try {
-      prelude = await this.researchPrelude(path, options, givenStyle, overrides);
-    } catch (error) {
-      handle.release();
-      throw error;
-    }
-    if (!prelude) {
-      handle.release();
-      return null;
-    }
-    const { note, used, styleLabel, treeRefs } = prelude;
-    let context = prelude.context;
-    // AI lock: a locked topic is refused before anything is written or any AI call is made.
-    if (note.aiLocked) {
-      handle.release();
-      if (options.failed) options.failed(t("ui.ai_locked_notice"));
-      else options.notify?.(t("ui.ai_locked_notice"));
-      return null;
-    }
-    const language = this.ports.settings().language;
-    // A diagram job still running for the previous result of this note must not land on the new run.
-    this.charts.abortCharts(path);
-    const activeTasks = this.ports.activeTasks();
-    const abortFromTaskModal = (): void => controller.abort();
-    if (overrides.signal?.aborted) controller.abort();
-    else overrides.signal?.addEventListener("abort", abortFromTaskModal, { once: true });
-    activeTasks.set(path, controller);
-    // Research replaces any previous progress; other requests leave an existing chart entry alone.
-    // Every research that may use the web looks up first, on the look-up model; the writing model never goes online. The book
-    // counts its calls and has its own retries.
-    const online =
-      context.researchMode !== "local" && (context.switches?.web ?? this.ports.settings().webResearch) !== false;
-    const staged =
-      !options.pipeline && this.stagePorts()
-        ? (options.staged ?? (online ? lookThenWrite(context, this.ports.settings().language) : undefined))
-        : undefined;
-    const looksUp = staged && online;
-    const firstModel = looksUp ? mediaModelFor("research", used) : used.model;
-    const progress = this.startProgress(path, firstModel, styleLabel, planSteps(context, online, options, this.ports));
-    const observer = progress.observer ?? {};
-    const releaseRun = (): void => {
-      overrides.signal?.removeEventListener("abort", abortFromTaskModal);
-      if (activeTasks.get(path) === controller) activeTasks.delete(path);
-      handle.release();
-    };
-    const fail = (message: string): void => {
-      if (options.failed) options.failed(message, controller.signal.aborted);
-      else options.notify?.(message);
-    };
-    const releaseStartup = (): void => {
-      progress.end();
-      releaseRun();
-    };
-    let startupStatusAttempted = false;
-    let raw: RawSnapshot | null = null;
-    let unsure: string | null = null;
-    try {
-      startupStatusAttempted = true;
-      const original = await readOriginal(context.updateMode ?? "merge", path, options);
-      // A "fresh" write needs the file for its backup: when it cannot be read, stop before any AI call is spent.
-      if ((context.updateMode ?? "merge") === "fresh" && original === null) {
-        fail(t("ui.writeback_backup_failed"));
-        releaseStartup();
-        return null;
-      }
-      if (!options.pipeline && (context.updateMode ?? "merge") !== "fresh")
-        unsure = await readUnsure(note, path, options);
-      await repo.updateNote(path, { status: "running" }, { keepUpdated: true });
-      await options.onStarted?.();
-      raw = await snapshotRaw(original, path, options);
-      if (controller.signal.aborted) {
-        try {
-          await this.failures.settle(repo, path, { status: note.status });
-        } finally {
-          releaseStartup();
-        }
-        return null;
-      }
-    } catch (error) {
-      try {
-        if (startupStatusAttempted) await this.failures.settle(repo, path, { status: note.status });
-      } catch {
-        /* Keep the startup error; the registered task still must be released. */
-      } finally {
-        releaseStartup();
-      }
-      if (!controller.signal.aborted) {
-        this.failures.keep(path, error);
-        this.ports.recordFailure(t("log.ai_task_failed"), error);
-      }
-      throw error;
-    }
-    // Leave the mutation queue immediately: independent branches can run concurrently.
-    let resolveAccepted!: (accepted: boolean) => void;
-    const accepted = new Promise<boolean>(resolve => {
-      resolveAccepted = resolve;
-    });
-    let requestAccepted = false;
-    const markAccepted = (): void => {
-      if (requestAccepted) return;
-      requestAccepted = true;
-      resolveAccepted(true);
-      options.accepted?.();
-    };
-    return {
-      path,
-      options,
-      staged,
-      repo,
-      note,
-      used,
-      treeRefs,
-      controller,
-      context,
-      language,
-      raw,
-      unsure,
-      progress,
-      observer,
-      exchangeId: "",
-      accepted,
-      markAccepted,
-      release: releaseRun,
-      fail
-    };
-  }
-
-  /**
-   * Model call: one writing call with its overload retry, or the fast flow's look-up and writing calls. `job.context` ends as
-   * the request without the looked-up material.
-   */
-  private callResearch(job: ResearchJob): Promise<AiResult> {
-    const { options, used, controller, observer } = job;
-    const ask = (request = job.context): Promise<AiResult> =>
-      this.ports.askModel(
-        request,
-        used.model,
-        used.reasoning,
-        controller.signal,
-        id => {
-          job.exchangeId = id;
-        },
-        job.markAccepted,
-        undefined,
-        steerObserver(observer, options.steer)
-      );
-    const again = options.sendAgain ? retryForOthers : retryOverloaded;
-    // The fast flow: each of its calls has its own overload retry, so a busy server never repeats a look-up that is done.
-    const askStaged = async (staged: StagedResearch, ports: StagePorts): Promise<AiResult> => {
-      const { signal } = controller;
-      const lookupModel = mediaModelFor("research", used);
-      const web = job.context.switches?.web !== false;
-      const write = async (parts: Partial<TaskContext>): Promise<AiResult> => {
-        // What follows the write (proofread, charts) reads the request without the looked-up material.
-        job.context = { ...job.context, ...parts, lookup: undefined };
-        const lookup = web ? parts.lookup : undefined;
-        // Without looked-up material the call goes online itself, on the look-up model (see AiCallsOptions.webModel).
-        job.progress.setModel?.(web && !lookup ? lookupModel : used.model);
-        const result = await again(signal, () => ask({ ...job.context, lookup }));
-        return placeChosenPictures(result, lookup?.pagePictures, job.context, this.ports.image?.(), signal);
-      };
-      // Web switched off: nothing is looked up; the figures are still settled and the cards written at the same time.
-      const settled = await staged.look(async (about, lookSignal) => {
-        if (!web) return { text: "", webEvents: [] };
-        const found = await retryOverloaded(lookSignal, () =>
-          ports.lookUp(
-            lookupRequest(job.context, about, this.ports.settings().language),
-            lookupModel,
-            used.reasoning,
-            lookSignal,
-            job.markAccepted,
-            observer
-          )
-        );
-        return withPagePictures(found, job.context, this.ports.settings().language, this.ports.proof?.(), lookSignal);
-      }, signal);
-      if (settled) {
-        let draft: AiResult | undefined;
-        try {
-          draft = await write(settled);
-        } catch (error) {
-          // Too much was found for one writing request: this card goes the present way, nothing is cut.
-          if (!isLookupOverBudget(error)) throw error;
-        }
-        let save = false;
-        try {
-          save = !!draft && (await staged.maySave(signal));
-        } finally {
-          if (draft && !save && job.exchangeId)
-            this.exchanges()?.failed(
-              job.exchangeId,
-              t(signal.aborted ? "log.stopped_result_not_written" : "log.stale_result_not_written")
-            );
-        }
-        if (draft && save) return draft;
-      }
-      return write(await staged.present(signal));
-    };
-    return options.pipeline
-      ? ask()
-      : job.staged
-        ? askStaged(job.staged, this.stagePorts()!)
-        : again(controller.signal, () => ask());
-  }
-
-  /**
-   * Write, inside the mutation queue: checks the note against what the run started from and saves the answer. Returns the
-   * steps that follow a written note; nothing when nothing was written.
-   */
-  private async saveResearch(job: ResearchJob, result: AiResult): Promise<(() => Promise<void>) | undefined> {
-    const { path, options, repo, note, treeRefs, controller, context, language, raw, progress, fail } = job;
-    // The answer is final (or dropped, as after a stop, when the card was taken off the map): the unsaved preview goes away first.
-    progress.end();
-    if (repo.hasNote?.(path) === false) return void fail(t("ui.research_stopped_existing_content_was_preserved"));
-    const { note: latest, content: expectedContent } = repo.readNoteSnapshot
-      ? await repo.readNoteSnapshot(path, options.map)
-      : { note: await repo.readNote(path, options.map), content: undefined };
-    // The late-result fence (the shared AI write gate): a topic locked while the AI ran gets nothing but its status back.
-    const blocked = aiWriteGate({
-      owned: !controller.signal.aborted,
-      aiLocked: latest.aiLocked === true,
-      identity: { read: noteIdentity(note), now: noteIdentity(latest) },
-      version: { read: researchVersion(note, "running"), now: researchVersion(latest, latest.status) }
-    });
-    const locked = blocked.includes("ai_locked");
-    const stale = blocked.includes("stale") || blocked.includes("identity_changed");
-    if (blocked.length) {
-      await this.failures.settle(repo, path, { status: note.status });
-      if (job.exchangeId)
-        this.exchanges()?.failed(
-          job.exchangeId,
-          t(stale && !locked ? "log.stale_result_not_written" : "log.stopped_result_not_written")
-        );
-      if (locked) fail(t("ui.ai_locked_notice"));
-      else if (stale) {
-        options.pipeline?.onDiscarded?.();
-        fail(t("ui.the_topic_changed_so_the_outdated_ai_result_was_not_saved"));
-      } else fail(t("ui.research_stopped_existing_content_was_preserved"));
-      return;
-    }
-    // "AI suggested" first research: the sections the AI wrote are the template of everything written below (the
-    // canonical detail, the note update, the chart job). Without the flag this is the run's own context.
-    const effective = result.decidedTemplate ?? context.detailTemplate;
-    const writeContext: TaskContext =
-      context.aiSections === "decide" ? { ...context, detailTemplate: effective, aiSections: undefined } : context;
-    if (result.aiSectionsFallback) options.notify?.(t("ui.note_style_ai_sections_invalid"));
-    // Write-back comes after the stale fence: the old Detail is `latest.detail`, which equals the one the run started with.
-    const mode: WritebackMode = writeContext.updateMode ?? "merge";
-    const writeLanguage = noteLanguageOf(context.outputLanguage ?? this.ports.settings().language);
-    // top gets the raw reply (new findings only); merge and fresh get the canonical Detail.
-    // Images: "top" keeps the old Detail, so its images count as seen; a full rewrite only drops repeats inside itself.
-    // A summary the user wrote stays; the preview then says what was found. Read from the note before the run: its status says more than "running".
-    const owner = options.pipeline ? "ai" : summaryOwner(note);
-    const own = owner === "user";
-    const aiDetail = intakeAiMarkdown(result.detail, {
-      kind: "task-detail",
-      seenImages: mode === "top" ? imageKeysIn(latest.detail) : undefined,
-      pictures: options.pipeline ? false : notePictures(repo, path, latest.detail),
-      compose: fresh => {
-        const composed = mode === "top" ? fresh : canonicalDetail(fresh, writeLanguage, writeContext.detailTemplate);
-        // What a later research dropped from the Detail this run started from is put back; the write is never refused for it.
-        return mode === "merge" && latest.detail.trim() && !options.pipeline
-          ? keepOldContent({
-              oldDetail: latest.detail,
-              newDetail: composed,
-              superseded: options.superseded ?? [],
-              own,
-              result,
-              context,
-              language: writeLanguage,
-              references: visualReferencesMarkdown(result.visualReferences, noteLanguageOf(language)),
-              restored: count => options.notify?.(t("ui.note_style_restored_0", count))
-            })
-          : composed;
-      }
-    });
-    const composed = await composeWrite({
-      compose: this.ports.composeWriteback,
-      mode,
-      path,
-      oldDetail: latest.detail,
-      aiDetail,
-      planned: !!writeContext.planBrief,
-      summary: result.summary,
-      changes: options.pipeline ? "" : runLog(result, writeLanguage, own),
-      template: writeContext.detailTemplate ?? standardTemplate(writeLanguage),
-      language: writeLanguage,
-      signal: controller.signal,
-      hooks: options,
-      raw
-    });
-    if (!composed.ok || !(await backupUnsure(job.unsure, path, options))) {
-      await this.failures.settle(repo, path, { status: note.status });
-      if (composed.ok) {
-        fail(t("ui.writeback_backup_failed"));
-        return;
-      }
-      if (job.exchangeId) this.exchanges()?.failed(job.exchangeId, composed.message);
-      if (composed.discarded) options.pipeline?.onDiscarded?.();
-      fail(composed.message);
-      return;
-    }
-    // Model text never makes a hidden callout (the stylesheet hides that type vault-wide); the pipeline writes its own after this.
-    const preview = result.preview || (own ? result.summary : "");
-    const patch: NotePatch = {
-      ...(options.pipeline?.keepSummary ? {} : { summary: own ? latest.summary : neutralizeText(result.summary) }),
-      ...(own ? { summaryTextHash: SUMMARY_MANUAL } : {}),
-      ...(preview && !options.pipeline ? { autoPreview: neutralizeText(dropPlaceholderPictures(preview)) } : {}),
-      detail: neutralizeText(composed.detail),
-      aiDetail: mode === "fresh" ? "rewrite" : "result",
-      visualReferences: neutralizeText(visualReferencesMarkdown(result.visualReferences, noteLanguageOf(language))),
-      newFindings: "",
-      status: "completed",
-      // The topic remembers the mode of its latest research (Quick is stored as local).
-      ...(context.researchMode ? { researchMode: context.researchMode } : {}),
-      // A brief (overview) research marks its note; a standard one removes the mark, in this same write.
-      researchOverview: context.researchDepth === "fast",
-      // A picture book's own writing is no research of the card.
-      ...(options.pipeline ? {} : { researchDepthMark: context.researchDepth === "fast" ? "quick" : "full" }),
-      // A Standard research that retrieved from the web records when (only that key; the URLs are not stored).
-      ...(result.retrievals ? { researchRetrievedAt: new Date().toISOString() } : {}),
-      // Nothing was found on the web: an older time stamp, or an address the AI wrote, says nothing about this text. (A fix inside the
-      // picture-book's run keeps a text that was looked up before.)
-      ...(result.retrievals === 0
-        ? options.pipeline
-          ? keptWebBasis(latest)
-          : { webBasis: "memory" }
-        : { webBasis: null }),
-      ...(mode === "top" ? { detailFormatIssues: [] } : formatIssuesPatch(result.formatIssues, language)),
-      // A title-check run replaces the old suggestion, or removes it when this run has none; the title is the one just read
-      // (the write is guarded, so a title edited meanwhile means nothing is written at all).
-      ...(context.titleCheck ? { titleSuggestion: titleSuggestionToStore(result.titleSuggestion, latest.title) } : {})
-    };
-    const structure = outputStructure(writeContext.outputLanguage);
-    const writeOptions = { detailTemplate: writeContext.detailTemplate, newVisualReferences: true, structure };
-    const guard = options.pipeline;
-    // A refusal by the pipeline's own `finalize` (no chapter text, unsafe body) is not a stale topic: it is logged as what it is.
-    let refused = false;
-    const markDiscarded = (message: string) => {
-      if (job.exchangeId) this.exchanges()?.failed(job.exchangeId, message);
-    };
-    if (guard) {
-      // The pipeline's write: the file must still be the text the run left, the run must still be current, and the text
-      // is cleaned inside the write. Without the guarded write nothing is saved (never the unguarded path).
-      const outcome = repo.updateNoteGuarded
-        ? await repo.updateNoteGuarded(path, patch, {
-            ...writeOptions,
-            rejectAiCard: true,
-            expectedContent: raw?.started ?? expectedContent,
-            authorize: current => !controller.signal.aborted && guard.authorize(current),
-            finalize: guard.finalize
-              ? (content: string) => {
-                  const final = guard.finalize(content);
-                  if (final === null) refused = true;
-                  return final;
-                }
-              : guard.finalize
-          })
-        : "discarded";
-      if (outcome === "discarded") {
-        await this.failures.settle(repo, path, { status: note.status });
-        const rule = refused ? guard.refusal?.() : "";
-        markDiscarded(
-          t(refused ? "log.result_refused_not_written" : "log.stale_result_not_written") + (rule ? ` (${rule})` : "")
-        );
-        options.pipeline?.onDiscarded?.();
-        fail(t("ui.the_topic_changed_so_the_outdated_ai_result_was_not_saved"));
-        return;
-      }
-    } else {
-      if (controller.signal.aborted) throw new DOMException("Aborted", "AbortError");
-      if (repo.updateNoteGuarded) {
-        const outcome = await repo.updateNoteGuarded(path, patch, {
-          ...writeOptions,
-          rejectAiCard: true,
-          expectedContent: raw?.started ?? expectedContent,
-          authorize: () => !controller.signal.aborted
-        });
-        if (outcome === "discarded") {
-          await this.failures.settle(repo, path, { status: note.status });
-          const stopped = controller.signal.aborted;
-          markDiscarded(t(stopped ? "log.stopped_result_not_written" : "log.stale_result_not_written"));
-          fail(
-            t(
-              stopped
-                ? "ui.research_stopped_existing_content_was_preserved"
-                : "ui.the_topic_changed_so_the_outdated_ai_result_was_not_saved"
-            )
-          );
-          return;
-        }
-      } else await repo.updateNote(path, patch, { ...writeOptions, rejectAiCard: true });
-    }
-    const saved = await repo.readNote(path, options.map);
-    // First: the cross proofread that `onWritten` may start must not be given a figure this note does not hold.
-    const absent = options.staged?.saved(saved) ?? [];
-    if (absent.length) result.figures = result.figures?.filter(figure => !absent.includes(figure.name.trim()));
-    options.onWritten?.({ before: { ...latest, status: note.status }, after: saved });
-    // Only a result that was really written leaves proposals; a failure to keep them never fails the research.
-    if (treeRefs && result.treeProposals?.length)
-      try {
-        options.onTreeProposals?.(result.treeProposals, treeRefs);
-      } catch (error) {
-        console.error("Visual Agent Map tree proposals", error);
-      }
-    if (job.exchangeId) this.exchanges()?.completed(job.exchangeId);
-    // A batch says it once, at its end.
-    if (owner === "unknown" && !options.sendAgain) options.notify?.(t("ui.summary_unsure_backed_up_0", 1));
-    this.ports.clearOtherHistory(options.origin);
-    // Read later for the share of a map's cards that went this deep.
-    if (!options.pipeline && options.map) {
-      const card = options.map.nodes.find(node => node.path === path)?.id ?? "-";
-      this.ports.log?.(
-        `research-level map=${options.map.id} level=${context.researchDepth === "fast" ? 3 : 4} card=${card} cards=${options.map.nodes.length}`
-      );
-    }
-    // What follows the written note runs outside the mutation queue: the proofread's calls are long.
-    return () => this.finishResearch(job, result, { saved, writeContext, mode, composed });
-  }
-
-  /** Finish, outside the mutation queue: the proofread's calls are long. The picture is searched for meanwhile; the charts come last. */
-  private async finishResearch(job: ResearchJob, result: AiResult, after: Written): Promise<void> {
-    const { path, options, used, controller, context } = job;
-    const { saved, writeContext, mode, composed } = after;
-    let written = saved;
-    // One picture search, never for the book, while the text is proofread: setting on, and picture slots or no working picture.
-    const imagePorts = this.ports.image?.();
-    const imageModel = mediaModelFor("image", used);
-    let textDone = (): void => {};
-    const textOver = new Promise<void>(resolve => (textDone = resolve));
-    const image =
-      !options.pipeline &&
-      imagePorts &&
-      context.visualMode === "on" &&
-      // The chat's "with pictures" does not turn the web on.
-      (context.switches?.web ?? this.ports.settings().webResearch) !== false &&
-      (result.pictureSlots?.length || !this.image.picturesIn(written.detail, path).local)
-        ? this.image.findImage({
-            path,
-            saved: written,
-            model: imageModel,
-            template: writeContext.detailTemplate,
-            options,
-            controller,
-            ports: imagePorts,
-            admission: context.admission,
-            slots: result.pictureSlots,
-            beforeWrite: signal => textOver.then(() => this.waits.whenUnread(path, signal)).then(() => written),
-            written: after => void (written = after)
-          })
-        : undefined;
-    // The book (`pipeline`), Quick and a host without the port run no proofread.
-    const proofPorts = this.ports.proof?.();
-    if (!options.pipeline && proofPorts && context.mode === "task" && context.researchDepth !== "fast") {
-      // 校對中: the note is already written and readable; the entry ends with the proofread, on success, failure and Stop.
-      const proofId = this.guard.nextProgressId("proof");
-      const shown = this.ports.progress();
-      shown?.begin(path, proofId, Date.now(), used.model, undefined, "proof");
-      shown?.stage(path, proofId, "proof", Date.now());
-      try {
-        result.proof = await this.proof.proofread({
-          path,
-          saved,
-          result,
-          context: context,
-          model: used.model,
-          reasoning: used.reasoning ?? "low",
-          language: context.outputLanguage ?? this.ports.settings().language,
-          template: writeContext.detailTemplate,
-          record: mode === "top" ? composed.record : undefined,
-          options,
-          controller,
-          ports: proofPorts,
-          written: after => {
-            written = after;
-          }
-        });
-      } finally {
-        shown?.end(path, proofId);
-      }
-    }
-    // The text is final: whoever waits for this topic's content may read it now, and the picture waits for them.
-    if (!controller.signal.aborted) options.textFinal?.(result);
-    if (image) {
-      this.waits.picturesOnly(path);
-      const imageId = this.guard.nextProgressId("image");
-      const shown = this.ports.progress();
-      shown?.begin(path, imageId, Date.now(), imageModel, undefined, "image");
-      shown?.stage(path, imageId, "image", Date.now());
-      textDone();
-      try {
-        result.image = await image;
-      } finally {
-        shown?.end(path, imageId);
-      }
-    }
-    // Stop during the proofread or the picture search ends this card's AI work: no chart call starts after it.
-    if (!controller.signal.aborted)
-      options.queueCharts?.({
-        path,
-        saved: written,
-        context: writeContext,
-        detail: written.detail,
-        formatIssues: mode === "top" ? [] : result.formatIssues,
-        model: used.model,
-        reasoning: used.reasoning,
-        language: context.outputLanguage ?? this.ports.settings().language,
-        template: writeContext.detailTemplate,
-        ...(mode === "top" ? chartGuard(mode, composed.record) : {})
-      });
-    options.done?.(result);
-  }
-
-  /** A run that ended in an error, inside the mutation queue: the note gets its status back and the entry hears why. */
-  private async failResearch(job: ResearchJob, error: unknown): Promise<void> {
-    const { path, options, repo, note, controller, progress, fail } = job;
-    progress.end();
-    if (options.pipeline && isBudgetExhausted(error)) {
-      // Not a failure of the note: it keeps its old status and gets no error text.
-      await this.failures.settle(repo, path, { status: note.status });
-      options.pipeline.onBudgetExhausted();
-      return;
-    }
-    if (controller.signal.aborted || (error instanceof Error && error.name === "AbortError")) {
-      await this.failures.settle(repo, path, { status: note.status });
-      fail(t("ui.research_stopped_existing_content_was_preserved"));
-      return;
-    }
-    console.error("Visual Agent Map AI task", error);
-    if (
-      job.exchangeId &&
-      this.exchanges()
-        ?.getEntries()
-        .find(item => item.id === job.exchangeId)?.status === "parsed"
-    )
-      this.exchanges()?.failed(
-        job.exchangeId,
-        t("log.topic_write_failed_0", error instanceof Error ? error.message : String(error))
-      );
-    await this.failures.settle(repo, path, {
-      status: options.pipeline?.keepStatusOnFailure || options.superseded ? note.status : "error",
-      lastError: failureReason(error)
-    });
-    fail(this.ports.recordFailure(t("log.ai_task_failed"), error));
-  }
-
   /** The calls of the fast multi-card research; undefined on a host without them. */
   stagePorts(): StagePorts | undefined {
     return this.ports.stages?.();
@@ -1347,16 +531,6 @@ export class TopicRuns {
   /** The kind of the run in flight on the topic, if this module started one. */
   runKind(path: string): TopicRunKind | undefined {
     return this.kinds.get(path);
-  }
-
-  /** Whether the topic has a run in flight, or another path (chat expansion, a reload leftover) holds it in the running set. */
-  isBusy(path: string): boolean {
-    return this.running.has(path);
-  }
-
-  /** Whether any stoppable AI task (shared registry: AiCalls, shallow expansion, selection synthesis) is registered for the path. */
-  hasTask(path: string): boolean {
-    return this.ports.activeTasks().has(path);
   }
 
   taskController(path: string): AbortController | undefined {
@@ -1389,7 +563,7 @@ export class TopicRuns {
     const { options, direction, failed, accepted, observer } = input;
     const topics = this.synthesis.syntheses(owner).topics;
     const existing = topics.get(path);
-    if (this.isBusy(path) || this.hasTask(path) || existing?.state === "running") {
+    if (this.noteRuns.holds(path, "followUp") || existing?.state === "running") {
       failed(t("ui.ai_running_ai"));
       return;
     }

@@ -192,7 +192,7 @@ export class SelectedCardList {
     const texts = new Map<string, Place>();
     this.places = layout.heights.assume(new Map([[id, height]]), () =>
       computeTidy(map, copy => {
-        layout.tidyAfterResize(copy, new Set([id]));
+        layout.cardsGrew(copy, new Set([id]), "shown");
         const stored = new Map((map.canvasItems ?? []).filter(isTextItem).map(item => [item.id, item]));
         for (const { id: text, x, y } of (copy.canvasItems ?? []).filter(isTextItem)) {
           const was = stored.get(text);

@@ -9,11 +9,9 @@ import type { CardRuns } from "./card-runs";
 import type { CardTaskContext } from "./card-task-context";
 import { drawnOnce, type HeldRepaints } from "./chat-write-batch";
 import type { MapChatPanel } from "./map-chat";
-import type { ChatChainRun } from "./map-chat-chain-run";
+import type { MadeMap } from "./chat-turns";
 import type { MapSession } from "./session/map-session";
 import type { MapWrite } from "./map-write";
-import type { ChatReplyStep } from "./merge-drafts";
-import type { MapChatTurnRecord } from "./map-chat-turn-record";
 import { CONCLUDE_MIN_NEW, ParentConclusions } from "./parent-conclusions";
 import type { RunAvailability } from "./run-availability";
 
@@ -27,13 +25,10 @@ export interface ConcludeMapHost {
   chat(): MapChatPanel | null;
   /** The chat works on the map (a reply, its actions, a continuation). */
   chatBusy(): boolean;
-  replyStep(): ChatReplyStep | undefined;
   runAvailability(): RunAvailability;
   cardContext(): CardTaskContext;
   cardRuns(): CardRuns;
   mapWrite(): MapWrite;
-  /** The record of the chat's last turn. */
-  lastRecord(): MapChatTurnRecord | null;
   onTab(node: MapNode): boolean;
   repaints(): HeldRepaints;
   updateHistoryButtons(): void;
@@ -67,16 +62,15 @@ export class ConcludeMap {
     });
   }
   /** The chat built a map: its upper cards say what the cards below show. The map is on the screen already and nobody waits for this. */
-  newMap(run: ChatChainRun): void {
+  newMap({ run, record, replyStep }: MadeMap): void {
     if (!this.host.plugin().settings.parentConclusions || run.createdIds.size < CONCLUDE_MIN_NEW) return;
     const answer = run.turn?.assistant;
-    const record = this.host.lastRecord();
     void this.sentences
       .run({
         only: new Set(run.createdIds),
         asked: run.message,
         model: run.choice ?? this.host.runAvailability().runChoice(),
-        replyStep: this.host.replyStep(),
+        replyStep,
         label: t("ui.command_parent_conclusions")
       })
       .then(({ written, error }) => {

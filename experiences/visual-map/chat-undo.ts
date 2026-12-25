@@ -1,10 +1,11 @@
+import type { ChatView } from "./chat-view";
 import { type ChatReplyStep } from "./merge-drafts";
 import { withVerifiedNoteHistory, type TransactionEntry } from "./map-transaction";
 import { type ChatRun } from "./chat-action-writer";
 import { t } from "../../i18n";
 import { errorMessage } from "../../core/error-message";
 import { type App, type Editor, Notice, TFile, parseYaml } from "obsidian";
-import { MapChatPanel, type MapChatOrigin } from "./map-chat";
+import { type MapChatOrigin } from "./map-chat";
 import { MapChatTurnRecord } from "./map-chat-turn-record";
 import type VisualAgentMapPlugin from "../../main";
 import type { MapSession } from "./session/map-session";
@@ -41,12 +42,12 @@ function comparableNoteText(text: string): string {
 /** What undoing a chat reply needs from the map view. */
 export interface ChatUndoHost {
   app(): App;
-  plugin(): VisualAgentMapPlugin;
+  plugin(): Pick<VisualAgentMapPlugin, "repo" | "mutate" | "logs">;
   session(): MapSession;
   chatTurn(): ChatTurnState;
-  chatPicture(): ChatPicture;
-  chatRequest(): ChatRequest;
-  chat(): MapChatPanel | null;
+  chatPicture(): Pick<ChatPicture, "chatSelectedImage">;
+  chatRequest(): Pick<ChatRequest, "foundForReply">;
+  chat(): Pick<ChatView, "markTurn"> | null;
   applying(): boolean;
   travelBackTo(step: TransactionEntry): Promise<void>;
   closed(): boolean;
@@ -56,7 +57,7 @@ export interface ChatUndoHost {
 /** A written reply becomes one undo step of the view; this keeps that step and reports on it. */
 export class ChatUndo {
   constructor(private readonly host: ChatUndoHost) {}
-  private get plugin(): VisualAgentMapPlugin {
+  private get plugin(): ReturnType<ChatUndoHost["plugin"]> {
     return this.host.plugin();
   }
   private get chatTurn(): ChatTurnState {
@@ -74,10 +75,10 @@ export class ChatUndo {
   private get history(): MapSession["history"] {
     return this.host.session().history;
   }
-  private get chatPicture(): ChatPicture {
+  private get chatPicture(): ReturnType<ChatUndoHost["chatPicture"]> {
     return this.host.chatPicture();
   }
-  private get chatRequest(): ChatRequest {
+  private get chatRequest(): ReturnType<ChatUndoHost["chatRequest"]> {
     return this.host.chatRequest();
   }
   /** The undo step of the reply applied last (undefined when it wrote nothing): the chat's "undo this reply" button acts on it. */

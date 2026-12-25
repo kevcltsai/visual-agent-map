@@ -114,7 +114,7 @@ async function built({ on = true, tree = TREE, reply = answer, hold } = {}) {
   h.chat.appendLines = (lines, onlyTo) => { if (!onlyTo || h.chat.transcriptList.at(-1) === onlyTo) later.push(...lines); };
   h.chat.transcript = () => h.chat.transcriptList.map(message => ({ ...message }));
   const relined = [];
-  h.view.chatTurn.chatLastRecord = { event() {}, relines: () => relined.push(later.length) };
+  h.view.chatTurns.state.chatLastRecord = { event() {}, relines: () => relined.push(later.length) };
   h.control.reply = async () => ({ reply: 'Here it is', actions: tree, rejected: [], remaining: '' });
   await h.view.plugin.mutate(async () => {});
   if (hold) await hold(h);
@@ -209,7 +209,7 @@ test('a map undone or closed while the call runs is left alone', async () => {
 test('an edit made in another window is not covered up: the sentences become a step of their own', async () => {
   const h = await during(async h2 => { const file = h2.app.vault.getAbstractFileByPath(h2.node('Water').path); await h2.app.vault.process(file, text => `${text}\nTyped in the note.\n`); });
   assert.equal(await h.said('Beans'), NEW.Beans);
-  assert.notEqual(h.view.history.undoEntry, h.view.chatTurn.chatReplyStep.entry);
+  assert.notEqual(h.view.history.undoEntry, h.view.chatTurns.state.chatReplyStep.entry);
 });
 
 test('a reply being made holds the sentences back until it is done', async () => {
@@ -226,7 +226,7 @@ test('a failed call, a broken reply and one that changes nothing leave the map a
   for (const reply of [() => { throw new Error('offline'); }, () => ({ cards: 'x' }), () => ({ cards: [] }), () => ({ cards: [{ id: 'c1', text: 'It is 77 degrees.' }] })]) {
     const h = await built({ reply }); await h.settled();
     assert.equal(await h.said('Beans'), TREE[1].summary); same(h.later, []);
-    assert.equal(h.view.history.undoEntry, h.view.chatTurn.chatReplyStep.entry);
+    assert.equal(h.view.history.undoEntry, h.view.chatTurns.state.chatReplyStep.entry);
   }
 });
 

@@ -8,7 +8,7 @@ import {
 import { MapCanvas } from "./map-canvas";
 import { alignSiblingsToScreen } from "./presentation-order";
 import { TopicSelection } from "./topic-selection";
-import { type LayoutHeights } from "./height-ledger";
+import { type GrowthReason, type LayoutHeights } from "./height-ledger";
 import { MapSession } from "./session/map-session";
 import { descendants, type MapDocument, type MapNode, supersededAimNodeIds, visibleNodes } from "../../map-model";
 import { CARD_WIDTH } from "../../map-graph";
@@ -454,10 +454,29 @@ export class MapLayout {
       heightOf: id => (id === textId ? to.height : this.cardHeightOf(id))
     });
   }
+  /** These cards take more room in a change that is being made to `map`: what is in their way makes it. */
+  cardsGrew(map: MapDocument, cards: ReadonlySet<string>, reason: "resized" | "dropped" | "shown"): void {
+    if (this.heights.roomFor(map, cards, reason) !== "none") this.tidyAfterResize(map, cards);
+  }
+  /** These cards of the open map take more room, and no change is under way. When others have to make it, `write` is given the change. True when it was. */
+  async cardsGrewLate(
+    cards: ReadonlySet<string>,
+    reason: Extract<GrowthReason, "reply" | "placed">,
+    write: (change: (map: MapDocument) => void) => Promise<void>
+  ): Promise<boolean> {
+    if (!this.map || this.heights.roomFor(this.map, cards, reason) === "none") return false;
+    await write(map => void this.tidyAfterResize(map, cards));
+    return true;
+  }
+  /** A picture got another size in a change that is being made to `map`: a ring with a card in the way is solved again. */
+  imageResized(map: MapDocument, id: string): void {
+    this.tidyAfterResize(map, new Set(), { resizedImages: new Set([id]) });
+  }
   /**
    * After cards grew: one that now covers another card, or stands closer to it than the arrangement would, pushes it on (or
    * the whole map is laid out again, as "Auto layout" does); when there is room nothing moves, so a position the user set stays. A card that
    * moved away from a parent had its old branch closed up already, at the move.
+   * Only for this file and CardFit: whoever makes cards grow reports it (cardsGrew, cardsGrewLate).
    * `opening`: the map was only opened. Cards that really cover another push it on, and where cards are placed locally the
    * whole map is never laid out again: a cover the push can't clear stays.
    */

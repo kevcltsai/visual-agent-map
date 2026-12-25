@@ -295,7 +295,7 @@ export const en = {
   "ui.outline_import_preview_count": "{0} cards, {1} levels",
   "ui.outline_import_preview_empty": "Paste or generate an outline to see the preview.",
   "ui.outline_import_shallow":
-    "After creating, run quick research for each subcard one at a time, not for the top-level card (a single card is researched itself; uses AI quota)",
+    "After creating, run quick research for each subcard, not for the top-level card (a single card is researched itself; uses AI quota)",
   "ui.outline_import_add": "Add to mind map",
   "ui.outline_import_placement": "Put it in",
   "ui.outline_import_placement_tree": "This mind map, as a new tree",

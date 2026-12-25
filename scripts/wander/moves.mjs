@@ -48,7 +48,7 @@ export function choose(next, screen, targets, last) {
     [5, { kind: "pan", x: part(), y: part(), dx: shift(300), dy: shift(300) }],
     [3, { kind: "marquee", x: part(), y: part(), dx: 420, dy: 300 }],
     [10, { kind: "key", text: "Escape" }],
-    [9, { kind: "key", text: pick(["ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight", "Enter", "Tab", "Space", "s", "t", "F2", "Delete", "Mod+Enter", "Mod+f", "Mod+a"]) }],
+    [9, { kind: "key", text: pick(["ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight", "Enter", "Tab", "Space", "s", "t", "F2", "Delete", "F6", "Mod+f", "Mod+a"]) }],
     [8, { kind: "key", text: pick(["Mod+z", "Mod+z", "Mod+Shift+z"]) }],
     [3, { kind: "blank", x: part(), y: part() }],
     [2, { kind: "size", width: pick([1000, 1280, 1440, 1700]), height: pick([700, 860]) }],

@@ -343,3 +343,10 @@ test('notes loading (decision #35, P1.1): the card ⋯ and right-click open, eve
   h.view.onCanvasContextMenu({ target: { closest: sel => (sel === '.vam-node' ? card : null) }, clientX: 5, clientY: 5, preventDefault() {} });
   assert.equal(opened.length, 2, 'no menu while presenting');
 });
+
+test('right-click rows: the key beside a row does what the row does; Enter on a root adds a subcard, so its row for a card beside it shows no key', async () => {
+  const h = await harness({});
+  const hint = (nodeKey, title) => menuRows(h, nodeKey).find(row => row.title === tr(title)).hints.map(one => one.text).join();
+  assert.equal(hint('root', 'ui.card_menu_add_child'), 'Tab'); assert.equal(hint('root', 'ui.card_menu_add_sibling'), '');
+  assert.equal(hint('a', 'ui.card_menu_add_child'), 'Tab'); assert.match(hint('a', 'ui.card_menu_add_sibling'), /^(Enter|↵|↩|⏎)$/);
+});

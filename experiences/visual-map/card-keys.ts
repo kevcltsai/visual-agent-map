@@ -108,10 +108,10 @@ export class CardKeys {
     tool?.focus({ preventScroll: true });
     return !!tool;
   }
-  /** Esc on a button of a card on the map (a card in the reading view has its own Esc): the keyboard goes back to the card. False elsewhere. */
+  /** Esc on a button or a resize handle of a card on the map (a card in the reading view has its own Esc): the keyboard goes back to the card. False elsewhere. */
   leaveTools(target: HTMLElement | null): boolean {
     if (this.host.selection().state.multiSelectMode) return false;
-    const card = target?.closest("button")?.closest<HTMLElement>(".vam-node:not(.vam-level-card)");
+    const card = target?.closest("button, [role=separator]")?.closest<HTMLElement>(".vam-node:not(.vam-level-card)");
     card?.focus({ preventScroll: true });
     return !!card;
   }

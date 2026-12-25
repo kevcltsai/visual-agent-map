@@ -867,3 +867,12 @@ test('a redraw while a title or summary is typed keeps the text and the caret wh
     keys(now, 'Escape'); await tick();
   }
 });
+
+test('Tab in the summary field saves and goes back to its card, as in the name field', async () => {
+  const h = await harness(); await withSummary(h, 'leaf', 'old'); place(h, 'leaf'); press(h, 'leaf', centre(SUMMARY));
+  const area = summaryField(h, 'leaf'); area.value = 'by Tab';
+  assert.equal(keys(area, 'Tab').prevented, true);
+  assert.equal(h.view.mapCanvas.focusNodeId, h.ids.leaf);
+  await until(() => h.view.notes.get(h.ids.leaf).summary === 'by Tab'); await tick(); await tick();
+  assert.equal(nothingOpen(h, 'leaf'), true);
+});

@@ -506,7 +506,7 @@ export class CardTextEdit {
       release();
       this.inlineSummary = null;
       this.inlineSummaryInput = null;
-      // Enter or Esc hands the keyboard back to the card (leaving by click or Tab goes where the user went).
+      // Enter, Tab or Esc hands the keyboard back to the card (leaving by click or Shift+Tab goes where the user went).
       if (keepFocus) {
         this.mapCanvas.focusNodeId = node.id;
         this.canvasHold.keepCanvasOnFieldRestore = true; // the repaint that hands focus back must not pan (consumed by render)
@@ -536,7 +536,8 @@ export class CardTextEdit {
       // The field owns its keys: shortcuts, arrows and Delete must not reach the canvas.
       event.stopPropagation();
       if (event.isComposing) return;
-      if (event.key === "Enter" && !event.shiftKey) {
+      // Tab goes back to the card, as in the name field.
+      if ((event.key === "Enter" || event.key === "Tab") && !event.shiftKey) {
         event.preventDefault();
         finish(true, true);
       } else if (event.key === "Escape") {

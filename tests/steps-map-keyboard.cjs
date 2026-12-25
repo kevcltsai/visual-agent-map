@@ -231,7 +231,7 @@ test('A4: F6 goes from the card to its first usable tool, Esc on a tool goes bac
   assert.deepEqual(focused, ['tool']); assert.match(asked, /vam-node-tools button:not\(\[disabled\]\)/);
   has = false;
   assert.equal(send(h, 'leaf', 'F6').defaultPrevented, false, 'a card without tools leaves the key alone');
-  const button = { closest: selector => (selector === 'button' ? button : selector.startsWith('.vam-node') ? { focus: () => focused.push('card') } : null) };
+  const button = { closest: selector => (selector.startsWith('button') ? button : selector.startsWith('.vam-node') ? { focus: () => focused.push('card') } : null) };
   const event = { key: 'Escape', target: button, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; }, stopPropagation() {} };
   h.view.contentEl.ownerDocument = { querySelector: () => null };
   h.view.selection.setSelected(h.ids.leaf);
@@ -240,6 +240,10 @@ test('A4: F6 goes from the card to its first usable tool, Esc on a tool goes bac
   assert.equal(h.view.selection.state.selected, h.ids.leaf, 'this Esc does not clear the selection');
   h.view.uiParts.menuClosedByKey = true; h.view.onMapKeydown({ ...event, defaultPrevented: false });
   assert.deepEqual(focused, ['tool', 'card'], 'the Esc that closed a menu stays on the tool');
+  // Tab goes on from the tools to the width and height handles; they are no buttons.
+  const handle = { closest: selector => (selector.includes('[role=separator]') ? handle : button.closest(selector)) };
+  h.view.uiParts.menuClosedByKey = false; h.view.onMapKeydown({ ...event, target: handle, defaultPrevented: false });
+  assert.deepEqual(focused, ['tool', 'card', 'card'], 'Esc on a resize handle goes back to the card too');
 });
 
 test('A4: selection mode ignores the new keys and the title double-click', async () => {
@@ -808,4 +812,35 @@ test('a new card that has to wait does not take the user away from another card 
     assert.deepEqual(await add(({ choose }) => choose('root'), slow), { opens: false, moved: 0, kept: true }, `${slow}: another card was chosen`);
     assert.equal((await add(({ read }) => read('root'), slow)).opens, false, `${slow}: another card was opened for reading`);
   }
+});
+test('A4: double-clicking a card title opens the inline title field even though the pointer is captured by the card', async () => {
+  const h = await harness();
+  const card = h.card('leaf'), title = findAll(card, i => i.tag === 'h3')[0];
+  title.getBoundingClientRect = () => ({ left: 20, right: 120, top: 30, bottom: 50 });
+  const dbl = (x, y, target = card) => { const event = { target, clientX: x, clientY: y, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; } }; card.handlers.get('dblclick')(event); return event; };
+  assert.ok(card.handlers.get('dblclick'), 'the card listens for dblclick');
+  assert.equal(dbl(300, 300).defaultPrevented, false, 'outside the title: nothing');
+  assert.equal(dbl(60, 70).defaultPrevented, false, 'just below the title: nothing');
+  const tool = element('button'); tool.closest = sel => (sel === 'button' ? tool : null);
+  dbl(60, 40, tool);
+  assert.equal(h.view.cardTextEdit.inlineName, null, 'a tool button never edits');
+  assert.equal(dbl(60, 40).defaultPrevented, true, 'inside the title rect, target is the card');
+  assert.deepEqual(modalNames(h), [], 'no rename dialog');
+  assert.equal(h.view.cardTextEdit.inlineName?.id, h.ids.leaf); assert.equal(h.view.cardTextEdit.inlineName.draft, 'Leaf');
+});
+test('A4: F2 on the view scope edits the focused card title in place and passes through when no card has focus', async () => {
+  const h = await harness();
+  const f2 = h.view.scope.keys.filter(k => k.key === 'F2' && k.modifiers.length === 0);
+  assert.equal(f2.length, 1, 'F2 is registered on the view scope');
+  const doc = { activeElement: null }; h.view.contentEl.ownerDocument = doc;
+  const fire = () => f2[0].func({ key: 'F2', isComposing: false, defaultPrevented: false }, {});
+  assert.equal(fire(), true, 'no focused card: left to Obsidian'); doc.activeElement = element('div');
+  assert.equal(fire(), true, 'focus elsewhere: left to Obsidian'); assert.equal(h.view.cardTextEdit.inlineName, null);
+  doc.activeElement = h.card('leaf');
+  assert.equal(fire(), false, 'a focused card: handled'); assert.equal(h.view.cardTextEdit.inlineName?.id, h.ids.leaf); assert.deepEqual(modalNames(h), []); h.view.cardTextEdit.inlineName = null;
+  setSelection(h.view, true); assert.equal(fire(), true, 'selection mode: passes through'); assert.equal(h.view.cardTextEdit.inlineName, null);
+  setSelection(h.view, false); h.view.closed = true; assert.equal(fire(), true, 'closed view: passes through');
+  h.view.closed = false;
+  const card = h.card('leaf'); card.handlers.get('keydown')({ key: 'F2', target: card, defaultPrevented: true, preventDefault() {} });
+  assert.equal(h.view.cardTextEdit.inlineName, null, 'the card handler does not start a second edit when the scope already handled F2');
 });

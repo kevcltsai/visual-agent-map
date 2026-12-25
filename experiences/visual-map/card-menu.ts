@@ -214,8 +214,13 @@ export class CardMenu {
         const keys = shortcutKeysFor(action);
         if (action.id === "open-note")
           this.uiParts.menuHint(item, t("ui.card_menu_open_note_hint", shortcutLabel("Mod")));
-        // While a card is open for reading, Tab and Enter do not add: the row shows no key there.
-        else if (keys?.length && !(at && action.id.startsWith("add-")))
+        // While a card is open for reading, Tab and Enter do not add: the row shows no key there. Enter on a root adds a
+        // subcard (card-keys.ts), so the row for a card beside a root shows none either.
+        else if (
+          keys?.length &&
+          !(at && action.id.startsWith("add-")) &&
+          !(action.id === "add-sibling" && !ctx.node?.parentId)
+        )
           this.uiParts.menuHint(item, shortcutLabel(keys[0]));
       });
       // The other topic types fill its submenu (or this menu, where submenus are not drawn); choosing one adds the topic.

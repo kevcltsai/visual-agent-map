@@ -99,7 +99,6 @@ import { CardRuns } from "./card-runs";
 import { type MergeTask } from "./merge-drafts";
 import { TopicSelection } from "./topic-selection";
 import { RelationEditor, type RelationEditorPorts } from "./relation-editor";
-import { backgroundResultNotice } from "../../ui/background-run";
 import { formatIssuesPatch } from "./note-write-helpers";
 
 export { formatIssuesPatch };
@@ -131,6 +130,8 @@ import { activeTitleSuggestion } from "../../core/title-suggestion";
 import { ComparisonCard } from "./chat-comparison-card";
 import { pictureObstacles } from "./chat-image-writes";
 import { PlanPreview } from "./chat-plan-overlay";
+import { ConcludeMap } from "./conclude-map";
+import { cardBackgroundHooks } from "./card-background-hooks";
 
 import { type DeletedMap, MapFile, type MapFileHost } from "./session/map-file";
 import { type Action, MapSession } from "./session/map-session";
@@ -2104,6 +2105,25 @@ export class VisualAgentMapView extends ItemView {
       pushHints: map => pushHintsFor(map, this.mapCanvas.cardEls, this.mapCanvas.summaryEls)
     }));
   }
+  private concludeState?: ConcludeMap;
+  /** The sentences of the cards with cards under them, written after the map stands (conclude-map.ts). */
+  get conclude(): ConcludeMap {
+    return (this.concludeState ??= new ConcludeMap({
+      plugin: () => this.plugin,
+      session: () => this.session,
+      closed: () => this.closed,
+      captureSession: () => this.mapQueue.captureBackgroundSession(),
+      chat: () => this.chat,
+      chatBusy: () => this.chatTurns.busy || this.chatTurns.round !== null,
+      runAvailability: () => this.runAvailability,
+      cardContext: () => this.cardContext,
+      cardRuns: () => this.cardRuns,
+      mapWrite: () => this.mapWrite,
+      onTab: node => this.treeProof.plain.holds(node.id),
+      repaints: () => this,
+      updateHistoryButtons: () => this.historyTravel.updateHistoryButtons()
+    }));
+  }
   private chapterRewriteState?: BookChapterRewrite;
   /** Rewrite one chapter or the chapter pages, and pick a chapter's role: the card menu and the bar's questions (book-chapter-rewrite.ts). */
   private get chapterRewrite(): BookChapterRewrite {
@@ -3235,44 +3255,16 @@ export class VisualAgentMapView extends ItemView {
     const adapter = this.app.vault.adapter;
     return { vaultBase: adapter instanceof FileSystemAdapter ? adapter.getBasePath() : undefined };
   }
-  /**
-   * What a Next Step dialog needs to hide itself once AI starts: the card shows running and Stop from `begin` until
-   * the provider accepts (`end`), and a result that arrives with the dialog closed is announced by one Notice.
-   */
+  /** What a dialog needs to hide itself once AI starts (card-background-hooks.ts). */
   private backgroundHooks(key: string, node?: MapNode): BackgroundHooks {
-    let own: AbortController | undefined;
-    const session = this.mapQueue.captureBackgroundSession();
-    const currentNode = (): MapNode | undefined =>
-      session() && node ? this.map?.nodes.find(item => item.id === node.id) : undefined;
-    return {
-      begin: controller => {
-        if (!session() || controller.signal.aborted) {
-          controller.abort();
-          return;
-        }
-        own = controller;
-        this.cardRuns.beginStarting(key, controller);
-        this.render();
-      },
-      end: () => {
-        const owned = this.cardRuns.endStarting(key, own);
-        own = undefined;
-        if (owned && session()) this.render();
-      },
-      completed: () => {
-        const current = currentNode();
-        if (!current) return;
-        const title = this.notes.get(current.id)?.title ?? current.path;
-        const view = {
-          label: t("ui.background_view"),
-          open: () => {
-            const current = currentNode();
-            if (current) this.openDetails(current);
-          }
-        };
-        backgroundResultNotice(t("ui.background_research_done_0", title), view);
-      }
+    const host = {
+      session: () => this.session,
+      captureSession: () => this.mapQueue.captureBackgroundSession(),
+      cardRuns: () => this.cardRuns,
+      render: () => this.render(),
+      openDetails: (node: MapNode) => this.openDetails(node)
     };
+    return cardBackgroundHooks(host, key, node);
   }
   // ---- Topic chat (the small window next to a card) ------------------------------------------------------------
   private topicChatRequestState?: TopicChatRequest;
@@ -3733,7 +3725,8 @@ export class VisualAgentMapView extends ItemView {
       titleSuggest: () => this.titleSuggest,
       mergeFlow: () => this.mergeFlow,
       researchStageClock: () => this.researchStageClock,
-      noteRecord: () => this.noteRecord
+      noteRecord: () => this.noteRecord,
+      conclude: () => this.conclude
     }));
   }
   /** Each saved AI card's validity and dependencies, from the last hydrate (map-write.ts). */
@@ -3906,6 +3899,7 @@ export class VisualAgentMapView extends ItemView {
           owner: () => this,
           startSynthesis: (...args) => this.synthesisDialog.startSynthesis(...args),
           startMultiResearch: (...args) => this.multiResearch.startMultiResearch(...args),
+          mapMade: made => this.conclude.newMap(made),
           integrate: (id, signal, groups, alive) =>
             this.topicIntegration.integrateOne(id, signal, groups, alive, undefined, this.runAvailability.chatChoice())
         },

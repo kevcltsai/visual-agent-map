@@ -2273,7 +2273,7 @@ integrationTest('topic chat batch research does not report its proofread or pict
   // A research_standard action: the lines come with the answer.
   const a = await harness(); const acalls = stubResearch(a);
   mockChat(a, answer([ACT.runMap('research_standard', [a.ids.a])], 'Researching.'));
-  await a.host('a').submit('ask', 'research it'); await waitFor(() => acalls.length === 1);
+  await a.host('a').submit('ask', 'full research it'); await waitFor(() => acalls.length === 1);
   acalls[0].done({ summary: 'S', detail: 'D', proof: PROOF, image: { added: true } }); acalls[0].gate.resolve(); await finished(a);
   const answerText = a.entry('a').session.turns.at(-1).text;
   assert.ok(answerText.startsWith('Researching.') && answerText.includes(t('ui.proof_prefix_0', t('ui.proof_clean'))) && answerText.includes(t('ui.image_prefix_0', t('ui.image_added'))), answerText);
@@ -2468,7 +2468,7 @@ integrationTest('a model or level change while a topic chat question works appli
   h.view.chatTurns.expander.chatExpand = async (...args) => { expands.push(args[5]); return { status: 'succeeded', titles: ['X'] }; };
   h.view.topicChatWork.runTopicChatResearch = async (...args) => { researches.push(args[8]); return { result: { summary: 'S', detail: 'D' }, media: '' }; };
   mockChat(h, () => { change(); return answer([ACT.runMap('expand', [h.ids.a]), ACT.runMap('research_standard', [h.ids.a])]); });
-  await h.host('a').submit('ask', 'expand and research it'); await finished(h);
+  await h.host('a').submit('ask', 'expand it and do a full research'); await finished(h);
   const pair = choice => [choice.model, choice.reasoning];
   assert.deepEqual(h.requests.map(pair), [['claude:opus', 'high']]);
   assert.deepEqual([...expands, ...researches].map(pair), [['claude:opus', 'high'], ['claude:opus', 'high']]);

@@ -63,6 +63,11 @@ export interface ResearchAllControlHost {
   closed(): boolean;
 }
 
+/** What one 快速研究 does its own way. `choice`: the model and level it was asked with; absent, the ones set now. */
+interface BriefOwn {
+  pictures?: boolean;
+  choice?: ReturnType<RunAvailability["runChoice"]>;
+}
 /** 全部研究 on this map: which trees it can run, the chain from the leaves up, and its stop. */
 export class ResearchAllControl {
   /** The run that holds {@link treeProofKey} fits a moved branch (branch-refit.ts), it does not proofread. */
@@ -600,7 +605,7 @@ export class ResearchAllControl {
     key = this.runAvailability.researchAllKnowledgeKey(),
     /** The user's own words for the research, sent with every card. */
     requirements = "",
-    pictures = true
+    { pictures = true, choice }: BriefOwn = {}
   ): Promise<ResearchBatchResult> {
     const { webResearch, mapChatFindImages } = this.plugin.settings;
     return this.multiResearch.startMultiResearch({
@@ -611,7 +616,8 @@ export class ResearchAllControl {
           mapChatFindImages && pictures
         ),
         // A card that holds the user's own text keeps it.
-        rewrite: false
+        rewrite: false,
+        ...(choice ? { batchModel: choice.model, batchReasoning: choice.reasoning } : {})
       },
       signal,
       ids,
@@ -621,12 +627,12 @@ export class ResearchAllControl {
     });
   }
   /** 快速研究 of one card with the user's words, in a batch of its own that ends when `signal` does. */
-  async briefCard(node: MapNode, signal: AbortSignal, text: string, pictures = true): Promise<ResearchBatchResult> {
+  async briefCard(node: MapNode, signal: AbortSignal, text: string, own?: BriefOwn): Promise<ResearchBatchResult> {
     const key = `brief:${this.session.path}:${node.id}`;
     const stop = (): void => this.plugin.expansionCoordinator.stop(key);
     signal.addEventListener("abort", stop, { once: true });
     try {
-      return await this.runBriefs([node.id], signal, key, text, pictures);
+      return await this.runBriefs([node.id], signal, key, text, own);
     } finally {
       signal.removeEventListener("abort", stop);
     }

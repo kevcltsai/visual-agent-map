@@ -1277,16 +1277,13 @@ export default class VisualAgentMapPlugin extends Plugin {
         name: t("ui.map_chat_toggle_command"),
         checkCallback: checking => {
           const view = this.app.workspace.getActiveViewOfType(VisualAgentMapView);
-          if (!view) return false;
-          if (!checking) view.toggleMapChat();
-          return true;
+          if (view && !checking) view.toggleMapChat();
+          return !!view;
         }
       }),
       key: "ui.map_chat_toggle_command"
     });
-    this.addLocalizedCommand("open-map", "ui.command_open_map", () => {
-      void this.activateView().catch(error => errorNotice(error));
-    });
+    this.addLocalizedCommand("open-map", "ui.command_open_map", () => void this.activateView().catch(errorNotice));
     this.addLocalizedCommand("import-outline", "ui.command_import_outline", () =>
       this.onCurrentMap(view => view.outlineImport.openOutlineImport())
     );
@@ -1319,9 +1316,8 @@ export default class VisualAgentMapPlugin extends Plugin {
         name: t("ui.command_add_summary_bracket"),
         checkCallback: checking => {
           const view = this.app.workspace.getActiveViewOfType(VisualAgentMapView);
-          if (!view) return false;
-          if (!checking) view.summaries.addSummaryOver();
-          return true;
+          if (view && !checking) view.summaries.addSummaryOver();
+          return !!view;
         }
       }),
       key: "ui.command_add_summary_bracket"
@@ -1341,6 +1337,10 @@ export default class VisualAgentMapPlugin extends Plugin {
         key
       });
     }
+    if (this.settings.parentConclusions)
+      this.addLocalizedCommand("parent-conclusions", "ui.command_parent_conclusions", () =>
+        this.onCurrentMap(view => void view.conclude.wholeMap().catch(error => errorNotice(error)))
+      );
     this.addLocalizedCommand("share-map", "ui.command_share_map", () => void this.openShare());
     this.addLocalizedCommand("open-topic-outline", "ui.command_open_topic_outline", () => {
       void this.activateOutline().catch(error => errorNotice(error));

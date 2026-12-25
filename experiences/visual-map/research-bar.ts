@@ -266,7 +266,7 @@ export class ResearchBar {
       })
     );
   }
-  /** 全部研究's window (`all`: 全部重新研究's, with every card ticked): the cards of these trees, those with no text yet ticked (of the selected cards' trees when some are selected). */
+  /** 全部研究's window (`all`: 全部重新研究's): the cards of these trees, and what is selected on the map for its first choice. `chosen`: opened for that tree. */
   private openCardChoice(
     every: readonly PickableTree[],
     depth: ResearchDepth | undefined,
@@ -292,9 +292,8 @@ export class ResearchBar {
           id => !!runs.aiLockReason("write", [id]),
           id => this.host.cardContext().isFinalQuestionId(id)
         ),
-        roots: all
-          ? (chosen ?? roots)
-          : (chosen ?? pickedFirst(nodes, trees, multiSelected.size ? multiSelected : selected ? [selected] : [])),
+        selected: multiSelected.size ? [...multiSelected] : selected ? [selected] : [],
+        ...(chosen?.length === 1 ? { tree: chosen[0] } : {}),
         ...(depth ? { depth } : {}),
         all,
         ...(only ? { only } : {}),

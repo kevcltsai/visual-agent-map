@@ -344,7 +344,9 @@ export class TopicChatRequest {
           noticed = false;
           continue;
         }
-        const run = await this.host.researchAll().briefCard(target, signal, action.direction, !action.imagesOff);
+        const run = await this.host
+          .researchAll()
+          .briefCard(target, signal, action.direction, { pictures: !action.imagesOff, choice });
         const topic = run.kind === "settled" ? run.topics.find(item => item.id === id) : undefined;
         if (topic?.status === "succeeded") {
           done++;

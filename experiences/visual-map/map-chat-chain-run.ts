@@ -277,6 +277,8 @@ export interface MapChatChainPorts {
   finalOpen?(ids: readonly string[]): boolean;
   /** Re-reads the notes (they lag the writes by a debounce). */
   refresh?(): Promise<void>;
+  /** The chain is over and its cards stand; not told when the user stopped it or it failed. */
+  mapMade?(run: ChatChainRun): void;
   flushSteers(send: boolean): void;
   /** Sends a round; read at call time from the view's own send, whose failure notice is the view's. */
   send(again: MapChatOrigin, restore?: string, retryOf?: ChatChainRun): void;
@@ -461,6 +463,7 @@ export class MapChatChainRunner {
     run.rollup?.abort();
     run.state = { ...run.state, phase: "ended" };
     if (this.ports.closed()) return;
+    if (run.createdIds.size && reason !== "stopped" && reason !== "failed") this.ports.mapMade?.(run);
     const chat = this.ports.panel();
     // A limit that stops a tree check round has nothing in `remaining`: the end notice would not say the tree was not checked to the end.
     if ((reason === "max_rounds" || reason === "call_limit") && run.state.checkingTree && !remaining.trim())

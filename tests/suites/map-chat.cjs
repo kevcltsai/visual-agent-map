@@ -5135,6 +5135,44 @@ integrationTest('Quick research asked in the chat leaves a card with a full rese
     await withTimeout(until(() => !h.view.plugin.expansionCoordinator.isRunning(h.view.runAvailability.multiResearchKey())), 3000);
   }
 });
+const quickParentRun = async (words, order, { failing = [], old } = {}) => {
+  const h = await harness(); await h.view.mapWrite.hydrate(); h.open();
+  const node = id => h.view.map.nodes.find(item => item.id === id);
+  if (old) await h.repo.updateNote(node(h.ids.c).path, old);
+  const asks = [];
+  h.plugin.askModel = async (context, _model, _reasoning, _signal, _onExchange, accepted) => {
+    accepted?.();
+    const key = Object.keys(h.ids).find(id => h.view.notes.get(h.ids[id])?.title === context.title) ?? context.title;
+    asks.push({ key, mode: context.mode, research: context.researchMode, groups: context.referenceGroups });
+    if (failing.includes(key)) throw new Error('boom');
+    return { summary: `New ${key}`, detail: `Text ${key}`, visualReferences: [], suggestions: [] };
+  };
+  h.control.reply = async () => ({ reply: 'Researching.', actions: [researchAct({ nodeIds: order.map(key => h.ids[key]) })], rejected: [] });
+  h.type(words); await h.view.chatTurns.control.sendMapChat();
+  const key = `multi-research:${MAP}`;
+  await withTimeout(until(() => h.plugin.expansionBatches.get(key)?.status && h.plugin.expansionBatches.get(key).status !== 'running'), 20000);
+  return { h, asks, state: h.plugin.expansionBatches.get(key), summary: async name => (await h.repo.readNote(node(h.ids[name]).path)).summary };
+};
+integrationTest('Quick research of a branch: each parent is written last, from the cards below it and without the web, on every level', async () => {
+  const { asks, summary, state } = await quickParentRun('research these', ['root', 'a', 'c']);
+  eq(state.failures, []);
+  eq(asks.filter(ask => ask.mode === 'task').map(ask => ask.key), ['c'], 'only the lowest card is looked up and written');
+  const parents = asks.filter(ask => ask.mode !== 'task' && ['a', 'root'].includes(ask.key));
+  eq(parents.map(ask => ask.key), ['a', 'root'], 'the parents follow, lowest first');
+  assert.ok(JSON.stringify(parents[0].groups).includes('Text c'), 'the parent reads what was just written below it');
+  assert.ok(JSON.stringify(parents[1].groups).includes('Text a'), 'and the one above it reads that parent');
+  assert.ok(parents.every(ask => ask.research === 'local'), JSON.stringify(parents.map(ask => ask.research)));
+  eq(await summary('root'), 'New root');
+});
+integrationTest('Quick research of a branch: a card below that failed is given to the parent as old text; one card alone is researched itself', async () => {
+  const { asks, state } = await quickParentRun('research these', ['a', 'c'], { failing: ['c'], old: { summary: 'OLD', detail: 'OLD TEXT', status: 'completed' } });
+  assert.equal(state.failures.length, 1);
+  const parent = asks.find(ask => ask.key === 'a');
+  assert.ok(parent && parent.mode !== 'task', JSON.stringify(asks.map(ask => [ask.key, ask.mode])));
+  assert.ok(JSON.stringify(parent.groups).includes('OLD'));
+  const alone = await quickParentRun('research this', ['a'], { old: { summary: 'OLD', detail: 'OLD TEXT', status: 'completed' } });
+  eq(alone.asks.map(ask => [ask.key, ask.mode]), [['a', 'task']]);
+});
 integrationTest('D-231: researching cards the reply created no longer means a fast first look: the web research runs whatever the user\'s words or the map mode say', async () => {
   const h = await harness(); await h.view.mapWrite.hydrate(); const started = startedResearch(h);
   await apply(h, [newCard('n1'), newCard('n2'), researchAct({ nodeIds: ['new:n1', 'new:n2'] })]); await tick();
@@ -6047,6 +6085,16 @@ test('map chat 16: retract takes exactly the two messages back, restores the dra
   assert.equal(choices.picked, false, 'the choices that were open are open again'); assert.equal(f.parts.input().value, 'my draft\ntyped meanwhile', 'the draft goes in front of what was typed since');
   assert.equal(panel.liveEl.text, '', 'the stage name that was said is withdrawn');
   assert.equal(panel.retract(turn, 'my draft'), false, 'a second retract changes nothing'); assert.equal(f.parts.input().value, 'my draft\ntyped meanwhile');
+});
+
+test('map chat: a line that comes later goes under the answer it is about, and nowhere once another question was asked', () => {
+  const { panel } = panelFixture(); const texts = () => panel.transcript().map(m => m.lines.map(l => l.text));
+  const line = text => [{ status: 'done', text }];
+  const first = panel.begin('a'); panel.finish('One.', line('card added'), undefined, { sent: true });
+  panel.appendLines(line('later'), first.assistant);
+  eq(texts(), [[], ['card added', 'later']]);
+  panel.begin('b'); panel.appendLines(line('too late'), first.assistant); panel.finish('Two.', [], undefined, { sent: true });
+  eq(texts(), [[], ['card added', 'later'], [], []]);
 });
 
 test('map chat 16: a retract after a reset (a map switch) changes nothing, and never touches the next turn', () => {

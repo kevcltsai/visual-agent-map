@@ -103,6 +103,11 @@ export interface Settings {
   aiTaskTimeoutMinutes: number;
   /** Default of the short-research box in the outline-import window (an import can still change it). Off by default. */
   autoShortResearch: boolean;
+  /**
+   * After the AI chat built a map, one more AI call writes what the cards below show on the cards above them. Not on the settings page and
+   * not on by itself: it waits for its test with real AI (vam-ai-team decisions/2026-12-24-conclusion-says-point.md).
+   */
+  parentConclusions?: true;
   /** The most AI calls one automatic run may use: one of MAX_AUTO_CALLS_CHOICES (map chat auto-apply segment, floor of a picture book's call cap). */
   maxAutoCalls: number;
   /** One of READING_SCALES: the factor the "Aa" view action puts on VAM note text. */

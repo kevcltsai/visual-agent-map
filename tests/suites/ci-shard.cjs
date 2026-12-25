@@ -192,39 +192,64 @@ test('merge-pr: merges only an open PR into main with a green full run of its he
   assert.match(refusal({ ...pr, base: { ref: 'other' } }, [green]), /into main/);
 });
 
-test('merge-pr: a product change names a complete decision sheet, or says why nothing was decided', async () => {
-  const { decisionRefusal } = await mod('merge-pr.mjs');
-  const sheets = { '2026-12-24-quiet-mark': '', '2026-12-24-安靜的標記': '', '2026-12-24-half': '「證據」還沒填' };
-  const refuse = (body, files = ['experiences/visual-map/view.ts']) => decisionRefusal(body, files, id => sheets[id] ?? 'not on main');
-  for (const body of ['DCS: 2026-12-24-quiet-mark', 'Text\r\nDCS: 2026-12-24-quiet-mark, 2026-12-24-安靜的標記\r\nmore', 'DCS: none - restores the behaviour of 0.39.0']) assert.equal(refuse(body), '');
-  for (const body of [null, '', 'A fix without the line', 'see DCS: 2026-12-24-quiet-mark']) assert.match(refuse(body), /names no decision sheet/);
-  for (const body of ['DCS: none', 'DCS: none - bug']) assert.match(refuse(body), /needs a reason/);
-  for (const body of ['DCS: 2026-12-24-made-up', 'DCS: 2026-12-24-quiet-mark 2026-12-24-made-up', 'DCS: ../../secrets']) assert.match(refuse(body), /is not ready: (not on main|no such sheet)/);
-  assert.match(refuse('DCS: 2026-12-24-half'), /half is not ready: 「證據」還沒填/);
-  const { goneKeys } = await mod('merge-pr.mjs');
-  const gone = goneKeys('@@ -1,3 +1,3 @@\n-  "ui.old": "閱讀器",\n-  "ui.kept": "舊",\n+  "ui.kept": "新",\n+  "ui.new": "筆記",\n   "ui.same": "x",');
-  assert.deepEqual(gone, ['ui.old']);
-  const removal = body => decisionRefusal(body, ['i18n/zh-TW.ts'], (id, keys) => keys.join(), gone);
-  assert.match(removal('DCS: none - tidied the header'), /takes 1 text\(s\) off the screen \(ui\.old\)/);
-  assert.match(removal('DCS: 2026-12-24-quiet-mark'), /not ready: ui\.old/);
-  assert.equal(removal('DCS: none - tidied the header\nReworded: ui.new says the same'), '');
-  assert.equal(refuse('', ['tests/a.cjs', 'docs/x.png', 'README.md', 'scripts/merge-pr.mjs']), '');
-  for (const prompt of ['core/steps/map-chat/a.md', 'ai/prompt-presets/a.md', 'core/blocks/format/a.md', 'experiences/visual-map/steps/a.md']) assert.match(refuse('', [prompt]), /names no decision sheet/);
-  for (const file of ['i18n/en.ts', 'styles.css', 'main.ts', 'core/steps/build.ts']) assert.match(refuse('', ['tests/a.cjs', file]), /names no decision sheet/);
+test('merge-pr: a change that ran real AI names a complete sheet; an ordinary change needs none', async () => {
+  const { usageRefusal } = await mod('merge-pr.mjs');
+  const sheets = { '2026-12-26-try-tone': '', '2026-12-26-試語氣': '', '2026-12-26-half': '「上限」還沒填' };
+  const view = ['experiences/visual-map/view.ts', 'i18n/zh-TW.ts', 'styles.css', 'tests/a.cjs'];
+  const refuse = (body, files = view) => usageRefusal(body, files, id => sheets[id] ?? 'not on main');
+  for (const body of [null, '', 'A new button on the card', 'DCS: 2026-12-24-old-sheet']) assert.equal(refuse(body), '', 'an ordinary change');
+  for (const body of ['Real AI: 2026-12-26-try-tone', 'Text\r\nReal AI: 2026-12-26-try-tone, 2026-12-26-試語氣\r\nmore', 'No real AI was run.\nReal AI: none']) assert.equal(refuse(body), '');
+  for (const body of ['Real AI: 2026-12-26-made-up', 'Real AI: 2026-12-26-try-tone 2026-12-26-made-up', 'Real AI: ../../secrets', 'Real AI: none\nReal AI: 2026-12-26-made-up', 'Real AI: yes, 3 runs']) {
+    assert.match(refuse(body), /is not ready: (not on main|no such sheet)/);
+    assert.match(refuse(body, ['tests/a.cjs']), /is not ready/, 'also when only tests changed');
+  }
+  assert.match(refuse('Real AI: 2026-12-26-half'), /half is not ready: 「上限」還沒填/);
+  for (const body of ['Tried with real AI, 3 cards', 'Two live Claude runs', '用真的 AI 跑了三次', 'see Real AI: none']) assert.match(refuse(body), /speaks of real AI/);
+  for (const prompt of ['core/steps/map-chat/a.md', 'ai/prompt-presets/a.md', 'core/blocks/format/a.md', 'experiences/visual-map/steps/a.md']) {
+    assert.match(refuse('', [prompt]), /changes what the AI is sent/);
+    assert.equal(refuse('Real AI: none', [prompt]), '');
+  }
+  const tools = ['tests/a.cjs', 'docs/x.png', 'README.md', 'scripts/merge-pr.mjs'];
+  assert.equal(refuse('', tools), '');
+  assert.match(refuse('Ran real AI with the new script', tools), /speaks of real AI/);
+});
+
+test('merge-pr: a text taken off the screen needs the owner\'s own words and the id of his message', async () => {
+  const { goneKeys, removalRefusal } = await mod('merge-pr.mjs');
+  const gone = goneKeys('@@ -1,4 +1,3 @@\n-  "ui.old": "閱讀器",\n-  "ui.older": "書",\n-  "ui.kept": "舊",\n+  "ui.kept": "新",\n+  "ui.new": "筆記",\n   "ui.same": "x",');
+  assert.deepEqual(gone, ['ui.old', 'ui.older']);
+  assert.deepEqual(goneKeys('-  "share.leak_vault-path": "路徑",\n-  "ui.emptied": "字",\n+  "ui.emptied": "",\n-  "ui.long": "字",\n+  "ui.long":\n+    "長字",'), ['share.leak_vault-path', 'ui.emptied'], 'a key with a hyphen, a text made empty');
+  assert.deepEqual(goneKeys('-  "log.run": "x",\n-  "research.rule": "x",\n-  "schema.a": "x",\n-  "ui.a": "x",'), ['ui.a'], 'the log and what only the AI reads are not on the screen');
+  const id = 'cmsg_019FpzVaC7q4FXLaoAXCBhwV5c8yMXKgefAGHFmWj1SYQ1';
+  const refuse = body => removalRefusal(body, gone);
+  assert.equal(removalRefusal('', []), '', 'nothing was taken away');
+  for (const body of [`Removed: ui.old, ui.older | 「拿掉，做完再說」 | ${id}`, `Removed: ui.old* | 「拿掉」 | https://claude.ai/code/project/chan_1?thread=${id}\r\nmore`, `Removed: ui.old | 「拿掉」 | ${id}\nReworded: ui.older | ui.new says the same`]) assert.equal(refuse(body), '');
+  for (const body of [null, '', 'He agreed', 'DCS: 2026-12-24-quiet-mark', 'DCS: none - tidied the header', `see Removed: ui.old* | 「拿掉」 | ${id}`]) assert.match(refuse(body), /takes 2 text\(s\) off the screen \(ui\.old, ui\.older\).*「<his words, copied>」/);
+  for (const body of [`Removed: ui.old* | he agreed | ${id}`, `Removed: ui.old* | 「」 | ${id}`, `Removed: ui.old* | 「…」 | ${id}`, `Removed: ui.old* | 「<his words, copied>」 | ${id}`]) assert.match(refuse(body), /without the owner's own words/);
+  for (const body of ['Removed: ui.old* | 「拿掉」', 'Removed: ui.old* | 「拿掉」 | cmsg_…', 'Removed: ui.old* | 「拿掉」 | 2026-12-26']) assert.match(refuse(body), /without the id/);
+  for (const body of [`Removed: ui.old | 「拿掉」 | ${id}`, 'Reworded: ui.old | ui.new says the same', `Removed: ui.old, ui.other | 「拿掉」 | ${id}`]) assert.match(refuse(body), /takes 1 text\(s\) off the screen \(ui\.older\)/, 'one line does not excuse the others');
+  for (const body of ['Reworded: ui.new says the same', 'Reworded: ui.old* | <what replaced them>', 'Reworded: ui.old* | ui.new']) assert.match(refuse(body), /takes 2 text/);
+});
+
+test('merge-pr: the program asks for both before it merges', () => {
+  const source = fs.readFileSync(path.join(root, 'scripts/merge-pr.mjs'), 'utf8');
+  assert.match(source, /usageRefusal\(pr\.body, [^\n]+checkSheet\(id, read\)\);\n {2}if \(unpaid\) return unpaid;/);
+  assert.match(source, /removalRefusal\(pr\.body, goneKeys\([^\n]+\);\n {2}if \(unagreed\) return unagreed;/);
 });
 
 test('merge-pr: a sheet is judged by the team repository\'s own program', async () => {
   const { checkSheet } = await mod('merge-pr.mjs');
   const program = 'import sys\nbad = "empty" in open(sys.argv[2], encoding="utf-8").read() or sys.argv[3:] != ["--at", "merge"]\nprint("line one\\nline two" if bad else "ok")\nsys.exit(bad)\n';
   const read = files => path => files[path] ?? null;
-  assert.equal(checkSheet('a', read({ 'decisions/a.md': 'full', 'scripts/sheet.py': program })), '');
-  assert.equal(checkSheet('a', read({ 'decisions/a.md': 'empty', 'scripts/sheet.py': program })), 'line one; line two');
-  assert.equal(checkSheet('a', read({ 'decisions/a.md': 'full', 'scripts/sheet.py': 'import sys\nprint(*sys.argv[5:])\nsys.exit(1)\n' }), ['ui.a', 'ui.b']), '--gone ui.a,ui.b');
+  const full = '# a\n- **這張單**：花用量\n';
+  assert.equal(checkSheet('a', read({ 'decisions/a.md': full, 'scripts/sheet.py': program })), '');
+  assert.equal(checkSheet('a', read({ 'decisions/a.md': `${full}empty`, 'scripts/sheet.py': program })), 'line one; line two');
+  for (const other of ['# a\n', '# a\n- **這張單**：改畫面\n- **原話**：花用量\n']) assert.match(checkSheet('a', read({ 'decisions/a.md': other, 'scripts/sheet.py': program })), /not a sheet for real AI/);
   const looks = 'import origin, os, sys\nsys.exit(origin.OK and os.path.isfile(os.path.join(os.environ["VAM_PRODUCT"], "scripts/merge-pr.mjs")) and 0)\n';
-  assert.equal(checkSheet('a', read({ 'decisions/a.md': 'full', 'scripts/sheet.py': looks, 'scripts/origin.py': 'OK = True\n' })), '');
-  assert.match(checkSheet('a', read({ 'decisions/a.md': 'full', 'scripts/sheet.py': looks })), /No module named 'origin'/);
+  assert.equal(checkSheet('a', read({ 'decisions/a.md': full, 'scripts/sheet.py': looks, 'scripts/origin.py': 'OK = True\n' })), '');
+  assert.match(checkSheet('a', read({ 'decisions/a.md': full, 'scripts/sheet.py': looks })), /No module named 'origin'/);
   assert.match(checkSheet('a', read({ 'scripts/sheet.py': program })), /decisions\/a\.md is not on main/);
-  assert.match(checkSheet('a', read({ 'decisions/a.md': 'full' })), /sheet\.py is not on main/);
+  assert.match(checkSheet('a', read({ 'decisions/a.md': full })), /sheet\.py is not on main/);
 });
 
 // The case of #721 and #722: each branch adds a line and stays within the limit, the two together do not.

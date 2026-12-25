@@ -38,6 +38,7 @@ import { buildCover, placeCardCover, removeCardCover } from "./cover-dom";
 import { readLayout, readRefs, readSummaries, readTexts } from "./text-data";
 import { drawTextBlocks } from "./text-nodes";
 import { refPlace } from "../../visual-map/ref-cards";
+import { CLIP_PARTS, styleData } from "../../visual-map/card-face";
 import { takePlaces, type Spot } from "./take-places";
 import { createAnchors } from "./anchors";
 import { drawnBounds } from "./bounds";
@@ -864,11 +865,7 @@ export function startViewer(doc: Document): void {
       const markers = markersOf(item);
       const color = colorOf(item);
       if (color) card.dataset.topicColor = color;
-      const styles = styleOf(item);
-      if (styles.includes("bold")) card.dataset.topicStyleBold = "true";
-      if (styles.includes("border-thick")) card.dataset.topicStyleBorder = "thick";
-      if (styles.includes("text-small")) card.dataset.topicStyleSize = "small";
-      else if (styles.includes("text-large")) card.dataset.topicStyleSize = "large";
+      for (const [name, value] of Object.entries(styleData(styleOf(item)))) if (value) card.dataset[name] = value;
       // Only a whitelisted word becomes an attribute or a drawn shape; a kind alone takes the map's shape for it.
       // An image root is a title bar: it keeps no type or shape (a shape would give the bar padding and a different outline).
       const kind = rootImage ? undefined : readViewerKind(item.kind);
@@ -936,12 +933,12 @@ export function startViewer(doc: Document): void {
         placeCardCover(doc, card, frame, cover.position, title, summaryEl);
       }
       if (node.height && !rootImage) {
-        // card-height: a fixed-height card hides what does not fit; the fade and the ellipsis are real elements (the card's ::after is the scan line).
-        const fade = make("span", "vam-card-fade");
-        const more = make("span", "vam-card-more", "…");
-        fade.setAttribute("aria-hidden", "true");
-        more.setAttribute("aria-hidden", "true");
-        card.append(fade, more);
+        // card-height: a fixed-height card hides what does not fit.
+        for (const part of CLIP_PARTS) {
+          const el = make("span", part.cls, part.text);
+          el.setAttribute("aria-hidden", "true");
+          card.append(el);
+        }
       }
       card.addEventListener("click", () => {
         if (suppressClick) return;

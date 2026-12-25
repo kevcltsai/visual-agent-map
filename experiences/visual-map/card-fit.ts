@@ -1,4 +1,5 @@
 import { hasSvgShape, shapeInsets } from "./topic-kind-shape";
+import { CLIP_PARTS } from "./card-face";
 import { clampCardHeight } from "../../map-graph";
 import { type TopicKind } from "../../note-values";
 import type VisualAgentMapPlugin from "../../main";
@@ -167,11 +168,9 @@ export class CardFit {
     if (fixed) this.measureClipped(card);
     else card.toggleClass("is-clipped", false);
   }
-  /** The fade and the ellipsis of a fixed-height card are real elements (the card's ::after is the running scan line). */
   ensureClipParts(card: HTMLElement): void {
     if (card.querySelector(":scope > .vam-card-fade")) return;
-    card.createSpan({ cls: "vam-card-fade", attr: { "aria-hidden": "true" } });
-    card.createSpan({ cls: "vam-card-more", text: "…", attr: { "aria-hidden": "true" } });
+    for (const part of CLIP_PARTS) card.createSpan({ ...part, attr: { "aria-hidden": "true" } });
   }
   fitKindShapeBody(card: HTMLElement, kind: TopicKind): void {
     this.padCards([[card, kind]]);

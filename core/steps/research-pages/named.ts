@@ -36,7 +36,7 @@ export function namedPages(context: Pick<TaskContext, "title" | "task" | "userTe
 }
 
 /** `url` up to the Chinese, Japanese or Korean text typed right behind it (`https://a.example/x這篇`); undefined when there is none.
- * Behind a slash the text may be part of the address (`/wiki/台北`), so what is left there may be another page than the one meant. */
+ * The text may also be part of the address (`/wiki/台北`, `/2025報告.pdf`): what is left is then another page than the one meant. */
 export function withoutGluedText(url: string): string | undefined {
   const cut = /^(https:\/\/[\x21-\x7e]*[\w/])[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/.exec(url)?.[1];
   return cut && allowedUrl(cut) ? cut : undefined;

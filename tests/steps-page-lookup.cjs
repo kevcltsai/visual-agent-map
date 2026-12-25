@@ -295,27 +295,32 @@ test('the page for the other side of a dispute is opened before any second page,
   assert.deepEqual(r.opened.filter(url => !named.includes(url)).sort(), [...[1, 2, 3, 4, 5].map(n => site(`s${n}-1`)), site('against')].sort());
 });
 
-test('Chinese text typed right behind an address does not hide the page', async () => {
-  const r = rig({ sections: ['Rent'], pages: { 'https://a.example/x': 'My page.' }, answers: { find: find([]), read: () => ({ facts: [fact()], pictures: [], notFound: [] }) } });
-  const looked = await r.lookUp({ named: [...namedPages({ title: 'T', task: '請讀https://a.example/x這篇' })] });
-  assert.deepEqual(r.kinds(), ['draft', 'find', 'read']);
-  assert.match(looked.text, /\(<https:\/\/a\.example\/x>\)/);
-  assert.doesNotMatch(looked.text, /could not be opened/);
-});
-
-test('Chinese text behind a slash: the page before it is read, the AI still tries the address as it stands, and which one was read is said', async () => {
-  const asked = 'https://a.example/x/這篇';
-  const setup = openNamed => rig({ sections: ['Rent'], pages: { 'https://a.example/x/': 'My page.' }, answers: { find: find([]), read: () => ({ facts: [fact()], pictures: [], notFound: [] }), openNamed } });
-  const named = [...namedPages({ title: 'T', task: `請讀${asked}` })];
-  const glued = setup(() => ({ facts: [], media: [], notFound: [] }));
-  const looked = await glued.lookUp({ named });
-  assert.ok(glued.calls.find(it => it.kind === 'openNamed').prompt.includes(asked));
-  assert.match(looked.text, /\(<https:\/\/a\.example\/x\/>\)/);
-  assert.match(looked.text, /the page before the last part of its address was read instead: a\.example\/x\//);
-  const real = setup(call => { call.controls.onWebSearchEvent?.(aiOpened(asked)); return { facts: [{ fact: 'Yield', value: '20%', date: '', url: asked, title: 'Paper', opened: true, quote: '' }], media: [], notFound: [] }; });
-  const right = await real.lookUp({ named });
-  assert.match(right.text, /Yield: 20%/);
-  assert.doesNotMatch(right.text, /was read instead|could not be opened/);
+test('Chinese text behind an address, glued or part of it: what stands before it is read, the AI tries the address as it stands, and the reader hears which was read', async () => {
+  for (const [asked, cut] of [['https://a.example/x這篇', 'https://a.example/x'], ['https://a.example/x/這篇', 'https://a.example/x/'], ['https://a.example/2025報告.pdf', 'https://a.example/2025']]) {
+    const setup = (pages, openNamed) => rig({ sections: ['Rent'], pages, answers: { find: find([{ url: site('a') }]), read: () => ({ facts: [fact()], pictures: [], notFound: [] }), openNamed } });
+    const nothing = () => ({ facts: [], media: [], notFound: [] });
+    const saw = (url, eventToo = true) => call => { if (eventToo) call.controls.onWebSearchEvent?.(aiOpened(url)); return { facts: [{ fact: 'Yield', value: '20%', date: '', url, title: 'Paper', opened: eventToo, quote: '' }], media: [], notFound: [] }; };
+    const named = [...namedPages({ title: 'T', task: `請讀${asked}` })];
+    const sent = r => r.calls.find(it => it.kind === 'openNamed').prompt;
+    const glued = setup({ [cut]: 'My page.' }, nothing);
+    const looked = await glued.lookUp({ named });
+    assert.ok(sent(glued).includes(JSON.stringify([asked])));
+    assert.ok(looked.text.includes(`(<${cut}>)`));
+    assert.match(looked.text, /the address without the text at its end was read instead: a\.example/);
+    const right = await setup({ [cut]: 'My page.' }, saw(asked)).lookUp({ named });
+    assert.match(right.text, /Yield: 20%/);
+    assert.doesNotMatch(right.text, /was read instead|could not be opened/);
+    // The program opens neither: the AI gets both, and either will do.
+    const both = setup({ [site('a')]: 'Text of page a.' }, saw(cut));
+    const either = await both.lookUp({ named });
+    assert.ok(sent(both).includes(JSON.stringify([asked, cut])));
+    assert.match(either.text, /Yield: 20%/);
+    assert.doesNotMatch(either.text, /could not be opened/);
+    // A fact without an opened page is no reading of it.
+    const claimed = await setup({ [site('a')]: 'Text of page a.' }, saw(asked, false)).lookUp({ named });
+    assert.doesNotMatch(claimed.text, /Yield/);
+    assert.match(claimed.text, /could not be opened and was not read: a\.example/);
+  }
 });
 
 test('a named page that only the AI could open and that gave nothing is not called read: it may have sent on to a page nobody saw', async () => {

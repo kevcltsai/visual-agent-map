@@ -192,8 +192,8 @@ const finding = (observer: ResearchObserver | undefined): ResearchObserver | und
     onStage: (id, stage, query) => observer.onStage?.(id, stage === "writing" ? "reading" : stage, query)
   };
 
-/** A page the user named: `url` is the one that was read, `retry` the address the AI is to open because the program could not. */
-type NamedPage = { asked: string; url: string; opened: OpenedPage | null; retry?: string };
+/** A page the user named: `url` is the one that was read, `retry` the addresses the AI is to open because the program could not. */
+type NamedPage = { url: string; opened: OpenedPage | null; retry: string[] };
 
 /** One call of those that run at the same time once the pages are open. */
 type Share = (signal: AbortSignal, observer: ResearchObserver | undefined) => Promise<FoundReply>;
@@ -219,11 +219,13 @@ export async function lookUpPages(
   const openingNamed = Promise.all(
     named.map(async (asked): Promise<NamedPage> => {
       const page = await ports.open(asked, signal);
-      const cut = page ? undefined : withoutGluedText(asked);
-      const opened = cut ? await ports.open(cut, signal) : page;
-      // Behind a slash the address may be right as it stands: the AI still tries it, and the reader hears which page was read.
-      if (cut?.endsWith("/")) return { asked, url: opened ? cut : asked, opened, retry: asked };
-      return { asked, url: cut ?? asked, opened, ...(opened ? {} : { retry: cut ?? asked }) };
+      if (page) return { url: asked, opened: page, retry: [] };
+      const cut = withoutGluedText(asked);
+      const opened = cut ? await ports.open(cut, signal) : null;
+      // The address may be right as it stands, so the AI tries it too, and the reader hears which page was read.
+      return cut && opened
+        ? { url: cut, opened, retry: [asked] }
+        : { url: asked, opened: null, retry: cut ? [asked, cut] : [asked] };
     })
   );
   const found = await ports.find(
@@ -264,7 +266,7 @@ export async function lookUpPages(
     opened ? [{ ...opened, url, title: opened.title || new URL(url).hostname, sections: every }] : []
   );
   signal?.throwIfAborted();
-  const unopened = namedPages.flatMap(it => it.retry ?? []);
+  const unopened = namedPages.flatMap(it => it.retry);
   const otherSides = Math.min(2, proposed.filter(page => page.otherSide).length);
   const pages = await openPages(
     proposed,
@@ -291,7 +293,9 @@ export async function lookUpPages(
     try {
       const { reply, events } = await ports.openNamed({ ...request, named: unopened }, stop, eye);
       const asked = new Set(unopened.map(webUrlKey));
-      const facts = reply.facts.filter(fact => asked.has(webUrlKey(fact.url)));
+      // Only from a page that was really opened: a fact from a search or from memory would hide that the page was not read.
+      const read = new Set(openedUrlsFromEvents(events).map(webUrlKey));
+      const facts = reply.facts.filter(({ url }) => asked.has(webUrlKey(url)) && read.has(webUrlKey(url)));
       return { reply: { ...nothing.reply, facts }, events };
     } catch (error) {
       // The note does not hang on these pages: it says that they were not read.
@@ -389,16 +393,20 @@ export async function lookUpPages(
   }
   const all = [...events, ...result.events];
   const opened = new Set(openedUrlsFromEvents(all).map(webUrlKey));
-  const used = new Set(result.reply.facts.map(fact => webUrlKey(fact.url)));
+  const { facts, media } = result.reply;
+  const used = new Set(
+    [...facts.filter(fact => fact.opened).map(fact => fact.url), ...media.map(it => it.sourceUrl)].map(webUrlKey)
+  );
   const language = request.contentLanguage ?? request.language;
   const notes = (request.named ?? []).flatMap((asked, at) => {
     if (at >= NAMED_PAGES) return [namedNote("over", asked, language)];
     const { url, opened: read, retry } = namedPages[at];
     const key = webUrlKey(url);
-    if (retry && used.has(webUrlKey(retry))) return [];
-    if (retry && read) return [namedNote("parent", asked, language)];
+    const tried = retry.map(webUrlKey);
+    if (tried.some(it => used.has(it))) return [];
+    if (tried.length && read) return [namedNote("parent", asked, language)];
     // An address that only sends on counts as opened too, so without a fact nobody knows whether the AI saw the page.
-    if (retry) return [namedNote(opened.has(webUrlKey(retry)) ? "asked" : "unopened", asked, language)];
+    if (tried.length) return [namedNote(tried.some(it => opened.has(it)) ? "asked" : "unopened", asked, language)];
     return used.has(key) ? [] : [namedNote(cutShort.has(key) ? "part" : "empty", asked, language)];
   });
   return { reply: { ...result.reply, notFound: [...notes, ...result.reply.notFound] }, events: all };

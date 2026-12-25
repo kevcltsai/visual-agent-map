@@ -1,1 +1,1 @@
-A page the user named could not be opened; the page before the last part of its address was read instead: {{page}}
+The program could not open a page the user named; the address without the text at its end was read instead: {{page}}

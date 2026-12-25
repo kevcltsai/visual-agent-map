@@ -10,6 +10,7 @@ import { marksOf, UNMARKED, UNRATED, type LevelCard } from "./level-face";
 import type { LevelTree } from "./level-tree";
 import type { LevelViewHost } from "./level-host";
 import { MapWords, readWords, type CardPart, type NoteWords } from "./card-words";
+import type { LevelPicture } from "./level-picture";
 import { isPlanned, PlannedCards } from "./planned-cards";
 import { setLevelWords } from "./level-words";
 import { endPart, headingKey, opensWithConclusion, partsOf, saysMore, withoutRepeat } from "./text-outline";
@@ -25,7 +26,7 @@ export class LevelCards {
   private seen: { cards: Map<string, LevelCard>; nodes: Map<string, MapNode> } | null = null;
   /** `treeOf`: the tree a card stands in. `flows`: the look read from top to bottom. */
   constructor(
-    private readonly host: Pick<LevelViewHost, "session" | "plain" | "mapCanvas" | "suggested" | "refs">,
+    private readonly host: Pick<LevelViewHost, "session" | "plain" | "mapCanvas" | "suggested" | "refs" | "pictureOf">,
     private readonly treeOf: (id: string) => LevelTree,
     private readonly flows: () => boolean,
     private readonly planned = new PlannedCards()
@@ -93,12 +94,15 @@ export class LevelCards {
             .filter(Boolean)
             .join("\n\n")
         : "";
+    const own = this.once(`${id}|own`, [points, body], () => ownOf(points, body));
+    const picture = this.pictureOf(id, own.own);
     return {
       id,
       title: this.titleOf(id),
       line: summary ? this.lines(cardSummary(summary)) : "",
       points,
-      ...this.once(`${id}|own`, [points, body], () => ownOf(points, body)),
+      ...own,
+      ...(picture ? { picture } : {}),
       why: drawn?.dataset.changeWhy ?? "",
       ...marksOf(drawn, note?.status ?? "", pressTag),
       // One quiet mark says it, not the whole card in its colour.
@@ -112,6 +116,13 @@ export class LevelCards {
       color: note?.color,
       text: false
     };
+  }
+  /** The look before this one never had pictures; its cards have fixed heights. */
+  private pictureOf(id: string, text: string): LevelPicture | undefined {
+    if (!this.flows()) return undefined;
+    const node = this.seen ? this.seen.nodes.get(id) : this.map?.nodes.find(item => item.id === id);
+    const picture = node && this.host.pictureOf?.(node);
+    return picture ? { ...picture, inText: embeds(text, picture.key) } : undefined;
   }
   /** A blank line of a conclusion is no line of its own on a card. */
   private lines(summary: string): string {
@@ -192,4 +203,20 @@ export function ownOf(points: string, body: string): Pick<LevelCard, "body" | "o
   const first = !!points && (!body || (!opensWithConclusion(body) && body.length < points.length));
   const own = [first ? points : "", body].filter(Boolean).join("\n\n");
   return { body, own, opens: opensWithConclusion(own) };
+}
+
+/** The text shows this picture: by its name, which is all an embed has to say. */
+export function embeds(text: string, path: string): boolean {
+  const name = path.split("/").pop()!;
+  return [...text.matchAll(/!\[\[([^\]|#]+)|!\[[^\]]*\]\(<?([^)>]+)/g)].some(([, wiki, link]) => {
+    const said = wiki ?? decoded(link);
+    return said.trim().split("/").pop() === name;
+  });
+}
+function decoded(link: string): string {
+  try {
+    return decodeURIComponent(link);
+  } catch {
+    return link;
+  }
 }

@@ -577,6 +577,7 @@ test('a card is removed after the notes came in: the map stays where the user dr
   h.view.edgeLayer.drawTreeZones = levels.switches.place = () => {};
   let loading = true, framed = 0;
   h.view.cardMenu.cardMenuWhileLoading = () => loading;
+  Object.assign(h.view, { registerEvent() {} }).app.metadataCache.on = () => ({});
   levels.frame = () => { framed++; levels.framed = { ...map.viewport }; };
   const paint = () => { levels.settle(); levels.paintAll(); };
   paint();

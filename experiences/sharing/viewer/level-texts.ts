@@ -5,8 +5,11 @@ import type { CardDepth } from "../../../core/card-depth";
 import type { CardPart } from "../../visual-map/levels/card-words";
 import { marksOf, UNMARKED, UNRATED, type LevelCard } from "../../visual-map/levels/level-face";
 import type { CardSource } from "../../visual-map/levels/level-host";
+import type { LevelPicture } from "../../visual-map/levels/level-picture";
 import type { LevelTree } from "../../visual-map/levels/level-tree";
 import { setLevelWords } from "../../visual-map/levels/level-words";
+import { readCover } from "./image-data";
+import { viewerLinkHref } from "./detail";
 import type { ShareNodePayload, SharePart, SharePayload, ShareReading } from "../share-format";
 import type { ShareViewerUi } from "../share-viewer-ui";
 import type { ViewerRef, ViewerText } from "./text-data";
@@ -22,6 +25,8 @@ export interface LevelTextsHost {
   texts: ReadonlyMap<string, ViewerText>;
   refs: readonly ViewerRef[];
   cards: ReadonlyMap<string, HTMLElement>;
+  /** The pictures of the file by name. */
+  assets: Readonly<Record<string, string>>;
   /** A card's texts as they are shown now. */
   textOf(item: ShareNodePayload): Pick<ShareNodePayload, "title" | "summary" | "previewHtml">;
   /** The card shows the texts of a tone tab. */
@@ -112,6 +117,16 @@ export function createLevelTexts(host: LevelTextsHost, told: NonNullable<SharePa
     };
   };
 
+  function pictureOf(item: ShareNodePayload): LevelPicture | undefined {
+    const cover = told.tabs ? undefined : readCover(item.cover, host.assets);
+    if (!cover) return undefined;
+    const { asset, src, frame } = cover;
+    const found = item.previewCover?.asset === asset ? item.previewCover : undefined;
+    const source = found && viewerLinkHref(found.source);
+    const credit = source && typeof found.credit === "string" ? found.credit : "";
+    const inText = typeof item.detailHtml === "string" && item.detailHtml.includes(`"vam-asset:${asset}"`);
+    return { src, key: asset, frame, inText, ...(source ? { source, credit } : {}) };
+  }
   function read(id: string, tree: LevelTree): LevelCard {
     const below = tree.kids(id).map(kid => ({ id: kid, title: titleOf(kid) }));
     const text = host.texts.get(id)?.text;
@@ -130,6 +145,7 @@ export function createLevelTexts(host: LevelTextsHost, told: NonNullable<SharePa
     const body = says.text ? NOTE : "";
     // Every card of the map has a status, and the small cards keep room for its mark.
     const mark = marksOf(drawn, "complete", pressOf);
+    const picture = pictureOf(item);
     return {
       id,
       title: titleOf(id),
@@ -148,6 +164,7 @@ export function createLevelTexts(host: LevelTextsHost, told: NonNullable<SharePa
       depth: ([1, 2] as unknown[]).includes(item.depth) ? (item.depth as CardDepth) : 0,
       markers: host.markersOf(item),
       color: drawn?.dataset.topicColor,
+      ...(picture ? { picture } : {}),
       text: false
     };
   }

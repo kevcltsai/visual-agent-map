@@ -17,6 +17,7 @@ import type { RelatedJumps } from "../related-cards/related-jumps";
 import type { MapSession } from "../session/map-session";
 import type { SuggestedInView } from "../suggested-cards/in-view";
 import type { LevelCards } from "./level-cards";
+import type { LevelPicture } from "./level-picture";
 import type { LevelTree } from "./level-tree";
 import type { PlannedCards } from "./planned-cards";
 
@@ -57,6 +58,10 @@ export interface LevelViewHost {
     flows: () => boolean,
     planned: PlannedCards
   ): CardSource;
+  /** The cover picture of a card of the map. */
+  pictureOf?(node: MapNode): LevelPicture | null;
+  /** Calls back with the path of a note whose picture may be another one now. */
+  watchPictures?(changed: (path: string) => void): void;
   /** Marks the cards a research just finished. */
   light(session: Pick<MapSession, "map" | "notes">, faces: ReadonlyMap<string, HTMLElement>): void;
   /** Tells the user in a short notice. */

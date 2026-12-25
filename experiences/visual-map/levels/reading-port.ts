@@ -1,7 +1,9 @@
 // What the reading screen of 逐層看 needs from Obsidian and from the map around it: its texts, their links, and who has the keyboard.
 import { getLinkpath, ItemView, Keymap, MarkdownRenderer, Notice } from "obsidian";
 import type VisualAgentMapPlugin from "../../../main";
+import type { CardCoverLayer } from "../card-cover-layer";
 import type { CardMarks } from "../card-marks";
+import { previewCoverOf } from "../hover-card";
 import { justDoneOf } from "../just-done";
 import type { MapCanvas } from "../map-canvas";
 import type { SelectionState } from "../selection-state";
@@ -12,6 +14,8 @@ import type { LevelViewHost } from "./level-host";
 export type ReadingPort = Pick<
   LevelViewHost,
   | "cards"
+  | "pictureOf"
+  | "watchPictures"
   | "light"
   | "say"
   | "cardMarks"
@@ -26,7 +30,7 @@ export type ReadingPort = Pick<
 >;
 
 export function readingPort(
-  view: ItemView & { readonly cardMarks: CardMarks },
+  view: ItemView & { readonly cardMarks: CardMarks; readonly cardCoverLayer: CardCoverLayer },
   mapCanvas: Pick<MapCanvas, "mapWindowIsActive">,
   selection: Pick<
     TopicSelection,
@@ -38,6 +42,15 @@ export function readingPort(
   const { app } = view;
   return {
     cards: (...of) => new LevelCards(...of),
+    pictureOf: node => {
+      const cover = view.cardCoverLayer.coverPictureOf(node);
+      if (!cover) return null;
+      const { src, path, frame } = cover;
+      const found = previewCoverOf(app, node.path);
+      const from = found?.file.path === path ? { credit: found.credit, source: found.source } : {};
+      return { src, key: path, frame, ...from };
+    },
+    watchPictures: changed => view.registerEvent(app.metadataCache.on("changed", file => changed(file.path))),
     light: ({ map, notes }, faces) => {
       if (map) justDoneOf(plugin).paint(map.id, map.nodes, notes, faces);
     },

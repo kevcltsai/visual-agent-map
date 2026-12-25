@@ -330,6 +330,14 @@ export const en = {
   "ui.tree_proposal_book_locked": "The tree cannot be changed while the book is being written.",
   "ui.tree_proposal_card_gone": "a card no longer on the map",
   "ui.tree_proposals_found_0": "While researching, the AI suggested {0} changes to the tree.",
+  "ui.tree_proposals_apply_all": "Apply all",
+  "ui.tree_proposals_applying_all": "Applying…",
+  "ui.tree_proposals_all_note_0": "Will {0}. One Undo takes it all back.",
+  "ui.tree_proposals_all_adds_0": "add cards: {0}",
+  "ui.tree_proposals_all_moves_0": "move cards: {0}",
+  "ui.tree_proposals_all_merges_0": "Merges are not included ({0}); apply those one by one.",
+  "ui.tree_proposals_all_done_0": "Applied: {0}",
+  "ui.tree_proposals_all_partly_0_1": "Applied: {0}. Not applied: {1}, each with its reason in the list.",
   "ui.support_uses_figure_0": "Uses the figure “{0}”",
   "ui.research_plan_failed_0": "Research plan failed, no card started: {0}",
   "ui.research_plan_not_saved_0":
@@ -4412,6 +4420,8 @@ export const en = {
   "ui.guide_example_map_label": "Example mind map: arrow keys move it, + and - zoom, 0 shows the whole map",
   "ui.guide_example_fit": "Whole map",
   "ui.guide_example_dismiss": "Close this line for good",
+  "ui.guide_example_note": "Read the note",
+  "ui.guide_example_back": "Back to the map",
   "ui.trust_title": "Trust",
   "ui.trust_low": "Low",
   "ui.trust_low_text":

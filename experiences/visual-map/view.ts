@@ -50,7 +50,7 @@ import { ResearchAllControl } from "./research-all-control";
 import { TreeProofControl } from "./tree-proof-control";
 import { ResearchBar } from "./research-bar";
 import { TreeProofMenu } from "./tree-proof-menu";
-import { StructureReviewControl } from "./structure-review-control";
+import { StructureReviewControl, treeWrites } from "./structure-review-control";
 import { MergeFlow } from "./merge-flow";
 import { CardTaskContext } from "./card-task-context";
 import { CardMarks, toolsMetaCells } from "./card-marks";
@@ -425,8 +425,7 @@ export class VisualAgentMapView extends ItemView {
         bookStructure: () => this.runAvailability.bookLock().structure
       },
       writes: {
-        addNode: (parent, title, edit, focus) => this.topicCreate.addNode(parent, title, edit, focus),
-        moveTopic: (node, parent) => this.topicMove.moveTopic(node, parent),
+        ...treeWrites(() => [this.topicCreate, this.topicMove, this.session, this.chatHighlight]),
         confirmRemove: (node, hooks) => this.topicRemoval.confirmRemoveNode(node, hooks),
         removeInQueue: (node, branch, adopterId) => this.topicRemoval.removeInQueue(node, branch, adopterId),
         openMerge: (ids, done) => this.mergeFlow.openMerge(ids, done),

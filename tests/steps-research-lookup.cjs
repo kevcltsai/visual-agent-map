@@ -401,10 +401,10 @@ test('near cards: the onion example: the look-up and its section draft are told 
   const { near, text: mapTree } = buildCardTree(cards.map(card => ({ ...card, researched: true })), 'c7');
   const context = { title: '怎麼切比較不會流淚', summary: '', rules: '', detail: '', task: 'x', ancestors: '', mode: 'task', researchMode: 'research', researchDepth: 'normal', mapTree, nearCards: near };
   const ask = extra => lookupRequest({ ...context, ...extra }, { scope: '', known: '' }, 'zh-TW');
-  for (const step of [researchLookupStep, researchLookupDraftStep]) assert.match(step.render(ask()), /不能當來源.*冷藏降溫證據不一/s);
+  for (const step of [researchLookupStep, researchLookupDraftStep]) assert.match(step.render(ask()), /不能當來源.*冷藏說法不一/s);
   assert.match(researchLookupStep.render(ask()), /找支持和反對的網頁/);
   assert.doesNotMatch(researchLookupStep.render(ask({ nearCards: undefined })), /旁邊幾張卡片/);
-  assert.doesNotMatch(researchLookupStep.render(ask({ researchDepth: 'fast' })), /冷藏降溫證據不一/);
+  assert.doesNotMatch(researchLookupStep.render(ask({ researchDepth: 'fast' })), /冷藏說法不一/);
 });
 
 test('outline: the writer of a full research with the map tree gets one outline, and leaves a missing figure to the picture search', async () => {

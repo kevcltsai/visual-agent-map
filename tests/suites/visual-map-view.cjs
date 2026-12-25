@@ -738,7 +738,7 @@ integrationTest('select mode: the narrow bar names Merge / Research by count, ke
   view.selectionState.applySelectionChange(view.selection.replaceMulti(['a', 'b', 'c']));
   const bar = view.selectionBar.renderSelectionBar(selectionDom()('div'));
   const entries = recordMenus(view)(bar.children.find(child => child.classes.has('vam-selection-more')));
-  assert.deepEqual(entries.map(entry => entry.title), ['Synthesize 3 cards', 'Integrate, choose a direction first…', 'Join them as they are, without AI', 'Copy to…', 'Add frame', 'Add summary bracket', 'Lock from AI', 'Delete selected']);
+  assert.deepEqual(entries.map(entry => entry.title), ['Synthesize 3 cards', 'Integrate, choose a direction first…', 'Join them as they are, without AI', 'Copy to…', 'Add frame', 'Add summary bracket', 'Lock from AI', 'Delete notes, keep titles and summaries', 'Delete selected']);
   view.selectionState.applySelectionChange(view.selection.replaceMulti(['a']));
   const single = recordMenus(view)(view.selectionBar.renderSelectionBar(selectionDom()('div')).children.find(child => child.classes.has('vam-selection-more')));
   assert.equal(single.find(entry => entry.title === 'Synthesize').disabled, true, 'integration needs two topics');
@@ -1218,7 +1218,7 @@ integrationTest('header title ▾ menu: switch, then rename and duplicate, then 
   assert.equal(dialogs.length, 0, 'no dialog opens');
   const menu = menus.at(-1);
   assert.deepEqual(plain(menu.at), { x: 4, y: 40 }, 'the menu sits under the title');
-  assert.deepEqual(menu.items.map(item => item.title), ['Switch mind map', 'Rename', 'Duplicate', 'Delete']);
+  assert.deepEqual(menu.items.map(item => item.title), ['Switch mind map', 'Rename', 'Duplicate', 'Duplicate without notes', 'Delete']);
   assert.deepEqual(menu.separators, [1, 3]);
   assert.equal(menu.items.at(-1).warning, true);
   for (const item of menu.items) item.click();

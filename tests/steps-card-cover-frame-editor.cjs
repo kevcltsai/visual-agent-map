@@ -599,6 +599,7 @@ test('card: the right-click menu no longer has "Edit card" in any state (the pic
     h.view.notes = new Map([['m', { title: 'M', summary: 's' }]]);
     h.view.map = { nodes: [{ id: 'm', path: NOTE }], viewport: { x: 0, y: 0, zoom: 1 } };
     h.view.canvasItemEdits.canEditText = () => false;
+    h.view.cardRuns ??= { holds: () => false };
     h.view.cardMenu.addCardMenuActions(menu, h.view.map.nodes[0]);
     return titles;
   };

@@ -294,7 +294,7 @@ test('F2 on a card while the notes load opens no title field (as Enter), and cla
 
 test('the card right-click menu, the selected card toolbar and its More list never list Rename', async () => {
   const h = await harness(); const items = [];
-  const menu = { addItem(cb) { const it = { setTitle(t) { this.title = t; return this; }, setIcon() { return this; }, onClick() { return this; }, setDisabled() { return this; }, setSection() { return this; } }; cb(it); items.push(it.title); return menu; }, addSeparator() { return menu; } };
+  const menu = { addItem(cb) { const it = { setTitle(t) { this.title = t; return this; }, setWarning() { return this; }, setIcon() { return this; }, onClick() { return this; }, setDisabled() { return this; }, setSection() { return this; } }; cb(it); items.push(it.title); return menu; }, addSeparator() { return menu; } };
   h.view.cardMenu.addCardMenuActions(menu, h.view.map.nodes.find(n => n.id === h.ids.leaf));
   assert.ok(items.length > 3 && !items.includes('Rename'), `right-click items: ${items.join(', ')}`);
   const tools = findAll(h.card('leaf'), i => i.tag === 'button' && i.classes.has('vam-card-tool'));

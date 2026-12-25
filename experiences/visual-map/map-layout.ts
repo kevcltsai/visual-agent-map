@@ -1,6 +1,7 @@
 import {
   findAnnotatedImage,
   isAnnotatedImage,
+  treeTextNodes,
   type AnnotatedImageItem,
   type CanvasItem,
   type TextItem
@@ -23,6 +24,7 @@ import {
   medianHeight,
   type LayoutKind
 } from "../../map-layout";
+import { closeGap, reopenGap, type ClosedGap, type CloseGapOptions, type GapBox } from "../../layouts/close-gap";
 import { pushAffected } from "../../layouts/push";
 import {
   arrangeMapWithRings,
@@ -286,6 +288,70 @@ export class MapLayout {
       spare
     });
     this.take(map, { nodes, items }, fixed);
+  }
+  /**
+   * Takes the branches under `topIds` off `map` and closes the places they took (layouts/close-gap.ts), their text blocks and
+   * folded branches along: a map as tall as before with a third of it empty is hard to read. What each closed is handed back.
+   */
+  removeBranches(map: MapDocument, topIds: readonly string[]): Map<string, ClosedGap> {
+    const closed = new Map<string, ClosedGap>();
+    const gone = new Set(topIds.flatMap(id => [id, ...descendants(map.nodes, id)]));
+    this.withTexts(map, (nodes, options) => {
+      let left = nodes;
+      if (!map.aim)
+        for (const id of topIds) {
+          const out = closeGap(left, id, options);
+          left = out.nodes;
+          closed.set(id, out.closed);
+        }
+      map.nodes = map.nodes.filter(node => !gone.has(node.id));
+      return left;
+    });
+    return closed;
+  }
+  /** The branch `id` is back in `map`: the cards that came closer when it left make room again. */
+  reopen(map: MapDocument, id: string, closed: ClosedGap, isBefore: (id: string) => boolean | undefined): void {
+    if (!map.aim) this.withTexts(map, (nodes, options) => reopenGap(nodes, id, closed, options, isBefore));
+  }
+  /** Runs `work` on the cards of `map` and the text blocks that hang under them, and takes the places it gives. */
+  private withTexts(map: MapDocument, work: (nodes: MapNode[], options: CloseGapOptions) => MapNode[]): void {
+    const items = map.canvasItems ?? [];
+    const texts = treeTextNodes(items, new Set(map.nodes.map(node => node.id))).attached;
+    const isText = new Set(texts.map(text => text.id));
+    const hints = pushHintsFor(map, this.mapCanvas.cardEls, this.mapCanvas.summaryEls);
+    const heights = new Map<string, number>();
+    const heightOf = (id: string): number => {
+      if (!heights.has(id)) heights.set(id, this.cardHeightOf(id) ?? DEFAULT_CARD_HEIGHT);
+      return heights.get(id)!;
+    };
+    const boxOf = (node: MapNode): GapBox => {
+      const drawn = isText.has(node.id) ? undefined : hints.boxOf?.(node.id);
+      const l = node.x + (drawn?.dx ?? 0);
+      const t = node.y + (drawn?.dy ?? 0);
+      const width = isText.has(node.id) ? this.textWidthOf(node.id) : undefined;
+      return { l, t, r: l + (drawn?.w ?? width ?? node.width ?? CARD_WIDTH), b: t + (drawn?.h ?? heightOf(node.id)) };
+    };
+    const fixed = ringTreeIds(map.nodes, items);
+    const layout = layoutOf(map);
+    const placed = new Map(
+      work([...map.nodes, ...texts.map(text => ({ ...text, path: "" }) as unknown as MapNode)], {
+        direction: layout.direction,
+        gap: resolveLayout(layout).gap,
+        boxOf,
+        fixed
+      }).map(node => [node.id, node])
+    );
+    this.take(
+      map,
+      {
+        nodes: map.nodes.map(node => placed.get(node.id) ?? node),
+        items: items.map(item => {
+          const at = isText.has(item.id as string) ? placed.get(item.id as string) : undefined;
+          return at ? { ...item, x: at.x, y: at.y } : item;
+        })
+      },
+      fixed
+    );
   }
   /** Takes the cards and items a layout or a push gave; the hidden branch of a folded card that moved goes with it. */
   private take(

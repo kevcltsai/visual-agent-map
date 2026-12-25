@@ -100,6 +100,8 @@ export interface MapChatChainState {
   remaining: string;
   /** Research targets the finished rounds started (the plan's `many_research` counts them). */
   researchTargets: number;
+  /** Cards the finished rounds grew (the plan's `many_expand` counts them). Absent = 0. */
+  expandTargets?: number;
   /** AI calls the finished rounds of this segment started (counted for the auto-apply limit). */
   calls: number;
   /** This chain applies the whole conversation automatically: it also ends at {@link MAP_CHAT_AUTO_MAX_CALLS} calls. */
@@ -179,7 +181,8 @@ export const syncAutoApply = (state: MapChatChainState, on: boolean): MapChatCha
 /** The chain facts `planFor` needs for the reply of the round in flight. */
 export const planChainOf = (state: MapChatChainState): MapChatPlanChain => ({
   round: state.round,
-  researchSoFar: state.researchTargets
+  researchSoFar: state.researchTargets,
+  ...(state.expandTargets ? { expandSoFar: state.expandTargets } : {})
 });
 
 export type MapChatChainDecision =
@@ -256,6 +259,7 @@ function roundStep(state: MapChatChainState, end: MapChatRoundEnd): Step {
     ...state,
     remaining,
     researchTargets: state.researchTargets + Math.max(0, end.started.research),
+    ...(end.started.expand > 0 ? { expandTargets: (state.expandTargets ?? 0) + end.started.expand } : {}),
     calls: (state.calls ?? 0) + Math.max(0, end.calls ?? 0),
     wrote: wroteSomething(end.actions),
     selectedOnly: false

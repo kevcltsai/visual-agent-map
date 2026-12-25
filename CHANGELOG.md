@@ -29,6 +29,9 @@
 - Pictures in the text of a card are as large in the reading view as in the note itself. Before, they were shrunk to a small strip, and one with a width of its own was cut flat. The exported HTML follows.
 - The AI chat no longer replaces a card's summary it has not read. On a large map, or for a long summary, the chat may be sent only part of it; that card now keeps its summary, and one line says which cards stayed. "Select them and ask again" picks them on the map, so the AI reads them in full before it changes anything.
 - Research no longer puts up a black message for every card on a picture, twice, or for every card whose rewrite left old numbers out. What a text was made from without looking at the picture stands once in "N to look at" with its cards; old lines kept in the note stand once in the grey "N with new text". That line now counts only what really is in the note's "Earlier version": a link that went to the sources is not in it any more.
+- Taking cards off the map closes the place they took: what stood before and after them comes closer, and nothing else changes. Before, the empty space stayed, so a map could lose half of its cards and be as tall as it was. Putting a branch back from the list beside Undo makes its room again.
+- When the AI chat is about to grow ten cards or more by a level, it first says about how many cards that adds and waits for "Apply". With "Apply this conversation automatically" on, it goes on without asking, as for research.
+- Asking the AI chat for research while another one runs on the map no longer costs a round that does nothing: the new research waits for its turn, and the chat goes on once it is done. Several researches in one reply run one after the other; before, only the first one ran.
 
 ## [0.40.0] - 2026-12-25
 

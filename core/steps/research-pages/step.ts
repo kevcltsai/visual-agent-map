@@ -2,7 +2,12 @@ import { instructionLanguageOf } from "../../../i18n";
 import { CJK_CHARS } from "../../../ai/context-builder";
 import { renderTemplate, type StepDefinition } from "../../step-runner";
 import { disputedText } from "../research-lookup/disputed";
-import type { ResearchLookupRequest } from "../research-lookup/step";
+import {
+  parseLookupReply,
+  RESEARCH_LOOKUP_QUOTE_SCHEMA,
+  type LookupReply,
+  type ResearchLookupRequest
+} from "../research-lookup/step";
 import lengthEn from "../research-lookup/length-outline.en.md";
 import lengthZh from "../research-lookup/length-outline.zh.md";
 import valueEn from "../research-lookup/outline-value.en.md";
@@ -11,8 +16,10 @@ import findEn from "./find.en.md";
 import findZh from "./find.zh.md";
 import findSidesEn from "./find-sides.en.md";
 import findSidesZh from "./find-sides.zh.md";
-import othersEn from "./others.en.md";
-import othersZh from "./others.zh.md";
+import namedEn from "./named.en.md";
+import namedZh from "./named.zh.md";
+import openNamedEn from "./open-named.en.md";
+import openNamedZh from "./open-named.zh.md";
 import picturesEn from "./pictures.en.md";
 import picturesZh from "./pictures.zh.md";
 import videosEn from "./videos.en.md";
@@ -22,11 +29,19 @@ import readZh from "./read.zh.md";
 import readSidesEn from "./read-sides.en.md";
 import readSidesZh from "./read-sides.zh.md";
 
-/** The look-up of settled sections in two calls: one only searches and names pages, one only reads the pages the program opened. */
+/** The look-up of settled sections in which one call only searches and names pages, and others only read the pages the program opened. */
 export interface SectionsRequest extends Omit<ResearchLookupRequest, "settled"> {
-  /** The question and this share's sections, as `outlineText` writes them. */
+  /** The question and the sections, as `outlineText` writes them. */
   settled: string;
 }
+
+/**
+ * The searches of one card: one a section, and one more for the other side of what is disputed or for a section still without a page;
+ * another when videos are wanted. Without a limit a card made 17 on average (22 real cards, 2026-12-25), each about 22,000 tokens.
+ */
+export const cardSearches = (sections: number, videos: boolean): number => sections + 1 + (videos ? 1 : 0);
+/** The pages read for one card besides those the user named: two a section, and no more than the AI opened by itself (9.9 on average). */
+export const cardPages = (sections: number): number => Math.min(10, sections * 2);
 
 /** The sections of a settled outline, in their order; a section's number is its place, from 1. */
 export const sectionLines = (settled: string): string[] => settled.split("\n").filter(line => line.startsWith("- "));
@@ -85,15 +100,16 @@ export interface FindReply {
 
 export const findPagesStep: StepDefinition<SectionsRequest, FindReply> = {
   id: "research-find-pages",
-  version: 1,
+  version: 2,
   render: request => {
     const zh = zhOf(request);
     return renderTemplate(zh ? findZh : findEn, {
       ...about(request),
       sides: `\n\n${renderTemplate(zh ? findSidesZh : findSidesEn, { disputed: disputedText(request, zh) }).trimEnd()}`,
       videos: when(request.videos, zh, videosZh, videosEn),
-      others: request.others?.length
-        ? `\n\n${renderTemplate(zh ? othersZh : othersEn, { others: request.others.join(zh ? "、" : "; ") })}`
+      searches: String(request.searches ?? cardSearches(sectionLines(request.settled).length, !!request.videos)),
+      named: request.named?.length
+        ? `\n\n${renderTemplate(zh ? namedZh : namedEn, { named: JSON.stringify(request.named) }).trimEnd()}`
         : ""
     });
   },
@@ -113,6 +129,22 @@ export const findPagesStep: StepDefinition<SectionsRequest, FindReply> = {
       videos: records(found.videos, "videos").map(video => ({ url: text(video.url), title: text(video.title) }))
     };
   }
+};
+
+/** The pages the user named that the program could not open (a PDF, a page that refuses it): the AI opens them, and only them. */
+export const openNamedStep: StepDefinition<SectionsRequest, LookupReply> = {
+  id: "research-open-named",
+  version: 1,
+  render: request => {
+    const zh = zhOf(request);
+    return renderTemplate(zh ? openNamedZh : openNamedEn, {
+      ...about(request),
+      value: (zh ? valueZh : valueEn).trimEnd(),
+      named: JSON.stringify(request.named ?? [])
+    });
+  },
+  schema: RESEARCH_LOOKUP_QUOTE_SCHEMA,
+  parse: parseLookupReply
 };
 
 /** A page as the reading call gets it. */
@@ -195,9 +227,15 @@ export const PAGE_TOKENS = 8_000;
 /** Characters of other text to one token; a Chinese, Japanese or Korean character counts as one. */
 const OTHER_CHARS = 3.5;
 
-/** The start of `page` that fits {@link PAGE_TOKENS}, ending at a line break or space when there is one near. */
-export function pageStart(page: string): { text: string; cut: boolean } {
-  let room = PAGE_TOKENS;
+/** The most pages the user names for one card that are read. */
+export const NAMED_PAGES = 15;
+/** What one of `count` pages the user named gets: they share 50,000 tokens, each at least what any page gets and at most 25,000. */
+export const namedPageTokens = (count: number): number =>
+  Math.max(PAGE_TOKENS, Math.min(25_000, Math.floor(50_000 / count)));
+
+/** The start of `page` that fits `tokens`, ending at a line break or space when there is one near. */
+export function pageStart(page: string, tokens = PAGE_TOKENS): { text: string; cut: boolean } {
+  let room = tokens;
   let end = 0;
   for (const char of page) {
     room -= char.match(CJK_CHARS) ? 1 : 1 / OTHER_CHARS;

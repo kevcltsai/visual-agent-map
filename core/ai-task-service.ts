@@ -52,8 +52,8 @@ import {
   estimateCondenseCalls,
   CLAUDE_WHOLE_SOURCE_TOKEN_LIMIT
 } from "./source-gateway";
-import { LOOKUP_PAGES, lookupGroups, runLookupGroups, type LookupGroup } from "./steps/research-lookup/groups";
-import { findPagesStep, readPagesStep } from "./steps/research-pages/step";
+import { LOOKUP_PAGES, lookupGroups, runLookupGroups } from "./steps/research-lookup/groups";
+import { findPagesStep, openNamedStep, readPagesStep } from "./steps/research-pages/step";
 import { lookUpPages, programReads, type FoundReply, type PageOpener, type PageReading } from "./page-lookup";
 import { referenceTask } from "./steps/reference/step";
 import {
@@ -252,38 +252,55 @@ export class AiTaskService {
     const step = request.outline && request.searchOnly ? researchLookupOutlineStep : researchLookupStep;
     const ask = (part: Partial<ResearchLookupRequest>, stop?: AbortSignal, watch?: ResearchObserver) =>
       this.lookUpOnce(step, { ...request, ...part }, model, effort, calls, stop, watch, heard);
-    const pages = this.options.pages;
-    const open = pages && programReads(pages.reading(), request, settled) ? pages.opener() : undefined;
-    // A deep research decides by itself how far it goes, so it stays one look-up.
-    const groups = settled && request.researchDepth !== "deep" ? lookupGroups(settled) : [];
-    const look = (group: LookupGroup, stop?: AbortSignal, watch?: ResearchObserver): Promise<FoundReply> => {
-      const { media, ...share } = group;
-      const part = {
-        ...share,
-        ...(groups.length > 1 ? { pages: Math.ceil(LOOKUP_PAGES / groups.length) } : {}),
-        ...(media ? {} : { pictures: false, videos: false })
-      };
-      if (!open) return ask(part, stop, watch);
-      return lookUpPages(
-        { ...request, ...part },
-        {
-          find: (it, end, eye) =>
-            this.lookUpOnce(findPagesStep, { ...it, searchOnly: true }, model, effort, calls, end, eye, heard),
-          read: (it, end, eye) => this.lookUpOnce(readPagesStep, it, model, effort, calls, end, eye, heard, false),
-          ask: (it, end, eye) => ask(it, end, eye),
-          open,
-          playable: async (id, end) => (await this.options.videoPlayable?.(id, end)) === true
-        },
+    // The AI searches and opens pages itself, up to three shares of the sections at the same time.
+    const askAll = (
+      whole: ResearchLookupRequest,
+      stop?: AbortSignal,
+      watch?: ResearchObserver
+    ): Promise<FoundReply> => {
+      // A deep research decides by itself how far it goes, so it stays one look-up.
+      const groups = whole.settled && whole.researchDepth !== "deep" ? lookupGroups(whole.settled) : [];
+      if (groups.length < 2) return ask(whole, stop, watch);
+      const share = (total: number): number => Math.ceil(total / groups.length);
+      return runLookupGroups(
+        groups,
+        ({ media, others, ...group }, end, eye) =>
+          ask(
+            {
+              ...whole,
+              ...group,
+              others: [...(whole.others ?? []), ...others],
+              pages: share(whole.pages ?? LOOKUP_PAGES),
+              ...(whole.searches ? { searches: share(whole.searches) } : {}),
+              ...(media ? {} : { pictures: false, videos: false })
+            },
+            end,
+            eye
+          ),
         stop,
         watch
       );
     };
-    const found =
-      groups.length > 1
-        ? await runLookupGroups(groups, look, signal, observer)
-        : open
-          ? await look(groups[0], signal, observer)
-          : await ask(settled ? { settled } : {}, signal, observer);
+    const pages = this.options.pages;
+    const open = pages && programReads(pages.reading(), request, settled) ? pages.opener() : undefined;
+    const found = open
+      ? await lookUpPages(
+          { ...request, settled },
+          {
+            find: (it, end, eye) =>
+              this.lookUpOnce(findPagesStep, { ...it, searchOnly: true }, model, effort, calls, end, eye, heard),
+            read: (it, end, eye) => this.lookUpOnce(readPagesStep, it, model, effort, calls, end, eye, heard, false),
+            // It has its addresses; one search is the least the program can hold it to.
+            openNamed: (it, end, eye) =>
+              this.lookUpOnce(openNamedStep, { ...it, searches: 1 }, model, effort, calls, end, eye, heard),
+            ask: askAll,
+            open,
+            playable: async (id, end) => (await this.options.videoPlayable?.(id, end)) === true
+          },
+          signal,
+          observer
+        )
+      : await askAll({ ...request, ...(settled ? { settled } : {}) }, signal, observer);
     const { reply, events } = found;
     const quotes = lookupQuotes(reply, events);
     const outline = settled || outlineText(reply, noteLanguage);

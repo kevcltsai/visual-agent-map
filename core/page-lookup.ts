@@ -1,14 +1,24 @@
 import type { ResearchObserver } from "../ai/research-observer";
 import type { CodexWebSearchEvent } from "../ai/runtime/codex-app-server";
-import { allowedUrl, fetchableSearches, searchedUrlsFromEvents, type FetchPage } from "./argument-map/source-proof";
-import { pageSentence } from "./source-quotes";
-import { joinLookupReplies } from "./steps/research-lookup/groups";
-import type { LookupFact, LookupMedia, LookupReply, ResearchLookupRequest } from "./steps/research-lookup/step";
 import {
+  allowedUrl,
+  fetchableSearches,
+  openedUrlsFromEvents,
+  searchedUrlsFromEvents,
+  type FetchPage
+} from "./argument-map/source-proof";
+import { pageSentence } from "./source-quotes";
+import { joinLookupReplies, lookupGroups, runLookupGroups, shareObserver } from "./steps/research-lookup/groups";
+import type { LookupFact, LookupMedia, LookupReply, ResearchLookupRequest } from "./steps/research-lookup/step";
+import { namedNote } from "./steps/research-pages/named";
+import {
+  cardPages,
+  cardSearches,
+  NAMED_PAGES,
+  namedPageTokens,
   pageStart,
   sectionLines,
   type FindReply,
-  type PageGiven,
   type PagesReply,
   type ProposedPage,
   type ReadPagesRequest,
@@ -19,9 +29,11 @@ import { youtubeVideoId } from "./video-embeds";
 import { webUrlKey } from "./web-sources";
 
 /**
- * A card's look-up in which the program opens the pages. The AI searches once and names the pages worth reading; the program opens
- * them, drops what cannot be opened, takes a spare instead, and cleans them to plain text; one more call reads them all at once and has
- * no web. The AI no longer goes round and round with everything found so far in front of it, and no second model reads raw pages.
+ * A card's look-up in which the program opens the pages. The AI searches once for the whole card, a set number of times, and names the
+ * pages worth reading; the program opens them, drops what cannot be opened, takes a spare instead, and cleans them to plain text; calls
+ * without the web then read them, up to three sections' shares at the same time. The pages the user named are opened first and always
+ * read, whatever the search finds. The AI no longer goes round and round with everything found so far in front of it, and no second
+ * model reads raw pages.
  */
 export interface FoundReply {
   reply: LookupReply;
@@ -34,6 +46,12 @@ export interface PageLookupPorts {
   find(request: SectionsRequest, signal: AbortSignal | undefined, observer?: ResearchObserver): Answer<FindReply>;
   /** No web. */
   read(request: ReadPagesRequest, signal: AbortSignal | undefined, observer?: ResearchObserver): Answer<PagesReply>;
+  /** The AI opens the pages the user named that the program could not. */
+  openNamed(
+    request: SectionsRequest,
+    signal: AbortSignal | undefined,
+    observer?: ResearchObserver
+  ): Promise<FoundReply>;
   /** The look-up in which the AI opens pages itself: takes over what the program could not find. */
   ask(request: SectionsRequest, signal: AbortSignal | undefined, observer?: ResearchObserver): Promise<FoundReply>;
   open: PageOpener;
@@ -42,6 +60,7 @@ export interface PageLookupPorts {
 }
 
 export interface OpenedPage {
+  title?: string;
   text: string;
   images: { url: string; alt: string }[];
 }
@@ -50,6 +69,15 @@ export type PageOpener = (url: string, signal: AbortSignal | undefined) => Promi
 
 /** The most pictures of one page the reader may choose from. */
 const PAGE_IMAGES = 12;
+
+/** The title a page gives itself; empty when it has none. */
+const pageTitle = (html: string): string =>
+  (/<title\b[^>]*>([^<]*)/i.exec(html)?.[1] ?? "")
+    .replace(/&amp;/g, "&")
+    .replace(/&#?\w+;/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 160);
 
 /** The pictures of a page that can be shown elsewhere: https, described, and not marked as small as an icon. */
 export function pageImages(html: string, address: string): OpenedPage["images"] {
@@ -85,15 +113,17 @@ export function pageOpener(
     let page = opened.get(key);
     if (!page) {
       let images: OpenedPage["images"] = [];
+      let title = "";
       page = readPage(url, {
         fetch: fetch(signal),
         signal,
         parseHtml: html => {
           images = pageImages(html, url);
+          title = pageTitle(html);
           return parseHtml(html);
         }
       }).then(
-        text => (text ? { text, images } : null),
+        text => (text ? { text, images, title } : null),
         () => null
       );
       opened.set(key, page);
@@ -107,52 +137,57 @@ const completed = (url: string): CodexWebSearchEvent => ({
   params: { item: { id: `program:${url}`, type: "webSearch", action: { type: "openPage", url } } }
 });
 
-/** The proposed pages in the order to open them: the best page of every section first, then the second of each, each address once. */
-export function openingOrder(pages: readonly ProposedPage[], sections: number): ProposedPage[] {
-  const lists = Array.from({ length: sections }, (_, at) => pages.filter(page => page.sections.includes(at + 1)));
-  const longest = Math.max(0, ...lists.map(list => list.length));
-  const rounds = Array.from({ length: longest }, (_, round) => lists.flatMap(list => list[round] ?? [])).flat();
-  const seen = new Set<string>();
-  return [...rounds, ...pages].filter(page => {
-    const key = webUrlKey(page.url);
-    return !seen.has(key) && !!seen.add(key);
-  });
+/**
+ * Up to `count` pages of `left` to open next, taken out of it: each time the best one for the section that has the fewest so far, so a
+ * section whose page could not be opened gets its spare before another gets a second page. `have`: the pages each section has already.
+ */
+export function nextPages(left: ProposedPage[], have: readonly number[], count: number): ProposedPage[] {
+  const has = [...have];
+  const next: ProposedPage[] = [];
+  while (next.length < count && left.length) {
+    const order = has.map((_, at) => at + 1).sort((a, b) => has[a - 1] - has[b - 1] || a - b);
+    const section = order.find(at => left.some(page => page.sections.includes(at)));
+    const page = left.find(it => section === undefined || it.sections.includes(section)) as ProposedPage;
+    left.splice(left.indexOf(page), 1);
+    next.push(page);
+    for (const at of page.sections) has[at - 1]++;
+  }
+  return next;
 }
 
-/** Opens pages in `order`, `want` at a time, until `want` were read or none is left: one that cannot be read gives its place to the next. */
+type ReadPage = ProposedPage & OpenedPage;
+
+/** Opens pages until `want` were read or none is left. */
 async function openPages(
-  order: readonly ProposedPage[],
+  pages: readonly ProposedPage[],
+  sections: number,
   want: number,
   open: PageOpener,
   signal: AbortSignal | undefined
-): Promise<(ProposedPage & OpenedPage)[]> {
-  const read: (ProposedPage & OpenedPage)[] = [];
-  let next = 0;
-  while (read.length < want && next < order.length) {
-    const batch = order.slice(next, next + want - read.length);
-    next += batch.length;
-    const pages = await Promise.all(batch.map(async page => ({ page, opened: await open(page.url, signal) })));
+): Promise<ReadPage[]> {
+  const left = [...pages];
+  const read: ReadPage[] = [];
+  while (read.length < want && left.length) {
+    const have = Array.from({ length: sections }, (_, at) => read.filter(it => it.sections.includes(at + 1)).length);
+    const batch = nextPages(left, have, want - read.length);
+    const opened = await Promise.all(batch.map(async page => ({ page, opened: await open(page.url, signal) })));
     signal?.throwIfAborted();
-    for (const { page, opened } of pages) if (opened) read.push({ ...page, ...opened });
+    for (const it of opened) if (it.opened) read.push({ ...it.page, ...it.opened, title: it.page.title });
   }
   return read;
 }
 
-/** Only searching and reading are shown while the pages are found; the attempt's id is the one the card already shows. */
-function finding(observer: ResearchObserver | undefined, seen: (id: string) => void): ResearchObserver | undefined {
-  return (
-    observer && {
-      ...observer,
-      onAttempt: (id, attempt) => {
-        seen(id);
-        observer.onAttempt?.(id, attempt);
-      },
-      onStage: (id, stage, query) => observer.onStage?.(id, stage === "writing" ? "reading" : stage, query)
-    }
-  );
-}
+/** Only searching and reading are shown while the pages are found: the answer is not being written yet. */
+const finding = (observer: ResearchObserver | undefined): ResearchObserver | undefined =>
+  observer && {
+    ...observer,
+    onStage: (id, stage, query) => observer.onStage?.(id, stage === "writing" ? "reading" : stage, query)
+  };
 
-/** One share of a card's settled sections; the sections that end without a fact are looked up once more by an AI that opens pages itself. */
+/** One call of those that run at the same time once the pages are open. */
+type Share = (signal: AbortSignal, observer: ResearchObserver | undefined) => Promise<FoundReply>;
+
+/** The look-up of a card's settled sections; the sections that end without a fact are looked up once more by an AI that opens pages itself. */
 export async function lookUpPages(
   request: SectionsRequest,
   ports: PageLookupPorts,
@@ -160,32 +195,45 @@ export async function lookUpPages(
   observer?: ResearchObserver
 ): Promise<FoundReply> {
   const sections = sectionLines(request.settled);
-  const wantPages = request.pages ?? sections.length * 2 + 1;
-  let attempt = "";
+  const every = sections.map((_, at) => at + 1);
+  const only = (wanted: readonly number[]): string =>
+    request.settled
+      .split("\n")
+      .filter(line => !line.startsWith("- ") || wanted.some(at => sections[at - 1] === line))
+      .join("\n");
+  // The calls follow each other, the card shows one attempt.
+  const card = observer && shareObserver(observer, 1)(0);
+  const named = (request.named ?? []).slice(0, NAMED_PAGES);
+  const isVideo = (url: string): boolean => youtubeVideoId(url) !== null;
+  // A video's page has no text to read.
+  const openingNamed = Promise.all(
+    named.map(async url => ({ url, opened: isVideo(url) ? null : await ports.open(url, signal) }))
+  );
   const found = await ports.find(
-    request,
+    { ...request, named, searches: cardSearches(sections.length, !!request.videos) },
     signal,
-    finding(observer, id => (attempt = id))
+    finding(card)
   );
   // Only an address the search itself returned: one the model made up, or a page's text slipped in, is never requested.
   const searched = new Map<string, string>();
   for (const url of searchedUrlsFromEvents(fetchableSearches(found.events)))
     if (!searched.has(webUrlKey(url))) searched.set(webUrlKey(url), url);
+  const taken = new Set(named.map(webUrlKey));
   const real = <Item extends { url: string }>(items: readonly Item[]): Item[] =>
     items.flatMap(item => {
       const url = searched.get(webUrlKey(item.url));
       return url ? [{ ...item, url }] : [];
     });
-  const isVideo = (url: string): boolean => youtubeVideoId(url) !== null;
-  const order = openingOrder(
-    real(found.reply.pages).filter(
-      page => page.url.startsWith("https://") && allowedUrl(page.url) && !isVideo(page.url)
-    ),
-    sections.length
-  );
-  observer?.onStage?.(attempt, "reading");
-  const [pages, playable] = await Promise.all([
-    openPages(order, wantPages, ports.open, signal),
+  const proposed = real(found.reply.pages).flatMap((page): ProposedPage[] => {
+    const key = webUrlKey(page.url);
+    if (!page.url.startsWith("https://") || !allowedUrl(page.url) || isVideo(page.url) || taken.has(key)) return [];
+    taken.add(key);
+    const at = every.filter(section => page.sections.includes(section));
+    return [{ ...page, sections: at.length ? at : every }];
+  });
+  card?.onStage?.("", "reading");
+  const [namedPages, playable] = await Promise.all([
+    openingNamed,
     request.videos
       ? Promise.all(
           real(found.reply.videos)
@@ -195,69 +243,123 @@ export async function lookUpPages(
         ).then(videos => videos.flat())
       : []
   ]);
-  for (const { url } of pages) observer?.onSource?.(attempt, { kind: "page", url });
-  const events = [...found.events, ...pages.map(page => completed(page.url)), ...playable.map(it => completed(it.url))];
-  const media: LookupMedia[] = playable.map(({ url, title }) => ({ kind: "video", title, url, sourceUrl: url }));
+  const own = namedPages.flatMap(({ url, opened }): ReadPage[] =>
+    opened ? [{ ...opened, url, title: opened.title || new URL(url).hostname, sections: every }] : []
+  );
+  const unopened = namedPages.filter(it => !it.opened).map(it => it.url);
+  const pages = await openPages(
+    proposed,
+    sections.length,
+    Math.max(sections.length, cardPages(sections.length) - own.length),
+    ports.open,
+    signal
+  );
+  for (const { url } of [...own, ...pages]) card?.onSource?.("", { kind: "page", url });
+  const events = [
+    ...found.events,
+    ...[...own, ...pages].map(page => completed(page.url)),
+    ...playable.map(it => completed(it.url))
+  ];
+  const videos: LookupMedia[] = playable.map(({ url, title }) => ({ kind: "video", title, url, sourceUrl: url }));
 
-  let reply: LookupReply = { facts: [], media, notFound: [] };
-  let missing = sections.map((_, at) => at + 1);
-  if (pages.length) {
-    const given: PageGiven[] = pages.map((page, at) => ({
-      id: `P${at + 1}`,
-      title: page.title,
-      ...pageStart(page.text),
-      images: page.images.map(({ alt }, image) => ({ id: `P${at + 1}-${image + 1}`, alt }))
-    }));
-    const read = await ports.read({ ...request, given }, signal, observer);
-    const pageOf = (id: string): (ProposedPage & OpenedPage) | undefined => pages[given.findIndex(it => it.id === id)];
-    const facts = read.reply.facts.flatMap(
-      ({ section, page: id, quote, ...fact }): (LookupFact & { section: number })[] => {
+  const answered = new Set<number>();
+  /** One call that reads `given` for the sections `at`. */
+  const reading =
+    (given: readonly ReadPage[], at: readonly number[], pictures: boolean, tokens?: number): Share =>
+    async (stop, eye) => {
+      const { reply } = await ports.read(
+        {
+          ...request,
+          settled: only(at),
+          pictures: !!request.pictures && pictures,
+          given: given.map((page, index) => ({
+            id: `P${index + 1}`,
+            title: page.title,
+            ...pageStart(page.text, tokens),
+            images: page.images.map(({ alt }, image) => ({ id: `P${index + 1}-${image + 1}`, alt }))
+          }))
+        },
+        stop,
+        eye
+      );
+      const pageOf = (id: string): ReadPage | undefined => given.find((_, index) => id === `P${index + 1}`);
+      const facts = reply.facts.flatMap(({ section, page: id, quote, ...fact }): LookupFact[] => {
         const page = pageOf(id);
         if (!page) return [];
-        return [
-          {
-            ...fact,
-            section,
-            url: page.url,
-            title: page.title,
-            opened: true,
-            quote: pageSentence(page.text, quote) ? quote : ""
-          }
-        ];
-      }
-    );
-    const pictures = read.reply.pictures.flatMap(({ image, title }): LookupMedia[] => {
-      const page = pageOf(image.split("-")[0]);
-      const picture = page?.images[Number(image.split("-")[1]) - 1];
-      return page && picture ? [{ kind: "picture", title, url: picture.url, sourceUrl: page.url }] : [];
-    });
-    missing = missing.filter(at => !facts.some(fact => fact.section === at));
-    reply = {
-      facts: facts.map(({ section: _, ...fact }) => fact),
-      media: [...pictures, ...media],
-      notFound: read.reply.notFound
+        if (at[section - 1]) answered.add(at[section - 1]);
+        const { url, title, text } = page;
+        return [{ ...fact, url, title, opened: true, quote: pageSentence(text, quote) ? quote : "" }];
+      });
+      const media = reply.pictures.flatMap(({ image, title }): LookupMedia[] => {
+        const page = pageOf(image.split("-")[0]);
+        const picture = page?.images[Number(image.split("-")[1]) - 1];
+        return page && picture ? [{ kind: "picture", title, url: picture.url, sourceUrl: page.url }] : [];
+      });
+      return { reply: { facts, media, notFound: reply.notFound }, events: [] };
     };
+
+  let result: FoundReply;
+  if (!own.length && !pages.length) {
+    // Nothing the program can open: the whole card goes the AI's own way.
+    const all = await ports.ask({ ...request, ...(videos.length ? { videos: false } : {}) }, signal, card);
+    result = { reply: joinLookupReplies([{ facts: [], media: videos, notFound: [] }, all.reply]), events: all.events };
+  } else {
+    const shares: Share[] = [];
+    // What the named pages lack is no gap of the note: the other pages are there for it.
+    if (own.length) {
+      const read = reading(own, every, true, namedPageTokens(own.length));
+      shares.push(async (stop, eye) => {
+        const { reply } = await read(stop, eye);
+        return { reply: { ...reply, notFound: [] }, events: [] };
+      });
+    }
+    if (unopened.length) shares.push((stop, eye) => ports.openNamed({ ...request, named: unopened }, stop, eye));
+    for (const group of lookupGroups(request.settled)) {
+      const lines = sectionLines(group.settled);
+      const at = every.filter(section => lines.includes(sections[section - 1]));
+      const given = pages.filter(page => page.sections.some(section => at.includes(section)));
+      if (!given.length) continue;
+      const read = reading(given, at, group.media);
+      shares.push(async (stop, eye) => {
+        const part = await read(stop, eye);
+        // Nothing for any of its sections: they are looked up again below, and only that look-up's gaps count.
+        return at.some(section => answered.has(section)) ? part : { ...part, reply: { ...part.reply, notFound: [] } };
+      });
+    }
+    result = await runLookupGroups(shares, (share, stop, eye) => share(stop, eye), signal, card);
+    result.reply.media.push(...videos);
+    const missing = every.filter(at => !answered.has(at));
+    if (missing.length) {
+      const names = (at: number): string => sections[at - 1].slice(2).split(" | ")[0];
+      const again = await ports.ask(
+        {
+          ...request,
+          settled: only(missing),
+          others: every.filter(at => answered.has(at)).map(names),
+          pages: Math.min(cardPages(sections.length), missing.length * 2),
+          searches: cardSearches(missing.length, false),
+          pictures: false,
+          videos: false
+        },
+        signal,
+        card
+      );
+      result = {
+        reply: joinLookupReplies([result.reply, again.reply]),
+        events: [...result.events, ...again.events]
+      };
+    }
   }
-  if (!missing.length) return { reply, events };
-  const names = sections.map(line => line.slice(2).split(" | ")[0]);
-  const lost = missing.map(at => sections[at - 1]);
-  const again = await ports.ask(
-    {
-      ...request,
-      settled: request.settled
-        .split("\n")
-        .filter(line => !line.startsWith("- ") || lost.includes(line))
-        .join("\n"),
-      others: [...(request.others ?? []), ...names.filter((_, at) => !missing.includes(at + 1))],
-      pages: Math.min(wantPages, missing.length * 2),
-      ...(pages.length ? { pictures: false, videos: false } : {})
-    },
-    signal,
-    observer
-  );
-  // What the first reader missed in these sections is what the second one was sent for: only its own list counts for them.
-  const kept = missing.length === sections.length ? { ...reply, notFound: [] } : reply;
-  return { reply: joinLookupReplies([kept, again.reply]), events: [...events, ...again.events] };
+  const all = [...events, ...result.events];
+  const opened = new Set(openedUrlsFromEvents(all).map(webUrlKey));
+  const used = new Set(result.reply.facts.map(fact => webUrlKey(fact.url)));
+  const language = request.contentLanguage ?? request.language;
+  const notes = (request.named ?? []).flatMap((url, at) => {
+    const key = webUrlKey(url);
+    if (opened.has(key) && used.has(key)) return [];
+    return [namedNote(opened.has(key) ? "empty" : at < NAMED_PAGES ? "unopened" : "over", url, language)];
+  });
+  return { reply: { ...result.reply, notFound: [...notes, ...result.reply.notFound] }, events: all };
 }
 
 /** How a full research reads pages: the AI opens them (`ai`), the program does (`program`), or half of the cards each, by chance (`half`). */

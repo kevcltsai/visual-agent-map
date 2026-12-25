@@ -123,13 +123,13 @@ export function shareObserver(observer: ResearchObserver, count: number): (index
 }
 
 /**
- * Runs `look` for every group at the same time and joins what they found; one that fails ends the others, because the writer needs
- * every section. The card shows them as one attempt.
+ * Runs `look` for every group (or other share of the work) at the same time and joins what they found; one that fails ends the others,
+ * because the writer needs every section. The card shows them as one attempt.
  */
-export async function runLookupGroups<Event>(
-  groups: readonly LookupGroup[],
+export async function runLookupGroups<Event, Group = LookupGroup>(
+  groups: readonly Group[],
   look: (
-    group: LookupGroup,
+    group: Group,
     signal: AbortSignal,
     observer: ResearchObserver | undefined
   ) => Promise<{ reply: LookupReply; events: Event[] }>,

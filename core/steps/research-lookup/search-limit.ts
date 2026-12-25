@@ -9,11 +9,11 @@ export const quickSearches = (videos: boolean): number => 5 + (videos ? 1 : 0);
 const controls = (limit: number | undefined): { searchBudget: number; maxSearches?: number } =>
   limit ? { maxSearches: limit, searchBudget: limit } : { searchBudget: 0 };
 
-/** The most searches the program lets this look-up make; undefined: only a quick one has a limit. */
+/** The most searches the program lets this look-up make; undefined: no limit (a full one in which the AI opens the pages itself). */
 export const searchLimit = (
-  request: Pick<ResearchLookupRequest, "searchOnly" | "researchDepth" | "videos">
+  request: Pick<ResearchLookupRequest, "searchOnly" | "researchDepth" | "videos" | "searches">
 ): number | undefined =>
-  request.searchOnly && request.researchDepth === "fast" ? quickSearches(!!request.videos) : undefined;
+  request.searchOnly && request.researchDepth === "fast" ? quickSearches(!!request.videos) : request.searches;
 
 export const lookupSearches = (request: Parameters<typeof searchLimit>[0], web: boolean): ReturnType<typeof controls> =>
   controls(web ? searchLimit(request) : undefined);

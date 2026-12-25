@@ -5,10 +5,6 @@
  * is an ordinary card). The AI never rewrites one; it is drawn like any other card.
  */
 
-export interface PromptNodeRef {
-  id: string;
-  parentId?: string | null;
-}
 /** What is read of a note; a note that is not loaded reads as `undefined`. */
 export interface PromptNoteRef {
   prompt: string;

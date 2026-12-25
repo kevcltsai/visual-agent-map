@@ -28,7 +28,6 @@ export const BRACKET_DEPTH = 12;
 export const BRACKET_LABEL_GAP = 8;
 
 /** Radial, timeline and fishbone have no plain subtree edge to follow (Later, decision #4). */
-export const BRACKET_UNSUPPORTED_LAYOUTS: readonly string[] = ["radial", "timeline", "fishbone"];
 export function bracketSupported(direction: string): boolean {
   return ["right", "left", "down", "up", "balanced"].includes(direction);
 }

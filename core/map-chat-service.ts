@@ -45,15 +45,11 @@ export function partialReply(buffer: string): { text: string; complete: boolean 
 }
 
 /**
- * The reply to show from Codex's visible text so far, for a display only (the result still comes from `prepared.parse`). The
- * text is every message item joined by a blank line, so it may start with a lead-in ("Here is the JSON:"), hold an earlier
- * item, or be cut anywhere. The reply is read from the last `{` that starts a line and has a `reply` string; a JSON string never
- * holds a raw newline, so a `{` that follows a newline is never inside the reply. No reply yet gives "".
+ * The reply's own JSON inside Codex's visible text so far; "" while there is none. The text is every message item joined by a
+ * blank line, so it may start with a lead-in ("Here is the JSON:"), hold an earlier item, or be cut anywhere. The reply is read
+ * from the last `{` that starts a line and has a `reply` string; a JSON string never holds a raw newline, so a `{` that follows a
+ * newline is never inside the reply.
  */
-export function replyFromAgentText(text: string): string {
-  return partialReply(replyJson(text)).text;
-}
-/** The reply's own JSON inside Codex's text so far; "" while there is none. */
 function replyJson(text: string): string {
   if (typeof text !== "string") return "";
   for (let at = text.lastIndexOf("{"); at >= 0; at = text.lastIndexOf("{", at - 1)) {

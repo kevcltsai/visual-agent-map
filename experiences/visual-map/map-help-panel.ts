@@ -1,3 +1,4 @@
+import { setIcon } from "obsidian";
 import { t } from "../../i18n";
 import { helpFigure } from "./map-help-figures";
 import {
@@ -18,6 +19,8 @@ interface Host {
   /** The first level as it was before 說明: the marks of a card. */
   legend(box: HTMLElement): void;
   openTrust(): void;
+  /** Puts a sentence in the message field of the AI chat, `slot` selected; sends nothing. */
+  say(text: string, slot: string): void;
 }
 
 /**
@@ -188,9 +191,10 @@ export class MapHelpPanel {
   private drawHome(body: HTMLElement): void {
     this.host.legend(body);
     const canvas = this.host.canvas();
-    const here = HELP_PAGES.filter(page => canvas?.querySelector(page.mark));
+    const here = HELP_PAGES.filter(page => page.mark && canvas?.querySelector(page.mark));
     if (here.length) body.createDiv({ cls: "vam-legend-group-title", text: t("ui.maphelp_here") });
     for (const page of here) this.row(body, t(page.title), () => this.go(page.id));
+    this.row(body, t("ui.maphelp_talk"), () => this.go("talk"));
     this.row(body, t("ui.maphelp_all"), () => this.go("all"));
   }
   private drawAll(body: HTMLElement): void {
@@ -227,6 +231,24 @@ export class MapHelpPanel {
       }
       if (block.kind === "figure") {
         box.appendChild(helpFigure(block.figure));
+        return;
+      }
+      if (block.kind === "go") {
+        this.row(box, t(HELP_PAGES.find(item => item.id === block.page)!.title), () => this.go(block.page));
+        return;
+      }
+      if (block.kind === "say") {
+        const words = helpText(block.key, block.names);
+        const say = box.createEl("button", {
+          cls: "vam-maphelp-say",
+          text: words,
+          attr: { type: "button", "data-block": String(i) }
+        });
+        setIcon(say.createSpan("vam-maphelp-say-go"), "message-square");
+        say.addEventListener("click", event => {
+          event.stopPropagation();
+          this.host.say(words, block.slot ? t(block.slot) : "");
+        });
         return;
       }
       const line = box.createDiv({ cls: `vam-maphelp-${block.kind}`, attr: { "data-block": String(i) } });

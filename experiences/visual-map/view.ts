@@ -1187,12 +1187,12 @@ export class VisualAgentMapView extends ItemView {
       noteLoading: () => this.noteLoading,
       uiParts: () => this.uiParts,
       presentation: () => this.presentationSession.presentation,
-      travel: toRedo => this.historyTravel.travel(toRedo),
-      updateHistoryButtons: () => this.historyTravel.updateHistoryButtons(),
+      historyTravel: () => this.historyTravel,
       flushChatRender: () => this.flushChatRender(),
       camera: () => this.mapCamera,
       plain: () => this.treeProof.plain,
-      thirdLevel: () => this.levels.thirdLevel()
+      thirdLevel: () => this.levels.thirdLevel(),
+      chat: () => this.chat
     }));
   }
   private imageDropState?: ImageDrop;

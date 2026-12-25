@@ -155,6 +155,9 @@ export function settingsFromSaved(saved: Partial<Settings> | null, appLocale?: s
     // Only 上網研究 is a choice: pictures, videos and charts follow the research depth, the plan step is the system's (off).
     mapChatFindImages: true,
     findVideos: true,
+    quickFindImages: saved?.quickFindImages === true,
+    quickFindVideos: saved?.quickFindVideos === true,
+    quickProof: saved?.quickProof === true,
     planThenSearch: false,
     ...(saved?.pageReading === "program" || saved?.pageReading === "half" ? { pageReading: saved.pageReading } : {}),
     // A new install saves conversations. Saved settings that say off, or nothing, stay off here: `adoptMapChatRecords` decides.

@@ -25,7 +25,7 @@ const done = (id, extra = {}) => card(id, { written: 'researched', ...extra });
 const mixed = () => tree('r', card('r'), card('new'), done('done'), card('mine', { own: true }), card('final', { fullOnly: true }));
 function open(trees = [mixed()], extra = {}) {
   const started = [];
-  const modal = new P.ResearchPickModal({}, { trees, selected: [], depth: 'full', all: false, quick: true, web: true, start: (depth, ids) => started.push([depth, ...ids]), ...extra });
+  const modal = new P.ResearchPickModal({}, { trees, selected: [], depth: 'full', all: false, quick: true, web: true, settings: {}, start: (depth, ids) => started.push([depth, ...ids]), ...extra });
   modal.open();
   const change = (box, checked = true) => { assert.ok(!box.disabled, 'it can be pressed'); box.checked = checked; box.fire('change'); };
   const groups = () => dom.findAll(modal.contentEl, el => el.cls?.includes('vam-research-pick-which-row')).map(el => ({ box: el.children[0], label: el.children[1].text, side: el.children[2].text, disabled: !!el.children[0].disabled }));
@@ -471,6 +471,19 @@ test('quick research never writes over a full one: the card is not taken, also w
   assert.deepEqual([...made.leave], ['researched']);
 });
 
+test('quick research with the switches on: says it checks the pages, and its estimate is a floor', () => {
+  const quick = settings => {
+    const { modal } = open(undefined, { settings });
+    const row = dom.findAll(modal.contentEl, el => String(el.cls ?? '').split(' ').includes('vam-research-pick-depth-row'))[0];
+    return dom.findAll(row, el => el.text).map(el => el.text).join(' | ');
+  };
+  assert.match(quick({}), /Sources are not checked.*M–.*About \d+ min/);
+  const checked = quick({ quickProof: true });
+  assert.match(checked, /Checks the web pages again.*M tokens or more.*min or more/);
+  assert.doesNotMatch(checked, /not checked/);
+  assert.match(quick({ quickFindImages: true }), /Sources are not checked.*M tokens or more/);
+});
+
 test('minutes: near what the measured runs took', () => {
   for (const [depth, count, low, high] of [['quick', 1, 1, 2], ['quick', 47, 4, 5], ['full', 1, 4, 8], ['full', 3, 6, 7], ['full', 47, 22, 24]]) {
     const minutes = P.researchMinutes(depth, count);
@@ -514,7 +527,7 @@ test('「再研究」 opens that window for the cards named and starts nothing',
 test('「把剩下 N 張做完」 says what it takes and starts on the press; offline there is no number to give', () => {
   for (const [depth, web, label] of [['full', true, /full research \(3\)/], ['quick', false, /quick research \(3\)/i]]) {
     let started = 0;
-    const modal = new P.ResearchRestModal({}, { depth, count: 3, web, start: () => { started++; } });
+    const modal = new P.ResearchRestModal({}, { depth, count: 3, web, settings: {}, start: () => { started++; } });
     modal.open();
     assert.match(modal.titleEl.text, /3/);
     assert.equal(/token/i.test(text(modal)), web);

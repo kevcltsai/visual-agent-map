@@ -252,3 +252,16 @@ test('Stop while a page is being fetched ends the task at once', async () => {
   arrive(textFile('late'));
   await task;
 });
+
+test('a 快速研究 whose writing call goes online itself is held to the same five searches; a full one is not', async () => {
+  const limits = async extra => {
+    const { svc, rt } = service([opened(BLOB)], reply(), async () => textFile(SKILL));
+    await svc.askModel(context(extra), 'claude:sonnet', 'low').catch(() => {});
+    const { maxSearches, searchBudget } = rt.calls[0].controls;
+    return [maxSearches, searchBudget];
+  };
+  const quick = { researchDepth: 'fast', searchOnly: true, searchOptional: true };
+  assert.deepEqual(await limits(quick), [5, 5]);
+  assert.deepEqual(await limits({ ...quick, videoMode: 'on' }), [6, 6]);
+  assert.deepEqual(await limits({}), [undefined, 0]);
+});

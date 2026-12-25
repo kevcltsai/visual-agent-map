@@ -342,8 +342,8 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.research_media_chat": "这次对话要求",
   "ui.research_media_line_0_1_2_3": "找图：{0}（{1}）・找视频：{2}（{3}）",
   "ui.research_media_web_off": "联网研究已关闭：不找图片、不找视频。",
-  "ui.research_media_light": "找图、找视频：关・快速研究不找图片和视频",
-  "ui.research_media_light_pages": "图片：只用查到的网页上的・快速研究不另外找图片和视频",
+  "ui.research_media_light": "找图、找视频：关・快速研究这次没开",
+  "ui.research_media_light_pages": "图片：只用查到的网页上的・这次没开搜图片和搜视频",
   "ui.outline_import_partial": "创建了 {0}／{1} 张卡片：{2}",
   "ui.outline_ai_generate": "AI 生成大纲",
   "ui.outline_ai_topic": "研究主题",
@@ -3999,10 +3999,14 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.research_hint_quick": "文字＋图表",
   "ui.research_hint_quick_offline": "文字＋图表・不联网",
   "ui.research_hint_quick_pictures": "文字＋图表＋网页上的图",
+  "ui.research_hint_quick_find_images": "＋搜图片",
+  "ui.research_hint_quick_find_videos": "＋搜视频",
+  "ui.research_hint_quick_proof": "＋多重校对",
   "ui.research_hint_full": "含图、视频、图表",
   "ui.research_hint_full_offline": "含图表・不联网",
   "ui.research_settings_open": "研究设置…",
-  "ui.research_by_depth_note": "其他交给研究深度：快速研究是文字、图表，和查到的网页上的图；完整研究另外找图片和视频。",
+  "ui.research_by_depth_note":
+    "其他交给研究深度：快速研究是文字、图表，和查到的网页上的图；要多搜图片、视频或多重校对，在 AI 对话的“执行设定”里开。完整研究三样都做。",
   "ui.research_no_image_done": "这次研究没看图，只读了图片说明和锚点说明。要用之前先对照图片。",
   "ui.research_step_0_1": "做完 {0}／{1} 步",
   "ui.research_step_with_stage_0_1": "{0}，{1}",
@@ -4018,7 +4022,9 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.research_pick_rewrites_own": "这些卡可能有你写的内容，会换掉，旧版自动备份。",
   "ui.research_pick_rewrites_own_0": "{0} 张可能有你写的内容，会换掉，旧版自动备份。",
   "ui.research_pick_tokens_0_1": "约 {0}–{1} 万 token",
+  "ui.research_pick_tokens_least_0": "约 {0} 万 token 起",
   "ui.research_pick_minutes_0": "约 {0} 分钟",
+  "ui.research_pick_minutes_least_0": "约 {0} 分钟起",
   "ui.research_pick_checked": "会回原网页核对",
   "ui.research_pick_unchecked": "不核对来源",
   "ui.research_pick_stay_0": "{0} 张要用完整研究，这次不动。",
@@ -4126,7 +4132,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.trust_title": "可信度",
   "ui.trust_low": "低",
   "ui.trust_low_text":
-    "还没和网页对过，或没有留下核对记录：AI 已有的知识、快速研究的结果（只看搜索结果）、旧版本做的研究（完整研究也算，要再做一次），或你自己写的、编辑过的内容。标着“查不到来源”的卡也是“低”。不一定错，要用之前先确认。",
+    "还没和网页对过，或没有留下核对记录：AI 已有的知识、没开多重校对的快速研究（只看搜索结果）、旧版本做的研究（完整研究也算，要再做一次），或你自己写的、编辑过的内容。标着“查不到来源”的卡也是“低”。不一定错，要用之前先确认。",
   "ui.trust_mid": "中",
   "ui.trust_mid_text":
     "和附的网页对过，但有些内容还没对上，大多是因为网页没读到。笔记里，那些句子后面会标明。用其他卡片整理出来的卡，最多到“中”。",
@@ -4134,7 +4140,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.trust_high_text": "和附的网页对过，卡片上的数字都找到了。意思是数字都有出处，不是内容一定正确。",
   "ui.trust_raise_title": "想提高可信度？",
   "ui.trust_raise":
-    "挑卡片做“完整研究”。AI 有时会写出网页没说的话，所以写完后 VAM 会回原网页再对一次。网页上找不到的数字会拿掉，记在笔记的“更新记录”。“快速研究”没有这一步，所以是“低”。“全部校对”是检查卡片之间有没有互相矛盾，不会提高可信度。",
+    "挑卡片做“完整研究”。AI 有时会写出网页没说的话，所以写完后 VAM 会回原网页再对一次。网页上找不到的数字会拿掉，记在笔记的“更新记录”。没开多重校对的“快速研究”没有这一步，所以是“低”。“全部校对”是检查卡片之间有没有互相矛盾，不会提高可信度。",
   "ui.trust_raise_button": "挑卡片做完整研究",
   "ui.trust_left_button_0": "上次有 {0} 张没到“高”",
   "ui.trust_left_title_0": "{0} 张的可信度没到“高”",
@@ -4715,5 +4721,10 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.split_ref_aria_0_1": "{0}，在另一张思维导图〈{1}〉",
   "ui.split_ref_gone": "找不到那张图，可能已经删除了。",
   "ui.split_ref": "↗ 另一张思维导图",
-  "ui.split_moving_0": "正在搬 {0} 张卡片，请稍候。"
+  "ui.split_moving_0": "正在搬 {0} 张卡片，请稍候。",
+  "ui.quick_switches_head": "快速研究要不要多做（比较久，也比较花 token）",
+  "ui.quick_switches_head_offline": "快速研究要不要多做（要先开“联网研究”）",
+  "ui.quick_switch_images": "搜图片",
+  "ui.quick_switch_videos": "搜视频",
+  "ui.quick_switch_proof": "多重校对"
 };

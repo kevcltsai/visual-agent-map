@@ -344,9 +344,11 @@ export class TopicChatRequest {
           noticed = false;
           continue;
         }
-        const run = await this.host
-          .researchAll()
-          .briefCard(target, signal, action.direction, { pictures: !action.imagesOff, choice });
+        const run = await this.host.researchAll().briefCard(target, signal, action.direction, {
+          ...(action.images ? { pictures: "search" as const } : action.imagesOff ? { pictures: "none" as const } : {}),
+          ...(action.videos ? { videos: true } : action.videosOff ? { videos: false } : {}),
+          choice
+        });
         const topic = run.kind === "settled" ? run.topics.find(item => item.id === id) : undefined;
         if (topic?.status === "succeeded") {
           done++;

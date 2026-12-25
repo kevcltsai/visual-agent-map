@@ -14,7 +14,7 @@ Pick two or three pages for each section, plus one or two spares, because some p
 
 pages is in order of worth reading: sections holds the section numbers, url is copied exactly from the search results, title is the page title. Do not give an address the search results do not hold.
 
-If "What the cards next to this one say now" in the scope calls the evidence mixed, or says it does not work or the opposite, about the very thing this card will state, add one search and pick one page for it and one against.
+A conclusion this note will draw (does it work, is it good, should you) is disputed when credible sources say the opposite of each other or the evidence is mixed, also when "What the cards next to this one say now" in the scope calls the evidence on the same thing mixed, or says it does not work or the opposite. For a disputed one, add one search for the other side and pick one page for it and one against. Search nothing extra for what is not disputed.
 
 Also find 1–2 YouTube videos that clearly help understand the topic and put them in videos, again with the address from the search results; leave it empty when none fits.
 

@@ -135,14 +135,16 @@ test('a program step (a chart, a proofread fix) carries the record to the new te
   assert.deepEqual(fm, {});
 });
 
-test('a quick research is 1, and so is a full research with no record of its proofread (an old card): nobody compared it with a page', () => {
+test('a quick research nobody had proofread is 1, and so is a full research with no record of its proofread (an old card): nobody compared it with a page', () => {
   assert.equal(trustLevel(researched({ researchOverview: true })), 1);
   assert.equal(trustLevel(researched()), 1);
 });
 
-test('3 needs the proofread record for exactly this text; the record never lifts a quick research', () => {
+test('3 needs the proofread record for exactly this text; a quick research the user had proofread goes by the same record', () => {
   assert.equal(trustLevel(checked(researched())), 3);
-  assert.equal(trustLevel(checked(researched({ researchOverview: true }))), 1);
+  assert.equal(trustLevel(checked(researched({ researchOverview: true }))), 3);
+  assert.equal(trustLevel(compared({ researchOverview: true })), 2);
+  assert.equal(trustLevel({ ...checked(researched({ researchOverview: true })), detail: 'other words' }), 1);
 });
 
 test('a full research that was compared and keeps a number nobody found is 2; a fix between cards keeps it so, an edit does not', () => {

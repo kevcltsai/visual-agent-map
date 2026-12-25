@@ -186,6 +186,7 @@
         "vam-example-*",
         "vam-feedback-*",
         "vam-field*",
+        "vam-legend-report",
         "vam-manage-*",
         "vam-map-search*",
         "vam-map-sources*",

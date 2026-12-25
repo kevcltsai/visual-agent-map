@@ -179,7 +179,7 @@ export class LayoutControls {
   }
   /**
    * "Layout" at the bottom right: Tidy map (key T) first, then direction, spacing and expand / collapse. Beside the zoom bar, at the
-   * bottom left of the same layer, stands the legend of a map with cards; `openTrust` is its 「怎麼提高可信度」.
+   * bottom left of the same layer, stand 「回報問題」 and the legend of a map with cards; `openTrust` is its 「怎麼提高可信度」.
    */
   renderLayoutButton(zoom: HTMLElement, openTrust: () => void): void {
     zoom.createSpan({ cls: "vam-controls-sep", attr: { "aria-hidden": "true" } });
@@ -192,7 +192,7 @@ export class LayoutControls {
       event.stopPropagation();
       this.openLayoutMenu(event);
     });
-    if (this.map?.nodes.length && zoom.parentElement) this.legend.mount(zoom.parentElement, openTrust);
+    if (this.map && zoom.parentElement) this.legend.mount(zoom.parentElement, openTrust, !this.map.nodes.length);
   }
   /** The zoom cluster's Layout menu: collapse or expand levels, then re-arrange the whole map. */
   private openLayoutMenu(event?: MouseEvent): void {

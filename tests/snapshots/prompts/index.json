@@ -872,17 +872,32 @@
       "schema": true
     },
     "research-find-pages.en": {
-      "builder": "core/steps/research-pages/step.ts findPagesStep (two of three sections, cards next to it, videos)",
+      "builder": "core/steps/research-pages/step.ts findPagesStep (two sections, a page the user named, cards next to it, videos)",
       "language": "en",
       "schema": true
     },
     "research-find-pages.zh": {
-      "builder": "core/steps/research-pages/step.ts findPagesStep (two of three sections, cards next to it, videos)",
+      "builder": "core/steps/research-pages/step.ts findPagesStep (two sections, a page the user named, cards next to it, videos)",
       "language": "zh-TW",
       "schema": true
     },
     "research-find-pages.zh-CN": {
-      "builder": "core/steps/research-pages/step.ts findPagesStep (two of three sections, cards next to it, videos)",
+      "builder": "core/steps/research-pages/step.ts findPagesStep (two sections, a page the user named, cards next to it, videos)",
+      "language": "zh-CN",
+      "schema": true
+    },
+    "research-open-named.en": {
+      "builder": "core/steps/research-pages/step.ts openNamedStep (one page the user named)",
+      "language": "en",
+      "schema": true
+    },
+    "research-open-named.zh": {
+      "builder": "core/steps/research-pages/step.ts openNamedStep (one page the user named)",
+      "language": "zh-TW",
+      "schema": true
+    },
+    "research-open-named.zh-CN": {
+      "builder": "core/steps/research-pages/step.ts openNamedStep (one page the user named)",
       "language": "zh-CN",
       "schema": true
     },

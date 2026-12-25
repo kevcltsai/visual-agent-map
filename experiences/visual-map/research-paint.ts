@@ -128,6 +128,8 @@ export class ResearchPaint {
   }
   researchRenderTimer: number | null = null;
   onResearchProgress(path: string): void {
+    // Before the returns below: the card may be gone, or another map open, when its work ends.
+    if (!this.plugin.researchProgress.get(path)) this.researchStageClock.hush(path);
     if (this.closed || !this.map || !this.mapCanvas.stageEl) return;
     if (path.startsWith(TASK_PROGRESS_PREFIX)) {
       const kind =
@@ -482,6 +484,7 @@ export class ResearchPaint {
             void this.plugin.app.workspace.openLinkText(path, "", "tab").catch((error: unknown) => errorNotice(error)),
           sawUnsure: id => store.sawUnsure(mapId, id),
           again: id => owner.researchStatus.researchAgain(id),
+          ...(this.plugin.feedback?.available ? { report: why => this.plugin.feedback.report(why) } : {}),
           lookUp: ids => {
             if (!owner.researchBar.chooseAgain(ids)) owner.researchStatus.researchAgain(...ids);
           },

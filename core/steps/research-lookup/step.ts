@@ -79,6 +79,10 @@ export interface ResearchLookupRequest {
   nearCards?: boolean;
   /** The pages it may open; absent: the whole card's. */
   pages?: number;
+  /** The most web searches this call may make, held by the program. Absent: a quick research's own limit, none for a full one. */
+  searches?: number;
+  /** The web pages the user named for this card (`namedPages`); read by the way in which the program opens the pages. */
+  named?: readonly string[];
   /** Ask for pictures only when picture finding is on, for videos only when the video mode is "on". */
   pictures?: boolean;
   videos?: boolean;

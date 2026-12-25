@@ -112,4 +112,6 @@ export interface LevelViewHost {
   /** What a key does on a card of the map: remove it, move it among its siblings, add one, rename it. */
   cardKey(event: KeyboardEvent, el: HTMLElement, node: MapNode): void;
   researchAgain(id: string): void;
+  /** Opens the report window with the failure of this card. Undefined: there is nowhere to send it to. */
+  reportFailure(id: string): (() => void) | undefined;
 }

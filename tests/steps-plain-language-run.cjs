@@ -317,7 +317,9 @@ test('no other AI flow reads the text of a tab: the note a flow reads has none o
     // The exported page shows the tabs as the map does; no AI flow imports it (checked below).
     'experiences/visual-map/plain-texts.ts',
     // These two only take the texts of tabs out of what they read.
-    'core/legacy-ai-card.ts', 'ai/reference-materials.ts']);
+    'core/legacy-ai-card.ts', 'ai/reference-materials.ts',
+    // Writes a note without its text for a copied map or 「刪除筆記」; the summary of a tab stays in it. No AI flow has it (checked below).
+    'core/bare-note.ts']);
   const walk = dir => fs.readdirSync(path.join(root, dir), { withFileTypes: true }).flatMap(entry => {
     const rel = `${dir}/${entry.name}`;
     if (entry.isDirectory()) return entry.name === 'node_modules' || entry.name === 'tests' || entry.name === '.claude' ? [] : walk(rel);
@@ -327,6 +329,8 @@ test('no other AI flow reads the text of a tab: the note a flow reads has none o
   assert.deepEqual(readers.filter(file => !allowed.has(file)), []);
   const importers = ['core', 'experiences', 'ai', 'ui'].flatMap(walk).filter(file => /\/plain-texts"/.test(fs.readFileSync(path.join(root, file), 'utf8')));
   assert.deepEqual(importers.sort(), IMPORTERS);
+  const bare = ['core', 'experiences', 'ai', 'ui'].flatMap(walk).filter(file => /\/bare-note"|\.bareNote\(/.test(fs.readFileSync(path.join(root, file), 'utf8')));
+  assert.deepEqual(bare.sort(), ['experiences/visual-map/map-copy/copy-map.ts', 'experiences/visual-map/note-removal.ts']);
 });
 
 const card = (id, summary, preview = '', content = '') => ({ id, title: id, summary, preview, content });

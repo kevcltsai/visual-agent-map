@@ -223,6 +223,7 @@ export const files = [
   "tests/steps-onboarding-recording.cjs",
   "tests/steps-outline-sources.cjs",
   "tests/steps-paint-focus.cjs",
+  "tests/steps-plain-language-run.cjs",
   "tests/steps-plain-tabs.cjs",
   "tests/steps-plan-then-search.cjs",
   "tests/steps-planned-premise.cjs",

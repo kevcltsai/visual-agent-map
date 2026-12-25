@@ -623,6 +623,15 @@ test('answer: a quick research says its sources were not checked, and one press 
   await settle(starts[2], [done(1, { proof: { ...PROOF, unverified: 0 } })]);
   assert.deepEqual(plain(message.batch.answers[0]), { id: 'n1', title: 'Topic 1', text: 'About 700 by taxi.', outcome: { kind: 'backed' } });
 });
+test('answer: a quick research the user had proofread is told as a full one: checked, or that no source could be opened', async () => {
+  const run = async proof => {
+    const { message, start } = await answered({ notes: { n1: { summary: 'About 700 by taxi.', detail: 'A taxi costs 700.' } } });
+    message.batch.request = { ...message.batch.request, researchDepth: 'fast' };
+    await settle(start, [done(1, { proof: { ...PROOF, unverified: 0, ...proof } })]);
+    return message.batch.answers[0].unproved;
+  };
+  assert.deepEqual([await run({}), await run({ noSources: true })], [undefined, 'unchecked']);
+});
 test('answer: with web research off the chat says nothing was looked up, and where to turn it on', async () => {
   const { instance, message, start, starts } = await answered({ web: false });
   // Turned on while the cards were researched: nothing was looked up all the same.

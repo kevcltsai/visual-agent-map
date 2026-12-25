@@ -1,6 +1,6 @@
 import { Notice } from "obsidian";
 import { t } from "../../i18n";
-import type { ResearchSettings } from "./ai-mode";
+import type { QuickSettings } from "./ai-mode";
 
 /** For the features that cannot work without the web (book writing, argument research): switched off, they say so and do nothing. */
 export function refusedWithoutWeb(settings: { webResearch?: boolean }): boolean {
@@ -10,37 +10,62 @@ export function refusedWithoutWeb(settings: { webResearch?: boolean }): boolean 
 }
 
 export interface ResearchSwitchItem {
-  key: "web";
+  key: "web" | "images" | "videos" | "proof";
   title: string;
-  icon: string;
+  /** For a quick research only: shown in the group of its own. */
+  quick: boolean;
   checked: boolean;
   disabled: boolean;
   toggle: () => void;
 }
 
 /**
- * The research switch the map chat's ⚙ shows: 上網研究 alone, the same setting as on the settings page. Pictures, videos and
- * charts follow the research depth, and the plan step is the system's, so they have no switch.
+ * The research switches the map chat's ⚙ shows: 上網研究, the same setting as on the settings page, and what a quick research does
+ * besides (Kevin 2026-12-25: each his own choice, off until turned on, remembered). A full research does all three anyway, so its
+ * pictures, videos and proofread have no switch.
  */
 export function researchSwitchItems(
   plugin: {
-    settings: Pick<ResearchSettings, "webResearch">;
+    settings: QuickSettings;
     saveSettings(): Promise<void>;
   },
   changed?: () => void
 ): ResearchSwitchItem[] {
+  const { settings } = plugin;
+  const web = settings.webResearch !== false;
+  const save = (): void => {
+    void plugin.saveSettings();
+    changed?.();
+  };
+  const quick = (
+    key: ResearchSwitchItem["key"],
+    field: "quickFindImages" | "quickFindVideos" | "quickProof",
+    title: string
+  ): ResearchSwitchItem => ({
+    key,
+    title,
+    quick: true,
+    checked: settings[field],
+    disabled: !web,
+    toggle: () => {
+      settings[field] = !settings[field];
+      save();
+    }
+  });
   return [
     {
       key: "web",
       title: t("ui.settings_web_research_name"),
-      icon: "globe",
-      checked: plugin.settings.webResearch !== false,
+      quick: false,
+      checked: web,
       disabled: false,
       toggle: () => {
-        plugin.settings.webResearch = plugin.settings.webResearch === false;
-        void plugin.saveSettings();
-        changed?.();
+        settings.webResearch = settings.webResearch === false;
+        save();
       }
-    }
+    },
+    quick("images", "quickFindImages", t("ui.quick_switch_images")),
+    quick("videos", "quickFindVideos", t("ui.quick_switch_videos")),
+    quick("proof", "quickProof", t("ui.quick_switch_proof"))
   ];
 }

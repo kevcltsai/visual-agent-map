@@ -998,7 +998,21 @@ test('a search query cannot add addresses to its own results: the CLI\'s structu
   assert.equal(structured('q', real), true);
   assert.equal(structured('q'), undefined, 'addresses from the text are marked by nothing: the program does not fetch them');
 });
-test('Claude gets the page deadline only for a call that sets one', async () => {
+test('a search the CLI refused for its limit is no web use', () => {
+  const { ClaudeWebActivity } = load('ai/runtime/claude-code-cli.ts', { 'node:child_process': { spawn: () => { throw new Error('unused'); } } });
+  const events = [], activity = new ClaudeWebActivity(event => events.push(event));
+  const search = (id, content) => {
+    activity.read({ type: 'assistant', message: { content: [{ type: 'tool_use', id, name: 'WebSearch', input: { query: 'q' } }] } });
+    activity.read({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, content }] } });
+  };
+  // As Claude Code 2.1.358 writes it.
+  search('s1', 'Web search results for query: "q"\n\nWeb search was not performed: this turn\'s web search budget is used up (limit: 5 WebSearch calls per turn, shared by every agent in it).');
+  assert.equal(activity.retrievals, 0);
+  search('s2', 'Web search results for query: "q"\n\nA page says: Web search was not performed: today.');
+  assert.equal(activity.retrievals, 1, 'words found on a page are a result');
+  assert.deepEqual(events.map(event => [event.method, event.params.item.id]), [['item/started', 's1'], ['item/started', 's2'], ['item/completed', 's2']]);
+});
+test('Claude gets the page deadline and the search limit only for a call that sets one', async () => {
   const { EventEmitter } = require('node:events'); const envs = [];
   const spawn = (_executable, _args, options) => {
     envs.push(options.env); const child = new EventEmitter(); child.stdout = new EventEmitter(); child.stderr = new EventEmitter(); child.kill = () => true;
@@ -1009,7 +1023,8 @@ test('Claude gets the page deadline only for a call that sets one', async () => 
   const runtime = new ClaudeCodeCliRuntime({ executable: 'claude', cwd: '/plugin', env: { PATH: '/bin' }, spawn });
   await runtime.runTask('a', 'sonnet', 'low', undefined, { webSearch: true, pageDeadlineMs: 30_000 });
   await runtime.runTask('b', 'sonnet', 'low', undefined, { webSearch: true });
-  assert.deepEqual(envs.map(env => ({ ...env })), [{ PATH: '/bin', CLAUDE_CODE_WEBFETCH_DEADLINE_MS: '30000' }, { PATH: '/bin' }]);
+  await runtime.runTask('c', 'sonnet', 'low', undefined, { webSearch: true, maxSearches: 5 });
+  assert.deepEqual(envs.map(env => ({ ...env })), [{ PATH: '/bin', CLAUDE_CODE_WEBFETCH_DEADLINE_MS: '30000' }, { PATH: '/bin' }, { PATH: '/bin', CLAUDE_CODE_MAX_WEB_SEARCHES_PER_SESSION: '5' }]);
 });
 
 test('Claude stream-json: a call stopped before its result record still reports what the streamed messages spent; a result record wins', async () => {

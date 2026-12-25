@@ -22,7 +22,7 @@ import { normalizeDetailHeadings, normalizeMathDelimiters } from "../ai/markdown
 import { checkCounts, countIssueText, standardTemplate } from "../ai/detail-templates";
 import { decidedTemplateFromDetail, demoteUnknownHeadings } from "../ai/detail-sections";
 import { foldEmptySections } from "../ai/empty-sections";
-import type { AiResult, ReasoningLevel, TaskContext } from "../ai/types";
+import { proofreadsRun, type AiResult, type ReasoningLevel, type TaskContext } from "../ai/types";
 import { isSearchNotPerformed } from "../ai/search-not-performed";
 import {
   noteLanguageOf,
@@ -64,6 +64,7 @@ import {
   researchLookupDraftStep,
   researchLookupOutlineStep,
   researchLookupStep,
+  searchLimit,
   type ResearchLookup,
   type ResearchLookupRequest
 } from "./steps/research-lookup/step";
@@ -317,6 +318,7 @@ export class AiTaskService {
     web = true
   ): Promise<{ reply: Reply; events: CodexWebSearchEvent[] }> {
     const events: CodexWebSearchEvent[] = [];
+    const limit = searchLimit(request);
     const step = prepareStep(definition, {
       ...request,
       today: request.today ?? this.options.today?.() ?? localDate(new Date())
@@ -361,10 +363,12 @@ export class AiTaskService {
                     optionalWebSearch: true,
                     ...(request.searchOnly ? { webFetch: false } : {}),
                     // One dead page would hold up every card that waits for this look-up.
-                    pageDeadlineMs: LOOKUP_PAGE_DEADLINE_MS
+                    pageDeadlineMs: LOOKUP_PAGE_DEADLINE_MS,
+                    ...(limit ? { maxSearches: limit } : {})
                   }
                 : { textOnly: true }),
-              searchBudget: 0,
+              // Claude is held to `maxSearches`; Codex is told to stop once it made this many.
+              searchBudget: limit ?? 0,
               webSearch: web,
               onAccepted: onRequestAccepted,
               onWebSearchEvent: event => {
@@ -934,9 +938,12 @@ export class AiTaskService {
         // The writer after a look-up has no web tool: the page sentences come from the look-up that opened the pages. Candidates only.
         if (withLookup && context.lookup?.quotes?.length)
           result.sourceQuotes = [...(result.sourceQuotes ?? []), ...context.lookup.quotes].slice(0, 120);
-        // A full research opened pages: the line that says none was, and to run one, goes; the links stay.
-        if (provesWeb && !isLightResearch(context)) result.detail = takeSearchedPages(result.detail, true).detail;
-        const searchedPages = withLookup ? context.lookup?.searchedPages : undefined;
+        // Opened or compared with its pages afterwards: the line that says none was, and to run a full one, goes; the links stay.
+        const quickProofread = isLightResearch(context) && proofreadsRun(context);
+        if (provesWeb && (!isLightResearch(context) || quickProofread))
+          result.detail = takeSearchedPages(result.detail, true).detail;
+        // The proofread compares each sentence with the page linked beside it, so there the links stay with their sentences.
+        const searchedPages = withLookup && !quickProofread ? context.lookup?.searchedPages : undefined;
         if (!searchedPages && numbersWanted(context))
           result.detail = numberSources(result.detail, {
             language: outputLanguage,

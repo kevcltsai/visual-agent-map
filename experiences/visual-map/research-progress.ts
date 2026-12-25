@@ -1,6 +1,6 @@
 // Plugin-level progress store for in-flight research, keyed by note path. No DOM; views subscribe and re-read via get().
 import type { ResearchSource } from "../../ai/research-observer";
-import type { TaskContext } from "../../ai/types";
+import { proofreadsRun, type TaskContext } from "../../ai/types";
 
 export type ResearchStage = "waiting" | "searching" | "reading" | "writing" | "charts" | "proof" | "image";
 /** A step the card counts ("step 2 of 4"): what the reader can tell apart, not each tool call. */
@@ -16,7 +16,7 @@ export interface ResearchSteps {
 }
 /**
  * The steps a card counts while it researches, from what is known at the start: looking up (web on), writing, the
- * proofread (full research) and the picture search (pictures on). Charts run on their own and are not counted. Mirrors
+ * proofread (a full research, or a quick one with it turned on) and the picture search (pictures on). Charts run on their own and are not counted. Mirrors
  * the conditions of TopicRuns.finishResearch (a host with a proofread port, never calling it here); whether a picture is really searched is known only after writing.
  */
 export function planSteps(
@@ -28,7 +28,7 @@ export function planSteps(
   const list: ResearchStep[] = [];
   if (online) list.push("lookup");
   list.push("write");
-  if (!run.pipeline && host.proof && context.mode === "task" && context.researchDepth !== "fast") list.push("proof");
+  if (!run.pipeline && host.proof && context.mode === "task" && proofreadsRun(context)) list.push("proof");
   const web = (context.switches?.web ?? host.settings().webResearch) !== false;
   if (!run.pipeline && context.visualMode === "on" && web) list.push("image");
   return { list };

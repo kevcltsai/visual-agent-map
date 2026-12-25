@@ -2,7 +2,7 @@ import { type DetailTemplate, sourcesHeadingKeys } from "../ai/detail-templates"
 import { fencedLines } from "../ai/markdown-blocks";
 import { nothingNewSentences } from "../ai/section-locale";
 import { isLightResearch } from "../ai/task-policy";
-import type { TaskContext } from "../ai/types";
+import { proofreadsRun, type TaskContext } from "../ai/types";
 import { isNewSourcesHeading, updateLogKeys } from "../ai/section-aliases";
 import { type ContentLanguage, translateNote } from "../i18n";
 import { EMPTY_TITLE } from "./detach-links";
@@ -27,11 +27,11 @@ export interface NumberedSourcesInput {
 }
 
 /**
- * Research and integration write the note's rule; an edit the user asked for changes only what they asked. Quick research has no link
- * beside a sentence (searched-pages.ts), a merge keeps its sources' own form, a picture book places its own, and an adaptive answer has no sections.
+ * Research and integration write the note's rule; an edit the user asked for changes only what they asked. Quick research nobody has
+ * proofread has no link beside a sentence (searched-pages.ts), a merge keeps its sources' own form, a picture book places its own, and an adaptive answer has no sections.
  */
 export const numbersWanted = (context: TaskContext): boolean =>
-  !isLightResearch(context) &&
+  (!isLightResearch(context) || proofreadsRun(context)) &&
   !context.searchOnly &&
   !context.sourceCheck &&
   !context.bookPictures &&

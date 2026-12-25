@@ -7,7 +7,7 @@ const S = require('./support.cjs');
 const M = loadSource(`
 export { picturesOfPage, pagePicturesText, parseChosenPictures } from "./core/page-pictures";
 export { withPagePictures, placeChosenPictures } from "./experiences/visual-map/page-picture-run";
-export { aiModeOptions, briefOptions } from "./experiences/visual-map/ai-mode";
+export { aiModeOptions, quickOptions } from "./experiences/visual-map/ai-mode";
 export { taskPrompt } from "./core/steps/task/render";
 export { taskResponseShape } from "./core/steps/task/schemas";
 export { parseAiResult } from "./core/steps/task/parse";`, {}, { window: { setTimeout, clearTimeout } });
@@ -65,7 +65,7 @@ test('what a page says cannot carry a link, a tag or a line of its own into the 
 const event = (urls, structured = true) => ({ method: 'item/completed', params: { item: { type: 'webSearch', action: { type: 'search', query: 'q', urls, ...(structured ? { structured } : {}) } } } });
 const lookup = (urls = [PAGE], events = [event(urls)]) => ({ text: 'FOUND', webEvents: events, searchedPages: urls.map(url => ({ url, title: 'Page' })) });
 const LONG = `<p>${'Words of the page. '.repeat(20)}</p>`;
-const quick = M.briefOptions(M.aiModeOptions(true, false, 'fast', true, true), true);
+const quick = M.quickOptions({ webResearch: true });
 const context = { switches: quick.switches, researchDepth: 'fast' };
 const fetches = (pages, asked = []) => ({ asked, pageFetch: () => async ({ url }) => { asked.push(url); const page = pages[url]; if (page === undefined) throw new Error('ENOTFOUND'); return typeof page === 'string' ? { status: 200, url, headers: { 'content-type': 'text/html' }, text: LONG + page } : page; } });
 const never = new AbortController().signal;
@@ -83,7 +83,7 @@ test('the pages the search returned are read and their pictures numbered through
 
 test('nothing is read for a new card\'s overview, a full research, with finding pictures off, or for an address the search did not return itself', async () => {
   const overview = M.aiModeOptions(true, false, 'fast', true, true);
-  const off = M.briefOptions(M.aiModeOptions(false, false, 'fast', true, true), false);
+  const off = M.quickOptions({ webResearch: true }, true);
   const cases = [
     [lookup(), { switches: overview.switches, researchDepth: 'fast' }],
     [lookup(), { switches: off.switches, researchDepth: 'fast' }],

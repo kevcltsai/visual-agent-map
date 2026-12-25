@@ -37,6 +37,7 @@ import { pickShareLanguage, shareLanguageKey, shareReadKey } from "./language";
 import { buildCover, placeCardCover, removeCardCover } from "./cover-dom";
 import { readLayout, readRefs, readSummaries, readTexts } from "./text-data";
 import { drawTextBlocks } from "./text-nodes";
+import { refPlace } from "../../visual-map/ref-cards";
 import { takePlaces, type Spot } from "./take-places";
 import { createAnchors } from "./anchors";
 import { drawnBounds } from "./bounds";
@@ -833,8 +834,7 @@ export function startViewer(doc: Document): void {
       const parent = byId.get(ref.parentId);
       if (!parent || !cards.has(ref.parentId) || parent.collapsed) continue;
       const el = refCard(make, ref, ui);
-      el.style.left = `${parent.x + ref.dx}px`;
-      el.style.top = `${parent.y + ref.dy}px`;
+      Object.assign(el.style, refPlace(parent, ref.dx, ref.dy));
       refLayer.append(el);
       refEls.set(ref.id, el);
     }

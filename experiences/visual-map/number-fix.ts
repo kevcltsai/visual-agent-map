@@ -37,8 +37,15 @@ const LEFT_WHY: Partial<Record<string, TranslationKey>> = {
   calc: "ui.number_fix_left_refused",
   source: "ui.number_fix_left_source",
   refused: "ui.number_fix_left_refused",
-  cited: "ui.number_fix_left_refused",
-  own: "ui.number_fix_left_own"
+  own: "ui.number_fix_left_own",
+  old: "ui.number_fix_left_none",
+  edited: "ui.number_fix_left_edited"
+};
+/** Why a card was not read at all. */
+const NOT_READ: Partial<Record<string, TranslationKey>> = {
+  busy: "ui.number_fix_left_busy",
+  "too long": "ui.number_fix_left_long",
+  failed: "ui.number_fix_left_no_answer"
 };
 /** The text is in line, but a part made from it is not: told although the card counts as changed. */
 const PART_LEFT: Partial<Record<string, TranslationKey>> = {
@@ -150,7 +157,9 @@ export class NumberFix {
 
   private paintDone(parent: HTMLElement, done: Done): void {
     const box = this.box(parent);
-    const cards = new Set(done.changed.map(item => item.card)).size;
+    // A card the user still has to look at is not told as done.
+    const left = new Set(done.left.map(item => item.id));
+    const cards = new Set(done.changed.map(item => item.card).filter(id => !left.has(id))).size;
     const parts = [
       ...(cards ? [t("ui.number_fix_done_0", cards)] : []),
       ...(done.kept.length ? [t("ui.number_fix_done_kept_0", done.kept.length)] : []),
@@ -195,6 +204,7 @@ export class NumberFix {
       .treeProof()
       .startTreeProof(undefined, {
         sources: new Map(rows.flatMap(({ id }) => (old.has(id) ? [] : [[id, store.texts(map.id, id)] as const]))),
+        byAi: new Set(rows.flatMap(({ id, by }) => (by === "ai" ? [id] : []))),
         restore,
         ended: ({ result, step, notRestored }) => {
           // Stopped: what is not done yet is told as before.
@@ -219,21 +229,32 @@ export class NumberFix {
     const { map, notes } = this.host.session();
     if (!map) return [];
     const rows = numberChangesOf(this.host.plugin()).rows(map.id, map.nodes, notes);
-    const failed = new Set([...notRestored, ...result.notProofread.map(item => item.card)]);
+    const changed = new Set(result.changed.map(item => item.card));
+    const failed = new Map<string, TranslationKey>(notRestored.map(id => [id, LEFT_FAILED]));
+    // A card that was changed and then could not be read again beside those below it is in line with what it quotes.
+    for (const { card, reason } of result.notProofread)
+      if (!changed.has(card)) failed.set(card, NOT_READ[reason] ?? LEFT_FAILED);
     const reasons = new Map<string, TranslationKey>();
     const parts = new Map<string, TranslationKey>();
+    const refused = new Set<string>();
     for (const { card, reason } of result.notChanged) {
       const part = PART_LEFT[reason];
       if (part) parts.set(card, part);
-      else reasons.set(card, LEFT_WHY[reason] ?? LEFT_FAILED);
+      // Only a wrong answer about a card whose own number is right: nothing to do there.
+      else if (reason === "cited") refused.add(card);
+      // Of several the first: the others mostly follow from it.
+      else if (!reasons.has(card)) reasons.set(card, LEFT_WHY[reason] ?? LEFT_FAILED);
     }
     for (const id of result.outdated) reasons.set(id, "ui.number_fix_left_locked");
     const still = rows.flatMap(row => (notRestored.includes(row.id) ? [] : row.quotedIn));
-    return [...new Set([...still, ...failed, ...parts.keys()])].map(id => ({
+    return [...new Set([...still, ...failed.keys(), ...reasons.keys(), ...parts.keys()])].map(id => ({
       id,
-      why: failed.has(id)
-        ? LEFT_FAILED
-        : (reasons.get(id) ?? (still.includes(id) ? "ui.number_fix_left_none" : parts.get(id)!))
+      why:
+        failed.get(id) ??
+        reasons.get(id) ??
+        (refused.has(id) && still.includes(id)
+          ? "ui.number_fix_left_refused"
+          : (parts.get(id) ?? "ui.number_fix_left_none"))
     }));
   }
 }

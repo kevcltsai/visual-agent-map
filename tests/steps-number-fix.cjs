@@ -214,6 +214,50 @@ test('a card whose text is in line but whose Preview still shows the old number 
   h.reply = follows(h);
   await h.press('vam-number-fix-new');
   assert.match(await h.detail(h.beans), /288,000/);
-  assert.match(words(h.bar()), /✓ Cards changed: 2 to change by hand: 1/);
+  assert.match(words(h.bar()), /✓ Cards changed: 1 to change by hand: 1/);
   assert.equal(JSON.stringify(h.view.researchBar.numberFix.done.left), JSON.stringify([{ id: h.beans.id, why: 'ui.number_fix_left_preview' }]));
+});
+
+test('a card is told as done or as left, never both; each one left has its reason, and it keeps its whole old text', async () => {
+  const h = await cafe();
+  await h.repo.updateNote(h.even.path, { detail: `An income of 312,000 ${h.link} is 70 cups.\nWith 312,000 ${h.link} the rent is paid.` });
+  await h.sync();
+  const was = await h.detail(h.even);
+  await h.change(h.income, NEW);
+  const good = follows(h);
+  // The first sentence is right, the second has a number nobody has.
+  h.reply = request => request.cards[0].id === h.even.id
+    ? { edits: [edit(h.even, `An income of 312,000 ${h.link} is 70 cups.`, `An income of 288,000 ${h.link} is 70 cups.`), edit(h.even, `With 312,000 ${h.link} the rent`, `With 299,000 ${h.link} the rent`)], missing: [], lookup: [] }
+    : good(request);
+  await h.press('vam-number-fix-new');
+  assert.equal(await h.detail(h.even), was);
+  assert.match(words(h.bar()), /✓ Cards changed: 1 to change by hand: 1/);
+  assert.equal(JSON.stringify(h.view.researchBar.numberFix.done.left), JSON.stringify([{ id: h.even.id, why: 'ui.number_fix_left_refused' }]));
+});
+
+test('no answer for one card: it says so, and the other one is still done', async () => {
+  const h = await cafe();
+  await h.change(h.income, NEW);
+  const good = follows(h);
+  h.reply = request => { if (request.cards[0].id === h.even.id) throw new Error('no AI'); return good(request); };
+  await h.press('vam-number-fix-new');
+  assert.match(words(h.bar()), /✓ Cards changed: 1 to change by hand: 1/);
+  assert.equal(JSON.stringify(h.view.researchBar.numberFix.done.left), JSON.stringify([{ id: h.even.id, why: 'ui.number_fix_left_no_answer' }]));
+});
+
+test('a card the run wrote and then put back is as it was, also in its undo', async () => {
+  const h = await cafe();
+  const was = await h.detail(h.beans);
+  await h.change(h.income, NEW);
+  const good = follows(h);
+  h.reply = request => request.cards.some(card => card.id === h.costs.id) && request.cards.some(card => card.id === h.beans.id)
+    ? { edits: [edit(h.beans, 'beans are 24,000.', 'beans are 25,000.', ['288,000÷12=25,000'])], missing: [], lookup: [] }
+    : good(request);
+  await h.press('vam-number-fix-new');
+  assert.equal(await h.detail(h.beans), was);
+  assert.match(await h.detail(h.even), /288,000/);
+  assert.match(words(h.bar()), /✓ Cards changed: 1 to change by hand: 1/);
+  await h.view.history.past.at(-1).undo();
+  assert.equal(await h.detail(h.beans), was);
+  assert.match(await h.detail(h.even), /312,000/);
 });

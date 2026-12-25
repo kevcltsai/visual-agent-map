@@ -51,7 +51,8 @@ export interface JudgeRead extends NoteText {
 }
 
 /** "own": the number of the summary is the user's and stays; "cited": the change would differ from the card that number comes from. */
-export type JudgeRefusal = TreeRefusal | "readonly" | "cited" | "own";
+/** "old": the reply left an old number in a card that is changed as a whole or not at all. */
+export type JudgeRefusal = TreeRefusal | "readonly" | "cited" | "own" | "old";
 
 export interface AppliedEdit {
   before: string;
@@ -106,6 +107,11 @@ export interface FamilyState {
   written(id: string): boolean;
   /** Also give the call the cards the family cites. */
   quote: boolean;
+  /**
+   * A card takes every edit or none, so it never shows new numbers beside old ones; an edit that only adds sentences is left out.
+   * Says whether a card with this text still shows an old number.
+   */
+  whole?: (id: string, next: NoteText) => boolean;
 }
 
 /** A card as links are followed to it. */
@@ -147,8 +153,19 @@ export function cardCiter(mapCards: readonly CitableCard[]): {
   return { citedIn, notesOf };
 }
 
-/** One per run. `changedBefore`: the cards the user changed before it. */
-export function proofJudge(mapCards: readonly JudgeMapCard[], changedBefore: ReadonlySet<string>) {
+/** The edit asks for nothing (more): it changes nothing, or an applied one took its passage out and brought its text in. */
+const settled = ({ old, new: next }: TreeEdit, applied: readonly AppliedEdit[]): boolean =>
+  old === next || applied.some(({ before, after }) => before.includes(old) && after.includes(next));
+/** It keeps whole sentences as they are and adds others. */
+const onlyAdds = ({ old, new: next }: TreeEdit): boolean =>
+  next.length > old.length && next.startsWith(old) && /[。！？!?.][\s）)」”"]*$/.test(old);
+
+/** One per run. `changedBefore`: the cards changed before it; `byAi`: those of them an AI run changed, so their numbers are not the user's. */
+export function proofJudge(
+  mapCards: readonly JudgeMapCard[],
+  changedBefore: ReadonlySet<string>,
+  byAi: ReadonlySet<string> = new Set()
+) {
   const byId = new Map(mapCards.map(card => [card.id, card]));
   /** The text of each card before the run wrote it, as last read. */
   const before = new Map(mapCards.map(card => [card.id, { summary: card.summary, detail: card.detail }]));
@@ -165,6 +182,7 @@ export function proofJudge(mapCards: readonly JudgeMapCard[], changedBefore: Rea
     for (const [id, read] of reads) {
       if (state.written(id) || userSummaries.has(id) || read.summaryBy === "ai") continue;
       if (read.summaryBy === "user") userSummaries.set(id, { all: true, calc: !changedBefore.has(id) });
+      else if (byAi.has(id)) continue;
       else if (changedBefore.has(id) && read.detailBy === "ai") userSummaries.set(id, { all: true, calc: false });
       else if (changedBefore.has(id) && ownNumbers(read).length) userSummaries.set(id, { all: false, calc: true });
       before.set(id, { summary: read.summary, detail: read.detail });
@@ -232,7 +250,7 @@ export function proofJudge(mapCards: readonly JudgeMapCard[], changedBefore: Rea
         const open = new Set(list.slice(list.indexOf(id) + 1).filter(writable));
         // The summary last: it may follow a number only when the Detail did.
         const inSummary = (edit: { old: string }): boolean => read.summary.includes(edit.old);
-        const all = reply.filter(edit => edit.id === id);
+        const all = reply.filter(edit => edit.id === id && !(state.whole && onlyAdds(edit)));
         const edits = [...all.filter(edit => !inSummary(edit)), ...all.filter(inSummary)];
         if (read.locked) return { ...verdict, outdated: true, refused: edits.map(() => "locked") };
         if ((cards.find(item => item.id === id) as { readonly: boolean }).readonly)
@@ -265,45 +283,61 @@ export function proofJudge(mapCards: readonly JudgeMapCard[], changedBefore: Rea
         const linkedFamily = others
           .filter(note => !quoted.includes(note as TreeProofCard))
           .map(note => ({ summary: linked(note.summary, note), detail: linked(note.detail, note) }));
+        const calcs = edits.map(item => item.calc);
         const leaves = (edit: TreeEdit): boolean =>
           // The card the number is cited from, in the same sentence; or the new number is an old quote of a card.
           leavesCited(edit, citedCards(quotesOnly(linked(sentenceOf(read, edit.old), read, "見 ")), true), trusted) ||
-          takesOldQuote(edit, linkedFamily, sentence => citedCards(sentence, false));
+          takesOldQuote(edit, linkedFamily, sentence => citedCards(sentence, false), calcs);
         const astray = restsOn(edits, edits.filter(leaves));
         let note: NoteText = { summary: read.summary, detail: read.detail };
         const applied: Array<AppliedEdit & { answer: boolean }> = [];
-        for (const edit of edits) {
+        const attempt = (edit: TreeEdit): JudgeRefusal | undefined => {
           const reason = astray.includes(edit)
             ? "cited"
             : userSummaries.has(id) &&
                 dropsOwnNumber(before.get(id) as NoteText, note, edit, userSummaries.get(id) as UserSummary)
               ? "own"
               : undefined;
-          if (reason) {
-            verdict.refused.push(reason);
-            verdict.unaligned = true;
-            continue;
-          }
+          if (reason) return reason;
           const done = applyTreeEdit({ ...note, locked: false, readonly: false, cardNotes: notesOf(read) }, edit, {
             others,
             found: facts,
-            calcs: edits.map(item => item.calc),
+            calcs,
+            title: (byId.get(id) as JudgeMapCard).title,
             // The Detail may take the user's number from the summary.
             ...(userSummaries.has(id)
               ? { figures: [{ card: "", name: "", value: (before.get(id) as NoteText).summary, note: "" }] }
               : {})
           });
-          if (done.note) {
-            note = done.note;
-            applied.push({ before: edit.old, after: edit.new, why: edit.why, answer: edit.answerChanged });
-          } else {
-            verdict.refused.push(done.reason);
-            // The guard refused: the family's head is known to be out of step, so it must not claim to be aligned.
-            if (done.reason === "calc" || done.reason === "source" || done.reason === "refused")
-              verdict.unaligned = true;
-          }
+          if (!done.note) return done.reason;
+          note = done.note;
+          applied.push({ before: edit.old, after: edit.new, why: edit.why, answer: edit.answerChanged });
+          return undefined;
+        };
+        // A calculation may start from what another edit of the reply puts in the card, in whatever order they stand.
+        let left = edits;
+        for (let before = -1; left.length && before !== applied.length;) {
+          before = applied.length;
+          verdict.refused = [];
+          left = left.filter(edit => {
+            const reason = state.whole && settled(edit, applied) ? undefined : attempt(edit);
+            if (reason) verdict.refused.push(reason);
+            return !!reason;
+          });
         }
+        // Refused: the family's head is known to be out of step, so it must not claim to be aligned.
+        verdict.unaligned = verdict.refused.some(reason => reason !== "locked");
         if (!applied.length) return verdict;
+        if (state.whole) {
+          if (!verdict.refused.length && state.whole(id, note)) verdict.refused.push("old");
+          // The passed ones are held back too, so this card is not as the answer wants it, whatever the reason.
+          if (verdict.refused.length)
+            return {
+              ...verdict,
+              unaligned: true,
+              refused: verdict.refused.map(why => (why === "cited" ? "refused" : why))
+            };
+        }
         const changes = [...applied];
         // A total that was the sum of its rows follows them; like a chart line it is the program's own change.
         const totals = syncTotals(read, note);

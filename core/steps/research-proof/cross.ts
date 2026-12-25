@@ -3,7 +3,7 @@ import type { AiCalls } from "../../ai-calls";
 import { numbersIn } from "../../argument-map/source-proof";
 import { applyAiEdits } from "../../book-pipeline/ai-fix";
 import { singleLine } from "../../book-pipeline/text";
-import { roundsTo, withoutProvedCalcs } from "../../calc-check";
+import { roundsTo, roundsToHundred, withoutProvedCalcs } from "../../calc-check";
 import { amountsIn, noteAmounts } from "../../evidence-tokens";
 import { prepareStep, renderTemplate, type StepDefinition } from "../../step-runner";
 import {
@@ -234,7 +234,9 @@ export function applyCrossIssue(
     const support = [...amountsIn(evidence).map(Number), ...known.verified];
     if (
       amountsIn(withoutProvedCalcs(written, support)).some(
-        amount => !support.some(value => roundsTo(Number(amount), value))
+        amount =>
+          !support.some(value => roundsTo(Number(amount), value)) &&
+          !known.verified!.some(value => roundsToHundred(Number(amount), value))
       )
     )
       return null;

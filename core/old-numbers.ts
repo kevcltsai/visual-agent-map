@@ -30,8 +30,12 @@ const SENTENCES = /(?<=[。！？!?])|\n/;
 export const goneNumbers = (before: NoteText, now: NoteText): number[] =>
   [...ownAmounts(before)].filter(value => telling(value) && !ownAmounts(now).has(value));
 
-/** `before`: the texts each changed card had when the cards that quote it were written. */
-export function oldQuotes(cards: readonly NumberCard[], before: ReadonlyMap<string, readonly NoteText[]>): OldQuote[] {
+/** `before`: the texts each changed card had when the cards that quote it were written. `only`: the one card to look in. */
+export function oldQuotes(
+  cards: readonly NumberCard[],
+  before: ReadonlyMap<string, readonly NoteText[]>,
+  only?: string
+): OldQuote[] {
   const sources = cards.flatMap(card => {
     const gone = (before.get(card.id) ?? []).flatMap(was => goneNumbers(was, card));
     return gone.length ? [{ card, gone: new Set(gone) }] : [];
@@ -39,7 +43,7 @@ export function oldQuotes(cards: readonly NumberCard[], before: ReadonlyMap<stri
   if (!sources.length) return [];
   const { citedIn, notesOf } = cardCiter(cards);
   return cards.flatMap(card => {
-    if (!card.researched) return [];
+    if (!card.researched || (only !== undefined && card.id !== only)) return [];
     const text = `${card.summary}\n${card.detail}`;
     // Reading the sentences of every card takes long on a big map; a card that never names a source needs none of it.
     const named = sources.filter(

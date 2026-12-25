@@ -64,6 +64,21 @@ test('a changed summary keeps the table of the automatic preview and corrects th
   assert.match(changes[0].before.previewSection, /36萬 a month/);
 });
 
+test('a preview takes all the new numbers or none: rows that follow beside a total that does not leave it as it was', async () => {
+  const table = total => `| Cost | Amount |\n|---|---:|\n| Staff | 36萬 a month |\n| All | ${total} |`;
+  const edits = [{ old: '36萬 a month', new: '48萬 a month' }, { old: 'All of it is 40萬', new: 'All of it is 52萬' }];
+  const write = async (total, wholePreview) => {
+    const s = await setup();
+    await s.repo.updateNote(s.node.path, { summary: 'The cost.', detail: `${DETAIL}\n\nAll of it is 40萬.`, autoPreview: `It is mostly staff.\n\n${table(total)}` });
+    const read = await s.read();
+    await s.runs.proof.writeTreeCard({ path: s.node.path, read, next: { summary: read.summary, detail: edits.reduce((text, item) => text.replace(item.old, item.new), read.detail) }, edits, wholePreview, map: undefined, origin: 'v', signal: s.ctl.signal, onWritten() {} });
+    return (await s.repo.readNote(s.node.path)).previewSection;
+  };
+  assert.match(await write('about 40萬 in all', true), /36萬 a month[\s\S]*40萬/);
+  assert.match(await write('about 40萬 in all', false), /48萬 a month[\s\S]*40萬/, 'the proofread of the whole tree does as before');
+  assert.match(await write('see the note', true), /48萬 a month/);
+});
+
 test('the summary keeps a hash of what the AI wrote: a program step follows it, a change of the user breaks it and stays the user\'s', async () => {
   const s = await setup();
   const hash = load('core/detail-ai-hash.ts');

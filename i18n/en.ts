@@ -5047,6 +5047,10 @@ export const en = {
     "The text is changed, but the note's Preview still shows the old number. Open the card to change it",
   "ui.number_fix_left_chart":
     "The text is changed, but a chart may still show the old number. Open the card to check it",
+  "ui.number_fix_left_no_answer": "AI gave no answer for this card. Open the card to change it",
+  "ui.number_fix_left_long": "The card is too long for AI to read. Open the card to change it",
+  "ui.number_fix_left_busy": "AI was working on this card, so it was left. Open the card to change it",
+  "ui.number_fix_left_edited": "You changed the card meanwhile, so AI left it. Open the card to change it",
   "ui.number_fix_chart": "Follows the changed numbers",
   "ui.refit_action": "AI: rewrite this branch to fit the card above",
   "ui.refit_action_moved": "AI: rewrite this branch for its new place",

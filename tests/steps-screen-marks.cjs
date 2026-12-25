@@ -99,7 +99,7 @@ const aiWrote = () => ({ detail: 'It is 284,000.', detailAiHash: detailAiHash('I
 scene('numbers-behind', {
   ai: behind(aiWrote), you: { ...behind(() => ({ detail: 'It is 284,000.', detailAiHash: detailAiHash('x') })), counts: [16] },
   both: { ...behind(note => (note.id === 'c1' ? aiWrote() : { detail: 'It is 284,000.', detailAiHash: detailAiHash('x') })), counts: [16] },
-  done: { ...behind(aiWrote), open: (view, _plugin, n, again) => { behind(aiWrote).open(view); if (!again) view.researchBar.numberFix.done = { mapId: 'm', changed: ids(n).map(card => ({ card, edits: [] })), kept: ids(n), left: ids(n).map(id => ({ id, why: 'ui.number_fix_left_none' })), sources: new Set(ids(n)), step: null }; } }
+  done: { ...behind(aiWrote), open: (view, _plugin, n, again) => { behind(aiWrote).open(view); if (!again) view.researchBar.numberFix.done = { mapId: 'm', changed: [...ids(n), 'finished'].map(card => ({ card, edits: [] })), kept: ids(n), left: ids(n).map(id => ({ id, why: 'ui.number_fix_left_none' })), sources: new Set(ids(n)), step: null }; } }
 });
 /** `n` cards that say they are affected, with this reason; `manual`: why the proofread keeps them as they are. */
 const affected = (why, manual, notes = () => {}) => ({

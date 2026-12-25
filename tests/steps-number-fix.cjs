@@ -174,6 +174,28 @@ test('it is still told after Obsidian was closed, and Stop leaves the rest to do
   assert.match(toolbar, /Research all/);
 });
 
+test('Stop halfway: a card that was written and may still show an old number is told beside the rest, and after the rest is done', async () => {
+  const h = await cafe();
+  await h.change(h.beans, `With an income of 312,000 ${h.link}, beans are 26,000.\n312,000 is a good month.`);
+  await h.change(h.income, NEW);
+  const beans = [edit(h.beans, `With an income of 312,000 ${h.link}`, `With an income of 288,000 ${h.link}`)];
+  let stopped = false;
+  h.reply = async request => {
+    const head = request.cards[0].id;
+    if (head === h.beans.id && /312,000 \(see/.test(await h.detail(h.beans))) return { edits: beans, missing: [], lookup: [] };
+    if (head !== h.even.id) return { edits: [], missing: [], lookup: [] };
+    if (stopped) return follows(h)(request);
+    for (let i = 0; i < 200 && !/288,000/.test(await h.detail(h.beans)); i++) await new Promise(resolve => setTimeout(resolve, 2));
+    stopped = true;
+    all(h.bar(), 'vam-number-fix-stop')[0].click();
+    return { edits: [], missing: [], lookup: [] };
+  };
+  await h.press('vam-number-fix-new');
+  assert.match(words(h.bar()), /cards that still have the old: 1.*to double-check: 1/);
+  await h.press('vam-number-fix-new');
+  assert.match(words(h.bar()), /✓ Cards changed: 1 to double-check: 1/);
+});
+
 test('the window tells a sentence that was changed twice once, with the names of the cards instead of links', () => {
   const { NumberDoneModal } = load('experiences/visual-map/number-fix-modals.ts', { obsidian: { ...obsidian, Modal: dom.makeModal() } });
   const edits = [{ before: 'A (see [[Income]]) is 1.', after: 'A (see [[Income]]) is 2.', why: 'first' }, { before: 'A (see [[Income]]) is 2.', after: 'A (see [[Income]]) is 3.', why: 'second' }];
@@ -282,5 +304,7 @@ test('each reason a card was left has its own words, and a card that was only re
   const more = { changed: [{ card: h.rent.id, edits: [] }], notChanged: [{ card: h.rent.id, reason: 'calc' }], notProofread: [], outdated: [], unsure: [] };
   const whyDone = result => fix.leftOf(result, []).find(item => item.id === h.rent.id)?.why;
   assert.equal(whyDone(more), 'ui.number_fix_left_more', 'the card is right already');
+  const both = fix.leftOf({ ...more, notChanged: ['chart', 'preview'].map(reason => ({ card: h.rent.id, reason })) }, []).find(item => item.id === h.rent.id);
+  assert.deepEqual([both.why, [...both.also]], ['ui.number_fix_left_preview', ['ui.number_fix_left_chart']], 'both are told');
   assert.equal(whyDone({ ...more, notChanged: [], notProofread: [{ card: h.rent.id, reason: 'failed' }] }), 'ui.number_fix_left_unread');
 });

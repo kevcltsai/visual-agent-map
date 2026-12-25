@@ -161,13 +161,15 @@ export function leavesCited(
 /**
  * The edit takes out a number that card X has now as its own, and what it puts in (or works it out from) stands in the family only in
  * sentences that link to X, while X no longer has it: an old quote of X, wherever the edited card names X. What a calculation of the reply
- * (`calcs`, of the whole card) gives is no quote: the numbers it starts from are looked at instead.
+ * (`calcs`, of the whole card) gives is no quote: the numbers it starts from are looked at instead. A number it only starts from and that
+ * the edited card (`mine`) had already in a sentence that does not link to X is the card's own.
  */
 export function takesOldQuote(
   edit: Change & { calc: readonly string[] },
   family: readonly NoteText[],
   cardsIn: (sentence: string) => readonly CitedCard[],
-  calcs: ReadonlyArray<readonly string[]> = [edit.calc]
+  calcs: ReadonlyArray<readonly string[]> = [edit.calc],
+  mine: NoteText = { summary: "", detail: "" }
 ): boolean {
   const gone = without(amounts(edit.old), amounts(edit.new)).filter(telling);
   const came = without(amounts(edit.new), amounts(edit.old));
@@ -178,9 +180,11 @@ export function takesOldQuote(
   return from.some(value => {
     const where = parts.filter(part => holds(part.has, value) || part.has.includes(value));
     if (!where.length || !where.every(part => part.text.includes("[["))) return false;
+    const has = came.includes(value) ? [] : amountSentences(mine).filter(part => part.has.includes(value));
     return [...new Set(where.flatMap(part => cardsIn(part.text)))].some(card => {
       const all = [...shownAmounts(card), ...card.next.flatMap(amounts)];
       const own = ownAmounts(card);
+      if (has.some(part => !cardsIn(part.text).includes(card))) return false;
       return (
         !holds(all, value) && gone.some(old => holds(own, old)) && came.some(next => telling(next) && !holds(all, next))
       );

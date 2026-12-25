@@ -310,8 +310,13 @@ test('a chart that shows none of the changed numbers is not called old; one that
 test('a preview in its own words follows the numbers where it is certain', () => {
   const { previewNumberEdits } = load('core/old-numbers.ts');
   const edits = [{ old: '| 合計 | **約 1,320–2,380 元** |', new: '| 合計 | **約 1,320–2,820 元** |' }, { old: '租金 4.8萬。', new: '租金漲到 5.2萬。' }];
-  assert.deepEqual(plain(previewNumberEdits('每月共 1,320–2,380 元。\n租金 4.8萬。', edits)), [{ old: '每月共 1,320–2,380 元。', new: '每月共 1,320–2,820 元。' }]);
-  assert.deepEqual(plain(previewNumberEdits('共 2,380 元。', [{ old: 'A 2,380 元', new: 'A 2,820 元' }, { old: 'B 2,380 元', new: 'B 2,900 元' }])), [], 'two new numbers for one old: not certain');
+  const now = detail => ({ summary: '', detail });
+  assert.deepEqual(plain(previewNumberEdits('每月共 1,320–2,380 元。', edits, now('約 1,320–2,820 元'))), [{ old: '每月共 1,320–2,380 元。', new: '每月共 1,320–2,820 元。' }]);
+  assert.deepEqual(plain(previewNumberEdits('每月共 1,320–2,380 元。\n租金 4.8萬。', edits, now('約 1,320–2,820 元'))), [], 'one line that is not certain: all of it stays');
+  const share = [{ old: '月營收 354,000 元，租金佔 20%。', new: '月營收 283,200 元，租金佔 25%。' }];
+  const both = '月營收約 354,000 元\n| 租金占比 | 20% |\n| 外送抽成 | 20% |';
+  assert.deepEqual(plain(previewNumberEdits(both, share, now('月營收 283,200 元，租金佔 25%。\n外送平台抽成 20%。'))), [], 'the same number of another thing still stands in the text');
+  assert.deepEqual(plain(previewNumberEdits('共 2,380 元。', [{ old: 'A 2,380 元', new: 'A 2,820 元' }, { old: 'B 2,380 元', new: 'B 2,900 元' }], now(''))), [], 'two new numbers for one old: not certain');
 });
 
 
@@ -404,4 +409,36 @@ test('an old number that also stands in a new sentence is still looked for in th
   const out = await fix(rows, { Income: '營收 354,000 元。' }, head => head !== 'Even' ? []
     : [edit('Even', '營收 354,000 元', '營收 312,000 元'), edit('Even', '354,000 元夠付租金。', '有 354,000 元才夠付租金。')]);
   assert.deepEqual([out.result.notChanged, out.result.unsure], [[{ card: 'Even', reason: 'unsure' }], [{ card: 'Even', sentences: ['每月 354,000 元。'] }]]);
+});
+
+// What the fourth look of the checker found.
+test('a chart that is left behind is still told after another edit of the card, written or refused', async () => {
+  const chart = '\n\n```mermaid\nxychart-beta\nbar [4.8, 12.6]\n```';
+  const rows = [['T', null, '開店。'], ['Rent', 'T', '租金 5.2萬。'], ['Cost', 'T', `租金 48,000 元（見 [[Rent]]）。\n押金兩個月。${chart}`, { alignedTo: ['Tax:old'] }], ['Tax', 'Cost', '稅 0.1萬，租金 48,000 元（見 [[Rent]]）。']];
+  for (const next of [edit('Cost', '押金兩個月。', '押金要兩個月。'), edit('Cost', '押金兩個月。', '押金 99,999 元。', ['1+1=99,999'])]) {
+    let costs = 0;
+    const out = await fix(rows, { Rent: '租金 48,000 元。' }, head => head === 'Tax' ? [edit('Tax', '48,000 元', '52,000 元')]
+      : head === 'Cost' ? (costs++ ? [next] : [edit('Cost', '48,000 元', '52,000 元')]) : []);
+    assert.equal(costs, 2);
+    assert.match(out.text('Cost'), /52,000[^]*bar \[4\.8/);
+    assert.ok(out.result.notChanged.some(item => item.card === 'Cost' && item.reason === 'chart'), JSON.stringify(out.result.notChanged));
+  }
+});
+
+test('a figure is counted up only where so many are needed: not percentage points, nor because the title asks for money', () => {
+  assert.notEqual(apply('毛利至少要提高 2 個百分點。', '2 個百分點', '3 個百分點', ['28-25.6=3'], { others: ['毛利 28%，現況 25.6%。'] }), 'written');
+  assert.notEqual(apply('一天來客 20 人。', '20 人', '26 人', ['760÷30=26'], { others: ['一個月 760 人，30 天。'], title: '開咖啡廳需要多少錢' }), 'written');
+});
+
+// What the third replay found. Reopening cost of a hotel: its own assumption, and a number of the same height elsewhere.
+test('a calculation may start from what the card itself assumes, though another card has the number as an old quote', async () => {
+  const hotel = mine => [['T', null, '開旅館。'], ['Rate', 'T', '月營收 52 萬元。\n貸款照工程 820 萬元算（見 [[Build]]）。'], ['Build', 'T', '工程 640 萬元，家具 151 件。'],
+    ['Back', 'T', `月營收 48 萬元（見 [[Rate]]）。\n${mine}\n要 151 個月才賺得回來。`]];
+  const answer = [edit('Back', '月營收 48 萬元', '月營收 52 萬元'), edit('Back', '要 151 個月', '要 164 個月', ['820萬÷5萬=164'])];
+  const run = mine => fix(hotel(mine), { Rate: '月營收 48 萬元。' }, (head, nth) => (head === 'Back' && nth === 1 ? answer : []));
+  const right = await run('假設要花 820 萬元，每月賺 5 萬元。');
+  assert.match(right.text('Back'), /52 萬元[^]*要 164 個月/);
+  assert.deepEqual(right.result.notChanged, []);
+  const old = await run('工程 820 萬元（見 [[Build]]），每月賺 5 萬元。');
+  assert.match(old.text('Back'), /要 151 個月/, 'an old quote of that card is still no base');
 });

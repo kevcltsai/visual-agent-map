@@ -224,33 +224,41 @@ export function maybeOld(
 const unmarked = (text: string): string => text.replace(/\*\*|==/g, "");
 /**
  * What a preview in its own words needs to follow the changed numbers: each of its lines that has one, and the line with the new one.
- * Only a number that one edit replaced at its place, the words around it staying the same, and that always became the same new one.
+ * Only a number that one edit replaced at its place, the words around it staying the same, that always became the same new one, and that
+ * the text has nowhere any more. With one it can not be sure of there is nothing: a preview follows as a whole or stays as it was.
  */
 export function previewNumberEdits(
   preview: string,
-  edits: ReadonlyArray<{ old: string; new: string }>
+  edits: ReadonlyArray<{ old: string; new: string }>,
+  now: NoteText
 ): Array<{ old: string; new: string }> {
   const tokens = (text: string): Written[] => written({ summary: "", detail: unmarked(text) });
   const key = (item: Written): string => `${item.amounts.join()} ${counts(item)}`;
+  const stands = new Set(tokens(`${now.summary}\n${now.detail}`).map(key));
   const pairs = new Map<string, string | null>();
+  let certain = true;
   for (const edit of edits) {
     const [was, is] = [edit.old, edit.new].map(tokens);
     const [words, wordsNow] = [edit.old, edit.new].map(text => unmarked(text).replace(WRITTEN, "#").replace(/\s/g, ""));
     const fits = words === wordsNow && was.length === is.length;
     was.forEach((item, at) => {
-      const next = fits ? is[at].text : null;
+      // In a sentence written anew, a number it still has did not change.
+      if (!fits && is.some(other => key(other) === key(item))) return;
+      const next = !fits || (is[at].text !== item.text && stands.has(key(item))) ? null : is[at].text;
       const known = pairs.get(key(item));
       pairs.set(key(item), known !== undefined && known !== next ? null : next);
     });
   }
-  return preview.split("\n").flatMap(line => {
+  const lines = preview.split("\n").flatMap(line => {
     const next = line.replace(WRITTEN, match => {
       const [item] = tokens(match);
       const to = item && (counts(item) || item.amounts.some(telling)) ? pairs.get(key(item)) : undefined;
+      if (to === null) certain = false;
       return to ? match.replace(match.trim(), () => to) : match;
     });
     return next === line ? [] : [{ old: line, new: next }];
   });
+  return certain ? lines : [];
 }
 
 const alike = (a: Written, b: Written): number => {

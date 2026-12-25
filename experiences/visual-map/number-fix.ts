@@ -1,7 +1,7 @@
 import { setIcon } from "obsidian";
 import { t, type TranslationKey } from "../../i18n";
 import type VisualAgentMapPlugin from "../../main";
-import type { MapNode } from "../../map-model";
+import type { MapDocument, MapNode } from "../../map-model";
 import type { HistoryTravel } from "./history-travel";
 import { NumberDoneModal, NumberRowsModal, type NumberFixDone } from "./number-fix-modals";
 import { numberChangesOf, type NumberRow } from "./number-changes";
@@ -30,6 +30,8 @@ interface Done extends NumberFixDone {
   /** The changed cards it was about, and those it changed: another one means there is something new to tell. */
   sources: Set<string>;
   step: Action | null;
+  /** Stopped halfway: the cards still behind are told as before, with the ones to look at beside them. */
+  stopped: boolean;
 }
 
 const LEFT_WHY: Partial<Record<string, TranslationKey>> = {
@@ -92,8 +94,9 @@ export class NumberFix {
       (done.mapId !== map.id || (done.step && !history.holds(done.step)) || rows.some(row => !done.sources.has(row.id)))
     )
       this.done = null;
-    if (this.done) this.paintDone(parent, this.done);
-    else if (rows.length && this.host.researchBar().proofOffered()) this.paintRows(parent, rows);
+    const offered = rows.length > 0 && this.host.researchBar().proofOffered();
+    if (this.done && !(this.done.stopped && offered)) this.paintDone(parent, this.done);
+    else if (offered) this.paintRows(parent, rows, this.done?.left ?? []);
     else return false;
     return true;
   }
@@ -127,7 +130,7 @@ export class NumberFix {
     this.host.render();
   }
 
-  private paintRows(parent: HTMLElement, rows: readonly NumberRow[]): void {
+  private paintRows(parent: HTMLElement, rows: readonly NumberRow[], left: Done["left"]): void {
     const box = this.box(parent);
     const numbers = rows.reduce((sum, row) => sum + row.changes.length, 0);
     const cards = new Set(rows.flatMap(row => row.quotedIn)).size;
@@ -138,7 +141,9 @@ export class NumberFix {
         : by.has("user")
           ? "ui.number_fix_by_you_0_1"
           : "ui.number_fix_by_ai_0_1";
-    const text = t(key, numbers, cards);
+    const text = [t(key, numbers, cards), ...(left.length ? [t("ui.number_fix_done_look_0", left.length)] : [])].join(
+      t("ui.proof_join")
+    );
     box.createSpan({ cls: "vam-number-fix-text", text, attr: { title: text } });
     this.button(box, "vam-number-fix-new", t("ui.number_fix_new"), t("ui.number_fix_new_hint"), () =>
       this.start(rows, new Set())
@@ -148,11 +153,16 @@ export class NumberFix {
     );
     this.button(box, "vam-number-fix-more", t("ui.number_fix_details"), undefined, () =>
       this.host.uiParts().openMapModal(
-        new NumberRowsModal(this.host.plugin().app, rows, {
-          titleOf: id => this.titleOf(id),
-          show: id => this.host.show(id),
-          start: old => this.start(rows, old)
-        })
+        new NumberRowsModal(
+          this.host.plugin().app,
+          rows,
+          {
+            titleOf: id => this.titleOf(id),
+            show: id => this.host.show(id),
+            start: old => this.start(rows, old)
+          },
+          left
+        )
       )
     );
     this.close(box, t("ui.number_fix_close"));
@@ -204,6 +214,7 @@ export class NumberFix {
         return before ? [[id, before] as const] : [];
       })
     );
+    const earlier = this.done?.stopped ? this.done.left : [];
     this.running = true;
     void this.host
       .treeProof()
@@ -212,15 +223,24 @@ export class NumberFix {
         byAi: new Set(rows.flatMap(({ id, by }) => (by === "ai" ? [id] : []))),
         restore,
         ended: ({ result, step, notRestored }) => {
-          // Stopped: what is not done yet is told as before.
-          if (result.stopped) return;
+          const wrote = new Set(result.changed.map(item => item.card));
+          let left = this.leftOf(result, notRestored);
+          // Stopped: what is not done yet is told as before; a card that was written and needs a look is told too.
+          if (result.stopped) {
+            const behind = new Set(this.rows(map).flatMap(row => row.quotedIn));
+            left = left.filter(item => wrote.has(item.id) && !behind.has(item.id));
+          }
+          const again = new Set(left.map(item => item.id));
+          left = [...left, ...earlier.filter(item => !again.has(item.id))];
+          if (result.stopped && !left.length) return;
           this.done = {
             mapId: map.id,
             changed: result.changed,
             kept: [...restore.keys()].filter(id => !notRestored.includes(id)),
-            left: this.leftOf(result, notRestored),
+            left,
             sources: new Set([...rows.map(row => row.id), ...result.changed.map(item => item.card)]),
-            step
+            step,
+            stopped: result.stopped
           };
         }
       })
@@ -229,15 +249,20 @@ export class NumberFix {
         this.host.render();
       });
   }
+  private rows(map: MapDocument): NumberRow[] {
+    return numberChangesOf(this.host.plugin()).rows(map.id, map.nodes, this.host.session().notes);
+  }
   /** The cards that still show an old number, looked up in the notes, and those the run could not read; each with the reason it gave. */
   private leftOf(result: TreeProofResult, notRestored: readonly string[]): NumberFixDone["left"] {
-    const { map, notes } = this.host.session();
+    const { map } = this.host.session();
     if (!map) return [];
-    const rows = numberChangesOf(this.host.plugin()).rows(map.id, map.nodes, notes);
+    const rows = this.rows(map);
     const changed = new Set(result.changed.map(item => item.card));
     const failed = new Map<string, TranslationKey>(notRestored.map(id => [id, LEFT_FAILED]));
     const reasons = new Map<string, TranslationKey>();
     const parts = new Map<string, TranslationKey>();
+    /** The preview and the charts are told each, also beside another reason. */
+    const behind = new Map<string, TranslationKey[]>();
     for (const { card, reason } of result.notProofread)
       if (changed.has(card)) parts.set(card, LEFT_UNREAD);
       else failed.set(card, NOT_READ[reason] ?? LEFT_FAILED);
@@ -245,7 +270,10 @@ export class NumberFix {
     for (const { card, reason } of result.notChanged) {
       const part = PART_LEFT[reason];
       // The preview is surely old, the others only may be.
-      if (part) parts.set(card, reason === "preview" ? part : (parts.get(card) ?? part));
+      if (part) {
+        parts.set(card, reason === "preview" ? part : (parts.get(card) ?? part));
+        if (reason !== "unsure") behind.set(card, [...new Set([...(behind.get(card) ?? []), part])]);
+      }
       // Only a wrong answer about a card whose own number is right: nothing to do there.
       else if (reason === "cited" || reason === "readonly") refused.add(card);
       // Its text is new and has no old quote; only a further change did not go in.
@@ -256,16 +284,21 @@ export class NumberFix {
     for (const id of result.outdated) reasons.set(id, "ui.number_fix_left_locked");
     const still = rows.flatMap(row => (notRestored.includes(row.id) ? [] : row.quotedIn));
     const sentences = new Map(result.unsure.map(item => [item.card, item.sentences]));
-    return [...new Set([...still, ...failed.keys(), ...reasons.keys(), ...parts.keys()])].map(id => ({
-      id,
-      why:
+    return [...new Set([...still, ...failed.keys(), ...reasons.keys(), ...parts.keys()])].map(id => {
+      const why =
         failed.get(id) ??
         reasons.get(id) ??
         (refused.has(id) && still.includes(id)
           ? "ui.number_fix_left_refused"
-          : (parts.get(id) ?? "ui.number_fix_left_none")),
-      ...(sentences.has(id) ? { sentences: sentences.get(id) } : {})
-    }));
+          : (parts.get(id) ?? "ui.number_fix_left_none"));
+      const also = changed.has(id) ? (behind.get(id) ?? []).filter(item => item !== why) : [];
+      return {
+        id,
+        why,
+        ...(also.length ? { also } : {}),
+        ...(sentences.has(id) ? { sentences: sentences.get(id) } : {})
+      };
+    });
   }
 }
 const LEFT_UNREAD: TranslationKey = "ui.number_fix_left_unread";

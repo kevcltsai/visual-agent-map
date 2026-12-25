@@ -356,7 +356,9 @@ export async function runTreeProofs(
       // Asked again: what came of it the last time no longer counts.
       // An edit of a card it was only to read, or one that takes back a right number, says nothing about the card.
       const about = refused.filter(reason => reason !== "cited" && reason !== "readonly");
-      if (numbers && (about.length || write)) result.notChanged = result.notChanged.filter(item => item.card !== id);
+      // A chart that was left behind still is: no later edit reads it.
+      if (numbers && (about.length || write))
+        result.notChanged = result.notChanged.filter(item => item.card !== id || item.reason === "chart");
       refused.forEach(reason => notChanged(id, reason));
       if (unaligned) outcome = "unaligned";
       if (!write) continue;
@@ -586,7 +588,9 @@ export async function runTreeProofs(
         // What was told of the text that goes: its chart.
         result.notChanged = result.notChanged.filter(item => item.card !== id || item.reason !== "chart");
         if (!back) result.notChanged = result.notChanged.filter(item => item.card !== id);
-        if (!result.notChanged.some(item => item.card === id)) {
+        if (
+          !result.notChanged.some(item => item.card === id && item.reason !== "cited" && item.reason !== "readonly")
+        ) {
           const why = took.has(id) || quoting.get(id)?.some(source => returned.has(source)) ? "back" : "old";
           notChanged(id, back ? why : "half");
         }

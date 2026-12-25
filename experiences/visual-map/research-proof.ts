@@ -227,7 +227,7 @@ export class ResearchProof {
     const isHalf = (): boolean => !!input.wholePreview && !!preview && oldPreview(saved, next, preview.preview);
     if (preview && isHalf()) {
       // Its own words for the same numbers: they follow where it is certain.
-      previewEdits = [...previewEdits, ...previewNumberEdits(preview.preview, previewEdits)];
+      previewEdits = [...previewEdits, ...previewNumberEdits(preview.preview, previewEdits, next)];
       preview = followed(previewEdits);
     }
     const half = isHalf();

@@ -303,7 +303,10 @@ export function proofJudge(
         const leaves = (edit: TreeEdit): boolean =>
           // The card the number is cited from, in the same sentence; or the new number is an old quote of a card.
           leavesCited(edit, citedCards(quotesOnly(linked(sentenceOf(read, edit.old), read, "見 ")), true), trusted) ||
-          takesOldQuote(edit, linkedFamily, sentence => citedCards(sentence, false), calcs);
+          takesOldQuote(edit, linkedFamily, sentence => citedCards(sentence, false), calcs, {
+            summary: linked(read.summary, read),
+            detail: linked(read.detail, read)
+          });
         const astray = restsOn(edits, edits.filter(leaves));
         let note: NoteText = { summary: read.summary, detail: read.detail };
         const applied: Array<AppliedEdit & { answer: boolean }> = [];

@@ -266,7 +266,7 @@ const ACTUAL =
   /平均|只[賣卖有剩]|最多|目前|[現现]在|[現现]有|[實实]際|[實实]际|\b(?:average|currently|actual(?:ly)?|now)\b/i;
 /** What is counted in whole ones. */
 const COUNTED =
-  /(?:[杯桌份件碗]|人(?![事力])|位(?!置)|[個个](?!月)|(?:cups?|guests?|people|customers?|orders?|tables?|units?|pieces?)\b)/i;
+  /(?:[杯桌份件碗]|人(?![事力])|位(?!置)|[個个](?!月|百分)|(?:cups?|guests?|people|customers?|orders?|tables?|units?|pieces?)\b)/i;
 
 /** The whole numbers of the new text that count things of which so many are needed; in a table the column's header may name them. */
 function neededCounts(before: string, line: string, edit: Pick<TreeEdit, "old" | "new">, title: string): number[] {
@@ -276,7 +276,9 @@ function neededCounts(before: string, line: string, edit: Pick<TreeEdit, "old" |
   const [sentencesWere, sentencesAre] = [line, line.replace(edit.old, () => edit.new)].map(text =>
     text.split(/(?<=[。！？!?；;])|\n/)
   );
-  const needed = (sentence: string): boolean => NEEDED.test(`${title}\n${sentence}`) && !ACTUAL.test(sentence);
+  /** The title asks how many, not how much money. */
+  const asksCount = NEEDED.test(title) && COUNTED.test(title);
+  const needed = (sentence: string): boolean => (NEEDED.test(sentence) || asksCount) && !ACTUAL.test(sentence);
   const counted = sentencesAre
     .filter(sentence => !sentencesWere.includes(sentence) && !sentence.trim().startsWith("|") && needed(sentence))
     .flatMap(sentence => [...sentence.matchAll(pattern)].flatMap(match => numbers(match[0])));

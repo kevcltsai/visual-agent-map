@@ -36,6 +36,7 @@ import { markerSymbol, readTopicMarkers, type TopicMarker } from "../../../topic
 import { pickShareLanguage, shareLanguageKey, shareReadKey } from "./language";
 import { buildCover, placeCardCover, removeCardCover } from "./cover-dom";
 import { readLayout, readRefs, readSummaries, readTexts } from "./text-data";
+import { drawTextBlocks } from "./text-nodes";
 import { takePlaces, type Spot } from "./take-places";
 import { createAnchors } from "./anchors";
 import { drawnBounds } from "./bounds";
@@ -822,23 +823,7 @@ export function startViewer(doc: Document): void {
   };
 
   function renderTexts(): void {
-    for (const el of textEls.values()) el.remove();
-    textEls.clear();
-    for (const text of texts) {
-      const parent = text.parentId ? byId.get(text.parentId) : undefined;
-      if (text.parentId && (!parent || !cards.has(text.parentId) || parent.collapsed)) continue;
-      const el = make("div", `vam-text-node${parent ? "" : " is-free"}`);
-      el.setAttribute("role", "note");
-      if (text.width !== undefined) {
-        el.style.width = `${text.width}px`;
-        el.classList.add("has-width");
-      }
-      el.append(make("div", "vam-text-node-body", text.text));
-      el.style.left = `${(parent?.x ?? 0) + text.dx}px`;
-      el.style.top = `${(parent?.y ?? 0) + text.dy}px`;
-      textLayer.append(el);
-      textEls.set(text.id, el);
-    }
+    drawTextBlocks(textLayer, texts, { make, byId, cards, textEls });
     if (texts.length) stage.append(textLayer);
   }
   function renderRefs(): void {

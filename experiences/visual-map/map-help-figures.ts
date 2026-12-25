@@ -196,7 +196,7 @@ export function helpFigure(name: HelpFigure): SVGSVGElement {
       drawing.card("ui.maphelp_fig_cups", [208, 142 - mid]);
       drawing.card("ui.maphelp_fig_sixty", [214, 202 - mid]);
       drawing.relation("supports", [330, 80], [330, 122]);
-      drawing.number(1, [84, 13]);
+      drawing.number(1, [122, 13]);
       drawing.number(2, [14 + w, 58]);
       drawing.number(3, [208, 40]);
       drawing.number(4, [200, 172]);

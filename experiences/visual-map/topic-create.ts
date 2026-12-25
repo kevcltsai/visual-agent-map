@@ -9,6 +9,7 @@ import { type MapCamera } from "./map-camera";
 import { type MapCanvas } from "./map-canvas";
 import { type KeyboardNav } from "./keyboard-nav";
 import { type MapDocument, type MapNode } from "../../map-model";
+import { type PendingCard } from "./session/staged-edit";
 import { type TopicKind, type HypothesisLeaning, type HypothesisStrength } from "../../note-values";
 import { isManagedMapPath, type ModelSource, type NewNoteInitial } from "../../repository";
 import { Notice } from "obsidian";
@@ -332,5 +333,61 @@ export class TopicCreate {
       this.keyboardNav.moveKeyboardFocus(placed);
     this.cardTextEdit.focusInlineName();
     return placed;
+  }
+  /**
+   * Makes several titled cards under cards of the open map, after `change`, as one write and one undo step. The selection and the
+   * view stay where they are. Called inside the write queue; returns the ids of the new cards.
+   */
+  async addMany(
+    adds: readonly { parentId: string; title: string }[],
+    change: (map: MapDocument) => void
+  ): Promise<string[]> {
+    if (!this.map || !isManagedMapPath(this.plugin.settings, this.path)) throw new Error(t("ui.legacy_map_view_only"));
+    const repo = this.plugin.repo;
+    const model = this.plugin.currentModelChoice().model;
+    const initial: NewNoteInitial = { researchMode: "research" };
+    const taken = new Set<string>();
+    const cards: PendingCard[] = [];
+    try {
+      for (const { parentId, title: wanted } of adds) {
+        const title = sanitizeGeneratedTitle(wanted.trim()).trim() || t("ui.new_topic");
+        const { node, content } = repo.previewNote(title, model, this.map, this.path, "inherited", initial, taken);
+        node.parentId = parentId;
+        taken.add(node.path);
+        cards.push({ node, title, model, modelSource: "inherited", initial });
+        this.notes.set(node.id, await repo.noteFromContent(node.path, content, this.map));
+      }
+    } catch (error) {
+      for (const card of cards) this.notes.delete(card.node.id);
+      throw error;
+    }
+    const heightOf = (id: string): number => this.mapLayout.cardHeightOf(id) ?? DEFAULT_CARD_HEIGHT;
+    await this.mapWrite.mapChangeSnapshots(
+      map => {
+        change(map);
+        for (const parentId of new Set(adds.map(add => add.parentId))) {
+          const owner = map.nodes.find(node => node.id === parentId);
+          if (!owner) throw new Error("changed-target");
+          const siblings = map.nodes.filter(node => node.parentId === parentId && !node.afterTextId);
+          const fresh = cards.flatMap(card => (card.node.parentId === parentId ? [card.node] : []));
+          map.nodes.push(...fresh);
+          owner.collapsed = false;
+          this.mapLayout.arrangeBranch(
+            map,
+            parentId,
+            new Set(fresh.map(node => node.id)),
+            siblings.length ? Math.max(...siblings.map(node => node.y + heightOf(node.id))) + LAYOUT_GAP : undefined,
+            undefined,
+            true
+          );
+        }
+      },
+      true,
+      [],
+      undefined,
+      undefined,
+      cards
+    );
+    return cards.map(card => card.node.id);
   }
 }

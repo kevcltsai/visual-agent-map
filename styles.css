@@ -3332,6 +3332,9 @@ body:not(.show-view-header) .vam-book-reader-corner { display: block; }
 .vam-read-paper-in { max-width: 780px; margin-inline: auto; overflow-wrap: anywhere; padding: 18px 30px 28px; font-size: 17px; line-height: 1.75; }
 .vam-read-points { margin-bottom: 16px; border-bottom: 1px solid var(--background-modifier-border); }
 .vam-read-points:last-child { margin-bottom: 0; border-bottom: 0; }
+/* A picture is as large as in the note (.visual-agent-map-node img), not as small as in the preview window whose look this text borrows. A size written in the note counts. */
+.vam-read-paper :is(.vam-read-body, .vam-read-fold, .vam-read-points) img { max-height: min(60vh, 440px); }
+.vam-read-paper :is(.vam-read-body, .vam-read-fold, .vam-read-points) img[width] { max-height: none; }
 /* A heading inside the text stays smaller than the title of the page, whatever the theme makes of it. */
 .vam-view :is(.vam-read-paper, .vam-read-card-points) :is(h1, h2) { font-size: 20px; line-height: 1.4; }
 .vam-view :is(.vam-read-paper, .vam-read-card-points) h3 { font-size: 18px; line-height: 1.4; }

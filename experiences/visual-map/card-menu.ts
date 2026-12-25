@@ -3,7 +3,7 @@ import { Notice, TFile, type App, type Menu } from "obsidian";
 import type VisualAgentMapPlugin from "../../main";
 import { t } from "../../i18n";
 import { type MapDocument, type MapNode } from "../../map-model";
-import { TOPIC_KINDS, type TopicKind } from "../../note-values";
+import { TOPIC_KINDS } from "../../note-values";
 import { shortcutLabel } from "../../ui/modals/keyboard-shortcuts-modal";
 import { type CanvasItemEdits } from "./canvas-item-edits";
 import {
@@ -27,6 +27,7 @@ import { type MapSession } from "./session/map-session";
 import { keepSubmenuBeside } from "./submenu-beside";
 import { type TextNodeLayer } from "./text-node-layer";
 import { TOPIC_KIND_SHAPES, kindIconId } from "./topic-kind-shape";
+import { type TopicCreate } from "./topic-create";
 import { type TopicSelection } from "./topic-selection";
 import { type UiParts } from "./ui-parts";
 
@@ -42,7 +43,7 @@ export interface CardMenuHost {
   canvasItemEdits(): CanvasItemEdits;
   textNodes(): TextNodeLayer;
   presentation(): PresentationState | null;
-  askTopic(parent: MapNode | null, kind: TopicKind, afterTextId?: string): Promise<void>;
+  topicCreate(): Pick<TopicCreate, "ask" | "addTopicFromEdge">;
   /** For one card, a selection of cards, or (null) none. */
   cardActionContext(target: MapNode | readonly string[] | null): CardActionContext;
   whenEditing(action: () => void, ids: readonly string[]): void;
@@ -64,32 +65,26 @@ export class CardMenu {
     return this.host.uiParts();
   }
   /**
-   * The "+" of a card and the toolbar's "+ Topic": a list of what to add (the six topic types and a text block). One pick makes
-   * it; Enter takes the first row, "Topic". Esc closes the list and adds nothing.
+   * The empty map's "Add first card" and a text block's "+": one press makes an ordinary card, as the "+" of a card does. Another
+   * type is chosen in the card's settings, or with "Add another type" in its ⋯.
    */
-  openAddMenu(event: MouseEvent, parent: MapNode | null, afterTextId?: string): void {
+  addCard(parent: MapNode | null, afterTextId?: string): void {
     if (this.presentation || this.host.runAvailability().bookLock(parent ? [parent.id] : undefined).structure) return;
-    const menu = this.uiParts.newMenu();
-    this.uiParts.drawInDom(menu);
-    this.fillAddMenu(menu, parent, afterTextId);
-    menu.showAtMouseEvent(event);
-    // Enter on a freshly opened list takes its first row.
-    (menu as unknown as { select?: (index: number) => void }).select?.(0);
+    this.host.topicCreate().addTopicFromEdge(parent, afterTextId);
   }
-  /** The add list's rows: the six topic types and, where text may follow, a text block. */
-  fillAddMenu(menu: Menu, parent: MapNode | null, afterTextId?: string): void {
+  /** The rows of "Add another type": the six topic types and a text block. */
+  fillAddMenu(menu: Menu, parent: MapNode | null): void {
     for (const kind of TOPIC_KINDS)
       menu.addItem(item =>
         item
           .setTitle(t(TOPIC_KIND_SHAPES[kind].labelKey))
           .setIcon(kindIconId(kind))
           .onClick(() =>
-            this.host.whenEditing(() => void this.host.askTopic(parent, kind, afterTextId), parent ? [parent.id] : [])
+            this.host.whenEditing(() => void this.host.topicCreate().ask(parent, kind), parent ? [parent.id] : [])
           )
       );
     menu.addSeparator();
-    // Text after a text block is not offered: only topics follow a block.
-    if (this.host.canvasItemEdits().canEditText() && !afterTextId)
+    if (this.host.canvasItemEdits().canEditText())
       menu.addItem(item =>
         item
           .setTitle(t("ui.text_node_add"))
@@ -219,7 +214,14 @@ export class CardMenu {
         const keys = shortcutKeysFor(action);
         if (action.id === "open-note")
           this.uiParts.menuHint(item, t("ui.card_menu_open_note_hint", shortcutLabel("Mod")));
-        else if (keys?.length) this.uiParts.menuHint(item, shortcutLabel(keys[0]));
+        // While a card is open for reading, Tab and Enter do not add: the row shows no key there. Enter on a root adds a
+        // subcard (card-keys.ts), so the row for a card beside a root shows none either.
+        else if (
+          keys?.length &&
+          !(at && action.id.startsWith("add-")) &&
+          !(action.id === "add-sibling" && !ctx.node?.parentId)
+        )
+          this.uiParts.menuHint(item, shortcutLabel(keys[0]));
       });
       // The other topic types fill its submenu (or this menu, where submenus are not drawn); choosing one adds the topic.
       if (action.id === "add-other" && availability.ok) action.run(ctx, { menu: sub ?? menu });

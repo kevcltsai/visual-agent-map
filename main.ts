@@ -136,7 +136,7 @@ import { ChoiceModal } from "./ui/modals/choice-modal";
 import { adoptMapChatRecords, switchMapChatRecords } from "./ui/map-chat-records-default";
 import { turnMapChatRecordsOff, type MapChatRecordsSwitch } from "./ui/modals/map-chat-records-off-modal";
 import { PromptPreviewModal } from "./ui/modals/prompt-preview-modal";
-import { DebugLogModal } from "./ui/modals/debug-log-modal";
+import { openMaintenance } from "./ui/maintenance";
 import { askAiUsage, VisualAgentMapSettingTab } from "./ui/settings-tab";
 import { reportSettingsSave } from "./ui/settings-save";
 import { join } from "node:path";
@@ -1345,54 +1345,7 @@ export default class VisualAgentMapPlugin extends Plugin {
     this.addLocalizedCommand("open-topic-outline", "ui.command_open_topic_outline", () => {
       void this.activateOutline().catch(error => errorNotice(error));
     });
-    this.addLocalizedCommand("rebuild-references", "ui.command_refresh_data", () => {
-      this.runMutation(() => this.fullRebuild());
-    });
-    this.addLocalizedCommand("normalize-note-filenames", "ui.command_sync_filenames", () => {
-      this.runMutation(async () => {
-        const { renamed, failed } = await this.repo.normalizeGeneratedNoteFilenames();
-        new Notice(
-          failed
-            ? t("ui.synced_0_topic_filenames_failed_1", renamed, failed)
-            : renamed
-              ? t("ui.synced_0_topic_filenames", renamed)
-              : t("ui.topic_filenames_are_up_to_date")
-        );
-      });
-    });
-    this.addLocalizedCommand("repair-note-presentation", "ui.command_repair_note_display", () => {
-      this.runMutation(async () => {
-        await this.repo.ensureNodePresentation();
-        new Notice(t("ui.topic_note_display_repaired"));
-      });
-    });
-    this.addLocalizedCommand("fix-math-formulas", "ui.command_fix_math", () => {
-      void this.offerFixMathFormulas().catch(error => errorNotice(error));
-    });
-    this.addLocalizedCommand("organize-workspace-folders", "ui.command_organize_folders", () => {
-      void this.offerOrganizeWorkspaceFolders().catch(error => errorNotice(error));
-    });
-    this.addLocalizedCommand("repair-workspace", "ui.command_repair_workspace", () => {
-      this.runMutation(() => this.repairWorkspace());
-    });
-    this.addLocalizedCommand("reconnect-workspace", "ui.command_reconnect_workspace", () => {
-      void this.offerWorkspaceReconnect();
-    });
-    this.addLocalizedCommand("open-prompt-monitor", "ui.command_prompt_monitor", () =>
-      new DebugLogModal(
-        this.app,
-        this.logs,
-        this.exchanges,
-        () => this.settings.aiExchangeLoggingEnabled,
-        async enabled => {
-          this.settings.aiExchangeLoggingEnabled = enabled;
-          await reportSettingsSave(this, this.saveSettings());
-        }
-      ).open()
-    );
-    this.addLocalizedCommand("open-debug-log", "ui.command_debug_log", () =>
-      new DebugLogModal(this.app, this.logs, this.exchanges, () => this.settings.aiExchangeLoggingEnabled).open()
-    );
+    this.addLocalizedCommand("maintenance", "ui.command_maintenance", () => openMaintenance(this));
     this.settingTab = new VisualAgentMapSettingTab(this.app, this);
     this.addSettingTab(this.settingTab);
     this.registerNoteStyleEntrypoints();

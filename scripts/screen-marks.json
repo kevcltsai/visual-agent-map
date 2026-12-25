@@ -103,6 +103,7 @@
         "ui/feedback/report-modal.ts",
         "ui/feedback/survey-modal.ts",
         "ui/map-sources-panel.ts",
+        "ui/maintenance.ts",
         "ui/modals/action-bar.ts",
         "ui/modals/choice-modal.ts",
         "ui/modals/debug-log-modal.ts",

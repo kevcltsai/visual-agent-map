@@ -183,16 +183,16 @@ test('book lock: done, and a map without a book, give every tool back', async ()
   assert.equal(byCls(stage, 'vam-card-tool-style').length, 3);
 });
 
-test('book lock: the entries refuse too while the book writes (AI chat, the + list, Delete key, drag onto a card)', async () => {
+test('book lock: the entries refuse too while the book writes (AI chat, the + of a text block, Delete key, drag onto a card)', async () => {
   const h = await harness({ book: true, stages: { a: 'planned' } });
   atPhase(h, 'writing');
   const node = h.view.map.nodes.find(n => n.id === h.ids.a);
   h.view.topicChatWindows.openTopicChat(node);
   assert.equal(h.view.topicChatRequest.topicChatOpen ?? null, null, 'no topic chat opens');
-  let menus = 0;
-  h.view.uiParts.newMenu = () => { menus++; return { addItem() { return this; }, addSeparator() { return this; }, showAtMouseEvent() {}, select() {} }; };
-  h.view.cardMenu.openAddMenu({ clientX: 1, clientY: 1, preventDefault() {}, stopPropagation() {} }, node);
-  assert.equal(menus, 0, 'the + list does not open');
+  let added = 0;
+  h.view.topicCreate.addNode = async () => { added++; };
+  h.view.cardMenu.addCard(node);
+  assert.equal(added, 0, 'no card is added');
   const count = h.view.map.nodes.length;
   const card = (h.paint(), h.view.mapCanvas.cardEls.get(h.ids.a));
   let removed = 0;
@@ -342,4 +342,11 @@ test('notes loading (decision #35, P1.1): the card ⋯ and right-click open, eve
   more[0].fire('click', { metaKey: false, ctrlKey: false });
   h.view.onCanvasContextMenu({ target: { closest: sel => (sel === '.vam-node' ? card : null) }, clientX: 5, clientY: 5, preventDefault() {} });
   assert.equal(opened.length, 2, 'no menu while presenting');
+});
+
+test('right-click rows: the key beside a row does what the row does; Enter on a root adds a subcard, so its row for a card beside it shows no key', async () => {
+  const h = await harness({});
+  const hint = (nodeKey, title) => menuRows(h, nodeKey).find(row => row.title === tr(title)).hints.map(one => one.text).join();
+  assert.equal(hint('root', 'ui.card_menu_add_child'), 'Tab'); assert.equal(hint('root', 'ui.card_menu_add_sibling'), '');
+  assert.equal(hint('a', 'ui.card_menu_add_child'), 'Tab'); assert.match(hint('a', 'ui.card_menu_add_sibling'), /^(Enter|↵|↩|⏎)$/);
 });

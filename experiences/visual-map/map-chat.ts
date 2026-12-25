@@ -93,16 +93,30 @@ export function expandFailureLine(title: string, reason: string): MapChatLine {
 let panelSequence = 0;
 
 /**
- * The opening screen's examples (owner 2026-11-23: two; 2026-12-02: a third, break a topic down to atomic concepts; 2026-12-03:
- * a fourth, build up from the bottom): picture, book, atomic, bottom-up, each shown as a small picture of its result; `slot` is the blank the field selects.
+ * The opening screen's examples: what a person wants to do, not how the map does it (owner 2026-12-26; before, a picture, atomic
+ * concepts and bottom-up stood here). Each is shown as a small picture of its result; `slot` is the blank the field selects.
  */
 const MAP_CHAT_EXAMPLES = [
   {
     book: false,
-    thumb: "image",
-    label: "ui.map_chat_example_image",
-    prompt: "ui.map_chat_example_image_prompt",
-    slot: "ui.map_chat_example_image_slot"
+    thumb: "learn",
+    label: "ui.map_chat_example_learn",
+    prompt: "ui.map_chat_example_learn_prompt",
+    slot: "ui.map_chat_example_learn_slot"
+  },
+  {
+    book: false,
+    thumb: "compare",
+    label: "ui.map_chat_example_compare",
+    prompt: "ui.map_chat_example_compare_prompt",
+    slot: "ui.map_chat_example_compare_slot"
+  },
+  {
+    book: false,
+    thumb: "plan",
+    label: "ui.map_chat_example_plan",
+    prompt: "ui.map_chat_example_plan_prompt",
+    slot: "ui.map_chat_example_plan_slot"
   },
   {
     book: true,
@@ -110,20 +124,6 @@ const MAP_CHAT_EXAMPLES = [
     label: "ui.map_chat_example_book",
     prompt: "ui.map_chat_example_book_prompt",
     slot: "ui.map_chat_example_book_slot"
-  },
-  {
-    book: false,
-    thumb: "atomic",
-    label: "ui.map_chat_example_atomic",
-    prompt: "ui.map_chat_example_atomic_prompt",
-    slot: "ui.map_chat_example_atomic_slot"
-  },
-  {
-    book: false,
-    thumb: "bottomup",
-    label: "ui.map_chat_example_bottomup",
-    prompt: "ui.map_chat_example_bottomup_prompt",
-    slot: "ui.map_chat_example_bottomup_slot"
   }
 ] as const;
 /**

@@ -631,7 +631,7 @@ const ACTIONS: readonly CardAction[] = [
     icon: "plus",
     shortcut: "ui.shortcut_add_subtopic",
     scope: ["card"],
-    // B08: off the toolbar (the edge "+ Topic card" and Cmd+Enter replace it); kept in the ⋯ and the right-click menu.
+    // B08: off the toolbar (the edge "+ Topic card" and Tab replace it); kept in the ⋯ and the right-click menu.
     surfaces: ["more", "context", "command", "key"],
     order: 140,
     group: 4,

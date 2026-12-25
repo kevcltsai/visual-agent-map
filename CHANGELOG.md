@@ -13,6 +13,7 @@
 - A new research keeps a number in the conclusion that was right: AI is told to replace it only when it found newer data or the old one was wrong, and to say which of the two in the update log. Another way of calculating is no longer a reason.
 - When several cards were backed up at the same moment for the first time, one of them could be skipped and left unchanged, because the backup folder was still being made. All of them are saved and changed now.
 - After you give up a picture book, "Proofread all" and the other whole-map entries come back at once. Before, they stayed away until the map was opened again.
+- Pictures in the text of a card are as large in the reading view as in the note itself. Before, they were shrunk to a small strip, and one with a width of its own was cut flat. The exported HTML follows.
 
 ## [0.40.0] - 2026-12-25
 

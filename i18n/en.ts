@@ -182,12 +182,12 @@ export const en = {
     "Give the Visual Agent Map commands (add card, AI explore, zoom and more) hotkeys of your own in Settings → Hotkeys.",
   "ui.shortcut_move_between_cards": "Move between cards",
   "ui.shortcut_rename": "Edit the card title",
-  "ui.shortcut_add_subtopic": "Add a subcard",
-  "ui.shortcut_add_sibling": "Add a sibling card",
+  "ui.shortcut_add_subtopic": "Add a subcard (in “Edit”)",
+  "ui.shortcut_add_sibling": "Add a card beside this one, or a subcard on a top card (in “Edit”)",
   "ui.shortcut_reorder_sibling": "Move the card earlier or later among its siblings",
   "ui.shortcut_toggle_collapse": "Collapse or expand the card",
   "ui.shortcut_remove": "Remove the card from the map",
-  "ui.shortcut_card_tools": "Reach the card's tools",
+  "ui.shortcut_card_tools": "Go to the card's tools (in “Edit”); Esc goes back to the card",
   "ui.shortcut_context_menu": "Open the menu of the selected card, picture or anchor",
   "ui.shortcut_search_map": "Search the map",
   "ui.shortcut_undo": "Undo",
@@ -202,6 +202,7 @@ export const en = {
   "ui.shortcut_marquee_remove": "In select mode: take the cards in the box out of the selection",
   "ui.shortcut_pan_space": "Hold while dragging to move the canvas",
   "ui.shortcut_key_drag": "Drag",
+  "ui.shortcut_leave_card": "Leave the card, backwards",
   "ui.model_discovery_summary_0_1": "Codex: {0} · Claude CLI candidates: {1}",
   "ui.my_editable_mind_map": "My editable mind map",
   "ui.language_changed_content_preserved": "VAM is now in English. Existing notes and chat text are unchanged.",
@@ -4794,24 +4795,39 @@ export const en = {
   "ui.maphelp_hyp_edit_0_1_2": 'Press "⋯" on the card, then "{0}": "{1}" and "{2}" are at the top.',
   "ui.maphelp_hyp_drop": "Don't want a diamond?",
   "ui.maphelp_hyp_drop_0_1_2": 'In the same place, set "{0}" to "{1}". To turn a card into a hypothesis, choose "{2}".',
-  "ui.maphelp_tree": "Knowledge trees and issue trees",
+  "ui.maphelp_tree": "Knowledge, issue and book trees",
   "ui.maphelp_tree_words":
-    "tree knowledge issue question purple background arrow topic decision break down create research all",
+    "tree knowledge issue question book purple orange background arrow topic decision break down create change convert switch difference research all",
   "ui.maphelp_tree_lead":
-    "A knowledge tree takes a topic apart. An issue tree starts from a question and finds what the answer rests on.",
+    "A knowledge tree takes a topic apart. An issue tree starts from a question and finds what the answer rests on. A book tree is a book with pictures.",
   "ui.maphelp_tree_pick":
-    "To understand a topic, use a knowledge tree. To make a decision, use an issue tree. The words at the top left of a tree say which it is.",
-  "ui.maphelp_tree_know": "Each card covers its own part, like the chapters of a book. New maps start as this kind.",
-  "ui.maphelp_tree_know_0_1":
-    'How to make one: press "{0}" and write in one sentence what you want to understand. Or click a card and press "{1}" to add your own.',
+    "To understand a topic, use a knowledge tree. To make a decision, use an issue tree. To read from beginning to end, use a book tree. The words at the top left of a tree say which it is.",
+  "ui.maphelp_tree_know":
+    "Each card covers its own part, and together they cover the topic. New maps start as this kind.",
+  "ui.maphelp_tree_know_0":
+    'How to make one: press "{0}" and write in one sentence what you want to understand. This uses your AI allowance.',
   "ui.maphelp_tree_ask":
     "Each level is the basis for the answer above it, so the arrows point to the question. You need the profit per cup and the monthly costs before you can answer whether to open.",
-  "ui.maphelp_tree_ask_0_1":
-    'How to make one: press "⋮" at the top right, then "{0}", write what you want to decide and press "{1}". Nothing is added to the map until you have seen the outline and agreed. This uses your AI allowance.',
+  "ui.maphelp_tree_ask_0":
+    'How to make one: press "⋮" at the top right, then "{0}", and write what you want to decide.',
   "ui.maphelp_tree_run_0": 'What differs with "{0}"?',
   "ui.maphelp_tree_run":
     "Knowledge tree: all cards are written together. Issue tree: the lowest level first, then the answers upwards.",
-  "ui.maphelp_tree_swap": "There is no button yet that turns one kind into the other.",
+  "ui.maphelp_tree_mix":
+    "One map can hold several trees. For example, one to understand the areas of a city, then another to decide where to open the shop.",
+  "ui.maphelp_tree_book":
+    "Written chapter by chapter, with pictures, to read like a book. It is made from the cards on your map, and those cards all stay.",
+  "ui.maphelp_tree_book_0_1":
+    'How to make one: start from a knowledge tree or an issue tree, then press "{0}" at the top and "{1}", and the book tree appears. The AI stops after chapter 1 so you can look at it. This uses your AI allowance.',
+  "ui.maphelp_tree_change": "Want another kind instead?",
+  "ui.maphelp_tree_change_text":
+    "A knowledge tree and an issue tree cannot turn into each other. But you can make an issue tree from the cards of a knowledge tree, and the first tree stays. The other way round is not possible yet.",
+  "ui.maphelp_tree_change_0":
+    'How: click the top card of the knowledge tree, press "⋮" at the top right, then "{0}", and write what you want to decide. The AI reads the cards of this tree to break the question down.',
+  "ui.maphelp_tree_own_0_1": 'Or add your own: switch to "{0}", click a card and press "{1}".',
+  "ui.maphelp_tree_fresh_0_1": 'If it has nothing to do with the cards on the map, choose "{1}" under "{0}".',
+  "ui.maphelp_tree_outline_0":
+    'Press "{0}". Nothing is added to the map until you have seen the outline and agreed. This uses your AI allowance.',
   "ui.maphelp_trust_words": "trust frame colour color border source low medium high check",
   "ui.maphelp_depth_words": "stack sheet pages layers text summary full research legend",
   "ui.maphelp_fig_shop": "Open a small café",

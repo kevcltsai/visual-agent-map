@@ -1,4 +1,3 @@
-import { type Note } from "../../repository";
 import type VisualAgentMapPlugin from "../../main";
 import { type MapNode } from "../../map-model";
 import { type KeyboardNav } from "./keyboard-nav";
@@ -45,7 +44,7 @@ export class CardKeys {
    * through the card action list (cardKeyAction); one that cannot run now leaves the key alone. A key typed in a field
    * inside the card (target) or during IME composition is never taken.
    */
-  onCardKeydown(event: KeyboardEvent, card: HTMLElement, node: MapNode, note: Note | undefined): void {
+  onCardKeydown(event: KeyboardEvent, card: HTMLElement, node: MapNode): void {
     if (event.target !== card) return;
     // Alt+arrow puts the card before or after its sibling (plain arrows walk the tree).
     if (event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && ARROW_OFFSETS.has(event.key)) {
@@ -76,20 +75,21 @@ export class CardKeys {
       if (!event.repeat) run();
       return;
     }
-    // Tab stays native: it walks into the card's tools, which have no other keyboard route (collapse, links, AI).
-    const add =
-      event.key === "Enter" && (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey
-        ? "add-child"
-        : event.key === "Enter" && event.shiftKey && plain
-          ? "add-sibling"
-          : null;
-    // In selection mode Enter (with any of these) ticks the card below.
-    if (add && !this.host.selection().state.multiSelectMode) {
-      if (event.defaultPrevented) return; // the view scope already added the topic
+    // Tab adds a subcard and Enter a card beside this one. A root has no card beside it, so Enter adds a subcard there too.
+    // F6 is the way into the card's tools; Shift+Tab stays native and leaves the card.
+    const bare = plain && !event.shiftKey;
+    const picking = this.host.selection().state.multiSelectMode;
+    if (bare && !picking && (event.key === "Tab" || event.key === "Enter")) {
+      const add = event.key === "Tab" || !node.parentId ? "add-child" : "add-sibling";
       const run = this.host.keyboardNav().cardKeyAction(add, node, event);
       if (!run) return;
       event.preventDefault();
-      run();
+      // A held key adds one card: its repeats arrive here until the new card's name field has the focus.
+      if (!event.repeat) run();
+      return;
+    }
+    if (bare && !picking && event.key === "F6") {
+      if (this.enterTools(card)) event.preventDefault();
       return;
     }
     if (event.key === "F2") {
@@ -100,18 +100,20 @@ export class CardKeys {
       run();
       return;
     }
-    if (event.key === "Enter") {
-      if (this.host.selection().state.multiSelectMode) {
-        this.host.applySelectionChange(this.host.selection().toggleByEnter(node.id));
-      } else {
-        // Enter selects the card and edits its title, as double-click does (the toolbar's Note opens the details).
-        this.host.selectMapNode(node);
-        const run = note && this.host.keyboardNav().cardKeyAction("rename", node, event);
-        if (!run) return;
-        event.preventDefault();
-        run();
-      }
-    }
+    if (picking && event.key === "Enter") this.host.applySelectionChange(this.host.selection().toggleByEnter(node.id));
+  }
+  /** The keyboard goes from the card to the first of its tools; false when the card shows none. */
+  private enterTools(card: HTMLElement): boolean {
+    const tool = card.querySelector<HTMLElement>(":scope > .vam-node-tools button:not([disabled])");
+    tool?.focus({ preventScroll: true });
+    return !!tool;
+  }
+  /** Esc on a button or a resize handle of a card on the map (a card in the reading view has its own Esc): the keyboard goes back to the card. False elsewhere. */
+  leaveTools(target: HTMLElement | null): boolean {
+    if (this.host.selection().state.multiSelectMode) return false;
+    const card = target?.closest("button, [role=separator]")?.closest<HTMLElement>(".vam-node:not(.vam-level-card)");
+    card?.focus({ preventScroll: true });
+    return !!card;
   }
   onCardClick(event: MouseEvent, card: HTMLElement, node: MapNode): void {
     if (Date.now() < this.host.suppressClickUntil()) return;

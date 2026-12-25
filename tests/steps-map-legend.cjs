@@ -215,6 +215,11 @@ test('a whole question in Chinese lands on the paragraph that answers it', () =>
     ['怎麼刪除分頁', /^tone: .*「刪除分頁」/],
     ['假設怎麼改', /^hyp: 在同一個地方/],
     ['知識樹跟問題樹差在哪', /^tree: 想弄懂一個主題/],
+    ['圖文樹是什麼', /^tree: 知識樹把一個主題拆開講/],
+    ['三種樹差在哪', /^tree: /],
+    ['圖文書', /^tree: .*「圖文書」/],
+    ['知識樹怎麼換成問題樹', /^tree: 知識樹和問題樹不能直接互換/],
+    ['怎麼做圖文樹', /^tree: .*「圖文書」/],
     ['怎麼叫 AI 改心智圖', /^talk: /],
     ['怎麼下指令', /^talk: /],
     ['AI 沒有改', /^talk: AI 沒有改/],
@@ -239,7 +244,7 @@ test('a whole question in Chinese lands on the paragraph that answers it', () =>
     ['卡片後面有好幾張', /^depth$/],
     ['可信度怎麼提高', /^trust$/]
   ]) assert.match(answer(query) ?? 'nothing', expected, query);
-  for (const query of ['圖文書', '匯出', '今天天氣']) assert.equal(answer(query), undefined, query);
+  for (const query of ['匯出', '今天天氣']) assert.equal(answer(query), undefined, query);
 });
 
 test('every page says every text in every language, with no placeholder left', () => {
@@ -263,7 +268,7 @@ test('asked for, it has the search and the contents; ✕ starts over, a redraw k
   h.mount();
   assert.match(h.text(), /Why did it suddenly appear/, 'the map was drawn anew');
   assert.equal(h.key('Escape'), true);
-  assert.match(h.text(), /Issue|issue trees/, 'Esc goes back to the contents');
+  assert.match(h.text(), /Issue|issue and book trees/, 'Esc goes back to the contents');
   h.search('diamond');
   assert.match(h.text(), /Hypothesis cards/);
   assert.doesNotMatch(h.text(), /Summary only/);

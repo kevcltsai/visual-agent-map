@@ -45,8 +45,8 @@ integrationTest('node plus adds a child without opening a duplicate right-click 
   assert.equal(view.selection.state.selected, topic.id); assert.equal(renders, 0, 'a click repaints the card in place instead of rendering'); assert.deepEqual(details, [], 'a click selects without opening the sidebar note');
   view.selectionState.applySelectionChange(view.selection.setSelected(null)); renders = 0; details.length = 0;
   const titleEdits = []; view.cardTextEdit.startCardTitleEdit = (item, options) => titleEdits.push([item.id, options?.select]);
-  events.get('div:keydown')({ key: 'Enter', target: view.mapCanvas.stageEl.children[0], preventDefault() {} });
-  assert.equal(view.selection.state.selected, topic.id); assert.equal(renders, 0); assert.deepEqual(details, []); assert.deepEqual(titleEdits, [[topic.id, true]], 'Enter starts the title edit');
+  events.get('div:keydown')({ key: 'F2', target: view.mapCanvas.stageEl.children[0], preventDefault() {} });
+  assert.equal(renders, 0); assert.deepEqual(details, []); assert.deepEqual(titleEdits, [[topic.id, true]], 'F2 starts the title edit');
   view.selectionState.applySelectionChange(view.selection.setSelected(null)); renders = 0; details.length = 0;
   view.mapWrite.mapChange = async () => {}; view.edgeLayer.drawEdges = () => {};
   events.get('div:pointerdown')({ target: { closest: () => null }, button: 0, pointerId: 2, clientX: 10, clientY: 10 });
@@ -69,8 +69,8 @@ integrationTest('node plus adds a child without opening a duplicate right-click 
   events.get('div:pointerup')({ type: 'pointerup', clientX: 0, clientY: 0 });
   assert.deepEqual(details, [topic.id], 'a tap also updates an open details sidebar');
   details.length = 0; detailsShown = false;
-  events.get('div:keydown')({ key: 'Enter', target: view.mapCanvas.stageEl.children[0], preventDefault() {} });
-  assert.deepEqual(details, [], 'Enter no longer opens the sidebar note; the Note button does'); assert.equal(titleEdits.length, 2);
+  events.get('div:keydown')({ key: 'F2', target: view.mapCanvas.stageEl.children[0], preventDefault() {} });
+  assert.deepEqual(details, [], 'the title edit does not open the sidebar note'); assert.equal(titleEdits.length, 2);
   assert.equal(events.has('div:contextmenu'), false);
 });
 integrationTest('map cards keep the generic map actions; no card exposes an AIM action', () => {
@@ -807,7 +807,7 @@ integrationTest('Space on a card with subtopics folds or unfolds it on key-up (f
   view.presentationSession.presentation = { order: [], currentId: 'x' }; assert.equal(down('a').prevented, false); up(); view.presentationSession.presentation = null;
   assert.deepEqual(folded, [], 'multi-select, loading and presentation never fold');
 });
-integrationTest('F2 and Enter both start the in-place title edit (Enter no longer opens details), and the collapse button reports aria-expanded', () => {
+integrationTest('F2 starts the in-place title edit and opens no details, and the collapse button reports aria-expanded', () => {
   const dialogs = [];
   class Modal { open() { dialogs.push(this); } close() {} }
   const fixture = selectionView(load, {}, { ...obsidian, Modal });
@@ -816,13 +816,10 @@ integrationTest('F2 and Enter both start the in-place title edit (Enter no longe
   view.openDetails = topic => opened.push(topic.id);
   fixture.build();
   const cards = fixture.cards();
-  cards.a.handlers.get('keydown')({ key: 'Enter', target: cards.a, preventDefault() {} });
-  assert.deepEqual(opened, [], 'Enter does not open details'); assert.equal(view.selection.state.selected, 'a'); assert.equal(view.cardTextEdit.inlineName?.id, 'a', 'Enter opens the title field of the card');
-  assert.equal(fixture.renders(), 1, 'one repaint draws the field'); view.cardTextEdit.inlineName = null;
   let renamed = 0;
   cards.a.handlers.get('keydown')({ key: 'F2', target: cards.a, preventDefault() { renamed++; } });
   assert.equal(renamed, 1, 'F2 is handled as the rename shortcut'); assert.equal(dialogs.length, 0, 'F2 opens no name dialog'); assert.equal(view.cardTextEdit.inlineName?.id, 'a', 'F2 opens the title field of the card');
-  assert.equal(fixture.renders(), 2, 'one more repaint draws the field');
+  assert.equal(fixture.renders(), 1, 'one repaint draws the field'); assert.deepEqual(opened, []);
   const expanded = [];
   const walk = item => { if (item.attrs && 'aria-expanded' in item.attrs) expanded.push(item.attrs['aria-expanded']); item.children.forEach(walk); };
   walk(cards.root); assert.deepEqual(expanded, [], 'an expanded branch has no floating collapse button: Collapse is in More; only the folded Expand button reports aria-expanded');
@@ -4409,7 +4406,8 @@ integrationTest('C5: the map commands write nothing while the notes load or the 
 integrationTest('C5: Keyboard shortcuts lists the map keys (Mod reads ⌘ on macOS, Ctrl elsewhere) and is in the More mind map actions menu', () => {
   const { MAP_KEYBOARD_SHORTCUTS, shortcutLabel } = load('ui/modals/keyboard-shortcuts-modal.ts', { obsidian: { ...obsidian, Platform: { isMacOS: false } } });
   const keys = MAP_KEYBOARD_SHORTCUTS.flatMap(entry => entry.keys);
-  for (const key of ['F2', 'Mod+Enter', 'Shift+Enter', 'Delete', 'Mod+F', 'Mod+Z', 'Esc']) assert.ok(keys.includes(key), key);
+  for (const key of ['F2', 'F6', 'Tab', 'Enter', 'Shift+Tab', 'Delete', 'Mod+F', 'Mod+Z', 'Esc']) assert.ok(keys.includes(key), key);
+  for (const key of ['Mod+Enter', 'Shift+Enter']) assert.equal(keys.includes(key), false, `${key} is gone`);
   assert.equal(shortcutLabel('Mod+Shift+Z', false), 'Ctrl+Shift+Z');
   assert.equal(shortcutLabel('Mod+Shift+Z', true), '⌘+⇧+Z');
   const { translate } = load('i18n.ts');

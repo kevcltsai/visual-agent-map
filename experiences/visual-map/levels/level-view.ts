@@ -1118,7 +1118,7 @@ export class LevelView {
   }
   /** Keys that change the card are the map's own; true when this view leaves the key alone. */
   private passKey(event: KeyboardEvent): boolean {
-    const changes = ["Delete", "Backspace", "F2"].includes(event.key) || (event.key === "Enter" && event.shiftKey);
+    const changes = ["Delete", "Backspace", "F2"].includes(event.key);
     if (!changes && !event.ctrlKey && !event.metaKey && !event.altKey) return false;
     // While reading, a key that slips takes nothing off the map: 「從圖上移除」 stands in the card's list. Ticked cards were chosen for it.
     if ((event.key === "Delete" || event.key === "Backspace") && !this.host.picks().on) {

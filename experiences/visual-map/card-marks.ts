@@ -1,4 +1,5 @@
 import { Menu, setIcon } from "obsidian";
+import { styleData } from "./card-face";
 import type VisualAgentMapPlugin from "../../main";
 import { t } from "../../i18n";
 import { type MapDocument, type MapNode } from "../../map-model";
@@ -560,15 +561,10 @@ export class CardMarks {
       named = stripped === named ? named.replace(previous, "") : stripped;
     }
     const ids = TOPIC_STYLES.filter(id => note?.style?.includes(id));
-    const flag = (name: "topicStyleBold" | "topicStyleBorder", value: string | undefined): void => {
+    for (const [name, value] of Object.entries(styleData(ids))) {
       if (value) card.dataset[name] = value;
       else delete card.dataset[name];
-    };
-    flag("topicStyleBold", ids.includes("bold") ? "true" : undefined);
-    flag("topicStyleBorder", ids.includes("border-thick") ? "thick" : undefined);
-    const size = ids.includes("text-small") ? "small" : ids.includes("text-large") ? "large" : undefined;
-    if (size) card.dataset.topicStyleSize = size;
-    else delete card.dataset.topicStyleSize;
+    }
     if (ids.length) {
       const text = t("ui.topic_style_aria_0", ids.map(id => t(styleLabelKey(id))).join(", "));
       card.dataset.styleText = text;

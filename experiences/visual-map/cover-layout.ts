@@ -79,15 +79,22 @@ export function coverDisplay(contentWidth: number, size: number): { left: number
   return { left: (contentWidth - width) / 2, width };
 }
 
+// The two numbers-only descriptions below are what the map and the exported page both draw a cover box from: each only writes
+// them into its own elements (here for the map, `sharing/viewer/cover-dom.ts` for the page).
+
 /**
- * Gives the cover box its share of the content width (k). On top or bottom `.is-resized` centres it and the default
- * leaves the full width; beside the text (`side`) the width is always set, since it is the picture column.
+ * The cover box's share of the content width (k). On top or bottom `resized` centres it and the default leaves the full
+ * width; beside the text (`side`) the width is always set, since it is the picture column.
  */
-export function sizeCoverBox(frame: HTMLElement, size: number, side = false): void {
+export function coverBoxWidth(size: number, side: boolean): { resized: boolean; width: string | null } {
   const { width } = coverDisplay(1, size);
-  frame.toggleClass("is-resized", width < 1 && !side);
-  if (width >= 1 && !side) frame.style.removeProperty("width");
-  else frame.style.setProperty("width", `${width * 100}%`);
+  return { resized: width < 1 && !side, width: width >= 1 && !side ? null : `${width * 100}%` };
+}
+export function sizeCoverBox(frame: HTMLElement, size: number, side = false): void {
+  const box = coverBoxWidth(size, side);
+  frame.toggleClass("is-resized", box.resized);
+  if (box.width === null) frame.style.removeProperty("width");
+  else frame.style.setProperty("width", box.width);
 }
 
 /** Card children that stay outside the side layout's text column: they are drawn over or around the card, not in it. */
@@ -166,27 +173,49 @@ export interface CoverParts {
   img: HTMLImageElement;
 }
 
+export interface CoverPlacing {
+  window: CoverWindow;
+  /** Inline styles in the order they are written; the window and picture ones only with a mask. */
+  frameStyle: Record<string, string>;
+  windowStyle: Record<string, string>;
+  imgStyle: Record<string, string>;
+}
+
 /**
- * Lays a picture (width over height = `shape`) into its cover box. Whole picture: the box takes the picture's shape and
+ * How a picture (width over height = `shape`) lies in its cover box. Whole picture: the box takes the picture's shape and
  * CSS contains the picture. With a mask: the box is D wide and as tall as the window; the window gets its place and
  * shape (left and width as percentages of D, height from its own aspect-ratio) and the picture is sized and shifted
- * inside it so only the region shows. Inline percentages, no CSS variables. Returns the window, or null.
+ * inside it so only the region shows. Inline percentages, no CSS variables. Null for a shape that cannot be drawn.
  */
-export function placeCoverFrame(parts: CoverParts, shape: number, mask: CoverFrame | null): CoverWindow | null {
+export function coverPlacing(shape: number, mask: CoverFrame | null): CoverPlacing | null {
   const win = coverWindow(shape, 1, mask, 1);
   if (!win) return null;
-  parts.frame.style.setProperty("aspect-ratio", String(coverFrameRatio(shape, 1, mask)));
+  return {
+    window: win,
+    frameStyle: { "aspect-ratio": String(coverFrameRatio(shape, 1, mask)) },
+    // Height follows the width, not the box: a card clipped short cuts the window from its bottom like any other content.
+    windowStyle: mask
+      ? { left: `${win.left * 100}%`, width: `${win.width * 100}%`, "aspect-ratio": String(win.width / win.height) }
+      : {},
+    imgStyle: mask
+      ? {
+          width: `${100 / mask.w}%`,
+          height: `${100 / mask.h}%`,
+          left: `${(-mask.x / mask.w) * 100}%`,
+          top: `${(-mask.y / mask.h) * 100}%`
+        }
+      : {}
+  };
+}
+
+/** Lays the map card's picture into its box. Returns the window, or null. */
+export function placeCoverFrame(parts: CoverParts, shape: number, mask: CoverFrame | null): CoverWindow | null {
+  const placing = coverPlacing(shape, mask);
+  if (!placing) return null;
+  for (const [name, value] of Object.entries(placing.frameStyle)) parts.frame.style.setProperty(name, value);
   parts.frame.addClass("is-sized");
-  if (!mask || !parts.window) return win;
-  const style = parts.window.style;
-  style.setProperty("left", `${win.left * 100}%`);
-  style.setProperty("width", `${win.width * 100}%`);
-  // Height follows the width, not the box: a card clipped short cuts the window from its bottom like any other content.
-  style.setProperty("aspect-ratio", String(win.width / win.height));
-  const img = parts.img.style;
-  img.setProperty("width", `${100 / mask.w}%`);
-  img.setProperty("height", `${100 / mask.h}%`);
-  img.setProperty("left", `${(-mask.x / mask.w) * 100}%`);
-  img.setProperty("top", `${(-mask.y / mask.h) * 100}%`);
-  return win;
+  if (!parts.window) return placing.window;
+  for (const [name, value] of Object.entries(placing.windowStyle)) parts.window.style.setProperty(name, value);
+  for (const [name, value] of Object.entries(placing.imgStyle)) parts.img.style.setProperty(name, value);
+  return placing.window;
 }

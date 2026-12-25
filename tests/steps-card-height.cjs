@@ -64,8 +64,9 @@ test('A4 the viewer cleans the height, applies it in place() and marks clipped c
   assert.match(source, /card\.style\.height = `\$\{node\.height\}px`/);
   assert.match(source, /markClippedCards\(/);
   assert.match(shapesSource(), /scrollHeight > card\.clientHeight/);
-  assert.match(source, /vam-card-fade/);
-  assert.match(source, /vam-card-more/);
+  assert.match(source, /for \(const part of CLIP_PARTS\)/);
+  const parts = load('experiences/visual-map/card-face.ts').CLIP_PARTS.map(part => part.cls);
+  assert.deepEqual([...parts], ['vam-card-fade', 'vam-card-more']);
 });
 
 test('A4 the clip rules are in the viewer stylesheet; only the content is cut, never the card box (R1 Medium 1)', () => {

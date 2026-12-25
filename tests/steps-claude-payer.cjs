@@ -24,6 +24,9 @@ const FOREIGN = {
   CLAUDE_CODE_USE_BEDROCK: '1', CLAUDE_CODE_USE_VERTEX: '1', CLAUDE_CODE_USE_FOUNDRY: '1', CLAUDE_CODE_USE_MANTLE: '1', CLAUDE_CONFIG_DIR: '/home/u/work-claude'
 };
 
+// Obsidian started from a Claude session: with these Claude Code calls itself that app, whose use a plan's monthly API credits do not cover.
+const SESSION = { CLAUDECODE: '1', CLAUDE_CODE_ENTRYPOINT: 'claude-desktop', CLAUDE_AGENT_SDK_VERSION: '0.2', CLAUDE_CODE_CHILD_SESSION: '1', CLAUDE_CODE_SESSION_ID: 'abc', CLAUDE_CODE_SIMPLE: '1' };
+
 // A call still waiting for its fake process would keep the test run open until its timeout.
 const started = [], services = [];
 afterEach(() => { for (const child of started.splice(0)) child.emit('close', 1); for (const service of services.splice(0)) service.dispose(); });
@@ -77,13 +80,13 @@ test('1 account (the default): the command and the environment are what they wer
 });
 
 test('2 apiKey: the key pays, nothing that pays or routes another way is left, and the settings files are not read', () => {
-  const h = rig({ payer: 'apiKey', env: { ...FOREIGN, HTTPS_PROXY: 'http://proxy' } });
+  const h = rig({ payer: 'apiKey', env: { ...FOREIGN, ...SESSION, HTTPS_PROXY: 'http://proxy' } });
   h.direct().catch(() => {});
   h.service.runtimeFor('claude:sonnet').prewarm('claude:sonnet', { effort: 'low', schema: SCHEMA, webSearch: true });
   assert.equal(h.children.length, 2);
   for (const child of h.children) {
     assert.equal(child.env.ANTHROPIC_API_KEY, KEY);
-    for (const name of Object.keys(FOREIGN).slice(1, -1)) assert.equal(name in child.env, false, name);
+    for (const name of [...Object.keys(FOREIGN).slice(1, -1), ...Object.keys(SESSION)]) assert.equal(name in child.env, false, name);
     // An `env` entry in ~/.claude.json beats the key: Claude Code gets an empty folder of VAM's instead of the user's.
     assert.notEqual(child.env.CLAUDE_CONFIG_DIR, FOREIGN.CLAUDE_CONFIG_DIR);
     assert.deepEqual(fs.readdirSync(child.env.CLAUDE_CONFIG_DIR), []);

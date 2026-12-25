@@ -4863,7 +4863,7 @@ export const en = {
   "ui.maphelp_talk_step_3_0": '3. Type what you want and press "{0}". It uses your AI allowance.',
   "ui.maphelp_talk_try": "Try one of these",
   "ui.maphelp_talk_try_text":
-    "Click a card, then a sentence. It only goes into the message field: change it, then send it yourself.",
+    'Click a sentence: it only goes into the message field. Change it if you like, then send it yourself. Where it says "selected card", click that card first.',
   "ui.maphelp_talk_well": "How do I say it well?",
   "ui.maphelp_talk_well_text": "Say three things: which card, which part of it, and what it should become.",
   "ui.maphelp_talk_bad": "Not clear",
@@ -4883,7 +4883,7 @@ export const en = {
     "parts names elements glossary terms subcard parent root branch title summary note type picture anchor bracket add a tree",
   "ui.maphelp_parts_lead": "Use these names when you talk to the AI, and it knows what to change.",
   "ui.maphelp_parts_try":
-    "Click a card, then a sentence below. It goes into the message field of the AI chat and is not sent yet.",
+    'Click a sentence: it goes into the message field of the AI chat and is not sent yet. Where it says "selected card", click that card first.',
   "ui.maphelp_parts_map": "On the map",
   "ui.maphelp_parts_card": "On one card",
   "ui.maphelp_parts_more": "Other things you may see",

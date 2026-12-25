@@ -23,6 +23,10 @@ const WIDTH = 360;
 const CARD = { w: 132, h: 40 };
 type Point = readonly [number, number];
 
+/** A Han character is as wide as the font is high, a Latin one about half of that. */
+const wideOf = (value: string, size: number): number =>
+  [...value].reduce((sum, letter) => sum + (letter > "\u2e80" ? 1 : 0.56), 0) * size;
+
 class Drawing {
   readonly svg: SVGSVGElement;
   constructor(private readonly height: number) {
@@ -46,9 +50,7 @@ class Drawing {
   text(value: string, cls: string, [x, y]: Point, room: number, size = 12): void {
     const el = this.add("text", cls, { x, y, "font-size": size });
     el.textContent = value;
-    // A Han character is as wide as the font is high, a Latin one about half of that.
-    const wide = [...value].reduce((sum, letter) => sum + (letter > "\u2e80" ? 1 : 0.56), 0) * size;
-    if (wide <= room) return;
+    if (wideOf(value, size) <= room) return;
     el.setAttribute("textLength", String(room));
     el.setAttribute("lengthAdjust", "spacingAndGlyphs");
   }
@@ -122,6 +124,10 @@ class Drawing {
   around([x, y]: Point, width: number, height: number): void {
     this.add("rect", "vam-maphelp-around", { x, y, width, height, rx: 8 });
   }
+  /** The sign on the button that opens the AI chat. */
+  bubble([x, y]: Point): void {
+    this.add("path", "vam-maphelp-bubble", { d: `M${x} ${y}h14v10h-10l-4 4z` });
+  }
   /** A whole map, with its name. */
   box(name: TranslationKey, [x, y]: Point, width: number, height: number): void {
     this.add("rect", "vam-maphelp-zone is-knowledge", { x, y, width, height, rx: 10 });
@@ -171,7 +177,8 @@ export function helpFigure(name: HelpFigure): SVGSVGElement {
   switch (name) {
     case "chat": {
       const drawing = new Drawing(118);
-      drawing.button("💬", [14, 14], 30, "is-on", 28);
+      drawing.button("", [14, 14], 30, "is-on", 28);
+      drawing.bubble([22, 21]);
       drawing.card("ui.maphelp_fig_gear", [204, 38], "is-picked");
       drawing.jump([200, 58], [150, 74]);
       drawing.button("", [14, 60], 130, "is-row", 46);
@@ -196,24 +203,24 @@ export function helpFigure(name: HelpFigure): SVGSVGElement {
       drawing.card("ui.maphelp_fig_cups", [208, 142 - mid]);
       drawing.card("ui.maphelp_fig_sixty", [214, 202 - mid]);
       drawing.relation("supports", [330, 80], [330, 122]);
-      drawing.number(1, [122, 13]);
+      drawing.number(1, [28 + wideOf(t("ui.tree_kind_topdown"), 12), 15]);
       drawing.number(2, [14 + w, 58]);
       drawing.number(3, [208, 40]);
       drawing.number(4, [200, 172]);
-      drawing.number(5, [290, 101]);
+      drawing.number(5, [314 - wideOf(t("ui.relation_name_supports"), 11) / 2, 98]);
       return drawing.svg;
     }
     case "card": {
       const drawing = new Drawing(118);
-      drawing.button("", [84, 24], 200, "is-row", 76);
+      drawing.button("", [92, 32], 200, "is-row", 76);
       drawing.button("", [78, 18], 200, "is-marked", 76);
-      drawing.text(t("ui.maphelp_fig_gear"), "vam-maphelp-name", [178, 50], 150, 14);
-      drawing.text(t("ui.maphelp_fig_costs"), "vam-maphelp-name", [178, 74], 170, 11);
+      drawing.text(t("ui.maphelp_fig_gear"), "vam-maphelp-left is-title", [112, 46], 130, 14);
+      drawing.text(t("ui.maphelp_fig_costs"), "vam-maphelp-left", [112, 70], 150, 12);
       drawing.text("★", "vam-maphelp-name", [262, 38], 20, 14);
-      drawing.number(1, [100, 46]);
-      drawing.number(2, [100, 70]);
-      drawing.number(3, [294, 34]);
-      drawing.number(4, [294, 92]);
+      drawing.number(1, [96, 41]);
+      drawing.number(2, [96, 66]);
+      drawing.number(3, [278, 24]);
+      drawing.number(4, [292, 101]);
       return drawing.svg;
     }
     case "ask": {

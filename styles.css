@@ -2845,9 +2845,13 @@ body.theme-dark { --vam-hot-bg: #4a3a10; --vam-hot-border: #e0aa35; --vam-hot-in
 .vam-maphelp-button.is-marked { fill: color-mix(in srgb, var(--color-yellow) 22%, var(--background-primary)); stroke: color-mix(in srgb, var(--color-yellow) 60%, var(--text-muted)); }
 .vam-maphelp-card.is-picked { stroke: var(--interactive-accent); stroke-width: 2.5px; }
 .vam-maphelp-around { fill: none; stroke: var(--interactive-accent); stroke-width: 1.5px; stroke-dasharray: 5 4; }
+.vam-maphelp-bubble { fill: none; stroke: var(--text-normal); stroke-width: 1.5px; stroke-linejoin: round; }
+.vam-maphelp-figure text.vam-maphelp-left { fill: var(--text-muted); text-anchor: start; }
+.vam-maphelp-figure text.vam-maphelp-left.is-title { fill: var(--text-normal); font-weight: 700; }
 .vam-maphelp-number { fill: var(--interactive-accent); }
 .vam-maphelp-figure text.vam-maphelp-number-name { fill: var(--text-on-accent); font-weight: 700; }
-.vam-map-legend .vam-maphelp-say { display: block; width: 100%; height: auto; min-height: 30px; margin: 4px 0 8px; padding: 5px 10px; border: 0; border-inline-start: 3px solid var(--interactive-accent); background: var(--background-secondary); box-shadow: none; color: var(--text-normal); text-align: start; white-space: normal; cursor: pointer; }
+.vam-map-legend .vam-maphelp-say { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; height: auto; min-height: 30px; margin: 4px 0 8px; padding: 5px 10px; border: 0; border-inline-start: 3px solid var(--interactive-accent); background: var(--background-secondary); box-shadow: none; color: var(--text-normal); text-align: start; white-space: normal; cursor: pointer; }
+.vam-maphelp-say-go { flex: none; display: flex; color: var(--interactive-accent); --icon-size: 14px; }
 .vam-map-legend .vam-maphelp-say:hover { background: var(--background-modifier-hover); }
 .vam-maphelp-jump { fill: none; stroke: var(--interactive-accent); stroke-width: 1.75px; stroke-dasharray: 4 3; }
 .vam-maphelp-jump-tip { fill: var(--interactive-accent); }

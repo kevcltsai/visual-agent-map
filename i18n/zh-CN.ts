@@ -4515,7 +4515,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.maphelp_talk_step_2": "2. 点一张卡。它的名字会出现在输入框里，AI 就知道你在说这一张。",
   "ui.maphelp_talk_step_3_0": "3. 打出你要做的事，按“{0}”。会用到你的 AI 用量。",
   "ui.maphelp_talk_try": "点一句试试",
-  "ui.maphelp_talk_try_text": "先点一张卡，再点一句。句子只会放进输入框，你可以先改，再自己送出。",
+  "ui.maphelp_talk_try_text": "点一句，只会放进输入框，你可以先改，再自己送出。写着“选取的卡片”的，先点那张卡。",
   "ui.maphelp_talk_well": "怎么说比较准？",
   "ui.maphelp_talk_well_text": "说清楚三件事：哪张卡、卡片的哪个部分、要变成什么。",
   "ui.maphelp_talk_bad": "不清楚",
@@ -4533,7 +4533,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.maphelp_parts_words":
     "名称 名字 元素 部分 名词 术语 子卡片 上层卡片 最上层卡片 分支 标题 摘要 笔记 类型 标记 图片 锚点 摘要括号 文字节点 加一棵树",
   "ui.maphelp_parts_lead": "跟 AI 说话时用这些名字，它就知道你要改哪里。",
-  "ui.maphelp_parts_try": "先点一张卡，再点下面的句子。句子会放进 AI 对话的输入框，不会马上送出。",
+  "ui.maphelp_parts_try": "点一句，就会放进 AI 对话的输入框，不会马上送出。写着“选取的卡片”的，先点那张卡。",
   "ui.maphelp_parts_map": "整张图上",
   "ui.maphelp_parts_card": "一张卡片上",
   "ui.maphelp_parts_more": "其他会看到的",

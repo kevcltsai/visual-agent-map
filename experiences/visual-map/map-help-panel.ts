@@ -1,3 +1,4 @@
+import { setIcon } from "obsidian";
 import { t } from "../../i18n";
 import { helpFigure } from "./map-help-figures";
 import {
@@ -193,6 +194,7 @@ export class MapHelpPanel {
     const here = HELP_PAGES.filter(page => page.mark && canvas?.querySelector(page.mark));
     if (here.length) body.createDiv({ cls: "vam-legend-group-title", text: t("ui.maphelp_here") });
     for (const page of here) this.row(body, t(page.title), () => this.go(page.id));
+    this.row(body, t("ui.maphelp_talk"), () => this.go("talk"));
     this.row(body, t("ui.maphelp_all"), () => this.go("all"));
   }
   private drawAll(body: HTMLElement): void {
@@ -242,6 +244,7 @@ export class MapHelpPanel {
           text: words,
           attr: { type: "button", "data-block": String(i) }
         });
+        setIcon(say.createSpan("vam-maphelp-say-go"), "message-square");
         say.addEventListener("click", event => {
           event.stopPropagation();
           this.host.say(words, block.slot ? t(block.slot) : "");

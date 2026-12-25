@@ -1,3 +1,4 @@
+import type { ChatView } from "./chat-view";
 import { errorMessage } from "../../core/error-message";
 import { defaultOutputLanguage, existingNoteLanguage } from "../../core/content-language";
 import { skipped, type ChatOutcome, chatFailureReason } from "./chat-action-writer";
@@ -7,7 +8,7 @@ import { type ReferenceGroup } from "../../ai/reference-materials";
 import { type MapDocument, type MapNode } from "../../map-model";
 import { DEFAULT_OUTLINE_PRESET_ID } from "../../ai/prompt-presets";
 import { errorNotice } from "./note-style-picker";
-import { MapChatPanel, expandFailureLine } from "./map-chat";
+import { expandFailureLine } from "./map-chat";
 import { expandBasisOf, type MapChatBasis } from "../../core/map-chat-basis";
 import { type MapChatAction } from "../../core/steps/map-chat/step";
 import { type ChatExpandOutcome, type ChatRoundWork } from "./map-chat-chain-run";
@@ -30,14 +31,23 @@ const EXPAND_NEAR_LIMIT = 90;
 
 /** What expanding a card from a chat needs from the map view. */
 export interface ChatExpanderHost {
-  plugin(): VisualAgentMapPlugin;
+  plugin(): Pick<
+    VisualAgentMapPlugin,
+    | "confirmAiUsage"
+    | "expansionCoordinator"
+    | "quickExpandPending"
+    | "recordFailure"
+    | "repo"
+    | "settings"
+    | "topicRuns"
+  >;
   session(): MapSession;
   chatTurn(): ChatTurnState;
-  runAvailability(): RunAvailability;
-  cards(): CardTaskContext;
-  outlineAi(): OutlineAiDraft;
-  chatHighlight(): ChatHighlight;
-  chat(): MapChatPanel | null;
+  runAvailability(): Pick<RunAvailability, "aiLockReason" | "chatChoice">;
+  cards(): Pick<CardTaskContext, "outputLanguageMemory">;
+  outlineAi(): Pick<OutlineAiDraft, "quickOutline">;
+  chatHighlight(): Pick<ChatHighlight, "chatTargetIds">;
+  chat(): ChatView | null;
   closed(): boolean;
   render(): void;
 }
@@ -63,25 +73,25 @@ export class ChatExpander {
   private get map(): MapDocument | null {
     return this.host.session().map;
   }
-  private get cardContext(): CardTaskContext {
+  private get cardContext(): ReturnType<ChatExpanderHost["cards"]> {
     return this.host.cards();
   }
-  private get plugin(): VisualAgentMapPlugin {
+  private get plugin(): ReturnType<ChatExpanderHost["plugin"]> {
     return this.host.plugin();
   }
   private get chatTurn(): ChatTurnState {
     return this.host.chatTurn();
   }
-  private get runAvailability(): RunAvailability {
+  private get runAvailability(): ReturnType<ChatExpanderHost["runAvailability"]> {
     return this.host.runAvailability();
   }
-  private get outlineAi(): OutlineAiDraft {
+  private get outlineAi(): ReturnType<ChatExpanderHost["outlineAi"]> {
     return this.host.outlineAi();
   }
-  private get chatHighlight(): ChatHighlight {
+  private get chatHighlight(): ReturnType<ChatExpanderHost["chatHighlight"]> {
     return this.host.chatHighlight();
   }
-  private get chat(): MapChatPanel | null {
+  private get chat(): ChatView | null {
     return this.host.chat();
   }
   private get closed(): boolean {
@@ -110,7 +120,7 @@ export class ChatExpander {
     options: { levels?: ExpandLevels; pushEntry?: (entry: Action) => void; emptyIsDone?: true } = {}
   ): Promise<ChatExpandOutcome> {
     // A batch that is still reading its sources has marked the parent but not registered yet.
-    if (this.plugin.expansionCoordinator.isRunning(parent.path) || this.plugin.quickExpandPending.has(parent.path)) {
+    if (this.plugin.topicRuns.noteRuns.holds(parent.path, "expandNow")) {
       new Notice(t("ui.ai_running_ai"));
       return { status: "failed", reason: t("ui.ai_running_ai") };
     }
@@ -215,8 +225,7 @@ export class ChatExpander {
     return ends.filter(
       node =>
         !this.runAvailability.aiLockReason("addChild", [node.id]) &&
-        !this.plugin.topicRuns.isBusy(node.path) &&
-        !this.plugin.quickExpandPending.has(node.path)
+        !this.plugin.topicRuns.noteRuns.holds(node.path, "growEnd")
     );
   }
   /**

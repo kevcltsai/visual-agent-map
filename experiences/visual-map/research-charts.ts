@@ -1,5 +1,15 @@
 import type { AiResult, ReasoningLevel, TaskContext } from "../../ai/types";
-import { t } from "../../i18n";
+import { canonicalDetail } from "../../ai/result-utils";
+import { guardInlineHtmlLinks } from "../../ai/markdown-blocks";
+import { isLegacyAiCard } from "../../core/legacy-ai-card";
+import { frontmatter } from "../../core/repository-frontmatter";
+import { noteLanguageOf, outputStructure, t } from "../../i18n";
+import type { MapDocument } from "../../map-model";
+import type { Note } from "../../repository";
+import type { AiNoteWriter } from "./ai-note-write";
+import type { NoteRuns } from "./card-runs";
+import type { CardWatch } from "./research-flow";
+import type { QueuedCharts } from "./research-write";
 
 /** Chart steps that may run at once; further jobs wait in a first-in-first-out queue. */
 export const CHART_JOB_LIMIT = 12;
@@ -40,13 +50,56 @@ export interface ChartJob {
   owner?: AbortSignal;
 }
 
-/** What the background chart step needs from the run registry: the AI task service, the progress store, the mutation queue and a wake-up for runs waiting on a note. */
+/** Where the charts of a written note go. */
+export interface ChartTarget {
+  /** The map the note is on. */
+  map(): MapDocument | undefined;
+  /** The window that keeps the undo step; every other one forgets its own. */
+  origin?: unknown;
+  /** Keeps the write of the charts as an undo step. */
+  record(write: { kind: "charts"; path: string; before: Note; after: Note }): void;
+  /** Its stop ends them too, running or queued. */
+  owner?: AbortSignal;
+  /** The card is still to be proofread against others: its charts start after that, from the note as it is then. */
+  hold?: CardWatch["holdCharts"];
+}
+
+/** What the charts of one note wait for, and what stops them. */
+export type ChartSteps = Pick<ChartTarget, "owner" | "hold">;
+
+/** What "the note is still as written" means for the background diagram step: every field a user or run can change. */
+const chartSnapshot = (note: Note): string =>
+  JSON.stringify([
+    note.title,
+    note.summary,
+    note.detail,
+    note.prompt,
+    note.rules,
+    note.visualReferences,
+    note.newFindings,
+    note.researchMode,
+    note.visualMode,
+    note.status,
+    note.sourcePaths,
+    note.referencePaths,
+    note.thinkingOrigin
+  ]);
+
+/** What the background chart step needs from the run registry. */
 export interface ResearchChartsHost {
   /** Read on every use, never captured at construction. */
   aiTasks(): ChartTasks;
   progress(): ChartProgress;
   mutate(): (work: () => Promise<void>) => Promise<void>;
-  repository(): { isDisposed?(): boolean } | undefined;
+  repository():
+    | {
+        isDisposed?(): boolean;
+        hasNote?(path: string): boolean;
+        readNote(path: string, map?: MapDocument): Promise<Note>;
+      }
+    | undefined;
+  writer(): AiNoteWriter;
+  noteRuns(): NoteRuns;
   wakeIdleWaiters(): void;
 }
 
@@ -89,6 +142,75 @@ export class ResearchCharts {
       this.chartRunning++;
       this.chartQueue.shift()!.start();
     }
+  }
+  /**
+   * Starts the diagram step in the background for a note that was just written and returns at once. The diagrams are
+   * applied (as their own undoable entry) only when the note still equals what was written and no run is active on
+   * it; otherwise they are dropped and the note stays as written.
+   */
+  queue(job: QueuedCharts, target: ChartTarget): void {
+    if (target.hold)
+      target.hold((saved, signal) => this.startHeld({ ...job, saved, detail: saved.detail }, target, signal));
+    else this.ask(job, target);
+  }
+  /** Charts that waited for the rest of the batch: none are asked for a note that changed, was locked or has another run on it since. */
+  private async startHeld(job: QueuedCharts, target: ChartTarget, signal: AbortSignal): Promise<void> {
+    const latest = await this.host.repository()?.readNote(job.path, target.map());
+    if (!latest || signal.aborted || latest.aiLocked || this.host.noteRuns().holds(job.path, "running")) return;
+    if (chartSnapshot(latest) === chartSnapshot(job.saved)) this.ask(job, target);
+  }
+  private ask(job: QueuedCharts, target: ChartTarget): void {
+    const { path } = job;
+    // AI lock: no diagrams are asked for a locked topic, and a result that lands after a lock is not written.
+    if (job.saved.aiLocked) return;
+    const map = target.map();
+    const read = { ...job.saved };
+    this.addChartsAfterWrite({
+      path,
+      context: job.context,
+      detail: job.detail,
+      countIssues: job.formatIssues,
+      model: job.model,
+      reasoning: job.reasoning,
+      owner: target.owner,
+      apply: async charted => {
+        // A later undo may have parked the note (an undone AI card goes to Unassigned): the diagrams are stale, not an error.
+        if (this.host.noteRuns().holds(path, "running") || this.host.repository()?.hasNote?.(path) === false)
+          return false;
+        const outcome = await this.host.writer().write({
+          path,
+          map,
+          origin: target.origin,
+          inQueue: true,
+          read,
+          anyTopic: true,
+          version: chartSnapshot,
+          // The caller (the chart queue) has just looked, and nothing here waits for an AI.
+          stopped: () => false,
+          content: (_latest, raw) => {
+            // A legacy AI card (a marked region kept after the flag was cleared, or its metadata) refuses this writer at
+            // commit; the write is guarded on these same bytes, so the refusal is a stale chart, not an error.
+            if (raw !== undefined && isLegacyAiCard(raw, frontmatter(raw))) return undefined;
+            // "Add new findings on top": the diagrams may only touch the new text. The whole Detail is not normalized (that
+            // would move the old text); the diagrammed text must still hold every old piece, or the diagrams are dropped.
+            const top = job.updateMode === "top";
+            if (top && !job.preserve?.(charted)) return undefined;
+            return {
+              patch: {
+                detail: top
+                  ? charted
+                  : canonicalDetail(guardInlineHtmlLinks(charted), noteLanguageOf(job.language), job.template),
+                aiDetail: "follow-up"
+              },
+              options: { detailTemplate: job.template, structure: outputStructure(job.language) }
+            };
+          },
+          written: ({ before, after }) => target.record({ kind: "charts", path, before, after })
+        });
+        if (outcome.answer === "gone") throw outcome.error;
+        return outcome.answer === "written";
+      }
+    });
   }
   /**
    * Runs the chart step in the background for a note that was just written. It never blocks or fails the research:

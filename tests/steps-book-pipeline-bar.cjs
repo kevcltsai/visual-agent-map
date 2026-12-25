@@ -335,9 +335,9 @@ test('right-click: the rerun item and its disabled sub line show at gate 2 and d
   assert.deepEqual(why({ busyCards: [node.id] }), { disabled: true, line: '這一張正在重跑' });
   assert.deepEqual(why({ rerun: { nodeId: node.id, startedAt: 1 } }), { disabled: true, line: '這一張正在重跑' });
   assert.deepEqual(why({ rerun: { nodeId: 'other', startedAt: 1 } }), { disabled: true, line: '另一張正在重跑' });
-  h.view.chatChainRunner = { current: {} };
+  h.view.chatTurns.chain = { current: {} };
   assert.deepEqual(why({}), { disabled: true, line: '對話進行中，等它結束後再重跑' });
-  h.view.chatChainRunner = null;
+  h.view.chatTurns.chain = { current: null };
   h.progress(h.prog('writing'));
   assert.equal(h.menu(node).some(i => i.title === '重寫這一篇'), false, 'not while planning or writing');
   h.progress(h.prog('gate2'));

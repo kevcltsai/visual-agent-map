@@ -302,14 +302,6 @@ export class ResearchPaint {
     if (check) check.after(label);
     else header.prepend(label);
   }
-  private isResearching(node: MapNode): boolean {
-    return (
-      this.plugin.topicRuns.isBusy(node.path) ||
-      !!this.plugin.quickExpandPending?.has(node.path) ||
-      // The note is written, its diagrams are still being added.
-      !!this.plugin.topicRuns.charts?.chartJobs.has(node.path)
-    );
-  }
   /**
    * After cards were refreshed in place: the edges, and the header's meter redrawn alone (no map redraw, so a field being
    * typed in stays).
@@ -442,7 +434,8 @@ export class ResearchPaint {
     const store = justDoneOf(this.plugin);
     const failedNow = nodes
       .filter(
-        node => this.notes.get(node.id)?.status === "error" && !this.isResearching(node) && !this.isResearchQueued(node)
+        node =>
+          this.notes.get(node.id)?.status === "error" && !this.plugin.topicRuns.noteRuns.holds(node.path, "researching")
       )
       .map((node): LeftItem => {
         const why = this.notes.get(node.id)?.lastError;
@@ -465,7 +458,7 @@ export class ResearchPaint {
       if (only && !only.has(kind)) return false;
       if (!ABOUT_TEXT.has(kind)) return true;
       const node = byId.get(id);
-      if (node && (this.isResearching(node) || this.isResearchQueued(node))) return false;
+      if (node && this.plugin.topicRuns.noteRuns.holds(node.path, "researching")) return false;
       const note = this.notes.get(id);
       if (!note) return true;
       if (kind === "kept") return holdsKeptLines(note.detail);
@@ -545,9 +538,5 @@ export class ResearchPaint {
     track.setAttr("aria-valuenow", String(done));
     track.setAttr("aria-label", label);
     track.createDiv("vam-research-progress-fill").style.width = `${(done / total) * 100}%`;
-  }
-  /** A topic waiting in a batch (multi-topic or shallow research) for a free slot; it is not running yet. */
-  isResearchQueued(node: MapNode): boolean {
-    return !this.plugin.topicRuns.isBusy(node.path) && !!this.plugin.expansionCoordinator?.isQueued(node.path);
   }
 }

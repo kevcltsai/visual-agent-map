@@ -98,6 +98,7 @@
         "main.ts",
         "ui/ai-setup-modal.ts",
         "ui/card-search-field.ts",
+        "ui/claude-payer-setting.ts",
         "ui/feedback/feedback-window.ts",
         "ui/feedback/report-modal.ts",
         "ui/feedback/survey-modal.ts",
@@ -190,6 +191,9 @@
     {
       "why": "running",
       "files": [
+        "experiences/visual-map/card-research.ts",
+        "experiences/visual-map/card-runs.ts",
+        "experiences/visual-map/ai-note-write.ts",
         "experiences/visual-map/analysis-tree-build.ts",
         "experiences/visual-map/cross-map-paste.ts",
         "experiences/visual-map/growing-kept.ts",
@@ -211,7 +215,6 @@
         "experiences/visual-map/research-proof-lines.ts",
         "experiences/visual-map/research-proof.ts",
         "experiences/visual-map/research-run.ts",
-        "experiences/visual-map/research-write.ts",
         "experiences/visual-map/selection-synthesis-run.ts",
         "experiences/visual-map/session/map-file.ts",
         "experiences/visual-map/topic-integration.ts",

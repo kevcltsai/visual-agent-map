@@ -1,7 +1,7 @@
 // General research writes the note and ignores the reply's child suggestions.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { core, fixture, DEFAULT_SETTINGS, obsidian, withExpansionCoordinator, until, attachTopicRuns, load } = require('./support.cjs');
+const { core, fixture, DEFAULT_SETTINGS, obsidian, withExpansionCoordinator, until, attachTopicRuns, load, runCard } = require('./support.cjs');
 const { makeService } = require('./support-replay.cjs');
 
 const MAP = 'Agent Workspace/Topics/map-a/Map.md';
@@ -32,7 +32,7 @@ async function harness() {
   const view = new VisualAgentMapView({ app }, attachTopicRuns(host));
   view.notes = new Map([[node.id, { title: 'Swing plane' }]]);
   Object.assign(view, { path: MAP, map: mapDoc, contentEl: { querySelector: () => null }, render() {}, ancestorContext: async () => '' }); Object.assign(view.mapWrite ??= {}, { hydrate: async () => {} });
-  await view.researchRun.runAgent(node, { request: { task: 'go', ...research } });
+  await runCard(view, node, { request: { task: 'go', ...research } });
   await until(() => asked === 1 && !host.running.has(node.path));
   await until(() => true);
   return { node, read: () => repo.readNote(node.path, mapDoc) };

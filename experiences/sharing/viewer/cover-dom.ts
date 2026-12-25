@@ -1,7 +1,7 @@
 // The cover picture of a card in the share viewer: the same elements, classes and geometry as the map card
-// (experiences/visual-map/view.ts paintCoverFrame, cover-layout.ts), written with classList because Obsidian's
+// (card-cover-layer.ts paintCoverFrame; the numbers are cover-layout.ts's), written with classList because Obsidian's
 // `addClass`/`createDiv` do not exist on a plain page.
-import { coverDisplay, coverFrameRatio, coverWindow } from "../../visual-map/cover-layout";
+import { coverBoxWidth, coverFrameRatio, coverPlacing } from "../../visual-map/cover-layout";
 import type { ViewerCover, ViewerCoverFrame, ViewerCoverPosition } from "./image-data";
 import { createViewerElement, type ElementFactory } from "./dom";
 
@@ -11,30 +11,22 @@ export interface CoverParts {
   img: HTMLImageElement;
 }
 
-/** Gives the box its share of the content width; beside the text the width is always set (it is the picture column). */
 function sizeBox(frame: HTMLElement, size: number, side: boolean): void {
-  const { width } = coverDisplay(1, size);
-  frame.classList.toggle("is-resized", width < 1 && !side);
-  if (width >= 1 && !side) frame.style.removeProperty("width");
-  else frame.style.setProperty("width", `${width * 100}%`);
+  const box = coverBoxWidth(size, side);
+  frame.classList.toggle("is-resized", box.resized);
+  if (box.width === null) frame.style.removeProperty("width");
+  else frame.style.setProperty("width", box.width);
 }
 
-/** Lays a picture of this shape (width over height) into its box; same inline percentages as `placeCoverFrame` in cover-layout.ts. */
+/** Lays a picture of this shape (width over height) into its box. */
 export function placeCover(parts: CoverParts, shape: number, mask: ViewerCoverFrame | null): void {
-  const win = coverWindow(shape, 1, mask, 1);
-  if (!win) return;
-  parts.frame.style.setProperty("aspect-ratio", String(coverFrameRatio(shape, 1, mask)));
+  const placing = coverPlacing(shape, mask);
+  if (!placing) return;
+  for (const [name, value] of Object.entries(placing.frameStyle)) parts.frame.style.setProperty(name, value);
   parts.frame.classList.add("is-sized");
-  if (!mask || !parts.windowEl) return;
-  const style = parts.windowEl.style;
-  style.setProperty("left", `${win.left * 100}%`);
-  style.setProperty("width", `${win.width * 100}%`);
-  style.setProperty("aspect-ratio", String(win.width / win.height));
-  const img = parts.img.style;
-  img.setProperty("width", `${100 / mask.w}%`);
-  img.setProperty("height", `${100 / mask.h}%`);
-  img.setProperty("left", `${(-mask.x / mask.w) * 100}%`);
-  img.setProperty("top", `${(-mask.y / mask.h) * 100}%`);
+  if (!parts.windowEl) return;
+  for (const [name, value] of Object.entries(placing.windowStyle)) parts.windowEl.style.setProperty(name, value);
+  for (const [name, value] of Object.entries(placing.imgStyle)) parts.img.style.setProperty(name, value);
 }
 
 /**

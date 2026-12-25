@@ -1539,8 +1539,8 @@ test('final question path: briefMayApply never serializes into the context, and 
 test('final question path: the view computes briefMayApply once from the request (empty map, no earlier turn, first round, nothing attached or included); the topic chat never passes it', () => {
   const fs = require('node:fs'), path = require('node:path');
   const read = file => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
-  const view = `${read('experiences/visual-map/view.ts')}\n${read('experiences/visual-map/chat-request.ts')}`;
-  assert.match(view, /\.\.\.this\.chatTurn\.firstTurn\(request\.context\)/);
+  const view = `${read('experiences/visual-map/view.ts')}\n${read('experiences/visual-map/chat-turns.ts')}\n${read('experiences/visual-map/chat-request.ts')}`;
+  assert.match(view, /\.\.\.this\.state\.firstTurn\(request\.context\)/);
   assert.match(read('experiences/visual-map/chat-turn-state.ts'), /briefMayApply: this\.chatBriefMayApply\.has\(context\)/);
   const at = view.indexOf('this.chatTurn.chatBriefMayApply.add(context)');
   assert.ok(at > 0);

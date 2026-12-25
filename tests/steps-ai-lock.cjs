@@ -6,6 +6,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const S = require('./support.cjs');
+const { runCard } = S;
 const dom = require('./support-dom.cjs');
 const { core, fixture, DEFAULT_SETTINGS, obsidian, withExpansionCoordinator, attachTopicRuns, startResearch, until } = S;
 
@@ -97,7 +98,7 @@ async function harness(titles = ['A', 'B'], plugin = {}, modalBase = null) {
   view.chatHighlight.armHighlightFade = () => {}; // the 5 s fade is not under test here
   const hydrate = async () => { view.notes = new Map(await Promise.all(mapDoc.nodes.map(async n => [n.id, await repo.readNote(n.path, mapDoc)]))); };
   Object.assign(view, { path: MAP, map: mapDoc, contentEl: { querySelector: () => null }, render() {}, ancestorContext: async () => '' }); Object.assign(view.mapWrite ??= {}, { hydrate });
-  view.noteRecord.queueCharts = () => {};
+  view.plugin.topicRuns.charts.ask = () => {};
   await hydrate();
   const raw = node => contents.get(node.path);
   return { repo, app, contents, view, host, nodes, calls, notices, raw, modals, reply, hold: () => { gate = []; return gate; } };
@@ -193,7 +194,7 @@ test('the view entries refuse a locked topic before the AI: the topic chat and m
   assert.match(h.notices.at(-1) ?? '', LOCKED_NOTICE, 'the topic chat is not opened');
   assert.equal(h.view.topicChatRequest.topicChatOpen ?? null, null, 'no topic chat window is open on a locked topic');
   h.view.selection.replaceMulti([a.id, b.id]);
-  await h.view.multiResearch.startMultiResearch({ requirements: '', researchMode: 'local', researchDepth: 'normal', imageSearch: false });
+  await h.view.multiResearch.startMultiResearch({ request: { requirements: '', researchMode: 'local', researchDepth: 'normal', imageSearch: false } });
   await until(() => h.view.plugin.expansionBatches.get(`multi-research:${MAP}`)?.status === 'completed');
   assert.deepEqual(h.calls.map(call => call.title), ['B'], 'only the unlocked topic reaches the provider');
   assert.notEqual((await h.repo.readNote(a.path)).summary, 'AI summary');
@@ -207,7 +208,7 @@ test('multi research leaves the final-question card out (the program integrates 
   await h.view.mapWrite.hydrate();
   assert.equal(h.view.cardContext.isFinalQuestionId(q.id), true, 'fixture: Q is the final question');
   h.view.selection.replaceMulti([q.id, b.id]);
-  await h.view.multiResearch.startMultiResearch({ requirements: '', researchMode: 'local', researchDepth: 'normal', imageSearch: false });
+  await h.view.multiResearch.startMultiResearch({ request: { requirements: '', researchMode: 'local', researchDepth: 'normal', imageSearch: false } });
   await until(() => h.view.plugin.expansionBatches.get(`multi-research:${MAP}`)?.status === 'completed');
   assert.deepEqual(h.calls.map(call => call.title), ['B'], 'only the ordinary card reaches the provider');
   assert.notEqual((await h.repo.readNote(q.path)).summary, 'AI summary');
@@ -453,9 +454,9 @@ test('04 charts: a chart result for a topic locked meanwhile is not written; loc
   const jobs = [], aborted = [];
   h.host.addChartsAfterWrite = job => jobs.push(job);
   h.host.abortChartJobs = path => aborted.push(path);
-  delete h.view.noteRecord.queueCharts; // the harness stubs it out; this test drives the real one
+  delete h.view.plugin.topicRuns.charts.ask; // the harness stubs it out; this test drives the real one
   const saved = await h.repo.readNote(a.path);
-  h.view.noteRecord.queueCharts({ path: a.path, saved, context: { title: 'A' }, detail: saved.detail, model: 'gpt-6-luna', language: 'zh-TW' });
+  h.view.plugin.topicRuns.charts.queue({ path: a.path, saved, context: { title: 'A' }, detail: saved.detail, model: 'gpt-6-luna', language: 'zh-TW' }, h.view.noteRecord.charts());
   assert.equal(jobs.length, 1);
   await h.view.aiLockControl.setAiLock([a], true);
   assert.ok(aborted.includes(a.path), 'locking stops the chart job of the topic');
@@ -463,7 +464,7 @@ test('04 charts: a chart result for a topic locked meanwhile is not written; loc
   assert.equal(await jobs[0].apply('Detail with a chart'), false);
   assert.equal(h.raw(a), before, 'no chart is written to a locked topic');
   jobs.length = 0;
-  h.view.noteRecord.queueCharts({ path: a.path, saved: await h.repo.readNote(a.path), context: { title: 'A' }, detail: saved.detail, model: 'gpt-6-luna', language: 'zh-TW' });
+  h.view.plugin.topicRuns.charts.queue({ path: a.path, saved: await h.repo.readNote(a.path), context: { title: 'A' }, detail: saved.detail, model: 'gpt-6-luna', language: 'zh-TW' }, h.view.noteRecord.charts());
   assert.equal(jobs.length, 0, 'a locked topic gets no chart job at all');
 });
 
@@ -484,12 +485,14 @@ for (const [name, becomeAi] of [
     failExchange: (id, reason) => failed.push([id, reason])
   };
   const applied = [];
-  h.host.addChartsAfterWrite = job => h.host.topicRuns.charts.addChartsAfterWrite({ ...job, apply: async charted => { const ok = await job.apply(charted); applied.push(ok); return ok; } });
-  delete h.view.noteRecord.queueCharts; // the harness stubs it out; this test drives the real one
+  const { charts } = h.host.topicRuns; delete charts.addChartsAfterWrite; // the harness stubs it out
+  const ask = charts.addChartsAfterWrite.bind(charts);
+  charts.addChartsAfterWrite = job => ask({ ...job, apply: async charted => { const ok = await job.apply(charted); applied.push(ok); return ok; } });
+  delete h.view.plugin.topicRuns.charts.ask; // the harness stubs it out; this test drives the real one
   await h.repo.updateNote(a.path, { detail: 'Written detail' });
   const saved = await h.repo.readNote(a.path);
   assert.ok(!saved.aiLocked, 'the card is ordinary when the chart is queued');
-  h.view.noteRecord.queueCharts({ path: a.path, saved, context: { title: 'A' }, detail: saved.detail, model: 'gpt-6-luna', language: 'zh-TW' });
+  h.view.plugin.topicRuns.charts.queue({ path: a.path, saved, context: { title: 'A' }, detail: saved.detail, model: 'gpt-6-luna', language: 'zh-TW' }, h.view.noteRecord.charts());
   await until(() => release.length === 1);
   await becomeAi(h, a);
   const before = h.raw(a);
@@ -516,14 +519,14 @@ async function lateChartHarness() {
   };
   const errors = [];
   h.host.mutate = async work => { try { await work(); } catch (error) { errors.push(error); throw error; } };
-  h.host.addChartsAfterWrite = job => h.host.topicRuns.charts.addChartsAfterWrite(job);
+  delete h.host.topicRuns.charts.addChartsAfterWrite; // the harness stubs it out
   h.host.abortChartJobs = path => h.host.topicRuns.charts.abortCharts(path);
-  delete h.view.noteRecord.queueCharts; // the harness stubs it out; this test drives the real one
+  delete h.view.plugin.topicRuns.charts.ask; // the harness stubs it out; this test drives the real one
   const before = await h.repo.readNote(a.path);
   await h.repo.updateNote(a.path, { summary: 'Researched', detail: 'Researched detail', status: 'completed' });
   const saved = await h.repo.readNote(a.path);
   h.view.noteRecord.recordNoteWrite(a.path, before, saved, 'Research');
-  h.view.noteRecord.queueCharts({ path: a.path, saved, context: { title: 'A' }, detail: saved.detail, model: 'gpt-6-luna', language: 'zh-TW' });
+  h.view.plugin.topicRuns.charts.queue({ path: a.path, saved, context: { title: 'A' }, detail: saved.detail, model: 'gpt-6-luna', language: 'zh-TW' }, h.view.noteRecord.charts());
   await until(() => release.length === 1);
   return { h, a, failed, release, errors };
 }
@@ -724,7 +727,7 @@ test('05 merge: the map chat merge of a locked topic is skipped and writes nothi
   await h.view.aiLockControl.setAiLock([a], true);
   h.view.selectionState.canSelectTopics = () => true;
   const before = h.contents.get(MAP);
-  const outcome = await h.view.chatActions.runChatSelection({ kind: 'run_map_action', action: 'merge', title: 'Merged', nodeIds: [a.id, b.id] });
+  const outcome = await h.view.chatTurns.actions.runChatSelection({ kind: 'run_map_action', action: 'merge', title: 'Merged', nodeIds: [a.id, b.id] });
   assert.equal(outcome.status, 'skipped');
   assert.match(outcome.reason, LOCKED_NOTICE);
   assert.equal(h.contents.get(MAP), before);
@@ -740,7 +743,7 @@ test('06 expand: quick explore and the chat expand refuse a locked topic before 
   let outlineCalls = 0;
   h.host.outlineGeneration = { generate: async () => { outlineCalls++; return { nodes: [], markdown: '' }; } };
   await assert.rejects(h.view.outlineAi.quickOutline(p).generate({ presetId: 'default', requirements: '', language: 'en', byContent: true }, signal()), LOCKED_NOTICE);
-  await h.view.chatExpander.chatExpand(p, '');
+  await h.view.chatTurns.expander.chatExpand(p, '');
   assert.equal(outlineCalls, 0, 'provider calls: 0');
   assert.match(h.notices.join('\n'), LOCKED_NOTICE);
   assert.equal(h.host.running.has(p.path), false, 'the chat expand does not stay running');
@@ -795,7 +798,7 @@ test('V3.3 #02 structure: a card changed on disk after the review abandons the s
 
 // ---- ticket 07: map chat ---------------------------------------------------------------------------------------------
 const chatBaseline = h => ({ mdHashes: {}, topicHashes: Object.fromEntries(h.view.map.nodes.map(n => [n.id, { title: h.view.notes.get(n.id).title, parentId: n.parentId }])) });
-const applyChat = (h, action, baseline = chatBaseline(h)) => h.view.chatGate.apply(action, baseline, () => true);
+const applyChat = (h, action, baseline = chatBaseline(h)) => h.view.chatTurns.gate.apply(action, baseline, () => true);
 
 test('07 chat: a rename of a locked card is a tool error saying it is locked, and nothing is written', async () => {
   const h = await harness(['A', 'B']);
@@ -903,13 +906,13 @@ test('07 chat: a picture is not inserted into a locked card; run_map_action on l
   const [a] = h.nodes;
   await h.view.aiLockControl.setAiLock([a], true);
   const before = h.raw(a);
-  const result = await h.view.chatImageFinder.place({ mapPath: MAP, mapId: h.view.map.id, nodeId: a.id }, { url: 'https://example.org/a.png', title: 'A', source: 'https://example.org' }, () => true);
+  const result = await h.view.chatTurns.imageFinder.place({ mapPath: MAP, mapId: h.view.map.id, nodeId: a.id }, { url: 'https://example.org/a.png', title: 'A', source: 'https://example.org' }, () => true);
   assert.equal(result.ok, false);
   assert.match(result.reason, LOCKED_NOTICE);
   assert.equal(h.raw(a), before);
   h.view.selectionState.canSelectTopics = () => true;
   for (const action of ['expand', 'research_standard', 'find_images']) {
-    const outcome = await h.view.chatActions.runChatSelection({ kind: 'run_map_action', action, nodeIds: [a.id], direction: '' });
+    const outcome = await h.view.chatTurns.actions.runChatSelection({ kind: 'run_map_action', action, nodeIds: [a.id], direction: '' });
     assert.equal(outcome.status, 'skipped', action);
     assert.match(outcome.reason, LOCKED_NOTICE, action);
   }
@@ -1051,7 +1054,7 @@ test('busy: a synthesis waiting on a chat-expanded child wakes when the expand e
   const [p] = h.nodes;
   let release; const gate = new Promise(resolve => { release = resolve; });
   h.host.outlineGeneration = { generate: async () => { await gate; return { nodes: [], markdown: '' }; } };
-  const expanding = h.view.chatExpander.chatExpand(p, '');
+  const expanding = h.view.chatTurns.expander.chatExpand(p, '');
   await dom.tick();
   assert.equal(h.host.running.has(p.path), true, 'the expand shows running');
   const idle = h.host.topicRuns.whenIdle([p.path]);
@@ -1066,9 +1069,9 @@ test('busy: Stop on a chat expand reaches it through the topic runs and clears e
   const [p] = h.nodes;
   let seen;
   h.host.outlineGeneration = { generate: (_request, sig) => { seen = sig; return new Promise((_, reject) => sig.addEventListener('abort', () => reject(new Error('aborted')))); } };
-  const expanding = h.view.chatExpander.chatExpand(p, '');
+  const expanding = h.view.chatTurns.expander.chatExpand(p, '');
   await dom.tick();
-  assert.equal(h.host.topicRuns.hasTask(p.path), true);
+  assert.equal(h.host.topicRuns.noteRuns.has(p.path, 'task'), true);
   h.host.topicRuns.stopTask(p.path);
   assert.equal(seen.aborted, true);
   assert.equal((await expanding).status, 'stopped');
@@ -1085,7 +1088,7 @@ test('busy: a chat expand while the same parent is still reading its sources for
   const batch = h.view.researchRun.startShallowResearch(p, [k], { ...synthesis, shallowResearch: true });
   await dom.tick();
   assert.equal(h.host.quickExpandPending.has(p.path), true, 'the batch has marked the parent');
-  const expand = h.view.chatExpander.chatExpand(p, '');
+  const expand = h.view.chatTurns.expander.chatExpand(p, '');
   await Promise.race([expand, new Promise(resolve => setTimeout(resolve, 300))]);
   releaseSources([]);
   await Promise.race([expand, new Promise(resolve => setTimeout(resolve, 500))]);
@@ -1207,7 +1210,7 @@ test('1-ii undo order: research writes the suggestion; apply, undo, redo and a m
   const original = h.raw(a), before = await h.repo.readNote(a.path);
   h.view.cardContext.mapStyle = async () => ({ style: undefined });
   h.reply.titleSuggestion = { title: SUGGESTED.title, reason: SUGGESTED.reason };
-  const handle = await h.view.researchRun.runAgent(a, { request: { task: 'go', ...research } });
+  const handle = await runCard(h.view, a, { request: { task: 'go', ...research } });
   await handle.finished;
   await h.view.mapWrite.hydrate();
   assert.equal(h.view.notes.get(a.id).titleSuggestion?.for, 'A', 'research stored the suggestion for the title it ran on');

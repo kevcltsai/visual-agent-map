@@ -11,15 +11,14 @@ import { type Note } from "../../repository";
 import { rereadNote } from "./reread-note";
 import { justDoneOf } from "./just-done";
 import { cardsOverlapAny } from "../../map-layout";
-import { type AiResult, type TaskContext } from "../../ai/types";
-import { type RunStyle } from "../../ai/note-style-store";
+import { type TaskContext } from "../../ai/types";
 import { researchTopicTask } from "./steps/fragments";
 import { researchContext } from "./ai-mode";
 import { CardStopped } from "./expansion-batch";
 import { failedCards, failedNext } from "./research-report";
-import { type AgentTaskHandle, type RunOnceModel, type TaskOptions } from "./modals";
-import { type ResearchStart } from "./topic-run";
-import { type CardWatch } from "./research-flow";
+import { type RunOnceModel, type TaskOptions } from "./modals";
+import { type ResearchOutcome, type ResearchStage, type ResearchStart } from "./card-research";
+import { type ChartSteps } from "./research-charts";
 import { buildCardTree, type PlanNode } from "./subtree-plan";
 import { MapSession } from "./session/map-session";
 import { NoteWriteRecord } from "./note-write-record";
@@ -74,27 +73,16 @@ export interface CardResearch {
    */
   choices: TaskOptions;
   signal: AbortSignal;
-  /** The AI accepted the request. */
-  accepted?: () => void;
+  /** Hears each step of the run, in the order of {@link ResearchStage}. */
+  onStage?: (stage: ResearchStage) => void;
   /** With the web off, pictures and videos are switched off too; "asAsked" leaves this run's words on them as given. */
   offlineMedia?: "asAsked";
-  /**
-   * Failures are told here and the call resolves. Absent: it throws when the research did not start or failed, and
-   * {@link CardStopped} when only this card was stopped.
-   */
-  onFailed?: (message: string) => void;
-  /** The run was handed to the run module (also when it refused to start). */
-  onLaunched?: () => void;
   /** Takes user additions while the main call runs (the topic chat window). */
   steer?: ResearchSteer;
   /** False: this entry never asks for charts. Otherwise they follow the research depth. */
   charts?: boolean;
-  /** The reply, once the note was written. */
-  onResult?: (result: AiResult) => void;
-  /** The note is written; the card goes on with its proofread and picture. */
-  onSaved?: () => void;
-  /** The note is saved and proofread; only its picture search is left. */
-  onTextFinal?: (result: AiResult) => void;
+  /** What the charts of the written note wait for and what stops them; absent: at once, on their own. */
+  chartSteps?: ChartSteps;
   /** Shared by the cards of a batch, so an unreadable template block is told once. */
   gate?: { shown: boolean };
   /** The map as it was when the batch started: it decides the language, not the map on screen now. */
@@ -106,25 +94,20 @@ export interface CardResearch {
   plan?: CardPlan | "none";
   /** A card of the fast flow: its brief comes with its stages. */
   staged?: ResearchStart["staged"];
-  /** A planned batch with a cross proofread: it hears the saved note and starts the charts. */
-  watch?: CardWatch;
-  /** 全部研究: its Stop also stops the chart step of this card. */
-  chartOwner?: AbortSignal;
   /** Passed in by the picture-book run: its guards, request fields and note template. */
   book?: { pipeline: NonNullable<ResearchStart["pipeline"]>; request: Partial<TaskContext>; template?: string };
 }
 
-/** One start on the run module with a request that is already built (see {@link ResearchRun.runAgent}). */
-export interface AgentRun extends Pick<
-  ResearchStart,
-  "done" | "failed" | "runOnce" | "steer" | "pipeline" | "staged" | "sendAgain" | "superseded"
-> {
-  request?: Partial<TaskContext> & { runStyle?: RunStyle };
-  accepted?: () => void;
-  watch?: CardWatch;
-  chartOwner?: AbortSignal;
-  onSaved?: () => void;
-  onTextFinal?: (result: AiResult) => void;
+/**
+ * What a card's research came to for the batch it ran in: it throws when the research did not start or failed, and
+ * {@link CardStopped} when only this card was stopped. A stop of the whole batch (`signal`) is neither written nor failed.
+ */
+export function cardOfBatch(outcome: ResearchOutcome, signal: AbortSignal): "written" | undefined {
+  if (outcome.kind === "written") return "written";
+  const { kind, message } = outcome;
+  if (kind === "not_started") throw new Error(message ?? t("ui.shallow_research_did_not_start"));
+  if (signal.aborted || message === undefined) return undefined;
+  throw kind === "stopped" ? new CardStopped(message) : new Error(message);
 }
 
 /** Research on the map's topics: one topic's run, and the brief research of newly added subtopics. */
@@ -353,18 +336,22 @@ export class ResearchRun {
       key,
       children,
       async (child, batchSignal, accepted, saved) =>
-        this.researchCard(child, {
-          choices: { ...pendingOptions, sharedReferenceCondense: sources.sharedCondense },
-          signal: batchSignal,
-          accepted: () => {
-            anyAccepted = true;
-            accepted();
-          },
-          plan: "none",
-          gate,
-          languageSource,
-          onSaved: saved
-        }),
+        cardOfBatch(
+          await this.researchCard(child, {
+            choices: { ...pendingOptions, sharedReferenceCondense: sources.sharedCondense },
+            signal: batchSignal,
+            onStage: ({ step }) => {
+              if (step === "accepted") {
+                anyAccepted = true;
+                accepted();
+              } else if (step === "written") saved();
+            },
+            plan: "none",
+            gate,
+            languageSource
+          }),
+          batchSignal
+        ),
       () => {
         const state = this.plugin.expansionBatches.get(key);
         if (!self && state?.status === "running") this.plugin.quickExpandPending.add(parent.path);
@@ -401,200 +388,125 @@ export class ResearchRun {
     );
   }
   /**
-   * Researches one card and resolves when it has ended. "written": the note was written. How a failure comes back:
-   * see {@link CardResearch.onFailed}.
+   * Researches one card and resolves when it has ended, with how it came out. This builds the request from what only the view
+   * knows (the map, the ancestors, the style notices); the run module does the research and says what to undo.
    */
-  async researchCard(child: MapNode, research: CardResearch): Promise<"written" | undefined> {
-    const { choices, signal, accepted, charts = true, onResult, onFailed, gate, languageSource, book } = research;
-    const note = await this.plugin.repo.readNote(child.path, this.session.map ?? undefined);
+  async researchCard(node: MapNode, research: CardResearch): Promise<ResearchOutcome> {
+    const { choices, signal, charts = true, gate, languageSource, book, onStage } = research;
+    const note = await this.plugin.repo.readNote(node.path, this.session.map ?? undefined);
     const outputLanguage = this.cardLanguage(choices.outputLanguage, languageSource, note);
     const referenceGroups = choices.referenceGroups ?? (await this.cardContext.readMapSourceGroups(signal));
     const handed = typeof research.plan === "object" ? research.plan : undefined;
     let plan = handed;
     if (research.plan === undefined) {
-      const own = await this.ownPlan(child, outputLanguage, signal, choices);
-      if ("stop" in own) {
-        if (own.stop === undefined) return undefined;
-        if (!onFailed) throw new Error(own.stop);
-        onFailed(own.stop);
-        return undefined;
-      }
+      const own = await this.ownPlan(node, outputLanguage, signal, choices);
+      if ("stop" in own) return { kind: "not_started", ...(own.stop === undefined ? {} : { message: own.stop }) };
       plan = own.plan;
     }
     const clearMedia = choices.switches?.web === false && research.offlineMedia !== "asAsked";
     const runStyle = await this.cardContext.detailTemplateFor(
-      child,
+      node,
       choices.noteStyle,
       gate,
       outputLanguage,
       book?.template
     );
-    let started = false;
-    let failure: string | undefined;
-    let stopped = false;
-    let written = false;
-    const handle = await this.runAgent(child, {
-      done: result => {
-        written = true;
-        onResult?.(result);
-      },
-      failed: (message, byUser) => {
-        failure = message;
-        stopped = !!byUser;
-        onFailed?.(message);
-      },
-      request: {
-        runStyle,
-        rules: "",
-        referenceGroups,
-        referenceDelivery: "direct",
-        ...(choices.preparedReferenceFindings !== undefined
-          ? { preparedReferenceFindings: choices.preparedReferenceFindings }
+    const request: ResearchStart["request"] = {
+      runStyle,
+      rules: "",
+      referenceGroups,
+      referenceDelivery: "direct",
+      ...(choices.preparedReferenceFindings !== undefined
+        ? { preparedReferenceFindings: choices.preparedReferenceFindings }
+        : {}),
+      ...(choices.sharedReferenceCondense ? { sharedReferenceCondense: choices.sharedReferenceCondense } : {}),
+      signal,
+      outputLanguage,
+      // With the web switched off nothing is looked for, whatever a one-time word asked.
+      ...researchContext(
+        clearMedia ? { ...choices, visualMode: "off", videoMode: choices.videoMode && "off" } : choices,
+        charts
+      ),
+      // A whole rewrite the user asked for: this run replaces the note (backup first) instead of the style's update mode.
+      ...(choices.updateMode
+        ? { updateMode: choices.updateMode }
+        : choices.rewrite
+          ? { updateMode: "fresh" as const }
           : {}),
-        ...(choices.sharedReferenceCondense ? { sharedReferenceCondense: choices.sharedReferenceCondense } : {}),
-        signal,
-        outputLanguage,
-        // With the web switched off nothing is looked for, whatever a one-time word asked.
-        ...researchContext(
-          clearMedia ? { ...choices, visualMode: "off", videoMode: choices.videoMode && "off" } : choices,
-          charts
-        ),
-        // A whole rewrite the user asked for: this run replaces the note (backup first) instead of the style's update mode.
-        ...(choices.updateMode
-          ? { updateMode: choices.updateMode }
-          : choices.rewrite
-            ? { updateMode: "fresh" as const }
-            : {}),
-        ...(plan?.brief ? { planBrief: plan.brief } : {}),
-        ...(plan?.userText ? { planUserText: plan.userText } : {}),
-        ...(plan?.figureNames.length ? { planFigureNames: [...plan.figureNames] } : {}),
-        ...(book?.request ?? {}),
-        // A picture book's requirements are its own settings; the sentence of the chat's button is not the user's own.
-        ...(!book &&
-        !choices.noOwnRequest &&
-        choices.requirements?.trim() &&
-        !isCardTaskSentence("research", choices.requirements)
-          ? { extraRequest: true as const }
-          : {}),
-        task: [
-          note.prompt || researchTopicTask(outputLanguage, note.title),
-          plan?.carriesRequirements ? "" : choices.requirements
-        ]
-          .filter(Boolean)
-          .join("\n\n")
-      },
-      accepted: () => {
-        started = true;
-        accepted?.();
-      },
-      runOnce: choices.runOnce,
-      superseded: choices.superseded,
-      pipeline: book?.pipeline,
-      staged: research.staged,
-      watch: research.watch,
-      steer: research.steer,
-      // A card of a batch that was handed its plan.
-      sendAgain: !!handed,
-      chartOwner: research.chartOwner,
-      onSaved: research.onSaved,
-      onTextFinal: research.onTextFinal
-    });
-    research.onLaunched?.();
-    if (!onFailed && (!started || !handle)) throw new Error(failure ?? t("ui.shallow_research_did_not_start"));
-    if (handle) await handle.finished;
-    if (onFailed) return written ? "written" : undefined;
-    // Stopped from the card itself while the batch goes on: neither written nor failed.
-    if (stopped && !written && !signal.aborted) throw new CardStopped(failure);
-    if (failure && !signal.aborted) throw new Error(failure);
-    // A card whose note was written counts as done even when Stop came during its proofread.
-    return written ? "written" : undefined;
-  }
-  /**
-   * Starts a research on one topic through the plugin's run module. The module owns registration, progress, the stale
-   * check and the write; this supplies what only the view knows: the map, the ancestors, the style notices, the redraw
-   * and the undo step.
-   */
-  runAgent(node: MapNode, run: AgentRun = {}): Promise<AgentTaskHandle | null> {
-    const { request, runOnce, failed, steer, pipeline, staged, watch, sendAgain, chartOwner } = run;
-    const { onSaved, onTextFinal } = run;
+      ...(plan?.brief ? { planBrief: plan.brief } : {}),
+      ...(plan?.userText ? { planUserText: plan.userText } : {}),
+      ...(plan?.figureNames.length ? { planFigureNames: [...plan.figureNames] } : {}),
+      ...(book?.request ?? {}),
+      // A picture book's requirements are its own settings; the sentence of the chat's button is not the user's own.
+      ...(!book &&
+      !choices.noOwnRequest &&
+      choices.requirements?.trim() &&
+      !isCardTaskSentence("research", choices.requirements)
+        ? { extraRequest: true as const }
+        : {}),
+      task: [
+        note.prompt || researchTopicTask(outputLanguage, note.title),
+        plan?.carriesRequirements ? "" : choices.requirements
+      ]
+        .filter(Boolean)
+        .join("\n\n")
+    };
     // A card tied to anchors on a picture: the research reads the picture's note and the anchor notes, never the picture itself.
     // Told with the result, in the list of what is left, so nobody takes it for a research that looked at the picture.
-    const noImage = !pipeline && !!this.anchorContextText(node.id, "en");
-    const startMapId = this.session.map?.id;
-    // The web was on: a text without anything from it is told once for the whole run, in the list of what is left (never a notice per card).
-    // A chapter of a picture book is written from its cards, and the book checks its own sources.
-    const webMap = !pipeline && request?.switches?.web ? startMapId : undefined;
-    const done = webMap
-      ? (...args: Parameters<NonNullable<AgentRun["done"]>>): void => {
-          const { retrievals } = args[0];
-          if (retrievals !== undefined) justDoneOf(this.plugin).searched(webMap, node.id, retrievals > 0);
-          run.done?.(...args);
-        }
-      : run.done;
+    const noImage = !book && !!this.anchorContextText(node.id, "en");
+    const mapId = this.session.map?.id;
     /** Old numbers and links this run's text had left out. */
     let putBack = 0;
     // The cards as the prompt's tree showed them: a proposal's basis (titles, parents) is what the model saw.
     let shown: PlanNode[] = [];
     // The notes of the cards above, shared by the two texts made of them.
     let above: Promise<Note[]> | undefined;
-    // The file as the run found it, read before the run marks the card running: undo puts these bytes back.
-    const hooks = this.noteRecord.writebackHooks();
-    const fileBefore = Promise.resolve(hooks.readRaw?.(node.path)).catch(() => undefined);
-    return this.plugin.topicRuns.start(node.path, "research", {
-      ...hooks,
-      ...(steer ? { steer } : {}),
-      ...(pipeline ? { pipeline } : {}),
-      ...(staged ? { staged } : {}),
-      ...(sendAgain ? { sendAgain } : {}),
-      ...(run.superseded ? { superseded: run.superseded } : {}),
-      ...(onTextFinal ? { textFinal: onTextFinal } : {}),
+    const outcome = await this.plugin.topicRuns.start(node.path, "research", {
+      ...this.noteRecord.writebackHooks(),
+      record: write => {
+        if (write.kind === "text" && mapId && !book) {
+          justDoneOf(this.plugin).lookedAt(mapId, node.id, !noImage, write.before);
+          justDoneOf(this.plugin).putBack(mapId, node.id, putBack);
+        }
+        this.noteRecord.record(write);
+      },
+      putBack: count => (putBack = count),
+      charts: this.noteRecord.charts(research.chartSteps),
+      onStage: stage => {
+        if (stage.step === "proposals") this.reviewControl.keepTreeProposals(stage.drafts, stage.refs, shown, mapId);
+        onStage?.(stage);
+      },
+      steer: research.steer,
+      pipeline: book?.pipeline,
+      staged: research.staged,
+      // A card of a batch that was handed its plan.
+      sendAgain: !!handed,
+      superseded: choices.superseded,
       origin: this.host.owner(),
       map: this.session.map ?? undefined,
       usageMapPath: this.session.path || undefined,
       request,
-      runOnce,
-      done,
-      failed,
+      runOnce: choices.runOnce,
       // Off the header: the button that stops the run is there.
       notify: sayOnce,
-      accepted: run.accepted,
-      putBack: count => (putBack = count),
       resolveStyle: language => this.cardContext.detailTemplateFor(node, undefined, undefined, language),
       ancestors: language =>
         this.cardContext.ancestorContext(node, language, (above = this.cardContext.ancestorNotes(node))),
       ancestorPath: () => this.cardContext.ancestorPathContext(node, above),
       mapTree: instruction => buildCardTree((shown = this.cardContext.subtreePlanNodes()), node.id, instruction),
-      onTreeProposals: (drafts, refs) => this.reviewControl.keepTreeProposals(drafts, refs, shown, startMapId),
       userTexts: () => this.cardContext.userTextContext(node.id),
       anchorContext: language => this.anchorContextText(node.id, language),
       onStarted: async () => {
         await rereadNote(this.session, this.plugin.repo, node);
         this.host.render(true);
-      },
-      onWritten: ({ before, after }) => {
-        const written = Promise.resolve(hooks.readRaw?.(node.path)).catch(() => undefined);
-        if (startMapId && !pipeline) {
-          justDoneOf(this.plugin).lookedAt(startMapId, node.id, !noImage, before);
-          justDoneOf(this.plugin).putBack(startMapId, node.id, putBack);
-        }
-        // The note must be recorded at once (the batch and its undo step wait for it); the bytes join the step when read.
-        this.noteRecord.recordNoteWrite(node.path, before, after, t("ui.research_task"), true, {
-          bytes: Promise.all([fileBefore, written]).then(([from, to]) =>
-            from && to ? { before: from, after: to } : undefined
-          )
-        });
-        watch?.saved(after);
-        onSaved?.();
-      },
-      onProofWritten: ({ before, after }) => {
-        this.noteRecord.recordProofFix(node.path, before, after);
-        watch?.changed(after);
-      },
-      onImageWritten: ({ before, after }) => {
-        this.noteRecord.recordNoteWrite(node.path, before, after, t("ui.research_image_undo"));
-        watch?.changed(after);
-      },
-      queueCharts: job => this.noteRecord.queueBatchCharts(job, watch, chartOwner)
+      }
     });
+    if (outcome.kind !== "written") return outcome;
+    // The web was on: a text without anything from it is told once for the whole run, in the list of what is left (never a notice
+    // per card). A chapter of a picture book is written from its cards, and the book checks its own sources.
+    const { retrievals } = outcome.result;
+    if (!book && request.switches?.web && mapId && retrievals !== undefined)
+      justDoneOf(this.plugin).searched(mapId, node.id, retrievals > 0);
+    return outcome;
   }
 }

@@ -3,7 +3,7 @@
 // links a rewrite dropped. Layer 2 of the ai-semantic check: the note that was written is scanned, not only the context.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { load, core, fixture, DEFAULT_SETTINGS, obsidian, withExpansionCoordinator, until, attachTopicRuns } = require('./support.cjs');
+const { load, core, fixture, DEFAULT_SETTINGS, obsidian, withExpansionCoordinator, until, attachTopicRuns, runCard } = require('./support.cjs');
 const { promptsFor, makeService } = require('./support-replay.cjs');
 
 const { NoteStyleStore } = load('ai/note-style-store.ts', { obsidian });
@@ -57,7 +57,7 @@ async function harness({ style = 'builtin:ai-suggested', detail } = {}) {
   const run = async (reply, extra = {}) => {
     replies.push(reply);
     const before = contexts.length;
-    await view.researchRun.runAgent(node, { request: { task: 'go', ...research, ...extra } });
+    await runCard(view, node, { request: { task: 'go', ...research, ...extra } });
     await until(() => contexts.length === before + 1 && !host.running.has(node.path));
     await until(() => true);
   };

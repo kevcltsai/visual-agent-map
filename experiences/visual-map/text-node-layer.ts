@@ -19,6 +19,7 @@ import {
   type TextItem
 } from "./canvas-items";
 import { MapCanvas } from "./map-canvas";
+import { textBlocks } from "./text-blocks";
 import { MapLayout, estimateTextWidth, TEXT_NODE_HEIGHT } from "./map-layout";
 import { MapWrite } from "./map-write";
 import { CanvasItemEdits } from "./canvas-item-edits";
@@ -174,16 +175,14 @@ export class TextNodeLayer {
     const layer = stage.createDiv("vam-text-nodes");
     layer.setAttr("role", "group");
     layer.setAttr("aria-label", t("ui.text_nodes_group"));
-    for (const text of texts) {
-      if (attachedIds.has(text.id)) {
-        const parent = this.map.nodes.find(node => node.id === text.parentId);
-        if (!parent || parent.collapsed || !this.mapCanvas.cardEls.has(parent.id)) continue;
-      }
-      const el = layer.createDiv("vam-text-node");
+    const under = (text: TextItem): MapNode | null | undefined =>
+      attachedIds.has(text.id) ? this.map?.nodes.find(node => node.id === text.parentId) : null;
+    for (const block of textBlocks(texts, under, id => this.mapCanvas.cardEls.has(id))) {
+      const text = block.source;
+      const el = layer.createDiv(block.classes);
       el.dataset.itemId = text.id;
-      if (!attachedIds.has(text.id)) el.addClass("is-free");
       el.setAttr("role", "note");
-      const free = !attachedIds.has(text.id),
+      const { free } = block,
         liveLinks = free ? this.liveLinks(text) : [];
       el.setAttr(
         "aria-label",
@@ -192,13 +191,9 @@ export class TextNodeLayer {
           : t("ui.text_node_label", text.text.slice(0, 60))
       );
       el.tabIndex = 0;
-      el.style.left = `${text.x}px`;
-      el.style.top = `${text.y}px`;
-      // No stored width: the block is as wide as its text (CSS max-content, capped); a stored one is fixed and the text wraps.
-      if (text.width !== undefined) {
-        el.style.width = `${text.width}px`;
-        el.addClass("has-width");
-      }
+      el.style.left = block.left;
+      el.style.top = block.top;
+      if (block.width !== null) el.style.width = block.width;
       el.createDiv({ cls: "vam-text-node-body", text: text.text });
       this.mapCanvas.textEls.set(text.id, el);
       el.addEventListener("focus", () => el.addClass("is-selected"));

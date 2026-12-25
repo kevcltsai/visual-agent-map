@@ -28,6 +28,8 @@ export interface UsageEntry extends UsageTokens {
   /** At least one provider-reported side is unavailable; numeric fields are known subtotals. */
   incomplete?: true;
   durationMs?: number;
+  /** Present when the user's own API key paid for this call; absent: the signed-in account, or a row from before there was a choice. */
+  payer?: "apiKey";
   /** How much source text went into the prompt (counts only, never content); set by the research proofread. */
   sources?: UsageSources;
 }
@@ -41,6 +43,14 @@ export interface UsageSources {
   chars: number;
   /** Characters of the pages that were cut (fetched but not sent), for judging the budget. */
   cutChars: number;
+}
+
+/** Which rows a sum counts; each absent part leaves that side open. */
+interface UsageFilterQuery {
+  mapPath?: string;
+  since?: number;
+  provider?: UsageProvider;
+  payer?: "apiKey";
 }
 
 /** A query answer: the value, or "unreadable" when `ai-usage.json` could not be read (never shown as zero). */
@@ -87,6 +97,7 @@ function isEntry(value: unknown): value is UsageEntry {
     typeof value.estimated === "boolean" &&
     (value.incomplete === undefined || value.incomplete === true) &&
     (value.durationMs === undefined || isCount(value.durationMs)) &&
+    (value.payer === undefined || value.payer === "apiKey") &&
     (value.sources === undefined ||
       (isRecord(value.sources) &&
         [
@@ -240,8 +251,9 @@ export class AiUsageStore {
   /**
    * Input and output tokens since `since` (ms, inclusive; absent = all time), for one map or all, and one provider
    * or both. Folded months keep a per-provider breakdown; months folded before it existed count under Total only.
+   * `payer` counts the detail rows alone: a folded month does not know who paid.
    */
-  totals(query: { mapPath?: string; since?: number; provider?: UsageProvider } = {}): UsageQuery<UsageSum> {
+  totals(query: UsageFilterQuery = {}): UsageQuery<UsageSum> {
     if (this.loadError) return { status: "unreadable" };
     const sum: UsageSum = ZERO();
     this.each(query, (_action, tokens, estimated) => {
@@ -299,16 +311,18 @@ export class AiUsageStore {
   }
 
   private each(
-    query: { mapPath?: string; since?: number; provider?: UsageProvider },
+    query: UsageFilterQuery,
     visit: (action: UsageAction, tokens: UsageTokens & { incomplete?: true }, estimated: boolean) => void
   ): void {
-    const { mapPath, since, provider } = query;
+    const { mapPath, since, provider, payer } = query;
     for (const entry of this.entries) {
       if (mapPath !== undefined && entry.mapPath !== mapPath) continue;
       if (provider !== undefined && entry.provider !== provider) continue;
+      if (payer !== undefined && entry.payer !== payer) continue;
       if (since !== undefined && Date.parse(entry.at) < since) continue;
       visit(entry.action, entry, entry.estimated);
     }
+    if (payer !== undefined) return;
     // A folded month counts when it starts at or after `since`; it only ever holds rows older than the detail window.
     // With a provider filter only that provider's breakdown counts (months folded before it existed have none).
     for (const [key, bucket] of Object.entries(this.monthly)) {

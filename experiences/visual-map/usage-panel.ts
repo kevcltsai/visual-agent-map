@@ -35,6 +35,8 @@ interface TotalCell {
   /** Input and output, one line each. */
   input: HTMLElement;
   output: HTMLElement;
+  /** The part paid with an API key; hidden while there is none. */
+  apiKey: HTMLElement;
 }
 interface MountedPanel extends PanelParts {
   doc: Document | null;
@@ -246,7 +248,9 @@ export class UsageControl {
       box.createEl("small", { text: label });
       const strong = box.createEl("strong");
       const detail = box.createEl("em");
-      return { strong, input: detail.createSpan(), output: detail.createSpan() };
+      const cell = { strong, input: detail.createSpan(), output: detail.createSpan(), apiKey: detail.createSpan() };
+      cell.apiKey.hidden = true;
+      return cell;
     };
     const cells = {
       map: cell(t("ui.usage_this_map")),
@@ -317,6 +321,15 @@ export class UsageControl {
     total(parts.cells.map, map.value);
     total(parts.cells.today, today.value);
     total(parts.cells.month, month.value);
+    for (const [cell, since] of [
+      [parts.cells.today, localDayStart()],
+      [parts.cells.month, localMonthStart()]
+    ] as const) {
+      const paid = this.store.totals({ since, provider, payer: "apiKey" });
+      const known = paid.status === "ready" ? paid.value : null;
+      cell.apiKey.hidden = !known || (!sum(known) && !known.incomplete);
+      if (known) cell.apiKey.setText(t("ui.usage_api_key_0", mark(sum(known), known.estimated || known.incomplete)));
+    }
 
     const noUsage = sum(map.value) === 0 && !map.value.incomplete;
     parts.empty.hidden = !noUsage;

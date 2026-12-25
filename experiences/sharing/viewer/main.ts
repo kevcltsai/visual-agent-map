@@ -1,6 +1,5 @@
 import { cardSummary } from "../../../core/deep-summary";
 import {
-  analysisRoles,
   applyCollapseLevel,
   CARD_WIDTH,
   clampCardHeight,
@@ -10,27 +9,17 @@ import {
   walkDescendants,
   type MapNode
 } from "../../../map-graph";
-import { arrangeMap, medianHeight, type LayoutKind } from "../../../map-layout";
+import { arrangeMap, medianHeight } from "../../../map-layout";
 import { arrangeMapWithRings, ringOutwardDirections, ringTreeIds } from "../../../map-layout-text";
 import { isBranchDirection } from "../../../layouts/compose";
 import { withTextParents } from "../../../map-graph";
 import { boundaryBounds, type AnnotatedImageItem, type CanvasItem, type TextItem } from "../../visual-map/canvas-items";
-import { ringMembers, ringSide } from "../../visual-map/image-ring";
+import { ringMembers } from "../../visual-map/image-ring";
 import { dockImageRoots, imageRootBar, imageRootFollowers } from "../../visual-map/image-root";
-import {
-  pointToBoxLabelPoint,
-  pointToBoxPathData,
-  pointToBoxStraightLabelPoint,
-  pointToBoxStraightPathData,
-  relationAxisFor,
-  relationLabelPoint,
-  edgePathData,
-  relationPathData,
-  treeEdgePathData,
-  fishboneSpinePathData,
-  type RelationBox
-} from "../../visual-map/relation-geometry";
-import { branchDirectionResolver, edgeBoxReader, lineKind, treeDepthResolver } from "../../visual-map/tree-edge-rules";
+import { type RelationBox } from "../../visual-map/relation-geometry";
+import { edgeBoxReader } from "../../visual-map/tree-edge-rules";
+import { anchorLines, relationLines } from "../../visual-map/link-lines";
+import { treeLines } from "../../visual-map/tree-lines";
 import { drawSheets } from "../../visual-map/depth-sheets";
 import { zoneNeighbours, zoneRects, zoneTrees } from "../../visual-map/tree-zones";
 import { nextZoomTier, TOOLS_MIN_ZOOM, type ZoomTier } from "../../visual-map/zoom-tier";
@@ -40,7 +29,6 @@ import type { BracketRect } from "../../visual-map/summary-bracket-geometry";
 import type { ShareViewerUi } from "../share-viewer-ui";
 import { isCompactEntry } from "../share-translate-compact";
 import { fillDetail, fillTranslatedDetail, linkRow } from "./detail";
-import { shownEnds } from "../../../core/relation-direction";
 import { createViewerElement } from "./dom";
 import { createReading, type Reading, type ReadingEntry } from "./reading";
 import { readTopicColor, readTopicStyle, type TopicColor } from "../../../topic-colors";
@@ -48,6 +36,9 @@ import { markerSymbol, readTopicMarkers, type TopicMarker } from "../../../topic
 import { pickShareLanguage, shareLanguageKey, shareReadKey } from "./language";
 import { buildCover, placeCardCover, removeCardCover } from "./cover-dom";
 import { readLayout, readRefs, readSummaries, readTexts } from "./text-data";
+import { drawTextBlocks } from "./text-nodes";
+import { refPlace } from "../../visual-map/ref-cards";
+import { CLIP_PARTS, styleData } from "../../visual-map/card-face";
 import { takePlaces, type Spot } from "./take-places";
 import { createAnchors } from "./anchors";
 import { drawnBounds } from "./bounds";
@@ -60,11 +51,11 @@ import { carryFolded, drawnCovered, placesWhole, pushRevealed, rememberPlaces, w
 import { createHoverPreview } from "./hover-preview";
 import { ICONS } from "./icons";
 import { createLegend } from "./legend";
-import { lightRelations, partLineData, startHead, type DrawnRelation } from "./map-lines";
+import { lightRelations, linkShapes, pictureLinks, treeLineShapes, type DrawnRelation } from "./map-lines";
 import { firstIn, headTags, holdHeights, markTrust, openPosition, refCard, speak, drawTreeAreas } from "./map-look";
 import { fill, readJson, readUiExtras, uiFrom } from "./ui-text";
 import { createScaleControl } from "./scale-control";
-import { arrowPolygons, readFrames, readRelations, relationRows, type ViewerRelationKind } from "./relation-data";
+import { readFrames, readRelations, relationRows } from "./relation-data";
 import {
   fitShapePaddings,
   markClippedCards,
@@ -699,7 +690,7 @@ export function startViewer(doc: Document): void {
     drawTreeAreas(doc, zonesEl, lines.zones, zones, ui.treeKindNames);
     tones.paint(zones);
   }
-  /** Draws the tree lines as the map does (view.ts drawEdges): by the direction each branch grows in, then the lines from anchors to topic cards. */
+  /** Draws the tree lines (`treeLines`, which the map draws from too), then the relations and the brackets. */
   function drawEdges(): void {
     // A synchronous draw supersedes the queued drag/cover draw.
     if (edgeFrame !== null) window.cancelAnimationFrame?.(edgeFrame);
@@ -708,136 +699,32 @@ export function startViewer(doc: Document): void {
     edges.replaceChildren();
     drawZones();
     drawFrames();
-    // A parent and child that also hold a relation show only the relation's line (edge-layer.ts drawEdges).
     const related = new Set(relations.flatMap(({ from, to }) => [`${from}\n${to}`, `${to}\n${from}`]));
-    const mapDirection = mapLayout.direction;
-    const rings = images.length ? ringOutwardDirections(nodes, imageItems(), cardHeights()) : new Map<string, string>();
-    const drawnTexts = new Map<string, string>();
-    for (const text of texts) if (text.parentId && textEls.has(text.id)) drawnTexts.set(text.id, text.parentId);
-    const directionOf = branchDirectionResolver(nodes, mapDirection, drawnTexts, rings);
-    const edgeDepth = treeDepthResolver(nodes, byId);
-    const roles = analysisRoles(nodes);
+    const items = imageItems();
     const boxFor = edgeBoxReader(boxOf);
-    const all: SVGElement[] = [];
-    for (const known of [lines.edges, lines.parts, lines.spines, lines.refs]) known.clear();
-    // Pictures with a root topic (as view.ts drawEdges): the root's lines start and end at the box of bar plus picture; a part with an
-    // anchor line has no tree line, one without an anchor gets a dashed line from the middle of the picture's lower edge.
-    const partOf = new Map<string, { anchored: boolean }>();
-    if (rootImages.size)
-      for (const member of ringMembers(imageItems(), nodes))
-        if (rootImages.get(byId.get(member.topicId)?.parentId ?? "")?.id === member.imageId)
-          partOf.set(member.topicId, { anchored: member.anchorId !== undefined });
-    const unionBox = (image: ViewerImage): RelationBox => {
-      const bar = imageRootBar(image);
-      return { x: image.x, y: bar.y, width: image.w, height: bar.height + image.h };
+    const boxIn = (els: ReadonlyMap<string, HTMLElement>) => (id: string) => {
+      const el = els.get(id);
+      return el && boxFor(el);
     };
-    const treeLine = (parent: HTMLElement, child: HTMLElement, direction: string, depth: number): string => {
-      const a = boxFor(parent);
-      const b = boxFor(child);
-      return direction === "right"
-        ? edgePathData(a.x + a.width, a.y + a.height / 2, b.x, b.y + b.height / 2)
-        : treeEdgePathData(a, b, direction as LayoutKind, depth);
-    };
-    for (const node of nodes) {
-      // A topic that follows a drawn text block gets its line from the block.
-      const afterText = node.afterTextId && textEls.has(node.afterTextId) ? node.afterTextId : null;
-      const parent =
-        (afterText ? textEls.get(afterText) : undefined) ?? (node.parentId ? cards.get(node.parentId) : undefined);
-      const child = cards.get(node.id);
-      if (!parent || !child || !node.parentId || related.has(`${node.parentId}\n${node.id}`)) continue;
-      const direction = lineKind(nodes, afterText ?? node.parentId, node.id, directionOf(node.parentId), roles);
-      const path = doc.createElementNS(SVG_NS, "path");
-      const rootedParent = afterText ? undefined : rootImages.get(node.parentId);
-      const part = rootedParent ? partOf.get(node.id) : undefined;
-      if (part?.anchored) continue;
-      if (rootedParent && part) {
-        path.setAttribute("d", partLineData(rootedParent, boxFor(child)));
-        path.setAttribute("class", "vam-edge vam-image-part-line");
-        lines.parts.set(node.id, path);
-        all.push(path);
-        continue;
-      }
-      const rootedChild = rootImages.get(node.id);
-      if (rootedParent || rootedChild) {
-        const a = rootedParent ? unionBox(rootedParent) : boxFor(parent);
-        const b = rootedChild ? unionBox(rootedChild) : boxFor(child);
-        path.setAttribute(
-          "d",
-          direction === "right"
-            ? edgePathData(a.x + a.width, a.y + a.height / 2, b.x, b.y + b.height / 2)
-            : treeEdgePathData(a, b, direction as LayoutKind, edgeDepth(node.id))
-        );
-      } else path.setAttribute("d", treeLine(parent, child, direction, edgeDepth(node.id)));
-      path.setAttribute("class", "vam-edge");
-      path.setAttribute("data-parent-line", "");
-      lines.edges.set(`${afterText ?? node.parentId}\0${node.id}`, path);
-      // An issue tree's evidence points up at what it supports.
-      if (!afterText && roles.get(node.id) === "member") {
-        path.setAttribute("class", "vam-edge vam-edge-analysis");
-        all.push(startHead(doc, path));
-      }
-      const childInfo = info.get(node.id);
-      if (childInfo && styleOf(childInfo).includes("line-thick")) path.setAttribute("data-line-thick", "");
-      all.push(path);
-    }
-    for (const text of texts) {
-      const parent = text.parentId ? cards.get(text.parentId) : undefined;
-      const child = textEls.get(text.id);
-      if (!parent || !child || !text.parentId) continue;
-      const path = doc.createElementNS(SVG_NS, "path");
-      path.setAttribute("d", treeLine(parent, child, directionOf(text.parentId), edgeDepth(text.parentId) + 1));
-      path.setAttribute("class", "vam-edge vam-text-edge");
-      lines.edges.set(`${text.parentId}\0${text.id}`, path);
-      path.setAttribute("data-parent-line", "");
-      all.push(path);
-    }
-    // Free text linked to topics (canvas-text-node): a dashed line, no arrow, no label.
-    for (const text of texts) {
-      const from = textEls.get(text.id);
-      if (!from) continue;
-      for (const id of text.links) {
-        const to = cards.get(id);
-        if (!to) continue;
-        const path = doc.createElementNS(SVG_NS, "path");
-        path.setAttribute("d", relationPathData(boxFor(from), boxFor(to)));
-        path.setAttribute("class", "vam-text-link");
-        all.push(path);
-      }
-    }
-    // A reference hangs from its card by a dashed line.
-    for (const ref of refs) {
-      const parent = cards.get(ref.parentId);
-      const el = refEls.get(ref.id);
-      if (!parent || !el) continue;
-      const path = doc.createElementNS(SVG_NS, "path");
-      path.setAttribute("d", relationPathData(boxFor(parent), boxFor(el)));
-      path.setAttribute("class", "vam-edge vam-ref-connector");
-      lines.refs.set(ref.id, path);
-      path.setAttribute("data-parent-line", "");
-      all.push(path);
-    }
-    // A fishbone also draws the main bone (spine) of each head that has a first-level topic on screen.
-    if (mapDirection === "fishbone") {
-      for (const head of nodes) {
-        const headEl = cards.get(head.id);
-        if (head.parentId || !headEl) continue;
-        const topics = (kidsOf.get(head.id) ?? [])
-          .filter(node => node.parentId === head.id && !node.afterTextId && cards.has(node.id))
-          .map(node => boxFor(cards.get(node.id)!));
-        const d = fishboneSpinePathData(boxFor(headEl), topics);
-        if (!d) continue;
-        const path = doc.createElementNS(SVG_NS, "path");
-        path.setAttribute("class", "vam-edge");
-        path.setAttribute("data-spine", "");
-        lines.spines.set(head.id, path);
-        path.setAttribute("data-parent-line", "");
-        path.setAttribute("d", d);
-        all.push(path);
-      }
-    }
-    for (const line of all) edges.append(line);
+    const described = treeLines({
+      nodes,
+      shown: nodes,
+      direction: mapLayout.direction,
+      parentsOf: node => (node.parentId ? [node.parentId] : []),
+      related: (a, b) => related.has(`${a}\n${b}`),
+      items,
+      anchorLines: true,
+      rings: images.length ? ringOutwardDirections(nodes, items, cardHeights()) : new Map<string, string>(),
+      texts: texts.filter(text => textEls.has(text.id)),
+      refs: refs.filter(ref => refEls.has(ref.id)),
+      thick: node => styleOf(info.get(node.id)!).includes("line-thick"),
+      lightParentLines: true,
+      cardBox: boxIn(cards),
+      textBox: boxIn(textEls),
+      refBox: boxIn(refEls)
+    });
+    for (const shape of treeLineShapes(doc, described, lines)) edges.append(shape);
     drawRelations(boxFor);
-    drawAnchorLines(boxFor);
     drawBrackets(summaryLayer, summaries, { doc, make, cards, kids: graphChildren, rectOf: rectOfEl });
     syncRelations();
     levels?.afterLines();
@@ -857,98 +744,30 @@ export function startViewer(doc: Document): void {
   let relationEls: DrawnRelation[] = [];
   const syncRelations = (): void =>
     lightRelations(relationEls, imageEls, selected, hovered, anchors.at(), id => rootImages.get(id)?.id);
-  /** One semantic line: the stroke in the kind's pattern, an arrowhead unless "related", a canvas-coloured gap for "derives from", and its name. */
-  function drawRelationShape(
-    d: string,
-    kind: ViewerRelationKind,
-    at: { x: number; y: number } | undefined,
-    of: { ends: string[]; image?: string; anchor?: string }
-  ): void {
-    const path = doc.createElementNS(SVG_NS, "path");
-    relationEls.push({ path, ...of });
-    if (of.image !== undefined) path.setAttribute("data-anchor-relation", "");
-    path.setAttribute("d", d);
-    path.setAttribute("class", `vam-relation vam-relation-${kind}`);
-    edges.append(path);
-    if (kind === "derives_from") {
-      const gap = doc.createElementNS(SVG_NS, "path");
-      gap.setAttribute("d", d);
-      gap.setAttribute("class", "vam-relation-gap");
-      edges.append(gap);
-    }
-    if (kind !== "related") {
-      arrowPolygons(d, kind === "contradicts").forEach((points, index) => {
-        const polygon = doc.createElementNS(SVG_NS, "polygon");
-        polygon.setAttribute("points", points);
-        polygon.setAttribute("class", index === 0 ? "vam-relation-arrow" : "vam-relation-arrow-bar");
-        edges.append(polygon);
-      });
-    }
-    if (!at) return;
-    const label = doc.createElementNS(SVG_NS, "text");
-    label.setAttribute("class", "vam-relation-label");
-    label.setAttribute("x", String(at.x));
-    label.setAttribute("y", String(at.y));
-    label.textContent = ui.relationNames[kind];
-    edges.append(label);
-  }
-  /** The lines between topic cards that the map owner drew; an end that is not on screen (folded away) gets no line. */
+  /** The relations that the map owner drew, between cards and from the points of pictures; an end that is not on screen (folded away) gets no line. */
   function drawRelations(boxFor: typeof boxOf): void {
     relationEls = [];
-    const axis = relationAxisFor(mapLayout.direction);
-    for (const relation of relations) {
-      const ends = shownEnds(relation.kind, relation.from, relation.to);
-      const from = cards.get(ends.from);
-      const to = cards.get(ends.to);
-      if (!from || !to) continue;
-      const a = boxFor(from);
-      const b = boxFor(to);
-      drawRelationShape(relationPathData(a, b, axis), relation.kind, relationLabelPoint(a, b, axis), {
-        ends: [ends.from, ends.to]
-      });
+    const boxOfCard = (id: string): RelationBox | undefined => {
+      const card = cards.get(id);
+      return card && boxFor(card);
+    };
+    for (const line of relationLines(relations, mapLayout.direction, boxOfCard)) {
+      const shapes = linkShapes(doc, line, ui.relationNames[line.kind]);
+      relationEls.push({ path: shapes[0], ends: [line.from, line.to] });
+      edges.append(...shapes);
     }
-  }
-  /**
-   * The line from each linked anchor to its topic card, as the map draws it (view.ts anchorPathData): straight to the facing edge
-   * for a card of a picture's ring, a curve for the others. A card that is not drawn gets no line; no name and no arrowhead.
-   */
-  function drawAnchorLines(boxFor: typeof boxOf): void {
     if (!images.length) return;
     const ringed = new Set(ringMembers(imageItems(), nodes).map(member => member.imageId));
-    for (const image of images) {
-      for (const link of image.links) {
-        const anchor = image.anchors.find(each => each.id === link.anchor);
-        const card = cards.get(link.topic);
-        if (!anchor || !card) continue;
-        const point = { x: image.x + anchor.x * image.w, y: image.y + anchor.y * image.h };
-        const box = boxFor(card);
-        const inside =
-          box.x + box.width / 2 > image.x &&
-          box.x + box.width / 2 < image.x + image.w &&
-          box.y + box.height / 2 > image.y &&
-          box.y + box.height / 2 < image.y + image.h;
-        const side =
-          ringed.has(image.id) && !inside
-            ? ringSide(
-                { x: image.x, y: image.y, w: image.w, h: image.h },
-                { x: box.x, y: box.y, w: box.width, h: box.height }
-              )
-            : null;
-        const fromAnchor = !link.toAnchor;
-        const d = side
-          ? pointToBoxStraightPathData(point, box, side, fromAnchor)
-          : pointToBoxPathData(point, box, fromAnchor);
-        // A ring's plain line says nothing the line does not: no name on it.
-        const quiet = !link.kind || (link.ring && link.kind === "related");
-        const label = side
-          ? pointToBoxStraightLabelPoint(point, box, side, fromAnchor)
-          : pointToBoxLabelPoint(point, box, fromAnchor);
-        drawRelationShape(d, link.kind ?? "related", quiet ? undefined : label, {
-          ends: [link.topic],
-          image: image.id,
-          anchor: link.anchor
-        });
-      }
+    for (const line of anchorLines(pictureLinks(images), ringed, boxOfCard)) {
+      const shapes = linkShapes(doc, line, line.quiet ? undefined : ui.relationNames[line.kind]);
+      shapes[0].setAttribute("data-anchor-relation", "");
+      relationEls.push({
+        path: shapes[0],
+        ends: [line.link.topicId],
+        image: line.imageId,
+        anchor: line.link.anchorId
+      });
+      edges.append(...shapes);
     }
   }
   const rectOfEl = (el: HTMLElement): BracketRect => ({
@@ -1006,23 +825,7 @@ export function startViewer(doc: Document): void {
   };
 
   function renderTexts(): void {
-    for (const el of textEls.values()) el.remove();
-    textEls.clear();
-    for (const text of texts) {
-      const parent = text.parentId ? byId.get(text.parentId) : undefined;
-      if (text.parentId && (!parent || !cards.has(text.parentId) || parent.collapsed)) continue;
-      const el = make("div", `vam-text-node${parent ? "" : " is-free"}`);
-      el.setAttribute("role", "note");
-      if (text.width !== undefined) {
-        el.style.width = `${text.width}px`;
-        el.classList.add("has-width");
-      }
-      el.append(make("div", "vam-text-node-body", text.text));
-      el.style.left = `${(parent?.x ?? 0) + text.dx}px`;
-      el.style.top = `${(parent?.y ?? 0) + text.dy}px`;
-      textLayer.append(el);
-      textEls.set(text.id, el);
-    }
+    drawTextBlocks(textLayer, texts, { make, byId, cards, textEls });
     if (texts.length) stage.append(textLayer);
   }
   function renderRefs(): void {
@@ -1032,8 +835,7 @@ export function startViewer(doc: Document): void {
       const parent = byId.get(ref.parentId);
       if (!parent || !cards.has(ref.parentId) || parent.collapsed) continue;
       const el = refCard(make, ref, ui);
-      el.style.left = `${parent.x + ref.dx}px`;
-      el.style.top = `${parent.y + ref.dy}px`;
+      Object.assign(el.style, refPlace(parent, ref.dx, ref.dy));
       refLayer.append(el);
       refEls.set(ref.id, el);
     }
@@ -1063,11 +865,7 @@ export function startViewer(doc: Document): void {
       const markers = markersOf(item);
       const color = colorOf(item);
       if (color) card.dataset.topicColor = color;
-      const styles = styleOf(item);
-      if (styles.includes("bold")) card.dataset.topicStyleBold = "true";
-      if (styles.includes("border-thick")) card.dataset.topicStyleBorder = "thick";
-      if (styles.includes("text-small")) card.dataset.topicStyleSize = "small";
-      else if (styles.includes("text-large")) card.dataset.topicStyleSize = "large";
+      for (const [name, value] of Object.entries(styleData(styleOf(item)))) if (value) card.dataset[name] = value;
       // Only a whitelisted word becomes an attribute or a drawn shape; a kind alone takes the map's shape for it.
       // An image root is a title bar: it keeps no type or shape (a shape would give the bar padding and a different outline).
       const kind = rootImage ? undefined : readViewerKind(item.kind);
@@ -1135,12 +933,12 @@ export function startViewer(doc: Document): void {
         placeCardCover(doc, card, frame, cover.position, title, summaryEl);
       }
       if (node.height && !rootImage) {
-        // card-height: a fixed-height card hides what does not fit; the fade and the ellipsis are real elements (the card's ::after is the scan line).
-        const fade = make("span", "vam-card-fade");
-        const more = make("span", "vam-card-more", "…");
-        fade.setAttribute("aria-hidden", "true");
-        more.setAttribute("aria-hidden", "true");
-        card.append(fade, more);
+        // card-height: a fixed-height card hides what does not fit.
+        for (const part of CLIP_PARTS) {
+          const el = make("span", part.cls, part.text);
+          el.setAttribute("aria-hidden", "true");
+          card.append(el);
+        }
       }
       card.addEventListener("click", () => {
         if (suppressClick) return;

@@ -2,6 +2,7 @@ import { timeoutError } from "../../core/abort";
 import { spawn as nodeSpawn } from "node:child_process";
 import { outputSchemaFor } from "./output-schema";
 import { BadRequestError, isBadRequest, ProviderError } from "../bad-request";
+import { apiKeyFailure } from "../provider-error";
 import { t } from "../../i18n";
 import { searchNotPerformedError } from "../search-not-performed";
 import { createUtf8StreamDecoder } from "./utf8-stream";
@@ -34,6 +35,11 @@ export interface ClaudeCodeCliOptions {
   executable: string;
   cwd: string;
   env: NodeJS.ProcessEnv;
+  /**
+   * The user's own API key, which is also in `env`: it pays for the calls. Here so that it can be kept out of every error, and so
+   * that a key which is refused ends the call. Absent: the account Claude Code is signed in to pays.
+   */
+  apiKey?: string;
   onLog?: (level: "info" | "warn" | "error", message: string) => void;
   spawn?: ClaudeSpawn;
   onSpawn?: (child: ClaudeProcess) => void;
@@ -163,6 +169,15 @@ export function claudeWarmArgs(
   args[args.indexOf("json")] = "stream-json";
   args.push("--include-partial-messages", "--input-format", "stream-json");
   return args;
+}
+
+/** The CLI retries a refused key for minutes (measured: 10 times, 179 s). Waiting helps an overloaded server, never a key or an empty balance. */
+function refusesKey(record: { type?: unknown; subtype?: unknown; error?: unknown }): boolean {
+  return (
+    record.type === "system" &&
+    record.subtype === "api_retry" &&
+    (record.error === "authentication_failed" || record.error === "billing_error")
+  );
 }
 
 export function claudeStructuredOutput(stdout: string, plainText = false): string {
@@ -378,6 +393,29 @@ export class ClaudeCodeCliRuntime {
     };
   }
 
+  /**
+   * With an API key the user's Claude Code settings files are not read: an `env` entry there would silently replace the key. Last, so
+   * the rest of the command stays the same.
+   */
+  private paid(args: string[]): string[] {
+    return this.options.apiKey ? [...args, "--setting-sources", ""] : args;
+  }
+
+  /** The error of a call paid with an API key: never holds the key, and says what is wrong with it in place of "sign in". */
+  private failure(error: Error): Error {
+    const key = this.options.apiKey;
+    if (!key) return error;
+    const told = apiKeyFailure(error.message);
+    if (told) return new ProviderError(t(told));
+    error.message = this.masked(error.message);
+    if (error.stack) error.stack = this.masked(error.stack);
+    return error;
+  }
+
+  private masked(text: string): string {
+    return this.options.apiKey ? text.replaceAll(this.options.apiKey, "<API key>") : text;
+  }
+
   private warmKey(args: string[]): string {
     return [this.options.executable, this.options.cwd, ...args].join("\0");
   }
@@ -389,7 +427,7 @@ export class ClaudeCodeCliRuntime {
   prewarm(model: string, effort: string, outputSchema: unknown, webSearch: boolean, ownSystemPrompt = false): boolean {
     const pool = this.options.warmPool;
     if (!pool || !outputSchema || this.streamUnsupported) return false;
-    const args = claudeWarmArgs(model, effort, outputSchema, webSearch, true, ownSystemPrompt);
+    const args = this.paid(claudeWarmArgs(model, effort, outputSchema, webSearch, true, ownSystemPrompt));
     return pool.prewarm(this.warmKey(args), () =>
       this.spawn(this.options.executable, args, {
         cwd: this.options.cwd,
@@ -425,10 +463,12 @@ export class ClaudeCodeCliRuntime {
     }
     const webSearch = controls.webSearch ?? (controls.searchBudget ?? 0) > 0;
     const webFetch = controls.webFetch !== false;
-    let args = claudeTaskArgs(model, effort, outputSchema, webSearch, webFetch, controls.ownSystemPrompt);
+    let args = this.paid(claudeTaskArgs(model, effort, outputSchema, webSearch, webFetch, controls.ownSystemPrompt));
     // An image travels as a content block, which only the stream-json input format can carry.
     const image = controls.imageDataUrl ? claudeImageSource(controls.imageDataUrl) : null;
-    const observed = !!outputSchema && controls.stream === true && !image && !fallback && !this.streamUnsupported;
+    // Paid with an API key, every structured call is observed: only the stream shows at once that the key is refused.
+    const watched = controls.stream === true || !!this.options.apiKey;
+    const observed = !!outputSchema && watched && !image && !fallback && !this.streamUnsupported;
     // A steer is written to stdin as a stream-json user message, so it needs a stream-json input format and an output that
     // is read line by line (the first `result` closes stdin). json and json-fallback runs cannot take one: no onSteer call.
     const steerable =
@@ -451,7 +491,7 @@ export class ClaudeCodeCliRuntime {
     const pool = this.options.warmPool;
     const warmArgs =
       (pool || steerable) && observed
-        ? claudeWarmArgs(model, effort, outputSchema, webSearch, webFetch, controls.ownSystemPrompt)
+        ? this.paid(claudeWarmArgs(model, effort, outputSchema, webSearch, webFetch, controls.ownSystemPrompt))
         : null;
     const prepare = (prespawned: boolean): void => {
       // The warm command is also used by a cold steerable observed call.
@@ -480,9 +520,12 @@ export class ClaudeCodeCliRuntime {
           t(webSearch ? "log.claude_web_search_available" : "log.claude_vam_context_only")
         )
       );
-      if (warmArgs) {
+      if (warmArgs || this.options.apiKey) {
         try {
-          controls.onMilestones?.({ prespawned });
+          controls.onMilestones?.({
+            ...(warmArgs ? { prespawned } : {}),
+            ...(this.options.apiKey ? { payer: "apiKey" as const } : {})
+          });
         } catch {
           /* Diagnostics are best effort. */
         }
@@ -507,7 +550,7 @@ export class ClaudeCodeCliRuntime {
             windowsHide: true
           });
       } catch (error) {
-        reject(error instanceof Error ? error : new Error(String(error)));
+        reject(this.failure(error instanceof Error ? error : new Error(String(error))));
         return;
       }
       let stdout = "",
@@ -548,6 +591,11 @@ export class ClaudeCodeCliRuntime {
         activity.read(parsedLine);
         observer?.read(parsedLine);
         streamFacts?.read(parsedLine);
+        if (this.options.apiKey && refusesKey(parsedLine as Parameters<typeof refusesKey>[0])) {
+          stop();
+          finish(new ProviderError((parsedLine as { error: string }).error));
+          return;
+        }
         const record = parsedLine as {
           type?: string;
           parent_tool_use_id?: string | null;
@@ -606,7 +654,7 @@ export class ClaudeCodeCliRuntime {
         cleanup();
         if (observer) reportMilestones(observer.milestones());
         else if (streamFacts) reportMilestones(streamFacts.milestones());
-        if (error) reject(error);
+        if (error) reject(this.failure(error));
         else resolve(result ?? "");
       };
       const markAccepted = (): void => {
@@ -674,7 +722,7 @@ export class ClaudeCodeCliRuntime {
         }
       });
       child.stderr.on("data", chunk => {
-        if (!settled) stderr = `${stderr}${stderrDecoder.write(chunk)}`.slice(-16_384);
+        if (!settled) stderr = this.masked(`${stderr}${stderrDecoder.write(chunk)}`).slice(-16_384);
       });
       child.on("error", error => {
         if (killTimer) window.clearTimeout(killTimer);
@@ -683,6 +731,11 @@ export class ClaudeCodeCliRuntime {
       child.on("close", code => {
         if (killTimer) window.clearTimeout(killTimer);
         if (settled) return;
+        if (this.options.apiKey && /unknown option '--setting-sources'/i.test(stderr)) {
+          // Never again without it: the key could then be replaced unseen.
+          finish(new ProviderError(t("error.claude_too_old_for_key")));
+          return;
+        }
         if (observer && code !== 0 && !finalResult && !observer.sawModel() && streamFlagsRejected(stderr)) {
           // This CLI does not know the stream flags (it stopped before any model call): run once more in json mode and
           // remember it, so later calls do not pay for the failed start.

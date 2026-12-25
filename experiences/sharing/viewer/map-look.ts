@@ -1,6 +1,7 @@
 import { HYPOTHESIS_LEANINGS, HYPOTHESIS_STRENGTHS } from "../../../note-values";
 import { OVERVIEW_IN } from "../../visual-map/zoom-tier";
 import { isSplitRef } from "../../visual-map/branch-split/split-ref";
+import { refCardLook } from "../../visual-map/ref-cards";
 import { ZONE_PAD, type Zone } from "../../visual-map/tree-zones";
 import type { ShareNodePayload, SharePayload } from "../share-format";
 import type { ShareViewerUi } from "../share-viewer-ui";
@@ -199,10 +200,15 @@ export function headTags(
 
 /** A reference to a card of another map; a branch that became a map of its own looks like a card. */
 export function refCard(make: Make, ref: { id: string; title: string | null }, ui: ShareViewerUi): HTMLElement {
-  const look = ref.title === null ? " is-unavailable" : isSplitRef(ref.id) ? " is-split" : "";
-  const el = make("div", `vam-knowledge-ref${look}`);
+  const ready = ref.title !== null;
+  const look = refCardLook({
+    state: ready ? "ready" : "unavailable",
+    split: ready && isSplitRef(ref.id),
+    source: ready ? ui.refLabel : null,
+    title: ref.title ?? ui.refUnavailable
+  });
+  const el = make("div", look.classes);
   el.setAttribute("role", "note");
-  if (ref.title !== null) el.append(make("div", "vam-knowledge-ref-source", ui.refLabel));
-  el.append(make("div", "vam-knowledge-ref-title", ref.title ?? ui.refUnavailable));
+  for (const part of look.parts) el.append(make("div", part.cls, part.text));
   return el;
 }

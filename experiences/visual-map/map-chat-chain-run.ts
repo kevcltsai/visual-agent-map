@@ -1,3 +1,4 @@
+import type { ChatView } from "./chat-view";
 import {
   mapChatAutoMaxCalls,
   MAP_CHAT_AUTO_MAX_ROUNDS,
@@ -42,7 +43,6 @@ import {
   type MapChatLine,
   type MapChatMessage,
   type MapChatOrigin,
-  type MapChatPanel,
   type MapChatTurnHandle
 } from "./map-chat";
 import type { MapChatTurnRecord } from "./map-chat-turn-record";
@@ -210,7 +210,7 @@ export const chainWorkDetail = (item: { title: string; status: string; error?: s
 
 /** What the chain needs from the panel (the window's side of the continuation). */
 export type ChatChainPanel = Pick<
-  MapChatPanel,
+  ChatView,
   | "isBusy"
   | "resumePoint"
   | "dropResume"

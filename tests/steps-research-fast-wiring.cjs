@@ -639,16 +639,16 @@ test('P3-4: stop ends both batches and the waiting question tree never starts', 
 // The real background chart queue behind the view double; every chart step hangs until it is stopped.
 const realCharts = h => {
   h.host.aiTasks = { chartEligible: () => true, chartDetail: ({ signal }) => new Promise((_resolve, reject) => signal.addEventListener('abort', () => reject(Object.assign(new Error('Aborted'), { name: 'AbortError' })), { once: true })), failExchange() {} };
-  h.host.addChartsAfterWrite = job => h.host.topicRuns.charts.addChartsAfterWrite(job);
+  delete h.host.topicRuns.charts.addChartsAfterWrite; // the harness stubs it out
   h.host.abortChartJobs = path => h.host.topicRuns.charts.abortCharts(path);
-  delete h.view.noteRecord.queueCharts;
+  delete h.view.plugin.topicRuns.charts.ask;
   return h.host.topicRuns.charts.chartJobs;
 };
 
 test('research all Stop also aborts the chart steps of the cards this run wrote, running and queued, and no other chart step', async () => {
   const h = await knowledge({ children: 15 });
   const jobs = realCharts(h);
-  h.host.addChartsAfterWrite({ path: 'Elsewhere/other.md', context: { title: 'other' }, detail: 'body', model: 'claude:sonnet', apply: async () => true });
+  h.host.topicRuns.charts.addChartsAfterWrite({ path: 'Elsewhere/other.md', context: { title: 'other' }, detail: 'body', model: 'claude:sonnet', apply: async () => true });
   const run = h.view.researchAll.startResearchAll();
   await until(() => h.write.hit.length === 12);
   // 12 cards go on at once: letting them write frees the slots, so the rest arrive and the chart steps pile up past the cap.
@@ -666,7 +666,7 @@ test('research all Stop also aborts the chart steps of the cards this run wrote,
 
 // An integrated parent gets its charts like a researched card: started right after its note is written, ended by the Stop of its run.
 test('charts of integrated parents: 全部研究 in one batch, one by one and the chat roll-up queue them; Stop of the run ends them', async () => {
-  const record = h => { const jobs = []; h.view.noteRecord.queueCharts = job => jobs.push(job); return jobs; };
+  const record = h => { const jobs = []; h.view.plugin.topicRuns.charts.ask = (job, { owner }) => jobs.push({ ...job, owner }); return jobs; };
   const together = await fast({ make: raHarness }), batch = record(together);
   await together.view.researchAll.startResearchAll(); await raFinished(together); await settled();
   assert.deepEqual(batch.map(job => job.path).sort(), [together.root, ...together.kids].map(node => node.path).sort());
@@ -681,7 +681,7 @@ test('charts of integrated parents: 全部研究 in one batch, one by one and th
   const chat = await raHarness({ children: 1 }), rolled = record(chat);
   await chat.repo.updateNote(chat.kids[0].path, { summary: 'S', detail: 'D', status: 'completed' });
   const controller = new AbortController();
-  assert.equal(await chat.view.chatRollup.card(chat.root.id, controller.signal), 'written');
+  assert.equal(await chat.view.chatTurns.rollup.card(chat.root.id, controller.signal), 'written');
   assert.deepEqual(rolled.map(job => [job.path, job.owner]), [[chat.root.path, controller.signal]]);
 });
 

@@ -56,19 +56,19 @@ export interface ChatApplyOptions {
 
 /** What applying a chat reply needs from the map view. */
 export interface ChatReplyLoopHost {
-  plugin(): VisualAgentMapPlugin;
+  plugin(): Pick<VisualAgentMapPlugin, "repo" | "orphansAdopted">;
   session(): MapSession;
   chatTurn(): ChatTurnState;
   chatFiles(): MapChatFiles;
   chatBatch(): ChatWriteBatch;
-  chatLog(): ChatRecords;
+  chatLog(): Pick<ChatRecords, "acceptChatRead">;
   chatReplyLater(): ChatReplyLater;
-  chatImageStart(): ChatImagesStart;
-  mapSwitch(): ChatMapSwitch;
+  chatImageStart(): Pick<ChatImagesStart, "chatPlaceCanvasImage">;
+  mapSwitch(): Pick<ChatMapSwitch, "create" | "rename">;
   chatGate(): ChatWriteGate;
   chatReplyBatch(): ChatReplyBatch;
   chatReplyLayout(): ChatReplyLayout;
-  chatHighlight(): ChatHighlight;
+  chatHighlight(): Pick<ChatHighlight, "selectReply">;
   closed(): boolean;
   closeReply(
     run: ChatRun,
@@ -95,7 +95,7 @@ export class ChatReplyLoop {
   private get session(): MapSession {
     return this.host.session();
   }
-  private get plugin(): VisualAgentMapPlugin {
+  private get plugin(): ReturnType<ChatReplyLoopHost["plugin"]> {
     return this.host.plugin();
   }
   private get chatTurn(): ChatTurnState {
@@ -107,16 +107,16 @@ export class ChatReplyLoop {
   private get chatBatch(): ChatWriteBatch {
     return this.host.chatBatch();
   }
-  private get chatLog(): ChatRecords {
+  private get chatLog(): ReturnType<ChatReplyLoopHost["chatLog"]> {
     return this.host.chatLog();
   }
   private get chatReplyLater(): ChatReplyLater {
     return this.host.chatReplyLater();
   }
-  private get chatImageStart(): ChatImagesStart {
+  private get chatImageStart(): ReturnType<ChatReplyLoopHost["chatImageStart"]> {
     return this.host.chatImageStart();
   }
-  private get mapSwitch(): ChatMapSwitch {
+  private get mapSwitch(): ReturnType<ChatReplyLoopHost["mapSwitch"]> {
     return this.host.mapSwitch();
   }
   private get chatGate(): ChatWriteGate {
@@ -128,7 +128,7 @@ export class ChatReplyLoop {
   private get chatReplyLayout(): ChatReplyLayout {
     return this.host.chatReplyLayout();
   }
-  private get chatHighlight(): ChatHighlight {
+  private get chatHighlight(): ReturnType<ChatReplyLoopHost["chatHighlight"]> {
     return this.host.chatHighlight();
   }
   private get closed(): boolean {

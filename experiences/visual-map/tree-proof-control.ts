@@ -359,13 +359,8 @@ export class TreeProofControl {
   workOn(id: string): { writing: boolean; running: boolean } {
     const node = this.session.map?.nodes.find(item => item.id === id);
     return {
-      writing: this.levels.isWriting(id) || this.levels.holdsStep(id),
-      running:
-        !!node &&
-        (this.levels.holdsStep(id) ||
-          this.cardRuns.holds(node, "write") ||
-          this.cardRuns.holds(node, "merge") ||
-          !!this.plugin.expansionCoordinator?.isQueued(node.path))
+      writing: !!node && this.cardRuns.holds(node, "textChanging"),
+      running: !!node && this.cardRuns.holds(node, "anything")
     };
   }
   treeProofLabel(): string {
@@ -391,7 +386,7 @@ export class TreeProofControl {
       new Notice(t("ui.tree_proof_blocked_by_research"));
       return true;
     }
-    if (this.proofRuns.isRunning(this.researchAll.treeProofKey())) {
+    if (this.cardRuns.treeProofRunning()) {
       new Notice(t(this.proof?.refit ? "ui.refit_already_running" : "ui.tree_proof_already_running"));
       return true;
     }
@@ -538,13 +533,7 @@ export class TreeProofControl {
     };
     const backup = async (id: string): Promise<boolean> => {
       const node = nodeOf(id);
-      if (!node) return false;
-      try {
-        const raw = await this.noteRecord.writebackHooks().readRaw!(node.path);
-        return (await this.noteRecord.bookBackupNote(node.path, raw)).ok;
-      } catch {
-        return false;
-      }
+      return node ? this.noteRecord.texts.backup(node.path) : false;
     };
     /** The changed cards by id, as they were when the cards that quote them were written: what those are read against. */
     const quoted = new Map<string, readonly NoteText[]>(fix?.sources);
@@ -600,7 +589,7 @@ export class TreeProofControl {
         },
         isBusy: id => {
           const node = nodeOf(id);
-          return !node || this.cardRuns.holds(node, "write") || !!this.plugin.expansionCoordinator?.isQueued(node.path);
+          return !node || this.cardRuns.holds(node, "treeProof");
         },
         backup,
         write: async (id, read, next, stop, edits) => {

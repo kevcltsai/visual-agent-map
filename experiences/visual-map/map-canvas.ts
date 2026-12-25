@@ -6,6 +6,7 @@ import { type ZoomTier } from "./zoom-tier";
 import { MapSession } from "./session/map-session";
 import { type Rect as RingRect } from "./image-ring";
 import { MapChatPanel } from "./map-chat";
+import { PaintPace } from "./paint-pace";
 
 /** One anchor relation as drawn: where it starts (the anchor, map units) and which topic it meets. */
 export interface AnchorLine {
@@ -252,6 +253,33 @@ export class MapCanvas {
     this.renderAfterComposing = false;
     // After the field has taken the composed text, and after the click of a press that ended the composition.
     window.setTimeout(() => this.drawHeld(), 0);
+  }
+  /** How often the steps of runs may redraw the map. */
+  readonly pace = new PaintPace();
+  private stepTimer: number | null = null;
+  /** A step of a run changed what the map shows: drawn at once, or on a map that is slow to draw after a pause for the run's work. */
+  renderForRun(): void {
+    if (this.closed || this.stepTimer !== null) return;
+    const wait = this.pace.wait();
+    if (!wait) this.render();
+    else
+      this.stepTimer = window.setTimeout(() => {
+        this.stepTimer = null;
+        this.drawHeld();
+      }, wait);
+  }
+  /** Runs a paint and keeps how long it took. A map drawn anew shows every step so far: none has to be drawn after it. */
+  timed(paint: () => void): void {
+    const from = Date.now(),
+      stage = this.stageEl;
+    paint();
+    if (this.stageEl === stage) return;
+    this.pace.drew(from);
+    // What follows a paint at once (the cards' heights) is part of what it costs.
+    const drawn = this.stageEl;
+    window.setTimeout(() => this.stageEl === drawn && this.pace.drew(from), 0);
+    if (this.stepTimer !== null) window.clearTimeout(this.stepTimer);
+    this.stepTimer = null;
   }
   private drawHeld(): void {
     if (this.closed) return;

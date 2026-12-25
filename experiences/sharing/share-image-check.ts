@@ -130,3 +130,20 @@ export function withoutFigures(markdown: string, indexes: ReadonlySet<number>): 
   }
   return lines.filter((_, at) => !drop.has(at)).join("\n");
 }
+
+/** How the note writes the address of these pictures (by index): a path, a file name or a web address. */
+export function pictureRefs(markdown: string, indexes: ReadonlySet<number>): string[] {
+  const lines = markdown.split("\n");
+  return figuresOf(markdown)
+    .filter(figure => indexes.has(figure.index))
+    .flatMap(figure => {
+      const match = IMAGE_LINE.exec(lines[figure.from]);
+      const ref = match?.[2]?.replace(/\s+"[^"]*"$/, "").replace(/^<(.*)>$/, "$1") ?? match?.[3]?.split(/[|#]/)[0];
+      if (!ref) return [];
+      try {
+        return [decodeURIComponent(ref.trim())];
+      } catch {
+        return [ref.trim()];
+      }
+    });
+}

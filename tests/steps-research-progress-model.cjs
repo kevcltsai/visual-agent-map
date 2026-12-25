@@ -9,7 +9,7 @@ const replay = require('./support-replay.cjs');
 
 const root = path.resolve(__dirname, '..');
 const read = file => fs.readFileSync(path.join(root, file), 'utf8');
-const { ResearchProgressStore, researchStepOf } = S.load('experiences/visual-map/research-progress.ts');
+const { ResearchProgressStore } = S.load('experiences/visual-map/research-progress.ts');
 const { default: Plugin } = S.load('main.ts', { obsidian: S.obsidian });
 const { VisualAgentMapView } = replay.load(
   'experiences/visual-map/view.ts',
@@ -46,22 +46,6 @@ test('every stage text gains the model; an entry without one keeps the bare stag
   assert.equal(v.researchStageClock.researchStageText({ ...base, stage: 'searching', query: 'q', model: 'm1' }).includes('q'), true);
 });
 
-test('the second look has its own words, counts as the proofread step and starts only from the proofread', () => {
-  const store = new ResearchProgressStore(clock);
-  store.begin('A.md', 'a1', 0, undefined, undefined, { list: ['lookup', 'write', 'proof', 'image'] });
-  store.stage('A.md', 'a1', 'writing', 1);
-  store.secondLook('A.md', 2);
-  assert.equal(store.get('A.md').stage, 'writing');
-  store.stage('A.md', 'a1', 'proof', 3);
-  store.secondLook('A.md', 4);
-  const entry = store.get('A.md');
-  assert.equal(entry.stage, 'recheck');
-  assert.equal(entry.stageAt, 4);
-  assert.equal(JSON.stringify(researchStepOf(entry)), JSON.stringify({ index: 3, total: 4 }));
-  assert.ok(view().researchStageClock.researchStageText(entry).includes(t('ui.research_stage_recheck')));
-  store.secondLook('missing.md', 5);
-});
-
 test('the progress formats follow decision #14 D4 in every language', () => {
   const text = file => read(file).match(/"ui\.progress_stage_with_model_0_1": "([^"]*)"/)?.[1];
   assert.equal(text('i18n/en.ts'), '{0} ({1})');
@@ -75,7 +59,7 @@ test('counterexample: the chart step shows "Adding diagrams" with the model of t
   plugin.logs = { appendLog() {} };
   plugin.mutate = async work => { await work(); };
   plugin.aiTasks = { chartEligible: () => true, chartDetail: () => new Promise(() => {}), failExchange() {} };
-  plugin.addChartsAfterWrite({ path: 'A.md', context: { title: 'A' }, detail: 'body', model: 'claude:sonnet', apply: async () => true });
+  plugin.topicRuns.charts.addChartsAfterWrite({ path: 'A.md', context: { title: 'A' }, detail: 'body', model: 'claude:sonnet', apply: async () => true });
   const entry = plugin.researchProgress.get('A.md');
   assert.equal(entry.stage, 'charts');
   assert.equal(entry.model, 'claude:sonnet');
@@ -91,14 +75,6 @@ test('startTaskProgress takes the task model and every call site passes the mode
   for (const site of sites) assert.match(site, /, (task\.model|note\.model|chosen\.model|used\.model|model)$/, site);
   assert.equal(sites.filter(site => /, model$/.test(site)).length, 1);
   assert.match(read('experiences/visual-map/selection-synthesis-run.ts'), /options\.startProgress\(chosen\.model\)/);
-  // The two synthesis runs and the topic research run start their progress in the run module with the model that runs the task.
-  // The two wiring lines that hand the method to the modules are set aside; their call sites are read below.
-  const wiring = '    startProgress: (path, model) => this.startProgress(path, model),\n';
-  const runModule = read('experiences/visual-map/topic-run.ts');
-  assert.equal(runModule.split(wiring).length, 2);
-  const moduleSites = [...(runModule.replaceAll(wiring, '') + read('experiences/visual-map/integrate-children.ts')).matchAll(/this\.(?:host\.)?startProgress\(([^;]*)\);/g)].map(m => m[1]);
-  assert.equal(moduleSites.length, 2);
-  for (const site of moduleSites) assert.match(site, /^path, (used\.model|firstModel)(, styleLabel, planSteps\(context, online, options, this\.ports\))?$/, site);
   const progress = view();
   const store = new ResearchProgressStore(clock);
   progress.plugin.researchProgress = store;

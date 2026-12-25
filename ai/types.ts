@@ -1,3 +1,4 @@
+import type { ChosenPicture, PagePicture } from "../core/page-pictures";
 import type { PictureSlot } from "../core/picture-slots";
 import type { CountIssue, DetailTemplate } from "./detail-templates";
 import type { ContentLanguage } from "../i18n";
@@ -76,6 +77,8 @@ export interface ResearchSwitches {
   plan?: boolean;
   /** 快速研究 pressed by the user: its brief notes get the chart step too (a new card's overview does not); absent: off. */
   briefCharts?: boolean;
+  /** 快速研究 pressed by the user, with finding pictures on: pictures of the pages its search found may be used; absent: off. */
+  briefPictures?: boolean;
 }
 export interface TaskContext {
   title: string;
@@ -117,8 +120,12 @@ export interface TaskContext {
      * (it has no page text): the program adds them to `AiResult.sourceQuotes`, where the proofread checks them against the page.
      */
     quotes?: readonly { url: string; quote: string }[];
+    /** `text` opens with the sections the look-up drafted from the card's question; the writing call follows them. */
+    outlined?: true;
     /** Set by a search-only look-up (淺研究), which opens no page: the pages its facts named. The program lists them at the end of the note. */
     searchedPages?: readonly { url: string; title: string }[];
+    /** The pictures of those pages, as `text` numbers them (快速研究; read by the program). */
+    pagePictures?: readonly PagePicture[];
   };
   /**
    * A planned card only: the lines of the user's original requirements that hold a link this card's ask copied (other links removed).
@@ -137,6 +144,12 @@ export interface TaskContext {
    * absent adds nothing: no tree text, no outline step. Counted in the 32k budget like `subtreeOutline`.
    */
   mapTree?: string;
+  /**
+   * Card research that opens pages only: what the cards next to this one (parent, siblings, subtopics) say now, one line each, read-only
+   * data. The look-up and the writing call both get it, so a conclusion that contradicts the map is not written unnoticed. Counted in
+   * the 32k budget like `mapTree`.
+   */
+  nearCards?: string;
   workingFindings?: string;
   sourceContext?: string;
   referenceGroups?: ReferenceGroup[];
@@ -186,6 +199,8 @@ export interface TaskContext {
    * never asks for it, whatever this says.
    */
   notePreview?: true;
+  /** Trusted: the run carries a request of the user's own beside the topic, which may be to check the cards: the reply then has a field for that answer. */
+  extraRequest?: true;
   /** internal: this request is the single count repair. */
   countRepair?: boolean;
   /**
@@ -223,8 +238,23 @@ export interface WebSearchEvent {
   method: "item/started" | "item/completed";
   params: unknown;
 }
+/** What a research did with one sentence of the summary the card had (core/conclusion-base.ts). */
+export interface SummaryChange {
+  /** "unfound": kept, but nothing found speaks for or against it. "unexplained": gone, and the reply does not say why. "cut": copied by the reply, but there was no room. "kept": the reply gave it up with a reason, but it stays. "detail": an example of the Detail, given up with a reason. */
+  kind: "changed" | "removed" | "unfound" | "unexplained" | "cut" | "detail" | "kept";
+  was: string;
+  now?: string;
+  why?: string;
+}
+
 export interface AiResult {
   summary: string;
+  /** What became of the summary the card had, for the update log; absent when nothing changed or there was none. */
+  summaryChanges?: SummaryChange[];
+  /** What the user's request to check the cards came to. The summary does not say it: it stays the conclusion of the topic. */
+  checkAnswer?: string;
+  /** With `checkAnswer`: another conclusion the reply wrote, which the card did not take. For the update log. */
+  summaryAside?: string;
   detail: string;
   suggestions: Suggestion[];
   visualReferences: VisualReference[];
@@ -232,6 +262,8 @@ export interface AiResult {
   treeProposals?: TreeProposalDraft[];
   /** Research that asked for them: where the note's pictures belong, searched for after the write. */
   pictureSlots?: PictureSlot[];
+  /** 快速研究: the pictures of the source pages the writer chose, put in before the write. */
+  chosenPictures?: ChosenPicture[];
   /** The reply's optional longer preview (only when the request asked for it and it is non-empty text); absent otherwise. */
   preview?: string;
   /**

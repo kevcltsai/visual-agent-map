@@ -38,6 +38,8 @@ export type SynthesisContent = "full" | "summary";
 export interface TaskOptions {
   /** Sentences of the old note a rewrite may drop: the user had them looked up again. */
   superseded?: readonly string[];
+  /** `requirements` holds only the words of the program itself (see `MultiResearchRequest`). */
+  noOwnRequest?: true;
   synthesisContent?: SynthesisContent;
   referenceGroups?: ReferenceGroup[];
   /** A batch's sources condensed once (set by the view while a batch runs): the request uses them instead of condensing `referenceGroups` itself. */
@@ -48,6 +50,8 @@ export interface TaskOptions {
   signal?: AbortSignal;
   outputLanguage?: ContentLanguage;
   requirements?: string;
+  /** An integration the user asked for in their own words: hears what a check among them came to; the card's conclusion does not say it. */
+  onAnswer?: (answer: string) => void;
   researchMode: ResearchMode;
   researchDepth: ResearchDepth;
   visualMode: VisualMode;
@@ -77,8 +81,10 @@ export interface TaskOptions {
    * Set by the topic chat chain: the integration sends the subtree outline and an unset note style as a whole rewrite. Absent: the older behaviour (the style's own update mode, no outline).
    */
   subtreeIntegration?: boolean;
-  /** The caller counts the summaries of an unknown writer and says so once at its end, so the integration gives no message of its own. */
+  /** The caller counts the summaries of an unknown writer and says so once at its end, so the integration gives no message of its own, also not when it is written. */
   batched?: boolean;
+  /** The integration is part of a full research. */
+  inFullResearch?: boolean;
   /** With `subtreeIntegration`: the integration runs the update mode the note style gives (a planned batch's parent), instead of turning an unset one into a whole rewrite. */
   keepUpdateMode?: boolean;
   /** An AI card's own update mode ("keep old data" is "top", unticked is "fresh"); it wins over the note style's. Absent: the older behaviour. */
@@ -997,7 +1003,9 @@ export class NoteCollectionModal extends Modal {
     if (!this.files.length) this.contentEl.createEl("p", { text: t("ui.no_notes_yet") });
     for (const file of this.files) {
       const row = this.contentEl.createDiv("vam-collection-row");
-      row.createSpan({ text: file.basename });
+      // The card's title: the file of a card made on the map keeps its first name (「新卡片 4」).
+      const title: unknown = this.app.metadataCache.getFileCache(file)?.frontmatter?.title;
+      row.createSpan({ text: typeof title === "string" && title.trim() ? title : file.basename });
       const actions = row.createDiv("vam-collection-actions");
       for (const action of this.actions)
         actions.createEl("button", { text: action.label }).addEventListener("click", () => {

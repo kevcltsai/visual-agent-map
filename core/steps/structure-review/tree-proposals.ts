@@ -18,7 +18,7 @@ export interface TreeProposal extends Omit<StructureSuggestion, "kind"> {
 export const TREE_PROPOSALS_PER_MAP = 30;
 const KINDS: readonly string[] = ["strengthen", "move", "merge", "split"];
 
-const proposalKey = (proposal: TreeProposal): string =>
+export const proposalKey = (proposal: TreeProposal): string =>
   JSON.stringify([
     proposal.kind,
     proposal.targetId,

@@ -1,3 +1,4 @@
+import { justDoneOf } from "./just-done";
 import { type MapSession } from "./session/map-session";
 import { type MapSearchControl } from "./map-search-control";
 import { type TopicSelection, type SelectionChange } from "./topic-selection";
@@ -27,6 +28,8 @@ export interface SelectionStateHost {
   chat(): MapChatPanel | null;
   relationLines(): RelationLines;
   render(): void;
+  /** The selection is painted: what the selected card alone shows follows. */
+  selected(): void;
 }
 
 /** Repaints what a change of the selection touches, without rebuilding the map where it can. */
@@ -111,6 +114,7 @@ export class SelectionState {
     if (relation) this.selection.deselectRelation(relation);
     stops.push(...this.selection.resetTabStop(shown).touched);
     this.paintCards([prevId, nextId, ...stops, ...touched]);
+    this.host.selected();
     if (this.selection.state.multiSelectMode && this.selectionBarEl?.isConnected) {
       const workspace = this.selectionBarEl.parentElement;
       if (workspace) {
@@ -143,6 +147,7 @@ export class SelectionState {
     const picked = this.selection.state.selected;
     const pickedNode = change.touched.length && picked ? this.map?.nodes.find(item => item.id === picked) : undefined;
     if (pickedNode) this.mapFind.foldRevealUnless(pickedNode);
+    if (pickedNode && this.map) justDoneOf(this.plugin).see(this.map.id, pickedNode.id);
     if (change.multiSelectModeChanged) {
       if (!this.closed) this.render();
       return;

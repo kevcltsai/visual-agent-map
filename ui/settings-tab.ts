@@ -24,6 +24,7 @@ import { parseBlockRef } from "../core/blocks/block-files";
 import { NoteStyleManageModal, recipeIssueText, styleKindName } from "./modals/note-style-manage-modal";
 import { plainTemplatesGroup } from "./plain-templates-setting";
 import { researchGroup } from "./research-setting";
+import { claudeKeyMissing, claudePayerRows } from "./claude-payer-setting";
 
 /**
  * A sub-page's opening sentence as a grey description-only row. Obsidian puts the definition `name` into the row
@@ -56,6 +57,12 @@ const CARD_FORMATS = [
   { id: "skim", name: "ui.note_style_chip_format_skim", desc: "ui.note_style_format_desc_skim" }
 ] as const satisfies readonly { id: string; name: TranslationKey; desc: TranslationKey }[];
 
+/** The name of a voice or format, for one that has no chip (a file, or one that is gone). */
+function globalPartName(plugin: VisualAgentMapPlugin, category: "voice" | "format", ref: string): string {
+  const found = plugin.noteStyles.listParts(category).find(item => item.ref === ref);
+  return found?.name ?? t("ui.note_style_part_unknown_0", ref.replace(/^(?:file|builtin):/, ""));
+}
+
 /**
  * The "How notes are written" card at the top of the Note style page: the global voice (chips plus a sample sentence that
  * follows the choice), the global length and layout (chips plus a one-line explanation) and "Preview AI instructions".
@@ -70,10 +77,6 @@ export function renderNoteStyleCard(setting: Setting, plugin: VisualAgentMapPlug
     button.buttonEl.addClass("mod-muted");
   });
   const body = setting.settingEl.createDiv({ cls: "vam-style-card-body" });
-  const partName = (category: "voice" | "format", ref: string): string => {
-    const found = plugin.noteStyles.listParts(category).find(item => item.ref === ref);
-    return found?.name ?? t("ui.note_style_part_unknown_0", ref.replace(/^(?:file|builtin):/, ""));
-  };
   const draw = (focus?: { category: "voice" | "format"; value: string }): void => {
     body.empty();
     const defaults = plugin.settings.noteStyleDefaults;
@@ -100,7 +103,7 @@ export function renderNoteStyleCard(setting: Setting, plugin: VisualAgentMapPlug
       sampleBox.createSpan({ text: t("ui.note_style_sample_caption"), cls: "vam-style-sample-caption" });
       sampleBox.createSpan({ text: t(chosen.sample) });
     } else {
-      sampleBox.createSpan({ text: t("ui.note_style_voice_other_0", partName("voice", voice)) });
+      sampleBox.createSpan({ text: t("ui.note_style_voice_other_0", globalPartName(plugin, "voice", voice)) });
     }
     const formatButtons = renderRadioGroup(
       body,
@@ -112,10 +115,55 @@ export function renderNoteStyleCard(setting: Setting, plugin: VisualAgentMapPlug
     refocus("format", formatChoices, formatButtons);
     const chosenFormat = CARD_FORMATS.find(item => `builtin:${item.id}` === format);
     body.createEl("p", {
-      text: chosenFormat ? t(chosenFormat.desc) : t("ui.note_style_format_other_0", partName("format", format)),
+      text: chosenFormat
+        ? t(chosenFormat.desc)
+        : t("ui.note_style_format_other_0", globalPartName(plugin, "format", format)),
       cls: "setting-item-description",
       attr: { "aria-live": "polite" }
     });
+  };
+  draw();
+  void readStyles(plugin).then(
+    () => draw(),
+    () => undefined
+  );
+}
+
+/**
+ * One row of the settings home: the global voice, or the global length and layout, as chips. The same value as in the
+ * "How notes are written" card of the Note style page, which also has the samples. A choice that is a file has no chip:
+ * the row names it.
+ */
+export function renderNotePartRow(setting: Setting, plugin: VisualAgentMapPlugin, category: "voice" | "format"): void {
+  const label = t(category === "voice" ? "ui.note_style_voice_label" : "ui.note_style_format_label");
+  const choices = (category === "voice" ? CARD_VOICES : CARD_FORMATS).map(item => ({
+    value: `builtin:${item.id}`,
+    label: t(item.name)
+  }));
+  setting.setName(label);
+  setting.settingEl.addClass("vam-style-row");
+  const draw = (focus?: string): void => {
+    const ref = globalPartRef(plugin.settings.noteStyleDefaults, category);
+    setting.setDesc(
+      choices.some(choice => choice.value === ref)
+        ? ""
+        : t(
+            category === "voice" ? "ui.note_style_voice_other_0" : "ui.note_style_format_other_0",
+            globalPartName(plugin, category, ref)
+          )
+    );
+    setting.controlEl.empty();
+    const buttons = renderRadioGroup(
+      setting.controlEl,
+      label,
+      choices,
+      ref,
+      value => {
+        void reportSettingsSave(plugin, plugin.setGlobalPart(category, value)).then(() => draw(value));
+      },
+      "vam-home-radio"
+    );
+    if (focus) buttons[choices.findIndex(choice => choice.value === focus)]?.focus();
   };
   draw();
   void readStyles(plugin).then(
@@ -492,7 +540,9 @@ export class AiUsageModal extends Modal {
   constructor(
     app: App,
     private provider: "codex" | "claude",
-    private resolve: (confirmed: boolean) => void
+    private resolve: (confirmed: boolean) => void,
+    /** Claude is paid with the user's own API key, not a plan. */
+    private readonly paidByKey = false
   ) {
     super(app);
   }
@@ -502,7 +552,9 @@ export class AiUsageModal extends Modal {
     this.contentEl.createEl("p", {
       text: t(
         claude
-          ? "ui.vam_runs_ai_tasks_through_your_claude_code_account_and_uses"
+          ? this.paidByKey
+            ? "ui.claude_usage_notice_api_key"
+            : "ui.vam_runs_ai_tasks_through_your_claude_code_account_and_uses"
           : "ui.vam_runs_ai_tasks_through_your_signed_in_codex_account_and_u"
       ),
       cls: "vam-modal-intro"
@@ -524,6 +576,22 @@ export class AiUsageModal extends Modal {
   onClose(): void {
     if (!this.settled) this.resolve(false);
   }
+}
+
+/** Shows the usage notice and waits for the answer. Two runs that start together wait for one notice: `open` holds it, `first` is the one that opened it. */
+export async function askAiUsage(
+  plugin: VisualAgentMapPlugin,
+  provider: "codex" | "claude",
+  open: Map<string, Promise<boolean>>
+): Promise<{ confirmed: boolean; first: boolean }> {
+  const waiting = open.get(provider);
+  if (waiting) return { confirmed: await waiting, first: false };
+  const paidByKey = plugin.settings.claudePayer === "apiKey";
+  const notice = new Promise<boolean>(resolve => new AiUsageModal(plugin.app, provider, resolve, paidByKey).open());
+  open.set(provider, notice);
+  const confirmed = await notice;
+  if (open.get(provider) === notice) open.delete(provider);
+  return { confirmed, first: true };
 }
 type BookModelKey = "bookPlanModel" | "bookWriteModel" | "bookImageModel" | "bookProofModel";
 export const BOOK_MODEL_SETTINGS: {
@@ -613,6 +681,34 @@ export class VisualAgentMapSettingTab extends PluginSettingTab {
       }
     });
   }
+  /**
+   * Opens the Advanced page from the home (this tab is already on screen) and scrolls to one of its sections. The entry is
+   * pressed like a user would: Obsidian has no public call that opens a sub-page. A settings window that has just opened is
+   * still being sized, which moves the section: it is followed for a moment, until the user scrolls or presses something.
+   */
+  openAdvanced(heading: string): void {
+    const rows = (selector: string): HTMLElement[] =>
+      Array.from((this.containerEl.doc ?? activeDocument).querySelectorAll<HTMLElement>(selector));
+    const named = (selector: string, name: string): HTMLElement | undefined =>
+      rows(selector).find(row => row.querySelector(".setting-item-name")?.textContent?.trim() === name);
+    named(".setting-item", t("ui.settings_advanced_name"))?.click();
+    const section = named(".setting-item-heading", heading),
+      page = section?.closest<HTMLElement>(".setting-page") ?? section?.parentElement;
+    if (!section || !page) return;
+    section.addClass("vam-settings-section");
+    section.scrollIntoView({ block: "start" });
+    // The observer of the settings window itself: the main window's one is not told about another window's sizes.
+    const follow = new (page.win as Window & typeof globalThis).ResizeObserver(() =>
+      section.scrollIntoView({ block: "start" })
+    );
+    follow.observe(page);
+    const stop = (): void => {
+      follow.disconnect();
+      for (const event of ["wheel", "pointerdown", "keydown"]) page.removeEventListener(event, stop);
+    };
+    for (const event of ["wheel", "pointerdown", "keydown"]) page.addEventListener(event, stop, { passive: true });
+    window.setTimeout(stop, 1000);
+  }
   /** Set when the language select fired a change; the select is focused again once the switch is done and it is enabled. */
   private refocusLanguage = false;
   refreshAfterLanguageChange(): void {
@@ -693,62 +789,57 @@ export class VisualAgentMapSettingTab extends PluginSettingTab {
         )
       ]
     };
-    const qualityMorePage: SettingDefinitionPage = {
-      type: "page",
-      name: t("ui.settings_quality_more_name"),
-      desc: t("ui.settings_quality_more_desc"),
-      items: [
-        {
-          name: t("ui.settings_ai_task_timeout_name"),
-          render: setting => {
-            setting
-              .setName(t("ui.settings_ai_task_timeout_name"))
-              .setDesc(t("ui.settings_ai_task_timeout_desc"))
-              .addDropdown(dropdown => {
-                for (const minutes of AI_TASK_TIMEOUT_CHOICES)
-                  dropdown.addOption(String(minutes), t("ui.settings_ai_task_timeout_minutes_0", minutes));
-                dropdown.setValue(String(this.plugin.settings.aiTaskTimeoutMinutes)).onChange(async value => {
-                  this.plugin.settings.aiTaskTimeoutMinutes = Number(value);
-                  await reportSettingsSave(this.plugin, this.plugin.saveSettings());
-                });
+    const usageRows: SettingDefinition[] = [
+      {
+        name: t("ui.settings_ai_task_timeout_name"),
+        render: setting => {
+          setting
+            .setName(t("ui.settings_ai_task_timeout_name"))
+            .setDesc(t("ui.settings_ai_task_timeout_desc"))
+            .addDropdown(dropdown => {
+              for (const minutes of AI_TASK_TIMEOUT_CHOICES)
+                dropdown.addOption(String(minutes), t("ui.settings_ai_task_timeout_minutes_0", minutes));
+              dropdown.setValue(String(this.plugin.settings.aiTaskTimeoutMinutes)).onChange(async value => {
+                this.plugin.settings.aiTaskTimeoutMinutes = Number(value);
+                await reportSettingsSave(this.plugin, this.plugin.saveSettings());
               });
-            costNote(setting, t("ui.settings_ai_task_timeout_cost"));
-          }
-        },
-        {
-          name: t("ui.settings_auto_short_research_name"),
-          render: setting => {
-            setting
-              .setName(t("ui.settings_auto_short_research_name"))
-              .setDesc(t("ui.settings_auto_short_research_desc"))
-              .addToggle(toggle =>
-                toggle.setValue(this.plugin.settings.autoShortResearch).onChange(async value => {
-                  this.plugin.settings.autoShortResearch = value;
-                  await reportSettingsSave(this.plugin, this.plugin.saveSettings());
-                })
-              );
-            costNote(setting, t("ui.settings_auto_short_research_cost"));
-          }
-        },
-        {
-          name: t("ui.settings_max_auto_calls_name"),
-          render: setting => {
-            setting
-              .setName(t("ui.settings_max_auto_calls_name"))
-              .setDesc(t("ui.settings_max_auto_calls_desc"))
-              .addDropdown(dropdown => {
-                for (const calls of MAX_AUTO_CALLS_CHOICES)
-                  dropdown.addOption(String(calls), t("ui.settings_max_auto_calls_0", calls));
-                dropdown.setValue(String(this.plugin.settings.maxAutoCalls)).onChange(async value => {
-                  this.plugin.settings.maxAutoCalls = Number(value);
-                  await reportSettingsSave(this.plugin, this.plugin.saveSettings());
-                });
-              });
-            costNote(setting, t("ui.settings_max_auto_calls_cost"));
-          }
+            });
+          costNote(setting, t("ui.settings_ai_task_timeout_cost"));
         }
-      ]
-    };
+      },
+      {
+        name: t("ui.settings_auto_short_research_name"),
+        render: setting => {
+          setting
+            .setName(t("ui.settings_auto_short_research_name"))
+            .setDesc(t("ui.settings_auto_short_research_desc"))
+            .addToggle(toggle =>
+              toggle.setValue(this.plugin.settings.autoShortResearch).onChange(async value => {
+                this.plugin.settings.autoShortResearch = value;
+                await reportSettingsSave(this.plugin, this.plugin.saveSettings());
+              })
+            );
+          costNote(setting, t("ui.settings_auto_short_research_cost"));
+        }
+      },
+      {
+        name: t("ui.settings_max_auto_calls_name"),
+        render: setting => {
+          setting
+            .setName(t("ui.settings_max_auto_calls_name"))
+            .setDesc(t("ui.settings_max_auto_calls_desc"))
+            .addDropdown(dropdown => {
+              for (const calls of MAX_AUTO_CALLS_CHOICES)
+                dropdown.addOption(String(calls), t("ui.settings_max_auto_calls_0", calls));
+              dropdown.setValue(String(this.plugin.settings.maxAutoCalls)).onChange(async value => {
+                this.plugin.settings.maxAutoCalls = Number(value);
+                await reportSettingsSave(this.plugin, this.plugin.saveSettings());
+              });
+            });
+          costNote(setting, t("ui.settings_max_auto_calls_cost"));
+        }
+      }
+    ];
     const noteStylePage: SettingDefinitionPage = {
       type: "page",
       name: t("ui.note_style"),
@@ -796,7 +887,98 @@ export class VisualAgentMapSettingTab extends PluginSettingTab {
       type: "page",
       name: t("ui.settings_advanced_name"),
       desc: t("ui.settings_advanced_desc"),
+      // The Note style entry sits inside this page: what it warns about must still show on the home.
+      status: () => this.noteStyleStatus(),
       items: [
+        {
+          type: "group",
+          heading: t("ui.settings_group_quality"),
+          items: [
+            ...usageRows,
+            {
+              name: t("ui.settings_group_book"),
+              render: (setting: Setting) =>
+                setting.setName(t("ui.settings_group_book")).nameEl.addClass("vam-setting-subheading")
+            },
+            ...BOOK_MODEL_SETTINGS.map(spec => ({
+              name: t(spec.name),
+              render: (setting: Setting) => {
+                renderBookModelSetting(setting, this.plugin, spec, select => this.bookModelSelects.add(select));
+                setting.descEl.createDiv({ cls: "vam-setting-cost", text: t(spec.cost) });
+              }
+            })),
+            {
+              name: t("ui.settings_book_note"),
+              render: (setting: Setting) => setting.setName(t("ui.settings_book_note"))
+            }
+          ]
+        },
+        {
+          type: "group",
+          heading: t("ui.settings_group_notes"),
+          items: [
+            {
+              name: t("ui.settings_selection_ai_name"),
+              render: setting => {
+                setting
+                  .setName(t("ui.settings_selection_ai_name"))
+                  .setDesc(t("ui.settings_selection_ai_desc"))
+                  .addToggle(toggle =>
+                    toggle.setValue(this.plugin.settings.markdownSelectionAiAutoOpen).onChange(async value => {
+                      this.plugin.settings.markdownSelectionAiAutoOpen = value;
+                      await reportSettingsSave(this.plugin, this.plugin.saveSettings());
+                    })
+                  );
+              }
+            }
+          ]
+        },
+        {
+          type: "group",
+          heading: t("ui.settings_group_map"),
+          items: [
+            {
+              name: t("ui.settings_old_reading_name"),
+              render: setting => {
+                setting
+                  .setName(t("ui.settings_old_reading_name"))
+                  .setDesc(t("ui.settings_old_reading_desc"))
+                  .addToggle(toggle =>
+                    toggle.setValue(this.plugin.settings.readingLook === "tabs").onChange(async value => {
+                      this.plugin.settings.readingLook = value ? "tabs" : "page";
+                      await reportSettingsSave(this.plugin, this.plugin.saveSettings());
+                      for (const view of this.plugin.views()) view.levels.lookChanged();
+                    })
+                  );
+              }
+            },
+            {
+              name: t("ui.preview_card_size"),
+              render: setting => {
+                setting
+                  .setName(t("ui.preview_card_size"))
+                  .setDesc(t("ui.settings_preview_size_desc"))
+                  .addSlider(slider =>
+                    slider
+                      .setLimits(80, 240, 5)
+                      .setValue(clampPreviewScale(this.plugin.settings.previewScale))
+                      .onChange(async value => {
+                        this.plugin.settings.previewScale = clampPreviewScale(value);
+                        await reportSettingsSave(this.plugin, this.plugin.saveSettings());
+                      })
+                  );
+              }
+            },
+            {
+              name: t("ui.mind_maps_folder"),
+              render: setting =>
+                this.renderMapFolderSetting(setting, "mindMapsFolder", "ui.mind_maps_folder", "Mind Maps")
+            }
+            // No row for aimFolder: AIM was removed, and the saved value is kept untouched (an old AIM map's container).
+          ]
+        },
+        researchGroup(this.plugin),
+        plainTemplatesGroup(this.plugin),
         {
           type: "group",
           heading: t("ui.settings_group_debug"),
@@ -857,10 +1039,10 @@ export class VisualAgentMapSettingTab extends PluginSettingTab {
         }
       ]
     };
+    // The home holds what most people choose; everything else is one page away, under the headings it always had.
     return [
       {
         type: "group",
-        heading: t("ui.settings_group_general"),
         items: [
           {
             name: t("ui.interface_language"),
@@ -880,13 +1062,7 @@ export class VisualAgentMapSettingTab extends PluginSettingTab {
                   });
                 });
             }
-          }
-        ]
-      },
-      {
-        type: "group",
-        heading: t("ui.settings_group_ai"),
-        items: [
+          },
           {
             name: t("ui.settings_map_chat_records_name"),
             render: setting => {
@@ -900,88 +1076,18 @@ export class VisualAgentMapSettingTab extends PluginSettingTab {
                 );
             }
           },
-          aiConnectionPage
-        ]
-      },
-      {
-        type: "group",
-        heading: t("ui.settings_group_quality"),
-        items: [
-          qualityMorePage,
-          {
-            name: t("ui.settings_group_book"),
-            render: (setting: Setting) =>
-              setting.setName(t("ui.settings_group_book")).nameEl.addClass("vam-setting-subheading")
-          },
-          ...BOOK_MODEL_SETTINGS.map(spec => ({
-            name: t(spec.name),
-            render: (setting: Setting) => {
-              renderBookModelSetting(setting, this.plugin, spec, select => this.bookModelSelects.add(select));
-              setting.descEl.createDiv({ cls: "vam-setting-cost", text: t(spec.cost) });
-            }
-          })),
-          {
-            name: t("ui.settings_book_note"),
-            render: (setting: Setting) => setting.setName(t("ui.settings_book_note"))
-          }
-        ]
-      },
-      {
-        type: "group",
-        heading: t("ui.settings_group_notes"),
-        items: [
+          aiConnectionPage,
           noteStylePage,
           {
-            name: t("ui.settings_selection_ai_name"),
-            render: setting => {
-              setting
-                .setName(t("ui.settings_selection_ai_name"))
-                .setDesc(t("ui.settings_selection_ai_desc"))
-                .addToggle(toggle =>
-                  toggle.setValue(this.plugin.settings.markdownSelectionAiAutoOpen).onChange(async value => {
-                    this.plugin.settings.markdownSelectionAiAutoOpen = value;
-                    await reportSettingsSave(this.plugin, this.plugin.saveSettings());
-                  })
-                );
-            }
-          }
-        ]
-      },
-      {
-        type: "group",
-        heading: t("ui.settings_group_map"),
-        items: [
-          {
-            name: t("ui.preview_card_size"),
-            render: setting => {
-              setting
-                .setName(t("ui.preview_card_size"))
-                .setDesc(t("ui.settings_preview_size_desc"))
-                .addSlider(slider =>
-                  slider
-                    .setLimits(80, 240, 5)
-                    .setValue(clampPreviewScale(this.plugin.settings.previewScale))
-                    .onChange(async value => {
-                      this.plugin.settings.previewScale = clampPreviewScale(value);
-                      await reportSettingsSave(this.plugin, this.plugin.saveSettings());
-                    })
-                );
-            }
+            name: t("ui.note_style_voice_label"),
+            render: setting => renderNotePartRow(setting, this.plugin, "voice")
           },
           {
-            name: t("ui.mind_maps_folder"),
-            render: setting =>
-              this.renderMapFolderSetting(setting, "mindMapsFolder", "ui.mind_maps_folder", "Mind Maps")
-          }
-          // No row for aimFolder: AIM was removed, and the saved value is kept untouched (an old AIM map's container).
+            name: t("ui.note_style_format_label"),
+            render: setting => renderNotePartRow(setting, this.plugin, "format")
+          },
+          advancedPage
         ]
-      },
-      researchGroup(this.plugin),
-      plainTemplatesGroup(this.plugin),
-      {
-        type: "group",
-        heading: t("ui.settings_group_advanced"),
-        items: [advancedPage]
       }
     ];
   }
@@ -990,8 +1096,9 @@ export class VisualAgentMapSettingTab extends PluginSettingTab {
     const found = [this.plugin.codexDiagnostic().installed, this.plugin.claudeDiagnostic().installed].filter(Boolean);
     return found.length ? t("ui.settings_connected_count_0", found.length) : t("ui.settings_not_connected");
   }
-  /** Entry status of the "AI connection" page: needs attention when neither CLI was found. */
+  /** Entry status of the "AI connection" page: needs attention when neither CLI was found, or Claude has no API key to pay with. */
   private aiConnectionStatus(): "warning" | null {
+    if (claudeKeyMissing(this.plugin)) return "warning";
     return this.plugin.codexDiagnostic().installed || this.plugin.claudeDiagnostic().installed ? null : "warning";
   }
   /** Entry value of the "Note style" page: the style the general topic row shows, by name, falling back to the ref. */
@@ -1048,6 +1155,7 @@ export class VisualAgentMapSettingTab extends PluginSettingTab {
             );
           }
         },
+        ...(provider === "claude" ? claudePayerRows(this.plugin, () => this.updateKeepingFocus()) : []),
         {
           name: t("ui.settings_cli_path"),
           desc: pathDesc,

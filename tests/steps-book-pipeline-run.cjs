@@ -11,7 +11,7 @@ const { BudgetExhaustedError } = S.load('core/admission.ts');
 const { readBookPipeline, closingPageSkipped } = S.load('core/book-pipeline/model.ts');
 const { setCoverRecord } = S.load('core/book-pipeline/cover-block.ts');
 const { OPEN_ISSUES_MARKER } = S.load('core/book-pipeline/open-issues.ts');
-const { cardRevision, addTokensToPass, wrapUpCalls } = S.load('core/book-pipeline/machine.ts');
+const { cardRevision, addTokensToPass, strikeAdded, wrapUpCalls } = S.load('core/book-pipeline/machine.ts');
 const { bookEstimatedCalls } = S.load('core/book-pipeline/estimate.ts');
 const review = S.load('experiences/visual-map/book-pipeline-review.ts');
 /** The sentences the review box of chapter `i` lists after the run (gate 2's own rules): the box must say what really happened. */
@@ -62,7 +62,7 @@ async function rig(over = {}) {
   let ids = 0;
   const script = { global: () => ({ thread: 'one thread', cards: nodes.map((n, i) => ({ id: n.id, role: i ? 'body' : 'intro' })), materials: [{ name: 'm', use: 'u' }], decisions: { reader: 'kids' } }),
     card: request => ({ covers: `covers ${(request.chapters.findIndex(c => c.title === request.card.title) + 1)}`, entry: 'entry', handoff: 'handoff', previous: 'p', next: 'n', checklist: [{ id: 'C1', type: 'structure', text: 'has a beginning' }, { id: 'C2', type: 'structure', text: 'has an end' }] }),
-    author: async input => { await input.admission.reserve(); const note = await repo.readNote(input.path); const r = await repo.updateNoteGuarded(input.path, { detail: input.requirements !== undefined ? fixOf(bodyOf(note.title)) : bodyOf(note.title) }, { authorize: input.authorize, finalize: input.finalize }); return r === 'written' ? { outcome: 'written' } : { outcome: 'discarded' }; },
+    author: async input => { await input.admission.reserve(); const note = await repo.readNote(input.path); const r = await repo.updateNoteGuarded(input.path, { detail: input.requirements !== undefined ? fixOf((over.body ?? bodyOf)(note.title)) : (over.body ?? bodyOf)(note.title) }, { authorize: input.authorize, finalize: input.finalize }); return r === 'written' ? { outcome: 'written' } : { outcome: 'discarded' }; },
     proof: async request => ({ items: request.checklist.map(c => ({ id: c.id, type: c.type, status: 'met', note: 'fine', sources: [] })), aggregate: 'checked' }),
     // The independent AI proofread (opt-in with `over.ai`): by default no check. 
     aiProof: async () => ({ checks: [], prior: [], dropped: {} }), aiFix: async () => [], aiBookProof: async () => ({ checks: [], prior: [], dropped: {} }),
@@ -4241,6 +4241,50 @@ test('ai book: a contradiction between chapters is found by the whole-book step,
   assert.ok(r.stat.logs.every(line => !/SecretBody|Book corrected/.test(line)));
 });
 
+const sourced = links => async (r, input) => {
+  await input.admission.reserve(); const note = await r.repo.readNote(input.path);
+  const text = `${bodyOf(note.title)}\n\n### 來源\n\n${links(note.title).map(host => `- [${host}](https://${host}.example/a)`).join('\n')}\n`;
+  await r.repo.updateNoteGuarded(input.path, { detail: text }, { authorize: input.authorize, finalize: input.finalize });
+  return { outcome: 'written' };
+};
+test('two sources that disagree: the chapter gives both, each with its source, and nothing is left for the reader to decide', async () => {
+  const v = pageVault(); let fixed = false; let r;
+  r = await aiRig({
+    author: input => sourced(() => ['alpha', 'beta'])(r, input),
+    aiProof: async request => ({ checks: request.title === 'SecretTitleA' && !fixed ? [{ ...problem(request), both: true }] : [okCheck(request)], prior: [], dropped: {} }),
+    aiFix: async request => { fixed = true; return [{ id: 'P1', quote: request.targets[0].quote, replacement: 'One says 1503[S1], another 1506[S2]' }]; }
+  }, { ports: { writeOpenIssues: v.port } });
+  await finishAi(r);
+  assert.match((await r.note(1)).detail, /One says 1503（\[來源\]\(https:\/\/alpha\.example\/a\)）, another 1506（\[來源\]\(https:\/\/beta\.example\/a\)）/);
+  const slot = (await r.state()).aiProof[r.nodes[1].id];
+  assert.deepEqual([slot.done, slot.fixed, slot.open.length], [true, 1, 0]);
+  assert.equal(bodyStateRaw(r.raw(1)), 'clean');
+});
+test('two sources that disagree: an answer with only one of them is not written; the book says that it gives one version, and one more round may write both', async () => {
+  const v = pageVault(); let again = false; let fixed = false; let r;
+  r = await aiRig({
+    author: input => sourced(() => ['alpha', 'beta'])(r, input),
+    aiProof: async request => ({ checks: request.title === 'SecretTitleA' && !fixed ? [{ ...problem(request), both: true }] : [okCheck(request)], prior: [], dropped: {} }),
+    aiFix: async request => { fixed = again; return [{ id: 'P1', quote: request.targets[0].quote, replacement: again ? '1503[S1] or 1506[S2]' : 'It was 1506[S2]' }]; }
+  }, { ports: { writeOpenIssues: v.port } });
+  await finishAi(r);
+  assert.doesNotMatch((await r.note(1)).detail, /1506/);
+  same((await r.state()).aiProof[r.nodes[1].id].open.map(item => [item.reason, item.both]), [['sources_conflict', true]]);
+  again = true;
+  await r.runs.fixAgain(r.mapPath); await settleRuns(r);
+  assert.match((await r.note(1)).detail, /1503（\[.*alpha.*1506（\[.*beta/);
+});
+test('two chapters that each follow their own source: the fix gives both, with the source of the other chapter', async () => {
+  let fixed = false; let r;
+  r = await aiRig({
+    author: input => sourced(title => [title === 'SecretTitleA' ? 'alpha' : 'beta'])(r, input),
+    aiBookProof: async request => ({ checks: fixed ? [] : [{ ...bookProblem(request, 2, 3), both: true }], prior: [], dropped: {} }),
+    aiFix: async request => { fixed = true; return [{ id: 'B1', chapter: 2, quote: request.chapters[1].text, replacement: '1503[S1] or 1506[S2]' }]; }
+  });
+  await finishAi(r);
+  assert.match((await r.note(1)).detail, /1503（\[.*alpha.*1506（\[.*beta/);
+});
+
 test('ai book: a fix that touches two chapters writes each chapter once; a hand-edited chapter is refused and its problem stays open', async () => {
   let edited = false;
   const r = await aiRig({
@@ -5870,7 +5914,7 @@ test('P1 fix again: nothing fixable (all solved, or only unfixable left) is refu
 
 test('P1 fix again: unfixable-only chapter (excluded reasons) is not sent: refused "nothing" and the open items stay', async () => {
   const v = pageVault();
-  const r = await aiRig({ aiProof: async request => ({ checks: request.title === 'SecretTitleA' ? [{ ...probOf(request, 'P2', 12, 20), fixable: false, why: 'sources_conflict' }] : [okCheck(request)], prior: [], dropped: {} }) }, { ports: { writeOpenIssues: v.port } });
+  const r = await aiRig({ aiProof: async request => ({ checks: request.title === 'SecretTitleA' ? [{ ...probOf(request, 'P2', 12, 20), fixable: false, why: 'source_unreachable' }] : [okCheck(request)], prior: [], dropped: {} }) }, { ports: { writeOpenIssues: v.port } });
   await finishAi(r);
   const saved = JSON.stringify(await r.state());
   await assert.rejects(r.runs.fixAgain(r.mapPath), err => err.code === 'nothing');
@@ -9164,4 +9208,153 @@ test('reader notes: the card\'s own rerun and "rewrite chapter pages" leave a ch
   const { r, authors } = await noted();
   await r.runs.rerunCard(r.mapPath, r.nodes[1].id, { overwrite: { operation: 'op', fingerprint: integrityFpRaw(r.raw(1)) } }); await settled(r);
   assert.equal(r.stat.author.length, authors + 1, 'the reader said yes to this text: rewritten');
+});
+
+// ---- one stop: chapter 1 is written right after the plan, then the book waits once ------------------------------------------------
+const ADD_LAST = r => [{ id: 'o1', kind: 'add', ref: 'new1', title: 'AddedChapter', summary: 'fresh summary', parent: r.nodes[0].id, after: r.nodes[2].id, reason: 'a gap' }];
+
+test('one stop: the run writes chapter 1 after the plan by itself, waits once with it readable, and goes on to the end', async () => {
+  const r = await rig({ trial: true, planReview: true });
+  await r.runs.start(r.mapPath, { oneStop: true });
+  let s = await r.state();
+  assert.equal(s.phase, 'gate1'); assert.equal(s.planReview, undefined, 'it is the stop after chapter 1, not a plan review');
+  same(r.stat.author, [r.nodes[1].id], 'only chapter 1 is written');
+  assert.equal(stageOf(r.raw(1)), 'checked');
+  await confirmDone(r.runs, r.mapPath);
+  s = await r.state();
+  assert.equal(s.phase, 'done', 'no second stop');
+  same([...r.stat.author].sort(), r.nodes.map(n => n.id).sort(), 'each chapter written once, chapter 1 not again');
+});
+
+test('one stop: a struck added chapter leaves the book on "go on": it is never written, chapter 1 keeps its text, the other chapters are written', async () => {
+  const { r } = await structureRig(ADD_LAST, { trial: true, planReview: true });
+  await r.runs.start(r.mapPath, { oneStop: true });
+  let s = await r.state();
+  assert.equal(s.phase, 'gate1');
+  const added = s.structureEdit.applied[0].op.ref;
+  assert.ok(s.order.includes(added));
+  const chapterOne = (await r.note(1)).detail;
+  await r.repo.updateMap(r.mapPath, d => { d.bookPipeline = strikeAdded(readBookPipeline(d).data, 'o1', true); });
+  assert.ok((await r.state()).order.includes(added), 'striking is only a mark');
+  await confirmDone(r.runs, r.mapPath);
+  s = await r.state();
+  assert.equal(s.phase, 'done');
+  same(s.order.slice(0, 3), r.nodes.map(n => n.id));
+  assert.equal(s.order.length, 4, 'and the closing the program adds to every book');
+  assert.ok(!r.stat.author.includes(added));
+  assert.equal(r.stat.author.filter(id => id === r.nodes[1].id).length, 1);
+  assert.equal((await r.note(1)).detail, chapterOne);
+  assert.ok(!(await mapNow(r)).nodes.some(n => n.id === added), 'its card is off the map');
+});
+
+test('one stop: "I want to change" goes back to the plan review, and an older run without the field still waits there', async () => {
+  const r = await rig({ trial: true, planReview: true });
+  await r.runs.start(r.mapPath, { oneStop: true });
+  await r.runs.backToPlan(r.mapPath);
+  const s = await r.state();
+  assert.equal(s.phase, 'gate1'); assert.equal(s.planReview, true); assert.equal(s.oneStop, undefined);
+  const old = await rig({ trial: true, planReview: true });
+  await old.runs.start(old.mapPath);
+  assert.equal((await old.state()).planReview, true);
+  same(old.stat.author, []);
+});
+
+test('one stop: a title alone becomes a whole book on its own card: chapters planned, chapter 1 written, a closing added by the program', async () => {
+  const holder = {};
+  const r = await rig({ trial: true, planReview: true, titles: ['房子'], script: {
+    global: request => { holder.request = request; return { thread: 't', cards: [{ id: r.nodes[0].id, role: 'intro' }], materials: [], decisions: {}, structure: ['地基', '屋頂'].map((title, i) => ({ id: `s${i}`, kind: 'add', title, summary: 's', parent: r.nodes[0].id, ...(i ? { after: `n${i - 1}` } : {}), ref: `n${i}`, reason: '' })) }; }
+  } });
+  r.ports.editBookStructure = createBookStructurePort({ repo: r.repo, rebuildDerivedData: async () => undefined });
+  r.runs.ports = r.ports;
+  await assert.rejects(() => r.runs.start(r.mapPath), e => e.code === 'empty', 'only a run that stops once is planned from a title');
+  await r.runs.start(r.mapPath, { oneStop: true });
+  let s = await r.state();
+  assert.equal(holder.request.complete, true);
+  assert.equal(s.phase, 'gate1');
+  const map = await mapNow(r);
+  assert.equal(map.nodes.length, 4);
+  assert.equal(map.nodes.find(n => !n.parentId).treeKind, 'book', 'one tree, and it is the book');
+  const titles = await Promise.all(s.order.map(async id => (await r.repo.readNote(map.nodes.find(n => n.id === id).path)).title));
+  same(titles, ['房子', '地基', '屋頂', '結語']);
+  same(r.stat.author, [s.order[1]]);
+  const last = await r.repo.readNote(map.nodes.find(n => n.id === s.order[3]).path);
+  assert.equal(last.bookRole, 'closing');
+  await confirmDone(r.runs, r.mapPath);
+  s = await r.state();
+  assert.equal(s.phase, 'done');
+  assert.equal(r.stat.author.length, 4);
+});
+
+test('one stop: a gap filled from a card left out points at it, and the link goes when the chapter is struck; the card put back by "undo" comes back to the same stop', async () => {
+  const r = await rig({ trial: true, planReview: true, titles: ['書', '甲', '乙'], script: {
+    global: request => { r.request = request; return { ...planRoles(r, ['intro', 'body', 'body']), structure: [
+      { id: 's1', kind: 'add', title: '補一章', summary: 's', parent: r.nodes[0].id, after: r.nodes[1].id, ref: 'n1', from: ['left', 'nope'], reason: '' },
+      { id: 's2', kind: 'remove', card: r.nodes[2].id, reason: '接不起來' }
+    ] }; }
+  } });
+  r.ports.editBookStructure = createBookStructurePort({ repo: r.repo, rebuildDerivedData: async () => undefined });
+  r.runs.ports = r.ports;
+  const doc = await mapNow(r);
+  const research = [];
+  for (const title of ['研究', '甲的研究', '沒選的']) research.push(await r.repo.createNote(title, 'm', doc, r.mapPath, 'workspace', { summary: `summary of ${title}` }));
+  await r.repo.updateMap(r.mapPath, d => {
+    d.nodes.find(n => n.id === r.nodes[0].id).treeKind = 'book';
+    research.forEach((node, i) => d.nodes.push({ ...node, id: ['top', 'used', 'left'][i], parentId: i ? 'top' : null, x: 0, y: 1000 + i * 100 }));
+    d.topicRelations = [[r.nodes[0].id, 'top'], [r.nodes[1].id, 'used']].map(([from, to]) => ({ kind: 'derives_from', from, to }));
+  });
+  await r.runs.start(r.mapPath, { oneStop: true });
+  same(r.request.spare.map(card => card.title), ['沒選的']);
+  let s = await r.state();
+  assert.equal(s.phase, 'gate1');
+  const added = s.structureEdit.applied.find(a => a.op.kind === 'add' && !a.op.role).op.ref;
+  same((await mapNow(r)).topicRelations.filter(link => link.from === added).map(link => link.to), ['left']);
+  await r.runs.undoStructureEdit(r.mapPath, ['s2']);
+  while (r.runs.isRunning(r.mapPath)) await new Promise(resolve => setImmediate(resolve));
+  s = await r.state();
+  assert.equal(s.phase, 'gate1'); assert.equal(s.planReview, undefined, 'the same one stop');
+  assert.ok(s.order.includes(r.nodes[2].id));
+  await r.repo.updateMap(r.mapPath, d => { d.bookPipeline = strikeAdded(readBookPipeline(d).data, 's1', true); });
+  await confirmDone(r.runs, r.mapPath);
+  assert.equal((await r.state()).phase, 'done');
+  const map = await mapNow(r);
+  assert.ok(!map.nodes.some(n => n.id === added));
+  assert.ok(map.nodes.some(n => n.id === 'left'), 'the research card stays');
+  assert.equal(map.topicRelations.length, 2);
+});
+
+// ---- The sources of a chapter: an unread page is marked by the program, a claim no page states goes, researched cards are handed over ----
+const SOURCED = title => `SecretBody ${title}。羊毛 9,870 噸[甲](https://a.example/1)。店在二樓 12 坪。`;
+const sourceCheck = over => ({ id: 'P1', kind: 'number', quote: '羊毛 9,870 噸[甲](https://a.example/1)。', verdict: 'unverifiable', why: 'source_unreachable', problem: '', fixable: false, suggestion: '', sources: [], ...over });
+
+test('ai chapter: an unread page is marked once by the program, without a call more; a later round still fits the text it wrote', async () => {
+  let n = 0;
+  const r = await aiRig({
+    aiProof: async request => {
+      if (request.title !== 'SecretTitleA') return { checks: [], prior: [], dropped: {} };
+      n++;
+      return { checks: [sourceCheck(), ...(n === 1 ? [sourceCheck({ id: 'P2', quote: '店在二樓 12 坪。', verdict: 'problem', why: undefined, fixable: true, absent: true, problem: '沒有' })] : [])], prior: [], dropped: {} };
+    },
+    aiFix: async request => { assert.equal(request.targets[0].absent, true); return [{ id: 'P2', quote: '店在二樓 12 坪。', replacement: '' }]; }
+  }, { ports: { checkedCards: async () => ['卡片全文'] }, body: SOURCED });
+  await finishAi(r);
+  const note = await r.note(1);
+  assert.match(note.detail, /https:\/\/a\.example\/1\)。（這個來源沒讀到）/);
+  assert.equal(note.detail.split('（這個來源沒讀到）').length, 2, 'once, although two checks said it');
+  assert.ok(!note.detail.includes('12 坪'), 'the claim no page states is gone');
+  assert.equal(aiRuns(r, 'proof', 'SecretTitleA').length, 2);
+  assert.equal(aiRuns(r, 'fix').length, 1);
+  assert.equal(JSON.stringify(aiRuns(r, 'proof', 'SecretTitleA')[0][1].cards), JSON.stringify(['卡片全文']));
+  const s = await r.state();
+  assert.equal(s.phase, 'done');
+  assert.ok(Object.values(s.aiProof).every(slot => slot.done && !slot.incomplete && !slot.open.length));
+});
+
+test('ai chapter: only an unread page, and the cards cannot be read: the mark costs no second check and the book is done', async () => {
+  const r = await aiRig({
+    aiProof: async request => ({ checks: request.title === 'SecretTitleA' ? [sourceCheck()] : [], prior: [], dropped: {} })
+  }, { ports: { checkedCards: async () => { throw new Error('gone'); } }, body: SOURCED });
+  await finishAi(r);
+  assert.match((await r.note(1)).detail, /（這個來源沒讀到）/);
+  assert.equal(aiRuns(r, 'proof', 'SecretTitleA').length, 1);
+  assert.equal((await r.state()).phase, 'done');
 });

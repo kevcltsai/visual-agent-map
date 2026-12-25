@@ -93,7 +93,7 @@ test('renderCanvasItems: accessible name, tab stop, placed after the cards, miss
   assert.equal(find(found, i => i.tag === 'img').attrs.src, 'app://vault/attachments/a.png');
   assert.equal(lost.attrs['aria-label'], 'Image: lost.png');
   assert.ok(lost.hasClass('is-missing'));
-  assert.equal(find(lost, i => i.tag === 'span').text, 'lost.png');
+  assert.equal(find(lost, i => i.tag === 'span').text, 'Picture not found: lost.png');
   assert.equal(find(lost, i => i.tag === 'img'), undefined);
   assert.equal(h.view.map.canvasItems.length, 2, 'the missing file stays in the map');
   assert.equal(found.style.left, '100px');

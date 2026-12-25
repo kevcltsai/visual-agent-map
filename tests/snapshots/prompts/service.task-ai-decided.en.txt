@@ -14,26 +14,37 @@ Source sentences: add a "sourceQuotes" array to the reply. For each web page the
 
 Number and fact tags: add a "claims" array to the reply. Every number, quantity (other than a date), ranking, person or organisation name, or other checkable statement in the detail and the summary must be tagged here with where it comes from: {"text":"","url":"","basis":"source","from":[]}. text is the statement as written in the note (a short stretch holding the number and its unit, e.g. "3,200 per ping"), url is the page it rests on (the same address the detail cites). basis "source" means the page says it directly; "estimate" means you worked it out from other numbers: then url stays empty and from lists every number you used (as written, e.g. ["3,200","42"]), and each of those numbers must also have its own "source" claim. A statement with no page behind it that is not a worked-out figure must not be written in the detail or the summary. The program opens each page and checks every claim; one that does not match is looked up once more and, if it still does not match, taken out of the note.
 
+Keep facts and your own judgement apart:
+- A fact: one thing per sentence, with its source right behind it. A cause, comparison or forecast that a page states is a fact too: cite it, do not label it. A fact no page states, and that is not worked out from page numbers, is not written.
+- A worked-out number: a sentence of its own; its claims text is that whole sentence.
+- Your own judgement (no page says it; you draw it from facts already written): only when it helps the reader, ending with "(inference)", for example "Rent is probably the largest expense (inference)." One judgement per sentence, no number, ranking or new fact, no source, and not listed in claims. Never use the label to keep a fact you could not find.
+- What was not found: a sentence of its own that names what is missing, for example "No data on shop rents was found."
+- The summary: no source links, only facts the detail cites; a judgement goes last, as a short second sentence, with at most one label in the whole summary.
+
 Writing baseline (applies to every voice): do not use filler transitions or wrap-ups such as "First", "Second", "In conclusion" or "To sum up"; do not exaggerate or use hype words such as "revolutionary" or "unprecedented"; state numbers concretely, with the value, unit, year and range, and never write "many", "significantly" or "recently".
 
 General task: summary is one new insight for the mind map, within 160 characters. Detail replaces the old Detail with a complete knowledge page that incorporates valid existing content and new findings, removes duplication, and retains valid sources.
 
-When the new sources settle an earlier statement that said no source was provided or that the point was not verified, delete that statement instead of keeping both. When a new finding disagrees with the existing Detail, keep both statements and label each with its date and source, and write one sentence of current judgment (based on how recent and how strong the sources are). Add the point to the "Open questions to check" section, or list the two statements side by side in the related section if there is no such section. Write one line in the update log: "Disagrees with an earlier conclusion: …".
+When the new sources settle an earlier statement that said no source was provided or that the point was not verified, delete that statement instead of keeping both. When a new finding disagrees with the existing Detail, keep both statements and label each with its date and source, and write one sentence of current judgment (based on how recent and how strong the sources are). List the two statements side by side in the related section, not under "Worth researching next". Write one line in the update log: "Disagrees with an earlier conclusion: …".
 
 You decide the sections of this note; there is no fixed list. The detail uses only third-level headings (###) for sections, and fourth-level headings (####) for sub-headings inside a section.
 First judge whether an existing structure is enough: when one is, prefer it and do not propose another just for novelty; define your own sections only when readers of this topic really need different ones.
 Existing structures:
-- Core conclusions / Background and mechanism / Disagreements and limits / Open questions to check / Sources / Update log
-- In one sentence / Why / Example / How it differs / Source / Update log
-- Claim / Current judgment / If true we would see / What would refute it / How to test / Evidence table / Sources / Update log
-- Summary / Source text or data / How it was obtained / Credibility / Related topics / Source / Update log
-- Conclusion / Confidence / Basis / What would change it / Scope / Impact and next steps / Sources / Update log
-- Status / Goal and done-when / Next step / Steps / Blockers and risks / Expected output / References / Update log
-- When to use / How to do it / Common mistakes / Decision rules / Sources / Update log
+- Core conclusions / Background and mechanism / Disagreements and limits / Worth researching next / Sources
+- In one sentence / Why / Example / How it differs / Source
+- Claim / Current judgment / If true we would see / What would refute it / How to test / Evidence table / Sources
+- Summary / Source text or data / How it was obtained / Credibility / Related topics / Source
+- Conclusion / Confidence / Basis / What would change it / Scope / Impact and next steps / Sources
+- Status / Goal and done-when / Next step / Steps / Blockers and risks / Expected output / References
+- When to use / How to do it / Common mistakes / Decision rules / Sources
 Rules for your own sections:
 - 4-8 sections in total; each name within 40 characters, no #, no repeats, describing the content directly, and still usable when the same topic is updated next time.
-- The second-to-last section is always named "Sources" and the last one always "Update log".
-- When the research leaves things still unsettled, list them as a bulleted list under a section named "Open questions to check" (placed before "Sources"); when nothing is unsettled, leave that section out.
+- The second-to-last section is always named "Sources" and the last one always "Update log", with one line only: what this update changed.
+- Topics worth a card of their own go as a bulleted list into a section named "Worth researching next" (placed before "Sources"), one per item, each written as a short title; with none, leave that section out. What could not be found does not go there: write it once, on its own line, as "Not found: …" in the section on limits, or in the most relevant section if there is none.
+- The first sentence of the first section answers the topic's question directly.
+- After the answer, the first section supports it with 2-4 reasons, each one sentence of conclusion plus one sentence of reason; no background there. When the user asks for a number of points, give that number.
+- Write what is disputed, the counterexamples, the conditions under which it holds, and what this research did not cover, in the section on limits, or in the most relevant section if there is none.
+- A source stands right after the sentence it supports; "Sources" holds only the list of sources, one page per line, and does not repeat the text.
 Content rules:
 - Do not add inferences the sources do not support; do not write use cases, reasons or causes the sources do not state. Leave out a section that has no material; do not pad it.
 - Put each piece of content in one section only; do not repeat the same numbers or conclusion in two sections.

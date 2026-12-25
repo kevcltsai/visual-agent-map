@@ -373,7 +373,7 @@ export function removeItem(items: readonly CanvasItem[], id: string): CanvasItem
   return items.filter(item => !(isRecord(item) && (item as { id?: unknown }).id === id));
 }
 
-const isText = (item: CanvasItem): item is TextItem => item.kind === "text";
+export const isTextItem = (item: CanvasItem): item is TextItem => item.kind === "text";
 
 /* ---- Annotated images (anchors and anchor relations). All pure: a bad request returns the list unchanged. ---- */
 
@@ -756,11 +756,11 @@ export function addTextNode(items: readonly CanvasItem[], text: Omit<TextItem, "
 export function updateTextNode(items: readonly CanvasItem[], id: string, text: string): CanvasItem[] {
   const clean = cleanText(text);
   if (clean === null) return [...items];
-  return items.map(item => (isText(item) && item.id === id ? { ...item, text: clean } : item));
+  return items.map(item => (isTextItem(item) && item.id === id ? { ...item, text: clean } : item));
 }
 
 export function removeTextNode(items: readonly CanvasItem[], id: string): CanvasItem[] {
-  return items.filter(item => !(isText(item) && item.id === id));
+  return items.filter(item => !(isTextItem(item) && item.id === id));
 }
 
 /** Text nodes split by whether their parent topic exists. Orphans (no parent, missing parent, parent is itself) are never dropped. */
@@ -772,7 +772,7 @@ export function treeTextNodes(
   const attached: TextItem[] = [];
   const orphans: TextItem[] = [];
   for (const item of items) {
-    if (!isText(item)) continue;
+    if (!isTextItem(item)) continue;
     if (item.parentId !== undefined && item.parentId !== item.id && alive.has(item.parentId) && !alive.has(item.id))
       attached.push(item);
     else orphans.push(item);
@@ -855,7 +855,7 @@ export function addFreeTextNode(
 /** Sets one text node's width (clamped), or with undefined removes it (automatic width). An unknown id changes nothing. */
 export function setTextNodeWidth(items: readonly CanvasItem[], id: string, width: number | undefined): CanvasItem[] {
   return items.map(item => {
-    if (!isText(item) || item.id !== id) return item;
+    if (!isTextItem(item) || item.id !== id) return item;
     const { width: _old, ...rest } = item;
     void _old;
     const next = clampTextWidth(width);
@@ -866,14 +866,14 @@ export function setTextNodeWidth(items: readonly CanvasItem[], id: string, width
 /** Moves one text node by (dx, dy); a non-finite delta or an unknown id changes nothing. */
 export function moveTextNode(items: readonly CanvasItem[], id: string, dx: number, dy: number): CanvasItem[] {
   if (!finite(dx) || !finite(dy)) return [...items];
-  return items.map(item => (isText(item) && item.id === id ? { ...item, x: item.x + dx, y: item.y + dy } : item));
+  return items.map(item => (isTextItem(item) && item.id === id ? { ...item, x: item.x + dx, y: item.y + dy } : item));
 }
 
 /** Links a text node to a topic. Unknown node, bad or own id, a repeat, or a full list (LINK_LIMIT) changes nothing. */
 export function linkTextNode(items: readonly CanvasItem[], id: string, topicId: string): CanvasItem[] {
   if (typeof topicId !== "string" || !ID.test(topicId) || topicId === id) return [...items];
   return items.map(item => {
-    if (!isText(item) || item.id !== id) return item;
+    if (!isTextItem(item) || item.id !== id) return item;
     const links = item.links ?? [];
     if (links.includes(topicId) || links.length >= LINK_LIMIT) return item;
     return withLinks(item, [...links, topicId]);
@@ -883,7 +883,7 @@ export function linkTextNode(items: readonly CanvasItem[], id: string, topicId: 
 /** Removes one link; the `links` field disappears when it was the last. */
 export function unlinkTextNode(items: readonly CanvasItem[], id: string, topicId: string): CanvasItem[] {
   return items.map(item => {
-    if (!isText(item) || item.id !== id || !item.links?.includes(topicId)) return item;
+    if (!isTextItem(item) || item.id !== id || !item.links?.includes(topicId)) return item;
     return withLinks(
       item,
       item.links.filter(l => l !== topicId)
@@ -898,7 +898,7 @@ export function removeLinksTo(
 ): CanvasItem[] {
   const gone = new Set<string>(nodeIds);
   return items.map(item => {
-    if (!isText(item) || !item.links?.some(l => gone.has(l))) return item;
+    if (!isTextItem(item) || !item.links?.some(l => gone.has(l))) return item;
     return withLinks(
       item,
       item.links.filter(l => !gone.has(l))

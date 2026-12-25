@@ -3,12 +3,15 @@ import { basisIds, withRootFallback, type BasisLink } from "./question-plan";
 import { type MapDocument, type MapNode, relationAllowed, setTopicRelations } from "../../map-model";
 import { type Note, type Repository } from "../../repository";
 import { type PlanNode } from "./subtree-plan";
+import { type KnowledgeRef, visibleKnowledgeRefs } from "./knowledge-refs";
+import { isSplitRef } from "./branch-split/split-ref";
 import {
   affectedCards,
   alignmentOf,
   baselineOf,
   changedCards,
   changeWhys,
+  currentAlignment,
   type ChangeWhy,
   fullAlignment,
   hashOf,
@@ -18,6 +21,7 @@ import {
   treeCardsOf
 } from "./tree-changes";
 import { mapPool, NOTE_READS } from "../../core/map-pool";
+import { hintKey, hintsClosed } from "../../core/closed-hints";
 import { deepSummaryOf } from "../../core/deep-summary";
 import { type ResearchPlanSession } from "../../core/research-plan";
 import { supportLinesFor } from "./support-lines";
@@ -54,6 +58,7 @@ export class TreeAlignment {
     key: string;
     value: { changed: Set<string>; affected: Set<string>; why: Map<string, ChangeWhy> };
   } | null = null;
+  private keysCache: { of: unknown; keys: Map<string, string> } | null = null;
   private readonly noteSerials = new WeakMap<Note, number>();
   private noteSerialNext = 0;
   /** The support lines still being added after a planned batch. */
@@ -119,6 +124,28 @@ export class TreeAlignment {
     // markAligned waits for the lines: a card's basis includes the cards the lines point from.
     this.supportLinesPending.add(work);
     void work.finally(() => this.supportLinesPending.delete(work));
+  }
+  /** Each card's key now: its own text and the text of the cards it is built on, so either changing makes the key differ. */
+  cardKeys(): Map<string, string> {
+    const changes = this.treeChanges();
+    if (this.keysCache?.of === changes) return this.keysCache.keys;
+    const cards = this.treeCardList();
+    const byId = new Map(cards.map(card => [card.id, card]));
+    const keys = new Map(cards.map(card => [card.id, `${hashOf(card)}|${currentAlignment(card, byId).join(";")}`]));
+    this.keysCache = { of: changes, keys };
+    return keys;
+  }
+  /** Names a card's mark by what it says and the text it is about, so a mark that was put away comes back when either changes. */
+  changeHint(id: string, mark: string): string {
+    return hintKey("change", id, mark, this.cardKeys().get(id) ?? "");
+  }
+  /** The changes without the marks the user put away. */
+  shownChanges(): { changed: Set<string>; affected: Set<string>; why: Map<string, ChangeWhy> } {
+    const all = this.treeChanges();
+    if (!this.plugin.settings?.closedHints?.some(key => key.startsWith("change:"))) return all;
+    const left = (ids: Set<string>, mark: string): Set<string> =>
+      new Set([...ids].filter(id => !hintsClosed(this.plugin, [this.changeHint(id, mark)])));
+    return { ...all, changed: left(all.changed, "changed"), affected: left(all.affected, "affected") };
   }
   /**
    * Once per map open: the `aligned-to` an old map's cards would store now. No note is written; it is kept on this device, so an edit
@@ -219,7 +246,33 @@ export class TreeAlignment {
   }
   /** The map's nodes as the subtree plan reads them (title and summary from the note; a note not loaded counts as not researched). */
   treeCardList(): ReturnType<typeof treeCardsOf> {
-    return treeCardsOf(this.host.subtreePlanNodes(), this.host.basisRelations(), this.notes, this.alignBaseline?.of);
+    const cards = treeCardsOf(
+      this.host.subtreePlanNodes(),
+      this.host.basisRelations(),
+      this.notes,
+      this.alignBaseline?.of
+    );
+    // A branch that became a map of its own still says the same: the cards built on one of its cards lost nothing. The map no
+    // longer knows which of its cards a relation line came from, so for such a card every basis that left the map counts as split off.
+    const split = this.splitRefs();
+    if (!split.length || !this.map) return cards;
+    const refs = new Set(split.map(ref => ref.id));
+    const linked = new Set(
+      (this.map.topicRelations ?? []).flatMap(({ from, to }) => (refs.has(from) ? [to] : refs.has(to) ? [from] : []))
+    );
+    const here = new Set(this.map.nodes.map(node => node.id));
+    const top = new Set(split.map(ref => `${ref.parentId}>${ref.nodeId}`));
+    return cards.map(card => {
+      if (!card.alignedTo) return card;
+      const stays = (item: string): boolean => {
+        const id = item.slice(0, item.lastIndexOf(":"));
+        return !top.has(`${card.id}>${id}`) && (!linked.has(card.id) || here.has(id));
+      };
+      return { ...card, alignedTo: card.alignedTo.filter(stays) };
+    });
+  }
+  private splitRefs(): KnowledgeRef[] {
+    return this.map ? visibleKnowledgeRefs(this.map).filter(ref => isSplitRef(ref.id)) : [];
   }
   /** The cards that changed and the cards affected (never both), from the stored `aligned-to`; the true sets, whether or not a run is going. */
   treeChanges(): { changed: Set<string>; affected: Set<string>; why: Map<string, ChangeWhy> } {
@@ -233,6 +286,9 @@ export class TreeAlignment {
     const key = [
       this.alignBaseline?.key ?? "",
       JSON.stringify(relations),
+      this.splitRefs()
+        .map(ref => `${ref.parentId}>${ref.nodeId}`)
+        .join(),
       ...(this.map?.nodes ?? []).map(node => `${node.id}|${node.parentId ?? ""}|${serial(this.notes.get(node.id))}`)
     ].join("\n");
     if (this.treeChangeCache?.key === key) return this.treeChangeCache.value;

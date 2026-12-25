@@ -58,9 +58,17 @@ export class MapWindow {
     this.followPresses(el.ownerDocument ?? activeDocument);
     this.followTyping(el.ownerDocument ?? activeDocument);
     this.released.push(
+      listen<KeyboardEvent>(el.ownerDocument ?? activeDocument, "keydown", event => this.keepEscape(event)),
       listen(el, "compositionstart", event => this.host.mapCanvas().composingStarts(event.target)),
       listen(el, "compositionend", () => this.host.mapCanvas().composingEnds())
     );
+  }
+  /**
+   * An Escape that nothing claimed, wherever on the page the keyboard was, stays with the map: Obsidian would make the note in
+   * the sidebar active with it, and the next key would change that note. On the document, so just before Obsidian's own on the window.
+   */
+  private keepEscape(event: KeyboardEvent): void {
+    if (event.key === "Escape" && this.host.contentEl().closest(".workspace-leaf.mod-active")) event.preventDefault();
   }
   /** Follows typing anywhere in the window, so a redraw nobody waits for can wait for a pause in it. */
   private followTyping(doc: Document): void {

@@ -908,6 +908,76 @@ export function cardsOverlapAny(
   return false;
 }
 
+export interface CardBox {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+/** More pairs than this (a very large group on a very large map) are not worth the wait at a drop: the cards stay where they were let go. */
+const MAX_PLACE_PAIRS = 20_000;
+/** A place on the other side of the parent has to be this much nearer to be taken: from there the line goes back around the card. */
+const OTHER_SIDE_COST = 1.5;
+
+/**
+ * Whether a card let go at `drop` is, once moved on, still on the side of its parent it belongs to: the side it was let go on,
+ * or, let go over the parent itself, the side it came from (`from`).
+ */
+export function sameSideOf(parent: CardBox, from: CardBox, drop: CardBox): (dx: number, dy: number) => boolean {
+  const across = (box: CardBox): number => (box.x >= parent.x + parent.w ? 1 : box.x + box.w <= parent.x ? -1 : 0);
+  const along = (box: CardBox): number => (box.y >= parent.y + parent.h ? 1 : box.y + box.h <= parent.y ? -1 : 0);
+  const side = across(from) ? across : along;
+  const wanted = side(drop) || side(from);
+  return (dx, dy) => !wanted || side({ ...drop, x: drop.x + dx, y: drop.y + dy }) === wanted;
+}
+
+/**
+ * How far dropped cards have to move to stand clear of the others, by the shortest way and as one block; no move when they
+ * cover none. The others never move. `gap`: the space kept once they do have to move; between two cards half of it is enough, so
+ * a card fits back into the row it was dragged out of. `keepsSide`: whether a move leaves the cards on their parents' side,
+ * which is preferred when the ways are about as long.
+ */
+export function nearestFreeOffset(
+  dropped: readonly CardBox[],
+  others: readonly CardBox[],
+  gap: number,
+  keepsSide: (dx: number, dy: number) => boolean = () => true
+): { x: number; y: number } {
+  const none = { x: 0, y: 0 };
+  const hits = (dx: number, dy: number, room: number): boolean =>
+    dropped.some(a =>
+      others.some(
+        b =>
+          a.x + dx < b.x + b.w + room &&
+          b.x < a.x + dx + a.w + room &&
+          a.y + dy < b.y + b.h + room &&
+          b.y < a.y + dy + a.h + room
+      )
+    );
+  if (dropped.length * others.length > MAX_PLACE_PAIRS || !hits(0, 0, 0)) return none;
+  // The nearest free place touches the kept space of a card on one side, or did not move on that axis at all.
+  const steps = (pairs: (a: CardBox, b: CardBox) => number[]): number[] =>
+    [...new Set([0, ...dropped.flatMap(a => others.flatMap(b => pairs(a, b)))])].sort(
+      (a, b) => Math.abs(a) - Math.abs(b)
+    );
+  const xs = steps((a, b) => [b.x - gap - a.w - a.x, b.x + b.w + gap - a.x]);
+  const ys = steps((a, b) => [b.y - gap - a.h - a.y, b.y + b.h + gap - a.y]);
+  let best = none;
+  let far = Infinity;
+  for (const x of xs) {
+    if (Math.abs(x) >= far) break;
+    for (const y of ys) {
+      const straight = Math.hypot(x, y);
+      if (straight >= far) break;
+      const way = keepsSide(x, y) ? straight : straight * OTHER_SIDE_COST;
+      if (way >= far || hits(x, y, gap / 2)) continue;
+      best = { x, y };
+      far = way;
+    }
+  }
+  return best;
+}
+
 /**
  * The cards whose drawn height differs from the one last seen (a cover whose picture arrived, a diamond whose padding was
  * fitted, a card drawn for the first time after the layout guessed its height). `seen` empty means the first paint of a map:

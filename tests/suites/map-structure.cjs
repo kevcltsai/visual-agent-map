@@ -675,27 +675,17 @@ integrationTest('tree proposals: staleness and each lock are checked again at Ap
   }
 });
 
-integrationTest('tree proposals: merge opens the merge window; cancelling changes nothing and keeps the row, completing removes it', async () => {
+integrationTest('tree proposals: merge happens on the press; only its row goes, and one Undo takes it back', async () => {
   const h = await treeHarness(['merge', 'move']);
   const mapBefore = await h.mapText(), w = h.open();
-  w.click(0, 'Apply'); await settle();
-  const merge = h.opened.at(-1);
-  assert.notEqual(merge, w.modal, 'the existing merge window opened');
-  assert.equal(merge.titleEl.text, 'Name of the merged card');
-  merge.close(); await settle();
-  assert.equal(await h.mapText(), mapBefore, 'cancelled: nothing changed');
-  assert.equal(h.store.get('map-a').length, 2, 'the proposal stays');
-  assert.equal(button(w.rows()[0], 'Apply').disabled, false);
-  assert.equal(h.view.history.canUndo, false);
-  w.click(0, 'Apply'); await settle();
-  const again = h.opened.at(-1);
-  find(again.contentEl, i => i.tag === 'input').value = 'Body and misc';
-  assert.ok(again !== merge && again !== w.modal, 'a new merge window ' + dom.texts(again.modalEl).join('|'));
-  button(again.modalEl, 'Merge').click(); await settle(); await settle();
+  w.click(0, 'Apply'); await settle(); await settle();
+  assert.equal(h.opened.at(-1), w.modal, 'no other window: these cards have no content to put together, so no AI is asked either');
   const nodes = await h.saved();
   assert.equal(nodes.some(n => n.id === h.ids.e), false, 'Misc is merged away');
   assert.deepEqual(h.store.get('map-a').map(p => p.kind), ['move'], 'only the merged row is gone');
   assert.equal(h.view.history.canUndo, true);
+  await h.view.history.undo().undo();
+  assert.equal(await h.mapText(), mapBefore, 'undone: the map is as before');
 });
 
 integrationTest('tree proposals: a fast double click applies once; a second window on the same map and another map apply nothing', async () => {

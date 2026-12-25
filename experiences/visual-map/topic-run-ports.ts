@@ -21,6 +21,7 @@ import { type WritebackInput, type WritebackResult } from "../../ai/note-writeba
 import type { MapDocument } from "../../map-model";
 import type { ModelChoice } from "../../ai/model-resolution";
 import type { RunOnceModel } from "./modals";
+import type { ExpansionBatchState } from "./expansion-batch";
 
 /** The part of the research progress store a research run uses. */
 export interface RunProgress extends ChartProgress {
@@ -49,6 +50,8 @@ export interface RunProgress extends ChartProgress {
 /** The part of the repository a research run uses. */
 export interface RunRepository {
   isDisposed?(): boolean;
+  /** Whether the note file is still at this path (a card taken off the map while the AI ran is not). */
+  hasNote?(path: string): boolean;
   readNote(path: string, map?: MapDocument): Promise<Note>;
   /** Whether a link target written in the note at `fromPath` is a file of the vault; without it no local picture can be confirmed. */
   linkedFileExists?(target: string, fromPath: string): boolean;
@@ -67,7 +70,7 @@ export interface RunRepository {
     }
   ): Promise<void>;
   /** The guarded write (Repository.updateNoteGuarded); the real repository checks at the vault write boundary. */
-  updateNoteGuarded?(
+  updateNoteGuarded(
     path: string,
     patch: NotePatch,
     options?: {
@@ -127,6 +130,9 @@ export interface TopicRunPorts {
   repository(): RunRepository | undefined;
   /** The plugin's own Map of controllers the Stop buttons and the AI service look up by topic path. */
   activeTasks(): Map<string, AbortController>;
+  /** Topics an expansion holds, and the batches by their key; absent: the host has neither. */
+  expanding?(): ReadonlySet<string> | undefined;
+  batches?(): ReadonlyMap<string, ExpansionBatchState> | undefined;
   askModel(
     context: TaskContext,
     model: string,
@@ -198,6 +204,8 @@ export type OutlineWrite = {
   map: MapDocument;
   origin: unknown;
   signal: AbortSignal;
+  /** Asked for when the summary that is replaced may not be the AI's: backs the note up first. */
+  backup?: () => Promise<boolean>;
   onWritten: (change: { before: Note; after: Note }) => void;
 };
 

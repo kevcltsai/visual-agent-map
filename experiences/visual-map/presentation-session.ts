@@ -38,6 +38,7 @@ export interface PresentationSessionHost {
   chat(): MapChatPanel | null;
   mapCamera(): MapCamera;
   mapFind(): MapSearchControl;
+  keptViewport(): MapDocument["viewport"] | null;
 }
 
 /** Presentation mode on the open map: its state, its bar and its keys (presentation-session.ts). */
@@ -144,7 +145,7 @@ export class PresentationSession {
     this.presentation = {
       order,
       currentId: first,
-      viewport: { ...this.map.viewport },
+      viewport: { ...(this.host.keptViewport() ?? this.map.viewport) },
       ...this.stashSelection(),
       returnNodeId: card ? card[0] : null,
       returnEl: card ? null : active

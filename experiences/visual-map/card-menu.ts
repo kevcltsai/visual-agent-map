@@ -10,12 +10,16 @@ import {
   actionsFor,
   CARD_TOOLBAR,
   cardActionKind,
+  CONTEXT_FRONT,
+  CONTEXT_FRONT_NO_TOOLBAR,
+  contextWithoutToolbar,
   shortcutKeysFor,
   titleKeyFor,
   type CardActionContext,
   type CardActionId
 } from "./card-actions";
-import { type MapQueue } from "./map-queue";
+import { type CardMarks } from "./card-marks";
+import { latestNoteBackup } from "./note-backup";
 import { type NoteLoading } from "./note-loading";
 import { type PresentationState } from "./presentation-mode";
 import { type RunAvailability } from "./run-availability";
@@ -31,24 +35,16 @@ export interface CardMenuHost {
   session(): MapSession;
   plugin(): VisualAgentMapPlugin;
   uiParts(): UiParts;
+  cardMarks(): CardMarks;
   noteLoading(): NoteLoading;
   selection(): TopicSelection;
   runAvailability(): RunAvailability;
-  mapQueue(): MapQueue;
   canvasItemEdits(): CanvasItemEdits;
   textNodes(): TextNodeLayer;
   presentation(): PresentationState | null;
-  addNode(
-    parent: MapNode | null,
-    suggestedTitle: undefined,
-    rebuildDerivedData: boolean,
-    focus: boolean,
-    kind: TopicKind,
-    keyboardFocus?: boolean,
-    hypothesisStart?: Record<string, never>,
-    afterTextId?: string
-  ): Promise<void>;
-  cardActionContext(node: MapNode | null): CardActionContext;
+  askTopic(parent: MapNode | null, kind: TopicKind, afterTextId?: string): Promise<void>;
+  /** For one card, a selection of cards, or (null) none. */
+  cardActionContext(target: MapNode | readonly string[] | null): CardActionContext;
   whenEditing(action: () => void, ids: readonly string[]): void;
 }
 
@@ -88,17 +84,7 @@ export class CardMenu {
           .setTitle(t(TOPIC_KIND_SHAPES[kind].labelKey))
           .setIcon(kindIconId(kind))
           .onClick(() =>
-            this.host.whenEditing(
-              () =>
-                this.host
-                  .mapQueue()
-                  .enqueue(() =>
-                    afterTextId
-                      ? this.host.addNode(parent, undefined, true, true, kind, false, {}, afterTextId)
-                      : this.host.addNode(parent, undefined, true, true, kind)
-                  ),
-              parent ? [parent.id] : []
-            )
+            this.host.whenEditing(() => void this.host.askTopic(parent, kind, afterTextId), parent ? [parent.id] : [])
           )
       );
     menu.addSeparator();
@@ -119,37 +105,90 @@ export class CardMenu {
     const menu = this.uiParts.newMenu(node.id);
     this.uiParts.drawInDom(menu);
     this.addCardActions(menu, "more", node);
+    this.host.cardMarks().addPutAwayTag(menu, node.id);
     const box = button.getBoundingClientRect();
     menu.showAtPosition({ x: box.left, y: box.bottom });
   }
   /**
-   * A card's right-click actions (card-actions.ts ruleContextSet): its toolbar's, a separator, then its ⋯ list. Remove (the
-   * list's last) only when the caller asks for it.
+   * A card's right-click actions (card-actions.ts ruleContextSet): the few used most (CONTEXT_FRONT), then 「更多」 with all the
+   * others in the order of the ⋯ list. Remove only when the caller asks for it. `at`: the card has no toolbar, so the list
+   * has its AI and Style too, and they open there.
    */
-  addCardMenuActions(menu: Menu, node: MapNode, withRemove = false): void {
+  addCardMenuActions(menu: Menu, node: MapNode, withRemove = false, at?: () => HTMLElement | null): void {
     if (!this.map) return;
-    this.addCardActions(menu, "context", node, withRemove ? [] : ["remove"]);
+    const front = at ? CONTEXT_FRONT_NO_TOOLBAR : CONTEXT_FRONT;
+    this.addCardActions(menu, "context", node, withRemove ? [] : ["remove"], front, at);
+    this.host.cardMarks().addPutAwayTag(menu, node.id);
+    this.uiParts.addSubmenu(menu, t("ui.card_menu_more"), "more-horizontal", into => {
+      this.uiParts.drawInDom(into);
+      this.addCardActions(into, "context", node, front);
+    });
+  }
+  /** The list of a right-click on a card, or on every picked card when it is one of them. `card`: drawn there, for the Menu key. `at`: see addCardMenuActions. */
+  openCardMenu(event: MouseEvent, id: string, card: Element, at?: () => HTMLElement | null): void {
+    event.preventDefault();
+    const { multiSelected, multiSelectMode } = this.host.selection().state;
+    // Loading: only the card's own list, never the selection's rows.
+    const ids = !this.cardMenuWhileLoading() && multiSelected.has(id) ? [...multiSelected] : [id];
+    const menu = this.uiParts.newMenu(id);
+    // One topic outside topic selection: the card's whole list (its toolbar's, then its ⋯ list, Remove last), drawn by
+    // Obsidian so a greyed row can show its reason.
+    const topic = ids.length === 1 ? this.map?.nodes.find(item => item.id === id) : undefined;
+    if (topic && !multiSelectMode) {
+      this.uiParts.drawInDom(menu);
+      this.addCardMenuActions(menu, topic, true, at);
+    } else this.addSelectionRows(menu, ids, topic);
+    // The Menu key and Shift+F10 send a contextmenu event at (0, 0): put the menu beside the card, where a keyboard user is.
+    if (event.clientX === 0 && event.clientY === 0) {
+      const box = card.getBoundingClientRect();
+      menu.showAtPosition({ x: box.left, y: box.bottom });
+    } else menu.showAtMouseEvent(event);
+  }
+  /** A right-click on a selection of cards (`topic`: the only card in it): the summary bracket, and one card's style. */
+  addSelectionRows(menu: Menu, ids: readonly string[], topic?: MapNode): void {
+    const context = this.host.cardActionContext(ids);
+    const { host } = context;
+    menu.addItem(item =>
+      item
+        .setTitle(t("ui.summary_add"))
+        .setIcon("brackets")
+        .onClick(() => host.addSummary(ids))
+    );
+    if (topic)
+      menu.addItem(item =>
+        item
+          .setTitle(t("ui.note_style_menu"))
+          .setIcon("palette")
+          .onClick(() => host.noteStyle(topic))
+      );
   }
   /**
    * The card actions `surface` offers for `node` (or for a canvas image, P5.3), in order: a separator after the toolbar's part
    * and between groups. One that cannot run now stays, greyed, with its reason on the next line; a click checks again before it runs.
+   * `only`: just these, in this order and without separators.
    */
   addCardActions(
     menu: Menu,
     surface: "more" | "context",
     node: MapNode | { image: { id: string; annotated: boolean } },
-    skip: readonly CardActionId[] = []
+    skip: readonly CardActionId[] = [],
+    only?: readonly CardActionId[],
+    at?: () => HTMLElement | null
   ): void {
     const contextNow = (): CardActionContext =>
-      "image" in node ? { ...this.host.cardActionContext(null), image: node.image } : this.host.cardActionContext(node);
+      "image" in node
+        ? { ...this.host.cardActionContext(null), image: node.image }
+        : { ...this.host.cardActionContext(node), oldVersion: () => this.oldVersion(node) };
     const ctx = { ...contextNow(), surface };
     const kind = cardActionKind(ctx);
     const toolbar: readonly CardActionId[] = kind === "card" ? CARD_TOOLBAR[kind] : [];
     let section: number | "toolbar" | null = null;
-    for (const { action, availability } of actionsFor(surface, ctx)) {
+    const offered = at ? contextWithoutToolbar(ctx) : actionsFor(surface, ctx);
+    const rows = only ? only.flatMap(id => offered.find(({ action }) => action.id === id) ?? []) : offered;
+    for (const { action, availability } of rows) {
       if (skip.includes(action.id)) continue;
       const next = toolbar.includes(action.id) ? "toolbar" : action.group;
-      if (section !== null && next !== section) menu.addSeparator();
+      if (!only && section !== null && next !== section) menu.addSeparator();
       section = next;
       // The picture book draws its own row and submenu (book-chapter-rewrite.ts); greyed, it is a plain row with the reason.
       if (action.id === "book" && availability.ok) {
@@ -159,7 +198,7 @@ export class CardMenu {
       const run = (newTab: boolean, target?: Menu): void =>
         this.host.whenEditing(() => {
           const now = { ...contextNow(), surface };
-          if (action.available(now).ok) action.run(now, { newTab, menu: target });
+          if (action.available(now).ok) action.run(now, { newTab, menu: target, opener: at?.() ?? undefined });
         }, []);
       let sub: Menu | undefined;
       menu.addItem(item => {
@@ -185,6 +224,18 @@ export class CardMenu {
       // The other topic types fill its submenu (or this menu, where submenus are not drawn); choosing one adds the topic.
       if (action.id === "add-other" && availability.ok) action.run(ctx, { menu: sub ?? menu });
     }
+  }
+  private oldVersion({ path }: MapNode): (() => void) | null {
+    let kept: string | null = null;
+    try {
+      const { noteStyles, settings } = this.host.plugin();
+      kept = latestNoteBackup(this.app, { styleFolder: noteStyles.folder(), language: settings.language, path });
+    } catch {
+      // One extra row must never keep the card's whole menu from opening.
+    }
+    const file = kept;
+    if (!file) return null;
+    return () => void this.app.workspace.openLinkText(file, "", "tab").catch((error: unknown) => errorNotice(error));
   }
   /** Opens the topic note in a new main-area tab (the details sidebar is the other way to read it). */
   openNoteInTab(node: MapNode): void {

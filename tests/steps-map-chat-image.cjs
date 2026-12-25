@@ -40,7 +40,7 @@ test('schema and kinds carry add_anchor and link_anchor with the new fields; ste
   assert.equal(item.properties.y.type, 'number');
   assert.equal(item.properties.imageId.type, 'string');
   assert.ok(item.properties.kind.enum.includes('add_anchor'));
-  assert.equal(mapChatStep.version, 53);
+  assert.equal(mapChatStep.version, 54);
 });
 test('add_anchor and link_anchor are parsed with clamped coordinates, a cleaned one-line note and anchor refs', () => {
   const result = parse(reply(
@@ -215,6 +215,11 @@ const parents = { parents: {}, selectedCount: 0 };
 test('preview mode plans a reply with image actions; direct mode does not', () => {
   assert.deepEqual(plain(planFor([anchorAction], parents, { imageMode: 'preview', imageAttached: true })).reasons, ['image_preview']);
   assert.deepEqual(plain(planFor([linkAction], parents, { imageMode: 'preview' })).reasons, ['image_preview']);
+  // In a later round of a continuation the same plan does not say "delete or rewrite" when there is only something to add; a real delete still does.
+  const round2 = { imageMode: 'preview', imageAttached: true, chain: { round: 2, researchSoFar: 0 } };
+  const child = { kind: 'add_child', parentId: '', title: 'Back', summary: 's', ref: 'r1' };
+  assert.deepEqual(plain(planFor([child, anchorAction, linkAction], parents, round2)).reasons, ['image_preview']);
+  assert.ok(planFor([anchorAction, { kind: 'delete_topic', nodeId: 'a', branch: false }], parents, round2).reasons.includes('auto_round_other_actions'));
   assert.equal(planFor([anchorAction, linkAction], parents, { imageMode: 'direct', imageAttached: true }), null);
   assert.equal(planFor([anchorAction], parents), null);
   assert.equal(planFor([{ kind: 'rename_topic', nodeId: 'a', title: 'T' }], parents, { imageMode: 'preview' }), null);
@@ -327,7 +332,7 @@ test('image root: a second picture card, a wrong id, a picture that already has 
 test('P6: MAP_CHAT_SCHEMA still has add_child parentId as a string and the same action fields', () => {
   const item = MAP_CHAT_SCHEMA.properties.actions.items;
   assert.equal(item.properties.parentId.type, 'string');
-  assert.equal(mapChatStep.version, 53);
+  assert.equal(mapChatStep.version, 54);
 });
 
 // ---- place_image (canvas-image-anchors P1) ----

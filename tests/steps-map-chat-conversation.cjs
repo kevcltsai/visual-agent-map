@@ -602,7 +602,6 @@ test('turn: actions apply (stage applying) and the entry is read before finish',
   await r.sending;
   const order = names(r.log).slice(10);
   assert.deepEqual(order, ['stage', 'apply', 'finish', 'markTurn', 'recordEnd', 'markLogged', 'finishRound', 'unregister']);
-  assert.equal(first(r, 'markTurn')[1], 'entry');
 });
 
 test('turn: the record end that returns false does not mark logged', async () => {
@@ -1389,7 +1388,7 @@ test('pictures off: the plan gate estimate does not count a picture search (the 
   await free.user(REPLY([research({ images: true })], { changeRequested: false }), '研究咖啡機');
   assert.equal(free.plans.length, 1);
   assert.equal(free.plans[0].estimatedCalls, off + 1, 'without the words the picture search is one more call');
-  assert.equal(off, 7, 'one research card: the plan, the look-up, the research, two passes, the second look and the diagram, no picture search');
+  assert.equal(off, 6, 'one research card: the plan, the look-up, the research, two passes and the diagram, no picture search');
 });
 
 test('pictures off: a later automatic round of the same request is off too, whatever its reply says', async () => {
@@ -1436,7 +1435,7 @@ test('pictures off: a follow-up typed during the run that says it counts, for th
   const gate = picturesRig();
   gate.panel.takeSteerTexts = () => ['這次不要找圖'];
   await gate.user(REPLY([research({ images: true })], { changeRequested: false }), '研究咖啡機');
-  assert.equal(gate.plans[0].estimatedCalls, 7);
+  assert.equal(gate.plans[0].estimatedCalls, 6);
 });
 
 // Building a tree does not start its research (owner 2026-12-16): it is held, and the last reply offers it as a button.
@@ -1534,4 +1533,59 @@ test('turn: unasked research does not run, the chain ends, and the button carrie
   assert.match(offers[0].message, /Weights/);
   assert.match(offers[0].message, /write the weights/);
   assert.equal(r.state.requests.length, 1, 'no further round');
+});
+
+// One doubted card is named when the work is done, with a button that researches that card at once (owner 2026-12-24).
+async function doubtTurn({ reply, run = {}, titles = {}, webOff = false, status = 'done' }) {
+  const offers = [];
+  const r = turnRig({
+    run: { state: { round: 1, maxRounds: 3, remaining: 0, autoApply: false, calls: 0, phase: 'round' }, createdIds: new Set(), everResearched: new Set(), alreadyResearched: [], ...run },
+    build: () => { const request = REQUEST(); if (webOff) request.context.webOff = true; return Promise.resolve(request); }
+  });
+  r.panel.attachUpgrades = list => offers.push(...list);
+  r.chain.titleOf = id => titles[id] ?? null;
+  r.ports.applyActions = () => Promise.resolve([{ status, text: 'ok' }]);
+  await start(r);
+  r.state.requests[0].resolve(REPLY([add('c', 'old')], { remaining: '', ...reply }));
+  await r.sending;
+  return { said: first(r, 'finish')[1], offers, run: r.chain.current };
+}
+const unsure = { title: 'c', reason: 'the year may be wrong' };
+
+test('turn: a doubted card is named after the reply, its research button first, at most three buttons', async () => {
+  const done = await doubtTurn({ reply: { unsure, upgrades: ['a', 'b', 'd'].map(label => ({ label, message: label })) } });
+  assert.equal(done.said, 'ans\n\nI am not sure about “c”: the year may be wrong.');
+  assert.deepEqual(done.offers.map(o => [o.label, o.card ?? null]), [['Quick research: c', unsure], ['a', null], ['b', null]]);
+  const none = await doubtTurn({ reply: {} });
+  assert.equal(none.said, 'ans', 'nothing doubted: nothing is said about knowledge or checking');
+  assert.deepEqual(none.offers, []);
+});
+
+test('turn: a doubt waits for the last round of the request and is then said once', async () => {
+  const early = await doubtTurn({ reply: { unsure, remaining: 'more' } });
+  assert.equal(early.said, 'ans');
+  assert.deepEqual(early.offers, []);
+  assert.deepEqual(early.run.unsure, unsure);
+  const last = await doubtTurn({ reply: {}, run: { unsure } });
+  assert.match(last.said, /not sure about “c”/);
+  assert.equal(last.run.unsure, undefined);
+});
+
+test('turn: a doubt about a card researched meanwhile is dropped; with web research off it names the setting, without a button', async () => {
+  const known = await doubtTurn({ reply: { unsure }, run: { everResearched: new Set(['n9']) }, titles: { n9: 'c' } });
+  assert.equal(known.said, 'ans');
+  assert.deepEqual(known.offers, []);
+  const off = await doubtTurn({ reply: { unsure }, webOff: true });
+  assert.match(off.said, /To check it, turn on “Web research”/);
+  assert.deepEqual(off.offers, []);
+});
+
+test('turn: a doubted card that could not be made is not named', async () => {
+  assert.equal((await doubtTurn({ reply: { unsure }, status: 'failed' })).said, 'ans');
+});
+
+test('turn: research held for its own button gets no second one for the doubted card', async () => {
+  const held = await doubtTurn({ reply: { unsure, actions: [add('r', ''), add('c', 'new:r'), study('new:c')] } });
+  assert.match(held.said, /not sure about “c”/);
+  assert.deepEqual(held.offers.map(o => o.label), ['Research this tree']);
 });

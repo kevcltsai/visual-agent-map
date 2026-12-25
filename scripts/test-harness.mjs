@@ -9,8 +9,8 @@ import { focusAction, frontApp, instancePattern } from "./keep-background.mjs";
 import { enterHeavy, keepProfile, refuseLocalFullRun } from "./heavy-lock.mjs";
 export { focusAction };
 import { copyShared, createTestVault, ensureSourceSelectionFixture } from "./create-onboarding-test-vault.mjs";
-import { applyProviderGuard, parseLive, withRecording } from "./provider-guard.mjs";
-import { assertOwnerIdle, ownerHoldsExpression, ownerReasons, ownerRunningWork, recordBusyReasons, runningWorkExpression, waitOwnerIdle, WAIT_IDLE_TIMEOUT_MS } from "./owner-idle.mjs";
+import { applyProviderGuard, parseLive, withRecording, withSheet } from "./provider-guard.mjs";
+import { assertOwnerIdle, ownerHoldsExpression, ownerReasons, ownerRunningWork, recordBusyReasons, runningWorkExpression, QUIET_MS, waitOwnerIdle, WAIT_IDLE_TIMEOUT_MS } from "./owner-idle.mjs";
 import { queueOwnerInstall, queuedInstallBlocked } from "./owner-install-queue.mjs";
 import { connectCdp } from "./obsidian-cdp.mjs";
 import { sourceFingerprint } from "./candidate-id.mjs";
@@ -46,26 +46,53 @@ function ownerCheckoutState(owner) {
 }
 
 // A vault recorded for one checkout may also be updated from another checkout of the SAME git repo (e.g. a worktree), but only when that
-// checkout contains origin/main (main itself, or a tested branch on top of it that is installed before it is merged) and has no
-// uncommitted or untracked source: it can neither be behind main nor carry edits that no commit names.
+// checkout may replace what is installed (installBlocked below) and has no uncommitted or untracked source: it can neither take merged
+// fixes away nor carry edits that no commit names.
 // The generated main.js is tracked and rewritten by every build, so it alone is ignored here; styles.css is hand-written source.
-export function sameRepoCleanCandidate(owner, checkout) {
+export function sameRepoCleanCandidate(owner, checkout, installed = null, green = greenInstallRun) {
   const git = (dir, ...args) => execFileSync("git", ["-C", dir, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
   const common = dir => realpathSync(resolve(dir, git(dir, "rev-parse", "--git-common-dir")));
   try {
-    if (common(owner) !== common(checkout)) return false;
-    git(checkout, "merge-base", "--is-ancestor", "refs/remotes/origin/main", "HEAD");
+    if (common(owner) !== common(checkout) || installBlocked(checkout, installed, green)) return false;
     return git(checkout, "status", "--porcelain", "--untracked-files=normal", "--", ".", ":(exclude)main.js") === "";
   } catch { return false; }
 }
 
-// A candidate must contain origin/main (main itself, or a branch with its own commits on top), or the install would drop fixes
-// already merged. Fetches first so the comparison is never against a stale remote ref.
-export function assertContainsOriginMain(checkout = root) {
-  const git = (...args) => execFileSync("git", ["-C", checkout, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
-  git("fetch", "-q", "origin");
-  try { git("merge-base", "--is-ancestor", "refs/remotes/origin/main", "HEAD"); }
-  catch { throw new Error(`Refusing to install: ${checkout} does not contain origin/main (${git("rev-list", "--count", "HEAD..refs/remotes/origin/main").trim()} commit(s) missing), so it would drop fixes already merged. Run git fetch origin && git rebase origin/main (or merge origin/main), then rerun --update-current.`); }
+// Why this checkout may not replace the installed commit, or null. The owner must never lose a merged fix they already have. A checkout
+// that contains origin/main (main itself, or a branch with its own commits on top) cannot do that. Neither can an older commit of main
+// that contains the installed one: an install that waits for hours need not start over each time something is merged, but that commit
+// is no longer the one everybody works on, so it also needs its own green full CI run.
+function installBlocked(checkout, installed, green = greenInstallRun) {
+  const git = (...args) => execFileSync("git", ["-C", checkout, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+  const main = "refs/remotes/origin/main";
+  const contains = (older, newer) => { try { git("merge-base", "--is-ancestor", older, newer); return true; } catch { return false; } };
+  if (contains(main, "HEAD")) return null;
+  const behind = `${checkout} does not contain origin/main (${git("rev-list", "--count", `HEAD..${main}`)} commit(s) missing)`;
+  const update = "Run git fetch origin && git rebase origin/main (or merge origin/main), then rerun --update-current.";
+  if (!contains("HEAD", main)) return `${behind}, so it would drop fixes already merged. ${update}`;
+  if (!installed || !contains(installed, "HEAD")) return `${behind}, and ${installed ? `the installed ${installed.slice(0, 9)} is not part of it` : "the installed commit is unknown"}, so it could take merged fixes away. ${update}`;
+  return green(checkout) ? null : `${behind}, and it has no green full CI run (yet). Rerun when CI is green, or: ${update}`;
+}
+
+// The commit in the vault, or null when the files are no longer the ones that install wrote.
+function installedCommit(vault) {
+  try {
+    const record = json(join(vault, marker));
+    return hash(readFileSync(join(vault, ".obsidian/plugins/visual-agent-map/main.js"))) === record.hashes["main.js"] ? record.source?.commit ?? null : null;
+  } catch { return null; }
+}
+
+// Fetches first so the comparison is never against a stale remote ref. Another process fetching at the same moment holds the ref's lock
+// for an instant, which must not end an install that waited for hours.
+export function assertMayInstall(checkout = root, installed = installedCommit(canonicalVault), green = greenInstallRun) {
+  for (let left = 5; ; left--) {
+    const fetched = spawnSync("git", ["-C", checkout, "fetch", "-q", "origin"], { encoding: "utf8" });
+    if (fetched.status === 0) break;
+    if (!left || !/cannot lock ref/.test(fetched.stderr ?? "")) throw new Error(`git fetch origin failed: ${(fetched.stderr || String(fetched.error ?? "")).trim()}`);
+    spawnSync("sleep", ["2"]);
+  }
+  const blocked = installBlocked(checkout, installed, green);
+  if (blocked) throw new Error(`Refusing to install: ${blocked}`);
 }
 
 // The owner's canonical vault holds their own maps; the regression fixture maps are neither seeded into nor required of it.
@@ -145,7 +172,7 @@ export function updateCurrentTestVault({ vault = canonicalVault, artifact = root
   if (!existsSync(vault) || lstatSync(vault).isSymbolicLink() || !lstatSync(vault).isDirectory() || !existsSync(join(vault, marker))) throw new Error("Refusing to update a missing or unowned test vault.");
   const recordPath = join(vault, marker), record = json(recordPath);
   if (record.kind !== "vam-disposable-test-vault") throw new Error("Refusing to update a missing or unowned test vault.");
-  if (record.owner !== realpathSync(root) && !sameRepoCleanCandidate(record.owner, root)) throw new Error(`Refusing to update a test vault owned by another checkout: ${ownerCheckoutState(record.owner)}. Run --update-current from that checkout once it is on main, or from a worktree of the same repo that contains origin/main (fetch first) with every source edit committed; if another session holds it, tell the session that opened you what you are waiting for.`);
+  if (record.owner !== realpathSync(root) && !sameRepoCleanCandidate(record.owner, root, installedCommit(vault))) throw new Error(`Refusing to update a test vault owned by another checkout: ${ownerCheckoutState(record.owner)}. Run --update-current from that checkout once it is on main, or from a worktree of the same repo that contains origin/main (fetch first), or a commit of main that is newer than the installed one and green in CI, with every source edit committed; if another session holds it, tell the session that opened you what you are waiting for.`);
   const manifest = json(join(artifact, "manifest.json"));
   const plugin = join(vault, ".obsidian/plugins/visual-agent-map");
   if (!existsSync(plugin) || lstatSync(plugin).isSymbolicLink() || !lstatSync(plugin).isDirectory()) throw new Error("Refusing an invalid installed plugin directory.");
@@ -299,6 +326,7 @@ export const runObsidianCli = args => spawnSync(obsidianCliPath, args, { encodin
 // fails at once. The new files are already installed; the old plugin keeps running until Obsidian is restarted.
 export function ownerBusyViaCli(vault, runCli = runObsidianCli, expression = ownerHoldsExpression) {
   const result = runCli([`vault=${basename(vault)}`, "eval", `code=${expression}`]);
+  if (result.error?.code === "ETIMEDOUT") return ["Obsidian 忙到沒有回應"]; // not idle: a big save can hold it for half a minute
   let busy;
   try { busy = JSON.parse(/\[[^\]]*\]/.exec(result.stdout)?.[0]); } catch { /* reported below */ }
   if (result.error || result.status !== 0 || !Array.isArray(busy)) throw notReloaded(`cannot connect to the owner's Obsidian through the CLI: ${(result.error?.message || result.stderr || result.stdout || "no answer").trim().split("\n")[0]}; a test Obsidian may be holding the CLI connection`);
@@ -381,6 +409,9 @@ export function ensureTestApp(source = obsidianApp, directory = join(homedir(), 
 // owner's CLI connection over (and delete the file when it quits). The owner's own instance keeps the real HOME.
 export const launchArgs = (app, appProfile) => ["-g", "-n", ...(app === obsidianApp ? [] : ["--env", `HOME=${join(appProfile, "home")}`]), "-a", app, "--stderr", join(appProfile, "stderr.log"), "--args", `--user-data-dir=${appProfile}`, "--enable-logging=file", `--log-file=${join(appProfile, "electron.log")}`, "--remote-debugging-port=0", "--disable-background-timer-throttling", "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows", ...(app === obsidianApp ? [] : ["--use-mock-keychain", "--password-store=basic"])];
 
+/** `open` hands its environment to the app. Marks of the Claude session that runs this script would make VAM's own Claude calls look like that session's. */
+export const launchEnv = (env = process.env) => Object.fromEntries(Object.entries(env).filter(([name]) => !/^(?:CLAUDECODE$|CLAUDE_|ANTHROPIC_)/.test(name)));
+
 function launchObsidian(appProfile) {
   if (!existsSync(obsidianApp)) throw new Error(`Obsidian app bundle not found at ${obsidianApp}.`);
   if (instanceRunning(appProfile)) return;
@@ -390,14 +421,14 @@ function launchObsidian(appProfile) {
     // One the owner already has open is left alone: a second instance on the same vault would only confuse.
     if (spawnSync("pgrep", ["-f", "--", `^${obsidianApp}/Contents/MacOS/Obsidian`]).status === 0) return void process.stdout.write("The owner's Obsidian is already open: restart it to load the new files.\n");
     keepProfile(appProfile);
-    execFileSync("open", launchArgs(obsidianApp, appProfile));
+    execFileSync("open", launchArgs(obsidianApp, appProfile), { env: launchEnv() });
     return;
   }
   keepProfile(appProfile); // left running on purpose for the owner; the end-of-run check must not stop it
   const app = ensureTestApp();
   const previous = frontApp();
   mkdirSync(join(appProfile, "home"), { recursive: true });
-  execFileSync("open", launchArgs(app, appProfile));
+  execFileSync("open", launchArgs(app, appProfile), { env: launchEnv() });
   startFocusWatcher(appProfile, previous, app);
 }
 
@@ -621,11 +652,11 @@ export function assertSessionGuardable(vault, args, owner = canonicalVault) {
 // `--live=<model>` / `--live=claude:<model>`: the only provider call a harness vault may really make (see scripts/provider-guard.mjs).
 // `--record=<folder>` [`--token-limit=<n>`] records those calls and stops them at a token total (scripts/onboarding-recording.mjs has the steps).
 const optionOf = (args, name) => { const values = args.filter(arg => arg.startsWith(name)); if (values.length > 1) throw new Error(`Give ${name.slice(0, -1)} once.`); return values[0]?.slice(name.length); };
-const liveOf = args => withRecording(liveModelOf(args), optionOf(args, "--record="), optionOf(args, "--token-limit="));
+const liveOf = args => withSheet(withRecording(liveModelOf(args), optionOf(args, "--record="), optionOf(args, "--token-limit=")), optionOf(args, "--sheet="), args.includes("--rehearsal"));
 const liveModelOf = args => { const values = args.filter(arg => arg.startsWith("--live=")); if (values.length > 1) throw new Error("Give --live once."); return values.length ? parseLive(values[0].slice("--live=".length)) : null; };
 
 function sessionMain(args) {
-  for (const arg of args) if (!/^--session=/.test(arg) && !["--stop", "--keep", "--preview", "--full", "--reload"].includes(arg) && !/^--profile=(normal|onboarding|reinstall)$/.test(arg) && !/^--(live|record|token-limit)=/.test(arg) && arg !== "--unguarded") throw new Error(`--session cannot be combined with: ${arg}`);
+  for (const arg of args) if (!/^--session=/.test(arg) && !["--stop", "--keep", "--preview", "--full", "--reload"].includes(arg) && !/^--profile=(normal|onboarding|reinstall)$/.test(arg) && !/^--(live|record|token-limit|sheet)=/.test(arg) && !["--unguarded", "--rehearsal"].includes(arg)) throw new Error(`--session cannot be combined with: ${arg}`);
   if (args.filter(arg => arg.startsWith("--session=")).length !== 1) throw new Error("Exactly one session name is required.");
   assertOnboardingChoice(args);
   if ((args.includes("--preview") && args.includes("--full")) || (args.includes("--stop") && args.some(arg => arg === "--preview" || arg === "--full" || arg === "--reload" || arg.startsWith("--profile=") || /^--(live|record|token-limit)=/.test(arg)))) throw new Error("Conflicting session options.");
@@ -693,7 +724,7 @@ function sessionMainLocked(args, vault, mode, live) {
   ensureSessionProfile(vault, runtime);
   launchObsidian(appProfile);
   const cdp = `node scripts/obsidian-cdp.mjs --vault=${vault}`;
-  process.stdout.write(`${JSON.stringify({ vault, created: !exists, version: record.version, hashes: record.hashes, verification, acceptance: "PENDING", next: [`${cdp} wait`, `${cdp} trust`, `${cdp} eval "<expression>"`, `${cdp} screenshot <file.png>`, `node scripts/test-harness.mjs --session=${vault.slice(sessionVaultPrefix.length)} --stop`, `Test Obsidian stays in the background for its whole life; to watch it, create ${join(appProfile, "allow-focus")} (delete it to hide again)`] }, null, 2)}\n`);
+  process.stdout.write(`${JSON.stringify({ vault, created: !exists, version: record.version, hashes: record.hashes, verification, acceptance: "PENDING", next: [`${cdp} wait`, `${cdp} trust`, `${cdp} open-map "<Map.md path>" then look`, `${cdp} click "<selector>" "<text>" then sleep 700 then look`, `${cdp} eval "<expression>"`, `${cdp} screenshot <file.png>`, `node scripts/test-harness.mjs --session=${vault.slice(sessionVaultPrefix.length)} --stop`, `Test Obsidian stays in the background for its whole life; to watch it, create ${join(appProfile, "allow-focus")} (delete it to hide again)`] }, null, 2)}\n`);
 }
 
 export function assertSourceUnchanged(expected, directory = root) {
@@ -745,13 +776,15 @@ function assertObsidianClosed() {
 // The name "smoke" stays reserved for a session vault: the old AIM smoke profile used this vault path.
 export const smokeVault = process.platform === "darwin" ? "/private/tmp/vam-e2e-smoke" : join(tmpdir(), "vam-e2e-smoke");
 
-export const usage = `Usage: node scripts/test-harness.mjs [--ui | --prepare [--profile=normal|onboarding|reinstall] | --update-current [--queue | --wait-idle | --owner-idle-confirmed] | --session=<name> [--stop [--keep] | --preview | --full] [--reload] [--profile=...] [--live=<model> [--record=<folder> [--token-limit=<n>]]] [--unguarded (onboarding vaults and vaults with no data.json yet)] | --which-installed | --help]
+export const usage = `Usage: node scripts/test-harness.mjs [--ui | --prepare [--profile=normal|onboarding|reinstall] | --update-current [--queue | --wait-idle | --owner-idle-confirmed] | --session=<name> [--stop [--keep] | --preview | --full] [--reload] [--profile=...] [--live=<model> (--sheet=<decision sheet> | --rehearsal) [--record=<folder> [--token-limit=<n>]]] [--unguarded (onboarding vaults and vaults with no data.json yet)] | --which-installed | --help]
   (no option)        build + unit + integration tests only
   --session=<name>   isolated vault /private/tmp/vam-e2e-<name>, background Obsidian driven over CDP (see scripts/obsidian-cdp.mjs, scripts/run-scenario.mjs)
   --stop             session only: close its Obsidian and remove the vault; notes, records and screenshots move to the evidence folder it prints.
                      --keep: stopped only to start it again
   --preview          session only: build and install for inspection; verification NOT RUN, not acceptance
   --full             session only: force build + full unit and integration tests
+  --sheet=<file>     with --live: the decision sheet in vam-ai-team that says what this run will decide; refused while it is incomplete
+  --rehearsal        with --live: a stand-in answers, the real claude cannot be reached; no sheet needed
   --record=<folder>  with --live only: save every real call (outside any repository) and refuse the next one at --token-limit (default 200000)
   --reload           session only: explicitly refresh a running owned idle session; refuses uncertain state
   default session    reuse exact clean pushed-sha full CI artifacts + local vault test, otherwise build + affected tests (full fallback)
@@ -782,13 +815,13 @@ export function main(args = process.argv.slice(2)) {
   for (const name of ["VAM_TEST_TARGET_VERSION", "VAM_TEST_VAULT_PARENT", "VAM_TEST_ARTIFACT_DIR", "VAM_TEST_WORKSPACE_ROOT"]) if (process.env[name]) throw new Error(`${name} is retired in the current-branch harness; unset it to avoid testing a stale target.`);
   if (prepare) assertObsidianClosed();
   if (update) {
-    assertContainsOriginMain();
+    assertMayInstall();
     // Checked before the build so a busy owner is not kept waiting, and again right before the files are replaced.
-    if (queue && ownerHolds(canonicalVault).length) {
-      // The owner is busy: the same install waits for idle in a detached process, and this run ends at once.
+    if (queue) {
+      // The install waits in a detached process until the owner's Obsidian has been quiet for a while, and this run ends at once.
       const result = queueOwnerInstall({ root });
       recordDevEvent("owner-install-queued", 0, "ok", { commit: result.commit });
-      process.stdout.write(`${JSON.stringify(result, null, 2)}\nThe owner's Obsidian is in use, runs AI work or holds a plan that waits for the owner: the install is queued and lands when that is over (log above).\n`);
+      process.stdout.write(`${JSON.stringify(result, null, 2)}\nThe install is queued. It lands once the owner's Obsidian was not in use and had no unfinished work, waiting plan or fresh undo for 5 minutes (log above).\n`);
       return;
     }
     if (ownerIdleConfirmed) process.stdout.write("--owner-idle-confirmed: skipping the owner-idle check (only after the owner said 「可以裝」).\n");
@@ -895,7 +928,7 @@ export function whichInstalled(vault = canonicalVault, checkout = root) {
 // and updateCurrentTestVault checks again before replacing files. If the owner became busy
 // in the queue, refuse instead of waiting while holding the lock.
 export async function runHarnessCli(argv, {
-  wait = () => waitOwnerIdle(canonicalVault, { probe: ownerHolds, sleep: ms => spawnSync("sleep", [String(ms / 1000)]), timeoutMs: Number(process.env.VAM_WAIT_IDLE_TIMEOUT_MS) || WAIT_IDLE_TIMEOUT_MS }),
+  wait = () => waitOwnerIdle(canonicalVault, { probe: ownerHolds, sleep: ms => spawnSync("sleep", [String(ms / 1000)]), quietMs: QUIET_MS, timeoutMs: Number(process.env.VAM_WAIT_IDLE_TIMEOUT_MS) || WAIT_IDLE_TIMEOUT_MS }),
   enter = enterHeavy,
   execute = main,
   refuse = refuseLocalFullRun

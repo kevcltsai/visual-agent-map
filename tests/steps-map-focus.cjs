@@ -395,9 +395,9 @@ test('#11 real order for other menus: every menu goes through newMenu', () => {
   const parts = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/ui-parts.ts'), 'utf8');
   assert.equal(((source + parts).match(/new Menu\(\)/g) ?? []).length, 1, 'only newMenu itself builds a Menu');
   const moved = ['summaries', 'tree-proof-menu', 'map-export-control', 'image-menu', 'text-menu', 'layout-controls', 'card-menu', 'map-files', 'selection-bar'].map(name => fs.readFileSync(path.join(__dirname, '..', `experiences/visual-map/${name}.ts`), 'utf8')).join('\n');
-  assert.equal(((source + moved).match(/= this\.(uiParts\.|host\.|host\.uiParts\(\)\.)?newMenu\(/g) ?? []).length, 16, 'the other sixteen menus use it (the 全部研究 arrow menu with 全部校對 goes through newMenu; D-2026-12-02 removed the toolbar Research all choice menu; the knowledge reference card right-click menu; the header title ▾ menu added for switching and managing maps; the card toolbar More button menu; ticket 07 removed the new-map menu with AIM; anchor right-click menu added; v3.3 P1.10b removed the relevance tag menu; V3.3 B11 removed the card settings type menu)');
-  const card = source.slice(source.indexOf('private onCanvasContextMenu'), source.indexOf('private chooseSelectedParent'));
-  assert.match(card, /this\.uiParts\.newMenu\(cardId\)/, 'the card right-click menu keeps its card as the focus fallback');
+  assert.equal(((source + moved).match(/= this\.(uiParts\.|host\.|host\.uiParts\(\)\.)?newMenu\(/g) ?? []).length, 15, 'the other fifteen menus use it (the 全部研究 arrow menu with 全部校對 goes through newMenu; D-2026-12-02 removed the toolbar Research all choice menu; the knowledge reference card right-click menu; the header title ▾ menu added for switching and managing maps; the card toolbar More button menu; ticket 07 removed the new-map menu with AIM; anchor right-click menu added; v3.3 P1.10b removed the relevance tag menu; V3.3 B11 removed the card settings type menu)');
+  const card = moved.slice(moved.indexOf('  openCardMenu('), moved.indexOf('  addSelectionRows('));
+  assert.match(card, /this\.uiParts\.newMenu\(id\)/, 'the card right-click menu keeps its card as the focus fallback');
 });
 
 // ---- Behavioral coverage for the dialog and menu paths (the regex wiring checks above stay) ----
@@ -540,4 +540,23 @@ test('#18-keyboard: the shortcuts window lists copy, cut and paste in every lang
     assert.ok(entry, key);
     for (const language of ['en', 'zh-TW', 'zh-CN']) assert.notEqual(translate(language, entry.action), entry.action);
   }
+});
+
+test('an Escape nobody claimed stays with the map that is active: Obsidian would go to the note in the sidebar', () => {
+  const { MapWindow } = load('experiences/visual-map/map-window.ts', { obsidian });
+  const page = () => { const run = []; return { run, addEventListener: (name, fn) => run.push([name, fn]), removeEventListener: (name, fn) => run.splice(run.findIndex(r => r[1] === fn), 1) }; };
+  const doc = page(), win = page(), other = page(); doc.defaultView = win; other.defaultView = page();
+  let active = true;
+  const el = { ...page(), win, ownerDocument: doc, closest: selector => (active && selector === '.workspace-leaf.mod-active' ? {} : null) };
+  const map = new MapWindow({ contentEl: () => el, canvasHold: () => ({}), cardTextEdit: () => ({}), mapCanvas: () => ({ typingOver() {} }), onFocus() {} });
+  const press = (key, on = doc) => { const event = dom.keyEvent(key); for (const [name, fn] of [...on.run]) if (name === 'keydown') fn(event); return event.defaultPrevented; };
+  map.bind();
+  assert.equal(press('Escape'), true);
+  assert.equal(press('a'), false);
+  active = false;
+  assert.equal(press('Escape'), false, 'in a note Escape is Obsidian\'s');
+  active = true;
+  Object.assign(el, { win: other.defaultView, ownerDocument: other });
+  map.bind();
+  assert.deepEqual([press('Escape'), press('Escape', other)], [false, true], 'a map moved to another window keeps it there');
 });

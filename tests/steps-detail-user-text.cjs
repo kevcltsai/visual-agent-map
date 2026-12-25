@@ -127,9 +127,9 @@ for (const item of ROUTES) {
       sizes.push(text.split('\n').filter(line => line.trim()).length);
       // The real chart write of the view, on the note as saved.
       const saved = await h.repo.readNote(node.path);
-      delete h.view.noteRecord.queueCharts;
-      h.view.noteRecord.queueCharts({ path: node.path, saved, context: { title: node.title }, detail: saved.detail, model: 'gpt-6-luna', language: 'en' });
-      h.view.noteRecord.queueCharts = () => {};
+      delete h.view.plugin.topicRuns.charts.ask;
+      h.view.plugin.topicRuns.charts.queue({ path: node.path, saved, context: { title: node.title }, detail: saved.detail, model: 'gpt-6-luna', language: 'en' }, h.view.noteRecord.charts());
+      h.view.plugin.topicRuns.charts.ask = () => {};
       assert.equal(await jobs.at(-1).apply(text.replace(`${name} conclusion.`, `${name} conclusion.\n\n${CHART}`)), true);
       const charted = await detailOf(h, node), chartedHash = hashOf(h, node), entry = h.view.history.undoEntry;
       assert.ok(charted.includes('A --> B') && chartedHash && chartedHash !== written);
@@ -163,9 +163,9 @@ test('a chart written into a note with user text does not bring the hash back', 
   await h.ai('AI-ZERO');
   const chart = async () => {
     const saved = await h.repo.readNote(node.path);
-    delete h.view.noteRecord.queueCharts;
-    h.view.noteRecord.queueCharts({ path: node.path, saved, context: { title: 'Root' }, detail: saved.detail, model: 'gpt-6-luna', language: 'en' });
-    h.view.noteRecord.queueCharts = () => {};
+    delete h.view.plugin.topicRuns.charts.ask;
+    h.view.plugin.topicRuns.charts.queue({ path: node.path, saved, context: { title: 'Root' }, detail: saved.detail, model: 'gpt-6-luna', language: 'en' }, h.view.noteRecord.charts());
+    h.view.plugin.topicRuns.charts.ask = () => {};
     assert.equal(await jobs.at(-1).apply(`${saved.detail}\n\n${CHART}`), true);
   };
   const mark = hashOf(h, node);
@@ -274,8 +274,10 @@ for (const item of [ROUTES[0], ROUTES[2]]) for (const mode of ['merge', 'top', '
       // A card's own research keeps hand-written text: a merge becomes "top" (new findings above, the text untouched); the parent's integration is as before.
       assert.deepEqual([ask.updateMode, ask.planBrief], [item === ROUTES[2] && mode === 'merge' ? 'top' : mode, undefined]);
       results.push(await detailOf(h, node));
-      assert.equal(!!hashOf(h, node), marked && mode === 'fresh', `hash after ${mode}`);
-      if (mode === 'fresh') assert.ok([...h.contents].some(([path, text]) => path !== node.path && text.includes('Mine two.')), 'the backup');
+      // The parent's integration puts its answer in the place of the whole text also in "merge": backed up and recorded like a rewrite.
+      const replaced = mode === 'fresh' || (item === ROUTES[0] && mode === 'merge');
+      assert.equal(!!hashOf(h, node), marked && replaced, `hash after ${mode}`);
+      if (replaced) assert.ok([...h.contents].some(([path, text]) => path !== node.path && text.includes('Mine two.')), 'the backup');
     }
     assert.ok(results[0].includes('AI-ONE conclusion.'));
     // The backup name in the log line holds the time of day: the two runs may be in different seconds.

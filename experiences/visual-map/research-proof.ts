@@ -1,12 +1,16 @@
+import { debugLog } from "../../log-manager";
 import { summaryLeftByProof } from "../../core/detail-ai-hash";
 import type { AiCalls } from "../../core/ai-calls";
 import type { FetchPage } from "../../core/argument-map/source-proof";
 import {
   asRead,
   openSentences,
+  squeezed,
+  type OpenReason,
   type ProofSkipReason,
   type ResearchProofOutcome
 } from "../../core/steps/research-proof/outcome";
+import type { NoteRuns } from "./card-runs";
 import { noteCitations } from "../../core/steps/research-proof/citations";
 import {
   applyCrossIssue,
@@ -14,6 +18,7 @@ import {
   type CrossIssue,
   type CrossProofRequest
 } from "../../core/steps/research-proof/cross";
+import { runRefit, type RefitEdit, type RefitRequest } from "../../core/steps/branch-refit/step";
 import { runTreeProof, type TreeProofReply, type TreeProofRequest } from "../../core/steps/tree-proof/step";
 import { fetchProofSources, fetchQuotePages, readPage } from "../../core/steps/research-proof/sources";
 import {
@@ -21,11 +26,14 @@ import {
   noteSourceText,
   proofBody,
   runNoteFix,
-  runNoteProof
+  runNoteProof,
+  type NoteRun
 } from "../../core/steps/research-proof/step";
-import { translateNote, type ContentLanguage } from "../../i18n";
+import { noteLanguageOf, translateNote, type ContentLanguage } from "../../i18n";
 import type { AiResult, ReasoningLevel, TaskContext } from "../../ai/types";
-import type { DetailTemplate } from "../../ai/detail-templates";
+import { standardTemplate, type DetailTemplate } from "../../ai/detail-templates";
+import { numberSources, numbersWanted } from "../../core/numbered-sources";
+import { quietSources } from "../../core/quiet-sources";
 import { guardGivenMedia } from "../../ai/markdown-neutralize";
 import { noteNumbers, numberTokens } from "../../core/evidence-tokens";
 import { type Note } from "../../repository";
@@ -36,9 +44,8 @@ import {
   chooseSourceQuotes,
   chooseWriterQuotes,
   mergeSourceQuotes,
-  missingSourceQuotes,
   setSourceQuotes,
-  type QuoteMissing
+  shownPassages
 } from "../../core/source-quotes";
 import { markNumberGaps, NUMBER_CHECK_ENABLED } from "../../core/source-number-check";
 import { COVERAGE_REMOVES, dropUncovered, markUnreadSources, statedText } from "../../core/number-coverage";
@@ -46,20 +53,44 @@ import { CLAIM_CHECK_ENABLED, checkClaims, cutFromSummary, removable, removeClai
 import { allowedUrl } from "../../core/argument-map/source-proof";
 import { sourceQuotesWanted } from "../../core/steps/task/prompt-policy";
 import { webUrlKey } from "../../core/web-sources";
-import { stopWindow, proofReason, type GuardedNoteStore, type ResearchGuard } from "./research-guard";
-import { recheckNote } from "./research-recheck";
-import type { StagePorts } from "./topic-run-ports";
+import type { AiNoteWriter, GuardedNoteStore } from "./ai-note-write";
+import { followUpWrite, proofReason, stopWindow, writeSkipped, FollowUpProgressIds } from "./research-guard";
+import {
+  backedBy,
+  CITED_MAX,
+  linkPassages,
+  namedAs,
+  noteSentences,
+  openReasons,
+  reworded,
+  wasRead,
+  type Backed,
+  type CitedSentence,
+  type SourceAnswer
+} from "../../core/source-check";
+import { runRecheck } from "../../core/steps/research-proof/recheck";
 import { unsourcedCount } from "../../core/research-unsourced";
-import { allMatched } from "../../core/card-trust";
+import { allMatched, comparedWithPages } from "../../core/card-trust";
+import {
+  emptyTableFor,
+  logRemoved,
+  markSentences,
+  measuresOf,
+  owesSource,
+  removeUnfound,
+  saysNothing,
+  stillStating,
+  statesNumber,
+  unfoundNumbers,
+  withoutAmounts,
+  withoutStaleCharts,
+  type Removed,
+  type Unfound
+} from "../../core/unfound-numbers";
+import { localDate } from "../../core/map-chat-transcript";
 
 /** The time kept back for the write when the wait for the extra pages is cut short. */
 const QUOTE_WRITE_MARGIN_MS = 15_000;
-
-/**
- * Whether what no page backs is looked at once more at another source, and is taken out of the note when nothing is found there. Off:
- * it was run on one card only, and left a broken sentence in the summary. While it is off a sentence on an unread page says so and stays.
- */
-export const SECOND_LOOK_ENABLED = false;
 
 /** The proofread's own calls: the AI, the page transport (closed by `signal`), the HTML reader and the one time limit it shares with the fix. */
 export interface ProofPorts {
@@ -67,8 +98,6 @@ export interface ProofPorts {
   pageFetch(signal: AbortSignal): FetchPage;
   parseHtml(html: string): string;
   timeoutMs(): number;
-  /** Set by the tests of the second look; absent: SECOND_LOOK_ENABLED. */
-  secondLook?: boolean;
 }
 
 /** What the proofread reads from the research run's options. */
@@ -83,20 +112,16 @@ export interface ProofOptions {
 export interface ResearchProofHost {
   /** Read on every use; absent: no proofread (a host without it runs exactly the writing call). */
   proof(): ProofPorts | undefined;
-  /** Its look-up is the one more look at what no page backs; absent or undefined (web research off): there is none. */
-  stages?(): StagePorts | undefined;
   repository(): GuardedNoteStore | undefined;
   progress(): ProofProgress | undefined;
-  isBusy(path: string): boolean;
-  hasTask(path: string): boolean;
-  guard(): ResearchGuard;
+  readonly noteRuns: Pick<NoteRuns, "holds">;
+  writer(): AiNoteWriter;
 }
 
 /** The part of the research progress store the proofread's own entry uses. */
 export interface ProofProgress {
   begin(path: string, attemptId: string, now: number, model?: string): void;
   stage(path: string, attemptId: string, stage: "proof", now: number): void;
-  secondLook?(path: string, now: number): void;
   end(path: string, attemptId?: string): void;
 }
 
@@ -108,6 +133,8 @@ function wakesMedia(next: { summary: string; detail: string }, saved: { summary:
 
 /** The proofread and fix of a researched note, the cross proofread between the saved notes of a tree, and the tree proofread's one call and write. */
 export class ResearchProof {
+  /** The ids of the progress entries of the proofread and of the picture search beside it. */
+  readonly progressIds = new FollowUpProgressIds();
   constructor(private readonly host: ResearchProofHost) {}
   /** Whether cards researched at this depth are proofread: not Quick, and not on a host without the port. */
   proofreads(depth: TaskContext["researchDepth"]): boolean {
@@ -147,17 +174,18 @@ export class ResearchProof {
     if (fixed && summaryLeftByProof(saved)) fixed.summary = saved.summary;
     if (!fixed || wakesMedia(fixed, saved) || (fixed.summary === saved.summary && fixed.detail === saved.detail))
       return null;
-    const wrote = await this.host.guard().write(
-      path,
-      saved,
-      { summary: neutralizeText(fixed.summary), detail: neutralizeText(fixed.detail) },
-      { template: undefined, options: { map: input.map, origin: input.origin } },
-      signal,
-      () => "stopped",
-      input.onWritten,
-      () => this.host.isBusy(path) || this.host.hasTask(path)
+    const wrote = await this.host.writer().write(
+      followUpWrite({
+        path,
+        saved,
+        patch: { summary: neutralizeText(fixed.summary), detail: neutralizeText(fixed.detail) },
+        options: { map: input.map, origin: input.origin },
+        signal,
+        busy: () => this.host.noteRuns.holds(path, "followUp"),
+        written: input.onWritten
+      })
     );
-    return typeof wrote === "string" ? null : wrote;
+    return wrote.answer === "written" ? wrote.after : null;
   }
 
   /**
@@ -187,40 +215,42 @@ export class ResearchProof {
     if (saved.aiLocked === true) return "locked";
     if (saved.summary !== read.summary || saved.detail !== read.detail) return "edited";
     if (wakesMedia(next, saved)) return "failed";
-    const wrote = await this.host.guard().write(
-      path,
-      saved,
-      {
-        // A longer preview of the card is left alone when its summary did not change.
-        ...(next.summary === saved.summary ? {} : { summary: neutralizeText(next.summary) }),
-        detail: neutralizeText(next.detail),
-        previewEdits: (input.edits ?? []).map(edit => ({ old: edit.old, new: neutralizeText(edit.new) }))
-      },
-      { template: undefined, options: { map: input.map, origin: input.origin } },
-      signal,
-      () => "stopped",
-      input.onWritten,
-      () => this.host.isBusy(path) || this.host.hasTask(path)
+    const { answer } = await this.host.writer().write(
+      followUpWrite({
+        path,
+        saved,
+        patch: {
+          // A longer preview of the card is left alone when its summary did not change.
+          ...(next.summary === saved.summary ? {} : { summary: neutralizeText(next.summary) }),
+          detail: neutralizeText(next.detail),
+          previewEdits: (input.edits ?? []).map(edit => ({ old: edit.old, new: neutralizeText(edit.new) }))
+        },
+        options: { map: input.map, origin: input.origin },
+        signal,
+        busy: () => this.host.noteRuns.holds(path, "followUp"),
+        written: input.onWritten
+      })
     );
-    return typeof wrote !== "string"
-      ? "written"
-      : wrote === "locked"
-        ? "locked"
-        : wrote === "edited"
-          ? "edited"
-          : "failed";
+    return answer === "written" || answer === "edited" || answer === "locked" ? answer : "failed";
   }
 
   /**
    * The one call of the tree proofread (a text-only call, same model, reasoning, language and usage path as the request says).
    * A request that is too long rejects with the step's own over-budget error, unchanged, because the runner splits on it.
    */
-  async treeProof(request: TreeProofRequest, signal: AbortSignal): Promise<TreeProofReply> {
+  treeProof(request: TreeProofRequest, signal: AbortSignal): Promise<TreeProofReply> {
+    return this.timed(signal, (aiCalls, run) => runTreeProof(aiCalls, request, run));
+  }
+  /** The one call that fits the texts of a moved branch to its new place. */
+  refit(request: RefitRequest, signal: AbortSignal): Promise<RefitEdit[]> {
+    return this.timed(signal, (aiCalls, run) => runRefit(aiCalls, request, run));
+  }
+  private async timed<T>(signal: AbortSignal, call: (aiCalls: AiCalls, run: NoteRun) => Promise<T>): Promise<T> {
     const ports = this.host.proof()!;
     const limit = ports.timeoutMs();
     const own = stopWindow({ signal }, limit);
     try {
-      return await own.watch(runTreeProof(ports.aiCalls(), request, { signal: own.signal, timeoutMs: limit + 2000 }));
+      return await own.watch(call(ports.aiCalls(), { signal: own.signal, timeoutMs: limit + 2000 }));
     } catch (error) {
       throw own.error(error);
     } finally {
@@ -230,9 +260,9 @@ export class ResearchProof {
 
   /** 校對中 on cards no run is on; the returned function takes it away (an entry another run replaced stays). */
   showProofreading(paths: readonly string[], model: string): () => void {
-    const id = this.host.guard().nextProgressId("proof");
+    const id = this.progressIds.next("proof");
     const progress = this.host.progress();
-    const shown = paths.filter(path => !this.host.isBusy(path));
+    const shown = paths.filter(path => !this.host.noteRuns.holds(path, "running"));
     for (const path of shown) {
       progress?.begin(path, id, Date.now(), model);
       progress?.stage(path, id, "proof", Date.now());
@@ -253,20 +283,22 @@ export class ResearchProof {
     // older text, and an undo of this research brings that text, and so its mark, back.
     const count = unsourcedCount(outcome);
     // 可信度 3: only a full web research whose proofread found every number matched (core/card-trust.ts); the record is the saved prose's hash.
-    const matched = count === undefined && sourceQuotesWanted(input.context) && allMatched(outcome);
-    if ((count === undefined && !matched) || input.controller.signal.aborted) return outcome;
-    const marked = await this.host
-      .guard()
-      .write(
-        input.path,
-        latest,
-        count === undefined ? { researchChecked: true } : { researchUnsourced: { count } },
-        { template: input.template, options: input.options },
-        input.controller.signal,
-        () => "failed",
-        undefined
-      );
-    if (typeof marked !== "string") input.written(marked);
+    const web = count === undefined && sourceQuotesWanted(input.context);
+    const matched = web && allMatched(outcome);
+    // 可信度 2: it was compared with its pages, and numbers were left that nobody could read the source of.
+    const compared = web && comparedWithPages(outcome);
+    if ((count === undefined && !matched && !compared) || input.controller.signal.aborted) return outcome;
+    const marked = await this.host.writer().write(
+      followUpWrite({
+        path: input.path,
+        saved: latest,
+        patch: count === undefined ? { researchChecked: matched || "part" } : { researchUnsourced: { count } },
+        options: input.options,
+        template: input.template,
+        signal: input.controller.signal
+      })
+    );
+    if (marked.answer === "written") input.written(marked.after);
     return outcome;
   }
 
@@ -290,10 +322,12 @@ export class ResearchProof {
     const { path, saved, result, context, options, controller, ports, record } = input;
     const outcome: ResearchProofOutcome = { fixed: 0, unverified: 0, unreadable: 0, unchanged: 0, noSources: false };
     const doubted: string[] = [];
-    // What the second look left open, as the note says it (a table row is no sentence that could be looked for again).
-    let stillOpen: string[] = [];
     const gone: string[] = [];
-    let noteNow = `${input.saved.summary}\n${input.saved.detail}`;
+    let reasonsOf: ((open: string[]) => OpenReason[]) | undefined;
+    // Without the update log, which repeats the summary as the run wrote it: a sentence since corrected is not still there.
+    const proseOf = (note: Pick<Note, "summary" | "detail">): string =>
+      `${proofBody(note.summary)}\n${proofBody(note.detail)}`;
+    let noteNow = proseOf(input.saved);
     const limit = ports.timeoutMs();
     const deadline = Date.now() + limit;
     const own = stopWindow(controller, limit);
@@ -324,6 +358,14 @@ export class ResearchProof {
         lookup: [noteSourceText(saved.summary), noteSourceText(saved.detail)],
         documents: documents.map(document => document.path)
       });
+      const unreadWhy = new Map<string, string>();
+      const onUnread = (url: string, reason: string): void => {
+        if (unreadWhy.get(url) === reason) return;
+        unreadWhy.set(url, reason);
+        // The log can go into a problem report: the reason without the address, which only the console gets.
+        debugLog.appendLog("info", `Research page not read: ${reason}`);
+        console.debug("VAM page not read", { host: new URL(url).host, reason });
+      };
       const sources = await watch(
         fetchProofSources({
           parts,
@@ -333,7 +375,8 @@ export class ResearchProof {
           parseHtml: html => ports.parseHtml(html),
           documents,
           signal: own.signal,
-          timeoutMs: limit
+          timeoutMs: limit,
+          onUnread
         })
       );
       // The cited pages the proofreader does not get are fetched meanwhile, for their sentences alone (no model reads them).
@@ -342,29 +385,67 @@ export class ResearchProof {
         fetch: ports.pageFetch(own.signal),
         parseHtml: (html: string) => ports.parseHtml(html),
         signal: own.signal,
-        timeoutMs: limit
+        timeoutMs: limit,
+        onUnread
       };
       // Only a run that asked the writer for its sentences (web research, standard or deep) checks every cited page and says which
       // have none; any other run keeps the proofreader's sentences alone, as before.
       const everyPage = sourceQuotesWanted(context);
       const pages = new Map<string, string>();
       const morePages = everyPage ? fetchQuotePages(sources, pageInput, pages) : Promise.resolve(pages);
+      // A full research: every sentence and table row of the note is compared with its sources (core/source-check.ts).
+      const { ask: cited, unread } =
+        everyPage && !record ? noteSentences(parts, citations, sources) : { ask: [], unread: [] };
       // Nothing cited was read: a proofreader could only smooth the wording, so no call is made (the sentences are still checked).
       const proof = sources.some(source => source.status === "read")
-        ? await watch(runNoteProof(aiCalls, { ...request, parts, sources, citations }, run()))
+        ? await watch(
+            runNoteProof(
+              aiCalls,
+              {
+                ...request,
+                parts,
+                sources,
+                citations,
+                ...(everyPage && !record ? { cited: cited.slice(0, CITED_MAX) } : {})
+              },
+              run()
+            )
+          )
         : undefined;
+      /** The sentences the fix rewrote and nothing confirmed since. */
+      const changed: { sentence: CitedSentence; answer?: SourceAnswer }[] = [];
+      /** Of the sentences still open, the ones whose number stands on a page nobody read, with that page when its table came empty. */
+      const unreadNumbers = new Map<CitedSentence, string | undefined>();
+      if (proof?.compared) {
+        const { backed: held, open: unheld } = proof.compared;
+        // One whose pages were not read is named too: nobody could compare it.
+        doubted.push(...unread.map(sentence => namedAs(sentence.raw)));
+        reasonsOf = open =>
+          openReasons(
+            open,
+            sources,
+            [...changed.map(item => item.sentence), ...cited, ...unread],
+            [...changed, ...unheld],
+            unreadNumbers
+          );
+        outcome.compared = held.length + unheld.length;
+        // A fact with no source beside it that no page read holds.
+        outcome.uncovered = unheld.filter(
+          item => !item.sentence.sources.length && item.answer?.verdict !== "found"
+        ).length;
+      }
       if (proof) {
         outcome.unreadable = proof.unreadable;
         outcome.unverified = proof.unverified;
         if (proof.unverified) console.debug("VAM proofread unverified", { quotes: proof.unverifiedQuotes });
         outcome.unchanged = proof.problems;
-        doubted.push(...proof.unverifiedQuotes, ...proof.problemQuotes);
+        doubted.push(...proof.unverifiedQuotes, ...(proof.compared ? proof.factQuotes : proof.problemQuotes));
       } else {
         outcome.unreadable = sources.length + citations.unplaced;
         outcome.noSources = true;
       }
       // The page sentences: the proofreader's for the facts it found right, then the writer's for each page it cited; every one is
-      // checked against the page the program fetched. A cited page of this run with none gets the line that says why.
+      // checked against the page the program fetched.
       const pageOf = (url: string): string | undefined => {
         const key = webUrlKey(url);
         const source = sources.find(item => item.url && webUrlKey(item.url) === key);
@@ -374,40 +455,81 @@ export class ResearchProof {
       let edits: Awaited<ReturnType<typeof runNoteFix>> = [];
       if (proof?.targets.length) {
         phase = "fix";
-        edits = await watch(runNoteFix(aiCalls, { ...request, parts, targets: proof.targets }, run()));
+        try {
+          edits = await watch(runNoteFix(aiCalls, { ...request, parts, targets: proof.targets }, run()));
+        } catch (error) {
+          // What was compared stands without the fix: its passages are still written.
+          if (!proof.compared || own.signal.aborted) throw error;
+          outcome.skipped = { phase, reason: why(error) };
+        }
         applied = applyNoteProof({ summary: saved.summary, detail: saved.detail }, parts, proof, edits);
         // The user's own summary is not the run's text to correct.
         if (summaryLeftByProof(saved)) applied.summary = saved.summary;
         // top: the old text must still be there, piece by piece, after the fix.
         const sound = !record || chartPreserves(record, applied.detail);
         if (!sound || !applied.fixed) {
-          outcome.skipped = { phase, reason: "refused" };
+          outcome.skipped ??= { phase, reason: "refused" };
           applied = undefined;
         }
       }
       // The extra pages were fetched while the proofreader and the fix ran. A page not in yet when the time is nearly up is left
-      // out (no sentence, no line saying why): the proofread work already done is never lost to a slow page.
+      // out (no sentence): the proofread work already done is never lost to a slow page.
       await Promise.race([
         morePages.catch(() => undefined),
         new Promise<void>(resolve =>
           window.setTimeout(resolve, Math.max(deadline - Date.now() - QUOTE_WRITE_MARGIN_MS, 0))
         )
       ]);
+      let backed: Backed[] = proof?.compared?.backed ?? [];
+      /** The sentences nothing confirmed, as they stand in the note after the fix. */
+      let openNow = proof?.compared?.open ?? [];
+      if (proof?.compared && applied) {
+        // The words of a sentence the fix rewrote were never compared: they are held against the passages already copied for it.
+        const { summary, detail: body } = applied;
+        const text = `${summary}\n${body}`;
+        const again = [...proof.compared.backed, ...proof.compared.open].flatMap(({ sentence, answer }) => {
+          const next = reworded(sentence, answer, edits, sources);
+          return next && text.includes(next.sentence.raw) ? [{ ...next, answer, before: sentence }] : [];
+        });
+        const items = again
+          .filter(item => item.passages.length)
+          .map(({ sentence, passages }) => ({ id: sentence.id, text: sentence.text, passages }));
+        let same = new Set<string>();
+        try {
+          if (items.length) same = await watch(runRecheck(aiCalls, { ...request, items }, run()));
+        } catch (error) {
+          if (own.signal.aborted) throw error;
+        }
+        backed = backed.filter(item => !again.some(({ before }) => before === item.sentence));
+        openNow = openNow.filter(item => !again.some(({ before }) => before === item.sentence));
+        for (const { sentence, answer } of again) {
+          // Other words for what was rightly not found need no passage.
+          const verdict = answer?.verdict === "nothing" ? "nothing" : same.has(sentence.id) ? "same" : "";
+          const held = answer && backedBy(sentence, { ...answer, verdict }, sources);
+          if (held) backed.push(held);
+          else {
+            changed.push({ sentence, ...(answer ? { answer } : {}) });
+            doubted.push(namedAs(sentence.raw));
+          }
+        }
+        openNow = [...openNow, ...changed];
+      }
+      doubted.push(...cited.slice(CITED_MAX).map(sentence => namedAs(sentence.raw)));
       const fresh = mergeSourceQuotes(
-        proof ? chooseSourceQuotes(proof.quotes, parts) : new Map(),
+        proof?.compared ? shownPassages(backed) : proof ? chooseSourceQuotes(proof.quotes, parts) : new Map(),
         chooseWriterQuotes(result.sourceQuotes ?? [], pageOf)
       );
-      const missing = everyPage
-        ? missingSourceQuotes(sources, fresh, pageInput.allowed, pageOf, result.sourceQuotes ?? [])
-        : new Map<string, QuoteMissing>();
       // The quotes go with the fix in one write; without a fix they are a write of their own (one undo step either way).
       let previewOut = result.preview;
-      let marked = false;
       let detail = applied?.detail ?? saved.detail;
       // Full research: every tagged statement is held against the page the program fetched; one the page does not hold is looked at
       // once more on a fresh fetch, and one that still does not match is taken out of the note (summary and detail).
       let summaryOut = applied?.summary ?? saved.summary;
       let claimsRemoved = 0;
+      let problemsGone = 0;
+      /** Numbers the summary goes on stating although the body lost them. */
+      let stated = 0;
+      const removed: Removed[] = [];
       if (everyPage && CLAIM_CHECK_ENABLED && result.claims?.length && !summaryLeftByProof(saved)) {
         const claims = result.claims;
         const reread = new Map<string, string>();
@@ -434,83 +556,219 @@ export class ResearchProof {
           );
           verdicts = checkClaims(claims, claimPage);
         }
-        const failed = verdicts.filter(removable).map(item => item.claim);
+        // A statement whose sentence was just found on its page stays: the numbers may stand there in another unit or form.
+        const heldNow = backed.map(item => squeezed(item.sentence.raw));
+        // One with a page is judged with its sentence below when the proofread compared that. A page whose table came without values
+        // was not read; what is worked out from a page nobody read may be right.
+        const judged = openNow.filter(item => item.answer).map(item => squeezed(item.sentence.raw));
+        const allRead = sources.every(
+          item => item.status === "read" && !claims.some(claim => emptyTableFor(item.text, claim.text))
+        );
+        const failed = verdicts
+          .filter(removable)
+          .map(item => item.claim)
+          .filter(claim => !heldNow.some(raw => raw.includes(squeezed(claim.text))))
+          .filter(claim =>
+            claim.url
+              ? !judged.some(raw => raw.includes(squeezed(claim.text))) &&
+                !emptyTableFor(claimPage(claim.url) ?? "", claim.text)
+              : allRead
+          );
         const inDetail = removeClaims(detail, failed);
         gone.push(...failed.map(claim => claim.text));
+        removed.push(...failed.map(claim => ({ text: claim.text, cell: true as const })));
         // The summary and the preview do not go on stating what the body lost.
         const unheld = translateNote(input.language, "note.sentence_unsourced");
-        const stated = statedText(inDetail.text);
-        const inSummary = cutFromSummary(summaryOut, failed, stated, unheld);
-        const inPreview = cutFromSummary(result.preview ?? "", failed, stated, unheld);
+        const body = statedText(inDetail.text);
+        const inSummary = cutFromSummary(summaryOut, failed, body, unheld);
+        const inPreview = cutFromSummary(result.preview ?? "", failed, body, unheld);
         claimsRemoved = Math.max(inDetail.removed, inSummary.removed, inPreview.removed);
         if (inDetail.removed) detail = inDetail.text;
         summaryOut = inSummary.text;
         if (result.preview !== undefined) previewOut = inPreview.text;
         // One the summary still states (marked there) is a number nothing holds: the card is not fully matched.
         const stillStated = new Set([...inSummary.left, ...inPreview.left]).size;
-        // The numbers the writer did not tag: counted, not cut. The check has not been run on real notes with their pages yet, so a
-        // wrong cut is not risked; the count tells the card its numbers are not all held (see COVERAGE_REMOVES).
-        const bare = dropUncovered(detail, claims, claimPage, record ? { only: detailText } : {});
-        if (COVERAGE_REMOVES && bare.removed) {
-          detail = bare.text;
-          claimsRemoved += bare.removed;
+        // A full comparison had every sentence; else the numbers the writer did not tag are counted, not cut (see COVERAGE_REMOVES).
+        if (!proof?.compared) {
+          const loose = dropUncovered(detail, claims, claimPage, record ? { only: detailText } : {});
+          if (COVERAGE_REMOVES && loose.removed) {
+            detail = loose.text;
+            claimsRemoved += loose.removed;
+          }
+          outcome.uncovered = loose.dropped.length + stillStated;
+          doubted.push(...loose.dropped);
+          if (loose.removed) console.debug("VAM number coverage", { uncovered: loose.dropped });
         }
-        outcome.uncovered = bare.removed + stillStated;
-        doubted.push(...bare.dropped);
-        // For the live checks: what was counted and the writer's tags, so a check needs no offline rerun.
-        if (bare.removed)
-          console.debug("VAM number coverage", {
-            uncovered: bare.dropped,
-            claims: claims.map(claim => ({ ...claim }))
-          });
         outcome.claimsRemoved = claimsRemoved;
         outcome.claimsChecked = verdicts.length;
-        // What no page backs is looked at once more, at another source, and then has its page, is gone, or is counted open. Not in a
-        // note the run only added to: its old text must come back as it was.
-        if ((ports.secondLook ?? SECOND_LOOK_ENABLED) && !record && !controller.signal.aborted) {
-          own.disarm();
-          const again = await recheckNote({
-            summary: summaryOut,
-            detail,
-            ...(previewOut === undefined ? {} : { preview: previewOut }),
-            verdicts: verdicts.filter(item => item.ok || item.why === "unread"),
-            checked: proof?.rightQuotes ?? [],
-            doubted: [...(proof?.unverifiedQuotes ?? []), ...bare.dropped],
-            pageOf: claimPage,
-            read: url => readPage(url, pageInput),
-            stages: this.host.stages?.(),
-            looking: () => this.host.progress()?.secondLook?.(path, Date.now()),
-            title: context.title,
-            ...request,
-            timeoutMs: limit,
-            signal: own.signal
-          });
-          detail = again.detail;
-          summaryOut = again.summary;
-          previewOut = again.preview;
-          marked = true;
-          for (const [url, quotes] of chooseWriterQuotes(again.quotes, again.pageOf)) fresh.set(url, quotes);
-          outcome.settled = true;
-          if (again.looked) outcome.lookedTwice = true;
-          gone.push(...again.gone);
-          outcome.claimsRemoved += again.removed;
-          stillOpen = again.open;
-          outcome.unverified = openSentences(proof?.unverifiedQuotes ?? [], stillOpen.join("\n")).length;
-          outcome.uncovered = dropUncovered(detail, claims, again.pageOf).removed + stillStated;
-          doubted.splice(0, doubted.length, ...(proof?.problemQuotes ?? []));
+        stated = stillStated;
+      }
+      let unfound: Unfound[] = [];
+      const marks = (
+        [
+          "note.sentence_source_unread",
+          "note.sentence_source_too_long",
+          "note.sentence_unsourced",
+          "note.sentence_compare"
+        ] as const
+      ).map(key => translateNote(input.language, key));
+      /** Sentences that keep a number nobody found, so that the card is not left empty or a line broken. */
+      const kept: Unfound[] = [];
+      if (proof?.compared) {
+        unfound = unfoundNumbers({
+          open: openNow,
+          sources,
+          more: [...pages.values()].filter(Boolean),
+          named: sentence => {
+            const raw = squeezed(sentence.raw);
+            const url = result.claims?.find(claim => claim.url && raw.includes(squeezed(claim.text)))?.url;
+            return url ? sources.find(item => item.url && webUrlKey(item.url) === webUrlKey(url)) : undefined;
+          }
+        });
+        for (const item of unfound) if (item.fate === "unread") unreadNumbers.set(item.sentence, item.emptyPage);
+        const cut = (text: string, chapter: 1 | 2, list: readonly Unfound[] = unfound): string => {
+          const mine = list.filter(item => item.fate === "gone" && item.sentence.chapter === chapter);
+          // The user's own summary is not the run's text to cut.
+          if (!mine.length || (chapter === 1 && summaryLeftByProof(saved))) {
+            kept.push(...mine);
+            return text;
+          }
+          const next = removeUnfound(text, chapter, mine, marks);
+          if (next.removed.length && saysNothing(next.text)) {
+            kept.push(...mine);
+            return text;
+          }
+          kept.push(...next.left);
+          removed.push(...next.removed);
+          return next.text;
+        };
+        const before = removed.length;
+        summaryOut = cut(summaryOut, 1);
+        detail = cut(detail, 2);
+        const bodyStates = new Set(measuresOf(proofBody(detail)).map(item => item.amount));
+        // One confirmed although it states a number that just went is open after all; in the summary it goes too, unless the body has it.
+        const half = stillStating(
+          backed,
+          unfound.filter(item => item.fate === "gone" && !kept.includes(item)).flatMap(item => item.numbers),
+          [...sources.filter(wasRead).map(item => item.text), ...pages.values()].filter(Boolean)
+        );
+        if (half.length) {
+          const reopened = half.map(({ sentence }) => ({
+            sentence,
+            answer: { id: sentence.id, verdict: "absent" as const, proofs: [], year: "" }
+          }));
+          backed = backed.filter(item => !half.some(({ sentence }) => sentence === item.sentence));
+          openNow = [...openNow, ...reopened];
+          changed.push(...reopened);
+          doubted.push(...reopened.map(item => namedAs(item.sentence.raw)));
+          const also = half
+            .filter(item => item.sentence.chapter === 1 && item.numbers.some(number => !bodyStates.has(number.amount)))
+            .map((item): Unfound => ({ ...item, fate: "gone" }));
+          unfound.push(...also);
+          summaryOut = cut(summaryOut, 1, also);
+        }
+        const cutNow = removed.slice(before);
+        gone.push(...cutNow.map(item => item.text));
+        claimsRemoved += cutNow.length;
+        if (cutNow.length) {
+          outcome.claimsRemoved = claimsRemoved;
+          const lost = unfound.filter(item => item.fate === "gone" && !kept.includes(item));
+          const numbers = lost.flatMap(item => item.numbers);
+          detail = withoutStaleCharts(detail, numbers);
+          const nowhere = new Set(numbers.map(item => item.amount).filter(amount => !bodyStates.has(amount)));
+          if (previewOut !== undefined) previewOut = withoutAmounts(previewOut, nowhere) ?? summaryOut;
+          const raws = lost.map(item => item.sentence.raw);
+          const inLost = (quote: string): boolean => raws.some(raw => raw.includes(quote));
+          outcome.unverified =
+            proof.unverifiedQuotes.filter(quote => !inLost(quote)).length +
+            half.filter(({ sentence }) => !raws.includes(sentence.raw)).length;
+          problemsGone = proof.problemQuotes.filter(inLost).length;
+          outcome.unchanged = Math.max(proof.problems - problemsGone, 0);
         }
       }
       // A sentence that cites a page the program could not read says so, so the reader sees what stands on a source nobody read.
-      if (!marked && everyPage && CLAIM_CHECK_ENABLED && !summaryLeftByProof(saved)) {
-        const marks = markUnreadSources(detail, pageOf, input.language, record ? { only: detailText } : {});
-        if (marks.marked && (!record || chartPreserves(record, marks.text))) detail = marks.text;
+      if (everyPage && CLAIM_CHECK_ENABLED) {
+        // A page too long to be sent whole was not read either.
+        const cut = new Set(sources.flatMap(item => (item.status === "cut" && item.url ? [webUrlKey(item.url)] : [])));
+        const readPageOf = (url: string): string | undefined => (cut.has(webUrlKey(url)) ? undefined : pageOf(url));
+        const unreadMarks = markUnreadSources(detail, readPageOf, input.language, {
+          ...(record ? { only: detailText } : {}),
+          tooLong: url => cut.has(webUrlKey(url))
+        });
+        if (unreadMarks.marked && (!record || chartPreserves(record, unreadMarks.text))) detail = unreadMarks.text;
       }
+      // The source beside a sentence opens the page at the passage; a year from elsewhere on the page, or from nowhere, is said.
+      const linked = linkPassages(detail, backed, input.language);
+      const sourceAdded = linked !== detail;
+      detail = linked;
+      if (proof?.compared) {
+        const lost = new Set(unfound.filter(item => item.fate === "gone" && !kept.includes(item)));
+        const stays = openNow.filter(
+          item => ![...lost].some(({ sentence }) => sentence === item.sentence) && item.answer?.verdict !== "found"
+        );
+        // A card that states no number at all: a sentence no page says, and that was not put right, holds it at 中.
+        const numbered = cited.some(
+          item => ![...lost].some(({ sentence }) => sentence.id === item.id) && statesNumber(item.text)
+        );
+        const notFound = numbered ? 0 : [...openNow, ...unread].length - lost.size;
+        // Every sentence that holds the card at 中 says so in the note, where the reader still finds it later.
+        const compare: { sentence: CitedSentence; answer?: SourceAnswer }[] = [
+          ...(numbered ? stays.filter(item => owesSource(item.sentence.text)) : openNow),
+          ...cited.slice(CITED_MAX).flatMap(sentence => (owesSource(sentence.text) ? [{ sentence }] : []))
+        ];
+        const nowhere = compare.filter(
+          item => !numbered && item.answer?.verdict === "absent" && !item.sentence.sources.length
+        );
+        const mark = (text: string, chapter: 1 | 2): string => {
+          const put = (into: string, list: readonly { sentence: CitedSentence }[], said: string): string =>
+            markSentences(
+              into,
+              chapter,
+              list.map(item => item.sentence),
+              said,
+              marks,
+              true
+            );
+          const wait = markSentences(text, chapter, [...unreadNumbers.keys()], marks[0], marks);
+          const others = compare.filter(item => !unreadNumbers.has(item.sentence));
+          return put(put(wait, [...kept, ...nowhere], marks[2]), others, marks[3]);
+        };
+        detail = mark(detail, 2);
+        if (!summaryLeftByProof(saved)) {
+          summaryOut = mark(summaryOut, 1);
+          if (previewOut !== undefined) previewOut = mark(previewOut, 1);
+        }
+        outcome.openNumbers =
+          notFound +
+          [...stays.map(item => item.sentence), ...unread, ...cited.slice(CITED_MAX)].filter(item =>
+            owesSource(item.text)
+          ).length +
+          stated;
+      }
+      // A source added beside a sentence gets its number like the writer's, before the page sentences are written under the numbers.
+      if (sourceAdded && numbersWanted(context))
+        detail = numberSources(detail, {
+          language: input.language,
+          template: input.template ?? standardTemplate(noteLanguageOf(input.language)),
+          own: context.detail
+        });
       // (Switched off, see NUMBER_CHECK_ENABLED.) The numbers of the note's sentences that stand in none of the page sentences of the sources they cite are named under those sources.
-      const quoted =
+      const sentences =
         everyPage && NUMBER_CHECK_ENABLED
-          ? markNumberGaps(setSourceQuotes(detail, fresh, input.language, missing), input.language, pageOf)
-          : setSourceQuotes(detail, fresh, input.language, missing);
+          ? markNumberGaps(setSourceQuotes(detail, fresh, input.language), input.language, pageOf)
+          : setSourceQuotes(detail, fresh, input.language);
+      // Last of all: what a reader is shown of the passages.
+      const compared = new Map(
+        [...fresh.values()]
+          .flat()
+          .flatMap(item => (typeof item !== "string" && item.said ? [[item.shown, item.said] as const] : []))
+      );
+      const quoted = quietSources(sentences, input.language, {
+        compared,
+        ...(record ? { untouched: record.kept.join("\n") } : {})
+      });
       if (quoted !== detail && (!record || chartPreserves(record, quoted))) detail = quoted;
+      if (removed.length && !record) detail = logRemoved(detail, removed, input.language, localDate(new Date()));
       const summaryCut = summaryOut !== (applied?.summary ?? saved.summary);
       const previewCut = previewOut !== result.preview;
       if (!applied && !summaryCut && !previewCut && detail === saved.detail) return outcome;
@@ -518,62 +776,76 @@ export class ResearchProof {
       // backslash of `\![x](url)`). The saved note is `old` and nothing is newly given, so what was live there stays.
       const guard = (text: string, old: string): string =>
         documents.length ? guardGivenMedia(text, new Set(), old) : text;
-      const wrote = await this.host.guard().write(
-        path,
-        saved,
-        applied
-          ? {
-              summary: neutralizeText(guard(summaryOut, saved.summary)),
-              detail: neutralizeText(guard(detail, saved.detail)),
-              // The AI's longer preview stays when no fact changed and the summary is as the run wrote it. The proofreader did not read
-              // it, so after a fact fix it could still say the old fact, and after a reworded summary it would put the old wording back
-              // as a second paragraph: the corrected summary takes its place.
-              ...(result.preview &&
-              summaryOut === saved.summary &&
-              edits.every(edit => proof?.wording.includes(edit.id))
-                ? { autoPreview: neutralizeText(previewOut ?? result.preview) }
-                : {})
-            }
-          : // Only the quotes (and a statement taken out of the summary): its preview stays as it is.
-            {
-              detail: neutralizeText(guard(detail, saved.detail)),
-              ...(summaryCut || previewCut ? { summary: neutralizeText(guard(summaryOut, saved.summary)) } : {}),
-              // The longer preview loses the same statements; one that made none goes along too, or the new summary would take its place.
-              ...(previewOut !== undefined && (summaryCut || previewCut)
-                ? { autoPreview: neutralizeText(previewOut) }
-                : {})
-            },
-        input,
-        own.signal,
-        why,
-        options.onProofWritten
+      const wrote = await this.host.writer().write(
+        followUpWrite({
+          path,
+          saved,
+          patch: applied
+            ? {
+                summary: neutralizeText(guard(summaryOut, saved.summary)),
+                detail: neutralizeText(guard(detail, saved.detail)),
+                // The AI's longer preview stays when no fact changed and the summary is as the run wrote it. The proofreader did not read
+                // it, so after a fact fix it could still say the old fact, and after a reworded summary it would put the old wording back
+                // as a second paragraph: the corrected summary takes its place.
+                ...(result.preview &&
+                summaryOut === saved.summary &&
+                edits.every(edit => proof?.wording.includes(edit.id))
+                  ? { autoPreview: neutralizeText(previewOut ?? result.preview) }
+                  : {})
+              }
+            : // Only the quotes (and a statement taken out of the summary): its preview stays as it is.
+              {
+                detail: neutralizeText(guard(detail, saved.detail)),
+                ...(summaryCut || previewCut ? { summary: neutralizeText(guard(summaryOut, saved.summary)) } : {}),
+                // The longer preview loses the same statements; one that made none goes along too, or the new summary would take its place.
+                ...(previewOut !== undefined && (summaryCut || previewCut)
+                  ? { autoPreview: neutralizeText(previewOut) }
+                  : {})
+              },
+          options,
+          template: input.template,
+          signal: own.signal,
+          written: options.onProofWritten
+        })
       );
-      if (typeof wrote === "string") {
+      if (wrote.answer !== "written") {
         // A quote that could not be written is no skipped proofread: the note simply has none. A statement that was to go still stands.
-        if (applied || outcome.claimsRemoved) outcome.skipped = { phase, reason: wrote };
+        if (applied || outcome.claimsRemoved)
+          outcome.skipped = { phase, reason: writeSkipped(wrote.answer, () => why(undefined)) };
+        if (outcome.openNumbers !== undefined) outcome.openNumbers += removed.length;
         return outcome;
       }
-      input.written(wrote);
-      noteNow = `${wrote.summary}\n${wrote.detail}`;
+      input.written(wrote.after);
+      noteNow = proseOf(wrote.after);
       // Research editor: a figure whose number the fix took out of the note is not handed to the cards that wait for it.
       if (result.figures) {
         const before = noteNumbers(`${saved.summary}\n${saved.detail}`);
-        const after = noteNumbers(`${wrote.summary}\n${wrote.detail}`);
+        const after = noteNumbers(`${wrote.after.summary}\n${wrote.after.detail}`);
         result.figures = result.figures.filter(
           figure => !numberTokens(figure.value).some(number => before.has(number) && !after.has(number))
         );
       }
       if (applied && proof) {
         outcome.fixed = applied.fixed;
-        outcome.unchanged = Math.max(proof.problems - applied.fixed, 0);
+        outcome.unchanged = Math.max(proof.problems - applied.fixed - problemsGone, 0);
       }
       return outcome;
     } catch (error) {
       outcome.skipped = { phase, reason: why(error) };
       return outcome;
     } finally {
-      const open = [...new Set([...stillOpen, ...openSentences(doubted, noteNow)])];
+      // The words the program put into the note stand between its own.
+      const marks = [
+        "note.sentence_source_unread",
+        "note.sentence_source_too_long",
+        "note.year_not_given",
+        "note.sentence_unsourced",
+        "note.sentence_compare"
+      ] as const;
+      const asWritten = marks.reduce((text, key) => text.split(translateNote(input.language, key)).join(""), noteNow);
+      const open = openSentences(doubted, asWritten);
       if (open.length) outcome.open = open;
+      if (open.length && reasonsOf) outcome.openFrom = reasonsOf(open);
       if (gone.length) outcome.gone = [...new Set(gone.map(asRead))];
       own.end();
     }

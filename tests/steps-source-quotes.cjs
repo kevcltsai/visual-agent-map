@@ -37,6 +37,9 @@ test('a quote never runs over a paragraph or heading boundary, and grows to its 
   assert.equal(quotes.pageSentence(PAGE, '巷弄店面租金約為主要幹道'), '其中巷弄店面租金約為主要幹道的六至七成。');
   const english = 'Intro line.\nRents rose 3.5% in 2026 across the city. Vacancy fell.';
   assert.equal(quotes.pageSentence(english, 'rose 3.5% in 2026'), 'Rents rose 3.5% in 2026 across the city.');
+  const curly = 'The city\u2019s \u201cprime\u201d rents rose 3.5% in 2026.';
+  assert.equal(quotes.pageSentence(curly, `The city's "prime" rents rose 3.5% in 2026.`), curly, 'the same marks, typed plainly');
+  assert.equal(quotes.pageSentence(curly, 'The citys prime rents rose 3.5% in 2026.'), undefined, 'a mark left out is another text');
 });
 
 test('a page sentence that could run as math is refused; a dollar sign is written as itself', () => {
@@ -204,44 +207,6 @@ test('mergeSourceQuotes: the proofreader\'s first, then the writer\'s, each sent
 
 const TWO = () => ['甲[^1]乙[^2]。', '', '### 來源', '', `[^1]: [租金季報](${URL_A})`, `[^2]: [調查](${URL_B})`, '', '### 其他', 'x'].join('\n');
 
-test('a cited page with no sentence says so and why; a sentence of an earlier check is not covered; a new sentence replaces the line', () => {
-  const out = quotes.setSourceQuotes(TWO(), new Map(), 'zh-TW', new Map([[URL_A, 'unread'], [URL_B, 'unmatched']]));
-  const lines = out.split('\n');
-  assert.match(lines[lines.findIndex(l => l.startsWith('[^1]:')) + 1], /^ {4}原文：沒有找到（網頁打不開，或不是一般網頁） %%vam-q:[0-9a-f]{8}%%$/);
-  assert.match(lines[lines.findIndex(l => l.startsWith('[^2]:')) + 1], /^ {4}原文：沒有找到（網頁上沒有逐字相同的句子） %%vam-q:[0-9a-f]{8}%%$/);
-  // The line is the program's: out of the proofread text and the note's numbers, and taken out before a rewrite.
-  assert.equal(quotes.splitSourceQuotes(out).text, TWO());
-  assert.ok(!step.proofBody(out).includes('沒有找到'));
-  // A later run finds the sentence: it takes the line's place.
-  const found = quotes.setSourceQuotes(out, new Map([[URL_A, ['大安區一樓店面平均月租為每坪 3,200 元，較上季微升 1.6%。']]]), 'zh-TW', new Map([[URL_B, 'unmatched']]));
-  assert.equal(found.split('\n').filter(l => l.includes('沒有找到')).length, 1);
-  assert.ok(found.includes('原文：「大安區'));
-  // A later run that finds none keeps the sentence an earlier run found in the page.
-  const kept = quotes.setSourceQuotes(found, new Map(), 'zh-TW', new Map([[URL_A, 'unread']]));
-  assert.equal(kept, found);
-  assert.match(quotes.sourceQuoteMissingLine('en', URL_A, 'unmatched'), /^ {4}Original: not found \(no sentence on the page matches word for word\) %%vam-q:/);
-});
-
-test('missingSourceQuotes: every cited page this run used gets a result; one it did not use, or past the fetch limit, gets none', () => {
-  const sources = [
-    { id: 'S1', url: URL_A, status: 'read', text: PAGE, page: PAGE },
-    { id: 'S2', url: URL_B, status: 'unreadable', text: '', page: '' },
-    { id: 'S3', url: 'https://late.example.org/a', status: 'unreadable', text: '' },
-    { id: 'S4', url: 'https://old.example.org/a', status: 'unreadable', text: '' },
-    { id: 'S5', url: 'https://more.example.org/a', status: 'unreadable', text: '' },
-    { id: 'S6', url: 'https://127.0.0.1/a', status: 'unreadable', text: '' }
-  ];
-  const fetched = new Map([['https://late.example.org/a', 'late page text']]);
-  const pageOf = url => sources.find(s => s.url === url)?.page ?? fetched.get(url);
-  const allowed = [URL_A, URL_B, 'https://late.example.org/a', 'https://more.example.org/a', 'https://127.0.0.1/a'];
-  const missing = quotes.missingSourceQuotes(sources, new Map([[URL_A, ['s']]]), allowed, pageOf);
-  assert.deepEqual(plain([...missing]), [[URL_B, 'unread'], ['https://late.example.org/a', 'none'], ['https://127.0.0.1/a', 'unread']], 'a read page nobody handed a sentence in for is "none", not a page without the sentence');
-  // The sentence was handed in (by the writer or the look-up) for that address and is not in the page: that is "unmatched".
-  const handed = quotes.missingSourceQuotes(sources, new Map([[URL_A, ['s']]]), allowed, pageOf, [{ url: 'https://late.example.org/a#x', quote: 'q' }]);
-  assert.equal(handed.get('https://late.example.org/a'), 'unmatched');
-  assert.match(quotes.sourceQuoteMissingLine('zh-TW', URL_A, 'none'), /沒有附原句/);
-});
-
 test('fetchQuotePages fetches only the cited pages the proofread did not, that the run used, https and allowed; never throws', async () => {
   const asked = [];
   const fetch = async request => {
@@ -271,14 +236,14 @@ test('fetchQuotePages fetches only the cited pages the proofread did not, that t
 
 test('fetchProofSources keeps each fetched page whole for the sentences, also one too long to send', async () => {
   const urls = ['https://example.org/short', 'https://example.org/long'];
-  const fetch = async request => ({ status: 200, url: request.url, headers: { 'content-type': 'text/plain' }, text: request.url.endsWith('long') ? 'y'.repeat(200_000) : 'short page text' });
+  const fetch = async request => ({ status: 200, url: request.url, headers: { 'content-type': 'text/plain' }, text: request.url.endsWith('long') ? 'y'.repeat(270_000) : 'short page text' });
   const text = urls.map(url => `Claim. [a](${url})`).join('\n\n');
   const got = await sourcesMod.fetchProofSources({ parts: [], citations: noteCitations({ parts: ['', text], notes: ['', text], lookup: ['', text], documents: [] }), allowed: urls, fetch, parseHtml: x => x });
-  assert.deepEqual(plain(got.map(s => [s.status, s.page.length])), [['read', 15], ['cut', 200_000]]);
+  assert.deepEqual(plain(got.map(s => [s.status, s.page.length])), [['read', 15], ['cut', 270_000]]);
 });
 
 test('the editor hides the mark of a quote line only: an indented line ending in a mark', () => {
-  const line = quotes.sourceQuoteMissingLine('zh-TW', URL_A, 'unread');
+  const line = quotes.sourceQuoteLine('zh-TW', URL_A, '大安區一樓店面約 4.8%。', true);
   const mark = quotes.sourceQuoteMark(line);
   assert.ok(mark && line.slice(mark.from).trim().startsWith('%%vam-q:') && mark.to === line.length);
   assert.ok(!line.slice(0, mark.from).includes('%%'));
@@ -312,15 +277,15 @@ const SENTENCE = '大安區一樓店面平均月租為每坪 3,200 元，較上�
 const LONG_FRESH = () => new Map([[LONG, [SENTENCE, SENTENCE + '甲', SENTENCE + '乙']], [URL_B, [SENTENCE]], [URL_A, [SENTENCE]]]);
 const definitionStarts = text => text.split('\n').flatMap((line, at) => (/^\[\^\d+\]:/.test(line) ? [at] : []));
 
-test('every definition after a quote block starts after a blank line, for sentences and for the no-sentence lines', () => {
+test('every definition after a quote block starts after a blank line, long or short', () => {
   const out = quotes.setSourceQuotes(LONG_NOTE(), LONG_FRESH(), 'zh-TW');
   const lines = out.split('\n');
   const first = lines.slice(definitionStarts(out)[0], definitionStarts(out)[1]).join('\n');
   assert.ok(first.length > 1000, 'as long as the live sources');
   for (const at of definitionStarts(out).slice(1)) assert.equal(lines[at - 1], '', lines[at]);
-  const none = quotes.setSourceQuotes(TWO(), new Map(), 'zh-TW', new Map([[URL_A, 'none'], [URL_B, 'unread']]));
-  const noneLines = none.split('\n');
-  for (const at of definitionStarts(none).slice(1)) assert.equal(noneLines[at - 1], '', noneLines[at]);
+  const short = quotes.setSourceQuotes(TWO(), new Map([[URL_A, [SENTENCE]], [URL_B, [SENTENCE]]]), 'zh-TW');
+  const shortLines = short.split('\n');
+  for (const at of definitionStarts(short).slice(1)) assert.equal(shortLines[at - 1], '', shortLines[at]);
   // The last definition, with nothing under it, gets no blank line of its own.
   const tail = quotes.setSourceQuotes('甲[^1]。\n\n[^1]: [租金季報](' + URL_A + ')', new Map([[URL_A, [SENTENCE]]]), 'zh-TW');
   assert.ok(!tail.endsWith('\n'));
@@ -329,7 +294,7 @@ test('every definition after a quote block starts after a blank line, for senten
 test('writing again changes nothing more, and taking the quotes out gives the note back without the program\'s blank lines', () => {
   const out = quotes.setSourceQuotes(LONG_NOTE(), LONG_FRESH(), 'zh-TW');
   assert.equal(quotes.setSourceQuotes(out, LONG_FRESH(), 'zh-TW'), out);
-  assert.equal(quotes.setSourceQuotes(quotes.setSourceQuotes(out, LONG_FRESH(), 'zh-TW'), new Map(), 'zh-TW', new Map([[LONG, 'none']])), out);
+  assert.equal(quotes.setSourceQuotes(quotes.setSourceQuotes(out, LONG_FRESH(), 'zh-TW'), new Map(), 'zh-TW'), out);
   assert.equal(quotes.splitSourceQuotes(out).text, LONG_NOTE());
   assert.equal(quotes.withoutSourceQuotes(out), LONG_NOTE());
   const back = quotes.attachSourceQuotes(quotes.splitSourceQuotes(out).text, quotes.splitSourceQuotes(out).quotes);
@@ -355,7 +320,6 @@ test('a note written before the blank line (no blank under the quote blocks) is 
   assert.notEqual(old, out);
   assert.equal(quotes.splitSourceQuotes(old).text, LONG_NOTE());
   assert.equal(quotes.setSourceQuotes(old, LONG_FRESH(), 'zh-TW'), out);
-  assert.equal(quotes.setSourceQuotes(old, new Map(), 'zh-TW', new Map([[URL_A, 'none']])), out);
 });
 
 const gapNote = lines => lines.join('\n');
@@ -391,7 +355,6 @@ test('number check: units and spellings are one amount (3.2千, 三成, 28萬, �
   PAGES = {};
   let note = gapNote(['月租 3,200 元，空置約三成，總額 28 萬元[^1]。', '合計 99 元，為推算值[^1]。', '另有 7,777 元[^2]。', '', '### 來源', '', `[^1]: [A](${SRC_A})`, `[^2]: [B](${SRC_B})`]);
   note = withQuote(note, SRC_A, ['平均月租 3.2 千元，空置率 30％，總額為 280,000 元。']);
-  note = quotes.setSourceQuotes(note, new Map(), 'zh-TW', new Map([[SRC_B, 'unmatched']]));
   const out = markNumberGaps(note, 'zh-TW');
   assert.equal(gapLines(out).length, 0, gapLines(out).join('\n'));
 });
@@ -589,14 +552,12 @@ test('number check: a source whose page was not read is not checked, and up to t
   assert.doesNotMatch(gapLines(markNumberGaps(many, 'zh-TW')).join(''), /…/);
 });
 
-test('a page listed twice says where its sentences are; an earlier quote line without the site gets it', () => {
+test('a page listed twice has its sentences under the first; an earlier quote line without the site gets it', () => {
   PAGES = {};
   let note = gapNote(['甲[^1]，乙[^2]。', '', '### 來源', '', `[^1]: [A](${SRC_A})`, `[^2]: [A 的另一筆](${SRC_A})`]);
   note = quotes.setSourceQuotes(note, new Map([[SRC_A, ['甲為 500 元。']]]), 'zh-TW');
-  const lines = note.split('\n');
-  assert.match(lines[lines.findIndex(line => line.startsWith('[^2]:')) + 1], /^ +原文：和「A」是同一個網頁/);
-  assert.doesNotMatch(lines[lines.findIndex(line => line.startsWith('[^2]:')) + 1], /\[1\]/, 'no footnote number: the reading view numbers them again');
-  assert.equal([...quotes.splitSourceQuotes(note).quotes.values()].flat().length, 1, 'the pointer line is not a page sentence');
+  assert.equal(note.split('\n').filter(line => line.includes('%%vam-q:')).length, 1, 'once, under the first');
+  assert.equal([...quotes.splitSourceQuotes(note).quotes.values()].flat().length, 1);
   assert.equal(quotes.setSourceQuotes(note, new Map([[SRC_A, ['甲為 500 元。']]]), 'zh-TW'), note, 'again: nothing changes');
   // The same source then lists two pages: the earlier line (no site) is written again with it.
   let two = gapNote(['甲[^1]。', '', '### 來源', '', `[^1]: [A](${SRC_A})`]);

@@ -2,6 +2,7 @@
 // Root cause pinned here: a batch of 5+ new cards, a fold/unfold and a height tidy each laid the WHOLE map out again.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+const { newLook } = require('./support-heights.cjs');
 const support = require('./support.cjs');
 const dom = require('./support-dom.cjs');
 const MAP = 'Agent Workspace/Topics/map-d/Map.md';
@@ -82,7 +83,7 @@ async function fixtureHarness(dir) {
 }
 const chatApply = (h, actions) => {
   h.view.plugin.views ??= () => [h.view];
-  return h.view.chatReplyLoop.applyMapChatActions({ actions, rejected: [] }, { mdHashes: {}, topicHashes: {} }, () => true);
+  return h.view.chatTurns.replyLoop.applyMapChatActions({ actions, rejected: [] }, { mdHashes: {}, topicHashes: {} }, () => true);
 };
 const snapshot = h => new Map(h.view.map.nodes.map(n => [n.id, [n.x, n.y]]));
 const descendants = (nodes, id) => {
@@ -501,7 +502,7 @@ test('the end of a brief research batch lays its cards out in the usual space, a
 });
 test('a card that got a longer text while no view showed the map gets its room when the map is opened again; opening moves nothing else', async () => {
   const h = await grownHarness('standard', ROWS);
-  const { view } = h, open = async () => { view.mapLayout.heightsSeenMap = null; view.render(); await h.still(); };
+  const { view } = h, open = async () => { newLook(view); view.render(); await h.still(); };
   const start = h.ys();
   await open();
   assert.deepEqual(h.ys(), start);
@@ -568,6 +569,115 @@ test('first look: a long summary that covers the next card pushes it; a second l
   assert.equal(roomy.named('b').y, 300, 'room enough: nothing moves');
   assert.equal(roomy.view.history.past.length, 0);
 });
+// The plugin was reloaded (an update, a restart) under a big map with cards the AI just added: nobody touched the map.
+const bigMap = () => {
+  const rows = [];
+  // Every branch stands where its user left it, not where a whole layout would put it.
+  for (let b = 0; b < 20; b++) {
+    rows.push([`b${b}`, 'r', 380, b * 900 + (b % 3) * 70]);
+    for (let c = 0; c < 6; c++) rows.push([`b${b}c${c}`, `b${b}`, 760, b * 900 + c * 124]);
+  }
+  return rows;
+};
+const places = h => new Map(h.view.map.nodes.map(n => [n.id, `${n.x},${n.y}`]));
+const movedFrom = (h, before) => Array.from(h.view.map.nodes).filter(n => before.get(n.id) !== `${n.x},${n.y}`).map(n => h.view.notes.get(n.id).title).sort();
+// The cards are drawn again. No summary field is open and no picture is there: only the text of a card in `tall` got taller.
+const drawnAgain = h => {
+  h.installCards();
+  h.view.mapCanvas.cardEls.forEach(c => { const q = c.querySelector; c.querySelector = sel => (sel === '.vam-card-cover' || sel === '.vam-card-summary-input' ? null : q(sel)); });
+};
+test('reload under a big map, "Tidy map after fold / unfold" on: only the card a long summary covers and those after it make room, with no undo step', async () => {
+  const tall = new Set();
+  const h = await openingHarness(bigMap(), tall);
+  h.view.plugin.settings.autoTidyOnFold = true;
+  tall.add(h.named('b7c3').id);
+  const before = places(h);
+  await h.open();
+  assert.deepEqual(movedFrom(h, before), ['b7c4', 'b7c5']);
+  assert.equal(h.view.history.canUndo, false, 'undo is not spent on a move the user did not make');
+});
+test('reload under a big map: long summaries that cover no card move nothing, also when they stand closer than the layout would put them', async () => {
+  const tall = new Set();
+  const h = await openingHarness(bigMap().filter(([name]) => name !== 'b7c4').map(row => (row[0] === 'b7c5' ? ['b7c5', 'b7', 760, 7 * 900 + 3 * 124 + 185] : row)), tall);
+  h.view.plugin.settings.autoTidyOnFold = true;
+  tall.add(h.named('b7c3').id);
+  const before = places(h);
+  await h.open();
+  assert.deepEqual(movedFrom(h, before), []);
+});
+test('a card drawn taller a moment after the map opened (its text is the same) is still part of opening: only a real cover makes room, with no undo step', async () => {
+  for (const covers of [true, false]) {
+    const tall = new Set();
+    // b7c5 stands clear of a grown b7c3, but closer than the layout would put it.
+    const rows = covers ? bigMap() : bigMap().filter(([name]) => name !== 'b7c4').map(row => (row[0] === 'b7c5' ? ['b7c5', 'b7', 760, 7 * 900 + 3 * 124 + 185] : row));
+    const h = await openingHarness(rows, tall);
+    h.view.plugin.settings.autoTidyOnFold = true;
+    await h.open();
+    const before = places(h);
+    tall.add(h.named('b7c3').id);
+    drawnAgain(h);
+    await h.open();
+    assert.deepEqual(movedFrom(h, before), covers ? ['b7c4', 'b7c5'] : []);
+    assert.equal(h.view.history.canUndo, false);
+  }
+});
+test('opening a map with one covered card and many tall cards that stand close: only the covered one gets room, the small gaps do not add up', async () => {
+  const tall = new Set();
+  // Fifteen tall cards (180) that stand 6 apart, closer than the layout would put them; the third covers the fourth by 10.
+  let y = 0;
+  const rows = Array.from({ length: 15 }, (_, i) => { const row = [`c${i}`, 'r', 380, y]; y += i === 2 ? 170 : 186; return row; });
+  const h = await openingHarness(rows, tall);
+  for (const [title] of rows) tall.add(h.named(title).id);
+  const before = new Map(rows.map(([title, , , at]) => [title, at]));
+  await h.open();
+  const shifts = rows.map(([title]) => h.named(title).y - before.get(title));
+  assert.deepEqual(shifts.slice(0, 3), [0, 0, 0]);
+  assert.ok(shifts[3] >= 10 && shifts[3] <= 60, `one push: ${shifts}`);
+  assert.deepEqual(new Set(shifts.slice(3)), new Set([shifts[3]]), 'the cards after it keep their places to each other');
+  await h.open();
+  assert.deepEqual(rows.map(([title]) => h.named(title).y - before.get(title)), shifts, 'a second look moves nothing');
+});
+test('undo of a move made for a card that grew is not made again right away', async () => {
+  const tall = new Set();
+  const h = await openingHarness(bigMap(), tall);
+  h.view.plugin.settings.autoTidyOnFold = true;
+  await h.open();
+  const before = places(h);
+  tall.add(h.named('b7c3').id);
+  h.view.notes.get(h.named('b7c3').id).summary = 'A longer summary. '.repeat(20);
+  drawnAgain(h);
+  await h.open();
+  assert.deepEqual(movedFrom(h, before), ['b7c4', 'b7c5'], 'a card that grew moves what it covers, not the whole map');
+  assert.equal(h.view.history.canUndo, true);
+  await h.view.historyTravel.travel(false);
+  await h.open();
+  assert.deepEqual(movedFrom(h, before), [], 'undo holds');
+});
+test('a card a chat reply adds with a long summary makes room when the reply ends, in the reply\'s own undo step; opening the map again moves nothing', async () => {
+  const tall = new Set();
+  const h = await openingHarness(bigMap(), tall);
+  const { view } = h;
+  await h.open();
+  // Only waits: a look of the test's own would hide that the reply left none.
+  const still = async () => { for (let i = 0; i < 12; i++) { await h.settled(); await new Promise(resolve => setTimeout(resolve, 2)); } };
+  const before = places(h), old = new Set(view.map.nodes.map(n => n.id));
+  // Every card not on the map before the reply is drawn tall.
+  view.render = () => { for (const n of view.map.nodes) if (!old.has(n.id)) tall.add(n.id); drawnAgain(h); view.cardFit.settleCardHeights(); };
+  view.chatHighlight.selectReply = () => {}; // these cards are only heights: nothing to highlight
+  await chatApply(h, [{ kind: 'add_child', parentId: h.named('b7').id, title: 'long', summary: 'A long summary. '.repeat(20) }]);
+  await still();
+  const at = () => Array.from(view.map.nodes, n => ({ id: n.id, x: n.x, y: n.y, h: view.mapLayout.cardHeightOf(n.id) }));
+  const covering = () => at().flatMap(a => at().filter(b => a.id !== b.id && Math.abs(a.x - b.x) < 280 && a.y <= b.y && a.y + a.h > b.y).map(b => [a.id, b.id]));
+  assert.equal(view.map.nodes.length, old.size + 1);
+  assert.deepEqual(covering(), [], 'no card is covered once the reply ended');
+  const placed = places(h);
+  newLook(view);
+  view.render(); await still();
+  assert.deepEqual(movedFrom(h, placed), [], 'opening again moves nothing');
+  await view.historyTravel.travel(false); await still();
+  assert.equal(view.map.nodes.length, old.size, 'one undo takes the card back');
+  assert.deepEqual(movedFrom(h, before), [], 'and every card stands where it was');
+});
 test('first look: a map opened zoomed out (under 60%) has no cards covering each other, and a later look moves nothing', async () => {
   const tall = new Set();
   const h = await openingHarness([['a', 'r', 380, 0], ['b', 'r', 380, 124]], tall);
@@ -585,6 +695,57 @@ test('first look: a map opened zoomed out (under 60%) has no cards covering each
   assert.equal(h.view.history.past.length, writes, 'back at normal zoom nothing more is written');
 });
 
+// A card with a picture: until the picture is there its frame is 96 px high. `sizes`: card name -> [text height, picture height or null while it loads, long summary].
+const picturedHarness = async (rows, sizes) => {
+  const h = await openingHarness(rows, new Set());
+  const nameOf = id => h.view.notes.get(id)?.title, of = id => sizes[nameOf(id)];
+  const heightOf = id => (of(id) ? of(id)[0] + (of(id)[1] ?? 96) : 100);
+  h.view.mapLayout.cardHeightOf = heightOf;
+  const ownerDocument = { defaultView: { getComputedStyle: () => ({ lineHeight: '20px' }) } };
+  h.view.mapCanvas.cardEls = new Map(h.view.map.nodes.map(n => [n.id, { isConnected: false, style: {}, dataset: { nodeId: n.id }, get offsetHeight() { return heightOf(n.id); }, querySelector: sel => (sel === '.vam-card-summary-input' ? null : sel === '.vam-card-cover' ? (of(n.id) ? { offsetHeight: of(n.id)[1] ?? 96 } : null) : { ownerDocument, offsetHeight: of(n.id)?.[2] ? 140 : 40 }) }]));
+  const asked = [], layer = h.view.cardCoverLayer;
+  layer.unsized = card => !!of(card.dataset.nodeId) && of(card.dataset.nodeId)[1] === null;
+  layer.loadNow = cards => cards.forEach(card => asked.push(nameOf(card.dataset.nodeId)));
+  const wait = async () => { for (let i = 0; i < 12; i++) { await h.settled(); await new Promise(resolve => setTimeout(resolve, 2)); } };
+  h.arrive = async (name, height) => { sizes[name][1] = height; const id = h.named(name).id, card = h.view.mapCanvas.cardEls.get(id); h.view.cardFit.heights.record(id, card.offsetHeight); h.view.cardFit.settleCardHeights([card], new Map([[id, card]])); await wait(); };
+  return { h, asked };
+};
+test('first look: a long summary whose picture is still loading gets its picture at once and makes room when it arrives, with no undo step; a second opening moves nothing', async () => {
+  // Without the picture a (260 + 96) leaves b alone; with it (260 + 300) it covers b by 60. c stands clear.
+  const sizes = { a: [260, null, true], d: [100, null, false] };
+  const { h, asked } = await picturedHarness([['a', 'r', 380, 0], ['b', 'r', 380, 500], ['c', 'r', 380, 2000], ['d', 'r', 380, 3000], ['e', 'r', 380, 3250]], sizes);
+  await h.open();
+  assert.deepEqual(asked, ['a'], 'only the card that needs its picture now; the others load when they are scrolled to');
+  assert.equal(h.named('b').y, 500);
+  await h.arrive('a', 300);
+  assert.deepEqual(['b', 'c', 'd', 'e'].map(name => h.named(name).y), [584, 2000, 3000, 3250]);
+  assert.equal(h.view.history.canUndo, false);
+  await h.arrive('d', 300);
+  assert.equal(h.named('e').y, 3250, 'a card the user put over another, short summary: stays');
+  const before = places(h);
+  newLook(h.view);
+  await h.open();
+  assert.deepEqual(movedFrom(h, before), [], 'second opening');
+});
+test('first look: a card placed under one whose picture was not there yet makes room, also when the whole-px heights are 1 px apart', async () => {
+  for (const off of [0, -1, 1]) {
+    const { h, asked } = await picturedHarness([['a', 'r', 380, 0], ['b', 'r', 380, 100 + 96 + 24 + off]], { a: [100, null, false] });
+    await h.open(); await h.arrive('a', 300);
+    assert.deepEqual([asked, h.named('b').y], [['a'], 424], `off by ${off}`);
+  }
+});
+test('first look: a card pushed at the opening gets its own picture at once, and with it makes room for the next one', async () => {
+  // a covers b. Without its picture b (100 + 96) fits above c; with it (100 + 300) it covers c. d has room for all of it.
+  const { h, asked } = await picturedHarness([['a', 'r', 380, 0], ['b', 'r', 380, 150], ['c', 'r', 380, 620], ['d', 'r', 380, 3000]], { a: [180, 1, true], b: [100, null, false] });
+  await h.open();
+  assert.deepEqual([asked, ['b', 'c', 'd'].map(name => h.named(name).y)], [['b'], [205, 620, 3000]]);
+  await h.arrive('b', 420);
+  assert.deepEqual(['b', 'c', 'd'].map(name => h.named(name).y), [205, 749, 3000]);
+  const before = places(h);
+  newLook(h.view);
+  await h.open();
+  assert.deepEqual([movedFrom(h, before), h.view.history.canUndo], [[], false], 'second opening');
+});
 test('a card that grew while zoomed out (a research ended) pushes the next card when the zoom returns to normal', async () => {
   const tall = new Set();
   const h = await openingHarness([['a', 'r', 380, 0], ['b', 'r', 380, 124]], tall);
@@ -610,6 +771,16 @@ test('push hints measure a card at the zoom it is drawn at, not the stored zoom 
   const card = { isConnected: true, offsetWidth: 400, getBoundingClientRect: () => ({ left: 10, top: 20, right: 410, bottom: 220, width: 400, height: 200 }), querySelectorAll: () => [] };
   const hints = layout.pushHintsFor({ viewport: { x: 0, y: 0, zoom: 0.3 }, nodes: [], canvasItems: [] }, new Map([['a', card]]), new Map());
   assert.deepEqual({ ...hints.boxOf('a') }, { dx: 0, dy: 0, w: 400, h: 200 });
+});
+test('push hints: a summary bracket reaches as far as its line and text are drawn, not to the dot its svg has at the origin of the map', () => {
+  const layout = support.load('experiences/visual-map/map-layout.ts');
+  const box = (left, top, width, height) => ({ left, top, width, height, right: left + width, bottom: top + height });
+  const card = { isConnected: true, offsetWidth: 280, getBoundingClientRect: () => box(800, 2500, 280, 240), querySelectorAll: () => [] };
+  const svg = { getBoundingClientRect: () => box(0, 0, 1, 1) }, line = { getBoundingClientRect: () => box(1090, 2500, 16, 240) }, text = { getBoundingClientRect: () => box(1112, 2600, 200, 30) };
+  const bracket = { isConnected: true, children: [svg, text], querySelectorAll: sel => (assert.equal(sel, '.vam-summary-brace path, .vam-summary-text'), [line, text]) };
+  const map = { viewport: { x: 0, y: 0, zoom: 1 }, nodes: [{ id: 'a', parentId: null, x: 800, y: 2500 }], canvasItems: [{ id: 's', kind: 'summary', parentId: 'p', members: ['a'], text: 'S' }] };
+  const { decorations } = layout.pushHintsFor(map, new Map([['a', card]]), new Map([['s', bracket]]));
+  assert.deepEqual(JSON.parse(JSON.stringify(decorations)), [{ members: ['a'], pad: { l: 0, t: 0, r: 232, b: 0 } }]);
 });
 test('cardsOverlapAny measures each shown card at most once and answers as it did with a measure per pair', () => {
   const layout = support.load('map-layout.ts'), graph = support.load('map-graph.ts');

@@ -3,7 +3,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { load, obsidian } = require('./support.cjs');
+const { load, obsidian, runCard } = require('./support.cjs');
 
 const { TopicRuns } = load('experiences/visual-map/topic-run.ts', { obsidian });
 const { documentsSnapshot } = load('ai/reference-materials.ts', { obsidian });
@@ -56,7 +56,7 @@ test('dispose stops everything and later begin returns null', () => {
 });
 
 test('the module imports neither obsidian nor the view', () => {
-  for (const file of ['topic-run', 'research-charts', 'topic-synthesis', 'research-guard', 'research-proof', 'research-image', 'research-write', 'topic-run-ports']) {
+  for (const file of ['topic-run', 'research-charts', 'topic-synthesis', 'research-guard', 'ai-note-write', 'research-proof', 'research-image', 'research-write', 'topic-run-ports', 'card-research']) {
     const src = fs.readFileSync(path.join(__dirname, '..', `experiences/visual-map/${file}.ts`), 'utf8');
     assert.doesNotMatch(src, /from\s+["']obsidian["']/); assert.doesNotMatch(src, /from\s+["'][^"']*view["']/);
     if (file !== 'topic-run') assert.doesNotMatch(src, /from\s+["']\.\/topic-run["']/, `${file} does not import topic-run`);
@@ -244,7 +244,9 @@ function researchRuns({ reply, ask, notes = {}, extra = {} } = {}) {
   const running = new Set(); const activeTasks = new Map();
   const repo = {
     readNote: async p => ({ ...store.get(p) }),
-    updateNote: async (p, patch, opt) => { log.writes.push([p, patch]); log.writeOptions.push(opt); Object.assign(store.get(p), patch); }
+    updateNote: async (p, patch, opt) => { log.writes.push([p, patch]); log.writeOptions.push(opt); Object.assign(store.get(p), patch); },
+    // Like the real one: an AI result is only ever written guarded.
+    updateNoteGuarded: async (p, patch, { expectedContent: _expected, authorize, ...opt } = {}) => { if (authorize && !authorize()) return 'discarded'; await repo.updateNote(p, patch, opt); return 'written'; }
   };
   const resolveModel = runOnce => ({ model: runOnce.model, reasoning: runOnce.reasoning });
   const answer = { summary: 'S', detail: 'D', visualReferences: [], suggestions: [], ...reply };
@@ -268,12 +270,14 @@ function researchRuns({ reply, ask, notes = {}, extra = {} } = {}) {
   });
   return { runs, store, log, running, activeTasks, options };
 }
+// The run as a test drives it: the callbacks of `options` come from its stages, undo records and outcome.
+const start = (h, file, options) => S.startResearch({ topicRuns: h.runs }, { path: file }, options);
 const settle = (ms = 5) => new Promise(resolve => setTimeout(resolve, ms));
 
 test('research: a normal run registers, asks the note model, writes in one update, queues charts and releases', async () => {
   const h = researchRuns();
   const done = [];
-  const handle = await h.runs.start('A.md', 'research', h.options({ done: r => done.push(r) }));
+  const handle = await start(h, 'A.md', h.options({ done: r => done.push(r) }));
   assert.ok(handle); await handle.finished;
   assert.equal(h.log.asks[0].model, 'm1'); assert.equal(h.log.asks[0].context.mode, 'task');
   assert.equal(h.store.get('A.md').status, 'completed'); assert.equal(h.store.get('A.md').summary, 'S');
@@ -286,30 +290,36 @@ test('research: a normal run registers, asks the note model, writes in one updat
 test('research: the map tree reaches the request, null adds nothing, and a picture-book run (pipeline) never reads the port', async () => {
   const tree = { text: '- [n1] Root\n  - [n2] A\u3000\u2190 this', refs: { n1: 'root', n2: 'a' } };
   const h = researchRuns();
-  await (await h.runs.start('A.md', 'research', h.options({ mapTree: instruction => (instruction === 'en' ? tree : null) }))).finished;
+  await (await start(h, 'A.md', h.options({ mapTree: instruction => (instruction === 'en' ? tree : null) }))).finished;
   assert.equal(h.log.asks[0].context.mapTree, tree.text);
   const none = researchRuns();
-  await (await none.runs.start('A.md', 'research', none.options({ mapTree: () => null }))).finished;
+  await (await start(none, 'A.md', none.options({ mapTree: () => null }))).finished;
   assert.equal('mapTree' in none.log.asks[0].context, false);
   const calls = [];
   const book = guardedRuns();
-  await (await book.runs.start('A.md', 'research', book.options({ mapTree: () => { calls.push(1); return tree; }, pipeline: hooks().pipeline }))).finished;
+  await (await start(book, 'A.md', book.options({ mapTree: () => { calls.push(1); return tree; }, pipeline: hooks().pipeline }))).finished;
   assert.deepEqual(calls, []); assert.equal('mapTree' in book.log.asks[0].context, false);
+});
+
+test('research: what the near cards say reaches the request beside the map tree', async () => {
+  const h = researchRuns();
+  await (await start(h, 'A.md', h.options({ mapTree: () => ({ text: '- [n1] Root', refs: { n1: 'root' }, near: '- Root: x' }) }))).finished;
+  assert.equal(h.log.asks[0].context.nearCards, '- Root: x');
 });
 
 test('research: a mind-map research carries its map path as usageMapPath; without one the request has none', async () => {
   const h = researchRuns();
-  await (await h.runs.start('A.md', 'research', h.options({ usageMapPath: 'Maps/Plan.vam' }))).finished;
+  await (await start(h, 'A.md', h.options({ usageMapPath: 'Maps/Plan.vam' }))).finished;
   assert.equal(h.log.asks[0].context.usageMapPath, 'Maps/Plan.vam');
   const bare = researchRuns();
-  await (await bare.runs.start('A.md', 'research', bare.options())).finished;
+  await (await start(bare, 'A.md', bare.options())).finished;
   assert.equal('usageMapPath' in bare.log.asks[0].context, false);
 });
 
 test('research: the registered run is stoppable through the plugin activeTasks map and running is set while it waits', async () => {
   let release; const gate = new Promise(r => { release = r; });
   const h = researchRuns({ ask: async (_c, _m, _r, signal, onExchange, accepted) => { onExchange('ex'); accepted(); await gate; if (signal.aborted) throw new DOMException('Aborted', 'AbortError'); return {}; } });
-  const handle = await h.runs.start('A.md', 'research', h.options());
+  const handle = await start(h, 'A.md', h.options());
   assert.equal(h.running.has('A.md'), true); assert.ok(h.activeTasks.get('A.md'));
   h.activeTasks.get('A.md').abort(); release(); await handle.finished;
   assert.equal(h.store.get('A.md').status, 'idea', 'the status is restored'); assert.equal(h.store.get('A.md').summary, '');
@@ -321,7 +331,7 @@ test('research: stop(path) and stopAll abort a run that is waiting for the answe
   for (const stopper of [runs => runs.stop('A.md'), runs => runs.stopAll()]) {
     let release; const gate = new Promise(r => { release = r; });
     const h = researchRuns({ ask: async (_c, _m, _r, signal, _e, accepted) => { accepted(); await gate; if (signal.aborted) throw new DOMException('Aborted', 'AbortError'); return {}; } });
-    const handle = await h.runs.start('A.md', 'research', h.options());
+    const handle = await start(h, 'A.md', h.options());
     stopper(h.runs); release(); await handle.finished;
     assert.equal(h.store.get('A.md').status, 'idea'); assert.equal(h.running.has('A.md'), false);
   }
@@ -329,7 +339,7 @@ test('research: stop(path) and stopAll abort a run that is waiting for the answe
 
 test('research: an AI failure sets status error, reports through failed and releases', async () => {
   const h = researchRuns({ ask: async (_c, _m, _r, _s, _e, accepted) => { accepted(); throw new Error('boom'); } });
-  const handle = await h.runs.start('A.md', 'research', h.options());
+  const handle = await start(h, 'A.md', h.options());
   await handle.finished;
   assert.equal(h.store.get('A.md').status, 'error'); assert.match(h.log.failed[0], /boom/);
   assert.equal(h.running.has('A.md'), false); assert.equal(h.activeTasks.has('A.md'), false); assert.deepEqual(h.log.written, []);
@@ -341,7 +351,7 @@ test('research: every compared content field makes the result stale and nothing 
   for (const [field, value] of Object.entries(changes)) {
     let release; const gate = new Promise(r => { release = r; });
     const h = researchRuns({ ask: async (_c, _m, _r, _s, _e, accepted) => { accepted(); await gate; return { summary: 'NEW', detail: 'NEW', visualReferences: [], suggestions: [] }; } });
-    const handle = await h.runs.start('A.md', 'research', h.options());
+    const handle = await start(h, 'A.md', h.options());
     h.store.get('A.md')[field] = value; release(); await handle.finished;
     assert.equal(h.store.get('A.md').status, 'idea', field); assert.notEqual(h.store.get('A.md').summary, 'NEW', field);
     assert.match(h.log.failed.at(-1), /changed|變更|outdated/, field);
@@ -350,7 +360,7 @@ test('research: every compared content field makes the result stale and nothing 
 
 test('research: undo data carries the note before and after, and the other views are told to clear their history', async () => {
   const h = researchRuns();
-  const handle = await h.runs.start('A.md', 'research', h.options());
+  const handle = await start(h, 'A.md', h.options());
   await handle.finished;
   assert.equal(h.log.written.length, 1);
   const { before, after } = h.log.written[0];
@@ -360,7 +370,7 @@ test('research: undo data carries the note before and after, and the other views
 
 test('research: the write still happens when no view is left to take the undo data', async () => {
   const h = researchRuns();
-  const handle = await h.runs.start('A.md', 'research', h.options({ onWritten: undefined, queueCharts: undefined, origin: undefined }));
+  const handle = await start(h, 'A.md', h.options({ onWritten: undefined, queueCharts: undefined, origin: undefined }));
   await handle.finished;
   assert.equal(h.store.get('A.md').summary, 'S');
 });
@@ -368,7 +378,7 @@ test('research: the write still happens when no view is left to take the undo da
 test('research: the check and the write happen inside one mutate call', async () => {
   const order = [];
   const h = researchRuns({ extra: { mutate: () => async work => { order.push('in'); await work(); order.push('out'); } } });
-  const handle = await h.runs.start('A.md', 'research', h.options());
+  const handle = await start(h, 'A.md', h.options());
   await handle.finished;
   assert.deepEqual(order, ['in', 'out']);
   assert.equal(h.log.writes.filter(([, patch]) => patch.status === 'completed').length, 1);
@@ -378,41 +388,41 @@ test('research: a new run on a topic aborts that topic chart step first', async 
   const h = researchRuns();
   let aborted = 0; const original = h.runs.charts.abortCharts.bind(h.runs.charts);
   h.runs.charts.abortCharts = path => { aborted++; original(path); };
-  const handle = await h.runs.start('A.md', 'research', h.options());
+  const handle = await start(h, 'A.md', h.options());
   await handle.finished;
   assert.equal(aborted, 1);
 });
 
-test('research: an empty prompt is refused with null, a notice, and nothing is registered', async () => {
+test('research: an empty prompt is refused with null and a message, and nothing is registered', async () => {
   const h = researchRuns({ notes: { 'A.md': fakeNote({ prompt: '' }) } });
-  const result = await h.runs.start('A.md', 'research', h.options({ failed: undefined, request: {} }));
-  assert.equal(result, null); assert.equal(h.log.notices.length, 1); assert.equal(h.running.has('A.md'), false);
+  const result = await start(h, 'A.md', h.options({ request: {} }));
+  assert.equal(result, null); assert.equal(h.log.failed.length, 1); assert.equal(h.running.has('A.md'), false);
 });
 
 test('research: a topic that is already running is refused with null and a message, the first run is untouched', async () => {
   let release; const gate = new Promise(r => { release = r; });
   const h = researchRuns({ ask: async (_c, _m, _r, _s, _e, accepted) => { accepted(); await gate; return {}; } });
-  const first = await h.runs.start('A.md', 'research', h.options());
-  const second = await h.runs.start('A.md', 'research', h.options());
+  const first = await start(h, 'A.md', h.options());
+  const second = await start(h, 'A.md', h.options());
   assert.equal(second, null); assert.equal(h.log.failed.length, 1);
   assert.equal(h.runs.isRunning('A.md'), true); release(); await first.finished;
 });
 
 test('research: two starts racing before the note is read run once; the second is refused with the running message (05)', async () => {
   const h = researchRuns();
-  const [a, b] = await Promise.all([h.runs.start('A.md', 'research', h.options()), h.runs.start('A.md', 'research', h.options())]);
+  const [a, b] = await Promise.all([start(h, 'A.md', h.options()), start(h, 'A.md', h.options())]);
   await Promise.all([a?.finished, b?.finished]);
   assert.equal(h.log.asks.length, 1); assert.ok(a); assert.equal(b, null); assert.equal(h.log.failed.length, 1);
 });
 
 test('research: after dispose a start returns null and asks nothing', async () => {
   const h = researchRuns(); h.runs.dispose();
-  assert.equal(await h.runs.start('A.md', 'research', h.options()), null); assert.equal(h.log.asks.length, 0);
+  assert.equal(await start(h, 'A.md', h.options()), null); assert.equal(h.log.asks.length, 0);
 });
 
 test('research: a run-once model reaches the ask and the progress line, the note is untouched', async () => {
   const h = researchRuns();
-  const handle = await h.runs.start('A.md', 'research', h.options({ runOnce: { model: 'claude:sonnet', reasoning: 'medium' } }));
+  const handle = await start(h, 'A.md', h.options({ runOnce: { model: 'claude:sonnet', reasoning: 'medium' } }));
   await handle.finished;
   assert.equal(h.log.asks[0].model, 'claude:sonnet'); assert.equal(h.log.asks[0].reasoning, 'medium');
   assert.equal(h.log.progress[0][1], 'claude:sonnet'); assert.equal(h.store.get('A.md').model, 'm1');
@@ -421,13 +431,13 @@ test('research: a run-once model reaches the ask and the progress line, the note
 test('research: the style comes from the given runStyle, else the options resolver, else the runStyle port', async () => {
   const style = tag => ({ template: undefined, recipe: { ref: 'builtin:general', source: 'topic' }, label: { fileName: tag }, contextFields: { toneText: tag }, toneText: tag, issues: {} });
   const a = researchRuns(); let resolved = 0;
-  await (await a.runs.start('A.md', 'research', a.options({ request: { task: 'go', runStyle: style('given') } }))).finished;
+  await (await start(a, 'A.md', a.options({ request: { task: 'go', runStyle: style('given') } }))).finished;
   assert.equal(a.log.asks[0].context.toneText, 'given');
   const b = researchRuns();
-  await (await b.runs.start('A.md', 'research', b.options({ resolveStyle: async () => { resolved++; return style('opt'); } }))).finished;
+  await (await start(b, 'A.md', b.options({ resolveStyle: async () => { resolved++; return style('opt'); } }))).finished;
   assert.equal(resolved, 1); assert.equal(b.log.asks[0].context.toneText, 'opt');
   const c = researchRuns({ extra: { runStyle: () => style('port') } });
-  await (await c.runs.start('A.md', 'research', c.options())).finished;
+  await (await start(c, 'A.md', c.options())).finished;
   assert.equal(c.log.asks[0].context.toneText, 'port');
 });
 
@@ -449,7 +459,7 @@ const written = h => h.log.writes.filter(([, patch]) => patch.status === 'comple
 
 test('title suggestion: a plain research run asks for it and the reply is stored for the title it was made for, never as a rename', async () => {
   const h = researchRuns({ notes: { 'A.md': fakeNote({ title: 'Old claim' }) }, reply: { titleSuggestion: SUGGESTION } });
-  await (await h.runs.start('A.md', 'research', h.options())).finished;
+  await (await start(h, 'A.md', h.options())).finished;
   assert.equal(h.log.asks[0].context.titleCheck, true);
   const [patch] = written(h);
   assert.deepEqual(JSON.parse(JSON.stringify(patch.titleSuggestion)), { ...SUGGESTION, for: 'Old claim' });
@@ -460,19 +470,19 @@ test('title suggestion: a plain research run asks for it and the reply is stored
 test('title suggestion: the next research replaces the old suggestion, or removes it (explicit undefined) when the reply has none', async () => {
   const old = { title: 'Older', reason: 'old', for: 'T' };
   const none = researchRuns({ notes: { 'A.md': fakeNote({ titleSuggestion: old }) } });
-  await (await none.runs.start('A.md', 'research', none.options())).finished;
+  await (await start(none, 'A.md', none.options())).finished;
   const [patch] = written(none);
   assert.equal('titleSuggestion' in patch, true); assert.equal(patch.titleSuggestion, undefined);
   assert.equal(none.store.get('A.md').titleSuggestion, undefined);
   const again = researchRuns({ notes: { 'A.md': fakeNote({ titleSuggestion: old }) }, reply: { titleSuggestion: SUGGESTION } });
-  await (await again.runs.start('A.md', 'research', again.options())).finished;
+  await (await start(again, 'A.md', again.options())).finished;
   assert.deepEqual(JSON.parse(JSON.stringify(written(again)[0].titleSuggestion)), { ...SUGGESTION, for: 'T' });
 });
 
 test('title suggestion: nothing is stored for a question title or for the title it already has', async () => {
   for (const [title, suggested] of [['Is it true?', SUGGESTION], ['全是真的嗎？', SUGGESTION], ['Same', { title: 'Same', reason: 'r' }]]) {
     const h = researchRuns({ notes: { 'A.md': fakeNote({ title }) }, reply: { titleSuggestion: suggested } });
-    await (await h.runs.start('A.md', 'research', h.options())).finished;
+    await (await start(h, 'A.md', h.options())).finished;
     assert.equal(written(h)[0].titleSuggestion, undefined, title);
   }
 });
@@ -486,7 +496,7 @@ test('title suggestion: a locked, edited or stopped topic gets nothing written, 
   for (const [name, change] of Object.entries(cases)) {
     let release; const gate = new Promise(r => { release = r; });
     const h = researchRuns({ ask: async (_c, _m, _r, signal, _e, accepted) => { accepted(); await gate; if (signal.aborted) throw new DOMException('Aborted', 'AbortError'); return { summary: 'NEW', detail: 'NEW', visualReferences: [], suggestions: [], titleSuggestion: SUGGESTION }; } });
-    const handle = await h.runs.start('A.md', 'research', h.options());
+    const handle = await start(h, 'A.md', h.options());
     change(h.store.get('A.md'), h); release(); await handle.finished;
     assert.equal(written(h).length, 0, name);
     assert.equal(h.store.get('A.md').titleSuggestion, undefined, name);
@@ -495,10 +505,10 @@ test('title suggestion: a locked, edited or stopped topic gets nothing written, 
 
 test('title suggestion: the picture-book pipeline and a book map never ask for it', async () => {
   const pipeline = researchRuns();
-  await (await pipeline.runs.start('A.md', 'research', pipeline.options({ pipeline: { authorize: () => true, onBudgetExhausted() {} } }))).finished;
+  await (await start(pipeline, 'A.md', pipeline.options({ pipeline: { authorize: () => true, onBudgetExhausted() {} } }))).finished;
   assert.equal('titleCheck' in pipeline.log.asks[0].context, false);
   const book = researchRuns();
-  await (await book.runs.start('A.md', 'research', book.options({ map: { bookPipeline: {} } }))).finished;
+  await (await start(book, 'A.md', book.options({ map: { bookPipeline: {} } }))).finished;
   assert.equal('titleCheck' in book.log.asks[0].context, false);
   assert.equal('titleSuggestion' in written(book)[0], false, 'a run that did not ask leaves the stored suggestion alone');
 });
@@ -507,7 +517,7 @@ test('AI suggested: a decided template writes the note, the note update and the 
   const template = decidedFor(aiDetail);
   assert.deepEqual(names(template), ['Swing plane', 'Drills', 'Sources', 'Update log']);
   const h = researchRuns({ reply: { detail: aiDetail, decidedTemplate: template }, extra: { runStyle: () => aiStyle('decide', 'decide') } });
-  await (await h.runs.start('A.md', 'research', h.options())).finished;
+  await (await start(h, 'A.md', h.options())).finished;
   assert.equal(h.log.asks[0].context.aiSections, 'decide', 'the request still carries the flag');
   const written = h.store.get('A.md').detail;
   const headings = written.split('\n').filter(line => line.startsWith('### '));
@@ -525,7 +535,7 @@ test('AI suggested: a decided template writes the note, the note update and the 
 test('AI suggested: a reply the service could not use writes the Standard sections with every line, tells once, asks once', async () => {
   const reply = 'Plain text only.\n- 5 km from the source [x]\n- second line';
   const h = researchRuns({ reply: { detail: reply, aiSectionsFallback: true }, extra: { runStyle: () => aiStyle('decide', 'decide') } });
-  await (await h.runs.start('A.md', 'research', h.options())).finished;
+  await (await start(h, 'A.md', h.options())).finished;
   assert.equal(h.log.asks.length, 1);
   assert.deepEqual(h.log.notices, [translateUi('en', 'ui.note_style_ai_sections_invalid')]);
   const written = h.store.get('A.md').detail;
@@ -539,7 +549,7 @@ test('AI suggested: with no decide flag the write context is the run context (no
   for (const [mode, field] of [['follow', 'follow'], ['note-unusable', 'general'], ['no-note', undefined]]) {
     const std = detailTemplates.standardTemplate('en');
     const h = researchRuns({ reply: { detail: aiDetail, decidedTemplate: decidedFor(aiDetail), aiSectionsFallback: undefined }, notes: { 'A.md': fakeNote({ detail: '### Core conclusions\n\nold' }) }, extra: { runStyle: () => aiStyle(mode, field, '### Core conclusions\n\nold') } });
-    await (await h.runs.start('A.md', 'research', h.options())).finished;
+    await (await start(h, 'A.md', h.options())).finished;
     assert.equal(h.log.charts[0].context.aiSections, field, mode);
     assert.deepEqual(names(h.log.charts[0].template), names(std), mode);
     assert.deepEqual(h.log.notices, [], mode);
@@ -552,7 +562,7 @@ test('AI suggested: a note changed while the AI ran is not written and shows no 
     extra: { runStyle: () => aiStyle('decide', 'decide') },
     ask: async (_c, _m, _r, _s, _e, accepted) => { accepted(); await gate; return { summary: 'NEW', detail: aiDetail, suggestions: [], visualReferences: [], decidedTemplate: decidedFor(aiDetail), aiSectionsFallback: true }; }
   });
-  const handle = await h.runs.start('A.md', 'research', h.options());
+  const handle = await start(h, 'A.md', h.options());
   h.store.get('A.md').detail = 'typed meanwhile'; release(); await handle.finished;
   assert.equal(h.store.get('A.md').detail, 'typed meanwhile');
   assert.equal(h.log.charts.length, 0);
@@ -564,15 +574,15 @@ test('AI suggested: a Detail that changed between the caller\'s style and the pr
   const fresh = ({ note }) => { calls.push(note.detail); return aiStyle('follow', 'follow', note.detail); };
   const given = aiStyle('decide', 'decide', '');
   const h = researchRuns({ notes: { 'A.md': fakeNote({ detail: '### Core conclusions\n\nwritten meanwhile' }) }, extra: { runStyle: fresh } });
-  await (await h.runs.start('A.md', 'research', h.options({ request: { task: 'go', researchMode: 'local', runStyle: given } }))).finished;
+  await (await start(h, 'A.md', h.options({ request: { task: 'go', researchMode: 'local', runStyle: given } }))).finished;
   assert.deepEqual(calls, ['### Core conclusions\n\nwritten meanwhile']);
   assert.equal(h.log.asks[0].context.aiSections, 'follow');
   // The same Detail: no second resolution. A style without the AI flag: never resolved again.
   const same = researchRuns({ extra: { runStyle: () => { throw new Error('resolved again'); } } });
-  await (await same.runs.start('A.md', 'research', same.options({ request: { task: 'go', researchMode: 'local', runStyle: aiStyle('decide', 'decide', '') } }))).finished;
+  await (await start(same, 'A.md', same.options({ request: { task: 'go', researchMode: 'local', runStyle: aiStyle('decide', 'decide', '') } }))).finished;
   assert.equal(same.log.asks[0].context.aiSections, 'decide');
   const plain = researchRuns({ notes: { 'A.md': fakeNote({ detail: 'x' }) }, extra: { runStyle: () => { throw new Error('resolved again'); } } });
-  await (await plain.runs.start('A.md', 'research', plain.options({ request: { task: 'go', researchMode: 'local', runStyle: { template: undefined, recipe: { ref: 'builtin:general', source: 'topic' }, label: {}, contextFields: {}, issues: {} } } }))).finished;
+  await (await start(plain, 'A.md', plain.options({ request: { task: 'go', researchMode: 'local', runStyle: { template: undefined, recipe: { ref: 'builtin:general', source: 'topic' }, label: {}, contextFields: {}, issues: {} } } }))).finished;
   assert.equal(plain.log.asks.length, 1);
 });
 
@@ -582,52 +592,48 @@ test('research: the module still imports neither obsidian nor the view and drops
 });
 
 // ---- the view hands its research entry to the module (02b) ----
-const viewSource = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
-const researchRunSource = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/research-run.ts'), 'utf8');
-const methodText = name => { const start = researchRunSource.indexOf(`  ${name}(`); return researchRunSource.slice(start, researchRunSource.indexOf('\n  }\n', start)); };
-
-test('the view research entry holds no registration, progress, model or write code of its own', () => {
-  const body = methodText('runAgent');
-  assert.ok(body.length > 100);
-  assert.doesNotMatch(body, /\.running\b|activeTasks|askModel|updateNote|researchProgress/);
-  assert.match(body, /topicRuns\.start\(node\.path, "research"/);
-});
-
 function viewOverDouble(start) {
   const { VisualAgentMapView } = S.load('main.ts', { obsidian: { ...S.obsidian, Notice: class {} } });
-  const plugin = { settings: { ...S.DEFAULT_SETTINGS, language: 'en' }, running: new Set(), activeTasks: new Map(), topicRuns: { start }, views: () => [] };
+  const note = { title: 'A', prompt: 'go', detail: '' };
+  const plugin = { settings: { ...S.DEFAULT_SETTINGS, language: 'en' }, running: new Set(), activeTasks: new Map(), topicRuns: { start }, views: () => [], repo: { readNote: async () => note } };
   const view = new VisualAgentMapView({ app: {} }, plugin);
   Object.assign(view, { map: { id: 'm', nodes: [], viewport: {} }, contentEl: { querySelector: () => null }, render() {},  }); Object.assign(view.mapWrite ??= {}, { hydrate: async () => {} });
   return { view, plugin };
 }
 
-test('view.runAgent passes the topic, the request, the run-once model and the callbacks to the module and registers nothing itself', async () => {
-  const seen = [];
-  const { view, plugin } = viewOverDouble(async (p, kind, options) => { seen.push([p, kind, options]); return { finished: Promise.resolve() }; });
-  const done = () => {}; const failed = () => {}; const accepted = () => {}; const runOnce = { model: 'claude:sonnet' };
-  const handle = await view.researchRun.runAgent({ id: 'n1', path: 'A.md' }, { done, failed, request: { task: 'go' }, accepted, runOnce });
-  assert.ok(handle); assert.equal(seen.length, 1);
-  const [p, kind, options] = seen[0];
-  assert.equal(p, 'A.md'); assert.equal(kind, 'research'); assert.equal(options.origin, view);
-  assert.deepEqual(options.request, { task: 'go' }); assert.equal(options.runOnce, runOnce);
-  assert.equal(options.done, done); assert.equal(options.failed, failed); assert.equal(options.accepted, accepted);
-  assert.equal(plugin.running.size, 0); assert.equal(plugin.activeTasks.size, 0);
-});
+const card = { id: 'n1', path: 'A.md' };
+const research = (view, more = {}) => {
+  view.cardContext.detailTemplateFor = async () => ({ recipe: {} });
+  return view.researchRun.researchCard(card, { choices: { referenceGroups: [], switches: { web: true }, ...more.choices }, signal: new AbortController().signal, plan: 'none', ...more });
+};
 
-test('the undo data the module reports becomes one undo step of the starting view', async () => {
-  let captured;
-  const { view } = viewOverDouble(async (_p, _kind, options) => { captured = options; return null; });
-  await view.researchRun.runAgent({ id: 'n1', path: 'A.md' });
+test('the view gives the run module the card, its request and its undo; the outcome comes back as it is, and the view registers nothing', async () => {
+  const seen = []; const stages = []; const outcome = { kind: 'stopped', message: 'why' }; const runOnce = { model: 'claude:sonnet' };
+  const { view, plugin } = viewOverDouble(async (p, kind, options) => { seen.push([p, kind, options]); options.onStage({ step: 'accepted' }); return outcome; });
+  assert.equal(await research(view, { choices: { referenceGroups: [], requirements: 'more', runOnce }, onStage: stage => stages.push(stage.step) }), outcome);
+  assert.equal(seen.length, 1);
+  const [p, kind, options] = seen[0];
+  assert.equal(p, 'A.md'); assert.equal(kind, 'research'); assert.equal(options.origin, view); assert.equal(options.map, view.map);
+  assert.equal(options.request.task, 'go\n\nmore'); assert.equal(options.runOnce, runOnce); assert.deepEqual(stages, ['accepted']);
+  assert.equal(plugin.running.size, 0); assert.equal(plugin.activeTasks.size, 0);
   const before = { summary: 'old', detail: 'old', visualReferences: '', newFindings: '', status: 'idea' }; const after = { ...before, summary: 'new', status: 'completed' };
   assert.equal(view.history.canUndo, false);
-  captured.onWritten({ before, after });
-  assert.equal(view.history.canUndo, true);
+  options.record({ kind: 'text', path: 'A.md', before, after });
+  assert.equal(view.history.canUndo, true, 'one undo step of the view that started the run');
+});
+
+test('a text without anything from the web is kept for the list; not for a chapter of a picture book, which checks its own sources', async () => {
+  for (const book of [undefined, { request: {}, pipeline: {}, template: 'book-chapter' }]) {
+    const { view, plugin } = viewOverDouble(async () => ({ kind: 'written', result: { retrievals: 0 } }));
+    const kept = []; plugin.app = { ...plugin.app, loadLocalStorage: () => null, saveLocalStorage: (_key, data) => kept.push(...(data?.left ?? []).map(item => item.kind)) };
+    await research(view, { book });
+    assert.deepEqual(kept, book ? [] : ['no-web']);
+  }
 });
 
 test('a plugin that has no TopicRuns fails the view research entry loudly instead of running unregistered', async () => {
-  const { VisualAgentMapView } = S.load('main.ts', { obsidian: { ...S.obsidian, Notice: class {} } });
-  const view = new VisualAgentMapView({ app: {} }, { settings: { ...S.DEFAULT_SETTINGS }, topicRuns: undefined });
-  await assert.rejects(async () => view.researchRun.runAgent({ id: 'n1', path: 'A.md' }), /reading 'start'/);
+  const { view, plugin } = viewOverDouble(); plugin.topicRuns = undefined;
+  await assert.rejects(research(view), /reading 'start'/);
 });
 
 test('the plugin clears the undo history of every other view and redraws all views through the view methods', () => {
@@ -644,7 +650,7 @@ test('research: a double click is registered before the note is read, so only th
   const gates = [];
   const h = researchRuns({ ask: async (_c, _m, _r, _signal, onExchange, accepted) => { onExchange('ex'); accepted(); await new Promise(r => gates.push(r)); return { summary: 'S', detail: 'D', visualReferences: [], suggestions: [] }; } });
   const opts = () => h.options({ runOnce: { model: 'm1' } });
-  const p1 = h.runs.start('A.md', 'research', opts()); const p2 = h.runs.start('A.md', 'research', opts());
+  const p1 = start(h, 'A.md', opts()); const p2 = start(h, 'A.md', opts());
   assert.equal(h.runs.isRunning('A.md'), true, 'registered before the first await');
   const [first, second] = await Promise.all([p1, p2]);
   assert.ok(first); assert.equal(second, null); assert.equal(gates.length, 1);
@@ -656,7 +662,7 @@ test('research: a double click is registered before the note is read, so only th
 test('a research that found nothing on the web says so in the same write; one that used the web takes that back', async () => {
   for (const [retrievals, basis] of [[0, 'memory'], [2, null]]) {
     const h = researchRuns({ reply: { retrievals } });
-    await (await h.runs.start('A.md', 'research', h.options({}))).finished;
+    await (await start(h, 'A.md', h.options({}))).finished;
     const patch = h.log.writes.map(([, item]) => item).find(item => item.status === 'completed');
     assert.equal(patch.webBasis, basis);
     assert.equal('researchRetrievedAt' in patch, retrievals > 0);
@@ -669,17 +675,17 @@ test('research on a note that cannot be written: the raw failure is logged and k
   const repo = h.runs.ports.repository(); const logged = [];
   h.runs.ports.repository = () => repo; h.runs.ports.recordFailure = (_label, error) => { logged.push(error.message); return error.message; };
   repo.updateNote = refuse; repo.settleRunningNote = undefined;
-  await assert.rejects(h.runs.start('A.md', 'research', h.options({ runOnce: { model: 'm1' } })), /EACCES/);
+  await assert.rejects(start(h, 'A.md', h.options({ runOnce: { model: 'm1' } })), /EACCES/);
   assert.match(h.runs.failures.of('A.md'), /EACCES/); assert.equal(logged.length, 1); assert.equal(h.runs.isRunning('A.md'), false);
   repo.updateNote = write;
-  const run = await h.runs.start('A.md', 'research', h.options({ runOnce: { model: 'm1' } })); await run.finished;
+  const run = await start(h, 'A.md', h.options({ runOnce: { model: 'm1' } })); await run.finished;
   assert.equal(h.runs.failures.of('A.md'), undefined);
 });
 
 test('research that fails and then cannot write its failure still tells the entry and the card', async () => {
   const h = researchRuns({ ask: async (_c, _m, _r, _s, onExchange, accepted) => { onExchange('ex'); accepted(); repo.updateNote = async () => { throw new Error('EACCES'); }; repo.settleRunningNote = repo.updateNote; throw new Error('the answer broke off'); } });
   const repo = h.runs.ports.repository(); h.runs.ports.repository = () => repo; const failed = [];
-  const run = await h.runs.start('A.md', 'research', h.options({ runOnce: { model: 'm1' }, failed: m => failed.push(m) })); await run.finished;
+  const run = await start(h, 'A.md', h.options({ runOnce: { model: 'm1' }, failed: m => failed.push(m) })); await run.finished;
   assert.equal(failed.length, 1); assert.match(h.runs.failures.of('A.md'), /broke off/);
 });
 
@@ -689,6 +695,7 @@ const sugg = (title, over = {}) => ({ title, task: '', contribution: '', ...over
 const integrateRuns = ({ reply, ask, notes = { 'A.md': fakeNote() } } = {}) => {
   for (const key of Object.keys(notes)) notes[key] = { visualReferences: '', ...notes[key] };
   const h = researchRuns({ notes, extra: { askModel: ask ?? (async (context, model, _r, signal, _e, accepted) => { h.log.asks.push({ context, model, signal }); h.events.push(['ask', h.running.has('A.md'), h.store.get('A.md').status]); accepted(); return { summary: 'NS', detail: 'ND', visualReferences: [], suggestions: [], ...reply }; }) } });
+  h.runs.charts.ask = job => h.log.charts.push(job);
   h.events = []; h.fails = []; h.state = { viewChanged: false, sourcesChanged: false, sent: false };
   h.opts = (over = {}) => ({
     map: () => undefined,
@@ -697,7 +704,7 @@ const integrateRuns = ({ reply, ask, notes = { 'A.md': fakeNote() } } = {}) => {
     buildContext: async note => ({ title: note.title, mode: 'synthesize', outputLanguage: 'en' }), findingsSent: () => h.state.sent, accepted: () => h.events.push(['accepted']),
     drafted: async (_result, save, summary, detail) => { await save(summary, detail); h.events.push(['written']); },
     onWritten: async change => { h.log.written.push(change); h.events.push(['onWritten']); },
-    queueCharts: job => h.log.charts.push(job), failed: m => h.fails.push(m), onSettled: async () => h.events.push(['settled', h.running.has('A.md')]), ...over
+    charts: { map: () => undefined, record() {} }, failed: m => h.fails.push(m), onSettled: async () => h.events.push(['settled', h.running.has('A.md')]), ...over
   });
   return h;
 };
@@ -863,15 +870,15 @@ test('synthesizeSelection draft: a thrown draftFailed or a failing write reaches
   assert.match(runSrc, /this\.host\.start\(mapPath, "synthesizeSelection"/);
 });
 
-test('04c: isBusy, hasTask, stopTask, registerTask and releaseTask go through the ports', () => {
+test('04c: noteRuns, stopTask, registerTask and releaseTask go through the ports', () => {
   const running = new Set(), activeTasks = new Map();
   const runs = fresh({ running: () => running, activeTasks: () => activeTasks });
-  running.add('A.md'); assert.equal(runs.isBusy('A.md'), true); assert.equal(runs.isBusy('B.md'), false);
+  running.add('A.md'); assert.equal(runs.noteRuns.has('A.md', 'run'), true); assert.equal(runs.noteRuns.has('B.md', 'run'), false);
   const a = new AbortController(), b = new AbortController();
-  runs.registerTask('A.md', a); assert.equal(runs.hasTask('A.md'), true); assert.equal(runs.taskController('A.md'), a);
-  runs.releaseTask('A.md', b); assert.equal(runs.hasTask('A.md'), true, 'a foreign controller does not release');
+  runs.registerTask('A.md', a); assert.equal(runs.noteRuns.has('A.md', 'task'), true); assert.equal(runs.taskController('A.md'), a);
+  runs.releaseTask('A.md', b); assert.equal(runs.noteRuns.has('A.md', 'task'), true, 'a foreign controller does not release');
   runs.stopTask('A.md'); assert.equal(a.signal.aborted, true); runs.stopTask('Z.md');
-  runs.releaseTask('A.md', a); assert.equal(runs.hasTask('A.md'), false);
+  runs.releaseTask('A.md', a); assert.equal(runs.noteRuns.has('A.md', 'task'), false);
 });
 
 test('04c: the view never touches the running set or topic-run stop registration directly', () => {
@@ -1013,13 +1020,13 @@ test('topic synthesis: a second start on the same path is refused, the first con
   const first = topicStart({ directions: () => gate.promise });
   const running = runs.startTopicSynthesis(owner, 'T.md', first.input);
   const task = runs.synthesis.syntheses(owner).topics.get('T.md');
-  assert.equal(task.state, 'running'); assert.equal(runs.hasTask('T.md'), true); assert.equal(runs.taskController('T.md'), task.controller);
+  assert.equal(task.state, 'running'); assert.equal(runs.noteRuns.has('T.md', 'task'), true); assert.equal(runs.taskController('T.md'), task.controller);
   const second = topicStart();
   await runs.startTopicSynthesis(owner, 'T.md', second.input);
   assert.equal(second.failed.length, 1); assert.match(second.failed[0], AI_RUNNING);
   assert.equal(runs.synthesis.syntheses(owner).topics.get('T.md'), task); assert.equal(task.controller.signal.aborted, false);
   gate.resolve(); await running;
-  assert.equal(activeTasks.size, 0); assert.equal(runs.hasTask('T.md'), false);
+  assert.equal(activeTasks.size, 0); assert.equal(runs.noteRuns.has('T.md', 'task'), false);
 });
 
 test('dropSyntheses aborts the running integrations of that view and clears them; another view is not touched', async () => {
@@ -1122,7 +1129,7 @@ const hooks = (over = {}) => { const seen = { budget: 0, discarded: 0 }; return 
 test('research pipeline: the budget refusal is its own outcome: status restored, no error, failed never called, onBudgetExhausted once', async () => {
   const h = guardedRuns({ ask: async (_c, _m, _r, _s, _e, accepted) => { accepted(); throw new BudgetExhaustedError(); } });
   const g = hooks();
-  const handle = await h.runs.start('A.md', 'research', h.options({ pipeline: g.pipeline }));
+  const handle = await start(h, 'A.md', h.options({ pipeline: g.pipeline }));
   await handle.finished;
   assert.equal(g.seen.budget, 1); assert.deepEqual(h.log.failed, []);
   assert.equal(h.store.get('A.md').status, 'idea', 'old status back'); assert.equal(h.store.get('A.md').lastError, undefined);
@@ -1133,21 +1140,21 @@ test('research pipeline: the budget refusal is its own outcome: status restored,
 test('research pipeline: keepStatusOnFailure (the book\'s in-place fix, live v6 Y) keeps the note\'s status on an AI failure and still records the error; without it the status is error', async () => {
   const boom = async (_c, _m, _r, _s, _e, accepted) => { accepted(); throw new Error('boom'); };
   const h = guardedRuns({ ask: boom });
-  await (await h.runs.start('A.md', 'research', h.options({ pipeline: hooks({ keepStatusOnFailure: true }).pipeline }))).finished;
+  await (await start(h, 'A.md', h.options({ pipeline: hooks({ keepStatusOnFailure: true }).pipeline }))).finished;
   assert.equal(h.store.get('A.md').status, 'idea', 'the chapter is not an error card');
   assert.match(String(h.store.get('A.md').lastError), /boom/); assert.equal(h.log.failed.length, 1);
   const plain = guardedRuns({ ask: boom });
-  await (await plain.runs.start('A.md', 'research', plain.options({ pipeline: hooks().pipeline }))).finished;
+  await (await start(plain, 'A.md', plain.options({ pipeline: hooks().pipeline }))).finished;
   assert.equal(plain.store.get('A.md').status, 'error');
   // The chat's look-up again: the answer it asked about still stands, and the chat tells that the look-up failed.
   const again = guardedRuns({ ask: boom });
-  await (await again.runs.start('A.md', 'research', again.options({ superseded: [] }))).finished;
+  await (await start(again, 'A.md', again.options({ superseded: [] }))).finished;
   assert.equal(again.store.get('A.md').status, 'idea'); assert.equal(again.log.failed.length, 1);
 });
 
 test('research pipeline: without the pipeline option a budget error is an ordinary failure, exactly as before', async () => {
   const h = guardedRuns({ ask: async (_c, _m, _r, _s, _e, accepted) => { accepted(); throw new BudgetExhaustedError(); } });
-  const handle = await h.runs.start('A.md', 'research', h.options());
+  const handle = await start(h, 'A.md', h.options());
   await handle.finished;
   assert.equal(h.store.get('A.md').status, 'error'); assert.equal(h.log.failed.length, 1);
 });
@@ -1155,7 +1162,7 @@ test('research pipeline: without the pipeline option a budget error is an ordina
 test('research pipeline: the write is guarded (authorize + expectedContent) and written when both hold', async () => {
   const authorize = () => true;
   const h = guardedRuns();
-  const handle = await h.runs.start('A.md', 'research', h.options({ pipeline: hooks({ authorize }).pipeline }));
+  const handle = await start(h, 'A.md', h.options({ pipeline: hooks({ authorize }).pipeline }));
   await handle.finished;
   assert.equal(h.guardedCalls.length, 1); assert.equal(h.guardedCalls[0].opt.authorize('current'), authorize());
   assert.equal(h.store.get('A.md').status, 'completed'); assert.deepEqual(h.log.failed, []); assert.equal(h.log.written.length, 1);
@@ -1165,13 +1172,13 @@ test('research pipeline: the summary and the visual references the author wrote 
   const bad = '> [!vam-book]- x\n> SPAM';
   const reply = { detail: `正文。\n\n> [!vam-book]- d\n> DSPAM`, summary: `一句。\n\n${bad}\n\n> [! VAM-BOOK |m]- y`, visualReferences: [{ title: `T\n\n${bad}`, imageUrl: 'https://i.example/a.png', sourceUrl: 'https://s.example/a', palette: [], description: '', formula: '' }] };
   const h = guardedRuns({ reply });
-  await (await h.runs.start('A.md', 'research', h.options({ pipeline: hooks().pipeline }))).finished;
+  await (await start(h, 'A.md', h.options({ pipeline: hooks().pipeline }))).finished;
   assert.deepEqual(h.log.failed, []);
   const patch = h.guardedCalls[0].patch;
   assert.ok(!/vam-book/i.test(patch.summary) && patch.summary.includes('[!note]- x') && patch.summary.includes('SPAM'));
   assert.ok(!/vam-book/i.test(patch.visualReferences) && patch.visualReferences.includes('SPAM'));
   const plain = researchRuns({ reply });
-  await (await plain.runs.start('A.md', 'research', plain.options())).finished;
+  await (await start(plain, 'A.md', plain.options())).finished;
   const w = plain.log.writes.map(([, x]) => x).find(x => x.summary !== undefined && x.detail !== undefined);
   assert.ok(w && !/vam-book/i.test(`${w.summary}${w.detail}${w.visualReferences}`) && w.summary.includes('[!note]- x') && w.detail.includes('[!note]- d') && w.visualReferences.includes('SPAM'), 'a plain research write: no hidden type in summary, detail or references');
 });
@@ -1179,24 +1186,24 @@ test('research pipeline: the summary and the visual references the author wrote 
 test('research pipeline: a picture-book research request carries no preview flag and a preview in the reply is not written; a plain research request carries it', async () => {
   const reply = { summary: 'S', detail: 'D', visualReferences: [], suggestions: [], preview: 'A longer preview.' };
   const book = guardedRuns({ reply });
-  await (await book.runs.start('A.md', 'research', book.options({ pipeline: hooks().pipeline }))).finished;
+  await (await start(book, 'A.md', book.options({ pipeline: hooks().pipeline }))).finished;
   assert.deepEqual(book.log.failed, []);
   assert.equal(book.log.asks.length, 1);
   assert.equal('notePreview' in book.log.asks[0].context, false, 'the book request does not ask for a preview');
   assert.equal('autoPreview' in book.guardedCalls[0].patch, false, 'a preview in the reply is not written');
   const plain = researchRuns({ reply });
-  await (await plain.runs.start('A.md', 'research', plain.options())).finished;
+  await (await start(plain, 'A.md', plain.options())).finished;
   assert.equal(plain.log.asks[0].context.notePreview, true, 'a plain research asks for it');
   assert.ok(plain.log.writes.some(([, x]) => x.autoPreview === 'A longer preview.'), 'and writes it');
 });
 
 test('research pipeline: keepSummary (a chapter expansion) writes the detail and leaves the Summary out of the patch; without it the summary is written', async () => {
   const h = guardedRuns();
-  await (await h.runs.start('A.md', 'research', h.options({ pipeline: hooks({ keepSummary: true }).pipeline }))).finished;
+  await (await start(h, 'A.md', h.options({ pipeline: hooks({ keepSummary: true }).pipeline }))).finished;
   assert.deepEqual(h.log.failed, []);
   assert.equal('summary' in h.guardedCalls[0].patch, false); assert.equal(typeof h.guardedCalls[0].patch.detail, 'string');
   const h2 = guardedRuns();
-  await (await h2.runs.start('A.md', 'research', h2.options({ pipeline: hooks().pipeline }))).finished;
+  await (await start(h2, 'A.md', h2.options({ pipeline: hooks().pipeline }))).finished;
   assert.equal(typeof h2.guardedCalls[0].patch.summary, 'string');
 });
 
@@ -1204,7 +1211,7 @@ test('research pipeline: a discarded guarded write (stopped run or owner edit) s
   for (const verdict of ['discarded']) {
     const h = guardedRuns({ onGuarded: () => verdict });
     const g = hooks({ authorize: () => false });
-    const handle = await h.runs.start('A.md', 'research', h.options({ pipeline: g.pipeline }));
+    const handle = await start(h, 'A.md', h.options({ pipeline: g.pipeline }));
     await handle.finished;
     assert.equal(h.store.get('A.md').status, 'idea'); assert.equal(h.store.get('A.md').summary, '', 'the result is not saved');
     assert.equal(h.log.failed.length, 1); assert.deepEqual(h.log.written, []); assert.equal(g.seen.budget, 0); assert.equal(g.seen.discarded, 1, 'onDiscarded once');
@@ -1214,15 +1221,15 @@ test('research pipeline: a discarded guarded write (stopped run or owner edit) s
 
 test('research pipeline: a refusal by the pipeline finalize is logged as a refused result, not as a stale topic; a plain discard stays stale', async () => {
   const h = guardedRuns({ onGuarded: opt => { assert.equal(opt.finalize('TEXT'), null); return 'discarded'; } });
-  const handle = await h.runs.start('A.md', 'research', h.options({ pipeline: hooks({ finalize: () => null }).pipeline }));
+  const handle = await start(h, 'A.md', h.options({ pipeline: hooks({ finalize: () => null }).pipeline }));
   await handle.finished;
   assert.match(h.log.exchanges.find(e => e[0] === 'failed')[2], /no usable chapter text/);
   // The pipeline's rule code goes into the same line (live: 9 refusals logged with no rule, so none could be traced).
   const r = guardedRuns({ onGuarded: opt => { assert.equal(opt.finalize('TEXT'), null); return 'discarded'; } });
-  await (await r.runs.start('A.md', 'research', r.options({ pipeline: hooks({ finalize: () => null, refusal: () => 'no_edits' }).pipeline }))).finished;
+  await (await start(r, 'A.md', r.options({ pipeline: hooks({ finalize: () => null, refusal: () => 'no_edits' }).pipeline }))).finished;
   assert.match(r.log.exchanges.find(e => e[0] === 'failed')[2], /no usable chapter text.* \(no_edits\)$/);
   const h2 = guardedRuns({ onGuarded: () => 'discarded' });
-  const handle2 = await h2.runs.start('A.md', 'research', h2.options({ pipeline: hooks({ finalize: c => c }).pipeline }));
+  const handle2 = await start(h2, 'A.md', h2.options({ pipeline: hooks({ finalize: c => c }).pipeline }));
   await handle2.finished;
   assert.match(h2.log.exchanges.find(e => e[0] === 'failed')[2], /stale/);
 });
@@ -1232,11 +1239,11 @@ test('research pipeline: expectedContent is the file text the run started from (
   const freshStyle = { runStyle: () => ({ template: undefined, recipe: { ref: 'builtin:general', source: 'topic' }, label: { fileName: 'std' }, contextFields: {}, issues: {}, updateMode: 'fresh' }) };
   const h = guardedRuns({ extra: freshStyle, onGuarded: opt => (opt.expectedContent === current ? 'written' : 'discarded') });
   const readRaw = async () => current;
-  const handle = await h.runs.start('A.md', 'research', h.options({ pipeline: hooks().pipeline, readRaw, backupNote: async () => ({ ok: true, path: 'B.md' }) }));
+  const handle = await start(h, 'A.md', h.options({ pipeline: hooks().pipeline, readRaw, backupNote: async () => ({ ok: true, path: 'B.md' }) }));
   await handle.finished;
   assert.equal(h.guardedCalls[0].opt.expectedContent, 'RAW-ORIGINAL'); assert.equal(h.store.get('A.md').status, 'completed');
   const h2 = guardedRuns({ extra: freshStyle, onGuarded: opt => (opt.expectedContent === 'OWNER-CHANGED' ? 'written' : 'discarded') });
-  const handle2 = await h2.runs.start('A.md', 'research', h2.options({ pipeline: hooks().pipeline, readRaw, backupNote: async () => ({ ok: true, path: 'B.md' }) }));
+  const handle2 = await start(h2, 'A.md', h2.options({ pipeline: hooks().pipeline, readRaw, backupNote: async () => ({ ok: true, path: 'B.md' }) }));
   await handle2.finished;
   assert.equal(h2.store.get('A.md').summary, '', 'discarded: the owner text stays'); assert.equal(h2.log.failed.length, 1);
 });
@@ -1267,7 +1274,7 @@ test('research: the actual commit rejects an intervening edit or stop, and never
       if (scenario === 'stop') h.runs.stop('A.md');
       if (scenario === 'owner-status') h.store.get('A.md').status = 'completed';
     });
-    const handle = await h.runs.start('A.md', 'research', h.options());
+    const handle = await start(h, 'A.md', h.options());
     await handle.finished;
     assert.equal(h.log.written.length, scenario === 'normal' ? 1 : 0, scenario);
     assert.equal(h.store.get('A.md').summary, scenario === 'normal' ? 'S' : '', scenario);
@@ -1319,7 +1326,7 @@ test('fault injection (research): every fault leaves the note as the fault left 
         return { summary: 'S', detail: 'D', visualReferences: [], suggestions: [], ...fault.reply };
       }
     });
-    const handle = await h.runs.start('A.md', 'research', h.options());
+    const handle = await start(h, 'A.md', h.options());
     await handle.finished;
     assert.equal(content(h.store.get('A.md')), after, name);
     assert.ok(h.log.asks.length <= 1, name);
@@ -1355,7 +1362,7 @@ test('research: a plan brief and figure names ride the request into the ask, and
   const figures = [{ name: 'Total cost', value: '$40k', note: 'quote' }];
   const h = researchRuns({ reply: { figures } });
   const done = [];
-  const handle = await h.runs.start('A.md', 'research', h.options({ request: { task: 'go', researchMode: 'local', planBrief: '- Question: Q', planFigureNames: ['Total cost'] }, done: r => done.push(r) }));
+  const handle = await start(h, 'A.md', h.options({ request: { task: 'go', researchMode: 'local', planBrief: '- Question: Q', planFigureNames: ['Total cost'] }, done: r => done.push(r) }));
   assert.ok(handle); await handle.finished;
   assert.equal(h.log.asks[0].context.planBrief, '- Question: Q');
   assert.deepEqual(JSON.parse(JSON.stringify(h.log.asks[0].context.planFigureNames)), ['Total cost']);
@@ -1366,7 +1373,7 @@ test('research: a plan brief and figure names ride the request into the ask, and
 
 test('research: a run without a plan has neither planBrief nor planFigureNames in its context', async () => {
   const h = researchRuns();
-  const handle = await h.runs.start('A.md', 'research', h.options());
+  const handle = await start(h, 'A.md', h.options());
   await handle.finished;
   assert.ok(!('planBrief' in h.log.asks[0].context) && !('planFigureNames' in h.log.asks[0].context));
 });
@@ -1380,7 +1387,7 @@ const unsureNote = over => fakeNote({ summary: 'Words of unknown origin.', previ
 
 test('research: a picture the AI only promised never reaches the note', async () => {
   const h = researchRuns({ reply: { detail: 'Leaf.\n\n![羅勒葉緣變黑](待補)\n\nMore.', preview: 'Short.\n\n![x](待補)' } });
-  await (await h.runs.start('A.md', 'research', h.options({ runOnce: { model: 'm1' } }))).finished;
+  await (await start(h, 'A.md', h.options({ runOnce: { model: 'm1' } }))).finished;
   assert.ok(h.log.writes.every(([, patch]) => !JSON.stringify(patch).includes('待補')));
   assert.match(h.store.get('A.md').detail, /Leaf\.[\s\S]*More\./);
 });
@@ -1388,7 +1395,7 @@ test('research: a picture the AI only promised never reaches the note', async ()
 test('research: a summary typed into a note that no summary was ever written to stays, without a backup', async () => {
   const f = files(true);
   const h = researchRuns({ notes: { 'A.md': unsureNote({ summary: '我家的迷迭香去年悶死過一盆…先記著。', previewInitialized: false, summaryNeverWritten: true }) } });
-  await (await h.runs.start('A.md', 'research', h.options({ runOnce: { model: 'm1' }, ...f.hooks }))).finished;
+  await (await start(h, 'A.md', h.options({ runOnce: { model: 'm1' }, ...f.hooks }))).finished;
   assert.equal(h.store.get('A.md').summary, '我家的迷迭香去年悶死過一盆…先記著。');
   assert.equal(h.store.get('A.md').summaryTextHash, 'manual');
   assert.equal(h.log.notices.filter(text => text.includes('of unknown origin were')).length, 0);
@@ -1415,8 +1422,9 @@ test('research and integration: no backup, no write', async () => {
     const notes = { 'A.md': unsureNote({ detail: 'mine' }) };
     const h = kind === 'research' ? researchRuns({ notes }) : integrateRuns({ notes });
     const failed = [];
-    const run = await h.runs.start('A.md', kind, kind === 'research' ? h.options({ runOnce: { model: 'm1' }, ...f.hooks, failed: text => failed.push(text) }) : h.opts({ ...f.hooks, failed: text => failed.push(text) }));
-    await run?.finished;
+    const own = { ...f.hooks, failed: text => failed.push(text) };
+    if (kind === 'research') await (await start(h, 'A.md', h.options({ runOnce: { model: 'm1' }, ...own })))?.finished;
+    else await h.runs.start('A.md', kind, h.opts(own));
     const { summary, detail, status } = h.store.get('A.md');
     assert.deepEqual([summary, detail], ['Words of unknown origin.', 'mine'], kind);
     assert.notEqual(status, 'running', kind);
@@ -1434,7 +1442,7 @@ test('integrateChildren: the summary the user wrote stays and the preview says w
 
 test('the charts of a research and of an integration are asked with the effort the run had', async () => {
   const h = researchRuns();
-  await (await h.runs.start('A.md', 'research', h.options({ runOnce: { model: 'm1', reasoning: 'high' } }))).finished;
+  await (await start(h, 'A.md', h.options({ runOnce: { model: 'm1', reasoning: 'high' } }))).finished;
   assert.equal(h.log.charts[0].reasoning, 'high');
   const i = integrateRuns();
   await i.runs.start('A.md', 'integrateChildren', i.opts({ runOnce: { model: 'm1', reasoning: 'high' } }));
@@ -1451,4 +1459,13 @@ test('the cross proofread corrects the AI\'s summary and leaves one the user wro
     assert.equal(writes.length, written, summaryTextHash);
     assert.equal(note.summary, written ? 'Needs 77 cups.' : 'Needs 70 cups.');
   }
+});
+
+test('a card taken off the map while the AI ran: no note is asked for a status and nothing is written', async () => {
+  const { RunFailures } = load('experiences/visual-map/run-failures.ts', { obsidian });
+  const failures = new RunFailures();
+  const gone = { hasNote: () => false, updateNote: async () => { throw new Error('File not found: A.md'); } };
+  await failures.settle(gone, 'A.md', { status: 'error', lastError: 'x' });
+  await failures.settle(gone, 'A.md', { status: 'idea' });
+  assert.equal(failures.of('A.md'), undefined);
 });

@@ -95,7 +95,7 @@ test('a 淺研究 look-up searches once and opens no page; its note has no link 
   assert.ok(!/https?:/.test(body), body);
   assert.ok(!result.detail.includes(CLAIMED));
   assert.ok(sources.includes(`- [Lead page](<${SEARCHED}>)`) && !sources.includes('No new information'), sources);
-  assert.ok(/did not open these pages[\s\S]*Full research[\s\S]*### Update log/.test(sources), 'one line says what they are, above the log');
+  assert.ok(/did not check the text against these pages[\s\S]*Full research[\s\S]*### Update log/.test(sources), 'one line says what they are, above the log');
 });
 
 test('a 淺研究 rewrite keeps the links the note, the task or the user already had, and lists a page once', async () => {
@@ -175,7 +175,7 @@ test('淺研究 again: the pages of the earlier list never get lost or listed tw
   for (const again of ['Text.\n', old.replace('#### Pages', '### Pages'), old.replace('#### Pages the search found', '**Pages the search found**'), old.replace('- [Lead', '1. [Lead'), old.replace('#### Pages the search found', 'Pages the search found:'), old.replace('#### Pages the search found', '#### Search results'), `Text ([x](${SEARCHED})).\n`]) {
     const { result } = await writing(more, again, { researchDepth: 'fast', detail: old });
     assert.equal(result.detail.split('Pages the search found').length, 2, result.detail);
-    assert.equal(result.detail.split('did not open these pages').length, 2, result.detail);
+    assert.equal(result.detail.split('did not check the text against these pages').length, 2, result.detail);
     assert.equal(result.detail.split(SEARCHED).length, 2, result.detail);
     assert.ok(result.detail.includes(`- [New](<${OPENED}>)`));
   }
@@ -198,12 +198,13 @@ test('淺研究: a long line of links does not stall', async () => {
   assert.equal(result.detail.split(SEARCHED).length, 2);
 });
 
-test('a full research takes the 淺研究 line and heading away and keeps the links', async () => {
+for (const before of [false, true]) test(`a full research takes the 淺研究 line and heading away and keeps the links${before ? ', also the line as it was until 2026-12-24' : ''}`, async () => {
   const quick = await lookUp([claudeSearch([SEARCHED])], reply({ facts: [fact({ url: SEARCHED, title: 'Lead page', opened: false })] }), { researchDepth: 'fast', searchOnly: true });
-  const old = (await writing(quick, 'Text.\n', { researchDepth: 'fast' })).result.detail;
+  let old = (await writing(quick, 'Text.\n', { researchDepth: 'fast' })).result.detail;
+  if (before) old = old.replace(translateNote('en', 'note.searched_pages_explained'), 'Quick research only searches and did not open these pages, so it cannot tell which sentence comes from which page. To check them one by one, run Full research.');
   const full = await lookUp([claudeOpen(OPENED)]);
   const { result } = await writing(full, `Rent [r](${OPENED}).\n\n${old}`, { detail: old });
-  assert.ok(!/Pages the search found|did not open these pages/.test(result.detail), result.detail);
+  assert.ok(!/Pages the search found|did not check the text against these pages|did not open these pages/.test(result.detail), result.detail);
   assert.ok(result.detail.includes(`- [Lead page](<${SEARCHED}>)`) && result.detail.includes(`[r](${OPENED})`));
 });
 
@@ -277,15 +278,15 @@ test('7: a request with a look-up carries the material as its own input and no w
   assert.ok(!plain.calls[0].prompt.includes('Looked-up material'));
 });
 
-test('a look-up stops once every point has a checked answer; normal opens two or three sites per point, deep keeps its open-ended rule', async () => {
+test('a look-up stops once every point has a checked answer; normal opens one page per point, deep keeps its open-ended rule', async () => {
   const ask = async extra => (await lookUp([claudeOpen(OPENED)], reply(), extra)).calls[0].prompt;
   const [unset, normal, quick, deep] = [await ask({}), await ask({ researchDepth: 'normal' }), await ask({ researchDepth: 'fast' }), await ask({ researchDepth: 'deep' })];
-  const stop = /When every point has checked facts that answer it, stop/, two = /two independent sources/, sites = /two or three best source pages/;
+  const stop = /When every point has checked facts that answer it, stop/, two = /two independent sources/, one = /the one best source page of every point/;
   assert.equal(unset, normal);
-  assert.ok(stop.test(normal) && two.test(normal) && sites.test(normal));
+  assert.ok(stop.test(normal) && !two.test(normal) && one.test(normal));
   // 淺研究 is looked up search-only (its own test below); without that mark a fast depth reads as a standard one.
   assert.equal(quick, normal);
-  assert.ok(!stop.test(deep) && two.test(deep) && !sites.test(deep));
+  assert.ok(!stop.test(deep) && two.test(deep) && !one.test(deep));
   for (const prompt of [normal, deep]) assert.ok(/Every point needs at least one source you opened/.test(prompt));
 });
 
@@ -334,13 +335,164 @@ test('the writing call after a look-up carries the look-up\'s sentences in its r
   assert.equal(plain.result.sourceQuotes, undefined);
 });
 
-test('a second look: its own pace, also in deep; only facts of pages it opened count, and one that opened no page brings nothing', async () => {
-  const facts = [fact({ fact: 'Rent is 1,200.', quote: QUOTE }), fact({ fact: 'Claim', url: CLAIMED, opened: true, quote: 'A sentence from a page nobody opened.' })];
-  const looked = await lookUp([claudeOpen(OPENED)], reply({ facts, notFound: ['Fees are 30.'] }), { recheck: true, researchDepth: 'deep' });
-  assert.deepEqual(JSON.parse(JSON.stringify(looked.recheck)).facts.map(item => [item.url, item.fact, item.quote]), [[OPENED, 'Rent is 1,200.', QUOTE]]);
-  assert.deepEqual(JSON.parse(JSON.stringify(looked.recheck.notFound)), ['Fees are 30.']);
-  assert.match(looked.calls[0].prompt, /four pages at most in all/);
-  assert.match(looked.calls[0].prompt, /word for word into notFound/);
-  assert.equal((await lookUp([claudeSearch([OPENED])], reply({ facts }), { recheck: true })).recheck, undefined);
-  assert.equal((await lookUp([claudeOpen(OPENED)], reply({ facts }))).recheck, undefined, 'an ordinary look-up says nothing of it');
+const outlined = extra => reply({
+  question: 'How do I set the rent?',
+  outline: [{ section: 'Steps | #1', shows: 'What to do first', form: 'steps' }, { section: 'Price table', shows: 'Rents side by side', form: 'odd' }],
+  ...extra
+});
+
+test('outline: a quick look-up asked for one drafts the sections first, and its text opens with them', async () => {
+  const looked = await lookUp([claudeSearch([OPENED])], outlined(), { searchOnly: true, outline: true });
+  assert.ok(looked.calls[0].schema.required.includes('outline'));
+  assert.match(looked.calls[0].prompt, /Think before you search/);
+  assert.equal(looked.outlined, true);
+  assert.match(looked.text, /^The question of this card: How do I set the rent\?\nOutline[^\n]*\n- Steps {1,2}1 \| steps \| What to do first\n- Price table \| text \| Rents side by side\n\n/);
+});
+
+test('outline: a look-up not asked for one keeps its prompt and reply format', async () => {
+  const looked = await lookUp([claudeSearch([OPENED])], reply(), { searchOnly: true });
+  assert.ok(!looked.calls[0].schema.required.includes('outline'));
+  assert.doesNotMatch(looked.calls[0].prompt, /Think before you search/);
+  assert.equal(looked.outlined, undefined);
+});
+
+test('outline: the writer follows the drafted sections; without an outline it keeps the ready-made structures', async () => {
+  const extra = { aiSections: 'decide', researchDepth: 'fast' };
+  const lookup = { text: 'Outline', webEvents: [] };
+  const followed = await writing({ ...lookup, outlined: true }, 'Text', extra);
+  assert.match(followed.calls[0].prompt, /follow the outline at the top/);
+  assert.doesNotMatch(followed.calls[0].prompt, /Existing structures:/);
+  const own = await writing(lookup, 'Text', extra);
+  assert.match(own.calls[0].prompt, /Existing structures:/);
+});
+
+test('outline: a full look-up settles the sections first in a call without the web, then opens, checks and quotes pages for them', async () => {
+  for (const [contentLanguage, first, settled, old, quote] of [
+    ['en', /settle the sections of one note/, /sections of this note are settled[^\n]*\n[^\n]*How do I set the rent\?/, /prices, market rates, statistics, rules, industry practice/, /copied word for word/],
+    ['zh-TW', /替一篇筆記定段落/, /段落已經定好[^\n]*\n[^\n]*How do I set the rent\?/, /價格、行情、統計、規定、業界做法/, /逐字複製/]
+  ]) {
+    const rig = service({ handler: call => {
+      if (!call.controls.webSearch) return JSON.stringify({ question: 'How do I set the rent?', outline: [{ section: 'Steps', shows: 'What to do first', form: 'steps' }] });
+      for (const event of [claudeSearch([OPENED]), claudeOpen(OPENED)]) call.controls.onWebSearchEvent?.(event);
+      return reply({ facts: [fact({ quote: QUOTE })] });
+    } });
+    const looked = await rig.instance.lookUp(request({ outline: true, contentLanguage }), MODEL, 'low');
+    const [draft, find] = rig.calls;
+    assert.equal(rig.calls.length, 2);
+    assert.equal(draft.controls.webSearch, false);
+    assert.match(draft.prompt, first);
+    assert.deepEqual(Object.keys(draft.schema.properties), ['question', 'outline']);
+    assert.match(find.prompt, settled);
+    assert.doesNotMatch(find.prompt, old, 'it is asked for what answers the question, not for general figures');
+    assert.match(find.prompt, quote);
+    assert.ok(!('outline' in find.schema.properties), 'the look-up cannot rewrite the sections to fit what it found');
+    for (const { prompt } of rig.calls) assert.doesNotMatch(prompt, /\{\{/);
+    assert.equal(looked.outlined, true);
+    assert.match(looked.text, /- Steps \| steps \| What to do first/);
+    assert.ok(looked.quotes?.length, 'the page sentences still reach the proofread');
+  }
+});
+
+test('near cards: the onion example: the look-up and its section draft are told that the map already doubts chilling, a 淺研究 is not', () => {
+  const { buildCardTree } = load('experiences/visual-map/subtree-plan.ts');
+  const { lookupRequest } = load('experiences/visual-map/card-lookup.ts');
+  const { researchLookupStep, researchLookupDraftStep } = load('core/steps/research-lookup/step.ts');
+  const { cards } = require('../experiences/visual-map/onboarding-example.zh-TW.json');
+  const { near, text: mapTree } = buildCardTree(cards.map(card => ({ ...card, researched: true })), 'c7');
+  const context = { title: '怎麼切比較不會流淚', summary: '', rules: '', detail: '', task: 'x', ancestors: '', mode: 'task', researchMode: 'research', researchDepth: 'normal', mapTree, nearCards: near };
+  const ask = extra => lookupRequest({ ...context, ...extra }, { scope: '', known: '' }, 'zh-TW');
+  for (const step of [researchLookupStep, researchLookupDraftStep]) assert.match(step.render(ask()), /不能當來源.*冷藏降溫證據不一/s);
+  assert.match(researchLookupStep.render(ask()), /找支持和反對的網頁/);
+  assert.doesNotMatch(researchLookupStep.render(ask({ nearCards: undefined })), /旁邊幾張卡片/);
+  assert.doesNotMatch(researchLookupStep.render(ask({ researchDepth: 'fast' })), /冷藏降溫證據不一/);
+});
+
+test('outline: the writer of a full research with the map tree gets one outline, and leaves a missing figure to the picture search', async () => {
+  const extra = { aiSections: 'decide', mapTree: '- Topic', visualMode: 'on' };
+  const lookup = { text: 'Outline', webEvents: [] };
+  const followed = (await writing({ ...lookup, outlined: true }, 'Text', extra)).calls[0];
+  assert.ok(!('outline' in followed.schema.properties), 'no second outline beside the one it follows');
+  assert.match(followed.prompt, /list it in pictureSlots without saying/);
+  assert.ok('outline' in (await writing(lookup, 'Text', extra)).calls[0].schema.properties);
+});
+
+test('pace: a full research at the standard depth is told to open an address once and at most 15 pages, in both prompt languages', async () => {
+  for (const [contentLanguage, once, cap] of [['zh-TW', /同一個網址只打開一次/, /最多打開 15 頁/], ['en', /Open each address once/, /at most 15 pages/]]) {
+    const ask = async extra => (await lookUp([claudeOpen(OPENED)], reply(), { contentLanguage, ...extra })).calls[0].prompt;
+    const normal = await ask({ researchDepth: 'normal' });
+    assert.match(normal, once);
+    assert.match(normal, cap);
+    assert.doesNotMatch(await ask({ researchDepth: 'deep' }), cap, 'a deep research keeps its own pace');
+  }
+});
+
+const SECTIONS = ['Steps', 'Prices', 'Picture of a stall', 'Risks', 'Example'];
+const sectioned = (handler, sections = SECTIONS) => service({ handler: call => call.controls.webSearch
+  ? handler(call, sections.filter(name => call.prompt.includes(`- ${name} |`)))
+  : JSON.stringify({ question: 'How?', outline: sections.map(section => ({ section, shows: 'x', form: /Picture/.test(section) ? 'figure' : 'text' })) }) });
+const openFor = (call, names) => {
+  for (const name of names) call.controls.onWebSearchEvent?.(claudeOpen(`https://example.org/${encodeURIComponent(name)}`));
+  return reply({ facts: names.map(name => fact({ fact: `about ${name}`, url: `https://example.org/${encodeURIComponent(name)}` })), notFound: ['the same gap'] });
+};
+
+test('groups: five settled sections are looked up by three calls at the same time, each section by exactly one, and come back as one look-up', async () => {
+  let running = 0, most = 0;
+  const rig = sectioned(async (call, names) => { most = Math.max(most, ++running); await new Promise(r => setTimeout(r, 5)); running--; return openFor(call, names); });
+  const looked = await rig.instance.lookUp(request({ outline: true, pictures: true, videos: true }), MODEL, 'low');
+  const finds = rig.calls.slice(1).map(call => call.prompt);
+  assert.equal(finds.length, 3);
+  assert.equal(most, 3, 'at the same time');
+  for (const name of SECTIONS) assert.equal(finds.filter(prompt => prompt.includes(`- ${name} |`)).length, 1, `${name}: one owner`);
+  for (const prompt of finds) {
+    const named = SECTIONS.filter(name => prompt.includes(`- ${name} |`));
+    const others = /do not list them in notFound: (.*)/.exec(prompt)[1].split('; ');
+    assert.deepEqual([...named, ...others].sort(), [...SECTIONS].sort(), 'told which ones the others take');
+    assert.match(prompt, /at most 5 pages/);
+  }
+  const pictured = finds.filter(prompt => /YouTube/.test(prompt));
+  assert.equal(pictured.length, 1, 'pictures and videos are looked for once');
+  assert.ok(pictured[0].includes('- Picture of a stall |'));
+  const at = SECTIONS.map(name => looked.text.indexOf(`about ${name}`));
+  assert.ok(at.every((place, i) => place > 0 && (!i || at[i - 1] < place)), 'every fact, in the order of the sections');
+  assert.equal(looked.text.split('the same gap').length, 2, 'a gap two of them name is listed once');
+  assert.equal(looked.webEvents.length, 5, 'the pages of all of them are known as opened');
+  assert.match(looked.text, /- Steps \| text[\s\S]*- Example \| text/, 'the writer still gets the whole outline');
+});
+
+test('groups: one that fails ends the others and the look-up; Stop ends all of them; a deep research stays one look-up', async () => {
+  let stopped = 0;
+  const hang = call => new Promise((_, reject) => call.controls.signal.addEventListener('abort', () => { stopped++; reject(new DOMException('Aborted', 'AbortError')); }));
+  const failing = sectioned((call, names) => names.includes('Steps') ? Promise.reject(new Error('synthetic failure')) : hang(call));
+  await assert.rejects(failing.instance.lookUp(request({ outline: true }), MODEL, 'low'), /synthetic failure/);
+  assert.equal(stopped, 2, 'the other two were stopped');
+  stopped = 0;
+  const stop = new AbortController(), stopping = sectioned(hang);
+  const looking = stopping.instance.lookUp(request({ outline: true }), MODEL, 'low', stop.signal);
+  while (stopping.calls.length < 4) await new Promise(r => setTimeout(r, 1));
+  stop.abort();
+  await assert.rejects(looking);
+  assert.equal(stopped, 3);
+  const deep = sectioned(openFor);
+  await deep.instance.lookUp(request({ outline: true, researchDepth: 'deep' }), MODEL, 'low');
+  assert.equal(deep.calls.length, 2);
+});
+
+test('groups: the card sees one attempt; it writes once all write, and "slow" lasts until none is waiting', () => {
+  const { shareObserver, lookupGroups } = load('core/steps/research-lookup/groups.ts');
+  const seen = [], resent = [];
+  const share = shareObserver({
+    onAttempt: (id, n) => seen.push(['attempt', id, n]), onStage: (id, stage) => seen.push(['stage', id, stage]),
+    onSlow: (id, slow, resend) => { seen.push(['slow', id, slow]); share.resend = resend; }
+  }, 2);
+  const [a, b] = [share(0), share(1)];
+  a.onAttempt('a1', 1); b.onAttempt('b1', 1);
+  a.onStage('a1', 'searching'); a.onStage('a1', 'writing'); b.onStage('b1', 'reading'); b.onStage('b1', 'writing');
+  a.onSlow('a1', true, () => resent.push('a')); b.onSlow('b1', true, () => resent.push('b')); a.onSlow('a1', false);
+  share.resend();
+  b.onAttempt('b2', 2);
+  assert.deepEqual(resent, ['b'], 'only the one still waiting is sent again');
+  assert.deepEqual(seen, [['attempt', 'a1', 1], ['stage', 'a1', 'searching'], ['stage', 'a1', 'reading'], ['stage', 'a1', 'writing'],
+    ['slow', 'a1', true], ['slow', 'a1', true], ['slow', 'a1', true], ['slow', 'a1', false]]);
+  assert.ok(!('onSteer' in a) && !('onStreamMode' in a), 'no hook the card did not give');
+  assert.equal(lookupGroups('Q: x\nOutline:\n- One | text | y').length, 1);
 });

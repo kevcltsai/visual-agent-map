@@ -1,7 +1,14 @@
 import { setIcon } from "obsidian";
 import { t } from "../../i18n";
-import { summarizeBasis, type BasisSummaryEntry, type ReplyBasis } from "../../core/map-chat-basis";
-import { type MapChatSteer, type MapChatMessage, type MapChatReplyUndoState, clip } from "./map-chat-types";
+import { summarizeBasis, type BasisSummaryEntry } from "../../core/map-chat-basis";
+import { standingLines } from "./chat-undone";
+import {
+  type FoundCards,
+  type MapChatSteer,
+  type MapChatMessage,
+  type MapChatReplyUndoState,
+  clip
+} from "./map-chat-types";
 
 /** What the parts of a reply need from the panel. */
 export interface ChatReplyBasisHost {
@@ -11,25 +18,82 @@ export interface ChatReplyBasisHost {
   refreshReplyUndo(): void;
 }
 
+/** The step each 「復原」 takes back. */
+const UNDO_TOKENS = new WeakMap<Element, object>();
+
 /** The small parts of a reply: what it was built from, its follow-ups, its undo, and the controls that are no longer valid. */
 export class ChatReplyBasis {
   constructor(private readonly host: ChatReplyBasisHost) {}
 
   /**
    * The line under an answer: the notes and research the program gave the round to read, then "inference" (what the answer adds
-   * beyond them, or all of it when nothing was read). The model's own claims of reading are never shown here.
+   * beyond them, or all of it when nothing was read). The model's own claims of reading are never shown here. Cards of other maps
+   * VAM found for the turn are a tag that unfolds their list.
    */
-  buildReplyBasis(row: HTMLElement, basis: ReplyBasis): void {
+  buildReplyBasis(row: HTMLElement, message: MapChatMessage): void {
+    const found = message.foundCards;
+    // A research batch says itself what it was built from.
+    const basis = message.batch ? undefined : message.replyBasis;
+    if (!basis && !found) return;
     const line = row.createDiv({ cls: "vam-map-chat-reply-basis" });
     const tag = (cls: string, text: string): void =>
       void line.createSpan({ cls: `vam-map-chat-reply-basis-tag ${cls}`, text });
-    if (basis.notes)
+    if (basis?.notes)
       tag(
         "is-read",
         basis.notes === 1 ? t("ui.map_chat_reply_basis_note_one") : t("ui.map_chat_reply_basis_notes_0", basis.notes)
       );
-    if (basis.research) tag("is-read", t("ui.map_chat_reply_basis_research"));
-    tag("is-inference", t("ui.map_chat_reply_basis_inference"));
+    if (basis?.research) tag("is-read", t("ui.map_chat_reply_basis_research"));
+    const toggle = found
+      ? line.createEl("button", {
+          cls: "vam-map-chat-reply-basis-tag is-read is-found",
+          attr: { type: "button" }
+        })
+      : null;
+    if (basis) tag("is-inference", t("ui.map_chat_reply_basis_inference"));
+    if (toggle && found) this.buildFound(row, toggle, found);
+  }
+
+  /** What {@link buildReplyBasis} shows, for the row's key. */
+  replyBasisKey({ replyBasis, foundCards }: MapChatMessage): string {
+    return [
+      replyBasis ? `rb:${replyBasis.notes}:${replyBasis.research ? 1 : 0}` : "",
+      foundCards ? `found:${foundCards.cards.length}:${t("ui.map_chat_found_0", "")}` : "",
+      t("ui.map_chat_reply_basis_inference")
+    ].join("\u0001");
+  }
+
+  /** The list behind the tag: each map once, its cards below it, one per line; a press opens the card on its map. */
+  private buildFound(row: HTMLElement, toggle: HTMLButtonElement, found: FoundCards): void {
+    toggle.createSpan({ text: t("ui.map_chat_found_0", found.cards.length) });
+    const arrow = toggle.createSpan({ cls: "vam-map-chat-found-arrow", attr: { "aria-hidden": "true" } });
+    const list = row.createDiv({ cls: "vam-map-chat-found" });
+    const maps = new Map<string, FoundCards["cards"]>();
+    for (const card of found.cards) maps.set(card.mapId, [...(maps.get(card.mapId) ?? []), card]);
+    for (const cards of maps.values()) {
+      const group = list.createDiv({ cls: "vam-map-chat-found-map" });
+      group.createDiv({
+        cls: "vam-map-chat-found-title",
+        text: cards[0].mapTitle,
+        attr: { title: cards[0].mapTitle }
+      });
+      for (const card of cards)
+        group
+          .createEl("button", { cls: "vam-map-chat-found-card", text: card.title, attr: { type: "button" } })
+          .addEventListener("click", () => card.open());
+    }
+    if (found.cut) list.createDiv({ cls: "vam-map-chat-found-cut", text: t("ui.map_chat_found_cut") });
+    const show = (): void => {
+      list.hidden = !found.shown;
+      toggle.setAttr("aria-expanded", String(!!found.shown));
+      setIcon(arrow, found.shown ? "chevron-up" : "chevron-down");
+    };
+    show();
+    toggle.addEventListener("click", () => {
+      found.shown = !found.shown;
+      show();
+      if (found.shown) list.scrollIntoView?.({ block: "nearest" });
+    });
   }
 
   /**
@@ -37,8 +101,7 @@ export class ChatReplyBasis {
    * The notes it did read are not listed. Plain text only (titles are untrusted). The program decides it, not the model.
    */
   buildBasis(row: HTMLElement, message: MapChatMessage): void {
-    const lines = message.written?.gone ? [] : message.lines;
-    const all = summarizeBasis(lines.flatMap(line => (line.basis ? [line.basis] : [])));
+    const all = summarizeBasis(standingLines(message).flatMap(line => (line.basis ? [line.basis] : [])));
     const entries = all.filter(entry => entry.kind === "outline_only");
     const unread = message.unread ?? [];
     if (!entries.length && !unread.length) return;
@@ -65,12 +128,13 @@ export class ChatReplyBasis {
       line.createSpan({ text: t("ui.map_chat_basis_children_0", entry.existingChildren) });
   }
 
-  /** "Undo this reply" under an "apply directly" reply. Nothing of it is saved with the conversation. */
+  /** 「復原」 beside a reply that changed the map. Nothing of it is saved with the conversation. */
   buildReplyUndo(parent: HTMLElement, token: object): void {
     const button = parent.createEl("button", {
       cls: "vam-map-chat-undo-reply",
-      attr: { type: "button" }
+      attr: { type: "button", title: t("ui.map_chat_undo_reply"), "aria-label": t("ui.map_chat_undo_reply") }
     });
+    UNDO_TOKENS.set(button, token);
     this.showUndoState(button, token);
     button.addEventListener("click", () => {
       if (button.disabled) return;
@@ -78,17 +142,32 @@ export class ChatReplyBasis {
     });
   }
 
-  /** An undone reply says so where its button was: its text still tells what it had written. */
+  /**
+   * An undone reply says so where its button was: its text still tells what it had written. Once something else was changed after
+   * it, the button goes: it would have to take that back too.
+   */
   private showUndoState(button: HTMLButtonElement, token: object): void {
-    const undone = this.host.replyUndoState(token) === "undone";
+    const state = this.host.replyUndoState(token);
+    const undone = state === "undone";
     button.disabled = undone;
-    button.setText(t(undone ? "ui.map_chat_reply_undone" : "ui.map_chat_undo_reply"));
+    button.hidden = state === "other";
+    button.setText(t(undone ? "ui.map_chat_reply_undone" : "ui.undo"));
   }
 
   /** The undo step of a reply moved: its button follows. */
-  refreshUndoButton(row: HTMLElement | undefined, token: object): void {
+  refreshUndoButton(row: HTMLElement | undefined): void {
     const button = row?.querySelector<HTMLButtonElement>(".vam-map-chat-undo-reply");
-    if (button) this.showUndoState(button, token);
+    const token = button && UNDO_TOKENS.get(button);
+    if (token) this.showUndoState(button, token);
+  }
+
+  private lastUndo: object | undefined;
+  /** The conversation was drawn: `moved` is told when the last 「復原」 in it is another one, or gone. */
+  followUndo(messages: readonly MapChatMessage[], moved: () => void): void {
+    const undo = messages.filter(message => message.replyUndo).at(-1)?.replyUndo?.token;
+    if (undo === this.lastUndo) return;
+    this.lastUndo = undo;
+    moved();
   }
 
   /**

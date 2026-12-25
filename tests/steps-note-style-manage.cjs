@@ -176,7 +176,7 @@ test('listRecipes: nine built-ins (the AIM report is aimOnly and the only one; t
   assert.equal(items.filter(item => item.kind === 'builtin').length, 9);
   assert.deepEqual(plain(items.filter(item => item.aimOnly).map(item => item.ref)), ['builtin:aim']);
   assert.deepEqual(plain(items.filter(item => item.topicOnly).map(item => item.ref)), ['builtin:ai-suggested']);
-  assert.deepEqual(plain(items.filter(item => item.noCopy).map(item => item.ref)), ['builtin:aim', 'builtin:ai-suggested']);
+  assert.deepEqual(plain(items.filter(item => item.noCopy).map(item => item.ref)), ['builtin:ai-suggested', 'builtin:aim']);
   const byRef = Object.fromEntries(items.map(item => [item.ref, item]));
   assert.deepEqual(plain(byRef['builtin:hypothesis'].usedByKinds), []);
   assert.deepEqual(plain(byRef['builtin:general'].usedByKinds), ['hypothesis'], 'a plain topic now starts from AI suggested, so general research is used only where it is saved');
@@ -1264,7 +1264,9 @@ test('Esc reaches the window through its onEscapeKey (what Obsidian binds): with
   assert.equal(more.focused, true);
   assert.equal(modal.closeCount, 0, 'the window stays');
   more.click();
-  modal.onEscapeKey();
+  const event = dom.keyEvent('Escape');
+  modal.onEscapeKey(event);
+  assert.equal(event.defaultPrevented, true, 'claimed: Obsidian does not also go to the note in the sidebar');
   assert.equal(menuOf(row), undefined);
   assert.equal(modal.closeCount, 0);
   modal.scope.press('Escape');

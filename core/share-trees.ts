@@ -103,7 +103,10 @@ export interface TreeSource<M, N> {
   notes: ReadonlyMap<string, N>;
   covers?: ReadonlyMap<string, string>;
   coverLooks?: ReadonlyMap<string, unknown>;
+  previewCovers?: ReadonlyMap<string, unknown>;
   ringHeights?: ReadonlyMap<string, number>;
+  /** What the tone tabs hold; what belongs to no card of the file is not read from it (share-tones.ts). */
+  tones?: unknown;
   /** The whole map and notes a restricted source was cut from (see restrictSourceToTree). */
   whole?: { map: unknown; notes: ReadonlyMap<string, unknown> };
 }
@@ -143,7 +146,7 @@ export function restrictSourceToTree<S extends TreeSource<object, unknown>>(sour
     notes: onlyIds(source.notes, ids) ?? new Map(),
     whole: source.whole ?? { map: source.map, notes: source.notes }
   } as unknown as Record<string, unknown>;
-  for (const key of ["covers", "coverLooks", "ringHeights"] as const) {
+  for (const key of ["covers", "coverLooks", "previewCovers", "ringHeights"] as const) {
     const kept = onlyIds(source[key], ids);
     if (kept?.size) out[key] = kept;
     else delete out[key];

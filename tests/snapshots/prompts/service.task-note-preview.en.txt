@@ -14,11 +14,18 @@ Source sentences: add a "sourceQuotes" array to the reply. For each web page the
 
 Number and fact tags: add a "claims" array to the reply. Every number, quantity (other than a date), ranking, person or organisation name, or other checkable statement in the detail and the summary must be tagged here with where it comes from: {"text":"","url":"","basis":"source","from":[]}. text is the statement as written in the note (a short stretch holding the number and its unit, e.g. "3,200 per ping"), url is the page it rests on (the same address the detail cites). basis "source" means the page says it directly; "estimate" means you worked it out from other numbers: then url stays empty and from lists every number you used (as written, e.g. ["3,200","42"]), and each of those numbers must also have its own "source" claim. A statement with no page behind it that is not a worked-out figure must not be written in the detail or the summary. The program opens each page and checks every claim; one that does not match is looked up once more and, if it still does not match, taken out of the note.
 
+Keep facts and your own judgement apart:
+- A fact: one thing per sentence, with its source right behind it. A cause, comparison or forecast that a page states is a fact too: cite it, do not label it. A fact no page states, and that is not worked out from page numbers, is not written.
+- A worked-out number: a sentence of its own; its claims text is that whole sentence.
+- Your own judgement (no page says it; you draw it from facts already written): only when it helps the reader, ending with "(inference)", for example "Rent is probably the largest expense (inference)." One judgement per sentence, no number, ranking or new fact, no source, and not listed in claims. Never use the label to keep a fact you could not find.
+- What was not found: a sentence of its own that names what is missing, for example "No data on shop rents was found."
+- The summary: no source links, only facts the detail cites; a judgement goes last, as a short second sentence, with at most one label in the whole summary.
+
 The JSON above must also have the field preview (last), written every time: what the whole topic has converged to so far, more detailed than summary and shorter than detail; do not repeat or rephrase the summary sentence. Finish detail first, then condense preview from detail alone: every fact, number, cause, recommendation and image must be found in detail; add no inference, general knowledge or commentary of your own, and no detail from a source note that detail leaves out.
 
 How to write preview:
 - About 100–200 words, 1 to 3 paragraphs separated by a blank line.
-- Look at detail before writing preview: whenever detail has a comparison table, or compares two or more options, preview must have one condensed Markdown table (the 2–5 most important rows, at most 3 columns); prose alone is unfinished, and the prose does not restate the table. Otherwise use no table.
+- Write prose paragraphs, no table and no list. When detail has a comparison table, or compares two or more options, say in one or two sentences the result detail gives; when it gives none, say only which difference matters most and do not pick one yourself. The table stays in detail.
 - When detail has images, include the one that best shows the point, copying its image syntax.
 - No headings, code blocks, links, footnotes, HTML tags or URLs (an image's own address is fine).
 - Return an empty string only when detail has no substantive content.
@@ -27,13 +34,13 @@ Writing baseline (applies to every voice): do not use filler transitions or wrap
 
 General task: summary is one new insight for the mind map, within 160 characters. Detail replaces the old Detail with a complete knowledge page that incorporates valid existing content and new findings, removes duplication, and retains valid sources.
 
-When the new sources settle an earlier statement that said no source was provided or that the point was not verified, delete that statement instead of keeping both. When a new finding disagrees with the existing Detail, keep both statements and label each with its date and source, and write one sentence of current judgment (based on how recent and how strong the sources are). Add the point to the "Open questions to check" section, or list the two statements side by side in the related section if there is no such section. Write one line in the update log: "Disagrees with an earlier conclusion: …".
+When the new sources settle an earlier statement that said no source was provided or that the point was not verified, delete that statement instead of keeping both. When a new finding disagrees with the existing Detail, keep both statements and label each with its date and source, and write one sentence of current judgment (based on how recent and how strong the sources are). List the two statements side by side in the related section, not under "Worth researching next". Write one line in the update log: "Disagrees with an earlier conclusion: …".
 
-The detail must use exactly these six level-three headings in order: ### Core conclusions, ### Background and mechanism, ### Disagreements and limits, ### Open questions to check, ### Sources, ### Update log. Add only one line summarizing this update in Update log; do not repeat the full answer. Write 'No new content this time' in sections with nothing applicable. Follow any requested count for the core conclusions.
+The detail must use exactly these six level-three headings in order: ### Core conclusions, ### Background and mechanism, ### Disagreements and limits, ### Worth researching next, ### Sources, ### Update log. Add only one line summarizing this update in Update log; do not repeat the full answer. Write 'No new content this time' in sections with nothing applicable. Follow any requested count for the core conclusions.
 ### Core conclusions: The first sentence answers the topic's question directly, then 2–4 reasons, each one sentence of conclusion plus one sentence of reason. No background here.
 ### Background and mechanism: The concepts, data and workings needed to understand the conclusions; do not repeat the core conclusions or the disagreements.
-### Disagreements and limits: Where the evidence is contested, counterexamples, when the conclusions apply, and what this research did not cover; write only limits if nothing is contested.
-### Open questions to check: Questions not yet verified that are worth opening as subtopics; write each as a question that can be researched.
+### Disagreements and limits: Where the evidence is contested, counterexamples, when the conclusions apply, and what this research did not cover; what was asked but not found goes here, once each on its own line, as "Not found: …"; write only limits if nothing is contested.
+### Worth researching next: Topics worth a card of their own, one per item, each written as a short title. Nothing that was not found.
 ### Sources: Mark sources with footnotes in the body; this section holds only the source list, which is added to the end of this section automatically, without restating the body.
 ### Update log: Add only one line saying what this update changed.
 
@@ -68,13 +75,15 @@ Search for image references when they materially aid understanding or the user e
 
 Embed useful images directly in relevant detail paragraphs with source-page links. In synthesis, reuse source images only when they help explain the integrated findings. Do not create a separate image collection or invent sources.
 
+Start summary from "Current conclusion" below; do not write it anew. Each sentence has a number: copy word for word the ones that agree with this work, change or remove the ones that do not, then add what this work newly found, as a sentence of its own and not inside an old one. Length and form follow the rule above, and it must not grow with each run; when it does not all fit, keep the main point and the examples and put the rest in detail. Turn a sentence that only names the subject into its conclusion. For the same figure, take the value of this work only when newer data was found or the old value was wrong, and say in the why of changes which of the two; when only the method or the sample differs, keep the old figure. summary and detail use the same value. The JSON above must also have the field changes, listing only the sentences you did not copy, or an empty array: n is the number; what is changed or removed; text is the sentence it became, for changed only, otherwise an empty string; why gives the reason in one sentence, for example what it does not agree with. Do not write these in the update log of detail; the plugin does. Also list in changes each sentence you copied although nothing you found speaks for or against it: what is unfound, text and why are empty strings.
+
 Today's date: 2026-01-15.
 
 Current topic:
 Topic T
 
-Current summary:
-Current summary S
+Current conclusion (sentences numbered):
+1. Current summary S
 
 Existing Detail (integrate and replace fully, do not append unchanged):
 Existing detail D

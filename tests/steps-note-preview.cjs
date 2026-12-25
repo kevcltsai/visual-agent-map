@@ -17,9 +17,11 @@ test('preview: the schema requires a preview, last, only when the request opts i
   for (const mode of ['task', 'synthesize', 'merge']) {
     const [flagged] = await promptsFor({ ...base, mode, outputLanguage: 'en', notePreview: true }, { language: 'en' });
     const [plain] = await promptsFor({ ...base, mode, outputLanguage: 'en' }, { language: 'en' });
-    assert.deepEqual([...Object.keys(flagged.schema.properties)], [...Object.keys(plain.schema.properties), 'preview'], mode);
+    // A card's own research and integration also say what became of the old conclusion (steps-keep-examples.cjs); a merge has none.
+    const changes = mode === 'merge' ? [] : ['changes'], others = keys => [...keys].filter(key => key !== 'changes');
+    assert.deepEqual(others(Object.keys(flagged.schema.properties)), [...Object.keys(plain.schema.properties), 'preview'], mode);
     assert.equal(flagged.schema.properties.preview.type, 'string');
-    assert.deepEqual([...flagged.schema.required], [...plain.schema.required, 'preview'], 'a model skips an optional field, so it is required');
+    assert.deepEqual([...flagged.schema.required], [...plain.schema.required, ...changes, 'preview'], 'a model skips an optional field, so it is required');
     assert.equal(plain.schema.properties.preview, undefined);
     assert.match(flagged.prompt, /preview/);
     assert.doesNotMatch(plain.prompt, /\bpreview\b/i, 'an unflagged prompt is unchanged');

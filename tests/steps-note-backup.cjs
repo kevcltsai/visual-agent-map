@@ -31,3 +31,17 @@ test('backupNoteFile: a failing vault answers { ok: false } and never throws', a
   const { vault } = fakeVault(true);
   assert.deepEqual(JSON.parse(JSON.stringify(await backupNoteFile(vault, { styleFolder: 'Styles', language: 'en', path: 'Cards/Ch1.md', content: 'x' }))), { ok: false });
 });
+
+test('backupNoteFile: cards backed up at the same moment, before the folder is there, are all saved', async () => {
+  const { vault, files, folders } = fakeVault();
+  // As Obsidian does: making a folder takes a moment, and a second one with the same name is refused.
+  const asked = new Set();
+  vault.createFolder = async path => {
+    if (asked.has(path)) throw new Error('Folder already exists.');
+    asked.add(path);
+    await new Promise(resolve => setTimeout(resolve, 2));
+    folders.set(path, new TFolder(path));
+  };
+  const saved = await Promise.all([1, 2, 3, 4].map(n => backupNoteFile(vault, { styleFolder: 'Styles', language: 'en', path: `Cards/Ch${n}.md`, content: `body ${n}` })));
+  assert.deepEqual(saved.map(item => item.ok && files.get(item.path).text), ['body 1', 'body 2', 'body 3', 'body 4']);
+});

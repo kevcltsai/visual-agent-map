@@ -96,6 +96,11 @@ test('card label: a card with a seam shows the "seam to check" label with its re
   const seam = one(header, 'is-seam');
   assert.equal(seam.text, '接縫需看');
   assert.ok(seam.attrs.title);
+  assert.equal(seam.tag, 'span', 'nothing to press where the card has no menu for it');
+  const pressed = [], card = dom.element('div');
+  bundle.renderBookCardLabels(card, bundle.bookCardView({ pipelineStage: 'checked', pipelineSeam: 'x' }), undefined, undefined, el => pressed.push(el));
+  assert.equal(one(card, 'is-seam').tag, 'button');
+  assert.deepEqual(pressed, [one(card, 'is-seam')], 'the map gives it its menu');
   const plain = dom.element('div');
   bundle.renderBookCardLabels(plain, bundle.bookCardView({ pipelineStage: 'checked' }));
   assert.equal(all(plain, 'is-seam').length, 0);
@@ -330,16 +335,16 @@ test('right-click: the rerun item and its disabled sub line show at gate 2 and d
   assert.deepEqual(why({ busyCards: [node.id] }), { disabled: true, line: '這一張正在重跑' });
   assert.deepEqual(why({ rerun: { nodeId: node.id, startedAt: 1 } }), { disabled: true, line: '這一張正在重跑' });
   assert.deepEqual(why({ rerun: { nodeId: 'other', startedAt: 1 } }), { disabled: true, line: '另一張正在重跑' });
-  h.view.chatChainRunner = { current: {} };
+  h.view.chatTurns.chain = { current: {} };
   assert.deepEqual(why({}), { disabled: true, line: '對話進行中，等它結束後再重跑' });
-  h.view.chatChainRunner = null;
+  h.view.chatTurns.chain = { current: null };
   h.progress(h.prog('writing'));
   assert.equal(h.menu(node).some(i => i.title === '重寫這一篇'), false, 'not while planning or writing');
   h.progress(h.prog('gate2'));
   let reread = 0;
   h.view.bookBar.rereadBookCard = async () => { reread++; };
   h.menu(node).find(i => i.title === '重寫這一篇').click();
-  await settle();
+  for (let i = 0; i < 50 && !reread; i++) await settle();
   assert.deepEqual(h.calls, [['rerun', MAP, node.id]]);
   assert.equal(reread, 1);
 });
@@ -405,10 +410,11 @@ const roleMenu = (h, node, mode = 'sub') => {
     const at = m.items.findIndex(i => i.title === '章節角色');
     return { items: m.items, at, choices: m.items.slice(at + 1, at + 6) };
   }
-  // The role item lives in the "Picture book" submenu, with its own submenu of choices.
-  const book = m.items.find(i => i.title === '圖文書');
+  // Under 更多, the role item lives in the "Picture book" submenu, with its own submenu of choices.
+  const more = m.items.find(i => i.title === '更多')?.sub?.items ?? [];
+  const book = more.find(i => i.title === '圖文書');
   const role = book?.sub?.items.find(i => i.title === '章節角色');
-  return { items: m.items, at: role ? m.items.indexOf(book) : -1, choices: role?.sub?.items ?? [] };
+  return { items: more, at: role ? more.indexOf(book) : -1, choices: role?.sub?.items ?? [] };
 };
 const noteOf = (h, node) => h.view.plugin.repo.readNote(node.path);
 
@@ -579,6 +585,7 @@ test('P8c bar: a finished book shows the chapters, what the AI fixed and the ope
   const clean = dom.element('div');
   bundle.renderBookBar(clean, bundle.bookBarState(aiData({ phase: 'done' }), undefined, () => undefined), { stop() {}, resume() {}, addBudget() {}, confirmGate1() {}, openIssues() {} });
   assert.equal(one(clean, 'vam-book-done-counts').text, '4 章・AI 修了 0 處・仍有問題 0 項');
+  assert.equal(one(clean, 'vam-book-open-issues'), undefined, 'and no button to a page with nothing on it');
 });
 
 test('severity: the done line counts only must-fix items; advisory-only reads "N 章完成・分享前可看 M 項提示", links to 看提示 and offers no 再修一輪', () => {
@@ -614,6 +621,27 @@ test('severity: the done line counts only must-fix items; advisory-only reads "N
   assert.equal(over.ai.open, 0); assert.equal(over.ai.advisory, 1);
 });
 
+test('the count of hints: × closes it; closed, the book does not claim to have no problems (a skipped one is among the hints) and 看提示 stays', () => {
+  setUiLanguage('zh-TW');
+  const data = aiData({ phase: 'done', aiProof: { a: slot({ done: true, open: [{ id: '1', quote: 'q', problem: 'p', reason: 'still_present', skipped: true }, { id: '2', quote: 'q', problem: 'p', reason: 'citation' }] }) } });
+  const state = bundle.bookBarState(data, undefined, () => 'checked');
+  assert.equal(state.ai.advisory, 2);
+  let closed = 0;
+  const draw = hints => {
+    const bar = dom.element('div');
+    bundle.renderBookBar(bar, state, { stop() {}, resume() {}, addBudget() {}, confirmGate1() {}, openIssues() {}, hints });
+    return bar;
+  };
+  const shown = draw({ closed: false, close: () => closed++ });
+  assert.equal(one(shown, 'vam-book-done-counts').text, '4 章完成・分享前可看 2 項提示');
+  one(shown, 'vam-book-hints-close').click();
+  assert.equal(closed, 1);
+  const away = draw({ closed: true, close() {} });
+  assert.equal(one(away, 'vam-book-done-counts').text, '4 章');
+  assert.equal(dom.findAll(away, i => i.cls?.includes('vam-book-hints-close')).length, 0);
+  assert.equal(one(away, 'vam-book-open-issues').text, '看提示');
+});
+
 test('T4 done bar: 讀這本書 (mod-cta) and 分享 show only in the done state; read opens the root, share calls the callback; three languages', () => {
   const draw = (data, actions) => {
     const bar = dom.element('div');
@@ -622,16 +650,16 @@ test('T4 done bar: 讀這本書 (mod-cta) and 分享 show only in the done state
   };
   const calls = [];
   setUiLanguage('zh-TW');
-  const zh = draw(aiData({ phase: 'done' }), { openRoot: () => calls.push('read'), share: () => calls.push('share') });
+  const zh = draw(aiData({ phase: 'done' }), { read: () => calls.push('read'), share: () => calls.push('share') });
   assert.equal(one(zh, 'vam-book-read').text, '讀這本書');
   assert.ok(one(zh, 'vam-book-read').cls.includes('mod-cta'));
   assert.equal(one(zh, 'vam-book-share').text, '分享');
   assert.ok(!one(zh, 'vam-book-share').cls.includes('mod-cta'));
   one(zh, 'vam-book-read').click(); one(zh, 'vam-book-share').click();
   assert.deepEqual(calls, ['read', 'share']);
-  for (const lang of ['en', 'zh-CN']) { setUiLanguage(lang); const b = draw(aiData({ phase: 'done' }), { openRoot() {}, share() {} }); assert.ok(one(b, 'vam-book-read').text && !/^ui\./.test(one(b, 'vam-book-read').text)); assert.ok(one(b, 'vam-book-share').text && !/^ui\./.test(one(b, 'vam-book-share').text)); }
+  for (const lang of ['en', 'zh-CN']) { setUiLanguage(lang); const b = draw(aiData({ phase: 'done' }), { read() {}, share() {} }); assert.ok(one(b, 'vam-book-read').text && !/^ui\./.test(one(b, 'vam-book-read').text)); assert.ok(one(b, 'vam-book-share').text && !/^ui\./.test(one(b, 'vam-book-share').text)); }
   setUiLanguage('zh-TW');
-  for (const phase of ['writing', 'gate2']) assert.equal(all(draw(aiData({ phase }), { openRoot() {}, share() {} }), 'vam-book-read').length, 0, phase);
+  for (const phase of ['writing', 'gate2']) assert.equal(all(draw(aiData({ phase }), { read() {}, share() {} }), 'vam-book-read').length, 0, phase);
   assert.equal(all(draw(aiData({ phase: 'done' }), {}), 'vam-book-read').length, 0, 'no callback, no button');
 });
 
@@ -1346,4 +1374,23 @@ test('fix again: one stop button while a round retries a chapter (Sophia trial 2
   assert.deepEqual(stops, ['stop']);
   // A single-card rerun on a finished book (no round) keeps its own stop.
   assert.equal(all(draw(aiData({ phase: 'done' }), { ...round, again: undefined }), 'vam-book-stop').length, 1);
+});
+
+test('the one stop says what the book is about, read from the plan in the root\'s note file (it stands outside the card\'s text), and paints again once', async () => {
+  const file = new S.obsidian.TFile('Notes/Book.md');
+  let raw = '## 詳細內容\n\n<!-- visual-agent-map:detail:start -->\n\n<!-- visual-agent-map:detail:end -->\n\n> [!vam-book]- 全書企劃\n> ### 全書主線\n> 錢一直是大家的默契。後面還有。\n>\n> ### 編輯決定\n';
+  let painted = 0;
+  const app = { vault: { getAbstractFileByPath: path => (path === file.path ? file : null), cachedRead: async () => raw } };
+  const bar = new bundle.BookBar({ app: () => app, closed: () => false, render: () => { painted++; }, canvas: () => ({}), contentEl: () => ({}) });
+  assert.equal(bar.threadOf(file.path), undefined);
+  await settle();
+  assert.equal(painted, 1);
+  assert.equal(bar.threadOf(file.path), '錢一直是大家的默契。後面還有。');
+  await settle();
+  assert.equal(painted, 1, 'the same text paints nothing');
+  raw = raw.replace('默契', '約定');
+  bar.threadOf(file.path);
+  await settle();
+  assert.equal(bar.threadOf(file.path), '錢一直是大家的約定。後面還有。');
+  assert.equal(bar.threadOf('Notes/Other.md'), undefined, 'never the thread of another book');
 });

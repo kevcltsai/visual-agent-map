@@ -210,7 +210,7 @@ test('menu (D-2026-12-02): no local/web choice: one start entry, or only stop wh
   assert.equal('researchAllHasSources' in M, false); assert.equal(M.researchAllMenu.length, 1, 'the menu no longer depends on map sources');
 });
 
-test('wiring: the toolbar button follows Export (owner 2026-12-03), a narrow header lists it in ⋯, ⋯ no longer has it, and startMultiResearch takes explicit ids last', () => {
+test('wiring: the toolbar button follows Export (owner 2026-12-03), a narrow header lists it in ⋯, and ⋯ no longer has it', () => {
   const view = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
   assert.match(fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/header-bar.ts'), 'utf8'), /addClass\("vam-header-wide"\);\s*this\.researchBar\.renderResearchAllButton\(headerActions\);/);
   const bar = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/research-bar.ts'), 'utf8');
@@ -221,7 +221,6 @@ test('wiring: the toolbar button follows Export (owner 2026-12-03), a narrow hea
   assert.match(narrow, /researchAllMenu\(/, 'a narrow header lists the choices in ⋯');
   const actions = view.slice(view.indexOf('private openMapActions('), view.indexOf('private mapFileHost(')) + fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/map-actions-menu.ts'), 'utf8');
   assert.ok(actions.length > 0 && !actions.includes('researchAllMenu('), '⋯ itself no longer has it');
-  assert.match(fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/multi-research.ts'), 'utf8'), /onTopic\?: \(topic: ChatWorkTopic\) => void,\s*\/\*\*[^]*?explicitIds\?: readonly string\[\]/);
   assert.match(view, /bookPipelineRuns\?\.stop\(this\.path\);\s*\/\/[^\n]*\n\s*this\.researchAll\.stopResearchAll\(\);/, 'switching maps stops it');
   assert.match(view, /async onClose\(\)[^]*?this\.presentationSession\.exitPresentation\(false\);\s*this\.researchAll\.stopResearchAll\(\);/, 'closing the view stops it');
 });
@@ -248,7 +247,7 @@ test('every unresearched leaf locked or busy: the batch is not started, they are
   assert.deepEqual(plain(result), { done: 2, skipped: 4 + 3, failed: 0, stopped: false, notStarted: false });
 });
 
-test('stop: kills the leaf batch under its own research-all key, never the multi-research key; the batch runs under that key', () => {
+test('stop: kills the leaf batch under its own research-all key, never the multi-research key', () => {
   const view = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
   const control = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/research-all-control.ts'), 'utf8');
   const stopFn = control.slice(control.indexOf('  stopResearchAll(): void {'), control.indexOf('/** A research plan still being made'));
@@ -258,9 +257,6 @@ test('stop: kills the leaf batch under its own research-all key, never the multi
   assert.doesNotMatch(stopFn, /multiResearchKey/);
   assert.match(availability, /researchAllLeafKey\(after = false\): string \{\s*return `research-all-leaves\$\{after \? "-after" : ""\}:\$\{this\.path\}`;/);
   assert.notEqual('research-all-leaves:m.md', 'multi-research:m.md');
-  // The leaf batch passes its key; the batch takes it instead of the multi-research key, so a user's batch (own key) keeps running.
-  assert.match(fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/research-all-control.ts'), 'utf8'), /ids,\s*this\.runAvailability\.researchAllLeafKey\(after\),\s*\{ \.\.\.\(session \? \{ session \} : \{\}\), chartOwner: controller\.signal \}\s*\);/);
-  assert.match(fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/multi-research.ts'), 'utf8'), /const key = batchKey \?\? this\.runAvailability\.multiResearchKey\(\);/);
 });
 
 test('coordinator: after launch the external signal no longer reaches the batch; stopping the research-all key aborts it and leaves a multi-research batch running', async () => {
@@ -281,25 +277,13 @@ test('coordinator: after launch the external signal no longer reaches the batch;
   coordinator.stop('multi-research:m.md');
 });
 
-test('(b) wiring: a multi-research run started with a batch key (research all) posts no notice of its own; onSettled still runs', () => {
-  const view = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/multi-research.ts'), 'utf8');
-  const at = view.lastIndexOf('endedWords(');
-  assert.ok(at > 0);
-  const before = view.slice(Math.max(0, at - 700), at);
-  assert.match(before, /if \(!batchKey\)\s*new Notice\(/, 'the notice is skipped when a batch key is given');
-  assert.match(view.slice(at, at + 1300), /onSettled\?\.\(web, summaryOnly\);/, 'the outcome callback is not skipped');
-});
-
-test('research all keeps its one notice and puts the leaf batches\' web lines in it', () => {
-  const view = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/research-all-control.ts'), 'utf8');
-  const at = view.indexOf('result = joinKnowledge(');
-  assert.ok(at > 0);
-  const after = view.slice(at, at + 900);
-  assert.equal((after.match(/new Notice\(/g) || []).length, 1, 'one not-started notice');
-  assert.equal((after.match(/trust\.reportRun\(/g) || []).length, 1, 'one outcome notice, which the trust report posts (steps-trust-research.cjs)');
-  assert.match(after, /report\(result\.done, result\.failed, result\.stopped\)[\s\S]*researchWebText\(web\)/, 'the outcome notice carries the web lines');
-  const start = view.slice(view.lastIndexOf('const run = async', at), at);
-  assert.match(start, /addWeb = \(settled[^)]*\)[^=]*=> addTally\(web, settled\);[\s\S]*addWeb\(settledWeb\)/, 'each leaf batch adds its tally');
+test('a research says nothing when it ends: no notice after the outcome, in either way of running it', () => {
+  const read = file => fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map', file), 'utf8');
+  const all = read('research-all-control.ts');
+  const end = all.slice(all.indexOf('result = joinKnowledge('));
+  assert.equal((end.slice(0, 900).match(/new Notice\(/g) || []).length, 0);
+  assert.match(end.slice(0, 900), /if \(result\.notStarted\) done\.notStarted\(mapId, leftAlone\);/, 'a run that never started leaves its reasons in 「N 件要看」');
+  assert.match(end.slice(0, 1400), /trust\.keepRun\(/, 'why a card is not High is kept for the ⓘ');
 });
 
 // 研究總編輯 P3c: the plan port of research all.
@@ -382,10 +366,9 @@ test('a lock that appears after the plan still skips the card on the existing pe
   assert.equal(result.skipped, 1);
 });
 
-test('wiring: research all ends its plan session however the chain ends, and hands the same session to the leaf batch', () => {
+test('wiring: research all ends its plan session however the chain ends', () => {
   const view = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/research-all-control.ts'), 'utf8');
   assert.match(view, /try \{\s*return await runResearchAll\(ports, controller\.signal\);\s*\} finally \{\s*session\?\.end\(\);\s*\}/);
-  assert.match(view, /\.\.\.\(session \? \{ session \} : \{\}\), chartOwner: controller\.signal/);
 });
 
 // 研究總編輯 round 2 (G2).
@@ -454,6 +437,21 @@ test('knowledge outline: every card with title and summary, this card marked; ov
   assert.doesNotMatch(tight, /B1-S/);
   assert.equal(S.buildKnowledgeOutline(nodes, 'zzz'), '');
   assert.deepEqual(plain(S.knowledgeCards([{ id: 'x', parentId: null, title: 'x', summary: '', researched: false }], 'x')), [], 'a root with no subtopics has no tree');
+});
+
+test('buildKnowledgeOutline on a big map: it fills the room, summaries go first and from the far end, and the card itself stays', () => {
+  const nodes = [{ id: 'n0', parentId: null, title: 'T0', summary: 'S0 '.repeat(20), researched: false }];
+  for (let i = 1; i < 300; i++) nodes.push({ id: `n${i}`, parentId: `n${Math.floor((i - 1) / 3)}`, title: `T${i}`, summary: `S${i} `.repeat(20), researched: false });
+  const all = S.buildKnowledgeOutline(nodes, 'n0', 'en', 1e6), lines = text => text.split('\n');
+  assert.equal(lines(all).length, 300);
+  const some = S.buildKnowledgeOutline(nodes, 'n0', 'en', 12000), full = new Set(lines(all));
+  assert.ok(some.length <= 12000, 'within the room');
+  assert.equal(lines(some).length, 300, 'every title is kept while there are summaries to drop');
+  const cut = lines(some).filter(line => !full.has(line)).length;
+  assert.ok(cut > 0 && cut < 300);
+  assert.ok(12000 - some.length < 100, 'not one summary more than needed goes');
+  const tight = S.buildKnowledgeOutline(nodes, 'n0', 'en', 200);
+  assert.ok(tight.length <= 200 && /^- T0/.test(tight) && !/S\d/.test(tight));
 });
 
 test('the knowledge batch in the result: what it did, or why it did not start', () => {

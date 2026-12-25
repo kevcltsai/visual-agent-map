@@ -537,14 +537,10 @@ test('progress label (was: "(<source>)" with map / default brackets; grilling Q5
   for (const retired of ['workspace', 'standard', 'map']) assert.equal(text(retired), 'Note style: Standard · Plain', `${retired} is no source any more`);
 });
 
-test('progress label (was: only for a style file or a topic-type structure; grilling Q10/Q12): the line is passed for every style but the topic type\'s default style, and the old key has no consumer', () => {
+test('the old key of the style in the progress has no consumer', () => {
   const fs = require('node:fs');
   const path = require('node:path');
-  const view = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/topic-run.ts'), 'utf8');
-  assert.match(view, /runStyle\.recipe\.source !== "kind" \|\| runStyle\.recipe\.ref !== KIND_DEFAULT_RECIPE\.topic\s*\?\s*runStyleLabelText\(runStyle\.label, this\.ports\.settings\(\)\.language\)\s*:\s*undefined/);
-  assert.match(view, /this\.startProgress\(path, firstModel, styleLabel, planSteps\(context, online, options, this\.ports\)\)/);
   for (const lang of ['en', 'zh-TW', 'zh-CN']) assert.equal(fs.readFileSync(path.join(__dirname, '..', 'i18n', `${lang}.ts`), 'utf8').includes('progress_note_style_0'), false);
-  assert.equal(view.includes('progress_note_style_0'), false);
 });
 
 test('book pipeline (view): a forced book-chapter template wins over the card\'s own note-style, template and the kind default; no force changes nothing', async () => {

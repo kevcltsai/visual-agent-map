@@ -357,11 +357,13 @@ test('F07b-z. chat add_relation / remove_relation action rows name the reference
   for (const ok of [true, false]) {
     h.view.knowledgeRefLayer.refResolved = new Map([['ref-a', ok ? { ok: true, mapPath: OTHER, mapTitle: 'Other map', notePath: 'x.md', title: 'Ref card' } : { ok: false, reason: 'missing' }]]);
     const rows = [
-      h.view.chatReplyLater.chatActionLabel({ kind: 'add_relation', fromId: h.ids.root, toId: 'ref-a', relationKind: 'supports' }),
-      h.view.chatReplyLater.chatActionLabel({ kind: 'add_relation', fromId: 'ref-a', toId: h.ids.root, relationKind: 'related' }),
-      h.view.chatReplyLater.chatActionLabel({ kind: 'remove_relation', fromId: h.ids.root, toId: 'ref-a' }),
-      h.view.chatReplyLater.chatActionLabel({ kind: 'remove_relation', fromId: 'ref-a', toId: h.ids.root })
+      h.view.chatTurns.replyLater.chatActionLabel({ kind: 'add_relation', fromId: h.ids.root, toId: 'ref-a', relationKind: 'supports' }),
+      h.view.chatTurns.replyLater.chatActionLabel({ kind: 'add_relation', fromId: 'ref-a', toId: h.ids.root, relationKind: 'related' }),
+      h.view.chatTurns.replyLater.chatActionLabel({ kind: 'remove_relation', fromId: h.ids.root, toId: 'ref-a' }),
+      h.view.chatTurns.replyLater.chatActionLabel({ kind: 'remove_relation', fromId: 'ref-a', toId: h.ids.root })
     ];
+    const derived = h.view.chatTurns.replyLater.chatActionLabel({ kind: 'add_relation', fromId: h.ids.root, toId: 'ref-a', relationKind: 'derives_from' });
+    assert.equal(derived, rows[1].replace('Related', 'Leads to'), 'the row names the ends the way the arrow will run: basis, then conclusion');
     for (const text of rows) {
       assert.ok(!text.includes('ref-'), `${ok}: ${text}`);
       assert.ok(ok ? text.includes('Ref card') && text.includes('Reference from “Other map”') : text.includes('Original card unavailable'), text);
@@ -438,4 +440,19 @@ test('a change of the original while the references are being read is seen: it i
   assert.equal(reads, 2);
   await during(async () => h.view.knowledgeRefLayer.invalidateKnowledgeRefs('Notes/Other.md'));
   assert.equal(reads, 1);
+});
+
+test('the original is renamed in Obsidian: the reference that could not be read in between is read again when the other map is saved', async () => {
+  const h = await harness();
+  await h.settle();
+  const real = h.repo.knowledgeRefIO.bind(h.repo), layer = h.view.knowledgeRefLayer;
+  let gone = true;
+  h.repo.knowledgeRefIO = () => { const io = real(); return { ...io, readNote: async path => (gone ? null : io.readNote(path)) }; };
+  layer.invalidateKnowledgeRefs(); await h.settle();
+  assert.ok(refEls(h)[0].hasClass('is-unavailable'), 'renamed, the other map not saved yet');
+  gone = false;
+  layer.invalidateKnowledgeRefs('Notes/Other.md'); layer.invalidateKnowledgeRefs(h.view.path); await h.settle();
+  assert.ok(refEls(h)[0].hasClass('is-unavailable'), 'other files do not start a read');
+  layer.invalidateKnowledgeRefs('Agent Workspace/Mind Maps/Other/Map.md'); await h.settle();
+  assert.equal(refEls(h)[0].hasClass('is-unavailable'), false);
 });

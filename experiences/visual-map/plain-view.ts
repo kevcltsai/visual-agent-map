@@ -1,8 +1,7 @@
 import { Notice, TFile, type Vault } from "obsidian";
 import { t } from "../../i18n";
-import { applyCollapseLevel, clone, type MapDocument, type MapNode } from "../../map-model";
-import { visibleNodes } from "../../map-graph";
-import { visibleDescendants } from "./visible-descendants";
+import { applyCollapseLevel, clone, type MapNode } from "../../map-model";
+import { arrangeTabTrees } from "./tab-trees";
 import { isPlaceholder, type Repository } from "../../repository";
 import { readPlain, readPlainDetail, type PlainStored } from "../../core/plain-language/note-store";
 import {
@@ -115,6 +114,11 @@ export class PlainView {
   /** Every card of a tree that shows a tab, now. */
   cards(): ReadonlySet<string> {
     return new Set(this.held.keys());
+  }
+  /** What each tree shows now, for the exported page: its tab, and the cards folded in that tab only. */
+  shownNow(): { shown: Map<string, string>; folds: Map<string, boolean> } {
+    const folds = [...this.folds].filter(([id]) => this.held.has(id));
+    return { shown: new Map(this.active), folds: new Map(folds) };
   }
   activeTab(rootId: string): string | undefined {
     return this.active.get(rootId);
@@ -240,13 +244,7 @@ export class PlainView {
   }
   /** Runs a layout that is written to the map: cards of a tab count with the height they have on the original. */
   asOriginal(layOut: () => void): void {
-    const layout = this.host.mapLayout();
-    layout.viewHeights = this.originals;
-    try {
-      layOut();
-    } finally {
-      layout.viewHeights = null;
-    }
+    this.host.mapLayout().heights.assume(this.originals, layOut);
   }
   private entry(id: string): Cached | undefined {
     const root = this.held.get(id);
@@ -458,23 +456,25 @@ export class PlainView {
     if (![...drawn.values()].some(value => value > 0)) return false;
     const grew = new Set(this.held.keys());
     const layout = this.host.mapLayout();
-    let positions: Map<string, { x: number; y: number }>;
-    layout.viewHeights = drawn;
-    try {
-      ({ positions } = computeTidy(map, copy => {
+    const { positions } = layout.heights.assume(drawn, () =>
+      computeTidy(map, copy => {
         for (const node of copy.nodes) {
           if (grew.has(node.id)) delete node.height;
           const fold = this.folds.get(node.id);
           if (fold !== undefined) node.collapsed = fold;
           if (opened.has(node.id)) node.collapsed = false;
         }
-        if (!this.tidied) layout.tidyAfterResize(copy, grew);
+        if (!this.tidied) layout.cardsGrew(copy, grew, "shown");
         else if (copy.nodes.every(node => grew.has(node.id))) layout.arrangeAll(copy);
-        else this.arrangeTabTrees(copy);
-      }));
-    } finally {
-      layout.viewHeights = null;
-    }
+        else
+          arrangeTabTrees(this.active.keys(), {
+            nodes: () => copy.nodes,
+            treeOf: id => this.held.get(id),
+            arrangeBranch: (root, cards) => layout.arrangeBranch(copy, root, cards),
+            box: node => layout.topicBox(node, undefined, copy)
+          });
+      })
+    );
     const same =
       positions.size === this.positions.size &&
       [...positions].every(([id, at]) => {
@@ -520,35 +520,6 @@ export class PlainView {
     return true;
   }
 
-  /**
-   * Tidying a map that also has a tree on its original: only the trees on a tab are arranged, around their roots, and one that
-   * then covers another tree is moved down past it (the other trees keep their places).
-   */
-  private arrangeTabTrees(copy: MapDocument): void {
-    const layout = this.host.mapLayout();
-    const shown = visibleNodes(copy.nodes);
-    for (const root of this.active.keys()) {
-      // A collapsed card is one card: what it hides keeps no room.
-      layout.arrangeBranch(copy, root, visibleDescendants(copy.nodes, root));
-      const mine = shown.filter(node => this.held.get(node.id) === root);
-      const others = shown.filter(node => this.held.get(node.id) !== root);
-      for (let guard = 0; guard <= others.length; guard++) {
-        let down = 0;
-        for (const card of mine.map(node => layout.topicBox(node, undefined, copy)))
-          for (const other of others.map(node => layout.topicBox(node, undefined, copy)))
-            if (
-              card.x < other.x + other.w &&
-              other.x < card.x + card.w &&
-              card.y < other.y + other.h &&
-              other.y < card.y + card.h
-            )
-              down = Math.max(down, other.y + other.h - card.y);
-        if (!down) break;
-        for (const node of copy.nodes) if (this.held.get(node.id) === root) node.y += Math.ceil(down) + 24;
-      }
-    }
-  }
-
   private keepOriginalHeights(rootId: string): void {
     const cards = this.host.mapCanvas().cardEls;
     for (const [id, root] of this.rootsOf(this.map?.nodes ?? [])) {
@@ -567,7 +538,12 @@ export class PlainView {
       if (!this.active.has(rootId)) return;
       this.holdPlace(rootId);
       this.active.delete(rootId);
-      for (const [id, root] of this.rootsOf(this.map?.nodes ?? [])) if (root === rootId) this.folds.delete(id);
+      for (const [id, root] of this.rootsOf(this.map?.nodes ?? [])) {
+        if (root !== rootId) continue;
+        this.folds.delete(id);
+        // Drawn on its original again: a layout reads the height it has now, also while another tree keeps its tab.
+        this.originals.delete(id);
+      }
       this.positions.clear();
       this.heights.clear();
       this.placedFor = "";

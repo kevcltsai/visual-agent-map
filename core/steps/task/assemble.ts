@@ -1,3 +1,4 @@
+import type { ConclusionBase } from "../../conclusion-base";
 import { researchGuidance } from "../../../ai/task-policy";
 import type { BlockChoice, StyleSelection, TaskContext } from "../../../ai/types";
 import { mayReturnVisualReferences, visualGuidance } from "../../../ai/visual-guidance";
@@ -10,7 +11,7 @@ import {
   TEXTBOOK_TEMPLATE_ID,
   type DetailTemplate
 } from "../../../ai/detail-templates";
-import { noteLanguageOf, type ContentLanguage, type FollowAnchor } from "../../../i18n";
+import { instructionLanguageOf, noteLanguageOf, type ContentLanguage, type FollowAnchor } from "../../../i18n";
 import type { AiProviderId } from "../../../ai/providers/provider";
 import { normalizeStyleContent } from "../../../ai/note-style-file";
 import {
@@ -49,9 +50,10 @@ import {
   withProviderOutput
 } from "../_shared/fragments";
 import {
+  PAGE_PICTURES,
   PICTURE_SLOTS,
   ADAPTIVE_DETAIL_STRUCTURE,
-  AI_DECIDED_SECTIONS,
+  aiDecidedSections,
   aiDecidedNames,
   AI_FOLLOWED_SECTIONS,
   customDetailCallout,
@@ -79,6 +81,7 @@ import {
   LABEL_DETAIL_TOP,
   LABEL_FINDINGS,
   LABEL_MAP_TREE,
+  LABEL_NEAR_CARDS_WRITE,
   LABEL_LOOKUP,
   LABEL_PLAN_BRIEF,
   MAP_TREE_RULE,
@@ -86,10 +89,18 @@ import {
   omitEmptyDetailStructure,
   outputLanguage,
   DEEP_SUMMARY_RULE,
+  DETAIL_SUMMARY_RULE,
+  BASE_RULE,
+  BASE_UNFOUND,
+  BASE_DETAIL,
+  BASE_EXAMPLES,
+  LABEL_BASE,
+  CHECK_ANSWER,
   PLAN_BRIEF_RULES,
   PLAN_FIGURES,
   SOURCE_QUOTES,
   CLAIMS,
+  OWN_WORDS,
   RESEARCH_OUTLINE,
   SYNTHESIZE,
   SYNTHESIZE_FRESH,
@@ -102,8 +113,13 @@ import {
 import {
   isQuickTask,
   mapTreeWanted,
+  pagePicturesWanted,
+  nearCardsWanted,
   pictureSlotsWanted,
-  deepSummaryWanted,
+  deepSummaryForm,
+  summaryBase,
+  checkAnswerWanted,
+  unfoundWanted,
   outlineWanted,
   quickGuidance,
   readerFacingDetail,
@@ -173,6 +189,20 @@ export function promptStepOf(context: TaskContext): PromptStep {
     default:
       return "default";
   }
+}
+
+const isGeneralStep = (step: PromptStep, context: TaskContext): boolean =>
+  step === "research" || (step === "quick" && context.mode === "task");
+
+/**
+ * Which of the two list fields the prompt asks for. The response schema reads the same answer (`taskResponseShape`): a field the
+ * schema requires but the prompt never names is left out by some models, and the CLI then makes them write the whole note again.
+ */
+export function replyFieldsOf(context: TaskContext): { suggestions: boolean; visualReferences: boolean } {
+  return {
+    suggestions: !isGeneralStep(promptStepOf(context), context),
+    visualReferences: mayReturnVisualReferences(context)
+  };
 }
 
 /** The tone choice a tone text stands for: nothing is academic rigor, a built-in tone's text is that tone, any other text is sent as written. */
@@ -412,9 +442,8 @@ const VISUAL_SHAPE =
  * The reply shape the task asks for. A field the mode never uses is left out (the parser needs only `summary` and `detail`):
  * a general task has no suggestions, and a task that cannot return pictures has no visualReferences.
  */
-export function jsonContractFor(context: TaskContext, isGeneral: boolean, language: ContentLanguage): string {
-  const suggestions = !isGeneral;
-  const visual = mayReturnVisualReferences(context);
+export function jsonContractFor(context: TaskContext, language: ContentLanguage): string {
+  const { suggestions, visualReferences: visual } = replyFieldsOf(context);
   const template = inLanguage(JSON_CONTRACT, language);
   const english = template === JSON_CONTRACT.en;
   return renderTemplate(template, {
@@ -433,6 +462,19 @@ type Piece = readonly [string, SegmentSource];
 const fixed = (text: string, id: string): Piece => [text, { kind: "fixed", id }];
 const input = (text: string, id: string): Piece => [text, { kind: "input", id }];
 
+/** The rule for the summary the card has, with what it needs for its examples and for a run that looked things up. */
+function baseRule(base: ConclusionBase, unfound: boolean, language: ContentLanguage): string {
+  const chinese = instructionLanguageOf(language) === "zh";
+  const first = base.statements.length - base.examples + 1;
+  const numbers = Array.from({ length: base.examples }, (_, index) => first + index).join(chinese ? "、" : ", ");
+  return [
+    inLanguage(BASE_RULE, language),
+    ...(unfound ? [inLanguage(BASE_UNFOUND, language)] : []),
+    ...(base.detail ? [inLanguage(BASE_DETAIL, language)] : []),
+    ...(numbers ? [renderTemplate(inLanguage(BASE_EXAMPLES, language), { numbers })] : [])
+  ].join(chinese ? "" : " ");
+}
+
 /**
  * Builds the regular task prompt from a style selection and the task's inputs. The parts and the empty-part layout are the
  * original builder's, so the default selection reproduces its text exactly; every part is also returned with its source.
@@ -450,7 +492,7 @@ export function assembleTaskPrompt(
     return options.blocks?.[`${category}/${id}`]?.(language) ?? lookupBuiltinBlock(category, id, language);
   };
   const updateMode = context.updateMode ?? "merge";
-  const isGeneral = step === "research" || (step === "quick" && context.mode === "task");
+  const isGeneral = isGeneralStep(step, context);
   const modeFragment = isGeneral
     ? updateMode === "top"
       ? GENERAL_TASK_TOP
@@ -498,7 +540,7 @@ export function assembleTaskPrompt(
     )
   );
   if (context.searchOnly) add(fixed(inLanguage(SEARCH_ONLY, language), "search-only"));
-  const jsonContract = jsonContractFor(context, isGeneral, language);
+  const jsonContract = jsonContractFor(context, language);
   add(fixed(withProviderOutput(jsonContract, provider, language), "json-contract"));
   // Research editor: the figures this card owns are reported in an optional `figures` array (the schema carries the field only then).
   const figureNames = context.planFigureNames ?? [];
@@ -510,7 +552,10 @@ export function assembleTaskPrompt(
       )
     );
   if (sourceQuotesWanted(context)) add(fixed(inLanguage(SOURCE_QUOTES, language), "source-quotes"));
-  if (claimsWanted(context)) add(fixed(inLanguage(CLAIMS, language), "claims"));
+  if (claimsWanted(context)) {
+    add(fixed(inLanguage(CLAIMS, language), "claims"));
+    add(fixed(inLanguage(OWN_WORDS, language), "own-words"));
+  }
   if (wantsNotePreview(context))
     add(
       previewCoversExistingNote(context)
@@ -564,7 +609,15 @@ export function assembleTaskPrompt(
   else if (aiDecides)
     pieces.push([
       fixed(
-        [inLanguage(AI_DECIDED_SECTIONS, language), aiDecidedNames(language, { kind: "topic", text: context.title })]
+        [
+          aiDecidedSections(language, {
+            outlined: !!context.lookup?.outlined,
+            pictures: pictureSlotsWanted(context) ? "searched" : pagePicturesWanted(context) ? "listed" : "none",
+            // The plugin writes the update log of a whole rewrite.
+            log: updateMode !== "fresh"
+          }),
+          aiDecidedNames(language, { kind: "topic", text: context.title })
+        ]
           .filter(Boolean)
           .join("\n"),
         "ai-decided-sections"
@@ -584,13 +637,25 @@ export function assembleTaskPrompt(
   if (outlineWanted(context)) add(fixed(inLanguage(RESEARCH_OUTLINE, language), "research-outline"));
   for (const guidance of visualGuidance(context, language)) add(fixed(guidance, "visual-guidance"));
   if (pictureSlotsWanted(context)) add(fixed(inLanguage(PICTURE_SLOTS, language), "picture-slots"));
-  if (deepSummaryWanted(context)) add(fixed(inLanguage(DEEP_SUMMARY_RULE, language), "deep-summary-rule"));
+  if (pagePicturesWanted(context)) add(fixed(inLanguage(PAGE_PICTURES, language), "page-pictures"));
+  const deepForm = deepSummaryForm(context);
+  if (deepForm === "points") add(fixed(inLanguage(DEEP_SUMMARY_RULE, language), "deep-summary-rule"));
+  if (deepForm === "paragraph") add(fixed(inLanguage(DETAIL_SUMMARY_RULE, language), "detail-summary-rule"));
+  const base = summaryBase(context);
+  if (base) add(fixed(baseRule(base, unfoundWanted(context), language), "base-rule"));
+  if (checkAnswerWanted(context)) add(fixed(inLanguage(CHECK_ANSWER, language), "check-answer"));
   if (context.planBrief) add(fixed(inLanguage(PLAN_BRIEF_RULES, language), "plan-brief-rules"));
   if (context.today) add(fixed(`Today's date: ${context.today}.`, "today"));
   add(input(`${inLanguage(LABEL_TOPIC, language)}:\n${context.title}`, "topic"));
-  // A planned run has read every summary in the plan: the card's old summary is left out (a 深摘要 is kept up to date, so it stays) and the ancestors are titles only.
-  if (!planned || deepSummaryWanted(context))
-    add(input(`${inLanguage(LABEL_SUMMARY, language)}:\n${context.summary}`, "summary"));
+  // The card's own summary is numbered, for the reply to say what it changed. Elsewhere a planned run, whose planner has read every summary, leaves it out (a 深摘要 is kept up to date, so it stays).
+  if (base)
+    add(
+      input(
+        `${inLanguage(LABEL_BASE, language)}:\n${base.statements.map((line, index) => `${index + 1}. ${line}`).join("\n")}`,
+        "summary"
+      )
+    );
+  else if (!planned || deepForm) add(input(`${inLanguage(LABEL_SUMMARY, language)}:\n${context.summary}`, "summary"));
   // A fresh integration shows the old note as one source among others; a fresh research still hides it.
   const freshSynthesis = updateMode === "fresh" && step === "synthesize";
   const detailLabel =
@@ -632,6 +697,8 @@ export function assembleTaskPrompt(
     )
   );
   if (mapTreeWanted(context)) add(input(`${inLanguage(LABEL_MAP_TREE, language)}:\n${context.mapTree}`, "map-tree"));
+  if (nearCardsWanted(context))
+    add(input(`${inLanguage(LABEL_NEAR_CARDS_WRITE, language)}:\n${context.nearCards}`, "near-cards"));
   if (step === "synthesize" && context.subtreeOutline)
     add(input(`${inLanguage(LABEL_SYNTHESIZE_OUTLINE, language)}:\n${context.subtreeOutline}`, "subtree-outline"));
   if (context.planBrief) add(input(`${inLanguage(LABEL_PLAN_BRIEF, language)}:\n${context.planBrief}`, "plan-brief"));

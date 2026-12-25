@@ -1,18 +1,12 @@
-import {
-  backupUnsure,
-  chartGuard,
-  composeWrite,
-  notePictures,
-  readOriginal,
-  readUnsure,
-  snapshotRaw
-} from "./research-write";
+import type { ResearchCharts } from "./research-charts";
+import { integratedDepth } from "../../core/card-depth";
+import { chartGuard, notePictures, readOriginal, readUnsure, snapshotRaw } from "./research-write";
 import type { RunProgressHandle, RunRepository, TopicRunPorts } from "./topic-run-ports";
-import { SUMMARY_MANUAL, summaryOwner } from "../../core/detail-ai-hash";
+import { runLog, withoutSettled } from "../../core/conclusion-base";
+import { isPureAiDetail, SUMMARY_MANUAL, summaryOwner } from "../../core/detail-ai-hash";
 import { dropPlaceholderPictures } from "../../core/placeholder-pictures";
-import { noteIdentity } from "./research-guard";
+import type { AiNoteWriter, RewriteText } from "./ai-note-write";
 import { aiLockedError, isAiLockedError } from "../../core/ai-lock";
-import { aiWriteGate } from "../../core/ai-write-gate";
 import { noteLanguageOf, outputStructure, t } from "../../i18n";
 import type { AiResult, ReasoningLevel } from "../../ai/types";
 import { checkCounts } from "../../ai/detail-templates";
@@ -21,6 +15,7 @@ import { canonicalDetail, visualReferencesMarkdown } from "../../ai/result-utils
 import { intakeAiMarkdown } from "../../ai/markdown-intake";
 import { imageKeysIn } from "../../core/image-keys";
 import { carryForwardSources } from "../../core/steps/task/carry-sources";
+import { keepDroppedExamples } from "../../core/steps/task/merge-check";
 import { retryForOthers, retryOverloaded } from "../../core/overload-retry";
 import { failureReason, type Note, type NotePatch } from "../../repository";
 import type { WritebackMode, WritebackRecord } from "../../ai/note-writeback";
@@ -34,11 +29,12 @@ export interface IntegrateChildrenHost {
   repository(): RunRepository | undefined;
   settings: TopicRunPorts["settings"];
   modelOf(note: Note, runOnce?: RunOnceModel): { model: string; reasoning?: ReasoningLevel };
-  abortCharts(path: string): void;
+  charts(): ResearchCharts;
   settleRunning(repo: RunRepository, path: string, patch: Pick<NotePatch, "status" | "lastError">): Promise<void>;
   startProgress(path: string, model: string): RunProgressHandle;
   askModel: TopicRunPorts["askModel"];
   mutate: TopicRunPorts["mutate"];
+  writer(): AiNoteWriter;
   composeWriteback(): TopicRunPorts["composeWriteback"];
   /** The status stamp stays with the runner. */
   markRunning(repo: RunRepository, path: string): Promise<void>;
@@ -75,7 +71,6 @@ export class IntegrateChildren {
         item.thinkingOrigin,
         item.newFindings
       ]);
-    const snapshot = noteSnapshot(note);
     const prepared = await options.prepare(note, signal);
     if (typeof prepared === "string") {
       fail(prepared);
@@ -84,17 +79,22 @@ export class IntegrateChildren {
     const language = this.host.settings().language;
     const outputLanguage = options.outputLanguage ?? language;
     const detailTemplate = prepared.detailTemplate;
-    this.host.abortCharts(path);
+    // The answer takes the place of the whole text. Text the AI did not write alone is backed up first, as a full rewrite does.
+    const own = !isPureAiDetail(note),
+      wanted = prepared.updateMode ?? "merge";
+    const mode: WritebackMode = wanted === "merge" && !!options.backupNote && own ? "fresh" : wanted;
+    const replacesText = mode === "fresh" && own;
+    this.host.charts().abortCharts(path);
     let original: string | null = null;
     let unsure: string | null = null;
     try {
-      original = await readOriginal(prepared.updateMode ?? "merge", path, options);
+      original = await readOriginal(mode, path, options);
       // A "fresh" write needs the file for its backup: when it cannot be read, stop before any AI call is spent.
-      if ((prepared.updateMode ?? "merge") === "fresh" && original === null) {
+      if (mode === "fresh" && original === null) {
         fail(t("ui.writeback_backup_failed"));
         return;
       }
-      if ((prepared.updateMode ?? "merge") !== "fresh") unsure = await readUnsure(note, path, options);
+      if (mode !== "fresh") unsure = await readUnsure(note, path, options);
       await this.host.markRunning(repo, path);
       await options.onStarted?.();
     } catch (error) {
@@ -135,51 +135,29 @@ export class IntegrateChildren {
         this.host.mutate()(async () => {
           if (signal.aborted || prepared.viewChanged()) throw changed();
           if (await prepared.sourcesChanged()) throw changed();
-          const { note: latest, content: expectedContent } = repo.readNoteSnapshot
-            ? await repo.readNoteSnapshot(path, options.map())
-            : { note: await repo.readNote(path, options.map()), content: undefined };
-          // The late-result fence (the shared AI write gate): a topic locked while the AI ran gets nothing (its status is
-          // already back); a Living Node card is read-only here; another note at the path or a changed topic is stale.
-          const blocked = aiWriteGate({
-            owned: true,
-            aiLocked: latest.aiLocked === true,
-            identity: { read: noteIdentity(note), now: noteIdentity(latest) },
-            version: { read: `${note.status}\n${snapshot}`, now: `${latest.status}\n${noteSnapshot(latest)}` }
-          });
-          if (blocked.includes("ai_locked")) throw aiLockedError();
-          if (blocked.length) throw changed();
-          const mode: WritebackMode = prepared.updateMode ?? "merge";
           const noteLanguage = noteLanguageOf(outputLanguage);
           const references = visualReferencesMarkdown(result.visualReferences, noteLanguageOf(language));
-          let written: string;
+          // As in a card's own research: a summary the user wrote stays, and the preview then says what was found.
+          // Read from the note before the run: its status says more than "running".
+          const owner = summaryOwner(note);
+          const own = owner === "user";
+          // A draft the user edited is theirs: nothing the reply says of its own text holds for it.
+          const said = summary === result.summary && draft === result.detail ? result.summaryChanges : undefined;
+          const changes = runLog({ ...result, summaryChanges: said }, noteLanguage, own);
           let issues: AiResult["formatIssues"];
           let record: WritebackRecord | undefined;
-          if (mode === "top") {
-            // New findings only; the old Detail stays as it is. No count check was made, so there is nothing to mark.
-            issues = [];
-            const composed = await composeWrite({
-              compose: this.host.composeWriteback(),
-              mode,
-              path,
-              oldDetail: latest.detail,
-              // Appended on top: the old Detail stays, so an image it has is not embedded again.
-              aiDetail: intakeAiMarkdown(draft, {
+          /** The new Detail over the note as it is at the write. */
+          const aiDetailOver = (latest: Note): string => {
+            if (mode === "top") {
+              // New findings only; the old Detail stays as it is. No count check was made, so there is nothing to mark.
+              issues = [];
+              return intakeAiMarkdown(draft, {
                 kind: "task-detail",
+                // Appended on top: the old Detail stays, so an image it has is not embedded again.
                 seenImages: imageKeysIn(latest.detail),
                 pictures: notePictures(repo, path, latest.detail)
-              }),
-              planned: !!context.planBrief,
-              summary,
-              template: detailTemplate,
-              language: noteLanguage,
-              signal,
-              hooks: options,
-              raw
-            });
-            if (!composed.ok) throw new Error(composed.message);
-            written = composed.detail;
-            record = composed.record;
-          } else {
+              });
+            }
             // "AI suggested" later research does not add a sources section to a note that has none (the section list stays).
             const keepsSections =
               (context.aiSections === "follow" || context.aiSections === "general") &&
@@ -192,6 +170,14 @@ export class IntegrateChildren {
               pictures: notePictures(repo, path, latest.detail),
               compose: guarded => {
                 canonicalOnly = canonicalDetail(guarded, noteLanguage, detailTemplate);
+                if (mode === "merge")
+                  canonicalOnly = keepDroppedExamples({
+                    oldDetail: withoutSettled(latest.detail, said, own),
+                    newDetail: canonicalOnly,
+                    template: detailTemplate,
+                    language: noteLanguage,
+                    planned: !!context.planBrief
+                  });
                 // Links the parent's earlier research had and the rewrite dropped are kept (no AI call; part of the saved detail).
                 // A note whose section list stays (no sources section) has nowhere to carry them: nothing is carried.
                 return keepsSections
@@ -212,37 +198,24 @@ export class IntegrateChildren {
               result.formatIssues && draft !== result.detail
                 ? checkCounts(canonicalOnly, detailTemplate)
                 : result.formatIssues;
-            const composed = await composeWrite({
-              compose: this.host.composeWriteback(),
-              mode,
-              path,
-              oldDetail: latest.detail,
-              aiDetail,
-              planned: !!context.planBrief,
-              summary,
-              template: detailTemplate,
-              language: noteLanguage,
-              signal,
-              hooks: options,
-              raw
-            });
-            if (!composed.ok) throw new Error(composed.message);
-            written = composed.detail;
-            record = composed.record;
-          }
-          // As in a card's own research: a summary the user wrote stays, and the preview then says what was found.
-          // Read from the note before the run: its status says more than "running".
-          const owner = summaryOwner(note);
-          const own = owner === "user";
-          if (!(await backupUnsure(unsure, path, options))) throw new Error(t("ui.writeback_backup_failed"));
+            return aiDetail;
+          };
+          const textOver = (latest: Note): RewriteText => ({
+            aiDetail: aiDetailOver(latest),
+            planned: !!context.planBrief,
+            summary,
+            changes,
+            template: detailTemplate,
+            language: noteLanguage
+          });
           // The AI's preview only goes with the AI's own text: an edited summary or draft carries none.
           const preview =
             (summary === result.summary && draft === result.detail && result.preview) || (own ? summary : "");
-          const patch: NotePatch = {
+          const patchOver = (latest: Note, detail: string): NotePatch => ({
             summary: own ? latest.summary : neutralizeText(summary),
             ...(own ? { summaryTextHash: SUMMARY_MANUAL } : {}),
             ...(preview ? { autoPreview: neutralizeText(dropPlaceholderPictures(preview)) } : {}),
-            detail: neutralizeText(written),
+            detail: neutralizeText(detail),
             aiDetail: mode === "fresh" ? "rewrite" : "result",
             visualReferences: neutralizeText(references),
             // The findings are cleared only when the model saw them (the rewrite folds them in); unsent ones stay.
@@ -250,45 +223,70 @@ export class IntegrateChildren {
             status: "completed",
             // An integrated card is the card's real text, no longer a quick overview.
             researchOverview: false,
+            researchDepthMark: integratedDepth(note, !!options.inFullResearch),
             webBasis: options.basisLookedUp?.() ? "cards" : "mixed",
             ...formatIssuesPatch(issues, language)
-          };
+          });
           const writeOptions = {
             detailTemplate,
             newVisualReferences: true,
             structure: outputStructure(outputLanguage)
           };
-          if (signal.aborted || prepared.viewChanged()) throw changed();
-          if (repo.updateNoteGuarded) {
-            const outcome = await repo.updateNoteGuarded(path, patch, {
-              ...writeOptions,
-              expectedContent: raw?.started ?? expectedContent,
-              authorize: () => !signal.aborted && !prepared.viewChanged(),
-              rejectAiCard: true
-            });
-            if (outcome === "discarded") throw changed();
-          } else await repo.updateNote(path, patch, { ...writeOptions, rejectAiCard: true });
-          const saved = await repo.readNote(path, options.map());
-          await options.onWritten({ before: { ...latest, status: note.status }, after: saved });
+          const wrote = await this.host.writer().rewrite({
+            path,
+            map: options.map(),
+            inQueue: true,
+            // An integration has never ended the undo history of the other windows.
+            keepsOtherHistories: true,
+            read: note,
+            version: item => `${item.status}\n${noteSnapshot(item)}`,
+            stopped: () => signal.aborted || prepared.viewChanged(),
+            stopToldLast: true,
+            mode,
+            signal,
+            hooks: options,
+            raw,
+            unsure,
+            compose: this.host.composeWriteback(),
+            text: textOver,
+            content: (latest, composed) => {
+              if (mode === "top") record = composed.record;
+              return { patch: patchOver(latest, composed.detail), options: writeOptions };
+            },
+            written: ({ before, after }) =>
+              options.onWritten({ before: { ...before, status: note.status }, after, checkAnswer: result.checkAnswer })
+          });
+          if (wrote.answer !== "written") {
+            if (wrote.answer === "gone") throw wrote.error;
+            if (wrote.answer === "locked") throw aiLockedError();
+            if (wrote.message !== undefined) throw new Error(wrote.message);
+            throw wrote.answer === "backup_failed" ? new Error(t("ui.writeback_backup_failed")) : changed();
+          }
+          const saved = wrote.after;
           // A run over several cards says it once, at its end.
           if (owner === "unknown" && !options.batched) options.notify?.(t("ui.summary_unsure_backed_up_0", 1));
-          options.queueCharts?.({
-            path,
-            saved,
-            context,
-            detail: saved.detail,
-            formatIssues: issues,
-            model: used.model,
-            reasoning: used.reasoning,
-            language: outputLanguage,
-            template: detailTemplate,
-            ...(mode === "top" && record ? chartGuard(mode, record) : {})
-          });
+          if (options.charts)
+            this.host.charts().queue(
+              {
+                path,
+                saved,
+                context,
+                detail: saved.detail,
+                formatIssues: issues,
+                model: used.model,
+                reasoning: used.reasoning,
+                language: outputLanguage,
+                template: detailTemplate,
+                ...(record ? chartGuard(mode, record) : {})
+              },
+              options.charts
+            );
         });
       // The result is written directly (no draft review); a write that fails or finds the topic changed writes
       // nothing and is reported, without marking the parent topic as failed.
       try {
         await options.drafted(result, save, result.summary, result.detail, note);
+        if (replacesText) options.onTextReplaced?.();
       } catch (error) {
         if (isAiLockedError(error)) fail(t("ui.ai_locked_notice"));
         else if (signal.aborted || (error instanceof Error && error.name === "AbortError")) {

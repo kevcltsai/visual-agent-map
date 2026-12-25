@@ -75,6 +75,38 @@
         "additionalProperties": false
       }
     },
+    "changes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "n": {
+            "type": "integer"
+          },
+          "what": {
+            "type": "string",
+            "enum": [
+              "changed",
+              "unfound",
+              "removed"
+            ]
+          },
+          "text": {
+            "type": "string"
+          },
+          "why": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "n",
+          "what",
+          "text",
+          "why"
+        ]
+      }
+    },
     "sourceQuotes": {
       "type": "array",
       "maxItems": 60,
@@ -133,14 +165,14 @@
     },
     "preview": {
       "type": "string",
-      "description": "What the whole topic has converged to, about 100–180 words, condensed from detail alone. When detail has a comparison table or compares options, the format is: a paragraph, a blank line, a Markdown table (2–5 rows, at most 3 columns), a blank line, a paragraph"
+      "description": "What the whole topic has converged to, about 100–180 words, condensed from detail alone; prose, no table or list"
     }
   },
   "required": [
     "summary",
     "detail",
-    "suggestions",
     "visualReferences",
+    "changes",
     "preview"
   ],
   "additionalProperties": false

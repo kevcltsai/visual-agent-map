@@ -1,24 +1,49 @@
 import { instructionLanguageOf, translate, type ContentLanguage } from "../../../i18n";
-import type { TaskContext } from "../../../ai/types";
+import type { TaskContext, WebSearchEvent } from "../../../ai/types";
 import { openedUrlsFromEvents, searchedUrlsFromEvents } from "../../argument-map/source-proof";
 import { parseSourceQuotes } from "../task/parse";
 import { renderTemplate, type StepDefinition } from "../../step-runner";
 import { webUrlKey } from "../../web-sources";
 import { cleanPlanField } from "../research-plan/step";
+import { LOOKUP_PAGES } from "./groups";
+import askEn from "./ask.en.md";
+import askZh from "./ask.zh.md";
+import askOutlineEn from "./ask-outline.en.md";
+import askOutlineZh from "./ask-outline.zh.md";
+import lengthEn from "./length.en.md";
+import lengthZh from "./length.zh.md";
+import lengthOutlineEn from "./length-outline.en.md";
+import lengthOutlineZh from "./length-outline.zh.md";
 import mediaPicturesEn from "./media-pictures.en.md";
 import mediaPicturesZh from "./media-pictures.zh.md";
 import mediaVideosEn from "./media-videos.en.md";
 import mediaVideosZh from "./media-videos.zh.md";
+import nearCardsEn from "./near-cards.en.md";
+import nearCardsZh from "./near-cards.zh.md";
+import outlineFirstEn from "./outline-first.en.md";
+import outlineFirstZh from "./outline-first.zh.md";
+import outlineThinkEn from "./outline-think.en.md";
+import outlineThinkZh from "./outline-think.zh.md";
+import outlineValueEn from "./outline-value.en.md";
+import outlineValueZh from "./outline-value.zh.md";
+import outlineSettledEn from "./outline-settled.en.md";
+import outlineSettledZh from "./outline-settled.zh.md";
+import outlinePartEn from "./outline-part.en.md";
+import outlinePartZh from "./outline-part.zh.md";
 import paceDeepEn from "./pace-deep.en.md";
 import paceDeepZh from "./pace-deep.zh.md";
 import briefEn from "./prompt-brief.en.md";
 import briefZh from "./prompt-brief.zh.md";
-import paceRecheckEn from "./pace-recheck.en.md";
-import paceRecheckZh from "./pace-recheck.zh.md";
+import outlineEn from "./prompt-outline.en.md";
+import outlineZh from "./prompt-outline.zh.md";
 import paceEn from "./pace.en.md";
 import paceZh from "./pace.zh.md";
+import draftEn from "./prompt-draft.en.md";
+import draftZh from "./prompt-draft.zh.md";
 import templateEn from "./prompt.en.md";
 import templateZh from "./prompt.zh.md";
+import valueEn from "./value.en.md";
+import valueZh from "./value.zh.md";
 
 /** One card's look-up: what to find out for a note. The scope and the known numbers are the user's map content (data in the prompt). */
 export interface ResearchLookupRequest {
@@ -34,8 +59,19 @@ export interface ResearchLookupRequest {
   researchDepth?: TaskContext["researchDepth"];
   /** 淺研究: one round of searches, no page opened. */
   searchOnly?: boolean;
-  /** One more look for statements whose page did not open (core/unread-recheck.ts): one other page each, no second round. */
-  recheck?: boolean;
+  /**
+   * The card's sections are the AI's to decide, from the card's question. 淺研究: the look-up drafts them in its own reply. A research
+   * that opens pages: `researchLookupDraftStep` settles them first, without the web, and the look-up gets them as `settled`.
+   */
+  outline?: boolean;
+  /** The question and sections already settled (`outlineText`): this look-up looks up each and drafts none. */
+  settled?: string;
+  /** `settled` is a share of the sections: the names of the others, which other look-ups take at the same time. */
+  others?: string[];
+  /** `scope` holds what the cards next to this one say: a doubt they raise about the same thing is looked up from both sides. */
+  nearCards?: boolean;
+  /** The pages it may open; absent: the whole card's. */
+  pages?: number;
   /** Ask for pictures only when picture finding is on, for videos only when the video mode is "on". */
   pictures?: boolean;
   videos?: boolean;
@@ -43,6 +79,18 @@ export interface ResearchLookupRequest {
   timeoutMs?: number;
   admission?: TaskContext["admission"];
   noContentLog?: boolean;
+}
+
+/** What a look-up returns: the cleaned material and the web events that vouch for its addresses (`TaskContext.lookup`). */
+export interface ResearchLookup {
+  text: string;
+  webEvents: WebSearchEvent[];
+  /** The page sentences the look-up handed in (candidates; see `lookupQuotes`). Absent when it gave none. */
+  quotes?: { url: string; quote: string }[];
+  /** `text` opens with the sections the look-up drafted from the card's question; the writing call follows them. */
+  outlined?: true;
+  /** A search-only look-up: the pages its facts named, listed by the program at the end of the note. */
+  searchedPages?: { url: string; title: string }[];
 }
 
 export interface LookupFact {
@@ -61,11 +109,21 @@ export interface LookupMedia {
   url: string;
   sourceUrl: string;
 }
+export type OutlineForm = "text" | "steps" | "table" | "figure";
+/** One section the card needs for its question to be answered. */
+export interface OutlineSection {
+  section: string;
+  shows: string;
+  form: OutlineForm;
+}
 /** The model's reply as sent: nothing in it is trusted yet (see {@link lookupText}). */
 export interface LookupReply {
   facts: LookupFact[];
   media: LookupMedia[];
   notFound: string[];
+  /** Only when the request asked for an outline. */
+  question?: string;
+  outline?: OutlineSection[];
 }
 
 const text = (extra: Record<string, unknown> = {}) => ({ type: "string", ...extra });
@@ -125,6 +183,27 @@ export const RESEARCH_LOOKUP_QUOTE_SCHEMA = {
   }
 };
 
+const OUTLINE_FORMS: readonly OutlineForm[] = ["text", "steps", "table", "figure"];
+
+/** The reply format of a look-up that drafts the sections; `question` and `outline` come first, so they are settled before the facts. */
+export const RESEARCH_LOOKUP_OUTLINE_SCHEMA = {
+  ...RESEARCH_LOOKUP_QUOTE_SCHEMA,
+  properties: {
+    question: text(),
+    outline: {
+      type: "array",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        properties: { section: text(), shows: text(), form: text({ enum: [...OUTLINE_FORMS] }) },
+        required: ["section", "shows", "form"]
+      }
+    },
+    ...RESEARCH_LOOKUP_QUOTE_SCHEMA.properties
+  },
+  required: ["question", "outline", ...RESEARCH_LOOKUP_QUOTE_SCHEMA.required]
+};
+
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
@@ -154,7 +233,17 @@ export function parseLookupReply(raw: string): LookupReply {
       url: str(item, "url"),
       sourceUrl: str(item, "sourceUrl")
     })),
-    notFound: value.notFound.filter((item): item is string => typeof item === "string")
+    notFound: value.notFound.filter((item): item is string => typeof item === "string"),
+    ...(Array.isArray(value.outline)
+      ? {
+          question: str(value, "question"),
+          outline: value.outline.filter(isRecord).map(item => ({
+            section: str(item, "section"),
+            shows: str(item, "shows"),
+            form: OUTLINE_FORMS.find(form => form === item.form) ?? "text"
+          }))
+        }
+      : {})
   };
 }
 
@@ -165,7 +254,7 @@ export const researchLookupStep: StepDefinition<ResearchLookupRequest, LookupRep
     const language = request.contentLanguage ?? request.language;
     const zh = instructionLanguageOf(language) === "zh";
     // Deep research keeps looking while it helps; a standard one stops once every point has a checked answer (淺研究 has its own prompt).
-    const deep = request.researchDepth === "deep" && !request.recheck;
+    const deep = request.researchDepth === "deep";
     const media = [
       request.pictures ? (zh ? mediaPicturesZh : mediaPicturesEn).trimEnd() : "",
       request.videos ? (zh ? mediaVideosZh : mediaVideosEn).trimEnd() : ""
@@ -178,11 +267,36 @@ export const researchLookupStep: StepDefinition<ResearchLookupRequest, LookupRep
       scope: JSON.stringify(request.scope),
       known: JSON.stringify(request.known?.trim() || "")
     };
+    if (request.searchOnly && request.outline)
+      return renderTemplate(zh ? outlineZh : outlineEn, {
+        outline: renderTemplate(zh ? outlineFirstZh : outlineFirstEn, {
+          think: (zh ? outlineThinkZh : outlineThinkEn).trimEnd(),
+          value: (zh ? outlineValueZh : outlineValueEn).trimEnd()
+        }).trimEnd(),
+        ...about
+      });
     if (request.searchOnly) return renderTemplate(zh ? briefZh : briefEn, about);
+    const outline = request.settled
+      ? renderTemplate(zh ? outlineSettledZh : outlineSettledEn, {
+          outline: request.settled,
+          value: (zh ? outlineValueZh : outlineValueEn).trimEnd()
+        }).trimEnd() +
+        (request.others?.length
+          ? `\n${renderTemplate(zh ? outlinePartZh : outlinePartEn, { others: request.others.join(zh ? "、" : "; ") }).trimEnd()}`
+          : "")
+      : "";
     return renderTemplate(zh ? templateZh : templateEn, {
+      ask: (outline ? (zh ? askOutlineZh : askOutlineEn) : zh ? askZh : askEn).trimEnd(),
+      outline: outline ? `${outline}\n\n` : "",
+      // With an outline, its own rule already says what `value` holds: a method or an arrangement, not only a number.
+      value: outline ? "" : zh ? valueZh.trimEnd() : `${valueEn.trimEnd()} `,
+      near: request.nearCards ? (zh ? nearCardsZh.trimEnd() : `${nearCardsEn.trimEnd()} `) : "",
       pace: deep
         ? `${translate(language, "research.deep")} ${translate(language, "research.web")} ${(zh ? paceDeepZh : paceDeepEn).trimEnd()}`
-        : (request.recheck ? (zh ? paceRecheckZh : paceRecheckEn) : zh ? paceZh : paceEn).trimEnd(),
+        : renderTemplate(zh ? paceZh : paceEn, {
+            pages: String(request.pages ?? LOOKUP_PAGES),
+            length: (outline ? (zh ? lengthOutlineZh : lengthOutlineEn) : zh ? lengthZh : lengthEn).trimEnd()
+          }).trimEnd(),
       media: media ? `${media}\n` : "",
       ...about
     });
@@ -191,10 +305,46 @@ export const researchLookupStep: StepDefinition<ResearchLookupRequest, LookupRep
   parse: raw => parseLookupReply(raw)
 };
 
+/** The 淺研究 look-up that drafts the card's sections in the same reply. */
+export const researchLookupOutlineStep: StepDefinition<ResearchLookupRequest, LookupReply> = {
+  ...researchLookupStep,
+  schema: RESEARCH_LOOKUP_OUTLINE_SCHEMA
+};
+
+/** Settles the card's question and sections before anything is looked up; no web. */
+export const researchLookupDraftStep: StepDefinition<ResearchLookupRequest, LookupReply> = {
+  id: "research-lookup-draft",
+  version: 1,
+  render: request => {
+    const zh = instructionLanguageOf(request.contentLanguage ?? request.language) === "zh";
+    return renderTemplate(zh ? draftZh : draftEn, {
+      think: (zh ? outlineThinkZh : outlineThinkEn).trimEnd(),
+      title: JSON.stringify(request.title),
+      scope: JSON.stringify(request.scope)
+    });
+  },
+  schema: {
+    type: "object",
+    additionalProperties: false,
+    properties: {
+      question: RESEARCH_LOOKUP_OUTLINE_SCHEMA.properties.question,
+      outline: RESEARCH_LOOKUP_OUTLINE_SCHEMA.properties.outline
+    },
+    required: ["question", "outline"]
+  },
+  parse: raw => {
+    const value: unknown = JSON.parse(raw);
+    if (!isRecord(value) || !Array.isArray(value.outline)) throw new Error("The outline reply has the wrong shape.");
+    return parseLookupReply(JSON.stringify({ ...value, facts: [], media: [], notFound: [] }));
+  }
+};
+
 const LABELS = {
   zh: {
-    facts: "已打開來源核對的事實（可附連結）：",
-    leads: "線索（沒打開、未核對，不附連結）：",
+    question: "這張卡片的問題：",
+    outline: "大綱（段名｜形式｜要讓讀者看到什麼）：",
+    facts: "有來源網頁的事實（可附連結）：",
+    leads: "線索（來源沒打開，不附連結）：",
     searched: "搜尋結果（沒打開核對，當作據報；可附這裡的連結）：",
     pictures: "可用的圖片（來源頁已打開）：",
     videos: "可用的影片（影片頁已打開）：",
@@ -203,8 +353,10 @@ const LABELS = {
     sourcePage: "來源頁"
   },
   en: {
-    facts: "Checked facts (cite with the link):",
-    leads: "Leads, not opened or checked (no link):",
+    question: "The question of this card:",
+    outline: "Outline (section | form | contents):",
+    facts: "Facts from pages (cite with the link):",
+    leads: "Leads, not opened (no link):",
     searched: "Search results, not opened or checked: treat as reported; these links may be cited:",
     pictures: "Usable pictures (source page opened):",
     videos: "Usable videos (video page opened):",
@@ -240,33 +392,16 @@ export function lookupQuotes(reply: LookupReply, events: readonly unknown[]): { 
   return parseSourceQuotes(items);
 }
 
-/** One fact of a page the look-up opened (its own web events show it), with the sentence it copied from there. */
-export interface OpenedFact {
-  url: string;
-  fact: string;
-  value: string;
-  quote: string;
-}
-
-/** What a second look (`recheck`) brought: the facts of the pages it opened, and the statements it says it could not check. */
-export interface RecheckFound {
-  facts: OpenedFact[];
-  notFound: string[];
-}
-
-/**
- * The reply of a second look. A fact counts only when the page's own web event shows that it was opened (same trust as
- * {@link lookupQuotes}); undefined when no page was opened at all, because then nothing was looked at.
- */
-export function recheckFound(reply: LookupReply, events: readonly unknown[]): RecheckFound | undefined {
-  const opened = new Map<string, string>();
-  for (const url of openedUrlsFromEvents(events)) if (!opened.has(webUrlKey(url))) opened.set(webUrlKey(url), url);
-  if (!opened.size) return undefined;
-  const facts = reply.facts.flatMap(item => {
-    const url = opened.get(webUrlKey(item.url));
-    return url ? [{ url, fact: item.fact, value: item.value, quote: item.quote ?? "" }] : [];
-  });
-  return { facts, notFound: reply.notFound };
+/** The card's question and sections as the writing call reads them, cleaned as plain text; empty when the reply named no section. */
+export function outlineText(reply: LookupReply, language: ContentLanguage): string {
+  const labels = LABELS[instructionLanguageOf(language)];
+  const lines = (reply.outline ?? [])
+    .map(item => ({ ...item, section: plain(item.section, 80).replace(/[#|]/g, "").trim() }))
+    .filter(item => item.section)
+    .slice(0, 6)
+    .map(item => `- ${item.section} | ${item.form} | ${plain(item.shows)}`);
+  if (!lines.length) return "";
+  return `${labels.question} ${plain(reply.question ?? "")}\n${labels.outline}\n${lines.join("\n")}`;
 }
 
 /** The pages a search-only look-up named for its facts, once each, in their order; only addresses its own search returned. */

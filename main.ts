@@ -1,3 +1,5 @@
+import { justDoneOf } from "./experiences/visual-map/just-done";
+import { stopAtAppExit } from "./experiences/app-exit";
 import {
   availableModels,
   currentModelChoice,
@@ -79,9 +81,7 @@ import { runArrangePictures } from "./core/steps/book-pipeline/arrange-pictures"
 import { runComposeFigures } from "./core/steps/book-pipeline/compose-figures";
 import { runCheckFigures } from "./core/steps/book-pipeline/check-figures";
 import { drawContactSheet } from "./ui/contact-sheet";
-import { runAiBookProof, runAiProof } from "./core/steps/book-pipeline/ai-proof";
-import { runAiFix } from "./core/steps/book-pipeline/ai-fix";
-import { runChapterRead } from "./core/steps/book-pipeline/chapter-read";
+import { bookProofPorts } from "./experiences/visual-map/book-proof-ports";
 import { createCommonsPorts } from "./experiences/visual-map/commons-ports";
 import { ResearchCovers } from "./experiences/visual-map/research-covers";
 import { withCover } from "./experiences/visual-map/card-cover";
@@ -133,10 +133,11 @@ import {
   type NoteStylePorts
 } from "./ai/note-style-references";
 import { ChoiceModal } from "./ui/modals/choice-modal";
+import { adoptMapChatRecords, switchMapChatRecords } from "./ui/map-chat-records-default";
 import { turnMapChatRecordsOff, type MapChatRecordsSwitch } from "./ui/modals/map-chat-records-off-modal";
 import { PromptPreviewModal } from "./ui/modals/prompt-preview-modal";
 import { DebugLogModal } from "./ui/modals/debug-log-modal";
-import { AiUsageModal, VisualAgentMapSettingTab } from "./ui/settings-tab";
+import { askAiUsage, VisualAgentMapSettingTab } from "./ui/settings-tab";
 import { reportSettingsSave } from "./ui/settings-save";
 import { join } from "node:path";
 import {
@@ -174,6 +175,8 @@ import { withAtomicReplace } from "./store-fs-adapter";
 import { OutlineView, OUTLINE_VIEW_TYPE } from "./ui/outline-view";
 import { chooseAndImportExchange } from "./experiences/visual-map/outline-exchange-io";
 import { ShareModal, startShareFlow, type ShareOpener } from "./experiences/sharing/share-modal";
+import { rememberShareLayout } from "./experiences/sharing/share-layout-memory";
+import { registerBookReader } from "./experiences/visual-map/book-reader-view";
 import { releaseMermaidCapture } from "./experiences/sharing/share-exporter";
 import { ShareTranslationCache } from "./experiences/sharing/share-translate-plan";
 import { obsidianTranslateDom } from "./experiences/sharing/share-translate-dom";
@@ -187,14 +190,14 @@ import { loadableImages } from "./ui/image-candidates";
 import { prepareImageSearch } from "./core/steps/research-image/slots-step";
 import { AiCalls } from "./core/ai-calls";
 import type { AiRuntimeId } from "./core/ai-runtime";
+import { claudeCallKey } from "./core/claude-payer";
 import { AiRuntimeService } from "./core/ai-runtime-service";
 import { READING_SCALES } from "./core/repository-settings";
 import { ModelDiscovery, type ModelDiscoveryState } from "./core/model-discovery";
 import { ShallowExpansionCoordinator, type ExpansionBatchState } from "./experiences/visual-map/expansion-batch";
 import { ResearchProgressStore } from "./experiences/visual-map/research-progress";
 import { TopicRuns } from "./experiences/visual-map/topic-run";
-import { inertHtmlText } from "./core/argument-map/source-proof";
-import { createPageFetch } from "./experiences/visual-map/page-transport";
+import { programPages, safePages } from "./experiences/visual-map/page-transport";
 import type { ResearchObserver } from "./ai/research-observer";
 import { AiTaskService } from "./core/ai-task-service";
 import { mermaidSyntaxCheck } from "./ai/mermaid-safety";
@@ -305,16 +308,17 @@ export default class VisualAgentMapPlugin extends Plugin {
     repository: () => this.repo,
     running: () => this.running,
     activeTasks: () => this.activeTasks,
+    expanding: () => this.quickExpandPending,
+    batches: () => this.expansionBatches,
     askModel: (...args) => this.askModel(...args),
     proof: () => ({
       aiCalls: () => this.aiCalls,
-      pageFetch: signal => createPageFetch({ signal }),
-      parseHtml: inertHtmlText,
+      ...safePages,
       timeoutMs: () => this.settings.aiTaskTimeoutMinutes * 60_000
     }),
     image: () => ({
       search: (query, model, signal, run) => this.searchImages(query, model, signal, run),
-      probe: (found, signal) => loadableImages(found, signal),
+      probe: (found, signal, minEdge) => loadableImages(found, signal, minEdge),
       timeoutMs: () => this.settings.aiTaskTimeoutMinutes * 60_000
     }),
     stages: () => ({
@@ -418,9 +422,9 @@ export default class VisualAgentMapPlugin extends Plugin {
       content
     });
   }
-  /** The editor menu item and the command of "find another picture" (no public API for a picture's menu in reading mode). */
+  /** The editor menu item and the command of "find another picture" (a right click on the picture itself: `watchPictures`). */
   private registerBookRefind(): void {
-    const refind = this.bookRefindSlot;
+    const refind = this.bookNoteView.watchPictures(this, this.bookRefindSlot);
     this.registerEvent(
       this.app.workspace.on("editor-menu", (menu, editor, view) => {
         const at = this.bookNoteView.bookFigureAt(editor, view.file?.path);
@@ -430,7 +434,7 @@ export default class VisualAgentMapPlugin extends Plugin {
           item
             .setTitle(t(running ? "ui.book_refind_cancel" : "ui.book_refind_menu"))
             .setIcon("image")
-            .onClick(() => refind.press(at.path, at.url))
+            .onClick(() => refind.press(at.path, at.url, running))
         );
       })
     );
@@ -557,6 +561,7 @@ export default class VisualAgentMapPlugin extends Plugin {
     this.app.workspace.onLayoutReady(() => {
       this.bookNoteView.refreshBookNotesSoon();
       void this.autoResumeBooks();
+      void adoptMapChatRecords(this);
     });
   }
   /** Books this device is driving: per-device storage (never the synced plugin data), so a map file from elsewhere cannot start paid calls. */
@@ -595,7 +600,7 @@ export default class VisualAgentMapPlugin extends Plugin {
     readRaw: path => this.app.vault.adapter.read(path),
     mutate: work => this.mutate(work),
     wanted: () => this.settings.webResearch !== false && this.settings.mapChatFindImages,
-    busy: path => this.topicRuns.isBusy(path) || this.topicRuns.hasTask(path),
+    busy: path => this.topicRuns.noteRuns.holds(path, "followUp"),
     log: line => this.logs.appendLog("info", line)
   });
   readonly bookPipelineRuns = new BookPipelineRuns({
@@ -624,10 +629,10 @@ export default class VisualAgentMapPlugin extends Plugin {
       })(mapPath, work),
     runPlan: (step, request, run) => runPlanStep(this.aiCalls, step, request, run),
     runProofread: (request, run) => runProofread(this.aiCalls, request, run),
-    aiProof: (request, run) => runAiProof(this.aiCalls, request, run),
-    aiFix: (request, run) => runAiFix(this.aiCalls, request, run),
-    chapterRead: (request, run) => runChapterRead(this.aiCalls, request, run),
-    aiBookProof: (request, run) => runAiBookProof(this.aiCalls, request, run),
+    ...bookProofPorts(
+      () => this.aiCalls,
+      () => this.repo
+    ),
     findImages: (request, run) => runFindImages(this.aiCalls, request, run),
     lookAtImage: (request, run) => runImageFitCheck(this.aiCalls, request, run),
     // A candidate picture for the model to look at: https over Node (no silent redirect, no private address), 8 MB cap while streaming, PNG/JPEG/GIF/WebP, 15 s, shrunk to the model's image input. Held in memory only, never written to the vault.
@@ -751,6 +756,8 @@ export default class VisualAgentMapPlugin extends Plugin {
   readonly aiRuntime = new AiRuntimeService({
     codexPath: () => this.settings.codexPath,
     claudePath: () => this.settings.claudePath,
+    claudePaidByKey: () => this.settings.claudePayer === "apiKey",
+    claudeKey: () => claudeCallKey(this.settings, this.app.secretStorage),
     taskTimeoutMs: () => this.settings.aiTaskTimeoutMinutes * 60_000,
     clientVersion: () => this.manifest.version || "0.0.0",
     pluginDirectory: () => this.pluginDirectory(),
@@ -783,6 +790,7 @@ export default class VisualAgentMapPlugin extends Plugin {
       return { status, headers, text, arrayBuffer };
     },
     videoPlayable: youtubePlayable,
+    pages: programPages(() => this.settings.pageReading),
     otherLanguage: otherLanguageNotice,
     // The same mermaid Obsidian renders with; a missing or failing parser refuses the diagram rather than trusting it.
     mermaidParses: async (code: string): Promise<boolean> => (await this.mermaidSyntax(code)) === "ok"
@@ -1007,7 +1015,7 @@ export default class VisualAgentMapPlugin extends Plugin {
           ? { saveOnly: true, layout: "ebook" as const }
           : {
               layout: this.settings.shareOpenMapIds?.includes(source.map.id) ? ("map" as const) : ("ebook" as const),
-              onLayoutChange: (value: "map" | "ebook") => void this.rememberShareLayout(source.map.id, value)
+              onLayoutChange: (value: "map" | "ebook") => void rememberShareLayout(this, source.map.id, value)
             }),
         translation: {
           service: this.shareTranslate,
@@ -1020,14 +1028,6 @@ export default class VisualAgentMapPlugin extends Plugin {
         }
       }).open();
     startShareFlow(this.app, view?.mapExport.shareSnapshot(), open);
-  }
-  /** Remembers per book which layout its share uses; only the mind-map choice is stored (a name in the list means mind map, otherwise ebook). */
-  private async rememberShareLayout(mapId: string, value: "map" | "ebook"): Promise<void> {
-    const rest = (this.settings.shareOpenMapIds ?? []).filter(id => id !== mapId);
-    const next = value === "map" ? [...rest, mapId] : rest;
-    if (next.length) this.settings.shareOpenMapIds = next;
-    else delete this.settings.shareOpenMapIds;
-    await this.saveSettings();
   }
   async activateOutline(source?: VisualAgentMapView): Promise<void> {
     let leaf: WorkspaceLeaf | null = this.app.workspace.getLeavesOfType(OUTLINE_VIEW_TYPE)[0] ?? null;
@@ -1250,6 +1250,7 @@ export default class VisualAgentMapPlugin extends Plugin {
     });
     this.ready = initialize;
     this.registerView(VIEW_TYPE, leaf => new VisualAgentMapView(leaf, this));
+    registerBookReader(this);
     this.app.workspace.onLayoutReady(() => this.nodeDetailsSidebar.closeEmptyReaders());
     // A pane tab the user closed (Cmd+W, detach) is noticed when it goes.
     this.registerEvent(this.app.workspace.on("layout-change", () => this.nodeDetailsSidebar.layoutChanged()));
@@ -1427,17 +1428,7 @@ export default class VisualAgentMapPlugin extends Plugin {
     });
     this.registerVaultEvents();
     this.app.workspace.onLayoutReady(() => watchLinkIndex(this, this.repo.linkIndex));
-    this.registerAppExitStop();
-  }
-  /** Quitting Obsidian does not call onunload: stop running AI calls here too, so no provider process outlives the app. */
-  registerAppExitStop(): void {
-    this.registerDomEvent(window, "beforeunload", () => {
-      try {
-        this.resetCodexRuntime();
-      } finally {
-        this.aiRuntime.terminateOwnedProcesses();
-      }
-    });
+    stopAtAppExit(this);
   }
   /** First install only (no saved settings, no workspace, nothing to reconnect): make one blank map to land on. */
   private async initializeFirstInstall(hasSaved: boolean): Promise<void> {
@@ -1947,7 +1938,7 @@ export default class VisualAgentMapPlugin extends Plugin {
   }
   /** Picture-book pipeline entries (the screen and the commands call these; refusals are thrown as BookPipelineRunError). */
   startBookPipeline(mapPath: string, options: { restart?: boolean; language?: ContentLanguage } = {}): Promise<void> {
-    return this.bookPipelineRuns.start(mapPath, options);
+    return this.bookPipelineRuns.start(mapPath, { oneStop: true, ...options });
   }
   /** Gives up a v2 book: drops its v2 `bookPipeline` key and moves the sidecar into the map's Archive folder (giveUpV2Book). */
   giveUpV2Book(mapPath: string): Promise<void> {
@@ -1985,8 +1976,8 @@ export default class VisualAgentMapPlugin extends Plugin {
   stopBookPipeline(mapPath: string, options: { saved?: boolean } = {}): Promise<void> {
     return this.bookPipelineRuns.stop(mapPath, options);
   }
-  abandonBookPipeline(mapPath: string): Promise<void> {
-    return this.bookPipelineRuns.abandon(mapPath);
+  abandonBookPipeline(mapPath: string, takeOff?: (runId: string) => Promise<boolean>): Promise<void> {
+    return this.bookPipelineRuns.abandon(mapPath, takeOff);
   }
   fixBookAgain(mapPath: string): Promise<void> {
     return this.bookPipelineRuns.fixAgain(mapPath);
@@ -2043,6 +2034,7 @@ export default class VisualAgentMapPlugin extends Plugin {
     this.readingActions?.clear();
   }
   onunload(): void {
+    justDoneOf(this).close();
     this.releaseReadingSize();
     // Background diagram jobs stop before the repository does, so none can apply a result after the vault is released.
     this.topicRuns.dispose();
@@ -2177,11 +2169,7 @@ export default class VisualAgentMapPlugin extends Plugin {
   }
   /** The settings switch "save map AI conversations". Off: writers stop, then the owner chooses to keep or delete the saved records. */
   async setMapChatRecords(on: boolean): Promise<void> {
-    if (this.settings.mapChatRecords === on) return;
-    this.settings.mapChatRecords = on;
-    // Before the save: one that fails must not leave an open map recording while the switch shows off.
-    for (const writer of this.mapChatRecordWriters) writer.setEnabled(on);
-    await reportSettingsSave(this, this.saveSettings());
+    if (!(await switchMapChatRecords(this, on, this.mapChatRecordWriters))) return;
     // The side window of every open map shows or hides its "New conversation" button without waiting for a repaint.
     const refreshViews = (): void => {
       for (const view of this.views()) view.refreshChatRecordsSwitch();
@@ -2194,12 +2182,12 @@ export default class VisualAgentMapPlugin extends Plugin {
       stillOff: () => !this.settings.mapChatRecords
     });
   }
-  /** Opens this plugin's page in the Obsidian settings window (used by the map chat's find-images status line). */
-  openSettingsTab(): void {
+  /** Opens this plugin's page in the Obsidian settings window; "research" goes on to the Research section of its Advanced page. */
+  openSettingsTab(section?: "research"): void {
     const setting = (this.app as unknown as { setting?: { open(): void; openTabById(id: string): void } }).setting;
-    if (!setting) return;
-    setting.open();
-    setting.openTabById(this.manifest.id);
+    setting?.open();
+    setting?.openTabById(this.manifest.id);
+    if (setting && section) this.settingTab?.openAdvanced(t("ui.settings_group_research"));
   }
   async changeLanguage(value: unknown): Promise<boolean> {
     const next = uiLocale(value);
@@ -2308,14 +2296,9 @@ export default class VisualAgentMapPlugin extends Plugin {
     if (this.usageNoticePending(model)) {
       const provider = this.runtimeIdFor(model);
       hooks?.noticeOpening?.();
-      // Two runs that start together wait for one notice.
-      const open = this.usageNotices.get(provider);
-      const notice = open ?? new Promise<boolean>(resolve => new AiUsageModal(this.app, provider, resolve).open());
-      this.usageNotices.set(provider, notice);
-      const confirmed = await notice;
-      if (this.usageNotices.get(provider) === notice) this.usageNotices.delete(provider);
+      const { confirmed, first } = await askAiUsage(this, provider, this.usageNotices);
       if (!confirmed) return false;
-      if (!open) await this.setUsageNoticeSeen(model);
+      if (first) await this.setUsageNoticeSeen(model);
     }
     await run();
     return true;
@@ -2396,13 +2379,6 @@ export default class VisualAgentMapPlugin extends Plugin {
   }
   openDetails(file: TFile, intent?: PaneIntent, plainTab?: string, sentence?: string): Promise<void> {
     return this.nodeDetailsSidebar.openDetails(file, intent, plainTab, sentence);
-  } /** Whether this plugin instance is running, queued or batching an AI task for the note. A `running` note that is not busy was left by a reload. */
-  isNoteTaskBusy(path: string): boolean {
-    if (this.running.has(path) || this.activeTasks.has(path) || this.quickExpandPending.has(path)) return true;
-    if (this.expansionCoordinator.isRunning(path)) return true;
-    for (const batch of this.expansionBatches.values())
-      if (batch.status === "running" && (batch.currentPath === path || batch.queuedPaths.includes(path))) return true;
-    return false;
   }
 
   closeStaleDetails(): void {
@@ -2596,10 +2572,6 @@ export default class VisualAgentMapPlugin extends Plugin {
   /** Aborts the background chart step of one note (a new run on that note replaces it), or of every note. */
   abortChartJobs(path?: string): void {
     this.topicRuns.charts.abortCharts(path);
-  }
-  /** Runs the chart step in the background for a note that was just written; see {@link TopicRuns.addChartsAfterWrite}. */
-  addChartsAfterWrite(job: Parameters<TopicRuns["charts"]["addChartsAfterWrite"]>[0]): void {
-    this.topicRuns.charts.addChartsAfterWrite(job);
   }
   private pluginDirectory(): string {
     const adapter = this.app.vault.adapter;

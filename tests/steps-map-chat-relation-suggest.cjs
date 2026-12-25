@@ -82,7 +82,7 @@ function fakeChat() {
 
 async function harness() {
   const { repo, app } = fixture('en');
-  const settings = { ...DEFAULT_SETTINGS, language: 'en', cliModel: 'claude:sonnet' };
+  const settings = { ...DEFAULT_SETTINGS, language: 'en', cliModel: 'claude:sonnet', mapChatRecords: false };
   repo.settings = settings;
   const doc = { id: 'map-a', title: 'Steak', version: 1, nodes: [], viewport: { x: 0, y: 0, zoom: 1 } };
   await repo.ensureTopicFolders('Agent Workspace/Topics/map-a');
@@ -116,7 +116,7 @@ async function harness() {
   const chat = fakeChat();
   view.chat = chat;
   await view.mapWrite.hydrate();
-  const send = async text => { chat.draft = text; await view.chatControl.sendMapChat(); };
+  const send = async text => { chat.draft = text; await view.chatTurns.control.sendMapChat(); };
   const file = () => app.vault.read(app.vault.getAbstractFileByPath(MAP));
   const hash = async () => crypto.createHash('sha256').update(await file()).digest('hex');
   return { repo, app, ids, control, view, chat, send, hash, saved: () => repo.readMap(MAP) };

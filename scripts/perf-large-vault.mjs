@@ -218,7 +218,7 @@ async function limitsOfMap(cdp, vault, topic, cards, report, groups) {
   await measure("chat answers with a plan", "click", () => cdp.press("Enter"), `()=>${apply}`);
   await measure("chat adds 10 cards", "click", () => cdp.evaluate(`(${apply}.click(),true)`), count(n + 10));
   const research = (name, branch) => measure(name, "hand", async () => {
-    await js(`window.__vamSettled=false;v.multiResearch.startMultiResearch({requirements:"",rewrite:true},undefined,undefined,o=>{window.__vamSettled=true;if(o.succeeded!==5)window.__vamError="research: "+JSON.stringify(o).slice(0,300)},undefined,undefined,["l0","l1","l2","l3","l4"].map(x=>"${branch}-"+x)).catch(e=>{window.__vamError=String(e)})`)();
+    await js(`window.__vamSettled=false;void v.multiResearch.startMultiResearch({request:{requirements:"",rewrite:true},ids:["l0","l1","l2","l3","l4"].map(x=>"${branch}-"+x)}).then(o=>{window.__vamSettled=true;if(o.succeeded!==5)window.__vamError="research: "+JSON.stringify(o).slice(0,300)})`)();
     await cdp.evaluate(`${shownView}.containerEl.querySelector(".vam-map-chat-input").focus();true`);
     // The press that starts the run is a click; from here on it is typing.
     await type("typing on "); await cdp.evaluate("__vamLimits.begin()");
@@ -313,7 +313,7 @@ export async function runLong({ vault, minutes, cards = 100, run, onResult }) {
         await step("delete", `await p.mutate(()=>v.topicRemoval.removeInQueue(n("${branch}-l3"),false))`),
         await step("undo delete", "await p.mutate(()=>v.historyTravel.travel(false))"),
         await step("fold", `for(const _ of [0,1]){await p.mutate(()=>v.mapWrite.mapChange(m=>{const x=m.nodes.find(y=>y.id==="${branch}");x.collapsed=!x.collapsed}))}`),
-        await step("research 2", `await new Promise((done,fail)=>v.multiResearch.startMultiResearch({requirements:"",rewrite:true},undefined,undefined,done,undefined,undefined,["${branch}-l0","${branch}-l1"]).catch(fail))`),
+        await step("research 2", `await v.multiResearch.startMultiResearch({request:{requirements:"",rewrite:true},ids:["${branch}-l0","${branch}-l1"]})`),
         await step("close", `app.workspace.getLeaf("tab");for(const x of p.views())x.leaf.detach();for(const x of app.workspace.getLeavesOfType("empty").slice(1))x.detach()`)
       ];
       await cdp.send("HeapProfiler.collectGarbage");

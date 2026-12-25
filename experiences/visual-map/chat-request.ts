@@ -1,3 +1,4 @@
+import type { ChatView } from "./chat-view";
 import { outputLanguageForMap, mapChatLanguageSources } from "../../core/content-language";
 import { unitForLanguage } from "../../core/book-pipeline/length-plan";
 import { effectiveSummaryRange, type SummaryItem, type TextItem } from "./canvas-items";
@@ -22,7 +23,8 @@ import { PLACEHOLDER_MAP_NAMES, isPlaceholderMapTitle } from "../../core/default
 import { type MapDocument, type MapNode } from "../../map-model";
 import { isManagedMapPath, type Note, isPlaceholder } from "../../repository";
 import { bookPlanChatInput, type BookPlanChatDeps } from "./book-plan-chat";
-import { MapChatPanel, type MapChatChip, type MapChatOrigin } from "./map-chat";
+import { type MapChatChip, type MapChatOrigin } from "./map-chat";
+import type { FoundCards } from "./map-chat-types";
 import {
   buildMapChatContext,
   MAP_CHAT_OTHER_CARDS_LIMIT,
@@ -50,19 +52,31 @@ import type { MapChatFiles } from "../../core/map-chat-files";
 
 /** What building a map chat request needs from the map view. */
 export interface ChatRequestHost {
-  plugin(): VisualAgentMapPlugin;
+  plugin(): Pick<
+    VisualAgentMapPlugin,
+    "aiCalls" | "aiTasks" | "currentModelChoice" | "knowledgeIndex" | "logs" | "modelLabel" | "repo" | "settings"
+  >;
   session(): MapSession;
   chatTurn(): ChatTurnState;
-  runAvailability(): RunAvailability;
-  cards(): CardTaskContext;
+  runAvailability(): Pick<RunAvailability, "otherProviderTarget">;
+  cards(): Pick<
+    CardTaskContext,
+    | "hypothesisLeaningOf"
+    | "hypothesisStrengthOf"
+    | "readMapSourceGroups"
+    | "relationsEnabled"
+    | "topicKindOf"
+    | "usageMapField"
+  >;
   chatFiles(): MapChatFiles;
-  chatLog(): ChatRecords;
-  chatPicture(): ChatPicture;
-  chatRollup(): ChatRollup;
+  chatLog(): Pick<ChatRecords, "markOwnFilesRecorded">;
+  chatPicture(): Pick<ChatPicture, "chatSelectedImage" | "readChatImage">;
+  chatRollup(): Pick<ChatRollup, "finalQuestions">;
   closed(): boolean;
   refResolved(): ReadonlyMap<string, RefResolution>;
   onScreenSiblingOrder(map: MapDocument): MapNode[];
   bookPlanChatDeps(): BookPlanChatDeps;
+  /** Shows a card of another map; the conversation stays open in this tab. */
   locateCrossMapCard(card: CorpusCard): Promise<void>;
   readChatFile(path: string): Promise<{ file: TFile; text: string; editor: Editor | null } | null>;
 }
@@ -70,7 +84,7 @@ export interface ChatRequestHost {
 /** Builds what one map chat message sends, and keeps the reading of files, past cards and map sources it needs. */
 export class ChatRequest {
   constructor(private readonly host: ChatRequestHost) {}
-  private get plugin(): VisualAgentMapPlugin {
+  private get plugin(): ReturnType<ChatRequestHost["plugin"]> {
     return this.host.plugin();
   }
   private get map(): MapDocument | null {
@@ -85,22 +99,22 @@ export class ChatRequest {
   private get chatTurn(): ChatTurnState {
     return this.host.chatTurn();
   }
-  private get runAvailability(): RunAvailability {
+  private get runAvailability(): ReturnType<ChatRequestHost["runAvailability"]> {
     return this.host.runAvailability();
   }
-  private get cardContext(): CardTaskContext {
+  private get cardContext(): ReturnType<ChatRequestHost["cards"]> {
     return this.host.cards();
   }
   private get chatFiles(): MapChatFiles {
     return this.host.chatFiles();
   }
-  private get chatLog(): ChatRecords {
+  private get chatLog(): ReturnType<ChatRequestHost["chatLog"]> {
     return this.host.chatLog();
   }
-  private get chatPicture(): ChatPicture {
+  private get chatPicture(): ReturnType<ChatRequestHost["chatPicture"]> {
     return this.host.chatPicture();
   }
-  private get chatRollup(): ChatRollup {
+  private get chatRollup(): ReturnType<ChatRequestHost["chatRollup"]> {
     return this.host.chatRollup();
   }
   private get closed(): boolean {
@@ -209,8 +223,8 @@ export class ChatRequest {
   }
   /**
    * The waiting cards for this message (the ones the user added first, then `found` ones), read again now under the reference rules
-   * (a card that is gone, archived or unreadable is dropped), then forgotten. The found ones carry `foundByAi` and are named in a
-   * notice that can locate each.
+   * (a card that is gone, archived or unreadable is dropped), then forgotten. The found ones carry `foundByAi` and are named under
+   * the reply (see {@link foundForReply}).
    */
   private async takeOtherMapCards(
     found: readonly CorpusCard[] = [],
@@ -268,25 +282,25 @@ export class ChatRequest {
     this.chatTurn.foundSent = { cards: sentFound, cut, byWords: this.chatTurn.foundByWords };
     return cards;
   }
-  /** "AI found N past cards", each a link that locates it, so a reply that names a card can be followed. */
-  noticeFoundCards(found: { cards: readonly CorpusCard[]; cut: boolean }): void {
-    const make = (window as { createFragment?: typeof createFragment }).createFragment;
-    const text = `${t("ui.map_chat_found_0", found.cards.length)}${found.cut ? ` ${t("ui.map_chat_found_cut")}` : ""}`;
-    new Notice(
-      make
-        ? make(frag => {
-            frag.createSpan({ text });
-            for (const card of found.cards)
-              frag
-                .createEl("a", { text: `${card.mapTitle}: ${card.title}`, href: "#" })
-                .addEventListener("click", event => {
-                  event.preventDefault();
-                  void this.host.locateCrossMapCard(card);
-                });
-          })
-        : text,
-      8000
-    );
+  /** The past cards VAM found and sent, for the reply they went with: each opens the card it names. */
+  foundForReply(found: { cards: readonly CorpusCard[]; cut: boolean }): FoundCards {
+    return {
+      cut: found.cut,
+      cards: found.cards.map(card => ({
+        mapId: card.mapId,
+        mapTitle: card.mapTitle,
+        title: card.title,
+        open: () => void this.openFound(card)
+      }))
+    };
+  }
+  /** The list stays with the conversation, so the card's note and map may have been renamed or moved since: they are looked up by id. */
+  private async openFound(card: CorpusCard): Promise<void> {
+    const ref = { id: "", mapId: card.mapId, nodeId: card.nodeId, pathHint: card.mapPath };
+    const now = await resolveKnowledgeRefs([ref], this.plugin.repo.knowledgeRefIO())
+      .then(found => found.get(""))
+      .catch(() => undefined);
+    await this.host.locateCrossMapCard(now?.ok ? { ...card, mapPath: now.mapPath, notePath: now.notePath } : card);
   }
   /** Every bracket of the map for the chat context: the effective range, so the AI reads what the canvas shows (decision #6). */
   private chatSummaries(): MapChatSummary[] | undefined {
@@ -512,7 +526,7 @@ export class ChatRequest {
     context: MapChatRequest["context"],
     facts: {
       message: string;
-      chat: MapChatPanel;
+      chat: ChatView;
       origin: MapChatOrigin;
       continuation: NonNullable<MapChatOrigin["chain"]>["continuation"] | undefined;
       map: MapDocument;
@@ -614,7 +628,7 @@ export class ChatRequest {
   }
   async buildChatRequest(
     message: string,
-    chat: MapChatPanel,
+    chat: ChatView,
     origin: MapChatOrigin,
     signal: AbortSignal = new AbortController().signal,
     /** The model of this turn, resolved once by the conversation (after its usage notice): every AI call of the build uses it. */

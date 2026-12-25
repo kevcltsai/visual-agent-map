@@ -349,7 +349,7 @@ test('B4: families left out are counted with their reason; a run where every fam
 
 test('a card queued for research counts as busy', async () => {
   const h = await tree();
-  h.host.expansionCoordinator.isQueued = file => file === h.rent.path;
+  h.host.expansionBatches.set('batch', { status: 'running', queuedPaths: [h.rent.path] });
   await finish(h);
   assert.ok(!h.requests.some(request => titles(request).includes('Rent')));
 });
@@ -658,4 +658,18 @@ test('a number in a summary the user typed on the card is not corrected; in one 
     await finish(h);
     assert.equal((await h.repo.readNote(h.cost.path)).summary, expected, JSON.stringify(mark));
   }
+});
+
+test('a changed card that goes back to its old numbers was last seen while its research was on: it is not left "running"', async () => {
+  const h = await tree();
+  await h.repo.updateNote(h.rent.path, { status: 'running' }, { keepUpdated: true });
+  const before = await h.repo.readNote(h.rent.path, h.view.map);
+  await research(h, h.rent, 'A short summary.', 'Rent is 20.');
+  await sync(h);
+  let ended;
+  await h.view.treeProof.startTreeProof(undefined, { sources: new Map(), restore: new Map([[h.rent.id, before]]), ended: end => { ended = end; } });
+  assert.equal(ended.notRestored.length, 0);
+  const after = await h.repo.readNote(h.rent.path, h.view.map);
+  assert.equal(after.detail.trim(), 'Rent is 12.');
+  assert.equal(after.status, 'completed');
 });

@@ -1,4 +1,5 @@
 import { type ReferenceGroup } from "../../ai/reference-materials";
+import { cardDepth } from "../../core/card-depth";
 import { researchBatchCalls } from "../../core/research-calls";
 import { groupByRoot } from "../../core/research-plan";
 import { t } from "../../i18n";
@@ -12,6 +13,7 @@ import { type NoteLoading } from "./note-loading";
 import { type RunAvailability } from "./run-availability";
 import { type MapSession } from "./session/map-session";
 import { type TopicSelection } from "./topic-selection";
+import { justDoneOf } from "./just-done";
 import { TrustResearch } from "./trust-research";
 import { type UiParts } from "./ui-parts";
 
@@ -25,6 +27,7 @@ export interface ResearchStatusHost {
   multiResearch(): MultiResearch;
   uiParts(): UiParts;
   noteLoading(): NoteLoading;
+  quickResearch(id: string): void;
   closed(): boolean;
   render(): void;
 }
@@ -98,17 +101,11 @@ export class ResearchStatus {
           } catch {
             // No sources: the batch runs on the topics alone.
           }
-          await this.multiResearch.startMultiResearch(
-            { ...request, ...(referenceGroups.length ? { referenceGroups } : {}) },
-            retryBatchKey,
-            undefined,
-            undefined,
-            undefined,
-            undefined,
-            undefined,
-            undefined,
-            { sourcesRead }
-          );
+          await this.multiResearch.startMultiResearch({
+            request: { ...request, ...(referenceGroups.length ? { referenceGroups } : {}) },
+            retryOf: retryBatchKey,
+            sourcesRead
+          });
         })(),
       this.uiParts.fieldLinks(),
       names.length >= 2 ||
@@ -173,24 +170,20 @@ export class ResearchStatus {
         referenceGroups = undefined;
       }
     }
-    await this.multiResearch.startMultiResearch(
-      {
+    await this.multiResearch.startMultiResearch({
+      request: {
         requirements: kept?.requirements ?? "",
+        ...(kept?.noOwnRequest ? { noOwnRequest: true as const } : {}),
         ...(kept?.noteStyle ? { noteStyle: kept.noteStyle } : {}),
         ...(sameBatch && kept?.rewrite ? { rewrite: true } : {}),
         ...(sameBatch && kept?.settled ? { settled: kept.settled } : {}),
         ...(referenceGroups?.length ? { referenceGroups } : {}),
         model
       },
-      retryBatchKey,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      { userWords: kept?.userWords ?? [], sourcesRead }
-    );
+      retryOf: retryBatchKey,
+      userWords: kept?.userWords ?? [],
+      sourcesRead
+    });
   }
   /** Selects the failed topics and opens the multi-research dialog so the owner can pick another model. */
   private retryFailed(batchKey: string): void {
@@ -202,47 +195,29 @@ export class ResearchStatus {
     if (!this.host.closed()) this.host.render();
     this.openMultiResearch(batchKey);
   }
-  /** Status bar under the toolbar (same place and look as the AIM status bar) with progress, Stop, and Retry/Dismiss after failures. */
-  renderMultiResearchStatus(parent: HTMLElement): void {
+  /** 「再研究」 of one card: a quick research again when that is what did not come out, else the research window with that card, or with all of several. */
+  researchAgain(...ids: string[]): void {
+    const [id] = ids;
+    const note = this.notes.get(id);
+    // Never over a full research that came in between.
+    if (
+      ids.length === 1 &&
+      this.map &&
+      note &&
+      cardDepth(note) < 2 &&
+      justDoneOf(this.plugin).wasQuick(this.map.id, id)
+    )
+      return this.host.quickResearch(id);
+    this.selection.retryFailed(ids);
+    if (!this.host.closed()) this.host.render();
+    this.openMultiResearch();
+  }
+  /** The ways to try the failed cards of the last research on a selection again. */
+  renderRetry(parent: HTMLElement, close: () => void): void {
     const key = this.runAvailability.multiResearchKey();
-    const state = this.plugin.expansionBatches.get(key);
-    if (!state) return;
-    const running = state.status === "running";
-    if (!running && !state.failures.length) return;
-    const bar = parent.createDiv(`vam-aim-statusbar vam-multi-research-statusbar${running ? " is-active" : ""}`);
-    bar.setAttr("aria-live", "polite");
-    // Several topics run at once: the bar counts them and names the first two, which change as topics finish
-    // (owner pick, mockup 甲, 2026-11-15). One running topic is named alone, as before.
-    const names = state.runningPaths
-      .map(path => this.map?.nodes.find(node => node.path === path))
-      .map(node => (node ? this.notes.get(node.id)?.title : undefined))
-      .filter((name): name is string => !!name);
-    const runningLabel = this.multiResearch.planningBatches.has(key)
-      ? t("ui.research_plan_running")
-      : names.length > 1
-        ? t(
-            state.runningPaths.length > 2 ? "ui.multi_research_running_names_more" : "ui.multi_research_running_names",
-            state.runningPaths.length,
-            names.slice(0, 2).join(t("ui.list_separator"))
-          )
-        : names[0];
-    bar.createSpan({ cls: "vam-aim-status-title", text: t("ui.multi_research") });
-    bar.createSpan({
-      cls: `vam-aim-status-value ${running ? "vam-status-running" : "vam-status-error"}`,
-      text: this.batchProgressLabel(
-        t(running ? "ui.multi_research_progress" : "ui.multi_research_ended", state.succeeded, state.total),
-        state,
-        runningLabel
-      )
-    });
-    if (running) this.uiParts.button(bar, t("ui.stop_research"), () => this.multiResearch.stopMultiResearch());
-    else {
-      this.renderRetryFailedButton(bar, key, state);
-      const dismiss = this.uiParts.button(bar, "×", () => {
-        this.plugin.expansionBatches.delete(key);
-        if (!this.host.closed()) this.host.render();
-      });
-      dismiss.setAttr("aria-label", t("ui.dismiss"));
-    }
+    const batch = this.plugin.expansionBatches.get(key);
+    if (!batch) return;
+    parent.addEventListener("click", close);
+    this.renderRetryFailedButton(parent, key, batch);
   }
 }

@@ -14,15 +14,15 @@ const make = (tag, init = {}) => ({ tag, children: [], dataset: {}, style: {}, a
   createEl(name, value = {}) { const child = make(name, value); child.parent = this; this.children.push(child); return child; },
   setAttr(name, value) { this.attrs[name] = value; }, addClass(...names) { names.forEach(name => this.classes.add(name)); }, removeClass(name) { this.classes.delete(name); },
   toggleClass(name, on) { if (on) this.classes.add(name); else this.classes.delete(name); }, addEventListener(name, handler) { this.handlers.set(name, handler); }, removeEventListener() {},
-  setPointerCapture() {}, focus() {}, remove() { this.removed = true; }, getBoundingClientRect() { return { left: 0, right: 10, top: 0, bottom: 10 }; },
+  insertBefore(child) { this.children.push(child); return child; }, setPointerCapture() {}, focus() {}, remove() { this.removed = true; }, getBoundingClientRect() { return { left: 0, right: 10, top: 0, bottom: 10 }; },
   contains(other) { return other === this; }, closest(selector) { return selector.split(',').some(s => this.classes.has(s.trim().slice(1))) ? this : null; },
   querySelector() { return null; }, querySelectorAll() { return []; }, replaceWith() {} });
 const MAP = 'Agent Workspace/Topics/map-s/Map.md';
 const TITLES = { root: 'Root', alpha: 'Alpha plan', beta: '市場分析', branch: 'Branch', inner: 'Inner', deep: 'Deep Needle', deep2: 'Needle 二號' };
 
-async function harness({ collapse = true } = {}) {
+async function harness({ collapse = true, mapView = 'all' } = {}) {
   const { repo, app, contents } = fixture('en');
-  const settings = { ...DEFAULT_SETTINGS, language: 'en', cliModel: 'gpt-6-luna' };
+  const settings = { ...DEFAULT_SETTINGS, language: 'en', cliModel: 'gpt-6-luna', mapView };
   repo.settings = settings; app.scope = { appScope: true };
   const mapDoc = { id: 'map-s', title: 'Search', version: 1, nodes: [], viewport: { x: 0, y: 0, zoom: 1 } };
   await repo.ensureTopicFolders('Agent Workspace/Topics/map-s');
@@ -394,6 +394,15 @@ test('map search: detached field cannot change the current query or close the ne
   assert.equal(h.view.mapFind.mapSearch.query, 'plan');
   assert.equal(h.bar().input.value, 'plan');
   assert.ok(h.card('alpha').classes.has('is-search-match'));
+});
+
+test('map search: Esc on the scope switch closes the box and goes no further', async () => {
+  const h = await harness({ collapse: false });
+  h.press(h.card('alpha')); h.type('plan');
+  let stopped = false;
+  h.bar().root.fire('keydown', { key: 'Escape', isComposing: false, preventDefault() {}, stopPropagation() { stopped = true; } });
+  assert.ok(stopped, 'the page behind the box does not get the key');
+  assert.equal(h.view.mapFind.mapSearch, null);
 });
 
 test('map search: a queued jump from a closed session cannot jump in its replacement', async () => {

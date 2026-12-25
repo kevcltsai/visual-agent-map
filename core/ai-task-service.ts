@@ -21,6 +21,7 @@ import { canonicalDetail, normalizeOutputScriptHeadings } from "../ai/result-uti
 import { normalizeDetailHeadings, normalizeMathDelimiters } from "../ai/markdown-blocks";
 import { checkCounts, countIssueText, standardTemplate } from "../ai/detail-templates";
 import { decidedTemplateFromDetail, demoteUnknownHeadings } from "../ai/detail-sections";
+import { foldEmptySections } from "../ai/empty-sections";
 import type { AiResult, ReasoningLevel, TaskContext } from "../ai/types";
 import { isSearchNotPerformed } from "../ai/search-not-performed";
 import {
@@ -39,30 +40,36 @@ import type { AiExchangeLog, AiMilestones } from "../ai-exchange-log";
 import type { AiUsageStore, UsageAction } from "./ai-usage-store";
 import type { ResearchObserver, ResearchStageName } from "../ai/research-observer";
 import type { AiRuntimeId, RuntimeTaskControls } from "./ai-runtime";
-import { prepareStep } from "./step-runner";
+import { prepareStep, type StepDefinition } from "./step-runner";
 import { runAttempts, type Attempt, type AttemptClock } from "./attempt-runner";
 import { AiCalls, type AiCallExchange } from "./ai-calls";
 import { aiRuntimeForModel } from "./ai-runtime-service";
 import {
+  requestBudget,
   resolveSourceDelivery,
   sourceText,
   MAX_CONDENSE_CALLS,
   estimateCondenseCalls,
   CLAUDE_WHOLE_SOURCE_TOKEN_LIMIT
 } from "./source-gateway";
+import { LOOKUP_PAGES, lookupGroups, runLookupGroups, type LookupGroup } from "./steps/research-lookup/groups";
+import { findPagesStep, readPagesStep } from "./steps/research-pages/step";
+import { lookUpPages, programReads, type FoundReply, type PageOpener, type PageReading } from "./page-lookup";
 import { referenceTask } from "./steps/reference/step";
 import {
   lookupQuotes,
   lookupPages,
   lookupText,
-  recheckFound,
+  outlineText,
+  researchLookupDraftStep,
+  researchLookupOutlineStep,
   researchLookupStep,
-  type RecheckFound,
-  type LookupReply,
+  type ResearchLookup,
   type ResearchLookupRequest
 } from "./steps/research-lookup/step";
 import { taskResponseShape } from "./steps/task/schemas";
 import { detachLinks } from "./detach-links";
+import { numberSources, numbersWanted } from "./numbered-sources";
 import { listSearchedPages, takeSearchedPages } from "./steps/task/searched-pages";
 import {
   fetchableSearches,
@@ -95,7 +102,7 @@ import { chartStep, ChartRejected } from "./steps/chart/step";
 import { applyCharts, existingDiagrams, type ChartCode } from "./steps/chart/insert";
 import { localDate } from "./map-chat-transcript";
 import { readerFacingDetail, wantsNotePreview } from "./steps/task/render";
-import { attachSourceQuotes, splitSourceQuotes } from "./source-quotes";
+import { attachSourceQuotes, splitSourceQuotes, withoutFragments } from "./source-quotes";
 import { chartsWanted, selectionFromContext } from "./steps/task/assemble";
 import { renderTaskSteer } from "./steps/task-steer/steer";
 
@@ -143,18 +150,6 @@ interface AttemptSetup {
   afterReply: () => void;
 }
 
-/** What a look-up returns: the cleaned material and the web events that vouch for its addresses (`TaskContext.lookup`). */
-export interface ResearchLookup {
-  text: string;
-  webEvents: CodexWebSearchEvent[];
-  /** The page sentences the look-up handed in (candidates; see `lookupQuotes`). Absent when it gave none. */
-  quotes?: { url: string; quote: string }[];
-  /** A search-only look-up: the pages its facts named, listed by the program at the end of the note. */
-  searchedPages?: { url: string; title: string }[];
-  /** A second look only (`recheck`): the facts of opened pages, and what it could not check. */
-  recheck?: RecheckFound;
-}
-
 export interface AiTaskServiceOptions {
   /** Clock of the first-event watchdog. Absent: the real one. */
   clock?: AttemptClock;
@@ -187,6 +182,8 @@ export interface AiTaskServiceOptions {
   fetchPage?: FetchFile;
   /** YouTube oEmbed check of a video the research opened: false (private, deleted, embedding off) removes its embed; null (cannot tell) keeps it. Absent: no check. */
   videoPlayable?: VideoPlayableCheck;
+  /** How a full research reads web pages, and a page opener of its own for each card. Absent: the AI opens pages itself. */
+  pages?: { reading: () => PageReading; opener: () => PageOpener };
 }
 
 /** The usage action of a request: every task (quick or standard) is research, merge is a kind of synthesis; reference rounds and count repairs are "other"; chart calls name their own. */
@@ -240,14 +237,90 @@ export class AiTaskService {
     if (this.runtimeIdFor(model) === "claude" && !claudeModelChoice(model))
       throw new Error(t("ui.claude_model_is_not_supported_0", model));
     if (signal?.aborted) throw cancelled();
-    const step = prepareStep(researchLookupStep, {
+    const effort = normalizeReasoningLevel(reasoning ?? this.options.defaultReasoning());
+    const exchanges = this.options.exchangeLoggingEnabled() ? this.options.exchanges() : null;
+    const calls = this.callsIn(this.options.pluginDirectory(), exchanges);
+    const noteLanguage = request.contentLanguage ?? request.language;
+    // Asked in one reply with the look-up, the outline is written after the searches and follows what they found.
+    const settled =
+      request.outline && !request.searchOnly
+        ? await this.settleSections(request, noteLanguage, model, effort, calls, signal, onRequestAccepted)
+        : "";
+    if (signal?.aborted) throw cancelled();
+    const heard = { onExchange, onRequestAccepted, onWebSearchEvent };
+    const step = request.outline && request.searchOnly ? researchLookupOutlineStep : researchLookupStep;
+    const ask = (part: Partial<ResearchLookupRequest>, stop?: AbortSignal, watch?: ResearchObserver) =>
+      this.lookUpOnce(step, { ...request, ...part }, model, effort, calls, stop, watch, heard);
+    const pages = this.options.pages;
+    const open = pages && programReads(pages.reading(), request, settled) ? pages.opener() : undefined;
+    // A deep research decides by itself how far it goes, so it stays one look-up.
+    const groups = settled && request.researchDepth !== "deep" ? lookupGroups(settled) : [];
+    const look = (group: LookupGroup, stop?: AbortSignal, watch?: ResearchObserver): Promise<FoundReply> => {
+      const { media, ...share } = group;
+      const part = {
+        ...share,
+        ...(groups.length > 1 ? { pages: Math.ceil(LOOKUP_PAGES / groups.length) } : {}),
+        ...(media ? {} : { pictures: false, videos: false })
+      };
+      if (!open) return ask(part, stop, watch);
+      return lookUpPages(
+        { ...request, ...part },
+        {
+          find: (it, end, eye) =>
+            this.lookUpOnce(findPagesStep, { ...it, searchOnly: true }, model, effort, calls, end, eye, heard),
+          read: (it, end, eye) => this.lookUpOnce(readPagesStep, it, model, effort, calls, end, eye, heard, false),
+          ask: (it, end, eye) => ask(it, end, eye),
+          open,
+          playable: async (id, end) => (await this.options.videoPlayable?.(id, end)) === true
+        },
+        stop,
+        watch
+      );
+    };
+    const found =
+      groups.length > 1
+        ? await runLookupGroups(groups, look, signal, observer)
+        : open
+          ? await look(groups[0], signal, observer)
+          : await ask(settled ? { settled } : {}, signal, observer);
+    const { reply, events } = found;
+    const quotes = lookupQuotes(reply, events);
+    const outline = settled || outlineText(reply, noteLanguage);
+    const text = lookupText(reply, events, noteLanguage, false, request.searchOnly);
+    return {
+      text: [outline, text].filter(Boolean).join("\n\n"),
+      ...(outline ? { outlined: true as const } : {}),
+      webEvents: events,
+      ...(quotes.length ? { quotes } : {}),
+      ...(request.searchOnly ? { searchedPages: lookupPages(reply, events) } : {})
+    };
+  }
+
+  /** One look-up call: its reply and the web events of the attempt that gave it. */
+  private async lookUpOnce<Request extends ResearchLookupRequest, Reply>(
+    definition: StepDefinition<Request, Reply>,
+    request: Request,
+    model: string,
+    effort: ReasoningLevel,
+    calls: AiCalls,
+    signal: AbortSignal | undefined,
+    observer: ResearchObserver | undefined,
+    {
+      onExchange,
+      onRequestAccepted,
+      onWebSearchEvent
+    }: {
+      onExchange?: (id: string) => void;
+      onRequestAccepted?: () => void;
+      onWebSearchEvent?: (event: CodexWebSearchEvent) => void;
+    },
+    web = true
+  ): Promise<{ reply: Reply; events: CodexWebSearchEvent[] }> {
+    const events: CodexWebSearchEvent[] = [];
+    const step = prepareStep(definition, {
       ...request,
       today: request.today ?? this.options.today?.() ?? localDate(new Date())
     });
-    const effort = normalizeReasoningLevel(reasoning ?? this.options.defaultReasoning());
-    const events: CodexWebSearchEvent[] = [];
-    const exchanges = this.options.exchangeLoggingEnabled() ? this.options.exchanges() : null;
-    const calls = this.callsIn(this.options.pluginDirectory(), exchanges);
     const timeoutMs =
       request.timeoutMs === undefined ? undefined : Math.min(600_000, Math.max(180_000, request.timeoutMs));
     const sendLookup = async (setup?: AttemptSetup): Promise<{ raw: string }> => {
@@ -264,7 +337,7 @@ export class AiTaskService {
             mode: "task",
             taskName: "ai-lookup",
             signal: setup?.signal ?? signal ?? new AbortController().signal,
-            localCodex: false,
+            localCodex: !web,
             usage: { action: "research", mapPath: request.usageMapPath },
             ...(request.admission ? { admission: request.admission } : {}),
             ...(request.noContentLog ? { noContentLog: true } : {}),
@@ -281,14 +354,18 @@ export class AiTaskService {
                     )
                   }
                 : {}),
-              // Search and page opening are both allowed; a card that needs no web may do without.
-              webSearchOnly: true,
-              optionalWebSearch: true,
-              ...(request.searchOnly ? { webSearchOnly: true, webFetch: false } : {}),
-              // One dead page would hold up every card that waits for this look-up.
-              pageDeadlineMs: LOOKUP_PAGE_DEADLINE_MS,
+              ...(web
+                ? {
+                    // Search and page opening are both allowed; a card that needs no web may do without.
+                    webSearchOnly: true,
+                    optionalWebSearch: true,
+                    ...(request.searchOnly ? { webFetch: false } : {}),
+                    // One dead page would hold up every card that waits for this look-up.
+                    pageDeadlineMs: LOOKUP_PAGE_DEADLINE_MS
+                  }
+                : { textOnly: true }),
               searchBudget: 0,
-              webSearch: true,
+              webSearch: web,
               onAccepted: onRequestAccepted,
               onWebSearchEvent: event => {
                 if (!live()) return;
@@ -321,16 +398,50 @@ export class AiTaskService {
       ? await this.sendObserved(observer, signal, onRequestAccepted, sendLookup)
       : await sendLookup();
     if (signal?.aborted) throw cancelled();
-    const reply = JSON.parse(raw) as LookupReply;
-    const quotes = lookupQuotes(reply, events);
-    const recheck = request.recheck ? recheckFound(reply, events) : undefined;
-    return {
-      text: lookupText(reply, events, request.contentLanguage ?? request.language, false, request.searchOnly),
-      webEvents: [...events],
-      ...(quotes.length ? { quotes } : {}),
-      ...(request.searchOnly ? { searchedPages: lookupPages(reply, events) } : {}),
-      ...(recheck ? { recheck } : {})
-    };
+    return { reply: JSON.parse(raw) as Reply, events: [...events] };
+  }
+
+  /** The question and sections of one card as text, from a call without the web; empty when the reply named none. */
+  private async settleSections(
+    request: ResearchLookupRequest,
+    language: ContentLanguage,
+    model: string,
+    effort: ReasoningLevel,
+    calls: AiCalls,
+    signal?: AbortSignal,
+    onRequestAccepted?: () => void
+  ): Promise<string> {
+    const step = prepareStep(researchLookupDraftStep, request);
+    return calls.run(
+      step,
+      {
+        model,
+        effort,
+        topic: request.title,
+        mode: "task",
+        taskName: "ai-lookup-draft",
+        signal: signal ?? new AbortController().signal,
+        localCodex: true,
+        usage: { action: "research", mapPath: request.usageMapPath },
+        ...(request.admission ? { admission: request.admission } : {}),
+        ...(request.noContentLog ? { noContentLog: true } : {}),
+        requestLog: "request",
+        stopped: cancelled,
+        task: {
+          timeoutMs: 180_000,
+          timeoutMessage: translate(this.options.language(), "ui.aim_task_timeout", 3),
+          webSearch: false,
+          textOnly: true,
+          searchBudget: 0,
+          onAccepted: onRequestAccepted
+        }
+      },
+      (raw, exchange) => {
+        const reply = step.parse(raw);
+        exchange.parsed();
+        return outlineText(reply, language);
+      }
+    );
   }
 
   /**
@@ -398,7 +509,9 @@ export class AiTaskService {
     const priorQuotes = ownsFullText
       ? splitSourceQuotes(context.detail ?? "")
       : { text: context.detail, quotes: new Map<string, string[]>() };
-    if (priorQuotes.quotes.size) context = { ...context, detail: priorQuotes.text };
+    // The way to the passage behind a source link goes too: the address alone says which page it is.
+    const priorDetail = ownsFullText ? withoutFragments(priorQuotes.text ?? "") : (context.detail ?? "");
+    if (priorDetail !== (context.detail ?? "")) context = { ...context, detail: priorDetail };
     let accepted = onRequestAccepted;
     let sourcesWhole = false;
     const referenceGroups = context.referenceGroups ?? [];
@@ -447,8 +560,7 @@ export class AiTaskService {
 
     const totalStarted = Date.now();
     let prepared: ReturnType<typeof buildPreparedTaskContext>;
-    const usual =
-      SOURCE_CONTEXT_TOKEN_BUDGET - sourceBudgetTokens(context.subtreeOutline) - sourceBudgetTokens(context.mapTree);
+    const usual = requestBudget(context);
     // Whole documents were checked against Claude's limit with every part counted, and a reference pass is sized by its
     // batch: nothing may be cut.
     const budget = sourcesWhole || referencePass ? Math.max(usual, contextTokens(context)) : usual;
@@ -475,7 +587,8 @@ export class AiTaskService {
       providerLabel: provider === "claude" ? "Claude Code" : "Codex App Server",
       planFigureNames: shape.planFigureNames,
       treeProposals: shape.treeProposals,
-      pictureSlots: shape.pictureSlots
+      pictureSlots: shape.pictureSlots,
+      pagePictures: shape.pagePictures
     });
 
     console.debug("Visual Agent Map AI metrics", prepared.metrics);
@@ -681,7 +794,8 @@ export class AiTaskService {
         result.detail = normalizeOutputScriptHeadings(result.detail, outputLanguage, input.detailTemplate, input);
         result.summary = normalizeMathDelimiters(result.summary);
       }
-      if (referenceGroups.length) result.summary = resolveSummaryReferences(result.summary, referenceGroups);
+      for (const key of referenceGroups.length ? (["summary", "checkAnswer"] as const) : [])
+        if (result[key]) result[key] = resolveSummaryReferences(result[key], referenceGroups);
       // The optional preview is read only when this request asked for it; like the summary it carries no [S#] markers and uses the note's math delimiters.
       if (!wantsNotePreview(input)) delete result.preview;
       else if (result.preview !== undefined) {
@@ -719,6 +833,10 @@ export class AiTaskService {
         !input.countRepair &&
         (input.updateMode === "fresh" || !input.detail?.trim())
       ) {
+        result.detail = foldEmptySections(
+          result.detail,
+          (result.pictureSlots ?? result.chosenPictures?.map(({ slot }) => slot))?.map(slot => slot.section)
+        );
         const decided = decidedTemplateFromDetail(result.detail, noteLanguageOf(outputLanguage));
         if (decided.ok) result.decidedTemplate = decided.template;
         else result.aiSectionsFallback = true;
@@ -818,8 +936,15 @@ export class AiTaskService {
           result.sourceQuotes = [...(result.sourceQuotes ?? []), ...context.lookup.quotes].slice(0, 120);
         // A full research opened pages: the line that says none was, and to run one, goes; the links stay.
         if (provesWeb && !isLightResearch(context)) result.detail = takeSearchedPages(result.detail, true).detail;
-        const before = webUrlsIn(result.detail).length;
         const searchedPages = withLookup ? context.lookup?.searchedPages : undefined;
+        if (!searchedPages && numbersWanted(context))
+          result.detail = numberSources(result.detail, {
+            language: outputLanguage,
+            template:
+              result.decidedTemplate ?? input.detailTemplate ?? standardTemplate(noteLanguageOf(outputLanguage)),
+            own: input.detail
+          });
+        const before = webUrlsIn(result.detail).length;
         if (searchedPages) {
           // A search-only look-up: which page holds which sentence is unknown. The writer cites as in every other run, then the program
           // moves its links from the sentences to one list at the end. The earlier list vouches for no sentence either: it is taken
@@ -945,11 +1070,7 @@ export class AiTaskService {
         );
         // A quote line the model copied is never kept as the program's; the earlier ones go back under the sources the reply still
         // cites (a top reply is only the new part: the old Detail keeps its own).
-        result.detail = attachSourceQuotes(
-          splitSourceQuotes(result.detail).text,
-          top ? new Map() : priorQuotes.quotes,
-          outputLanguage
-        );
+        result.detail = attachSourceQuotes(splitSourceQuotes(result.detail).text, top ? new Map() : priorQuotes.quotes);
       }
       if (signal?.aborted) throw cancelled();
       console.debug("Visual Agent Map AI metrics", {

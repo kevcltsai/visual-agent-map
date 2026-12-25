@@ -1,10 +1,11 @@
+import type { ChatView } from "./chat-view";
+import { Notice } from "obsidian";
 import { defaultOutputLanguage, existingNoteLanguage } from "../../core/content-language";
 import { chatSynthesisOptions } from "./topic-integration";
 import { resolveMapTextLanguage, synthesisDefaultName } from "./map-text-language";
 import { skipped, type ChatOutcome } from "./chat-action-writer";
 import { type MapDocument, type MapNode } from "../../map-model";
 import { type Note, isPlaceholder, type TopicAppearanceChange } from "../../repository";
-import { MapChatPanel } from "./map-chat";
 import { type MapChatAction } from "../../core/steps/map-chat/step";
 import { type ChatRoundWork } from "./map-chat-chain-run";
 import { hasMergeContent } from "./merge-topics";
@@ -22,17 +23,20 @@ import type { MergeFlow } from "./merge-flow";
 
 /** What integrating or merging from the chat needs from the map view. */
 export interface ChatCombineHost {
-  plugin(): VisualAgentMapPlugin;
+  plugin(): Pick<VisualAgentMapPlugin, "mutate" | "repo" | "settings" | "topicRuns">;
   session(): MapSession;
   chatTurn(): ChatTurnState;
-  runAvailability(): RunAvailability;
-  cards(): CardTaskContext;
-  cardRuns(): CardRuns;
-  chatHighlight(): ChatHighlight;
-  selectionSynthesis(): SelectionSynthesisRun;
-  mergeFlow(): MergeFlow;
-  chatExpander(): ChatExpander;
-  chat(): MapChatPanel | null;
+  runAvailability(): Pick<RunAvailability, "chatChoice" | "freshNotes" | "mergeLockReason">;
+  cards(): Pick<
+    CardTaskContext,
+    "basisNodes" | "isFinalQuestionId" | "outputLanguageMemory" | "readMapSourceGroups" | "subtreePlanNodes"
+  >;
+  cardRuns(): Pick<CardRuns, "holds">;
+  chatHighlight(): Pick<ChatHighlight, "chatSelect" | "chatTargetIds">;
+  selectionSynthesis(): Pick<SelectionSynthesisRun, "startSelectionSynthesis">;
+  mergeFlow(): Pick<MergeFlow, "mergeCheck" | "mergeDrafts" | "mergeSelected" | "startMergeDraft">;
+  chatExpander(): Pick<ChatExpander, "launchChatTask">;
+  chat(): ChatView | null;
   closed(): boolean;
   owner(): object;
   startSynthesis(
@@ -56,37 +60,37 @@ export class ChatCombine {
   private get notes(): Map<string, Note> {
     return this.host.session().notes;
   }
-  private get cardContext(): CardTaskContext {
+  private get cardContext(): ReturnType<ChatCombineHost["cards"]> {
     return this.host.cards();
   }
-  private get plugin(): VisualAgentMapPlugin {
+  private get plugin(): ReturnType<ChatCombineHost["plugin"]> {
     return this.host.plugin();
   }
   private get chatTurn(): ChatTurnState {
     return this.host.chatTurn();
   }
-  private get runAvailability(): RunAvailability {
+  private get runAvailability(): ReturnType<ChatCombineHost["runAvailability"]> {
     return this.host.runAvailability();
   }
-  private get chatHighlight(): ChatHighlight {
+  private get chatHighlight(): ReturnType<ChatCombineHost["chatHighlight"]> {
     return this.host.chatHighlight();
   }
-  private get chat(): MapChatPanel | null {
+  private get chat(): ChatView | null {
     return this.host.chat();
   }
   private get closed(): boolean {
     return this.host.closed();
   }
-  private get cardRuns(): CardRuns {
+  private get cardRuns(): ReturnType<ChatCombineHost["cardRuns"]> {
     return this.host.cardRuns();
   }
-  private get selectionSynthesis(): SelectionSynthesisRun {
+  private get selectionSynthesis(): ReturnType<ChatCombineHost["selectionSynthesis"]> {
     return this.host.selectionSynthesis();
   }
-  private get mergeFlow(): MergeFlow {
+  private get mergeFlow(): ReturnType<ChatCombineHost["mergeFlow"]> {
     return this.host.mergeFlow();
   }
-  private get chatExpander(): ChatExpander {
+  private get chatExpander(): ReturnType<ChatCombineHost["chatExpander"]> {
     return this.host.chatExpander();
   }
   /**
@@ -109,6 +113,7 @@ export class ChatCombine {
     const runOnce = this.host.runAvailability().chatChoice();
     // The same sources as a research this turn starts: the map's own plus what this turn attached (taken now, before any wait).
     const turnGroups = this.chatTurn.chatTurnReferences;
+    const onAnswer = this.tellAnswer();
     if (nodes.length === 1) {
       const node = nodes[0];
       if (!this.cardContext.basisNodes(node.id).length) return skipped("ui.map_chat_skip_no_children");
@@ -125,7 +130,7 @@ export class ChatCombine {
         referenceGroups: [...(await this.cardContext.readMapSourceGroups(new AbortController().signal)), ...turnGroups]
       });
       return this.chatExpander.launchChatTask(runOnce.model, (failed, accepted) =>
-        this.host.startSynthesis(node, { ...options, runOnce }, message, failed, accepted)
+        this.host.startSynthesis(node, { ...options, runOnce, onAnswer }, message, failed, accepted)
       );
     }
     const synthesisState = this.plugin.topicRuns.synthesis.syntheses(this.host.owner());
@@ -141,8 +146,31 @@ export class ChatCombine {
     // The run lives on the selection bar, so the sources are the selection while it runs.
     this.chatHighlight.chatSelect(nodes.map(node => node.id));
     return this.chatExpander.launchChatTask(runOnce.model, (failed, accepted) =>
-      this.selectionSynthesis.startSelectionSynthesis(nodes, { ...options, runOnce }, message, failed, accepted)
+      this.selectionSynthesis.startSelectionSynthesis(
+        nodes,
+        { ...options, runOnce, onAnswer },
+        message,
+        failed,
+        accepted
+      )
     );
+  }
+  /**
+   * Tells what a check among the user's words came to. The integration ends after the reply that started it: the answer goes under that
+   * reply while it is still the last one, else into a notice.
+   */
+  private tellAnswer(): (text: string) => void {
+    const chat = this.chat;
+    const turns = chat?.transcript().length ?? 0;
+    const record = this.chatTurn.chatLastRecord;
+    return text => {
+      if (!chat || this.chat !== chat || this.closed || chat.transcript().length !== turns) {
+        new Notice(text);
+        return;
+      }
+      chat.appendLines([{ status: "done", text, loud: true }]);
+      record?.relines();
+    };
   }
   /** The chat's "integrate" action: one card's children, or several cards, into one. */
   async synthesize(

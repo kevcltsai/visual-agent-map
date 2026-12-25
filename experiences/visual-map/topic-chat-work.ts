@@ -21,7 +21,7 @@ import { summaryOwner } from "../../core/detail-ai-hash";
 /** Whether a research looked for images and videos and why: the settings decided unless the chat's one-time words did. The research depth never changes it (it only turns charts off). */
 export function researchMediaLine(
   choices: Pick<TaskOptions, "visualMode" | "videoMode" | "switches">,
-  /** `light`: a 淺研究, which looks for neither pictures nor videos whatever the switches say. */
+  /** `light`: a 淺研究, which searches for neither pictures nor videos whatever the switches say. */
   byChat: { images: boolean; videos: boolean; light?: boolean }
 ): string {
   if (choices.switches?.web === false) return t("ui.research_media_web_off");
@@ -29,7 +29,8 @@ export function researchMediaLine(
     t(mode === "on" ? "ui.research_media_on" : "ui.research_media_off"),
     t(chat ? "ui.research_media_chat" : "ui.research_media_settings")
   ];
-  if (byChat.light) return t("ui.research_media_light");
+  if (byChat.light)
+    return t(choices.switches?.briefPictures ? "ui.research_media_light_pages" : "ui.research_media_light");
   return t(
     "ui.research_media_line_0_1_2_3",
     ...part(choices.visualMode, byChat.images),
@@ -177,7 +178,6 @@ export class TopicChatWork {
             controller.signal,
             undefined,
             undefined,
-            undefined,
             false,
             once,
             choice
@@ -249,7 +249,6 @@ export class TopicChatWork {
     text: string,
     signal: AbortSignal,
     accepted?: () => void,
-    launched?: () => void,
     steer?: ResearchSteer,
     charts = true,
     /** The chat's "this time" words for images and videos: they win over the settings for this run only and are never saved. */
@@ -257,29 +256,22 @@ export class TopicChatWork {
     /** The model and level of the whole request, its planning call included. */
     choice: RunOnceModel = this.runAvailability.runChoice()
   ): Promise<{ result?: AiResult; failure?: string; media: string }> {
-    let result: AiResult | undefined;
-    let failure: string | undefined;
     // The switches of this run, read once: a change while it prepares applies from the next one.
     const run = this.researchRun.switchesFor(once);
     const media = researchMediaLine(run, {
       images: once.visualMode !== undefined,
       videos: once.videoMode !== undefined
     });
-    await this.researchRun.researchCard(node, {
+    const outcome = await this.researchRun.researchCard(node, {
       choices: { ...run, outputLanguage: language, requirements: text, runOnce: choice },
       signal,
       charts,
       offlineMedia: "asAsked",
-      accepted,
-      onLaunched: launched,
-      steer,
-      onResult: done => {
-        result = done;
+      onStage: ({ step }) => {
+        if (step === "accepted") accepted?.();
       },
-      onFailed: message => {
-        failure = message;
-      }
+      steer
     });
-    return { result, failure, media };
+    return { ...(outcome.kind === "written" ? { result: outcome.result } : { failure: outcome.message }), media };
   }
 }

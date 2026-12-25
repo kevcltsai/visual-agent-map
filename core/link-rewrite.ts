@@ -114,6 +114,10 @@ export function retargetWikilink(original: string, oldPath: string, newPath: str
   return `${parts[1]}[[${next}${subPart}${alias < 0 ? "" : aliasPart}]]`;
 }
 
+/** The destination of `[x](path.md)`: in angle brackets it may hold spaces and parentheses, without them one level of parentheses. */
+const MARKDOWN_TARGET =
+  /\]\(\s*(?:<([^<>\n]+)>|((?:[^()\s<>]|\([^()\s<>]*\))+|[^)\s<>]+))(?:\s+(?:"[^"\n]*"|'[^'\n]*'))?\s*\)/g;
+
 export interface LinkRewrite {
   /** The text with every rewritable link retargeted. */
   text: string;
@@ -155,11 +159,12 @@ export function rewriteLinkTargets(
     cursor = link.end;
   }
   const code = codeRanges(text);
-  for (const match of text.matchAll(/\]\(<?([^)\s>]+)>?(?:\s+"[^"]*")?\)/g)) {
+  for (const match of text.matchAll(MARKDOWN_TARGET)) {
     if (code.some(([from, to]) => match.index >= from && match.index < to)) continue;
-    let decoded = match[1];
+    const written = match[1] ?? match[2];
+    let decoded = written;
     try {
-      decoded = decodeURIComponent(match[1]);
+      decoded = decodeURIComponent(written);
     } catch {
       /* keep the raw text */
     }

@@ -1,3 +1,4 @@
+import type { ClaudePayer } from "./claude-payer";
 import type { UiLanguage } from "../i18n";
 import type { ReasoningLevel } from "../ai/types";
 import type { ModelSettingsBackup } from "./model-settings-migration";
@@ -6,6 +7,7 @@ import type { PromptPreset } from "../ai/prompt-presets";
 import type { StyleKind } from "../ai/note-style-recipe";
 import type { DetailTemplate } from "../ai/detail-templates";
 import { clampMapChatWidth, MAP_CHAT_WIDTH_DEFAULT } from "./map-chat-layout";
+import type { PageReading } from "./page-lookup";
 import type { FeedbackState } from "./feedback/invitation";
 import { builtinPlainTemplates, type PlainTemplate } from "./plain-language/templates";
 import { normalizeBeginnerGuide, type BeginnerGuideState } from "./beginner-guide";
@@ -24,8 +26,10 @@ export interface Settings {
   bookWriteModel: string;
   bookImageModel: string;
   bookProofModel: string;
-  /** Save every map AI conversation as a record file in the map folder (off by default). */
+  /** Save every map AI conversation as a record file in the map folder (on by default since 2026-12-23). */
   mapChatRecords: boolean;
+  /** The user turned {@link mapChatRecords} on or off. Older versions saved their default, off, without this. */
+  mapChatRecordsChosen?: boolean;
   /** Layout menu switch: folding or unfolding a card re-arranges the whole map and centres on that card (off by default). */
   autoTidyOnFold: boolean;
   detailTemplates: DetailTemplate[];
@@ -63,6 +67,9 @@ export interface Settings {
   mapId: string;
   codexPath: string;
   claudePath: string;
+  claudePayer: ClaudePayer;
+  /** The API key's name in Obsidian's secret storage, never the key. */
+  claudeApiKeySecret: string;
   /** The one AI model: chat, tree, outlines, notes and everything else. Chosen in the chat box only. The key keeps its first name so a saved choice carries over. */
   cliModel: string;
   /** Set once the owner picks a model in the chat box; without it, a Claude-only install may switch the default model to Claude Sonnet. */
@@ -79,6 +86,11 @@ export interface Settings {
   mapChatFindImages: boolean;
   /** The research switch "find videos" (on the map): a Standard research asks for 1–2 YouTube videos it opened; off drops new video embeds. On by default. */
   findVideos: boolean;
+  /**
+   * How a full research reads web pages. Absent: the AI opens them. No control on the screen: `half` compares the two ways on real
+   * cards before one of them stays, and the owner's word starts that.
+   */
+  pageReading?: PageReading;
   /** 「先做企劃再查」: every research lists each card's points first and looks them up one by one. Off by default. */
   planThenSearch: boolean;
   /** The most 字 a 深摘要 takes: a ceiling the AI may stay well under. One value for every map. */
@@ -108,10 +120,16 @@ export interface Settings {
   markdownSelectionAiAutoOpen: boolean;
   /** Add diagrams after research (default on): the chart step after a note or an AIM conclusion is written. */
   addDiagramsAfterResearch: boolean;
-  /** A research switch the user had changed (pictures, videos, charts, plan) was dropped: the next full research says so once. */
-  researchSwitchesDropped?: true;
   workspaceInitialized: boolean;
   canvasHintSeen: boolean;
+  /** The reference hints the user closed (core/closed-hints.ts): they do not come back. */
+  closedHints: string[];
+  /** The marks the user has closed the map legend on (LEGEND_MARKS); 0: never closed, so it still opens by itself. */
+  legendSeen: number;
+  /** How maps are looked at: one level at a time, or every card with its summary. The way used last counts for every map. */
+  mapView: "levels" | "all";
+  /** How an open card and the whole map look while reading: one page from top to bottom, or the look before 2026-12-24. */
+  readingLook: "page" | "tabs";
   /** The opening screen: the example line was closed; a question kept until an AI is connected. */
   beginnerGuide: BeginnerGuideState;
   /** Fingerprint of the recovery files the startup notice already reported; absent when none were left. */
@@ -144,6 +162,8 @@ export const DEFAULT_SETTINGS: Settings = {
   mapId: "default",
   codexPath: "codex",
   claudePath: "claude",
+  claudePayer: "account",
+  claudeApiKeySecret: "",
   cliModel: FALLBACK_MODEL,
   mapChatWidth: MAP_CHAT_WIDTH_DEFAULT,
   mapChatOpen: true,
@@ -153,7 +173,7 @@ export const DEFAULT_SETTINGS: Settings = {
   findVideos: true,
   planThenSearch: false,
   deepSummaryMax: 200,
-  mapChatRecords: false,
+  mapChatRecords: true,
   autoTidyOnFold: false,
   bookPlanModel: BOOK_PLAN_MODEL,
   bookWriteModel: BOOK_WRITE_MODEL,
@@ -175,6 +195,10 @@ export const DEFAULT_SETTINGS: Settings = {
   addDiagramsAfterResearch: true,
   workspaceInitialized: false,
   canvasHintSeen: false,
+  closedHints: [],
+  legendSeen: 0,
+  mapView: "levels",
+  readingLook: "page",
   beginnerGuide: normalizeBeginnerGuide(undefined)
 };
 

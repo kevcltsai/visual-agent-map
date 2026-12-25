@@ -8,7 +8,8 @@ import type { Note, NotePatch } from "./repository-note-types";
  * confirms. `count` is how many claims (0: none of the cited sources could be opened); the hash is that of the note's prose as the
  * proofread left it. The mark shows while the prose matches one entry: the user's edit or a new research hides it, and an undo that
  * puts an earlier text back finds that text's entry again (so nothing is ever taken out for a clean result; the newest few are kept).
- * Never shared, exported or sent to an AI.
+ * The record is never shared, exported or sent to an AI; a shared map
+ * carries what the card shows of it (share-card-look.ts).
  */
 export const UNSOURCED_KEY = "research-unsourced";
 const KEPT = 5;
@@ -48,6 +49,8 @@ export const UNSOURCED_MIN = 3;
 /** What the proofread's outcome marks: undefined = no mark (a clean result, or nothing was proofread at all). */
 export function unsourcedCount(outcome: ResearchProofOutcome): number | undefined {
   if (outcome.skipped?.phase === "proof") return undefined;
+  // Every sentence was compared with the pages: a number none has was taken out, and one that stays is marked beside its sentence.
+  if (outcome.compared !== undefined) return undefined;
   if (outcome.unverified >= UNSOURCED_MIN) return outcome.unverified;
   // Sources were cited and none could be opened. A run with no sources at all (web off, no documents) is not marked.
   if (outcome.noSources && outcome.unreadable > 0) return 0;

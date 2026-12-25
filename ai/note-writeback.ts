@@ -41,6 +41,8 @@ export interface WritebackInput {
   /** merge and fresh: the caller's canonicalDetail of the reply. top: the raw reply (new findings only). */
   aiDetail: string;
   summary: string;
+  /** What became of the summary the card had: the end of this run's line in the update log. */
+  changes?: string;
   template: DetailTemplate;
   language: NoteLanguage;
   now: Date;
@@ -197,6 +199,10 @@ function lastContentLine(view: Scan, from: number, to: number): number {
 
 const summaryLine = (now: Date, summary: string): string =>
   `${formatDate(now)}\u3000${Array.from(summary.replace(/\s+/g, " ").trim()).slice(0, LOG_LINE_SUMMARY_LIMIT).join("")}`;
+
+/** A log line with what became of the old conclusion behind it; all on the one line of the run. */
+const withChanges = (line: string, { changes, language }: WritebackInput): string =>
+  changes ? translate(language, "note.log_joined_0_1", line.replace(/[。.；;\s]+$/, ""), changes) : line;
 
 /** The list marker the old log lines use ("- " and the like); empty when the last old line has none (or there is no old line). */
 function logMarker(oldLines: string[]): string {
@@ -582,7 +588,7 @@ function composeTop(input: WritebackInput): WritebackResult {
   // The plugin's own log line goes last in the log section; a missing section is added at the end.
   const logRange = sectionRange(oldView, classify.logKey);
   // The new line uses the same list marker as the old log lines, so the section stays one list.
-  const logLine = `${logMarker(logLines(oldView, classify.logKey))}${summaryLine(now, input.summary)}`;
+  const logLine = `${logMarker(logLines(oldView, classify.logKey))}${withChanges(summaryLine(now, input.summary), input)}`;
   if (logRange) {
     const content = lastContentLine(oldView, logRange.from, logRange.to);
     const at = lineEnd(oldView, content >= 0 ? content : logRange.heading.line);
@@ -842,11 +848,13 @@ export function composeWriteback(raw: WritebackInput): WritebackResult {
     detail = withLogLines(input.aiDetail, view, key, heading, input.language, existing => {
       const added = splitPictures(existing);
       pictures.push(...added.pictures);
-      return mergeLogLines(added.text, oldLines, input.summary, input.now);
+      const lines = mergeLogLines(added.text, oldLines, input.summary, input.now);
+      return [...lines.slice(0, -1), withChanges(lines.at(-1)!, input)];
     });
   } else {
     const line = `${logMarker(oldLines)}${formatDate(input.now)}\u3000${translate(input.language, "note.writeback_fresh_replaced_0", input.backupPath ?? "")}`;
-    detail = withLogLines(input.aiDetail, view, key, heading, input.language, () => [...oldLines, line]);
+    const logged = withChanges(line, input);
+    detail = withLogLines(input.aiDetail, view, key, heading, input.language, () => [...oldLines, logged]);
   }
   // A rewrite that puts a dropped picture back writes the picture only; its source link goes back under it here.
   const linked = splitPictures(input.oldDetail.split("\n")).pictures.filter(it => it.link && shows(detail, it.url));

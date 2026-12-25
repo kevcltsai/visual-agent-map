@@ -2,6 +2,7 @@ import { t } from "../../i18n";
 import {
   CHAT_ANSWER_LIMIT,
   CHAT_OPEN_LIMIT,
+  standingAnswers,
   summarizeChatBatch,
   type ChatBatchAnswer,
   type ChatLookOutcome,
@@ -45,7 +46,7 @@ export class ChatBatchView {
     if (!batch) return "";
     return [
       `batch:${batch.topics.length}:${batch.succeeded.length}:${batch.failed.length}:${batch.ended ? 1 : 0}:${batch.running ? 1 : 0}:${batch.restored ? 1 : 0}:${batch.topics.map(topic => topic.id).join(",")}:${this.panel.host().rerunBatch ? 1 : 0}`,
-      JSON.stringify(batch.answers ?? null),
+      JSON.stringify(standingAnswers(batch)),
       batch.answers?.some(answer => answer.open || answer.unproved) && this.panel.working() ? "w" : "",
       t("ui.map_chat_batch_left_0", ""),
       t("ui.map_chat_batch_more_0", 0),
@@ -115,8 +116,8 @@ export class ChatBatchView {
    * reply itself ("inference"): under the finding it would read as the basis of the finding.
    */
   buildAnswers(row: HTMLElement, message: MapChatMessage): void {
-    const answers = message.batch?.answers;
-    if (!answers?.length) return;
+    const answers = standingAnswers(message.batch);
+    if (!answers.length) return;
     const box = row.createDiv("vam-map-chat-answers");
     box.createDiv({ cls: "vam-map-chat-answers-title", text: t("ui.map_chat_answer_found") });
     const shown = answers.slice(0, CHAT_ANSWER_LIMIT);

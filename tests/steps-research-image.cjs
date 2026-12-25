@@ -3,6 +3,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const S = require('./support.cjs');
+const { runCard } = S;
 const { core, fixture, DEFAULT_SETTINGS, obsidian, withExpansionCoordinator, attachTopicRuns, startResearch, until } = S;
 const { loadSource } = require('./support-replay.cjs');
 const { researchImageLine, setUiLanguage } = loadSource('export { researchImageLine } from "./experiences/visual-map/research-proof-lines"; export { setUiLanguage } from "./i18n";');
@@ -65,7 +66,7 @@ async function harness({ slots, proof = false, detail = `${SENTENCE}${proof ? ` 
   view.chatHighlight.armHighlightFade = () => {};
   const hydrate = async () => { view.notes = new Map(await Promise.all(mapDoc.nodes.map(async n => [n.id, await repo.readNote(n.path, mapDoc)]))); };
   Object.assign(view, { path: MAP, map: mapDoc, contentEl: { querySelector: () => null }, render() {}, ancestorContext: async () => '' }); Object.assign(view.mapWrite ??= {}, { hydrate });
-  view.noteRecord.queueCharts = job => { log.charts.push({ job, at: [...log.order] }); };
+  view.plugin.topicRuns.charts.ask = job => { log.charts.push({ job, at: [...log.order] }); };
   await hydrate();
   const run = async (options = {}) => {
     const handle = await startResearch(host, node, { map: mapDoc, request: { task: 'go', ...research, ...(options.request ?? {}) }, done: result => { log.done.push(result); }, queueCharts: job => log.charts.push({ job, at: [...log.order] }), ...options.start });
@@ -255,8 +256,8 @@ for (const start of ['Old text.', '']) test(`undo order (the real view): the pic
   const h = await harness({ proof: true });
   if (!start) { await h.repo.updateNote(h.node.path, { detail: '' }); await h.hydrate(); }
   const before = await h.note();
-  await new Promise(resolve => h.view.researchRun.runAgent(h.node, { done: resolve, failed: message => { throw new Error(message); }, request: { task: 'go', ...research } }));
-  assert.deepEqual(h.log.order, ['write', 'proof', 'proof', 'image']);
+  await new Promise(resolve => runCard(h.view, h.node, { done: resolve, failed: message => { throw new Error(message); }, request: { task: 'go', ...research } }));
+  assert.deepEqual(h.log.order, ['write', 'image', 'proof', 'proof']);
   const done = await h.note();
   assert.ok(done.detail.includes(EMBED) && done.detail.includes('built in 1503'));
   await h.view.history.undo().undo();
@@ -274,10 +275,10 @@ for (const start of ['Old text.', '']) test(`undo order (the real view): the pic
   assert.ok((await h.note()).detail.includes(EMBED));
 });
 
-test('order after the write: proofread, then the picture search, then the charts', async () => {
+test('order after the write: the picture is searched for during the proofread and written after it, then the charts', async () => {
   const h = await harness({ proof: true });
   await h.run();
-  assert.deepEqual(h.log.order, ['write', 'proof', 'proof', 'image']);
+  assert.deepEqual(h.log.order, ['write', 'image', 'proof', 'proof']);
   assert.deepEqual(h.log.charts[0].at, h.log.order);
   assert.ok(h.log.search.length === 1 && h.log.charts[0].job.detail.includes(EMBED) && h.log.charts[0].job.detail.includes('built in 1503'));
 });
@@ -535,7 +536,7 @@ test('topic chat with the web switch off and 「要找圖／要找影片」: the
   const chat = async web => {
     const h = await harness();
     h.view.plugin.settings.webResearch = web;
-    const run = await h.view.topicChatWork.runTopicChatResearch(h.node, 'en', 'go', new AbortController().signal, undefined, undefined, undefined, true, { visualMode: 'on', videoMode: 'on' });
+    const run = await h.view.topicChatWork.runTopicChatResearch(h.node, 'en', 'go', new AbortController().signal, undefined, undefined, true, { visualMode: 'on', videoMode: 'on' });
     assert.equal(run.failure, undefined);
     return { h, run, context: h.log.asked[0] };
   };

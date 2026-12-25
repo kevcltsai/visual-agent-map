@@ -1,3 +1,4 @@
+import type { ChatTurns } from "./chat-turns";
 import { bookRootOf, bookScopeNodes, bookTreeNodes, planBookTree } from "../../core/book-tree";
 import { bookLanguage } from "../../core/book-pipeline/run-models";
 import { refusedWithoutWeb } from "./web-switch";
@@ -7,7 +8,12 @@ import { bookReadingOrder } from "./presentation-order";
 import { t } from "../../i18n";
 import { Notice } from "obsidian";
 import { BookPipelineRunError, type AuthorInput, type AuthorOutcome } from "./book-pipeline-run";
-import { BOOK_OPEN_SOURCES_RULE, bookAuthorRequirements, effectiveSettings } from "../../core/book-pipeline/settings";
+import {
+  BOOK_OPEN_SOURCES_RULE,
+  bookAuthorRequirements,
+  bookCheckedCardsRule,
+  effectiveSettings
+} from "../../core/book-pipeline/settings";
 import { parseBookPlanDecisions } from "../../core/book-pipeline/plan-text";
 import {
   BOOK_SETTING_FIELDS,
@@ -29,12 +35,21 @@ import {
 import { TaskOptions } from "./modals";
 import { type App } from "obsidian";
 import type VisualAgentMapPlugin from "../../main";
+import { type AnalysisTreeBuild } from "./analysis-tree-build";
 import { type BookBar } from "./book-bar";
+import {
+  BookSourcePick,
+  bookMaterial,
+  bookSourceTrees,
+  picksOf,
+  sourceTreeRows,
+  type BookMaterial
+} from "./book-source-tree";
 import type { MapDocument } from "../../map-model";
 import { type BookChapterReview } from "./book-chapter-review";
-import { type MapChatChainRunner } from "./map-chat-chain-run";
 import { Modal } from "obsidian";
 import { type ResearchRun } from "./research-run";
+import { type ResearchOutcome } from "./card-research";
 import { type RunAvailability } from "./run-availability";
 import { type MapSession } from "./session/map-session";
 import { chapterReferenceSources } from "./chapter-ref-sources";
@@ -46,14 +61,14 @@ export interface BookStartHost {
   app(): App;
   bookBar(): BookBar;
   chapterReview(): BookChapterReview;
-  chatChainRunner(): MapChatChainRunner | undefined;
+  chatTurns(): Pick<ChatTurns, "round">;
   researchRun(): ResearchRun;
   runAvailability(): RunAvailability;
   closed(): boolean;
   render(): void;
   notesLoading(): boolean;
-  /** Makes a book tree from the topic (see book-tree-build.ts); true when it was made. */
-  makeBookTreeFrom(sourceId: string): Promise<boolean>;
+  /** Makes a book tree from a topic (see book-tree-build.ts) and says which cards are selected. */
+  bookTrees(): Pick<AnalysisTreeBuild, "makeBookFrom" | "selectedCards">;
   openMapModal<M extends Modal>(modal: M): M;
 }
 
@@ -81,8 +96,8 @@ export class BookStart {
   private get chapterReview(): BookChapterReview {
     return this.host.chapterReview();
   }
-  private get chatChainRunner(): MapChatChainRunner | undefined {
-    return this.host.chatChainRunner();
+  private get chatTurns(): ReturnType<BookStartHost["chatTurns"]> {
+    return this.host.chatTurns();
   }
   private get researchRun(): ResearchRun {
     return this.host.researchRun();
@@ -168,7 +183,14 @@ export class BookStart {
   }
   /** The toolbar button and the command: start a picture-book run on this map. */
   async startBookPipelineFromUi(
-    options: { restart?: boolean; prefill?: { reader?: string; minutes: number } } = {}
+    options: {
+      restart?: boolean;
+      prefill?: { reader?: string; minutes: number };
+      /** The tree the owner picked when asked which one. */
+      sourceId?: string;
+      /** "Use the whole tree": the selection is not the book's material. */
+      whole?: boolean;
+    } = {}
   ): Promise<void> {
     if (!this.path || !this.map || refusedWithoutWeb(this.plugin.settings)) return;
     if (this.bookBar.isV2BookMap()) {
@@ -176,8 +198,23 @@ export class BookStart {
       return;
     }
     const path = this.path;
+    // No book yet: the book is made of what is selected, else of the whole tree; with several trees and none meant the owner is asked once.
+    const trees = bookSourceTrees(this.map);
+    const material = bookMaterial(this.map, this.host.bookTrees().selectedCards(), options);
+    if (!material && trees.length > 1) {
+      const rows = sourceTreeRows(this.map, trees, id => this.notes.get(id)?.title ?? "");
+      this.host.openMapModal(
+        new BookSourcePick(this.app, rows, sourceId => {
+          if (!this.closed && this.path === path) void this.startBookPipelineFromUi({ ...options, sourceId });
+        })
+      );
+      return;
+    }
     // A map with research and no book yet: the card opens on the book tree that Start will make (nothing is on the map until then).
-    const preview = this.bookTreePreview();
+    // A title alone whose note is still empty becomes the book's own root; one with text in it stays as it is, the book grows beside it.
+    const title = material?.kind === "title" ? this.map.nodes.find(node => node.id === material.sourceId) : undefined;
+    const inPlace = !!title && (title.treeKind === "book" || !this.notes.get(title.id)?.detail.trim());
+    const preview = inPlace ? null : this.bookTreePreview(material);
     const map = preview?.map ?? this.map;
     if (!map) return;
     const scoped = bookScopeNodes(map.nodes);
@@ -189,8 +226,7 @@ export class BookStart {
     const restart = options.restart === true && existing.kind === "usable" && existing.data.status === "stopped";
     const startable =
       existing.kind === "absent" || (existing.kind === "usable" && existing.data.phase === "done") || restart;
-    // A root alone (no chapter cards) gets the runner's plain refusal instead of a card that could only lead to it.
-    if (!startable || roots.length !== 1 || scoped.length < 2)
+    if (!startable || roots.length !== 1 || (scoped.length < 2 && !material))
       return this.bookBar.bookEntry(() => this.plugin.startBookPipeline(path));
     if (this.bookStartModal?.isShown) return;
     // Before anything is asked: no AI tool found opens the setup with Codex and Claude Code; only Claude Code switches to Sonnet.
@@ -222,6 +258,16 @@ export class BookStart {
     const startStructure = bookStructure(startOrder, id => parentIds.get(id), root?.id ?? "");
     const modal = new BookStartModal(this.app, {
       cards: startOrder.length,
+      // With one tree there is nothing to mix up.
+      ...(preview && trees.length > 1 ? { treeTitle: this.notes.get(preview.sourceId)?.title } : {}),
+      material: {
+        kind: material?.kind ?? "all",
+        count: material?.cards.length ?? startOrder.length,
+        title: material ? this.notes.get(material.sourceId)?.title : undefined
+      },
+      ...(material?.kind === "picked" || material?.kind === "branch"
+        ? { onWholeTree: () => void this.startBookPipelineFromUi({ ...options, whole: true }) }
+        : {}),
       trialCards: startStructure.trialOf().length,
       structure: {
         chapters: startStructure.chapters.length,
@@ -262,7 +308,7 @@ export class BookStart {
           // The book tree is made only now: a card closed with Cancel leaves the map as it was. The settings go on its root.
           let target = root;
           if (preview) {
-            if (!(await this.host.makeBookTreeFrom(preview.sourceId))) return;
+            if (!(await this.host.bookTrees().makeBookFrom(preview.sourceId, material && picksOf(material)))) return;
             target = this.map ? bookRootOf(this.map.nodes) : undefined;
             if (!target) return;
           }
@@ -341,38 +387,39 @@ export class BookStart {
     await this.plugin.saveSettings();
   }
   /**
-   * The old whole-map start rewrote the research cards (plan callout, properties, positions, then their text). A map with exactly one
-   * root, no book tree and no book run yet therefore starts on a book tree made from that root; this is that tree as the start card
-   * shows it (cards in memory only). Null for any other map: one with a run already (an older book, started or finished) or a book
-   * tree is left as it is.
+   * The old whole-map start rewrote the research cards (plan callout, properties, positions, then their text). A map without a book
+   * tree or a book run therefore starts on a book tree made of `material` (see bookMaterial); this is that tree as
+   * the start card shows it (cards in memory only). Null without a source: a map with a run already (an older book, started or
+   * finished) or a book tree is left as it is.
    */
-  private bookTreePreview(): { map: MapDocument; sourceId: string; titles: Map<string, string> } | null {
+  private bookTreePreview(
+    material: BookMaterial | undefined
+  ): { map: MapDocument; sourceId: string; titles: Map<string, string> } | null {
     const map = this.map;
-    if (!map) return null;
-    const roots = map.nodes.filter(node => !node.parentId);
-    if (roots.length !== 1 || roots[0].treeKind === "book") return null;
-    if (readBookPipeline(map).kind !== "absent") return null;
+    if (!map || !material) return null;
+    const { sourceId } = material;
     const titleOf = (id: string): string => this.notes.get(id)?.title || "";
     const plan = planBookTree(
       map.nodes,
-      roots[0].id,
+      sourceId,
       titleOf,
       title => t("ui.book_tree_root_0", title),
-      () => crypto.randomUUID()
+      () => crypto.randomUUID(),
+      picksOf(material)
     );
     if (!plan) return null;
     const cards = [plan.root, ...plan.chapters];
     const blank = cards.map(() => ({ id: "", path: "", parentId: null, x: 0, y: 0, collapsed: false }));
     return {
       map: { ...map, nodes: [...map.nodes, ...bookTreeNodes(plan, blank)] },
-      sourceId: roots[0].id,
+      sourceId,
       titles: new Map(cards.map(card => [card.id, card.title]))
     };
   }
   /** True while a conversation chain or a multi-select research holds this map: a picture-book run must not start or write then. */
   bookPipelineBlocked(): boolean {
     return (
-      (!!this.chatChainRunner?.current && !this.bookBar.bookStructureOwn) ||
+      (!!this.chatTurns.round && !this.bookBar.bookStructureOwn) ||
       this.bookBar.bookPlanApplying ||
       this.plugin.expansionBatches.get(this.runAvailability.multiResearchKey())?.status === "running"
     );
@@ -381,9 +428,7 @@ export class BookStart {
   async runBookAuthor(input: AuthorInput): Promise<AuthorOutcome> {
     const node = this.map?.nodes.find(item => item.id === input.nodeId);
     if (!node || node.path !== input.path) return { outcome: "failed", reason: "missing" };
-    let written = false;
-    let exhausted = false;
-    let discarded = false;
+    let outcome: ResearchOutcome | undefined;
     const choices: TaskOptions = {
       rewrite: true,
       runOnce: { model: input.model, reasoning: input.reasoning },
@@ -403,53 +448,51 @@ export class BookStart {
       // The research cards this chapter points at (cross-map references) are read now, from the originals: their latest text, nothing stored.
       const linked = this.map
         ? await chapterReferenceSources(this.map, node.id, this.plugin.repo.knowledgeRefIO(), "chapter-refs").catch(
-            () => ({ group: null, cut: 0 })
+            () => ({ group: null, cut: 0, checked: [] })
           )
-        : { group: null, cut: 0 };
+        : { group: null, cut: 0, checked: [] };
       if (linked.cut)
         this.plugin.logs.appendLog("warn", `Book chapter ${node.id}: ${linked.cut} linked cards not sent`);
-      await this.researchRun.researchCard(node, {
+      outcome = await this.researchRun.researchCard(node, {
         // A chapter is written from its requirements and the research cards linked to it: no map sources, no research plan.
-        choices: { ...choices, referenceGroups: linked.group ? [linked.group] : [] },
+        choices: {
+          ...choices,
+          ...(linked.checked.length
+            ? { requirements: `${choices.requirements ?? ""}\n\n${bookCheckedCardsRule(linked.checked)}` }
+            : {}),
+          referenceGroups: linked.group ? [linked.group] : []
+        },
         plan: "none",
         signal: input.signal,
         charts: false,
-        onResult: () => {
-          written = true;
-        },
         book: {
           pipeline: {
             authorize: input.authorize,
             finalize: input.finalize,
             ...(input.refusal ? { refusal: input.refusal } : {}),
             ...(input.keepSummary ? { keepSummary: true } : {}),
-            ...(input.inPlace ? { keepStatusOnFailure: true } : {}),
-            onBudgetExhausted: () => {
-              exhausted = true;
-            },
-            onDiscarded: () => {
-              discarded = true;
-            }
+            ...(input.inPlace ? { keepStatusOnFailure: true } : {})
           },
           request: {
             admission: input.admission,
             noContentLog: true,
             sourceCheck: input.sourceCheck ?? "summary",
             bookPictures: true,
-            ...(input.inPlace ? { searchOptional: true } : {})
+            // With researched cards the web is only for what they do not have, which may be nothing.
+            ...(input.inPlace || linked.checked.length ? { searchOptional: true } : {})
           },
           template: "book-chapter"
         }
       });
     } catch {
-      // The outcome comes from the flags above and the signal; the error text is never inspected.
+      // It did not start: told like any failure below; the error text is never inspected.
     } finally {
       this.bookBar.bookAuthoring.delete(node.path);
     }
-    if (exhausted) return { outcome: "budget-exhausted" };
-    if (written) return { outcome: "written" };
+    if (outcome?.kind === "written") return { outcome: "written" };
+    if (outcome?.why === "budget") return { outcome: "budget-exhausted" };
     if (input.signal.aborted) return { outcome: "cancelled" };
-    if (discarded) return { outcome: "discarded" };
+    if (outcome?.why === "outdated") return { outcome: "discarded" };
     return { outcome: "failed", reason: "author_failed" };
   }
   /** The action is off because a picture-book run owns the map: the bar and its More leave such an action out. */
@@ -458,14 +501,15 @@ export class BookStart {
   }
 }
 
-/** Whether the open map can become a book: one root topic with chapter cards under it, and no book run on the map yet; otherwise the first thing in the way. */
+/** Whether the open map can become a book: a tree with chapter cards under its root, and no book run on the map yet; otherwise the first thing in the way. */
 export function bookReadiness(
   map: MapDocument | null | undefined
 ): { ok: true } | { ok: false; reason: "root" | "empty" | "exists" } {
+  if (map && bookSourceTrees(map).length) return { ok: true };
   const nodes = bookScopeNodes(map?.nodes ?? []);
   const roots = nodes.filter(node => !node.parentId);
+  if (!nodes.some(node => node.parentId)) return { ok: false, reason: "empty" };
   if (roots.length !== 1) return { ok: false, reason: "root" };
-  if (!nodes.some(node => node.parentId === roots[0].id)) return { ok: false, reason: "empty" };
   if (!map || readBookPipeline(map).kind !== "absent") return { ok: false, reason: "exists" };
   return { ok: true };
 }

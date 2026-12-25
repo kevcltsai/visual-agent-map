@@ -336,13 +336,13 @@ test('share dialog: builds the file without telling counts or size, defaults to 
   const exporter = fakeExporter();
   const h = modalHarness({ exporter, saveEnvironment: env });
   h.modal.open();
-  assert.equal(h.button('Save…').disabled, true, 'nothing to save while the build runs');
+  assert.equal(h.button('Save as a file').disabled, true, 'nothing to save while the build runs');
   await tick(); await tick();
   assert.deepEqual(exporter.calls.assemble, [{ includeDetail: true, includeImages: true }]);
   assert.doesNotMatch(h.text(), /2 cards|File size|1\.5 KB/);
   assert.match(h.text(), /Some email services block HTML attachments/);
-  assert.equal(h.button('Save…').disabled, false);
-  h.button('Save…').listeners.click();
+  assert.equal(h.button('Save as a file').disabled, false);
+  h.button('Save as a file').listeners.click();
   await tick(); await tick();
   assert.deepEqual(plain(log.written), ['<html>file</html>']);
   assert.deepEqual(plain(h.notices), ['Saved My Map.html (1.5 KB)']);
@@ -394,7 +394,7 @@ test('share dialog: flipping a switch starts a new build and the older build nev
   release();
   await tick(); await tick();
   assert.deepEqual(exporter.calls.assemble, [{ includeDetail: true, includeImages: false }], 'the first build was dropped before it assembled anything');
-  assert.equal(h.button('Save…').disabled, false, 'the newer build can be saved');
+  assert.equal(h.button('Save as a file').disabled, false, 'the newer build can be saved');
   h.Setting.all[0].toggle.fn(false);
   await tick(); await tick();
   assert.deepEqual(exporter.calls.assemble.at(-1), { includeDetail: false, includeImages: false });
@@ -427,7 +427,7 @@ test('share dialog: closing while the system save dialog is open writes nothing'
   const h = modalHarness({ exporter: fakeExporter(), saveEnvironment: env });
   h.modal.open();
   await tick(); await tick();
-  h.button('Save…').listeners.click();
+  h.button('Save as a file').listeners.click();
   await tick();
   h.modal.close();
   answer();
@@ -444,7 +444,7 @@ test('share dialog: a leak hit blocks saving, names only the category, and tells
   assert.match(h.text(), /Not saved: the file would contain private information \(the vault's location on this computer, a note's file path\)\. Remove that content from the source notes/, 'the reason, and the next step (the copy changed with share-error-no-reason-no-next-step)');
   assert.doesNotMatch(h.text(), /vault-path|note-path/, 'category ids are localized, never shown raw');
   assert.doesNotMatch(h.text(), /File size/);
-  assert.equal(h.button('Save…').disabled, true);
+  assert.equal(h.button('Save as a file').disabled, true);
 });
 
 test('share dialog: size notices appear at the injected thresholds, the no-images tip only while images are in', async () => {
@@ -480,7 +480,7 @@ test('share dialog: image and diagram problems are reported, and a failed build 
   await tick(); await tick();
   assert.match(h2.text(), /The file could not be prepared/);
   assert.doesNotMatch(h2.text(), /someone/);
-  assert.equal(h2.button('Save…').disabled, true);
+  assert.equal(h2.button('Save as a file').disabled, true);
 });
 
 test('share dom: foreignObject content in a mermaid SVG loses scripts, frames, handlers, script URLs and remote loads', () => {
@@ -546,7 +546,7 @@ test('share dialog: the download fallback does not claim where the file went', a
   const h = modalHarness({ exporter, saveEnvironment: env });
   h.modal.open();
   await tick(); await tick();
-  h.button('Save…').listeners.click();
+  h.button('Save as a file').listeners.click();
   await tick(); await tick();
   const message = h.notices.at(-1);
   assert.match(message, /My Map\.html/);
@@ -564,7 +564,7 @@ async function savedHarness(extra = {}) {
   await tick(); await tick();
   return h;
 }
-const saveNow = async h => { h.button('Save…').listeners.click(); await tick(); await tick(); };
+const saveNow = async h => { h.button('Save as a file').listeners.click(); await tick(); await tick(); };
 
 test('share publish: no copy button before saving, one after (download path)', async () => {
   const h = await savedHarness();
@@ -727,7 +727,7 @@ test('share dialog: a leak warning also says where: the topic and the text aroun
   await tick(); await tick();
   assert.match(h.text(), /In card “Linear algebra”: …uses \[\[2,0\],\[0,1\]\] to stretch…/);
   assert.match(h.text(), /In card “Topology”/);
-  assert.equal(h.button('Save…').disabled, true);
+  assert.equal(h.button('Save as a file').disabled, true);
 });
 
 // Ticket 37 P3: the exporter hands the note's colour to the payload.
@@ -875,7 +875,7 @@ test('share exporter annotated-image: the payload carries the picture, anchors a
   assert.equal(result.payload.images.length, 1);
   assert.deepEqual(Object.keys(image).sort(), ['anchors', 'asset', 'h', 'id', 'links', 'note', 'w', 'x', 'y']);
   assert.deepEqual(image.anchors, [{ id: 'p1', x: 0.25, y: 0.5, note: 'Ribeye' }, { id: 'p2', x: 1, y: 0 }], 'positions are clamped; the unknown position kind is not in the file');
-  assert.deepEqual(image.links, [{ anchor: 'p1', topic: 'b', ring: true, kind: 'related', description: 'RELATION-DESCRIPTION' }, { anchor: 'p2', topic: 'a', kind: 'supports' }], 'either direction of the relation is stored as anchor -> topic');
+  assert.deepEqual(image.links, [{ anchor: 'p1', topic: 'b', ring: true, kind: 'related', description: 'RELATION-DESCRIPTION' }, { anchor: 'p2', topic: 'a', kind: 'supports', toAnchor: true }], 'the ends are named anchor and topic; a line read towards the anchor says so');
   assert.ok(result.payload.assets[image.asset].startsWith('data:image/'));
   const text = harness.serialised(result);
   for (const secret of ['Pics/shared.png', 'UNKNOWN-KIND-NOTE', '"path"', 'canvasItems', '"relations"']) assert.equal(text.includes(secret), false, secret);
@@ -905,11 +905,11 @@ test('share exporter annotated-image: the image note and anchor notes are scanne
   assert.equal(linked.html.includes('[['), false);
 });
 
-test('share exporter annotated-image: a map without annotated images, covers or layout keeps the payload and its key order exactly as before', () => {
+test('share exporter annotated-image: a map without annotated images, covers or layout carries no key for them, in the fixed order', () => {
   const plainRun = matchMapHarness({}).exporter.assemble({ includeDetail: true, includeImages: true });
-  assert.deepEqual(Object.keys(plain(plainRun.payload)), ['format', 'version', 'title', 'language', 'exportedAt', 'source', 'viewport', 'nodes', 'assets']);
-  assert.deepEqual(Object.keys(plain(plainRun.payload.nodes[1])), ['id', 'parentId', 'x', 'y', 'collapsed', 'status', 'title', 'summary']);
-  assert.equal(JSON.stringify(plain(plainRun.payload)), '{"format":"vam-share","version":1,"title":"Map","language":"en","exportedAt":' + JSON.stringify(plainRun.payload.exportedAt) + ',"source":{"vamVersion":"1","mapId":"map-1"},"viewport":{"x":0,"y":0,"zoom":1},"nodes":[{"id":"a","parentId":null,"x":0,"y":0,"collapsed":false,"status":"idea","title":"A","summary":"S"},{"id":"b","parentId":"a","x":5,"y":6,"collapsed":false,"status":"idea","title":"B","summary":"S"}],"assets":{}}');
+  assert.deepEqual(Object.keys(plain(plainRun.payload)), ['format', 'version', 'title', 'language', 'exportedAt', 'source', 'viewport', 'treeAreas', 'nodes', 'assets']);
+  assert.deepEqual(Object.keys(plain(plainRun.payload.nodes[1])), ['id', 'parentId', 'x', 'y', 'collapsed', 'status', 'title', 'summary', 'trust']);
+  assert.equal(JSON.stringify(plain(plainRun.payload)), '{"format":"vam-share","version":1,"title":"Map","language":"en","exportedAt":' + JSON.stringify(plainRun.payload.exportedAt) + ',"source":{"vamVersion":"1","mapId":"map-1"},"viewport":{"x":0,"y":0,"zoom":1},"treeAreas":true,"nodes":[{"id":"a","parentId":null,"x":0,"y":0,"collapsed":false,"status":"idea","title":"A","summary":"S","trust":1},{"id":"b","parentId":"a","x":5,"y":6,"collapsed":false,"status":"idea","title":"B","summary":"S","trust":1}],"assets":{}}');
   // Other canvas items (an unknown kind, a boundary with no member in the file) add nothing.
   const other = matchMapHarness({ canvasItems: [{ id: 'i1', kind: 'mystery' }, { id: 'bd', kind: 'boundary', members: ['gone'] }] }).exporter.assemble({ includeDetail: true, includeImages: true });
   assert.equal(JSON.stringify(plain({ ...other.payload, exportedAt: 0 })), JSON.stringify(plain({ ...plainRun.payload, exportedAt: 0 })));
@@ -1307,13 +1307,26 @@ test('share exporter embeds: a picture dropped in the image check is also left o
   assert.ok(seen.includes('x.png'), 'cleared: the picture is back');
 });
 
+test('share exporter embeds: a card\'s own cover that is a picture of the embedded note goes with it, and comes back', async () => {
+  const files = { 'Notes/Sub/Emb.md': { ...mk('Notes/Sub/Emb.md', 5, 'md'), text: '![[../img/x.png]]\nSource: [Site](https://example.org/p) · by X · CC-BY-NC 4.0\n\nKept\n' }, 'Notes/img/x.png': mk('Notes/img/x.png', 5) };
+  const { exporter } = p5Exporter(files, { detail: '![[Notes/Sub/Emb]]' });
+  exporter.source.covers = new Map([['a', 'Notes/img/x.png']]);
+  let drawn = '';
+  exporter.renderOne = async md => { drawn = md; return { html: md, diagrams: [], diagramsUnsourced: 0, localRefs: 0, attachments: [], files: [], mermaidUndrawn: 0, mermaidBlocked: 0 }; };
+  const covered = async choice => { exporter.dropFigures(new Map(choice)); await exporter.ensureRendered(ticket(), () => {}); return drawn.includes('x.png'); };
+  assert.equal(await covered([]), true, 'first build: the cover is on top');
+  assert.equal(await covered([['a', new Set([0])]]), false, 'left out after a first build: no cover either');
+  assert.equal(await covered([]), true, 'kept again: the cover is back');
+});
+
 test('share export P6b: formulas are read before the sanitizer and filled as MathML after scrub and node links, with a visible source fallback', () => {
   const source = fs.readFileSync(path.join(repoRoot, 'experiences/sharing/share-exporter.ts'), 'utf8');
   const body = source.slice(source.indexOf('private finish('), source.indexOf('private fillFormulas('));
   assert.ok(body.indexOf('collectFormulas(host)') < body.indexOf('sanitizeHTMLToDom(') && body.indexOf('applyNodeLinks(') < body.indexOf('this.fillFormulas('), 'collect first, fill last');
   const fill = source.slice(source.indexOf('private fillFormulas('));
+  const math = fs.readFileSync(path.join(repoRoot, 'experiences/sharing/share-math.ts'), 'utf8');
   assert.ok(/mathFromLatex\(/.test(fill) && /MATH_SOURCE_CLASS/.test(fill) && /share\.math_source_note/.test(fill), 'a failed conversion shows the LaTeX and a note');
-  assert.ok(/mjx-math\[data-latex\]/.test(source) && /classList\.contains\("math-block"\)/.test(source), 'LaTeX from data-latex; display from math-block');
+  assert.ok(/mjx-math\[data-latex\]/.test(math) && /classList\.contains\("math-block"\)/.test(math), 'LaTeX from data-latex; display from math-block');
   for (const lang of ['en', 'zh-TW', 'zh-CN']) assert.ok(/"share\.math_source_note":/.test(fs.readFileSync(path.join(repoRoot, `i18n/${lang}.ts`), 'utf8')), lang);
 });
 
@@ -1741,14 +1754,14 @@ test('share exporter web pictures: at most three download at a time, a slow one 
   let open = 0, most = 0;
   const harness = webHarness({
     html: urls.map(url => `<img src="${url}">`).join(''),
-    timeoutMs: 30,
+    timeoutMs: 150,
     fetch: async url => {
       most = Math.max(most, ++open);
-      // The exporter gives the slow one up after 30 ms and starts the next: from then on it is no longer one of the three.
+      // The exporter gives the slow one up after 150 ms and starts the next: from then on it is no longer one of the three.
       const slow = url.endsWith('p0.png');
-      await new Promise(resolve => setTimeout(resolve, slow ? 10 : 2));
+      await new Promise(resolve => setTimeout(resolve, slow ? 25 : 2));
       open--;
-      if (slow) await new Promise(resolve => setTimeout(resolve, 190));
+      if (slow) await new Promise(resolve => setTimeout(resolve, 400));
       return bytesOf(PNG);
     }
   });

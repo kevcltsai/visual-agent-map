@@ -64,8 +64,9 @@ test('A4 the viewer cleans the height, applies it in place() and marks clipped c
   assert.match(source, /card\.style\.height = `\$\{node\.height\}px`/);
   assert.match(source, /markClippedCards\(/);
   assert.match(shapesSource(), /scrollHeight > card\.clientHeight/);
-  assert.match(source, /vam-card-fade/);
-  assert.match(source, /vam-card-more/);
+  assert.match(source, /for \(const part of CLIP_PARTS\)/);
+  const parts = load('experiences/visual-map/card-face.ts').CLIP_PARTS.map(part => part.cls);
+  assert.deepEqual([...parts], ['vam-card-fade', 'vam-card-more']);
 });
 
 test('A4 the clip rules are in the viewer stylesheet; only the content is cut, never the card box (R1 Medium 1)', () => {
@@ -73,8 +74,8 @@ test('A4 the clip rules are in the viewer stylesheet; only the content is cut, n
   const css = bundle.SHARE_VIEWER_CSS;
   assert.ok(css.includes('.vam-node.is-clipped > .vam-card-fade'));
   assert.ok(css.includes('.vam-node.is-clipped > .vam-card-more'));
-  // Since share-export-complete the viewer draws topic kinds itself, keyed on its own data-share-* attributes; the plugin's [data-topic-kind] rules stay out.
-  assert.equal(css.includes('[data-topic-kind'), false, 'the plugin shape rules stay out of the viewer stylesheet');
+  // What you see on the map is what you get: the page draws topic kinds with the map's own rules.
+  assert.equal(css.includes('[data-topic-kind'), true, 'the plugin shape rules are in the viewer stylesheet');
   const own = styles();
   // Obsidian's review rejects clip-path (scripts/check-css.mjs). overflow on the card itself would also cut what is drawn outside it: the tool row above (bottom: calc(100% - 6px)), the "+" (right: -14px), the handles, the scan line and the shape outline.
   assert.doesNotMatch(own, /clip-path\s*:/);

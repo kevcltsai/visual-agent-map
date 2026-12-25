@@ -1,5 +1,6 @@
 import type { Menu } from "obsidian";
 import type { TranslationKey } from "../../i18n";
+import { keepsFullResearch } from "../../core/card-depth";
 import { summaryOwner } from "../../core/detail-ai-hash";
 import type { MapNode } from "../../map-model";
 import { MAP_KEYBOARD_SHORTCUTS } from "../../ui/modals/keyboard-shortcuts-modal";
@@ -26,6 +27,9 @@ export type CardActionId =
   | "focus-branch"
   | "leave-focus"
   | "open-note"
+  | "related"
+  | "refit"
+  | "split"
   | "rename"
   | "add-summary-field"
   | "card-settings"
@@ -37,6 +41,7 @@ export type CardActionId =
   | "knowledge-ref-copy"
   | "knowledge-ref-paste"
   | "impact"
+  | "open-old-version"
   | "book"
   | "remove"
   | "reorder-sibling"
@@ -49,7 +54,9 @@ export type CardActionId =
   | "merge"
   | "multi-research"
   | "move-to"
+  | "merge-plain"
   | "synthesize"
+  | "synthesize-setup"
   | "copy-to"
   | "add-frame"
   | "summary-add-selected"
@@ -96,6 +103,10 @@ export interface CardActionHost {
   rewriteSummary(node: MapNode): void;
   /** The Style popover (style-popover.ts) under the card's toolbar Style button (`opener`). */
   openStyle(node: MapNode, opener?: HTMLElement): void;
+  /** 「相關卡片」 of a card that is not open for reading: the list in a small window under the button. */
+  openRelated(node: MapNode, opener?: HTMLElement): void;
+  /** 「AI 配合新位置改寫」: the branch's texts fitted to the card it hangs under now (branch-refit.ts). */
+  refit(node: MapNode): void;
   rename(node: MapNode): void;
   openNote(node: MapNode, newTab: boolean): void;
   addSummaryField(node: MapNode): void;
@@ -114,6 +125,8 @@ export interface CardActionHost {
   /** B13: shows the card's branch alone (enterBranchFocus); leaves it (exitBranchFocus). */
   enterBranchFocus(node: MapNode): void;
   exitBranchFocus(): void;
+  /** 「拆成另一張心智圖」: the card and all below it become a map of their own (branch-split.ts). */
+  splitOff(node: MapNode): void;
   /** Copy as reference (copyAsKnowledgeRef) / Paste reference under the card (pasteKnowledgeRef). */
   copyKnowledgeRef(node: MapNode): void;
   pasteKnowledgeRef(node: MapNode): void;
@@ -128,9 +141,13 @@ export interface CardActionHost {
   /** The selection's Size popover (batch-popover.ts) above its button (`opener`) in the selection bar. */
   openBatchSize(opener?: HTMLElement): void;
   merge(): void;
+  /** The selection joined into one card as written, without AI. */
+  mergePlain(): void;
   multiResearch(): void;
   chooseParent(copy: boolean): void;
   synthesize(): void;
+  /** The window that sets an integration up first: its name, direction, sources and style. */
+  synthesizeSetup(): void;
   addFrame(): void;
   setAiLock(nodes: readonly MapNode[], locked: boolean): void;
   removeSelected(): void;
@@ -179,8 +196,16 @@ export interface CardActionContext {
   stylesEditable: boolean;
   /** The map is an old AIM map (map.aim): its cards keep no custom size. */
   aimMap: boolean;
+  /** The card's note as it was before its text was last replaced: opens that copy; null when none was kept. Only its menus ask. */
+  oldVersion?(): (() => void) | null;
   /** The card is a chapter of this map's picture book (chapterRewrite.addMenu has rows). */
   bookMenu(): boolean;
+  /** There is another map to find related cards in, and the card shows no tab for it (a card open for reading has one). */
+  relatedOffered?(): boolean;
+  /** The card was moved under another card and its branch was not fitted to it yet. */
+  refitOffered?(): boolean;
+  /** The card's branch can become a map of its own: it belongs to no book. */
+  splitOffered?(): boolean;
   /** Why the selection cannot be merged (mergeCheck), or null. */
   mergeBlock(): TranslationKey | null;
   multiResearchRunning(): boolean;
@@ -263,6 +288,13 @@ const selectionLock = (ctx: CardActionContext): CardAvailability => {
     ? { ok: false, reasonKey: "ui.selection_locked_one_0", reasonArgs: [ctx.titles(locked)] }
     : { ok: false, reasonKey: "ui.selection_locked_0_1", reasonArgs: [locked.length, ctx.titles(locked)] };
 };
+const mergeAvailable = (ctx: CardActionContext): CardAvailability =>
+  then(gate(ctx, ["bookAi"]), () =>
+    then(selectionLock(ctx), () => {
+      const reason = ctx.mergeBlock();
+      return reason ? off(reason) : OK;
+    })
+  );
 const branch = (ctx: CardActionContext, id: string): string[] => {
   const out = [id];
   for (let at = 0; at < out.length; at++)
@@ -377,6 +409,20 @@ const ACTIONS: readonly CardAction[] = [
     run: (ctx, options) => ctx.host.openNote(card(ctx), options?.newTab ?? false)
   },
   {
+    // It reads the other maps and changes nothing here, so a tab, a lock or loading does not hold it back.
+    id: "related",
+    onTab: true,
+    titleKey: "ui.related_cards",
+    icon: "waypoints",
+    scope: ["card"],
+    surfaces: ["toolbar"],
+    order: 42,
+    group: 2,
+    applies: ctx => !!ctx.node && !!ctx.note(ctx.node.id) && !!ctx.relatedOffered?.(),
+    available: ctx => gate(ctx, ["presentation", "multiSelect"]),
+    run: (ctx, options) => ctx.host.openRelated(card(ctx), options?.opener)
+  },
+  {
     id: "rewrite-summary",
     titleKey: "ui.card_menu_rewrite_summary",
     icon: "pen-line",
@@ -410,9 +456,30 @@ const ACTIONS: readonly CardAction[] = [
       then(gate(ctx, [...CARD, "bookAi"]), () => {
         const note = ctx.note(card(ctx).id);
         if (note?.aiLocked) return off(CARD_ACTION_REASONS.aiLock);
-        return note?.status === "completed" && !note.researchOverview ? off(CARD_ACTION_REASONS.deeper) : OK;
+        return keepsFullResearch(note) ? off(CARD_ACTION_REASONS.deeper) : OK;
       }),
     run: ctx => ctx.host.briefResearch(card(ctx))
+  },
+  {
+    // Moving changes no text. The toolbar offers this only after a move; the right-click menu has it for every card under another one.
+    id: "refit",
+    titleKey: "ui.refit_action",
+    titles: { toolbar: "ui.refit_action_moved" },
+    icon: "git-pull-request-arrow",
+    scope: ["card"],
+    surfaces: ["toolbar", "context"],
+    order: 47,
+    group: 3,
+    applies: ctx =>
+      !!ctx.node?.parentId &&
+      !!ctx.note(ctx.node.id) &&
+      !ctx.aimMap &&
+      (ctx.surface !== "toolbar" || !!ctx.refitOffered?.()),
+    available: ctx =>
+      then(gate(ctx, [...CARD, "bookAi"]), () =>
+        ctx.note(card(ctx).id)?.aiLocked ? off(CARD_ACTION_REASONS.aiLock) : merging(ctx, branch(ctx, card(ctx).id))
+      ),
+    run: ctx => ctx.host.refit(card(ctx))
   },
   {
     id: "rename",
@@ -588,6 +655,25 @@ const ACTIONS: readonly CardAction[] = [
     }
   },
   {
+    id: "split",
+    titleKey: "ui.split_action",
+    icon: "split",
+    scope: ["card"],
+    surfaces: ["context"],
+    order: 162,
+    group: 4,
+    // An old AIM map, a question tree and a book are read as one: nothing is taken out of them.
+    applies: ctx =>
+      !!ctx.node?.parentId && hasChildren(ctx) && !ctx.aimMap && !inAnalysisTree(ctx) && !!ctx.splitOffered?.(),
+    available: ctx =>
+      then(gate(ctx, [...CARD, "bookStructure"]), () => {
+        const ids = branch(ctx, card(ctx).id);
+        const busy = ids.some(id => ctx.aiWriting?.(id));
+        return busy ? off("ui.split_busy") : merging(ctx, ids);
+      }),
+    run: ctx => ctx.host.splitOff(card(ctx))
+  },
+  {
     id: "knowledge-ref-copy",
     onTab: true,
     titleKey: "ui.knowledge_ref_copy",
@@ -625,6 +711,20 @@ const ACTIONS: readonly CardAction[] = [
     // Read only (it writes nothing): it works while merging or on an AIM map, but like every row it is greyed while the notes load (decision #35).
     available: ctx => gate(ctx, ["readOnly"]),
     run: ctx => ctx.host.impactAnalysis(card(ctx))
+  },
+  {
+    // The way back to a replaced text once 「N 張換了新內容」 was put away. It opens a copy and changes nothing.
+    id: "open-old-version",
+    onTab: true,
+    titleKey: "ui.run_left_backup",
+    icon: "history",
+    scope: ["card"],
+    surfaces: ["more", "context"],
+    order: 169,
+    group: 4,
+    applies: ctx => !!ctx.oldVersion?.(),
+    available: ctx => gate(ctx, CARD),
+    run: ctx => ctx.oldVersion?.()?.()
   },
   {
     id: "toggle-collapse",
@@ -734,13 +834,7 @@ const ACTIONS: readonly CardAction[] = [
     surfaces: ["toolbar"],
     order: 290,
     group: 1,
-    available: ctx =>
-      then(gate(ctx, ["bookAi"]), () =>
-        then(selectionLock(ctx), () => {
-          const reason = ctx.mergeBlock();
-          return reason ? off(reason) : OK;
-        })
-      ),
+    available: mergeAvailable,
     run: ctx => ctx.host.merge()
   },
   {
@@ -807,6 +901,29 @@ const ACTIONS: readonly CardAction[] = [
     available: ctx =>
       then(gate(ctx, ["bookAi"]), () => (ctx.ids.length < 2 ? off("ui.select_at_least_two_topics") : OK)),
     run: ctx => ctx.host.synthesize()
+  },
+  {
+    id: "synthesize-setup",
+    titleKey: "ui.synthesize_setup",
+    icon: "list-checks",
+    scope: ["multi"],
+    surfaces: ["more"],
+    order: 332,
+    group: 1,
+    available: ctx =>
+      then(gate(ctx, ["bookAi"]), () => (ctx.ids.length < 2 ? off("ui.select_at_least_two_topics") : OK)),
+    run: ctx => ctx.host.synthesizeSetup()
+  },
+  {
+    id: "merge-plain",
+    titleKey: "ui.merge_no_ai",
+    icon: "combine",
+    scope: ["multi"],
+    surfaces: ["more"],
+    order: 334,
+    group: 1,
+    available: mergeAvailable,
+    run: ctx => ctx.host.mergePlain()
   },
   {
     id: "copy-to",
@@ -900,9 +1017,9 @@ export const CARD_ACTIONS: readonly CardAction[] = ACTIONS.map(action => ({
         : off(CARD_ACTION_REASONS.plainTab)
 }));
 
-/** The toolbar sets, in their order (B08, mockup §4): the card toolbar "AI | Style | Note" and the selection bar. ⋯ follows on a card. */
+/** The toolbar sets, in their order (B08, mockup §4): the card toolbar "AI | Style | Note | Related cards", after a move "AI: fit to the new place", and the selection bar. ⋯ follows on a card. */
 export const CARD_TOOLBAR: Readonly<Record<"card" | "multi", readonly CardActionId[]>> = {
-  card: ["ai", "style", "open-note"],
+  card: ["ai", "style", "open-note", "related", "refit"],
   multi: ["merge", "multi-research", "batch-color", "batch-size", "move-to", "finish-selection"]
 };
 
@@ -983,6 +1100,28 @@ export function ruleMoreSet(): CardActionId[] {
       (action.surfaces.includes("more") || action.surfaces.includes("context")) &&
       !CARD_TOOLBAR.card.includes(action.id)
   ).map(action => action.id);
+}
+
+/** The rows a card's right-click shows itself, in their order; every other row of {@link ruleContextSet} is under its 「更多」. */
+export const CONTEXT_FRONT: readonly CardActionId[] = [
+  "open-note",
+  "brief-research",
+  "add-child",
+  "add-sibling",
+  "remove"
+];
+
+/** The same where the card has no toolbar (逐層看): what the toolbar alone has near stands here too. */
+export const CONTEXT_FRONT_NO_TOOLBAR: readonly CardActionId[] = [
+  "ai",
+  "open-note",
+  "style",
+  ...CONTEXT_FRONT.slice(1)
+];
+
+/** The right-click of such a card: what {@link actionsFor} offers there, and the AI button's list, which only the toolbar has. */
+export function contextWithoutToolbar(ctx: CardActionContext): ReturnType<typeof actionsFor> {
+  return [...actionsFor("context", ctx), ...actionsFor("toolbar", ctx).filter(({ action }) => action.id === "ai")];
 }
 
 /** The card right-click (B07): the toolbar set (without what only the toolbar has), a separator, then the ⋯ set. */

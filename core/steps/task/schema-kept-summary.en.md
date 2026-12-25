@@ -1,0 +1,1 @@
+The card's detailed summary, kept up to date in the form and length the instructions give for its summary

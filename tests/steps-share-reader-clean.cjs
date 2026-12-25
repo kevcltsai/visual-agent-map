@@ -33,3 +33,8 @@ test('the input string is returned unchanged for a note with nothing to clean', 
   const note = '# 標題\n\n正文\n';
   assert.equal(clean.cleanBookForReader(note), note);
 });
+
+test('a question put to the author goes, wherever it stands; what was not found stays, and so does a sentence that only names the label', () => {
+  const note = ['### 限制', '只看台北。', '- 要你回答：你的預算是多少？', 'Your answer needed: your budget?', '查無：2023 年的店數', '讀者看不懂「要你回答：」是什麼意思。'].join('\n');
+  assert.equal(clean.cleanBookForReader(note), ['### 限制', '只看台北。', '查無：2023 年的店數', '讀者看不懂「要你回答：」是什麼意思。'].join('\n'));
+});

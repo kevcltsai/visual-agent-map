@@ -166,12 +166,12 @@ test('A4: Backspace removes the same way; the notice is translated', async () =>
   assert.equal(translate('zh-TW', 'ui.removed_0_undo_available', 'Leaf'), '已移除「Leaf」，可復原');
 });
 
-test('A4: Delete on a card with subtopics opens the existing confirmation and removes nothing yet', async () => {
+test('A4: Delete on a card with subtopics asks nothing and takes the whole branch (steps-removed-branch.cjs has what is offered then)', async () => {
   const h = await harness();
   send(h, 'branch', 'Delete');
-  assert.deepEqual(modalNames(h), ['ChoiceModal']);
-  assert.equal(h.map().nodes.length, 4); await tick();
-  assert.equal(h.map().nodes.some(n => n.id === h.ids.branch), true);
+  await until(() => !h.map().nodes.some(n => n.id === h.ids.branch)); await tick(); await tick();
+  assert.deepEqual(modalNames(h), []);
+  assert.equal(h.map().nodes.some(n => n.id === h.ids.kid), false);
 });
 
 test('A4: a merging card is refused with the merge Notice and nothing is removed', async () => {
@@ -618,17 +618,12 @@ test('A8 gap K2: F2 on the card during IME composition does not open the title f
 });
 
 // Delete on a branch was only tested up to the dialog; the chosen removal must be one undoable step.
-test('A8 coverage K3: Delete on a branch, "remove only this node": one history entry, the child becomes a root, Undo restores it', async () => {
+test('A8 coverage K3: Delete on a branch: one history entry, Undo restores the card and its child under it', async () => {
   const h = await harness();
   const before = h.view.history.past.length;
   send(h, 'branch', 'Delete');
-  const modal = h.modals.at(-1); assert.equal(modal.constructor.name, 'ChoiceModal');
-  const buttons = findAll(modal.contentEl, () => true).flatMap(e => e.choiceButtons ?? []);
-  assert.ok(buttons.length >= 2, 'the dialog offers both removals');
-  buttons[0].run();
   await until(() => !h.map().nodes.some(n => n.id === h.ids.branch)); await tick(); await tick();
   assert.equal(h.view.history.past.length, before + 1, 'one history entry');
-  assert.equal(h.map().nodes.find(n => n.id === h.ids.kid).parentId ?? null, null, 'the child became a root');
   await h.view.historyTravel.travel(false); await tick();
   assert.equal(h.map().nodes.find(n => n.id === h.ids.kid).parentId, h.ids.branch, 'Undo restores the child under the branch');
 });
@@ -828,4 +823,33 @@ test('Remove selected rechecks AI writing when it runs: a card that started rese
   assert.equal(h.map().nodes.some(n => n.id === h.ids.kid), true, 'nothing left the map');
   assert.equal(h.view.history.past.length, steps, 'no step');
   assert.equal(String(h.Notice.all.at(-1).message), '"Kid" is being researched; remove it when that finishes');
+});
+
+test('a new card that has to wait does not take the user away from another card they went to meanwhile', async () => {
+  const add = async (went, slow) => {
+    const h = await harness(); realAdd(h);
+    const { topicCreate, selection, mapWrite, cardTextEdit } = h.view, node = id => h.map().nodes.find(n => n.id === id);
+    let reading = null, go;
+    topicCreate.host.readingId = () => reading;
+    selection.setSelected(h.ids.leaf);
+    const waits = new Promise(done => (go = done));
+    if (slow === 'queue') h.view.mapQueue.enqueue = work => void waits.then(work);
+    else {
+      const write = mapWrite.mapChangeSnapshots;
+      mapWrite.mapChangeSnapshots = async (...args) => { await waits; return write.apply(mapWrite, args); };
+    }
+    const asked = topicCreate.ask(node(h.ids.leaf));
+    await tick(); await tick(); await tick();
+    went({ choose: id => selection.setSelected(h.ids[id]), read: id => (reading = id && h.ids[id]) });
+    const chosen = selection.state.selected;
+    go(); await asked;
+    const fresh = freshCard(h);
+    assert.equal(fresh.parentId, h.ids.leaf, 'the card is made all the same');
+    return { opens: cardTextEdit.namingCard === fresh.id, moved: h.cameraMoves.length, kept: selection.state.selected === chosen };
+  };
+  for (const slow of ['queue', 'write']) {
+    assert.deepEqual(await add(() => {}, slow), { opens: true, moved: 1, kept: slow === 'write' }, `${slow}: who waits for it gets its name field`);
+    assert.deepEqual(await add(({ choose }) => choose('root'), slow), { opens: false, moved: 0, kept: true }, `${slow}: another card was chosen`);
+    assert.equal((await add(({ read }) => read('root'), slow)).opens, false, `${slow}: another card was opened for reading`);
+  }
 });

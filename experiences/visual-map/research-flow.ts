@@ -41,7 +41,7 @@ export interface CardWatch {
   /** Its own proofread or picture search wrote the note. */
   changed(note: Note): void;
   /** The charts start after the cross proofread, from the note as it is then. */
-  holdCharts(start: (note: Note, signal: AbortSignal) => Promise<void>): void;
+  holdCharts: (start: (note: Note, signal: AbortSignal) => Promise<void>) => void;
 }
 
 /**

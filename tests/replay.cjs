@@ -58,7 +58,7 @@ function parseOptionsFor(entry) {
   if (!schema || typeof schema !== 'object') return { schemaOnly: 'no response schema in the logged request' };
   const required = Array.isArray(schema.required) ? schema.required : [];
   if (schema.properties?.aim || required.includes('searchStatus') || sameJson(schema.properties?.summary?.enum, ['user_condition', 'external_evidence'])) return { schemaOnly: 'schema of a removed AIM contract', requiredKeys: required };
-  for (const key of ['summary', 'detail', 'suggestions', 'visualReferences']) if (!required.includes(key)) return { schemaOnly: `schema does not require ${key}`, requiredKeys: required };
+  for (const key of ['summary', 'detail']) if (!required.includes(key)) return { schemaOnly: `schema does not require ${key}`, requiredKeys: required };
   return {};
 }
 

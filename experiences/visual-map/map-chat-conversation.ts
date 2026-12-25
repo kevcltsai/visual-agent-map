@@ -1,3 +1,4 @@
+import type { ChatView } from "./chat-view";
 import { isTimeoutError } from "../../core/abort";
 import { errorMessage } from "../../core/error-message";
 import { runAttempts } from "../../core/attempt-runner";
@@ -38,7 +39,6 @@ import type {
   MapChatLine,
   MapChatMessage,
   MapChatOrigin,
-  MapChatPanel,
   MapChatPlanCard,
   MapChatSteer,
   MapChatSuggestionRow,
@@ -53,16 +53,17 @@ import type { TransactionEntry } from "./map-transaction";
 import type { MapChatTurnRecord, TurnEndFields } from "./map-chat-turn-record";
 import type { ChatPreviewAnchor, ChatPreviewMove } from "./map-chat-types";
 import { TopicChatSteers, type TopicSteerEntry } from "./topic-chat-steer";
+import { dropUnmadeDoubt, nameDoubt } from "./map-chat-doubt";
 
 /** The part of the chat window the plan flow uses. */
 export type ChatPlanPanel = Pick<
-  MapChatPanel,
+  ChatView,
   "isBusy" | "pendingPlan" | "settlePlan" | "showPlan" | "setApplying" | "hasQueuedSteers" | "refreshPlan"
 >;
 /** The part of the chat window the turn driver uses (the plan flow's part included). */
 export type ChatTurnPanel = ChatPlanPanel &
   Pick<
-    MapChatPanel,
+    ChatView,
     | "draft"
     | "nextStep"
     | "transcript"
@@ -93,7 +94,7 @@ export type ChatTurnPanel = ChatPlanPanel &
     | "focusInput"
   > &
   // The question before a book outline and the opening screen's kept question: a panel without them (a test double) never asks or keeps.
-  Partial<Pick<MapChatPanel, "askBookFirst" | "focusBookAsk" | "openingTip">>;
+  Partial<Pick<ChatView, "askBookFirst" | "focusBookAsk" | "openingTip">>;
 /** What applying a plan is given beyond the reply: the context the basis is judged by and where the started work is collected. */
 export interface ChatPlanApplyOptions {
   context: Pick<MapChatContext, "basis" | "parents">;
@@ -203,11 +204,7 @@ export interface MapChatConversationPorts {
   /** True when the typed message may become the brief of any such card (the first message on an empty map); else only a card the reply links with derives_from. */
   briefAnyCard?(request: MapChatRequest): boolean;
   replyEntry(): TransactionEntry | undefined;
-  markTurn(
-    origin: MapChatOrigin,
-    request: { imageDataUrl?: string; context?: object },
-    written?: TransactionEntry
-  ): void;
+  markTurn(origin: MapChatOrigin, request: { imageDataUrl?: string; context?: object }): void;
   errorText(error: unknown): { text: string; wrapped: boolean; technical?: string };
   notice(text: string): void;
   /**
@@ -683,7 +680,8 @@ export class MapChatConversation {
     }
     if (!this.ports.closed()) {
       // The lines as shown (failures that came in meanwhile merged): the screen, the record and the chain's next round agree.
-      lines = chat.settlePlan(card, "applied", lines, { step: this.ports.replyEntry(), work }) ?? lines;
+      const how = { step: this.ports.replyEntry(), work, record: this.ports.plans().get(card) };
+      lines = chat.settlePlan(card, "applied", lines, how) ?? lines;
       this.ports
         .plans()
         .get(card)
@@ -1113,6 +1111,13 @@ export class MapChatConversation {
               // What is left rests on the research that did not start.
               result.remaining = "";
             }
+            const doubt = nameDoubt(
+              run,
+              result,
+              request.context.webOff === true,
+              run.heldResearch === true || !!asked.held,
+              id => this.ports.chain().titleOf(id)
+            );
             // The follow-ups that went into this round are part of the message every later round asks.
             run.message = fullMessage;
             run.replyRemaining = result.remaining;
@@ -1186,16 +1191,17 @@ export class MapChatConversation {
                 chain: run
               }
             );
+            dropUnmadeDoubt(result, doubt, lines);
             if (alive() && chat.isBusy) {
               // Read at once: the next reply's step replaces `chatReplyEntry`.
               const entry = this.ports.replyEntry();
-              const shown = chat.finish(result.reply, lines, { step: entry, work });
+              const shown = chat.finish(result.reply, lines, { step: entry, work, record });
               if (result.comparison) chat.attachComparison(result.comparison, anchor);
               if (result.upgrades) chat.attachUpgrades(result.upgrades, asked.held !== null);
               chat.setReplyBasis(turn, replyBasisOf(request.context.basis));
               if (apart?.suggested) this.offerMapName(turn.assistant, apart.suggested, request.context, anchor.id);
               this.showUnreadResearch(chat, turn, request.context);
-              this.ports.markTurn(origin, request, entry);
+              this.ports.markTurn(origin, request);
               if (record?.end("done", { reply: result.reply, lines: shown, rejected: result.rejected }))
                 this.ports.markLogged(turn.assistant);
               // The round is over: the continuation goes on, waits or ends; follow-ups that waited are the next message instead.

@@ -1,4 +1,5 @@
-import { landedAfterUndo } from "./chat-undone";
+import type { ChatView } from "./chat-view";
+import { landed, noteStand } from "./chat-undone";
 import { withoutLogSections } from "../../core/steps/task/merge-check";
 import { errorMessage } from "../../core/error-message";
 import { skipped, type ChatOutcome } from "./chat-action-writer";
@@ -11,7 +12,8 @@ import { clip } from "../../core/clip";
 import { errorNotice } from "./note-style-picker";
 import { aiModeOptions, briefOptions } from "./ai-mode";
 import type { PlanNode } from "./subtree-plan";
-import { MapChatPanel, type MapChatLine, type MapChatHost, type MapChatMessage } from "./map-chat";
+import { type MapChatLine, type MapChatHost, type MapChatMessage } from "./map-chat";
+import type { LandedWork } from "./map-chat-types";
 import { type MapChatAction } from "../../core/steps/map-chat/step";
 import { type ChatResearchOutcome, type ChatRoundWork, type ChatWorkTopic } from "./map-chat-chain-run";
 import {
@@ -47,6 +49,7 @@ import type { ChatUndo } from "./chat-undo";
 import type { TopicSelection } from "./topic-selection";
 import type { AiResult } from "../../ai/types";
 import type { ResearchRequestWithReferences } from "./chat-research-sources";
+import type { ResearchBatch, ResearchBatchResult } from "./multi-research";
 
 /** Web activity of the topics a research batch finished: the searches made. */
 export interface ResearchWebTally {
@@ -71,17 +74,6 @@ export interface ResearchWebTally {
 export function tallyResearch(web: ResearchWebTally, result: Pick<AiResult, "proof" | "image"> | undefined): void {
   if (result?.proof) (web.proof ??= []).push(result.proof);
   if (result?.image) (web.image ??= []).push(result.image);
-}
-
-/** Adds the tally of one batch to that of the run it belongs to. */
-export function addTally(run: ResearchWebTally, batch: ResearchWebTally): void {
-  run.searches += batch.searches;
-  if (batch.opened) run.opened = (run.opened ?? 0) + batch.opened;
-  if (batch.media) run.media = batch.media;
-  if (batch.proof) (run.proof ??= []).push(...batch.proof);
-  if (batch.image) (run.image ??= []).push(...batch.image);
-  if (batch.crossLeft) run.crossLeft = true;
-  if (batch.unsure) run.unsure = (run.unsure ?? 0) + batch.unsure;
 }
 
 /** What is left for the user after a research; each line says what to do. */
@@ -134,28 +126,18 @@ const answerRecord = ({
 
 /** What the chat's research batches need from the map view. */
 export interface ChatResearchHost {
-  plugin(): VisualAgentMapPlugin;
+  plugin(): Pick<VisualAgentMapPlugin, "expansionCoordinator" | "logs" | "repo" | "settings">;
   session(): MapSession;
   chatTurn(): ChatTurnState;
-  runAvailability(): RunAvailability;
-  cards(): CardTaskContext;
-  chatLog(): ChatRecords;
-  chatHighlight(): ChatHighlight;
-  chatUndo(): ChatUndo;
-  selection(): TopicSelection;
-  chat(): MapChatPanel | null;
+  runAvailability(): Pick<RunAvailability, "chatChoice" | "modeOptions" | "multiResearchKey" | "otherProviderTarget">;
+  cards(): Pick<CardTaskContext, "isFinalQuestionId" | "readMapSourceGroups" | "subtreePlanNodes">;
+  chatLog(): Pick<ChatRecords, "markResearchRecorded" | "session">;
+  chatHighlight(): Pick<ChatHighlight, "chatSelect" | "chatTargetIds">;
+  chatUndo(): Pick<ChatUndo, "chatFileText">;
+  selection(): Pick<TopicSelection, "chatSelect" | "state">;
+  chat(): ChatView | null;
   closed(): boolean;
-  startMultiResearch(
-    request: ResearchRequestWithReferences,
-    retryBatchKey?: string,
-    onSettled?: (web: ResearchWebTally, summaryOnly: number) => void,
-    onOutcome?: (outcome: ChatResearchOutcome) => void,
-    signal?: AbortSignal,
-    onTopic?: (topic: ChatWorkTopic) => void,
-    explicitIds?: readonly string[],
-    batchKey?: string,
-    plan?: { userWords?: readonly string[] }
-  ): Promise<void>;
+  startMultiResearch(batch: ResearchBatch): Promise<ResearchBatchResult>;
 }
 
 /** Starts and reruns the research batches the map chat asks for, and keeps their task line in the chat up to date. */
@@ -255,8 +237,9 @@ export class ChatResearchRun {
     const { rewrite: _rewrite, model: _model, ...request } = batch.request;
     // The model chosen now: the first one may be what failed (its usage limit), and the user has changed it since.
     const { model: batchModel, reasoning: batchReasoning } = this.runAvailability.chatChoice();
+    let ran = false;
     try {
-      await this.runAgain(chat, message, batch, [{ id, title: answer.title }], {
+      ran = await this.runAgain(chat, message, batch, [{ id, title: answer.title }], {
         ...request,
         batchModel,
         batchReasoning,
@@ -264,11 +247,12 @@ export class ChatResearchRun {
         researchDepth: this.runAvailability.modeOptions().researchDepth,
         // What was asked first still stands, so the new finding answers it too.
         requirements: [request.requirements, ask].filter(Boolean).join("\n\n"),
-        superseded: open
+        superseded: open,
+        ...(request.requirements?.trim() ? {} : { noOwnRequest: true as const })
       });
     } finally {
-      // Never started (the usage notice was declined): no outcome came.
-      if (answer.looking && !batch.running) this.stopLooking(message, batch);
+      // The sources could not be read, or another run took the batch meanwhile: no outcome comes.
+      if (!ran && answer.looking && !batch.running) this.stopLooking(message, batch);
     }
   }
   private stopLooking(
@@ -290,7 +274,7 @@ export class ChatResearchRun {
     new Notice(t("ui.multi_research_already_running"));
     return true;
   }
-  private get plugin(): VisualAgentMapPlugin {
+  private get plugin(): ReturnType<ChatResearchHost["plugin"]> {
     return this.host.plugin();
   }
   private get map(): MapDocument | null {
@@ -302,22 +286,22 @@ export class ChatResearchRun {
   private get chatTurn(): ChatTurnState {
     return this.host.chatTurn();
   }
-  private get runAvailability(): RunAvailability {
+  private get runAvailability(): ReturnType<ChatResearchHost["runAvailability"]> {
     return this.host.runAvailability();
   }
-  private get cardContext(): CardTaskContext {
+  private get cardContext(): ReturnType<ChatResearchHost["cards"]> {
     return this.host.cards();
   }
-  private get chatLog(): ChatRecords {
+  private get chatLog(): ReturnType<ChatResearchHost["chatLog"]> {
     return this.host.chatLog();
   }
-  private get chatHighlight(): ChatHighlight {
+  private get chatHighlight(): ReturnType<ChatResearchHost["chatHighlight"]> {
     return this.host.chatHighlight();
   }
-  private get chatUndo(): ChatUndo {
+  private get chatUndo(): ReturnType<ChatResearchHost["chatUndo"]> {
     return this.host.chatUndo();
   }
-  private get selection(): TopicSelection {
+  private get selection(): ReturnType<ChatResearchHost["selection"]> {
     return this.host.selection();
   }
   private get closed(): boolean {
@@ -344,7 +328,7 @@ export class ChatResearchRun {
    * that is gone. `rerun`: the batch was already told once, so a start that never happened only ends the rerun.
    */
   private watchChatBatch(
-    chat: MapChatPanel | null,
+    chat: ChatView | null,
     message: MapChatMessage | null,
     batch: NonNullable<MapChatMessage["batch"]>,
     conversation: number,
@@ -385,13 +369,47 @@ export class ChatResearchRun {
     let finished = false;
     // As the run starts: switching it while the cards are researched does not change what was looked up.
     const offline = this.plugin.settings.webResearch === false;
+    const marks = new Map<string, LandedWork>();
+    const tellStanding = (topics: readonly ChatWorkTopic[]): Promise<boolean> =>
+      this.tellAnswers(batch, topics, { offline, quick: batch.request.researchDepth === "fast" }, answer => {
+        if (!current() || marks.get(answer.id)?.gone) return;
+        setChatBatchAnswer(batch, answer);
+        const mark = marks.get(answer.id);
+        if (mark) mark.told = true;
+        record("research_batch_answer", answerRecord(answer));
+      });
+    let proofed: readonly ChatWorkTopic[] = [];
+    /** An undo or a redo moved the finding of this card. One that comes back and was never told is told now. */
+    const moved = ({ id }: ChatWorkTopic): void => {
+      const undone = batch.undone?.includes(id) === true;
+      record("research_batch_topic", { id, status: undone ? "undone" : "redone" });
+      if (undone) return;
+      const answer = batch.answers?.find(item => item.id === id);
+      if (answer) record("research_batch_answer", answerRecord(answer));
+      else
+        void tellStanding(proofed.filter(topic => topic.id === id)).then(
+          told => told && show(),
+          (error: unknown) => this.plugin.logs.appendLog("warn", `Map chat answer: ${errorMessage(error)}`)
+        );
+    };
     return {
       onTopic: topic => {
         if (!current()) return;
         markChatBatchTopic(batch, topic.id, topic.status);
         // Card by card, not at the end of the batch: findings from before an undo went with it.
-        if (topic.status === "succeeded" && message) landedAfterUndo(message);
-        if (topic.status !== "stopped") record("research_batch_topic", { id: topic.id, status: topic.status });
+        if (topic.status === "succeeded" && message) {
+          const mark: LandedWork = {
+            of: topic.id,
+            step: topic.step,
+            ...(topic.undone ? { gone: true } : {}),
+            moved: () => moved(topic)
+          };
+          marks.set(topic.id, mark);
+          landed(message, mark);
+        }
+        // "succeeded" brings an undone reply back when it is read again, so a finding that came out undone is told as that only.
+        if (topic.status !== "stopped")
+          record("research_batch_topic", { id: topic.id, status: topic.undone ? "undone" : topic.status });
         // A first run repaints too, so the chat's task line counts each card as it finishes, like the map banner.
         if (batch.running || !batch.ended) show();
       },
@@ -404,16 +422,10 @@ export class ChatResearchRun {
           for (const topic of result.topics) markChatBatchTopic(batch, topic.id, topic.status);
           batch.ended = true;
           record("research_batch_end");
-          void this.tellAnswers(
-            batch,
-            result.topics,
-            { offline, quick: batch.request.researchDepth === "fast" },
-            answer => {
-              if (!current()) return;
-              setChatBatchAnswer(batch, answer);
-              record("research_batch_answer", answerRecord(answer));
-            }
-          )
+          if (message) noteStand(message);
+          proofed = result.topics;
+          // A finding that was undone before it was told is not on the card any more.
+          void tellStanding(result.topics.filter(topic => !marks.get(topic.id)?.gone))
             .then(told => {
               if (told) show();
               if (message && batch.answers?.some(answer => answer.looking))
@@ -451,7 +463,9 @@ export class ChatResearchRun {
     if (!map) return false;
     const cards = new Map(map.nodes.map(node => [node.id, node]));
     const proofs = new Map(topics.map(topic => [topic.id, topic.proof]));
-    // In batch order: a rerun of the cards left over keeps its place among those done before.
+    const answers = new Map(topics.map(topic => [topic.id, topic.answer]));
+    // In batch order: a rerun of the cards left over keeps its place among those done before. An undone card still counts when it is
+    // decided who speaks, so a redo card by card does not make a card below it speak too.
     const written = batch.topics.filter(topic => batch.succeeded.includes(topic.id) && cards.has(topic.id));
     const speaking = new Set(
       answeringCards(
@@ -464,12 +478,16 @@ export class ChatResearchRun {
     let told = false;
     for (const { id, title } of written) {
       const earlier = batch.answers?.find(answer => answer.id === id);
-      if (!(renew ? earlier : speaking.has(id)) || !ran.has(id)) continue;
+      if (!(renew ? earlier : speaking.has(id)) || !ran.has(id) || batch.undone?.includes(id)) continue;
       const note = await this.plugin.repo.readNote(cards.get(id)!.path, map);
       // A summary the user wrote stays on the card; what the research found is then in the preview.
       const summary = summaryOwner(note) === "user" ? note.preview : note.summary;
-      if (!summary?.trim() || isPlaceholder(summary)) continue;
-      const text = clip(summary.trim(), CHAT_ANSWER_CHARS);
+      // Asked to check the cards: the answer, not the conclusion the card keeps.
+      const finding = answers.get(id) ?? (isPlaceholder(summary ?? "") ? "" : summary);
+      if (!finding?.trim()) continue;
+      const text = clip(finding.trim(), CHAT_ANSWER_CHARS);
+      // What the proofread left open is looked for in the conclusion the card keeps too.
+      const stated = answers.get(id) ? `${text}\n${summary ?? ""}` : text;
       const looked = earlier?.looking ? earlier : undefined;
       // What an answer already said about its sources stands until a proofread says otherwise.
       const prior = renew ? earlier : looked;
@@ -492,14 +510,13 @@ export class ChatResearchRun {
             sentence => openSentences([sentence], `${text}\n${detail}`).length || stillSaid([sentence], detail)
           )
         : [];
-      const left = leftInFinding(text, [...(proof?.gone ?? []), ...before], detail);
+      const left = leftInFinding(stated, [...(proof?.gone ?? []), ...before], detail);
       const found = [
-        ...new Set([...openInFinding(text, proof?.open ?? [], detail, [...standing, ...left]), ...standing, ...left])
+        ...new Set([...openInFinding(stated, proof?.open ?? [], detail, [...standing, ...left]), ...standing, ...left])
       ].slice(0, CHAT_OPEN_KEPT);
       // Another answer nobody checked: none of the old sentences may be left, yet the user still has something to decide.
       const unsourced = unchecked && !found.length && looked && said !== text ? [text] : found;
-      // Full research looks once more at another source by itself: what is open after that is not offered to be looked up again.
-      const again = unchecked ? renew && prior?.again : !!looked || proof?.lookedTwice === true;
+      const again = unchecked ? renew && prior?.again : !!looked;
       const outcome: ChatLookOutcome | undefined = !looked
         ? undefined
         : unchecked
@@ -567,7 +584,10 @@ export class ChatResearchRun {
     if (request.researchDepth !== "fast") return {};
     const { webResearch, mapChatFindImages } = this.plugin.settings;
     return {
-      settled: briefOptions(aiModeOptions(mapChatFindImages, false, "fast", webResearch !== false, true)),
+      settled: briefOptions(
+        aiModeOptions(mapChatFindImages, false, "fast", webResearch !== false, true),
+        mapChatFindImages && !request.imagesOff
+      ),
       // A card that holds the user's own text keeps it, unless they asked for a rewrite.
       rewrite: request.rewrite === true
     };
@@ -576,56 +596,45 @@ export class ChatResearchRun {
   private quickPlan(request: ChatBatchRequest): { outline?: PlanNode[] } {
     return request.researchDepth === "fast" ? { outline: this.cardContext.subtreePlanNodes() } : {};
   }
-  /** Researches some cards of a batch the chat already told about, with `request`. */
+  /** Researches some cards of a batch the chat already told about, with `request`; false: it was not asked for at all. */
   private async runAgain(
-    chat: MapChatPanel,
+    chat: ChatView,
     message: MapChatMessage,
     batch: NonNullable<MapChatMessage["batch"]>,
     pending: ChatBatch["topics"],
-    request: ChatBatchRequest & Pick<ResearchRequestWithReferences, "superseded">
-  ): Promise<void> {
+    request: ChatBatchRequest & Pick<ResearchRequestWithReferences, "superseded" | "noOwnRequest">
+  ): Promise<boolean> {
     const conversation = this.chatTurn.chatConversation;
     const sourceGroups = await this.cardContext.readMapSourceGroups(new AbortController().signal);
-    if (conversation !== this.chatTurn.chatConversation || batch.running) return;
+    if (conversation !== this.chatTurn.chatConversation || batch.running) return false;
     this.chatHighlight.chatSelect(pending.map(topic => topic.id));
     batch.running = true;
     batch.ended = false;
     batch.restored = false;
     const watch = this.watchChatBatch(chat, message, batch, conversation, true, pending);
     chat.refreshBatch(message);
-    try {
-      await this.host.startMultiResearch(
-        {
-          ...request,
-          ...this.quickOptions(request),
-          imagesRequired: request.imageSearch,
-          ...(sourceGroups.length ? { referenceGroups: sourceGroups } : {})
-        },
-        undefined,
-        // The record above is of the first run: what this one came to is told after it, as its own.
-        web => {
-          if (!request.superseded || conversation !== this.chatTurn.chatConversation) return;
-          const lines = researchWebLines(web).map(line => ({
-            ...line,
-            text: t("ui.map_chat_record_again_0", line.text)
-          }));
-          message.lines = [...message.lines, ...lines];
-        },
-        result => {
-          if (result.kind === "settled" && conversation === this.chatTurn.chatConversation)
-            this.chatTurn.rememberChatResearched(result.topics);
-          watch.settled(result);
-        },
-        undefined,
-        watch.onTopic,
-        undefined,
-        undefined,
-        { userWords: this.chatUserWords(), ...this.quickPlan(request) }
-      );
-    } catch (error) {
-      errorNotice(error);
-      watch.settled({ kind: "not_started" });
+    const result = await this.host.startMultiResearch({
+      request: {
+        ...request,
+        ...this.quickOptions(request),
+        imagesRequired: request.imageSearch,
+        ...(sourceGroups.length ? { referenceGroups: sourceGroups } : {})
+      },
+      onCard: watch.onTopic,
+      userWords: this.chatUserWords(),
+      ...this.quickPlan(request)
+    });
+    if (result.kind === "settled" && conversation === this.chatTurn.chatConversation) {
+      // The record above is of the first run: what this one came to is told after it, as its own.
+      if (request.superseded)
+        message.lines = [
+          ...message.lines,
+          ...researchWebLines(result.web).map(line => ({ ...line, text: t("ui.map_chat_record_again_0", line.text) }))
+        ];
+      this.chatTurn.rememberChatResearched(result.topics);
     }
+    watch.settled(result);
+    return true;
   }
   /** The chat's "research" action: one research batch over the reply's cards (or the chat's), told in the chat as it runs. */
   async research(
@@ -695,60 +704,50 @@ export class ChatResearchRun {
           return this.watchChatBatch(chat, chat?.attachBatch(batch) ?? null, batch, conversation, false);
         })()
       : null;
-    const outcome = new Promise<ChatResearchOutcome>(resolve => {
-      const settle = (result: ChatResearchOutcome): void => {
-        if (result.kind === "settled" && conversation === this.chatTurn.chatConversation)
-          this.chatTurn.rememberChatResearched(result.topics);
-        if (result.kind === "settled" && request.imageSearch)
-          void this.chatNoImageLine(result.topics)
-            .then(line => {
-              if (line && chat && this.host.chat() === chat && !this.closed && chat.transcript().length === turns)
-                chat.appendLines([line]);
-            })
-            .catch((error: unknown) =>
-              this.plugin.logs.appendLog("warn", `Map chat image check: ${errorMessage(error)}`)
-            );
+    const sameAnswer = (): boolean =>
+      !!chat && this.host.chat() === chat && !this.closed && chat.transcript().length === turns;
+    const outcome = this.host
+      .startMultiResearch({
+        request: {
+          ...request,
+          ...this.quickOptions(request),
+          // The chat sets imageSearch only when the user asked for images: they are required.
+          imagesRequired: request.imageSearch,
+          ...(referenceGroups.length ? { referenceGroups } : {})
+        },
+        signal: work?.controller.signal,
+        onCard: topic => {
+          watch?.onTopic(topic);
+          if (watch) work?.onResearchCard?.();
+        },
+        userWords: [...(continuation ? [] : [message]), ...this.chatUserWords()].filter(Boolean),
+        ...this.quickPlan(request)
+      })
+      .then(result => {
+        if (result.kind === "settled") {
+          const { web, topics } = result;
+          const lines = [
+            ...researchWebLines(web),
+            ...(web.written ? [{ status: "done" as const, text: t("ui.map_chat_research_undo") }] : [])
+          ].map((line: MapChatLine) => (line.status === "done" ? { ...line, work: researchIds } : line));
+          if (lines.length && sameAnswer()) chat!.appendLines(lines);
+          if (conversation === this.chatTurn.chatConversation) this.chatTurn.rememberChatResearched(topics);
+          if (request.imageSearch)
+            void this.chatNoImageLine(topics)
+              .then(line => {
+                if (line && sameAnswer()) chat!.appendLines([line]);
+              })
+              .catch((error: unknown) =>
+                this.plugin.logs.appendLog("warn", `Map chat image check: ${errorMessage(error)}`)
+              );
+        }
         watch?.settled(result);
-        resolve(result);
-      };
-      Promise.resolve(
-        this.host.startMultiResearch(
-          {
-            ...request,
-            ...this.quickOptions(request),
-            // The chat sets imageSearch only when the user asked for images: they are required.
-            imagesRequired: request.imageSearch,
-            ...(referenceGroups.length ? { referenceGroups } : {})
-          },
-          undefined,
-          web => {
-            const lines: MapChatLine[] = [
-              ...researchWebLines(web),
-              ...(web.written ? [{ status: "done" as const, text: t("ui.map_chat_research_undo") }] : [])
-            ];
-            if (lines.length && chat && this.host.chat() === chat && !this.closed && chat.transcript().length === turns)
-              chat.appendLines(lines);
-          },
-          settle,
-          work?.controller.signal,
-          watch
-            ? topic => {
-                watch.onTopic(topic);
-                work?.onResearchCard?.();
-              }
-            : undefined,
-          undefined,
-          undefined,
-          {
-            userWords: [...(continuation ? [] : [message]), ...this.chatUserWords()].filter(Boolean),
-            ...this.quickPlan(request)
-          }
-        )
-      ).catch(error => {
+        return result;
+      })
+      .catch((error: unknown): ResearchBatchResult => {
         errorNotice(error);
-        settle({ kind: "not_started" });
+        return { kind: "not_started" };
       });
-    });
     if (work) {
       work.research.push(outcome);
       work.researchTargets += researchIds.length;

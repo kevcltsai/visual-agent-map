@@ -7,7 +7,7 @@ import { type MapChatBasis, type ReplyBasis } from "../../core/map-chat-basis";
 import { MAP_CHAT_TURN_CHAR_LIMIT, type MapChatContinuationInput } from "../../core/map-chat-context";
 import { type MapChatChainEndReason, type MapChatChainState } from "../../core/map-chat-chain";
 import type { RestoredChainResume } from "../../core/map-chat-records";
-import { type ChatBatch } from "../../core/map-chat-batch";
+import { type ChatBatch, type ChatBatchAnswer } from "../../core/map-chat-batch";
 import type { ResumeSummary } from "../../core/map-chat-resume";
 import { type MapChatComparison } from "../../core/map-chat-comparison";
 import type { MapChatUpgrade } from "../../core/steps/map-chat/step";
@@ -78,6 +78,8 @@ export interface MapChatLine {
   tally?: boolean;
   /** The one card the line is about: the panel offers "Locate" while it is on the map. In memory only (the record drops it). */
   nodeId?: string;
+  /** Work the reply started: what comes of it has undo steps of its own. Empty: work the chat does not follow. In memory only. */
+  work?: readonly WorkKey[];
 }
 
 /** A search block that ended with a picture put into its card. */
@@ -267,7 +269,7 @@ export interface MapChatChoices {
   /** `note`: a second, quieter line that says what the option does. */
   options: { label: string; note?: string; pick(): void }[];
   picked: boolean;
-  /** Ways to upgrade the tree the reply built: they do not show while that tree is undone. */
+  /** Ways to go on with what the reply built: they do not show while that tree is undone. */
   upgrade?: true;
   /** Restored from a saved conversation: the options show as no longer valid and do nothing. */
   stale?: boolean;
@@ -406,7 +408,7 @@ export interface MapChatMessage {
   modelLabel?: string;
   /** This turn sent a picture to the AI; `note` is the text shown after "AI looked at this picture" (untrusted, setText only). In memory only. */
   seenImage?: { note: string };
-  /** "Apply directly" wrote this reply: the token of its undo step, for the "Undo this reply" button. In memory only, never saved. */
+  /** This reply changed the map: the token of its undo step, for the 「復原」 beside it. In memory only, never saved. */
   replyUndo?: { token: object };
   /** The user stopped this turn: its task line says so instead of "Done" (in memory only). */
   stopped?: boolean;
@@ -424,6 +426,8 @@ export interface MapChatMessage {
   unread?: { title: string; oversize: boolean }[];
   /** On an assistant message: what the program gave this round to read, the line under the answer (in memory only, not saved). */
   replyBasis?: ReplyBasis;
+  /** On an assistant message: the cards of other maps VAM found by itself and sent with this turn (in memory only, not saved). */
+  foundCards?: FoundCards;
   /** On an assistant message: it built a book outline asked for with the book example, so it offers the book start card (in memory only). */
   bookOffer?: true;
   /** On an assistant message: the question before a book outline (reader and reading time) waiting for its button (in memory only). */
@@ -434,6 +438,14 @@ export interface MapChatMessage {
   nameOffer?: NameOffer;
   /** On an assistant message: the undo step of what it wrote, applied at once or from its plan (in memory only). */
   written?: UndoMark;
+  /** On an assistant message: what the research and the expansions it started put on the map, in order (in memory only). */
+  landed?: LandedWork[];
+  /** Expansions this answer started that ended without a card (in memory only). */
+  barren?: WorkKey[];
+  /** What the record was last told: all this answer did is undone (in memory only). */
+  notedUndone?: boolean;
+  /** Writes in the conversation's record that all this answer did is undone, or stands again (in memory only). */
+  noteUndo?(undone: boolean): void;
   /** On an assistant message: it ended early and its finished cards went on the map; while they are there, sending the question again would make them twice. */
   kept?: KeptCards;
   /** On a failed assistant message: what it says once its question went out again (in memory only). */
@@ -444,6 +456,20 @@ export interface MapChatMessage {
 export interface UndoMark {
   step?: object;
   gone?: boolean;
+  /** `step` belongs to an earlier answer of the task, which this one goes with. */
+  borrowed?: true;
+}
+/** One piece of work a reply started: the id of a card it researches, or the promise of an expansion. */
+export type WorkKey = string | Promise<unknown>;
+/** One expansion, or the finding of one researched card, that is on the map. No `step`: it goes with the reply's own. */
+export interface LandedWork extends UndoMark {
+  of: WorkKey;
+  /** The chat told this finding, not an earlier one of the card. */
+  told?: boolean;
+  /** What the chat told of it, kept while another finding of the card stands in its place. */
+  answer?: ChatBatchAnswer;
+  /** Its finding was undone or came back. */
+  moved?(): void;
 }
 /** The name the AI would give the map; `step` is there once the user took it. */
 export interface NameOffer extends UndoMark {
@@ -478,6 +504,8 @@ export interface TaskBatch {
   done: number;
   failed: number;
   phase: "running" | "done" | "partial" | "failed";
+  /** It ended, and every finding it brought is undone. */
+  undone?: boolean;
   items: { title: string; status: "done" | "failed" | "running" | "not_run" }[];
 }
 
@@ -549,6 +577,14 @@ export interface MapChatImageInfo {
 /** Where the undo step of a reply is now: the newest step (one undo takes the reply back), undone (it waits for redo), or buried under later steps. */
 export type MapChatReplyUndoState = "top" | "undone" | "other";
 
+/** Cards of other maps VAM found for a turn; titles are untrusted (setText only). `cut`: long ones went as their matching parts. */
+export interface FoundCards {
+  cards: { mapId: string; mapTitle: string; title: string; open: () => void }[];
+  cut: boolean;
+  /** Their list is unfolded (it stays so when the row is drawn again). */
+  shown?: boolean;
+}
+
 /** What the panel needs from the view that owns it. */
 export interface MapChatHost {
   /** Title of a topic, or null when it is no longer on the map. */
@@ -604,6 +640,10 @@ export interface MapChatHost {
   bookReady?(): { ok: true } | { ok: false; reason: "root" | "empty" | "exists" };
   /** A picked upgrade offer: `text` is sent as the user's next message. Absent: no offer is shown. */
   sendUpgrade?(text: string): void;
+  /** The newest card with this title; null: there is none. */
+  newestCard?(title: string): string | null;
+  /** Quick research of one card, at once, told what to check. False: it did not start or brought nothing, so it can be asked again. */
+  researchCard?(id: string, words: string): Promise<boolean>;
   /** The clock the stage seconds are counted on (tests); the real time when absent. */
   now?(): number;
   /** Resolves a `[[link]]` target to the vault path of the note it names, or null. */
@@ -624,6 +664,8 @@ export interface MapChatHost {
   planReview?(): boolean;
   /** The panel opened, closed, folded to the narrow edge or went to the opening screen; the view makes room for it. */
   layoutChanged(open: boolean): void;
+  /** The replies that carry an 「復原」 are other ones than before. */
+  undoMoved?(): void;
   /** Width in pixels of the side window (the view remembers it). */
   width?(): number;
   /** The widths the pane gives the window for a set width (docked, and laid over a narrow pane); null when the pane is unknown. */
@@ -655,7 +697,7 @@ export interface MapChatHost {
   setImageMode?(mode: "preview" | "direct"): void;
   /** The four research switches (web, images, videos, charts), read on every paint; the same settings as everywhere. Absent: no rows. */
   researchSwitches?(): ResearchSwitchItem[];
-  /** "Complete my prompt": one AI call on the current model that rewrites `draft` into a fuller instruction. Absent: no key. */
+  /** "Complete it": one AI call on the current model that rewrites `draft` into a fuller instruction. Absent: no key. */
   improvePrompt?(draft: string, signal: AbortSignal): Promise<{ prompt: string; added: string } | null>;
   /** "Apply this conversation automatically" is on (the view owns it; it is never saved). Absent together with `setAutoApply`: no switch. */
   autoApply?(): boolean;
@@ -671,6 +713,8 @@ export interface MapChatHost {
   saveTranscript?(turns: MapChatSavedTurn[]): Promise<{ ok: true; path: string } | { ok: false; reason: string }>;
   /** Conversation records are on: the title row shows "New conversation". Absent or false: no button, the panel works as before. */
   recordsEnabled?(): boolean;
+  /** The switch "save map AI conversations" turned over in the ⚙ popover, for every map. Absent: no switch there. */
+  setRecords?(on: boolean): Promise<void>;
   /** The panel was cleared by "New conversation": the next turn goes into a new record file. */
   newConversation?(): void;
   /** "Resume summary": built from this map's saved records, locally and read only (no AI, no write). Absent: no button. */

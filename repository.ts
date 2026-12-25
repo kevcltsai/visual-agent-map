@@ -150,6 +150,7 @@ import {
   serializeMapSources,
   type MapSource
 } from "./experiences/visual-map/map-sources";
+import { linkedCardFacts } from "./core/card-trust";
 import { upgradeLegacyAimText } from "./core/legacy-names";
 import { isNoteBackupPath } from "./core/blocks/block-files";
 import {
@@ -967,16 +968,16 @@ export class Repository {
   }
 
   /**
-   * Marks a note left at `status: running` by a reload as failed. The status and `stillIdle()` are checked inside the same
-   * `vault.process` callback that writes, so a task that starts or finishes in between is never overwritten.
-   * Returns whether it wrote. Does not take the mutation queue: callers are already inside it.
+   * Marks a note left at `status: running` by a reload as failed; with `was` (its research is offered to be finished) it gets
+   * that status back. The status and `stillIdle()` are checked inside the `vault.process` callback that writes, so a task that
+   * starts or finishes in between is never overwritten. Returns whether it wrote. Callers are already inside the mutation queue.
    */
-  async markInterruptedRun(path: string, lastError: string, stillIdle: () => boolean): Promise<boolean> {
+  async markInterruptedRun(path: string, lastError: string, stillIdle: () => boolean, was?: Status): Promise<boolean> {
     let wrote = false;
     await this.app.vault.process(this.file(path), content => {
       if (frontmatter(content).status !== "running" || !stillIdle()) return content;
       wrote = true;
-      return this.patchedNote(path, content, { status: "error", lastError }, {});
+      return this.patchedNote(path, content, was ? { status: was, lastError: "" } : { status: "error", lastError }, {});
     });
     return wrote;
   }
@@ -1394,9 +1395,7 @@ export class Repository {
         try {
           const { note, content } = await this.readNoteSnapshot(path);
           return {
-            title: note.title,
-            summary: note.summary,
-            detail: note.detail,
+            ...linkedCardFacts(note),
             revision: sourceRevision(content)
           };
         } catch {

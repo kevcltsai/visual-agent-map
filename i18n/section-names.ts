@@ -62,6 +62,7 @@ const ROWS: Readonly<Record<string, readonly string[]>> = {
     "Bất đồng và giới hạn",
     "不同看法與限制"
   ],
+  // The earlier name of the next one: still read in older notes, no longer written.
   "Open questions to check": [
     "確認が必要な点",
     "확인할 질문",
@@ -74,6 +75,19 @@ const ROWS: Readonly<Record<string, readonly string[]>> = {
     "คำถามที่ต้องตรวจสอบ",
     "Câu hỏi cần kiểm chứng",
     "待確認問題"
+  ],
+  "Worth researching next": [
+    "次に調べたいこと",
+    "이어서 조사할 주제",
+    "Para investigar después",
+    "À approfondir ensuite",
+    "Als Nächstes zu untersuchen",
+    "Para pesquisar a seguir",
+    "Что исследовать дальше",
+    "مواضيع تستحق البحث لاحقًا",
+    "หัวข้อที่ควรศึกษาต่อ",
+    "Chủ đề nên nghiên cứu tiếp",
+    "可以接著研究"
   ],
   Sources: [
     "情報源",
@@ -578,6 +592,9 @@ export const localPhrase = (
 export const LOCAL_TO_CHECK: readonly string[] = PHRASES["To check"];
 
 const keyOf = (name: string): string => name.trim().toLocaleLowerCase();
+/** Every name in the table, in every language. */
+export const everySectionName = (): readonly string[] =>
+  Object.entries(ROWS).flatMap(([english, row]) => [english, ...row]);
 const byEnglish = new Map(Object.entries(ROWS).map(([english, row]) => [keyOf(english), row]));
 
 /** The name in `language` of a built-in section called `english`; undefined for any other name. */

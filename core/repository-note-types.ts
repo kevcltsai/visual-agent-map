@@ -1,3 +1,4 @@
+import type { ResearchDepthMark } from "./card-depth";
 import type { NoteLanguage } from "../i18n";
 import type { ReasoningLevel, ResearchMode, VisualMode } from "../ai/types";
 import type { BookKind, BookSettings, BookSourceCheck, PipelineFields } from "./book-pipeline/model";
@@ -49,24 +50,29 @@ export interface Note extends PipelineFields {
    */
   researchOverview?: boolean;
   /**
+   * Frontmatter `researched-as` (see core/card-depth.ts): whether a quick or a full research wrote the text. Absent on older notes.
+   * In a patch, `null` removes the key. The record is never shared, exported or sent to an AI.
+   */
+  researchDepthMark?: ResearchDepthMark | null;
+  /**
    * Frontmatter `research-outline: true`: the summary is a sentence of 全部研究大綱 and the card is not researched yet. Kept as internal state; no card shows it.
    * Absent = false. Any later write of the summary removes the key. Never shared, exported or sent to an AI.
    */
   researchOutline?: boolean;
   /**
    * Frontmatter `research-unsourced` (see core/research-unsourced.ts): for each recent proofread that found claims no source confirms,
-   * how many (0: none of the cited sources opened) and the hash of the prose it judged. Never shared, exported or sent to an AI.
+   * how many (0: none of the cited sources opened) and the hash of the prose it judged. The record is never shared, exported or sent to an AI.
    */
   researchUnsourced?: { count: number; hash: string }[];
   /**
    * Frontmatter `research-checked` (see core/research-checked.ts): the prose hashes of full researches whose proofread found every number
-   * matched to a page. Shows as 可信度 3 while the prose is one of them. Never shared, exported or sent to an AI.
+   * matched to a page. Shows as 可信度 3 while the prose is one of them. The record is never shared, exported or sent to an AI.
    */
   researchChecked?: string[];
   /**
    * Frontmatter `web-basis` (see core/web-basis.ts): what a text with no web look-up of its own was made from, with the hash of its
    * text. A research that used the web removes it. In a patch: a kind (stamped by the repository), a whole stored value, or `null`
-   * to remove it. Never shared, exported or sent to an AI.
+   * to remove it. The record is never shared, exported or sent to an AI.
    */
   webBasis?: string | null;
   /** The settings' content model (with `reasoning`), never a value stored in the note. */
@@ -128,8 +134,8 @@ export interface Note extends PipelineFields {
 export type NotePatch = Partial<Omit<Note, "model" | "reasoning" | "researchUnsourced" | "researchChecked">> & {
   /** Write-only: a proofread's mark, stamped with the saved prose by the repository; `null` removes every mark. */
   researchUnsourced?: { count: number } | null;
-  /** Write-only: `true` records that this saved prose was found all matched (stamped by the repository); `null` removes every record. */
-  researchChecked?: true | null;
+  /** Write-only: `true` records that this saved prose was found all matched, "part" that it was compared but not all found (stamped by the repository); `null` removes every record. */
+  researchChecked?: true | "part" | null;
   /** Write-only: the AI's longer preview, stored as an auto-written preview (never `manual`). */
   autoPreview?: string;
   /** Write-only: the passages a proofread changed. A preview that holds more than the summary keeps its content and takes the same changes. */

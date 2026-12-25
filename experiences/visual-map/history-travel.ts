@@ -1,3 +1,5 @@
+import type { ChatTurns } from "./chat-turns";
+import { type LooseNotes } from "./loose-notes";
 import { type MapSession, type Action } from "./session/map-session";
 import { type NoteStyleStore } from "../../ai/note-style-store";
 import { type MapWrite } from "./map-write";
@@ -13,6 +15,7 @@ import { cardOutputLanguage, existingNoteLanguage } from "../../core/content-lan
 import { canonicalDetail } from "../../ai/result-utils";
 import { type ChatRun } from "./chat-action-writer";
 import type VisualAgentMapPlugin from "../../main";
+import { justDoneOf } from "./just-done";
 
 export interface HistoryTravelHost {
   session(): MapSession;
@@ -22,14 +25,22 @@ export interface HistoryTravelHost {
   render(): void;
   chat(): MapChatPanel | null;
   contentEl(): HTMLElement;
+  enqueue(work: () => Promise<void>): void;
+  /** The marks of the cards just done, and the Undo beside them, are drawn again. */
+  followDone(mapId: string): void;
   noteStyles(): NoteStyleStore;
   cardContext(): CardTaskContext;
-  chatUndo(): ChatUndo;
+  chatTurns(): Pick<ChatTurns, "closeReply">;
+  looseNotes(): LooseNotes;
 }
 
 /** This view's undo steps: moving along them, their two buttons, dropping them, and the one step a chat reply leaves. */
 export class HistoryTravel {
   constructor(private readonly host: HistoryTravelHost) {}
+  /** The ▾ beside Undo: what left the map on any day (recently-removed.ts). */
+  renderRecentlyRemoved(parent: HTMLElement): void {
+    this.host.looseNotes().renderRecentlyRemoved(parent);
+  }
   private get map(): MapDocument | null {
     return this.host.session().map;
   }
@@ -59,9 +70,6 @@ export class HistoryTravel {
   }
   private get cardContext(): CardTaskContext {
     return this.host.cardContext();
-  }
-  private get chatUndo(): ChatUndo {
-    return this.host.chatUndo();
   }
   /** Another view changed a note by AI: this view's undo steps no longer match it. */
   clearUndoHistory(): void {
@@ -93,8 +101,11 @@ export class HistoryTravel {
     const action = redo ? this.history.redo() : this.history.undo();
     if (!action) return;
     try {
-      const heights = this.host.cardFit().heights();
+      const heights = this.host.cardFit().heights.last;
       await (redo ? action.redo() : action.undo());
+      if (this.map)
+        for (const step of this.history.stepsIn(action))
+          justDoneOf(this.plugin)[redo ? "redone" : "undone"](this.map.id, step);
       await this.mapWrite.hydrate();
       this.render();
       this.host.cardFit().settleAgain(this.history.grownIn(action), heights);
@@ -109,9 +120,27 @@ export class HistoryTravel {
       throw error;
     }
   }
+  /** A reply in the open chat has the 「復原」 of this step: no other place offers it as well. */
+  offeredByReply(step: object): boolean {
+    return !!this.chat?.showsUndoOf(step);
+  }
+  /** Undoes `step`, and before it the diagrams VAM added to its notes since; nothing when anything else came after it. */
+  async travelBackTo(step: Action): Promise<void> {
+    for (let left = this.history.stepsBackTo(step); left > 0; left--) {
+      // An undo that did not go through (the map was changed outside) ends it.
+      if (this.history.stepsBackTo(step) !== left) return;
+      await this.travel(false);
+    }
+  }
+  /** Takes `step` back while nothing else was done after it (the 「復原」 beside a card just made). */
+  undoStep(step: Action): void {
+    this.host.enqueue(() => this.travelBackTo(step));
+  }
   updateHistoryButtons(): void {
     // A reply's "Undo this reply" button follows redo / undo done by hand too.
     this.chat?.refreshReplyUndo();
+    // So does the one beside a card just merged or integrated.
+    if (this.map && justDoneOf(this.plugin).stepOf(this.map.id)) this.host.followDone(this.map.id);
     const undo = this.contentEl?.querySelector<HTMLButtonElement>("[data-history=undo]"),
       redo = this.contentEl?.querySelector<HTMLButtonElement>("[data-history=redo]");
     const label = (button: HTMLButtonElement, text: string): void => {
@@ -150,11 +179,14 @@ export class HistoryTravel {
     own: boolean,
     wrote: boolean
   ): Promise<void> {
-    await this.chatUndo.closeReply(run, path, touched, record, own, wrote);
+    await this.host.chatTurns().closeReply(run, path, touched, record, own, wrote);
     if (wrote) {
       for (const view of this.plugin.views())
         if (view.historyTravel !== this && touched.has(view.mapPath)) view.historyTravel.clearUndoHistory();
       this.updateHistoryButtons();
+      // While the reply was applied its cards were not looked at. A new card with a long summary makes room now, in the reply's own
+      // undo step; left alone it covers the next card until the map is opened again.
+      this.host.cardFit().settleCardHeights();
     }
   }
 }

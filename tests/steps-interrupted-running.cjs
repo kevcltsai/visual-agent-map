@@ -37,7 +37,6 @@ async function harness({ count = 1 } = {}) {
     releaseOutline() {}, setOutlineActive() {}, detailsShown: () => false, closeStaleDetails() {},
     mutate: work => (pending = Promise.resolve().then(work))
   });
-  plugin.isNoteTaskBusy = p => Plugin.prototype.isNoteTaskBusy.call(plugin, p);
   const view = new VisualAgentMapView({ app }, plugin);
   Object.assign(view, { contentEl: dom.element('div') });
   Object.assign(view.mapCanvas ??= {}, { stageEl: dom.element('div') });
@@ -58,6 +57,16 @@ test('N1: a running note nobody runs becomes error with the interrupted message 
   assert.match(fm(content, 'last-error') ?? '', /interrupted/i);
   assert.equal(h.view.renders[0].get(h.nodes[0].id), 'error');
   assert.notEqual(topicStatusLabel(h.view.notes.get(h.nodes[0].id).status, 'en'), 'AI running');
+});
+
+test('N1b: a card of a research that can be finished with one press goes back to what it was, without an error', async () => {
+  const h = await harness({ count: 3 });
+  await h.repo.updateNote(h.nodes[1].path, { detail: '' });
+  h.view.noteRecord.justDone.begin('map-r', { depth: 'quick', ids: [h.nodes[0].id, h.nodes[1].id] });
+  await h.open();
+  const status = await Promise.all(h.nodes.map(async node => fm(await h.text(node.path), 'status')));
+  assert.deepEqual(status, ['completed', 'idea', 'error'], 'the third is not one of its cards');
+  assert.ok(!fm(await h.text(h.nodes[0].path), 'last-error')?.replace(/"/g, ''));
 });
 
 test('N2: the card state text is the task error and the reason is on the note the card shows', async () => {
@@ -186,7 +195,8 @@ test('both writers register the path in plugin.running before they write status 
   // The research and integrate-children runs moved into the run module, which registers through TopicRuns.begin (it adds to the same running set).
   const writers = [
     ['experiences/visual-map/view.ts', /this\.plugin\.running\.add\(/],
-    ['experiences/visual-map/topic-run.ts', /this\.begin\(path, (kind|"integrateChildren")/]
+    ['experiences/visual-map/topic-run.ts', /this\.begin\(path, "integrateChildren"/],
+    ['experiences/visual-map/card-research.ts', /this\.host\.begin\(path\)/]
   ].flatMap(([file, registration]) => {
     const source = fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
     return [...source.matchAll(/updateNote\(\s*[^)]*\{\s*status:\s*"running"/g)].map(match => ({ file, registered: registration.test(source.slice(Math.max(0, match.index - 6000), match.index)) }));

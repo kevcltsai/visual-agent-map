@@ -85,9 +85,13 @@ export function imageLanguageChoices(): {
 const languageIdsPattern = (): string =>
   [...SUPPORTED_LANGUAGES, ...OUTPUT_LANGUAGE_CHOICES].map(item => item.id.replace(/[-]/g, "\\-")).join("|");
 
-/** Base of a translated image's file name: the alt text without extension or an earlier language suffix. */
+/**
+ * Base of a translated image's file name: the alt text without extension or an earlier language suffix. An embed without its own
+ * alt text shows the path it was written with: only the picture's own name of it counts.
+ */
 export function imageFileBase(alt: string): string {
-  return (alt || "image")
+  const name = /\.(?:png|jpe?g|gif|webp)$/i.test(alt) ? alt.slice(alt.lastIndexOf("/") + 1) : alt;
+  return (name || "image")
     .replace(/\.(?:png|jpe?g|gif|webp)$/i, "")
     .replace(new RegExp(`-(?:${languageIdsPattern()})(?:[ -]\\d+)?$`), "")
     .replace(/[^\p{L}\p{N}_-]+/gu, "-")

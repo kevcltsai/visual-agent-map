@@ -1,6 +1,7 @@
 // The tabs of a knowledge tree or a question tree: the same tree in another tone. What a tab shows, and what showing it may and may not touch.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+const { sawHeights } = require('./support-heights.cjs');
 const fs = require('node:fs');
 const path = require('node:path');
 const { load, obsidian, plain } = require('./support.cjs');
@@ -562,6 +563,29 @@ test('the toolbar stays the research button on a tab, with its arrow; a press wh
   await run;
 });
 
+test('a tree with only its original has ＋換語氣 in the place of ⋯: one press asks for the new tab; with a tab, or while the map cannot be changed, it is gone', async () => {
+  const h = await tree();
+  const bar = h.view.treeProof.plainBar;
+  const buttons = () => {
+    const stage = element('stage');
+    bar.mount(stage);
+    bar.paint([{ rootId: h.root.id, kind: 'knowledge', rect: { x: 0, y: 0, w: 400, h: 200 } }]);
+    return stage.querySelector('.vam-plain-bar').querySelectorAll('button');
+  };
+  const [original, first, ...rest] = buttons();
+  assert.ok(original.classes.includes('vam-plain-c0'), 'the original stays first');
+  assert.ok(first.classes.includes('vam-plain-first'));
+  assert.deepEqual([rest.length, first.children[0].text], [0, translate('en', 'ui.plain_first_add')]);
+  assert.deepEqual(['zh-TW', 'zh-CN'].map(language => translate(language, 'ui.plain_first_add')), ['＋換語氣', '＋换语气']);
+  let asked = 0;
+  bar.ask = async () => { asked++; return { name: 'A', instruction: 'a' }; };
+  for (const fn of first.listeners.click) fn({ stopPropagation() {} });
+  await until(() => h.pv.tabsOf(h.root.id).length === 1, 'the tab is added');
+  assert.equal(asked, 1, 'no menu in between');
+  const after = buttons();
+  assert.deepEqual([after.length, after.some(item => item.classes.includes('vam-plain-first')), after.at(-1).classes.includes('vam-plain-more')], [3, false, true]);
+});
+
 /** The titles of the ⋯ of the tree's bookmarks, and a press of one of them. */
 async function moreMenu(h) {
   const stage = element('stage');
@@ -585,7 +609,6 @@ async function moreMenu(h) {
 test("a tab's ⋯ starts with 改寫這頁 and the number of cards it would write, also the first time; up to date it is 重新改寫這頁; while it runs 停止改寫", async () => {
   const h = await tree();
   const en = (key, ...args) => translate('en', key, ...args);
-  assert.deepEqual((await moreMenu(h)).titles, [en('ui.plain_menu_add')], 'on the original only a new tab');
   await h.add();
   const first = await moreMenu(h);
   assert.deepEqual(first.titles, [en('ui.plain_menu_rewrite_0', 3), en('ui.plain_menu_add'), en('ui.plain_menu_settings'), en('ui.plain_menu_delete')]);
@@ -621,7 +644,7 @@ test("a tab's ⋯ starts with 改寫這頁 and the number of cards it would writ
 
 test('⋯ has four entries at most and the dialog two fields; a template only fills them', () => {
   const bar = read('experiences/visual-map/plain-tab-bar.ts');
-  assert.equal(bar.match(/createEl\("button"/g).length, 3, 'the tabs, their 更新 button and ⋯: no chip, no notice');
+  assert.equal(bar.match(/createEl\("button"/g).length, 4, 'the tabs, their 更新 button, ＋換語氣 and ⋯: no chip, no notice');
   for (const language of ['en', 'zh-TW', 'zh-CN'])
     assert.doesNotMatch(translate(language, 'ui.plain_tab_saved_0', 'x'), /全部|Rewrite all/, 'the hint names the entry of ⋯');
   assert.equal(translate('zh-TW', 'ui.plain_menu_rewrite_0', 4), '改寫這頁（4 張）');
@@ -693,14 +716,18 @@ test('語氣範本: 編輯範本 edits the list inside the dialog; 完成 shows 
   await domSupport.tick();
   assert.deepEqual(plain(dialog.store.saved.at(-1)), [{ name: 'B', tone: 'b' }]);
   domSupport.find(list, item => domSupport.hasCls(item, 'vam-plain-template-row')).click();
-  dialog.modal.onEscapeKey();
+  const event = domSupport.keyEvent('Escape');
+  dialog.modal.onEscapeKey(event);
   assert.equal(dialog.modal.isOpen, true, 'Escape with a row open closes only the row');
+  assert.equal(event.defaultPrevented, true, 'claimed: Obsidian does not also go to the note in the sidebar');
   assert.equal(domSupport.find(list, item => domSupport.hasCls(item, 'vam-plain-template-editor')), undefined);
   domSupport.button(dialog.modal.contentEl, translate('en', 'ui.plain_templates_done')).click();
   assert.deepEqual(dialog.chips(), ['B']);
   assert.equal(dialog.fields[0].value, 'my tab');
   assert.equal(dialog.modal.isOpen, true);
-  dialog.modal.onEscapeKey();
+  const last = domSupport.keyEvent('Escape');
+  dialog.modal.onEscapeKey(last);
+  assert.equal(last.defaultPrevented, true);
   assert.equal(dialog.modal.isOpen, false, 'with no row open Escape closes the dialog');
 });
 
@@ -747,8 +774,7 @@ async function drawnTall(zoomTier) {
   const cards = new Map(h.view.map.nodes.map(node => [node.id, { offsetHeight: 600, offsetWidth: 320 }]));
   h.view.mapCanvas.cardEls = cards;
   h.view.mapCanvas.zoomTier = zoomTier;
-  h.view.mapLayout.heightsSeenMap = h.view.map.id;
-  h.view.mapLayout.heightsSeen = new Map(h.view.map.nodes.map(node => [node.id, 100]));
+  sawHeights(h.view, Object.fromEntries(h.view.map.nodes.map(node => [node.id, 100])));
   h.pv.display(h.view.map.nodes);
   h.apart = () => {
     const [a, b] = h.pv.display(h.view.map.nodes).filter(node => node.parentId).sort((one, two) => one.y - two.y);
@@ -762,7 +788,7 @@ test('zoomed in or out, the cards of a tab are placed by their drawn heights, no
     const h = await drawnTall(zoomTier);
     await h.pv.afterPaint();
     assert.ok(h.apart() >= 600, `${zoomTier}: ${h.apart()}`);
-    assert.equal(h.view.mapLayout.viewHeights, null, 'the drawn heights are gone again');
+    assert.equal(h.view.cardFit.heights.assumedHeight(h.view.map.nodes[0].id), undefined, 'the drawn heights are gone again');
   }
 });
 
@@ -875,12 +901,50 @@ test('a direction or spacing chosen on a tab writes the very places it writes on
       const h = await shortThenTall(onTab);
       h.view.layoutControls.setLayout(patch);
       await h.settled();
-      assert.equal(h.view.mapLayout.viewHeights, null);
+      assert.equal(h.view.cardFit.heights.assumedHeight(h.view.map.nodes[0].id), undefined);
       assert.ok(h.view.map.layout, 'the choice was written');
       places.push(h.places());
     }
     assert.deepEqual(plain(places[1]), plain(places[0]), JSON.stringify(patch));
   }
+});
+
+test('folding another tree, or giving a branch of it its own direction, writes the very places it writes on the original', async () => {
+  const works = {
+    fold: (h, other) => h.view.layoutControls.toggleCollapsed(other),
+    branch: (h, other) => h.view.plugin.mutate(() => h.view.layoutControls.changeBranchLayout(h.view.map.nodes.find(node => node.parentId === other.id), 'down'))
+  };
+  for (const [name, run] of Object.entries(works)) {
+    const places = [];
+    for (const onTab of [false, true]) {
+      const h = await shortThenTall(onTab);
+      h.view.plugin.settings.autoTidyOnFold = true;
+      const folder = h.kids[0].path.replace(/[^/]*$/, '');
+      const at = { x: 0, y: 3000, collapsed: false };
+      await h.view.mapWrite.mapChange(map => void map.nodes.push({ ...at, id: 'o', path: `${folder}o.md`, parentId: null }, { ...at, id: 'o1', path: `${folder}o1.md`, parentId: 'o', x: 360 }, { ...at, id: 'o2', path: `${folder}o2.md`, parentId: 'o1', x: 720 }));
+      for (const id of ['o', 'o1', 'o2']) h.view.mapCanvas.cardEls.set(id, { offsetHeight: 100, offsetWidth: 320 });
+      h.view.focusNode = () => {};
+      await run(h, h.view.map.nodes.find(node => node.id === 'o'));
+      await h.settled();
+      assert.equal(h.view.cardFit.heights.assumedHeight(h.view.map.nodes[0].id), undefined);
+      assert.ok(name === 'fold' ? h.view.map.nodes.find(node => node.id === 'o').collapsed : h.view.map.nodes.some(node => node.layout), `${name}: the choice was written`);
+      places.push(h.places());
+    }
+    assert.deepEqual(plain(places[1]), plain(places[0]), name);
+  }
+});
+
+test('a tree back on its original is laid out with the heights it has now, also while another tree keeps its tab', async () => {
+  const h = await shortThenTall(true);
+  // Another tree stays on a tab, so nothing else lets the kept heights go.
+  h.view.render = () => {};
+  h.pv.originals.set('elsewhere', 80);
+  const heightThen = () => { let seen; h.pv.asOriginal(() => { seen = h.view.mapLayout.cardHeightOf(h.kids[0].id); }); return seen; };
+  assert.equal(heightThen(), 100, 'on the tab: the height on the original');
+  await h.pv.select(h.root.id, null);
+  h.view.mapCanvas.cardEls.get(h.kids[0].id).offsetHeight = 300;
+  assert.equal(heightThen(), 300);
+  assert.deepEqual([...h.pv.originals.keys()], ['elsewhere']);
 });
 
 test('收合全部 and 展開到第 N 層 on a tab fold the picture only: Map.md stays byte for byte', async () => {
@@ -909,7 +973,7 @@ test('the wiring: a tab freezes cards (no drag, no handles, no settle write), an
   assert.match(read('experiences/visual-map/edge-layer.ts'), /this\.host\.plainTabBar\(\)\.paint\(zones\)/);
 });
 
-test('share and export never read a tab: only the plain modules and the view know the plain keys', () => {
+test('share and export read a tab in one place only: the export control asks the plain view, and nothing under sharing knows the plain keys', () => {
   const offenders = [];
   const walk = dir => {
     for (const entry of fs.readdirSync(path.join(root, dir), { withFileTypes: true })) {
@@ -917,7 +981,9 @@ test('share and export never read a tab: only the plain modules and the view kno
       const rel = path.join(dir, entry.name);
       if (entry.isDirectory()) walk(rel);
       else if (/^(experiences\/sharing|.*export.*)\.ts$/.test(rel) || rel.startsWith('experiences/sharing')) {
-        if (/plain-summary|plainTabs|readPlain|PlainView/.test(read(rel))) offenders.push(rel);
+        // The exported page has the tabs' texts and never how they were asked for: the control may ask what is shown, not read the notes or the settings.
+        const known = rel === 'experiences/visual-map/map-export-control.ts' ? /plain-summary|plainTabs|readPlain|instruction/ : /plain-summary|plainTabs|readPlain|PlainView/;
+        if (known.test(read(rel))) offenders.push(rel);
       }
     }
   };
@@ -938,7 +1004,8 @@ test('an export of the picture is of the original: the tab is put away while the
   await assert.rejects(() => h.pv.onOriginal(async () => { throw new Error('no picture'); }), /no picture/);
   assert.equal(h.pv.activeTab(h.root.id), tab.id, 'a failed export shows the tab again too');
   const control = read('experiences/visual-map/map-export-control.ts');
-  assert.match(control, /format === "md" \? work\(\) : this\.host\.onOriginal\(work\)/);
+  assert.match(control, /format === "md" \? work\(\) : this\.host\.plainView\(\)\.onOriginal\(work\)/);
+  assert.match(control, /plainView\(\): Pick<PlainView, "onOriginal" \| "shownNow">;/, 'nothing else of the tabs is asked');
 });
 
 test('the map search looks through what the tab shows, and through the original again on the original', async () => {
@@ -1092,19 +1159,21 @@ test('only the step knows that a tone can retell: no other code of the tabs asks
  */
 const WRITERS = {
   // It asks itself, before it writes.
-  checks: ['canvas-item-edits:changeCanvasItems', 'canvas-item-edits:moveCanvasItem', 'image-actions:makeImageRoot', 'image-anchors:commitAnchor', 'knowledge-ref-layer:addKnowledgeRef', 'knowledge-ref-layer:moveKnowledgeRefBy', 'knowledge-ref-layer:removeKnowledgeRefById', 'outline-import-run:importOutlineIntoMap', 'summaries:changeSummaryRange', 'text-menu:promoteTextNode', 'text-node-layer:addTextNodeUnder', 'relation-lines:addRelation', 'relation-lines:removeRelation', 'title-suggest:resolveTitleSuggestion', 'topic-move:moveBranches', 'topic-move:writeTreeOrder', 'topic-properties:chooseTopicStyle', 'relation-editor:renderAnchorRelationEditor', 'relation-editor:renderRelationEditor'],
+  checks: ['canvas-item-edits:changeCanvasItems', 'canvas-item-edits:moveCanvasItem', 'image-actions:makeImageRoot', 'image-anchors:commitAnchor', 'knowledge-ref-layer:addKnowledgeRef', 'knowledge-ref-layer:moveKnowledgeRefBy', 'knowledge-ref-layer:removeKnowledgeRefById', 'outline-import-run:importOutlineIntoMap', 'summaries:changeSummaryRange', 'text-menu:promoteTextNode', 'text-node-layer:addTextNodeUnder', 'recently-removed:putBack', 'relation-lines:addRelation', 'relation-lines:removeRelation', 'title-suggest:resolveTitleSuggestion', 'topic-move:moveBranches', 'topic-move:writeTreeOrder', 'topic-properties:chooseTopicStyle', 'relation-editor:renderAnchorRelationEditor', 'relation-editor:renderRelationEditor'],
   // It writes a canvas item with changeCanvasItems, which asks.
   canvas: ['canvas-image-layer:renderNoteBar', 'canvas-image-layer:resizeCanvasItem', 'canvas-item-edits:removeCanvasItem', 'image-anchors:deleteAnchor', 'image-anchors:editAnchorDialog', 'image-anchors:enableAnchorDrag', 'relation-editor:openAnchorPick', 'relation-editor:renderAnchorRelationRow', 'summaries:removeSummaryItem', 'summaries:renameBoundary', 'text-menu:openUnlinkMenu', 'text-node-layer:enableTextDrag', 'text-node-layer:finishLinking', 'text-node-layer:removeTextItem', 'text-node-layer:renderTextNodes', 'text-node-layer:resizeText', 'text-node-layer:saveTextItem'],
   // Its only doors ask: the card action table, whenEditing, the drop, the paste, the card settings window (opened by such an action).
   door: ['ai-lock-control:setAiLock', 'card-cover-layer:changeTopicCover', 'card-cover-layer:changeTopicCoverFrame', 'card-drag-drop:drop', 'card-resize:resizeCard', 'card-text-edit:paintCardNameEdit', 'card-text-edit:paintCardSummaryEdit', 'cross-map-paste:crossCutOf', 'cross-map-paste:transferAndAdd', 'cross-map-paste:transferToTopic', 'cross-map-paste:writeNewBranches', 'image-drop:attachCardImages', 'layout-controls:changeBranchLayout', 'merge-flow:mergeIntoNew', 'merge-flow:mergeIntoParent', 'summaries:addBoundary', 'summaries:saveSummaryItem', 'topic-create:createNode', 'topic-links:changeTopicLinks', 'topic-move:shiftSiblingByKey', 'topic-properties:changeHypothesisLeaning', 'topic-properties:changeHypothesisStrength', 'topic-properties:changeSelectionSize', 'topic-properties:changeTopicKind', 'topic-properties:changeTopicMarker', 'topic-properties:changeTopicStyle', 'topic-properties:recolorTopics', 'topic-removal:relinkMissingNode', 'topic-removal:removeSelected', 'topic-removal:removeToUnassignedEntry'],
   // The map chat: chatTouchesTab asks before each action of a reply.
-  chat: ['chat-action-writer:chatChangeAnchor', 'chat-action-writer:chatSetImageNote', 'chat-action-writer:chatChangeRelation', 'chat-action-writer:chatMoveAnchor', 'chat-action-writer:chatSetAppearance', 'chat-action-writer:chatSetTopicKind', 'chat-action-writer:write', 'chat-image-writes:coverWrite', 'chat-image-writes:writeCanvas', 'chat-reply-batch:flushChatMapBatch', 'chat-reply-layout:layOut', 'topic-move:chatMoveBefore', 'topic-move:moveTopic', 'view:chatImages', 'view:chatReorderChildren', 'view:chatReplyBatch', 'view:chatReplyLayout', 'view:chatWriter'],
+  chat: ['chat-action-writer:chatChangeAnchor', 'chat-action-writer:chatSetImageNote', 'chat-action-writer:chatChangeRelation', 'chat-action-writer:chatMoveAnchor', 'chat-action-writer:chatSetAppearance', 'chat-action-writer:chatSetTopicKind', 'chat-action-writer:write', 'chat-image-writes:coverWrite', 'chat-image-writes:writeCanvas', 'chat-reply-batch:flushChatMapBatch', 'chat-reply-layout:arrangeFolded', 'chat-reply-layout:clearOfPictures', 'chat-reply-layout:layOut', 'topic-move:chatMoveBefore', 'topic-move:chatReorderChildren', 'topic-move:moveTopic'],
   // It changes no tree: folds and places of the whole map, the tabs themselves, a new free item or a new tree of its own.
   noTree: ['image-drop:insertCanvasImages', 'layout-controls:collapseTo', 'layout-controls:runTidy', 'layout-controls:setLayout', 'layout-controls:toggleCollapsed', 'outline-import:now', 'plain-view:saveTabs', 'plain-view:takeTabOut', 'text-node-layer:addFreeText', 'topic-move:claimToCurrent', 'topic-removal:parkFile'],
+  // It takes a picture book tree off the map: only knowledge and question trees have tabs (plain-tab-bar.ts leaves the book out).
+  bookTree: ['book-tree-removal:removeBookTree'],
   // A run the user started on the original: it finishes, whatever is shown now.
   running: ['book-structure-port:createBookStructurePort', 'card-task-context:outputLanguageMemory', 'integrated-node:saveIntegratedNode', 'tree-alignment:queueSupportLines'],
   // The write itself, and the ports handed to the ones above.
-  plumbing: ['map-transaction:begin', 'map-transaction:editMap', 'map-write:changeStored', 'map-write:followGrowth', 'map-write:mapChange', 'map-write:mapChangeSnapshots', 'map-write:noteChange', 'map-write:persist', 'view:cardContext', 'view:mergeFlow', 'view:relationEditorPorts', 'view:treeAlignment']
+  plumbing: ['chat-turns:constructor', 'chat-turns:imageWritesPorts', 'chat-turns:writerPorts', 'map-transaction:begin', 'map-transaction:editMap', 'map-write:changeStored', 'map-write:followGrowth', 'map-write:mapChange', 'map-write:mapChangeSnapshots', 'map-write:noteChange', 'map-write:persist', 'view:cardContext', 'view:mergeFlow', 'view:relationEditorPorts', 'view:treeAlignment']
 };
 function mapWriters() {
   const found = new Map();

@@ -1,19 +1,16 @@
-import { Modal, setIcon, type App } from "obsidian";
+import { Modal, type App } from "obsidian";
 import { t } from "../../i18n";
 import { trustLevel, type TrustLevel } from "../../core/card-trust";
 import type { Note } from "../../repository";
+import { showTrust } from "./trust-frame";
 
 export const LEVEL_NAME = { 1: "ui.trust_low", 2: "ui.trust_mid", 3: "ui.trust_high" } as const;
 const LEVEL_TEXT = { 1: "ui.trust_low_text", 2: "ui.trust_mid_text", 3: "ui.trust_high_text" } as const;
 
-/**
- * 可信度: the card only carries its level as `data-trust`, which colours its frame (styles.css). Nothing is ever drawn on the card: a
- * card is for reading (Kevin, 2026-12-22, who turned down a digit in its corner). The level is the program's (core/card-trust.ts).
- */
+/** The frame of a card, by the level the program worked out (core/card-trust.ts). */
 export function paintCardTrust(card: HTMLElement, note: Note | undefined): TrustLevel | undefined {
   const level = trustLevel(note);
-  if (level) card.dataset.trust = String(level);
-  else delete card.dataset.trust;
+  showTrust(card, level);
   return level;
 }
 
@@ -24,13 +21,13 @@ export function trustSample(parent: HTMLElement, level: TrustLevel): HTMLElement
   return sample;
 }
 
-/** What the ⓘ window can start: the choice of cards for 完整研究, and the cards the last one left below 高 (none: no button). */
+/** What that window can start: the choice of cards for 完整研究, and the cards the last one left below 高 (none: no button). */
 export interface TrustActions {
   research(): void;
   leftBelow(): { count: number; open: () => void } | undefined;
 }
 
-/** ⓘ: what each level means, and what to do about it from here. */
+/** 「怎麼提高可信度」: what each level means, and what to do about it from here. */
 export class TrustInfoModal extends Modal {
   constructor(
     app: App,
@@ -66,29 +63,10 @@ export class TrustInfoModal extends Modal {
         left.open();
       });
     }
+    contentEl.createEl("p", { cls: "vam-trust-note", text: t("ui.trust_sheets") });
     contentEl.createEl("p", { cls: "vam-trust-note", text: t("ui.trust_note") });
   }
   onClose(): void {
     this.contentEl.empty();
   }
-}
-
-/** The legend at the map's bottom left: 可信度, the three frames with 低 中 高, and the ⓘ. Everything else is behind the ⓘ. */
-export function mountTrustLegend(controls: HTMLElement, open: () => void): HTMLElement {
-  const legend = controls.createDiv("vam-trust-legend");
-  legend.createSpan({ cls: "vam-trust-name", text: t("ui.trust_title") });
-  for (const level of [1, 2, 3] as const) {
-    const item = legend.createSpan({ cls: "vam-trust-item" });
-    trustSample(item, level);
-    item.createSpan({ text: t(LEVEL_NAME[level]) });
-  }
-  const info = legend.createEl("button", { cls: "clickable-icon vam-icon-button vam-trust-info-button" });
-  info.setAttr("aria-label", t("ui.trust_info_button"));
-  info.setAttr("title", t("ui.trust_info_button"));
-  setIcon(info, "info");
-  info.addEventListener("click", event => {
-    event.stopPropagation();
-    open();
-  });
-  return legend;
 }

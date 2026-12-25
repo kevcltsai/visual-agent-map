@@ -14,6 +14,7 @@
 import { fencedLines } from "../ai/markdown-blocks";
 import { isOpenQuestionsHeading, updateLogKeys } from "../ai/section-aliases";
 import { amountsWithStep } from "./evidence-tokens";
+import { asksUser, saysNotFound } from "./note-labels";
 import { DEFINITION } from "./steps/research-proof/citations";
 import { ESTIMATED, sourceQuoteMark } from "./source-quotes";
 import {
@@ -36,7 +37,7 @@ export const DERIVED = /反推|推論|推论|推斷|推断|相減|相减|相加|
 /** A count of the things a sentence lists, a step or an ordinal: no quantity of a source. */
 const STRUCTURE = [
   /(?:第|步驟|步骤|Step|step|STEP|方法|方案|階段|阶段|Phase|phase)\s*[0-9一二兩两三四五六七八九十]+/g,
-  /[0-9一二兩两三四五六七八九十]{1,2}\s*(?:個|个|種|种|步|項|项|類|类|者|位|條|条|點|点|層|层|大|層面|面向|方面|階段|阶段|角度|原則|原则|招|式|派|組|组|名)/g
+  /(?<![\d.,])[0-9一二兩两三四五六七八九十]{1,2}\s*(?:個|个|種|种|步|項|项|類|类|者|位|條|条|點|点|層|层|大|層面|面向|方面|階段|阶段|角度|原則|原则|招|式|派|組|组|名)/g
 ];
 const CITE = /\[\^[^\]\n]+\]|\[[^\]\n]*\]\([^)\n]*\)|<a\b[^>\n]*>|https?:\/\/[^\s<>)\]"']+/g;
 const BARE_SMALL = 10;
@@ -214,6 +215,36 @@ const sameSubject = (subjects: ReadonlySet<string>, about: ReadonlySet<string>):
   return shared >= 2;
 };
 
+/** Whether two texts speak of the same thing. */
+export const speakAlike = (text: string, other: string): boolean => sameSubject(subjectsOf(text), subjectsOf(other));
+
+/**
+ * Whether one of `texts` (whole pages) has a number of `sentence` where it speaks of the same thing. `beside`: more words of the note
+ * that name it (a table's header); `cell`: the unit may stand in the header.
+ */
+export function numberFinder(
+  texts: readonly string[]
+): (number: Written, sentence: string, beside?: string, cell?: boolean) => boolean {
+  const pages = texts.map(text => ({ passages: passagesOf(text), han: /\p{Script=Han}{2}/u.test(text) }));
+  return (number, sentence, beside = "", cell = false) => {
+    const about = subjectsOf(`${sentence} ${beside}`);
+    const han = [...about].some(item => !/[a-z]/.test(item));
+    const plain = sentence.normalize("NFKC").replace(/(?<=\d),(?=\d{3})/g, "");
+    const percent = new RegExp(`(?<![\\d.])${number.amount}\\s*%`).test(plain);
+    // One or two digits stand somewhere on nearly every page: more than the topic must agree.
+    const common = /^\d{1,2}$/.test(number.amount);
+    return pages.some(page =>
+      page.passages.some(passage => {
+        const amounts = percent ? passage.percents : passage.amounts;
+        return (
+          (holds(amounts, number) || (cell && [...amounts].some(amount => scaled(amount, number.amount)))) &&
+          (han !== page.han || sameSubject(common ? passage.telling : passage.subjects, about))
+        );
+      })
+    );
+  };
+}
+
 /** The numbers of a sentence that a source could hold (see the head of this file). */
 export function sourceNumbers(sentence: string): Written[] {
   let text = sentence.replace(CITE, " ").normalize("NFKC");
@@ -264,6 +295,7 @@ export function dropUncovered(
   const dropped: string[] = [];
   const isCovered = (sentence: string, cell = false, beside = ""): boolean => {
     if (onlyText && !onlyText.includes(sentence.normalize("NFKC").replace(/\s+/g, "").replace(CITE, ""))) return true;
+    if (asksUser(sentence) || saysNotFound(sentence)) return true;
     if (ASSUMED.test(sentence) || ESTIMATED.test(sentence) || DERIVED.test(sentence)) return true;
     const numbers = sourceNumbers(sentence);
     if (!numbers.length) return true;
@@ -340,45 +372,74 @@ export function dropUncovered(
   return { text: out.join("\n"), removed: dropped.length, dropped };
 }
 
+/** A sentence that may state an amount, also in words: 八成, 半數, 倍增, ten percent. One mark too many is better than one too few. */
+const AMOUNT =
+  /[\d二兩两三四五六七八九十百千萬万億亿半倍折]|一[成倍折]|\b(?:two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\w+teen|(?:twen|thir|for|fif|six|seven|eigh|nine)ty|hundreds?|thousands?|[mb]illions?|dozens?|half|halved|twice|double[ds]?|triple[ds]?|percent|per cent|thirds?|quarters?)\b/i;
+
+/** Earlier wordings of the marks, in notes already written. */
+const OLD_MARKS = ["（這頁太長，沒有讀）", "（这页太长，没有读）", "(this page was too long to read)"];
+
 /**
  * `text` with a plain mark after each sentence that cites a page the program could not read ("（這個來源沒讀到）"), so a reader sees which
- * sentence stands on a source nobody read. Program only (no model call). A sentence already marked, a table row, a heading, code and a
- * footnote definition are left alone; with `only`, just the sentences found in that text.
+ * sentence stands on a source nobody read. Said once per section for the same source; a sentence that states a number always says it,
+ * since that is what a reader would look up. Program only (no model call). A sentence already marked, a table row, a heading, code and
+ * a footnote definition are left alone; with `only`, just the sentences found in that text.
  */
 export function markUnreadSources(
   text: string,
   pageOf: (url: string) => string | undefined,
   language: ContentLanguage,
-  options: { only?: string } = {}
+  options: { only?: string; tooLong?: (url: string) => boolean } = {}
 ): { text: string; marked: number } {
   const lines = text.split("\n");
   const code = fencedLines([...lines]);
   const byLabel = footnoteUrls(lines);
-  const mark = translateNote(language, "note.sentence_source_unread");
+  const unread = translateNote(language, "note.sentence_source_unread");
+  const long = translateNote(language, "note.sentence_source_too_long");
+  const markOf = (urls: readonly string[]): string =>
+    urls.filter(url => !pageOf(url)).every(url => options.tooLong?.(url)) ? long : unread;
   const onlyText = options.only?.normalize("NFKC").replace(CITE, "").replace(/\s+/g, "");
   let marked = 0;
+  /** The unread pages this section (with its #### parts) has already named. */
+  let named = new Set<string>();
+  const isDue = (sentence: string, urls: readonly string[]): boolean => {
+    const missing = urls.filter(url => !pageOf(url)).map(webUrlKey);
+    if (!missing.length) return false;
+    const isNew = missing.some(key => !named.has(key));
+    for (const key of missing) named.add(key);
+    return isNew || AMOUNT.test(sentence.normalize("NFKC").replace(CITE, ""));
+  };
   const out = lines.map((line, at) => {
-    if (
-      code[at] ||
-      DEFINITION.test(line) ||
-      /^\s*#{1,6}\s/.test(line) ||
-      /^[\s>]*\|/.test(line) ||
-      MEDIA_LINE.test(line)
-    )
-      return line;
+    if (!code[at] && /^\s*#{1,3}\s/.test(line)) named = new Set();
+    if (code[at] || DEFINITION.test(line) || /^\s*#{1,6}\s/.test(line) || MEDIA_LINE.test(line)) return line;
     // A mark written before is taken off and put back, so a second pass changes nothing.
-    const bare = line.split(mark).join("");
+    const bare = [unread, long, ...OLD_MARKS].reduce((rest, mark) => rest.split(mark).join(""), line);
+    if (/^[\s>]*\|/.test(line)) {
+      if (onlyText && !onlyText.includes(bare.normalize("NFKC").replace(/\s+/g, "").replace(CITE, ""))) return line;
+      // In a table the cell that names the source says it.
+      const row = bare
+        .split(/(?<!\\)\|/)
+        .map(cell =>
+          isDue(cell, citedBy(cell, byLabel))
+            ? `${cell.trimEnd()}${markOf(citedBy(cell, byLabel))}${/\s$/.test(cell) ? " " : ""}`
+            : cell
+        )
+        .join("|");
+      if (row !== line && row !== bare) marked += 1;
+      return row;
+    }
     const prefix = bare.match(/^[\s>]*(?:[-*+]\s+|\d+[.)]\s+)?/)?.[0] ?? "";
     let added = 0;
     const next = linkSafeSentences(bare.slice(prefix.length)).map(sentence => {
       const urls = citedBy(sentence, byLabel);
-      if (!urls.length || !urls.some(url => !pageOf(url))) return sentence;
       if (onlyText && !onlyText.includes(sentence.normalize("NFKC").replace(/\s+/g, "").replace(CITE, "")))
         return sentence;
+      if (!isDue(sentence, urls)) return sentence;
       added += 1;
-      return `${sentence.replace(/\s+$/, "")}${mark}${/\s$/.test(sentence) ? " " : ""}`;
+      return `${sentence.replace(/\s+$/, "")}${markOf(urls)}${/\s$/.test(sentence) ? " " : ""}`;
     });
-    if (!added) return line;
+    // The section has said it already: the mark of an earlier run goes. Any other line is left as it is.
+    if (!added) return !onlyText && citedBy(bare, byLabel).some(url => !pageOf(url)) ? bare : line;
     const result = prefix + next.join("");
     if (result !== line) marked += added;
     return result;

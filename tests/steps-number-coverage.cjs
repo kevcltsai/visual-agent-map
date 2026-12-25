@@ -69,6 +69,21 @@ test('a sentence that cites an unread page gets the mark once; read pages, table
   assert.equal(markUnreadSources(note(['月租 3,200 元[^1]。']), pageOf, 'zh-TW').marked, 0);
 });
 
+// The first full research with PR 805 in it said "too long" after six sentences in a row (2026-12-24).
+test('one unread page is named once per section; a sentence with a number always says it; an older wording goes', () => {
+  const long = { tooLong: () => true };
+  const lines = ['### 一', '人未必完全理性[^2]。因此要改用別的觀念[^2]。', '- 找到夠好的就停[^2]。', '- 約 40% 的人這樣做[^2]。', '- 讀過的那一頁[^1]。', '#### 小段', '同一頁[^2]。', '### 二', '也有爭議[^2]。'];
+  const mark = '（這頁太長，沒有核對）';
+  const out = markUnreadSources(note(lines), pageOf, 'zh-TW', long).text;
+  assert.ok(out.startsWith(note(['### 一', `人未必完全理性[^2]。${mark}因此要改用別的觀念[^2]。`, '- 找到夠好的就停[^2]。', `- 約 40% 的人這樣做[^2]。${mark}`, '- 讀過的那一頁[^1]。', '#### 小段', '同一頁[^2]。', '### 二', `也有爭議[^2]。${mark}`]).slice(0, 60)), out);
+  assert.equal(out.split(mark).length - 1, 3);
+  assert.equal(markUnreadSources(out, pageOf, 'zh-TW', long).text, out, 'again: nothing changes');
+  for (const words of ['八成員工離職', '價格翻倍', '十萬人', '十二人', '五人死亡', '半數的人離職', '七折', '成長五個百分點', '數十人', '倍增', 'It fell by ten percent', 'Sales doubled'])
+    assert.equal(markUnreadSources(note([`甲[^2]。${words}[^2]。`]), pageOf, 'zh-TW', long).marked, 2, words);
+  const before = note(lines.map(line => line.replaceAll('[^2]。', '[^2]。（這頁太長，沒有讀）')));
+  assert.equal(markUnreadSources(before, pageOf, 'zh-TW', long).text, out);
+});
+
 test('a picture or an address with a query is no sentence of the note: its digits are never counted', () => {
   const lines = ['![圖](https://img.example.tw/a.webp?w=600&output=webp)', '詳見 https://x.example.tw/p?id=9731&page=4。'];
   const out = dropUncovered(note(lines), [], pageOf);
@@ -159,4 +174,11 @@ test('the page sentence the program writes under a source is no statement of the
 test('a mark behind a sentence of the body does not hide its number', () => {
   const note = '市場規模為 148,700 單位。 %%vam-q:9212ebc6%%';
   assert.ok(dropUncovered(note, [], () => '水溫和研磨粗細影響最大。').dropped.includes('市場規模為 148,700 單位。'));
+});
+
+test('what was not found and what only the user can answer state no figure; the sentence after them does', () => {
+  const of = text => dropUncovered(text, [], () => '水溫和研磨粗細影響最大。').dropped.join('|');
+  for (const line of ['查無：2023 年 148,700 家店的明細。', '- 查无：148,700 家店的明细。', '**Not found:** the 148,700 stores by city.', '- 要你回答：預算是 148,700 元以內嗎？'])
+    assert.equal(of(line), '', line);
+  assert.equal(of('查無：2023 年的明細。市場規模為 148,700 單位。'), '市場規模為 148,700 單位。');
 });

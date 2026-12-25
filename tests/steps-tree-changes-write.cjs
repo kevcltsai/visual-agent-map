@@ -263,7 +263,7 @@ test('view: writing aligned-to on a card does not make the result of a running A
 test('aligned-to stays out of exports, sharing, prompts and the AI layer', () => {
   const root = path.resolve(__dirname, '..');
   const files = dir => fs.readdirSync(path.join(root, dir), { recursive: true }).filter(f => /\.(ts|md)$/.test(f)).map(f => path.join(dir, f));
-  const list = [...files('experiences/sharing'), ...files('ai'), 'experiences/visual-map/map-export.ts', 'experiences/visual-map/map-export-run.ts', 'experiences/visual-map/topic-run.ts', ...['topic-run-ports', 'topic-synthesis', 'research-charts', 'research-guard', 'research-proof', 'research-image', 'research-write', 'selection-synthesis-run', 'integrate-children'].map(name => `experiences/visual-map/${name}.ts`)];
+  const list = [...files('experiences/sharing'), ...files('ai'), 'experiences/visual-map/map-export.ts', 'experiences/visual-map/map-export-run.ts', 'experiences/visual-map/topic-run.ts', ...['topic-run-ports', 'topic-synthesis', 'research-charts', 'research-guard', 'ai-note-write', 'research-proof', 'research-image', 'research-write', 'selection-synthesis-run', 'integrate-children'].map(name => `experiences/visual-map/${name}.ts`)];
   for (const file of list) {
     const src = fs.readFileSync(path.join(root, file), 'utf8');
     assert.ok(!/aligned-to|alignedTo/.test(src), file);
@@ -274,7 +274,7 @@ test('aligned-to stays out of exports, sharing, prompts and the AI layer', () =>
 const dom = require('./support-dom.cjs');
 const { load } = require('./support.cjs');
 
-test('painting: a changed card has the tag and the words in its name, an affected card also the yellow look; a redraw never doubles them', async () => {
+test('painting: a changed card has no tag, only its words on hover and in its name; an affected card also the yellow look and its tag; a redraw never doubles them', async () => {
   const h = await harness({ children: 1, plan: goodPlan });
   const card = dom.element('div');
   card.querySelector = () => null;
@@ -285,24 +285,26 @@ test('painting: a changed card has the tag and the words in its name, an affecte
   h.view.edgeLayer.shownChanges = () => shown;
   h.view.cardMarks.paintTreeTag(card, h.kids[0].id);
   assert.equal(card.dataset.treeChange, 'changed');
-  assert.ok(card.children.some(c => /is-changed/.test(c.cls) && c.text === 'Changed'));
+  assert.equal(card.children.some(c => /vam-change-tag/.test(c.cls)), false, 'nothing is added to the card itself');
   const name = () => card.children.find(c => /vam-card-label/.test(c.cls)).text;
   assert.ok(name().startsWith('Kid1') && name().includes('Changed'));
   h.view.cardMarks.paintTreeTag(card, h.kids[0].id);
   assert.equal(name().split('Changed').length, 2, 'not doubled');
   shown = { changed: new Set([h.kids[0].id]), affected: new Set(), why: new Map([[h.kids[0].id, { kind: 'changed', own: false, unseenBy: [h.root.id], below: [], viaChanged: false }]]) };
   h.view.cardMarks.paintTreeTag(card, h.kids[0].id);
-  const why = card.children.filter(c => /vam-change-why/.test(c.cls)).pop();
+  const why = card.dataset.changeWhy;
   const title = h.view.session.notes.get(h.root.id).title;
-  assert.ok(why && why.text.includes(title) && /Synthesize/.test(why.text) && /Proofread all/.test(why.text), 'the mark says why and what to do next');
+  assert.ok(why?.includes(title) && /Synthesize/.test(why) && /Proofread all/.test(why), 'the mark says why and what to do next');
   assert.ok(name().includes(title) && name().split('Changed').length === 2, 'the same words are in the accessible name, once');
   shown = { changed: new Set(), affected: new Set([h.kids[0].id]) };
   h.view.cardMarks.paintTreeTag(card, h.kids[0].id);
   assert.equal(card.dataset.treeChange, 'affected');
+  assert.ok(card.children.some(c => /vam-change-tag/.test(c.cls) && c.text === 'Affected'));
   assert.ok(name().includes('Affected') && !name().includes('Changed'));
   shown = { changed: new Set(), affected: new Set() };
   h.view.cardMarks.paintTreeTag(card, h.kids[0].id);
   assert.equal(card.dataset.treeChange, undefined);
+  assert.equal(card.dataset.changeWhy, undefined, 'the preview has nothing left to say');
   assert.equal(name(), 'Kid1');
 });
 
@@ -319,32 +321,34 @@ test('painting: a locked card, or one the proofread left as it is (a formula, a 
   const name = () => card.children.find(c => /vam-card-label/.test(c.cls)).text;
   // The fake card keeps every span it was given: the newest one is the current mark.
   const tag = () => card.children.filter(c => /vam-change-tag/.test(c.cls)).pop();
-  const hover = () => card.children.filter(c => /vam-change-why/.test(c.cls)).pop();
+  const hover = () => card.dataset.changeWhy;
 
   h.view.session.notes.get(kid).aiLocked = true;
   h.view.cardMarks.paintTreeTag(card, kid);
   assert.equal(card.dataset.treeChange, 'changed', 'the card keeps its change mark (the yellow look)');
   assert.equal(tag().text, 'Locked');
-  assert.equal(hover().text, 'Locked for AI: the proofread does not change this card\nNext: to let AI change it, click "Locked" on the card');
+  assert.equal(hover(), 'Locked for AI: the proofread does not change this card\nNext: to let AI change it, click "Locked" on the card');
   assert.ok(name().includes('Locked') && !name().includes('Changed'));
 
   h.view.session.notes.get(kid).aiLocked = false;
   h.view.treeProof.saveManual(h.view.map, new Set(), [{ card: kid, reason: 'refused' }]);
   h.view.cardMarks.paintTreeTag(card, kid);
   assert.equal(tag().text, 'Needs you');
-  assert.equal(hover().text, 'The proposed fix did not pass the checks, so the text stays as it is\nNext: open the card and edit the text yourself');
+  assert.equal(hover(), 'The proposed fix did not pass the checks, so the text stays as it is\nNext: open the card and edit the text yourself');
   assert.ok(name().includes('Needs you') && !name().includes('Changed'), 'the same words are in the accessible name, once');
 
   h.view.treeProof.saveManual(h.view.map, new Set([kid]), []);
+  const tags = card.children.filter(c => /vam-change-tag/.test(c.cls)).length;
   h.view.cardMarks.paintTreeTag(card, kid);
-  assert.equal(tag().text, 'Changed', 'with no proofread on record the card is changed as before');
+  assert.equal(card.children.filter(c => /vam-change-tag/.test(c.cls)).length, tags, 'with no proofread on record the card is only changed: no new tag');
+  assert.ok(name().includes('Changed'));
 
   // The tags a proofread leaves say what to do about them too, with or without a change mark.
   shown.changed.clear();
   for (const [mark, words, next] of [['answer', 'Answer changed', /^Next: open this card and check/], ['outdated', 'May be outdated', /^Next: the card is locked/]]) {
     h.view.treeProof.proof = { path: h.view.path, done: 1, total: 1, tags: new Map([[kid, mark]]) };
     h.view.cardMarks.paintTreeTag(card, kid);
-    assert.match(hover().text, next, words);
+    assert.match(hover(), next, words);
     assert.ok(name().includes('Next: '), 'the accessible name says it too');
   }
   h.view.treeProof.proof = null;
@@ -433,5 +437,60 @@ test('R2 M4: a paint pass reads the basis once, not once per painted card, and e
   assert.match(source, /this\.cardMarks\.withPaintMarks\(\(\) => draw\(cut\)\)/, 'the shared card paint runs inside a pass');
   assert.match(source, /this\.cardPaintPass\s*\.drawCards\(cut => \{\s*for \(const node of shown\) this\.renderNode/);
   assert.match(source, /this\.drawCards\(cut => \{\s*for \(const id of ids\) \{/);
-  assert.match(source, /this\.cardMarks\.withPaintMarks\(\(\) => \{\s*for \(const node of nodes\) this\.refreshCard/);
+  assert.match(source, /this\.cardMarks\.withPaintMarks\(\(\) => this\.host\.refreshEach\(nodes\)\)/);
+  assert.match(source, /refreshEach: nodes =>\s*this\.cardPaintPass\.fitTogether\(\(\) => nodes\.forEach\(node => this\.refreshCard/);
+});
+
+test('a mark that asks something opens a menu: why, the actions the map already has, and a way to put it away until something changes again', async () => {
+  const obsidian = require('./support.cjs').obsidian, Before = obsidian.Menu, menus = [];
+  class Menu {
+    constructor() { this.rows = []; menus.push(this); }
+    addItem(fill) { const row = { setTitle(text) { this.title = text; return this; }, setIcon() { return this; }, setIsLabel() { return this; }, setDisabled() { return this; }, onClick(run) { this.run = run; return this; } }; fill(row); this.rows.push(row); return this; }
+    showAtPosition() {}
+  }
+  obsidian.Menu = Menu;
+  try {
+    const h = await researched(), marks = h.view.cardMarks, opened = [], locks = [];
+    h.view.plugin.saveSettings = async () => {};
+    h.view.plugin.settings.closedHints = [];
+    h.view.render = () => {};
+    h.view.openDetails = node => opened.push(node.id);
+    h.view.aiLockControl.setAiLock = async (nodes, locked) => { locks.push([nodes[0].id, locked]); };
+    await h.view.treeAlignment.markAligned([h.root.id]);
+    await h.repo.updateNote(h.kids[0].path, { detail: 'D-edited' });
+    await sync(h);
+    const paint = id => { const card = dom.element('div'); card.querySelector = () => null; marks.paintTreeTag(card, id); return card.children.find(c => c.tag === 'button' && /vam-(change|proof)-tag/.test(c.cls)); };
+    const press = id => { const tag = paint(id); tag.getBoundingClientRect = () => ({ left: 0, bottom: 0 }); tag.click(); return menus.at(-1).rows; };
+    const row = (rows, title) => { const found = rows.find(item => item.title.includes(title)); assert.ok(found, `${title} in ${rows.map(item => item.title)}`); return found; };
+
+    let rows = press(h.root.id);
+    assert.ok(rows[0].title.includes(h.view.notes.get(h.kids[0].id).title) && !rows[0].run, 'first why, by the name of the card that changed');
+    row(rows, 'Synthesize');
+    row(rows, 'Open note').run();
+    assert.deepEqual(opened, [h.root.id]);
+    rows.at(-1).run();
+    assert.equal(paint(h.root.id), undefined, 'put away');
+    assert.deepEqual(sets(h).affected, [], 'its yellow look goes too');
+    const back = new Menu();
+    marks.addPutAwayTag(back, h.root.id);
+    row(back.rows, 'Affected').run();
+    assert.ok(paint(h.root.id), 'the card menu shows it again');
+    press(h.root.id).at(-1).run();
+    await h.repo.updateNote(h.kids[0].path, { detail: 'D-edited twice' });
+    await sync(h);
+    assert.ok(paint(h.root.id), 'a new change below marks the card again');
+
+    h.view.notes.get(h.kids[0].id).aiLocked = true;
+    row(press(h.kids[0].id), 'Unlock').run();
+    assert.deepEqual(locks, [[h.kids[0].id, false]]);
+
+    h.view.treeProof.proof = { path: h.view.path, done: 1, total: 1, tags: new Map([[h.kids[1].id, 'answer']]) };
+    rows = press(h.kids[1].id);
+    assert.match(rows[0].title, /check/);
+    rows.at(-1).run();
+    assert.equal(paint(h.kids[1].id), undefined, 'the answer mark is put away');
+    h.view.treeProof.proof = null;
+  } finally {
+    obsidian.Menu = Before;
+  }
 });

@@ -3,13 +3,24 @@ import SummaryDescription from "./schema-summary-description.md";
 import DetailDescription from "./schema-detail-description.md";
 import { renderTemplate } from "../../step-runner";
 import { inLanguage } from "../_shared/fragments";
-import { PREVIEW_DESCRIPTION, PREVIEW_FINDINGS_DESCRIPTION, PREVIEW_KNOWN_DESCRIPTION } from "./fragments";
 import {
+  KEPT_SUMMARY_DESCRIPTION,
+  PREVIEW_DESCRIPTION,
+  PREVIEW_FINDINGS_DESCRIPTION,
+  PREVIEW_KNOWN_DESCRIPTION
+} from "./fragments";
+import { replyFieldsOf } from "./assemble";
+import {
+  deepSummaryWanted,
   mapTreeWanted,
   outlineWanted,
   pictureSlotsWanted,
   previewCoversExistingNote,
   sourceQuotesWanted,
+  pagePicturesWanted,
+  summaryBase,
+  checkAnswerWanted,
+  unfoundWanted,
   claimsWanted,
   wantsNotePreview
 } from "./prompt-policy";
@@ -26,6 +37,8 @@ export interface TaskResponseShape {
   treeProposals?: true;
   /** The reply carries `pictureSlots`: where the note's pictures belong. */
   pictureSlots?: true;
+  /** The reply carries `pagePictures`: how many pictures were listed for it. */
+  pagePictures?: number;
 }
 
 /** The optional `figures` list of a card that owns plan figures, limited to the owned names. */
@@ -94,6 +107,22 @@ const CLAIMS_SCHEMA = {
   }
 };
 
+/** The sentences of the old conclusion that were not copied (`n` counts from 1). */
+const changesSchema = (unfound: boolean): unknown => ({
+  type: "array",
+  items: {
+    type: "object",
+    additionalProperties: false,
+    properties: {
+      n: { type: "integer" },
+      what: { type: "string", enum: ["changed", ...(unfound ? ["unfound"] : []), "removed"] },
+      text: { type: "string" },
+      why: { type: "string" }
+    },
+    required: ["n", "what", "text", "why"]
+  }
+});
+
 /** Where the note's pictures belong; every field is required so strict schema modes accept it. */
 const PICTURE_SLOTS_SCHEMA = {
   type: "array",
@@ -103,6 +132,22 @@ const PICTURE_SLOTS_SCHEMA = {
     additionalProperties: false,
     properties: { section: { type: "string" }, after: { type: "string" }, want: { type: "string" } },
     required: ["section", "after", "want"]
+  }
+};
+
+const PAGE_PICTURES_SCHEMA = {
+  type: "array",
+  maxItems: MAX_PICTURE_SLOTS,
+  items: {
+    type: "object",
+    additionalProperties: false,
+    properties: {
+      picture: { type: "integer" },
+      section: { type: "string" },
+      after: { type: "string" },
+      caption: { type: "string" }
+    },
+    required: ["picture", "section", "after", "caption"]
   }
 };
 
@@ -153,7 +198,15 @@ function previewSchema(context: TaskContext, language: ContentLanguage): unknown
 }
 
 export function taskResponseShape(context: TaskContext, language: ContentLanguage): TaskResponseShape {
-  const responseSchema = localizedResponseSchema(language);
+  const base = localizedResponseSchema(language);
+  if (deepSummaryWanted(context))
+    base.properties = {
+      ...base.properties,
+      summary: { type: "string", description: inLanguage(KEPT_SUMMARY_DESCRIPTION, language) }
+    };
+  // Only what the prompt asks for is required; the other list field stays allowed, so a reply that has it is not refused either.
+  const asked: Record<string, boolean> = replyFieldsOf(context);
+  const responseSchema = { ...base, required: base.required.filter(field => asked[field] !== false) };
   // A card research with the map tree may propose map changes; at standard and deep it writes its plan first (the program ignores the outline).
   const tree = mapTreeWanted(context);
   const planned = tree && outlineWanted(context);
@@ -163,9 +216,23 @@ export function taskResponseShape(context: TaskContext, language: ContentLanguag
   // Research editor: the figures this card owns.
   const names = [...new Set(context.planFigureNames ?? [])];
   const pictures = pictureSlotsWanted(context);
+  const listed = pagePicturesWanted(context);
   const quotes = sourceQuotesWanted(context);
   const claims = claimsWanted(context);
-  if (!tree && !preview && !pictures && !quotes && !claims && !context.titleCheck && !names.length)
+  const changes = !!summaryBase(context);
+  const check = checkAnswerWanted(context);
+  if (
+    !tree &&
+    !preview &&
+    !pictures &&
+    !listed &&
+    !quotes &&
+    !claims &&
+    !changes &&
+    !check &&
+    !context.titleCheck &&
+    !names.length
+  )
     return { schema: responseSchema };
   return {
     schema: {
@@ -173,12 +240,15 @@ export function taskResponseShape(context: TaskContext, language: ContentLanguag
       properties: {
         ...(planned ? { outline: { type: "string" } } : {}),
         ...responseSchema.properties,
+        ...(changes ? { changes: changesSchema(unfoundWanted(context)) } : {}),
+        ...(check ? { checkAnswer: { type: "string" } } : {}),
         // Optional (not in `required`): a reply without it keeps the note; the proofread then finds no sentence to check.
         ...(quotes ? { sourceQuotes: SOURCE_QUOTES_SCHEMA } : {}),
         ...(claims ? { claims: CLAIMS_SCHEMA } : {}),
         ...(preview ? { preview: previewSchema(context, language) } : {}),
         ...(tree ? { treeProposals: TREE_PROPOSALS_SCHEMA } : {}),
         ...(pictures ? { pictureSlots: PICTURE_SLOTS_SCHEMA } : {}),
+        ...(listed ? { pagePictures: PAGE_PICTURES_SCHEMA } : {}),
         // Optional (not in `required`): Claude may leave it out; strict Codex output makes it required and nullable.
         ...(context.titleCheck
           ? {
@@ -195,13 +265,17 @@ export function taskResponseShape(context: TaskContext, language: ContentLanguag
       required: [
         ...(planned ? ["outline"] : []),
         ...responseSchema.required,
+        ...(changes ? ["changes"] : []),
+        ...(check ? ["checkAnswer"] : []),
         ...(preview ? ["preview"] : []),
         ...(tree ? ["treeProposals"] : []),
-        ...(pictures ? ["pictureSlots"] : [])
+        ...(pictures ? ["pictureSlots"] : []),
+        ...(listed ? ["pagePictures"] : [])
       ]
     },
     ...(tree ? { treeProposals: true } : {}),
     ...(pictures ? { pictureSlots: true } : {}),
+    ...(listed ? { pagePictures: context.lookup?.pagePictures?.length } : {}),
     ...(names.length ? { planFigureNames: names } : {})
   };
 }

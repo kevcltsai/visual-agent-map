@@ -1,12 +1,12 @@
+import type { ChatView } from "./chat-view";
 import { type ChatReplyStep } from "./merge-drafts";
 import { withVerifiedNoteHistory, type TransactionEntry } from "./map-transaction";
 import { type ChatRun } from "./chat-action-writer";
 import { t } from "../../i18n";
 import { errorMessage } from "../../core/error-message";
 import { type App, type Editor, Notice, TFile, parseYaml } from "obsidian";
-import { MapChatPanel, type MapChatOrigin } from "./map-chat";
+import { type MapChatOrigin } from "./map-chat";
 import { MapChatTurnRecord } from "./map-chat-turn-record";
-import { type MapChatImageMode } from "../../core/map-chat-plan";
 import type VisualAgentMapPlugin from "../../main";
 import type { MapSession } from "./session/map-session";
 import type { ChatTurnState } from "./chat-turn-state";
@@ -42,15 +42,14 @@ function comparableNoteText(text: string): string {
 /** What undoing a chat reply needs from the map view. */
 export interface ChatUndoHost {
   app(): App;
-  plugin(): VisualAgentMapPlugin;
+  plugin(): Pick<VisualAgentMapPlugin, "repo" | "mutate" | "logs">;
   session(): MapSession;
   chatTurn(): ChatTurnState;
-  chatPicture(): ChatPicture;
-  chatRequest(): ChatRequest;
-  chat(): MapChatPanel | null;
+  chatPicture(): Pick<ChatPicture, "chatSelectedImage">;
+  chatRequest(): Pick<ChatRequest, "foundForReply">;
+  chat(): Pick<ChatView, "markTurn"> | null;
   applying(): boolean;
-  travel(redo: boolean): Promise<void>;
-  imageMode(): MapChatImageMode;
+  travelBackTo(step: TransactionEntry): Promise<void>;
   closed(): boolean;
   readChatFile(path: string): Promise<{ file: TFile; text: string; editor: Editor | null } | null>;
 }
@@ -58,7 +57,7 @@ export interface ChatUndoHost {
 /** A written reply becomes one undo step of the view; this keeps that step and reports on it. */
 export class ChatUndo {
   constructor(private readonly host: ChatUndoHost) {}
-  private get plugin(): VisualAgentMapPlugin {
+  private get plugin(): ReturnType<ChatUndoHost["plugin"]> {
     return this.host.plugin();
   }
   private get chatTurn(): ChatTurnState {
@@ -76,19 +75,19 @@ export class ChatUndo {
   private get history(): MapSession["history"] {
     return this.host.session().history;
   }
-  private get chatPicture(): ChatPicture {
+  private get chatPicture(): ReturnType<ChatUndoHost["chatPicture"]> {
     return this.host.chatPicture();
   }
-  private get chatRequest(): ChatRequest {
+  private get chatRequest(): ReturnType<ChatUndoHost["chatRequest"]> {
     return this.host.chatRequest();
   }
   /** The undo step of the reply applied last (undefined when it wrote nothing): the chat's "undo this reply" button acts on it. */
   chatReplyEntry(): TransactionEntry | undefined {
     return this.chatTurn.chatReplyStep?.entry;
   }
-  /** True when `entry` is the newest undo step of this view, so one undo takes back exactly that reply and nothing else. */
+  /** True when undoing takes back exactly that reply, with the diagrams VAM added to its notes, and nothing else. */
   private isNewestUndoStep(entry: TransactionEntry): boolean {
-    return (this.history.undoEntry as unknown) === entry;
+    return this.history.stepsBackTo(entry) > 0;
   }
   /** Where the undo step of a written reply is now (see the chat's "Undo this reply" button). */
   chatReplyUndoState(entry: TransactionEntry): "top" | "undone" | "other" {
@@ -106,32 +105,24 @@ export class ChatUndo {
     let undone = false;
     await this.plugin.mutate(async () => {
       if (this.host.applying() || !this.isNewestUndoStep(entry)) return;
-      await this.host.travel(false);
+      await this.host.travelBackTo(entry);
       undone = true;
     });
     return undone ? "undone" : later();
   }
-  /** What the finished turn tells the panel: the picture it sent ("AI looked at this picture") and, when applied directly, the undo step. */
-  markChatTurn(
-    origin: MapChatOrigin,
-    request: { imageDataUrl?: string; context?: object },
-    written?: TransactionEntry
-  ): void {
+  /** What the finished turn tells the panel: the cards of other maps VAM found for it, and the picture it sent ("AI looked at this picture"). */
+  markChatTurn(origin: MapChatOrigin, request: { imageDataUrl?: string; context?: object }): void {
     // The cards VAM found are named only now that the request went through (a failed or stopped one tells nothing).
     const found = request.context ? this.chatTurn.chatFound.get(request.context) : undefined;
     if (found && request.context) {
       this.chatTurn.chatFound.delete(request.context);
-      this.chatRequest.noticeFoundCards(found);
+      this.host.chat()?.markTurn({ foundCards: this.chatRequest.foundForReply(found) });
     }
     if (!request.imageDataUrl) return;
     const picture = this.chatPicture.chatSelectedImage(origin.imageId);
     const note = (picture?.selected.note ?? "").trim();
     const name = picture ? (picture.path.split("/").pop() ?? picture.path) : "";
-    const entry = this.host.imageMode() === "direct" ? written : undefined;
-    this.host.chat()?.markTurn({
-      seenImage: { note: note || name },
-      ...(entry ? { replyUndo: { token: entry } } : {})
-    });
+    this.host.chat()?.markTurn({ seenImage: { note: note || name } });
   }
   /** The text of a Markdown file as the user sees it (an open editor first), or null when there is no such file. */
   async chatFileText(path: string): Promise<string | null> {
@@ -231,6 +222,10 @@ export class ChatUndo {
       label: t("ui.map_chat_undo_label")
     };
     this.history.pushSolo(step);
+    this.history.noteWrites(
+      step,
+      (this.host.session().map?.nodes ?? []).filter(node => noteIds.has(node.id)).map(node => node.path)
+    );
     return {
       entry: step,
       absorb: async (entry: TransactionEntry): Promise<void> => {

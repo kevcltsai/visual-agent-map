@@ -217,6 +217,7 @@ export class AiCalls {
     const milestones: AiMilestones = {};
     const startedMs = Date.now();
     let reportedUsage: ReportedAiUsage | undefined;
+    let payer: AiMilestones["payer"];
     let reply: string | undefined;
     let sentText = "";
     let provider: "claude" | "codex" | undefined;
@@ -276,6 +277,7 @@ export class AiCalls {
           : {
               onMilestones: (data: AiMilestones): void => {
                 task.onMilestones?.(data);
+                payer = data.payer ?? payer;
                 if (data.usage) reportedUsage = normalizeReportedUsage(data.usage) ?? reportedUsage;
                 if (options.milestones !== false) Object.assign(milestones, data);
               }
@@ -335,7 +337,7 @@ export class AiCalls {
         );
       throw error;
     } finally {
-      this.recordUsage(sentText, options, provider, reportedUsage, reply, startedMs);
+      this.recordUsage(sentText, options, provider, payer, reportedUsage, reply, startedMs);
       options.signal.removeEventListener("abort", abort);
       if (this.activeTasks.get(key) === controller) this.activeTasks.delete(key);
     }
@@ -346,6 +348,7 @@ export class AiCalls {
     prompt: string,
     options: AiCallOptions,
     provider: "claude" | "codex" | undefined,
+    payer: AiMilestones["payer"],
     reported: ReportedAiUsage | undefined,
     reply: string | undefined,
     startedMs: number
@@ -380,6 +383,7 @@ export class AiCalls {
         ...(options.topic ? { topic: options.topic } : {}),
         ...(options.usage?.sources ? { sources: options.usage.sources } : {}),
         provider,
+        ...(payer ? { payer } : {}),
         model: options.model,
         ...tokens,
         estimated: !subtotal,

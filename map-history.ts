@@ -153,12 +153,18 @@ export class History<
   }
   undo(): T | undefined {
     const entry = this.past.pop();
-    if (entry) this.future.push(entry);
+    if (entry) {
+      this.future.push(entry);
+      this.back.add(entry);
+    }
     return entry;
   }
   redo(): T | undefined {
     const entry = this.future.pop();
-    if (entry) this.past.push(entry);
+    if (entry) {
+      this.past.push(entry);
+      this.back.delete(entry);
+    }
     return entry;
   }
   clear(): void {
@@ -233,8 +239,9 @@ export class History<
       if (held?.includes(move)) held.splice(held.indexOf(move), 1);
     }
   }
-  /** The cards whose growth moved others in the step `entry`. */
+  /** The cards whose growth moved others in the step `entry`. None when the step is only that move: undoing it is what the user asked for. */
   grownIn(entry: T): Set<string> {
+    if (this.alone.has(entry)) return new Set();
     return new Set((this.following.get(entry) ?? []).flatMap(move => [...move.ids]));
   }
   private attach(entry: T, move: FollowingMove): void {
@@ -252,6 +259,11 @@ export class History<
       for (const item of moves) await item.redo(scope);
     };
   }
+  private readonly folded = new WeakMap<object, T[]>();
+  /** The step and the steps collapseSince folded into it. */
+  stepsIn(entry: T): T[] {
+    return [entry, ...(this.folded.get(entry) ?? []).flatMap(part => this.stepsIn(part))];
+  }
   /** Whether undo can still reach `entry`. */
   holds(entry: T): boolean {
     return this.past.includes(entry);
@@ -259,6 +271,46 @@ export class History<
   /** Whether `entry` was undone and redo can still bring it back. */
   undone(entry: T): boolean {
     return this.future.includes(entry);
+  }
+  private readonly back = new WeakSet<object>();
+  /** Whether `entry` was undone and not redone, also when a later step made redo impossible. */
+  takenBack(entry: T): boolean {
+    return this.back.has(entry);
+  }
+  /** The notes a step wrote, and the note a step only added diagrams to. */
+  private wrote = new WeakMap<object, ReadonlySet<string>>();
+  private diagrams = new WeakMap<object, string>();
+  /** Notes which files `entry` wrote, so diagrams added to them later count as part of it (see {@link stepsBackTo}). */
+  noteWrites(entry: T, paths: Iterable<string>): void {
+    const files = new Set(paths);
+    this.wrote.set(entry, files);
+    for (const { path, wrote } of this.watchers) if (files.has(path)) wrote(entry);
+  }
+  private readonly watchers = new Set<{ path: string; wrote: (entry: T) => void }>();
+  /** Hears each step that writes this file, until the returned function is called. */
+  watchWrites(path: string, wrote: (entry: T) => void): () => void {
+    const watcher = { path, wrote };
+    this.watchers.add(watcher);
+    return () => void this.watchers.delete(watcher);
+  }
+  /** Pushes the step of diagrams VAM added by itself to the note at `path`, after the step that wrote it. */
+  pushDiagrams(entry: T, path: string): void {
+    this.diagrams.set(entry, path);
+    this.push(entry);
+  }
+  /**
+   * How many undos take back `entry` and nothing the user did after it: 1 when it is the newest step, more when only diagrams of
+   * its own notes came later, 0 when anything else did or it is not in the past.
+   */
+  stepsBackTo(entry: T): number {
+    const own = this.wrote.get(entry);
+    for (let index = this.past.length - 1; index >= 0; index--) {
+      const step = this.past[index];
+      if (step === entry) return this.past.length - index;
+      const path = this.diagrams.get(step);
+      if (path === undefined || !own?.has(path)) return 0;
+    }
+    return 0;
   }
   /** Removes `entry` when it is the newest undo step (nothing else changes); false when it is not. */
   dropTop(entry: T): boolean {
@@ -340,6 +392,7 @@ export class History<
     // The folded entries still run their own moves (wrapped in their undo/redo); the combined one only reports the cards they grew.
     const grown = entries.flatMap(entry => this.following.get(entry) ?? []);
     if (grown.length) this.following.set(combined, grown);
+    this.folded.set(combined, entries);
     this.past.push(combined);
     this.future = [];
   }

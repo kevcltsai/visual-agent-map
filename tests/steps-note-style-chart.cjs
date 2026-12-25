@@ -71,7 +71,7 @@ async function run(styleId, mode) {
   const context = { title: 'Topic', summary: 'Sum', rules: '', detail: '', task: 'Do it', ancestors: '', sourceContext: '', mode, researchMode: 'local', researchDepth: 'fast', visualMode: 'auto', outputLanguage: 'en', addCharts: true, ...fields };
   const result = await h.service.askModel(context, 'gpt-6-luna', 'low');
   const applied = [];
-  h.plugin.addChartsAfterWrite({ path: 'A.md', context, detail: result.detail, model: 'gpt-6-luna', apply: async detail => { applied.push(detail); return true; } });
+  h.plugin.topicRuns.charts.addChartsAfterWrite({ path: 'A.md', context, detail: result.detail, model: 'gpt-6-luna', apply: async detail => { applied.push(detail); return true; } });
   await delay(30);
   assert.equal(styleId ? Boolean(fields.styleSelection) : true, true, 'the upgraded style runs as a block');
   return { calls: h.calls, detail: applied[0] ?? result.detail, mainCalls: 1 };

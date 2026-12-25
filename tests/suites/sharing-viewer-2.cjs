@@ -159,6 +159,11 @@ test('sharing viewer shapes: only whitelisted words are read; relation and frame
   const ids = new Set(['a', 'b']);
   assert.deepEqual(plain(data.readFrames([{ id: 'f', members: ['a', 'gone', 5, 'a'], label: ' <b>x</b>\n y ' }, { id: 'g', members: ['gone'] }, { id: 'f', members: ['b'] }, { members: ['a'] }, 'x'], ids)), [{ id: 'f', members: ['a'], label: '<b>x</b> y' }]);
   assert.deepEqual(plain(data.readFrames({}, ids)), []);
+  const names = { supports: 'S', derives_from: 'D' }, one = { kind: 'derives_from', from: 'a', to: 'b', description: '' };
+  const link = { anchor: 'p', topic: 'a', kind: 'supports', ring: false, toAnchor: false, description: '' };
+  const rows = (relations, links = []) => plain(data.relationRows('a', relations, [{ anchors: [{ id: 'p', note: 'N' }], links }], id => id.toUpperCase(), names)).map(row => row.text);
+  assert.deepEqual(rows([one, { ...one, kind: 'supports' }]), ['B \u2192 D', 'S \u2192 B'], 'a derives from b: read from the basis b to a');
+  assert.deepEqual(rows([], [link, { ...link, toAnchor: true }]), ['N \u2192 S', 'S \u2192 N'], 'an anchor line reads the way it is drawn');
 });
 test('sharing viewer: the new interface text for types, relations and frames exists in all six languages', () => {
   const everyUi = [...LANGUAGES.map(lang => text.shareViewerUiFor(lang)), ...Object.values(dictionaries.SHARE_VIEWER_UI_EXTRA)];
@@ -209,26 +214,26 @@ test('sharing viewer types, frames and free pictures: whitelisted kinds draw the
         const f1 = frame('f1');
         const members = ${JSON.stringify([ids[0], ids[1]])}.map(id => rect(card(id)));
         return {
-          cards: ${JSON.stringify(ids)}.map(id => { const c = card(id); return { kind: c.dataset.shareKind ?? null, shape: c.dataset.shareShape ?? null, svg: c.querySelectorAll('svg.vam-kind-shape').length, polygons: c.querySelectorAll('svg.vam-kind-shape polygon').length, label: c.getAttribute('aria-label'), kindText: c.querySelector('.vam-card-kind')?.textContent ?? null, padding: c.style.padding }; }),
-          frames: [...document.querySelectorAll('.vam-share-frame')].map(f => f.dataset.frameId),
-          frameLabel: f1 && f1.querySelector('.vam-share-frame-label')?.textContent,
+          cards: ${JSON.stringify(ids)}.map(id => { const c = card(id); return { kind: c.dataset.topicKind ?? null, corners: c.querySelector('svg.vam-kind-shape polygon')?.getAttribute('points').trim().split(/ +/).length ?? 0, svg: c.querySelectorAll('svg.vam-kind-shape').length, polygons: c.querySelectorAll('svg.vam-kind-shape polygon').length, label: c.getAttribute('aria-label'), kindText: c.querySelector('.vam-hypothesis-tag')?.textContent ?? null, padding: c.style.padding }; }),
+          frames: [...document.querySelectorAll('.vam-boundary')].map(f => f.dataset.frameId),
+          frameLabel: f1 && f1.querySelector('.vam-boundary-label')?.textContent,
           frameChildren: f1 ? f1.querySelectorAll('*').length : -1,
           frameAria: f1 && f1.getAttribute('aria-label'),
           frameRole: f1 && f1.getAttribute('role'),
           frameContains: f1 ? members.every(m => { const r = rect(f1); return r.l <= m.l && r.t <= m.t && r.r >= m.r && r.b >= m.b; }) : false,
-          frameBehind: !!document.querySelector('.vam-share-frames') && !!(document.querySelector('.vam-share-frames').compareDocumentPosition(card(${JSON.stringify(ids[0])})) & Node.DOCUMENT_POSITION_FOLLOWING),
+          frameBehind: !!document.querySelector('.vam-boundaries') && !!(document.querySelector('.vam-boundaries').compareDocumentPosition(card(${JSON.stringify(ids[0])})) & Node.DOCUMENT_POSITION_FOLLOWING),
           pics: ['freeok', 'freegone', 'oldplain'].map(id => { const e = document.querySelector('[data-item-id="' + id + '"]'); return { annotated: e.classList.contains('is-annotated'), bar: !!e.querySelector('.vam-annotated-bar'), missing: e.classList.contains('is-missing'), name: e.querySelector('.vam-canvas-image-name')?.textContent ?? null, img: !!e.querySelector('img') }; }),
           title: document.title, injected: document.querySelectorAll('img[src="x"]').length
         };
       })()`);
     });
     const [hyp, con, forged, plainTopic, rectOnly, listKind] = report.cards;
-    assert.equal(hyp.kind, 'hypothesis'); assert.equal(hyp.shape, 'diamond'); assert.equal(hyp.svg, 1); assert.equal(hyp.polygons, 1);
+    assert.equal(hyp.kind, 'hypothesis'); assert.equal(hyp.corners, 4); assert.equal(hyp.svg, 1); assert.equal(hyp.polygons, 1);
     assert.match(hyp.label, /Type: Hypothesis/); assert.equal(hyp.kindText, 'Hypothesis');
     assert.ok(hyp.padding, 'the text is fitted inside the shape');
-    assert.equal(con.kind, 'conclusion'); assert.equal(con.shape, 'hexagon', 'a kind without a shape takes the map\'s shape for it'); assert.equal(con.svg, 1);
-    for (const card of [forged, plainTopic, listKind]) { assert.equal(card.kind, null); assert.equal(card.shape, null); assert.equal(card.svg, 0); assert.equal(card.kindText, null); assert.ok(!/Type:/.test(card.label ?? ''), 'no type text'); }
-    assert.equal(rectOnly.shape, 'rect'); assert.equal(rectOnly.kind, null); assert.equal(rectOnly.svg, 0, 'a rectangle is the card\'s own frame');
+    assert.equal(con.kind, 'conclusion'); assert.equal(con.corners, 6, 'a kind without a shape takes the map\'s shape for it'); assert.equal(con.svg, 1);
+    for (const card of [forged, plainTopic, listKind]) { assert.equal(card.kind, null); assert.equal(card.svg, 0); assert.equal(card.kindText, null); assert.ok(!/Type:/.test(card.label ?? ''), 'no type text'); }
+    assert.equal(rectOnly.kind, null); assert.equal(rectOnly.svg, 0, 'a rectangle is the card\'s own frame');
     assert.deepEqual(report.frames, ['f1', 'f3', null], 'a frame with no member in the file is not drawn; an id outside the safe charset is drawn without a frame id');
     assert.equal(report.frameLabel, '<img src=x onerror="document.title=1">', 'a frame name stays text');
     assert.equal(report.frameChildren, 1); assert.equal(report.frameRole, 'group'); assert.match(report.frameAria, /^Frame: /);
@@ -250,7 +255,7 @@ test('sharing viewer relations: lines, arrows and names for known kinds only; fo
   try {
     const data = payload();
     data.nodes.find(node => node.id === 'heat').collapsed = true;
-    data.nodes.find(node => node.id === 'root').detailHtml = '<p><a class="vam-node-link" href="#vam-node-ghost">G</a> <a class="vam-node-link" href="#vam-node-water">W</a></p>';
+    data.nodes.find(node => node.id === 'root').detailHtml = '<p><a class="vam-node-link" href="#vam-node-ghost">G</a> <a class="vam-node-link" href="#vam-node-water">W</a> <sup><a class="footnote-link" href="#fn-1" target="_blank">1</a></sup></p><ol><li id="fn-1">S</li></ol>';
     data.relations = [
       { kind: 'supports', from: 'water', to: 'salt', description: '<img src=x onerror="window.__pwned=1">hostile' },
       { kind: 'contradicts', from: 'salt', to: 'water' },
@@ -268,28 +273,32 @@ test('sharing viewer relations: lines, arrows and names for known kinds only; fo
       const evaluate = async expression => (await send('Runtime.evaluate', { expression, returnByValue: true })).result.value;
       const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
       await wait(500);
-      const lines = await evaluate(`(() => ({ paths: [...document.querySelectorAll('.vam-edges path.vam-relation')].map(e => e.getAttribute('class')), polygons: document.querySelectorAll('.vam-edges polygon').length, gaps: document.querySelectorAll('.vam-edges .vam-relation-gap').length, labels: [...document.querySelectorAll('.vam-edges text.vam-relation-label')].map(e => e.textContent), evil: !!document.querySelector('[class*="evil"]'), pwned: !!window.__pwned }))()`);
+      const lines = await evaluate(`(() => ({ paths: [...document.querySelectorAll('.vam-edges path.vam-relation')].map(e => e.getAttribute('class')), polygons: document.querySelectorAll('.vam-edges polygon').length, gaps: document.querySelectorAll('.vam-edges .vam-relation-gap').length, labels: [...document.querySelectorAll('.vam-edges text.vam-relation-label')].map(e => e.textContent), tip: (() => { const d = document.querySelector('.vam-edges path.vam-relation-derives_from').getAttribute('d').match(/-?[\\d.]+/g).map(Number), end = d.slice(-2), at = id => { const c = document.querySelector('[data-node-id="' + id + '"]'); return Math.hypot(c.offsetLeft + c.offsetWidth / 2 - end[0], c.offsetTop + c.offsetHeight / 2 - end[1]); }; return at('water') < at('root') ? 'water' : 'root'; })(), evil: !!document.querySelector('[class*="evil"]'), pwned: !!window.__pwned }))()`);
       await evaluate(`document.querySelector('[data-node-id="water"]').click()`);
       await wait(200);
       const panel = await evaluate(`(() => ({ rows: [...document.querySelectorAll('.vam-relation-item')].map(e => e.textContent), imgs: document.querySelectorAll('.vam-relations img').length, pwned: !!window.__pwned }))()`);
       await evaluate(`document.querySelector('[data-node-id="root"]').click()`);
       await wait(200);
+      const numberTarget = await evaluate(`document.querySelector('a.footnote-link').getAttribute('target')`);
       await evaluate(`document.querySelector('a.vam-node-link[href="#vam-node-ghost"]').click()`);
       const afterGhost = await evaluate(`document.querySelector('.vam-node.is-selected')?.dataset.nodeId`);
       await evaluate(`document.querySelector('a.vam-node-link[href="#vam-node-water"]').click()`);
       await wait(200);
-      return { lines, panel, afterGhost, afterWater: await evaluate(`document.querySelector('.vam-node.is-selected')?.dataset.nodeId`), hash: await evaluate('location.hash') };
+      return { lines, panel, numberTarget, afterGhost, afterWater: await evaluate(`document.querySelector('.vam-node.is-selected')?.dataset.nodeId`), hash: await evaluate('location.hash') };
     });
     assert.deepEqual(report.lines.paths.sort(), ['vam-relation vam-relation-contradicts', 'vam-relation vam-relation-derives_from', 'vam-relation vam-relation-related', 'vam-relation vam-relation-supports'], 'forged kind, folded end and unknown end draw nothing');
     assert.equal(report.lines.polygons, 4, 'supports 1, contradicts head and bar 2, derives 1, related 0');
     assert.equal(report.lines.gaps, 1);
-    assert.deepEqual(report.lines.labels.sort(), ['Contradicts', 'Derives from', 'Related', 'Supports']);
+    assert.deepEqual(report.lines.labels.sort(), ['Contradicts', 'Leads to', 'Related', 'Supports']);
+    assert.equal(report.lines.tip, 'water', 'water derives from root: the arrow runs from the basis to the conclusion');
     assert.equal(report.lines.evil, false);
     assert.equal(report.lines.pwned, false);
-    assert.equal(report.panel.rows.length, 3, 'water: supports out, contradicts in, derives_from out');
+    assert.equal(report.panel.rows.length, 3, 'water: supports out, contradicts in, derives_from in');
+    assert.ok(report.panel.rows.some(row => row.trim().endsWith('→ Leads to')), 'read from the basis to this card');
     assert.ok(report.panel.rows.some(row => row.includes('hostile') && row.includes('<img')), 'the description is shown as text');
     assert.equal(report.panel.imgs, 0);
     assert.equal(report.panel.pwned, false);
+    assert.equal(report.numberTarget, null, 'a source number leads to its place in the panel, not to a second tab');
     assert.equal(report.afterGhost, 'root', 'a link to an id that is not in the file does nothing');
     assert.equal(report.afterWater, 'water');
     assert.equal(report.hash, '', 'the link never changes the address');
@@ -516,7 +525,7 @@ for (const [width, height] of [[375, 640], [320, 640], [1280, 800]]) {
       result.numbers = await evaluate(`Array.from(document.querySelectorAll('.vam-read-toc .vam-read-toc-n')).map(el => el.textContent)`);
       result.kickers = await evaluate(`Object.fromEntries(Array.from(document.querySelectorAll('.vam-read-section[data-read-id]')).map(el => [el.dataset.readId, el.querySelector('.vam-read-kicker')?.textContent ?? null]))`);
       result.sectionIds = await evaluate(`Array.from(document.querySelectorAll('.vam-read-section')).map(el => el.dataset.readId)`);
-      result.cover = await evaluate(`({ title: document.querySelector('.vam-read-title').textContent, count: document.querySelector('.vam-read-count').textContent, summary: document.querySelector('.vam-read-cover .vam-read-summary')?.textContent ?? null, inlineToc: getComputedStyle(document.querySelector('.vam-read-intoc')).display, inlineTocAtTop: document.querySelector('.vam-read-intoc').getBoundingClientRect().top < window.innerHeight, mapHidden: getComputedStyle(document.querySelector('.vam-workspace')).visibility, mapInert: document.querySelector('.vam-workspace').hasAttribute('inert'), cards: document.querySelectorAll('.vam-node').length })`);
+      result.cover = await evaluate(`({ title: document.querySelector('.vam-read-book-title').textContent, count: document.querySelector('.vam-read-count').textContent, summary: document.querySelector('.vam-read-cover .vam-read-summary')?.textContent ?? null, inlineToc: getComputedStyle(document.querySelector('.vam-read-intoc')).display, inlineTocAtTop: document.querySelector('.vam-read-intoc').getBoundingClientRect().top < window.innerHeight, mapHidden: getComputedStyle(document.querySelector('.vam-workspace')).visibility, mapInert: document.querySelector('.vam-workspace').hasAttribute('inert'), cards: document.querySelectorAll('.vam-node').length })`);
       await shot('1-cover');
       result.audits = [];
       for (const id of ['root', 'heat', 'maillard', 'water', 's1']) {
@@ -538,10 +547,10 @@ for (const [width, height] of [[375, 640], [320, 640], [1280, 800]]) {
       result.afterJump = await evaluate(READING_STATE);
       await shot('4-chapter');
       await evaluate(`document.scrollingElement.scrollTop = 0`);
-      await evaluate(`document.querySelector('.vam-read-section[data-read-id="heat"] .vam-read-next').scrollIntoView({ block: 'center' })`); // a real click only lands on what is on screen
-      await click('.vam-read-section[data-read-id="heat"] .vam-read-next');
+      await evaluate(`document.querySelector('.vam-read-section[data-read-id="heat"] .vam-read-onto').scrollIntoView({ block: 'center' })`); // a real click only lands on what is on screen
+      await click('.vam-read-section[data-read-id="heat"] .vam-read-onto');
       result.afterNext = await evaluate(READING_STATE);
-      result.lastNext = await evaluate(`document.querySelectorAll('.vam-read-section[data-read-id="s1"] .vam-read-next').length`);
+      result.lastNext = await evaluate(`document.querySelectorAll('.vam-read-section[data-read-id="s1"] .vam-read-onto').length`);
       // The last chapter is too short to reach the top: it still becomes the current one.
       if (phone) { await click('.vam-read-menu'); await click('.vam-read-toc.is-open [data-read-id="s1"]'); } else await click('.vam-read-toc [data-read-id="s1"]');
       await new Promise(resolve => setTimeout(resolve, 200));
@@ -727,7 +736,7 @@ test('sharing viewer reading page: switching the language rewrites the titles, n
     await evaluate(`(() => { const s = document.querySelector('.vam-read-lang'); s.value = 'ja'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
     await new Promise(resolve => setTimeout(resolve, 300));
     result.after = await evaluate(READING_STATE);
-    result.texts = await evaluate(`({ map: document.querySelector('.vam-read-map').textContent, select: document.querySelector('.vam-read-lang').value, chapter: document.querySelector('.vam-read-section[data-read-id="water"] h2').textContent, toc: document.querySelector('.vam-read-toc [data-read-id="heat"]').textContent, note: document.querySelector('.vam-read-section[data-read-id="heat"] .vam-read-note').textContent.slice(0, 40), kicker: document.querySelector('.vam-read-section[data-read-id="a1"] .vam-read-kicker').textContent, next: document.querySelector('.vam-read-next-label').textContent, count: document.querySelector('.vam-read-count').textContent, translation: document.querySelector('.vam-read-translation')?.textContent ?? '', lang: document.documentElement.lang })`);
+    result.texts = await evaluate(`({ map: document.querySelector('.vam-read-map').textContent, select: document.querySelector('.vam-read-lang').value, chapter: document.querySelector('.vam-read-section[data-read-id="water"] h2').textContent, toc: document.querySelector('.vam-read-toc [data-read-id="heat"]').textContent, note: document.querySelector('.vam-read-section[data-read-id="heat"] .vam-read-note').textContent.slice(0, 40), kicker: document.querySelector('.vam-read-section[data-read-id="a1"] .vam-read-kicker').textContent, next: document.querySelector('.vam-read-onto-label').textContent, count: document.querySelector('.vam-read-count').textContent, translation: document.querySelector('.vam-read-translation')?.textContent ?? '', lang: document.documentElement.lang })`);
     await shot('1-ja');
     return result;
   });
@@ -759,7 +768,7 @@ test('sharing viewer reading page: edge books (only a root, very long titles, an
     heat.title = longTitle; heat.summary = ''; heat.detailHtml = '';
   });
   try {
-    const state = `(() => { const s = document.querySelector('.vam-read-scroll'); const bar = document.querySelector('.vam-read-bar').getBoundingClientRect(); return { shown: !document.querySelector('.vam-read').hidden, barHeight: Math.round(bar.height), overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth, scrollOverflow: s.scrollWidth - s.clientWidth, sections: document.querySelectorAll('.vam-read-section').length, nexts: document.querySelectorAll('.vam-read-next').length, count: document.querySelector('.vam-read-count')?.textContent ?? null, tocItems: document.querySelectorAll('.vam-read-toc-item').length, bodyChars: s.textContent.length }; })()`;
+    const state = `(() => { const s = document.querySelector('.vam-read-scroll'); const bar = document.querySelector('.vam-read-bar').getBoundingClientRect(); return { shown: !document.querySelector('.vam-read').hidden, barHeight: Math.round(bar.height), overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth, scrollOverflow: s.scrollWidth - s.clientWidth, sections: document.querySelectorAll('.vam-read-section').length, nexts: document.querySelectorAll('.vam-read-onto').length, count: document.querySelector('.vam-read-count')?.textContent ?? null, tocItems: document.querySelectorAll('.vam-read-toc-item').length, bodyChars: s.textContent.length }; })()`;
     const rootReport = await bookPage(t, 'book-root', ['--book', 'read'], 320, 640, async ({ evaluate, shot }) => { const r = await evaluate(state); await shot('1-root-only'); return r; }, rootOnly);
     if (!rootReport) return;
     assert.equal(rootReport.shown, true);

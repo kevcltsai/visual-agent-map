@@ -36,6 +36,8 @@ export interface TopicPropertiesHost {
   presentation(): boolean;
   cardActionContext(ids: readonly string[]): CardActionContext;
   drawCardSize(ids: ReadonlySet<string>, change: BatchSizeChange): Set<string>;
+  /** 逐層看 draws this card, at a size of its own. */
+  inLevels(id: string): boolean;
 }
 
 /** Sets (or, with undefined, clears) a card's custom width and/or height in place: only the keys present change. */
@@ -260,8 +262,10 @@ export class TopicProperties {
     const grew = this.host.drawCardSize(targets, change);
     await this.mapWrite.mapChange(map => {
       for (const node of map.nodes) if (targets.has(node.id)) applyCardSize(node, change);
-      if (grew.size) this.mapLayout.tidyAfterResize(map, grew);
+      this.mapLayout.cardsGrew(map, grew, "resized");
     }, false);
+    // 逐層看 lays its cards out itself: nothing on the screen would show that anything happened.
+    if ([...targets].some(id => this.host.inLevels(id))) new Notice(t("ui.level_size_in_all"));
   }
   /**
    * The topic's note style picker (right-click "Note style…", or the Notice above). Apply writes `note-style` only; "Follow

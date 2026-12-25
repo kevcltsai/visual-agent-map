@@ -73,7 +73,7 @@ export const STANDARD: readonly [string, TranslationKey, TranslationKey, DetailS
   ["core", "detail.core_conclusions", "detail.description_core_conclusions_answer_first", "none"],
   ["knowledge", "detail.background_and_mechanism", "detail.description_background_and_mechanism", "none"],
   ["tradeoffs", "detail.disagreements_and_limits", "detail.description_disagreements_and_limits", "none"],
-  ["questions", "detail.open_questions_to_check", "detail.description_open_questions_to_check", "none"],
+  ["questions", "detail.research_next", "detail.description_research_next", "none"],
   ["sources", "detail.sources_heading", "detail.description_sources_heading", "sources"],
   ["log", "detail.update_log", "detail.description_update_log", "log"]
 ];

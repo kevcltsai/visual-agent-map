@@ -20,9 +20,8 @@ test('researchCardCalls: the table (diagrams on / off, pictures on / off, every 
   const calls = (depth, diagrams, images) => {
     const base = M.researchCardCalls({ depth, diagrams, images, web: false });
     const picture = images && depth !== 'fast' ? 1 : 0; // 淺研究 searches no picture
-    const second = depth === 'fast' ? 0 : 1; // one more look at what no page backs
-    assert.equal(M.researchCardCalls({ depth, diagrams, images }), base + 1 + second + picture, 'the look-up is one more call');
-    assert.equal(M.researchCardCalls({ depth, diagrams, images, web: true }), base + 1 + second + picture);
+    assert.equal(M.researchCardCalls({ depth, diagrams, images }), base + 1 + picture, 'the look-up is one more call');
+    assert.equal(M.researchCardCalls({ depth, diagrams, images, web: true }), base + 1 + picture);
     return base;
   };
   // Brief: the writing call; no proofread, fix or charts.
@@ -32,8 +31,8 @@ test('researchCardCalls: the table (diagrams on / off, pictures on / off, every 
     for (const images of [true, false]) { assert.equal(calls(depth, true, images), 4, depth); assert.equal(calls(depth, false, images), 3, depth); }
   }
   // Nothing said counts as the worst case.
-  assert.equal(M.researchCardCalls(), 7);
-  assert.equal(M.researchCardCalls({}), 7);
+  assert.equal(M.researchCardCalls(), 6);
+  assert.equal(M.researchCardCalls({}), 6);
   assert.equal(M.researchCardCalls({ depth: 'fast' }), 2);
 });
 
@@ -107,7 +106,7 @@ test('parity: no consumer keeps a number of its own; each reads the shared funct
 });
 
 test('confirmation texts say the most calls: Brief and Standard, pictures on and off (zh-TW, en)', () => {
-  const cases = [['fast', true, 2], ['fast', false, 2], ['normal', true, 7], ['normal', false, 6], ['fast', true, 1, false], ['normal', true, 4, false]];
+  const cases = [['fast', true, 2], ['fast', false, 2], ['normal', true, 6], ['normal', false, 5], ['fast', true, 1, false], ['normal', true, 4, false]];
   for (const [lang, plural] of [
     ['zh-TW', n => `最多 ${n} 次 AI 呼叫（失敗後自動重送、整理很長的參考文件另計）`],
     ['en', n => `At most ${n} AI calls (automatic resends after a failure and condensing very long reference documents are extra)`]
@@ -163,4 +162,11 @@ test('with web research off a chat picture is never searched for, so it is no ca
   assert.equal(M.estimateChatCalls([find, place], { selectedCount: 0 }, { web: true }), 2 + 4);
   assert.equal(M.estimateChatCalls([find, place], { selectedCount: 0 }, { web: false }), 0);
   assert.equal(M.estimateChatCalls([{ ...research(['a']), images: true }], { selectedCount: 0 }, { web: false, depth: 'fast' }), 1, 'nor when this request asks for pictures');
+});
+
+test('a style that leaves the sections to the AI adds one call to a research that opens pages, none to a brief or offline one', () => {
+  const with1 = basis => M.researchCardCalls({ ...basis, sectionDraft: true }) - M.researchCardCalls(basis);
+  assert.equal(with1({ depth: 'normal' }), 1);
+  assert.equal(with1({ depth: 'fast' }), 0);
+  assert.equal(with1({ depth: 'normal', web: false }), 0);
 });

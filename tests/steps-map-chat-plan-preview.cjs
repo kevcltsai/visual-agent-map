@@ -4,75 +4,11 @@
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { load, fixture, DEFAULT_SETTINGS, normalizeReasoningLevel, obsidian, core, plain, withExpansionCoordinator, until } = require('./support.cjs');
+const { load, plain, until } = require('./support.cjs');
 const dom = require('./support-dom.cjs');
+const { chatHarness: harness, MAP } = require('./support-chat-harness.cjs');
 
-const MAP = 'Agent Workspace/Topics/map-a/Map.md';
 const preview = load('experiences/visual-map/chat-plan-preview.ts');
-
-function fakeChat() {
-  const chat = {
-    draft: '', isBusy: false, calls: [], turnsList: [], plans: [], lines: [], transcriptList: [], transcript: () => chat.transcriptList,
-    attachments: () => [], currentNote: () => null, turns: () => [], pendingPlan: () => chat.plans.find(p => p.state === 'pending') ?? null,
-    begin(message, origin) { chat.isBusy = true; const turn = { message, origin }; chat.turnsList.push(turn); chat.transcriptList.push({ role: 'user', text: message, origin }); chat.calls.push(['begin', message]); return turn; },
-    hasTurn: turn => chat.turnsList.includes(turn),
-    retract(turn) { chat.isBusy = false; return chat.turnsList.includes(turn); },
-    setStage() {}, clearSlow() {}, showSlow() {}, refreshSpeaker() {}, addOpening() {}, restartWaiting() {}, streamReply() {},
-    finish(reply, lines) { chat.isBusy = false; chat.lines.push(lines); chat.transcriptList.push({ role: 'assistant', text: reply, lines }); chat.calls.push(['finish', reply]); },
-    fail(text) { chat.isBusy = false; chat.calls.push(['fail', text]); },
-    markStopped() { chat.isBusy = false; },
-    showPlan(card) { chat.plans.push(card); chat.calls.push(['plan']); },
-    settlePlan(card, state, lines) { card.state = state; chat.calls.push(['settle', state]); if (lines) chat.lines.push(lines); },
-    refreshPlan() { chat.calls.push(['refreshPlan']); },
-    markTurn() {}, refreshReplyUndo() {}, setReplyBasis() {}, completedTurns: () => [], conversationId: undefined,
-    takeQueued: () => [], takeSteerTexts: () => [], addSteer: () => ({}), setSteerState() {}, restoreDraft() {},
-    setApplying() {}, focusInput() {}, reset() {},
-    hasQueuedSteers: () => false, setChainWaiting() {}, endChain() {}, settleBookOffer() {}, beginAutoRound(_r, _m, _rem, origin) { return chat.begin('auto', origin); }
-  };
-  return chat;
-}
-
-async function harness() {
-  const { repo, app } = fixture('en');
-  const settings = { ...DEFAULT_SETTINGS, language: 'en', cliModel: 'claude:sonnet' };
-  repo.settings = settings;
-  const doc = { id: 'map-a', title: 'Steak', version: 1, nodes: [], viewport: { x: 0, y: 0, zoom: 1 } };
-  await repo.ensureTopicFolders('Agent Workspace/Topics/map-a');
-  await app.vault.create(MAP, core.serializeMap(doc));
-  const ids = {};
-  const add = async (key, title, parent) => {
-    const n = await repo.createNote(title, 'gpt-6-luna', doc, MAP, parent ? 'inherited' : 'workspace');
-    Object.assign(n, { parentId: parent ? ids[parent] : null, x: parent ? 400 : 80, y: 80 + doc.nodes.length * 200 });
-    doc.nodes.push(n); ids[key] = n.id;
-  };
-  await add('root', 'Beef'); await add('a', 'Ribeye', 'root'); await add('b', 'Filet', 'root');
-  await repo.saveMap(MAP, doc);
-  await repo.rebuildDerivedData();
-  app.workspace = { getLeavesOfType: () => [] };
-  const control = { reply: async () => ({ reply: 'ok', actions: [], rejected: [] }) };
-  const { VisualAgentMapView } = load('main.ts', { obsidian: { ...obsidian, Notice: dom.makeNotice([]) } }, { requestAnimationFrame: run => { run(); return 1; }, cancelAnimationFrame() {} });
-  let queue = Promise.resolve();
-  const plugin = withExpansionCoordinator({
-    repo, settings, running: new Set(), logs: { appendLog() {} }, rebuildDerivedData: () => repo.rebuildDerivedData(), expansionBatches: new Map(), releaseOutline() {}, syncOutline() {}, setOutlineActive() {}, detailsShown: () => false,
-    activeTasks: new Map(), quickExpandPending: new Set(), abortChartJobs() {}, addChartsAfterWrite() {}, views: () => [], modelLabel: id => id,
-    currentModelChoice() { return { model: this.settings.cliModel, reasoning: normalizeReasoningLevel(this.settings.cliReasoning) }; },
-    aiCalls: { capabilitiesFor: () => ({}) },
-    writing: 0,
-    mutate(work) { queue = queue.then(async () => { plugin.writing++; try { await work(); } finally { plugin.writing--; } }); return queue; },
-    confirmAiUsage: async (model, run) => { await run(); return true; },
-    // A reply here is one the user asked for (decision 2026-11-28-vam-v3-3#33); a reply that says otherwise keeps its own flag.
-    mapChat: { chat: async request => ({ changeRequested: true, ...(await control.reply(request)) }) }
-  });
-  const view = new VisualAgentMapView({ app }, plugin);
-  view.mapSync.changed = () => {};
-  view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = dom.element('div'); view.mapCanvas.stageEl = dom.element('div');
-  view.render = () => {}; view.mapCamera.focusNode = () => {}; view.edgeLayer.drawEdges = () => {}; view.historyTravel.updateHistoryButtons = () => {}; view.mapCamera.fit = () => {}; view.chatWindow.relocateMapChat = () => {};
-  const chat = fakeChat();
-  view.chat = chat;
-  await view.mapWrite.hydrate();
-  const send = async text => { chat.draft = text; await view.chatControl.sendMapChat(); };
-  return { repo, app, ids, control, view, chat, send, saved: () => repo.readMap(MAP), file: () => app.vault.read(app.vault.getAbstractFileByPath(MAP)) };
-}
 
 const child = (parentId, title, ref) => ({ kind: 'add_child', parentId, title, ...(ref ? { ref } : {}) });
 const ghostLayer = h => dom.find(h.view.mapCanvas.stageEl, i => i.hasClass('vam-plan-ghosts'));
@@ -146,8 +82,8 @@ test('E3 preview relations (counter-example): planned relations are dashed lines
     actions.push(child('', 'RelNew', 'n1'), child(h.ids.a, 'HiddenA', 'h1'));
     actions.push(rel(h.ids.a, h.ids.b), rel(h.ids.root, 'new:n1'), rel('new:h1', h.ids.b));
     h.control.reply = async () => ({ reply: 'Plan', actions, rejected: [] });
-    h.writes = 0; const real = h.view.chatReplyLoop.applyMapChatActions.bind(h.view.chatReplyLoop);
-    h.view.chatReplyLoop.applyMapChatActions = (...args) => { h.writes++; return real(...args); };
+    h.writes = 0; const real = h.view.chatTurns.replyLoop.applyMapChatActions.bind(h.view.chatTurns.replyLoop);
+    h.view.chatTurns.replyLoop.applyMapChatActions = (...args) => { h.writes++; return real(...args); };
     await h.send('add many');
     assert.equal(h.chat.plans.length, 1, 'the plan waits for Apply');
     return { h, card: h.chat.plans[0] };
@@ -168,7 +104,7 @@ test('E3 preview relations (counter-example): planned relations are dashed lines
   assert.equal(ghostLayer(h), undefined, 'cancel takes the lines too');
   assert.equal(lines().length, 0);
   // A preview of only relations between cards on the canvas still draws them (no planned card needed).
-  h.view.planPreview.current = { token: h.view.mapChatConversation.planToken, anchors: [], relations: [{ fromId: h.ids.a, toId: h.ids.b }] };
+  h.view.planPreview.current = { token: h.view.chatTurns.conversation.planToken, anchors: [], relations: [{ fromId: h.ids.a, toId: h.ids.b }] };
   h.view.planPreview.paintGhosts();
   assert.equal(lines().length, 1, 'a relations-only preview draws its line');
   assert.equal(ghosts(h).length, 0);
@@ -208,8 +144,8 @@ test('E3 leaks (counter-example): while the preview is drawn, map.nodes, the sav
   assert.equal((await h.saved()).nodes.length, 3);
   // History and the reply's undo step.
   assert.equal(h.view.history.undoEntry, undefined, 'history');
-  let replyEntries = 0; const push = h.view.chatUndo.pushChatReplyEntry.bind(h.view.chatUndo);
-  h.view.chatUndo.pushChatReplyEntry = (...args) => { replyEntries++; return push(...args); };
+  let replyEntries = 0; const push = h.view.chatTurns.undo.pushChatReplyEntry.bind(h.view.chatTurns.undo);
+  h.view.chatTurns.undo.pushChatReplyEntry = (...args) => { replyEntries++; return push(...args); };
   h.view.planPreview.paintGhosts();
   assert.equal(replyEntries, 0, 'pushChatReplyEntry');
   // Search matches only map cards.
@@ -224,7 +160,7 @@ test('E3 leaks (counter-example): while the preview is drawn, map.nodes, the sav
   const snapshot = h.view.mapExport.shareSnapshot();
   assert.equal(has(typeof snapshot === 'object' ? { map: snapshot.map, notes: [...snapshot.notes.values()].map(n => n.title) } : snapshot), false, 'share-exporter');
   // The plan record gets the state and the result lines only.
-  const calls = []; h.view.chatLog.session.plans.set(card, { plan: (...args) => calls.push(args) });
+  const calls = []; h.view.chatTurns.records.session.plans.set(card, { plan: (...args) => calls.push(args) });
   card.cancel();
   assert.deepEqual(plain(calls), [['cancelled']], 'map-chat-records');
 });
@@ -241,7 +177,7 @@ test('E3 cleanup (counter-example): Cancel, Apply, the next message, a map switc
   o.h.view.map = { ...o.h.view.map, id: 'map-b' }; o.h.view.chatWindow.placeChatPanel = () => {}; o.h.view.chatWindow.syncChatNarrow = () => {};
   o.h.view.mountMapChat(dom.element('div'), dom.element('div'));
   assert.equal(ghostLayer(o.h), undefined, 'map switched'); assert.equal(o.h.view.planPreview.current, null);
-  o = await planned(); o.h.view.chatControl.abortMapChat();
+  o = await planned(); o.h.view.chatTurns.control.abortMapChat();
   assert.equal(ghostLayer(o.h), undefined, 'view closing (onClose aborts the chat)');
   // A full repaint after the plan is gone draws nothing again.
   o.h.view.planPreview.paintGhosts(); assert.equal(ghostLayer(o.h), undefined);
@@ -251,7 +187,7 @@ test('E3 #14 (counter-example): a plan with cards but no anchors keeps the ancho
   const { h, card } = await planned();
   assert.deepEqual(plain(h.view.planPreview.current.anchors), []); assert.equal(h.view.planPreview.current.cards.length, 18);
   assert.equal(dom.findAll(h.view.mapCanvas.stageEl, i => i.hasClass('is-preview')).length, 0, 'no dashed dots');
-  h.view.planPreview.current = { token: h.view.mapChatConversation.planToken, anchors: [] };
+  h.view.planPreview.current = { token: h.view.chatTurns.conversation.planToken, anchors: [] };
   h.view.planPreview.paintGhosts();
   assert.equal(ghostLayer(h), undefined, 'an anchors-only preview draws no cards');
   void card;
@@ -274,8 +210,8 @@ test('E3 gate: presented or notes still loading greys Apply with a reason, Apply
   h.view.path = path;
   assert.equal(card.blocked(), null);
   // Applied once: a second press with the same card does not write again.
-  let applied = 0; const real = h.view.chatReplyLoop.applyMapChatActions.bind(h.view.chatReplyLoop);
-  h.view.chatReplyLoop.applyMapChatActions = (...args) => { applied++; return real(...args); };
+  let applied = 0; const real = h.view.chatTurns.replyLoop.applyMapChatActions.bind(h.view.chatTurns.replyLoop);
+  h.view.chatTurns.replyLoop.applyMapChatActions = (...args) => { applied++; return real(...args); };
   card.apply(); card.apply();
   await until(() => h.chat.calls.filter(c => c[0] === 'settle').length >= 2);
   assert.equal(applied, 1);
@@ -336,8 +272,8 @@ test('E3-x layout (counter-example): two parents previewed at once at 25% zoom: 
   const sized = (w, ht) => Object.assign(dom.element('div'), { offsetWidth: w, offsetHeight: ht });
   h.view.mapCanvas.cardEls = new Map(map.nodes.map(n => [n.id, sized(280, 120)]));
   let writes = 0;
-  const realApply = h.view.chatReplyLoop.applyMapChatActions.bind(h.view.chatReplyLoop);
-  h.view.chatReplyLoop.applyMapChatActions = (...args) => { writes++; return realApply(...args); };
+  const realApply = h.view.chatTurns.replyLoop.applyMapChatActions.bind(h.view.chatTurns.replyLoop);
+  h.view.chatTurns.replyLoop.applyMapChatActions = (...args) => { writes++; return realApply(...args); };
   const realSave = h.repo.saveMap.bind(h.repo);
   h.repo.saveMap = (...args) => { writes++; return realSave(...args); };
   const file = await h.file();
@@ -386,8 +322,8 @@ test('E3-x layout: with a card in the way the dashed cards step past it in any a
 
 test('E3-y stale (counter-example): a target card\'s note changed after the proposal: Apply is refused, greyed with the reason, 0 writes', async () => {
   const { h, card } = await planned();
-  let writes = 0; const real = h.view.chatReplyLoop.applyMapChatActions.bind(h.view.chatReplyLoop);
-  h.view.chatReplyLoop.applyMapChatActions = (...args) => { writes++; return real(...args); };
+  let writes = 0; const real = h.view.chatTurns.replyLoop.applyMapChatActions.bind(h.view.chatTurns.replyLoop);
+  h.view.chatTurns.replyLoop.applyMapChatActions = (...args) => { writes++; return real(...args); };
   const file = await h.file();
   const target = h.app.vault.getAbstractFileByPath(h.view.map.nodes.find(n => n.id === h.ids.a).path);
   await h.app.vault.process(target, text => text + '\nuser edit after the proposal\n');
@@ -417,8 +353,8 @@ test('E3-y stale: with the targets unchanged (and a card the plan does not name 
 
 test('E3-y merge: a card of the plan is merging: Apply is greyed with the reason and writes nothing; when the merge ends it can be pressed', async () => {
   const { h, card } = await planned();
-  let writes = 0; const real = h.view.chatReplyLoop.applyMapChatActions.bind(h.view.chatReplyLoop);
-  h.view.chatReplyLoop.applyMapChatActions = (...args) => { writes++; return real(...args); };
+  let writes = 0; const real = h.view.chatTurns.replyLoop.applyMapChatActions.bind(h.view.chatTurns.replyLoop);
+  h.view.chatTurns.replyLoop.applyMapChatActions = (...args) => { writes++; return real(...args); };
   h.view.mergeFlow.mergeDrafts.tasks.set(h.view.path, { mapPath: h.view.path, sources: [{ id: h.ids.a }, { id: h.ids.b }] });
   assert.equal(card.blocked(), 'Merging; try again when it finishes');
   card.apply(); await new Promise(r => setTimeout(r, 30));
@@ -489,8 +425,8 @@ test('E3-z stale early (counter-example): a note the plan does not name, or no p
   const { h, card } = await planned([]);
   await new Promise(r => setTimeout(r, 20));
   const vault = listenToVault(h);
-  let reads = 0; const real = h.view.chatUndo.chatFileText.bind(h.view.chatUndo);
-  h.view.chatUndo.chatFileText = path => { reads++; return real(path); };
+  let reads = 0; const real = h.view.chatTurns.undo.chatFileText.bind(h.view.chatTurns.undo);
+  h.view.chatTurns.undo.chatFileText = path => { reads++; return real(path); };
   const draws = h.chat.calls.filter(c => c[0] === 'refreshPlan').length;
   const other = await h.repo.createNote('Elsewhere', 'gpt-6-luna', h.view.map, MAP, 'inherited');
   h.view.map.nodes.push(other);

@@ -14,7 +14,13 @@ export interface ResearchCallBasis {
   diagrams?: boolean;
   /** A note style in use has section counts, so a writing call may be followed by one repair call (see `styleMayRepairCounts`). Absent counts as off. */
   countRepair?: boolean;
+  /** A note style in use leaves the sections to the AI: a depth that opens pages settles them in one call before the look-up. Absent counts as off. */
+  sectionDraft?: boolean;
 }
+
+/** Whether a first research on this style lets the AI decide the sections. */
+export const styleDraftsSections = (style: { contextFields: { aiSections?: string } }): boolean =>
+  style.contextFields.aiSections === "decide";
 
 /** Whether a run on this style can make the count repair call: counted sections, sections not left to the AI, no "top" write-back. */
 export function styleMayRepairCounts(style: {
@@ -33,7 +39,7 @@ export function styleMayRepairCounts(style: {
  * The most AI calls one researched card makes, and the one place that says so (estimates, call caps and confirmation texts all
  * read it). Brief (`fast`): the writing call; no proofread, fix or charts. Standard and In-depth: writing, proofread and fix,
  * plus one chart call when diagrams are on, plus one picture search when `images` is on and the web is. Either depth: with web
- * research on, plus the look-up, and unless brief one second look at another source for what no page backs; plus one count repair when `countRepair` is on.
+ * research on, plus the look-up, and Standard and In-depth plus the call that settles the sections when `sectionDraft` is on; plus one count repair when `countRepair` is on.
  * Book, integration, argument evidence and living cards are not researched cards and do not use it.
  */
 export function researchCardCalls(basis: ResearchCallBasis = {}): number {
@@ -43,7 +49,8 @@ export function researchCardCalls(basis: ResearchCallBasis = {}): number {
     1 +
     (web ? 1 : 0) +
     (brief ? 0 : 2 + (basis.diagrams === false ? 0 : 1)) +
-    (web && !brief ? 1 + (basis.images !== false ? 1 : 0) : 0) +
+    (web && !brief && basis.images !== false ? 1 : 0) +
+    (web && !brief && basis.sectionDraft ? 1 : 0) +
     (basis.countRepair ? 1 : 0)
   );
 }

@@ -53,6 +53,8 @@ export class CardTextEdit {
     created: boolean;
     /** For a new topic: the history step that made it. Esc in its name field takes exactly this step back. */
     createdStep?: TransactionEntry;
+    /** For a new topic: the user went to another card before this one was written, and is not taken away from there. */
+    left?: () => boolean;
     /** Where the caret goes on the next focus (a click in the text puts it there); cleared by typing. */
     caret?: number | null;
   } | null = null;
@@ -288,13 +290,14 @@ export class CardTextEdit {
       this.mapCanvas.focusNodeId = parentId;
       this.canvasHold.keepCanvasOnFieldRestore = true; // the repaint that hands focus back must not pan (consumed by render)
     };
-    if (this.history.undoEntry !== step) {
-      // Something else was recorded since the topic was made: it stays (no silent undo of another change).
-      handBackFocus();
-      this.host.render();
-      return;
-    }
     this.mapQueue.enqueue(async () => {
+      // Asked when its turn comes: during a research run many writes wait in the queue, and one of them may be the newest step by now.
+      if (this.history.undoEntry !== step) {
+        // Something else was recorded since the topic was made: it stays (no silent undo of another change).
+        handBackFocus();
+        this.host.render();
+        return;
+      }
       await this.host.travel(false);
       // A conflict window may have come up instead of the undo: then the topic stays as it was.
       if (this.history.redoEntry !== step) return;
@@ -342,6 +345,10 @@ export class CardTextEdit {
         throw error;
       }
     });
+  }
+  /** The card whose name is being typed, or null. */
+  get namingCard(): string | null {
+    return this.inlineName?.target === "card" ? this.inlineName.id : null;
   }
   /** Draws the card title's field in place of the title text. */
   paintCardNameEdit(card: HTMLElement, node: MapNode, note: Note): HTMLInputElement {

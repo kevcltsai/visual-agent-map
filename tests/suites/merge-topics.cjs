@@ -208,77 +208,6 @@ test('mergeTitleFromResult: the first suggestion title, tidied; missing, blank o
   assert.equal(name([{ title: 'x'.repeat(phase2.MERGE_TITLE_MAX + 1) }]), 'First');
 });
 
-const mergeModal = (ai, over = {}) => {
-  const log = { submitted: [], cancelled: 0 };
-  const modal = new phase2.MergeTopicsModal({}, 3, 'First', title => log.submitted.push(title), () => { log.cancelled++; }, ai);
-  modal.open();
-  const input = dom.find(modal.contentEl, i => i.tag === 'input' && i.type === 'text');
-  const box = dom.find(modal.contentEl, i => i.type === 'checkbox');
-  const main = dom.find(modal.modalEl, i => i.tag === 'button' && /Merge/.test(i.text));
-  return { modal, log, input, box, main };
-};
-
-test('merge dialog without AI (all sources empty) is the plain structure merge: no AI text, no checkbox', () => {
-  const { modal, log, box, main, input } = mergeModal(undefined);
-  assert.equal(box, undefined); assert.equal(main.text, label('ui.merge_confirm'));
-  assert.equal(dom.texts(modal.contentEl).some(text => text === label('ui.merge_ai_desc').replace('{0}', '3')), false);
-  main.click();
-  assert.deepEqual(log.submitted, ['First']); assert.equal(log.cancelled, 0); assert.equal(input.value, 'First');
-});
-
-test('merge dialog with content: AI is the default, the checkbox switches to the plain merge', () => {
-  let started = 0;
-  const { modal, log, box, main } = mergeModal({ start: async () => { started++; return false; } });
-  assert.ok(box, 'checkbox shown'); assert.equal(box.checked, false);
-  assert.ok(dom.texts(modal.contentEl).includes(label('ui.merge_no_ai')));
-  assert.ok(dom.texts(modal.contentEl).includes(label('ui.merge_ai_desc').replace('{0}', '3')));
-  assert.equal(main.text, label('ui.merge_with_ai'));
-  const desc = text => dom.find(modal.contentEl, i => i.text === text);
-  const aiDesc = label('ui.merge_ai_desc').replace('{0}', '3'), plainDesc = label('ui.merge_confirm_desc').replace('{0}', '3');
-  assert.equal(desc(aiDesc).hidden, false, 'AI on: the AI description shows'); assert.equal(desc(plainDesc).hidden, true);
-  box.checked = true; box.change();
-  assert.equal(desc(aiDesc).hidden, true, 'ticked: the AI description is hidden'); assert.equal(desc(plainDesc).hidden, false, 'and the plain-merge one shows');
-  assert.equal(main.text, label('ui.merge_confirm'));
-  box.checked = false; box.change();
-  assert.equal(desc(aiDesc).hidden, false, 'unticked: back to the AI description'); assert.equal(desc(plainDesc).hidden, true);
-  box.checked = true; box.change();
-  main.click();
-  assert.deepEqual(log.submitted, ['First']); assert.equal(started, 0, 'the skip option never calls AI');
-});
-
-test('merge dialog AI path: a declined usage notice leaves the dialog open and starts nothing; accepting detaches without cancelling', async () => {
-  const calls = [];
-  let answer = false;
-  const { modal, log, main } = mergeModal({ start: async (title, started, signal) => { calls.push([title, signal.aborted]); if (answer) started(); return answer; } });
-  main.click(); await dom.tick();
-  assert.deepEqual(calls, [['First', false]]); assert.equal(modal.closeCount, 0, 'declined: still open'); assert.equal(log.cancelled, 0); assert.equal(main.disabled, false, 'can press again');
-  answer = true;
-  main.click(); await dom.tick();
-  assert.equal(modal.closeCount, 1, 'accepted: hidden'); assert.equal(log.cancelled, 0, 'detached: closing is not a cancel'); assert.deepEqual(log.submitted, []);
-  assert.equal(calls[1][1], false, 'the signal was not aborted by the detach close');
-});
-
-test('merge dialog AI path: closing before AI starts aborts the pending start and cancels', async () => {
-  let signal; let release;
-  const { modal, log, main } = mergeModal({ start: (_title, _started, s) => { signal = s; return new Promise(resolve => { release = resolve; }); } });
-  main.click(); await dom.tick();
-  assert.equal(main.disabled, true, 'a second press while waiting is ignored');
-  modal.close();
-  assert.equal(signal.aborted, true); assert.equal(log.cancelled, 1);
-  release(false); await dom.tick();
-});
-
-test('merge dialog: the AI path hides the name field (the AI names the topic); skipping AI shows it again and still needs a name', async () => {
-  const calls = [];
-  const { modal, input, box, main } = mergeModal({ start: async title => { calls.push(title); return false; } });
-  assert.equal(input.hidden, true); assert.equal(main.disabled, false);
-  input.value = ''; input.input(); assert.equal(main.disabled, false, 'no typed name is needed with AI');
-  main.click(); await dom.tick(); assert.deepEqual(calls, ['First'], 'the first source title is only the fallback name');
-  box.checked = true; box.change();
-  assert.equal(input.hidden, false); assert.equal(main.disabled, true, 'the plain merge needs a name');
-  box.checked = false; box.change(); assert.equal(input.hidden, true); assert.equal(main.disabled, false);
-});
-
 // ---- hypothesis-evidence (P3): merge and removal keep evidence and prerequisite links consistent ----
 const heObsidian = require('../support.cjs').obsidian;
 const heDom = require('../support-dom.cjs');
@@ -402,14 +331,14 @@ integrationTest('hypothesis-evidence: a merge that drops a cycle-closing prerequ
   await h.relate([heRel('prerequisite', h.ids.f1, h.ids.x), heRel('prerequisite', h.ids.x, h.ids.hyp), heRel('prerequisite', h.ids.hyp, h.ids.f2)]);
   const original = await h.relations();
   await h.mergeKeys(['f1', 'f2']);
-  assert.deepEqual(h.notices.filter(text => text.startsWith('Removed')), ['Removed 1 derives-from or prerequisite relation(s) that would run in a circle after this change. To get them back, undo the whole change.']);
+  assert.deepEqual(h.notices.filter(text => text.startsWith('Removed')), ['Removed 1 “Leads to” or prerequisite relation(s) that would run in a circle after this change. To get them back, undo the whole change.']);
   await h.view.historyTravel.travel(false);
   assert.deepEqual(await h.relations(), original, 'undo restores the dropped link too');
   const quiet = await heHarness();
   await quiet.relate([heRel('prerequisite', quiet.ids.f1, quiet.ids.x)]);
   await quiet.mergeKeys(['f1', 'f2']);
   assert.deepEqual(quiet.notices.filter(text => text.startsWith('Removed')), [], 'nothing dropped: no removal Notice');
-  assert.equal(quiet.notices.length, 1, 'only the done notice of the merge by hand');
+  assert.deepEqual(quiet.notices, [], 'a merge says nothing when it is done: its card is marked');
 });
 integrationTest('hypothesis-evidence: merging subtopics into a parent re-points their links to the parent and dedupes', async () => {
   const h = await heHarness();
@@ -432,7 +361,7 @@ integrationTest('hypothesis-evidence: mergeSelected with two hypotheses merges t
   assert.equal(h.view.mergeFlow.mergeCheck([h.ids.hyp, h.ids.hyp2]).ok, true);
   await h.mergeKeys(['hyp', 'hyp2']);
   const merged = await h.mergedId(), note = await h.repo.readNote((await h.saved()).nodes.find(n => n.id === merged).path, await h.saved());
-  assert.equal(h.notices.length, 1, 'only the done notice of the merge by hand');
+  assert.deepEqual(h.notices, [], 'a merge says nothing when it is done: its card is marked');
   assert.equal(note.topicKind, 'hypothesis'); assert.equal(note.hypothesisStrength, 'strong');
   assert.deepEqual(await h.relations(), [heRel('supports', h.ids.f1, merged), heRel('verifies', h.ids.f2, merged)]);
   await h.view.historyTravel.travel(false);
@@ -529,7 +458,7 @@ integrationTest('hypothesis-evidence: parent mode keeps the target\'s own type a
   const note = await h.repo.readNote(h.notes.x.path, await h.saved());
   assert.equal(note.topicKind, 'conclusion'); assert.equal(note.hypothesisStrength, undefined);
 });
-integrationTest('hypothesis-evidence: a derives-from merge that closes a cycle drops the link, the Notice names derives-from or prerequisite, and undo restores everything including the type', async () => {
+integrationTest('hypothesis-evidence: a derives-from merge that closes a cycle drops the link, the Notice names “Leads to” or prerequisite, and undo restores everything including the type', async () => {
   const h = await heHarness();
   await h.repo.writeTopicKind(h.notes.f1.path, 'atomic'); await h.view.mapWrite.hydrate();
   h.notes.f1.y = 1;
@@ -539,7 +468,7 @@ integrationTest('hypothesis-evidence: a derives-from merge that closes a cycle d
   const merged = await h.mergedId();
   assert.deepEqual(await h.relations(), [heRel('derives_from', merged, h.ids.x), heRel('derives_from', h.ids.x, h.ids.hyp), heRel('prerequisite', merged, h.ids.hyp2), heRel('prerequisite', h.ids.hyp2, h.ids.root)]);
   assert.equal(h.view.mergeFlow.droppedCyclesOfLastMerge(), 2);
-  assert.deepEqual(h.notices.filter(text => text.startsWith('Removed')), ['Removed 2 derives-from or prerequisite relation(s) that would run in a circle after this change. To get them back, undo the whole change.']);
+  assert.deepEqual(h.notices.filter(text => text.startsWith('Removed')), ['Removed 2 “Leads to” or prerequisite relation(s) that would run in a circle after this change. To get them back, undo the whole change.']);
   await h.view.historyTravel.travel(false);
   assert.deepEqual(await h.relations(), original);
   const map = await h.saved();

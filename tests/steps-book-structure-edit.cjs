@@ -182,16 +182,15 @@ test('edit: ops leaning on a rejected add or on a card a rejected op named are d
   assert.equal(r.applied.length, 0);
 });
 
-test('edit: more than 6 ops or more than 3 adds applies nothing, truncates nothing', () => {
+test('edit: more than 6 moves and renames apply nothing, truncate nothing; added chapters are not held to a few (owner 2026-12-23)', () => {
   const seven = Array.from({ length: 7 }, () => op({ kind: 'rename', card: 'c3', title: 'X' }));
   const r7 = run(seven);
   assert.equal(r7.overCap, true);
   assert.deepEqual(plain(r7.applied), []);
   assert.deepEqual(plain(r7.result), plain(INPUT.nodes));
-  const four = Array.from({ length: 4 }, (_, i) => op({ kind: 'add', title: `T${i}`, summary: '', parent: 'r', ref: `n${i}` }));
-  const r4 = run(four);
-  assert.equal(r4.overCap, true);
-  assert.deepEqual(plain(r4.applied), []);
+  const adds = count => Array.from({ length: count }, (_, i) => op({ kind: 'add', title: `T${i}`, summary: '', parent: 'r', ref: `n${i}` }));
+  assert.equal(run([...adds(12), ...seven.slice(0, 6)]).applied.length, 18);
+  assert.equal(run(adds(41)).overCap, true, 'a runaway reply is still refused');
   assert.equal(run(seven.slice(0, 6)).overCap, undefined, 'exactly 6 is within the cap');
 });
 
@@ -323,6 +322,34 @@ test('undo closure: a chapter that sat under the root does not pull in later roo
   assert.deepEqual([...E.undoClosure(r.applied, [ops[0].id])], [ops[0].id], 'sharing a parent ties nothing, with or without the root id');
 });
 
+test('undo closure: two at once take what each takes alone, and a rename between them that leans on neither stays', () => {
+  const ops = [
+    op({ kind: 'add', title: 'New', summary: '', parent: 'r', after: 'c1', ref: 'n1' }),
+    op({ kind: 'rename', card: 'c2', title: 'Better' }),
+    op({ kind: 'rename', card: 'n1', title: 'Newer' }),
+    op({ kind: 'move', card: 'c2', parent: 'r', after: 'c3' }),
+    op({ kind: 'rename', card: 'c2', title: 'Best' }),
+  ];
+  const r = run(ops), [add, between, ofNew, move, later] = r.applied.map(a => a.id);
+  assert.equal(r.applied.length, 5);
+  assert.deepEqual([...E.undoClosure(r.applied, [add, move], 'r')], [add, ofNew, move, later]);
+  assert.ok(!E.undoClosure(r.applied, [add, move], 'r').has(between));
+});
+
+test('undo: a chapter moved behind an added one keeps its move when the added one goes', () => {
+  const r = run([
+    op({ kind: 'add', title: 'New', summary: '', parent: 'r', after: 'c3', ref: 'n1' }),
+    op({ kind: 'add', title: 'New2', summary: '', parent: 'r', after: 'n1', ref: 'n2' }),
+    op({ kind: 'move', card: 'c1', parent: 'r', after: 'n2' }),
+  ]);
+  const [a, b, m] = r.applied.map(x => x.id);
+  const chapters = nodes => nodes.filter(n => n.parentId === 'r').map(n => n.id).join(' ');
+  const after = (picked, undone = []) => E.structureAfterUndo({ rootId: 'r', nodes: r.result }, INPUT, r.applied, new Set(picked), new Set(undone));
+  assert.equal(chapters(after([b])), 'c2 c3 n1 c1');
+  assert.equal(chapters(after([a, b])), 'c2 c3 c1');
+  assert.equal(chapters(after([a, b, m])), 'c1 c2 c3');
+});
+
 test('undo closure: random edits, undoing any one op through its closure never loses a card that existed before', () => {
   let seed = 7;
   const rnd = k => ((seed = (seed * 1103515245 + 12345) % 2147483648), seed % k);
@@ -347,6 +374,8 @@ test('undo closure: random edits, undoing any one op through its closure never l
     const after = { rootId: 'r', nodes: r.result };
     for (const a of r.applied) {
       const picked = E.undoClosure(r.applied, [a.id], 'r');
+      const other = r.applied[(r.applied.indexOf(a) + 1) % r.applied.length].id;
+      assert.deepEqual([...E.undoClosure(r.applied, [a.id, other], 'r')].sort(), [...new Set([...picked, ...E.undoClosure(r.applied, [other], 'r')])].sort(), `round ${round}: two at once`);
       const back = E.applyInverseOps(after, E.inverseOps(r.applied, picked));
       const present = new Set(back.map(x => x.id));
       for (const x of r.result) {

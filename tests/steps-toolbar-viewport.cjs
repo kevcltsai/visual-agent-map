@@ -599,8 +599,8 @@ test('the topic tree rows get dir="auto" when built', () => {
 
 test('render prunes multiSelected to existing nodes and leaves selecting mode on an empty map before the toolbar is built', () => {
   const view = read('experiences/visual-map/view.ts');
-  assert.match(view, /this\.selection\.prune\(new Set\(shown\.map\(node => node\.id\)\)\)/);
-  const reset = view.indexOf('if (!this.map.nodes.length) {\n      this.selection.exitMultiSelect("emptyMap");');
+  assert.match(view, /this\.selection\.prune\(new Set\(\[\.\.\.shown\.map\(node => node\.id\), \.\.\.this\.levels\.ids\(\)\]\)\)/);
+  const reset = view.indexOf('if (!this.map.nodes.length) this.selection.exitMultiSelect("emptyMap");');
   const toolbar = view.indexOf('const tools = createDiv("vam-map-tools");');
   assert.ok(reset > 0 && reset < toolbar, 'reset must precede the toolbar that reads the selection mode');
   assert.match(view.slice(reset, toolbar), /this\.selection\.exitMultiSelect\("emptyMap"\)/);
@@ -725,7 +725,7 @@ test('applyInitialViewport lifts a saved viewport only on the first paint of a m
 
 test('render order: toolbar overlay before the viewport, zoom controls in a second overlay after it', () => {
   const source = read('experiences/visual-map/view.ts');
-  const render = source.slice(source.indexOf('  private render(): void {'));
+  const render = source.slice(source.indexOf('  render(step = false): void {'));
   const at = text => render.indexOf(text);
   assert.ok(at('const overlay = canvas.createDiv("vam-canvas-overlay");') > at('this.mapCanvas.viewportEl = canvas.createDiv("vam-viewport");'));
   assert.ok(at('canvas.insertBefore(overlay, this.mapCanvas.viewportEl);') > at('const overlay = canvas.createDiv("vam-canvas-overlay");'));
@@ -993,7 +993,7 @@ test('a repaint gives the new stage its viewport before any card is drawn or foc
 test('card tools: labelled buttons from the card action list (Style, Note, More) in the selected card toolbar; no Add, no icon-only hover tools, no + circle', () => {
   const view = ['view.ts', 'card-toolbar.ts'].map(name => read(`experiences/visual-map/${name}`)).join('\n');
   // B08: the toolbar is drawn from the action list (CARD_TOOLBAR), each button's class from CARD_TOOL_CLASSES.
-  assert.match(view, /paintCardToolbar\(tools: HTMLElement, node: MapNode\): void \{[\s\S]*?actionsFor\("toolbar", ctx\)/);
+  assert.match(view, /paintCardToolbar\(tools: HTMLElement, node: MapNode, firstText = false\): void \{[\s\S]*?actionsFor\("toolbar", ctx\)/);
   assert.match(read('experiences/visual-map/card-menu.ts'), /openCardMoreMenu\(button: HTMLElement, node: MapNode\)/, 'the toolbar More menu');
   const classes = view.slice(view.indexOf('const CARD_TOOL_CLASSES'), view.indexOf('};', view.indexOf('const CARD_TOOL_CLASSES')));
   assert.doesNotMatch(classes, /vam-ai-explore/, 'no AI explore button: the chat window is the one way into AI');
@@ -1115,6 +1115,24 @@ test('F13b: a user selection (not a framing action) still pans a card clear of t
   assert.notEqual(view.map.viewport.x, before, 'the canvas still pans outside a framing action');
 });
 
+test('A card that 逐層看 draws in place of the map moves no camera, also while a repaint has not hidden the map card yet', () => {
+  const { view } = fitWithToolsFixture();
+  view.map.viewport = { ...inset.fitViewport({ minX: -360, minY: 0, maxX: 280, maxY: 540 }, { width: 640, height: 674 }, { top: 0, right: 0, bottom: 0, left: 0 }) };
+  const before = { ...view.map.viewport };
+  const card = view.mapCanvas.cardEls.get('c2');
+  card.dataset = { nodeId: 'c2' };
+  card.hasClass = () => false;
+  view.mapCamera.inLevels = id => id === 'c2';
+  view.cardToolbar.alignCardTools(card);
+  assert.deepEqual({ ...view.map.viewport }, before);
+});
+test('The pinned 逐層看／摘要全開 switch leaves the corner to 完成選取 while cards are picked', () => {
+  const css = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'styles.css'), 'utf8');
+  const left = rule => Number(css.match(new RegExp(rule + ' \\{[^}]*left: (\\d+)px'))[1]);
+  // The icon: 30px wide, 2px padding and 1px border on both sides.
+  assert.ok(left('\\.is-selecting > \\.vam-level-switch\\.is-fixed') >= left('\\.vam-map-tools') + 36);
+});
+
 // Review round 1, M3: framing a reply's ring with one to three cards must show the picture they circle too.
 test('M3: fitCards on ring cards frames the picture as well, not only the cards (and plain fit-only frames are unchanged)', () => {
   const { view, nodes } = makeView();
@@ -1163,7 +1181,7 @@ test('card tool rows: stay clickable below 60% zoom, and with several cards sele
 
 test('card tool rows: a full repaint keeps the several-selected class on the new viewport', () => {
   const src = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
-  const made = src.indexOf('this.mapCanvas.viewportEl = canvas.createDiv("vam-viewport");');
+  const made = src.indexOf('this.mapCanvas.viewportEl = this.levels.mark(canvas.createDiv("vam-viewport"));');
   assert.ok(made > 0, 'render makes the viewport');
   const next = src.slice(made, src.indexOf('const overlay = canvas.createDiv', made));
   assert.match(next, /this\.cardToolbar\.syncToolsVisibility\(\);/, 'the new viewport gets is-multi-selected before cards show');
@@ -1325,4 +1343,26 @@ test('opening a branch pans just enough to show its cards, at the same zoom, and
   assert.equal(y, 16 - 240, 'more cards than fit: as far as the opened card allows');
   const [, up] = pan([box(700, -2000), box(700, 100)]);
   assert.equal(up, 774 - 80 - 16 - 320, 'and the same the other way');
+});
+test('the tools of a selected card keep off 「逐層看／摘要全開」 beside the name of its tree', () => {
+  const { view } = makeView();
+  const canvas = { left: 0, top: 0, right: 1000, bottom: 800 };
+  const cardRect = { left: 330, top: 186, right: 502, bottom: 246, width: 172, height: 60 };
+  const tight = { left: 176, top: 152, right: 301, bottom: 177 };
+  const placed = bars => {
+    view.map = { nodes: [{ id: 'c1', x: 0, y: 0, path: 'c1.md', parentId: null }], viewport: { x: 0, y: 0, zoom: 0.6 } };
+    view.mapCanvas.viewportEl = { toggleClass() {}, clientWidth: 1000, clientHeight: 800, getBoundingClientRect: () => canvas, querySelectorAll: () => bars };
+    view.contentEl = { querySelector: () => null };
+    const classes = new Set(), style = { removeProperty: name => delete style[name], setProperty: (name, value) => (style[name] = value) };
+    const tools = { style, toggleClass: (name, on) => (on ? classes.add(name) : classes.delete(name)), getBoundingClientRect: () => ({ width: 226, height: 36 }) };
+    const card = { isConnected: true, getBoundingClientRect: () => cardRect, querySelector: selector => (selector === ':scope > .vam-node-tools' ? tools : null) };
+    view.mapCanvas.cardEls.clear();
+    view.mapCanvas.cardEls.set('c1', card);
+    view.cardToolbar.alignCardTools(card);
+    return JSON.stringify([[...classes].sort(), style]);
+  };
+  const free = placed([]);
+  assert.notEqual(placed([{ getBoundingClientRect: () => tight }]), free);
+  // One that is away has no size and changes nothing.
+  assert.equal(placed([{ getBoundingClientRect: () => ({ left: 0, top: 0, right: 0, bottom: 0 }) }]), free);
 });

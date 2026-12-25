@@ -19,6 +19,7 @@ import { planFailMessage, runPlanStep } from "./run";
 import template from "./ai-proof.md";
 import sourceRuleTemplate from "./ai-proof-sources.md";
 import noSourceRuleTemplate from "./ai-proof-no-sources.md";
+import cardsTemplate from "./ai-proof-cards.md";
 import bookTemplate from "./ai-proof-book.md";
 
 export const AI_PROOF_SEARCH_BUDGET = 4;
@@ -34,6 +35,8 @@ export interface AiProofRequest extends BookStepBase {
   title: string;
   body: string;
   sources: readonly AiProofSource[];
+  /** The texts of the cards the chapter was written from that were already compared with their web pages. */
+  cards?: readonly string[];
   prior?: readonly AiPriorIssue[];
   maxItems?: number;
 }
@@ -129,12 +132,13 @@ const NO_SOURCE_RULE = noSourceRuleTemplate.trim();
 /** The independent proofread of one chapter. */
 export const aiProofStep: StepDefinition<AiProofRequest, RawAiProof> = {
   id: "book-pipeline.ai-proof",
-  version: 1,
+  version: 2,
   render: request =>
     renderTemplate(template, {
       languageInstruction: languageInstruction(request.language, request.body),
       maxItems: String(request.maxItems ?? AI_PROOF_MAX_ITEMS),
       sourceRule: listedSources(request.sources).length ? SOURCE_RULE : NO_SOURCE_RULE,
+      cards: request.cards?.length ? `${cardsTemplate.trim()}\n${JSON.stringify(request.cards)}\n\n` : "",
       prior: JSON.stringify(
         (request.prior ?? []).map(item => ({ id: item.id, quote: item.quote, problem: item.problem }))
       ),
@@ -192,8 +196,10 @@ export async function runAiProof(aiCalls: AiCalls, request: AiProofRequest, run:
     raw =>
       reviewAiProof(prepared.parse(raw), {
         body: request.body,
+        bothVersions: true,
         allowedSources: request.sources.map(source => source.url),
         openedUrls: openedUrlsFromEvents(events),
+        ...(request.cards?.length ? { cards: request.cards } : {}),
         ...(request.maxItems ? { maxItems: request.maxItems } : {})
       })
   );
@@ -287,6 +293,7 @@ export async function runAiBookProof(
   });
   return reviewAiProof(raw, {
     body: request.chapters.map(chapter => chapter.text),
+    bothVersions: true,
     ...(request.maxItems ? { maxItems: request.maxItems } : {})
   });
 }

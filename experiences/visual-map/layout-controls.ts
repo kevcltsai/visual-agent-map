@@ -16,7 +16,7 @@ import { Notice, type Menu } from "obsidian";
 import { t } from "../../i18n";
 import { layoutOf, type LayoutKind, type LayoutSpacing, cardsOverlapAny } from "../../map-layout";
 import { actionNotice } from "./note-style-picker";
-import { mountTrustLegend } from "./card-trust";
+import { MapLegend } from "./map-legend";
 import type VisualAgentMapPlugin from "../../main";
 
 const BRANCH_DIRECTIONS: BranchDirection[] = ["right", "left", "down", "up"];
@@ -41,13 +41,16 @@ export interface LayoutControlsHost {
   travel(redo: boolean): Promise<void>;
   updateHistoryButtons(): void;
   flushChatRender(): void;
-  camera(): Pick<MapCamera, "focusNode" | "fit" | "showBeside">;
+  camera(): Pick<MapCamera, "focusNode" | "fitArranged" | "showBeside" | "inLevels">;
   /** The tabs: a fold or a tidy while one shows changes only the picture. */
   plain(): PlainView;
+  /** 「閱讀」 folds the third level or shows it; null: it is not on the screen, or the map has none. */
+  thirdLevel(): { shown: boolean; waits: boolean; toggle(): void } | null;
 }
 
 /** How the map is arranged: tidy, direction and spacing, folding branches, a branch's own direction, and the menu over them. */
 export class LayoutControls {
+  readonly legend = new MapLegend(() => this.host.plugin());
   constructor(private readonly host: LayoutControlsHost) {}
   private get map(): MapDocument | null {
     return this.host.session().map;
@@ -89,14 +92,14 @@ export class LayoutControls {
     this.host.camera().focusNode(node, persist, measured);
   }
   private fit(): void {
-    this.host.camera().fit();
+    this.host.camera().fitArranged();
   }
   /** "Tidy map": applies at once (one undo step) and says what moved, with an Undo button. */
   autoLayout(): void {
     this.runTidy();
   }
   private tidyArrange(map: MapDocument, branchId?: string): void {
-    this.mapLayout.relaid = true;
+    this.mapLayout.heights.layOutAgain();
     if (branchId) this.mapLayout.arrangeBranch(map, branchId, visibleDescendants(map.nodes, branchId));
     else this.mapLayout.arrangeAll(map);
   }
@@ -154,7 +157,7 @@ export class LayoutControls {
       const before = layoutOf(this.map);
       const direction = patch.direction ?? before.direction;
       const spacing = patch.spacing ?? before.spacing ?? "standard";
-      this.mapLayout.relaid = true;
+      this.mapLayout.heights.layOutAgain();
       await this.mapWrite.mapChange(map => {
         if (direction === "right" && spacing === "standard") delete map.layout;
         else map.layout = spacing === "standard" ? { direction } : { direction, spacing };
@@ -171,7 +174,7 @@ export class LayoutControls {
   }
   /**
    * "Layout" at the bottom right: Tidy map (key T) first, then direction, spacing and expand / collapse. Beside the zoom bar, at the
-   * bottom left of the same layer, stands the 可信度 legend of a map with cards; `openTrust` is its ⓘ.
+   * bottom left of the same layer, stands the legend of a map with cards; `openTrust` is its 「怎麼提高可信度」.
    */
   renderLayoutButton(zoom: HTMLElement, openTrust: () => void): void {
     zoom.createSpan({ cls: "vam-controls-sep", attr: { "aria-hidden": "true" } });
@@ -184,7 +187,7 @@ export class LayoutControls {
       event.stopPropagation();
       this.openLayoutMenu(event);
     });
-    if (this.map?.nodes.length && zoom.parentElement) mountTrustLegend(zoom.parentElement, openTrust);
+    if (this.map?.nodes.length && zoom.parentElement) this.legend.mount(zoom.parentElement, openTrust);
   }
   /** The zoom cluster's Layout menu: collapse or expand levels, then re-arrange the whole map. */
   private openLayoutMenu(event?: MouseEvent): void {
@@ -251,6 +254,16 @@ export class LayoutControls {
           );
       });
     }
+    // What these fold shows in 「編輯」 only, and they count without the topic.
+    const third = this.host.thirdLevel();
+    if (third)
+      return void menu.addItem(item =>
+        item
+          .setTitle(third.shown ? t("ui.level_fold_third") : t("ui.level_unfold_third"))
+          .setIcon(third.shown ? "chevrons-down-up" : "chevrons-up-down")
+          .setDisabled(third.waits)
+          .onClick(() => third.toggle())
+      );
     const choices: { title: string; icon: string; levels: number | null }[] = [
       { title: t("ui.collapse_all"), icon: "chevrons-down-up", levels: 0 },
       { title: t("ui.expand_all"), icon: "chevrons-up-down", levels: null },
@@ -271,7 +284,7 @@ export class LayoutControls {
     this.mapQueue.enqueue(async () => {
       if (!this.map) return;
       const plain = this.host.plain();
-      this.mapLayout.relaid = true;
+      this.mapLayout.heights.layOutAgain();
       if (plain.applyLevel(clone(this.map.nodes), shownLevels)) {
         await this.mapWrite.mapChange(map => {
           plain.applyLevel(map.nodes, shownLevels);
@@ -291,42 +304,37 @@ export class LayoutControls {
     const tidy = this.plugin.settings.autoTidyOnFold;
     this.mapQueue.enqueue(async () => {
       const mark = this.history.mark();
-      this.mapLayout.relaid = true;
-      try {
-        await this.mapWrite.mapChange(map => {
-          const n = map.nodes.find(item => item.id === node.id);
-          if (!n) return;
-          // The layout takes the card at the height it last had in its new state (one pass, no second tidy).
-          const pinned =
-            tidy && this.mapLayout.heightsSeenMap === map.id
-              ? this.mapLayout.heightsKnown.get(this.mapLayout.foldKey(n.id, !n.collapsed))
-              : undefined;
-          this.mapLayout.heightPin = pinned ? { id: n.id, height: pinned } : null;
+      this.mapLayout.heights.layOutAgain();
+      await this.mapWrite.mapChange(map => {
+        const n = map.nodes.find(item => item.id === node.id);
+        if (!n) return;
+        const { heights } = this.mapLayout;
+        // The layout takes the card at the height it last had in its new state (one pass, no second tidy).
+        heights.pin(n.id, tidy ? heights.foldHeight(n.id, !n.collapsed) : undefined, () => {
           n.collapsed = !n.collapsed;
           // Folding moves nothing; unfolding keeps the revealed cards where they were stored and pushes only what they cover.
-          if (tidy || !this.mapLayout.placesLocally(map)) this.mapLayout.arrangeAll(map);
-          else if (!n.collapsed) {
-            const revealed = new Set<string>();
-            const reveal = (id: string): void => {
-              for (const child of map.nodes) {
-                if (child.parentId !== id || revealed.has(child.id)) continue;
-                revealed.add(child.id);
-                if (!child.collapsed) reveal(child.id);
+          this.host.plain().asOriginal(() => {
+            if (tidy || !this.mapLayout.placesLocally(map)) this.mapLayout.arrangeAll(map);
+            else if (!n.collapsed) {
+              const revealed = new Set<string>();
+              const reveal = (id: string): void => {
+                for (const child of map.nodes) {
+                  if (child.parentId !== id || revealed.has(child.id)) continue;
+                  revealed.add(child.id);
+                  if (!child.collapsed) reveal(child.id);
+                }
+              };
+              reveal(n.id);
+              if (revealed.size) {
+                this.mapLayout.pushFrom(map, revealed);
+                // A card still covered after the push (a revealed card over its own neighbour) falls back to the whole layout.
+                if (cardsOverlapAny(map.nodes, revealed, this.mapLayout.cardHeightOf, this.mapLayout.cardWidthOf))
+                  this.mapLayout.arrangeAll(map);
               }
-            };
-            reveal(n.id);
-            if (revealed.size) {
-              this.mapLayout.pushFrom(map, revealed);
-              // A card still covered after the push (a revealed card over its own neighbour) falls back to the whole layout.
-              if (cardsOverlapAny(map.nodes, revealed, this.mapLayout.cardHeightOf, this.mapLayout.cardWidthOf))
-                this.mapLayout.arrangeAll(map);
             }
-          }
-          this.mapLayout.heightPin = null;
+          });
         });
-      } finally {
-        this.mapLayout.heightPin = null;
-      }
+      });
       if (!this.map) return;
       if (!tidy) {
         if (this.map.nodes.some(item => item.id === node.id && !item.collapsed)) {
@@ -338,12 +346,14 @@ export class LayoutControls {
       // Cards just unfolded were laid out with guessed heights; drawn now, the map is laid out again with the real ones, in the
       // same undo step as the fold.
       this.flushChatRender();
-      if (computeTidy(this.map, copy => this.mapLayout.arrangeAll(copy)).positions.size) {
-        await this.mapWrite.mapChange(map => this.mapLayout.arrangeAll(map), false);
+      const arrange = (map: MapDocument): void => this.host.plain().asOriginal(() => this.mapLayout.arrangeAll(map));
+      if (computeTidy(this.map, arrange).positions.size) {
+        await this.mapWrite.mapChange(arrange, false);
         this.history.collapseSince(mark);
       }
       const placed = this.map?.nodes.find(item => item.id === node.id);
-      if (placed) this.focusNode(placed, true, true);
+      // 逐層看 has its own places and would open the card instead of centring it: the user stays where they are.
+      if (placed && !this.host.camera().inLevels(placed.id)) this.focusNode(placed, true, true);
     });
   }
   /** The directions this branch may take of its own: those the parse keeps (never the one opposite its parent's). */
@@ -375,7 +385,7 @@ export class LayoutControls {
       if (direction) current.layout = { direction };
       else delete current.layout;
       cleanBranchLayouts(map.nodes, layoutOf(map).direction);
-      this.mapLayout.arrangeAll(map);
+      this.host.plain().asOriginal(() => this.mapLayout.arrangeAll(map));
     }, false);
   }
   /** Inspector section: how the branch under this topic is arranged (D9). Absent for a root and for radial, timeline and fishbone maps. */

@@ -15,7 +15,7 @@ integrationTest('node plus adds a child without opening a duplicate right-click 
     createEl(name, options) { const child = element(name); child.text = options?.text; this.children.push(child); if (name === 'button') buttons.push(child); return child; },
     createSpan(options) { const child = element('span'); child.text = options?.text; this.children.push(child); return child; },
     setAttr(name, value) { this[name] = value; }, addClass(name) { this.cls = name; }, toggleClass(name, on) { this.toggled = [name, on]; }, setPointerCapture() {},
-    addEventListener(name, handler) { events.set(`${tag}:${name}`, handler); if (tag === 'button') this.click = handler; }, removeEventListener() {}, querySelector() { return null; }
+    addEventListener(name, handler) { events.set(`${tag}:${name}`, handler); if (tag === 'button') this.click = handler; }, removeEventListener() {}, querySelector() { return null; }, querySelectorAll() { return []; }
   });
   const topic = node('parent');
   let detailsShown = false;
@@ -80,7 +80,7 @@ integrationTest('map cards keep the generic map actions; no card exposes an AIM 
     createEl(name, options) { const child = makeElement(name, buttons); child.text = options?.text; this.children.push(child); if (name === 'button') buttons.push(child); return child; },
     createSpan(options) { const child = makeElement('span', buttons); child.text = options?.text; this.children.push(child); return child; },
     setAttr(name, value) { this[name] = value; }, addClass(name) { this.cls = name; }, setPointerCapture() {},
-    addEventListener() {}, removeEventListener() {}, querySelector() { return null; }
+    addEventListener() {}, removeEventListener() {}, querySelector() { return null; }, querySelectorAll() { return []; }
   });
   const topic = node('topic');
   const render = doc => {
@@ -109,12 +109,12 @@ integrationTest('a topic waiting in a research batch shows a scheduled frame and
     createEl(name, options) { const child = element(name); child.text = options?.text; child.cls = options?.cls; this.children.push(child); return child; },
     createSpan(options) { const child = element('span'); child.text = options?.text; child.cls = options?.cls; this.children.push(child); return child; },
     setAttr(name, value) { this[name] = value; }, addClass(name) { this.cls = name; },
-    addEventListener() {}, removeEventListener() {}, querySelector() { return null; }, setPointerCapture() {}
+    addEventListener() {}, removeEventListener() {}, querySelector() { return null; }, querySelectorAll() { return []; }, setPointerCapture() {}
   });
   const all = (root, predicate) => [...(predicate(root) ? [root] : []), ...root.children.flatMap(child => all(child, predicate))];
   const topic = node('waiting');
-  const queued = new Set(['waiting.md']);
-  const plugin = { repo: {}, settings: { ...DEFAULT_SETTINGS }, expansionBatches: new Map(), running: new Set(), abortChartJobs: () => {}, addChartsAfterWrite: () => {}, quickExpandPending: new Set(), expansionCoordinator: { isQueued: path => queued.has(path) } };
+  const batches = new Map([['batch', { status: 'running', queuedPaths: ['waiting.md'] }]]);
+  const plugin = { repo: {}, settings: { ...DEFAULT_SETTINGS }, expansionBatches: batches, running: new Set(), abortChartJobs: () => {}, addChartsAfterWrite: () => {}, quickExpandPending: new Set() };
   const view = new VisualAgentMapView({ app: {} }, plugin); view.mapCanvas.stageEl = element('stage'); view.map = map([topic]);
   view.notes = new Map([[topic.id, { title: 'Waiting topic', summary: '', status: 'idea' }]]);
   view.renderNode(topic);
@@ -124,7 +124,7 @@ integrationTest('a topic waiting in a research batch shows a scheduled frame and
   assert.equal(card['aria-label'], undefined, 'Obsidian would show aria-label as a hover tooltip');
   const label = all(card, item => item.cls === 'vam-card-label')[0];
   assert.equal(card['aria-labelledby'], label.id); assert.equal(label.textContent, 'Waiting topic, Research scheduled');
-  queued.clear(); view.mapCanvas.stageEl = element('stage'); view.renderNode(topic);
+  batches.clear(); view.mapCanvas.stageEl = element('stage'); view.renderNode(topic);
   card = view.mapCanvas.stageEl.children[0];
   assert.equal(card.dataset.status, 'idea'); assert.equal(all(card, item => item.cls === 'vam-status vam-status-queued').length, 0);
 });
@@ -273,14 +273,14 @@ test('multi research modal: no per-topic depth radios (no web/no-web switch, req
   find(cancelled.modalEl, i => i.tag === 'button' && i.text === 'Cancel').listeners.click();
   assert.equal(m5.length, 0); assert.equal(cancelled.closed, 1);
 });
-test('card shows a Format not met badge with the issues as tooltip', () => {
+test('a card says Format not met in a quiet tag that can be pressed, with what is missing', () => {
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
   const element = tag => ({ tag, children: [], dataset: {}, style: {},
     createDiv(options) { const child = element('div'); child.cls = options?.cls ?? options; this.children.push(child); return child; },
-    createEl(name, options) { const child = element(name); child.text = options?.text; this.children.push(child); return child; },
+    createEl(name, options) { const child = element(name); Object.assign(child, options); this.children.push(child); return child; },
     createSpan(options) { const child = element('span'); child.text = options?.text; child.cls = options?.cls; this.children.push(child); return child; },
     setAttr(name, value) { this[name] = value; }, addClass(name) { this.cls = name; },
-    addEventListener() {}, removeEventListener() {}, querySelector() { return null; }, setPointerCapture() {}
+    addEventListener() {}, removeEventListener() {}, querySelector() { return null; }, querySelectorAll() { return []; }, setPointerCapture() {}
   });
   const find = (item, predicate) => predicate(item) ? item : item.children.map(child => find(child, predicate)).find(Boolean);
   const topic = node('topic');
@@ -289,12 +289,14 @@ test('card shows a Format not met badge with the issues as tooltip', () => {
     const view = new VisualAgentMapView({ app: {} }, plugin); view.mapCanvas.stageEl = element('stage'); view.map = map([topic]);
     view.notes = new Map([[topic.id, { title: 'Topic', summary: '', status: 'completed', detailFormatIssues: issues }]]);
     view.renderNode(topic);
-    return find(view.mapCanvas.stageEl, item => item.tag === 'span' && item.text === 'Format not met');
+    return find(view.mapCanvas.stageEl, item => item.cls?.includes('is-format'));
   };
   const badge = render(['Examples: needs exactly 3, has 1']);
-  assert.ok(badge, 'badge shown');
-  assert.equal(badge.cls, 'vam-status vam-status-error');
-  assert.equal(badge.title, 'Examples: needs exactly 3, has 1');
+  assert.ok(badge, 'tag shown');
+  assert.equal(badge.tag, 'button');
+  assert.equal(badge.cls, 'vam-proof-tag is-format');
+  assert.match(JSON.stringify(badge), /Format not met/);
+  assert.match(JSON.stringify(badge), /Examples: needs exactly 3, has 1/);
   assert.equal(render([]), undefined);
 });
 
@@ -407,7 +409,7 @@ integrationTest('structure panel: choosing a parent moves the topic at once and 
   // Every card on a map has coordinates; moving under another parent lays the branch out from them.
   const nodes = [{ id: 'a', path: 'A.md', parentId: null, x: 80, y: 80 }, { id: 'b', path: 'B.md', parentId: null, x: 80, y: 400 }, { id: 'c', path: 'C.md', parentId: 'a', x: 400, y: 80 }];
   const changes = []; let closed = 0, removed = 0;
-  const view = {
+  const view = { plugin: {},
     inspectorSections: { renderHypothesisSection() {}, renderMarkerSection() {} }, topicLinks: { renderLinkSection() {} }, cardCoverLayer: { renderCoverSection() {} }, aiLockControl: { renderAiLockSection() {} }, layoutControls: { renderBranchLayoutSection() {}, branchLayoutChoices: () => [] }, chatSources: Object.assign(Object.create(load('experiences/visual-map/chat-sources.ts', { obsidian: heObsidian }).ChatSources.prototype), { host: { session: () => view }, referenceSourcePaths: () => [] }),
     selection: { state: {}, afterMove() { return { touched: [] }; } }, render() {},
     map: { nodes }, notes: new Map([['a', { title: 'Heat' }], ['b', { title: 'Water' }], ['c', { title: 'Pan', sourcePaths: [] }]]),
@@ -736,7 +738,7 @@ integrationTest('select mode: the narrow bar names Merge / Research by count, ke
   view.selectionState.applySelectionChange(view.selection.replaceMulti(['a', 'b', 'c']));
   const bar = view.selectionBar.renderSelectionBar(selectionDom()('div'));
   const entries = recordMenus(view)(bar.children.find(child => child.classes.has('vam-selection-more')));
-  assert.deepEqual(entries.map(entry => entry.title), ['Synthesize 3 cards', 'Copy to…', 'Add frame', 'Add summary bracket', 'Lock from AI', 'Delete selected']);
+  assert.deepEqual(entries.map(entry => entry.title), ['Synthesize 3 cards', 'Integrate, choose a direction first…', 'Join them as they are, without AI', 'Copy to…', 'Add frame', 'Add summary bracket', 'Lock from AI', 'Delete selected']);
   view.selectionState.applySelectionChange(view.selection.replaceMulti(['a']));
   const single = recordMenus(view)(view.selectionBar.renderSelectionBar(selectionDom()('div')).children.find(child => child.classes.has('vam-selection-more')));
   assert.equal(single.find(entry => entry.title === 'Synthesize').disabled, true, 'integration needs two topics');
@@ -1123,7 +1125,7 @@ integrationTest('status pill: researched and unresearched topics show none (no s
   assert.equal(pills('idea').found.length, 0, 'unresearched cards have no pill');
   assert.equal(pills('idea').card.dataset.status, 'idea', 'the card still carries its status');
   assert.equal(pills('error').found.length, 1, 'error keeps its pill');
-  const running = pills('idea', view => { view.plugin.topicRuns.isBusy = path => path === 'a.md'; });
+  const running = pills('idea', view => { view.plugin.running = new Set(['a.md']); });
   assert.deepEqual(running.found.map(item => item.text), ['AI running'], 'a running card keeps its pill');
   const labelled = selectionView(load); labelled.build();
   assert.ok(labelled.cards().a.attrs['aria-labelledby'], 'the card is still named');
@@ -1334,7 +1336,7 @@ integrationTest('collapse control: sets the flags, fits the map and is a single 
   assert.equal(saved, writes + 1, 'one write'); assert.equal(at('b').x, at('a').x + 360, 'auto layout re-arranges the map'); assert.notEqual(at('c').y, -9999);
   const source = fs.readFileSync(path.join(root, 'experiences/visual-map/layout-controls.ts'), 'utf8');
   // A9：P1.4 局部推開取代整圖重排（決策 A9-UI）。舊：收合鈕在同一次變更 arrangeAll；新：局部 layout 下收合不動卡、展開只推開被覆蓋者，只有整圖 layout（radial／timeline／fishbone／argument）才 arrangeAll。
-  assert.match(source, /n\.collapsed = !n\.collapsed;(?:\s*\/\/[^\n]*)*\s*if \(tidy \|\| !this\.mapLayout\.placesLocally\(map\)\) this\.mapLayout\.arrangeAll\(map\);/, 'the card collapse button re-arranges whole only where the layout is whole-map or the tidy-after-fold switch is on; otherwise it places locally');
+  assert.match(source, /n\.collapsed = !n\.collapsed;(?:\s*\/\/[^\n]*)*\s*this\.host\.plain\(\)\.asOriginal\(\(\) => \{\s*if \(tidy \|\| !this\.mapLayout\.placesLocally\(map\)\) this\.mapLayout\.arrangeAll\(map\);/, 'the card collapse button re-arranges whole only where the layout is whole-map or the tidy-after-fold switch is on; otherwise it places locally');
 });
 integrationTest('Layout menu offers collapse all, expand all, levels 1 to 3, a separator, the eight arrangements, a separator, the three spacings and Auto layout', () => {
   const menus = [];
@@ -1376,7 +1378,7 @@ integrationTest('outline toggles report aria-expanded and the open topic row rep
     createEl(name, value = {}) { const child = element(name, value); this.children.push(child); return child; },
     createSpan(value = {}) { const child = element('span', typeof value === 'string' ? { cls: value } : value); this.children.push(child); return child; },
     addClass(value) { this.cls = `${this.cls} ${value}`.trim(); }, setAttr(name, value) { this[name] = value; }, addEventListener(name, handler) { this.handlers = { ...this.handlers, [name]: handler }; }, remove() {},
-    empty() { this.children = []; }, querySelector() { return null; } });
+    empty() { this.children = []; }, querySelector() { return null; }, querySelectorAll() { return []; } });
   const root = node('root'), child = node('child', root.id), grand = node('grand', child.id);
   const view = new OutlineView({ app: {} }, async () => {}); view.contentEl = element('content');
   view.activePath = 'child.md';
@@ -1579,6 +1581,15 @@ integrationTest('box selection: Shift+drag enters selection mode, an empty box c
   assert.equal(viewport.classes.has('is-marquee'), false); assert.equal(view.map.viewport.x, 20); assert.equal(view.map.viewport.y, 40);
   viewport.handlers.get('pointerup')({}); view.map.viewport.x = 0; view.map.viewport.y = 0; fixture.renders();
   const before = fixture.renders();
+  // While the whole map is read a drag that starts on a card pans; a press alone takes no pointer, so its click opens the card.
+  { const captured = [], timers = []; viewport.setPointerCapture = id => captured.push(id); viewport.win = { setTimeout: run => timers.push(run) };
+    const onRead = { closest: selector => (selector === 'button, a' ? null : /vam-level-card|^\.vam-node$|role="button"/.test(selector) ? {} : null) };
+    down({ target: onRead }); drag(152, -9);
+    assert.deepEqual(captured, []); assert.equal(view.map.viewport.y, 0, 'a press that trembles moves nothing'); assert.equal(viewport.handlers.get('click'), undefined);
+    down({ target: onRead }); drag(150, -210);
+    assert.deepEqual(captured, [1]); assert.equal(view.map.viewport.y, -200); assert.equal(viewport.classes.has('is-panning'), false);
+    let stopped = 0; viewport.handlers.get('click')({ stopPropagation: () => stopped++ }); assert.equal(stopped, 1, 'the click that ends the drag opens nothing');
+    const last = viewport.handlers.get('pointermove'); down({ target: onRead, ctrlKey: true }); assert.equal(viewport.handlers.get('pointermove'), last, 'Ctrl picks'); view.map.viewport.y = 0; }
   // Shift+drag over nothing: no state change.
   down({ shiftKey: true, clientX: 600, clientY: 300 }); drag(650, 340);
   assert.equal(view.selection.state.multiSelectMode, false); assert.equal(view.selection.state.multiSelected.size, 0); assert.equal(fixture.renders(), before);
@@ -1630,42 +1641,25 @@ integrationTest('select mode: the Merge button stays focusable, names the reason
   view.plugin.running = new Set(['b.md']);
   assert.equal(bar(['a', 'b']).attrs.title, translate('en', 'ui.merge_busy'));
 });
-integrationTest('merge dialog: Enter confirms once and is consumed; a second Merge press while it is open or queued does nothing', () => {
-  const make = selectionDom(); const opened = [];
-  class FakeModal { constructor(app) { this.app = app; const el = () => { const e = make('div'); e.setText = text => { e.text = text; }; const create = e.createEl.bind(e); e.createEl = (name, init = {}) => { const child = create(name, init); child.value = init.value; child.focus = () => {}; child.select = () => {}; child.createEl = e.createEl; child.setText = e.setText; child.createSpan = e.createSpan; return child; }; return e; }; this.titleEl = el(); this.contentEl = el(); this.modalEl = el(); this.closed = 0; } open() { opened.push(this); this.onOpen(); } close() { this.closed++; this.onClose?.(); } }
-  const shim = { ...obsidian, Modal: FakeModal };
-  const fixture = selectionView(load, {}, shim); const { view } = fixture;
-  view.app = {}; const queued = []; view.mapQueue.enqueue = work => queued.push(work);
+integrationTest('merge: one press starts it, with AI only when a card has content; a second press meanwhile does nothing', async () => {
+  const fixture = selectionView(load); const { view } = fixture; const began = [];
+  const queued = []; view.mapQueue.enqueue = work => queued.push(work);
+  let done; view.mergeFlow.startMergeDraft = () => { began.push('ai'); return new Promise(resolve => { done = resolve; }); };
+  view.mergeFlow.mergeSelected = async title => { began.push(`plain ${title}`); };
   view.selection.toggleMultiSelect(); fixture.build();
   view.selection.replaceMulti([]);
-  view.mergeFlow.openMerge(); assert.equal(opened.length, 0, 'empty selection is a no-op');
+  view.mergeFlow.openMerge(); assert.equal(queued.length, 0, 'empty selection is a no-op');
   view.selection.replaceMulti(['a', 'b']);
-  view.mergeFlow.openMerge(); view.mergeFlow.openMerge(); assert.equal(opened.length, 1, 'a second press while the dialog is open is ignored');
-  const modal = opened[0]; const input = modal.contentEl.children.find(c => c.tag === 'input');
-  let prevented = 0, run = 0;
-  input.handlers.get('keydown')({ key: 'Enter', isComposing: false, preventDefault() { prevented++; } });
-  assert.equal(prevented, 1, 'the Enter is consumed so it cannot click the button that regains focus');
-  assert.equal(queued.length, 1); assert.equal(modal.closed, 1);
-  view.mergeFlow.openMerge(); assert.equal(opened.length, 1, 'still ignored while the merge write is queued');
-  // A cancelled dialog frees the button again.
-  queued.length = 0; view.mergeFlow.mergeOpen = false; view.mergeFlow.openMerge(); assert.equal(opened.length, 2);
-  opened[1].close(); view.mergeFlow.openMerge(); assert.equal(opened.length, 3);
-});
-integrationTest('merge dialog offers AI only when a selected card has Detail, and an AI merge in progress blocks a second dialog', () => {
-  const make = selectionDom(); const opened = [];
-  class FakeModal { constructor(app) { this.app = app; const el = () => { const e = make('div'); e.setText = text => { e.text = text; }; const create = e.createEl.bind(e); e.createEl = (name, init = {}) => { const child = create(name, init); child.value = init.value; child.type = init.type; child.focus = () => {}; child.select = () => {}; child.createEl = e.createEl; child.setText = e.setText; child.createSpan = e.createSpan; return child; }; return e; }; this.titleEl = el(); this.contentEl = el(); this.modalEl = el(); } open() { opened.push(this); this.onOpen(); } close() { this.onClose?.(); } }
-  const fixture = selectionView(load, {}, { ...obsidian, Modal: FakeModal }); const { view } = fixture;
-  view.app = {}; view.mapQueue.enqueue = () => {}; view.selection.toggleMultiSelect(); fixture.build();
-  const checkbox = modal => modal.contentEl.children.flatMap(function walk(c) { return [c, ...c.children.flatMap(walk)]; }).find(c => c.type === 'checkbox');
-  view.selection.replaceMulti(['a', 'b']);
-  view.mergeFlow.openMerge(); assert.equal(checkbox(opened[0]), undefined, 'no content: the plain structure merge');
-  opened[0].close();
+  view.mergeFlow.openMerge(); view.mergeFlow.openMerge(); assert.equal(queued.length, 1, 'no content: joined in the write queue, once');
+  await queued.pop()(); assert.equal(began.length, 1); assert.match(began[0], /^plain /);
   view.notes.get('b').detail = 'Has content';
-  view.mergeFlow.openMerge(); assert.ok(checkbox(opened[1]), 'content: the AI merge with its skip option');
-  opened[1].close();
-  // A running merge on this map only reports itself; its sources stay locked after it fails or finishes a draft.
+  view.mergeFlow.openMerge(); view.mergeFlow.openMerge(); assert.deepEqual(began.slice(1), ['ai'], 'content: the AI merges, once');
+  done(true); await new Promise(resolve => setImmediate(resolve));
+  view.mergeFlow.openMerge(undefined, undefined, true); assert.equal(queued.length, 1, '「不用 AI，直接接起來」 joins them although a card has content');
+  await queued.pop()(); assert.equal(began.length, 3); assert.match(began[2], /^plain /);
+  // A running merge on this map only reports itself.
   view.mergeFlow.mergeDrafts.tasks.set(view.path, { mapPath: view.path, state: 'running', sources: [{ id: 'a', path: 'a' }, { id: 'b', path: 'b' }], controller: new AbortController() });
-  view.mergeFlow.openMerge(); assert.equal(opened.length, 2, 'no second dialog while a merge is running');
+  view.mergeFlow.openMerge(); assert.equal(began.length, 3, 'no second merge while one is running');
 });
 
 // ---- AI mode Quick / Standard ----------------------------------------------------------------------------------------
@@ -1697,7 +1691,7 @@ function heFixture(options = {}) {
   const { VisualAgentMapView } = options.shared ?? load('experiences/visual-map/view.ts', { obsidian: { ...heObsidian, Modal, Notice, Menu } }, { createSvg, CSS: { escape: v => String(v) }, requestAnimationFrame: run => { run(); return 1; }, cancelAnimationFrame() {}, open: (...args) => { opened.push(args); } });
   const topics = options.topics ?? [node('fact'), node('hyp'), node('other')];
   const doc = { ...map(topics), ...(options.aim ? { aim: { mode: 'x' } } : {}), ...(options.relations ? { topicRelations: options.relations } : {}) };
-  const plugin = { expansionBatches: new Map(), logs: { appendLog: (level, message) => logs.push([level, message]) }, repo: { writeHypothesisStrength: async (path, strength) => undone.push([path, strength]) }, detailsShown: () => false, setOutlineActive() {}, settings: { ...DEFAULT_SETTINGS } };
+  const plugin = { expansionBatches: new Map(), logs: { appendLog: (level, message) => logs.push([level, message]) }, repo: { writeHypothesisStrength: async (path, strength) => undone.push([path, strength]) }, detailsShown: () => false, setOutlineActive() {}, settings: { ...DEFAULT_SETTINGS }, saveSettings: async () => {} };
   plugin.currentModelChoice = () => ({ model: plugin.settings.cliModel, reasoning: plugin.settings.cliReasoning });
   const view = new VisualAgentMapView({ app: {} }, plugin);
   view.app = { vault: { getAbstractFileByPath: () => null }, metadataCache: { getFileCache: () => null } }; view.path = 'Map.md'; view.map = doc;
@@ -2104,7 +2098,7 @@ integrationTest('hypothesis-evidence: the add-relation sentence creates the chos
   view.mapQueue.enqueue = work => work(); view.mapWrite.mapChange = async (change) => { change(view.map); };
   const first = dom.element('panel'); view.inspectorSections.renderHypothesisSection(first, view.map.nodes[0]);
   const second = dom.element('panel'); view.inspectorSections.renderHypothesisSection(second, view.map.nodes[1]);
-  assert.deepEqual(dom.findAll(heKindSelect(first), c => c.tag === 'option').map(o => o.text), ['Supports', 'Contradicts', 'Verifies', 'Derives from', 'Related', 'Prerequisite']);
+  assert.deepEqual(dom.findAll(heKindSelect(first), c => c.tag === 'option').map(o => o.text), ['Supports', 'Contradicts', 'Verifies', 'Leads to', 'Related', 'Prerequisite']);
   await heAddRelation(first, 'supports', 'other'); await heAddRelation(second, 'contradicts', 'fact');
   assert.deepEqual(plain(doc.topicRelations), [{ kind: 'supports', from: 'fact', to: 'other' }, { kind: 'contradicts', from: 'hyp', to: 'fact' }], 'the panel topic is A; the kind is the one picked');
   assert.equal(doc.topicRelations.some(r => r.kind === 'evidence'), false);
@@ -2173,14 +2167,14 @@ integrationTest('hypothesis-evidence: relations on different pairs are each one 
   const ys = cls => kids.filter(k => k.classes.includes(cls));
   const supports = ys('vam-relation-supports')[0], derives = ys('vam-relation-derives_from')[0], contradicts = ys('vam-relation-contradicts')[0], gap = ys('vam-relation-gap')[0];
   assert.equal(supports.attrs.d, 'M 280 50 C 340 50, 440 50, 500 50');
-  assert.equal(derives.attrs.d, 'M 140 100 C 140 160, 140 240, 140 300');
+  assert.equal(derives.attrs.d, 'M 140 300 C 140 240, 140 160, 140 100', 'fact derives from other: drawn from the basis to the conclusion, like supports');
   assert.equal(contradicts.attrs.d, 'M 280 350 C 340 350, 440 50, 500 50');
   assert.equal(gap.attrs.d, derives.attrs.d, 'the inner gap line follows its line');
   const hits = ys('vam-relation-hit').map(h => h.attrs.d);
   for (const line of [supports, derives, contradicts]) assert.ok(hits.includes(line.attrs.d), 'every line has a hit path on the same curve');
   assert.deepEqual(ys('vam-relation-label').map(l => [l.attrs.x, l.attrs.y]), [['390', '50'], ['140', '200'], ['390', '200']], 'each label is the midpoint of its own line');
   const drag = fx.view.cardDragLines.dragEdges('fact', fx.view.mapCanvas.cardEls.get('fact')); drag.update(0, 100);
-  assert.match(supports.attrs.d, /^M 280 150 C .* 500 50$/); assert.match(derives.attrs.d, /^M 140 200 C .* 140 300$/); assert.equal(contradicts.attrs.d, 'M 280 350 C 340 350, 440 50, 500 50', 'a line that does not touch the dragged card stays');
+  assert.match(supports.attrs.d, /^M 280 150 C .* 500 50$/); assert.match(derives.attrs.d, /^M 140 300 C .* 140 200$/); assert.equal(contradicts.attrs.d, 'M 280 350 C 340 350, 440 50, 500 50', 'a line that does not touch the dragged card stays');
   assert.equal(gap.attrs.d, derives.attrs.d); assert.ok(ys('vam-relation-hit').map(h => h.attrs.d).includes(derives.attrs.d), 'the hit path follows too');
   const moved = ys('vam-relation-label')[0].attrs, expected = heGeo().relationLabelPoint(heBox(0, 100), heBox(500, 0));
   assert.deepEqual([Number(moved.x), Number(moved.y)], [expected.x, expected.y], 'and so does the label (the midpoint of the moved line)');
@@ -2549,14 +2543,15 @@ integrationTest('hypothesis-evidence: styles.css clamps an atomic title to two l
   // An ordinary topic is not styled by any of this: its own rules are unchanged.
   assert.match(css, /^\.vam-node \{ --vam-card-bg: var\(--vam-surface\); position: absolute; box-sizing: border-box; width: 280px; padding: var\(--vam-card-padding\); border: 1px solid var\(--vam-border\); border-radius: var\(--vam-radius-card\);/m);
 });
-integrationTest('hypothesis-evidence: every type rule starts with the data-topic-kind attribute or vam-kind-shape, so the share viewer picks none of them up', async () => {
+integrationTest('hypothesis-evidence: every type rule starts with the data-topic-kind attribute or vam-kind-shape, and the exported page draws a type with the same rules', async () => {
   const css = fs.readFileSync(path.join(root, 'styles.css'), 'utf8');
   const { parseCss, extractViewerRules } = await import(require('node:url').pathToFileURL(path.join(root, 'scripts/viewer-css.mjs')).href);
   const own = parseCss(css).filter(chunk => /data-topic-kind|vam-kind-/.test(chunk.prelude));
   assert.ok(own.length >= 10, 'the type rules exist');
   for (const chunk of own) for (const selector of chunk.prelude.split(/,\s*(?=\[data-topic-kind=|\.vam-kind-shape)/)) assert.match(selector.trim(), /^(?:\[data-topic-kind=|\.vam-kind-shape)/, `selector starts with the attribute or vam-kind-shape: ${selector.slice(0, 60)}`);
   const viewer = extractViewerRules(css).map(item => item.text).join('\n');
-  assert.doesNotMatch(viewer, /data-topic-kind|vam-kind-/, 'the viewer stylesheet carries no type rule');
+  for (const kind of ['atomic', 'hypothesis', 'evidence', 'conclusion', 'action']) assert.ok(viewer.includes(`[data-topic-kind="${kind}"]`), `the page has the rules of ${kind}`);
+  assert.doesNotMatch(viewer, /vam-kind-icon/, 'the icons of the type menu stay out');
 });
 integrationTest('hypothesis-evidence: the SVG types hide the card frame and shadow, draw solid outlines (no relevance-tier dash), and mark running, error and selected on the outline', () => {
   const css = fs.readFileSync(path.join(root, 'styles.css'), 'utf8');
@@ -2589,10 +2584,10 @@ integrationTest('hypothesis-evidence: the add-relation sentence lists the six ki
   const { view, doc } = heFixture();
   view.mapQueue.enqueue = work => work(); view.mapWrite.mapChange = async change => { change(view.map); };
   const panel = dom.element('panel'); view.inspectorSections.renderHypothesisSection(panel, view.map.nodes[0]);
-  assert.deepEqual(dom.findAll(heKindSelect(panel), c => c.tag === 'option').map(o => o.text), ['Supports', 'Contradicts', 'Verifies', 'Derives from', 'Related', 'Prerequisite']);
+  assert.deepEqual(dom.findAll(heKindSelect(panel), c => c.tag === 'option').map(o => o.text), ['Supports', 'Contradicts', 'Verifies', 'Leads to', 'Related', 'Prerequisite']);
   assert.equal(dom.find(panel, c => (c.cls ?? '').includes('vam-relation-add-self')).text, 'This card');
   await heAddRelation(panel, 'derives_from', 'hyp');
-  assert.deepEqual(plain(doc.topicRelations), [{ kind: 'derives_from', from: 'fact', to: 'hyp' }]);
+  assert.deepEqual(plain(doc.topicRelations), [{ kind: 'derives_from', from: 'hyp', to: 'fact' }], 'the row reads "This card leads to HYP"; the map keeps conclusion -> basis');
 });
 integrationTest('card settings (ticket 41): the other-card list never holds the card itself, and Map.md gets the same relation line as before', async () => {
   const topics = [node('a'), node('b'), node('c')];
@@ -2652,11 +2647,11 @@ integrationTest('hypothesis-evidence: panel rows read "Name → B" going out, "A
   const { view } = heFixture({ relations, topics: [node('fact'), node('hyp'), node('other'), node('extra')], notes: heNotes([['fact', {}], ['hyp', heHyp('weak')], ['other', {}], ['extra', {}]]) });
   const panel = dom.element('panel'); view.inspectorSections.renderHypothesisSection(panel, view.map.nodes[0]);
   const rows = dom.findAll(panel, c => c.tag === 'li');
-  assert.deepEqual(rows.map(r => r.attrs['aria-label']), ['Supports → HYP. measured twice', 'OTHER → Derives from', 'Related — EXTRA']);
+  assert.deepEqual(rows.map(r => r.attrs['aria-label']), ['Supports → HYP. measured twice', 'Leads to → OTHER', 'Related — EXTRA']);
   assert.ok(rows.every(r => r.tabIndex === 0), 'every row can take focus');
-  assert.deepEqual(dom.texts(panel).filter(x => /^(This card \w|OTHER|HYP|FACT)/.test(x)), ['This card supports HYP', 'OTHER is derived from this card', 'This card is related to EXTRA'], 'the visible sentence reads "A relation B" with this card named (C6, decision 35); the aria-labels above keep the old strings');
+  assert.deepEqual(dom.texts(panel).filter(x => /^(This card \w|OTHER|HYP|FACT)/.test(x)), ['This card supports HYP', 'This card leads to OTHER', 'This card is related to EXTRA'], 'the visible sentence reads "A relation B" with this card named (C6, decision 35); the aria-labels above keep the old strings');
   assert.ok(dom.texts(panel).includes('measured twice'));
-  for (const text of ['Supports → HYP', 'OTHER → Derives from', 'Related — EXTRA']) { assert.ok(dom.byLabel(panel, `Edit relation: ${text}`)); assert.ok(dom.byLabel(panel, `Remove relation: ${text}`)); }
+  for (const text of ['Supports → HYP', 'Leads to → OTHER', 'Related — EXTRA']) { assert.ok(dom.byLabel(panel, `Edit relation: ${text}`)); assert.ok(dom.byLabel(panel, `Remove relation: ${text}`)); }
   const hypPanel = dom.element('panel'); view.inspectorSections.renderHypothesisSection(hypPanel, view.map.nodes[1]);
   assert.deepEqual(dom.findAll(hypPanel, c => c.tag === 'li').map(r => r.attrs['aria-label']), ['FACT → Supports. measured twice'], 'the same link seen from the other end');
   const extraPanel = dom.element('panel'); view.inspectorSections.renderHypothesisSection(extraPanel, view.map.nodes[3]);
@@ -2676,13 +2671,13 @@ integrationTest('hypothesis-evidence: the panel "Edit" opens the editor for that
   assert.ok(parentEdge.every(e => !(e.listeners && e.listeners.click)), 'a parent-child edge takes no click');
 });
 integrationTest('hypothesis-evidence: the editor lists all six kinds; one that would close a derives/prerequisite cycle is disabled and the reason is written beside it (E4, Q7, decision #37)', () => {
-  const relations = [{ kind: 'supports', from: 'a', to: 'b' }, { kind: 'derives_from', from: 'b', to: 'c' }, { kind: 'derives_from', from: 'c', to: 'a' }];
+  const relations = [{ kind: 'supports', from: 'a', to: 'b' }, { kind: 'derives_from', from: 'a', to: 'c' }, { kind: 'derives_from', from: 'c', to: 'b' }];
   const { kindOptions, openKinds, select, host } = heEditor(relations, relations[0]);
-  assert.deepEqual(kindOptions(), ['Supports', 'Contradicts', 'Verifies', 'Derives from', 'Related', 'Prerequisite'], 'all six are listed (the old test listed five: the illegal one was left out)');
-  assert.deepEqual(openKinds(), ['Supports', 'Contradicts', 'Verifies', 'Related', 'Prerequisite'], 'Derives from would close a cycle a -> b -> c -> a: disabled');
+  assert.deepEqual(kindOptions(), ['Supports', 'Contradicts', 'Verifies', 'Leads to', 'Related', 'Prerequisite'], 'all six are listed (the old test listed five: the illegal one was left out)');
+  assert.deepEqual(openKinds(), ['Supports', 'Contradicts', 'Verifies', 'Related', 'Prerequisite'], 'Leads to is read a -> b, so it is stored b -> a, and a -> c -> b is there: disabled');
   assert.equal(select().value, 'supports'); assert.equal(select().attrs['aria-label'], 'Relation type');
   const reason = dom.find(host, c => (c.cls ?? '').includes('vam-relation-reason'));
-  assert.equal(reason.text, 'Unavailable because they would form a cycle: Derives from'); assert.equal(select().attrs['aria-describedby'], reason.attrs.id);
+  assert.equal(reason.text, 'Unavailable because they would form a cycle: Leads to'); assert.equal(select().attrs['aria-describedby'], reason.attrs.id);
   assert.equal(heEditor([{ kind: 'supports', from: 'a', to: 'b' }], { kind: 'supports', from: 'a', to: 'b' }).openKinds().length, 6, 'no cycle, no disabled option');
   assert.equal(dom.find(heEditor([{ kind: 'supports', from: 'a', to: 'b' }], { kind: 'supports', from: 'a', to: 'b' }).host, c => (c.cls ?? '').includes('vam-relation-reason')), undefined, 'and no reason');
 });
@@ -2693,7 +2688,7 @@ integrationTest('hypothesis-evidence: changing the kind is one mapChange, keeps 
   assert.deepEqual(plain(doc.topicRelations), [{ kind: 'contradicts', from: 'a', to: 'b', description: 'note' }]);
   assert.deepEqual(calls, [false], 'exactly one undoable change, no derived-data rebuild');
   assert.equal(view.selection.state.selectedRelation, heKey({ kind: 'contradicts', from: 'a', to: 'b' }), 'the same line stays selected under its new kind');
-  doc.topicRelations.push({ kind: 'derives_from', from: 'b', to: 'c' }, { kind: 'derives_from', from: 'c', to: 'a' }); // decision #37: a pair holds one relation, so the refused change is now the cycle (Q7)
+  doc.topicRelations.push({ kind: 'derives_from', from: 'a', to: 'c' }, { kind: 'derives_from', from: 'c', to: 'b' }); // decision #37: a pair holds one relation, so the refused change is now the cycle (Q7)
   select().value = 'derives_from'; select().fire('change'); await dom.tick();
   assert.equal(doc.topicRelations[0].kind, 'contradicts', 'a kind that became a cycle in the map is refused');
   assert.equal(calls.length, 2);
@@ -2751,7 +2746,7 @@ integrationTest('hypothesis-evidence: the editor head reads "A relation B" with 
   dom.button(host, 'Reverse direction').click(); await dom.tick();
   assert.equal(sentence(), 'B supports A', 'a reverse swaps the names at once');
   select().value = 'derives_from'; select().fire('change'); await dom.tick();
-  assert.equal(sentence(), 'B is derived from A'); assert.ok(swatchKinds().some(c => c.includes('vam-relation-derives_from')) && swatchKinds().some(c => c.includes('vam-relation-gap')), 'the double line');
+  assert.equal(sentence(), 'B leads to A', 'another type keeps the direction that is on screen'); assert.deepEqual([relations[0].from, relations[0].to], ['a', 'b'], 'stored conclusion -> basis'); assert.ok(swatchKinds().some(c => c.includes('vam-relation-derives_from')) && swatchKinds().some(c => c.includes('vam-relation-gap')), 'the double line');
   select().value = 'related'; select().fire('change'); await dom.tick();
   assert.equal(sentence(), 'B is related to A', 'related names both ends too, not "This card"'); assert.equal(swatchKinds().length, 1, 'one plain line, no arrowhead'); assert.ok(swatchKinds()[0].includes('vam-relation-related'));
   assert.equal(dom.buttons(host).includes('Reverse direction'), false, 'related has no direction row'); assert.equal(dom.texts(host).includes('Direction'), false);
@@ -2827,7 +2822,7 @@ integrationTest('hypothesis-evidence: a note like <img src=x onerror=alert(1)> i
 });
 integrationTest('hypothesis-evidence: the V1.5 evidence and prerequisite panel keys are gone and the six relation names exist in all three languages', () => {
   const read = lang => fs.readFileSync(path.join(root, 'i18n', `${lang}.ts`), 'utf8');
-  const names = { en: ['Supports', 'Contradicts', 'Verifies', 'Derives from', 'Related', 'Prerequisite'], 'zh-TW': ['支持', '反駁', '驗證', '推導', '相關', '前置知識'], 'zh-CN': ['支持', '反驳', '验证', '推导', '相关', '前置知识'] };
+  const names = { en: ['Supports', 'Contradicts', 'Verifies', 'Leads to', 'Related', 'Prerequisite'], 'zh-TW': ['支持', '反駁', '驗證', '推導', '相關', '前置知識'], 'zh-CN': ['支持', '反驳', '验证', '推导', '相关', '前置知识'] };
   for (const lang of Object.keys(names)) {
     ['supports', 'contradicts', 'verifies', 'derives_from', 'related', 'prerequisite'].forEach((kind, i) => assert.ok(read(lang).includes(`"ui.relation_name_${kind}": "${names[lang][i]}"`), `${lang} ${kind}`));
     for (const gone of ['ui.evidence_for_heading', 'ui.evidence_from_heading', 'ui.add_evidence', 'ui.add_prerequisite', 'ui.relation_name_evidence', 'ui.remove_evidence_link_0', 'ui.remove_prerequisite_link_0', 'log.evidence_relation_type_ignored_0'])
@@ -2940,7 +2935,7 @@ integrationTest('hypothesis-evidence: styles.css gives the six kinds their width
 integrationTest('hypothesis-evidence: the labels show each kind name by default; a selected line reads "Name: A → B" (related uses —) and the note on a second line', () => {
   const rel = heSixRel.map((r, i) => i === 0 ? { ...r, description: 'because it was measured' } : r);
   const { kids, labels, hits, view } = heSix({ relations: rel });
-  assert.deepEqual(labels.map(l => l.textContent), ['Supports', 'Contradicts', 'Verifies', 'Derives from', 'Related', 'Prerequisite']);
+  assert.deepEqual(labels.map(l => l.textContent), ['Supports', 'Contradicts', 'Verifies', 'Leads to', 'Related', 'Prerequisite']);
   assert.ok(labels.every(l => !heExpanded(l)));
   hits[0].fire('pointerdown', { stopPropagation() {} });
   assert.deepEqual(labels[0].children.map(c => [c.tag, c.textContent]), [['tspan', 'Supports: FACT → HYP'], ['tspan', 'because it was measured']]);
@@ -2977,7 +2972,7 @@ integrationTest('hypothesis-evidence: dragging a card moves the line, its gap li
   view.cardDragLines.dragEdges('hyp', view.mapCanvas.cardEls.get('hyp')).update(0, 400);
   const d = line('derives_from').attrs.d;
   assert.notEqual(d, before); assert.equal(gap.attrs.d, d); assert.equal(hits[0].attrs.d, d);
-  assert.match(d, /^M 140 100 C /, 'now hyp is below fact: bottom edge to top edge'); assert.notEqual(labels[0].attrs.x, x0);
+  assert.match(d, / 140 100$/, 'now hyp is below fact: the arrow still ends at fact, the conclusion, on its bottom edge'); assert.notEqual(labels[0].attrs.x, x0);
   assert.ok(labels[0].children.every(c => c.attrs.x === labels[0].attrs.x), 'both tspans follow the label');
 });
 integrationTest('hypothesis-evidence: a press on any of the six lines stops here (no pan, no marquee); the parent-child edge keeps its DOM, class and no handlers', () => {
@@ -3049,14 +3044,13 @@ integrationTest('hypothesis-evidence: a hypothesis title clamps at 3 lines, a hy
   const card = f.view.mapCanvas.stageEl.children[0], has = name => dom.find(card, c => (c.cls ?? '').split(/\s+/).includes(name));
   assert.equal(has('vam-card-title').attrs.title, long); assert.equal(has('vam-card-summary').attrs.title, long.toUpperCase());
 });
-integrationTest('hypothesis-evidence: the polish rules start with a selector the share viewer does not collect, so its stylesheet carries none of them and keeps the plain .vam-edge and .vam-node rules (A1, A3, B1, B3)', async () => {
+integrationTest('hypothesis-evidence: the polish rules are in the stylesheet of the exported page too, so its lines and frames look like the map (A1, A3, B1, B3)', async () => {
   const css = fs.readFileSync(path.join(root, 'styles.css'), 'utf8');
   const { parseCss, extractViewerRules } = await import(require('node:url').pathToFileURL(path.join(root, 'scripts/viewer-css.mjs')).href);
   const mine = parseCss(css).filter(chunk => /data-parent-line|:where\(\[data-node-id\]\)|\.vam-hypothesis-tag/.test(chunk.prelude));
   assert.ok(mine.length >= 4, 'the polish rules exist');
   const viewer = extractViewerRules(css).map(item => item.text).join('\n');
-  for (const chunk of mine) assert.equal(viewer.includes(chunk.text), false, `not in the viewer: ${chunk.prelude.slice(0, 60)}`);
-  assert.doesNotMatch(viewer, /data-parent-line|:where\(|vam-hypothesis-tag|vam-relation/);
+  for (const part of ['data-parent-line', ':where([data-node-id])', '.vam-hypothesis-tag', '.vam-relation-supports']) assert.ok(viewer.includes(part), `${part} is in the page`);
   assert.match(viewer, /^\.vam-edge \{ fill: none; stroke: var\(--interactive-accent\); stroke-width: 2; opacity: 1; \}$/m, 'the viewer still draws the accent edge');
   assert.match(viewer, /^\.vam-node \{[^}]*border: 1px solid var\(--vam-border\); border-radius: var\(--vam-radius-card\);/m, 'and the unchanged card frame (V3.3 spec sets the radius to the token)');
 });
@@ -3363,13 +3357,13 @@ integrationTest('hypothesis-evidence: relation rows read "A relation B" with thi
   view.mapQueue.enqueue = work => work();
   const panel = dom.element('panel'); view.inspectorSections.renderHypothesisSection(panel, view.map.nodes[0]);
   const rows = dom.findAll(panel, c => c.tag === 'li');
-  assert.deepEqual(rows.map(r => dom.find(r, c => (c.cls ?? '').includes('vam-relation-sentence')).text), ['This card supports HYP', 'OTHER is derived from this card', 'This card is related to EXTRA', 'This card contradicts MORE']);
+  assert.deepEqual(rows.map(r => dom.find(r, c => (c.cls ?? '').includes('vam-relation-sentence')).text), ['This card supports HYP', 'This card leads to OTHER', 'This card is related to EXTRA', 'This card contradicts MORE']);
   const more = heFixture({ relations: [{ kind: 'verifies', from: 'hyp', to: 'fact' }, { kind: 'prerequisite', from: 'fact', to: 'other' }, { kind: 'prerequisite', from: 'extra', to: 'fact' }, { kind: 'derives_from', from: 'fact', to: 'more' }], topics: [node('fact'), node('hyp'), node('other'), node('extra'), node('more')], notes: heNotes([['fact', {}], ['hyp', heHyp('weak')], ['other', {}], ['extra', {}], ['more', {}]]) });
   const morePanel = dom.element('panel'); more.view.inspectorSections.renderHypothesisSection(morePanel, more.view.map.nodes[0]);
-  assert.deepEqual(dom.findAll(morePanel, c => (c.cls ?? '').includes('vam-relation-sentence')).map(c => c.text), ['HYP verifies this card', 'This card is a prerequisite for OTHER', 'EXTRA is a prerequisite for this card', 'This card is derived from MORE'], 'one sentence per kind, A = from, B = to');
+  assert.deepEqual(dom.findAll(morePanel, c => (c.cls ?? '').includes('vam-relation-sentence')).map(c => c.text), ['HYP verifies this card', 'This card is a prerequisite for OTHER', 'EXTRA is a prerequisite for this card', 'MORE leads to this card'], 'one sentence per kind, in the order the arrow runs');
   const zh = load('i18n.ts').translate;
-  assert.deepEqual([['derives_from', 'A', 'B', 'A 由 B 推導而來'], ['prerequisite', 'A', 'B', 'A 是 B 的前置知識'], ['supports', 'A', 'B', 'A 支持 B'], ['contradicts', 'A', 'B', 'A 反駁 B'], ['verifies', 'A', 'B', 'A 驗證 B']].map(([k, a, b]) => zh('zh-TW', `ui.relation_sentence_${k}_0_1`, a, b)), ['A 由 B 推導而來', 'A 是 B 的前置知識', 'A 支持 B', 'A 反駁 B', 'A 驗證 B']);
-  assert.equal(zh('zh-CN', 'ui.relation_sentence_prerequisite_0_1', 'A', 'B'), 'A 是 B 的前置知识'); assert.equal(zh('zh-CN', 'ui.relation_sentence_derives_from_0_1', 'A', 'B'), 'A 由 B 推导而来');
+  assert.deepEqual([['derives_from', 'A', 'B', 'A 推導出 B'], ['prerequisite', 'A', 'B', 'A 是 B 的前置知識'], ['supports', 'A', 'B', 'A 支持 B'], ['contradicts', 'A', 'B', 'A 反駁 B'], ['verifies', 'A', 'B', 'A 驗證 B']].map(([k, a, b]) => zh('zh-TW', `ui.relation_sentence_${k}_0_1`, a, b)), ['A 推導出 B', 'A 是 B 的前置知識', 'A 支持 B', 'A 反駁 B', 'A 驗證 B']);
+  assert.equal(zh('zh-CN', 'ui.relation_sentence_prerequisite_0_1', 'A', 'B'), 'A 是 B 的前置知识'); assert.equal(zh('zh-CN', 'ui.relation_sentence_derives_from_0_1', 'A', 'B'), 'A 推导出 B');
   assert.equal(dom.find(rows[0], c => (c.cls ?? '').includes('vam-relation-description-text')).text, 'measured twice', 'the note is its own line');
   assert.equal(dom.find(rows[1], c => (c.cls ?? '').includes('vam-relation-description-text')), undefined);
   const swatch = row => row.children.find(c => (c.classes ?? []).includes('vam-relation-swatch'));
@@ -3453,9 +3447,9 @@ integrationTest('hypothesis-evidence: a merge that drops same-pair relations sho
   assert.deepEqual(two.notices, ['Removed 2 extra relation(s): two cards keep only one relation between them. To get them back, undo the whole change.']);
   const both = heMergeNotices([{ kind: 'prerequisite', from: 'f1', to: 'x' }, { kind: 'prerequisite', from: 'x', to: 'hyp' }, { kind: 'prerequisite', from: 'hyp', to: 'f2' }, { kind: 'supports', from: 'f1', to: 'hyp' }], ['f1', 'f2'], 'f1');
   assert.deepEqual(plain(both.result), { droppedCycles: 1, droppedSamePair: 1 });
-  assert.deepEqual(both.notices, ['Removed 1 extra relation(s): two cards keep only one relation between them. To get them back, undo the whole change.', 'Removed 1 derives-from or prerequisite relation(s) that would run in a circle after this change. To get them back, undo the whole change.'], 'both sentences show when both happened');
+  assert.deepEqual(both.notices, ['Removed 1 extra relation(s): two cards keep only one relation between them. To get them back, undo the whole change.', 'Removed 1 “Leads to” or prerequisite relation(s) that would run in a circle after this change. To get them back, undo the whole change.'], 'both sentences show when both happened');
   const cycleOnly = heMergeNotices([{ kind: 'prerequisite', from: 'f1', to: 'x' }, { kind: 'prerequisite', from: 'x', to: 'hyp' }, { kind: 'prerequisite', from: 'hyp', to: 'f2' }], ['f1', 'f2'], 'f1');
-  assert.deepEqual(cycleOnly.notices, ['Removed 1 derives-from or prerequisite relation(s) that would run in a circle after this change. To get them back, undo the whole change.'], 'the cycle notice alone is unchanged');
+  assert.deepEqual(cycleOnly.notices, ['Removed 1 “Leads to” or prerequisite relation(s) that would run in a circle after this change. To get them back, undo the whole change.'], 'the cycle notice alone is unchanged');
   const none = heMergeNotices([{ kind: 'supports', from: 'f1', to: 'x' }], ['f1', 'f2'], 'f1');
   assert.deepEqual(none.notices, [], 'nothing dropped: no Notice');
 });
@@ -4190,7 +4184,7 @@ test('bug bash #03: no "+" circle is left over the width handle; the toolbar tha
   assert.doesNotMatch(cssRules(css, /^\.vam-card-resize-y$|^\.vam-card-resize-corner$/).map(r => r.body).join(''), /pointer-events:\s*none/, 'height and corner handles are untouched');
 });
 // ---- bug bash A #04: the hover preview never covers the card it describes ----
-function hoverHarness(hostWidth, hostHeight, cardRect, { tools = null, selectedNeighbours = [], previewScale = 120 } = {}) {
+function hoverHarness(hostWidth, hostHeight, cardRect, { tools = null, selectedNeighbours = [], previewScale = 120, why } = {}) {
   const { VisualAgentMapView } = require('../support-replay.cjs').load('experiences/visual-map/view.ts', { obsidian: { ...obsidian, Component: class {}, MarkdownRenderChild: class {}, MarkdownRenderer: { render() { return Promise.resolve(); } } } }, {
     window: { setTimeout, clearTimeout }, CSS: { escape: s => s }, createDiv: o => dom.element('div', o), createEl: (tag, o) => dom.element(tag, o)
   });
@@ -4200,7 +4194,7 @@ function hoverHarness(hostWidth, hostHeight, cardRect, { tools = null, selectedN
   const view = Object.create(VisualAgentMapView.prototype);
   Object.assign(view, { app: { vault: { getAbstractFileByPath: () => null } }, contentEl: { querySelector: () => host }, plugin: { settings: { previewScale }, researchProgress: null }, map: { nodes: [{ id: 'a', path: 'a.md' }] }, presentation: null, hoverCard: null });
   const box = rect => ({ ...rect, width: rect.right - rect.left, height: rect.bottom - rect.top });
-  const card = { dataset: { nodeId: 'a' }, getBoundingClientRect: () => cardRect, querySelector: selector => (selector === '.vam-node-tools' && tools ? { getBoundingClientRect: () => box(tools) } : null) };
+  const card = { dataset: { nodeId: 'a', ...(why ? { changeWhy: why } : {}) }, getBoundingClientRect: () => cardRect, querySelector: selector => (selector === '.vam-node-tools' && tools ? { getBoundingClientRect: () => box(tools) } : null) };
   const neighbour = (rect, selected) => ({ classList: { contains: name => name === 'is-selected' && selected }, getBoundingClientRect: () => box(rect), querySelector: () => null });
   view.mapCanvas.cardEls = new Map([['a', card], ...selectedNeighbours.map((rect, i) => [`n${i}`, neighbour(rect, true)]), ['unselected', neighbour({ left: 0, top: 0, right: hostWidth, bottom: hostHeight }, false)]]);
   view.hoverPreview.showHoverCard(card, { title: 'T', summary: '', preview: 'body' });
@@ -4208,6 +4202,14 @@ function hoverHarness(hostWidth, hostHeight, cardRect, { tools = null, selectedN
   const px = key => (view.hoverPreview.hoverCard ? parseFloat(view.hoverPreview.hoverCard.style[key]) : NaN);
   return { shown: !!view.hoverPreview.hoverCard, left: px('left'), top: px('top'), width: px('width'), maxHeight: px('maxHeight'), preview };
 }
+test('why a card is marked, and what to do, is in its preview, under the title; a card without a mark has no such line', () => {
+  const card = { left: 150, top: 200, right: 250, bottom: 260 };
+  const lines = preview => preview.children.filter(item => /vam-hover-why/.test(item.cls ?? '')).map(item => item.text);
+  const marked = hoverHarness(1200, 800, card, { why: 'Changed since\nNext: Synthesize' }).preview;
+  assert.deepEqual(lines(marked), ['Changed since\nNext: Synthesize']);
+  assert.match(marked.children[1].cls, /vam-hover-why/, 'right under the title');
+  assert.deepEqual(lines(hoverHarness(1200, 800, card).preview), []);
+});
 const intersects = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 test('bug bash #04: a narrow canvas puts the preview beside, above or below the card, never over it; a wide canvas keeps it on the right', () => {
   const card = { left: 150, top: 200, right: 250, bottom: 260 };
@@ -4628,6 +4630,8 @@ test('map sources panel (external folders): path row, Enter and Add, orange reas
   assert.ok(!JSON.stringify(dom.findAll(panel, () => true).map(c => [c.text, c.attrs])).includes('SECRET'), 'no path anywhere in the panel');
   const removes = dom.findAll(panel, c => c.tag === 'button' && (c.cls ?? '').includes('vam-map-sources-remove'));
   assert.equal(removes[0].attrs['aria-label'], 'Remove "docs"'); removes[1].click(); assert.deepEqual(plain(log.removed), [externals[1]]);
+  input.value = '  '; add.focus(); add.click(); await dom.tick();
+  assert.deepEqual([dom.focusedNow() === input, calls.length], [true, 0], 'Add without a path puts the cursor where the path goes');
   // Refused: the reason shows in the orange block, with the pasted text; the draft stays for editing.
   answer = 'relative'; input.value = 'research'; input.fire('input'); assert.equal(session.pathDraft, 'research');
   input.fire('keydown', { key: 'Enter', preventDefault() {} }); await dom.tick();
@@ -4911,9 +4915,9 @@ const b17Header = ({ popout = false, collapsed = true, nodes = 1 } = {}) => {
   const reader = () => dom.find(header, c => c.tag === 'button' && (c.cls ?? '').includes('vam-reader-toggle'));
   return { ...fx, calls, rightSplit, header, order, reader, layoutHandlers };
 };
-integrationTest('B17 header: data sources, search, undo, redo, book, share, research all (owner 2026-12-03), ⋯, then the reader toggle; the canvas toolbar no longer has the sources button', () => {
+integrationTest('B17 header: data sources, search, undo with the ▾ of what was removed, redo, book, share, research all (owner 2026-12-03), ⋯, then the reader toggle; the canvas toolbar no longer has the sources button', () => {
   const fx = b17Header();
-  assert.deepEqual(fx.order(), ['sources', 'search', 'undo-2', 'redo-2', 'book', 'share', 'research-all', 'research-all-more', 'more-vertical', 'panel-right']);
+  assert.deepEqual(fx.order(), ['sources', 'search', 'undo-2', 'chevron-down', 'redo-2', 'book', 'share', 'research-all', 'research-all-more', 'more-vertical', 'panel-right']);
   const search = dom.find(fx.header, c => c.tag === 'button' && c.dataset.icon === 'search');
   assert.equal(search.attrs['aria-label'], 'Search this map');
   let searched = 0; fx.view.mapFind.openMapSearch = () => searched++;
@@ -4983,13 +4987,7 @@ test('B17 styles: the narrow header hides all but title, undo and ⋯; the chat 
   assert.match(css, /\.vam-view\.is-header-narrow \.vam-aim-statusbar, \.vam-view\.is-header-narrow \.vam-integration-progress \{[^}]*flex-wrap: nowrap;/);
   assert.match(css, /\.vam-view\.is-header-narrow \.vam-aim-statusbar > span, \.vam-view\.is-header-narrow \.vam-integration-progress > span \{[^}]*text-overflow: ellipsis;/);
   assert.match(css, /\.vam-view\.is-header-narrow \.vam-aim-statusbar > button, \.vam-view\.is-header-narrow \.vam-integration-progress > button \{[^}]*flex: none;/);
-  const pinned = css.match(/\.vam-view\.is-header-narrow \.vam-multi-research-statusbar \{([^}]*)\}/);
-  assert.ok(pinned, 'narrow research bar rule');
-  assert.match(pinned[1], /position: sticky;/); assert.match(pinned[1], /top: 0;/);
-  const zOf = re => Number(css.match(re)[1]);
-  const barZ = Number(pinned[1].match(/z-index: (\d+);/)[1]);
-  assert.ok(barZ > zOf(/\.vam-selection-bar \{[^}]*z-index: (\d+)/), 'above the selection bar');
-  assert.ok(!/\.vam-zoom-controls \{[^}]*z-index: (\d+)/.test(css) || barZ > zOf(/\.vam-zoom-controls \{[^}]*z-index: (\d+)/), 'above the zoom bar');
+  assert.doesNotMatch(css, /vam-multi-research-statusbar/, 'a research has no bar of its own: its count and Stop are in the header');
   const source = fs.readFileSync(path.join(root, 'experiences/visual-map/canvas-chrome.ts'), 'utf8');
   assert.match(source, /const CHAT_RAIL_WIDTH = 28;/);
 });
@@ -5047,7 +5045,7 @@ test('B12-y: release measures the cards that kept their own height in one batch 
 test('B12-y: holdDetailHeights(false) holds from the last normal heights, then measures all cards in one batch', () => {
   const { view, log, makeCard, phases } = batchProbe();
   const cards = ['a', 'b', 'c'].map(makeCard);
-  view.map = { id: 'm' }; view.mapLayout.heightsSeenMap = 'm'; view.mapLayout.heightsSeen = new Map([['n1', 70], ['n2', 70], ['n3', 70]]);
+  Object.assign(view, { map: { id: 'm', nodes: [] }, plugin: {}, selection: { state: {} } }); require('../support-heights.cjs').sawHeights(view, { n1: 70, n2: 70, n3: 70 });
   view.mapCanvas.cardEls = new Map(cards.map((card, i) => [`n${i + 1}`, card]));
   view.cardFit.holdDetailHeights(false);
   assert.equal(phases(), 'wrw', 'writes, then one measuring read, then the classes on');
@@ -5126,8 +5124,8 @@ integrationTest('1-ii card: the block is hidden in multi-select, when AI-locked,
   assert.ok(tsCard().block, 'control: shown');
   assert.equal(tsCard({ setup: view => { view.selection.toggleMultiSelect(); } }).block, undefined, 'multi-select');
   assert.equal(tsCard({ notes: { fact: { aiLocked: true } } }).block, undefined, 'AI-locked');
-  assert.equal(tsCard({ setup: view => { view.plugin.topicRuns.isBusy = path => path === 'fact.md'; } }).block, undefined, 'a run on the card');
-  assert.equal(tsCard({ setup: view => { view.plugin.topicRuns.isBusy = path => path === 'fact.md'; }, id: 'hyp' }).block !== undefined, true, 'a run on another card does not hide it');
+  assert.equal(tsCard({ setup: view => { view.plugin.running = new Set(['fact.md']); } }).block, undefined, 'a run on the card');
+  assert.equal(tsCard({ setup: view => { view.plugin.running = new Set(['fact.md']); }, id: 'hyp' }).block !== undefined, true, 'a run on another card does not hide it');
   assert.equal(tsCard({ setup: view => { view.cardRuns.startingTasks.set('fact.md', new AbortController()); } }).block, undefined, 'a run starting on the card');
   assert.equal(tsCard({ setup: view => { view.researchAllRuns.isRunning = () => true; } }).block, undefined, 'Research All');
   assert.equal(tsCard({ setup: view => { view.presentationSession.presentation = {}; } }).block, undefined, 'a presentation');
@@ -5187,6 +5185,12 @@ integrationTest('1-ii status bar: closing hides it only for the suggestions wait
   dom.find(t1.bar(), i => i.tag === 'button' && i.text === '×').click();
   t1.view.notes.set('fact', { ...t1.view.notes.get('fact'), titleSuggestion: { title: 'A newer title', reason: 'Another reason.', for: 'FACT' } });
   assert.ok(tsReview(t1.bar()), 'a new suggestion for the same card brings the bar back');
+  // The choice is in the settings, so the same map opened again (another view, the same settings) keeps it closed.
+  const t2 = tsBar({ notes: { other: { titleSuggestion: undefined } } }), later = tsBar({ notes: { other: { titleSuggestion: undefined } } });
+  dom.find(t2.bar(), i => i.tag === 'button' && i.text === '×').click();
+  assert.ok(tsReview(later.bar()), 'control: other settings');
+  later.view.plugin.settings.closedHints = t2.view.plugin.settings.closedHints;
+  assert.equal(tsReview(later.bar()), undefined, 'closed: stays closed after a reload');
 });
 
 test('followPointerDrag: moves until exactly one of release or cancel, and stop ends it silently', () => {

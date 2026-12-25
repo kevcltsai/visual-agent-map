@@ -60,9 +60,18 @@ test('a book tree gets its own area even alone, next to the question tree and th
   assert.equal(zones.TREE_KIND_KEY.book, 'ui.tree_kind_book');
 });
 
+test('the trees keep their names while a book runs on its own tree; a map that is one whole book and an AIM map have none', () => {
+  const research = [node('k', null), node('k1', 'k')], book = [node('b', null, { treeKind: 'book' }), node('b1', 'b')];
+  assert.equal(zones.treesNamed({ nodes: research }, false), true);
+  assert.equal(zones.treesNamed({ nodes: [...research, ...book] }, true), true);
+  assert.equal(zones.treesNamed({ nodes: research }, true), false);
+  assert.equal(zones.treesNamed({ nodes: [...research, ...book], aim: {} }, false), false);
+  assert.equal(zones.treesNamed(null, false), false);
+});
+
 test('the book tree name exists in all three languages', () => {
   const fs = require('node:fs');
-  const want = { 'en.ts': 'Book tree', 'zh-TW.ts': '書樹', 'zh-CN.ts': '书树' };
+  const want = { 'en.ts': 'Book tree', 'zh-TW.ts': '圖文樹', 'zh-CN.ts': '图文树' };
   for (const [file, name] of Object.entries(want))
     assert.match(fs.readFileSync(`${__dirname}/../i18n/${file}`, 'utf8'), new RegExp(`"ui.tree_kind_book": "${name}"`), file);
 });

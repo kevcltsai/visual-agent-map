@@ -266,6 +266,32 @@ export interface CardTree {
   text: string;
   /** Short ref (n1, n2…) to node id, for the cards the text shows; a reply that names another ref is not about this map. */
   refs: Record<string, string>;
+  /** What the parent, the subtopics and the siblings say now, one line each; absent when none of them has a summary. */
+  near?: string;
+}
+
+/** The near cards' block and the longest summary in it, in characters: it goes into every look-up of the card. */
+export const NEAR_CARDS_MAX_CHARS = 1000;
+export const NEAR_SUMMARY_CHARS = 120;
+
+/**
+ * The summaries of the cards next to `cardId`: its subtopics first (they answer parts of its question), then the parent, then the
+ * siblings in the order given. A card that does not fit is left out whole. Untrusted single-line data.
+ */
+function nearCards(
+  card: PlanNode,
+  children: readonly PlanNode[],
+  parent: PlanNode | undefined,
+  siblings: readonly PlanNode[]
+): string {
+  let text = "";
+  for (const node of [...children, ...(parent ? [parent] : []), ...siblings]) {
+    if (node.id === card.id || !node.summary.trim()) continue;
+    const line = `- ${clip(node.title, CARD_TREE_TITLE_CHARS)}: ${clip(summaryLead(node.summary), NEAR_SUMMARY_CHARS)}`;
+    const next = text ? `${text}\n${line}` : line;
+    if (next.length <= NEAR_CARDS_MAX_CHARS) text = next;
+  }
+  return text;
 }
 
 /**
@@ -311,6 +337,7 @@ export function buildCardTree(
   const first = [...path.map(n => n.id), ...siblings.map(n => n.id), ...(index.get(cardId) ?? []).map(n => n.id)];
   const rest = [...(index.get(rootId) ?? []).map(n => n.id)];
   rest.push(...[...distance.keys()].sort((a, b) => distance.get(a)! - distance.get(b)! || order(a) - order(b)));
+  const near = nearCards(byId.get(cardId)!.node, index.get(cardId) ?? [], path.at(-2), siblings);
   const text = CARD_TREE_TEXT[instruction];
   const render = (shown: ReadonlySet<string>): CardTree => {
     const lines: string[] = [];
@@ -332,7 +359,7 @@ export function buildCardTree(
       if (hidden) lines.push(`${"  ".repeat(depth + 1)}- ${text.more(hidden)}`);
     };
     visit(rootId, 0);
-    return { text: lines.join("\n"), refs };
+    return { text: lines.join("\n"), refs, ...(near ? { near } : {}) };
   };
   // Parents come before children in every list, so any prefix is a connected tree.
   const fill = (ids: readonly string[], required: number): CardTree => {
@@ -400,30 +427,29 @@ export function buildKnowledgeOutline(
   }
   const far = (id: string): number => distance.get(id) ?? Number.MAX_SAFE_INTEGER;
   const farthest = [...lines].sort((a, b) => far(b.node.id) - far(a.node.id)).map(line => line.node.id);
-  const withSummary = new Set(lines.map(line => line.node.id));
-  const dropped = new Set<string>();
-  const render = (): string =>
-    lines
-      .filter(line => !dropped.has(line.node.id))
-      .map(({ node, depth }) => {
-        const summary =
-          withSummary.has(node.id) && node.summary
-            ? ` — ${clip(summaryLead(node.summary), KNOWLEDGE_SUMMARY_CHARS)}`
-            : "";
-        const mark = node.id === cardId ? `\u3000${CARD_TREE_TEXT[instruction].mark}` : "";
-        return `${"  ".repeat(depth)}- ${clip(node.title, CARD_TREE_TITLE_CHARS)}${summary}${mark}`;
-      })
-      .join("\n");
-  let text = render();
+  // Every line in both lengths, worked out once: a big map drops hundreds of summaries, one at a time, until the rest fits.
+  const parts = new Map(
+    lines.map(({ node, depth }) => {
+      const head = `${"  ".repeat(depth)}- ${clip(node.title, CARD_TREE_TITLE_CHARS)}`;
+      const mark = node.id === cardId ? `\u3000${CARD_TREE_TEXT[instruction].mark}` : "";
+      const summary = node.summary ? ` — ${clip(summaryLead(node.summary), KNOWLEDGE_SUMMARY_CHARS)}` : "";
+      return [node.id, { head, summary, mark }];
+    })
+  );
+  const width = ({ head, summary, mark }: { head: string; summary: string; mark: string }): number =>
+    head.length + summary.length + mark.length + 1;
+  let length = -1; // The last line has no line break after it.
+  for (const part of parts.values()) length += width(part);
   for (const id of farthest) {
-    if (text.length <= maxChars) break;
-    withSummary.delete(id);
-    text = render();
+    if (length <= maxChars) break;
+    const part = parts.get(id)!;
+    length -= part.summary.length;
+    part.summary = "";
   }
   for (const id of farthest) {
-    if (text.length <= maxChars || id === cardId) break;
-    dropped.add(id);
-    text = render();
+    if (length <= maxChars || id === cardId) break;
+    length -= width(parts.get(id)!);
+    parts.delete(id);
   }
-  return text;
+  return [...parts.values()].map(({ head, summary, mark }) => head + summary + mark).join("\n");
 }

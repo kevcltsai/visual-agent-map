@@ -7,7 +7,7 @@
 Start with a question, a topic or a picture. VAM's AI lays it out as a visual map, researches it with you, and keeps everything as editable Markdown in your vault.
 
 - **Your notes stay yours.** Everything VAM makes is plain Markdown in your vault.
-- **VAM collects nothing on its own.** No telemetry, no stored API keys; AI runs on your own Codex or Claude Code account. VAM sends something to us only when you press Send in its survey or its problem report ([what is sent](INSTALL.md#feedback)).
+- **VAM collects nothing on its own.** No telemetry; AI runs on your own Codex or Claude Code account, or on an Anthropic API key you choose, which stays in Obsidian's secret storage. VAM sends something to us only when you press Send in its survey or its problem report ([what is sent](INSTALL.md#feedback)).
 - **It asks before spending.** VAM asks you to confirm AI usage first, and big jobs say how many AI calls they may take.
 
 Details: [Data and permissions](INSTALL.md#data-and-permissions)
@@ -34,7 +34,7 @@ VAM turns one question into a map of the topics you need to look into, so you se
 
 ![A picture-book map with a preface, chapters and sections, and one illustrated chapter open beside it](assets/screenshots/picture-book.png)
 
-Name a topic and collect pictures for it: a chief editor plans the preface, chapters and sections, and you confirm the plan before anything is written. An author then writes each chapter with pictures and diagrams, and a different AI model proofreads it, so the book reads from start to finish instead of as loose notes. You can stop at any step, or give up the book and keep the map. A finished book can be shared as a single-file ebook that turns one page at a time.
+Pick a few cards, a branch or a whole tree, or start from only a title. The AI plans the opening, the chapters and the closing, and tags the ones it added, so you can leave them out. It writes chapter 1 first and stops once: you read that chapter and look over the plan before the rest is written with pictures and diagrams. When you give proofreading a different AI model than writing, more mistakes are found. You can stop at any step, or give up the book and keep the map. A finished book opens with a cover and pages to turn, and can be shared as a single-file ebook.
 
 ## Start from one picture
 
@@ -53,18 +53,19 @@ The interface is in English, Traditional Chinese and Simplified Chinese; AI answ
 
 ## How VAM keeps results trustworthy
 
-- **The AI checks before it writes.** Research looks at the whole map, so a card leaves to another card what that card covers. The AI decides on its own whether to search the web; pictures and videos follow Settings → Quality, time and usage.
-- **A second AI call proofreads.** Standard and In-depth research have a separate AI call proofread the note against its sources and fix only the problem sentences. If the proofread cannot run, the note is kept.
-- **You choose the models.** Drawing the tree and the map chat can use their own, faster model.
-- **You see the cost up front.** Estimates say "at most N AI calls" before a large job starts. **Research all** can use existing data only, or search the web to fill gaps.
+- **The AI checks before it writes.** Research looks at the whole map, so a card leaves to another card what that card covers. The AI decides on its own whether to search the web; pictures, videos and charts follow the research depth you pick.
+- **Full research goes back to the pages.** AI sometimes writes things a page does not say, so VAM opens the pages the note cites and compares the text with them. A number found on none of them is taken out and named in the note's update log, or marked "(compare with the source)". If this check cannot run, the note is kept.
+- **Each card shows its trust level.** Low, Medium or High says how far the text was compared with its pages. Quick research only reads search results, so it stays Low. High means every number was found on its pages, not that everything is right.
+- **You choose the models.** Pick a model once in the chat box, and chat, trees and research all use it; picture books have their own four models.
+- **You see the usage up front.** Large jobs show an estimate before they start, and **Research all** lets you choose the cards and the depth.
 
 ## Privacy
 
-VAM has no telemetry and stores no API keys. AI features start the Codex or Claude Code program you installed as a separate program on your computer, which sends the relevant notes, map content and selected pictures to OpenAI or Anthropic (your plan's allowance or charges apply) and searches the web when the AI decides to and for picture search. Research that carries your reference documents works from search results and does not open pages (updating a living card with reference documents can still open pages), and pictures in notes load from their own websites. Picture books may also search Wikimedia Commons directly, and research checks YouTube videos with YouTube's oEmbed service, and when you ask for a file's full text VAM downloads the raw file from GitHub addresses the AI opened. A map's data source can also be a folder outside the vault that you add: VAM only reads it, and keeps the list of those folders in one file on this device, outside the vault. Share files are never uploaded. Full details: [Data and permissions](INSTALL.md#data-and-permissions).
+VAM has no telemetry and keeps no API key in its own files: if you choose to pay for Claude Code with an Anthropic API key, the key stays in Obsidian's secret storage. AI features start the Codex or Claude Code program you installed as a separate program on your computer, which sends the relevant notes, map content and selected pictures to OpenAI or Anthropic (your plan's allowance or charges apply) and searches the web when the AI decides to and for picture search. Research that carries your reference documents works from search results and does not open pages (updating a living card with reference documents can still open pages), and pictures in notes load from their own websites. Picture books may also search Wikimedia Commons directly, and research checks YouTube videos with YouTube's oEmbed service, and when you ask for a file's full text VAM downloads the raw file from GitHub addresses the AI opened. A map's data source can also be a folder outside the vault that you add: VAM only reads it, and keeps the list of those folders in one file on this device, outside the vault. Share files are never uploaded. Full details: [Data and permissions](INSTALL.md#data-and-permissions).
 
 ## Credits and license
 
-Version 0.39.0 (requires Obsidian 1.13.7+) is licensed under AGPL-3.0-only. Published versions 0.22.0–0.36.0 remain under Apache-2.0, while 0.21.0 and earlier remain under AGPL-3.0-only. The Visual Agent Map name and logo are not licensed; see [NOTICE](NOTICE).
+Version 0.40.0 (requires Obsidian 1.13.7+) is licensed under AGPL-3.0-only. Published versions 0.22.0–0.36.0 remain under Apache-2.0, while 0.21.0 and earlier remain under AGPL-3.0-only. The Visual Agent Map name and logo are not licensed; see [NOTICE](NOTICE).
 
 [Report an issue](https://github.com/kevcltsai/visual-agent-map/issues) · [Changelog](CHANGELOG.md) · [AGPL-3.0-only](LICENSE) · [Retained Apache-2.0](LICENSES/Apache-2.0.txt)
 

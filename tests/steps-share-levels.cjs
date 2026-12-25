@@ -1,0 +1,160 @@
+// 「閱讀」 in the exported HTML: the page runs the map's own reading view (experiences/visual-map/levels/). What only the notes' Markdown
+// tells travels in the file, every word that code can say is in it, and the page opens as the map stood when it was exported.
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { load, obsidian } = require('./support.cjs');
+const { payload, withChrome, pageOf, dumpDomLight, pageTools } = require('./support-sharing-viewer.cjs');
+
+const root = path.resolve(__dirname, '..');
+const read = file => fs.readFileSync(path.join(root, file), 'utf8');
+const plain = value => JSON.parse(JSON.stringify(value));
+const { withLevels } = load('experiences/sharing/share-levels.ts', { obsidian });
+const { LEVEL_WORDS } = load('experiences/sharing/share-viewer-ui.ts');
+
+test('every word the shared reading code can put on a page is in the file, or never comes up there', () => {
+  // Editing, AI, plans that wait for a yes, suggested and related cards: none of these is in an exported page.
+  const never = ['card_tool_more', 'level_drawn_in_all', 'level_fold_wait', 'map_chat_ghost_label', 'related_cards', 'run_left_again', 'suggested_cards'];
+  const shared = /assert\.deepEqual\(inputs, \[([^\]]*)\]\)/.exec(read('tests/suites/sharing-viewer.cjs'))[1].match(/experiences\/visual-map\/levels\/[^']+/g);
+  assert.ok(shared.length > 10, 'the list of what the page is built from');
+  const said = new Set(shared.flatMap(file => [...read(file).matchAll(/"ui\.(level_\w+|related_\w+|suggested_\w+|run_\w+|card_\w+|map_chat_\w+)"/g)].map(([, key]) => key)));
+  assert.deepEqual([...said].filter(key => !LEVEL_WORDS.includes(key)).sort(), never, 'a new word: add it to LEVEL_WORDS, or here when an exported page never says it');
+  assert.deepEqual(plain(LEVEL_WORDS.filter(word => !said.has(word))), [], 'a word no page says any more');
+});
+
+const node = (id, parentId) => ({ id, parentId, path: `Maps/${id}.md`, x: 0, y: 0, collapsed: false });
+const note = more => ({ title: 'A', summary: 'So it is.', preview: '', detail: '', detailLead: '', status: 'completed', ...more });
+const map = { id: 'm', title: 'M', version: 1, viewport: { x: 0, y: 0, zoom: 1 }, nodes: [node('r', null), node('a', 'r'), node('b', 'r')] };
+const file = (levels, notes, withNotes = true) =>
+  plain(withLevels({ nodes: map.nodes.map(({ id }) => ({ id, detailHtml: id === 'a' ? '<h2>Why</h2><h2>Sources</h2>' : undefined })) }, { map, notes: new Map(Object.entries(notes)), levels }, withNotes));
+
+test('the file says how the map stood; a file made without an open map stays as it was', () => {
+  const stood = { shown: true, tabs: false, two: true, card: 'a' };
+  assert.deepEqual(file(stood, {}).levels, { shown: true, two: true, card: 'a', sources: ['Sources'] });
+  assert.deepEqual(file({ shown: false, tabs: true, two: false, card: 'gone' }, {}).levels, { tabs: true, sources: ['Sources'] }, 'a card that is not in the file is not opened');
+  assert.equal('levels' in file(undefined, {}), false);
+});
+
+test('a card tells what its page shows; without the notes nothing of them travels', () => {
+  const notes = { r: note(), a: note({ detail: '## Why\nBecause of this and that.\n\n## How\nLike this.' }), b: note({ preview: 'A longer preview.' }) };
+  const { nodes } = file({ shown: true, tabs: false, two: false, card: null }, notes);
+  const reading = id => nodes.find(item => item.id === id).reading;
+  assert.equal(reading('r'), undefined);
+  assert.equal(reading('a').text, true);
+  assert.deepEqual(reading('a').parts, ['Why', 'How']);
+  assert.equal(reading('b').preview, true);
+  assert.equal(reading('b').text, undefined);
+  const without = JSON.stringify(file({ shown: true, tabs: false, two: false, card: null }, notes, false).nodes.map(item => item.reading));
+  assert.ok(!/Why|How|text|preview/.test(without), without);
+});
+
+test('what a note hides and the folders of the notes it links to do not travel in the names of its parts', () => {
+  const detail = ['## Why', 'Because.', '%%', '## Hidden by percent', '%%', '<!-- ## Hidden by comment -->', '<!--', '## Hidden below', '-->', '## See [[Private/M/b]]', 'x', '## With ![[Private/pic.png]] picture', 'y', '## Called [[Private/M/b|by name]]', 'z'].join('\n');
+  const { nodes } = file({ shown: true, tabs: false, two: false, card: null }, { a: note({ detail }), b: note({ detail: '- **[[Private/M/c]]**: one\n- **Two**: two\n- **Three**: three' }) });
+  assert.deepEqual(nodes.find(item => item.id === 'a').reading.parts, ['Why', 'See b', 'With  picture', 'Called by name']);
+  assert.ok(!/Private|Hidden/.test(JSON.stringify(nodes.map(item => item.reading))));
+});
+
+const STATE = `(() => {
+  const canvas = document.querySelector('.vam-canvas'), seen = el => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden';
+  const cards = selector => [...document.querySelectorAll(selector)].filter(seen).map(el => el.dataset.levelId);
+  return {
+    levels: canvas.classList.contains('is-levels-shown'),
+    reading: canvas.classList.contains('is-level-reading'),
+    title: document.querySelector('.vam-read-title')?.textContent ?? null,
+    text: document.querySelector('.vam-read-paper')?.textContent ?? '',
+    whole: cards('.vam-node[data-level-id]:not(.vam-read-card)').length,
+    names: cards('button.vam-card-name[data-level-id]').length,
+    pressed: [...document.querySelectorAll('.vam-level-pick [aria-pressed=true]')].filter(seen).map(el => el.textContent),
+    stage: document.querySelector('.vam-stage').style.transform
+  };
+})()`;
+const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+/** The page of the fixture, exported with the reading view as `levels` says. */
+const visit = (t, levels, drive, more = {}) =>
+  withChrome(t, 'vam-share-levels-', async (chrome, directory) => {
+    const data = payload();
+    data.levels = levels;
+    Object.assign(data, { treeAreas: true }, more);
+    for (const item of data.nodes) if (item.detailHtml) item.reading = { text: true };
+    await dumpDomLight(chrome, directory, await pageOf(directory, data), 60000, async send => {
+      const { evaluate, click } = pageTools(send);
+      const state = () => evaluate(STATE);
+      const after = async act => { await act(); await pause(700); return state(); };
+      await drive({ send, evaluate, click, state, after });
+    });
+  });
+const CARD = id => `.vam-node[data-level-id="${id}"]`;
+
+/** Presses the button on screen with this text. */
+const press = text => `[...document.querySelectorAll('button')].find(el => el.getClientRects().length && el.textContent.includes(${JSON.stringify(text)})).click()`;
+
+test('the page opens in the reading view: a card opens for reading, its parts lead on, and every way back leads back (headless Chrome)', t =>
+  visit(t, { shown: true }, async ({ state, after, click, evaluate, send }) => {
+    const whole = await state();
+    assert.deepEqual([whole.levels, whole.reading, whole.pressed], [true, false, ['Read']]);
+    const heat = await after(() => click(CARD('heat')));
+    assert.deepEqual([heat.reading, heat.title], [true, 'Heat and food']);
+    assert.match(heat.text, /Heat changes proteins/, 'its note is on the page');
+    assert.equal(heat.names, 2, 'the cards two levels down stand by name');
+    assert.equal((await after(() => evaluate(press('Maillard reaction →')))).title, 'Maillard reaction');
+    assert.equal((await after(() => evaluate(press('One level up')))).title, 'Heat and food');
+    await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+    await pause(700);
+    const back = await state();
+    assert.deepEqual([back.reading, back.stage], [false, whole.stage], 'Escape: the whole map, where it stood');
+  }));
+
+test('a branch that became a map of its own keeps its place: its name is there, a press opens nothing and reading passes it by (headless Chrome)', t => {
+  const { x, y } = payload().nodes.find(item => item.id === 'salt');
+  const refs = [{ id: 'split-1', parentId: 'salt', title: 'Sugar in food', x: x + 300, y: y - 500 }, { id: 'other', parentId: 'salt', title: 'A plain reference', x: x + 300, y }];
+  return visit(t, { shown: true, card: 'salt' }, async ({ state, after, evaluate }) => {
+    const names = await evaluate(`[...document.querySelectorAll('.vam-read-card')].map(el => el.textContent)`);
+    assert.match(names.join('|'), /Sugar in food/);
+    assert.doesNotMatch(names.join('|'), /A plain reference/, 'only a split-off branch is a card here, as on the map');
+    const before = await state();
+    assert.equal((await after(() => evaluate(`document.querySelector('.vam-read-card[data-level-id="split-1"]').click()`))).title, before.title);
+    assert.doesNotMatch(await evaluate(`document.querySelector('.vam-read-onward')?.textContent ?? ''`), /Sugar in food/);
+  }, { refs });
+});
+
+test('the third level folds, and 「all cards」 and back give each view its own place (headless Chrome)', t =>
+  visit(t, { shown: true }, async ({ state, after, evaluate }) => {
+    const whole = await state();
+    const two = await after(() => evaluate(press('Fold third level')));
+    assert.ok(two.whole < whole.whole, `${two.whole} of ${whole.whole} cards`);
+    assert.equal((await after(() => evaluate(press('Unfold third level')))).whole, whole.whole);
+    const all = await after(() => evaluate(press('All cards')));
+    assert.deepEqual([all.levels, all.pressed, all.whole], [false, ['All cards'], 0]);
+    assert.notEqual(all.stage, whole.stage, 'the map has its own camera');
+    const again = await after(() => evaluate(press('Read')));
+    assert.deepEqual([again.levels, again.whole], [true, whole.whole]);
+    assert.equal((await after(() => evaluate(press('All cards')))).stage, all.stage);
+  }));
+
+test('a file made with a card open, or with the third level folded, opens that way; one made in the other view opens there (headless Chrome)', async t => {
+  await visit(t, { shown: true, two: true, card: 'water' }, async ({ state, after, evaluate }) => {
+    assert.equal((await state()).title, 'Water in food');
+    await after(() => evaluate(press('Whole map')));
+    assert.match(await evaluate(`document.querySelector('.vam-level-fold').textContent`), /Unfold/);
+  });
+  await visit(t, {}, async ({ state }) => {
+    const { levels, pressed } = await state();
+    assert.deepEqual([levels, pressed], [false, ['All cards']]);
+  });
+});
+
+test('a drag that starts on a card moves the whole map and opens nothing (headless Chrome)', t =>
+  visit(t, { shown: true }, async ({ state, after, evaluate, send }) => {
+    const { stage } = await state();
+    const { x, y } = await evaluate(`(() => { const r = document.querySelector('${CARD('heat')}').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+    const mouse = (type, dx = 0) => send('Input.dispatchMouseEvent', { type, x: x + dx, y: y + dx, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 });
+    const moved = await after(async () => {
+      await mouse('mousePressed');
+      for (const dx of [10, 30, 60]) await mouse('mouseMoved', dx);
+      await mouse('mouseReleased', 60);
+    });
+    assert.equal(moved.reading, false);
+    assert.notEqual(moved.stage, stage);
+  }));

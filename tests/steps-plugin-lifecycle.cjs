@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const S = require('./support.cjs');
 
 const { default: Plugin } = S.load('main.ts', { obsidian: S.obsidian });
+const { stopAtAppExit } = S.load('experiences/app-exit.ts', { obsidian: S.obsidian });
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 function newPlugin() {
@@ -60,7 +61,7 @@ test('app quit (window beforeunload, no onunload) stops every running AI call so
   const plugin = newPlugin();
   const registered = [];
   plugin.registerDomEvent = (target, type, callback) => registered.push({ target, type, callback });
-  plugin.registerAppExitStop();
+  stopAtAppExit(plugin);
   assert.equal(registered.length, 1);
   assert.equal(registered[0].type, 'beforeunload');
   assert.equal(typeof registered[0].target.setTimeout, 'function', 'registered on the plugin window');
@@ -142,7 +143,7 @@ async function bootWithOrphan(migrated, { hideUntilScanned }) {
   const on = (name, handler) => { handlers.push([name, handler]); return {}; };
   plugin.app = { ...f.app, fileManager: f.app.fileManager,
     metadataCache: { ...f.app.metadataCache, on: () => ({}) },
-    vault: { ...f.app.vault, on, getMarkdownFiles: () => f.app.vault.getMarkdownFiles().filter(file => state.scanned || file.path !== orphan.path) },
+    vault: { ...f.app.vault, on, getAllLoadedFiles: () => [], getMarkdownFiles: () => f.app.vault.getMarkdownFiles().filter(file => state.scanned || file.path !== orphan.path) },
     workspace: { onLayoutReady: callback => layoutCallbacks.push(callback), on: () => ({}), getLeavesOfType: () => [], getActiveFile: () => null, getActiveViewOfType: () => null, layoutReady: false }, loadLocalStorage: () => null, saveLocalStorage() {} };
   plugin.loadData = async () => ({ migrated, structureVersion: 2, workspaceInitialized: true, noteStylesFolder: 'WS/Styles' });
   plugin.saveData = async () => {};

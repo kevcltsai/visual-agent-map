@@ -1,3 +1,4 @@
+import type { ChatTurns } from "./chat-turns";
 import { type MapSession } from "./session/map-session";
 import { type TopicSelection } from "./topic-selection";
 import { type MapQueue } from "./map-queue";
@@ -5,8 +6,7 @@ import { type KnowledgeRefLayer } from "./knowledge-ref-layer";
 import { type MapCamera } from "./map-camera";
 import { type MapCanvas } from "./map-canvas";
 import { type MapChatPanel } from "./map-chat";
-import { type MapChatConversation } from "./map-chat-conversation";
-import { type ChatReplyLoop } from "./chat-reply-loop";
+import { type MapChatHost } from "./map-chat-types";
 import { type Summaries } from "./summaries";
 import { type MapDocument, type MapNode } from "../../map-model";
 import { type CorpusCard } from "./cross-map-corpus";
@@ -17,7 +17,6 @@ import { visibleKnowledgeRefs } from "./knowledge-refs";
 import { buildImpact } from "../../core/map-impact";
 import { normalizeVaultPath } from "../../core/map-chat-guard";
 import { type TopicKind } from "../../note-values";
-import { NameModal } from "../../ui/modals/name-modal";
 import type VisualAgentMapPlugin from "../../main";
 
 /** How long a located card flashes (Locate on a chat result, resume item or the corner hint). */
@@ -33,8 +32,7 @@ export interface ChatMapLinksHost {
   mapCamera(): MapCamera;
   mapCanvas(): MapCanvas;
   chat(): MapChatPanel | null;
-  mapChatConversation(): MapChatConversation;
-  chatReplyLoop(): ChatReplyLoop;
+  chatTurns(): Pick<ChatTurns, "applying" | "apply" | "flushSteers">;
   summaries(): Summaries;
   render(): void;
 }
@@ -75,17 +73,11 @@ export class ChatMapLinks {
   private get chat(): MapChatPanel | null {
     return this.host.chat();
   }
-  private get mapChatConversation(): MapChatConversation {
-    return this.host.mapChatConversation();
-  }
-  private get chatReplyLoop(): ChatReplyLoop {
-    return this.host.chatReplyLoop();
+  private get chatTurns(): ReturnType<ChatMapLinksHost["chatTurns"]> {
+    return this.host.chatTurns();
   }
   private get summaries(): Summaries {
     return this.host.summaries();
-  }
-  private get app(): VisualAgentMapPlugin["app"] {
-    return this.host.plugin().app;
   }
   private render(): void {
     this.host.render();
@@ -153,10 +145,10 @@ export class ChatMapLinks {
   /** "Only the type" of an ask_topic_kind: one set_topic_kind, applied like any reply, its result lines added to the answer. */
   async chatPickKind(ids: string[], kind: TopicKind): Promise<void> {
     const chat = this.chat;
-    if (!chat || this.closed || chat.isBusy || this.mapChatConversation.applying || !this.map) return;
-    this.mapChatConversation.applying = true;
+    if (!chat || this.closed || chat.isBusy || this.chatTurns.applying || !this.map) return;
+    this.chatTurns.applying = true;
     try {
-      const lines = await this.chatReplyLoop.applyMapChatActions(
+      const lines = await this.chatTurns.apply(
         { actions: [{ kind: "set_topic_kind", nodeIds: ids, topicKind: kind }], rejected: [] },
         { mdHashes: {}, topicHashes: {} }
       );
@@ -164,9 +156,9 @@ export class ChatMapLinks {
     } catch (error) {
       if (this.chat === chat) chat.appendLines([{ status: "failed", text: errorMessage(error) }]);
     } finally {
-      this.mapChatConversation.applying = false;
+      this.chatTurns.applying = false;
     }
-    if (!this.closed) this.mapChatConversation.flushSteers(true);
+    if (!this.closed) this.chatTurns.flushSteers(true);
   }
   /** Starts topic selection with exactly the card's direct subtopics picked (replacing any earlier selection). */
   selectSubtopics(node: MapNode): void {
@@ -181,16 +173,28 @@ export class ChatMapLinks {
     const node = this.map?.nodes.find(item => item.id === id);
     return node ? (this.notes.get(id)?.title ?? node.path) : null;
   }
-  /** The selection bar's "Add frame": asks for the optional label, then frames the selected topics. */
+  /** What the chat asks about cards by their title, and the quick research of the card a reply doubts. */
+  titleHost(levels: {
+    card(id: string, requirements?: string): Promise<boolean>;
+  }): Pick<MapChatHost, "topicTitle"> & Required<Pick<MapChatHost, "newestCard" | "researchCard">> {
+    return {
+      topicTitle: id => this.chatTopicTitle(id),
+      newestCard: title => this.map?.nodes.filter(node => this.chatTopicTitle(node.id) === title).at(-1)?.id ?? null,
+      researchCard: async (id, words) => {
+        if (this.chatTopicTitle(id) !== null) return levels.card(id, words);
+        new Notice(t("ui.card_task_gone"));
+        return false;
+      }
+    };
+  }
+  /** The selection bar's "Add frame": frames the selected topics at once and opens the frame's label for typing (it may stay empty). */
   openAddBoundary(): void {
     const ids = [...this.selection.state.multiSelected];
     if (!this.map || !ids.length) return;
-    new NameModal(
-      this.app,
-      t("ui.canvas_boundary_name"),
-      "",
-      label => this.mapQueue.enqueue(async () => void (await this.summaries.addBoundary(ids, label))),
-      { allowEmpty: true }
-    ).open();
+    if (this.summaries.foldedAway(ids)) return void new Notice(t("ui.level_folded_in_all"));
+    this.mapQueue.enqueue(async () => {
+      const id = await this.summaries.addBoundary(ids);
+      if (id && !this.closed) this.summaries.editBoundaryLabel(id);
+    });
   }
 }

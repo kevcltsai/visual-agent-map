@@ -57,12 +57,28 @@ export interface AiMilestones {
     completedAt?: string;
     query?: string;
     failed?: boolean;
+    /** Of an opened page, as Claude's CLI reports it: what one page costs can only be told from its length. */
+    url?: string;
+    status?: number;
+    /** What was downloaded, before the CLI turned it into text. */
+    bytes?: number;
+    /** The page's length as text, only known when it was too long to be read whole. */
+    pageChars?: number;
+    /** The length of what the calling model got back. */
+    answerChars?: number;
   }>;
   stages?: Array<{ stage: string; at: string }>;
   slowShownAt?: string;
   resendOf?: string;
   resentAs?: string;
   usage?: ReportedAiUsage;
+  /** The model that answered, as the CLI reported it: the name VAM passes ("sonnet") can come to mean another model when the CLI updates. */
+  modelId?: string;
+  /** Present when the call was paid with the user's own API key instead of the signed-in account. */
+  payer?: "apiKey";
+  cliVersion?: string;
+  /** How often the call used the web, counted in full: `searches` keeps only the first entries. `distinctPages` counts each address once. */
+  web?: { searches: number; pages: number; distinctPages: number };
 }
 
 export interface AiExchange {

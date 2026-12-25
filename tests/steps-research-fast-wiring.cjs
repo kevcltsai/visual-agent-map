@@ -1,6 +1,7 @@
 // Fast multi-card research, packet 3: the real batch code over fake AI calls that are held and released, so each test shows the
 // order and what runs at the same time, not only the final text.
 const { test } = require('node:test');
+const { watchDone } = require('./support-just-done.cjs');
 const assert = require('node:assert/strict');
 // The waits of the overload retry run at once here; set before support.cjs loads the product code.
 const waits = [], realSetTimeout = global.setTimeout;
@@ -614,9 +615,10 @@ test('research all: a parent that cites the root of a tree with one card to writ
 test('research all: a parent whose lower cards all failed is skipped, not failed, however many there are', async () => {
   for (const children of [2, 12]) {
     const h = await fast({ make: raHarness, children, ask: entry => { if (entry.title.startsWith('Kid')) throw new Error('kid broke'); return answer(entry); } });
-    await reread(h); notices.length = 0;
+    await reread(h); const left = watchDone(h.view);
     await h.view.researchAll.startResearchAll(); await settled();
-    assert.ok(notices.some(text => new RegExp(`: 1 skipped, ${children} failed`).test(text)), notices.join('|'));
+    assert.deepEqual(left().done, []);
+    assert.deepEqual(left().left, h.kids.map((_, index) => `failed:Kid${index + 1}`).sort());
   }
 });
 
@@ -637,16 +639,16 @@ test('P3-4: stop ends both batches and the waiting question tree never starts', 
 // The real background chart queue behind the view double; every chart step hangs until it is stopped.
 const realCharts = h => {
   h.host.aiTasks = { chartEligible: () => true, chartDetail: ({ signal }) => new Promise((_resolve, reject) => signal.addEventListener('abort', () => reject(Object.assign(new Error('Aborted'), { name: 'AbortError' })), { once: true })), failExchange() {} };
-  h.host.addChartsAfterWrite = job => h.host.topicRuns.charts.addChartsAfterWrite(job);
+  delete h.host.topicRuns.charts.addChartsAfterWrite; // the harness stubs it out
   h.host.abortChartJobs = path => h.host.topicRuns.charts.abortCharts(path);
-  delete h.view.noteRecord.queueCharts;
+  delete h.view.plugin.topicRuns.charts.ask;
   return h.host.topicRuns.charts.chartJobs;
 };
 
 test('research all Stop also aborts the chart steps of the cards this run wrote, running and queued, and no other chart step', async () => {
   const h = await knowledge({ children: 15 });
   const jobs = realCharts(h);
-  h.host.addChartsAfterWrite({ path: 'Elsewhere/other.md', context: { title: 'other' }, detail: 'body', model: 'claude:sonnet', apply: async () => true });
+  h.host.topicRuns.charts.addChartsAfterWrite({ path: 'Elsewhere/other.md', context: { title: 'other' }, detail: 'body', model: 'claude:sonnet', apply: async () => true });
   const run = h.view.researchAll.startResearchAll();
   await until(() => h.write.hit.length === 12);
   // 12 cards go on at once: letting them write frees the slots, so the rest arrive and the chart steps pile up past the cap.
@@ -664,7 +666,7 @@ test('research all Stop also aborts the chart steps of the cards this run wrote,
 
 // An integrated parent gets its charts like a researched card: started right after its note is written, ended by the Stop of its run.
 test('charts of integrated parents: 全部研究 in one batch, one by one and the chat roll-up queue them; Stop of the run ends them', async () => {
-  const record = h => { const jobs = []; h.view.noteRecord.queueCharts = job => jobs.push(job); return jobs; };
+  const record = h => { const jobs = []; h.view.plugin.topicRuns.charts.ask = (job, { owner }) => jobs.push({ ...job, owner }); return jobs; };
   const together = await fast({ make: raHarness }), batch = record(together);
   await together.view.researchAll.startResearchAll(); await raFinished(together); await settled();
   assert.deepEqual(batch.map(job => job.path).sort(), [together.root, ...together.kids].map(node => node.path).sort());
@@ -679,7 +681,7 @@ test('charts of integrated parents: 全部研究 in one batch, one by one and th
   const chat = await raHarness({ children: 1 }), rolled = record(chat);
   await chat.repo.updateNote(chat.kids[0].path, { summary: 'S', detail: 'D', status: 'completed' });
   const controller = new AbortController();
-  assert.equal(await chat.view.chatRollup.card(chat.root.id, controller.signal), 'written');
+  assert.equal(await chat.view.chatTurns.rollup.card(chat.root.id, controller.signal), 'written');
   assert.deepEqual(rolled.map(job => [job.path, job.owner]), [[chat.root.path, controller.signal]]);
 });
 
@@ -724,11 +726,11 @@ test('P3-7: a waiting question tree reads the notes again first: a final questio
 
 test('P3-8: a knowledge batch that never started says why: locked cards are skipped, a stop is a stop', async () => {
   const all = await knowledge({ children: 2, holds: [] });
-  notices.length = 0;
+  const left = watchDone(all.view);
   all.view.runAvailability.aiLockReason = () => 'locked';
   await all.view.researchAll.startResearchAll(); await settled();
   assert.equal(all.asks.length, 0);
-  assert.ok(notices.some(text => /3 cards: 3 skipped\./.test(String(text))), `three skipped: ${notices.join(' | ')}`);
+  assert.deepEqual(left().left, ['locked:Kid1', 'locked:Kid2', 'locked:Root']);
 });
 
 test('P3-9: a map with no tree areas (picture book, argument map) keeps the chain it had', async () => {

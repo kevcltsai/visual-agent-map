@@ -210,11 +210,16 @@ test('q: a card inserted on top of many siblings is pushed in about linear time 
     }
     return { best, result };
   };
-  const small = timed(30);
-  const large = timed(300);
+  // A busy machine can stretch one measurement; a push that is really slow is slow every time.
+  let small, large, quick = false;
+  for (let attempt = 0; attempt < 5 && !quick; attempt++) {
+    small = timed(30);
+    large = timed(300);
+    quick = large.best < 40 * Math.max(small.best, 0.2);
+  }
   assert.deepEqual(pos(large.result, 'c299'), [360, 299 * 124 + 124]);
   // 10x the cards: linear is ~10x, quadratic ~100x, cubic ~1000x.
-  assert.ok(large.best < 40 * Math.max(small.best, 0.2), `30 siblings ${small.best}ms, 300 siblings ${large.best}ms`);
+  assert.ok(quick, `30 siblings ${small.best}ms, 300 siblings ${large.best}ms`);
 });
 
 // P1.4-a follow-up: the first child of a parent goes under it and pushes what it overlaps, never slides past other branches.
@@ -257,4 +262,18 @@ test('tidy branch: cards hidden under a collapsed card keep no room', () => {
   const y = id => out.find(item => item.id === id).y;
   assert.equal(y('c') - y('b'), y('b') - y('a'));
   assert.ok(y('c') - y('a') < 400, 'siblings sit close: no room kept for the four hidden cards');
+});
+
+test('spare: a push stops at the first gap that takes it, keeps the order of the siblings and leaves nothing covered', () => {
+  // s1 grew over s2; s3 stands close to s2, s4 far below, s4's own child too.
+  const nodes = [node('root', null, 0, 0), node('s1', 'root', 360, 0), node('s2', 'root', 360, 150), node('s3', 'root', 360, 270), node('s4', 'root', 360, 1500), node('s4k', 's4', 720, 1500)];
+  const over = { heights: { s1: 200 } };
+  const all = run(nodes, ['s1'], over); assert.equal(pos(all, 's4')[1] > 1500, true, 'without it the whole rest of the column goes along');
+  const result = run(nodes, ['s1'], { ...over, opts: { spare: true } });
+  assert.deepEqual(['s2', 's3', 's4', 's4k'].map(id => pos(result, id)[1]), [224, 344, 1500, 1500]);
+  // A small gap: s3 may not be jumped over, it goes along.
+  const tight = nodes.map(item => (item.id === 's3' ? { ...item, y: 290 } : item));
+  const kept = run(tight, ['s1'], { ...over, opts: { spare: true } });
+  assert.deepEqual(['s2', 's3', 's4'].map(id => pos(kept, id)[1]), [224, 364, 1500]);
+  noOverlap(kept, heights({ s1: 200 }));
 });

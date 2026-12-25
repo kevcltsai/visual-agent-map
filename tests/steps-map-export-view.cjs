@@ -13,6 +13,7 @@ const TOPICS = 'Agent Workspace/Topics';
 const MAP = `${TOPICS}/map-x/Map.md`;
 const MEDIA = 'Media';
 const ex = load('experiences/visual-map/map-export.ts');
+const { wrapText } = load('experiences/visual-map/wrap-text.ts');
 
 const png = (w = 40, h = 20) => {
   const b = new Uint8Array(33);
@@ -438,7 +439,7 @@ test('helpers: colour normalising, data URI, file stem', () => {
   assert.equal(ex.toDataUri('image/png', new Uint8Array([1, 2, 3, 4])), 'data:image/png;base64,AQIDBA==');
   assert.equal(ex.exportFileStem('a/b:c?#[x]'), 'a-b-c---x-');
   assert.equal(ex.exportFileStem('  '), 'Mind map');
-  assert.deepEqual(JSON.parse(JSON.stringify(ex.wrapText('abcdefghij', 35))), ['abcde', 'fghij']);
+  assert.deepEqual(JSON.parse(JSON.stringify(wrapText('abcdefghij', 35))), ['abcde', 'fghij']);
 });
 
 test('frames (ticket 43) are exported as drawn: measured from the cards, label as text, a frame without cards left out', async () => {
@@ -629,11 +630,14 @@ test('persona 32: a card that shows a summary exports it (lines clamped like the
 });
 
 test('persona 32: latin words are not cut in the middle when the title wraps', () => {
-  const lines = JSON.parse(JSON.stringify(ex.wrapText('Manage your subscription plan', 120)));
+  const lines = JSON.parse(JSON.stringify(wrapText('Manage your subscription plan', 120)));
   assert.ok(lines.every(l => !/subsc$|^ription/.test(l.trim())), `got ${JSON.stringify(lines)}`);
   assert.ok(lines.some(l => l.includes('subscription')));
-  assert.deepEqual(JSON.parse(JSON.stringify(ex.wrapText('abcdefghij', 35))), ['abcde', 'fghij'], 'a word wider than a line is still cut');
-  assert.deepEqual(JSON.parse(JSON.stringify(ex.wrapText('中文標題很長很長', 39))), ['中文標', '題很長', '很長']);
+  assert.deepEqual(JSON.parse(JSON.stringify(wrapText('abcdefghij', 35))), ['abcde', 'fghij'], 'a word wider than a line is still cut');
+  assert.deepEqual(JSON.parse(JSON.stringify(wrapText('中文標題很長很長', 39))), ['中文標', '題很長', '很長']);
+  assert.deepEqual(JSON.parse(JSON.stringify(wrapText('中文標，題很長', 39))), ['中文', '標，題', '很長'], 'a line never starts with a closing mark');
+  for (let width = 39; width < 120; width += 13) assert.equal(wrapText('超過（兩成。）就難留下利潤，真的「很難」。', width).some(line => /^[，。）」]/.test(line)), false, `width ${width}`);
+  assert.equal(wrapText('，，，，，', 13).join(''), '，，，，，', 'marks alone: nothing is lost');
 });
 
 test('annotated image (P3a): exported as a plain picture, with no title bar, pill, note or anchors', async () => {
@@ -670,7 +674,7 @@ test('image root (finding 11): a very long bar title stays on one line inside th
   ({ scene } = await h.view.mapExport.collectExportScene(() => true));
   assert.deepEqual(JSON.parse(JSON.stringify(titleOf(scene).title)), ['Short']);
   assert.deepEqual(JSON.parse(JSON.stringify(ex.oneLineTitle('中文標題很長很長很長很長', 80))), ['中文標題很…'].map(x => x), 'wide characters count 13');
-  assert.ok(ex.wrapText(LONG, 272).length > 1, 'the same title wraps on an ordinary card');
+  assert.ok(wrapText(LONG, 272).length > 1, 'the same title wraps on an ordinary card');
 });
 
 test('image root: the bar at the picture\'s full width, the picture and the dashed line to a part lie inside the exported area, and the part line is drawn dashed', async () => {

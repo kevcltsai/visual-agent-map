@@ -1,6 +1,9 @@
 // What the share viewer takes from the payload's relation and frame fields, and the arrowhead geometry. Everything here is
 // untrusted input: a kind must be on the whitelist, ends must be ids that are in the file, text is kept as plain strings.
-// No DOM and no imports of plugin modules, so a unit test can load it directly.
+// No DOM and no plugin module but the pure `relation-direction`, so a unit test can load it directly.
+
+import { shownEnds } from "../../../core/relation-direction";
+import type { ViewerImage } from "./image-data";
 
 export type ViewerRelationKind = "supports" | "contradicts" | "verifies" | "derives_from" | "related" | "prerequisite";
 export const VIEWER_RELATION_KINDS: readonly ViewerRelationKind[] = [
@@ -86,11 +89,12 @@ const ARROW_HALF_WIDTH = 5;
 const BAR_BACK = 14;
 const BAR_THICKNESS = 2;
 
-/** The end point and the unit direction the line arrives in, read from the cubic path the geometry modules write ("M x y C x y, x y, x y"); null for anything else. */
+/** The end point and the unit direction the line arrives in, read from the path the geometry modules write ("M x y C x y, x y, x y", or "M x y L x y"); null for anything else. */
 export function pathEnd(d: string): { tip: Point; ux: number; uy: number } | null {
   const numbers = (d.match(/-?\d+(?:\.\d+)?(?:e[-+]?\d+)?/gi) ?? []).map(Number);
-  if (numbers.length !== 8 || !numbers.every(Number.isFinite)) return null;
-  const [x1, y1, cx1, cy1, cx2, cy2, x2, y2] = numbers;
+  if ((numbers.length !== 8 && numbers.length !== 4) || !numbers.every(Number.isFinite)) return null;
+  const [x1, y1, cx1, cy1, cx2, cy2] = numbers.length === 4 ? [...numbers, ...numbers] : numbers;
+  const [x2, y2] = numbers.slice(-2);
   // Objects, not pairs: the bundle may not contain a double opening bracket (the leak gate reads it as a wikilink).
   for (const from of [
     { x: cx2, y: cy2 },
@@ -131,4 +135,41 @@ export function arrowPolygons(d: string, barred: boolean): string[] {
     at(back, -ARROW_HALF_WIDTH)
   ]);
   return [head, bar];
+}
+
+/** The arrowhead at the start of a line: an issue tree's evidence points up at what it supports (relation-lines.ts analysisArrowMarker). */
+export function startArrow(d: string): string {
+  const numbers = (d.match(/-?\d+(?:\.\d+)?(?:e[-+]?\d+)?/gi) ?? []).map(Number);
+  const turned: number[] = [];
+  for (let at = numbers.length - 2; at >= 0; at -= 2) turned.push(numbers[at], numbers[at + 1]);
+  return arrowPolygons(turned.join(" "), false)[0] ?? "";
+}
+
+/** The relations that touch a card, in file order: topic relations first, then those through a picture's anchors (the picture's name is not shown, the other end is the card). */
+export function relationRows(
+  id: string,
+  relations: readonly ViewerRelation[],
+  images: readonly ViewerImage[],
+  titleOf: (id: string) => string,
+  names: Readonly<Record<ViewerRelationKind, string>>
+): Array<{ text: string; description: string; otherId: string | null }> {
+  const rows: Array<{ text: string; description: string; otherId: string | null }> = [];
+  for (const { kind, from, to, description } of relations) {
+    if (from !== id && to !== id) continue;
+    const ends = shownEnds(kind, from, to);
+    const out = ends.from === id;
+    const otherId = out ? ends.to : ends.from;
+    const text = out ? `${names[kind]} \u2192 ${titleOf(otherId)}` : `${titleOf(otherId)} \u2192 ${names[kind]}`;
+    rows.push({ text, description, otherId });
+  }
+  // A picture's anchor tied to this card: the anchor's note stands for the other end (nothing to jump to).
+  for (const image of images)
+    for (const link of image.links) {
+      if (link.topic !== id || !link.kind) continue;
+      const note = image.anchors.find(each => each.id === link.anchor)?.note;
+      const name = names[link.kind];
+      const text = !note ? name : link.toAnchor ? `${name} \u2192 ${note}` : `${note} \u2192 ${name}`;
+      rows.push({ text, description: link.description, otherId: null });
+    }
+  return rows;
 }

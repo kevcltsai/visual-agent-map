@@ -28,12 +28,35 @@ import { fail, languageInstruction, overBudget, parseJson, type BookStepBase } f
 import { textOnlyCall } from "../book-pipeline/run";
 import { DEFINITION, sourcesOf, type NoteCitations } from "./citations";
 import type { ProofSource } from "./sources";
+import { joinProofReplies, proofGroups } from "./groups";
 import type { UsageSources } from "../../ai-usage-store";
+import {
+  backedBy,
+  betterSaid,
+  namedAs,
+  rowPutRight,
+  type Backed,
+  type CitedSentence,
+  type SourceAnswer
+} from "../../source-check";
+import { CLAUDE_STRUCTURED_OUTPUT, inLanguage } from "../_shared/fragments";
+import { claudeModelChoice } from "../../../ai/providers/provider";
+import factsEn from "./facts.en.md";
+import factsPartEn from "./facts-part.en.md";
+import factsPartZh from "./facts-part.zh.md";
+import factsZh from "./facts.zh.md";
 import fixEn from "./fix.en.md";
 import fixZh from "./fix.zh.md";
 import proofEn from "./proof.en.md";
 import proofZh from "./proof.zh.md";
 
+const SHAPE =
+  '{"facts":[{"id":"F1","verdict":"same","proofs":[{"source":"S1","quote":""}],"year":""}],"checks":[{"id":"C1","kind":"fact","chapter":2,"quote":"","verdict":"problem","problem":"","fixable":true,"why":"","suggestion":"","sources":["S1"],"source_quote":""}],"prior":[]}';
+const JSON_ZH = `只回傳 JSON：${SHAPE}`;
+const JSON_EN = `Return only JSON: ${SHAPE}`;
+
+/** At four characters a token, for the longest sources that sources.ts lets through: English pages. */
+export const NOTE_PROOF_TOKEN_BUDGET = 80_000;
 export const NOTE_PROOF_MAX_FACTS = 12;
 export const NOTE_PROOF_MAX_FLUENCY = 5;
 
@@ -99,6 +122,10 @@ export interface NoteProofRequest extends BookStepBase {
   sources: readonly ProofSource[];
   /** What the sentences cite, from the whole note (the proofreader's reply only names what it relied on). */
   citations: NoteCitations;
+  /** Full web research: the sentences and table rows of the note, to be compared with its sources (core/source-check.ts). */
+  cited?: readonly CitedSentence[];
+  /** `cited` is one share of the note's sentences; another call compares the rest at the same time. */
+  part?: true;
 }
 
 const checkItem = AI_BOOK_PROOF_SCHEMA.properties.checks.items;
@@ -121,9 +148,65 @@ export const NOTE_PROOF_SCHEMA = {
   }
 };
 
+/** The schema of a proofread that also compares each cited sentence with its source. */
+export const NOTE_PROOF_FACTS_SCHEMA = {
+  ...NOTE_PROOF_SCHEMA,
+  properties: {
+    ...NOTE_PROOF_SCHEMA.properties,
+    facts: {
+      type: "array",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        properties: {
+          id: { type: "string" },
+          verdict: { type: "string", enum: ["same", "different", "absent", "nothing", "found", "own"] },
+          proofs: {
+            type: "array",
+            items: {
+              type: "object",
+              additionalProperties: false,
+              properties: { source: { type: "string" }, quote: { type: "string" } },
+              required: ["source", "quote"]
+            }
+          },
+          year: { type: "string" }
+        },
+        required: ["id", "verdict", "proofs", "year"]
+      }
+    }
+  },
+  required: [...NOTE_PROOF_SCHEMA.required, "facts"]
+};
+
+/** The `facts` of a reply; anything that is not an answer is left out. */
+function answersOf(raw: string): SourceAnswer[] {
+  const facts = parseJson(raw).facts;
+  const out = new Map<string, SourceAnswer>();
+  for (const entry of Array.isArray(facts) ? facts : []) {
+    if (!entry || typeof entry !== "object") continue;
+    const { id, verdict, proofs, year } = entry as Record<string, unknown>;
+    if (typeof id !== "string" || typeof verdict !== "string" || out.has(id.trim())) continue;
+    out.set(id.trim(), {
+      id: id.trim(),
+      verdict: verdict.trim(),
+      proofs: (Array.isArray(proofs) ? proofs : []).slice(0, 8).flatMap(item => {
+        const { source, quote } = (item && typeof item === "object" ? item : {}) as Record<string, unknown>;
+        return typeof source === "string"
+          ? [{ source: source.trim(), quote: typeof quote === "string" ? quote : "" }]
+          : [];
+      }),
+      year: typeof year === "string" ? year : ""
+    });
+  }
+  return [...out.values()];
+}
+
 /** A note proofread's reply: the proofread, and what each check (by id) copied from its source page (`source_quote`). */
 export interface RawNoteProof extends RawAiProof {
   sourceQuotes: Map<string, string>;
+  /** What it says of each cited sentence, when it was asked. */
+  answers?: SourceAnswer[];
 }
 
 /** The `source_quote` of each check of a reply, by check id: one line, at most 500 characters; empty ones are left out. */
@@ -141,38 +224,78 @@ function sourceQuotesOf(raw: string): Map<string, string> {
   return out;
 }
 
+const sourcesJson = (sources: readonly ProofSource[]): string =>
+  JSON.stringify(
+    sources.map(source => ({
+      id: source.id,
+      ...(source.url ? { url: source.url } : { path: source.path }),
+      status: source.status,
+      text: source.text
+    }))
+  );
+
+const renderProof = (request: NoteProofRequest): string =>
+  renderTemplate(zh(request.language) ? proofZh : proofEn, {
+    languageInstruction: languageInstruction(request.language, request.parts.join("\n")),
+    maxFacts: String(NOTE_PROOF_MAX_FACTS),
+    maxFluency: String(NOTE_PROOF_MAX_FLUENCY),
+    sources: sourcesJson(request.sources),
+    parts: partsJson(request.parts)
+  });
+
 /** The proofread of one note: two text-only prompts' worth of data, no web (the program fetched the sources). */
 export const noteProofStep: StepDefinition<NoteProofRequest, RawNoteProof> = {
   id: "research-proof.proof",
   version: 2,
-  render: request =>
-    renderTemplate(zh(request.language) ? proofZh : proofEn, {
-      languageInstruction: languageInstruction(request.language, request.parts.join("\n")),
-      maxFacts: String(NOTE_PROOF_MAX_FACTS),
-      maxFluency: String(NOTE_PROOF_MAX_FLUENCY),
-      sources: JSON.stringify(
-        request.sources.map(source => ({
-          id: source.id,
-          ...(source.url ? { url: source.url } : { path: source.path }),
-          status: source.status,
-          text: source.text
-        }))
-      ),
-      parts: partsJson(request.parts)
-    }),
+  render: renderProof,
   schema: NOTE_PROOF_SCHEMA,
   policy: (prompt, request) => {
     if (!request.parts.some(text => text.trim())) fail("A note proofread needs the note text");
-    overBudget(prompt, NOTE_PROOF_SCHEMA);
+    overBudget(prompt, NOTE_PROOF_SCHEMA, NOTE_PROOF_TOKEN_BUDGET);
   },
   parse: raw => ({ ...parseAiProof(raw), sourceQuotes: sourceQuotesOf(raw) })
 };
 
+/**
+ * The proofread of a full web research: each sentence is compared with the sources, and the note is read for sentences that
+ * contradict each other or cannot be understood.
+ */
+export const noteFactsProofStep: StepDefinition<NoteProofRequest, RawNoteProof> = {
+  id: "research-proof.proof-facts",
+  version: 6,
+  render: request => {
+    const { cited = [], language } = request;
+    return renderTemplate(zh(language) ? factsZh : factsEn, {
+      languageInstruction: languageInstruction(language, request.parts.join("\n")),
+      output: claudeModelChoice(request.model)
+        ? inLanguage(CLAUDE_STRUCTURED_OUTPUT, language)
+        : zh(language)
+          ? JSON_ZH
+          : JSON_EN,
+      maxFluency: String(NOTE_PROOF_MAX_FLUENCY),
+      part: request.part ? (zh(language) ? factsPartZh : factsPartEn) : "",
+      facts: JSON.stringify(
+        cited.map(({ id, text, sources: from }) => ({ id, text, ...(from.length ? { sources: from } : {}) }))
+      ),
+      sources: sourcesJson(request.sources),
+      parts: partsJson(request.parts)
+    });
+  },
+  schema: NOTE_PROOF_FACTS_SCHEMA,
+  policy: (prompt, request) => {
+    if (!request.cited?.length) fail("No sentence to compare");
+    overBudget(prompt, NOTE_PROOF_FACTS_SCHEMA, NOTE_PROOF_TOKEN_BUDGET);
+  },
+  parse: raw => ({ ...parseAiProof(raw), sourceQuotes: sourceQuotesOf(raw), answers: answersOf(raw) })
+};
+
 /** ok, problem and unverifiable are the proofreader's; not_checked is the program's: the evidence a verdict needs is not there. */
 type NoteVerdict = AiVerdict | "not_checked";
+/** `passages`: what the page says instead, found there by the program. `row`: the quote is a whole table row. */
+export type NoteFixTarget = AiFixTarget & { passages?: string[]; row?: true };
 export interface NoteProof {
   /** Fixable problems (never a not-checked one, never a quote holding a link). */
-  targets: AiFixTarget[];
+  targets: NoteFixTarget[];
   /** The ids of the targets that are only about wording (fluency): fixing them changes no fact. */
   wording: string[];
   /** Every problem of the reply, also the ones the program ignores (a quote that is not in the note, a repeated id); what is not fixed is left unchanged. */
@@ -184,10 +307,16 @@ export interface NoteProof {
   unverified: number;
   /** The sentences behind `unverified`, as quoted: for the console, so a card kept below 高 can be explained. */
   unverifiedQuotes: string[];
-  /** The sentences the proofread found right, as quoted. */
-  rightQuotes: string[];
+  /** Asked of a full web research: the sentences a page holds, the ones it was not confirmed for with what was answered, and how many state no fact. */
+  compared?: {
+    backed: (Backed & { answer: SourceAnswer })[];
+    open: { sentence: CitedSentence; answer?: SourceAnswer }[];
+    own: number;
+  };
   /** The sentences behind `problems`, as quoted. */
   problemQuotes: string[];
+  /** The ones among them that are about a fact, not about wording or about two sentences of the note. */
+  factQuotes: string[];
   /** Sources not read completely (unreadable: not fetched, not allowed, failed, over the limit, not text or no content; cut: too long to send), and the ones with no address or document. */
   unreadable: number;
   /** Facts found right in exactly one web page that was read and that their sentence cites, with what the proofreader copied from it. Not yet checked against the page. */
@@ -206,14 +335,18 @@ const LINK_IN_QUOTE = /\[|\]\(|https?:\/\//;
  *   nothing shows which source it rests on, and that one may not have been read (or, for `top`, is in the old text).
  * - a consistency problem needs the same, but no named source.
  * - a fluency problem needs none.
+ * With `asked` (every sentence was compared) a fact problem goes by the comparison alone: the page says something else, or has what the
+ * sentence calls not found, and the copied words stand on it. A link beside the sentence is not needed; one no page speaks of is only listed.
  * An unverifiable check changes nothing; it is only counted.
  */
 export function reviewNoteProof(
   raw: RawAiProof & { sourceQuotes?: ReadonlyMap<string, string> },
   parts: Parts,
   sources: readonly ProofSource[],
-  citations: NoteCitations
+  citations: NoteCitations,
+  asked?: { cited: readonly CitedSentence[]; answers: readonly SourceAnswer[] }
 ): NoteProof {
+  const passagesOf = new Map<string, ReturnType<typeof betterSaid>>();
   const review = reviewAiProof(raw, {
     body: [...parts],
     kinds: AI_NOTE_CHECK_KINDS,
@@ -246,6 +379,14 @@ export function reviewNoteProof(
       continue;
     }
     if (check.verdict !== "problem" || ++facts > NOTE_PROOF_MAX_FACTS) continue;
+    if (asked && check.kind !== "consistency") {
+      const better = betterSaid(check.chapter ?? 1, check.quote, asked.cited, asked.answers, sources);
+      // The passage is what it is put right from, also when the proofreader left the sentence for the reader.
+      const { why: _why, ...rest } = check;
+      if (better.passages.length) kept.push({ check: { ...rest, fixable: true }, verdict: "problem" });
+      passagesOf.set(check.id, better);
+      continue;
+    }
     const cited = citations.of(check.chapter ?? 1, check.quote);
     const resolved = sourcesOf(cited, sources);
     const backs = (source: ProofSource | undefined): boolean => source?.status === "read";
@@ -265,18 +406,47 @@ export function reviewNoteProof(
   );
   const problems = raw.checks.filter(check => check.verdict === "problem");
   return {
-    targets: fixTargetsOf(kept.map(item => item.check)).filter(target => !LINK_IN_QUOTE.test(target.quote)),
+    targets: fixTargetsOf(kept.map(item => item.check))
+      .map(target => {
+        const better = passagesOf.get(target.id);
+        if (!better) return target;
+        const { passages, row } = better;
+        return { ...target, passages, ...(row ? { quote: row, row: true as const } : {}) };
+      })
+      .filter(target => !LINK_IN_QUOTE.test(target.quote)),
     wording: kept.filter(item => item.check.kind === "fluency").map(item => item.check.id),
     problems: problems.length,
     problemQuotes: problems.map(check => check.quote),
-    rightQuotes: raw.checks
-      .filter(check => check.verdict === "ok" && check.kind !== "fluency")
+    factQuotes: problems
+      .filter(check => check.kind !== "fluency" && check.kind !== "consistency")
       .map(check => check.quote),
     unverified: unverified.length,
     unverifiedQuotes: unverified.map(check => check.quote),
     unreadable: sources.filter(source => source.status !== "read").length + citations.unplaced,
     quotes
   };
+}
+
+/** `proof` with what the reply says of each cited sentence, as far as the program finds it on the page. Only these count as unverified. */
+export function compareCited(
+  proof: NoteProof,
+  cited: readonly CitedSentence[],
+  answers: readonly SourceAnswer[],
+  sources: readonly ProofSource[]
+): NoteProof {
+  const compared: NonNullable<NoteProof["compared"]> = { backed: [], open: [], own: 0 };
+  for (const sentence of cited) {
+    const answer = answers.find(item => item.id === sentence.id);
+    const backed = backedBy(sentence, answer, sources);
+    if (backed && answer) compared.backed.push({ ...backed, answer });
+    else if (answer?.verdict === "own") compared.own++;
+    else compared.open.push({ sentence, ...(answer ? { answer } : {}) });
+  }
+  // One reported as a problem too is counted there.
+  const unverifiedQuotes = compared.open
+    .map(item => namedAs(item.sentence.raw))
+    .filter(raw => !proof.problemQuotes.some(quote => raw.includes(quote)));
+  return { ...proof, compared, unverified: unverifiedQuotes.length, unverifiedQuotes };
 }
 
 export interface NoteRun {
@@ -302,9 +472,9 @@ export function proofSourceSizes(sources: readonly ProofSource[]): UsageSources 
   return sum;
 }
 
-/** One text-only proofread call. The proofreader has no web tool, so what it knows of the sources is what `sources` holds. */
-export async function runNoteProof(aiCalls: AiCalls, request: NoteProofRequest, run: NoteRun): Promise<NoteProof> {
-  const prepared = prepareStep(noteProofStep, request);
+/** One text-only proofread call and its reply. */
+function askNoteProof(aiCalls: AiCalls, request: NoteProofRequest, run: NoteRun): Promise<RawNoteProof> {
+  const prepared = prepareStep(request.cited?.length ? noteFactsProofStep : noteProofStep, request);
   return aiCalls.run(
     prepared,
     textOnlyCall(request, run, {
@@ -313,13 +483,48 @@ export async function runNoteProof(aiCalls: AiCalls, request: NoteProofRequest, 
       task: { ...(run.timeoutMs ? { timeoutMs: run.timeoutMs } : {}) },
       sources: proofSourceSizes(request.sources)
     }),
-    raw => reviewNoteProof(prepared.parse(raw), request.parts, request.sources, request.citations)
+    raw => prepared.parse(raw)
   );
+}
+
+/**
+ * The proofread of a note. The proofreader has no web tool, so what it knows of the sources is what `sources` holds. A note with many
+ * sentences to compare is shared between two calls at the same time; one that fails or a stop ends both, as with a single call.
+ */
+export async function runNoteProof(aiCalls: AiCalls, request: NoteProofRequest, run: NoteRun): Promise<NoteProof> {
+  const { cited = [], parts, sources, citations } = request;
+  if (!cited.length) return reviewNoteProof(await askNoteProof(aiCalls, request, run), parts, sources, citations);
+  const groups = proofGroups(cited, sources);
+  const own = new AbortController();
+  const stop = (): void => own.abort();
+  if (run.signal.aborted) stop();
+  run.signal.addEventListener("abort", stop, { once: true });
+  const calls = groups.map((group, at) =>
+    askNoteProof(
+      aiCalls,
+      { ...request, ...group, ...(at ? { part: true as const } : {}) },
+      { ...run, signal: own.signal }
+    )
+  );
+  let replies: RawNoteProof[];
+  try {
+    replies = await Promise.all(calls);
+  } catch (error) {
+    stop();
+    await Promise.allSettled(calls);
+    throw error;
+  } finally {
+    run.signal.removeEventListener("abort", stop);
+  }
+  const reply = joinProofReplies(replies, groups);
+  const answers = reply.answers ?? [];
+  const proof = reviewNoteProof(reply, parts, sources, citations, { cited, answers });
+  return compareCited(proof, cited, answers, sources);
 }
 
 export interface NoteFixRequest extends BookStepBase {
   parts: Parts;
-  targets: readonly AiFixTarget[];
+  targets: readonly NoteFixTarget[];
 }
 
 export const NOTE_FIX_SCHEMA = {
@@ -347,7 +552,7 @@ export const NOTE_FIX_SCHEMA = {
 /** The fix of the quoted problem sentences only: one text-only call. */
 export const noteFixStep: StepDefinition<NoteFixRequest, RawAiEdit[]> = {
   id: "research-proof.fix",
-  version: 1,
+  version: 2,
   render: request =>
     renderTemplate(zh(request.language) ? fixZh : fixEn, {
       languageInstruction: languageInstruction(request.language, request.parts.join("\n")),
@@ -357,7 +562,8 @@ export const noteFixStep: StepDefinition<NoteFixRequest, RawAiEdit[]> = {
           chapter: target.chapter ?? 1,
           quote: target.quote,
           problem: singleLine(target.problem, 300),
-          suggestion: singleLine(target.suggestion, 300)
+          suggestion: singleLine(target.suggestion, 300),
+          ...(target.passages ? { passages: target.passages } : {})
         }))
       ),
       parts: partsJson(request.parts)
@@ -386,11 +592,16 @@ export async function runNoteFix(aiCalls: AiCalls, request: NoteFixRequest, run:
 const ZH_NUMERALS = /[〇零一二兩两三四五六七八九十百千萬万億亿半]/g;
 const figures = (text: string): string => JSON.stringify([numbersIn(text), text.match(ZH_NUMERALS) ?? []]);
 
-/** A replacement adds nothing: it stays near the length of its quote and every number in it is already in the quote or the problem text. A wording fix keeps the quote's numbers, also the ones in Chinese numerals, in their order. */
-function addsNothing(edit: RawAiEdit, target: AiFixTarget, wording: boolean): boolean {
-  if (edit.replacement.length > target.quote.length * 1.5 + 20) return false;
+/** A replacement adds nothing: it stays near the length of its quote (longer when it is put right from a passage) and every number in it is already in the quote, the problem text or the passages of the page. A wording fix keeps the quote's numbers, also the ones in Chinese numerals, in their order. */
+function addsNothing(edit: RawAiEdit, target: NoteFixTarget, wording: boolean): boolean {
+  // What a page says on whom and when it holds takes more words than the wrong sentence had.
+  const room = target.passages ? target.quote.length * 2 + 60 : target.quote.length * 1.5 + 20;
+  if (edit.replacement.length > room) return false;
+  if (target.row && !rowPutRight(target.quote, edit.replacement)) return false;
   if (wording) return figures(edit.replacement) === figures(target.quote);
-  const known = new Set(numbersIn(`${target.quote}\n${target.problem}\n${target.suggestion}`));
+  const known = new Set(
+    numbersIn([target.quote, target.problem, target.suggestion, ...(target.passages ?? [])].join("\n"))
+  );
   return numbersIn(edit.replacement).every(number => known.has(number));
 }
 
@@ -417,7 +628,11 @@ export function applyNoteProof(
       const target = targets.find(item => item.id === edit.id);
       return !!target && edit.quote === target.quote && addsNothing(edit, target, proof.wording.includes(target.id));
     });
-    const result = applyAiEdits(texts[chapter - 1], targets, valid, { shown: shown[chapter - 1] });
+    const result = applyAiEdits(texts[chapter - 1], targets, valid, {
+      shown: shown[chapter - 1],
+      percent: true,
+      brackets: true
+    });
     texts[chapter - 1] = result.text;
     fixed += result.applied;
   }

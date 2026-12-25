@@ -2,18 +2,21 @@ import {
   findAnnotatedImage,
   isAnnotatedImage,
   type AnnotatedImageItem,
-  type SummaryItem,
   type CanvasItem,
   type TextItem
 } from "./canvas-items";
 import { MapCanvas } from "./map-canvas";
 import { alignSiblingsToScreen } from "./presentation-order";
 import { TopicSelection } from "./topic-selection";
+import { type GrowthReason, type LayoutHeights } from "./height-ledger";
 import { MapSession } from "./session/map-session";
 import { descendants, type MapDocument, type MapNode, supersededAimNodeIds, visibleNodes } from "../../map-model";
 import { CARD_WIDTH } from "../../map-graph";
 import {
   cardsOverlapAny,
+  type CardBox,
+  nearestFreeOffset,
+  sameSideOf,
   resolveLayout,
   DEFAULT_CARD_HEIGHT,
   layoutOf,
@@ -38,9 +41,8 @@ import { ringTreeIds } from "../../map-layout-text";
 import { carryFoldedBranches } from "./folded-branch";
 import { TEXT_AUTO_WIDTH_MAX } from "./canvas-items";
 import { TEXT_WIDTH_MIN } from "./canvas-items";
-import { type PushHints } from "../../map-layout";
-import { type PushBox } from "../../layouts/push";
-import { type PushDecoration } from "../../layouts/push";
+import { pushHintsFor } from "./push-hints";
+export { pushHintsFor };
 import { type TextWidthOf } from "../../map-layout-text";
 
 /** What a layout assumes about text blocks: their widths and the heights of every card and block. */
@@ -69,94 +71,6 @@ export function estimateTextWidth(text: string): number {
   return Math.min(TEXT_AUTO_WIDTH_MAX, Math.max(TEXT_WIDTH_MIN, Math.ceil(line + 16)));
 }
 
-/**
- * What the push needs from the screen (A9): each drawn card's box including its cover and other children, and each summary
- * bracket's reach beyond its cards, all in canvas units (screen size divided by zoom). A card or bracket that is not drawn
- * is left out, so the layout falls back to the stored size.
- */
-export function pushHintsFor(
-  map: MapDocument,
-  cardEls: Map<string, HTMLElement> | undefined,
-  summaryEls: Map<string, HTMLElement> | undefined
-): PushHints {
-  const storedZoom = map.viewport?.zoom || 1;
-  // The zoom the card is really drawn at: the stored one is behind while the zoom is still moving (a wheel, a step back from a zoom tier).
-  const zoomOf = (el: HTMLElement, width: number): number =>
-    el.offsetWidth > 0 && width > 0 ? width / el.offsetWidth : storedZoom;
-  // A view built without its drawn cards (tests, a view not painted yet) measures nothing: the layout's own sizes apply.
-  const cards: Map<string, HTMLElement> = cardEls ?? new Map<string, HTMLElement>();
-  const brackets: Map<string, HTMLElement> = summaryEls ?? new Map<string, HTMLElement>();
-  // The push asks for the same card many times; each card is measured once (one layout read per card).
-  const seen = new Map<string, PushBox | undefined>();
-  const boxOf = (id: string): PushBox | undefined => {
-    if (!seen.has(id)) seen.set(id, measure(id));
-    return seen.get(id);
-  };
-  const measure = (id: string): PushBox | undefined => {
-    const card = cards.get(id);
-    if (!card?.isConnected) return undefined;
-    const own = card.getBoundingClientRect();
-    if (!own.width || !own.height) return undefined;
-    const zoom = zoomOf(card, own.width);
-    let left = own.left,
-      top = own.top,
-      right = own.right,
-      bottom = own.bottom;
-    for (const part of Array.from(card.querySelectorAll<HTMLElement>(".vam-card-cover"))) {
-      const rect = part.getBoundingClientRect();
-      if (!rect.width || !rect.height) continue;
-      left = Math.min(left, rect.left);
-      top = Math.min(top, rect.top);
-      right = Math.max(right, rect.right);
-      bottom = Math.max(bottom, rect.bottom);
-    }
-    return {
-      dx: (left - own.left) / zoom,
-      dy: (top - own.top) / zoom,
-      w: (right - left) / zoom,
-      h: (bottom - top) / zoom
-    };
-  };
-  const decorations: PushDecoration[] = [];
-  const summaries = (map.canvasItems ?? []).filter((item): item is SummaryItem => item.kind === "summary");
-  for (const item of summaries) {
-    const bracket = brackets.get(item.id);
-    if (!bracket?.isConnected) continue;
-    const members = new Set<string>();
-    for (const id of item.members) {
-      members.add(id);
-      for (const below of descendants(map.nodes, id)) members.add(below);
-    }
-    const rects = [...members]
-      .map(id => cards.get(id)?.getBoundingClientRect())
-      .filter((rect): rect is DOMRect => !!rect && rect.width > 0);
-    const parts = Array.from(bracket.children)
-      .map(child => child.getBoundingClientRect())
-      .filter(rect => rect.width > 0);
-    if (!rects.length || !parts.length) continue;
-    const union = (list: DOMRect[]) => ({
-      l: Math.min(...list.map(rect => rect.left)),
-      t: Math.min(...list.map(rect => rect.top)),
-      r: Math.max(...list.map(rect => rect.right)),
-      b: Math.max(...list.map(rect => rect.bottom))
-    });
-    const sample = [...members].map(id => cards.get(id)).find(el => el?.isConnected && el.offsetWidth > 0);
-    const zoom = sample ? zoomOf(sample, sample.getBoundingClientRect().width) : storedZoom;
-    const cardsBox = union(rects),
-      drawn = union(parts);
-    decorations.push({
-      members: [...members],
-      pad: {
-        l: Math.max(0, cardsBox.l - drawn.l) / zoom,
-        t: Math.max(0, cardsBox.t - drawn.t) / zoom,
-        r: Math.max(0, drawn.r - cardsBox.r) / zoom,
-        b: Math.max(0, drawn.b - cardsBox.b) / zoom
-      }
-    });
-  }
-  return { boxOf, decorations };
-}
-
 /** What laying out the map needs from the map view. */
 export interface MapLayoutHost {
   session(): MapSession;
@@ -164,6 +78,7 @@ export interface MapLayoutHost {
   mapCanvas(): MapCanvas;
   zonesAllowed(): boolean;
   textAnchoredX(id: string, from: number, to: number): number;
+  heights(): LayoutHeights;
 }
 
 /** Where the cards go: their measured sizes, arranging the map or a branch, the rings around pictures, and pushing what is covered. */
@@ -181,6 +96,10 @@ export class MapLayout {
   private get map(): MapDocument | null {
     return this.session.map;
   }
+  /** The card heights kept between two looks at the map. */
+  get heights(): LayoutHeights {
+    return this.host.heights();
+  }
   zonesAllowed(): boolean {
     return this.host.zonesAllowed();
   }
@@ -192,20 +111,19 @@ export class MapLayout {
     // An image root is its picture's title bar: one fixed height.
     this.imageRootBox(id, this.map, roots)?.h ||
     // A card being folded or unfolded is laid out at the height it last had in its new state (a folded card shows a badge).
-    (this.heightPin?.id === id ? this.heightPin.height : undefined) ||
     // A tab being laid out: its cards are as tall as they are drawn, at any zoom.
-    this.viewHeights?.get(id) ||
+    this.heights.assumedHeight(id) ||
     this.layoutCardHeightOf(id) ||
     // card-height: a card that is not drawn yet is as tall as the user set it, before the median guess.
     this.map?.nodes.find(node => node.id === id)?.height ||
     // A card folded away since it was last drawn keeps that height.
-    (this.heightsSeenMap === this.map?.id ? this.heightsKnown.get(this.foldKey(id)) : undefined) ||
+    this.heights.foldHeight(id) ||
     // A text node is no card: its measured height (drawn, or measured in a hidden copy), else the default.
     (this.isTextId(id)
       ? this.textBoxOf(id)?.height || TEXT_NODE_HEIGHT
       : medianHeight(
           this.inZoomTier()
-            ? [...this.heightsSeen.values()]
+            ? [...this.heights.last.values()]
             : [...this.mapCanvas.cardEls.values()].map(card => card.offsetHeight)
         ));
   /** Root topic id -> picture of the paint under way (one lookup per pass, not one per card); null outside a paint. */
@@ -252,9 +170,8 @@ export class MapLayout {
   layoutCardHeightOf(id: string): number | undefined {
     const card = this.mapCanvas.cardEls.get(id);
     if (!this.inZoomTier()) return card?.offsetHeight;
-    const seen = this.heightsSeenMap === this.map?.id ? this.heightsSeen.get(id) : undefined;
     // A card first painted in the tier was never seen at normal zoom; it is held at its measured normal height.
-    return seen ?? (card?.dataset.detailHold ? parseFloat(card.style.height) : undefined);
+    return this.heights.seenHeight(id) ?? (card?.dataset.detailHold ? parseFloat(card.style.height) : undefined);
   }
   /** A text block's width for the layout: its measured width, else a guess from its text when nothing can be measured. */
   textWidthOf = (id: string): number | undefined => {
@@ -306,11 +223,36 @@ export class MapLayout {
   private roomUnder(map: MapDocument): number {
     return resolveLayout(layoutOf(map)).gap - 1;
   }
-  /** True when a card that grew covers another card or left it less than the usual space (the tag above it needs that too). */
-  crowded(map: MapDocument, grown: ReadonlySet<string>): boolean {
-    return cardsOverlapAny(map.nodes, grown, this.cardHeightOf, this.cardWidthOf, this.roomUnder(map));
+  /** `at`: where cards were dropped. How far they still have to move, together, so that they cover no other card. */
+  clearOffset(map: MapDocument, at: ReadonlyMap<string, { x: number; y: number }>): { x: number; y: number } {
+    const roots = this.rootsOf(map);
+    const dropped: CardBox[] = [];
+    const others: CardBox[] = [];
+    const nodes = visibleNodes(map.nodes);
+    const boxes = new Map(nodes.map(node => [node.id, this.topicBox(node, DEFAULT_CARD_HEIGHT, map, roots)]));
+    const sides: ((dx: number, dy: number) => boolean)[] = [];
+    for (const node of nodes) {
+      const box = boxes.get(node.id)!;
+      const place = at.get(node.id);
+      if (!place) {
+        others.push(box);
+        continue;
+      }
+      const drop = { ...box, x: place.x, y: place.y };
+      dropped.push(drop);
+      const parent = node.parentId && !at.has(node.parentId) ? boxes.get(node.parentId) : undefined;
+      if (parent) sides.push(sameSideOf(parent, box, drop));
+    }
+    return nearestFreeOffset(dropped, others, resolveLayout(layoutOf(map)).gap, (dx, dy) =>
+      sides.every(keeps => keeps(dx, dy))
+    );
   }
-  /** True when a card stands exactly the layout's space below where `id` would end at height `bare`, and `height` reaches over it. */
+  /** True when a card that grew covers another card or, unless `coveringOnly`, left it less than the usual space (the tag above it needs that too). */
+  crowded(map: MapDocument, grown: ReadonlySet<string>, coveringOnly = false): boolean {
+    const room = coveringOnly ? 0 : this.roomUnder(map);
+    return cardsOverlapAny(map.nodes, grown, this.cardHeightOf, this.cardWidthOf, room);
+  }
+  /** True when a card stands exactly the layout's space below where `id` would end at height `bare`, and `height` reaches over it. Heights are read as whole px, so the picture and the card can be 1 px apart. */
   placedUnder(map: MapDocument, id: string, bare: number, height: number): boolean {
     const nodes = visibleNodes(map.nodes);
     const card = nodes.find(node => node.id === id);
@@ -324,12 +266,12 @@ export class MapLayout {
         other.x < card.x + width(card.id) &&
         card.x < other.x + width(other.id) &&
         down < height &&
-        [gap, column - CARD_WIDTH].some(space => Math.abs(down - bare - space) < 1)
+        [gap, column - CARD_WIDTH].some(space => Math.abs(down - bare - space) < 2)
       );
     });
   }
-  /** Pushes apart what the cards `moving` (grown or just unfolded, at their stored places) cover, with the siblings after it; every other card keeps its x and y. */
-  pushFrom(map: MapDocument, moving: ReadonlySet<string>, room = 0): void {
+  /** Pushes apart what the cards `moving` (grown or just unfolded, at their stored places) cover, with the siblings after it (`spare`: only those without room for the push); every other card keeps its x and y. */
+  pushFrom(map: MapDocument, moving: ReadonlySet<string>, room = 0, spare = false): void {
     const items = map.canvasItems ?? [];
     const hints = pushHintsFor(map, this.mapCanvas.cardEls, this.mapCanvas.summaryEls);
     const fixed = ringTreeIds(map.nodes, items);
@@ -340,7 +282,8 @@ export class MapLayout {
       decorations: hints.decorations ?? [],
       layout: { direction: layoutOf(map).direction, gap: resolveLayout(layoutOf(map)).gap },
       settleMoving: true,
-      room
+      room,
+      spare
     });
     this.take(map, { nodes, items }, fixed);
   }
@@ -403,7 +346,14 @@ export class MapLayout {
     const addedOnly = [...newIds].every(
       id => !(this.mapCanvas.cardEls as Map<string, HTMLElement> | undefined)?.has(id)
     );
-    if (!keepView && addedOnly && from && after && map.viewport) {
+    if (
+      !keepView &&
+      !this.mapCanvas.viewportEl?.hasClass?.("has-levels") &&
+      addedOnly &&
+      from &&
+      after &&
+      map.viewport
+    ) {
       const dx = after.x - from.x,
         dy = after.y - from.y;
       const limit = this.cardHeightOf(after.id) ?? DEFAULT_CARD_HEIGHT;
@@ -504,22 +454,48 @@ export class MapLayout {
       heightOf: id => (id === textId ? to.height : this.cardHeightOf(id))
     });
   }
+  /** These cards take more room in a change that is being made to `map`: what is in their way makes it. */
+  cardsGrew(map: MapDocument, cards: ReadonlySet<string>, reason: "resized" | "dropped" | "shown"): void {
+    if (this.heights.roomFor(map, cards, reason) !== "none") this.tidyAfterResize(map, cards);
+  }
+  /** These cards of the open map take more room, and no change is under way. When others have to make it, `write` is given the change. True when it was. */
+  async cardsGrewLate(
+    cards: ReadonlySet<string>,
+    reason: Extract<GrowthReason, "reply" | "placed">,
+    write: (change: (map: MapDocument) => void) => Promise<void>
+  ): Promise<boolean> {
+    if (!this.map || this.heights.roomFor(this.map, cards, reason) === "none") return false;
+    await write(map => void this.tidyAfterResize(map, cards));
+    return true;
+  }
+  /** A picture got another size in a change that is being made to `map`: a ring with a card in the way is solved again. */
+  imageResized(map: MapDocument, id: string): void {
+    this.tidyAfterResize(map, new Set(), { resizedImages: new Set([id]) });
+  }
   /**
    * After cards grew: one that now covers another card, or stands closer to it than the arrangement would, pushes it on (or
    * the whole map is laid out again, as "Auto layout" does); when there is room nothing moves, so a position the user set stays. A card that
    * moved away from a parent had its old branch closed up already, at the move.
+   * Only for this file and CardFit: whoever makes cards grow reports it (cardsGrew, cardsGrewLate).
+   * `opening`: the map was only opened. Cards that really cover another push it on, and where cards are placed locally the
+   * whole map is never laid out again: a cover the push can't clear stays.
    */
-  tidyAfterResize(map: MapDocument, resized: ReadonlySet<string>, resizedImages?: ReadonlySet<string>): boolean {
+  tidyAfterResize(
+    map: MapDocument,
+    resized: ReadonlySet<string>,
+    { resizedImages, opening = false }: { resizedImages?: ReadonlySet<string>; opening?: boolean } = {}
+  ): boolean {
     const items = map.canvasItems ?? [];
     // A ring card is judged by its ring (below); every other card by the old rule.
     const members = ringMemberIds(map.nodes, items);
     const plain = members.size ? new Set([...resized].filter(id => !members.has(id))) : resized;
-    if (plain.size && this.crowded(map, plain)) {
+    if (plain.size && this.crowded(map, plain, opening)) {
       // Where cards are placed locally, only what a grown card covers or crowds (and the siblings after it) is pushed.
-      if (this.placesLocally(map)) this.pushFrom(map, plain, this.roomUnder(map));
+      // Opening a map moves only what is really covered (and gives that the usual space): a card that merely stands closer than the layout
+      // would put it is where the user left it, and one push for each of those adds up down a column.
+      if (this.placesLocally(map)) this.pushFrom(map, plain, opening ? 0 : this.roomUnder(map), opening);
       // A card that still covers another (a card under its own parent, a push that found no sibling to move) falls back to the whole layout.
-      if (!this.placesLocally(map) || cardsOverlapAny(map.nodes, plain, this.cardHeightOf, this.cardWidthOf))
-        this.arrangeAll(map);
+      if (!this.placesLocally(map) || (!opening && this.crowded(map, plain, true))) this.arrangeAll(map);
       return true;
     }
     if (!members.size) return false;
@@ -622,20 +598,5 @@ export class MapLayout {
       }
     }
     return out;
-  }
-  /** Heights (canvas units) the cards had at the last check, and the map they belong to. */
-  heightsSeen = new Map<string, number>();
-  heightsSeenMap: string | null = null;
-  /** The user had the map laid out again since its first look: a picture still on its way is no longer part of opening. */
-  relaid = false;
-  /** Last normal-zoom height of every card drawn on this map, kept while the card is folded away. */
-  heightsKnown = new Map<string, number>();
-  /** See cardHeightOf: drawn heights of the cards of a tab while its picture is laid out (never set for a write). */
-  viewHeights: ReadonlyMap<string, number> | null = null;
-  /** See cardHeightOf: the toggled card's height while a fold or unfold lays the map out. */
-  heightPin: { id: string; height: number } | null = null;
-  /** A card's remembered height depends on whether it is folded (`id|1`) or not (`id|0`). */
-  foldKey(id: string, collapsed = !!this.map?.nodes.find(node => node.id === id)?.collapsed): string {
-    return `${id}|${collapsed ? 1 : 0}`;
   }
 }

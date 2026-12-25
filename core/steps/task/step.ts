@@ -1,10 +1,11 @@
 import { isLightResearch } from "../../../ai/task-policy";
-import { deepSummaryWanted } from "./prompt-policy";
+import { checkAnswerWanted, deepSummaryWanted, summaryBase } from "./prompt-policy";
 import type { AiResult, TaskContext } from "../../../ai/types";
 import type { ContentLanguage } from "../../../i18n";
 import type { AiProviderId } from "../../../ai/providers/provider";
 import type { StepDefinition } from "../../step-runner";
 import { parseAiResult } from "./parse";
+import { uncheckedResult } from "../../checked-claims";
 import { taskPrompt } from "./render";
 
 /** Everything the task prompt and its parser need; fixed when the step is prepared. */
@@ -20,6 +21,8 @@ export interface TaskStepInput {
   treeProposals?: boolean;
   /** A research that asked where its pictures belong: the reply may carry `pictureSlots`. */
   pictureSlots?: boolean;
+  /** How many pictures of the source pages were listed: the reply may carry `pagePictures`. */
+  pagePictures?: number;
   /** Selects provider-specific output instructions; Codex prompts stay as they were. Absent: Codex. */
   provider?: AiProviderId;
 }
@@ -42,16 +45,21 @@ export function createTaskStep(id: string, schema: unknown): StepDefinition<Task
     version: 1,
     schema,
     render: ({ context, language, provider }) => taskPrompt(context, language, provider),
-    parse: (raw, input) =>
-      parseAiResult(
+    parse: (raw, input) => {
+      const result = parseAiResult(
         raw,
         input.providerLabel,
         input.language,
         input.treeProposals,
         input.planFigureNames,
         input.pictureSlots,
-        deepSummaryWanted(input.context),
-        isLightResearch(input.context) ? input.context.detail : undefined
-      )
+        deepSummaryWanted(input.context) ? input.context.summary : undefined,
+        isLightResearch(input.context) ? input.context.detail : undefined,
+        summaryBase(input.context),
+        input.pagePictures,
+        checkAnswerWanted(input.context)
+      );
+      return input.context.researchMode === "local" ? result : uncheckedResult(result, input.context);
+    }
   };
 }

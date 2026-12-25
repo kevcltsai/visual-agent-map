@@ -14,8 +14,22 @@ import KnowledgeBriefZH from "./knowledge-brief.zh.md";
 import KnowledgeBriefEN from "./knowledge-brief.en.md";
 import AdaptiveDetailStructureZH from "./adaptive-detail-structure.zh.md";
 import AdaptiveDetailStructureEN from "./adaptive-detail-structure.en.md";
+import AiDecidedFigureMissingZH from "./ai-decided-figure-missing.zh.md";
+import AiDecidedFigureMissingEN from "./ai-decided-figure-missing.en.md";
+import AiDecidedFigureSearchedZH from "./ai-decided-figure-searched.zh.md";
+import AiDecidedFigureSearchedEN from "./ai-decided-figure-searched.en.md";
+import AiDecidedFigureListedZH from "./ai-decided-figure-listed.zh.md";
+import AiDecidedFigureListedEN from "./ai-decided-figure-listed.en.md";
+import AiDecidedOutlineZH from "./ai-decided-outline.zh.md";
+import AiDecidedOutlineEN from "./ai-decided-outline.en.md";
 import AiDecidedSectionsZH from "./ai-decided-sections.zh.md";
 import AiDecidedSectionsEN from "./ai-decided-sections.en.md";
+import AiDecidedNormsZH from "./ai-decided-norms.zh.md";
+import AiDecidedNormsEN from "./ai-decided-norms.en.md";
+import AiDecidedClosingZH from "./ai-decided-closing.zh.md";
+import AiDecidedClosingEN from "./ai-decided-closing.en.md";
+import AiDecidedClosingFreshZH from "./ai-decided-closing-fresh.zh.md";
+import AiDecidedClosingFreshEN from "./ai-decided-closing-fresh.en.md";
 import AiDecidedNamesZH from "./ai-decided-names.zh.md";
 import AiDecidedNamesEN from "./ai-decided-names.en.md";
 import AiFollowedSectionsZH from "./ai-followed-sections.zh.md";
@@ -84,6 +98,22 @@ import LabelPlanBriefZH from "./label-plan-brief.zh.md";
 import LabelPlanBriefEN from "./label-plan-brief.en.md";
 import DeepSummaryRuleZH from "./deep-summary-rule.zh.md";
 import DeepSummaryRuleEN from "./deep-summary-rule.en.md";
+import CheckAnswerZH from "./check-answer.zh.md";
+import CheckAnswerEN from "./check-answer.en.md";
+import BaseRuleZH from "./base-rule.zh.md";
+import BaseRuleEN from "./base-rule.en.md";
+import BaseUnfoundZH from "./base-unfound.zh.md";
+import BaseUnfoundEN from "./base-unfound.en.md";
+import BaseDetailZH from "./base-detail.zh.md";
+import BaseDetailEN from "./base-detail.en.md";
+import BaseExamplesZH from "./base-examples.zh.md";
+import BaseExamplesEN from "./base-examples.en.md";
+import LabelBaseZH from "./label-base.zh.md";
+import LabelBaseEN from "./label-base.en.md";
+import KeptSummaryDescriptionZH from "./schema-kept-summary.zh.md";
+import KeptSummaryDescriptionEN from "./schema-kept-summary.en.md";
+import DetailSummaryRuleZH from "./detail-summary-rule.zh.md";
+import DetailSummaryRuleEN from "./detail-summary-rule.en.md";
 import PlanBriefRulesZH from "./plan-brief-rules.zh.md";
 import PlanBriefRulesEN from "./plan-brief-rules.en.md";
 import PlanFiguresZH from "./plan-figures.zh.md";
@@ -92,6 +122,8 @@ import SourceQuotesZH from "./source-quotes.zh.md";
 import SourceQuotesEN from "./source-quotes.en.md";
 import ClaimsZH from "./claims.zh.md";
 import ClaimsEN from "./claims.en.md";
+import OwnWordsZH from "./own-words.zh.md";
+import OwnWordsEN from "./own-words.en.md";
 import LabelDetailTopZH from "./label-detail-top.zh.md";
 import LabelDetailTopEN from "./label-detail-top.en.md";
 import JsonZH from "./json.zh.md";
@@ -132,6 +164,8 @@ import MergeRepairZH from "./merge-repair.zh.md";
 import MergeRepairEN from "./merge-repair.en.md";
 import SynthesizeZH from "./synthesize.zh.md";
 import SynthesizeEN from "./synthesize.en.md";
+import LabelNearCardsZH from "./label-near-cards.zh.md";
+import LabelNearCardsEN from "./label-near-cards.en.md";
 import LabelMapTreeZH from "./label-map-tree.zh.md";
 import LabelMapTreeEN from "./label-map-tree.en.md";
 import MapTreeRuleZH from "./map-tree-rule.zh.md";
@@ -156,14 +190,44 @@ import VisualPreserveZH from "./visual-preserve.zh.md";
 import VisualPreserveEN from "./visual-preserve.en.md";
 import PictureSlotsZH from "./picture-slots.zh.md";
 import PictureSlotsEN from "./picture-slots.en.md";
+import PagePicturesZH from "./page-pictures.zh.md";
+import PagePicturesEN from "./page-pictures.en.md";
 
 /** Prompt text of the general task step and its visual guidance; Markdown files next to this module. */
 const text = (template: string): string => renderTemplate(template, {});
 const pair = (zh: string, en: string): FragmentPair => ({ zh: text(zh), en: text(en) });
 
 export const ADAPTIVE_DETAIL_STRUCTURE: FragmentPair = pair(AdaptiveDetailStructureZH, AdaptiveDetailStructureEN);
-/** "AI suggested" style: the AI decides the sections (first research), or keeps the note's own (later research). */
-export const AI_DECIDED_SECTIONS: FragmentPair = pair(AiDecidedSectionsZH, AiDecidedSectionsEN);
+const AI_DECIDED_OUTLINE: FragmentPair = { zh: AiDecidedOutlineZH, en: AiDecidedOutlineEN };
+const FIGURE_MISSING: FragmentPair = pair(AiDecidedFigureMissingZH, AiDecidedFigureMissingEN);
+const FIGURE_SEARCHED: FragmentPair = pair(AiDecidedFigureSearchedZH, AiDecidedFigureSearchedEN);
+const FIGURE_LISTED: FragmentPair = pair(AiDecidedFigureListedZH, AiDecidedFigureListedEN);
+const AI_DECIDED_SECTIONS: FragmentPair = { zh: AiDecidedSectionsZH, en: AiDecidedSectionsEN };
+const AI_DECIDED_NORMS: FragmentPair = pair(AiDecidedNormsZH, AiDecidedNormsEN);
+const AI_DECIDED_CLOSING: FragmentPair = pair(AiDecidedClosingZH, AiDecidedClosingEN);
+const AI_DECIDED_CLOSING_FRESH: FragmentPair = pair(AiDecidedClosingFreshZH, AiDecidedClosingFreshEN);
+/**
+ * "AI suggested" style, first research: the AI decides the sections, or follows the outline the look-up drafted from the card's
+ * question (`outlined`). A figure that cannot be laid out in words is named as missing, or, when the note gets a picture search
+ * afterwards (`pictures: "searched"`), left to that search, or taken from the pages the look-up named (`"listed"`). `log`: the writer adds the update log (a whole rewrite gets it from the plugin).
+ * What every note keeps whatever its sections (AI_DECIDED_NORMS) is one text for both; tests/steps-note-norms.cjs holds the list.
+ */
+export const aiDecidedSections = (
+  language: ContentLanguage,
+  { outlined, pictures, log }: { outlined: boolean; pictures: "searched" | "listed" | "none"; log: boolean }
+): string =>
+  renderTemplate(inLanguage(outlined ? AI_DECIDED_OUTLINE : AI_DECIDED_SECTIONS, language), {
+    norms: inLanguage(AI_DECIDED_NORMS, language),
+    closing: inLanguage(log ? AI_DECIDED_CLOSING : AI_DECIDED_CLOSING_FRESH, language),
+    ...(outlined
+      ? {
+          no_layout: inLanguage(
+            { searched: FIGURE_SEARCHED, listed: FIGURE_LISTED, none: FIGURE_MISSING }[pictures],
+            language
+          ).trimEnd()
+        }
+      : {})
+  });
 const AI_DECIDED_NAMES: FragmentPair = { zh: AiDecidedNamesZH, en: AiDecidedNamesEN };
 /** The list above is English; in a language without its own list the AI's own section names follow the text. */
 export const aiDecidedNames = (language: ContentLanguage, anchor: FollowAnchor): string =>
@@ -173,6 +237,7 @@ export const aiDecidedNames = (language: ContentLanguage, anchor: FollowAnchor):
         languageVariables(language, { language: "plain" }, language, undefined, anchor)
       )
     : "";
+/** The AI keeps the note's own sections (later research). */
 export const AI_FOLLOWED_SECTIONS: FragmentPair = pair(AiFollowedSectionsZH, AiFollowedSectionsEN);
 export const DEFAULT_TASK: FragmentPair = pair(DefaultTaskZH, DefaultTaskEN);
 /** A template, not text: {@link detailStructure} fills its `{{headings}}` placeholder. */
@@ -218,6 +283,18 @@ export const VISUAL_LOOKUP: FragmentPair = pair(VisualLookupZH, VisualLookupEN);
 export const VIDEO_LOOKUP: FragmentPair = pair(VideoLookupZH, VideoLookupEN);
 export const LABEL_PLAN_BRIEF: FragmentPair = pair(LabelPlanBriefZH, LabelPlanBriefEN);
 export const DEEP_SUMMARY_RULE: FragmentPair = pair(DeepSummaryRuleZH, DeepSummaryRuleEN);
+/** The `summary` field of the response schema for either form, in place of "one sentence". */
+export const KEPT_SUMMARY_DESCRIPTION: FragmentPair = pair(KeptSummaryDescriptionZH, KeptSummaryDescriptionEN);
+/** The same rule for a 詳細摘要 written as one paragraph. */
+export const DETAIL_SUMMARY_RULE: FragmentPair = pair(DetailSummaryRuleZH, DetailSummaryRuleEN);
+/** The new conclusion starts from the one the card has (see core/conclusion-base.ts); BASE_EXAMPLES is a template. */
+export const BASE_RULE: FragmentPair = pair(BaseRuleZH, BaseRuleEN);
+export const BASE_UNFOUND: FragmentPair = pair(BaseUnfoundZH, BaseUnfoundEN);
+export const BASE_DETAIL: FragmentPair = pair(BaseDetailZH, BaseDetailEN);
+export const BASE_EXAMPLES: FragmentPair = { zh: BaseExamplesZH.trim(), en: BaseExamplesEN.trim() };
+/** A run with a request of the user's own: a check is answered in a field of its own, not in the conclusion. */
+export const CHECK_ANSWER: FragmentPair = pair(CheckAnswerZH, CheckAnswerEN);
+export const LABEL_BASE: FragmentPair = pair(LabelBaseZH, LabelBaseEN);
 export const PLAN_BRIEF_RULES: FragmentPair = pair(PlanBriefRulesZH, PlanBriefRulesEN);
 /** A template, not text: assemble fills its `<<names>>` with the JSON array of the figure names the card owns. */
 export const PLAN_FIGURES: FragmentPair = pair(PlanFiguresZH, PlanFiguresEN);
@@ -225,6 +302,8 @@ export const PLAN_FIGURES: FragmentPair = pair(PlanFiguresZH, PlanFiguresEN);
 export const SOURCE_QUOTES: FragmentPair = pair(SourceQuotesZH, SourceQuotesEN);
 /** Full web research: every checkable statement tagged as quoted from a page ("source") or worked out of page numbers ("estimate"), in the `claims` array. */
 export const CLAIMS: FragmentPair = pair(ClaimsZH, ClaimsEN);
+/** Full web research: the writer labels its own judgement, in the form core/own-view.ts recognises. */
+export const OWN_WORDS: FragmentPair = pair(OwnWordsZH, OwnWordsEN);
 export const LABEL_DETAIL_TOP: FragmentPair = pair(LabelDetailTopZH, LabelDetailTopEN);
 /** A template, not text: {@link jsonContractFor} (assemble.ts) fills `{{shape}}` and `{{notes}}`. */
 export const JSON_CONTRACT: FragmentPair = { zh: JsonZH, en: JsonEN };
@@ -274,6 +353,8 @@ export function outputLanguage(language: ContentLanguage, anchor?: FollowAnchor,
 export const MERGE: FragmentPair = pair(MergeZH, MergeEN);
 export const SYNTHESIZE: FragmentPair = pair(SynthesizeZH, SynthesizeEN);
 /** Card research with the map tree: the block label, the leave-it-to-the-owning-card rule, and (standard and deep) the outline-first step. */
+/** The writer has no web any more, so it gets its own words: what to do when the material and a near card differ. */
+export const LABEL_NEAR_CARDS_WRITE: FragmentPair = pair(LabelNearCardsZH, LabelNearCardsEN);
 export const LABEL_MAP_TREE: FragmentPair = pair(LabelMapTreeZH, LabelMapTreeEN);
 export const MAP_TREE_RULE: FragmentPair = pair(MapTreeRuleZH, MapTreeRuleEN);
 export const RESEARCH_OUTLINE: FragmentPair = pair(ResearchOutlineZH, ResearchOutlineEN);
@@ -285,6 +366,8 @@ export const VISUAL_NONE: FragmentPair = pair(VisualNoneZH, VisualNoneEN);
 export const VISUAL_ON: FragmentPair = pair(VisualOnZH, VisualOnEN);
 export const VISUAL_PRESERVE: FragmentPair = pair(VisualPreserveZH, VisualPreserveEN);
 export const PICTURE_SLOTS: FragmentPair = pair(PictureSlotsZH, PictureSlotsEN);
+/** 快速研究: the writer chooses from the pictures the program read on the source pages. */
+export const PAGE_PICTURES: FragmentPair = pair(PagePicturesZH, PagePicturesEN);
 
 /** The six standard Detail headings are interface text, so the caller builds them; this fills the structure sentence. */
 export function detailStructure(language: ContentLanguage, headings: string): string {

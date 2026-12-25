@@ -11,7 +11,8 @@ import {
   chatNoteTexts
 } from "./map-chat-types";
 import { ChatTaskDetail } from "./chat-task-detail";
-import { allUndone } from "./chat-undone";
+import { allUndone, replyUndone, standingLines } from "./chat-undone";
+import { standingAnswers } from "../../core/map-chat-batch";
 
 import type { ChatPlanCard } from "./chat-plan-card";
 import type { ChatReplyBasis } from "./chat-reply-basis";
@@ -56,22 +57,26 @@ export class ChatTaskLine {
    */
   buildTaskLine(row: HTMLElement, message: MapChatMessage, task: TaskContext): boolean {
     const running = !!this.host.stage() && this.host.stageMessage() === message;
-    const linesOf = (answers: MapChatMessage[]): MapChatLine[] =>
-      answers.flatMap(answer =>
-        answer.lines.filter(line => !line.imageGroup?.some(block => block.state === "searching")).map(settledLine)
+    const linesOf = (of: (answer: MapChatMessage) => MapChatLine[]): MapChatLine[] =>
+      task.assistants.flatMap(answer =>
+        of(answer)
+          .filter(line => !line.imageGroup?.some(block => block.state === "searching"))
+          .map(settledLine)
       );
     const foldedOf = (lines: MapChatLine[]): MapChatLine[] =>
       splitChatLines(lines, chatNoteTexts()).results.filter(line => !this.host.needsLook(line));
-    const folded = foldedOf(linesOf(task.assistants));
+    const folded = foldedOf(linesOf(answer => answer.lines));
     // The record behind the line keeps everything that was done; the line itself counts only what is not undone.
-    const standing = task.assistants.filter(answer => !answer.written?.gone);
-    const shown = linesOf(standing);
+    const standing = task.assistants.filter(answer => !replyUndone(answer));
+    const shown = linesOf(standingLines);
     const applied = task.assistants.flatMap(answer =>
       answer.plan && answer.plan.state === "applied" && !answer.plan.stale ? [answer.plan] : []
     );
     const rounds = task.users.filter(user => user.auto);
     const retries = task.users.filter(user => user.autoRetry);
     const batch = this.host.taskBatch(task);
+    // Findings that were all undone tell nothing of what stands.
+    const told = batch?.undone ? null : batch;
     const undone = allUndone(task.assistants) && batch?.phase !== "running";
     const flow = this.host.shownFlow(task);
     const hasRecords =
@@ -81,7 +86,10 @@ export class ChatTaskLine {
       retries.length > 0 ||
       !!batch ||
       task.retryOf !== null;
-    const undo = message.replyUndo;
+    // A task of several replies has a step for each: the newest one that is not taken back yet.
+    const undo =
+      task.assistants.flatMap(answer => (answer.replyUndo && !answer.written?.gone ? [answer.replyUndo] : [])).at(-1) ??
+      (undone ? message.replyUndo : undefined);
     if (!running && !hasRecords && !flow) {
       if (!undo) return false;
       this.host.buildReplyUndo(row.createDiv("vam-map-chat-lines-summary"), undo.token);
@@ -94,8 +102,8 @@ export class ChatTaskLine {
         ? "undone"
         : message.stopped
           ? "stopped"
-          : batch
-            ? batch.phase
+          : told
+            ? told.phase
             : retries.length && message.error
               ? "failed"
               : counts.failed
@@ -126,32 +134,32 @@ export class ChatTaskLine {
       this.host.paintStage();
     } else if (undone) {
       line.label.createSpan({ text: t("ui.map_chat_task_undone") });
-    } else if (batch && message.batch?.answers?.some(answer => answer.looking)) {
+    } else if (told && message.batch?.answers?.some(answer => answer.looking)) {
       // The card was counted before: "1 / 1" while it is looked up again would claim it is done.
       line.label.createSpan({ text: t("ui.map_chat_task_batch_running") });
-    } else if (batch?.phase === "done" && message.batch?.answers?.length) {
+    } else if (told?.phase === "done" && standingAnswers(message.batch).length) {
       // The finding above says it is done; this line only opens the record.
       line.label.createSpan({ text: t("ui.map_chat_task_record") });
-    } else if (batch) {
+    } else if (told) {
       // A research batch of the task: its own record says how it went, not the AI's result lines.
       line.label.createSpan({
         text: t(
-          batch.phase === "running"
+          told.phase === "running"
             ? "ui.map_chat_task_batch_running"
             : state === "stopped"
               ? "ui.map_chat_task_stopped"
-              : batch.phase === "done"
+              : told.phase === "done"
                 ? "ui.map_chat_task_done"
-                : batch.phase === "partial"
+                : told.phase === "partial"
                   ? "ui.map_chat_task_partial"
                   : "ui.map_chat_task_failed"
         )
       });
-      if (batch.failed) {
+      if (told.failed) {
         line.label.createSpan({ text: t("ui.map_chat_count_separator") });
         line.label.createSpan({
           cls: "vam-map-chat-count-failed",
-          text: t("ui.map_chat_count_failed_0", batch.failed)
+          text: t("ui.map_chat_count_failed_0", told.failed)
         });
       }
     } else {

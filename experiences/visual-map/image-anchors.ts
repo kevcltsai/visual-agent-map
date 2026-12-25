@@ -19,6 +19,7 @@ import { cardsOfItem, type CanvasItemEdits } from "./canvas-item-edits";
 import { randomUUID } from "node:crypto";
 import type VisualAgentMapPlugin from "../../main";
 import { t } from "../../i18n";
+import { shownEnds } from "../../core/relation-direction";
 import { Notice, type App } from "obsidian";
 import { uniqueDefaultName } from "../../core/default-names";
 import { sanitizeGeneratedTitle } from "../../core/title-safety";
@@ -616,6 +617,7 @@ export class ImageAnchors {
     const topicId = card?.node.id ?? (target.kind === "existing" ? target.topicId : null);
     const firstWithoutNote = current.anchors.length === 0 && !current.note;
     const added = card?.node;
+    const kind = (target.kind === "existing" && target.relationKind) || "related";
     // The ring is placed again once the card is drawn and measured; both writes are one undo step.
     const mark = this.history.mark();
     await this.mapWrite.mapChangeSnapshots(
@@ -638,9 +640,8 @@ export class ImageAnchors {
         });
         if (topicId)
           items = addAnchorRelation(items, imageId, {
-            kind: (target.kind === "existing" && target.relationKind) || "related",
-            from: anchorId,
-            to: topicId,
+            kind,
+            ...shownEnds(kind, anchorId, topicId),
             ...(added ? { ring: true as const } : {})
           });
         map.canvasItems = items;
@@ -652,13 +653,10 @@ export class ImageAnchors {
       undefined,
       card ? [card] : []
     );
-    if (added && this.map && this.mapLayout.ringTidyNeeded(new Set([added.id]))) {
-      // The first placement used a guessed height; with the card measured it may be in the way.
-      await this.mapWrite.mapChange(map => {
-        this.mapLayout.tidyAfterResize(map, new Set([added.id]));
-      }, false);
+    // The first placement used a guessed height; with the card measured it may be in the way.
+    const write = (change: (map: MapDocument) => void): Promise<void> => this.mapWrite.mapChange(change, false);
+    if (added && (await this.mapLayout.cardsGrewLate(new Set([added.id]), "placed", write)))
       this.history.collapseSince(mark);
-    }
     if (firstWithoutNote && !this.noteReminded.has(imageId)) {
       this.noteReminded.add(imageId);
       new Notice(t("ui.anchor_no_note_notice"));

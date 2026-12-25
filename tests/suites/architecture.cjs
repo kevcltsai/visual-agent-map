@@ -92,27 +92,25 @@ test('map card-note rewrites go through the repository vault, so the write-recov
 // limit are pinned at their current size and may only shrink; lower the pin when a file shrinks, drop it under the limit.
 const FILE_LINE_LIMIT = 1500;
 const OVERSIZED = new Map([
-  ['experiences/visual-map/view.ts', 5423],
+  ['experiences/visual-map/view.ts', 4825],
   // ---
-  ['experiences/visual-map/book-pipeline-run.ts', 3085],
+  ['experiences/visual-map/book-pipeline-run.ts', 3084],
   // ---
-  ['experiences/visual-map/map-chat.ts', 2669],
+  ['experiences/visual-map/map-chat.ts', 2647],
   // ---
-  ['main.ts', 2616],
+  ['main.ts', 2588],
   // ---
-  ['repository.ts', 2835],
+  ['repository.ts', 2834],
   // ---
   // ---
-  ['experiences/sharing/viewer/main.ts', 2490],
+  ['experiences/sharing/viewer/main.ts', 2163],
   // ---
   ['ai/note-style-store.ts', 1880],
-  // ---
-  ['experiences/visual-map/book-pipeline-ui.ts', 1541],
   // ---
   ['core/book-pipeline/note-sections.ts', 1530],
   // ---
   // ---
-  ['experiences/sharing/ebook/main.ts', 1505]
+  ['experiences/sharing/ebook/main.ts', 1503]
 ]);
 const sizedSources = () => repoFiles(root, { skipDirectories: ['node_modules', '.git'] }).filter(file => file.endsWith('.ts') && !file.endsWith('.d.ts') && !/\.generated\./.test(file) && !/^(tests|i18n)\//.test(file));
 const lineCount = file => fs.readFileSync(path.join(root, file), 'utf8').split('\n').length - 1;
@@ -210,6 +208,18 @@ test('the open map state lives in MapSession: view.ts never assigns map, path, n
   assert.deepEqual(direct.map(([n, line]) => `${n}: ${line.trim()}`), []);
 });
 
+// The card heights and the judgement whether others make room have one owner (height-ledger.ts). Whoever makes cards grow reports
+// the cards and the reason; it neither keeps heights of its own nor moves the neighbours itself.
+test('only the height ledger judges whether cards make room for one that grew', () => {
+  const callers = pattern => sizedSources().filter(file => pattern.test(fs.readFileSync(path.join(root, file), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')));
+  const own = name => `experiences/visual-map/${name}.ts`;
+  assert.deepEqual(callers(/\btidyAfterResize\b/).sort(), [own('card-fit'), own('map-layout')], 'report it with cardsGrew or cardsGrewLate');
+  assert.deepEqual(callers(/\bringTidyNeeded\b/).sort(), [own('card-fit'), own('map-layout')], 'the ledger asks this');
+  const ledger = fs.readFileSync(path.join(root, own('height-ledger')), 'utf8');
+  assert.doesNotMatch(ledger, /from ["']\.\/(?:view|card-fit|map-canvas)["']|\b(?:HTMLElement|querySelector|offsetHeight)\b/, 'it is tested with tables of heights: no view, no DOM');
+  assert.deepEqual([...ledger.slice(ledger.indexOf('export class HeightLedger')).matchAll(/^  (?!private |constructor|get |\/|\*)(?:readonly )?(\w+)(?:: [^(]*)? = /gm)].map(match => match[1]), [], 'its state is private');
+});
+
 test('a feature moved out of view.ts takes its state with it: no import of the view, a short host', () => {
   // docs/architecture/map-session.md, rules 1 and 4: extraction without its own state only moves the coupling (PR #276).
   for (const [file, name] of [
@@ -217,6 +227,7 @@ test('a feature moved out of view.ts takes its state with it: no import of the v
     ['book-chapter-rewrite', 'BookChapterRewriteHost'],
     ['chat-map-switch', 'ChatMapSwitchHost'],
     ['chat-rollup', 'ChatRollupHost'],
+    ['chat-turns', 'ChatTurnsHost'],
     ['chat-plan-overlay', 'PlanPreviewHost'],
     ['chat-write-gate', 'ChatWriteGateHost'],
     ['chat-write-batch', 'ChatWriteBatchHost'],
@@ -264,6 +275,7 @@ test('a feature moved out of view.ts takes its state with it: no import of the v
     ['ui-parts', 'UiPartsHost'],
     ['header-bar', 'HeaderBarHost'],
     ['loose-notes', 'LooseNotesHost'],
+    ['recently-removed', 'RecentlyRemovedHost'],
     ['topic-move', 'TopicMoveHost'],
     ['presentation-session', 'PresentationSessionHost'],
     ['topic-create', 'TopicCreateHost'],

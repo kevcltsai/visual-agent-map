@@ -273,6 +273,21 @@ function addsSentences(before: string, edit: Pick<TreeEdit, "old" | "new">, afte
   );
 }
 
+/** The edit without the whole sentences it leaves as they are at its start and end; `tail` are those of the end. */
+function changedSentences(edit: Pick<TreeEdit, "old" | "new">): { old: string; new: string; tail: string } {
+  const [was, now] = [edit.old, edit.new].map(text => text.split(/(?<=[。！？])/));
+  const most = Math.min(was.length, now.length) - 1;
+  let head = 0;
+  while (head < most && was[head] === now[head]) head++;
+  let end = 0;
+  while (end < most - head && was[was.length - 1 - end] === now[now.length - 1 - end]) end++;
+  return {
+    old: was.slice(head, was.length - end).join(""),
+    new: now.slice(head, now.length - end).join(""),
+    tail: was.slice(was.length - end).join("")
+  };
+}
+
 const bodyAmounts = oncePerNote((note): readonly string[] => [
   ...noteAmounts(`${proofBody(note.summary)}\n${proofBody(note.detail)}`)
 ]);
@@ -282,7 +297,7 @@ const bodyAmounts = oncePerNote((note): readonly string[] => [
  * `others` are the texts of the other cards of the family (as the call read them), `found` what the look-up opened and found.
  * Beyond the rules of `applyCrossIssue`: the calculations are checked by `verifyCalcs` against the numbers of the old passage, the
  * family and the found data; a passage with an outside source (a link or a footnote that is no card) takes a new number only from the found data,
- * unless it stays as it is and the number is in a sentence of its own after it.
+ * unless it stays as it is and the number is in a sentence of its own after it. Whole sentences the edit repeats unchanged do not count.
  */
 export function applyTreeEdit(
   card: NoteText & Pick<TreeProofCard, "locked" | "readonly" | "cardNotes">,
@@ -321,17 +336,20 @@ export function applyTreeEdit(
   const line = `${shown.slice(0, Math.max(at, 0)).split("\n").pop()}${edit.old}${after.split("\n")[0]}`;
   const own = addsSentences(shown.slice(0, Math.max(at, 0)), edit, after);
   const outside = (text: string): string => withCardNotes(text, card.cardNotes ?? {}, () => "");
+  // A source in a sentence the edit leaves alone is not the source of the one it changes.
+  const changed = changedSentences(edit);
+  const next = `${changed.tail}${after}`;
   // Behind a card footnote an outside source still counts, whatever stands between them.
-  const marks = MARKS.exec(after)?.[0] ?? "";
-  const byCard = outside(marks) !== marks || (/\]\s*$/.test(edit.old) && outside(edit.old) !== edit.old);
+  const marks = MARKS.exec(next)?.[0] ?? "";
+  const byCard = outside(marks) !== marks || (/\]\s*$/.test(changed.old) && outside(changed.old) !== changed.old);
   const sourced = byCard
-    ? MARK.test(outside(marks)) || /^(?:\[[^\]\n]*\]\(|https?:\/\/)/.test(after.slice(marks.length))
-    : SOURCE_NEXT.test(after);
-  if ((EXTERNAL.test(outside(edit.old)) || sourced) && !own) {
+    ? MARK.test(outside(marks)) || /^(?:\[[^\]\n]*\]\(|https?:\/\/)/.test(next.slice(marks.length))
+    : SOURCE_NEXT.test(next);
+  if ((EXTERNAL.test(outside(changed.old)) || sourced) && !own) {
     const fresh = amountsIn(foundTexts.join("\n")).map(Number);
-    const before = [...noteAmounts(edit.old)].map(Number);
+    const before = [...noteAmounts(changed.old)].map(Number);
     if (
-      [...noteAmounts(edit.new)]
+      [...noteAmounts(changed.new)]
         .map(Number)
         .some(value => !before.includes(value) && !fresh.some(item => roundsTo(value, item)))
     )
@@ -371,7 +389,7 @@ export function treeFoundFrom(text: string, about: ReadonlyArray<{ card: string;
   };
   for (const section of text.split("\n\n")) {
     const [heading, ...lines] = section.split("\n");
-    if (/事實|Checked facts/.test(heading)) {
+    if (/事實|Facts from/.test(heading)) {
       for (const line of lines) {
         const link = /^(- .*) \[(.*)\]\(<(.+)>\)$/.exec(line);
         const parts = link && split(link[1]);

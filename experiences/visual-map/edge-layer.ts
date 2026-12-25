@@ -1,33 +1,23 @@
 import { boxOf, type AnchorLine, type MapCanvas } from "./map-canvas";
 import type { MapLayout } from "./map-layout";
-import type { TextNodeLayer } from "./text-node-layer";
 import type { RelationLines } from "./relation-lines";
 import type { KnowledgeRefLayer } from "./knowledge-ref-layer";
 import type { CardMarks } from "./card-marks";
-import type { TopicSelection } from "./topic-selection";
 import type { RunAvailability } from "./run-availability";
 import type { TreeAlignment } from "./tree-alignment";
 import type { TreeProofMenu } from "./tree-proof-menu";
 import type { MapSession } from "./session/map-session";
-import { findAnnotatedImage, type AnnotatedImageItem, type TextItem } from "./canvas-items";
-import { imageRootBar, imageRoots } from "./image-root";
-import { ringMembers } from "./image-ring";
+import type { TextItem } from "./canvas-items";
 import { relationPairKey } from "./relation-editor";
-import { branchDirectionResolver, edgeBoxReader, lineKind, treeDepthResolver } from "./tree-edge-rules";
+import { edgeBoxReader } from "./tree-edge-rules";
+import { partLineData, partLinePoint, treeLines, type TreeLine } from "./tree-lines";
 import type { PlainTabBar } from "./plain-tab-bar";
 import { TREE_KIND_KEY, ZONE_PAD, zoneNeighbours, zoneRects, zoneTrees, type Zone, type ZoneTree } from "./tree-zones";
-import {
-  edgePathData,
-  fishboneSpinePathData,
-  pointToBoxPathData,
-  pointToBoxStraightPathData,
-  relationPathData,
-  treeEdgePathData,
-  type RelationBox
-} from "./relation-geometry";
-import { analysisRoles, childIndex, parentIdsForNode, type MapNode } from "../../map-model";
-import { layoutOf, type LayoutKind } from "../../map-layout";
+import { fishboneSpinePathData, type RelationBox } from "./relation-geometry";
+import { parentIdsForNode, type MapNode } from "../../map-model";
+import { layoutOf } from "../../map-layout";
 import { t } from "../../i18n";
+import type { LevelView } from "./levels/level-view";
 import type { ChangeWhy } from "./tree-changes";
 
 type CardBox = RelationBox;
@@ -40,17 +30,16 @@ export interface EdgeLayerHost {
   session(): MapSession;
   mapCanvas(): MapCanvas;
   mapLayout(): MapLayout;
-  textNodes(): TextNodeLayer;
   relationLines(): RelationLines;
   knowledgeRefLayer(): KnowledgeRefLayer;
   cardMarks(): CardMarks;
-  selection(): TopicSelection;
   runAvailability(): RunAvailability;
   treeAlignment(): TreeAlignment;
   canvasNodes(): MapNode[];
   relationsEnabled(): boolean;
   treeProofMenu(): TreeProofMenu;
   plainTabBar(): PlainTabBar;
+  levels(): LevelView;
   /** Moves the whole tree of `rootId` among the trees by the dragged distance (map units); written as one undo step. */
   moveTree(rootId: string, delta: number, zones: readonly Zone[]): void;
 }
@@ -66,9 +55,6 @@ export class EdgeLayer {
   }
   private get mapLayout(): MapLayout {
     return this.host.mapLayout();
-  }
-  private get textNodes(): TextNodeLayer {
-    return this.host.textNodes();
   }
   private get relationLines(): RelationLines {
     return this.host.relationLines();
@@ -112,7 +98,7 @@ export class EdgeLayer {
   shownChanges(): { changed: Set<string>; affected: Set<string>; why: Map<string, ChangeWhy> } {
     return this.runAvailability.treeRunActive()
       ? { changed: new Set(), affected: new Set(), why: new Map() }
-      : this.treeAlignment.treeChanges();
+      : this.treeAlignment.shownChanges();
   }
   /** The cards a free text block still links to (a link whose card is gone is skipped here and cleaned on the next write). */
   liveLinks(
@@ -157,14 +143,15 @@ export class EdgeLayer {
       )
     );
   }
-  /** The trees that get an area now, or none. */
+  /** The trees that get an area, or none. Known before the first paint too: else 逐層看 opens with all the cards for a moment. */
   zoneTreesNow(): ZoneTree[] {
-    return this.zonesEl && this.map && this.mapLayout.zonesAllowed()
+    return this.map && this.mapLayout.zonesAllowed()
       ? zoneTrees(this.map.nodes, new Set(this.mapLayout.rootsOf().keys()))
       : [];
   }
   /** Draws the areas from the cards' places on the stage. */
   drawTreeZones(): void {
+    if (!this.zonesEl) return;
     const trees = this.zoneTreesNow();
     if (!trees.length) {
       this.paintZones([]);
@@ -229,7 +216,8 @@ export class EdgeLayer {
     return direction === "down" || direction === "up" ? "x" : "y";
   }
   /** Sets the areas' places; only a change in which trees have one rebuilds the elements. */
-  paintZones(zones: readonly Zone[]): void {
+  paintZones(areas: readonly Zone[]): void {
+    const zones = this.host.levels().zones(areas);
     const zonesEl = this.zonesEl;
     if (!zonesEl) return;
     const same =
@@ -278,184 +266,14 @@ export class EdgeLayer {
     this.mapCanvas.edgeEls.clear();
     this.mapCanvas.partLineEls.clear();
     this.spineEls.clear();
-    // A parent and child that also hold a relation show only the relation line, so one pair draws one line (decision 39).
-    const related = new Set(
-      this.host.relationsEnabled() ? (this.map.topicRelations ?? []).map(r => relationPairKey(r.from, r.to)) : []
-    );
-    const mapDirection = layoutOf(this.map).direction;
-    const allNodes = this.map.nodes;
-    const hotNow = this.shownChanges();
-    const edgeDepth = treeDepthResolver(allNodes);
-    const directionOf = branchDirectionResolver(
-      allNodes,
-      mapDirection,
-      this.textNodes.drawnTextParents(),
-      this.mapLayout.ringDirections(this.map)
-    );
+    this.knowledgeRefLayer.refConnectorEls.clear();
     // Lines are collected first and added after every position is read: adding each one before reading the next card's
     // position would make the browser lay out the stage again for every line.
-    const lines: SVGPathElement[] = [];
     const boxFor = edgeBoxReader(boxOf);
-    const shown = this.host.canvasNodes();
-    let analysisArrow = false;
-    const analysisOf = analysisRoles(allNodes);
-    // Pictures with a root topic: the root's lines start and end at the box of bar and picture; a part with an anchor line has
-    // no tree line, one without anchor gets a dashed line from the middle of the picture's lower edge.
-    const rootedImages = new Map<string, AnnotatedImageItem>();
-    const partOf = new Map<string, { anchored: boolean }>();
-    const itemsNow = this.map.canvasItems ?? [];
-    for (const [imageId, rootId] of imageRoots(itemsNow, allNodes)) {
-      const image = findAnnotatedImage(itemsNow, imageId);
-      if (image) rootedImages.set(rootId, image);
-    }
-    if (rootedImages.size)
-      for (const member of ringMembers(itemsNow, allNodes))
-        if (rootedImages.get(allNodes.find(n => n.id === member.topicId)?.parentId ?? "")?.id === member.imageId)
-          partOf.set(member.topicId, { anchored: member.anchorId !== undefined });
-    const unionBox = (image: AnnotatedImageItem): CardBox => {
-      const bar = imageRootBar(image);
-      return { x: image.x, y: bar.y, width: image.w, height: bar.height + image.h };
-    };
-    for (const node of shown) {
-      const parents = parentIdsForNode(node);
-      for (const parentId of parents) {
-        // A topic that follows a drawn text block gets its line from the block; when the block is not drawn, from the topic.
-        const afterText =
-          parentId === node.parentId && node.afterTextId && this.mapCanvas.textEls.has(node.afterTextId)
-            ? node.afterTextId
-            : null;
-        const sourceId = afterText ?? parentId;
-        const parent = afterText ? this.mapCanvas.textEls.get(afterText) : this.mapCanvas.cardEls.get(parentId),
-          child = this.mapCanvas.cardEls.get(node.id);
-        if (!parent || !child) continue;
-        if (parentId === node.parentId && related.has(relationPairKey(parentId, node.id))) continue;
-        const rootedParent = parentId === node.parentId && !afterText ? rootedImages.get(parentId) : undefined;
-        const part = rootedParent ? partOf.get(node.id) : undefined;
-        if (part?.anchored && this.host.relationsEnabled()) continue;
-        if (rootedParent && part && !part.anchored) {
-          const line: AnchorLine = {
-            imageId: rootedParent.id,
-            anchorId: "",
-            topicId: node.id,
-            point: { x: rootedParent.x + rootedParent.w / 2, y: rootedParent.y + rootedParent.h },
-            fromAnchor: true,
-            anchorNote: "",
-            image: { x: rootedParent.x, y: rootedParent.y, w: rootedParent.w, h: rootedParent.h }
-          };
-          const dashed = createSvg("path");
-          dashed.setAttribute("d", this.partLineData(line, boxFor(child)));
-          dashed.addClass("vam-edge", "vam-image-part-line");
-          lines.push(dashed);
-          this.mapCanvas.partLineEls.set(node.id, { path: dashed, line });
-          continue;
-        }
-        const path = createSvg("path");
-        // The edge follows its parent's arrangement, which a branch of its own may change.
-        const direction = lineKind(allNodes, sourceId, node.id, directionOf(parentId)) as LayoutKind;
-        const rootedChild = rootedImages.get(node.id);
-        const a = rootedParent ? unionBox(rootedParent) : boxFor(parent);
-        const b = rootedChild ? unionBox(rootedChild) : boxFor(child);
-        path.setAttribute(
-          "d",
-          direction === "right"
-            ? edgePathData(a.x + a.width, a.y + a.height / 2, b.x, b.y + b.height / 2)
-            : treeEdgePathData(a, b, direction, edgeDepth(node.id))
-        );
-        path.addClass("vam-edge");
-        // A tree line from a card that changed or is affected up to an affected card.
-        if (
-          parentId === node.parentId &&
-          hotNow.affected.has(parentId) &&
-          (hotNow.changed.has(node.id) || hotNow.affected.has(node.id))
-        )
-          path.addClass("vam-edge-hot");
-        if (!node.aimKind && this.cardMarks.styleOf(node.id).includes("line-thick"))
-          path.setAttribute("data-line-thick", "");
-        if (parentId !== node.parentId) path.addClass("vam-edge-convergence");
-        // A mind map's own parent line is drawn lighter than the semantic lines (decision 35); AIM and the share viewer keep the accent line.
-        if (!this.map.aim && parentId === node.parentId) path.setAttribute("data-parent-line", "");
-        // An analysis tree's evidence points up at what it supports: a purple line with an arrow at the parent's end.
-        const analysisEdge = !afterText && parentId === node.parentId && analysisOf.get(node.id) === "member";
-        if (analysisEdge) {
-          path.addClass("vam-edge-analysis");
-          path.setAttribute("marker-start", `url(#${this.relationMarkerId}-analysis)`);
-          analysisArrow = true;
-        }
-        lines.push(path);
-        this.mapCanvas.edgeEls.set(`${sourceId}\u0000${node.id}`, path);
-      }
-    }
-    // Both kinds of text edge share one lookup, preserving the first matching text item in map order.
-    const textsById = new Map<string, TextItem>();
-    if (this.mapCanvas.textEls.size)
-      for (const item of this.map.canvasItems ?? [])
-        if (item.kind === "text" && !textsById.has((item as TextItem).id))
-          textsById.set((item as TextItem).id, item as TextItem);
-    // A text node hangs from its topic by the same kind of line.
-    for (const [textId, textEl] of this.mapCanvas.textEls) {
-      const text = textsById.get(textId);
-      const parent = text?.parentId ? this.mapCanvas.cardEls.get(text.parentId) : undefined;
-      if (!text || !parent || textEl.classList.contains("is-free")) continue;
-      const direction = directionOf(text.parentId as string) as LayoutKind;
-      const path = createSvg("path");
-      const a = boxFor(parent);
-      const b = boxFor(textEl);
-      path.setAttribute(
-        "d",
-        direction === "right"
-          ? edgePathData(a.x + a.width, a.y + a.height / 2, b.x, b.y + b.height / 2)
-          : treeEdgePathData(a, b, direction, edgeDepth(text.parentId as string) + 1)
-      );
-      path.addClass("vam-edge", "vam-text-edge");
-      if (!this.map.aim) path.setAttribute("data-parent-line", "");
-      lines.push(path);
-    }
-    // A free text block is joined to the cards it links to by a dashed line: no arrow, no label (canvas-text-node decision #2).
-    let alive: Set<string> | undefined;
-    for (const [textId, textEl] of this.mapCanvas.textEls) {
-      if (!textEl.classList.contains("is-free")) continue;
-      const text = textsById.get(textId);
-      if (!text) continue;
-      alive ??= new Set(allNodes.map(node => node.id));
-      for (const cardId of this.liveLinks(text, alive)) {
-        const card = this.mapCanvas.cardEls.get(cardId);
-        if (!card) continue;
-        const path = createSvg("path");
-        path.setAttribute("d", relationPathData(boxFor(textEl), boxFor(card)));
-        path.addClass("vam-text-link");
-        path.setAttribute("data-text-id", textId);
-        path.setAttribute("data-card-id", cardId);
-        lines.push(path);
-      }
-    }
-    // A reference hangs from its parent card by a dashed line (F01-x); an orphan reference is not drawn, so it has none.
-    this.knowledgeRefLayer.refConnectorEls.clear();
-    for (const [refId, { el, parentId }] of this.knowledgeRefLayer.refCardEls) {
-      const parent = this.mapCanvas.cardEls.get(parentId);
-      if (!parent) continue;
-      const path = createSvg("path");
-      path.setAttribute("d", relationPathData(boxFor(parent), boxFor(el)));
-      path.addClass("vam-edge", "vam-ref-connector");
-      path.setAttribute("data-ref-id", refId);
-      if (!this.map.aim) path.setAttribute("data-parent-line", "");
-      lines.push(path);
-      this.knowledgeRefLayer.refConnectorEls.set(refId, path);
-    }
-    // A fishbone also draws the main bone (spine) of each head that has a first-level topic on screen.
-    if (mapDirection === "fishbone") {
-      const children = childIndex(shown);
-      for (const node of shown) {
-        if (node.parentId || !this.mapCanvas.cardEls.has(node.id) || this.spineEls.has(node.id)) continue;
-        const path = createSvg("path");
-        path.addClass("vam-edge");
-        path.setAttribute("data-spine", "");
-        if (!this.map.aim) path.setAttribute("data-parent-line", "");
-        this.spineEls.set(node.id, path);
-        this.placeSpine(node.id, undefined, this.spineBoxes(node.id, children.get(node.id) ?? [], boxFor));
-        if (path.getAttribute("d")) lines.push(path);
-        else this.spineEls.delete(node.id);
-      }
-    }
+    const described = this.describeLines(boxFor);
+    const hotNow = this.shownChanges();
+    const lines = described.map(line => this.lineElement(line, hotNow));
+    const analysisArrow = described.some(line => line.startArrow);
     if (analysisArrow) {
       const defs = createSvg("defs");
       defs.appendChild(this.relationLines.analysisArrowMarker());
@@ -465,12 +283,89 @@ export class EdgeLayer {
     this.drawTreeZones();
     this.relationLines.drawRelations(boxFor);
     this.relationLines.syncRelationClasses();
+    this.host.levels().afterLines({ spineEls: this.spineEls, refs: this.knowledgeRefLayer });
   }
-  /** The dashed line from a picture to a part of its root that has no anchor: from the exact middle of the picture's lower edge (no dot to leave room for). */
+  /** What there is to draw, read from the open map and from the cards on screen. */
+  private describeLines(boxFor: (el: HTMLElement) => CardBox): TreeLine[] {
+    const map = this.map;
+    if (!map) return [];
+    const { cardEls, textEls } = this.mapCanvas;
+    const { refCardEls } = this.knowledgeRefLayer;
+    const relationsEnabled = this.host.relationsEnabled();
+    const related = new Set(relationsEnabled ? (map.topicRelations ?? []).map(r => relationPairKey(r.from, r.to)) : []);
+    const items = map.canvasItems ?? [];
+    const textsById = new Map<string, TextItem>();
+    if (textEls.size)
+      for (const item of items)
+        if (item.kind === "text" && !textsById.has((item as TextItem).id))
+          textsById.set((item as TextItem).id, item as TextItem);
+    const alive = new Set(map.nodes.map(node => node.id));
+    const boxIn = (els: ReadonlyMap<string, HTMLElement>) => (id: string) => {
+      const el = els.get(id);
+      return el && boxFor(el);
+    };
+    return treeLines({
+      nodes: map.nodes,
+      shown: this.host.canvasNodes(),
+      direction: layoutOf(map).direction,
+      parentsOf: parentIdsForNode,
+      related: (a, b) => related.has(relationPairKey(a, b)),
+      items,
+      anchorLines: relationsEnabled,
+      rings: this.mapLayout.ringDirections(map),
+      texts: [...textEls].flatMap(([id, el]) => {
+        const text = textsById.get(id);
+        if (!text) return [];
+        const free = el.classList.contains("is-free");
+        return [
+          { id, parentId: free ? null : (text.parentId ?? null), links: free ? this.liveLinks(text, alive) : [] }
+        ];
+      }),
+      refs: [...refCardEls].map(([id, { parentId }]) => ({ id, parentId })),
+      thick: node => !node.aimKind && this.cardMarks.styleOf(node.id).includes("line-thick"),
+      lightParentLines: !map.aim,
+      cardBox: boxIn(cardEls),
+      textBox: boxIn(textEls),
+      refBox: id => {
+        const ref = refCardEls.get(id);
+        return ref && boxFor(ref.el);
+      }
+    });
+  }
+  /** One described line as an element of the map, kept where a drag, the levels and the change marks look for it. */
+  private lineElement(line: TreeLine, hotNow: { changed: Set<string>; affected: Set<string> }): SVGPathElement {
+    const path = createSvg("path");
+    path.setAttribute("d", line.d);
+    path.addClass(...line.classes);
+    for (const mark of line.marks) path.setAttribute(mark, "");
+    if (line.startArrow) path.setAttribute("marker-start", `url(#${this.relationMarkerId}-analysis)`);
+    if (line.kind === "tree") {
+      // A tree line from a card that changed or is affected up to an affected card.
+      if (
+        line.own &&
+        hotNow.affected.has(line.parentId!) &&
+        (hotNow.changed.has(line.to) || hotNow.affected.has(line.to))
+      )
+        path.addClass("vam-edge-hot");
+      if (!line.own) path.addClass("vam-edge-convergence");
+      this.mapCanvas.edgeEls.set(`${line.from}\u0000${line.to}`, path);
+    } else if (line.kind === "part") {
+      const { id, x, y, w, h } = line.picture!;
+      const image = { x, y, w, h };
+      const point = partLinePoint(image);
+      const anchor = { imageId: id, anchorId: "", topicId: line.to, point, fromAnchor: true, anchorNote: "", image };
+      this.mapCanvas.partLineEls.set(line.to, { path, line: anchor });
+    } else if (line.kind === "link") {
+      path.setAttribute("data-text-id", line.from);
+      path.setAttribute("data-card-id", line.to);
+    } else if (line.kind === "ref") {
+      path.setAttribute("data-ref-id", line.to);
+      this.knowledgeRefLayer.refConnectorEls.set(line.to, path);
+    } else if (line.kind === "spine") this.spineEls.set(line.from, path);
+    return path;
+  }
+  /** The line of a part without a point while its card or its picture is dragged. */
   partLineData(line: AnchorLine, box: RelationBox): string {
-    const side = this.relationLines.anchorLineSide(line, box);
-    return side
-      ? pointToBoxStraightPathData(line.point, box, side, true, 0)
-      : pointToBoxPathData(line.point, box, line.fromAnchor);
+    return partLineData(line.point, line.image, box);
   }
 }

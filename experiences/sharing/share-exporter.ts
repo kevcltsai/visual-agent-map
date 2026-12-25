@@ -8,16 +8,28 @@ import {
   type App,
   type TFile
 } from "obsidian";
-import type { MapDocument } from "../../map-model";
+import type { MapDocument, MapNode } from "../../map-model";
 import type { PictureFetch } from "../../core/steps/book-pipeline/image-fit-check";
 import type { Note } from "../../repository";
 import { translate } from "../../i18n";
 import { createAssetRegistry, cleanShareMarkdown } from "./share-clean";
 import { anchorEmbeddedFiles, extractEmbedContent, isManagedShareEmbed, shareNoteMarkdown } from "./share-embeds";
 import { classifyShareTarget, markdownProtectedRanges, normalizeNewlines } from "./share-code";
+import { encodeShareImage } from "./share-picture";
+import type { MapTones } from "../visual-map/plain-texts";
+import { carriedTones, renderTones, shareTones } from "./share-tones";
+import { onlyPicturesOf, previewCovers, PREVIEW_COVER_EDGE, previewMarkdown, type PreviewCover } from "./share-preview";
 import { applyNodeLinks } from "./share-node-links";
 import { replaceMediaWithLinks } from "./share-media";
-import { mathFromLatex, MATHML_NS, MATH_NOTE_CLASS, MATH_SOURCE_CLASS } from "./share-math";
+import {
+  type Formula,
+  collectFormulas,
+  FORMULA_SLOT,
+  mathFromLatex,
+  MATHML_NS,
+  MATH_NOTE_CLASS,
+  MATH_SOURCE_CLASS
+} from "./share-math";
 import {
   assertCurrent,
   StaleBuildError,
@@ -41,25 +53,27 @@ import {
   pickMermaidFallbackSource,
   scrubMermaidSvg,
   scrubShareTree,
-  unwrapLocalLinks
+  unwrapLocalLinks,
+  bytesToBase64,
+  fileNamesInHtml
 } from "./share-dom";
 import {
   buildSharePayload,
-  fitWithin,
   SHARE_ATTACHMENT_DATA_PREFIX,
   SHARE_ATTACHMENT_MAX_BYTES,
-  SHARE_IMAGE_MAX_EDGE,
+  type ShareCanvas,
   type ShareLanguage,
   type ShareOriginalLanguage,
   type SharePayload,
   type ShareNoteInput,
-  type ShareOptions
+  type ShareToneText
 } from "./share-format";
 import { renderEbookHtml, renderEbookShell, renderShareHtml, renderShareShell, serializeEbookJson } from "./share-html";
 import { isStoredBookKind, type StoredBookKind } from "../../core/book-pipeline/book-kind";
+import { withLevels } from "./share-levels";
 import { bookRootOf, bookScopeRoot } from "../../core/book-tree";
 import { readBookPipeline } from "../../core/book-pipeline/model";
-import { toEbookPayload } from "./share-ebook-format";
+import { toEbookPayload, type EbookPayload } from "./share-ebook-format";
 import { ebookViewerUiFor } from "./share-ebook-text";
 import {
   forbiddenStringsFor,
@@ -70,11 +84,11 @@ import {
   type LeakCategory
 } from "./share-leak-scan";
 import { RECORDS_SUBPATH } from "../../core/map-chat-records";
-import { TOPIC_KIND_SHAPES } from "../visual-map/topic-kind-shape";
+import { cardLook, hasTreeAreas, outOfBook, shownSummary, type ShownMarks } from "./share-card-look";
 import { externalForbiddenPaths, loadExternalSources } from "../visual-map/external-sources";
 import { shareViewerUiFor } from "./share-viewer-text";
 import type { ShareTranslateDiagram, ShareTranslateSource } from "./share-translate-service";
-import { figuresOf, withoutFigures, type FigureProblem } from "./share-image-check";
+import { figuresOf, pictureRefs, withoutFigures, type FigureProblem } from "./share-image-check";
 import { cleanBookForReader } from "./share-reader-clean";
 import { topLevelSvgs } from "./share-translate-segments";
 import { withoutPlanRegions } from "../../core/research-plan-region";
@@ -90,7 +104,7 @@ import {
 } from "./share-web-images";
 
 /** Everything the exporter reads from the open map. A snapshot: later edits to the map do not change an export in progress. */
-export interface ShareSource {
+export interface ShareSource extends ShownMarks {
   map: MapDocument;
   notes: ReadonlyMap<string, Note>;
   /** topic id -> vault path of the card's cover picture (`topic-cover` or its first embed); the cover is part of what the card shows, so it travels with the note. */
@@ -100,12 +114,20 @@ export interface ShareSource {
     string,
     { frame?: { x: number; y: number; w: number; h: number } | null; size?: number; position?: string }
   >;
+  /** topic id -> the picture the map shows in the preview of a card (hover-card.ts), with its credit. */
+  previewCovers?: ReadonlyMap<string, PreviewCover>;
+  /** The size the maker reads previews at (設定 → 預覽大小). */
+  previewScale?: number;
+  /** The tone tabs beside the trees and what they hold. */
+  tones?: MapTones;
   /** topic id -> how many cover or preview pictures its note names that are gone from the vault: the dialog counts them as unreadable. */
   lostPictures?: ReadonlyMap<string, number>;
   /** ring member topic id -> its rendered card height in the map; the viewer solves the ring with it. Absent for maps without rings. */
   ringHeights?: ReadonlyMap<string, number>;
   /** reference id -> the original's title read when the share dialog opened, null when it could not be used. Titles only. */
   refTitles?: ReadonlyMap<string, string | null>;
+  /** The size of the map's canvas when the share dialog opened: with the map's own place and zoom it says what was on screen. */
+  canvas?: ShareCanvas;
   /** Vault path of the map file (only used to build the leak scan's forbidden strings; never written out). */
   mapPath: string;
   /** Set when the source was cut down to one tree (core/share-trees.ts): the whole map and notes, for card embeds and the leak scan. */
@@ -214,19 +236,6 @@ export interface ShareBuildResult {
 
 const payloadNodeIds = (nodes: readonly { id: string }[]): string[] => nodes.map(node => node.id);
 
-/** The file cards (`#vam-attachment-<name>`) in a note's final html. */
-function fileNamesInHtml(html: string): string[] {
-  return [...new Set([...html.matchAll(/href="#vam-attachment-([A-Za-z0-9_-]+)"/g)].map(match => match[1]))];
-}
-
-/** Base64 of the bytes, in slices so a big file does not overflow the call stack. */
-function bytesToBase64(buffer: ArrayBuffer): string {
-  const bytes = new Uint8Array(buffer);
-  let binary = "";
-  for (let at = 0; at < bytes.length; at += 0x8000) binary += String.fromCharCode(...bytes.subarray(at, at + 0x8000));
-  return btoa(binary);
-}
-
 /** A licence problem of a picture inside an embedded note: `index` continues the card's own picture numbers (see readEmbeds). */
 export interface EmbeddedFigure {
   id: string;
@@ -239,6 +248,10 @@ export interface EmbeddedFigure {
 
 interface RenderedNote {
   html: string;
+  /** What the preview of the card shows. */
+  preview?: string;
+  /** The same card in the tone tabs of its tree. */
+  tones?: Record<string, ShareToneText>;
   /** Diagrams in the final html: the place among its top-level `<svg>` elements and the source the renderer showed. */
   diagrams: ShareTranslateDiagram[];
   /** Drawn diagrams in the final html whose source was not captured: a translation cannot redraw them (they keep their original drawing). */
@@ -265,6 +278,8 @@ interface ExporterConfig {
   fetchWebImage?: PictureFetch;
   /** How long one web picture may take to download. */
   webImageTimeoutMs?: number;
+  /** The book is only shown to its owner inside VAM (book-reader-html.ts); such an exporter never writes a file. */
+  ownReading?: boolean;
 }
 
 /** downloadWebImage: the picture stays a link this time, and the next build asks again. */
@@ -289,102 +304,10 @@ const IMAGE_MIME: Record<string, string> = {
   bmp: "image/bmp",
   avif: "image/avif"
 };
-/** Embedded images are re-encoded as WebP at this quality (OQ-8). */
-export const SHARE_WEBP_QUALITY = 0.82;
-const FORMULA_SLOT = "vam-math-slot";
-interface Formula {
-  latex: string;
-  display: boolean;
-}
-
-/**
- * Takes every rendered formula (`.math`) out of the note and leaves a slot; returns the LaTeX and display mode of each.
- * A formula whose LaTeX cannot be read keeps an empty source, which the fill step shows as the note's fallback line.
- */
-function collectFormulas(host: HTMLElement): Formula[] {
-  const formulas: Formula[] = [];
-  for (const unit of Array.from(host.querySelectorAll<HTMLElement>(".math"))) {
-    if (!unit.isConnected || unit.parentElement?.closest(".math")) continue;
-    const latex =
-      unit.querySelector("mjx-math[data-latex]")?.getAttribute("data-latex") ??
-      unit.getAttribute("data-latex") ??
-      unit.querySelector("annotation")?.textContent ??
-      "";
-    const slot = createSpan();
-    slot.className = FORMULA_SLOT;
-    formulas.push({ latex, display: unit.classList.contains("math-block") });
-    unit.replaceWith(slot);
-  }
-  return formulas;
-}
-
 const MERMAID_UNIT = ".mermaid-wrapper, .mermaid";
-
-const blobToDataUrl = (blob: Blob): Promise<string> =>
-  new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(typeof reader.result === "string" ? reader.result : "");
-    reader.onerror = () => reject(reader.error ?? new Error("read failed"));
-    reader.readAsDataURL(blob);
-  });
-
-async function drawable(
-  bytes: ArrayBuffer,
-  mime: string
-): Promise<{ source: CanvasImageSource; width: number; height: number; release(): void }> {
-  const blob = new Blob([bytes], { type: mime });
-  if (mime !== "image/svg+xml") {
-    const bitmap = await createImageBitmap(blob);
-    return { source: bitmap, width: bitmap.width, height: bitmap.height, release: () => bitmap.close() };
-  }
-  // SVG: an <img> rasterizes it without running anything inside it.
-  const url = URL.createObjectURL(blob);
-  const image = new Image();
-  try {
-    image.src = url;
-    await image.decode();
-  } catch (error) {
-    URL.revokeObjectURL(url);
-    throw error;
-  }
-  // An SVG without width/height has no intrinsic size (the browser reports 300x150): take the viewBox instead.
-  const markup = new TextDecoder().decode(bytes);
-  const box = /<svg\b[^>]*\sviewBox\s*=\s*["']\s*[-\d.]+[\s,]+[-\d.]+[\s,]+([\d.]+)[\s,]+([\d.]+)/i.exec(markup);
-  const sized = /<svg\b[^>]*\swidth\s*=/i.test(markup);
-  const fromBox = !sized && box && Number(box[1]) > 0 && Number(box[2]) > 0;
-  return {
-    source: image,
-    width: fromBox ? Number(box[1]) : image.naturalWidth || 1024,
-    height: fromBox ? Number(box[2]) : image.naturalHeight || 768,
-    release: () => URL.revokeObjectURL(url)
-  };
-}
 
 /** Pictures converted at the same time; more would hold that many decoded pictures in memory. */
 const IMAGES_AT_ONCE = 3;
-
-/** Re-encodes one image: longest edge at most 1600 px, WebP (PNG if the engine cannot produce WebP). Null when it cannot be decoded. */
-export async function encodeShareImage(bytes: ArrayBuffer, mime: string): Promise<string | null> {
-  let picture: Awaited<ReturnType<typeof drawable>> | null = null;
-  try {
-    picture = await drawable(bytes, mime);
-    const size = fitWithin(picture.width, picture.height, SHARE_IMAGE_MAX_EDGE);
-    const canvas = createEl("canvas");
-    canvas.width = size.width;
-    canvas.height = size.height;
-    const context = canvas.getContext("2d");
-    if (!context) return null;
-    context.drawImage(picture.source, 0, 0, size.width, size.height);
-    const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, "image/webp", SHARE_WEBP_QUALITY));
-    if (blob) return await blobToDataUrl(blob);
-    const png = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, "image/png"));
-    return png ? await blobToDataUrl(png) : null;
-  } catch {
-    return null;
-  } finally {
-    picture?.release();
-  }
-}
 
 const topLevelMermaid = (host: HTMLElement): HTMLElement[] =>
   Array.from(host.querySelectorAll<HTMLElement>(MERMAID_UNIT)).filter(
@@ -525,6 +448,8 @@ export class ShareExporter {
   private readonly rendered = new Map<string, RenderedNote>();
   /** name -> data URL, or null when the file could not be read or decoded. */
   private readonly images = new Map<string, string | null>();
+  /** The names of `images` that the file shows now; null before the pictures were read. */
+  private shownImages: ReadonlySet<string> | null = null;
   /** A web picture's `src` value (as the note HTML writes it) -> its asset name and data URL; null when it stays a web link. */
   private readonly webImages = new Map<string, { name: string; data: string } | null>();
   /** Bytes of the web pictures downloaded so far (WEB_IMAGES_MAX_TOTAL_BYTES). */
@@ -536,11 +461,16 @@ export class ShareExporter {
   private readonly fileNames = new Map<string, string>();
   /** topic id -> the licence problems of the pictures its embedded notes show (numbered after the card's own pictures). */
   private readonly embeddedFigures = new Map<string, EmbeddedFigure[]>();
+  /** topic id -> the vault files of the pictures left out of its embedded notes. */
+  private readonly embeddedLeftOut = new Map<string, string[]>();
   /** File name -> `data:application/octet-stream;base64,…`, or null when it is too big or could not be read. */
   private readonly fileData = new Map<string, string | null>();
   /** topic id -> asset name of its cover picture; annotated image id -> asset name of its picture (set by ensureImages). */
   private readonly coverNames = new Map<string, string>();
   private readonly imageNames = new Map<string, string>();
+  private readonly previewNames = new Map<string, string>();
+  /** The pictures only a preview shows: kept small. */
+  private readonly smallImages = new Set<string>();
   /** topic id -> how many pictures its embedded notes name that the vault does not have (they become plain text). */
   private readonly lostEmbedded = new Map<string, number>();
   private readonly component = new Component();
@@ -643,6 +573,28 @@ export class ShareExporter {
     return titles;
   }
 
+  /** The pictures of a note that stay out of the file: those its owner left out and, in a book, those of unknown licence. */
+  private leftOut(id: string, raw: string): Set<number> {
+    const drop = new Set(this.dropped.get(id));
+    // A book's file never carries a picture of unknown licence, whatever was ticked; its owner reading it at home sees every picture.
+    if (isIllustratedBook(this.source) && !this.config.ownReading)
+      for (const figure of figuresOf(raw)) if (figure.problem === "unknown") drop.add(figure.index);
+    return drop;
+  }
+  /** The vault files of the pictures left out of a card's note and of the notes embedded in it. */
+  private leftOutFiles(node: MapNode): string[] {
+    const raw = shareNoteMarkdown(this.source.notes.get(node.id));
+    return [...this.filesOf(raw, this.leftOut(node.id, raw), node.path), ...(this.embeddedLeftOut.get(node.id) ?? [])];
+  }
+  /** The card's cover; none when it is a picture left out of its note (a card without a cover of its own shows its first picture). */
+  private coverOf(node: MapNode): string | undefined {
+    const cover = this.source.covers?.get(node.id);
+    return cover && !this.leftOutFiles(node).includes(cover) ? cover : undefined;
+  }
+  private filesOf(text: string, indexes: ReadonlySet<number>, fromPath: string): string[] {
+    return pictureRefs(text, indexes).flatMap(ref => this.locateFile(ref, fromPath)?.path ?? []);
+  }
+
   /**
    * The Markdown a topic renders from: its detail with the cover picture on top (a cover lives in the note's front
    * matter, not in the detail). A cover the detail already embeds is not shown twice. Empty when there is neither.
@@ -650,12 +602,10 @@ export class ShareExporter {
   private renderSource(id: string): string {
     const raw = shareNoteMarkdown(this.source.notes.get(id));
     const book = isIllustratedBook(this.source);
-    const drop = new Set(this.dropped.get(id));
-    // A book's file never carries a picture of unknown licence, whatever was ticked.
-    if (book) for (const figure of figuresOf(raw)) if (figure.problem === "unknown") drop.add(figure.index);
-    const kept = withoutFigures(raw, drop);
+    const kept = withoutFigures(raw, this.leftOut(id, raw));
     const detail = book ? cleanBookForReader(kept) : kept;
-    const cover = this.source.covers?.get(id);
+    const node = this.source.map.nodes.find(item => item.id === id);
+    const cover = node && this.coverOf(node);
     if (!cover) return detail;
     const base = cover.split("/").pop() ?? cover;
     if (detail.includes(cover) || detail.includes(base)) return detail;
@@ -664,20 +614,38 @@ export class ShareExporter {
 
   /** Renders every note's detail once; later builds reuse the result. */
   async ensureRendered(ticket: BuildTicket, onProgress: (progress: ShareProgress) => void): Promise<void> {
-    const nodes = this.source.map.nodes.filter(node => !this.rendered.has(node.id) && this.renderSource(node.id));
-    const total = this.source.map.nodes.filter(node => this.renderSource(node.id)).length;
+    const book = isIllustratedBook(this.source);
+    const previewOf = (id: string): ReturnType<typeof previewMarkdown> =>
+      previewMarkdown(this.source.notes.get(id), book);
+    const texts = this.source.tones?.texts;
+    const says = (id: string): boolean => !!(this.renderSource(id) || previewOf(id) || texts?.has(id));
+    const shown = this.source.map.nodes.filter(node => says(node.id));
+    const nodes = shown.filter(node => !this.rendered.has(node.id));
+    const total = shown.length;
     let done = total - nodes.length;
     const titles = this.titles();
     const nodeIds = this.nodeIds();
     for (const node of nodes) {
       assertCurrent(ticket);
       onProgress({ phase: "render", done, total });
-      const detail = this.renderSource(node.id);
       const own = shareNoteMarkdown(this.source.notes.get(node.id));
-      const embeds = await this.readEmbeds(detail, node.path, node.id, figuresOf(own).length);
+      const embeds = await this.readEmbeds(this.renderSource(node.id), node.path, node.id, figuresOf(own).length);
       assertCurrent(ticket);
+      const detail = this.renderSource(node.id); // Read again: only now is it known whether the cover is a picture left out.
       const result = await this.renderOne(detail, titles, nodeIds, embeds, node.path, ticket);
       assertCurrent(ticket);
+      const draw = async (text: string): Promise<string> => {
+        const drawn = await this.renderOne(text, titles, nodeIds, new Map(), node.path, ticket);
+        assertCurrent(ticket);
+        // One file can be written in two ways (with its folder or without): the file decides, not the reference.
+        const refs = new Map(this.registry.entries().map(item => [item.name, item.ref]));
+        const fileOf = (name: string): string => this.locateFile(refs.get(name) ?? "", node.path)?.path ?? name;
+        result.localRefs += drawn.localRefs;
+        return onlyPicturesOf(result.html, drawn.html, fileOf);
+      };
+      const preview = previewOf(node.id);
+      if (preview) result.preview = preview.split(await draw(preview.text));
+      result.tones = await renderTones(texts?.get(node.id), draw);
       if (this.disposed) return;
       this.rendered.set(node.id, result);
       for (const name of result.attachments) if (!this.ownerPath.has(name)) this.ownerPath.set(name, node.path);
@@ -702,6 +670,7 @@ export class ShareExporter {
     const drop = this.dropped.get(topicId) ?? new Set<number>();
     const book = isIllustratedBook(this.source);
     const problems: EmbeddedFigure[] = [];
+    const leftOutFiles: string[] = [];
     let lost = 0;
     let next = firstIndex;
     const plain = normalizeNewlines(detail);
@@ -748,14 +717,13 @@ export class ShareExporter {
             problem: figure.problem,
             note: file.basename
           });
-      content = withoutFigures(
-        content,
-        new Set(
-          figures
-            .filter(item => drop.has(next + item.index) || (book && item.problem === "unknown"))
-            .map(item => item.index)
-        )
+      const out = new Set(
+        figures
+          .filter(item => drop.has(next + item.index) || (book && item.problem === "unknown"))
+          .map(item => item.index)
       );
+      leftOutFiles.push(...this.filesOf(content, out, file.path));
+      content = withoutFigures(content, out);
       if (book) content = cleanBookForReader(content);
       content = anchorEmbeddedFiles(content, ref => {
         const found = this.locateFile(ref, file.path);
@@ -766,6 +734,7 @@ export class ShareExporter {
       found.set(target, content);
     }
     this.embeddedFigures.set(topicId, problems);
+    this.embeddedLeftOut.set(topicId, leftOutFiles);
     this.lostEmbedded.set(topicId, lost);
     return found;
   }
@@ -1097,13 +1066,15 @@ export class ShareExporter {
   private nameExtraImages(): void {
     this.coverNames.clear();
     this.imageNames.clear();
+    this.previewNames.clear();
+    this.smallImages.clear();
     const nameOfFile = new Map<string, string>();
     for (const { name, ref } of this.registry.entries()) {
       const file = this.resolveImageFile(name, ref)?.path;
       if (file && !nameOfFile.has(file)) nameOfFile.set(file, name);
     }
     for (const node of this.source.map.nodes) {
-      const cover = this.source.covers?.get(node.id);
+      const cover = this.coverOf(node);
       if (cover) this.coverNames.set(node.id, this.assetNameFor(cover, node.path, nameOfFile));
     }
     for (const item of this.source.map.canvasItems ?? []) {
@@ -1116,6 +1087,18 @@ export class ShareExporter {
       )
         this.imageNames.set(raw.id, this.assetNameFor(raw.path, this.source.mapPath, nameOfFile));
     }
+    const large = new Set(nameOfFile.values());
+    const nodes = this.source.map.nodes;
+    // A picture left out of a note is not brought back by a preview, whatever card it stands on.
+    const out = new Set(nodes.flatMap(node => this.leftOutFiles(node)));
+    const needsSource = isIllustratedBook(this.source) && !this.config.ownReading;
+    for (const node of nodes) {
+      const cover = this.source.previewCovers?.get(node.id);
+      if (!cover || out.has(cover.path) || (needsSource && !cover.source)) continue;
+      const name = this.assetNameFor(cover.path, node.path, nameOfFile);
+      this.previewNames.set(node.id, name);
+      if (!large.has(name)) this.smallImages.add(name);
+    }
   }
 
   /** Converts every vault image the rendered notes use, once. */
@@ -1125,9 +1108,11 @@ export class ShareExporter {
       ...new Set([
         ...[...this.rendered.values()].flatMap(note => note.attachments),
         ...this.coverNames.values(),
-        ...this.imageNames.values()
+        ...this.imageNames.values(),
+        ...this.previewNames.values()
       ])
     ];
+    this.shownImages = new Set(names);
     const todo = names.filter(name => !this.images.has(name));
     const web = this.config.fetchWebImage
       ? [...new Set([...this.rendered.values()].flatMap(note => webImageSources(note.html)))]
@@ -1147,7 +1132,8 @@ export class ShareExporter {
         let data: string | null = null;
         try {
           const found = this.resolveImage(todo[index], refs.get(todo[index]));
-          if (found) data = await encodeShareImage(await found.bytes, found.mime);
+          const edge = this.smallImages.has(todo[index]) ? PREVIEW_COVER_EDGE : undefined;
+          if (found) data = await encodeShareImage(await found.bytes, found.mime, edge);
         } catch {
           data = null;
         }
@@ -1309,7 +1295,9 @@ export class ShareExporter {
   } {
     const language = this.config.language;
     const omitted = translate(language, "share.viewer_image_omitted");
-    const failed = new Set([...this.images].filter(([, data]) => data === null).map(([name]) => name));
+    // A picture read for an earlier version of the file and left out since stays behind.
+    const images = [...this.images].filter(([name]) => this.shownImages?.has(name) ?? true);
+    const failed = new Set(images.filter(([, data]) => data === null).map(([name]) => name));
     const notesById: Record<string, ShareNoteInput> = {};
     let notesWithContent = 0;
     const webNames = this.webAssetNames(options.includeImages);
@@ -1320,13 +1308,9 @@ export class ShareExporter {
       if (!note) continue;
       const entry: ShareNoteInput = {
         title: plainWikilinks(note.title),
-        summary: plainWikilinks(note.summary),
+        summary: plainWikilinks(shownSummary(note)),
         status: note.status,
-        ...(note.topicKind ? { kind: note.topicKind } : {}),
-        shape: TOPIC_KIND_SHAPES[note.topicKind ?? "topic"].shape,
-        ...(note.markers?.length ? { markers: note.markers } : {}),
-        ...(note.color ? { color: note.color } : {}),
-        ...(note.style?.length ? { style: note.style } : {}),
+        ...cardLook(note, this.source.unsourced?.get(node.id), outOfBook(this.source, node.id)),
         ...(note.links?.length ? { links: note.links } : {})
       };
       const rendered = this.rendered.get(node.id);
@@ -1335,18 +1319,21 @@ export class ShareExporter {
         undrawn += rendered.mermaidUndrawn;
         blocked += rendered.mermaidBlocked;
       }
+      const dropNames = options.includeImages ? failed : null;
+      const carried = (html: string): string => embedWebImages(omitAssetImages(html, dropNames, omitted), webNames);
       if (options.includeDetail && rendered) {
-        const dropNames = options.includeImages ? failed : null;
-        entry.detailHtml = embedWebImages(omitAssetImages(rendered.html, dropNames, omitted), webNames);
+        entry.detailHtml = carried(rendered.html);
+        entry.previewHtml = carried(rendered.preview ?? "");
       }
+      entry.tones = carriedTones(this.source.tones?.texts.get(node.id), rendered?.tones, plainWikilinks, carried);
       notesById[node.id] = entry;
     }
     const assets: Record<string, string> = {};
     if (options.includeDetail && options.includeImages)
-      for (const [name, data] of this.images) if (data) assets[name] = data;
+      for (const [name, data] of images) if (data) assets[name] = data;
     // A downloaded web picture travels only when a note of this file shows it.
     if (options.includeDetail && options.includeImages) {
-      const shown = new Set(Object.values(notesById).flatMap(note => (note.detailHtml ? [note.detailHtml] : [])));
+      const shown = new Set(Object.values(notesById).flatMap(note => note.detailHtml || []));
       for (const entry of this.webImages.values())
         if (entry && [...shown].some(html => html.includes(`src="vam-asset:${entry.name}"`)))
           assets[entry.name] = entry.data;
@@ -1364,10 +1351,7 @@ export class ShareExporter {
         const data = this.fileData.get(name);
         if (data) assets[name] = data;
       }
-    const covers: NonNullable<ShareOptions["covers"]> = Object.fromEntries(
-      [...this.coverNames].map(([id, asset]) => [id, { asset, ...this.source.coverLooks?.get(id) }])
-    );
-    const payload = buildSharePayload(this.source.map, notesById, {
+    const base = buildSharePayload(this.source.map, notesById, {
       includeDetail: options.includeDetail,
       includeImages: options.includeImages && options.includeDetail,
       language,
@@ -1375,17 +1359,32 @@ export class ShareExporter {
       exportedAt: (this.config.now?.() ?? new Date()).toISOString(),
       assets,
       attachments,
-      covers,
+      covers: Object.fromEntries(
+        [...this.coverNames].map(([id, asset]) => [id, { asset, ...this.source.coverLooks?.get(id) }])
+      ),
+      previewCovers: previewCovers(this.previewNames, this.source.previewCovers),
+      previewScale: this.source.previewScale,
+      tones: shareTones(this.source.map, this.source.tones, plainWikilinks),
       imageAssets: Object.fromEntries(this.imageNames),
       ...(this.source.ringHeights?.size ? { ringHeights: Object.fromEntries(this.source.ringHeights) } : {}),
       ...(this.source.refTitles?.size ? { refTitles: Object.fromEntries(this.source.refTitles) } : {}),
+      ...(this.source.canvas ? { canvas: this.source.canvas } : {}),
+      treeAreas: hasTreeAreas(this.source.whole?.map ?? this.source.map),
       plainText: plainWikilinks,
       ...(isIllustratedBook(this.source) ? { bookTitle: this.bookTitle() } : {}),
       ...(isIllustratedBook(this.source) && (options.layout || options.bookOpen)
         ? { bookOpen: options.layout ? (options.layout === "map" ? "map" : "read") : options.bookOpen }
         : {})
     });
+    const payload = withLevels(base, this.source, options.includeDetail);
     return { payload, failed, notesWithContent, undrawn, blocked };
+  }
+
+  /** The book for its owner to read inside VAM. No leak gate: nothing leaves the vault, and `assemble` makes no file from such an exporter. */
+  ownReading(): EbookPayload {
+    if (!this.config.ownReading) throw new Error("Not an exporter for the owner's own reading.");
+    const { payload } = this.buildPayload({ includeDetail: true, includeImages: true, layout: "ebook" });
+    return toEbookPayload(payload, bookLeftOutIds(this.source.map), bookKindOfSource(this.source).kind);
   }
 
   /**
@@ -1393,6 +1392,7 @@ export class ShareExporter {
    * languages included (fail closed). Writes nothing.
    */
   assemble(options: ShareOptionsInput, translation?: AttachTranslationsOptions): ShareBuildResult {
+    if (this.config.ownReading) throw new Error("An exporter for the owner's own reading never makes a file.");
     const language = this.config.language;
     const base = this.buildPayload(options);
     const { failed, notesWithContent, undrawn, blocked } = base;

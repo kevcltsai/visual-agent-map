@@ -34,8 +34,8 @@ function bigMap() {
 test('stats of the real-sample shape: 4 levels, 180 topics, 5 researched, 80 parents, 101 unresearched leaves', () => {
   const stats = M.subtreeStats(bigMap(), 'root');
   assert.deepEqual(plain(stats), { levels: 4, topics: 180, researched: 5, parents: 80, unresearchedLeaves: 101, directParents: 4, directUnresearchedLeaves: 0 });
-  assert.deepEqual(plain(['quick', 'bottom-up', 'research-first'].map(depth => M.integrationCalls(stats, depth))), [6, 81, 788]);
-  // 101 leaves x 7 (plan, look-up, write, proofread, second look, fix, picture search; no chart in an integration) + 80 integrations + 1 root chart = 788; a brief run without pictures is three calls per leaf.
+  assert.deepEqual(plain(['quick', 'bottom-up', 'research-first'].map(depth => M.integrationCalls(stats, depth))), [6, 81, 687]);
+  // 101 leaves x 6 (plan, look-up, write, proofread, fix, picture search; no chart in an integration) + 80 integrations + 1 root chart = 687; a brief run without pictures is three calls per leaf.
   const brief = { depth: 'fast', images: false };
   assert.deepEqual(plain(['quick', 'bottom-up', 'research-first'].map(depth => M.integrationCalls(stats, depth, brief))), [6, 81, 384]);
 });
@@ -69,13 +69,13 @@ test('quick also counts each childless unresearched direct subtopic (it is resea
   const nodes = [node('root', null), node('A', 'root'), node('B1', 'A', false), node('C', 'root', false), node('D', 'root', false), node('E', 'root')];
   const stats = M.subtreeStats(nodes, 'root');
   assert.equal(stats.directUnresearchedLeaves, 2);
-  // Worst case: the two childless subtopics are researched cards of 7 calls each (the plan and the look-up included; the chart setting never adds one here), 1 integration, 1 root chart step + 1.
-  assert.equal(M.integrationCalls(stats, 'quick'), 1 + 2 * 7 + 2);
+  // Worst case: the two childless subtopics are researched cards of 6 calls each (the plan and the look-up included; the chart setting never adds one here), 1 integration, 1 root chart step + 1.
+  assert.equal(M.integrationCalls(stats, 'quick'), 1 + 2 * 6 + 2);
   assert.equal(M.integrationCalls(stats, 'quick', { web: false }), 1 + 2 * 3 + 2, 'web off: no plan, no look-up, no picture');
-  assert.equal(M.integrationCalls(stats, 'quick', { depth: 'normal', images: false, diagrams: true }), 1 + 2 * 6 + 2);
+  assert.equal(M.integrationCalls(stats, 'quick', { depth: 'normal', images: false, diagrams: true }), 1 + 2 * 5 + 2);
   assert.equal(M.integrationCalls(stats, 'quick', { depth: 'fast', images: true }), 1 + 2 * 3 + 2);
   assert.equal(M.integrationCalls(stats, 'quick', { depth: 'fast', images: false }), 1 + 2 * 3 + 2);
-  assert.equal(M.integrationCalls(stats, 'quick', { plan: false }), 1 + 2 * 6 + 2, 'plan switch off');
+  assert.equal(M.integrationCalls(stats, 'quick', { plan: false }), 1 + 2 * 5 + 2, 'plan switch off');
   assert.equal(M.integrationCalls(M.subtreeStats(small(), 'root'), 'quick'), 4);
 });
 
@@ -83,7 +83,7 @@ test('research-first: the unresearched leaves are named deepest first and counte
   const nodes = small(id => !['A1a', 'A1b', 'B1', 'B2', 'A2'].includes(id));
   assert.deepEqual(plain(M.unresearchedLeaves(nodes, 'root')).slice(0, 2).sort(), ['A1a', 'A1b']);
   assert.equal(M.unresearchedLeaves(nodes, 'root').length, 5);
-  assert.equal(M.integrationCalls(M.subtreeStats(nodes, 'root'), 'research-first'), 5 * 7 + 4 + 1);
+  assert.equal(M.integrationCalls(M.subtreeStats(nodes, 'root'), 'research-first'), 5 * 6 + 4 + 1);
   assert.equal(M.integrationCalls(M.subtreeStats(nodes, 'root'), 'research-first', { depth: 'fast', images: false }), 5 * 3 + 4 + 1, 'a plan, a look-up and a write per brief leaf without pictures');
 });
 
@@ -232,6 +232,25 @@ test('card tree prompt: the rule, the outline (standard and deep only) and the b
   assert.ok(deep.required.includes('outline'));
   assert.equal('outline' in schemas.taskResponseShape({ ...ctx, researchDepth: 'fast' }, 'en').schema.properties, false);
   assert.equal('outline' in schemas.taskResponseShape({ ...ctx, mapTree: undefined }, 'en').schema.properties, false);
+});
+
+test('near cards: subtopics, parent and siblings with their summary, never the card itself or a far card, and never over the limit', () => {
+  const node = (id, parentId, summary) => ({ id, parentId, title: `T-${id}`, summary, researched: true });
+  const nodes = [node('r', null, 'top'), node('a', 'r', 'own words'), node('b', 'r', 'sibling'), node('c', 'a', 'chilling:\n evidence differs'), node('d', 'c', 'far'), node('e', 'a', ' ')];
+  assert.equal(M.buildCardTree(nodes, 'a').near, '- T-c: chilling: evidence differs\n- T-r: top\n- T-b: sibling');
+  assert.equal('near' in M.buildCardTree(nodes.map(n => ({ ...n, summary: '' })), 'a'), false);
+  const many = [node('r', null, 'top'), ...Array.from({ length: 60 }, (_, i) => node(`s${i}`, 'r', 'x'.repeat(300)))];
+  const { near } = M.buildCardTree(many, 's30');
+  assert.ok(near.length <= 1000 && near.startsWith('- T-r: top\n- T-s29: '), near);
+});
+
+test('near cards: the prompt has them only for a research that opens pages, and they count against the budget', () => {
+  const ctx = { title: 'T', summary: '', rules: '', detail: '', task: 'x', ancestors: '', mode: 'task', researchMode: 'research', researchDepth: 'normal', mapTree: '- [n1] R', nearCards: '- C: evidence differs' };
+  const has = (context, language = 'zh-TW') => M.assembleTaskPrompt(M.selectionFromContext(context, language), 'research', context, language).text.includes('evidence differs');
+  assert.ok(has(ctx) && has(ctx, 'en'));
+  for (const other of [{ researchDepth: 'fast' }, { researchMode: 'local' }, { mode: 'synthesize' }, { countRepair: true }]) assert.equal(has({ ...ctx, ...other }), false, JSON.stringify(other));
+  const gateway = loadSource('export { requestBudget } from "./core/source-gateway";');
+  assert.ok(gateway.requestBudget({ nearCards: 'm'.repeat(4000) }) < gateway.requestBudget({}));
 });
 
 test('card tree: the tree counts against the request budget of the source gateway', () => {

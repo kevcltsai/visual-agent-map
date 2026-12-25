@@ -5,6 +5,7 @@ import type { MapDocument, MapNode } from "../../map-model";
 import { findAnnotatedImage, isImage2dAnchor, type AnnotatedImageItem } from "./canvas-items";
 import { planGhostLayout, type PlanGhostEdge, type PlanGhostRelation, type PlanGhostSpec } from "./chat-plan-preview";
 import { imageRoots } from "./image-root";
+import type { LevelView } from "./levels/level-view";
 import type { MapSession } from "./session/map-session";
 
 export interface PlanPreviewState {
@@ -23,6 +24,8 @@ export interface PlanPreviewHost {
   cardEls(): ReadonlyMap<string, HTMLElement>;
   imageEls(): ReadonlyMap<string, HTMLElement>;
   shownCards(): MapNode[];
+  /** 逐層看 draws the plan's cards of its own trees itself; the rest is drawn here, clear of those trees. */
+  levels(): Pick<LevelView, "holds" | "boxes" | "planChanged">;
   pushHints(map: MapDocument): PushHints;
 }
 
@@ -55,8 +58,12 @@ export class PlanPreview {
             ...(moves.length ? { moves } : {})
           }
         : null;
+    this.repaint();
+  }
+  private repaint(): void {
     this.syncImages();
     this.paintGhosts();
+    this.host.levels().planChanged();
   }
   /** The anchors the pending plan would place on this image (none once the plan is settled or replaced). */
   private anchorsOf(imageId: string): { x: number; y: number; note: string }[] {
@@ -164,8 +171,11 @@ export class PlanPreview {
   clear(): void {
     if (!this.current) return;
     this.current = null;
-    this.syncImages();
-    this.paintGhosts();
+    this.repaint();
+  }
+  /** The cards the pending plan would make; none once it is settled or replaced. */
+  cards(): readonly PlanGhostSpec[] {
+    return this.current?.token === this.host.planToken() ? (this.current.cards ?? []) : [];
   }
   /**
    * Draws the cards the pending plan would make as dashed cards in their own layer of the stage (V3.3 E3), replacing what was drawn
@@ -180,9 +190,10 @@ export class PlanPreview {
     stage.removeClass("has-plan-ghosts");
     const preview = this.current;
     const map = this.host.session.map;
-    if ((!preview?.cards?.length && !preview?.relations?.length) || preview.token !== this.host.planToken() || !map)
-      return;
-    const shown = this.host.shownCards();
+    if (!preview || !map || preview.token !== this.host.planToken()) return;
+    if (!preview.cards?.length && !preview.relations?.length) return;
+    const levels = this.host.levels();
+    const shown = this.host.shownCards().filter(node => !levels.holds(node.id));
     const boxes = new Map(
       shown.map(node => {
         const el = this.host.cardEls().get(node.id);
@@ -197,6 +208,8 @@ export class PlanPreview {
         ] as const;
       })
     );
+    // A new topic stands right of everything, also of the trees 逐層看 draws.
+    levels.boxes().forEach(({ x, y, w, h }, i) => boxes.set(`tree:${i}`, { x, y, width: w, height: h }));
     // The dashed cards keep clear of the cards and of each other the way new cards do (A9 local push); no card moves.
     const hints = this.host.pushHints(map);
     const layout = planGhostLayout(

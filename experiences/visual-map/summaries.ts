@@ -17,13 +17,9 @@ import {
   type SummaryItem,
   type SummaryRefusal
 } from "./canvas-items";
-import {
-  avoidBracketObstacles,
-  bracketGeometry,
-  type BracketRect,
-  type BracketResult
-} from "./summary-bracket-geometry";
-import { wrapText } from "./map-export";
+import { bracketGeometry, type BracketRect, type BracketResult } from "./summary-bracket-geometry";
+import { summaryBracket } from "./summary-brackets";
+import { childIndex } from "../../map-graph";
 import { boxOf, MapCanvas } from "./map-canvas";
 import { MapLayout } from "./map-layout";
 import { MapWrite } from "./map-write";
@@ -31,12 +27,11 @@ import { cardsOfItem, type CanvasItemEdits } from "./canvas-item-edits";
 import { type PresentationState } from "./presentation-mode";
 import { TopicSelection } from "./topic-selection";
 import { randomUUID } from "node:crypto";
-import type VisualAgentMapPlugin from "../../main";
 import { t, type TranslationKey } from "../../i18n";
-import { type App, Menu, Notice } from "obsidian";
-import { NameModal } from "../../ui/modals/name-modal";
+import { Menu, Notice } from "obsidian";
 import { MapSession } from "./session/map-session";
 import { type MapDocument } from "../../map-model";
+import { type LevelView } from "./levels/level-view";
 
 /** A card's distance from its root (a root is 0); only the fishbone edge reads it. */
 export const BOUNDARY_PAD = 16;
@@ -44,7 +39,6 @@ export const BOUNDARY_PAD = 16;
 /** What the summaries and boundaries need from the map view. */
 export interface SummariesHost {
   session(): MapSession;
-  plugin(): VisualAgentMapPlugin;
   canvasItemEdits(): CanvasItemEdits;
   mapCanvas(): MapCanvas;
   mapLayout(): MapLayout;
@@ -53,10 +47,14 @@ export interface SummariesHost {
   presentation(): PresentationState | null;
   enqueue(work: () => Promise<void>): void;
   render(): void;
+  /** Moves the canvas just enough to show this element of the stage. */
+  reveal(el: HTMLElement): void;
   newMenu(nodeId?: string): Menu;
   notesLoading(): boolean;
   /** The card stands on a tab (a tab changes no tree). */
   onTab(id: string): boolean;
+  /** 逐層看 steps back while a name or a bracket's text is typed among the map's own cards, and comes back afterwards. */
+  levels(): Pick<LevelView, "drawsOnMap" | "comesBack">;
 }
 
 /** Summary brackets and boundaries: drawing them, choosing what they cover, editing their text and removing them. */
@@ -64,9 +62,6 @@ export class Summaries {
   constructor(private readonly host: SummariesHost) {}
   private get session(): MapSession {
     return this.host.session();
-  }
-  private get plugin(): VisualAgentMapPlugin {
-    return this.host.plugin();
   }
   private get canvasItemEdits(): CanvasItemEdits {
     return this.host.canvasItemEdits();
@@ -88,9 +83,6 @@ export class Summaries {
   }
   private get map(): MapDocument | null {
     return this.session.map;
-  }
-  private get app(): App {
-    return this.plugin.app;
   }
   private enqueue(work: () => Promise<void>): void {
     return this.host.enqueue(work);
@@ -157,6 +149,7 @@ export class Summaries {
       el.style.height = `${box.h}px`;
       const chip = el.createSpan({ cls: "vam-boundary-label", text: label });
       if (!label) chip.addClass("is-empty");
+      if (this.labelEdit?.id === boundary.id) this.paintLabelField(el, chip, boundary);
       el.addEventListener("focus", () => el.addClass("is-selected"));
       el.addEventListener("blur", () => el.removeClass("is-selected"));
       chip.addEventListener("pointerdown", event => {
@@ -211,52 +204,18 @@ export class Summaries {
   /** The rectangles of the cards drawn for a run of siblings and everything shown under them; null when none is drawn (folded away). */
   summaryGeometry(parentId: string, range: readonly string[], text?: string): BracketResult | null {
     if (!this.map || !range.length) return null;
-    const nodes = this.map.nodes,
-      children = new Map<string, string[]>();
-    for (const node of nodes)
-      if (node.parentId) children.set(node.parentId, [...(children.get(node.parentId) ?? []), node.id]);
+    const map = this.map;
     const rectOf = (id: string): BracketRect | null => {
       const card = this.mapCanvas.cardEls.get(id);
       if (!card) return null;
       const box = boxOf(card);
       return { x: box.x, y: box.y, w: box.width, h: box.height };
     };
-    const rangeRects: BracketRect[] = [],
-      all: BracketRect[] = [],
-      members = new Set<string>();
-    for (const id of range) {
-      const own = rectOf(id);
-      if (!own) continue;
-      rangeRects.push(own);
-      const stack = [id],
-        seen = new Set<string>();
-      while (stack.length) {
-        const current = stack.pop()!;
-        if (seen.has(current)) continue;
-        seen.add(current);
-        members.add(current);
-        const rect = rectOf(current);
-        if (rect) all.push(rect);
-        stack.push(...(children.get(current) ?? []));
-      }
-    }
-    if (!rangeRects.length) return null;
-    const parentCard = rectOf(parentId),
-      direction = this.mapLayout.directionOf(this.map, range[0]);
-    const geometry = bracketGeometry(direction, all, parentCard, rangeRects);
-    if (!geometry.ok || text === undefined) return geometry;
-    // The layout does not make room for a bracket, so its text steps outward past the cards that are not part of the run.
-    const obstacles: BracketRect[] = [];
-    for (const id of this.mapCanvas.cardEls.keys()) {
-      if (members.has(id)) continue;
-      const rect = rectOf(id);
-      if (rect) obstacles.push(rect);
-    }
-    const lines = wrapText(text, 200 - 12).length || 1;
-    return {
-      ...geometry,
-      label: avoidBracketObstacles(geometry.side, geometry.label, { w: 200, h: lines * 18 + 4 }, obstacles)
-    };
+    // A root is nobody's child, also not of a hand-written card whose id is empty.
+    const kids = childIndex(map.nodes.filter(node => node.parentId));
+    return summaryBracket(range, text, kids, this.mapCanvas.cardEls.keys(), rectOf, run =>
+      bracketGeometry(this.mapLayout.directionOf(map, range[0]), run.all, rectOf(parentId), run.own)
+    );
   }
   /** Whether these topics can be bracketed now; a refusal carries the i18n key that says why (shown, announced, and the button's title). */
   private summaryEntryCheck(
@@ -299,15 +258,27 @@ export class Summaries {
   /** Entry for the toolbar, command and context menu: starts a bracket over the topics and opens its text editor (nothing is written yet). */
   addSummaryOver(ids: readonly string[] = this.summaryTargets()): void {
     const check = this.summaryEntryCheck(ids);
-    if (!check.ok) {
-      this.mapCanvas.announcer?.setText(t(check.reason));
-      new Notice(t(check.reason));
+    const reason = !check.ok ? check.reason : this.foldedAway(check.members) ? "ui.level_folded_in_all" : null;
+    if (!check.ok || reason) {
+      this.mapCanvas.announcer?.setText(t(reason!));
+      new Notice(t(reason!));
       return;
     }
     if (this.suspendSummaryEdit) this.suspendSummaryEdit();
     this.summaryEditDraft = null;
+    this.host.levels().drawsOnMap();
     this.pendingSummary = { id: `sum-${randomUUID().slice(0, 8)}`, members: check.members };
     this.render();
+    const { cardEls, summaryEls } = this.mapCanvas;
+    if (this.pendingSummary && cardEls.size && !summaryEls.has(this.pendingSummary.id)) {
+      // It could not be drawn: nothing to type in, so the map must not wait for it.
+      this.pendingSummary = null;
+      this.render();
+    }
+  }
+  /** None of these cards is drawn on the map itself: 逐層看 shows cards that stand folded there. */
+  foldedAway(ids: readonly string[]): boolean {
+    return this.mapCanvas.cardEls.size > 0 && !ids.some(id => this.mapCanvas.cardEls.has(id));
   }
   /**
    * Draws the brackets: a brace beyond the outer edge of the framed subtrees and the text beyond the brace. Measured from the cards
@@ -607,44 +578,106 @@ export class Summaries {
     }
     this.mapCanvas.announcer?.setText(t("ui.summary_range_changed"));
   }
-  /** Asks for a frame's label (blank is allowed) and writes it as one undo step. */
-  private editBoundaryLabel(id: string): void {
+  /** A frame's name or a new bracket's text is being typed: both stand among the map's own cards. */
+  get drawing(): boolean {
+    const id = this.labelEdit?.id;
+    return !!this.pendingSummary || (!!id && !!this.map?.canvasItems?.some(item => (item as BoundaryItem).id === id));
+  }
+  /** The frame label being typed in place; it outlives a repaint. */
+  private labelEdit: { id: string; draft: string } | null = null;
+  /** Ends the live field without saving (a repaint is about to replace it); what was typed stays in {@link labelEdit}. */
+  private suspendLabel: (() => void) | null = null;
+  suspendLabelEdit(): void {
+    this.suspendLabel?.();
+  }
+  /** Opens a frame's label for typing, on the frame itself; saving it is one undo step. */
+  editBoundaryLabel(id: string): void {
     const current = (this.map?.canvasItems ?? []).find(
       (item): item is BoundaryItem => item.kind === "boundary" && (item as BoundaryItem).id === id
     );
-    if (!current || !this.canvasItemEdits.canEditCanvasItems()) return;
-    new NameModal(
-      this.app,
-      t("ui.canvas_boundary_name"),
-      current.label ?? "",
-      label => {
-        this.mapCanvas.focusItemId = id;
-        this.enqueue(() => this.renameBoundary(id, label));
-      },
-      { allowEmpty: true }
-    ).open();
+    if (!current) return;
+    this.host.levels().drawsOnMap();
+    this.labelEdit = { id, draft: current.label ?? "" };
+    this.render();
+    const field = this.mapCanvas.stageEl?.querySelector<HTMLInputElement>(".vam-boundary-label-input");
+    if (field) this.host.reveal(field);
+    else if (this.labelEdit) {
+      this.labelEdit = null;
+      this.render();
+    }
+  }
+  /** The field in the place of the label: Enter or leaving it saves, Escape keeps the label (and the frame) as it was. */
+  private paintLabelField(frame: HTMLElement, chip: HTMLElement, boundary: BoundaryItem): void {
+    const edit = this.labelEdit!;
+    // The field owns the focus; paint must not hand it to the frame or back to a card (that blur would save and close).
+    this.mapCanvas.focusItemId = null;
+    this.mapCanvas.focusNodeId = null;
+    chip.hide();
+    const field = frame.createEl("input", {
+      type: "text",
+      cls: "vam-boundary-label-input",
+      attr: { "aria-label": t("ui.canvas_boundary_name"), placeholder: t("ui.canvas_boundary_name") }
+    });
+    field.value = edit.draft;
+    let done = false;
+    const release = (): void => {
+      done = true;
+      this.suspendLabel = null;
+    };
+    this.suspendLabel = () => {
+      edit.draft = field.value;
+      release();
+    };
+    const finish = (save: boolean, keepFocus: boolean): void => {
+      if (done) return;
+      release();
+      this.labelEdit = null;
+      const label = field.value;
+      const changed = save && label.trim() !== (boundary.label ?? "");
+      if (keepFocus) this.mapCanvas.focusItemId = boundary.id;
+      if (changed) this.enqueue(() => this.renameBoundary(boundary.id, label));
+      else if (keepFocus) this.render();
+      else {
+        // Left for something else: that press must land on what is under it, so nothing is drawn again.
+        field.remove();
+        chip.show();
+        this.host.levels().comesBack();
+      }
+    };
+    field.addEventListener("blur", () => finish(true, false));
+    field.addEventListener("keydown", event => {
+      event.stopPropagation();
+      if (event.isComposing || (event.key !== "Enter" && event.key !== "Escape")) return;
+      event.preventDefault();
+      finish(event.key === "Enter", true);
+    });
+    field.focus({ preventScroll: true });
+    field.select();
   }
   /** Sets or clears (blank) a frame's label. */
   private async renameBoundary(id: string, label: string): Promise<void> {
     const text = label.trim();
-    await this.canvasItemEdits.changeCanvasItems(id, items =>
-      items.map(item => {
-        if (item.kind !== "boundary" || (item as BoundaryItem).id !== id) return item;
-        const { label: _old, ...rest } = item as BoundaryItem;
-        return text ? { ...rest, label: text } : rest;
-      })
+    await this.canvasItemEdits.changeCanvasItems(
+      id,
+      items =>
+        items.map(item => {
+          if (item.kind !== "boundary" || (item as BoundaryItem).id !== id) return item;
+          const { label: _old, ...rest } = item as BoundaryItem;
+          return text ? { ...rest, label: text } : rest;
+        }),
+      undefined,
+      true
     );
   }
-  /** Frames the given topics (ids that are cards of this map, deduplicated) with an optional label; one undo step. Returns the new id. */
-  async addBoundary(ids: readonly string[], label: string): Promise<string | null> {
+  /** Frames the given topics (ids that are cards of this map, deduplicated), without a label; one undo step. Returns the new id. */
+  async addBoundary(ids: readonly string[]): Promise<string | null> {
     if (!this.map) return null;
     const known = new Set(this.map.nodes.map(node => node.id)),
       members = [...new Set(ids)].filter(id => known.has(id));
     if (!members.length) return null;
-    const id = `frame-${randomUUID().slice(0, 8)}`,
-      text = label.trim();
+    const id = `frame-${randomUUID().slice(0, 8)}`;
     this.mapCanvas.focusItemId = id;
-    const frame: BoundaryItem = { id, kind: "boundary", members, ...(text ? { label: text } : {}) };
+    const frame: BoundaryItem = { id, kind: "boundary", members };
     await this.mapWrite.mapChange(map => {
       const alive = map.nodes.map(node => node.id);
       map.canvasItems = [...pruneBoundaries(map.canvasItems ?? [], alive), frame];

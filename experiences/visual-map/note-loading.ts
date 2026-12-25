@@ -17,6 +17,22 @@ export interface NoteLoadState {
   raf: number | null;
   isCurrent: () => boolean;
 }
+/** Topics and the cards right below them: what the whole map says in 「閱讀」. */
+export function topCards(nodes: readonly MapNode[]): Set<string> {
+  const topics = new Set(nodes.flatMap(node => (node.parentId ? [] : [node.id])));
+  return new Set(nodes.flatMap(node => (!node.parentId || topics.has(node.parentId) ? [node.id] : [])));
+}
+/** The order the notes of a map are read in: the top of each tree first, as positions in `nodes`. */
+export function readOrder(nodes: readonly MapNode[]): number[] {
+  const top = topCards(nodes);
+  const places = nodes.map((_, index) => index);
+  return [...places.filter(index => top.has(nodes[index].id)), ...places.filter(index => !top.has(nodes[index].id))];
+}
+/** How long a map open reads before the cards are drawn ahead of their notes. */
+const FRAME_DELAY_MS = 150;
+/** 「閱讀」 gives a card the room its conclusion takes, so its first frame waits for the top cards, this many times the delay at most. */
+const FRAME_WAITS = 6;
+
 export interface NoteLoadingHost {
   session(): MapSession;
   plugin(): VisualAgentMapPlugin;
@@ -78,7 +94,7 @@ export class NoteLoading {
   cardLoading(node: MapNode): boolean {
     if (!this.noteLoad) return false;
     const note = this.notes.get(node.id);
-    return !note || (note.status === "running" && !this.plugin.isNoteTaskBusy(node.path));
+    return !note || (note.status === "running" && !this.plugin.topicRuns.noteRuns.holds(node.path, "alive"));
   }
   /** The title shown before the note is read: first level-1 heading, else frontmatter title, else the file name (as the note's own title is chosen). */
   preReadTitle(node: MapNode): string {
@@ -93,6 +109,21 @@ export class NoteLoading {
     } catch {
       return base;
     }
+  }
+  /** Draws the cards before all notes are read, when the read takes long enough to notice. */
+  drawEarly(load: NoteLoadState, nodes: readonly MapNode[], draw: () => void): void {
+    const { mapView, readingLook } = this.plugin.settings ?? {};
+    const top = mapView !== "all" && readingLook !== "tabs" ? topCards(nodes).size : 0;
+    const wait = (left: number): void => {
+      load.frameTimer = window.setTimeout(() => {
+        load.frameTimer = null;
+        if (this.noteLoad !== load || !load.isCurrent()) return;
+        if (left > 1 && load.read < top) return wait(left - 1);
+        load.framed = true;
+        draw();
+      }, FRAME_DELAY_MS);
+    };
+    wait(FRAME_WAITS);
   }
   /** Stops the loading state of `load` (or of whatever is current): its delayed frame and its next batch never run. */
   endNoteLoad(load: unknown = this.noteLoad): void {

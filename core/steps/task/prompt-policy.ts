@@ -1,5 +1,8 @@
 import { deepSummaryOf } from "../../deep-summary";
+import { conclusionBase, type ConclusionBase } from "../../conclusion-base";
+import { conclusionExamples } from "../../summary-examples";
 import type { TaskContext } from "../../../ai/types";
+import { SUMMARY_LIMIT, summaryWidth } from "../../../ai/result-utils";
 import { researchDepthText } from "../../../ai/task-policy";
 import type { ContentLanguage } from "../../../i18n";
 import { quickKnowledge } from "../_shared/fragments";
@@ -46,6 +49,10 @@ export function mapTreeWanted(context: TaskContext): boolean {
   );
 }
 
+/** What the cards next to this one say, for a research that opens pages. A 淺研究 promises one quick round, not two sides. */
+export const nearCardsWanted = (context: TaskContext): boolean =>
+  !!context.nearCards && mapTreeWanted(context) && context.researchMode !== "local" && context.researchDepth !== "fast";
+
 /**
  * A research whose note may get a picture search afterwards asks where its pictures belong. Never with the user's documents
  * in the request: the slot's words go into a web search.
@@ -62,19 +69,51 @@ export function pictureSlotsWanted(context: TaskContext): boolean {
   );
 }
 
-/** A research or integration of a card that has a 深摘要: the reply keeps its form (a sentence, then points). */
-export function deepSummaryWanted(context: TaskContext): boolean {
+/** The look-up brought pictures of its source pages: the writer may choose from them. */
+export function pagePicturesWanted(context: TaskContext): boolean {
   return (
-    ["task", "synthesize"].includes(context.mode ?? "task") &&
+    !!context.lookup?.pagePictures?.length &&
+    (context.mode ?? "task") === "task" &&
     !context.countRepair &&
-    !context.intermediateDetail &&
-    !!deepSummaryOf(context.summary ?? "")
+    !context.intermediateDetail
   );
 }
 
-/** The outline-first step of a card research: standard and deep depth, with the map tree. */
+/**
+ * The summary a card's own research or integration starts from. A planned run gets it too: that its planner has read every summary
+ * does not tell the writer, who gets only the questions and points, what to keep or correct.
+ */
+export function summaryBase(context: TaskContext): ConclusionBase | undefined {
+  return ["task", "synthesize"].includes(context.mode ?? "task") && wantsNotePreview(context)
+    ? conclusionBase(context.summary ?? "", (context.updateMode ?? "merge") === "merge" ? context.detail : "")
+    : undefined;
+}
+/** A card's own research or integration that carries a request of the user's: the request may be to check the cards. */
+export const checkAnswerWanted = (context: TaskContext): boolean =>
+  context.extraRequest === true && ["task", "synthesize"].includes(context.mode ?? "task") && wantsNotePreview(context);
+/** Only a run with web material can say that it found nothing about a sentence. */
+export const unfoundWanted = (context: TaskContext): boolean => !!context.lookup || context.researchMode !== "local";
+
+/**
+ * The 詳細摘要 a research or integration of its card keeps up to date instead of replacing it with one sentence: "points" (the
+ * older form, a sentence and a list) or "paragraph" (today's form: longer than any one-sentence summary may be, its examples aside). The paragraph
+ * only for a card's own run, which asks for the preview: a picture book's chapter may have a long summary that is none.
+ */
+export function deepSummaryForm(context: TaskContext): "points" | "paragraph" | undefined {
+  if (!["task", "synthesize"].includes(context.mode ?? "task") || context.countRepair || context.intermediateDetail)
+    return undefined;
+  const summary = context.summary ?? "";
+  if (deepSummaryOf(summary)) return "points";
+  return wantsNotePreview(context) && summaryWidth(summary) > SUMMARY_LIMIT && !conclusionExamples(summary).length
+    ? "paragraph"
+    : undefined;
+}
+/** A research or integration of a card that has a 詳細摘要: the reply keeps its form. */
+export const deepSummaryWanted = (context: TaskContext): boolean => deepSummaryForm(context) !== undefined;
+
+/** The outline-first step of a card research: standard and deep depth, with the map tree. Not when the look-up already drafted the outline: two would compete. */
 export function outlineWanted(context: TaskContext): boolean {
-  return mapTreeWanted(context) && context.researchDepth !== "fast";
+  return mapTreeWanted(context) && context.researchDepth !== "fast" && !context.lookup?.outlined;
 }
 
 /**

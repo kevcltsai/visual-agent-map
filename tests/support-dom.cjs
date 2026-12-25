@@ -36,6 +36,7 @@ function element(tag, options = {}) {
     removeEventListener(name, fn) { this.listeners[name] = (this.listeners[name] ?? []).filter(f => f !== fn); },
     fire(name, event = {}) { let stopped = false; const e = { preventDefault() {}, stopPropagation() { stopped = true; }, target: this, ...event }; for (const fn of this.listeners[name] ?? []) fn(e); if (!stopped && this.parent && ['change', 'input', 'click'].includes(name)) this.parent.fire(name, { ...e, target: e.target }); },
     click() { if (!this.disabled) this.fire('click'); }, change() { this.fire('change'); }, input() { this.fire('input'); }, keydown(event) { this.fire('keydown', event); },
+    hide() { this.hidden = true; }, show() { this.hidden = false; },
     focus() { lastFocused = this; this.focused = true; if (this.root) this.root.activeElement = this; }, select() {}, setSelectionRange() {},
     querySelector(selector) { return findAll(this, matcher(selector))[0] ?? null; },
     querySelectorAll(selector) { return findAll(this, matcher(selector)); }
@@ -61,13 +62,14 @@ const button = (root, text) => find(root, i => i.tag === 'button' && i.text === 
 const buttons = root => findAll(root, i => i.tag === 'button').map(b => b.text);
 const texts = root => findAll(root, i => i.text).map(i => i.text);
 /** A Keymap Scope stand-in: `handlers` are the registered ones; `press(key)` runs the last registered match like Obsidian and returns false when one handled it. */
+const keyEvent = key => ({ key, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; } });
 function makeScope() {
   const handlers = [];
   return {
     handlers,
     register(modifiers, key, func) { const handler = { modifiers, key, func }; handlers.push(handler); return handler; },
     unregister(handler) { const at = handlers.indexOf(handler); if (at >= 0) handlers.splice(at, 1); },
-    press(key) { for (const handler of [...handlers]) if (handler.key === key && handler.func({ key }, {}) === false) return false; return true; }
+    press(key) { for (const handler of [...handlers]) if (handler.key === key && handler.func(keyEvent(key), {}) === false) return false; return true; }
   };
 }
 /** A Modal base class whose contentEl lives inside modalEl; `closed` counts close() calls. */
@@ -77,7 +79,7 @@ function makeModal({ focusFirst = false } = {}) {
       // Like Obsidian: isOpen is a writable instance property, written by the base class (a subclass getter of the same name makes these writes throw).
       this.isOpen = false;
       // Scope runs handlers in registration order. Like Obsidian's constructor: Escape is bound first, to onEscapeKey (which closes the window unless a subclass overrides it).
-      this.scope.register([], 'Escape', () => { if (this.onEscapeKey) this.onEscapeKey(); else this.close(); return false; });
+      this.scope.register([], 'Escape', event => { if (this.onEscapeKey) this.onEscapeKey(event); else this.close(); return false; });
     }
     // Like Obsidian's Modal, opening stores the page's text selection on `this.selection`.
     // With `focusFirst`, after onOpen it moves the focus to the first focusable control in modalEl, as Obsidian does with a physical keyboard.
@@ -109,4 +111,4 @@ const createSvg = tag => ({ tag, attrs: {}, classes: [], children: [], setAttrib
   // The parent link is not enumerable, so JSON snapshots of a tree stay acyclic.
   appendChild(c) { if (c && typeof c === 'object') Object.defineProperty(c, '_parent', { value: this, configurable: true, writable: true }); this.children.push(c); },
   replaceChildren(...next) { this.children = next; }, addEventListener() {}, remove() { if (this._parent) this._parent.children = this._parent.children.filter(c => c !== this); } });
-module.exports = { createSvg, focusedNow, hasCls, element, find, findAll, byLabel, button, buttons, texts, makeModal, tick, createFragment, makeNotice };
+module.exports = { keyEvent, createSvg, focusedNow, hasCls, element, find, findAll, byLabel, button, buttons, texts, makeModal, tick, createFragment, makeNotice };

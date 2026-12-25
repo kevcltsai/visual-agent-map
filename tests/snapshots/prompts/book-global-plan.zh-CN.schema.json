@@ -134,6 +134,15 @@
           },
           "ref": {
             "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "from": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": [

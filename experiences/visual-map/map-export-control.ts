@@ -1,3 +1,4 @@
+import { unsourcedOnCard } from "./card-marks";
 import { summaryLead } from "../../core/deep-summary";
 import { type App, Notice, TFile } from "obsidian";
 import { t } from "../../i18n";
@@ -15,7 +16,14 @@ import { browserPngEnv, svgToPngBlob, type MapScene } from "./map-export";
 import { collectExportScene, exportMap, type MapExportPorts } from "./map-export-run";
 import { boxOf, type MapCanvas } from "./map-canvas";
 import { type MapLayout } from "./map-layout";
+import { hasPicture, previewCoverOf } from "./hover-card";
+import { type PreviewCover } from "../sharing/share-preview";
 import { type MapQueue } from "./map-queue";
+import type { LevelsShown } from "../sharing/share-levels";
+import type { LevelView } from "./levels/level-view";
+import type { ShareCanvas } from "../sharing/share-format";
+import { readToneTexts, type MapTones } from "./plain-texts";
+import { type PlainView } from "./plain-view";
 import { type NoteLoading } from "./note-loading";
 import { exportMapWithNotice } from "./outline-exchange-io";
 import { type OutlineImportRun } from "./outline-import-run";
@@ -50,13 +58,14 @@ export interface MapExportHost {
   contentEl(): HTMLElement;
   noteLoading(): NoteLoading;
   openShare(): Promise<void>;
-  /** Runs `work` while every tree is drawn as its original: an export is of the map, never of a tab. */
-  onOriginal<T>(work: () => Promise<T>): Promise<T>;
+  plainView(): Pick<PlainView, "onOriginal" | "shownNow">;
+  levels(): Pick<LevelView, "keptViewport" | "shownNow">;
 }
 
 /** Export of the open map (Markdown, PNG, SVG, OPML, FreeMind) and the snapshot the share dialog reads. */
 export class MapExport {
   private shareRefTitles = new Map<string, string | null>();
+  private toneTexts: MapTones["texts"] = new Map();
 
   constructor(private readonly host: MapExportHost) {}
   private get session(): MapSession {
@@ -204,7 +213,8 @@ export class MapExport {
   }
   private exportMap(format: "png" | "svg" | "md", target: "vault" | "download"): Promise<void> {
     const work = (): Promise<void> => exportMap(this.mapExportSource(), format, target);
-    return format === "md" ? work() : this.host.onOriginal(work);
+    // A picture is of the map, never of a tab.
+    return format === "md" ? work() : this.host.plainView().onOriginal(work);
   }
   private mapExportSource(): MapExportPorts {
     return {
@@ -268,6 +278,7 @@ export class MapExport {
         for (const ref of shareRefs) this.shareRefTitles.set(ref.id, null);
       }
     }
+    this.toneTexts = await readToneTexts(this.app.vault, this.map);
     const waits: Promise<void>[] = [];
     const finish: Array<() => void> = [];
     for (const id of ringMemberIds(this.map.nodes, this.map.canvasItems ?? [])) {
@@ -317,9 +328,15 @@ export class MapExport {
         notes: Map<string, Note>;
         covers: Map<string, string>;
         coverLooks: Map<string, { frame: CoverFrame | null; size: number; position: CoverPosition }>;
+        previewCovers: Map<string, PreviewCover>;
+        previewScale: number;
         lostPictures: Map<string, number>;
+        tones?: MapTones;
+        unsourced?: Map<string, number>;
         ringHeights?: Map<string, number>;
         refTitles?: Map<string, string | null>;
+        canvas?: ShareCanvas;
+        levels: LevelsShown;
         mapPath: string;
       }
     | "none"
@@ -327,6 +344,9 @@ export class MapExport {
     if (!this.map || !this.path || this.noteLoading.notesLoading()) return "none";
     if (!this.map.nodes.length) return "empty";
     const copy = JSON.parse(JSON.stringify(this.map)) as MapDocument;
+    const levels = this.host.levels();
+    // While 「閱讀」 shows, the map carries that view's camera.
+    copy.viewport = { ...(levels.keptViewport ?? copy.viewport) };
     if (copy.aim) {
       // An old AIM map shares like any map (AIM was removed): without its interim results and without any AIM data.
       const superseded = supersededAimNodeIds(copy);
@@ -335,11 +355,18 @@ export class MapExport {
     }
     const covers = new Map<string, string>();
     const coverLooks = new Map<string, { frame: CoverFrame | null; size: number; position: CoverPosition }>();
+    const previewCovers = new Map<string, PreviewCover>();
     const lostPictures = new Map<string, number>();
+    const unsourced = new Map<string, number>();
     for (const node of copy.nodes) {
       const cover = this.cardCoverLayer.coverPictureOf(node);
       const lost = this.cardCoverLayer.lostPictures(node, this.notes.get(node.id));
       if (lost) lostPictures.set(node.id, lost);
+      const claims = unsourcedOnCard(this.plugin, node.id, this.notes.get(node.id));
+      if (claims !== undefined) unsourced.set(node.id, claims);
+      const inPreview = hasPicture(this.notes.get(node.id)?.preview ?? "") ? null : previewCoverOf(this.app, node.path);
+      if (inPreview)
+        previewCovers.set(node.id, { path: inPreview.file.path, credit: inPreview.credit, source: inPreview.source });
       if (!cover) continue;
       covers.set(node.id, cover.path);
       coverLooks.set(node.id, { frame: cover.frame, size: cover.size, position: cover.position });
@@ -355,14 +382,32 @@ export class MapExport {
       if (height) ringHeights.set(id, height);
     }
     if (!ringMeasured) ringHeights.clear();
+    const canvas = this.mapCanvas.viewportEl;
+    const { shown, folds } = this.host.plainView().shownNow();
     return {
       map: copy,
       notes: new Map(this.notes),
       covers,
       coverLooks,
+      previewCovers,
+      previewScale: this.plugin.settings.previewScale,
       lostPictures,
+      ...(this.toneTexts.size || shown.size ? { tones: { texts: this.toneTexts, shown, folds } } : {}),
+      ...(unsourced.size ? { unsourced } : {}),
       ...(ringHeights.size ? { ringHeights } : {}),
       ...(this.shareRefTitles?.size ? { refTitles: new Map(this.shareRefTitles) } : {}),
+      ...(canvas?.clientWidth && canvas.clientHeight
+        ? {
+            canvas: {
+              font: getComputedStyle(canvas).fontFamily,
+              locale: canvas.ownerDocument.documentElement.lang,
+              ...(this.plugin.settings.autoTidyOnFold ? {} : { foldsInPlace: true as const }),
+              width: canvas.clientWidth,
+              height: canvas.clientHeight
+            }
+          }
+        : {}),
+      levels: levels.shownNow(),
       mapPath: this.path
     };
   }

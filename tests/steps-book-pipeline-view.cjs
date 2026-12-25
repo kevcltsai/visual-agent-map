@@ -501,9 +501,9 @@ test('T3 card button: gate 2 and done book cards carry "重寫這一篇" in the 
   withProgress({ busyCards: [h.ids.b] });
   assert.equal(rerunButtons(h.paint())[2].attrs.title, '這一張正在重跑');
   withProgress({});
-  h.view.chatChainRunner = { current: {} };
+  h.view.chatTurns.chain = { current: {} };
   assert.equal(rerunButtons(h.paint())[0].attrs.title, '對話進行中，等它結束後再重跑');
-  h.view.chatChainRunner = null;
+  h.view.chatTurns.chain = { current: null };
   for (const phase of ['gate1', 'writing', 'planning']) { withProgress({ phase }); assert.equal(rerunButtons(h.paint()).length, 0, phase); }
   const plain = await harness({ book: false, stages: { a: 'checked' } });
   assert.equal(rerunButtons(plain.paint()).length, 0);
@@ -675,8 +675,8 @@ test('start card: opens with the estimate (every step counted, about minutes), t
   assert.ok(modal.isOpen);
   assert.equal(h.entries.length, 0, 'nothing starts before the owner presses Start');
   const all = texts(modal.modalEl);
-  assert.ok(all.includes('3 張卡 · 約 12 分鐘 · 約 358 萬 token（估計值，不是上限）'), all.join('|'));
-  assert.ok(all.includes('AI 會企劃、寫作、找圖、校對每一章；企劃好後停下來讓你看方向。'), 'one intro sentence holds the old promise lines');
+  assert.ok(all.includes('約 13 分鐘 · 約 842 萬 token（估計值，不是上限）'), all.join('|'));
+  assert.ok(all.includes('AI 會企劃、寫作、找圖、校對每一章；第 1 章寫好後停下來給你看。'), 'one intro sentence holds the old promise lines');
   assert.ok(!all.some(x => /只會停一次|重跑那一章|前言 \+/.test(x)), 'no promise lines, no breakdown (the call-limit hint now says the book stops and asks when the limit is used up)');
   assert.equal(dom.findAll(modal.modalEl, i => i.tag === 'details').length, 1, 'one fold for everything with a ready value');
   const areas = dom.findAll(modal.modalEl, i => i.tag === 'textarea');
@@ -689,7 +689,7 @@ test('start card: opens with the estimate (every step counted, about minutes), t
   const at = cls => order.findIndex(i => i.cls.split(' ').includes(cls));
   const places = ['vam-book-kind', 'vam-modal-intro', 'vam-book-start-more', 'vam-book-start-settings', 'vam-book-start-estimate'].map(at);
   assert.ok(places[0] >= 0 && places.every((n, i) => !i || places[i - 1] < n), places.join(','));
-  assert.equal(dom.focusedNow().text, '取消', 'the keyboard starts on Cancel, so a stray Enter never starts the run');
+  assert.equal(dom.focusedNow().text, '開始', 'the keyboard starts on Start: Enter begins the book');
   cardButton(modal, '取消').click();
   assert.equal(modal.isOpen, false);
   assert.equal(h.entries.length, 0, 'Cancel starts nothing');
@@ -745,12 +745,19 @@ test('start card: the first screen makes no AI call; the suggestions are asked f
   assert.equal(h.ctl.saves.length, 0); assert.equal(h.entries.length, 0);
 });
 
-test('start: a map with a root and no chapter cards opens no card; the entry gives its plain refusal', async () => {
+test('start: a title alone opens the card too (owner 2026-12-23): it says VAM plans the chapters, and the estimate counts a whole book', async () => {
   const h = await harness({ book: false });
   h.view.map.nodes = h.view.map.nodes.filter(n => n.id === h.ids.root);
   await h.view.startBookPipelineFromUi();
-  assert.equal(h.view.bookStart.bookStartModal, null);
-  assert.equal(h.entries.length, 1);
+  const modal = h.view.bookStart.bookStartModal;
+  assert.ok(modal && modal.isOpen);
+  const all = texts(modal.modalEl);
+  assert.ok(all.includes('只有一個題目，章節由 VAM 排'), all.join('|').slice(0, 400));
+  assert.ok(!all.includes('整棵都用'));
+  const tokens = Number(/約 ([\d,]+) 萬 token/.exec(all.join('|'))[1].replace(/,/g, ''));
+  assert.ok(tokens > 400, `more than one card: ${tokens}`);
+  assert.equal(h.entries.length, 0);
+  modal.close();
 });
 
 // ---- the start card's grey suggestions (T1 P1b) ----
@@ -905,9 +912,9 @@ test('start card: the estimate counts every step of a chapter (plan, write and i
   near(start.bookStartEstimate(10, 4, owner).seconds, 0.5 * (20 + 20 + 2 * perCard + bookProof));
   near(start.bookStartEstimate(17, 8, owner).seconds, 0.5 * (20 + 20 + 3 * perCard + bookProof));
   lang('zh-TW');
-  assert.equal(start.bookStartEstimateText(start.bookStartEstimate(15, 3)), '15 張卡 · 約 7 分鐘 · 約 639 萬 token（估計值，不是上限）');
+  assert.equal(start.bookStartEstimateText(start.bookStartEstimate(15, 3)), '約 7 分鐘 · 約 639 萬 token（估計值，不是上限）');
   lang('en');
-  assert.equal(start.bookStartEstimateText(start.bookStartEstimate(15, 3)), "15 cards · about 7 minutes · about 6.4M tokens (an estimate, not a limit)");
+  assert.equal(start.bookStartEstimateText(start.bookStartEstimate(15, 3)), "About 7 minutes · about 6.4M tokens (an estimate, not a limit)");
   lang('zh-TW');
 });
 
@@ -1176,7 +1183,7 @@ test('start card: a finished map opens the card again; a running, gate, stopped 
   assert.equal(unreadable.entries.length, 1);
 });
 
-test('start card: several root topics are refused before the card opens (M2); a chat chain holding the map refuses before any setting is written (M3)', async () => {
+test('start card: a map the entry would refuse is refused before the card opens (M2); a chat chain holding the map refuses before any setting is written (M3)', async () => {
   const many = await harness({ book: false });
   many.view.map.nodes.find(n => n.id === many.ids.a).parentId = null;
   await many.view.startBookPipelineFromUi();
@@ -1186,7 +1193,7 @@ test('start card: several root topics are refused before the card opens (M2); a 
   const writes = [];
   h.plugin.repo.writeBookSettings = async (path, patch) => { writes.push([path, patch]); };
   const modal = await openCard(h);
-  h.view.chatChainRunner = { current: {} };
+  h.view.chatTurns.chain = { current: {} };
   dom.findAll(modal.modalEl, i => i.tag === 'textarea').find(f => f.attrs['aria-label'] === '讀者').value = 'kids';
   cardButton(modal, '開始').click();
   await dom.tick(); await dom.tick();
@@ -1562,7 +1569,7 @@ test('toolbar done: the sentence has the chapters, what the AI fixed and what is
   done.view.map.bookPipeline.aiProof = { [done.ids.a]: aiSlot(true, 1, 2), [done.ids.b]: aiSlot(true, 0, 1) };
   done.view.map.bookPipeline.bookProof = aiSlot(true, 1, 2);
   const bar = done.drawBar();
-  assert.deepEqual(done.labels(bar), ['讀這本書', '存成 HTML', '分享', '看仍有問題', '再修一輪', '改回一般心智圖', '打開這一章', '略過', '看問題說明', '略過'], 'open AI proofread problems offer one more round, and the not-finished list offers the chapter, or the closing page for a problem of the whole book');
+  assert.deepEqual(done.labels(bar), ['讀這本書', '存成 HTML', '分享', '看仍有問題', '再修一輪', '改回一般心智圖', '略過全部 2 項', '打開這一章', '略過', '看問題說明', '略過'], 'open AI proofread problems offer one more round, and the not-finished list offers the chapter, or the closing page for a problem of the whole book');
   assert.ok(texts(bar).includes('圖文書：還有 2 項要你看'), JSON.stringify(texts(bar)));
   for (const cls of ['vam-book-panel', 'vam-book-finish', 'vam-book-confirm', 'vam-book-gate1-ask']) assert.equal(dom.find(bar, i => i.cls.includes(cls)), undefined, cls);
   const plain = await harness({ book: false });
@@ -1575,6 +1582,8 @@ test('toolbar done: the sentence has the chapters, what the AI fixed and what is
 test('toolbar done: 看仍有問題 opens the marked "仍有問題" page of the book folder in a tab; a same-named note without the marker, or none at all, gives a message and opens nothing', async () => {
   lang('zh-TW');
   const g = await gateRig({ phase: 'done', stages: { root: 'checked', a: 'checked', b: 'checked' } });
+  assert.ok(!g.labels(g.drawBar()).includes('看仍有問題'), 'nothing open: no button to an empty page');
+  g.view.map.bookPipeline.bookProof = aiSlot(true, 1, 2);
   const openedFiles = [];
   g.view.app.workspace = { getLeaf: kind => ({ openFile: async file => { openedFiles.push([kind, file.path]); } }) };
   const rootPath = g.view.map.nodes.find(n => !n.parentId).path;
@@ -1649,6 +1658,15 @@ markHandled: async path => { calls.handled.push(path); await g.view.app.vault.pr
   const attention = () => Array.from(g.view.chapterReview.cards(g.view.map.bookPipeline), c => c.id).filter(id => id === g.ids.a);
   return { ...g, calls, node, fresh, writeBox, modified, folded, attention };
 }
+test('all chapters checked: their seams are confirmed one after another, and a failure stops there', async () => {
+  const r = await boxRig(), done = [];
+  let busy = false;
+  r.plugin.confirmBookSeam = async (_path, id) => { assert.equal(busy, false, 'one at a time'); busy = true; await new Promise(resolve => setTimeout(resolve, 1)); busy = false; if (id === 'c') throw new Error('no'); done.push(id); };
+  await r.view.cardBookFace.confirmSeams('Map.md', ['a', 'b']);
+  assert.deepEqual(done, ['a', 'b']);
+  await assert.rejects(r.view.cardBookFace.confirmSeams('Map.md', ['c', 'd']), /no/);
+  assert.deepEqual(done, ['a', 'b']);
+});
 test('review box: a tick for the attention it has now resolves the chapter (the bar stops counting it at once, the box says handled and folds after the wait); unticking brings it back', async () => {
   const r = await boxRig();
   assert.deepEqual(r.attention(), [r.ids.a]);
@@ -2079,14 +2097,14 @@ test('P4 gate words: the plan review counts, buttons and progress use the new st
   assert.equal(drawStruct(gateData(), progress({ phase: 'gate1', active: false, total: 5 }), undefined).state.structure, undefined);
 });
 
-test('P4 words in en and zh-CN; the start dialog line is the card count, time and calls only (no preface/chapter/section breakdown, 2026-11-23); card menu line', () => {
+test('P4 words in en and zh-CN; the start dialog line is the time and calls only (no preface/chapter/section breakdown, 2026-11-23); card menu line', () => {
   const est = () => bundle.bookStartEstimateText(bundle.bookStartEstimate(10, 4));
   lang('zh-TW');
-  assert.match(est(), /^10 張卡 · 約 \d+ 分鐘 · 約 429 萬 token（估計值，不是上限）$/);
+  assert.match(est(), /^約 \d+ 分鐘 · 約 429 萬 token（估計值，不是上限）$/);
   lang('en');
-  assert.match(est(), /^10 cards · about \d+ minutes · about 4\.3M tokens \(an estimate, not a limit\)$/);
+  assert.match(est(), /^About \d+ minutes · about 4\.3M tokens \(an estimate, not a limit\)$/);
   lang('zh-CN');
-  assert.match(est(), /^10 张卡 · 约 \d+ 分钟 · 约 429 万 token（估算值，不是上限）$/);
+  assert.match(est(), /^约 \d+ 分钟 · 约 429 万 token（估算值，不是上限）$/);
   // T6: a small book shows its own estimate (retries included), never the 20 million automatic floor; an owner's limit is not the estimate (its own field shows it).
   lang('zh-TW');
   assert.doesNotMatch(bundle.bookStartEstimateText(bundle.bookStartEstimate(2, 2)), /2,000 萬/);
@@ -2429,11 +2447,16 @@ test('consistency: a reload at either gate (confirm the direction, review the tr
     assert.equal(bar.dataset.mode, 'gate1', `planReview ${planReview}`);
     const labels = buttonsOf(bar).map(b => b.text);
     assert.ok(!labels.includes('從停處繼續'), labels.join('|'));
-    const cell = stageCell(bar, planReview ? 'confirm' : 'review');
-    assert.equal(cell.dataset.state, 'wait');
-    assert.equal(dom.find(bar, i => i.dataset?.code && (i.cls ?? '').startsWith('vam-book-say')).dataset.code, planReview ? 'confirm' : 'review');
-    if (planReview) assert.deepEqual(labels.filter(x => x !== '書本設定' && x !== '停止'), ['先試寫 2 張', '方向對，全部開始寫']);
-    else assert.deepEqual(labels.filter(x => x !== '書本設定' && x !== '停止'), ['OK，寫其他張', '回去改企劃']);
+    if (planReview) {
+      const cell = stageCell(bar, 'confirm');
+      assert.equal(cell.dataset.state, 'wait');
+      assert.equal(dom.find(bar, i => i.dataset?.code && (i.cls ?? '').startsWith('vam-book-say')).dataset.code, 'confirm');
+      assert.deepEqual(labels.filter(x => x !== '書本設定' && x !== '停止'), ['先試寫 2 張', '方向對，全部開始寫']);
+    } else {
+      // The trial's review is the one stop: its own panel says it all, with no stage row beside it.
+      assert.ok(dom.find(bar, i => (i.cls ?? '') === 'vam-book-one'));
+      assert.deepEqual(labels.filter(x => x !== '書本設定' && x !== '停止'), ['讀第 1 章', '繼續寫', '我想改']);
+    }
   }
 });
 
@@ -2481,15 +2504,16 @@ test('counterexamples: a finished book and a stopped book: nothing blinks, no ti
 
 test('toolbar (live 12-04): the "researched x / y" meter stays hidden whenever the book bar is shown, a finished or stopped book included', async () => {
   lang('zh-TW');
-  const source = fs.readFileSync(path.join(__dirname, '..', 'experiences', 'visual-map', 'view.ts'), 'utf8');
-  const call = source.indexOf('this.researchPaint.renderResearchProgress(toolbar');
-  assert.match(source.slice(call - 160, call), /!this\.bookBar\.showsBookBar\(\)/, 'the meter asks the same question as the bar');
   const look = async (opts, progress) => {
     const h = await harness(opts);
     if (progress) h.plugin.getBookPipelineProgress = () => progress;
     const toolbar = dom.element('div');
     h.view.bookBar.renderBookPipelineBar(toolbar);
-    return { hidesMeter: h.view.bookBar.showsBookBar(), bar: !!dom.find(toolbar, i => (i.cls ?? '').split(/\s+/).includes('vam-book-bar')) };
+    // The header draws the meter with nothing in it while the bar shows, also for a run that is on.
+    const meter = dom.element('div');
+    h.view.researchPaint.host.researchRun = () => ({ done: 1, total: 3 });
+    h.view.researchPaint.renderResearchProgress(meter, null);
+    return { hidesMeter: h.view.bookBar.showsBookBar() && !meter.children[0].children.length, bar: !!dom.find(toolbar, i => (i.cls ?? '').split(/\s+/).includes('vam-book-bar')) };
   };
   for (const phase of ['done', 'writing', 'gate1']) assert.deepEqual(await look({ book: true, phase }), { hidesMeter: true, bar: true }, phase);
   assert.deepEqual(await look({ book: true, phase: 'writing' }, { phase: 'done', status: 'done' }), { hidesMeter: true, bar: true }, 'the runner says done');
@@ -2762,7 +2786,7 @@ test('book kinds: every entry that opens the card (toolbar, command, the map cha
   await h.view.startBookPipelineFromUi({ prefill: { reader: '大學生', minutes: 30 } });
   const modal = h.view.bookStart.bookStartModal;
   assert.equal(checkedKind(modal), 1, 'the chat entry with a prefill keeps the saved kind');
-  assert.equal(dom.focusedNow().text, '取消');
+  assert.equal(dom.focusedNow().text, '開始');
   assert.equal(dom.findAll(modal.modalEl, i => i.attrs.id === 'vam-book-chat-input').length, 0, 'no "say it in a sentence" box');
   assert.equal(dom.find(modal.modalEl, i => (i.cls ?? '').includes('vam-book-start-asked-text')).text, '給：大學生');
 });
@@ -2840,7 +2864,7 @@ test('done bar: 存成 HTML calls its own action, apart from 分享', () => {
   lang('zh-TW');
   const calls = [];
   const state = ui.bookBarState(bookData({ phase: 'done', status: 'done' }), undefined, () => 'checked');
-  const bar = ui.renderBookBar(dom.element('div'), state, { openRoot() {}, share: () => calls.push('share'), saveHtml: () => calls.push('save') });
+  const bar = ui.renderBookBar(dom.element('div'), state, { read() {}, share: () => calls.push('share'), saveHtml: () => calls.push('save') });
   const button = dom.find(bar, i => i.tag === 'button' && i.text === '存成 HTML');
   assert.ok(button, 'the button is there');
   button.listeners.click[0]({ stopPropagation() {} });
@@ -2974,6 +2998,34 @@ test('the line under the left-over list: only what no button settles, one line a
   // The closing moments of an update: no card is in work, so no row of full cells.
   const closing = ui.bookBarState(againData({}), doneProg({ active: true }), () => 'checked');
   assert.equal(classOf(ui.renderBookBar(dom.element('div'), closing, calls().actions), 'vam-book-stages'), undefined);
+});
+
+test('a long list shows three of what is left and unfolds the rest; a skipped row makes room for the next, and the choice stays while the map is open', async () => {
+  const h = await harness({ book: true, phase: 'done', stages: { root: 'checked', a: 'checked' } }), view = h.view;
+  const bar = () => { const tb = dom.element('div'); view.bookBar.renderBookPipelineBar(tb); return tb.children[0]; };
+  const fill = n => { view.map.bookPipeline = { ...againData({ [h.ids.a]: slot({ open: Array.from({ length: n }, (_, i) => item(String(i))) }) }), order: [h.ids.root, h.ids.a] }; };
+  h.plugin.getBookPipelineProgress = () => doneProg();
+  h.plugin.bookPipelineRuns = { skipBookItem: async (_p, ref, on) => { const at = view.map.bookPipeline.aiProof[h.ids.a].open.find(one => one.id === ref.id); if (on) at.skipped = true; else delete at.skipped; } };
+  view.bookBar.rereadBookRun = async () => {};
+  const rows = el => dom.findAll(el, i => i.cls?.includes('vam-book-unfinished-item')).filter(row => !row.hidden).length;
+  const more = el => classOf(el, 'vam-book-unfinished-more');
+  for (const [n, seen] of [[1, 1], [3, 3], [4, 4], [5, 3], [100, 3]]) { fill(n); const el = bar(); assert.equal(rows(el), seen, `${n} left`); assert.equal(more(el)?.text, n > 4 ? `展開其餘 ${n - 3} 項` : undefined); }
+  fill(17);
+  buttonsOf(bar()).find(b => b.text === '略過').click(); await dom.tick(); await dom.tick();
+  let el = bar();
+  assert.equal(rows(el), 4, 'the skipped one with its way back, and three left');
+  assert.equal(more(el).text, '展開其餘 13 項');
+  assert.equal(more(el).attrs['aria-expanded'], 'false');
+  more(el).click();
+  assert.equal(rows(el), 17); assert.equal(more(el).text, '收合'); assert.equal(more(el).attrs['aria-expanded'], 'true');
+  el = bar();
+  assert.equal(rows(el), 17, 'still unfolded when the bar is drawn again');
+  more(el).click();
+  assert.equal(rows(el), 4); assert.equal(rows(bar()), 4);
+  // One was skipped by itself before: "skip all" still leaves no count of hints to close.
+  buttonsOf(bar()).find(b => b.text === '略過全部 16 項').click(); await dom.tick(); await dom.tick();
+  for (const one of view.map.bookPipeline.aiProof[h.ids.a].open) one.skipped = true;
+  assert.ok(!texts(bar()).some(text => /項提示/.test(text)), texts(bar()).join('|'));
 });
 
 test('skip: the row says 已略過 with 還原 while it is recent, the count drops at once; with only an unfinished check skipped the book is never called finished and the button reads 繼續校對', async () => {
@@ -3141,6 +3193,86 @@ test('start without a book tree: opening and cancelling the card writes nothing;
   assert.equal(JSON.stringify(h.view.map.nodes.filter(n => !(n.id === book.id || n.parentId === book.id))), mapBefore, 'research cards stay where they were');
 });
 
+/** Two trees: root > c and a > b. */
+async function twoTrees() {
+  const h = await harness({ book: false, realTree: true, keys: ['root', 'a', 'b', 'c'] });
+  const at = key => h.view.map.nodes.find(n => n.id === h.ids[key]);
+  at('a').parentId = null;
+  at('b').parentId = h.ids.a;
+  await h.repo.updateMap(MAP, map => { map.nodes = structuredClone(h.view.map.nodes); });
+  h.view.selection.selected = null;
+  h.opened = [];
+  const open = h.view.bookStart.host.openMapModal;
+  h.view.bookStart.host.openMapModal = modal => { h.opened.push(modal); return open(modal); };
+  h.bookFrom = () => {
+    const book = h.view.map.nodes.find(n => n.treeKind === 'book');
+    return h.view.map.nodes.filter(n => n.parentId === book?.id).map(n => h.view.notes.get(n.id)?.title);
+  };
+  return h;
+}
+const pressStart = async h => {
+  cardButton(h.view.bookStart.bookStartModal, '開始').click();
+  for (let i = 0; i < 6; i++) await dom.tick();
+};
+
+test('two trees on the map: the book is made from the tree of the selected card, without a question', async () => {
+  const h = await twoTrees();
+  h.view.selection.selected = h.ids.b;
+  await h.view.startBookPipelineFromUi();
+  assert.equal(h.opened.length, 1, 'only the start card opens');
+  assert.equal(h.opened[0].titleEl.text ?? h.opened[0].titleEl.textContent, '把〈a〉變成一本有圖的書', 'the title names the tree');
+  await pressStart(h);
+  assert.equal(h.bookFrom().join(), 'b');
+  assert.equal(h.entries.length, 1, 'the run starts once');
+});
+
+test('two trees and nothing selected: asks once which one, then opens the start card for it; Cancel leaves everything as it was', async () => {
+  const h = await twoTrees();
+  const before = JSON.stringify(h.view.map.nodes);
+  await h.view.startBookPipelineFromUi();
+  assert.equal(h.view.bookStart.bookStartModal, null, 'no start card before the answer');
+  const rows = modal => dom.findAll(modal.contentEl, i => i.classes?.includes('vam-share-tree-option'));
+  assert.equal(rows(h.opened[0]).length, 2, 'one row for each tree');
+  assert.match(rows(h.opened[0])[1].text, /a/);
+  h.opened[0].close();
+  await dom.tick();
+  assert.equal(h.view.bookStart.bookStartModal, null);
+  assert.equal(JSON.stringify(h.view.map.nodes), before);
+  await h.view.startBookPipelineFromUi();
+  rows(h.opened[1])[1].click();
+  await dom.tick(); await dom.tick();
+  assert.equal(h.opened.length, 3, 'asked once, then the start card');
+  await pressStart(h);
+  assert.equal(h.bookFrom().join(), 'b');
+});
+
+test('two cards selected, even in two trees, are the book: no question, one chapter for each; "use the whole tree" asks which tree', async () => {
+  const h = await twoTrees();
+  h.view.selection.multi = new Set([h.ids.b, h.ids.c]);
+  await h.view.startBookPipelineFromUi();
+  assert.equal(h.opened.length, 1);
+  const line = dom.findAll(h.opened[0].contentEl, i => (i.cls ?? '').includes('vam-book-start-from'))[0];
+  assert.ok(texts(line).includes('用你選的 2 張，AI 會補成完整一本'), texts(line).join('|'));
+  await pressStart(h);
+  assert.equal(h.bookFrom().sort().join(), 'b,c');
+  const again = await twoTrees();
+  again.view.selection.multi = new Set([again.ids.b, again.ids.c]);
+  await again.view.startBookPipelineFromUi();
+  dom.findAll(again.opened[0].contentEl, i => i.tag === 'button' && i.text === '整棵都用')[0].click();
+  await dom.tick();
+  assert.equal(again.opened[0].isOpen, false);
+  assert.equal(again.opened.length, 2);
+  assert.equal(dom.findAll(again.opened[1].contentEl, i => i.classes?.includes('vam-share-tree-option')).length, 2);
+});
+
+test('a lone card beside one tree is no choice: the tree is used without a question', async () => {
+  const h = await twoTrees();
+  h.view.map.nodes.find(n => n.id === h.ids.b).parentId = h.ids.root;
+  await h.view.startBookPipelineFromUi();
+  assert.equal(h.opened.length, 1);
+  assert.ok(h.view.bookStart.bookStartModal?.isOpen);
+});
+
 test('start with a book run already on the map (an older book) makes no book tree and goes on as before', async () => {
   const h = await harness({ book: false, realTree: true });
   h.view.map.bookPipeline = bookData({ phase: 'done', order: [h.ids.root, h.ids.a, h.ids.b] });
@@ -3206,4 +3338,13 @@ test('header start to a written chapter: research notes (VAM-made and hand-made)
   assert.ok(written.length >= 1, 'at least one chapter was written (on the book tree)');
   assert.deepEqual(await read(), before, 'every research note is byte-for-byte what it was');
   assert.equal(place(), placed, 'research cards keep their positions');
+});
+
+test('a book given up on a map that stays open: the map is an ordinary one again at once (全部校對 and its like come back)', async () => {
+  const h = await harness({ book: true, phase: 'planning', stages: { root: 'planned', a: 'planned', b: 'planned' } });
+  assert.equal(h.view.runAvailability.hasBookPipeline(), true);
+  assert.equal(h.view.researchAll.zonesAllowed(), false);
+  delete h.view.map.bookPipeline;
+  assert.equal(h.view.runAvailability.hasBookPipeline(), false);
+  assert.equal(h.view.researchAll.zonesAllowed(), true);
 });

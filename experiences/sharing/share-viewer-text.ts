@@ -1,5 +1,5 @@
 import { translate } from "../../i18n";
-import type { ShareViewerUi, ShareViewerUiExtras } from "./share-viewer-ui";
+import { LEVEL_WORDS, type ShareViewerUi, type ShareViewerUiExtras } from "./share-viewer-ui";
 import type { ShareLanguage } from "./share-format";
 import { SHARE_VIEWER_UI_EXTRA, type ShareExtraUiLanguage } from "./share-viewer-dictionaries";
 import { LANGUAGES, OUTPUT_LANGUAGES } from "../../i18n/languages";
@@ -35,7 +35,7 @@ export function shareViewerUiFor(language: ShareLanguage): ShareViewerUi {
     attachmentDownload: text("share.viewer_attachment_download_0"),
     attachmentNotIncluded: text("share.viewer_attachment_not_included"),
     refLabel: text("share.viewer_ref_label"),
-    refUnavailable: text("share.viewer_ref_unavailable"),
+    refUnavailable: text("ui.knowledge_ref_unavailable"),
     resizePanel: text("share.viewer_resize_panel"),
     outline: text("share.viewer_outline"),
     untitledMap: text("share.viewer_untitled"),
@@ -51,6 +51,10 @@ export function shareViewerUiFor(language: ShareLanguage): ShareViewerUi {
     annotatedAnchors: text("share.viewer_annotated_anchors_0"),
     anchorNamed: text("share.viewer_anchor_named_0"),
     anchorUnnamed: text("share.viewer_anchor_unnamed"),
+    anchorLinks: text("ui.anchor_links"),
+    anchorClickToHide: text("ui.anchor_click_to_hide"),
+    anchorTopicsHidden: text("ui.anchor_topics_hidden"),
+    anchorShowAll: text("ui.anchor_show_all"),
     markerNames: {
       done: text("share.viewer_marker_done"),
       warning: text("share.viewer_marker_warning"),
@@ -81,6 +85,47 @@ export function shareViewerUiFor(language: ShareLanguage): ShareViewerUi {
       related: text("ui.relation_name_related"),
       prerequisite: text("ui.relation_name_prerequisite")
     },
+    imageRelations: text("ui.card_image_relations_0"),
+    hypothesisTag: text("ui.hypothesis_tag_0_1"),
+    hypothesisUndecided: text("ui.hypothesis_tag_undecided"),
+    leaningNames: {
+      supported: text("ui.hypothesis_supported"),
+      undecided: text("ui.hypothesis_undecided"),
+      refuted: text("ui.hypothesis_refuted")
+    },
+    strengthNames: {
+      none: text("ui.hypothesis_none"),
+      weak: text("ui.hypothesis_weak"),
+      medium: text("ui.hypothesis_medium"),
+      strong: text("ui.hypothesis_strong")
+    },
+    treeKindNames: {
+      issue: text("ui.tree_kind_analysis"),
+      knowledge: text("ui.tree_kind_topdown"),
+      book: text("ui.tree_kind_book")
+    },
+    levels: {
+      ...(Object.fromEntries(LEVEL_WORDS.map(word => [word, text(`ui.${word}`)])) as ShareViewerUi["levels"]),
+      level_view_all: text("share.viewer_all_cards"),
+      level_nothing: text("share.viewer_no_content")
+    },
+    tonesLabel: text("ui.plain_tabs_label"),
+    toneOriginal: text("ui.plain_tab_original"),
+    legend: text("ui.legend"),
+    legendDepth: text("ui.legend_depth"),
+    legendDepthSummary: text("ui.legend_depth_summary"),
+    legendDepthText: text("ui.legend_depth_text"),
+    legendDepthFull: text("ui.legend_depth_full"),
+    legendTrust: text("ui.trust_title"),
+    trustLow: text("ui.trust_low"),
+    trustMid: text("ui.trust_mid"),
+    trustHigh: text("ui.trust_high"),
+    legendTrustLow: text("ui.legend_trust_low"),
+    legendTrustMid: text("ui.legend_trust_mid"),
+    legendTrustHigh: text("ui.legend_trust_high"),
+    unsourced: text("ui.unsourced_tag"),
+    unsourcedCount: text("ui.proof_unverified_0"),
+    unsourcedUnread: text("ui.unsourced_no_sources"),
     relationsHeading: text("share.viewer_relations"),
     frameLabel: text("share.viewer_frame"),
     frameNamed: text("share.viewer_frame_named_0"),

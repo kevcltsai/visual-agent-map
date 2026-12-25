@@ -15,6 +15,7 @@ import {
   CHAT_ANSWER_CHARS,
   CHAT_OPEN_KEPT,
   markChatBatchTopic,
+  markFindingUndone,
   setChatBatchAnswer,
   type ChatBatch,
   type ChatBatchAnswer,
@@ -148,7 +149,7 @@ export interface RecordEventLine extends RecordLineBase {
   /** `research_batch`: the cards the chat's research batch runs, and what it was asked to do (read back through a whitelist). */
   topics?: { id: string; title: string }[];
   request?: Record<string, unknown>;
-  /** `research_batch_topic`: one card of the batch and how it came out. `research_batch_end`: `not_started` when nothing ran. */
+  /** `research_batch_topic`: one card of the batch and how it came out, or that its finding was undone or redone. `research_batch_end`: `not_started` when nothing ran. */
   id?: string;
   status?: string;
   /** `file_written` / `file_attached`: the file and the content hash of what was written / attached. */
@@ -597,12 +598,19 @@ export function restoreConversation(id: string, lines: RecordLine[]): RestoredCo
           undone.delete(line.turn);
           follows.delete(line.turn);
         }
-        if (batch && typeof line.id === "string" && batch.topics.some(topic => topic.id === line.id))
+        if (batch && typeof line.id === "string" && batch.topics.some(topic => topic.id === line.id)) {
+          if (["succeeded", "undone", "redone"].includes(line.status ?? ""))
+            markFindingUndone(batch, line.id, line.status === "undone");
           markChatBatchTopic(
             batch,
             line.id,
-            line.status === "succeeded" ? "succeeded" : line.status === "failed" ? "failed" : "stopped"
+            line.status === "failed" || line.status === "stopped"
+              ? line.status
+              : ["succeeded", "undone", "redone"].includes(line.status ?? "")
+                ? "succeeded"
+                : "stopped"
           );
+        }
       } else if (line.kind === "research_batch_answer") {
         const batch = batches.get(line.turn);
         const topic = batch?.topics.find(item => item.id === line.id);

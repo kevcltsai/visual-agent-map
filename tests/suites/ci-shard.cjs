@@ -192,6 +192,41 @@ test('merge-pr: merges only an open PR into main with a green full run of its he
   assert.match(refusal({ ...pr, base: { ref: 'other' } }, [green]), /into main/);
 });
 
+test('merge-pr: a product change names a complete decision sheet, or says why nothing was decided', async () => {
+  const { decisionRefusal } = await mod('merge-pr.mjs');
+  const sheets = { '2026-12-24-quiet-mark': '', '2026-12-24-安靜的標記': '', '2026-12-24-half': '「證據」還沒填' };
+  const refuse = (body, files = ['experiences/visual-map/view.ts']) => decisionRefusal(body, files, id => sheets[id] ?? 'not on main');
+  for (const body of ['DCS: 2026-12-24-quiet-mark', 'Text\r\nDCS: 2026-12-24-quiet-mark, 2026-12-24-安靜的標記\r\nmore', 'DCS: none - restores the behaviour of 0.39.0']) assert.equal(refuse(body), '');
+  for (const body of [null, '', 'A fix without the line', 'see DCS: 2026-12-24-quiet-mark']) assert.match(refuse(body), /names no decision sheet/);
+  for (const body of ['DCS: none', 'DCS: none - bug']) assert.match(refuse(body), /needs a reason/);
+  for (const body of ['DCS: 2026-12-24-made-up', 'DCS: 2026-12-24-quiet-mark 2026-12-24-made-up', 'DCS: ../../secrets']) assert.match(refuse(body), /is not ready: (not on main|no such sheet)/);
+  assert.match(refuse('DCS: 2026-12-24-half'), /half is not ready: 「證據」還沒填/);
+  const { goneKeys } = await mod('merge-pr.mjs');
+  const gone = goneKeys('@@ -1,3 +1,3 @@\n-  "ui.old": "閱讀器",\n-  "ui.kept": "舊",\n+  "ui.kept": "新",\n+  "ui.new": "筆記",\n   "ui.same": "x",');
+  assert.deepEqual(gone, ['ui.old']);
+  const removal = body => decisionRefusal(body, ['i18n/zh-TW.ts'], (id, keys) => keys.join(), gone);
+  assert.match(removal('DCS: none - tidied the header'), /takes 1 text\(s\) off the screen \(ui\.old\)/);
+  assert.match(removal('DCS: 2026-12-24-quiet-mark'), /not ready: ui\.old/);
+  assert.equal(removal('DCS: none - tidied the header\nReworded: ui.new says the same'), '');
+  assert.equal(refuse('', ['tests/a.cjs', 'docs/x.png', 'README.md', 'scripts/merge-pr.mjs']), '');
+  for (const prompt of ['core/steps/map-chat/a.md', 'ai/prompt-presets/a.md', 'core/blocks/format/a.md', 'experiences/visual-map/steps/a.md']) assert.match(refuse('', [prompt]), /names no decision sheet/);
+  for (const file of ['i18n/en.ts', 'styles.css', 'main.ts', 'core/steps/build.ts']) assert.match(refuse('', ['tests/a.cjs', file]), /names no decision sheet/);
+});
+
+test('merge-pr: a sheet is judged by the team repository\'s own program', async () => {
+  const { checkSheet } = await mod('merge-pr.mjs');
+  const program = 'import sys\nbad = "empty" in open(sys.argv[2], encoding="utf-8").read() or sys.argv[3:] != ["--at", "merge"]\nprint("line one\\nline two" if bad else "ok")\nsys.exit(bad)\n';
+  const read = files => path => files[path] ?? null;
+  assert.equal(checkSheet('a', read({ 'decisions/a.md': 'full', 'scripts/sheet.py': program })), '');
+  assert.equal(checkSheet('a', read({ 'decisions/a.md': 'empty', 'scripts/sheet.py': program })), 'line one; line two');
+  assert.equal(checkSheet('a', read({ 'decisions/a.md': 'full', 'scripts/sheet.py': 'import sys\nprint(*sys.argv[5:])\nsys.exit(1)\n' }), ['ui.a', 'ui.b']), '--gone ui.a,ui.b');
+  const looks = 'import origin, os, sys\nsys.exit(origin.OK and os.path.isfile(os.path.join(os.environ["VAM_PRODUCT"], "scripts/merge-pr.mjs")) and 0)\n';
+  assert.equal(checkSheet('a', read({ 'decisions/a.md': 'full', 'scripts/sheet.py': looks, 'scripts/origin.py': 'OK = True\n' })), '');
+  assert.match(checkSheet('a', read({ 'decisions/a.md': 'full', 'scripts/sheet.py': looks })), /No module named 'origin'/);
+  assert.match(checkSheet('a', read({ 'scripts/sheet.py': program })), /decisions\/a\.md is not on main/);
+  assert.match(checkSheet('a', read({ 'decisions/a.md': 'full' })), /sheet\.py is not on main/);
+});
+
 // The case of #721 and #722: each branch adds a line and stays within the limit, the two together do not.
 test('merge-pr: two branches that each pass but break the check together are not merged', async () => {
   const { checkMerged } = await mod('merge-pr.mjs');
@@ -261,4 +296,115 @@ test('test:push lists only files that exist (node --test skips a missing one wit
   assert.ok(filesFor(['core/map-chat-plan.ts']).includes(chatSuite));
   assert.ok(filesFor([chatSuite]).includes(chatSuite));
   assert.ok(!filesFor(['main.ts', 'tests/steps-chat-record-codec.cjs']).includes(chatSuite));
+});
+test('merge gate: a product change says what was seen when it was opened and when someone tried to break it', async () => {
+  const { testedRefusal } = await mod('merge-pr.mjs');
+  const product = ['experiences/visual-map/view.ts'], refuse = (...lines) => testedRefusal(lines.map(line => `Tested: ${line}`).join('\r\n'), product);
+  const looked = 'looked | 30, a reader who did not make it | one pale label, repaired', opened = 'opened | removed a card in 逐層看 | the map stayed where it was | Linux', broke = 'broke | removed ten in a row, then undo | all came back';
+  const big = 'big | 675 cards, 128 at once | all finished', rounds = 'rounds | 2 | nothing';
+  assert.equal(refuse(opened, looked, broke, big, rounds), '');
+  assert.equal(testedRefusal('', ['scripts/a.mjs', '.claude/skills/verify/SKILL.md']), '', 'nothing a user meets');
+  assert.match(testedRefusal('DCS: none - a plain fix', product), /done and seen in a real Obsidian/);
+  assert.match(refuse(opened.replace('Linux', 'CI'), looked, broke, big, rounds), /Linux or Mac/);
+  assert.match(refuse(opened, looked, big, rounds), /tried to break it/);
+  assert.match(refuse(opened, looked, broke, rounds), /big map/);
+  assert.match(refuse(opened, looked, broke, 'big | not needed', rounds), /big map/);
+  assert.equal(refuse(opened, looked, broke, 'big | not needed: one label, no list behind it', rounds), '');
+  assert.match(refuse(opened, looked, broke, big, 'rounds | 1 | one card still jumps'), /has to find nothing/);
+  assert.equal(refuse('opened | 移除卡片 | 都還在 | Linux', 'looked | 30 張，沒參與的人看 | 沒有問題', 'broke | 連按復原 | 都回來', big, 'rounds | 2 | 沒有問題'), '');
+  assert.match(refuse('opened | <what you did> | <what you saw> | Linux or Mac', broke, big, rounds), /done and seen/, 'the pattern itself says nothing');
+  assert.match(refuse(opened, looked, broke, big, 'rounds | 2 | nothing new, one card still jumps'), /has to find nothing/);
+  assert.match(refuse(opened, looked, 'none - no reason to try the rest'), /tried to break it/);
+  assert.match(refuse(opened, broke, big, rounds), /who looked at the pictures/);
+  assert.match(refuse('none'), /needs a reason/);
+  assert.equal(refuse('none - only a type that no screen shows'), '');
+});
+test('merge gate: faults main has too do not stop a merge when the same play shows them there and each is listed; a new one does', async () => {
+  const { testedRefusal, marksRefusal } = await mod('merge-pr.mjs'), { oldMarks } = await mod('wander/old-marks.mjs');
+  const [A, B] = ['a'.repeat(40), 'b'.repeat(40)], play = { seed: 8, rounds: 1, limit: 45, cards: 675, view: 'levels', many: false, steps: 43 };
+  const report = (commit, keys, more = {}) => ({ commit, ...play, ...more, found: keys.map(key => ({ key })) });
+  const stop = '畫面停住｜讀｜⌘ 捲動', covered = '按鈕被蓋住｜全開｜按鍵', jump = '畫面跳走｜逐層｜點';
+  const same = oldMarks(report(A, [stop, covered]), report(B, [covered, stop, jump]));
+  assert.deepEqual([same.lines.length, [...same.fresh], same.refusal], [2, [], '']);
+  assert.deepEqual([...oldMarks(report(A, [stop, jump]), report(B, [stop])).fresh], [jump], 'a new fault');
+  for (const [other, why] of [[{ seed: 9 }, /seed/], [{ cards: 60 }, /cards/], [{ many: true }, /many/], [{ limit: 20 }, /limit/], [{ commit: undefined }, /commit/], [{ commit: A }, /same commit/], [{ stopped: { text: 'x' } }, /end/]])
+    assert.match(oldMarks(report(A, [stop]), report(B, [stop], other)).refusal, why);
+  const product = ['experiences/visual-map/view.ts'], owned = same.lines.map(line => line.replace('owner: ?', 'owner: Leon'));
+  const body = (last, lines = []) => ['Tested: opened | opened a map | nothing moved | Linux', 'Tested: looked | 3, a reader | one pale label', 'Tested: broke | random play | as below', 'Tested: big | 675 cards | as below', `Tested: rounds | 2 | ${last}`, ...lines].join('\n');
+  assert.equal(testedRefusal(body('2 old', owned), product), '');
+  assert.match(testedRefusal(body('2 old', same.lines), product), /owner/, 'nobody keeps it');
+  assert.match(testedRefusal(body('2 old', owned.slice(1)), product), /says 2 old, and lists 1/);
+  assert.match(testedRefusal(body('2 old', [owned[0], owned[0]]), product), /lists 1/, 'the same one twice');
+  assert.match(testedRefusal(body('1 old', owned), product), /lists 2/);
+  assert.match(testedRefusal(body('2 old', [owned[0], owned[1].replace(/main b+/, 'main')]), product), /commit of main/);
+  for (const last of ['2 old, 1 new', 'old ones', '0 old', 'one new fault']) assert.match(testedRefusal(body(last, owned), product), /has to find nothing/, last);
+  assert.equal(marksRefusal(body('2 old', owned), commit => commit === B), '');
+  assert.match(marksRefusal(body('2 old', owned), () => false), /not a commit of main/);
+  assert.equal(marksRefusal(body('nothing'), () => false), '');
+});
+test('merge gate: the exception the owner gave holds for one version of one PR, and only for its last round', async () => {
+  const { EXCEPTION, excused, testedRefusal } = await mod('merge-pr.mjs');
+  assert.deepEqual(EXCEPTION, { pr: 835, commit: 'e7ad4c91c78fc589aa1171ff0742a8204428c98e', files: ['scripts/merge-pr.mjs', 'tests/suites/ci-shard.cjs'] }, 'what he chose, no more');
+  assert.match(fs.readFileSync(path.join(root, 'scripts/merge-pr.mjs'), 'utf8'), /testedRefusal\(pr\.body, [^\n]+, exception\);/, 'the program asks for it instead of taking it for granted');
+  const later = 'f'.repeat(40), pr = (number, sha) => ({ number, head: { sha } });
+  const since = (files, more = {}) => ({ status: 'ahead', merge_base_commit: { sha: EXCEPTION.commit }, files: files.map(filename => ({ filename, status: 'modified' })), ...more });
+  assert.ok(excused(pr(835, EXCEPTION.commit)));
+  assert.ok(excused(pr(835, later), since(EXCEPTION.files)), 'only the note itself came after');
+  assert.ok(!excused(pr(836, EXCEPTION.commit)) && !excused(pr(836, later), since(EXCEPTION.files)), 'another PR');
+  assert.ok(!excused(pr(835, later), since([...EXCEPTION.files, 'experiences/visual-map/view.ts'])), 'the product changed after he chose');
+  assert.ok(!excused(pr(835, later), since([...EXCEPTION.files, 'scripts/wander/judge.mjs'])), 'so did what judges it');
+  assert.ok(!excused(pr(835, later), since(EXCEPTION.files, { status: 'diverged' })) && !excused(pr(835, later), since(EXCEPTION.files, { merge_base_commit: { sha: later } })), 'the version he chose is not in it');
+  assert.ok(!excused(pr(835, later), since([], { files: [{ filename: EXCEPTION.files[0], status: 'renamed' }] })), 'only edited');
+  assert.ok(!excused(pr(835, later), since([])) && !excused(pr(835, later)), 'nothing known');
+  const product = ['experiences/visual-map/view.ts'], body = (last, broke = 'broke | removed ten in a row | all came back') => ['opened | removed a card | the map stayed | Linux', 'looked | 30, a reader | one pale label', broke, 'big | 675 cards | all finished', `rounds | 13${last}`].map(line => `Tested: ${line}`).join('\n');
+  const listed = ' | five things, none a jump';
+  assert.equal(testedRefusal(body(listed), product, false, true), '');
+  assert.match(testedRefusal(body(listed), product), /has to find nothing/, 'every other PR');
+  assert.match(testedRefusal(body(''), product, false, true), /has to find nothing/, 'it still says what the round listed');
+  assert.match(testedRefusal(body(listed, 'broke'), product, false, true), /tried to break it/, 'the other gates stay');
+});
+test('merge gate: a change to keys, mouse or scrolling was seen on a Mac, or says why not', async () => {
+  const { forMac, testedRefusal } = await mod('merge-pr.mjs');
+  const file = 'experiences/visual-map/view.ts';
+  assert.ok(forMac([{ filename: file, patch: '@@ -1 +1 @@\n+  root.addEventListener("wheel", move);' }]));
+  assert.ok(!forMac([{ filename: file, patch: '@@ -1 +1 @@\n-  root.addEventListener("wheel", move);\n+  const title = "a";' }]), 'taken out or only beside it');
+  assert.ok(!forMac([{ filename: 'scripts/wander/app.mjs', patch: '+ keydown' }, { filename: file }]));
+  const body = (where, more = '') => `Tested: opened | scrolled the card list | it stayed | ${where}\nTested: looked | not needed: nothing looks different\nTested: broke | scrolled while it saves | it stayed there\nTested: big | not needed: one list only\nTested: rounds | 1 | nothing\n${more}`;
+  assert.match(testedRefusal(body('Linux'), [file], true), /count only when seen on a Mac/);
+  assert.match(testedRefusal(body('Linux', 'Tested: mac | not seen'), [file], true), /count only when seen on a Mac/);
+  assert.equal(testedRefusal(body('Linux and Mac'), [file], true), '');
+  assert.equal(testedRefusal(body('Linux', 'Tested: mac | not seen: the owner is away, listed as open'), [file], true), '');
+  assert.equal(testedRefusal(body('Linux'), [file], false), '');
+});
+test('merge gate: a new or rewritten text on the screen must answer the three questions', async () => {
+  const { newKeys, textRefusal } = await mod('merge-pr.mjs');
+  const patch = [
+    '@@ -1,6 +1,8 @@',
+    '   "ui.kept": "舊的",',
+    '-  "ui.reworded": "其中 {0} 個待確認問題",',
+    '+  "ui.reworded": "{0} 個問題待確認",',
+    '-  "ui.gone": "拿掉的",',
+    '   "ui.long":',
+    '-    "很長的舊句子",',
+    '+    "很長的新句子",',
+    '+  "ui.card_ai_expand": "展開",',
+    '+  "ui.card_ai_note":',
+    '+    "拆成幾張子卡片",',
+    '+  "log.quiet": "只進記錄檔",'
+  ].join('\n');
+  const added = newKeys(patch);
+  assert.deepEqual(added, ['ui.reworded', 'ui.long', 'ui.card_ai_expand', 'ui.card_ai_note']);
+  assert.equal(textRefusal('', []), '');
+  assert.match(textRefusal('DCS: x', added), /4 text\(s\).*ui\.reworded/);
+  const names = 'Text: ui.long, ui.card_ai_* | 名稱\r\n';
+  // The hint the owner rejected on 2026-12-23: nothing goes wrong without it, and nobody could close it.
+  assert.match(textRefusal(`${names}Text: ui.reworded | 可能想知道 | 給你參考 | 下一步：無`, added), /ui\.reworded does not say what goes wrong/);
+  const line = (kind, rest) => `${names}Text: ui.reworded | 做錯：把沒查到的事當成定論 | ${kind} | ${rest}`;
+  assert.match(textRefusal(line('提示', '下一步：按研究；消失：按略過'), added), /is none of/);
+  assert.match(textRefusal(line('給你參考', '消失：按略過'), added), /next step/);
+  assert.match(textRefusal(line('給你參考', '下一步：按研究'), added), /goes away/);
+  assert.match(textRefusal(line('給你參考', '下一步：按研究；消失：不會'), added), /close it for good/);
+  assert.equal(textRefusal(line('給你參考', '下一步：按研究；消失：按略過，不再出現'), added), '');
+  assert.match(textRefusal(line('給你參考', '下一步：按研究；消失：按略過').replace('ui.card_ai_*', 'ui.card_ai_expand'), added), /1 text\(s\).*ui\.card_ai_note/);
+  assert.match(textRefusal('Text: ui.* | 名稱', added), /4 text\(s\)/);
 });

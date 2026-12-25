@@ -50,6 +50,29 @@ test('Claude isolated research reports web activity in the Codex event shape and
   assert.equal(JSON.parse(await runWith([], { optionalWebSearch: true })).summary, 'S', 'an optional web search is not required');
   await assert.rejects(runWith([], { optionalWebSearch: false }), error => error.name === 'SearchNotPerformedError', 'a required web search still needs a retrieval');
 });
+// The records are what Claude Code 2.1.357 writes, taken from its own WebFetch of a page that is there, a very long one and a missing one.
+test('a page that is missing or refused is no opened page, and the log keeps each page\'s address and size', () => {
+  const { ClaudeWebActivity } = load('ai/runtime/claude-code-cli.ts', { 'node:child_process': { spawn: () => { throw new Error('unused'); } } });
+  const { ClaudeStreamObserver } = load('ai/runtime/claude-stream.ts');
+  const events = [], activity = new ClaudeWebActivity(event => events.push(event)), observer = new ClaudeStreamObserver({});
+  const long = 'small answer\n\n[WebFetch note: this page\'s text is 282281 characters long and the answer above covers only characters 0 to 100000; the final 182281 were not read.]';
+  const pages = [['ok', 200, 44010, 'small answer'], ['long', 200, 1495033, long], ['gone', 404, 0, 'The server returned HTTP 404 Not Found.'], ['refused', 403, 0, 'The server returned HTTP 403 Forbidden.'], ['moved', 301, 0, 'REDIRECT DETECTED']];
+  for (const [id, code, bytes, result] of pages)
+    for (const record of [
+      { type: 'assistant', parent_tool_use_id: null, message: { content: [{ type: 'tool_use', id, name: 'WebFetch', input: { url: `https://example.org/${id}`, prompt: 'p' } }] } },
+      { type: 'user', parent_tool_use_id: null, message: { content: [{ tool_use_id: id, type: 'tool_result', content: result }] }, tool_use_result: { bytes, code, codeText: '', result, durationMs: 374, url: `https://example.org/${id}` } }
+    ]) { activity.read(record); observer.read(record); }
+  const opened = load('core/argument-map/source-proof.ts').openedUrlsFromEvents(events);
+  assert.deepEqual([...opened], ['ok', 'long', 'moved'].map(id => `https://example.org/${id}`));
+  assert.equal(activity.retrievals, 3);
+  const kept = JSON.parse(JSON.stringify(observer.milestones().searches)).map(({ startedAt, completedAt, ...page }) => page);
+  assert.deepEqual(kept[0], { kind: 'openPage', url: 'https://example.org/ok', status: 200, bytes: 44010, answerChars: 12 });
+  assert.equal(kept[1].pageChars, 282281);
+  assert.deepEqual(kept.map(page => page.failed === true), [false, false, true, true, false]);
+  assert.ok(!JSON.stringify(kept).includes('small answer'), 'sizes only, never the text of a page');
+  for (let i = 0; i < 30; i++) observer.read({ type: 'assistant', parent_tool_use_id: null, message: { content: [{ type: 'tool_use', id: `m${i}`, name: 'WebFetch', input: { url: `https://example.org/m${i}`, prompt: 'p' } }] } });
+  assert.equal(observer.milestones().searches.length, 35, 'a look-up of more than 20 pages is listed whole');
+});
 test('Claude stream mode skips plain-text warning lines between JSON records', async () => {
   const { EventEmitter } = require('node:events');
   const spawn = () => {
@@ -224,6 +247,23 @@ test('Claude launch failure before stdin flush never reports accepted', async ()
   flush(null);
   await assert.rejects(task);
   assert.equal(accepted, 0);
+});
+test('Claude that ends before it reads the question reports what it printed, not the broken pipe', async () => {
+  const { EventEmitter } = require('node:events');
+  const run = closes => {
+    const spawn = () => {
+      const child = new EventEmitter(); child.stdout = new EventEmitter(); child.stderr = new EventEmitter(); child.kill = () => true;
+      child.stdin = { on: () => {}, end: (_prompt, callback) => process.nextTick(() => {
+        callback(new Error('write EPIPE'));
+        if (closes) setTimeout(() => { child.stderr.emit('data', Buffer.from('Not logged in')); child.emit('close', 1); }, 20);
+      }) };
+      return child;
+    };
+    const { ClaudeCodeCliRuntime } = load('ai/runtime/claude-code-cli.ts', { 'node:child_process': { spawn } });
+    return new ClaudeCodeCliRuntime({ executable: 'claude', cwd: '/plugin', env: {}, spawn }).runTask('prompt', 'sonnet', 'low', {}, { onAccepted: () => {} });
+  };
+  await assert.rejects(run(true), /Not logged in/);
+  await assert.rejects(run(false), /EPIPE/);
 });
 integrationTest('Claude nonzero exit exposes structured provider rejection without stderr', async () => {
   const {EventEmitter}=require('node:events');const spawn=()=>{const child=new EventEmitter();child.stdout=new EventEmitter();child.stderr=new EventEmitter();child.kill=()=>true;child.stdin={end:()=>process.nextTick(()=>{child.stdout.emit('data',Buffer.from(JSON.stringify({type:'result',is_error:true,result:'Subscription access disabled'})));child.emit('close',1);})};return child;};
@@ -1017,4 +1057,24 @@ test('Claude stream-json: a call stopped before its result record still reports 
   const none = new ClaudeTranscriptFacts(true);
   none.read(JSON.parse(ev({ type: 'message_start' })));
   assert.equal('usage' in none.milestones(), false, 'a stream without counts claims nothing');
+});
+
+test('Claude facts: a call records the real model, the CLI version and every web call, past the 20 the list keeps', () => {
+  const { ClaudeTranscriptFacts } = load('ai/runtime/claude-stream.ts');
+  const facts = new ClaudeTranscriptFacts(true);
+  facts.read({ type: 'system', subtype: 'init', claude_code_version: '2.1.357' });
+  facts.read({ type: 'stream_event', event: { type: 'message_start', message: { model: 'claude-synthetic-1' } } });
+  const use = (id, name, input) => {
+    facts.read({ type: 'stream_event', event: { type: 'content_block_start', content_block: { type: 'tool_use', id, name, input: {} } } });
+    facts.read({ type: 'assistant', message: { model: 'claude-synthetic-1', content: [{ type: 'tool_use', id, name, input }] } });
+  };
+  use('s1', 'WebSearch', { query: 'synthetic' });
+  for (let n = 0; n < 24; n++) use(`p${n}`, 'WebFetch', { url: `https://example.org/${n % 10}#part-${n}` });
+  facts.read({ type: 'assistant', message: { model: '<synthetic>', content: [] } });
+  const seen = JSON.parse(JSON.stringify(facts.milestones()));
+  assert.equal(seen.modelId, 'claude-synthetic-1');
+  assert.equal(seen.cliVersion, '2.1.357');
+  assert.deepEqual(seen.web, { searches: 1, pages: 24, distinctPages: 10 }, 'each call once, each address once');
+  const quiet = new ClaudeTranscriptFacts(true).milestones();
+  for (const key of ['modelId', 'cliVersion', 'web']) assert.equal(key in quiet, false, `${key} is left out when nothing was reported`);
 });

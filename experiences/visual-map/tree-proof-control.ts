@@ -1,5 +1,6 @@
 import { outputLanguageForMap } from "../../core/content-language";
 import { ResearchLevels } from "./research-levels";
+import { BranchRefit } from "./branch-refit/branch-refit";
 import { PlainView } from "./plain-view";
 import { PlainTabBar } from "./plain-tab-bar";
 import { plainTemplateStore } from "../../ui/plain-templates-setting";
@@ -7,6 +8,7 @@ import type { MapLayout } from "./map-layout";
 import type { MapCamera } from "./map-camera";
 import { ResearchAllControl } from "./research-all-control";
 import { CardTaskContext } from "./card-task-context";
+import type { CardActionHost } from "./card-actions";
 import { TreeAlignment } from "./tree-alignment";
 import { MapWrite } from "./map-write";
 import { NoteWriteRecord } from "./note-write-record";
@@ -15,7 +17,7 @@ import { CardRuns } from "./card-runs";
 import { t, type TranslationKey } from "../../i18n";
 import { Notice } from "obsidian";
 import { ResearchAllRuns } from "./research-all";
-import { MapSession } from "./session/map-session";
+import { MapSession, type Action } from "./session/map-session";
 import { noteUndoStep, sameForUndo } from "./note-undo";
 import { type MapDocument, type MapNode } from "../../map-model";
 import { joinCardUndo, type CardUndoItem } from "../../map-history";
@@ -30,9 +32,10 @@ import {
   type ProofCard,
   type TreeProofResult
 } from "./tree-proof-run";
-import { currentAlignment, hashOf } from "./tree-changes";
 import { ProofKeptMarks } from "./proof-kept-marks";
 import type VisualAgentMapPlugin from "../../main";
+import type { NoteText } from "../../core/steps/research-proof/step";
+import { oldQuotes } from "../../core/old-numbers";
 import { backgroundResultNotice } from "../../ui/background-run";
 
 /** What 全部校對 needs from the map view. */
@@ -57,27 +60,51 @@ export interface TreeProofControlHost {
     /** The selected card. */
     selected: string | null;
   };
-  render(): void;
+  /** Redraws the map; `step` = for a step of a run, which a map that is slow to draw paces (map-canvas.ts). */
+  render(step?: boolean): void;
   closed(): boolean;
   updateHistoryButtons(): void;
   /** The view as the origin of its own note writes. */
   owner(): object;
 }
 
+/** 「照新的改」 or 「退回原本的卡」 on numbers that changed. */
+export interface NumberFixRun {
+  /** The changed cards whose new numbers count, each with all it was before. */
+  sources: ReadonlyMap<string, readonly NoteText[]>;
+  /** The changed cards that go back to what they were. */
+  restore: ReadonlyMap<string, Note>;
+  /** Called while the map still shows. `step`: the one undo of all of it; null when nothing was written. */
+  ended(end: { result: TreeProofResult; step: Action | null; notRestored: readonly string[] }): void;
+}
+
 /** The words of the tags 全部校對 puts on the cards . */
 export const PROOF_TAGS = {
   checking: "ui.tree_proof_tag_checking",
+  refitting: "ui.refit_tag",
   answer: "ui.tree_proof_answer_changed",
   outdated: "ui.tree_proof_tag_outdated"
 } as const;
 
 /** 全部校對 on this map, in memory: the progress, and the tags on the cards (proof-kept-marks.ts keeps those the user must look at). */
 export interface ProofState {
+  /** The branch is being fitted to its new place (branch-refit.ts), which holds the map as a proofread does. */
+  refit?: true;
   path: string;
   done: number;
   total: number;
   /** "checked" is the run's own record: a card shows nothing for it (owner 2026-12-23), the end notice says the run is done. */
   tags: Map<string, keyof typeof PROOF_TAGS | "checked">;
+}
+
+/** A run while it holds the map's texts. */
+export interface HeldRun {
+  map: MapDocument;
+  state: ProofState;
+  signal: AbortSignal;
+  /** The map it began on is still open here. */
+  live: () => boolean;
+  stop: () => void;
 }
 
 /** The reasons a proofread leaves a card as it is every time: the card is marked "needs you", not "changed". */
@@ -173,13 +200,13 @@ export class TreeProofControl {
   proof: ProofState | null = null;
   /** 全部研究大綱 and 全部研究預覽: whole-tree runs too, over the same parts of the view. */
   readonly levels: ResearchLevels;
+  readonly refit: BranchRefit;
   /** The "needs you" records of the map on screen, read from the device once per map. */
   private manualCache: { mapId: string; records: Map<string, ManualRecord> } | null = null;
   /** The keys of the cards, made from the change list they were read with (the same object while nothing changed). */
-  private keysCache: { of: unknown; keys: Map<string, string> } | null = null;
   private readonly keptMarks = new ProofKeptMarks(
     () => this.treeAlignment,
-    () => this.cardKeys()
+    () => this.treeAlignment.cardKeys()
   );
   /** The tab each knowledge tree shows: the tree itself or a tab (plain-view.ts), and the bar that switches them. */
   readonly plain: PlainView;
@@ -194,6 +221,7 @@ export class TreeProofControl {
   });
   constructor(private readonly host: TreeProofControlHost) {
     this.levels = new ResearchLevels(host, (id, tabs) => this.plain.shows(id, tabs));
+    this.refit = new BranchRefit(host, run => void this.hold(true, held => run(held)));
     this.plain = new PlainView({
       session: () => host.session(),
       mapWrite: () => host.mapWrite(),
@@ -248,7 +276,7 @@ export class TreeProofControl {
       running: () => this.levels.plainRunning,
       title: id => host.session().notes.get(id)?.title ?? "",
       rewriting: rootId => this.levels.plainRunning && this.levels.plainRoots.has(rootId),
-      stopRewrite: () => host.researchAll().stopResearchAll(),
+      stopRewrite: () => host.researchAll().stopByUser(),
       view: () => {
         const el = host.plainPorts().mapCamera.mapCanvas.viewportEl,
           view = host.session().map?.viewport;
@@ -261,13 +289,17 @@ export class TreeProofControl {
     return this.levels.start("plain", roots, { tabs: this.plain.activeTabs(), redo });
   }
   /** The summary a card shows in a tab, and the save that makes it the user's (see CardTextEditHost). */
+  get cardActions(): Pick<CardActionHost, "briefResearch" | "rewriteSummary" | "refit"> {
+    return { ...this.levels.cardActions, refit: card => this.refit.start(card) };
+  }
   /** What the card actions read of the tabs: a card on one is not edited from here, and folds in the tab's own view. */
   actionState(
     node: MapNode | null,
     ids: readonly string[],
     loading: boolean | "copy"
-  ): { readOnly: boolean | "plain" | "copy"; folded: boolean } {
+  ): { readOnly: boolean | "plain" | "copy"; folded: boolean; refitOffered: () => boolean } {
     return {
+      refitOffered: () => !!node && this.refit.offered(node),
       readOnly: loading || (ids.some(id => this.plain.holds(id)) && "plain"),
       folded: !!node && !!this.plain.folded([node])[0].collapsed
     };
@@ -327,13 +359,8 @@ export class TreeProofControl {
   workOn(id: string): { writing: boolean; running: boolean } {
     const node = this.session.map?.nodes.find(item => item.id === id);
     return {
-      writing: this.levels.isWriting(id) || this.levels.holdsStep(id),
-      running:
-        !!node &&
-        (this.levels.holdsStep(id) ||
-          this.cardRuns.holds(node, "write") ||
-          this.cardRuns.holds(node, "merge") ||
-          !!this.plugin.expansionCoordinator?.isQueued(node.path))
+      writing: !!node && this.cardRuns.holds(node, "textChanging"),
+      running: !!node && this.cardRuns.holds(node, "anything")
     };
   }
   treeProofLabel(): string {
@@ -359,22 +386,31 @@ export class TreeProofControl {
       new Notice(t("ui.tree_proof_blocked_by_research"));
       return true;
     }
-    if (this.proofRuns.isRunning(this.researchAll.treeProofKey())) {
-      new Notice(t("ui.tree_proof_already_running"));
+    if (this.cardRuns.treeProofRunning()) {
+      new Notice(t(this.proof?.refit ? "ui.refit_already_running" : "ui.tree_proof_already_running"));
       return true;
     }
     return false;
   }
-  /** 全部校對 of the picked trees (all of them when none is given): one proofread per family, one undo step for the whole run. */
-  async startTreeProof(roots?: readonly string[]): Promise<void> {
+  /**
+   * 全部校對 of the picked trees (all of them when none is given): one proofread per family, one undo step for the whole run. `fix`: only
+   * the cards behind a changed number are read, and what came of it goes to the one who asked instead of into a notice.
+   */
+  async startTreeProof(roots?: readonly string[], fix?: NumberFixRun): Promise<void> {
+    if (!this.researchAll.zonesAllowed()) return;
+    await this.hold(false, run => this.runTreeProof({ ...run, roots, fix }));
+  }
+  /** A run that holds the map's texts: one at a time, with its progress and Stop in the header. */
+  private async hold(refit: boolean, work: (run: HeldRun) => Promise<void>): Promise<void> {
     const map = this.session.map;
-    if (!map || this.closed || !this.researchAll.zonesAllowed() || this.treeProofBlocked()) return;
+    if (!map || this.closed || this.treeProofBlocked()) return;
     const key = this.researchAll.treeProofKey();
     const controller = this.proofRuns.begin(key);
     if (!controller) return;
     this.dropTreeProof();
+    this.researchAll.refitting = refit;
     const path = this.session.path;
-    const state: ProofState = { path, done: 0, total: 0, tags: new Map() };
+    const state: ProofState = { ...(refit ? { refit: true } : {}), path, done: 0, total: 0, tags: new Map() };
     this.proof = state;
     const live = (): boolean =>
       !this.closed && this.proof === state && this.session.path === path && this.session.map?.id === map.id;
@@ -383,7 +419,7 @@ export class TreeProofControl {
       this.render();
       await this.plugin.confirmAiUsage(this.runAvailability.currentModelId(), async () => {
         ran = true;
-        await this.runTreeProof({ map, roots, state, signal: controller.signal, live });
+        await work({ map, state, signal: controller.signal, live, stop: () => controller.abort() });
       });
     } catch (error) {
       errorNotice(error);
@@ -399,7 +435,7 @@ export class TreeProofControl {
     const { map, path } = this.session;
     const live = this.proof?.path === path ? this.proof.tags.get(id) : undefined;
     if (live === "checked") return undefined;
-    if (live === "checking" || !map) return live;
+    if (live === "checking" || live === "refitting" || !map) return live;
     const kept = this.keptMarks.of(map, id);
     return kept === "stale" ? undefined : (live ?? kept);
   }
@@ -416,17 +452,7 @@ export class TreeProofControl {
   manualReasonOf(id: string): ManualReason | null {
     const map = this.session.map;
     const record = map ? this.manualRecords(map).get(id) : undefined;
-    return record && this.cardKeys().get(id) === record.key ? record.reason : null;
-  }
-  /** Each card's key now: its own text and the text of the cards it is built on, so either changing makes the key differ. */
-  private cardKeys(): Map<string, string> {
-    const changes = this.treeAlignment.treeChanges();
-    if (this.keysCache?.of === changes) return this.keysCache.keys;
-    const cards = this.treeAlignment.treeCardList();
-    const byId = new Map(cards.map(card => [card.id, card]));
-    const keys = new Map(cards.map(card => [card.id, `${hashOf(card)}|${currentAlignment(card, byId).join(";")}`]));
-    this.keysCache = { of: changes, keys };
-    return keys;
+    return record && this.treeAlignment.cardKeys().get(id) === record.key ? record.reason : null;
   }
   /** The records kept for this map, without those of cards no longer on it. */
   private manualRecords(map: MapDocument): Map<string, ManualRecord> {
@@ -446,7 +472,7 @@ export class TreeProofControl {
     judged: ReadonlySet<string>,
     notChanged: ReadonlyArray<{ card: string; reason: NotChangedReason }>
   ): void {
-    const keys = this.cardKeys();
+    const keys = this.treeAlignment.cardKeys();
     const kept = new Map(this.manualRecords(map));
     for (const id of judged) kept.delete(id);
     for (const { card, reason } of notChanged) {
@@ -467,8 +493,9 @@ export class TreeProofControl {
     state: ProofState;
     signal: AbortSignal;
     live: () => boolean;
+    fix?: NumberFixRun;
   }): Promise<void> {
-    const { map, roots, state, signal, live } = run;
+    const { map, roots, state, signal, live, fix } = run;
     const repo = this.plugin.repo;
     const runs = this.plugin.topicRuns;
     const nodeOf = (id: string): MapNode | undefined => map.nodes.find(item => item.id === id);
@@ -479,14 +506,6 @@ export class TreeProofControl {
       for (let steps = map.nodes.length; parents.get(at) && steps > 0; steps--) at = parents.get(at)!;
       return at;
     };
-    const cards: ProofCard[] = this.treeAlignment.treeCardList().map(card => ({
-      ...card,
-      title: titleOf(card.id),
-      path: nodeOf(card.id)?.path,
-      file: nodeOf(card.id)?.path.split("/").pop()?.replace(/\.md$/, ""),
-      kind: this.researchAll.isQuestionRootId(rootOf(card.id)) ? "question" : "knowledge"
-    }));
-    const scope = new Set(cards.filter(card => !roots || roots.includes(rootOf(card.id))).map(card => card.id));
     const base = this.cardContext.planRequestBase(
       this.runAvailability.currentModelId(),
       this.cardContext.batchLanguageSource()
@@ -512,6 +531,39 @@ export class TreeProofControl {
       else list.push({ path, before, after });
       touched.set(id, list);
     };
+    const backup = async (id: string): Promise<boolean> => {
+      const node = nodeOf(id);
+      return node ? this.noteRecord.texts.backup(node.path) : false;
+    };
+    /** The changed cards by id, as they were when the cards that quote them were written: what those are read against. */
+    const quoted = new Map<string, readonly NoteText[]>(fix?.sources);
+    const notRestored: string[] = [];
+    for (const [id, was] of fix?.restore ?? []) {
+      const node = nodeOf(id);
+      if (!node || signal.aborted) continue;
+      try {
+        const now = await repo.readNote(node.path, map);
+        if (this.cardRuns.holds(node, "write") || !(await backup(id))) throw new Error("not restored");
+        // The old text was last seen while the research that changed it was on: only the text goes back, not "running".
+        const before = { ...was, status: now.status };
+        await noteUndoStep({ repo, path: node.path, before, after: now, label: "" }).undo();
+        const after = await repo.readNote(node.path, map);
+        record(id, node.path, now, after);
+        if (live()) this.session.notes.set(id, after);
+        // The cards that already followed the new number are behind now.
+        quoted.set(id, [now]);
+      } catch {
+        notRestored.push(id);
+      }
+    }
+    const cards: ProofCard[] = this.treeAlignment.treeCardList().map(card => ({
+      ...card,
+      title: titleOf(card.id),
+      path: nodeOf(card.id)?.path,
+      file: nodeOf(card.id)?.path.split("/").pop()?.replace(/\.md$/, ""),
+      kind: this.researchAll.isQuestionRootId(rootOf(card.id)) ? "question" : "knowledge"
+    }));
+    const scope = new Set(cards.filter(card => !roots || roots.includes(rootOf(card.id))).map(card => card.id));
     /** Heads of the families that took no aligned-to (they never show 已校對). */
     const unaligned = new Set<string>();
     const result = await runTreeProofs(
@@ -537,18 +589,9 @@ export class TreeProofControl {
         },
         isBusy: id => {
           const node = nodeOf(id);
-          return !node || this.cardRuns.holds(node, "write") || !!this.plugin.expansionCoordinator?.isQueued(node.path);
+          return !node || this.cardRuns.holds(node, "treeProof");
         },
-        backup: async id => {
-          const node = nodeOf(id);
-          if (!node) return false;
-          try {
-            const raw = await this.noteRecord.writebackHooks().readRaw!(node.path);
-            return (await this.noteRecord.bookBackupNote(node.path, raw)).ok;
-          } catch {
-            return false;
-          }
-        },
+        backup,
         write: async (id, read, next, stop, edits) => {
           const node = nodeOf(id);
           if (!node) return "failed";
@@ -598,19 +641,38 @@ export class TreeProofControl {
           this.progress.soon();
         }
       },
-      { cards, scope },
+      {
+        cards,
+        scope,
+        ...(fix
+          ? {
+              numbers: {
+                sources: new Set(quoted.keys()),
+                quoting: (now, written) => {
+                  const heads = new Map<string, Set<string>>();
+                  const texts = cards.map(card => ({ ...card, ...now.get(card.id) }));
+                  const before = new Map([...[...written].map(([id, was]) => [id, [was]] as const), ...quoted]);
+                  for (const { card, source } of oldQuotes(texts, before))
+                    heads.set(card, (heads.get(card) ?? new Set()).add(source));
+                  return [...heads].map(([head, sources]) => ({ head, sources: [...sources] }));
+                }
+              }
+            }
+          : {})
+      },
       signal
     );
     if (!live()) return;
-    this.saveManual(map, scope, result.notChanged);
+    this.saveManual(map, fix ? new Set() : scope, result.notChanged);
+    const label = t(fix ? "ui.number_fix_undo" : "ui.tree_proof_all");
     // A run that changed no sentence leaves only its aligned-to bookkeeping: no undo step for that.
-    const items: CardUndoItem[] = (result.changed.length ? [...touched] : [])
+    const items: CardUndoItem[] = (result.changed.length || fix?.restore.size ? [...touched] : [])
       .flatMap(([id, list]) => list.map(entry => [id, entry] as const))
       .map(([id, entry]) => {
-        const step = noteUndoStep({ repo: this.plugin.repo, ...entry, label: t("ui.tree_proof_all") });
+        const step = noteUndoStep({ repo: this.plugin.repo, ...entry, label });
         return { name: titleOf(id), undo: step.undo, redo: step.redo };
       });
-    const step = items.length ? joinCardUndo(items, t("ui.tree_proof_all")) : null;
+    const step = items.length ? joinCardUndo(items, label) : null;
     const groups = cards.filter(card => scope.has(card.id) && card.basisIds.length).length;
     const ended = treeProofEndNotice(result, groups, titleOf);
     // A run takes minutes and leaves no other sign, so its end waits for the user, like that of 全部研究; whoever pressed Stop is there.
@@ -619,6 +681,9 @@ export class TreeProofControl {
     if (step) {
       this.session.history.pushSolo(step);
       this.updateHistoryButtons();
+    }
+    if (fix) fix.ended({ result, step, notRestored });
+    else if (step) {
       // Told while the run's step is the newest: the button takes back all it changed in the user's notes.
       this.noteRecord.undoNotice(ended, previous, shown);
     } else backgroundResultNotice(ended, undefined, shown);

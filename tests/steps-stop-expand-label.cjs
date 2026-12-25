@@ -2,7 +2,8 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { load } = require('./support.cjs');
-const { TopicRuns, stopLabelKey } = load('experiences/visual-map/topic-run.ts', { obsidian: {} });
+const { TopicRuns } = load('experiences/visual-map/topic-run.ts', { obsidian: {} });
+const { stopLabelKey } = load('experiences/visual-map/card-runs.ts', { obsidian: {} });
 const dicts = [['en', load('i18n/en.ts').en], ['zh-TW', load('i18n/zh-TW.ts').zhTW], ['zh-CN', load('i18n/zh-CN.ts').zhCN]];
 
 test('stopLabelKey: expansion gets its own label, research keeps the old one', () => {
@@ -33,7 +34,7 @@ const element = tag => ({ tag, children: [], dataset: {}, style: {},
   createDiv(o) { const c = element('div'); c.cls = o?.cls ?? o; this.children.push(c); return c; },
   createEl(name, o) { const c = element(name); c.text = o?.text; c.cls = o?.cls; this.children.push(c); return c; },
   createSpan(o) { const c = element('span'); c.text = o?.text; c.cls = o?.cls; this.children.push(c); return c; },
-  setAttr(n, v) { this[n] = v; }, addClass(n) { this.cls = n; }, addEventListener() {}, removeEventListener() {}, querySelector() { return null; }, setPointerCapture() {}
+  setAttr(n, v) { this[n] = v; }, addClass(n) { this.cls = n; }, addEventListener() {}, removeEventListener() {}, querySelector() { return null; }, querySelectorAll() { return []; }, setPointerCapture() {}
 });
 const all = (root, pred) => [...(pred(root) ? [root] : []), ...root.children.flatMap(c => all(c, pred))];
 function stopButtons(view, topic) {

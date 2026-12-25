@@ -1,5 +1,5 @@
 import { getUiLanguage, instructionLanguageOf, translate, t, type ContentLanguage } from "../i18n";
-import { classifyProviderError } from "./provider-error";
+import { apiKeyMessage, classifyProviderError, isClaudePlanLimit } from "./provider-error";
 
 /** Raw provider output: JSON, schema text, status codes, stack frames. Never shown in a main message. */
 const TECHNICAL = /[{}[\]]|schema|json|required|properties|invalid_request|\$\.|\bat \S+:\d+|\b[45]\d\d\b|<\/?\w+>/i;
@@ -31,6 +31,8 @@ function isTechnicalErrorText(raw: string): boolean {
  */
 export function providerReason(raw: string): string {
   const told = [
+    t("error.plain_reason_api_key"),
+    t("error.plain_reason_api_credit"),
     t("error.plain_reason_quota"),
     t("error.plain_reason_auth"),
     t("error.plain_reason_model"),
@@ -38,10 +40,21 @@ export function providerReason(raw: string): string {
   ].find(reason => raw.includes(reason));
   if (told) return told;
   const kind = classifyProviderError(raw);
+  if (kind === "api-key") return t("error.plain_reason_api_key");
+  if (kind === "api-credit") return t("error.plain_reason_api_credit");
   if (kind === "quota") return t("error.plain_reason_quota");
   if (kind === "auth") return t("error.plain_reason_auth");
   if (kind === "model-unavailable") return t("error.plain_reason_model");
   return NETWORK.test(raw) ? t("error.plain_reason_network") : "";
+}
+
+/** What to do about a used-up limit. For the limit of a Claude plan there is one way more: the user's own API key. */
+export function quotaNextStep(
+  raw: string,
+  say: (key: "error.plain_next_quota" | "error.plain_next_api_key") => string
+): string {
+  const next = say("error.plain_next_quota");
+  return isClaudePlanLimit(raw) ? joinSentences(next, say("error.plain_next_api_key")) : next;
 }
 
 /**
@@ -60,6 +73,13 @@ export function plainFailure(
   // A card shows two lines: only the cause and what to do.
   if (NOT_WRITABLE.test(raw)) return say("error.plain_not_writable");
   const kind = classifyProviderError(raw);
+  const aboutKey = apiKeyMessage(raw);
+  if (aboutKey) {
+    const failed = say("error.plain_failed_0", context);
+    return options.unchanged
+      ? joinSentences(failed, say("error.plain_map_unchanged"), say(aboutKey))
+      : joinSentences(failed, say(aboutKey));
+  }
   // A sentence the product wrote itself (already says what happened and what to do) passes through unchanged.
   if (!kind && !NETWORK.test(raw) && !isTechnicalErrorText(raw) && raw.length > 60) return raw;
   // The leading code decides the wording; its detail (section names, paths) stays in the technical details.
@@ -92,7 +112,7 @@ export function plainFailure(
       : kind === "auth"
         ? say("error.plain_next_signin")
         : kind === "quota"
-          ? say("error.plain_next_quota")
+          ? quotaNextStep(raw, say)
           : say("error.plain_next_retry");
   // "Not changed" is said only when it was checked: the failure codes above are raised before anything is written, or the caller
   // states its step writes nothing. Otherwise the text does not claim it.
@@ -107,6 +127,8 @@ export function cardFailure(raw: string, locale?: ContentLanguage): { text: stri
     raw,
     locale
   );
+  // VAM's own sentence about the API key is in the text already.
+  if (text.endsWith(raw)) return { text, technical: null };
   return { text, technical: isTechnicalErrorText(raw) || classifyProviderError(raw) || NETWORK.test(raw) ? raw : null };
 }
 
@@ -129,6 +151,8 @@ function isProductText(raw: string, locale: ContentLanguage): boolean {
  */
 export function plainNotice(error: unknown, locale: ContentLanguage = getUiLanguage()): string {
   const raw = rawErrorText(error);
+  const aboutKey = apiKeyMessage(raw);
+  if (aboutKey) return translate(locale, aboutKey);
   const kind = classifyProviderError(raw);
   const network = NETWORK.test(raw);
   const product = !kind && !network && isProductText(raw, locale);
@@ -146,7 +170,10 @@ export function plainNotice(error: unknown, locale: ContentLanguage = getUiLangu
   const reason = reasonKey ? translate(locale, reasonKey) : product ? raw : "";
   if (!reason) return translate(locale, "error.notice_failed");
   const first = translate(locale, "error.notice_failed_reason_0", reason);
-  const next =
-    kind === "auth" ? "error.plain_next_signin" : kind === "quota" ? "error.plain_next_quota" : "error.notice_next";
-  return joinSentences(first, translate(locale, next));
+  if (kind === "quota")
+    return joinSentences(
+      first,
+      quotaNextStep(raw, key => translate(locale, key))
+    );
+  return joinSentences(first, translate(locale, kind === "auth" ? "error.plain_next_signin" : "error.notice_next"));
 }

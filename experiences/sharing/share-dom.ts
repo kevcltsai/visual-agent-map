@@ -295,3 +295,16 @@ export function pickMermaidFallbackSource(candidates: ReadonlyArray<string | nul
   for (const text of candidates) if (text && text.trim()) return text.replace(/\n$/, "");
   return "";
 }
+
+/** The file cards (`#vam-attachment-<name>`) in a note's final html. */
+export function fileNamesInHtml(html: string): string[] {
+  return [...new Set([...html.matchAll(/href="#vam-attachment-([A-Za-z0-9_-]+)"/g)].map(match => match[1]))];
+}
+
+/** Base64 of the bytes, in slices so a big file does not overflow the call stack. */
+export function bytesToBase64(buffer: ArrayBuffer): string {
+  const bytes = new Uint8Array(buffer);
+  let binary = "";
+  for (let at = 0; at < bytes.length; at += 0x8000) binary += String.fromCharCode(...bytes.subarray(at, at + 0x8000));
+  return btoa(binary);
+}

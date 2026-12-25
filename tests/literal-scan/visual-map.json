@@ -77,6 +77,36 @@
       "file": "experiences/visual-map/map-chat-book-ask.ts",
       "text": "(?=$|[",
       "reason": "pattern piece of the regular expression that tells a request to make a picture book (verbs, book words, phrase ends) from other chat text; matched against the owner's message, never sent to a model"
+    },
+    {
+      "file": "experiences/visual-map/book-wait-view.ts",
+      "text": "input, textarea, select",
+      "reason": "CSS selector of the fields the reader may be typing in; not a prompt."
+    },
+    {
+      "file": "experiences/visual-map/levels/level-cards.ts",
+      "text": ":scope > .vam-card-error",
+      "reason": "CSS selector that finds a card's status mark on the map, never sent to an AI"
+    },
+    {
+      "file": "experiences/visual-map/levels/level-cards.ts",
+      "text": ".vam-node-header > :is(.vam-status-running",
+      "reason": "CSS selector that finds a card's status mark on the map, never sent to an AI"
+    },
+    {
+      "file": "experiences/visual-map/levels/level-originals.ts",
+      "text": ".vam-level-layer, .vam-level-switch, .vam-plain-tabs, .vam-edges, .vam-tree-zones, .vam-plan-ghosts",
+      "reason": "CSS selector for the controls that lie over the map, not natural language"
+    },
+    {
+      "file": "experiences/visual-map/map-legend.ts",
+      "text": ".vam-zoom-controls, .vam-map-tools, .vam-map-search",
+      "reason": "CSS selector for the controls that lie over the map, not natural language"
+    },
+    {
+      "file": "experiences/visual-map/research-all-control.ts",
+      "text": "research-all older notes read as summaries:",
+      "reason": "diagnostic line in the plugin log; never sent to a model and never shown to the owner"
     }
   ]
 }

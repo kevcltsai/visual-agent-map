@@ -1,6 +1,29 @@
 import type { TopicColor } from "../../topic-colors";
 import type { TopicMarker } from "../../topic-markers";
+import type { HypothesisLeaning, HypothesisStrength } from "../../note-values";
 import type { ShareNodeKind, ShareRelationKind } from "./share-format";
+
+/** What the view 「閱讀」 (experiences/visual-map/levels/) says on the page; a test finds a word it uses that is not here. */
+export const LEVEL_WORDS = [
+  "level_view",
+  "level_view_all",
+  "level_fold_third",
+  "level_unfold_third",
+  "level_cards_0",
+  "level_below_0",
+  "level_text",
+  "level_nothing",
+  "level_path",
+  "level_back_whole",
+  "level_up",
+  "level_read_below",
+  "level_next",
+  "level_next_block",
+  "level_sources_0",
+  "level_sentence_gap",
+  "related_back_0"
+] as const;
+export type LevelWord = (typeof LEVEL_WORDS)[number];
 
 /**
  * Interface text of the share viewer. The exporter fills it in its own interface language and it travels inside the file
@@ -73,6 +96,14 @@ export interface ShareViewerUi {
   anchorNamed: string;
   /** Accessible name of an anchor without a note. */
   anchorUnnamed: string;
+  /** What an anchor links to; `{0}` is the number of cards. */
+  anchorLinks: string;
+  /** Follows `anchorLinks`: what a click does. */
+  anchorClickToHide: string;
+  /** An anchor whose cards are hidden; `{0}` is how many. */
+  anchorTopicsHidden: string;
+  /** The button that shows the cards a picture's anchors hide; `{0}` is how many. */
+  anchorShowAll: string;
   /** The name of each topic marker, read by screen readers instead of the symbol. */
   markerNames: Record<TopicMarker, string>;
   /** Accessible-name part of a topic that has a colour; `{0}` is the colour name (ticket 37). */
@@ -85,6 +116,37 @@ export interface ShareViewerUi {
   kindNames: Record<ShareNodeKind, string>;
   /** The name of each relation kind, shown on the line and in the side panel's list. */
   relationNames: Record<ShareRelationKind, string>;
+  /** The tag of a hypothesis: `{0}` its leaning, `{1}` its strength; and the one of a hypothesis with neither. */
+  /** `{0}` is the number of pictures' anchors joined to the card. */
+  imageRelations: string;
+  hypothesisTag: string;
+  hypothesisUndecided: string;
+  leaningNames: Record<HypothesisLeaning, string>;
+  strengthNames: Record<HypothesisStrength, string>;
+  /** The names the map writes on the area behind each kind of tree. */
+  treeKindNames: Record<"issue" | "knowledge" | "book", string>;
+  /** The words of 「閱讀」, by the map's own keys (`ui.<name>`); 「編輯」 is called 「全部卡片」 here, since nothing can be edited. */
+  levels: Record<LevelWord, string>;
+  /** The tone tabs beside a tree: their name, and the first one, which is the tree as it was written. */
+  tonesLabel: string;
+  toneOriginal: string;
+  /** The map's legend: its name, its two groups, what each number of sheets and each frame colour means. */
+  legend: string;
+  legendDepth: string;
+  legendDepthSummary: string;
+  legendDepthText: string;
+  legendDepthFull: string;
+  legendTrust: string;
+  trustLow: string;
+  trustMid: string;
+  trustHigh: string;
+  legendTrustLow: string;
+  legendTrustMid: string;
+  legendTrustHigh: string;
+  /** The tag of a card whose text has claims without a source, `{0}` how many, and what it says when no cited source could be opened. */
+  unsourced: string;
+  unsourcedCount: string;
+  unsourcedUnread: string;
   /** Heading of the side panel's relation list. */
   relationsHeading: string;
   /** Accessible name of a frame around cards, and `{0}` the frame's own name. */
@@ -157,7 +219,7 @@ export const SHARE_VIEWER_UI_DEFAULT: Readonly<ShareViewerUi> = {
   attachmentDownload: "Download ({0})",
   attachmentNotIncluded: "Not included",
   refLabel: "Reference",
-  refUnavailable: "Unavailable reference",
+  refUnavailable: "⚠ Original card unavailable",
   resizePanel: "Resize the side panel",
   outline: "Outline",
   untitledMap: "Untitled map",
@@ -173,6 +235,10 @@ export const SHARE_VIEWER_UI_DEFAULT: Readonly<ShareViewerUi> = {
   annotatedAnchors: "{0} anchors",
   anchorNamed: "Anchor: {0}",
   anchorUnnamed: "Anchor (no note)",
+  anchorLinks: "Linked to {0} card(s)",
+  anchorClickToHide: " · click to hide them",
+  anchorTopicsHidden: "{0} card(s) hidden · click to show",
+  anchorShowAll: "Show all ({0} hidden)",
   markerNames: {
     done: "Done",
     warning: "Warning",
@@ -192,10 +258,52 @@ export const SHARE_VIEWER_UI_DEFAULT: Readonly<ShareViewerUi> = {
     supports: "Supports",
     contradicts: "Contradicts",
     verifies: "Verifies",
-    derives_from: "Derives from",
+    derives_from: "Leads to",
     related: "Related",
     prerequisite: "Prerequisite"
   },
+  imageRelations: "{0} image relation(s)",
+  hypothesisTag: "Hypothesis · {0} · {1}",
+  hypothesisUndecided: "Hypothesis · Undecided",
+  leaningNames: { supported: "Supported", undecided: "Undecided", refuted: "Refuted" },
+  strengthNames: { none: "None", weak: "Weak", medium: "Medium", strong: "Strong" },
+  treeKindNames: { issue: "Issue tree", knowledge: "Knowledge tree", book: "Book tree" },
+  levels: {
+    level_view: "Read",
+    level_view_all: "All cards",
+    level_fold_third: "Fold third level",
+    level_unfold_third: "Unfold third level",
+    level_cards_0: "{0} cards",
+    level_below_0: "{0} cards below",
+    level_text: "Text",
+    level_nothing: "This card has no notes in the shared file.",
+    level_path: "Cards above",
+    level_back_whole: "Whole map",
+    level_up: "One level up",
+    level_read_below: "Start with the first card below",
+    level_next: "Next card",
+    level_next_block: "This part is read. Next part",
+    level_sources_0: "Sources ({0})",
+    level_sentence_gap: ". ",
+    related_back_0: "Back to “{0}”"
+  },
+  tonesLabel: "Original and tabs of this tree",
+  toneOriginal: "Original",
+  legend: "Legend",
+  legendDepth: "Inside the card",
+  legendDepthSummary: "Summary only",
+  legendDepthText: "Has text",
+  legendDepthFull: "Full research",
+  legendTrust: "Trust",
+  trustLow: "Low",
+  trustMid: "Medium",
+  trustHigh: "High",
+  legendTrustLow: "Not checked against sources yet",
+  legendTrustMid: "Some numbers have a source",
+  legendTrustHigh: "Every number has a source",
+  unsourced: "No source found",
+  unsourcedCount: "{0} not verified",
+  unsourcedUnread: "none of the cited sources could be opened",
   relationsHeading: "Relations",
   frameLabel: "Frame",
   frameNamed: "Frame: {0}",

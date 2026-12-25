@@ -111,7 +111,7 @@ test('1. the panel pencil opens the real topic editor: two modal classes, the se
   assert.ok(modal.modalEl.hasClass('vam-topic-modal') && modal.modalEl.hasClass('vam-review-modal'));
   assert.ok(find(modal.modalEl, i => i.hasClass('vam-relation-sentence') && i.text === 'Third supports Root'));
   const options = findAll(kindSelect(modal), i => i.tag === 'option');
-  assert.deepEqual(options.map(o => o.text), ['Supports', 'Contradicts', 'Verifies', 'Derives from', 'Related', 'Prerequisite']);
+  assert.deepEqual(options.map(o => o.text), ['Supports', 'Contradicts', 'Verifies', 'Leads to', 'Related', 'Prerequisite']);
   const blocked = options.filter(o => o.disabled).map(o => o.text);
   assert.ok(blocked.includes('Prerequisite'), 'Third -> Root as prerequisite would close a cycle');
   assert.equal(options.find(o => o.text === 'Supports').disabled, false);

@@ -503,6 +503,7 @@ test('B19c-x: a card that grows by itself (a longer summary) and covers another 
   const writes = drawnCards(h, natural);
   const steps = h.view.history.past.length, placed = await places(h);
   natural[h.named('A').id] = 400;
+  h.view.notes.get(h.named('A').id).summary = 'A longer summary. '.repeat(20);
   h.view.render(); await quiet(h);
   const after = await places(h);
   assert.ok(after.B[1] >= 400, `B is pushed below A (y ${after.B[1]})`);
@@ -517,7 +518,7 @@ test('settle: a card that grows while an earlier settle write still waits joins 
   // Two cover pictures arrive one after the other: A first (covers B), then C (covers D) while A's write is queued.
   natural[h.named('A').id] = 350;
   h.view.render();
-  assert.equal(h.view.cardFit.settling, true, 'the first growth queued a write');
+  assert.equal(h.view.cardFit.heights.settling, true, 'the first growth queued a write');
   natural[h.named('C').id] = 400;
   h.view.render();
   await quiet(h);
@@ -529,16 +530,16 @@ test('settle: a card folded away keeps its last drawn height for the next layout
   drawnCards(h, { [a1]: 260 });
   // A view with the real height lookup (the harness stubs it) and the heights this one has seen.
   const probe = new h.view.constructor({ app: h.view.app }, h.view.plugin);
-  probe.map = h.view.map; Object.assign(probe.mapLayout, { heightsSeenMap: h.view.mapLayout.heightsSeenMap, heightsKnown: h.view.mapLayout.heightsKnown });
+  probe.map = h.view.map; probe.cardFit.heights = h.view.cardFit.heights;
   Object.assign(probe.mapCanvas ??= {}, { cardEls: new Map(h.view.mapCanvas.cardEls) });
   probe.mapCanvas.cardEls.delete(a1);
   assert.equal(probe.mapLayout.cardHeightOf(a1), 260);
 });
 test('tidy after fold: the toggled card is laid out at its height in its new state, so a re-unfold is one layout write', async () => {
   const h = await harness(SPEC);
-  // The real height lookup (the harness stubs it): a fresh view's, re-bound to this one's state through the same fields.
+  // The real height lookup (the harness stubs it): a fresh view's, on this one's height ledger.
   const probe = new h.view.constructor({ app: h.view.app }, h.view.plugin);
-  h.view.mapLayout.cardHeightOf = id => { probe.map = h.view.map; Object.assign(probe.mapLayout, { heightsSeenMap: h.view.mapLayout.heightsSeenMap, heightsKnown: h.view.mapLayout.heightsKnown, heightPin: h.view.mapLayout.heightPin });
+  h.view.mapLayout.cardHeightOf = id => { probe.map = h.view.map; probe.cardFit.heights = h.view.cardFit.heights;
   Object.assign(probe.mapCanvas ??= {}, { cardEls: h.view.mapCanvas.cardEls, zoomTier: h.view.mapCanvas.zoomTier }); return probe.mapLayout.cardHeightOf(id); };
   h.view.plugin.settings.autoTidyOnFold = true;
   const a = h.named('A').id;

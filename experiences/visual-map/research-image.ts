@@ -8,7 +8,8 @@ import { MAX_PICTURE_SLOTS, placePictures, type PictureSlot } from "../../core/p
 import { dedupeImageEmbeds, imageKey, imageKeysIn, pictureLinksIn } from "../../core/image-keys";
 import { type Note } from "../../repository";
 import type { MapDocument } from "../../map-model";
-import { stopWindow, type GuardedNoteStore, type ResearchGuard } from "./research-guard";
+import type { AiNoteWriter, GuardedNoteStore } from "./ai-note-write";
+import { followUpWrite, stopWindow, writeSkipped } from "./research-guard";
 
 /** The one picture search of a researched card: the existing image search (web search, one call), its thumbnail check and its time limit. */
 export interface ImagePorts {
@@ -25,7 +26,7 @@ export interface ImagePorts {
     }
   ): Promise<ImageCandidate[]>;
   /** Keeps the pictures that really load. */
-  probe(found: ImageCandidate[], signal: AbortSignal): Promise<ImageCandidate[]>;
+  probe(found: ImageCandidate[], signal: AbortSignal, minEdge?: number): Promise<ImageCandidate[]>;
   timeoutMs(): number;
 }
 
@@ -40,7 +41,7 @@ export interface ImageOptions {
 /** What the picture search needs from the run registry. */
 export interface ResearchImageHost {
   repository(): (GuardedNoteStore & { linkedFileExists?(target: string, fromPath: string): boolean }) | undefined;
-  guard(): ResearchGuard;
+  writer(): AiNoteWriter;
 }
 
 /** The one picture search of a researched card, and its write. */
@@ -73,8 +74,11 @@ export class ResearchImage {
     slots?: readonly PictureSlot[];
     /** Called with the note as it is after the picture was written. */
     written?: (after: Note) => void;
-    /** The picture is found; resolves when the note may be written. The time limit does not run meanwhile. */
-    beforeWrite?: (signal: AbortSignal) => Promise<void>;
+    /**
+     * The picture is found; resolves when the note may be written, with the note as it is by then when something else wrote it
+     * during the search. The time limit does not run meanwhile.
+     */
+    beforeWrite?: (signal: AbortSignal) => Promise<Note | void>;
   }): Promise<ResearchImageOutcome | undefined> {
     const { path, saved, options, controller, ports } = input;
     const outcome: ResearchImageOutcome = { added: false };
@@ -178,18 +182,26 @@ export class ResearchImage {
         outcome.skipped = "none";
         return outcome;
       }
-      // The old text stays as it was; only paragraphs are added.
-      const detail = placePictures(saved.detail, picked, input.template);
       own.disarm();
-      await input.beforeWrite?.(own.signal);
-      const wrote = await this.host
-        .guard()
-        .write(path, saved, { detail }, input, own.signal, why, options.onImageWritten);
-      if (typeof wrote === "string") {
-        outcome.skipped = wrote === "refused" || wrote === "bad_reply" || wrote === "too_long" ? "failed" : wrote;
+      const now = (await input.beforeWrite?.(own.signal)) ?? saved;
+      // The old text stays as it was; only paragraphs are added.
+      const detail = placePictures(now.detail, picked, input.template);
+      const wrote = await this.host.writer().write(
+        followUpWrite({
+          path,
+          saved: now,
+          patch: { detail },
+          options,
+          template: input.template,
+          signal: own.signal,
+          written: options.onImageWritten
+        })
+      );
+      if (wrote.answer !== "written") {
+        outcome.skipped = writeSkipped(wrote.answer, () => why(undefined));
         return outcome;
       }
-      input.written?.(wrote);
+      input.written?.(wrote.after);
       outcome.added = true;
       if (picked.length > 1) outcome.count = picked.length;
       return outcome;

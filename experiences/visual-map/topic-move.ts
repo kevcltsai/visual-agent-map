@@ -14,6 +14,7 @@ import { type MapDocument, type MapNode, canParent, descendants, clone } from ".
 import { branchDirectionResolver } from "./tree-edge-rules";
 import {
   layoutOf,
+  resolveLayout,
   orderSiblings,
   reorderSiblings,
   type LayoutKind,
@@ -32,6 +33,8 @@ import { treeOrderAfterDrop, withTreeOrder } from "./tree-order";
 import type { Zone } from "./tree-zones";
 import { sideFromOffset } from "../../layouts/balanced";
 import { TopicTreeModal } from "../../ui/modals/topic-tree-modal";
+import { branchMovesOf } from "./branch-refit/branch-moves";
+import { RecentlyRemoved } from "./recently-removed";
 import { type OutlineMove } from "../../ui/outline-view";
 import { type TFile, type App } from "obsidian";
 import type VisualAgentMapPlugin from "../../main";
@@ -58,7 +61,11 @@ export interface TopicMoveHost {
 
 /** Moving topics to another parent or place: drag results, chat, keys, the outline and the menus (topic-move.ts). */
 export class TopicMove {
-  constructor(private readonly host: TopicMoveHost) {}
+  /** The branches taken off this map, and putting one back. */
+  readonly recentlyRemoved: RecentlyRemoved;
+  constructor(private readonly host: TopicMoveHost) {
+    this.recentlyRemoved = new RecentlyRemoved(host);
+  }
   private get map(): MapDocument | null {
     return this.host.session().map;
   }
@@ -109,6 +116,10 @@ export class TopicMove {
   }
   private get presentationSession(): PresentationSession {
     return this.host.presentationSession();
+  }
+  /** These branches go under another card: their texts can be fitted to it (branch-refit.ts). */
+  private leaving(ids: readonly string[]): void {
+    if (this.map) branchMovesOf(this.plugin).leaving(this.map, ids);
   }
   /** True when the branch root leaves a parent that grows in the way `target` grows (balanced: on the same side), so a batch move can carry that branch whole. */
   private growsLikeTarget(map: MapDocument, root: MapNode, target: MapNode): boolean {
@@ -189,6 +200,7 @@ export class TopicMove {
   /** Moves one topic and its branch under a new parent, in one undo step. */
   async moveTopic(node: MapNode, parent: MapNode): Promise<void> {
     if (!this.runAvailability.mergeUnlocked([node.id, parent.id])) return;
+    this.leaving([node.id]);
     await this.mapWrite.mapChange(map => {
       if (!canParent(map.nodes, node.id, parent.id)) throw new Error(t("ui.circular_links_are_not_allowed"));
       // The siblings first take the order on screen, so the moved topic's place among them in the map's order is what is seen.
@@ -235,6 +247,22 @@ export class TopicMove {
     if (rest.canvasItems) map.canvasItems = rest.canvasItems;
   }
   /**
+   * reorder_topics: the listed children of `parent` take the given order among their siblings, in one undoable Map.md change,
+   * then the branch is laid out again in that order (a first-level topic of a timeline map: the whole map, as a drag does).
+   * Nothing is written when they already are in that order.
+   */
+  async chatReorderChildren(parent: MapNode, ids: string[]): Promise<void> {
+    await this.mapWrite.mapChange(map => {
+      // The children first take the order on screen (what the model was told), so the reorder keeps what was seen.
+      const aligned = this.mapLayout.onScreenSiblingOrder(map);
+      const next = orderSiblings(aligned, parent.id, ids);
+      if (next === aligned) return;
+      map.nodes = next;
+      if (!map.aim && layoutOf(map).direction === "timeline" && !parent.parentId) this.mapLayout.arrangeAll(map);
+      else this.mapLayout.arrangeBranch(map, parent.id, new Set(descendants(map.nodes, parent.id)), undefined);
+    });
+  }
+  /**
    * move_topic with `beforeId`: the card goes under `parent` (or stays there) right in front of `before`, in one undoable Map.md
    * change. The children of `parent` change places in the map's order, which every arrangement follows; then the branch is
    * laid out again in that order. A first-level topic of a timeline map is laid out as a dragged one is: the whole map again.
@@ -243,6 +271,7 @@ export class TopicMove {
   async chatMoveBefore(node: MapNode, parent: MapNode, before: MapNode): Promise<boolean> {
     if (!this.runAvailability.mergeUnlocked([node.id, parent.id])) return false;
     const box = { placed: false };
+    this.leaving([node.id]);
     await this.mapWrite.mapChange(map => {
       const moving = map.nodes.find(item => item.id === node.id);
       const target = map.nodes.find(item => item.id === parent.id);
@@ -356,10 +385,16 @@ export class TopicMove {
     if (!vertical && direction !== "right" && direction !== "left") return false;
     const along = (item: MapNode): number => (vertical ? item.x : item.y);
     const across = (item: MapNode): number => (vertical ? item.y : item.x);
-    const reach = vertical ? 300 : DEFAULT_CARD_HEIGHT;
+    // As far as the place right before the first sibling or right after the last one, where a card let go on them is put.
+    const least = vertical ? 300 : DEFAULT_CARD_HEIGHT;
+    const { gap } = resolveLayout(layoutOf(map));
+    const reach = (item: MapNode): number => {
+      const box = this.mapLayout.topicBox(item, DEFAULT_CARD_HEIGHT, map);
+      return Math.max(least, Math.ceil(vertical ? box.w : box.h) + gap);
+    };
     const lane = vertical ? DEFAULT_CARD_HEIGHT : 300;
-    const first = Math.min(...others.map(along)) - reach;
-    const last = Math.max(...others.map(along)) + reach;
+    const first = Math.min(...others.map(along)) - reach(card);
+    const last = Math.max(...others.map(item => along(item) + reach(item)));
     return (
       along(card) >= first && along(card) <= last && others.some(item => Math.abs(across(item) - across(card)) < lane)
     );
@@ -439,6 +474,7 @@ export class TopicMove {
     if (!this.map) return;
     if (this.host.offTab([...(target ? [target.id] : []), ...roots.map(root => root.id)])) return;
     if (!this.runAvailability.mergeUnlocked([...(target ? [target.id] : []), ...roots.map(root => root.id)])) return;
+    this.leaving(roots.map(root => root.id));
     await this.mapWrite.mapChange(map => {
       const moved = new Set<string>();
       const branchOf = new Map<string, Set<string>>();

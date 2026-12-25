@@ -52,7 +52,7 @@ import type { MapChatBasis } from "../../core/map-chat-basis";
 import { contentHash } from "../../core/content-hash";
 import { isMdStale, type MapChatContext, type MapChatTopicHash } from "../../core/map-chat-context";
 import { applyMdEdit, guardMapChatWrite, normalizeVaultPath, type MapChatGuardCode } from "../../core/map-chat-guard";
-import { aiWriteGate } from "../../core/ai-write-gate";
+import { aiWriteRefusal } from "./ai-note-write";
 import { aiLockBlock, type AiLockOp, type AiLockReason } from "../../core/ai-lock";
 import { MAP_CHAT_ANCHOR_PREFIX, MAP_CHAT_NEW_PREFIX, type MapChatAction } from "../../core/steps/map-chat/step";
 import type VisualAgentMapPlugin from "../../main";
@@ -200,8 +200,10 @@ export type ChatWriteBaseline = Pick<
 export interface ChatWriterPorts {
   // Read from the view each time (never kept), so a view that has moved to another map or been closed is seen as it is now.
   map(): MapDocument | null;
+  /** A picture book was asked for: the reply builds its outline (see ChatBookAsk). */
+  bookOutline(): boolean;
   path(): string;
-  plugin(): VisualAgentMapPlugin;
+  plugin(): Pick<VisualAgentMapPlugin, "repo" | "mermaidSyntax">;
   notes(): Map<string, Note>;
   history(): { push(entry: { undo(): Promise<void>; redo(): Promise<void>; label?: string }): void };
   isMerging(nodeId: string): boolean;
@@ -288,7 +290,7 @@ export class ChatActionWriter {
   private get path(): string {
     return this.ports.path();
   }
-  private get plugin(): VisualAgentMapPlugin {
+  private get plugin(): ReturnType<ChatWriterPorts["plugin"]> {
     return this.ports.plugin();
   }
   private get notes(): Map<string, Note> {
@@ -296,6 +298,22 @@ export class ChatActionWriter {
   }
   private get history(): ReturnType<ChatWriterPorts["history"]> {
     return this.ports.history();
+  }
+  /**
+   * The kind to write on the root a new card belongs to: a book's outline from its first card on (a new root, or the first card under a
+   * title whose note is empty; never on a map that has a book), a root made for a question. Undefined: nothing to write.
+   */
+  private newTreeKind(parent: MapNode | null, created: string, question: boolean): MapNode["treeKind"] {
+    const map = this.map;
+    const first =
+      !parent ||
+      (!parent.parentId &&
+        !parent.treeKind &&
+        !this.notes.get(parent.id)?.detail.trim() &&
+        !map?.nodes.some(node => node.parentId === parent.id && node.id !== created));
+    const hasBook = !map || map.bookPipeline !== undefined || map.nodes.some(node => node.treeKind === "book");
+    if (first && !hasBook && this.ports.bookOutline()) return "book";
+    return !parent && question ? "analysis" : undefined;
   }
   private get app(): App {
     return this.ports.app();
@@ -323,7 +341,7 @@ export class ChatActionWriter {
     // The picture addresses the program gave this turn; a baseline without any gives none (every web picture is written as text).
     const given = baseline.givenMedia ?? new Set<string>();
     // The shared AI write gate, owner part: the reply still writes to the map it was asked on.
-    if (aiWriteGate({ owned: same() }).length || !this.map) return skipped("ui.map_chat_skip_map_changed");
+    if (aiWriteRefusal({ owned: same() }) || !this.map) return skipped("ui.map_chat_skip_map_changed");
     const nodeOf = (id: string): MapNode | undefined => this.map?.nodes.find(item => item.id === id);
     const gone = skipped("ui.map_chat_skip_topic_gone");
     const done: ChatOutcome = { status: "done" };
@@ -399,10 +417,12 @@ export class ChatActionWriter {
         if (action.ref) run.refs.set(action.ref, created.id);
         // A root made for a question is a question tree: marked here, before any card is added under it, so those lay out as one.
         // The same step as the picture root below, so the reply's one undo step takes the mark back with the card.
-        if (!parent && !image && action.question)
+        // The outline of a book is the book's own tree from its first card on: the book then grows no second one.
+        const mark = image ? undefined : this.newTreeKind(parent, created.id, !!action.question);
+        if (mark)
           await this.ports.mapChange(map => {
-            const root = map.nodes.find(item => item.id === created.id);
-            if (root) root.treeKind = "analysis";
+            const root = map.nodes.find(item => item.id === (parent ?? created).id);
+            if (root) root.treeKind = mark;
           }, false);
         if (image)
           await this.ports.mapChange(map => {
@@ -501,8 +521,7 @@ export class ChatActionWriter {
         // The shared AI write gate on the card as the vault has it now (the stale check above read it again): a lock set
         // since the lock check is refused.
         const now = this.notes.get(node.id);
-        const blocked = aiWriteGate({ owned: true, aiLocked: now?.aiLocked === true });
-        if (blocked.includes("ai_locked")) return skipped("ui.ai_locked_notice");
+        if (aiWriteRefusal({ owned: true, aiLocked: now?.aiLocked === true })) return skipped("ui.ai_locked_notice");
         run.notes?.add(node.id);
         const written = await this.ports.noteChange(
           node,

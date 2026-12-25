@@ -1,14 +1,13 @@
-import { failedCards } from "./research-report";
 import { providerReason } from "../../ai/plain-error";
 import { summaryOwner } from "../../core/detail-ai-hash";
 import { errorMessage } from "../../core/error-message";
-import { ResearchRun } from "./research-run";
+import { cardOfBatch, ResearchRun } from "./research-run";
 import { StructureReviewControl } from "./structure-review-control";
 import { CardTaskContext } from "./card-task-context";
 import { TreeAlignment } from "./tree-alignment";
 import { researchMediaLine } from "./topic-chat-work";
 import { PlanBlocks } from "./plan-blocks";
-import { researchWebText, type ResearchWebTally } from "./chat-research-run";
+import { type ResearchWebTally } from "./chat-research-run";
 import { NoteWriteRecord } from "./note-write-record";
 import { RunAvailability } from "./run-availability";
 import { TopicIntegration } from "./topic-integration";
@@ -17,24 +16,50 @@ import { instructionLanguageOf, t } from "../../i18n";
 import { Notice } from "obsidian";
 import { knowledgeBrief } from "../../core/steps/task/fragments";
 import { ProgressRender } from "./progress-render";
-import { MapSession } from "./session/map-session";
+import { MapSession, type Action } from "./session/map-session";
 import { type MapNode } from "../../map-model";
 import { buildKnowledgeOutline, type PlanNode } from "./subtree-plan";
+import { justDoneOf, type ResearchRest } from "./just-done";
 import { errorNotice } from "./note-style-picker";
 import { type ChatResearchOutcome, type ChatWorkTopic } from "./map-chat-chain-run";
 import { type ResearchRequestWithReferences } from "./chat-research-sources";
 import { batchPlanModes, groupByRoot, planBatchTrees, type ResearchPlanSession } from "../../core/research-plan";
 import { KnowledgeChecks, ResearchFlow, citedWaits, type CrossPorts, type StagedParent } from "./research-flow";
 import type { ResearchProofOutcome } from "../../core/steps/research-proof/outcome";
-import {
-  CardStopped,
-  isCardStopped,
-  MAX_BATCH_CONCURRENCY,
-  type CardRun,
-  type ExpansionBatchState
-} from "./expansion-batch";
+import { CardStopped, isCardStopped, MAX_BATCH_CONCURRENCY, type CardRun } from "./expansion-batch";
 import { TaskOptions } from "./modals";
 import type VisualAgentMapPlugin from "../../main";
+
+/** One batch of research. */
+export interface ResearchBatch {
+  request: ResearchRequestWithReferences;
+  /** The cards; absent: the ones selected on the map. */
+  ids?: readonly string[];
+  /** The coordinator key; absent: this map's multi-research key (every caller but 全部研究 and 快速研究). */
+  key?: string;
+  /** The key of the ended batch this one tries again: it replaces that batch's failures. */
+  retryOf?: string;
+  /** Stops a batch that has not started yet (one that runs is stopped through its key, see `stopMultiResearch`). */
+  signal?: AbortSignal;
+  /** The conversation's words for the research plan. */
+  userWords?: readonly string[];
+  /** A plan already made for these cards (全部研究): the batch plans nothing and never ends the session. */
+  session?: ResearchPlanSession;
+  /** The outline each card gets as its brief, instead of a plan. */
+  outline?: readonly PlanNode[];
+  /** 全部研究 on knowledge trees with 「先做企劃再查」 on: the tree a batch outside the fast flow is proofread against. */
+  proofTree?: readonly PlanNode[];
+  /** Aborting it also stops the chart steps of the cards this batch wrote. */
+  chartOwner?: AbortSignal;
+  /** `referenceGroups` holds the map's sources as read just now: the batch does not read them again. */
+  sourcesRead?: boolean;
+  /** Hears each card as it comes out (succeeded, failed or stopped); a throw here never touches the batch. */
+  onCard?: (topic: ChatWorkTopic) => void;
+}
+/** How a batch came out. `summaryOnly`: older notes the parents' integrations read as summaries only. */
+export type ResearchBatchResult =
+  | Extract<ChatResearchOutcome, { kind: "not_started" }>
+  | (Extract<ChatResearchOutcome, { kind: "settled" }> & { web: ResearchWebTally; summaryOnly: number });
 
 /** What the research of several topics needs from the map view. */
 export interface MultiResearchHost {
@@ -53,37 +78,16 @@ export interface MultiResearchHost {
   noteRecord(): NoteWriteRecord;
   /** Research ended: the chat's earlier answers about these cards follow. */
   cardsResearched(topics: readonly ChatWorkTopic[], quick: boolean, offline: boolean): void;
-  render(): void;
+  /** Redraws the map; `step` = for a step of a run, which a map that is slow to draw paces (map-canvas.ts). */
+  render(step?: boolean): void;
   closed(): boolean;
 }
 
-/** How a batch the user started ended: what was written, and for cards that failed the button that runs them again. */
-function endedWords(
-  state: ExpansionBatchState,
-  skipped: number,
-  lookedUpAgain: boolean,
-  failedTitles: readonly string[]
-): string {
-  const { status, succeeded, total, failures } = state;
-  if (lookedUpAgain && failures.length && status !== "stopped") {
-    const reason = providerReason(failures[0]);
-    return reason ? t("ui.map_chat_look_failed_0", reason) : t("ui.map_chat_look_failed_notice");
-  }
-  // The cards the user stopped one by one are told in a sentence of their own.
-  const left = Math.max(0, total - succeeded - failures.length - skipped - state.stoppedPaths.length);
-  const stopped = status === "stopped";
-  return [
-    stopped ? (succeeded ? t("ui.multi_research_stopped_0", succeeded) : t("ui.multi_research_stopped_none")) : "",
-    !stopped && succeeded ? t("ui.multi_research_finished_all_0", succeeded) : "",
-    stopped && left ? t("ui.multi_research_left_0", left) : "",
-    failures.length && !lookedUpAgain && !failedTitles.length ? t("ui.multi_research_failed_0", failures.length) : "",
-    failedCards(failedTitles, lookedUpAgain ? 0 : failures.length),
-    skipped ? t("ui.multi_research_skipped", skipped) : "",
-    failedTitles.length && !lookedUpAgain ? t("ui.multi_research_retry") : ""
-  ]
-    .filter(Boolean)
-    .join(" ");
-}
+/** A look-up done again for the chat that failed: the card keeps its old text, so the line says that and not only the error. */
+const lookFailed = (error = ""): string => {
+  const reason = providerReason(error);
+  return reason ? t("ui.map_chat_look_failed_0", reason) : t("ui.map_chat_look_failed_notice");
+};
 
 /** Research on several topics at once: the batch's order and planning, its stop, the shared sources and the proofread between cards. */
 export class MultiResearch {
@@ -128,117 +132,64 @@ export class MultiResearch {
   private get closed(): boolean {
     return this.host.closed();
   }
-  private render(): void {
-    this.host.render();
+  private render(step = false): void {
+    this.host.render(step);
   }
   stopMultiResearch(): void {
     this.plugin.expansionCoordinator.stop(this.runAvailability.multiResearchKey());
   }
   /**
-   * `onSettled` (the chat's research) hears once how the batch's web activity came out, when the batch has ended: searches made,
-   * topics that were counted, and how many of those made none.
-   *
-   * `onOutcome` (a continuation waiting for the research) hears exactly once, on every path: `not_started` (the usage notice was
-   * refused, nothing was left to run, a batch was already running, `signal` was aborted before the start, or the start failed) or
-   * `settled` when the batch has ended. Without it nothing changes. `signal` stops a batch that has not started yet (a batch that
-   * runs is stopped through its key, see `stopMultiResearch`).
+   * Researches several cards as one batch and says how it came out, once and only when the batch has ended. `not_started`: the usage
+   * notice was refused, nothing was left to run, a batch was already running, `signal` was aborted before the start, or the start
+   * failed. It never rejects: an error is told in a notice.
    */
-  async startMultiResearch(
-    request: ResearchRequestWithReferences,
-    retryBatchKey?: string,
-    onSettled?: (web: ResearchWebTally, summaryOnly: number) => void,
-    onOutcome?: (outcome: ChatResearchOutcome) => void,
-    signal?: AbortSignal,
-    /** Hears each card as it comes out (succeeded, failed or stopped); a throw here never touches the batch. */
-    onTopic?: (topic: ChatWorkTopic) => void,
-    /** The topics to research; undefined takes the multi-selection (every caller but 全部研究). */
-    explicitIds?: readonly string[],
-    /** The coordinator key of the batch; undefined is this map's multi-research key (every caller but 全部研究). */
-    batchKey?: string,
-    /** The conversation's words for the research plan, and a plan already made for this batch (research all): then this batch plans nothing and never ends the session. */
-    plan?: {
-      userWords?: readonly string[];
-      session?: ResearchPlanSession;
-      outline?: readonly PlanNode[];
-      /** 全部研究 on knowledge trees with 「先做企劃再查」 on: the tree a batch outside the fast flow is proofread against. */
-      proofTree?: readonly PlanNode[];
-      /** 全部研究: aborting it also stops the chart steps of the cards this batch wrote. */
-      chartOwner?: AbortSignal;
-      /** `referenceGroups` holds the map's sources as read just now: the batch does not read them again. */
-      sourcesRead?: boolean;
-    }
-  ): Promise<void> {
-    let told = false;
+  startMultiResearch(batch: ResearchBatch): Promise<ResearchBatchResult> {
+    const { request } = batch;
     // As the batch starts: switching web research while it runs does not change what was looked up.
     const offline = this.plugin.settings.webResearch === false;
     const quick = (request.settled?.researchDepth ?? request.researchDepth) === "fast";
-    const tell = (outcome: ChatResearchOutcome): void => {
-      if (told) return;
-      told = true;
-      try {
-        if (outcome.kind === "settled") this.host.cardsResearched(outcome.topics, quick, offline);
-        onOutcome?.(outcome);
-      } catch (error) {
-        errorNotice(error);
-      }
-    };
-    let batchStarted = false;
-    try {
-      await this.runMultiResearch(
-        request,
-        retryBatchKey,
-        onSettled,
-        tell,
-        signal,
-        () => {
-          batchStarted = true;
-        },
-        onTopic,
-        explicitIds,
-        batchKey,
-        plan
-      );
-    } finally {
-      // Every way out that never started a batch tells it; a started one tells itself when it ends.
-      if (!batchStarted) tell({ kind: "not_started" });
-    }
+    return new Promise(resolve => {
+      let told = false;
+      let started = false;
+      const tell = (result: ResearchBatchResult): void => {
+        if (told) return;
+        told = true;
+        try {
+          if (result.kind === "settled") this.host.cardsResearched(result.topics, quick, offline);
+        } catch (error) {
+          errorNotice(error);
+        }
+        resolve(result);
+      };
+      void this.runMultiResearch(batch, tell, () => (started = true))
+        .catch(errorNotice)
+        // Every way out that never started a batch tells it; a started one tells itself when it ends.
+        .finally(() => {
+          if (!started) tell({ kind: "not_started" });
+        });
+    });
   }
   private async runMultiResearch(
-    request: ResearchRequestWithReferences,
-    retryBatchKey: string | undefined,
-    onSettled: ((web: ResearchWebTally, summaryOnly: number) => void) | undefined,
-    tell: (outcome: ChatResearchOutcome) => void,
-    signal: AbortSignal | undefined,
-    markStarted: () => void,
-    onTopic?: (topic: ChatWorkTopic) => void,
-    explicitIds?: readonly string[],
-    batchKey?: string,
-    plan?: {
-      userWords?: readonly string[];
-      session?: ResearchPlanSession;
-      outline?: readonly PlanNode[];
-      /** 全部研究 on knowledge trees with 「先做企劃再查」 on: the tree a batch outside the fast flow is proofread against. */
-      proofTree?: readonly PlanNode[];
-      /** 全部研究: aborting it also stops the chart steps of the cards this batch wrote. */
-      chartOwner?: AbortSignal;
-      /** `referenceGroups` holds the map's sources as read just now: the batch does not read them again. */
-      sourcesRead?: boolean;
-    }
+    batch: ResearchBatch,
+    tell: (result: ResearchBatchResult) => void,
+    markStarted: () => void
   ): Promise<void> {
+    const { request, retryOf, signal, session: madePlan, outline } = batch;
     // The final question is worked out from what the research finds, never looked up itself (the program integrates it last).
-    const wanted = (explicitIds ?? [...this.selection.state.multiSelected]).filter(
+    const wanted = (batch.ids ?? [...this.selection.state.multiSelected]).filter(
       id => !this.cardContext.isFinalQuestionId(id)
     );
     if (!this.session.map || !wanted.length) return;
     // What the batch is about, fixed now: another map on this screen later must not change which cards wait for which, what they
     // are called, or which map a parent is written to.
     const batchMap = { path: this.session.path, id: this.session.map.id };
+    const done = justDoneOf(this.plugin);
     const batchPaths = new Map(this.session.map.nodes.map(item => [item.id, item.path]));
     const batchTitles = new Map(
       this.session.map.nodes.map(item => [item.id, this.session.notes.get(item.id)?.title ?? item.path])
     );
     const languageSource = this.cardContext.batchLanguageSource();
-    const key = batchKey ?? this.runAvailability.multiResearchKey();
+    const key = batch.key ?? this.runAvailability.multiResearchKey();
     if (this.plugin.expansionCoordinator.isRunning(key)) {
       new Notice(t("ui.multi_research_already_running"));
       return;
@@ -251,8 +202,7 @@ export class MultiResearch {
     // conclusion stays beside the new ones. A card retried from a batch does what that batch did.
     const rewrite =
       request.rewrite ??
-      (selected.length >= 2 ||
-        (retryBatchKey !== undefined && this.batchRequests.get(retryBatchKey)?.rewrite === true));
+      (selected.length >= 2 || (retryOf !== undefined && this.batchRequests.get(retryOf)?.rewrite === true));
     try {
       // The model and level of the batch are taken once, here: a switch while it runs changes the next batch only. They are never
       // written to a topic (D4).
@@ -270,48 +220,58 @@ export class MultiResearch {
         }
         // Stop pressed on the continuation while the usage notice was open: nothing is started.
         if (signal?.aborted) return;
-        const busy = (node: MapNode): boolean =>
-          this.plugin.topicRuns.isBusy(node.path) ||
-          this.plugin.quickExpandPending.has(node.path) ||
-          this.plugin.topicRuns.hasTask(node.path);
+        const busy = (node: MapNode): boolean => this.plugin.topicRuns.noteRuns.holds(node.path, "research");
         // A locked topic is skipped before any AI call (AI lock), and counted apart from the busy ones.
         const unlocked = selected.filter(node => !this.runAvailability.aiLockReason("write", [node.id]));
-        if (unlocked.length < selected.length)
-          new Notice(t("ui.ai_locked_skipped_0", selected.length - unlocked.length));
         const nodes = unlocked.filter(node => !busy(node));
         if (!nodes.length) {
-          if (unlocked.length) new Notice(t("ui.multi_research_all_skipped"));
+          // 全部研究 tells its own cards.
+          if (!batch.key || !this.runAvailability.researchAllBatchKeys().includes(batch.key))
+            done.notStarted(
+              batchMap.id,
+              new Map(selected.map(node => [node.id, unlocked.includes(node) ? "busy" : "locked"]))
+            );
           return;
         }
-        if (nodes.length < unlocked.length) new Notice(t("ui.multi_research_skipped", unlocked.length - nodes.length));
+        // One research, one set of marks: the batches of 全部研究 belong to the run that started them.
+        if (!batch.key || !this.runAvailability.researchAllBatchKeys().includes(batch.key)) {
+          const all: ResearchRest = { depth: light ? "quick" : "full", ids: nodes.map(node => node.id) };
+          // Words the user gave this research are not kept, so it is not one to go on with later.
+          const goesOn = nodes.length > 1 && !request.requirements && !request.superseded;
+          done.begin(batchMap.id, goesOn ? all : undefined, all);
+          for (const node of selected) if (!unlocked.includes(node)) done.skipped(batchMap.id, node.id, "locked");
+        }
         // The batch runs in the background: leave selection mode so the selection bar gets out of the way.
         this.selection.exitMultiSelect("backgroundRun");
-        if (!this.closed) this.render();
+        // 全部研究 drew the press already: these are steps, drawn at once where nothing was drawn just before (paint-pace.ts).
+        if (!this.closed) this.render(true);
         // Too large for one request: condensed once for the whole batch, by the first topic that runs, and shared.
         const sources = await this.researchRun.batchSources(
           request.referenceGroups ?? [],
           nodes.length,
           current,
           signal,
-          plan?.sourcesRead
+          batch.sourcesRead
         );
         const shared = {
           referenceGroups: sources.groups,
           requirements: request.requirements,
           ...(request.superseded ? { superseded: request.superseded } : {}),
+          ...(request.noOwnRequest ? { noOwnRequest: true as const } : {}),
           ...(request.noteStyle ? { noteStyle: request.noteStyle } : {}),
           ...(rewrite ? { rewrite: true } : {})
         };
         // Kept for "retry with another provider" (D4): the retry changes the model only.
         this.batchRequests.set(key, {
           requirements: request.requirements,
+          ...(request.noOwnRequest ? { noOwnRequest: true as const } : {}),
           ...(request.noteStyle ? { noteStyle: request.noteStyle } : {}),
           ...(rewrite ? { rewrite: true } : {}),
           ...(request.referenceGroups?.length ? { referenceGroups: request.referenceGroups } : {}),
           // A brief (全部研究預覽) tried again stays a brief.
           ...(light ? { settled: request.settled } : {}),
           // The conversation's words, so a retry with another provider plans again with them.
-          ...(plan?.userWords?.length ? { userWords: plan.userWords } : {})
+          ...(batch.userWords?.length ? { userWords: batch.userWords } : {})
         });
         // The dialog, 全部研究 and "retry with another provider" take the quality settings; only the map chat adds its
         // "this time" words (images, videos, depth), which win for this batch and are never saved.
@@ -329,11 +289,11 @@ export class MultiResearch {
           ...shared
         });
         // A retry replaces the failure state of the batch it came from (a running batch is never touched).
-        if (retryBatchKey && this.plugin.expansionBatches.get(retryBatchKey)?.status !== "running")
-          this.plugin.expansionBatches.delete(retryBatchKey);
+        if (retryOf && this.plugin.expansionBatches.get(retryOf)?.status !== "running")
+          this.plugin.expansionBatches.delete(retryOf);
         let reported = false;
-        const progress = new ProgressRender(() => {
-          if (!this.closed) this.render();
+        const progress = new ProgressRender(step => {
+          if (!this.closed) this.host.render(step);
         });
         let skipped = 0;
         // Older notes the parents' integrations read as summaries only (the planned batch's parents).
@@ -342,8 +302,9 @@ export class MultiResearch {
         const topics = new Map<string, ChatWorkTopic>();
         const come = (topic: ChatWorkTopic): void => {
           topics.set(topic.id, topic);
+          if (topic.status === "succeeded") done.written(batchMap.id, topic.id, topic.step, topic.undone);
           try {
-            onTopic?.(topic);
+            batch.onCard?.(topic);
           } catch (error) {
             errorNotice(error);
           }
@@ -360,8 +321,8 @@ export class MultiResearch {
         }
         // The research plan of this batch (research editor): made once before any card starts, one per tree of two or more cards,
         // held by this run only and dropped when the run ends however it ends. A plan handed in (research all) is not ours to end.
-        let session: ResearchPlanSession | undefined = plan?.session;
-        const ownsSession = !plan?.session;
+        let session = madePlan;
+        const ownsSession = !madePlan;
         const endSession = (): void => {
           if (ownsSession) session?.end();
         };
@@ -405,7 +366,9 @@ export class MultiResearch {
           this.plugin.topicRuns.proof.proofreads(choicesFor().researchDepth)
             ? this.crossPorts(model, batchPaths, outcome => {
                 (web.proof ??= []).push(outcome);
-                if (outcome.skipped || outcome.unchanged) web.crossLeft = true;
+                if (!outcome.skipped && !outcome.unchanged) return;
+                web.crossLeft = true;
+                done.crossLeft(batchMap.id);
               })
             : undefined;
         // A parent also starts after the cards of the batch it cites, whatever the order is.
@@ -469,11 +432,11 @@ export class MultiResearch {
         };
         const prepareOutline = async (planSignal: AbortSignal): Promise<void> => {
           await stopOnTwoBlocks(planSignal);
-          await fillOutline(planSignal, plan!.outline!);
+          await fillOutline(planSignal, outline!);
           const base = this.cardContext.planRequestBase(current.model, languageSource, current.reasoning);
           const ports = crossOf(base.model);
           if (ports)
-            checks = new KnowledgeChecks(batchIds, { tree: plan!.outline!, titleOf, base, signal: planSignal }, ports);
+            checks = new KnowledgeChecks(batchIds, { tree: outline!, titleOf, base, signal: planSignal }, ports);
         };
         const planExtras = nodes.length
           ? {
@@ -485,7 +448,7 @@ export class MultiResearch {
                 if (this.closed || this.session.path !== batchMap.path || this.session.map?.id !== batchMap.id)
                   throw Object.assign(new Error(t("ui.research_plan_map_changed")), { code: "stopped" });
                 this.planningBatches.add(key);
-                if (!this.closed) this.render();
+                if (!this.closed) this.render(true);
                 // A card alone with a stored plan follows it; with 「先做企劃再查」 on, one without is planned.
                 await fillSingles(aloneIds(), planSignal);
                 const alone = aloneIds().filter(id => !pointByPoint() || singles.has(id));
@@ -510,7 +473,7 @@ export class MultiResearch {
                       modes,
                       pointByPoint: pointByPoint(),
                       requirements: request.requirements,
-                      userWords: plan?.userWords ?? [],
+                      userWords: batch.userWords ?? [],
                       base: this.cardContext.planRequestBase(modelId, languageSource, current.reasoning),
                       blocks: this.planBlocks.planBlockPorts(planSignal)
                     },
@@ -525,7 +488,7 @@ export class MultiResearch {
                   if (!this.closed) this.render();
                 }
                 startFlow(planSignal);
-                const proofTree = plan?.proofTree;
+                const proofTree = batch.proofTree;
                 if (flow || !proofTree) return;
                 const base = this.cardContext.planRequestBase(current.model, languageSource, current.reasoning);
                 const ports = crossOf(base.model);
@@ -576,8 +539,14 @@ export class MultiResearch {
                 return "skipped";
               }
               const note = await this.plugin.repo.readNote(child.path, this.session.map ?? undefined);
+              const { history } = this.session;
+              // The undo step of the text this run saved, not of an edit of the user or of a later correction.
+              let step: Action | undefined;
+              let last: Action | undefined;
+              const unwatch = history.watchWrites(child.path, entry => (last = entry));
               let outcome: "written" | undefined;
               let proof: ResearchProofOutcome | undefined;
+              let answer: string | undefined;
               try {
                 const planned = session?.has(child.id) === true;
                 const choices = {
@@ -609,10 +578,10 @@ export class MultiResearch {
                       outputLanguage,
                       keepUpdateMode: true,
                       ...(rewrite ? { rewrite: true } : {}),
+                      ...(light ? {} : { inFullResearch: true }),
                       ...(request.noteStyle ? { noteStyle: request.noteStyle } : {}),
                       ...(choices.runOnce ? { runOnce: choices.runOnce } : {}),
-                      queueCharts: job =>
-                        this.noteRecord.queueBatchCharts(job, flow?.watch(child.id), plan?.chartOwner),
+                      charts: { owner: batch.chartOwner, hold: flow?.watch(child.id)?.holdCharts },
                       scope: {
                         ...this.topicIntegration.integrationScopeOf(
                           session!,
@@ -621,7 +590,10 @@ export class MultiResearch {
                           count => (summaryOnly += count)
                         ),
                         ...(staged ? { staged } : {}),
-                        onSaved: saved => flow?.watch(child.id)?.saved(saved)
+                        onSaved: saved => flow?.watch(child.id)?.saved(saved),
+                        ...(request.requirements?.trim() && !request.noOwnRequest
+                          ? { onAnswer: (text: string | undefined) => (answer = text) }
+                          : {})
                       }
                     });
                   const staged = inFlow ? await flow!.parent(child.id, outputLanguage, batchSignal) : undefined;
@@ -631,22 +603,11 @@ export class MultiResearch {
                   if (integrated.outcome !== "written")
                     throw new Error(integrated.message || t("ui.research_plan_parent_not_written"));
                   outcome = "written";
-                } else
-                  outcome = await this.researchRun.researchCard(child, {
+                } else {
+                  const watch = (flow ?? checks)?.watch(child.id);
+                  const run = await this.researchRun.researchCard(child, {
                     choices,
                     signal: batchSignal,
-                    accepted,
-                    onResult: result => {
-                      // Only reached once the note is written: a failed card reports nothing and its dependants see the gap.
-                      if (planned) session!.report(child.id, result.figures);
-                      proof = result.proof;
-                      if (result.proof) (web.proof ??= []).push(result.proof);
-                      if (result.image) (web.image ??= []).push(result.image);
-                      if (!choices.switches?.web || result.retrievals === undefined) return;
-                      const searches = result.searches ?? result.retrievals;
-                      web.searches += searches;
-                      web.opened = (web.opened ?? 0) + result.retrievals - searches;
-                    },
                     gate,
                     languageSource,
                     // The plan made (or read) once for the batch. A planned card never gets the raw requirements.
@@ -661,18 +622,40 @@ export class MultiResearch {
                         ? { brief: singles.get(child.id)!.text, figureNames: singles.get(child.id)!.figureNames }
                         : "none",
                     staged: inFlow ? flow!.research(child.id, outputLanguage, presentBrief) : undefined,
-                    watch: (flow ?? checks)?.watch(child.id),
-                    chartOwner: plan?.chartOwner,
-                    onSaved: saved,
-                    onTextFinal: result => {
-                      // Its dependants start now: they need its figures and its outcome.
-                      if (planned) {
-                        session!.report(child.id, result.figures);
-                        session!.settle(child.id, "written");
+                    chartSteps: { owner: batch.chartOwner, hold: watch?.holdCharts },
+                    onStage: stage => {
+                      if (stage.step === "accepted") accepted();
+                      else if (stage.step === "written") {
+                        watch?.saved(stage.after);
+                        step ??= last;
+                        saved();
+                      } else if (stage.step === "corrected" || stage.step === "pictured") watch?.changed(stage.after);
+                      else if (stage.step === "textFinal") {
+                        // Its dependants start now: they need its figures and its outcome.
+                        if (planned) {
+                          session!.report(child.id, stage.result.figures);
+                          session!.settle(child.id, "written");
+                        }
+                        ready();
                       }
-                      ready();
                     }
                   });
+                  if (run.kind === "written") {
+                    // A card that was not written reports nothing and its dependants see the gap.
+                    const { result } = run;
+                    if (planned) session!.report(child.id, result.figures);
+                    proof = result.proof;
+                    answer = result.checkAnswer;
+                    if (result.proof) (web.proof ??= []).push(result.proof);
+                    if (result.image) (web.image ??= []).push(result.image);
+                    if (choices.switches?.web && result.retrievals !== undefined) {
+                      const searches = result.searches ?? result.retrievals;
+                      web.searches += searches;
+                      web.opened = (web.opened ?? 0) + result.retrievals - searches;
+                    }
+                  }
+                  outcome = cardOfBatch(run, batchSignal);
+                }
               } catch (error) {
                 const status = batchSignal.aborted || isCardStopped(error) ? "stopped" : "failed";
                 session?.settle(child.id, status);
@@ -683,14 +666,22 @@ export class MultiResearch {
                   error: errorMessage(error)
                 });
                 throw error;
+              } finally {
+                unwatch();
               }
-              if (outcome && summaryOwner(note) === "unknown") web.unsure = (web.unsure ?? 0) + 1;
+              if (outcome && summaryOwner(note) === "unknown") {
+                web.unsure = (web.unsure ?? 0) + 1;
+                done.unsure(batchMap.id, child.id, child.path);
+              }
               session?.settle(child.id, batchSignal.aborted && !outcome ? "stopped" : "written");
+              step ??= last;
               come({
                 id: child.id,
                 title: note.title,
                 status: batchSignal.aborted && !outcome ? "stopped" : "succeeded",
-                ...(proof ? { proof } : {})
+                ...(step ? { step, ...(history.takenBack(step) ? { undone: true as const } : {}) } : {}),
+                ...(proof ? { proof } : {}),
+                ...(answer ? { answer } : {})
               });
               return outcome;
             }),
@@ -701,30 +692,9 @@ export class MultiResearch {
               if (state && state.status !== "running") endSession();
               if (state && state.status !== "running" && !reported) {
                 reported = true;
-                // Research all (it passes a batch key) tells the outcome once, in its own notice; only a research the user started
-                // on a selection reports here.
-                if (!batchKey)
-                  new Notice(
-                    [
-                      endedWords(
-                        state,
-                        skipped,
-                        !!request.superseded,
-                        nodes
-                          .filter(node => state.failedPaths.includes(node.path))
-                          .map(node => topics.get(node.id)?.title ?? this.session.notes.get(node.id)?.title ?? "")
-                          .filter(Boolean)
-                      ),
-                      state.stoppedPaths.length ? t("ui.research_cards_stopped_0", state.stoppedPaths.length) : "",
-                      researchWebText(web),
-                      ...(summaryOnly ? [t("ui.research_plan_summary_only_0", summaryOnly)] : [])
-                    ]
-                      .filter(Boolean)
-                      .join(" ")
-                  );
-                if (!batchKey) reportProposals();
+                if (!batch.key) reportProposals();
+                if (!batch.key) done.dropRest(batchMap.id);
                 if (state.succeeded) web.written = true;
-                onSettled?.(web, summaryOnly);
                 const stopped = state.status === "stopped";
                 for (const node of nodes) {
                   if (stopped && !topics.has(node.id))
@@ -743,9 +713,12 @@ export class MultiResearch {
                       error: failure.slice(node.path.length + 2)
                     });
                 }
+                for (const topic of topics.values())
+                  if (topic.status === "failed")
+                    done.failed(batchMap.id, topic.id, request.superseded ? lookFailed(topic.error) : topic.error);
                 // 全部研究 (it passes a batch key) marks its own cards when it ends.
                 const shown = !this.closed && this.session.map?.id === batchMap.id;
-                if (!batchKey && !(shown && this.runAvailability.treeRunActive()))
+                if (!batch.key && !(shown && this.runAvailability.treeRunActive()))
                   void this.treeAlignment.markAligned(
                     [...topics.values()].filter(topic => topic.status === "succeeded").map(topic => topic.id),
                     batchMap
@@ -755,7 +728,9 @@ export class MultiResearch {
                   succeeded: state.succeeded,
                   failed: state.failures.length,
                   stopped: stopped ? Math.max(0, state.total - state.succeeded - state.failures.length - skipped) : 0,
-                  topics: [...topics.values()]
+                  topics: [...topics.values()],
+                  web,
+                  summaryOnly
                 });
                 // The chat asked for it and offers it again; a second button on the map would leave the chat's answer behind.
                 if (request.superseded) this.plugin.expansionBatches.delete(key);
@@ -764,7 +739,7 @@ export class MultiResearch {
               else progress.now();
             },
             signal,
-            planExtras && plan?.outline ? { ...planExtras, prepare: prepareOutline } : planExtras
+            planExtras && outline ? { ...planExtras, prepare: prepareOutline } : planExtras
           );
         } catch {
           endSession();

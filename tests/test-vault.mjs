@@ -5,9 +5,9 @@ import { test } from 'node:test';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import vm from 'node:vm';
-import { canonicalVault, restorePreviousInstall, prepareTestVault, updateCurrentTestVault, verifyTestVault, sameRepoCleanCandidate, assertContainsOriginMain, root, main, sourceFingerprint, assertSourceUnchanged, prepareObsidianProfile, ensureSessionProfile, selectObsidianRuntime, sessionVault, sessionVaultPrefix, ownerVaultPath, focusAction, whichInstalled, runHarnessCli, greenInstallRun, prepareSessionCandidate, assertBuildMatchesManifest, verificationSatisfies, assertSessionOwner, withSessionLock, sessionDisableExpression, reloadSessionVault, reloadPluginExpression, reloadRunningPlugin, reloadOwnerObsidian, ownerBusyViaCli, ownerHolds, vaultOpenInObsidian, ensureTestApp, testAppBundleId, launchArgs } from '../scripts/test-harness.mjs';
+import { canonicalVault, restorePreviousInstall, prepareTestVault, updateCurrentTestVault, verifyTestVault, sameRepoCleanCandidate, assertMayInstall, root, main, sourceFingerprint, assertSourceUnchanged, prepareObsidianProfile, ensureSessionProfile, selectObsidianRuntime, sessionVault, sessionVaultPrefix, ownerVaultPath, focusAction, whichInstalled, runHarnessCli, greenInstallRun, prepareSessionCandidate, assertBuildMatchesManifest, verificationSatisfies, assertSessionOwner, withSessionLock, sessionDisableExpression, reloadSessionVault, reloadPluginExpression, reloadRunningPlugin, reloadOwnerObsidian, ownerBusyViaCli, ownerHolds, vaultOpenInObsidian, ensureTestApp, testAppBundleId, launchArgs, launchEnv } from '../scripts/test-harness.mjs';
 import { fetchDepsTable, refreshDepsTable } from '../scripts/test-affected.mjs';
 import { typecheckArgs } from '../scripts/build-product.mjs';
 import { viewerCacheEnabled, viewerInputs, viewerCacheKey, viewerCacheHit, readViewerCache, saveViewerCache } from '../scripts/viewer-cache.mjs';
@@ -223,16 +223,41 @@ test('a same-repo worktree behind origin/main, edited, or a different repo is re
 test('--update-current refuses a candidate that does not contain origin/main, after fetching origin', t => {
   const { folder } = environment(t);
   const behind = repoWithWorktree(sub(folder, 'b'), { behind: true });
-  assert.throws(() => assertContainsOriginMain(behind.wt), /does not contain origin\/main.*git fetch origin && git rebase origin\/main/s);
+  assert.throws(() => assertMayInstall(behind.wt), /does not contain origin\/main.*git fetch origin && git rebase origin\/main/s);
   const ahead = repoWithWorktree(sub(folder, 'a'), { ahead: true });
-  assert.doesNotThrow(() => assertContainsOriginMain(ahead.wt));
+  assert.doesNotThrow(() => assertMayInstall(ahead.wt));
   const same = repoWithWorktree(sub(folder, 's'));
-  assert.doesNotThrow(() => assertContainsOriginMain(same.main));
+  assert.doesNotThrow(() => assertMayInstall(same.main));
   // origin moves on without a local fetch: the check must fetch, not trust the stale origin/main ref.
   const stale = repoWithWorktree(sub(folder, 'f')), other = join(folder, 'f', 'other');
   execFileSync('git', ['clone', '-q', join(folder, 'f', 'origin.git'), other]);
   writeFileSync(join(other, 'a.txt'), 'new'); execFileSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-qam', 'new'], { cwd: other }); execFileSync('git', ['push', '-q', 'origin', 'main'], { cwd: other });
-  assert.throws(() => assertContainsOriginMain(stale.wt), /does not contain origin\/main/);
+  assert.throws(() => assertMayInstall(stale.wt), /does not contain origin\/main/);
+});
+
+test('an older commit of main may be installed when it contains the installed one and its full CI is green', t => {
+  const { folder } = environment(t);
+  const g = (cwd, ...a) => execFileSync('git', a, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  const { main, wt } = repoWithWorktree(sub(folder, 'o'), { behind: true });
+  const head = g(wt, 'rev-parse', 'HEAD'), newest = g(main, 'rev-parse', 'HEAD'), green = () => ({ id: '1' }), red = () => null;
+  assert.doesNotThrow(() => assertMayInstall(wt, head, green), 'main moved on while the install waited');
+  assert.equal(sameRepoCleanCandidate(main, wt, head, green), true);
+  assert.throws(() => assertMayInstall(wt, head, red), /no green full CI run/);
+  assert.equal(sameRepoCleanCandidate(main, wt, head, red), false);
+  assert.throws(() => assertMayInstall(wt, newest, green), /is not part of it.*take merged fixes away/, 'the installed commit is newer: this would go back');
+  assert.throws(() => assertMayInstall(wt, null, green), /installed commit is unknown/);
+  writeFileSync(join(wt, 'a.txt'), 'exp'); g(wt, '-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-qam', 'own commit');
+  assert.throws(() => assertMayInstall(wt, head, green), /drop fixes already merged/, 'a branch that is behind main is not a commit of main');
+});
+
+test('a fetch that meets another one at the same moment is tried again', t => {
+  const { folder } = environment(t); const { main, wt } = repoWithWorktree(sub(folder, 'l'));
+  const other = join(folder, 'l', 'other');
+  execFileSync('git', ['clone', '-q', join(folder, 'l', 'origin.git'), other]);
+  writeFileSync(join(other, 'a.txt'), 'new'); execFileSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-qam', 'new'], { cwd: other }); execFileSync('git', ['push', '-q', 'origin', 'main'], { cwd: other });
+  const lock = join(main, '.git/refs/remotes/origin/main.lock');
+  writeFileSync(lock, ''); spawn('sh', ['-c', 'sleep 1; rm "$1"', 'sh', lock], { stdio: 'ignore' });
+  assert.throws(() => assertMayInstall(wt, null, () => null), /does not contain origin\/main/, 'it got as far as the comparison');
 });
 
 test('the refusal names the branch the owning checkout is on', t => {
@@ -317,7 +342,8 @@ test('harness stops at the first failing layer', t => {
   for (const [index, stage] of stages.entries()) {
     writeFileSync(log, '');
     assert.throws(() => execFileSync(process.execPath, [join(root, 'scripts/test-harness.mjs')], {
-      stdio: 'pipe', env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, VAM_TEST_COMMAND_LOG: log, VAM_FAIL_STAGE: stage }
+      // npm is a stand-in here, so the rule against whole suites on this machine has nothing to stop.
+      stdio: 'pipe', env: { ...process.env, VAM_LOCAL_FULL_TEST: '1', PATH: `${bin}:${process.env.PATH}`, VAM_TEST_COMMAND_LOG: log, VAM_FAIL_STAGE: stage }
     }));
     assert.deepEqual(readFileSync(log, 'utf8').trim().split('\n'), stages.slice(0, index + 1).map(value => `run ${value}`));
   }
@@ -529,6 +555,10 @@ test('owner install --wait-idle: re-checks while AI work runs, returns once it e
   waitOwnerIdle('/v', { ...options, probe: () => slept.length < 6 ? ['AI 在跑'] : [] });
   assert.equal(slept.length, 6);
   assert.equal(out.length, 1, 'the same reasons are printed once');
+  // A quiet minute between two cards is not the end: the five minutes start again.
+  clock = NOW; slept.length = 0;
+  waitOwnerIdle('/v', { ...options, quietMs: 5 * 60000, probe: () => (slept.length === 3 ? ['AI 在跑'] : []) });
+  assert.equal(slept.length, 9, 'busy at minute 3, then quiet from minute 4 to 9');
   clock = NOW; slept.length = 0;
   assert.throws(() => waitOwnerIdle('/v', { ...options, probe: () => ['AI 在跑'], timeoutMs: 3 * 60000 }), /Refusing to install[\s\S]*AI 在跑/);
   assert.equal(slept.length, 3);
@@ -547,10 +577,11 @@ test('owner install guard: only running work in the open Obsidian refuses; a wai
     [{ bookRefindSlot: { jobs: one } }, 'bookRefind'], [{ livingNodes: { runs: one } }, 'livingRuns'], [{ livingNodes: { background: one } }, 'livingBackground'], [{ markdownAnnotations: { runs: one } }, 'annotations'], [{ expansionBatches: new Map([['a', { status: 'running' }]]) }, 'expansionBatches'], [{ writing: 1 }, 'writing']])
     assert.deepEqual(await busy(plugin(extra)), [name]);
   // A chat continuation runs between its rounds and while it waits for research; one that waits on a plan does not refuse.
-  const chain = phase => ({ chatChainRunner: { current: { state: { phase } } } });
-  for (const phase of ['round', 'waiting']) assert.deepEqual(await busy(plugin(), chain(phase)), ['chatChain']);
+  // `old`: how a build before 2026-12-25 names it; the owner's Obsidian may still run one.
+  const chain = (phase, old) => (old ? { chatChainRunner: { current: { state: { phase } } } } : { chatTurns: { chain: { current: { state: { phase } } }, conversation: { applying: false } } });
+  for (const old of [false, true]) for (const phase of ['round', 'waiting']) assert.deepEqual(await busy(plugin(), chain(phase, old)), ['chatChain']);
   for (const phase of ['plan', 'ended']) assert.deepEqual(await busy(plugin(), chain(phase)), []);
-  assert.deepEqual(await busy(plugin(), { mapChatConversation: { applying: true } }), ['chatApplying']);
+  for (const view of [{ chatTurns: { conversation: { applying: true } } }, { mapChatConversation: { applying: true } }]) assert.deepEqual(await busy(plugin(), view), ['chatApplying']);
   assert.deepEqual(await busy(plugin(), { researchAllRuns: { runs: one } }), ['researchAll']);
   // Not reachable: idle only when no Obsidian runs on the vault's profile.
   const failing = message => async () => { throw new Error(message); };
@@ -571,15 +602,29 @@ test('owner install guard: only running work in the open Obsidian refuses; a wai
     assert.match(source(`experiences/visual-map/${file}.ts`), new RegExp(`private readonly ${name} = new (Map|Set)`), `${file}.${name}`);
   // The probe reads the notes jobs through the run.
   assert.match(source('experiences/visual-map/book-pipeline-run.ts'), /^  get notesJobs\(\)/m);
-  for (const name of ['chatChainRunner', 'mapChatConversation', 'researchAllRuns']) assert.match(source('experiences/visual-map/view.ts'), new RegExp(`private readonly ${name} = new `), name);
+  assert.match(source('experiences/visual-map/view.ts'), /private readonly researchAllRuns = new /);
+  assert.match(source('experiences/visual-map/view.ts'), /private get chatTurns\(\): ChatTurns \{/);
+  for (const name of ['chain', 'conversation']) assert.match(source('experiences/visual-map/chat-turns.ts'), new RegExp(`^  private readonly ${name}: `, 'm'), name);
 });
 
 test('owner install: a chat plan that waits for Apply and an Obsidian in use hold the install; an answered plan does not', () => {
   const plugin = { activeTasks: new Map(), running: new Set(), writing: 0, expansionBatches: new Map() };
-  const holds = (view, focused, p = plugin) => [...vm.runInNewContext(ownerHoldsExpression, { document: { hasFocus: () => focused }, app: { plugins: { plugins: { 'visual-agent-map': p } }, workspace: { getLeavesOfType: () => [{ view: {} }, { view: { chat: null } }, { view }] } } })];
+  const holds = (view, focused, p = plugin, vault = undefined) => [...vm.runInNewContext(ownerHoldsExpression, { document: { hasFocus: () => focused }, app: { vault, plugins: { plugins: { 'visual-agent-map': p } }, workspace: { getLeavesOfType: () => [{ view: {} }, { view: { chat: null } }, { view }] } } })];
   assert.deepEqual(holds({ chat: { pendingPlan: () => null } }, false), []);
   assert.deepEqual(holds({ chat: { pendingPlan: () => ({}) } }, false), ['chatPlan']);
   assert.deepEqual(holds({}, true), ['inUse']);
+  // A card whose answer still waits to be saved says running although no AI call is on.
+  const cards = (...states) => ({ notes: new Map(states.map((status, i) => [`${i}`, { status }])) });
+  assert.deepEqual(holds(cards('completed', 'running'), false), ['unsaved']);
+  assert.deepEqual(holds(cards('completed', 'idea', 'error'), false), []);
+  assert.match(ownerBusyViaCli('/x/v', () => ({ status: 0, stdout: '=> ["unsaved"]', stderr: '' })).join(), /還沒存進筆記/);
+  assert.deepEqual(ownerBusyViaCli('/x/v', () => ({ status: null, error: Object.assign(new Error('timeout'), { code: 'ETIMEDOUT' }) })), ['Obsidian 忙到沒有回應']);
+  // A reload takes undo away: a map changed a short while ago waits, one left alone for longer than the window does not.
+  const undoable = (minutes, canUndo = true) => holds({ mapPath: 'M.md', history: { canUndo } }, false, plugin, { getAbstractFileByPath: path => (path === 'M.md' ? { stat: { mtime: Date.now() - minutes * 60_000 } } : null) });
+  assert.deepEqual(undoable(5), ['undo']);
+  assert.deepEqual(undoable(31), []);
+  assert.deepEqual(undoable(5, false), []);
+  assert.match(ownerBusyViaCli('/x/v', () => ({ status: 0, stdout: '=> ["undo"]', stderr: '' })).join(), /復原/);
   assert.deepEqual(holds({}, false, { ...plugin, writing: 1 }), ['writing']);
   const said = ownerBusyViaCli('/x/v', () => ({ status: 0, stdout: '=> ["writing","chatPlan","inUse"]', stderr: '' }));
   assert.equal(said.length, 3);
@@ -590,6 +635,7 @@ test('owner install: a chat plan that waits for Apply and an Obsidian in use hol
   assert.deepEqual(ask({ isOpen: () => false }), []);
   assert.deepEqual(ask({ running: () => ['AI'], viaCli: () => { throw new Error('no CLI'); } }), ['AI']);
   // The names it reads exist in the product.
+  assert.match(readFileSync(join(root, 'experiences/visual-map/view.ts'), 'utf8'), /^  private get history\(\): History<Action>[^]*^  get mapPath\(\): string/m);
   assert.match(readFileSync(join(root, 'experiences/visual-map/view.ts'), 'utf8'), /^  private chat: MapChatPanel/m);
   assert.match(readFileSync(join(root, 'experiences/visual-map/map-chat.ts'), 'utf8'), /^  pendingPlan\(\)/m);
 });
@@ -955,7 +1001,7 @@ test('expensive affected plans refresh stale dependency tables without accepting
 test('viewer cache uses actual local graph and config, detects added resolution paths and output tampering', t => {
   const { folder } = environment(t);
   const output = 'experiences/sharing/viewer-bundle.generated.ts';
-  const fixed = ['scripts/build-viewer.mjs', 'scripts/viewer-css.mjs', 'scripts/viewer-cache.mjs', 'styles.css',
+  const fixed = ['scripts/build-viewer.mjs', 'scripts/viewer-css.mjs', 'scripts/viewer-cache.mjs', 'scripts/html-parity.json', 'styles.css',
     'experiences/sharing/viewer/viewer.css', 'experiences/sharing/ebook/ebook.css', 'package.json', 'package-lock.json', 'tsconfig.json', '.prettierrc.json',
     'experiences/sharing/viewer/index.ts', 'core/used.ts', 'core/other.ts', output,
     'node_modules/esbuild/index.js', 'node_modules/@esbuild/platform/bin', 'node_modules/prettier/index.js'];
@@ -985,6 +1031,9 @@ test('viewer cache uses actual local graph and config, detects added resolution 
   assert.notEqual(key(), initial);
   rmSync(join(folder, 'core/used.js'));
   assert.equal(key(), initial);
+  writeFileSync(join(folder, 'scripts/html-parity.json'), '{"notInPage":[]}');
+  assert.notEqual(key(), initial, 'the list decides which rules the page gets');
+  writeFileSync(join(folder, 'scripts/html-parity.json'), '{}');
   writeFileSync(join(folder, output), 'tampered output');
   assert.equal(viewerCacheHit(folder, readViewerCache(folder), initial), false);
   writeFileSync(join(folder, 'node_modules/esbuild/index.js'), 'changed tool');
@@ -1270,4 +1319,9 @@ test('an owner install refuses a main.js built for another manifest version', ()
   assert.throws(check('Visual Agent Map release 0.38.0'), /not built from manifest version 0\.39\.0/);
   assert.throws(check('UNRELEASED CANDIDATE 0.39.01'), /not built/);
   assert.throws(check('Visual Agent Map release 0x39x0'), /not built/);
+});
+
+test('the Obsidian the harness opens carries no marks of the Claude session that runs it', () => {
+  // With them VAM's Claude calls would pass for that session's own.
+  assert.deepEqual(launchEnv({ PATH: '/bin', CLAUDECODE: '1', CLAUDE_CODE_ENTRYPOINT: 'claude-desktop', ANTHROPIC_BASE_URL: 'x', VAM_X: '1' }), { PATH: '/bin', VAM_X: '1' });
 });

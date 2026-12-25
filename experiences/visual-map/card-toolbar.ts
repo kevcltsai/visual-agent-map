@@ -18,6 +18,8 @@ import { type TopicSelection } from "./topic-selection";
 import { type UiParts } from "./ui-parts";
 
 /** Each card's toolbar, so a refresh finds it without a selector query. */
+const PRESSED_TAGS = [":scope > button.vam-change-tag", ":scope > button.vam-proof-tag"];
+
 export const cardToolbars = new WeakMap<HTMLElement, HTMLElement>();
 /** The class of each card toolbar button (paintCardTool): the styles and the tests find a button by it. */
 const CARD_TOOL_CLASSES: Partial<Record<CardActionId, string>> = {
@@ -38,7 +40,8 @@ export interface CardToolbarHost {
   contentEl(): HTMLElement;
   floatingControlRects(): { left: number; top: number; right: number; bottom: number }[];
   canvasHold(): CanvasHold;
-  transform(): void;
+  /** The camera, and whether 逐層看 draws this card in place of the map. */
+  mapCamera(): { transform(): void; inLevels(id: string): boolean };
 }
 
 /** The selected card's toolbar: its buttons, and where the row sits so it covers no other card. */
@@ -60,12 +63,14 @@ export class CardToolbar {
    * The selected card's toolbar, from the card action list (card-actions.ts CARD_TOOLBAR, B08): an ordinary card "AI |
    * Style | Note | ⋯". A button the moment refuses for
    * loading or a picture-book lock is not drawn (read-only leaves Note alone); another refusal says why on click. Every
-   * button has a text label.
+   * button has a text label. `firstText`: on the reading screen of a card without a text, only what gives it one, AI and Note.
    */
-  paintCardToolbar(tools: HTMLElement, node: MapNode): void {
+  paintCardToolbar(tools: HTMLElement, node: MapNode, firstText = false): void {
     const ctx = { ...this.host.cardActionContext(node), surface: "toolbar" as const };
-    for (const entry of actionsFor("toolbar", ctx))
-      this.paintCardTool(tools, node, ctx, entry.action, entry.availability);
+    for (const { action, availability } of actionsFor("toolbar", ctx))
+      if (!firstText || action.id === "ai" || action.id === "open-note")
+        this.paintCardTool(tools, node, ctx, action, availability);
+    if (firstText) return;
     // ⋯ opens while the notes load too: its rows that write are greyed with the reason (decision #35, P1.1).
     const more = this.uiParts.button(tools, "⋯", () => {});
     more.addEventListener("click", () => this.host.openCardMoreMenu(more, node));
@@ -122,7 +127,9 @@ export class CardToolbar {
    * so it follows panning and zooming.
    */
   alignCardTools(card: HTMLElement): void {
-    if (!this.mapCanvas.viewportEl) return;
+    // A card that 逐層看 hides has no row to make room for. Asked of the view, not of the card's class: a repaint gives the
+    // focus back before that class is on, and the camera would go to the card's place on the map, far from what shows.
+    if (!this.mapCanvas.viewportEl || this.host.mapCamera().inLevels(card.dataset?.nodeId ?? "")) return;
     const tools = card.querySelector<HTMLElement>(":scope > .vam-node-tools");
     if (!tools) return;
     const cardRect = card.getBoundingClientRect(),
@@ -192,6 +199,12 @@ export class CardToolbar {
     const edge = card.querySelector<HTMLElement>(":scope > .vam-card-edge")?.getBoundingClientRect();
     // So does a folded card's Expand button, in the corner where the row would otherwise lie.
     const fold = card.querySelector<HTMLElement>(".vam-node-header > .vam-collapse-button")?.getBoundingClientRect();
+    // And the tags on the card's top edge that open a menu: under the row they could not be pressed.
+    const tags = PRESSED_TAGS.map(tag => card.querySelector<HTMLElement>(tag)?.getBoundingClientRect());
+    // And 「逐層看／摘要全開」, the only way back to the other view.
+    const switches = Array.from(
+      this.mapCanvas.viewportEl!.querySelectorAll?.<HTMLElement>(".vam-level-switch:not(.is-cut)") ?? []
+    ).map(bar => bar.getBoundingClientRect());
     const titleBox = card.querySelector<HTMLElement>(":scope > .vam-card-title")?.getBoundingClientRect();
     const spot = chooseCardToolsSpot({
       card: cardRect,
@@ -201,7 +214,9 @@ export class CardToolbar {
       controls: this.host.floatingControlRects(),
       visible,
       rightGap: cardToolsSideGap("right", zoom) * zoom,
-      avoid: [edge, fold].filter(rect => !!rect && rect.right > rect.left && rect.bottom > rect.top) as DOMRect[],
+      avoid: [edge, fold, ...tags, ...switches].filter(
+        rect => !!rect && rect.right > rect.left && rect.bottom > rect.top
+      ) as DOMRect[],
       title: titleBox && titleBox.right > titleBox.left && titleBox.bottom > titleBox.top ? titleBox : undefined
     });
     // Panning moves every card alike, so the side and inset chosen here stay right. In memory only, like keyboard navigation.
@@ -224,7 +239,7 @@ export class CardToolbar {
         x: this.map.viewport.x + spot.pan.dx,
         y: this.map.viewport.y + spot.pan.dy
       };
-      this.host.transform();
+      this.host.mapCamera().transform();
     }
   }
   /** With several cards selected only the hovered or focused card shows its tool row (see styles.css). */

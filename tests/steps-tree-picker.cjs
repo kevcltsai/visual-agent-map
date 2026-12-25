@@ -38,7 +38,8 @@ test('trees offered: a root with cards, or a childless final question; a lonely 
 
 test('picker: title and button text come from the caller; every tree is ticked, with its title and kind', () => {
   const { pop, boxes, go } = open();
-  assert.equal(pop.el.attrs['aria-label'], 'Pick trees');
+  assert.equal(pop.el.attrs['aria-label'], undefined, 'an aria-label shows as a tooltip over the same words');
+  assert.ok(pop.el.attrs['aria-labelledby']);
   assert.equal(go.text, 'Go');
   assert.deepEqual(boxes.map(b => [b.dataset.rootId, b.checked]), [['Q', true], ['K', true], ['F', true]]);
   assert.ok(dom.findAll(pop.el, i => i.text === 'Costs').length === 1 && dom.findAll(pop.el, i => i.text === 'Knowledge tree').length === 1);
@@ -100,7 +101,7 @@ test('only the ticked trees run: a question tree that rests on an unticked knowl
   assert.deepEqual(plain(R.splitResearchAll(map, rel, id => id === 'Q', ['K']).questionRoots), []);
 });
 
-test('wiring: the button and the narrow ⋯ open the picker for two trees or more and start at once for one; close with the map', () => {
+test('wiring: the button and the narrow ⋯ open the window to choose cards in, the other entries the picker for two trees or more; close with the map', () => {
   const view = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
   const bar = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/research-bar.ts'), 'utf8');
   const button = bar.slice(bar.indexOf('\n  renderResearchAllButton('), bar.indexOf('\n  pressResearchAll('));
@@ -110,13 +111,14 @@ test('wiring: the button and the narrow ⋯ open the picker for two trees or mor
   assert.match(narrow, /this\.host\s*\.researchBar\(\)\s*\.pressResearchAll\(/);
   const press = bar.slice(bar.indexOf('\n  pressResearchAll('), bar.indexOf('\n  researchAllButtons('));
   assert.match(press, /pickableTrees\(/);
+  assert.match(press, /return this\.openCardChoice\(\s*trees,/);
   assert.match(press, /trees\.length < 2/);
   assert.match(press, /pickedFirst\(/);
   assert.match(press, /openTreePicker\(/);
-  assert.match(press, /startResearchAll\(roots, again, onlyNew\)/);
+  assert.match(press, /startResearchAll\(roots, again\)/);
   const control = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/research-all-control.ts'), 'utf8');
-  assert.match(control, /async startResearchAll\(roots\?: readonly string\[\], again = false, onlyNew = false\)/);
-  assert.match(control, /splitResearchAll\(\s*again \? asUnresearched\(this\.cardContext\.subtreePlanNodes\(\)\) : this\.cardContext\.subtreePlanNodes\(\),\s*this\.cardContext\.basisRelations\(\),\s*id => this\.isQuestionRootId\(id\),\s*roots\s*\)/);
+  assert.match(control, /async startResearchAll\(\s*roots\?: readonly string\[\],\s*again = false,\s*onlyNew = false,\s*picked\?: ReadonlySet<string>\s*\)/);
+  assert.match(control, /splitResearchAll\(\s*picked \? asPicked\(nodesNow, picked\) : again \? asUnresearched\(nodesNow\) : nodesNow,\s*this\.cardContext\.basisRelations\(\),\s*id => this\.isQuestionRootId\(id\),\s*roots\s*\)/);
   assert.equal((view.match(/this\.treeProofMenu\.treePicker\?\.pop\.close\(\)/g) ?? []).length >= 2, true, 'closing the view and switching maps close it');
   assert.match(fs.readFileSync(path.join(__dirname, '..', 'styles.css'), 'utf8'), /\.vam-tree-zone\.is-picked/);
 });

@@ -4,8 +4,15 @@ import { readTopicColor, readTopicStyle, type TopicColor, type TopicStyle } from
 import { CARD_WIDTH, clampCardHeight, clampCardWidth } from "../../map-graph";
 import { branchDirectionOf, layoutDirectionFor, type BranchDirection } from "../../layouts/compose";
 import { layoutOf, type MapLayout } from "../../map-layout";
+import { shownEnds } from "../../core/relation-direction";
 import { readTopicMarkers, type TopicMarker } from "../../topic-markers";
 import { readTopicLinks } from "../../topic-links";
+import {
+  HYPOTHESIS_LEANINGS,
+  HYPOTHESIS_STRENGTHS,
+  type HypothesisLeaning,
+  type HypothesisStrength
+} from "../../note-values";
 import { visibleKnowledgeRefs } from "../visual-map/knowledge-refs";
 
 /** The `vam-share` v1 file format: one self-contained HTML file carrying this payload in `<script id="vam-map">`. */
@@ -134,12 +141,31 @@ export interface ShareNodePayload {
   shape?: ShareNodeShape;
   /** Detail rendered to sanitized HTML at export time; images reference `assets` by name. */
   detailHtml?: string;
+  /** Optional: what the map shows beside the card while the pointer rests on it; only with the notes in the file. Cleaned like `detailHtml`. */
+  previewHtml?: string;
+  /** Optional: the picture in that preview, which the card itself does not show; only with notes and images in the file. */
+  previewCover?: SharePreviewCover;
+  /** Optional: the card's texts in the tone tabs of its tree, by tab id; a tab with no text for this card is absent. The HTML is cleaned like `detailHtml`. */
+  tones?: Record<string, ShareToneText>;
   /** Optional (share-match-map): this branch's own growth direction (already cleaned by the map reader). Absent means the map's. `version` stays 1. */
   layout?: { direction: BranchDirection };
-  /** Optional (analysis tree v3): only on a root; "analysis" means its whole tree grows down like the map's Analysis tree. Absent otherwise. `version` stays 1. */
-  treeKind?: "analysis";
+  /** Optional (analysis tree v3): only on a root; "analysis" means its whole tree grows down like the map's Analysis tree, "book" names it a book tree. Absent otherwise. `version` stays 1. */
+  treeKind?: "analysis" | "book";
+  /** Optional: how far the card's text can be trusted, as the map worked it out (core/card-trust.ts); the viewer draws the same frame. Absent in older files. */
+  trust?: 1 | 2 | 3;
+  /** Optional: how many claims of the card have no source (0: no cited source could be opened), while the map shows its 查不到來源 tag. */
+  unsourced?: number;
+  /** Optional: on the map of a picture book, what the map says on a card the book leaves out. */
+  outOfBook?: string;
+  /** Optional: how many sheets lie under the card in the map (core/card-depth.ts). Absent means none. Only written with the notes: without them there is nothing more to read. */
+  depth?: 1 | 2;
+  /** Optional: a hypothesis's leaning and strength, for the tag on its card; only whitelisted words are written. */
+  leaning?: HypothesisLeaning;
+  strength?: HypothesisStrength;
   /** Optional (share-match-map): the card's cover picture; only with notes and images in the file. Default look values are not written. `version` stays 1. */
   cover?: ShareCoverPayload;
+  /** Optional: what 「閱讀」 says of this card that only its Markdown tells (share-levels.ts). Absent when there is nothing to say. */
+  reading?: ShareReading;
   /** Optional (D-2026-10-116): this note's text per translated language, keyed by language id. The original stays in the fields above. */
   translations?: Record<string, ShareNodeTranslation>;
 }
@@ -154,6 +180,8 @@ export interface ShareTextNodePayload {
   text: string;
   x: number;
   y: number;
+  /** Optional: the width the user set (px). Absent means as wide as the text. */
+  width?: number;
   /** Optional (canvas-text-node): ids of the topics a free text block is linked to; present only when it has live links. */
   links?: string[];
 }
@@ -169,6 +197,28 @@ export interface ShareSummaryPayload {
   members: string[];
   side: "right" | "left" | "down" | "up";
   text: string;
+}
+
+/** One card in one tone tab of its tree; what is missing here is missing in the tab. */
+export interface ShareToneText {
+  summary?: string;
+  previewHtml?: string;
+  detailHtml?: string;
+}
+/** A tone tab beside a tree. `shown`: the tree stood on this tab when the file was made; `folds`: the cards folded or unfolded in that tab only. */
+export interface ShareTonePayload {
+  root: string;
+  id: string;
+  name: string;
+  shown?: true;
+  folds?: Record<string, boolean>;
+}
+
+/** The picture in a card's preview, with its author and licence and the page it comes from. */
+export interface SharePreviewCover {
+  asset: string;
+  credit?: string;
+  source?: string;
 }
 
 /** The card's cover picture: `asset` names an `assets` entry; `frame` is [x, y, w, h] as 0-1 fractions of the picture. */
@@ -204,8 +254,15 @@ export interface ShareImagePayload {
   /** Optional: the id of the topic in `nodes` that stands for this picture (the picture's root, a title bar on its top edge). Written only when that topic is in the file; the viewer checks it again. */
   topic?: string;
   anchors: ShareAnchorPayload[];
-  /** anchor -> topic relations (either direction in the map). `kind` and `description` are optional (share-complete), plain text only; the viewer checks `kind` again. */
-  links?: Array<{ anchor: string; topic: string; ring?: true; kind?: ShareRelationKind; description?: string }>;
+  /** anchor -> topic relations (either direction in the map; `toAnchor`: the line is read from the topic to the anchor). `kind` and `description` are optional (share-complete), plain text only; the viewer checks `kind` again. */
+  links?: Array<{
+    anchor: string;
+    topic: string;
+    ring?: true;
+    toAnchor?: true;
+    kind?: ShareRelationKind;
+    description?: string;
+  }>;
 }
 
 /** Optional (share-complete): a relation between two topics in the file; both ends are in `nodes`, never the same. `description` is plain text. */
@@ -244,6 +301,50 @@ export interface ShareRefPayload {
   title?: string;
 }
 
+/** A name of a part of a text; a pair when the words in the text that a press leads to are others. */
+export type SharePart = string | [string, string];
+/** How 「閱讀」 shows a card (experiences/visual-map/levels/level-cards.ts), worked out at export: the page has no Markdown to read it from. */
+export interface ShareReading {
+  /** Its text says more than the card. */
+  text?: true;
+  /** Its preview says more than the card. */
+  preview?: true;
+  /** The preview stands before the text on the card's own page. */
+  points?: true;
+  /** That page starts with the text's own conclusion. */
+  opens?: true;
+  /** The first paragraph of the text, or of the preview, only says the conclusion of the card again. */
+  repeats?: true;
+  previewRepeats?: true;
+  /** The parts of its text. */
+  parts?: SharePart[];
+  /** The names beside the card on the whole map. */
+  beside?: SharePart[];
+}
+/** Where the reader of the map stood when the file was made, and the names its notes give their sources and their log. */
+export interface ShareLevels {
+  /** 「閱讀」 was on the screen, not 「編輯」. */
+  shown?: true;
+  /** The look before 2026-12-24. */
+  tabs?: true;
+  /** The third level was folded. */
+  two?: true;
+  /** The card that was open. */
+  card?: string;
+  sources?: string[];
+  log?: string[];
+}
+
+/** What the map's canvas was like on its maker's screen. Everything is optional: older files have none of it. */
+export interface ShareCanvas {
+  width?: number;
+  height?: number;
+  /** The fonts the map was drawn in, first choice first, and the language its browser picks glyphs and breaks lines for: another list wraps other lines. */
+  font?: string;
+  locale?: string;
+  /** The map is not tidied at a fold: folding moves no card, unfolding only what the revealed cards cover. Absent in older files: every fold arranges the whole map. */
+  foldsInPlace?: true;
+}
 export interface SharePayload {
   format: typeof SHARE_FORMAT;
   version: typeof SHARE_VERSION;
@@ -251,8 +352,17 @@ export interface SharePayload {
   language: ShareLanguage;
   exportedAt: string;
   source: { vamVersion: string; mapId: string };
-  viewport: { x: number; y: number; zoom: number };
+  /** Where the map stood when the file was made. `width` and `height` are the size its canvas had, so the file opens on the same part of the map; absent in older files, which open zoomed to show everything. */
+  viewport: { x: number; y: number; zoom: number } & ShareCanvas;
+  /** Optional: the map draws a named area behind each of its trees. */
+  treeAreas?: true;
+  /** Optional: the map can be read level by level. Absent in older files, which show the map with all its cards. */
+  levels?: ShareLevels;
+  /** Optional: the size its maker reads previews at, in percent. Absent means 120, the standard. */
+  previewScale?: number;
   nodes: ShareNodePayload[];
+  /** Optional: the tone tabs beside the trees, in their order. Absent when no tree has one. */
+  tones?: ShareTonePayload[];
   /** Optional (tree-text-node): present only when the map has text nodes; absent keeps older files byte-identical. `version` stays 1. */
   textNodes?: ShareTextNodePayload[];
   /** Optional (knowledge-reference): references hung under cards of this map; absent when there are none. `version` stays 1. */
@@ -291,6 +401,14 @@ export interface ShareNoteInput {
   kind?: unknown;
   /** The card's shape (computed by the exporter); anything not on the whitelist is dropped when the payload is built. */
   shape?: unknown;
+  /** Worked out by the exporter from the note's records. */
+  trust?: 1 | 2 | 3;
+  unsourced?: number;
+  outOfBook?: string;
+  depth?: 0 | 1 | 2;
+  /** Hypothesis leaning and strength; anything not on the whitelist is dropped when the payload is built. */
+  leaning?: unknown;
+  strength?: unknown;
   /** Topic marker ids from the note; anything not on the whitelist is dropped when the payload is built. */
   markers?: readonly unknown[];
   /** Topic colour id from the note; anything not on the whitelist is dropped when the payload is built. */
@@ -301,6 +419,10 @@ export interface ShareNoteInput {
   links?: readonly unknown[];
   /** Rendered, sanitized HTML (supplied by the Obsidian-side exporter). */
   detailHtml?: string;
+  /** The same for the preview beside the card. */
+  previewHtml?: string;
+  /** The card's texts in the tone tabs of its tree. */
+  tones?: Record<string, ShareToneText>;
 }
 
 export interface ShareOptions {
@@ -330,6 +452,16 @@ export interface ShareOptions {
   plainText?: (text: string) => string;
   /** Illustrated book only (the exporter decides): the page the file opens on. Written only together with includeDetail. */
   bookOpen?: "read" | "map";
+  /** The size of the map's canvas when the share dialog opened. */
+  canvas?: ShareCanvas;
+  /** topic id -> the picture in its preview. */
+  previewCovers?: Readonly<Record<string, SharePreviewCover>>;
+  /** The tone tabs of the trees in the file (share-tones.ts). */
+  tones?: ShareTonePayload[];
+  /** The size the maker reads previews at, in percent; 120 is the standard. */
+  previewScale?: number;
+  /** Whether the map draws a named area behind each tree. */
+  treeAreas?: boolean;
   /** An illustrated book's title (the root card's title); the map's name is used when it is empty. */
   bookTitle?: string;
 }
@@ -338,6 +470,21 @@ const optionalText = (value: string | undefined): string | undefined => {
   const trimmed = value?.trim();
   return trimmed ? trimmed : undefined;
 };
+
+/** A card's tone texts as the file carries them: without the notes only the summaries, which stand on the cards. */
+function shareToneTexts(
+  tones: Readonly<Record<string, ShareToneText>> | undefined,
+  withNotes: boolean
+): Record<string, ShareToneText> | undefined {
+  const kept = Object.entries(tones ?? {}).flatMap(([id, text]): Array<[string, ShareToneText]> => {
+    const out: ShareToneText = {};
+    if (text.summary?.trim()) out.summary = text.summary;
+    if (withNotes && text.previewHtml?.trim()) out.previewHtml = text.previewHtml;
+    if (withNotes && text.detailHtml?.trim()) out.detailHtml = text.detailHtml;
+    return Object.keys(out).length ? [[id, out]] : [];
+  });
+  return kept.length ? Object.fromEntries(kept) : undefined;
+}
 
 /** Same limit as `cleanText` in canvas-items.ts, kept literal so the viewer bundle imports nothing new. */
 const SHARE_TEXT_LIMIT = 2000;
@@ -383,7 +530,8 @@ function shareTextNodes(map: MapDocument): ShareTextNodePayload[] {
     if (parentId === null && Array.isArray(raw.links))
       for (const link of raw.links)
         if (typeof link === "string" && ids.has(link) && !links.includes(link)) links.push(link);
-    out.push({ id: raw.id, parentId, text, x: raw.x, y: raw.y, ...(links.length ? { links } : {}) });
+    const width = finiteNumber(raw.width) && raw.width > 0 ? { width: raw.width } : {};
+    out.push({ id: raw.id, parentId, text, x: raw.x, y: raw.y, ...width, ...(links.length ? { links } : {}) });
   }
   return out;
 }
@@ -531,7 +679,9 @@ function shareImages(
         anchor,
         topic,
         ...(ring === true ? { ring: true as const } : {}),
-        ...(isOneOf(SHARE_RELATION_KINDS, kind) ? { kind } : {}),
+        ...(isOneOf(SHARE_RELATION_KINDS, kind)
+          ? { kind, ...(shownEnds(kind, from, to).to === anchor ? { toAnchor: true as const } : {}) }
+          : {}),
         ...(text ? { description: text } : {})
       });
     }
@@ -640,6 +790,18 @@ export function buildSharePayload(
       out.ringHeight = Math.round(ringHeight);
     if (isOneOf(SHARE_NODE_KINDS, note?.kind)) out.kind = note.kind;
     if (isOneOf(SHARE_NODE_SHAPES, note?.shape)) out.shape = note.shape;
+    if (
+      out.kind === "hypothesis" &&
+      isOneOf(HYPOTHESIS_LEANINGS, note?.leaning) &&
+      isOneOf(HYPOTHESIS_STRENGTHS, note?.strength)
+    ) {
+      out.leaning = note.leaning;
+      out.strength = note.strength;
+    }
+    if (note?.trust) out.trust = note.trust;
+    if (note?.unsourced !== undefined) out.unsourced = note.unsourced;
+    if (note?.outOfBook) out.outOfBook = note.outOfBook;
+    if (note?.depth && options.includeDetail) out.depth = note.depth;
     const markers = readTopicMarkers({ "topic-markers": note?.markers });
     if (markers.length) out.markers = markers;
     const color = readTopicColor({ "topic-color": note?.color });
@@ -650,13 +812,18 @@ export function buildSharePayload(
     if (links.length) out.links = links;
     if (options.includeDetail) {
       if (note?.detailHtml?.trim()) out.detailHtml = note.detailHtml;
+      if (note?.previewHtml?.trim()) out.previewHtml = note.previewHtml;
     }
+    const tones = shareToneTexts(note?.tones, options.includeDetail);
+    if (tones) out.tones = tones;
     const branch = branchDirectionOf(node);
     if (branch) out.layout = { direction: branch };
-    if (!node.parentId && node.treeKind === "analysis") out.treeKind = "analysis";
+    if (!node.parentId && (node.treeKind === "analysis" || node.treeKind === "book")) out.treeKind = node.treeKind;
     const coverEntry = withImages ? options.covers?.[node.id] : undefined;
     const cover = coverEntry ? shareCover(coverEntry, assets) : undefined;
     if (cover) out.cover = cover;
+    const previewCover = withImages ? options.previewCovers?.[node.id] : undefined;
+    if (previewCover && assets[previewCover.asset]) out.previewCover = previewCover;
     return out;
   });
   const textNodes = shareTextNodes(map);
@@ -693,8 +860,11 @@ export function buildSharePayload(
     language: options.language,
     exportedAt: options.exportedAt,
     source: { vamVersion: options.vamVersion, mapId: map.id },
-    viewport: { x: map.viewport.x, y: map.viewport.y, zoom: map.viewport.zoom },
+    viewport: { x: map.viewport.x, y: map.viewport.y, zoom: map.viewport.zoom, ...options.canvas },
+    ...(options.treeAreas ? { treeAreas: true as const } : {}),
+    ...(options.previewScale && options.previewScale !== 120 ? { previewScale: options.previewScale } : {}),
     nodes,
+    ...(options.tones?.length ? { tones: options.tones } : {}),
     ...(textNodes.length ? { textNodes } : {}),
     ...(summaries.length ? { summaries } : {}),
     ...(refs.length ? { refs } : {}),

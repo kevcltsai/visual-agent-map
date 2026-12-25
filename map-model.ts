@@ -11,6 +11,7 @@ import {
 } from "./experiences/visual-map/canvas-items";
 import { cleanBranchLayouts } from "./layouts/compose";
 import { readKnowledgeRefs } from "./experiences/visual-map/knowledge-refs";
+import { shownEnds } from "./core/relation-direction";
 import { isLayoutKind, isStoredLayoutSpacing, type MapLayout } from "./map-layout";
 import { isContentLanguage, t, translate, type ContentLanguage, type NoteLanguage } from "./i18n";
 import {
@@ -94,6 +95,11 @@ export interface MapDocument {
    * through parse and serialize untouched; absent on every map that has none.
    */
   plainTabs?: unknown;
+  /**
+   * The branches taken off this map and where each hung, so one can go back whole (experiences/visual-map/removed-branches.ts
+   * `readRemovedBranches` decides which are usable). Carried through parse and serialize untouched; absent when there are none.
+   */
+  removedBranches?: unknown;
 }
 /**
  * Semantic links between topics; none of them changes the parent/child tree. `from` is A and `to` is B for every kind
@@ -253,10 +259,10 @@ export function relationAllowed(
     return false;
   return true;
 }
-/** Every topic that `relationAllowed` accepts as the `to` end of a new `kind` link starting at `fromId`. */
+/** Every topic that `relationAllowed` accepts at the other end of a new `kind` link that is read from `fromId` (`shownEnds`). */
 export function legalRelationTargets(map: MapDocument, kind: TopicRelationKind, fromId: string): string[] {
   const relations = map.topicRelations ?? [];
-  return map.nodes.filter(n => relationAllowed(relations, { kind, from: fromId, to: n.id })).map(n => n.id);
+  return map.nodes.filter(n => relationAllowed(relations, { kind, ...shownEnds(kind, fromId, n.id) })).map(n => n.id);
 }
 /**
  * Points every relation end at `fromIds` to `toId` (a merge). Self links are dropped; when several relations land on
@@ -631,6 +637,11 @@ export function parseMap(content: string, log?: RelationLogger): MapDocument {
     n.collapsed = n.collapsed === true;
     // A tree kind this version cannot store as text is dropped; an unknown string is kept as saved and read as Top-down.
     if (n.treeKind !== undefined && typeof n.treeKind !== "string") delete n.treeKind;
+    if (n.suggestionsLeft !== undefined) {
+      // An unreadable list still says the user dealt with this card's suggestions.
+      const left: unknown[] = Array.isArray(n.suggestionsLeft) ? n.suggestionsLeft : [];
+      n.suggestionsLeft = left.filter((title): title is string => typeof title === "string");
+    }
     if (n.width !== undefined) {
       const width = clampCardWidth(n.width);
       if (width === undefined || width === CARD_WIDTH) delete n.width;

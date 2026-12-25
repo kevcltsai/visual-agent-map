@@ -21,7 +21,6 @@ class Notice {
 const Modal = dom.makeModal();
 const M = load('experiences/visual-map/trust-research.ts', { obsidian: { ...obsidian, Modal, Notice, setIcon: () => {} } });
 const { TrustInfoModal } = load('experiences/visual-map/card-trust.ts', { obsidian: { ...obsidian, Modal, setIcon: () => {} } });
-const { ALL_MODELS_FACTOR } = load('core/ai-usage-measurement.ts', { obsidian });
 const { detailAiHash, summaryTextHash } = load('core/detail-ai-hash.ts', { obsidian });
 const { patchChecked, readChecked } = load('core/research-checked.ts', { obsidian });
 
@@ -29,9 +28,9 @@ const aiCard = (title, extra = {}) => ({
   title, summary: 'AI 寫的摘要', detail: '', status: 'idea', researchMode: 'local', summaryTextHash: summaryTextHash('AI 寫的摘要'), ...extra
 });
 const researched = (title, extra = {}) => aiCard(title, { status: 'completed', researchMode: 'research', researchRetrievedAt: '2026-12-22T10:00:00.000Z', detail: '內文 3 元', detailAiHash: detailAiHash('內文 3 元'), ...extra });
-const checked = note => {
+const checked = (note, researchChecked = true) => {
   const fm = {};
-  patchChecked(fm, { researchChecked: true }, () => note);
+  patchChecked(fm, { researchChecked }, () => note, () => note);
   return { ...note, ...readChecked(fm) };
 };
 const node = (id, extra = {}) => ({ id, path: `${id}.md`, parentId: null, ...extra });
@@ -52,7 +51,7 @@ const picker = (picked = [], web = true) => {
 test('offered: the cards below High; not a High one, a locked one, or the cards of a picture book', () => {
   const nodes = [node('low'), node('mid'), node('high'), node('locked'), node('book', { treeKind: 'book' }), node('chapter', { parentId: 'book' })];
   const notes = new Map([
-    ['low', aiCard('low')], ['mid', researched('mid')], ['high', checked(researched('high'))],
+    ['low', aiCard('low')], ['mid', checked(researched('mid'), 'part')], ['high', checked(researched('high'))],
     ['locked', aiCard('locked')], ['book', aiCard('book')], ['chapter', aiCard('chapter')]
   ]);
   const found = M.trustCandidates({ nodes }, notes, id => id === 'locked');
@@ -75,10 +74,11 @@ test('nothing is ticked by itself, so no large run starts by accident; the card 
   assert.equal(none.go().disabled, true);
   const one = picker(['b', 'gone']);
   assert.equal(boxes(one.modal).map(box => box.checked).join(), 'false,true,false');
-  assert.match(text(one.modal.modalEl), /0\.1M–0\.5M tokens/);
-  // Every live run measured so far, tokens a card (the sources are at the constant). They counted the main model only.
-  for (const run of [77_964, 101_686, 140_814, 100_307, 158_080, 258_333])
-    assert.ok(run * ALL_MODELS_FACTOR >= M.FULL_RESEARCH_TOKENS.low && run * ALL_MODELS_FACTOR <= M.FULL_RESEARCH_TOKENS.high, String(run));
+  assert.match(text(one.modal.modalEl), /0\.6M–1\.3M tokens/);
+  // One card measured before and after the shared look-ups, and its two sisters scaled by it (the source is at the constant).
+  const now = 879_045, before = 1_475_287;
+  for (const run of [1_045_088, before, 2_157_343].map(was => was * now / before))
+    assert.ok(run >= M.FULL_RESEARCH_TOKENS.low && run <= M.FULL_RESEARCH_TOKENS.high, String(run));
   assert.match(text(one.modal.modalEl), /Estimate/, 'the number is called an estimate');
   one.go().click();
   assert.deepEqual(one.started, [['b']]);
@@ -124,6 +124,7 @@ test('why a card is not High, from what the run itself recorded', () => {
   for (const field of ['uncovered', 'unverified', 'unchanged']) assert.equal(gap({ [field]: 1 }), 'numbers', field);
   assert.equal(gap({ claimsChecked: 0 }), 'nothing');
   assert.equal(gap({}), 'changed');
+  assert.equal(gap({ compared: 5, openNumbers: 1, open: [], openFrom: [] }), 'numbers', 'a number left only in the summary is no later change');
   assert.equal(M.trustGap({ status: 'succeeded' }, false), 'offline', 'nothing was looked up at all');
 });
 
@@ -149,9 +150,9 @@ function harness({ topics, saved, selected = null, tab = { closed: false }, show
     runAvailability: () => ({ bookLock: () => ({ ai: false }), multiResearchKey: () => 'k', aiLockReason: () => null }),
     cardContext: () => ({ isFinalQuestionId: () => false, readMapSourceGroups: async () => [] }),
     multiResearch: () => ({
-      startMultiResearch: async (...args) => {
-        calls.push(args);
-        args[3]({ kind: 'settled', succeeded: 2, failed: 0, stopped: 0, topics });
+      startMultiResearch: async batch => {
+        calls.push(batch);
+        return { kind: 'settled', succeeded: 2, failed: 0, stopped: 0, topics };
       }
     }),
     uiParts: () => ({ openMapModal: modal => (opened.push(modal), modal.open(), modal) }),
@@ -166,7 +167,7 @@ test('the whole way: ⓘ, pick, run, and the cards that stayed below High are na
   const h = harness({
     selected: 'a',
     topics: [{ id: 'a', title: 'A', status: 'succeeded', proof: { ...proof, unreadable: 0 } }, { id: 'b', title: 'B', status: 'succeeded', proof }],
-    saved: { 'a.md': checked(researched('A')), 'b.md': researched('B') }
+    saved: { 'a.md': checked(researched('A')), 'b.md': checked(researched('B'), 'part') }
   });
   h.trust.openInfo();
   assert.ok(h.opened[0] instanceof TrustInfoModal || h.opened[0].contentEl, 'the ⓘ window');
@@ -177,12 +178,11 @@ test('the whole way: ⓘ, pick, run, and the cards that stayed below High are na
   assert.equal(boxes(pick).map(box => box.checked).join(), 'true,false');
   btns(pick.modalEl).at(-1).click();
   await dom.tick(); await dom.tick(); await dom.tick();
-  assert.equal(h.calls[0][0].rewrite, true, 'the text is written anew, with a backup');
-  assert.deepEqual([...h.calls[0][6]], ['a']);
-  assert.equal(notices.length, 1);
-  assert.equal(notices[0].ms, 0, 'it stays until it is closed');
-  assert.match(notices[0].message, /1 now High, 1 not/);
-  btns(notices[0].messageEl)[0].click();
+  assert.equal(h.calls[0].request.rewrite, true, 'the text is written anew, with a backup');
+  assert.deepEqual([...h.calls[0].ids], ['a']);
+  assert.equal(notices.length, 0, 'nothing is said: the card frames show it');
+  h.trust.openInfo();
+  btns(h.opened.at(-1).contentEl)[1].click();
   const why = h.opened.at(-1);
   assert.match(text(why.contentEl), /B .*could not be opened.*Next: run it again/);
   // The same list is behind the ⓘ later on.
@@ -192,16 +192,6 @@ test('the whole way: ⓘ, pick, run, and the cards that stayed below High are na
   h.notes.set('b', checked(researched('B')));
   h.trust.openInfo();
   assert.equal(dom.buttons(h.opened.at(-1).contentEl).length, 1);
-});
-
-test('all cards High: one short notice and nothing left to explain', async () => {
-  const proof = { fixed: 0, unverified: 0, unreadable: 0, unchanged: 0, noSources: false, claimsChecked: 4, uncovered: 0 };
-  const h = harness({ selected: 'a', topics: [{ id: 'a', title: 'A', status: 'succeeded', proof }], saved: { 'a.md': checked(researched('A')) } });
-  h.trust.openPicker();
-  btns(h.opened[0].modalEl).at(-1).click();
-  await dom.tick(); await dom.tick(); await dom.tick();
-  assert.match(notices[0].message, /1 now High\./);
-  assert.equal(btns(notices[0].messageEl).length, 0);
 });
 
 test('run again leaves out a card with nothing to check, and one put together from the cards below unless it is the only one', () => {
@@ -215,33 +205,55 @@ test('run again leaves out a card with nothing to check, and one put together fr
 });
 
 test('the reason window names the sentences to look at; a long list is counted, and a card with none keeps the plain line', async () => {
-  const proof = open => ({ fixed: 0, unverified: 1, unreadable: 0, unchanged: 0, noSources: false, claimsChecked: 4, uncovered: 0, ...(open ? { open } : {}) });
+  const proof = open => ({ fixed: 0, unverified: 1, unreadable: 0, unchanged: 0, noSources: false, claimsChecked: 4, uncovered: 0, ...(open ? { open, openFrom: open.map(said => ({ said, group: 'unconfirmed', url: 'https://a.org' })) } : {}) });
   const said = async open => {
     const h = harness({ topics: [], saved: { 'a.md': researched('A') } });
-    await h.trust.reportRun('Map.md', [{ id: 'a', title: 'A', status: 'succeeded', proof: proof(open) }], new Map([['a', 'a.md']]));
-    btns(notices.at(-1).messageEl)[0].click();
+    await h.trust.keepRun('Map.md', [{ id: 'a', title: 'A', status: 'succeeded', proof: proof(open) }], new Map([['a', 'a.md']]));
+    h.trust.openInfo();
+    btns(h.opened.at(-1).contentEl)[1].click();
     return text(h.opened.at(-1).contentEl);
   };
-  assert.match(await said(['Practise 90 minutes a day.']), /No source found yet for: Practise 90 minutes a day\. Next:/);
+  assert.match(await said(['Practise 90 minutes a day.']), /goes back to the page and compares\. A Has a source, but not yet confirmed to say the same Practise 90 minutes a day\. Source ↗ Not necessarily wrong.*Next:/);
   const many = await said(['s1', 's2', 's3', 's4', 's5', 's6', 's7']);
-  assert.match(many, /s5 and 2 more s6 s7 Next:/, 'the rest is folded, not left out');
+  assert.match(many, /s5 Source ↗ and 2 more s6 Source ↗ s7 Source ↗ Not necessarily wrong.*Next:/, 'the rest is folded, not left out');
   assert.match(await said(), /Some numbers or statements were not found/);
 });
 
 test('the next step is said once: above the button when every card has the same, else under the cards it is for', () => {
   const said = left => { const modal = new M.TrustShortfallModal({}, left, () => {}, () => {}); modal.open(); return text(modal.contentEl); };
-  const card = (id, gap, sentences) => ({ id, title: id, level: 2, path: `${id}.md`, gap, ...(sentences ? { sentences } : {}) });
-  const same = said([card('A', 'numbers', ['s1']), card('B', 'pages', ['s2'])]);
+  const card = (id, gap, ...groups) => ({ id, title: id, level: 2, path: `${id}.md`, gap, ...(groups.length ? { sentences: groups.map(group => ({ said: `${id}-${group}`, group, ...(group === 'no_source' ? {} : { url: 'https://a.org' }) })) } : {}) });
+  const same = said([card('A', 'numbers', 'no_source'), card('B', 'pages', 'no_source')]);
   assert.equal(same.split('Next:').length - 1, 1);
-  assert.match(same, /s2 Next: if you will use these/);
-  const mixed = said([card('A', 'numbers', ['s1']), card('C', 'offline'), card('B', 'numbers', ['s2'])]);
-  assert.match(mixed, /A .*s1 B .*s2 Next: if you will use these.* C .*Next: /, 'cards with the same next step stand together');
-  assert.equal(mixed.split('Next:').length - 1, 2);
+  assert.match(same, /B-no_source Next: if you will use these/);
+  const mixed = said([card('A', 'numbers', 'no_source', 'unconfirmed'), card('C', 'offline'), card('B', 'numbers', 'unconfirmed', 'found_after_all')]);
+  assert.match(mixed, /^AI sometimes.* Has a source.* A A-unconfirmed Source ↗ B B-unconfirmed Source ↗ Not necessarily.* The AI wrote that nothing was found.* B B-found_after_all Source ↗ Next: .* No source given A A-no_source Next: .* C .*Next: /, 'the kinds in order, each with its cards; then the cards with another reason');
+  assert.equal(mixed.split('Next:').length - 1, 4);
+  assert.equal(mixed.split('goes back to the page').length - 1, 1, 'why it is compared is said once');
+  assert.doesNotMatch(said([card('C', 'offline')]), /goes back to the page/, 'only with sentences to compare');
+});
+
+test('a sentence with a page has the way to it, with the words its series leads in with; a run again is not the first choice when comparing is', () => {
+  const open = (...sentences) => {
+    const modal = new M.TrustShortfallModal({}, [{ id: 'a', title: 'A', level: 2, path: 'a.md', gap: 'numbers', sentences }], () => {}, () => {});
+    modal.open();
+    return modal;
+  };
+  const bare = open({ said: 's', group: 'unconfirmed' });
+  assert.match(text(bare.contentEl), /not yet confirmed.* Next: if you will use these/, 'no page to open: not told to open one');
+  assert.equal(btns(bare.modalEl).at(-1).hasClass('mod-cta'), true);
+  assert.match(text(open({ said: 'read', group: 'unconfirmed', url: 'https://a.org', read: true }, { said: 'unread', group: 'unconfirmed', url: 'https://b.org', read: false }).contentEl), /unread .* read /, 'the page nobody read comes first');
+  const one = open({ said: 'Japan 7,550', text: '2025/26 (1,000 bags): Japan 7,550', group: 'unconfirmed', url: 'https://usda.gov/coffee', read: true }, { said: 's2', group: 'unconfirmed' }, { said: 's3', group: 'unconfirmed', url: 'javascript:alert(1)' });
+  const links = dom.findAll(one.contentEl, el => el.tag === 'a');
+  assert.deepEqual(links.map(link => link.attrs.href), ['https://usda.gov/coffee'], 'no page, or no web address: no link');
+  assert.match(text(one.contentEl), /2025\/26 \(1,000 bags\): Japan 7,550 Source/);
+  assert.equal(dom.findAll(one.contentEl, el => el.tag === 'strong').length, 1, 'one card: its name once');
+  assert.equal(btns(one.modalEl).at(-1).hasClass('mod-cta'), false);
+  assert.equal(btns(open({ said: 's', group: 'no_source' }).modalEl).at(-1).hasClass('mod-cta'), true);
 });
 
 test('a click on a sentence closes the window and opens the note at it', () => {
   const shown = [];
-  const left = [{ id: 'a', title: 'A', level: 2, path: 'a.md', gap: 'numbers', sentences: ['s1', 's2'] }];
+  const left = [{ id: 'a', title: 'A', level: 2, path: 'a.md', gap: 'numbers', sentences: [{ said: 's1', group: 'unconfirmed' }, { said: 's2', text: 'In 2025: s2', group: 'unconfirmed' }] }];
   const modal = new M.TrustShortfallModal({}, left, () => {}, (card, sentence) => shown.push([card.path, sentence]));
   modal.open();
   btns(modal.contentEl)[1].click();
@@ -257,56 +269,18 @@ test('the line of a sentence: the detail before the summary, as the reader sees 
   assert.equal(sentenceLine(note, 'Not there.'), undefined);
 });
 
-test('another map is open when the notice is pressed: no button that does nothing, but where to go', () => {
-  const modal = new M.TrustShortfallModal({}, [{ id: 'a', title: 'A', level: 2, gap: 'pages' }], undefined, () => {});
-  modal.open();
-  assert.equal(btns(modal.modalEl).length, 0);
-  assert.match(text(modal.contentEl), /go back to the map/);
-});
-
-test('the toolbar\'s full research says it in its own notice: the report, then which cards stayed below High', async () => {
+test('the toolbar\'s full research keeps why a card stayed below High for the ⓘ, and says nothing', async () => {
   const topics = [{ id: 'a', title: 'A', status: 'succeeded' }, { id: 'b', title: 'B', status: 'succeeded' }];
   const paths = new Map([['a', 'a.md'], ['b', 'b.md']]);
   const h = harness({ topics, saved: { 'a.md': checked(researched('A')), 'b.md': researched('B') } });
-  await h.trust.reportRun('Map.md', topics, paths, 'REPORT.');
-  assert.equal(notices.length, 1, 'one run, one notice');
-  assert.match(notices[0].message, /^REPORT\. Trust: 1 reached High, 1 did not\./);
-  assert.equal(notices[0].ms, 0);
-  btns(notices[0].messageEl)[0].click();
+  await h.trust.keepRun('Map.md', topics, paths);
+  assert.equal(notices.length, 0);
+  h.trust.openInfo();
+  btns(h.opened.at(-1).contentEl)[1].click();
   assert.match(text(h.opened.at(-1).contentEl), /B .*Next:/);
 
   const high = harness({ topics, saved: { 'a.md': checked(researched('A')) } });
-  await high.trust.reportRun('Map.md', topics.slice(0, 1), paths, 'REPORT.');
-  assert.match(notices[0].message, /^REPORT\. Trust: all 1 cards reached High\./);
-  assert.equal(btns(notices[0].messageEl).length, 0);
-  assert.equal(notices[0].ms, 0, 'the best end waits for the user too');
-
-  const none = harness({ topics, saved: {} });
-  await none.trust.reportRun('Map.md', [], paths, 'REPORT.');
-  assert.equal(notices.map(item => item.message).join(), 'REPORT.', 'a run that wrote nothing still gives its report');
-});
-
-test('the notice outlives its tab: with the tab closed it still explains, and offers no run on it', async () => {
-  const tab = { closed: false };
-  const h = harness({ topics: [], saved: { 'b.md': researched('B') }, tab });
-  await h.trust.reportRun('Map.md', [{ id: 'b', title: 'B', status: 'succeeded' }], new Map([['b', 'b.md']]));
-  const press = btns(notices[0].messageEl)[0];
-  press.click();
-  assert.equal(h.opened.length, 1, 'the tab is open: its own window, with the way to run again');
-  tab.closed = true;
-  press.click();
-  assert.equal(h.opened.length, 1, 'nothing is opened from the closed tab');
-});
-
-test('the window names the map its cards are on when another map is on the screen, and so does the list to pick from', async () => {
-  const run = async options => {
-    const h = harness({ topics: [], saved: { 'b.md': researched('B') }, ...options });
-    await h.trust.reportRun('Map.md', [{ id: 'b', title: 'B', status: 'succeeded' }], new Map([['b', 'b.md']]));
-    btns(notices[0].messageEl)[0].click();
-    btns(h.opened[0].modalEl).at(-1).click();
-    return h.opened.map(modal => text(modal.titleEl));
-  };
-  assert.deepEqual(await run({}), ['1 did not reach High', 'Full research'], 'its own map: no name');
-  for (const shown of [[false], [true, false]])
-    assert.deepEqual(await run({ shown }), ['Investing: 1 did not reach High', 'Investing: Full research'], JSON.stringify(shown));
+  await high.trust.keepRun('Map.md', topics.slice(0, 1), paths);
+  high.trust.openInfo();
+  assert.equal(btns(high.opened.at(-1).contentEl).length, 1, 'every card High: nothing to explain');
 });

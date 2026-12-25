@@ -1,5 +1,5 @@
-import { rawErrorText } from "../../ai/plain-error";
-import { classifyProviderError } from "../../ai/provider-error";
+import { quotaNextStep, rawErrorText } from "../../ai/plain-error";
+import { apiKeyMessage, classifyProviderError } from "../../ai/provider-error";
 import type { GrowingCards } from "../../core/growing-cards";
 import { t } from "../../i18n";
 import type { KeptCards, MapChatMessage, MapChatReplyUndoState } from "./map-chat-types";
@@ -39,9 +39,11 @@ function keptNextStep(cards: GrowingCards): string {
 function failureReason(error: unknown, text: string): string {
   if ((error as { code?: unknown } | null)?.code === "invalid") return t("ui.map_growing_failed_invalid");
   const reason = firstSentence(text);
-  const kind = classifyProviderError(rawErrorText(error));
-  const first =
-    kind === "quota" ? t("error.plain_next_quota") : kind === "auth" ? t("ui.map_growing_failed_signin") : "";
+  const raw = rawErrorText(error);
+  const aboutKey = apiKeyMessage(raw);
+  if (aboutKey) return `${reason}\n${t(aboutKey)}\n`;
+  const kind = classifyProviderError(raw);
+  const first = kind === "quota" ? quotaNextStep(raw, t) : kind === "auth" ? t("ui.map_growing_failed_signin") : "";
   return first ? `${reason}\n${first}\n` : reason;
 }
 

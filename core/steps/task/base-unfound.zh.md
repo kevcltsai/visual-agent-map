@@ -1,0 +1,1 @@
+照抄了、但查到的資料沒有支持也沒有反駁的句子，也列進 changes：what 填 unfound，text 和 why 填空字串。

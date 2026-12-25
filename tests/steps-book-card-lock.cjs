@@ -97,11 +97,17 @@ async function harness({ book, stages = {}, issue, phase }) {
 
 const named = (stage, label) => dom.findAll(stage, i => i.tag === 'button' && i.attrs?.['aria-label'] === label);
 const byCls = (stage, cls) => dom.findAll(stage, i => i.classes?.includes?.(cls) || i.cls?.split?.(' ').includes(cls));
+// 「更多」 of the right-click is read as part of its list; any other submenu is left out.
+const submenuOf = (it, menu) => {
+  if (it.title !== tr('ui.card_menu_more')) return { addItem() { return this; }, addSeparator() { return this; } };
+  it.folder = true;
+  return menu;
+};
 // The right-click rows: title, whether it is greyed, and the hint lines drawn under it (menuHint).
 const menuRows = (h, nodeKey) => {
   const items = [];
-  const chain = it => ({ setTitle(x) { it.title = x; return this; }, setIcon() { return this; }, setDisabled(d) { it.disabled = d; return this; }, setChecked() { return this; }, setWarning() { return this; }, setSubmenu() { return { addItem() { return this; }, addSeparator() { return this; } }; }, onClick(fn) { it.fn = fn; return this; }, dom: { addClass(c) { it.cls = c; }, createSpan(o) { it.hints.push(o); } } });
-  const menu = { addItem(build) { const it = { hints: [] }; build(chain(it)); items.push(it); return menu; }, addSeparator() { return menu; } };
+  const chain = (it, menu) => ({ setTitle(x) { it.title = x; return this; }, setIcon() { return this; }, setDisabled(d) { it.disabled = d; return this; }, setChecked() { return this; }, setWarning() { return this; }, setSubmenu() { return submenuOf(it, menu); }, onClick(fn) { it.fn = fn; return this; }, dom: { addClass(c) { it.cls = c; }, createSpan(o) { it.hints.push(o); } } });
+  const menu = { addItem(build) { const it = { hints: [] }; build(chain(it, menu)); if (!it.folder) items.push(it); return menu; }, addSeparator() { return menu; } };
   h.view.cardMenu.addCardMenuActions(menu, h.view.map.nodes.find(n => n.id === h.ids[nodeKey]));
   return items;
 };
@@ -245,8 +251,8 @@ test('book lock: a structure lock adds no text block from any entry (the panel a
 // canvas was editable, so a card never got its menu while the notes loaded although its ⋯ did.
 const cardMenus = h => {
   const opened = [];
-  const chain = it => ({ setTitle(x) { it.title = x; return this; }, setIcon() { return this; }, setDisabled(d) { it.disabled = d; return this; }, setChecked() { return this; }, setWarning() { return this; }, setSubmenu() { return { addItem() { return this; }, addSeparator() { return this; } }; }, onClick(fn) { it.fn = fn; return this; }, dom: { addClass(c) { it.cls = c; }, createSpan(o) { it.hints.push(o.text); } } });
-  h.view.uiParts.newMenu = () => { const items = []; opened.push(items); return { setUseNativeMenu() {}, addItem(build) { const it = { hints: [] }; build(chain(it)); items.push(it); return this; }, addSeparator() { return this; }, showAtPosition() {}, showAtMouseEvent() {} }; };
+  const chain = (it, menu) => ({ setTitle(x) { it.title = x; return this; }, setIcon() { return this; }, setDisabled(d) { it.disabled = d; return this; }, setChecked() { return this; }, setWarning() { return this; }, setSubmenu() { return submenuOf(it, menu); }, onClick(fn) { it.fn = fn; return this; }, dom: { addClass(c) { it.cls = c; }, createSpan(o) { it.hints.push(o.text); } } });
+  h.view.uiParts.newMenu = () => { const items = []; opened.push(items); return { setUseNativeMenu() {}, addItem(build) { const it = { hints: [] }; build(chain(it, this)); if (!it.folder) items.push(it); return this; }, addSeparator() { return this; }, showAtPosition() {}, showAtMouseEvent() {} }; };
   return opened;
 };
 const boundCardRightClick = (h, target) => {
@@ -313,8 +319,8 @@ test('notes loading (decision #35, P1.1): the card ⋯ and right-click open, eve
   assert.ok(byCls(stage, 'vam-detail-button').every(b => b.disabled), 'the other card buttons are still locked');
   // ⋯ opens its menu; the right-click opens the card's list.
   const opened = [];
-  const chain = it => ({ setTitle(x) { it.title = x; return this; }, setIcon() { return this; }, setDisabled(d) { it.disabled = d; return this; }, setChecked() { return this; }, setWarning() { return this; }, setSubmenu() { return { addItem() { return this; }, addSeparator() { return this; } }; }, onClick(fn) { it.fn = fn; return this; }, dom: { addClass(c) { it.cls = c; }, createSpan(o) { it.hints.push(o.text); } } });
-  h.view.uiParts.newMenu = () => { const items = []; opened.push(items); return { setUseNativeMenu() {}, addItem(build) { const it = { hints: [] }; build(chain(it)); items.push(it); return this; }, addSeparator() { return this; }, showAtPosition() {}, showAtMouseEvent() {} }; };
+  const chain = (it, menu) => ({ setTitle(x) { it.title = x; return this; }, setIcon() { return this; }, setDisabled(d) { it.disabled = d; return this; }, setChecked() { return this; }, setWarning() { return this; }, setSubmenu() { return submenuOf(it, menu); }, onClick(fn) { it.fn = fn; return this; }, dom: { addClass(c) { it.cls = c; }, createSpan(o) { it.hints.push(o.text); } } });
+  h.view.uiParts.newMenu = () => { const items = []; opened.push(items); return { setUseNativeMenu() {}, addItem(build) { const it = { hints: [] }; build(chain(it, this)); if (!it.folder) items.push(it); return this; }, addSeparator() { return this; }, showAtPosition() {}, showAtMouseEvent() {} }; };
   more[0].fire('click', { metaKey: false, ctrlKey: false });
   assert.equal(opened.length, 1, '⋯ opens while the notes load');
   const card = h.view.mapCanvas.cardEls.get(h.ids.a);

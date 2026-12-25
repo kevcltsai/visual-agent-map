@@ -48,7 +48,7 @@ async function harness(spec) {
   const hydrate = async () => { view.notes = new Map(await Promise.all(mapDoc.nodes.map(async n => [n.id, await repo.readNote(n.path, mapDoc)]))); };
   Object.assign(view, { path: MAP, map: mapDoc, contentEl: element('div'), render() {}, ancestorContext: async () => '', focusNode() {}, openDetails() {} }); Object.assign(view.mapWrite ??= {}, { hydrate });
   Object.assign(view.mapCanvas ??= {}, { stageEl: element('div') });
-  view.noteRecord.queueCharts = () => {};
+  view.plugin.topicRuns.charts.ask = () => {};
   view.mapCanvas.viewportEl = element('div');
   view.mapCanvas.viewportEl.getBoundingClientRect = () => ({ left: 10, top: 5, right: 810, bottom: 605, width: 800, height: 600 });
   view.mapCanvas.viewportEl.clientWidth = 800; view.mapCanvas.viewportEl.clientHeight = 600;
@@ -83,6 +83,19 @@ test('B08 toolbar: an ordinary card shows AI | Style | Note | More, with no Add 
   assert.equal(ai.attrs['aria-haspopup'], 'menu');
   assert.equal(style.attrs['aria-haspopup'], 'dialog');
   assert.ok(!buttons(tools).some(b => has(b, 'vam-add-child-tool') || has(b, 'vam-card-tool-add-summary')));
+});
+
+test('相關卡片 stands after Note where the summaries show, only when there is another map; a card in 逐層看 has a tab for it instead', async () => {
+  const h = await harness([['a', null, { noAi: true }]]);
+  let others = true, reads = false;
+  Object.defineProperty(h.view, 'relatedJumps', { value: { offered: () => others } });
+  Object.defineProperty(h.view, 'levels', { value: { holds: () => reads } });
+  const shown = () => buttons(paint(h, 'a')).some(b => has(b, 'vam-card-tool-related'));
+  assert.equal(kinds(paint(h, 'a')).indexOf('vam-card-tool-related'), 3);
+  reads = true;
+  assert.equal(shown(), false);
+  [reads, others] = [false, false];
+  assert.equal(shown(), false);
 });
 
 test('B08 toolbar: a legacy AI card (locked, ordinary) shows the ordinary toolbar', async () => {

@@ -14,7 +14,9 @@ import { type PendingCard } from "./session/staged-edit";
 import { clone, type MapDocument, type MapNode } from "../../map-model";
 import { History, type FollowingMove } from "../../map-history";
 import { type Note, type NotePatch, type Repository, isPlaceholder } from "../../repository";
+import { justDoneOf } from "./just-done";
 import { MapConflictModal } from "./modals";
+import { readOrder } from "./note-loading";
 
 /** Puts the cards and canvas items that still stand where `from` has them to where `to` has them. */
 function movePlaces(map: MapDocument, from: MapDocument, to: MapDocument): void {
@@ -47,7 +49,7 @@ export interface MapWriteHost {
   cardContext(): CardTaskContext;
   app(): App;
   closed(): boolean;
-  branchFocus(): { viewport: MapDocument["viewport"] } | null;
+  keptViewport(): MapDocument["viewport"] | null;
   syncHold(): number;
   syncPending(): boolean;
   render(): void;
@@ -84,8 +86,8 @@ export class MapWrite {
   private get closed(): boolean {
     return this.host.closed();
   }
-  private get branchFocus(): { viewport: MapDocument["viewport"] } | null {
-    return this.host.branchFocus();
+  private get keptViewport(): MapDocument["viewport"] | null {
+    return this.host.keptViewport();
   }
   private get syncHold(): number {
     return this.host.syncHold();
@@ -124,8 +126,8 @@ export class MapWrite {
   }
   async persist(): Promise<void> {
     if (!this.map || !this.path) return;
-    // One branch shown alone is view-only: Map.md keeps the camera from before the focus.
-    const map = this.branchFocus ? { ...this.map, viewport: { ...this.branchFocus.viewport } } : this.map;
+    // One branch shown alone and 逐層看 are view-only: Map.md keeps the camera from before them.
+    const map = this.keptViewport ? { ...this.map, viewport: { ...this.keptViewport } } : this.map;
     await this.plugin.repo.saveMap(this.path, map);
   }
   async hydrate(
@@ -158,10 +160,11 @@ export class MapWrite {
     if (!alive()) return { failedPaths: [] };
     const nodes = map?.nodes ?? [];
     const read = new Array<Note | undefined>(nodes.length);
+    const order = readOrder(nodes);
     let next = 0;
     const worker = async () => {
       while (next < nodes.length && alive()) {
-        const index = next++;
+        const index = order[next++];
         if (only && !only.has(nodes[index].path)) {
           read[index] = this.notes.get(nodes[index].id);
           if (read[index]) continue;
@@ -425,6 +428,7 @@ export class MapWrite {
       onApplied: (mapPath, map) => {
         if (mapPath === this.path) this.adoptSavedMap(map);
       },
+      keptViewport: mapPath => (mapPath === this.path ? this.keptViewport : null),
       checkConflict: async mapPath => {
         if (mapPath !== this.path) return;
         if (await this.resolveMapConflict()) await this.persist();
@@ -522,8 +526,11 @@ export class MapWrite {
         "sourcePaths",
         "referencePaths"
       ].some(key => key in patch)
-    )
-      this.plugin.topicRuns.stopTask(node.path);
+    ) {
+      // The research of this card ends here with nothing written: told in 「N 件要看」, or the user waits for a result that never comes.
+      if (this.plugin.topicRuns.stopTask(node.path) === "research" && this.map)
+        justDoneOf(this.plugin).skipped(this.map.id, node.id, "changed");
+    }
     sink({
       undo: async (scope?: Repository) => {
         await unchangedSince(scope ?? this.plugin.repo, after);

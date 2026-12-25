@@ -3,14 +3,15 @@
 // file; the sum passed its line limit), and CI tests a branch as it is, not as it will be after the merge. A full CI run of every
 // combination would never end while main moves every few minutes; the full run on main after the merge covers the rest. It also refuses
 // while a test file that failed on this branch and on another one within 14 days is unknown to the push check (scripts/test-push.mjs),
-// so a repeated failure becomes a check before the work lands. Exit 1 with the next step when the PR is not ready.
+// so a repeated failure becomes a check before the work lands, while a product change names no complete decision sheet ("DCS:" line), while a new text on the screen has no answer to the three questions ("Text:" line), and while nobody says what they saw when they opened it and tried to break it ("Tested:" lines). Exit 1 with the next step when the PR is not ready.
 // --check only says whether it would merge. Run it in the background or with a 10-minute timeout: the check of the merged result takes 4 to 6.
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, symlinkSync } from "node:fs";
+import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { failuresOfRun } from "./ci-repeat-failures.mjs";
+import { listedMarks } from "./wander/old-marks.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 
@@ -21,6 +22,169 @@ export function refusal(pr, runs) {
   if (pr.base.ref !== "main") return "the PR does not go into main";
   if (!runs.some(run => run.head_sha === pr.head.sha && run.conclusion === "success" && run.display_title.startsWith("CI full"))) return `no green full CI run for ${pr.head.sha}`;
   return "";
+}
+
+// A change a user can meet must name the decision sheet it follows, so that the finished screen can be traced back to its reason.
+// The sheets and the program that checks them are in the owner's private team repository: one master, nothing copied here.
+// Only the .md files at the root are documents: those in core/, ai/ and experiences/ are prompts the product sends.
+const NOT_PRODUCT = /^(tests|docs|scripts|tools|\.github|\.githooks|\.claude)\/|^[^/]+\.md$|^(package(-lock)?|tsconfig|versions|release-channel)\.json$|^(esbuild|eslint)\.config\.mjs$/;
+const TEAM = "repos/kevcltsai/vam-ai-team/contents";
+
+// The words of the interface that a change to its dictionary takes away. patch: the diff of i18n/zh-TW.ts.
+export function goneKeys(patch) {
+  const keys = sign => new Set([...patch.matchAll(new RegExp(`^\\${sign}\\s*"([\\w.]+)":`, "gm"))].map(found => found[1]));
+  const added = keys("+");
+  return [...keys("-")].filter(key => !added.has(key));
+}
+
+// The words of the interface that a change to its dictionary adds or writes differently (a long text stands on the line after its key).
+// Not the log, and not the parts of the dictionary that only the AI reads.
+export function newKeys(patch) {
+  const keys = new Set();
+  let key = "";
+  for (const line of patch.split("\n")) {
+    if (line.startsWith("@@")) key = "";
+    if (line.startsWith("-")) continue;
+    key = /^.\s*"([a-z]+\.\w+)":/.exec(line)?.[1] ?? key;
+    if (/^\+\s*"/.test(line) && key && !/^(log|research|schema)\./.test(key)) keys.add(key);
+  }
+  return [...keys];
+}
+
+// The owner's three questions for every text on the screen (vam-ai-team shared/onscreen-info.md), one line in the PR text for each answer.
+// It catches an answer that was left out, not one that is wrong.
+const HARM = /^(做錯|卡住|白等|失去|看錯)[：:]\s*\S.{3,}/;
+const KINDS = ["要你處理", "進行中", "做完了", "給你參考", "現在的狀態"];
+export function textRefusal(body, added) {
+  if (!added.length) return "";
+  const how =
+    'Put a line for them in the PR text: "Text: <keys, * at the end for a group> | <做錯/卡住/白等/失去/看錯>：<what goes wrong without it> | <要你處理/進行中/做完了/給你參考/現在的狀態> | 下一步：<...>；消失：<...>". ' +
+    'The name of a button, field or menu item: "Text: <keys> | 名稱". The questions: shared/onscreen-info.md in vam-ai-team';
+  const answered = new Set();
+  for (const [, line] of (body ?? "").replace(/\r/g, "").matchAll(/^Text:[ \t]*(.+)$/gm)) {
+    const [names, harm = "", kind = "", complete = ""] = line.split(/[|｜]/).map(part => part.trim());
+    const named = names.split(/[,\s]+/).filter(Boolean);
+    const covers = key => named.some(name => (name.endsWith("*") && name.length > 6 ? key.startsWith(name.slice(0, -1)) : key === name));
+    const keys = added.filter(covers);
+    if (!keys.length) continue;
+    const lacks =
+      harm === "名稱"
+        ? ""
+        : !HARM.test(harm)
+          ? "does not say what goes wrong without it, so it is not needed"
+          : !KINDS.includes(kind)
+            ? `is none of ${KINDS.join("、")}`
+            : !/下一步[：:]\s*\S/.test(complete)
+              ? "does not say the next step"
+              : !/消失[：:]\s*\S/.test(complete)
+                ? "does not say how it goes away"
+                : kind === "給你參考" && /消失[：:]\s*(不會|不能|沒有|無)/.test(complete)
+                  ? "is only for reference, so the user must be able to close it for good"
+                  : "";
+    if (lacks) return `the text ${keys.slice(0, 5).join(", ")} ${lacks}. ${how}`;
+    for (const key of keys) answered.add(key);
+  }
+  const open = added.filter(key => !answered.has(key));
+  return open.length ? `it adds or rewrites ${open.length} text(s) on the screen (${open.slice(0, 5).join(", ")}) and does not say why they are needed. ${how}` : "";
+}
+
+// body: the PR text; files: its changed paths; check(id): "" when that sheet is complete, or what it lacks.
+export function decisionRefusal(body, files, check, gone = []) {
+  if (files.every(file => NOT_PRODUCT.test(file))) return "";
+  const said = /^DCS:[ \t]*(.+)$/m.exec((body ?? "").replace(/\r/g, ""))?.[1].trim() ?? "";
+  const how = "Put \"DCS: <sheet name>\" in the PR text; the sheet is decisions/<sheet name>.md on main of vam-ai-team, made with python3 scripts/sheet.py new there. A fix that decides nothing: \"DCS: none - <why nothing was decided>\"";
+  if (!said) return `it changes the product and names no decision sheet. ${how}`;
+  const none = /^none\b[\s:-]*(.*)$/i.exec(said);
+  const reworded = /^Reworded:[ \t]*\S.{9,}$/m.test((body ?? "").replace(/\r/g, ""));
+  const removed = reworded ? [] : gone;
+  if (none && removed.length) return `it takes ${removed.length} text(s) off the screen (${removed.slice(0, 5).join(", ")}), so something was decided. Name the decision sheet that lists why each was made; if they were only written differently, add "Reworded: <what replaced them>" to the PR text`;
+  if (none) return none[1].length >= 10 ? "" : `"DCS: none" needs a reason. ${how}`;
+  for (const id of said.split(/[,\s]+/).filter(Boolean)) {
+    const lacks = /^[\p{L}\p{N}_-]+$/u.test(id) ? check(id, removed) : "no such sheet";
+    if (lacks) return `the decision sheet ${id} is not ready: ${lacks}. ${how}`;
+  }
+  return "";
+}
+
+// The owner's four gates (.claude/skills/verify): a product change is handed in with what was seen when it was opened and when someone
+// tried to break it. body: the PR text; files: its changed paths. It catches a gate that was left out, not one that is made up.
+// Added lines that handle keys, the mouse or the trackpad: those behave differently on a Mac.
+const HANDS = /^\+.*\b(keydown|keyup|metaKey|ctrlKey|wheel|pointer(down|move|up)|mouse(down|move|up)|dblclick|contextmenu|dragstart|scrollTop)\b/m;
+export const forMac = files => files.some(file => /\.(ts|css)$/.test(file.filename) && !NOT_PRODUCT.test(file.filename) && HANDS.test(file.patch ?? ""));
+
+// The one time the owner let a change in although its last round of testing found something. He picked 「開一次例外，先合併」 on
+// 2026-12-24, on a card that said this program refuses it and that only this version of PR 835 gets through. The last round found no
+// jump and no stop; it listed five other things, each played again on main (the table is in the text of PR 835): the switch under the
+// legend, three times, and a template pressed twice came back there; the switch under the zoom controls did not. PR 802 repairs the switch.
+// Only the "rounds" line is excused, and only while nothing outside these two files changed after `commit`.
+export const EXCEPTION = { pr: 835, commit: "e7ad4c91c78fc589aa1171ff0742a8204428c98e", files: ["scripts/merge-pr.mjs", "tests/suites/ci-shard.cjs"] };
+
+// since: GitHub's comparison of EXCEPTION.commit with the head of the PR.
+export function excused(pr, since) {
+  if (pr.number !== EXCEPTION.pr) return false;
+  if (pr.head.sha === EXCEPTION.commit) return true;
+  const { status, merge_base_commit: from, files = [] } = since ?? {};
+  return status === "ahead" && from?.sha === EXCEPTION.commit && files.length > 0 && files.every(file => EXCEPTION.files.includes(file.filename) && file.status === "modified");
+}
+
+const testedLines = body => [...(body ?? "").replace(/\r/g, "").matchAll(/^Tested:[ \t]*(.+)$/gm)].map(([, line]) => line.split(/[|｜]/).map(part => part.trim()));
+
+/** `onMain`: whether a commit is one of main's. */
+export function marksRefusal(body, onMain) {
+  const foreign = listedMarks(testedLines(body)).commits.find(commit => !onMain(commit));
+  return foreign === undefined ? "" : `an old fault was played on ${foreign}, which is not a commit of main`;
+}
+
+export function testedRefusal(body, files, mac = false, roundsExcused = false) {
+  if (files.every(file => NOT_PRODUCT.test(file))) return "";
+  const how =
+    'Go through .claude/skills/verify and put what you saw in the PR text: "Tested: opened | <did> | <saw> | Linux or Mac", "Tested: looked | <how many pictures, who looked at them> | <found, and what became of it>", "Tested: broke | <tried> | <happened>", "Tested: big | <cards, how many at once> | <happened>", ' +
+    '"Tested: rounds | <number> | nothing". When main shows the same faults with the same steps: "Tested: rounds | <number> | <how many> old", and for each one the line node scripts/wander.mjs --old=<found.json> --main=<found.json> prints, with an owner. looked, broke and big may be "not needed: <why>"; a change nobody can see in a running Obsidian: "Tested: none - <why>"';
+  const lines = testedLines(body);
+  const none = lines.length === 1 && /^none\b[\s:-]*(.*)$/i.exec(lines[0][0]);
+  if (none) return none[1].length >= 10 ? "" : `"Tested: none" needs a reason. ${how}`;
+  const line = gate => lines.find(([name]) => name.toLowerCase() === gate)?.slice(1) ?? [];
+  // Two Chinese characters can say it; the pattern's own <...> does not.
+  const said = (text = "") => !/^<.*>$/.test(text) && text.replace(/\p{Script=Han}/gu, "xxx").length >= 6;
+  const [did, saw, where = ""] = line("opened");
+  if (!said(did) || !said(saw)) return `it does not say what was done and seen in a real Obsidian. ${how}`;
+  if (!/\b(linux|mac)\b/i.test(where)) return `it does not say where it was opened, Linux or Mac. ${how}`;
+  for (const [gate, lacks] of [["looked", "who looked at the pictures and what they found"], ["broke", "what was tried to break it"], ["big", "what a big map with many at once did"]]) {
+    const [tried = "", happened] = line(gate), skipped = /^not needed\b[\s:-]*(.*)$/i.exec(tried);
+    if (skipped ? !said(skipped[1]) : !said(tried) || !said(happened)) return `it does not say ${lacks}, or why that is not needed. ${how}`;
+  }
+  if (mac && !/\bmac\b/i.test(where) && !said(/^not seen\b[\s:-]*(.*)$/i.exec(line("mac")[0] ?? "")?.[1])) return "it changes keys, mouse or scrolling, and those count only when seen on a Mac: open it there too, or write \"Tested: mac | not seen: <why>\"";
+  const [rounds = "", last = ""] = line("rounds");
+  const empty = /^(nothing( broken)?|沒有(問題|壞掉?)?)[.。]?$/i.test(last);
+  // The owner chose on 2026-12-24: a fault main has too does not stop a merge when each one is listed. checkMarks() asks GitHub whether the commits are main's.
+  const old = /^([1-9]\d*) old$/i.exec(last);
+  if (old && /^[1-9]\d*\b/.test(rounds)) {
+    const { count, bad } = listedMarks(lines);
+    if (bad !== null) return `the line of an old fault ("${bad}") lacks its play, the commit of main or an owner. ${how}`;
+    if (count !== Number(old[1])) return `it says ${old[1]} old, and lists ${count}. ${how}`;
+    return "";
+  }
+  if (!/^[1-9]\d*\b/.test(rounds) || !(empty || (roundsExcused && said(last)))) return `the last round of testing has to find nothing: repair, then go through it again. ${how}`;
+  return "";
+}
+
+// Runs the team's own check on one sheet. gone: what the change takes off the screen; read(path): a file on main of the team repository, or null.
+export function checkSheet(id, read, gone = []) {
+  const sheet = read(`decisions/${id}.md`);
+  const program = read("scripts/sheet.py");
+  const origin = read("scripts/origin.py"); // looks up in this repository's history why each removed thing was made
+  if (sheet === null || program === null) return `${sheet === null ? `decisions/${id}.md` : "scripts/sheet.py"} is not on main of vam-ai-team, or this login cannot read it`;
+  const dir = mkdtempSync(join(tmpdir(), "vam-sheet-"));
+  try {
+    writeFileSync(join(dir, "sheet.py"), program);
+    if (origin !== null) writeFileSync(join(dir, "origin.py"), origin);
+    writeFileSync(join(dir, "sheet.md"), sheet);
+    const run = spawnSync("python3", [join(dir, "sheet.py"), "check", join(dir, "sheet.md"), "--at", "merge", ...(gone.length ? ["--gone", gone.join(",")] : [])], { encoding: "utf8", env: { ...process.env, VAM_PRODUCT: root } });
+    if (run.status === 0) return "";
+    return (run.stdout || run.stderr || String(run.error ?? "the check did not run")).trim().replace(/\n/g, "; ");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 }
 
 // The files that test-push.mjs, as it is at the PR's head, names neither as a push check nor as CI only.
@@ -50,6 +214,27 @@ async function main(number, checkOnly) {
   const pr = gh(`${repo}/pulls/${number}`);
   const why = refusal(pr, gh(`${repo}/actions/workflows/ci.yml/runs?head_sha=${pr.head.sha}&per_page=50`).workflow_runs);
   if (why) return why;
+  const files = [];
+  for (let page = 1; files.length === (page - 1) * 100; page++) files.push(...gh(`${repo}/pulls/${number}/files?per_page=100&page=${page}`));
+  const read = path => {
+    try { return Buffer.from(gh(`${TEAM}/${path.split("/").map(encodeURIComponent).join("/")}`).content, "base64").toString("utf8"); } catch { return null; }
+  };
+  const words = files.find(file => file.filename === "i18n/zh-TW.ts");
+  if (words && words.patch === undefined) return "GitHub does not show what it changes in i18n/zh-TW.ts, so what it takes off the screen cannot be checked. Split it";
+  const undecided = decisionRefusal(
+    pr.body,
+    files.map(file => file.filename),
+    (id, gone) => checkSheet(id, read, gone),
+    goneKeys(words?.patch ?? "")
+  );
+  if (undecided) return undecided;
+  const exception = pr.number === EXCEPTION.pr && excused(pr, gh(`${repo}/compare/${EXCEPTION.commit}...${pr.head.sha}`));
+  const untested = testedRefusal(pr.body, files.map(file => file.filename), forMac(files), exception);
+  if (untested) return untested;
+  const unproven = marksRefusal(pr.body, commit => ["ahead", "identical"].includes(gh(`${repo}/compare/${commit}...main`).status));
+  if (unproven) return unproven;
+  const unasked = textRefusal(pr.body, newKeys(words?.patch ?? ""));
+  if (unasked) return unasked;
 
   const since = new Date(Date.now() - 14 * 86400000).toISOString().slice(0, 10);
   const failed = gh(`${repo}/actions/workflows/ci.yml/runs?status=failure&created=%3E%3D${since}&per_page=100`).workflow_runs;

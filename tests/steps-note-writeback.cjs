@@ -39,11 +39,11 @@ test('merge research carries the conflict rule exactly once, right after the mod
   }
 });
 
-test('the conflict rule names the five elements in zh and en: keep both, date and source, current judgment, open questions, one log line', () => {
+test('the conflict rule names the five elements in zh and en: keep both, date and source, current judgment, side by side and no research topic, one log line', () => {
   const zh = text(M.CONFLICT_RULE, 'zh-TW');
-  for (const word of ['兩種說法都保留', '日期與來源', '目前判斷', '待確認問題', '並列', '更新紀錄寫一行', '與先前結論不一致']) assert.ok(zh.includes(word), word);
+  for (const word of ['兩種說法都保留', '日期與來源', '目前判斷', '可以接著研究', '並列', '更新紀錄寫一行', '與先前結論不一致']) assert.ok(zh.includes(word), word);
   const en = text(M.CONFLICT_RULE, 'en');
-  for (const word of ['keep both', 'date and source', 'current judgment', 'Open questions to check', 'side by side', 'one line in the update log', 'Disagrees with an earlier conclusion']) assert.ok(en.includes(word), word);
+  for (const word of ['keep both', 'date and source', 'current judgment', 'Worth researching next', 'side by side', 'one line in the update log', 'Disagrees with an earlier conclusion']) assert.ok(en.includes(word), word);
 });
 
 test('the other steps have no conflict rule and no update-mode text: merge, default', () => {
@@ -504,6 +504,7 @@ test('backupNote failures never throw and never claim success: create throws, re
 // (where a test says so) the composer are replaced. The old note, the written note and the vault files are read back.
 
 const S = require('./support.cjs');
+const { runCard } = S;
 const L = loadSource('export { translate } from "./i18n";');
 const TRANSLATED = key => ['zh-TW', 'zh-CN', 'en'].map(language => L.translate(language, key));
 const MSG = {
@@ -561,7 +562,7 @@ async function wiring({ kind = 'hypothesis', detail = OLD, reply, language = 'zh
   Object.assign(view, { path: MAP_PATH, map: mapDoc, contentEl: { querySelector: () => null }, render() {}, ancestorContext: async () => '' }); Object.assign(view.mapWrite ??= {}, { hydrate: async () => {} }); view.historyTravel.updateHistoryButtons = () => {};
   const before = await repo.readNote(node.path);
   const run = async (request = {}, over = {}) => {
-    const handle = await view.researchRun.runAgent(node, { failed: message => calls.failed.push(message), request: { task: 'go', researchMode: 'local', outputLanguage: language, ...request } });
+    const handle = await runCard(view, node, { failed: message => calls.failed.push(message), request: { task: 'go', researchMode: 'local', outputLanguage: language, ...request } });
     await handle?.finished;
     return handle;
   };
@@ -746,20 +747,28 @@ test('merge keeps the old chart path: the diagrammed Detail is still normalized 
   assert.equal(await job.apply(`${written.detail}\n`), true);
 });
 
-test('map chat starts no run of its own: its research goes through view.runAgent and the run module, so a hypothesis topic gets a top write-back (counterexample 14)', async () => {
+test('map chat starts no run of its own: its research goes through the run module, so a hypothesis topic gets a top write-back (counterexample 14)', async () => {
   const fs = require('node:fs');
   const read = file => fs.readFileSync(require('node:path').join(S.root, file), 'utf8');
   for (const name of ['map-chat.ts', 'map-chat-types.ts', 'chat-reply-basis.ts', 'chat-images.ts', 'chat-plan-card.ts', 'chat-impact.ts', 'chat-settings-menu.ts', 'chat-head-menu.ts', 'chat-plus-menu.ts', 'chat-waiting.ts', 'chat-resume.ts', 'chat-improve.ts', 'chat-resizer.ts', 'chat-book-ask.ts', 'chat-task-detail.ts', 'chat-chips.ts', 'chat-task-line.ts'])
     assert.doesNotMatch(read(`experiences/visual-map/${name}`), /topicRuns|updateNote|note-writeback/, `${name} does not write a note or start a run`);
-  const view = read('experiences/visual-map/view.ts') + read('experiences/visual-map/research-run.ts');
-  assert.equal(view.match(/topicRuns\.start\([^)]*"research"/g)?.length, 1, 'one place starts a research run: runAgent');
-  // The request a map-chat or dialog research gives runAgent carries a task and a language, never an update mode; the topic decides.
+  // The request a map-chat or dialog research gives the run module carries a task and a language, never an update mode; the topic decides.
   const w = await wiring({ reply: hypothesisReply });
   await w.run({ task: '地圖對話的研究任務', referenceGroups: [], rules: '', addCharts: false });
   const saved = await w.saved();
   assert.equal(w.calls.asks[0].updateMode, 'top');
   assert.ok(saved.detail.indexOf('新假設 N1') < saved.detail.indexOf('舊結論'));
   keepsOldLines(w.before.detail, saved.detail);
+});
+
+test('a book chapter is researched with the template of the book, whatever the card\'s own style is', async () => {
+  for (const [book, id] of [[undefined, 'general'], [{ template: 'book-chapter', request: {} }, 'book-chapter']]) {
+    const w = await wiring({ kind: 'topic', reply: () => reply('### 結論\n\n新內容') });
+    await w.view.researchRun.researchCard(w.node, { choices: { requirements: '寫這一章', referenceGroups: [], researchMode: 'local', visualMode: 'off' }, plan: 'none', signal: new AbortController().signal, charts: false, ...(book ? { book } : {}) });
+    assert.equal(w.calls.asks.length, 1);
+    const used = w.calls.asks[0].detailTemplate?.id;
+    assert.equal(used === 'book-chapter', id === 'book-chapter', String(used));
+  }
 });
 
 test('integrate children: top keeps the old text, fresh backs up and carries old links over, merge adds one log line (counterexamples 8, 9)', async () => {
@@ -798,6 +807,24 @@ test('integrate children: top keeps the old text, fresh backs up and carries old
   assert.equal(logBody(mergeSaved.detail).length, logBody(merge.before.detail).length + 1);
 });
 
+test('integrate children: text the AI did not write alone is backed up before it is replaced, and the card says so; the AI\'s own text is not', async () => {
+  const run = async (own, extra = {}) => {
+    const w = await wiring({ kind: 'topic', ai: !own, reply: () => reply(`### ${names.core}\n\n整合 G1`) });
+    const kept = require('./support-just-done.cjs').watchDone(w.view), raw = w.raw();
+    await w.view.topicIntegration.integrateChildren(w.node, { referenceGroups: [{ id: 'g', name: 'G', location: 'x', documents: [{ path: 'S.md', content: 'x' }] }], outputLanguage: 'zh-TW', researchMode: 'local', ...extra }, '', async (_r, write, summary, detail) => { await write(summary, detail); }, message => w.calls.failed.push(message));
+    assert.ok((await w.saved()).detail.includes('整合 G1'), w.calls.failed.join('|'));
+    return { files: backupKeys(w.files).map(key => w.contents.get(key)), raw, items: kept().items };
+  };
+  const mine = await run(true);
+  assert.deepEqual(mine.files, [mine.raw], 'the whole note as it was');
+  assert.equal(mine.items.length, 1);
+  assert.equal(mine.items[0].detail, true);
+  assert.ok(mine.items[0].backup);
+  assert.deepEqual((({ files, items }) => ({ files, items }))(await run(false)), { files: [], items: [] });
+  assert.equal((await run(true, { subtreeIntegration: true })).items.length, 1, 'a whole branch, which writes anew by itself, says so too');
+  assert.equal((await run(true, { updateMode: 'fresh' })).items.length, 0, 'a rewrite that was asked for is no news');
+});
+
 test('integrate children: a failed top invariant or a failed backup writes nothing and reports why (counterexamples 2, 7)', async () => {
   const run = async w => {
     await w.view.topicIntegration.integrateChildren(w.node, { referenceGroups: [{ id: 'g', name: 'G', location: 'x', documents: [{ path: 'S.md', content: 'x' }] }], outputLanguage: 'zh-TW', researchMode: 'local' }, '', async (_r, write, summary, detail) => { await write(summary, detail); }, message => w.calls.failed.push(message));
@@ -825,9 +852,7 @@ test('not touched by the write-back: merge-topics and AIM never import it, and t
   const path = require('node:path');
   const walk = dir => fs.readdirSync(path.join(S.root, dir), { withFileTypes: true }).flatMap(entry => entry.isDirectory() ? (entry.name === 'node_modules' || entry.name === 'tests' ? [] : walk(path.join(dir, entry.name))) : /\.ts$/.test(entry.name) ? [path.join(dir, entry.name)] : []);
   const users = ['experiences', 'core', 'ai'].flatMap(walk).filter(file => /note-writeback/.test(fs.readFileSync(path.join(S.root, file), 'utf8')));
-  assert.deepEqual(users.sort(), ['experiences/visual-map/integrate-children.ts', 'experiences/visual-map/note-backup.ts', 'experiences/visual-map/research-proof.ts', 'experiences/visual-map/research-write.ts', 'experiences/visual-map/topic-run-ports.ts', 'experiences/visual-map/topic-run.ts']);
-  const run = fs.readFileSync(path.join(S.root, 'experiences/visual-map/topic-run.ts'), 'utf8');
-  assert.equal(run.match(/composeWriteback\b/g).length >= 1, true);
+  assert.deepEqual(users.sort(), ['experiences/visual-map/ai-note-write.ts', 'experiences/visual-map/card-research.ts', 'experiences/visual-map/integrate-children.ts', 'experiences/visual-map/note-backup.ts', 'experiences/visual-map/research-proof.ts', 'experiences/visual-map/research-write.ts', 'experiences/visual-map/topic-run-ports.ts']);
   const selection = fs.readFileSync(path.join(S.root, 'experiences/visual-map/selection-synthesis-run.ts'), 'utf8');
   assert.ok(selection.length > 1000);
   assert.doesNotMatch(selection, /composeWrite|updateMode|chartGuard/, 'selection synthesis does not go through the write-back');
@@ -1072,7 +1097,7 @@ test('K1 top: the 0.29.0 hypothesis note (two stacked 目前判斷 blocks) takes
 
 test('K1 top: every 0.29.0 fixture takes new content under its old headings; the old text stays byte for byte, footnotes and tables included', () => {
   const cases = {
-    standard: [['核心結論', '核心結論'], ['背景與機制', '關鍵知識'], ['不同看法與限制', '取捨與限制'], ['待確認問題', '待確認事項'], ['來源', '證據與來源']],
+    standard: [['核心結論', '核心結論'], ['背景與機制', '關鍵知識'], ['不同看法與限制', '取捨與限制'], ['可以接著研究', '待確認事項'], ['來源', '證據與來源']],
     textbook: [['背景與機制', '關鍵知識'], ['不同看法與限制', '取捨與限制'], ['來源', '證據與來源']],
     atomic: [['一句話', '定義'], ['為什麼', '解釋'], ['出處', '證據與來源']],
     evidence: [['摘要', '內容'], ['和哪些議題有關', '支持或反駁'], ['出處', '證據與來源']],
@@ -1080,8 +1105,8 @@ test('K1 top: every 0.29.0 fixture takes new content under its old headings; the
     action: [['目標與完成條件', '目標'], ['步驟', '步驟'], ['參考資料', '證據與來源']]
   };
   const structures = {
-    standard: ['核心結論', '背景與機制', '不同看法與限制', '待確認問題', '來源', '更新紀錄'],
-    textbook: ['核心結論', '背景與機制', '不同看法與限制', '待確認問題', '來源', '更新紀錄'],
+    standard: ['核心結論', '背景與機制', '不同看法與限制', '可以接著研究', '來源', '更新紀錄'],
+    textbook: ['核心結論', '背景與機制', '不同看法與限制', '可以接著研究', '來源', '更新紀錄'],
     atomic: ['一句話', '為什麼', '例子', '出處', '更新紀錄'],
     evidence: ['摘要', '可信度', '和哪些議題有關', '出處', '更新紀錄'],
     conclusion: ['結論', '信心', '依據', '適用範圍', '影響與下一步', '來源', '更新紀錄'],

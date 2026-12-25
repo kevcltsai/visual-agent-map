@@ -55,13 +55,60 @@ export class CardDrop {
         this.mapLayout.arrangeAll(map);
         return;
       }
-      this.placeDroppedCard(map, current, position);
+      // Let go on top of another card, it stops at the nearest free place; the others stay where the user put them.
+      const at = new Map([[current.id, position]]);
+      const clear = this.mapLayout.clearOffset(map, at);
+      if (this.takesPlace(map, at, clear)) {
+        this.placeDroppedCard(map, current, position);
+        this.mapLayout.cardsGrew(map, new Set([current.id]), "dropped");
+      } else this.placeDroppedCard(map, current, { x: position.x + clear.x, y: position.y + clear.y });
     };
   }
+  /**
+   * Let go between two of its siblings where there is no room: the free place beside them would leave the order as it was, so the
+   * drag would do nothing. There the card gets the place it was given, and the siblings after it move on.
+   */
+  private takesPlace(
+    map: MapDocument,
+    at: ReadonlyMap<string, { x: number; y: number }>,
+    clear: { x: number; y: number }
+  ): boolean {
+    if (map.aim || (!clear.x && !clear.y) || !this.mapLayout.placesLocally(map)) return false;
+    const after = (dx: number, dy: number): MapDocument => ({
+      ...map,
+      nodes: map.nodes.map(node => {
+        const place = at.get(node.id);
+        return place ? { ...node, x: place.x + dx, y: place.y + dy } : node;
+      })
+    });
+    const given = after(0, 0);
+    const free = after(clear.x, clear.y);
+    const dropped = new Set(at.keys());
+    return given.nodes.some(node => {
+      if (!node.parentId || !dropped.has(node.id) || !this.droppedAmongSiblings(given, node, dropped)) return false;
+      const order = (from: MapDocument): string =>
+        this.mapLayout
+          .onScreenSiblingOrder(from, node.parentId!)
+          .filter(item => item.parentId === node.parentId)
+          .map(item => item.id)
+          .join();
+      return order(given) !== order(free);
+    });
+  }
   /** The map edit for a dropped group of cards (one undo step); built outside enableDrag for the reason of cardDropEdit. */
-  groupDropEdit(origins: Map<string, { x: number; y: number }>, dx: number, dy: number): (map: MapDocument) => void {
+  groupDropEdit(
+    origins: Map<string, { x: number; y: number }>,
+    dropX: number,
+    dropY: number
+  ): (map: MapDocument) => void {
     const from = new Map(origins);
     return map => {
+      // The group keeps its shape and moves on together until it covers none of the other cards.
+      const at = new Map([...from].map(([id, origin]) => [id, { x: origin.x + dropX, y: origin.y + dropY }]));
+      const clear = this.mapLayout.clearOffset(map, at);
+      const inPlace = this.takesPlace(map, at, clear);
+      const dx = dropX + (inPlace ? 0 : clear.x);
+      const dy = dropY + (inPlace ? 0 : clear.y);
       for (const [id, origin] of from) {
         const current = map.nodes.find(n => n.id === id);
         if (!current) continue;
@@ -89,6 +136,7 @@ export class CardDrop {
       }
       for (const parentId of aligned) map.nodes = this.mapLayout.onScreenSiblingOrder(map, parentId);
       this.reorderDroppedByRow(map, rows);
+      if (inPlace) this.mapLayout.cardsGrew(map, new Set(from.keys()), "dropped");
     };
   }
   /** True when a picked card dropped with the group's offset has its middle over a card of a dragged branch that stays put. */

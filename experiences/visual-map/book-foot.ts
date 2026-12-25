@@ -1,9 +1,13 @@
 import { t, type TranslationKey } from "../../i18n";
 import type { BookProgressModel, StageCell } from "../../core/book-pipeline/progress";
 
-/** "About N minutes left" from seconds, rounded to the minute; under half a minute it says "under 1 minute". */
-export function bookEtaText(seconds: number): string {
+/**
+ * "About N minutes left" from seconds, rounded to the minute; under half a minute it says "under 1 minute". `forYou`: the stretch ends
+ * at a stop that waits for the owner, so it says when to come back.
+ */
+export function bookEtaText(seconds: number, forYou = false): string {
   const minutes = Math.round(seconds / 60);
+  if (forYou) return minutes < 1 ? t("ui.book_eta_you_under_minute") : t("ui.book_eta_you_0", minutes);
   return minutes < 1 ? t("ui.book_eta_under_minute") : t("ui.book_eta_0", minutes);
 }
 
@@ -13,8 +17,15 @@ export function bookFootText(model: BookProgressModel): string {
   const pct = model.denominator ? Math.min(99, Math.round((model.lit / model.denominator) * 100)) : 0;
   return t("ui.book_foot_0", pct);
 }
+/** Planning and the trial end at a stop for the owner. */
+const FOR_YOU: readonly string[] = ["global", "plan", "chief", "trial"];
 /** The track in three colours (plan, writing, proofread lit lights) and, once known, the time left under it. The percentage is for screen readers only (owner 2026-12-23: the stage row says how far it is). */
-export function renderTrack(bar: HTMLElement, model: BookProgressModel): void {
+export function renderTrack(
+  bar: HTMLElement,
+  model: BookProgressModel,
+  /** Keeps the line true between two repaints: `text` is asked again as time passes. */
+  trackEta?: (element: HTMLElement, text: (seconds: number) => string) => void
+): void {
   const track = bar.createDiv("vam-book-track");
   const foot = bookFootText(model);
   // Every light lit while the run still ends: not a full bar either.
@@ -30,9 +41,10 @@ export function renderTrack(bar: HTMLElement, model: BookProgressModel): void {
     if (!count) continue;
     track.createSpan({ cls: `vam-book-seg is-${key}` }).style.width = `${(count / total) * 100}%`;
   }
-  // "About N minutes left" only when the runner has a real speed (ETA_MIN_CARDS finished cards); no number is made up.
-  if (model.etaSeconds !== undefined)
-    bar.createDiv("vam-book-foot").createSpan({ cls: "vam-book-bar-eta", text: bookEtaText(model.etaSeconds) });
+  if (model.etaSeconds === undefined) return;
+  const text = (seconds: number): string => bookEtaText(seconds, FOR_YOU.includes(model.say.code));
+  const eta = bar.createDiv("vam-book-foot").createSpan({ cls: "vam-book-bar-eta", text: text(model.etaSeconds) });
+  trackEta?.(eta, text);
 }
 
 export const CELL_KEY: Record<StageCell["key"], TranslationKey> = {

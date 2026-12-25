@@ -248,8 +248,10 @@ async function synthesisHarness({ language = 'en' } = {}) {
   await view.mapWrite.hydrate();
   const hold = () => { const gate = deferred(); gates.push(gate); return gate; };
   const note = async () => repo.readNote(parent.path);
-  const openSelection = async () => { const before = modals.length; view.selection.chatSelect(kids.map(k => k.id)); view.selectionSynthesis.integrateSelected(); await until(() => modals.length === before + 1); return modals.at(-1); };
-  return { openSelection, repo, app, view, plugin, doc, parent, kids, calls, notices, Notice, knobs, modals, hold, note, mapPath };
+  const openSelection = async () => { const before = modals.length; view.selection.chatSelect(kids.map(k => k.id)); view.synthesisDialog.openSelectionSynthesis(null); await until(() => modals.length === before + 1); return modals.at(-1); };
+  /** What was just finished, as the map marks it. */
+  const marks = () => view.noteRecord.justDone;
+  return { marks, openSelection, repo, app, view, plugin, doc, parent, kids, calls, notices, Notice, knobs, modals, hold, note, mapPath };
 }
 const untilAsync = async predicate => { for (let i = 0; i < 200; i++) { if (await predicate()) return; await new Promise(r => setImmediate(r)); } throw new Error('condition not reached'); };
 const panelOf = (modal, index = 0) => findAll(modal.contentEl, i => hasCls(i, 'vam-next-research'))[index];
@@ -296,6 +298,18 @@ integrationTest('research Notice (requirement change D-2026-12-02): every resear
   actionNotices(h).at(-1).actions[0].click();
   assert.deepEqual(opened, [h.parent.id], 'View opens the details');
 });
+test('the cards of one batch report the same sentence: it stands on the screen once, and comes again when it was closed', () => {
+  const shown = [];
+  class Notice { constructor(text) { this.containerEl = { isConnected: true, addClass() {} }; shown.push([text, this]); } }
+  const { sayOnce } = load('ui/background-run.ts', { obsidian: { ...obsidian, Notice } }, { window: {} });
+  for (let i = 0; i < 3; i++) sayOnce('Nothing found.');
+  sayOnce('Something else.');
+  assert.equal(shown.map(([text]) => text).join('|'), 'Nothing found.|Something else.');
+  shown[0][1].containerEl.isConnected = false;
+  sayOnce('Nothing found.');
+  assert.equal(shown.length, 3);
+});
+
 test('background notice: a single action, several actions, or none', () => {
   const dom = require('../support-dom.cjs');
   const log = []; const Notice = dom.makeNotice(log);
@@ -349,9 +363,10 @@ integrationTest('multi-select synthesis: pressing hides the dialog; directions, 
   const created = await h.repo.readNote(saved.nodes.at(-1).path);
   assert.equal(created.title, 'Cooking water'); assert.equal(created.summary, 'Draft summary'); assert.equal(created.status, 'completed');
   assert.equal(h.view.plugin.topicRuns.synthesis.syntheses(h.view).selection, null);
-  assert.equal(actionNotices(h).filter(n => n.actions[0].text === 'Undo').length, 1);
+  assert.equal(actionNotices(h).filter(n => n.actions[0].text === 'Undo').length, 0, 'no notice says it is done');
   const createdPath = saved.nodes.at(-1).path;
-  pressNotice(h, 'Undo'); await tick(); await tick(); await tick();
+  assert.ok(h.marks().cards(h.view.map.id, h.view.map.nodes, h.view.notes).includes(saved.nodes.at(-1).id), 'the new card is marked');
+  h.view.historyTravel.undoStep(h.marks().stepOf(h.view.map.id)); await tick(); await tick(); await tick();
   assert.equal((await h.repo.readMap(h.mapPath)).nodes.length, before, 'Undo removes the new topic from the map');
   assert.ok(!h.app.vault.getAbstractFileByPath(createdPath), 'and its note leaves the topic folder (parked in Unassigned)');
   await h.view.history.redo().redo();
@@ -401,8 +416,20 @@ integrationTest('multi-select synthesis: Stop on the bar writes nothing and show
   assert.equal((await h.repo.readMap(h.mapPath)).nodes.length, notesBefore, 'nothing is created before the result arrives');
   draftGate.resolve(); await untilAsync(async () => (await h.repo.readMap(h.mapPath)).nodes.length === notesBefore + 1);
   assert.equal(find(second.contentEl, i => hasCls(i, 'vam-next-review')), undefined);
-  assert.equal(actionNotices(h).length, 1); assert.equal(actionNotices(h)[0].actions[0].text, 'Undo');
+  assert.equal(actionNotices(h).length, 0, 'no notice says it is done'); assert.ok(h.marks().stepOf(h.view.map.id));
   assert.equal(h.modals.length, 2, 'no review dialog opens'); assert.equal(h.view.plugin.topicRuns.synthesis.syntheses(h.view).selection, null);
+});
+integrationTest('multi-select synthesis: the button starts it at once, with the full notes and no dialog; the new card is marked, and one undo removes it', async () => {
+  const h = await synthesisHarness();
+  const before = (await h.repo.readMap(h.mapPath)).nodes.length;
+  h.view.selection.chatSelect(h.kids.map(kid => kid.id));
+  h.view.selectionSynthesis.integrateSelected();
+  await untilAsync(async () => (await h.repo.readMap(h.mapPath)).nodes.length === before + 1);
+  assert.equal(h.modals.length, 0); assert.equal(h.calls.length, 1); assert.equal(h.calls[0].directions, false);
+  await until(() => h.marks().stepOf(h.view.map.id));
+  assert.equal(actionNotices(h).length, 0);
+  h.view.historyTravel.undoStep(h.marks().stepOf(h.view.map.id));
+  await untilAsync(async () => (await h.repo.readMap(h.mapPath)).nodes.length === before);
 });
 integrationTest('multi-select synthesis: nothing is created when a source changed while the result was being made', async () => {
   const h = await synthesisHarness();
@@ -553,7 +580,7 @@ integrationTest('outline import dialog: the line says "Follow the card type"; th
 
 // ---- B2-feat: integration from the chat (no dialog, the user's message is the direction) ---------------------------------
 const NOT_UNDOABLE_TEXT = 'Undo takes back this reply’s changes, but not the AI work it started (research, expand, integrate, rating, merge, picture search); that work records its own undo step when it finishes. Once it writes to these cards, this reply can no longer be undone.';
-const chatApply = async (h, actions, message, baseline = {}) => (await h.view.chatReplyLoop.applyMapChatActions({ actions, rejected: [], message }, { mdHashes: {}, topicHashes: baseline, selectedIds: h.view.chatControl.chatSelectionIds() })).filter(l => l.text !== NOT_UNDOABLE_TEXT);
+const chatApply = async (h, actions, message, baseline = {}) => (await h.view.chatTurns.replyLoop.applyMapChatActions({ actions, rejected: [], message }, { mdHashes: {}, topicHashes: baseline, selectedIds: h.view.chatTurns.control.chatSelectionIds() })).filter(l => l.text !== NOT_UNDOABLE_TEXT);
 const synth = (nodeIds, extra = {}) => ({ kind: 'run_map_action', action: 'synthesize', nodeIds, title: '', goal: '', direction: 'model words', mode: '', images: false, ...extra });
 const spyOptions = h => { const seen = []; for (const name of ['startSynthesis', 'startSelectionSynthesis']) { const at = name === 'startSynthesis' ? h.view.synthesisDialog : h.view.selectionSynthesis; const original = at[name].bind(at); at[name] = (target, options, ...rest) => { const { signal, onProgress, ...kept } = options; seen.push({ name, options: JSON.parse(JSON.stringify(kept)), direction: rest[0], hadSignal: !!signal }); return original(target, options, ...rest); }; } return seen; };
 
@@ -566,7 +593,8 @@ integrationTest('B2 synthesize (chat): one card with subtopics is integrated int
   assert.equal(h.calls.length, 1); assert.equal(h.calls[0].directions, false, 'the directions step is skipped');
   assert.equal(h.calls[0].context.task, 'Integrate around sleep debt', 'the request task is the message, not the model\'s direction');
   assert.match((await h.note()).detail, /Draft detail/); assert.equal(h.view.plugin.topicRuns.synthesis.syntheses(h.view).topics.size, 0);
-  assert.equal(actionNotices(h).filter(n => n.actions[0].text === 'Undo').length, 1, 'the usual done Notice with Undo');
+  assert.equal(actionNotices(h).length, 0, 'no notice says it is done');
+  assert.equal(h.view.noteRecord.justDone.stepOf(h.view.map.id), h.view.history.undoEntry, 'its card is marked, with the step that takes it back');
 });
 integrationTest('B2 synthesize (chat): the selection is the target when the reply names none', async () => {
   const h = await synthesisHarness();

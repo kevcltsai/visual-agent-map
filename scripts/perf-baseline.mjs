@@ -216,8 +216,8 @@ async function measureMap(cdp, samples, ai) {
   // summary is written only by running the card, so the apply path skips it.
   for (let i = 0; i < (ai ? 0 : samples); i++) {
     const id = `perf-b${i % 5}-l${(i >> 1) % 6}`;
-    const r = await cdp.evaluate(`(async()=>{const v=${view};const now=await v.chatWriter.chatTopicNow(${JSON.stringify(id)});
-return __vamPerf.call(()=>v.applyMapChatActions({actions:[{kind:"update_summary",nodeId:${JSON.stringify(id)},summary:"Perf summary ${i}"}],rejected:[]},{mdHashes:{},topicHashes:{[${JSON.stringify(id)}]:{title:now.title,parentId:now.parentId}},mapSourcePaths:[]}))})()`);
+    const r = await cdp.evaluate(`(async()=>{const v=${view};const now=await v.chatTurns.writer.chatTopicNow(${JSON.stringify(id)});
+return __vamPerf.call(()=>v.chatTurns.replyLoop.applyMapChatActions({actions:[{kind:"update_summary",nodeId:${JSON.stringify(id)},summary:"Perf summary ${i}"}],rejected:[]},{mdHashes:{},topicHashes:{[${JSON.stringify(id)}]:{title:now.title,parentId:now.parentId}},mapSourcePaths:[]}))})()`);
     const status = r.value?.[0]?.outcome?.status ?? r.value?.[0]?.status;
     if (status !== "done") throw new Error(`update_summary did not apply: ${JSON.stringify(r.value).slice(0, 300)}`);
     out.summary.push(r.ms);
@@ -237,7 +237,7 @@ async function measureBatch(cdp, mapPath, cards) {
   await open(cdp, mapPath, cards);
   await cdp.evaluate(probe);
   const actions = Array.from({ length: 10 }, (_, i) => ({ kind: "add_child", parentId: "perf-b0", title: `Batch card ${i}`, summary: `Synthetic batch card ${i}.` }));
-  const r = await cdp.evaluate(`(()=>{const v=${view};return __vamPerf.call(()=>v.applyMapChatActions({actions:${JSON.stringify(actions)},rejected:[]},{mdHashes:{},topicHashes:{},mapSourcePaths:[]}))})()`);
+  const r = await cdp.evaluate(`(()=>{const v=${view};return __vamPerf.call(()=>v.chatTurns.replyLoop.applyMapChatActions({actions:${JSON.stringify(actions)},rejected:[]},{mdHashes:{},topicHashes:{},mapSourcePaths:[]}))})()`);
   const count = await cdp.evaluate(`${view}.map.nodes.length`);
   if (count !== cards + 10) throw new Error(`Batch add left ${count} cards, expected ${cards + 10}: ${JSON.stringify(r.value).slice(0, 300)}`);
   return r.ms;

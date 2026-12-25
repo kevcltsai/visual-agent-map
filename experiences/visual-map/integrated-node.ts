@@ -36,7 +36,8 @@ export interface IntegratedNodeHost {
   owner(): object;
   closed(): boolean;
   render(): void;
-  focusNode(target: MapNode): void;
+  /** The new card comes into view; a card being read stays open. */
+  showMade(target: MapNode): void;
 }
 
 /** The write of a synthesis draft: the new topic, its links to the sources and its place on the map. */
@@ -201,21 +202,25 @@ export class IntegratedNode {
       );
       await this.mapWrite.hydrate();
       this.host.render();
-      this.host.focusNode(integrated);
+      this.host.showMade(integrated);
+      this.noteRecord.markMade(integrated.id, previousEntry);
       try {
         // Best effort: a note that was written is never put at risk by the diagram step.
         const savedNote = await this.plugin.repo.readNote(integrated.path, this.map ?? undefined);
-        this.noteRecord.queueCharts({
-          path: integrated.path,
-          saved: savedNote,
-          context,
-          detail: savedNote.detail,
-          formatIssues: result.formatIssues,
-          model,
-          reasoning: task.reasoning,
-          language,
-          template: detailTemplate
-        });
+        this.plugin.topicRuns.charts.queue(
+          {
+            path: integrated.path,
+            saved: savedNote,
+            context,
+            detail: savedNote.detail,
+            formatIssues: result.formatIssues,
+            model,
+            reasoning: task.reasoning,
+            language,
+            template: detailTemplate
+          },
+          this.noteRecord.charts()
+        );
       } catch (error) {
         console.warn("Visual Agent Map chart step", error);
       }
@@ -242,7 +247,7 @@ export class IntegratedNode {
           await this.plugin.rebuildDerivedData({ roots: [], mapIds: [disk.id] });
           await this.mapWrite.hydrate();
           this.host.render();
-          this.host.focusNode(integrated);
+          this.host.showMade(integrated);
         } catch {
           this.host.render();
           new Notice(t("ui.synthesis_saved_refresh_failed"));

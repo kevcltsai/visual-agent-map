@@ -2,6 +2,10 @@ import { t } from "../../i18n";
 import type { ResearchProofOutcome } from "../../core/steps/research-proof/outcome";
 import type { ResearchImageOutcome } from "../../core/steps/research-image/outcome";
 
+/** Sources nobody read. When every sentence was compared, only one that a sentence rests on (a picture's address is none). */
+const unreadIn = (outcome: ResearchProofOutcome): number =>
+  outcome.compared === undefined || outcome.openFrom?.some(item => item.read === false) ? outcome.unreadable : 0;
+
 /**
  * The completion line of the proofread of one card or of a batch (counts, not a line per card); undefined when no card was
  * proofread (Brief and the book add none). A "fix" skip means nothing was written, so its fixes and unchanged problems are not reported.
@@ -16,9 +20,10 @@ export function researchProofLine(outcomes: readonly ResearchProofOutcome[]): st
     if (one.skipped) return t("ui.proof_unfixed_0", reason(one));
     const parts = [
       ...(one.fixed ? [t("ui.proof_fixed_0", one.fixed)] : []),
+      ...(one.claimsRemoved ? [t("ui.proof_removed_0", one.claimsRemoved)] : []),
       ...(one.unverified ? [t("ui.proof_unverified_0", one.unverified)] : []),
       ...(one.unchanged ? [t("ui.proof_unchanged_0", one.unchanged)] : []),
-      ...(one.unreadable ? [t("ui.proof_unreadable_0", one.unreadable)] : []),
+      ...(unreadIn(one) ? [t("ui.proof_unreadable_0", unreadIn(one))] : []),
       ...(one.noSources ? [t("ui.proof_no_sources")] : [])
     ];
     return t("ui.proof_prefix_0", parts.length ? parts.join(join) : t("ui.proof_clean"));
@@ -27,13 +32,15 @@ export function researchProofLine(outcomes: readonly ResearchProofOutcome[]): st
     outcomes.reduce((total, outcome) => total + pick(outcome), 0);
   const fixed = sum(outcome => (outcome.skipped ? 0 : outcome.fixed));
   const unverified = sum(outcome => outcome.unverified);
+  const removed = sum(outcome => (outcome.skipped ? 0 : (outcome.claimsRemoved ?? 0)));
   const unchanged = sum(outcome => (outcome.skipped ? 0 : outcome.unchanged));
-  const unreadable = sum(outcome => outcome.unreadable);
+  const unreadable = sum(unreadIn);
   const noSources = outcomes.filter(outcome => outcome.noSources).length;
   const notProofread = outcomes.filter(outcome => outcome.skipped?.phase === "proof").length;
   const notFixed = outcomes.filter(outcome => outcome.skipped?.phase === "fix").length;
   const parts = [
     ...(fixed ? [t("ui.proof_fixed_0", fixed)] : []),
+    ...(removed ? [t("ui.proof_removed_0", removed)] : []),
     ...(unverified ? [t("ui.proof_unverified_0", unverified)] : []),
     ...(unchanged ? [t("ui.proof_unchanged_0", unchanged)] : []),
     ...(unreadable ? [t("ui.proof_unreadable_0", unreadable)] : []),

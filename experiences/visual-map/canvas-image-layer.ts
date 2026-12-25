@@ -79,6 +79,11 @@ export class CanvasImageLayer {
   private get mapLayout(): MapLayout {
     return this.host.mapLayout();
   }
+  /** A repaint replaces the field being typed in (a text block, a frame's label): keep what was typed and reopen it afterwards (not a blur commit). */
+  suspendEdits(): void {
+    if (this.textNodes.suspendTextEdit) this.textNodes.textEditDraft = this.textNodes.suspendTextEdit();
+    this.summaries.suspendLabelEdit();
+  }
   /**
    * Draws the map's free images in one layer at the end of the stage, so Tab reaches them after the topic cards and
    * they paint behind the cards. A file that cannot be found shows a named placeholder; the item stays in the map.
@@ -140,7 +145,7 @@ export class CanvasImageLayer {
         if (annotated) picture?.remove();
         else el.empty();
         el.addClass("is-missing");
-        el.createSpan({ text: name });
+        el.createSpan({ text: t("ui.card_cover_missing_0", name) });
       };
       if (!source) placeholder();
       else {
@@ -465,7 +470,7 @@ export class CanvasImageLayer {
       id,
       items => resizeKeepRatio(items, id, width),
       map => {
-        this.mapLayout.tidyAfterResize(map, new Set(), new Set([id]));
+        this.mapLayout.imageResized(map, id);
         map.nodes = dockImageRoots(map.nodes, map.canvasItems ?? [], new Set([id]));
       }
     );

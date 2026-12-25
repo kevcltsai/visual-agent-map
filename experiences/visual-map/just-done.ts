@@ -1,0 +1,528 @@
+import { Modal, type App } from "obsidian";
+import { t } from "../../i18n";
+import type VisualAgentMapPlugin from "../../main";
+import type { MapNode } from "../../map-model";
+import type { Note } from "../../repository";
+import type { SkipReason } from "./research-report";
+import type { Action } from "./session/map-session";
+import { paintGlow } from "./card-depth";
+
+/** What a research left for the user to look at. "cross": the cards of the run were not all compared with each other; "not-started": no card was
+ * started and nothing said why; these two name no card. */
+export type LeftKind =
+  "unsure" | "failed" | "cross" | "no-web" | "locked" | "busy" | "vague" | "nothing" | "changed" | "not-started";
+export interface LeftItem {
+  kind: LeftKind;
+  /** The card; "" for "cross" and "not-started". */
+  id: string;
+  /** "unsure": the note as it was. */
+  backup?: string;
+  /** "unsure" of the text inside the card, not of its summary. */
+  detail?: true;
+  /** "failed": why. */
+  why?: string;
+}
+/** The cards of a research that have not come out yet, and how it writes them. */
+export interface ResearchRest {
+  depth: "full" | "quick";
+  ids: string[];
+}
+interface MapState {
+  /** The cards the last research wrote and nobody opened yet. */
+  done: Set<string>;
+  left: LeftItem[];
+  /** Kept while a research runs, so one that Obsidian or the map was closed on can be finished later. */
+  rest: ResearchRest | null;
+  /** Cards whose last research was a quick one that has not come out. */
+  quick: Set<string>;
+  /** Failed cards the user wants to hear nothing more about. The card itself still says that it failed. */
+  quiet: Set<string>;
+}
+
+const KINDS: readonly LeftKind[] = [
+  "unsure",
+  "not-started",
+  "failed",
+  "cross",
+  "no-web",
+  "locked",
+  "busy",
+  "vague",
+  "nothing",
+  "changed"
+];
+const TOLD_SKIPS: ReadonlySet<string> = new Set(["locked", "vague", "nothing", "changed"]);
+const slotOf = (mapId: string): string => `vam-just-done:${mapId}`;
+
+function readState(value: unknown): MapState {
+  const saved = (value ?? {}) as {
+    done?: unknown;
+    left?: unknown;
+    rest?: Partial<ResearchRest> | null;
+    quick?: unknown;
+    quiet?: unknown;
+  };
+  const idsIn = (list: unknown): string[] =>
+    Array.isArray(list) ? list.filter((id): id is string => typeof id === "string") : [];
+  const left = Array.isArray(saved.left)
+    ? (saved.left as Array<Partial<LeftItem> | null>).flatMap(item =>
+        item && KINDS.includes(item.kind as LeftKind) && typeof item.id === "string"
+          ? [
+              {
+                kind: item.kind!,
+                id: item.id,
+                ...(typeof item.backup === "string" ? { backup: item.backup } : {}),
+                ...(typeof item.why === "string" ? { why: item.why } : {}),
+                ...(item.detail === true ? { detail: true as const } : {})
+              }
+            ]
+          : []
+      )
+    : [];
+  const ids = Array.isArray(saved.rest?.ids) ? saved.rest.ids.filter(id => typeof id === "string") : [];
+  const depth = saved.rest?.depth === "quick" ? "quick" : "full";
+  return {
+    done: new Set(idsIn(saved.done)),
+    left,
+    rest: ids.length ? { depth, ids } : null,
+    quick: new Set(idsIn(saved.quick)),
+    quiet: new Set(idsIn(saved.quiet))
+  };
+}
+
+interface DeviceStorage {
+  loadLocalStorage?(key: string): unknown;
+  saveLocalStorage?(key: string, data: unknown): void;
+}
+
+/**
+ * The cards a research has just written, marked on the card itself until it is opened, and what the run left for the user. Kept by map
+ * on this device, so both are still there after Obsidian was closed. One for the plugin: every tab of a map shows the same.
+ */
+export class JustDone {
+  private readonly states = new Map<string, MapState>();
+  private readonly backups = new Map<string, string>();
+  /** The undo step of the last merge or integration of a map, while its card is still marked. */
+  private readonly steps = new Map<string, Action>();
+  /** The cards each undo step of a research wrote; `marked`: those that were still marked when the step was undone. */
+  private readonly writes = new WeakMap<object, { ids: readonly string[]; marked: string[] }>();
+  constructor(private readonly plugin: VisualAgentMapPlugin) {}
+
+  private state(mapId: string): MapState {
+    let state = this.states.get(mapId);
+    if (!state) {
+      let saved: unknown = null;
+      try {
+        saved = (this.plugin.app as DeviceStorage | undefined)?.loadLocalStorage?.(slotOf(mapId));
+      } catch {
+        // Nothing kept on this device.
+      }
+      this.states.set(mapId, (state = readState(saved)));
+    }
+    return state;
+  }
+  private closing = false;
+  /** Obsidian or VAM closes: what the runs report while they are cut off is not kept, so their open cards stay to be finished. */
+  close(): void {
+    this.closing = true;
+  }
+  private changed(mapId: string): void {
+    if (this.closing) return;
+    const { done, left, rest, quick, quiet } = this.state(mapId);
+    try {
+      (this.plugin.app as DeviceStorage | undefined)?.saveLocalStorage?.(
+        slotOf(mapId),
+        done.size || left.length || rest || quick.size || quiet.size
+          ? {
+              done: [...done],
+              left,
+              ...(rest ? { rest } : {}),
+              ...(quick.size ? { quick: [...quick] } : {}),
+              ...(quiet.size ? { quiet: [...quiet] } : {})
+            }
+          : null
+      );
+    } catch {
+      // Not kept on this device: the marks last until Obsidian is closed.
+    }
+    for (const view of this.plugin.views?.() ?? []) view.researchPaint?.followDone(mapId);
+  }
+  private keep(mapId: string, item: LeftItem): void {
+    const state = this.state(mapId);
+    if (item.id && item.kind !== "unsure") this.cameOut(state, item.id);
+    if (item.kind === "failed") state.quiet.delete(item.id);
+    const same = (other: LeftItem): boolean =>
+      other.id === item.id &&
+      (item.id ? (other.kind === "unsure") === (item.kind === "unsure") : other.kind === item.kind);
+    state.left = [...state.left.filter(other => !same(other)), item];
+    this.changed(mapId);
+  }
+
+  /**
+   * A new research starts: the last one's marks go. A summary of the user's that was replaced stays told until it is looked at.
+   * `rest`: the cards it is to write, where the user can go on with it later; `all`: the cards of any research.
+   */
+  begin(mapId: string, rest?: ResearchRest, all = rest): void {
+    const state = this.state(mapId);
+    state.done.clear();
+    this.steps.delete(mapId);
+    // Nothing from the web: still so until the card really gets another text (a run may be stopped before it reaches the card).
+    state.left = state.left.filter(item => item.kind === "unsure" || item.kind === "no-web");
+    state.rest = rest?.ids.length ? { depth: rest.depth, ids: [...rest.ids] } : null;
+    for (const id of all?.ids ?? []) {
+      if (all!.depth === "quick") state.quick.add(id);
+      else state.quick.delete(id);
+    }
+    this.changed(mapId);
+  }
+  /** The last research of this card was a quick one that did not come out: 「再研究」 makes a quick one again. */
+  wasQuick(mapId: string, id: string): boolean {
+    return this.state(mapId).quick.has(id);
+  }
+  /** This card came out: it is no longer one to finish. */
+  private cameOut(state: MapState, id: string): void {
+    if (!state.rest?.ids.includes(id)) return;
+    const ids = state.rest.ids.filter(other => other !== id);
+    state.rest = ids.length ? { ...state.rest, ids } : null;
+  }
+  /** The research ended, was stopped by the user, or its open cards are not wanted any more. */
+  dropRest(mapId: string): void {
+    const state = this.state(mapId);
+    if (!state.rest) return;
+    state.rest = null;
+    this.changed(mapId);
+  }
+  /** The cards of the last research that never came out, those still on the map. */
+  restOf(mapId: string, nodes: readonly MapNode[]): ResearchRest | null {
+    const { rest } = this.state(mapId);
+    const ids = rest?.ids.filter(id => nodes.some(node => node.id === id)) ?? [];
+    return rest && ids.length ? { depth: rest.depth, ids } : null;
+  }
+  /** `step`: the undo step of the write. */
+  written(mapId: string, id: string, step?: object, undone = false): void {
+    if (step) this.writes.set(step, { ids: [id], marked: undone ? [id] : [] });
+    const state = this.state(mapId);
+    this.cameOut(state, id);
+    state.quick.delete(id);
+    if (!undone) state.done.add(id);
+    // What this very run found out about the card it wrote stays; it was told before the card came out.
+    state.left = state.left.filter(item => item.id !== id || item.kind === "unsure" || item.kind === "no-web");
+    this.changed(mapId);
+  }
+  /** A research with the web on wrote this card. `found` false: nothing came from the web, the text is what the AI knew already. */
+  searched(mapId: string, id: string, found: boolean): void {
+    if (!found) return this.keep(mapId, { kind: "no-web", id });
+    const state = this.state(mapId);
+    if (!state.left.some(item => item.id === id && item.kind === "no-web")) return;
+    state.left = state.left.filter(item => item.id !== id || item.kind !== "no-web");
+    this.changed(mapId);
+  }
+  /** `step` takes back what a research wrote to all these cards. */
+  wroteAll(step: object, ids: readonly string[]): void {
+    this.writes.set(step, { ids, marked: [] });
+  }
+  /** A merge or an integration wrote this card: only it is marked now, and `step` takes it back. */
+  made(mapId: string, id: string, step: Action | undefined): void {
+    const { done } = this.state(mapId);
+    done.clear();
+    done.add(id);
+    if (step) this.steps.set(mapId, step);
+    else this.steps.delete(mapId);
+    this.changed(mapId);
+  }
+  /** `step` was taken back: what it made is no longer marked. */
+  undone(mapId: string, step: object): void {
+    if (this.steps.get(mapId) === step) this.seeAll(mapId);
+    const write = this.writes.get(step);
+    if (!write) return;
+    const { done } = this.state(mapId);
+    write.marked = write.ids.filter(id => done.delete(id));
+    if (write.marked.length) this.changed(mapId);
+  }
+  /** `step` was done again: the cards it wrote are marked again when they were. */
+  redone(mapId: string, step: object): void {
+    const write = this.writes.get(step);
+    if (!write?.marked.length) return;
+    for (const id of write.marked) this.state(mapId).done.add(id);
+    this.changed(mapId);
+  }
+  stepOf(mapId: string): Action | undefined {
+    return this.steps.get(mapId);
+  }
+  failed(mapId: string, id: string, why = ""): void {
+    this.keep(mapId, { kind: "failed", id, ...(why ? { why } : {}) });
+  }
+  /** A card the run left alone. Only the reasons the user can do something about are kept. */
+  skipped(mapId: string, id: string, reason: SkipReason): void {
+    if (TOLD_SKIPS.has(reason)) this.keep(mapId, { kind: reason as LeftKind, id });
+  }
+  /** The research started no card: the cards that held it back, each with its reason, or that nothing began. */
+  notStarted(mapId: string, reasons: ReadonlyMap<string, SkipReason>): void {
+    let told = false;
+    for (const [id, reason] of reasons) {
+      if (reason !== "busy" && !TOLD_SKIPS.has(reason)) continue;
+      this.keep(mapId, { kind: reason as LeftKind, id });
+      told = true;
+    }
+    if (!told) this.keep(mapId, { kind: "not-started", id: "" });
+  }
+  /** Nothing to tell about this card after all. */
+  forget(mapId: string, id: string): void {
+    const state = this.state(mapId);
+    state.left = state.left.filter(item => item.id !== id || item.kind === "unsure");
+    this.changed(mapId);
+  }
+  crossLeft(mapId: string): void {
+    this.keep(mapId, { kind: "cross", id: "" });
+  }
+  /** Where the note file was saved before its text was replaced. */
+  backedUp(path: string, backup: string): void {
+    this.backups.set(path, backup);
+  }
+  /** A summary nobody knows the writer of was replaced. */
+  unsure(mapId: string, id: string, path: string): void {
+    const backup = this.backups.get(path);
+    this.keep(mapId, { kind: "unsure", id, ...(backup ? { backup } : {}) });
+  }
+  /** An integration replaced text the AI had not written alone; the note file was saved first. */
+  textReplaced(mapId: string, id: string, path: string): void {
+    const backup = this.backups.get(path);
+    this.keep(mapId, { kind: "unsure", id, detail: true, ...(backup ? { backup } : {}) });
+  }
+
+  /** The user opened this card. */
+  see(mapId: string, id: string): void {
+    if (this.state(mapId).done.delete(id)) this.changed(mapId);
+  }
+  seeAll(mapId: string): void {
+    this.state(mapId).done.clear();
+    this.steps.delete(mapId);
+    this.changed(mapId);
+  }
+  /**
+   * The list was looked at, or only this card of it ("": the line that names no card); `only`: the list showed nothing but this kind. The replaced texts have their own label and list, which stay until the user puts
+   * them away.
+   */
+  sawList(mapId: string, id?: string, only?: LeftKind): void {
+    const state = this.state(mapId);
+    state.left = state.left.filter(
+      item => item.kind === "unsure" || (id !== undefined && item.id !== id) || (!!only && item.kind !== only)
+    );
+    this.changed(mapId);
+  }
+  /** 「清掉這些提醒」 for all replaced texts at once: the earlier versions stay, and the card's menu opens them. */
+  dropReplaced(mapId: string): void {
+    const state = this.state(mapId);
+    state.left = state.left.filter(item => item.kind !== "unsure");
+    this.changed(mapId);
+  }
+  /** 「清掉這些提醒」 for what is left of a research. `failed`: the cards that say they failed; they are told again when they fail again. */
+  dropLeft(mapId: string, failed: readonly string[]): void {
+    const state = this.state(mapId);
+    state.left = state.left.filter(item => item.kind === "unsure");
+    for (const id of failed) state.quiet.add(id);
+    this.changed(mapId);
+  }
+  /** These cards run or no longer say they failed: the next failure is a new one. */
+  failedNoMore(mapId: string, ids: readonly string[]): void {
+    const { quiet } = this.state(mapId);
+    // Not a repaint: this is called while the header is drawn, and what it shows does not change by it.
+    for (const id of ids) quiet.delete(id);
+  }
+  quietOf(mapId: string): ReadonlySet<string> {
+    return this.state(mapId).quiet;
+  }
+  sawUnsure(mapId: string, id: string): void {
+    const state = this.state(mapId);
+    state.left = state.left.filter(item => item.kind !== "unsure" || item.id !== id);
+    this.changed(mapId);
+  }
+
+  /** The unopened cards that are still on the map and still hold what was written (an undo takes the text back, and the mark with it). */
+  cards(mapId: string, nodes: readonly MapNode[], notes: ReadonlyMap<string, Note>): string[] {
+    const { done } = this.state(mapId);
+    if (!done.size) return [];
+    // A chapter of a book stays an "idea" also once it is written: its rewrite takes its own mark away when it is undone.
+    const empty = (note?: Note): boolean => note?.status === "idea" && !note.pipelineStage;
+    return nodes
+      .filter(({ id }) => done.has(id) && !empty(notes.get(id)) && notes.get(id)?.status !== "error")
+      .map(({ id }) => id);
+  }
+  /** What is left on this map, a replaced summary first. A card whose note says it failed is in it until it is researched. */
+  left(mapId: string, nodes: readonly MapNode[], failedNow: readonly LeftItem[]): LeftItem[] {
+    const known = new Set(nodes.map(node => node.id));
+    const kept = this.state(mapId).left.filter(item => !item.id || known.has(item.id));
+    const told = new Set(kept.filter(item => item.kind === "failed").map(item => item.id));
+    const { quiet } = this.state(mapId);
+    return [...kept, ...failedNow.filter(item => !told.has(item.id) && !quiet.has(item.id))].sort(
+      (a, b) => KINDS.indexOf(a.kind) - KINDS.indexOf(b.kind)
+    );
+  }
+  /** Marks the drawn cards. A card inside a folded branch is marked on the nearest card above it that is drawn. */
+  paint(
+    mapId: string,
+    nodes: readonly MapNode[],
+    notes: ReadonlyMap<string, Note>,
+    drawn: ReadonlyMap<string, HTMLElement>
+  ): void {
+    const parents = new Map(nodes.map(node => [node.id, node.parentId]));
+    const marked = new Set<string>();
+    for (const id of this.cards(mapId, nodes, notes)) {
+      let at: string | null | undefined = id;
+      while (at && !drawn.has(at)) at = parents.get(at);
+      if (at) marked.add(at);
+    }
+    for (const [id, card] of drawn) {
+      card.querySelector(":scope > .vam-done-glow")?.remove();
+      if (marked.has(id)) paintGlow(card);
+      card.toggleClass("is-just-done", marked.has(id));
+    }
+  }
+}
+
+const STORES = new WeakMap<VisualAgentMapPlugin, JustDone>();
+export function justDoneOf(plugin: VisualAgentMapPlugin): JustDone {
+  let store = STORES.get(plugin);
+  if (!store) STORES.set(plugin, (store = new JustDone(plugin)));
+  return store;
+}
+
+const WHY = {
+  unsure: "ui.run_left_unsure",
+  locked: "ui.run_left_locked",
+  vague: "ui.run_left_vague",
+  nothing: "ui.run_left_nothing",
+  changed: "ui.run_left_changed",
+  busy: "ui.run_left_busy",
+  cross: "ui.run_left_cross",
+  "no-web": "ui.research_web_none",
+  "not-started": "ui.run_left_not_started"
+} as const;
+
+export interface RunLeftActions {
+  titleOf(id: string): string;
+  /** Goes to the card on the map. */
+  show(id: string): void;
+  openBackup(path: string): void;
+  sawUnsure(id: string): void;
+  /** Opens the window that researches this one card again. */
+  again(id: string): void;
+  /** Opens 全部研究's window with these cards ticked: quick or full, with what each takes. Nothing runs before the user starts it there. */
+  lookUp(ids: readonly string[]): void;
+  /** Opens the choice of trees for 全部校對; null where it is not offered. */
+  proofread: (() => void) | null;
+  /** Adds the ways to try the failed cards again. */
+  retry(parent: HTMLElement, close: () => void): void;
+  /**
+   * The list was closed. `went`: by a press on this card's name, to look at it; the others are still to be looked at. Not called when
+   * 「再研究」 closed it: that opens a window the user may cancel, and a research that starts clears the list itself.
+   */
+  seen(went?: string): void;
+  /** 「清掉這些提醒」: everything in the list goes at once. */
+  quiet(): void;
+}
+
+/** 「N 件要看」: each card a research left something on, why, and what to do. Or, with only replaced texts, 「N 張換了新內容」: for reference. */
+export class RunLeftModal extends Modal {
+  private went?: string;
+  private kept = false;
+  constructor(
+    app: App,
+    private readonly items: readonly LeftItem[],
+    private readonly actions: RunLeftActions
+  ) {
+    super(app);
+  }
+  onOpen(): void {
+    const replaced = this.items.every(item => item.kind === "unsure");
+    this.titleEl.setText(t(replaced ? "ui.run_replaced_0" : "ui.run_left_0", this.items.length));
+    this.modalEl.addClass("vam-trust-modal");
+    const list = this.contentEl.createDiv("vam-trust-left vam-run-left");
+    const noWeb = this.items.filter(item => item.kind === "no-web");
+    for (const item of this.items) {
+      if (item.kind === "no-web" && noWeb.length > 1) {
+        // The same reason and the same next step for each of them: said once above their names, with one button for all.
+        if (item !== noWeb[0]) continue;
+        const group = list.createDiv("vam-trust-left-row");
+        group.createDiv({ text: t(WHY["no-web"]) });
+        this.next(group, item);
+        for (const { id } of noWeb) this.card(group, id);
+        continue;
+      }
+      const row = list.createDiv("vam-trust-left-row");
+      if (item.id) this.card(row, item.id);
+      if (item.why) row.createDiv({ text: item.why });
+      if (item.kind !== "failed")
+        row.createDiv({
+          text: t(
+            item.detail
+              ? "ui.run_left_text_kept"
+              : item.kind === "unsure" && item.backup
+                ? "ui.run_left_unsure_kept"
+                : WHY[item.kind]
+          )
+        });
+      this.next(row, item);
+    }
+    const failed = this.items.some(item => item.kind === "failed");
+    // The other rows go when the list is closed; these stay, so the list itself has the way to put them all away.
+    if (!failed && !replaced) return;
+    const foot = this.contentEl.createDiv("vam-trust-actions vam-run-left-foot");
+    if (failed) this.actions.retry(foot.createDiv("vam-run-left-retry"), () => this.leave());
+    foot
+      .createEl("button", { text: t("ui.run_left_quiet"), attr: { type: "button" } })
+      .addEventListener("click", () => {
+        this.close();
+        this.actions.quiet();
+      });
+  }
+  /** The card's name; a press goes to it on the map. */
+  private card(row: HTMLElement, id: string): void {
+    row
+      .createEl("button", {
+        cls: "vam-run-left-card",
+        text: this.actions.titleOf(id),
+        attr: { type: "button", dir: "auto" }
+      })
+      .addEventListener("click", () => {
+        this.went = id;
+        this.close();
+        this.actions.show(id);
+      });
+  }
+  /** The row's next step, as a button: it opens the window or the note it names. Only a quick research starts at once, as from the card's menu. */
+  private next(row: HTMLElement, { kind, id, backup }: LeftItem): void {
+    const { proofread } = this.actions;
+    const button = (text: string, run: () => void, went?: string): void =>
+      row.createEl("button", { text, attr: { type: "button" } }).addEventListener("click", () => {
+        this.went = went;
+        this.close();
+        run();
+      });
+    const again = (run: () => void): void =>
+      row
+        .createEl("button", { text: t("ui.run_left_again"), attr: { type: "button" } })
+        .addEventListener("click", () => {
+          this.leave();
+          run();
+        });
+    if (kind === "failed" || kind === "changed") again(() => this.actions.again(id));
+    if (kind === "no-web")
+      again(() => this.actions.lookUp(this.items.filter(item => item.kind === kind).map(item => item.id)));
+    if (kind === "cross" && proofread) button(t("ui.tree_proof_all"), () => proofread(), "");
+    if (backup)
+      button(t("ui.run_left_backup"), () => {
+        this.actions.sawUnsure(id);
+        this.actions.openBackup(backup);
+      });
+  }
+  /** Closes the list for a window the user may still cancel: nothing of it is put away. */
+  private leave(): void {
+    this.kept = true;
+    this.close();
+  }
+  onClose(): void {
+    this.contentEl.empty();
+    if (!this.kept) this.actions.seen(this.went);
+  }
+}

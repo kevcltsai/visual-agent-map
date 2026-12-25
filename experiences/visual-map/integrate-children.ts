@@ -1,3 +1,4 @@
+import type { ResearchCharts } from "./research-charts";
 import { integratedDepth } from "../../core/card-depth";
 import { chartGuard, notePictures, readOriginal, readUnsure, snapshotRaw } from "./research-write";
 import type { RunProgressHandle, RunRepository, TopicRunPorts } from "./topic-run-ports";
@@ -28,7 +29,7 @@ export interface IntegrateChildrenHost {
   repository(): RunRepository | undefined;
   settings: TopicRunPorts["settings"];
   modelOf(note: Note, runOnce?: RunOnceModel): { model: string; reasoning?: ReasoningLevel };
-  abortCharts(path: string): void;
+  charts(): ResearchCharts;
   settleRunning(repo: RunRepository, path: string, patch: Pick<NotePatch, "status" | "lastError">): Promise<void>;
   startProgress(path: string, model: string): RunProgressHandle;
   askModel: TopicRunPorts["askModel"];
@@ -83,7 +84,7 @@ export class IntegrateChildren {
       wanted = prepared.updateMode ?? "merge";
     const mode: WritebackMode = wanted === "merge" && !!options.backupNote && own ? "fresh" : wanted;
     const replacesText = mode === "fresh" && own;
-    this.host.abortCharts(path);
+    this.host.charts().abortCharts(path);
     let original: string | null = null;
     let unsure: string | null = null;
     try {
@@ -264,18 +265,22 @@ export class IntegrateChildren {
           const saved = wrote.after;
           // A run over several cards says it once, at its end.
           if (owner === "unknown" && !options.batched) options.notify?.(t("ui.summary_unsure_backed_up_0", 1));
-          options.queueCharts?.({
-            path,
-            saved,
-            context,
-            detail: saved.detail,
-            formatIssues: issues,
-            model: used.model,
-            reasoning: used.reasoning,
-            language: outputLanguage,
-            template: detailTemplate,
-            ...(record ? chartGuard(mode, record) : {})
-          });
+          if (options.charts)
+            this.host.charts().queue(
+              {
+                path,
+                saved,
+                context,
+                detail: saved.detail,
+                formatIssues: issues,
+                model: used.model,
+                reasoning: used.reasoning,
+                language: outputLanguage,
+                template: detailTemplate,
+                ...(record ? chartGuard(mode, record) : {})
+              },
+              options.charts
+            );
         });
       // The result is written directly (no draft review); a write that fails or finds the topic changed writes
       // nothing and is reported, without marking the parent topic as failed.

@@ -1,5 +1,5 @@
 const assert = require('node:assert/strict');
-const { attachTopicRuns, startResearch } = require('../support.cjs');
+const { attachTopicRuns, startResearch, runCard } = require('../support.cjs');
 const { test, integrationTest, load, core, map, plain, obsidian, DEFAULT_SETTINGS, fixture, topicNote } = require('../support.cjs');
 const { loadSource } = require('../support-replay.cjs');
 test('AI result formatting always produces the canonical knowledge structure', async () => {
@@ -110,7 +110,7 @@ integrationTest('the "no conclusion yet" placeholder in a task prompt follows th
     const plugin = { repo, settings: { ...DEFAULT_SETTINGS, language: 'zh-TW' }, running: new Set(), abortChartJobs: () => {}, addChartsAfterWrite: () => {}, activeTasks: new Map(),
       askModel: async context => { seen = context; const error = new Error('stop'); error.name = 'AbortError'; throw error; }, mutate: async work => work(), views: () => [view] };
     view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.render = () => {}; view.mapWrite.hydrate = async () => {};
-    try { await view.researchRun.runAgent(n, { request: { task: 'Research it', outputLanguage } }); } catch { /* the model call is the stop point */ }
+    try { await runCard(view, n, { request: { task: 'Research it', outputLanguage } }); } catch { /* the model call is the stop point */ }
     assert.ok(seen, 'the model was asked');
     assert.match(seen.summary, expected); assert.doesNotMatch(seen.summary, absent);
     assert.match(seen.ancestors, expected); assert.doesNotMatch(seen.ancestors, absent);
@@ -146,7 +146,7 @@ integrationTest('a successful AI task immediately updates summary and MD detail'
     rebuildDerivedData: async () => {}, mutate: async work => work(), views: () => [view]
   };
   view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.render = () => {}; view.mapWrite.hydrate = async () => {};
-  const run = view.researchRun.runAgent(n, { request: { task: 'One-time request' }, accepted: () => {
+  const run = runCard(view, n, { request: { task: 'One-time request' }, accepted: () => {
     acceptedLaunch = true;
     assert.ok(plugin.activeTasks.has(n.path)); assert.ok(plugin.running.has(n.path));
     assert.equal(acceptedSignal.aborted, false);
@@ -193,7 +193,7 @@ integrationTest('research with an AI preview: the same reply writes summary, Det
     rebuildDerivedData: async () => {}, mutate: async work => work(), views: () => [view]
   };
   view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.render = () => {}; view.mapWrite.hydrate = async () => {};
-  const run = view.researchRun.runAgent(n, { request: { task: 'One-time request' }, accepted: () => {
+  const run = runCard(view, n, { request: { task: 'One-time request' }, accepted: () => {
     acceptedLaunch = true;
     assert.ok(plugin.activeTasks.has(n.path)); assert.ok(plugin.running.has(n.path));
     assert.equal(acceptedSignal.aborted, false);
@@ -257,7 +257,7 @@ integrationTest('prelaunch AI failures release task ownership and preserve start
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian }); let view;
   const plugin = { repo, settings: { ...DEFAULT_SETTINGS }, running: new Set(), abortChartJobs: () => {}, addChartsAfterWrite: () => {}, activeTasks: new Map(), askModel: async () => { assert.fail('provider must not start'); }, mutate: async work => work(), views: () => [view] };
   view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = 'Map.md'; view.map = map([n]); view.mapWrite.hydrate = async () => {}; view.render = () => { if (plugin.running.size) throw new Error('first redraw failed'); };
-  await assert.rejects(view.researchRun.runAgent(n), /first redraw failed/);
+  await assert.rejects(runCard(view, n), /first redraw failed/);
   assert.equal((await repo.readNote(n.path)).status, 'idea'); assert.equal(plugin.activeTasks.size, 0); assert.equal(plugin.running.size, 0);
 
   const { repo: abortRepo, app: abortApp } = fixture(), abortNode = await topicNote(abortRepo, 'Abort startup cleanup');

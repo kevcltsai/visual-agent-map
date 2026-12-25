@@ -54,9 +54,53 @@ const tree = () => [node('a'), node('b', 'a'), node('c', 'b'), node('d')];
 let topicRunsModule;
 /** The run module over a view-level plugin double: every port reads the double on use, like the real composition root. */
 let noteStyleModule;
+/**
+ * A research as the tests drive it: resolves once the AI took the request, with `finished` for the end of the run, or null when it did
+ * not start. The callbacks a test names are filled from the stages, the undo records and the outcome of the run.
+ */
+function researchHandle(plugin, begin, { done, failed, accepted, onWritten, onProofWritten, onImageWritten, textFinal, onTreeProposals, queueCharts, ...options }) {
+  const { onStage, record } = options, { onBudgetExhausted, onDiscarded, ...pipeline } = options.pipeline ?? {};
+  const heard = { text: onWritten, proof: onProofWritten, picture: onImageWritten };
+  if (queueCharts) plugin.topicRuns.charts.ask = queueCharts;
+  let took;
+  const start = new Promise(resolve => { took = resolve; });
+  const over = begin({
+    ...options,
+    ...(options.pipeline ? { pipeline } : {}),
+    ...(queueCharts ? { charts: { map: () => options.map, record() {} } } : {}),
+    record: write => { record?.(write); heard[write.kind]?.({ before: write.before, after: write.after }); },
+    onStage: stage => {
+      onStage?.(stage);
+      if (stage.step === 'accepted') { accepted?.(); took(); }
+      else if (stage.step === 'textFinal') textFinal?.(stage.result);
+      else if (stage.step === 'proposals') onTreeProposals?.(stage.drafts, stage.refs);
+    }
+  }).then(outcome => {
+    if (outcome.kind === 'written') return done?.(outcome.result);
+    if (outcome.why === 'budget') onBudgetExhausted?.();
+    if (outcome.why === 'outdated') onDiscarded?.();
+    if (outcome.message !== undefined) failed?.(outcome.message, outcome.kind === 'stopped');
+  });
+  return Promise.race([start.then(() => ({ finished: over })), over.then(() => null)]);
+}
 /** Starts a research run straight on the plugin's run module, with no view: the callbacks a view would give are test stand-ins. */
-function startResearch(plugin, node, { map, request, runOnce, done, failed, accepted, ...rest } = {}) {
-  return plugin.topicRuns.start(node.path, 'research', { map, request, runOnce, done, failed, accepted, notify: () => {}, ancestors: async () => '', userTexts: () => '', ...rest });
+function startResearch(plugin, node, options = {}) {
+  return researchHandle(plugin, run => plugin.topicRuns.start(node.path, 'research', run), { notify: () => {}, ancestors: async () => '', userTexts: () => '', ...options });
+}
+/** Researches a card through the view with exactly this `request` instead of the one the view builds from the card. */
+function runCard(view, node, { request = {}, runOnce, ...run } = {}) {
+  const { topicRuns } = view.plugin;
+  return researchHandle(view.plugin, ({ onStage, record, steer, ...options }) => {
+    const start = topicRuns.start;
+    topicRuns.start = (path, kind, built) => {
+      topicRuns.start = start;
+      return start.call(topicRuns, path, kind, { ...built, ...options, record: write => { built.record?.(write); record(write); }, request: { runStyle: built.request.runStyle, ...request }, runOnce });
+    };
+    return view.researchRun.researchCard(node, {
+      choices: { referenceGroups: [], outputLanguage: request.outputLanguage ?? view.plugin.settings.language, switches: request.switches, runOnce },
+      signal: request.signal ?? new AbortController().signal, plan: 'none', onStage, steer
+    });
+  }, run);
 }
 function attachTopicRuns(plugin) {
   if (plugin.topicRuns) return plugin;
@@ -72,17 +116,33 @@ function attachTopicRuns(plugin) {
     clearOtherHistory: origin => { for (const view of plugin.views?.() ?? []) if (view !== origin) view.historyTravel.clearUndoHistory?.(); },
     refreshViews: () => { for (const view of plugin.views?.() ?? []) view.reloadAfterAiRun?.(); }
   });
-  // The chart queue of the double stays the double's: the view-level tests spy on these two calls.
+  // The chart queue of the double stays the double's: the view-level tests spy on this call.
+  if (plugin.addChartsAfterWrite) plugin.topicRuns.charts.addChartsAfterWrite = job => plugin.addChartsAfterWrite(job);
   return plugin;
 }
-/** Replaces the research run at the module seam (TopicRuns.start); the stub gets what view.runAgent used to get: node, done, failed, request, accepted, runOnce. */
+/** Replaces the research run at the module seam (TopicRuns.start); the stub tells how it goes with `accepted`, `done` and `failed` and returns `{ finished }`, or null when it does not start. */
 function researchSeam(view) {
-  return { set run(stub) { const runs = view.plugin.topicRuns, original = runs.start.bind(runs); runs.start = (path, kind, options) => kind !== 'research' ? original(path, kind, options) : stub(view.map?.nodes.find(node => node.path === path) ?? { path }, options.done, options.failed, options.request, options.accepted, options.runOnce); } };
+  return { set run(stub) {
+    const runs = view.plugin.topicRuns, original = runs.start.bind(runs);
+    runs.start = async (path, kind, options) => {
+      if (kind !== 'research') return original(path, kind, options);
+      let outcome, taken = false;
+      const handle = await stub(
+        view.map?.nodes.find(node => node.path === path) ?? { path },
+        result => { outcome = { kind: 'written', result }; },
+        (message, stopped) => { outcome = { kind: stopped ? 'stopped' : 'failed', message }; },
+        options.request, () => { taken = true; options.onStage?.({ step: 'accepted' }); }, options.runOnce, options
+      );
+      await handle?.finished;
+      if (outcome?.kind === 'written') return outcome;
+      return handle && taken ? outcome ?? { kind: 'failed' } : { ...outcome, kind: 'not_started' };
+    };
+  } };
 }
 function withExpansionCoordinator(plugin) {
   const { ShallowExpansionCoordinator } = load('experiences/visual-map/expansion-batch.ts');
   plugin.activeTasks ??= new Map(); plugin.expansionBatches = new Map(); plugin.quickExpandPending ??= new Set();
-  // Background chart jobs belong to the real plugin; the view-level doubles only need the two calls to exist.
+  // Background chart jobs belong to the real plugin; the view-level doubles only need the calls to exist.
   plugin.abortChartJobs ??= () => {}; plugin.addChartsAfterWrite ??= () => {};
   plugin.expansionCoordinator = new ShallowExpansionCoordinator(plugin.activeTasks, plugin.expansionBatches);
   attachTopicRuns(plugin);
@@ -183,4 +243,4 @@ async function createIntegratedNode(view, title, sources, goal, options, flow) {
   );
   if (failure !== undefined) throw failure;
 }
-module.exports = { createIntegratedNode, loadHidden, startResearch, researchSeam, attachTopicRuns, i18nSource, languageIds, test, integrationTest, root, load, get core() { return core = loadCached('map-model.ts', core); }, get layout() { return layout = loadCached('map-layout.ts', layout); }, get logging() { return logging = loadCached('log-manager.ts', logging); }, node, map, plain, tree, withExpansionCoordinator, TFolder, TFile, obsidian, get Repository() { return repositoryModule().Repository; }, get DEFAULT_SETTINGS() { return repositoryModule().DEFAULT_SETTINGS; }, get normalizeReasoningLevel() { return repositoryModule().normalizeReasoningLevel; }, fixture, topicNote, oldManualModel, deferred, until };
+module.exports = { createIntegratedNode, loadHidden, startResearch, runCard, researchSeam, attachTopicRuns, i18nSource, languageIds, test, integrationTest, root, load, get core() { return core = loadCached('map-model.ts', core); }, get layout() { return layout = loadCached('map-layout.ts', layout); }, get logging() { return logging = loadCached('log-manager.ts', logging); }, node, map, plain, tree, withExpansionCoordinator, TFolder, TFile, obsidian, get Repository() { return repositoryModule().Repository; }, get DEFAULT_SETTINGS() { return repositoryModule().DEFAULT_SETTINGS; }, get normalizeReasoningLevel() { return repositoryModule().normalizeReasoningLevel; }, fixture, topicNote, oldManualModel, deferred, until };

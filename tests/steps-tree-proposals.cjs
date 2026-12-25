@@ -162,23 +162,23 @@ const base = { summary: 'S', detail: 'D', visualReferences: [], suggestions: [],
 
 test('run: after the write the proposals and the refs of the shown tree reach the hook', async () => {
   const h = runs(base);
-  await (await h.run.start('A.md', 'research', h.options())).finished;
+  await (await S.startResearch({ topicRuns: h.run }, { path: 'A.md' }, h.options())).finished;
   assert.equal(h.store.get('A.md').status, 'completed');
   assert.deepEqual(plain(h.got), [[base.treeProposals, { n1: 'root' }]]);
 });
 
 test('run: no proposals without a tree, with an empty list, on a stale note, on a failed ask; a throwing hook never fails the research', async () => {
-  const none = runs(base); await (await none.run.start('A.md', 'research', none.options({ mapTree: () => null }))).finished; assert.deepEqual(none.got, []);
-  const empty = runs({ ...base, treeProposals: [] }); await (await empty.run.start('A.md', 'research', empty.options())).finished; assert.deepEqual(empty.got, []);
+  const none = runs(base); await (await S.startResearch({ topicRuns: none.run }, { path: 'A.md' }, none.options({ mapTree: () => null }))).finished; assert.deepEqual(none.got, []);
+  const empty = runs({ ...base, treeProposals: [] }); await (await S.startResearch({ topicRuns: empty.run }, { path: 'A.md' }, empty.options())).finished; assert.deepEqual(empty.got, []);
   let release; const gate = new Promise(r => { release = r; });
   const stale = runs(base, async (_c, _m, _r, _s, _e, accepted) => { accepted(); await gate; return base; });
-  const handle = await stale.run.start('A.md', 'research', stale.options());
+  const handle = await S.startResearch({ topicRuns: stale.run }, { path: 'A.md' }, stale.options());
   stale.store.get('A.md').detail = 'edited'; release(); await handle.finished;
   assert.deepEqual(stale.got, []); assert.equal(stale.store.get('A.md').detail, 'edited');
   const broken = runs(undefined, async (_c, _m, _r, _s, _e, accepted) => { accepted(); throw new Error('boom'); });
-  await (await broken.run.start('A.md', 'research', broken.options())).finished; assert.deepEqual(broken.got, []);
+  await (await S.startResearch({ topicRuns: broken.run }, { path: 'A.md' }, broken.options())).finished; assert.deepEqual(broken.got, []);
   const throwing = runs(base);
-  await (await throwing.run.start('A.md', 'research', throwing.options({ onTreeProposals: () => { throw new Error('bad'); } }))).finished;
+  await (await S.startResearch({ topicRuns: throwing.run }, { path: 'A.md' }, throwing.options({ onTreeProposals: () => { throw new Error('bad'); } }))).finished;
   assert.equal(throwing.store.get('A.md').status, 'completed'); assert.deepEqual(throwing.failed, []);
 });
 

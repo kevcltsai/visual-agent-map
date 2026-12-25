@@ -54,7 +54,7 @@ async function harness({ reply } = {}) {
   view.chatHighlight.armHighlightFade = () => {};
   const hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path, view.map)]))); };
   Object.assign(view, { path: HOST, map: await repo.readMap(HOST), contentEl: { querySelector: () => null }, render() {}, ancestorContext: async () => '', focusNode() {} }); Object.assign(view.mapWrite ??= {}, { hydrate });
-  view.noteRecord.queueCharts = () => {};
+  view.plugin.topicRuns.charts.ask = () => {};
   await hydrate();
   const sources = () => view.map.nodes.filter(n => nodes.some(item => item.id === n.id));
   const snapshot = () => new Map([...contents.entries()].filter(([path]) => path.endsWith('.md') && path !== HOST));

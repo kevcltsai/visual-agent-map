@@ -4347,7 +4347,7 @@ export class VisualAgentMapView extends ItemView {
       treeRunActive: () => this.runAvailability.treeRunActive(),
       markMade: (id, previous) => this.noteRecord.markMade(id, previous),
       recordNoteWrite: (...args) => this.noteRecord.recordNoteWrite(...args),
-      queueCharts: job => this.noteRecord.queueCharts(job),
+      charts: steps => this.noteRecord.charts(steps),
       writebackHooks: () => this.noteRecord.writebackHooks(),
       planBlocks: () => this.planBlocks,
       startSynthesis: (...args) => this.synthesisDialog.startSynthesis(...args)
@@ -4369,6 +4369,7 @@ export class VisualAgentMapView extends ItemView {
   /** What follows a note write of this map: the undo step, the notice, the diagrams and the progress line (note-write-record.ts). */
   private get noteRecord(): NoteWriteRecord {
     return (this.noteRecordState ??= new NoteWriteRecord({
+      owner: () => this,
       app: () => this.app,
       plugin: () => this.plugin,
       session: () => this.session,
@@ -4376,10 +4377,7 @@ export class VisualAgentMapView extends ItemView {
       closed: () => this.closed,
       updateHistoryButtons: () => this.historyTravel.updateHistoryButtons(),
       enqueue: work => this.mapQueue.enqueue(work),
-      travel: forward => this.historyTravel.travel(forward),
-      clearOtherViewHistories: () => {
-        for (const view of this.plugin.views()) if (view !== this) view.history.clear();
-      }
+      travel: forward => this.historyTravel.travel(forward)
     }));
   }
   private selectionSynthesisState?: SelectionSynthesisRun;

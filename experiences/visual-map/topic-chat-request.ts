@@ -337,7 +337,6 @@ export class TopicChatRequest {
           signal,
           undefined,
           undefined,
-          undefined,
           true,
           {
             ...(action.images ? { visualMode: "on" as const } : action.imagesOff ? { visualMode: "off" as const } : {}),

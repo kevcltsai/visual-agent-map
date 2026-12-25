@@ -3,7 +3,7 @@ const { test } = require('node:test');
 const { watchDone } = require('./support-just-done.cjs');
 const assert = require('node:assert/strict');
 const dom = require('./support-dom.cjs');
-const { load, obsidian } = require('./support.cjs');
+const { load, obsidian, runCard } = require('./support.cjs');
 const { summaryOwner } = load('core/detail-ai-hash.ts', { obsidian });
 const { placeholder } = load('core/repository-note-body.ts', { obsidian });
 const { answer, fast, raHarness, poll: until, settled, notices } = require('./support-research-plan.cjs');
@@ -1048,7 +1048,7 @@ test('the points of an older detailed summary stay when the reply lost them; a p
 
 test('a card researched by itself (card menu, topic chat, new card) also looks up first, on the web look-up model', async () => {
   const run = async (h, extra = {}) => {
-    const handle = await h.view.researchRun.runAgent(h.kids[0], { request: { task: 'find the rent', researchMode: 'research', researchDepth: 'normal', visualMode: 'off', planBrief: 'POINTS', ...extra } });
+    const handle = await runCard(h.view, h.kids[0], { request: { task: 'find the rent', researchMode: 'research', researchDepth: 'normal', visualMode: 'off', planBrief: 'POINTS', ...extra } });
     await handle.finished;
     await settled();
   };

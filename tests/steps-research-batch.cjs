@@ -46,9 +46,8 @@ function world({ research = async () => {}, locked = [], busy = [], notice = run
       storedPlans: async () => new Map(),
       researchCard: async (node, options) => {
         log.push(`card ${node.id}`);
-        options.accepted();
-        await research(node.id, options);
-        return 'written';
+        options.onStage({ step: 'accepted' });
+        return { kind: 'written', result: (await research(node.id, options)) ?? {} };
       }
     }),
     treeAlignment: () => ({ queueSupportLines() {}, markAligned: async () => {} }),
@@ -64,7 +63,7 @@ const held = () => { const gate = {}; gate.wait = new Promise(resolve => { gate.
 
 test('one result, when every card has come out: the count, each card and what was searched', async () => {
   const gate = held();
-  const w = world({ research: async (id, { onResult }) => { if (id === 'b') throw new Error('quota'); await gate.wait; onResult({ searches: 2, retrievals: 3 }); } });
+  const w = world({ research: async id => { if (id === 'b') throw new Error('quota'); await gate.wait; return { searches: 2, retrievals: 3 }; } });
   let result;
   const run = w.start().then(value => { result = value; });
   while (w.log.filter(line => line.startsWith('card')).length < 3) await soon();

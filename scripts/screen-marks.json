@@ -190,6 +190,7 @@
     {
       "why": "running",
       "files": [
+        "experiences/visual-map/card-research.ts",
         "experiences/visual-map/card-runs.ts",
         "experiences/visual-map/ai-note-write.ts",
         "experiences/visual-map/analysis-tree-build.ts",

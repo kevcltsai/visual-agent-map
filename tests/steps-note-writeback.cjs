@@ -504,6 +504,7 @@ test('backupNote failures never throw and never claim success: create throws, re
 // (where a test says so) the composer are replaced. The old note, the written note and the vault files are read back.
 
 const S = require('./support.cjs');
+const { runCard } = S;
 const L = loadSource('export { translate } from "./i18n";');
 const TRANSLATED = key => ['zh-TW', 'zh-CN', 'en'].map(language => L.translate(language, key));
 const MSG = {
@@ -561,7 +562,7 @@ async function wiring({ kind = 'hypothesis', detail = OLD, reply, language = 'zh
   Object.assign(view, { path: MAP_PATH, map: mapDoc, contentEl: { querySelector: () => null }, render() {}, ancestorContext: async () => '' }); Object.assign(view.mapWrite ??= {}, { hydrate: async () => {} }); view.historyTravel.updateHistoryButtons = () => {};
   const before = await repo.readNote(node.path);
   const run = async (request = {}, over = {}) => {
-    const handle = await view.researchRun.runAgent(node, { failed: message => calls.failed.push(message), request: { task: 'go', researchMode: 'local', outputLanguage: language, ...request } });
+    const handle = await runCard(view, node, { failed: message => calls.failed.push(message), request: { task: 'go', researchMode: 'local', outputLanguage: language, ...request } });
     await handle?.finished;
     return handle;
   };
@@ -746,20 +747,28 @@ test('merge keeps the old chart path: the diagrammed Detail is still normalized 
   assert.equal(await job.apply(`${written.detail}\n`), true);
 });
 
-test('map chat starts no run of its own: its research goes through view.runAgent and the run module, so a hypothesis topic gets a top write-back (counterexample 14)', async () => {
+test('map chat starts no run of its own: its research goes through the run module, so a hypothesis topic gets a top write-back (counterexample 14)', async () => {
   const fs = require('node:fs');
   const read = file => fs.readFileSync(require('node:path').join(S.root, file), 'utf8');
   for (const name of ['map-chat.ts', 'map-chat-types.ts', 'chat-reply-basis.ts', 'chat-images.ts', 'chat-plan-card.ts', 'chat-impact.ts', 'chat-settings-menu.ts', 'chat-head-menu.ts', 'chat-plus-menu.ts', 'chat-waiting.ts', 'chat-resume.ts', 'chat-improve.ts', 'chat-resizer.ts', 'chat-book-ask.ts', 'chat-task-detail.ts', 'chat-chips.ts', 'chat-task-line.ts'])
     assert.doesNotMatch(read(`experiences/visual-map/${name}`), /topicRuns|updateNote|note-writeback/, `${name} does not write a note or start a run`);
-  const view = read('experiences/visual-map/view.ts') + read('experiences/visual-map/research-run.ts');
-  assert.equal(view.match(/topicRuns\.start\([^)]*"research"/g)?.length, 1, 'one place starts a research run: runAgent');
-  // The request a map-chat or dialog research gives runAgent carries a task and a language, never an update mode; the topic decides.
+  // The request a map-chat or dialog research gives the run module carries a task and a language, never an update mode; the topic decides.
   const w = await wiring({ reply: hypothesisReply });
   await w.run({ task: '地圖對話的研究任務', referenceGroups: [], rules: '', addCharts: false });
   const saved = await w.saved();
   assert.equal(w.calls.asks[0].updateMode, 'top');
   assert.ok(saved.detail.indexOf('新假設 N1') < saved.detail.indexOf('舊結論'));
   keepsOldLines(w.before.detail, saved.detail);
+});
+
+test('a book chapter is researched with the template of the book, whatever the card\'s own style is', async () => {
+  for (const [book, id] of [[undefined, 'general'], [{ template: 'book-chapter', request: {} }, 'book-chapter']]) {
+    const w = await wiring({ kind: 'topic', reply: () => reply('### 結論\n\n新內容') });
+    await w.view.researchRun.researchCard(w.node, { choices: { requirements: '寫這一章', referenceGroups: [], researchMode: 'local', visualMode: 'off' }, plan: 'none', signal: new AbortController().signal, charts: false, ...(book ? { book } : {}) });
+    assert.equal(w.calls.asks.length, 1);
+    const used = w.calls.asks[0].detailTemplate?.id;
+    assert.equal(used === 'book-chapter', id === 'book-chapter', String(used));
+  }
 });
 
 test('integrate children: top keeps the old text, fresh backs up and carries old links over, merge adds one log line (counterexamples 8, 9)', async () => {
@@ -843,9 +852,7 @@ test('not touched by the write-back: merge-topics and AIM never import it, and t
   const path = require('node:path');
   const walk = dir => fs.readdirSync(path.join(S.root, dir), { withFileTypes: true }).flatMap(entry => entry.isDirectory() ? (entry.name === 'node_modules' || entry.name === 'tests' ? [] : walk(path.join(dir, entry.name))) : /\.ts$/.test(entry.name) ? [path.join(dir, entry.name)] : []);
   const users = ['experiences', 'core', 'ai'].flatMap(walk).filter(file => /note-writeback/.test(fs.readFileSync(path.join(S.root, file), 'utf8')));
-  assert.deepEqual(users.sort(), ['experiences/visual-map/ai-note-write.ts', 'experiences/visual-map/integrate-children.ts', 'experiences/visual-map/note-backup.ts', 'experiences/visual-map/research-proof.ts', 'experiences/visual-map/research-write.ts', 'experiences/visual-map/topic-run-ports.ts', 'experiences/visual-map/topic-run.ts']);
-  const run = fs.readFileSync(path.join(S.root, 'experiences/visual-map/topic-run.ts'), 'utf8');
-  assert.equal(run.match(/composeWriteback\b/g).length >= 1, true);
+  assert.deepEqual(users.sort(), ['experiences/visual-map/ai-note-write.ts', 'experiences/visual-map/card-research.ts', 'experiences/visual-map/integrate-children.ts', 'experiences/visual-map/note-backup.ts', 'experiences/visual-map/research-proof.ts', 'experiences/visual-map/research-write.ts', 'experiences/visual-map/topic-run-ports.ts']);
   const selection = fs.readFileSync(path.join(S.root, 'experiences/visual-map/selection-synthesis-run.ts'), 'utf8');
   assert.ok(selection.length > 1000);
   assert.doesNotMatch(selection, /composeWrite|updateMode|chartGuard/, 'selection synthesis does not go through the write-back');

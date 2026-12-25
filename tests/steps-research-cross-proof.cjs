@@ -133,7 +133,7 @@ async function batch({ hold = [], reply = bothFixed, own = () => undefined, time
     return finish(JSON.stringify(fix ? mine?.fix ?? {} : { checks: [], prior: [], ...mine?.proof, facts }), {});
   };
   if (!noPort) h.host.proofPorts = { aiCalls: () => ({ run }), pageFetch: () => async request => ({ status: 200, url: request.url, headers: { 'content-type': 'text/plain' }, text: `page text\n${RIGHT}` }), parseHtml: x => x, timeoutMs: () => timeoutMs };
-  h.view.noteRecord.queueCharts = job => charts.push({ path: job.path, detail: job.detail, saved: job.saved.detail });
+  h.view.plugin.topicRuns.charts.ask = job => charts.push({ path: job.path, detail: job.detail, saved: job.saved.detail });
   const live = new Map();
   h.host.researchProgress = { get: path => live.get(path), begin: (path, id) => live.set(path, { id }), newAttempt() {}, stage: (path, id, stage) => { if (live.get(path)?.id === id) live.get(path).stage = stage; }, preview() {}, markSlow() {}, end: (path, id) => { if (!id || live.get(path)?.id === id) live.delete(path); } };
   notices.length = 0;

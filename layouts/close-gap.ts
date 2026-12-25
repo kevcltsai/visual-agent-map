@@ -16,6 +16,8 @@ export interface CloseGapOptions {
   boxOf: (node: MapNode) => GapBox;
   /** Cards that keep their place (the cards around a picture): a side of the row that holds one stays as it is. */
   fixed?: ReadonlySet<string>;
+  /** What else stands on the canvas and does not move with a card (pictures, loose texts): never newly covered. */
+  still?: readonly GapBox[];
 }
 interface Span {
   start: number;
@@ -24,7 +26,7 @@ interface Span {
 
 const crosses = (a: GapBox, b: GapBox): boolean => a.l < b.r && b.l < a.r && a.t < b.b && b.t < a.b;
 
-/** How far the cards before and after the branch came closer, for each level from its parent to the root. */
+/** How far the cards before and after the branch came closer, for each level from its parent to the root, then for the trees. */
 export type ClosedGap = [before: number, after: number][];
 
 /** One row of branches: those before and those after the one a level is about, with the way the row runs. */
@@ -71,10 +73,11 @@ class Boxes {
   /** The row `child` stands in under `parent`. `isBefore` decides where a sibling belongs; absent: by where its middle is. */
   rowOf(
     child: MapNode,
-    parent: MapNode,
+    parent: MapNode | undefined,
     from: ReadonlyMap<string, GapBox>,
     isBefore?: (id: string) => boolean | undefined
   ): Row {
+    if (!parent) return this.treeRowOf(child, from, isBefore);
     const way = layoutDirectionFor(this.nodes, parent.id, this.opts.direction);
     const across = way === "down" || way === "up";
     // A card with cards on both sides (balanced) has a row on each: only the row of the branch counts.
@@ -89,6 +92,28 @@ class Boxes {
       const span = this.spanOf(ids, from, across);
       const before = isBefore?.(node.id) ?? span.start + span.end < was.start + was.end;
       (before ? row.before : row.after).push({ ids, span });
+    }
+    return row;
+  }
+  /** The trees that stand in one line with the tree of `root`; those beside it take no part. */
+  private treeRowOf(
+    root: MapNode,
+    from: ReadonlyMap<string, GapBox>,
+    isBefore?: (id: string) => boolean | undefined
+  ): Row {
+    const across = this.opts.direction === "down" || this.opts.direction === "up";
+    const own = this.branchOf(root.id);
+    const line = this.spanOf(own, this.old, !across);
+    const row: Row = { across, was: this.spanOf(own, from, across), before: [], after: [] };
+    for (const node of this.byId.values()) {
+      if (node.parentId || node.id === root.id || this.out.has(node.id)) continue;
+      const ids = this.branchOf(node.id);
+      const side = this.spanOf(ids, this.old, !across);
+      if (side.start >= line.end || side.end <= line.start) continue;
+      const span = this.spanOf(ids, from, across);
+      const known = isBefore?.(node.id);
+      if (known ?? span.end <= row.was.start) row.before.push({ ids, span });
+      else if (known === false || span.start >= row.was.end) row.after.push({ ids, span });
     }
     return row;
   }
@@ -122,9 +147,10 @@ const wholeMapOnly = (direction: string): boolean =>
  * The map without the branch `removedId`, with the place it took closed up. At each level from its parent to the root, what stands
  * before the branch and what stands after it come together by half of the freed space each. So a parent stays in the middle of its
  * cards, and the cards from the removed one up to the root never move: the place the user looks at stays on screen.
+ * The trees before and after this one come closer in the same way.
  *
  * Only the freed space goes: the distances somebody made by hand stay. Nothing moves in a map whose arrangement is whole-map only
- * (radial, timeline, fishbone), under a folded card, or where a card would come to lie on another one. Other trees stay too.
+ * (radial, timeline, fishbone), under a folded card, or where a card would come to lie on another one or on a picture.
  * `closed` is what {@link reopenGap} needs when the branch comes back.
  */
 export function closeGap(
@@ -138,11 +164,9 @@ export function closeGap(
   const closed: ClosedGap = [];
   if (wholeMapOnly(opts.direction)) return { nodes: rest, closed };
   const boxes = new Boxes(nodes, opts, removed);
-  for (
-    let child = boxes.byId.get(removedId), parent = above(boxes, child);
-    child && parent && closed.length < nodes.length;
-    child = parent, parent = above(boxes, child)
-  ) {
+  for (let child = boxes.byId.get(removedId); child && closed.length < nodes.length; child = above(boxes, child)) {
+    const parent = above(boxes, child);
+    if (child.parentId && !parent) break;
     const row = boxes.rowOf(child, parent, boxes.old);
     let forward: number;
     let back: number;
@@ -157,7 +181,7 @@ export function closeGap(
       if (!forward && !back) break;
     }
     const { by, moves } = boxes.movesOf(row, forward, -back);
-    if (!shift(boxes.now, boxes.old, moves, row.across)) break;
+    if (!shift(boxes.now, boxes.old, moves, row.across, opts.still)) break;
     closed.push(by);
   }
   return { nodes: boxes.placed(rest), closed };
@@ -194,7 +218,7 @@ export function reopenGap(
   let child = boxes.byId.get(backId);
   for (const [before, after] of closed) {
     const parent = above(boxes, child);
-    if (!child || !parent) break;
+    if (!child || (child.parentId && !parent)) break;
     // The branch itself is left out above its own level: only the others came closer.
     const row = boxes.rowOf(
       child,
@@ -225,7 +249,8 @@ function shift(
   boxes: Map<string, GapBox>,
   first: ReadonlyMap<string, GapBox>,
   moves: ReadonlyMap<string, number>,
-  across: boolean
+  across: boolean,
+  still: readonly GapBox[] = []
 ): boolean {
   if (!moves.size) return true;
   const next = new Map(boxes);
@@ -239,6 +264,7 @@ function shift(
   for (const id of moves.keys()) {
     const box = next.get(id);
     if (!box) continue;
+    if (still.some(item => crosses(box, item) && !crosses(first.get(id)!, item))) return false;
     let low = 0;
     let high = byTop.length;
     while (low < high) {

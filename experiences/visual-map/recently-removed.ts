@@ -198,7 +198,7 @@ export class RecentlyRemoved {
           .join();
       const wanted = siblings(map.nodes);
       const closed = closedGapOf(record);
-      if (closed && back.parentId)
+      if (closed)
         layout.reopen(map, back.ids[0], closed, id =>
           record.before.includes(id) ? true : record.after.includes(id) ? false : undefined
         );

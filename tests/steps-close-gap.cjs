@@ -88,7 +88,7 @@ test('a card somebody dragged into the way is never covered: the hole stays inst
   const left = closeGap(nodes, 'b1', options(heights, 'right'));
   assert.deepEqual(covered(left, heights).filter(pair => pair.includes('own')), covered(nodes.filter(n => n.id !== 'b1'), heights).filter(pair => pair.includes('own')));
 });
-test('nothing moves for a whole-map arrangement, a folded branch, another tree or the cards around a picture', () => {
+test('nothing moves for a whole-map arrangement, a folded branch or the cards around a picture', () => {
   const same = (nodes, heights, id, extra, direction = 'right') => {
     const left = closeGap(nodes, id, options(heights, direction, extra));
     for (const n of left) assert.deepEqual([n.x, n.y], at(nodes, n.id), n.id);
@@ -96,7 +96,6 @@ test('nothing moves for a whole-map arrangement, a folded branch, another tree o
   const { nodes, heights } = three();
   for (const direction of ['radial', 'timeline', 'fishbone']) same(nodes, heights, 'b1', {}, direction);
   same(nodes.map(n => (n.id === 'b' ? { ...n, collapsed: true } : n)), heights, 'b1');
-  same(nodes, heights, 'r');
   same(nodes, heights, 'b', { fixed: new Set(['a0', 'c2']) });
 });
 
@@ -119,4 +118,47 @@ test('a branch that comes back finds the map as it was, also when others left an
     const was = places(nodes), is = places(left);
     assert.deepEqual([...was].filter(([id, place]) => is.get(id) !== place), [], direction);
   }
+});
+
+/** Several trees of the same map, arranged as "Auto layout" does. */
+function forest(direction) {
+  const heights = new Map(), nodes = [];
+  [5, 9, 13].forEach((seed, i) => {
+    const one = tree(90, direction, seed);
+    for (const n of one.nodes) { nodes.push({ ...n, id: `t${i}${n.id}`, parentId: n.parentId && `t${i}${n.parentId}` }); heights.set(`t${i}${n.id}`, one.heights.get(n.id)); }
+  });
+  return { nodes: arrangeMap(nodes, undefined, id => heights.get(id), direction), heights };
+}
+for (const direction of ['right', 'left', 'balanced', 'down', 'up'])
+  test(`${direction}: the trees come closer too when each loses half of its cards or one goes whole, and all go back when it returns`, () => {
+    const across = direction === 'down' || direction === 'up';
+    const { nodes, heights } = forest(direction);
+    const next = rand(17), gone = [];
+    let left = nodes;
+    const take = id => {
+      const ids = below(left, id), top = left.find(n => n.id === id), kids = left.filter(n => n.parentId === top.parentId).map(n => n.id);
+      const out = close(left, id, options(heights, direction));
+      gone.push({ id, branch: left.filter(n => ids.has(n.id)), closed: out.closed, before: kids.slice(0, kids.indexOf(id)), after: kids.slice(kids.indexOf(id) + 1) });
+      left = out.nodes;
+    };
+    while (left.length > 135) { const pick = left[Math.floor(next() * left.length)]; if (pick.parentId && below(left, pick.id).size < 20) take(pick.id); }
+    const fresh = list => size(arrangeMap(list, undefined, id => heights.get(id), direction), heights, across);
+    assert.ok(size(left, heights, across) < fresh(left) * 1.1, `closed ${size(left, heights, across)}, newly arranged ${fresh(left)}`);
+    take('t1n0');
+    const [first, last] = ['t0n0', 't2n0'].map(id => left.filter(n => below(left, id).has(n.id)));
+    const end = Math.max(...first.map(n => (across ? n.x + WIDTH : n.y + heights.get(n.id)))), start = Math.min(...last.map(n => (across ? n.x : n.y)));
+    assert.ok(start - end >= 24 && start - end < 130, `${start - end} between the two trees beside the removed one`);
+    assert.deepEqual(covered(left, heights), []);
+    for (const { id, branch, closed, before, after } of gone.reverse()) left = reopenGap([...left, ...branch], id, closed, options(heights, direction), other => (before.includes(other) ? true : after.includes(other) ? false : undefined));
+    const is = new Map(left.map(n => [n.id, `${n.x},${n.y}`]));
+    assert.deepEqual(nodes.filter(n => is.get(n.id) !== `${n.x},${n.y}`).map(n => n.id), []);
+  });
+test('a tree beside this one stays, and no tree comes to lie on a picture between them', () => {
+  const { nodes, heights } = three();
+  const more = [...nodes, card('low', null, 0, 1400), card('low1', 'low', 400, 1400), card('beside', null, 2000, 1400)];
+  for (const id of ['low', 'low1', 'beside']) heights.set(id, 100);
+  const left = closeGap(more, 'b1', options(heights, 'right'));
+  assert.deepEqual(at(left, 'low'), [0, 1400 - 62]); assert.deepEqual(at(left, 'low1'), [400, 1400 - 62]); assert.deepEqual(at(left, 'beside'), [2000, 1400]);
+  const kept = closeGap(more, 'b1', options(heights, 'right', { still: [{ l: 0, t: 1200, r: 280, b: 1390 }] }));
+  assert.deepEqual(at(kept, 'low'), [0, 1400]); assert.deepEqual(at(kept, 'c1'), [800, 868 - 62], 'the tree itself still closes');
 });

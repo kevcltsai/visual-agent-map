@@ -338,7 +338,19 @@ export class MapLayout {
         direction: layout.direction,
         gap: resolveLayout(layout).gap,
         boxOf,
-        fixed
+        fixed,
+        still: items.flatMap(item => {
+          const { x, y, w, h } = item as { x?: unknown; y?: unknown; w?: unknown; h?: unknown };
+          if (isText.has(item.id as string) || typeof x !== "number" || typeof y !== "number") return [];
+          return [
+            {
+              l: x,
+              t: y,
+              r: x + (typeof w === "number" ? w : CARD_WIDTH),
+              b: y + (typeof h === "number" ? h : heightOf(item.id as string))
+            }
+          ];
+        })
       }).map(node => [node.id, node])
     );
     this.take(

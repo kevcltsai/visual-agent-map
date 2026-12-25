@@ -1062,14 +1062,7 @@ export class VisualAgentMapView extends ItemView {
       cardToolbar: () => this.cardToolbar,
       cardMenu: () => this.cardMenu,
       cardTextEdit: () => this.cardTextEdit,
-      researchAgain: id => this.researchStatus.researchAgain(id),
-      // The map's own card knows every reason and its raw text: its button does it.
-      ...(this.plugin.feedback?.available
-        ? {
-            reportFailure: (id: string) =>
-              this.mapCanvas.cardEls.get(id)?.querySelector<HTMLElement>(":scope > .vam-card-error-report")?.click()
-          }
-        : {})
+      researchAgain: id => this.researchStatus.researchAgain(id)
     }));
   }
   private suggestedState?: SuggestedInView;

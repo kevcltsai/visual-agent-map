@@ -946,7 +946,7 @@ export class LevelView {
       menu: (event, id) => this.menu(event, id),
       more: (into, id) => this.drawMore(into, id),
       again: id => host.researchAgain(id),
-      ...(host.reportFailure ? { report: host.reportFailure } : {}),
+      report: id => host.reportFailure(id),
       naming: (into, id) => {
         const node = nodeOf(id);
         const note = host.session().notes.get(id);

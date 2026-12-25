@@ -391,7 +391,7 @@ test('a card open for reading: the conclusion right under the title, then why it
   const { drawReadingPage } = replay.loadLevels(`${base}/reading-page.ts`, { obsidian });
   const root = dom.element('div'), again = [], reported = [];
   const marked = { id: 'a', title: 'A', line: 'So it is.', points: '', body: '', why: 'A card below changed\nNext: Integrate', kind: '', tag: { text: 'Affected', look: 'vam-change-tag is-affected' }, change: 'affected', status: 'error', failed: 'The network was cut off.', below: [], note: undefined, color: undefined, text: false };
-  drawReadingPage(root, { card: marked, path: [], kids: [], suggested: [], show: 'text' }, { naming: () => false, marks() {}, tools() {}, more() {}, markdown() {}, relatedBack() {}, again: id => again.push(id), report: id => reported.push(id) });
+  drawReadingPage(root, { card: marked, path: [], kids: [], suggested: [], show: 'text' }, { naming: () => false, marks() {}, tools() {}, more() {}, markdown() {}, relatedBack() {}, again: id => again.push(id), report: id => () => reported.push(id) });
   const page = root.children[0], rows = page.children.map(child => child.cls ?? child.className);
   assert.deepEqual(plain(rows).slice(1, 5), ['vam-read-head', 'vam-read-line', 'vam-read-failed', 'vam-read-why']);
   assert.match(dom.texts(page.children[1]).join('|'), /Affected/);

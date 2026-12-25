@@ -310,7 +310,8 @@ export const en = {
     "While writing a card, the AI noticed something about the tree. Nothing changes until you press Apply.",
   "ui.tree_proposals_none": "No suggestions left.",
   "ui.tree_proposal_merge_0_1": "Merge “{0}” and “{1}”",
-  "ui.tree_proposal_merge_note": "Applying opens the merge window, where you confirm.",
+  "ui.tree_proposal_merge_note":
+    "Applying merges them into one card right away, without asking again. AI writes it when the cards have text. You can undo it.",
   "ui.tree_proposal_split_0": "Split “{0}”",
   "ui.tree_proposal_split_note_0": "Adds below it: {0}. Its own note stays as it is.",
   "ui.tree_proposal_move_0_1": "Move “{0}” under “{1}”",

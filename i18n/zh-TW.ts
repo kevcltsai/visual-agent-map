@@ -290,7 +290,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.tree_proposals_intro": "AI 寫內容時發現樹可能有問題。你按「採用」之前，心智圖不會有任何改變。",
   "ui.tree_proposals_none": "沒有待處理的建議了。",
   "ui.tree_proposal_merge_0_1": "合併「{0}」和「{1}」",
-  "ui.tree_proposal_merge_note": "採用後會打開合併視窗，再由你確認。",
+  "ui.tree_proposal_merge_note": "採用後會直接合併成一張，不會再問；卡片有內容時由 AI 寫。合併後可以復原。",
   "ui.tree_proposal_split_0": "拆開「{0}」",
   "ui.tree_proposal_split_note_0": "會在底下新增：{0}。原本的筆記不動。",
   "ui.tree_proposal_move_0_1": "把「{0}」移到「{1}」底下",

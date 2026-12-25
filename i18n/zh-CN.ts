@@ -290,7 +290,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.tree_proposals_intro": "AI 写内容时发现树可能有问题。你点“采用”之前，思维导图不会有任何改变。",
   "ui.tree_proposals_none": "没有待处理的建议了。",
   "ui.tree_proposal_merge_0_1": "合并“{0}”和“{1}”",
-  "ui.tree_proposal_merge_note": "采用后会打开合并窗口，再由你确认。",
+  "ui.tree_proposal_merge_note": "采用后会直接合并成一张，不会再问；卡片有内容时由 AI 写。合并后可以复原。",
   "ui.tree_proposal_split_0": "拆开“{0}”",
   "ui.tree_proposal_split_note_0": "会在下面新增：{0}。原本的笔记不动。",
   "ui.tree_proposal_move_0_1": "把“{0}”移到“{1}”下面",

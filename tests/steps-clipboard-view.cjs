@@ -112,6 +112,18 @@ test('P4 copy: an old AIM map can be copied (D4)', async () => {
   assert.equal(parse(event.clipboardData.store.get(MIME)).ok, true);
 });
 
+test('copy: a tree of 637 cards is copied; one that is too large says how many cards it has and how many can be copied', async () => {
+  const h = await harness(), root = h.map().nodes[0];
+  const grow = n => { while (h.view.map.nodes.length < n) h.view.map.nodes.push({ ...root, id: `n${h.view.map.nodes.length}`, parentId: root.id }); };
+  grow(637);
+  assert.ok(copyOf(h, ['root']).clipboardData.store.get(MIME));
+  assert.equal(h.notices.length, 0);
+  grow(5002);
+  assert.equal(copyOf(h, ['root']).clipboardData.store.size, 0);
+  const said = String(h.notices.at(-1).message ?? h.notices.at(-1).text ?? h.notices.at(-1));
+  assert.match(said, /5,?000/); assert.match(said, /5,?001/);
+});
+
 test('P4 scope: events outside the view, in a text control, in the chat panel, or with nothing selected are not intercepted', async () => {
   const h = await harness();
   for (const target of [body, textControl, chatPanel]) {
@@ -297,7 +309,7 @@ test('P4 paste: hostile payloads write no file and add no node', async () => {
     payloadText([good, { ...good }]),
     payloadText([]),
     payloadText([{ ...good, id: '../../etc' }]),
-    payloadText(Array.from({ length: 501 }, (_, i) => ({ id: `n${i}`, parent: null, title: `t${i}`, kind: 'topic', body: '' })))
+    payloadText(Array.from({ length: 5001 }, (_, i) => ({ id: `n${i}`, parent: null, title: `t${i}`, kind: 'topic', body: '' })))
   ];
   const filesBefore = files(h), nodes = h.map().nodes.length;
   for (const raw of bad) {

@@ -738,7 +738,7 @@ integrationTest('select mode: the narrow bar names Merge / Research by count, ke
   view.selectionState.applySelectionChange(view.selection.replaceMulti(['a', 'b', 'c']));
   const bar = view.selectionBar.renderSelectionBar(selectionDom()('div'));
   const entries = recordMenus(view)(bar.children.find(child => child.classes.has('vam-selection-more')));
-  assert.deepEqual(entries.map(entry => entry.title), ['Synthesize 3 cards', 'Integrate, choose a direction first…', 'Join them as they are, without AI', 'Copy to…', 'Add frame', 'Add summary bracket', 'Lock from AI', 'Delete selected']);
+  assert.deepEqual(entries.map(entry => entry.title), ['Synthesize 3 cards', 'Integrate, choose a direction first…', 'Join them as they are, without AI', 'Copy to…', 'Add frame', 'Add summary bracket', 'Lock from AI', 'Delete notes, keep titles and summaries', 'Delete selected']);
   view.selectionState.applySelectionChange(view.selection.replaceMulti(['a']));
   const single = recordMenus(view)(view.selectionBar.renderSelectionBar(selectionDom()('div')).children.find(child => child.classes.has('vam-selection-more')));
   assert.equal(single.find(entry => entry.title === 'Synthesize').disabled, true, 'integration needs two topics');
@@ -1212,7 +1212,7 @@ integrationTest('header title ▾ menu: switch, then rename and duplicate, then 
   view.mapFiles.openMapSwitcher = () => ran.push('switch');
   view.mapFiles.openNewMindMapModal = () => ran.push('new');
   view.cardTextEdit.startMapTitleEdit = () => ran.push('rename');
-  view.mapFiles.duplicateCurrentMap = () => ran.push('duplicate');
+  view.mapFiles.duplicateCurrentMap = bare => ran.push(bare ? 'duplicate bare' : 'duplicate');
   view.mapFile.confirmDelete = () => ran.push('delete');
   view.path = 'Agent Workspace/Mind Maps/Trip/Map.md';
   const button = { getBoundingClientRect: () => ({ left: 4, bottom: 40, top: 10, right: 90 }) };
@@ -1220,11 +1220,11 @@ integrationTest('header title ▾ menu: switch, then rename and duplicate, then 
   assert.equal(dialogs.length, 0, 'no dialog opens');
   const menu = menus.at(-1);
   assert.deepEqual(plain(menu.at), { x: 4, y: 40 }, 'the menu sits under the title');
-  assert.deepEqual(menu.items.map(item => item.title), ['Switch mind map', 'Rename', 'Duplicate', 'Delete']);
-  assert.deepEqual(menu.separators, [1, 3]);
+  assert.deepEqual(menu.items.map(item => item.title), ['Switch mind map', 'Rename', 'Duplicate', 'Duplicate without notes', 'Delete']);
+  assert.deepEqual(menu.separators, [1, 4]);
   assert.equal(menu.items.at(-1).warning, true);
   for (const item of menu.items) item.click();
-  assert.deepEqual(ran, ['switch', 'rename', 'duplicate', 'delete']);
+  assert.deepEqual(ran, ['switch', 'rename', 'duplicate', 'duplicate bare', 'delete']);
   const { translate } = load('i18n.ts');
   for (const language of ['zh-TW', 'zh-CN'])
     for (const key of ['ui.rename_current_mind_map', 'ui.duplicate_current_mind_map', 'ui.organize', 'ui.repair_missing_mind_map', 'ui.delete_current_mind_map'])

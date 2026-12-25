@@ -63,7 +63,7 @@ async function harness({ read = false, detail = read ? `${SENTENCE} [a](${READ})
   });
   if (!noPort) host.proofPorts = { aiCalls: () => aiCalls, pageFetch: () => read ? async request => ({ status: 200, url: request.url, headers: { 'content-type': 'text/plain' }, text: 'page text' }) : async () => { throw new Error('no network'); }, parseHtml: x => x, timeoutMs: () => timeoutMs };
   repo.settings = host.settings;
-  const { VisualAgentMapView } = S.load('main.ts', { obsidian: { ...obsidian, Notice: class { constructor(message) { log.notices.push(message); } } } });
+  const { VisualAgentMapView } = S.load('main.ts', { obsidian: { ...obsidian, Notice: class { constructor(message) { log.notices.push(message); } hide() {} } } });
   const view = new VisualAgentMapView({ app }, attachTopicRuns(host));
   view.chatHighlight.armHighlightFade = () => {};
   const hydrate = async () => { view.notes = new Map(await Promise.all(mapDoc.nodes.map(async n => [n.id, await repo.readNote(n.path, mapDoc)]))); };

@@ -45,10 +45,10 @@ test('nodes as object, empty array, or missing', () => {
   assert.equal(reason(payload({ nodes: [null] })), 'bad-nodes');
   assert.equal(reason(payload({ nodes: ['a'] })), 'bad-nodes');
 });
-test('the 501st node is refused, 500 is fine', () => {
+test('a tree of 637 cards is fine; the 5,001st node is refused', () => {
   const many = n => Array.from({ length: n }, (_, i) => node(`n${i}`));
-  assert.equal(reason(payload({ nodes: many(501) })), 'too-many-nodes');
-  assert.equal(ok(payload({ nodes: many(500) })).payload.nodes.length, 500);
+  assert.equal(reason(payload({ nodes: many(5001) })), 'too-many-nodes');
+  assert.equal(ok(payload({ nodes: many(637) })).payload.nodes.length, 637);
 });
 test('duplicate id', () => {
   assert.equal(reason(payload({ nodes: [node('a'), node('a')] })), 'bad-id');
@@ -153,10 +153,10 @@ test('relations: bad shape, unknown kind, endpoint outside the payload, self lin
   assert.deepEqual(r.payload.relations[0], { kind: 'supports', from: 'a', to: 'b' });
   assert.equal(r.droppedRelations, relations.length - 1);
 });
-test('relations that are not a list are refused; more than 2,000 are refused', () => {
+test('relations that are not a list are refused; more than 20,000 are refused', () => {
   assert.equal(reason(payload({ relations: {} })), 'bad-relations');
-  assert.equal(reason(payload({ relations: Array.from({ length: 2001 }, () => null) })), 'too-many-relations');
-  assert.equal(ok(payload({ relations: Array.from({ length: 2000 }, () => null) })).droppedRelations, 2000);
+  assert.equal(reason(payload({ relations: Array.from({ length: 20001 }, () => null) })), 'too-many-relations');
+  assert.equal(ok(payload({ relations: Array.from({ length: 20000 }, () => null) })).droppedRelations, 20000);
   assert.equal(ok(payload({ relations: undefined })).payload.relations.length, 0);
 });
 test('relation description is cut to 200 characters, flattened, and dropped when blank or not text', () => {

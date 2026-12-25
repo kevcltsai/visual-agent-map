@@ -325,7 +325,7 @@ integrationTest('importOutline writes Reference Links (parent, children, map) in
   const { repo, app } = fixture('en');
   const plugin = { repo, settings: { ...require('../support.cjs').DEFAULT_SETTINGS, language: 'en', cliModel: 'gpt-6-luna' }, running: new Set(), abortChartJobs: () => {}, addChartsAfterWrite: () => {}, activeTasks: new Map(), rebuildDerivedData: async () => {}, mutate: async work => work(), releaseOutline() {}, currentModelChoice() { return { model: this.settings.cliModel, reasoning: 'low' }; }, confirmAiUsage: async (_m, run) => { await run(); return true; } };
   plugin.rebuildDerivedData = () => repo.rebuildDerivedData();
-  const { VisualAgentMapView } = load('main.ts', { obsidian: { ...obsidian, Notice: class {} } });
+  const { VisualAgentMapView } = load('main.ts', { obsidian: { ...obsidian, Notice: class { hide() {} } } });
   const view = new VisualAgentMapView({ app }, plugin); view.render = () => {}; view.mapCamera.fit = () => {}; view.mapQueue.enqueue = work => work();
   let mapPath; view.openMapInMutation = async path => { mapPath = path; };
   await view.outlineImport.importOutline({ nodes: api.parseOutline('# R\n## A\n### B').nodes, source: null, shallowResearch: false });
@@ -470,7 +470,7 @@ integrationTest('importOutline: a chosen style shapes the root note\'s sections 
   const { repo, app } = fixture('en');
   const plugin = { repo, settings: { ...require('../support.cjs').DEFAULT_SETTINGS, language: 'en', cliModel: 'gpt-6-luna' }, running: new Set(), abortChartJobs: () => {}, addChartsAfterWrite: () => {}, activeTasks: new Map(), rebuildDerivedData: async () => {}, mutate: async work => work(), releaseOutline() {}, currentModelChoice() { return { model: this.settings.cliModel, reasoning: 'low' }; }, confirmAiUsage: async (_m, run) => { await run(); return true; } };
   repo.settings = plugin.settings;
-  const { VisualAgentMapView } = load('main.ts', { obsidian: { ...obsidian, Notice: class {} } });
+  const { VisualAgentMapView } = load('main.ts', { obsidian: { ...obsidian, Notice: class { hide() {} } } });
   const view = new VisualAgentMapView({ app }, plugin); view.render = () => {}; view.mapCamera.fit = () => {}; view.mapQueue.enqueue = work => work();
   const paths = []; view.openMapInMutation = async path => { paths.push(path); };
   const nodes = api.parseOutline('# R\n## A').nodes;
@@ -1038,7 +1038,7 @@ integrationTest('importOutline: a chosen style never becomes a map default (was:
   const opened = [];
   const plugin = { repo, settings: { ...require('../support.cjs').DEFAULT_SETTINGS, language: 'en', cliModel: 'gpt-6-luna' }, running: new Set(), abortChartJobs: () => {}, addChartsAfterWrite: () => {}, activeTasks: new Map(), rebuildDerivedData: async () => {}, mutate: async work => work(), releaseOutline() {}, currentModelChoice() { return { model: this.settings.cliModel, reasoning: 'low' }; }, confirmAiUsage: async (_m, run) => { await run(); return true; } };
   repo.settings = plugin.settings;
-  const { VisualAgentMapView } = load('main.ts', { obsidian: { ...obsidian, Notice: class {} } });
+  const { VisualAgentMapView } = load('main.ts', { obsidian: { ...obsidian, Notice: class { hide() {} } } });
   const view = new VisualAgentMapView({ app }, plugin); view.render = () => {}; view.mapCamera.fit = () => {}; view.mapQueue.enqueue = work => work();
   view.openMapInMutation = async path => { opened.push(path); view.path = path; view.map = await repo.readMap(path); };
   plugin.openMapInNewTab = async path => { await view.openMapInMutation(path); return view; }; // a map is already open from the earlier import: the new one opens in a new tab (here the same stub view)

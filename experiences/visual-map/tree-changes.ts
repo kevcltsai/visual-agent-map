@@ -176,7 +176,9 @@ function judge(cards: readonly TreeCard[]): Judgement {
       changed.add(card.id);
       ownChanged.add(card.id);
     }
-    const seen = new Set(card.alignedTo.filter(item => item !== own));
+    // A card that is still here without its note (「刪除筆記」) says what it said: its summary stays. That is no change to follow.
+    const bare = (item: string): boolean => byId.get(item.slice(0, item.lastIndexOf(":")))?.researched === false;
+    const seen = new Set(card.alignedTo.filter(item => item !== own && !bare(item)));
     if (now.length === seen.size && now.every(item => seen.has(item))) continue;
     behind.add(card.id);
     // A basis card is changed when this card has not seen what it is now (new, or another text).

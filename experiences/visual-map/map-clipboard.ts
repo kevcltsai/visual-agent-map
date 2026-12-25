@@ -11,8 +11,10 @@ import {
   clipboardOutline,
   parseClipboard,
   serializeClipboard,
+  CLIPBOARD_MAX_NODES,
   type ClipboardPayload
 } from "./clipboard";
+import { withSlowNotice } from "./slow-notice";
 import { inClipboardScope, readClipboardData, writeClipboardData } from "./clipboard-io";
 import { PASTE_TEXT_MAX_CHARS, parseIndentedText, type IndentedTextRejection } from "./clipboard-text";
 import { sessionFor } from "./clipboard-session";
@@ -127,7 +129,14 @@ export class MapClipboard {
       clipId: crypto.randomUUID()
     });
     if (!built.ok || !visited.length) {
-      new Notice(t("ui.clipboard_copy_failed"));
+      const reason = built.ok ? undefined : built.reason;
+      new Notice(
+        reason === "too-many-nodes"
+          ? t("ui.clipboard_copy_too_many_0_1", CLIPBOARD_MAX_NODES, visited.length)
+          : reason === "too-large"
+            ? t("ui.clipboard_copy_too_long")
+            : t("ui.clipboard_copy_failed")
+      );
       return;
     }
     const serialized = serializeClipboard(built.payload);
@@ -171,7 +180,10 @@ export class MapClipboard {
       else new Notice(t("ui.clipboard_paste_invalid"));
       return;
     }
-    this.host.enqueue(() => this.host.paste.branches(parsed.payload, vam));
+    const { payload } = parsed;
+    this.host.enqueue(() =>
+      withSlowNotice(t("ui.clipboard_pasting_0", payload.nodes.length), () => this.host.paste.branches(payload, vam))
+    );
   }
   /** Plain text pasted onto the map: indentation makes the levels. Empty text is left alone; a refusal says why. */
   private pasteText(event: ClipboardEvent, text: string): void {

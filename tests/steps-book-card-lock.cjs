@@ -230,7 +230,7 @@ test('book lock: a structure lock adds no text block from any entry (the panel a
   assert.ok(main_ts.includes('if (!view || view.textAddLocked()) return false;'), 'the palette command checks textAddLocked');
   // The canvas right-click keeps "Add text here", greyed with the book lock as the reason.
   const items = [];
-  const chain = it => ({ setTitle(x) { it.title = x; return this; }, setIcon() { return this; }, setDisabled(d) { it.disabled = d; return this; }, onClick(fn) { it.fn = fn; return this; }, dom: { addClass() {}, createSpan(o) { it.hints.push(o.text); } } });
+  const chain = it => ({ setTitle(x) { it.title = x; return this; }, setWarning() { return this; }, setIcon() { return this; }, setDisabled(d) { it.disabled = d; return this; }, onClick(fn) { it.fn = fn; return this; }, dom: { addClass() {}, createSpan(o) { it.hints.push(o.text); } } });
   h.view.uiParts.newMenu = () => ({ setUseNativeMenu() {}, addItem(build) { const it = { hints: [] }; build(chain(it)); items.push(it); return this; }, addSeparator() { return this; }, showAtMouseEvent() {} });
   h.view.mapCanvas.stagePoint = () => ({ x: 10, y: 10 });
   h.view.onCanvasContextMenu({ target: { closest: () => null }, clientX: 5, clientY: 5, preventDefault() {} });

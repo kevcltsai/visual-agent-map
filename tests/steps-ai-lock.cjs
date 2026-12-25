@@ -93,7 +93,7 @@ async function harness(titles = ['A', 'B'], plugin = {}, modalBase = null) {
   });
   repo.settings = host.settings;
   const modals = [];
-  const { VisualAgentMapView } = S.load('main.ts', { obsidian: { ...obsidian, Notice: class { constructor(message) { notices.push(message); } }, Modal: modalBase ? class extends modalBase { open() { modals.push(this); super.open(); } } : class { constructor(app) { this.app = app; } open() { modals.push(this); } close() {} } } });
+  const { VisualAgentMapView } = S.load('main.ts', { obsidian: { ...obsidian, Notice: class { constructor(message) { notices.push(message); } hide() {} }, Modal: modalBase ? class extends modalBase { open() { modals.push(this); super.open(); } } : class { constructor(app) { this.app = app; } open() { modals.push(this); } close() {} } } });
   const view = new VisualAgentMapView({ app }, attachTopicRuns(host));
   view.chatHighlight.armHighlightFade = () => {}; // the 5 s fade is not under test here
   const hydrate = async () => { view.notes = new Map(await Promise.all(mapDoc.nodes.map(async n => [n.id, await repo.readNote(n.path, mapDoc)]))); };

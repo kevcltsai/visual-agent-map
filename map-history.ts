@@ -1,5 +1,6 @@
 import type { Repository } from "./repository";
 import { t } from "./i18n";
+import { mapPool } from "./core/map-pool";
 
 export interface HistoryMark {
   epoch: number;
@@ -17,23 +18,27 @@ export interface CardUndoItem {
   undo: (scope?: Repository) => Promise<void>;
   redo: (scope?: Repository) => Promise<void>;
 }
-/** Undoes the cards newest first (`redo`: oldest first). A card that changed since is left as it is and named; the others still go. */
+/**
+ * Undoes the cards newest first (`redo`: oldest first), `atOnce` of them at a time. A card that changed since is left as it is and named;
+ * the others still go.
+ */
 export async function runCardUndo(
   items: readonly CardUndoItem[],
   redo = false,
-  scope?: Repository
+  scope?: Repository,
+  atOnce = 1
 ): Promise<{ done: CardUndoItem[]; skipped: string[] }> {
-  const done: CardUndoItem[] = [];
-  const skipped: string[] = [];
-  for (const item of redo ? items : [...items].reverse()) {
-    try {
-      await (redo ? item.redo(scope) : item.undo(scope));
-      done.push(item);
-    } catch {
-      skipped.push(item.name);
-    }
-  }
-  return { done, skipped };
+  const order = redo ? items : [...items].reverse();
+  const went = await mapPool(order, atOnce, item =>
+    (redo ? item.redo(scope) : item.undo(scope)).then(
+      () => true,
+      () => false
+    )
+  );
+  return {
+    done: order.filter((_, at) => went[at]),
+    skipped: order.filter((_, at) => !went[at]).map(item => item.name)
+  };
 }
 /** The item that does the opposite: the undo of the step that undid `item`. */
 export const reverseCardUndo = (item: CardUndoItem): CardUndoItem => ({
@@ -47,7 +52,9 @@ export const reverseCardUndo = (item: CardUndoItem): CardUndoItem => ({
  */
 export function joinCardUndo(
   items: readonly CardUndoItem[],
-  label: string
+  label: string,
+  /** More than one only where each item is a file of its own, whatever the order. */
+  atOnce = 1
 ): {
   label: string;
   skipped: string[];
@@ -60,7 +67,7 @@ export function joinCardUndo(
     (redo: boolean) =>
     async (scope?: Repository): Promise<void> => {
       const cards = going.filter(item => !item.quiet);
-      const { done, skipped } = await runCardUndo(cards, redo, scope);
+      const { done, skipped } = await runCardUndo(cards, redo, scope, atOnce);
       entry.skipped = skipped;
       if (cards.length && !done.length)
         throw new Error(t("ui.history_kept_all_cards_0", [...new Set(skipped)].join(t("ui.proof_join"))));

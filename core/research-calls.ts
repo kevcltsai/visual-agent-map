@@ -10,6 +10,9 @@ export interface ResearchCallBasis {
   depth?: ResearchDepth;
   /** The research-time picture search applies to this run (the setting, or this chat request's words). Absent counts as on. */
   images?: boolean;
+  /** What a quick research does besides (`quickOptions`): a picture search, the proofread. Absent counts as off. */
+  quickImages?: boolean;
+  quickProof?: boolean;
   /** The "Add diagrams after research" setting; the chart call only follows a depth that adds charts. Absent counts as on. */
   diagrams?: boolean;
   /** A note style in use has section counts, so a writing call may be followed by one repair call (see `styleMayRepairCounts`). Absent counts as off. */
@@ -73,9 +76,13 @@ export function researchBatchCalls(trees: readonly number[], basis: ResearchCall
   return trees.reduce((sum, size) => sum + perTree(size), cards * researchCardCalls(basis));
 }
 
-/** 快速研究 of `cards` cards: no plan, proofread or picture search; its charts are always drawn (`briefOptions`). */
+/** 快速研究 of `cards` cards: no plan; its charts are always drawn, a picture search and the proofread with its fix only when turned on (`quickOptions`). */
 export const quickResearchCalls = (cards: number, basis: ResearchCallBasis = {}): number =>
-  cards * (researchCardCalls({ ...basis, depth: "fast" }) + 1);
+  cards *
+  (researchCardCalls({ ...basis, depth: "fast" }) +
+    1 +
+    (basis.web !== false && basis.quickImages ? 1 : 0) +
+    (basis.web !== false && basis.quickProof ? 2 : 0));
 
 /** The plan switch needs the web. */
 const plansFirst = (basis: ResearchCallBasis): boolean => basis.web !== false && basis.plan !== false;

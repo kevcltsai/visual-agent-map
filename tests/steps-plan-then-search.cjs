@@ -21,10 +21,10 @@ test('the setting: off, the system\'s call (a saved on is dropped, and said once
   assert.ok(!aiModeOptions().switches.plan);
 });
 
-test('no plan switch: the map chat\'s ⚙ offers 上網研究 alone', () => {
+test('no plan switch: the map chat\'s ⚙ offers 上網研究 and the three of 快速研究', () => {
   const { researchSwitchItems } = S.load('experiences/visual-map/web-switch.ts', { obsidian: S.obsidian });
   const plugin = { settings: { ...DEFAULT_SETTINGS }, saveSettings: async () => {} };
-  assert.deepEqual(S.plain(researchSwitchItems(plugin).map(item => item.key)), ['web']);
+  assert.deepEqual(S.plain(researchSwitchItems(plugin).map(item => item.key)), ['web', 'images', 'videos', 'proof']);
 });
 
 test('off, several cards: one plan divides the work, no points in the brief', async () => {

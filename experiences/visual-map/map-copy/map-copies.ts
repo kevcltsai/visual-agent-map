@@ -5,9 +5,10 @@ import { UnfinishedWork } from "../../../core/unfinished-work";
 import { t } from "../../../i18n";
 import type VisualAgentMapPlugin from "../../../main";
 import type { Repository } from "../../../repository";
+import { backgroundResultNotice } from "../../../ui/background-run";
 import { errorNotice } from "../note-style-picker";
 import { finishCopies, writeCopiedNotes } from "./copy-map";
-import { finishRemovals, readNoteRemoval, type NoteRemovalWork } from "../note-removal";
+import { finishRemovals, putNotesBack, readNoteRemoval, type NoteRemovalWork } from "../note-removal";
 
 /** 「複製」 and 「複製成新的心智圖」: the new map opens at once and its notes are written behind it, also over a restart. */
 export class MapCopies {
@@ -98,6 +99,23 @@ export class MapCopies {
       this.plugin.logs.appendLog("error", error instanceof Error ? error.message : String(error), error);
     }
   }
+  /** The step of a removal went with the closed Obsidian: this notice is its undo, so it stays until it is pressed. */
+  private async finishRemovals(): Promise<void> {
+    const { removals, plugin } = this;
+    if (!removals) return;
+    const notes = await finishRemovals(this.repo, removals, (path, text) => plugin.backupBookNote(path, text));
+    if (!notes.length || this.repo.isDisposed()) return;
+    const open = (): void =>
+      void plugin
+        .mutate(() => putNotesBack(this.repo, removals, notes))
+        .then(() => plugin.rereadAllViews())
+        .catch(errorNotice);
+    backgroundResultNotice(
+      t(notes.length > 1 ? "ui.notes_deleted_0" : "ui.notes_deleted_one", notes.length),
+      { label: t("ui.undo"), open },
+      0
+    );
+  }
   /** The rest of what a closed Obsidian cut off. Inside `mutate`, before a repair takes a card without a file for a lost one. */
   async finish(): Promise<void> {
     const copies = this.left;
@@ -109,8 +127,7 @@ export class MapCopies {
         this.failed(copy, error);
       }
     try {
-      if (this.removals)
-        await finishRemovals(this.repo, this.removals, (path, text) => this.plugin.backupBookNote(path, text));
+      await this.finishRemovals();
     } catch (error) {
       this.plugin.logs.appendLog("error", error instanceof Error ? error.message : String(error), error);
     }

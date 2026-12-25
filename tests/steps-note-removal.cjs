@@ -10,7 +10,7 @@ const dom = require('./support-dom.cjs');
 const MAP = 'Agent Workspace/Topics/old/Map.md', FOLDER = 'plugin/pending-removals';
 let code;
 function bundleOf(Notice) {
-  code ??= buildSync({ stdin: { contents: "export * from './main'; export { finishRemovals, readNoteRemoval } from './experiences/visual-map/note-removal'; export { UnfinishedWork } from './core/unfinished-work';", resolveDir: nodePath.resolve(__dirname, '..'), loader: 'ts', sourcefile: 'removal-entry.ts' }, external: ['obsidian', 'node:*'] }).outputFiles[0].text;
+  code ??= buildSync({ stdin: { contents: "export * from './main'; export { finishRemovals, readNoteRemoval } from './experiences/visual-map/note-removal'; export { UnfinishedWork } from './core/unfinished-work'; export { MapCopies } from './experiences/visual-map/map-copy/map-copies';", resolveDir: nodePath.resolve(__dirname, '..'), loader: 'ts', sourcefile: 'removal-entry.ts' }, external: ['obsidian', 'node:*'] }).outputFiles[0].text;
   const module = { exports: {} };
   const ob = { Component: class {}, MarkdownRenderChild: class {}, ...obsidian, Notice, Modal: dom.makeModal(), setTooltip() {} };
   vm.runInNewContext(code, { module, exports: module.exports, require: name => (name === 'obsidian' ? ob : require(name)), console, TextDecoder, TextEncoder, Blob, crypto: require('node:crypto').webcrypto, process, AbortController, Option: class {}, HTMLInputElement: class {}, HTMLTextAreaElement: class {}, HTMLSelectElement: class {}, window: { setTimeout, clearTimeout, createFragment: dom.createFragment } });
@@ -128,15 +128,56 @@ test('a note changed while it runs keeps its text, and undo leaves it alone', as
   assert.match(h.contents.get(h.path.Food), /New words\./);
 });
 
+const workOf = (h, titles) => titles.map(title => ({ path: h.path[title], before: h.contents.get(h.path[title]), after: h.repo.bareNote(h.path[title], h.contents.get(h.path[title])) }));
+
 test('closed in the middle: the next start backs up and empties the rest, and leaves a note that was changed since', async () => {
-  const h = await harness();
-  const { contentHash } = require('./support.cjs').load('core/content-hash.ts');
-  const notes = ['Trip', 'Food', 'Stay'].map(title => ({ path: h.path[title], hash: contentHash(h.contents.get(h.path[title])) }));
+  const h = await harness(), notes = workOf(h, ['Trip', 'Food', 'Stay']);
   await h.kept.keep({ id: 'cut', notes });
+  h.contents.set(h.path.Trip, notes[0].after); // done before it was closed
   h.contents.set(h.path.Stay, `${h.contents.get(h.path.Stay)}\nNew words.`);
-  await h.bundle.finishRemovals(h.repo, h.kept, h.plugin.backupBookNote);
+  const removed = await h.bundle.finishRemovals(h.repo, h.kept, h.plugin.backupBookNote);
   assert.deepEqual(['Trip', 'Food', 'Stay'].map(h.has), [false, false, true]);
-  assert.equal(h.backups.length, 2);
+  assert.equal(h.backups.length, 1);
+  assert.deepEqual(Array.from(removed, note => note.path).sort(), [h.path.Food, h.path.Trip].sort(), 'both can go back, also the one done before');
+  assert.equal((await h.kept.left()).length, 0);
+});
+
+test('closed in the middle: the start says so, and its Undo puts all of them back but a note changed since', async () => {
+  const h = await harness(), before = new Map(h.contents), notes = workOf(h, ['Trip', 'Food']);
+  await h.kept.keep({ id: 'cut', notes });
+  h.contents.set(h.path.Trip, notes[0].after);
+  const copies = new h.bundle.MapCopies(h.plugin);
+  copies.removals = h.kept;
+  await copies.finish();
+  assert.deepEqual(['Trip', 'Food'].map(h.has), [false, false]);
+  const [notice] = h.Notice.all;
+  assert.match(h.said(), /2/);
+  notice.actions[0].click();
+  await h.idle();
+  assert.deepEqual(h.errors, []);
+  for (const [file, text] of before) assert.equal(h.contents.get(file), text, `${file} is back`);
+  assert.equal(h.plugin.reread, 1);
+  assert.equal((await h.kept.left()).length, 0);
+});
+
+test('an undo that was cut off is finished at the next start, without a word', async () => {
+  const h = await harness(), before = new Map(h.contents);
+  await h.remove(['Trip'], true);
+  // Killed after the first note: nothing is written any more, and nothing takes the kept work away.
+  const write = h.repo.updateNoteRawGuarded, done = h.kept.done;
+  let writes = 0;
+  h.repo.updateNoteRawGuarded = function (...args) { return writes++ ? new Promise(() => {}) : write.apply(this, args); };
+  h.kept.done = async () => {};
+  void h.view.historyTravel.travel(false);
+  for (let i = 0; i < 40 && writes < 2; i++) await dom.tick();
+  assert.equal(['Trip', 'Food'].filter(h.has).length, 1, 'half of them');
+  h.repo.updateNoteRawGuarded = write; h.kept.done = done;
+  const said = h.notices.length;
+  const copies = new h.bundle.MapCopies(h.plugin);
+  copies.removals = h.kept;
+  await copies.finish();
+  for (const [file, text] of before) assert.equal(h.contents.get(file), text, `${file} is back`);
+  assert.equal(h.notices.length, said);
   assert.equal((await h.kept.left()).length, 0);
 });
 

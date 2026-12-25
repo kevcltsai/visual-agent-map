@@ -2669,12 +2669,12 @@ integrationTest('card AI menu: the rows say what AI can do and why one is off; �
   assert.equal(h.strip().hidden, true, 'an untouched sentence goes with its card'); assert.equal(h.chat.draft, '');
   // Both rows say what they give, in the words of the 全部研究 menu.
   const settings = h.plugin.settings; const kept = { ...settings };
-  // 快速研究 gives pictures only while it may go online and 研究時找圖 is on.
-  for (const [web, images, quick, full] of [[true, true, '_pictures', ''], [true, false, '', ''], [false, true, '_offline', '_offline']]) {
-    settings.webResearch = web; settings.mapChatFindImages = images;
-    assert.deepEqual(plain(h.ai.rows(h.node('a')).slice(1, 3).map(row => row.note)), [t(`ui.research_hint_quick${quick}`), t(`ui.research_hint_full${full}`)]);
+  // 快速研究 gives the pictures of the pages it finds while it may go online, and names what the user turned on for it.
+  for (const [web, images, quick, full] of [[true, false, ['_pictures'], ''], [true, true, ['_pictures', '_find_images'], ''], [false, true, ['_offline'], '_offline']]) {
+    settings.webResearch = web; settings.quickFindImages = images;
+    assert.deepEqual(plain(h.ai.rows(h.node('a')).slice(1, 3).map(row => row.note)), [quick.map(part => t(`ui.research_hint_quick${part}`)).join(''), t(`ui.research_hint_full${full}`)]);
   }
-  Object.assign(settings, { webResearch: kept.webResearch, mapChatFindImages: kept.mapChatFindImages });
+  Object.assign(settings, { webResearch: kept.webResearch, quickFindImages: kept.quickFindImages });
   assert.equal(h.chat.draft, '');
   await tick();
   assert.equal(requests.length, 0, 'no AI call'); assert.equal(h.control.usageAsks, 0);

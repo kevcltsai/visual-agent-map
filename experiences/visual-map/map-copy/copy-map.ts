@@ -111,8 +111,10 @@ export async function copyMap(
     cards.set(node.id, card);
   });
   copy.notes = [...cards.values()];
+  let reserved = false;
   try {
     await repo.reserveMapFolder(root);
+    reserved = true;
     // The pictures the map holds are copied with it, so the copy keeps them when the original's are deleted.
     const pictures = await copyAttachments(repo.app, root, mapAttachmentPaths(repo.app, source));
     copy.files = pictures.map(pair => pair.to);
@@ -128,10 +130,11 @@ export async function copyMap(
     else await writeCopiedNotes(repo, copy);
     return mapPath;
   } catch (error) {
-    // Nothing of a failed copy is left: its folder (made just now, holding only what this copy wrote) goes to the trash.
+    // Nothing of a failed copy is left: its folder goes to the trash. One it could not take may be another's by now, and stays.
     await repo.pendingNotes.end(copy).catch(() => undefined);
     const folder = repo.app.vault.getAbstractFileByPath(root);
-    if (folder) await repo.app.fileManager.trashFile(folder).catch(() => undefined);
+    if (!reserved) await dropUnpublished(repo, copy).catch(() => undefined);
+    else if (folder) await repo.app.fileManager.trashFile(folder).catch(() => undefined);
     throw error;
   }
 }

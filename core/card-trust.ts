@@ -9,7 +9,7 @@ import { webBasisNow } from "./web-basis";
 /**
  * 可信度 of a card (3 highest), worked out by the program from what the stored records say, never rated by the AI:
  *  1  not compared with the pages it cites: the AI's own knowledge, a card the user wrote, a research without the web, a quick research
- *     (search summaries only), a full research with no record of its proofread (older ones have none), or text changed since a
+ *     nobody had proofread (search summaries only), a full research with no record of its proofread (older ones have none), or text changed since a
  *     research (the level is about the words on the card, so an edit of one word drops a 2 or 3 to 1; an undo brings it back).
  *     Also a researched card that shows the 查不到來源 mark (`research-unsourced`: its tagged claims were looked for and no source
  *     confirms them): it states things nothing holds, the same as the AI's own knowledge. The mark is only counted while it shows,
@@ -62,8 +62,9 @@ export function trustLevel(note: TrustNote | undefined): TrustLevel | undefined 
   if (basis === undefined ? editedSinceAi(note) : basis === "edited" || summaryOwner(note) === "user") return 1;
   if (shownUnsourced(note) !== undefined) return 1; // a mark that still shows: claims on the card with no source behind them
   const researched = note.researchMode === "research";
-  if (researched && !note.researchOverview && shownChecked(note)) return 3;
-  if (researched && !note.researchOverview && shownCompared(note)) return 2;
+  // A quick research only holds these records when the user had it proofread.
+  if (researched && shownChecked(note)) return 3;
+  if (researched && shownCompared(note)) return 2;
   return basis === "cards" ? 2 : 1;
 }
 

@@ -67,7 +67,7 @@ export class PendingNotes {
     return this.folded.size > 0 && this.folded.has(foldPath(path));
   }
 
-  /** Keeps a copy safe before anything of it is in the vault. */
+  /** Keeps a copy safe before its map and its first note are in the vault. */
   async begin(copy: PendingCopy): Promise<void> {
     await this.store?.keep(copy);
     this.hold(copy);

@@ -5273,7 +5273,7 @@ integrationTest('B2 research with images: when the batch ends, topics that got n
     h.view.multiResearch.startMultiResearch = () => new Promise(resolve => { settles.push(result => resolve({ web: { searches: 0 }, summaryOnly: 0, ...result })); });
     for (const [id, body] of Object.entries(bodies)) h.contents.set(h.node(id).path, `${h.contents.get(h.node(id).path)}${body}`);
     h.control.reply = async () => ({ reply: 'Researching.', actions: [researchAct({ nodeIds: [h.ids.a, h.ids.b, h.ids.c], images })], rejected: [] });
-    h.type('research them with images'); await h.view.chatTurns.control.sendMapChat(); await tick();
+    h.type(images ? 'research them with images' : 'research them'); await h.view.chatTurns.control.sendMapChat(); await tick();
     const count = chat.transcript().at(-1).lines.length;
     const topic = (id, status = 'succeeded') => ({ id: h.ids[id], title: h.node(id).title, status });
     settles[0]({ kind: 'settled', succeeded: 2, failed: 1, stopped: 0, topics: [topic('a'), topic('b'), topic('c', 'failed')] });

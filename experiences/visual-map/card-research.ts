@@ -39,7 +39,13 @@ import {
   instructionLanguageOf,
   type UiLanguage
 } from "../../i18n";
-import type { AiResult, ReasoningLevel, TaskContext, TreeProposalDraft } from "../../ai/types";
+import {
+  proofreadsRun,
+  type AiResult,
+  type ReasoningLevel,
+  type TaskContext,
+  type TreeProposalDraft
+} from "../../ai/types";
 import { standardTemplate } from "../../ai/detail-templates";
 import { steerObserver, type ResearchObserver, type ResearchSteer } from "../../ai/research-observer";
 import { canonicalDetail, visualReferencesMarkdown } from "../../ai/result-utils";
@@ -717,9 +723,9 @@ export class CardResearchRun {
             written: after => void (written = after)
           })
         : undefined;
-    // The book (`pipeline`), Quick and a host without the port run no proofread.
+    // The book (`pipeline`), a quick research without 「多重校對」 and a host without the port run no proofread.
     const proofPorts = this.ports.proof?.();
-    if (!options.pipeline && proofPorts && context.mode === "task" && context.researchDepth !== "fast") {
+    if (!options.pipeline && proofPorts && context.mode === "task" && proofreadsRun(context)) {
       // 校對中: the note is already written and readable; the entry ends with the proofread, on success, failure and Stop.
       const proofId = this.host.proof().progressIds.next("proof");
       const shown = this.ports.progress();

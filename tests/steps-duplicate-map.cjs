@@ -84,6 +84,18 @@ test('duplicateMap: a copy that fails leaves nothing behind: its folder goes to 
   assert.equal(repo.pendingNotes.has(`${trashed[0]}/Notes/Child.md`), false, 'nothing of it is held any more');
 });
 
+test("duplicateMap: a folder of that name that came while the notes were read is another's, and stays", async () => {
+  const { repo, app, mapPath, trashed } = await sourceMap();
+  const real = app.vault.createFolder.bind(app.vault);
+  app.vault.createFolder = async path => {
+    if (!path.endsWith('Trip copy')) return real(path);
+    await real(path); await app.vault.create(`${path}/Map.md`, 'theirs');
+    throw new Error('Folder already exists.');
+  };
+  await assert.rejects(repo.duplicateMap(mapPath, 'Trip copy'), /already exists/);
+  assert.deepEqual(trashed, []);
+});
+
 test('19 duplicateMap: an AIM map is refused', async () => {
   const { repo, mapPath } = await sourceMap();
   await repo.updateMap(mapPath, m => { m.aim = { runs: [], branches: [] }; });

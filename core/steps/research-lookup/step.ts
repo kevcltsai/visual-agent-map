@@ -1,8 +1,10 @@
+import { quickSearches } from "./search-limit";
 import { instructionLanguageOf, translate, type ContentLanguage } from "../../../i18n";
 import type { TaskContext, WebSearchEvent } from "../../../ai/types";
 import { openedUrlsFromEvents, searchedUrlsFromEvents } from "../../argument-map/source-proof";
 import { parseSourceQuotes } from "../task/parse";
 import { renderTemplate, type StepDefinition } from "../../step-runner";
+import { youtubeVideoId } from "../../video-embeds";
 import { webUrlKey } from "../../web-sources";
 import { cleanPlanField } from "../research-plan/step";
 import { LOOKUP_PAGES } from "./groups";
@@ -18,8 +20,10 @@ import mediaPicturesEn from "./media-pictures.en.md";
 import mediaPicturesZh from "./media-pictures.zh.md";
 import mediaVideosEn from "./media-videos.en.md";
 import mediaVideosZh from "./media-videos.zh.md";
-import nearCardsEn from "./near-cards.en.md";
-import nearCardsZh from "./near-cards.zh.md";
+import mediaNoneEn from "./media-none.en.md";
+import mediaNoneZh from "./media-none.zh.md";
+import mediaVideosBriefEn from "./media-videos-brief.en.md";
+import mediaVideosBriefZh from "./media-videos-brief.zh.md";
 import outlineFirstEn from "./outline-first.en.md";
 import outlineFirstZh from "./outline-first.zh.md";
 import outlineThinkEn from "./outline-think.en.md";
@@ -32,6 +36,9 @@ import outlinePartEn from "./outline-part.en.md";
 import outlinePartZh from "./outline-part.zh.md";
 import paceDeepEn from "./pace-deep.en.md";
 import paceDeepZh from "./pace-deep.zh.md";
+import bothSidesEn from "./both-sides.en.md";
+import bothSidesZh from "./both-sides.zh.md";
+import { disputedText } from "./disputed";
 import briefEn from "./prompt-brief.en.md";
 import briefZh from "./prompt-brief.zh.md";
 import outlineEn from "./prompt-outline.en.md";
@@ -267,15 +274,28 @@ export const researchLookupStep: StepDefinition<ResearchLookupRequest, LookupRep
       scope: JSON.stringify(request.scope),
       known: JSON.stringify(request.known?.trim() || "")
     };
+    // `searches`: those for the points; the one for videos has its own words.
+    const brief = {
+      ...about,
+      searches: String(quickSearches(false)),
+      media: (request.videos
+        ? zh
+          ? mediaVideosBriefZh
+          : mediaVideosBriefEn
+        : zh
+          ? mediaNoneZh
+          : mediaNoneEn
+      ).trimEnd()
+    };
     if (request.searchOnly && request.outline)
       return renderTemplate(zh ? outlineZh : outlineEn, {
         outline: renderTemplate(zh ? outlineFirstZh : outlineFirstEn, {
           think: (zh ? outlineThinkZh : outlineThinkEn).trimEnd(),
           value: (zh ? outlineValueZh : outlineValueEn).trimEnd()
         }).trimEnd(),
-        ...about
+        ...brief
       });
-    if (request.searchOnly) return renderTemplate(zh ? briefZh : briefEn, about);
+    if (request.searchOnly) return renderTemplate(zh ? briefZh : briefEn, brief);
     const outline = request.settled
       ? renderTemplate(zh ? outlineSettledZh : outlineSettledEn, {
           outline: request.settled,
@@ -290,7 +310,7 @@ export const researchLookupStep: StepDefinition<ResearchLookupRequest, LookupRep
       outline: outline ? `${outline}\n\n` : "",
       // With an outline, its own rule already says what `value` holds: a method or an arrangement, not only a number.
       value: outline ? "" : zh ? valueZh.trimEnd() : `${valueEn.trimEnd()} `,
-      near: request.nearCards ? (zh ? nearCardsZh.trimEnd() : `${nearCardsEn.trimEnd()} `) : "",
+      sides: `${renderTemplate(zh ? bothSidesZh : bothSidesEn, { disputed: disputedText(request, zh) }).trimEnd()}${zh ? "" : " "}`,
       pace: deep
         ? `${translate(language, "research.deep")} ${translate(language, "research.web")} ${(zh ? paceDeepZh : paceDeepEn).trimEnd()}`
         : renderTemplate(zh ? paceZh : paceEn, {
@@ -348,6 +368,7 @@ const LABELS = {
     searched: "搜尋結果（沒打開核對，當作據報；可附這裡的連結）：",
     pictures: "可用的圖片（來源頁已打開）：",
     videos: "可用的影片（影片頁已打開）：",
+    searchedVideos: "可用的影片（搜尋找到的）：",
     notFound: "沒查到：",
     imageAt: "圖片網址",
     sourcePage: "來源頁"
@@ -360,6 +381,7 @@ const LABELS = {
     searched: "Search results, not opened or checked: treat as reported; these links may be cited:",
     pictures: "Usable pictures (source page opened):",
     videos: "Usable videos (video page opened):",
+    searchedVideos: "Usable videos (found by the search):",
     notFound: "Not found:",
     imageAt: "image address",
     sourcePage: "source page"
@@ -422,7 +444,8 @@ export function lookupPages(reply: LookupReply, events: readonly unknown[]): { u
  * returned is a lead without a link, and any other is listed as not found with no address. A video must have been opened and
  * a picture's source page must have been opened. Every text field is cleaned as plain text. `onlyFound` leaves out what was not
  * found: a summary would otherwise write about the look-up instead of its subject. `searchLinks` (淺研究, which opens no
- * page): a searched fact carries the address its search returned, under its own heading; the note marks it unverified.
+ * page): a searched fact carries the address its search returned, under its own heading; the note marks it unverified. A video
+ * its search returned may be used too: the program asks YouTube whether it plays before the note keeps it.
  */
 export function lookupText(
   reply: LookupReply,
@@ -452,7 +475,8 @@ export function lookupText(
   for (const item of reply.media) {
     const title = linkText(item.title);
     if (item.kind === "video") {
-      const address = opened.get(webUrlKey(item.url));
+      const key = webUrlKey(item.url);
+      const address = opened.get(key) ?? (searchLinks && youtubeVideoId(item.url) ? searched.get(key) : undefined);
       if (address) videos.push(`- ${title}: ${address}`);
     } else {
       const page = opened.get(webUrlKey(item.sourceUrl));
@@ -464,7 +488,7 @@ export function lookupText(
     [labels.facts, confirmed],
     [searchLinks ? labels.searched : labels.leads, leads],
     [labels.pictures, pictures],
-    [labels.videos, videos],
+    [searchLinks ? labels.searchedVideos : labels.videos, videos],
     [labels.notFound, onlyFound ? [] : missing.map(item => `- ${item}`)]
   ];
   return sections

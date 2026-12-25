@@ -66,12 +66,14 @@ test('chat research is quick unless the words or the cards need a full one', () 
     // The word is the subject here, not a wish.
     '研究短影片行銷', '研究正確的睡姿', '研究 AI 圖片生成的工具', '研究能量的來源', '研究健康檢查要做哪些項目', 'research video marketing', 'research renewable energy sources', '該不該買電動車？幫我查'])
     assert.equal(kind(words), 'quick', words);
-  for (const words of ['完整研究這張卡', '完整研究：請研究這些卡片：「快速研究法」\n研究完成後：寫摘要', '查清楚', '核對這些數字', '檢查整張心智圖對不對', '研究並附上來源', '研究這張，要有圖片', '仔細查', '不要快速研究', 'research this with sources', 'verify the figures', 'find a video about it', '研究這張，要附來源', '研究並檢查數字對不對', '研究，找影片', '研究，加上照片', 'research it and give me the sources'])
+  for (const words of ['完整研究這張卡', '完整研究：請研究這些卡片：「快速研究法」\n研究完成後：寫摘要', '查清楚', '核對這些數字', '檢查整張心智圖對不對', '研究並附上來源', '仔細查', '不要快速研究', 'research this with sources', 'verify the figures', '研究這張，要附來源', '研究並檢查數字對不對', 'research it and give me the sources'])
     assert.equal(kind(words), 'full', words);
-  assert.equal(kind('研究這張卡', { images: true }), 'full');
+  for (const words of ['研究這張，要有圖片', 'find a video about it', '研究，找影片', '研究，加上照片', '研究這張卡，附圖'])
+    assert.equal(kind(words), 'quick', words);
+  assert.equal(kind('完整研究，找影片', { videos: true }), 'full');
   assert.equal(kind('重寫這張卡', { rewrite: true, full: ['a'] }), 'full', 'a rewrite never makes a full research shorter');
   assert.equal(kind('重寫這張卡', { rewrite: true }), 'quick');
-  assert.equal(kind('快速研究，找影片', { videos: true }), 'full', 'a quick one finds no video');
+  assert.equal(kind('快速研究，找影片', { videos: true }), 'quick');
   assert.equal(kind('研究', { book: true }), 'full');
   assert.equal(kind('研究', { full: ['a', 'b'] }), 'full', 'all of them have one already');
   assert.equal(kind('研究', { full: ['a'] }), 'quick', 'the other card gets a quick one');
@@ -79,6 +81,20 @@ test('chat research is quick unless the words or the cards need a full one', () 
   // A yes, or another try, goes on with the message before it.
   assert.equal(kind(['好', '好', '完整研究這張卡']), 'full');
   assert.equal(kind(['再試一次', '研究這張卡', '完整研究那張']), 'quick');
+});
+test('pictures and videos asked for in words are looked for this time, in the quick research too', () => {
+  const { askedMedia, withResearchKind } = load('core/quick-research.ts');
+  const media = said => Object.keys(askedMedia([said].flat())).join(' ');
+  for (const [words, want] of [
+    ['研究，找影片', 'videos'], ['研究這張，要有圖片', 'images'], ['幫我找圖', 'images'], ['find a video about it', 'videos'], ['research it with pictures and videos', 'images videos'],
+    [['好', '研究，加上照片'], 'images'],
+    ['研究這張卡', ''], ['研究短影片行銷', ''], ['研究 AI 圖片生成的工具', ''], ['研究，不要找圖', ''], ['research it without pictures', ''], ['研究「找圖片的方法」', '']
+  ]) assert.equal(media(words), want, String(words));
+  const action = { kind: 'run_map_action', action: 'research_standard', nodeIds: ['a'], title: '', direction: '', mode: '' };
+  const [done] = withResearchKind([action], true, { images: true, videos: true });
+  assert.deepEqual([done.quick, done.images, done.videos], [true, true, true]);
+  const [off] = withResearchKind([{ ...action, imagesOff: true }], true, { images: true });
+  assert.equal(off.images, undefined, 'a no to pictures stays');
 });
 
 test('a subject is not a wish: 快速研究 by name stays quick whatever it is about, and only a judgement of it asks for more', () => {

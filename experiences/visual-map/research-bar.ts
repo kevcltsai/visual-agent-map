@@ -259,6 +259,7 @@ export class ResearchBar {
         depth: rest.depth,
         count: ids.size,
         web: this.host.plugin().settings.webResearch !== false,
+        settings: this.host.plugin().settings,
         start: () =>
           void (rest.depth === "quick"
             ? this.host.treeProof().levels.start("preview", undefined, undefined, ids)
@@ -299,7 +300,7 @@ export class ResearchBar {
         ...(only ? { only } : {}),
         quick: researchAll.zonesAllowed(),
         web: this.host.plugin().settings.webResearch !== false,
-        images: this.host.plugin().settings.mapChatFindImages,
+        settings: this.host.plugin().settings,
         start: (depth, ids) =>
           void (depth === "quick"
             ? this.host.treeProof().levels.start("preview", roots, undefined, new Set(ids))

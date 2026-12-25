@@ -40,7 +40,7 @@ export function aiModeOptions(
   charts = true,
   plan = false
 ): AiModeOptions {
-  // 淺研究 (fast) looks for neither pictures nor videos, whatever the switches say.
+  // A brief one (fast) looks for neither pictures nor videos here; 快速研究 adds what the user turned on (`quickOptions`).
   const media = web && depth !== "fast";
   return {
     researchMode: web ? "research" : "local",
@@ -53,11 +53,25 @@ export function aiModeOptions(
   };
 }
 
-/** 快速研究 pressed by the user: its brief notes get the chart step too and, with `findImages`, pictures of the pages its search found. */
-export function briefOptions(options: AiModeOptions, findImages: boolean): AiModeOptions {
+/** The settings 快速研究 follows. */
+export type QuickSettings = Pick<Settings, "webResearch" | "quickFindImages" | "quickFindVideos" | "quickProof">;
+/**
+ * 快速研究 started by the user, from anywhere: text, charts and the pictures of the pages its search found, plus what they turned on
+ * in the chat's ⚙ (a picture search, videos, the proofread). `noPictures`: they asked for none this time.
+ */
+export function quickOptions(settings: QuickSettings, noPictures = false): AiModeOptions {
+  const web = settings.webResearch !== false;
+  const options = aiModeOptions(false, false, "fast", web, true);
   return {
     ...options,
-    switches: { ...options.switches, briefCharts: true, ...(findImages ? { briefPictures: true } : {}) }
+    visualMode: web && settings.quickFindImages && !noPictures ? "on" : "off",
+    videoMode: web && settings.quickFindVideos ? "on" : "off",
+    switches: {
+      ...options.switches,
+      briefCharts: true,
+      ...(noPictures ? {} : { briefPictures: true }),
+      ...(web && settings.quickProof ? { briefProof: true } : {})
+    }
   };
 }
 
@@ -99,13 +113,14 @@ export function researchContext(
   };
 }
 
-/** What each depth of a research gives, as every place that offers both says it; `webResearch`: 上網研究, `mapChatFindImages`: 研究時找圖. */
-export const researchDepthHints = ({
-  webResearch: web = true,
-  mapChatFindImages: images
-}: Partial<Pick<ResearchSettings, "webResearch" | "mapChatFindImages">>): { quick: string; full: string } => ({
-  quick: t(
-    web ? (images ? "ui.research_hint_quick_pictures" : "ui.research_hint_quick") : "ui.research_hint_quick_offline"
-  ),
-  full: t(web ? "ui.research_hint_full" : "ui.research_hint_full_offline")
-});
+/** What each depth of a research gives, as every place that offers both says it. The quick one names what the user turned on. */
+export function researchDepthHints(settings: Partial<QuickSettings>): { quick: string; full: string } {
+  if (settings.webResearch === false)
+    return { quick: t("ui.research_hint_quick_offline"), full: t("ui.research_hint_full_offline") };
+  const added = [
+    ...(settings.quickFindImages ? [t("ui.research_hint_quick_find_images")] : []),
+    ...(settings.quickFindVideos ? [t("ui.research_hint_quick_find_videos")] : []),
+    ...(settings.quickProof ? [t("ui.research_hint_quick_proof")] : [])
+  ];
+  return { quick: [t("ui.research_hint_quick_pictures"), ...added].join(""), full: t("ui.research_hint_full") };
+}

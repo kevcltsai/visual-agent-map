@@ -243,7 +243,7 @@ export class NumberFix {
       const part = PART_LEFT[reason];
       if (part) parts.set(card, part);
       // Only a wrong answer about a card whose own number is right: nothing to do there.
-      else if (reason === "cited") refused.add(card);
+      else if (reason === "cited" || reason === "readonly") refused.add(card);
       // Of several the first: the others mostly follow from it.
       else if (!reasons.has(card)) reasons.set(card, LEFT_WHY[reason] ?? LEFT_FAILED);
     }

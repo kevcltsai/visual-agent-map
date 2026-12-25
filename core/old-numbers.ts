@@ -33,10 +33,10 @@ export const goneNumbers = (before: NoteText, now: NoteText): number[] =>
 /** What each card may still be quoted with: the changed ones, and those a run wrote; of a card that is both, all of it. */
 export function saidBefore(
   changed: ReadonlyMap<string, readonly NoteText[]>,
-  written: ReadonlyMap<string, NoteText>
+  written: ReadonlyMap<string, readonly NoteText[]>
 ): Map<string, readonly NoteText[]> {
   const before = new Map(changed);
-  for (const [id, was] of written) before.set(id, [...(before.get(id) ?? []), was]);
+  for (const [id, was] of written) before.set(id, [...(before.get(id) ?? []), ...was]);
   return before;
 }
 
@@ -135,14 +135,18 @@ const counts = ({ unit }: Written): string =>
 const singles = (item: Written): Single[] => {
   const last = /(\d[\d,]*(?:\.(\d+))?)\s*[百千]?[萬万億亿]\D*$/.exec(item.text);
   const shown = last ? Number(last[1].replace(/,/g, "")) : 0;
-  return item.amounts.filter(telling).map(value => {
-    const off =
-      last && shown ? (0.5 * 10 ** -(last[2] ?? "").length * item.amounts[item.amounts.length - 1]) / shown : 0;
-    // One that may be off by more says too little.
-    return { value, unit: counts(item), off: off <= value * 0.05 ? off : 0 };
-  });
+  // In one card a small number says enough when it counts the same thing: 23 cups in the text and in the summary.
+  return item.amounts
+    .filter(value => telling(value) || counts(item))
+    .map(value => {
+      const off =
+        last && shown ? (0.5 * 10 ** -(last[2] ?? "").length * item.amounts[item.amounts.length - 1]) / shown : 0;
+      // One that may be off by more says too little.
+      return { value, unit: counts(item), off: off <= value * 0.05 ? off : 0 };
+    });
 };
-const alikeUnits = (a: Single, b: Single): boolean => !a.unit || !b.unit || a.unit === b.unit;
+const alikeUnits = (a: Single, b: Single): boolean =>
+  a.unit === b.unit || (telling(a.value) && telling(b.value) && (!a.unit || !b.unit));
 const sameNumber = (a: Single, b: Single): boolean =>
   alikeUnits(a, b) && Math.abs(a.value - b.value) <= Math.max(a.off, b.off);
 

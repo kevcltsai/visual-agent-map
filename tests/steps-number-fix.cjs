@@ -261,3 +261,16 @@ test('a card the run wrote and then put back is as it was, also in its undo', as
   assert.equal(await h.detail(h.beans), was);
   assert.match(await h.detail(h.even), /312,000/);
 });
+
+test('each reason a card was left has its own words, and a card that was only read is not called left', async () => {
+  const h = await cafe();
+  await h.change(h.income, NEW);
+  const fix = h.view.researchBar.numberFix;
+  const why = (reason, part = 'notChanged') => {
+    const result = { changed: [], notChanged: [], notProofread: [], outdated: [], [part]: [{ card: h.rent.id, reason }] };
+    return fix.leftOf(result, []).find(item => item.id === h.rent.id)?.why;
+  };
+  assert.deepEqual(['edited', 'back', 'half', 'old', 'calc'].map(reason => why(reason)), ['edited', 'back', 'half', 'none', 'refused'].map(name => `ui.number_fix_left_${name}`));
+  assert.deepEqual(['busy', 'too long', 'failed'].map(reason => why(reason, 'notProofread')), ['busy', 'long', 'no_answer'].map(name => `ui.number_fix_left_${name}`));
+  assert.deepEqual([why('cited'), why('readonly')], [undefined, undefined]);
+});

@@ -153,6 +153,8 @@ const percentsIn = (value: string): number[] =>
 export interface CrossKnownMore {
   /** Plain amounts that a calculation the program checked proves (see `verifyCalcs`): a number of the new text may be one of them, to the digits it shows. */
   verified?: readonly number[];
+  /** Those of them that are the result of a calculation: only these may be written as a round hundred. */
+  worked?: readonly number[];
   /** Addresses of pages that were opened: the new text may add a link to one of them (after the old links, which all stay in their place). */
   links?: readonly string[];
   /** The new text may be the old text with sentences added after it (400 characters at most). */
@@ -231,15 +233,12 @@ export function applyCrossIssue(
   if (numbersIn(written).some(number => !numbers.has(number))) {
     // Only a whole-tree proofread asks for more: a number is also fine when it is one the evidence or a checked calculation shows, to the digits it has.
     if (!known.verified) return null;
-    const shownThere = amountsIn(evidence).map(Number);
-    const support = [...shownThere, ...known.verified];
-    // Only what was worked out is written as a round hundred, never a number a card shows.
-    const worked = known.verified.filter(value => !shownThere.includes(value));
+    const support = [...amountsIn(evidence).map(Number), ...known.verified];
     if (
       amountsIn(withoutProvedCalcs(written, support)).some(
         amount =>
           !support.some(value => roundsTo(Number(amount), value)) &&
-          !worked.some(value => roundsToHundred(Number(amount), value))
+          !known.worked?.some(value => roundsToHundred(Number(amount), value))
       )
     )
       return null;

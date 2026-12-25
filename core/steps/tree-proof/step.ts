@@ -262,7 +262,8 @@ function columnNumbers(before: string, edit: Pick<TreeEdit, "old" | "new">, know
 const NEEDED =
   /至少|最少|打平|[損损]益[兩两]平|需要|[還还]要|要[賣卖]|才[夠够能]|\bat least\b|\bbreak(?:ing)?[- ]?even\b|\bneed(?:s|ed)?\b/i;
 /** What there is, not what is needed. */
-const ACTUAL = /平均|目前|[現现]在|[現现]有|[實实]際|[實实]际|\b(?:average|currently|actual(?:ly)?|now)\b/i;
+const ACTUAL =
+  /平均|只[賣卖有剩]|最多|目前|[現现]在|[現现]有|[實实]際|[實实]际|\b(?:average|currently|actual(?:ly)?|now)\b/i;
 /** What is counted in whole ones. */
 const COUNTED =
   /(?:[杯桌份件碗]|人(?![事力])|位(?!置)|[個个](?!月)|(?:cups?|guests?|people|customers?|orders?|tables?|units?|pieces?)\b)/i;
@@ -409,6 +410,7 @@ export function applyTreeEdit(
         .map(Number)
         .filter(value => held.includes(value))
     ],
+    worked: verified,
     append: true,
     own,
     // A line with a source in it may not take in more than that source says.

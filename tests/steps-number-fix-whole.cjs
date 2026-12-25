@@ -64,6 +64,7 @@ test('7,500 for 7,509 is right, and the next step may start from it; 7,600 and 7
   assert.equal(verifyCalcs(['19×50=1,000', '1,000×30=30,000'], [19, 50, 30]), null);
   assert.equal(verifyCalcs(['1,040+10=1,050', '1,000×30=30,000'], [1040, 10, 30]), null, '5% off is no rounding');
   assert.equal(apply('月租 9,000 元，一年 108,000 元。', '月租 9,000 元，一年 108,000 元', '月租 7,500 元，一年 90,588 元', ['7,549×12=90,588'], { others: ['租金 7,549 元。'] }), 'refused', 'a number another card shows is not rounded');
+  assert.equal(apply('租金 7,549 元。\n月租 9,000 元，一年 108,000 元。', '月租 9,000 元，一年 108,000 元', '月租 7,500 元，一年 90,588 元', ['7,549×12=90,588']), 'refused', 'nor one of its own');
   for (const wrong of ['7,600', '7,400', '7,550'])
     assert.notEqual(apply('廣告是營收的 3%，約 9,000 元。', '約 9,000 元', `約 ${wrong} 元`, ['250,300×3÷100=7,509'], { others: ['營收 250,300 元。'] }), 'written', wrong);
   assert.equal(verifyCalcs(['250,300×3÷100=7,509', '7,400×60=444,000'], [250300, 3, 60]), null);
@@ -82,6 +83,7 @@ test('26 cups for 25.25 is right where so many are needed; not 27, not an averag
   const title = '一天要賣幾杯才打平？';
   assert.equal(apply('平均一天賣 23 杯。', '平均一天賣 23 杯', '平均一天賣 26 杯', ['10.1萬÷(160×25)=26'], { others, title }), 'calc', 'an average under a title that asks what is needed');
   assert.equal(apply('一天 23 杯。', '一天 23 杯', '一天 26 杯', ['10.1萬÷(160×25)=26'], { others, title }), 'written');
+  assert.equal(apply('淡季一天只賣 23 杯。', '只賣 23 杯', '只賣 26 杯', ['10.1萬÷(160×25)=26'], { others, title }), 'calc');
   const table = '| 情境 | 每天杯數 | 月數 |\n|---|---|---|\n| 基準 | 23 | 23 |';
   const row = (cups, months) => apply(table, '| 基準 | 23 | 23 |', `| 基準 | ${cups} | ${months} |`, [`10.1萬÷(160×25)=${cups === 23 ? months : cups}`], { others, title: '一天要賣幾杯才打平？' });
   assert.equal(row(26, 23), 'written', 'the header says what is counted, the title that they are needed');
@@ -306,6 +308,37 @@ test('a changed card that was corrected in the run and went back: the card that 
 
 test('a card that is both changed and written by the run is looked for with all it has said', () => {
   const [first, then] = ['營收 354,000 元。', '營收 301,000 元。'].map(detail => ({ summary: '', detail }));
-  const before = saidBefore(new Map([['Income', [first]]]), new Map([['Income', then], ['Cost', first]]));
+  const before = saidBefore(new Map([['Income', [first]]]), new Map([['Income', [then]], ['Cost', [first]]]));
   assert.deepEqual(plain([...before]), [['Income', [first, then]], ['Cost', [first]]]);
+});
+
+// What the second look of the checker found.
+test('an edit of a card that is only there to be read does not undo that card', async () => {
+  const out = await fix(chain, { Rent: '租金 4.8萬。' }, head => head === 'Cost' ? [goodCost] : head === 'Even' ? [goodEven, edit('Cost', '共 15.2萬', '共 16.2萬')] : []);
+  assert.match(out.text('Cost'), /15\.2萬/);
+  assert.match(out.text('Even'), /15\.2萬/);
+  assert.deepEqual(out.changed.sort(), ['Cost', 'Even']);
+});
+
+test('a card written twice in a run: the one that quotes what it said in between is asked again', async () => {
+  const rows = [['T', null, '開店。'], ['Rent', 'T', '租金 5.2萬。'], ['Cost', 'T', chain[2][2], { alignedTo: ['Tax:old'] }], ['Tax', 'Cost', '稅 0.1萬，租金 4.8萬（見 [[Rent]]）。'], ['Even', 'T', chain[3][2]]];
+  let nth = 0;
+  const out = await fix(rows, { Rent: '租金 4.8萬。' }, (head, times) => {
+    if (head === 'Tax') return [takes('Tax', '租金 4.8萬')];
+    if (head === 'Cost') return nth++ ? [edit('Cost', '共 15.2萬', '共 15.3萬', ['5.2萬+10萬+0.1萬=15.3萬'])] : [goodCost];
+    return head === 'Even' ? [times === 1 ? goodEven : edit('Even', '15.2萬', '15.3萬')] : [];
+  });
+  assert.match(out.text('Cost'), /15\.3萬/);
+  assert.equal(out.text('Even'), '成本 15.3萬（見 [[Cost]]）。');
+  assert.deepEqual([...new Set(out.changed)].sort(), ['Cost', 'Even', 'Tax']);
+});
+
+test('a small number with what it counts, left in the summary, keeps the whole card old', async () => {
+  const detail = '租金 4.8萬（見 [[Rent]]），一天至少要賣 23 杯。';
+  const change = edit('Even', detail, '租金 5.2萬（見 [[Rent]]），一天至少要賣 26 杯。', ['5.2萬÷2,000=26']);
+  const rows = summary => [['T', null, '開店。'], ['Rent', 'T', '租金 5.2萬，2,000 元一份。'], ['Even', 'T', detail, { summary }]];
+  const run = summary => fix(rows(summary), { Rent: '租金 4.8萬，2,000 元一份。' }, head => (head === 'Even' ? [change] : []));
+  const half = await run('一天要賣 23 杯。');
+  assert.deepEqual([half.text('Even'), half.result.notChanged], [detail, [{ card: 'Even', reason: 'old' }]]);
+  assert.match((await run('一個月開 23 天。')).text('Even'), /26 杯/, 'days are no cups');
 });

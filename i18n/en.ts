@@ -772,6 +772,7 @@ export const en = {
   "ui.rename_current_mind_map": "Rename",
   "ui.duplicate_current_mind_map": "Duplicate",
   "ui.duplicate_map_title": "{0} copy",
+  "ui.duplicate_map_bare": "Duplicate without notes",
   "ui.update_the_topic_folder_and_mind_map_name_together": "Update the mind map folder and mind map name together.",
   "ui.repair_missing_mind_map": "Repair missing mind map",
   "ui.rebuild_a_missing_map_from_existing_topic_notes": "Rebuild a missing map from existing card notes.",
@@ -2803,6 +2804,8 @@ export const en = {
     "This version of Claude Code cannot use the API key safely. Update Claude Code, then try again.",
   "ui.technical_details": "Technical details",
   "ui.copy_technical_details": "Copy technical details",
+  "ui.copy_as_map": "Copy to a new mind map",
+  "ui.copy_as_map_bare": "Copy to a new mind map, without notes",
   // Share viewer (shipped inside the exported HTML file)
   "share.viewer_read_only": "Shared map · read-only",
   "share.embed_title_0": "Embedded: {0}",
@@ -3039,6 +3042,8 @@ export const en = {
   "share.holds_short": "Saved as one file, with only the map and the card summaries.",
   // Clipboard: copy and paste of branches inside one map
   "ui.clipboard_copy_failed": "The branch was not copied. Select the cards and try again.",
+  "ui.clipboard_copy_too_many_0_1": "You can copy {0} cards at a time, and {1} are selected. Copy them in parts.",
+  "ui.clipboard_copy_too_long": "The notes of these cards are too long to copy at once. Copy them in parts.",
   "ui.clipboard_paste_readonly":
     'Nothing was pasted. End the presentation or switch from "Select" to "Drag", then paste again.',
   "ui.knowledge_ref_group": "Referenced cards from other maps",
@@ -3090,6 +3095,7 @@ export const en = {
     "This looks like a Visual Agent Map note or map file, not an outline, so nothing was pasted.",
   "ui.clipboard_text_outline_line": "Line {0}: the pasted outline is not valid, so nothing was pasted.",
   "ui.clipboard_text_outline": "The pasted outline is not valid, so nothing was pasted.",
+  "ui.clipboard_pasting_0": "Pasting cards: {0}. Please wait.",
   "ui.settings_group_quality": "Quality, time and usage",
   "ui.settings_ai_task_timeout_cost": "Higher lets long tasks finish but you wait longer",
   "ui.settings_find_videos_name": "Find videos while researching",
@@ -3422,6 +3428,8 @@ export const en = {
   "ui.map_growing_undone_0_1": "{0} The {1} finished cards were on the map; an undo took them away.",
   "ui.map_saved_but_reference_update_failed_0":
     "The map is saved, but the links kept in its card notes were not updated. To update them, run “Maintenance and diagnostics…” from Obsidian's command palette and choose “Refresh VAM data”. Cause: {0}",
+  "ui.map_copy_unwritten_0":
+    "The notes of {0} cards are not saved as files yet. Nothing is lost: VAM saves them the next time Obsidian starts.",
   "ui.settings_preview_size_desc": "Size of the preview card when you hover a card.",
   "ui.settings_map_folder_desc_0": "Inside {0}/. Renaming moves existing files too.",
   "ui.settings_advanced_name": "Advanced",
@@ -5134,6 +5142,17 @@ export const en = {
   "ui.split_ref_gone": "That map can’t be found. It may have been deleted.",
   "ui.split_ref": "↗ In its own map",
   "ui.split_moving_0": "Moving cards: {0}. Please wait.",
+  "ui.notes_delete": "Delete notes, keep titles and summaries",
+  "ui.notes_delete_branch": "Delete the notes of this branch, keep titles and summaries",
+  "ui.notes_delete_history": "Delete notes",
+  "ui.notes_delete_none": "These cards have no notes to delete.",
+  "ui.notes_delete_none_one": "This card has no note to delete.",
+  "ui.notes_delete_no_backup":
+    "The backup could not be saved, so the remaining notes were not deleted. Check that the disk has free space, then try again.",
+  "ui.notes_deleted_0": "Deleted the notes of {0} cards. Their titles and summaries stay.",
+  "ui.notes_deleted_one": "Deleted the note of this card. Its title and summary stay.",
+  "ui.notes_deleted_late_0":
+    "Obsidian was closed before all notes were deleted. That is finished now. Cards without their notes: {0}. Titles and summaries stay.",
   "ui.maintenance_title": "Maintenance and diagnostics",
   "ui.maintenance_intro": "You only need these when a map or a note looks wrong.",
   "ui.maintenance_run": "Run",

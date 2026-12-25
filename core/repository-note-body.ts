@@ -1064,3 +1064,9 @@ export function normalizeBodyOrder(
     kept
   );
 }
+
+/** A note's title: its first heading, else what its frontmatter says, else `fallback`. */
+export function noteTitle(content: string, fm: Record<string, unknown>, fallback: string): string {
+  const body = content.replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/, "");
+  return /^# (.+)$/m.exec(body)?.[1]?.trim() || (typeof fm.title === "string" ? fm.title : fallback);
+}

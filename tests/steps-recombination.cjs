@@ -49,7 +49,7 @@ async function harness({ reply } = {}) {
       return { summary: 'Combined', detail: refs.resolveDetailReferences('One [S1]. Two [S2]. Three [S3].', context.referenceGroups), visualReferences: [], suggestions: [] };
     }
   });
-  const { VisualAgentMapView } = S.load('main.ts', { obsidian: { ...obsidian, Notice: class { constructor(message) { notices.push(message); } }, Modal: class { open() {} close() {} } } });
+  const { VisualAgentMapView } = S.load('main.ts', { obsidian: { ...obsidian, Notice: class { constructor(message) { notices.push(message); } hide() {} }, Modal: class { open() {} close() {} } } });
   const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin));
   view.chatHighlight.armHighlightFade = () => {};
   const hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path, view.map)]))); };

@@ -25,6 +25,7 @@ import { type Note } from "../../repository";
 import { ProgressRender } from "./progress-render";
 import { detailAiHash, summaryLeftByProof, summaryOwner, writtenBy } from "../../core/detail-ai-hash";
 import { errorNotice } from "./note-style-picker";
+import { withNoteFile } from "./map-copy/map-copies";
 import {
   runTreeProofs,
   type NotChangedReason,
@@ -263,9 +264,9 @@ export class TreeProofControl {
         const node = id && cards.has(id) ? host.session().map?.nodes.find(item => item.id === id) : undefined;
         const plugin = host.plugin();
         if (node)
-          void plugin
-            .openDetails(plugin.repo.file(node.path), "follow", this.plain.tabOf(node.id)?.id ?? "")
-            .catch(error => errorNotice(error));
+          withNoteFile(plugin.repo, node.path, file =>
+            plugin.openDetails(file, "follow", this.plain.tabOf(node.id)?.id ?? "").catch(error => errorNotice(error))
+          );
       }
     });
     this.plainBar = new PlainTabBar({

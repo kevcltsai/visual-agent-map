@@ -149,6 +149,14 @@ test('R2 M2: a parent whose children are all gone, moved away or no longer resea
   assert.deepEqual(sorted(tc.affectedCards(unresearched)), [], 'the children are no longer researched');
 });
 
+test('a card whose note was deleted and that still stands there is no change for the cards built on it; researched again it is', () => {
+  const cards = aligned(make()), bare = edit(cards, 'a1', { researched: false, detail: '' });
+  assert.deepEqual([sorted(tc.changedCards(bare)), sorted(tc.affectedCards(bare))], [[], []]);
+  const again = edit(cards, 'a1', { detail: 'Rent 15萬.' });
+  assert.deepEqual(sorted(tc.changedCards(again)), ['a1']);
+  assert.deepEqual(sorted(tc.affectedCards(cards.filter(card => card.id !== 'a1').map(card => ({ ...card, basisIds: card.basisIds.filter(id => id !== 'a1') })))), ['A', 'R'], 'a card that is gone is one still');
+});
+
 test('why: a changed card names the cards that have not seen it; an affected card names what is below it and whether it can catch up', () => {
   const base = aligned(make());
   const cards = edit(base, 'a1', { detail: 'Rent 13萬.' });

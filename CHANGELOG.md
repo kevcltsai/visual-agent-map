@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Copy a tree to a new mind map: right-click a card, More, "Copy to a new mind map", with its notes or without them (titles, summaries and structure only). The new map opens at once and its files are written behind it; close Obsidian halfway and the next start finishes them. The menu beside a map's name has the same for the whole map.
+- Delete only the notes of a card, of several cards or of a whole branch: titles and summaries stay, every note is backed up first, and one Undo brings them all back. Close Obsidian halfway and the next start finishes it and still offers the Undo.
+- Copy and paste now takes branches of up to 5,000 cards instead of 500, says so while a large one is being pasted, and says why when it refuses one.
+- A message that offers "Undo" goes away as soon as that step is undone, also with the keyboard.
 - Reporting a problem or an idea takes one press: "Report a problem" stands at the bottom left of every map, beside "Help", also on an empty one. It is no longer in the map's "⋯" menu. When an AI step failed, "Report this problem" is now also on the card you opened in "Read" and in "N to look at"; before, only the card on the fully opened map had it.
 - The opening screen's examples now say what you want to do: learn a new field, compare options, plan something, or make a picture book. "Start from a picture" moved to "Help", where one press still puts its sentence into the message field.
 - Keys on a card are now the ones most mind map programs use: Tab adds a subcard and Enter a card beside it (on a top card, Enter adds a subcard). F2 or a double-click changes the title, F6 goes into the card's tools and Esc comes back. Ctrl/Cmd+Enter and Shift+Enter no longer add cards. "Keyboard shortcuts" lists them all.

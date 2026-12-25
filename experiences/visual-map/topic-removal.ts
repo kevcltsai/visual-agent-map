@@ -25,6 +25,9 @@ import { type MapLayout } from "./map-layout";
 import { type MapQueue } from "./map-queue";
 import { type MapWrite } from "./map-write";
 import { type MergeFlow } from "./merge-flow";
+import { NoteRemoval } from "./note-removal";
+import { type NoteWriteRecord } from "./note-write-record";
+import { type CardActionHost } from "./card-actions";
 import { rememberRemoved } from "./removed-branches";
 import { type RunAvailability } from "./run-availability";
 import { type MapSession } from "./session/map-session";
@@ -48,6 +51,7 @@ export interface TopicRemovalHost {
   closed(): boolean;
   render(): void;
   travel(redo: boolean): Promise<void>;
+  noteRecord(): NoteWriteRecord;
   /** AI is writing the card's note now (research, its charts, a task). */
   aiWriting?(card: MapNode): boolean;
 }
@@ -110,7 +114,25 @@ export class TopicRemoval {
   private removedBar: HTMLElement | null = null;
   private markedView: HTMLElement | null = null;
   private stopWaiting: (() => void) | null = null;
-  constructor(private readonly host: TopicRemovalHost) {}
+  private readonly noteRemoval: NoteRemoval;
+  constructor(private readonly host: TopicRemovalHost) {
+    this.noteRemoval = new NoteRemoval({
+      ...host,
+      enqueue: work => host.mapQueue().enqueue(work),
+      aiWriting: id => this.aiWriting(id)
+    });
+  }
+  get cardActions(): Pick<CardActionHost, "remove" | "removeSelected" | "deleteNotes" | "copyAsMap"> {
+    return {
+      remove: card => this.removeByKey(card),
+      removeSelected: () => this.removeSelectedNow(),
+      deleteNotes: (ids, branch) => this.noteRemoval.start(ids, branch),
+      copyAsMap: ({ id }, withoutNotes) => {
+        const title = this.notes.get(id)?.title ?? "";
+        void this.plugin.mapCopies.start({ path: this.path, title }, { branch: { id, title }, withoutNotes });
+      }
+    };
+  }
   private get map(): MapSession["map"] {
     return this.host.session().map;
   }

@@ -93,7 +93,7 @@ test('a single card left to write is still rewritten whole, with its backup', as
   assert.equal(backups(h).length, 1);
 });
 
-test('two trees: both are in the window and ticked, whatever card is selected', async () => {
+test('two trees: both are in the window, for the whole map, whatever card is selected', async () => {
   const h = await tree({ extraTree: true });
   h.view.selection.replaceMulti([h.other.id]);
   const opened = menus(h);
@@ -101,7 +101,8 @@ test('two trees: both are in the window and ticked, whatever card is selected', 
   h.view.uiParts.openMapModal = modal => { options = modal.options; };
   openArrow(h);
   pick(opened[0], AGAIN).run();
-  assert.equal(options.roots.length, 2);
+  assert.equal(options.trees.length, 2);
+  assert.deepEqual([options.all, options.only], [true, undefined]);
   options.start('full', [h.other.id, h.otherKid.id]);
   await until(() => h.asks.length === 2, 'the picked tree');
   await ended(h);

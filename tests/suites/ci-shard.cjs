@@ -209,13 +209,16 @@ test('merge-pr: a change that ran real AI names a complete sheet; an ordinary ch
     assert.match(refuse('', [prompt]), /changes what the AI is sent/);
     assert.equal(refuse('Real AI: none', [prompt]), '');
   }
-  assert.equal(refuse('about real AI', ['tests/a.cjs', 'docs/x.png', 'README.md', 'scripts/merge-pr.mjs']), '');
+  const tools = ['tests/a.cjs', 'docs/x.png', 'README.md', 'scripts/merge-pr.mjs'];
+  assert.equal(refuse('', tools), '');
+  assert.match(refuse('Ran real AI with the new script', tools), /speaks of real AI/);
 });
 
 test('merge-pr: a text taken off the screen needs the owner\'s own words and the id of his message', async () => {
   const { goneKeys, removalRefusal } = await mod('merge-pr.mjs');
   const gone = goneKeys('@@ -1,4 +1,3 @@\n-  "ui.old": "閱讀器",\n-  "ui.older": "書",\n-  "ui.kept": "舊",\n+  "ui.kept": "新",\n+  "ui.new": "筆記",\n   "ui.same": "x",');
   assert.deepEqual(gone, ['ui.old', 'ui.older']);
+  assert.deepEqual(goneKeys('-  "share.leak_vault-path": "路徑",\n-  "ui.emptied": "字",\n+  "ui.emptied": "",\n-  "ui.long": "字",\n+  "ui.long":\n+    "長字",'), ['share.leak_vault-path', 'ui.emptied'], 'a key with a hyphen, a text made empty');
   const id = 'cmsg_019FpzVaC7q4FXLaoAXCBhwV5c8yMXKgefAGHFmWj1SYQ1';
   const refuse = body => removalRefusal(body, gone);
   assert.equal(removalRefusal('', []), '', 'nothing was taken away');

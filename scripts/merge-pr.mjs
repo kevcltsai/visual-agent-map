@@ -31,9 +31,9 @@ export function refusal(pr, runs) {
 const NOT_PRODUCT = /^(tests|docs|scripts|tools|\.github|\.githooks|\.claude)\/|^[^/]+\.md$|^(package(-lock)?|tsconfig|versions|release-channel)\.json$|^(esbuild|eslint)\.config\.mjs$/;
 const TEAM = "repos/kevcltsai/vam-ai-team/contents";
 
-// The words of the interface that a change to its dictionary takes away. patch: the diff of i18n/zh-TW.ts.
+// The words of the interface that a change to its dictionary takes away or empties. A text whose key stays while the code stops using it is not seen. patch: the diff of i18n/zh-TW.ts.
 export function goneKeys(patch) {
-  const keys = sign => new Set([...patch.matchAll(new RegExp(`^\\${sign}\\s*"([\\w.]+)":`, "gm"))].map(found => found[1]));
+  const keys = sign => new Set([...patch.matchAll(new RegExp(`^\\${sign}\\s*"([\\w.-]+)":(?!\\s*"\\s*",?\\s*$)`, "gm"))].map(found => found[1]));
   const added = keys("+");
   return [...keys("-")].filter(key => !added.has(key));
 }
@@ -100,13 +100,13 @@ const PROMPT = /^(core|ai|experiences)\/.*\.md$|^scripts\/prompt-budget\.json$/;
 const REAL_AI = /\b(real|live)[ -](AI|Claude|Codex)\b|真的? ?(AI|Claude|Codex)/i;
 
 // Real AI spends the owner's usage. body: the PR text; files: its changed paths; check(id): "" when that sheet is complete, or what it lacks.
-// No file shows that real AI was run, so a change that touches a prompt or speaks of real AI has to say it. It cannot catch a false "none".
+// No file shows that real AI was run, so a change that touches a prompt or speaks of real AI has to say it. It cannot catch a false "none", nor a run
+// that nobody mentions.
 export function usageRefusal(body, files, check) {
   const how =
-    'Put "Real AI: none" in the PR text, or "Real AI: <sheet name>" when it was run for this change; the sheet is decisions/<sheet name>.md on main of vam-ai-team, made before the run with python3 scripts/sheet.py new <name> --flags 花用量 there';
+    'Put "Real AI: none" in the PR text, or "Real AI: <sheet name>" when it was run for this change; the sheet is decisions/<sheet name>.md on main of vam-ai-team, made before the run with python3 scripts/sheet.py new <name> --quote "<his words>" --flags 花用量 there';
   const said = linesOf(body, "Real AI");
   if (!said.length) {
-    if (files.every(file => NOT_PRODUCT.test(file))) return "";
     if (files.some(file => PROMPT.test(file))) return `it changes what the AI is sent and does not say whether real AI was run. ${how}`;
     return REAL_AI.test(body ?? "") ? `its text speaks of real AI and does not say whether it was run. ${how}` : "";
   }

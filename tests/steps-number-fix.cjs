@@ -192,8 +192,28 @@ test('Stop halfway: a card that was written and may still show an old number is 
   };
   await h.press('vam-number-fix-new');
   assert.match(words(h.bar()), /cards that still have the old: 1.*to double-check: 1/);
+  const { numberFix } = h.view.researchBar;
+  assert.equal(numberFix.stillThere(numberFix.done.left).length, 1);
+  h.view.notes.set(h.beans.id, { ...h.view.notes.get(h.beans.id), detail: 'All new.' });
+  assert.equal(numberFix.stillThere(numberFix.done.left).length, 0, 'the user has changed that sentence since');
+  await h.sync();
   await h.press('vam-number-fix-new');
   assert.match(words(h.bar()), /✓ Cards changed: 1 to double-check: 1/);
+});
+
+test('the card the user changed is not told as one to change: its summary may have numbers its text does not', async () => {
+  const h = await cafe();
+  const text = 'There are 104 guests a day.';
+  await h.repo.updateNote(h.income.path, { summary: 'About 312,000 a month.', detail: text, aiDetail: 'rewrite', aiSummary: 'rewrite' });
+  await h.sync();
+  h.bar();
+  await h.repo.updateNote(h.income.path, { summary: 'About 288,000 a month, 25 seats.' });
+  await h.sync();
+  assert.match(words(h.bar()), /cards that still have the old: 2/);
+  h.reply = follows(h);
+  await h.press('vam-number-fix-new');
+  assert.match(await h.detail(h.even), /288,000/);
+  assert.equal(h.view.researchBar.numberFix.done.left.length, 0, JSON.stringify(h.view.researchBar.numberFix.done.left));
 });
 
 test('the window tells a sentence that was changed twice once, with the names of the cards instead of links', () => {

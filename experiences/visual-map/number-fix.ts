@@ -39,7 +39,6 @@ const LEFT_WHY: Partial<Record<string, TranslationKey>> = {
   calc: "ui.number_fix_left_refused",
   source: "ui.number_fix_left_source",
   refused: "ui.number_fix_left_refused",
-  own: "ui.number_fix_left_own",
   old: "ui.number_fix_left_missed",
   edited: "ui.number_fix_left_edited",
   back: "ui.number_fix_left_back",
@@ -232,7 +231,7 @@ export class NumberFix {
             left = left.filter(item => wrote.has(item.id) && !behind.has(item.id));
           }
           const again = new Set(left.map(item => item.id));
-          left = [...left, ...earlier.filter(item => !again.has(item.id))];
+          left = [...left, ...this.stillThere(earlier).filter(item => !again.has(item.id))];
           if (result.stopped && !left.length) return;
           this.done = {
             mapId: map.id,
@@ -249,6 +248,15 @@ export class NumberFix {
         this.running = false;
         this.host.render();
       });
+  }
+  /** Without the sentences the user has changed since. */
+  private stillThere(left: NumberFixDone["left"]): NumberFixDone["left"] {
+    const { notes } = this.host.session();
+    return left.flatMap(item => {
+      const note = notes.get(item.id);
+      const sentences = item.sentences?.filter(text => `${note?.summary}\n${note?.detail}`.includes(text));
+      return item.why === "ui.number_fix_left_unsure" && !sentences?.length ? [] : [{ ...item, sentences }];
+    });
   }
   private rows(map: MapDocument): NumberRow[] {
     return numberChangesOf(this.host.plugin()).rows(map.id, map.nodes, this.host.session().notes);
@@ -268,6 +276,7 @@ export class NumberFix {
       if (changed.has(card)) parts.set(card, LEFT_UNREAD);
       else failed.set(card, NOT_READ[reason] ?? LEFT_FAILED);
     const refused = new Set<string>();
+    const own = new Set<string>();
     for (const { card, reason } of result.notChanged) {
       const part = PART_LEFT[reason];
       // The preview is surely old, the others only may be.
@@ -277,6 +286,8 @@ export class NumberFix {
       }
       // Only a wrong answer about a card whose own number is right: nothing to do there.
       else if (reason === "cited" || reason === "readonly") refused.add(card);
+      // The user's own text stayed: only of a card that is behind something to do.
+      else if (reason === "own") own.add(card);
       // Its text is new and has no old quote; only a further change did not go in.
       else if (changed.has(card) && MORE.has(reason)) parts.set(card, parts.get(card) ?? LEFT_MORE);
       // Of several the first: the others mostly follow from it.
@@ -289,6 +300,7 @@ export class NumberFix {
       const why =
         failed.get(id) ??
         reasons.get(id) ??
+        (own.has(id) && still.includes(id) ? "ui.number_fix_left_own" : undefined) ??
         (refused.has(id) && still.includes(id)
           ? "ui.number_fix_left_refused"
           : (parts.get(id) ?? "ui.number_fix_left_none"));

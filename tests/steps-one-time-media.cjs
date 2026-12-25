@@ -80,3 +80,13 @@ test('chat research is quick unless the words or the cards need a full one', () 
   assert.equal(kind(['好', '好', '完整研究這張卡']), 'full');
   assert.equal(kind(['再試一次', '研究這張卡', '完整研究那張']), 'quick');
 });
+
+test('a subject is not a wish: 快速研究 by name stays quick whatever it is about, and only a judgement of it asks for more', () => {
+  const { askedResearchKind } = load('core/quick-research.ts');
+  for (const words of ['快速研究比特幣', '快速研究停車政策', '快速研究改善睡眠的方法', '快速研究兩者的差別', '快速研究之前的金融危機', '快速研究太陽能', '快速研究不鏽鋼鍋', '快速研究錯視', '快速研究沒落的產業', '快速研究錯誤訊息', '快速研究不動產投資', '快速研究漏水怎麼修', '快速研究已婚夫妻的財務', 'quick research cancel culture', 'quick research on what was left of Rome', 'quick research: no-code tools'])
+    assert.equal(askedResearchKind(words), 'quick', words);
+  for (const words of ['不用很完整，先研究就好', '研究深入學習', '研究新藥審核流程', '研究就好不用完整', 'research the full moon', '研究已經滅絕的動物', '研究一下咖啡'])
+    assert.notEqual(askedResearchKind(words), 'full', words);
+  for (const words of ['快速研究不夠', '快速研究太淺了', '快速研究的結果有錯', '快速研究有漏', '不要快速研究', '剛做過快速研究，再查', '快速研究過了', '比快速研究更好的', 'the quick research was wrong', 'not a quick research', 'after the quick research, go on', '快速研究，不用', '審核這張卡'])
+    assert.equal(askedResearchKind(words), 'full', words);
+});

@@ -105,6 +105,10 @@ export class NumberFix {
     parent.addClass("has-run", "has-numbers");
     return parent.createDiv({ cls: "vam-number-fix", attr: { role: "status" } });
   }
+  private tell(box: HTMLElement, parts: readonly string[]): void {
+    const text = box.createDiv({ cls: "vam-number-fix-text", attr: { title: parts.join(t("ui.proof_join")) } });
+    for (const part of parts) text.createSpan({ text: part });
+  }
   private button(parent: HTMLElement, cls: string, text: string, hint: string | undefined, run: () => void): void {
     parent
       .createEl("button", {
@@ -141,10 +145,8 @@ export class NumberFix {
         : by.has("user")
           ? "ui.number_fix_by_you_0_1"
           : "ui.number_fix_by_ai_0_1";
-    const text = [t(key, numbers, cards), ...(left.length ? [t("ui.number_fix_done_look_0", left.length)] : [])].join(
-      t("ui.proof_join")
-    );
-    box.createSpan({ cls: "vam-number-fix-text", text, attr: { title: text } });
+    const parts = [t(key, numbers, cards), ...(left.length ? [t("ui.number_fix_done_look_0", left.length)] : [])];
+    this.tell(box, parts);
     this.button(box, "vam-number-fix-new", t("ui.number_fix_new"), t("ui.number_fix_new_hint"), () =>
       this.start(rows, new Set())
     );
@@ -180,8 +182,7 @@ export class NumberFix {
       ...(look ? [t("ui.number_fix_done_look_0", look)] : []),
       ...(left.size > look ? [t("ui.number_fix_done_left_0", left.size - look)] : [])
     ];
-    const text = box.createDiv({ cls: "vam-number-fix-text", attr: { title: parts.join(t("ui.proof_join")) } });
-    for (const part of parts) text.createSpan({ text: part });
+    this.tell(box, parts);
     const { step } = done;
     if (step && this.host.session().history.stepsBackTo(step)) {
       const undo = box.createEl("button", { cls: "vam-number-fix-old", attr: { type: "button" } });

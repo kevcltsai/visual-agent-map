@@ -11,6 +11,7 @@ import { type PresentationState } from "./presentation-mode";
 import { type MapDocument, type MapNode, clone } from "../../map-model";
 import { visibleDescendants } from "./visible-descendants";
 import { type History } from "../../map-history";
+import { type HistoryTravel } from "./history-travel";
 import { computeTidy } from "./layout-preview";
 import { Notice, type Menu } from "obsidian";
 import { t } from "../../i18n";
@@ -39,8 +40,7 @@ export interface LayoutControlsHost {
   noteLoading(): NoteLoading;
   uiParts(): UiParts;
   presentation(): PresentationState | null;
-  travel(redo: boolean): Promise<void>;
-  updateHistoryButtons(): void;
+  historyTravel(): HistoryTravel;
   chat(): MapChatPanel | null;
   flushChatRender(): void;
   camera(): Pick<MapCamera, "focusNode" | "fitArranged" | "showBeside" | "inLevels">;
@@ -85,10 +85,10 @@ export class LayoutControls {
     return this.host.presentation();
   }
   private travel(redo: boolean): Promise<void> {
-    return this.host.travel(redo);
+    return this.host.historyTravel().travel(redo);
   }
   private updateHistoryButtons(): void {
-    this.host.updateHistoryButtons();
+    this.host.historyTravel().updateHistoryButtons();
   }
   private flushChatRender(): void {
     this.host.flushChatRender();

@@ -5,7 +5,7 @@ const { load, obsidian } = require('./support.cjs');
 const dom = require('./support-dom.cjs');
 
 /** A map view's canvas with one card, a fake clock and a hand-driven MutationObserver. */
-function legendHarness({ seen = 0, depth = '1', cardAt = { left: 600, top: 100, right: 800, bottom: 160 } } = {}) {
+function legendHarness({ seen = 0, marks = [], depth = '1', cardAt = { left: 600, top: 100, right: 800, bottom: 160 } } = {}) {
   const timers = [], watchers = [], levelCards = [];
   class Watch { constructor(run) { this.run = run; this.on = true; watchers.push(this); } observe() {} disconnect() { this.on = false; } }
   const { MapLegend, LEGEND_MARKS, legendFits } = load('experiences/visual-map/map-legend.ts', { obsidian: { ...obsidian, Modal: dom.makeModal(), setIcon: () => {} } }, {
@@ -17,7 +17,7 @@ function legendHarness({ seen = 0, depth = '1', cardAt = { left: 600, top: 100, 
   const card = { depth, getBoundingClientRect: () => cardAt };
   let cards = [card], zoomLeft = null;
   const stage = { ownerDocument: { defaultView: { MutationObserver: Watch } }, querySelector: () => (Number(card.depth) > 0 ? card : null), querySelectorAll: () => cards };
-  const canvas = { querySelector: name => (name === '.vam-stage' ? stage : name === '.vam-zoom-controls' && zoomLeft !== null ? { getBoundingClientRect: () => ({ left: zoomLeft, top: 650, right: 988, bottom: 690 }) } : null), toggleClass() {}, style: { setProperty() {} }, querySelectorAll: name => (name.includes('.vam-level-card') ? levelCards : []), getBoundingClientRect: () => ({ left: 0, top: 0, right: 1000, bottom: 700 }) };
+  const canvas = { querySelector: name => (name === '.vam-stage' ? stage : marks.includes(name) ? {} : name === '.vam-zoom-controls' && zoomLeft !== null ? { getBoundingClientRect: () => ({ left: zoomLeft, top: 650, right: 988, bottom: 690 }) } : null), toggleClass() {}, style: { setProperty() {} }, querySelectorAll: name => (name.includes('.vam-level-card') ? levelCards : []), getBoundingClientRect: () => ({ left: 0, top: 0, right: 1000, bottom: 700 }) };
   let trust = 0, root;
   const at = () => {
     const [y, x] = root.dataset.corner.split('-');
@@ -307,4 +307,10 @@ test('a sentence of 說明 goes into the AI chat unsent: the next one takes its 
   assert.equal(h.chat.draft, 'Tidy the layout of the whole map', 'sent or emptied: it starts over');
   h.press('What each part of a map');
   assert.match(h.text(), /Subcard.*Branch/, 'the two pages lead to each other');
+});
+
+test('the first level: what is on every map stands above the list that differs from map to map', () => {
+  const h = legendHarness({ seen: 9, marks: ['.vam-relation'] });
+  h.press('Help');
+  assert.match(h.text(), /Ask AI to change the map.*All help.*Also on this map Lines between cards/);
 });

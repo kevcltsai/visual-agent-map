@@ -3155,7 +3155,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.map_chat_unsure_web_off_0_1": "“{0}”我没把握：{1}。要查证，先到研究设置打开“上网研究”。",
   "ui.map_chat_unsure_card_0_1": "“{0}”我没把握：{1}。要查证，在那张卡片按“快速研究”。",
   "ui.map_chat_unsure_check_0": "先查证这一点，并在结论写明对不对：{0}",
-  "ui.map_chat_unseen_title_0": "「{0}」",
+  "ui.map_chat_unseen_title_0": "“{0}”",
   "ui.map_chat_unseen_few_0": "{0}的摘要没有改，因为 AI 没读到原本的全文。",
   "ui.map_chat_unseen_many_0_1": "{0}等 {1} 张卡片的摘要没有改，因为 AI 没读到原本的全文。",
   "ui.map_chat_unseen_select": "选取这些卡片，再说一次",

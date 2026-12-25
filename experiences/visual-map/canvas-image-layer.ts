@@ -470,7 +470,7 @@ export class CanvasImageLayer {
       id,
       items => resizeKeepRatio(items, id, width),
       map => {
-        this.mapLayout.tidyAfterResize(map, new Set(), { resizedImages: new Set([id]) });
+        this.mapLayout.imageResized(map, id);
         map.nodes = dockImageRoots(map.nodes, map.canvasItems ?? [], new Set([id]));
       }
     );

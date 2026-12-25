@@ -19,12 +19,11 @@ import {
 } from "./card-cover";
 import { type Note, type NotePatch } from "../../repository";
 import { type CardTaskContext } from "./card-task-context";
-import { type TopicKind } from "../../note-values";
 import { frameToWrite } from "./cover-frame-editor";
 import { titleProblemText } from "../../ui/modals/title-check";
 import { arrangeCover, coverFrameRatio, placeCoverFrame, sizeCoverBox } from "./cover-layout";
 import { type MapCanvas } from "./map-canvas";
-import { type MapLayout } from "./map-layout";
+import { type CardFit } from "./card-fit";
 import { type TransactionEntry } from "./map-transaction";
 import { type MapWrite } from "./map-write";
 import { type MapSession } from "./session/map-session";
@@ -49,15 +48,13 @@ export interface CardCoverLayerHost {
   app(): App;
   cardContext(): CardTaskContext;
   mapWrite(): MapWrite;
-  mapLayout(): MapLayout;
   markersEditable(node: MapNode): boolean;
   closed(): boolean;
   button(parent: HTMLElement, text: string, action: () => void): HTMLButtonElement;
   enqueue(work: () => Promise<void>): void;
-  fitKindShape(card: HTMLElement, kind: TopicKind): void;
+  cardFit(): Pick<CardFit, "fitKindShape" | "settleCardHeights" | "heights">;
   drawEdges(): void;
   mapCanvas(): MapCanvas;
-  settleCardHeights(sized: readonly HTMLElement[], opened: ReadonlyMap<string, HTMLElement>): void;
   updateHistoryButtons(): void;
 }
 
@@ -95,9 +92,6 @@ export class CardCoverLayer {
   }
   private get mapWrite(): MapWrite {
     return this.host.mapWrite();
-  }
-  private get mapLayout(): MapLayout {
-    return this.host.mapLayout();
   }
   private get cardContext(): CardTaskContext {
     return this.host.cardContext();
@@ -279,11 +273,9 @@ export class CardCoverLayer {
   afterCoverSized(card: HTMLElement): void {
     const id = card.dataset?.nodeId;
     if (!id || !this.map) return;
-    this.host.fitKindShape(card, this.cardContext.topicKindOf(id));
+    this.host.cardFit().fitKindShape(card, this.cardContext.topicKindOf(id));
     // A picture that was still on its way at the map's first look is part of opening: its height is recorded, nothing moves.
-    const first = !!this.openingCovers?.delete(id) && this.mapLayout.heightsSeenMap === this.map.id;
-    const opening = first && !this.mapLayout.relaid;
-    if (opening) this.mapLayout.heightsSeen.set(id, card.offsetHeight);
+    const opening = !!this.openingCovers?.delete(id) && this.host.cardFit().heights.recordOpened(id, card.offsetHeight);
     const mapId = this.map.id;
     if (!this.sizedCovers) window.requestAnimationFrame(() => this.settleSizedCovers());
     const waiting =
@@ -306,7 +298,7 @@ export class CardCoverLayer {
       cards.push(card);
       if (opening) opened.set(id, card);
     }
-    this.host.settleCardHeights(cards, opened);
+    this.host.cardFit().settleCardHeights(cards, opened);
   }
   /** Stops lazy loading for every cover; the next paint makes a fresh observer. */
   releaseCovers(): void {

@@ -150,9 +150,9 @@ function harness({ topics, saved, selected = null, tab = { closed: false }, show
     runAvailability: () => ({ bookLock: () => ({ ai: false }), multiResearchKey: () => 'k', aiLockReason: () => null }),
     cardContext: () => ({ isFinalQuestionId: () => false, readMapSourceGroups: async () => [] }),
     multiResearch: () => ({
-      startMultiResearch: async (...args) => {
-        calls.push(args);
-        args[3]({ kind: 'settled', succeeded: 2, failed: 0, stopped: 0, topics });
+      startMultiResearch: async batch => {
+        calls.push(batch);
+        return { kind: 'settled', succeeded: 2, failed: 0, stopped: 0, topics };
       }
     }),
     uiParts: () => ({ openMapModal: modal => (opened.push(modal), modal.open(), modal) }),
@@ -178,8 +178,8 @@ test('the whole way: ⓘ, pick, run, and the cards that stayed below High are na
   assert.equal(boxes(pick).map(box => box.checked).join(), 'true,false');
   btns(pick.modalEl).at(-1).click();
   await dom.tick(); await dom.tick(); await dom.tick();
-  assert.equal(h.calls[0][0].rewrite, true, 'the text is written anew, with a backup');
-  assert.deepEqual([...h.calls[0][6]], ['a']);
+  assert.equal(h.calls[0].request.rewrite, true, 'the text is written anew, with a backup');
+  assert.deepEqual([...h.calls[0].ids], ['a']);
   assert.equal(notices.length, 0, 'nothing is said: the card frames show it');
   h.trust.openInfo();
   btns(h.opened.at(-1).contentEl)[1].click();

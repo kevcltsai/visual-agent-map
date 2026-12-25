@@ -41,7 +41,7 @@ export interface ResearchBarHost {
   owner(): {
     readonly uiParts: Pick<UiParts, "iconButton" | "openMapModal">;
     readonly historyTravel: Pick<HistoryTravel, "undoStep">;
-    readonly cardRuns: Pick<CardRuns, "holds">;
+    readonly cardRuns: Pick<CardRuns, "holds" | "treeProofRunning">;
     revealPath(path: string): Promise<boolean>;
     render(): void;
   };
@@ -80,7 +80,7 @@ export class ResearchBar {
   renderResearchAllButton(parent: HTMLElement): void {
     if (!this.map) return;
     const fixing = this.numberFix.isRunning;
-    const proofing = !fixing && this.host.treeProof().proofRuns.isRunning(this.host.researchAll().treeProofKey());
+    const proofing = !fixing && this.host.owner().cardRuns.treeProofRunning();
     const running = !fixing && (proofing || this.researchRunning());
     const button = parent.createEl("button", { cls: "vam-research-all vam-header-wide", attr: { type: "button" } });
     // While 全部校對 runs this key is its progress, and a press stops it.
@@ -106,7 +106,7 @@ export class ResearchBar {
     more.addClass("vam-research-all-more");
     more.addClass("vam-header-wide");
     button.addEventListener("click", () => {
-      if (this.host.treeProof().proofRuns.isRunning(this.host.researchAll().treeProofKey())) {
+      if (this.host.owner().cardRuns.treeProofRunning()) {
         this.host.treeProof().stopTreeProof();
         return;
       }
@@ -310,7 +310,7 @@ export class ResearchBar {
   /** A 全部研究 or 全部校對 run is on for this map. */
   researchAllRunning(): boolean {
     return (
-      this.host.treeProof().proofRuns.isRunning(this.host.researchAll().treeProofKey()) ||
+      this.host.owner().cardRuns.treeProofRunning() ||
       this.host.researchAllRuns().isRunning(this.host.runAvailability().researchAllKey())
     );
   }

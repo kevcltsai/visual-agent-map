@@ -1,7 +1,7 @@
 // Annotated image P5a (A4, A5 prompt part): anchorContext text, the task prompt section, token accounting and truncation order.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { load, core, fixture, DEFAULT_SETTINGS, obsidian, withExpansionCoordinator, until, attachTopicRuns, startResearch } = require('./support.cjs');
+const { load, core, fixture, DEFAULT_SETTINGS, obsidian, withExpansionCoordinator, until, attachTopicRuns, startResearch, runCard } = require('./support.cjs');
 const { promptsFor } = require('./support-replay.cjs');
 const ac = load('experiences/visual-map/anchor-context.ts');
 const builder = load('ai/context-builder.ts');
@@ -165,7 +165,7 @@ async function harness(canvasItems) {
   const view = new VisualAgentMapView({ app }, attachTopicRuns(host));
   view.notes = new Map(nodes.map((created, index) => [created.id, { title: ['Ribeye', 'Steak method'][index] }]));
   Object.assign(view, { path: MAP, map: mapDoc, contentEl: { querySelector: () => null }, render() {}, ancestorContext: async () => '' }); Object.assign(view.mapWrite ??= {}, { hydrate: async () => {} });
-  view.noteRecord.queueCharts = () => {};
+  view.plugin.topicRuns.charts.ask = () => {};
   return { view, host, nodes, contexts };
 }
 const research = { researchMode: 'local', researchDepth: 'normal', visualMode: 'off', referenceGroups: [] };
@@ -180,24 +180,24 @@ test('P5b: research on a related topic carries anchorContext; the child topic do
   const h = await harness([imageFor(probe.nodes[0].id)]);
   // node ids differ per harness, so rebuild the image against this harness' topic
   h.view.map.canvasItems = [imageFor(h.nodes[0].id)];
-  await h.view.researchRun.runAgent(h.nodes[0], { request: { task: 'go', ...research } });
+  await runCard(h.view, h.nodes[0], { request: { task: 'go', ...research } });
   await until(() => h.contexts.length === 1);
   assert.match(h.contexts[0].anchorContext, /"Back of the cow"/);
   assert.match(h.contexts[0].anchorContext, /anchor -> topic/);
   assert.match(h.contexts[0].anchorContext, /"Ribeye"/);
   await until(() => !h.host.running.has(h.nodes[0].path));
-  await h.view.researchRun.runAgent(h.nodes[1], { request: { task: 'go', ...research } });
+  await runCard(h.view, h.nodes[1], { request: { task: 'go', ...research } });
   await until(() => h.contexts.length === 2);
   assert.ok(!('anchorContext' in h.contexts[1]), 'a child topic does not inherit the parent anchors');
 });
 
 test('P5b: a topic with no anchor relation sends no anchorContext key (not an empty paragraph), in research', async () => {
   const h = await harness([image({ anchors: [anchor('a1', 'x')] })]);
-  await h.view.researchRun.runAgent(h.nodes[0], { request: { task: 'go', ...research } });
+  await runCard(h.view, h.nodes[0], { request: { task: 'go', ...research } });
   await until(() => h.contexts.length === 1);
   assert.ok(!('anchorContext' in h.contexts[0]));
   const bare = await harness(undefined);
-  await bare.view.researchRun.runAgent(bare.nodes[0], { request: { task: 'go', ...research } });
+  await runCard(bare.view, bare.nodes[0], { request: { task: 'go', ...research } });
   await until(() => bare.contexts.length === 1);
   assert.ok(!('anchorContext' in bare.contexts[0]));
 });

@@ -60,7 +60,7 @@ async function run(mode, extra = {}) {
   const context = { ...base(mode), ...extra };
   const result = await h.service.askModel(context, 'gpt-6-luna', 'low');
   const applied = [];
-  h.plugin.addChartsAfterWrite({ path: 'A.md', context, detail: result.detail, model: 'gpt-6-luna', apply: async detail => { applied.push(detail); return true; } });
+  h.plugin.topicRuns.charts.addChartsAfterWrite({ path: 'A.md', context, detail: result.detail, model: 'gpt-6-luna', apply: async detail => { applied.push(detail); return true; } });
   await delay(30);
   return { calls: h.calls, detail: applied[0] ?? result.detail, prompt: h.calls[0] };
 }

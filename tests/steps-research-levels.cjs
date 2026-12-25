@@ -3,7 +3,7 @@ const { test } = require('node:test');
 const { watchDone } = require('./support-just-done.cjs');
 const assert = require('node:assert/strict');
 const dom = require('./support-dom.cjs');
-const { load, obsidian } = require('./support.cjs');
+const { load, obsidian, runCard } = require('./support.cjs');
 const { summaryOwner } = load('core/detail-ai-hash.ts', { obsidian });
 const { placeholder } = load('core/repository-note-body.ts', { obsidian });
 const { answer, fast, raHarness, poll: until, settled, notices } = require('./support-research-plan.cjs');
@@ -1048,7 +1048,7 @@ test('the points of an older detailed summary stay when the reply lost them; a p
 
 test('a card researched by itself (card menu, topic chat, new card) also looks up first, on the web look-up model', async () => {
   const run = async (h, extra = {}) => {
-    const handle = await h.view.researchRun.runAgent(h.kids[0], { request: { task: 'find the rent', researchMode: 'research', researchDepth: 'normal', visualMode: 'off', planBrief: 'POINTS', ...extra } });
+    const handle = await runCard(h.view, h.kids[0], { request: { task: 'find the rent', researchMode: 'research', researchDepth: 'normal', visualMode: 'off', planBrief: 'POINTS', ...extra } });
     await handle.finished;
     await settled();
   };
@@ -1110,6 +1110,22 @@ test('the light research writes what is left; a locked card is listed, a researc
   await settled();
   assert.deepEqual(left().done, ['Kid4', 'Kid5', 'Root']);
   assert.deepEqual(left().left, ['locked:Kid3']);
+});
+
+test('undoing the one step of a run over the whole map takes its cards out of the "just finished" count, redo brings them back', async () => {
+  for (const run of [h => h.view.treeProof.levels.start('preview'), RA]) {
+    const h = await light();
+    const left = watchDone(h.view);
+    await run(h);
+    await ended(h);
+    const { done } = left();
+    assert.equal(done.length, 3, String(run));
+    await h.view.historyTravel.travel(false);
+    assert.equal(h.view.history.canUndo, false, 'one step');
+    assert.deepEqual(left().done, []);
+    await h.view.historyTravel.travel(true);
+    assert.deepEqual(left().done, done);
+  }
 });
 
 test('the light level with nothing left says why and what to choose', async () => {

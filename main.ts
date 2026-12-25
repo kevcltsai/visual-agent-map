@@ -81,9 +81,7 @@ import { runArrangePictures } from "./core/steps/book-pipeline/arrange-pictures"
 import { runComposeFigures } from "./core/steps/book-pipeline/compose-figures";
 import { runCheckFigures } from "./core/steps/book-pipeline/check-figures";
 import { drawContactSheet } from "./ui/contact-sheet";
-import { runAiBookProof, runAiProof } from "./core/steps/book-pipeline/ai-proof";
-import { runAiFix } from "./core/steps/book-pipeline/ai-fix";
-import { runChapterRead } from "./core/steps/book-pipeline/chapter-read";
+import { bookProofPorts } from "./experiences/visual-map/book-proof-ports";
 import { createCommonsPorts } from "./experiences/visual-map/commons-ports";
 import { ResearchCovers } from "./experiences/visual-map/research-covers";
 import { withCover } from "./experiences/visual-map/card-cover";
@@ -139,7 +137,7 @@ import { adoptMapChatRecords, switchMapChatRecords } from "./ui/map-chat-records
 import { turnMapChatRecordsOff, type MapChatRecordsSwitch } from "./ui/modals/map-chat-records-off-modal";
 import { PromptPreviewModal } from "./ui/modals/prompt-preview-modal";
 import { DebugLogModal } from "./ui/modals/debug-log-modal";
-import { AiUsageModal, VisualAgentMapSettingTab } from "./ui/settings-tab";
+import { askAiUsage, VisualAgentMapSettingTab } from "./ui/settings-tab";
 import { reportSettingsSave } from "./ui/settings-save";
 import { join } from "node:path";
 import {
@@ -192,6 +190,7 @@ import { loadableImages } from "./ui/image-candidates";
 import { prepareImageSearch } from "./core/steps/research-image/slots-step";
 import { AiCalls } from "./core/ai-calls";
 import type { AiRuntimeId } from "./core/ai-runtime";
+import { claudeCallKey } from "./core/claude-payer";
 import { AiRuntimeService } from "./core/ai-runtime-service";
 import { READING_SCALES } from "./core/repository-settings";
 import { ModelDiscovery, type ModelDiscoveryState } from "./core/model-discovery";
@@ -309,6 +308,8 @@ export default class VisualAgentMapPlugin extends Plugin {
     repository: () => this.repo,
     running: () => this.running,
     activeTasks: () => this.activeTasks,
+    expanding: () => this.quickExpandPending,
+    batches: () => this.expansionBatches,
     askModel: (...args) => this.askModel(...args),
     proof: () => ({
       aiCalls: () => this.aiCalls,
@@ -599,7 +600,7 @@ export default class VisualAgentMapPlugin extends Plugin {
     readRaw: path => this.app.vault.adapter.read(path),
     mutate: work => this.mutate(work),
     wanted: () => this.settings.webResearch !== false && this.settings.mapChatFindImages,
-    busy: path => this.topicRuns.isBusy(path) || this.topicRuns.hasTask(path),
+    busy: path => this.topicRuns.noteRuns.holds(path, "followUp"),
     log: line => this.logs.appendLog("info", line)
   });
   readonly bookPipelineRuns = new BookPipelineRuns({
@@ -628,10 +629,10 @@ export default class VisualAgentMapPlugin extends Plugin {
       })(mapPath, work),
     runPlan: (step, request, run) => runPlanStep(this.aiCalls, step, request, run),
     runProofread: (request, run) => runProofread(this.aiCalls, request, run),
-    aiProof: (request, run) => runAiProof(this.aiCalls, request, run),
-    aiFix: (request, run) => runAiFix(this.aiCalls, request, run),
-    chapterRead: (request, run) => runChapterRead(this.aiCalls, request, run),
-    aiBookProof: (request, run) => runAiBookProof(this.aiCalls, request, run),
+    ...bookProofPorts(
+      () => this.aiCalls,
+      () => this.repo
+    ),
     findImages: (request, run) => runFindImages(this.aiCalls, request, run),
     lookAtImage: (request, run) => runImageFitCheck(this.aiCalls, request, run),
     // A candidate picture for the model to look at: https over Node (no silent redirect, no private address), 8 MB cap while streaming, PNG/JPEG/GIF/WebP, 15 s, shrunk to the model's image input. Held in memory only, never written to the vault.
@@ -755,6 +756,8 @@ export default class VisualAgentMapPlugin extends Plugin {
   readonly aiRuntime = new AiRuntimeService({
     codexPath: () => this.settings.codexPath,
     claudePath: () => this.settings.claudePath,
+    claudePaidByKey: () => this.settings.claudePayer === "apiKey",
+    claudeKey: () => claudeCallKey(this.settings, this.app.secretStorage),
     taskTimeoutMs: () => this.settings.aiTaskTimeoutMinutes * 60_000,
     clientVersion: () => this.manifest.version || "0.0.0",
     pluginDirectory: () => this.pluginDirectory(),
@@ -2293,14 +2296,9 @@ export default class VisualAgentMapPlugin extends Plugin {
     if (this.usageNoticePending(model)) {
       const provider = this.runtimeIdFor(model);
       hooks?.noticeOpening?.();
-      // Two runs that start together wait for one notice.
-      const open = this.usageNotices.get(provider);
-      const notice = open ?? new Promise<boolean>(resolve => new AiUsageModal(this.app, provider, resolve).open());
-      this.usageNotices.set(provider, notice);
-      const confirmed = await notice;
-      if (this.usageNotices.get(provider) === notice) this.usageNotices.delete(provider);
+      const { confirmed, first } = await askAiUsage(this, provider, this.usageNotices);
       if (!confirmed) return false;
-      if (!open) await this.setUsageNoticeSeen(model);
+      if (first) await this.setUsageNoticeSeen(model);
     }
     await run();
     return true;
@@ -2381,13 +2379,6 @@ export default class VisualAgentMapPlugin extends Plugin {
   }
   openDetails(file: TFile, intent?: PaneIntent, plainTab?: string, sentence?: string): Promise<void> {
     return this.nodeDetailsSidebar.openDetails(file, intent, plainTab, sentence);
-  } /** Whether this plugin instance is running, queued or batching an AI task for the note. A `running` note that is not busy was left by a reload. */
-  isNoteTaskBusy(path: string): boolean {
-    if (this.running.has(path) || this.activeTasks.has(path) || this.quickExpandPending.has(path)) return true;
-    if (this.expansionCoordinator.isRunning(path)) return true;
-    for (const batch of this.expansionBatches.values())
-      if (batch.status === "running" && (batch.currentPath === path || batch.queuedPaths.includes(path))) return true;
-    return false;
   }
 
   closeStaleDetails(): void {
@@ -2581,10 +2572,6 @@ export default class VisualAgentMapPlugin extends Plugin {
   /** Aborts the background chart step of one note (a new run on that note replaces it), or of every note. */
   abortChartJobs(path?: string): void {
     this.topicRuns.charts.abortCharts(path);
-  }
-  /** Runs the chart step in the background for a note that was just written; see {@link TopicRuns.addChartsAfterWrite}. */
-  addChartsAfterWrite(job: Parameters<TopicRuns["charts"]["addChartsAfterWrite"]>[0]): void {
-    this.topicRuns.charts.addChartsAfterWrite(job);
   }
   private pluginDirectory(): string {
     const adapter = this.app.vault.adapter;

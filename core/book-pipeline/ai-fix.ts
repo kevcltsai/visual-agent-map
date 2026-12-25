@@ -12,6 +12,7 @@ import { chapterSources, type AiFixTarget, type AiOpenReason } from "./ai-proof"
 import { findNotes } from "./book-notes";
 import { chapterLength, lengthBody, type LengthUnit } from "./settings";
 import { forbiddenSyntax } from "./notes-apply";
+import { withoutLeadingMark } from "./source-marks";
 
 /** One edit as the step parser read it. */
 export interface RawAiEdit {
@@ -161,8 +162,32 @@ export const damageGuard = (
 const measure = (text: string, guard: AiFixGuard): number | undefined =>
   guard.length ? chapterLength(lengthBody(text), guard.length.unit) : undefined;
 
+/**
+ * `text` without the sentence at `[at, end)` and the program's note after it. A line or list item that held nothing else goes too, a table
+ * cell becomes a dash. Undefined when something would be left hanging: a heading, or bold and quotation marks around nothing.
+ */
+function withoutSentence(text: string, at: number, end: number): string | undefined {
+  const from = text.lastIndexOf("\n", at - 1) + 1;
+  const lineEnd = text.indexOf("\n", end);
+  const to = lineEnd < 0 ? text.length : lineEnd;
+  const before = text.slice(from, at);
+  const after = withoutLeadingMark(text.slice(end, to));
+  if (/^\s*#{1,6}\s/.test(before) || /[*_=「『（(["“]$/.test(before)) return undefined;
+  if (/^\s*\|/.test(before) && /\|\s*$/.test(before) && /^\s*\|/.test(after))
+    return `${text.slice(0, at)}—${after}${text.slice(to)}`;
+  if (after.trim() || !/^[\s>]*(?:[-*+]|\d+[.)])?\s*$/.test(before))
+    return `${text.slice(0, at)}${before.trim() ? after : after.trimStart()}${text.slice(to)}`;
+  return text.slice(0, from).replace(/\n+$/, "\n") + text.slice(to).replace(/^\n/, "");
+}
+
 /** The refusal for putting `replacement` over `[at, at + quote.length)` of `text`, or the new text. */
-function tryEdit(text: string, edit: RawAiEdit, guard: AiFixGuard): { text: string } | { reason: AiFixRefusal } {
+function tryEdit(
+  text: string,
+  edit: RawAiEdit,
+  guard: AiFixGuard,
+  /** The claim stands on no page: the sentence may go, with the link that did not hold it. */
+  absent = false
+): { text: string } | { reason: AiFixRefusal } {
   const quote = edit.quote;
   if (!quote.trim()) return { reason: "fix_quote_missing" };
   if (guard.shown !== undefined) {
@@ -175,7 +200,7 @@ function tryEdit(text: string, edit: RawAiEdit, guard: AiFixGuard): { text: stri
   if (findNotes(text).some(note => at < note.to && end > note.from)) return { reason: "hand_edited" };
   if (guard.cutOnly && edit.replacement && edit.replacement.length >= quote.length)
     return { reason: "fix_refused_length" };
-  if ((!edit.replacement.trim() && !guard.cutOnly) || /[\r\n]/.test(edit.replacement))
+  if ((!edit.replacement.trim() && !guard.cutOnly && !absent) || /[\r\n]/.test(edit.replacement))
     return { reason: "fix_forbidden_syntax" };
   // The references the program added stand aside: every rule below judges what the model wrote.
   const written = (edit.cites ?? []).reduce((text, ref) => text.replace(ref, ""), edit.replacement);
@@ -188,13 +213,18 @@ function tryEdit(text: string, edit: RawAiEdit, guard: AiFixGuard): { text: stri
   // A deleted sentence that was a line of its own leaves no empty line behind.
   const tail =
     guard.cutOnly && !edit.replacement && /(^|\n)$/.test(head) ? text.slice(end).replace(/^\n+/, "") : text.slice(end);
-  const next = head + edit.replacement + tail;
+  const next = absent && !edit.replacement.trim() ? withoutSentence(text, at, end) : head + edit.replacement + tail;
+  if (next === undefined) return { reason: "fix_forbidden_syntax" };
   if (guard.percent && edit.replacement.endsWith("%") && tail.startsWith("%"))
     return { reason: "fix_forbidden_syntax" };
   if (tokens(next, PICTURE) !== tokens(text, PICTURE)) return { reason: "fix_refused_picture" };
   if (guard.figures && figureTokens(next) !== figureTokens(text)) return { reason: "fix_refused_picture" };
   if (guard.atlas && atlasPicturesBroken(text, next)) return { reason: "fix_refused_picture" };
-  if (tokens(withoutPictures(head + written + tail), LINKS) !== tokens(withoutPictures(text), LINKS))
+  if (absent) {
+    // A link may go with the claim it did not hold; none may come in, and those outside the sentence stay.
+    const own = written.match(LINKS) ?? [];
+    if (own.some(link => !quote.includes(link))) return { reason: "fix_forbidden_syntax" };
+  } else if (tokens(withoutPictures(head + written + tail), LINKS) !== tokens(withoutPictures(text), LINKS))
     return { reason: "fix_forbidden_syntax" };
   if (guard.noSourceNames && sourceNames(text).some(name => says(written, name) && !says(quote, name)))
     return { reason: "fix_source_name" };
@@ -211,11 +241,11 @@ function tryEdit(text: string, edit: RawAiEdit, guard: AiFixGuard): { text: stri
  */
 export function applyAiEdits(
   text: string,
-  targets: readonly Pick<AiFixTarget, "id">[],
+  targets: readonly Pick<AiFixTarget, "id" | "absent">[],
   edits: readonly RawAiEdit[],
   guard: AiFixGuard = {}
 ): AiFixApplied {
-  const wanted = new Set(targets.map(target => target.id));
+  const wanted = new Map(targets.map(target => [target.id, !!target.absent]));
   const done = new Set<string>();
   const outcomes: AiEditOutcome[] = [];
   let current = text;
@@ -223,7 +253,7 @@ export function applyAiEdits(
   for (const edit of edits) {
     if (!wanted.has(edit.id) || done.has(edit.id)) continue;
     done.add(edit.id);
-    const result = tryEdit(current, edit, guard);
+    const result = tryEdit(current, edit, guard, wanted.get(edit.id));
     if ("text" in result) {
       current = result.text;
       applied++;

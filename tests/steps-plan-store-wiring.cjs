@@ -10,7 +10,7 @@ const hash = load('core/detail-ai-hash.ts');
 const BLOCK_RE = /<!-- visual-agent-map:plan:start -->[\s\S]*?<!-- visual-agent-map:plan:end -->/;
 const blockText = (h, node) => BLOCK_RE.exec(h.contents.get(node.path))?.[0];
 const linesOf = async (h, node) => plain(await h.repo.readPlanBlock(node.path));
-const startPlain = (h, extra = {}) => h.view.multiResearch.startMultiResearch({ requirements: '', researchMode: 'local', researchDepth: 'normal', imageSearch: false, ...extra }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { userWords: [] });
+const startPlain = (h, extra = {}) => h.view.multiResearch.startMultiResearch({ request: { requirements: '', researchMode: 'local', researchDepth: 'normal', imageSearch: false, ...extra }, userWords: [] });
 const edit = (h, node, change) => h.repo.updatePlanBlock(node.path, lines => lines.map(change));
 const snapshot = h => new Map([...h.contents].map(([path, text]) => [path, text]));
 const LIVING = '\n<!-- vam-living-node:begin v1 -->\n<!-- vam-living-node:end v1 -->\n';
@@ -253,6 +253,7 @@ test('D1: a retry of one failed card follows the stored plan the same way', asyn
 test('D1: two plan blocks in the card or its root: 0 AI calls, no note changed, the notice names the card', async () => {
   for (const where of ['own', 'root']) {
     const h = await stored();
+    await new Promise(resolve => setTimeout(resolve, 20)); // the batch marks its cards aligned after it ended
     const start = '<!-- visual-agent-map:plan:start -->', end = '<!-- visual-agent-map:plan:end -->';
     const one = `\n${start}\n> [!note]- Plan\n> **This card answers**\n> Mine\n${end}\n`;
     const target = where === 'own' ? h.kids[0] : h.root;
@@ -625,7 +626,7 @@ test('R9-1: a request that changes a stored setting: one notice before the first
   seen.length = 0;
   notices.length = 0;
   h.select(allIds(h));
-  await h.view.multiResearch.startMultiResearch({ requirements: 'Rate goes to 9% please', researchMode: 'local', researchDepth: 'normal', imageSearch: false }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { userWords: [] });
+  await h.view.multiResearch.startMultiResearch({ request: { requirements: 'Rate goes to 9% please', researchMode: 'local', researchDepth: 'normal', imageSearch: false }, userWords: [] });
   await h.finished();
   assert.equal(h.planCalls.length, 2);
   assert.ok(seen.length >= 3);
@@ -643,7 +644,7 @@ test('R9-1: a refused change (no quote of this request) is shown too, the run go
   await h.repo.updatePlanBlock(h.root.path, () => ['> [!note]- Plan', '> **Shared assumptions**', '> - Rate: 5%']);
   notices.length = 0;
   h.select(allIds(h));
-  await h.view.multiResearch.startMultiResearch({ requirements: 'something else', researchMode: 'local', researchDepth: 'normal', imageSearch: false }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { userWords: [] });
+  await h.view.multiResearch.startMultiResearch({ request: { requirements: 'something else', researchMode: 'local', researchDepth: 'normal', imageSearch: false }, userWords: [] });
   await h.finished();
   assert.ok(seen.length >= 3, 'the batch ran');
   for (const entry of seen) assert.deepEqual(entry.notices.filter(message => /Rate/.test(message)), [SETTING_KEPT], entry.title);
@@ -654,7 +655,7 @@ test('R9-1: a refused change (no quote of this request) is shown too, the run go
   wanted = '5%';
   notices.length = 0;
   h.select(allIds(h));
-  await h.view.multiResearch.startMultiResearch({ requirements: 'more words', researchMode: 'local', researchDepth: 'normal', imageSearch: false }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { userWords: [] });
+  await h.view.multiResearch.startMultiResearch({ request: { requirements: 'more words', researchMode: 'local', researchDepth: 'normal', imageSearch: false }, userWords: [] });
   await h.finished();
   assert.deepEqual(notices.filter(message => /Rate/.test(message)), []);
 });
@@ -686,7 +687,7 @@ const rateRun = async (line, name, { stop = false, stopBefore = false, quote = '
   }
   notices.length = 0;
   h.select(allIds(h));
-  await h.view.multiResearch.startMultiResearch({ requirements: 'Rate goes to 9% please', researchMode: 'local', researchDepth: 'normal', imageSearch: false }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { userWords: [] });
+  await h.view.multiResearch.startMultiResearch({ request: { requirements: 'Rate goes to 9% please', researchMode: 'local', researchDepth: 'normal', imageSearch: false }, userWords: [] });
   await h.finished();
   return { h, seen, root: (await h.repo.readPlanBlock(h.root.path)).lines.filter(line => /%/.test(line)) };
 };

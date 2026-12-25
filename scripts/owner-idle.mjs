@@ -103,8 +103,8 @@ const lists={activeTasks:p.activeTasks,running:p.running,chartJobs:p.chartJobs,q
 const busy=Object.keys(lists).filter(name=>lists[name]?.size>0);
 if([...(p.expansionBatches?.values()??[])].some(batch=>batch.status==="running"))busy.push("expansionBatches");
 const views=app.workspace.getLeavesOfType("visual-agent-map-view").map(leaf=>leaf.view);
-if(views.some(view=>["round","waiting"].includes(view.chatChainRunner?.current?.state.phase)))busy.push("chatChain");
-if(views.some(view=>view.mapChatConversation?.applying))busy.push("chatApplying");
+if(views.some(view=>["round","waiting"].includes((view.chatTurns?.chain??view.chatChainRunner)?.current?.state.phase)))busy.push("chatChain");
+if(views.some(view=>(view.chatTurns?.conversation??view.mapChatConversation)?.applying))busy.push("chatApplying");
 if(views.some(view=>view.researchAllRuns?.runs.size>0))busy.push("researchAll");
 if(p.writing>0)busy.push("writing");return busy})()`;
 

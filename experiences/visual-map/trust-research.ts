@@ -436,23 +436,13 @@ export class TrustResearch {
     } catch {
       // No sources: the research runs on the cards alone.
     }
-    const topics = new Map<string, ChatWorkTopic>();
-    await this.host.multiResearch().startMultiResearch(
+    const result = await this.host.multiResearch().startMultiResearch({
       // The text is written anew (the old one is backed up first), so no unchecked sentence stays beside the checked ones.
-      { requirements: "", rewrite: true, ...(referenceGroups.length ? { referenceGroups } : {}) },
-      undefined,
-      undefined,
-      outcome => {
-        if (outcome.kind !== "settled") return;
-        for (const topic of outcome.topics) topics.set(topic.id, topic);
-        void this.keepRun(path, [...topics.values()], paths);
-      },
-      undefined,
-      undefined,
+      request: { requirements: "", rewrite: true, ...(referenceGroups.length ? { referenceGroups } : {}) },
       ids,
-      undefined,
-      { sourcesRead }
-    );
+      sourcesRead
+    });
+    if (result.kind === "settled") await this.keepRun(path, result.topics, paths);
   }
   /**
    * Reads the cards as they were saved and keeps the ones below 高 for that window, which says why and what to do. `web`: whether the run

@@ -1,3 +1,4 @@
+import type { ChatView } from "./chat-view";
 import {
   mapChatAutoMaxCalls,
   MAP_CHAT_AUTO_MAX_ROUNDS,
@@ -42,7 +43,6 @@ import {
   type MapChatLine,
   type MapChatMessage,
   type MapChatOrigin,
-  type MapChatPanel,
   type MapChatTurnHandle
 } from "./map-chat";
 import type { MapChatTurnRecord } from "./map-chat-turn-record";
@@ -55,6 +55,10 @@ export interface ChatWorkTopic {
   error?: string;
   /** What the proofread of a card this batch researched on the web came to; absent for a card written from the ones below it. */
   proof?: ResearchProofOutcome;
+  /** The undo step of its first write; absent when it wrote nothing, or not to the open map. */
+  step?: object;
+  /** That step was undone before the card ended (its text is saved long before the proofread is through). */
+  undone?: true;
   /** What a check the user asked for came to for this card; its conclusion does not say it. */
   answer?: string;
 }
@@ -64,8 +68,8 @@ export type ChatResearchOutcome =
   | { kind: "settled"; succeeded: number; failed: number; stopped: number; topics: ChatWorkTopic[] };
 /** How one expansion the chat started came out. */
 export type ChatExpandOutcome =
-  /** `layerComplete`: nothing new, because the one level a card with a parent grows is already on the map. */
-  | { status: "succeeded"; titles: string[]; layerComplete?: true }
+  /** `layerComplete`: nothing new, because the one level a card with a parent grows is already on the map. `step`: the undo step of the new cards. */
+  | { status: "succeeded"; titles: string[]; layerComplete?: true; step?: object }
   | { status: "failed"; reason: string }
   | { status: "stopped" };
 /** The work one reply started that a continuation may wait for, and the handle that stops it. */
@@ -206,7 +210,7 @@ export const chainWorkDetail = (item: { title: string; status: string; error?: s
 
 /** What the chain needs from the panel (the window's side of the continuation). */
 export type ChatChainPanel = Pick<
-  MapChatPanel,
+  ChatView,
   | "isBusy"
   | "resumePoint"
   | "dropResume"

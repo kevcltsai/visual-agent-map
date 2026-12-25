@@ -2,7 +2,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { test, integrationTest, root, load, core, plain, DEFAULT_SETTINGS, fixture: repoFixture, withExpansionCoordinator, until, deferred, obsidian, oldManualModel } = require('../support.cjs');
+const { test, integrationTest, root, load, core, plain, DEFAULT_SETTINGS, fixture: repoFixture, withExpansionCoordinator, until, deferred, obsidian, oldManualModel, researchSeam } = require('../support.cjs');
 const dom = require('../support-dom.cjs');
 const { element, find, findAll, byLabel, tick } = dom;
 
@@ -612,13 +612,15 @@ const waitFor = async predicate => { for (let i = 0; i < 800; i++) { if (predica
 const finished = h => waitFor(() => h.plugin.running.size === 0 && h.plugin.activeTasks.size === 0 && !h.entry('a').session.running);
 // Subtopics that count as researched, so a synthesis goes straight to the integration.
 const researched = async h => { const load0 = h.view.mapWrite.hydrate; h.view.mapWrite.hydrate = async () => { await load0(); for (const note of h.view.notes.values()) note.status = 'completed'; }; await h.view.mapWrite.hydrate(); };
+// What stands in for the research run of the plugin: it gets the card and tells how it goes.
+const stubRuns = (h, stub) => { researchSeam(h.view).run = (node, done, failed, request, accepted, _runOnce, { steer }) => stub(node, { done, failed, request, accepted, steer }); };
 const stubResearch = h => {
   const calls = [];
-  h.view.researchRun.runAgent = async (node, { done, failed, request, accepted }) => {
+  stubRuns(h, async (node, { done, failed, request, accepted }) => {
     const call = { node, request, done, failed, gate: deferred() };
     calls.push(call); accepted?.();
     return { finished: call.gate.promise };
-  };
+  });
   h.view.cardContext.detailTemplateFor = async () => undefined;
   return calls;
 };
@@ -1051,7 +1053,7 @@ integrationTest('topic chat counterexample 6: the sidebar switch count and delet
   const res = await turnMapChatRecordsOff({ app, writers: [], ask: async () => { asked++; return true; } });
   assert.deepEqual([res.deleted, res.failed, asked, trashed.length], [0, 0, 0, 0], 'nothing counted, nothing deleted');
   assert.ok(await topicText(h, 'a'), 'the topic chat file is still there');
-  assert.equal(h.view.chatLog.session?.writer ?? null, null, 'the sidebar writer was never made by a topic chat');
+  assert.equal(h.view.chatTurns.records.session?.writer ?? null, null, 'the sidebar writer was never made by a topic chat');
 });
 
 integrationTest('topic chat counterexample 9: a node id with a slash or dots writes no file, the conversation stays in memory', async () => {
@@ -1179,7 +1181,7 @@ integrationTest('topic chat ask: the request carries only the subtree, no mapNee
   const lines = await topicLines(h, 'a');
   assert.deepEqual([lines[0].kind, lines[1].status, lines[1].text], ['ask', 'done', 'The **body** sleeps.']);
   // The side panel keeps nothing of it.
-  assert.equal(h.view.chatTurn.chatLastRecord ?? null, null);
+  assert.equal(h.view.chatTurns.state.chatLastRecord ?? null, null);
   const { restoreTopicChat } = load('core/topic-chat-records.ts');
   const turns = restoreTopicChat(lines);
   assert.equal(turns[0].kind, 'ask'); assert.equal(turns[0].result.text, 'The **body** sleeps.');
@@ -1556,7 +1558,7 @@ integrationTest('topic chat research: the result sentence says whether images an
 integrationTest('topic chat research: a one-time image/video override shows in the media line as this chat request', async () => {
   const h = await harness(); const calls = stubResearch(h);
   h.plugin.settings.mapChatFindImages = true; h.plugin.settings.findVideos = false;
-  const run = h.view.topicChatWork.runTopicChatResearch(h.node('a'), 'en', 'go', new AbortController().signal, undefined, undefined, undefined, true, { visualMode: 'off', videoMode: 'on' });
+  const run = h.view.topicChatWork.runTopicChatResearch(h.node('a'), 'en', 'go', new AbortController().signal, undefined, undefined, true, { visualMode: 'off', videoMode: 'on' });
   await waitFor(() => calls.length === 1);
   assert.equal(calls[0].request.visualMode, 'off'); assert.equal(calls[0].request.videoMode, 'on');
   calls[0].gate.resolve();
@@ -1866,7 +1868,7 @@ integrationTest('topic chat steer: an addition the reply took in is shown, writt
     if (h.requests.length === 1) { onSteer(async text => { sent.push(text); await slow.promise; }); await gate.promise; return answer([{ kind: 'add_child', parentId: h.ids.a, title: 'Light', summary: 'S' }], 'ok'); }
     return answer([], 'second');
   } };
-  h.view.chatReplyLoop.applyMapChatActions = async result => { message = result.message; return []; };
+  h.view.chatTurns.replyLoop.applyMapChatActions = async result => { message = result.message; return []; };
   await host.submit('ask', 'q'); await waitFor(() => h.requests.length === 1);
   host.steer('s1'); await tick(); assert.deepEqual(sent, ['s1']);
   assert.deepEqual(plain(entry.session.turns[0].steers), [{ text: 's1', state: 'live' }]);
@@ -1962,7 +1964,7 @@ integrationTest('topic chat steer: an addition typed while the subtopics are res
 
 integrationTest('topic chat steer: research and expand hand the steer on; a synthesis without researching first passes the same one', async () => {
   const h = await harness(); const entry0 = () => h.entry('a'); const got = {};
-  h.view.researchRun.runAgent = async (node, { done, accepted, steer }) => { got.research = steer; accepted?.(); done({ summary: 'S', detail: 'D' }); return { finished: Promise.resolve() }; };
+  stubRuns(h, async (node, { done, accepted, steer }) => { got.research = steer; accepted?.(); done({ summary: 'S', detail: 'D' }); return { finished: Promise.resolve() }; });
   h.view.cardContext.detailTemplateFor = async () => undefined;
   h.plugin.outlineGeneration = { generate: async (_r, _s, steer) => { got.expand = steer; return outlineOf('# Body\n## Light'); } };
   await h.host('a').submit('research', 'x'); await finished(h);
@@ -2018,7 +2020,7 @@ integrationTest('topic chat steer: a retried attempt (a new handler through the 
     }
     return answer([], 'second');
   } };
-  h.view.chatReplyLoop.applyMapChatActions = async result => { applied++; message = result.message; return []; };
+  h.view.chatTurns.replyLoop.applyMapChatActions = async result => { applied++; message = result.message; return []; };
   await host.submit('ask', 'q'); await waitFor(() => h.requests.length === 1);
   host.steer('s1'); host.steer('s2'); await tick(); await tick();
   assert.deepEqual(a1, ['s1', 's2']);
@@ -2101,7 +2103,7 @@ const stubChain = (h, on = () => true) => {
     const key = nameOf(h, node.id); steps.push({ key, options, direction });
     accepted(); if ((await on(key, steps.at(-1))) !== false) observer.onWritten();
   };
-  h.view.researchRun.runAgent = async (node, { done, request, accepted }) => { research.push({ key: nameOf(h, node.id), mode: request.researchMode, addCharts: request.addCharts }); accepted?.(); done({ summary: 'S', detail: 'D' }); return { finished: Promise.resolve() }; };
+  stubRuns(h, async (node, { done, request, accepted }) => { research.push({ key: nameOf(h, node.id), mode: request.researchMode, addCharts: request.addCharts }); accepted?.(); done({ summary: 'S', detail: 'D' }); return { finished: Promise.resolve() }; });
   h.view.cardContext.detailTemplateFor = async () => undefined;
   return { steps, research };
 };
@@ -2109,13 +2111,13 @@ const stubChain = (h, on = () => true) => {
 // run is made harmless here (nothing recorded by the chain stubs) so each test sees only the way it picked.
 const openOtherWay = async (h, depth, { text = 'all' } = {}) => {
   const host = h.host('root');
-  const keep = { synth: h.view.synthesisDialog.startSynthesis, agent: h.view.researchRun.runAgent };
+  const keep = { synth: h.view.synthesisDialog.startSynthesis, start: h.plugin.topicRuns.start };
   h.view.synthesisDialog.startSynthesis = async (_n, _o, _d, _f, accepted, observer) => { accepted(); observer.onWritten(); };
-  h.view.researchRun.runAgent = async (_n, { done, accepted }) => { accepted?.(); done({ summary: 'S', detail: 'D' }); return { finished: Promise.resolve() }; };
+  stubRuns(h, async (_n, { done, accepted }) => { accepted?.(); done({ summary: 'S', detail: 'D' }); return { finished: Promise.resolve() }; });
   assert.equal(await host.submit('synthesize', text), true);
   await waitFor(() => !h.entry('root').session.running);
   h.view.synthesisDialog.startSynthesis = keep.synth;
-  h.view.researchRun.runAgent = keep.agent;
+  h.plugin.topicRuns.start = keep.start;
   host.showOtherWays(); host.chooseDepth(depth);
   return host;
 };
@@ -2264,8 +2266,8 @@ integrationTest('topic chat batch research does not report its proofread or pict
   assert.equal(h.entry('root').session.turns.at(-1).text, `${t('ui.topic_chat_synthesis_researched_first_0_1', 1, 2)}`);
   // Plan steps of a research-first chain.
   const c = await harness(); await deepen(c); stubChain(c);
-  const agent = c.view.researchRun.runAgent;
-  c.view.researchRun.runAgent = (node, run) => agent(node, { ...run, done: result => run.done({ ...result, proof: PROOF, image: { added: true } }) });
+  const { start } = c.plugin.topicRuns;
+  c.plugin.topicRuns.start = async (...args) => { const outcome = await start(...args); return outcome?.kind === 'written' ? { ...outcome, result: { ...outcome.result, proof: PROOF, image: { added: true } } } : outcome; };
   const text = await startDeep(c, 'research-first');
   assert.ok(!text.includes(t('ui.proof_prefix_0', '')) && !text.includes(t('ui.image_prefix_0', '')), text);
   // A research_standard action: the lines come with the answer.
@@ -2314,7 +2316,7 @@ const chartPaths = h => {
 
 integrationTest('topic chat chain: intermediate integrations queue no chart step, the root queues exactly one; a plain one-level integration still queues its chart', async () => {
   const h = await harness(); await deepen(h); const paths = chartPaths(h);
-  h.view.researchRun.runAgent = async () => ({ finished: Promise.resolve() });
+  stubRuns(h, async () => ({ finished: Promise.resolve() }));
   await startDeep(h, 'bottom-up');
   assert.deepEqual(paths, [h.node('root').path], 'c and a queued none; the root queued one');
   const g = await harness(); g.flatten(); await researched(g); const plainPaths = chartPaths(g);
@@ -2336,7 +2338,7 @@ integrationTest('topic chat chain: Stop after the provider accepted a step abort
     signal?.addEventListener('abort', () => reject(new Error('aborted')), { once: true });
     setTimeout(() => h.entry('root').controller.abort(), 20);
   });
-  h.view.researchRun.runAgent = async () => ({ finished: Promise.resolve() });
+  stubRuns(h, async () => ({ finished: Promise.resolve() }));
   const before = (await h.repo.readNote(h.node('c').path)).detail;
   const text = await startDeep(h, 'bottom-up');
   assert.equal(seen, 1, 'only the first step called the model');
@@ -2357,7 +2359,7 @@ integrationTest('topic chat chain: the root stalls after the provider accepted a
       setTimeout(() => h.entry('root').controller.abort(), 20);
     });
   };
-  h.view.researchRun.runAgent = async () => ({ finished: Promise.resolve() });
+  stubRuns(h, async () => ({ finished: Promise.resolve() }));
   const before = (await h.repo.readNote(h.node('root').path)).detail;
   const text = await startDeep(h, 'bottom-up');
   assert.equal(call, 3, 'c and a finished, the root was asked');
@@ -2463,8 +2465,8 @@ integrationTest('a model or level change while a topic chat question works appli
   const h = await harness(); const expands = [], researches = [];
   Object.assign(h.plugin.settings, { cliModel: 'claude:opus', cliReasoning: 'high' });
   const change = () => Object.assign(h.plugin.settings, { cliModel: 'claude:haiku', cliReasoning: 'low' });
-  h.view.chatExpander.chatExpand = async (...args) => { expands.push(args[5]); return { status: 'succeeded', titles: ['X'] }; };
-  h.view.topicChatWork.runTopicChatResearch = async (...args) => { researches.push(args[9]); return { result: { summary: 'S', detail: 'D' }, media: '' }; };
+  h.view.chatTurns.expander.chatExpand = async (...args) => { expands.push(args[5]); return { status: 'succeeded', titles: ['X'] }; };
+  h.view.topicChatWork.runTopicChatResearch = async (...args) => { researches.push(args[8]); return { result: { summary: 'S', detail: 'D' }, media: '' }; };
   mockChat(h, () => { change(); return answer([ACT.runMap('expand', [h.ids.a]), ACT.runMap('research_standard', [h.ids.a])]); });
   await h.host('a').submit('ask', 'expand and research it'); await finished(h);
   const pair = choice => [choice.model, choice.reasoning];
@@ -2628,7 +2630,7 @@ async function cardAiHarness() {
   h.settled = () => waitFor(() => !chat.isBusy && h.plugin.running.size === 0 && h.plugin.activeTasks.size === 0 && h.ai.work && !h.ai.work.entry.session.running);
   h.last = () => chat.messages.at(-1);
   h.choices = () => findAll(chat.el, i => hasClass(i, 'vam-map-chat-choice'));
-  h.free = 0; h.view.chatControl.sendNewMapChat = () => { h.free++; };
+  h.free = 0; h.view.chatTurns.control.sendNewMapChat = () => { h.free++; };
   return h;
 }
 
@@ -2842,7 +2844,13 @@ integrationTest('a done notice\'s Undo takes the newest step back; a press that 
   assert.deepEqual(travelled, []); assert.equal(told.at(-1), t('ui.undo_not_newest'));
   newer.click();
   assert.deepEqual(travelled, [false]); assert.equal(told.length, 3, 'nothing to explain');
-  history.undo(); history.undo(); older.click();
+  // Another change waited in the queue before the press: it is the newest step when the press has its turn.
+  const wait = []; record.host.enqueue = work => wait.push(work);
+  const pressed = write('pressed'); pressed.click(); history.push({ label: 'waited', undo: async () => {}, redo: async () => {} });
+  wait.shift()();
+  assert.deepEqual(travelled, [false], 'the other change stays'); assert.equal(told.at(-1), t('ui.undo_not_newest'));
+  record.host.enqueue = work => void work();
+  history.undo(); history.undo(); history.undo(); history.undo(); older.click();
   assert.deepEqual(travelled, [false]); assert.equal(told.at(-1), t('ui.undo_already_gone'));
 });
 

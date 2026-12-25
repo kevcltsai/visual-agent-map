@@ -1,3 +1,4 @@
+import type { ChatTurns } from "./chat-turns";
 import { bookRootOf, bookScopeNodes, bookTreeNodes, planBookTree } from "../../core/book-tree";
 import { bookLanguage } from "../../core/book-pipeline/run-models";
 import { refusedWithoutWeb } from "./web-switch";
@@ -7,7 +8,12 @@ import { bookReadingOrder } from "./presentation-order";
 import { t } from "../../i18n";
 import { Notice } from "obsidian";
 import { BookPipelineRunError, type AuthorInput, type AuthorOutcome } from "./book-pipeline-run";
-import { BOOK_OPEN_SOURCES_RULE, bookAuthorRequirements, effectiveSettings } from "../../core/book-pipeline/settings";
+import {
+  BOOK_OPEN_SOURCES_RULE,
+  bookAuthorRequirements,
+  bookCheckedCardsRule,
+  effectiveSettings
+} from "../../core/book-pipeline/settings";
 import { parseBookPlanDecisions } from "../../core/book-pipeline/plan-text";
 import {
   BOOK_SETTING_FIELDS,
@@ -41,9 +47,9 @@ import {
 } from "./book-source-tree";
 import type { MapDocument } from "../../map-model";
 import { type BookChapterReview } from "./book-chapter-review";
-import { type MapChatChainRunner } from "./map-chat-chain-run";
 import { Modal } from "obsidian";
 import { type ResearchRun } from "./research-run";
+import { type ResearchOutcome } from "./card-research";
 import { type RunAvailability } from "./run-availability";
 import { type MapSession } from "./session/map-session";
 import { chapterReferenceSources } from "./chapter-ref-sources";
@@ -55,7 +61,7 @@ export interface BookStartHost {
   app(): App;
   bookBar(): BookBar;
   chapterReview(): BookChapterReview;
-  chatChainRunner(): MapChatChainRunner | undefined;
+  chatTurns(): Pick<ChatTurns, "round">;
   researchRun(): ResearchRun;
   runAvailability(): RunAvailability;
   closed(): boolean;
@@ -90,8 +96,8 @@ export class BookStart {
   private get chapterReview(): BookChapterReview {
     return this.host.chapterReview();
   }
-  private get chatChainRunner(): MapChatChainRunner | undefined {
-    return this.host.chatChainRunner();
+  private get chatTurns(): ReturnType<BookStartHost["chatTurns"]> {
+    return this.host.chatTurns();
   }
   private get researchRun(): ResearchRun {
     return this.host.researchRun();
@@ -413,7 +419,7 @@ export class BookStart {
   /** True while a conversation chain or a multi-select research holds this map: a picture-book run must not start or write then. */
   bookPipelineBlocked(): boolean {
     return (
-      (!!this.chatChainRunner?.current && !this.bookBar.bookStructureOwn) ||
+      (!!this.chatTurns.round && !this.bookBar.bookStructureOwn) ||
       this.bookBar.bookPlanApplying ||
       this.plugin.expansionBatches.get(this.runAvailability.multiResearchKey())?.status === "running"
     );
@@ -422,9 +428,7 @@ export class BookStart {
   async runBookAuthor(input: AuthorInput): Promise<AuthorOutcome> {
     const node = this.map?.nodes.find(item => item.id === input.nodeId);
     if (!node || node.path !== input.path) return { outcome: "failed", reason: "missing" };
-    let written = false;
-    let exhausted = false;
-    let discarded = false;
+    let outcome: ResearchOutcome | undefined;
     const choices: TaskOptions = {
       rewrite: true,
       runOnce: { model: input.model, reasoning: input.reasoning },
@@ -444,53 +448,51 @@ export class BookStart {
       // The research cards this chapter points at (cross-map references) are read now, from the originals: their latest text, nothing stored.
       const linked = this.map
         ? await chapterReferenceSources(this.map, node.id, this.plugin.repo.knowledgeRefIO(), "chapter-refs").catch(
-            () => ({ group: null, cut: 0 })
+            () => ({ group: null, cut: 0, checked: [] })
           )
-        : { group: null, cut: 0 };
+        : { group: null, cut: 0, checked: [] };
       if (linked.cut)
         this.plugin.logs.appendLog("warn", `Book chapter ${node.id}: ${linked.cut} linked cards not sent`);
-      await this.researchRun.researchCard(node, {
+      outcome = await this.researchRun.researchCard(node, {
         // A chapter is written from its requirements and the research cards linked to it: no map sources, no research plan.
-        choices: { ...choices, referenceGroups: linked.group ? [linked.group] : [] },
+        choices: {
+          ...choices,
+          ...(linked.checked.length
+            ? { requirements: `${choices.requirements ?? ""}\n\n${bookCheckedCardsRule(linked.checked)}` }
+            : {}),
+          referenceGroups: linked.group ? [linked.group] : []
+        },
         plan: "none",
         signal: input.signal,
         charts: false,
-        onResult: () => {
-          written = true;
-        },
         book: {
           pipeline: {
             authorize: input.authorize,
             finalize: input.finalize,
             ...(input.refusal ? { refusal: input.refusal } : {}),
             ...(input.keepSummary ? { keepSummary: true } : {}),
-            ...(input.inPlace ? { keepStatusOnFailure: true } : {}),
-            onBudgetExhausted: () => {
-              exhausted = true;
-            },
-            onDiscarded: () => {
-              discarded = true;
-            }
+            ...(input.inPlace ? { keepStatusOnFailure: true } : {})
           },
           request: {
             admission: input.admission,
             noContentLog: true,
             sourceCheck: input.sourceCheck ?? "summary",
             bookPictures: true,
-            ...(input.inPlace ? { searchOptional: true } : {})
+            // With researched cards the web is only for what they do not have, which may be nothing.
+            ...(input.inPlace || linked.checked.length ? { searchOptional: true } : {})
           },
           template: "book-chapter"
         }
       });
     } catch {
-      // The outcome comes from the flags above and the signal; the error text is never inspected.
+      // It did not start: told like any failure below; the error text is never inspected.
     } finally {
       this.bookBar.bookAuthoring.delete(node.path);
     }
-    if (exhausted) return { outcome: "budget-exhausted" };
-    if (written) return { outcome: "written" };
+    if (outcome?.kind === "written") return { outcome: "written" };
+    if (outcome?.why === "budget") return { outcome: "budget-exhausted" };
     if (input.signal.aborted) return { outcome: "cancelled" };
-    if (discarded) return { outcome: "discarded" };
+    if (outcome?.why === "outdated") return { outcome: "discarded" };
     return { outcome: "failed", reason: "author_failed" };
   }
   /** The action is off because a picture-book run owns the map: the bar and its More leave such an action out. */

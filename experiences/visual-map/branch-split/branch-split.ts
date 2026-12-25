@@ -78,7 +78,7 @@ export class BranchSplit {
     const ids = [rootId, ...descendants(map.nodes, rootId)];
     if (!this.host.runAvailability().mergeUnlocked(ids)) return;
     // The menu asked before this ran: AI work that started since would write into a note that is on its way.
-    if (map.nodes.some(node => ids.includes(node.id) && plugin.topicRuns.isBusy(node.path)))
+    if (map.nodes.some(node => ids.includes(node.id) && plugin.topicRuns.noteRuns.holds(node.path, "running")))
       return void new Notice(t("ui.split_busy"));
     const taken = (await repo.topics()).map(topic => topic.title);
     const title = uniqueDefaultName(notes.get(rootId)?.title ?? t("ui.untitled_mind_map"), taken);
@@ -148,7 +148,8 @@ export class BranchSplit {
   private async assertIdle(mapPath: string, ids: readonly string[]): Promise<void> {
     const { repo, topicRuns } = this.host.plugin();
     const { nodes } = await repo.readMap(mapPath);
-    if (nodes.some(node => ids.includes(node.id) && topicRuns.isBusy(node.path))) throw new Error(t("ui.split_busy"));
+    if (nodes.some(node => ids.includes(node.id) && topicRuns.noteRuns.holds(node.path, "running")))
+      throw new Error(t("ui.split_busy"));
   }
   /** The conversations the user had about the cards stand in the folder of their map: they go with the cards. */
   private async moveChats(from: string, into: string, ids: readonly string[]): Promise<void> {

@@ -1,6 +1,7 @@
 import { setIcon } from "obsidian";
 import { t } from "../../i18n";
 import { summarizeBasis, type BasisSummaryEntry } from "../../core/map-chat-basis";
+import { standingLines } from "./chat-undone";
 import {
   type FoundCards,
   type MapChatSteer,
@@ -100,8 +101,7 @@ export class ChatReplyBasis {
    * The notes it did read are not listed. Plain text only (titles are untrusted). The program decides it, not the model.
    */
   buildBasis(row: HTMLElement, message: MapChatMessage): void {
-    const lines = message.written?.gone ? [] : message.lines;
-    const all = summarizeBasis(lines.flatMap(line => (line.basis ? [line.basis] : [])));
+    const all = summarizeBasis(standingLines(message).flatMap(line => (line.basis ? [line.basis] : [])));
     const entries = all.filter(entry => entry.kind === "outline_only");
     const unread = message.unread ?? [];
     if (!entries.length && !unread.length) return;

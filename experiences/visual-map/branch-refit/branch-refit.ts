@@ -181,12 +181,7 @@ export class BranchRefit {
   }
   private async backup(map: MapDocument, id: string): Promise<boolean> {
     const path = map.nodes.find(node => node.id === id)?.path;
-    const record = this.host.noteRecord();
-    try {
-      return !!path && (await record.bookBackupNote(path, await record.writebackHooks().readRaw!(path))).ok;
-    } catch {
-      return false;
-    }
+    return path ? this.host.noteRecord().texts.backup(path) : false;
   }
   private async write(
     map: MapDocument,

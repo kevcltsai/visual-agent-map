@@ -1,7 +1,7 @@
+import type { ChatView } from "./chat-view";
 import { skipped, type ChatOutcome } from "./chat-action-writer";
 import { type MapDocument } from "../../map-model";
 import { type TopicAppearanceChange } from "../../repository";
-import { MapChatPanel } from "./map-chat";
 import { type MapChatAction } from "../../core/steps/map-chat/step";
 import { type ChatRoundWork } from "./map-chat-chain-run";
 import { newChatImageBatch, type ChatImageBatch } from "./chat-image-finder";
@@ -16,13 +16,13 @@ import type { ChatResearchRun } from "./chat-research-run";
 /** What starting a chat reply's card actions needs from the map view. */
 export interface ChatActionStartHost {
   session(): MapSession;
-  runAvailability(): RunAvailability;
-  chatHighlight(): ChatHighlight;
-  chatImageStart(): ChatImagesStart;
-  chatResearch(): ChatResearchRun;
-  chatExpander(): ChatExpander;
-  chatCombine(): ChatCombine;
-  chat(): MapChatPanel | null;
+  runAvailability(): Pick<RunAvailability, "aiLockReason" | "freshNotesOf">;
+  chatHighlight(): Pick<ChatHighlight, "chatSelect" | "chatTargetIds">;
+  chatImageStart(): Pick<ChatImagesStart, "chatFindImages">;
+  chatResearch(): Pick<ChatResearchRun, "research">;
+  chatExpander(): Pick<ChatExpander, "expandFromChat">;
+  chatCombine(): Pick<ChatCombine, "merge" | "synthesize">;
+  chat(): ChatView | null;
   notesLoading(): boolean;
   presentation(): object | null;
   canSelectTopics(): boolean;
@@ -36,25 +36,25 @@ export class ChatActionStart {
   private get map(): MapDocument | null {
     return this.host.session().map;
   }
-  private get runAvailability(): RunAvailability {
+  private get runAvailability(): ReturnType<ChatActionStartHost["runAvailability"]> {
     return this.host.runAvailability();
   }
-  private get chatHighlight(): ChatHighlight {
+  private get chatHighlight(): ReturnType<ChatActionStartHost["chatHighlight"]> {
     return this.host.chatHighlight();
   }
-  private get chat(): MapChatPanel | null {
+  private get chat(): ChatView | null {
     return this.host.chat();
   }
-  private get chatExpander(): ChatExpander {
+  private get chatExpander(): ReturnType<ChatActionStartHost["chatExpander"]> {
     return this.host.chatExpander();
   }
-  private get chatImageStart(): ChatImagesStart {
+  private get chatImageStart(): ReturnType<ChatActionStartHost["chatImageStart"]> {
     return this.host.chatImageStart();
   }
-  private get chatResearch(): ChatResearchRun {
+  private get chatResearch(): ReturnType<ChatActionStartHost["chatResearch"]> {
     return this.host.chatResearch();
   }
-  private get chatCombine(): ChatCombine {
+  private get chatCombine(): ReturnType<ChatActionStartHost["chatCombine"]> {
     return this.host.chatCombine();
   }
   /** Selecting cards, and the run actions that start the map's own tasks; both after every write, outside a mutate. */

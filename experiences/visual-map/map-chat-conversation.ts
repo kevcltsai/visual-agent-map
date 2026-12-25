@@ -1,3 +1,4 @@
+import type { ChatView } from "./chat-view";
 import { isTimeoutError } from "../../core/abort";
 import { errorMessage } from "../../core/error-message";
 import { runAttempts } from "../../core/attempt-runner";
@@ -38,7 +39,6 @@ import type {
   MapChatLine,
   MapChatMessage,
   MapChatOrigin,
-  MapChatPanel,
   MapChatPlanCard,
   MapChatSteer,
   MapChatSuggestionRow,
@@ -57,13 +57,13 @@ import { dropUnmadeDoubt, nameDoubt } from "./map-chat-doubt";
 
 /** The part of the chat window the plan flow uses. */
 export type ChatPlanPanel = Pick<
-  MapChatPanel,
+  ChatView,
   "isBusy" | "pendingPlan" | "settlePlan" | "showPlan" | "setApplying" | "hasQueuedSteers" | "refreshPlan"
 >;
 /** The part of the chat window the turn driver uses (the plan flow's part included). */
 export type ChatTurnPanel = ChatPlanPanel &
   Pick<
-    MapChatPanel,
+    ChatView,
     | "draft"
     | "nextStep"
     | "transcript"
@@ -94,7 +94,7 @@ export type ChatTurnPanel = ChatPlanPanel &
     | "focusInput"
   > &
   // The question before a book outline and the opening screen's kept question: a panel without them (a test double) never asks or keeps.
-  Partial<Pick<MapChatPanel, "askBookFirst" | "focusBookAsk" | "openingTip">>;
+  Partial<Pick<ChatView, "askBookFirst" | "focusBookAsk" | "openingTip">>;
 /** What applying a plan is given beyond the reply: the context the basis is judged by and where the started work is collected. */
 export interface ChatPlanApplyOptions {
   context: Pick<MapChatContext, "basis" | "parents">;
@@ -680,7 +680,8 @@ export class MapChatConversation {
     }
     if (!this.ports.closed()) {
       // The lines as shown (failures that came in meanwhile merged): the screen, the record and the chain's next round agree.
-      lines = chat.settlePlan(card, "applied", lines, { step: this.ports.replyEntry(), work }) ?? lines;
+      const how = { step: this.ports.replyEntry(), work, record: this.ports.plans().get(card) };
+      lines = chat.settlePlan(card, "applied", lines, how) ?? lines;
       this.ports
         .plans()
         .get(card)
@@ -1194,7 +1195,7 @@ export class MapChatConversation {
             if (alive() && chat.isBusy) {
               // Read at once: the next reply's step replaces `chatReplyEntry`.
               const entry = this.ports.replyEntry();
-              const shown = chat.finish(result.reply, lines, { step: entry, work });
+              const shown = chat.finish(result.reply, lines, { step: entry, work, record });
               if (result.comparison) chat.attachComparison(result.comparison, anchor);
               if (result.upgrades) chat.attachUpgrades(result.upgrades, asked.held !== null);
               chat.setReplyBasis(turn, replyBasisOf(request.context.basis));

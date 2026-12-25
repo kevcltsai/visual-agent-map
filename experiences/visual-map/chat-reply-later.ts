@@ -1,3 +1,4 @@
+import type { ChatView } from "./chat-view";
 import { findAnnotatedImage } from "./canvas-items";
 import {
   ChatActionWriter,
@@ -13,7 +14,7 @@ import { chatActionLabel, chatKindText, type ChatLabelMap } from "./chat-action-
 import { type MapDocument } from "../../map-model";
 import { type Note, type TopicAppearanceChange } from "../../repository";
 import { type TopicKind } from "../../note-values";
-import { MapChatPanel, type MapChatLine, type MapChatOrigin, settledLine } from "./map-chat";
+import { type MapChatLine, type MapChatOrigin, settledLine } from "./map-chat";
 import { mediaModelFor } from "./model-choices";
 import { newChatImageBatch } from "./chat-image-finder";
 import { chatBasisFor, createdParentsOf } from "../../core/map-chat-basis";
@@ -26,6 +27,7 @@ import type { RunAvailability } from "./run-availability";
 import type { ChatMapSwitch } from "./chat-map-switch";
 import type { MapSession } from "./session/map-session";
 import type VisualAgentMapPlugin from "../../main";
+import { startedWork } from "./chat-undone";
 import type { ChatReply } from "./chat-reply-batch";
 import type { ChatApplyOptions } from "./chat-reply-loop";
 
@@ -86,15 +88,15 @@ export function chatTargetLine(line: MapChatLine, action: MapChatAction, run: Ch
 
 /** What finishing a chat reply needs from the map view. */
 export interface ChatReplyLaterHost {
-  plugin(): VisualAgentMapPlugin;
+  plugin(): Pick<VisualAgentMapPlugin, "modelLabel" | "mutate">;
   session(): MapSession;
-  cardContext(): CardTaskContext;
-  mapSwitch(): ChatMapSwitch;
-  chatActions(): ChatActionStart;
+  cardContext(): Pick<CardTaskContext, "relationsEnabled">;
+  mapSwitch(): Pick<ChatMapSwitch, "open">;
+  chatActions(): Pick<ChatActionStart, "runChatSelection">;
   chatWriter(): ChatActionWriter;
-  chat(): MapChatPanel | null;
-  chatRequest(): ChatRequest;
-  runAvailability(): RunAvailability;
+  chat(): Pick<ChatView, "isBusy" | "showChoices"> | null;
+  chatRequest(): Pick<ChatRequest, "chatTopicState">;
+  runAvailability(): Pick<RunAvailability, "chatChoice">;
   closed(): boolean;
   chatApplying(): boolean;
   sendMapChat(again: MapChatOrigin): Promise<void>;
@@ -114,28 +116,28 @@ export class ChatReplyLater {
   private get history(): MapSession["history"] {
     return this.host.session().history;
   }
-  private get plugin(): VisualAgentMapPlugin {
+  private get plugin(): ReturnType<ChatReplyLaterHost["plugin"]> {
     return this.host.plugin();
   }
-  private get mapSwitch(): ChatMapSwitch {
+  private get mapSwitch(): ReturnType<ChatReplyLaterHost["mapSwitch"]> {
     return this.host.mapSwitch();
   }
-  private get cardContext(): CardTaskContext {
+  private get cardContext(): ReturnType<ChatReplyLaterHost["cardContext"]> {
     return this.host.cardContext();
   }
-  private get chatActions(): ChatActionStart {
+  private get chatActions(): ReturnType<ChatReplyLaterHost["chatActions"]> {
     return this.host.chatActions();
   }
   private get chatWriter(): ChatActionWriter {
     return this.host.chatWriter();
   }
-  private get chat(): MapChatPanel | null {
+  private get chat(): ReturnType<ChatReplyLaterHost["chat"]> {
     return this.host.chat();
   }
-  private get chatRequest(): ChatRequest {
+  private get chatRequest(): ReturnType<ChatReplyLaterHost["chatRequest"]> {
     return this.host.chatRequest();
   }
-  private get runAvailability(): RunAvailability {
+  private get runAvailability(): ReturnType<ChatReplyLaterHost["runAvailability"]> {
     return this.host.runAvailability();
   }
   /** The actions that run once the writes are done, then the reply's lines. */
@@ -158,6 +160,7 @@ export class ChatReplyLater {
       const action = result.actions[index];
       const label = this.chatActionLabel(action, refTitles, selection.ids);
       let outcome: ChatOutcome;
+      const before = startedWork(options.work);
       if (!same()) outcome = lost();
       else if (reply.noNewMap) outcome = skipped(reply.noNewMapReason);
       else if (chatTouchesTab(action, run, this.map?.nodes ?? [])) outcome = skipped("ui.map_chat_skip_plain_tab");
@@ -246,7 +249,11 @@ export class ChatReplyLater {
           outcome = { status: "failed", reason: chatFailureReason(error) };
         }
       }
-      lines[index] = chatTargetLine(chatLine(label, outcome), action, run, run.created.length);
+      const line = chatTargetLine(chatLine(label, outcome), action, run, run.created.length);
+      lines[index] =
+        action.kind === "run_map_action"
+          ? { ...line, work: startedWork(options.work).filter(key => !before.includes(key)) }
+          : line;
       if (outcome.status === "done" && outcome.web)
         webLines.push(...outcome.web.map(text => ({ status: "done" as const, text, tally: true })));
     }

@@ -13,7 +13,7 @@ import { LOCAL_TO_CHECK } from "../../i18n/section-names";
 
 export interface ChatRollupHost {
   session: MapSession;
-  runs: CardRuns;
+  runs: Pick<CardRuns, "holds">;
   closed(): boolean;
   /** The chain the chat is running now, or null. */
   chain(): ChatChainRun | null;

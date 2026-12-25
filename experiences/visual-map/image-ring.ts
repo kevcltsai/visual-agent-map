@@ -220,6 +220,21 @@ export function ringSide(image: Rect, card: Rect): RingSide {
   return cy < image.y + image.h / 2 ? "top" : "bottom";
 }
 
+/**
+ * The side of the picture a straight line to a card leaves from; null for a line that stays curved: one without a picture, or
+ * to a card whose middle lies on the picture (a straight line would run back into the picture).
+ */
+export function anchorLineSide(
+  image: Rect | undefined,
+  box: { x: number; y: number; width: number; height: number }
+): RingSide | null {
+  if (!image) return null;
+  const cx = box.x + box.width / 2,
+    cy = box.y + box.height / 2;
+  if (cx > image.x && cx < image.x + image.w && cy > image.y && cy < image.y + image.h) return null;
+  return ringSide(image, { x: box.x, y: box.y, w: box.width, h: box.height });
+}
+
 /** The line of a card: from its anchor on the picture to the middle of the card's edge that faces the picture. */
 export function ringLine(image: Rect, anchorX: number, anchorY: number, card: Rect): Segment {
   const side = ringSide(image, card);

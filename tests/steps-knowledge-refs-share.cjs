@@ -84,10 +84,11 @@ test('13: the viewer draws the title and the mark with textContent, imports noth
   const look = read('experiences/sharing/viewer/map-look.ts');
   const drawn = look.slice(look.indexOf('export function refCard'));
   assert.match(source, /refCard\(make, ref, ui\)/);
-  assert.match(drawn, /"vam-knowledge-ref-title", ref\.title \?\? ui\.refUnavailable/);
+  assert.match(drawn, /title: ref\.title \?\? ui\.refUnavailable/);
+  assert.match(drawn, /make\("div", part\.cls, part\.text\)/);
   assert.equal(/import\s+(?!type)[^;]*share-format/.test(source + look), false, 'type-only import of share-format');
   assert.equal(/innerHTML/.test(source.slice(source.indexOf('function renderRefs'), source.indexOf('function renderCards'))), false);
-  assert.equal(/innerHTML/.test(drawn), false);
+  assert.equal(/innerHTML|outerHTML|insertAdjacentHTML|createContextualFragment/.test(drawn + read('experiences/visual-map/ref-cards.ts')), false);
   for (const lang of ['en', 'zh-TW', 'zh-CN', 'ja', 'ko', 'es']) {
     const u = text.shareViewerUiFor(lang);
     assert.ok(u.refLabel && u.refUnavailable, lang);

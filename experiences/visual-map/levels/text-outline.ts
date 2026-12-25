@@ -1,6 +1,7 @@
 // What a note's text has inside, by its own headings: the names one sees before opening a card, and the parts that every note has at its
 // end (sources, update log). Pure text, no DOM.
 import { translate, type TranslationKey } from "../../../i18n";
+import { saysNothingNew } from "../../../core/detail-ai-hash";
 import { isPlaceholder } from "../../../core/note-placeholder";
 import { foldSearchText } from "../../../i18n/han-fold";
 import { localSectionNames } from "../../../i18n/section-names";
@@ -130,8 +131,16 @@ export function withoutRepeat(markdown: string, line: string): string {
   return more > 0 && isSaid(said, line) ? markdown.slice(before.length + said.length).trim() : markdown;
 }
 
-/** The text starts with its own conclusion: the sentence of the card would say it twice. */
+/**
+ * The text starts with its own conclusion: the sentence of the card would say it twice. A new card's note has that heading with nothing
+ * under it yet; there the sentence of the card is the only conclusion there is.
+ */
 export function opensWithConclusion(markdown: string): boolean {
-  const first = /^(?:<!--[\s\S]*?-->\s*|\s+)*(#{1,6}\s+.+)/.exec(markdown)?.[1];
-  return !!first && sections().conclusion.has(headingKey(first));
+  const [first = "", ...lines] = withoutComments(markdown).trim().split("\n");
+  const mark = /^(#{1,6})\s+\S/.exec(first)?.[1];
+  if (!mark || !sections().conclusion.has(headingKey(first))) return false;
+  const next = lines.findIndex(line => (/^(#{1,6})\s/.exec(line)?.[1].length ?? 7) <= mark.length);
+  return lines
+    .slice(0, next < 0 ? undefined : next)
+    .some(line => !/^#{1,6}\s/.test(line) && !saysNothingNew(line.trim()));
 }

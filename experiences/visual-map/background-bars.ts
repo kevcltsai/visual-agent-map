@@ -1,5 +1,6 @@
 import { t } from "../../i18n";
 import { renderBackgroundStatus } from "../../ui/background-run";
+import { type ConcludeMap } from "./conclude-map";
 import { type MergeFlow } from "./merge-flow";
 import { type NoteWriteRecord } from "./note-write-record";
 import { type OutlineAiDraft } from "./outline-ai-draft";
@@ -17,9 +18,10 @@ export interface BackgroundBarsHost {
   mergeFlow(): MergeFlow;
   researchStageClock(): ResearchStageClock;
   noteRecord(): NoteWriteRecord;
+  conclude(): ConcludeMap;
 }
 
-/** The status bars under the toolbar for work that runs behind the map: tree proposals, AI drafts, titles and merge. */
+/** The status bars under the toolbar for work that runs behind the map: tree proposals, AI drafts, titles, the upper cards' sentences and merge. */
 export class BackgroundBars {
   constructor(private readonly host: BackgroundBarsHost) {}
   private get session(): MapSession {
@@ -61,6 +63,7 @@ export class BackgroundBars {
       });
     this.outlineAi.renderBar(parent);
     this.titleSuggest.renderBar(parent);
+    this.host.conclude().renderBar(parent);
     const merge = this.mergeFlow.mergeDrafts.tasks.get(this.path);
     if (merge) {
       const names = merge.sources.map(source => this.notes.get(source.id)?.title ?? source.path);

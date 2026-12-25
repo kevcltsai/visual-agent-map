@@ -6011,6 +6011,16 @@ test('map chat 16: retract takes exactly the two messages back, restores the dra
   assert.equal(panel.retract(turn, 'my draft'), false, 'a second retract changes nothing'); assert.equal(f.parts.input().value, 'my draft\ntyped meanwhile');
 });
 
+test('map chat: a line that comes later goes under the answer it is about, and nowhere once another question was asked', () => {
+  const { panel } = panelFixture(); const texts = () => panel.transcript().map(m => m.lines.map(l => l.text));
+  const line = text => [{ status: 'done', text }];
+  const first = panel.begin('a'); panel.finish('One.', line('card added'), undefined, { sent: true });
+  panel.appendLines(line('later'), first.assistant);
+  eq(texts(), [[], ['card added', 'later']]);
+  panel.begin('b'); panel.appendLines(line('too late'), first.assistant); panel.finish('Two.', [], undefined, { sent: true });
+  eq(texts(), [[], ['card added', 'later'], [], []]);
+});
+
 test('map chat 16: a retract after a reset (a map switch) changes nothing, and never touches the next turn', () => {
   const s = stageFixture(); const { f } = s; const panel = f.panel;
   const turn = panel.begin('a', undefined, false, 'preparing'); panel.reset();

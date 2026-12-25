@@ -39,7 +39,8 @@ test('example data: zh-TW only, a recorded run, one root, every parent exists, a
     assert.ok(example.firstSentence.includes(example.slot), 'the blank is in the first sentence');
   }
   const { about, cards } = data.exampleForLanguage('zh-TW'); assert.ok(cards.length >= 6 && cards.length <= 12, `${cards.length} cards`);
-  assert.ok(cards.some(card => card.title === /「(.+?)」/.exec(about)[1]), 'the card the line names is on the map');
+  assert.match(about, /可能有錯/); assert.match(about, /改過/, 'the line says that texts were changed after the recorded run');
+  assert.equal(cards.filter(card => card.fullNote).length, 1, 'one card has a note to open');
 });
 
 test('the example shows tokens and time at most, never a money amount', () => {

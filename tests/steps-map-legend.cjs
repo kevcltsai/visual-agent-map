@@ -331,6 +331,9 @@ test('「回報問題」 stands beside 說明 and opens the report window in one
   assert.equal(h.text(), 'Help Report a problem');
   h.press('Report a problem');
   assert.equal(opened, 1);
+  h.press('Help');
+  h.press('Report a problem');
+  assert.equal(opened, 2, 'also while 說明 is open');
   const empty = legendHarness({ feedback, empty: true });
   empty.settle();
   assert.equal(empty.text(), 'Report a problem', 'nothing on it to explain, and nothing opens by itself');

@@ -2782,7 +2782,9 @@ body.theme-dark { --vam-hot-bg: #4a3a10; --vam-hot-border: #e0aa35; --vam-hot-in
 .vam-map-legend[data-corner^="top"] { top: 12px; bottom: auto; }
 .vam-map-legend.is-open { box-sizing: border-box; padding: 6px 14px 8px; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); background: var(--background-primary); box-shadow: var(--shadow-s); }
 .vam-map-legend .vam-legend-button { height: 34px; padding: 0 12px; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); background: var(--background-primary); box-shadow: var(--shadow-s); color: var(--text-muted); font-size: var(--font-ui-small); }
-.vam-map-legend .vam-legend-button + .vam-legend-button { margin-inline-start: 8px; }
+/* Two buttons in one strip: no gap in which a cut-off word of the card below shows. */
+.vam-map-legend .vam-legend-button:not(:last-child) { border-start-end-radius: 0; border-end-end-radius: 0; }
+.vam-map-legend .vam-legend-button + .vam-legend-button { margin-inline-start: -1px; border-start-start-radius: 0; border-end-start-radius: 0; }
 .vam-map-legend .vam-legend-button:hover { color: var(--text-normal); }
 .vam-map-legend button:focus-visible { outline: 2px solid var(--interactive-accent); outline-offset: 1px; }
 .vam-legend-head { display: flex; align-items: center; justify-content: space-between; }
@@ -2800,6 +2802,8 @@ body.theme-dark { --vam-hot-bg: #4a3a10; --vam-hot-border: #e0aa35; --vam-hot-in
 .vam-legend-sheets[data-depth="2"] { box-shadow: var(--vam-legend-one), 6px 6px 0 -1px var(--background-primary), 6px 6px 0 0 var(--vam-legend-line); }
 .vam-map-legend .vam-legend-raise { height: auto; margin-top: 4px; padding: 2px 0; border: 0; background: transparent; box-shadow: none; color: var(--text-accent); font-size: var(--font-ui-smaller); cursor: pointer; }
 .vam-map-legend .vam-legend-raise:hover { text-decoration: underline; }
+.vam-map-legend .vam-legend-raise.vam-legend-report { margin: 0 0 0 auto; }
+.vam-map-legend .vam-legend-head .vam-legend-report + .vam-legend-close { margin-inline-start: 8px; }
 /* 說明, asked for: the search, the marks of this map, the contents and the pages (map-help-panel.ts). */
 .vam-map-legend .vam-legend-all { margin-inline-start: 20px; }
 .vam-map-legend.is-help { display: flex; flex-direction: column; width: 380px; max-height: calc(100% - 62px - var(--vam-help-lift, 0px) - var(--vam-status-clearance, 0px)); z-index: 5; }

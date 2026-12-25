@@ -183,12 +183,12 @@ export class MapLegend {
       this.setOpen(true);
     });
   }
-  /** 「回報問題」 beside 說明: one press to the report window, on every map. Left out where there is nowhere to send to. */
-  private drawReportButton(root: HTMLElement): void {
+  /** 「回報問題」 beside 說明, or in the head of its open panel: one press to the report window, on every map. Left out where there is nowhere to send to. */
+  private drawReportButton(root: HTMLElement, cls = "vam-legend-button"): void {
     const { feedback } = this.plugin();
     if (!feedback?.available) return;
     const button = root.createEl("button", {
-      cls: "vam-legend-button",
+      cls,
       text: t("ui.feedback_report_button"),
       attr: { type: "button", title: t("ui.feedback_menu"), "aria-haspopup": "dialog" }
     });
@@ -218,6 +218,7 @@ export class MapLegend {
   private drawPanel(root: HTMLElement): void {
     const head = root.createDiv("vam-legend-head");
     head.createSpan({ cls: "vam-legend-title", text: t("ui.maphelp_title") });
+    this.drawReportButton(head, "vam-legend-raise vam-legend-report");
     const close = head.createEl("button", {
       cls: "clickable-icon vam-legend-close",
       attr: { type: "button", "aria-label": t("ui.close"), "aria-expanded": "true" }

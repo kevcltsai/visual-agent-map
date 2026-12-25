@@ -4307,10 +4307,8 @@ export const en = {
   "ui.research_settings_open": "Research settings…",
   "ui.research_by_depth_note":
     "Everything else follows the research depth: quick research gives text, charts and pictures from the web pages it found. To add a picture search, videos or a check against sources, open the settings button in the AI chat. Full research does all of them.",
-  "ui.research_no_image_start":
-    "This research does not look at the picture: it reads only the picture's note and the anchor notes.",
   "ui.research_no_image_done":
-    "Research done. It did not look at the picture: it used only the picture's note and the anchor notes.",
+    "This research did not look at the picture: it read only the picture's note and the anchor notes. Compare with the picture before you use it.",
   "ui.research_step_0_1": "{0} of {1} done",
   "ui.research_step_with_stage_0_1": "{0}, {1}",
   "ui.research_cross_left":

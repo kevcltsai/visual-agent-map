@@ -126,8 +126,10 @@ export interface ResearchStart extends WritebackHooks {
   usageMapPath?: string;
   request?: Partial<TaskContext> & { runStyle?: RunStyle };
   runOnce?: RunOnceModel;
-  /** Shows what the user should know about a run that goes on (a summary that was backed up, an old text put back). */
+  /** Shows what the user should know about a run that goes on (a summary that was backed up). */
   notify?: (message: string) => void;
+  /** The rewrite left so many old numbers and links out; they stand in the note's box of the earlier version. Heard before the note is written. */
+  putBack?: (count: number) => void;
   /** Hears each step as it is reached, in the order of {@link ResearchStage}. */
   onStage?: (stage: ResearchStage) => void;
   /** Resolves the note style when `request.runStyle` is not given (the view's version also writes choices and shows notices). */
@@ -539,7 +541,7 @@ export class CardResearchRun {
                 context,
                 language: writeLanguage,
                 references: visualReferencesMarkdown(result.visualReferences, noteLanguageOf(language)),
-                restored: count => options.notify?.(t("ui.note_style_restored_0", count))
+                quoted: count => options.putBack?.(count)
               })
             : composed;
         }

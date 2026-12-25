@@ -4008,8 +4008,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.research_settings_open": "研究設定…",
   "ui.research_by_depth_note":
     "其他交給研究深度：快速研究是文字、圖表，和查到的網頁上的圖；要多搜圖片、影片或多重校對，在 AI 對話的「執行設定」裡開。完整研究三樣都做。",
-  "ui.research_no_image_start": "這次研究沒看圖：只讀圖片說明和錨點說明。",
-  "ui.research_no_image_done": "研究完成。這次研究沒看圖，只用了圖片說明和錨點說明。",
+  "ui.research_no_image_done": "這次研究沒看圖，只讀了圖片說明和錨點說明。要用之前先對照圖片。",
   "ui.research_step_0_1": "做完 {0}／{1} 步",
   "ui.research_step_with_stage_0_1": "{0}，{1}",
   "ui.research_cross_left": "卡片之間的說法還沒核對完。按「全部研究」旁的箭頭，選「全部校對」。",

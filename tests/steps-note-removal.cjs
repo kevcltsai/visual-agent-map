@@ -176,19 +176,115 @@ test('the Undo of that start leaves a note changed since, and names it', async (
   assert.doesNotMatch(h.Notice.all[1].message, /Trip/);
 });
 
-test('a backup that fails at that start is told, and the removal waits for the next one', async () => {
-  const h = await harness(), good = h.plugin.backupBookNote;
+test('a backup that fails at that start: what is gone is told with its Undo, the rest keeps its text, and no later start deletes again', async () => {
+  const h = await harness(), before = new Map(h.contents), good = h.plugin.backupBookNote, notes = workOf(h, ['Trip', 'Food']);
+  await h.kept.keep({ id: 'cut', notes });
+  h.contents.set(h.path.Trip, notes[0].after); // done before it was closed
+  const copies = new h.bundle.MapCopies(h.plugin);
+  copies.removals = h.kept;
+  h.plugin.backupBookNote = async () => ({ ok: false });
+  await copies.finish();
+  assert.deepEqual(['Trip', 'Food'].map(h.has), [false, true]);
+  const [notice] = h.Notice.all;
+  assert.deepEqual([h.Notice.all.length, notice.timeout], [1, 0], 'it stays until it is read');
+  assert.match(h.said(), /backup could not be saved[^]*: 1\./);
+  notice.actions[0].click();
+  await h.idle();
+  for (const [file, text] of before) assert.equal(h.contents.get(file), text, `${file} is back`);
+  h.plugin.backupBookNote = good;
+  await copies.finish();
+  for (const [file, text] of before) assert.equal(h.contents.get(file), text, `${file} stays`);
+  assert.equal((await h.kept.left()).length, 0);
+});
+
+test('a backup that fails at that start before any note is gone: it is told, without an Undo', async () => {
+  const h = await harness();
   await h.kept.keep({ id: 'cut', notes: workOf(h, ['Trip', 'Food']) });
   const copies = new h.bundle.MapCopies(h.plugin);
   copies.removals = h.kept;
   h.plugin.backupBookNote = async () => ({ ok: false });
   await copies.finish();
   assert.deepEqual(['Trip', 'Food'].map(h.has), [true, true]);
-  assert.deepEqual([h.notices.length, (await h.kept.left()).length], [1, 1]);
-  h.plugin.backupBookNote = good;
+  assert.deepEqual([h.Notice.all.length, h.Notice.all[0].actions.length, h.Notice.all[0].timeout], [1, 0, 0]);
+});
+
+/** Every write in the plugin's folder and of these notes fails until the returned function is called. */
+function fullDisk(h, titles) {
+  const { write } = h.app.vault.adapter, raw = h.repo.updateNoteRawGuarded, full = async () => { throw new Error('no space left'); };
+  h.app.vault.adapter.write = full;
+  h.repo.updateNoteRawGuarded = function (file, ...rest) { return titles.some(title => h.path[title] === file) ? full() : raw.call(this, file, ...rest); };
+  return () => { h.app.vault.adapter.write = write; h.repo.updateNoteRawGuarded = raw; };
+}
+
+test('the Undo of that start on a full disk: what fits goes back, the rest is told and can be pressed again', async () => {
+  const h = await harness(), before = new Map(h.contents);
+  await h.kept.keep({ id: 'cut', notes: workOf(h, ['Trip', 'Food']) });
+  const copies = new h.bundle.MapCopies(h.plugin);
+  copies.removals = h.kept;
   await copies.finish();
-  assert.deepEqual(['Trip', 'Food'].map(h.has), [false, false]);
-  assert.equal(h.Notice.all.at(-1).actions.length, 1, 'now with its Undo');
+  const room = fullDisk(h, ['Food']);
+  h.Notice.all[0].actions[0].click();
+  await h.idle();
+  assert.deepEqual(['Trip', 'Food'].map(h.has), [true, false]);
+  assert.equal(h.Notice.all.length, 2, 'no word of a change that nobody made');
+  assert.match(h.said(), /not back yet: 1\./);
+  room();
+  h.Notice.all[1].actions[0].click();
+  await h.idle();
+  for (const [file, text] of before) assert.equal(h.contents.get(file), text, `${file} is back`);
+  assert.equal(h.Notice.all.length, 2);
+  assert.equal((await h.kept.left()).length, 0);
+});
+
+test('an undo that was cut off and cannot be finished: it says that notes are not back, and the next start or a press gives them back', async () => {
+  for (const press of [true, false]) {
+    const h = await harness(), before = new Map(h.contents), notes = workOf(h, ['Trip', 'Food']);
+    await h.kept.keep({ id: 'cut', back: true, notes });
+    for (const note of notes) h.contents.set(note.path, note.after);
+    const copies = new h.bundle.MapCopies(h.plugin);
+    copies.removals = h.kept;
+    const room = fullDisk(h, ['Trip', 'Food']);
+    await copies.finish();
+    assert.equal(h.Notice.all.length, 1);
+    assert.match(h.said(), /not back yet: 2\./);
+    assert.doesNotMatch(h.said(), /deleted/);
+    room();
+    if (press) { h.Notice.all[0].actions[0].click(); await h.idle(); } else await copies.finish();
+    for (const [file, text] of before) assert.equal(h.contents.get(file), text, `${file} is back`);
+    assert.equal((await h.kept.left()).length, 0);
+  }
+});
+
+test('undo of a removal whose notes cannot all be written: it says why, and pressing undo again puts the rest back', async () => {
+  for (const full of [['Food'], ['Trip', 'Food']]) {
+    const h = await harness(), before = new Map(h.contents);
+    await h.remove(['Trip'], true);
+    const room = fullDisk(h, full);
+    await assert.rejects(h.view.historyTravel.travel(false), new RegExp(`not back yet: ${full.length}\\.`));
+    await h.idle();
+    assert.deepEqual(['Trip', 'Food'].map(h.has), [full.length === 1, false]);
+    room();
+    await h.travel(false);
+    for (const [file, text] of before) assert.equal(h.contents.get(file), text, `${file} is back`);
+    assert.equal((await h.kept.left()).length, 0);
+    await h.travel(true);
+    assert.deepEqual(['Trip', 'Food'].map(h.has), [false, false], 'and both go again');
+  }
+});
+
+test('a failure in the words of the product is shown as it is, also with a count that reads like an HTTP status', () => {
+  const { PlainError, plainNotice } = require('./support.cjs').load('ai/plain-error.ts');
+  assert.equal(plainNotice(new PlainError('Cards whose notes are not back yet: 518.'), 'en'), 'Cards whose notes are not back yet: 518.');
+  assert.doesNotMatch(plainNotice(new Error('Request failed with status 518.'), 'en'), /518/);
+});
+
+test('undo of a removal on a full disk still puts the notes back where they fit', async () => {
+  const h = await harness(), before = new Map(h.contents);
+  await h.remove(['Trip'], true);
+  const room = fullDisk(h, []);
+  await h.travel(false);
+  room();
+  for (const [file, text] of before) assert.equal(h.contents.get(file), text, `${file} is back`);
 });
 
 test('an undo that was cut off is finished at the next start, without a word', async () => {

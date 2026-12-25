@@ -364,7 +364,6 @@
     "ui.new_map",
     "ui.no_parent_root_topic",
     "ui.note_style_menu",
-    "ui.notes_delete_history",
     "ui.number_fix_close",
     "ui.number_fix_details",
     "ui.number_fix_left_chart",
@@ -999,7 +998,7 @@
     },
     "experiences/visual-map/map-copy/map-copies.ts": {
       "n": 1,
-      "what": "how many notes of a copied map could not be written; one notice for all, a click closes it, the next start tries again"
+      "what": "how many notes of a copied map could not be written; one notice for all, a click closes it, the next start tries again. Also at a start: what became of a removal of notes, or its undo, that a closed Obsidian cut off; a click closes each"
     }
   },
   "built": {

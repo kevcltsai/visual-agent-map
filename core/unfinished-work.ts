@@ -20,7 +20,9 @@ export class UnfinishedWork<T extends { id: string }> {
     await this.adapter.rename(`${file}.writing`, file);
   }
   async done(id: string): Promise<void> {
-    if (await this.adapter.exists(this.fileOf(id))) await this.adapter.remove(this.fileOf(id));
+    // The second is there when the work was kept again under its own id.
+    for (const file of [this.fileOf(id), `${this.fileOf(id)}.writing`])
+      if (await this.adapter.exists(file)) await this.adapter.remove(file);
   }
   async left(): Promise<T[]> {
     if (!(await this.adapter.exists(this.folder))) return [];

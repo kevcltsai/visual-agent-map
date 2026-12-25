@@ -5134,10 +5134,16 @@ export const en = {
   "ui.notes_delete_none_one": "This card has no note to delete.",
   "ui.notes_delete_no_backup":
     "The backup could not be saved, so the remaining notes were not deleted. Check that the disk has free space, then try again.",
+  "ui.notes_delete_late_failed_0":
+    "Obsidian was closed before all notes were deleted, and the rest could not be deleted now. {0}",
+  "ui.notes_delete_late_failed_0_1":
+    "Obsidian was closed before all notes were deleted, and the rest could not be deleted now. {0} Cards whose notes are already gone: {1}. “Undo” puts them back.",
   "ui.notes_deleted_0": "Deleted the notes of {0} cards. Their titles and summaries stay.",
   "ui.notes_deleted_one": "Deleted the note of this card. Its title and summary stay.",
   "ui.notes_deleted_late_0":
     "Obsidian was closed before all notes were deleted. That is finished now. Cards without their notes: {0}. Titles and summaries stay.",
+  "ui.notes_back_failed_0":
+    "Some notes could not be written. Cards whose notes are not back yet: {0}. Nothing is lost. Check that the disk has free space, then press “Undo” again.",
   "ui.maintenance_title": "Maintenance and diagnostics",
   "ui.maintenance_intro": "You only need these when a map or a note looks wrong.",
   "ui.maintenance_run": "Run",

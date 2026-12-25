@@ -4,6 +4,7 @@ import type { LayoutKind } from "../../../map-layout";
 import { drawFace, statusOf, type LevelCard } from "./level-face";
 import type { CardSource } from "./level-host";
 import type { LevelTree } from "./level-tree";
+import { smallPictureRoom } from "./level-picture";
 import { countBelow } from "./planned-cards";
 import {
   acrossUnder,
@@ -127,7 +128,7 @@ export class WholeMeasure {
       const group = el.createDiv("vam-level-small");
       group.style.setProperty("--vam-across", String(across));
       group.toggleClass("is-tight", !!tight);
-      const { places } = placeSmall(this.namesOf(id, tight), { across, each: eachOf(w, across), fold, tight });
+      const { places } = this.placed(id, { across, each: eachOf(w, across), fold, tight });
       below.forEach(({ id: kid }, i) => {
         const card = this.of(kid);
         const { span, lines } = places[i];
@@ -135,6 +136,7 @@ export class WholeMeasure {
           box: { x: 0, y: 0, w: w / across, h: smallHeight(1) },
           face: "name",
           font: tight ? 13 : 14,
+          fold: fold && !tight,
           more: countBelow(card)
         });
         // The grid of the group places it.
@@ -187,9 +189,7 @@ export class WholeMeasure {
     const least = (small: SmallCards): number =>
       Math.max(
         ...rows.map(({ tree }) =>
-          tree
-            .kids(tree.rootId)
-            .reduce((sum, id) => sum + placeSmall(this.namesOf(id, small.tight), small).height + LISTS, 0)
+          tree.kids(tree.rootId).reduce((sum, id) => sum + this.placed(id, small).height + LISTS, 0)
         )
       ) - LISTS;
     const groups = (tight?: boolean): number[][] =>
@@ -230,15 +230,37 @@ export class WholeMeasure {
     const layouts = rows.map(tree => this.flowWhole(tree, viewport, null, { ...same, alone: false }));
     return Math.max(...layouts.map(layout => layout.height)) * same.zoom;
   }
+  /** The small cards below this one in their columns; one with a picture is as tall as two lines. */
+  private placed(id: string, small: SmallCards): ReturnType<typeof placeSmall> {
+    const names = this.namesOf(id, small.tight);
+    return placeSmall(names, small, this.pictured.get(this.of(id).below));
+  }
+  /** Of the cards below a card, for as long as the cards are read once (LevelCards.still): a layout asks for them hundreds of times. */
+  private readonly names = { wide: new WeakMap<object, number[]>(), tight: new WeakMap<object, number[]>() };
+  private readonly pictured = new WeakMap<object, boolean[]>();
   /** How wide the names of the cards below this one are on one line, with what else stands in a small card. */
   private namesOf(id: string, tight = false): number[] {
-    const below = this.of(id).below.map(kid => {
-      const { title, below: more, status, failed, tag } = this.of(kid.id);
+    const { below } = this.of(id);
+    const known = tight ? this.names.tight : this.names.wide;
+    let names = known.get(below);
+    if (!names) {
+      known.set(below, (names = this.measureNames(below, tight)));
+      this.pictured.set(
+        below,
+        below.map(kid => !!this.of(kid.id).picture)
+      );
+    }
+    return names;
+  }
+  private measureNames(cards: LevelCard["below"], tight: boolean): number[] {
+    const below = cards.map(kid => {
+      const { title, below: more, status, failed, tag, picture } = this.of(kid.id);
       const beside =
         20 +
         (more.length ? 34 : 0) +
         (status || failed || this.cards.chipOf(kid.id) ? 20 : 0) +
-        (tag ? tagRoom(tag) : 0);
+        (tag ? tagRoom(tag) : 0) +
+        (picture ? smallPictureRoom(tight) : 0);
       return { title, key: `name|${title}`, beside };
     });
     const unknown = below.filter(({ key }) => !this.heights.has(key));
@@ -349,7 +371,7 @@ export class WholeMeasure {
     const known = this.heights;
     const isTopic = (id: string): boolean => topic !== null && id === tree.rootId;
     const cardKey = (id: string): string => {
-      const { title, line, look, tag } = this.of(id);
+      const { title, line, look, tag, picture } = this.of(id);
       const root = isTopic(id);
       const status = root && !!this.cards.chipOf(id);
       return JSON.stringify([
@@ -359,6 +381,7 @@ export class WholeMeasure {
         line,
         look,
         tag?.text,
+        !!picture,
         this.hidden(id, tree),
         status,
         root ? topicLines : lines
@@ -403,7 +426,7 @@ export class WholeMeasure {
       card: id => known.get(cardKey(id))!,
       names: id =>
         tree.kids(id).length
-          ? placeSmall(this.namesOf(id, tight), { across, each: eachOf(names, across), fold, tight }).height
+          ? this.placed(id, { across, each: eachOf(names, across), fold, tight }).height
           : known.get(namesKey(id))!
     };
   }

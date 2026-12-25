@@ -6,6 +6,7 @@ import { topIn, UNDER_BAR } from "./reading-place";
 import { drawTag, paintCardMarks, type LevelCard } from "./level-face";
 import { drawFailure, type ReadingActions, type ReadingPage } from "./reading-page";
 import type { CardPart } from "./card-words";
+import { drawPagePicture, drawSmallPicture } from "./level-picture";
 import { isPlanned } from "./planned-cards";
 import { shortName } from "./whole-layout";
 
@@ -32,6 +33,8 @@ export interface FlowActions extends Omit<ReadingActions, "open" | "markdown"> {
   toText(part?: string): void;
   /** Back to the text whose link was followed. */
   backToText(): void;
+  /** Something of the page whose height is not known yet. */
+  waitFor?(settled: Promise<void>): void;
   /** `then`: once the text stands there. */
   markdown(text: string, into: HTMLElement, id: string, then?: () => void): void;
 }
@@ -58,6 +61,9 @@ export function drawReadingFlow(parent: HTMLElement, page: FlowPage, actions: Fl
   if (card.line && (kids.length || !text || !card.opens))
     flow.createDiv({ cls: "vam-read-line", text: card.line, attr: { dir: "auto" } });
   if (card.failed) drawFailure(flow, card, actions);
+  // Where the text right below shows the same picture, it is not shown twice.
+  if (card.picture && !list && (kids.length || !card.picture.inText))
+    actions.waitFor?.(drawPagePicture(flow, card.picture, kids.length > 0));
   const body: { el: HTMLElement | null } = { el: null };
   // From a list beside the text a press on its line leads back to the page, at that part.
   const toPart = (name?: string): void => (list ? actions.toText(name) : scrollToPart(flow, body.el, name));
@@ -196,6 +202,10 @@ function drawKids(flow: HTMLElement, kids: readonly LevelCard[], actions: FlowAc
     const big = list.createDiv({ cls: "vam-node vam-read-card", attr });
     big.dataset.levelId = kid.id;
     paintCardMarks(big, kid);
+    if (kid.picture) {
+      big.addClass("has-picture");
+      drawSmallPicture(big, kid.picture);
+    }
     const left = big.createDiv("vam-read-card-said");
     const title = left.createEl("h3", { text: kid.title, attr: { dir: "auto" } });
     if (kid.kind) title.createSpan({ cls: "vam-read-kind", text: kid.kind });

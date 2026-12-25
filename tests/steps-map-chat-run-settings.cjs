@@ -13,13 +13,13 @@ const byClass = (root, name) => find(root, i => i.hasClass(name));
 const SWITCHES = Array(4).fill('vam-map-chat-switch');
 
 function rows({ hero = false } = {}) {
-  const state = { auto: false, mode: 'preview', image: { id: 'i' }, sets: [], on: { web: true, images: true, videos: true, charts: true } };
+  const state = { auto: false, mode: 'preview', image: { id: 'i' }, sets: [], on: { web: true, images: true, videos: true, proof: true } };
   const settings = new MapChatRunSettings({
     host: {
       autoApply: () => state.auto,
       setAutoApply: on => { state.sets.push(on); state.auto = on; },
-      researchSwitches: () => ['web', 'images', 'videos', 'charts'].map(key => ({
-        key, title: key, icon: 'x', checked: state.on[key], disabled: !state.on.web && (key === 'images' || key === 'videos'),
+      researchSwitches: () => ['web', 'images', 'videos', 'proof'].map(key => ({
+        key, title: key, quick: key !== 'web', checked: state.on[key], disabled: !state.on.web && key !== 'web',
         toggle: () => { state.on[key] = !state.on[key]; }
       })),
       image: () => state.image,
@@ -49,14 +49,16 @@ test('run settings: the keys follow what is on screen, in reading order', () => 
   assert.deepEqual(names(f.settings.keys()).slice(2), ['vam-map-chat-auto-apply-more', 'vam-map-chat-image-mode-button', 'vam-map-chat-image-mode-button', 'vam-map-chat-flow-head', ...SWITCHES]);
 });
 
-test('run settings: a switch key turns its setting over; web off greys out images and videos and keeps their values', () => {
+test('run settings: a switch key turns its setting over; web off greys out what a quick research does besides and keeps the values', () => {
   const f = rows();
-  const buttons = () => findAll(byClass(f.menu, 'vam-map-chat-switches'), i => i.tag === 'button');
+  const buttons = () => findAll(f.menu, i => i.hasClass('vam-map-chat-switch'))
+    .filter(i => i.tag === 'button');
   buttons()[0].click();
   assert.equal(f.state.on.web, false);
-  assert.deepEqual(buttons().map(button => !!button.disabled), [false, true, true, false]);
+  assert.deepEqual(buttons().map(button => !!button.disabled), [false, true, true, true]);
   assert.equal(f.state.on.images, true);
-  assert.equal(names(f.settings.keys()).filter(name => name === 'vam-map-chat-switch').length, 2);
+  assert.equal(names(f.settings.keys()).filter(name => name === 'vam-map-chat-switch').length, 1);
+  assert.match(require('./support-dom.cjs').texts(f.menu).join(' '), /Quick research: also/);
 });
 
 test('run settings: 「保存對話」 turns the setting over and says where the conversation is kept while on', () => {

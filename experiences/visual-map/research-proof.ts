@@ -33,7 +33,7 @@ import {
   type NoteRun
 } from "../../core/steps/research-proof/step";
 import { noteLanguageOf, translateNote, type ContentLanguage } from "../../i18n";
-import type { AiResult, ReasoningLevel, TaskContext } from "../../ai/types";
+import { proofreadsRun, type AiResult, type ReasoningLevel, type TaskContext } from "../../ai/types";
 import { standardTemplate, type DetailTemplate } from "../../ai/detail-templates";
 import { numberSources, numbersWanted } from "../../core/numbered-sources";
 import { quietSources } from "../../core/quiet-sources";
@@ -139,9 +139,9 @@ export class ResearchProof {
   /** The ids of the progress entries of the proofread and of the picture search beside it. */
   readonly progressIds = new FollowUpProgressIds();
   constructor(private readonly host: ResearchProofHost) {}
-  /** Whether cards researched at this depth are proofread: not Quick, and not on a host without the port. */
-  proofreads(depth: TaskContext["researchDepth"]): boolean {
-    return !!this.host.proof() && depth !== "fast";
+  /** Whether the cards of this run are proofread; never on a host without the port. */
+  proofreads(run: Pick<TaskContext, "researchDepth" | "switches">): boolean {
+    return !!this.host.proof() && proofreadsRun(run);
   }
 
   /** The one call of the proofread between the saved notes of a tree, never sent again; a reason string when it brought nothing. */

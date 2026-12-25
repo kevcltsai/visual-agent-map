@@ -22,7 +22,7 @@ import { normalizeDetailHeadings, normalizeMathDelimiters } from "../ai/markdown
 import { checkCounts, countIssueText, standardTemplate } from "../ai/detail-templates";
 import { decidedTemplateFromDetail, demoteUnknownHeadings } from "../ai/detail-sections";
 import { foldEmptySections } from "../ai/empty-sections";
-import type { AiResult, ReasoningLevel, TaskContext } from "../ai/types";
+import { proofreadsRun, type AiResult, type ReasoningLevel, type TaskContext } from "../ai/types";
 import { isSearchNotPerformed } from "../ai/search-not-performed";
 import {
   noteLanguageOf,
@@ -67,6 +67,7 @@ import {
   type ResearchLookup,
   type ResearchLookupRequest
 } from "./steps/research-lookup/step";
+import { listsPages, lookupSearches, ownSearches } from "./steps/research-lookup/search-limit";
 import { taskResponseShape } from "./steps/task/schemas";
 import { detachLinks } from "./detach-links";
 import { numberSources, numbersWanted } from "./numbered-sources";
@@ -364,7 +365,7 @@ export class AiTaskService {
                     pageDeadlineMs: LOOKUP_PAGE_DEADLINE_MS
                   }
                 : { textOnly: true }),
-              searchBudget: 0,
+              ...lookupSearches(request, web),
               webSearch: web,
               onAccepted: onRequestAccepted,
               onWebSearchEvent: event => {
@@ -655,9 +656,8 @@ export class AiTaskService {
         // Both carry text that came from web pages and only write: no shell, files, MCP or other tools on Codex.
         ...(withLookup || input.countRepair ? { textOnly: true } : {}),
         onAccepted: accepted,
-        // Search depth guides investigation; it does not impose a per-task query cap.
-        // Codex uses 0 as no steering budget; Claude receives webSearch separately.
-        searchBudget: 0,
+        // Search depth guides investigation; only a quick research that goes online in this call itself has a query cap.
+        ...ownSearches(context, withLookup),
         webSearch: context.researchMode !== "local" && !withLookup,
         onRequest: (): void => {
           stage = t("log.stage_waiting_reply");
@@ -934,9 +934,9 @@ export class AiTaskService {
         // The writer after a look-up has no web tool: the page sentences come from the look-up that opened the pages. Candidates only.
         if (withLookup && context.lookup?.quotes?.length)
           result.sourceQuotes = [...(result.sourceQuotes ?? []), ...context.lookup.quotes].slice(0, 120);
-        // A full research opened pages: the line that says none was, and to run one, goes; the links stay.
-        if (provesWeb && !isLightResearch(context)) result.detail = takeSearchedPages(result.detail, true).detail;
-        const searchedPages = withLookup ? context.lookup?.searchedPages : undefined;
+        // Its pages were opened, or are compared afterwards: the line that says none was, and to run a full one, goes; the links stay.
+        if (provesWeb && proofreadsRun(context)) result.detail = takeSearchedPages(result.detail, true).detail;
+        const searchedPages = withLookup && listsPages(context) ? context.lookup?.searchedPages : undefined;
         if (!searchedPages && numbersWanted(context))
           result.detail = numberSources(result.detail, {
             language: outputLanguage,

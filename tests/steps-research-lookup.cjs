@@ -98,6 +98,23 @@ test('a 淺研究 look-up searches once and opens no page; its note has no link 
   assert.ok(/did not check the text against these pages[\s\S]*Full research[\s\S]*### Update log/.test(sources), 'one line says what they are, above the log');
 });
 
+test('a quick research with 「多重校對」 keeps each link beside its sentence, for the proofread to compare, and never says that nobody checked', async () => {
+  const looked = await lookUp([claudeSearch([SEARCHED])], reply({ facts: [fact({ url: SEARCHED, title: 'Lead page', opened: false })] }), { researchDepth: 'fast', searchOnly: true });
+  const text = `Rent is 1,200 ([Lead page](${SEARCHED})).`;
+  const before = (await writing(looked, text, { researchDepth: 'fast' })).result.detail;
+  assert.ok(before.startsWith('Rent is 1,200.') && /did not check the text/.test(before), before);
+  const switches = { web: true, briefProof: true };
+  const { result, calls } = await writing(looked, text, { researchDepth: 'fast', switches, detail: before });
+  assert.match(result.detail, /^Rent is 1,200 ?\(?\[/, result.detail);
+  assert.ok(result.detail.includes(SEARCHED) && !/did not check the text/.test(result.detail), result.detail);
+  assert.ok(!result.detail.includes(MARKER));
+  assert.ok(result.sourceUrls.includes(SEARCHED), 'the proofread may open the page the search found');
+  assert.ok('claims' in calls[0].schema.properties);
+  const { sourceQuotesWanted: compares } = load('core/steps/task/prompt-policy.ts');
+  const run = { mode: 'task', researchMode: 'research', researchDepth: 'fast', switches };
+  assert.deepEqual([compares(run), compares({ ...run, switches: { web: true } }), compares({ ...run, switches: { web: false, briefProof: true } })], [true, false, false]);
+});
+
 test('a 淺研究 rewrite keeps the links the note, the task or the user already had, and lists a page once', async () => {
   const looked = await lookUp([claudeSearch([SEARCHED])], reply({ facts: [fact({ url: SEARCHED, title: 'Lead page', opened: false })] }), { researchDepth: 'fast', searchOnly: true });
   const old = 'https://old.example/a', given = 'https://given.example/b';
@@ -402,9 +419,54 @@ test('near cards: the onion example: the look-up and its section draft are told 
   const context = { title: '怎麼切比較不會流淚', summary: '', rules: '', detail: '', task: 'x', ancestors: '', mode: 'task', researchMode: 'research', researchDepth: 'normal', mapTree, nearCards: near };
   const ask = extra => lookupRequest({ ...context, ...extra }, { scope: '', known: '' }, 'zh-TW');
   for (const step of [researchLookupStep, researchLookupDraftStep]) assert.match(step.render(ask()), /不能當來源.*冷藏說法不一/s);
-  assert.match(researchLookupStep.render(ask()), /找支持和反對的網頁/);
+  assert.match(researchLookupStep.render(ask()), /旁邊幾張卡片現在的結論」對同一件事說證據不一.*專找反面的說法，支持和反對的網頁各打開一頁/s);
   assert.doesNotMatch(researchLookupStep.render(ask({ nearCards: undefined })), /旁邊幾張卡片/);
   assert.doesNotMatch(researchLookupStep.render(ask({ researchDepth: 'fast' })), /冷藏說法不一/);
+});
+
+test('disputed: every step of a full research that looks for the two sides says it in the same words; a quick one does not', () => {
+  const { researchLookupStep } = load('core/steps/research-lookup/step.ts');
+  const { findPagesStep, readPagesStep } = load('core/steps/research-pages/step.ts');
+  for (const [contentLanguage, what, both, near] of [['zh-TW', '可信的來源說法相反或證據不一，就是有爭議', /支持和反對/, /旁邊幾張卡片/], ['en', 'is disputed when credible sources say the opposite of each other or the evidence is mixed', /for it and one against/, /cards next to this one/]]) {
+    const base = request({ contentLanguage, settled: '- A | text | a', researchDepth: 'normal' });
+    for (const step of [researchLookupStep, findPagesStep, readPagesStep]) {
+      const prompt = step.render({ ...base, given: [] });
+      assert.ok(prompt.includes(what) && both.test(prompt), step.id);
+      assert.doesNotMatch(prompt, near, 'no cards beside it, none named');
+      assert.match(step.render({ ...base, given: [], nearCards: true }), near);
+      assert.doesNotMatch(prompt, /\{\{/);
+    }
+    assert.ok(researchLookupStep.render({ ...base, researchDepth: 'deep' }).includes(what));
+    for (const extra of [{ researchDepth: 'fast', searchOnly: true }, { researchDepth: 'fast', searchOnly: true, outline: true }])
+      assert.ok(!researchLookupStep.render({ ...base, ...extra }).includes(what));
+  }
+});
+
+test('a quick look-up makes at most five searches, one more for videos; the prompt says it and the program holds it; a full one has no limit', async () => {
+  const quick = { researchDepth: 'fast', searchOnly: true };
+  for (const outline of [false, true]) for (const [contentLanguage, five, video] of [['zh-TW', /最多 5 次/, /另外用一次搜尋找 1–2 部/], ['en', /at most 5,/, /one more search for 1–2 YouTube/]]) {
+    const ask = async extra => (await lookUp([claudeSearch([SEARCHED])], reply(), { contentLanguage, outline, ...quick, ...extra })).calls[0];
+    const plain = await ask({}), withVideos = await ask({ videos: true });
+    assert.deepEqual([plain.controls.maxSearches, plain.controls.searchBudget], [5, 5]);
+    assert.deepEqual([withVideos.controls.maxSearches, withVideos.controls.searchBudget], [6, 6]);
+    for (const { prompt } of [plain, withVideos]) { assert.match(prompt, five); assert.doesNotMatch(prompt, /\{\{/); }
+    assert.match(withVideos.prompt, video);
+    assert.doesNotMatch(plain.prompt, video);
+  }
+  const full = (await lookUp([claudeOpen(OPENED)], reply(), { researchDepth: 'normal' })).calls[0].controls;
+  assert.deepEqual([full.maxSearches, full.searchBudget], [undefined, 0]);
+});
+
+test('a quick research with videos on: the video its search returned reaches the note, one the model made up does not', async () => {
+  const video = url => ({ kind: 'video', title: 'Clip', url, sourceUrl: url });
+  const looked = await lookUp([claudeSearch([SEARCHED, VIDEO_OPEN])], reply({ facts: [fact({ url: SEARCHED, opened: false })], media: [video(VIDEO_OPEN), video(VIDEO_SHUT)] }), { researchDepth: 'fast', searchOnly: true, videos: true });
+  assert.ok(looked.text.includes(VIDEO_OPEN) && /found by the search/.test(looked.text));
+  assert.ok(!looked.text.includes(VIDEO_SHUT));
+  const note = `Text.\n\n![](${VIDEO_OPEN})\n\n![](${VIDEO_SHUT})`;
+  const { result } = await writing(looked, note, { researchDepth: 'fast', videoMode: 'on' });
+  assert.ok(result.detail.includes(VIDEO_OPEN) && !result.detail.includes(VIDEO_SHUT), result.detail);
+  const off = await writing(looked, note, { researchDepth: 'fast', videoMode: 'off' });
+  assert.ok(!off.result.detail.includes(VIDEO_OPEN), 'switched off, no new video');
 });
 
 test('outline: the writer of a full research with the map tree gets one outline, and leaves a missing figure to the picture search', async () => {

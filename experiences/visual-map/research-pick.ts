@@ -3,7 +3,7 @@ import { noWebSource, trustLevel, type TrustLevel } from "../../core/card-trust"
 import { t } from "../../i18n";
 import type { Note } from "../../repository";
 import { actionStatus, modalActions } from "../../ui/modals/action-bar";
-import { researchDepthHints } from "./ai-mode";
+import { researchDepthHints, type QuickSettings } from "./ai-mode";
 import { bookTokensNumber } from "./book-tokens-text";
 import { trustSample } from "./card-trust";
 import type { PlanNode } from "./subtree-plan";
@@ -121,32 +121,44 @@ export interface ResearchPickOptions {
   quick: boolean;
   /** 上網研究 is on. */
   web: boolean;
-  /** 研究時找圖 is on. */
-  images: boolean;
+  /** What a quick research does besides, as the user set it. */
+  settings: Partial<QuickSettings>;
   start(depth: ResearchDepth, ids: string[]): void;
 }
 
+/** Whether 快速研究 does more than the measured runs did: what the switches add is not measured, so the estimate becomes a floor. */
+const quickExtras = (settings: Partial<QuickSettings>): boolean =>
+  !!(settings.quickFindImages || settings.quickFindVideos || settings.quickProof);
+
 /** What this many cards take, as an estimate; "" while 上網研究 is off: the measured runs all looked things up. */
-function tokensText(depth: ResearchDepth, count: number, web: boolean): string {
+function tokensText(depth: ResearchDepth, count: number, web: boolean, settings: Partial<QuickSettings>): string {
   const tokens = depth === "full" ? FULL_RESEARCH_TOKENS : QUICK_RESEARCH_TOKENS;
-  return count && web
-    ? t("ui.research_pick_tokens_0_1", bookTokensNumber(count * tokens.low), bookTokensNumber(count * tokens.high))
-    : "";
+  if (!count || !web) return "";
+  const low = bookTokensNumber(count * tokens.low);
+  return depth === "quick" && quickExtras(settings)
+    ? t("ui.research_pick_tokens_least_0", low)
+    : t("ui.research_pick_tokens_0_1", low, bookTokensNumber(count * tokens.high));
 }
 
 /** 「把剩下 N 張做完」: what it takes, and its start. */
 export class ResearchRestModal extends Modal {
   constructor(
     app: App,
-    private readonly options: { depth: ResearchDepth; count: number; web: boolean; start: () => void }
+    private readonly options: {
+      depth: ResearchDepth;
+      count: number;
+      web: boolean;
+      settings: Partial<QuickSettings>;
+      start: () => void;
+    }
   ) {
     super(app);
   }
   onOpen(): void {
-    const { depth, count, web, start } = this.options;
+    const { depth, count, web, settings, start } = this.options;
     this.titleEl.setText(t("ui.research_rest_0", count));
     const actions = modalActions(this);
-    actionStatus(actions).setText(tokensText(depth, count, web));
+    actionStatus(actions).setText(tokensText(depth, count, web, settings));
     const go = actions.createEl("button", {
       cls: "mod-cta",
       text: t(depth === "full" ? "ui.trust_pick_start_0" : "ui.research_pick_start_quick_0", count)
@@ -323,7 +335,7 @@ export class ResearchPickModal extends Modal {
         count
           ? [
               t(this.depth === "full" ? "ui.trust_pick_start_0" : "ui.research_pick_start_quick_0", count),
-              tokensText(this.depth, count, options.web)
+              tokensText(this.depth, count, options.web, options.settings)
             ]
               .filter(Boolean)
               .join(" · ")
@@ -433,8 +445,8 @@ export class ResearchPickModal extends Modal {
   }
   /** The two depths side by side, each with what it gives and what the chosen cards would take of it. */
   private depthChoice(parent: HTMLElement, update: () => void): () => void {
-    const { web, images } = this.options;
-    const hints = researchDepthHints({ webResearch: web, mapChatFindImages: images });
+    const { web, settings } = this.options;
+    const hints = researchDepthHints({ ...settings, webResearch: web });
     const group = parent.createDiv({
       cls: "vam-research-pick-depth",
       attr: { role: "radiogroup", "aria-label": t("ui.research_pick_depth") }
@@ -449,7 +461,7 @@ export class ResearchPickModal extends Modal {
       if (web)
         words.createDiv({
           cls: "vam-trust-pick-own",
-          text: t(depth === "full" ? "ui.research_pick_checked" : "ui.research_pick_unchecked")
+          text: t(depth === "full" || settings.quickProof ? "ui.research_pick_checked" : "ui.research_pick_unchecked")
         });
       const takes = words.createDiv("vam-research-pick-takes");
       box.disabled = depth === "quick" && !possible;
@@ -469,7 +481,15 @@ export class ResearchPickModal extends Modal {
         const lines = box.disabled
           ? [t("ui.research_pick_full_only")]
           : count && web
-            ? [tokensText(depth, count, web), t("ui.research_pick_minutes_0", researchMinutes(depth, count))]
+            ? [
+                tokensText(depth, count, web, settings),
+                t(
+                  depth === "quick" && quickExtras(settings)
+                    ? "ui.research_pick_minutes_least_0"
+                    : "ui.research_pick_minutes_0",
+                  researchMinutes(depth, count)
+                )
+              ]
             : [];
         takes.empty();
         for (const line of lines) takes.createDiv({ text: line });

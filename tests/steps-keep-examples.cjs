@@ -86,7 +86,7 @@ test('giving up one example leaves another one alone that is much like it', () =
   const run = (summary, oldText, newText, changes, aiSections) => {
     const over = { summary, detail: head + oldText };
     const read = result({ summary: '店租看營收。', detail: head + newText, changes }, over);
-    const detail = keepOldContent({ oldDetail: over.detail, newDetail: read.detail, superseded: [], own: false, result: read, context: context({ ...over, aiSections }), language: 'zh-TW', references: '', restored: () => {} });
+    const detail = keepOldContent({ oldDetail: over.detail, newDetail: read.detail, superseded: [], own: false, result: read, context: context({ ...over, aiSections }), language: 'zh-TW', references: '', quoted: () => {} });
     return { detail, log: load('core/conclusion-base.ts', { obsidian }).changeLog(read.summaryChanges, 'zh-TW') };
   };
   const inText = [{ n: 0, what: 'removed', text: other, why: '查無此事。' }];

@@ -182,10 +182,10 @@ export function clampReadingMinutes(value: number): number {
   return Math.min(READING_MINUTES_MAX, Math.max(READING_MINUTES_MIN, Math.round(value)));
 }
 
-/** The reading time the owner chose for the book (root `book-reading-minutes`, whole minutes, 10-600); absent = a run with the per-chapter length range (older books). */
-export const BOOK_READING_MINUTES_MIN = READING_MINUTES_MIN;
-export const BOOK_READING_MINUTES_MAX = READING_MINUTES_MAX;
-/** The stored minutes (a number or a numeric string, clamped), or undefined (no key, or anything unreadable). */
+/**
+ * The reading time the owner chose for the book (root `book-reading-minutes`, whole minutes, 10-600); absent = a run with the per-chapter length range (older books).
+ * The stored minutes (a number or a numeric string, clamped), or undefined (no key, or anything unreadable).
+ */
 export function readBookReadingMinutes(fm: Record<string, unknown>): number | undefined {
   const raw = fm["book-reading-minutes"];
   const value = typeof raw === "number" ? raw : typeof raw === "string" && /^\s*\d+\s*$/.test(raw) ? Number(raw) : NaN;

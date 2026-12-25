@@ -152,15 +152,26 @@ export const en = {
   "ui.command_open_topic_outline": "Open card outline",
   "ui.command_open_note_styles_folder": "Open note styles folder",
   "ui.command_preview_prompt": "Preview AI instructions",
-  "ui.command_refresh_data": "Maintenance: Refresh VAM data",
-  "ui.command_sync_filenames": "Maintenance: Sync card names and filenames",
-  "ui.command_repair_note_display": "Maintenance: Repair card note display",
-  "ui.command_fix_math": "Maintenance: Fix math formulas in notes",
-  "ui.command_organize_folders": "Maintenance: Organize workspace folders",
-  "ui.command_repair_workspace": "Maintenance: Repair Agent Workspace",
-  "ui.command_reconnect_workspace": "Maintenance: Reconnect existing workspace",
-  "ui.command_prompt_monitor": "Diagnostics: Open AI prompt monitor",
-  "ui.command_debug_log": "Diagnostics: Open debug log",
+  "ui.command_refresh_data": "Refresh VAM data",
+  "ui.command_refresh_data_desc": "Links between cards are missing or out of date: builds them again from your maps.",
+  "ui.command_sync_filenames": "Sync card names and filenames",
+  "ui.command_sync_filenames_desc":
+    "Note files are still called “新的子卡片” (new subcard): renames them after their cards right away.",
+  "ui.command_repair_note_display": "Repair card note display",
+  "ui.command_repair_note_display_desc": "A card's note does not have VAM's look: puts it back right away.",
+  "ui.command_fix_math": "Fix math formulas in notes",
+  "ui.command_fix_math_desc": "Formulas show as plain code. Tells you first how many notes will change.",
+  "ui.command_organize_folders": "Organize workspace folders",
+  "ui.command_organize_folders_desc":
+    "Maps from an early version are in the old folder. Shows what will move before it moves anything.",
+  "ui.command_repair_workspace": "Repair Agent Workspace",
+  "ui.command_repair_workspace_desc": "A VAM folder is missing: makes it again.",
+  "ui.command_reconnect_workspace": "Reconnect existing workspace",
+  "ui.command_reconnect_workspace_desc": "Your maps are in the vault, but VAM does not list them: choose their folder.",
+  "ui.command_prompt_monitor": "Open AI prompt monitor",
+  "ui.command_prompt_monitor_desc": "See what was sent to the AI and what it answered.",
+  "ui.command_debug_log": "Open debug log",
+  "ui.command_debug_log_desc": "The errors VAM noted, to copy when you report a problem.",
   "ui.command_map_add_topic": "Add card",
   "ui.command_map_zoom_fit": "Zoom to show all",
   "ui.command_map_zoom_reset": "Zoom to 100%",
@@ -171,12 +182,12 @@ export const en = {
     "Give the Visual Agent Map commands (add card, AI explore, zoom and more) hotkeys of your own in Settings → Hotkeys.",
   "ui.shortcut_move_between_cards": "Move between cards",
   "ui.shortcut_rename": "Edit the card title",
-  "ui.shortcut_add_subtopic": "Add a subcard",
-  "ui.shortcut_add_sibling": "Add a sibling card",
+  "ui.shortcut_add_subtopic": "Add a subcard (in “Edit”)",
+  "ui.shortcut_add_sibling": "Add a card beside this one, or a subcard on a top card (in “Edit”)",
   "ui.shortcut_reorder_sibling": "Move the card earlier or later among its siblings",
   "ui.shortcut_toggle_collapse": "Collapse or expand the card",
   "ui.shortcut_remove": "Remove the card from the map",
-  "ui.shortcut_card_tools": "Reach the card's tools",
+  "ui.shortcut_card_tools": "Go to the card's tools (in “Edit”); Esc goes back to the card",
   "ui.shortcut_context_menu": "Open the menu of the selected card, picture or anchor",
   "ui.shortcut_search_map": "Search the map",
   "ui.shortcut_undo": "Undo",
@@ -191,6 +202,7 @@ export const en = {
   "ui.shortcut_marquee_remove": "In select mode: take the cards in the box out of the selection",
   "ui.shortcut_pan_space": "Hold while dragging to move the canvas",
   "ui.shortcut_key_drag": "Drag",
+  "ui.shortcut_leave_card": "Leave the card, backwards",
   "ui.model_discovery_summary_0_1": "Codex: {0} · Claude CLI candidates: {1}",
   "ui.my_editable_mind_map": "My editable mind map",
   "ui.language_changed_content_preserved": "VAM is now in English. Existing notes and chat text are unchanged.",
@@ -368,9 +380,9 @@ export const en = {
   "ui.research_media_chat": "this chat request",
   "ui.research_media_line_0_1_2_3": "Find images: {0} ({1}) · Find videos: {2} ({3})",
   "ui.research_media_web_off": "Web research is off: no images or videos were looked for.",
-  "ui.research_media_light": "Find images and videos: off · A quick research looks for neither",
+  "ui.research_media_light": "Images, videos: off · not turned on for quick research",
   "ui.research_media_light_pages":
-    "Pictures: only from the web pages it found · A quick research does not search for images or videos",
+    "Images: only from the pages it found · searching for pictures and videos was not turned on",
   "ui.outline_import_partial": "Created {0} of {1} cards: {2}",
   "ui.outline_ai_generate": "Generate an outline with AI",
   "ui.outline_ai_topic": "Research topic",
@@ -1983,21 +1995,19 @@ export const en = {
   "ui.map_chat_hero_placeholder": "Say what you want to research or organize. One sentence is enough.",
   "ui.map_chat_examples_label": "Examples",
   "ui.map_chat_example_new": "New",
-  "ui.map_chat_example_image": "Start from a picture",
-  "ui.map_chat_example_image_prompt":
-    "I want a picture mind map on “back stretches”: find a picture of the back muscles as the centre, put an anchor on each sore muscle, and for each muscle find matching stretches, with videos and pictures.",
-  "ui.map_chat_example_image_slot": "back stretches",
   "ui.map_chat_example_book": "Make a picture book",
   "ui.map_chat_example_book_prompt": "I want to make a picture book about “topic”. Build the outline first.",
   "ui.map_chat_example_book_slot": "topic",
-  "ui.map_chat_example_atomic": "Break down to atomic concepts",
-  "ui.map_chat_example_atomic_prompt":
-    "Break “topic” down into a mind map, level by level, until every leaf card is one atomic concept: one idea, not divisible further, understandable on its own.",
-  "ui.map_chat_example_atomic_slot": "topic",
-  "ui.map_chat_example_bottomup": "Build up from the bottom",
-  "ui.map_chat_example_bottomup_prompt":
-    "I have scattered ideas and facts about “topic”. Help me build an issue tree from the bottom up: first list the most concrete facts and observations, group the similar ones, write a one-sentence conclusion one level up for each group, and keep summarizing upward level by level until only one overall conclusion is left at the top.",
-  "ui.map_chat_example_bottomup_slot": "topic",
+  "ui.map_chat_example_learn": "Learn a new field",
+  "ui.map_chat_example_learn_prompt":
+    "I want to understand “topic” in two weeks. First lay out what to learn and in what order.",
+  "ui.map_chat_example_learn_slot": "topic",
+  "ui.map_chat_example_compare": "Compare options",
+  "ui.map_chat_example_compare_prompt": "I can't decide between “A” and “B”. Lay out what to compare them on.",
+  "ui.map_chat_example_compare_slot": "A",
+  "ui.map_chat_example_plan": "Plan something",
+  "ui.map_chat_example_plan_prompt": "I want to “do something”. Break down what I need to prepare and decide.",
+  "ui.map_chat_example_plan_slot": "do something",
   "ui.map_chat_book_offer": "Make it a picture book →",
   "ui.map_chat_book_ask_intro": "Two quick questions before I build the outline.",
   "ui.map_chat_book_ask_reader": "Who is this book for?",
@@ -3411,7 +3421,7 @@ export const en = {
   "ui.map_growing_add_0": "To get the rest, type what is missing, for example: add the branch “{0}”.",
   "ui.map_growing_undone_0_1": "{0} The {1} finished cards were on the map; an undo took them away.",
   "ui.map_saved_but_reference_update_failed_0":
-    "The map is saved, but the links kept in its card notes were not updated. To update them, run “Maintenance: Refresh VAM data” from Obsidian's command palette. Cause: {0}",
+    "The map is saved, but the links kept in its card notes were not updated. To update them, run “Maintenance and diagnostics…” from Obsidian's command palette and choose “Refresh VAM data”. Cause: {0}",
   "ui.settings_preview_size_desc": "Size of the preview card when you hover a card.",
   "ui.settings_map_folder_desc_0": "Inside {0}/. Renaming moves existing files too.",
   "ui.settings_advanced_name": "Advanced",
@@ -4014,6 +4024,7 @@ export const en = {
     "The AI rewrite failed ({0}). The chapter was not changed and your notes are still there.",
   "ui.command_book_note_undo": "Picture book: undo the last applied notes",
   "ui.command_parent_conclusions": "Make upper cards state their conclusion",
+  "ui.command_maintenance": "Maintenance and diagnostics…",
   "ui.book_note_undo_unavailable": "There is nothing to undo.",
   "ui.book_note_undo_refused": "The undo did not go through, so the chapter was not changed.",
   "ui.book_note_undo_none": "Nothing was restored: those paragraphs were edited after the rewrite.",
@@ -4299,15 +4310,16 @@ export const en = {
   "ui.research_hint_quick": "Text and charts",
   "ui.research_hint_quick_offline": "Text and charts, no web",
   "ui.research_hint_quick_pictures": "Text, charts, pictures from web pages",
+  "ui.research_hint_quick_find_images": " + pictures searched for",
+  "ui.research_hint_quick_find_videos": " + videos searched for",
+  "ui.research_hint_quick_proof": " + check against sources",
   "ui.research_hint_full": "With images, videos, charts",
   "ui.research_hint_full_offline": "With charts, no web",
   "ui.research_settings_open": "Research settings…",
   "ui.research_by_depth_note":
-    "Everything else follows the research depth: quick research gives text, charts and pictures from the web pages it found; full research also searches for images and videos.",
-  "ui.research_no_image_start":
-    "This research does not look at the picture: it reads only the picture's note and the anchor notes.",
+    "Everything else follows the research depth: quick research gives text, charts and pictures from the web pages it found. To add a picture search, videos or a check against sources, open the settings button in the AI chat. Full research does all of them.",
   "ui.research_no_image_done":
-    "Research done. It did not look at the picture: it used only the picture's note and the anchor notes.",
+    "This research did not look at the picture: it read only the picture's note and the anchor notes. Compare with the picture before you use it.",
   "ui.research_step_0_1": "{0} of {1} done",
   "ui.research_step_with_stage_0_1": "{0}, {1}",
   "ui.research_cross_left":
@@ -4324,7 +4336,9 @@ export const en = {
     "These cards may hold text you wrote. It is replaced, and the old version is backed up.",
   "ui.research_pick_rewrites_own_0": "{0} may hold text you wrote. It is replaced; the old version is backed up.",
   "ui.research_pick_tokens_0_1": "About {0}M–{1}M tokens",
+  "ui.research_pick_tokens_least_0": "{0}M tokens or more",
   "ui.research_pick_minutes_0": "About {0} min",
+  "ui.research_pick_minutes_least_0": "{0} min or more",
   "ui.research_pick_checked": "Checks the web pages again",
   "ui.research_pick_unchecked": "Sources are not checked",
   "ui.research_pick_stay_0": "Left as they are, because they need full research: {0}",
@@ -4444,7 +4458,7 @@ export const en = {
   "ui.trust_title": "Trust",
   "ui.trust_low": "Low",
   "ui.trust_low_text":
-    'Not compared with web pages, or with no record of it: what the AI already knew, a quick research (it only reads search results), a research from an older version (a full one too: run it again), or text you wrote or edited. Cards marked "No source found" are Low too. Not necessarily wrong; check before you use it.',
+    'Not compared with web pages, or with no record of it: what the AI already knew, a quick research without the check against sources (it only reads search results), a research from an older version (a full one too: run it again), or text you wrote or edited. Cards marked "No source found" are Low too. Not necessarily wrong; check before you use it.',
   "ui.trust_mid": "Medium",
   "ui.trust_mid_text":
     "Compared with the web pages it cites, but part of it is not confirmed, mostly because a page could not be read. Those sentences are marked in the note. A card put together from other cards is Medium at most.",
@@ -4453,7 +4467,7 @@ export const en = {
     "Compared with the web pages it cites, and every number on the card was found there. That means the numbers have a source, not that everything is right.",
   "ui.trust_raise_title": "Want it higher?",
   "ui.trust_raise":
-    'Pick cards for a full research. AI sometimes writes things a page does not say, so VAM then goes back to the pages and compares. A number it cannot find there is taken out and named in the note\'s update log. A quick research has no such step, so it stays Low. "Proofread all" looks for cards that contradict each other; it does not raise trust.',
+    'Pick cards for a full research. AI sometimes writes things a page does not say, so VAM then goes back to the pages and compares. A number it cannot find there is taken out and named in the note\'s update log. A quick research without the check against sources has no such step, so it stays Low. "Proofread all" looks for cards that contradict each other; it does not raise trust.',
   "ui.trust_raise_button": "Pick cards for full research",
   "ui.trust_left_button_0": "Last time: {0} not High",
   "ui.trust_left_title_0": "{0} did not reach High trust",
@@ -4780,24 +4794,39 @@ export const en = {
   "ui.maphelp_hyp_edit_0_1_2": 'Press "⋯" on the card, then "{0}": "{1}" and "{2}" are at the top.',
   "ui.maphelp_hyp_drop": "Don't want a diamond?",
   "ui.maphelp_hyp_drop_0_1_2": 'In the same place, set "{0}" to "{1}". To turn a card into a hypothesis, choose "{2}".',
-  "ui.maphelp_tree": "Knowledge trees and issue trees",
+  "ui.maphelp_tree": "Knowledge, issue and book trees",
   "ui.maphelp_tree_words":
-    "tree knowledge issue question purple background arrow topic decision break down create research all",
+    "tree knowledge issue question book purple orange background arrow topic decision break down create change convert switch difference research all",
   "ui.maphelp_tree_lead":
-    "A knowledge tree takes a topic apart. An issue tree starts from a question and finds what the answer rests on.",
+    "A knowledge tree takes a topic apart. An issue tree starts from a question and finds what the answer rests on. A book tree is a book with pictures.",
   "ui.maphelp_tree_pick":
-    "To understand a topic, use a knowledge tree. To make a decision, use an issue tree. The words at the top left of a tree say which it is.",
-  "ui.maphelp_tree_know": "Each card covers its own part, like the chapters of a book. New maps start as this kind.",
-  "ui.maphelp_tree_know_0_1":
-    'How to make one: press "{0}" and write in one sentence what you want to understand. Or click a card and press "{1}" to add your own.',
+    "To understand a topic, use a knowledge tree. To make a decision, use an issue tree. To read from beginning to end, use a book tree. The words at the top left of a tree say which it is.",
+  "ui.maphelp_tree_know":
+    "Each card covers its own part, and together they cover the topic. New maps start as this kind.",
+  "ui.maphelp_tree_know_0":
+    'How to make one: press "{0}" and write in one sentence what you want to understand. This uses your AI allowance.',
   "ui.maphelp_tree_ask":
     "Each level is the basis for the answer above it, so the arrows point to the question. You need the profit per cup and the monthly costs before you can answer whether to open.",
-  "ui.maphelp_tree_ask_0_1":
-    'How to make one: press "⋮" at the top right, then "{0}", write what you want to decide and press "{1}". Nothing is added to the map until you have seen the outline and agreed. This uses your AI allowance.',
+  "ui.maphelp_tree_ask_0":
+    'How to make one: press "⋮" at the top right, then "{0}", and write what you want to decide.',
   "ui.maphelp_tree_run_0": 'What differs with "{0}"?',
   "ui.maphelp_tree_run":
     "Knowledge tree: all cards are written together. Issue tree: the lowest level first, then the answers upwards.",
-  "ui.maphelp_tree_swap": "There is no button yet that turns one kind into the other.",
+  "ui.maphelp_tree_mix":
+    "One map can hold several trees. For example, one to understand the areas of a city, then another to decide where to open the shop.",
+  "ui.maphelp_tree_book":
+    "Written chapter by chapter, with pictures, to read like a book. It is made from the cards on your map, and those cards all stay.",
+  "ui.maphelp_tree_book_0_1":
+    'How to make one: start from a knowledge tree or an issue tree, then press "{0}" at the top and "{1}", and the book tree appears. The AI stops after chapter 1 so you can look at it. This uses your AI allowance.',
+  "ui.maphelp_tree_change": "Want another kind instead?",
+  "ui.maphelp_tree_change_text":
+    "A knowledge tree and an issue tree cannot turn into each other. But you can make an issue tree from the cards of a knowledge tree, and the first tree stays. The other way round is not possible yet.",
+  "ui.maphelp_tree_change_0":
+    'How: click the top card of the knowledge tree, press "⋮" at the top right, then "{0}", and write what you want to decide. The AI reads the cards of this tree to break the question down.',
+  "ui.maphelp_tree_own_0_1": 'Or add your own: switch to "{0}", click a card and press "{1}".',
+  "ui.maphelp_tree_fresh_0_1": 'If it has nothing to do with the cards on the map, choose "{1}" under "{0}".',
+  "ui.maphelp_tree_outline_0":
+    'Press "{0}". Nothing is added to the map until you have seen the outline and agreed. This uses your AI allowance.',
   "ui.maphelp_trust_words": "trust frame colour color border source low medium high check",
   "ui.maphelp_depth_words": "stack sheet pages layers text summary full research legend",
   "ui.maphelp_fig_shop": "Open a small café",
@@ -4948,6 +4977,7 @@ export const en = {
   "ui.maphelp_slot_topic": "topic",
   "ui.maphelp_slot_name": "new name",
   "ui.maphelp_slot_card": "which card",
+  "ui.maphelp_slot_pic": "back stretches",
   "ui.maphelp_say_tree_0": 'Add another tree about "{0}"',
   "ui.maphelp_say_top_0": 'Rename the top-level card of this tree to "{0}"',
   "ui.maphelp_say_sub": "Add 3 subcards under the selected card",
@@ -4962,7 +4992,14 @@ export const en = {
   "ui.maphelp_say_order": "Put the subcards of the selected card in order of importance",
   "ui.maphelp_say_tidy": "Tidy the layout of the whole map",
   "ui.maphelp_say_delete": "Delete the selected card",
+  "ui.maphelp_say_pic_0":
+    "I want a picture mind map on “{0}”: find a picture of the back muscles as the centre, put an anchor on each sore muscle, and for each muscle find matching stretches, with videos and pictures.",
   "ui.maphelp_basics": "The basics",
+  "ui.maphelp_pic": "Start from a picture",
+  "ui.maphelp_pic_words": "photo picture map start from a picture",
+  "ui.maphelp_pic_lead": "Put one picture in the middle and pin anchors on its parts. Each part leads to its own card.",
+  "ui.maphelp_pic_try":
+    "Click it and it only goes into the message field. Write your own topic, picture and parts over the ones there, then send it.",
   "ui.level_view": "Read",
   "ui.level_view_all": "Edit",
   "ui.level_cards_0": "{0} cards",
@@ -5086,7 +5123,15 @@ export const en = {
   "ui.split_ref_aria_0_1": "{0}, in the map “{1}”",
   "ui.split_ref_gone": "That map can’t be found. It may have been deleted.",
   "ui.split_ref": "↗ In its own map",
-  "ui.split_moving_0": "Moving cards: {0}. Please wait."
+  "ui.split_moving_0": "Moving cards: {0}. Please wait.",
+  "ui.maintenance_title": "Maintenance and diagnostics",
+  "ui.maintenance_intro": "You only need these when a map or a note looks wrong.",
+  "ui.maintenance_run": "Run",
+  "ui.quick_switches_head": "What quick research does besides (slower, more tokens)",
+  "ui.quick_switches_head_offline": "Quick research: also (turn on web research first)",
+  "ui.quick_switch_images": "Search for pictures",
+  "ui.quick_switch_videos": "Search for videos",
+  "ui.quick_switch_proof": "Check against sources"
 } as const;
 
 export type TranslationKey = keyof typeof en;

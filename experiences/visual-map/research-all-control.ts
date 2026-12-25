@@ -1,7 +1,7 @@
 import { type MultiResearch, type ResearchBatchResult } from "./multi-research";
 import { type ResearchStatus } from "./research-status";
 import { StructureReviewControl } from "./structure-review-control";
-import { aiModeOptions, briefOptions } from "./ai-mode";
+import { quickOptions } from "./ai-mode";
 import { CardTaskContext } from "./card-task-context";
 import { TreeAlignment } from "./tree-alignment";
 import { MapWrite } from "./map-write";
@@ -63,9 +63,10 @@ export interface ResearchAllControlHost {
   closed(): boolean;
 }
 
-/** What one 快速研究 does its own way. `choice`: the model and level it was asked with; absent, the ones set now. */
+/** What one 快速研究 does its own way; what is absent follows the settings. `choice`: the model and level it was asked with. */
 interface BriefOwn {
-  pictures?: boolean;
+  pictures?: "search" | "none";
+  videos?: boolean;
   choice?: ReturnType<RunAvailability["runChoice"]>;
 }
 /** 全部研究 on this map: which trees it can run, the chain from the leaves up, and its stop. */
@@ -598,23 +599,21 @@ export class ResearchAllControl {
   stopPlanning(): void {
     for (const planning of this.multiResearch.planningBatches) this.plugin.expansionCoordinator?.stop(planning);
   }
-  /** The batch of 快速研究: each card researched briefly once, from the outline of its tree, then its charts; no plan, proofread or videos. `key`: one card's own batch. */
+  /** The batch of 快速研究: each card researched briefly once, from the outline of its tree, then its charts, and what the user turned on (`quickOptions`); no plan. `key`: one card's own batch. */
   runBriefs(
     ids: readonly string[],
     signal: AbortSignal,
     key = this.runAvailability.researchAllKnowledgeKey(),
     /** The user's own words for the research, sent with every card. */
     requirements = "",
-    { pictures = true, choice }: BriefOwn = {}
+    { pictures, videos, choice }: BriefOwn = {}
   ): Promise<ResearchBatchResult> {
-    const { webResearch, mapChatFindImages } = this.plugin.settings;
     return this.multiResearch.startMultiResearch({
       request: {
         requirements,
-        settled: briefOptions(
-          aiModeOptions(mapChatFindImages, false, "fast", webResearch !== false, true),
-          mapChatFindImages && pictures
-        ),
+        settled: quickOptions(this.plugin.settings, pictures === "none"),
+        ...(pictures === "search" ? { imagesRequired: true } : {}),
+        ...(videos === undefined ? {} : videos ? { videosRequired: true } : { videosOff: true }),
         // A card that holds the user's own text keeps it.
         rewrite: false,
         ...(choice ? { batchModel: choice.model, batchReasoning: choice.reasoning } : {})

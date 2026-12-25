@@ -59,6 +59,8 @@ export interface ClaudeTaskControls {
   webFetch?: boolean;
   /** The longest wait for one page; a page that takes longer counts as not opened. Unset: the CLI's own limit. */
   pageDeadlineMs?: number;
+  /** The most web searches this call may make: the CLI refuses the next one and tells the model to go on with what it has. Unset: the CLI's own limit. */
+  maxSearches?: number;
   onRequest?: (request: unknown) => void;
   onAccepted?: () => void;
   onProgress?: (message: string) => void;
@@ -298,6 +300,10 @@ function searchedUrls(
   return urls.length ? { urls: [...new Set(urls)], structured: true } : {};
 }
 
+/** Whether the CLI answered a search with its own refusal: the line after the query's, so a page that quotes the words does not count. */
+const notSearched = (content: unknown): boolean =>
+  typeof content === "string" && /^Web search results for query: .*\n\nWeb search was not performed:/.test(content);
+
 /** Translates the main agent's WebSearch/WebFetch calls into provider-neutral web events and counts successful retrievals. */
 export class ClaudeWebActivity {
   private readonly pending = new Map<string, { action: "search" | "openPage"; url?: string; query?: string }>();
@@ -334,6 +340,8 @@ export class ClaudeWebActivity {
         const opened = this.pending.get(item.tool_use_id)!;
         this.pending.delete(item.tool_use_id);
         if (item.is_error === true) continue;
+        // Over the search limit the CLI answers without searching: no web use, so it is not counted.
+        if (opened.action === "search" && notSearched(item.content)) continue;
         // A page that is not there was not opened: it must not pass as a checked source.
         if (opened.action === "openPage" && claudePageFacts(record.tool_use_result).failed) continue;
         this.retrievals++;
@@ -533,9 +541,15 @@ export class ClaudeCodeCliRuntime {
       // Caller hooks may synchronously stop the call. No process may receive the prompt after that.
       if (controls.signal?.aborted) throw abortError();
     };
-    const warm = warmArgs && pool ? pool.take(this.warmKey(warmArgs), () => prepare(true)) : null;
+    // The search limit is read when the process starts, so a pre-started one does not hold it.
+    const warm =
+      warmArgs && pool && !controls.maxSearches ? pool.take(this.warmKey(warmArgs), () => prepare(true)) : null;
     if (!warm) prepare(false);
 
+    const limits = {
+      ...(controls.pageDeadlineMs ? { CLAUDE_CODE_WEBFETCH_DEADLINE_MS: String(controls.pageDeadlineMs) } : {}),
+      ...(controls.maxSearches ? { CLAUDE_CODE_MAX_WEB_SEARCHES_PER_SESSION: String(controls.maxSearches) } : {})
+    };
     return new Promise<string>((resolve, reject) => {
       let child: ClaudeProcess;
       try {
@@ -543,9 +557,7 @@ export class ClaudeCodeCliRuntime {
           warm ??
           this.spawn(this.options.executable, args, {
             cwd: this.options.cwd,
-            env: controls.pageDeadlineMs
-              ? { ...this.options.env, CLAUDE_CODE_WEBFETCH_DEADLINE_MS: String(controls.pageDeadlineMs) }
-              : this.options.env,
+            env: Object.keys(limits).length ? { ...this.options.env, ...limits } : this.options.env,
             stdio: ["pipe", "pipe", "pipe"],
             windowsHide: true
           });

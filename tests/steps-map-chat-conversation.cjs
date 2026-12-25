@@ -1385,7 +1385,7 @@ test('pictures off: the plan gate estimate does not count a picture search (the 
   assert.equal(r.plans.length, 1);
   const off = r.plans[0].estimatedCalls;
   const free = picturesRig();
-  await free.user(REPLY([research({ images: true })], { changeRequested: false }), '研究咖啡機');
+  await free.user(REPLY([research({ images: true })], { changeRequested: false }), '完整研究咖啡機');
   assert.equal(free.plans.length, 1);
   assert.equal(free.plans[0].estimatedCalls, off + 1, 'without the words the picture search is one more call');
   assert.equal(off, 6, 'one research card: the plan, the look-up, the research, two passes and the diagram, no picture search');

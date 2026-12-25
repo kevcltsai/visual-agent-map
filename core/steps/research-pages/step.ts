@@ -1,6 +1,7 @@
 import { instructionLanguageOf } from "../../../i18n";
 import { CJK_CHARS } from "../../../ai/context-builder";
 import { renderTemplate, type StepDefinition } from "../../step-runner";
+import { disputedText } from "../research-lookup/disputed";
 import type { ResearchLookupRequest } from "../research-lookup/step";
 import lengthEn from "../research-lookup/length-outline.en.md";
 import lengthZh from "../research-lookup/length-outline.zh.md";
@@ -8,8 +9,8 @@ import valueEn from "../research-lookup/outline-value.en.md";
 import valueZh from "../research-lookup/outline-value.zh.md";
 import findEn from "./find.en.md";
 import findZh from "./find.zh.md";
-import findNearEn from "./find-near.en.md";
-import findNearZh from "./find-near.zh.md";
+import findSidesEn from "./find-sides.en.md";
+import findSidesZh from "./find-sides.zh.md";
 import othersEn from "./others.en.md";
 import othersZh from "./others.zh.md";
 import picturesEn from "./pictures.en.md";
@@ -18,8 +19,8 @@ import videosEn from "./videos.en.md";
 import videosZh from "./videos.zh.md";
 import readEn from "./read.en.md";
 import readZh from "./read.zh.md";
-import readNearEn from "./read-near.en.md";
-import readNearZh from "./read-near.zh.md";
+import readSidesEn from "./read-sides.en.md";
+import readSidesZh from "./read-sides.zh.md";
 
 /** The look-up of settled sections in two calls: one only searches and names pages, one only reads the pages the program opened. */
 export interface SectionsRequest extends Omit<ResearchLookupRequest, "settled"> {
@@ -89,7 +90,7 @@ export const findPagesStep: StepDefinition<SectionsRequest, FindReply> = {
     const zh = zhOf(request);
     return renderTemplate(zh ? findZh : findEn, {
       ...about(request),
-      near: when(request.nearCards, zh, findNearZh, findNearEn),
+      sides: `\n\n${renderTemplate(zh ? findSidesZh : findSidesEn, { disputed: disputedText(request, zh) }).trimEnd()}`,
       videos: when(request.videos, zh, videosZh, videosEn),
       others: request.others?.length
         ? `\n\n${renderTemplate(zh ? othersZh : othersEn, { others: request.others.join(zh ? "、" : "; ") })}`
@@ -140,7 +141,7 @@ export const readPagesStep: StepDefinition<ReadPagesRequest, PagesReply> = {
       ...about(request),
       value: (zh ? valueZh : valueEn).trimEnd(),
       length: (zh ? lengthZh : lengthEn).trimEnd(),
-      near: when(request.nearCards, zh, readNearZh, readNearEn),
+      sides: `\n\n${renderTemplate(zh ? readSidesZh : readSidesEn, { disputed: disputedText(request, zh) }).trimEnd()}`,
       pictures: when(request.pictures, zh, picturesZh, picturesEn),
       known: JSON.stringify(request.known?.trim() || ""),
       pages: request.given

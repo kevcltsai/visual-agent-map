@@ -1,4 +1,5 @@
 import { t, type TranslationKey } from "../../i18n";
+import { TREE_KIND_KEY, type ZoneKind } from "./tree-zones";
 import type { TopicRelationKind } from "../../map-model";
 
 export type HelpFigure =
@@ -16,7 +17,8 @@ export type HelpFigure =
   | "tab"
   | "hypothesis"
   | "knowledge"
-  | "question";
+  | "question"
+  | "book";
 
 /** Drawn, not photographed: in the colours of the user's theme, in their language, and never out of date with a screenshot. */
 const WIDTH = 360;
@@ -54,7 +56,7 @@ class Drawing {
     el.setAttribute("textLength", String(room));
     el.setAttribute("lengthAdjust", "spacingAndGlyphs");
   }
-  zone(name: TranslationKey, kind: "knowledge" | "issue", right = 0): void {
+  zone(name: TranslationKey, kind: ZoneKind, right = 0): void {
     this.add("rect", `vam-maphelp-zone is-${kind}`, {
       x: 1,
       y: 1,
@@ -143,9 +145,9 @@ class Drawing {
   }
 }
 
-function tree(kind: "knowledge" | "issue", top: TranslationKey, below: readonly TranslationKey[]): Drawing {
+function tree(kind: ZoneKind, top: TranslationKey, below: readonly TranslationKey[]): Drawing {
   const drawing = new Drawing(178);
-  drawing.zone(kind === "issue" ? "ui.tree_kind_analysis" : "ui.tree_kind_topdown", kind);
+  drawing.zone(TREE_KIND_KEY[kind], kind);
   const middle = 101;
   below.forEach((_, i) => drawing.branch([14 + CARD.w, middle], [214, middle + (i - 1) * 49], kind === "issue"));
   drawing.card(top, [14, middle - CARD.h / 2]);
@@ -317,5 +319,8 @@ export function helpFigure(name: HelpFigure): SVGSVGElement {
         "ui.maphelp_fig_profit",
         "ui.maphelp_fig_costs"
       ]).svg;
+    case "book":
+      return tree("book", "ui.maphelp_fig_shop", ["ui.maphelp_fig_rent", "ui.maphelp_fig_cups", "ui.maphelp_fig_menu"])
+        .svg;
   }
 }

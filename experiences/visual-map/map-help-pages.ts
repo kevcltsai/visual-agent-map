@@ -28,7 +28,8 @@ type Block =
   | { readonly kind: "go"; readonly page: HelpPageId }
   /** From here to the end of the page: folded behind this title. */
   | { readonly kind: "more"; readonly key: TranslationKey };
-export type HelpPageId = "talk" | "parts" | "one" | "back" | "hot" | "src" | "rel" | "line" | "tone" | "hyp" | "tree";
+export type HelpPageId =
+  "talk" | "parts" | "one" | "pic" | "back" | "hot" | "src" | "rel" | "line" | "tone" | "hyp" | "tree";
 export interface HelpPage {
   readonly id: HelpPageId;
   readonly title: TranslationKey;
@@ -153,6 +154,17 @@ export const HELP_PAGES: readonly HelpPage[] = [
       text("ui.maphelp_one_stop_0", "ui.map_chat_stop"),
       title("ui.maphelp_one_unseen"),
       text("ui.maphelp_one_unseen_0", "ui.level_view_all")
+    ]
+  },
+  {
+    id: "pic",
+    title: "ui.maphelp_pic",
+    words: "ui.maphelp_pic_words",
+    blocks: [
+      lead("ui.maphelp_pic_lead"),
+      title("ui.maphelp_talk_try"),
+      small("ui.maphelp_pic_try"),
+      say("ui.maphelp_say_pic_0", "ui.maphelp_slot_pic")
     ]
   },
   {
@@ -323,21 +335,31 @@ export const HELP_PAGES: readonly HelpPage[] = [
     id: "tree",
     title: "ui.maphelp_tree",
     words: "ui.maphelp_tree_words",
-    mark: ".vam-tree-zone.is-knowledge, .vam-tree-zone.is-issue",
+    mark: ".vam-tree-zone",
     blocks: [
       lead("ui.maphelp_tree_lead"),
       text("ui.maphelp_tree_pick"),
+      text("ui.maphelp_tree_mix"),
       title("ui.tree_kind_topdown"),
       figure("knowledge"),
       text("ui.maphelp_tree_know"),
-      text("ui.maphelp_tree_know_0_1", "ui.new_map", "ui.card_edge_add"),
+      text("ui.maphelp_tree_know_0", "ui.new_map"),
+      text("ui.maphelp_tree_own_0_1", "ui.level_view_all", "ui.card_edge_add"),
       title("ui.tree_kind_analysis"),
       figure("question"),
       text("ui.maphelp_tree_ask"),
-      text("ui.maphelp_tree_ask_0_1", "ui.analysis_build_title", "ui.analysis_build_generate"),
+      text("ui.maphelp_tree_ask_0", "ui.analysis_build_title"),
+      text("ui.maphelp_tree_fresh_0_1", "ui.more_options", "ui.analysis_build_mode_goal"),
+      text("ui.maphelp_tree_outline_0", "ui.analysis_build_generate"),
+      title("ui.tree_kind_book"),
+      figure("book"),
+      text("ui.maphelp_tree_book"),
+      text("ui.maphelp_tree_book_0_1", "ui.book_button", "ui.book_start_go"),
+      title("ui.maphelp_tree_change"),
+      text("ui.maphelp_tree_change_text"),
+      text("ui.maphelp_tree_change_0", "ui.analysis_build_title"),
       title("ui.maphelp_tree_run_0", "ui.research_all"),
-      text("ui.maphelp_tree_run"),
-      small("ui.maphelp_tree_swap")
+      text("ui.maphelp_tree_run")
     ]
   }
 ];

@@ -48,8 +48,6 @@ export interface Gate2Card {
   role?: string;
   /** The plain sentence of a needs-review card (never a code). */
   failureText?: string;
-  /** The same reasons one by one (every unmet proof item, length, pictures): what the reader-visible boxes list. */
-  failureLines?: string[];
   /** Checked cards: structure items the proofreader found unmet (picture tokens are not counted). */
   structureUnmet: number;
   /** Checked cards: fact items that were not confirmed against a source. */
@@ -302,9 +300,7 @@ export function gate2Cards(input: {
       title: input.titleOf(id),
       stage: view.stage,
       ...(role ? { role } : {}),
-      ...(view.stage === "needs-review" && issue
-        ? { failureText: reasonOf(issue, proof), failureLines: reasonLinesOf(issue, proof) }
-        : {}),
+      ...(view.stage === "needs-review" && issue ? { failureText: reasonOf(issue, proof) } : {}),
       structureUnmet:
         checked && structure && !kept
           ? structure[1].split(" ").filter(token => !isPictureNoticeToken(token)).length
@@ -385,11 +381,6 @@ export interface ReviewEntry {
   problems: ReviewProblem[];
   fp: string;
 }
-/** Every reason of an entry as one line each, for the callout boxes: the failure sentence is split into its pieces, none dropped. */
-export const entryReasons = (entry: ReviewEntry): string[] =>
-  entry.problems.flatMap(problem =>
-    problem.kind === "failed" && entry.card.failureLines?.length ? entry.card.failureLines : [problem.text]
-  );
 /** The chapters of the run that need a look, in reading order, from their notes; the one function the callouts, the cards and the bar all read. */
 export function reviewEntries(input: {
   order: readonly string[];

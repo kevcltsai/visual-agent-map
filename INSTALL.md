@@ -65,7 +65,7 @@ Open a mind map and choose **Share this map** (command or button). VAM saves one
 - **CLI not found:** enter its executable path in **Settings → Visual Agent Map**, then select **Check again** for that service.
 - **Authentication failure:** run the selected CLI in Terminal and complete its sign-in flow. If you pay for Claude Code with an API key, choose another key in **Settings → AI connection** instead.
 - **Workspace missing:** use **Reconnect existing Workspace** or **Repair Agent Workspace** in VAM settings. Repair does not overwrite existing notes.
-- **Need diagnostics:** run **Open Debug Log** from the Obsidian Command Palette. Runtime messages stay in memory; the latest failures are also kept in the plugin folder for a problem report. AI request and reply logging is off by default; if you enable it in VAM settings, recent exchanges are saved in the vault's plugin folder and can be cleared.
+- **Need diagnostics:** run **Maintenance and diagnostics…** from the Obsidian Command Palette and choose **Open debug log**. Runtime messages stay in memory; the latest failures are also kept in the plugin folder for a problem report. AI request and reply logging is off by default; if you enable it in VAM settings, recent exchanges are saved in the vault's plugin folder and can be cleared.
 
 ## Data and permissions
 
@@ -205,7 +205,7 @@ VAM 不會自行安裝或更新任一 CLI；至少需要一個服務，另一個
 - **找不到 CLI：** 到 **Settings → Visual Agent Map** 填入該服務的執行檔路徑，再選擇該服務的 **重新檢查**。
 - **登入失敗：** 在 Terminal 執行所選 CLI 並完成登入。用 API key 付 Claude Code 的費用時，改到「設定 → AI 連線」換一把 key。
 - **Workspace 遺失：** 在 VAM settings 使用 **找回既有 Workspace** 或 **修復 Agent Workspace**。修復不會覆寫既有筆記。
-- **需要診斷資訊：** 從 Obsidian Command Palette 執行 **開啟偵錯日誌 (Open Debug Log)**。一般執行訊息只保存在記憶體，最近的錯誤另外存在外掛資料夾供問題回報使用；AI 請求與回覆紀錄預設關閉，若於 VAM 設定啟用，最近的往返紀錄會保存在 Vault 的外掛資料夾，且可清除。
+- **需要診斷資訊：** 從 Obsidian Command Palette 執行 **維護與診斷…**，選 **開啟偵錯日誌**。一般執行訊息只保存在記憶體，最近的錯誤另外存在外掛資料夾供問題回報使用；AI 請求與回覆紀錄預設關閉，若於 VAM 設定啟用，最近的往返紀錄會保存在 Vault 的外掛資料夾，且可清除。
 
 ## 資料與權限
 

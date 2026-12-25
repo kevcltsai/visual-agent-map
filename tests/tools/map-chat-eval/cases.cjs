@@ -258,7 +258,7 @@ const CASES = [
     selectedImage: { id: "img1", kind: "annotated", imageAttached: true, anchors: [] },
     continuation: { round: 2, maxRounds: 8, remaining: "看圖建代表這張圖的議題，各部位建成子議題並連到錨點，然後研究每個部位", lastResults: [{ text: "把網路圖片「胸肌 肌肉部位圖」放到畫布當標註圖", status: "done" }], research: [] } },
     [C.noRejected(), C.onlyKinds(["add_anchor", "add_child", "link_anchor"]), imageRootCheck(/胸/), C.remaining(true)]),
-  kase("J6", "圖片", "範例句帶圖輪：「當作根議題」建代表圖的根議題，部位是它的子議題", "prompt: 空地圖先建代表這張圖的議題（imageId），各部位是它的子議題（ui.map_chat_example_image_prompt）", ["add_child"], { message: "我想做一個「背部伸展」的圖片心智圖，幫我找一個背部肌肉的圖片當作最上層卡片, 在各部位酸痛肌肉部位上面設置錨點. 每個對應的酸痛肌肉部位, 幫我找相關的伸展動作, 包含影片, 跟圖片", outline: tree([]), emptyMap: true,
+  kase("J6", "圖片", "範例句帶圖輪：「當作根議題」建代表圖的根議題，部位是它的子議題", "prompt: 空地圖先建代表這張圖的議題（imageId），各部位是它的子議題（ui.maphelp_say_pic_0）", ["add_child"], { message: "我想做一個「背部伸展」的圖片心智圖，幫我找一個背部肌肉的圖片當作最上層卡片, 在各部位酸痛肌肉部位上面設置錨點. 每個對應的酸痛肌肉部位, 幫我找相關的伸展動作, 包含影片, 跟圖片", outline: tree([]), emptyMap: true,
     selectedImage: { id: "img1", kind: "annotated", imageAttached: true, anchors: [] },
     continuation: { round: 2, maxRounds: 8, remaining: "看圖建代表這張圖的議題，各部位建成子議題並連到錨點，然後研究每個部位", lastResults: [{ text: "把網路圖片「背部肌肉 圖」放到畫布當標註圖", status: "done" }], research: [] } },
     [C.noRejected(), C.onlyKinds(["add_anchor", "add_child", "link_anchor"]), C.addChildMin(3), imageRootCheck(/背/), C.noTitleMatches(/^(?:背部伸展|圖片|整張圖|肌肉圖)$/, "the map topic or a generic picture title")]),

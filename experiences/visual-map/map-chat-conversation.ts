@@ -19,7 +19,13 @@ import {
   type MapChatPlan
 } from "../../core/map-chat-plan";
 import { BOOK_REQUEST } from "../../core/steps/map-chat/default-upgrades";
-import { chatResearchKind, researchKindOf, withResearchKind, type ResearchKind } from "../../core/quick-research";
+import {
+  askedMedia,
+  chatResearchKind,
+  researchKindOf,
+  withResearchKind,
+  type ResearchKind
+} from "../../core/quick-research";
 import type { RecordTurnStatus } from "../../core/map-chat-records";
 import type { MapChatRequest, MapChatResult, MapChatService } from "../../core/map-chat-service";
 import { mapChatStep, type MapChatAction } from "../../core/steps/map-chat/step";
@@ -1094,7 +1100,11 @@ export class MapChatConversation {
               result.remaining = "";
             }
             // The kind is settled before the plan is judged: the estimate, the card and the run all read it.
-            result.actions = withResearchKind(result.actions, run.quickPicked ?? kindOf(result.actions) === "quick");
+            result.actions = withResearchKind(
+              result.actions,
+              run.quickPicked ?? kindOf(result.actions) === "quick",
+              askedMedia(said)
+            );
             const doubt = nameDoubt(
               run,
               result,

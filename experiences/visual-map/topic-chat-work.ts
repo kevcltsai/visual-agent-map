@@ -21,7 +21,7 @@ import { summaryOwner } from "../../core/detail-ai-hash";
 /** Whether a research looked for images and videos and why: the settings decided unless the chat's one-time words did. The research depth never changes it (it only turns charts off). */
 export function researchMediaLine(
   choices: Pick<TaskOptions, "visualMode" | "videoMode" | "switches">,
-  /** `light`: a 淺研究, which searches for neither pictures nor videos whatever the switches say. */
+  /** `light`: a 快速研究, which searches for neither pictures nor videos unless the user asked for them. */
   byChat: { images: boolean; videos: boolean; light?: boolean }
 ): string {
   if (choices.switches?.web === false) return t("ui.research_media_web_off");
@@ -29,7 +29,7 @@ export function researchMediaLine(
     t(mode === "on" ? "ui.research_media_on" : "ui.research_media_off"),
     t(chat ? "ui.research_media_chat" : "ui.research_media_settings")
   ];
-  if (byChat.light)
+  if (byChat.light && choices.visualMode !== "on" && choices.videoMode !== "on")
     return t(choices.switches?.briefPictures ? "ui.research_media_light_pages" : "ui.research_media_light");
   return t(
     "ui.research_media_line_0_1_2_3",

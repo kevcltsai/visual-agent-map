@@ -2836,8 +2836,10 @@ body.theme-dark { --vam-hot-bg: #4a3a10; --vam-hot-border: #e0aa35; --vam-hot-in
 .vam-maphelp-figure text { fill: var(--text-normal); font-family: var(--font-interface); text-anchor: middle; }
 .vam-maphelp-zone.is-knowledge { fill: color-mix(in srgb, var(--text-muted) 14%, var(--background-primary)); }
 .vam-maphelp-zone.is-issue { fill: color-mix(in srgb, var(--interactive-accent) 14%, var(--background-primary)); }
+.vam-maphelp-zone.is-book { fill: color-mix(in srgb, var(--color-orange) 16%, var(--background-primary)); }
 .vam-maphelp-figure text.vam-maphelp-zone-name { fill: var(--text-muted); font-weight: 700; text-anchor: start; }
 .vam-maphelp-figure text.vam-maphelp-zone-name.is-issue { fill: color-mix(in srgb, var(--interactive-accent) 60%, var(--text-normal)); }
+.vam-maphelp-figure text.vam-maphelp-zone-name.is-book { fill: color-mix(in srgb, var(--color-orange) 70%, var(--text-normal)); }
 .vam-maphelp-card { fill: var(--background-primary); stroke: color-mix(in srgb, var(--text-muted) 55%, var(--background-primary)); }
 .vam-maphelp-card.is-hot { fill: var(--vam-hot-bg); stroke: var(--vam-hot-border); stroke-width: 2.5px; }
 .vam-maphelp-figure text.vam-maphelp-name { font-weight: 600; }

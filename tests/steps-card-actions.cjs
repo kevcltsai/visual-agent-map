@@ -101,7 +101,7 @@ const TABLE = [
   // B08: Style (each popover choice also goes through mergeUnlocked). B19b-x (decision #62): the structure lock covers parent
   // and order only, so Style stays under both picture-book locks.
   ['style', 'toolbar', 'a', 'ok ro ok ok pr ms ok ok'],
-  // B08: Add subcard left the toolbar (the edge "+ card" and Cmd+Enter replace it); the right-click keeps it.
+  // B08: Add subcard left the toolbar (the edge "+ card" and Tab replace it); the right-click keeps it.
   ['add-child', 'context', 'a', 'ok ro ok ok pr ms ok bk'],
   // Note: a plain button since V3.3 A5 (no whenEditing): it works while loading and presenting.
   ['open-note', 'toolbar', 'a', 'ok ok ok ok ok ms ok ok'],
@@ -141,9 +141,9 @@ const TABLE = [
   ['open-old-version', 'context', 'a', 'ok ro ok ok pr ms ok ok', { oldVersion: () => () => {} }],
   ['remove', 'context', 'a', 'ok ro mg ok pr ms ok bk'], // single && !bookLock.structure; removeByKey → confirmRemoveNode refuses a merging branch
   // Keys (card keydown in renderNode, the view scope in installUndoScope, searchKey).
-  ['add-child', 'key', 'a', 'ok ro ok ok pr ms ok bk'], // Mod+Enter: presentation/notesLoading/bookLock.structure swallowed, selection mode passed on
-  ['add-sibling', 'key', 'a', 'ok ro ok ok pr ms ok bk'], // Shift+Enter
-  ['rename', 'key', 'a', 'ok ro ok ok pr ms ok ok'], // Enter: selection mode toggles the tick instead; notesLoading returns
+  ['add-child', 'key', 'a', 'ok ro ok ok pr ms ok bk'], // Tab: presentation/notesLoading/bookLock.structure swallowed, selection mode passed on
+  ['add-sibling', 'key', 'a', 'ok ro ok ok pr ms ok bk'], // Enter
+  ['rename', 'key', 'a', 'ok ro ok ok pr ms ok ok'], // F2
   ['toggle-collapse', 'key', 'a', 'ok ro ok ok pr ms ok ok'], // onCardSpaceDown
   ['remove', 'key', 'a', 'ok ro mg ok pr ms ok bk'], // Delete/Backspace: editable = !multiSelectMode && !notesLoading && !bookLock.structure; removeByKey
   ['reorder-sibling', 'key', 'b', 'ok ro mg ok pr ms ok ok'], // Alt+arrow; shiftSiblingByKey refuses a merging card or parent
@@ -353,9 +353,9 @@ test('card actions: shortcut hints come from MAP_KEYBOARD_SHORTCUTS, and the rig
   }
   const view = read('experiences/visual-map/view.ts') + read('experiences/visual-map/card-menu.ts');
   // The ⋯ and right-click rows (addCardActions) show the first key of the action's own row.
-  assert.match(view, /const keys = shortcutKeysFor\(action\);[\s\S]{0,200}else if \(keys\?\.length\) this\.uiParts\.menuHint\(item, shortcutLabel\(keys\[0\]\)\)/);
-  eq(shortcutKeysFor(action('add-child')), ['Mod+Enter']);
-  eq(shortcutKeysFor(action('add-sibling')), ['Shift+Enter']);
+  assert.match(view, /const keys = shortcutKeysFor\(action\);[\s\S]{0,520}keys\?\.length &&\s*!\(at && action\.id\.startsWith\("add-"\)\)[\s\S]{0,90}\)\s*this\.uiParts\.menuHint\(item, shortcutLabel\(keys\[0\]\)\)/);
+  eq(shortcutKeysFor(action('add-child')), ['Tab']);
+  eq(shortcutKeysFor(action('add-sibling')), ['Enter']);
 });
 
 test('card actions: run hands each action to the view method its entry calls now', () => {
@@ -532,7 +532,7 @@ test('card actions: the edge "+ card" (V3.3 A6) as paintCardEdgeEntries and addT
   const view = read('experiences/visual-map/view.ts');
   assert.match(view, /private paintCardEdgeEntries[\s\S]{0,200}!this\.cardTextEdit\.cardTextEditable\(\) \|\|\s*this\.runAvailability\.bookLock\(\[node\.id\]\)\.structure \|\|\s*!this\.plugin\.settings \|\|\s*!isManagedMapPath\(this\.plugin\.settings, this\.path\)/);
   assert.match(view, /if \(note\) this\.paintCardEdgeEntries\(card, node\);/);
-  assert.match(read('experiences/visual-map/topic-create.ts'), /\n  addTopicFromEdge\(node: MapNode\): void \{\s*if \(this\.edgeAddPending \|\| this\.cardTextEdit\.inlineName\?\.created\) return;\s*this\.host\.whenEditing\(/);
+  assert.match(read('experiences/visual-map/topic-create.ts'), /\n  addTopicFromEdge\(node: MapNode \| null, afterTextId\?: string\): void \{\s*if \(this\.edgeAddPending \|\| this\.cardTextEdit\.inlineName\?\.created\) return;\s*this\.host\.whenEditing\(/);
 });
 
 // Analysis trees (v3 M1-M4): the conclusion and its evidence leave out five entries; Top-down cards keep every one.

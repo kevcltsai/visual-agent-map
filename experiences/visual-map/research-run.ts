@@ -452,21 +452,28 @@ export class ResearchRun {
         .join("\n\n")
     };
     // A card tied to anchors on a picture: the research reads the picture's note and the anchor notes, never the picture itself.
-    // Said when it starts and again with the result, so nobody takes it for a research that looked at the picture.
+    // Told with the result, in the list of what is left, so nobody takes it for a research that looked at the picture.
     const noImage = !book && !!this.anchorContextText(node.id, "en");
     const mapId = this.session.map?.id;
+    /** Old numbers and links this run's text had left out. */
+    let putBack = 0;
     // The cards as the prompt's tree showed them: a proposal's basis (titles, parents) is what the model saw.
     let shown: PlanNode[] = [];
     // The notes of the cards above, shared by the two texts made of them.
     let above: Promise<Note[]> | undefined;
     const outcome = await this.plugin.topicRuns.start(node.path, "research", {
       ...this.noteRecord.writebackHooks(),
-      record: write => this.noteRecord.record(write),
+      record: write => {
+        if (write.kind === "text" && mapId && !book) {
+          justDoneOf(this.plugin).lookedAt(mapId, node.id, !noImage, write.before);
+          justDoneOf(this.plugin).putBack(mapId, node.id, putBack);
+        }
+        this.noteRecord.record(write);
+      },
+      putBack: count => (putBack = count),
       charts: this.noteRecord.charts(research.chartSteps),
       onStage: stage => {
-        if (stage.step === "accepted" && noImage) new Notice(t("ui.research_no_image_start"));
-        else if (stage.step === "proposals")
-          this.reviewControl.keepTreeProposals(stage.drafts, stage.refs, shown, mapId);
+        if (stage.step === "proposals") this.reviewControl.keepTreeProposals(stage.drafts, stage.refs, shown, mapId);
         onStage?.(stage);
       },
       steer: research.steer,
@@ -495,7 +502,6 @@ export class ResearchRun {
       }
     });
     if (outcome.kind !== "written") return outcome;
-    if (noImage) new Notice(t("ui.research_no_image_done"));
     // The web was on: a text without anything from it is told once for the whole run, in the list of what is left (never a notice
     // per card). A chapter of a picture book is written from its cards, and the book checks its own sources.
     const { retrievals } = outcome.result;

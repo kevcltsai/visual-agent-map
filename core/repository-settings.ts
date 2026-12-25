@@ -86,6 +86,10 @@ export interface Settings {
   mapChatFindImages: boolean;
   /** The research switch "find videos" (on the map): a Standard research asks for 1–2 YouTube videos it opened; off drops new video embeds. On by default. */
   findVideos: boolean;
+  /** What a quick research does besides text and charts, each chosen by the user in the map chat's ⚙ and remembered. Off by default: exploring stays fast. */
+  quickFindImages: boolean;
+  quickFindVideos: boolean;
+  quickProof: boolean;
   /**
    * How a full research reads web pages. Absent: the AI opens them. No control on the screen: `half` compares the two ways on real
    * cards before one of them stays, and the owner's word starts that.
@@ -176,6 +180,9 @@ export const DEFAULT_SETTINGS: Settings = {
   webResearch: true,
   mapChatFindImages: true,
   findVideos: true,
+  quickFindImages: false,
+  quickFindVideos: false,
+  quickProof: false,
   planThenSearch: false,
   deepSummaryMax: 200,
   mapChatRecords: true,

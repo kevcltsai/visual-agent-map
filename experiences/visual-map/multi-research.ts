@@ -378,7 +378,7 @@ export class MultiResearch {
         let flow: ResearchFlow | undefined;
         let checks: KnowledgeChecks | undefined;
         const crossOf = (model: string): CrossPorts | undefined =>
-          this.plugin.topicRuns.proof.proofreads(choicesFor().researchDepth)
+          this.plugin.topicRuns.proof.proofreads(choicesFor())
             ? this.crossPorts(model, batchPaths, outcome => {
                 (web.proof ??= []).push(outcome);
                 if (!outcome.skipped && !outcome.unchanged) return;

@@ -84,6 +84,8 @@ export const HELP_PAGES: readonly HelpPage[] = [
       text("ui.maphelp_back_later_0_1_2", "ui.undo", "ui.recently_removed", "ui.add_to_mind_map"),
       title("ui.maphelp_back_where"),
       text("ui.maphelp_back_where_text"),
+      title("ui.maphelp_back_del"),
+      text("ui.maphelp_back_del_0", "ui.remove_from_map"),
       title("ui.maphelp_back_only"),
       text("ui.maphelp_back_only_0", "ui.removed_branch_only_this"),
       small("ui.maphelp_back_file")

@@ -154,7 +154,7 @@ const KINDS: readonly (readonly [TopicRelationKind, TranslationKey, TranslationK
 export function helpFigure(name: HelpFigure): SVGSVGElement {
   switch (name) {
     case "ask": {
-      const drawing = new Drawing(132);
+      const drawing = new Drawing(100);
       const x = 24;
       drawing.button(t("ui.card_tool_ai"), [x, 14], 40, "is-on");
       drawing.button(t("ui.card_tool_note"), [x + 46, 14], 52);
@@ -167,8 +167,8 @@ export function helpFigure(name: HelpFigure): SVGSVGElement {
     }
     case "removed": {
       const drawing = new Drawing(112);
-      drawing.button("↶", [24, 12], 30);
-      drawing.button("▾", [56, 12], 26, "is-on");
+      drawing.button(`↶ ${t("ui.undo")}`, [24, 12], 72);
+      drawing.button(`▾ ${t("ui.recently_removed")}`, [102, 12], 132, "is-on");
       drawing.button("", [24, 44], 312, "is-row", 54);
       drawing.text(t("ui.maphelp_fig_rent"), "vam-maphelp-name", [104, 75], 140, 13);
       drawing.button(t("ui.add_to_mind_map"), [212, 58], 112, "is-on", 26);

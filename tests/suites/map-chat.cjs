@@ -5853,13 +5853,16 @@ integrationTest('chat pictures: the bytes of a picked picture come by the safe t
 });
 
 integrationTest('find_images: after the conversation has read research, a button\'s sentence (the model wrote it) never reaches the search; what the user typed does, and before that nothing changes', async () => {
-  const ask = async (send, set = () => {}) => {
+  const ask = async (send, set = () => {}, count = 1) => {
     const { h } = await imageHarness(); h.control.search = perQuery; h.control.reply = async () => ({ reply: 'Looking.', actions: [findAct(h, 'a')], rejected: [] });
-    h.view.chat.reset(); set(h.view.chatTurns.state); await send(h); await withTimeout(until(() => h.control.searches.length === 1)); await waitImages(h); return h.control.searches[0].request;
+    h.view.chat.reset(); set(h.view.chatTurns.state); await send(h); await withTimeout(until(() => h.control.searches.length >= count)); await waitImages(h); return count === 1 ? h.control.searches[0].request : h.control.searches.map(x => x.request);
   };
   const press = h => { h.view.chatTurns.sendPlain('SECRET from a page'); }; const type = async h => { h.type('a photo of fresh beans'); await h.view.chatTurns.control.sendMapChat(); };
   const researched = s => { s.chatStartedResearch = true; }, sources = s => { s.chatReadsSources = true; };
   assert.match(await ask(press), /SECRET/); assert.match(await ask(type), /fresh beans/);
+  // A follow-up typed while a button's request runs is the user's, the button's sentence before it is not.
+  const both = async h => { const gate = deferred(); const { reply } = h.control; h.control.reply = async (...args) => { await gate.promise; return reply(...args); }; press(h); await until(() => h.control.requests.length === 1); h.type('only fresh ones'); h.view.chatTurns.forPanel().steer(); gate.resolve(); };
+  eq(await ask(both, researched, 2), ['', 'only fresh ones']);
   for (const set of [researched, sources]) { assert.equal(await ask(press, set), ''); assert.equal(await ask(type, set), 'a photo of fresh beans'); }
 });
 

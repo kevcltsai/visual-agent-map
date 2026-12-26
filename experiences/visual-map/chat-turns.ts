@@ -626,7 +626,10 @@ export class ChatTurns {
       prewarm: () => this.control.prewarmMapChat(),
       send: () => this.control.sendNewMapChat(),
       stop: () => this.conversation.stopMapChat(),
-      steer: () => this.conversation.steerMapChat(),
+      steer: () => {
+        this.state.typed(this.host.show.panel()?.draft);
+        this.conversation.steerMapChat();
+      },
       retry: origin => void this.control.sendMapChat(origin),
       runningModel: () => this.chain.current?.choice ?? null,
       resumeChain: message => this.chain.resumeChatChain(message),
@@ -679,7 +682,7 @@ export class ChatTurns {
           else this.state.chatReadsSources = true;
         },
         typed: texts => {
-          for (const text of texts) this.state.typedWords.add(text);
+          for (const text of texts) this.state.typed(text);
         }
       },
       applying: () => this.conversation.applying,
@@ -960,7 +963,6 @@ export class ChatTurns {
     const open = (): MapSession["map"] => map.session().map;
     return {
       panel: () => show.panel(),
-      typed: text => void this.state.typedWords.add(text),
       closed: () => map.closed(),
       path: () => map.session().path,
       map: open,

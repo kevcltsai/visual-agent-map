@@ -101,6 +101,11 @@ export class ChatTurnState {
     this.chatSourceCache = null;
     this.chatFiles.reset();
   }
+  /** The user sends what the field holds (or a restored conversation says they did). */
+  typed(text: string | undefined): void {
+    const own = text?.trim();
+    if (own) this.typedWords.add(own);
+  }
   /** The parts of a turn's message (its text and follow-ups, a blank line between them) that the user typed; "" for a button's sentence. */
   ownWords(message: string): string {
     let rest = `\n\n${message}\n\n`;

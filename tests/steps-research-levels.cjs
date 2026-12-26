@@ -1153,7 +1153,7 @@ test('the deep research lists the locked card; a second one says why nothing sta
   const asked = h.asks.length;
   assert.equal(await RA(h), true);
   assert.equal(h.asks.length, asked);
-  assert.match(notices.at(-1), /^All 5 cards already have content.*open "Legend" at the bottom left, then "How to raise trust".*“Re-research all”/);
+  assert.match(notices.at(-1), /^All 5 cards already have content.*open "Help" at the bottom left, "On this map", then "How to raise trust".*“Re-research all”/);
 });
 
 test('a question tree that is all researched says so too, before anything is asked', async () => {
@@ -1373,7 +1373,7 @@ test('every run over whole trees ends with one form of message: 更新、（保�
   const say = input => runReport({ name: 'Run', stopped: false, total: 3, done: 3, failed: 0, reasons: [], ...input });
   assert.equal(say({}), 'Run finished, 3 cards: 3 updated.', 'no row of zeros');
   assert.equal(say({ done: 0, failed: 3, failedTitles: ['A', 'B', 'C'] }), 'Run finished, 3 cards: 3 failed. Failed: A, B, C. To try again, select these cards and research them.');
-  assert.equal(say({ done: 1, reasons: ['researched', 'filled'] }), 'Run finished, 3 cards: 1 updated, 2 skipped. Skipped: already researched 1, have content but no web source 1. To look them up on the web, open "Legend" at the bottom left, then "How to raise trust".', 'a card no web page stands behind is not called researched');
+  assert.equal(say({ done: 1, reasons: ['researched', 'filled'] }), 'Run finished, 3 cards: 1 updated, 2 skipped. Skipped: already researched 1, have content but no web source 1. To look them up on the web, open "Help" at the bottom left, "On this map", then "How to raise trust".', 'a card no web page stands behind is not called researched');
   assert.doesNotMatch(say({ done: 2, reasons: ['researched'] }), /Legend/);
   assert.match(say({ done: 2, failed: 1, failedTitles: ['A'], again: 'Run “X” again to do only what is left.' }), /Failed: A\. Run “X” again to do only what is left\./);
   assert.equal(say({ total: 0, done: 0 }), 'Run finished, 0 cards: 0 updated.');

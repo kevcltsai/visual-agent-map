@@ -96,8 +96,9 @@ export class HeaderBar {
    * This map's data sources stay at the top left, right after the title, in every pane width (the owner, 2026-12-26). The tools
    * at the right end fold away in a narrow pane; this one must not go there.
    */
-  renderSources(toolbar: HTMLElement): void {
+  renderBesideTitle(toolbar: HTMLElement): void {
     this.headerLayout.renderHeaderSources(toolbar);
+    this.renderNewMapButton(toolbar);
   }
   /** Adding a map sits beside the title, one click away; a narrow pane keeps only the plus (the label stays as the tooltip). */
   renderNewMapButton(toolbar: HTMLElement): void {

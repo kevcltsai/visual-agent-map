@@ -125,8 +125,9 @@ const clausesOf = (text: string): string[] =>
     .map(bare);
 
 /**
- * Why a sentence is not used, or null. It has to rest on the cards one or two levels under it, as they will stand on the map: the AI is
- * sent both, and for the top card it copied from the lower level in 6 of 9 cases (real AI, 2026-12-27). The sentence the card has
+ * Why a sentence is not used, or null. It has to rest on the cards one or two levels under it, as they will stand on the map: when a card
+ * under it is written for in the same call, the AI is sent the cards of both levels, and it copied from the lower one for 6 of 9 top cards
+ * (real AI, 2026-12-27). The sentence the card has
  * now is no basis: what it says and nothing below says was how unfounded sentences came about in the test with real AI of 2026-12-26.
  * The program sees that in a number and in a clause taken over whole, and sees a basis that was made up. Whether the copied words mean what
  * the sentence says it cannot see: copying first is there for the AI, so that it writes from the cards below.

@@ -4354,7 +4354,8 @@ export const en = {
   "ui.research_step_with_stage_0_1": "{0}, {1}",
   "ui.research_cross_left":
     "The cards may still disagree with each other. Open the arrow beside “Research all” and choose “Proofread all”.",
-  "ui.research_filled_next": 'To look them up on the web, open "Legend" at the bottom left, then "How to raise trust".',
+  "ui.research_filled_next":
+    'To look them up on the web, open "Help" at the bottom left, "On this map", then "How to raise trust".',
   "ui.research_pick_depth": "Full or quick",
   "ui.research_pick_none": "There is no card here the AI may research.",
   "ui.research_pick_done": "Researched",
@@ -4529,7 +4530,7 @@ export const en = {
   "ui.trust_gap_offline": "This run had web research off, so nothing was checked.",
   "ui.trust_gap_sentences": "Not yet confirmed to say the same as a page:",
   "ui.trust_next_again": "Next: run it again.",
-  "ui.trust_next_below": 'Next: under "How to raise trust" in the legend, pick only this card and run it.',
+  "ui.trust_next_below": 'Next: open "Help", "On this map", then "How to raise trust"; pick only this card and run it.',
   "ui.trust_next_pages": "Next: run it again, it may find pages that open; or open the sources in the card yourself.",
   "ui.trust_next_numbers": "Next: run it again to look for sources.",
   "ui.trust_next_nothing": "No need to run it again; this is normal.",
@@ -4739,7 +4740,7 @@ export const en = {
   "ui.maphelp_title": "Help",
   "ui.maphelp_search": "Search help…",
   "ui.maphelp_here": "On this map",
-  "ui.maphelp_all": "All help",
+  "ui.maphelp_all": "More help",
   "ui.maphelp_back": "Back",
   "ui.maphelp_back_words":
     "deleted delete removed remove restore recover lost gone disappeared missing card undo mistake",
@@ -4928,7 +4929,7 @@ export const en = {
   "ui.maphelp_src_close": "Do not want to see the tag?",
   "ui.maphelp_src_close_0_1": 'Click "{0}" and pick "{1}". To see it again, find it under "⋯" on the card.',
   "ui.maphelp_src_none": "A card without this tag can still have mistakes.",
-  "ui.maphelp_rel": "Related cards",
+  "ui.maphelp_rel": "Find related cards",
   "ui.maphelp_rel_words": "related cards other maps another map similar same topic find jump go back",
   "ui.maphelp_rel_lead": "Finds the cards in your other maps that talk about the same thing.",
   "ui.maphelp_rel_when": "When is it useful?",
@@ -5031,6 +5032,8 @@ export const en = {
   "ui.maphelp_pic_lead": "Put one picture in the middle and pin anchors on its parts. Each part leads to its own card.",
   "ui.maphelp_pic_try":
     "Click it and it only goes into the message field. Write your own topic, picture and parts over the ones there, then send it.",
+  "ui.maphelp_how": "How to",
+  "ui.maphelp_what": "What is this",
   "ui.level_view": "Read",
   "ui.level_view_all": "Edit",
   "ui.level_cards_0": "{0} cards",

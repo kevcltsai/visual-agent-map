@@ -56,7 +56,10 @@ const term = (name: TranslationKey, key: TranslationKey, ...names: Name[]): Bloc
 const say = (key: TranslationKey, slot?: TranslationKey): Block => ({ kind: "say", key, names: slot && [slot], slot });
 const figure = (name: HelpFigure): Block => ({ kind: "figure", figure: name });
 
-/** The pages, in the order of the contents. A new kind of mark on the map gets its page here. */
+/**
+ * The pages, in the order of the lists. A new kind of mark on the map gets its page here; one with a `mark` tells what a thing is, one
+ * without how to do something. What needs the user to act stands before what only has to be understood.
+ */
 export const HELP_PAGES: readonly HelpPage[] = [
   {
     id: "talk",
@@ -157,17 +160,6 @@ export const HELP_PAGES: readonly HelpPage[] = [
     ]
   },
   {
-    id: "pic",
-    title: "ui.maphelp_pic",
-    words: "ui.maphelp_pic_words",
-    blocks: [
-      lead("ui.maphelp_pic_lead"),
-      title("ui.maphelp_talk_try"),
-      small("ui.maphelp_pic_try"),
-      say("ui.maphelp_say_pic_0", "ui.maphelp_slot_pic")
-    ]
-  },
-  {
     id: "back",
     title: "ui.maphelp_back_page",
     words: "ui.maphelp_back_words",
@@ -240,6 +232,17 @@ export const HELP_PAGES: readonly HelpPage[] = [
       text("ui.maphelp_rel_safe_text"),
       title("ui.maphelp_rel_unseen"),
       text("ui.maphelp_rel_unseen_text")
+    ]
+  },
+  {
+    id: "pic",
+    title: "ui.maphelp_pic",
+    words: "ui.maphelp_pic_words",
+    blocks: [
+      lead("ui.maphelp_pic_lead"),
+      title("ui.maphelp_talk_try"),
+      small("ui.maphelp_pic_try"),
+      say("ui.maphelp_say_pic_0", "ui.maphelp_slot_pic")
     ]
   },
   {
@@ -363,9 +366,9 @@ export const HELP_PAGES: readonly HelpPage[] = [
     ]
   }
 ];
-/** What everybody needs first: these stand at the top of 說明 on every map. */
+/** What everybody needs first: the first group of 「其他說明」 on every map. */
 export const HELP_BASICS: readonly HelpPageId[] = ["talk", "parts", "back"];
-/** The two things of the first level, as the contents name them. */
+/** The two things of the legend, as the search names them. */
 export const HELP_PLACES: readonly { id: HelpPlace; title: TranslationKey; words: TranslationKey }[] = [
   { id: "trust", title: "ui.trust_title", words: "ui.maphelp_trust_words" },
   { id: "depth", title: "ui.legend_depth", words: "ui.maphelp_depth_words" }

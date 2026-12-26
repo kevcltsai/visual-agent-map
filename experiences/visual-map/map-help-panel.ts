@@ -13,11 +13,11 @@ import {
   type HelpPageId
 } from "./map-help-pages";
 
-type Shown = "home" | "all" | HelpPageId;
+type Shown = "home" | "here" | "all" | HelpPageId;
 interface Host {
   /** The canvas, to see which marks are on it now. */
   canvas(): HTMLElement | null;
-  /** The first level as it was before 說明: the marks of a card. */
+  /** The marks of a card. */
   legend(box: HTMLElement): void;
   openTrust(): void;
   /** Puts a sentence in the message field of the AI chat, `slot` selected; sends nothing. */
@@ -25,7 +25,7 @@ interface Host {
 }
 
 /**
- * What stands in the open 說明: the search on top; below it the marks of this map, the contents, one page, or what the search found.
+ * What stands in the open 說明: the search on top; below it the two ways in, one of them opened, one page, or what the search found.
  * It keeps its place, the words typed and how far it was scrolled when the map is drawn anew.
  */
 export class MapHelpPanel {
@@ -42,12 +42,6 @@ export class MapHelpPanel {
 
   constructor(private readonly host: Host) {}
 
-  /** The contents, asked for from the marks alone. */
-  openAll(): void {
-    this.reset();
-    this.shown = "all";
-    this.trail = [{ shown: "home", scroll: 0, query: "" }];
-  }
   /** Closed by the user: the next time starts at the first level. */
   reset(): void {
     this.shown = "home";
@@ -66,7 +60,7 @@ export class MapHelpPanel {
   private settle(old: HTMLInputElement | null): void {
     const { input } = this;
     if (!input?.isConnected || old === input) return;
-    if (this.shown === "home" && !this.query.trim()) this.draw(this.scroll);
+    if ((this.shown === "here" || this.shown === "all") && !this.query.trim()) this.draw(this.scroll);
     if (!old || !this.typing) return;
     input.focus({ preventScroll: true });
     if (old.selectionStart !== null) input.setSelectionRange(old.selectionStart, old.selectionEnd);
@@ -153,11 +147,7 @@ export class MapHelpPanel {
   }
   private follow(hit: HelpHit): void {
     if (hit.id === "trust") return this.host.openTrust();
-    if (hit.id !== "depth") return this.go(hit.id, hit.block);
-    this.reset();
-    if (this.input) this.input.value = "";
-    this.draw();
-    this.focus();
+    this.go(hit.id === "depth" ? "here" : hit.id, hit.block);
   }
 
   private draw(scroll = 0): void {
@@ -170,6 +160,7 @@ export class MapHelpPanel {
     this.back?.parentElement?.toggleClass("is-deeper", !first);
     if (searching) this.drawHits(body);
     else if (this.shown === "home") this.drawHome(body);
+    else if (this.shown === "here") this.drawHere(body);
     else if (this.shown === "all") this.drawAll(body);
     else
       this.drawPage(
@@ -186,34 +177,56 @@ export class MapHelpPanel {
     row.createSpan({ cls: "vam-maphelp-row-go", text: "›", attr: { "aria-hidden": "true" } });
     row.addEventListener("click", event => {
       event.stopPropagation();
+      // The panel grows upward: the second press of a double click falls on a row of the list that just opened.
+      if (event.detail > 1) return;
       open();
     });
   }
-  /** Three groups: how to work with a map, what is on this one, everything. */
+  /** The first level: two ways in, nothing else. */
   private drawHome(body: HTMLElement): void {
-    const section = (title: TranslationKey, pages: readonly HelpPage[], first?: (box: HTMLElement) => void): void => {
+    this.row(body, t("ui.maphelp_here"), () => this.go("here"));
+    this.row(body, t("ui.maphelp_all"), () => this.go("all"));
+  }
+  /** Its mark can be seen: 逐層看 keeps the map's own lines and cards in place, unseen (level-originals.ts). */
+  private onMap(page: HelpPage): boolean {
+    const marks = page.mark ? this.host.canvas()?.querySelectorAll(page.mark) : undefined;
+    return Array.from(marks ?? []).some(mark => !mark.closest(".has-levels .is-in-levels"));
+  }
+  private rows(box: HTMLElement, pages: readonly HelpPage[]): void {
+    for (const page of pages) this.row(box, t(page.title), () => this.go(page.id));
+  }
+  /** What stands on this map now: the legend, then a page for each mark on it. */
+  private drawHere(body: HTMLElement): void {
+    body.createDiv({ cls: "vam-maphelp-title", text: t("ui.maphelp_here") });
+    const box = body.createDiv("vam-maphelp-section");
+    this.host.legend(box);
+    this.rows(
+      box,
+      HELP_PAGES.filter(page => this.onMap(page))
+    );
+  }
+  /** Every other page, in the group of the question it answers: the basics, how to do something, what a thing is. */
+  private drawAll(body: HTMLElement): void {
+    body.createDiv({ cls: "vam-maphelp-title", text: t("ui.maphelp_all") });
+    const group = (title: TranslationKey, pages: readonly HelpPage[]): void => {
+      if (!pages.length) return;
       const box = body.createDiv("vam-maphelp-section");
       box.createDiv({ cls: "vam-maphelp-section-title", text: t(title) });
-      first?.(box);
-      for (const page of pages) this.row(box, t(page.title), () => this.go(page.id));
+      this.rows(box, pages);
     };
-    const canvas = this.host.canvas();
-    section(
+    const basic = (page: HelpPage): boolean => HELP_BASICS.includes(page.id);
+    group(
       "ui.maphelp_basics",
       HELP_BASICS.map(id => HELP_PAGES.find(page => page.id === id)!)
     );
-    section(
-      "ui.maphelp_here",
-      HELP_PAGES.filter(page => page.mark && canvas?.querySelector(page.mark)),
-      box => this.host.legend(box)
+    group(
+      "ui.maphelp_how",
+      HELP_PAGES.filter(page => !page.mark && !basic(page))
     );
-    const all = body.createDiv("vam-maphelp-section");
-    this.row(all, t("ui.maphelp_all"), () => this.go("all"));
-  }
-  private drawAll(body: HTMLElement): void {
-    body.createDiv({ cls: "vam-maphelp-title", text: t("ui.maphelp_all") });
-    for (const page of HELP_PAGES) this.row(body, t(page.title), () => this.go(page.id));
-    for (const place of HELP_PLACES) this.row(body, t(place.title), () => this.follow({ id: place.id, block: null }));
+    group(
+      "ui.maphelp_what",
+      HELP_PAGES.filter(page => page.mark && !basic(page) && !this.onMap(page))
+    );
   }
   private drawHits(body: HTMLElement): void {
     const hits = searchHelp(this.query);

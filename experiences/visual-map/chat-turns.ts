@@ -1001,10 +1001,13 @@ export class ChatTurns {
       modelChoice: () => ai.modelChoice(),
       aiBlocked: () => ai.aiBlocked(),
       usageNoticePending: model => ai.usageNoticePending(model),
-      buildRequest: async (message, origin, signal, choice) => ({
-        ...(await this.request.buildChatRequest(message, show.panel()!, origin, signal, choice)),
-        ...map.cards().usageMapField()
-      }),
+      buildRequest: async (message, origin, signal, choice) => {
+        if (!origin.button && !origin.chain) this.state.typed(origin.text);
+        return {
+          ...(await this.request.buildChatRequest(message, show.panel()!, origin, signal, choice)),
+          ...map.cards().usageMapField()
+        };
+      },
       confirmAiUsage: (model, run, hooks) => ai.confirmAiUsage(model, run, hooks),
       rollupRewrites: (run, actions) => this.rollup.rewrites(run, actions),
       briefFallback: request => this.state.chatBriefFallback.get(request.context) ?? "",

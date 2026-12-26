@@ -28,7 +28,7 @@ export interface ChatControlHost {
     VisualAgentMapPlugin,
     "aiCalls" | "confirmAiUsage" | "currentModelChoice" | "knowledgeIndex" | "settings" | "usageNoticePending"
   >;
-  chat(): Pick<ChatView, "draft" | "refreshAutoApply" | "settleImages"> | null;
+  chat(): Pick<ChatView, "refreshAutoApply" | "settleImages"> | null;
   chatPicture(): Pick<ChatPicture, "chatImageNotice">;
   chatTurn(): ChatTurnState;
   chatLog(): Pick<ChatRecords, "session" | "newFile">;
@@ -151,7 +151,6 @@ export class ChatControl {
     // Send is off while the chip says the model cannot read the picture; nothing is read, sent or asked.
     if (!again && this.chatPicture.chatImageNotice()) return Promise.resolve();
     this.prewarmed = null;
-    if (!again) this.chatTurn.typed(this.chat?.draft);
     return this.mapChatConversation.sendMapChat(again, restore, retryOf);
   }
   /** "New conversation" (the panel is already empty): the next send starts a new file. */

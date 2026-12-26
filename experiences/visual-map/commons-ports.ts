@@ -17,6 +17,9 @@ export interface CommonsPorts {
 
 /** Wikimedia asks API clients to name themselves: only the plugin's name, version and public repository page (no user data). */
 export function createCommonsPorts(plugin: Pick<Plugin, "app" | "manifest">, repoUrl: string): CommonsPorts {
+  // With a contact address Wikimedia allows about 200 requests a minute; without one a client counts as unidentified and gets 10
+  // (enterprise.wikimedia.com/wikimedia-api-rate-limits, read 2026-12-26), too few for the covers of a map.
+  const agent = `VisualAgentMap-Obsidian-plugin/${plugin.manifest.version} (${repoUrl})`;
   return {
     // requestUrl has no abort: searchCommons races its own timeout. Only the Commons API is asked (the address is built by the program).
     fetchCommons: async url => {
@@ -24,7 +27,7 @@ export function createCommonsPorts(plugin: Pick<Plugin, "app" | "manifest">, rep
       const response = await requestUrl({
         url,
         method: "GET",
-        headers: { "Api-User-Agent": `VisualAgentMap-Obsidian-plugin/${plugin.manifest.version}` },
+        headers: { "User-Agent": agent, "Api-User-Agent": agent },
         throw: false
       });
       return { status: response.status, text: response.text, headers: response.headers };
@@ -47,7 +50,7 @@ export function createCommonsPorts(plugin: Pick<Plugin, "app" | "manifest">, rep
             bytes: init.method ? new ArrayBuffer(0) : response.arrayBuffer
           };
         },
-        { signal, userAgent: `VisualAgentMap-Obsidian-plugin/${plugin.manifest.version} (${repoUrl})` }
+        { signal, userAgent: agent }
       ),
     saveCover: (folder, title, sourceUrl, download, signal) => {
       const { vault } = plugin.app;

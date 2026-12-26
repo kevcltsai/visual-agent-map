@@ -244,3 +244,11 @@ test('cover sources: only a Wikimedia address is fetched as one, and a refused f
   assert.equal((await s.commonsFile('https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/B.jpg/1280px-B.jpg', signal)).byteLength, 3);
   assert.equal(await sources(async () => ({}), { fetchCoverImage: async () => ({ ok: false }) }).commonsFile('https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/B.jpg/1280px-B.jpg', signal), null);
 });
+
+test('commons ports: every request names the program with a contact address; without one Wikimedia gives 10 requests a minute instead of 200', async () => {
+  const sent = [];
+  const { createCommonsPorts } = load('experiences/visual-map/commons-ports.ts', { obsidian: { ...obsidian, requestUrl: async request => { sent.push(request); return { status: 200, text: '{}', headers: {}, arrayBuffer: new ArrayBuffer(8) }; } } });
+  const ports = createCommonsPorts({ app: {}, manifest: { version: '1.2.3' } }, 'https://example.org/repo');
+  await ports.fetchCommons('https://commons.wikimedia.org/w/api.php?action=query');
+  assert.equal(sent[0].headers['Api-User-Agent'], 'VisualAgentMap-Obsidian-plugin/1.2.3 (https://example.org/repo)');
+});

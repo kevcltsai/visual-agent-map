@@ -3287,9 +3287,9 @@ export const en = {
   "ui.settings_note_style_page_desc": "The style AI uses for notes, by card type.",
   "ui.settings_note_style_intro":
     "Pick the note style AI uses for each card type. A style picked on a card or for one run still wins.",
-  "ui.settings_selection_ai_name": "Offer “Translate image” when clicking an image",
+  "ui.settings_selection_ai_name": "Offer “Translate image” in a picture's right-click menu",
   "ui.settings_selection_ai_desc":
-    "Clicking an image in a note offers a translated version of it. Needs a Codex model; Claude cannot draw images.",
+    "Right-click a picture in a note to make a version of it in another language. Needs a Codex model; Claude cannot draw images.",
   "ui.settings_map_chat_records_name": "Save map AI conversations",
   "ui.settings_map_chat_records_desc":
     "Saved in each mind map's folder so you can pick up where you left off, and kept for later analysis. The content includes your notes; VAM does not upload it, but if you sync your vault, the records sync with it.",

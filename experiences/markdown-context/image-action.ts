@@ -1,4 +1,5 @@
-import { Component, MarkdownView, type App } from "obsidian";
+import { Component, MarkdownView, Menu, type App } from "obsidian";
+import { t } from "../../i18n";
 import {
   ImageTranslateAction,
   markdownImageTarget,
@@ -9,14 +10,14 @@ import {
 export { markdownImageTarget };
 
 interface MarkdownImageActionOptions extends ImageTranslateOptions {
-  /** Offer the translate action when an image in a note is clicked (the setting). */
-  autoOpen: () => boolean;
+  /** Offer the translate action in the right-click menu of an image in a note (the setting). */
+  inMenu: () => boolean;
 }
 
 /**
- * Which embed in `markdown` the clicked image came from. VAM notes often show the same image twice (preview and
+ * Which embed in `markdown` the image came from. VAM notes often show the same image twice (preview and
  * detail), so a single match is not enough: the reading view's line range, the editor position, or the order of
- * the rendered copies picks the one that was clicked. Null when none of these can tell.
+ * the rendered copies picks the right one. Null when none of these can tell.
  */
 function locateImageToken(
   view: MarkdownView,
@@ -62,8 +63,8 @@ function locateImageToken(
 }
 
 /**
- * The image action of Markdown notes: clicking an image in a note offers a translated version of it. (Selected text is
- * handled by annotations, see `annotations/controller.ts`.)
+ * The image action of Markdown notes: the right-click menu of an image offers a translated version of it. A plain click stays
+ * Obsidian's own. (Selected text is handled by annotations, see `annotations/controller.ts`.)
  */
 export class MarkdownImageAction extends Component {
   private imageAction!: ImageTranslateAction;
@@ -77,10 +78,10 @@ export class MarkdownImageAction extends Component {
 
   onload(): void {
     this.imageAction = this.addChild(new ImageTranslateAction(this.app, this.options));
-    this.registerDomEvent(activeDocument, "click", event => {
+    // Capture: the reading view has no menu on an image and enlarges it instead, unless a menu has claimed the event first.
+    const onMenu = (event: MouseEvent): void => {
       const image = event.target;
-      if (!(image instanceof HTMLImageElement) || !this.options.autoOpen()) return;
-      if (image.closest(".vam-image-action")) return;
+      if (!(image instanceof HTMLImageElement) || !this.options.inMenu()) return;
       const view = this.app.workspace
         .getLeavesOfType("markdown")
         .map(leaf => leaf.view)
@@ -98,8 +99,14 @@ export class MarkdownImageAction extends Component {
         }
         return target === image.currentSrc || target === image.src;
       });
-      // An image offers one action, a translated version of itself.
-      this.imageAction.show(view, image, locateImageToken(view, image, markdown, tokens));
-    });
+      const token = locateImageToken(view, image, markdown, tokens);
+      Menu.forEvent(event).addItem(item =>
+        item
+          .setTitle(t("ui.image_translate_action"))
+          .setIcon("languages")
+          .onClick(() => this.imageAction.show(view, image, token, { x: event.clientX, y: event.clientY }))
+      );
+    };
+    this.registerDomEvent(activeDocument, "contextmenu", onMenu, { capture: true });
   }
 }

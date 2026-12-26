@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Clicking a picture in a note now does only what Obsidian does. "Translate image" no longer pops up over it: it is in the picture's right-click menu, while editing and while reading. The setting that turned the button off now takes the entry out of that menu; if you had it off, it stays off.
+- The VAM icon in Obsidian's left ribbon stays where you put it. It is no longer held at the bottom, and the two lines around it are gone.
 - Ask the AI chat for covers and nothing else: for one card, the ones you selected, a branch or the whole map. Nothing is researched and no note's text changes. It looks for every card, abstract topics too, tries another way when one finds nothing, and names the cards it could not find one for, with the reason and a way to look again. You see the number of cards before a large one starts, can stop at any time, and one Undo takes all of them off.
 - A picture you ask the AI chat to put into a note stays in the note. It no longer becomes the card's cover as well; ask for a cover to get one. Covers you already have stay.
 - Searching Wikimedia Commons is no longer held to 10 requests a minute: VAM now names its public page with every request, as Wikimedia asks. Picture books search there too.

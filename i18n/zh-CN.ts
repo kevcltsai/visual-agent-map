@@ -3074,8 +3074,9 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.settings_claude_path_desc": "VAM 用它启动 Claude Code。",
   "ui.settings_note_style_page_desc": "AI 写笔记用的风格，按卡片类型设置。",
   "ui.settings_note_style_intro": "为每种卡片类型选 AI 写笔记的风格。在卡片上或单次运行时另外选的风格，仍以那边为准。",
-  "ui.settings_selection_ai_name": "点图片时提供“翻译图片”",
-  "ui.settings_selection_ai_desc": "点笔记里的图片时，提供翻译成另一种语言的图片。需要 Codex 模型，Claude 无法画图。",
+  "ui.settings_selection_ai_name": "图片的右键菜单提供“生成翻译图片”",
+  "ui.settings_selection_ai_desc":
+    "在笔记里的图片上按右键，就能生成翻译成另一种语言的图片。需要 Codex 模型，Claude 无法画图。",
   "ui.settings_map_chat_records_name": "保存思维导图 AI 对话",
   "ui.settings_map_chat_records_desc":
     "存放在每张思维导图的文件夹里，重新打开后可以接着聊，也留作日后分析。内容包含你的笔记；VAM 不会上传，但如果你同步了库，记录会跟着同步。",

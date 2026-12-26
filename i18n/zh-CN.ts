@@ -1144,10 +1144,10 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.card_action_off_deeper": "这张卡已有完整研究",
   "ui.card_action_off_plain_tab": "分页只能看和改文字；研究和改树请到“原版”",
   "ui.card_action_off_folder_copy": "只能查看：这是复制文件夹得到的副本，要编辑请用标题菜单的“复制”",
-  "ui.selection_locked_one_0":
-    "△ 其中 1 张已锁定或正在合并（{0}），这一组不能改颜色、尺寸、位置或合并。把它移出选取，或先解除锁定。",
+  "ui.selection_locked_one_0": "△ “{0}”已锁定，不能用 AI 合并。要合并，按“⋯”→“不用 AI，直接接起来”，或先解除锁定。",
   "ui.selection_locked_0_1":
-    "△ 其中 {0} 张已锁定或正在合并（{1}），这一组不能改颜色、尺寸、位置或合并。把它移出选取，或先解除锁定。",
+    "△ 其中 {0} 张已锁定（{1}），不能用 AI 合并。要合并，按“⋯”→“不用 AI，直接接起来”，或先解除锁定。",
+  "ui.selection_merging_0": "△ 正在合并：{0}。等它做完，或把它移出选择。",
   "ui.batch_color": "颜色 ▾",
   "ui.batch_color_title_0": "{0} 张卡的颜色",
   "ui.batch_color_mixed": "未统一",

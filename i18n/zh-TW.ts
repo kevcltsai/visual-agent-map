@@ -1145,9 +1145,10 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.card_action_off_plain_tab": "分頁只能看和改文字；研究和改樹請到「原版」",
   "ui.card_action_off_folder_copy": "只能檢視：這是複製資料夾得到的複本，要編輯請用標題選單的「複製」",
   "ui.selection_locked_one_0":
-    "△ 其中 1 張已鎖定或正在合併（{0}），這一組不能改顏色、尺寸、位置或合併。把它移出選取，或先解除鎖定。",
+    "△ 「{0}」已鎖定，不能用 AI 合併。要合併，按「⋯」→「不用 AI，直接接起來」，或先解除鎖定。",
   "ui.selection_locked_0_1":
-    "△ 其中 {0} 張已鎖定或正在合併（{1}），這一組不能改顏色、尺寸、位置或合併。把它移出選取，或先解除鎖定。",
+    "△ 其中 {0} 張已鎖定（{1}），不能用 AI 合併。要合併，按「⋯」→「不用 AI，直接接起來」，或先解除鎖定。",
+  "ui.selection_merging_0": "△ 正在合併：{0}。等它做完，或把它移出選取。",
   "ui.batch_color": "顏色 ▾",
   "ui.batch_color_title_0": "{0} 張卡的顏色",
   "ui.batch_color_mixed": "未統一",

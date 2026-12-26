@@ -1225,9 +1225,10 @@ export const en = {
   "ui.card_action_off_folder_copy":
     "View only: this map is a copy of a folder. Use Duplicate in the title menu to make your own",
   "ui.selection_locked_one_0":
-    "△ 1 of them is locked or being merged ({0}), so this group cannot change color, size, position or merge. Take it out of the selection, or unlock it first.",
+    "△ {0} is locked, so AI cannot merge this group. To merge without AI, choose “⋯” → “Join them as they are, without AI”, or unlock it first.",
   "ui.selection_locked_0_1":
-    "△ {0} of them are locked or being merged ({1}), so this group cannot change color, size, position or merge. Take them out of the selection, or unlock them first.",
+    "△ {0} of them are locked ({1}), so AI cannot merge this group. To merge without AI, choose “⋯” → “Join them as they are, without AI”, or unlock them first.",
+  "ui.selection_merging_0": "△ Being merged: {0}. Wait until it is done, or take it out of the selection.",
   "ui.batch_color": "Color ▾",
   "ui.batch_color_title_0": "Color for {0} cards",
   "ui.batch_color_mixed": "Mixed",

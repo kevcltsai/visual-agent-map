@@ -1,3 +1,4 @@
+import { keptAsDraft } from "./research-report";
 import type { CardChatParts } from "./chat-turns";
 import { oneTimeMediaFrom } from "../../core/one-time-media";
 import { errorMessage } from "../../core/error-message";
@@ -326,7 +327,7 @@ export class TopicChatTurns {
   }
   /** The answer is there and waits as a draft: no failure, and nothing to ask the AI again. */
   private settleDraft(entry: TopicChatEntry, reason: string | null | undefined, live: () => boolean): boolean {
-    if (reason !== t("ui.research_draft_kept")) return false;
+    if (!reason || !keptAsDraft(reason)) return false;
     this.settleTopicChat(entry, reason, live, true, "done");
     return true;
   }

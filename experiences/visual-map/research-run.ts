@@ -15,7 +15,7 @@ import { type AiResult, type TaskContext } from "../../ai/types";
 import { researchTopicTask } from "./steps/fragments";
 import { researchContext } from "./ai-mode";
 import { CardStopped } from "./expansion-batch";
-import { failedCards, failedNext } from "./research-report";
+import { failedCards, failedNext, keptAsDraft } from "./research-report";
 import { type RunOnceModel, type TaskOptions } from "./modals";
 import {
   type CardWrite,
@@ -367,9 +367,7 @@ export class ResearchRun {
           // A batch that never started is told by the rejection of this call.
           if (state.status === "completed" && state.failures.length && anyAccepted) {
             // A card the user changed meanwhile did not fail: what AI wrote waits as a draft.
-            const failed = state.failedPaths.filter(
-              (_, at) => !state.failures[at].endsWith(t("ui.research_draft_kept"))
-            );
+            const failed = state.failedPaths.filter((_, at) => !keptAsDraft(state.failures[at]));
             const left = state.failures.length - (state.failedPaths.length - failed.length);
             new Notice(
               [

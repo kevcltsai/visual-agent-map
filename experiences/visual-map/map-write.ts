@@ -21,7 +21,7 @@ import { clone, type MapDocument, type MapNode } from "../../map-model";
 import { History, type FollowingMove } from "../../map-history";
 import { type Note, type NotePatch, type Repository, isPlaceholder } from "../../repository";
 import { justDoneOf } from "./just-done";
-import { changedMarks, marksOf, unchangedMarks } from "./note-undo";
+import { followingMarks, marksBack } from "./note-undo";
 import { MapConflictModal } from "./modals";
 import { readOrder } from "./note-loading";
 
@@ -481,10 +481,9 @@ export class MapWrite {
    * kept as it is on the screen, unless `map` changes it in the same step; `undoable` says no when the writes turned out to change nothing.
    */
   async editNotes(
-    label: string,
     notes: ReadonlyArray<Pick<MapNode, "path">>,
     write: (path: string, repo: Repository) => Promise<unknown>,
-    options: { map?: (map: MapDocument) => void; undoable?: () => boolean } = {}
+    options: { label: string; map?: (map: MapDocument) => void; undoable?: () => boolean }
   ): Promise<TransactionEntry> {
     const viewport = clone(this.map!.viewport);
     const transaction = this.beginMapTransaction();
@@ -495,7 +494,7 @@ export class MapWrite {
         map.viewport = clone(viewport);
         options.map?.(map);
       })
-      .commit({ deferRebuild: true, label });
+      .commit({ deferRebuild: true, label: options.label });
     if (options.undoable?.() !== false) this.history.push(entry);
     await this.refreshAfterSavedChange();
     return entry;
@@ -539,8 +538,7 @@ export class MapWrite {
       return "discarded";
     const after = await this.plugin.repo.readNote(node.path, this.map ?? undefined);
     const written = followsSummary ? after : null;
-    // What the write changed besides the patch: a new summary ends the mark of an AI-written one, a completed card loses its error.
-    const marks = changedMarks(current, after).filter(field => !(field in patch));
+    const marks = followingMarks(patch, current, after);
     // Undo and redo put text back only over the text this step left: words typed in the note since stay, and the step refuses.
     const typed = NOTE_TEXT_FIELDS.filter(key => key in patch);
     const unchangedSince = async (repo: Repository, from: Note | NotePatch): Promise<Note> => {
@@ -571,7 +569,7 @@ export class MapWrite {
       undo: async (scope?: Repository) => {
         const latest = await unchangedSince(scope ?? this.plugin.repo, after);
         // A mark somebody changed since stays, as a later edit of the preview does.
-        const restore = { ...before, ...marksOf(current, unchangedMarks(marks, latest, after)) };
+        const restore = { ...before, ...marksBack(marks, current, after, latest) };
         if (written) {
           // The preview is put back only while it is still exactly what this change wrote; a later edit of it stays.
           if (latest.preview !== written.preview || latest.previewAutoHash !== written.previewAutoHash) {

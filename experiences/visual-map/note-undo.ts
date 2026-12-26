@@ -6,19 +6,6 @@ import { t } from "../../i18n";
 import type { Note, NotePatch, Repository } from "../../repository";
 import type { Action } from "./session/map-session";
 
-/** What a note says about its text besides the text: how far its research went, on what, and what went wrong. A write of the text changes them too. */
-const MARKS = [
-  "status",
-  "lastError",
-  "detailFormatIssues",
-  "researchMode",
-  "researchOverview",
-  "researchDepthMark",
-  "researchOutline",
-  "webBasis",
-  "researchRetrievedAt"
-] as const satisfies readonly (keyof Note)[];
-type Mark = (typeof MARKS)[number];
 /**
  * Every field an AI write can change. The rest of a Note is derived when it is read (preview, model) or belongs
  * to the user (title, tags, look, lock), and an undo never touches it. A new AI-written field is added here, once.
@@ -34,7 +21,15 @@ const TRACKED: readonly (keyof Note)[] = [
   "detailAiHash",
   "summaryAiHash",
   "summaryTextHash",
-  ...MARKS,
+  "status",
+  "lastError",
+  "detailFormatIssues",
+  "researchMode",
+  "researchOverview",
+  "researchDepthMark",
+  "researchOutline",
+  "webBasis",
+  "researchRetrievedAt",
   "titleSuggestion",
   "alignedTo"
 ];
@@ -64,15 +59,27 @@ const valueOf = (note: Note, field: keyof Note): unknown =>
       : note[field];
 const differs = (a: unknown, b: unknown): boolean => JSON.stringify(a) !== JSON.stringify(b);
 
-/** The marks one write changed. */
-export const changedMarks = (before: Note, after: Note): Mark[] =>
-  MARKS.filter(field => differs(valueOf(before, field), valueOf(after, field)));
-/** Those of `marks` that `latest` still has as the write left them. */
-export const unchangedMarks = (marks: readonly Mark[], latest: Note, after: Note): Mark[] =>
-  marks.filter(field => !differs(valueOf(latest, field), valueOf(after, field)));
-/** The patch that gives a note these marks as `note` has them. */
-export const marksOf = (note: Note, marks: readonly Mark[]): NotePatch =>
-  Object.fromEntries(marks.map(field => [field, valueOf(note, field)]));
+type Mark = "researchOutline" | "webBasis" | "lastError";
+/**
+ * The marks a write of `patch` changed that the patch does not name: a new summary ends the mark of an outline sentence, the AI's text
+ * says anew what it rests on, a completed card has no error. Any other difference is of another writer (a run that ended meanwhile)
+ * and not for this undo to take back.
+ */
+export function followingMarks(patch: NotePatch, before: Note, after: Note): Mark[] {
+  const follow: Mark[] = [
+    ...(patch.summary !== undefined ? (["researchOutline"] as const) : []),
+    ...(patch.aiDetail ? (["webBasis"] as const) : []),
+    ...(patch.status === "completed" ? (["lastError"] as const) : [])
+  ];
+  return follow.filter(field => !(field in patch) && differs(valueOf(before, field), valueOf(after, field)));
+}
+/** The patch that puts these marks back as `before` has them, without those that somebody changed since the write (`after`). */
+export const marksBack = (marks: readonly Mark[], before: Note, after: Note, latest: Note): NotePatch =>
+  Object.fromEntries(
+    marks
+      .filter(field => !differs(valueOf(latest, field), valueOf(after, field)))
+      .map(field => [field, valueOf(before, field)])
+  );
 
 /** True when an undo sees no difference between the two: a write may then join the step that ended with `a`. */
 export const sameForUndo = (a: Note, b: Note): boolean =>

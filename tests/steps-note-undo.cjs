@@ -116,3 +116,19 @@ test('a mark that changed after a typed summary is not taken back with it', asyn
   const note = await h.repo.readNote(path);
   assert.deepEqual([note.summary, note.status, note.lastError, note.researchOverview], ['AI sentence', 'error', 'broke', true]);
 });
+
+test('a run that ends while a title is written: undoing the title leaves the status the run gave', async () => {
+  const h = await fast({ ask: entry => answer(entry) });
+  const { path, id } = h.kids[0], node = h.view.map.nodes.find(item => item.id === id);
+  await h.repo.updateNote(path, { status: 'running' });
+  const guarded = h.repo.updateNoteGuarded.bind(h.repo);
+  h.repo.updateNoteGuarded = async (...args) => {
+    h.repo.updateNoteGuarded = guarded;
+    const outcome = await guarded(...args);
+    await h.repo.updateNote(path, { status: 'completed' });
+    return outcome;
+  };
+  await h.view.mapWrite.noteChange(node, { title: 'New name' });
+  await h.view.historyTravel.travel(false);
+  assert.equal((await h.repo.readNote(path)).status, 'completed');
+});

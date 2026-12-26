@@ -1783,7 +1783,7 @@ test('T9 G: rerunning a hand-edited chapter asks first (nothing runs); confirmin
   assert.deepEqual(r.calls, [], 'nothing runs before the answer');
   const ask = r.asked();
   assert.ok(ask);
-  assert.ok(texts(ask).includes('重跑會蓋掉你的修改和備註。舊的內容會先備份到「筆記風格」資料夾的「備份 > 筆記」裡，想找回就從那裡複製回來。仍要重跑嗎？'));
+  assert.ok(texts(ask).includes('重跑會蓋掉你的修改和備註。舊的內容會先備份，想找回就在卡片上按右鍵，選「更多 > 打開舊版」。仍要重跑嗎？'));
   const fp = await r.fpNow();
   r.click(r.drawBar(), '仍要'); await dom.tick(); await dom.tick();
   assert.equal(r.calls.length, 1);
@@ -2561,7 +2561,7 @@ test('T5 pages wiring: the menu item is on the root card only, at gate 2 or done
 test('T5 pages end: only written pages count as rewritten; a page that kept its text is named with what to press', () => {
   const { load } = require('./support.cjs');
   const { pagesEnded } = load('experiences/visual-map/book-chapter-rewrite.ts', { obsidian: require('./support.cjs').obsidian });
-  const old = "This can't be undone. The old pages are in Backups, in the note style folder.";
+  const old = 'This can\'t be undone. To see an old page, right-click its card and choose More > "Open the earlier version".';
   assert.equal(pagesEnded(2, false, '', ''), `Chapter pages rewritten: 2. ${old}`);
   assert.equal(pagesEnded(0, false, 'chapter 1', ''), 'Not rewritten, page text unchanged: chapter 1. To try again, choose "Rewrite this part" on that card.');
   assert.match(pagesEnded(1, false, 'chapter 2', ''), /rewritten: 1\. This can't be undone.*Not rewritten, page text unchanged: chapter 2\./);

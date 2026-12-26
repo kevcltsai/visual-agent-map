@@ -990,7 +990,7 @@ export const en = {
   "ui.summary_rewrite_failed_0": 'The summary of "{0}" was not rewritten; your text is unchanged.',
   "ui.summary_rewrite_changed_meanwhile_0": '"{0}" changed meanwhile, so the new summary was not saved.',
   "ui.summary_unsure_backed_up_0":
-    '{0} summary(ies) of unknown origin were updated. The old text is in the "Backup" folder inside the note style folder.',
+    '{0} summary(ies) of unknown origin were updated. To get the old text back, right-click the card and choose More > "Open the earlier version".',
   "ui.export_or_share_map": "Export or share map",
   "ui.share": "Share",
   "ui.share_markdown": "Markdown",
@@ -3238,8 +3238,7 @@ export const en = {
     "Rewrite the whole note so old and new findings read as one. Findings that disagree are both kept and marked.",
   "ui.editor_update_desc_top":
     "Keep the old text as it is and put the new findings at the top of each section, under a dated heading.",
-  "ui.editor_update_desc_fresh":
-    "Replace the note with the new findings only. The old note is copied to the backups folder first.",
+  "ui.editor_update_desc_fresh": "Replace the note with the new findings only. The old note is backed up first.",
   "ui.editor_example_caption":
     "Sample note. It shows the section names of the chosen structure and the shape the format rules give; no AI is used.",
   "ui.editor_example_label": "Sample note",
@@ -4055,6 +4054,7 @@ export const en = {
   "ui.command_book_note_undo": "Picture book: undo the last applied notes",
   "ui.command_parent_conclusions": "Make upper cards state their conclusion",
   "ui.command_maintenance": "Maintenance and diagnostics…",
+  "ui.command_old_version": "Open an earlier version of a note…",
   "ui.book_note_undo_unavailable": "There is nothing to undo.",
   "ui.book_note_undo_refused": "The undo did not go through, so the chapter was not changed.",
   "ui.book_note_undo_none": "Nothing was restored: those paragraphs were edited after the rewrite.",
@@ -4080,7 +4080,7 @@ export const en = {
   "ui.book_review_hand_failed_0": "⚠ Not rewritten: {0}",
   "ui.book_review_hand_changed": "⚠ The chapter text changed again; the queued rewrite was cancelled",
   "ui.book_rerun_overwrite_ask":
-    "Rerunning will overwrite your edits and notes. The old text is backed up first, in the note style folder under Backups > Notes: copy it back from there to get it again. Rerun anyway?",
+    'Rerunning will overwrite your edits and notes. The old text is backed up first: to get it again, right-click the card and choose More > "Open the earlier version". Rerun anyway?',
   "ui.book_rerun_overwrite_go": "Rerun anyway",
   "ui.book_stale_proof": "Edited, not re-checked",
   "ui.book_panel_reason_unmet_plain": "Some items did not pass proofreading",
@@ -4118,7 +4118,8 @@ export const en = {
   "ui.book_pages_stopped": "Stopped: chapter pages rewritten: {0}; the rest stay as they were",
   "ui.book_pages_sep": ", ",
   "ui.book_pages_label": "chapter {0}",
-  "ui.book_pages_old": "This can't be undone. The old pages are in Backups, in the note style folder.",
+  "ui.book_pages_old":
+    'This can\'t be undone. To see an old page, right-click its card and choose More > "Open the earlier version".',
   "ui.book_pages_failed_0_1": 'Not rewritten, page text unchanged: {0}. To try again, choose "{1}" on that card.',
   "ui.book_rerun_tag": "Working",
   "ui.book_panel_lead_sep": ", ",
@@ -4412,7 +4413,7 @@ export const en = {
   "ui.plain_tab_not_deleted_0":
     'The tab "{0}" was not deleted: a note could not be backed up or written. Nothing changed.',
   "ui.plain_tab_texts_left_0":
-    "The text of these cards could not be brought back: {0}. The backup is in your style folder.",
+    'The text of these cards could not be brought back: {0}. It is backed up: right-click the card and choose More > "Open the earlier version".',
   "ui.plain_dialog_add_title": "New tab",
   "ui.plain_dialog_add": "Add",
   "ui.plain_dialog_edit_title": "Change name and tone",
@@ -5194,7 +5195,17 @@ export const en = {
   "ui.quick_switch_proof": "Check against sources",
   "ui.saved_card_0": "Saved as a new card: {0}",
   "ui.saved_card_failed_0": "New card not saved: {0}",
-  "ui.saved_chat_0": "Chat saved as a note: {0}"
+  "ui.saved_chat_0": "Chat saved as a note: {0}",
+  "ui.old_version_tab_0": "{0} (earlier version)",
+  "ui.old_version_pick": "Saved versions",
+  "ui.old_version_copy": "Copy the whole text",
+  "ui.old_version_gone": "This earlier version is no longer on this computer.",
+  "ui.old_version_search": "Search by the note's name…",
+  "ui.old_version_none": "No earlier version found.",
+  "ui.old_versions_sync_ask":
+    "Earlier versions of your notes show up in search and link suggestions. VAM can put them where Obsidian does not show them. They then stay on this computer only: Obsidian Sync takes them off your other devices.",
+  "ui.old_versions_sync_move": "Put them away",
+  "ui.old_versions_sync_stay": "Leave them there"
 } as const;
 
 export type TranslationKey = keyof typeof en;

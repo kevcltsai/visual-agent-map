@@ -1,4 +1,5 @@
 import { contentHash } from "../content-hash";
+import { readTags, writeTags } from "../note-tags";
 import { frontmatter, setFrontmatterKeys } from "../repository-frontmatter";
 import { REFERENCE_START } from "../repository-note-body";
 import { plainClose as close, plainOpen as open, sectionBounds, withoutTabSections, type PlainPart } from "./strip";
@@ -47,7 +48,7 @@ export function readPlain(content: string, tab: string): PlainStored | undefined
   const fm = frontmatter(content);
   const k = keys(tab);
   const summary = text(fm[k.summary]);
-  const preview = sectionBounds(content, tab)?.body ?? "";
+  const preview = readTags(sectionBounds(content, tab)?.body ?? "");
   if (!summary.trim() && !preview) return undefined;
   return {
     summary,
@@ -104,7 +105,7 @@ export function writePlain(content: string, tab: string, stored: PlainStored | u
   const preview = safePreview(stored.preview);
   if (!preview) return withKeys;
   const block = `## ${heading.replace(/\s+/g, " ").trim()}\n\n${open(tab)}\n${preview}\n${close(tab)}`;
-  return withBlock(withKeys, block);
+  return withBlock(withKeys, writeTags(block, "ai", content));
 }
 
 /** True when the text is no longer the one a run wrote: it is the user's, and no run replaces it. */
@@ -193,7 +194,7 @@ export function readPlainDetail(content: string, tab: string): PlainDetailStored
   if (!body) return undefined;
   const fm = frontmatter(content);
   const k = detailKeys(tab);
-  return { text: body, source: text(fm[k.source]), hash: text(fm[k.hash]) };
+  return { text: readTags(body), source: text(fm[k.source]), hash: text(fm[k.hash]) };
 }
 
 /** The note with this tab's rewritten Detail written (or removed when `stored` is undefined). Only its two keys and its section change. */
@@ -210,5 +211,5 @@ export function writePlainDetail(
   const withKeys = setFrontmatterKeys(bare, { [k.source]: stored.source, [k.hash]: stored.hash });
   const body = safePreview(stored.text);
   const block = `## ${heading.replace(/\s+/g, " ").trim()}\n\n${open(tab, "plain-detail")}\n${body}\n${close(tab, "plain-detail")}`;
-  return withBlock(withKeys, block);
+  return withBlock(withKeys, writeTags(block, "ai", content));
 }

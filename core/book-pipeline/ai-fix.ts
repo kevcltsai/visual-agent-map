@@ -13,6 +13,7 @@ import { findNotes } from "./book-notes";
 import { chapterLength, lengthBody, type LengthUnit } from "./settings";
 import { forbiddenSyntax } from "./notes-apply";
 import { withoutLeadingMark } from "./source-marks";
+import { readTags, writeTags } from "../note-tags";
 
 /** One edit as the step parser read it. */
 export interface RawAiEdit {
@@ -248,7 +249,7 @@ export function applyAiEdits(
   const wanted = new Map(targets.map(target => [target.id, !!target.absent]));
   const done = new Set<string>();
   const outcomes: AiEditOutcome[] = [];
-  let current = text;
+  let current = readTags(text); // the model quotes the text as it was shown
   let applied = 0;
   for (const edit of edits) {
     if (!wanted.has(edit.id) || done.has(edit.id)) continue;
@@ -260,7 +261,7 @@ export function applyAiEdits(
       outcomes.push({ id: edit.id, applied: true });
     } else outcomes.push({ id: edit.id, applied: false, reason: result.reason });
   }
-  return { text: current, outcomes, applied };
+  return { text: applied ? writeTags(current, "ai", text) : text, outcomes, applied };
 }
 
 /** The reasons of the edits that were refused, by id. */

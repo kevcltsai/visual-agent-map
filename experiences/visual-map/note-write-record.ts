@@ -9,7 +9,6 @@ import { History, joinCardUndo, type CardUndoItem } from "../../map-history";
 import { type Note, type Repository } from "../../repository";
 import { justDoneOf, type JustDone } from "./just-done";
 import { AiNoteWriter, NoteTextWriter } from "./ai-note-write";
-import { backupNoteFile } from "./note-backup";
 import type { WritebackHooks } from "./topic-run";
 import type { CardWrite } from "./card-research";
 import type { ChartSteps, ChartTarget } from "./research-charts";
@@ -264,8 +263,7 @@ export class NoteWriteRecord {
   }
   /**
    * What the "only the new content" write-back needs from the vault: the whole text of the note file and a byte-exact backup
-   * of it under `<style folder>/<Backups>/<Notes>/`. Each folder level is the first spelling that already exists. The
-   * folders are created only when a backup is made.
+   * of it (note-backup.ts).
    */
   writebackHooks(): WritebackHooks {
     const vault = this.host.app().vault;
@@ -276,12 +274,7 @@ export class NoteWriteRecord {
         return vault.read(file);
       },
       backupNote: async (path, content) => {
-        const saved = await backupNoteFile(vault, {
-          styleFolder: this.host.cards().noteStyles.folder(),
-          language: this.plugin.settings.language,
-          path,
-          content
-        });
+        const saved = await this.plugin.backupBookNote(path, content);
         if (saved.ok) this.justDone.backedUp(path, saved.path);
         return saved;
       }

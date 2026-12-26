@@ -1287,12 +1287,6 @@ body .workspace-leaf-content.vam-topic-markdown .markdown-source-view.mod-cm6 .m
 .vam-map-sources-external-note { font-size: var(--font-ui-smaller); }
 @media (prefers-reduced-motion: reduce) { .vam-map-sources-panel, .vam-map-sources-row.is-new { animation: none; } }
 
-
-
-
-
-
-
 .vam-annotation { border-bottom: 1px solid rgba(var(--color-yellow-rgb), 0.9); background: rgba(var(--color-yellow-rgb), 0.22); }
 .vam-annotation.is-failed { border-bottom-style: dashed; border-bottom-color: rgba(var(--color-orange-rgb), 0.9); background: rgba(var(--color-orange-rgb), 0.18); }
 ::highlight(vam-annotation) { background-color: rgba(var(--color-yellow-rgb), 0.22); }

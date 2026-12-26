@@ -107,6 +107,7 @@ export class MarkdownImageAction extends Component {
           .onClick(() => this.imageAction.show(view, image, token, { x: event.clientX, y: event.clientY }))
       );
     };
-    this.registerDomEvent(activeDocument, "contextmenu", onMenu, { capture: true });
+    // Not activeDocument: the plugin may be enabled or updated from Obsidian's settings, which are a window of their own.
+    this.registerDomEvent(this.app.workspace.containerEl.ownerDocument, "contextmenu", onMenu, { capture: true });
   }
 }

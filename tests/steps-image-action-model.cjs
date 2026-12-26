@@ -30,7 +30,7 @@ class FakeElement {
 }
 
 function setup(modelRef, inMenu = true, page = {}) {
-  const listeners = {}, menus = new Map();
+  const listeners = {}, menus = new Map(), targets = new Set();
   // Obsidian's Menu.forEvent: one menu per event, the host's own entries in it too; asking for it claims the event.
   class Menu {
     static forEvent(event) { event.defaultPrevented = true; if (!menus.has(event)) menus.set(event, new Menu()); return menus.get(event); }
@@ -40,7 +40,7 @@ function setup(modelRef, inMenu = true, page = {}) {
   class Component {
     load() { this.onload?.(); }
     unload() { this.onunload?.(); }
-    registerDomEvent(target, type, listener) { (listeners[type] ??= []).push(listener); }
+    registerDomEvent(target, type, listener) { targets.add(target); (listeners[type] ??= []).push(listener); }
     registerEvent() {}
     addChild(child) { child.load(); return child; }
   }
@@ -61,7 +61,7 @@ function setup(modelRef, inMenu = true, page = {}) {
     editor: { getValue: () => markdown, getSelection: () => selected, getCursor: () => ({ line: 0, ch: 0 }), posToOffset: () => markdown.indexOf(selected), replaceRange() {} }
   });
   const app = {
-    workspace: { containerEl: new FakeElement(), getLeavesOfType: () => [{ view }], getActiveViewOfType: () => view, on: () => ({}) },
+    workspace: { containerEl: Object.assign(new FakeElement(), { ownerDocument: { name: 'notes window' } }), getLeavesOfType: () => [{ view }], getActiveViewOfType: () => view, on: () => ({}) },
     metadataCache: { getFirstLinkpathDest: link => page.resolve?.(link) ?? null }
   };
   const sentModels = [];
@@ -69,7 +69,7 @@ function setup(modelRef, inMenu = true, page = {}) {
   ai.load();
   const fire = (type, event = {}) => { for (const listener of listeners[type] ?? []) listener(event); };
   const rightClick = target => { const event = { target, clientX: 40, clientY: 30 }; fire('contextmenu', event); return { event, items: menus.get(event)?.items ?? [] }; };
-  return { ai, app, fire, rightClick, sentModels, image: new HTMLImageElement(), markdownImageTarget };
+  return { ai, app, fire, rightClick, targets, sentModels, image: new HTMLImageElement(), markdownImageTarget };
 }
 
 const hintOf = app => {
@@ -166,6 +166,12 @@ test('the right-click menu of an image has one entry; the choices open only when
   assert.deepEqual(app.workspace.containerEl.children, []);
   items[0].run();
   assert.equal(app.workspace.containerEl.children.length, 1);
+});
+
+test('it listens to the window of the notes, not to the settings window the plugin may be enabled from', () => {
+  const { app, targets } = setup({ value: 'gpt-5.6-luna' });
+  assert.ok(targets.has(app.workspace.containerEl.ownerDocument));
+  assert.equal(targets.size, 2, 'that document, and the window for its resize');
 });
 
 test('with the setting off, or beside an image, the right click stays Obsidian\'s own', () => {

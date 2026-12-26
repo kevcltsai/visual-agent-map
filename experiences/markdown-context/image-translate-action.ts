@@ -119,13 +119,14 @@ export class ImageTranslateAction extends Component {
   }
 
   onload(): void {
-    this.registerDomEvent(activeDocument, "pointerdown", event => {
+    const doc = this.app.workspace.containerEl.ownerDocument;
+    this.registerDomEvent(doc, "pointerdown", event => {
       const inside = targetIs(event.target, Element) && event.target.closest(".vam-image-action");
       if (!inside) this.hide();
     });
-    this.registerDomEvent(activeDocument, "scroll", () => this.hide(), true);
+    this.registerDomEvent(doc, "scroll", () => this.hide(), true);
     this.registerDomEvent(window, "resize", () => this.hide());
-    this.registerDomEvent(activeDocument, "keydown", event => {
+    this.registerDomEvent(doc, "keydown", event => {
       if (event.key === "Escape" && this.popover) this.hide();
     });
   }

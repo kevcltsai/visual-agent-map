@@ -1,7 +1,14 @@
 import { searchCommons, type CommonsFetch, type CommonsQueue } from "../../core/book-pipeline/commons-search";
 import { coverCandidates, coverDownloadUrl } from "../../core/book-pipeline/cover";
+import { runCoverSearch } from "../../core/steps/cover-search/step";
 import type { CoverSources } from "./chat-cover-finder";
 import type { CommonsPorts } from "./commons-ports";
+
+/** The AI that names what to look for and picks among what came. */
+export const aiCoverAsk =
+  (calls: Parameters<typeof runCoverSearch>[0]): CoverSources["ask"] =>
+  (request, signal) =>
+    runCoverSearch(calls, request, { signal });
 
 /**
  * The pictures find_covers chooses from. Commons is asked one phrase at a time through the queue every feature shares; its limits

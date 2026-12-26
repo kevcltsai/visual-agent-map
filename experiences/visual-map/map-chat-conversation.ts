@@ -53,7 +53,7 @@ import type { MapChatTurnRecord, TurnEndFields } from "./map-chat-turn-record";
 import type { ChatPreviewAnchor, ChatPreviewMove } from "./map-chat-types";
 import { plannedLabel } from "./chat-unseen";
 import { TopicChatSteers, type TopicSteerEntry } from "./topic-chat-steer";
-import { planReasonText } from "./chat-plan-reason";
+import { planCallsText, planReasonText } from "./chat-plan-reason";
 import { bothResearchKinds, heldResearchLine, userMessages } from "./chat-research-offers";
 import { dropUnmadeDoubt, nameDoubt } from "./map-chat-doubt";
 
@@ -448,12 +448,7 @@ export class MapChatConversation {
       plan.reasons.map(reason =>
         planReasonText(reason, result, baseline.selectedCount, run?.state.researchTargets ?? 0, plan.nameHeld)
       );
-    // How often a cover that is hard to find is looked for is bounded by time, so its calls are a "from", never an "at most".
-    const covers = result.actions.some(action => action.kind === "run_map_action" && action.action === "find_covers");
-    const estimateOf = (calls: number): string =>
-      calls
-        ? t(covers ? "ui.map_chat_plan_calls_covers_0" : "ui.map_chat_plan_calls_0", calls)
-        : t("ui.map_chat_plan_calls_none");
+    const estimateOf = (calls: number): string => planCallsText(calls, result.actions);
     /** The button that switches the research of the plan to the other kind before it is applied. */
     const otherResearch = (): Pick<MapChatPlanCard, "otherResearch"> => {
       const kind = researchKindOf(result.actions);
@@ -518,8 +513,7 @@ export class MapChatConversation {
       groups,
       estimate: estimateOf(plan.estimatedCalls),
       ...otherResearch(),
-      // Undo takes the plan's changes back; only the AI work it starts is said to stay.
-      // Covers write no text and are one undo step of their own: undo takes all of them off.
+      // Undo takes the plan's changes back; only the AI work it starts is said to stay (covers go with an undo of their own).
       aiWork: result.actions.some(action => action.kind === "run_map_action" && action.action !== "find_covers"),
       state: "pending",
       ...(ghosts.length ? { previewNote: t("ui.map_chat_plan_preview_note") } : {}),

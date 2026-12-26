@@ -23,7 +23,6 @@ import { drawNameOffer } from "./chat-name-offer";
 import { type BookAnswer } from "./map-chat-book-ask";
 import {
   chainReplyText,
-  placedImage,
   settledLine,
   onceImageLines,
   restoredLine,
@@ -35,9 +34,6 @@ import {
   type MapChatResumePoint,
   type MapChatPlanCard,
   type MapChatChoices,
-  coverLine,
-  coverWords,
-  type MapChatCovers,
   type MapChatImages,
   type MapChatSavedTurn,
   type MapChatStage,
@@ -55,6 +51,7 @@ import {
 import { ChatReplyBasis } from "./chat-reply-basis";
 import { loggedRows, programAsked } from "./chat-rows";
 import { allUndone, followUndos, markWritten, offersName, offersUndo, standKey, type ReplyWrites } from "./chat-undone";
+import { ChatSearchBlocks, coverSignature, type ImagePatch } from "./chat-search-blocks";
 import { ChatImages, NextStep } from "./chat-images";
 import { ChatPlanCard } from "./chat-plan-card";
 import { ChatImpact } from "./chat-impact";
@@ -536,6 +533,11 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
       retireChoices: picked => this.retireChoices(picked)
     });
   }
+  readonly searches = new ChatSearchBlocks({
+    messages: () => this.messages,
+    renderLog: () => this.renderLog(),
+    announce: text => this.announceImages(text)
+  });
   readonly nextStep = new NextStep(this, m => this.host.sendUpgrade?.(m));
   private cardBarPart?: ChatCardBar;
   get cardBar(): ChatCardBar {
@@ -1466,44 +1468,11 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
   }
   /** A picture search starts under the last answer. The block is shown at once and changes with {@link settleImages}. */
   addImages(block: MapChatImages): void {
-    const last = this.messages.at(-1);
-    if (!last || last.role !== "assistant") return;
-    last.images = [...(last.images ?? []), block];
-    this.renderLog();
+    this.searches.addImages(block);
   }
-  /**
-   * A picture search ended (or was stopped): the block takes `patch` and its row is laid out again. The keyboard stays where it
-   * is, and the reader hears one sentence (after the reply that is streaming now, if one is).
-   */
-  settleImages(block: MapChatImages, patch: Partial<Pick<MapChatImages, "state" | "reason" | "items" | "code">>): void {
-    const message = this.messages.find(candidate => candidate.images?.includes(block));
-    if (!message) return;
-    Object.assign(block, patch);
-    if (block.state !== "searching") {
-      block.stop = undefined;
-      block.looking = undefined;
-    }
-    this.renderLog();
-    // One sentence for the whole group, once its last search has ended (a sentence per card would flood the reader).
-    if (block.state === "searching" || (message.images ?? []).some(other => other.state === "searching")) return;
-    const placed = (message.images ?? []).filter(other => placedImage(other)).length;
-    const missed = (message.images ?? []).length - placed;
-    this.announceImages(
-      missed ? t("ui.map_chat_images_summary_0_1", placed, missed) : t("ui.map_chat_images_summary_0", placed)
-    );
-  }
-  /** A cover search starts under the last answer; the block changes in place (see {@link refreshCovers}). */
-  addCovers(block: MapChatCovers): void {
-    const last = this.messages.at(-1);
-    if (!last || last.role !== "assistant") return;
-    last.covers = [...(last.covers ?? []), block];
-    this.renderLog();
-  }
-  /** A cover search moved on or ended; the reader hears only how it ended. */
-  refreshCovers(block: MapChatCovers): void {
-    if (!this.messages.some(message => message.covers?.includes(block))) return;
-    this.renderLog();
-    if (block.state !== "searching") this.announceImages(coverLine(block));
+  /** A picture search ended (or was stopped): the block takes `patch`, and the reader hears one sentence for the whole group. */
+  settleImages(block: MapChatImages, patch: ImagePatch): void {
+    this.searches.settleImages(block, patch);
   }
   /** A queued search got a free place and starts: its row says so. */
   markImagesRunning(block: MapChatImages): void {
@@ -2394,7 +2363,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
       t("ui.map_chat_record_stale_short"),
       message.error ? "e" : "",
       (message.images ?? []).map(block => `${block.state}:${block.looking ? 1 : 0}:${block.code ?? ""}`).join(","),
-      (message.covers ?? []).map(block => `${JSON.stringify(coverWords(block))}:${block.again ? 1 : 0}`).join(";"),
+      coverSignature(message),
       message.technical ?? "",
       t("ui.technical_details"),
       t("ui.copy_technical_details"),

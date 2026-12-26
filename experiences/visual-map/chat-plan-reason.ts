@@ -8,6 +8,7 @@ import {
 import { coverCount, coverSides } from "../../core/cover-targets";
 import type { MapChatResult } from "../../core/map-chat-service";
 import { researchKindOf } from "../../core/quick-research";
+import type { MapChatAction } from "../../core/steps/map-chat/step";
 import { t } from "../../i18n";
 
 /** Why a reply waits for the user's yes, as the plan card says it. */
@@ -80,4 +81,11 @@ export function planReasonText(
     case "rollup_rewrite":
       return t("ui.map_chat_plan_reason_rollup_rewrite");
   }
+}
+
+/** How many AI calls the plan comes to. A cover that is hard to find is looked for until its time is up: a "from", never an "at most". */
+export function planCallsText(calls: number, actions: readonly MapChatAction[]): string {
+  if (!calls) return t("ui.map_chat_plan_calls_none");
+  const covers = actions.some(action => action.kind === "run_map_action" && action.action === "find_covers");
+  return t(covers ? "ui.map_chat_plan_calls_covers_0" : "ui.map_chat_plan_calls_0", calls);
 }

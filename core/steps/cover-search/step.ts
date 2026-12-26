@@ -4,6 +4,7 @@ import type { ReasoningLevel } from "../../../ai/types";
 import { clip } from "../../clip";
 import { prepareStep, renderTemplate, type StepDefinition } from "../../step-runner";
 import template from "./prompt.md";
+import webRequest from "./web-request.md";
 
 /** Most cards one call looks at. */
 export const COVER_ASK_CARDS = 20;
@@ -157,3 +158,18 @@ export async function runCoverSearch(
     raw => prepared.parse(raw)
   );
 }
+
+/** The cards a find_covers comes to, worked out by the program (core/cover-targets.ts). */
+export interface CoverTargets {
+  ids: string[];
+  /** How many of `ids` have a cover that is replaced. */
+  replaced: number;
+  /** Cards that have a cover and keep it. */
+  kept: number;
+  /** Cards without a cover that are not looked for: it is turned off, or the card is locked. */
+  never: string[];
+  /** Cards that are not looked for because their tree shows a tab. */
+  tab: string[];
+}
+/** What the AI's web search is told a cover is; `wish` is what the user said the covers should look like. */
+export const coverWebRequest = (wish: string): string => renderTemplate(webRequest, { wish }).trim();

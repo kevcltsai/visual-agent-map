@@ -3,7 +3,6 @@ import type { MapChatPanel } from "./map-chat";
 /** What a turn of the map chat shows, and what it reads back from there. The panel is one; a test records the calls instead. */
 export type ChatView = Pick<
   MapChatPanel,
-  | "addCovers"
   | "addImages"
   | "addOpening"
   | "addSteer"
@@ -40,7 +39,7 @@ export type ChatView = Pick<
   | "pendingPlan"
   | "refreshAutoApply"
   | "refreshBatch"
-  | "refreshCovers"
+  | "searches"
   | "refreshPlan"
   | "refreshSpeaker"
   | "reset"

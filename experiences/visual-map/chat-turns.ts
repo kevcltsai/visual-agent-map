@@ -69,7 +69,7 @@ export interface ChatTurnMap {
     ReturnType<ChatExpanderHost["plugin"]> &
     ReturnType<ChatCombineHost["plugin"]> &
     ChatMapSwitchHost["plugin"] &
-    ChatImageWritesHost["plugin"];
+    ChatImageWritesHost["plugin"] & { coverSources: ReturnType<ChatCoverHost["sources"]> };
   write(): Pick<
     MapWrite,
     | "mapChange"
@@ -158,7 +158,6 @@ export interface ChatTurnAi
   /** `hooks`: what the caller says while a notice is open (see {@link MapChatConversationPorts.confirmAiUsage}). */
   confirmAiUsage: VisualAgentMapPlugin["confirmAiUsage"];
   searchImages: VisualAgentMapPlugin["searchImages"];
-  coverSources: ChatCoverHost["sources"];
   work: ChatTurnWork;
   taskKey(): string;
   stopResearch(key: string): void;
@@ -802,7 +801,7 @@ export class ChatTurns {
       session: () => map.session(),
       closed: () => map.closed(),
       chat: () => show.panel(),
-      sources: () => ai.coverSources(),
+      sources: () => map.store().coverSources,
       writes: () => writes,
       frontmatterOf: path => {
         const file = map.app().vault.getAbstractFileByPath(path);
@@ -819,11 +818,11 @@ export class ChatTurns {
       readNote: (path, open) => map.store().repo.readNote(path, open),
       usageMapField: () => map.cards().usageMapField(),
       added: (chat, block) => {
-        chat.addCovers(block);
+        chat.searches.addCovers(block);
         if (this.state.chatLastRecord) this.coverRecords.set(block, this.state.chatLastRecord);
       },
       changed: (chat, block) => {
-        chat.refreshCovers(block);
+        chat.searches.refreshCovers(block);
         // The saved conversation keeps the result line only: written when a search ends, not at each of hundreds of covers.
         if (block.state !== "searching") this.coverRecords.get(block)?.relines();
       }

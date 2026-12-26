@@ -1,5 +1,6 @@
 import { subtreeIds } from "./subtree-ids";
-import type { CoverTargets, MapChatAction } from "./steps/map-chat/step";
+import type { CoverTargets } from "./steps/cover-search/step";
+import type { MapChatAction } from "./steps/map-chat/step";
 
 export type RunMapAction = Extract<MapChatAction, { kind: "run_map_action" }>;
 /** Whether a card may get a cover: it has none, it has one, it is not to be touched (cover turned off, AI lock), or its tree shows a tab. */

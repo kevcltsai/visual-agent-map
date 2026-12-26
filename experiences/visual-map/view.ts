@@ -3876,7 +3876,6 @@ export class VisualAgentMapView extends ItemView {
         requestChat: (...args) => this.plugin.mapChat.chat(...args),
         confirmAiUsage: (...args) => this.plugin.confirmAiUsage(...args),
         searchImages: (...args) => this.plugin.searchImages(...args),
-        coverSources: () => this.plugin.coverSources,
         work: {
           cardRuns: () => this.cardRuns,
           outlineAi: () => this.outlineAi,

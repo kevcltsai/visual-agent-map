@@ -161,7 +161,7 @@ test('cover hunt: only the web search does not work: its time is not the card\'s
   assert.deepEqual([...w.ended.keys()].sort(), ['c1', 'c2'], 'the others got theirs; c0 has no outcome and can be looked for again');
   assert.ok(w.asks.length > 10, 'c0 had its whole time on what still worked');
   // One failed try is enough not to say that nothing fits.
-  const once = world({ commons: async () => ({ ms: 80_000, found: [] }), web: async () => { throw new Error('busy'); } });
+  const once = world({ commons: async () => ({ ms: 30_000, found: [] }), web: async () => { throw new Error('busy'); } });
   assert.equal((await once.run([card('a')])).kind, 'failed'); assert.equal(once.ended.size, 0);
   // It works again after a while: the card gets its cover.
   let broken = 3;

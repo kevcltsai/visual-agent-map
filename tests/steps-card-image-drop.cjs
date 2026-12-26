@@ -282,8 +282,8 @@ test('a clipboard with text next to the picture is not taken by the card (the ou
   assert.equal(h.counts.createBinary, 0);
 });
 
-// Persona UX ticket 22 (the map chat puts the first found picture in by itself since 2026-11-07): a picture put in by the map chat (a web link) also becomes the card's cover. Covers read local files
-// only, so the file is saved beside the note, embedded and set as `topic-cover`; the Detail keeps the picked link as before.
+// A picture put in by the map chat (a web link) goes into the Detail only. Until 2026-12-26 it also became the card's cover; the owner:
+// a cover and a picture in the text are not the same thing, and "the first picture that works is the cover" makes no sense (find_covers finds covers).
 const pick = { url: 'https://example.org/a.png', title: 'A picture', source: 'https://example.org/page' };
 const chatPick = async (h, fetchImage = async () => png()) => {
   h.view.plugin.topicRuns = { noteRuns: { holds: () => false }, stopTask() {} };
@@ -293,39 +293,20 @@ const chatPick = async (h, fetchImage = async () => png()) => {
   return result;
 };
 
-test('chat pick: the picked web picture becomes the card cover (saved file, embed, topic-cover) and stays in the Detail', async () => {
-  const h = await harness();
-  const result = await chatPick(h);
-  assert.equal(result.ok, true);
-  assert.deepEqual(h.mediaFiles(), [`${MEDIA}/A picture.png`]);
-  const text = h.note();
-  assert.match(text, /topic-cover: "\[\[Media\/A picture\.png\]\]"/);
-  assert.match(text, /!\[\[Media\/A picture\.png\]\]/);
-  assert.match(text, /!\[A picture\]\(<https:\/\/example\.org\/a\.png>\)/, 'the Detail still has the picked link');
-});
-
-test('chat pick: the note embed and the cover are ONE history entry, and running its undo takes the Detail picture, the cover embed and topic-cover out (the file stays, by design) and redo brings them back', async () => {
+test('chat pick: the picked web picture goes into the Detail and never becomes the cover; one undo takes it out and redo brings it back', async () => {
   const h = await harness();
   const before = h.note();
   const result = await chatPick(h);
   assert.equal(result.ok, true);
-  assert.deepEqual(h.mediaFiles(), [`${MEDIA}/A picture.png`]);
-  assert.equal(h.entries.length, 1, 'the note write and the cover reach the history as one entry: ' + h.entries.length);
+  assert.deepEqual(h.mediaFiles(), [], 'no copy is saved for a cover');
   const after = h.note();
-  assert.match(after, /topic-cover: "\[\[Media\/A picture\.png\]\]"/);
-  let steps = 0;
-  while (h.view.history.canUndo) { const entry = h.view.history.undo(); await entry.undo(); steps++; }
-  await h.settle();
-  assert.equal(steps, 1, 'one undo step for the picture');
+  assert.match(after, /!\[A picture\]\(<https:\/\/example\.org\/a\.png>\)/);
+  assert.doesNotMatch(after, /topic-cover/);
+  assert.equal(h.entries.length, 1);
   const stamp = text => text.replace(/^updated: .*\n/m, '');
-  assert.equal(stamp(h.note()), stamp(before), 'the note is what it was, apart from its updated stamp (Detail, cover embed and topic-cover)');
-  assert.doesNotMatch(h.note(), /topic-cover|A picture/);
-  assert.deepEqual(h.mediaFiles(), [`${MEDIA}/A picture.png`], 'the saved file stays on disk (undo never trashes what the step created)');
-  const redo = h.view.history.redo();
-  await redo.redo();
-  await h.settle();
-  assert.equal(stamp(h.note()), stamp(after), 'redo puts the picture and the cover back');
-  assert.deepEqual(h.mediaFiles(), [`${MEDIA}/A picture.png`]);
+  const entry = h.view.history.undo(); await entry.undo(); await h.settle();
+  assert.equal(h.view.history.canUndo, false); assert.equal(stamp(h.note()), stamp(before));
+  await h.view.history.redo().redo(); await h.settle(); assert.equal(stamp(h.note()), stamp(after));
 });
 
 test('chat pick: a reply being applied at that moment (an open group, ownWrites) does not split the picture into two steps', async () => {

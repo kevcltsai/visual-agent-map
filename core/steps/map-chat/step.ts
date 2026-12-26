@@ -10,7 +10,7 @@ import {
 } from "../../map-chat-comparison";
 import { estimateMapChatTokens } from "../../map-chat-tokens";
 import { IGNORE_EXTRA_FIELDS } from "../../../ai/runtime/output-schema";
-import { instructionLanguageOf, isUiLanguage, translate, type ContentLanguage } from "../../../i18n";
+import { instructionLanguageOf, type ContentLanguage } from "../../../i18n";
 import type { ReasoningLevel } from "../../../ai/types";
 import { EDITOR_RULES, inLanguage, languageVariables } from "../_shared/fragments";
 import { renderTemplate, type StepDefinition } from "../../step-runner";
@@ -42,6 +42,9 @@ import steerTemplate from "./steer.en.md";
 import templateEn from "./prompt.en.md";
 import templateZh from "./prompt.zh.md";
 import { contextSections } from "./context-sections";
+import { withUpgradeRecommendation } from "./recommend";
+export { replyRecommends, withUpgradeRecommendation } from "./recommend";
+import type { CoverTargets } from "../cover-search/step";
 import conciseEn from "./style.concise.en.md";
 import conciseZh from "./style.concise.zh.md";
 import finalQuestionEn from "./final-question.en.md";
@@ -82,18 +85,6 @@ export const MAP_CHAT_ACTION_KINDS = [
   "move_anchor",
   "set_image_note"
 ] as const;
-/** The cards a find_covers comes to, worked out by the program (core/cover-targets.ts). */
-export interface CoverTargets {
-  ids: string[];
-  /** How many of `ids` have a cover that is replaced. */
-  replaced: number;
-  /** Cards that have a cover and keep it. */
-  kept: number;
-  /** Cards without a cover that are not looked for: it is turned off, or the card is locked. */
-  never: string[];
-  /** Cards that are not looked for because their tree shows a tab. */
-  tab: string[];
-}
 export type MapChatActionKind = (typeof MAP_CHAT_ACTION_KINDS)[number];
 /** The kinds that change a book plan's structure or text: grouped into `edit_book_structure` (the first four) or dropped while the plan is being re-planned. */
 const BOOK_PLAN_STRUCTURE_KINDS: ReadonlySet<string> = new Set([
@@ -1491,31 +1482,3 @@ export const mapChatStep: StepDefinition<MapChatRequest, MapChatResult> = {
     );
   }
 };
-
-/** Wording that recommends one offer (not any mention of "suggest" or "recommendation" in the topic): the reply already has its recommendation. */
-const RECOMMENDS =
-  /(推薦|推荐)(你)?(先|從|从|第|「|『|：|:)|建議(你)?(先|從|優先)|建议(你)?(先|从|优先)|最值得先|\bI (would |'d )?(recommend|suggest)\b|\brecommend(ed)? (starting|that you|the|you)\b|\bstart(ing)? with ["“]/i;
-/** The words of an offer's label without its marks, such as "（推薦）": a reply that names the offer already recommends it. */
-const labelCore = (label: string): string => label.replace(/[（(][^）)]*[）)]/g, "").replace(/[\s「」『』"“”]/g, "");
-/** Whether a reply already recommends: it uses recommending wording, or it names the first offer (so "建議選「…」" counts). The eval check shares this. */
-export function replyRecommends(reply: string, firstLabel: string): boolean {
-  const core = labelCore(firstLabel);
-  return RECOMMENDS.test(reply) || (!!core && reply.replace(/[\s「」『』"“”]/g, "").includes(core));
-}
-/**
- * The model cannot both keep a one-sentence reply and write a recommendation (they pull against each other), so the program writes it:
- * a reply with upgrade offers and no recommendation gets one sentence naming the first offer (the prompt puts the recommended one first).
- * Only in an interface language (the ones with a dictionary); an output-only language, or one that follows the input, keeps the reply.
- */
-export function withUpgradeRecommendation(result: MapChatResult, language: ContentLanguage): MapChatResult {
-  const first = result.upgrades?.[0];
-  if (!first || !isUiLanguage(language)) return result;
-  const reply = result.reply.trimEnd();
-  if (replyRecommends(reply, first.label)) return result;
-  const zh = instructionLanguageOf(language) === "zh";
-  const stop = /[。.!?！？…」』"”)）]$/.test(reply) ? "" : zh ? "。" : ".";
-  return {
-    ...result,
-    reply: `${reply}${stop}${zh ? "" : " "}${translate(language, "ui.map_chat_upgrade_recommend", first.label)}`
-  };
-}

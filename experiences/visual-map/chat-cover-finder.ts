@@ -13,8 +13,13 @@ import { clip } from "../../core/clip";
 import { errorMessage } from "../../core/error-message";
 import type { ImageCandidate } from "../../core/image-candidates";
 import { mapPool, NOTE_READS } from "../../core/map-pool";
-import type { CoverTargets, MapChatAction } from "../../core/steps/map-chat/step";
-import type { CoverAnswer, CoverAskRequest } from "../../core/steps/cover-search/step";
+import type { MapChatAction } from "../../core/steps/map-chat/step";
+import {
+  coverWebRequest,
+  type CoverAnswer,
+  type CoverAskRequest,
+  type CoverTargets
+} from "../../core/steps/cover-search/step";
 import type { MapDocument, MapNode } from "../../map-model";
 import { COVER_KEY, COVER_SOURCE_KEY, coverStand } from "./card-cover";
 import { skipped, type ChatOutcome } from "./chat-action-writer";
@@ -316,10 +321,7 @@ export class ChatCoverFinder {
         if (!search) return [];
         const query = cleanImageQuery(words);
         if (!query) return [];
-        const request = clip(
-          ["A cover picture that stands for this topic at a glance.", wish].filter(Boolean).join(" "),
-          300
-        );
+        const request = clip(coverWebRequest(wish), 300);
         const found = await untilAborted(signal, host.searchImages(query, search, signal, request));
         return found
           .filter(item => item.matches && item.url.startsWith("https://") && !shown.has(item.source))

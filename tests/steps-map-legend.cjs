@@ -5,7 +5,7 @@ const { load, obsidian } = require('./support.cjs');
 const dom = require('./support-dom.cjs');
 
 /** A map view's canvas with one card, a fake clock and a hand-driven MutationObserver. */
-function legendHarness({ seen = 0, marks = [], depth = '1', cardAt = { left: 600, top: 100, right: 800, bottom: 160 }, feedback, empty = false } = {}) {
+function legendHarness({ seen = 0, marks = [], unseen = [], depth = '1', cardAt = { left: 600, top: 100, right: 800, bottom: 160 }, feedback, empty = false } = {}) {
   const timers = [], watchers = [], levelCards = [];
   class Watch { constructor(run) { this.run = run; this.on = true; watchers.push(this); } observe() {} disconnect() { this.on = false; } }
   const { MapLegend, LEGEND_MARKS, legendFits } = load('experiences/visual-map/map-legend.ts', { obsidian: { ...obsidian, Modal: dom.makeModal(), setIcon: () => {} } }, {
@@ -17,7 +17,7 @@ function legendHarness({ seen = 0, marks = [], depth = '1', cardAt = { left: 600
   const card = { depth, getBoundingClientRect: () => cardAt };
   let cards = [card], zoomLeft = null;
   const stage = { ownerDocument: { defaultView: { MutationObserver: Watch } }, querySelector: () => (Number(card.depth) > 0 ? card : null), querySelectorAll: () => cards };
-  const canvas = { querySelector: name => (name === '.vam-stage' ? stage : marks.includes(name) ? {} : name === '.vam-zoom-controls' && zoomLeft !== null ? { getBoundingClientRect: () => ({ left: zoomLeft, top: 650, right: 988, bottom: 690 }) } : null), toggleClass() {}, style: { setProperty() {} }, querySelectorAll: name => (name.includes('.vam-level-card') ? levelCards : []), getBoundingClientRect: () => ({ left: 0, top: 0, right: 1000, bottom: 700 }) };
+  const canvas = { querySelector: name => (name === '.vam-stage' ? stage : name === '.vam-zoom-controls' && zoomLeft !== null ? { getBoundingClientRect: () => ({ left: zoomLeft, top: 650, right: 988, bottom: 690 }) } : null), toggleClass() {}, style: { setProperty() {} }, querySelectorAll: name => (name.includes('.vam-level-card') ? levelCards : marks.includes(name) ? [{ closest: () => (unseen.includes(name) ? {} : null) }] : []), getBoundingClientRect: () => ({ left: 0, top: 0, right: 1000, bottom: 700 }) };
   let trust = 0, root;
   const at = () => {
     const [y, x] = root.dataset.corner.split('-');
@@ -39,7 +39,7 @@ function legendHarness({ seen = 0, marks = [], depth = '1', cardAt = { left: 600
     moved: () => { watchers.filter(w => w.on).forEach(w => w.run()); settle(); },
     text: () => dom.texts(root).filter(Boolean).join(' '),
 key: key => { let stopped = false; root.fire('keydown', { key, stopPropagation() { stopped = true; } }); return stopped; },
-    press: name => dom.findAll(root, item => item.tag === 'button' && dom.texts(item).filter(Boolean).join(' ').startsWith(name) || item.attrs?.['aria-label'] === name)[0].click(),
+    press: (name, event) => dom.findAll(root, item => item.tag === 'button' && dom.texts(item).filter(Boolean).join(' ').startsWith(name) || item.attrs?.['aria-label'] === name)[0].fire('click', event),
     field: () => dom.findAll(root, item => item.tag === 'input')[0],
     search(value) { const field = this.field(); field.value = value; field.fire('input', {}); },
     keepOff: box => legend.keepOff(box && { getBoundingClientRect: () => box }),
@@ -81,7 +81,8 @@ test('closed once, it stays a button on every map and after a restart; a new kin
   h.settle();
   assert.equal(h.text(), 'Help');
   h.press('Help');
-  assert.match(h.text(), /Summary only/, 'a press brings it back');
+  h.press('On this map');
+  assert.match(h.text(), /Summary only/, 'two presses bring it back');
   h.mount();
   assert.match(h.text(), /Summary only/, 'and a redraw of the map leaves it open');
   const again = legendHarness({ seen: h.LEGEND_MARKS - 1 });
@@ -133,7 +134,7 @@ test('it steps back to its button from under a list of suggested cards, and come
   h.keepOff(over);
   h.press('Help');
   h.keepOff(over);
-  assert.match(h.text(), /Summary only/);
+  assert.match(h.text(), /On this map.*More help/);
 });
 
 test('opened by itself, it leaves a card that the other view draws under it, there and back; asked for, it stays', () => {
@@ -157,7 +158,7 @@ test('opened by itself, it leaves a card that the other view draws under it, the
   asked.settle();
   asked.press('Help');
   asked.view(left);
-  assert.match(asked.text(), /Summary only/);
+  assert.match(asked.text(), /On this map.*More help/);
 });
 
 test('the button stands beside the zoom bar where there is room, above it where there is none', () => {
@@ -261,8 +262,8 @@ test('every page says every text in every language, with no placeholder left', (
 test('asked for, it has the search and the contents; ✕ starts over, a redraw keeps the page and the words', () => {
   const h = legendHarness({ seen: 9 });
   h.press('Help');
-  assert.match(h.text(), /Summary only.*All help/);
-  h.press('All help');
+  assert.match(h.text(), /On this map.*More help/);
+  h.press('More help');
   h.press('Lines between cards');
   assert.match(h.text(), /Why did it suddenly appear/);
   h.mount();
@@ -283,11 +284,12 @@ test('asked for, it has the search and the contents; ✕ starts over, a redraw k
   h.press('Close');
   assert.equal(h.text(), 'Help');
   h.press('Help');
-  h.press('All help');
+  h.press('More help');
   h.press('Close');
   h.press('Help');
   assert.equal(h.field().value, '');
-  assert.match(h.text(), /Summary only/);
+  assert.doesNotMatch(h.text(), /The basics/, 'the first level again');
+  assert.match(h.text(), /On this map.*More help/);
 });
 
 test('a sentence of 說明 goes into the AI chat unsent: the next one takes its place, what the user typed stays', () => {
@@ -295,7 +297,7 @@ test('a sentence of 說明 goes into the AI chat unsent: the next one takes its 
   h.settle();
   h.press('Close');
   h.press('Help');
-  h.press('All help');
+  h.press('More help');
   h.press('Ask AI to change the map');
   h.press('Delete the selected card');
   assert.equal(h.chat.open, 1);
@@ -314,14 +316,67 @@ test('a sentence of 說明 goes into the AI chat unsent: the next one takes its 
   assert.match(h.text(), /Subcard.*Branch/, 'the two pages lead to each other');
 });
 
-test('the first level has three groups: the basics, what is on this map with its legend, everything', () => {
+test('the first level is two rows; each opens its own list, and every page stands in exactly one of them', () => {
   const h = legendHarness({ seen: 9, marks: ['.vam-relation'] });
   h.press('Help');
-  assert.match(h.text(), /The basics Ask AI to change the map.*What each part of a map is called.*Get a deleted card back.*On this map .*Summary only.*Lines between cards.*All help/);
+  assert.match(h.text(), /On this map ›? ?More help ?›?$/);
+  assert.doesNotMatch(h.text(), /Summary only|The basics|Lines between cards/, 'nothing of what is behind them');
+  h.press('On this map');
+  assert.match(h.text(), /Summary only.*How to raise trust.*Lines between cards/);
+  const here = h.text();
+  h.press('‹');
+  h.press('More help');
+  assert.match(h.text(), /The basics Ask AI to change the map.*What each part of a map is called.*Get a deleted card back.*How to .*Research one card.*Find related cards.*What is this .*yellow.*No source found/);
+  assert.doesNotMatch(h.text(), /Lines between cards/, 'it is on this map: listed there only');
+  for (const page of help().HELP_PAGES) {
+    const title = help().helpText(page.title, [], 'en');
+    assert.equal(here.split(title).length + h.text().split(title).length, 3, title);
+  }
   const bare = legendHarness({ seen: 9 });
   bare.press('Help');
-  assert.match(bare.text(), /On this map .*Summary only/, 'the group is never empty');
+  bare.press('On this map');
+  assert.match(bare.text(), /Summary only/, 'never empty');
   assert.doesNotMatch(bare.text(), /Lines between cards/);
+});
+
+test('a mark that 逐層看 keeps in place but does not show is not on this map: its page stands under More help', () => {
+  const unseen = ['.vam-relation'];
+  const h = legendHarness({ seen: 9, marks: ['.vam-relation'], unseen });
+  h.press('Help');
+  h.press('On this map');
+  assert.doesNotMatch(h.text(), /Lines between cards/);
+  h.press('‹');
+  h.press('More help');
+  assert.match(h.text(), /What is this .*Lines between cards/);
+  h.press('‹');
+  h.press('On this map');
+  unseen.length = 0;
+  h.mount();
+  return Promise.resolve().then(() => assert.match(h.text(), /Lines between cards/, 'the other view shows it: named while the list is open'));
+});
+
+test('the second press of a double click does not fall through to a row of the list that just opened', () => {
+  const h = legendHarness({ seen: 9, marks: ['.vam-relation'] });
+  h.press('Help');
+  h.press('On this map');
+  h.press('Lines between cards', { detail: 2 });
+  assert.match(h.text(), /Summary only/, 'still the list');
+  h.press('Lines between cards', { detail: 1 });
+  assert.doesNotMatch(h.text(), /Summary only/);
+});
+
+test('the legend that opened by itself leads to the first level; the search leads to the legend', () => {
+  const h = legendHarness();
+  h.settle();
+  assert.match(h.text(), /Summary only.*Help ›$/);
+  h.press('Help ›');
+  assert.match(h.text(), /On this map.*More help/);
+  assert.doesNotMatch(h.text(), /Summary only/);
+  h.search('inside the card');
+  h.press('Inside the card');
+  assert.match(h.text(), /On this map.*Summary only/);
+  h.press('‹');
+  assert.equal(h.field().value, 'inside the card', 'back to what was searched');
 });
 
 test('「回報問題」 stands beside 說明 and opens the report window in one press; an empty map has it alone; without a receiver it is left out', () => {

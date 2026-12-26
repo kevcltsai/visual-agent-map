@@ -92,22 +92,24 @@ export class TopicProperties {
   /** Sets a hypothesis's strength: the note's frontmatter and Map.md in one undoable step (undo writes the old note text back). */
   async changeHypothesisStrength(node: MapNode, strength: HypothesisStrength): Promise<void> {
     if (!this.map || !this.host.cardContext().relationsEnabled() || !this.cardContext.isHypothesis(node.id)) return;
-    await this.mapWrite.editNotes(t("ui.hypothesis_strength"), [node], (path, scoped) =>
-      scoped.writeHypothesisStrength(path, strength)
-    );
+    await this.mapWrite.editNotes([node], (path, scoped) => scoped.writeHypothesisStrength(path, strength), {
+      label: t("ui.hypothesis_strength")
+    });
   }
   /** Sets a hypothesis's leaning: the note's frontmatter (plus a weak strength when a none must lift) and Map.md in one undoable step. */
   async changeHypothesisLeaning(node: MapNode, leaning: HypothesisLeaning): Promise<void> {
     if (!this.map || !this.host.cardContext().relationsEnabled() || !this.cardContext.isHypothesis(node.id)) return;
-    await this.mapWrite.editNotes(t("ui.hypothesis_leaning"), [node], (path, scoped) =>
-      scoped.writeHypothesisLeaning(path, leaning)
-    );
+    await this.mapWrite.editNotes([node], (path, scoped) => scoped.writeHypothesisLeaning(path, leaning), {
+      label: t("ui.hypothesis_leaning")
+    });
   }
   /** Sets a topic's type: the note's `topic-kind` and Map.md (viewport only) in one undoable step. Id, parent and relations are not touched. */
   async changeTopicKind(node: MapNode, kind: TopicKind): Promise<void> {
     if (!this.map || !this.host.cardContext().relationsEnabled() || this.cardContext.topicKindOf(node.id) === kind)
       return;
-    await this.mapWrite.editNotes(t("ui.topic_type"), [node], (path, scoped) => scoped.writeTopicKind(path, kind));
+    await this.mapWrite.editNotes([node], (path, scoped) => scoped.writeTopicKind(path, kind), {
+      label: t("ui.topic_type")
+    });
   }
   /** Markers can be edited only on an ordinary editable map: not an AIM map or the select mode. */
   markersEditable(node: MapNode): boolean {
@@ -116,7 +118,9 @@ export class TopicProperties {
   /** Toggles one marker: the note's `topic-markers` and Map.md (viewport only) in one undoable step. */
   async changeTopicMarker(node: MapNode, id: TopicMarker): Promise<void> {
     if (!this.map || !this.markersEditable(node)) return;
-    await this.mapWrite.editNotes(t("ui.topic_markers"), [node], (path, scoped) => scoped.writeTopicMarkers(path, id));
+    await this.mapWrite.editNotes([node], (path, scoped) => scoped.writeTopicMarkers(path, id), {
+      label: t("ui.topic_markers")
+    });
   }
   /**
    * Sets (or, with null, clears) the topic colour of one topic, or of the topic and all its descendants (folded ones too),
@@ -138,7 +142,9 @@ export class TopicProperties {
       .filter((item): item is MapNode => !!item && !!this.notes.get(item.id))
       .filter(item => (TOPIC_COLORS.find(id => id === this.notes.get(item.id)?.color) ?? null) !== color);
     if (!targets.length) return;
-    await this.mapWrite.editNotes(t("ui.topic_color"), targets, (path, scoped) => scoped.writeTopicColor(path, color));
+    await this.mapWrite.editNotes(targets, (path, scoped) => scoped.writeTopicColor(path, color), {
+      label: t("ui.topic_color")
+    });
   }
   /**
    * Sets the whitelisted styles of one topic, or of the topic and all its descendants (folded ones too), in one undoable
@@ -154,9 +160,9 @@ export class TopicProperties {
       .filter((item): item is MapNode => !!item && !!this.notes.get(item.id))
       .filter(item => this.cardMarks.styleOf(item.id).join() !== wanted.join());
     if (!targets.length) return;
-    await this.mapWrite.editNotes(t("ui.topic_style"), targets, (path, scoped) =>
-      scoped.writeTopicStyle(path, { set: wanted })
-    );
+    await this.mapWrite.editNotes(targets, (path, scoped) => scoped.writeTopicStyle(path, { set: wanted }), {
+      label: t("ui.topic_style")
+    });
   }
   /**
    * Sets (or, with null, clears) the colour of every selected topic in one undoable step (P1.9). It rechecks the Color
@@ -225,9 +231,9 @@ export class TopicProperties {
       write: ref =>
         this.mapQueue.enqueue(async () => {
           if (!this.map) return;
-          await this.mapWrite.editNotes(t("ui.note_style"), [{ path }], (target, scoped) =>
-            scoped.writeNoteStyle(target, ref)
-          );
+          await this.mapWrite.editNotes([{ path }], (target, scoped) => scoped.writeNoteStyle(target, ref), {
+            label: t("ui.note_style")
+          });
           refocus();
         })
     });

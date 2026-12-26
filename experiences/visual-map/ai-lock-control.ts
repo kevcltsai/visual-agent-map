@@ -61,7 +61,9 @@ export class AiLockControl {
     );
     if (!targets.length) return;
     if (locked) for (const node of targets) this.cardRuns.stop(node.path);
-    await this.mapWrite.editNotes(t("ui.ai_lock"), targets, (path, scoped) => scoped.writeAiLocked(path, locked));
+    await this.mapWrite.editNotes(targets, (path, scoped) => scoped.writeAiLocked(path, locked), {
+      label: t("ui.ai_lock")
+    });
   }
   /** The AI lock switch of the topic panel: one `aria-pressed` button, pressed while the topic is locked. */
   /**

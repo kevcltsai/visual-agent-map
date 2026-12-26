@@ -247,13 +247,12 @@ export class TopicLinks {
     if (!this.map || !this.topicProperties.markersEditable(node)) return null;
     let result: AddTopicLinkResult = { ok: true, next: [] };
     await this.mapWrite.editNotes(
-      t("ui.topic_links"),
       [node],
       async (path, scoped) => {
         result = await scoped.writeTopicLinks(path, change);
       },
       // A refused write changed nothing, so there is nothing to undo.
-      { undoable: () => result.ok }
+      { label: t("ui.topic_links"), undoable: () => result.ok }
     );
     return result;
   }

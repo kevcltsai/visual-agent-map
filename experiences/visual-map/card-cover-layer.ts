@@ -113,11 +113,15 @@ export class CardCoverLayer {
   async changeTopicCover(node: MapNode): Promise<TransactionEntry | null> {
     if (!this.map || !this.host.markersEditable(node)) return null;
     const off = this.topicCoverOff(node);
-    return this.mapWrite.editNotes(t("ui.topic_cover"), [node], async (path, scoped) => {
-      const file = this.app.vault.getAbstractFileByPath(path);
-      if (!(file instanceof TFile)) throw new Error(path);
-      await scoped.app.vault.process(file, content => (off ? withCoverOn(content) : withCoverOff(content)));
-    });
+    return this.mapWrite.editNotes(
+      [node],
+      async (path, scoped) => {
+        const file = this.app.vault.getAbstractFileByPath(path);
+        if (!(file instanceof TFile)) throw new Error(path);
+        await scoped.app.vault.process(file, content => (off ? withCoverOn(content) : withCoverOff(content)));
+      },
+      { label: t("ui.topic_cover") }
+    );
   }
   /**
    * Writes (or, with null or a whole-picture frame, removes) `topic-cover-frame`, and with `look` the picture size, in one
@@ -135,7 +139,6 @@ export class CardCoverLayer {
     const link = this.coverLinked(node) ? undefined : this.coverPictureOf(node)?.path;
     const write: CoverLook = { ...look, ...(link ? { link } : {}), frame: frameToWrite(frame) };
     return this.mapWrite.editNotes(
-      t("ui.topic_cover_frame_title"),
       [node],
       async (path, scoped) => {
         const file = this.app.vault.getAbstractFileByPath(path);
@@ -154,6 +157,8 @@ export class CardCoverLayer {
         }
       },
       {
+        label: t("ui.topic_cover_frame_title"),
+
         // The card width is the map's own setting (as dragging the card edge): written in this same step, one undo.
         map: map => {
           const target = width === undefined ? undefined : map.nodes.find(item => item.id === node.id);

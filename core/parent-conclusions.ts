@@ -101,28 +101,45 @@ const MAX_WIDTH = 200;
 const widthOf = (text: string): number => [...text].reduce((sum, char) => sum + (char > "\u2e7f" ? 2 : 1), 0);
 /** A link, a picture, an address, HTML, a tag or code: a sentence on a card is plain words. */
 const MARKUP = /\[\[|\]\(|!\[|https?:|<[a-z/!]|```|%%|(?:^|\s)#[^\s\d#]/i;
-const same = (a: string, b: string): boolean =>
-  a.replace(/[\s\p{P}]/gu, "").toLowerCase() === b.replace(/[\s\p{P}]/gu, "").toLowerCase();
+const bare = (text: string): string => text.replace(/[\s\p{P}]/gu, "").toLowerCase();
+const same = (a: string, b: string): boolean => bare(a) === bare(b);
+/** A shorter piece of the old sentence ("before you sign") says nothing by itself. */
+const MIN_CLAUSE_WIDTH = 8;
+const clausesOf = (text: string): string[] =>
+  text
+    .split(/[，。；：、！？…—,;:!?]|\.(?=\s|$)/u)
+    .map(bare)
+    .filter(clause => widthOf(clause) >= MIN_CLAUSE_WIDTH);
 
-/** Why a sentence is not used, or null. The numbers are the program's to check: each must stand on the card or right under it. */
+/**
+ * Why a sentence is not used, or null. It has to rest on the cards right under it, as they will stand on the map. The sentence the card has
+ * now is no basis: what it says and nothing below says was how unfounded sentences came about in the test with real AI of 2026-12-26.
+ * The program sees that in a number, in a clause taken over whole and in copied words that stand nowhere below; whether the copied words
+ * mean what the sentence says, it cannot see.
+ */
 export function refusedSentence(
   text: string,
   target: ConclusionTarget,
-  written: ReadonlyMap<string, string>
-): "unchanged" | "form" | "long" | "title" | "number" | null {
+  written: ReadonlyMap<string, string>,
+  basis: readonly string[]
+): "unchanged" | "form" | "long" | "title" | "number" | "carried" | "basis" | null {
   if (!text || same(text, target.now)) return "unchanged";
   if (/[\r\n]/.test(text) || MARKUP.test(text)) return "form";
   if (widthOf(text) > Math.max(MAX_WIDTH, widthOf(target.now))) return "long";
   if (same(text, target.title)) return "title";
-  const basis = [
-    target.title,
-    target.now,
-    ...target.under.flatMap(child => [child.title, child.text, written.get(child.id) ?? ""])
-  ];
-  const known = new Set(basis.flatMap(amountsIn));
+  const below = target.under.map(child => `${child.title}: ${written.get(child.id) ?? child.text}`);
+  const known = new Set([target.title, ...below].flatMap(amountsIn));
   // "3 種做法" over three cards is counted, not made up.
   known.add(String(target.under.length));
-  return amountsIn(text).every(amount => known.has(amount)) ? null : "number";
+  if (!amountsIn(text).every(amount => known.has(amount))) return "number";
+  const said = bare(text);
+  const says = (words: string): boolean => below.some(piece => bare(piece).includes(words));
+  if (
+    clausesOf(target.now).some(clause => said.includes(clause) && !bare(target.title).includes(clause) && !says(clause))
+  )
+    return "carried";
+  const copied = basis.map(bare);
+  return copied.length && copied.every(piece => piece && says(piece)) ? null : "basis";
 }
 
 /** The sentences of one reply that may be written, by card id. Judged from the lowest up: one may rest on a sentence of the same reply. */
@@ -131,12 +148,12 @@ export function acceptedSentences(
   reply: readonly ParentSentence[],
   written: ReadonlyMap<string, string>
 ): Map<string, string> {
-  const said = new Map(reply.map(item => [item.id, item.text]));
+  const said = new Map(reply.map(item => [item.id, item]));
   const accepted = new Map<string, string>();
   call.targets.forEach((target, index) => {
-    const text = said.get(call.cards[index].id);
-    if (text !== undefined && !refusedSentence(text, target, new Map([...written, ...accepted])))
-      accepted.set(target.id, text);
+    const item = said.get(call.cards[index].id);
+    if (item && !refusedSentence(item.text, target, new Map([...written, ...accepted]), item.basis))
+      accepted.set(target.id, item.text);
   });
   return accepted;
 }

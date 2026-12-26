@@ -33,14 +33,11 @@ export function startNoteUpkeep(plugin: VisualAgentMapPlugin): void {
     plugin.settings.noteTagsRepaired = true;
     await plugin.saveSettings();
   };
-  app.workspace.onLayoutReady(() =>
-    whenLinksRead(
-      app,
-      stop => plugin.register(stop),
-      () =>
-        void plugin.ready
-          .then(run)
-          .catch((error: unknown) => logs.appendLog("warn", `Note upkeep at the start: ${errorMessage(error)}`))
-    )
+  app.workspace.onLayoutReady(
+    () =>
+      void plugin.ready
+        .then(() => new Promise<void>(resolve => whenLinksRead(app, stop => plugin.register(stop), resolve)))
+        .then(run)
+        .catch((error: unknown) => logs.appendLog("warn", `Note upkeep at the start: ${errorMessage(error)}`))
   );
 }

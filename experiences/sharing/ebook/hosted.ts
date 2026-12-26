@@ -27,7 +27,7 @@ Object.defineProperty(window, "localStorage", {
 
 let isDark = dark;
 const themeListeners = new Set<() => void>();
-const systemQuery = window.matchMedia.bind(window) as typeof window.matchMedia;
+const systemQuery = window.matchMedia.bind(window);
 window.matchMedia = ((query: string) =>
   query.includes("prefers-color-scheme")
     ? {

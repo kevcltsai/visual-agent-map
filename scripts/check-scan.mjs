@@ -1,5 +1,6 @@
 // Local stand-in for the Obsidian Community scan. Run before tagging a release (release.yml runs it too).
-//  (a) npm run lint: eslint with eslint-plugin-obsidianmd, plus scripts/check-css.mjs over styles.css and experiences/**/*.css.
+// The official preview scan of the candidate commit comes after it, still before the tag (community.obsidian.md, "Review branch").
+//  (a) npm run lint: eslint with eslint-plugin-obsidianmd (the newest version and the one the scan runs), plus scripts/check-css.mjs over styles.css and experiences/**/*.css.
 //      Findings not listed in scripts/scan-baseline.json (each with a reason) fail.
 //  (b) a plain `npm run build` from the committed tree leaves styles.css unchanged (main.js is not committed: release.yml
 //      builds it from the tag and attests it); and when release-channel.json names the manifest version, the banner says

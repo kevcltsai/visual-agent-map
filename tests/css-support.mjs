@@ -31,6 +31,14 @@ test("0.35.1 :has selectors and the all property are flagged", async () => {
   assert.deepEqual((await checkCss(css, "fixture.css")).map((f) => f.line), [1, 2, 3]);
 });
 
+// 0.40.0 scan CSS LINT warnings: styles.css:3352-3354 (mjx-container twice, webview).
+test("0.40.0 type selectors that are no standard element are flagged", async () => {
+  const css = '.a mjx-container { color: red; }\n.a mjx-container:not([display="true"]) { color: red; }\n.a :is(iframe, webview, video, .b) { color: red; }';
+  assert.deepEqual((await checkCss(css, "fixture.css")).map((f) => [f.rule, f.line]), [["unknown-type", 1], ["unknown-type", 2], ["unknown-type", 3]]);
+  const fine = 'html:lang(zh-CN) body > .x-y[data-a="b c"] svg + math::before, ul li:nth-child(2n+1 of li), *|a { color: red; }\n::highlight(vam-mark) { color: red; }\n@keyframes k { from { color: red; } 50% { color: blue; } to { color: red; } }';
+  assert.deepEqual((await checkCss(fine, "fixture.css")).filter((f) => f.rule === "unknown-type"), []);
+});
+
 test("shipped stylesheets pass, apart from the findings accepted in scripts/scan-baseline.json", async () => {
   const baseline = loadBaseline();
   for (const file of FILES) {

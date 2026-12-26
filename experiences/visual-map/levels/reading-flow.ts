@@ -300,7 +300,6 @@ const levelOf = (el: Element): number => (/^H[1-6]$/.test(el.tagName) ? Number(e
  * belong to the sources. A sentence among the sources (what was not checked) is no source: it stays in sight.
  */
 export function foldEnd(body: HTMLElement): void {
-  const doc = body.ownerDocument;
   const parts = { sources: [] as Element[], log: [] as Element[] };
   // By the names the note itself gives them.
   let log = "",
@@ -328,19 +327,17 @@ export function foldEnd(body: HTMLElement): void {
     el => el.tagName === "P" && !el.querySelector("a.external-link, img") && !el.querySelector("[id]")
   );
   const kept = parts.sources.filter(el => !said.includes(el) && !isEmpty(el));
-  const end = doc.createElement("div");
-  end.className = "vam-read-fold";
+  if (!said.length && !kept.length && parts.log.every(isEmpty)) return;
+  const end = body.createDiv("vam-read-fold");
   for (const el of said) {
     el.classList.add("vam-read-fold-said");
     end.append(el);
   }
   const fold = (name: string, content: readonly Element[]): void => {
     if (!content.length) return;
-    const details = doc.createElement("details"),
-      summary = doc.createElement("summary");
-    summary.textContent = name;
-    details.append(summary, ...content);
-    end.append(details);
+    const details = end.createEl("details");
+    details.createEl("summary", { text: name });
+    details.append(...content);
   };
   const count = countSources(kept);
   fold(count ? t("ui.level_sources_0", count) : sources, kept);
@@ -348,7 +345,6 @@ export function foldEnd(body: HTMLElement): void {
     log,
     parts.log.filter(el => !isEmpty(el))
   );
-  if (end.childElementCount) body.append(end);
 }
 const isEmpty = (el: Element): boolean => !el.textContent?.trim() && !el.querySelector("img");
 /** Each source once, also when the list and the numbered notes both have it. */

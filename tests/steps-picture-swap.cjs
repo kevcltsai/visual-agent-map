@@ -25,7 +25,7 @@ test('the button stands left of the host\'s own corner buttons and never over th
 
 const scene = ({ path = 'Book/1.md', figure = true, running = false, src = 'https://upload.wikimedia.org/a.jpg' } = {}) => {
   const shown = [], pressed = [], state = { running };
-  const doc = { defaultView: { innerWidth: 1000 }, body: { appendChild: el => shown.push(el) }, createElement: () => ({ style: {}, on: {}, addEventListener(type, run) { this.on[type] = run; }, contains: () => false, remove() { shown.splice(shown.indexOf(this), 1); } }) };
+  const doc = { defaultView: { innerWidth: 1000 }, body: { createEl: (_tag, info) => { const el = { textContent: info.text, style: {}, on: {}, addEventListener(type, run) { this.on[type] = run; }, contains: () => false, remove() { shown.splice(shown.indexOf(this), 1); } }; shown.push(el); return el; } } };
   const picture = { isConnected: true, ownerDocument: doc, parentElement: null, getAttribute: () => src, getBoundingClientRect: () => ({ right: 600, top: 100 }) };
   picture.closest = selector => selector === 'img' ? picture : null;
   const elsewhere = { closest: () => null };

@@ -4,6 +4,7 @@ import { anchorHiddenTopicIds, anchorRef } from "../../visual-map/anchor-hide";
 import type { AnnotatedImageItem } from "../../visual-map/canvas-items";
 import type { ShareViewerUi } from "../share-viewer-ui";
 import type { ViewerImage } from "./image-data";
+import { createViewerElement } from "./dom";
 import { fill } from "./ui-text";
 
 export interface AnchorsHost {
@@ -23,11 +24,7 @@ export function createAnchors({ doc, nodes, images, items, ui, changed, pointed 
   const hidden = new Set<string>();
   let at: string | null = null;
   const dots = new Map<string, HTMLElement>();
-  const span = (className: string): HTMLElement => {
-    const el = doc.createElement("span");
-    el.className = className;
-    return el;
-  };
+  const span = (className: string): HTMLElement => createViewerElement(doc, "span", className);
   const topics = (refs: ReadonlySet<string> = hidden, imageId?: string): Set<string> =>
     refs.size ? anchorHiddenTopicIds(items(), nodes, refs, imageId) : new Set();
   const toggle = (ref: string): void => {
@@ -41,7 +38,7 @@ export function createAnchors({ doc, nodes, images, items, ui, changed, pointed 
     /** The points of one picture; `label` writes their text. */
     render(el: HTMLElement, image: ViewerImage): void {
       for (const anchor of image.anchors) {
-        const dot = doc.createElement("button");
+        const dot = createViewerElement(doc, "button");
         dot.type = "button";
         dot.className = anchor.linked ? "vam-anchor is-linked" : "vam-anchor";
         dot.dataset.anchorId = anchor.id;
@@ -105,9 +102,8 @@ export function createAnchors({ doc, nodes, images, items, ui, changed, pointed 
       bar.querySelector(".vam-annotated-showall")?.remove();
       const count = topics(hidden, image.id).size;
       if (!count) return;
-      const all = doc.createElement("button");
+      const all = createViewerElement(doc, "button", "vam-annotated-showall");
       all.type = "button";
-      all.className = "vam-annotated-showall";
       all.textContent = fill(ui().anchorShowAll, count);
       all.addEventListener("pointerdown", event => event.stopPropagation());
       all.addEventListener("click", event => {

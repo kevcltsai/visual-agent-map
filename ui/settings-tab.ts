@@ -698,7 +698,7 @@ export class VisualAgentMapSettingTab extends PluginSettingTab {
     section.addClass("vam-settings-section");
     section.scrollIntoView({ block: "start" });
     // The observer of the settings window itself: the main window's one is not told about another window's sizes.
-    const follow = new (page.win as Window & typeof globalThis).ResizeObserver(() =>
+    const follow = new (page.win as Window & { ResizeObserver: typeof ResizeObserver }).ResizeObserver(() =>
       section.scrollIntoView({ block: "start" })
     );
     follow.observe(page);

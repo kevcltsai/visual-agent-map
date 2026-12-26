@@ -3557,8 +3557,8 @@ body:not(.show-view-header) .vam-book-reader-corner { display: block; }
   .vam-read-onward { grid-template-columns: 1fr; }
   .vam-view .vam-read-onward .is-next { grid-column: 1; }
 }
-/* So narrow that the words beside a picture had two or three letters on a line: they stand below it. */
-@container vam-level-read (max-width: 340px) {
+/* Beside a picture the words would have fewer than fourteen letters on a line, down to two: they stand below it. */
+@container vam-level-read (max-width: 420px) {
   .vam-view .is-flow .vam-read-card:is(.has-picture, .has-picture.is-short) { grid-template-columns: minmax(0, 1fr); }
 }
 .vam-canvas.is-level-reading .vam-map-legend { bottom: calc(12px + var(--vam-status-clearance, 0px)); }

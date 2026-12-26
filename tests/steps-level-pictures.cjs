@@ -133,9 +133,11 @@ test('in a narrow window the words of a card stand below its picture, in a wider
       await pause(700);
       const wide = await evaluate(cards);
       assert.ok(wide.length > 0 && wide.every(card => !card.below), `beside it: ${JSON.stringify(wide)}`);
-      await size(260);
-      await pause(700);
-      const narrow = await evaluate(cards);
-      assert.ok(narrow.length === wide.length && narrow.every(card => card.below && card.wide), `below it: ${JSON.stringify(narrow)}`);
+      for (const width of [400, 260]) {
+        await size(width);
+        await pause(700);
+        const narrow = await evaluate(cards);
+        assert.ok(narrow.length === wide.length && narrow.every(card => card.below && card.wide), `below it at ${width}: ${JSON.stringify(narrow)}`);
+      }
     });
   }));

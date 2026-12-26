@@ -6,9 +6,11 @@ import {
   acceptedSentences,
   conclusionTargets,
   nextConclusionCall,
+  restsOn,
   runParentConclusions,
   type ConclusionCard,
-  type ConclusionTarget
+  type ConclusionTarget,
+  type ConclusionWords
 } from "../../core/parent-conclusions";
 import type { ContentLanguage } from "../../i18n";
 import { isBookRoot, type MapDocument, type MapNode } from "../../map-model";
@@ -216,13 +218,13 @@ export class ParentConclusions {
             if (!alive()) break;
             if (!accepted.has(target.id)) continue;
             // It was written from the new sentence of a card below that is not kept: it goes with it.
-            if (target.under.some(child => accepted.has(child.id) && !saved.has(child.id))) continue;
+            if (restsOn(target).some(child => accepted.has(child.id) && !saved.has(child.id))) continue;
             const node = byId.get(target.id);
             if (!node) continue;
             // Read again right before its write: the file may have been typed in while the cards before it were written.
             for (const [id, note] of await this.host.freshNotesOf([
               target.id,
-              ...target.under.map(child => child.id)
+              ...restsOn(target).map(child => child.id)
             ])) {
               notes.set(id, note);
               now.set(id, cardOf(byId.get(id)!, note));
@@ -266,7 +268,7 @@ function cardOf(node: MapNode, note: Note | undefined): ConclusionCard {
   };
 }
 
-/** The card, its place above the same cards and all their words are what the AI was sent (`written`: what this run changed since). */
+/** The card, its place above the same cards (two levels of them) and all their words are what the AI was sent (`written`: what this run changed since). */
 function stillAs(
   target: ConclusionTarget,
   now: ReadonlyMap<string, ConclusionCard>,
@@ -274,18 +276,18 @@ function stillAs(
 ): boolean {
   const card = now.get(target.id);
   if (!card || card.title !== target.title || card.text !== target.now) return false;
-  const below = [...now.values()].filter(other => other.parentId === target.id);
-  return (
-    below.length === target.under.length &&
-    target.under.every(sent => {
-      const child = now.get(sent.id);
+  const same = (parentId: string, sent: readonly ConclusionWords[]): boolean =>
+    [...now.values()].filter(other => other.parentId === parentId).length === sent.length &&
+    sent.every(words => {
+      const child = now.get(words.id);
       return (
-        child?.parentId === target.id &&
-        child.title === sent.title &&
-        child.text === (written.get(sent.id) ?? sent.text)
+        child?.parentId === parentId &&
+        child.title === words.title &&
+        child.text === (written.get(words.id) ?? words.text) &&
+        (!words.under || same(words.id, words.under))
       );
-    })
-  );
+    });
+  return same(target.id, target.under);
 }
 
 /** The undo step of a run that joins no reply; its later calls add to it. */

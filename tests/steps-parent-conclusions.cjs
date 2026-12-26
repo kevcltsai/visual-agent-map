@@ -104,6 +104,12 @@ test('the words a sentence rests on must stand below its card, as those cards wi
   assert.equal(why(['手沖咖啡為什麼會酸']), 'basis', 'the card itself is no basis');
   assert.equal(why(['介紹烘焙度的影響'], new Map([['a', '淺焙比深焙酸。']])), 'basis', 'words that are being replaced');
   assert.equal(why(['淺焙比深焙酸'], new Map([['a', '淺焙比深焙酸。']])), null);
+  // The AI is sent the cards one level further down as well, under the card they belong to, and copies from there (real AI, 2026-12-27).
+  assert.equal(why(['淺焙保留較多有機酸', '水溫低於 88 度容易偏酸']), null, 'two levels down');
+  assert.equal(why(['淺焙保留較多有機酸'], new Map([['a', '淺焙比深焙酸。']])), null, 'the card between them got a new sentence');
+  assert.equal(why(['淺焙保留較多有機酸'], new Map([['a1', '淺焙最酸。']])), 'basis', 'there too: words that are being replaced');
+  const deep = targetsOf([...CARDS, card('a11', 'a1', '檸檬酸', '檸檬酸在 196 度分解。')])[2];
+  assert.equal(core.refusedSentence('淺焙豆偏酸。', deep, new Map(), ['檸檬酸在 196 度分解']), 'basis', 'three levels down is too far for a reader');
   // A sentence that rests on one of the same reply falls with it.
   const call = { targets: [a, r], cards: [{ id: 'c1' }, { id: 'c2' }] }, top = { id: 'c2', basis: ['淺焙比深焙酸'], text: say };
   same([...core.acceptedSentences(call, [{ id: 'c1', basis: ['淺焙'], text: '淺焙比深焙酸。' }, top], new Map()).keys()], ['a', 'r']);
@@ -199,9 +205,9 @@ test('one undo takes the map and its new sentences back together; redo brings bo
   assert.equal(await h.said('Why coffee turns sour'), NEW['Why coffee turns sour']);
 });
 
-const during = async act => {
+const during = async (act, say = answer) => {
   let go; const gate = new Promise(resolve => { go = resolve; });
-  const h = await built({ reply: async prompt => { await gate; return answer(prompt); } });
+  const h = await built({ reply: async prompt => { await gate; return say(prompt); } });
   await until(() => h.calls.length === 1);
   await act(h); go(); await h.settled();
   return h;
@@ -215,6 +221,12 @@ test('the user wins: a sentence typed meanwhile stays, and so does the card abov
   assert.equal(await h.said('Beans'), TREE[1].summary);
   assert.equal(await h.said('Why coffee turns sour'), TREE[0].summary, 'it rested on the new words of Beans, which were dropped');
   assert.equal(h.view.history.undoEntry.label, undefined, 'the edit stays the newest step');
+  // The AI left Beans as it was and copied from the card under it, which the user then changed.
+  const TOP = 'Coffee gets sour from light roast or cool water.', fromBelow = async prompt => ({ cards: JSON.parse(prompt.split(/(?:Cards \(JSON array\)|卡片（JSON 陣列）)[:：]\n/)[1]).filter(c => c.title === 'Why coffee turns sour').map(c => ({ id: c.id, basis: [TREE.find(x => x.title === 'Dark roast').summary], text: TOP })) });
+  for (const [edit, want] of [[async () => {}, TOP], [h2 => write(h2, 'Dark roast', { summary: 'Dark roast is bitter.' }), TREE[0].summary]]) {
+    h = await during(edit, fromBelow);
+    assert.equal(await h.said('Why coffee turns sour'), want, 'two levels down');
+  }
   h = await during(h2 => write(h2, 'Water', { title: 'Heat' }));
   assert.equal(await h.said('Beans'), NEW.Beans, 'a change elsewhere does not stop it');
   assert.equal(await h.said('Why coffee turns sour'), TREE[0].summary);

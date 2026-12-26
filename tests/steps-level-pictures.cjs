@@ -8,7 +8,7 @@ const { payload, withChrome, pageOf, dumpDomLight, pageTools } = require('./supp
 
 const base = 'experiences/visual-map/levels';
 const { partFor } = replay.load(`${base}/level-picture.ts`);
-const { placeSmall } = replay.load(`${base}/flow-layout.ts`);
+const { flowColumns, placeSmall } = replay.load(`${base}/flow-layout.ts`);
 const { LevelCards, embeds } = replay.load(`${base}/level-cards.ts`, { obsidian });
 const { drawReadingFlow } = replay.loadLevels(`${base}/reading-flow.ts`, { obsidian });
 const plain = value => JSON.parse(JSON.stringify(value));
@@ -34,10 +34,16 @@ test('where names go over two lines the small pictures are square', () => {
 
 test('a narrow card has its picture above its words, a wider one beside them, and a name always beside', () => {
   const { drawFace } = replay.loadLevels(`${base}/level-face.ts`, { obsidian });
-  const above = (w, look) => drawFace(dom.element('div'), { ...blank, id: 'a', title: 'A', line: 'So it is.', picture }, { box: { x: 0, y: 0, w, h: 80 }, face: 'full', font: 15.5, more: 0, whole: true, ...look }).hasClass('is-picture-above');
+  const above = (w, look) => drawFace(dom.element('div'), { ...blank, id: 'a', title: 'A', line: 'So it is.', picture }, { box: { x: 0, y: 0, w, h: 80 }, face: 'full', font: 15.5, more: 0, whole: true, fluid: true, ...look }).hasClass('is-picture-above');
   assert.deepEqual([184, 269, 270, 640].map(w => above(w)), [true, true, false, false]);
   assert.deepEqual([269, 559, 560].map(w => above(w, { topic: true })), [true, true, false]);
-  assert.equal(above(184, { face: 'name', whole: undefined }), false);
+  assert.equal(above(184, { face: 'name', whole: undefined, fluid: undefined }), false);
+  assert.equal(above(224, { fluid: false }), false, 'a map in another direction has narrow cards in any window');
+});
+
+test('in a tab between two open side panels the whole map fits, so no word is cut off at its left', () => {
+  // whole-measure.ts keeps 40 of the 228 for the tabs beside a tree.
+  for (const small of [undefined, { across: 1, each: 284 }]) assert.ok(flowColumns(228 - 40, true, 'short', small).topic <= 228 - 40);
 });
 
 test('a small card with a picture is two lines high; on a map that is short of room it stays one line', () => {

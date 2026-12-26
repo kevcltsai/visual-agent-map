@@ -663,6 +663,7 @@ export class LevelView {
         more: depth === 2 || (depth === 1 && layout.folded) ? below : this.measure.hidden(id, tree),
         topic: id === rootId && !layout.loose,
         whole: !!layout.inside,
+        fluid: layout.stacked !== undefined,
         lines: id === rootId && !layout.loose ? layout.topicLines : layout.lines
       });
       if (id === last) face.addClass("is-last");

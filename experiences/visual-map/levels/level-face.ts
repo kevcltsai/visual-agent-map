@@ -120,6 +120,8 @@ export interface FaceLook {
   fold?: boolean;
   /** It says everything it has to say: the words set its height. */
   whole?: boolean;
+  /** The window sets its width: where that is narrow, its picture stands above its words. On a map in another direction cards are narrow in any window. */
+  fluid?: boolean;
   /** The most lines of its conclusion, where a tree would not fit on the screen otherwise; it is whole on the page of the card. */
   lines?: number;
 }
@@ -169,7 +171,7 @@ function roomFor(
 }
 /** 「小」 and 「大」 under 「樣式」. */
 const SIZES: Record<string, number> = { small: 0.88, large: 1.15 };
-/** From this width on a topic has room for its picture beside its words, and any other card too: ten letters on a line. */
+/** From this width on a topic has room for its picture beside its words, and any other card too: ten letters on a line. Not more, as on the page of a card: a map of taller cards would be drawn smaller to fit the screen. */
 const PICTURE_BESIDE = { topic: 560, card: 270 };
 /** A card at its place on the whole map or in the menu. */
 export function drawFace(parent: HTMLElement, card: LevelCard, given: FaceLook): HTMLElement {
@@ -189,8 +191,7 @@ export function drawFace(parent: HTMLElement, card: LevelCard, given: FaceLook):
   paintCardMarks(el, card);
   if (card.picture && !look.plain) {
     el.addClass("has-picture");
-    // A narrow card has its picture above its words, where the words set its height.
-    if (look.topic ? box.w < PICTURE_BESIDE.topic : look.whole && box.w < PICTURE_BESIDE.card)
+    if (look.topic ? box.w < PICTURE_BESIDE.topic : look.fluid && box.w < PICTURE_BESIDE.card)
       el.addClass("is-picture-above");
     drawSmallPicture(el, card.picture, look.fold);
   }

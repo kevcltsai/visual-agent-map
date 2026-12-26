@@ -13,6 +13,7 @@ import { type MapDocument, type MapNode } from "../../map-model";
 import { type CorpusCard } from "./cross-map-corpus";
 import { Notice } from "obsidian";
 import { t } from "../../i18n";
+import { justDoneOf } from "./just-done";
 import { errorMessage } from "../../core/error-message";
 import { visibleKnowledgeRefs } from "./knowledge-refs";
 import { buildImpact } from "../../core/map-impact";
@@ -109,14 +110,21 @@ export class ChatMapLinks {
     this.flash(this.mapCanvas.cardEls.get(id));
     return true;
   }
-  /** "Save as a new card" under a comparison: whether it may, and the save, after which the map goes to the card. */
+  /**
+   * "Save as a new card" under a comparison: whether it may, and the save, after which the map goes to the card. What came of it also
+   * stands at the top left with the rest of what was just finished, where it is seen over a card being read too.
+   */
   comparisonHost(
     comparisons: () => Pick<ComparisonCard, "block" | "save">
   ): Required<Pick<MapChatHost, "comparisonSaveBlock" | "saveComparison">> {
     return {
       comparisonSaveBlock: (comparison, anchor) => comparisons().block(comparison, anchor),
       saveComparison: async (comparison, anchor) => {
+        const mapId = this.map?.id;
+        const told = justDoneOf(this.plugin);
+        if (mapId) told.tellSaved(mapId, null);
         const result = await comparisons().save(comparison, anchor);
+        if (mapId) told.tellSaved(mapId, result.ok ? { id: result.nodeId } : { failed: "card", why: result.reason });
         if (result.ok) this.showMadeCard(result.nodeId);
         return result;
       }

@@ -539,6 +539,24 @@ async function oldFormatOriginals(h) {
   return out;
 }
 
+test('F08b save: a write that fails is told once, by the save itself, so the write raises no notice of its own', async () => {
+  const h = await harness(), { mutate } = h.view.plugin, given = [];
+  h.view.plugin.mutate = (work, options) => { given.push(options?.told); return mutate.call(h.view.plugin, work); };
+  h.repo.createNote = async () => { throw new Error('disk full'); };
+  const result = await h.view.comparisons.save(cmpFor(h), anchorOf(h));
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /disk full/);
+  assert.deepEqual(given, [true]);
+});
+
+test('F08b save: the card is written but reading back fails: it is saved, so nobody is sent to press again', async () => {
+  const h = await harness(), { mutate } = h.view.plugin;
+  h.view.plugin.mutate = async work => { await mutate.call(h.view.plugin, work); throw new Error('read back'); };
+  const result = await h.view.comparisons.save(cmpFor(h), anchorOf(h));
+  assert.equal(result.ok, true);
+  assert.ok((await h.saved()).nodes.some(node => node.id === result.nodeId));
+});
+
 test('F08b save (P4.5 originals): old-format source notes are byte-identical after the save; the new card and the map are written', async () => {
   const h = await harness();
   await h.view.mapWrite.hydrate();

@@ -3122,7 +3122,6 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.map_chat_comparison_save": "另存成新卡",
   "ui.map_chat_comparison_saved": "已另存成新卡",
   "ui.map_chat_comparison_saving": "儲存中…",
-  "ui.map_chat_comparison_save_failed_0": "未儲存：{0}",
   "ui.map_chat_comparison_blocked_aim": "這張圖是用 AIM 建立的，這裡不能新增卡片。",
   "ui.map_chat_comparison_card_title_0": "比較：{0}",
   "ui.map_chat_comparison_undo": "將比較表另存成新卡",
@@ -4793,5 +4792,8 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.quick_switches_head_offline": "快速研究要不要多做（要先開「上網研究」）",
   "ui.quick_switch_images": "搜圖片",
   "ui.quick_switch_videos": "搜影片",
-  "ui.quick_switch_proof": "多重校對"
+  "ui.quick_switch_proof": "多重校對",
+  "ui.saved_card_0": "已另存成新卡：{0}",
+  "ui.saved_card_failed_0": "新卡沒有存成：{0}",
+  "ui.saved_chat_0": "對話已存成筆記：{0}"
 };

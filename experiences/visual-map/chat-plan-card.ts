@@ -23,6 +23,8 @@ export interface ChatPlanCardHost {
   makeInert(control: HTMLElement): void;
   focusInput(): void;
   renderLog(): void;
+  /** Says this once to a screen reader. */
+  announce(text: string): void;
   /** The drawn row of a message. */
   rowOf(message: MapChatMessage): HTMLElement | undefined;
   hintEl(): HTMLElement | undefined;
@@ -459,7 +461,7 @@ export class ChatPlanCard {
       attr: { type: "button" }
     });
     button.disabled = save.state === "saving" || blocked !== null;
-    const note = save.state === "failed" ? t("ui.map_chat_comparison_save_failed_0", save.reason ?? "") : blocked;
+    const note = save.state === "failed" ? t("ui.saved_card_failed_0", save.reason ?? "") : blocked;
     if (note) line.createDiv({ cls: "vam-map-chat-plan-blocked", text: note });
     button.addEventListener("click", event => {
       // Taken before anything is awaited: a second press while it saves (or after it saved) does nothing.
@@ -475,20 +477,20 @@ export class ChatPlanCard {
       };
       save.state = "saving";
       this.host.renderLog();
-      void saveComparison(comparison, save.anchor).then(
-        result => {
-          save.state = result.ok ? "saved" : "failed";
-          save.reason = result.ok ? undefined : result.reason;
-          save.nodeId = result.ok ? result.nodeId : undefined;
-          this.host.renderLog();
-          goOn();
-        },
-        error => {
-          save.state = "failed";
-          save.reason = errorMessage(error);
-          this.host.renderLog();
-          goOn();
-        }
+      const settled = (result: { ok: true; nodeId: string } | { ok: false; reason: string }): void => {
+        save.state = result.ok ? "saved" : "failed";
+        save.reason = result.ok ? undefined : result.reason;
+        save.nodeId = result.ok ? result.nodeId : undefined;
+        this.host.renderLog();
+        this.host.announce(
+          result.ok
+            ? t("ui.saved_card_0", this.host.topicTitle(result.nodeId) ?? "")
+            : t("ui.saved_card_failed_0", result.reason)
+        );
+        goOn();
+      };
+      void saveComparison(comparison, save.anchor).then(settled, error =>
+        settled({ ok: false, reason: errorMessage(error) })
       );
     });
   }

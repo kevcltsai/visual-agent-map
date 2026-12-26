@@ -381,28 +381,39 @@ export class ResearchPaint {
       .addEventListener("click", () => stop());
   }
   /**
-   * 「已另存成新卡：… ✕」: what the last "Save as a new card" made. Its name goes to the card; opening the card, the ✕ or an undo takes it away.
-   * In orange, why nothing was saved: a press puts it away, and the button in the chat is there to try again.
+   * 「已另存成新卡：… ✕」: what the last press that saves something from the chat made. Its name goes to the card or opens the note; doing
+   * that, the ✕ or an undo takes it away. In orange, why nothing was saved: a press puts it away, and the button in the chat is there to try again.
    */
   private renderSaved(parent: HTMLElement): void {
     if (!this.map) return;
     const { id: mapId, nodes } = this.map;
     const store = justDoneOf(this.plugin);
     const saved = store.savedOn(mapId);
-    const node = saved && "id" in saved ? nodes.find(({ id }) => id === saved.id) : undefined;
-    if (!saved || ("id" in saved && !node)) return;
+    if (!saved) return;
+    let label: string,
+      go = (): void => {};
+    if ("failed" in saved)
+      label = t(saved.failed === "card" ? "ui.saved_card_failed_0" : "ui.map_chat_save_failed_0", saved.why);
+    else if ("id" in saved) {
+      const node = nodes.find(({ id }) => id === saved.id);
+      if (!node) return;
+      label = t("ui.saved_card_0", this.notes.get(node.id)?.title ?? "");
+      go = () => void this.host.owner().revealPath(node.path);
+    } else {
+      const { path } = saved;
+      const { vault, workspace } = this.plugin.app;
+      if (!vault.getAbstractFileByPath(path)) return;
+      label = t("ui.saved_chat_0", path.slice(path.lastIndexOf("/") + 1).replace(/\.md$/, ""));
+      go = () => void workspace.openLinkText(path, "", "tab").catch((error: unknown) => errorNotice(error));
+    }
     parent.addClass("has-run");
     const clear = (): void => store.tellSaved(mapId, null);
-    const chip = parent.createDiv(`vam-research-rest vam-saved-card${node ? "" : " is-failed"}`);
-    const label =
-      "id" in saved
-        ? t("ui.saved_card_0", this.notes.get(saved.id)?.title ?? "")
-        : t("ui.saved_card_failed_0", saved.why);
+    const chip = parent.createDiv(`vam-research-rest vam-saved-card${"failed" in saved ? " is-failed" : ""}`);
     chip
       .createEl("button", { text: label, attr: { type: "button", title: label, dir: "auto" } })
       .addEventListener("click", () => {
         clear();
-        if (node) void this.host.owner().revealPath(node.path);
+        go();
       });
     const close = t("ui.close");
     chip

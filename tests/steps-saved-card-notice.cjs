@@ -69,6 +69,21 @@ test('a save that failed says why in orange, until it is pressed or tried again;
   assert.deepEqual([f.says(), f.went], [[], []], 'there is no card to go to');
 });
 
+test('a saved conversation is told by the name of its note; a press opens the note, and a deleted note is not told', () => {
+  const f = open(), { app } = f.view, opened = [], path = 'Topics/m/Chats/2026-12-26 Beans.md';
+  const there = app.vault.getAbstractFileByPath;
+  app.vault.getAbstractFileByPath = at => (at === path ? { path } : there(at));
+  app.workspace.openLinkText = async (...args) => { opened.push(args); };
+  const { justDone } = f.view.noteRecord;
+  justDone.tellSaved('m', { path });
+  assert.deepEqual(f.says(), ['Chat saved as a note: 2026-12-26 Beans ✕']);
+  f.press(0);
+  assert.deepEqual([opened, f.says()], [[[path, '', 'tab']], []]);
+  justDone.tellSaved('m', { path });
+  app.vault.getAbstractFileByPath = there;
+  assert.deepEqual(f.says(), []);
+});
+
 test('a save that ends on another map is told on its own map; the marks of a research stay as they were', async () => {
   const f = open(made('c2')), { view } = f;
   view.noteRecord.justDone.written('m', 'c1');

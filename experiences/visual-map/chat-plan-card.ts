@@ -459,7 +459,7 @@ export class ChatPlanCard {
       attr: { type: "button" }
     });
     button.disabled = save.state === "saving" || blocked !== null;
-    const note = save.state === "failed" ? t("ui.map_chat_comparison_save_failed_0", save.reason ?? "") : blocked;
+    const note = save.state === "failed" ? t("ui.saved_card_failed_0", save.reason ?? "") : blocked;
     if (note) line.createDiv({ cls: "vam-map-chat-plan-blocked", text: note });
     button.addEventListener("click", event => {
       // Taken before anything is awaited: a second press while it saves (or after it saved) does nothing.

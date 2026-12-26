@@ -124,7 +124,7 @@ export class ChatMapLinks {
         const told = justDoneOf(this.plugin);
         if (mapId) told.tellSaved(mapId, null);
         const result = await comparisons().save(comparison, anchor);
-        if (mapId) told.tellSaved(mapId, result.ok ? { id: result.nodeId } : { why: result.reason });
+        if (mapId) told.tellSaved(mapId, result.ok ? { id: result.nodeId } : { failed: "card", why: result.reason });
         if (result.ok) this.showMadeCard(result.nodeId);
         return result;
       }

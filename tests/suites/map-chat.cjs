@@ -5934,7 +5934,7 @@ integrationTest('B3 save: writes a new Chats note named by the local date and th
   assert.ok(text.startsWith('# Map AI chat\n')); assert.ok(text.includes('[[Agent Workspace/Topics/map-a/Map|Sleep map]]'));
   assert.ok(text.includes('## 1. You') && text.includes('## 2. You')); assert.ok(text.includes('- Done\\: Add card'));
   assert.ok(!text.startsWith('---') && !text.includes('![')); assert.doesNotMatch(text, /agent-map-node|node-id|topic-id/);
-  assert.ok(h.notices.includes(`Saved the chat as ${expected}`)); assert.match(chat.liveEl.text, new RegExp(`Saved the chat as ${expected.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`));
+  eq(h.notices.filter(n => /Saved the chat/.test(n)), [], 'told at the top left, not in a notice'); eq(h.view.noteRecord.justDone.savedOn(h.view.map.id), { path: expected }); assert.match(chat.liveEl.text, new RegExp(`Saved the chat as ${expected.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`));
   assert.equal(button.attrs['aria-disabled'], 'false', 'the button works again'); assert.equal(h.opened.length, 0, 'the note is not opened');
   assert.equal(chat.transcript().length, 4, 'the conversation is kept');
 });
@@ -5974,9 +5974,9 @@ integrationTest('B3 save: a hostile reply is written as text only (whitelist), w
 integrationTest('B3 save: a failing write says why and leaves no file', async () => {
   const { h, chat } = await imageHarness(); chat.finish('Answer.', []);
   h.app.vault.create = async () => { throw new Error('read-only disk'); };
-  saveButton(h).click(); await withTimeout(until(() => h.notices.some(n => /Could not save the chat/.test(n))));
-  assert.ok(h.notices.includes('Could not save the chat: read-only disk')); eq(savedPaths(h), []);
-  assert.equal(h.notices.filter(n => /read-only disk/.test(n)).length, 1, 'one Notice for one failure');
+  saveButton(h).click(); await withTimeout(until(() => h.view.noteRecord.justDone.savedOn(h.view.map.id)));
+  eq(h.view.noteRecord.justDone.savedOn(h.view.map.id), { failed: 'chat', why: 'read-only disk' }); eq(savedPaths(h), []);
+  eq(h.notices.filter(n => /read-only disk/.test(n)), [], 'told at the top left, not in a notice');
   await withTimeout(until(() => saveButton(h).attrs['aria-disabled'] === 'false'));
 });
 integrationTest('B3 save: the note is saved into the folder of the map in view when the button is pressed', async () => {
@@ -11513,12 +11513,12 @@ test('F08b comparison save (counter-example): blocked = greyed with the reason, 
 test('F08b comparison save (counter-example): a failure says why and the button works again; a throw is a failure too; a saved one stays off after refreshPlan', async () => {
   const { state, host } = cmpSaveHost(); const f = panelFixture(host); cmpOf(f); f.panel.attachComparison(cmpData(), cmpAnchor);
   state.result = { ok: false, reason: 'disk full' }; cmpSaveButton(f).click(); await settle();
-  assert.match(visibleText(cmpBlock(f)), /Not saved: disk full/); assert.equal(cmpSaveButton(f).disabled, false);
+  assert.match(visibleText(cmpBlock(f)), /New card not saved: disk full/); assert.equal(cmpSaveButton(f).disabled, false);
   state.result = { ok: true, nodeId: 'n' }; cmpSaveButton(f).click(); await settle(); assert.equal(state.calls.length, 2);
   assert.match(visibleText(cmpBlock(f)), /Saved as a new card/); assert.doesNotMatch(visibleText(cmpBlock(f)), /Not saved/);
   f.panel.refreshPlan(); assert.equal(cmpSaveButton(f), undefined);
   const g = cmpSaveHost({ saveComparison: async () => { throw new Error('boom'); } }); const f2 = panelFixture(g.host); cmpOf(f2); f2.panel.attachComparison(cmpData(), cmpAnchor);
-  cmpSaveButton(f2).click(); await settle(); assert.match(visibleText(cmpBlock(f2)), /Not saved: boom/); assert.equal(cmpSaveButton(f2).disabled, false);
+  cmpSaveButton(f2).click(); await settle(); assert.match(visibleText(cmpBlock(f2)), /New card not saved: boom/); assert.equal(cmpSaveButton(f2).disabled, false);
 });
 test('F08b comparison save: "saved" says where the card is: Locate goes to exactly the new card, and stays usable', async () => {
   const { state, host } = cmpSaveHost(); const f = panelFixture(host); cmpOf(f); f.panel.attachComparison(cmpData(), cmpAnchor);

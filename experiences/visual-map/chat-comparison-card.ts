@@ -59,8 +59,8 @@ export class ComparisonCard {
     const blocked = this.block(comparison, anchor);
     if (blocked) return refuse(blocked);
     this.saving = true;
+    let made: MapNode | undefined;
     try {
-      let made: MapNode | undefined;
       let reason = "";
       await this.host.plugin.mutate(
         async () => {
@@ -73,7 +73,8 @@ export class ComparisonCard {
       );
       return made ? { ok: true, nodeId: made.id } : refuse(reason || t("ui.map_chat_skip_unavailable"));
     } catch (error) {
-      return refuse(chatFailureReason(error));
+      // The card is there: only the reading back failed. "Not saved" would have the user make a second one.
+      return made ? { ok: true, nodeId: made.id } : refuse(chatFailureReason(error));
     } finally {
       this.saving = false;
     }

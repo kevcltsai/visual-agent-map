@@ -3122,7 +3122,6 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.map_chat_comparison_save": "另存为新卡",
   "ui.map_chat_comparison_saved": "已另存为新卡",
   "ui.map_chat_comparison_saving": "保存中…",
-  "ui.map_chat_comparison_save_failed_0": "未保存：{0}",
   "ui.map_chat_comparison_blocked_aim": "这张图是用 AIM 建立的，这里不能新增卡片。",
   "ui.map_chat_comparison_card_title_0": "比较：{0}",
   "ui.map_chat_comparison_undo": "将比较表另存为新卡",
@@ -4793,5 +4792,6 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.quick_switch_videos": "搜视频",
   "ui.quick_switch_proof": "多重校对",
   "ui.saved_card_0": "已另存为新卡：{0}",
-  "ui.saved_card_failed_0": "新卡没有存成：{0}"
+  "ui.saved_card_failed_0": "新卡没有存成：{0}",
+  "ui.saved_chat_0": "对话已存成笔记：{0}"
 };

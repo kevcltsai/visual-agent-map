@@ -556,11 +556,13 @@
     },
     {
       "id": "saved-card",
-      "what": "the card the last press on \"Save as a new card\" made, or why there is none",
+      "what": "the card or the note the last press that saves from the chat made, or why there is none",
       "kind": "tell",
       "keys": [
         "ui.saved_card_0",
-        "ui.saved_card_failed_0"
+        "ui.saved_card_failed_0",
+        "ui.saved_chat_0",
+        "ui.map_chat_save_failed_0"
       ],
       "clear": "the ✕ of .vam-saved-card or its text; opening the card and undoing the save take it away too. There is only ever one: the newest"
     },

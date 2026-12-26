@@ -3337,7 +3337,6 @@ export const en = {
   "ui.map_chat_comparison_save": "Save as a new card",
   "ui.map_chat_comparison_saved": "Saved as a new card",
   "ui.map_chat_comparison_saving": "Saving…",
-  "ui.map_chat_comparison_save_failed_0": "Not saved: {0}",
   "ui.map_chat_comparison_blocked_aim": "This map was built with AIM; a new card cannot be added to it here.",
   "ui.map_chat_comparison_card_title_0": "Comparison: {0}",
   "ui.map_chat_comparison_undo": "Save comparison as a new card",
@@ -5170,7 +5169,8 @@ export const en = {
   "ui.quick_switch_videos": "Search for videos",
   "ui.quick_switch_proof": "Check against sources",
   "ui.saved_card_0": "Saved as a new card: {0}",
-  "ui.saved_card_failed_0": "New card not saved: {0}"
+  "ui.saved_card_failed_0": "New card not saved: {0}",
+  "ui.saved_chat_0": "Chat saved as a note: {0}"
 } as const;
 
 export type TranslationKey = keyof typeof en;

@@ -7,6 +7,7 @@
 //     exactly with doiuse + caniuse-lite at Chrome 142 (Electron 39, Obsidian 1.11.x). Partial support counts.
 //  3. no `:has()` selector and no `all` property: the review's CSS LINT warns 'Avoid :has — it can cause significant
 //     performance issues due to broad selector invalidation.' and 'Unexpected property "all"' (0.32.0–0.35.1 scans).
+//  4. no type selector that is not a standard element (0.40.0 scan: mjx-container, webview); use a class or an attribute.
 // Usage: node scripts/check-css.mjs   (run from `npm run lint`)
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -23,7 +24,7 @@ export function lintedFiles(tracked) {
 }
 export const FILES = lintedFiles(execFileSync("git", ["ls-files", "-z", "--", "*.css"], { cwd: root, encoding: "utf8" }).split("\0").filter(Boolean));
 // Findings we accept, each with a reason: scripts/scan-baseline.json = [{ file, rule, reason }]. `rule` is the doiuse feature id,
-// "important", "has", "all", "duplicate-property" or "token". Matching is by file and rule, never by line number.
+// "important", "has", "all", "unknown-type", "duplicate-property" or "token". Matching is by file and rule, never by line number.
 export const BASELINE_FILE = "scripts/scan-baseline.json";
 // Each entry also needs `owner_approved`: "<YYYY-MM-DD> owner：<the owner's words>". An entry without it still passes `npm run lint`
 // (with a warning) but fails `npm run check:scan`, so no release ships an exception the owner has not approved (owner 2026-12-05).
@@ -74,11 +75,34 @@ export async function findUnsupported(css, file = "input.css") {
   return found;
 }
 
+// The elements of HTML, SVG and MathML that a stylesheet may name; a name with a hyphen (a custom element) is never one of them.
+const ELEMENTS = new Set(
+  `a abbr address area article aside audio b base bdi bdo blockquote body br button canvas caption cite code col colgroup data datalist dd del
+  details dfn dialog div dl dt em embed fieldset figcaption figure footer form h1 h2 h3 h4 h5 h6 head header hgroup hr html i iframe img input
+  ins kbd label legend li link main map mark menu meta meter nav noscript object ol optgroup option output p picture pre progress q rp rt ruby
+  s samp script search section select slot small source span strong style sub summary sup table tbody td template textarea tfoot th thead time
+  title tr track u ul var video wbr
+  circle clippath defs desc ellipse fecolormatrix fegaussianblur filter foreignobject g image line lineargradient marker mask path pattern
+  polygon polyline radialgradient rect stop svg switch symbol text textpath tspan use view
+  annotation math menclose merror mfrac mi mmultiscripts mn mo mover mpadded mphantom mroot mrow ms mspace msqrt mstyle msub msubsup msup
+  mtable mtd mtext mtr munder munderover semantics`.split(/\s+/)
+);
+export function unknownTypes(selector) {
+  const bare = selector
+    .replace(/\[(?:"[^"]*"|'[^']*'|[^\]"'])*\]/g, "[]")
+    .replace(/\\./g, "_")
+    .replace(/:(?:lang|dir|highlight|nth-[a-z-]+)\([^)]*\)/gi, ":x");
+  return [...bare.matchAll(/(?<![\w.#:\]&-])[a-z][\w-]*/gi)].map((m) => m[0]).filter((name) => !ELEMENTS.has(name.toLowerCase()));
+}
+
 export function findScanFlags(css, file = "input.css") {
   const found = [];
   const root = postcss.parse(css, { from: file });
   root.walkRules((rule) => {
     if (/:has\(/i.test(rule.selector)) found.push({ rule: "has", line: rule.source.start.line, message: "Avoid :has (Obsidian's scan warns about selector invalidation); mark the element with a class instead." });
+    if (rule.parent.type === "atrule" && /keyframes$/i.test(rule.parent.name)) return; // `from` and `to`
+    for (const name of unknownTypes(rule.selector))
+      found.push({ rule: "unknown-type", line: rule.source.start.line, message: `Unknown type selector "${name}" (Obsidian's scan warns); select it by a class or an attribute.` });
   });
   root.walkDecls((decl) => {
     if (decl.prop.toLowerCase() === "all") found.push({ rule: "all", line: decl.source.start.line, message: 'Unexpected property "all" (Obsidian\'s scan warns); reset the properties one by one.' });

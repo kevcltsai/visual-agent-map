@@ -11,6 +11,7 @@ import type { SharePayload } from "../share-format";
 import { isSplitRef } from "../../visual-map/branch-split/split-ref";
 import type { ViewerRef } from "./text-data";
 import { createLevelTexts, type LevelTexts, type LevelTextsHost } from "./level-texts";
+import { createViewerElement } from "./dom";
 import { addObsidianHelpers } from "./obsidian-dom";
 
 /** The lines and areas as the page drew them last, by the cards they join. */
@@ -191,7 +192,7 @@ export function createLevels(told: SharePayload["levels"], mapId: string, port: 
       }
     }),
     cardMenu: () => ({ openCardMenu: none, cardMenuWhileLoading: () => false }),
-    cardTextEdit: () => ({ namingCard: null, paintCardNameEdit: () => port.doc.createElement("input") }),
+    cardTextEdit: () => ({ namingCard: null, paintCardNameEdit: () => createViewerElement(port.doc, "input") }),
     cardKey: none,
     researchAgain: none,
     reportFailure: () => undefined

@@ -228,6 +228,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
       makeInert: control => this.replyParts.makeInert(control),
       focusInput: () => this.focusInput(),
       renderLog: () => this.renderLog(),
+      announce: text => this.announceImages(text),
       rowOf: message => this.rows.get(message)?.row,
       hintEl: () => this.hintEl,
       working: () => this.working,
@@ -2016,7 +2017,6 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     this.refreshSave();
     try {
       const result = await this.host.saveTranscript(turns);
-      // The keyboard stays on the button; the reader is told once.
       if (result.ok) this.savedTurnCount = turns.length;
       this.announceImages(result.ok ? t("ui.map_chat_saved_0", result.path) : result.reason);
     } finally {

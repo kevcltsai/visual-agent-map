@@ -11513,9 +11513,9 @@ test('F08b comparison save (counter-example): blocked = greyed with the reason, 
 test('F08b comparison save (counter-example): a failure says why and the button works again; a throw is a failure too; a saved one stays off after refreshPlan', async () => {
   const { state, host } = cmpSaveHost(); const f = panelFixture(host); cmpOf(f); f.panel.attachComparison(cmpData(), cmpAnchor);
   state.result = { ok: false, reason: 'disk full' }; cmpSaveButton(f).click(); await settle();
-  assert.match(visibleText(cmpBlock(f)), /New card not saved: disk full/); assert.equal(cmpSaveButton(f).disabled, false);
+  assert.match(visibleText(cmpBlock(f)), /New card not saved: disk full/); assert.match(f.panel.liveEl.text, /New card not saved: disk full/); assert.equal(cmpSaveButton(f).disabled, false);
   state.result = { ok: true, nodeId: 'n' }; cmpSaveButton(f).click(); await settle(); assert.equal(state.calls.length, 2);
-  assert.match(visibleText(cmpBlock(f)), /Saved as a new card/); assert.doesNotMatch(visibleText(cmpBlock(f)), /Not saved/);
+  assert.match(visibleText(cmpBlock(f)), /Saved as a new card/); assert.doesNotMatch(visibleText(cmpBlock(f)), /not saved/i); assert.match(f.panel.liveEl.text, /Saved as a new card: /, 'a screen reader hears it too');
   f.panel.refreshPlan(); assert.equal(cmpSaveButton(f), undefined);
   const g = cmpSaveHost({ saveComparison: async () => { throw new Error('boom'); } }); const f2 = panelFixture(g.host); cmpOf(f2); f2.panel.attachComparison(cmpData(), cmpAnchor);
   cmpSaveButton(f2).click(); await settle(); assert.match(visibleText(cmpBlock(f2)), /New card not saved: boom/); assert.equal(cmpSaveButton(f2).disabled, false);

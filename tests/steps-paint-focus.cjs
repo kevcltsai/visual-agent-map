@@ -209,6 +209,22 @@ test('P1 C5: a non-card control (map title button) is handed back by holdMapFocu
   assert.ok(h.log.includes('keepMapFocus'));
 });
 
+// The owner looked for 資料來源 at the top left and could not find it: a change had moved it to the right end and, in a narrow pane,
+// into ⋯, without asking him. This fails when it leaves the top left again.
+test('資料來源 stands at the top left of the drawn view: right after the title, before 新增心智圖, in every pane width', async () => {
+  const h = await harness();
+  h.view.render();
+  const toolbar = h.contentEl.querySelector('.vam-toolbar'), button = toolbar.querySelector('.vam-sources-button');
+  assert.ok(button, 'it is drawn');
+  const at = selector => toolbar.children.indexOf(toolbar.querySelector(selector));
+  assert.deepEqual([at('.vam-map-switcher'), at('.vam-header-sources'), at('.vam-new-map-button')], [0, 1, 2]);
+  assert.equal(button.parent, toolbar.querySelector('.vam-header-sources'));
+  const css = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'styles.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const hiding = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(([, selector, body]) => /vam-(header-sources|sources-button)(?![\w-])/.test(selector) && /display: none|visibility: hidden|opacity: 0[;\s]/.test(body));
+  assert.deepEqual(hiding.map(([, selector]) => selector.trim()), [], 'no width of the pane hides it');
+  assert.ok(!/vam-header-(wide|fold)/.test(button.className ?? ''), 'and it is not one of the tools that fold away');
+});
+
 test('P1 C6: with a text editor open (editingTextId) holdMapFocus does not restore; focus ends on the body', async () => {
   const h = await harness();
   h.view.render();

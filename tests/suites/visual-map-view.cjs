@@ -4915,16 +4915,15 @@ const b17Header = ({ popout = false, collapsed = true, nodes = 1 } = {}) => {
   const reader = () => dom.find(header, c => c.tag === 'button' && (c.cls ?? '').includes('vam-reader-toggle'));
   return { ...fx, calls, rightSplit, header, order, reader, layoutHandlers };
 };
-integrationTest('B17 header: data sources, search, undo with the ▾ of what was removed, redo, book, share, research all (owner 2026-12-03), ⋯, then the reader toggle; the canvas toolbar no longer has the sources button', () => {
+integrationTest('B17 header: at the right end search, undo with the ▾ of what was removed, redo, book, share, research all (owner 2026-12-03), ⋯, then the reader toggle; the canvas toolbar no longer has the sources button', () => {
   const fx = b17Header();
-  assert.deepEqual(fx.order(), ['sources', 'search', 'undo-2', 'chevron-down', 'redo-2', 'book', 'share', 'research-all', 'research-all-more', 'more-vertical', 'panel-right']);
+  assert.deepEqual(fx.order(), ['search', 'undo-2', 'chevron-down', 'redo-2', 'book', 'share', 'research-all', 'research-all-more', 'more-vertical', 'panel-right']);
   const search = dom.find(fx.header, c => c.tag === 'button' && c.dataset.icon === 'search');
   assert.equal(search.attrs['aria-label'], 'Search this map');
   let searched = 0; fx.view.mapFind.openMapSearch = () => searched++;
   search.click(); assert.equal(searched, 1, 'the search button opens the map search');
   const tools = dom.element('tools'); fx.view.headerBar.renderMapTools(tools);
   assert.equal(dom.find(tools, c => (c.cls ?? '').includes('vam-sources-button')), undefined, 'the canvas toolbar has no sources button');
-  assert.equal(b17Header({ nodes: 0 }).order().includes('sources'), false, 'an empty map has no data sources button');
 });
 integrationTest('B17 reader toggle: folds and unfolds the Obsidian right sidebar, aria-pressed follows the sidebar at once and on layout change and resize; a popout window has none', () => {
   const fx = b17Header({ collapsed: true });
@@ -4957,7 +4956,7 @@ integrationTest('B17 narrow header: under 560px the pane gets is-header-narrow a
   more.click(); const narrow = menus.at(-1);
   // The moved tools come first (in this order), then a separator and the usual entries.
   const moved = narrow.items.length - wide.length;
-  const tools = ['Data sources', 'Search this map', 'Redo', 'Picture book', 'Export or share map', 'Research all', 'Re-research all', 'Proofread all', 'Research settings…', 'Reader'];
+  const tools = ['Search this map', 'Redo', 'Picture book', 'Export or share map', 'Research all', 'Re-research all', 'Proofread all', 'Research settings…', 'Reader'];
   const tool = title => narrow.items.slice(0, moved).find(i => i.title === title);
   assert.deepEqual(narrow.items.slice(0, moved).map(i => i.title).filter(title => tools.includes(title)), tools);
   assert.equal(narrow.separators[0], moved, 'a separator after the moved tools');
@@ -4965,7 +4964,7 @@ integrationTest('B17 narrow header: under 560px the pane gets is-header-narrow a
   assert.deepEqual(narrow.items.slice(moved).map(i => i.title), wide, 'then the usual entries');
   tool('Reader').click(); assert.deepEqual(fx.calls, ['expand'], 'the reader entry folds the sidebar like the button');
   let searched = 0; fx.view.mapFind.openMapSearch = () => searched++; tool('Search this map').click(); assert.equal(searched, 1);
-  tool('Data sources').click(); assert.equal(fx.view.mapSourcesControl.mapSourcesOpen, true, 'the sources entry opens the panel');
+  assert.equal(tool('Data sources'), undefined, 'the data sources button stays in the header, so ⋯ does not list it');
   width = 0; fx.view.onResize(); assert.equal(fx.header.hasClass('is-header-narrow'), true, 'a hidden pane (width 0) keeps its state');
   width = 600; fx.view.onResize(); assert.equal(fx.header.hasClass('is-header-narrow'), false);
 });
@@ -4980,7 +4979,7 @@ test('screen defects: the integration bar has its own bar look, and an overview 
   const view = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
   assert.doesNotMatch(view, /task\.state === "directions"\s*\? t\("ui\.choose_synthesis_direction"\)/, 'the bar text must not repeat its own button label');
 });
-test('B17 styles: the narrow header hides all but title, undo and ⋯; the chat edge is 28px; a narrow status bar keeps one line and its Stop', () => {
+test('B17 styles: the narrow header hides all but title, data sources, undo and ⋯; the chat edge is 28px; a narrow status bar keeps one line and its Stop', () => {
   const css = fs.readFileSync(path.join(root, 'styles.css'), 'utf8');
   assert.match(css, /\.vam-view\.is-header-narrow \.vam-header-wide[^{]*\{ display: none; \}/);
   assert.match(css, /\.vam-map-chat\.is-rail \{ width: 28px;/); assert.match(css, /\.vam-map-chat\.is-overlay \+ \.vam-canvas \{ margin-left: 28px; \}/);

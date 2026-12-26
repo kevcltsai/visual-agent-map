@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- "Data sources" is back at the top left, right after the map's name, and stays there in a narrow window too. It had moved to the row at the right, and in a narrow window into "⋯".
 - Copy a tree to a new mind map: right-click a card, More, "Copy to a new mind map", with its notes or without them (titles, summaries and structure only). The new map opens at once and its files are written behind it; close Obsidian halfway and the next start finishes them. The menu beside a map's name has the same for the whole map.
 - Delete only the notes of a card, of several cards or of a whole branch: titles and summaries stay, every note is backed up first, and one Undo brings them all back. Close Obsidian halfway and the next start finishes it and still offers the Undo.
 - Copy and paste now takes branches of up to 5,000 cards instead of 500, says so while a large one is being pasted, and says why when it refuses one.

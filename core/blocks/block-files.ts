@@ -52,15 +52,21 @@ export function blockFolderNames(role: BlockFolderRole): string[] {
 }
 
 /**
- * True for a file inside a note backup folder (`<anything>/<Backups>/<Notes>/<file>`, any registered spelling). A backup of a
+ * True for a file inside an old note backup folder (`<anything>/<Backups>/<Notes>/<file>`, any registered spelling). A backup of a
  * map is a byte copy that still carries the map marker and id, so it must never be taken for a map.
  */
 export function isNoteBackupPath(path: string): boolean {
   const dirs = path.replace(/\\/g, "/").split("/").slice(0, -1);
-  const backups = blockFolderNames("backup");
-  const notes = [...new Set(CANONICAL_LANGUAGES.map(code => translate(code, "ui.style_folder_backup_notes")))];
+  // Asked for every note of a vault at once: the names are put together one time.
+  backupNames ??= { backups: blockFolderNames("backup"), notes: noteBackupFolderNames() };
+  const { backups, notes } = backupNames;
   return dirs.some((dir, i) => backups.includes(dir) && i + 1 < dirs.length && notes.includes(dirs[i + 1]));
 }
+let backupNames: { backups: string[]; notes: string[] } | undefined;
+/** Every spelling of the folder that held the backups of notes up to 0.40.0, inside the backup folder. */
+export const noteBackupFolderNames = (): string[] => [
+  ...new Set(CANONICAL_LANGUAGES.map(code => translate(code, "ui.style_folder_backup_notes")))
+];
 
 /**
  * The folder of `role` inside `parent`: the first spelling that already exists (so a vault keeps the folders it has),

@@ -2549,7 +2549,7 @@ integrationTest('synthesis carry-forward: the saved detail minus the carried blo
   const baseline = (await g.repo.readNote(g.parent.path)).detail;
   assert.doesNotMatch(baseline, /Sources from earlier research/);
   // The two saves can fall in different seconds; the backup's file name holds the time.
-  const anyTime = detail => detail.trim().replace(/(Backups\/Notes\/Parent) \d{4}-\d\d-\d\d \d{6}/, '$1 <time>');
+  const anyTime = detail => detail.trim().replace(/(backed up at Parent) \d{4}-\d\d-\d\d \d{6}/, '$1 <time>');
   assert.match(anyTime(baseline), /Parent <time>\.md/);
   assert.equal(anyTime(withoutCarried(carried)), anyTime(baseline));
 });

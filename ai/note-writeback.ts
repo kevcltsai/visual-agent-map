@@ -852,7 +852,7 @@ export function composeWriteback(raw: WritebackInput): WritebackResult {
       return [...lines.slice(0, -1), withChanges(lines.at(-1)!, input)];
     });
   } else {
-    const line = `${logMarker(oldLines)}${formatDate(input.now)}\u3000${translate(input.language, "note.writeback_fresh_replaced_0", input.backupPath ?? "")}`;
+    const line = `${logMarker(oldLines)}${formatDate(input.now)}\u3000${translate(input.language, "note.writeback_fresh_replaced_0", (input.backupPath ?? "").split("/").pop()!)}`;
     const logged = withChanges(line, input);
     detail = withLogLines(input.aiDetail, view, key, heading, input.language, () => [...oldLines, logged]);
   }

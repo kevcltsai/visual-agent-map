@@ -1,5 +1,6 @@
 import type { ResearchDepthMark } from "./card-depth";
 import type { NoteLanguage } from "../i18n";
+import type { TagNames } from "./note-tags";
 import type { ReasoningLevel, ResearchMode, VisualMode } from "../ai/types";
 import type { BookKind, BookSettings, BookSourceCheck, PipelineFields } from "./book-pipeline/model";
 import type { HypothesisStrength, HypothesisLeaning, TopicKind } from "../note-values";
@@ -75,6 +76,8 @@ export interface Note extends PipelineFields {
    * to remove it. The record is never shared, exported or sent to an AI.
    */
   webBasis?: string | null;
+  /** The tags of the file. In a patch: those of the notes the text comes from; it is not stored. Absent when there are none. */
+  tagNames?: TagNames;
   /** The settings' content model (with `reasoning`), never a value stored in the note. */
   model: string;
   reasoning?: ReasoningLevel;

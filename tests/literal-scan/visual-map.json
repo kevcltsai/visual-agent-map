@@ -107,6 +107,16 @@
       "file": "experiences/visual-map/research-all-control.ts",
       "text": "research-all older notes read as summaries:",
       "reason": "diagnostic line in the plugin log; never sent to a model and never shown to the owner"
+    },
+    {
+      "file": "experiences/visual-map/note-upkeep.ts",
+      "text": "Earlier versions of notes moved out of the note list:",
+      "reason": "diagnostic line in the plugin log; never sent to a model"
+    },
+    {
+      "file": "experiences/visual-map/note-upkeep.ts",
+      "text": "Tags nobody asked for in older cards, not all repaired:",
+      "reason": "diagnostic line in the plugin log; never sent to a model"
     }
   ]
 }

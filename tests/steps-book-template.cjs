@@ -70,7 +70,8 @@ const regressionKey = (id, language, mode) => `${id}/${language}/${mode}`;
 function regressionOutput(id, language, mode) {
   const note = M.noteLanguageOf(language);
   const template = builtinTemplate(id, language);
-  return write(template, note, mode, oldFor(template, note), replyFor(template, 'R'));
+  // The baseline names the backup with its folder; since 0.40.0 the line names the file only.
+  return write(template, note, mode, oldFor(template, note), replyFor(template, 'R')).replace(/ old\.md/, ' Backups/old.md');
 }
 const BASELINE = require('./fixtures/book-template-baseline.json');
 

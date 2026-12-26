@@ -58,7 +58,6 @@
         "experiences/visual-map/model-choices.ts",
         "experiences/visual-map/model-menu.ts",
         "experiences/visual-map/node-details-sidebar.ts",
-        "experiences/visual-map/note-backup.ts",
         "experiences/visual-map/note-style-host.ts",
         "experiences/visual-map/note-style-picker.ts",
         "experiences/visual-map/note-undo.ts",
@@ -255,6 +254,8 @@
         "experiences/visual-map/book-plan-diff.ts",
         "experiences/visual-map/book-plan-view.ts",
         "experiences/visual-map/book-reader-view.ts",
+        "experiences/visual-map/old-version-open.ts",
+        "experiences/visual-map/old-version-view.ts",
         "experiences/visual-map/book-rewrite-undo.ts",
         "experiences/visual-map/book-round-text.ts",
         "experiences/visual-map/book-say.ts",
@@ -1043,6 +1044,10 @@
     "experiences/visual-map/merge-flow.ts": {
       "n": 1,
       "what": "a merge that did not pass the check of its text: try again or see the draft; a click closes it"
+    },
+    "experiences/visual-map/note-backup-ask.ts": {
+      "n": 1,
+      "what": "whether earlier versions of notes may move to the hidden folder; one question for all, its buttons answer it; clicked away, it asks again at the next start"
     }
   },
   "built": {

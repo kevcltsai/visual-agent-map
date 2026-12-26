@@ -2967,6 +2967,11 @@ body.theme-dark { --vam-hot-bg: #4a3a10; --vam-hot-border: #e0aa35; --vam-hot-in
 .vam-tree-zone.is-dragging { opacity: 0.75; }
 .vam-tree-zone.is-dragging .vam-tree-grip { cursor: grabbing; }
 
+/* An earlier version of a note: as wide as a note, with its time above it. */
+.vam-old-version-bar { max-width: var(--file-line-width); margin: 0 auto 1em; color: var(--text-muted); }
+.vam-old-version-page.markdown-rendered { max-width: var(--file-line-width); height: auto; margin: 0 auto; padding: 0; overflow: visible; }
+.vam-old-version-gone { display: grid; place-items: center; height: 100%; color: var(--text-muted); }
+
 /* 「讀這本書」: the page fills the tab; a new page waits unseen until it is drawn. */
 .vam-book-reader.view-content {
   position: relative;

@@ -178,7 +178,7 @@ test('neutralizeDetail: inside the Detail span every hidden-type title is a visi
 const W = load('ai/note-writeback.ts');
 const T = load('ai/detail-templates.ts');
 const logSection = (heading, lines) => `### ${heading}\n\n${lines.join('\n')}`;
-const FOLDER = 'Agent Workspace/筆記風格/備份/筆記';
+const FOLDER = '.visual-agent-map/note-backups/topic card';
 const hiddenLog = detail => detail.split('\n').filter(line => /^> \d{4}-\d{2}-\d{2}/.test(line));
 const visibleLogLines = detail => detail.split('\n').filter(line => /^(?:> )?\d{4}-\d{2}-\d{2}/.test(line) && !line.startsWith('>'));
 
@@ -189,31 +189,32 @@ for (const language of ['zh-TW', 'en']) {
     const logName = standard.sections.find(item => item.role === 'log').name;
     const pipelineBackup = `${FOLDER}/sleep-root 2026-11-18 172700.md`;
     const writebackBackup = `${FOLDER}/sleep-root 2026-11-18 172754.md`;
+    const named = '在 sleep-root 2026-11-18 172754.md'.replace('在 ', language === 'en' ? 'at ' : '在 '); // the file's name, without the folder Obsidian does not show
     const authorLine = '2026-05-01　作者自己寫的事件';
     const composed = W.composeWriteback({ mode: 'fresh', oldDetail: '', aiDetail: `正文。\n\n${logSection(logName, [authorLine])}`, summary: 's', template: standard, language, now: new Date(2026, 10, 18, 17, 27, 54), backupPath: writebackBackup });
     assert.equal(composed.ok, true);
     // Fresh mode drops the author's own log lines; an author line next to the pipeline's one (another write, a hand edit) is added back here.
     composed.detail = `${composed.detail}\n${authorLine}`;
-    const line = composed.detail.split('\n').find(row => row.includes(writebackBackup));
+    const line = composed.detail.split('\n').find(row => row.includes(named));
     assert.ok(line, 'the write-back wrote one line naming its backup');
-    // The write-back's backup is not the pipeline's backup path: only folder + note name + time stamp match.
+    // The write-back's backup is not the pipeline's backup path: only note name + time stamp match.
     const out = sections.hidePipelineLog(composed.detail, new Set(), pipelineBackup);
-    assert.ok(!visibleLogLines(out).some(row => row.includes(writebackBackup)), 'the pipeline line is no longer visible');
-    assert.equal(hiddenLog(out).filter(row => row.includes(writebackBackup)).length, 1, 'it moved into the hidden callout once');
+    assert.ok(!visibleLogLines(out).some(row => row.includes(named)), 'the pipeline line is no longer visible');
+    assert.equal(hiddenLog(out).filter(row => row.includes(named)).length, 1, 'it moved into the hidden callout once');
     assert.ok(out.split('\n').some(row => row === `### ${logName}`), 'the author line keeps its own update log heading');
     assert.ok(out.includes(authorLine) && !hiddenLog(out).some(row => row.includes(authorLine)), 'the date line the author wrote stays visible, not moved');
     assert.equal(sections.hidePipelineLog(out, new Set(), pipelineBackup), out, 'the same text again changes nothing');
-    assert.equal(sections.workLogLines(out).filter(row => row.includes(writebackBackup)).length, 1);
+    assert.equal(sections.workLogLines(out).filter(row => row.includes(named)).length, 1);
   });
 }
 
 test('hidePipelineLog: a lookalike line stays visible (another folder, another note name, extra text, no backup path); the wording no longer says "new research"', () => {
   const standard = T.standardTemplate('zh-TW');
   const logName = standard.sections.find(item => item.role === 'log').name;
-  const real = `${FOLDER}/sleep-root 2026-11-18 172754.md`;
+  const real = 'sleep-root 2026-11-18 172754.md';
   const head = '2026-11-18　已重新寫入，舊版備份在 ';
   const base = `${FOLDER}/sleep-root 2026-11-18 172700.md`;
-  for (const fake of [`${head}Other/folder/sleep-root 2026-11-18 172754.md`, `${head}${FOLDER}/another 2026-11-18 172754.md`, `${head}${real} 還有別的字`, `${head}${FOLDER}/sleep-root 2026-11-18 172754.txt`, '2026-11-18　作者寫的：已重新寫入，舊版備份在 x.md']) {
+  for (const fake of [`${head}Other/folder/sleep-root 2026-11-18 172754.md`, `${head}another 2026-11-18 172754.md`, `${head}${real} 還有別的字`, `${head}sleep-root 2026-11-18 172754.txt`, '2026-11-18　作者寫的：已重新寫入，舊版備份在 x.md']) {
     const out = sections.hidePipelineLog(`正文\n\n${logSection(logName, [fake])}`, new Set(), base);
     assert.ok(out.includes(`\n${fake}`) && !out.includes('[!vam-book]'), fake);
   }
@@ -227,16 +228,16 @@ test('hidePipelineLog: a lookalike line stays visible (another folder, another n
 test('a card of the book flow: the earlier hidden log line is kept and a second rewrite does not double it', () => {
   const standard = T.standardTemplate('zh-TW');
   const logName = standard.sections.find(item => item.role === 'log').name;
-  const first = sections.hidePipelineLog(`正文\n\n${logSection(logName, [`2026-11-18　已重新寫入，舊版備份在 ${FOLDER}/c 2026-11-18 100000.md`])}`, new Set(), `${FOLDER}/c 2026-11-18 095900.md`);
+  const first = sections.hidePipelineLog(`正文\n\n${logSection(logName, [`2026-11-18　已重新寫入，舊版備份在 c 2026-11-18 100000.md`])}`, new Set(), `${FOLDER}/c 2026-11-18 095900.md`);
   const known = new Set(sections.workLogLines(first));
   assert.equal(known.size, 1);
   // The run's own order: the rewritten text (only its own log section), the earlier hidden lines carried back.
-  const second = sections.carryWorkLog(first, sections.hidePipelineLog(`正文二\n\n${logSection(logName, [`2026-11-19　已重新寫入，舊版備份在 ${FOLDER}/c 2026-11-19 100000.md`])}`, known, `${FOLDER}/c 2026-11-19 095900.md`));
+  const second = sections.carryWorkLog(first, sections.hidePipelineLog(`正文二\n\n${logSection(logName, [`2026-11-19　已重新寫入，舊版備份在 c 2026-11-19 100000.md`])}`, known, `${FOLDER}/c 2026-11-19 095900.md`));
   assert.equal(sections.workLogLines(second).length, 1, 'only the latest rewrite line stays');
   assert.ok(sections.workLogLines(second)[0].includes('2026-11-19 100000.md'));
   // A third rewrite (write, auto-fix, rerun): still one line, the newest backup path; other hidden records are untouched.
   const withRecord = `${second.trimEnd()}\n> - C1 達成\n`;
-  const third = sections.carryWorkLog(withRecord, sections.hidePipelineLog(`正文三\n\n${logSection(logName, [`2026-11-20　已重新寫入，舊版備份在 ${FOLDER}/c 2026-11-20 100000.md`])}`, new Set(sections.workLogLines(withRecord)), `${FOLDER}/c 2026-11-20 095900.md`));
+  const third = sections.carryWorkLog(withRecord, sections.hidePipelineLog(`正文三\n\n${logSection(logName, [`2026-11-20　已重新寫入，舊版備份在 c 2026-11-20 100000.md`])}`, new Set(sections.workLogLines(withRecord)), `${FOLDER}/c 2026-11-20 095900.md`));
   assert.equal(sections.workLogLines(third).length, 1);
   assert.ok(sections.workLogLines(third)[0].includes('2026-11-20 100000.md'));
   assert.equal(second.split('[!vam-book]').length - 1, 1, 'one hidden callout, nothing doubled');
@@ -244,7 +245,7 @@ test('a card of the book flow: the earlier hidden log line is kept and a second 
 });
 
 test('the smoke-vault shape: the write-back log section is followed directly by the pipeline\'s hidden callout; the line moves in, the heading goes, the callout and its records stay once', () => {
-  const backup = `${FOLDER}/sleep-root 2026-11-18 172754.md`;
+  const backup = 'sleep-root 2026-11-18 172754.md';
   const detail = `正文。\n\n### 來源\n\n- a\n\n### 更新紀錄\n\n2026-11-18　已重新寫入，舊版備份在 ${backup}\n\n> [!vam-book]- 研究備註\n> - C1 達成\n`;
   const out = sections.hidePipelineLog(detail, new Set(), `${FOLDER}/sleep-root 2026-11-18 172700.md`);
   assert.ok(!out.includes('### 更新紀錄'), 'no visible heading');
@@ -267,7 +268,7 @@ const rerunOnce = (detail, stamp) => {
   // What the author returns: the card's own text as the model saw it (hidden callouts turned into `[!note]` by neutralize), the write-back's log line added.
   const earlier = sections.normalizeWorkRecords(detail);
   const authored = earlier.replace(/\[!vam-book\]/g, '[!note]').replace(/<!-- (book-(?:slots|proof):v1)/g, '&lt;!-- $1');
-  const logLine = `2026-11-18　已重新寫入，舊版備份在 ${FOLDER}/sleep-cycle 2026-11-18 ${stamp}.md`;
+  const logLine = `2026-11-18　已重新寫入，舊版備份在 sleep-cycle 2026-11-18 ${stamp}.md`;
   const written = `${authored.replace(/\s+$/, '')}\n\n### 更新紀錄\n\n${sections.workLogLines(earlier).join('\n')}\n${logLine}\n`;
   const hidden = sections.hidePipelineLog(written, new Set(sections.workLogLines(earlier)), `${FOLDER}/sleep-cycle 2026-11-18 ${stamp.replace(/\d$/, '0')}.md`);
   let carried = sections.carryWorkLog(earlier, hidden);

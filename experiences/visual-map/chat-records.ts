@@ -17,6 +17,7 @@ import {
 import { basisSummary } from "../../core/map-chat-basis";
 import { MapChatFiles } from "../../core/map-chat-files";
 import type { MapChatRequest } from "../../core/map-chat-service";
+import { writeTags } from "../../core/note-tags";
 import { pickLatest, restoreConversation, type RecordTurnStatus } from "../../core/map-chat-records";
 import { buildResumeSummary, type ResumeSummary } from "../../core/map-chat-resume";
 import { MapChatRecordWriter, type MapChatRecordTarget } from "./map-chat-record-writer";
@@ -428,7 +429,7 @@ export class ChatRecords {
             const folder = `${this.plugin.repo.topicRoot(mapPath)}/Chats`;
             await this.plugin.repo.folder(folder);
             const path = this.plugin.repo.unique(folder, name);
-            await this.app.vault.create(path, markdown);
+            await this.app.vault.create(path, writeTags(markdown, "unsure"));
             written.path = path;
           } catch (error) {
             written.error = error;

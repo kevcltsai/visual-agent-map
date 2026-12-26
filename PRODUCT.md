@@ -23,7 +23,7 @@ Every card on the map is a real Markdown note in the user's own vault, not a cha
 - Runs inside Obsidian desktop as a custom view: a canvas of topic cards with a toolbar (top left), zoom and layout controls (bottom right), and topic notes opened in the right sidebar.
 - AI runs through the user's local Claude Code CLI or Codex App Server; the user picks the model.
 - The map AI chat lets the user operate the map in plain language: build a map from one sentence, edit and move topics, run research, edit referenced notes. It is intended to become the tool's first window: the place a user starts.
-- Changes from chat are applied at once. Large operations (many actions, deleting a branch, many research runs) are shown as a plan first and applied on one confirmation. The first build on an empty map needs no plan: it only adds, and one undo takes it back.
+- Changes from chat are applied at once. Large operations (many actions, many research runs, expanding many cards, finding many covers) are shown as a plan first and applied on one confirmation. Deleting a branch the user asked to delete normally needs no plan, as one undo brings it back; it does with automatic apply on, or once the conversation has read web research or data sources. The first build on an empty map needs no plan: it only adds, and one undo takes it back.
 
 ## Capabilities and Constraints
 

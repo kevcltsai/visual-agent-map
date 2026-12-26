@@ -19,7 +19,7 @@ import {
   type CardActionId
 } from "./card-actions";
 import { type CardMarks } from "./card-marks";
-import { latestNoteBackup } from "./note-backup";
+import { openNoteVersion } from "./old-version-open";
 import { type NoteLoading } from "./note-loading";
 import { type PresentationState } from "./presentation-mode";
 import { type RunAvailability } from "./run-availability";
@@ -228,16 +228,13 @@ export class CardMenu {
     }
   }
   private oldVersion({ path }: MapNode): (() => void) | null {
-    let kept: string | null = null;
+    const { noteBackups } = this.host.plugin();
     try {
-      const { noteStyles, settings } = this.host.plugin();
-      kept = latestNoteBackup(this.app, { styleFolder: noteStyles.folder(), language: settings.language, path });
+      if (!noteBackups.has(path)) return null;
     } catch {
-      // One extra row must never keep the card's whole menu from opening.
+      return null; // One extra row must never keep the card's whole menu from opening.
     }
-    const file = kept;
-    if (!file) return null;
-    return () => void this.app.workspace.openLinkText(file, "", "tab").catch((error: unknown) => errorNotice(error));
+    return () => void noteBackups.of(path).then(([newest]) => openNoteVersion(this.app, newest?.path), errorNotice);
   }
   /** Opens the topic note in a new main-area tab (the details sidebar is the other way to read it). */
   openNoteInTab(node: MapNode): void {

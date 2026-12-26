@@ -512,6 +512,18 @@ test('a press on the whole map opens the group a card stands in, unfolded down t
     assert.deepEqual(h.selected, [h.id(title)], 'the chat is about the card pressed');
   }
 });
+test('back from a text always shows its card: a search that found it while another group was open, and the first text further down', async () => {
+  const h = await groups();
+  h.open('Root', { group: true });
+  h.open('F');
+  h.levels.back();
+  assert.deepEqual([h.shown().at, h.shown().unfolded], ['B', ['C']], 'found by a search: its own group');
+  h.levels.way.clear();
+  h.open('Root', { group: true });
+  h.open('F', { text: true });
+  h.levels.back();
+  assert.deepEqual([h.shown().at, h.shown().here, h.shown().unfolded], ['Root', 'F', ['B', 'C']], 'read from there: that page, unfolded down to it');
+});
 test('a text ends with the way back, also when the card has cards below: only its group says where reading goes on', async () => {
   const { levels, tree, open, id } = await groups();
   open('B', { group: true });

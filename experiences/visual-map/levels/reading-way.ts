@@ -76,8 +76,10 @@ export class ReadingWay {
   /** Where the text of a card leads back to: the group it was opened from while it still stands there; null for a topic alone. */
   back(tree: LevelTree, id: string): ReadingPlace | null {
     const from = this.from.get(id);
-    if (from && tree.kids(from).length && [...tree.above(id), id].includes(from))
-      return { page: from, show: "kids", unfold: [], asks: false };
+    const path = [...tree.above(id), id];
+    // It may stand deeper than what is unfolded there (「從底下第一張開始讀」): then it is unfolded down to it.
+    if (from && tree.kids(from).length && path.includes(from))
+      return { page: from, show: "kids", unfold: path.slice(path.indexOf(from) + 1, -1), asks: false };
     const { page } = this.groupOf(tree, id);
     return tree.kids(page).length ? this.groupOf(tree, id) : null;
   }

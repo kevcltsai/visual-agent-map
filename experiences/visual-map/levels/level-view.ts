@@ -1032,9 +1032,9 @@ export class LevelView {
     } else if (node) this.host.select(node);
     if (this.at) this.shows.set(this.at, this.show === "related" ? this.beside : this.show);
     const at = to?.page ?? id;
-    // From one of the lists of a text it is still the text one comes from.
+    // Pressed in a group, it leads back there; from a search or a link, to its own group. From one of the lists of a text it stays.
     if (to?.show === "text" && !how.back && !(this.at === id && this.readsText))
-      this.way.cameFrom(id, this.reading && !this.readsText && !how.link ? this.at : null);
+      this.way.cameFrom(id, text && this.reading && !this.readsText ? this.at : null);
     // A card read before is as it was left; any other starts at its top.
     const before = this.shows.get(id);
     this.keepPlace();

@@ -152,6 +152,7 @@ import { type MapMoves, ownMoves, rebaseMaps, refilledHolders } from "./experien
 import { watchLinkIndex } from "./core/link-index";
 import { relinkAtStartup } from "./experiences/visual-map/merged-card-relink";
 import { MapCopies } from "./experiences/visual-map/map-copy/map-copies";
+import { MapRescue } from "./experiences/visual-map/map-rescue";
 import { lastPlaced, outsideRenames, placedKey, touchedPaths, type QueuedMove } from "./core/rename-batch";
 import {
   DEFAULT_SETTINGS,
@@ -301,6 +302,7 @@ export default class VisualAgentMapPlugin extends Plugin {
   /** Stage, elapsed time and the unsaved answer preview of research and chart steps in flight, keyed by note path. */
   readonly researchProgress = new ResearchProgressStore();
   readonly mapCopies = new MapCopies(this);
+  readonly mapRescue = new MapRescue(this);
   /** Owns the background chart queue. Every port is read on use: tests and onload replace these objects after construction. */
   readonly topicRuns = new TopicRuns({
     log: line => this.logs.appendLog("info", line),
@@ -1194,6 +1196,7 @@ export default class VisualAgentMapPlugin extends Plugin {
     this.repo.renameWatch.log = line => this.logs.appendLog("info", line); // a stale link update of a renamed note is put right (RenameRepairWatch)
     this.repo.obsidianMayUpdateLinks(); // note which "update links" setting is on before any dialog changes it
     await this.mapCopies.load();
+    await this.mapRescue.load().catch(error => this.logs.appendLog("warn", `map-spares: ${errorMessage(error)}`));
     this.repo.onUnreadableMaps = failures => this.reportUnreadableMaps(failures);
     // Finishes copies and takes back card notes a crash cut off, before any rebuildDerivedData strips their map id and before a chat
     // batch stages cards (the view awaits `orphansAdopted`). `ready` cannot wait for the layout, which waits for every visible VAM tab,
@@ -1373,6 +1376,10 @@ export default class VisualAgentMapPlugin extends Plugin {
       void this.migrateNoteStyles().then(() => refreshNoteStyles(this));
     });
     this.registerVaultEvents();
+    this.mapRescue.watch(file => this.isMap(file));
+    this.app.workspace.onLayoutReady(
+      () => void this.ready.then(() => this.mapRescue.catchUp(file => this.isMap(file)))
+    );
     this.app.workspace.onLayoutReady(() => watchLinkIndex(this, this.repo.linkIndex));
     stopAtAppExit(this);
   }
@@ -1569,7 +1576,7 @@ export default class VisualAgentMapPlugin extends Plugin {
       this.unreadableReported.set(key, now);
       const message = t("ui.map_unreadable_skipped_0_1", path, error);
       this.logs.appendLog("warn", message);
-      new Notice(message);
+      void this.mapRescue.takes(path, () => new Notice(message));
     }
   }
   /**
@@ -1981,6 +1988,7 @@ export default class VisualAgentMapPlugin extends Plugin {
   }
   onunload(): void {
     justDoneOf(this).close();
+    this.mapRescue.dispose();
     this.releaseReadingSize();
     // Background diagram jobs stop before the repository does, so none can apply a result after the vault is released.
     this.topicRuns.dispose();

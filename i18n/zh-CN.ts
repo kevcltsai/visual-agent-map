@@ -2536,6 +2536,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "log.result_refused_not_written": "AI 结果没有可用的章节正文或未通过检查，未写入。",
   "log.stopped_result_not_written": "研究已停止，结果未写入。",
   "log.topic_write_failed_0": "写入卡片失败：{0}",
+  "log.map_damaged_0": "心智图文件坏了：{0}",
   "error.topic_state_change_rollback_failed": "卡片状态转换失败，且无法完整恢复",
   "error.map_transaction_stale": "笔记或地图已在其他地方被更改，无法再撤销或重做此更改。",
   "error.batch_remove_rollback_failed": "批量移除失败，且无法完整恢复",
@@ -3218,6 +3219,8 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.map_saved_but_reference_update_failed_0":
     "心智图已保存，但卡片笔记里记的关联没有跟着更新。要更新，在 Obsidian 的命令面板运行“维护与诊断…”，选“刷新 VAM 数据”。原因：{0}",
   "ui.map_copy_unwritten_0": "有 {0} 张卡片的笔记还没存成文件，内容都还在。下次打开 Obsidian 会自动再存。",
+  "ui.map_rescue_offer_0_1": "“{0}”的文件坏了，打不开。VAM 留着 {1} 的完整内容。",
+  "ui.map_rescue_do": "恢复这张图",
   "ui.settings_preview_size_desc": "鼠标移到卡片时，预览卡的大小。",
   "ui.settings_map_folder_desc_0": "在 {0}/ 下面。改名会连同既有文件一起搬。",
   "ui.settings_advanced_name": "高级",

@@ -114,6 +114,8 @@ Before VAM changes an existing Markdown file through its repository, it saves an
 
 If VAM reports remaining recovery files, make a separate copy of them (especially before uninstalling VAM). Compare the current file with the decoded `content` from the recovery JSON. Save the recovered text to a separate Markdown file first, then manually merge or restore only after checking that no newer edits would be lost. VAM never automatically replaces your current file with a recovery copy. Obsidian's File recovery is another option. This protection covers interrupted repository writes to existing Markdown, not new files, direct edits by other applications, or sudden power-loss durability.
 
+VAM also keeps the last two whole texts of every mind map file in `map-spares/`, updated about 2 seconds after a change. When a map file is damaged and cannot be opened, VAM offers to restore it. Nothing is written until you press the button, and the damaged text is kept in the same folder (`damaged-….md`). A deleted map file is not offered: take it back from the trash. Like `write-recovery/`, these copies may contain private content.
+
 ## Known limitations
 
 Desktop only. Windows and Linux remain unverified.
@@ -253,6 +255,8 @@ AI 對話也會送出你選取的標註圖（圖片本身）。研究、展開�
 VAM 透過 Repository 修改既有 Markdown 檔之前，會先在外掛資料夾的 `write-recovery/` 內建立並核對暫存復原副本。成功寫入後移除該次副本；寫入失敗或中斷時可能留下副本。完整的 `.json` 檔包含原本相對於 Vault 的 `path`，及上一份完整 Markdown 文字 `content`；`.writing` 檔可能不完整。這些檔案可能含有私人筆記，不會送給 AI 或放入分享檔，位於 Vault 設定資料夾，仍受你自行設定的同步與備份規則影響。
 
 若 VAM 提示有復原檔，請先將它們複製到其他位置（尤其是卸載 VAM 前）。核對目前檔案與 JSON 中解碼後的 `content`，先把復原內容另存為 Markdown，再確認不會遺失較新的編輯，才手動合併或還原。VAM 不會自動用復原副本取代目前檔案。也可使用 Obsidian 的「檔案復原」。此保護適用於 Repository 寫入既有 Markdown 時的程序中斷，不涵蓋新建檔案、其他程式的直接編輯或突然斷電的磁碟耐久性保證。
+
+VAM 另外在 `map-spares/` 替每張心智圖的檔案留最近兩份完整內容，改動後約 2 秒更新。心智圖的檔案壞掉、打不開時，VAM 會問要不要救回；按了才會寫回，壞掉的內容也留在同一個資料夾（`damaged-….md`）。整個檔案被刪掉時不會問，請從垃圾桶拿回。這些副本和 `write-recovery/` 一樣可能含有私人內容。
 
 ## 已知限制
 

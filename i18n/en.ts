@@ -2712,6 +2712,7 @@ export const en = {
     "The AI result had no usable chapter text or failed the safety check; it was not written.",
   "log.stopped_result_not_written": "Research stopped; the result was not written.",
   "log.topic_write_failed_0": "Writing the card failed: {0}",
+  "log.map_damaged_0": "The map file is damaged: {0}",
   "error.topic_state_change_rollback_failed": "Changing the card state failed and could not be fully undone",
   "error.map_transaction_stale":
     "This change can no longer be undone or redone because the notes or the map were changed elsewhere.",
@@ -3452,6 +3453,9 @@ export const en = {
     "The map is saved, but the links kept in its card notes were not updated. To update them, run “Maintenance and diagnostics…” from Obsidian's command palette and choose “Refresh VAM data”. Cause: {0}",
   "ui.map_copy_unwritten_0":
     "The notes of {0} cards are not saved as files yet. Nothing is lost: VAM saves them the next time Obsidian starts.",
+  "ui.map_rescue_offer_0_1":
+    "The file of “{0}” is damaged and cannot be opened. VAM has kept the whole map as it was at {1}.",
+  "ui.map_rescue_do": "Restore this map",
   "ui.settings_preview_size_desc": "Size of the preview card when you hover a card.",
   "ui.settings_map_folder_desc_0": "Inside {0}/. Renaming moves existing files too.",
   "ui.settings_advanced_name": "Advanced",

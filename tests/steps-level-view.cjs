@@ -524,6 +524,15 @@ test('back from a text always shows its card: a search that found it while anoth
   h.levels.back();
   assert.deepEqual([h.shown().at, h.shown().here, h.shown().unfolded], ['Root', 'F', ['B', 'C']], 'read from there: that page, unfolded down to it');
 });
+test('the second half of a double-click selects no word on the page it opened; a later one does', () => {
+  const { ignoresSecondPress } = replay.load(`${base}/reading-page.ts`, { obsidian });
+  let press, opened = true;
+  ignoresSecondPress({ addEventListener: (type, run) => { assert.equal(type, 'mousedown'); press = run; } }, () => opened);
+  const held = detail => { let stopped = false; press({ detail, preventDefault: () => { stopped = true; } }); return stopped; };
+  assert.deepEqual([held(1), held(2)], [false, true]);
+  opened = false;
+  assert.equal(held(2), false);
+});
 test('a text ends with the way back, also when the card has cards below: only its group says where reading goes on', async () => {
   const { levels, tree, open, id } = await groups();
   open('B', { group: true });

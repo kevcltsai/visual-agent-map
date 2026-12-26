@@ -30,7 +30,7 @@ import { isPlanned, PlannedCards, plannedUnder, scrollToPlanned } from "./planne
 import { drawReadingFlow, hideEndDots, type Flow, type NextCard } from "./reading-flow";
 import { PagePlace, PartScrolls } from "./reading-place";
 import { ReadingWay, type Opening, type ReadingPlace } from "./reading-way";
-import { drawReadingPage, keepsPlaceOnPinch, type LevelShow } from "./reading-page";
+import { drawReadingPage, ignoresSecondPress, keepsPlaceOnPinch, type LevelShow } from "./reading-page";
 import { topicSize, WIDEST } from "./flow-layout";
 import { areaOf, closeGaps, FRAME_PAD, inColumn, pushClear, framed, hold, putBack, type Held } from "./tree-column";
 import { LEVEL_FOOT, LEVEL_TOP, wholeLayout, type LevelBox, type WholeLayout } from "./whole-layout";
@@ -775,6 +775,7 @@ export class LevelView {
     const page = canvas.createDiv({ cls: "vam-level-read", attr: { tabindex: "-1" } });
     this.page = page;
     keepsPlaceOnPinch(page);
+    ignoresSecondPress(page, () => Date.now() - this.openedAt < DOUBLE_MS);
     // A text is read with nothing beside it.
     const alone = (this.drawnText = this.readsText);
     page.toggleClass("is-text", alone);

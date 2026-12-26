@@ -57,6 +57,10 @@ export interface ReadingActions {
 export const keepsPlaceOnPinch = (page: HTMLElement): void =>
   page.addEventListener("wheel", event => event.ctrlKey && event.preventDefault(), { passive: false });
 
+/** The second half of a double-click that opened this page lands on its text: it would select a word there. */
+export const ignoresSecondPress = (page: HTMLElement, justOpened: () => boolean): void =>
+  page.addEventListener("mousedown", event => event.detail > 1 && justOpened() && event.preventDefault());
+
 export function drawReadingPage(parent: HTMLElement, page: ReadingPage, actions: ReadingActions): HTMLElement {
   const { card, path, kids } = page;
   const root = parent.createDiv("vam-read-page");

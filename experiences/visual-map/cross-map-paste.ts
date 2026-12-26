@@ -1,6 +1,17 @@
-import { marksOfBranch, placeMarks, takeMarksOut, type BranchMark, type PlacedMarks } from "./branch-marks";
 import {
+  addWords,
+  marksOfBranch,
+  placeMarks,
+  takeMarksOut,
+  wordsOf,
+  type BranchMark,
+  type PlacedMarks
+} from "./branch-marks";
+import {
+  type AnnotatedImageItem,
+  type CanvasItem,
   effectiveSummaryRange,
+  type ImageItem,
   isTextItem,
   type Rect,
   removeLinksTo,
@@ -43,6 +54,8 @@ import { type ClipboardPayload } from "./clipboard";
 import { canPasteCut, planPaste, resolveCrossSource } from "./clipboard-paste";
 import { sessionFor, type ClipRecord } from "./clipboard-session";
 import { cutSourceProblem, ledgerFor, sameApartFromStamps } from "./cross-map-history";
+const isPicture = (item: CanvasItem): item is ImageItem | AnnotatedImageItem =>
+  item.kind === "image" || item.kind === "annotated-image";
 /** About how large a text block is before it is drawn. */
 const textSize = ({ text, width }: TextItem): { w: number; h: number } => {
   const w = width ?? estimateTextWidth(text);
@@ -263,7 +276,7 @@ export class CrossMapPaste {
           } else if (placeTree) map.nodes = placeTree(map.nodes, copies, map);
           else
             for (const top of copies.filter(copy => copy.parentId === null)) this.arrangeCopiedTree(map, top, copies);
-          placed.settle(map, () => this.boxesOn(map, placed), textSize);
+          placed.settle(map, () => this.boxesOn(map, placed.items), textSize);
           for (const link of newRelations) {
             if (!relationAllowed(map.topicRelations ?? [], link)) continue;
             setTopicRelations(map, [...(map.topicRelations ?? []), link]);
@@ -311,14 +324,19 @@ export class CrossMapPaste {
     this.sayMarks(placed, !!cross);
     return copies.filter(copy => copy.parentId === (target?.id ?? null));
   }
-  /** What a pasted free text may not cover: every shown card, and the text blocks that already have their place. */
-  private boxesOn(map: MapDocument, placed: PlacedMarks): Rect[] {
-    const fresh = new Set(placed.items.map(item => item.id));
-    const texts = (map.canvasItems ?? []).filter(isTextItem).filter(item => item.parentId || !fresh.has(item.id));
+  /** What a text block may not cover: every shown card, picture and text block. `fresh`: the items still looking for a place. */
+  private boxesOn(map: MapDocument, fresh: readonly CanvasItem[] = []): Rect[] {
+    const moving = new Set(fresh.map(item => item.id));
+    const texts = (map.canvasItems ?? []).filter(isTextItem).filter(item => item.parentId || !moving.has(item.id));
     return [
       ...visibleNodes(map.nodes).map(node => this.mapLayout.topicBox(node, undefined, map)),
+      ...(map.canvasItems ?? []).filter(isPicture).map(({ x, y, w, h }) => ({ x, y, w, h })),
       ...texts.map(text => ({ x: text.x, y: text.y, ...textSize(text) }))
     ];
+  }
+  /** Keeps the words of brackets that could not go along on `map`, once the cards have left (see `wordsOf`). */
+  keepWords(map: MapDocument, words: readonly TextItem[]): void {
+    addWords(map, words, this.boxesOn(map), textSize);
   }
   /** Lays out one pasted tree below the rest, its text blocks with it. */
   private arrangeCopiedTree(map: MapDocument, top: MapNode, copies: MapNode[]): void {
@@ -355,7 +373,7 @@ export class CrossMapPaste {
     });
   }
   /** Says which brackets could not go along, and which went but cannot be seen in this map's arrangement. */
-  private sayMarks(placed: PlacedMarks, cut: boolean): void {
+  sayMarks(placed: Pick<PlacedMarks, "items" | "left">, cut: boolean): void {
     const quote = (texts: readonly string[]): string =>
       texts
         .map(text => {
@@ -668,8 +686,10 @@ export class CrossMapPaste {
           // A bracket, frame or text that changed since it was read would lose that change: nothing is moved then.
           if (JSON.stringify(marksOfBranch(map, removed)) !== JSON.stringify(marks))
             throw new Error(t("ui.clipboard_cut_cross_changed"));
-          takeMarksOut(map, marks, left);
+          const words = wordsOf(map, left);
+          takeMarksOut(map, marks);
           map.nodes = map.nodes.filter(node => !removed.has(node.id));
+          this.keepWords(map, words);
           droppedImageRelations = removeRelationsForTopics(map, removed).droppedAnchorRelations;
           this.dropTextLinks(map, removed);
         });

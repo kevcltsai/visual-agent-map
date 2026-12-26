@@ -184,25 +184,61 @@ export function placeMarks(
   };
 }
 
-/**
- * Takes the marks that moved out of the map the cards are cut from (call it while the cards are still there). A bracket in
- * `left` could not move and has no card to stand over any more: its words stay as a text block on the card it belonged to.
- */
-export function takeMarksOut(map: MapDocument, marks: readonly BranchMark[], left: readonly SummaryItem[]): void {
-  if (!map.canvasItems) return;
-  const gone = new Set(marks.map(mark => mark.item.id)),
-    stays = new Map(left.map(item => [item.id, item]));
-  map.canvasItems = map.canvasItems.flatMap((item): CanvasItem[] => {
-    if (!summary(item) || !stays.has(item.id)) return gone.has((item as { id?: string }).id ?? "") ? [] : [item];
-    const at = map.nodes.find(node => node.id === stays.get(item.id)!.members[0]);
-    const text: TextItem = {
-      id: `txt-${item.id}`.slice(0, 64),
+/** Takes the marks that moved out of the map the cards are cut from. */
+export function takeMarksOut(map: MapDocument, marks: readonly BranchMark[]): void {
+  const gone = new Set(marks.map(mark => mark.item.id));
+  if (map.canvasItems) map.canvasItems = map.canvasItems.filter(item => !gone.has((item as { id?: string }).id ?? ""));
+}
+/** The words of brackets that lose all their cards, as text blocks on the card they belonged to (call it before the cards move). */
+export function wordsOf(map: Pick<MapDocument, "nodes">, brackets: readonly SummaryItem[]): TextItem[] {
+  return brackets.map(({ id, text, parentId, members }) => {
+    const at = map.nodes.find(node => node.id === members[0]);
+    return {
+      id: `txt-${id}`.slice(0, 64),
       kind: "text",
-      text: item.text,
-      parentId: item.parentId,
+      text,
+      parentId: at?.parentId ?? parentId,
       x: at?.x ?? 0,
       y: at?.y ?? 0
     };
-    return sanitizeCanvasItems([text]);
   });
+}
+/** Puts `words` on the map, each on a free spot near its place: on none of the `boxes`, nor on each other. */
+export function addWords(map: MapDocument, words: readonly TextItem[], boxes: readonly Rect[], sizeOf: SizeOf): void {
+  if (!words.length) return;
+  const taken = [...boxes];
+  const placed = words.map(word => {
+    const spot = { x: word.x, y: word.y, ...sizeOf(word) };
+    const off = findFreeOffset(spot, taken);
+    const at = { x: spot.x + off.dx, y: spot.y + off.dy };
+    taken.push({ ...spot, ...at });
+    return { ...word, ...at };
+  });
+  map.canvasItems = [...(map.canvasItems ?? []), ...sanitizeCanvasItems(placed)];
+}
+/**
+ * Before the branches under `roots` move below `targetId` in their own map (null = as trees): a bracket whose cards all move
+ * goes along and stands under the target. Without a target it cannot, so it is taken off and returned in `left`.
+ */
+export function moveBrackets(
+  map: MapDocument,
+  roots: ReadonlySet<string>,
+  targetId: string | null
+): { moved: SummaryItem[]; left: SummaryItem[] } {
+  const parentOf = new Map(map.nodes.map(node => [node.id, node.parentId]));
+  const moved: SummaryItem[] = [],
+    left: SummaryItem[] = [];
+  map.canvasItems = map.canvasItems?.flatMap((item): CanvasItem[] => {
+    if (!summary(item) || item.parentId === targetId) return [item];
+    const members = item.members.filter(id => parentOf.get(id) === item.parentId);
+    if (!members.length || !members.every(id => roots.has(id))) return [item];
+    if (!targetId) {
+      left.push({ ...item, members });
+      return [];
+    }
+    moved.push({ ...item, members, parentId: targetId });
+    return moved.slice(-1);
+  });
+  if (!map.canvasItems) delete map.canvasItems;
+  return { moved, left };
 }

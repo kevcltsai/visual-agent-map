@@ -9,6 +9,7 @@ import { type NoteLoading } from "./note-loading";
 import { type MapQueue } from "./map-queue";
 import { type TopicRemoval } from "./topic-removal";
 import { type CrossMapPaste } from "./cross-map-paste";
+import { moveBrackets, wordsOf } from "./branch-marks";
 import { type PresentationSession } from "./presentation-session";
 import { type MapDocument, type MapNode, canParent, descendants, clone } from "../../map-model";
 import { branchDirectionResolver } from "./tree-edge-rules";
@@ -477,7 +478,10 @@ export class TopicMove {
     if (this.host.offTab([...(target ? [target.id] : []), ...roots.map(root => root.id)])) return;
     if (!this.runAvailability.mergeUnlocked([...(target ? [target.id] : []), ...roots.map(root => root.id)])) return;
     this.leaving(roots.map(root => root.id));
+    let brackets: ReturnType<typeof moveBrackets> = { moved: [], left: [] };
     await this.mapWrite.mapChange(map => {
+      brackets = moveBrackets(map, new Set(roots.map(root => root.id)), target?.id ?? null);
+      const words = wordsOf(map, brackets.left);
       const moved = new Set<string>();
       const branchOf = new Map<string, Set<string>>();
       // The siblings take the order on screen first; each moved topic then comes last among the new parent's children (before the layout).
@@ -571,8 +575,11 @@ export class TopicMove {
         } else this.mapLayout.arrangeBranch(map, target.id, moved, undefined);
       } else {
         for (const root of roots) this.arrangeTree(map, root.id, branchOf.get(root.id)!);
+        if (words.length) this.crossMapPaste.keepWords(map, words);
       }
     });
+    const { moved: items, left } = brackets;
+    if (items.length || left.length) this.crossMapPaste.sayMarks({ items, left }, true);
     // The change has drawn the map already: only the cards that are no longer selected are painted again.
     const { touched } = this.selection.afterMove(clearSelection);
     if (touched.length) this.host.paintSelection(touched);

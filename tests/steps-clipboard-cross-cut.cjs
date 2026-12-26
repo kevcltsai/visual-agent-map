@@ -803,3 +803,64 @@ test('B01 a map whose arrangement draws no brackets: the bracket is kept there a
   assert.equal(h.notices.length, 1, JSON.stringify(h.notices));
   assert.ok(h.notices[0].includes(WORDS) && /Layout/.test(h.notices[0]));
 });
+
+/** Cut in map A and pasted in map A again, under `target` or as a tree. */
+const cutWithinA = async (h, keys, target) => {
+  const raw = cutInA(h, keys);
+  h.viewA.selection.setSelected(target ? h.ids[target] : null); h.viewA.selection.replaceMulti([]);
+  h.viewA.mapClipboard.onClipboardEvent('paste', clipboardEvent({ [MIME]: raw })); await h.idle();
+  assert.deepEqual(h.errors, []);
+};
+
+test('B01 cut and paste within one map: the bracket goes along under the new card, and undo brings it back', async () => {
+  const h = await harness();
+  const before = await withMarks(h);
+  await cutWithinA(h, ['q'], 'top');
+  assert.equal((await h.repo.readMap(MAP_A)).nodes.find(n => n.id === h.ids.q).parentId, h.ids.top);
+  assert.deepEqual(kindOf(await itemsOn(h, MAP_A), 'summary'), [{ ...before[0], parentId: h.ids.top }]);
+  assert.deepEqual(h.notices, []);
+  await h.viewA.historyTravel.travel(false); await h.idle();
+  assert.deepEqual(await itemsOn(h, MAP_A), before);
+});
+
+test('B01 cut and paste within one map as a tree: the words stay as a text block, VAM says which, undo brings the bracket back', async () => {
+  const h = await harness();
+  const before = await withMarks(h);
+  await cutWithinA(h, ['q'], null);
+  const items = await itemsOn(h, MAP_A);
+  assert.deepEqual(kindOf(items, 'summary'), []);
+  assert.deepEqual(items.filter(item => item.text === WORDS).map(({ kind, parentId }) => ({ kind, parentId })), [{ kind: 'text', parentId: h.ids.p }]);
+  assert.equal(h.notices.length, 1, JSON.stringify(h.notices));
+  assert.ok(h.notices[0].includes(WORDS));
+  await h.viewA.historyTravel.travel(false); await h.idle();
+  assert.deepEqual(await itemsOn(h, MAP_A), before);
+});
+
+test('B01 words that stay on the old map cover nothing: not each other, a card, a text block or a picture', async () => {
+  const h = await harness();
+  await withMarks(h);
+  const q = (await h.repo.readMap(MAP_A)).nodes.find(n => n.id === h.ids.q);
+  const picture = { id: 'pic', kind: 'image', path: 'a.png', x: q.x - 20, y: q.y + 40, w: 200, h: 90 };
+  await h.repo.updateMap(MAP_A, map => { map.canvasItems.push({ id: 'sum-2', kind: 'summary', parentId: h.ids.p, members: [h.ids.q], text: 'Second words, long enough to need more than one line on the map' }, picture); });
+  h.viewA.map = await h.repo.readMap(MAP_A); await h.viewA.mapWrite.hydrate();
+  await pasteIntoB(h, cutInA(h, ['q']), 'none');
+  assert.deepEqual(h.errors, []);
+  const map = await h.repo.readMap(MAP_A);
+  const left = map.canvasItems.filter(item => item.id.startsWith('txt-sum-')).map(item => ({ x: item.x, y: item.y, w: item.width ?? 60, h: 28 }));
+  assert.equal(left.length, 2);
+  const others = [...map.nodes.map(n => ({ x: n.x, y: n.y, w: 220, h: 60 })), ...map.canvasItems.filter(i => i.kind === 'image')];
+  const apart = (a, b) => a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y;
+  assert.ok(apart(left[0], left[1]), JSON.stringify(left));
+  for (const text of left) for (const other of others) assert.ok(apart(text, other), JSON.stringify([text, other]));
+});
+
+test('B01 a copy pasted as a tree cannot keep the bracket above it: VAM says which, the original stays', async () => {
+  const h = await harness();
+  const before = await withMarks(h);
+  await pasteIntoB(h, copyInA(h, ['q']), 'none');
+  assert.deepEqual(h.errors, []);
+  assert.deepEqual(kindOf(await itemsOn(h, MAP_B), 'summary'), []);
+  assert.deepEqual(await itemsOn(h, MAP_A), before);
+  assert.equal(h.notices.length, 1, JSON.stringify(h.notices));
+  assert.ok(h.notices[0].includes(WORDS));
+});

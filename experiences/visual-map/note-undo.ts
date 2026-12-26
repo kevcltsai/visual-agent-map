@@ -6,6 +6,19 @@ import { t } from "../../i18n";
 import type { Note, NotePatch, Repository } from "../../repository";
 import type { Action } from "./session/map-session";
 
+/** What a note says about its text besides the text: how far its research went, on what, and what went wrong. A write of the text changes them too. */
+const MARKS = [
+  "status",
+  "lastError",
+  "detailFormatIssues",
+  "researchMode",
+  "researchOverview",
+  "researchDepthMark",
+  "researchOutline",
+  "webBasis",
+  "researchRetrievedAt"
+] as const satisfies readonly (keyof Note)[];
+type Mark = (typeof MARKS)[number];
 /**
  * Every field an AI write can change. The rest of a Note is derived when it is read (preview, model) or belongs
  * to the user (title, tags, look, lock), and an undo never touches it. A new AI-written field is added here, once.
@@ -21,15 +34,7 @@ const TRACKED: readonly (keyof Note)[] = [
   "detailAiHash",
   "summaryAiHash",
   "summaryTextHash",
-  "status",
-  "lastError",
-  "detailFormatIssues",
-  "researchMode",
-  "researchOverview",
-  "researchDepthMark",
-  "researchOutline",
-  "webBasis",
-  "researchRetrievedAt",
+  ...MARKS,
   "titleSuggestion",
   "alignedTo"
 ];
@@ -58,6 +63,16 @@ const valueOf = (note: Note, field: keyof Note): unknown =>
       ? (note[field] ?? null)
       : note[field];
 const differs = (a: unknown, b: unknown): boolean => JSON.stringify(a) !== JSON.stringify(b);
+
+/** The marks one write changed. */
+export const changedMarks = (before: Note, after: Note): Mark[] =>
+  MARKS.filter(field => differs(valueOf(before, field), valueOf(after, field)));
+/** Those of `marks` that `latest` still has as the write left them. */
+export const unchangedMarks = (marks: readonly Mark[], latest: Note, after: Note): Mark[] =>
+  marks.filter(field => !differs(valueOf(latest, field), valueOf(after, field)));
+/** The patch that gives a note these marks as `note` has them. */
+export const marksOf = (note: Note, marks: readonly Mark[]): NotePatch =>
+  Object.fromEntries(marks.map(field => [field, valueOf(note, field)]));
 
 /** True when an undo sees no difference between the two: a write may then join the step that ended with `a`. */
 export const sameForUndo = (a: Note, b: Note): boolean =>

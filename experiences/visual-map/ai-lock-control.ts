@@ -1,12 +1,11 @@
-import { type MapSession, type Action } from "./session/map-session";
+import { type MapSession } from "./session/map-session";
 import { type TopicSelection } from "./topic-selection";
 import { type CardRuns } from "./card-runs";
 import { type CardMarks } from "./card-marks";
 import { type MapQueue } from "./map-queue";
 import { type MapWrite } from "./map-write";
 import { type UiParts } from "./ui-parts";
-import { type MapDocument, type MapNode, clone } from "../../map-model";
-import { type History } from "../../map-history";
+import { type MapDocument, type MapNode } from "../../map-model";
 import { type Note } from "../../repository";
 import { t } from "../../i18n";
 import { setIcon } from "obsidian";
@@ -30,14 +29,8 @@ export class AiLockControl {
   private get map(): MapDocument | null {
     return this.host.session().map;
   }
-  private get path(): string {
-    return this.host.session().path;
-  }
   private get notes(): Map<string, Note> {
     return this.host.session().notes;
-  }
-  private get history(): History<Action> {
-    return this.host.session().history;
   }
   private get cardRuns(): CardRuns {
     return this.host.cardRuns();
@@ -68,19 +61,7 @@ export class AiLockControl {
     );
     if (!targets.length) return;
     if (locked) for (const node of targets) this.cardRuns.stop(node.path);
-    const viewport = clone(this.map.viewport);
-    let transaction = this.mapWrite.beginMapTransaction();
-    for (const target of targets)
-      transaction = transaction.rewriteNote(target.path, (path, _attachment, scoped) =>
-        scoped.writeAiLocked(path, locked)
-      );
-    const entry = await transaction
-      .editMap(this.path, map => {
-        map.viewport = clone(viewport);
-      })
-      .commit({ deferRebuild: true, label: t("ui.ai_lock") });
-    this.history.push(entry);
-    await this.mapWrite.refreshAfterSavedChange();
+    await this.mapWrite.editNotes(t("ui.ai_lock"), targets, (path, scoped) => scoped.writeAiLocked(path, locked));
   }
   /** The AI lock switch of the topic panel: one `aria-pressed` button, pressed while the topic is locked. */
   /**

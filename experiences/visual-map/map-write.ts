@@ -1,7 +1,13 @@
 import { pruneSummaries } from "./canvas-items";
 import { CardTaskContext } from "./card-task-context";
 import { TreeAlignment } from "./tree-alignment";
-import { begin as beginTransaction, type AttachmentPath, type NewCard, type Transaction } from "./map-transaction";
+import {
+  begin as beginTransaction,
+  type AttachmentPath,
+  type NewCard,
+  type Transaction,
+  type TransactionEntry
+} from "./map-transaction";
 import type VisualAgentMapPlugin from "../../main";
 import { t } from "../../i18n";
 import { Notice, type App } from "obsidian";
@@ -15,6 +21,7 @@ import { clone, type MapDocument, type MapNode } from "../../map-model";
 import { History, type FollowingMove } from "../../map-history";
 import { type Note, type NotePatch, type Repository, isPlaceholder } from "../../repository";
 import { justDoneOf } from "./just-done";
+import { changedMarks, marksOf, unchangedMarks } from "./note-undo";
 import { MapConflictModal } from "./modals";
 import { readOrder } from "./note-loading";
 
@@ -468,6 +475,31 @@ export class MapWrite {
       new Notice(t("ui.change_saved_refresh_failed"));
     }
   }
+  /**
+   * Changes properties of card notes as one undo step, and shows it: `write` writes the note it is given and nothing else, through the
+   * repository it is handed. Undo puts the old files back, and refuses when one of them changed since. Of the map only the viewport is
+   * kept as it is on the screen, unless `map` changes it in the same step; `undoable` says no when the writes turned out to change nothing.
+   */
+  async editNotes(
+    label: string,
+    notes: ReadonlyArray<Pick<MapNode, "path">>,
+    write: (path: string, repo: Repository) => Promise<unknown>,
+    options: { map?: (map: MapDocument) => void; undoable?: () => boolean } = {}
+  ): Promise<TransactionEntry> {
+    const viewport = clone(this.map!.viewport);
+    const transaction = this.beginMapTransaction();
+    for (const { path } of notes)
+      transaction.rewriteNote(path, async (target, _attachment, repo) => void (await write(target, repo)));
+    const entry = await transaction
+      .editMap(this.path, map => {
+        map.viewport = clone(viewport);
+        options.map?.(map);
+      })
+      .commit({ deferRebuild: true, label });
+    if (options.undoable?.() !== false) this.history.push(entry);
+    await this.refreshAfterSavedChange();
+    return entry;
+  }
   async noteChange(
     node: MapNode,
     patch: NotePatch,
@@ -507,12 +539,15 @@ export class MapWrite {
       return "discarded";
     const after = await this.plugin.repo.readNote(node.path, this.map ?? undefined);
     const written = followsSummary ? after : null;
+    // What the write changed besides the patch: a new summary ends the mark of an AI-written one, a completed card loses its error.
+    const marks = changedMarks(current, after).filter(field => !(field in patch));
     // Undo and redo put text back only over the text this step left: words typed in the note since stay, and the step refuses.
     const typed = NOTE_TEXT_FIELDS.filter(key => key in patch);
-    const unchangedSince = async (repo: Repository, from: Note | NotePatch): Promise<void> => {
+    const unchangedSince = async (repo: Repository, from: Note | NotePatch): Promise<Note> => {
       const latest = await repo.readNote(node.path, this.map ?? undefined);
       if (typed.some(key => (latest[key] ?? "") !== ((from as Partial<Note>)[key] ?? "")))
         throw new Error(t("error.map_transaction_stale"));
+      return latest;
     };
     if (
       [
@@ -534,13 +569,12 @@ export class MapWrite {
     }
     sink({
       undo: async (scope?: Repository) => {
-        await unchangedSince(scope ?? this.plugin.repo, after);
-        let restore = before;
+        const latest = await unchangedSince(scope ?? this.plugin.repo, after);
+        // A mark somebody changed since stays, as a later edit of the preview does.
+        const restore = { ...before, ...marksOf(current, unchangedMarks(marks, latest, after)) };
         if (written) {
           // The preview is put back only while it is still exactly what this change wrote; a later edit of it stays.
-          const latest = await this.plugin.repo.readNote(node.path, this.map ?? undefined);
           if (latest.preview !== written.preview || latest.previewAutoHash !== written.previewAutoHash) {
-            restore = { ...before };
             delete restore.previewSection;
             delete restore.previewInitialized;
             delete restore.previewAutoHash;

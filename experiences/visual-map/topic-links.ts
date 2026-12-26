@@ -1,10 +1,9 @@
-import { type MapSession, type Action } from "./session/map-session";
+import { type MapSession } from "./session/map-session";
 import { type TopicProperties } from "./topic-properties";
 import { type MapQueue } from "./map-queue";
 import { type MapWrite } from "./map-write";
 import { type UiParts } from "./ui-parts";
-import { type MapDocument, type MapNode, clone } from "../../map-model";
-import { type History } from "../../map-history";
+import { type MapDocument, type MapNode } from "../../map-model";
 import { type Note } from "../../repository";
 import { readTopicLinks, normalizeTopicLink, TOPIC_LINKS_MAX, type AddTopicLinkResult } from "../../topic-links";
 import { Notice } from "obsidian";
@@ -29,14 +28,8 @@ export class TopicLinks {
   private get map(): MapDocument | null {
     return this.host.session().map;
   }
-  private get path(): string {
-    return this.host.session().path;
-  }
   private get notes(): Map<string, Note> {
     return this.host.session().notes;
-  }
-  private get history(): History<Action> {
-    return this.host.session().history;
   }
   private get contentEl(): HTMLElement {
     return this.host.contentEl();
@@ -252,20 +245,16 @@ export class TopicLinks {
     change: { add: string } | { remove: { href: string } }
   ): Promise<AddTopicLinkResult | null> {
     if (!this.map || !this.topicProperties.markersEditable(node)) return null;
-    const viewport = clone(this.map.viewport);
     let result: AddTopicLinkResult = { ok: true, next: [] };
-    const entry = await this.mapWrite
-      .beginMapTransaction()
-      .rewriteNote(node.path, async (path, _attachment, scoped) => {
+    await this.mapWrite.editNotes(
+      t("ui.topic_links"),
+      [node],
+      async (path, scoped) => {
         result = await scoped.writeTopicLinks(path, change);
-      })
-      .editMap(this.path, map => {
-        map.viewport = clone(viewport);
-      })
-      .commit({ deferRebuild: true, label: t("ui.topic_links") });
-    // A refused write changed nothing, so there is nothing to undo.
-    if (result.ok) this.history.push(entry);
-    await this.mapWrite.refreshAfterSavedChange();
+      },
+      // A refused write changed nothing, so there is nothing to undo.
+      { undoable: () => result.ok }
+    );
     return result;
   }
 }

@@ -50,7 +50,7 @@ function harness() {
   plugin.mutate = (work, options) => { counts.batches++; return mutate(work, options); };
   const views = [];
   plugin.views = () => views.filter(view => !view.closed);
-  repo.onUnreadableMaps = failures => plugin.reportUnreadableMaps(failures);
+  repo.onUnreadableMaps = failures => plugin.mapRescue.unreadable(failures);
   plugin.registerVaultEvents();
   return {
     app, repo, files, contents, plugin, counts, logged, emit,

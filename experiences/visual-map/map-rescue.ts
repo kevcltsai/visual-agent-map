@@ -21,6 +21,7 @@ export class MapRescue {
   private snapshots = "";
   private readonly waiting = new Map<string, number>();
   private readonly offers = new DamagedMapsNotice(paths => void this.rescueAll(paths).catch(errorNotice));
+  private readonly reported = new Map<string, number>();
   private closed = false;
 
   constructor(private readonly plugin: VisualAgentMapPlugin) {}
@@ -31,12 +32,17 @@ export class MapRescue {
     if (!(adapter instanceof FileSystemAdapter) || !dir) return;
     this.snapshots = normalizePath(`${dir}/write-recovery`);
     const spares = new MapSpares(adapter, normalizePath(`${dir}/map-spares`), isWholeMap);
-    await spares.load();
-    this.spares = spares;
+    try {
+      await spares.load();
+      this.spares = spares;
+    } catch (error) {
+      this.failed("map-spares", error);
+    }
   }
 
-  /** Watches the map files; called once, after {@link load}. */
-  watch(isMap: (file: TFile) => boolean): void {
+  /** Watches the map files, and looks at all of them once `ready` is done; called once, after {@link load}. */
+  watch(isMap: (file: TFile) => boolean, ready?: Promise<unknown>): void {
+    if (!this.spares) return;
     const { vault, workspace } = this.plugin.app;
     const touched = (file: unknown): void => {
       if (file instanceof TFile && (this.spares?.has(file.path) || isMap(file))) this.soon(file.path);
@@ -52,6 +58,7 @@ export class MapRescue {
       })
     );
     this.plugin.registerEvent(vault.on("delete", file => this.offers.drop(file.path)));
+    if (ready) workspace.onLayoutReady(() => void ready.then(() => this.catchUp(isMap)));
     // A damaged map that was put aside is offered again when its file is opened.
     this.plugin.registerEvent(
       workspace.on("file-open", file => {
@@ -73,11 +80,23 @@ export class MapRescue {
     if (!this.closed) await spares.forgetGone(files.map(file => file.path)).catch(error => this.failed("", error));
   }
 
+  /** One Notice and log line per scan; the same map and error is not repeated within a few seconds (one rename = two scans). */
+  unreadable(failures: { path: string; error: string }[]): void {
+    const now = Date.now();
+    for (const { path, error } of failures) {
+      const key = `${path}\n${error}`;
+      if (now - (this.reported.get(key) ?? 0) < 5000) continue;
+      this.reported.set(key, now);
+      this.failed(path, error);
+      void this.takes(path, () => new Notice(t("ui.map_unreadable_skipped_0_1", path, error)));
+    }
+  }
+
   /** A map that cannot be read gets the offer to put it back; `otherwise` runs when there is nothing to put back. */
   async takes(path: string, otherwise: () => void): Promise<void> {
     const file = this.plugin.app.vault.getAbstractFileByPath(path);
     const text = file instanceof TFile ? await this.plugin.app.vault.read(file).catch(() => null) : null;
-    const damaged = text !== null && mapFileState(text) === "damaged";
+    const damaged = !!this.spares && text !== null && mapFileState(text) === "damaged";
     if (damaged && (await this.newest(path).catch(() => null))) await this.check(path);
     else otherwise();
   }

@@ -1439,6 +1439,19 @@ integrationTest('a research after an import that failed for a card ends in a Not
   await until(() => h.notices.some(text => /^Failed: Two/.test(text)));
   assert.ok(h.notices.includes('Failed: Two. To try again, select this card and research it.'), 'a card alone has no retry button of its batch');
 });
+integrationTest('a card changed while several are researched is no failed card: its Notice says a draft waits, and it is not in 「retry failed cards」 until the draft is dropped', async () => {
+  let h; h = await templateHarness({ language: 'en', reply: async context => { if (context.title === 'Two') { const node = h.view.map.nodes.find(item => h.view.notes.get(item.id)?.title === 'Two'); await h.repo.updateNote(node.path, { detail: 'My own words' }); } return { summary: 'S', detail: 'D', visualReferences: [], suggestions: [] }; } });
+  h.plugin.confirmAiUsage = async (_model, run) => { await run(); return true; };
+  const nodes = [{ title: 'Root', level: 1, parent: null, line: 1 }, { title: 'One', level: 2, parent: 0, line: 2 }, { title: 'Two', level: 2, parent: 0, line: 3 }];
+  const ended = () => h.notices.filter(text => /^Quick research updated cards/.test(text));
+  await h.view.outlineImport.importOutline({ nodes, source: null, shallowResearch: true, placement: { kind: 'tree' } });
+  await until(() => h.contexts.length === 2 && ended().length);
+  assert.deepEqual(plain(ended()), ['Quick research updated cards: 1. AI finished, but you changed a card meanwhile. What it wrote waits as a draft. Only the subcards were researched; "Root" was not part of it.']);
+  const batch = [...h.plugin.expansionBatches.values()].find(item => item.failedPaths.length);
+  assert.equal(h.view.researchStatus.retryableFailures(batch).length, 0);
+  h.view.noteRecord.justDone.dropDraft(h.view.map.id);
+  assert.equal(h.view.researchStatus.retryableFailures(batch).length, 1);
+});
 integrationTest('FB1 F2: an unreadable block with the output language different from the interface language falls back to the built-in template in the output language, and keeps file and line', async () => {
   const h = await templateHarness({ language: 'zh-TW', settings: badBlockSettings, reply: () => ({ summary: 'English summary', detail: '### Core conclusions\n\nC', visualReferences: [], suggestions: [] }) });
   await installBadBlock(h.plugin);

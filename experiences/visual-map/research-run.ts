@@ -365,21 +365,28 @@ export class ResearchRun {
         if (state && state.status !== "running" && !respaced) {
           respaced = true;
           // A batch that never started is told by the rejection of this call.
-          if (state.status === "completed" && state.failures.length && anyAccepted)
+          if (state.status === "completed" && state.failures.length && anyAccepted) {
+            // A card the user changed meanwhile did not fail: what AI wrote waits as a draft.
+            const failed = state.failedPaths.filter(
+              (_, at) => !state.failures[at].endsWith(t("ui.research_draft_kept"))
+            );
+            const left = state.failures.length - (state.failedPaths.length - failed.length);
             new Notice(
               [
                 state.succeeded ? t("ui.shallow_research_done_0", state.succeeded) : "",
+                failed.length < state.failedPaths.length ? t("ui.run_left_draft") : "",
                 failedCards(
-                  state.failedPaths.map(path => titles.get(path) ?? path),
-                  state.failures.length
+                  failed.map(path => titles.get(path) ?? path),
+                  left
                 ),
                 state.stoppedPaths.length ? t("ui.research_cards_stopped_0", state.stoppedPaths.length) : "",
                 self ? "" : t("ui.shallow_research_top_left_0", top),
-                self ? failedNext(state.failures.length) : t("ui.shallow_research_retry_0", top)
+                self ? failedNext(left) : left ? t("ui.shallow_research_retry_0", top) : ""
               ]
                 .filter(Boolean)
                 .join(" ")
             );
+          }
           void this.respaceBatch(parent, placed)
             .catch(() => undefined)
             .then(() => {

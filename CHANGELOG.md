@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-- When you change a card while AI researches it or merges it with others, what AI wrote is no longer thrown away. Your words stay, and the AI text waits as a draft under "to look at" above the map, where you use it or discard it. Using it uses no more AI; the text it replaces is backed up first, and one Undo takes it back. A draft lasts until you close Obsidian. (A card summed up from the cards under it is not covered yet: change it while AI writes and it is still left as you have it, without a draft.)
+- When you change a card while AI researches it or merges it with others, what AI wrote is no longer thrown away. Your words stay, and the AI text waits as a draft under "to look at" above the map, where you use it or discard it. Using it uses no more AI; the text it replaces is backed up first, and one Undo takes it back. A draft lasts until you close Obsidian. (A card summed up from the cards under it, and a summary written deeper, are not covered yet: change it while AI writes and it is still left as you have it, without a draft.)
 - Locking a card keeps AI out, not you: with a locked card among the ones you selected, Color, Size and "Move to…" work, and so does joining the cards without AI. Only the merge by AI still refuses it.
 - Turning off "Save map AI conversations" now also stops saving the conversations on single cards. What was saved before stays.
 - Sharing a picture book lists the pictures of unknown licence, as sharing a map does, and you decide whether they stay in the file. Before, they were left out without a word.

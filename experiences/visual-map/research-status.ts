@@ -124,10 +124,12 @@ export class ResearchStatus {
       .filter(Boolean)
       .join(" · ");
   }
-  /** Failed topics of a finished batch that still exist on the current map. */
+  /** Failed topics of a finished batch that still exist on the current map; without those whose answer waits as a draft. */
   private retryableFailures(batch: ExpansionBatchState): MapNode[] {
     if (batch.status === "running" || !this.map) return [];
+    const drafts = justDoneOf(this.plugin).draftsOn(this.map.id, this.map.nodes);
     return batch.failedPaths
+      .filter((_, at) => drafts.size === 0 || !batch.failures[at]?.endsWith(t("ui.research_draft_kept")))
       .map(path => this.map!.nodes.find(node => node.path === path))
       .filter((node): node is MapNode => !!node);
   }

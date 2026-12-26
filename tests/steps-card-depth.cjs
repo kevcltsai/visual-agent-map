@@ -41,7 +41,7 @@ const nodes = [{ id: 'r', parentId: null }, { id: 'a', parentId: 'r' }, { id: 'b
 const notes = new Map(nodes.map(({ id }) => [id, { status: 'completed' }]));
 const plugin = () => {
   const kept = new Map();
-  return { kept, app: { loadLocalStorage: key => kept.get(key) ?? null, saveLocalStorage: (key, data) => void (data === null ? kept.delete(key) : kept.set(key, JSON.parse(JSON.stringify(data)))) } };
+  return { kept, noteBackups: { now: 'versions/a-1' }, app: { loadLocalStorage: key => kept.get(key) ?? null, saveLocalStorage: (key, data) => void (data === null ? kept.delete(key) : kept.set(key, JSON.parse(JSON.stringify(data)))) } };
 };
 const left = store => store.left('m', nodes, []).map(item => `${item.kind}:${item.id}`).join();
 
@@ -68,17 +68,17 @@ test('a quick research that did not come out is known as one, also after closing
 test('a card edited while it was researched, and a text an integration replaced, say so with the next step', () => {
   const host = plugin(), store = new JustDone(host), calls = [];
   store.skipped('m', 'b', 'changed');
-  store.backedUp('A.md', 'Backups/a.md');
+  store.backedUp('A.md', 'versions/a-1/a.md');
   store.textReplaced('m', 'a', 'A.md');
   const modal = new RunLeftModal({}, new JustDone(host).left('m', nodes, []), {
     titleOf: id => id, show() {}, openBackup: path => calls.push(path), sawUnsure() {}, again: id => calls.push(id), proofread: null, retry() {}, seen() {}, quiet() {}
   });
   modal.open();
   const rows = modal.contentEl.querySelectorAll('.vam-trust-left-row');
-  assert.equal(rows[0].children[1].text, 'The text inside was replaced. The original is kept.');
+  assert.equal(rows[0].children[1].text, 'The text inside was replaced. The old version is kept until you close Obsidian.');
   dom.button(rows[0], 'Open the earlier version').click();
   dom.button(rows[1], 'Research again').click();
-  assert.deepEqual(calls, ['Backups/a.md', 'b']);
+  assert.deepEqual(calls, ['versions/a-1/a.md', 'b']);
 });
 
 test('the marks survive closing Obsidian; a click takes one, ✕ all, and ✕ leaves the list', () => {
@@ -195,7 +195,7 @@ test('「N 件要看」: a failed card and an unfinished comparison have their o
   };
   const rows = open(() => calls.push('proofread')).querySelectorAll('.vam-trust-left-row');
   assert.deepEqual(rows.map(row => row.children.slice(row.children[0].tag === 'button' ? 1 : 0).map(el => el.text)), [
-    ['The summary was replaced with a new one. The old one is kept.', 'Open the earlier version'],
+    ['The summary was replaced. The old version is kept until you close Obsidian.', 'Open the earlier version'],
     ['The summary was replaced with a new one.'],
     ['Network', 'Research again', 'Report this problem'],
     ['These cards were not all compared with each other, so they may disagree.', 'Proofread all']
@@ -293,10 +293,18 @@ test('sixteen replaced texts are put away at once, and what is left to do stays'
   assert.deepEqual(kinds(store), ['unsure', 'failed'], 'a text replaced later is told');
 });
 
+test('a replaced text is told as long as its earlier version is there: until Obsidian is closed, not only VAM', () => {
+  const host = plugin(), store = new JustDone(host);
+  store.backedUp('r.md', 'versions/a-1/t r/r.md'); store.unsure('m', 'r', 'r.md'); store.failed('m', 'a');
+  assert.equal(left(new JustDone(host)), 'unsure:r,failed:a', 'VAM turned off and on');
+  host.noteBackups.now = 'versions/a-2';
+  assert.equal(left(new JustDone(host)), 'failed:a', 'Obsidian opened again');
+});
+
 test('failed cards put away stay away, also after closing Obsidian, until they fail again; replaced texts are not touched', () => {
   const host = plugin(), failing = ['a', 'b'].map(id => ({ kind: 'failed', id })), store = new JustDone(host);
   const seen = (kept, now = failing) => kept.left('m', nodes, now).map(item => `${item.kind}:${item.id}`).join();
-  store.unsure('m', 'r', 'r.md'); store.failed('m', 'a');
+  store.backedUp('r.md', 'versions/a-1/t r/r.md'); store.unsure('m', 'r', 'r.md'); store.failed('m', 'a');
   store.dropLeft('m', ['a', 'b']);
   assert.equal(seen(store), 'unsure:r');
   const later = new JustDone(host);

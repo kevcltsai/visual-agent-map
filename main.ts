@@ -592,7 +592,7 @@ export default class VisualAgentMapPlugin extends Plugin {
   }
   private readonly commons = createCommonsPorts(this, PUBLIC_REPO_URL);
   /** Where the map chat's find_covers looks: the AI names what to look for, Wikimedia Commons has the pictures. */
-  readonly coverSources = createCoverSources(this.commons, aiCoverAsk(this.aiCalls));
+  readonly coverSources = createCoverSources(this.commons, aiCoverAsk(this.aiCalls), pictureFetch);
   /** The covers of a deep summary run, looked for after its text is written. */
   readonly researchCovers = new ResearchCovers({
     ...this.commons,

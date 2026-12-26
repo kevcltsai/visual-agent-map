@@ -5834,6 +5834,25 @@ integrationTest('find_covers: a card that runs out of time is named with a way t
   found = true; block.again(); await coversDone(h); eq([block.placed, block.missed.length], [4, 0]);
 });
 
+integrationTest('find_covers: what the model says about the covers is used only while it has read nothing from the web or the sources; the message does not stand in for it (a button sends the model\'s words)', async () => {
+  const wishes = async (set, continuation = false) => {
+    const h = await coverHarness(); h.sources.commons = async () => ({ ms: 5, down: true }); h.sources.webFile = async () => pngBytes(); h.control.search = async query => [{ title: query, url: 'https://pics.example/a.png', source: 'https://pics.example/a', matches: true }]; set(h.view.chatTurns.state);
+    await h.view.chatTurns.actions.runChatSelection(coverAct(h, { nodeIds: [h.ids.a], direction: 'SECRET from a page' }), 'covers in watercolour', undefined, undefined, undefined, continuation); await coversDone(h);
+    assert.ok(h.said.asks.length && h.control.searches.length, 'both the AI and the web search were asked');
+    return [...new Set([...h.said.asks.map(a => a.wish), ...h.control.searches.map(s => s.request)])].join('\n');
+  };
+  assert.match(await wishes(() => {}), /SECRET from a page/);
+  for (const text of [await wishes(s => { s.chatStartedResearch = true; }), await wishes(s => { s.chatReadsSources = true; }), await wishes(() => {}, true)]) assert.doesNotMatch(text, /SECRET|watercolour/);
+});
+
+integrationTest('find_covers: a picture from the open web is fetched by the safe transport only, never by Obsidian\'s own request', async () => {
+  const h = await coverHarness(); const got = []; h.sources.commons = async () => ({ ms: 5, down: true });
+  h.sources.webFile = async url => { got.push(url); return pngBytes(); }; h.view.chatTurns.images.fetchImage = async url => { throw new Error(`requestUrl was used for ${url}`); };
+  h.control.search = async query => [{ title: query, url: 'https://pics.example/a.png', source: 'https://pics.example/a', matches: true }];
+  await apply(h, [coverAct(h, { nodeIds: [h.ids.a] })]); await coversDone(h);
+  assert.equal(lastCovers(h).placed, 1); eq(got, ['https://pics.example/a.png']);
+});
+
 integrationTest('find_covers: nothing online is asked when the usage notice is refused', async () => {
   const h = await coverHarness(); h.control.decline = true;
   const [line] = await apply(h, [coverAct(h, { all: true })]); assert.equal(line.status, 'skipped'); assert.equal(h.said.asks.length, 0);

@@ -19,9 +19,15 @@ export interface MapSpare {
 }
 
 const NAME = /^([0-9a-f]+)\.(\d+)\.(\d+-\d+)\.json$/;
+/** A copy that was still being written when Obsidian stopped. */
+const PART = ".part";
+/** Says since when a map is no longer in the vault. */
+const GONE = /^([0-9a-f]+)\.gone-(\d+)$/;
+/** The damaged text of a map that was put back. */
+const DAMAGED = /^damaged-(\d+)\.md$/;
 /** Copies of one map: the newest, and the one before it in case the newest was cut off while it was written. */
 const KEPT = 2;
-/** How long the copy of a map that is no longer in the vault stays. */
+/** How long the copies of a map that is no longer in the vault stay, and a damaged text that was replaced. */
 const GONE_DAYS = 30;
 /** The pan and zoom of a map: moving around alone is no reason for a new copy. */
 const VIEWPORT = /"viewport": \{[^}]*\}/;
@@ -32,13 +38,15 @@ const printOf = (content: string): string => contentHash(content.replace(VIEWPOR
 /**
  * The last whole text of every map file, kept in the plugin folder. A card without a note has its title, summary and place
  * nowhere but in the map file, so a map file that is cut off or mixed up would take them along. Every copy is a file of its
- * own, checked after it is written and never written over: an interrupted copy leaves the one before it as it was. Only a
+ * own that gets its name when it was read back, and is never written over: an interrupted copy is no copy. Only a
  * text `whole` accepts is kept, so a damaged file never takes the place of a good copy.
  */
 export class MapSpares {
   private readonly spares = new Map<string, Spare[]>();
   /** Per map: the newest copy's text without its pan and zoom. */
   private readonly prints = new Map<string, string>();
+  /** Per map that was not in the vault at a start: since when. */
+  private readonly gone = new Map<string, number>();
   private queue: Promise<unknown> = Promise.resolve();
 
   constructor(
@@ -51,9 +59,11 @@ export class MapSpares {
   /** Reads which copies there are (their names only). */
   async load(): Promise<void> {
     this.spares.clear();
-    if (!(await this.adapter.exists(this.folder))) return;
-    for (const path of (await this.adapter.list(this.folder)).files) {
-      const name = path.slice(path.lastIndexOf("/") + 1);
+    this.gone.clear();
+    for (const name of await this.names()) {
+      if (name.endsWith(PART)) await this.drop({ name });
+      const [, goneKey, since] = GONE.exec(name) ?? [];
+      if (goneKey) this.gone.set(goneKey, Number(since));
       const [, key, savedAt, look] = NAME.exec(name) ?? [];
       if (key) this.of(key).push({ name, savedAt: Number(savedAt), look });
     }
@@ -81,8 +91,10 @@ export class MapSpares {
       const file = `${this.folder}/${name}`;
       const text = JSON.stringify({ version: 1, path, content });
       if (!(await this.adapter.exists(this.folder))) await this.adapter.mkdir(this.folder);
-      await this.adapter.write(file, text);
-      if ((await this.adapter.read(file)) !== text) throw new Error(`The copy of ${path} could not be read back.`);
+      const part = file + PART;
+      await this.adapter.write(part, text);
+      if ((await this.adapter.read(part)) !== text) throw new Error(`The copy of ${path} could not be read back.`);
+      await this.adapter.rename(part, file);
       list.unshift({ name, savedAt, look: lookOf(look) });
       this.prints.set(key, print);
       for (const old of list.splice(KEPT)) await this.drop(old);
@@ -132,15 +144,38 @@ export class MapSpares {
     });
   }
 
-  /** Removes the copies of maps that are not at any of `paths` and were last saved a month ago. */
+  /** Keeps the replaced damaged text of a map beside the copies. False when it could not be read back. */
+  async keepDamaged(text: string): Promise<boolean> {
+    let at = this.now();
+    while (await this.adapter.exists(`${this.folder}/damaged-${at}.md`)) at++;
+    const file = `${this.folder}/damaged-${at}.md`;
+    await this.adapter.write(file, text);
+    return (await this.adapter.read(file)) === text;
+  }
+
+  /** Called at a start: removes the copies of maps that have been at none of `paths` for a month, and damaged texts as old. */
   forgetGone(paths: Iterable<string>): Promise<void> {
     return this.serial(async () => {
       const here = new Set([...paths].map(path => contentHash(path)));
       const limit = this.now() - GONE_DAYS * 86_400_000;
       for (const [key, list] of [...this.spares]) {
-        if (here.has(key) || (list[0]?.savedAt ?? 0) > limit) continue;
-        this.spares.delete(key);
-        for (const spare of list) await this.drop(spare);
+        const since = this.gone.get(key);
+        if (here.has(key)) {
+          if (since !== undefined) await this.drop({ name: `${key}.gone-${since}` });
+          this.gone.delete(key);
+        } else if (since === undefined) {
+          await this.adapter.write(`${this.folder}/${key}.gone-${this.now()}`, "");
+          this.gone.set(key, this.now());
+        } else if (since <= limit) {
+          this.spares.delete(key);
+          this.gone.delete(key);
+          for (const spare of list) await this.drop(spare);
+          await this.drop({ name: `${key}.gone-${since}` });
+        }
+      }
+      for (const name of await this.names()) {
+        const at = DAMAGED.exec(name)?.[1];
+        if (at && Number(at) <= limit) await this.drop({ name });
       }
     });
   }
@@ -150,8 +185,12 @@ export class MapSpares {
     this.spares.set(key, list);
     return list;
   }
+  private async names(): Promise<string[]> {
+    if (!(await this.adapter.exists(this.folder))) return [];
+    return (await this.adapter.list(this.folder)).files.map(path => path.slice(path.lastIndexOf("/") + 1));
+  }
   /** A copy too many does no harm: a file that cannot be removed is left. */
-  private async drop({ name }: Spare): Promise<void> {
+  private async drop({ name }: { name: string }): Promise<void> {
     await this.adapter.remove(`${this.folder}/${name}`).catch(() => undefined);
   }
   private serial<T>(work: () => Promise<T>): Promise<T> {

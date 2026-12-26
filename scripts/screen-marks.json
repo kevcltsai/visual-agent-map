@@ -948,6 +948,17 @@
       "kind": "tell",
       "keys": [],
       "clear": "the × of the bar"
+    },
+    {
+      "id": "damaged-maps",
+      "what": "mind map files that are damaged and can be put back",
+      "kind": "act",
+      "keys": [
+        "ui.map_rescue_offer_0_1",
+        "ui.map_rescue_offers_0_1"
+      ],
+      "all": "one notice for all of them, with one button that puts all back; a click beside it puts it away",
+      "ends": "when it is pressed or clicked away, or when the files are fine again"
     }
   ],
   "stored": {
@@ -1022,8 +1033,16 @@
       "what": "the cards of a branch are being moved or pasted; it goes when they are there"
     },
     "experiences/visual-map/map-copy/map-copies.ts": {
-      "n": 1,
+      "n": 3,
       "what": "how many notes of a copied map could not be written; one notice for all, a click closes it, the next start tries again. Also at a start: what became of a removal of notes, or its undo, that a closed Obsidian cut off; a click closes each"
+    },
+    "ui/damaged-maps-notice.ts": {
+      "n": 1,
+      "what": "which map files are damaged; one notice for all, its button puts them back, a click closes it"
+    },
+    "experiences/visual-map/merge-flow.ts": {
+      "n": 1,
+      "what": "a merge that did not pass the check of its text: try again or see the draft; a click closes it"
     }
   },
   "built": {

@@ -2716,6 +2716,7 @@ export const en = {
   "error.topic_state_change_rollback_failed": "Changing the card state failed and could not be fully undone",
   "error.map_transaction_stale":
     "This change can no longer be undone or redone because the notes or the map were changed elsewhere.",
+  "error.map_rescue_no_copy": "The full content VAM kept cannot be read either. The file was not changed.",
   "error.batch_remove_rollback_failed": "Batch removal failed and could not be fully undone",
   "error.copy_rollback_restore_failed": "Undoing the copy failed and could not be fully restored",
   "error.batch_copy_rollback_failed": "Batch copy failed and could not be fully undone",
@@ -3456,6 +3457,10 @@ export const en = {
   "ui.map_rescue_offer_0_1":
     "The file of “{0}” is damaged and cannot be opened. VAM has kept the whole map as it was at {1}.",
   "ui.map_rescue_do": "Restore this map",
+  "ui.map_rescue_do_all": "Restore all",
+  "ui.map_rescue_offers_0_1":
+    "The files of {0} mind maps are damaged and cannot be opened ({1}). VAM kept the full content of each.",
+  "ui.map_rescue_done_0": "{0} mind maps are back.",
   "ui.settings_preview_size_desc": "Size of the preview card when you hover a card.",
   "ui.settings_map_folder_desc_0": "Inside {0}/. Renaming moves existing files too.",
   "ui.settings_advanced_name": "Advanced",

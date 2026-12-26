@@ -79,7 +79,7 @@ export function keepersOf(code) {
       const name = node.expression.getText(source).split(/[?.]+/).pop();
       const args = node.arguments ?? [];
       if (name === "saveLocalStorage") out.stored++;
-      if (name === "upgradeNotice" || (name === "Notice" && args[1]?.getText(source) === "0")) out.stays++;
+      if (name === "upgradeNotice" || (name === "Notice" && args[1]?.getText(source) === "0") || (name === "backgroundResultNotice" && args[2]?.getText(source) === "0")) out.stays++;
     }
     ts.forEachChild(node, visit);
   };

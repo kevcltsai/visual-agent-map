@@ -174,6 +174,9 @@ const outline = task => ({ only: /×/, open: (view, _plugin, _n, again) => { if 
 scene('outline-bar', { ready: outline({ state: 'done', markdown: '# A' }), stopped: outline({ state: 'stopped' }) });
 scene('other-language', { notice: { open: (_view, _plugin, n, again) => { if (!again) for (const id of ids(n)) otherLanguageNotice(`Card ${id}`, 'ja'); }, count: () => openNotices().length, few: () => 1 } });
 
+const { DamagedMapsNotice } = load('ui/damaged-maps-notice.ts', { obsidian: { ...obsidian, Notice } }, { createFragment: dom.createFragment });
+scene('damaged-maps', { notice: { open: (_view, _plugin, n, again) => { if (again) return; const offers = new DamagedMapsNotice(() => {}); for (const id of ids(n)) offers.offer(id, { title: `Map ${id}`, savedAt: 1 }); }, count: () => openNotices().length, few: () => 1 } });
+
 // The program remembers the last 500 closed hints. More of them than that in one bar can not be closed (Leon, 2026-12-24).
 scene('bars-over-500', { titles: { counts: [600], presses: 1, put: titles, count: bar('title'), few: () => 1 } });
 

@@ -1,11 +1,10 @@
-import { FileSystemAdapter, normalizePath, type Notice, TFile } from "obsidian";
-import { contentHash } from "../../core/content-hash";
+import { FileSystemAdapter, normalizePath, Notice, TFile } from "obsidian";
 import { MapSpares, type MapSpare } from "../../core/map-spares";
-import { isWholeMap } from "../../core/whole-map";
-import { getUiLanguage, t } from "../../i18n";
+import { isWholeMap, mapFileState } from "../../core/whole-map";
+import { t } from "../../i18n";
 import type VisualAgentMapPlugin from "../../main";
 import { parseMap } from "../../map-model";
-import { backgroundResultNotice } from "../../ui/background-run";
+import { DamagedMapsNotice } from "../../ui/damaged-maps-notice";
 import { errorNotice } from "./note-style-picker";
 
 /** A map is saved many times in a row while it is worked on: its copy is taken this long after the first of them. */
@@ -21,8 +20,7 @@ export class MapRescue {
   private spares?: MapSpares;
   private snapshots = "";
   private readonly waiting = new Map<string, number>();
-  /** The offer made for a damaged map, by its path: the damaged text it is about, and the notice. */
-  private readonly told = new Map<string, { print: string; notice: Notice }>();
+  private readonly offers = new DamagedMapsNotice(paths => void this.rescueAll(paths).catch(errorNotice));
   private closed = false;
 
   constructor(private readonly plugin: VisualAgentMapPlugin) {}
@@ -47,16 +45,18 @@ export class MapRescue {
     this.plugin.registerEvent(vault.on("create", touched));
     this.plugin.registerEvent(
       vault.on("rename", (file, from) => {
+        this.offers.drop(from);
         if (!(file instanceof TFile) || !this.spares?.has(from)) return;
         this.spares.moved(from, file.path).catch(error => this.failed(from, error));
         this.soon(file.path);
       })
     );
+    this.plugin.registerEvent(vault.on("delete", file => this.offers.drop(file.path)));
     // A damaged map that was put aside is offered again when its file is opened.
     this.plugin.registerEvent(
       workspace.on("file-open", file => {
         if (!file || !this.spares?.has(file.path)) return;
-        if (!this.told.get(file.path)?.notice.containerEl?.isConnected) this.told.delete(file.path);
+        this.offers.again(file.path);
         void this.check(file.path, true);
       })
     );
@@ -75,7 +75,10 @@ export class MapRescue {
 
   /** A map that cannot be read gets the offer to put it back; `otherwise` runs when there is nothing to put back. */
   async takes(path: string, otherwise: () => void): Promise<void> {
-    if (await this.newest(path).catch(() => null)) await this.check(path);
+    const file = this.plugin.app.vault.getAbstractFileByPath(path);
+    const text = file instanceof TFile ? await this.plugin.app.vault.read(file).catch(() => null) : null;
+    const damaged = text !== null && mapFileState(text) === "damaged";
+    if (damaged && (await this.newest(path).catch(() => null))) await this.check(path);
     else otherwise();
   }
 
@@ -83,6 +86,7 @@ export class MapRescue {
     this.closed = true;
     for (const timer of this.waiting.values()) window.clearTimeout(timer);
     this.waiting.clear();
+    this.offers.close();
   }
 
   private soon(path: string, after = COPY_AFTER_MS): void {
@@ -104,37 +108,23 @@ export class MapRescue {
     try {
       const { mtime, size } = file.stat;
       const content = await this.plugin.app.vault.read(file);
-      if (isWholeMap(content)) {
-        this.told.delete(path);
-        await spares.save(path, content, { mtime, size });
-      } else if (!spares.has(path)) return;
+      const state = mapFileState(content);
+      if (state !== "damaged") {
+        this.offers.drop(path);
+        if (state === "whole") await spares.save(path, content, { mtime, size });
+      } else if (this.offers.knows(path) || !spares.has(path)) return;
       else if (!sure) this.soon(path, LOOK_AGAIN_MS);
-      else await this.offer(path, content);
+      else await this.offer(path);
     } catch (error) {
       this.failed(path, error);
     }
   }
 
-  private async offer(path: string, damaged: string): Promise<void> {
-    const print = contentHash(damaged);
-    const known = (): boolean => this.told.get(path)?.print === print;
-    if (known()) return;
+  private async offer(path: string): Promise<void> {
     const spare = await this.newest(path);
-    if (!spare || this.closed || known()) return;
-    const { title } = parseMap(spare.content);
+    if (!spare || this.closed || this.offers.knows(path)) return;
     this.plugin.logs.appendLog("warn", t("log.map_damaged_0", path));
-    const notice = backgroundResultNotice(
-      t("ui.map_rescue_offer_0_1", title, new Date(spare.savedAt).toLocaleString(getUiLanguage())),
-      {
-        label: t("ui.map_rescue_do"),
-        open: () => {
-          this.told.delete(path);
-          this.rescue(path).catch(errorNotice);
-        }
-      },
-      0
-    );
-    this.told.set(path, { print, notice });
+    this.offers.offer(path, { title: parseMap(spare.content).title, savedAt: spare.savedAt });
   }
 
   /** The newest whole text of the map: a copy, or what an interrupted write of VAM left behind when that is newer. */
@@ -153,23 +143,38 @@ export class MapRescue {
     return best;
   }
 
-  /** Puts the map file back and opens the map. The damaged text is kept beside the copies first; a file that is whole again is left alone. */
-  async rescue(path: string): Promise<void> {
+  /** Puts back every map it can, then says how many, or opens the only one; the first reason why one was not is thrown at the end. */
+  private async rescueAll(paths: string[]): Promise<void> {
+    const back: string[] = [];
+    const failures: unknown[] = [];
+    for (const path of paths)
+      try {
+        await this.rescue(path);
+        back.push(path);
+      } catch (error) {
+        this.failed(path, error);
+        failures.push(error);
+      }
+    if (paths.length === 1 && back.length) await this.plugin.openMapInNewTab(paths[0]);
+    else if (back.length) new Notice(t("ui.map_rescue_done_0", back.length));
+    if (failures.length) throw failures[0];
+  }
+
+  /** Puts the map file back. The damaged text is kept beside the copies first; a file that is no longer damaged is left alone. */
+  private async rescue(path: string): Promise<void> {
     const spare = await this.newest(path);
     const { spares } = this;
-    if (!spares || !spare) return;
+    if (!spares || !spare) throw new Error(t("error.map_rescue_no_copy"));
     await this.plugin.mutate(async () => {
       const file = this.plugin.repo.app.vault.getAbstractFileByPath(path);
       if (!(file instanceof TFile)) return;
       const damaged = await this.plugin.app.vault.read(file);
-      if (isWholeMap(damaged)) return;
-      const { adapter } = this.plugin.app.vault;
-      const kept = `${spares.folder}/damaged-${Date.now()}.md`;
-      await adapter.write(kept, damaged);
-      if ((await adapter.read(kept)) !== damaged) throw new Error(t("error.recovery_backup_failed"));
-      await this.plugin.repo.app.vault.process(file, current => (isWholeMap(current) ? current : spare.content));
+      if (mapFileState(damaged) !== "damaged") return;
+      if (!(await spares.keepDamaged(damaged))) throw new Error(t("error.recovery_backup_failed"));
+      await this.plugin.repo.app.vault.process(file, current =>
+        mapFileState(current) === "damaged" ? spare.content : current
+      );
     });
-    await this.plugin.openMapInNewTab(path);
   }
 
   private failed(path: string, error: unknown): void {

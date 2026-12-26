@@ -282,6 +282,7 @@
     }
   ],
   "names": [
+    "ui.run_left_quiet",
     "ui.add_first_topic",
     "ui.ai_lock",
     "ui.ai_lock_hint",
@@ -456,6 +457,7 @@
     "ui.guide_example_back"
   ],
   "facts": {
+    "ui.deleted_notes_folder_0": "the name of a folder in the trash, not on the screen",
     "ui.0_moved": "a choice in the card settings",
     "ui.book_bar_chapters_0": "what a finished book holds; nothing is left when this stands there",
     "ui.book_bar_done_0_1_2": "what a finished book holds; nothing is left when this stands there",
@@ -950,9 +952,24 @@
       "kind": "tell",
       "keys": [],
       "clear": "the × of the bar"
+    },
+    {
+      "id": "damaged-maps",
+      "what": "mind map files that are damaged and can be put back",
+      "kind": "act",
+      "keys": [
+        "ui.map_rescue_offer_0_1",
+        "ui.map_rescue_offers_0_1"
+      ],
+      "all": "one notice for all of them, with one button that puts all back; a click beside it puts it away",
+      "ends": "when it is pressed or clicked away, or when the files are fine again"
     }
   ],
   "stored": {
+    "experiences/visual-map/note-backup.ts": {
+      "n": 2,
+      "what": "a random name for this computer, so another one that has the vault open keeps its earlier versions, and the answer to the one question about older versions; nothing of either is on the screen"
+    },
     "experiences/visual-map/tree-alignment.ts": {
       "n": 3,
       "what": "which cards changed since the last proofread: the tags on the cards"
@@ -1024,8 +1041,20 @@
       "what": "the cards of a branch are being moved or pasted; it goes when they are there"
     },
     "experiences/visual-map/map-copy/map-copies.ts": {
-      "n": 1,
+      "n": 3,
       "what": "how many notes of a copied map could not be written; one notice for all, a click closes it, the next start tries again. Also at a start: what became of a removal of notes, or its undo, that a closed Obsidian cut off; a click closes each"
+    },
+    "ui/damaged-maps-notice.ts": {
+      "n": 1,
+      "what": "which map files are damaged; one notice for all, its button puts them back, a click closes it"
+    },
+    "experiences/visual-map/merge-flow.ts": {
+      "n": 1,
+      "what": "a merge that did not pass the check of its text: try again or see the draft; a click closes it"
+    },
+    "experiences/visual-map/note-backup-ask.ts": {
+      "n": 1,
+      "what": "whether earlier versions of notes may move to the hidden folder; one question for all, its buttons answer it; clicked away, it asks again at the next start"
     }
   },
   "built": {

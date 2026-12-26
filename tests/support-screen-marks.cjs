@@ -54,7 +54,7 @@ function openView(disk, setUp = () => {}) {
     saveLocalStorage: (key, data) => { if (data === null) delete disk.storage[key]; else disk.storage[key] = clone(data); }
   };
   const plugin = {
-    app, settings, expansionBatches: new Map(), pendingTreeProposals: new Map(), logs: { appendLog() {} }, repo: {}, views: () => [view],
+    app, settings, expansionBatches: new Map(), pendingTreeProposals: new Map(), logs: { appendLog() {} }, noteBackups: { now: 'Backup', find: async at => at }, repo: {}, views: () => [view],
     detailsShown: () => false, setOutlineActive() {}, modelLabel: model => model, mutate: async work => work(),
     saveSettings: async () => { disk.closedHints = [...settings.closedHints]; }, currentModelChoice: () => ({ model: '', reasoning: '' })
   };

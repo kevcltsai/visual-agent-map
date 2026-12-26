@@ -852,7 +852,7 @@ test('not touched by the write-back: merge-topics and AIM never import it, and t
   const path = require('node:path');
   const walk = dir => fs.readdirSync(path.join(S.root, dir), { withFileTypes: true }).flatMap(entry => entry.isDirectory() ? (entry.name === 'node_modules' || entry.name === 'tests' ? [] : walk(path.join(dir, entry.name))) : /\.ts$/.test(entry.name) ? [path.join(dir, entry.name)] : []);
   const users = ['experiences', 'core', 'ai'].flatMap(walk).filter(file => /note-writeback/.test(fs.readFileSync(path.join(S.root, file), 'utf8')));
-  assert.deepEqual(users.sort(), ['experiences/visual-map/ai-note-write.ts', 'experiences/visual-map/card-research.ts', 'experiences/visual-map/integrate-children.ts', 'experiences/visual-map/note-backup.ts', 'experiences/visual-map/research-proof.ts', 'experiences/visual-map/research-write.ts', 'experiences/visual-map/topic-run-ports.ts']);
+  assert.deepEqual(users.sort(), ['experiences/visual-map/ai-note-write.ts', 'experiences/visual-map/card-research.ts', 'experiences/visual-map/deleted-notes.ts', 'experiences/visual-map/integrate-children.ts', 'experiences/visual-map/note-backup.ts', 'experiences/visual-map/research-proof.ts', 'experiences/visual-map/research-write.ts', 'experiences/visual-map/topic-run-ports.ts']);
   const selection = fs.readFileSync(path.join(S.root, 'experiences/visual-map/selection-synthesis-run.ts'), 'utf8');
   assert.ok(selection.length > 1000);
   assert.doesNotMatch(selection, /composeWrite|updateMode|chartGuard/, 'selection synthesis does not go through the write-back');

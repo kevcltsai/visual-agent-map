@@ -1350,7 +1350,7 @@ test('book words say what the program does (Sophia trial 2026-12-20): no promise
     // Removing the book keeps the book's text on the cards, not the research they had; other book sections stay.
     for (const key of ['ui.book_remove_body', 'ui.book_abandon_body', 'ui.book_abandoned'])
       assert.doesNotMatch(read(lang, key), /全部保留|只拿掉了圖文書的提示框|只去掉了图文书的提示框|only the picture-book hint boxes were removed/, `${lang} ${key}`);
-    assert.match(read(lang, 'ui.book_remove_body'), /備份|备份|backups/, lang);
+    assert.match(read(lang, 'ui.book_remove_body'), /不會變回寫書前|不会变回写书前|before the book does not come back/, lang);
     // One name for the rerun button.
     assert.equal(read(lang, 'ui.book_panel_rerun_card'), read(lang, 'ui.book_note_attention_rerun'), lang);
   }

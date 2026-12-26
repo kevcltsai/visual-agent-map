@@ -3413,6 +3413,7 @@ body:not(.show-view-header) .vam-book-reader-corner { display: block; }
 .vam-view .vam-read-parts > .vam-read-to-text { flex: none; color: var(--text-normal); font-weight: 650; }
 .vam-read-part-names { flex: 1 1 0; min-width: 0; color: var(--text-muted); }
 .vam-read-strip .vam-read-part-names { overflow: hidden; white-space: nowrap; }
+.vam-view .vam-read-strip .vam-read-parts button { white-space: nowrap; }
 /* Room to scroll the last name to the start of the line, so that it never starts with half a name. */
 .vam-read-strip .vam-read-part-names::after { content: ""; display: inline-block; width: 100%; }
 .vam-view .vam-read-parts .is-now { color: var(--text-accent); font-weight: 600; }
@@ -3524,6 +3525,9 @@ body:not(.show-view-header) .vam-book-reader-corner { display: block; }
 .vam-level-read.is-text.is-text > .vam-level-main { bottom: var(--vam-status-clearance, 0px); }
 .vam-read-alone { box-sizing: border-box; max-width: 840px; margin: 8px auto 0; }
 .vam-view .vam-read-path > .vam-related-back, .vam-view .vam-read-text-end > .vam-related-back { flex: 0 1 auto; margin: 0; }
+/* A long name is cut; the way to the whole map keeps its room. */
+.vam-view .is-flow .vam-read-path > .vam-related-back:first-child { flex: 0 1 auto; min-width: 0; }
+.vam-view .is-flow .vam-read-path > .vam-related-back + button { flex: none; }
 .vam-read-text-end { align-items: center; margin-bottom: 28px; }
 .vam-read-onward { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 0 5px 10px 0; }
 .vam-view .vam-read-onward button { display: block; width: 100%; height: auto; padding: 12px 18px; border: 1px solid var(--background-modifier-border-hover); border-radius: 12px; background: transparent; box-shadow: none; color: var(--text-normal); font-size: 17px; font-weight: 650; line-height: 1.4; text-align: start; white-space: normal; cursor: pointer; }

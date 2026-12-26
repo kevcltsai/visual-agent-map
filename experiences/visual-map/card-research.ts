@@ -256,6 +256,8 @@ export interface CardResearchHost {
 }
 
 export class CardResearchRun {
+  /** The runs whose answer is not written yet and would wait as a draft: words the user changes on the card do not end them. */
+  private readonly drafting = new Set<string>();
   constructor(private readonly host: CardResearchHost) {}
   private get ports(): TopicRunPorts {
     return this.host.ports();
@@ -266,6 +268,19 @@ export class CardResearchRun {
    * with how it came out; the charts go on in the background. It rejects only when the note could not be read or marked at the start.
    */
   async run(path: string, options: ResearchStart): Promise<ResearchOutcome> {
+    const drafts = !!options.keep && !options.pipeline && !this.ports.running().has(path);
+    if (drafts) this.drafting.add(path);
+    try {
+      return await this.runOnce(path, options);
+    } finally {
+      if (drafts) this.drafting.delete(path);
+    }
+  }
+  /** Whether the user's own words on the card may change now without ending its run. */
+  keepsAnswer(path: string): boolean {
+    return this.drafting.has(path);
+  }
+  private async runOnce(path: string, options: ResearchStart): Promise<ResearchOutcome> {
     const job = await this.open(path, options);
     if ("kind" in job) return job;
     try {
@@ -274,6 +289,7 @@ export class CardResearchRun {
         let after: (() => Promise<void>) | undefined;
         await this.ports.mutate()(async () => {
           after = await this.save(job, result);
+          this.drafting.delete(path);
         });
         await after?.();
       } catch (error) {

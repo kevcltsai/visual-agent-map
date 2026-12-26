@@ -1018,7 +1018,9 @@ export const zhTW: Record<TranslationKey, string> = {
   "log.merge_check_warning": "AI 合併檢查：來源內容未完整保留",
   "ui.merge_draft_stale": "要合併的卡片剛才被改動，或已不在心智圖上，所以沒有合併。要合併，請重新選取卡片再做一次。",
   "ui.merge_draft_about":
-    "AI 合併期間這些卡被改過，草稿裡沒有那些修改。「換成這份」會變成一張合併好的卡，可以復原；被併掉的卡，筆記在「未歸類」。關掉 Obsidian 後，草稿就不在了。",
+    "AI 合併期間這些卡被改過，草稿裡沒有那些修改，也沒檢查有沒有漏掉數字或連結。「換成這份」會變成一張合併好的卡，可以復原；被併掉的卡，筆記在「未歸類」。關掉 Obsidian 後，草稿就不在了。",
+  "ui.merge_draft_about_parent":
+    "AI 合併期間這些卡被改過，草稿裡沒有那些修改，也沒檢查有沒有漏掉數字或連結。「換成這份」會換掉上層卡的內容，現在的內容先備份；被併進去的下層卡，筆記在「未歸類」。整個可以復原。關掉 Obsidian 後，草稿就不在了。",
   "ui.merge_draft_kept": "AI 合併期間這些卡被改過，所以先沒有合併。寫好的留成草稿，在心智圖上方的「件要看」裡。",
   "log.merge_failed": "AI 合併失敗",
   "ui.merge_saved_refresh_failed": "已合併，但畫面更新失敗，請重新開啟心智圖",
@@ -4098,7 +4100,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.research_draft_kept":
     "AI 作業期間你改過這張卡，所以寫好的先留成草稿，你的字沒有動。按心智圖上方的「件要看」，選換上去或不要。",
   "ui.research_draft_about":
-    "AI 作業期間你改過這張卡。「換成這份」會換掉卡片的內容，現在的內容先備份，也可以復原。不會再用到 AI，所以這份沒有校對，也沒有新的配圖和圖表。關掉 Obsidian 後，草稿就不在了。",
+    "AI 作業期間你改過這張卡。「換成這份」會把這份寫進卡片，現在的內容先備份，也可以復原。不會再用到 AI，所以這份沒有校對，也沒有新的配圖和圖表。關掉 Obsidian 後，草稿就不在了。",
   "ui.plan_then_search": "先做企劃再查",
   "ui.sentence_end": "。",
   "ui.other_language_0_1": "AI 沒有用{0}寫{1}。內容已保留；想要{0}的內容，請再執行一次，或改用別的模型。",

@@ -42,6 +42,7 @@ import {
   mergedStatus,
   mergedSummary,
   mergeEligibility,
+  mergeTitleFromResult,
   type MergeEligibility
 } from "./merge-topics";
 import type { TopicSelection } from "./topic-selection";
@@ -85,9 +86,9 @@ export interface MergeHost {
     focus(node: MapNode): void;
     contentEl(): HTMLElement;
     progress(task: MergeTask): ReturnType<MergeDraftPorts["progress"]>;
+    /** Opens the window of a draft that waits for the user. */
+    showDraft(mapId: string, draft: AiDraft): void;
   };
-  /** Opens the window of a draft that waits for the user. */
-  showDraft(mapId: string, draft: AiDraft): void;
   style: {
     cached(language: ContentLanguage, options?: { notify?: boolean }): RunStyle;
     load(language: ContentLanguage): Promise<RunStyle>;
@@ -358,29 +359,38 @@ export class MergeFlow {
     this.markMerged(entry && (entry !== previous || folded) ? entry : undefined);
   }
   /**
-   * The cards changed while the AI wrote the merged text: the draft waits in 「N 件要看」 for the user to take it or not. False: none of
-   * the cards is on the open map any more, so there is nothing it could be used on.
+   * The cards changed while the AI wrote the merged text: the draft waits in 「N 件要看」 for the user to take it or not. False: one of
+   * the cards is no longer on the open map, so it could not be used.
    */
   private keepOutdatedDraft(task: MergeTask): boolean {
     const result = task.draft;
     const { map } = this;
     if (!result || !map || map.id !== task.mapId) return false;
-    if (!task.sources.some(source => map.nodes.some(node => node.id === source.id))) return false;
+    if (!task.sources.every(source => map.nodes.some(node => node.id === source.id))) return false;
     const draft: AiDraft = {
       ids: task.sources.map(source => source.id),
-      title: task.title,
-      about: t("ui.merge_draft_about"),
+      title: this.draftTitle(task, result),
+      about: t(task.targetId ? "ui.merge_draft_about_parent" : "ui.merge_draft_about"),
       text: `${result.summary}\n\n${result.detail}`.trim(),
       use: () => this.useOutdatedDraft(task, result)
     };
     justDoneOf(this.plugin).keepDraft(map.id, draft);
     backgroundResultNotice(t("ui.merge_draft_kept"), {
       label: t("ui.merge_view_draft"),
-      open: () => this.host.showDraft(task.mapId, draft)
+      open: () => this.host.paint.showDraft(task.mapId, draft)
     });
     return true;
   }
-  /** The user takes the kept draft: written with the cards as they are now, as one undo step. The cards it replaces keep the user's words. */
+  /** The name the merged card gets from a kept draft: the AI's, unless one was asked for or the user has renamed the parent meanwhile. */
+  private draftTitle(task: MergeTask, result: AiResult): string {
+    if (task.keepTitle) return task.title;
+    const parent = task.targetId ? this.host.notes().get(task.targetId)?.title : undefined;
+    return parent && parent !== task.title ? parent : mergeTitleFromResult(result, task.title);
+  }
+  /**
+   * The user takes the kept draft: written with the cards as they are now, as one undo step. The cards it replaces keep the user's
+   * words in Unassigned; a parent that takes the merged text is backed up whole first.
+   */
   private async useOutdatedDraft(task: MergeTask, draft: AiResult): Promise<string | undefined> {
     const { map } = this;
     if (this.closed || !map || map.id !== task.mapId) return t("ui.draft_card_gone");
@@ -392,6 +402,7 @@ export class MergeFlow {
     if (sources.length !== task.sources.length) return t("ui.draft_card_gone");
     const again: MergeTask = {
       ...task,
+      title: this.draftTitle(task, draft),
       mapPath: this.path,
       sources,
       // The chat reply it was started from is long told; this is a step of its own.
@@ -404,6 +415,12 @@ export class MergeFlow {
     this.mergeDrafts.tasks.set(again.mapPath, again);
     try {
       again.sourceContent = (await this.mergeSourceSnapshot(sources)).content;
+      const parent = sources.find(source => source.id === task.targetId);
+      if (parent) {
+        const { repo } = this.plugin;
+        const saved = await this.plugin.backupBookNote(parent.path, await repo.app.vault.read(repo.file(parent.path)));
+        if (!saved.ok) return t("ui.writeback_backup_failed");
+      }
       await this.writeMergeDraft(again, draft);
       return undefined;
     } catch (error) {

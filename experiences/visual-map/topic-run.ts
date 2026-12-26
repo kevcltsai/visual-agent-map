@@ -544,6 +544,14 @@ export class TopicRuns {
     return ended;
   }
 
+  /**
+   * The user changed the words of the card. A research whose answer can wait as a draft goes on; every other run ends, as with
+   * {@link stopTask}.
+   */
+  textChanged(path: string): TopicRunKind | undefined {
+    return this.research.keepsAnswer(path) ? undefined : this.stopTask(path);
+  }
+
   /** Registers the stop handle of a single topic's integration (startTopicSynthesis); it is released only when still the same one. */
   registerTask(path: string, controller: AbortController): void {
     this.ports.activeTasks().set(path, controller);

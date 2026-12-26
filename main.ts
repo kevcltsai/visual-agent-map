@@ -1006,7 +1006,6 @@ export default class VisualAgentMapPlugin extends Plugin {
         language: this.settings.language,
         internalFolders: [this.settings.workspaceFolder, this.settings.mindMapsFolder, this.noteStyles.folder()],
         fetchWebImage: pictureFetch,
-        // Of several trees, the whole map can be picked here too: that file is a mind map, with the choices of one.
         ...(saveOnly && sharedAsBook(source)
           ? { saveOnly: true, layout: "ebook" as const }
           : {

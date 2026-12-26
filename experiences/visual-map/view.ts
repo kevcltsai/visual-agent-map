@@ -350,11 +350,10 @@ export class VisualAgentMapView extends ItemView {
         refreshPlan: () => this.chat?.refreshPlan(),
         focus: node => this.mapCamera.focusNode(node),
         contentEl: () => this.contentEl,
-        progress: task => {
-          return this.noteRecord.startTaskProgress(this.noteRecord.taskProgressKey("merge", task.mapPath), task.model);
-        }
+        showDraft: (mapId, draft) => this.researchPaint.openDraft(mapId, draft),
+        progress: task =>
+          this.noteRecord.startTaskProgress(this.noteRecord.taskProgressKey("merge", task.mapPath), task.model)
       },
-      showDraft: (mapId, draft) => this.researchPaint.openDraft(mapId, draft),
       style: {
         cached: (language, options) => this.cardContext.mapStyleCached(language, options),
         load: async language => await this.cardContext.mapStyle(language),

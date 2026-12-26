@@ -737,6 +737,25 @@ test('a kept draft: 「換成這份」 writes it over the card as it is now, aft
   }
 });
 
+test('words changed on the card itself (title, summary, detail) while it is researched: the research goes on and its answer waits as a draft; a changed question still ends it', async () => {
+  for (const patch of [{ title: '新標題' }, { summary: '卡片上打的', summaryTextHash: 'manual' }, { detail: '卡片上改的' }]) {
+    const w = await wiring({ kind: 'topic', ai: true, reply: async context => { await w.view.mapWrite.noteChange(w.node, patch); return hypothesisReply(context); } });
+    await w.run();
+    const key = Object.keys(patch)[0];
+    assert.equal((await w.saved())[key], patch[key], key);
+    assert.equal(draftsOf(w).length, 1, key);
+    assert.deepEqual(plain(w.view.noteRecord.justDone.left('map-a', w.view.map.nodes, [])), [], key);
+    assert.equal(await draftsOf(w)[0].use(placeOf(w)), undefined, key);
+    const saved = await w.saved();
+    assert.ok(saved.detail.includes('新假設 N1'), key);
+    if (key === 'title') assert.equal(saved.title, '新標題', 'the new name stays');
+  }
+  const asked = await wiring({ kind: 'topic', ai: true, reply: async context => { await asked.view.mapWrite.noteChange(asked.node, { prompt: '換個問法' }); return hypothesisReply(context); } });
+  await asked.run();
+  assert.equal(draftsOf(asked).length, 0);
+  assert.equal((await asked.saved()).detail, asked.before.detail);
+});
+
 test('a kept draft replaces a summary the user wrote meanwhile only when it is chosen; one that was the user\'s before the run stays', async () => {
   const during = await wiring({ kind: 'topic', ai: true, reply: (context, host) => editing(during, context, host, { summary: '我途中寫的' }) });
   await during.run();

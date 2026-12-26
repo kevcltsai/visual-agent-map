@@ -913,10 +913,11 @@ integrationTest('E1b fence: a note changed after the send gets no research or in
     assert.equal(note.detail, 'My own edit', `${kind}: the edit stays`); assert.equal(note.summary, 'Old summary', `${kind}: nothing of the result was written`);
     assert.notEqual(note.status, 'running', `${kind}: the running mark is taken back`);
     const said = h.entry(key).session.turns.at(-1).text;
-    assert.ok(said.startsWith(t('ui.topic_chat_failed_0', '')) && said.includes(t(message)), `${kind}: the conversation says why: ${said}`);
+    const kept = kind === 'research'; // Its answer waits as a draft: said as it is, with no failure and no second run offered.
+    assert.ok(kept ? said === t(message) : said.startsWith(t('ui.topic_chat_failed_0', '')) && said.includes(t(message)), `${kind}: the conversation says why: ${said}`);
     assert.ok(h.notices.includes(said), `${kind}: a Notice says it: ${h.notices.join(' | ')}`);
     const lines = await topicLines(h, key);
-    assert.equal(lines.at(-1).status, 'failed', `${kind}: the record says failed`);
+    assert.equal(lines.at(-1).status, kept ? 'done' : 'failed', `${kind}: the record says how it ended`);
   }
 });
 

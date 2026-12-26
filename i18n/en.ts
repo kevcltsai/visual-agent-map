@@ -1092,7 +1092,9 @@ export const en = {
   "ui.merge_draft_stale":
     "A source card changed or left the map, so nothing was merged. To merge, select the cards again.",
   "ui.merge_draft_about":
-    "These cards were changed while AI was merging them, so the draft does not have those changes. “Use this one” makes the merged card; the cards it replaces keep their notes in Unassigned, and Undo takes it back. The draft is gone once Obsidian is closed.",
+    "These cards were changed while AI was merging them, so the draft does not have those changes, and it was not checked for lost numbers or links. “Use this one” makes the merged card; the cards it replaces keep their notes in Unassigned, and Undo takes it back. The draft is gone once Obsidian is closed.",
+  "ui.merge_draft_about_parent":
+    "These cards were changed while AI was merging them, so the draft does not have those changes, and it was not checked for lost numbers or links. “Use this one” replaces the text of the parent card, after a backup of what is there now; the cards under it that it takes in keep their notes in Unassigned, and Undo takes it all back. The draft is gone once Obsidian is closed.",
   "ui.merge_draft_kept":
     "The cards were changed while AI was merging them, so nothing was merged. What AI wrote waits as a draft under “to look at” above the map.",
   "log.merge_failed": "AI merge failed",
@@ -4407,7 +4409,7 @@ export const en = {
   "ui.research_draft_kept":
     "You changed this card while AI was working, so what AI wrote waits as a draft and your words are untouched. Open “to look at” above the map to use it or not.",
   "ui.research_draft_about":
-    "You changed this card while AI was working. “Use this one” replaces the card's text, after a backup of what is there now, and Undo takes it back. It uses no more AI: this text has not been proofread and has no new pictures or charts. The draft is gone once Obsidian is closed.",
+    "You changed this card while AI was working. “Use this one” writes this text into the card, after a backup of what is there now, and Undo takes it back. It uses no more AI: this text has not been proofread and has no new pictures or charts. The draft is gone once Obsidian is closed.",
   "ui.plan_then_search": "Plan, then look up",
   "ui.sentence_end": ".",
   "ui.other_language_0_1":

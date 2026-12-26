@@ -288,12 +288,13 @@ export class CrossMapPaste {
           if (target && !found) throw new Error(t("ui.outline_import_selected_missing"));
           map.nodes.push(...copies);
           if (placed.items.length) map.canvasItems = [...(map.canvasItems ?? []), ...clone(placed.items)];
-          if (found) {
-            found.collapsed = false;
-            this.mapLayout.arrangeBranch(map, found.id, new Set(copies.map(copy => copy.id)), undefined);
-          } else if (placeTree) map.nodes = placeTree(map.nodes, copies, map);
-          else
-            for (const top of copies.filter(copy => copy.parentId === null)) this.arrangeCopiedTree(map, top, copies);
+          if (found) found.collapsed = false;
+          this.mapLayout.heights.assume(this.copyHeights(carried, placed), () => {
+            if (found) this.mapLayout.arrangeBranch(map, found.id, new Set(copies.map(copy => copy.id)), undefined);
+            else if (placeTree) map.nodes = placeTree(map.nodes, copies, map);
+            else
+              for (const top of copies.filter(copy => copy.parentId === null)) this.arrangeCopiedTree(map, top, copies);
+          });
           placed.settle(
             map,
             () =>
@@ -349,6 +350,14 @@ export class CrossMapPaste {
     await this.mapWrite.refreshAfterSavedChange();
     this.sayMarks(placed, !!cross);
     return copies.filter(copy => copy.parentId === (target?.id ?? null));
+  }
+  /** How tall the new cards and text blocks will be, before they are drawn: a card is as tall as the one it was copied from. */
+  private copyHeights(carried: CarriedMarks | undefined, placed: PlacedMarks): Map<string, number> {
+    const cards = [...(carried?.idOf ?? [])].flatMap(([from, to]) => {
+      const height = this.mapLayout.heights.drawnAnywhere(from);
+      return height ? [[to, height] as const] : [];
+    });
+    return new Map([...cards, ...placed.items.filter(isTextItem).map(text => [text.id, textSize(text).h] as const)]);
   }
   /** What a text block may not cover: every shown card, picture and text block but the `moving` ones, which look for a place. */
   private boxesOn(map: MapDocument, moving: ReadonlySet<unknown> = new Set()): Rect[] {

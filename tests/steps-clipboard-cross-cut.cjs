@@ -908,7 +908,7 @@ test('B01 cut and paste within one map: the text blocks stay beside their cards,
   }
 });
 
-test('B01 two branches pasted as trees, and one pasted twice: no text block lies under a card of the next tree', async () => {
+test('B01 one branch pasted twice as a tree: no text block lies under a card of the next tree', async () => {
   const h = await harness();
   await withMarks(h);
   for (const y of [300, 500, 700]) {
@@ -924,4 +924,16 @@ test('B01 two branches pasted as trees, and one pasted twice: no text block lies
   assert.equal(texts.length, 2);
   for (const text of texts) for (const n of map.nodes)
     assert.ok(text.x + 120 <= n.x || n.x + 220 <= text.x || text.y + 28 <= n.y || n.y + 60 <= text.y, JSON.stringify([text, n.x, n.y]));
+});
+
+test('B01 the copies are laid out as tall as the cards they come from, so a tall card does not grow over the text block below it', async () => {
+  for (const target of ['none', 'anchor']) {
+    const h = await harness();
+    await withMarks(h);
+    h.viewB.mapLayout.heights.drawnAnywhere = id => (id === h.ids.q ? 640 : undefined);
+    await pasteIntoB(h, copyInA(h, ['p']), target);
+    assert.deepEqual(h.errors, []);
+    const map = await h.repo.readMap(MAP_B), q = map.nodes.find(n => titleOf(h, h.viewB, n) === 'Q'), text = map.canvasItems.find(item => item.text === 'Book early');
+    assert.ok(text.y >= q.y + 640 || text.y + 28 <= q.y, JSON.stringify([target, text.y, q.y]));
+  }
 });

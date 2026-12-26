@@ -9,7 +9,7 @@ global.setTimeout = (run, ms, ...rest) => { if (ms !== 60_000 && ms !== 120_000)
 const { load } = require('./support.cjs');
 const { harness, raHarness, raFinished, goodPlan, reportFig1, allIds, startRaw, poll: until, settled, gates, found, figures, answer, fast, notices } = require('./support-research-plan.cjs');
 
-const backups = h => [...h.contents].filter(([path]) => /Backup/i.test(path));
+const backups = h => [...h.contents].filter(([path]) => /note-versions/.test(path));
 const steps = h => h.order.filter(item => !item.startsWith('plan'));
 
 test('1: every look-up starts at once, then the figures, then every note with its parent at the same time; saved upstream first', async () => {

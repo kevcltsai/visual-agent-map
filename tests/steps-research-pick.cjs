@@ -128,7 +128,7 @@ test('one selected card: its branch is one press away, and the whole map stays t
 test('several selected cards: exactly those are the first choice; their branches are one press away', () => {
   const f = open([wood()], { selected: ['b', 'a'] });
   assert.deepEqual(f.groups().map(item => `${item.label} ${item.side}`), [`${CHOSEN} 2`, 'Not yet researched in the selected branches 2', `${NEW} 3`, 'Pick by hand… ']);
-  assert.match(f.note(), /^Researched already and done again: 2\. The old version is backed up\.$/);
+  assert.match(f.note(), /^Researched already and done again: 2\. The old version is kept until you close Obsidian\.$/);
   assert.equal(f.run(), 'a,b');
   const quick = open([wood()], { selected: ['b', 'a', 'c'], depth: 'quick' });
   assert.match(quick.note(), /^Researched already and done again: 2\.$/, 'in quick too, without a backup it does not make');
@@ -156,7 +156,7 @@ test("a text of the user's among the selected cards stays in 完整研究, and t
   assert.equal(only.go().text, 'Pick a card first');
   assert.equal(only.boxes()[0].disabled, true, 'a branch never takes them');
   only.tick('a');
-  assert.match(only.note(), /you wrote.*backed up/);
+  assert.match(only.note(), /you wrote.*until you close Obsidian/);
   assert.equal(only.run(), 'a');
   const picked = open([mixed()], { selected: ['mine', 'done'] });
   picked.byHand();
@@ -456,9 +456,9 @@ test('cards quick research leaves as they are are counted in words', () => {
 test("the user's own words in 全部重新研究: how many, or once for all; quick research keeps them", () => {
   const mine = id => done(id, { own: true });
   const every = open([tree('r', mine('r'), mine('a'), mine('b'))], { all: true });
-  assert.match(every.note(), /you wrote.*backed up/);
+  assert.match(every.note(), /you wrote.*until you close Obsidian/);
   every.change(radio(every.modal, 'quick'));
-  assert.match(every.note(), /^3 may hold text you wrote.*yours stays.*backed up/);
+  assert.match(every.note(), /^3 may hold text you wrote.*yours stays.*until you close Obsidian/);
   const some = open(undefined, { all: true });
   some.byHand();
   assert.equal(dom.findAll(some.modal.contentEl, el => el.cls?.includes('vam-trust-pick-own') && /yours|your/i.test(el.text ?? '')).length, 1, 'said on its row in the list');

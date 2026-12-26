@@ -48,10 +48,7 @@ export class RunWrites {
   async ensureBackup(drive: Drive, nodeId: string, path: string, raw: string): Promise<boolean> {
     if (drive.backedUp.has(nodeId)) return true;
     const saved = await this.host.backupNote(path, raw).catch(() => ({ ok: false as const }));
-    if (saved.ok) {
-      drive.backedUp.add(nodeId);
-      drive.backupPaths.set(nodeId, saved.path);
-    }
+    if (saved.ok) drive.backedUp.add(nodeId);
     return saved.ok;
   }
   /**

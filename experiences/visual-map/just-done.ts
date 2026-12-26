@@ -88,7 +88,7 @@ const KINDS: readonly LeftKind[] = [
 const TOLD_SKIPS: ReadonlySet<string> = new Set(["locked", "vague", "nothing", "changed"]);
 const slotOf = (mapId: string): string => `vam-just-done:${mapId}`;
 
-function readState(value: unknown): MapState {
+function readState(value: unknown, stillKept: (backup: string) => boolean): MapState {
   const saved = (value ?? {}) as {
     done?: unknown;
     left?: unknown;
@@ -100,7 +100,11 @@ function readState(value: unknown): MapState {
     Array.isArray(list) ? list.filter((id): id is string => typeof id === "string") : [];
   const left = Array.isArray(saved.left)
     ? (saved.left as Array<Partial<LeftItem> | null>).flatMap(item =>
-        item && KINDS.includes(item.kind as LeftKind) && typeof item.id === "string"
+        // That a text was replaced is told for its earlier version, which goes when Obsidian is closed.
+        item &&
+        KINDS.includes(item.kind as LeftKind) &&
+        typeof item.id === "string" &&
+        (item.kind !== "unsure" || (typeof item.backup === "string" && stillKept(item.backup)))
           ? [
               {
                 kind: item.kind!,
@@ -155,7 +159,10 @@ export class JustDone {
       } catch {
         // Nothing kept on this device.
       }
-      this.states.set(mapId, (state = readState(saved)));
+      this.states.set(
+        mapId,
+        (state = readState(saved, backup => backup.startsWith(`${this.plugin.noteBackups?.now}/`)))
+      );
     }
     return state;
   }

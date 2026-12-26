@@ -1438,7 +1438,6 @@ export class BookPipelineRuns {
       missingRoles: new Map(),
       stages: new Map(),
       backedUp: new Set(),
-      backupPaths: new Map(),
       reasons: new Map(),
       fixIssues: new Map(),
       busy: new Set(),
@@ -2929,7 +2928,7 @@ export class BookPipelineRuns {
       )
         return { kind: "failed", reason: "atlas_order" };
       // The card's earlier work records and picture section come back after a whole-Detail rewrite (see carriedDetail).
-      const carried = carriedDetail(card.detail, written.detail, slots !== undefined, drive.backupPaths.get(nodeId));
+      const carried = carriedDetail(card.detail, written.detail, slots !== undefined);
       if (carried !== written.detail) {
         const outcome = await this.ports.updateNoteGuarded(
           path,

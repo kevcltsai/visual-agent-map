@@ -108,7 +108,10 @@ export class ChatCoverFinder {
     });
   }
   private titleOf(id: string): string {
-    return this.host.session().notes.get(id)?.title ?? id;
+    const { notes, map } = this.host.session();
+    // A note that cannot be read is known by its file name.
+    const path = map?.nodes.find(node => node.id === id)?.path ?? id;
+    return notes.get(id)?.title || path.replace(/^.*\//, "").replace(/\.md$/, "");
   }
   /** Writes into each find_covers how many cards it comes to, so the plan and the labels say it before anything starts. */
   counted(actions: readonly MapChatAction[], selected: readonly string[]): MapChatAction[] {
@@ -239,12 +242,9 @@ export class ChatCoverFinder {
     if (signal.aborted) return { kind: "stopped" };
     const nodes = new Map(map.nodes.map(node => [node.id, node]));
     const notes = new Map(host.session().notes);
-    const read = async (id: string | null): Promise<{ title: string; summary: string }> => {
+    const read = async (id: string | null): Promise<{ title: string; summary: string } | null> => {
       const node = id ? nodes.get(id) : undefined;
-      const known = node && notes.get(node.id);
-      return (
-        known ?? (node ? await host.readNote(node.path, map).catch(() => null) : null) ?? { title: "", summary: "" }
-      );
+      return node ? (notes.get(node.id) ?? (await host.readNote(node.path, map).catch(() => null))) : null;
     };
     const settled = (card: { id: string; title: string }, outcome: CoverOutcome): void => {
       if (!run.left.delete(card.id)) return;
@@ -266,7 +266,9 @@ export class ChatCoverFinder {
       const node = nodes.get(id);
       if (!node) return settled({ id, title: id }, "left");
       const [own, above] = await Promise.all([read(id), read(node.parentId)]);
-      const card = { id, title: own.title, parent: above.title, summary: own.summary };
+      // What cannot be read cannot be written either: said at once, with nothing searched for it.
+      if (!own) return settled({ id, title: this.titleOf(id) }, "broken");
+      const card = { id, title: own.title || this.titleOf(id), parent: above?.title ?? "", summary: own.summary };
       // 全部研究 found a picture for this very card, shown in its preview only: it is the cover, and nothing is searched.
       const found = rewrite ? null : this.earlierCover(node);
       if (!found || signal.aborted) return void cards.push(card);

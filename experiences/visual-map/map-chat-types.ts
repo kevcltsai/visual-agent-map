@@ -141,6 +141,7 @@ export function coverWords(block: MapChatCovers): { head: string; more: { text: 
   return {
     head,
     more: [
+      ...(undone && placed ? [{ text: t("ui.map_chat_covers_undone_0", undone) }] : []),
       ...rows.flatMap(([cards, text]) => (cards.length ? [{ text, cards: names(cards) }] : [])),
       ...(kept ? [{ text: t("ui.map_chat_covers_kept_0", kept) }] : [])
     ]

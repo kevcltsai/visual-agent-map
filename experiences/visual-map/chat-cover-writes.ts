@@ -23,6 +23,8 @@ import type { Action, MapSession } from "./session/map-session";
 const HELD_WAIT_MS = 3_000;
 /** Covers written in one turn of the write queue at most: each turn ends with every open map reading back, and others wait for it. */
 const WRITES_AT_ONCE = 20;
+/** Covers undone at the same time: each is a note of its own, and one after another hundreds take minutes. */
+const UNDO_AT_ONCE = 64;
 const KEYS = [COVER_KEY, COVER_FRAME_KEY, COVER_SOURCE_KEY, COVER_CREDIT_KEY] as const;
 
 export interface CoverFile {
@@ -243,7 +245,7 @@ export class ChatCoverWrites {
     }
     step.items = [item];
     const ids = (step.ids = [id]);
-    const entry = joinCardUndo(step.items, t("ui.map_chat_covers_undo_label"));
+    const entry = joinCardUndo(step.items, t("ui.map_chat_covers_undo_label"), UNDO_AT_ONCE);
     const { undo, redo } = entry;
     entry.undo = async scope => {
       step.on.undoing();

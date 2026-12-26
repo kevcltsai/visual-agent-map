@@ -5758,6 +5758,10 @@ integrationTest('find_covers: a note that cannot be written is named, and the ot
   h.sources.commons = async phrase => { if (phrase.startsWith('Body')) h.contents.set(h.node('a').path, h.text('a').replace(/^---\n/, '---\nbad: [1, 2\n')); return commons(phrase); };
   await apply(h, [coverAct(h, { all: true })]); await coversDone(h); const block = lastCovers(h);
   eq([block.state, block.placed, block.broken.map(c => c.title), typeof block.again], ['done', 3, ['Body'], 'function']);
+  // Unreadable from the start: nothing is searched for it, and it is known by its file name.
+  const gone = await coverHarness(); gone.view.notes.delete(gone.ids.a); const { readNote } = gone.plugin.repo; gone.plugin.repo.readNote = async (path, ...rest) => { if (path === gone.node('a').path) throw new Error('unreadable'); return readNote.call(gone.plugin.repo, path, ...rest); };
+  await apply(gone, [coverAct(gone, { nodeIds: [gone.ids.a] })]); await coversDone(gone);
+  eq([lastCovers(gone).broken.length, gone.said.asks.length], [1, 0]); assert.doesNotMatch(lastCovers(gone).broken[0].title, /\/|\.md/);
 });
 
 integrationTest('find_covers: a stop while a cover waits for an AI task to let go of its note leaves the card to be looked for again', async () => {

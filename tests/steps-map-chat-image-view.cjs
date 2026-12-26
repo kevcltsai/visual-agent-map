@@ -1413,7 +1413,8 @@ test('A4 wording: each code of a canvas search has its own sentence, in the line
   // The failed row and the saved record use the same words; the code and the looking flag are kept by settle and drawn.
   assert.match(methodOf(CHAT_IMAGES_SRC, 'buildImageResult'), /imageCheckWords\(block\)/);
   assert.match(methodOf(CHAT_IMAGES_SRC, 'buildImageResult'), /current\.looking\s*\?\s*t\("ui\.map_chat_images_looking"\)/);
-  assert.match(methodOf(CHAT_SRC, 'settleImages'), /"code"/);
+  assert.match(methodOf(CHAT_SRC, 'settleImages'), /patch: ImagePatch\)[\s\S]*settleImages\(block, patch\)/);
+  assert.match(fsOf.readFileSync(pathOf.join(__dirname, '..', 'experiences', 'visual-map', 'chat-search-blocks.ts'), 'utf8'), /type ImagePatch = [^;]*"code"[\s\S]*Object\.assign\(block, patch\)/);
   assert.match(fsOf.readFileSync(pathOf.join(__dirname, '..', 'experiences', 'visual-map', 'map-chat-turn-record.ts'), 'utf8'), /imageCheckWords\(block\)/);
   assert.match(methodOf(CONTROL_SRC, 'settleChatImages'), /"code"/);
 });

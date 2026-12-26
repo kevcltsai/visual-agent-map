@@ -20,6 +20,24 @@ export interface Wanted {
   own: boolean;
 }
 
+/** How a card is opened. */
+export interface Opening {
+  /** At its top, wherever it was left. */
+  fresh?: boolean;
+  /** Going back: exactly as it was left. */
+  back?: boolean;
+  /** At this part of its text. */
+  part?: string;
+  /** Its text, not the cards below it. */
+  text?: boolean;
+  /** From the whole map or the menu: the group it stands in. */
+  group?: boolean;
+  /** Exactly this page. */
+  to?: ReadingPlace;
+  /** The text whose link leads here. */
+  link?: string;
+}
+
 export class ReadingWay {
   /** The cards whose cards below show in their group. Kept while the map is open, written nowhere. */
   readonly unfolded = new Set<string>();
@@ -88,5 +106,21 @@ export class ReadingWay {
     const at = beside.indexOf(group);
     const rest = by === 1 ? beside.slice(at + 1) : beside.slice(0, Math.max(0, at)).reverse();
     return rest.find(id => tree.there(id).length) ?? null;
+  }
+  /** Where reading goes on: from a group to the first text in it and to the next group; from a text only to `loose`, the next topic alone. */
+  goesOn(
+    tree: LevelTree,
+    id: string,
+    reads: (id: string) => boolean,
+    loose: string | null
+  ): Array<{ id: string; kind: "next" | "below" | "block" }> {
+    // Topics without cards are read one after the other, like the cards of a group.
+    if (!tree.kids(id).length) return loose ? [{ id: loose, kind: "next" }] : [];
+    const text = this.firstText(tree, id, reads);
+    const group = this.nextGroup(tree, id, 1);
+    return [
+      ...(text ? [{ id: text, kind: "below" as const }] : []),
+      ...(group ? [{ id: group, kind: "block" as const }] : [])
+    ];
   }
 }

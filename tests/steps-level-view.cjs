@@ -836,15 +836,16 @@ test('a research on the card being read can be stopped there, and a slow one sen
   levels.open(a);
   const behind = { '.vam-node-stop': { textContent: 'Stop research', click: () => pressed.push('stop') } };
   h.view.mapCanvas.cardEls = new Map([[a, { querySelector: selector => behind[selector.split(' > ')[1]] ?? null }]]);
+  const { paintRun } = replay.load(`${base}/card-parts.ts`, { obsidian });
   const made = head.createEl.bind(head);
   head.createEl = (tag, options) => (here[options.cls] = Object.defineProperty(Object.assign(made(tag, options), { remove() { delete here[options.cls]; } }), 'textContent', { value: '', writable: true }));
   head.querySelector = selector => here[selector.split('> .')[1]] ?? null;
-  levels.paintRun(head);
+  paintRun(levels.host, head, a);
   const first = here['vam-read-stop'];
   assert.deepEqual(Object.keys(here), ['vam-read-stop'], 'nothing is slow yet');
   behind['.vam-node-resend'] = { textContent: 'Send again', click: () => pressed.push('resend') };
   behind['.vam-research-slow'] = { textContent: 'Slow, still waiting' };
-  levels.paintRun(head);
+  paintRun(levels.host, head, a);
   assert.equal(here['vam-read-stop'], first, 'the same button stays, so a press on it is not lost');
   assert.equal(first.textContent, 'Stop research');
   assert.deepEqual([here['vam-read-resend'].textContent, here['vam-read-resend'].title], ['Send again', 'Slow, still waiting']);
@@ -852,10 +853,10 @@ test('a research on the card being read can be stopped there, and a slow one sen
   here['vam-read-resend'].click();
   assert.deepEqual(pressed, ['stop', 'resend']);
   delete behind['.vam-node-resend'];
-  levels.paintRun(head);
+  paintRun(levels.host, head, a);
   assert.deepEqual(Object.keys(here), ['vam-read-stop'], 'sent again: the button goes, stop stays');
   delete behind['.vam-node-stop'];
-  levels.paintRun(head);
+  paintRun(levels.host, head, a);
   assert.deepEqual(here, {}, 'nothing runs, no button');
 });
 

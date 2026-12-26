@@ -33,8 +33,7 @@ export function markPassage(root: HTMLElement, quote: string): HTMLElement | nul
     range.setStart(node, begin);
     // The full stop belongs to the sentence.
     range.setEnd(node, node === last && /^[\p{P}]/u.test(node.data.slice(end)) ? end + 1 : end);
-    const mark = doc.createElement("mark");
-    mark.className = MARK;
+    const mark = createEl("mark", { cls: MARK });
     range.surroundContents(mark);
     first ??= mark;
   }

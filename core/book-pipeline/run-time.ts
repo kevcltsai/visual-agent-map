@@ -37,8 +37,7 @@ export function bookModelSpeed(model: string): number {
 
 /** The expected seconds of each part of a run (calibrated). `plan`, `write` and `check` are one card's. */
 export interface BookPartSeconds {
-  /** The whole-book plan. */
-  global: number;
+  bookPlan: number;
   plan: number;
   /** The chief editor's pass over the plans (0 below {@link PLAN_EDIT_MIN_CARDS} cards). */
   planEdit: number;
@@ -73,7 +72,7 @@ export function bookPartSeconds(
   const fixRound = time("write") + time("proof");
   const check = time("proof") + share * MAX_AI_FIX_ROUNDS * fixRound;
   return {
-    global: time("global"),
+    bookPlan: time("global"),
     plan: time("plan"),
     planEdit: n >= PLAN_EDIT_MIN_CARDS ? time("plan") : 0,
     write:

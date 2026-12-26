@@ -120,9 +120,9 @@ export class RunProgress {
       state.lengthPlan?.minutes,
       bookKindOf(state.kind)
     );
-    for (const key of ["global", "plan", "planEdit"] as const) part[key] *= PLAN_TIME_MARGIN / BOOK_TIME_CALIBRATION;
+    for (const key of ["bookPlan", "plan", "planEdit"] as const) part[key] *= PLAN_TIME_MARGIN / BOOK_TIME_CALIBRATION;
     const unplanned = order.filter(id => drive.stages.get(id) === undefined);
-    let left = state.globalPlanned ? 0 : leftOf(part.global, job("global"));
+    let left = state.globalPlanned ? 0 : leftOf(part.bookPlan, job("global"));
     const plan = blendedSeconds(part.plan, drive.durations.plan);
     left += sideBySide(
       unplanned.map(id => leftOf(plan, card(id))),

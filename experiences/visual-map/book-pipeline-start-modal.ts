@@ -293,7 +293,7 @@ export function bookStartEstimate(
     limit: tokenLimit ?? bookAutoTokenLimit(n, kind),
     mayExceed: tokenLimit !== undefined && tokenLimit < bookEstimatedTokens(n, kind),
     ownerLimit: tokenLimit !== undefined,
-    seconds: part.global + part.planEdit + waves * (part.plan + part.write + part.check) + part.bookProof
+    seconds: part.bookPlan + part.planEdit + waves * (part.plan + part.write + part.check) + part.bookProof
   };
 }
 /** The one cost line: about how long, and the tokens (never a money amount: VAM runs on the owner's own subscription); it is an estimate, not a limit. */

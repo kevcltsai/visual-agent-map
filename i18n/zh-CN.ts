@@ -473,7 +473,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.map_sources_kind_map": "心智图",
   "ui.map_sources_unreadable_row": "读不到，任务会略过",
   "ui.map_sources_remove_0": "移除 〈{0}〉",
-  "ui.map_sources_none": "还没有数据源。",
+  "ui.map_sources_none": "你还没有放资料。",
   "ui.map_sources_added_0": "已加入〈{0}〉",
   "ui.map_sources_removed_0": "已移除 {0}",
   "ui.map_sources_already_added_0": "〈{0}〉已经加入过了",
@@ -514,6 +514,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.map_sources_external_reject_inside_vault": "实际位置在这个 Vault 里，请改用上面的搜索加入",
   "ui.map_sources_external_reject_duplicate": "这个文件夹已经加入过了",
   "ui.map_sources_maps_unreadable": "读不到你的心智图列表，所以没有添加任何项目。请再试一次。",
+  "ui.map_sources_own": "你放的资料",
   "ui.additional_requirements": "本次附加要求（选填）",
   "ui.contribution_to_the_parent_topic": "对上层卡片的贡献",
   "ui.confirm_topic_synthesis": "确认整合卡片",
@@ -4829,5 +4830,15 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.old_versions_sync_ask":
     "笔记的旧版会出现在搜索和链接建议里。VAM 可以把它们收到 Obsidian 不显示的地方。收起来后只留在这台电脑，Obsidian Sync 会把它们从你的其他设备移走。",
   "ui.old_versions_sync_move": "收起来",
-  "ui.old_versions_sync_stay": "留在原处"
+  "ui.old_versions_sync_stay": "留在原处",
+  "ui.cited_sources_title": "卡片引用过的来源",
+  "ui.cited_sources_title_0": "卡片引用过的来源 · {0}",
+  "ui.cited_sources_none": "卡片还没有引用任何来源。研究卡片后，引用的网页会列在这里。",
+  "ui.cited_sources_more_0": "还有 {0} 张",
+  "ui.cited_sources_cards_0": "{0} 张卡引用",
+  "ui.cited_sources_unreadable": "读不到",
+  "ui.cited_sources_outside": "外部文件夹",
+  "ui.cited_sources_searched": "（搜索到，没核对）",
+  "ui.cited_sources_unread_0": "{0} 张卡读不到",
+  "ui.cited_sources_search": "找标题、网站或卡片"
 };

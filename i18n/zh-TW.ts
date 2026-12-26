@@ -472,7 +472,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.map_sources_kind_map": "心智圖",
   "ui.map_sources_unreadable_row": "讀不到，任務會略過",
   "ui.map_sources_remove_0": "移除 〈{0}〉",
-  "ui.map_sources_none": "還沒有資料來源。",
+  "ui.map_sources_none": "你還沒有放資料。",
   "ui.map_sources_added_0": "已加入〈{0}〉",
   "ui.map_sources_removed_0": "已移除 {0}",
   "ui.map_sources_already_added_0": "〈{0}〉已經加入過了",
@@ -513,6 +513,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.map_sources_external_reject_inside_vault": "實際位置在這個 Vault 裡，請改用上面的搜尋加入",
   "ui.map_sources_external_reject_duplicate": "這個資料夾已經加入過了",
   "ui.map_sources_maps_unreadable": "讀不到你的心智圖清單，所以沒有加入任何項目。請再試一次。",
+  "ui.map_sources_own": "你放的資料",
   "ui.additional_requirements": "本次附加要求（選填）",
   "ui.contribution_to_the_parent_topic": "對上層卡片的貢獻",
   "ui.confirm_topic_synthesis": "確認整合卡片",
@@ -4831,5 +4832,15 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.old_versions_sync_ask":
     "筆記的舊版會出現在搜尋和連結建議裡。VAM 可以把它們收到 Obsidian 不顯示的地方。收起來後只留在這台電腦，Obsidian Sync 會把它們從你的其他裝置移走。",
   "ui.old_versions_sync_move": "收起來",
-  "ui.old_versions_sync_stay": "留在原處"
+  "ui.old_versions_sync_stay": "留在原處",
+  "ui.cited_sources_title": "卡片引用過的來源",
+  "ui.cited_sources_title_0": "卡片引用過的來源 · {0}",
+  "ui.cited_sources_none": "卡片還沒有引用任何來源。研究卡片後，引用的網頁會列在這裡。",
+  "ui.cited_sources_more_0": "還有 {0} 張",
+  "ui.cited_sources_cards_0": "{0} 張卡引用",
+  "ui.cited_sources_unreadable": "讀不到",
+  "ui.cited_sources_outside": "外部資料夾",
+  "ui.cited_sources_searched": "（搜尋到，沒核對）",
+  "ui.cited_sources_unread_0": "{0} 張卡讀不到",
+  "ui.cited_sources_search": "找標題、網站或卡片"
 };

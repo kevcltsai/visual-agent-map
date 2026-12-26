@@ -97,6 +97,7 @@
         "main.ts",
         "ui/ai-setup-modal.ts",
         "ui/card-search-field.ts",
+        "ui/cited-sources-list.ts",
         "ui/claude-payer-setting.ts",
         "ui/feedback/feedback-window.ts",
         "ui/feedback/report-modal.ts",

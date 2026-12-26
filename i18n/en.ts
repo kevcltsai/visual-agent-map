@@ -525,7 +525,7 @@ export const en = {
   "ui.map_sources_kind_map": "Mind map",
   "ui.map_sources_unreadable_row": "Unreadable; tasks skip it",
   "ui.map_sources_remove_0": 'Remove "{0}"',
-  "ui.map_sources_none": "No data sources yet.",
+  "ui.map_sources_none": "You haven't added any sources.",
   "ui.map_sources_added_0": 'Added "{0}"',
   "ui.map_sources_removed_0": "Removed {0}",
   "ui.map_sources_already_added_0": '"{0}" is already added',
@@ -569,6 +569,7 @@ export const en = {
     "Its real location is inside this vault; use Search and add above instead",
   "ui.map_sources_external_reject_duplicate": "This folder is already added",
   "ui.map_sources_maps_unreadable": "Your mind maps could not be read, so nothing was added. Try again.",
+  "ui.map_sources_own": "Sources you added",
   "ui.additional_requirements": "Additional requirements (optional)",
   "ui.contribution_to_the_parent_topic": "Contribution to the parent card",
   "ui.confirm_topic_synthesis": "Confirm card synthesis",
@@ -5207,7 +5208,17 @@ export const en = {
   "ui.old_versions_sync_ask":
     "Earlier versions of your notes show up in search and link suggestions. VAM can put them where Obsidian does not show them. They then stay on this computer only: Obsidian Sync takes them off your other devices.",
   "ui.old_versions_sync_move": "Put them away",
-  "ui.old_versions_sync_stay": "Leave them there"
+  "ui.old_versions_sync_stay": "Leave them there",
+  "ui.cited_sources_title": "Sources cited in cards",
+  "ui.cited_sources_title_0": "Sources cited in cards · {0}",
+  "ui.cited_sources_none": "No card cites a source yet. After you research a card, the pages it cites are listed here.",
+  "ui.cited_sources_more_0": "{0} more",
+  "ui.cited_sources_cards_0": "Cited by {0} cards",
+  "ui.cited_sources_unreadable": "Can't be read",
+  "ui.cited_sources_outside": "External folder",
+  "ui.cited_sources_searched": "(found, not checked)",
+  "ui.cited_sources_unread_0": "{0} cards can't be read",
+  "ui.cited_sources_search": "Find a title, site or card"
 } as const;
 
 export type TranslationKey = keyof typeof en;

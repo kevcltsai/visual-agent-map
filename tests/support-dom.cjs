@@ -27,6 +27,7 @@ function element(tag, options = {}) {
     classList: { toggle(name, on) { const el2 = this._owner; on === undefined ? (el2.hasClass(name) ? el2.removeClass(name) : el2.addClass(name)) : el2.toggleClass(name, on); }, contains(name) { return this._owner.hasClass(name); }, add(name) { this._owner.addClass(name); }, remove(name) { this._owner.removeClass(name); } },
     contains(other) { return findAll(this, x => x === other).length > 0; },
     appendChild(node) { node.parent = this; this.children.push(node); return node; },
+    append(...nodes) { for (const node of nodes) { if (node.parent) node.parent.children = node.parent.children.filter(c => c !== node); this.appendChild(node); } },
     insertBefore(node, ref) { if (node.parent) node.parent.children = node.parent.children.filter(c => c !== node); node.parent = this; const at = ref ? this.children.indexOf(ref) : -1; at < 0 ? this.children.push(node) : this.children.splice(at, 0, node); return node; },
     prepend(node) { if (node.parent) node.parent.children = node.parent.children.filter(c => c !== node); node.parent = this; this.children.unshift(node); },
     after(node) { if (!this.parent) return; if (node.parent) node.parent.children = node.parent.children.filter(c => c !== node); const at = this.parent.children.indexOf(this); node.parent = this.parent; this.parent.children.splice(at + 1, 0, node); },

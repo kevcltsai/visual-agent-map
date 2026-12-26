@@ -1,6 +1,8 @@
 import { logErrorNotice } from "../../ui/error-notice-log";
 import { Notice, setIcon, type App } from "obsidian";
 import { t } from "../../i18n";
+import { CitedSourcesList } from "../../ui/cited-sources-list";
+import type { CitedSourcesPort } from "./cited-sources-port";
 import type { Repository } from "../../repository";
 import {
   addExternalSource,
@@ -10,6 +12,7 @@ import {
   type ExternalScope,
   type ExternalSource
 } from "./external-sources";
+import { errorNotice } from "./note-style-picker";
 import { sameMapSource, type MapSource } from "./map-sources";
 import {
   drawMapSourcesPanel,
@@ -38,6 +41,8 @@ export interface MapSourcesControlPorts {
   button(parent: HTMLElement, action: () => void): HTMLButtonElement;
   placeTools(): void;
   scope(): ExternalScope;
+  /** The sources the cards cite, listed under the user's own. */
+  cited?: CitedSourcesPort;
 }
 
 export class MapSourcesControl {
@@ -59,6 +64,9 @@ export class MapSourcesControl {
   /** Set for a moment after a vault event redrew the open panel; a burst of events redraws it once more at the end. */
   private panelRedrawTimer: number | null = null;
   private panelRedrawDue = false;
+  /** 「卡片引用過的來源」: made with each opening, moved from panel to panel while it lasts. */
+  private cited: CitedSourcesList | null = null;
+  private citedTimer: number | null = null;
 
   constructor(
     private readonly mapSourcesPanelId: string,
@@ -67,6 +75,7 @@ export class MapSourcesControl {
 
   /** The view repainted its toolbar: forget the old panel element (its listeners go with the cleanup). */
   detach(): void {
+    this.cited?.remember();
     this.mapSourcesPanelCleanup?.();
     this.mapSourcesPanelCleanup = null;
     this.mapSourcesPanelEl = null;
@@ -77,6 +86,7 @@ export class MapSourcesControl {
     if (this.panelRedrawTimer !== null) window.clearTimeout(this.panelRedrawTimer);
     this.panelRedrawTimer = null;
     this.mapSourcesOpen = false;
+    this.endCited();
     this.mapSourcesSession = newMapSourcesSession();
     this.cancelPicker();
     this.mapSourcesButtonEl = null;
@@ -91,9 +101,11 @@ export class MapSourcesControl {
   loadForMap(sources: MapSource[]): void {
     this.mapSources = sources;
     this.loadExternalSourcesForMap();
+    this.citedChanged();
   }
   /** Progressive open: no sources until the map's own are loaded. */
   reset(): void {
+    this.endCited();
     this.mapSourcesSession = newMapSourcesSession();
     this.cancelPicker();
     this.mapSources = [];
@@ -105,9 +117,7 @@ export class MapSourcesControl {
    * It opens a panel (same open/close, focus and Esc rules as the goal panel) to add and remove this map's sources.
    */
   renderMapSourcesControl(parent: HTMLElement): void {
-    this.mapSourcesPanelCleanup?.();
-    this.mapSourcesPanelCleanup = null;
-    this.mapSourcesPanelEl = null;
+    this.detach();
     this.mapSourcesToolsEl = parent;
     this.drawMapSourcesButton(parent);
     if (this.mapSourcesOpen) this.drawMapSourcesPanelEl(null);
@@ -180,6 +190,7 @@ export class MapSourcesControl {
     this.mapSourcesPanelEl?.remove();
     this.mapSourcesPanelEl = null;
     this.mapSourcesOpen = false;
+    this.endCited();
     this.mapSourcesSession = newMapSourcesSession();
     this.cancelPicker();
     this.mapSourcesButtonEl?.setAttr("aria-expanded", "false");
@@ -195,6 +206,7 @@ export class MapSourcesControl {
   private drawMapSourcesPanelEl(focus: MapSourcesPanelFocus): void {
     const tools = this.mapSourcesToolsEl;
     if (!tools) return;
+    this.cited?.remember();
     this.mapSourcesPanelCleanup?.();
     this.mapSourcesPanelCleanup = null;
     this.mapSourcesPanelEl?.remove();
@@ -274,6 +286,46 @@ export class MapSourcesControl {
     }
     this.mapSourcesPanelCleanup = () => panelCleanups.forEach(clean => clean());
     this.ports.placeTools();
+    // Last: the panel can only be scrolled back to where it was once it has its height.
+    this.placeCited(panel);
+  }
+  private placeCited(panel: HTMLElement): void {
+    const port = this.ports.cited;
+    if (!port) return;
+    const fresh = !this.cited;
+    this.cited ??= new CitedSourcesList(panel, {
+      openWeb: url => port.openWeb(url),
+      openNote: path => port.openNote(path),
+      noteExists: path => port.noteExists(path),
+      toCard: card => {
+        this.closeMapSourcesPanel(false);
+        void port.toCard(card).catch(errorNotice);
+      }
+    });
+    this.cited.attach(panel);
+    if (fresh) this.readCited();
+    else this.citedChanged();
+  }
+  private readCited(): void {
+    const list = this.cited;
+    const port = this.ports.cited;
+    if (!list || !port) return;
+    list.show(port.read(() => this.cited === list && this.readCited()));
+  }
+  /** A note of the map changed: an open list follows, once for a burst of changes. */
+  citedChanged(): void {
+    if (!this.cited || this.citedTimer !== null) return;
+    this.citedTimer = window.setTimeout(() => {
+      this.citedTimer = null;
+      if (!this.ports.closed()) this.readCited();
+    }, 200);
+  }
+  private endCited(): void {
+    if (this.citedTimer !== null) window.clearTimeout(this.citedTimer);
+    this.citedTimer = null;
+    this.cited?.dispose();
+    this.cited = null;
+    this.ports.cited?.closed();
   }
   /**
    * Left-aligned under the button, shifted left when it would overflow the map pane; the width follows the CSS (max about
@@ -397,6 +449,7 @@ export class MapSourcesControl {
     if (this.ports.closed() || !this.mapSourcesButtonEl) return;
     this.paintMapSourcesButton();
     if (!this.mapSourcesOpen || this.mapSourcesPickerOpen) return;
+    if (this.cited?.composing) return this.redrawSoon();
     const typing = this.mapSourcesPanelEl?.querySelector?.(".vam-map-sources-path") ?? null;
     const focused = !!typing && this.ports.doc()?.activeElement === typing;
     this.drawMapSourcesPanelEl(focused ? { input: true } : null);
@@ -449,8 +502,14 @@ export class MapSourcesControl {
       if (this.mapSourcesOpen) this.drawMapSourcesPanelEl({ input: true });
     });
   }
+  /** The input method is open over the list's search field: a new panel would drop what is being typed. */
+  private redrawSoon(): void {
+    this.panelRedrawDue = true;
+    this.panelRedrawTimer ??= window.setTimeout(() => this.redrawPanelForVault(), 250);
+  }
   /** A vault delete or rename: repaint the button and an open panel (a source may have become unreadable). */
   refreshMapSourcesUi(): void {
+    this.citedChanged();
     if (this.ports.closed() || (!this.mapSources.length && !this.externalSources.length) || !this.mapSourcesButtonEl)
       return;
     this.paintMapSourcesButton();
@@ -463,6 +522,7 @@ export class MapSourcesControl {
     this.panelRedrawTimer = null;
     // A panel with a picker list open stays as it is; it is redrawn with the next change.
     if (!this.panelRedrawDue || this.ports.closed() || !this.mapSourcesOpen || this.mapSourcesPickerOpen) return;
+    if (this.cited?.composing) return this.redrawSoon();
     this.panelRedrawDue = false;
     this.drawMapSourcesPanelEl(null);
     this.panelRedrawTimer = window.setTimeout(() => this.redrawPanelForVault(), 250);

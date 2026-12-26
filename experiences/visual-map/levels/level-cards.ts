@@ -11,7 +11,7 @@ import type { LevelTree } from "./level-tree";
 import type { LevelViewHost } from "./level-host";
 import { MapWords, readWords, type CardPart, type NoteWords } from "./card-words";
 import type { LevelPicture } from "./level-picture";
-import { isPlanned, PlannedCards } from "./planned-cards";
+import { PlannedCards } from "./planned-cards";
 import { setLevelWords } from "./level-words";
 import { endPart, headingKey, opensWithConclusion, partsOf, saysMore, withoutRepeat } from "./text-outline";
 
@@ -144,11 +144,9 @@ export class LevelCards {
     const { notes } = this.host.session();
     this.template = new MapWords([...ids].map(id => this.wordsOf(id, notes.get(id)?.detail ?? "")));
   }
-  /** The line over the text of a card: all its parts, since it leads to them; with cards below, those that say something. */
-  partsOf({ body, below }: LevelCard): readonly CardPart[] {
-    return partsOf(body)
-      .filter(name => below.every(({ id }) => isPlanned(id)) || !this.template.isTemplate(name))
-      .map(name => this.template.part(name));
+  /** The line over the text of a card: all its parts, since it leads to them. */
+  partsOf({ body }: LevelCard): readonly CardPart[] {
+    return partsOf(body).map(name => this.template.part(name));
   }
   titleOf(id: string): string {
     const node = this.seen ? this.seen.nodes.get(id) : this.map?.nodes.find(item => item.id === id);

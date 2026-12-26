@@ -9,7 +9,7 @@ import { setFrontmatterKeys } from "../../repository";
 export type CoverResult = { path: string } | { off: true } | null;
 export interface CoverCache {
   frontmatter?: Record<string, unknown> | null;
-  /** The pictures in the note's text: never a cover, only counted when they are gone (missingImageEmbeds). */
+  /** The pictures in the note's text. */
   embeds?: Array<{ link?: unknown }> | null;
 }
 /** Maps a link path to a vault file path, or null when it does not resolve to a local file. */
@@ -63,13 +63,28 @@ function localImage(raw: unknown, resolve: CoverResolve): string | null {
 
 /**
  * `topic-cover: none` turns the cover off; a `topic-cover` link that resolves to a local image is the cover; otherwise null. A picture
- * in the note's text is never taken for the cover: it explains the text, a cover stands for the whole topic (owner, 2026-12-26).
+ * in the note's text is not taken for the cover: it explains the text, a cover stands for the whole topic (owner, 2026-12-26).
+ * One exception, for notes from before that day: the user cut, sized or placed the borrowed picture in "Edit card". That made it their
+ * cover, though only the look was written down and not the link.
  */
 export function resolveCover(cache: CoverCache | null | undefined, resolve: CoverResolve): CoverResult {
-  const declared = cache?.frontmatter?.[COVER_KEY];
+  const frontmatter = cache?.frontmatter;
+  const declared = frontmatter?.[COVER_KEY];
   if (typeof declared === "string" && declared.trim().toLowerCase() === "none") return { off: true };
-  const path = localImage(declared, resolve);
-  return path ? { path } : null;
+  if (declared !== undefined && declared !== null) {
+    const path = localImage(declared, resolve);
+    return path ? { path } : null;
+  }
+  const edited =
+    parseCoverFrame(frontmatter?.[COVER_FRAME_KEY]) !== null ||
+    parseCoverSize(frontmatter?.[COVER_SIZE_KEY]) !== COVER_SIZE_DEFAULT ||
+    parseCoverPosition(frontmatter?.[COVER_POSITION_KEY]) !== "top";
+  if (!edited) return null;
+  for (const embed of cache?.embeds ?? []) {
+    const path = localImage(embed?.link, resolve);
+    if (path) return { path };
+  }
+  return null;
 }
 
 /**
@@ -232,10 +247,12 @@ export function withFoundCover(content: string, link: string, origin: { source: 
   });
 }
 
-/** The raw value of a one-line frontmatter key (quotes removed), or null when the key is absent. */
+/** The raw value of a frontmatter key (quotes removed; the first item of a list), or null when the key is absent. */
 function rawValue(content: string, key: string): string | null {
   const block = /^---\r?\n([\s\S]*?)\r?\n---/.exec(content);
-  const line = block ? new RegExp(`^${key}:[ \\t]*(.*?)[ \\t]*$`, "m").exec(block[1]) : null;
+  const line = block
+    ? new RegExp(`^${key}:[ \\t]*(?:\\r?\\n[ \\t]*-[ \\t]+)?(.*?)[ \\t\\r]*$`, "m").exec(block[1])
+    : null;
   return line ? line[1].replace(/^["']|["']$/g, "") : null;
 }
 

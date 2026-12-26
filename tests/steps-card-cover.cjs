@@ -24,12 +24,20 @@ test('counter-example 1: only a remote image embed returns null', () => {
   assert.equal(pick(null), null);
 });
 
-test('a picture in the note is never taken for the cover: not without topic-cover, not when its file is gone, not with a frame left over', () => {
+test('a picture in the note is never taken for the cover: not without topic-cover, not when its file is gone', () => {
   const embeds = [{ link: 'img/a.png' }, { link: 'img/b.jpg' }];
-  for (const frontmatter of [undefined, {}, { 'topic-cover': '' }, { 'topic-cover': null }, { 'topic-cover': '[[missing.png]]' }, { 'topic-cover': 'https://example.com/x.png' }, { 'topic-cover': '[[doc.pdf]]' }, { 'topic-cover-frame': '0.1 0.2 0.5 0.5', 'topic-cover-size': 0.5 }]) {
+  for (const frontmatter of [undefined, {}, { 'topic-cover': '' }, { 'topic-cover': null }, { 'topic-cover': '[[missing.png]]' }, { 'topic-cover': 'https://example.com/x.png' }, { 'topic-cover': '[[doc.pdf]]' }, { 'topic-cover': '[[missing.png]]', 'topic-cover-frame': '0.1 0.2 0.5 0.5' }, { 'topic-cover-frame': 'bad', 'topic-cover-size': 1, 'topic-cover-position': 'top' }]) {
     assert.equal(pick({ frontmatter, embeds }), null, JSON.stringify(frontmatter));
     assert.equal(cover.resolveCoverWithFrame({ frontmatter, embeds }, resolve), null, JSON.stringify(frontmatter));
   }
+});
+
+test('a borrowed picture the user had cut, sized or placed as the cover stays: that was their choice, only the link was never written', () => {
+  const embeds = [{ link: 'https://x/y.png' }, { link: 'img/a.png' }];
+  for (const look of [{ 'topic-cover-frame': '0.1 0.2 0.5 0.5' }, { 'topic-cover-size': '0.45' }, { 'topic-cover-position': 'left' }])
+    assert.deepEqual(pick({ frontmatter: look, embeds }), { path: 'img/a.png' }, JSON.stringify(look));
+  assert.deepEqual(pick({ frontmatter: { 'topic-cover': 'none', 'topic-cover-size': '0.45' }, embeds }), { off: true });
+  assert.equal(pick({ frontmatter: { 'topic-cover-size': '0.45' } }), null);
 });
 
 test('V3.3 P1.2 declaredCoverMissing: a topic-cover local link that does not resolve names the missing file; anything else is null', () => {
@@ -145,6 +153,11 @@ test('turning the cover off keeps it, with its frame and origin, and turning it 
   assert.ok(off.includes('topic-cover: "none"') && off.includes('topic-cover-kept: "[[img/a.png|alias]]"') && off.includes('topic-cover-frame'), off);
   assert.equal(cover.withCoverOff(off), off, 'off twice does not lose what was kept');
   assert.equal(cover.withCoverOn(off), note);
+  // A cover written as a list is kept too, also with Windows line ends.
+  for (const eol of ['\n', '\r\n']) {
+    const list = ['---', 'topic-cover:', '  - "[[img/a.png]]"', 'title: "T"', '---', '# Body', ''].join(eol);
+    assert.ok(cover.withCoverOn(cover.withCoverOff(list)).includes('topic-cover: "[[img/a.png]]"'), JSON.stringify(list));
+  }
   // Another picture chosen while it was off: the old one is not kept any longer.
   assert.ok(!cover.withCover(off, 'img/b.jpg').includes('topic-cover-kept'));
   // A card that had no cover gets none when it is turned on again, whatever its text shows.

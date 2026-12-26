@@ -399,7 +399,7 @@ export function renderAtlas(input: AtlasInput): HTMLElement {
       end.remove();
     }
     let parts = prose ? partsOf(prose.el) : [];
-    // The card's cover is also the first picture of its note: it is shown once, and not at all beside the one picture of a section.
+    // The card's cover may also be a picture of its note: it is shown once, and not at all beside the one picture of a section.
     parts = parts.map(part =>
       cover && part.picture?.getAttribute("src") === cover ? { ...part, picture: null } : part
     );

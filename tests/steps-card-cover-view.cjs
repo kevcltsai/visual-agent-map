@@ -57,7 +57,7 @@ const withGet = el => Object.assign(el, { getAttribute(name) { return this.attrs
 const imgs = c => dom.findAll(c, i => i.tag === 'img').map(withGet);
 const before = () => { observers.length = 0; errors.length = 0; framesDue.length = 0; };
 
-test('a local embedded image gives one decorative lazy frame placed before the title', () => {
+test('a local cover image gives one decorative lazy frame placed before the title', () => {
   before();
   const view = make({ frontmatter: { 'topic-cover': '[[img/a.png]]' } }), c = card();
   view.cardCoverLayer.paintCover(c, 'Topics/n.md');

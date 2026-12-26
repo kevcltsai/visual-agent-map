@@ -29,19 +29,25 @@ class FakeElement {
   remove() {}
 }
 
-function setup(modelRef, autoOpen = true, page = {}) {
-  const listeners = {};
+function setup(modelRef, inMenu = true, page = {}) {
+  const listeners = {}, menus = new Map(), targets = new Set();
+  // Obsidian's Menu.forEvent: one menu per event, the host's own entries in it too; asking for it claims the event.
+  class Menu {
+    static forEvent(event) { event.defaultPrevented = true; if (!menus.has(event)) menus.set(event, new Menu()); return menus.get(event); }
+    items = [];
+    addItem(build) { const item = { setTitle(title) { item.title = title; return item; }, setIcon() { return item; }, onClick(run) { item.run = run; return item; } }; build(item); this.items.push(item); return this; }
+  }
   class Component {
     load() { this.onload?.(); }
     unload() { this.onunload?.(); }
-    registerDomEvent(target, type, listener) { (listeners[type] ??= []).push(listener); }
+    registerDomEvent(target, type, listener) { targets.add(target); (listeners[type] ??= []).push(listener); }
     registerEvent() {}
     addChild(child) { child.load(); return child; }
   }
   class MarkdownView {}
   class HTMLImageElement { constructor() { this.alt = 'image'; this.src = ''; this.currentSrc = ''; this.isConnected = true; } getAttribute() { return null; } closest(selector) { return selector === '.internal-embed' && page.embed ? { getAttribute: () => page.embed } : null; } getBoundingClientRect() { return { left: 0, right: 10, top: 0, bottom: 10, width: 10, height: 10 }; } }
   class Setting { addButton(build) { const button = { setButtonText() { return button; }, setCta() { return button; }, onClick() { return button; } }; build(button); return this; } }
-  const obsidian = { Component, MarkdownView, MarkdownRenderer: { render: async () => {} }, Notice: class {}, Setting, setIcon() {}, Platform: { isMacOS: true }, requestUrl: async () => ({ json: {} }) };
+  const obsidian = { Component, MarkdownView, Menu, MarkdownRenderer: { render: async () => {} }, Notice: class {}, Setting, setIcon() {}, Platform: { isMacOS: true }, requestUrl: async () => ({ json: {} }) };
   const globals = {
     HTMLElement: FakeElement, HTMLImageElement, HTMLTextAreaElement: class {}, HTMLButtonElement: class {},
     document: { activeElement: null },
@@ -55,14 +61,15 @@ function setup(modelRef, autoOpen = true, page = {}) {
     editor: { getValue: () => markdown, getSelection: () => selected, getCursor: () => ({ line: 0, ch: 0 }), posToOffset: () => markdown.indexOf(selected), replaceRange() {} }
   });
   const app = {
-    workspace: { containerEl: new FakeElement(), getLeavesOfType: () => [{ view }], getActiveViewOfType: () => view, on: () => ({}) },
+    workspace: { containerEl: Object.assign(new FakeElement(), { ownerDocument: { name: 'notes window' } }), getLeavesOfType: () => [{ view }], getActiveViewOfType: () => view, on: () => ({}) },
     metadataCache: { getFirstLinkpathDest: link => page.resolve?.(link) ?? null }
   };
   const sentModels = [];
-  const ai = new MarkdownImageAction(app, { model: () => modelRef.value, imageNeedsCodex: () => modelRef.value.startsWith('claude:'), autoOpen: () => autoOpen, language: () => 'English', run: async (_prepared, model) => { sentModels.push(model); return ''; } });
+  const ai = new MarkdownImageAction(app, { model: () => modelRef.value, imageNeedsCodex: () => modelRef.value.startsWith('claude:'), inMenu: () => inMenu, language: () => 'English', run: async (_prepared, model) => { sentModels.push(model); return ''; } });
   ai.load();
   const fire = (type, event = {}) => { for (const listener of listeners[type] ?? []) listener(event); };
-  return { ai, app, fire, sentModels, image: new HTMLImageElement(), markdownImageTarget };
+  const rightClick = target => { const event = { target, clientX: 40, clientY: 30 }; fire('contextmenu', event); return { event, items: menus.get(event)?.items ?? [] }; };
+  return { ai, app, fire, rightClick, targets, sentModels, image: new HTMLImageElement(), markdownImageTarget };
 }
 
 const hintOf = app => {
@@ -70,15 +77,11 @@ const hintOf = app => {
   assert.ok(popover, 'the translate popover is open');
   return popover.descendants().find(item => item.cls === 'vam-image-action-hint');
 };
-const openPopover = (app, fire, image) => {
-  fire('click', { target: image });
-  const pill = app.workspace.containerEl.children.find(item => item.cls.includes('vam-image-action-pill'));
-  pill.listeners.click[0]();
-};
+const openPopover = (rightClick, image) => rightClick(image).items[0].run();
 
 test('image translate under a Claude current model shows the needs-Codex hint beside the buttons', () => {
-  const { app, fire, image } = setup({ value: 'claude:sonnet' });
-  openPopover(app, fire, image);
+  const { app, rightClick, image } = setup({ value: 'claude:sonnet' });
+  openPopover(rightClick, image);
   const hint = hintOf(app);
   assert.equal(hint.hidden, false);
   assert.ok(hint.textContent.length > 0, 'the hint has text');
@@ -86,8 +89,8 @@ test('image translate under a Claude current model shows the needs-Codex hint be
 });
 
 test('image translate under a Codex current model shows no hint', () => {
-  const { app, fire, image } = setup({ value: 'gpt-5.6-luna' });
-  openPopover(app, fire, image);
+  const { app, rightClick, image } = setup({ value: 'gpt-5.6-luna' });
+  openPopover(rightClick, image);
   const hint = hintOf(app);
   assert.equal(hint.hidden, true);
   assert.equal(hint.textContent, '');
@@ -95,8 +98,8 @@ test('image translate under a Codex current model shows no hint', () => {
 
 test('pressing a translate button re-reads the model, so a switch to Claude shows the hint and the run still goes ahead', async () => {
   const modelRef = { value: 'gpt-5.6-luna' };
-  const { app, fire, image, sentModels } = setup(modelRef);
-  openPopover(app, fire, image);
+  const { app, rightClick, image, sentModels } = setup(modelRef);
+  openPopover(rightClick, image);
   const popover = app.workspace.containerEl.children.find(item => item.cls.includes('vam-image-action-popover'));
   assert.equal(hintOf(app).hidden, true);
   modelRef.value = 'claude:sonnet';
@@ -109,8 +112,8 @@ test('pressing a translate button re-reads the model, so a switch to Claude show
 
 test('under a Claude current model both translate buttons are off, under Codex they are on', () => {
   for (const [model, off] of [['claude:sonnet', true], ['gpt-5.6-luna', false]]) {
-    const { app, fire, image } = setup({ value: model });
-    openPopover(app, fire, image);
+    const { app, rightClick, image } = setup({ value: model });
+    openPopover(rightClick, image);
     const popover = app.workspace.containerEl.children.find(item => item.cls.includes('vam-image-action-popover'));
     const [replace, add] = popover.descendants().find(item => item.cls === 'vam-image-action-buttons').children;
     assert.equal(add.disabled, off, `${model}: new picture`);
@@ -122,8 +125,8 @@ test('a local picture written as ![](path) is located like ![[path]], so it can 
   const picture = { path: 'Attachments/a.png' };
   const resolve = link => (['Attachments/a.png', 'a.png'].includes(link) ? picture : null);
   for (const markdown of ['Intro\n![](Attachments/a.png)\nOutro', 'Intro\n![alt](<Attachments/a.png> "title")\n', 'Intro\n![[a.png]]\n']) {
-    const { app, fire, image } = setup({ value: 'gpt-5.6-luna' }, true, { markdown, embed: 'Attachments/a.png', resolve });
-    openPopover(app, fire, image);
+    const { app, rightClick, image } = setup({ value: 'gpt-5.6-luna' }, true, { markdown, embed: 'Attachments/a.png', resolve });
+    openPopover(rightClick, image);
     const popover = app.workspace.containerEl.children.find(item => item.cls.includes('vam-image-action-popover'));
     const [replace] = popover.descendants().find(item => item.cls === 'vam-image-action-buttons').children;
     assert.equal(replace.disabled, false, markdown);
@@ -149,21 +152,42 @@ test('the image action takes the model from plugin.currentModelChoice()', () => 
   assert.doesNotMatch(action, /this\.model\b/, 'the action keeps no model copy');
 });
 
-test('auto-open off: clicking an image opens no translate action; on, it does', () => {
-  const off = setup({ value: 'gpt-5.6-luna' }, false);
-  off.fire('click', { target: off.image });
-  assert.equal(off.app.workspace.containerEl.children.find(item => item.cls.includes('vam-image-action-pill')), undefined);
-  const on = setup({ value: 'gpt-5.6-luna' }, true);
-  on.fire('click', { target: on.image });
-  assert.ok(on.app.workspace.containerEl.children.find(item => item.cls.includes('vam-image-action-pill')), 'the pill appears with the setting on');
+test('a plain click on an image is left to Obsidian: nothing of ours appears', () => {
+  const { app, fire, image } = setup({ value: 'gpt-5.6-luna' });
+  fire('click', { target: image });
+  assert.deepEqual(app.workspace.containerEl.children, []);
 });
 
-test('the auto-open setting defaults to on, an older save keeps it on, and it is wired into the image action and settings tab', () => {
+test('the right-click menu of an image has one entry; the choices open only when it is picked', () => {
+  const { app, rightClick, image } = setup({ value: 'gpt-5.6-luna' });
+  const { items } = rightClick(image);
+  assert.equal(items.length, 1);
+  assert.notEqual(items[0].title, 'ui.image_translate_action', 'the key exists in the language tables');
+  assert.deepEqual(app.workspace.containerEl.children, []);
+  items[0].run();
+  assert.equal(app.workspace.containerEl.children.length, 1);
+});
+
+test('it listens to the window of the notes, not to the settings window the plugin may be enabled from', () => {
+  const { app, targets } = setup({ value: 'gpt-5.6-luna' });
+  assert.ok(targets.has(app.workspace.containerEl.ownerDocument));
+  assert.equal(targets.size, 2, 'that document, and the window for its resize');
+});
+
+test('with the setting off, or beside an image, the right click stays Obsidian\'s own', () => {
+  const off = setup({ value: 'gpt-5.6-luna' }, false);
+  const { event, items } = off.rightClick(off.image);
+  assert.deepEqual([event.defaultPrevented, items], [undefined, []]);
+  const on = setup({ value: 'gpt-5.6-luna' });
+  assert.equal(on.rightClick(new FakeElement()).event.defaultPrevented, undefined);
+});
+
+test('the menu entry setting defaults to on, an older save keeps its choice, and it is wired into the image action and settings tab', () => {
   const { DEFAULT_SETTINGS } = load('repository.ts', { obsidian: { App: class {}, TFile: class {}, TFolder: class {}, normalizePath: value => value, parseYaml: () => ({}), stringifyYaml: () => '' } });
   assert.equal(DEFAULT_SETTINGS.markdownSelectionAiAutoOpen, true);
   assert.match(fs.readFileSync(path.join(root, 'settings-from-saved.ts'), 'utf8'), /markdownSelectionAiAutoOpen: saved\?\.markdownSelectionAiAutoOpen !== false/);
   const main = fs.readFileSync(path.join(root, 'main.ts'), 'utf8');
-  assert.match(main, /new MarkdownImageAction\(this\.app, \{[\s\S]*?autoOpen: \(\) => this\.settings\.markdownSelectionAiAutoOpen/);
+  assert.match(main, /new MarkdownImageAction\(this\.app, \{[\s\S]*?inMenu: \(\) => this\.settings\.markdownSelectionAiAutoOpen/);
   const tab = fs.readFileSync(path.join(root, 'ui/settings-tab.ts'), 'utf8');
   assert.match(tab, /this\.plugin\.settings\.markdownSelectionAiAutoOpen = value/);
 });

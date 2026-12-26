@@ -30,11 +30,11 @@ interface ImageTarget {
   view: MarkdownView;
   path: string;
   image: HTMLImageElement;
-  /** Where the clicked image is in the note; null when it cannot be told apart from other copies. */
+  /** Where the image is in the note; null when it cannot be told apart from other copies. */
   token: ImageToken | null;
 }
 
-/** The clicked image's embed text, which copy of it (0-based) was clicked, and how many copies the note has. */
+/** The image's embed text, which copy of it (0-based) was meant, and how many copies the note has. */
 export interface ImageToken {
   text: string;
   occurrence: number;
@@ -100,13 +100,11 @@ export function imageFileBase(alt: string): string {
 }
 
 /**
- * Clicking an image in a note shows one action: make a translated version of the image. The person picks a
+ * Makes a translated version of an image in a note, asked for in the image's right-click menu. The person picks a
  * language and whether the new image replaces the embed or goes below it; the result is written directly.
  */
 export class ImageTranslateAction extends Component {
-  private pill: HTMLButtonElement | null = null;
   private popover: HTMLElement | null = null;
-  private target: ImageTarget | null = null;
   private running: AbortController | null = null;
   private language: ContentLanguage | null = null;
   private halo: HTMLElement | null = null;
@@ -121,14 +119,15 @@ export class ImageTranslateAction extends Component {
   }
 
   onload(): void {
-    this.registerDomEvent(activeDocument, "pointerdown", event => {
+    const doc = this.app.workspace.containerEl.ownerDocument;
+    this.registerDomEvent(doc, "pointerdown", event => {
       const inside = targetIs(event.target, Element) && event.target.closest(".vam-image-action");
       if (!inside) this.hide();
     });
-    this.registerDomEvent(activeDocument, "scroll", () => this.hide(), true);
+    this.registerDomEvent(doc, "scroll", () => this.hide(), true);
     this.registerDomEvent(window, "resize", () => this.hide());
-    this.registerDomEvent(activeDocument, "keydown", event => {
-      if (event.key === "Escape" && (this.pill || this.popover)) this.hide();
+    this.registerDomEvent(doc, "keydown", event => {
+      if (event.key === "Escape" && this.popover) this.hide();
     });
   }
 
@@ -197,43 +196,24 @@ export class ImageTranslateAction extends Component {
     this.halo = null;
   }
 
-  /** Shows the action beside `image`; a translation already in progress keeps running in the background. */
-  show(view: MarkdownView, image: HTMLImageElement, token: ImageToken | null): void {
-    if (!view.file) return;
-    this.hide();
-    this.target = { view, path: view.file.path, image, token };
-    const rect = image.getBoundingClientRect();
-    const pill = this.app.workspace.containerEl.createEl("button", { cls: "vam-image-action vam-image-action-pill" });
-    setIcon(pill.createSpan({ cls: "vam-image-action-icon" }), "wand-sparkles");
-    pill.createSpan({ text: t("ui.image_translate_action") });
-    pill.addEventListener("click", () => this.openPopover());
-    this.pill = pill;
-    this.place(pill, rect.right - 8, rect.top + 8, "right");
-  }
-
   private hide(): void {
-    this.pill?.remove();
-    this.pill = null;
     this.popover?.remove();
     this.popover = null;
   }
 
-  /** Fixed position near a point, kept inside the window; `align` says which edge the point marks. */
-  private place(element: HTMLElement, x: number, y: number, align: "left" | "right"): void {
+  /** Fixed position with its top left corner at a point, kept inside the window. */
+  private place(element: HTMLElement, { x, y }: { x: number; y: number }): void {
     const width = element.offsetWidth || 220;
     const height = element.offsetHeight || 40;
-    const left = align === "right" ? x - width : x;
-    element.style.left = `${Math.max(8, Math.min(left, window.innerWidth - width - 8))}px`;
+    element.style.left = `${Math.max(8, Math.min(x, window.innerWidth - width - 8))}px`;
     element.style.top = `${Math.max(8, Math.min(y, window.innerHeight - height - 8))}px`;
   }
 
-  private openPopover(): void {
-    const target = this.target;
-    const pill = this.pill;
-    if (!target || !pill) return;
-    const anchor = pill.getBoundingClientRect();
-    pill.remove();
-    this.pill = null;
+  /** Opens the choices for `image` at `point`; a translation already in progress keeps running in the background. */
+  show(view: MarkdownView, image: HTMLImageElement, token: ImageToken | null, point: { x: number; y: number }): void {
+    if (!view.file) return;
+    this.hide();
+    const target: ImageTarget = { view, path: view.file.path, image, token };
     const popover = this.app.workspace.containerEl.createDiv({ cls: "vam-image-action vam-image-action-popover" });
     popover.setAttribute("role", "dialog");
     const titleId = `vam-image-action-title-${Date.now()}`;
@@ -283,7 +263,7 @@ export class ImageTranslateAction extends Component {
     };
     replace.addEventListener("click", () => start("replace"));
     add.addEventListener("click", () => start("new"));
-    this.place(popover, anchor.right, anchor.top, "right");
+    this.place(popover, point);
     select.focus();
   }
 

@@ -184,7 +184,6 @@ import { releaseMermaidCapture } from "./experiences/sharing/share-exporter";
 import { ShareTranslationCache } from "./experiences/sharing/share-translate-plan";
 import { obsidianTranslateDom } from "./experiences/sharing/share-translate-dom";
 import { providerShareTranslateRunner, ShareTranslateService } from "./experiences/sharing/share-translate-service";
-import { groupRibbonIcons } from "./ui/ribbon-group";
 import { CodexAppServerRuntime, type CodexWebSearchEvent } from "./ai/runtime/codex-app-server";
 import { ClaudeCodeCliRuntime } from "./ai/runtime/claude-code-cli";
 import { type PreparedStep } from "./core/step-runner";
@@ -1076,7 +1075,7 @@ export default class VisualAgentMapPlugin extends Plugin {
       new MarkdownImageAction(this.app, {
         model: () => this.currentModelChoice().model,
         imageNeedsCodex: () => this.runtimeIdFor(this.currentModelChoice().model) === "claude",
-        autoOpen: () => this.settings.markdownSelectionAiAutoOpen,
+        inMenu: () => this.settings.markdownSelectionAiAutoOpen,
         run: (prepared, model, signal, image, webSearch, generateImage) =>
           this.runConfirmedMarkdownContextAi(prepared, model, signal, image, webSearch, generateImage),
         saveImage: (dataUrl, notePath, name) => this.saveGeneratedImage(dataUrl, notePath, name),
@@ -1263,8 +1262,6 @@ export default class VisualAgentMapPlugin extends Plugin {
     this.ribbonIcon = this.addRibbonIcon("brain-circuit", t("ui.open_map"), () => {
       void this.activateView().catch(error => errorNotice(error));
     });
-    const mapRibbonIcon = this.ribbonIcon;
-    this.app.workspace.onLayoutReady(() => this.register(groupRibbonIcons(mapRibbonIcon)));
     // Opens or closes the map's AI chat and leaves the keyboard in its message field. No default hotkey: the user picks one in
     // Obsidian's hotkey settings, so it can never collide with a built-in one.
     this.localizedCommands.push({

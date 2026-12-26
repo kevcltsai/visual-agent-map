@@ -161,6 +161,8 @@ const named = (value: unknown): string[] =>
 /** The action would change a card that stands on a tab (`onTab`, its card ids). Looking (the camera) and picking cards are no change. */
 export function chatTouchesTab(action: MapChatAction, run: ChatRun, nodes: readonly MapNode[]): boolean {
   if (!run.onTab?.size || action.kind === "focus_topic" || action.kind === "select_topics") return false;
+  // It leaves out the cards on a tab by itself and names them: the other cards still get their covers.
+  if (action.kind === "run_map_action" && action.action === "find_covers") return false;
   const names = new Set(
     named(action).map(name =>
       name.startsWith(MAP_CHAT_NEW_PREFIX) ? run.refs.get(name.slice(MAP_CHAT_NEW_PREFIX.length)) : name

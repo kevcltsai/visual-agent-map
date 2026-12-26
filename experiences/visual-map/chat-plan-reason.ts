@@ -45,13 +45,16 @@ export function planReasonText(
     }
     case "many_covers": {
       const { replaced, kept, never, tab } = coverSides(result.actions);
-      return [
+      const found = [
         t("ui.map_chat_plan_reason_many_covers_0", coverCount(result.actions, selectedCount)),
-        ...(replaced ? [t("ui.map_chat_plan_reason_covers_replaced_0", replaced)] : []),
+        ...(replaced ? [t("ui.map_chat_plan_reason_covers_replaced_0", replaced)] : [])
+      ];
+      return [
+        found.join(t("ui.model_menu_comma")),
         ...(kept ? [t("ui.map_chat_covers_kept_0", kept)] : []),
         ...(never ? [t("ui.map_chat_covers_never_0", never)] : []),
         ...(tab ? [t("ui.map_chat_covers_tab_0", tab)] : [])
-      ].join(t("ui.model_menu_comma"));
+      ].join(t("ui.map_chat_chain_detail_separator"));
     }
     case "new_map":
       return t("ui.map_chat_plan_reason_new_map");

@@ -5775,6 +5775,18 @@ integrationTest('find_covers: a card whose tree shows a tab is named with the wa
   assert.ok(findAll(h.view.chat.logEl, i => /go to “Original” first/.test(i.text ?? '')).length);
   gate.resolve(); await coversDone(h);
   on = ['a', 'b']; const [none] = await apply(h, [coverAct(h, { nodeIds: [h.ids.a, h.ids.b] })]); assert.equal(none.status, 'skipped'); assert.match(none.reason ?? none.text, /shows a tab/);
+  // The whole way from a message, where the cards on a tab are counted into the action first: the others get their covers, with a plan and without.
+  for (const more of [0, 9]) {
+    const g = await coverHarness({ turn: false }); const { plain: held } = g.view.treeProof; held.holds = id => id === g.ids.a; held.cards = () => new Set([g.ids.a]);
+    for (let i = 0; i < more; i++) { const made = await g.repo.createNote(`Extra ${i}`, 'gpt-6-luna', g.view.map, MAP, 'inherited'); Object.assign(made, { parentId: g.ids.root, x: 0, y: 0 }); g.view.map.nodes.push(made); }
+    g.contents.set(MAP, core.serializeMap(g.view.map)); await g.view.mapWrite.hydrate();
+    g.control.reply = async () => ({ reply: 'On it.', actions: [coverAct(g, { all: true })], rejected: [] });
+    await sendOne(g, 'find a cover for every card');
+    const plan = g.view.chat.pendingPlan() ?? null; assert.equal(!!plan, more > 0);
+    if (plan) { assert.ok(findAll(g.view.chat.logEl, i => /covers for 12 cards.*1 are not looked for: their tree shows a tab/.test(i.text ?? '')).length); findAll(g.view.chat.logEl, i => i.text === 'Apply').at(-1).click(); }
+    await withTimeout(until(() => lastCovers(g))); await coversDone(g);
+    eq([lastCovers(g).placed, lastCovers(g).tab.length], [3 + more, 1]); assert.doesNotMatch(g.text('a'), /topic-cover/);
+  }
 });
 
 integrationTest('find_covers: "look again" that does not start says why; undo counts only the covers it took off', async () => {

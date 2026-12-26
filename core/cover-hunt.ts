@@ -111,7 +111,7 @@ export async function huntCovers<File>(
   let commonsAgainAt = 0;
   let webAgainAt = 0;
   let webError: unknown;
-  /** A card ran out of time while the web search did not work: that is not "nothing fits", and the run ends by saying so. */
+  /** A card ran out of time while the web search did not work (its last try failed): that is not "nothing fits", and the run ends by saying so. */
   let short = false;
   let limitedWaits = 0;
   let failure: { error: unknown } | null = null;
@@ -190,7 +190,7 @@ export async function huntCovers<File>(
   const webDown = (): boolean => fails.web >= FAILS_MAX && ports.now() < webAgainAt;
   const timeUp = (work: Work): boolean => {
     if (work.spent < limitMs) return false;
-    if (fails.web >= FAILS_MAX) short = true;
+    if (fails.web) short = true;
     else ports.settled(work.card, "timeout");
     return true;
   };

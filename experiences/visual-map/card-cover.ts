@@ -9,6 +9,7 @@ import { setFrontmatterKeys } from "../../repository";
 export type CoverResult = { path: string } | { off: true } | null;
 export interface CoverCache {
   frontmatter?: Record<string, unknown> | null;
+  /** The pictures in the note's text. */
   embeds?: Array<{ link?: unknown }> | null;
 }
 /** Maps a link path to a vault file path, or null when it does not resolve to a local file. */
@@ -18,7 +19,10 @@ export const COVER_KEY = "topic-cover";
 /** Where a cover the AI found comes from: its page, and its author and license. They go when another picture becomes the cover. */
 export const COVER_SOURCE_KEY = "topic-cover-source";
 export const COVER_CREDIT_KEY = "topic-cover-credit";
-const NO_ORIGIN = { [COVER_SOURCE_KEY]: null, [COVER_CREDIT_KEY]: null };
+/** The cover a card had when it was turned off, so that turning it on brings the same one back. */
+export const COVER_KEPT_KEY = "topic-cover-kept";
+/** What another picture as the cover makes out of date. */
+const NO_ORIGIN = { [COVER_SOURCE_KEY]: null, [COVER_CREDIT_KEY]: null, [COVER_KEPT_KEY]: null };
 /** `topic-cover-frame: "x y w h"`: the part of the picture a card shows, as 0-1 fractions of the picture. A mask only; the image file is never changed. */
 export const COVER_FRAME_KEY = "topic-cover-frame";
 export interface CoverFrame {
@@ -58,16 +62,24 @@ function localImage(raw: unknown, resolve: CoverResolve): string | null {
 }
 
 /**
- * Priority: `topic-cover: none` turns the cover off; a `topic-cover` link that resolves to a local image wins; otherwise
- * the first embed that resolves to a local image; otherwise null. URLs and unresolved links are skipped.
+ * `topic-cover: none` turns the cover off; a `topic-cover` link that resolves to a local image is the cover; otherwise null. A picture
+ * in the note's text is not taken for the cover: it explains the text, a cover stands for the whole topic (owner, 2026-12-26).
+ * One exception, for notes from before that day: the user cut, sized or placed the borrowed picture in "Edit card". That made it their
+ * cover, though only the look was written down and not the link.
  */
 export function resolveCover(cache: CoverCache | null | undefined, resolve: CoverResolve): CoverResult {
-  const declared = cache?.frontmatter?.[COVER_KEY];
+  const frontmatter = cache?.frontmatter;
+  const declared = frontmatter?.[COVER_KEY];
   if (typeof declared === "string" && declared.trim().toLowerCase() === "none") return { off: true };
   if (declared !== undefined && declared !== null) {
     const path = localImage(declared, resolve);
-    if (path) return { path };
+    return path ? { path } : null;
   }
+  const edited =
+    parseCoverFrame(frontmatter?.[COVER_FRAME_KEY]) !== null ||
+    parseCoverSize(frontmatter?.[COVER_SIZE_KEY]) !== COVER_SIZE_DEFAULT ||
+    parseCoverPosition(frontmatter?.[COVER_POSITION_KEY]) !== "top";
+  if (!edited) return null;
   for (const embed of cache?.embeds ?? []) {
     const path = localImage(embed?.link, resolve);
     if (path) return { path };
@@ -175,6 +187,8 @@ export function serialiseCoverPosition(position: unknown): CoverPosition | null 
 
 /** What "Edit card" writes in one go: the mask and, when given, the picture size and position. */
 export interface CoverLook {
+  /** The picture the card shows without a `topic-cover` of its own: written as one, so that no look can lose it. */
+  link?: string;
   frame: CoverFrame | null;
   size?: number;
   position?: CoverPosition;
@@ -189,6 +203,7 @@ export function withCoverLook(content: string, look: CoverLook): string {
   const values: Record<string, string | null> = {
     [COVER_FRAME_KEY]: look.frame ? serialiseCoverFrame(look.frame) : null
   };
+  if (look.link && rawValue(content, COVER_KEY) === null) values[COVER_KEY] = `[[${safeLink(look.link)}]]`;
   if (look.size !== undefined) {
     const size = serialiseCoverSize(look.size);
     values[COVER_SIZE_KEY] = size === null ? null : String(size);
@@ -235,40 +250,37 @@ export function withFoundCover(content: string, link: string, origin: { source: 
   });
 }
 
-/** The raw `topic-cover` value written in the note's frontmatter, or null when the key is absent. */
-function declaredCover(content: string): string | null {
-  const block = /^---\r?\n([\s\S]*?)\r?\n---/.exec(content);
-  const line = block ? /^topic-cover:[ \t]*(.*?)[ \t]*$/m.exec(block[1]) : null;
-  return line ? line[1].replace(/^["']|["']$/g, "") : null;
+/** The raw value of a frontmatter key (quotes removed; the first item of a list), or null when the key is absent. */
+function rawValue(content: string, key: string): string | null {
+  const block = /^---\r?\n([\s\S]*?)\r?\n---/.exec(content)?.[1] ?? "";
+  const lines = [...block.matchAll(/^([\w-]+):[ \t]*(?:\r?\n[ \t]*-[ \t]+)?(.*?)[ \t\r]*$/gm)];
+  const value = lines.find(([, name]) => name === key)?.[2];
+  return value === undefined ? null : value.replace(/^["']|["']$/g, "");
 }
 
-/**
- * Writes `topic-cover: "none"` (the topic menu's "turn cover off"). When `topic-cover` was an explicit link, turning
- * the cover on again would show the first embedded image instead, so the frame (made for the linked picture) goes in
- * the same write; when the cover came from the first embed, the frame stays.
- */
+/** Writes `topic-cover: "none"` (the card's "turn cover off") and keeps the cover it had, with its frame and origin, for {@link withCoverOn}. */
 export function withCoverOff(content: string): string {
-  const declared = declaredCover(content);
-  const explicit = declared !== null && declared !== "" && declared.toLowerCase() !== "none";
-  return setFrontmatterKeys(
-    content,
-    explicit ? { [COVER_KEY]: "none", [COVER_FRAME_KEY]: null, ...NO_ORIGIN } : { [COVER_KEY]: "none" }
-  );
+  const declared = rawValue(content, COVER_KEY);
+  if (declared?.toLowerCase() === "none") return content;
+  return setFrontmatterKeys(content, { [COVER_KEY]: "none", [COVER_KEPT_KEY]: declared || null });
 }
 
-/** Removes the `topic-cover` key and the frame so the first embedded image is used again, whole. */
+/** Removes the cover, its frame and its origin: the card has none. */
 export function withoutCover(content: string): string {
   return setFrontmatterKeys(content, { [COVER_KEY]: null, [COVER_FRAME_KEY]: null, ...NO_ORIGIN });
 }
 
 /**
- * Removes only `topic-cover` (the topic menu's "turn cover on again"): the picture did not change, so its frame stays. A note whose
- * `book-cover` record names a file has no picture in its text to fall back to, so `topic-cover` links that file instead.
+ * Turns the cover on again: the one kept when it was turned off, else (turned off by an older version) the file the note's
+ * `book-cover` record names. With neither, the card has no cover.
  */
 export function withCoverOn(content: string): string {
   const file = readCoverRecord(content)?.file;
   const safe = file ? safeLink(file) : "";
-  return setFrontmatterKeys(content, { [COVER_KEY]: safe ? `[[${safe}]]` : null });
+  return setFrontmatterKeys(content, {
+    [COVER_KEY]: rawValue(content, COVER_KEPT_KEY) || (safe ? `[[${safe}]]` : null),
+    [COVER_KEPT_KEY]: null
+  });
 }
 
 /**

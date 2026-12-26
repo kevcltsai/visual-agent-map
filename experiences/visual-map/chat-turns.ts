@@ -29,6 +29,7 @@ import { ChatMapSwitch, type ChatMapSwitchHost } from "./chat-map-switch";
 import { ChatRollup, type ChatRollupHost } from "./chat-rollup";
 import type { ChatHighlight } from "./chat-highlight";
 import type { ChatPicture } from "./chat-picture";
+import { resolveCover } from "./card-cover";
 import { ChatCoverFinder, type ChatCoverHost } from "./chat-cover-finder";
 import { ChatCoverWrites } from "./chat-cover-writes";
 import { ChatImagesStart } from "./chat-images-start";
@@ -806,6 +807,13 @@ export class ChatTurns {
       frontmatterOf: path => {
         const file = map.app().vault.getAbstractFileByPath(path);
         return file instanceof TFile ? map.app().metadataCache.getFileCache(file)?.frontmatter : null;
+      },
+      coverShown: path => {
+        const { vault, metadataCache } = map.app(),
+          file = vault.getAbstractFileByPath(path);
+        const cache = file instanceof TFile ? metadataCache.getFileCache(file) : null;
+        const cover = resolveCover(cache, link => metadataCache.getFirstLinkpathDest(link, path));
+        return !!cover && "path" in cover;
       },
       resolveLink: (link, from) => map.app().metadataCache.getFirstLinkpathDest(link, from),
       locked: id => !!map.locks().aiLockReason("write", [id]),

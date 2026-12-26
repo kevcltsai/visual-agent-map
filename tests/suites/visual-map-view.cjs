@@ -4123,7 +4123,7 @@ test('bug bash #01: a card cover image is not natively draggable', () => {
   const note = new obsidian.TFile('Topics/n.md'), image = new obsidian.TFile('img/a.png');
   const view = Object.assign(Object.create(VisualAgentMapView.prototype), {
     app: { vault: { getAbstractFileByPath: p => (p === note.path ? note : p === image.path ? image : null), getResourcePath: f => `app://res/${f.path}` },
-      metadataCache: { getFileCache: () => ({ embeds: [{ link: 'img/a.png' }] }), getFirstLinkpathDest: () => image } },
+      metadataCache: { getFileCache: () => ({ frontmatter: { 'topic-cover': '[[img/a.png]]' } }), getFirstLinkpathDest: () => image } },
     coverObserver: null, coverGeneration: 0, coverPending: new WeakSet()
   });
   const card = dom.element('div'); card.createEl('h3', { cls: 'vam-card-title' });

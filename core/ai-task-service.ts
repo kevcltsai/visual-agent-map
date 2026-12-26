@@ -183,6 +183,8 @@ export interface AiTaskServiceOptions {
   fetchPage?: FetchFile;
   /** YouTube oEmbed check of a video the research opened: false (private, deleted, embedding off) removes its embed; null (cannot tell) keeps it. Absent: no check. */
   videoPlayable?: VideoPlayableCheck;
+  /** A researched note is written by the shared writing rules. Absent or false: as before. */
+  writingCore?: () => boolean;
   /** How a full research reads web pages, and a page opener of its own for each card. Absent: the AI opens pages itself. */
   pages?: { reading: () => PageReading; opener: () => PageOpener };
 }
@@ -490,6 +492,7 @@ export class AiTaskService {
     let context = this.webSwitched(
       input.today ? input : { ...input, today: this.options.today?.() ?? localDate(new Date()) }
     );
+    if (this.options.writingCore?.()) context = { ...context, writingCore: true };
     // Full-text blocks are program-owned: the model sees a placeholder, never the fetched text, and the blocks go back after the reply.
     const ownsFullText = readerFacingDetail(input) && !input.countRepair;
     const priorFullText = ownsFullText

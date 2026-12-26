@@ -792,6 +792,7 @@ export default class VisualAgentMapPlugin extends Plugin {
       return { status, headers, text, arrayBuffer };
     },
     videoPlayable: youtubePlayable,
+    writingCore: () => this.settings.writingCore === true,
     pages: programPages(() => this.settings.pageReading),
     otherLanguage: otherLanguageNotice,
     // The same mermaid Obsidian renders with; a missing or failing parser refuses the diagram rather than trusting it.

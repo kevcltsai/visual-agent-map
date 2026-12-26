@@ -1846,6 +1846,21 @@
       "language": "zh-CN",
       "schema": true
     },
+    "service.task-ai-outlined-writing-core.en": {
+      "builder": "AiTaskService instructions: mode task, AI suggested style, full research written by the shared writing rules (off by default)",
+      "language": "en",
+      "schema": true
+    },
+    "service.task-ai-outlined-writing-core.zh": {
+      "builder": "AiTaskService instructions: mode task, AI suggested style, full research written by the shared writing rules (off by default)",
+      "language": "zh-TW",
+      "schema": true
+    },
+    "service.task-ai-outlined-writing-core.zh-CN": {
+      "builder": "AiTaskService instructions: mode task, AI suggested style, full research written by the shared writing rules (off by default)",
+      "language": "zh-CN",
+      "schema": true
+    },
     "service.task-ai-outlined.en": {
       "builder": "AiTaskService instructions: mode task, AI suggested style, full research (the writer follows the outline of the look-up)",
       "language": "en",

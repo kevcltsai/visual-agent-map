@@ -114,6 +114,19 @@ export type ResearchOutcome =
       why?: "budget" | "outdated";
     };
 
+/** Where a kept draft is written: what the view it is used from gives. */
+export type DraftTarget = Pick<ResearchStart, "readRaw" | "backupNote" | "record" | "map" | "origin"> & {
+  path: string;
+};
+/**
+ * The answer of a research whose card the user changed meanwhile. Nothing of it is written until the user says so: `use` writes it over
+ * the card as it is then, after a backup of the whole note, with no AI call.
+ */
+export interface ResearchDraft {
+  result: AiResult;
+  use(target: DraftTarget): Promise<ResearchOutcome>;
+}
+
 const notStarted = (message: string): ResearchOutcome => ({ kind: "not_started", message });
 
 /** What the research of one card needs from the entry that starts it; every function is optional where the run can go on without it. */
@@ -144,6 +157,8 @@ export interface ResearchStart extends WritebackHooks {
   anchorContext?: (language: ContentLanguage) => string;
   /** Runs after the status was set to running (the view reloads and redraws). */
   onStarted?: () => Promise<void>;
+  /** Takes the answer the changed card was not overwritten with. Absent: it is lost. */
+  keep?: (draft: ResearchDraft) => void;
   /** Keeps one write as one undo step: the text, then each fix of the proofread, then the picture. */
   record?: (write: CardWrite) => void;
   /** Where the charts of the written note go; absent: none are asked for. */
@@ -200,6 +215,8 @@ interface ResearchJob {
   readonly raw: RawSnapshot | null;
   /** The note file before the run, when nobody knows who wrote its summary: backed up before that summary is replaced. */
   readonly unsure: string | null;
+  /** A kept draft the user chose: the card as it is now, which it is written over. */
+  readonly over?: Note;
   /** The bytes of the file before the run, for the undo of the text it writes. */
   readonly bytes: Promise<string | undefined> | undefined;
   readonly progress: RunProgressHandle;
@@ -505,7 +522,7 @@ export class CardResearchRun {
    * steps that follow a written note; nothing when nothing was written.
    */
   private async save(job: ResearchJob, result: AiResult): Promise<(() => Promise<void>) | undefined> {
-    const { path, options, repo, note, treeRefs, controller, context, language, raw, progress } = job;
+    const { path, options, repo, note, over, treeRefs, controller, context, language, raw, progress } = job;
     // The answer is final (or dropped, as after a stop, when the card was taken off the map): the unsaved preview goes away first.
     progress.end();
     if (repo.hasNote?.(path) === false)
@@ -586,7 +603,7 @@ export class CardResearchRun {
       map: options.map,
       origin: options.origin,
       inQueue: true,
-      read: { ...note, status: "running" },
+      read: over ?? { ...note, status: "running" },
       version: item => researchVersion(item, item.status),
       stopped: () => controller.signal.aborted,
       stopToldLast: true,
@@ -621,7 +638,7 @@ export class CardResearchRun {
         options.record?.({
           kind: "text",
           path,
-          before: { ...before, status: note.status },
+          before: { ...before, status: (over ?? note).status },
           after,
           // The step is kept at once (the batch waits for it); the bytes join it when they are read.
           bytes: Promise.all([job.bytes, Promise.resolve(options.readRaw?.(path)).catch(() => undefined)]).then(
@@ -631,7 +648,7 @@ export class CardResearchRun {
         options.onStage?.({ step: "written", after });
       }
     });
-    if (wrote.answer !== "written") return this.notWritten(job, wrote);
+    if (wrote.answer !== "written") return this.notWritten(job, wrote, result);
     const saved = wrote.after;
     // Only a result that was really written leaves proposals; a failure to keep them never fails the research.
     if (treeRefs && result.treeProposals?.length)
@@ -655,12 +672,12 @@ export class CardResearchRun {
   }
 
   /** Nothing was written: the note gets its status back, the request log and the user hear why. */
-  private async notWritten(job: ResearchJob, refused: AiWriteRefused): Promise<undefined> {
+  private async notWritten(job: ResearchJob, refused: AiWriteRefused, result: AiResult): Promise<undefined> {
     const { path, options, repo, note } = job;
     const { message, late } = refused;
     if (refused.answer === "gone") throw refused.error;
     const { pipeline } = options;
-    await this.host.failures().settle(repo, path, { status: note.status });
+    if (!job.over) await this.host.failures().settle(repo, path, { status: note.status });
     const log = (reason: string): void => {
       if (job.exchangeId) this.exchanges()?.failed(job.exchangeId, reason);
     };
@@ -672,6 +689,11 @@ export class CardResearchRun {
       const rule = pipeline?.refusal?.();
       log(t("log.result_refused_not_written") + (rule ? ` (${rule})` : ""));
     } else log(message ?? t(answer === "edited" ? "log.stale_result_not_written" : "log.stopped_result_not_written"));
+    // The user's change stays, and so does the answer: which of the two is wanted is the user's to say.
+    if (answer === "edited" && !pipeline && !job.over && options.keep && !job.controller.signal.aborted) {
+      options.keep({ result, use: target => this.useDraft(job, result, target) });
+      return this.failed(job, t("ui.research_draft_kept"), "outdated");
+    }
     this.failed(
       job,
       message ??
@@ -684,6 +706,40 @@ export class CardResearchRun {
         ),
       answer === "edited" || (answer === "refused" && late) ? "outdated" : undefined
     );
+  }
+
+  /** Writes a kept draft over the card as it is now. The whole note is backed up first; nothing is proofread, looked for or drawn after it. */
+  private async useDraft(job: ResearchJob, result: AiResult, target: DraftTarget): Promise<ResearchOutcome> {
+    const { path, readRaw, map } = target;
+    if (this.host.disposed() || !readRaw || !target.backupNote) return { kind: "not_started" };
+    const run = this.host.begin(path);
+    if (!run) return notStarted(t("ui.ai_running_ai"));
+    try {
+      let outcome: ResearchOutcome = { kind: "failed" };
+      await this.ports.mutate()(async () => {
+        const over = await job.repo.readNote(path, map);
+        const raw = await readRaw(path);
+        const again: ResearchJob = {
+          ...job,
+          path,
+          over,
+          options: { ...target, superseded: job.options.superseded },
+          controller: run.controller,
+          raw: { original: raw, started: raw },
+          unsure: job.context.updateMode === "fresh" ? null : raw,
+          bytes: Promise.resolve(raw),
+          progress: { end: () => {} },
+          exchangeId: "",
+          accepted: true,
+          outcome: undefined
+        };
+        outcome = (await this.save(again, result)) ? { kind: "written", result } : (again.outcome ?? outcome);
+      });
+      return outcome;
+    } finally {
+      run.handle.release();
+      this.ports.refreshViews();
+    }
   }
 
   /** Finish, outside the mutation queue: the proofread's calls are long. The picture is searched for meanwhile; the charts come last. */

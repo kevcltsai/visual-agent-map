@@ -948,7 +948,7 @@ for (const [name, edit, mark] of [['Detail (inside its block)', ownerDetailInBlo
     assert.equal(bare(after), bare(edited), `${name}: the note is byte for byte the owner's text`);
     // The test bundle's task runner keeps its own English i18n copy (the view's follows the language), so the reason inside the Notice reads English here;
     // the key itself must be worded in every language.
-    const key = 'ui.the_topic_changed_so_the_outdated_ai_result_was_not_saved';
+    const key = 'ui.research_draft_kept';
     assert.ok(translate(language, key) && (language === 'en' || translate(language, key) !== translate('en', key)), `${language}: the reason is worded`);
     assert.equal(h.notices.filter(n => n.includes(translate('en', key))).length, 1, `${language}: exactly one Notice says why: ${h.notices.join(' | ')}`);
    }

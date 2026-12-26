@@ -354,6 +354,7 @@ export class VisualAgentMapView extends ItemView {
           return this.noteRecord.startTaskProgress(this.noteRecord.taskProgressKey("merge", task.mapPath), task.model);
         }
       },
+      showDraft: (mapId, draft) => this.researchPaint.openDraft(mapId, draft),
       style: {
         cached: (language, options) => this.cardContext.mapStyleCached(language, options),
         load: async language => await this.cardContext.mapStyle(language),

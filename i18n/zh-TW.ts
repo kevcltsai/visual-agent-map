@@ -1017,6 +1017,9 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.merge_draft_gone": "這份草稿已不保留，請重新合併這些卡。",
   "log.merge_check_warning": "AI 合併檢查：來源內容未完整保留",
   "ui.merge_draft_stale": "要合併的卡片剛才被改動，或已不在心智圖上，所以沒有合併。要合併，請重新選取卡片再做一次。",
+  "ui.merge_draft_about":
+    "AI 合併期間這些卡被改過，草稿裡沒有那些修改。「換成這份」會變成一張合併好的卡，可以復原；被併掉的卡，筆記在「未歸類」。關掉 Obsidian 後，草稿就不在了。",
+  "ui.merge_draft_kept": "AI 合併期間這些卡被改過，所以先沒有合併。寫好的留成草稿，在心智圖上方的「件要看」裡。",
   "log.merge_failed": "AI 合併失敗",
   "ui.merge_saved_refresh_failed": "已合併，但畫面更新失敗，請重新開啟心智圖",
   "error.merge_rollback_failed": "合併失敗，且無法完全還原，請檢查 Unassigned 資料夾",
@@ -4092,6 +4095,10 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.research_pick_keeps_own_0": "{0} 張可能有你寫的內容：確定是你寫的會留著，分不出來的會先備份。",
   "ui.research_rest_0": "把剩下 {0} 張做完",
   "ui.research_blocked_by_refit": "這張圖有一支正在改寫。請先停止，或等它做完。",
+  "ui.research_draft_kept":
+    "AI 作業期間你改過這張卡，所以寫好的先留成草稿，你的字沒有動。按心智圖上方的「件要看」，選換上去或不要。",
+  "ui.research_draft_about":
+    "AI 作業期間你改過這張卡。「換成這份」會換掉卡片的內容，現在的內容先備份，也可以復原。不會再用到 AI，所以這份沒有校對，也沒有新的配圖和圖表。關掉 Obsidian 後，草稿就不在了。",
   "ui.plan_then_search": "先做企劃再查",
   "ui.sentence_end": "。",
   "ui.other_language_0_1": "AI 沒有用{0}寫{1}。內容已保留；想要{0}的內容，請再執行一次，或改用別的模型。",
@@ -4398,6 +4405,8 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.run_left_not_started": "研究沒有開始。請再按一次「全部研究」。",
   "ui.run_left_text_kept": "內文換成新的了，原本的還留著。",
   "ui.run_left_quiet": "清掉這些提醒",
+  "ui.run_left_quiet_drafts": "清掉這些提醒和草稿",
+  "ui.run_left_draft": "AI 寫好了，但途中這張卡被改過，所以先留成草稿。",
   "ui.run_replaced_0": "{0} 張換了新內容",
   "ui.run_replaced_close": "清掉這些提醒，舊版還留著",
   "ui.merged_cards_relinked_0": "已修好之前合併時接錯筆記的卡片：{0}。合併前的卡片在「未歸類筆記」。",
@@ -4831,5 +4840,10 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.old_versions_sync_ask":
     "筆記的舊版會出現在搜尋和連結建議裡。VAM 可以把它們收到 Obsidian 不顯示的地方。收起來後只留在這台電腦，Obsidian Sync 會把它們從你的其他裝置移走。",
   "ui.old_versions_sync_move": "收起來",
-  "ui.old_versions_sync_stay": "留在原處"
+  "ui.old_versions_sync_stay": "留在原處",
+  "ui.draft_title_0": "AI 草稿（還沒換上）：{0}",
+  "ui.draft_use": "換成這份",
+  "ui.draft_drop": "不要",
+  "ui.draft_not_used": "沒有換上：這張卡正好又有變動。草稿還在，再按一次。",
+  "ui.draft_card_gone": "沒有換上：它要換的卡片已經不在這張圖上。需要的內容可以先複製。"
 };

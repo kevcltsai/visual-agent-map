@@ -508,7 +508,7 @@ const { runCard } = S;
 const L = loadSource('export { translate } from "./i18n";');
 const TRANSLATED = key => ['zh-TW', 'zh-CN', 'en'].map(language => L.translate(language, key));
 const MSG = {
-  stale: TRANSLATED('ui.the_topic_changed_so_the_outdated_ai_result_was_not_saved'),
+  stale: TRANSLATED('ui.research_draft_kept'),
   topFailed: TRANSLATED('ui.writeback_top_failed'),
   backupFailed: TRANSLATED('ui.writeback_backup_failed'),
   stopped: TRANSLATED('ui.research_stopped_existing_content_was_preserved')
@@ -708,6 +708,80 @@ test('the stale fence comes first: a topic changed while the AI worked is neithe
     assert.equal((await w.saved()).detail, edited, `${mode}: the user's edit stands`);
     assert.ok(MSG.stale.includes(w.calls.failed[0]), `${mode}: ${w.calls.failed[0]}`);
   }
+});
+
+// The answer the edited card was not overwritten with waits as a draft; only the user puts it in place.
+const draftsOf = w => [...w.view.noteRecord.justDone.draftsOn('map-a', w.view.map.nodes).values()];
+const placeOf = w => ({ map: w.view.map, noteRecord: w.view.noteRecord, origin: w.view });
+const editing = (w, context, host, patch) => host.repo.updateNote(w.node.path, patch).then(() => hypothesisReply(context));
+
+test('a kept draft: 「換成這份」 writes it over the card as it is now, after a backup of the whole note, with no AI call and no charts; one undo brings the edit back byte for byte', async () => {
+  for (const mode of ['top', 'merge', 'fresh']) {
+    const w = await wiring({ kind: mode === 'top' ? 'hypothesis' : 'topic', ai: true, reply: (context, host) => editing(w, context, host, { detail: `${w.before.detail}\n改過 987 次` }) });
+    await w.run(mode === 'fresh' ? { runStyle: await fresh(w) } : {});
+    const [draft] = draftsOf(w);
+    assert.ok(draft?.text.includes('新假設 N1') && draft.text.includes('新摘要'), mode);
+    assert.deepEqual(plain(w.view.noteRecord.justDone.left('map-a', w.view.map.nodes, [])), [], `${mode}: the card is not told as failed as well`);
+    const edited = w.raw(), asked = w.calls.asks.length;
+    assert.equal(await draft.use(placeOf(w)), undefined, mode);
+    const saved = await w.saved();
+    assert.ok(saved.detail.includes('新假設 N1') && saved.summary === '新摘要', mode);
+    if (mode === 'top') assert.ok(saved.detail.includes('改過 987 次'), 'on top of what is there, the edit included');
+    assert.equal(saved.status, 'completed', mode);
+    assert.ok(backupKeys(w.files).some(key => w.contents.get(key) === edited), `${mode}: the edited note is backed up whole`);
+    assert.equal(w.calls.asks.length, asked, `${mode}: no AI call`);
+    assert.equal(w.calls.jobs.length, 0, `${mode}: no charts`);
+    assert.equal(w.host.running.size, 0, `${mode}: the card is free again`);
+    await w.view.history.undo().undo();
+    assert.equal(stable(w.raw()), stable(edited), `${mode}: undone`);
+  }
+});
+
+test('a kept draft replaces a summary the user wrote meanwhile only when it is chosen; one that was the user\'s before the run stays', async () => {
+  const during = await wiring({ kind: 'topic', ai: true, reply: (context, host) => editing(during, context, host, { summary: '我途中寫的' }) });
+  await during.run();
+  assert.equal((await during.saved()).summary, '我途中寫的');
+  await draftsOf(during)[0].use(placeOf(during));
+  assert.equal((await during.saved()).summary, '新摘要');
+  const before = await wiring({ kind: 'topic', ai: true, reply: (context, host) => editing(before, context, host, { detail: '改過' }) });
+  await before.repo.updateNote(before.node.path, { summary: '我一直以來的', summaryTextHash: 'manual' });
+  await before.run();
+  await draftsOf(before)[0].use(placeOf(before));
+  assert.equal((await before.saved()).summary, '我一直以來的');
+});
+
+test('a kept draft is not put in place on a locked card, on one the AI works on, or on one that is gone: it says why and stays', async () => {
+  const w = await wiring({ kind: 'topic', ai: true, reply: (context, host) => editing(w, context, host, { detail: '改過' }) });
+  await w.run();
+  const [draft] = draftsOf(w);
+  const said = key => TRANSLATED(key);
+  const release = w.host.topicRuns.begin(w.node.path, 'research');
+  assert.ok(said('ui.ai_running_ai').includes(await draft.use(placeOf(w))));
+  release.release();
+  await w.repo.writeAiLocked(w.node.path, true);
+  const locked = w.raw();
+  assert.ok(said('ui.ai_locked_notice').includes(await draft.use(placeOf(w))));
+  assert.equal(w.raw(), locked, 'not one byte');
+  assert.ok(said('ui.draft_card_gone').includes(await draft.use({ ...placeOf(w), map: { ...w.view.map, nodes: [] } })));
+  await w.repo.writeAiLocked(w.node.path, false);
+  assert.equal(await draft.use(placeOf(w)), undefined, 'the same draft works once the card is free');
+});
+
+test('a backup that fails keeps the edited card as it is, and the draft', async () => {
+  const w = await wiring({ kind: 'topic', ai: true, reply: (context, host) => editing(w, context, host, { detail: '改過' }) });
+  await w.run();
+  const edited = w.raw(), place = placeOf(w);
+  const hooks = w.view.noteRecord.writebackHooks();
+  w.view.noteRecord.writebackHooks = () => ({ ...hooks, backupNote: async () => ({ ok: false }) });
+  assert.ok(MSG.backupFailed.includes(await draftsOf(w)[0].use(place)));
+  assert.equal(w.raw(), edited);
+  assert.equal(w.view.history.canUndo, false);
+});
+
+test('a stopped research leaves no draft, also when the card was edited', async () => {
+  const w = await wiring({ kind: 'topic', ai: true, reply: async (context, host) => { await host.repo.updateNote(w.node.path, { detail: '改過' }); host.activeTasks.get(w.node.path).abort(); return hypothesisReply(context); } });
+  await w.run();
+  assert.equal(draftsOf(w).length, 0);
 });
 
 test('Stop before the write: nothing is composed and no backup is made (counterexample 10)', async () => {

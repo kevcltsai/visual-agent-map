@@ -88,6 +88,8 @@ export interface MergeDraftPorts {
   write(task: MergeTask, result: AiResult): Promise<void>;
   /** The content check still failed: nothing was written; the view shows what is missing, with Retry and View draft. */
   failed(task: MergeTask): void;
+  /** A card changed after the AI had written `task.draft`: nothing was written. True: the draft is kept and the user was told. */
+  outdated(task: MergeTask): boolean;
 }
 
 /** The AI merges of one view: the task per map, who still owns a card, and Stop. Writing stays in the view. */
@@ -239,6 +241,7 @@ export class MergeDrafts {
         return true;
       };
       let result = await ask(request);
+      task.draft = result;
       if (!(await sourcesUnchanged())) return;
       if (!task.keepTitle) task.title = mergeTitleFromResult(result, task.title);
       // Programmatic content check, one repair round; whatever is still wrong then is not written (the draft is kept).
@@ -262,7 +265,7 @@ export class MergeDrafts {
           if (!this.isLive(task)) return;
           // A repair that made it worse is not used.
           if (again.missing.length + again.added.length <= check.missing.length + check.added.length) {
-            result = repaired;
+            task.draft = result = repaired;
             check = again;
             if (!task.keepTitle) task.title = mergeTitleFromResult(result, task.title);
           }
@@ -306,6 +309,7 @@ export class MergeDrafts {
       if (!this.ports.closed()) this.ports.changed();
       if (task.controller.signal.aborted || this.ports.closed() || this.tasks.has(task.mapPath)) return;
       const stale = error instanceof Error && error.message === t("ui.merge_draft_stale");
+      if (stale && task.draft && this.ports.outdated(task)) return task.failedLine?.(t("ui.merge_draft_kept"));
       const reason = isAiLockedError(error)
         ? t("ui.ai_locked_notice")
         : stale

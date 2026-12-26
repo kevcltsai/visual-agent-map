@@ -2,16 +2,18 @@ import { Modal, type App } from "obsidian";
 import { t } from "../../i18n";
 import type VisualAgentMapPlugin from "../../main";
 import { contentHash } from "../../core/content-hash";
-import type { MapNode } from "../../map-model";
+import type { MapDocument, MapNode } from "../../map-model";
 import type { Note } from "../../repository";
 import type { SkipReason } from "./research-report";
 import type { Action } from "./session/map-session";
+import type { NoteWriteRecord } from "./note-write-record";
 import { paintGlow } from "./card-depth";
 
 /** What a research left for the user to look at. "cross": the cards of the run were not all compared with each other; "not-started": no card was
  * started and nothing said why; these two name no card. "kept": the rewrite left old numbers or links out, and the program put them back at the end
  * of the note. "no-web", "no-picture": what the text on the card was not made from. */
 export type LeftKind =
+  | "draft"
   | "unsure"
   | "kept"
   | "failed"
@@ -38,6 +40,26 @@ export interface LeftItem {
   count?: number;
   /** "no-picture": the text the card had before; with that one back on it (an undo) nothing is told. */
   before?: string;
+}
+/** The window a draft is taken in: its open map, the record its undo step goes to, and the view itself. */
+export interface DraftPlace {
+  map: MapDocument | null;
+  noteRecord: NoteWriteRecord;
+  origin: object;
+}
+/**
+ * A finished AI text that was not written, because the user had changed the card meanwhile: it waits for the user to take it or not. Until
+ * Obsidian is closed.
+ */
+export interface AiDraft {
+  /** The card it is for; the cards it merges. */
+  ids: readonly string[];
+  title: string;
+  /** Why it was not written and what taking it does. */
+  about: string;
+  text: string;
+  /** Writes it over what is there now, as one undo step; the words to say when it could not. */
+  use(place: DraftPlace): Promise<string | undefined>;
 }
 /** What a press that saves something from the chat came to: the card or the note it made, or which of the two was not made, and why. */
 export type Saved = { id: string } | { path: string } | { failed: "card" | "chat"; why: string };
@@ -72,6 +94,7 @@ interface MapState {
 }
 
 const KINDS: readonly LeftKind[] = [
+  "draft",
   "unsure",
   "kept",
   "not-started",
@@ -144,6 +167,8 @@ export class JustDone {
   private readonly writes = new WeakMap<object, { ids: readonly string[]; marked: string[] }>();
   /** The last thing saved from the chat of a map, until the user has seen it. Not kept on the device: what was saved is. */
   private readonly saves = new Map<string, Saved>();
+  /** The AI texts that wait for the user, by map. */
+  private readonly drafts = new Map<string, AiDraft[]>();
   constructor(private readonly plugin: VisualAgentMapPlugin) {}
 
   private state(mapId: string): MapState {
@@ -305,7 +330,34 @@ export class JustDone {
   stepOf(mapId: string): Action | undefined {
     return this.steps.get(mapId);
   }
+  /** The newest draft of a card (of the same cards, for a merge) takes the place of the one before. */
+  keepDraft(mapId: string, draft: AiDraft): void {
+    const same = (other: AiDraft): boolean => [...other.ids].sort().join("\n") === [...draft.ids].sort().join("\n");
+    this.drafts.set(mapId, [...(this.drafts.get(mapId) ?? []).filter(other => !same(other)), draft]);
+    const state = this.state(mapId);
+    for (const id of draft.ids) this.cameOut(state, id);
+    this.changed(mapId);
+  }
+  /** The drafts with a card on the map, each under the first of its cards that is there. */
+  draftsOn(mapId: string, nodes: readonly MapNode[]): Map<string, AiDraft> {
+    const known = new Set(nodes.map(node => node.id));
+    const found = new Map<string, AiDraft>();
+    for (const draft of this.drafts.get(mapId) ?? []) {
+      const id = draft.ids.find(item => known.has(item) && !found.has(item));
+      if (id) found.set(id, draft);
+    }
+    return found;
+  }
+  /** `draft`: taken, or not wanted; absent: none of them is. */
+  dropDraft(mapId: string, draft?: AiDraft): void {
+    const kept = draft ? (this.drafts.get(mapId) ?? []).filter(other => other !== draft) : [];
+    if (kept.length) this.drafts.set(mapId, kept);
+    else if (!this.drafts.delete(mapId)) return;
+    this.repaint(mapId);
+  }
   failed(mapId: string, id: string, why = ""): void {
+    // Its answer waits as a draft: that is what there is to look at.
+    if (this.drafts.get(mapId)?.some(draft => draft.ids.length === 1 && draft.ids[0] === id)) return;
     this.keep(mapId, { kind: "failed", id, ...(why ? { why } : {}) });
   }
   /** A card the run left alone. Only the reasons the user can do something about are kept. */
@@ -455,6 +507,7 @@ export function justDoneOf(plugin: VisualAgentMapPlugin): JustDone {
 }
 
 const WHY = {
+  draft: "ui.run_left_draft",
   unsure: "ui.run_left_unsure",
   locked: "ui.run_left_locked",
   vague: "ui.run_left_vague",
@@ -473,6 +526,8 @@ export interface RunLeftActions {
   /** Goes to the card on the map. */
   show(id: string): void;
   openBackup(path: string): void;
+  /** Shows the draft that waits for this card. */
+  openDraft(id: string): void;
   sawUnsure(id: string): void;
   /** Opens the window that researches this one card again. */
   again(id: string): void;
@@ -489,7 +544,7 @@ export interface RunLeftActions {
    * 「再研究」 closed it: that opens a window the user may cancel, and a research that starts clears the list itself.
    */
   seen(went?: string): void;
-  /** 「清掉這些提醒」: everything in the list goes at once. */
+  /** 「清掉這些提醒」: everything in the list goes at once, the drafts as well. */
   quiet(): void;
 }
 
@@ -541,12 +596,16 @@ export class RunLeftModal extends Modal {
       this.next(row, item);
     }
     const failed = this.items.some(item => item.kind === "failed");
+    const drafts = this.items.some(item => item.kind === "draft");
     // The other rows go when the list is closed; these stay, so the list itself has the way to put them all away.
-    if (!failed && !replaced) return;
+    if (!failed && !drafts && !replaced) return;
     const foot = this.contentEl.createDiv("vam-trust-actions vam-run-left-foot");
     if (failed) this.actions.retry(foot.createDiv("vam-run-left-retry"), () => this.leave());
     foot
-      .createEl("button", { text: t("ui.run_left_quiet"), attr: { type: "button" } })
+      .createEl("button", {
+        text: t(drafts ? "ui.run_left_quiet_drafts" : "ui.run_left_quiet"),
+        attr: { type: "button" }
+      })
       .addEventListener("click", () => {
         this.close();
         this.actions.quiet();
@@ -581,6 +640,13 @@ export class RunLeftModal extends Modal {
         .addEventListener("click", () => {
           this.leave();
           run();
+        });
+    if (kind === "draft")
+      row
+        .createEl("button", { text: t("ui.merge_view_draft"), attr: { type: "button" } })
+        .addEventListener("click", () => {
+          this.leave();
+          this.actions.openDraft(id);
         });
     if (kind === "failed" || kind === "changed") again(() => this.actions.again(id));
     // Over the list, which stays: the other cards in it are still to be looked at.

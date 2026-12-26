@@ -1091,6 +1091,10 @@ export const en = {
   "log.merge_check_warning": "AI merge check: source content not preserved",
   "ui.merge_draft_stale":
     "A source card changed or left the map, so nothing was merged. To merge, select the cards again.",
+  "ui.merge_draft_about":
+    "These cards were changed while AI was merging them, so the draft does not have those changes. “Use this one” makes the merged card; the cards it replaces keep their notes in Unassigned, and Undo takes it back. The draft is gone once Obsidian is closed.",
+  "ui.merge_draft_kept":
+    "The cards were changed while AI was merging them, so nothing was merged. What AI wrote waits as a draft under “to look at” above the map.",
   "log.merge_failed": "AI merge failed",
   "ui.merge_saved_refresh_failed": "Merged, but the view failed to refresh. Reopen the map.",
   "error.merge_rollback_failed": "Merge failed and could not be fully undone. Check the Unassigned folder.",
@@ -4400,6 +4404,10 @@ export const en = {
     "{0} may hold text you wrote. What is known to be yours stays; the rest is backed up first.",
   "ui.research_rest_0": "Finish the other {0} cards",
   "ui.research_blocked_by_refit": "A branch of this map is being rewritten. Stop it or wait until it is done.",
+  "ui.research_draft_kept":
+    "You changed this card while AI was working, so what AI wrote waits as a draft and your words are untouched. Open “to look at” above the map to use it or not.",
+  "ui.research_draft_about":
+    "You changed this card while AI was working. “Use this one” replaces the card's text, after a backup of what is there now, and Undo takes it back. It uses no more AI: this text has not been proofread and has no new pictures or charts. The draft is gone once Obsidian is closed.",
   "ui.plan_then_search": "Plan, then look up",
   "ui.sentence_end": ".",
   "ui.other_language_0_1":
@@ -4725,6 +4733,8 @@ export const en = {
   "ui.run_left_not_started": "The research did not start. Press “Research all” again.",
   "ui.run_left_text_kept": "The text inside was replaced. The original is kept.",
   "ui.run_left_quiet": "Clear these reminders",
+  "ui.run_left_quiet_drafts": "Clear these reminders and drafts",
+  "ui.run_left_draft": "AI finished, but the card was changed meanwhile. What it wrote waits as a draft.",
   "ui.run_replaced_0": "{0} with new text",
   "ui.run_replaced_close": "Clear these reminders. The earlier versions are kept.",
   "ui.merged_cards_relinked_0":
@@ -5206,7 +5216,13 @@ export const en = {
   "ui.old_versions_sync_ask":
     "Earlier versions of your notes show up in search and link suggestions. VAM can put them where Obsidian does not show them. They then stay on this computer only: Obsidian Sync takes them off your other devices.",
   "ui.old_versions_sync_move": "Put them away",
-  "ui.old_versions_sync_stay": "Leave them there"
+  "ui.old_versions_sync_stay": "Leave them there",
+  "ui.draft_title_0": "AI draft (not used yet): {0}",
+  "ui.draft_use": "Use this one",
+  "ui.draft_drop": "Discard",
+  "ui.draft_not_used":
+    "It could not be put in place: the card is being changed right now. The draft is still here; try again.",
+  "ui.draft_card_gone": "It could not be put in place: a card it is for is no longer on this map. Copy what you need."
 } as const;
 
 export type TranslationKey = keyof typeof en;

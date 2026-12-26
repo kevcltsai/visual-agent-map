@@ -11,13 +11,19 @@ import { type Note } from "../../repository";
 import { rereadNote } from "./reread-note";
 import { justDoneOf } from "./just-done";
 import { cardsOverlapAny } from "../../map-layout";
-import { type TaskContext } from "../../ai/types";
+import { type AiResult, type TaskContext } from "../../ai/types";
 import { researchTopicTask } from "./steps/fragments";
 import { researchContext } from "./ai-mode";
 import { CardStopped } from "./expansion-batch";
 import { failedCards, failedNext } from "./research-report";
 import { type RunOnceModel, type TaskOptions } from "./modals";
-import { type ResearchOutcome, type ResearchStage, type ResearchStart } from "./card-research";
+import {
+  type CardWrite,
+  type ResearchDraft,
+  type ResearchOutcome,
+  type ResearchStage,
+  type ResearchStart
+} from "./card-research";
 import { type ChartSteps } from "./research-charts";
 import { buildCardTree, type PlanNode } from "./subtree-plan";
 import { MapSession } from "./session/map-session";
@@ -461,15 +467,46 @@ export class ResearchRun {
     let shown: PlanNode[] = [];
     // The notes of the cards above, shared by the two texts made of them.
     let above: Promise<Note[]> | undefined;
-    const outcome = await this.plugin.topicRuns.start(node.path, "research", {
-      ...this.noteRecord.writebackHooks(),
-      record: write => {
+    const recordIn =
+      (noteRecord: NoteWriteRecord) =>
+      (write: CardWrite): void => {
         if (write.kind === "text" && mapId && !book) {
           justDoneOf(this.plugin).lookedAt(mapId, node.id, !noImage, write.before);
           justDoneOf(this.plugin).putBack(mapId, node.id, putBack);
         }
-        this.noteRecord.record(write);
-      },
+        noteRecord.record(write);
+      };
+    // The web was on: a text without anything from it is told once for the whole run, in the list of what is left (never a notice
+    // per card). A chapter of a picture book is written from its cards, and the book checks its own sources.
+    const tellSearched = ({ retrievals }: AiResult): void => {
+      if (!book && request.switches?.web && mapId && retrievals !== undefined)
+        justDoneOf(this.plugin).searched(mapId, node.id, retrievals > 0);
+    };
+    const keep = (draft: ResearchDraft): void =>
+      justDoneOf(this.plugin).keepDraft(mapId!, {
+        ids: [node.id],
+        title: note.title,
+        about: t("ui.research_draft_about"),
+        text: `${draft.result.summary}\n\n${draft.result.detail}`.trim(),
+        use: async ({ map, noteRecord, origin }) => {
+          const path = map?.nodes.find(item => item.id === node.id)?.path;
+          if (!map || !path) return t("ui.draft_card_gone");
+          const outcome = await draft.use({
+            ...noteRecord.writebackHooks(),
+            record: recordIn(noteRecord),
+            path,
+            map,
+            origin
+          });
+          if (outcome.kind !== "written") return outcome.message ?? t("ui.draft_not_used");
+          tellSearched(outcome.result);
+          return undefined;
+        }
+      });
+    const outcome = await this.plugin.topicRuns.start(node.path, "research", {
+      ...this.noteRecord.writebackHooks(),
+      record: recordIn(this.noteRecord),
+      ...(mapId && !book ? { keep } : {}),
       putBack: count => (putBack = count),
       charts: this.noteRecord.charts(research.chartSteps),
       onStage: stage => {
@@ -501,12 +538,7 @@ export class ResearchRun {
         this.host.render(true);
       }
     });
-    if (outcome.kind !== "written") return outcome;
-    // The web was on: a text without anything from it is told once for the whole run, in the list of what is left (never a notice
-    // per card). A chapter of a picture book is written from its cards, and the book checks its own sources.
-    const { retrievals } = outcome.result;
-    if (!book && request.switches?.web && mapId && retrievals !== undefined)
-      justDoneOf(this.plugin).searched(mapId, node.id, retrievals > 0);
+    if (outcome.kind === "written") tellSearched(outcome.result);
     return outcome;
   }
 }

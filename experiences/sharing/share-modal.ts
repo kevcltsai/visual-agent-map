@@ -427,8 +427,7 @@ export class ShareModal extends Modal {
     return {
       includeDetail: this.includeDetail,
       includeImages: this.includeImages,
-      ...((this.layoutSetting || (this.options.saveOnly && sharedAsBook(this.options.source))) &&
-      this.includeDetail
+      ...((this.layoutSetting || (this.options.saveOnly && sharedAsBook(this.options.source))) && this.includeDetail
         ? { layout: this.layout }
         : {})
     };

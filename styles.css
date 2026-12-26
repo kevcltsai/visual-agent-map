@@ -3268,9 +3268,9 @@ body:not(.show-view-header) .vam-book-reader-corner { display: block; }
 .vam-view :is(.vam-level-card.is-here, .vam-read-head):is(:hover, :focus-within, :focus) > .vam-level-dots { opacity: 1; }
 .vam-view .vam-level-dots:is(:hover, :focus-visible) { background: color-mix(in srgb, currentcolor 22%, transparent); }
 .vam-view .vam-level-card.is-here > .vam-level-dots:is(:hover, :focus-visible) { background: color-mix(in srgb, var(--interactive-accent) 30%, var(--background-primary)); }
-.vam-level-read:not(.is-bare) .vam-read-head > .vam-level-dots { display: none; }
-.vam-level-read.is-bare .vam-read-head { position: relative; padding-inline-end: 32px; }
-.vam-level-read.is-bare .vam-read-head > .vam-level-dots { position: absolute; top: 6px; right: 0; }
+.vam-level-read:not(.is-bare, .is-text) .vam-read-head > .vam-level-dots { display: none; }
+.vam-level-read:is(.is-bare, .is-text) .vam-read-head { position: relative; padding-inline-end: 32px; }
+.vam-level-read:is(.is-bare, .is-text) .vam-read-head > .vam-level-dots { position: absolute; top: 6px; right: 0; }
 @media (hover: none) { .vam-view .vam-level-dots { opacity: 1; } }
 .vam-level-main { position: absolute; top: 10px; right: 20px; bottom: calc(58px + var(--vam-status-clearance, 0px)); min-width: 0; }
 .vam-read-page { display: flex; flex-direction: column; height: 100%; }
@@ -3397,6 +3397,9 @@ body:not(.show-view-header) .vam-book-reader-corner { display: block; }
 .vam-read-topic { display: none; overflow: hidden; text-overflow: ellipsis; }
 .is-thin .vam-read-topic { display: block; }
 .vam-read-topic::before { content: "›"; margin-inline-end: 4px; }
+.vam-view .is-flow .vam-read-path > .vam-read-pick-list { flex: none; margin-inline-start: auto; padding-inline: 10px; }
+.vam-view .is-flow .vam-read-path > .vam-read-pick-list + .vam-read-pick-list { margin-inline-start: 0; }
+.vam-view .is-flow .vam-read-path > .vam-read-pick-list[aria-pressed="true"] { background: color-mix(in srgb, var(--interactive-accent) 24%, var(--background-primary)); }
 .vam-view .is-flow .vam-read-path button:hover { background: var(--background-modifier-active-hover); }
 .vam-read-here { display: none; min-width: 0; overflow: hidden; color: var(--text-normal); font-weight: 700; text-overflow: ellipsis; }
 .vam-read-here::before { content: "›"; margin-inline-end: 5px; color: var(--text-muted); font-weight: 400; }
@@ -3415,6 +3418,7 @@ body:not(.show-view-header) .vam-book-reader-corner { display: block; }
 .vam-view .vam-read-parts > .vam-read-to-text { flex: none; color: var(--text-normal); font-weight: 650; }
 .vam-read-part-names { flex: 1 1 0; min-width: 0; color: var(--text-muted); }
 .vam-read-strip .vam-read-part-names { overflow: hidden; white-space: nowrap; }
+.vam-view .vam-read-strip .vam-read-parts button { white-space: nowrap; }
 /* Room to scroll the last name to the start of the line, so that it never starts with half a name. */
 .vam-read-strip .vam-read-part-names::after { content: ""; display: inline-block; width: 100%; }
 .vam-view .vam-read-parts .is-now { color: var(--text-accent); font-weight: 600; }
@@ -3505,7 +3509,6 @@ body:not(.show-view-header) .vam-book-reader-corner { display: block; }
 .vam-view button.vam-card-name { display: inline-flex; align-items: center; justify-content: flex-start; gap: 7px; max-width: 100%; color: var(--text-normal); font-weight: 550; white-space: nowrap; }
 .vam-card-name::before { content: ""; flex: none; width: 9px; height: 7px; border: 1.3px solid var(--text-muted); border-radius: 2px; box-shadow: 1.5px 1.5px 0 -0.2px var(--background-primary), 2px 2px 0 0 var(--text-muted); opacity: 0.85; }
 .vam-card-name > span { overflow: hidden; text-overflow: ellipsis; }
-.vam-view .vam-read-own { margin: 0 0 6px; font-size: 19px; font-weight: 700; }
 .is-flow .vam-read-paper { margin: 0 5px 16px 0; overflow: visible; }
 .is-flow .vam-read-paper-in { max-width: 840px; margin-inline: 0; }
 .vam-read-fold { display: flex; flex-wrap: wrap; gap: 6px 22px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--background-modifier-border); color: var(--text-muted); font-size: 14.5px; line-height: 1.55; }
@@ -3513,6 +3516,24 @@ body:not(.show-view-header) .vam-book-reader-corner { display: block; }
 .vam-read-fold > details[open] { flex: 1 0 100%; }
 .vam-read-fold summary { width: fit-content; cursor: pointer; }
 .vam-read-fold summary:hover { color: var(--text-normal); }
+/* A group (reading-way.ts): ▸ on a card says that it unfolds the cards below it here; without it a press opens the text. */
+.vam-read-fold-mark { display: inline-block; width: 0; height: 0; margin-inline-end: 9px; border-block: 5px solid transparent; border-inline-start: 7px solid var(--text-muted); transition: transform 0.12s; }
+.is-unfolded .vam-read-fold-mark { transform: rotate(90deg); }
+@media (prefers-reduced-motion: reduce) { .vam-read-fold-mark { transition: none; } }
+.vam-read-under > .vam-read-list { margin: 0 0 6px 26px; padding-inline: 14px 0; border-inline-start: 2px solid var(--background-modifier-border); }
+.vam-view .is-flow .vam-read-own-text { flex: none; height: auto; padding: 4px 16px; border: 1px solid var(--interactive-accent); border-radius: 8px; background: transparent; box-shadow: none; color: var(--text-normal); font-size: 15px; font-weight: 600; cursor: pointer; }
+.vam-view .is-flow .vam-read-own-text:is(:hover, :focus-visible) { background: color-mix(in srgb, var(--interactive-accent) 14%, transparent); }
+.vam-read-card .vam-read-own-text { margin-top: 8px; }
+.vam-read-none { margin-top: 8px; color: var(--text-muted); font-size: 15px; line-height: 1.5; }
+/* The text of one card, with nothing beside it. */
+.vam-level-read.is-text > .vam-level-menu, .vam-canvas.is-level-text:not(.is-level-picking) .vam-zoom-controls, .vam-canvas.is-level-text .vam-map-legend { display: none; }
+.vam-level-read.is-text.is-text > .vam-level-main { bottom: var(--vam-status-clearance, 0px); }
+.vam-read-alone { box-sizing: border-box; max-width: 840px; margin: 8px auto 0; }
+.vam-view .vam-read-path > .vam-related-back, .vam-view .vam-read-text-end > .vam-related-back { flex: 0 1 auto; margin: 0; }
+/* A long name is cut; the way to the whole map keeps its room. */
+.vam-view .is-flow .vam-read-path > .vam-related-back:first-child { flex: 0 1 auto; min-width: 0; }
+.vam-view .is-flow .vam-read-path > .vam-related-back + button { flex: none; }
+.vam-read-text-end { align-items: center; margin-bottom: 28px; }
 .vam-read-onward { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 0 5px 10px 0; }
 .vam-view .vam-read-onward button { display: block; width: 100%; height: auto; padding: 12px 18px; border: 1px solid var(--background-modifier-border-hover); border-radius: 12px; background: transparent; box-shadow: none; color: var(--text-normal); font-size: 17px; font-weight: 650; line-height: 1.4; text-align: start; white-space: normal; cursor: pointer; }
 .vam-view .vam-read-onward button:hover { border-color: var(--interactive-accent); }

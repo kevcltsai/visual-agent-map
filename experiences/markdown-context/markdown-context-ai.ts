@@ -1,8 +1,10 @@
+import { Buffer } from "node:buffer";
 import { attachmentPath } from "../visual-map/attachment-store";
 import type { PictureSlot } from "../../core/picture-slots";
 import { t } from "../../i18n";
 import { MarkdownView, requestUrl, TFile } from "obsidian";
 import { type ModelChoice } from "../../ai/model-resolution";
+import { downloadPicture, isPicturePublicUrl, type PictureFetch } from "../../core/steps/book-pipeline/image-fit-check";
 import { fitImageForInput } from "../../ui/fit-image-input";
 import { type CodexWebSearchEvent } from "../../ai/runtime/codex-app-server";
 import { type PreparedStep } from "../../core/step-runner";
@@ -32,6 +34,8 @@ export interface MarkdownContextAiHost {
 export class MarkdownContextAi {
   constructor(
     private readonly aiCalls: AiCalls,
+    /** The transport that asks no address inside the user's network. */
+    private readonly pictureFetch: PictureFetch,
     private readonly host: MarkdownContextAiHost
   ) {}
   async contextImage(image: HTMLImageElement, signal: AbortSignal): Promise<string> {
@@ -67,6 +71,13 @@ export class MarkdownContextAi {
     else if (/^https?:\/\//i.test(remote)) {
       // A web image the note already shows: canvas reads are blocked cross-origin, so fetch its bytes directly.
       try {
+        if (isPicturePublicUrl(new URL(remote))) {
+          const got = await downloadPicture(remote, this.pictureFetch, { signal, maxBytes: 10 * 1024 * 1024 });
+          if (!got.ok) throw new Error(got.reason);
+          return `data:${got.mime};base64,${Buffer.from(got.bytes).toString("base64")}`;
+        }
+        // The transport takes no http address and none inside the network. A note may show either, and the user picked this very picture,
+        // which Obsidian has already loaded from there: it is read as before, although an http address may still lead elsewhere.
         // requestUrl cannot be stopped; a stopped run does not wait for the download.
         const stopped = new Promise<never>((_, reject) => {
           signal.addEventListener("abort", () => reject(new Error(t("ui.ai_task_cancelled"))), { once: true });

@@ -281,6 +281,7 @@
     }
   ],
   "names": [
+    "ui.run_left_quiet",
     "ui.add_first_topic",
     "ui.ai_lock",
     "ui.ai_lock_hint",
@@ -455,6 +456,7 @@
     "ui.guide_example_back"
   ],
   "facts": {
+    "ui.deleted_notes_folder_0": "the name of a folder in the trash, not on the screen",
     "ui.0_moved": "a choice in the card settings",
     "ui.book_bar_chapters_0": "what a finished book holds; nothing is left when this stands there",
     "ui.book_bar_done_0_1_2": "what a finished book holds; nothing is left when this stands there",
@@ -963,6 +965,10 @@
     }
   ],
   "stored": {
+    "experiences/visual-map/note-backup.ts": {
+      "n": 2,
+      "what": "a random name for this computer, so another one that has the vault open keeps its earlier versions, and the answer to the one question about older versions; nothing of either is on the screen"
+    },
     "experiences/visual-map/tree-alignment.ts": {
       "n": 3,
       "what": "which cards changed since the last proofread: the tags on the cards"

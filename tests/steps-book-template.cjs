@@ -56,7 +56,7 @@ function oldFor(template, note) {
 }
 function write(template, note, mode, oldDetail, reply) {
   const aiDetail = mode === 'top' ? reply : M.canonicalDetail(reply, note, template);
-  const result = M.composeWriteback({ mode, oldDetail, aiDetail, summary: '本次摘要 S', template, language: note, now: NOW, backupPath: 'Backups/old.md' });
+  const result = M.composeWriteback({ mode, oldDetail, aiDetail, summary: '本次摘要 S', template, language: note, now: NOW });
   assert.equal(result.ok, true);
   return result.detail;
 }
@@ -70,8 +70,11 @@ const regressionKey = (id, language, mode) => `${id}/${language}/${mode}`;
 function regressionOutput(id, language, mode) {
   const note = M.noteLanguageOf(language);
   const template = builtinTemplate(id, language);
-  // The baseline names the backup with its folder; since 0.40.0 the line names the file only.
-  return write(template, note, mode, oldFor(template, note), replyFor(template, 'R')).replace(/ old\.md/, ' Backups/old.md');
+  // The baseline names the file of the earlier version; since 0.40.0 that one goes when Obsidian is closed, and the line does not name it.
+  return write(template, note, mode, oldFor(template, note), replyFor(template, 'R')).replace(
+    /(已重新寫入|已重新写入|Rewritten)$/m,
+    line => ({ 已重新寫入: '已重新寫入，舊版備份在 ', 已重新写入: '已重新写入，旧版备份在 ', Rewritten: 'Rewritten; the earlier version is backed up at ' })[line] + 'Backups/old.md'
+  );
 }
 const BASELINE = require('./fixtures/book-template-baseline.json');
 

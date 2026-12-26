@@ -4,7 +4,7 @@
  * - merge: the caller already has the rewritten Detail (canonicalDetail); this only fixes the update-log line.
  * - top: the new findings are inserted into the old Detail and nothing else changes. Every insert is recorded by its
  *   offset in the result, and the old Detail must come back byte for byte once the inserts are cut out again.
- * - fresh: the new Detail replaces the old one; the old log lines stay and one line points at the backup.
+ * - fresh: the new Detail replaces the old one; the old log lines stay and one line says that it was rewritten.
  *
  * Pure functions (no obsidian import) plus `backupNote`, which talks to a small port.
  */
@@ -52,8 +52,6 @@ export interface WritebackInput {
    * merge and fresh, a run with a plan: a "nothing new this time" line is left out, with the heading it leaves empty.
    */
   planned?: boolean;
-  /** fresh: where the old note was backed up. */
-  backupPath?: string;
   /** Test seam: lets a test damage the assembled top result to prove the invariant check blocks it. */
   afterAssemble?: (detail: string) => string;
 }
@@ -71,7 +69,7 @@ export function formatDate(now: Date): string {
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 }
 
-function formatTime(now: Date): string {
+export function formatTime(now: Date): string {
   const pad = (value: number) => String(value).padStart(2, "0");
   return `${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
 }
@@ -852,7 +850,7 @@ export function composeWriteback(raw: WritebackInput): WritebackResult {
       return [...lines.slice(0, -1), withChanges(lines.at(-1)!, input)];
     });
   } else {
-    const line = `${logMarker(oldLines)}${formatDate(input.now)}\u3000${translate(input.language, "note.writeback_fresh_replaced_0", (input.backupPath ?? "").split("/").pop()!)}`;
+    const line = `${logMarker(oldLines)}${formatDate(input.now)}\u3000${translate(input.language, "note.writeback_fresh")}`;
     const logged = withChanges(line, input);
     detail = withLogLines(input.aiDetail, view, key, heading, input.language, () => [...oldLines, logged]);
   }

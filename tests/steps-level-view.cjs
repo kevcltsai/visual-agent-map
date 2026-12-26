@@ -182,7 +182,10 @@ async function harness({ mapView, more = [], notices = [] } = {}) {
   view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = dom.element('div'); view.edgeLayer.zonesEl = dom.element('g'); view.render = () => {};
   view.mapWrite.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
   await view.mapWrite.hydrate();
-  return { view, repo, contents, settings, notices, id: title => view.map.nodes.find(n => view.notes.get(n.id)?.title === title).id };
+  const id = title => view.map.nodes.find(n => view.notes.get(n.id)?.title === title).id;
+  /** These cards have a text of their own. */
+  const text = (...titles) => titles.forEach(title => Object.assign(view.notes.get(id(title)), { detail: `What ${title} says at length.` }));
+  return { view, repo, contents, settings, notices, id, text };
 }
 
 test('逐層看 is what a map opens with; 「摘要全開」 chosen last stays', async () => {
@@ -196,6 +199,7 @@ test('逐層看 is what a map opens with; 「摘要全開」 chosen last stays',
 
 test('picking several cards stays in 逐層看: the open card stays open and selected, a press ticks, and when it ends reading goes on', async () => {
   const h = await harness({ more: [['C', 400]] }), { levels, selection } = h.view, press = (id, keys = {}) => levels.press(keys, id, () => levels.open(id));
+  h.text('A', 'B', 'C');
   h.view.selectionState.applySelectionChange = () => {};
   levels.host.keysAreLoose = () => false;
   const paint = () => { levels.settle(); levels.endPicking(); };
@@ -344,6 +348,7 @@ test('a map with two trees opens before its trees have a size', async () => {
 
 test('a card open already: the map centring it again keeps the list or the sentence that shows; a click starts it afresh', async () => {
   const h = await harness(), { levels } = h.view;
+  h.text('A');
   levels.settle();
   levels.open(h.id('A'));
   levels.passage = { quote: 'One sentence.', seen: true };
@@ -465,9 +470,10 @@ test('查不到來源: a press on the tag, on the map or in 逐層看, says why,
   assert.ok(tag(), 'a new text is marked again');
 });
 
-test('a card read before opens on the tab it was left on; one not read yet starts with the cards below', async () => {
+test('in the reading screen with tabs a card read before opens on the tab it was left on; one not read yet starts with the cards below', async () => {
   const h = await harness({ more: [['C', 800]] }), { levels } = h.view, node = title => h.view.map.nodes.find(n => n.id === h.id(title));
   node('C').parentId = h.id('B');
+  h.settings.readingLook = 'tabs';
   levels.settle();
   levels.open(h.id('B'));
   assert.equal(levels.show, 'kids');
@@ -480,6 +486,198 @@ test('a card read before opens on the tab it was left on; one not read yet start
   levels.open(h.id('A'));
   levels.open(h.id('B'));
   assert.equal(levels.show, 'kids', 'the list of related cards is not opened again by itself');
+});
+
+// ---- A group, and the text of one card (reading-way.ts) ------------------------------------------------------------------------------
+
+/** Root over A, B and D; B over C and E; C over F. B, C, D and F have a text. */
+async function groups() {
+  const h = await harness({ more: [['C', 800], ['D', 400], ['E', 800], ['F', 1200]] }), { levels } = h.view, selected = [];
+  const under = (title, parent) => { h.view.map.nodes.find(n => n.id === h.id(title)).parentId = h.id(parent); };
+  under('C', 'B'); under('E', 'B'); under('F', 'C');
+  h.text('B', 'C', 'D', 'F');
+  levels.host.select = node => selected.push(node.id);
+  levels.settle();
+  const names = ids => [...ids].map(id => h.view.notes.get(id).title);
+  const shown = () => ({ at: levels.at && names([levels.at])[0], text: levels.readsText, here: levels.here && names([levels.here])[0], unfolded: names(levels.way.unfolded), asked: names(levels.way.asked) });
+  const tree = levels.trees.get(h.id('Root')).tree;
+  levels.lastShown = () => h.id('Root');
+  return { ...h, levels, selected, shown, tree, press: title => levels.pressed(tree, h.id(title)), open: (title, how) => levels.open(h.id(title), true, how) };
+}
+test('a press on the whole map opens the group a card stands in, unfolded down to it; never a text', async () => {
+  for (const [title, at, unfolded] of [['Root', 'Root', []], ['B', 'B', []], ['D', 'Root', []], ['E', 'B', []], ['C', 'B', ['C']], ['F', 'B', ['C']], ['A', 'Root', []]]) {
+    const h = await groups();
+    h.open(title, { group: true });
+    assert.deepEqual(h.shown(), { at, text: false, here: title, unfolded, asked: [] }, title);
+    assert.deepEqual(h.selected, [h.id(title)], 'the chat is about the card pressed');
+  }
+});
+test('back from a text always shows its card: a search that found it while another group was open, and the first text further down', async () => {
+  const h = await groups();
+  h.open('Root', { group: true });
+  h.open('F');
+  h.levels.back();
+  assert.deepEqual([h.shown().at, h.shown().unfolded], ['B', ['C']], 'found by a search: its own group');
+  h.levels.way.clear();
+  h.open('Root', { group: true });
+  h.open('F', { text: true });
+  h.levels.back();
+  assert.deepEqual([h.shown().at, h.shown().here, h.shown().unfolded], ['Root', 'F', ['B', 'C']], 'read from there: that page, unfolded down to it');
+});
+test('the second half of a double-click selects no word on the page it opened; a later one does', () => {
+  const { ignoresSecondPress } = replay.load(`${base}/reading-page.ts`, { obsidian });
+  let press, opened = true;
+  ignoresSecondPress({ addEventListener: (type, run) => { assert.equal(type, 'mousedown'); press = run; } }, () => opened);
+  const held = detail => { let stopped = false; press({ detail, preventDefault: () => { stopped = true; } }); return stopped; };
+  assert.deepEqual([held(1), held(2)], [false, true]);
+  opened = false;
+  assert.equal(held(2), false);
+});
+test('a text ends with the way back, also when the card has cards below: only its group says where reading goes on', async () => {
+  const { levels, tree, open, id } = await groups();
+  open('B', { group: true });
+  assert.ok(levels.nextOf(tree, id('B')).length, 'the group leads on');
+  open('B', { text: true });
+  assert.equal(levels.readsText, true);
+  assert.deepEqual([...levels.nextOf(tree, id('B'))], []);
+});
+test('from elsewhere (search, a link, a related card) a text opens; a card without one says so where it stands', async () => {
+  const h = await groups();
+  h.open('F');
+  assert.deepEqual([h.shown().at, h.shown().text], ['F', true]);
+  h.levels.back();
+  assert.deepEqual(h.shown(), { at: 'B', text: false, here: 'F', unfolded: ['C'], asked: [] }, 'back to its group, unfolded down to it');
+  h.open('E');
+  assert.deepEqual(h.shown(), { at: 'B', text: false, here: 'E', unfolded: ['C'], asked: ['E'] });
+  h.open('B');
+  assert.equal(h.shown().text, false, 'with cards below the group comes first');
+  h.levels.land(h.id('B'), 'at length');
+  assert.deepEqual([h.shown().at, h.shown().text, h.levels.passage.quote], ['B', true, 'at length'], 'one sentence of it: its text');
+  h.levels.land(h.id('F'), 'at length');
+  assert.deepEqual([h.shown().at, h.shown().text], ['F', true], 'also when its group is what was open');
+});
+test('a press in a group unfolds, opens a text, or says that there is none; back leads to that group as it was', async () => {
+  const h = await groups();
+  h.open('Root', { group: true });
+  h.press('B');
+  h.press('C');
+  assert.deepEqual(h.shown(), { at: 'Root', text: false, here: 'C', unfolded: ['B', 'C'], asked: [] }, 'nobody leaves the page');
+  h.press('E');
+  assert.deepEqual(h.shown().asked, ['E']);
+  h.press('E');
+  assert.deepEqual(h.shown().asked, []);
+  h.press('F');
+  assert.deepEqual([h.shown().at, h.shown().text], ['F', true]);
+  h.levels.back();
+  assert.deepEqual(h.shown(), { at: 'Root', text: false, here: 'F', unfolded: ['B', 'C'], asked: [] }, 'the group it was opened from, not the nearest one');
+  h.open('C', { text: true });
+  assert.deepEqual([h.shown().at, h.shown().text], ['C', true], '「讀內文」 of a card with cards below');
+  h.levels.back();
+  assert.deepEqual([h.shown().at, h.shown().here], ['Root', 'C']);
+  h.press('C');
+  assert.deepEqual(h.shown().unfolded, ['B'], 'pressed again it folds');
+  h.levels.back();
+  assert.deepEqual([h.levels.at, h.levels.was], [null, h.id('C')], 'then the whole map, at the card read last');
+});
+test('a link in a text leads back to that text, also from the group of a card without one', async () => {
+  const h = await groups();
+  h.open('D');
+  h.open('F', { link: h.id('D') });
+  assert.equal(h.levels.linkTo(h.id('F')).from, h.id('D'));
+  h.levels.back();
+  assert.deepEqual([h.shown().at, h.shown().text], ['D', true]);
+  h.open('E', { link: h.id('D') });
+  assert.deepEqual([h.shown().at, h.shown().here], ['B', 'E']);
+  h.open('B', { text: true });
+  assert.equal(h.levels.linkTo(h.id('B')), null, 'another page of the same card is not where the link led');
+  h.levels.back();
+  h.levels.back();
+  assert.deepEqual([h.shown().at, h.shown().text], ['D', true]);
+});
+test('the lists of a text belong to it: from there back leads to where the text was opened', async () => {
+  const h = await groups();
+  h.open('Root', { group: true });
+  h.open('D', { text: true });
+  h.levels.show = 'related';
+  h.levels.beside = 'text';
+  assert.equal(h.levels.readsText, true);
+  h.open('D', { text: true, part: '' });
+  h.levels.back();
+  assert.deepEqual([h.shown().at, h.shown().here], ['Root', 'D']);
+  h.levels.show = 'related';
+  h.levels.beside = 'kids';
+  assert.equal(h.levels.readsText, false, 'the list of a group');
+});
+test('from a jump to another map one comes back to the same page, with its group unfolded', async () => {
+  const h = await groups();
+  h.open('B', { group: true });
+  h.open('C', { text: true });
+  h.levels.show = 'related';
+  h.levels.beside = 'text';
+  const left = h.levels.place();
+  h.levels.back();
+  h.open('C');
+  assert.equal(h.shown().at, 'B', 'opened anew it is a group');
+  h.levels.restore(left);
+  assert.deepEqual([h.shown().at, h.shown().text, h.levels.show], ['C', true, 'related']);
+});
+test('the map search may ask for the same card again: the page stays, also when the card stands in a group', async () => {
+  const h = await groups();
+  h.open('E', { group: true });
+  h.press('C');
+  h.open('E', { group: true });
+  h.levels.open(h.id('E'), false);
+  assert.deepEqual(h.shown().asked, [], 'nothing was asked anew');
+});
+test('a card being named: a new one has a page of its own, one that says something is named where it stands', async () => {
+  const h = await groups(), { levels } = h;
+  h.view.notes.get(h.id('E')).summary = h.view.notes.get(h.id('E')).preview = '';
+  h.open('Root', { group: true });
+  levels.showNaming(h.id('E'));
+  assert.deepEqual([h.shown().at, h.shown().text], ['E', true]);
+  h.open('Root', { group: true });
+  levels.showNaming(h.id('D'));
+  assert.deepEqual([h.shown().at, h.shown().here], ['Root', 'D']);
+  levels.showNaming(h.id('F'));
+  assert.deepEqual([h.shown().at, h.shown().unfolded], ['B', ['C']], 'not in sight: its group opens');
+});
+test('what a page showed may go: the group with the card is what is left', async () => {
+  const h = await groups(), { levels } = h;
+  h.open('C', { text: true });
+  h.view.notes.get(h.id('C')).detail = '';
+  levels.fit();
+  assert.deepEqual(h.shown(), { at: 'B', text: false, here: 'C', unfolded: ['C'], asked: [] }, 'its text was removed');
+  h.open('D');
+  h.view.notes.get(h.id('D')).detail = '';
+  levels.fit();
+  assert.deepEqual([h.shown().at, h.shown().text], ['D', true], 'nothing below either: the page says so and has what makes a text');
+});
+test('the arrows: from a group to the group beside it, a text only scrolls', async () => {
+  const h = await groups(), { levels, tree } = h, part = { scrollTop: 100, dataset: { scroll: 'page' } };
+  h.view.map.nodes.find(n => n.id === h.id('E')).parentId = h.id('D');
+  levels.settle();
+  const now = levels.trees.get(h.id('Root')).tree;
+  h.open('B', { group: true });
+  levels.walkGroup({ key: 'ArrowDown' }, now, part);
+  assert.equal(h.shown().at, 'D');
+  levels.walkGroup({ key: 'ArrowUp' }, now, part);
+  assert.equal(h.shown().at, 'B');
+  levels.walkGroup({ key: 'ArrowUp' }, now, part);
+  assert.equal(h.shown().at, 'B', 'A has nothing below: there is no group before this one');
+  h.open('F');
+  levels.walkGroup({ key: 'ArrowDown' }, now, part);
+  assert.deepEqual([h.shown().at, part.scrollTop > 100], ['F', true]);
+  let kept = 0;
+  levels.scrollers = () => [part];
+  const event = key => ({ key, target: { closest: () => null }, preventDefault: () => kept++, stopPropagation: () => kept++ });
+  for (const key of ['Escape', 'a']) levels.onReadingKey(event(key), tree);
+  assert.equal(kept, 0, 'every other key is left to the map: Esc is answered there');
+});
+test('the end of a group: the first text in it, wherever it is, and the next group; the end of a text offers no other card', async () => {
+  const h = await groups(), { levels, tree } = h, next = id => levels.nextOf(tree, h.id(id)).map(({ title, kind }) => [kind, title]);
+  assert.deepEqual(plain(next('Root')), [['below', 'B']], 'A has none');
+  assert.deepEqual(plain(next('B')), [['below', 'C']]);
+  assert.deepEqual(plain(next('F')), []);
 });
 
 test('trees far apart on the map stand close together in 逐層看, in the same order; one beside another stays where it is', () => {
@@ -550,19 +748,20 @@ test('the map\'s own camera comes back: after presenting, and when nothing was r
   assert.deepEqual(plain(map.viewport), { x: -200, y: -300, zoom: 1 }, 'nothing was read since');
 });
 
-test('the open card is removed: the one above it opens, and Undo opens the card again unless another was opened since', async () => {
+test('the open card is removed: the group above it opens, and Undo opens the card again unless another was opened since', async () => {
   const h = await harness({ more: [['C', 800]] }), { levels, map } = h.view, c = h.id('C');
   map.nodes.find(n => n.id === c).parentId = h.id('B');
   const { viewportEl, stageEl } = h.view.mapCanvas = Object.assign(h.view.mapCanvas, { viewportEl: dom.element('div'), stageEl: dom.element('div') });
   assert.ok(viewportEl && stageEl);
+  h.text('A', 'C');
   const all = map.nodes, paint = nodes => { map.nodes = nodes; levels.settle(); levels.paintAll(); };
   paint(all);
   levels.open(c);
   levels.trail = [h.id('B')];
   paint(all.filter(n => n.id !== c));
-  assert.equal(levels.readingId, h.id('B'));
+  assert.deepEqual([levels.readingId, levels.here], [h.id('Root'), h.id('B')], 'nothing is below B any more: it is read in the group of the topic');
   paint(all);
-  assert.equal(levels.readingId, c);
+  assert.deepEqual([levels.readingId, levels.readsText], [c, true]);
   levels.trail = [h.id('B')];
   paint(all.filter(n => n.id !== c));
   levels.open(h.id('A'));
@@ -638,6 +837,7 @@ test('the topic of the map opens with the conclusions of the cards below it, lik
   assert.match(page('kids'), /2 cards below\|Text\|.*What A says\..*What B says\./);
   assert.doesNotMatch(page('text'), /What A says/);
   // Left on its text, it opens there again; a topic with nothing below has only its text.
+  h.settings.readingLook = 'tabs';
   levels.show = 'text';
   levels.open(h.id('A'));
   assert.equal(levels.show, 'text');
@@ -660,19 +860,21 @@ test('a card with a text is read without buttons to edit it; one without a text 
 
 test('a research on the card being read can be stopped there, and a slow one sent again: the buttons of the hidden card stand beside its state, once, and go with it', async () => {
   const h = await harness(), { levels } = h.view, a = h.id('A'), head = dom.element('div'), pressed = [], here = {};
+  h.text('A');
   levels.settle();
   levels.open(a);
   const behind = { '.vam-node-stop': { textContent: 'Stop research', click: () => pressed.push('stop') } };
   h.view.mapCanvas.cardEls = new Map([[a, { querySelector: selector => behind[selector.split(' > ')[1]] ?? null }]]);
+  const { paintRun } = replay.load(`${base}/card-parts.ts`, { obsidian });
   const made = head.createEl.bind(head);
   head.createEl = (tag, options) => (here[options.cls] = Object.defineProperty(Object.assign(made(tag, options), { remove() { delete here[options.cls]; } }), 'textContent', { value: '', writable: true }));
   head.querySelector = selector => here[selector.split('> .')[1]] ?? null;
-  levels.paintRun(head);
+  paintRun(levels.host, head, a);
   const first = here['vam-read-stop'];
   assert.deepEqual(Object.keys(here), ['vam-read-stop'], 'nothing is slow yet');
   behind['.vam-node-resend'] = { textContent: 'Send again', click: () => pressed.push('resend') };
   behind['.vam-research-slow'] = { textContent: 'Slow, still waiting' };
-  levels.paintRun(head);
+  paintRun(levels.host, head, a);
   assert.equal(here['vam-read-stop'], first, 'the same button stays, so a press on it is not lost');
   assert.equal(first.textContent, 'Stop research');
   assert.deepEqual([here['vam-read-resend'].textContent, here['vam-read-resend'].title], ['Send again', 'Slow, still waiting']);
@@ -680,10 +882,10 @@ test('a research on the card being read can be stopped there, and a slow one sen
   here['vam-read-resend'].click();
   assert.deepEqual(pressed, ['stop', 'resend']);
   delete behind['.vam-node-resend'];
-  levels.paintRun(head);
+  paintRun(levels.host, head, a);
   assert.deepEqual(Object.keys(here), ['vam-read-stop'], 'sent again: the button goes, stop stays');
   delete behind['.vam-node-stop'];
-  levels.paintRun(head);
+  paintRun(levels.host, head, a);
   assert.deepEqual(here, {}, 'nothing runs, no button');
 });
 

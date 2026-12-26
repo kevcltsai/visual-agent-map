@@ -100,6 +100,7 @@ export class MapChatRecordSession {
         missing.map(item => ({
           turn: ++this.turnSeq,
           message: item.question.text,
+          ...(item.question.origin?.button ? { button: true as const } : {}),
           reply: item.answer.text,
           lines: item.answer.lines.map(line => ({ status: settledLine(line).status, text: settledLine(line).text })),
           modelLabel: item.answer.modelLabel ?? "",
@@ -125,6 +126,7 @@ export class MapChatRecordSession {
       type: "turn_start",
       turn: number,
       message: origin.text,
+      ...(origin.button ? { button: true as const } : {}),
       ...(autoApply ? { autoApply: true as const } : {}),
       ...(origin.chain
         ? {

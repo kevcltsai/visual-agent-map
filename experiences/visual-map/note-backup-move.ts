@@ -1,7 +1,7 @@
 import { FileSystemAdapter, TFolder, type App, type TFile } from "obsidian";
 import { errorMessage } from "../../core/error-message";
-import { backupFolderOf, freeName, oldBackupFolders } from "../../core/note-backup-files";
-import { moveUnseen } from "../../store-fs-adapter";
+import { BACKUP_ROOT, cardFolderOf, freeName, oldBackupFolders } from "../../core/note-backup-files";
+import { moveUnseen, removeEmptyFolder } from "../../store-fs-adapter";
 import type { NoteBackups } from "./note-backup";
 
 /** So many files are moved together; then Obsidian, which hears of each, gets a moment to draw. */
@@ -23,17 +23,27 @@ export function whenLinksRead(app: App, register: (stop: () => void) => void, wo
 /** A name with a quotation mark or a backslash is written differently in JSON. */
 const inJson = (text: string): string => JSON.stringify(text).slice(1, -1);
 
-/** The old files the user has put to a use of their own: linked from a note, a canvas or a bookmark, named as a card's source, or open. They stay. */
-async function inUse(app: App, old: readonly TFile[]): Promise<Set<string>> {
+/** The versions the user has put to a use of their own: linked from a note, a canvas or a bookmark, named as a card's source, or open. They stay. */
+export async function inUse(app: App, versions: readonly string[]): Promise<Set<string>> {
   const { vault, metadataCache, workspace } = app;
-  const paths = new Set(old.map(file => file.path));
+  const paths = new Set(versions);
   const used = new Set<string>();
-  const folders = [...new Set(old.map(file => file.path.slice(0, file.path.lastIndexOf("/"))))];
+  const folders = [...new Set(versions.map(path => path.slice(0, path.lastIndexOf("/"))))];
   const add = (path: unknown): void => {
     if (typeof path === "string" && paths.has(path)) used.add(path);
   };
   for (const [from, targets] of Object.entries(metadataCache.resolvedLinks))
     if (!paths.has(from)) for (const path of Object.keys(targets)) add(path);
+  // A link to a file Obsidian does not show leads nowhere for it, and may name the file with or without its folder and ending.
+  const byName = new Map<string, string[]>();
+  for (const path of versions) {
+    const name = path.slice(path.lastIndexOf("/") + 1, -".md".length);
+    byName.set(name, [...(byName.get(name) ?? []), path]);
+  }
+  for (const [from, targets] of Object.entries(metadataCache.unresolvedLinks))
+    if (!paths.has(from))
+      for (const link of Object.keys(targets))
+        byName.get(link.slice(link.lastIndexOf("/") + 1).replace(/\.md$/, ""))?.forEach(add);
   for (const file of vault.getMarkdownFiles()) {
     if (paths.has(file.path)) continue;
     const front = metadataCache.getFileCache(file)?.frontmatter;
@@ -60,13 +70,13 @@ const same = (a: ArrayBuffer, b: ArrayBuffer): boolean => {
 };
 
 /** A folder that held only what was moved goes; one with anything else in it stays. */
-async function dropEmpty({ vault: { adapter } }: App, folder: string): Promise<void> {
+export async function dropEmpty({ vault: { adapter } }: App, folder: string): Promise<void> {
   if (!(await adapter.exists(folder))) return;
   const { files, folders } = await adapter.list(folder);
   const finder = `${folder}/.DS_Store`; // made by macOS in every folder that was looked at
   if (folders.length || files.some(file => file !== finder)) return;
   if (files.length) await adapter.remove(finder);
-  await adapter.rmdir(folder, false);
+  await removeEmptyFolder(adapter as FileSystemAdapter, folder);
 }
 
 export interface BackupMove {
@@ -93,7 +103,10 @@ export async function moveOldBackups(
   const { adapter } = app.vault;
   const old = backups.oldFiles();
   if (!old.length || !(adapter instanceof FileSystemAdapter)) return result;
-  const used = await inUse(app, old);
+  const used = await inUse(
+    app,
+    old.map(file => file.path)
+  );
   const namesIn = async (folder: string): Promise<Set<string>> => {
     if (!(await adapter.exists(folder))) await adapter.mkdir(folder);
     return new Set((await adapter.list(folder)).files.map(path => path.slice(folder.length + 1).toLocaleLowerCase()));
@@ -102,7 +115,7 @@ export async function moveOldBackups(
   const given = new Set<string>();
   const move = async (file: TFile): Promise<void> => {
     const before = await adapter.readBinary(file.path);
-    const folder = backupFolderOf(new TextDecoder().decode(before));
+    const folder = `${BACKUP_ROOT}/${cardFolderOf(new TextDecoder().decode(before))}`;
     const names = await namesIn(folder);
     const place = (name: string): string => `${folder}/${name}`.toLocaleLowerCase();
     const to = `${folder}/${freeName(file.name, { has: name => names.has(name) || given.has(place(name)) })}`;

@@ -1,4 +1,4 @@
-import { rename } from "node:fs/promises";
+import { rename, rmdir } from "node:fs/promises";
 import type { StoreAdapter } from "./store-adapter";
 
 /** Obsidian's `FileSystemAdapter` surface used here (vault-relative paths in, absolute path out). */
@@ -40,3 +40,7 @@ export function withAtomicReplace(
  */
 export const moveUnseen = (adapter: { getFullPath(path: string): string }, from: string, to: string): Promise<void> =>
   rename(adapter.getFullPath(from), adapter.getFullPath(to));
+
+/** Removes a folder that is empty, and throws for any other. Obsidian's own `rmdir` without its contents fails on every folder (1.16). */
+export const removeEmptyFolder = (adapter: { getFullPath(path: string): string }, folder: string): Promise<void> =>
+  rmdir(adapter.getFullPath(folder));

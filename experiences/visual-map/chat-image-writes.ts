@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { type App, requestUrl } from "obsidian";
+import { type App } from "obsidian";
 import { errorMessage } from "../../core/error-message";
 import { imageMarkdown, type ImageCandidate } from "../../core/image-candidates";
 import { dedupeImageEmbeds, imageKeysIn } from "../../core/image-keys";
@@ -36,7 +36,7 @@ export interface ChatImageWritesHost {
   readonly app: App;
   readonly plugin: Pick<
     VisualAgentMapPlugin,
-    "aiCalls" | "checkImageSuitability" | "mutate" | "repo" | "settings" | "topicRuns"
+    "aiCalls" | "checkImageSuitability" | "coverSources" | "mutate" | "repo" | "settings" | "topicRuns"
   >;
   readonly session: MapSession;
   closed(): boolean;
@@ -296,9 +296,11 @@ export class ChatImageWrites {
     }
     return result;
   }
-  /** The bytes of a picked picture (a seam: it needs the network). */
-  async fetchImage(url: string): Promise<ArrayBuffer> {
-    return (await requestUrl({ url, method: "GET", throw: true })).arrayBuffer;
+  /** The bytes of a picked picture, by the transport that asks no address inside the user's network (a seam: it needs the network). */
+  async fetchImage(url: string, signal: AbortSignal): Promise<ArrayBuffer> {
+    const data = await this.host.plugin.coverSources.webFile(url, signal);
+    if (!data) throw new Error("The picture cannot be had");
+    return data;
   }
 }
 

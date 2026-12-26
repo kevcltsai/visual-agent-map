@@ -133,6 +133,7 @@ test('deleting a tab asks nothing and goes back to the original; its undo brings
   assert.equal(h.pv.any(), false);
   assert.ok(![h.root, ...h.kids].some(node => h.contents.get(node.path).includes(tab.id)), 'nothing of it stays in the notes');
   assert.equal(h.pv.tabsOf(h.root.id).length, 0);
+  assert.ok([...h.app.vault.adapter.trash.values()].filter(text => text.includes(tab.id)).length, 'its texts are in the trash');
   await h.undos.at(-1).undo();
   h.pv.display(h.view.map.nodes);
   await h.read();

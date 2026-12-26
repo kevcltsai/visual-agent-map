@@ -103,10 +103,12 @@ test('the page opens in the reading view: a card opens for reading, its parts le
     assert.deepEqual([whole.levels, whole.reading, whole.pressed], [true, false, ['Read']]);
     const heat = await after(() => click(CARD('heat')));
     assert.deepEqual([heat.reading, heat.title], [true, 'Heat and food']);
-    assert.match(heat.text, /Heat changes proteins/, 'its note is on the page');
+    assert.equal(heat.text, '', 'its cards first; its own text is one press away');
     assert.equal(heat.names, 2, 'the cards two levels down stand by name');
-    assert.equal((await after(() => evaluate(press('Maillard reaction →')))).title, 'Maillard reaction');
-    assert.equal((await after(() => evaluate(press('One level up')))).title, 'Heat and food');
+    const text = await after(() => evaluate(press('Read text')));
+    assert.match(text.text, /Heat changes proteins/, 'its note is on the page');
+    assert.deepEqual([text.names, await evaluate(`document.querySelectorAll('.vam-read-card').length`)], [0, 0], 'nothing but the text');
+    assert.deepEqual((await after(() => evaluate(press('Back to')))).text, '');
     await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
     await pause(700);
     const back = await state();
@@ -172,7 +174,8 @@ test('a picture in the text of a card is as large as in its note, and a size wri
   const { nodes } = payload(), img = (name, size = '') => `<p>Text.</p><p><img src="vam-asset:${name}" alt="${name}"${size}></p>`;
   nodes.find(item => item.id === 'heat').detailHtml = img('square') + img('small') + img('square', ' width="500"') + '<h2>Sources</h2>' + img('square');
   const assets = { square: pngDataUri(900, 900, [60, 60, 180]), small: pngDataUri(120, 80, [180, 60, 60]) };
-  return visit(t, { shown: true, card: 'heat', sources: ['Sources'] }, async ({ evaluate }) => {
+  return visit(t, { shown: true, card: 'heat', sources: ['Sources'] }, async ({ evaluate, after }) => {
+    await after(() => evaluate(press('Read text')));
     const { sizes, cap } = await evaluate(`(() => {
       for (const part of document.querySelectorAll('.vam-read-paper details')) part.open = true;
       return { cap: Math.min(innerHeight * 0.6, 440), sizes: [...document.querySelectorAll('.vam-read-paper img')].map(el => { const box = el.getBoundingClientRect(); return [Math.round(box.width), Math.round(box.height)]; }) };

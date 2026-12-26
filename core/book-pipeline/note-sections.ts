@@ -408,44 +408,26 @@ export function normalizeWorkRecords(detail: string): string {
   return hideUpdateLog(hideResearchSection(dropRecordCopies(detail)));
 }
 
+/** The write-back's own "rewritten" line, in any note language. */
+const REWRITTEN_LINE = new RegExp(
+  `^(?:[-*+][ \\t]+)?\\d{4}-\\d{2}-\\d{2}\u3000(?:${NOTE_LANGUAGES.map(locale => escapeRegExp(translate(locale, "note.writeback_fresh"))).join("|")})$`
+);
+/** The same line as it was written while versions were kept for good: it also names the file of the earlier version. */
+const REPLACED_LINES = NOTE_LANGUAGES.map(locale =>
+  translate(locale, "note.writeback_fresh_replaced_0", "\u0000").split("\u0000").map(escapeRegExp)
+).map(([head, tail]) => new RegExp(`^(?:[-*+][ \\t]+)?\\d{4}-\\d{2}-\\d{2}\u3000${head}.+${tail}$`));
+
 /**
  * A write-back result (the author's text plus the write-back's own log section) with the pipeline's own log lines moved into the hidden
- * callout: a line is the pipeline's when it is one of `known` (the card's earlier log lines) or the write-back's "replaced with new
- * research, backup at <path>.md" line. A log line the author wrote, and every other section the author wrote, stays visible.
+ * callout: a line is the pipeline's when it is one of `known` (the card's earlier log lines) or the write-back's "rewritten" line,
+ * exactly. A log line the author wrote, and every other section the author wrote, stays visible.
  */
-export function hidePipelineLog(detail: string, known: ReadonlySet<string>, backupPath?: string): string {
-  const marker = "\u0000";
-  const shapes = NOTE_LANGUAGES.map(locale =>
-    translate(locale, "note.writeback_fresh_replaced_0", marker).split(marker)
-  ).filter(parts => parts.length === 2);
-  // Only the exact line the write-back made for this write. The write-back takes its own backup of the card (same note name, a newer time
-  // stamp, so another file than the pipeline's `backupPath`): the line must name `<note name> <date> <time>[ (n)].md`, without a folder
-  // since it is one Obsidian does not show. A log line the author wrote (any other text or a folder) stays visible.
-  const stamp = /^(?:.*\/)?(.+) \d{4}-\d{2}-\d{2} \d{6}(?: \(\d+\))?\.md$/.exec(backupPath ?? "");
-  const pathShape = stamp ? `${escapeRegExp(stamp[1])} \\d{4}-\\d{2}-\\d{2} \\d{6}(?: \\(\\d+\\))?\\.md` : "";
-  const ownLine = stamp
-    ? shapes.map(
-        ([head, tail]) =>
-          new RegExp(
-            `^(?:[-*+][ \\t]+)?\\d{4}-\\d{2}-\\d{2}\u3000${escapeRegExp(head)}${pathShape}${escapeRegExp(tail)}$`
-          )
-      )
-    : [];
-  return hideUpdateLog(dropRecordCopies(detail), line => known.has(line) || ownLine.some(re => re.test(line)));
+export function hidePipelineLog(detail: string, known: ReadonlySet<string>): string {
+  return hideUpdateLog(dropRecordCopies(detail), line => known.has(line) || REWRITTEN_LINE.test(line));
 }
 
-/** Whether a log line (plain text) is the write-back's "rewritten, old version backed up at <path>" line, in any note language. */
-function replacedLineTest(): (line: string) => boolean {
-  const marker = "\u0000";
-  const shapes = NOTE_LANGUAGES.map(locale =>
-    translate(locale, "note.writeback_fresh_replaced_0", marker).split(marker)
-  ).filter(parts => parts.length === 2);
-  const res = shapes.map(
-    ([head, tail]) =>
-      new RegExp(`^(?:[-*+][ \\t]+)?\\d{4}-\\d{2}-\\d{2}\u3000${escapeRegExp(head)}.+${escapeRegExp(tail)}$`)
-  );
-  return line => res.some(re => re.test(line));
-}
+/** Whether a log line (plain text) says that the card was rewritten. */
+const isReplaced = (line: string): boolean => REWRITTEN_LINE.test(line) || REPLACED_LINES.some(re => re.test(line));
 
 /** The dated log lines the write-back keeps in the work records (plain text, the `> ` prefix removed). */
 export function workLogLines(detail: string): string[] {
@@ -459,8 +441,7 @@ export function workLogLines(detail: string): string[] {
 export function carryWorkLog(oldDetail: string, newDetail: string): string {
   const newLines = workLogLines(newDetail);
   const have = new Set(newLines);
-  // "Rewritten, backup at <path>" lines do not pile up: only the latest one stays (this write's own, else the newest earlier one).
-  const isReplaced = replacedLineTest();
+  // "Rewritten" lines do not pile up: only the latest one stays (this write's own, else the newest earlier one).
   const oldLines = workLogLines(oldDetail);
   const lastOldReplaced = oldLines.filter(isReplaced).pop();
   const keepOldReplaced = newLines.some(isReplaced) ? undefined : lastOldReplaced;

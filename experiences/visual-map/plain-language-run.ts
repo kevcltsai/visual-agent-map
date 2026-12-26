@@ -499,11 +499,16 @@ export class PlainLanguageRun {
       return left;
     };
     try {
+      const found: Array<{ file: TFile; path: string; title: string; before: string }> = [];
       for (const { path, title } of cards) {
         const file = vault.getAbstractFileByPath(path);
         if (!(file instanceof TFile)) continue;
-        let before = await vault.read(file);
-        if (removePlainTab(before, tabId) === before) continue;
+        const before = await vault.read(file);
+        if (removePlainTab(before, tabId) !== before) found.push({ file, path, title, before });
+      }
+      await this.host.noteRecord().toTrash(found);
+      for (const { file, path, title, before: read } of found) {
+        let before = read;
         const out = await this.changeTab({ path, title }, tabId, {
           byUser: true,
           build: raw => removePlainTab((before = raw), tabId)

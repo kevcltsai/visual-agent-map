@@ -25,13 +25,24 @@ export interface ConclusionCard {
   title: string;
   text: string;
 }
-/** One card to write for, with the words it and the cards under it had when the AI was asked. */
+/** The words a card had when the AI was asked. `under`: the cards right under it, when they count too. */
+export interface ConclusionWords {
+  id: string;
+  title: string;
+  text: string;
+  under?: ConclusionWords[];
+}
+/** One card to write for, with the words it and the cards one and two levels under it had when the AI was asked. */
 export interface ConclusionTarget {
   id: string;
   title: string;
   now: string;
-  under: { id: string; title: string; text: string }[];
+  under: ConclusionWords[];
 }
+
+/** The cards a sentence may rest on: those under the card and those right under them, each as it was when the AI was asked. */
+export const restsOn = (target: ConclusionTarget): ConclusionWords[] =>
+  target.under.flatMap(child => [child, ...(child.under ?? [])]);
 
 /**
  * The cards to write for, the lowest first (so the sentences below are there before the one above is written). `mayWrite` decides about one
@@ -49,6 +60,7 @@ export function conclusionTargets(
     for (let at = card.parentId; at && !seen.has(at); at = byId.get(at)?.parentId ?? null) seen.add(at);
     return seen.size;
   };
+  const wordsOf = ({ id, title, text }: ConclusionCard): ConclusionWords => ({ id, title, text });
   return cards
     .filter(card => card.text.trim() && below.get(card.id)?.some(child => child.text.trim()) && mayWrite(card.id))
     .map(card => ({ card, depth: depthOf(card) }))
@@ -57,7 +69,7 @@ export function conclusionTargets(
       id: card.id,
       title: card.title,
       now: card.text,
-      under: below.get(card.id)!.map(({ id, title, text }) => ({ id, title, text }))
+      under: below.get(card.id)!.map(child => ({ ...wordsOf(child), under: (below.get(child.id) ?? []).map(wordsOf) }))
     }));
 }
 
@@ -113,7 +125,8 @@ const clausesOf = (text: string): string[] =>
     .map(bare);
 
 /**
- * Why a sentence is not used, or null. It has to rest on the cards right under it, as they will stand on the map. The sentence the card has
+ * Why a sentence is not used, or null. It has to rest on the cards one or two levels under it, as they will stand on the map: the AI is
+ * sent both, and for the top card it copied from the lower level in 6 of 9 cases (real AI, 2026-12-27). The sentence the card has
  * now is no basis: what it says and nothing below says was how unfounded sentences came about in the test with real AI of 2026-12-26.
  * The program sees that in a number and in a clause taken over whole, and sees a basis that was made up. Whether the copied words mean what
  * the sentence says it cannot see: copying first is there for the AI, so that it writes from the cards below.
@@ -128,7 +141,7 @@ export function refusedSentence(
   if (/[\r\n]/.test(text) || MARKUP.test(text)) return "form";
   if (widthOf(text) > Math.max(MAX_WIDTH, widthOf(target.now))) return "long";
   if (same(text, target.title)) return "title";
-  const below = target.under.map(child => `${child.title}: ${written.get(child.id) ?? child.text}`);
+  const below = restsOn(target).map(child => `${child.title}: ${written.get(child.id) ?? child.text}`);
   const known = new Set([target.title, ...below].flatMap(amountsIn));
   // "3 種做法" over three cards is counted, not made up.
   known.add(String(target.under.length));

@@ -1,4 +1,5 @@
 import type { ChatTurns } from "./chat-turns";
+import type { ComparisonCard } from "./chat-comparison-card";
 import { type MapSession } from "./session/map-session";
 import { type TopicSelection } from "./topic-selection";
 import { type MapQueue } from "./map-queue";
@@ -108,8 +109,21 @@ export class ChatMapLinks {
     this.flash(this.mapCanvas.cardEls.get(id));
     return true;
   }
+  /** "Save as a new card" under a comparison: whether it may, and the save, after which the map goes to the card. */
+  comparisonHost(
+    comparisons: () => Pick<ComparisonCard, "block" | "save">
+  ): Required<Pick<MapChatHost, "comparisonSaveBlock" | "saveComparison">> {
+    return {
+      comparisonSaveBlock: (comparison, anchor) => comparisons().block(comparison, anchor),
+      saveComparison: async (comparison, anchor) => {
+        const result = await comparisons().save(comparison, anchor);
+        if (result.ok) this.showMadeCard(result.nodeId);
+        return result;
+      }
+    };
+  }
   /** The card a press in the chat just made (a saved comparison): the map goes to it and it flashes once; a card being read stays. */
-  showMadeCard(id: string): void {
+  private showMadeCard(id: string): void {
     const node = this.map?.nodes.find(item => item.id === id);
     if (!node || this.closed) return;
     this.mapCamera.showMade(node);

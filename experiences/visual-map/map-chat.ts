@@ -223,8 +223,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     return new ChatPlanCard({
       topicTitle: id => this.host.topicTitle(id),
       comparisonSaveBlock: (comparison, anchor) => this.host.comparisonSaveBlock?.(comparison, anchor) ?? null,
-      comparisonSaver: () =>
-        this.host.saveComparison && ((comparison, anchor) => this.host.saveComparison!(comparison, anchor)),
+      comparisonSaver: () => this.host.saveComparison?.bind(this.host),
       buildResultLine: (list, line) => this.taskDetail.buildResultLine(list, line),
       makeInert: control => this.replyParts.makeInert(control),
       focusInput: () => this.focusInput(),

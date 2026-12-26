@@ -532,7 +532,7 @@ export class ChatTurns {
   sendPlain(text: string): void {
     if (this.host.show.panel()?.isBusy || this.applying || this.host.map.closed()) return;
     this.state.aiTargets = null;
-    void this.control.sendMapChat({ text, chips: [], selectedIds: [] });
+    void this.control.sendMapChat({ text, chips: [], selectedIds: [], button: true });
   }
   /** Writes the actions of an answer to the map as one undo step; a card's own chat and a pick in the chat use it too. */
   apply(...args: Parameters<ChatReplyLoop["applyMapChatActions"]>): ReturnType<ChatReplyLoop["applyMapChatActions"]> {
@@ -626,7 +626,10 @@ export class ChatTurns {
       prewarm: () => this.control.prewarmMapChat(),
       send: () => this.control.sendNewMapChat(),
       stop: () => this.conversation.stopMapChat(),
-      steer: () => this.conversation.steerMapChat(),
+      steer: () => {
+        this.state.typed(this.host.show.panel()?.draft);
+        this.conversation.steerMapChat();
+      },
       retry: origin => void this.control.sendMapChat(origin),
       runningModel: () => this.chain.current?.choice ?? null,
       resumeChain: message => this.chain.resumeChatChain(message),
@@ -677,6 +680,9 @@ export class ChatTurns {
         restore: flag => {
           if (flag === "startedResearch") this.state.chatStartedResearch = true;
           else this.state.chatReadsSources = true;
+        },
+        typed: texts => {
+          for (const text of texts) this.state.typed(text);
         }
       },
       applying: () => this.conversation.applying,
@@ -762,7 +768,7 @@ export class ChatTurns {
       searchImages: (words, model, signal, said) => ai.searchImages(words, model, signal, undefined, said),
       probe: (found, signal, minEdge) => this.images.probe(found, signal, minEdge),
       usedImageKeys: () => this.images.keysOfMap(),
-      fetchBytes: url => this.images.fetchImage(url),
+      fetchBytes: (url, signal) => this.images.fetchImage(url, signal),
       write: (block, candidate, alive) => this.images.placeNow(block, candidate, alive),
       models: () => this.images.models(),
       canvasPreflight: (block, model) => this.images.canvasRefusal(block) ?? this.images.lookRefusal(model),
@@ -995,10 +1001,13 @@ export class ChatTurns {
       modelChoice: () => ai.modelChoice(),
       aiBlocked: () => ai.aiBlocked(),
       usageNoticePending: model => ai.usageNoticePending(model),
-      buildRequest: async (message, origin, signal, choice) => ({
-        ...(await this.request.buildChatRequest(message, show.panel()!, origin, signal, choice)),
-        ...map.cards().usageMapField()
-      }),
+      buildRequest: async (message, origin, signal, choice) => {
+        if (!origin.button && !origin.chain) this.state.typed(origin.text);
+        return {
+          ...(await this.request.buildChatRequest(message, show.panel()!, origin, signal, choice)),
+          ...map.cards().usageMapField()
+        };
+      },
       confirmAiUsage: (model, run, hooks) => ai.confirmAiUsage(model, run, hooks),
       rollupRewrites: (run, actions) => this.rollup.rewrites(run, actions),
       briefFallback: request => this.state.chatBriefFallback.get(request.context) ?? "",

@@ -50,7 +50,7 @@ async function harness() {
   view.mapWrite.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async node => [node.id, await repo.readNote(node.path)]))); };
   await view.mapWrite.hydrate();
   views.push(view);
-  const h = { Notice, repo, app, contents, files, notices, errors, ids, path, view, plugin, bundle, backups, kept };
+  const h = { trash: app.vault.adapter.trash, Notice, repo, app, contents, files, notices, errors, ids, path, view, plugin, bundle, backups, kept };
   h.idle = async () => { for (let i = 0; i < 4; i++) { await queue; await dom.tick(); } };
   h.remove = async (names, branch) => { view.topicRemoval.cardActions.deleteNotes(names.map(name => ids[name]), branch); await h.idle(); };
   h.travel = async again => { const done = view.historyTravel.travel(again); void done?.catch(() => {}); await done; await h.idle(); };
@@ -119,6 +119,25 @@ test('a note that cannot be backed up is not touched, and what the map shows is 
   assert.equal(h.view.history.undoEntry, undefined);
 });
 
+test('what the user wrote is in the trash when its note is deleted, and nothing is deleted when it can not be put there', async () => {
+  const h = await harness(), before = ['Trip', 'Food'].map(title => h.contents.get(h.path[title]));
+  const { trashSystem } = h.app.vault.adapter;
+  h.app.vault.adapter.trashSystem = async () => { throw new Error('no trash'); };
+  await h.remove(['Trip'], true);
+  assert.deepEqual(['Trip', 'Food'].map(h.has), [true, true]);
+  assert.equal(h.errors.length, 1);
+  h.app.vault.adapter.trashSystem = trashSystem;
+  await h.remove(['Trip'], true);
+  assert.deepEqual([...h.trash.values()].sort(), before.sort(), 'byte for byte, one each');
+  assert.deepEqual([...h.contents.keys()].filter(path => path.startsWith('.visual-agent-map')), []);
+  // Obsidian set to its own trash folder, or no trash of the system here.
+  const own = [];
+  h.app.vault.adapter.trashLocal = async at => { own.push(at); };
+  h.app.vault.getConfig = () => 'local';
+  await h.remove(['Stay']);
+  assert.match(own[0], /\/Deleted notes \d{4}-\d\d-\d\d \d{6}$/);
+});
+
 test('a note changed while it runs keeps its text, and undo leaves it alone', async () => {
   const h = await harness();
   h.plugin.backupBookNote = async (file) => { if (file === h.path.Food) h.contents.set(file, `${h.contents.get(file)}\nNew words.`); return { ok: true }; };
@@ -132,11 +151,12 @@ test('a note changed while it runs keeps its text, and undo leaves it alone', as
 const workOf = (h, titles) => titles.map(title => ({ path: h.path[title], before: h.contents.get(h.path[title]), after: h.repo.bareNote(h.path[title], h.contents.get(h.path[title])) }));
 
 test('closed in the middle: the next start backs up and empties the rest, and leaves a note that was changed since', async () => {
-  const h = await harness(), notes = workOf(h, ['Trip', 'Food', 'Stay']);
+  const h = await harness(), notes = workOf(h, ['Trip', 'Food', 'Stay']), trashed = [];
   await h.kept.keep({ id: 'cut', notes });
   h.contents.set(h.path.Trip, notes[0].after); // done before it was closed
   h.contents.set(h.path.Stay, `${h.contents.get(h.path.Stay)}\nNew words.`);
-  const { removed } = await h.bundle.finishRemovals(h.repo, h.kept, h.plugin.backupBookNote);
+  const { removed } = await h.bundle.finishRemovals(h.repo, h.kept, h.plugin.backupBookNote, async list => { trashed.push(...list.map(note => note.path)); });
+  assert.deepEqual(trashed, [h.path.Food], 'only what is still there goes to the trash again');
   assert.deepEqual(['Trip', 'Food', 'Stay'].map(h.has), [false, false, true]);
   assert.equal(h.backups.length, 1);
   assert.deepEqual(Array.from(removed, note => note.path).sort(), [h.path.Food, h.path.Trip].sort(), 'both can go back, also the one done before');

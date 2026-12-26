@@ -75,9 +75,9 @@ test('a card brings its picture and says when its own text shows it too; the loo
 const blank = { points: '', body: '', own: '', opens: false, why: '', kind: '', tag: null, change: '', status: '', failed: '', below: [], parts: [], look: {}, text: false };
 function page(more) {
   const into = dom.element('div'), waits = [];
-  const actions = { naming: () => false, marks() {}, tools() {}, more() {}, markdown() {}, relatedBack() {}, open() {}, press() {}, menu() {}, goOn() {}, up() {}, whole() {}, show() {}, toText() {}, backToText() {}, waitFor: settled => waits.push(settled) };
+  const actions = { naming: () => false, marks() {}, tools() {}, more() {}, markdown() {}, relatedBack() {}, open() {}, press() {}, menu() {}, goOn() {}, up() {}, whole() {}, show() {}, toText() {}, back() {}, read() {}, waitFor: settled => waits.push(settled) };
   const card = { ...blank, id: 'a', title: 'A', line: 'So it is.', body: 'Its text.', own: 'Its text.', picture, ...more.card };
-  drawReadingFlow(into, { path: [{ id: 'r', title: 'Root' }], kids: [], show: 'text', beside: 'text', suggested: [], related: true, next: null, cameFrom: null, parts: [], ...more, card }, actions);
+  drawReadingFlow(into, { path: [{ id: 'r', title: 'Root' }], kids: [], show: more.kids ? 'kids' : 'text', beside: more.kids ? 'kids' : 'text', suggested: [], related: true, next: [], cameFrom: null, back: 'Root', unfolded: new Set(), asked: new Set(), below: () => [], parts: [], ...more, card }, actions);
   return { into, waits, big: into.querySelectorAll('.vam-read-picture').length, small: into.querySelectorAll('.is-small').length };
 }
 test('the page of a card shows its picture once, and the cards below bring their small ones', () => {

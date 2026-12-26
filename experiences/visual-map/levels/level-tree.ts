@@ -97,6 +97,14 @@ export class LevelTree {
     if (by === -1) return parent === this.rootId ? null : parent;
     return parent === this.rootId ? null : this.step(parent, 1);
   }
+  /** Where an arrow key leads on the whole map: along the level, to the card above, to the first below. Undefined: not a key for that. */
+  beside(id: string, key: string, direction: LayoutKind): string | null | undefined {
+    if (key === "ArrowDown") return this.step(id, 1);
+    if (key === "ArrowUp") return this.step(id, -1);
+    const [out, into] = direction === "left" ? ["ArrowRight", "ArrowLeft"] : ["ArrowLeft", "ArrowRight"];
+    if (key === out) return this.parent(id);
+    return key === into ? this.there(id)[0] : undefined;
+  }
 }
 
 type Placed = { id: string; x: number; y: number };

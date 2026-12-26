@@ -1,5 +1,5 @@
-// The earlier versions of notes: a byte copy in a folder Obsidian does not show, found again by its card; and the one move of those that
-// versions up to 0.40.0 put among the user's notes. On a real folder, so that a rename is a rename.
+// The earlier versions of notes: a byte copy in a folder Obsidian does not show, found again by its card, and deleted when Obsidian is closed;
+// and those that piled up before: moved once out of the user's notes, deleted only when the user says so. On a real folder, so that a rename is a rename.
 const { after, test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -22,8 +22,8 @@ class FileSystemAdapter {
   async read(at) { this.fail('read', at); return fs.readFileSync(this.getFullPath(at), 'utf8'); }
   async readBinary(at) { this.fail('readBinary', at); const b = fs.readFileSync(this.getFullPath(at)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); }
   async write(at, text) { this.fail('write', at); fs.writeFileSync(this.getFullPath(at), text); }
-  async remove(at) { fs.unlinkSync(this.getFullPath(at)); }
-  async rmdir(at, recursive) { assert.equal(recursive, false, 'never a folder with something in it'); fs.rmdirSync(this.getFullPath(at)); }
+  async remove(at) { this.fail('remove', at); fs.unlinkSync(this.getFullPath(at)); }
+  async rmdir() { throw new Error('EISDIR'); } // as Obsidian 1.16 answers for every folder
 }
 const obsidian = { TFile, TFolder, FileSystemAdapter };
 const { NoteBackups } = S.load('experiences/visual-map/note-backup.ts', { obsidian });
@@ -37,7 +37,7 @@ const plain = value => JSON.parse(JSON.stringify(value));
 const OLD = 'Styles/Backups/Notes';
 
 /** A vault on disk: the files Obsidian lists are read again at each question, as its file watcher would do. */
-function vaultWith(files, { links = {}, open = [] } = {}) {
+function vaultWith(files, { links = {}, lost = {}, open = [] } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vam-backup-'));
   after(() => fs.rmSync(root, { recursive: true, force: true }));
   const put = (at, text) => { fs.mkdirSync(path.dirname(path.join(root, at)), { recursive: true }); fs.writeFileSync(path.join(root, at), text); };
@@ -61,9 +61,11 @@ function vaultWith(files, { links = {}, open = [] } = {}) {
   };
   const app = {
     vault,
-    metadataCache: { getFileCache: file => ({ frontmatter: properties(file) }), resolvedLinks: links },
+    metadataCache: { getFileCache: file => ({ frontmatter: properties(file) }), resolvedLinks: links, unresolvedLinks: lost },
     workspace: { iterateAllLeaves: each => open.forEach(file => each({ getViewState: () => ({ state: { file } }) })) }
   };
+  const kept = {}; // what this computer keeps beside the vault
+  Object.assign(app, { loadLocalStorage: key => kept[key] ?? null, saveLocalStorage: (key, value) => (kept[key] = value) });
   const backups = new NoteBackups({ app, noteStyles: { folder: () => 'Styles' } });
   const move = (stopped = () => false) => moveOldBackups(app, backups, 'Styles', stopped);
   const all = (dir = '') => fs.readdirSync(path.join(root, dir), { withFileTypes: true }).flatMap(item => (item.isDirectory() ? all(path.join(dir, item.name)) : [path.join(dir, item.name)])).sort();
@@ -75,11 +77,11 @@ test('a backup is an exact copy in a folder whose name starts with a dot, one fo
   const { backups, vault, text } = vaultWith({ 'M/Notes/Ch1.md': card('c1') });
   const saved = await backups.save('M/Notes/Ch1.md', card('c1', 'body ==a==%%note%%\r\n'));
   assert.equal(saved.ok, true);
-  assert.match(saved.path, /^\.visual-agent-map\/note-backups\/t1 c1\/Ch1 \d{4}-\d\d-\d\d \d{6}\.md$/);
+  assert.match(saved.path, /^\.visual-agent-map\/note-versions\/[0-9a-f]{8}-\d+\/t1 c1\/Ch1 \d{4}-\d\d-\d\d \d{6}\.md$/);
   assert.equal(text(saved.path), card('c1', 'body ==a==%%note%%\r\n'));
   assert.deepEqual(vault.getFiles().map(file => file.path), ['M/Notes/Ch1.md'], 'Obsidian lists none of it');
   const map = await backups.save('M/Map.md', '---\nagent-map: true\n---\n');
-  assert.match(map.path, /^\.visual-agent-map\/note-backups\/other\/Map /);
+  assert.match(map.path, /^\.visual-agent-map\/note-versions\/[0-9a-f]{8}-\d+\/other\/Map /);
 });
 
 test('a failing disk answers { ok: false } and never throws; cards saved at the same moment are all saved', async () => {
@@ -198,10 +200,10 @@ test('a version\'s name gives its note and time back; a name VAM did not make gi
   assert.equal(F.versionAt('x/A 2025-01-01 000000 2026-02-03 040506 (2).md').title, 'A 2025-01-01 000000');
   assert.equal(F.versionAt('x/2026-02-03 040506.md'), null);
   assert.equal(F.versionAt('x/A 2026-02-30 040506.md'), null);
-  assert.match(F.backupFolderOf('---\ntopic-id: "../../x"\nnode-id: a/b\n---\n'), /^\.visual-agent-map\/note-backups\/\w+ \w+$/);
+  assert.match(F.cardFolderOf('---\ntopic-id: "../../x"\nnode-id: a/b\n---\n'), /^\w+ \w+$/);
 });
 
-test('with Obsidian Sync connected the move asks first; without it, or not connected, it does not', async () => {
+test('whether Obsidian Sync is connected: when that cannot be told, yes', async () => {
   const { obsidianSyncs } = S.load('experiences/visual-map/note-backup-ask.ts', { obsidian });
   const app = sync => ({ internalPlugins: { getEnabledPluginById: id => (id === 'sync' ? sync : null) } });
   const go = () => false;
@@ -209,43 +211,141 @@ test('with Obsidian Sync connected the move asks first; without it, or not conne
   assert.equal(await obsidianSyncs(app(null), go), false, 'Sync is turned off');
   assert.equal(await obsidianSyncs(app({ initialized: true, getRemoteVaultId: () => null }), go), false);
   assert.equal(await obsidianSyncs(app({ initialized: true, getRemoteVaultId: () => 'v' }), go), true);
-  assert.equal(await obsidianSyncs(app({ initialized: true }), go), true, 'it cannot be told: ask');
+  assert.equal(await obsidianSyncs(app({ initialized: true }), go), true, 'it cannot be told');
   const late = { initialized: false, getRemoteVaultId: () => late.vault ?? null };
   setTimeout(() => Object.assign(late, { initialized: true, vault: 'v' }), 50);
   assert.equal(await obsidianSyncs(app(late), go), true, 'Sync says which vault it has a moment after the start');
 });
 
-test('the question about the move: nothing moves before the answer, and "leave them there" is kept', async () => {
-  const { startNoteUpkeep } = S.load('experiences/visual-map/note-upkeep.ts', { obsidian: { ...S.obsidian, ...obsidian } });
-  const { app, backups, all } = vaultWith({ [`${OLD}/A 2026-01-02 030405.md`]: card('a') });
-  const old = () => all().filter(at => at.startsWith('Styles')).length;
-  let buttons = [], asked = 0;
-  class Notice { constructor(content) { asked++; buttons = content.buttons ?? []; } hide() {} }
+const { clearVersions, clearPiledUp, piledUp } = S.load('experiences/visual-map/note-version-clear.ts', { obsidian });
+const HIDDEN = '.visual-agent-map/note-backups', TIMES = '.visual-agent-map/note-versions';
+const go = () => false;
+
+test('closing Obsidian deletes the versions of this time and nothing else', async () => {
+  const mine = { 'M/Notes/Ch1.md': card('c1'), 'A 2026-01-02 030405.md': 'mine', [`${HIDDEN}/t1 c1/Ch1 2026-01-02 030405.md`]: card('c1'), [`${OLD}/Ch1 2026-01-02 030406.md`]: card('c1') };
+  const { app, backups, all, put } = vaultWith(mine);
+  await backups.save('M/Notes/Ch1.md', card('c1', 'one'));
+  await backups.save('M/Map.md', 'a map');
+  put(`${backups.now}/t1 c1/my own.md`, 'not a name VAM gives');
+  put(`${TIMES}/ffffffff-5/t1 c1/Ch1 2026-01-02 030405.md`, card('c1')); // another computer has the vault open
+  assert.deepEqual(plain(await clearVersions(app, backups, [backups.now], go)), { deleted: 2, failed: 0 });
+  assert.deepEqual(all(), [...Object.keys(mine), `${backups.now}/t1 c1/my own.md`, `${TIMES}/ffffffff-5/t1 c1/Ch1 2026-01-02 030405.md`].sort());
+});
+
+test('a version the user linked to, bookmarked or put in a canvas is not deleted; the folders go only when they are empty', async () => {
+  const at = name => `${TIMES}/aaaaaaaa-1/t1 c1/${name}.md`;
+  const names = ['a', 'b', 'c', 'd', 'e'].map(name => `${name} 2026-01-02 030405`);
+  const { app, backups, all, put } = vaultWith(Object.fromEntries(names.map(name => [at(name), card('c1')])), {
+    lost: { 'n.md': { [names[0]]: 1, [at(names[1])]: 1 } } // Obsidian does not show the folder, so for it such a link leads nowhere
+  });
+  put('.obsidian/bookmarks.json', JSON.stringify({ items: [{ path: at(names[2]) }] }));
+  put('x.canvas', JSON.stringify({ nodes: [{ file: at(names[3]) }] }));
+  await clearVersions(app, backups, [`${TIMES}/aaaaaaaa-1`], go);
+  assert.deepEqual(all('.visual-agent-map'), names.slice(0, 4).map(name => at(name)));
+  app.metadataCache.unresolvedLinks = {}; put('.obsidian/bookmarks.json', '{}'); put('x.canvas', '{}');
+  await clearVersions(app, backups, [`${TIMES}/aaaaaaaa-1`], go);
+  assert.equal(fs.existsSync(path.join(app.vault.adapter.root, TIMES)), false, 'no empty folder is left');
+});
+
+test('what the last time left is known by this computer; a file that cannot be deleted stays for the next start', async () => {
+  const { app, backups, adapter, all, put } = vaultWith({});
+  const { path: saved } = await backups.save('M/a.md', card('a'));
+  const [device, start] = backups.now.slice(TIMES.length + 1).split('-');
+  const before = `${TIMES}/${device}-${start - 1000}`;
+  for (const folder of [before, `${TIMES}/ffffffff-5`, `${TIMES}/${device}-mine`]) put(`${folder}/t1 a/a 2026-01-02 030405.md`, card('a'));
+  assert.deepEqual(plain(await backups.leftOver()), [before]);
+  assert.equal(new NoteBackups({ app, noteStyles: { folder: () => 'Styles' } }).now, backups.now, 'VAM turned off and on: the same time');
+  adapter.fail = what => { if (what === 'remove') throw new Error('locked'); };
+  assert.deepEqual(plain(await clearVersions(app, backups, [before], go)), { deleted: 0, failed: 1, why: 'locked' });
+  adapter.fail = () => {};
+  await clearVersions(app, backups, [before], go);
+  assert.deepEqual([all().length, all().includes(saved)], [3, true]);
+  // Not longer than the closing may take: stopped, nothing more is deleted.
+  assert.equal((await clearVersions(app, backups, [backups.now], () => true)).deleted, 0);
+});
+
+test('what piled up goes from both places; stopped halfway the rest is still there, and a file VAM did not name stays', async () => {
+  const files = { [`${OLD}/mine.md`]: 'x', [`${OLD}/linked 2026-01-02 030405.md`]: card('l'), 'n.md': 'x' };
+  const many = Object.fromEntries(Array.from({ length: 250 }, (_, n) => [`${n % 2 ? OLD : `${HIDDEN}/t1 c${n}`}/v${n} 2026-01-02 030405.md`, card(`c${n}`)]));
+  const { app, backups, all } = vaultWith({ ...files, ...many }, { links: { 'n.md': { [`${OLD}/linked 2026-01-02 030405.md`]: 1 } } });
+  await backups.load();
+  assert.equal((await piledUp(app, backups)).length, 250);
+  let looks = 0;
+  assert.equal((await clearPiledUp(app, backups, 'Styles', () => ++looks > 1)).deleted, 100);
+  assert.equal((await clearPiledUp(app, backups, 'Styles', go)).deleted, 150);
+  assert.deepEqual(all(), Object.keys(files).sort());
+  assert.equal(backups.has('n.md'), false);
+});
+
+/** A start of VAM on this vault: `asked` holds the question as it stands, `quit` closes Obsidian. */
+async function started(home, answer) {
+  if (answer) home.backups.answer = answer;
+  const asked = [], logs = [];
+  let quit, through;
+  class Notice { constructor(content) { asked.push(content); } hide() {} }
   const createFragment = fill => {
     const made = { buttons: [] };
-    fill({ createSpan: () => ({}), createEl: (_, { text }) => ({ addEventListener: (_, press) => made.buttons.push({ text, press }) }) });
+    fill({ createSpan: ({ text }) => (made.text = text), createEl: (_, { text }) => ({ addEventListener: (_, press) => made.buttons.push({ text, press }) }) });
     return made;
   };
-  const { askToMoveBackups } = S.load('experiences/visual-map/note-backup-ask.ts', { obsidian: { ...S.obsidian, ...obsidian, Notice } }, { createFragment });
-  const plugin = { app, settings: {}, saveSettings: async () => {}, register: () => {} };
-  let moved = 0;
-  askToMoveBackups(plugin, () => moved++);
-  assert.equal(asked, 1);
-  assert.equal(buttons.length, 2);
-  buttons[1].press();
-  assert.deepEqual([plugin.settings.oldVersionsStay, moved], [true, 0]);
-  buttons[0].press();
-  assert.equal(moved, 1);
-  // From the start: chosen "leave them there", nothing is asked and nothing moves.
-  let done;
-  const ended = new Promise(resolve => (done = resolve));
-  app.internalPlugins = { getEnabledPluginById: () => ({ initialized: true, getRemoteVaultId: () => 'v' }) };
-  app.metadataCache.resolvedLinks = { [`${OLD}/A 2026-01-02 030405.md`]: {} };
-  app.workspace.onLayoutReady = run => run();
-  startNoteUpkeep({
-    app, noteBackups: backups, logs: { appendLog: (_, text) => done(text) }, ready: Promise.resolve(), noteStyles: { folder: () => 'Styles' }, register: () => {}, registerView: () => {},
-    settings: { oldVersionsStay: true, get noteTagsRepaired() { done('through'); return true; } }
+  const closed = [];
+  const { startNoteUpkeep } = S.load('experiences/visual-map/note-upkeep.ts', { obsidian: { ...S.obsidian, ...obsidian, Notice } }, { createFragment });
+  const ended = new Promise(resolve => (through = resolve));
+  const { app, backups } = home;
+  app.metadataCache.resolvedLinks = Object.fromEntries(app.vault.getMarkdownFiles().map(file => [file.path, {}]));
+  Object.assign(app.workspace, {
+    onLayoutReady: run => run(), on: (name, run) => { if (name === 'quit') quit = run; },
+    getLeavesOfType: () => (home.tabs ?? []).map(version => ({ getViewState: () => ({ state: { version } }), detach: () => closed.push(version) }))
   });
-  assert.equal(await ended, 'through');
-  assert.equal(old(), 1);
+  startNoteUpkeep({
+    app, noteBackups: backups, logs: { appendLog: (_, text) => logs.push(text) }, ready: Promise.resolve(), noteStyles: { folder: () => 'Styles' },
+    register: () => {}, registerEvent: () => {}, registerView: () => {}, saveSettings: async () => {}, settings: { get noteTagsRepaired() { through(); return true; } }
+  });
+  await ended;
+  return { asked, logs, closed, quit: async () => { const waits = []; quit({ addPromise: one => waits.push(one) }); await Promise.all(waits); } };
+}
+const settled = async done => { for (let n = 0; n < 200 && !done(); n++) await new Promise(resolve => setTimeout(resolve, 5)); assert.ok(done()); };
+
+test('from start to closing: what was left goes, what piled up waits for the answer, and closing takes the new ones', async () => {
+  const home = vaultWith({ [`${OLD}/A 2026-01-02 030405.md`]: card('a'), [`${HIDDEN}/t1 b/B 2026-01-02 030405.md`]: card('b') });
+  const { backups, all, put } = home;
+  const left = `${backups.now.slice(0, -3)}/t1 a/Left 2026-01-02 030405.md`;
+  put(left, card('a'));
+  home.tabs = [left, `${HIDDEN}/t1 b/B 2026-01-02 030405.md`];
+  const first = await started(home);
+  assert.deepEqual(all(), [`${HIDDEN}/t1 a/A 2026-01-02 030405.md`, `${HIDDEN}/t1 b/B 2026-01-02 030405.md`], 'out of the notes, not deleted');
+  assert.deepEqual(first.closed, [left], 'a tab with nothing to show any more');
+  assert.equal(first.asked.length, 1);
+  assert.match(first.asked[0].text, /\b2 earlier versions\b/);
+  await backups.save('M/a.md', card('a', 'now'));
+  await first.quit();
+  assert.equal(all().length, 2, 'the version of this time is gone, the ones asked about are not');
+  const second = await started(home);
+  assert.equal(second.asked.length, 1, 'no answer: asked again');
+  second.asked[0].buttons[0].press();
+  await settled(() => !all().length);
+  await settled(() => backups.answer === 'deleted');
+  // Put back from a copy of the disk, or saved by an older VAM on another computer: nobody was asked about that one.
+  put(`${HIDDEN}/t1 b/B 2026-01-02 030405.md`, card('b'));
+  assert.equal((await started(home)).asked.length, 0);
+  assert.equal(all().length, 1);
+});
+
+test('"keep them" is kept: nothing is asked or deleted again; "delete them" cut off halfway goes on by itself', async () => {
+  const home = vaultWith({ [`${HIDDEN}/t1 b/B 2026-01-02 030405.md`]: card('b') });
+  const first = await started(home);
+  first.asked[0].buttons[1].press();
+  assert.equal(home.backups.answer, 'keep');
+  assert.equal((await started(home, 'keep')).asked.length, 0);
+  assert.equal(home.all().length, 1);
+  const last = await started(home, 'delete');
+  assert.deepEqual([last.asked.length, home.all().length], [0, 0]);
+});
+
+test('with Obsidian Sync the ones among the notes stay in place until the answer, and stay there with "keep them"', async () => {
+  const home = vaultWith({ [`${OLD}/A 2026-01-02 030405.md`]: card('a') });
+  home.app.internalPlugins = { getEnabledPluginById: () => ({ initialized: true, getRemoteVaultId: () => 'v' }) };
+  assert.equal((await started(home)).asked.length, 1);
+  assert.equal((await started(home, 'keep')).asked.length, 0);
+  assert.deepEqual(home.all(), [`${OLD}/A 2026-01-02 030405.md`]);
 });

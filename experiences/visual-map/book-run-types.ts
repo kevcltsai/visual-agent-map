@@ -246,7 +246,6 @@ export interface Drive {
   missingRoles: Map<string, BookRole>;
   stages: Map<string, PipelineStage | undefined>;
   backedUp: Set<string>;
-  backupPaths: Map<string, string>;
   reasons: Map<string, string>;
   /** The issue a chapter had when its automatic fix began (its field is cleared meanwhile): a failed fix carries it (W). */
   fixIssues: Map<string, string>;

@@ -804,7 +804,7 @@ export default class VisualAgentMapPlugin extends Plugin {
   /** Token usage of every provider call (`ai-usage.json`); null until onload has the plugin folder. Views query and subscribe to it. */
   usage: AiUsageStore | null = null;
   readonly currentModelListeners = new Set<() => void>();
-  private readonly markdownAi: MarkdownContextAi = new MarkdownContextAi(this.aiCalls, {
+  private readonly markdownAi: MarkdownContextAi = new MarkdownContextAi(this.aiCalls, pictureFetch, {
     app: () => this.app,
     contextImage: (image, signal) => this.markdownContextImage(image, signal),
     pluginDirectory: () => this.pluginDirectory(),

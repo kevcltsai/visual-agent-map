@@ -1275,6 +1275,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.delete_map_with_notes_desc": "你自己写在里面的字也会一起删。图片、对话和没放在图上的笔记会留下。",
   "ui.delete_map_shared_notes_0": "另外 {0} 份别的图也在用，会留下。",
   "ui.delete_map_all_to_trash": "全部移到垃圾桶",
+  "ui.delete_map_all_shared": "别的图也在用这些笔记，所以不能一起删。",
   "ui.delete_map_unread": "有一张心智图读不到，不知道它有没有用到这些笔记，所以这次只能留下笔记。",
   "ui.unassigned_0": "未归类（{0}）",
   "ui.archived_0": "归档（{0}）",
@@ -1437,7 +1438,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.map_chat_auto_apply_on": "开",
   "ui.map_chat_auto_apply_off_lead": "关：",
   "ui.map_chat_auto_apply_off_explain":
-    "你明确要求的修改会直接套用；AI 自己建议的其他修改会先给你看，按“套用”才写入。这段对话查过资料或读过资料来源之后，删除、移动和改写卡片也要按“套用”，因为外面的文字可能误导 AI。",
+    "你明确要求的修改会直接套用；一次改动很多张卡、新建图，或 AI 自己建议的修改，会先给你看，按“套用”才写入。这段对话查过资料或读过资料来源之后，删除、移动和改写卡片也要按“套用”，因为外面的文字可能误导 AI。",
   "ui.map_chat_auto_apply_on_lead": "开：",
   "ui.map_chat_auto_apply_on_explain": "直接写入不等你；删除、合并仍会先问，都能撤销。",
   "ui.map_chat_find_images_label": "研究时找图",

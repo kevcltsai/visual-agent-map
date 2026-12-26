@@ -104,6 +104,23 @@ test('with its notes: a note another map lists or cites stays; undo writes back 
   assert.deepEqual(plain(present()), [false, true, true, false]);
 });
 
+test('a note that is a data source of another map stays: by itself, by its folder, or as part of the whole map', async () => {
+  for (const kind of ['file', 'folder', 'map']) {
+    const h = harness(), a = await h.map('Alpha', ['One', 'Two']), b = await h.map('Beta', ['Three']), view = await h.open(a.mapPath);
+    const path = kind === 'file' ? a.nodes[0].path : kind === 'folder' ? `${a.folder}/Notes` : a.mapPath;
+    h.contents.set(b.mapPath, h.contents.get(b.mapPath).replace(/^---\n/, `---\nmap-sources:\n  - "${kind}:${path}"\n`));
+    await view.mapFile.confirmDelete();
+    const { choices } = modals.at(-1);
+    if (kind === 'file') {
+      assert.match(choices[1].description, /another map uses stay too: 1/);
+      choices[1].action(); await h.settle();
+      assert.deepEqual(plain(a.nodes.map(node => h.files.has(node.path))), [true, false]);
+    } else {
+      assert.equal(choices.length, 1); assert.match(choices[0].description, /Another map uses them/);
+    }
+  }
+});
+
 test('a map left empty takes its folder along; one with a file of the user keeps it', async () => {
   for (const extra of [false, true]) {
     const h = harness(), a = await h.map('Alpha', ['One']), view = await h.open(a.mapPath);

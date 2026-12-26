@@ -20,6 +20,8 @@ export interface CardUndoItem {
    * named, and does not count as something that went back. It runs only when a card did.
    */
   quiet?: boolean;
+  /** "drop" for what a running book wrote (see {@link OnBookSave}); a card's own text never holds the book's progress. */
+  onBookSave?: OnBookSave;
   undo: (scope?: Repository) => Promise<void>;
   redo: (scope?: Repository) => Promise<void>;
 }
@@ -65,6 +67,7 @@ export function joinCardUndo(
   skipped: string[];
   undo: (scope?: Repository) => Promise<void>;
   redo: (scope?: Repository) => Promise<void>;
+  readonly onBookSave: OnBookSave;
 } {
   // Only what one direction did is taken the other way: a change the user took back and undo left alone is not redone.
   let going = items;
@@ -83,7 +86,16 @@ export function joinCardUndo(
       );
       going = going.filter(item => item.quiet || done.includes(item));
     };
-  const entry = { label, skipped: [] as string[], undo: step(false), redo: step(true) };
+  const entry = {
+    label,
+    skipped: [] as string[],
+    undo: step(false),
+    redo: step(true),
+    // Asked when a book saves: a card can still join the step.
+    get onBookSave(): OnBookSave {
+      return items.some(item => item.onBookSave === "drop") ? "drop" : "keep";
+    }
+  };
   return entry;
 }
 /**
@@ -243,7 +255,7 @@ export class History<
     let top = this.undoEntry;
     if (!top) {
       const nothing = async (): Promise<void> => {};
-      top = { undo: nothing, redo: nothing } as unknown as T;
+      top = { undo: nothing, redo: nothing, onBookSave: "keep" } as unknown as T;
       this.alone.add(top);
       this.past.push(top);
     }

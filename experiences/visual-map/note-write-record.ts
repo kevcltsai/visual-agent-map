@@ -178,7 +178,7 @@ export class NoteWriteRecord {
       ...steps
     };
   }
-  /** A card of this map's book: what is written to it while the book runs is the book's, not a step of the user's. */
+  /** A card of this map's book while it is being written: AI is locked on it for the user, so what is written is the book's. */
   private inRunningBook(path: string): boolean {
     const read = this.map && readBookPipeline(this.map);
     const id = this.map?.nodes.find(node => node.path === path)?.id;
@@ -208,7 +208,12 @@ export class NoteWriteRecord {
     const run = this.collecting.find(item => item.paths.has(path));
     if (run) {
       run.notes.set(path, after.title || path);
-      run.items.push({ name: after.title || path, undo: scope => step.undo(scope), redo: scope => step.redo(scope) });
+      run.items.push({
+        name: after.title || path,
+        undo: scope => step.undo(scope),
+        redo: scope => step.redo(scope),
+        onBookSave: step.onBookSave
+      });
     } else if (diagrams) this.history.pushDiagrams(step, path);
     else this.history.push(step);
     if (!run && !diagrams) this.history.noteWrites(step, [path]);

@@ -200,6 +200,7 @@ import { ShallowExpansionCoordinator, type ExpansionBatchState } from "./experie
 import { ResearchProgressStore } from "./experiences/visual-map/research-progress";
 import { TopicRuns } from "./experiences/visual-map/topic-run";
 import { fetchFullTextFile } from "./experiences/visual-map/full-text-fetch";
+import { lastMapSaved } from "./experiences/visual-map/map-files";
 import { programPages, safePages } from "./experiences/visual-map/page-transport";
 import type { ResearchObserver } from "./ai/research-observer";
 import { AiTaskService } from "./core/ai-task-service";
@@ -931,7 +932,7 @@ export default class VisualAgentMapPlugin extends Plugin {
     }
     new Notice(why ?? t("ui.book_note_attention_open_map"));
   }
-  /** Runs `use` on the map the user is on, or was last on (brought forward); only without one is a map opened (activateView takes the first tab). */
+  /** Runs `use` on the map the user is on, or was last on (brought forward); only without one is a map opened. */
   private onCurrentMap(use: (view: VisualAgentMapView) => void): void {
     const workspace = this.app.workspace;
     const active = workspace.getActiveViewOfType(VisualAgentMapView);
@@ -2444,6 +2445,14 @@ export default class VisualAgentMapPlugin extends Plugin {
     await this.app.workspace.revealLeaf(leaf);
     this.app.workspace.setActiveLeaf(leaf, { focus: true });
   }
+  /** The open map tab looked at last, also when that was before a restart; else the first one. */
+  private lastMapLeaf(): WorkspaceLeaf | undefined {
+    const leaves = this.app.workspace.getLeavesOfType(VIEW_TYPE);
+    const seen = leaves.find(leaf => leaf.view === this.lastMapView);
+    if (seen) return seen;
+    const saved = lastMapSaved(this.app)?.path;
+    return (saved ? this.findMapLeaf(saved) : undefined) ?? leaves[0];
+  }
   private async activateView(path?: string): Promise<void> {
     await this.ready;
     if (path) {
@@ -2453,7 +2462,7 @@ export default class VisualAgentMapPlugin extends Plugin {
         return;
       }
     }
-    let leaf: WorkspaceLeaf | undefined = this.app.workspace.getLeavesOfType(VIEW_TYPE)[0];
+    let leaf = path ? this.app.workspace.getLeavesOfType(VIEW_TYPE)[0] : this.lastMapLeaf();
     // Replacing the map in a tab stops its running work, so a tab that is busy keeps its map and the target gets a new tab.
     if (path && leaf?.view instanceof VisualAgentMapView && leaf.view.hasRunningWork()) leaf = undefined;
     const fresh = !leaf;

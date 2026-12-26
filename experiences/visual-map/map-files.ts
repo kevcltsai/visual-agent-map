@@ -15,6 +15,10 @@ import type VisualAgentMapPlugin from "../../main";
 
 /** Kept per device and vault: what was looked at last here. */
 const LAST_MAP_SLOT = "vam-last-map";
+export function lastMapSaved(app: App): { id?: string; path?: string } | null {
+  const saved: unknown = app.loadLocalStorage?.(LAST_MAP_SLOT);
+  return saved && typeof saved === "object" ? saved : null;
+}
 
 export interface MapFilesHost {
   session(): MapSession;
@@ -101,8 +105,7 @@ export class MapFiles {
    * AIM map, else the first. Null when `stale` says so meanwhile.
    */
   async defaultMap(files: readonly TFile[], stale: () => boolean): Promise<string | null> {
-    const saved: unknown = this.app.loadLocalStorage?.(LAST_MAP_SLOT);
-    const last = saved && typeof saved === "object" ? (saved as { id?: unknown; path?: unknown }) : null;
+    const last = lastMapSaved(this.app);
     // Its old place first, so an unmoved map is found with one read.
     const order = last ? [...files].sort((a, b) => Number(b.path === last.path) - Number(a.path === last.path)) : files;
     const usable: string[] = [];

@@ -1363,6 +1363,7 @@ export const en = {
     "What you wrote in them goes too. Pictures, chats and notes that are not on the map stay.",
   "ui.delete_map_shared_notes_0": "Notes another map uses stay too: {0}.",
   "ui.delete_map_all_to_trash": "Move all to trash",
+  "ui.delete_map_all_shared": "Another map uses them, so they cannot go with it.",
   "ui.delete_map_unread":
     "One of your maps cannot be read, so VAM cannot tell whether it uses these notes. They can only stay for now.",
   "ui.unassigned_0": "Unassigned ({0})",
@@ -1535,7 +1536,7 @@ export const en = {
   "ui.map_chat_auto_apply_on": "On",
   "ui.map_chat_auto_apply_off_lead": "Off: ",
   "ui.map_chat_auto_apply_off_explain":
-    "Changes you explicitly ask for are applied directly; other changes AI suggests are shown to you first, and nothing of those is written until you press Apply. Once a conversation has researched or read your sources, deleting, moving and rewriting cards also wait for Apply, because text from outside could mislead the AI.",
+    "Changes you explicitly ask for are applied directly, except when they touch many cards or make a new map: those are shown to you first, like the changes AI suggests by itself, and nothing is written until you press Apply. Once a conversation has researched or read your sources, deleting, moving and rewriting cards also wait for Apply, because text from outside could mislead the AI.",
   "ui.map_chat_auto_apply_on_lead": "On: ",
   "ui.map_chat_auto_apply_on_explain":
     "Writes directly without waiting; deleting and merging still ask first, and everything can be undone.",

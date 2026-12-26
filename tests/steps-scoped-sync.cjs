@@ -147,6 +147,20 @@ test('a rename undone after the book went on keeps the book\'s progress', async 
   const disk = await h.repo.readMap(view.path);
   assert.equal(disk.title, 'Alpha'); assert.equal(disk.bookPipeline.attempts, 5);
 });
+test('steps of several notes, of a file the chat wrote and of another map stay when a book goes on; one with the book\'s own writing goes alone', () => {
+  const { History, joinCardUndo } = load('map-history.ts');
+  const { CrossMapLedger } = load('experiences/visual-map/cross-map-history.ts');
+  const item = (name, onBookSave) => ({ name, onBookSave, undo: async () => {}, redo: async () => {} });
+  const history = new History(), items = [item('one')];
+  history.push(joinCardUndo(items, 'joined')); history.push(joinCardUndo([item('two'), item('chapter', 'drop')], 'mixed'));
+  history.bookSaved();
+  assert.deepEqual(Array.from(history.past, step => step.label), ['joined']);
+  items.push(item('late chapter', 'drop')); history.bookSaved();
+  assert.equal(history.past.length, 0, 'asked at the save, not when the step was made');
+  const ledger = new CrossMapLedger();
+  ledger.push({ id: 'x', paths: ['A'], entry: { undo() {}, redo() {}, onBookSave: 'keep' } });
+  assert.equal(ledger.onBookSave('x'), 'keep'); assert.equal(ledger.onBookSave('y'), undefined);
+});
 test('a step that changed the book itself, and those before it, end when the book goes on; what the book wrote goes alone', () => {
   const { History } = load('map-history.ts');
   const step = (label, onBookSave) => ({ label, onBookSave, undo: async () => {}, redo: async () => {} });

@@ -2,6 +2,7 @@ import { type App, TFile, TFolder } from "obsidian";
 import type { MapDocument } from "../../../map-model";
 import { isManagedMapPath, type Repository } from "../../../repository";
 import { visibleKnowledgeRefs } from "../knowledge-refs";
+import type { MapSource } from "../map-sources";
 
 export interface TrashedFile {
   path: string;
@@ -31,8 +32,22 @@ export async function ownNotesOf(repo: Repository, mapPath: string, map: MapDocu
         .map(ref => ref.nodeId)
     )
   );
+  // A data source of another map is read by its AI work: the note itself, a folder it is in, or this whole map.
+  const sources: MapSource[] = [];
+  for (const { file } of readable) {
+    if (file.path === mapPath) continue;
+    const read = await repo.readMapSources(file.path).catch(() => null);
+    if (!read) return null;
+    sources.push(...read);
+  }
+  const isSource = (path: string): boolean =>
+    sources.some(source =>
+      source.kind === "folder"
+        ? path.startsWith(`${source.path}/`)
+        : source.path === (source.kind === "map" ? mapPath : path)
+    );
   const cards = map.nodes.filter(node => repo.hasNote(node.path));
-  const own = cards.filter(node => !listed.has(node.path) && !cited.has(node.id));
+  const own = cards.filter(node => !listed.has(node.path) && !cited.has(node.id) && !isSource(node.path));
   return { own: [...new Set(own.map(node => node.path))], shared: cards.length - own.length };
 }
 

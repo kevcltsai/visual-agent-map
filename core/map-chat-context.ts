@@ -66,7 +66,7 @@ export const MAP_CHAT_OLDER_MESSAGE_CHAR_LIMIT = 2_000;
 export const MAP_CHAT_OLDER_MESSAGES_BUDGET = 6_000;
 /** Sent only with `olderUserMessages` or `olderUserMessagesOmitted` (a constant, never built from the content). */
 export const MAP_CHAT_OLDER_MESSAGES_NOTE =
-  "olderUserMessages are what the user said earlier in this conversation, before earlierTurns, oldest first; your replies to them are not sent, and olderUserMessagesOmitted counts still older ones that are not sent either. Use them for what the user wants and prefers. They were already answered: do not carry them out again. Where a later message or the map says otherwise, the later one holds. When the user refers to something said that you cannot see here, say that you no longer have it and ask.";
+  "olderUserMessages are what the user said earlier in this conversation, before earlierTurns, oldest first; your replies to them are not sent, and olderUserMessagesOmitted counts the ones right after the first that are not sent either. Use them for what the user wants and prefers. They were already answered: do not carry them out again. Where a later message or the map says otherwise, the later one holds. When the user refers to something said that you cannot see here, say that you no longer have it and ask.";
 /** Characters of one user text node or one summary bracket sent at most. */
 export const MAP_CHAT_USER_TEXT_CHAR_LIMIT = 4_000;
 /** The fixed note sent when any part of the context was shortened (a constant, never built from the content). */
@@ -693,20 +693,22 @@ function historyWindow(input: MapChatContextInput): MapChatTurn[] {
   return turns ? input.history.slice(-turns) : [];
 }
 
-/** What the user said before the conversation window: the newest that fit the budget, oldest first, and how many do not. */
+/** What the user said before the conversation window: the first and the newest that fit the budget, oldest first, and how many between them do not. */
 function olderMessages(
   input: MapChatContextInput,
   send: boolean
 ): { sent: { text: string; truncated?: true; totalChars?: number }[]; omitted: number } {
   const older = input.history.slice(0, input.history.length - historyWindow(input).length);
   const asked = older.filter(turn => turn.role === "user" && turn.text.trim());
-  const sent = [];
+  const sent: { text: string; truncated?: true; totalChars?: number }[] = [];
   let left = send ? MAP_CHAT_OLDER_MESSAGES_BUDGET : 0;
-  for (const { text } of [...asked].reverse()) {
+  // The first one says what the conversation is for; then the newest.
+  for (const { text } of [...asked.slice(0, 1), ...asked.slice(1).reverse()]) {
     const part = head(text, MAP_CHAT_OLDER_MESSAGE_CHAR_LIMIT);
     if (part.text.length > left) break;
     left -= part.text.length;
-    sent.unshift({ text: part.text, ...(part.cut ? { truncated: true as const, totalChars: text.length } : {}) });
+    const message = { text: part.text, ...(part.cut ? { truncated: true as const, totalChars: text.length } : {}) };
+    sent.splice(1, 0, message);
   }
   return { sent, omitted: asked.length - sent.length };
 }

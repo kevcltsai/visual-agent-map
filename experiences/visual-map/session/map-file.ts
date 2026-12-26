@@ -112,7 +112,10 @@ export class MapFile {
     const choices: Choice[] = [
       {
         label: t("ui.delete_map_only"),
-        description: cards ? t("ui.delete_map_notes_stay_0", cards) : "",
+        description: [
+          ...(cards ? [t("ui.delete_map_notes_stay_0", cards)] : []),
+          ...(notes?.shared && !count ? [t("ui.delete_map_all_shared")] : [])
+        ].join(" "),
         buttonLabel: t("ui.move_to_trash"),
         named: true,
         warning: true,

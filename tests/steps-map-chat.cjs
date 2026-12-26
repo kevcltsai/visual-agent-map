@@ -67,7 +67,7 @@ test('older messages: before the last 6 rounds only what the user said is sent, 
   // The newest that fit; what does not is counted, and a long one says it was cut.
   const many = of(said(30, i => `${i}:${'x'.repeat(2500)}`));
   assert.equal(many.olderUserMessages.length, 3); assert.equal(many.olderUserMessagesOmitted, 21);
-  assert.ok(many.olderUserMessages.at(-1).text.startsWith('23:')); assert.equal(many.olderUserMessages[0].truncated, true);
+  assert.deepEqual(many.olderUserMessages.map(item => item.text.split(':')[0]), ['0', '22', '23'], 'the first, then the newest'); assert.equal(many.olderUserMessages[0].truncated, true);
   // A context that is over its budget gives them up, and says how many.
   const tight = JSON.parse(context({ history: said(8), tokenBudget: 1, outline: [] }).json);
   assert.equal(tight.olderUserMessages, undefined); assert.equal(tight.olderUserMessagesOmitted, 2); assert.ok(tight.olderUserMessagesNote);

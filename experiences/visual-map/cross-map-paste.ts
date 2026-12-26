@@ -1,5 +1,6 @@
 import { marksOfBranch, placeMarks, takeMarksOut, type BranchMark, type PlacedMarks } from "./branch-marks";
 import {
+  effectiveSummaryRange,
   isTextItem,
   type Rect,
   removeLinksTo,
@@ -8,6 +9,7 @@ import {
   type TextItem
 } from "./canvas-items";
 import { estimateTextWidth, type MapLayout, TEXT_NODE_HEIGHT } from "./map-layout";
+import { bracketGeometry } from "./summary-bracket-geometry";
 import { type MapWrite } from "./map-write";
 import { type RunAvailability } from "./run-availability";
 import {
@@ -93,8 +95,6 @@ export interface CrossMapPasteHost {
   offTab(ids: readonly string[]): boolean;
   render(): void;
   focusNode(node: MapNode, persist?: boolean): void;
-  /** The words of those of these brackets that this map's arrangement cannot draw. */
-  undrawnBrackets(ids: readonly string[]): string[];
   moveBranches(roots: MapNode[], target: MapNode | null): Promise<unknown>;
   paintCutMarks(): void;
   /** This view, to tell it apart from the other open views of the plugin. */
@@ -335,6 +335,25 @@ export class CrossMapPaste {
     map.nodes = out.nodes;
     if (map.canvasItems) map.canvasItems = out.items;
   }
+  /** The words of those of these brackets that this map's arrangement cannot draw. */
+  private undrawnBrackets(ids: ReadonlySet<string>): string[] {
+    const map = this.map;
+    return (map?.canvasItems ?? []).flatMap(item => {
+      if (!map || item.kind !== "summary" || !ids.has(item.id as string)) return [];
+      const { parentId, text } = item as SummaryItem;
+      const range = effectiveSummaryRange(item as SummaryItem, map.nodes);
+      const boxOf = (id: string): Rect[] =>
+        map.nodes.filter(node => node.id === id).map(node => this.mapLayout.topicBox(node, undefined, map));
+      if (!range.length) return [];
+      return bracketGeometry(
+        this.mapLayout.directionOf(map, range[0]),
+        range.flatMap(boxOf),
+        boxOf(parentId)[0] ?? null
+      ).ok
+        ? []
+        : [text];
+    });
+  }
   /** Says which brackets could not go along, and which went but cannot be seen in this map's arrangement. */
   private sayMarks(placed: PlacedMarks, cut: boolean): void {
     const quote = (texts: readonly string[]): string =>
@@ -352,9 +371,7 @@ export class CrossMapPaste {
         ),
         12000
       );
-    const hidden = this.host.undrawnBrackets(
-      placed.items.flatMap(item => (item.kind === "summary" ? [item.id as string] : []))
-    );
+    const hidden = this.undrawnBrackets(new Set(placed.items.map(item => item.id as string)));
     if (hidden.length) new Notice(t("ui.clipboard_brackets_hidden_0", quote(hidden)), 12000);
   }
   /**

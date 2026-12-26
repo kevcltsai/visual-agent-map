@@ -85,10 +85,7 @@ export class CitedSourcesList {
     this.head = parent.createEl("h4", { cls: "vam-map-sources-part vam-cited-head" });
     this.headButton = this.head.createEl("button", { cls: "vam-cited-head-button", attr: { "data-cited": "head" } });
     this.headText = this.headButton.createSpan();
-    setIcon(
-      this.headButton.createSpan({ cls: "vam-map-sources-icon", attr: { "aria-hidden": "true" } }),
-      "chevron-down"
-    );
+    setIcon(this.headButton.createSpan({ cls: "vam-map-sources-icon", attr: { "aria-hidden": "true" } }), "arrow-down");
     this.headButton.addEventListener("click", event => {
       event.stopPropagation();
       this.toList();
@@ -132,6 +129,8 @@ export class CitedSourcesList {
   attach(panel: HTMLElement): void {
     this.panel = panel;
     panel.append(this.head, this.body);
+    panel.addEventListener("scroll", () => this.paintArrow());
+    this.paintArrow();
     const kept = this.kept;
     this.kept = null;
     if (!kept) return;
@@ -162,6 +161,7 @@ export class CitedSourcesList {
     this.shown = shown;
     this.paintHead();
     if (!this.composing) this.draw();
+    this.paintArrow();
   }
   private paintHead(): void {
     const shown = this.shown;
@@ -171,7 +171,17 @@ export class CitedSourcesList {
   }
   /** The heading stays in sight; pressing it brings its list up under it. */
   private toList(): void {
-    if (this.panel) this.panel.scrollTop = this.body.offsetTop - this.head.offsetHeight - 8;
+    if (this.panel) this.panel.scrollTop = this.listTop();
+  }
+  private listTop(): number {
+    return this.body.offsetTop - this.head.offsetHeight - 8;
+  }
+  /** The arrow of the heading shows only while the list is still further down. */
+  private paintArrow(): void {
+    const { panel } = this;
+    if (!panel) return;
+    const end = Math.min(this.listTop(), panel.scrollHeight - panel.clientHeight);
+    this.head.toggleClass("is-there", panel.scrollTop >= end - 1);
   }
 
   private draw(): void {

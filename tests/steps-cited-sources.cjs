@@ -67,6 +67,16 @@ test('a page the reader is told to compare with is marked, in the words of the n
   assert.deepEqual(noteSources('變慢。[Apple](https://a.tw/1)（請對照來源）乙（[B](https://b.tw/1)）。（查不到來源）').map(item => item.mark), ['compare', 'unsourced']);
 });
 
+test('a doubt about a note, an outside file or an unnamed source is kept too', () => {
+  const text = '甲。[^1]（請對照來源）乙。[^2]（這個來源沒讀到）丙，來源待確認：王小明。（查不到來源）\n\n[^1]: [[N/報告]]\n[^2]: 外部來源：研究/一.md';
+  assert.deepEqual(noteSources(text).map(item => [item.kind, item.mark]).sort(), [['note', 'compare'], ['outside', 'unread'], ['unknown', 'unsourced']]);
+});
+
+test('a short name on a card of another map is looked up from that card', () => {
+  const own = { ids: new Set(), paths: new Set(['M/租金.md']), pathOf: (link, from) => (from.startsWith('Other/') ? `Other/${link}.md` : `M/${link}.md`) };
+  assert.equal(citedSources([card('a', '[^1]: [[租金]]', { path: 'M/a.md' }), card('r', '[^1]: [[租金]]', { path: 'Other/r.md' })], own).rows.length, 1);
+});
+
 test('two pages of a site that carry only its name can be told apart', () => {
   const site = text => citedSources([card('a', text)]).rows.map(row => row.site);
   assert.deepEqual(site('[Wikipedia](https://en.wikipedia.org/wiki/Sleep)'), ['en.wikipedia.org/wiki/Sleep']);

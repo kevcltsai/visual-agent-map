@@ -38,8 +38,8 @@ export function citedSourcesPort(from: CitedSourcesFrom): CitedSourcesPort {
   let linked: { refs: string; found: Map<string, RefResolution> | null } | null = null;
   let stale = false;
 
-  const pathOf = (link: string): string =>
-    from.app().metadataCache.getFirstLinkpathDest(link.replace(/\.md$/i, ""), from.mapPath())?.path ?? link;
+  const pathOf = (link: string, card = from.mapPath()): string =>
+    from.app().metadataCache.getFirstLinkpathDest(link.replace(/\.md$/i, ""), card)?.path ?? link;
   /** A space is allowed in a link between angle brackets; an address has none. */
   const webAddress = (url: string): string | null => normalizeTopicLink(url.replace(/ /g, "%20"));
   const exists = (path: string): boolean =>
@@ -81,12 +81,17 @@ export function citedSourcesPort(from: CitedSourcesFrom): CitedSourcesPort {
       let unread = 0;
       for (const id of order) {
         const note = notes.get(id);
-        if (note) cards.push({ id, title: note.title, detail: note.detail });
+        if (note) cards.push({ id, title: note.title, detail: note.detail, path: paths.get(id) });
         else if (paths.get(id)) unread++;
         for (const ref of under.get(id) ?? []) {
           const found = linked?.found?.get(ref.id);
           if (found?.ok)
-            cards.push({ id: ref.id, title: `${found.title} · ${found.mapTitle}`, detail: found.detail ?? "" });
+            cards.push({
+              id: ref.id,
+              title: `${found.title} · ${found.mapTitle}`,
+              detail: found.detail ?? "",
+              path: found.notePath
+            });
           else if (linked?.found) unread++;
         }
       }

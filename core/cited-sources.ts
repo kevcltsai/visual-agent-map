@@ -41,6 +41,8 @@ export interface CitingCard {
   id: string;
   title: string;
   detail: string;
+  /** Its note: a short link in it is looked up from there. */
+  path?: string;
 }
 export interface CitedCard {
   id: string;
@@ -178,32 +180,62 @@ export function noteSources(detail: string): NoteSource[] {
     if (line.trim()) before = line;
     if (credit && !listed) return;
 
+    const unread = unreadParts(line);
+    const said = (place: number): { mark?: SourceMark } => {
+      const mark = labelMarks.get(label) ?? unread.find(({ from, to }) => place > from && place < to)?.mark;
+      return mark ? { mark } : {};
+    };
     for (const linked of listed ? line.matchAll(WIKILINK) : []) {
       const path = linked[1].trim();
       const title = linked[2]?.trim() || fileName(path);
       const nodeId = linked[3] ? { nodeId: linked[3] } : {};
-      add({ kind: "note", key: noteKey(path), title, path, ...nodeId, quote: quoteAt(linked.index, title) }, listed);
+      add(
+        {
+          kind: "note",
+          key: noteKey(path),
+          title,
+          path,
+          ...nodeId,
+          ...said(linked.index),
+          quote: quoteAt(linked.index, title)
+        },
+        listed
+      );
     }
     for (const outside of line.matchAll(OUTSIDE)) {
       const title = fileName(outside[1]);
-      add({ kind: "outside", key: `outside:${outside[1]}`, title, quote: quoteAt(outside.index, title) }, listed);
+      add(
+        {
+          kind: "outside",
+          key: `outside:${outside[1]}`,
+          title,
+          ...said(outside.index),
+          quote: quoteAt(outside.index, title)
+        },
+        listed
+      );
     }
     for (const unknown of line.matchAll(UNKNOWN)) {
       const title = unknown[0].trim();
-      add({ kind: "unknown", key: `unknown:${title}`, title, quote: quoteAt(unknown.index, title) }, listed);
+      add(
+        {
+          kind: "unknown",
+          key: `unknown:${title}`,
+          title,
+          ...said(unknown.index),
+          quote: quoteAt(unknown.index, title)
+        },
+        listed
+      );
     }
     if (!/https?:/i.test(line)) return;
-    const unread = unreadParts(line);
     eachUrl(line, MARKERS, (raw, marked, match, tail, end) => {
       if (!/^https?:\/\/[^/\s]/i.test(raw) || (!listed && VIDEO.test(raw))) return match + tail;
       const url = withoutFragments(raw);
       const words = match.startsWith("[") ? match.slice(1, match.lastIndexOf("](")).trim() : "";
       const title = saysNothing(words, url) ? "" : words.replace(/\\([[\]])/g, "$1");
       const start = end - match.length;
-      const said = marked
-        ? "unverified"
-        : (labelMarks.get(label) ?? unread.find(({ from, to }) => start > from && start < to)?.mark);
-      const mark = said ? { mark: said } : {};
+      const mark = marked ? { mark: "unverified" as const } : said(start);
       // A link that stands alone after a full stop, 「……。[來源](…)」, belongs to the sentence before it.
       const alone = !listed && sentenceBefore(line, end) === words;
       const quote = quoteAt(alone ? start : end, words);
@@ -241,7 +273,7 @@ export interface OwnCards {
   ids: ReadonlySet<string>;
   paths: ReadonlySet<string>;
   /** The file a link leads to: `[[租金]]` and `[[Notes/租金]]` can be the same note. */
-  pathOf?(link: string): string;
+  pathOf?(link: string, from?: string): string;
 }
 
 /** Every source `cards` cite, one row each, in the order of the cards. */
@@ -256,7 +288,7 @@ export function citedSources(
     for (const source of read(card)) {
       let { key, path } = source;
       if (path) {
-        path = own.pathOf?.(path) ?? path;
+        path = own.pathOf?.(path, card.path) ?? path;
         if (own.paths.has(path) || own.paths.has(`${path}.md`) || (source.nodeId && own.ids.has(source.nodeId)))
           continue;
         key = noteKey(path);

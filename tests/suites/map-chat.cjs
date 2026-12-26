@@ -11474,8 +11474,11 @@ test('F08a comparison: it is not a plan or a write, follows the interface langua
 });
 // ---- F08b: "Save as a new card" under the comparison -----------------------------------------------------------------------------
 const cmpSaveHost = (extra = {}) => {
-  const state = { block: null, calls: [], result: { ok: true, nodeId: 'new' }, gate: null };
+  const state = { block: null, calls: [], result: { ok: true, nodeId: 'new' }, gate: null, located: [], gone: new Set() };
+  const titles = { a: 'Topic A', b: 'Topic B', new: 'Comparison: Topic A', n: 'Comparison: Topic A' };
   const host = {
+    topicTitle: id => (state.gone.has(id) ? null : (titles[id] ?? null)),
+    locateTopic: id => { state.located.push(id); return true; },
     comparisonSaveBlock: () => state.block,
     saveComparison: async (comparison, anchor) => { state.calls.push([comparison, anchor]); if (state.gate) await state.gate; return state.result; },
     ...extra
@@ -11494,8 +11497,7 @@ test('F08b comparison save: the button sits under the table and one press saves 
   assert.equal(state.calls.length, 1, 'a second press while it saves does nothing');
   assert.equal(cmpSaveButton(f).disabled, true); assert.equal(cmpSaveButton(f).text, 'Saving…');
   release(); await settle();
-  assert.equal(cmpSaveButton(f).text, 'Saved as a new card'); assert.equal(cmpSaveButton(f).disabled, true);
-  cmpSaveButton(f).click(); await settle(); assert.equal(state.calls.length, 1, 'no duplicate after it was saved');
+  assert.equal(cmpSaveButton(f), undefined, 'nothing that looks like a button to press is left'); assert.match(visibleText(cmpBlock(f)), /Saved as a new card/);
   eq(plain(state.calls[0][1]), cmpAnchor); assert.equal(state.calls[0][0].rows.length, 3);
 });
 test('F08b comparison save (counter-example): blocked = greyed with the reason, nothing called; the reason follows the map at once when refreshPlan is called (merge start / end)', async () => {
@@ -11513,10 +11515,26 @@ test('F08b comparison save (counter-example): a failure says why and the button 
   state.result = { ok: false, reason: 'disk full' }; cmpSaveButton(f).click(); await settle();
   assert.match(visibleText(cmpBlock(f)), /Not saved: disk full/); assert.equal(cmpSaveButton(f).disabled, false);
   state.result = { ok: true, nodeId: 'n' }; cmpSaveButton(f).click(); await settle(); assert.equal(state.calls.length, 2);
-  assert.equal(cmpSaveButton(f).text, 'Saved as a new card'); assert.doesNotMatch(visibleText(cmpBlock(f)), /Not saved/);
-  f.panel.refreshPlan(); assert.equal(cmpSaveButton(f).disabled, true);
+  assert.match(visibleText(cmpBlock(f)), /Saved as a new card/); assert.doesNotMatch(visibleText(cmpBlock(f)), /Not saved/);
+  f.panel.refreshPlan(); assert.equal(cmpSaveButton(f), undefined);
   const g = cmpSaveHost({ saveComparison: async () => { throw new Error('boom'); } }); const f2 = panelFixture(g.host); cmpOf(f2); f2.panel.attachComparison(cmpData(), cmpAnchor);
   cmpSaveButton(f2).click(); await settle(); assert.match(visibleText(cmpBlock(f2)), /Not saved: boom/); assert.equal(cmpSaveButton(f2).disabled, false);
+});
+test('F08b comparison save: "saved" says where the card is: Locate goes to exactly the new card, and stays usable', async () => {
+  const { state, host } = cmpSaveHost(); const f = panelFixture(host); cmpOf(f); f.panel.attachComparison(cmpData(), cmpAnchor);
+  cmpSaveButton(f).click(); await settle();
+  const locate = () => find(cmpBlock(f), i => i.tag === 'button' && hasClass(i, 'vam-map-chat-line-locate'));
+  assert.ok(locate(), 'a way to the new card stands beside "Saved"'); assert.equal(locate().text, 'Locate ›');
+  locate().click(); locate().click(); eq(state.located, ['new', 'new']); assert.equal(state.calls.length, 1, 'going there writes nothing');
+});
+test('F08b comparison save: undone or deleted, the card is not "saved" any more: the button is back and saves again; redo brings "saved" back', async () => {
+  const { state, host } = cmpSaveHost(); const f = panelFixture(host); cmpOf(f); f.panel.attachComparison(cmpData(), cmpAnchor);
+  cmpSaveButton(f).click(); await settle();
+  state.gone.add('new'); f.panel.refreshPlan();
+  assert.doesNotMatch(visibleText(cmpBlock(f)), /Saved as a new card/); assert.equal(cmpSaveButton(f).text, 'Save as a new card'); assert.equal(cmpSaveButton(f).disabled, false);
+  state.gone.delete('new'); f.panel.refreshPlan(); assert.match(visibleText(cmpBlock(f)), /Saved as a new card/); assert.equal(cmpSaveButton(f), undefined);
+  state.gone.add('new'); f.panel.refreshPlan(); state.result = { ok: true, nodeId: 'n' };
+  cmpSaveButton(f).click(); await settle(); assert.equal(state.calls.length, 2); assert.match(visibleText(cmpBlock(f)), /Saved as a new card/);
 });
 test('F08b comparison save: no host method or no anchor = no button; it follows the interface language; the table itself is unchanged', () => {
   const f = panelFixture(); cmpOf(f); f.panel.attachComparison(cmpData(), cmpAnchor); assert.equal(cmpSaveButton(f), undefined, 'a host without saving has no button');

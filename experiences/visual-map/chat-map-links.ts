@@ -1,4 +1,5 @@
 import type { ChatTurns } from "./chat-turns";
+import type { ComparisonCard } from "./chat-comparison-card";
 import { type MapSession } from "./session/map-session";
 import { type TopicSelection } from "./topic-selection";
 import { type MapQueue } from "./map-queue";
@@ -105,15 +106,40 @@ export class ChatMapLinks {
     const node = this.map?.nodes.find(item => item.id === id);
     if (!node) return false;
     this.mapCamera.focusNode(node, false);
-    const card = this.mapCanvas.cardEls.get(id);
-    if (card) {
-      card.removeClass("is-chat-located");
-      // Read once so a second Locate restarts the flash.
-      void card.offsetWidth;
-      card.addClass("is-chat-located");
-      window.setTimeout(() => card.removeClass("is-chat-located"), CHAT_LOCATE_FLASH_MS);
-    }
+    this.flash(this.mapCanvas.cardEls.get(id));
     return true;
+  }
+  /** "Save as a new card" under a comparison: whether it may, and the save, after which the map goes to the card. */
+  comparisonHost(
+    comparisons: () => Pick<ComparisonCard, "block" | "save">
+  ): Required<Pick<MapChatHost, "comparisonSaveBlock" | "saveComparison">> {
+    return {
+      comparisonSaveBlock: (comparison, anchor) => comparisons().block(comparison, anchor),
+      saveComparison: async (comparison, anchor) => {
+        const result = await comparisons().save(comparison, anchor);
+        if (result.ok) this.showMadeCard(result.nodeId);
+        return result;
+      }
+    };
+  }
+  /** The card a press in the chat just made (a saved comparison): the map goes to it and it flashes once; a card being read stays. */
+  private showMadeCard(id: string): void {
+    const node = this.map?.nodes.find(item => item.id === id);
+    if (!node || this.closed) return;
+    this.mapCamera.showMade(node);
+    // 逐層看 draws a card of its own for it.
+    const drawn = this.mapCamera.inLevels(id)
+      ? this.mapCanvas.stageEl?.querySelector<HTMLElement>(`[data-level-id="${CSS.escape(id)}"]`)
+      : this.mapCanvas.cardEls.get(id);
+    this.flash(drawn);
+  }
+  private flash(card: HTMLElement | null | undefined): void {
+    if (!card) return;
+    card.removeClass("is-chat-located");
+    // Read once so a second Locate restarts the flash.
+    void card.offsetWidth;
+    card.addClass("is-chat-located");
+    window.setTimeout(() => card.removeClass("is-chat-located"), CHAT_LOCATE_FLASH_MS);
   }
   /**
    * "Impact analysis" (F09): what this card touches in THIS map, shown read-only in the chat window. Nothing is written, no

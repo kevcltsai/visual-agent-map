@@ -9,6 +9,7 @@ import {
   type MapChatPlanDiffCard,
   type MapChatMessage,
   type MapChatHost,
+  type MapChatLine,
   clip
 } from "./map-chat-types";
 
@@ -18,6 +19,7 @@ export interface ChatPlanCardHost {
   comparisonSaveBlock(comparison: MapChatComparison, anchor: { path: string; id: string | undefined }): string | null;
   /** The host's save, or undefined when this host cannot save a comparison. */
   comparisonSaver(): MapChatHost["saveComparison"];
+  buildResultLine(list: HTMLElement, line: MapChatLine): void;
   makeInert(control: HTMLElement): void;
   focusInput(): void;
   renderLog(): void;
@@ -423,15 +425,20 @@ export class ChatPlanCard {
       });
     if (message.comparisonSave) this.buildComparisonSave(box, comparison, message, message.comparisonSave);
   }
+  /** How far saving a comparison is. Its card gone again (undone, removed) is not "saved": it can be saved once more. */
+  comparisonState(save: NonNullable<MapChatMessage["comparisonSave"]>): "idle" | "saving" | "saved" | "failed" {
+    const gone = save.state === "saved" && (!save.nodeId || this.host.topicTitle(save.nodeId) === null);
+    return gone ? "idle" : save.state;
+  }
   /** Why this message's comparison cannot be saved as a card now, or null (the host decides; no host method = no gate). */
   comparisonBlock(message: MapChatMessage): string | null {
     const save = message.comparisonSave;
     return save && message.comparison ? this.host.comparisonSaveBlock(message.comparison, save.anchor) : null;
   }
   /**
-   * The button under a comparison: "Save as a new card". Only a press writes (one card per success); while it saves or after it
-   * saved the button is off and says so, so a second press cannot make a second card. Greyed with the reason when the map cannot
-   * take a card now. A failure says why and the button stays usable.
+   * The button under a comparison: "Save as a new card". Only a press writes (one card per success); while it saves the button is
+   * off and says so. Once saved, a result line with "Locate ›" stands in its place, so a second press cannot make a second card.
+   * Greyed with the reason when the map cannot take a card now. A failure says why and the button stays usable.
    */
   private buildComparisonSave(
     box: HTMLElement,
@@ -439,39 +446,48 @@ export class ChatPlanCard {
     message: MapChatMessage,
     save: NonNullable<MapChatMessage["comparisonSave"]>
   ): void {
-    const blocked = save.state === "saved" ? null : this.comparisonBlock(message);
     const line = box.createDiv("vam-map-chat-comparison-save");
+    const { nodeId } = save;
+    if (nodeId && this.comparisonState(save) === "saved") {
+      this.host.buildResultLine(line, { status: "done", text: t("ui.map_chat_comparison_saved"), nodeId });
+      return;
+    }
+    const blocked = this.comparisonBlock(message);
     const button = line.createEl("button", {
       cls: "vam-map-chat-comparison-save-button mod-cta",
-      text: t(
-        save.state === "saved"
-          ? "ui.map_chat_comparison_saved"
-          : save.state === "saving"
-            ? "ui.map_chat_comparison_saving"
-            : "ui.map_chat_comparison_save"
-      ),
+      text: t(save.state === "saving" ? "ui.map_chat_comparison_saving" : "ui.map_chat_comparison_save"),
       attr: { type: "button" }
     });
-    button.disabled = save.state === "saving" || save.state === "saved" || blocked !== null;
+    button.disabled = save.state === "saving" || blocked !== null;
     const note = save.state === "failed" ? t("ui.map_chat_comparison_save_failed_0", save.reason ?? "") : blocked;
     if (note) line.createDiv({ cls: "vam-map-chat-plan-blocked", text: note });
-    button.addEventListener("click", () => {
+    button.addEventListener("click", event => {
       // Taken before anything is awaited: a second press while it saves (or after it saved) does nothing.
-      if ((save.state !== "idle" && save.state !== "failed") || this.comparisonBlock(message) !== null) return;
+      const state = this.comparisonState(save);
+      if ((state !== "idle" && state !== "failed") || this.comparisonBlock(message) !== null) return;
       const saveComparison = this.host.comparisonSaver();
       if (!saveComparison) return;
+      // Pressed with a key: the row is rebuilt, so the keyboard goes on with what stands in the button's place, unless it is typing.
+      const goOn = (): void => {
+        const row = this.host.rowOf(message);
+        if (event.detail !== 0 || row?.ownerDocument?.activeElement?.closest("input, textarea")) return;
+        row?.querySelector<HTMLElement>(".vam-map-chat-comparison-save button")?.focus();
+      };
       save.state = "saving";
       this.host.renderLog();
       void saveComparison(comparison, save.anchor).then(
         result => {
           save.state = result.ok ? "saved" : "failed";
           save.reason = result.ok ? undefined : result.reason;
+          save.nodeId = result.ok ? result.nodeId : undefined;
           this.host.renderLog();
+          goOn();
         },
         error => {
           save.state = "failed";
           save.reason = errorMessage(error);
           this.host.renderLog();
+          goOn();
         }
       );
     });

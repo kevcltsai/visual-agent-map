@@ -3765,8 +3765,7 @@ export class VisualAgentMapView extends ItemView {
       sendUpgrade: text => this.chatTurns.sendPlain(text),
       ...this.chatMapLinks.titleHost(this.treeProof.levels),
       bookReady: () => bookReadiness(this.map),
-      comparisonSaveBlock: (comparison, anchor) => this.comparisons.block(comparison, anchor),
-      saveComparison: (comparison, anchor) => this.comparisons.save(comparison, anchor),
+      ...this.chatMapLinks.comparisonHost(() => this.comparisons),
       deselectTopic: id =>
         this.selectionState.applySelectionChange(this.selection.deselect(id), { keepChatImage: true }),
       send: () => this.topicChatWindows.cardAi.send() || turns.send(),

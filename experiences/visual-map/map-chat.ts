@@ -223,8 +223,8 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     return new ChatPlanCard({
       topicTitle: id => this.host.topicTitle(id),
       comparisonSaveBlock: (comparison, anchor) => this.host.comparisonSaveBlock?.(comparison, anchor) ?? null,
-      comparisonSaver: () =>
-        this.host.saveComparison && ((comparison, anchor) => this.host.saveComparison!(comparison, anchor)),
+      comparisonSaver: () => this.host.saveComparison?.bind(this.host),
+      buildResultLine: (list, line) => this.taskDetail.buildResultLine(list, line),
       makeInert: control => this.replyParts.makeInert(control),
       focusInput: () => this.focusInput(),
       renderLog: () => this.renderLog(),
@@ -1343,8 +1343,8 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
   }
   /** Draws the waiting plan card again, so its Apply follows whether the map can be written now (a presentation began or ended). */
   refreshPlan(): void {
-    // A comparison still waiting to be saved follows the same gate (a merge began or ended), so its button is greyed at once.
-    if (this.pendingPlan() || this.messages.some(message => message.comparisonSave?.state === "idle")) this.renderLog();
+    // A comparison follows the same gate (a merge began or ended), so its button is greyed at once, and what it was saved as.
+    if (this.pendingPlan() || this.messages.some(message => message.comparisonSave)) this.renderLog();
   }
   /** The plan card still waiting for an answer, if any. */
   pendingPlan(): MapChatPlanCard | null {
@@ -2394,7 +2394,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
         ? `cmp:${JSON.stringify(message.comparison)}:${t("ui.map_chat_comparison_title")}:${t("ui.map_chat_comparison_unknown")}:${this.planCard.comparisonTitles(message.comparison)}`
         : "",
       message.comparisonSave
-        ? `cmpsave:${message.comparisonSave.state}:${message.comparisonSave.reason ?? ""}:${this.planCard.comparisonBlock(message) ?? ""}:${t("ui.map_chat_comparison_save")}:${t("ui.map_chat_comparison_saved")}:${t("ui.map_chat_comparison_saving")}`
+        ? `cmpsave:${this.planCard.comparisonState(message.comparisonSave)}:${message.comparisonSave.nodeId ?? ""}:${message.comparisonSave.reason ?? ""}:${this.planCard.comparisonBlock(message) ?? ""}:${t("ui.map_chat_comparison_save")}:${t("ui.map_chat_comparison_saved")}:${t("ui.map_chat_comparison_saving")}`
         : "",
       offersName(message) ? `name:${message.nameOffer!.title}:${this.working}` : "",
       message.bookOffer ? `book:${t("ui.map_chat_book_offer")}` : "",

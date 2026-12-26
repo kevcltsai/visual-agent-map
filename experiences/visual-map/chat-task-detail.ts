@@ -163,7 +163,7 @@ export class ChatTaskDetail {
   }
 
   /** One result line; "Locate ›" after it when the card it is about is still on the map (the line's own text stays as it is). */
-  private buildResultLine(list: HTMLElement, line: MapChatLine): void {
+  buildResultLine(list: HTMLElement, line: MapChatLine): void {
     const el = list.createDiv({ cls: `vam-map-chat-line is-${line.status}`, text: line.text });
     const id = line.nodeId;
     if (!id || this.host.topicTitle(id) === null) return;

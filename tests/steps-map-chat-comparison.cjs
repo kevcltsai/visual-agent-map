@@ -448,6 +448,21 @@ test('F08b wiring: the reply hands the chat the map the table is about, and the 
   assert.equal((await host.saveComparison(h.chat.attached[0], h.chat.anchors[0])).ok, true);
 });
 
+test('F08b save: the map goes to the new card, once it is written; a refused save moves nothing', async () => {
+  const h = await harness();
+  await h.view.mapWrite.hydrate();
+  const shown = [];
+  h.view.mapCamera.showMade = node => shown.push([node.id, h.view.map.nodes.some(n => n.id === node.id)]);
+  const host = h.view.chatHost();
+  h.view.map.aim = { kind: 'research' };
+  assert.equal((await host.saveComparison(cmpFor(h), anchorOf(h))).ok, false);
+  assert.deepEqual(plain(shown), []);
+  delete h.view.map.aim;
+  const result = await host.saveComparison(cmpFor(h), anchorOf(h));
+  assert.equal(result.ok, true);
+  assert.deepEqual(plain(shown), [[result.nodeId, true]]);
+});
+
 // F06-z: the process dies right after a generated card's note is created; every later vault write fails (the process is gone).
 function crashAfterNoteCreate(app, mapPath) {
   const vault = app.vault, state = { dead: false, created: [] };

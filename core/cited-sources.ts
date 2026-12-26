@@ -310,7 +310,9 @@ export function citedSources(
         continue;
       }
       // Two spellings of one note's link on the same card.
-      if (row.cards.at(-1)?.id !== card.id) row.cards.push(cited);
+      const last = row.cards.at(-1)!;
+      if (last.id !== card.id) row.cards.push(cited);
+      else last.mark ??= cited.mark;
       const better = source.listed === listed.has(key) ? source.title.length > row.title.length : source.listed;
       if (source.title && better) {
         row.title = source.title;

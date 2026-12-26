@@ -77,6 +77,12 @@ test('a short name on a card of another map is looked up from that card', () => 
   assert.equal(citedSources([card('a', '[^1]: [[租金]]', { path: 'M/a.md' }), card('r', '[^1]: [[租金]]', { path: 'Other/r.md' })], own).rows.length, 1);
 });
 
+test('one note linked in two ways on a card is one source with the doubt of either', () => {
+  const own = { ids: new Set(), paths: new Set(), pathOf: () => 'N/報告.md' };
+  const { rows } = citedSources([card('a', '甲。[^1]乙。[^2]（請對照來源）\n\n[^1]: [[N/報告]]\n[^2]: [[報告]]')], own);
+  assert.deepEqual(rows.map(row => row.cards.map(item => item.mark)), [['compare']]);
+});
+
 test('two pages of a site that carry only its name can be told apart', () => {
   const site = text => citedSources([card('a', text)]).rows.map(row => row.site);
   assert.deepEqual(site('[Wikipedia](https://en.wikipedia.org/wiki/Sleep)'), ['en.wikipedia.org/wiki/Sleep']);

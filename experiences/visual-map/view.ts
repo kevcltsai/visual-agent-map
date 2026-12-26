@@ -2598,7 +2598,7 @@ export class VisualAgentMapView extends ItemView {
         else this.mapFiles.openMapSwitcher();
       });
     }
-    this.headerBar.renderNewMapButton(toolbar);
+    this.headerBar.renderBesideTitle(toolbar);
     if (this.map && this.map.nodes.length && !this.noteLoading.notesLoading())
       this.researchPaint.renderResearchProgress(toolbar, this.treeProof.levels.plainProgress());
     const headerActions = toolbar.createDiv("vam-toolbar-actions");

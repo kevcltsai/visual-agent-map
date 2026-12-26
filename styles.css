@@ -4,7 +4,7 @@
 /* The header keeps one row; the title takes the room that is left (see .vam-map-switcher). 全部研究 always keeps its word: the secondary things go first (the new-map label, the count, the sidebar key Obsidian has itself, then search and redo, which move into ⋯: HeaderLayout.foldedHeaderItems). */
 @container (max-width: 900px) { .vam-new-map-label, .vam-toolbar .vam-research-progress:not(.has-run), .vam-toolbar .vam-research-progress-track { display: none; } }
 @container (max-width: 720px) { .vam-toolbar .vam-reader-toggle { display: none; } }
-@container (max-width: 660px) { .vam-toolbar { gap: 6px; } .vam-toolbar .vam-header-fold { display: none; } }
+@container (max-width: 660px) { .vam-view .vam-toolbar { gap: 6px 4px; } .vam-toolbar .vam-header-fold { display: none; } }
 /* The canvas, not the pane, has the room the hint and the zoom controls share: the chat window takes its part of the pane. */
 .vam-canvas { container: vam-canvas / inline-size; }
 @container vam-canvas (max-width: 820px) { .vam-canvas-overlay > .vam-canvas-hint { display: none; } }
@@ -318,8 +318,8 @@ path[data-parent-line] { stroke: color-mix(in srgb, var(--interactive-accent) 35
 .vam-aim-statusbar.is-active { background: var(--background-modifier-hover); }
 /* The integration bar (choose a direction, running, stopped) has the same bar look as the other status bars: it was a bare line of unstyled text. */
 .vam-integration-progress { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; min-height: 42px; padding: 8px 14px; border-bottom: 1px solid var(--background-modifier-border); border-left: 4px solid var(--interactive-accent); background: var(--background-secondary); font-size: var(--font-ui-small); }
-/* A narrow pane: the header keeps title, undo and ⋯ (the rest is at the top of ⋯); a running bar keeps one line and its Stop. */
-.vam-view.is-header-narrow .vam-header-wide, .vam-view.is-header-narrow .vam-header-sources .vam-sources-button { display: none; }
+/* A narrow pane: the header keeps title, data sources, undo and ⋯ (the rest is at the top of ⋯); a running bar keeps one line and its Stop. */
+.vam-view.is-header-narrow .vam-header-wide { display: none; }
 .vam-view.is-header-narrow .vam-aim-statusbar, .vam-view.is-header-narrow .vam-integration-progress { flex-wrap: nowrap; gap: var(--vam-space-2); min-width: 0; padding: var(--vam-space-2) var(--vam-space-3); }
 .vam-view.is-header-narrow .vam-aim-statusbar > span, .vam-view.is-header-narrow .vam-integration-progress > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .vam-view.is-header-narrow .vam-aim-statusbar > button, .vam-view.is-header-narrow .vam-integration-progress > button { flex: none; }
@@ -1238,8 +1238,8 @@ body .workspace-leaf-content.vam-topic-markdown .markdown-source-view.mod-cm6 .m
 
 .vam-task-cancel { margin: 6px 0; }
 
-/* Data sources: a toolbar button in the map tools, and a panel under it (max about 440px, wraps in a narrow pane). */
-.vam-header-sources { position: relative; display: inline-flex; }
+/* Data sources: a button in the header, right after the title, and a panel under it (max about 440px, wraps in a narrow pane). */
+.vam-header-sources { position: relative; display: inline-flex; flex: none; }
 .vam-header-sources .vam-map-sources-panel { z-index: 13; }
 .vam-header-sources .vam-sources-button { position: relative; display: inline-flex; align-items: center; justify-content: center; flex: none; min-width: 30px; width: 30px; height: 30px; padding: 0; background: transparent; box-shadow: none; color: var(--vam-muted); }
 .vam-header-sources .vam-sources-button:hover, .vam-header-sources .vam-sources-button[aria-expanded="true"] { background: var(--background-modifier-hover); color: var(--vam-text); }

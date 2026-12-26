@@ -11,7 +11,7 @@ import { type RunAvailability } from "./run-availability";
 import { type MapSession } from "./session/map-session";
 import { type TreeProofControl } from "./tree-proof-control";
 
-/** Under this pane width the header keeps only the title, undo and ⋯ (the rest moves into ⋯). */
+/** Under this pane width the header keeps only the title, the data sources, undo and ⋯ (the rest moves into ⋯). */
 const HEADER_NARROW_WIDTH = 560;
 
 /** One entry a narrow header moves into ⋯ (see narrowHeaderItems). */
@@ -49,13 +49,12 @@ export class HeaderLayout {
   /** The data sources button (and the panel hanging under it); an empty map and an old AIM map have none. */
   renderHeaderSources(parent: HTMLElement): void {
     if (!this.map || this.map.aim || !this.map.nodes.length) return;
-    // The wrapper stays in a narrow header (only its button hides), so the panel opened from ⋯ still has its place.
     this.host.mapSourcesControl().renderMapSourcesControl(parent.createDiv("vam-header-sources"));
   }
   headerNarrow(): boolean {
     return !!this.host.contentEl()?.hasClass?.("is-header-narrow");
   }
-  /** A pane under HEADER_NARROW_WIDTH keeps title, undo and ⋯ in the header; a hidden pane (width 0) keeps its state. */
+  /** A pane under HEADER_NARROW_WIDTH keeps title, data sources, undo and ⋯ in the header; a hidden pane (width 0) keeps its state. */
   syncHeaderNarrow(): void {
     const width = this.host.contentEl()?.getBoundingClientRect?.().width ?? 0;
     if (width > 0) this.host.contentEl().toggleClass("is-header-narrow", width < HEADER_NARROW_WIDTH);
@@ -84,8 +83,6 @@ export class HeaderLayout {
   /** What a narrow header hid, in header order, for the top of ⋯. Entries act as their buttons do. */
   narrowHeaderItems(header: HTMLElement, event: MouseEvent): MapActionItem[] {
     const items: MapActionItem[] = [];
-    const sources = header.querySelector<HTMLButtonElement>(".vam-sources-button");
-    if (sources) items.push({ title: t("ui.map_sources_button"), icon: "files", action: () => sources.click() });
     items.push(this.searchItem(), this.redoItem());
     items.push({
       title: t("ui.book_button"),

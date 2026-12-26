@@ -92,6 +92,14 @@ export class HeaderBar {
     if (!this.map || this.map.aim) return;
     this.selectTools.renderSelectTool(tools);
   }
+  /**
+   * This map's data sources stay at the top left, right after the title, in every pane width (the owner, 2026-12-26). The tools
+   * at the right end fold away in a narrow pane; this one must not go there.
+   */
+  renderBesideTitle(toolbar: HTMLElement): void {
+    this.headerLayout.renderHeaderSources(toolbar);
+    this.renderNewMapButton(toolbar);
+  }
   /** Adding a map sits beside the title, one click away; a narrow pane keeps only the plus (the label stays as the tooltip). */
   renderNewMapButton(toolbar: HTMLElement): void {
     const button = toolbar.createEl("button", { cls: "vam-new-map-button" });
@@ -101,12 +109,11 @@ export class HeaderBar {
     button.addEventListener("click", () => this.mapFiles.openNewMindMapModal());
   }
   /**
-   * The header holds the tools for the whole map: data sources, search, undo, redo, book, share, run all, ⋯ and the reader
+   * The right end of the header holds the tools for the whole map: search, undo, redo, book, share, run all, ⋯ and the reader
    * toggle. Undo and redo stay where they were (they are how a mistake is taken back). A narrow pane (is-header-narrow) shows
-   * only the title, undo and ⋯; the rest (`vam-header-wide`) moves to the top of ⋯.
+   * only the title, the data sources, undo and ⋯; the rest (`vam-header-wide`) moves to the top of ⋯.
    */
   renderHeaderActions(headerActions: HTMLElement): void {
-    this.headerLayout.renderHeaderSources(headerActions);
     this.uiParts
       .iconButton(headerActions, "search", t("ui.command_map_search"), () => this.mapFind.openMapSearch())
       .addClass("vam-header-wide", "vam-header-fold");

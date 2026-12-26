@@ -277,7 +277,7 @@ export class MapSourcesControl {
   }
   /**
    * Left-aligned under the button, shifted left when it would overflow the map pane; the width follows the CSS (max about
-   * 440px). A narrow header hides the button: the panel then starts at the pane's left margin.
+   * 440px).
    */
   placeMapSourcesPanel(panel: HTMLElement): void {
     const button = this.mapSourcesButtonEl;

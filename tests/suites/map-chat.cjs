@@ -5703,6 +5703,15 @@ integrationTest('find_covers: one card, the selection, or a branch, and only tho
   h = await coverHarness(); h.view.selection.selectSubtopics([h.ids.b, h.ids.c]); await apply(h, [coverAct(h)]); await coversDone(h); eq(has(h), ['b', 'c']);
 });
 
+integrationTest('find_covers: a borrowed picture the user had cut or placed as the cover is a cover: it is left as it is', async () => {
+  const h = await coverHarness(); await h.app.vault.createBinary('mine.png', pngBytes());
+  const cacheOf = h.app.metadataCache.getFileCache.bind(h.app.metadataCache), path = h.node('a').path;
+  h.setKey('a', 'topic-cover-size: "0.5"'); const before = h.text('a');
+  h.app.metadataCache.getFileCache = file => file.path === path ? { ...cacheOf(file), frontmatter: { ...cacheOf(file)?.frontmatter, 'topic-cover-size': '0.5' }, embeds: [{ link: 'mine.png' }] } : cacheOf(file);
+  await apply(h, [coverAct(h, { all: true })]); await coversDone(h);
+  assert.equal(h.text('a'), before); eq([lastCovers(h).placed, lastCovers(h).kept], [3, 1]);
+});
+
 integrationTest('find_covers: a card with a cover, one with the cover turned off and an AI-locked one are left as they are, and the answer counts them', async () => {
   const h = await coverHarness();
   await h.app.vault.createBinary('mine.png', pngBytes()); h.setKey('a', 'topic-cover: "[[mine.png]]"'); h.setKey('b', 'topic-cover: none'); h.setKey('c', 'ai-locked: true'); await h.view.mapWrite.hydrate();

@@ -51,6 +51,8 @@ export interface ChatCoverHost {
   sources(): CoverSources;
   writes(): Pick<ChatCoverWrites, "begin" | "place" | "existing">;
   frontmatterOf(path: string): Record<string, unknown> | null | undefined;
+  /** The card shows a cover now. */
+  coverShown(path: string): boolean;
   resolveLink(link: string, from: string): TFile | null;
   locked(id: string): boolean;
   onTab(id: string): boolean;
@@ -103,6 +105,8 @@ export class ChatCoverFinder {
   private standOf(node: MapNode): CoverStand {
     if (this.host.onTab(node.id)) return "tab";
     if (this.host.locked(node.id)) return "never";
+    // A cover from before `topic-cover` was written for it (see resolveCover) counts too.
+    if (this.host.coverShown(node.path)) return "has";
     return coverStand(this.host.frontmatterOf(node.path)?.[COVER_KEY], link => this.host.resolveLink(link, node.path));
   }
   private targets(action: RunMapAction, selected: readonly string[]): CoverTargets {

@@ -425,6 +425,15 @@ test('write: frame, size and position are ONE history entry; one undo returns th
   }
 });
 
+test('write: a borrowed picture the user had edited gets its link with the next edit, so going back to the default look does not lose it', async () => {
+  const old = '---\ntype: topic\ntopic-cover-position: "left"\n---\n\n![[img/a.png]]\n';
+  const h = await harness(old, { cache: { frontmatter: { 'topic-cover-position': 'left' }, embeds: [{ link: 'img/a.png' }] } });
+  const entry = await h.view.cardCoverLayer.changeTopicCoverFrame({ id: 'm', path: NOTE }, null, { size: 1, position: 'top' });
+  assert.equal(h.contents.get(NOTE), '---\ntype: topic\ntopic-cover: "[[img/a.png]]"\n---\n\n![[img/a.png]]\n');
+  await entry.undo();
+  assert.equal(h.contents.get(NOTE), old);
+});
+
 test('write: a whole-picture frame removes the key, and undo brings the old frame line back', async () => {
   const framed = cover.withCoverFrame(TEXT, START);
   const h = await harness(framed);

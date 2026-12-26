@@ -96,11 +96,17 @@ export class CardCoverLayer {
   private get cardContext(): CardTaskContext {
     return this.host.cardContext();
   }
+  /** `topic-cover` as the metadata cache has it. */
+  private coverValue(node: MapNode): unknown {
+    const file = this.app.vault.getAbstractFileByPath(node.path);
+    return file instanceof TFile ? this.app.metadataCache.getFileCache(file)?.frontmatter?.["topic-cover"] : null;
+  }
+  private coverLinked(node: MapNode): boolean {
+    return (this.coverValue(node) ?? null) !== null;
+  }
   /** True when the topic note's frontmatter has `topic-cover: none` (read from the metadata cache only). */
   topicCoverOff(node: MapNode): boolean {
-    const file = this.app.vault.getAbstractFileByPath(node.path);
-    const value: unknown =
-      file instanceof TFile ? this.app.metadataCache.getFileCache(file)?.frontmatter?.["topic-cover"] : null;
+    const value = this.coverValue(node);
     return typeof value === "string" && value.trim().toLowerCase() === "none";
   }
   /**
@@ -139,7 +145,8 @@ export class CardCoverLayer {
     text: Pick<NotePatch, "title" | "summary"> = {}
   ): Promise<TransactionEntry | null> {
     if (!this.map || !this.host.markersEditable(node)) return null;
-    const write: CoverLook = { ...look, frame: frameToWrite(frame) };
+    const link = this.coverLinked(node) ? undefined : this.coverPictureOf(node)?.path;
+    const write: CoverLook = { ...look, ...(link ? { link } : {}), frame: frameToWrite(frame) };
     const viewport = clone(this.map.viewport);
     const entry = await this.mapWrite
       .beginMapTransaction()

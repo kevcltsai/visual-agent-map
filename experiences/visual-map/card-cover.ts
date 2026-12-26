@@ -187,6 +187,8 @@ export function serialiseCoverPosition(position: unknown): CoverPosition | null 
 
 /** What "Edit card" writes in one go: the mask and, when given, the picture size and position. */
 export interface CoverLook {
+  /** The picture the card shows without a `topic-cover` of its own: written as one, so that no look can lose it. */
+  link?: string;
   frame: CoverFrame | null;
   size?: number;
   position?: CoverPosition;
@@ -201,6 +203,7 @@ export function withCoverLook(content: string, look: CoverLook): string {
   const values: Record<string, string | null> = {
     [COVER_FRAME_KEY]: look.frame ? serialiseCoverFrame(look.frame) : null
   };
+  if (look.link && rawValue(content, COVER_KEY) === null) values[COVER_KEY] = `[[${safeLink(look.link)}]]`;
   if (look.size !== undefined) {
     const size = serialiseCoverSize(look.size);
     values[COVER_SIZE_KEY] = size === null ? null : String(size);

@@ -1252,8 +1252,9 @@ body .workspace-leaf-content.vam-topic-markdown .markdown-source-view.mod-cm6 .m
 .vam-map-sources-title { margin: 0; font-size: var(--font-ui-medium); }
 .vam-map-sources-panel p { margin: 0; }
 .vam-map-sources-part { margin: 0; font-size: var(--font-ui-small); font-weight: var(--font-semibold); color: var(--text-normal); }
+.vam-map-sources-panel { scroll-padding-block: 44px; }
 .vam-cited-head { position: sticky; top: -12px; bottom: -12px; z-index: 1; flex: 0 0 auto; margin: 0 -12px; padding: 0; border-top: 1px solid var(--background-modifier-border); background: var(--background-primary); }
-.vam-cited-head .vam-cited-head-button { display: block; width: 100%; height: auto; min-height: 36px; padding: 8px 12px; border: 0; border-radius: 0; box-shadow: none; background: transparent; color: inherit; font: inherit; text-align: start; white-space: normal; cursor: pointer; }
+.vam-cited-head .vam-cited-head-button { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; height: auto; min-height: 36px; padding: 8px 12px; border: 0; border-radius: 0; box-shadow: none; background: transparent; color: inherit; font: inherit; text-align: start; white-space: normal; cursor: pointer; }
 .vam-cited-head .vam-cited-head-button:hover { background: var(--background-modifier-hover); }
 .vam-cited { display: flex; flex: 0 0 auto; flex-direction: column; gap: 6px; min-width: 0; }
 .vam-cited .is-off { display: none; }

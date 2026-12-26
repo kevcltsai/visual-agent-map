@@ -1,5 +1,4 @@
 import { fencedLines } from "../ai/markdown-blocks";
-import { sourceFootnoteDefinition } from "../ai/result-utils";
 import { isNewSourcesHeading } from "../ai/section-aliases";
 import { NOTE_LANGUAGES, translate } from "../i18n";
 import { foldSearchTextCached, foldSearchText } from "../i18n/han-fold";
@@ -15,9 +14,9 @@ import { eachUrl, webUrlKey } from "./web-sources";
 
 /**
  * What the note itself says about how far a source was checked. `unverified`: nobody saw the page. `unread`: it could not be read.
- * `long`: it was not read to its end. `searched`: quick research found it and did not check the text against it.
+ * `long`: it was not read to its end. `compare`: a number of the sentence was not found on it. `unsourced`: it was found nowhere. `searched`: quick research found it and did not check the text against it.
  */
-export type SourceMark = "unverified" | "unread" | "long" | "searched";
+export type SourceMark = "unverified" | "unread" | "long" | "compare" | "unsourced" | "searched";
 /** `note`: a note of this vault. `outside`: a file of a folder outside it. `unknown`: the AI named a source nobody could find. */
 export type SourceKind = "web" | "note" | "outside" | "unknown";
 
@@ -32,6 +31,8 @@ export interface NoteSource {
   /** The `node-id` the cited note had: it finds a card that was renamed since. */
   nodeId?: string;
   mark?: SourceMark;
+  /** Named in a list of sources, not only linked in a sentence. */
+  listed: boolean;
   /** The sentence that cites it, or the title it has in the list: what to look for in the note. */
   quote: string;
 }
@@ -51,7 +52,7 @@ export interface CitedSource {
   kind: SourceKind;
   key: string;
   title: string;
-  /** The site of a web page; empty for the others. */
+  /** The site of a web page, or its address when title and site do not say which page it is; empty for the others. */
   site: string;
   url?: string;
   path?: string;
@@ -64,9 +65,9 @@ const PICTURE = /^[ \t>]*(?:!\[|\[!\[|<(?:img|video|iframe)\b)/i;
 const LINK_ONLY = /^[ \t>*_]*\[(?:[^[\]\n]|\[[^[\]\n]*\])*\]\([^\n]*\)[*_ \t]*$/;
 /** Beside a picture: the line that says whose it is. */
 const CREDIT =
-  /^[ \t>*_（(]*(?:圖|图|影片|视频|照片|來源|来源|資料來源|资料来源|出處|出处|image|picture|photo|video|sources?|credits?)/i;
+  /^[ \t>*_（(]*(?:(?:圖|图|影片|视频|照片|來源|来源|資料來源|资料来源|出處|出处|image|picture|photo|video|source|credit)[^：:。，,\n]{0,12}[：:]|(?:image|picture|photo|video) by\b)/i;
 const VIDEO = /^https?:\/\/(?:[\w-]+\.)*(?:youtube(?:-nocookie)?\.com|youtu\.be|vimeo\.com)\//i;
-const WIKILINK = /^\[\[([^\]|#]+)[^\]|]*(?:\|([^\]]*))?\]\](?:%%vam-src:([A-Za-z0-9_-]+):[0-9a-f]+%%)?/;
+const WIKILINK = /(?<!!)\[\[([^\]|#]+)[^\]|]*(?:\|([^\]]*))?\]\](?:%%vam-src:([A-Za-z0-9_-]+):[0-9a-f]+%%)?/g;
 const OLD_SOURCES = new Set(["證據與來源", "证据与来源", "evidence and sources"]);
 
 const escaped = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -76,11 +77,13 @@ const OUTSIDE = new RegExp(`(?:${said("note.external_source_0")})[ \\t]*([^\\n]*
 const UNKNOWN = new RegExp(`(?:${said("note.source_unconfirmed_0")})[ \\t]*(\\[S\\d+\\]|[^\\n，。；、,;。]+)`, "gi");
 const MARKERS = NOTE_LANGUAGES.map(locale => translate(locale, "note.source_unverified"));
 
-/** The words research puts after a sentence whose page was not read, in every language; the last three are older ones. */
+/** The words research puts after a sentence its page does not hold, in every language; the last three are older ones. */
 const UNREAD: readonly (readonly [string, SourceMark])[] = [
   ...NOTE_LANGUAGES.flatMap(locale => [
     [translate(locale, "note.sentence_source_unread"), "unread"] as const,
-    [translate(locale, "note.sentence_source_too_long"), "long"] as const
+    [translate(locale, "note.sentence_source_too_long"), "long"] as const,
+    [translate(locale, "note.sentence_compare"), "compare"] as const,
+    [translate(locale, "note.sentence_unsourced"), "unsourced"] as const
   ]),
   ["（這頁太長，沒有讀）", "unread"],
   ["（这页太长，没有读）", "unread"],
@@ -90,6 +93,7 @@ const UNREAD: readonly (readonly [string, SourceMark])[] = [
 const isSourcesHeading = (name: string): boolean =>
   isNewSourcesHeading(name) || OLD_SOURCES.has(name.trim().toLowerCase());
 const fileName = (path: string): string => (path.split(/[\\/]/).pop() ?? path).replace(/\.md$/i, "").trim();
+const noteKey = (path: string): string => `note:${path.replace(/\.md$/i, "")}`;
 const saysNothing = (title: string, url: string): boolean =>
   EMPTY_TITLE.test(title) || title === siteOf(url) || webUrlKey(title) === webUrlKey(url);
 
@@ -131,11 +135,12 @@ export function noteSources(detail: string): NoteSource[] {
   const searched = takeSearchedPages(withoutSourceQuotes(detail));
   const lines = searched.detail.split("\n");
   const code = fencedLines(lines);
-  const found = new Map<string, NoteSource & { listed: boolean }>();
-  const add = (source: NoteSource, listed: boolean): void => {
+  const found = new Map<string, NoteSource>();
+  const add = (said: Omit<NoteSource, "listed">, listed: boolean): void => {
+    const source = { ...said, listed };
     const known = found.get(source.key);
     if (!known) {
-      found.set(source.key, { ...source, listed });
+      found.set(source.key, source);
       return;
     }
     // The name in the list of sources says more than the words that carry a link in a sentence.
@@ -173,23 +178,11 @@ export function noteSources(detail: string): NoteSource[] {
     if (line.trim()) before = line;
     if (credit && !listed) return;
 
-    const file = sourceFootnoteDefinition(line.trim());
-    const linked = file ? WIKILINK.exec(file.target) : null;
-    if (linked) {
+    for (const linked of listed ? line.matchAll(WIKILINK) : []) {
       const path = linked[1].trim();
       const title = linked[2]?.trim() || fileName(path);
-      add(
-        {
-          kind: "note",
-          key: `note:${path.replace(/\.md$/i, "")}`,
-          title,
-          path,
-          ...(linked[3] ? { nodeId: linked[3] } : {}),
-          quote: quoteAt(0, title)
-        },
-        listed
-      );
-      return;
+      const nodeId = linked[3] ? { nodeId: linked[3] } : {};
+      add({ kind: "note", key: noteKey(path), title, path, ...nodeId, quote: quoteAt(linked.index, title) }, listed);
     }
     for (const outside of line.matchAll(OUTSIDE)) {
       const title = fileName(outside[1]);
@@ -223,7 +216,7 @@ export function noteSources(detail: string): NoteSource[] {
     const title = saysNothing(page.title.trim(), url) ? "" : page.title.trim();
     add({ kind: "web", key: webUrlKey(url), title, url, mark: "searched", quote: page.title.trim() }, true);
   }
-  return [...found.values()].map(({ listed: _listed, ...source }) => source);
+  return [...found.values()];
 }
 
 /** A page nobody named: its site and where on the site it is, so two pages of one site can be told apart. */
@@ -236,36 +229,70 @@ function address(url: string): string {
   }
 }
 
-/** Every source `cards` cite, one row each, in the order of the cards. `own`: the cards of this map, which are no sources of it. */
+/** 「Wikipedia」 for en.wikipedia.org: the name of the site and nothing of the page. */
+const isSiteName = (title: string, site: string): boolean =>
+  site
+    .toLowerCase()
+    .split(".")
+    .includes(title.toLowerCase().replace(/[^\p{L}\p{N}-]/gu, ""));
+
+export interface OwnCards {
+  /** The cards of this map are no sources of it. */
+  ids: ReadonlySet<string>;
+  paths: ReadonlySet<string>;
+  /** The file a link leads to: `[[租金]]` and `[[Notes/租金]]` can be the same note. */
+  pathOf?(link: string): string;
+}
+
+/** Every source `cards` cite, one row each, in the order of the cards. */
 export function citedSources(
   cards: Iterable<CitingCard>,
-  own: { ids: ReadonlySet<string>; paths: ReadonlySet<string> } = { ids: new Set(), paths: new Set() },
+  own: OwnCards = { ids: new Set(), paths: new Set() },
   read: (card: CitingCard) => NoteSource[] = card => noteSources(card.detail)
 ): { rows: CitedSource[] } {
   const rows = new Map<string, CitedSource>();
+  const listed = new Set<string>();
   for (const card of cards)
     for (const source of read(card)) {
-      if (source.kind === "note") {
-        const path = source.path!.replace(/\.md$/i, "");
-        if (own.paths.has(`${path}.md`) || (source.nodeId && own.ids.has(source.nodeId))) continue;
+      let { key, path } = source;
+      if (path) {
+        path = own.pathOf?.(path) ?? path;
+        if (own.paths.has(path) || own.paths.has(`${path}.md`) || (source.nodeId && own.ids.has(source.nodeId)))
+          continue;
+        key = noteKey(path);
       }
+      // 「[S4]」 is a number of one run: the same number on another card is another source.
+      if (source.kind === "unknown" && /\[S\d+\]$/.test(source.title)) key = `${key}@${card.id}`;
       const cited: CitedCard = {
         id: card.id,
         title: card.title,
         quote: source.quote,
         ...(source.mark ? { mark: source.mark } : {})
       };
-      const row = rows.get(source.key);
+      const row = rows.get(key);
       if (!row) {
-        const { kind, key, title, url, path } = source;
+        const { kind, title, url } = source;
         const site = url ? siteOf(url) : "";
         rows.set(key, { kind, key, title, site, ...(url ? { url } : {}), ...(path ? { path } : {}), cards: [cited] });
+        if (source.listed && title) listed.add(key);
         continue;
       }
-      row.cards.push(cited);
-      if (source.title.length > row.title.length) row.title = source.title;
+      // Two spellings of one note's link on the same card.
+      if (row.cards.at(-1)?.id !== card.id) row.cards.push(cited);
+      const better = source.listed === listed.has(key) ? source.title.length > row.title.length : source.listed;
+      if (source.title && better) {
+        row.title = source.title;
+        if (source.listed) listed.add(key);
+      }
     }
-  for (const row of rows.values()) row.title ||= row.url ? address(row.url) : row.key;
+  const named = new Map<string, number>();
+  const nameOf = (row: CitedSource): string => `${row.title}\n${row.site}`;
+  for (const row of rows.values()) {
+    row.title ||= row.url ? address(row.url) : row.key;
+    named.set(nameOf(row), (named.get(nameOf(row)) ?? 0) + 1);
+  }
+  for (const row of rows.values())
+    if (row.url && (named.get(nameOf(row))! > 1 || isSiteName(row.title, row.site))) row.site = address(row.url);
   return { rows: [...rows.values()] };
 }
 

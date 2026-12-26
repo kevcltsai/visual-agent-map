@@ -68,7 +68,7 @@ const row = (key, extra = {}) => ({ kind: 'web', key, title: `題 ${key}`, site:
 function list(rows, extra = {}) {
   const calls = [];
   const panel = dom.element('panel');
-  const it = new CitedSourcesList(panel, { openWeb: url => calls.push(url), openNote: path => calls.push(path), noteExists: path => path === 'Mine/有', toCard: card => calls.push(card.id) });
+  const it = new CitedSourcesList(panel, { openWeb: url => calls.push(url), openNote: path => calls.push(path), noteExists: path => path === 'Mine/有', webAddress: url => (url.includes('@') ? null : url), toCard: card => calls.push(card.id) });
   it.attach(panel);
   it.show({ rows, unread: 0, whole: true, ...extra });
   return { it, panel, calls, cls: name => dom.findAll(panel, item => dom.hasCls(item, name)), texts: () => dom.texts(panel) };
@@ -86,6 +86,19 @@ test('a row: the title opens the page, a card name goes to the card, the mark st
   l.cls('vam-cited-more')[0].click();
   assert.deepEqual(l.cls('vam-cited-card-open').map(item => item.text), ['卡一', '卡二', '卡三']);
   assert.equal(l.cls('vam-cited-more').length, 0);
+});
+
+test('a marked card is named before the ones that are folded away', () => {
+  const l = list([row('1', { cards: [1, 2, 3].map(i => ({ id: `c${i}`, title: `卡${i}`, quote: '', ...(i === 3 ? { mark: 'compare' } : {}) })) })]);
+  assert.deepEqual(l.cls('vam-cited-card-open').map(item => item.text), ['卡3', '卡1']);
+});
+
+test('an address with a space opens; one VAM refuses to open is no link', () => {
+  const v = view({ nodes: [node('a', 0, 0)], notes: { a: note('甲', '') } });
+  v.cited.openWeb('https://a.tw/年報 2024.pdf');
+  assert.equal(opened.at(-1)[0], 'https://a.tw/%E5%B9%B4%E5%A0%B1%202024.pdf');
+  assert.equal(v.cited.webAddress('https://me:pw@a.tw/1'), null);
+  assert.equal(list([row('1', { url: 'https://me:pw@a.tw/1' })]).cls('vam-cited-open').length, 0);
 });
 
 test('what cannot be opened is no link and says why', () => {

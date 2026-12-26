@@ -16,6 +16,8 @@ import {
 
 export interface CitedSourcesHost {
   openWeb(url: string): void;
+  /** The address as it is opened; null for one VAM does not open (a password in it, far too long). */
+  webAddress(url: string): string | null;
   openNote(path: string): void;
   noteExists(path: string): boolean;
   /** Closes the panel and shows the card, at the sentence that cites the source where the screen can mark one. */
@@ -49,12 +51,15 @@ const MARKS = {
   unverified: "note.source_unverified",
   unread: "note.sentence_source_unread",
   long: "note.sentence_source_too_long",
+  compare: "note.sentence_compare",
+  unsourced: "note.sentence_unsourced",
   searched: "ui.cited_sources_searched"
 } as const satisfies Record<SourceMark, string>;
 
 export class CitedSourcesList {
   private readonly head: HTMLElement;
   private readonly headButton: HTMLButtonElement;
+  private readonly headText: HTMLElement;
   private readonly body: HTMLElement;
   private readonly search: HTMLInputElement;
   private readonly unread: HTMLElement;
@@ -79,6 +84,11 @@ export class CitedSourcesList {
   ) {
     this.head = parent.createEl("h4", { cls: "vam-map-sources-part vam-cited-head" });
     this.headButton = this.head.createEl("button", { cls: "vam-cited-head-button", attr: { "data-cited": "head" } });
+    this.headText = this.headButton.createSpan();
+    setIcon(
+      this.headButton.createSpan({ cls: "vam-map-sources-icon", attr: { "aria-hidden": "true" } }),
+      "chevron-down"
+    );
     this.headButton.addEventListener("click", event => {
       event.stopPropagation();
       this.toList();
@@ -155,7 +165,7 @@ export class CitedSourcesList {
   }
   private paintHead(): void {
     const shown = this.shown;
-    this.headButton.setText(
+    this.headText.setText(
       shown?.whole && shown.rows.length ? t("ui.cited_sources_title_0", shown.rows.length) : t("ui.cited_sources_title")
     );
   }
@@ -223,13 +233,14 @@ export class CitedSourcesList {
     setIcon(row.createSpan({ cls: "vam-map-sources-icon", attr: { "aria-hidden": "true" } }), ICONS[source.kind]);
     const text = row.createDiv({ cls: "vam-cited-text" });
     const line = text.createDiv({ cls: "vam-cited-line" });
-    const opens = source.kind === "web" || (source.kind === "note" && !gone);
+    const web = source.url ? host.webAddress(source.url) : null;
+    const opens = !!web || (source.kind === "note" && !gone);
     if (opens) {
       const link = line.createEl("a", {
         cls: "vam-cited-open",
         text: source.title,
         attr: {
-          href: source.url ?? "#",
+          href: web ?? "#",
           title: source.url ?? source.path!,
           dir: "auto",
           "data-cited": `open\n${source.key}`
@@ -276,8 +287,10 @@ export class CitedSourcesList {
           text: t(MARKS[card.mark])
         });
     };
+    // A card the note doubts is not left for 「還有 N 張」 to hide.
+    const cited = [...source.cards].sort((a, b) => (a.mark ? 0 : 1) - (b.mark ? 0 : 1));
     const all = this.unfolded.has(source.key) || source.cards.length <= NAMED;
-    source.cards.slice(0, all ? undefined : NAMED).forEach(name);
+    cited.slice(0, all ? undefined : NAMED).forEach(name);
     if (all) return;
     const rest = cards.createEl("button", {
       cls: "vam-cited-more",
@@ -287,8 +300,8 @@ export class CitedSourcesList {
     rest.addEventListener("click", event => {
       event.stopPropagation();
       this.unfolded.add(source.key);
-      const next = source.cards[NAMED];
-      source.cards.slice(NAMED).forEach(name);
+      const next = cited[NAMED];
+      cited.slice(NAMED).forEach(name);
       // The keyboard goes on at the first card that came; removing the pressed button would send it out of the panel.
       this.focus(`card\n${source.key}\n${next.id}`);
       rest.remove();

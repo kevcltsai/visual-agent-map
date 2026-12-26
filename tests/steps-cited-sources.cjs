@@ -63,6 +63,37 @@ test('a page the note says could not be read is marked, and only the ones of tha
   assert.deepEqual(noteSources(text).map(item => [item.title, item.mark ?? null]), [['A', 'unread'], ['B', null], ['C', 'unread']]);
 });
 
+test('a page the reader is told to compare with is marked, in the words of the note', () => {
+  assert.deepEqual(noteSources('變慢。[Apple](https://a.tw/1)（請對照來源）乙（[B](https://b.tw/1)）。（查不到來源）').map(item => item.mark), ['compare', 'unsourced']);
+});
+
+test('two pages of a site that carry only its name can be told apart', () => {
+  const site = text => citedSources([card('a', text)]).rows.map(row => row.site);
+  assert.deepEqual(site('[Wikipedia](https://en.wikipedia.org/wiki/Sleep)'), ['en.wikipedia.org/wiki/Sleep']);
+  assert.deepEqual(site('[鉅亨](https://news.cnyes.com/1) [鉅亨](https://news.cnyes.com/2)'), ['news.cnyes.com/1', 'news.cnyes.com/2']);
+  assert.deepEqual(site('[睡眠要多久](https://a.tw/1)'), ['a.tw']);
+});
+
+test('a number the AI gave in one run is a source of that card only', () => {
+  assert.equal(citedSources([card('a', '來源待確認：[S4]'), card('b', '來源待確認：[S4]')]).rows.length, 2);
+  assert.equal(citedSources([card('a', '來源待確認：王小明'), card('b', '來源待確認：王小明')]).rows.length, 1);
+});
+
+test('every note a footnote names counts, also beside words; a short name is the note it leads to', () => {
+  assert.deepEqual(noteSources('甲[^1]\n\n[^1]: [[N/一]]，另見 [[N/二|貳]]').map(item => item.title), ['一', '貳']);
+  const own = { ids: new Set(), paths: new Set(['Notes/租金.md']), pathOf: path => (path === '租金' ? 'Notes/租金.md' : path === '一' ? 'N/一.md' : path) };
+  assert.deepEqual(citedSources([card('a', '[^1]: [[租金]]\n[^2]: [[N/一]]\n[^3]: [[一]]')], own).rows.map(row => row.title), ['一']);
+});
+
+test('text after a picture is no credit only because it starts like one', () => {
+  assert.deepEqual(keys('![p](https://a.tw/p.jpg)\n\n圖書館統計有三成（[A](https://a.tw/1)）。'), ['a.tw/1']);
+});
+
+test('the name in a list of sources wins over longer words in a sentence of another card', () => {
+  const { rows } = citedSources([card('a', '看[這一頁很長很長很長的說明文字](https://a.tw/1)'), card('b', '[^1]: [正式標題](https://a.tw/1)')]);
+  assert.equal(rows[0].title, '正式標題');
+});
+
 test('one row per page: http, a last slash and a passage make no new page; another query does', () => {
   const { rows } = citedSources([
     card('a', 'x [來源](http://e.tw/p) y [E](https://e.tw/p/#:~:text=q)'),

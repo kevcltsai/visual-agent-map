@@ -295,6 +295,7 @@ export class MapSourcesControl {
     const fresh = !this.cited;
     this.cited ??= new CitedSourcesList(panel, {
       openWeb: url => port.openWeb(url),
+      webAddress: url => port.webAddress(url),
       openNote: path => port.openNote(path),
       noteExists: path => port.noteExists(path),
       toCard: card => {

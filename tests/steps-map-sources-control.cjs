@@ -351,7 +351,7 @@ test('the sources the cards cite: under the own ones, kept through a redraw, fol
   const page = title => ({ kind: 'web', key: title, title, site: 'a.tw', url: 'https://a.tw/', cards: [{ id: 'c', title: 'Card', quote: '' }] });
   let rows = [page('One')], reads = 0;
   const went = [];
-  const r = rig({ cited: { read: () => { reads++; return { rows, unread: 0, whole: true }; }, closed() {}, noteExists: () => true, openNote() {}, openWeb() {}, toCard: async card => went.push(card.id) } });
+  const r = rig({ cited: { read: () => { reads++; return { rows, unread: 0, whole: true }; }, closed() {}, noteExists: () => true, openNote() {}, openWeb() {}, webAddress: url => url, toCard: async card => went.push(card.id) } });
   try {
     open(r);
     const cited = () => dom.findAll(r.panel(), c => dom.hasCls(c, 'vam-cited-open')).map(c => c.text);

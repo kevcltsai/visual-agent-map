@@ -38,6 +38,10 @@ export function citedSourcesPort(from: CitedSourcesFrom): CitedSourcesPort {
   let linked: { refs: string; found: Map<string, RefResolution> | null } | null = null;
   let stale = false;
 
+  const pathOf = (link: string): string =>
+    from.app().metadataCache.getFirstLinkpathDest(link.replace(/\.md$/i, ""), from.mapPath())?.path ?? link;
+  /** A space is allowed in a link between angle brackets; an address has none. */
+  const webAddress = (url: string): string | null => normalizeTopicLink(url.replace(/ /g, "%20"));
   const exists = (path: string): boolean =>
     !!from.app().metadataCache.getFirstLinkpathDest(path.replace(/\.md$/i, ""), from.mapPath());
   return {
@@ -87,12 +91,16 @@ export function citedSourcesPort(from: CitedSourcesFrom): CitedSourcesPort {
         }
       }
       const now: typeof known = new Map();
-      const { rows } = citedSources(cards, { ids: new Set(paths.keys()), paths: new Set(paths.values()) }, card => {
-        const had = known.get(card.id);
-        const entry = had?.detail === card.detail ? had : { detail: card.detail, sources: noteSources(card.detail) };
-        now.set(card.id, entry);
-        return entry.sources;
-      });
+      const { rows } = citedSources(
+        cards,
+        { ids: new Set(paths.keys()), paths: new Set(paths.values()), pathOf },
+        card => {
+          const had = known.get(card.id);
+          const entry = had?.detail === card.detail ? had : { detail: card.detail, sources: noteSources(card.detail) };
+          now.set(card.id, entry);
+          return entry.sources;
+        }
+      );
       known = now;
       return { rows, unread, whole: !!linked?.found };
     },
@@ -102,8 +110,9 @@ export function citedSourcesPort(from: CitedSourcesFrom): CitedSourcesPort {
     },
     noteExists: exists,
     openNote: path => void from.app().workspace.openLinkText(path, from.mapPath(), "tab"),
+    webAddress,
     openWeb: url => {
-      const clean = normalizeTopicLink(url);
+      const clean = webAddress(url);
       if (clean) window.open(clean, "_blank", "noopener,noreferrer");
     },
     toCard: async card => {

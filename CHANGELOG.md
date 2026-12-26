@@ -40,7 +40,7 @@
 - Asking the AI chat for research while one it started, or one of several cards you selected together, still runs no longer costs a round that does nothing: the new research waits for its turn, and the chat goes on once it is done. Several researches in one reply run one after the other; before, only the first one ran.
 - A screen reader no longer finds "Waiting for the model" on the map after a research was stopped or failed.
 - The box that researches new cards after importing an outline no longer says "one at a time": several run together.
-- "Save as a new card" under a comparison table in the AI chat now shows you the card: the map goes to it (a card you are reading stays open), and "Saved as a new card" has "Locate" beside it, which opens it. Before, the card was added at the very bottom of the map and nothing moved. If you undo or delete the card, you can save the table again.
+- "Save as a new card" under a comparison table in the AI chat now shows you the card: the map goes to it (a card you are reading stays open), and "Saved as a new card" has "Locate" beside it, which takes you there. Before, the card was added at the end of the map, usually out of sight, and nothing moved. If you undo or delete the card, you can save the table again.
 
 ## [0.40.0] - 2026-12-25
 

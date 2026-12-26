@@ -461,12 +461,18 @@ export class ChatPlanCard {
     button.disabled = save.state === "saving" || blocked !== null;
     const note = save.state === "failed" ? t("ui.map_chat_comparison_save_failed_0", save.reason ?? "") : blocked;
     if (note) line.createDiv({ cls: "vam-map-chat-plan-blocked", text: note });
-    button.addEventListener("click", () => {
+    button.addEventListener("click", event => {
       // Taken before anything is awaited: a second press while it saves (or after it saved) does nothing.
       const state = this.comparisonState(save);
       if ((state !== "idle" && state !== "failed") || this.comparisonBlock(message) !== null) return;
       const saveComparison = this.host.comparisonSaver();
       if (!saveComparison) return;
+      // Pressed with a key: the row is rebuilt, so the keyboard goes on with what stands in the button's place, unless it is typing.
+      const goOn = (): void => {
+        const row = this.host.rowOf(message);
+        if (event.detail !== 0 || row?.ownerDocument?.activeElement?.closest("input, textarea")) return;
+        row?.querySelector<HTMLElement>(".vam-map-chat-comparison-save button")?.focus();
+      };
       save.state = "saving";
       this.host.renderLog();
       void saveComparison(comparison, save.anchor).then(
@@ -475,11 +481,13 @@ export class ChatPlanCard {
           save.reason = result.ok ? undefined : result.reason;
           save.nodeId = result.ok ? result.nodeId : undefined;
           this.host.renderLog();
+          goOn();
         },
         error => {
           save.state = "failed";
           save.reason = errorMessage(error);
           this.host.renderLog();
+          goOn();
         }
       );
     });

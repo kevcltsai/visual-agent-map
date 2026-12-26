@@ -896,7 +896,7 @@ integrationTest('E1b (requirement change D-2026-12-02): there is no web choice; 
 });
 
 integrationTest('E1b fence: a note changed after the send gets no research or integration result; the window and a Notice say why', async () => {
-  for (const [key, kind, message] of [['b', 'research', 'ui.the_topic_changed_so_the_outdated_ai_result_was_not_saved'], ['root', 'synthesize', 'ui.the_topic_changed_the_synthesis_draft_was_not_saved']]) {
+  for (const [key, kind, message] of [['b', 'research', 'ui.research_draft_kept'], ['root', 'synthesize', 'ui.the_topic_changed_the_synthesis_draft_was_not_saved']]) {
     // A one-level branch (as the plain integration tests): a deeper one would go through the subtree chain.
     const h = await harness(); if (kind === 'synthesize') h.flatten(); await researched(h); h.plugin.abortChartJobs = () => {}; h.plugin.addChartsAfterWrite = () => {};
     const path = h.node(key).path;

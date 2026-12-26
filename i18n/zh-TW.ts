@@ -4406,7 +4406,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.run_left_text_kept": "內文換成新的了，原本的還留著。",
   "ui.run_left_quiet": "清掉這些提醒",
   "ui.run_left_quiet_drafts": "清掉這些提醒和草稿",
-  "ui.run_left_draft": "AI 寫好了，但途中這張卡被改過，所以先留成草稿。",
+  "ui.run_left_draft": "AI 寫好了，但途中你改過卡片，所以先留成草稿。",
   "ui.run_replaced_0": "{0} 張換了新內容",
   "ui.run_replaced_close": "清掉這些提醒，舊版還留著",
   "ui.merged_cards_relinked_0": "已修好之前合併時接錯筆記的卡片：{0}。合併前的卡片在「未歸類筆記」。",

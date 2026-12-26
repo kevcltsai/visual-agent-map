@@ -4734,7 +4734,7 @@ export const en = {
   "ui.run_left_text_kept": "The text inside was replaced. The original is kept.",
   "ui.run_left_quiet": "Clear these reminders",
   "ui.run_left_quiet_drafts": "Clear these reminders and drafts",
-  "ui.run_left_draft": "AI finished, but the card was changed meanwhile. What it wrote waits as a draft.",
+  "ui.run_left_draft": "AI finished, but you changed a card meanwhile. What it wrote waits as a draft.",
   "ui.run_replaced_0": "{0} with new text",
   "ui.run_replaced_close": "Clear these reminders. The earlier versions are kept.",
   "ui.merged_cards_relinked_0":

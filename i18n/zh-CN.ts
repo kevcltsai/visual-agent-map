@@ -4403,7 +4403,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.run_left_text_kept": "正文换成新的了，原来的还留着。",
   "ui.run_left_quiet": "清掉这些提醒",
   "ui.run_left_quiet_drafts": "清掉这些提醒和草稿",
-  "ui.run_left_draft": "AI 写好了，但途中这张卡被改过，所以先留成草稿。",
+  "ui.run_left_draft": "AI 写好了，但途中你改过卡片，所以先留成草稿。",
   "ui.run_replaced_0": "{0} 张换了新内容",
   "ui.run_replaced_close": "清掉这些提醒，旧版还留着",
   "ui.merged_cards_relinked_0": "已修好之前合并时接错笔记的卡片：{0}。合并前的卡片在“未归类笔记”。",

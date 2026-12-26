@@ -1,6 +1,7 @@
 // The cover picture of a card in 「閱讀」: small on the whole map and on the cards below an open one, whole on the card's own page. The map's
 // own card shows it as the user framed it (cover-layout.ts); here the same part of the picture is shown. The file is never changed.
 import type { CoverFrame } from "../card-cover";
+import type { LevelCard } from "./level-face";
 
 export interface LevelPicture {
   src: string;
@@ -145,3 +146,9 @@ export class KeptPictures {
     this.kept.clear();
   }
 }
+
+/** The same stamp: the picture need not be drawn anew. */
+export const pictureStamp = ({ picture }: LevelCard): string =>
+  picture
+    ? JSON.stringify([picture.key, picture.frame, picture.credit, picture.src.startsWith("data:") ? "" : picture.src])
+    : "";

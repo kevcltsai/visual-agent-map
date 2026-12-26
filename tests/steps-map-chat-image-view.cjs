@@ -1329,6 +1329,12 @@ test('A4 port: the view looks at a picture with the user message as the request,
   h.view.chatTurns.imageFinder.findCanvas = async (...args) => { findArgs.push(args); return { skipped: 'ui.map_chat_skip_unavailable' }; };
   await h.view.chatTurns.imagesStart.chatPlaceCanvasImage('back muscles anatomy', undefined, 'show the back muscles so I can name each one');
   assert.equal(findArgs[0][5], 'show the back muscles so I can name each one', 'this search carries its own message through findCanvas');
+  // After research or the sources were read, a button's sentence (the model wrote it) is not taken for the user's; a typed one is.
+  for (const flag of ['chatStartedResearch', 'chatReadsSources']) {
+    const { state } = h.view.chatTurns; state[flag] = true; state.typedWords.clear();
+    const request = async () => { await h.view.chatTurns.imagesStart.chatPlaceCanvasImage('back muscles anatomy', undefined, 'show the back'); return findArgs.at(-1)[5]; };
+    assert.equal(await request(), ''); state.typedWords.add('show the back'); assert.equal(await request(), 'show the back'); state[flag] = false;
+  }
   const signal = new AbortController().signal;
   const verdict = await h.view.chatTurns.images.look({ query: 'back muscles anatomy', request: 'show the back muscles so I can name each one', model: 'claude:confirmed', mime: 'image/png', data: PNG.buffer.slice(0), signal });
   assert.deepEqual(plain(verdict), { fits: true });

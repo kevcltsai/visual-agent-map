@@ -407,6 +407,8 @@ export interface MapChatMessage {
     anchor: { path: string; id: string | undefined };
     state: "idle" | "saving" | "saved" | "failed";
     reason?: string;
+    /** The card it was saved as. */
+    nodeId?: string;
   };
   choices?: MapChatChoices;
   /** More result lines than fit are folded into a count; true while they are all shown. */

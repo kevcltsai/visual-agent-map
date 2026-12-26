@@ -594,6 +594,35 @@ test('a card is removed after the notes came in: the map stays where the user dr
   assert.equal(framed, 2, 'dragged by the user: it stays');
 });
 
+test('a size reported just after a paint frames the map again, but not once the map went to a new card or was moved in between', async () => {
+  const h = await harness({ more: [['C', 800]] }), { levels, map } = h.view;
+  const later = [];
+  let sized;
+  const defaultView = {
+    MutationObserver: class { observe() {} disconnect() {} },
+    ResizeObserver: class { constructor(run) { sized = run; } observe() {} disconnect() {} },
+    setTimeout: run => later.push(run)
+  };
+  const stageEl = Object.assign(dom.element('div'), { ownerDocument: { defaultView }, isConnected: true });
+  Object.assign(h.view.mapCanvas, { viewportEl: Object.assign(dom.element('div'), { clientWidth: 1000, clientHeight: 800 }), stageEl });
+  for (const part of ['arrange', 'drawWhole', 'paintLive', 'paintPicks', 'takeKeys']) levels[part] = () => {};
+  h.view.edgeLayer.drawTreeZones = levels.switches.place = () => {};
+  Object.assign(h.view, { registerEvent() {} }).app.metadataCache.on = () => ({});
+  let framed = 0;
+  levels.frame = () => { framed++; levels.framed = { ...map.viewport }; };
+  const draw = () => { while (later.length) later.shift()(); };
+  levels.settle(); levels.paintAll(); draw();
+  const before = framed;
+  sized(); draw();
+  assert.equal(framed, before + 1, 'nobody moved it: framed for the new size');
+  sized();
+  map.viewport = { ...map.viewport, y: map.viewport.y - 900 };
+  draw();
+  assert.equal(framed, before + 1, 'it went to a card before the drawing came: it stays there');
+  draw(); sized(); draw();
+  assert.equal(framed, before + 1);
+});
+
 test('the topic of the map opens with the conclusions of the cards below it, like any other card, and its text is one tab away', async () => {
   const h = await harness(), { levels } = h.view, root = h.id('Root');
   levels.settle();

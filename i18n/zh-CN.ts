@@ -4791,5 +4791,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.quick_switches_head_offline": "快速研究要不要多做（要先开“联网研究”）",
   "ui.quick_switch_images": "搜图片",
   "ui.quick_switch_videos": "搜视频",
-  "ui.quick_switch_proof": "多重校对"
+  "ui.quick_switch_proof": "多重校对",
+  "ui.saved_card_0": "已另存为新卡：{0}",
+  "ui.saved_card_failed_0": "新卡没有存成：{0}"
 };

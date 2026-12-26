@@ -3160,6 +3160,9 @@ body:not(.show-view-header) .vam-book-reader-corner { display: block; }
 .vam-view .vam-toolbar .vam-research-progress > .vam-research-rest { flex: 0 10 auto; min-width: 76px; }
 .vam-view .vam-toolbar .vam-research-progress > .vam-run-replaced { flex: 0 1000 auto; min-width: 74px; }
 .vam-view .vam-toolbar .vam-research-progress > .vam-research-rest ~ .vam-research-progress-open { min-width: 52px; }
+.vam-toolbar .vam-research-rest.vam-saved-card { background: var(--background-modifier-hover); }
+.vam-toolbar .vam-research-rest.vam-saved-card.is-failed { background: color-mix(in srgb, var(--color-orange) 16%, var(--background-primary)); }
+.vam-view .vam-toolbar .vam-research-progress > .vam-saved-card { flex: 0 1000 auto; min-width: 120px; max-width: 420px; }
 .vam-toolbar .vam-research-rest button:first-child { flex: 0 1 auto; display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .vam-toolbar .vam-research-rest .vam-just-done-close { flex: none; }
 .vam-just-done-close { color: var(--text-muted); }

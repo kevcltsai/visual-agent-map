@@ -4793,5 +4793,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.quick_switches_head_offline": "快速研究要不要多做（要先開「上網研究」）",
   "ui.quick_switch_images": "搜圖片",
   "ui.quick_switch_videos": "搜影片",
-  "ui.quick_switch_proof": "多重校對"
+  "ui.quick_switch_proof": "多重校對",
+  "ui.saved_card_0": "已另存成新卡：{0}",
+  "ui.saved_card_failed_0": "新卡沒有存成：{0}"
 };

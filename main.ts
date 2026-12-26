@@ -858,9 +858,9 @@ export default class VisualAgentMapPlugin extends Plugin {
    * Runs a write after every earlier one. Afterwards each view re-reads its map and notes when a file it shows changed
    * while VAM was writing (collectUnsynced), unless the caller states the write only touches the viewport
    * (`sync: false`), which changes nothing another view could need to reload; what was collected then waits for the next
-   * write. `sync: "full"` makes every view re-read its whole map.
+   * write. `sync: "full"` makes every view re-read its whole map. `told`: the caller says on the screen why it failed.
    */
-  async mutate(work: () => Promise<void>, options: { sync?: boolean | "full" } = {}): Promise<void> {
+  async mutate(work: () => Promise<void>, options: { sync?: boolean | "full"; told?: boolean } = {}): Promise<void> {
     const result = this.queue.then(async () => {
       if (this.unloaded) throw new Error(t("error.unloaded_write_not_performed"));
       this.writing++;
@@ -885,7 +885,7 @@ export default class VisualAgentMapPlugin extends Plugin {
       this.logs.appendLog("error", t("log.operation_failed_0", message), error);
       console.error("Visual Agent Map", error);
       // A picture-book refusal is shown by its caller in the owner's words; a second, raw notice would only repeat it.
-      if (!(error instanceof BookPipelineRunError)) errorNotice(error);
+      if (!options.told && !(error instanceof BookPipelineRunError)) errorNotice(error);
     });
     return result;
   }

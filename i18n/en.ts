@@ -5168,7 +5168,9 @@ export const en = {
   "ui.quick_switches_head_offline": "Quick research: also (turn on web research first)",
   "ui.quick_switch_images": "Search for pictures",
   "ui.quick_switch_videos": "Search for videos",
-  "ui.quick_switch_proof": "Check against sources"
+  "ui.quick_switch_proof": "Check against sources",
+  "ui.saved_card_0": "Saved as a new card: {0}",
+  "ui.saved_card_failed_0": "New card not saved: {0}"
 } as const;
 
 export type TranslationKey = keyof typeof en;

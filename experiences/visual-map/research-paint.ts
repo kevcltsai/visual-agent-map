@@ -345,6 +345,7 @@ export class ResearchPaint {
     const nodes = withoutBookTrees(allNodes);
     const progress = parent.createDiv("vam-research-progress");
     this.meter = { el: progress, plain };
+    this.renderSaved(progress);
     if (book) return this.renderRunLeft(progress, nodes, ABOUT_TEXT);
     // Only while 全部研究 runs, and only that run (owner 2026-12-23: a standing count of researched cards is not needed). A full count
     // would read as finished, so the last closing steps show none.
@@ -378,6 +379,39 @@ export class ResearchPaint {
     parent
       .createEl("button", { cls: "vam-research-progress-stop", text: t("ui.stop_research"), attr: { type: "button" } })
       .addEventListener("click", () => stop());
+  }
+  /**
+   * 「已另存成新卡：… ✕」: what the last "Save as a new card" made. Its name goes to the card; opening the card, the ✕ or an undo takes it away.
+   * In orange, why nothing was saved: a press puts it away, and the button in the chat is there to try again.
+   */
+  private renderSaved(parent: HTMLElement): void {
+    if (!this.map) return;
+    const { id: mapId, nodes } = this.map;
+    const store = justDoneOf(this.plugin);
+    const saved = store.savedOn(mapId);
+    const node = saved && "id" in saved ? nodes.find(({ id }) => id === saved.id) : undefined;
+    if (!saved || ("id" in saved && !node)) return;
+    parent.addClass("has-run");
+    const clear = (): void => store.tellSaved(mapId, null);
+    const chip = parent.createDiv(`vam-research-rest vam-saved-card${node ? "" : " is-failed"}`);
+    const label =
+      "id" in saved
+        ? t("ui.saved_card_0", this.notes.get(saved.id)?.title ?? "")
+        : t("ui.saved_card_failed_0", saved.why);
+    chip
+      .createEl("button", { text: label, attr: { type: "button", title: label, dir: "auto" } })
+      .addEventListener("click", () => {
+        clear();
+        if (node) void this.host.owner().revealPath(node.path);
+      });
+    const close = t("ui.close");
+    chip
+      .createEl("button", {
+        cls: "vam-just-done-close",
+        text: "✕",
+        attr: { type: "button", title: close, "aria-label": close }
+      })
+      .addEventListener("click", clear);
   }
   /** 「● 8 ✕」: the just written cards nobody opened yet. A press marks them all as seen. */
   private renderDone(parent: HTMLElement): void {

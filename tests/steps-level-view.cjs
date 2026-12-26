@@ -512,6 +512,14 @@ test('a press on the whole map opens the group a card stands in, unfolded down t
     assert.deepEqual(h.selected, [h.id(title)], 'the chat is about the card pressed');
   }
 });
+test('a text ends with the way back, also when the card has cards below: only its group says where reading goes on', async () => {
+  const { levels, tree, open, id } = await groups();
+  open('B', { group: true });
+  assert.ok(levels.nextOf(tree, id('B')).length, 'the group leads on');
+  open('B', { text: true });
+  assert.equal(levels.readsText, true);
+  assert.deepEqual([...levels.nextOf(tree, id('B'))], []);
+});
 test('from elsewhere (search, a link, a related card) a text opens; a card without one says so where it stands', async () => {
   const h = await groups();
   h.open('F');

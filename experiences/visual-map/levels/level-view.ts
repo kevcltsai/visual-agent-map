@@ -957,6 +957,8 @@ export class LevelView {
     return at >= 0 && order[at][1].layout?.loose && next?.[1].layout?.loose ? next[0] : null;
   }
   private nextOf(tree: LevelTree, id: string): NextCard[] {
+    // A text ends with the way back: what comes next is chosen on the page of its group.
+    if (this.readsText && tree.kids(id).length) return [];
     const goesOn = this.way.goesOn(tree, id, each => !!this.cards.of(each).own, this.looseAfter(id));
     return goesOn.map(next => ({ ...next, title: this.cards.titleOf(next.id) }));
   }
@@ -979,8 +981,7 @@ export class LevelView {
       map: this.map,
       holds: each => this.holds(each),
       open: to => {
-        if (to !== this.at) this.open(to, true, { link: this.at! });
-        else if (!this.flows) this.open(to);
+        if (to !== this.at || !this.flows) this.open(to, true, to === this.at ? {} : { link: this.at! });
       }
     });
   }

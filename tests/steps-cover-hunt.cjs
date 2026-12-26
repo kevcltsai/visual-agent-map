@@ -97,6 +97,15 @@ test('cover hunt: Commons asks to wait, and the wait is not taken from the card'
   assert.deepEqual(w.sleeps, [60_000, 60_000, 60_000]); assert.deepEqual(outcomes(w), ['placed'], 'three minutes of waiting, a limit of one');
 });
 
+test('cover hunt: Commons that is busy now and then is waited for however often; it is given up only after many waits in a row', async () => {
+  const w = world(); const { commons } = w.ports; let n = 0;
+  w.ports.commons = async phrase => (++n % 2 ? { ms: 100, limited: true } : commons(phrase));
+  await w.run(cards(30));
+  assert.equal(w.placed.size, 30); assert.equal(w.webs.length, 0, 'the AI search is not needed');
+  const never = world({ commons: async () => ({ ms: 100, limited: true }) }); never.ports.web = async words => { never.webs.push(words); return [picture(words, 'web')]; };
+  await never.run([card('a')]); assert.deepEqual(outcomes(never), ['placed']); assert.equal(never.sleeps.filter(ms => ms === 60_000).length, 5);
+});
+
 test('cover hunt: Commons does not answer: the web search takes over; when that fails as well the run ends and says so', async () => {
   const w = world({ commons: async () => ({ ms: 100, down: true }) });
   w.ports.web = async words => { w.webs.push(words); return [picture(words, 'web')]; };

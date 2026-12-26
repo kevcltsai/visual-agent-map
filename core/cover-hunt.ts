@@ -13,8 +13,9 @@ import { COVER_ASK_CANDIDATES, COVER_ASK_CARDS, type CoverAnswer, type CoverAskC
 
 /**
  * How long one card is looked for. Only time spent on it counts: never its place in the queue, a wait Commons asked for, or
- * another AI task that holds its note. Not measured yet: reckoned from the program's own limits so that every way gets at least
- * one full turn (three AI calls of about 30 s, two rounds on Commons of about 6 s, one web search of about 60 s).
+ * another AI task that holds its note. Reckoned so that every way gets at least one full turn: three AI calls of about 30 s, one
+ * web search of about 60 s and the requests to Commons. Of these only Commons is measured (2026-12-26: 0.4 s a request, at most
+ * 0.8 s, and each of 11 phrases for concrete and abstract topics brought 3 pictures to choose from); the AI's times are not.
  */
 export const COVER_CARD_MS = 180_000;
 /** An AI call counts as at least this long, so that answers that come at once cannot keep a card going for hundreds of calls. */
@@ -218,6 +219,8 @@ export async function huntCovers<File>(
           if (++fails.commons >= FAILS_MAX) commonsAgainAt = ports.now() + DOWN_MS;
         } else {
           fails.commons = 0;
+          // Its search is often busy for a moment (2 of 3 tries on 2026-12-26): only waits in a row count.
+          limitedWaits = 0;
           work.tried.push(phrase);
           const have = new Set(work.candidates.map(item => item.url));
           work.candidates.push(...answer.found.filter(item => !have.has(item.url)));

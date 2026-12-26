@@ -306,6 +306,7 @@ export const files = [
 export const ciOnly = {
   "tests/html-parity.mjs": 11,
   "tests/steps-book-pipeline-view.cjs": 23,
+  "tests/steps-map-chat-image-view.cjs": 12,
   "tests/steps-research-cross-proof.cjs": 75,
   "tests/steps-research-proof-wiring.cjs": 52,
   "tests/suites/topic-chat.cjs": 99,

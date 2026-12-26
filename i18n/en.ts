@@ -3104,6 +3104,12 @@ export const en = {
   "ui.clipboard_text_outline_line": "Line {0}: the pasted outline is not valid, so nothing was pasted.",
   "ui.clipboard_text_outline": "The pasted outline is not valid, so nothing was pasted.",
   "ui.clipboard_pasting_0": "Pasting cards: {0}. Please wait.",
+  "ui.clipboard_brackets_left_cut_0":
+    "A summary bracket cannot stand over top cards, so {0} did not move. Its words are now a text block on the old map. To move it too, undo, select a card and paste under it.",
+  "ui.clipboard_brackets_left_copy_0":
+    "A summary bracket cannot stand over top cards, so {0} was not copied. To copy it too, undo, select a card and paste under it.",
+  "ui.clipboard_brackets_hidden_0":
+    "The summary bracket {0} was pasted too, but this map's arrangement cannot show it. Choose “Lay out to the right” under Layout to see it.",
   "ui.settings_group_quality": "Quality, time and usage",
   "ui.settings_ai_task_timeout_cost": "Higher lets long tasks finish but you wait longer",
   "ui.settings_find_videos_name": "Find videos while researching",

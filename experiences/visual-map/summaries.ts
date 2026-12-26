@@ -217,6 +217,15 @@ export class Summaries {
       bracketGeometry(this.mapLayout.directionOf(map, range[0]), run.all, rectOf(parentId), run.own)
     );
   }
+  /** The words of those of these brackets that the arrangement cannot draw; a bracket that is only folded away is not one of them. */
+  undrawn(ids: readonly string[]): string[] {
+    return (this.map?.canvasItems ?? []).flatMap(item => {
+      if (item.kind !== "summary" || !ids.includes(item.id as string)) return [];
+      const { parentId, text } = item as SummaryItem;
+      const shape = this.summaryGeometry(parentId, effectiveSummaryRange(item as SummaryItem, this.map!.nodes));
+      return shape && !shape.ok && shape.reason !== "empty" ? [text] : [];
+    });
+  }
   /** Whether these topics can be bracketed now; a refusal carries the i18n key that says why (shown, announced, and the button's title). */
   private summaryEntryCheck(
     ids: readonly string[]

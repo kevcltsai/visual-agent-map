@@ -114,7 +114,7 @@ Before the AI replaces a note's text, VAM saves the whole note. To read or copy 
 
 They are ordinary Markdown files in `.visual-agent-map/note-backups/` at the top of your vault. Up to 0.40.0 they were in the note style folder under `Backups/Notes`, where Obsidian showed them in search and link suggestions. VAM moves those once, checks each one, and deletes none. One that you linked to, bookmarked, put in a canvas or have open stays where it is.
 
-- **Obsidian Sync does not sync folders that start with a dot.** Each computer then has only the versions saved or moved on it. The old ones stay where they are until you choose: when Sync is connected, VAM asks before it moves them, because on your other devices they disappear. iCloud Drive, Dropbox, OneDrive and Git take the folder along like any other, unless you told them not to.
+- **Obsidian Sync does not sync folders that start with a dot.** Each computer then has only the versions saved or moved on it. The old ones stay where they are until you choose: when Sync is connected, VAM asks before it moves them, because on your other devices they disappear. Left where they are, they still open from the card. iCloud Drive, Dropbox, OneDrive and Git take the folder along like any other, unless you told them not to.
 - **Uninstalling VAM** leaves the folder. It is yours to keep or delete; Finder shows it with Cmd+Shift+. and Windows with View → Hidden items.
 - **To see one as a note again,** copy its file into a folder of the vault that has no dot in front.
 
@@ -264,7 +264,7 @@ AI 換掉筆記的內容之前，VAM 會先存下整份筆記。要看或複製�
 
 舊版是一般的 Markdown 檔，放在 Vault 最上層的 `.visual-agent-map/note-backups/`。0.40.0 以前放在筆記風格資料夾的「備份/筆記」，Obsidian 會把它們列進搜尋和連結建議。VAM 會搬一次，每份都核對，一份都不刪。你連結過、加了書籤、放進 Canvas，或正開著的，留在原處。
 
-- **Obsidian Sync 不同步名稱以點開頭的資料夾。** 之後每台電腦只有在那台存下或搬過去的舊版。原本那些，搬走後會從你的其他裝置消失，所以連著 Sync 時 VAM 會先問你，你選了才搬。iCloud 雲碟、Dropbox、OneDrive 和 Git 會照樣帶著它，除非你設定過不要。
+- **Obsidian Sync 不同步名稱以點開頭的資料夾。** 之後每台電腦只有在那台存下或搬過去的舊版。原本那些，搬走後會從你的其他裝置消失，所以連著 Sync 時 VAM 會先問你，你選了才搬。選了留在原處，一樣可以從卡片打開。iCloud 雲碟、Dropbox、OneDrive 和 Git 會照樣帶著它，除非你設定過不要。
 - **移除 VAM** 時資料夾會留著，要留要刪由你決定。Finder 按 Cmd+Shift+. 看得到，Windows 在「檢視 → 隱藏的項目」。
 - **想把某一份變回一般筆記**，把檔案複製到 Vault 裡名稱不以點開頭的資料夾。
 

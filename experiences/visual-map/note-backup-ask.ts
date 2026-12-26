@@ -18,9 +18,9 @@ export async function obsidianSyncs(app: App, stopped: () => boolean): Promise<b
     .internalPlugins;
   const sync = plugins?.getEnabledPluginById?.("sync");
   if (!sync) return false;
-  for (let looks = 0; sync.initialized === false && looks < LOOKS && !stopped(); looks++)
+  for (let looks = 0; sync.initialized !== true && looks < LOOKS && !stopped(); looks++)
     await new Promise(resolve => window.setTimeout(resolve, LOOK_AGAIN_MS));
-  return sync.initialized === false || !sync.getRemoteVaultId || Boolean(sync.getRemoteVaultId());
+  return sync.initialized !== true || !sync.getRemoteVaultId || Boolean(sync.getRemoteVaultId());
 }
 
 /**

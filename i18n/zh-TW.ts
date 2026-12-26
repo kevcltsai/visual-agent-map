@@ -3074,8 +3074,9 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.settings_claude_path_desc": "VAM 用它啟動 Claude Code。",
   "ui.settings_note_style_page_desc": "AI 寫筆記用的風格，依卡片類型設定。",
   "ui.settings_note_style_intro": "為每種卡片類型選 AI 寫筆記的風格。在卡片上或單次執行時另外選的風格，仍以那邊為準。",
-  "ui.settings_selection_ai_name": "點圖片時提供「翻譯圖片」",
-  "ui.settings_selection_ai_desc": "點筆記裡的圖片時，提供翻譯成另一種語言的圖片。需要 Codex 模型，Claude 無法畫圖。",
+  "ui.settings_selection_ai_name": "圖片的右鍵選單提供「生成翻譯圖片」",
+  "ui.settings_selection_ai_desc":
+    "在筆記裡的圖片上按右鍵，就能生成翻譯成另一種語言的圖片。需要 Codex 模型，Claude 無法畫圖。",
   "ui.settings_map_chat_records_name": "保存心智圖 AI 對話",
   "ui.settings_map_chat_records_desc":
     "存在每張心智圖的資料夾裡，重新開啟後可以接著聊，也留作日後分析。內容包含你的筆記；VAM 不會上傳，但如果你有同步 Vault，紀錄會跟著同步。",

@@ -123,7 +123,8 @@ export function noteUndoStep(input: {
     const { alignedTo, ...rest } = valuesOf(to, fields) as NotePatch;
     // A write in another output language relabels the headings (see `structure`): they go back with the text.
     const structure = to.headingLanguage !== latest.headingLanguage ? to.headingLanguage : undefined;
-    if (Object.keys(rest).length || structure) await repo.updateNote(path, rest, structure ? { structure } : {});
+    if (Object.keys(rest).length || structure)
+      await repo.updateNote(path, { ...rest, tagNames: to.tagNames }, structure ? { structure } : {});
     // The user's undo: a lock is against the AI, so it does not hold the mark back.
     if (changed.has("alignedTo")) {
       if ((await repo.writeAlignedTo(path, alignedTo ?? [], { byUser: true })) === "skipped") throw refused();

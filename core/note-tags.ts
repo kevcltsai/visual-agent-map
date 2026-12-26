@@ -117,10 +117,27 @@ export function readTags(text: string): string {
 }
 
 /**
- * Whose text is written: `ai`: the AI's, in a card; `unsure`: what somebody else may have meant as a tag stays one; `user`: the user's
- * own, where every tag is meant.
+ * Whose text is written: `ai`: the AI's, in a card; `unsure`: what somebody else may have meant as a tag stays one; `copied`: from other
+ * cards or files, where only the part of a sentence is no tag; `user`: the user's own, where every tag is meant.
  */
-export type TagWriter = "ai" | "unsure" | "user";
+export type TagWriter = "ai" | "unsure" | "copied" | "user";
+
+/** Which names are tags in a note, and which have a backslash there. It goes with a text that is put in another note, or back in its own. */
+export interface TagNames {
+  real: readonly string[];
+  plain: readonly string[];
+}
+/** The names in a note's file, as a field of the note; absent when there are none. */
+export function tagNamesOf(text: string): { tagNames?: TagNames } {
+  if (!/(?:^|[\s*_=~[>|])\\?#[^\s#]/.test(text)) return {}; // almost every note, and quick
+  const found = tagsIn(text);
+  return found.length ? { tagNames: { real: [...namesOf(found, false)], plain: [...namesOf(found, true)] } } : {};
+}
+/** The names of several notes together. */
+export const joinTagNames = (notes: readonly { tagNames?: TagNames }[]): TagNames => ({
+  real: notes.flatMap(note => note.tagNames?.real ?? []),
+  plain: notes.flatMap(note => note.tagNames?.plain ?? [])
+});
 
 /** A line of nothing but tags, with a label or without: there the AI was asked for tags. */
 const TAG_LINE =
@@ -133,20 +150,21 @@ const neverMeant = (name: string): boolean => SENTENCE_MARK.test(name) || /^[A-Z
 
 /**
  * `text` as it goes into the file: each `#` that would make a tag nobody asked for gets a backslash. `before` is the file as it was: its
- * tags stay tags, and what was no tag there does not become one.
+ * tags stay tags, and what was no tag there does not become one; `from`: the same for the notes the text comes from.
  */
-export function writeTags(text: string, writer: TagWriter, before = ""): string {
+export function writeTags(text: string, writer: TagWriter, before = "", from?: TagNames): string {
   if (!text.includes("#")) return text;
   const found = tagsIn(text);
   if (!found.length) return text;
   const old = tagsIn(before);
-  const real = namesOf(old, false);
-  const plain = namesOf(old, true);
+  const real = new Set([...namesOf(old, false), ...(from?.real ?? [])]);
+  const plain = new Set([...namesOf(old, true), ...(from?.plain ?? [])]);
   const meant = ({ at, name }: Found): boolean =>
     real.has(name) ||
     (!plain.has(name) &&
       (writer === "user" ||
-        (!neverMeant(name) && (onTagLine(text, at) || (writer === "unsure" && !/^\d/.test(name))))));
+        (!neverMeant(name) &&
+          (onTagLine(text, at) || writer === "copied" || (writer === "unsure" && !/^\d/.test(name))))));
   // One name is a tag everywhere in a note or nowhere, so that reading gives back exactly what was written.
   const kept = new Set(found.filter(tag => !tag.escaped && meant(tag)).map(tag => tag.name));
   return changed(text, found, tag => !tag.escaped && !kept.has(tag.name), "\\#");
@@ -164,16 +182,18 @@ const plainLine = (line: string): string => line.replace(/^[\s>]+/, "").trim();
 
 /**
  * The tags in a card's file that were never meant, for the one repair of older cards. `aiText`: the parts the AI is known to have written
- * and nobody changed since; there every tag of a sentence goes. Anywhere else only the unmistakable one.
+ * and nobody changed since; there every tag of a sentence goes, but not one of `own`, the tags the user has in other notes. Anywhere else
+ * only the unmistakable one.
  */
-export function repairTags(text: string, aiText: readonly string[]): string {
+export function repairTags(text: string, aiText: readonly string[], own: ReadonlySet<string> = new Set()): string {
   const ai = new Set(aiText.flatMap(part => part.split("\n").map(plainLine)).filter(line => line.includes("#")));
   return changed(
     text,
     tagsIn(text),
     ({ at, name, escaped }) =>
       !escaped &&
-      (unmistakable(name) || (ai.has(plainLine(lineOf(text, at))) && (neverMeant(name) || !onTagLine(text, at)))),
+      (unmistakable(name) ||
+        (!own.has(name) && ai.has(plainLine(lineOf(text, at))) && (neverMeant(name) || !onTagLine(text, at)))),
     "\\#"
   );
 }

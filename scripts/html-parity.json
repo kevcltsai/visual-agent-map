@@ -787,6 +787,9 @@
     "Note.rules": {
       "why": "ai"
     },
+    "Note.tagNames": {
+      "why": "edit"
+    },
     "Note.thinkingOrigin": {
       "why": "ai"
     },

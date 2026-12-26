@@ -3,6 +3,7 @@
  * after it (「（這個來源沒讀到）」, the same words a full research uses); the mark goes when a later check could read the page. A claim that
  * a card the reader already had researched states is never taken out for not being on a web page.
  */
+import { readTags, writeTags } from "../note-tags";
 import { translateNote, type ContentLanguage } from "../../i18n";
 import type { AiCheck } from "./ai-proof";
 import { findNotes } from "./book-notes";
@@ -85,10 +86,12 @@ export function settleUnread(
 ): { text?: string; open: { id: string; quote: string; problem: string; reason: string }[] } {
   if (!chapter.listed) return { open: [] };
   const marked = chapter.mayWrite
-    ? markUnreadChecks(detail, checks, chapter.language)
+    ? markUnreadChecks(readTags(detail), checks, chapter.language) // the quotes are of the text as it was shown
     : { text: detail, missed: checks.filter(isUnread) };
   return {
-    ...(marked.text === detail ? {} : { text: marked.text }),
+    ...(marked.text === detail || marked.text === readTags(detail)
+      ? {}
+      : { text: writeTags(marked.text, "ai", detail) }),
     open: marked.missed.map(({ id, quote, problem }) => ({ id, quote, problem, reason: "source_unreachable" }))
   };
 }

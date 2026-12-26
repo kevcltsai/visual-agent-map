@@ -194,6 +194,7 @@ export function settingsFromSaved(saved: Partial<Settings> | null, appLocale?: s
     migrated: saved?.migrated === true,
     structureVersion: saved?.structureVersion ?? (saved ? 1 : DEFAULT_SETTINGS.structureVersion),
     noteTagsRepaired: !saved || saved.noteTagsRepaired === true,
+    oldVersionsStay: saved?.oldVersionsStay === true,
     codexUsageNoticeSeen: saved?.codexUsageNoticeSeen === true,
     claudeUsageNoticeSeen: saved?.claudeUsageNoticeSeen === true,
     aiExchangeLoggingEnabled: saved?.aiExchangeLoggingEnabled === true,

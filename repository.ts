@@ -154,7 +154,7 @@ import {
 import { linkedCardFacts } from "./core/card-trust";
 import { upgradeLegacyAimText } from "./core/legacy-names";
 import { isNoteBackupPath } from "./core/blocks/block-files";
-import { readTags, writeTags, type TagWriter } from "./core/note-tags";
+import { readTags, tagNamesOf, writeTags, type TagWriter } from "./core/note-tags";
 import {
   bookSettingsFrontmatter,
   bookSourceCheckFrontmatter,
@@ -399,7 +399,7 @@ function guardWrites<T extends object>(
 }
 
 /** What a new card's note starts with (see `Repository.createNote`). */
-export type NewNoteInitial = Pick<NotePatch, "detail" | "thinkingOrigin" | "summary" | "researchMode"> & {
+export type NewNoteInitial = Pick<NotePatch, "detail" | "thinkingOrigin" | "summary" | "researchMode" | "tagNames"> & {
   topicKind?: TopicKind;
   /** Deprecated alias of `topicKind: "hypothesis"`, kept per decision #30. */
   hypothesis?: true;
@@ -414,7 +414,7 @@ export type NewNoteInitial = Pick<NotePatch, "detail" | "thinkingOrigin" | "summ
    */
   complete?: {
     patch: NotePatch;
-    options?: { detailTemplate?: DetailTemplate; newVisualReferences?: boolean; structure?: NoteLanguage };
+    options?: Pick<NoteWriteOptions, "detailTemplate" | "newVisualReferences" | "structure" | "words">;
   };
 };
 
@@ -766,6 +766,7 @@ export class Repository {
       rules: section(content, "Rules"),
       detail: detailWithOpenItems(content),
       detailLead: detailLead(content),
+      ...tagNamesOf(raw),
       thinkingOrigin: readThinkingOrigin(content),
       visualReferences: section(content, "Visual References"),
       newFindings: section(content, "Working Findings") || section(content, "New Findings"),
@@ -1014,7 +1015,7 @@ export class Repository {
       const { body, regions } = takePlanRegions(held);
       return putPlanRegions(this.patchedNoteBody(path, regions.length ? body : held, clean, options), regions);
     });
-    return writeTags(next, patch.aiDetail ? "ai" : (options.words ?? "user"), saved);
+    return writeTags(next, patch.aiDetail ? "ai" : (options.words ?? "user"), saved, patch.tagNames);
   }
 
   private patchedNoteBody(path: string, content: string, patch: NotePatch, options: NoteWriteOptions): string {
@@ -1278,7 +1279,7 @@ export class Repository {
       ? `## Thinking Origin\n\n${originMarkdown(withoutMarkersIn("thinkingOrigin", initial.thinkingOrigin))}`
       : "";
     const shell = `---\n${stringifyYaml(metadata)}---\n${localizeHeadings(noteBody(title, withoutMarkersIn("summary", initial.summary ?? placeholder(this.noteLanguage)), this.noteLanguage, "", "", placeholder(this.noteLanguage), withoutMarkersIn("detail", initial.detail ?? ""), "", "", origin), this.headingsFor(this.noteLanguage))}`;
-    return { id, shell: writeTags(shell, "unsure"), words: "unsure", complete: initial.complete };
+    return { id, shell: writeTags(shell, "copied", "", initial.tagNames), words: "copied", complete: initial.complete };
   }
 
   /**

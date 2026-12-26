@@ -200,3 +200,52 @@ test('a version\'s name gives its note and time back; a name VAM did not make gi
   assert.equal(F.versionAt('x/A 2026-02-30 040506.md'), null);
   assert.match(F.backupFolderOf('---\ntopic-id: "../../x"\nnode-id: a/b\n---\n'), /^\.visual-agent-map\/note-backups\/\w+ \w+$/);
 });
+
+test('with Obsidian Sync connected the move asks first; without it, or not connected, it does not', async () => {
+  const { obsidianSyncs } = S.load('experiences/visual-map/note-backup-ask.ts', { obsidian });
+  const app = sync => ({ internalPlugins: { getEnabledPluginById: id => (id === 'sync' ? sync : null) } });
+  const go = () => false;
+  assert.equal(await obsidianSyncs({}, go), false);
+  assert.equal(await obsidianSyncs(app(null), go), false, 'Sync is turned off');
+  assert.equal(await obsidianSyncs(app({ initialized: true, getRemoteVaultId: () => null }), go), false);
+  assert.equal(await obsidianSyncs(app({ initialized: true, getRemoteVaultId: () => 'v' }), go), true);
+  assert.equal(await obsidianSyncs(app({ initialized: true }), go), true, 'it cannot be told: ask');
+  const late = { initialized: false, getRemoteVaultId: () => late.vault ?? null };
+  setTimeout(() => Object.assign(late, { initialized: true, vault: 'v' }), 50);
+  assert.equal(await obsidianSyncs(app(late), go), true, 'Sync says which vault it has a moment after the start');
+});
+
+test('the question about the move: nothing moves before the answer, and "leave them there" is kept', async () => {
+  const { startNoteUpkeep } = S.load('experiences/visual-map/note-upkeep.ts', { obsidian: { ...S.obsidian, ...obsidian } });
+  const { app, backups, all } = vaultWith({ [`${OLD}/A 2026-01-02 030405.md`]: card('a') });
+  const old = () => all().filter(at => at.startsWith('Styles')).length;
+  let buttons = [], asked = 0;
+  class Notice { constructor(content) { asked++; buttons = content.buttons ?? []; } hide() {} }
+  const createFragment = fill => {
+    const made = { buttons: [] };
+    fill({ createSpan: () => ({}), createEl: (_, { text }) => ({ addEventListener: (_, press) => made.buttons.push({ text, press }) }) });
+    return made;
+  };
+  const { askToMoveBackups } = S.load('experiences/visual-map/note-backup-ask.ts', { obsidian: { ...S.obsidian, ...obsidian, Notice } }, { createFragment });
+  const plugin = { app, settings: {}, saveSettings: async () => {}, register: () => {} };
+  let moved = 0;
+  askToMoveBackups(plugin, () => moved++);
+  assert.equal(asked, 1);
+  assert.equal(buttons.length, 2);
+  buttons[1].press();
+  assert.deepEqual([plugin.settings.oldVersionsStay, moved], [true, 0]);
+  buttons[0].press();
+  assert.equal(moved, 1);
+  // From the start: chosen "leave them there", nothing is asked and nothing moves.
+  let done;
+  const ended = new Promise(resolve => (done = resolve));
+  app.internalPlugins = { getEnabledPluginById: () => ({ initialized: true, getRemoteVaultId: () => 'v' }) };
+  app.metadataCache.resolvedLinks = { [`${OLD}/A 2026-01-02 030405.md`]: {} };
+  app.workspace.onLayoutReady = run => run();
+  startNoteUpkeep({
+    app, noteBackups: backups, logs: { appendLog: (_, text) => done(text) }, ready: Promise.resolve(), noteStyles: { folder: () => 'Styles' }, register: () => {}, registerView: () => {},
+    settings: { oldVersionsStay: true, get noteTagsRepaired() { done('through'); return true; } }
+  });
+  assert.equal(await ended, 'through');
+  assert.equal(old(), 1);
+});

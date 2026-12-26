@@ -4823,5 +4823,9 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.old_version_copy": "复制全文",
   "ui.old_version_gone": "这台电脑上已经没有这份旧版。",
   "ui.old_version_search": "输入笔记名称搜索…",
-  "ui.old_version_none": "没有找到旧版。"
+  "ui.old_version_none": "没有找到旧版。",
+  "ui.old_versions_sync_ask":
+    "笔记的旧版会出现在搜索和链接建议里。VAM 可以把它们收到 Obsidian 不显示的地方。收起来后只留在这台电脑，Obsidian Sync 会把它们从你的其他设备移走。",
+  "ui.old_versions_sync_move": "收起来",
+  "ui.old_versions_sync_stay": "留在原处"
 };

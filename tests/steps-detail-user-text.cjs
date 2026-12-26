@@ -199,6 +199,35 @@ test('two pure AI cards merged into one by the user: the merged Detail is no lon
   }
 });
 
+test('a merge keeps the tags of its cards tags, and what was no tag there does not become one', async () => {
+  const content = { task: { model: 'm', state: 'applying' }, summary: 'AI #新的 一句', detail: '合起來 #12：晨跑，#我的 和 #次數。', visualReferences: [], formatIssues: [] };
+  const cases = [
+    { name: 'by hand', content: undefined, has: ['甲 #我的 #2024年 和 \\#次數', '乙 \\#12：晨跑'] },
+    { name: 'by the AI', content, has: ['合起來 \\#12：晨跑，#我的 和 \\#次數。', 'AI \\#新的 一句'] }
+  ];
+  for (const { name, content, has } of cases)
+    for (const into of ['parent', 'new']) {
+      const h = await keepHarness({ detail: '' });
+      h.kidReply = entry => reply(`AI-${entry.title}`);
+      h.reply = reply('AI-ROOT');
+      await h.run();
+      typeIn(h, h.kids[0], () => '甲 #我的 #2024年 和 \\#次數');
+      typeIn(h, h.kids[1], () => '乙 \\#12：晨跑');
+      const nodes = h.kids.map(kid => h.view.map.nodes.find(n => n.id === kid.id));
+      let path = h.kids[0].path;
+      if (into === 'parent') await h.view.mergeFlow.mergeIntoParent('Kid1', nodes, content, structuredClone(h.view.map));
+      else {
+        if (content) {
+          h.view.mergeFlow.mergeDrafts.tasks.set(h.view.path, content.task);
+          content.sourceContent = (await h.view.mergeFlow.mergeSourceSnapshot(nodes)).content;
+        }
+        await h.view.mergeFlow.mergeSelected('Together', { path: h.view.path, mapId: h.view.map.id, parentId: nodes[0].parentId ?? null, targetId: null, sources: nodes.map(n => ({ id: n.id, path: n.path })) }, content);
+        path = h.view.map.nodes.find(n => n.path.includes('Together')).path;
+      }
+      for (const part of has) assert.ok(h.contents.get(path).includes(part), `${name}, ${into}: ${part}\n${h.contents.get(path)}`);
+    }
+});
+
 test('a user edit of one character turns the next planned run into top; the hash does not come back by itself', async () => {
   const { h, node } = await route(ROUTES[2]);
   await h.ai('AI-ZERO');

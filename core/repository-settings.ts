@@ -128,6 +128,8 @@ export interface Settings {
   structureVersion: number;
   /** The `#` that older versions wrote into cards as tags nobody asked for were gone through once. */
   noteTagsRepaired: boolean;
+  /** The user of Obsidian Sync chose to leave the versions of 0.40.0 and earlier among the notes. */
+  oldVersionsStay: boolean;
   codexUsageNoticeSeen: boolean;
   claudeUsageNoticeSeen: boolean;
   aiExchangeLoggingEnabled: boolean;
@@ -208,6 +210,7 @@ export const DEFAULT_SETTINGS: Settings = {
   migrated: false,
   structureVersion: 2,
   noteTagsRepaired: true,
+  oldVersionsStay: false,
   codexUsageNoticeSeen: false,
   claudeUsageNoticeSeen: false,
   aiExchangeLoggingEnabled: false,

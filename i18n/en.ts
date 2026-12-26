@@ -5201,7 +5201,11 @@ export const en = {
   "ui.old_version_copy": "Copy the whole text",
   "ui.old_version_gone": "This earlier version is no longer on this computer.",
   "ui.old_version_search": "Search by the note's name…",
-  "ui.old_version_none": "No earlier version found."
+  "ui.old_version_none": "No earlier version found.",
+  "ui.old_versions_sync_ask":
+    "Earlier versions of your notes show up in search and link suggestions. VAM can put them where Obsidian does not show them. They then stay on this computer only: Obsidian Sync takes them off your other devices.",
+  "ui.old_versions_sync_move": "Put them away",
+  "ui.old_versions_sync_stay": "Leave them there"
 } as const;
 
 export type TranslationKey = keyof typeof en;

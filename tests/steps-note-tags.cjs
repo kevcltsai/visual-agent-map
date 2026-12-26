@@ -64,6 +64,8 @@ test('note-tags: the repair of an older card changes only what was never meant a
   assert.equal(repairTags(file, [ai]), file.replace(ai, '第 \\#12：晨跑，變成 \\#N 和 \\#次數。'));
   assert.equal(repairTags(file, []), file.replace('#12：晨跑', '\\#12：晨跑'));
   assert.equal(repairTags(repairTags(file, [ai]), []), repairTags(file, [ai]));
+  const kept = file.replace('#次數。', '#次數 。');
+  assert.ok(repairTags(kept, [ai.replace('#次數。', '#次數 。')], new Set(['次數'])).includes('和 #次數 。'), 'a tag the user has in a note of their own stays');
 });
 
 test('note-tags: a card the AI writes makes no tag, reads as written, is still known as the AI\'s, and keeps the user\'s tags', async () => {
@@ -88,6 +90,34 @@ test('note-tags: a card the AI writes makes no tag, reads as written, is still k
   note = await repo.readNote(card.path, map);
   await repo.updateNoteGuarded(card.path, { detail: `${note.detail}\n\n又一段 #另一個`, aiDetail: 'result' }, { rejectAiCard: true });
   assert.match(contents.get(card.path), / #我的標籤 [\s\S]*又一段 \\#另一個/);
+});
+
+test('note-tags: undo and redo of a text bring its tags back as they were', async () => {
+  const { noteUndoStep } = S.load('experiences/visual-map/note-undo.ts', { obsidian: S.obsidian });
+  const { repo, contents } = S.fixture();
+  const mapPath = await repo.createMap('Tags'), map = await repo.readMap(mapPath);
+  const card = await repo.createNote('卡片', 'm', map, mapPath, 'workspace');
+  await repo.updateNoteGuarded(card.path, { summary: '先做 #12：晨跑', aiDetail: 'result', detail: '甲' }, { rejectAiCard: true });
+  const before = await repo.readNote(card.path, map);
+  await repo.updateNoteGuarded(card.path, { summary: '改成 #次數', aiDetail: 'result', detail: '乙' }, { rejectAiCard: true });
+  const after = await repo.readNote(card.path, map);
+  const step = noteUndoStep({ repo, path: card.path, before, after, label: 'x' });
+  await step.undo();
+  assert.match(contents.get(card.path), /先做 \\#12：晨跑/);
+  await step.redo();
+  assert.match(contents.get(card.path), /改成 \\#次數/);
+});
+
+test('note-tags: a fix of a book reaches a sentence whose `#` has a backslash, and leaves the others', () => {
+  const { applyAiEdits } = S.load('core/book-pipeline/ai-fix.ts');
+  const { settleUnread } = S.load('core/book-pipeline/source-marks.ts');
+  const text = '第 \\#12：晨跑 是五公里。\n\n第 \\#N 個 #我的 不變。';
+  const fixed = applyAiEdits(text, [{ id: 'P1' }], [{ id: 'P1', quote: '第 #12：晨跑 是五公里。', replacement: '第 #12：晨跑 是六公里。' }]);
+  assert.equal(fixed.applied, 1);
+  assert.equal(fixed.text, text.replace('五', '六'));
+  assert.equal(applyAiEdits(text, [{ id: 'P1' }], [{ id: 'P1', quote: '沒有', replacement: 'x' }]).text, text);
+  const chapter = { listed: true, mayWrite: true, language: 'zh-TW' };
+  assert.equal(settleUnread(text, [], chapter).text, undefined, 'nothing to mark, nothing to write');
 });
 
 test('note-tags: the one repair of older cards saves each first, changes only the signs, and is done once', async () => {

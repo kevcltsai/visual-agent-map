@@ -22,7 +22,7 @@ function world(over = {}) {
     signal: w.controller.signal, now: () => w.now,
     sleep: async ms => { w.sleeps.push(ms); w.now += ms; },
     ask: async group => { w.asks.push(plain(group)); w.now += 1000; return new Map(group.map(item => [item.id, w.answer(item)])); },
-    commons: async phrase => { w.phrases.push(phrase); return { ms: 500, found: [picture(phrase)] }; },
+    commons: async phrase => { w.phrases.push(phrase); return { ms: 500, found: ['', ' 2', ' 3'].map(more => picture(phrase + more)) }; },
     web: async words => { w.webs.push(words); w.now += 5000; return []; },
     download: async item => item.url,
     place: async (item, candidate) => { w.placed.set(item.id, candidate.url); return 'placed'; },
@@ -34,13 +34,15 @@ function world(over = {}) {
 }
 const outcomes = w => [...w.ended.values()];
 
-test('cover hunt: every card gets a cover, and 675 cards that succeed at once take 68 AI calls, not 675', async () => {
+test('cover hunt: every card gets a cover, and 675 cards that succeed at once take 69 AI calls, not 675', async () => {
   const w = world();
   assert.deepEqual(plain(await w.run(cards(675))), { kind: 'done' });
   assert.equal(w.placed.size, 675);
   assert.equal(new Set(w.placed.values()).size, 675, 'no picture serves two cards');
-  assert.equal(w.asks.length, 68);
+  assert.equal(w.asks.length, 69);
+  assert.equal(w.asks[0].length, 5, 'a small group first, so that covers appear soon');
   assert.ok(w.asks.every(group => group.length <= COVER_ASK_CARDS));
+  assert.equal(w.phrases.length, 675, 'one good answer of Commons is enough for a card');
 });
 
 test('cover hunt: nothing on Commons goes on with new phrases and the web search, and the card still gets its cover', async () => {

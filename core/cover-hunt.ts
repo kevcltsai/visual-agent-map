@@ -21,6 +21,10 @@ export const COVER_CARD_MS = 180_000;
 export const COVER_ASK_FLOOR_MS = 10_000;
 /** Groups of cards worked on at the same time, and web searches at the same time in each. */
 const GROUPS = 2;
+/** The first group is small, so that the first covers appear soon: Commons is asked about one card a second. */
+const FIRST_CARDS = 5;
+/** With this many candidates a card is searched enough (one answer of Commons holds up to 3): the AI looks before more is asked. */
+const ENOUGH = 3;
 const WEB_AT_ONCE = 2;
 /** From this many unsuccessful looks on, the web search helps too (a card Commons has nothing for gets it one look earlier). */
 const WEB_FROM_LOOK = 3;
@@ -164,7 +168,7 @@ export async function huntCovers<File>(
     const skip = (url: string): boolean => used.has(imageKey(url)) || work.refused.has(imageKey(url));
     for (const phrase of phrases) {
       for (;;) {
-        if (fails.commons >= FAILS_MAX || work.candidates.length >= COVER_ASK_CANDIDATES) return;
+        if (fails.commons >= FAILS_MAX || work.candidates.length >= ENOUGH) return;
         going();
         const answer = await ports.commons(phrase, skip);
         work.spent += answer.ms;
@@ -257,11 +261,14 @@ export async function huntCovers<File>(
     }
     queue.unshift(...ready);
   };
+  let first = true;
   const groups = async (): Promise<void> => {
     try {
       while (queue.length) {
         going();
-        await look(queue.splice(0, COVER_ASK_CARDS));
+        const size = first ? FIRST_CARDS : COVER_ASK_CARDS;
+        first = false;
+        await look(queue.splice(0, size));
       }
     } catch (error) {
       if (!(error instanceof HuntEnded)) failure ??= { error };

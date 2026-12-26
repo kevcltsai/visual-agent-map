@@ -5691,7 +5691,9 @@ integrationTest('find_covers: the whole map gets covers with their source; not o
   assert.equal(h.said.asks.length, 2, 'two AI calls for the four cards together'); eq(h.said.asks[0].cards.find(c => c.id === h.ids.c).parent, 'Body');
   const undone = h.view.history.undo(); await undone.undo();
   eq(Object.fromEntries(KEYS4.map(k => [k, h.text(k)])), before); assert.equal(h.view.history.undoEntry.label, 'earlier', 'one step for all of them');
+  eq([lastCovers(h).placed, lastCovers(h).unfinished, lastCovers(h).state, typeof lastCovers(h).again], [0, 4, 'stopped', 'function'], 'the answer no longer says they are there');
   await undone.redo(); for (const k of KEYS4) assert.match(h.text(k), /topic-cover: /);
+  eq([lastCovers(h).placed, lastCovers(h).unfinished, lastCovers(h).state, lastCovers(h).again ?? null], [4, 0, 'done', null]);
 });
 
 integrationTest('find_covers: one card, the selection, or a branch, and only those', async () => {
@@ -5741,6 +5743,7 @@ integrationTest('find_covers: undo while the search is still going stops it firs
   await apply(h, [coverAct(h, { all: true })]); const block = lastCovers(h); await withTimeout(until(() => block.placed === 3));
   await h.view.history.undo().undo(); assert.equal(block.state, 'stopped'); gate.resolve(); await new Promise(resolve => setTimeout(resolve, 20));
   eq(KEYS4.filter(k => /topic-cover/.test(h.text(k))), []);
+  eq([block.placed, block.unfinished], [0, 4]); h.sources.commons = commons; block.again(); await coversDone(h); eq([block.placed, block.total, block.unfinished], [4, 4, 0], 'and all of them can be looked for again');
 });
 
 integrationTest('find_covers: a card that runs out of time is named with a way to look again; it is the only empty one', async () => {

@@ -37,8 +37,15 @@ export interface CoverStep {
   readonly mapId: string | undefined;
   items: CardUndoItem[];
   entry: Action | null;
-  /** The user takes the covers back while the search goes on: it ends first. */
-  readonly undone: () => void;
+  /** The cards of `items`. */
+  ids: string[];
+  readonly on: CoverStepEvents;
+}
+export interface CoverStepEvents {
+  /** The user takes the covers back, maybe while the search goes on: it ends first. */
+  undoing(): void;
+  /** These cards lost their cover by undo (`off`), or got it back by redo. */
+  taken(ids: readonly string[], off: boolean): void;
 }
 interface PlaceOptions {
   /** Covers that are there are replaced. */
@@ -58,9 +65,9 @@ const written = (value: unknown): string | null => {
 export class ChatCoverWrites {
   constructor(private readonly host: ChatCoverWritesHost) {}
 
-  begin(undone: () => void): CoverStep {
+  begin(on: CoverStepEvents): CoverStep {
     const { session } = this.host;
-    return { mapPath: session.path, mapId: session.map?.id, items: [], entry: null, undone };
+    return { mapPath: session.path, mapId: session.map?.id, items: [], ids: [], entry: null, on };
   }
   place(
     step: CoverStep,
@@ -213,14 +220,21 @@ export class ChatCoverWrites {
     };
     if (step.entry && session.history.holds(step.entry)) {
       step.items.push(item);
+      step.ids.push(id);
       return;
     }
     step.items = [item];
+    const ids = (step.ids = [id]);
     const entry = joinCardUndo(step.items, t("ui.map_chat_covers_undo_label"));
-    const { undo } = entry;
+    const { undo, redo } = entry;
     entry.undo = async scope => {
-      step.undone();
+      step.on.undoing();
       await undo(scope);
+      step.on.taken(ids, true);
+    };
+    entry.redo = async scope => {
+      await redo(scope);
+      step.on.taken(ids, false);
     };
     step.entry = entry;
     session.history.pushSolo(entry, [id]);

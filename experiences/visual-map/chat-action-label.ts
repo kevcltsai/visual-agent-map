@@ -164,6 +164,8 @@ export function chatActionLabel(
           return t("ui.map_chat_do_merge_0", action.title);
         case "find_covers": {
           const { ids, kept } = action.covers ?? { ids: targets(action.nodeIds), kept: 0 };
+          // None to look for: the skip reason beside it says why.
+          if (!ids.length) return t("ui.topic_cover");
           return [
             t("ui.map_chat_do_find_covers_0", ids.length),
             ...(kept ? [t("ui.map_chat_covers_kept_0", kept)] : [])

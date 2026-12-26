@@ -519,7 +519,8 @@ export class MapChatConversation {
       estimate: estimateOf(plan.estimatedCalls),
       ...otherResearch(),
       // Undo takes the plan's changes back; only the AI work it starts is said to stay.
-      aiWork: result.actions.some(action => action.kind === "run_map_action"),
+      // Covers write no text and are one undo step of their own: undo takes all of them off.
+      aiWork: result.actions.some(action => action.kind === "run_map_action" && action.action !== "find_covers"),
       state: "pending",
       ...(ghosts.length ? { previewNote: t("ui.map_chat_plan_preview_note") } : {}),
       blocked: () =>

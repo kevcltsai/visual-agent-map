@@ -62,6 +62,8 @@ interface Run {
   chat: ChatView;
   /** The cards without an outcome yet, by id, with their titles. */
   left: Map<string, string>;
+  /** Cards of the block whose cover an undo took off again; shared by every run of the block. */
+  off: Set<string>;
   wish: string;
   rewrite: boolean;
   map: MapDocument;
@@ -138,7 +140,7 @@ export class ChatCoverFinder {
     };
     this.host.added(chat, block);
     const wish = readsResearch ? "" : cleanImageQuery(action.direction, WISH_MAX);
-    this.begin(chat, map, block, ids, wish, !!action.rewrite);
+    this.begin({ chat, map, block, wish, rewrite: !!action.rewrite, off: new Set() }, ids);
     return { status: "done", covers: block };
   }
   private async confirm(): Promise<ChatOutcome | null> {
@@ -152,23 +154,20 @@ export class ChatCoverFinder {
     return null;
   }
 
-  private begin(
-    chat: ChatView,
-    map: MapDocument,
-    block: MapChatCovers,
-    ids: string[],
-    wish: string,
-    rewrite: boolean
-  ): void {
+  private begin(of: Omit<Run, "controller" | "left">, ids: string[]): void {
+    const { chat, block } = of;
     const controller = new AbortController();
     const titles = this.host.session().notes;
     const left = new Map(ids.map(id => [id, titles.get(id)?.title ?? id]));
-    const run: Run = { controller, block, chat, left, wish, rewrite, map };
+    const run: Run = { ...of, controller, left };
     this.runs.add(run);
     block.again = undefined;
     block.stop = () => this.stop(run);
     this.host.changed(chat, block);
-    const step = this.host.writes().begin(() => this.stop(run));
+    const step = this.host.writes().begin({
+      undoing: () => this.stop(run),
+      taken: (cards, off) => this.taken(run, cards, off)
+    });
     const work = async (): Promise<void> => {
       let end: Awaited<ReturnType<typeof huntCovers>>;
       try {
@@ -188,18 +187,33 @@ export class ChatCoverFinder {
   }
   private settle(run: Run, state: MapChatCovers["state"], again: () => void): void {
     const { block } = run;
-    block.state = state;
+    block.state = state === "done" && block.unfinished ? "stopped" : state;
     block.stop = undefined;
     if (block.missed.length || block.unfinished) block.again = again;
     this.host.changed(run.chat, block);
   }
+  /** Undo or redo of the covers: the block counts what is on the cards now, and "look again" includes what was taken off. */
+  private taken(run: Run, ids: readonly string[], off: boolean): void {
+    const { block, chat } = run;
+    const cards = ids.filter(id => run.off.has(id) !== off);
+    for (const id of cards)
+      if (off) run.off.add(id);
+      else run.off.delete(id);
+    const moved = off ? cards.length : -cards.length;
+    block.placed -= moved;
+    block.unfinished += moved;
+    if (block.state === "searching") return this.host.changed(chat, block);
+    if (block.state !== "failed") block.state = block.unfinished ? "stopped" : "done";
+    block.again = block.unfinished || block.missed.length ? () => void this.again(run) : undefined;
+    this.host.changed(chat, block);
+  }
   /** "Look again": the cards of the block still without a cover, in the same block. */
   private async again(run: Run): Promise<void> {
-    const { block, chat, map, wish, rewrite } = run;
+    const { block, chat, map, off } = run;
     const here = this.host.session().map;
     if (!here || here.id !== map.id || this.host.closed() || this.host.chat() !== chat || block.state === "searching")
       return;
-    const ids = [...new Set([...block.missed.map(card => card.id), ...run.left.keys()])].filter(id =>
+    const ids = [...new Set([...block.missed.map(card => card.id), ...run.left.keys(), ...run.off])].filter(id =>
       here.nodes.some(node => node.id === id)
     );
     block.state = "searching";
@@ -208,10 +222,11 @@ export class ChatCoverFinder {
       return this.host.changed(chat, block);
     }
     block.missed = [];
+    off.clear();
     block.reason = undefined;
     block.unfinished = ids.length;
     block.total = block.placed + ids.length;
-    this.begin(chat, here, block, ids, wish, rewrite);
+    this.begin({ ...run, map: here }, ids);
   }
 
   private async hunt(run: Run, step: CoverStep): ReturnType<typeof huntCovers> {

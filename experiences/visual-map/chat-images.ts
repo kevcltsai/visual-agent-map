@@ -34,14 +34,16 @@ export class ChatImages {
         cls: "vam-map-chat-images",
         attr: { role: "group", "aria-label": t("ui.topic_cover") }
       });
-      const [head, ...rest] = coverWords(block);
+      const { head, missed, kept } = coverWords(block);
       box.createDiv({ cls: "vam-map-chat-images-status", text: head });
-      for (const text of rest) box.createDiv({ cls: "vam-map-chat-images-progress", text });
-      if (block.missed.length)
+      if (missed) {
+        box.createDiv({ cls: "vam-map-chat-images-progress", text: missed });
         box.createDiv({
           cls: "vam-map-chat-images-reason vam-map-chat-covers-missed",
           text: block.missed.map(card => clip(card.title, 80)).join(t("ui.map_chat_kind_choice_topics_separator"))
         });
+      }
+      if (kept) box.createDiv({ cls: "vam-map-chat-images-progress", text: kept });
       const button = (text: string, press: (() => void) | undefined): void => {
         if (!press) return;
         const el = box.createEl("button", { cls: "vam-map-chat-images-stop", text, attr: { type: "button" } });
@@ -167,12 +169,9 @@ export class ChatImages {
 
   /** A result the reader still has to look at: anything not done, and a picture line where some card got no picture. */
   needsLook(line: MapChatLine): boolean {
-    return (
-      line.status !== "done" ||
-      !!line.loud ||
-      !!line.covers?.missed.length ||
-      !!line.imageGroup?.some(block => !placedImage(block))
-    );
+    // The box of a cover search says all of it, right below.
+    if (line.covers) return false;
+    return line.status !== "done" || !!line.loud || !!line.imageGroup?.some(block => !placedImage(block));
   }
   buildChoices(row: HTMLElement, choices: MapChatChoices, undone = false): void {
     if (choices.upgrade && undone) return;

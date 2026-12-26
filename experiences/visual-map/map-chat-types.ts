@@ -115,7 +115,7 @@ export function imageCheckWords(block: MapChatImages): string | undefined {
 export const retryableCheck = (message: MapChatMessage): boolean =>
   !message.stale && !!message.images?.some(block => block.code === "check-timeout" || block.code === "check-failed");
 /** How a cover search stands, in words: what is placed, then which cards are still empty and why, then what was left alone. */
-export function coverWords(block: MapChatCovers): string[] {
+export function coverWords(block: MapChatCovers): { head: string; missed?: string; kept?: string } {
   const { state, placed, total, missed, unfinished, kept } = block;
   const head =
     state === "searching"
@@ -125,17 +125,19 @@ export function coverWords(block: MapChatCovers): string[] {
         : state === "failed"
           ? t("ui.map_chat_covers_failed_0_1_2", placed, unfinished, clip(block.reason ?? "", 160))
           : t("ui.map_chat_covers_done_0", placed);
-  return [
+  return {
     head,
-    ...(missed.length ? [t("ui.map_chat_covers_missed_0_1", missed.length, Math.round(COVER_CARD_MS / 60_000))] : []),
-    ...(kept ? [t("ui.map_chat_covers_kept_0", kept)] : [])
-  ];
+    ...(missed.length
+      ? { missed: t("ui.map_chat_covers_missed_0_1", missed.length, Math.round(COVER_CARD_MS / 60_000)) }
+      : {}),
+    ...(kept ? { kept: t("ui.map_chat_covers_kept_0", kept) } : {})
+  };
 }
 /** The line as it reads now: a picture-search line follows the blocks of its action (one per card); any other line is itself. */
 export function settledLine(line: MapChatLine): MapChatLine {
   if (line.covers) {
     const { state, placed, modelLabel } = line.covers;
-    const words = coverWords(line.covers).join(t("ui.map_chat_count_separator"));
+    const words = Object.values(coverWords(line.covers)).join(t("ui.map_chat_count_separator"));
     return {
       ...line,
       status: state === "failed" ? "failed" : placed || state === "searching" ? "done" : "skipped",

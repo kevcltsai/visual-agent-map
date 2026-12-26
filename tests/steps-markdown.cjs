@@ -154,10 +154,37 @@ test('context image: stopping a run does not wait for a web image that never fin
   const { MarkdownContextAi } = load('experiences/markdown-context/markdown-context-ai.ts', { obsidian: { MarkdownView: class {}, TFile: class {}, requestUrl: () => new Promise(() => {}) } });
   const ai = Object.create(MarkdownContextAi.prototype);
   ai.host = { app: () => ({ workspace: { getLeavesOfType: () => [] }, metadataCache: { getFirstLinkpathDest: () => null } }) };
-  const controller = new AbortController();
-  const reading = ai.contextImage({ src: 'https://example.org/a.png', complete: true, naturalWidth: 5, closest: () => null, getAttribute: () => null }, controller.signal);
-  controller.abort();
-  await assert.rejects(reading, { message: 'AI task cancelled' });
+  ai.pictureFetch = () => new Promise(() => {});
+  for (const src of ['https://example.org/a.png', 'http://example.org/a.png']) {
+    const controller = new AbortController();
+    const reading = ai.contextImage({ src, complete: true, naturalWidth: 5, closest: () => null, getAttribute: () => null }, controller.signal);
+    controller.abort();
+    await assert.rejects(reading, { message: 'AI task cancelled' });
+  }
+});
+
+test('context image: a public picture is read by the safe transport, so a redirect into the network is refused; the picture address a note itself names in the network still works', async () => {
+  const png = Uint8Array.from([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82]); const direct = [], hops = [];
+  const { MarkdownContextAi } = load('experiences/markdown-context/markdown-context-ai.ts', { obsidian: { MarkdownView: class {}, TFile: class {}, requestUrl: async ({ url }) => { direct.push(url); return { arrayBuffer: png.slice().buffer }; } } });
+  const { createPictureFetch } = load('experiences/visual-map/picture-transport.ts'); const { EventEmitter } = require('node:events');
+  const request = (url, _options, answer) => {
+    const req = new EventEmitter(); req.destroy = () => { req.gone = true; };
+    req.end = () => {
+      const { hostname } = new URL(String(url)); hops.push(hostname); const res = new EventEmitter(); const away = hostname === 'r.example';
+      res.statusCode = away ? 302 : 200; res.headers = away ? { location: 'https://192.168.1.1/p.png' } : {}; answer(res);
+      if (!req.gone) { res.emit('data', Buffer.from(png)); res.emit('end'); }
+    };
+    return req;
+  };
+  const ai = Object.create(MarkdownContextAi.prototype); ai.pictureFetch = createPictureFetch({ request, lookup: () => {} });
+  ai.host = { app: () => ({ workspace: { getLeavesOfType: () => [] }, metadataCache: { getFirstLinkpathDest: () => null } }) };
+  const read = src => ai.contextImage({ src, complete: true, naturalWidth: 5, closest: () => null, getAttribute: () => null }, new AbortController().signal);
+  const shown = `data:image/png;base64,${Buffer.from(png).toString('base64')}`;
+  assert.equal(await read('https://a.example/p.png'), shown);
+  await assert.rejects(read('https://r.example/p.png'), /could not be downloaded|download/i);
+  assert.deepEqual([hops, direct], [['a.example', 'r.example'], []], 'nothing inside the network was asked, and requestUrl was not used');
+  for (const src of ['http://a.example/p.png', 'https://192.168.1.9/nas.png']) assert.equal(await read(src), shown);
+  assert.equal(direct.length, 2);
 });
 
 test('translated image is written in place of the clicked copy, below it, or at the end when it cannot be found', async () => {

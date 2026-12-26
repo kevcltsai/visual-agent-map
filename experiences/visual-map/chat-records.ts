@@ -53,6 +53,8 @@ export interface ChatRecordsHost {
     startedResearch(): boolean;
     readsSources(): boolean;
     restore(flag: "startedResearch" | "readsSources"): void;
+    /** What the user typed in the restored conversation. */
+    typed(texts: readonly string[]): void;
   };
   applying(): boolean;
   /** The map the chat was last moved to. */
@@ -316,6 +318,7 @@ export class ChatRecords {
     chat.restore(restored);
     if (chat.conversationId !== restored.id) return;
     for (const opening of restored.openings) this.chiefOpened.add(opening.key);
+    this.host.flags.typed(restored.typed);
     // The file says this conversation started research: its turns keep the allow-list (an older file has no mark: false).
     if (restored.startedResearch) {
       this.host.flags.restore("startedResearch");

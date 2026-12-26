@@ -103,19 +103,20 @@ const widthOf = (text: string): number => [...text].reduce((sum, char) => sum + 
 const MARKUP = /\[\[|\]\(|!\[|https?:|<[a-z/!]|```|%%|(?:^|\s)#[^\s\d#]/i;
 const bare = (text: string): string => text.replace(/[\s\p{P}]/gu, "").toLowerCase();
 const same = (a: string, b: string): boolean => bare(a) === bare(b);
-/** A shorter piece of the old sentence ("before you sign") says nothing by itself. */
-const MIN_CLAUSE_WIDTH = 8;
+/** A shorter piece of the old sentence ("before you sign") says nothing by itself. A Chinese character or a word of another script is one. */
+const MIN_CLAUSE = 4;
+const CLAUSE_UNITS = /\p{Script=Han}|[^\s\p{P}\p{Script=Han}]+/gu;
 const clausesOf = (text: string): string[] =>
   text
     .split(/[，。；：、！？…—,;:!?]|\.(?=\s|$)/u)
-    .map(bare)
-    .filter(clause => widthOf(clause) >= MIN_CLAUSE_WIDTH);
+    .filter(clause => (clause.match(CLAUSE_UNITS)?.length ?? 0) >= MIN_CLAUSE)
+    .map(bare);
 
 /**
  * Why a sentence is not used, or null. It has to rest on the cards right under it, as they will stand on the map. The sentence the card has
  * now is no basis: what it says and nothing below says was how unfounded sentences came about in the test with real AI of 2026-12-26.
- * The program sees that in a number, in a clause taken over whole and in copied words that stand nowhere below; whether the copied words
- * mean what the sentence says, it cannot see.
+ * The program sees that in a number and in a clause taken over whole, and sees a basis that was made up. Whether the copied words mean what
+ * the sentence says it cannot see: copying first is there for the AI, so that it writes from the cards below.
  */
 export function refusedSentence(
   text: string,

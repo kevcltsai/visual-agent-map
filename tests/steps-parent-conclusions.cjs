@@ -90,6 +90,10 @@ test('what the old sentence says and no card below says is not carried into the 
   assert.equal(core.refusedSentence('先回想最近改了什麼，再一次只改一個變數。', told, none, basis), null, 'a card below says it too');
   const scam = target('常見騙局', '識別打著「開發 90%」名義的商品，避免花冤枉錢。', ['腦力訓練遊戲', '對一般智力的遷移有限。'], ['聰明藥', '多數宣稱缺乏可靠證據。']);
   assert.equal(core.refusedSentence('別為「開發 90%」花錢：腦力遊戲遷移有限，聰明藥缺可靠證據。', scam, none, ['遷移有限']), 'number');
+  // Outside Chinese the pieces are counted in words, not letters.
+  const taste = target('Taste', 'Temperature, time and the way you grind decide taste.', ['Water', 'Hot water takes out more.']);
+  assert.equal(core.refusedSentence('Temperature first: hot water takes out more.', taste, none, ['Hot water takes out more']), null);
+  assert.equal(core.refusedSentence('Hot water takes out more; time and the way you grind decide taste.', taste, none, ['Hot water takes out more']), 'carried');
 });
 
 test('the words a sentence rests on must stand below its card, as those cards will read', () => {

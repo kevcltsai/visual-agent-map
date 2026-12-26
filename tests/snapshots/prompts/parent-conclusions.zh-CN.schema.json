@@ -11,12 +11,19 @@
           "id": {
             "type": "string"
           },
+          "basis": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "text": {
             "type": "string"
           }
         },
         "required": [
           "id",
+          "basis",
           "text"
         ]
       }

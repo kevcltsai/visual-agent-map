@@ -1899,6 +1899,7 @@ export const en = {
   "ui.map_chat_plan_reason_many_quick_research_0": "Starts a quick research of {0} cards",
   "ui.map_chat_plan_reason_many_expand_0": "Adds about {0} cards",
   "ui.map_chat_plan_reason_many_expand_deeper_0": "Adds {0} cards or more",
+  "ui.map_chat_plan_reason_many_covers_0": "It will find covers for {0} cards",
   "ui.map_chat_plan_reason_new_map": "Creates a new map and opens it",
   "ui.map_chat_plan_reason_move_anchor_confirm": "Moves an anchor on the picture",
   "ui.map_chat_plan_reason_rollup_rewrite": "Integrates existing cards again",
@@ -1907,6 +1908,7 @@ export const en = {
   "ui.map_chat_plan_reason_image_other_actions":
     "This question came with a picture, and the reply wants more than anchors and new cards. The picture is not trusted",
   "ui.map_chat_plan_reason_name": "It also names the map",
+  "ui.map_chat_plan_reason_covers_replaced_0": "{0} of them have a cover that will be replaced",
   "ui.map_chat_do_add_anchor_0": "Place an anchor: “{0}”",
   "ui.map_chat_do_add_anchor_empty": "Place an anchor (no note)",
   "ui.map_chat_do_move_anchor_0": "Move anchor “{0}”",
@@ -1923,6 +1925,7 @@ export const en = {
   "ui.map_chat_plan_calls_0":
     "At most {0} AI calls (automatic resends after a failure and condensing very long reference documents are extra)",
   "ui.map_chat_plan_calls_none": "No extra AI calls",
+  "ui.map_chat_plan_calls_covers_0": "At least {0} AI calls; covers that are hard to find take more",
   "ui.map_chat_plan_apply": "Apply",
   "ui.map_chat_plan_cancel": "Cancel",
   "ui.map_chat_plan_applied": "Plan applied.",
@@ -2045,6 +2048,7 @@ export const en = {
   "ui.map_chat_skip_stopped": "you stopped it",
   "ui.map_chat_live_plan_0": "A plan is waiting for you: {0}",
   "ui.map_chat_do_find_images_0": "Start looking for pictures for “{0}”",
+  "ui.map_chat_do_find_covers_0": "Find covers for {0} card(s)",
   "ui.map_chat_do_place_image_0": "Start looking for a picture to put on the canvas: {0}",
   "ui.map_chat_do_quick_research": "Start a quick research of the selected cards",
   "ui.map_chat_images_canvas_done": "Found 1 picture and put it on the canvas",
@@ -2064,6 +2068,8 @@ export const en = {
     "The AI was not shown this card's full summary, so it was not changed. Select the card and ask again",
   "ui.map_chat_skip_full_kept":
     'they already have a full research, which stays as it is; to redo it, ask for "full research"',
+  "ui.map_chat_skip_covers_none": "none of these cards needs one: they have a cover, have it turned off, or are locked",
+  "ui.map_chat_skip_covers_running": "their covers are being looked for already",
   "ui.map_chat_images_queued": "Waiting to search",
   "ui.map_chat_images_progress_0_1": "Handled {0}/{1}",
   "ui.map_chat_images_progress_missed_0_1_2": "Handled {0}/{1}, {2} not found",
@@ -3281,9 +3287,9 @@ export const en = {
   "ui.settings_note_style_page_desc": "The style AI uses for notes, by card type.",
   "ui.settings_note_style_intro":
     "Pick the note style AI uses for each card type. A style picked on a card or for one run still wins.",
-  "ui.settings_selection_ai_name": "Offer “Translate image” when clicking an image",
+  "ui.settings_selection_ai_name": "Offer “Translate image” in a picture's right-click menu",
   "ui.settings_selection_ai_desc":
-    "Clicking an image in a note offers a translated version of it. Needs a Codex model; Claude cannot draw images.",
+    "Right-click a picture in a note to make a version of it in another language. Needs a Codex model; Claude cannot draw images.",
   "ui.settings_map_chat_records_name": "Save map AI conversations",
   "ui.settings_map_chat_records_desc":
     "Saved in each mind map's folder so you can pick up where you left off, and kept for later analysis. The content includes your notes; VAM does not upload it, but if you sync your vault, the records sync with it.",
@@ -3337,7 +3343,6 @@ export const en = {
   "ui.map_chat_comparison_save": "Save as a new card",
   "ui.map_chat_comparison_saved": "Saved as a new card",
   "ui.map_chat_comparison_saving": "Saving…",
-  "ui.map_chat_comparison_save_failed_0": "Not saved: {0}",
   "ui.map_chat_comparison_blocked_aim": "This map was built with AIM; a new card cannot be added to it here.",
   "ui.map_chat_comparison_card_title_0": "Comparison: {0}",
   "ui.map_chat_comparison_undo": "Save comparison as a new card",
@@ -3415,6 +3420,21 @@ export const en = {
   "ui.map_chat_full_kept_0":
     ' ({0} left as they are: they already have a full research; to redo them, ask for "full research")',
   "ui.map_chat_full_request_0": "Full research: {0}",
+  "ui.map_chat_covers_kept_0": "{0} more keep the cover they have",
+  "ui.map_chat_covers_searching_0_1": "Finding covers: {0} of {1} placed",
+  "ui.map_chat_covers_stop": "Stop finding covers",
+  "ui.map_chat_covers_done_0": "Placed {0} cover(s)",
+  "ui.map_chat_covers_missed_0_1":
+    "{0} card(s) still have none: nothing fitting turned up in {1} minutes of searching each",
+  "ui.map_chat_covers_stopped_0_1": "Stopped. Placed {0} cover(s), {1} card(s) not finished",
+  "ui.map_chat_covers_failed_0_1_2": "Finding covers was interrupted: {2} Placed {0}, {1} card(s) not finished",
+  "ui.map_chat_covers_again_0": "Look again for these {0}",
+  "ui.map_chat_covers_undo_label": "Place covers",
+  "ui.map_chat_covers_undone_0": "Undone: {0} cover(s) taken off",
+  "ui.map_chat_covers_broken_0":
+    "{0} still empty: the note could not be written. Open it and check the properties at its top",
+  "ui.map_chat_covers_never_0": "{0} are not looked for: the cover is turned off, or the card is locked",
+  "ui.map_chat_covers_tab_0": "{0} are not looked for: their tree shows a tab, go to “Original” first",
   "ui.map_growing_0_1": "{0} cards so far. Writing the branch “{1}”",
   "ui.map_growing_stopped_0": "Stopped. The {0} finished cards stay on the map; it is not complete.",
   "ui.map_growing_done_0": "{0} cards written. Finishing…",
@@ -4334,7 +4354,8 @@ export const en = {
   "ui.research_step_with_stage_0_1": "{0}, {1}",
   "ui.research_cross_left":
     "The cards may still disagree with each other. Open the arrow beside “Research all” and choose “Proofread all”.",
-  "ui.research_filled_next": 'To look them up on the web, open "Legend" at the bottom left, then "How to raise trust".',
+  "ui.research_filled_next":
+    'To look them up on the web, open "Help" at the bottom left, "On this map", then "How to raise trust".',
   "ui.research_pick_depth": "Full or quick",
   "ui.research_pick_none": "There is no card here the AI may research.",
   "ui.research_pick_done": "Researched",
@@ -4509,7 +4530,7 @@ export const en = {
   "ui.trust_gap_offline": "This run had web research off, so nothing was checked.",
   "ui.trust_gap_sentences": "Not yet confirmed to say the same as a page:",
   "ui.trust_next_again": "Next: run it again.",
-  "ui.trust_next_below": 'Next: under "How to raise trust" in the legend, pick only this card and run it.',
+  "ui.trust_next_below": 'Next: open "Help", "On this map", then "How to raise trust"; pick only this card and run it.',
   "ui.trust_next_pages": "Next: run it again, it may find pages that open; or open the sources in the card yourself.",
   "ui.trust_next_numbers": "Next: run it again to look for sources.",
   "ui.trust_next_nothing": "No need to run it again; this is normal.",
@@ -4719,7 +4740,7 @@ export const en = {
   "ui.maphelp_title": "Help",
   "ui.maphelp_search": "Search help…",
   "ui.maphelp_here": "On this map",
-  "ui.maphelp_all": "All help",
+  "ui.maphelp_all": "More help",
   "ui.maphelp_back": "Back",
   "ui.maphelp_back_words":
     "deleted delete removed remove restore recover lost gone disappeared missing card undo mistake",
@@ -4908,7 +4929,7 @@ export const en = {
   "ui.maphelp_src_close": "Do not want to see the tag?",
   "ui.maphelp_src_close_0_1": 'Click "{0}" and pick "{1}". To see it again, find it under "⋯" on the card.',
   "ui.maphelp_src_none": "A card without this tag can still have mistakes.",
-  "ui.maphelp_rel": "Related cards",
+  "ui.maphelp_rel": "Find related cards",
   "ui.maphelp_rel_words": "related cards other maps another map similar same topic find jump go back",
   "ui.maphelp_rel_lead": "Finds the cards in your other maps that talk about the same thing.",
   "ui.maphelp_rel_when": "When is it useful?",
@@ -5011,6 +5032,8 @@ export const en = {
   "ui.maphelp_pic_lead": "Put one picture in the middle and pin anchors on its parts. Each part leads to its own card.",
   "ui.maphelp_pic_try":
     "Click it and it only goes into the message field. Write your own topic, picture and parts over the ones there, then send it.",
+  "ui.maphelp_how": "How to",
+  "ui.maphelp_what": "What is this",
   "ui.level_view": "Read",
   "ui.level_view_all": "Edit",
   "ui.level_cards_0": "{0} cards",
@@ -5168,7 +5191,10 @@ export const en = {
   "ui.quick_switches_head_offline": "Quick research: also (turn on web research first)",
   "ui.quick_switch_images": "Search for pictures",
   "ui.quick_switch_videos": "Search for videos",
-  "ui.quick_switch_proof": "Check against sources"
+  "ui.quick_switch_proof": "Check against sources",
+  "ui.saved_card_0": "Saved as a new card: {0}",
+  "ui.saved_card_failed_0": "New card not saved: {0}",
+  "ui.saved_chat_0": "Chat saved as a note: {0}"
 } as const;
 
 export type TranslationKey = keyof typeof en;

@@ -107,7 +107,7 @@ import {
 export interface ShareSource extends ShownMarks {
   map: MapDocument;
   notes: ReadonlyMap<string, Note>;
-  /** topic id -> vault path of the card's cover picture (`topic-cover` or its first embed); the cover is part of what the card shows, so it travels with the note. */
+  /** topic id -> vault path of the card's cover picture (`topic-cover`); the cover is part of what the card shows, so it travels with the note. */
   covers?: ReadonlyMap<string, string>;
   /** topic id -> how the card shows its cover (frame, size, position), for the topics in `covers`. Absent means the default look. */
   coverLooks?: ReadonlyMap<
@@ -586,7 +586,7 @@ export class ShareExporter {
     const raw = shareNoteMarkdown(this.source.notes.get(node.id));
     return [...this.filesOf(raw, this.leftOut(node.id, raw), node.path), ...(this.embeddedLeftOut.get(node.id) ?? [])];
   }
-  /** The card's cover; none when it is a picture left out of its note (a card without a cover of its own shows its first picture). */
+  /** The card's cover; none when the same picture was left out of its note. */
   private coverOf(node: MapNode): string | undefined {
     const cover = this.source.covers?.get(node.id);
     return cover && !this.leftOutFiles(node).includes(cover) ? cover : undefined;

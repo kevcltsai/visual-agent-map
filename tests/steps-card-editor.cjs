@@ -167,9 +167,9 @@ test('size: withCoverLook writes the frame and the size in one write; the defaul
   assert.equal(looked, '---\ntitle: "T"\ntopic-color: red\ntopic-cover-frame: "0.1 0.2 0.5 0.5"\ntopic-cover-size: "0.45"\n---\n# Body\n');
   assert.equal(cover.withCoverLook(looked, { frame: null, size: 1 }), note);
   assert.equal(cover.withCoverLook(looked, { frame: null }), '---\ntitle: "T"\ntopic-color: red\ntopic-cover-size: "0.45"\n---\n# Body\n', 'no size: the size key is left alone');
-  const resolved = cover.resolveCoverWithFrame({ frontmatter: { 'topic-cover-size': '0.45' }, embeds: [{ link: 'a.png' }] }, l => ({ path: l }));
+  const resolved = cover.resolveCoverWithFrame({ frontmatter: { 'topic-cover': '[[a.png]]', 'topic-cover-size': '0.45' } }, l => ({ path: l }));
   assert.equal(resolved.size, 0.45);
-  assert.equal(cover.resolveCoverWithFrame({ frontmatter: { 'topic-cover-size': 7 }, embeds: [{ link: 'a.png' }] }, l => ({ path: l })).size, 1);
+  assert.equal(cover.resolveCoverWithFrame({ frontmatter: { 'topic-cover': '[[a.png]]', 'topic-cover-size': 7 } }, l => ({ path: l })).size, 1);
 });
 
 test('size: changing the picture or turning the cover off keeps the size (it is not tied to one picture)', () => {
@@ -219,8 +219,8 @@ test('position: written with frame and size in one write; top removes the key; i
   assert.equal(cover.withCoverLook(looked, { frame: null, size: 1, position: 'top' }), note);
   assert.equal(cover.withCoverLook(looked, { frame: null }), looked, 'without size and position both keys are left alone');
   const resolve = l => ({ path: l });
-  assert.equal(cover.resolveCoverWithFrame({ frontmatter: { 'topic-cover-position': 'bottom' }, embeds: [{ link: 'a.png' }] }, resolve).position, 'bottom');
-  assert.equal(cover.resolveCoverWithFrame({ frontmatter: { 'topic-cover-position': 'up' }, embeds: [{ link: 'a.png' }] }, resolve).position, 'top');
+  assert.equal(cover.resolveCoverWithFrame({ frontmatter: { 'topic-cover': '[[a.png]]', 'topic-cover-position': 'bottom' } }, resolve).position, 'bottom');
+  assert.equal(cover.resolveCoverWithFrame({ frontmatter: { 'topic-cover': '[[a.png]]', 'topic-cover-position': 'up' } }, resolve).position, 'top');
 });
 
 test('the stylesheet puts the side layout\'s gap between the picture and the text', () => {

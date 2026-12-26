@@ -556,6 +556,11 @@
       "language": "zh-CN",
       "schema": true
     },
+    "cover-search": {
+      "builder": "core/steps/cover-search/step.ts coverSearchStep (a new card, and one with candidates; the same in every language)",
+      "language": "en",
+      "schema": true
+    },
     "i18n-direct.preset-instructions.en": {
       "builder": "i18n translate() of strings assembled in UI/runtime classes (view research task, codex search-budget steer, reference reduce round which needs >18k chars of evidence to trigger); weaker than a builder snapshot",
       "language": "en",
@@ -1843,6 +1848,21 @@
     },
     "service.task-ai-followed.zh-CN": {
       "builder": "AiTaskService instructions: mode task, AI suggested style, later research (the sections of the note are kept)",
+      "language": "zh-CN",
+      "schema": true
+    },
+    "service.task-ai-outlined-writing-core.en": {
+      "builder": "AiTaskService instructions: mode task, AI suggested style, full research written by the shared writing rules (off by default)",
+      "language": "en",
+      "schema": true
+    },
+    "service.task-ai-outlined-writing-core.zh": {
+      "builder": "AiTaskService instructions: mode task, AI suggested style, full research written by the shared writing rules (off by default)",
+      "language": "zh-TW",
+      "schema": true
+    },
+    "service.task-ai-outlined-writing-core.zh-CN": {
+      "builder": "AiTaskService instructions: mode task, AI suggested style, full research written by the shared writing rules (off by default)",
       "language": "zh-CN",
       "schema": true
     },

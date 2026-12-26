@@ -1,6 +1,6 @@
 import { renderTemplate } from "../../step-runner";
 import type { ContentLanguage } from "../../../i18n";
-import { inLanguage, languageVariables, type FragmentPair } from "../_shared/fragments";
+import { inLanguage, languageVariables, WRITING_CORE, type FragmentPair } from "../_shared/fragments";
 import {
   instructionLanguageOf,
   isFollowInputLanguage,
@@ -22,6 +22,8 @@ import AiDecidedFigureListedZH from "./ai-decided-figure-listed.zh.md";
 import AiDecidedFigureListedEN from "./ai-decided-figure-listed.en.md";
 import AiDecidedOutlineZH from "./ai-decided-outline.zh.md";
 import AiDecidedOutlineEN from "./ai-decided-outline.en.md";
+import AiDecidedOutlinePlainZH from "./ai-decided-outline-plain.zh.md";
+import AiDecidedOutlinePlainEN from "./ai-decided-outline-plain.en.md";
 import AiDecidedSectionsZH from "./ai-decided-sections.zh.md";
 import AiDecidedSectionsEN from "./ai-decided-sections.en.md";
 import AiDecidedNormsZH from "./ai-decided-norms.zh.md";
@@ -199,6 +201,7 @@ const pair = (zh: string, en: string): FragmentPair => ({ zh: text(zh), en: text
 
 export const ADAPTIVE_DETAIL_STRUCTURE: FragmentPair = pair(AdaptiveDetailStructureZH, AdaptiveDetailStructureEN);
 const AI_DECIDED_OUTLINE: FragmentPair = { zh: AiDecidedOutlineZH, en: AiDecidedOutlineEN };
+const AI_DECIDED_OUTLINE_PLAIN: FragmentPair = { zh: AiDecidedOutlinePlainZH, en: AiDecidedOutlinePlainEN };
 const FIGURE_MISSING: FragmentPair = pair(AiDecidedFigureMissingZH, AiDecidedFigureMissingEN);
 const FIGURE_SEARCHED: FragmentPair = pair(AiDecidedFigureSearchedZH, AiDecidedFigureSearchedEN);
 const FIGURE_LISTED: FragmentPair = pair(AiDecidedFigureListedZH, AiDecidedFigureListedEN);
@@ -210,24 +213,35 @@ const AI_DECIDED_CLOSING_FRESH: FragmentPair = pair(AiDecidedClosingFreshZH, AiD
  * "AI suggested" style, first research: the AI decides the sections, or follows the outline the look-up drafted from the card's
  * question (`outlined`). A figure that cannot be laid out in words is named as missing, or, when the note gets a picture search
  * afterwards (`pictures: "searched"`), left to that search, or taken from the pages the look-up named (`"listed"`). `log`: the writer adds the update log (a whole rewrite gets it from the plugin).
+ * `plain`: the outline is written by the shared writing rules (`WRITING_CORE`), which places the norms itself; every other line is that of AI_DECIDED_OUTLINE.
  * What every note keeps whatever its sections (AI_DECIDED_NORMS) is one text for both; tests/steps-note-norms.cjs holds the list.
  */
 export const aiDecidedSections = (
   language: ContentLanguage,
-  { outlined, pictures, log }: { outlined: boolean; pictures: "searched" | "listed" | "none"; log: boolean }
+  {
+    outlined,
+    pictures,
+    log,
+    plain
+  }: { outlined: boolean; pictures: "searched" | "listed" | "none"; log: boolean; plain?: boolean }
 ): string =>
-  renderTemplate(inLanguage(outlined ? AI_DECIDED_OUTLINE : AI_DECIDED_SECTIONS, language), {
-    norms: inLanguage(AI_DECIDED_NORMS, language),
-    closing: inLanguage(log ? AI_DECIDED_CLOSING : AI_DECIDED_CLOSING_FRESH, language),
-    ...(outlined
-      ? {
-          no_layout: inLanguage(
-            { searched: FIGURE_SEARCHED, listed: FIGURE_LISTED, none: FIGURE_MISSING }[pictures],
-            language
-          ).trimEnd()
-        }
-      : {})
-  });
+  renderTemplate(
+    inLanguage(!outlined ? AI_DECIDED_SECTIONS : plain ? AI_DECIDED_OUTLINE_PLAIN : AI_DECIDED_OUTLINE, language),
+    {
+      ...(outlined && plain
+        ? { core: inLanguage(WRITING_CORE, language) }
+        : { norms: inLanguage(AI_DECIDED_NORMS, language) }),
+      closing: inLanguage(log ? AI_DECIDED_CLOSING : AI_DECIDED_CLOSING_FRESH, language),
+      ...(outlined
+        ? {
+            no_layout: inLanguage(
+              { searched: FIGURE_SEARCHED, listed: FIGURE_LISTED, none: FIGURE_MISSING }[pictures],
+              language
+            ).trimEnd()
+          }
+        : {})
+    }
+  );
 const AI_DECIDED_NAMES: FragmentPair = { zh: AiDecidedNamesZH, en: AiDecidedNamesEN };
 /** The list above is English; in a language without its own list the AI's own section names follow the text. */
 export const aiDecidedNames = (language: ContentLanguage, anchor: FollowAnchor): string =>

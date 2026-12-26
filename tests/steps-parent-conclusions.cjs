@@ -61,7 +61,7 @@ test('a big map goes in several calls; later ones carry the new sentences; a car
 });
 
 test('what of a reply is used: no number that is not there, no markup, no title again, no second line, nothing too long', () => {
-  const [a, r] = targetsOf(), none = new Map(), why = (text, target = r) => core.refusedSentence(text, target, none);
+  const [a, r] = targetsOf(), none = new Map(), why = (text, target = r, basis = [target.under[0].title]) => core.refusedSentence(text, target, none, basis);
   assert.equal(why('水溫低於 88 度或用淺焙豆，咖啡就偏酸。'), null);
   assert.equal(why('水溫低於 90 度就偏酸。'), 'number');
   assert.equal(why('2 個原因讓咖啡變酸：豆子與水溫。'), null, 'the cards below may be counted');
@@ -73,11 +73,42 @@ test('what of a reply is used: no number that is not there, no markup, no title 
   assert.equal(why('淺焙比深焙酸。', a), null);
   // The upper card may use a number of the sentence just written below it, not one of a sentence that was refused.
   const call = { targets: [a, r], cards: [{ id: 'c1' }, { id: 'c2' }] };
-  same([...core.acceptedSentences(call, [{ id: 'c2', text: '99 分的豆子最酸。' }, { id: 'c1', text: '淺焙得 99 分。' }], none)], []);
+  same([...core.acceptedSentences(call, [{ id: 'c2', basis: ['水溫'], text: '99 分的豆子最酸。' }, { id: 'c1', basis: ['淺焙'], text: '淺焙得 99 分。' }], none)], []);
   assert.throws(() => step.parseParentConclusions('{"cards":[{"id":"c9","text":"x"}]}', ['c1']), 'only unknown cards: a broken reply');
-  same(step.parseParentConclusions('{"cards":[null,{"id":"c1","text":" x "},{"id":"c1","text":"y"},{"id":"c9","text":"z"}]}', ['c1']), [{ id: 'c1', text: 'x' }]);
+  same(step.parseParentConclusions('{"cards":[null,{"id":"c1","basis":["b",7],"text":" x "},{"id":"c1","text":"y"},{"id":"c9","text":"z"}]}', ['c1']), [{ id: 'c1', basis: ['b'], text: 'x' }]);
   same(step.parseParentConclusions('{"cards":[]}', ['c1']), []);
   assert.throws(() => step.parseParentConclusions('{"cards":"x"}', ['c1']));
+});
+
+test('what the old sentence says and no card below says is not carried into the new one (two sentences a real AI wrote on 2026-12-26)', () => {
+  const none = new Map(), target = (title, now, ...under) => ({ id: 't', title, now, under: under.map(([t, text], i) => ({ id: `u${i}`, title: t, text })) });
+  const bread = target('先做的排查', '用最少的實驗縮小範圍，一次只改一個變數。', ['回想最近改了什麼', '麵粉品牌、季節室溫，通常是突變的線索。'], ['看切面判斷方向', '底部緻密多為發酵不足，大洞多為過度發酵。']);
+  const basis = ['回想最近改了什麼', '底部緻密多為發酵不足'];
+  assert.equal(core.refusedSentence('先回想最近改了什麼、看切面判斷方向，再一次只改一個變數。', bread, none, basis), 'carried');
+  assert.equal(core.refusedSentence('先回想最近改了什麼，再看切面判斷發酵不足還是過度。', bread, none, basis), null);
+  const told = { ...bread, under: [...bread.under, { id: 'z', title: '怎麼試', text: '一次只改一個變數，才知道是誰。' }] };
+  assert.equal(core.refusedSentence('先回想最近改了什麼，再一次只改一個變數。', told, none, basis), null, 'a card below says it too');
+  const scam = target('常見騙局', '識別打著「開發 90%」名義的商品，避免花冤枉錢。', ['腦力訓練遊戲', '對一般智力的遷移有限。'], ['聰明藥', '多數宣稱缺乏可靠證據。']);
+  assert.equal(core.refusedSentence('別為「開發 90%」花錢：腦力遊戲遷移有限，聰明藥缺可靠證據。', scam, none, ['遷移有限']), 'number');
+  // Outside Chinese the pieces are counted in words, not letters.
+  const taste = target('Taste', 'Temperature, time and the way you grind decide taste.', ['Water', 'Hot water takes out more.']);
+  assert.equal(core.refusedSentence('Temperature first: hot water takes out more.', taste, none, ['Hot water takes out more']), null);
+  assert.equal(core.refusedSentence('Hot water takes out more; time and the way you grind decide taste.', taste, none, ['Hot water takes out more']), 'carried');
+});
+
+test('the words a sentence rests on must stand below its card, as those cards will read', () => {
+  const [a, r] = targetsOf(), say = '淺焙豆或水溫太低，咖啡就偏酸。', why = (basis, written = new Map()) => core.refusedSentence(say, r, written, basis);
+  assert.equal(why(['水溫低於 88 度容易偏酸']), null);
+  assert.equal(why(['水溫：水溫低於88度，容易偏酸。']), null, 'spaces and punctuation may differ, and title and text may come together');
+  for (const basis of [[], [''], ['。'], ['水溫低於 88 度容易偏苦'], ['水溫', '沒有這句']]) assert.equal(why(basis), 'basis', JSON.stringify(basis));
+  assert.equal(why(['手沖咖啡為什麼會酸']), 'basis', 'the card itself is no basis');
+  assert.equal(why(['介紹烘焙度的影響'], new Map([['a', '淺焙比深焙酸。']])), 'basis', 'words that are being replaced');
+  assert.equal(why(['淺焙比深焙酸'], new Map([['a', '淺焙比深焙酸。']])), null);
+  // A sentence that rests on one of the same reply falls with it.
+  const call = { targets: [a, r], cards: [{ id: 'c1' }, { id: 'c2' }] }, top = { id: 'c2', basis: ['淺焙比深焙酸'], text: say };
+  same([...core.acceptedSentences(call, [{ id: 'c1', basis: ['淺焙'], text: '淺焙比深焙酸。' }, top], new Map()).keys()], ['a', 'r']);
+  same([...core.acceptedSentences(call, [{ id: 'c1', basis: ['中焙'], text: '淺焙比深焙酸。' }, top], new Map()).keys()], []);
+  same(step.parseParentConclusions('{"cards":[{"id":"c1","text":"x"}]}', ['c1']), [{ id: 'c1', basis: [], text: 'x' }], 'none copied: refused above, not a broken reply');
 });
 
 // ---- On a real map view, with the chat's own way of writing ----------------------------------------------------------------------
@@ -93,7 +124,7 @@ const TREE = [
 const NEW = { Beans: 'Light roast is the sour one.', 'Why coffee turns sour': 'Light beans or water below 88 degrees make it sour.' };
 for (let i = 0; i < 6; i++) NEW[`Part ${i}`] = `Part ${'abcdef'[i]} comes first.`;
 /** What a call answers by itself: the new sentence of every card it knows. */
-const answer = prompt => ({ cards: JSON.parse(prompt.split(/(?:Cards \(JSON array\)|卡片（JSON 陣列）)[:：]\n/)[1]).filter(c => NEW[c.title]).map(c => ({ id: c.id, text: NEW[c.title] })) });
+const answer = prompt => ({ cards: JSON.parse(prompt.split(/(?:Cards \(JSON array\)|卡片（JSON 陣列）)[:：]\n/)[1]).filter(c => NEW[c.title]).map(c => ({ id: c.id, basis: [c.under[0].text ?? NEW.Beans], text: NEW[c.title] })) });
 async function built({ on = true, tree = TREE, reply = answer, hold } = {}) {
   const h = await chatHarness(), calls = [], logs = [];
   h.view.plugin.logs = { appendLog: (level, text) => logs.push([level, text]) };
@@ -223,7 +254,7 @@ test('a reply being made holds the sentences back until it is done', async () =>
 });
 
 test('a failed call, a broken reply and one that changes nothing leave the map as it is, without a word to the user', async () => {
-  for (const reply of [() => { throw new Error('offline'); }, () => ({ cards: 'x' }), () => ({ cards: [] }), () => ({ cards: [{ id: 'c1', text: 'It is 77 degrees.' }] })]) {
+  for (const reply of [() => { throw new Error('offline'); }, () => ({ cards: 'x' }), () => ({ cards: [] }), () => ({ cards: [{ id: 'c1', basis: ['Light roast'], text: 'It is 77 degrees.' }] }), () => ({ cards: [{ id: 'c1', text: 'Light roast is the sour one.' }] })]) {
     const h = await built({ reply }); await h.settled();
     assert.equal(await h.said('Beans'), TREE[1].summary); same(h.later, []);
     assert.equal(h.view.history.undoEntry, h.view.chatTurns.state.chatReplyStep.entry);

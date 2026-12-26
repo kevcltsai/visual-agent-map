@@ -60,7 +60,7 @@ export class ChatTaskLine {
     const linesOf = (of: (answer: MapChatMessage) => MapChatLine[]): MapChatLine[] =>
       task.assistants.flatMap(answer =>
         of(answer)
-          .filter(line => !line.imageGroup?.some(block => block.state === "searching"))
+          .filter(line => !line.covers && !line.imageGroup?.some(block => block.state === "searching"))
           .map(settledLine)
       );
     const foldedOf = (lines: MapChatLine[]): MapChatLine[] =>
@@ -96,21 +96,25 @@ export class ChatTaskLine {
       return true;
     }
     const counts = countChatLines(shown, chatNoteTexts());
-    const state: ProgressDisclosureState = running
-      ? "running"
-      : undone
-        ? "undone"
-        : message.stopped
-          ? "stopped"
-          : told
-            ? told.phase
-            : retries.length && message.error
-              ? "failed"
-              : counts.failed
-                ? counts.done
-                  ? "partial"
-                  : "failed"
-                : "done";
+    // Covers are looked for after the reply has ended: the line must not say done while they are, or when they were cut short.
+    const covers = task.assistants.flatMap(answer => (undone ? [] : (answer.covers ?? [])));
+    const searching = covers.some(block => block.state === "searching");
+    const state: ProgressDisclosureState =
+      running || searching
+        ? "running"
+        : undone
+          ? "undone"
+          : message.stopped || covers.some(block => block.state === "stopped")
+            ? "stopped"
+            : told
+              ? told.phase
+              : (retries.length && message.error) || covers.some(block => block.state === "failed")
+                ? "failed"
+                : counts.failed
+                  ? counts.done
+                    ? "partial"
+                    : "failed"
+                  : "done";
     const open = message.linesOpen === true;
     const line = createProgressDisclosure(row, {
       id: `${this.host.id()}-task-${task.index}`,
@@ -132,6 +136,8 @@ export class ChatTaskLine {
       line.meta.setAttr("aria-hidden", "true");
       this.host.setStageEls({ box: line.box, label: line.label, elapsed: line.meta, slow: null });
       this.host.paintStage();
+    } else if (searching) {
+      line.label.createSpan({ text: t("ui.map_chat_flow_status_current") });
     } else if (undone) {
       line.label.createSpan({ text: t("ui.map_chat_task_undone") });
     } else if (told && message.batch?.answers?.some(answer => answer.looking)) {

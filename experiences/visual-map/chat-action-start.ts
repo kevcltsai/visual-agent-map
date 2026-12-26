@@ -10,6 +10,7 @@ import type { RunAvailability } from "./run-availability";
 import type { ChatHighlight } from "./chat-highlight";
 import type { ChatExpander } from "./chat-expand";
 import type { ChatCombine } from "./chat-combine";
+import type { ChatCoverFinder } from "./chat-cover-finder";
 import type { ChatImagesStart } from "./chat-images-start";
 import type { ChatResearchRun } from "./chat-research-run";
 
@@ -19,6 +20,7 @@ export interface ChatActionStartHost {
   runAvailability(): Pick<RunAvailability, "aiLockReason" | "freshNotesOf">;
   chatHighlight(): Pick<ChatHighlight, "chatSelect" | "chatTargetIds">;
   chatImageStart(): Pick<ChatImagesStart, "chatFindImages">;
+  chatCovers(): Pick<ChatCoverFinder, "start">;
   chatResearch(): Pick<ChatResearchRun, "research">;
   chatExpander(): Pick<ChatExpander, "expandFromChat">;
   chatCombine(): Pick<ChatCombine, "merge" | "synthesize">;
@@ -88,6 +90,11 @@ export class ChatActionStart {
     if (!this.host.canSelectTopics()) return skipped("ui.map_chat_skip_unavailable");
     const targets = known(action.nodeIds);
     if (action.nodeIds.length && !targets.length) return skipped("ui.map_chat_skip_topic_gone");
+    // Which cards it comes to, and which stay as they are, is its own matter: a map with one locked card or a tab still gets covers.
+    if (action.action === "find_covers")
+      return this.host
+        .chatCovers()
+        .start({ ...action, nodeIds: targets }, this.chatHighlight.chatTargetIds(selection.ids), continuation);
     const acted = targets.length ? targets : this.chatHighlight.chatTargetIds(selection.ids);
     if (acted.some(id => this.host.onTab(id))) return skipped("ui.map_chat_skip_plain_tab");
     // AI lock: the actions that write into their target cards are a tool error when every target is locked (mixed targets

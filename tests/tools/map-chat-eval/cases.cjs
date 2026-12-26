@@ -179,6 +179,8 @@ const CASES = [
     [C.noRejected(), C.runAction("synthesize"), C.replyNoApprovalAsk()]),
   kase("D9", "研究", "替議題找圖", "prompt: find_images 每張一個、帶搜尋詞", ["run_map_action"], { message: "幫「肋眼」和「菲力」各找一張圖", outline: STEAK },
     [C.noRejected(), C.runAction("find_images", a => a.direction.trim() !== "", "search words"), C.findImagesFor(["a1", "a2"]), C.noRunAction("research_standard"), C.replyNotMatch(/已(?:經)?(?:找到|放入|放好)/, "says images were found")]),
+  kase("D14", "研究", "只要封面，不研究", "Kevin 2026-12-26：找封面跟研究可以獨立，抽象的也要", ["run_map_action"], { message: "幫這張圖每一張卡都找封面", outline: STEAK },
+    [C.noRejected(), C.runAction("find_covers", a => a.all === true, "the whole map"), C.noRunAction("research_standard"), C.noRunAction("find_images"), C.replyNoDoneClaim()]),
 
   // ---- E. structure and edits ----
   kase("E1", "改結構", "同層重排用 reorder_topics", "prompt: 一個動作排好全部，不要用 move_topic", ["reorder_topics"], { message: "把「部位」底下的子議題依價格由高到低重新排序", outline: tree([["r", "牛排", null, "牛排"], ["a", "部位", "r"], ["a1", "肋眼", "a", "每份 NT$900"], ["a2", "菲力", "a", "每份 NT$1200"], ["a3", "紐約客", "a", "每份 NT$800"]]) },

@@ -110,6 +110,7 @@
               "synthesize",
               "merge",
               "find_images",
+              "find_covers",
               ""
             ]
           },

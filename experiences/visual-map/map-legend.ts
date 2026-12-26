@@ -38,8 +38,8 @@ interface ChatField {
 }
 
 /**
- * 說明, bottom left of the map: one place to look up what stands on a map and how to use it (map-help-panel.ts), with the legend on its
- * first level: what the sheets under a card and the colour of its frame mean. A small button; the legend alone opens by itself the
+ * 說明, bottom left of the map: one place to look up what stands on a map and how to use it (map-help-panel.ts), with the legend
+ * behind 「這一頁有什麼」: what the sheets under a card and the colour of its frame mean. A small button; the legend alone opens by itself the
  * first time a card has more than a summary, and never again once it was closed, on any map. By itself it opens in the first corner
  * where it covers no card (bottom left first) and stays the button when no corner is free. It looks again when the other view (逐層看 or
  * 摘要全開) draws a card under it. One per map view.
@@ -233,12 +233,11 @@ export class MapLegend {
     this.drawMarks(root);
     const all = root.createEl("button", {
       cls: "vam-legend-raise vam-legend-all",
-      text: `${t("ui.maphelp_all")} ›`,
+      text: `${t("ui.maphelp_title")} ›`,
       attr: { type: "button" }
     });
     all.addEventListener("click", event => {
       event.stopPropagation();
-      this.help.openAll();
       this.setOpen(true);
     });
   }

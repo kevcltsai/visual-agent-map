@@ -1,4 +1,5 @@
 import type { ChatView } from "./chat-view";
+import { justDoneOf } from "./just-done";
 import { errorMessage } from "../../core/error-message";
 import type { CorpusCard } from "./cross-map-corpus";
 import { t } from "../../i18n";
@@ -36,10 +37,7 @@ export const chatRecordsSwitch = (
 /** What the conversation records need from the map view. */
 export interface ChatRecordsHost {
   app(): App;
-  plugin(): Pick<
-    VisualAgentMapPlugin,
-    "logs" | "manifest" | "mutate" | "registerMapChatRecordWriter" | "repo" | "settings"
-  >;
+  plugin(): VisualAgentMapPlugin;
   map(): MapDocument | null;
   path(): string;
   closed(): boolean;
@@ -419,29 +417,35 @@ export class ChatRecords {
       },
       turns: turns.map(turn => this.transcriptTurn(turn))
     });
+    const told = justDoneOf(this.plugin);
+    told.tellSaved(map.id, null);
     const written: { path: string; error?: unknown } = { path: "" };
     try {
-      await this.plugin.mutate(async () => {
-        // A failure is carried out as a result, not thrown: mutate() would show its own Notice for a throw, and this is the second.
-        try {
-          const folder = `${this.plugin.repo.topicRoot(mapPath)}/Chats`;
-          await this.plugin.repo.folder(folder);
-          const path = this.plugin.repo.unique(folder, name);
-          await this.app.vault.create(path, markdown);
-          written.path = path;
-        } catch (error) {
-          written.error = error;
-        }
-      });
+      await this.plugin.mutate(
+        async () => {
+          // A failure is carried out as a result, not thrown: it is told at the top left.
+          try {
+            const folder = `${this.plugin.repo.topicRoot(mapPath)}/Chats`;
+            await this.plugin.repo.folder(folder);
+            const path = this.plugin.repo.unique(folder, name);
+            await this.app.vault.create(path, markdown);
+            written.path = path;
+          } catch (error) {
+            written.error = error;
+          }
+        },
+        { told: true }
+      );
     } catch (error) {
       written.error = error;
     }
-    if (written.error !== undefined) {
-      const reason = t("ui.map_chat_save_failed_0", errorMessage(written.error));
-      new Notice(reason);
-      return { ok: false, reason };
+    // A note that is there is saved, also when only the reading back after it failed.
+    if (!written.path) {
+      const why = errorMessage(written.error);
+      told.tellSaved(map.id, { failed: "chat", why });
+      return { ok: false, reason: t("ui.map_chat_save_failed_0", why) };
     }
-    new Notice(t("ui.map_chat_saved_0", written.path));
+    told.tellSaved(map.id, { path: written.path });
     return { ok: true, path: written.path };
   }
 }

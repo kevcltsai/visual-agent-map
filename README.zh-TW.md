@@ -61,7 +61,7 @@ VAM 把一個問題攤成一張地圖，列出你需要了解的卡片，讓你�
 
 ## 隱私
 
-VAM 不含遙測，自己的檔案裡也不存 API key：你選擇用 Anthropic API key 付 Claude Code 的費用時，key 存在 Obsidian 的密鑰庫。AI 功能會在你的電腦上另外啟動你安裝的 Codex 或 Claude Code 程式，把相關筆記、心智圖內容與你選的圖片傳送至 OpenAI 或 Anthropic（可能使用帳號額度或產生費用），並在 AI 決定需要時與找圖時上網搜尋。帶有你的參考文件的研究只用搜尋結果、不開網頁（活卡帶參考文件的更新仍可能開網頁），筆記裡的圖片會從各自的網站載入。圖文書也可能直接向 Wikimedia Commons 搜尋圖片，研究也會向 YouTube 的 oEmbed 服務確認影片，要求檔案全文時 VAM 也會從 AI 開啟過的 GitHub 位址下載原始檔。心智圖的資料來源也可以是你加入的 vault 外資料夾：VAM 只讀取它，這些資料夾的清單存在本機 vault 外的一個檔案。分享檔不會被上傳。完整說明：[資料與權限](INSTALL.md#資料與權限)。
+VAM 不含遙測，自己的檔案裡也不存 API key：你選擇用 Anthropic API key 付 Claude Code 的費用時，key 存在 Obsidian 的密鑰庫。AI 功能會在你的電腦上另外啟動你安裝的 Codex 或 Claude Code 程式，把相關筆記、心智圖內容與你選的圖片傳送至 OpenAI 或 Anthropic（可能使用帳號額度或產生費用），並在 AI 決定需要時與找圖時上網搜尋。帶有你的參考文件的研究只用搜尋結果、不開網頁（活卡帶參考文件的更新仍可能開網頁），筆記裡的圖片會從各自的網站載入。圖文書和找封面也會直接向 Wikimedia Commons 搜尋圖片，研究也會向 YouTube 的 oEmbed 服務確認影片，要求檔案全文時 VAM 也會從 AI 開啟過的 GitHub 位址下載原始檔。心智圖的資料來源也可以是你加入的 vault 外資料夾：VAM 只讀取它，這些資料夾的清單存在本機 vault 外的一個檔案。分享檔不會被上傳。完整說明：[資料與權限](INSTALL.md#資料與權限)。
 
 ## 致謝與授權
 

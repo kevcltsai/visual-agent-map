@@ -91,11 +91,12 @@ export class PictureSwapButton {
       item.getBoundingClientRect()
     );
     const doc = picture.ownerDocument;
-    const button = doc.createElement("button");
-    button.className = "mod-cta vam-picture-swap";
-    button.type = "button";
     const running = this.ports.isRunning(path);
-    button.textContent = t(running ? "ui.book_refind_cancel" : "ui.book_picture_swap");
+    const button = doc.body.createEl("button", {
+      cls: "mod-cta vam-picture-swap",
+      text: t(running ? "ui.book_refind_cancel" : "ui.book_picture_swap"),
+      attr: { type: "button" }
+    });
     button.style.top = `${Math.max(box.top, 0) + GAP + 2}px`;
     button.style.right = `${(doc.defaultView?.innerWidth ?? 0) - swapButtonRight(box, others)}px`;
     // The note keeps its cursor and its scroll position.
@@ -104,7 +105,6 @@ export class PictureSwapButton {
       this.hide();
       this.ports.press(path, url, running);
     });
-    doc.body.appendChild(button);
     this.button = button;
   }
 }

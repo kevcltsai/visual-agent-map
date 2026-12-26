@@ -39,6 +39,7 @@ export type ChatView = Pick<
   | "pendingPlan"
   | "refreshAutoApply"
   | "refreshBatch"
+  | "searches"
   | "refreshPlan"
   | "refreshSpeaker"
   | "reset"

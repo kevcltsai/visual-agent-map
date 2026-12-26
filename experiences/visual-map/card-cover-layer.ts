@@ -96,15 +96,21 @@ export class CardCoverLayer {
   private get cardContext(): CardTaskContext {
     return this.host.cardContext();
   }
+  /** `topic-cover` as the metadata cache has it. */
+  private coverValue(node: MapNode): unknown {
+    const file = this.app.vault.getAbstractFileByPath(node.path);
+    return file instanceof TFile ? this.app.metadataCache.getFileCache(file)?.frontmatter?.["topic-cover"] : null;
+  }
+  private coverLinked(node: MapNode): boolean {
+    return (this.coverValue(node) ?? null) !== null;
+  }
   /** True when the topic note's frontmatter has `topic-cover: none` (read from the metadata cache only). */
   topicCoverOff(node: MapNode): boolean {
-    const file = this.app.vault.getAbstractFileByPath(node.path);
-    const value: unknown =
-      file instanceof TFile ? this.app.metadataCache.getFileCache(file)?.frontmatter?.["topic-cover"] : null;
+    const value = this.coverValue(node);
     return typeof value === "string" && value.trim().toLowerCase() === "none";
   }
   /**
-   * Turns a topic's card cover off (`topic-cover: none`) or back on (the key is removed) in one undoable step: the note
+   * Turns a topic's card cover off (`topic-cover: none`) or back on (the same cover as before) in one undoable step: the note
    * rewrite and Map.md (viewport only). Undo writes the old note text back, so the frontmatter is identical to before.
    */
   async changeTopicCover(node: MapNode): Promise<TransactionEntry | null> {
@@ -139,7 +145,8 @@ export class CardCoverLayer {
     text: Pick<NotePatch, "title" | "summary"> = {}
   ): Promise<TransactionEntry | null> {
     if (!this.map || !this.host.markersEditable(node)) return null;
-    const write: CoverLook = { ...look, frame: frameToWrite(frame) };
+    const link = this.coverLinked(node) ? undefined : this.coverPictureOf(node)?.path;
+    const write: CoverLook = { ...look, ...(link ? { link } : {}), frame: frameToWrite(frame) };
     const viewport = clone(this.map.viewport);
     const entry = await this.mapWrite
       .beginMapTransaction()
@@ -318,8 +325,8 @@ export class CardCoverLayer {
     cardCovers.delete(card);
   }
   /**
-   * Puts a fixed-height cover frame before the card's title when the note's metadata names a local image (frontmatter
-   * `topic-cover`, else the first embed). Reads only the metadata cache, never the network or the note body. A missing,
+   * Puts a fixed-height cover frame before the card's title when the note's metadata names a local image as
+   * `topic-cover`. Reads only the metadata cache, never the network or the note body. A missing,
    * remote or unreadable cover adds nothing. The image gets its `src` when the frame scrolls into view. Safe to call again.
    */
   paintCover(card: HTMLElement, notePath: string): void {

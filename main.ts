@@ -83,6 +83,7 @@ import { runCheckFigures } from "./core/steps/book-pipeline/check-figures";
 import { drawContactSheet } from "./ui/contact-sheet";
 import { bookProofPorts } from "./experiences/visual-map/book-proof-ports";
 import { createCommonsPorts } from "./experiences/visual-map/commons-ports";
+import { aiCoverAsk, createCoverSources } from "./experiences/visual-map/cover-sources";
 import { ResearchCovers } from "./experiences/visual-map/research-covers";
 import { withCover } from "./experiences/visual-map/card-cover";
 import { runSuggestSettings, type BookSuggestInput } from "./core/steps/book-pipeline/suggest-settings";
@@ -103,7 +104,6 @@ import {
   MarkdownView,
   Menu,
   normalizePath,
-  requestUrl,
   arrayBufferToBase64,
   Notice,
   Plugin,
@@ -182,7 +182,6 @@ import { releaseMermaidCapture } from "./experiences/sharing/share-exporter";
 import { ShareTranslationCache } from "./experiences/sharing/share-translate-plan";
 import { obsidianTranslateDom } from "./experiences/sharing/share-translate-dom";
 import { providerShareTranslateRunner, ShareTranslateService } from "./experiences/sharing/share-translate-service";
-import { groupRibbonIcons } from "./ui/ribbon-group";
 import { CodexAppServerRuntime, type CodexWebSearchEvent } from "./ai/runtime/codex-app-server";
 import { ClaudeCodeCliRuntime } from "./ai/runtime/claude-code-cli";
 import { type PreparedStep } from "./core/step-runner";
@@ -198,6 +197,7 @@ import { ModelDiscovery, type ModelDiscoveryState } from "./core/model-discovery
 import { ShallowExpansionCoordinator, type ExpansionBatchState } from "./experiences/visual-map/expansion-batch";
 import { ResearchProgressStore } from "./experiences/visual-map/research-progress";
 import { TopicRuns } from "./experiences/visual-map/topic-run";
+import { fetchFullTextFile } from "./experiences/visual-map/full-text-fetch";
 import { programPages, safePages } from "./experiences/visual-map/page-transport";
 import type { ResearchObserver } from "./ai/research-observer";
 import { AiTaskService } from "./core/ai-task-service";
@@ -590,11 +590,9 @@ export default class VisualAgentMapPlugin extends Plugin {
       // The interrupted bar stays; the owner can still press Resume.
     }
   }
-  private readonly commons = createCommonsPorts({
-    app: () => this.app,
-    version: () => this.manifest.version,
-    repoUrl: PUBLIC_REPO_URL
-  });
+  private readonly commons = createCommonsPorts(this, PUBLIC_REPO_URL);
+  /** Where the map chat's find_covers looks: the AI names what to look for, Wikimedia Commons has the pictures. */
+  readonly coverSources = createCoverSources(this.commons, aiCoverAsk(this.aiCalls));
   /** The covers of a deep summary run, looked for after its text is written. */
   readonly researchCovers = new ResearchCovers({
     ...this.commons,
@@ -786,12 +784,9 @@ export default class VisualAgentMapPlugin extends Plugin {
     codexRuntime: (directory: string, local: boolean) => this.runtime(directory, local),
     claudeRuntime: (directory: string) => this.claudeCli(directory),
     mermaidSyntax: this.mermaidSyntax,
-    // Full-text requests: core/full-text.ts only asks for raw GitHub file addresses and caps size and time itself.
-    fetchPage: async (request: { url: string; method: "GET"; throw: false; headers: Record<string, string> }) => {
-      const { status, headers, text, arrayBuffer } = await requestUrl(request);
-      return { status, headers, text, arrayBuffer };
-    },
+    fetchPage: fetchFullTextFile,
     videoPlayable: youtubePlayable,
+    writingCore: () => this.settings.writingCore === true,
     pages: programPages(() => this.settings.pageReading),
     otherLanguage: otherLanguageNotice,
     // The same mermaid Obsidian renders with; a missing or failing parser refuses the diagram rather than trusting it.
@@ -861,9 +856,9 @@ export default class VisualAgentMapPlugin extends Plugin {
    * Runs a write after every earlier one. Afterwards each view re-reads its map and notes when a file it shows changed
    * while VAM was writing (collectUnsynced), unless the caller states the write only touches the viewport
    * (`sync: false`), which changes nothing another view could need to reload; what was collected then waits for the next
-   * write. `sync: "full"` makes every view re-read its whole map.
+   * write. `sync: "full"` makes every view re-read its whole map. `told`: the caller says on the screen why it failed.
    */
-  async mutate(work: () => Promise<void>, options: { sync?: boolean | "full" } = {}): Promise<void> {
+  async mutate(work: () => Promise<void>, options: { sync?: boolean | "full"; told?: boolean } = {}): Promise<void> {
     const result = this.queue.then(async () => {
       if (this.unloaded) throw new Error(t("error.unloaded_write_not_performed"));
       this.writing++;
@@ -888,7 +883,7 @@ export default class VisualAgentMapPlugin extends Plugin {
       this.logs.appendLog("error", t("log.operation_failed_0", message), error);
       console.error("Visual Agent Map", error);
       // A picture-book refusal is shown by its caller in the owner's words; a second, raw notice would only repeat it.
-      if (!(error instanceof BookPipelineRunError)) errorNotice(error);
+      if (!options.told && !(error instanceof BookPipelineRunError)) errorNotice(error);
     });
     return result;
   }
@@ -1082,7 +1077,7 @@ export default class VisualAgentMapPlugin extends Plugin {
       new MarkdownImageAction(this.app, {
         model: () => this.currentModelChoice().model,
         imageNeedsCodex: () => this.runtimeIdFor(this.currentModelChoice().model) === "claude",
-        autoOpen: () => this.settings.markdownSelectionAiAutoOpen,
+        inMenu: () => this.settings.markdownSelectionAiAutoOpen,
         run: (prepared, model, signal, image, webSearch, generateImage) =>
           this.runConfirmedMarkdownContextAi(prepared, model, signal, image, webSearch, generateImage),
         saveImage: (dataUrl, notePath, name) => this.saveGeneratedImage(dataUrl, notePath, name),
@@ -1267,8 +1262,6 @@ export default class VisualAgentMapPlugin extends Plugin {
     this.ribbonIcon = this.addRibbonIcon("brain-circuit", t("ui.open_map"), () => {
       void this.activateView().catch(error => errorNotice(error));
     });
-    const mapRibbonIcon = this.ribbonIcon;
-    this.app.workspace.onLayoutReady(() => this.register(groupRibbonIcons(mapRibbonIcon)));
     // Opens or closes the map's AI chat and leaves the keyboard in its message field. No default hotkey: the user picks one in
     // Obsidian's hotkey settings, so it can never collide with a built-in one.
     this.localizedCommands.push({

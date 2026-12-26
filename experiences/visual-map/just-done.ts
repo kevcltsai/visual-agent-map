@@ -39,6 +39,8 @@ export interface LeftItem {
   /** "no-picture": the text the card had before; with that one back on it (an undo) nothing is told. */
   before?: string;
 }
+/** What a press that saves something from the chat came to: the card or the note it made, or which of the two was not made, and why. */
+export type Saved = { id: string } | { path: string } | { failed: "card" | "chat"; why: string };
 /** The words of a card, as one short value. */
 export const textMark = ({ summary, detail }: Pick<Note, "summary" | "detail">): string =>
   contentHash(`${summary.trim()}\n${detail.trim()}`);
@@ -140,6 +142,8 @@ export class JustDone {
   private readonly steps = new Map<string, Action>();
   /** The cards each undo step of a research wrote; `marked`: those that were still marked when the step was undone. */
   private readonly writes = new WeakMap<object, { ids: readonly string[]; marked: string[] }>();
+  /** The last thing saved from the chat of a map, until the user has seen it. Not kept on the device: what was saved is. */
+  private readonly saves = new Map<string, Saved>();
   constructor(private readonly plugin: VisualAgentMapPlugin) {}
 
   private state(mapId: string): MapState {
@@ -179,6 +183,9 @@ export class JustDone {
     } catch {
       // Not kept on this device: the marks last until Obsidian is closed.
     }
+    this.repaint(mapId);
+  }
+  private repaint(mapId: string): void {
     for (const view of this.plugin.views?.() ?? []) view.researchPaint?.followDone(mapId);
   }
   private keep(mapId: string, item: LeftItem): void {
@@ -339,8 +346,19 @@ export class JustDone {
     this.keep(mapId, { kind: "unsure", id, detail: true, ...(backup ? { backup } : {}) });
   }
 
+  /** A press saved something as a card or a note, or could not; null: seen, or pressed again. The newest one takes the place of the one before. */
+  tellSaved(mapId: string, saved: Saved | null): void {
+    if (saved) this.saves.set(mapId, saved);
+    else if (!this.saves.delete(mapId)) return;
+    this.repaint(mapId);
+  }
+  savedOn(mapId: string): Saved | undefined {
+    return this.saves.get(mapId);
+  }
   /** The user opened this card. */
   see(mapId: string, id: string): void {
+    const saved = this.saves.get(mapId);
+    if (saved && "id" in saved && saved.id === id) this.tellSaved(mapId, null);
     if (this.state(mapId).done.delete(id)) this.changed(mapId);
   }
   seeAll(mapId: string): void {

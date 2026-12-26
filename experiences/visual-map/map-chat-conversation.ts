@@ -53,7 +53,7 @@ import type { MapChatTurnRecord, TurnEndFields } from "./map-chat-turn-record";
 import type { ChatPreviewAnchor, ChatPreviewMove } from "./map-chat-types";
 import { plannedLabel } from "./chat-unseen";
 import { TopicChatSteers, type TopicSteerEntry } from "./topic-chat-steer";
-import { planReasonText } from "./chat-plan-reason";
+import { planCallsText, planReasonText } from "./chat-plan-reason";
 import { bothResearchKinds, heldResearchLine, userMessages } from "./chat-research-offers";
 import { dropUnmadeDoubt, nameDoubt } from "./map-chat-doubt";
 
@@ -197,6 +197,8 @@ export interface MapChatConversationPorts {
   requestChat(...args: Parameters<MapChatService["chat"]>): ReturnType<MapChatService["chat"]>;
   researchSent(): Set<string>;
   autoApply(): boolean;
+  /** Works out how many cards a find_covers comes to, so the plan can say it. */
+  countCovers?(actions: readonly MapChatAction[], selected: readonly string[]): MapChatAction[];
   planOptions(run: ChatChainRun, request: MapChatRequest): Parameters<typeof planFor>[2];
   /**
    * The existing cards (not made by the chain, not yet agreed to) the roll-up after this reply would integrate again, in roll-up
@@ -446,8 +448,7 @@ export class MapChatConversation {
       plan.reasons.map(reason =>
         planReasonText(reason, result, baseline.selectedCount, run?.state.researchTargets ?? 0, plan.nameHeld)
       );
-    const estimateOf = (calls: number): string =>
-      calls ? t("ui.map_chat_plan_calls_0", calls) : t("ui.map_chat_plan_calls_none");
+    const estimateOf = (calls: number): string => planCallsText(calls, result.actions);
     /** The button that switches the research of the plan to the other kind before it is applied. */
     const otherResearch = (): Pick<MapChatPlanCard, "otherResearch"> => {
       const kind = researchKindOf(result.actions);
@@ -512,8 +513,8 @@ export class MapChatConversation {
       groups,
       estimate: estimateOf(plan.estimatedCalls),
       ...otherResearch(),
-      // Undo takes the plan's changes back; only the AI work it starts is said to stay.
-      aiWork: result.actions.some(action => action.kind === "run_map_action"),
+      // Undo takes the plan's changes back; only the AI work it starts is said to stay (covers go with an undo of their own).
+      aiWork: result.actions.some(action => action.kind === "run_map_action" && action.action !== "find_covers"),
       state: "pending",
       ...(ghosts.length ? { previewNote: t("ui.map_chat_plan_preview_note") } : {}),
       blocked: () =>
@@ -1105,6 +1106,8 @@ export class MapChatConversation {
               run.quickPicked ?? kindOf(result.actions) === "quick",
               askedMedia(said)
             );
+            result.actions =
+              this.ports.countCovers?.(result.actions, request.context.selectedIds ?? []) ?? result.actions;
             const doubt = nameDoubt(
               run,
               result,

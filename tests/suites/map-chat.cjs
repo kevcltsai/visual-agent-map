@@ -5622,15 +5622,14 @@ integrationTest('B3 find_images: the target card is deleted while the search run
   assert.equal(lastImages(h, 0).state, 'empty'); assert.match(lastImages(h, 0).reason, /no longer on the map/); assert.equal(h.contents.get(file), before);
   assert.match(visibleText(h.view.chat.logEl), /Put pictures into 1 card\(s\), 1 not found/);
 });
-integrationTest('B3 find_images: the note gets the picture and, when the cover step has bytes for it, the cover is written inside the same write - and the two are ONE undo step', async () => {
-  const { h } = await imageHarness(); h.control.search = perQuery; const calls = []; const undone = [];
-  h.view.chatTurns.imageFinder.coverBytes = async (block, candidate) => ({ name: `${block.nodeId}.png`, data: new ArrayBuffer(4), url: candidate.url });
-  h.view.chatTurns.images.coverWrite = async (block, cover) => { calls.push([block.nodeId, cover.name]); return { undo: async () => { undone.push(`cover ${block.nodeId}`); }, redo: async () => {}, label: 'cover' }; };
+integrationTest('B3 find_images: the pictures go into the notes only, one undo step a card; a card without a cover gets none from it (2026-12-26: a cover is not a picture of the text)', async () => {
+  const { h } = await imageHarness(); h.control.search = perQuery; let fetched = 0; h.view.chatTurns.images.fetchImage = async () => { fetched++; return pngBytes(); };
   h.view.history.push({ undo: async () => {}, redo: async () => {}, label: 'earlier' }); const detailBefore = (await h.note('a')).detail;
   await apply(h, [findAct(h, null, { nodeIds: [h.ids.a, h.ids.b] })]); await waitImages(h);
-  eq(calls.map(c => c[0]).sort(), [h.ids.a, h.ids.b].sort()); assert.match((await h.note('a')).detail, /!\[Pic espresso Body\]/);
+  assert.match((await h.note('a')).detail, /!\[Pic espresso Body\]/);
+  assert.equal(fetched, 0, 'nothing is downloaded'); for (const key of ['a', 'b']) assert.doesNotMatch(h.contents.get(noteFile(h, key)), /topic-cover/);
   let steps = 0; while (h.view.history.undoEntry.label !== 'earlier') { const entry = h.view.history.undo(); await entry.undo(); steps++; }
-  assert.equal(steps, 2, 'two cards, one undo step each (the note write and the cover are not two)'); assert.equal(undone.length, 2, 'each step took its cover back too'); assert.equal((await h.note('a')).detail, detailBefore, 'the Detail is back to what it was');
+  assert.equal(steps, 2, 'two cards, one undo step each'); assert.equal((await h.note('a')).detail, detailBefore, 'the Detail is back to what it was');
 });
 integrationTest('B3 find_images: a plan is not asked for 16 find_images (or one over 16 cards), but is for create_map or 16 add_child beside it; the plan counts one call per card', async () => {
   const { h } = await imageHarness(); h.control.search = perQuery; h.control.reply = async () => ({ reply: 'pictures', actions: Array.from({ length: 16 }, () => findAct(h, 'a')), rejected: [] });
@@ -5645,21 +5644,8 @@ integrationTest('B3 find_images: a plan is not asked for 16 find_images (or one 
   h3.view.chat.reset(); h3.type('New map with a picture'); await h3.view.chatTurns.control.sendMapChat(); assert.ok(planCard(h3).length >= 1, 'create_map still asks');
 });
 const pngBytes = () => { const b = new Uint8Array(33); b.set([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82]); new DataView(b.buffer).setUint32(16, 400); new DataView(b.buffer).setUint32(20, 200); return b.buffer; };
-integrationTest('R1-7 place: the cover download is outside the write queue - a slow download holds no other card back, ends after its time limit (the picture stays in the note), and ends at once on Stop (nothing written)', async () => {
-  const { h } = await imageHarness(); h.control.search = perQuery; const hang = deferred(); h.view.chatTurns.images.hasNoCover = () => true;
-  h.view.chatTurns.images.fetchImage = async url => { if (/Body/.test(decodeURIComponent(url))) await hang.promise; return pngBytes(); };
-  await apply(h, [findAct(h, null, { nodeIds: [h.ids.a, h.ids.b] })]); await withTimeout(until(() => lastImages(h, 1).state === 'ready'));
-  assert.equal(lastImages(h, 0).state, 'searching', 'Body is still downloading its cover'); assert.match((await h.note('b')).detail, /!\[Pic espresso Mind\]/, 'Mind was written meanwhile');
-  assert.doesNotMatch((await h.note('a')).detail, /!\[/, 'nothing yet for Body'); h.clock.advance(15000); await waitImages(h);
-  assert.equal(lastImages(h, 0).state, 'ready', 'after the time limit the picture goes into the note without a cover'); assert.match((await h.note('a')).detail, /!\[Pic espresso Body\]/);
-  const { h: h2 } = await imageHarness(); h2.control.search = perQuery; h2.view.chatTurns.images.hasNoCover = () => true; h2.view.chatTurns.images.fetchImage = () => new Promise(() => {});
-  const file = noteFile(h2, 'a'); const before = h2.contents.get(file); await apply(h2, [findAct(h2, 'a')]); await withTimeout(until(() => h2.control.searches.length === 1)); await tick(); await tick();
-  find(h2.view.chat.logEl, i => hasClass(i, 'vam-map-chat-images-stop')).click(); await tick(); await tick();
-  assert.equal(lastImages(h2).state, 'stopped'); assert.equal(h2.contents.get(file), before, 'a stop during the download writes nothing'); h2.clock.advance(15000); await tick(); assert.equal(h2.contents.get(file), before);
-});
-integrationTest('R1-6 place: the cover and the note are written inside ONE mutate, and a reply being applied at that moment (its ownWrites, an open group) cannot split them', async () => {
-  const { h } = await imageHarness(); h.control.search = perQuery; h.view.chatTurns.images.hasNoCover = () => true; h.view.chatTurns.images.fetchImage = async () => pngBytes();
-  h.view.chatTurns.images.coverWrite = async block => ({ undo: async () => {}, redo: async () => {}, label: 'cover' });
+integrationTest('R1-6 place: the picture is written inside ONE mutate, and a reply being applied at that moment (its ownWrites, an open group) leaves it one entry', async () => {
+  const { h } = await imageHarness(); h.control.search = perQuery;
   h.view.history.push({ undo: async () => {}, redo: async () => {}, label: 'earlier' }); h.control.mutates = 0;
   h.view.history.openGroup(); const next = deferred();
   const reply = h.view.history.ownWrites(async () => { await next.promise; });
@@ -5667,7 +5653,203 @@ integrationTest('R1-6 place: the cover and the note are written inside ONE mutat
   assert.equal(h.control.mutates >= 1, true); const grouped = h.view.history.closeGroup(); next.resolve(); await reply;
   assert.ok(grouped.length <= 1, `the group holds the picture whole or nothing of it: ${grouped.length}`);
   const loose = []; while (h.view.history.undoEntry && h.view.history.undoEntry.label !== 'earlier') loose.push(h.view.history.undo());
-  assert.equal(grouped.length + loose.length, 1, 'one entry for the note and the cover together');
+  assert.equal(grouped.length + loose.length, 1, 'one entry for the picture');
+});
+
+// ---- find_covers (2026-12-26): covers can be asked for on their own, with no research and no change to the text of a note ----
+const coverAct = (h, fields = {}) => ({ kind: 'run_map_action', action: 'find_covers', nodeIds: [], title: '', goal: '', direction: '', depth: '', images: false, ...fields });
+const lastCovers = h => h.view.chat.transcript().flatMap(m => m.covers ?? []).at(-1);
+const coversDone = h => withTimeout(until(() => lastCovers(h) && lastCovers(h).state !== 'searching'), 4000);
+const commonsPicture = phrase => ({ title: phrase, url: `https://upload.wikimedia.org/${encodeURIComponent(phrase)}.png`, source: `https://commons.wikimedia.org/wiki/File:${encodeURIComponent(phrase)}.png`, about: phrase, credit: 'Ann · CC BY-SA 4.0' });
+/** Fake AI and fake Commons: one phrase a card, and the picture it finds is taken. */
+async function coverHarness({ turn = true } = {}) {
+  const h = await harness(); await h.view.mapWrite.hydrate();
+  const said = { asks: [], phrases: [] }; let file = 0;
+  const pictureBytes = () => { const b = new Uint8Array(pngBytes().slice(0)); b[32] = ++file; return b.buffer; };
+  h.sources = {
+    ask: async request => { said.asks.push(request); return new Map(request.cards.map(c => [c.id, c.candidates.length ? { pick: [0], search: [] } : { pick: [], search: [`${c.title} ${c.tried.length}`] }])); },
+    commons: async phrase => { said.phrases.push(phrase); return { ms: 5, found: [commonsPicture(phrase)] }; },
+    commonsFile: url => url.startsWith('https://upload.wikimedia.org/') ? Promise.resolve(pictureBytes()) : undefined
+  };
+  Object.defineProperty(h.plugin, 'coverSources', { configurable: true, get: () => h.sources });
+  h.said = said; h.chat = h.open(); if (turn) h.chat.begin('find covers');
+  h.text = key => h.contents.get(h.node(key).path);
+  h.body = key => h.text(key).replace(/^---\n[\s\S]*?\n---\n/, '');
+  h.setKey = (key, line) => h.contents.set(h.node(key).path, h.text(key).replace(/^---\n/, `---\n${line}\n`));
+  return h;
+}
+const KEYS4 = ['root', 'a', 'b', 'c'];
+
+integrationTest('find_covers: the whole map gets covers with their source; not one word of a note changes, nothing is researched; one undo takes all off and redo puts them back', async () => {
+  const h = await coverHarness(); const before = Object.fromEntries(KEYS4.map(k => [k, h.text(k)])), bodies = KEYS4.map(h.body);
+  h.view.history.push({ undo: async () => {}, redo: async () => {}, label: 'earlier' });
+  const [line] = await apply(h, [coverAct(h, { all: true, nodeIds: [h.ids.a] })]); assert.equal(line.status, 'done', JSON.stringify(line));
+  await coversDone(h);
+  eq({ placed: lastCovers(h).placed, total: lastCovers(h).total, missed: lastCovers(h).missed, state: lastCovers(h).state }, { placed: 4, total: 4, missed: [], state: 'done' });
+  for (const k of KEYS4) { assert.match(h.text(k), /topic-cover: .*\[\[.*\.png\]\]/); assert.match(h.text(k), /topic-cover-source: .*commons\.wikimedia\.org/); assert.match(h.text(k), /topic-cover-credit: .*Ann/); }
+  eq(KEYS4.map(h.body), bodies); assert.equal(h.control.calls.includes('search'), false, 'no web search was needed'); assert.equal(h.control.calls.includes('chat'), false);
+  assert.equal(h.said.asks.length, 2, 'two AI calls for the four cards together'); eq(h.said.asks[0].cards.find(c => c.id === h.ids.c).parent, 'Body');
+  const undone = h.view.history.undo(); await undone.undo();
+  eq(Object.fromEntries(KEYS4.map(k => [k, h.text(k)])), before); assert.equal(h.view.history.undoEntry.label, 'earlier', 'one step for all of them');
+  eq([lastCovers(h).placed, lastCovers(h).undone, lastCovers(h).again ?? null], [0, 4, null]); assert.ok(findAll(h.view.chat.logEl, i => i.text === 'Undone: 4 cover(s) taken off').length, 'the answer no longer says they are there');
+  await undone.redo(); for (const k of KEYS4) assert.match(h.text(k), /topic-cover: /);
+  eq([lastCovers(h).placed, lastCovers(h).undone], [4, 0]);
+});
+
+integrationTest('find_covers: one card, the selection, or a branch, and only those', async () => {
+  const has = h => KEYS4.filter(k => /topic-cover: /.test(h.text(k)));
+  let h = await coverHarness(); await apply(h, [coverAct(h, { nodeIds: [h.ids.b] })]); await coversDone(h); eq(has(h), ['b']);
+  h = await coverHarness(); await apply(h, [coverAct(h, { nodeIds: [h.ids.a], branch: true })]); await coversDone(h); eq(has(h), ['a', 'c']);
+  h = await coverHarness(); h.view.selection.selectSubtopics([h.ids.b, h.ids.c]); await apply(h, [coverAct(h)]); await coversDone(h); eq(has(h), ['b', 'c']);
+});
+
+integrationTest('find_covers: a borrowed picture the user had cut or placed as the cover is a cover: it is left as it is', async () => {
+  const h = await coverHarness(); await h.app.vault.createBinary('mine.png', pngBytes());
+  const cacheOf = h.app.metadataCache.getFileCache.bind(h.app.metadataCache), path = h.node('a').path;
+  h.setKey('a', 'topic-cover-size: "0.5"'); const before = h.text('a');
+  h.app.metadataCache.getFileCache = file => file.path === path ? { ...cacheOf(file), frontmatter: { ...cacheOf(file)?.frontmatter, 'topic-cover-size': '0.5' }, embeds: [{ link: 'mine.png' }] } : cacheOf(file);
+  await apply(h, [coverAct(h, { all: true })]); await coversDone(h);
+  assert.equal(h.text('a'), before); eq([lastCovers(h).placed, lastCovers(h).kept], [3, 1]);
+});
+
+integrationTest('find_covers: a card with a cover, one with the cover turned off and an AI-locked one are left as they are, and the answer counts them', async () => {
+  const h = await coverHarness();
+  await h.app.vault.createBinary('mine.png', pngBytes()); h.setKey('a', 'topic-cover: "[[mine.png]]"'); h.setKey('b', 'topic-cover: none'); h.setKey('c', 'ai-locked: true'); await h.view.mapWrite.hydrate();
+  const before = ['a', 'b', 'c'].map(h.text);
+  h.view.map.nodes.find(n => n.id === h.ids.c).aiLocked = true;
+  await apply(h, [coverAct(h, { all: true })]); await coversDone(h);
+  eq(['a', 'b', 'c'].map(h.text), before); eq([lastCovers(h).placed, lastCovers(h).kept, lastCovers(h).never.map(c => c.title)], [1, 1, ['Mind', 'REM']]);
+  assert.ok(findAll(h.view.chat.logEl, i => i.text === 'Mind, REM').length, 'the empty ones that were not looked for are named');
+  const [none] = await apply(h, [coverAct(h, { nodeIds: [h.ids.a, h.ids.b] })]); assert.equal(none.status, 'skipped'); assert.match(none.reason ?? none.text, /none of these cards needs one/);
+  // Asked for new ones: the old cover is replaced and undo brings it back; "turned off" still holds.
+  await apply(h, [coverAct(h, { all: true, rewrite: true })]); await coversDone(h);
+  assert.doesNotMatch(h.text('a'), /mine\.png/); eq(['b', 'c'].map(h.text), before.slice(1));
+  await h.view.history.undo().undo(); assert.equal(h.text('a'), before[0]);
+});
+
+integrationTest('find_covers: a cover the user sets while the search is out stays', async () => {
+  const h = await coverHarness(); const { commons } = h.sources; await h.app.vault.createBinary('mine.png', pngBytes());
+  h.sources.commons = async phrase => { if (phrase.startsWith('Body')) h.setKey('a', 'topic-cover: "[[mine.png]]"'); return commons(phrase); };
+  await apply(h, [coverAct(h, { nodeIds: [h.ids.a, h.ids.b] })]); await coversDone(h);
+  assert.match(h.text('a'), /mine\.png/); eq([lastCovers(h).placed, lastCovers(h).total], [1, 1]);
+  const pictures = [...h.files.keys()].filter(p => p.endsWith('.png')); assert.equal(pictures.length, 2, 'no picture file is left without a card');
+});
+
+integrationTest('find_covers: stop keeps what is there; "look again" finishes the rest in the same block', async () => {
+  const h = await coverHarness(); const { commons } = h.sources; let gate = deferred();
+  h.sources.commons = async phrase => { if (phrase.startsWith('Mind')) await gate.promise; return commons(phrase); };
+  await apply(h, [coverAct(h, { all: true })]); await withTimeout(until(() => h.said.phrases.length >= 1));
+  const block = lastCovers(h); assert.equal(typeof block.stop, 'function'); block.stop();
+  assert.equal(block.state, 'stopped'); assert.equal(block.stop, undefined); assert.equal(block.unfinished, 4 - block.placed);
+  gate.resolve(); await new Promise(resolve => setTimeout(resolve, 20)); assert.equal(KEYS4.filter(k => /topic-cover: /.test(h.text(k))).length, block.placed, 'nothing is written after the stop');
+  block.again(); await coversDone(h);
+  assert.equal(lastCovers(h), block); eq([block.placed, block.total, block.unfinished, block.again ?? null], [4, 4, 0, null]);
+});
+
+integrationTest('find_covers: undo while the search is still going stops it first and takes the covers off', async () => {
+  const h = await coverHarness(); const { commons } = h.sources; const gate = deferred();
+  h.sources.ask = (ask => async request => { if (h.said.asks.length >= 2) await gate.promise; return ask(request); })(h.sources.ask);
+  h.sources.commons = async phrase => phrase.startsWith('Mind') ? { ms: 1, found: [] } : commons(phrase);
+  await apply(h, [coverAct(h, { all: true })]); const block = lastCovers(h); await withTimeout(until(() => block.placed === 3));
+  await h.view.history.undo().undo(); assert.equal(block.state, 'stopped'); gate.resolve(); await new Promise(resolve => setTimeout(resolve, 20));
+  eq(KEYS4.filter(k => /topic-cover/.test(h.text(k))), []);
+  eq([block.placed, block.undone, block.unfinished, typeof block.again], [0, 3, 1, 'function']);
+});
+
+integrationTest('find_covers: a card whose cover points to a picture that is gone counts as empty; one with a web address the user wrote does not', async () => {
+  const h = await coverHarness(); h.setKey('a', 'topic-cover: "[[gone.png]]"'); h.setKey('b', 'topic-cover: https://example.com/x.png');
+  await apply(h, [coverAct(h, { nodeIds: [h.ids.a, h.ids.b] })]); await coversDone(h);
+  assert.doesNotMatch(h.text('a'), /gone\.png/); assert.match(h.text('b'), /example\.com/); eq([lastCovers(h).placed, lastCovers(h).kept], [1, 1]);
+});
+
+integrationTest('find_covers: a note that cannot be written is named, and the other cards get their covers', async () => {
+  const h = await coverHarness(); const { commons } = h.sources;
+  h.sources.commons = async phrase => { if (phrase.startsWith('Body')) h.contents.set(h.node('a').path, h.text('a').replace(/^---\n/, '---\nbad: [1, 2\n')); return commons(phrase); };
+  await apply(h, [coverAct(h, { all: true })]); await coversDone(h); const block = lastCovers(h);
+  eq([block.state, block.placed, block.broken.map(c => c.title), typeof block.again], ['done', 3, ['Body'], 'function']);
+  // An old AI card takes no AI writes: it is named as empty, never counted as one that has a cover.
+  const old = await coverHarness(); old.setKey('a', 'living-node-ownership: old'); await apply(old, [coverAct(old, { nodeIds: [old.ids.a, old.ids.b] })]); await coversDone(old);
+  eq([lastCovers(old).placed, lastCovers(old).kept, lastCovers(old).broken.map(c => c.title)], [1, 0, ['Body']]);
+  // Unreadable from the start: nothing is searched for it, and it is known by its file name.
+  const gone = await coverHarness(); gone.view.notes.delete(gone.ids.a); const { readNote } = gone.plugin.repo; gone.plugin.repo.readNote = async (path, ...rest) => { if (path === gone.node('a').path) throw new Error('unreadable'); return readNote.call(gone.plugin.repo, path, ...rest); };
+  await apply(gone, [coverAct(gone, { nodeIds: [gone.ids.a] })]); await coversDone(gone);
+  eq([lastCovers(gone).broken.length, gone.said.asks.length], [1, 0]); assert.doesNotMatch(lastCovers(gone).broken[0].title, /\/|\.md/);
+});
+
+integrationTest('find_covers: a card whose tree shows a tab is named with the way to it, and the line above does not say done while the search goes on', async () => {
+  const h = await coverHarness(); const { plain: tabs } = h.view.treeProof; const holds = tabs.holds.bind(tabs); let on = ['a']; tabs.holds = id => on.some(k => h.ids[k] === id) || holds(id);
+  const { commons } = h.sources; const gate = deferred(); h.sources.commons = async phrase => { await gate.promise; return commons(phrase); };
+  await apply(h, [coverAct(h, { all: true })]); const block = lastCovers(h);
+  eq([block.tab.map(c => c.title), block.never.length, block.total], [['Body'], 0, 3]);
+  assert.ok(findAll(h.view.chat.logEl, i => /go to “Original” first/.test(i.text ?? '')).length);
+  gate.resolve(); await coversDone(h);
+  on = ['a', 'b']; const [none] = await apply(h, [coverAct(h, { nodeIds: [h.ids.a, h.ids.b] })]); assert.equal(none.status, 'skipped'); assert.match(none.reason ?? none.text, /shows a tab/);
+  // The whole way from a message, where the cards on a tab are counted into the action first: the others get their covers, with a plan and without.
+  for (const more of [0, 9]) {
+    const g = await coverHarness({ turn: false }); const { plain: held } = g.view.treeProof; held.holds = id => id === g.ids.a; held.cards = () => new Set([g.ids.a]);
+    for (let i = 0; i < more; i++) { const made = await g.repo.createNote(`Extra ${i}`, 'gpt-6-luna', g.view.map, MAP, 'inherited'); Object.assign(made, { parentId: g.ids.root, x: 0, y: 0 }); g.view.map.nodes.push(made); }
+    g.contents.set(MAP, core.serializeMap(g.view.map)); await g.view.mapWrite.hydrate();
+    g.control.reply = async () => ({ reply: 'On it.', actions: [coverAct(g, { all: true })], rejected: [] });
+    await sendOne(g, 'find a cover for every card');
+    const plan = g.view.chat.pendingPlan() ?? null; assert.equal(!!plan, more > 0);
+    if (plan) { assert.ok(findAll(g.view.chat.logEl, i => /covers for 12 cards.*1 are not looked for: their tree shows a tab/.test(i.text ?? '')).length); findAll(g.view.chat.logEl, i => i.text === 'Apply').at(-1).click(); }
+    await withTimeout(until(() => lastCovers(g))); await coversDone(g);
+    eq([lastCovers(g).placed, lastCovers(g).tab.length], [3 + more, 1]); assert.doesNotMatch(g.text('a'), /topic-cover/);
+  }
+});
+
+integrationTest('find_covers: "look again" that does not start says why; undo counts only the covers it took off', async () => {
+  const h = await coverHarness(); await apply(h, [coverAct(h, { all: true })]); await coversDone(h); const block = lastCovers(h);
+  await h.app.vault.createBinary('mine.png', pngBytes()); h.contents.set(h.node('a').path, h.text('a').replace(/topic-cover: .*/, 'topic-cover: "[[mine.png]]"'));
+  await h.view.history.undo().undo(); eq([block.placed, block.undone], [1, 3]); assert.match(h.text('a'), /mine\.png/);
+  const g = await coverHarness(); g.sources.commons = async () => new Promise(() => {}); await apply(g, [coverAct(g, { all: true })]); const stopped = lastCovers(g); stopped.stop();
+  g.control.decline = true; stopped.again(); await withTimeout(until(() => stopped.reason)); assert.equal(stopped.state, 'stopped');
+  assert.ok(findAll(g.view.chat.logEl, i => i.text === stopped.reason).length, 'the answer says why');
+});
+
+integrationTest('find_covers: a stop while a cover waits for an AI task to let go of its note leaves the card to be looked for again', async () => {
+  const h = await coverHarness(); let held = true; h.view.runAvailability ??= {};
+  const locks = h.view.chatTurns.host.map.locks(); const real = locks.isMerging.bind(locks); locks.isMerging = id => (held && id === h.ids.a) || real(id);
+  await apply(h, [coverAct(h, { all: true })]); const block = lastCovers(h); await withTimeout(until(() => block.placed === 3));
+  block.stop(); await new Promise(resolve => setTimeout(resolve, 20));
+  eq([block.state, block.unfinished, block.kept, block.never.length], ['stopped', 1, 0, 0]);
+  held = false; block.again(); await coversDone(h); eq([block.placed, block.unfinished], [4, 0]);
+});
+
+integrationTest('find_covers: replacing covers that are there always waits for the go-ahead and says how many', async () => {
+  const h = await coverHarness({ turn: false }); await h.app.vault.createBinary('mine.png', pngBytes()); h.setKey('a', 'topic-cover: "[[mine.png]]"');
+  h.control.reply = async () => ({ reply: 'On it.', actions: [coverAct(h, { all: true, rewrite: true })], rejected: [] });
+  await sendOne(h, 'new covers for every card');
+  assert.equal(h.said.asks.length, 0); assert.match(h.text('a'), /mine\.png/);
+  assert.ok(findAll(h.view.chat.logEl, i => /covers for 4 cards, 1 of them have a cover that will be replaced/.test(i.text ?? '')).length);
+});
+
+integrationTest('find_covers: a card that runs out of time is named with a way to look again; it is the only empty one', async () => {
+  const h = await coverHarness(); const { commons } = h.sources; let found = false;
+  h.sources.commons = async phrase => { if (phrase.startsWith('Mind') && !found) return { ms: 200_000, found: [] }; return commons(phrase); };
+  h.control.search = async () => [];
+  await apply(h, [coverAct(h, { all: true })]); await coversDone(h); const block = lastCovers(h);
+  eq([block.placed, plain(block.missed), block.state], [3, [{ id: h.ids.b, title: 'Mind' }], 'done']);
+  const shown = findAll(h.view.chat.logEl, i => /3 minutes/.test(i.text ?? '')); assert.ok(shown.length, 'the answer says it was the time');
+  found = true; block.again(); await coversDone(h); eq([block.placed, block.missed.length], [4, 0]);
+});
+
+integrationTest('find_covers: nothing online is asked when the usage notice is refused', async () => {
+  const h = await coverHarness(); h.control.decline = true;
+  const [line] = await apply(h, [coverAct(h, { all: true })]); assert.equal(line.status, 'skipped'); assert.equal(h.said.asks.length, 0);
+});
+
+integrationTest('find_covers: ten cards or more wait for the go-ahead with the number of cards; fewer start at once', async () => {
+  const h = await coverHarness({ turn: false });
+  h.control.reply = async () => ({ reply: 'On it.', actions: [coverAct(h, { all: true })], rejected: [] });
+  await sendOne(h, 'find a cover for every card'); await coversDone(h); assert.equal(h.view.chat.pendingPlan() ?? null, null);
+  const big = await coverHarness({ turn: false });
+  for (let i = 0; i < 9; i++) { const made = await big.repo.createNote(`Extra ${i}`, 'gpt-6-luna', big.view.map, MAP, 'inherited'); Object.assign(made, { parentId: big.ids.root, x: 0, y: 0 }); big.view.map.nodes.push(made); }
+  big.contents.set(MAP, core.serializeMap(big.view.map)); await big.view.mapWrite.hydrate();
+  big.control.reply = async () => ({ reply: 'On it.', actions: [coverAct(big, { all: true })], rejected: [] });
+  await sendOne(big, 'find a cover for every card');
+  assert.equal(big.said.asks.length, 0, 'nothing starts before the go-ahead');
+  assert.ok(findAll(big.view.chat.logEl, i => /covers for 13 cards/.test(i.text ?? '')).length, 'the number of cards is on the plan');
 });
 integrationTest('R1-8 find_images: starting a new conversation stops the picture searches; a late result writes nothing', async () => {
   const { h } = await imageHarness(); const gate = deferred(); let probed = 0; h.control.search = async () => { await gate.promise; return imageItems(2); }; h.control.probe = async found => { probed++; return found; };
@@ -5934,7 +6116,7 @@ integrationTest('B3 save: writes a new Chats note named by the local date and th
   assert.ok(text.startsWith('# Map AI chat\n')); assert.ok(text.includes('[[Agent Workspace/Topics/map-a/Map|Sleep map]]'));
   assert.ok(text.includes('## 1. You') && text.includes('## 2. You')); assert.ok(text.includes('- Done\\: Add card'));
   assert.ok(!text.startsWith('---') && !text.includes('![')); assert.doesNotMatch(text, /agent-map-node|node-id|topic-id/);
-  assert.ok(h.notices.includes(`Saved the chat as ${expected}`)); assert.match(chat.liveEl.text, new RegExp(`Saved the chat as ${expected.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`));
+  eq(h.notices.filter(n => /Saved the chat/.test(n)), [], 'told at the top left, not in a notice'); eq(h.view.noteRecord.justDone.savedOn(h.view.map.id), { path: expected }); assert.match(chat.liveEl.text, new RegExp(`Saved the chat as ${expected.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`));
   assert.equal(button.attrs['aria-disabled'], 'false', 'the button works again'); assert.equal(h.opened.length, 0, 'the note is not opened');
   assert.equal(chat.transcript().length, 4, 'the conversation is kept');
 });
@@ -5974,9 +6156,9 @@ integrationTest('B3 save: a hostile reply is written as text only (whitelist), w
 integrationTest('B3 save: a failing write says why and leaves no file', async () => {
   const { h, chat } = await imageHarness(); chat.finish('Answer.', []);
   h.app.vault.create = async () => { throw new Error('read-only disk'); };
-  saveButton(h).click(); await withTimeout(until(() => h.notices.some(n => /Could not save the chat/.test(n))));
-  assert.ok(h.notices.includes('Could not save the chat: read-only disk')); eq(savedPaths(h), []);
-  assert.equal(h.notices.filter(n => /read-only disk/.test(n)).length, 1, 'one Notice for one failure');
+  saveButton(h).click(); await withTimeout(until(() => h.view.noteRecord.justDone.savedOn(h.view.map.id)));
+  eq(h.view.noteRecord.justDone.savedOn(h.view.map.id), { failed: 'chat', why: 'read-only disk' }); eq(savedPaths(h), []);
+  eq(h.notices.filter(n => /read-only disk/.test(n)), [], 'told at the top left, not in a notice');
   await withTimeout(until(() => saveButton(h).attrs['aria-disabled'] === 'false'));
 });
 integrationTest('B3 save: the note is saved into the folder of the map in view when the button is pressed', async () => {
@@ -7625,7 +7807,7 @@ integrationTest('map chat records: A4 records failed, stopped, resent turns and 
   assert.equal(ends[1].error.text.length > 0, true); assert.match(ends[1].error.technical, /model exploded/);
   assert.equal(ends[0].raw, JSON.stringify({ reply: 'Renamed.', actions: [{ kind: 'rename_topic', nodeId: h.ids.a, title: 'Body clock' }], rejected: [] }));
   assert.equal(ends[4].reply, 'second try'); assert.equal(ends[4].raw, JSON.stringify({ reply: 'second try', actions: [], rejected: [] }));
-  const start = lines.find(l => l.type === 'turn_start'); eq(start.request.step, { id: 'map-chat', version: 54 }); assert.equal(start.request.model, 'claude:sonnet');
+  const start = lines.find(l => l.type === 'turn_start'); eq(start.request.step, { id: 'map-chat', version: 55 }); assert.equal(start.request.model, 'claude:sonnet');
   assert.equal(JSON.stringify(lines).includes('Sleep needs'), false, 'no note text outside the context');
   assert.equal(lines.every(l => l.v === 1), true);
   assert.equal(allRecordFiles(h).every(p => p.startsWith(`${ROOT_A}/Chats/records/`)), true, 'only under the map\'s Chats/records');
@@ -9415,34 +9597,11 @@ integrationTest('R2-B1 find_images: an automatic round (a real chain, no researc
   assert.equal(h.view.chatTurns.state.chatStartedResearch, false, 'no research here: only the round says this is a continuation');
   assert.doesNotMatch(h.control.searches[0].query, /web text/);
 });
-integrationTest('counterexample 9 find_images: a card that already has a cover gets the picture in its note only: no download, no cover write', async () => {
-  const { h } = await imageHarness(); h.control.search = perQuery; h.view.chatTurns.images.hasNoCover = () => false;
-  let fetched = 0; h.view.chatTurns.images.fetchImage = async () => { fetched++; return pngBytes(); };
-  const file = noteFile(h, 'a');
+integrationTest('D1 find_images: in multi-select mode (the way to pick several cards) a card still gets its picture', async () => {
+  const { h } = await imageHarness(); h.control.search = perQuery; h.view.selection.mode = true;
   await apply(h, [findAct(h, 'a')]); await waitImages(h);
   assert.match((await h.note('a')).detail, /!\[Pic /, 'the picture is in the note');
-  assert.equal(fetched, 0, 'nothing is downloaded for a cover');
-  assert.doesNotMatch(h.contents.get(file), /topic-cover/, 'the cover is left alone');
 });
-integrationTest('D1 find_images: in multi-select mode (the way to pick several cards) a card without a cover still gets the picture as its cover; a card with one keeps it; a merging or AIM card gets none', async () => {
-  const { h } = await imageHarness(); h.control.search = perQuery; coverStub(h); h.view.selection.mode = true;
-  // The real coverTarget and chatCoverBytes run; only the download and the transaction of the cover write are stood in for.
-  let downloaded = 0; h.view.chatTurns.images.fetchImage = async () => { downloaded++; return pngBytes(); };
-  const written = []; h.view.chatTurns.images.coverWrite = async (block, cover) => { if (!h.view.chatTurns.images.coverTarget(block)) return null; written.push(cover.name); return { undo: async () => {}, redo: async () => {}, label: 'cover' }; };
-  await apply(h, [findAct(h, 'a')]); await waitImages(h);
-  assert.match((await h.note('a')).detail, /!\[Pic /, 'the picture is in the note'); assert.equal(downloaded, 1, 'multi-select does not stop the cover download'); assert.equal(written.length, 1, 'and the cover is written');
-  const { h: h2 } = await imageHarness(); h2.control.search = perQuery; h2.view.chatTurns.images.hasNoCover = () => false; h2.view.selection.mode = true;
-  let fetched = 0; h2.view.chatTurns.images.fetchImage = async () => { fetched++; return pngBytes(); }; const file2 = noteFile(h2, 'a');
-  await apply(h2, [findAct(h2, 'a')]); await waitImages(h2);
-  assert.equal(fetched, 0); assert.doesNotMatch(h2.contents.get(file2), /topic-cover/, 'an existing cover is left alone');
-  const { h: h3 } = await imageHarness(); h3.view.selection.mode = true;
-  const block = { mapPath: h3.view.path, mapId: h3.view.map.id, nodeId: h3.ids.a };
-  assert.equal(h3.view.chatTurns.images.coverTarget(block)?.id, h3.ids.a, 'the card is the cover target');
-  h3.view.runAvailability.isMerging = () => true; assert.equal(h3.view.chatTurns.images.coverTarget(block), null, 'a merging card gets no cover');
-  h3.view.runAvailability.isMerging = () => false; h3.view.map.nodes.find(n => n.id === h3.ids.a).aimKind = 'question';
-  assert.equal(h3.view.chatTurns.images.coverTarget(block)?.id, h3.ids.a, 'an old AIM card takes a cover like any card');
-});
-const coverStub = h => { h.view.chatTurns.images.hasNoCover = () => true; h.view.chatTurns.images.fetchImage = async () => pngBytes(); };
 const undoLabels = h => h.view.history.past.map(e => e.label);
 integrationTest('R2-B2 place: another write that lands while the picture waits its turn stays its own undo step, and undoing the picture leaves it alone', async () => {
   const { h } = await imageHarness(); h.control.search = perQuery;
@@ -9462,20 +9621,13 @@ integrationTest('R2-B2 place: an open reply group that wrote nothing does not ta
   eq(h.view.history.closeGroup(), [], 'nothing of the picture is in the reply\'s group'); assert.ok(h.view.history.undoEntry, 'the picture has its undo step');
   await h.view.history.undo().undo(); assert.equal((await h.note('a')).detail, detailBefore);
 });
-integrationTest('R2-B2 place: the note is written and the cover step then fails - the note\'s undo step is still pushed', async () => {
-  const { h } = await imageHarness(); h.control.search = perQuery; coverStub(h); const detailBefore = (await h.note('a')).detail;
-  h.view.chatTurns.images.coverWrite = () => { throw new Error('cover boom'); };
-  await apply(h, [findAct(h, 'a')]); await waitImages(h);
-  assert.match((await h.note('a')).detail, /!\[Pic espresso\]/, 'the picture is in the note'); assert.equal(h.view.history.canUndo, true, 'and can be undone');
-  await h.view.history.undo().undo(); assert.equal((await h.note('a')).detail, detailBefore);
-});
 integrationTest('R2-B2 place: the history cleared, or another map in view, before the step is pushed - the step stays out of the history', async () => {
-  const { h } = await imageHarness(); h.control.search = perQuery; coverStub(h);
-  h.view.chatTurns.images.coverWrite = async () => { h.view.history.clear(); return { undo: async () => {}, redo: async () => {}, label: 'cover' }; };
+  const { h } = await imageHarness(); h.control.search = perQuery;
+  const change = h.view.mapWrite.noteChange.bind(h.view.mapWrite); h.view.mapWrite.noteChange = async (...args) => { const done = await change(...args); h.view.history.clear(); return done; };
   await apply(h, [findAct(h, 'a')]); await waitImages(h);
   assert.match((await h.note('a')).detail, /!\[Pic espresso\]/); assert.equal(h.view.history.canUndo, false, 'cleared history: no step from before the clear');
-  const { h: h2 } = await imageHarness(); h2.control.search = perQuery; coverStub(h2);
-  h2.view.chatTurns.images.coverWrite = async () => { h2.view.path = 'Elsewhere/Map.md'; return { undo: async () => {}, redo: async () => {}, label: 'cover' }; };
+  const { h: h2 } = await imageHarness(); h2.control.search = perQuery;
+  const change2 = h2.view.mapWrite.noteChange.bind(h2.view.mapWrite); h2.view.mapWrite.noteChange = async (...args) => { const done = await change2(...args); h2.view.path = 'Elsewhere/Map.md'; return done; };
   await apply(h2, [findAct(h2, 'a')]); await waitImages(h2);
   assert.equal(h2.view.history.canUndo, false, 'another map in view: its history gets no step of the old map');
 });
@@ -11474,8 +11626,11 @@ test('F08a comparison: it is not a plan or a write, follows the interface langua
 });
 // ---- F08b: "Save as a new card" under the comparison -----------------------------------------------------------------------------
 const cmpSaveHost = (extra = {}) => {
-  const state = { block: null, calls: [], result: { ok: true, nodeId: 'new' }, gate: null };
+  const state = { block: null, calls: [], result: { ok: true, nodeId: 'new' }, gate: null, located: [], gone: new Set() };
+  const titles = { a: 'Topic A', b: 'Topic B', new: 'Comparison: Topic A', n: 'Comparison: Topic A' };
   const host = {
+    topicTitle: id => (state.gone.has(id) ? null : (titles[id] ?? null)),
+    locateTopic: id => { state.located.push(id); return true; },
     comparisonSaveBlock: () => state.block,
     saveComparison: async (comparison, anchor) => { state.calls.push([comparison, anchor]); if (state.gate) await state.gate; return state.result; },
     ...extra
@@ -11494,8 +11649,7 @@ test('F08b comparison save: the button sits under the table and one press saves 
   assert.equal(state.calls.length, 1, 'a second press while it saves does nothing');
   assert.equal(cmpSaveButton(f).disabled, true); assert.equal(cmpSaveButton(f).text, 'Saving…');
   release(); await settle();
-  assert.equal(cmpSaveButton(f).text, 'Saved as a new card'); assert.equal(cmpSaveButton(f).disabled, true);
-  cmpSaveButton(f).click(); await settle(); assert.equal(state.calls.length, 1, 'no duplicate after it was saved');
+  assert.equal(cmpSaveButton(f), undefined, 'nothing that looks like a button to press is left'); assert.match(visibleText(cmpBlock(f)), /Saved as a new card/);
   eq(plain(state.calls[0][1]), cmpAnchor); assert.equal(state.calls[0][0].rows.length, 3);
 });
 test('F08b comparison save (counter-example): blocked = greyed with the reason, nothing called; the reason follows the map at once when refreshPlan is called (merge start / end)', async () => {
@@ -11511,12 +11665,28 @@ test('F08b comparison save (counter-example): blocked = greyed with the reason, 
 test('F08b comparison save (counter-example): a failure says why and the button works again; a throw is a failure too; a saved one stays off after refreshPlan', async () => {
   const { state, host } = cmpSaveHost(); const f = panelFixture(host); cmpOf(f); f.panel.attachComparison(cmpData(), cmpAnchor);
   state.result = { ok: false, reason: 'disk full' }; cmpSaveButton(f).click(); await settle();
-  assert.match(visibleText(cmpBlock(f)), /Not saved: disk full/); assert.equal(cmpSaveButton(f).disabled, false);
+  assert.match(visibleText(cmpBlock(f)), /New card not saved: disk full/); assert.match(f.panel.liveEl.text, /New card not saved: disk full/); assert.equal(cmpSaveButton(f).disabled, false);
   state.result = { ok: true, nodeId: 'n' }; cmpSaveButton(f).click(); await settle(); assert.equal(state.calls.length, 2);
-  assert.equal(cmpSaveButton(f).text, 'Saved as a new card'); assert.doesNotMatch(visibleText(cmpBlock(f)), /Not saved/);
-  f.panel.refreshPlan(); assert.equal(cmpSaveButton(f).disabled, true);
+  assert.match(visibleText(cmpBlock(f)), /Saved as a new card/); assert.doesNotMatch(visibleText(cmpBlock(f)), /not saved/i); assert.match(f.panel.liveEl.text, /Saved as a new card: /, 'a screen reader hears it too');
+  f.panel.refreshPlan(); assert.equal(cmpSaveButton(f), undefined);
   const g = cmpSaveHost({ saveComparison: async () => { throw new Error('boom'); } }); const f2 = panelFixture(g.host); cmpOf(f2); f2.panel.attachComparison(cmpData(), cmpAnchor);
-  cmpSaveButton(f2).click(); await settle(); assert.match(visibleText(cmpBlock(f2)), /Not saved: boom/); assert.equal(cmpSaveButton(f2).disabled, false);
+  cmpSaveButton(f2).click(); await settle(); assert.match(visibleText(cmpBlock(f2)), /New card not saved: boom/); assert.equal(cmpSaveButton(f2).disabled, false);
+});
+test('F08b comparison save: "saved" says where the card is: Locate goes to exactly the new card, and stays usable', async () => {
+  const { state, host } = cmpSaveHost(); const f = panelFixture(host); cmpOf(f); f.panel.attachComparison(cmpData(), cmpAnchor);
+  cmpSaveButton(f).click(); await settle();
+  const locate = () => find(cmpBlock(f), i => i.tag === 'button' && hasClass(i, 'vam-map-chat-line-locate'));
+  assert.ok(locate(), 'a way to the new card stands beside "Saved"'); assert.equal(locate().text, 'Locate ›');
+  locate().click(); locate().click(); eq(state.located, ['new', 'new']); assert.equal(state.calls.length, 1, 'going there writes nothing');
+});
+test('F08b comparison save: undone or deleted, the card is not "saved" any more: the button is back and saves again; redo brings "saved" back', async () => {
+  const { state, host } = cmpSaveHost(); const f = panelFixture(host); cmpOf(f); f.panel.attachComparison(cmpData(), cmpAnchor);
+  cmpSaveButton(f).click(); await settle();
+  state.gone.add('new'); f.panel.refreshPlan();
+  assert.doesNotMatch(visibleText(cmpBlock(f)), /Saved as a new card/); assert.equal(cmpSaveButton(f).text, 'Save as a new card'); assert.equal(cmpSaveButton(f).disabled, false);
+  state.gone.delete('new'); f.panel.refreshPlan(); assert.match(visibleText(cmpBlock(f)), /Saved as a new card/); assert.equal(cmpSaveButton(f), undefined);
+  state.gone.add('new'); f.panel.refreshPlan(); state.result = { ok: true, nodeId: 'n' };
+  cmpSaveButton(f).click(); await settle(); assert.equal(state.calls.length, 2); assert.match(visibleText(cmpBlock(f)), /Saved as a new card/);
 });
 test('F08b comparison save: no host method or no anchor = no button; it follows the interface language; the table itself is unchanged', () => {
   const f = panelFixture(); cmpOf(f); f.panel.attachComparison(cmpData(), cmpAnchor); assert.equal(cmpSaveButton(f), undefined, 'a host without saving has no button');

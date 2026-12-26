@@ -23,7 +23,6 @@ function world(cardIds) {
     searchImages: (query, model, signal, request) => new Promise((resolve, reject) => searches.push({ query, model, signal, request, resolve, reject })),
     probe: async found => { probes.push(found); return found; },
     usedImageKeys: () => new Set(),
-    coverWanted: () => false,
     fetchBytes: async () => new ArrayBuffer(0),
     write: async (...args) => { writes.push(args); return { ok: true }; },
     added: () => {},

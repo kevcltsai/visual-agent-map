@@ -23,6 +23,22 @@ export function regression(app: App): string {
   for (const rule of ['no-deprecated', 'no-unsafe-assignment', 'no-unsafe-call', 'no-unsafe-member-access', 'no-unsafe-argument', 'no-unsafe-return']) assert.ok(rules.has(`@typescript-eslint/${rule}`), `Missing ${rule}`);
 });
 
+// What the official 0.40.0 scan flagged after `check:scan` had passed: each kind must fail `npm run lint` now.
+test('lint reports what the 0.40.0 scan reported', () => {
+  const source = `export interface Parts { global: number }
+export const query = window.matchMedia.bind(window) as typeof window.matchMedia;
+export const observer = (win: Window) => (win as Window & typeof globalThis).ResizeObserver;
+export function draw(doc: Document): Element[] {
+  return [doc.createElement("button"), doc.createElementNS("http://www.w3.org/2000/svg", "polygon")];
+}
+`;
+  const result = spawnSync(process.execPath, ['node_modules/eslint/bin/eslint.js', '--stdin', '--stdin-filename', 'main.ts', '--max-warnings=0', '--format', 'json'], { cwd: root, input: source, encoding: 'utf8' });
+  assert.equal(result.status, 1, result.stderr);
+  const found = JSON.parse(result.stdout).flatMap(file => file.messages.map(message => `${message.line} ${message.ruleId}`));
+  for (const each of ['1 obsidianmd-scan/no-global-this', '2 @typescript-eslint/no-unnecessary-type-assertion', '3 obsidianmd-scan/no-global-this', '5 obsidianmd-scan/prefer-create-el']) assert.ok(found.includes(each), `${each} not in ${found.join(', ')}`);
+  assert.equal(found.filter(each => each === '5 obsidianmd-scan/prefer-create-el').length, 2);
+});
+
 test('artifact gate rejects invalid manifests, version drift and missing distribution files', async () => {
   const files = ['main.js', 'manifest.json', 'styles.css', 'README.md', 'README.zh-TW.md', 'INSTALL.md', 'LICENSE', 'NOTICE', 'LICENSES/AGPL-3.0-only.txt', 'LICENSES/Apache-2.0.txt', 'LICENSES/ASSET-ATTRIBUTIONS.md', 'scripts/prepare-release-source.mjs', '.github/workflows/release.yml', 'response-schema.json', 'package.json', 'package-lock.json', 'versions.json'];
   const parent = mkdtempSync(join(tmpdir(), 'vam-compliance-'));

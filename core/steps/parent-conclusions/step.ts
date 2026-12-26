@@ -28,6 +28,8 @@ export interface ParentConclusionsRequest {
 }
 export interface ParentSentence {
   id: string;
+  /** The words of the cards below that the sentence rests on, as the AI copied them; {@link refusedSentence} looks them up. */
+  basis: string[];
   text: string;
 }
 
@@ -45,8 +47,9 @@ export const PARENT_CONCLUSIONS_SCHEMA = {
       items: {
         type: "object",
         additionalProperties: false,
-        properties: { id: text, text },
-        required: ["id", "text"]
+        // "basis" stands before "text", so it is written first: the sentence is made from it, not explained afterwards.
+        properties: { id: text, basis: { type: "array", items: text }, text },
+        required: ["id", "basis", "text"]
       }
     }
   },
@@ -61,7 +64,8 @@ export function parseParentConclusions(raw: string, sent: readonly string[]): Pa
   const said: ParentSentence[] = [];
   for (const item of cards as (Partial<Record<keyof ParentSentence, unknown>> | null)[]) {
     if (typeof item?.id !== "string" || typeof item.text !== "string" || !left.delete(item.id)) continue;
-    said.push({ id: item.id, text: item.text.trim() });
+    const basis = Array.isArray(item.basis) ? item.basis.filter(piece => typeof piece === "string") : [];
+    said.push({ id: item.id, basis, text: item.text.trim() });
   }
   if (cards.length && !said.length) throw new Error("The reply names no card that was sent");
   return said;
@@ -70,7 +74,7 @@ export function parseParentConclusions(raw: string, sent: readonly string[]): Pa
 /** Rewrites the sentences that only name the topic of a card into what the cards under it show. Structure and titles are not in its reach. */
 export const parentConclusionsStep: StepDefinition<ParentConclusionsRequest, ParentSentence[]> = {
   id: "parent-conclusions",
-  version: 1,
+  version: 2,
   render: request =>
     renderTemplate(instructionLanguageOf(request.language) === "zh" ? promptZh : promptEn, {
       asked: JSON.stringify(clip(request.asked, ASKED_CHARS)),

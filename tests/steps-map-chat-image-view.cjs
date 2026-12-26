@@ -1105,7 +1105,7 @@ test('place_image write (behaviour): one transaction adds an annotated image wit
 });
 
 for (const [name, flag] of [['paired region with the flag', true], ['converted paired region (no flag)', false]])
-  test(`map chat picture placement refuses a Living Node card (${name}): no detail write, no cover embed, bytes unchanged`, async () => {
+  test(`map chat picture placement refuses a Living Node card (${name}): no detail write, bytes unchanged`, async () => {
     const h = await harness();
     const node = h.view.map.nodes.find(n => n.id === h.ids.a);
     let text = h.contents.get(node.path);
@@ -1114,13 +1114,9 @@ for (const [name, flag] of [['paired region with the flag', true], ['converted p
     const before = h.contents.get(node.path);
     const block = { query: 'q', nodeId: node.id, nodeTitle: node.title, canvas: false, mapPath: MAP, mapId: 'map-a', state: 'searching', items: [] };
     const candidate = { url: 'https://example.org/a.png', title: 'A', source: 'https://example.org' };
-    const noCover = await h.view.chatTurns.images.placeNow(block, candidate, () => true, null);
-    assert.equal(noCover.ok, false);
+    const placed = await h.view.chatTurns.images.placeNow(block, candidate, () => true);
+    assert.equal(placed.ok, false);
     assert.equal(h.contents.get(node.path), before, 'the detail write is refused');
-    // The cover embed is a second write path of the same placement; it must refuse on its own bytes too.
-    const entry = await h.view.chatTurns.images.coverWrite(block, { name: 'a.png', data: PNG.buffer.slice(0) }, () => true).catch(() => null);
-    assert.equal(entry, null);
-    assert.equal(h.contents.get(node.path), before, 'the cover embed is refused');
   });
 
 // ---- G06a: move_anchor is a plan, written once on confirmation -----------------------------------------------------------
@@ -1417,7 +1413,8 @@ test('A4 wording: each code of a canvas search has its own sentence, in the line
   // The failed row and the saved record use the same words; the code and the looking flag are kept by settle and drawn.
   assert.match(methodOf(CHAT_IMAGES_SRC, 'buildImageResult'), /imageCheckWords\(block\)/);
   assert.match(methodOf(CHAT_IMAGES_SRC, 'buildImageResult'), /current\.looking\s*\?\s*t\("ui\.map_chat_images_looking"\)/);
-  assert.match(methodOf(CHAT_SRC, 'settleImages'), /"code"/);
+  assert.match(methodOf(CHAT_SRC, 'settleImages'), /patch: ImagePatch\)[\s\S]*settleImages\(block, patch\)/);
+  assert.match(fsOf.readFileSync(pathOf.join(__dirname, '..', 'experiences', 'visual-map', 'chat-search-blocks.ts'), 'utf8'), /type ImagePatch = [^;]*"code"[\s\S]*Object\.assign\(block, patch\)/);
   assert.match(fsOf.readFileSync(pathOf.join(__dirname, '..', 'experiences', 'visual-map', 'map-chat-turn-record.ts'), 'utf8'), /imageCheckWords\(block\)/);
   assert.match(methodOf(CONTROL_SRC, 'settleChatImages'), /"code"/);
 });

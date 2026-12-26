@@ -23,7 +23,6 @@ import { drawNameOffer } from "./chat-name-offer";
 import { type BookAnswer } from "./map-chat-book-ask";
 import {
   chainReplyText,
-  placedImage,
   settledLine,
   onceImageLines,
   restoredLine,
@@ -52,6 +51,7 @@ import {
 import { ChatReplyBasis } from "./chat-reply-basis";
 import { loggedRows, programAsked } from "./chat-rows";
 import { allUndone, followUndos, markWritten, offersName, offersUndo, standKey, type ReplyWrites } from "./chat-undone";
+import { ChatSearchBlocks, coverSignature, type ImagePatch } from "./chat-search-blocks";
 import { ChatImages, NextStep } from "./chat-images";
 import { ChatPlanCard } from "./chat-plan-card";
 import { ChatImpact } from "./chat-impact";
@@ -223,11 +223,12 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     return new ChatPlanCard({
       topicTitle: id => this.host.topicTitle(id),
       comparisonSaveBlock: (comparison, anchor) => this.host.comparisonSaveBlock?.(comparison, anchor) ?? null,
-      comparisonSaver: () =>
-        this.host.saveComparison && ((comparison, anchor) => this.host.saveComparison!(comparison, anchor)),
+      comparisonSaver: () => this.host.saveComparison?.bind(this.host),
+      buildResultLine: (list, line) => this.taskDetail.buildResultLine(list, line),
       makeInert: control => this.replyParts.makeInert(control),
       focusInput: () => this.focusInput(),
       renderLog: () => this.renderLog(),
+      announce: text => this.announceImages(text),
       rowOf: message => this.rows.get(message)?.row,
       hintEl: () => this.hintEl,
       working: () => this.working,
@@ -532,6 +533,11 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
       retireChoices: picked => this.retireChoices(picked)
     });
   }
+  readonly searches = new ChatSearchBlocks({
+    messages: () => this.messages,
+    renderLog: () => this.renderLog(),
+    announce: text => this.announceImages(text)
+  });
   readonly nextStep = new NextStep(this, m => this.host.sendUpgrade?.(m));
   private cardBarPart?: ChatCardBar;
   get cardBar(): ChatCardBar {
@@ -1343,8 +1349,8 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
   }
   /** Draws the waiting plan card again, so its Apply follows whether the map can be written now (a presentation began or ended). */
   refreshPlan(): void {
-    // A comparison still waiting to be saved follows the same gate (a merge began or ended), so its button is greyed at once.
-    if (this.pendingPlan() || this.messages.some(message => message.comparisonSave?.state === "idle")) this.renderLog();
+    // A comparison follows the same gate (a merge began or ended), so its button is greyed at once, and what it was saved as.
+    if (this.pendingPlan() || this.messages.some(message => message.comparisonSave)) this.renderLog();
   }
   /** The plan card still waiting for an answer, if any. */
   pendingPlan(): MapChatPlanCard | null {
@@ -1462,31 +1468,11 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
   }
   /** A picture search starts under the last answer. The block is shown at once and changes with {@link settleImages}. */
   addImages(block: MapChatImages): void {
-    const last = this.messages.at(-1);
-    if (!last || last.role !== "assistant") return;
-    last.images = [...(last.images ?? []), block];
-    this.renderLog();
+    this.searches.addImages(block);
   }
-  /**
-   * A picture search ended (or was stopped): the block takes `patch` and its row is laid out again. The keyboard stays where it
-   * is, and the reader hears one sentence (after the reply that is streaming now, if one is).
-   */
-  settleImages(block: MapChatImages, patch: Partial<Pick<MapChatImages, "state" | "reason" | "items" | "code">>): void {
-    const message = this.messages.find(candidate => candidate.images?.includes(block));
-    if (!message) return;
-    Object.assign(block, patch);
-    if (block.state !== "searching") {
-      block.stop = undefined;
-      block.looking = undefined;
-    }
-    this.renderLog();
-    // One sentence for the whole group, once its last search has ended (a sentence per card would flood the reader).
-    if (block.state === "searching" || (message.images ?? []).some(other => other.state === "searching")) return;
-    const placed = (message.images ?? []).filter(other => placedImage(other)).length;
-    const missed = (message.images ?? []).length - placed;
-    this.announceImages(
-      missed ? t("ui.map_chat_images_summary_0_1", placed, missed) : t("ui.map_chat_images_summary_0", placed)
-    );
+  /** A picture search ended (or was stopped): the block takes `patch`, and the reader hears one sentence for the whole group. */
+  settleImages(block: MapChatImages, patch: ImagePatch): void {
+    this.searches.settleImages(block, patch);
   }
   /** A queued search got a free place and starts: its row says so. */
   markImagesRunning(block: MapChatImages): void {
@@ -2016,7 +2002,6 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     this.refreshSave();
     try {
       const result = await this.host.saveTranscript(turns);
-      // The keyboard stays on the button; the reader is told once.
       if (result.ok) this.savedTurnCount = turns.length;
       this.announceImages(result.ok ? t("ui.map_chat_saved_0", result.path) : result.reason);
     } finally {
@@ -2378,6 +2363,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
       t("ui.map_chat_record_stale_short"),
       message.error ? "e" : "",
       (message.images ?? []).map(block => `${block.state}:${block.looking ? 1 : 0}:${block.code ?? ""}`).join(","),
+      coverSignature(message),
       message.technical ?? "",
       t("ui.technical_details"),
       t("ui.copy_technical_details"),
@@ -2394,7 +2380,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
         ? `cmp:${JSON.stringify(message.comparison)}:${t("ui.map_chat_comparison_title")}:${t("ui.map_chat_comparison_unknown")}:${this.planCard.comparisonTitles(message.comparison)}`
         : "",
       message.comparisonSave
-        ? `cmpsave:${message.comparisonSave.state}:${message.comparisonSave.reason ?? ""}:${this.planCard.comparisonBlock(message) ?? ""}:${t("ui.map_chat_comparison_save")}:${t("ui.map_chat_comparison_saved")}:${t("ui.map_chat_comparison_saving")}`
+        ? `cmpsave:${this.planCard.comparisonState(message.comparisonSave)}:${message.comparisonSave.nodeId ?? ""}:${message.comparisonSave.reason ?? ""}:${this.planCard.comparisonBlock(message) ?? ""}:${t("ui.map_chat_comparison_save")}:${t("ui.map_chat_comparison_saved")}:${t("ui.map_chat_comparison_saving")}`
         : "",
       offersName(message) ? `name:${message.nameOffer!.title}:${this.working}` : "",
       message.bookOffer ? `book:${t("ui.map_chat_book_offer")}` : "",
@@ -2533,6 +2519,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     drawNameOffer(row, message, this.working);
     this.replyParts.buildBasis(row, message);
     if (message.images?.length) this.imageParts.buildImages(row, message.images);
+    if (message.covers) this.imageParts.buildCovers(row, message.covers);
     if (message.comparison) this.planCard.buildComparison(row, message.comparison, message);
     if (this.chainWaitingState && this.messages.at(-1) === message) this.chainWait.buildChainWait(row);
     if (message.seenImage) this.replyParts.buildSeen(row, message.seenImage.note);

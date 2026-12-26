@@ -2598,7 +2598,7 @@ export class VisualAgentMapView extends ItemView {
         else this.mapFiles.openMapSwitcher();
       });
     }
-    this.headerBar.renderNewMapButton(toolbar);
+    this.headerBar.renderBesideTitle(toolbar);
     if (this.map && this.map.nodes.length && !this.noteLoading.notesLoading())
       this.researchPaint.renderResearchProgress(toolbar, this.treeProof.levels.plainProgress());
     const headerActions = toolbar.createDiv("vam-toolbar-actions");
@@ -3765,8 +3765,7 @@ export class VisualAgentMapView extends ItemView {
       sendUpgrade: text => this.chatTurns.sendPlain(text),
       ...this.chatMapLinks.titleHost(this.treeProof.levels),
       bookReady: () => bookReadiness(this.map),
-      comparisonSaveBlock: (comparison, anchor) => this.comparisons.block(comparison, anchor),
-      saveComparison: (comparison, anchor) => this.comparisons.save(comparison, anchor),
+      ...this.chatMapLinks.comparisonHost(() => this.comparisons),
       deselectTopic: id =>
         this.selectionState.applySelectionChange(this.selection.deselect(id), { keepChatImage: true }),
       send: () => this.topicChatWindows.cardAi.send() || turns.send(),

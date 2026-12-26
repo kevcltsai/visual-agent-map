@@ -9,6 +9,8 @@ import { LEVEL_FOOT, LEVEL_TOP, type Heights, type LevelBox, type LevelFace, typ
 /** Narrower than this everything stands under each other. The screen alone decides, never a title. */
 const STACKED = 720;
 const SIDES = 48;
+/** With both side panels open a tab can be 230 wide: narrower than this no map gets, and what does not fit is cut off at the left. */
+const NARROWEST = 180;
 const GAP = 9;
 /** Cards stand this near before anything is made smaller, and two lists of small cards never nearer than LISTS. */
 const LEAST_GAP = 5;
@@ -131,9 +133,10 @@ const howMany = (width: number, each: number): number =>
   Math.max(1, Math.min(MOST_COLUMNS, Math.floor((width + BESIDE_EACH_OTHER) / (each + BESIDE_EACH_OTHER))));
 /** `small`: the map has cards below its first-level cards; without them only words stand there. */
 /** How wide a map with its third level is drawn; folded it keeps this left edge, so the switch stays where it was pressed. */
-export const widthWithCards = (width: number): number => Math.min(WIDEST_WITH_CARDS, Math.max(240, width - SIDES));
+export const widthWithCards = (width: number): number =>
+  Math.min(WIDEST_WITH_CARDS, Math.max(NARROWEST, width - SIDES));
 export function flowColumns(width: number, names: boolean, size: TopicSize = "short", small?: SmallCards): FlowColumns {
-  const room = small ? widthWithCards(width) : Math.min(WIDEST, Math.max(240, width - SIDES));
+  const room = small ? widthWithCards(width) : Math.min(WIDEST, Math.max(NARROWEST, width - SIDES));
   if (width < STACKED)
     return {
       stacked: true,

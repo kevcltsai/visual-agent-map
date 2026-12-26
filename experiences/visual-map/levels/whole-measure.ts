@@ -352,7 +352,7 @@ export class WholeMeasure {
       },
       (card, topic) => {
         across = small ? acrossUnder(card - 10, small.each) : 1;
-        return this.measure(tree, card, topic, card - 10, { across });
+        return this.measure(tree, card, topic, card - 10, { across }, undefined, undefined, false);
       }
     );
     return { ...said, across };
@@ -365,7 +365,8 @@ export class WholeMeasure {
     names: number,
     { across, fold, tight }: Pick<SmallCards, "across" | "fold" | "tight">,
     lines?: number,
-    topicLines?: number
+    topicLines?: number,
+    fluid = true
   ): Heights {
     const branches = tree.kids(tree.rootId);
     const known = this.heights;
@@ -382,6 +383,7 @@ export class WholeMeasure {
         look,
         tag?.text,
         !!picture,
+        fluid,
         this.hidden(id, tree),
         status,
         root ? topicLines : lines
@@ -408,6 +410,7 @@ export class WholeMeasure {
         more: this.hidden(id, tree),
         topic: root,
         whole: true,
+        fluid,
         lines: root ? topicLines : lines
       } as const;
       const box = { x: 0, y: 0, w: root ? topic! : card, h: 0 };

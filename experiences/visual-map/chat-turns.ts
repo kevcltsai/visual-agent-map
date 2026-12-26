@@ -20,7 +20,7 @@ import type { TopicSelection } from "./topic-selection";
 import type { HistoryTravel } from "./history-travel";
 import type { RunAvailability } from "./run-availability";
 import type { CardTaskContext } from "./card-task-context";
-import type { MapChatHost } from "./map-chat-types";
+import type { MapChatCovers, MapChatHost } from "./map-chat-types";
 import type { TransactionEntry } from "./map-transaction";
 import type { PlanPreview } from "./chat-plan-overlay";
 import { ChatRequest, type ChatRequestHost } from "./chat-request";
@@ -29,6 +29,8 @@ import { ChatMapSwitch, type ChatMapSwitchHost } from "./chat-map-switch";
 import { ChatRollup, type ChatRollupHost } from "./chat-rollup";
 import type { ChatHighlight } from "./chat-highlight";
 import type { ChatPicture } from "./chat-picture";
+import { ChatCoverFinder, type ChatCoverHost } from "./chat-cover-finder";
+import { ChatCoverWrites } from "./chat-cover-writes";
 import { ChatImagesStart } from "./chat-images-start";
 import { ChatImageFinder, type ChatImagePorts } from "./chat-image-finder";
 import { ChatActionStart } from "./chat-action-start";
@@ -156,6 +158,7 @@ export interface ChatTurnAi
   /** `hooks`: what the caller says while a notice is open (see {@link MapChatConversationPorts.confirmAiUsage}). */
   confirmAiUsage: VisualAgentMapPlugin["confirmAiUsage"];
   searchImages: VisualAgentMapPlugin["searchImages"];
+  coverSources: ChatCoverHost["sources"];
   work: ChatTurnWork;
   taskKey(): string;
   stopResearch(key: string): void;
@@ -281,6 +284,8 @@ export class ChatTurns {
   private readonly combine: ChatCombine;
   /** Picture searches the chat started, and the writes behind them; closing the view or leaving the map stops them. */
   private readonly imageFinder: ChatImageFinder;
+  private readonly covers: ChatCoverFinder;
+  private readonly coverRecords = new WeakMap<MapChatCovers, MapChatTurnRecord>();
   private readonly imagesStart: ChatImagesStart;
   private readonly images: ChatImageWrites;
 
@@ -388,6 +393,7 @@ export class ChatTurns {
       chatTurn: () => this.state,
       chatLog: () => this.records,
       chatImageFinder: () => this.imageFinder,
+      chatCoverFinder: () => this.covers,
       chatChainRunner: () => this.chain,
       mapChatConversation: () => this.conversation,
       planPreview: () => show.preview(),
@@ -416,6 +422,7 @@ export class ChatTurns {
     });
     this.images = new ChatImageWrites(this.imageWritesPorts());
     this.imageFinder = new ChatImageFinder(this.imageFinderPorts());
+    this.covers = new ChatCoverFinder(this.coverPorts());
     this.imagesStart = new ChatImagesStart({
       session,
       chatTurn: () => this.state,
@@ -469,6 +476,7 @@ export class ChatTurns {
       runAvailability: () => map.locks(),
       chatHighlight: () => show.highlight(),
       chatImageStart: () => this.imagesStart,
+      chatCovers: () => this.covers,
       chatResearch: () => this.research,
       chatExpander: () => this.expander,
       chatCombine: () => this.combine,
@@ -497,7 +505,7 @@ export class ChatTurns {
     return this.chain.current ?? null;
   }
   get searchesPictures(): boolean {
-    return this.imageFinder.isRunning();
+    return this.imageFinder.isRunning() || this.covers.isRunning();
   }
   /** The cards of the running turn as far as the AI has written them. */
   get growing(): MapChatConversation["growing"] {
@@ -754,12 +762,8 @@ export class ChatTurns {
       searchImages: (words, model, signal, said) => ai.searchImages(words, model, signal, undefined, said),
       probe: (found, signal, minEdge) => this.images.probe(found, signal, minEdge),
       usedImageKeys: () => this.images.keysOfMap(),
-      coverWanted: block => {
-        const node = this.images.coverTarget(block);
-        return !!node && this.images.hasNoCover(node);
-      },
       fetchBytes: url => this.images.fetchImage(url),
-      write: (block, candidate, alive, cover) => this.images.placeNow(block, candidate, alive, cover),
+      write: (block, candidate, alive) => this.images.placeNow(block, candidate, alive),
       models: () => this.images.models(),
       canvasPreflight: (block, model) => this.images.canvasRefusal(block) ?? this.images.lookRefusal(model),
       writeCanvas: (block, _candidate, file, alive) => this.images.writeCanvas(block, file, alive),
@@ -775,6 +779,53 @@ export class ChatTurns {
       },
       running: (chat, block) => chat.markImagesRunning(block),
       settle: (chat, block, patch) => this.control.settleChatImages(chat, block, patch)
+    };
+  }
+  private coverPorts(): ChatCoverHost {
+    const { map, ai, show } = this.host;
+    const writes = new ChatCoverWrites({
+      get app() {
+        return map.app();
+      },
+      get plugin() {
+        return map.store();
+      },
+      get session() {
+        return map.session();
+      },
+      closed: () => map.closed(),
+      held: node => map.locks().isMerging(node.id) || ai.work.cardRuns().holds(node, "write"),
+      updateHistoryButtons: () => map.history().updateHistoryButtons()
+    });
+    return {
+      session: () => map.session(),
+      closed: () => map.closed(),
+      chat: () => show.panel(),
+      sources: () => ai.coverSources(),
+      writes: () => writes,
+      frontmatterOf: path => {
+        const file = map.app().vault.getAbstractFileByPath(path);
+        return file instanceof TFile ? map.app().metadataCache.getFileCache(file)?.frontmatter : null;
+      },
+      resolveLink: (link, from) => map.app().metadataCache.getFirstLinkpathDest(link, from),
+      locked: id => !!map.locks().aiLockReason("write", [id]),
+      onTab: id => map.onTab(id),
+      models: () => ({ choice: map.locks().chatChoice(), search: this.images.models().search }),
+      modelLabel: model => map.store().modelLabel(model),
+      confirmUsage: model => ai.confirmAiUsage(model, async () => undefined),
+      searchImages: (words, model, signal, request) => ai.searchImages(words, model, signal, undefined, request),
+      download: (url, signal) => this.imageFinder.download(url, signal),
+      readNote: (path, open) => map.store().repo.readNote(path, open),
+      usageMapField: () => map.cards().usageMapField(),
+      added: (chat, block) => {
+        chat.addCovers(block);
+        if (this.state.chatLastRecord) this.coverRecords.set(block, this.state.chatLastRecord);
+      },
+      changed: (chat, block) => {
+        chat.refreshCovers(block);
+        // The saved conversation keeps the result line only: written when a search ends, not at each of hundreds of covers.
+        if (block.state !== "searching") this.coverRecords.get(block)?.relines();
+      }
     };
   }
   private writerPorts(): ChatWriterPorts {
@@ -955,6 +1006,7 @@ export class ChatTurns {
       requestChat: (...args) => ai.requestChat(...args),
       researchSent: () => this.state.chatResearchSent,
       autoApply: () => this.state.chatAutoApply,
+      countCovers: (actions, selected) => this.covers.counted(actions, selected),
       planOptions: (run, request) => {
         const { path } = map.session();
         return {

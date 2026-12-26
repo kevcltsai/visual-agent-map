@@ -5,6 +5,8 @@ import {
   imageCheckWords,
   type MapChatLine,
   type MapChatChoices,
+  coverWords,
+  type MapChatCovers,
   type MapChatImages,
   clip
 } from "./map-chat-types";
@@ -24,6 +26,33 @@ export class ChatImages {
     if (live.length) this.buildImageResult(row, live);
     const old = blocks.filter(block => block.stale);
     if (old.length) this.buildStaleImages(row, old);
+  }
+  /** The cover searches of a reply: how far they are, and the cards still empty with a way to look again. */
+  buildCovers(row: HTMLElement, blocks: readonly MapChatCovers[]): void {
+    for (const block of blocks) {
+      const box = row.createDiv({
+        cls: "vam-map-chat-images",
+        attr: { role: "group", "aria-label": t("ui.topic_cover") }
+      });
+      const [head, ...rest] = coverWords(block);
+      box.createDiv({ cls: "vam-map-chat-images-status", text: head });
+      for (const text of rest) box.createDiv({ cls: "vam-map-chat-images-progress", text });
+      if (block.missed.length)
+        box.createDiv({
+          cls: "vam-map-chat-images-reason vam-map-chat-covers-missed",
+          text: block.missed.map(card => clip(card.title, 80)).join(t("ui.map_chat_kind_choice_topics_separator"))
+        });
+      const button = (text: string, press: (() => void) | undefined): void => {
+        if (!press) return;
+        const el = box.createEl("button", { cls: "vam-map-chat-images-stop", text, attr: { type: "button" } });
+        el.addEventListener("click", press);
+      };
+      button(t("ui.map_chat_covers_stop"), block.stop && (() => block.stop?.()));
+      button(
+        t("ui.map_chat_covers_again_0", block.missed.length + block.unfinished),
+        block.again && (() => block.again?.())
+      );
+    }
   }
   private buildImageResult(row: HTMLElement, blocks: MapChatImages[]): void {
     const pending = blocks.filter(block => block.state === "searching");
@@ -138,7 +167,12 @@ export class ChatImages {
 
   /** A result the reader still has to look at: anything not done, and a picture line where some card got no picture. */
   needsLook(line: MapChatLine): boolean {
-    return line.status !== "done" || !!line.loud || !!line.imageGroup?.some(block => !placedImage(block));
+    return (
+      line.status !== "done" ||
+      !!line.loud ||
+      !!line.covers?.missed.length ||
+      !!line.imageGroup?.some(block => !placedImage(block))
+    );
   }
   buildChoices(row: HTMLElement, choices: MapChatChoices, undone = false): void {
     if (choices.upgrade && undone) return;

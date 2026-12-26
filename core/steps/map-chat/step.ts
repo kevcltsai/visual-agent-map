@@ -98,7 +98,14 @@ const BOOK_PLAN_BUSY_KINDS: ReadonlySet<string> = new Set([
 ]);
 /** At most this many structure items in one reply (the whole-book plan's own cap). */
 const BOOK_STRUCTURE_ITEM_LIMIT = 6;
-export const MAP_RUN_ACTIONS = ["research_standard", "expand", "synthesize", "merge", "find_images"] as const;
+export const MAP_RUN_ACTIONS = [
+  "research_standard",
+  "expand",
+  "synthesize",
+  "merge",
+  "find_images",
+  "find_covers"
+] as const;
 export type MapRunAction = (typeof MAP_RUN_ACTIONS)[number];
 /** Research modes a reply may name; "" (not named) is read as the map's remembered mode by the view. */
 export const MAP_CHAT_RESEARCH_MODES = ["quick", "standard"] as const;
@@ -171,7 +178,7 @@ export type MapChatAction =
       nodeIds: string[];
       /** merge: title of the merged card. */
       title: string;
-      /** expand: optional direction. research_standard: extra requirements for the research. find_images: the search words ("" = the target card's title, decided by the view). */
+      /** expand: optional direction. research_standard: extra requirements for the research. find_images: the search words ("" = the target card's title, decided by the view). find_covers: what the user wants the covers to look like. */
       direction: string;
       /**
        * expand: the levels the user named; absent = not named (a card with a parent then grows one level, a root card its whole
@@ -197,7 +204,12 @@ export type MapChatAction =
       videosOff?: true;
       /** research_standard: true = retry the targets on the other provider (this run only); the view honours it only for targets that offer `retryWith`. Present only when true. */
       otherProvider?: true;
-      rewrite?: true; // research_standard: true = the user explicitly asked for the whole note to be rewritten; the write-back replaces it ("fresh", with a backup) for this run only. Present only when true.
+      rewrite?: true; // find_covers: replace covers that are there. research_standard: true = the user explicitly asked for the whole note to be rewritten; the write-back replaces it ("fresh", with a backup) for this run only. Present only when true.
+      /** find_covers: every card of the map, or also every card below the targets; the program works out which (core/cover-targets.ts). */
+      all?: true;
+      branch?: true;
+      /** find_covers, set by the program only, for the plan and the labels: the cards that get a cover, and how many stay as they are. */
+      covers?: { ids: string[]; kept: number };
       quick?: true; // research_standard: the user named the quick research; set by the program (core/quick-research.ts), never by the model
     }
   /**
@@ -989,6 +1001,7 @@ export function parseMapChat(
           // mode and images only mean something to a research; every other action ignores them. A reply of version 5 or earlier
           // has `depth` instead of `mode`: a named depth reads as Standard, an empty one as not named.
           const research = action === "research_standard";
+          const covers = action === "find_covers";
           let given = research ? text("mode", false) : "";
           if (given && !(MAP_CHAT_RESEARCH_MODES as readonly string[]).includes(given)) throw new Dropped("bad_value");
           if (research && !given && item.mode === undefined) {
@@ -1012,7 +1025,9 @@ export function parseMapChat(
             // Only a boolean `true` counts: a missing field (an older reply) or a string "true" is false.
             ...(research && flag("needsWeb") ? { needsWeb: true as const } : {}),
             ...(research && flag("otherProvider") ? { otherProvider: true as const } : {}),
-            ...(research && flag("rewrite") ? { rewrite: true as const } : {}),
+            ...((research || covers) && flag("rewrite") ? { rewrite: true as const } : {}),
+            ...(covers && flag("all") ? { all: true as const } : {}),
+            ...(covers && flag("branch") ? { branch: true as const } : {}),
             // "Not this time" wins over "this time": an action that says both is read as the stricter, off.
             ...(research && mode !== "quick" && flag("imagesOff") ? { imagesOff: true as const } : {}),
             ...(research && mode !== "quick" && flag("videos") && !flag("videosOff") ? { videos: true as const } : {}),
@@ -1422,7 +1437,7 @@ export function renderMapChatSteer(text: string): string {
 /** One conversation turn: the user's message plus the context the panel gathered. The reply is JSON; actions are applied by the view. */
 export const mapChatStep: StepDefinition<MapChatRequest, MapChatResult> = {
   id: "map-chat",
-  version: 54,
+  version: 55,
   render: request => {
     const language = request.contentLanguage ?? request.language;
     const zh = instructionLanguageOf(language) === "zh";

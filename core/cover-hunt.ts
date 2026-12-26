@@ -1,0 +1,276 @@
+/**
+ * Finds a cover for many cards. Pure: every AI call, request, wait and write is a port.
+ *
+ * One way that finds nothing is never the end of a card (owner 2026-12-26: the only reason a cover may stay empty is that finding
+ * one took too long). The ways, over and over until the card's time is up: the AI names phrases (the subject itself, a scene, a
+ * symbol for the idea), the program asks Wikimedia Commons, the AI picks among what came or goes another way; a card that Commons
+ * did not serve is also looked for by the AI's own web search. The AI looks at up to 20 cards in a call, and the cards left over
+ * from several calls are asked about together.
+ */
+import { imageKey } from "./image-keys";
+import { mapPool } from "./map-pool";
+import { COVER_ASK_CANDIDATES, COVER_ASK_CARDS, type CoverAnswer, type CoverAskCard } from "./steps/cover-search/step";
+
+/**
+ * How long one card is looked for. Only time spent on it counts: never its place in the queue, a wait Commons asked for, or
+ * another AI task that holds its note. Not measured yet: reckoned from the program's own limits so that every way gets at least
+ * one full turn (three AI calls of about 30 s, two rounds on Commons of about 6 s, one web search of about 60 s).
+ */
+export const COVER_CARD_MS = 180_000;
+/** An AI call counts as at least this long, so that answers that come at once cannot keep a card going for hundreds of calls. */
+export const COVER_ASK_FLOOR_MS = 10_000;
+/** Groups of cards worked on at the same time, and web searches at the same time in each. */
+const GROUPS = 2;
+const WEB_AT_ONCE = 2;
+/** From this many unsuccessful looks on, the web search helps too (a card Commons has nothing for gets it one look earlier). */
+const WEB_FROM_LOOK = 3;
+/** This many failures in a row, and a service counts as not working. */
+const FAILS_MAX = 3;
+const RETRY_MS = 5_000;
+const LIMITED_WAIT_MS = 60_000;
+const LIMITED_WAITS_MAX = 5;
+
+export interface CoverCard {
+  id: string;
+  title: string;
+  parent: string;
+  summary: string;
+}
+export interface CoverCandidate {
+  title: string;
+  url: string;
+  source: string;
+  about: string;
+  /** Author and license, as the file page gives them. */
+  credit: string;
+}
+export type CommonsAnswer = { found: CoverCandidate[] } | { limited: true } | { down: true };
+export interface CoverHuntPorts<File> {
+  ask(cards: readonly CoverAskCard[]): Promise<Map<string, CoverAnswer>>;
+  /** `ms`: how long the request itself took, without its wait in the queue. */
+  commons(phrase: string, skip: (url: string) => boolean): Promise<CommonsAnswer & { ms: number }>;
+  /** The AI's web search: only pictures whose own page names what was asked for. */
+  web(words: string): Promise<CoverCandidate[]>;
+  /** The checked picture file, or null when it cannot be used. */
+  download(candidate: CoverCandidate): Promise<File | null>;
+  /** "left": the card is not to be written any more (locked, gone, or it got a cover meanwhile). Waits while another task holds the note. */
+  place(card: CoverCard, candidate: CoverCandidate, file: File): Promise<"placed" | "left">;
+  settled(card: CoverCard, outcome: "placed" | "left" | "timeout"): void;
+  now(): number;
+  sleep(ms: number): Promise<void>;
+  signal: AbortSignal;
+}
+/** `failed`: the run ended because a service did not work, not because time ran out; cards without an outcome were not looked for to the end. */
+export type CoverHuntEnd = { kind: "done" } | { kind: "stopped" } | { kind: "failed"; error: unknown };
+
+interface Work {
+  card: CoverCard;
+  spent: number;
+  looks: number;
+  webs: number;
+  tried: string[];
+  candidates: CoverCandidate[];
+  refused: Set<string>;
+}
+
+class HuntEnded extends Error {}
+
+/** No picture serves two cards of a run. */
+export async function huntCovers<File>(
+  cards: readonly CoverCard[],
+  ports: CoverHuntPorts<File>,
+  limitMs = COVER_CARD_MS
+): Promise<CoverHuntEnd> {
+  const queue: Work[] = cards.map(card => ({
+    card,
+    spent: 0,
+    looks: 0,
+    webs: 0,
+    tried: [],
+    candidates: [],
+    refused: new Set()
+  }));
+  const used = new Set<string>();
+  const fails = { ask: 0, commons: 0, web: 0 };
+  let limitedWaits = 0;
+  let failure: { error: unknown } | null = null;
+  const placing: Promise<void>[] = [];
+
+  const going = (): void => {
+    if (ports.signal.aborted || failure) throw new HuntEnded();
+  };
+  const fail = (error: unknown): never => {
+    failure ??= { error };
+    throw new HuntEnded();
+  };
+  const timed = async <T>(work: Work, run: () => Promise<T>): Promise<T> => {
+    const start = ports.now();
+    try {
+      return await run();
+    } finally {
+      work.spent += ports.now() - start;
+    }
+  };
+  const ask = async (group: readonly Work[]): Promise<Map<string, CoverAnswer>> => {
+    for (;;) {
+      going();
+      const start = ports.now();
+      try {
+        const answers = await ports.ask(
+          group.map(work => ({
+            ...work.card,
+            tried: work.tried,
+            candidates: work.candidates.map(({ title, about }) => ({ title, about }))
+          }))
+        );
+        fails.ask = 0;
+        const took = Math.max(ports.now() - start, COVER_ASK_FLOOR_MS);
+        for (const work of group) work.spent += took;
+        return answers;
+      } catch (error) {
+        going();
+        if (++fails.ask >= FAILS_MAX) fail(error);
+        await ports.sleep(RETRY_MS * fails.ask);
+      }
+    }
+  };
+  /** Takes the first of `picks` that downloads. The write goes on by itself: a note held by another task must not hold up the rest. */
+  const take = async (work: Work, picks: readonly CoverCandidate[]): Promise<boolean> => {
+    for (const candidate of picks) {
+      going();
+      const key = imageKey(candidate.url);
+      work.refused.add(key);
+      if (used.has(key)) continue;
+      used.add(key);
+      const file = await timed(work, () => ports.download(candidate)).catch(() => null);
+      going();
+      if (!file) {
+        used.delete(key);
+        continue;
+      }
+      placing.push(
+        ports.place(work.card, candidate, file).then(
+          outcome => ports.settled(work.card, outcome),
+          (error: unknown) => {
+            failure ??= { error };
+          }
+        )
+      );
+      return true;
+    }
+    return false;
+  };
+  const searchCommons = async (work: Work, phrases: readonly string[]): Promise<void> => {
+    const skip = (url: string): boolean => used.has(imageKey(url)) || work.refused.has(imageKey(url));
+    for (const phrase of phrases) {
+      for (;;) {
+        if (fails.commons >= FAILS_MAX || work.candidates.length >= COVER_ASK_CANDIDATES) return;
+        going();
+        const answer = await ports.commons(phrase, skip);
+        work.spent += answer.ms;
+        going();
+        if ("limited" in answer) {
+          if (++limitedWaits > LIMITED_WAITS_MAX) {
+            fails.commons = FAILS_MAX;
+            return;
+          }
+          await ports.sleep(LIMITED_WAIT_MS);
+          continue;
+        }
+        work.tried.push(phrase);
+        if ("down" in answer) fails.commons++;
+        else {
+          fails.commons = 0;
+          const have = new Set(work.candidates.map(item => item.url));
+          work.candidates.push(...answer.found.filter(item => !have.has(item.url)));
+          work.candidates.splice(COVER_ASK_CANDIDATES);
+        }
+        break;
+      }
+    }
+  };
+  const searchWeb = async (work: Work): Promise<boolean> => {
+    if (fails.web >= FAILS_MAX) {
+      // Neither service answers: nothing is left to look with.
+      if (fails.commons >= FAILS_MAX) fail(webError);
+      return false;
+    }
+    going();
+    // The card's own words first; after that what the AI thought of last (the way to a picture of an abstract idea).
+    const own = [work.card.parent, work.card.title].filter(Boolean).join(" ");
+    const words = work.webs++ % 2 ? (work.tried.at(-1) ?? own) : own;
+    let found: CoverCandidate[];
+    try {
+      found = await timed(work, () => ports.web(words));
+      fails.web = 0;
+    } catch (error) {
+      going();
+      webError = error;
+      if (++fails.web >= FAILS_MAX && fails.commons >= FAILS_MAX) fail(error);
+      return false;
+    }
+    return take(
+      work,
+      found.filter(item => !work.refused.has(imageKey(item.url)))
+    );
+  };
+  let webError: unknown;
+
+  /** One look at a group: what the AI says about each card's candidates, then the next search for the ones still without a cover. */
+  const look = async (group: readonly Work[]): Promise<void> => {
+    const answers = await ask(group);
+    const open: Work[] = [];
+    for (const work of group) {
+      const answer = answers.get(work.card.id) ?? { pick: [], search: [] };
+      const offered = work.candidates;
+      work.candidates = [];
+      work.looks++;
+      if (
+        await take(
+          work,
+          answer.pick.flatMap(index => offered[index] ?? [])
+        )
+      )
+        continue;
+      for (const item of offered) work.refused.add(imageKey(item.url));
+      if (work.spent >= limitMs) {
+        ports.settled(work.card, "timeout");
+        continue;
+      }
+      open.push(work);
+      const tried = new Set(work.tried.map(item => item.toLowerCase()));
+      const fresh = answer.search.filter(item => !tried.has(item.toLowerCase()));
+      await searchCommons(work, fresh);
+    }
+    const left = await mapPool(open, WEB_AT_ONCE, async work => {
+      const turn = work.candidates.length ? work.looks >= WEB_FROM_LOOK : work.looks >= WEB_FROM_LOOK - 1;
+      const needed = turn || (fails.commons >= FAILS_MAX && !work.candidates.length);
+      return needed && (await searchWeb(work)) ? null : work;
+    });
+    // Cards with something to choose from go first, so that covers appear from the start and not after the last card was searched.
+    const ready: Work[] = [];
+    for (const work of left) {
+      if (!work) continue;
+      if (work.candidates.length) ready.push(work);
+      else if (work.spent >= limitMs) ports.settled(work.card, "timeout");
+      else queue.push(work);
+    }
+    queue.unshift(...ready);
+  };
+  const groups = async (): Promise<void> => {
+    try {
+      while (queue.length) {
+        going();
+        await look(queue.splice(0, COVER_ASK_CARDS));
+      }
+    } catch (error) {
+      if (!(error instanceof HuntEnded)) failure ??= { error };
+    }
+  };
+  await Promise.all(Array.from({ length: GROUPS }, groups));
+  await Promise.all(placing);
+  // `failure` is set inside the closures above, which the compiler does not follow.
+  const ended = failure as { error: unknown } | null;
+  if (ports.signal.aborted) return { kind: "stopped" };
+  return ended ? { kind: "failed", error: ended.error } : { kind: "done" };
+}

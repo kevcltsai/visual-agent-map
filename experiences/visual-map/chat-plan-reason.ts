@@ -5,6 +5,7 @@ import {
   researchTargetsOf,
   type MapChatPlanReason
 } from "../../core/map-chat-plan";
+import { coverCount } from "../../core/cover-targets";
 import type { MapChatResult } from "../../core/map-chat-service";
 import { researchKindOf } from "../../core/quick-research";
 import { t } from "../../i18n";
@@ -42,6 +43,8 @@ export function planReasonText(
         cards * MAP_CHAT_EXPAND_NEW_PER_CARD
       );
     }
+    case "many_covers":
+      return t("ui.map_chat_plan_reason_many_covers_0", coverCount(result.actions, selectedCount));
     case "new_map":
       return t("ui.map_chat_plan_reason_new_map");
     case "image_preview":

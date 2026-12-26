@@ -15,6 +15,10 @@ export interface CoverCache {
 export type CoverResolve = (linkpath: string) => { path: string } | null | undefined;
 
 export const COVER_KEY = "topic-cover";
+/** Where a cover the AI found comes from: its page, and its author and license. They go when another picture becomes the cover. */
+export const COVER_SOURCE_KEY = "topic-cover-source";
+export const COVER_CREDIT_KEY = "topic-cover-credit";
+const NO_ORIGIN = { [COVER_SOURCE_KEY]: null, [COVER_CREDIT_KEY]: null };
 /** `topic-cover-frame: "x y w h"`: the part of the picture a card shows, as 0-1 fractions of the picture. A mask only; the image file is never changed. */
 export const COVER_FRAME_KEY = "topic-cover-frame";
 export interface CoverFrame {
@@ -204,7 +208,18 @@ function safeLink(link: string): string {
 /** Sets `topic-cover: "[[link]]"` and drops the old `topic-cover-frame` (it framed another picture); everything else stays as written. */
 export function withCover(content: string, link: string): string {
   const safe = safeLink(link);
-  return safe ? setFrontmatterKeys(content, { [COVER_KEY]: `[[${safe}]]`, [COVER_FRAME_KEY]: null }) : content;
+  return safe
+    ? setFrontmatterKeys(content, { [COVER_KEY]: `[[${safe}]]`, [COVER_FRAME_KEY]: null, ...NO_ORIGIN })
+    : content;
+}
+
+/** {@link withCover} for a picture the AI found: frontmatter only, with where it comes from. The note's text is not touched. */
+export function withFoundCover(content: string, link: string, origin: { source: string; credit: string }): string {
+  const line = (value: string, max: number): string | null => value.replace(/\s+/g, " ").trim().slice(0, max) || null;
+  return setFrontmatterKeys(withCover(content, link), {
+    [COVER_SOURCE_KEY]: line(origin.source, 500),
+    [COVER_CREDIT_KEY]: line(origin.credit, 160)
+  });
 }
 
 /** The raw `topic-cover` value written in the note's frontmatter, or null when the key is absent. */
@@ -224,13 +239,13 @@ export function withCoverOff(content: string): string {
   const explicit = declared !== null && declared !== "" && declared.toLowerCase() !== "none";
   return setFrontmatterKeys(
     content,
-    explicit ? { [COVER_KEY]: "none", [COVER_FRAME_KEY]: null } : { [COVER_KEY]: "none" }
+    explicit ? { [COVER_KEY]: "none", [COVER_FRAME_KEY]: null, ...NO_ORIGIN } : { [COVER_KEY]: "none" }
   );
 }
 
 /** Removes the `topic-cover` key and the frame so the first embedded image is used again, whole. */
 export function withoutCover(content: string): string {
-  return setFrontmatterKeys(content, { [COVER_KEY]: null, [COVER_FRAME_KEY]: null });
+  return setFrontmatterKeys(content, { [COVER_KEY]: null, [COVER_FRAME_KEY]: null, ...NO_ORIGIN });
 }
 
 /**

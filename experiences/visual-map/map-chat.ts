@@ -35,6 +35,8 @@ import {
   type MapChatResumePoint,
   type MapChatPlanCard,
   type MapChatChoices,
+  coverWords,
+  type MapChatCovers,
   type MapChatImages,
   type MapChatSavedTurn,
   type MapChatStage,
@@ -1489,6 +1491,19 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
       missed ? t("ui.map_chat_images_summary_0_1", placed, missed) : t("ui.map_chat_images_summary_0", placed)
     );
   }
+  /** A cover search starts under the last answer; the block changes in place (see {@link refreshCovers}). */
+  addCovers(block: MapChatCovers): void {
+    const last = this.messages.at(-1);
+    if (!last || last.role !== "assistant") return;
+    last.covers = [...(last.covers ?? []), block];
+    this.renderLog();
+  }
+  /** A cover search moved on or ended; the reader hears only how it ended. */
+  refreshCovers(block: MapChatCovers): void {
+    if (!this.messages.some(message => message.covers?.includes(block))) return;
+    this.renderLog();
+    if (block.state !== "searching") this.announceImages(coverWords(block).join(t("ui.map_chat_count_separator")));
+  }
   /** A queued search got a free place and starts: its row says so. */
   markImagesRunning(block: MapChatImages): void {
     if (!this.messages.some(message => message.images?.includes(block))) return;
@@ -2378,6 +2393,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
       t("ui.map_chat_record_stale_short"),
       message.error ? "e" : "",
       (message.images ?? []).map(block => `${block.state}:${block.looking ? 1 : 0}:${block.code ?? ""}`).join(","),
+      (message.covers ?? []).map(block => `${coverWords(block).join()}:${block.again ? 1 : 0}`).join(";"),
       message.technical ?? "",
       t("ui.technical_details"),
       t("ui.copy_technical_details"),
@@ -2533,6 +2549,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     drawNameOffer(row, message, this.working);
     this.replyParts.buildBasis(row, message);
     if (message.images?.length) this.imageParts.buildImages(row, message.images);
+    if (message.covers) this.imageParts.buildCovers(row, message.covers);
     if (message.comparison) this.planCard.buildComparison(row, message.comparison, message);
     if (this.chainWaitingState && this.messages.at(-1) === message) this.chainWait.buildChainWait(row);
     if (message.seenImage) this.replyParts.buildSeen(row, message.seenImage.note);

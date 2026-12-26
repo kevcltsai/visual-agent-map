@@ -197,6 +197,8 @@ export interface MapChatConversationPorts {
   requestChat(...args: Parameters<MapChatService["chat"]>): ReturnType<MapChatService["chat"]>;
   researchSent(): Set<string>;
   autoApply(): boolean;
+  /** Works out how many cards a find_covers comes to, so the plan can say it. */
+  countCovers?(actions: readonly MapChatAction[], selected: readonly string[]): MapChatAction[];
   planOptions(run: ChatChainRun, request: MapChatRequest): Parameters<typeof planFor>[2];
   /**
    * The existing cards (not made by the chain, not yet agreed to) the roll-up after this reply would integrate again, in roll-up
@@ -446,8 +448,12 @@ export class MapChatConversation {
       plan.reasons.map(reason =>
         planReasonText(reason, result, baseline.selectedCount, run?.state.researchTargets ?? 0, plan.nameHeld)
       );
+    // How often a cover that is hard to find is looked for is bounded by time, so its calls are a "from", never an "at most".
+    const covers = result.actions.some(action => action.kind === "run_map_action" && action.action === "find_covers");
     const estimateOf = (calls: number): string =>
-      calls ? t("ui.map_chat_plan_calls_0", calls) : t("ui.map_chat_plan_calls_none");
+      calls
+        ? t(covers ? "ui.map_chat_plan_calls_covers_0" : "ui.map_chat_plan_calls_0", calls)
+        : t("ui.map_chat_plan_calls_none");
     /** The button that switches the research of the plan to the other kind before it is applied. */
     const otherResearch = (): Pick<MapChatPlanCard, "otherResearch"> => {
       const kind = researchKindOf(result.actions);
@@ -1105,6 +1111,8 @@ export class MapChatConversation {
               run.quickPicked ?? kindOf(result.actions) === "quick",
               askedMedia(said)
             );
+            result.actions =
+              this.ports.countCovers?.(result.actions, request.context.selectedIds ?? []) ?? result.actions;
             const doubt = nameDoubt(
               run,
               result,

@@ -143,6 +143,8 @@
         "experiences/visual-map/chat-expand.ts",
         "experiences/visual-map/chat-head-menu.ts",
         "experiences/visual-map/chat-highlight.ts",
+        "experiences/visual-map/chat-cover-finder.ts",
+        "experiences/visual-map/chat-cover-writes.ts",
         "experiences/visual-map/chat-image-finder.ts",
         "experiences/visual-map/chat-image-writes.ts",
         "experiences/visual-map/chat-images-start.ts",

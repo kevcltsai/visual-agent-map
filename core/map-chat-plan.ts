@@ -6,6 +6,8 @@ import { levelsFromAction, requestedLevels } from "./expand-levels";
 import { costliestTrees, quickResearchCalls, researchBatchCalls, type ResearchCallBasis } from "./research-calls";
 import { groupByRoot } from "./research-plan";
 import { BOOK_REQUEST } from "./steps/map-chat/default-upgrades";
+import { coverCount } from "./cover-targets";
+import { COVER_ASK_CARDS } from "./steps/cover-search/step";
 import { MAP_CHAT_NEW_PREFIX, type MapChatAction } from "./steps/map-chat/step";
 import { oneTimeMediaFrom } from "./one-time-media";
 import { videoUrlsInText, youtubeVideoId } from "./video-embeds";
@@ -21,6 +23,8 @@ export const MAP_CHAT_PLAN_ACTION_LIMIT = 15;
 export const MAP_CHAT_PLAN_RESEARCH_LIMIT = 10;
 /** This many cards or more to grow need a plan: a level under each of them can make the map several times as large. */
 export const MAP_CHAT_PLAN_EXPAND_LIMIT = 10;
+/** This many covers or more to find need a plan: it says how many cards before anything starts. */
+export const MAP_CHAT_PLAN_COVERS_LIMIT = 10;
 /** About how many cards one level under a card adds, as measured on a large batch: only for the "about N" of a plan. */
 export const MAP_CHAT_EXPAND_NEW_PER_CARD = 10;
 
@@ -52,6 +56,8 @@ export const MAP_CHAT_EXPAND_CALLS_PER_CARD = 2;
  *
  * `many_expand`: the reply grows many cards at once; the plan says about how many cards that adds, so nobody is surprised by the size of the map.
  *
+ * `many_covers`: the reply looks for the covers of many cards at once.
+ *
  * `rollup_rewrite`: the roll-up after this reply would integrate again existing cards the chain did not create (a final question's support or
  * the final card itself); they are listed on the plan, and only those the user applies may be rewritten. Also under auto-apply.
  *
@@ -66,6 +72,7 @@ export type MapChatPlanReason =
   | "many_actions"
   | "many_research"
   | "many_expand"
+  | "many_covers"
   | "new_map"
   | "image_preview"
   | "image_other_actions"
@@ -322,7 +329,7 @@ export interface MapChatPlan {
    * AI calls the actions start, counted at least (B2): each research target is its main call plus the diagram call that
    * follows the write (`options.diagrams`, on by default). Each synthesize is one integration call plus the
    * same diagram call: B2 starts it without a dialog and without the directions step. An expand is {@link MAP_CHAT_EXPAND_CALLS_PER_CARD} outline calls per
-   * card it is asked for (the second is the ask-again when a summary is missing; its subtopics are added without further AI calls), one for a merge, one for each card a find_images targets and four for a place_image (the search and up to three looks at a found picture; the loadable-image check is not an AI call). Writes to cards and notes, create_map, open_map and the view operations are 0.
+   * card it is asked for (the second is the ask-again when a summary is missing; its subtopics are added without further AI calls), one for a merge, one for each card a find_images targets, two for every 20 cards a find_covers targets (at least) and four for a place_image (the search and up to three looks at a found picture; the loadable-image check is not an AI call). Writes to cards and notes, create_map, open_map and the view operations are 0.
    * The chat reply itself is not counted.
    */
   estimatedCalls: number;
@@ -383,13 +390,14 @@ export function expandGrowthOf(
 export const mapChatCallsPerTask = (diagrams: boolean, countRepair = false): number =>
   (diagrams ? 2 : 1) + (countRepair ? 1 : 0);
 
-const isFindImages = (action: MapChatAction): boolean =>
-  action.kind === "run_map_action" && action.action === "find_images";
+/** Pictures put into cards without asking: into the note (find_images) or as the cover (find_covers, which has a limit of its own). */
+const isCardPicture = (action: MapChatAction): boolean =>
+  action.kind === "run_map_action" && (action.action === "find_images" || action.action === "find_covers");
 
 /** A place_image: the search (1) and up to 3 looks at a found picture (the suitability check). */
 const PLACE_IMAGE_CALLS = 4;
 /**
- * A web picture put on the canvas. Kept apart from {@link isFindImages}: it must not inherit that action's exemptions (the search
+ * A web picture put on the canvas. Kept apart from {@link isCardPicture}: it must not inherit that action's exemptions (the search
  * words come from the model, so a turn that may read web text or sent a picture gets a plan).
  */
 const isPlaceImage = (action: MapChatAction): boolean => action.kind === "place_image";
@@ -458,6 +466,10 @@ export function estimateChatCalls(
         case "find_images":
           calls += web ? targetCount(action.nodeIds, selection) : 0;
           break;
+        case "find_covers":
+          // At least: phrases and a choice for each group of cards. The ones hard to find take more, until their time is up.
+          calls += web ? Math.ceil(coverCount([action], selection) / COVER_ASK_CARDS) * 2 : 0;
+          break;
       }
     }
   }
@@ -482,7 +494,13 @@ const AUTO_ALLOWED_KINDS: ReadonlySet<MapChatAction["kind"]> = new Set<MapChatAc
   "auto_layout",
   "ask_topic_kind"
 ]);
-const AUTO_ALLOWED_RUN: ReadonlySet<string> = new Set(["research_standard", "expand", "find_images", "synthesize"]);
+const AUTO_ALLOWED_RUN: ReadonlySet<string> = new Set([
+  "research_standard",
+  "expand",
+  "find_images",
+  "find_covers",
+  "synthesize"
+]);
 
 /** A vault path as a list of segments, or null when it is absolute, empty or climbs out with `..`. */
 function pathSegments(path: string): string[] | null {
@@ -577,7 +595,7 @@ function judgePlan(
   const imageAddsOnly =
     options.imageMode === "direct" &&
     options.imageAttached === true &&
-    actions.every(action => isFindImages(action) || isImageSafe(action));
+    actions.every(action => isCardPicture(action) || isImageSafe(action));
   // A reply that may read web research text (an automatic round, or any turn of a conversation that has started research:
   // the text can reach the model through any card or earlier reply, decisions #16 and #17) does not do what
   // that text could have injected: only safe actions on safe cards go without a plan. An automatic round of only such actions is
@@ -587,11 +605,11 @@ function judgePlan(
   const readsResearch = autoRound || options.chatStartedResearch === true || readsSources;
   const onlySafe =
     readsResearch &&
-    resolveSelectionTargets(actions).every(action => isFindImages(action) || isChainSafeFor(action, options.trusted));
+    resolveSelectionTargets(actions).every(action => isCardPicture(action) || isChainSafeFor(action, options.trusted));
   const autoOnlySafe = autoRound && onlySafe;
-  // find_images never needs a plan (owner: pictures are put in without asking), so it does not count toward the action limit or the other-actions rules.
+  // find_images never needs a plan (owner: pictures are put in without asking) and find_covers only from its own limit on, so they do not count toward the action limit or the other-actions rules.
   // read_md_file writes nothing and is never shown (decision 2026-11-15-map-chat-file-bugs#2): it does not count either.
-  const planned = actions.filter(action => !isFindImages(action) && action.kind !== "read_md_file");
+  const planned = actions.filter(action => !isCardPicture(action) && action.kind !== "read_md_file");
   // The first message on an empty map (`firstBuild`) has nothing there to damage: its cards are made at once.
   const firstBuild = options.firstBuild === true && !notRequested && planned.every(isFirstBuildSafe);
   if (planned.length > MAP_CHAT_PLAN_ACTION_LIMIT && !imageAddsOnly && !autoOnlySafe && !auto && !firstBuild)
@@ -608,6 +626,7 @@ function judgePlan(
   const grownBefore = options.chain?.expandSoFar ?? 0;
   const passesLimit = grownBefore < MAP_CHAT_PLAN_EXPAND_LIMIT && grownBefore + grown >= MAP_CHAT_PLAN_EXPAND_LIMIT;
   if (!auto && grown > 0 && (grown >= MAP_CHAT_PLAN_EXPAND_LIMIT || passesLimit)) reasons.push("many_expand");
+  if (!auto && coverCount(actions, context.selectedCount) >= MAP_CHAT_PLAN_COVERS_LIMIT) reasons.push("many_covers");
   if (createsMap) reasons.push("new_map");
   if (
     actions.some(
@@ -625,12 +644,12 @@ function judgePlan(
     reasons.push("image_preview");
   if (
     options.imageAttached &&
-    actions.some(action => !isFindImages(action) && action.kind !== "move_anchor" && !isImageSafe(action))
+    actions.some(action => !isCardPicture(action) && action.kind !== "move_anchor" && !isImageSafe(action))
   )
     reasons.push("image_other_actions");
   // Under autoApply the allow-listed actions are not held back by the other-actions rules; anything else is.
   const autoAllowed = (action: MapChatAction): boolean =>
-    isFindImages(action) ||
+    isCardPicture(action) ||
     (!carriesBrief(action) &&
       (action.kind === "run_map_action" ? AUTO_ALLOWED_RUN.has(action.action) : AUTO_ALLOWED_KINDS.has(action.kind))) ||
     ((action.kind === "edit_md_file" || action.kind === "create_md_file" || action.kind === "read_md_file") &&
@@ -646,7 +665,7 @@ function judgePlan(
       action =>
         action.kind === "add_anchor" ||
         action.kind === "link_anchor" ||
-        isFindImages(action) ||
+        isCardPicture(action) ||
         isChainSafeFor(action, options.trusted)
     );
   if (readsResearch && !onlySafe && !onlyAnchorsHeld && !allAllowed)

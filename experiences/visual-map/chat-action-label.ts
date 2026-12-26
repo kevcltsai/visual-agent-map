@@ -162,6 +162,13 @@ export function chatActionLabel(
           return t("ui.map_chat_do_synthesize") + chatModelSuffix(map);
         case "merge":
           return t("ui.map_chat_do_merge_0", action.title);
+        case "find_covers": {
+          const { ids, kept } = action.covers ?? { ids: targets(action.nodeIds), kept: 0 };
+          return [
+            t("ui.map_chat_do_find_covers_0", ids.length),
+            ...(kept ? [t("ui.map_chat_covers_kept_0", kept)] : [])
+          ].join(t("ui.map_chat_count_separator"));
+        }
         case "find_images": {
           const ids = targets(action.nodeIds);
           return (

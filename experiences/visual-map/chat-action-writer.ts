@@ -48,6 +48,7 @@ import {
   type TopicKind
 } from "../../note-values";
 import type { MapChatImages } from "./map-chat";
+import type { MapChatCovers } from "./map-chat-types";
 import type { MapChatBasis } from "../../core/map-chat-basis";
 import { contentHash } from "../../core/content-hash";
 import { isMdStale, type MapChatContext, type MapChatTopicHash } from "../../core/map-chat-context";
@@ -63,6 +64,8 @@ export type ChatOutcome =
   | {
       status: "done";
       images?: MapChatImages[];
+      /** The cover search the action started: its line follows it. */
+      covers?: MapChatCovers;
       skippedCards?: number;
       basis?: MapChatBasis;
       /** A roll-up of the final question was queued for the chain (nothing is started here, and the chain does not end on it). */

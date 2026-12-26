@@ -1032,7 +1032,7 @@ integrationTest('N4: startup opens no topic outline; first install opens only it
 const outlineFixture = () => {
   const { default: Plugin, VisualAgentMapView } = load('main.ts', { obsidian });
   const handlers = {}, titled = title => ({ ...map([node('a')]), title });
-  const mapView = (plugin, title) => { const view = Object.create(VisualAgentMapView.prototype); Object.assign(view, { plugin, map: titled(title), notes: new Map() }); return view; };
+  const mapView = (plugin, title) => { const view = Object.create(VisualAgentMapView.prototype); Object.assign(view, { app: {}, plugin, map: titled(title), notes: new Map() }); return view; };
   const plugin = Object.create(Plugin.prototype), state = { views: [], active: null };
   const leaf = { setViewState: async () => {} };
   Object.assign(plugin, { outlineSourceView: null, logs: { appendLog() {} },

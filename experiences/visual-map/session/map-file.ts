@@ -1,9 +1,20 @@
 import { type App, Notice, TFile } from "obsidian";
 import { t } from "../../../i18n";
+import { debugLog } from "../../../log-manager";
 import { clone, type MapDocument } from "../../../map-model";
 import { isManagedMapPath, type RebuildScope, type Repository } from "../../../repository";
 import type VisualAgentMapPlugin from "../../../main";
-import { ChoiceModal } from "../../../ui/modals/choice-modal";
+import { withBooksOf } from "../../../core/book-pipeline/books";
+import { type Choice, ChoiceModal } from "../../../ui/modals/choice-modal";
+import {
+  ensureFolderOf,
+  ownNotesOf,
+  putBack,
+  toTrash,
+  trashEmptyFolder,
+  trashNotes,
+  type TrashedFile
+} from "./map-notes-trash";
 import type { Action, MapSession } from "./map-session";
 
 /** The deleted map kept for undo: its file text, its document, whether the file is in the trash now, and the undo step. */
@@ -12,6 +23,9 @@ export interface DeletedMap {
   content: string;
   map: MapDocument;
   deleted: boolean;
+  /** The card notes the user said may go with it, and those in the trash now. */
+  notes: readonly string[];
+  gone: TrashedFile[];
   deleteAction?: Action;
 }
 
@@ -70,7 +84,8 @@ export class MapFile {
     const restore = async (map: MapDocument, root: string, scope?: Repository): Promise<void> => {
       const repo = scope ?? host.plugin.repo;
       host.settlePath(await repo.renameTopic(session.path, map.title, root));
-      session.map = clone(map);
+      // Read before the write: a book being written has saved its progress since.
+      session.map = clone(withBooksOf(map, await repo.readMap(session.path)));
       // One branch shown alone is view-only: Map.md keeps the camera from before the focus.
       await repo.saveMap(session.path, host.savedForm(session.map));
       await host.plugin.rebuildDerivedData({ roots: [], mapIds: [map.id] }, repo);
@@ -78,69 +93,126 @@ export class MapFile {
     };
     session.history.push({
       undo: scope => restore(before, beforeRoot, scope),
-      redo: scope => restore(after, afterRoot, scope)
+      redo: scope => restore(after, afterRoot, scope),
+      onBookSave: "keep"
     });
     host.render();
     host.app.workspace.requestSaveLayout();
   }
 
-  /** Asks, then moves only Map.md to the vault trash (the notes stay); undo restores it. */
-  confirmDelete(): void {
+  /** Asks whether the card notes go too, then moves the map (and they) to the trash; undo brings back all of it. */
+  async confirmDelete(): Promise<void> {
     const { host } = this,
-      session = host.session;
-    if (!session.map) return;
+      { map, path } = host.session;
+    if (!map) return;
+    const notes = await ownNotesOf(host.plugin.repo, path, map);
+    if (host.session.map?.id !== map.id) return;
+    const count = notes?.own.length ?? 0;
+    const cards = notes ? count + notes.shared : map.nodes.length;
+    const choices: Choice[] = [
+      {
+        label: t("ui.delete_map_only"),
+        description: cards ? t("ui.delete_map_notes_stay_0", cards) : "",
+        buttonLabel: t("ui.move_to_trash"),
+        named: true,
+        warning: true,
+        action: () => this.delete(map.id, [])
+      }
+    ];
+    if (notes && count)
+      choices.push({
+        label: t("ui.delete_map_with_notes_0", count),
+        description: [
+          t("ui.delete_map_with_notes_desc"),
+          ...(notes.shared ? [t("ui.delete_map_shared_notes_0", notes.shared)] : [])
+        ].join(" "),
+        buttonLabel: t("ui.delete_map_all_to_trash"),
+        warning: true,
+        action: () => this.delete(map.id, notes.own)
+      });
     new ChoiceModal(
       host.app,
-      t("ui.delete_mind_map"),
-      t("ui.move_only_the_map_file_to_the_vault_trash_keep_all_notes_you"),
-      [
-        {
-          label: t("ui.delete_0", session.map.title),
-          description: t("ui.topic_notes_will_be_kept"),
-          buttonLabel: t("ui.move_to_trash"),
-          warning: true,
-          action: () =>
-            host.enqueue(async () => {
-              if (!session.map) return;
-              await host.flushViewport();
-              const path = session.path,
-                file = host.plugin.repo.file(path),
-                content = await host.app.vault.read(file),
-                map = clone(session.map);
-              this.deleted = { path, content, map, deleted: true };
-              try {
-                await host.app.fileManager.trashFile(file);
-              } catch (error) {
-                this.deleted = null;
-                throw error;
-              }
-              host.dropOpenMap();
-              await host.plugin.rebuildDerivedData(ofMap(map));
-              const deleteAction: Action = {
-                label: t("ui.delete_mind_map"),
-                undo: async () => {
-                  await this.restore();
-                },
-                redo: async () => {
-                  await this.deleteRestored();
-                }
-              };
-              this.deleted.deleteAction = deleteAction;
-              session.history.push(deleteAction);
-              host.render();
-            })
-        }
-      ]
+      t("ui.delete_0", map.title),
+      [t("ui.delete_map_intro"), ...(notes ? [] : [t("ui.delete_map_unread")])].join(" "),
+      choices
     ).open();
+  }
+
+  /** `notes`: the card notes that go too, as the user was told; one another map took since stays. */
+  private delete(mapId: string, notes: readonly string[]): void {
+    const { host } = this,
+      session = host.session;
+    host.enqueue(async () => {
+      if (session.map?.id !== mapId) return;
+      await host.flushViewport();
+      const { path } = session,
+        map = clone(session.map),
+        content = await host.app.vault.read(host.plugin.repo.file(path));
+      const deleted: DeletedMap = { path, content, map, notes, gone: [], deleted: false };
+      this.deleted = deleted;
+      try {
+        await this.trash(deleted);
+      } catch (error) {
+        if (!deleted.deleted) this.deleted = null;
+        throw error;
+      }
+      deleted.deleteAction = {
+        label: t("ui.delete_mind_map"),
+        undo: () => this.restore(),
+        redo: () => this.deleteRestored()
+      };
+      session.history.push(deleted.deleteAction);
+      host.render();
+    });
+  }
+
+  /** The map first, so its work stops before a note goes. Whatever fails, all that went is put back. */
+  private async trash(deleted: DeletedMap): Promise<void> {
+    const { host } = this,
+      { repo } = host.plugin;
+    const now = deleted.notes.length ? await ownNotesOf(repo, deleted.path, deleted.map) : { own: [] };
+    if (!now) throw new Error(t("ui.delete_map_unread"));
+    const still = new Set(now.own);
+    await toTrash(host.app, repo.file(deleted.path));
+    deleted.deleted = true;
+    host.dropOpenMap();
+    try {
+      await trashNotes(
+        host.app,
+        deleted.notes.filter(path => still.has(path)),
+        deleted.gone
+      );
+    } catch (error) {
+      await this.restore();
+      throw error;
+    }
+    const root = repo.topicRoot(deleted.path);
+    const left = !(await trashEmptyFolder(host.app, repo, deleted.path).catch(() => false));
+    await this.rememberDeleted(root, left);
+    await host.plugin.rebuildDerivedData(ofMap(deleted.map));
+  }
+
+  /** The folders of maps the user deleted: "Repair missing map" does not offer them. */
+  private async rememberDeleted(root: string, deleted: boolean): Promise<void> {
+    const { plugin } = this.host;
+    const before = plugin.settings.deletedMaps ?? [];
+    if (before.includes(root) === deleted) return;
+    plugin.settings.deletedMaps = deleted ? [...before, root] : before.filter(item => item !== root);
+    // The map is where the user wanted it either way: a list that was not saved only offers the folder again.
+    await plugin.saveSettings().catch(error => debugLog.appendLog("error", `Deleted maps not saved: ${String(error)}`));
   }
 
   async restore(): Promise<void> {
     const { host } = this,
       deleted = this.deleted;
     if (!deleted?.deleted) return;
-    if (host.app.vault.getAbstractFileByPath(deleted.path)) throw new Error(t("ui.restore_path_occupied"));
+    if ([deleted.path, ...deleted.gone.map(note => note.path)].some(path => host.app.vault.getAbstractFileByPath(path)))
+      throw new Error(t("ui.restore_path_occupied"));
+    await putBack(host.app, deleted.gone);
+    await ensureFolderOf(host.app, deleted.path);
     await host.app.vault.create(deleted.path, deleted.content);
     deleted.deleted = false;
+    await this.rememberDeleted(host.plugin.repo.topicRoot(deleted.path), false);
     host.session.open(deleted.path, clone(deleted.map));
     await host.plugin.rebuildDerivedData(ofMap(deleted.map));
     await host.hydrate();
@@ -156,10 +228,7 @@ export class MapFile {
     const file = host.app.vault.getAbstractFileByPath(deleted.path);
     if (!(file instanceof TFile) || (await host.app.vault.read(file)) !== deleted.content)
       throw new Error(t("ui.the_topic_changed_the_synthesis_draft_was_not_saved"));
-    await host.app.fileManager.trashFile(file);
-    deleted.deleted = true;
-    host.dropOpenMap();
-    await host.plugin.rebuildDerivedData(ofMap(deleted.map));
+    await this.trash(deleted);
     host.render();
     host.refocus(false);
   }

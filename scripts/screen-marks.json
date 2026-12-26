@@ -952,6 +952,10 @@
     }
   ],
   "stored": {
+    "experiences/visual-map/map-files.ts": {
+      "n": 1,
+      "what": "the map looked at last here: the ribbon icon opens it; looking at another map replaces it, nothing shows it"
+    },
     "experiences/visual-map/tree-alignment.ts": {
       "n": 3,
       "what": "which cards changed since the last proofread: the tags on the cards"

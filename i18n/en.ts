@@ -789,9 +789,6 @@ export const en = {
   "ui.additional_map_management_actions": "Additional map management actions.",
   "ui.rename_mind_map": "Rename mind map",
   "ui.delete_mind_map": "Delete mind map",
-  "ui.move_only_the_map_file_to_the_vault_trash_keep_all_notes_you":
-    "Move only the map file to the vault trash. Keep all notes. Restore is available in this Obsidian session.",
-  "ui.topic_notes_will_be_kept": "Card notes will be kept.",
   "ui.move_to_trash": "Move to trash",
   "ui.organize_notes": "Organize notes",
   "ui.manage_notes_that_are_currently_outside_the_mind_map": "Manage notes that are currently outside the mind map.",
@@ -1358,6 +1355,16 @@ export const en = {
     "Synthesize {0} selected cards. Choose full content or summaries below in this window; the new top-level card is created directly and you can undo it.",
   "ui.synthesize_setup": "Integrate, choose a direction first…",
   "ui.delete_0": "Delete “{0}”",
+  "ui.delete_map_intro": "You can undo this until you close this tab; after that, look in the trash.",
+  "ui.delete_map_only": "Delete only the map",
+  "ui.delete_map_notes_stay_0": "Its {0} card notes stay in your vault.",
+  "ui.delete_map_with_notes_0": "Delete the map and its card notes ({0})",
+  "ui.delete_map_with_notes_desc":
+    "What you wrote in them goes too. Pictures, chats and notes that are not on the map stay.",
+  "ui.delete_map_shared_notes_0": "Notes another map uses stay too: {0}.",
+  "ui.delete_map_all_to_trash": "Move all to trash",
+  "ui.delete_map_unread":
+    "One of your maps cannot be read, so VAM cannot tell whether it uses these notes. They can only stay for now.",
   "ui.unassigned_0": "Unassigned ({0})",
   "ui.archived_0": "Archived ({0})",
   "ui.selected_0_1_2": "Selected {0}: {1}{2}",
@@ -1528,7 +1535,7 @@ export const en = {
   "ui.map_chat_auto_apply_on": "On",
   "ui.map_chat_auto_apply_off_lead": "Off: ",
   "ui.map_chat_auto_apply_off_explain":
-    "Changes you explicitly ask for are applied directly; other changes AI suggests are shown to you first, and nothing of those is written until you press Apply.",
+    "Changes you explicitly ask for are applied directly; other changes AI suggests are shown to you first, and nothing of those is written until you press Apply. Once a conversation has researched or read your sources, deleting, moving and rewriting cards also wait for Apply, because text from outside could mislead the AI.",
   "ui.map_chat_auto_apply_on_lead": "On: ",
   "ui.map_chat_auto_apply_on_explain":
     "Writes directly without waiting; deleting and merging still ask first, and everything can be undone.",

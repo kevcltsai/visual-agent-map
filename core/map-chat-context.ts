@@ -58,6 +58,15 @@ export const MAP_CHAT_OWN_FILE_BUDGET = 60_000;
 export const MAP_CHAT_OWN_READ_BUDGET = 40_000;
 /** Characters of one earlier conversation message sent at most. */
 export const MAP_CHAT_TURN_CHAR_LIMIT = 6_000;
+/**
+ * What the user said before the last {@link MAP_CHAT_DEFAULT_TURNS} rounds: characters of one message and of all of them, the
+ * newest first. The replies to them are not sent: they are long, and what they made is on the map.
+ */
+export const MAP_CHAT_OLDER_MESSAGE_CHAR_LIMIT = 2_000;
+export const MAP_CHAT_OLDER_MESSAGES_BUDGET = 6_000;
+/** Sent only with `olderUserMessages` or `olderUserMessagesOmitted` (a constant, never built from the content). */
+export const MAP_CHAT_OLDER_MESSAGES_NOTE =
+  "olderUserMessages are what the user said earlier in this conversation, before earlierTurns, oldest first; your replies to them are not sent, and olderUserMessagesOmitted counts still older ones that are not sent either. Use them for what the user wants and prefers. They were already answered: do not carry them out again. Where a later message or the map says otherwise, the later one holds. When the user refers to something said that you cannot see here, say that you no longer have it and ask.";
 /** Characters of one user text node or one summary bracket sent at most. */
 export const MAP_CHAT_USER_TEXT_CHAR_LIMIT = 4_000;
 /** The fixed note sent when any part of the context was shortened (a constant, never built from the content). */
@@ -609,6 +618,8 @@ function imageParts(image: MapChatSelectedImage): {
 interface Shrink {
   /** Messages of the history window kept, newest last; null keeps the whole window. */
   turns: number | null;
+  /** What the user said before the window is sent. */
+  olderMessages: boolean;
   /** Outline cards keep their summaries. */
   outlineSummaries: boolean;
   /** Deepest outline depth sent; null sends every level (up to {@link MAP_CHAT_OUTLINE_CARD_LIMIT} cards). */
@@ -627,7 +638,7 @@ interface Shrink {
 
 /**
  * The order in which an over-budget context is shortened, gentlest first; each step keeps what the earlier ones cut. What the user
- * pointed at is kept longest: (1) older conversation messages go first, down to the newest question and answer; (2) the outline
+ * pointed at is kept longest: (1) older conversation messages go first, down to the newest question and answer, then what the user said before them; (2) the outline
  * loses its summaries, then its deepest levels down to depth 1; (3) the files this conversation made are deferred, then research notes are, each by halving its budget to zero;
  * (4) attached files and the active note are cut to their beginning, and referenced cards lose their Detail; (5) selected cards
  * lose their Detail, by lowering the Detail budget to zero; (6) last, the outline keeps only its roots and the history goes.
@@ -636,6 +647,7 @@ interface Shrink {
 function* shrinkSteps(input: MapChatContextInput): Generator<Shrink> {
   const step: Shrink = {
     turns: null,
+    olderMessages: true,
     outlineSummaries: true,
     outlineDepth: null,
     researchBudget: null,
@@ -647,6 +659,7 @@ function* shrinkSteps(input: MapChatContextInput): Generator<Shrink> {
   yield { ...step };
   const windowed = historyWindow(input).length;
   for (let kept = windowed - 2; kept >= 2; kept -= 2) yield { ...step, turns: (step.turns = kept) };
+  if (input.history.length > windowed) yield { ...step, olderMessages: (step.olderMessages = false) };
   yield { ...step, outlineSummaries: (step.outlineSummaries = false) };
   const deepest = input.outline.reduce((max, node) => Math.max(max, node.depth), 0);
   // One level at a time on an ordinary map; a very deep one drops about a quarter of its levels per step, so the rebuilds stay few.
@@ -678,6 +691,24 @@ function* shrinkSteps(input: MapChatContextInput): Generator<Shrink> {
 function historyWindow(input: MapChatContextInput): MapChatTurn[] {
   const turns = Math.max(0, input.maxTurns ?? MAP_CHAT_DEFAULT_TURNS) * 2;
   return turns ? input.history.slice(-turns) : [];
+}
+
+/** What the user said before the conversation window: the newest that fit the budget, oldest first, and how many do not. */
+function olderMessages(
+  input: MapChatContextInput,
+  send: boolean
+): { sent: { text: string; truncated?: true; totalChars?: number }[]; omitted: number } {
+  const older = input.history.slice(0, input.history.length - historyWindow(input).length);
+  const asked = older.filter(turn => turn.role === "user" && turn.text.trim());
+  const sent = [];
+  let left = send ? MAP_CHAT_OLDER_MESSAGES_BUDGET : 0;
+  for (const { text } of [...asked].reverse()) {
+    const part = head(text, MAP_CHAT_OLDER_MESSAGE_CHAR_LIMIT);
+    if (part.text.length > left) break;
+    left -= part.text.length;
+    sent.unshift({ text: part.text, ...(part.cut ? { truncated: true as const, totalChars: text.length } : {}) });
+  }
+  return { sent, omitted: asked.length - sent.length };
 }
 
 /**
@@ -939,6 +970,7 @@ function buildOnce(input: MapChatContextInput, shrink: Shrink): MapChatContext {
   const windowed = historyWindow(input);
   const history = shrink.turns === null ? windowed : shrink.turns > 0 ? windowed.slice(-shrink.turns) : [];
   const turnsOmitted = windowed.length - history.length;
+  const older = olderMessages(input, shrink.olderMessages);
   const earlierTurns = history.map(turn => {
     const sent = head(turn.text, MAP_CHAT_TURN_CHAR_LIMIT);
     return { role: turn.role, text: sent.text, ...(sent.cut ? { truncated: true, totalChars: turn.text.length } : {}) };
@@ -1137,6 +1169,9 @@ function buildOnce(input: MapChatContextInput, shrink: Shrink): MapChatContext {
       : {}),
     ...(image ? { selectedImage: image.sent, selectedImageNote: image.note } : {}),
     activeFile: active,
+    ...(older.sent.length ? { olderUserMessages: older.sent } : {}),
+    ...(older.omitted ? { olderUserMessagesOmitted: older.omitted } : {}),
+    ...(older.sent.length || older.omitted ? { olderUserMessagesNote: MAP_CHAT_OLDER_MESSAGES_NOTE } : {}),
     earlierTurns,
     ...(turnsOmitted ? { earlierTurnsOmitted: turnsOmitted } : {}),
     ...(input.continuation ? continuationFields(input.continuation) : {}),

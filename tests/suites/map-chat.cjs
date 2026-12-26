@@ -8035,7 +8035,7 @@ integrationTest('map chat records: A12 delete map keeps records; undo delete res
   const h = await harness({ records: true }); await h.view.mapWrite.hydrate(); const chat = h.open();
   await sendOne(h, 'keep me', 'kept'); const [file] = recordFiles(h); const text = h.contents.get(file);
   h.app.fileManager.trashFile = async item => { h.files.delete(item.path); h.contents.delete(item.path); }; h.view.mapCanvas.restoreMapFocus = () => {};
-  h.view.mapFile.confirmDelete(); h.control.modals.at(-1).choices[0].action(); await until(() => h.view.deletedMap?.deleted);
+  await h.view.mapFile.confirmDelete(); h.control.modals.at(-1).choices[0].action(); await until(() => h.view.deletedMap?.deleted);
   assert.equal(h.contents.get(file), text, 'the record is not touched'); assert.equal(h.files.has(MAP), false, 'only the map file went to the trash');
   await h.view.historyTravel.travel(false); await until(() => h.view.map);
   assert.equal(h.files.has(MAP), true); assert.equal(h.contents.get(file), text);

@@ -623,6 +623,7 @@ export class VisualAgentMapView extends ItemView {
         this.drawWhenShown();
         this.chat?.refreshNote();
         this.canvasChrome.syncStatusBarClearance();
+        if (leaf === this.leaf) this.mapFiles.rememberLast();
       })
     );
     // A tab can be shown or hidden, or moved to another window, without the active leaf changing.
@@ -1227,7 +1228,7 @@ export class VisualAgentMapView extends ItemView {
       hasRunningWork: () => this.hasRunningWork(),
       openMapInMutation: path => this.openMapInMutation(path),
       startMapTitleEdit: () => this.cardTextEdit.startMapTitleEdit(),
-      deleteCurrentMap: () => this.mapFile.confirmDelete(),
+      deleteCurrentMap: () => void this.mapFile.confirmDelete().catch(errorNotice),
       parkFile: (file, collection, state) => this.topicRemoval.parkFile(file, collection, state)
     }));
   }
@@ -1750,6 +1751,7 @@ export class VisualAgentMapView extends ItemView {
       if (!isCurrent()) return;
       this.noteLoading.endNoteLoad(load);
       this.render();
+      if (this.app.workspace.getActiveViewOfType?.(VisualAgentMapView) === this) this.mapFiles.rememberLast();
       if (!locked) void this.chapterReview.reconcile(path, isCurrent);
       this.app.workspace.requestSaveLayout();
     } catch (error) {

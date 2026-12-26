@@ -206,6 +206,7 @@ export function settingsFromSaved(saved: Partial<Settings> | null, appLocale?: s
     workspaceInitialized: saved ? saved.workspaceInitialized !== false : false,
     canvasHintSeen: saved?.canvasHintSeen === true,
     closedHints: readClosedHints(saved?.closedHints),
+    deletedMaps: Array.isArray(saved?.deletedMaps) ? saved.deletedMaps.filter(item => typeof item === "string") : [],
     mapView: saved?.mapView === "all" ? "all" : "levels",
     readingLook: saved?.readingLook === "tabs" ? "tabs" : "page",
     legendSeen: typeof saved?.legendSeen === "number" ? saved.legendSeen : 0,

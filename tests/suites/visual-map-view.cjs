@@ -506,7 +506,7 @@ integrationTest('choice dialog marks destructive choices and starts on Cancel; m
   assert.deepEqual(buttons.map(b => [b.text, !!b.destructive]), [['Remove entire branch', true], ['Keep', false]]);
   // Every destructive caller in the map view passes warning: true, including deleting the map.
   // Deleting the map is a destructive choice (the dialog lives with the map-file operations).
-  assert.match(fs.readFileSync(path.join(root, 'experiences/visual-map/session/map-file.ts'), 'utf8'), /buttonLabel: t\("ui\.move_to_trash"\),\s*warning: true/);
+  assert.match(fs.readFileSync(path.join(root, 'experiences/visual-map/session/map-file.ts'), 'utf8'), /buttonLabel: t\("ui\.move_to_trash"\),\s*named: true,\s*warning: true[\s\S]*buttonLabel: t\("ui\.delete_map_all_to_trash"\),\s*warning: true/);
   const cancel = find(choice.modalEl, item => item.cls === 'vam-next-actions').children[0];
   assert.equal(cancel.text, 'Cancel'); assert.equal(cancel.focused, true);
   buttons[0].click(); assert.equal(ran, 1); assert.equal(choice.closed, true);
@@ -1213,7 +1213,7 @@ integrationTest('header title ▾ menu: switch, then rename and duplicate, then 
   view.mapFiles.openNewMindMapModal = () => ran.push('new');
   view.cardTextEdit.startMapTitleEdit = () => ran.push('rename');
   view.mapFiles.duplicateCurrentMap = bare => ran.push(bare ? 'duplicate bare' : 'duplicate');
-  view.mapFile.confirmDelete = () => ran.push('delete');
+  view.mapFile.confirmDelete = async () => { ran.push('delete'); };
   view.path = 'Agent Workspace/Mind Maps/Trip/Map.md';
   const button = { getBoundingClientRect: () => ({ left: 4, bottom: 40, top: 10, right: 90 }) };
   view.mapFiles.openMapTitleMenu({ currentTarget: button, clientX: 0, clientY: 0 });

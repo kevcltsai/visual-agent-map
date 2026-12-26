@@ -115,6 +115,50 @@ test('a save of only the book\'s bookkeeping reads no note; one that also change
   assert.deepEqual(a.nodes.map(node => h.reads.get(node.path) ?? 0), [1, 1, 1]);
 });
 
+test('a book saving its progress leaves the user\'s undo steps, and undo does not rewind the book', async () => {
+  const h = harness(), a = await h.map('Alpha', ['One', 'Two', 'Three']);
+  const book = (spent, phase = 'writing') => h.plugin.mutate(() => h.repo.updateMap(a.mapPath, map => { map.bookPipeline = { runId: 'r', status: 'running', phase, attempts: spent, budget: { spent } }; }));
+  await book(1);
+  const view = await h.open(a.mapPath);
+  const move = async () => h.plugin.mutate(() => view.mapWrite.mapChange(map => { map.nodes[2].parentId = map.nodes[1].id; }));
+  await move();
+  await h.plugin.mutate(() => view.mapWrite.noteChange(view.map.nodes[0], { summary: 'mine' }).then(() => {}));
+  assert.equal(view.history.past.length, 2);
+  await book(2); await book(3, 'proofing');
+  assert.equal(view.history.past.length, 2, 'both the count and the phase moved on');
+  await h.plugin.mutate(() => view.historyTravel.travel(false));
+  await h.plugin.mutate(() => view.historyTravel.travel(false));
+  let disk = await h.repo.readMap(a.mapPath);
+  assert.equal(disk.nodes[2].parentId, a.nodes[0].id, 'the move is taken back');
+  assert.deepEqual([disk.bookPipeline.attempts, disk.bookPipeline.phase], [3, 'proofing'], 'the book stands where it was');
+  await book(4);
+  await h.plugin.mutate(() => view.historyTravel.travel(true));
+  disk = await h.repo.readMap(a.mapPath);
+  assert.equal(disk.nodes[2].parentId, a.nodes[1].id); assert.equal(disk.bookPipeline.attempts, 4);
+  assert.equal(view.map.bookPipeline.attempts, 4);
+});
+test('a rename undone after the book went on keeps the book\'s progress', async () => {
+  const h = harness(), a = await h.map('Alpha');
+  const view = await h.open(a.mapPath);
+  h.app.workspace.requestSaveLayout = () => {};
+  await h.plugin.mutate(() => view.mapFile.rename('Omega'));
+  await h.plugin.mutate(() => h.repo.updateMap(view.path, map => { map.bookPipeline = { runId: 'r', status: 'running', attempts: 5 }; }));
+  await h.plugin.mutate(() => view.historyTravel.travel(false));
+  const disk = await h.repo.readMap(view.path);
+  assert.equal(disk.title, 'Alpha'); assert.equal(disk.bookPipeline.attempts, 5);
+});
+test('a step that changed the book itself, and those before it, end when the book goes on; what the book wrote goes alone', () => {
+  const { History } = load('map-history.ts');
+  const step = (label, onBookSave) => ({ label, onBookSave, undo: async () => {}, redo: async () => {} });
+  const history = new History();
+  for (const item of [step('a', 'keep'), step('gave up the book'), step('b', 'keep'), step('chapter', 'drop'), step('c', 'keep')]) history.push(item);
+  history.bookSaved();
+  assert.deepEqual(Array.from(history.past, item => item.label), ['b', 'c']);
+  const mark = history.mark(); history.push(step('d', 'keep')); history.push(step('e', 'keep')); history.collapseSince(mark, 'd+e');
+  history.bookSaved();
+  assert.deepEqual(Array.from(history.past, item => item.label), ['b', 'c', 'd+e']);
+});
+
 test('notes changed outside VAM: those notes are read, and the map is painted only when one shows something else', async () => {
   const h = harness(), a = await h.map('Alpha', ['One', 'Two', 'Three']), view = await h.open(a.mapPath);
   let paints = 0; view.render = () => { paints++; };

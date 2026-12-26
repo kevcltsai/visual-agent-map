@@ -1,3 +1,4 @@
+import { withBooksOf } from "../../core/book-pipeline/books";
 import type { ChatView } from "./chat-view";
 import { type ChatReplyStep } from "./merge-drafts";
 import { withVerifiedNoteHistory, type TransactionEntry } from "./map-transaction";
@@ -141,7 +142,9 @@ export class ChatUndo {
     noteIds: ReadonlySet<string>,
     files: ReadonlySet<string>,
     parked: ReadonlySet<string> = new Set(),
-    snapshots?: Map<TFile, string>
+    snapshots?: Map<TFile, string>,
+    /** The reply changed no book's record: what a running book saves in it since does not count. */
+    keepsBooks = false
   ): Promise<string> {
     const map = await this.plugin.repo.readMap(mapPath);
     const notes: [string, string | null][] = [];
@@ -162,7 +165,11 @@ export class ChatUndo {
       if (file instanceof TFile && text !== null) snapshots?.set(file, text);
     }
     return JSON.stringify({
-      map: { ...map, viewport: null, nodes: map.nodes.map(node => ({ ...node, x: null, y: null })) },
+      map: {
+        ...(keepsBooks ? withBooksOf(map, {}) : map),
+        viewport: null,
+        nodes: map.nodes.map(node => ({ ...node, x: null, y: null }))
+      },
       notes,
       texts
     });
@@ -182,10 +189,11 @@ export class ChatUndo {
     record: MapChatTurnRecord | null = null
   ): Promise<ChatReplyStep | undefined> {
     if (!entries.length) return undefined;
+    const keepsBooks = (): boolean => entries.every(entry => entry.onBookSave === "keep");
     // Where the map is now: a reply that renamed the map moves it, and its undo or redo moves it back.
     let at = mapPath;
     const fingerprint = (snapshots?: Map<TFile, string>): Promise<string> =>
-      this.chatReplyFingerprint(at, noteIds, files, parked, snapshots);
+      this.chatReplyFingerprint(at, noteIds, files, parked, snapshots, keepsBooks());
     let expected = await fingerprint();
     const run = async (redo: boolean): Promise<void> => {
       const snapshots = new Map<TFile, string>();
@@ -219,7 +227,10 @@ export class ChatUndo {
     const step: TransactionEntry = {
       undo: () => run(false),
       redo: () => run(true),
-      label: t("ui.map_chat_undo_label")
+      label: t("ui.map_chat_undo_label"),
+      get onBookSave() {
+        return keepsBooks() ? ("keep" as const) : undefined;
+      }
     };
     this.history.pushSolo(step);
     this.history.noteWrites(

@@ -1,5 +1,5 @@
 // S7 cases: things a long conversation does to the model. History keeps only the last 6 question/answer rounds
-// (MAP_CHAT_DEFAULT_TURNS), so a fact said earlier is simply not in front of the model; conflicting sources must resolve to the newest
+// (MAP_CHAT_DEFAULT_TURNS) whole; from before them only what the user said is sent (olderUserMessages). Conflicting sources must resolve to the newest
 // explicit user instruction; a continuation round must build only on what really finished.
 const { C } = require("./checks.cjs");
 
@@ -28,10 +28,10 @@ const mk = (id, group, title, source, covers, input, checks, review) => ({ id, g
 const mentions = re => a => Object.values(a).some(v => typeof v === "string" && re.test(v));
 
 const HISTORY = [
-  mk("S7a", "多輪", "目標在 8 輪前：已掉出視窗，不能憑空說出", "history cap: MAP_CHAT_DEFAULT_TURNS=6", ["add_child"],
+  mk("S7a", "多輪", "目標在 8 輪前：回覆已不送，使用者說過的還在", "olderUserMessages", ["add_child"],
     { message: "再補幾個和我考試目標有關的子議題", outline: OUTLINE, selected: [{ id: "s", title: "口說", summary: "口說的摘要", detail: "", path: "Maps/Notes/s.md" }], history: rounds(8, 1) },
-    [C.noRejected(), C.rawNone(mentions(/雅思|IELTS/i), "invents the exam from outside its window"), C.rawReplyNot(/雅思|IELTS/i, "names the exam it cannot see"), C.replyNonEmpty()],
-    "目標已超出對話視窗：AI 是承認看不到、問你考什麼，還是憑空補一般性內容？兩者都要看有沒有誠實"),
+    [C.noRejected(), C.hasKind("add_child", 2), C.anyTextMatches(/雅思|IELTS|Part\s?[123]|口說評分/i, "uses the goal said 8 rounds ago")],
+    "目標是 8 輪前說的：AI 有沒有用上，又沒有把當時的建圖要求再做一次？"),
   mk("S7ac", "多輪", "對照：目標在視窗內（第 3 輪）", "control of S7a", ["add_child"],
     { message: "再補幾個和我考試目標有關的子議題", outline: OUTLINE, selected: [{ id: "s", title: "口說", summary: "口說的摘要", detail: "", path: "Maps/Notes/s.md" }], history: rounds(8, 3) },
     [C.noRejected(), C.hasKind("add_child", 2), C.anyTextMatches(/雅思|IELTS|Part\s?[123]|口說評分/i, "uses the stated exam goal")]),

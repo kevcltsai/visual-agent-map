@@ -2,6 +2,11 @@ import type { Repository } from "./repository";
 import { t } from "./i18n";
 import { mapPool } from "./core/map-pool";
 
+/**
+ * What becomes of an undo step when a running picture book saves its progress in Map.md. "keep": it neither changed that
+ * progress nor puts an old one back. "drop": the book wrote it itself. Absent: it, and the steps before it, no longer fit the map.
+ */
+export type OnBookSave = "keep" | "drop";
 export interface HistoryMark {
   epoch: number;
   dropped: number;
@@ -96,6 +101,7 @@ export class History<
     undo: (scope?: Repository) => Promise<void>;
     redo: (scope?: Repository) => Promise<void>;
     label?: string;
+    readonly onBookSave?: OnBookSave;
   }
 > {
   private past: T[] = [];
@@ -180,6 +186,16 @@ export class History<
     this.epoch++;
     // An open group stays open, but what it collected belonged to the history that is gone.
     if (this.grouped) this.grouped = [];
+  }
+  /** A picture book saved its progress: only the steps that still fit the map stay (see {@link OnBookSave}). */
+  bookSaved(): void {
+    const reach = (steps: T[]): T[] =>
+      steps.slice(steps.map(step => !step.onBookSave).lastIndexOf(true) + 1).filter(step => step.onBookSave === "keep");
+    const kept = reach(this.past);
+    this.dropped += this.past.length - kept.length;
+    this.past = kept;
+    this.future = reach(this.future);
+    if (this.grouped) this.grouped = reach(this.grouped);
   }
   /**
    * Starts collecting: every entry pushed until {@link closeGroup} is held back (the 80-entry cap does not apply to it), so the
@@ -394,7 +410,8 @@ export class History<
     const combined = {
       undo: scope => run([...entries].reverse(), false, scope),
       redo: scope => run(entries, true, scope),
-      ...(label ? { label } : {})
+      ...(label ? { label } : {}),
+      ...(entries.every(entry => entry.onBookSave === "keep") ? { onBookSave: "keep" } : {})
     } as T;
     // The folded entries still run their own moves (wrapped in their undo/redo); the combined one only reports the cards they grew.
     const grown = entries.flatMap(entry => this.following.get(entry) ?? []);

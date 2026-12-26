@@ -13,6 +13,9 @@ import { NoteCollectionModal } from "./modals";
 import { ChoiceModal } from "../../ui/modals/choice-modal";
 import type VisualAgentMapPlugin from "../../main";
 
+/** Kept per device and vault: what was looked at last here. */
+const LAST_MAP_SLOT = "vam-last-map";
+
 export interface MapFilesHost {
   session(): MapSession;
   app(): App;
@@ -89,14 +92,28 @@ export class MapFiles {
       .then(() => (created ? this.plugin.openMapInNewTab(created) : undefined))
       .catch(error => errorNotice(error));
   }
-  /** The map a view without one opens: the first that is not an old AIM map, else the first. Null when `stale` says so meanwhile. */
+  /** Keeps the open map as the one looked at last on this device. */
+  rememberLast(): void {
+    if (this.map) this.app.saveLocalStorage?.(LAST_MAP_SLOT, { id: this.map.id, path: this.path });
+  }
+  /**
+   * The map a view without one opens: the one looked at last (found by its id when it moved), else the first that is not an old
+   * AIM map, else the first. Null when `stale` says so meanwhile.
+   */
   async defaultMap(files: readonly TFile[], stale: () => boolean): Promise<string | null> {
-    for (const file of files) {
+    const saved: unknown = this.app.loadLocalStorage?.(LAST_MAP_SLOT);
+    const last = saved && typeof saved === "object" ? (saved as { id?: unknown; path?: unknown }) : null;
+    // Its old place first, so an unmoved map is found with one read.
+    const order = last ? [...files].sort((a, b) => Number(b.path === last.path) - Number(a.path === last.path)) : files;
+    const usable: string[] = [];
+    for (const file of order) {
       const map = await this.plugin.repo.readMap(file.path).catch(() => null);
       if (stale()) return null;
-      if (map && !map.aim) return file.path;
+      if (last && map?.id === last.id) return file.path;
+      if (map && !map.aim) usable.push(file.path);
+      if (!last && usable.length) break;
     }
-    return files[0]?.path ?? null;
+    return files.find(file => usable.includes(file.path))?.path ?? files[0]?.path ?? null;
   }
   /** "Switch mind map": a searchable list (type to filter) whose rows say how the maps differ. */
   openMapSwitcher(): void {

@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Ask the AI chat for covers and nothing else: for one card, the ones you selected, a branch or the whole map. Nothing is researched and no note's text changes. It looks for every card, abstract topics too, tries another way when one finds nothing, and names the cards it could not find one for, with the reason and a way to look again. You see the number of cards before a large one starts, can stop at any time, and one Undo takes all of them off.
+- A picture you ask the AI chat to put into a note stays in the note. It no longer becomes the card's cover as well; ask for a cover to get one. Covers you already have stay.
+- Searching Wikimedia Commons is no longer held to 10 requests a minute: VAM now names its public page with every request, as Wikimedia asks. Picture books search there too.
 - In annotation mode, Shift and the arrow keys select as much as you want: the box for the AI annotation waits until you let go of Shift and leaves the cursor in the note. Click the box, or use the command "Add AI annotation to selection", to write in it; go on typing, copying or deleting and it goes away.
 - "Data sources" is back at the top left, right after the map's name, and stays there in a narrow window too. It had moved to the row at the right, and in a narrow window into "⋯".
 - Copy a tree to a new mind map: right-click a card, More, "Copy to a new mind map", with its notes or without them (titles, summaries and structure only). The new map opens at once and its files are written behind it; close Obsidian halfway and the next start finishes them. The menu beside a map's name has the same for the whole map.

@@ -13,6 +13,7 @@ import { type MapChatComparison } from "../../core/map-chat-comparison";
 import type { MapChatUpgrade } from "../../core/steps/map-chat/step";
 import { type BookAsk } from "./map-chat-book-ask";
 import { clip as clipLine } from "../../core/clip";
+import { COVER_CARD_MS } from "../../core/cover-hunt";
 import type { ModelChoice } from "../../ai/model-resolution";
 import type { ModelMenuSource } from "./model-menu";
 
@@ -65,6 +66,8 @@ export interface MapChatLine {
    * so it never claims a result the block under the reply does not show.
    */
   imageGroup?: MapChatImages[];
+  /** The cover search of the action: the line follows it (see {@link settledLine}). In memory only. */
+  covers?: MapChatCovers;
   /**
    * What the card or cards this line stands for were built from (decided by the program; "read", never "checked"). Kept with the
    * line in memory and in the conversation record. The panel shows it from P4 on.
@@ -111,8 +114,56 @@ export function imageCheckWords(block: MapChatImages): string | undefined {
 /** The picture check ended with an error that a new try may not have: the message gets the retry button. */
 export const retryableCheck = (message: MapChatMessage): boolean =>
   !message.stale && !!message.images?.some(block => block.code === "check-timeout" || block.code === "check-failed");
+/** Most cards a line names; the rest is a count. */
+const NAMED_MAX = 20;
+/** How a cover search stands: what is placed, then the cards still empty by reason and by name, then how many keep their cover. */
+export function coverWords(block: MapChatCovers): { head: string; more: { text: string; cards?: string }[] } {
+  const { state, placed, total, missed, broken, never, tab, unfinished, kept, undone, reason } = block;
+  const names = (cards: readonly MapChatCoverCard[]): string => {
+    const shown = cards.slice(0, NAMED_MAX).map(card => clip(card.title, 80));
+    return shown.join(t("ui.map_chat_kind_choice_topics_separator")) + (cards.length > NAMED_MAX ? "…" : "");
+  };
+  const head =
+    state === "searching"
+      ? t("ui.map_chat_covers_searching_0_1", placed, total)
+      : state === "failed"
+        ? t("ui.map_chat_covers_failed_0_1_2", placed, unfinished, clip(reason ?? "", 160))
+        : undone && !placed
+          ? t("ui.map_chat_covers_undone_0", undone)
+          : state === "stopped"
+            ? t("ui.map_chat_covers_stopped_0_1", placed, unfinished)
+            : t("ui.map_chat_covers_done_0", placed);
+  const rows: [MapChatCoverCard[], string][] = [
+    [missed, t("ui.map_chat_covers_missed_0_1", missed.length, Math.round(COVER_CARD_MS / 60_000))],
+    [broken, t("ui.map_chat_covers_broken_0", broken.length)],
+    [never, t("ui.map_chat_covers_never_0", never.length)],
+    [tab, t("ui.map_chat_covers_tab_0", tab.length)]
+  ];
+  return {
+    head,
+    more: [
+      ...(state === "stopped" && reason ? [{ text: clip(reason, 160) }] : []),
+      ...(undone && placed ? [{ text: t("ui.map_chat_covers_undone_0", undone) }] : []),
+      ...rows.flatMap(([cards, text]) => (cards.length ? [{ text, cards: names(cards) }] : [])),
+      ...(kept ? [{ text: t("ui.map_chat_covers_kept_0", kept) }] : [])
+    ]
+  };
+}
+/** The same in one line. */
+export function coverLine(block: MapChatCovers): string {
+  const { head, more } = coverWords(block);
+  return [head, ...more.map(row => row.text)].join(t("ui.map_chat_count_separator"));
+}
 /** The line as it reads now: a picture-search line follows the blocks of its action (one per card); any other line is itself. */
 export function settledLine(line: MapChatLine): MapChatLine {
+  if (line.covers) {
+    const { state, placed, modelLabel } = line.covers;
+    return {
+      ...line,
+      status: state === "failed" ? "failed" : placed || state === "searching" ? "done" : "skipped",
+      text: coverLine(line.covers) + (modelLabel ? t("ui.map_chat_model_suffix_0", modelLabel) : "")
+    };
+  }
   const blocks = line.imageGroup;
   if (!blocks) return line;
   const total = blocks.length;
@@ -328,6 +379,37 @@ export interface MapChatImages {
   /** Stops the search (only while it has not ended). */
   stop?(): void;
 }
+export interface MapChatCoverCard {
+  id: string;
+  title: string;
+}
+/** One find_covers: a count and the cards left empty, never a row for each of what may be hundreds of cards. */
+export interface MapChatCovers {
+  /** Cards that are looked for. */
+  total: number;
+  /** Cards that have a cover and keep it. */
+  kept: number;
+  /** Cards without a cover that are not looked for: it is turned off, or the card is locked. */
+  never: MapChatCoverCard[];
+  /** Cards that are not looked for because their tree shows a tab. */
+  tab: MapChatCoverCard[];
+  placed: number;
+  /** Cards whose time ran out: the only reason a card that was looked for stays empty. */
+  missed: MapChatCoverCard[];
+  /** Cards whose note could not be written. */
+  broken: MapChatCoverCard[];
+  /** Covers placed here that an undo took off. */
+  undone: number;
+  /** Cards without an outcome yet; after a stop or a failure, the ones not looked for to the end. */
+  unfinished: number;
+  state: "searching" | "done" | "stopped" | "failed";
+  /** Why the search broke off, or why "look again" did not start. */
+  reason?: string;
+  modelLabel: string;
+  stop?(): void;
+  /** Looks again for the cards still without a cover. */
+  again?(): void;
+}
 /** A finished question and answer, as the host saves them. */
 export interface MapChatSavedTurn {
   question: MapChatMessage;
@@ -417,6 +499,8 @@ export interface MapChatMessage {
   recordsOpen?: boolean;
   /** The picture searches the reply asked for (`find_images`), one block per card, oldest first. */
   images?: MapChatImages[];
+  /** The cover searches the reply asked for (`find_covers`); in memory only, the result line keeps what came of them. */
+  covers?: MapChatCovers[];
   /** On an assistant message: the name of the model that was current when its question was sent; it never changes afterwards. */
   modelLabel?: string;
   /** This turn sent a picture to the AI; `note` is the text shown after "AI looked at this picture" (untrusted, setText only). In memory only. */

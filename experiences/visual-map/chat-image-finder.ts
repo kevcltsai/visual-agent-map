@@ -35,7 +35,7 @@ const chatImageTopicKey = (mapId: string, nodeId: string): string => `${mapId}\u
 const CHAT_IMAGE_QUERY_MAX = 80;
 /** The most of the user's message that goes along with the search words. */
 const CHAT_IMAGE_REQUEST_MAX = 300;
-/** How long the cover picture may take to download before the card keeps only the picture in its Detail. */
+/** How long a picture may take to download. */
 const CHAT_IMAGE_DOWNLOAD_MS = 15000;
 /** How long one look at a picture (the suitability check) may take before the search stops. */
 const CHAT_IMAGE_LOOK_MS = 60000;
@@ -96,7 +96,6 @@ type CanvasPlaceResult = { ok: true; id: string } | { ok: false; reason: string 
 /** What one place_image came to: the block (its state changes later) and the id of the new canvas image (null when none was put), or why it did not start. */
 export type ChatCanvasImageFind =
   { block: MapChatImages; placed: Promise<string | null> } | { skipped: TranslationKey } | { failed: string };
-type CoverBytes = { name: string; data: ArrayBuffer } | null;
 
 /** What one find came to: the blocks (their state changes later), a reason it was skipped, or a failure. */
 export type ChatImageFind = { blocks: MapChatImages[] } | { skipped: TranslationKey } | { failed: string };
@@ -115,11 +114,9 @@ export interface ChatImagePorts {
   probe(found: ImageCandidate[], signal: AbortSignal, minEdge?: number): Promise<ImageCandidate[]>;
   /** The image keys of every picture in the Detail of this map's cards. */
   usedImageKeys(): Set<string>;
-  /** Whether the card of `block` may take a cover picture now (it has a target and no cover). */
-  coverWanted(block: MapChatImages): boolean;
   fetchBytes(url: string): Promise<ArrayBuffer>;
-  /** Writes the picture (and the cover, when there is one) into the card's note as one undo step. */
-  write(block: MapChatImages, candidate: ImageCandidate, alive: () => boolean, cover: CoverBytes): Promise<PlaceResult>;
+  /** Writes the picture into the card's note as one undo step. The card's cover is another matter (see ChatCoverFinder). */
+  write(block: MapChatImages, candidate: ImageCandidate, alive: () => boolean): Promise<PlaceResult>;
   /** The models of a picture search: `search` goes online (null: web research is off, so nothing may), `look` checks a found picture. */
   models(): { search: string | null; look: string; lookReasoning: ReasoningLevel };
   /** Why a place_image may not start now (the map cannot take a canvas image), or null. */
@@ -662,7 +659,7 @@ export class ChatImageFinder {
       const first = loadable.find(item => !used.has(imageKey(item.url))) ?? loadable[0];
       if (!current()) return dropped();
       if (!first) return ports.settle(chat, block, { state: "empty" });
-      const placed = await this.place(block, first, current, controller.signal);
+      const placed = await this.place(block, first, current);
       // Written is written, even when a Stop came in while the write ran: the block tells the truth.
       if (placed.ok) {
         ports.settle(chat, block, {
@@ -678,23 +675,14 @@ export class ChatImageFinder {
   }
 
   /**
-   * Puts the found picture at the end of the card's Detail (a blank line before it) and, when the card has no cover, saves it
-   * beside the note as the cover: both are one undo step (one ⌘Z takes the picture back out of the note and off the card).
-   * The cover is downloaded first, outside the write queue and with a time limit (a slow download holds no other card back);
-   * then the note and the cover are written by the view's `write` port inside one `mutate`, and their undo entries are folded before
-   * they reach the history. Refused, with the reason in words and nothing written, when `alive` says the search was stopped or the
-   * view's write refuses (the map in view is not the one the search came from, the card is gone, locked, being merged or being
-   * worked on by an AI task, the map cannot be edited). The same checks run again inside the write, where nothing else can change the map.
+   * Puts the found picture at the end of the card's Detail (a blank line before it), as one undo step. Refused, with the reason in
+   * words and nothing written, when `alive` says the search was stopped or the view's write refuses (the map in view is not the one
+   * the search came from, the card is gone, locked, being merged or being worked on by an AI task, the map cannot be edited). The
+   * same checks run again inside the write, where nothing else can change the map.
    */
-  async place(
-    block: MapChatImages,
-    candidate: ImageCandidate,
-    alive: () => boolean,
-    signal: AbortSignal = new AbortController().signal
-  ): Promise<PlaceResult> {
-    const cover = await this.coverBytes(block, candidate, signal);
+  async place(block: MapChatImages, candidate: ImageCandidate, alive: () => boolean): Promise<PlaceResult> {
     if (!alive()) return { ok: false, reason: t("ui.map_chat_images_stale_map") };
-    const work = (): Promise<PlaceResult> => this.ports.write(block, candidate, alive, cover);
+    const work = (): Promise<PlaceResult> => this.ports.write(block, candidate, alive);
     const run = this.writes.then(work, work);
     this.writes = run.catch(() => undefined);
     return run;
@@ -728,23 +716,5 @@ export class ChatImageFinder {
         }
       );
     });
-  }
-
-  /**
-   * The cover picture of a placed picture, downloaded before the write: only when the card has no cover and has not turned it
-   * off (nothing is downloaded otherwise). The picture is checked by its bytes ({@link acceptImage}). Null when there is none to write.
-   */
-  async coverBytes(block: MapChatImages, candidate: ImageCandidate, signal: AbortSignal): Promise<CoverBytes> {
-    if (!this.ports.coverWanted(block)) return null;
-    let data: ArrayBuffer;
-    try {
-      data = await this.download(candidate.url, signal);
-    } catch {
-      return null;
-    }
-    const accepted = acceptImage({ mime: "image/*", size: data.byteLength, bytes: data });
-    if (!accepted.ok) return null;
-    const name = safeImageName(candidate.title, accepted.mime);
-    return name ? { name, data } : null;
   }
 }

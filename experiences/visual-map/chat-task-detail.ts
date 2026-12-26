@@ -35,7 +35,10 @@ export class ChatTaskDetail {
   /** What the reader has to act on stays in the conversation, not behind the task's line: failed, skipped and missed lines, and the closing notes. */
   buildOutcome(row: HTMLElement, message: MapChatMessage): void {
     // While a picture search runs its block shows the progress; the result line returns when every search has ended.
-    const shownLines = message.lines.filter(line => !line.imageGroup?.some(block => block.state === "searching"));
+    // The box of a cover search says all of it, right below, also when it has ended.
+    const shownLines = message.lines.filter(
+      line => !line.covers && !line.imageGroup?.some(block => block.state === "searching")
+    );
     const { results, notes } = splitChatLines(shownLines.map(settledLine), chatNoteTexts());
     const loud = results.filter(line => this.host.needsLook(line) && !isUnseen(line));
     const unseen = unseenCards(message, this.host);

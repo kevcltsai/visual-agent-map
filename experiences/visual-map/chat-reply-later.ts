@@ -37,6 +37,10 @@ export function chatLine(label: string, outcome: ChatOutcome): MapChatLine {
     const line: MapChatLine = { status: "done", text: "", imageGroup: outcome.images };
     return { ...line, text: settledLine(line).text };
   }
+  if (outcome.status === "done" && outcome.covers) {
+    const line: MapChatLine = { status: "done", text: "", covers: outcome.covers };
+    return { ...line, text: settledLine(line).text };
+  }
   if (outcome.status === "done")
     return {
       status: "done",

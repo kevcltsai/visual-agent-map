@@ -83,6 +83,7 @@ import { runCheckFigures } from "./core/steps/book-pipeline/check-figures";
 import { drawContactSheet } from "./ui/contact-sheet";
 import { bookProofPorts } from "./experiences/visual-map/book-proof-ports";
 import { createCommonsPorts } from "./experiences/visual-map/commons-ports";
+import { aiCoverAsk, createCoverSources } from "./experiences/visual-map/cover-sources";
 import { ResearchCovers } from "./experiences/visual-map/research-covers";
 import { withCover } from "./experiences/visual-map/card-cover";
 import { runSuggestSettings, type BookSuggestInput } from "./core/steps/book-pipeline/suggest-settings";
@@ -590,11 +591,9 @@ export default class VisualAgentMapPlugin extends Plugin {
       // The interrupted bar stays; the owner can still press Resume.
     }
   }
-  private readonly commons = createCommonsPorts({
-    app: () => this.app,
-    version: () => this.manifest.version,
-    repoUrl: PUBLIC_REPO_URL
-  });
+  private readonly commons = createCommonsPorts(this, PUBLIC_REPO_URL);
+  /** Where the map chat's find_covers looks: the AI names what to look for, Wikimedia Commons has the pictures. */
+  readonly coverSources = createCoverSources(this.commons, aiCoverAsk(this.aiCalls));
   /** The covers of a deep summary run, looked for after its text is written. */
   readonly researchCovers = new ResearchCovers({
     ...this.commons,

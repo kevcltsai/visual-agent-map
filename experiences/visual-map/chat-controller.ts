@@ -12,6 +12,7 @@ import { plainFailure, rawErrorText } from "../../ai/plain-error";
 import { PlanPreview } from "./chat-plan-overlay";
 import { normalizeMapChatImageMode } from "../../repository";
 import { type MapChatImages, type MapChatOrigin } from "./map-chat";
+import type { ChatCoverFinder } from "./chat-cover-finder";
 import { ChatImageFinder } from "./chat-image-finder";
 import { MapChatConversation } from "./map-chat-conversation";
 import { MapChatChainRunner, type ChatChainRun } from "./map-chat-chain-run";
@@ -32,6 +33,7 @@ export interface ChatControlHost {
   chatTurn(): ChatTurnState;
   chatLog(): Pick<ChatRecords, "session" | "newFile">;
   chatImageFinder(): Pick<ChatImageFinder, "stopAll">;
+  chatCoverFinder(): Pick<ChatCoverFinder, "stopAll">;
   chatChainRunner(): MapChatChainRunner;
   mapChatConversation(): MapChatConversation;
   planPreview(): Pick<PlanPreview, "clear">;
@@ -187,5 +189,6 @@ export class ChatControl {
   /** Every picture search the chat started stops; a result that still arrives is neither shown nor written. */
   private abortChatImageSearches(): void {
     this.chatImageFinder.stopAll();
+    this.host.chatCoverFinder().stopAll();
   }
 }

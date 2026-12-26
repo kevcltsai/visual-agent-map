@@ -162,6 +162,11 @@ export function chatActionLabel(
           return t("ui.map_chat_do_synthesize") + chatModelSuffix(map);
         case "merge":
           return t("ui.map_chat_do_merge_0", action.title);
+        case "find_covers": {
+          const count = action.covers?.ids.length ?? targets(action.nodeIds).length;
+          // None to look for: the skip reason beside it says why.
+          return count ? t("ui.map_chat_do_find_covers_0", count) : t("ui.topic_cover");
+        }
         case "find_images": {
           const ids = targets(action.nodeIds);
           return (

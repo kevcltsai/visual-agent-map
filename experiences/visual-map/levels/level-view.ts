@@ -61,6 +61,8 @@ const BARE = 520;
 const LOOSE_LIST = 3;
 /** A second press this soon belongs to the first one: a double-click opens one level, not two. */
 const DOUBLE_MS = 500;
+/** Pictures that change in this time after one was drawn are drawn together. */
+const PICTURE_REST_MS = 600;
 /** How a card is opened. */
 interface Opening {
   /** At its top, wherever it was left. */
@@ -510,7 +512,21 @@ export class LevelView {
     const node = this.active ? this.map?.nodes.find(item => item.path === path) : undefined;
     if (!node || !this.holds(node.id) || !this.layer?.isConnected) return;
     const known = this.pictured.get(node.id);
-    if (known !== undefined && known !== pictureStamp(this.cards.of(node.id))) this.draw();
+    if (known === undefined || known === pictureStamp(this.cards.of(node.id))) return;
+    // The first one shows at once. Hundreds of covers can come or go together, and each drawing is of the whole map.
+    if (this.pictureRest) this.pictureOwed = true;
+    else this.drawPicture();
+  }
+  private pictureRest = false;
+  private pictureOwed = false;
+  private drawPicture(): void {
+    this.pictureOwed = false;
+    this.pictureRest = true;
+    this.draw();
+    window.setTimeout(() => {
+      this.pictureRest = false;
+      if (this.pictureOwed && this.layer?.isConnected) this.drawPicture();
+    }, PICTURE_REST_MS);
   }
   private stampOf(id: string): string {
     const stamp = this.pictured.get(id) ?? pictureStamp(this.cards.of(id));

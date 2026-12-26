@@ -32,7 +32,7 @@ export class ChatImagesStart {
   }
   /**
    * find_images: the cards and the search words come from the chat; {@link ChatImageFinder} runs the searches and puts the
-   * pictures in (the note and cover write stays here, see ChatImageWrites.placeNow). The outcome is "done" once the searches
+   * pictures in (the note write is in ChatImageWrites.placeNow). The outcome is "done" once the searches
    * are set up; their blocks change later.
    */
   async chatFindImages(

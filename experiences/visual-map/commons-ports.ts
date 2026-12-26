@@ -1,4 +1,4 @@
-import { normalizePath, requestUrl, type App } from "obsidian";
+import { normalizePath, requestUrl, type Plugin } from "obsidian";
 import { COMMONS_API, type CommonsFetch } from "../../core/book-pipeline/commons-search";
 import { downloadCover, saveCover, type CoverDownload, type CoverSaved } from "../../core/book-pipeline/cover-download";
 
@@ -16,7 +16,10 @@ export interface CommonsPorts {
 }
 
 /** Wikimedia asks API clients to name themselves: only the plugin's name, version and public repository page (no user data). */
-export function createCommonsPorts(host: { app: () => App; version: () => string; repoUrl: string }): CommonsPorts {
+export function createCommonsPorts(plugin: Pick<Plugin, "app" | "manifest">, repoUrl: string): CommonsPorts {
+  // With a contact address Wikimedia allows about 200 requests a minute; without one a client counts as unidentified and gets 10
+  // (enterprise.wikimedia.com/wikimedia-api-rate-limits, read 2026-12-26), too few for the covers of a map.
+  const agent = (): string => `VisualAgentMap-Obsidian-plugin/${plugin.manifest.version} (${repoUrl})`;
   return {
     // requestUrl has no abort: searchCommons races its own timeout. Only the Commons API is asked (the address is built by the program).
     fetchCommons: async url => {
@@ -24,7 +27,7 @@ export function createCommonsPorts(host: { app: () => App; version: () => string
       const response = await requestUrl({
         url,
         method: "GET",
-        headers: { "Api-User-Agent": `VisualAgentMap-Obsidian-plugin/${host.version()}` },
+        headers: { "User-Agent": agent(), "Api-User-Agent": agent() },
         throw: false
       });
       return { status: response.status, text: response.text, headers: response.headers };
@@ -47,10 +50,10 @@ export function createCommonsPorts(host: { app: () => App; version: () => string
             bytes: init.method ? new ArrayBuffer(0) : response.arrayBuffer
           };
         },
-        { signal, userAgent: `VisualAgentMap-Obsidian-plugin/${host.version()} (${host.repoUrl})` }
+        { signal, userAgent: agent() }
       ),
     saveCover: (folder, title, sourceUrl, download, signal) => {
-      const { vault } = host.app();
+      const { vault } = plugin.app;
       return saveCover(
         {
           exists: path => vault.adapter.exists(normalizePath(path)),

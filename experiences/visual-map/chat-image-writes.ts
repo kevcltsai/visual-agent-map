@@ -1,9 +1,8 @@
 import { randomUUID } from "node:crypto";
-import { type App, parseYaml, requestUrl, TFile } from "obsidian";
+import { type App, requestUrl } from "obsidian";
 import { errorMessage } from "../../core/error-message";
 import { imageMarkdown, type ImageCandidate } from "../../core/image-candidates";
 import { dedupeImageEmbeds, imageKeysIn } from "../../core/image-keys";
-import { legacyAiCardText } from "../../core/legacy-ai-card";
 import type { ImageLook } from "../../core/steps/image-suitability/step";
 import { t, type TranslationKey } from "../../i18n";
 import type VisualAgentMapPlugin from "../../main";
@@ -12,7 +11,6 @@ import { History } from "../../map-history";
 import type { NotePatch } from "../../repository";
 import { fitImageForInput } from "../../ui/fit-image-input";
 import { loadableImages } from "../../ui/image-candidates";
-import { appendImageEmbed, resolveCoverWithFrame, withCover } from "./card-cover";
 import {
   addImage,
   type AnnotatedImageItem,
@@ -62,7 +60,7 @@ export interface ChatImageWritesHost {
 }
 
 /**
- * The writes behind the map chat's picture actions (find_images into a card, place_image onto the canvas, the card cover), the
+ * The writes behind the map chat's picture actions (find_images into a card, place_image onto the canvas), the
  * ports ChatImageFinder calls. Moved out of view.ts (docs/architecture/map-session.md, step 4: chat); the map check, the
  * one-undo-step write frame and the picture-input check that view.ts repeated are written once here.
  */
@@ -254,19 +252,13 @@ export class ChatImageWrites {
     const note = await this.host.plugin.repo.readNote(fence.node.path, this.host.session.map ?? undefined);
     return note.aiLocked ? t("ui.ai_locked_notice") : null;
   }
-  /** Puts the picked picture into the card's Detail (and, when wanted, the downloaded file as its cover) as one undo step. */
-  async placeNow(
-    block: MapChatImages,
-    candidate: ImageCandidate,
-    alive: () => boolean,
-    cover: { name: string; data: ArrayBuffer } | null
-  ): Promise<Written> {
+  /** Puts the picked picture into the card's Detail as one undo step. */
+  async placeNow(block: MapChatImages, candidate: ImageCandidate, alive: () => boolean): Promise<Written> {
     const fence = (): { reason: TranslationKey } | { node: MapNode } =>
       alive() ? this.fence(block) : { reason: "ui.map_chat_images_stale_map" };
     const first = fence();
     if ("reason" in first) return { ok: false, reason: t(first.reason) };
-    let result: Written = { ok: false, reason: t("ui.map_chat_images_stale_map") },
-      coverWritten = false;
+    let result: Written = { ok: false, reason: t("ui.map_chat_images_stale_map") };
     try {
       await this.soloStep(block, t("ui.map_chat_images_undo_label"), async push => {
         const again = fence();
@@ -298,81 +290,15 @@ export class ChatImageWrites {
           result = { ok: false, reason: t("ui.map_chat_images_insert_failed_0", errorMessage(error)) };
           return;
         }
-        // The picture is in the Detail now. A remote link never becomes a card cover (covers read local files only), so the
-        // file is also saved beside the note; a failure here leaves the picture in the Detail as it is and says nothing more.
-        if (cover) {
-          const coverEntry = await this.coverWrite(block, cover, alive).catch(() => null);
-          if (coverEntry) {
-            push(coverEntry);
-            coverWritten = true;
-          }
-        }
       });
     } catch (error) {
       return { ok: false, reason: t("ui.map_chat_images_insert_failed_0", errorMessage(error)) };
     }
-    if (coverWritten) await this.host.refreshAfterSavedChange();
     return result;
   }
   /** The bytes of a picked picture (a seam: it needs the network). */
   async fetchImage(url: string): Promise<ArrayBuffer> {
     return (await requestUrl({ url, method: "GET", throw: true })).arrayBuffer;
-  }
-  /** The card of `block` when it may take a cover picture now (same map, not merging), else null. */
-  coverTarget(block: MapChatImages): MapNode | null {
-    const node = this.mapOf(block)?.nodes.find(item => item.id === block.nodeId);
-    // Not cardAcceptsImages: that is the drop/panel UI check and is false in multi-select mode, the way to pick several cards.
-    return node && !this.host.isMerging(node.id) ? node : null;
-  }
-  /** A cover set by hand (or `topic-cover: none`, or a link that does not resolve now) is the owner's and stays. */
-  hasNoCover(node: MapNode): boolean {
-    const { app } = this.host,
-      file = app.vault.getAbstractFileByPath(node.path);
-    if (!(file instanceof TFile)) return false;
-    const cache = app.metadataCache.getFileCache(file);
-    const declared: unknown = cache?.frontmatter?.["topic-cover"];
-    if (declared !== undefined && declared !== null) return false;
-    return resolveCoverWithFrame(cache, link => app.metadataCache.getFirstLinkpathDest(link, node.path)) === null;
-  }
-  /**
-   * Makes the downloaded picture the card's cover: stored beside the note, embedded in `## User Notes` and set as `topic-cover`
-   * (one transaction). Runs inside the write of the picture; the card is checked again here, its AI lock too.
-   */
-  async coverWrite(
-    block: MapChatImages,
-    cover: { name: string; data: ArrayBuffer },
-    alive: () => boolean
-  ): Promise<Action | null> {
-    const { app, session } = this.host,
-      node = this.coverTarget(block),
-      map = session.map;
-    if (!node || !map || !alive() || !this.hasNoCover(node)) return null;
-    // AI lock: a locked card gets no new file either.
-    if ((await this.host.plugin.repo.readNote(node.path, map)).aiLocked) return null;
-    // A legacy AI card gets no embed: checked on the bytes first, and again inside the write below.
-    const target = app.vault.getAbstractFileByPath(node.path);
-    if (!(target instanceof TFile) || legacyAiCardText(await app.vault.read(target), parseYaml)) return null;
-    // The map on screen now (a re-read during the awaits above replaces the object): its viewport is the one kept.
-    const current = session.map;
-    if (!current) return null;
-    const viewport = clone(current.viewport);
-    // The caller folds it with the note's entry and pushes the one step.
-    return this.host
-      .beginMapTransaction()
-      .createAttachment("image", { name: cover.name, data: cover.data, sourcePath: node.path })
-      .rewriteNote(node.path, async (path, attachment, scoped) => {
-        const note = app.vault.getAbstractFileByPath(path);
-        if (!(note instanceof TFile)) throw new Error(path);
-        const link = attachment("image");
-        await scoped.app.vault.process(note, content => {
-          if (legacyAiCardText(content, parseYaml)) throw new Error(t("ui.ai_locked_notice"));
-          return withCover(appendImageEmbed(content, link), link);
-        });
-      })
-      .editMap(session.path, edited => {
-        edited.viewport = clone(viewport);
-      })
-      .commit({ deferRebuild: true, label: t("ui.topic_cover") });
   }
 }
 

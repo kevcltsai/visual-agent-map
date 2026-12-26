@@ -5,6 +5,8 @@ import {
   imageCheckWords,
   type MapChatLine,
   type MapChatChoices,
+  coverWords,
+  type MapChatCovers,
   type MapChatImages,
   clip
 } from "./map-chat-types";
@@ -24,6 +26,31 @@ export class ChatImages {
     if (live.length) this.buildImageResult(row, live);
     const old = blocks.filter(block => block.stale);
     if (old.length) this.buildStaleImages(row, old);
+  }
+  /** The cover searches of a reply: how far they are, and the cards still empty with a way to look again. */
+  buildCovers(row: HTMLElement, blocks: readonly MapChatCovers[]): void {
+    for (const block of blocks) {
+      const box = row.createDiv({
+        cls: "vam-map-chat-images",
+        attr: { role: "group", "aria-label": t("ui.topic_cover") }
+      });
+      const { head, more } = coverWords(block);
+      box.createDiv({ cls: "vam-map-chat-images-status", text: head });
+      for (const { text, cards } of more) {
+        box.createDiv({ cls: "vam-map-chat-images-progress", text });
+        if (cards) box.createDiv({ cls: "vam-map-chat-images-reason vam-map-chat-covers-cards", text: cards });
+      }
+      const button = (text: string, press: (() => void) | undefined): void => {
+        if (!press) return;
+        const el = box.createEl("button", { cls: "vam-map-chat-images-stop", text, attr: { type: "button" } });
+        el.addEventListener("click", press);
+      };
+      button(t("ui.map_chat_covers_stop"), block.stop && (() => block.stop?.()));
+      button(
+        t("ui.map_chat_covers_again_0", block.missed.length + block.broken.length + block.unfinished),
+        block.again && (() => block.again?.())
+      );
+    }
   }
   private buildImageResult(row: HTMLElement, blocks: MapChatImages[]): void {
     const pending = blocks.filter(block => block.state === "searching");

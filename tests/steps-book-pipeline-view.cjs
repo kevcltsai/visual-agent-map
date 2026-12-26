@@ -1334,7 +1334,7 @@ test('abandon: stopped, budget pause and done show the entry (放棄這本 / 改
       assert.ok(!texts(card).join('').includes('放棄'), 'done: no 放棄 wording');
       assert.ok(texts(card).includes('改回一般心智圖？'));
       // It says what really happens: the cards keep the book's text (the earlier text is in the backups) and other book sections stay.
-      assert.ok(texts(card).some(x => x.includes('章節卡片會保留書的正文和圖片（寫書前卡片原本的內容在備份裡）') && x.includes('會留著')));
+      assert.ok(texts(card).some(x => x.includes('章節卡片會保留書的正文和圖片，不會變回寫書前的內容') && x.includes('會留著')));
       assert.ok(!texts(card).some(x => x.includes('全部保留')));
       const confirm = dom.find(card, i => i.cls.includes('vam-book-abandon-confirm'));
       assert.equal(confirm.text, '改回一般心智圖');

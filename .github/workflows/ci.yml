@@ -28,6 +28,8 @@ permissions:
 
 # No concurrency group: an older run finishes when a newer push arrives. GitHub shows a cancelled run as a red mark on its commit, and 15 of 21 red marks on 2026-12-22 were only that.
 
+# `filter: blob:none` on the checkouts: every commit, branch and tag is still there, but the content of old files is fetched only when a command asks for it
+# (`git show 0.28.0:<file>` still works). The whole history took about 33 s on every runner, and now and then stalled for more than 12 minutes.
 env:
   MODE: ${{ (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.full)) && 'full' || 'affected' }}
 
@@ -44,6 +46,7 @@ jobs:
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0
+          filter: blob:none
       - id: reuse
         env:
           GH_TOKEN: ${{ github.token }}
@@ -91,6 +94,7 @@ jobs:
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0
+          filter: blob:none
       - uses: actions/setup-node@v5
         with:
           node-version: 22
@@ -131,6 +135,7 @@ jobs:
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0
+          filter: blob:none
       - uses: actions/setup-node@v5
         with:
           node-version: 22

@@ -192,12 +192,13 @@ export class MarkdownAnnotations extends Component {
         this.outcomes.delete(file.path);
       })
     );
-    const afterSelection = (): void => {
-      window.requestAnimationFrame(() => this.onSelectionDone());
+    const afterSelection = (byKeyboard: boolean): void => {
+      window.requestAnimationFrame(() => this.onSelectionDone(byKeyboard));
     };
-    this.registerDomEvent(activeDocument, "pointerup", afterSelection);
+    this.registerDomEvent(activeDocument, "pointerup", () => afterSelection(false));
+    // While Shift is held the selection is still being made: every arrow press ends in a keyup of its own.
     this.registerDomEvent(activeDocument, "keyup", event => {
-      if (event.shiftKey || event.key === "Shift") afterSelection();
+      if (event.key === "Shift" && !event.shiftKey) afterSelection(true);
     });
     this.registerDomEvent(activeDocument, "pointermove", event => this.onHover(event));
     // A table cell editor opens on a click without changing the note: draw its highlight again.
@@ -315,7 +316,8 @@ export class MarkdownAnnotations extends Component {
 
   // ── adding ────────────────────────────────────────────────────────────
 
-  private onSelectionDone(): void {
+  /** After the mouse the cursor goes into the box; after the keyboard it stays in the note, where the next key belongs. */
+  private onSelectionDone(byKeyboard: boolean): void {
     if (!this.alive || this.box || this.card) return;
     const view = this.app.workspace.getActiveViewOfType(MarkdownView);
     if (!view?.file || view.getMode() !== "source" || !this.modes.get(view)) return;
@@ -328,11 +330,35 @@ export class MarkdownAnnotations extends Component {
     const key = `${view.file.path}:${from}:${to}`;
     if (key === this.lastPopup) return;
     this.lastPopup = key;
-    this.openAt(view, from, to);
+    this.openAt(view, from, to, !byKeyboard);
+    if (byKeyboard) this.closeOnNextKey();
+  }
+
+  /** The popup opened beside a keyboard selection goes as soon as the person goes on in the note (a key, or dictated text). */
+  private closeOnNextKey(): void {
+    const popup = this.box ?? this.card;
+    if (!popup) return;
+    const doc = activeDocument;
+    const stop = (): void => {
+      doc.removeEventListener("keydown", goOn, true);
+      doc.removeEventListener("input", goOn, true);
+    };
+    const goOn = (event: Event): void => {
+      if (this.box !== popup && this.card !== popup) return stop();
+      if (targetIs(event.target, Node) && popup.el.contains(event.target)) return;
+      stop();
+      popup.close();
+      if (!("key" in event) || event.key !== "Escape") return;
+      // Escape only puts the popup away: the editor would drop the selection too.
+      event.preventDefault();
+      event.stopPropagation();
+    };
+    doc.addEventListener("keydown", goOn, true);
+    doc.addEventListener("input", goOn, true);
   }
 
   /** A selection inside an annotation opens that annotation; any other selection opens the input box. */
-  private openAt(view: MarkdownView, from: number, to: number): void {
+  private openAt(view: MarkdownView, from: number, to: number, focus = true): void {
     const path = view.file?.path;
     if (!path) return;
     const existing = annotationAt(
@@ -345,14 +371,14 @@ export class MarkdownAnnotations extends Component {
       this.showCard(path, existing.id, rect);
       return;
     }
-    this.openBox(view, path, from, to, rect);
+    this.openBox(view, path, from, to, rect, focus);
   }
 
   private isShown(path: string, id: string): boolean {
     return this.editorsOf(path).some(cm => markedRanges(cm).some(mark => mark.id === id));
   }
 
-  private openBox(view: MarkdownView, path: string, from: number, to: number, rect: DOMRect): void {
+  private openBox(view: MarkdownView, path: string, from: number, to: number, rect: DOMRect, focus: boolean): void {
     this.box?.close();
     this.card?.close();
     const el = activeDocument.body.createDiv({ cls: "vam-annotation-box" });
@@ -409,7 +435,7 @@ export class MarkdownAnnotations extends Component {
     activeDocument.addEventListener("pointerdown", outside, true);
     this.box = { el, close };
     place(el, rect, 320);
-    input.focus();
+    if (focus) input.focus();
   }
 
   // ── hover card ────────────────────────────────────────────────────────

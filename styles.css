@@ -3561,6 +3561,10 @@ body:not(.show-view-header) .vam-book-reader-corner { display: block; }
 @container vam-level-read (max-width: 420px) {
   .vam-view .is-flow .vam-read-card:is(.has-picture, .has-picture.is-short) { grid-template-columns: minmax(0, 1fr); }
 }
+/* The same where the menu on the left takes its share. */
+@container vam-level-read (max-width: 590px) {
+  .vam-view .vam-level-read:not(.is-bare) .is-flow .vam-read-card:is(.has-picture, .has-picture.is-short) { grid-template-columns: minmax(0, 1fr); }
+}
 .vam-canvas.is-level-reading .vam-map-legend { bottom: calc(12px + var(--vam-status-clearance, 0px)); }
 /* 「相關卡片」 (experiences/visual-map/related-cards/): the list, its small window in 「摘要全開」, the way back and the marked sentence. */
 .vam-related-list { display: flex; flex: 0 1 auto; flex-direction: column; min-height: 0; margin-top: 12px; overflow: auto; border: 1px solid var(--background-modifier-border); border-radius: 12px; background: var(--background-primary); }

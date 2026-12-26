@@ -218,6 +218,8 @@ export interface MapChatOrigin {
   text: string;
   chips: MapChatChip[];
   selectedIds: string[];
+  /** A button's sentence, not something the user typed. */
+  button?: true;
   /** The canvas image that was selected when the message was sent (a retry reads it again); never the picture itself. */
   imageId?: string;
   /** An automatic round of a continuation: the chain it belongs to and what the round is told about the one before. A retry starts from here. */

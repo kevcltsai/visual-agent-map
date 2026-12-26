@@ -532,7 +532,7 @@ export class ChatTurns {
   sendPlain(text: string): void {
     if (this.host.show.panel()?.isBusy || this.applying || this.host.map.closed()) return;
     this.state.aiTargets = null;
-    void this.control.sendMapChat({ text, chips: [], selectedIds: [] });
+    void this.control.sendMapChat({ text, chips: [], selectedIds: [], button: true });
   }
   /** Writes the actions of an answer to the map as one undo step; a card's own chat and a pick in the chat use it too. */
   apply(...args: Parameters<ChatReplyLoop["applyMapChatActions"]>): ReturnType<ChatReplyLoop["applyMapChatActions"]> {
@@ -677,6 +677,9 @@ export class ChatTurns {
         restore: flag => {
           if (flag === "startedResearch") this.state.chatStartedResearch = true;
           else this.state.chatReadsSources = true;
+        },
+        typed: texts => {
+          for (const text of texts) this.state.typedWords.add(text);
         }
       },
       applying: () => this.conversation.applying,
@@ -762,7 +765,7 @@ export class ChatTurns {
       searchImages: (words, model, signal, said) => ai.searchImages(words, model, signal, undefined, said),
       probe: (found, signal, minEdge) => this.images.probe(found, signal, minEdge),
       usedImageKeys: () => this.images.keysOfMap(),
-      fetchBytes: url => this.images.fetchImage(url),
+      fetchBytes: (url, signal) => this.images.fetchImage(url, signal),
       write: (block, candidate, alive) => this.images.placeNow(block, candidate, alive),
       models: () => this.images.models(),
       canvasPreflight: (block, model) => this.images.canvasRefusal(block) ?? this.images.lookRefusal(model),
@@ -957,6 +960,7 @@ export class ChatTurns {
     const open = (): MapSession["map"] => map.session().map;
     return {
       panel: () => show.panel(),
+      typed: text => void this.state.typedWords.add(text),
       closed: () => map.closed(),
       path: () => map.session().path,
       map: open,

@@ -5845,6 +5845,29 @@ integrationTest('find_covers: what the model says about the covers is used only 
   for (const text of [await wishes(s => { s.chatStartedResearch = true; }), await wishes(s => { s.chatReadsSources = true; }), await wishes(() => {}, true)]) assert.doesNotMatch(text, /SECRET|watercolour/);
 });
 
+integrationTest('chat pictures: the bytes of a picked picture come by the safe transport; what it refuses is an error, not an empty picture', async () => {
+  const h = await coverHarness(); const got = []; const { signal } = new AbortController();
+  h.sources.webFile = async (url, stop) => { got.push([url, stop === signal]); return url.includes('ok') ? pngBytes() : null; };
+  assert.equal((await h.view.chatTurns.images.fetchImage('https://pics.example/ok.png', signal)).byteLength, 33);
+  await assert.rejects(h.view.chatTurns.images.fetchImage('https://inside.example/a.png', signal)); eq(got, [['https://pics.example/ok.png', true], ['https://inside.example/a.png', true]]);
+});
+
+integrationTest('find_images: after the conversation has read research, a button\'s sentence (the model wrote it) never reaches the search; what the user typed does, and before that nothing changes', async () => {
+  const ask = async (send, set = () => {}) => {
+    const { h } = await imageHarness(); h.control.search = perQuery; h.control.reply = async () => ({ reply: 'Looking.', actions: [findAct(h, 'a')], rejected: [] });
+    h.view.chat.reset(); set(h.view.chatTurns.state); await send(h); await withTimeout(until(() => h.control.searches.length === 1)); await waitImages(h); return h.control.searches[0].request;
+  };
+  const press = h => { h.view.chatTurns.sendPlain('SECRET from a page'); }; const type = async h => { h.type('a photo of fresh beans'); await h.view.chatTurns.control.sendMapChat(); };
+  const researched = s => { s.chatStartedResearch = true; }, sources = s => { s.chatReadsSources = true; };
+  assert.match(await ask(press), /SECRET/); assert.match(await ask(type), /fresh beans/);
+  for (const set of [researched, sources]) { assert.equal(await ask(press, set), ''); assert.equal(await ask(type, set), 'a photo of fresh beans'); }
+});
+
+test('chat turn: the user\'s own words of a message are the typed parts only, follow-ups too; a new conversation forgets them', () => {
+  const { ChatTurnState } = load('experiences/visual-map/chat-turn-state.ts'); const state = Object.create(ChatTurnState.prototype); state.typedWords = new Set(['good', 'covers\n\nin blue', 'and green']);
+  assert.equal(state.ownWords('covers\n\nin blue\n\nand green'), 'covers\n\nin blue\n\nand green'); assert.equal(state.ownWords('A good button sentence\n\nand green'), 'and green'); assert.equal(state.ownWords('A good button sentence'), '');
+});
+
 integrationTest('find_covers: a picture from the open web is fetched by the safe transport only, never by Obsidian\'s own request', async () => {
   const h = await coverHarness(); const got = []; h.sources.commons = async () => ({ ms: 5, down: true });
   h.sources.webFile = async url => { got.push(url); return pngBytes(); }; h.view.chatTurns.images.fetchImage = async url => { throw new Error(`requestUrl was used for ${url}`); };
@@ -10345,6 +10368,27 @@ integrationTest('resume: a plan card that was never applied before the reload sh
   eq(['zh-TW', 'zh-CN'].map(l => translate(l, 'ui.map_chat_chain_interrupted_0_1', 3, 8)), ['自動接續在外掛重新載入時中斷：停在第 3／8 輪。', '自动接续在插件重新加载时中断：停在第 3／8 轮。']);
   assert.equal(findAll(c.logEl, i => hasClass(i, 'vam-map-chat-resume')).length, 1, 'once, under the last reply only');
   const actions = find(c.logEl, i => hasClass(i, 'vam-map-chat-actions')); assert.ok(actions, 'one flat action row'); assert.ok(find(actions, i => i === button), 'the resume button sits in the action row'); assert.ok(find(box, i => i === button) === undefined, 'no box inside the message box: the button is not in the resume text box');
+});
+
+integrationTest('resume: what the user typed before the reload still counts as theirs for a picture search, a button\'s sentence does not', async () => {
+  const search = async build => {
+    const { r, c } = await reopenResume(build); r.view.chatTurns.state.chatStartedResearch = true; const asked = [];
+    r.view.selectionState.canSelectTopics = () => true; r.view.chatTurns.imageFinder.find = async (...args) => { asked.push(args[6]); return { skipped: 'ui.map_chat_skip_unavailable' }; };
+    chainReplies(r, say('Looking.', [{ kind: 'run_map_action', action: 'find_images', nodeIds: [r.ids.a], title: '', direction: 'x', mode: '', images: false }]));
+    resumeButton(c).click(); await until(() => r.control.requests.length === 1 && !c.isBusy); findAll(c.logEl, i => i.text === 'Apply').at(-1)?.click(); await until(() => asked.length === 1); return asked[0];
+  };
+  assert.equal(await search(), 'make the tree');
+  assert.equal(await search((ids, options) => resumeFixture(ids, options).map(line => line.type === 'turn_start' && !line.auto ? { ...line, button: true } : line)), '');
+});
+
+integrationTest('records: a button\'s sentence is written as one, also when saving is switched on afterwards; what was typed is not', async () => {
+  for (const late of [false, true]) {
+    const r = await harness({ records: !late }); await r.view.mapWrite.hydrate(); const c = r.open(); r.control.reply = async () => ({ reply: 'Yes.', actions: [], rejected: [] });
+    r.view.chatTurns.sendPlain('pressed'); await until(() => r.control.requests.length === 1 && !c.isBusy);
+    if (late) r.plugin.settings.mapChatRecords = true;
+    r.type('typed'); await r.view.chatTurns.control.sendMapChat(); await recordIdle(r);
+    eq(recordLines(r, recordFiles(r)[0]).filter(l => l.type === 'turn_start').map(l => [l.message, l.button ?? false]), [['pressed', true], ['typed', false]]);
+  }
 });
 
 integrationTest('resume: the button sends auto round 3 with the remaining, the message and the selection from the record, writes resumed:true, and a second press sends nothing', async () => {

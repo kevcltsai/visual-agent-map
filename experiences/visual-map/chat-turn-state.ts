@@ -29,6 +29,8 @@ export class ChatTurnState {
   chatStartedResearch = false;
   /** The conversation has sent the map's data sources in this turn or an earlier one: they and the turns after them are untrusted, so the research allow-list applies. */
   chatReadsSources = false;
+  /** What the user sent from the chat's field in this conversation (messages and follow-ups). A button's sentence, which the model may have written, is not here. */
+  typedWords = new Set<string>();
   /** The findings of the last condensing of oversized sources (map chat and topic chat share it); cleared with the conversation and on close. */
   chatSourceCache: MapChatSourceCache | null = null;
   /** The files dragged in as chips of the message a context was built for: an old plan's apply uses its own round's value, not the latest message's. */
@@ -94,9 +96,23 @@ export class ChatTurnState {
     this.chatOtherCards.clear();
     this.chatStartedResearch = false;
     this.chatReadsSources = false;
+    this.typedWords.clear();
     this.chatLog.sourcesMarkedIn = null;
     this.chatSourceCache = null;
     this.chatFiles.reset();
+  }
+  /** The parts of a turn's message (its text and follow-ups, a blank line between them) that the user typed; "" for a button's sentence. */
+  ownWords(message: string): string {
+    let rest = `\n\n${message}\n\n`;
+    const own: string[] = [];
+    for (const text of [...this.typedWords].sort((a, b) => b.length - a.length)) {
+      const part = `\n\n${text}\n\n`;
+      const at = rest.indexOf(part);
+      if (at < 0) continue;
+      own.push(text);
+      rest = `${rest.slice(0, at)}\n\n\n\n${rest.slice(at + part.length)}`;
+    }
+    return own.sort((a, b) => message.indexOf(a) - message.indexOf(b)).join("\n\n");
   }
   rememberChatResearched(topics: ChatWorkTopic[]): void {
     for (const topic of topics) {

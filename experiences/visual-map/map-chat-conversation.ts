@@ -109,6 +109,8 @@ export interface ChatPlanApplyOptions {
 /** What the map chat needs of the view; every port is read at call time. */
 export interface MapChatConversationPorts {
   panel(): ChatTurnPanel | null;
+  /** The user sent these words from the field; a button's sentence is not told here. */
+  typed?(text: string): void;
   closed(): boolean;
   path(): string;
   map(): Pick<MapDocument, "id" | "nodes" | "title"> | null;
@@ -702,6 +704,7 @@ export class MapChatConversation {
     // A retry sends the same question with the same references again, after a failure; a normal send reads the draft.
     const message = again ? again.text : chat.draft.trim();
     if (!message) return;
+    if (!again) this.ports.typed?.(message);
     // Only the word "continue" goes on with an interrupted chain; any other text below is the user taking over.
     if (!again && isResumeKeyword(message)) {
       const last = chat.transcript().at(-1);
@@ -1283,6 +1286,7 @@ export class MapChatConversation {
     if (!chat || this.ports.closed()) return;
     const text = chat.draft.trim();
     if (!text) return;
+    this.ports.typed?.(text);
     const state = this.steer;
     if (state && chat.isBusy && chat.hasTurn(state.turn)) {
       const steer = chat.addSteer(text, state.steers.waits ? "queued" : "live");

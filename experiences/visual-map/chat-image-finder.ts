@@ -114,7 +114,7 @@ export interface ChatImagePorts {
   probe(found: ImageCandidate[], signal: AbortSignal, minEdge?: number): Promise<ImageCandidate[]>;
   /** The image keys of every picture in the Detail of this map's cards. */
   usedImageKeys(): Set<string>;
-  fetchBytes(url: string): Promise<ArrayBuffer>;
+  fetchBytes(url: string, signal: AbortSignal): Promise<ArrayBuffer>;
   /** Writes the picture into the card's note as one undo step. The card's cover is another matter (see ChatCoverFinder). */
   write(block: MapChatImages, candidate: ImageCandidate, alive: () => boolean): Promise<PlaceResult>;
   /** The models of a picture search: `search` goes online (null: web research is off, so nothing may), `look` checks a found picture. */
@@ -705,7 +705,7 @@ export class ChatImageFinder {
         reject(new Error("timeout"));
       }, CHAT_IMAGE_DOWNLOAD_MS);
       signal.addEventListener("abort", onAbort);
-      this.ports.fetchBytes(url).then(
+      this.ports.fetchBytes(url, signal).then(
         data => {
           end();
           resolve(data);

@@ -24,6 +24,10 @@ export class ChatImagesStart {
   private get chatTurn(): ChatTurnState {
     return this.host.chatTurn();
   }
+  /** The conversation has started research or read the map's sources. */
+  private get readsUntrusted(): boolean {
+    return this.chatTurn.chatStartedResearch || this.chatTurn.chatReadsSources;
+  }
   private get chat(): ChatView | null {
     return this.host.chat();
   }
@@ -49,8 +53,10 @@ export class ChatImagesStart {
     if (!map || !chat) return skipped("ui.map_chat_skip_map_changed");
     const wanted = targets;
     if (!wanted.length) return skipped("ui.map_chat_skip_images_one_card");
-    const readsResearch = this.chatTurn.chatStartedResearch || this.chatTurn.chatReadsSources || continuation;
-    const found = await this.chatImageFinder.find(map, chat, wanted, direction, readsResearch, batch, message);
+    const readsResearch = this.readsUntrusted || continuation;
+    // Once the chat has read text of others, a button's sentence may carry it: only what the user typed goes online.
+    const said = readsResearch ? this.chatTurn.ownWords(message) : message;
+    const found = await this.chatImageFinder.find(map, chat, wanted, direction, readsResearch, batch, said);
     if ("skipped" in found) return skipped(found.skipped);
     if ("failed" in found) return { status: "failed", reason: found.failed };
     return { status: "done", images: found.blocks };
@@ -73,7 +79,7 @@ export class ChatImagesStart {
       direction,
       newChatImageBatch(),
       work?.controller.signal,
-      request
+      this.readsUntrusted ? this.chatTurn.ownWords(request) : request
     );
     if ("skipped" in found) return skipped(found.skipped);
     if ("failed" in found) return { status: "failed", reason: found.failed };

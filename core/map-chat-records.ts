@@ -78,6 +78,8 @@ export interface RecordTurnStartLine extends RecordLineBase {
   remaining?: string;
   /** The first automatic round of a continuation the user picked up again after it was interrupted. */
   resumed?: true;
+  /** A button's sentence, not something the user typed (an older file has no mark: it counts as typed). */
+  button?: true;
   /** The conversation applied automatically when the turn started (so the segment limits come back on a resume). */
   autoApply?: true;
 }
@@ -404,6 +406,8 @@ export interface RestoredConversation {
   startedResearch: boolean;
   /** A turn of the file sent the map's data sources (an older file has no mark: false). */
   readsSources: boolean;
+  /** What the user typed in this conversation, turns that never finished and follow-ups included; no button's sentence. */
+  typed: string[];
   /** The chief editor's openings shown in this conversation, each after the turn it followed (0 = before any turn), oldest first. */
   openings: { afterTurn: number; key: string; text: string }[];
   /** Files this conversation wrote (path and hash of each version), oldest first; only a safe vault path and a hex hash are kept. */
@@ -515,6 +519,7 @@ export function restoreConversation(id: string, lines: RecordLine[]): RestoredCo
   const batches = new Map<number, ChatBatch>();
   let startedResearch = false;
   let readsSources = false;
+  const typed: string[] = [];
   const openings: { afterTurn: number; key: string; text: string }[] = [];
   const ownFiles: { path: string; hash: string }[] = [];
   const attachedFiles: { path: string; hash: string }[] = [];
@@ -527,8 +532,12 @@ export function restoreConversation(id: string, lines: RecordLine[]): RestoredCo
     } else if (line.type === "turn_start") {
       if (!starts.has(line.turn)) order.push(line.turn);
       starts.set(line.turn, line);
+      // An automatic round repeats the message of the turn it goes on from.
+      if (line.auto !== true && line.button !== true && typeof line.message === "string") typed.push(line.message);
     } else if (line.type === "turn_end") {
       ends.set(line.turn, line);
+      if (Array.isArray(line.steers))
+        typed.push(...line.steers.filter((item): item is string => typeof item === "string"));
     } else if (line.type === "plan") {
       plans.set(line.turn, { state: line.state, lines: Array.isArray(line.lines) ? line.lines : [] });
     } else if (line.type === "lines") {
@@ -704,6 +713,7 @@ export function restoreConversation(id: string, lines: RecordLine[]): RestoredCo
     restoredAt: turns.length ? turns[turns.length - 1].at : null,
     startedResearch,
     readsSources,
+    typed,
     openings,
     ownFiles,
     attachedFiles,

@@ -5863,6 +5863,9 @@ integrationTest('find_images: after the conversation has read research, a button
   // A follow-up typed while a button's request runs is the user's, the button's sentence before it is not.
   const both = async h => { const gate = deferred(); const { reply } = h.control; h.control.reply = async (...args) => { await gate.promise; return reply(...args); }; press(h); await until(() => h.control.requests.length === 1); h.type('only fresh ones'); h.view.chatTurns.forPanel().steer(); gate.resolve(); };
   eq(await ask(both, researched, 2), ['', 'only fresh ones']);
+  // Handed over while the same turn runs: one search, with the follow-up only.
+  const into = async h => { let taken = false; const { reply } = h.control; h.control.reply = async (request, signal, onReply, onProgress, onSteer) => { onSteer(async () => { taken = true; }); await until(() => taken); return reply(request); }; press(h); await until(() => h.control.requests.length === 1); h.type('ripe ones'); h.view.chatTurns.forPanel().steer(); };
+  assert.equal(await ask(into, researched), 'ripe ones');
   for (const set of [researched, sources]) { assert.equal(await ask(press, set), ''); assert.equal(await ask(type, set), 'a photo of fresh beans'); }
 });
 

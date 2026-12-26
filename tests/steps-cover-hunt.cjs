@@ -234,7 +234,7 @@ test('cover search step: the request carries titles, what was tried and the cand
 });
 
 const page = title => ({ index: 1, title: `File:${title}.jpg`, imageinfo: [{ url: `https://upload.wikimedia.org/wikipedia/commons/a/ab/${title}.jpg`, thumburl: `https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/${title}.jpg/1280px-${title}.jpg`, width: 1600, height: 1000, mime: 'image/jpeg', thumbmime: 'image/jpeg', descriptionurl: `https://commons.wikimedia.org/wiki/File:${title}.jpg`, extmetadata: { Artist: { value: 'Ann' }, LicenseShortName: { value: 'CC BY-SA 4.0' }, ImageDescription: { value: 'A stone bridge' } } }] });
-const sources = (fetchCommons, over = {}) => createCoverSources({ fetchCommons, fetchCoverImage: async () => ({ ok: true, bytes: new Uint8Array([1, 2, 3]), ext: 'jpg' }), ...over }, async () => new Map(), new CommonsQueue(0));
+const sources = (fetchCommons, over = {}) => createCoverSources({ fetchCommons, fetchCoverImage: async () => ({ ok: true, bytes: new Uint8Array([1, 2, 3]), ext: 'jpg' }), ...over }, async () => new Map(), async () => { throw new Error('not asked'); }, new CommonsQueue(0));
 
 test('cover sources: a Commons answer becomes candidates with their page and credit; too many requests and no answer are told apart', async () => {
   const signal = new AbortController().signal;
@@ -252,6 +252,26 @@ test('cover sources: only a Wikimedia address is fetched as one, and a refused f
   assert.equal(s.commonsFile('https://elsewhere.example/a.jpg', signal), undefined);
   assert.equal((await s.commonsFile('https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/B.jpg/1280px-B.jpg', signal)).byteLength, 3);
   assert.equal(await sources(async () => ({}), { fetchCoverImage: async () => ({ ok: false }) }).commonsFile('https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/B.jpg/1280px-B.jpg', signal), null);
+});
+
+test('cover sources: a picture from the open web comes through the safe transport: no address inside the network, not by a redirect either', async () => {
+  const { createPictureFetch } = load('experiences/visual-map/picture-transport.ts', { obsidian });
+  const { EventEmitter } = require('node:events');
+  const png = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82]); const asked = [];
+  // A fake https.request: r.example redirects to a router's address, n.example answers 404, the others a picture.
+  const request = (url, _options, answer) => {
+    const req = new EventEmitter(); req.destroy = () => { req.gone = true; };
+    req.end = () => {
+      const { hostname } = new URL(String(url)); asked.push(hostname); const res = new EventEmitter();
+      res.statusCode = hostname === 'r.example' ? 302 : hostname === 'n.example' ? 404 : 200; res.headers = hostname === 'r.example' ? { location: 'https://192.168.1.1/p.png' } : {};
+      answer(res); if (!req.gone) { res.emit('data', png); res.emit('end'); }
+    };
+    return req;
+  };
+  const s = createCoverSources({}, async () => new Map(), createPictureFetch({ request, lookup: () => {} })); const { signal } = new AbortController();
+  assert.deepEqual([...new Uint8Array(await s.webFile('https://a.example/p.png', signal))], [...png]);
+  for (const url of ['https://127.0.0.1/p.png', 'https://192.168.1.1/p.png', 'https://[::1]/p.png', 'https://printer.local/p.png', 'http://a.example/p.png', 'https://r.example/p.png', 'https://n.example/p.png', 'nope']) assert.equal(await s.webFile(url, signal), null, url);
+  assert.deepEqual(asked, ['a.example', 'r.example', 'n.example'], 'nothing inside the network was asked');
 });
 
 test('commons ports: every request names the program with a contact address; without one Wikimedia gives 10 requests a minute instead of 200', async () => {

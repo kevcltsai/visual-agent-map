@@ -803,6 +803,7 @@ export class ChatTurns {
       closed: () => map.closed(),
       chat: () => show.panel(),
       sources: () => map.store().coverSources,
+      readsUntrusted: () => this.state.chatStartedResearch || this.state.chatReadsSources,
       writes: () => writes,
       frontmatterOf: path => {
         const file = map.app().vault.getAbstractFileByPath(path);
@@ -822,7 +823,6 @@ export class ChatTurns {
       modelLabel: model => map.store().modelLabel(model),
       confirmUsage: model => ai.confirmAiUsage(model, async () => undefined),
       searchImages: (words, model, signal, request) => ai.searchImages(words, model, signal, undefined, request),
-      download: (url, signal) => this.imageFinder.download(url, signal),
       readNote: (path, open) => map.store().repo.readNote(path, open),
       usageMapField: () => map.cards().usageMapField(),
       added: (chat, block) => {

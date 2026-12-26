@@ -113,6 +113,14 @@ test('the shared writing rules change how the note is written and nothing else, 
   }
 });
 
+test('an example marked the way the shared writing rules ask for owes no source, in either language', () => {
+  const { owesSource } = load('core/unfound-numbers.ts');
+  for (const [marked, plain] of [['假設一杯賣 100 元，成本 60 元，毛利就是 40 元。', '一杯賣 100 元，成本 60 元，毛利就是 40 元。'], ['Assume a cup sells for 100 dollars and costs 60 dollars.', 'A cup sells for 100 dollars and costs 60 dollars.']]) {
+    assert.equal(owesSource(marked), false, marked);
+    assert.equal(owesSource(plain), true, plain);
+  }
+});
+
 // The numbers do not hang on the prompt: whatever the style, the AI's links become numbers after the writing.
 const A = 'https://a.example.org/rent';
 const B = 'https://b.example.org/cost';

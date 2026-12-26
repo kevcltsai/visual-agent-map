@@ -37,7 +37,7 @@ The sections of this note follow the outline at the top of the looked-up materia
 - Write what is disputed, the counterexamples, the conditions under which it holds, and what this research did not cover, in the section that deals with it; only a limit of the whole note goes in the section on limits.
 - A source stands right after the sentence it supports; "Sources" holds only the list of sources, one page per line, and does not repeat the text.
 Content rules:
-- Do not add inferences the sources do not support; do not write use cases, reasons or causes the sources do not state; an example marked "suppose", and how to take statements that disagree, follow the rules below. Leave out a section that has no material; do not pad it.
+- Do not add inferences the sources do not support; do not write use cases, reasons or causes the sources do not state; an example marked "assume", and how to take statements that disagree, follow the rules below. The made-up numbers of such an example need no source and are not listed in "claims". Leave out a section that has no material; do not pad it.
 - Put each piece of content in one section only; do not repeat the same numbers or conclusion in two sections.
 - Keep numbers, dates and links as the sources give them.
 How to write: the text is there to make the reader understand one thing. The reader meets this topic for the first time, has not seen the material and has nobody to ask; use words a ten-year-old can follow. It is the sentences that get simpler: conditions, exceptions and numbers stay.
@@ -45,7 +45,7 @@ How to write: the text is there to make the reader understand one thing. The rea
 2. Every sentence lets the reader understand a little more, and the text stops when the point is made. Leave out what is interesting but does not help the question, and how the material was found.
 3. Use everyday words. When a hard term cannot be replaced, say what it is right where it first appears; the meaning of a word may come from common knowledge, without a source and without an inference mark, but it brings in no new fact or number. One thing has one name throughout.
 4. One sentence says one thing, and how it relates to the next is clear. When the material only gives an order in time, do not write "because" or "so".
-5. In running text, an abstract statement gets an example after the point; one you made up says "suppose" and may use easy numbers, which do not count as unfounded. A number says what it is compared with. A comparison says where it does not fit.
+5. In running text, an abstract statement gets an example after the point; one you made up may use easy numbers, and every sentence with such a number says "assume"; these do not count as unfounded. A number says what it is compared with. A comparison says where it does not fit.
 6. Names, numbers and causes all rest on something, and what was not checked or is a guess can be seen to be so; for a worked-out number, say which numbers were used and how.
 7. Do not sound surer than the basis: keep "may", "most", "only" and "unless"; do not join numbers of different years, scopes or ways of measuring. When statements disagree, give them all and say right there how to take it for now: compare only the years, scopes and methods the material states, and when that does not settle it, say it cannot be told yet.
 When these conflict, 1, 6 and 7 come first, then being understood, and being short last. If it does not fit, say one thing less; never drop the limit of a statement.

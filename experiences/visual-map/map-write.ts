@@ -480,6 +480,7 @@ export class MapWrite {
     const current = await this.plugin.repo.readNote(node.path, this.map ?? undefined),
       before: NotePatch = {};
     for (const key of Object.keys(patch) as (keyof Note)[]) (before as Record<string, unknown>)[key] = current[key];
+    before.tagNames = current.tagNames;
     // A summary can rewrite the preview, so its undo restores the preview text and its bookkeeping too. The text is the
     // merged preview (callout plus the pictures of a picture-only User Notes), since the write folds those into the callout.
     const followsSummary =
@@ -549,7 +550,7 @@ export class MapWrite {
       },
       redo: async (scope?: Repository) => {
         await unchangedSince(scope ?? this.plugin.repo, before);
-        await (scope ?? this.plugin.repo).updateNote(node.path, patch);
+        await (scope ?? this.plugin.repo).updateNote(node.path, { ...patch, tagNames: after.tagNames });
       }
     });
     this.notes.set(node.id, after);

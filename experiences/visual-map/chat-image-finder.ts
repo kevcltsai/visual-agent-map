@@ -689,7 +689,7 @@ export class ChatImageFinder {
   }
 
   /** A download that ends when the search is stopped or after {@link CHAT_IMAGE_DOWNLOAD_MS}, whichever comes first. */
-  download(url: string, signal: AbortSignal): Promise<ArrayBuffer> {
+  private download(url: string, signal: AbortSignal): Promise<ArrayBuffer> {
     return new Promise<ArrayBuffer>((resolve, reject) => {
       if (signal.aborted) return reject(new Error("aborted"));
       const end = (): void => {

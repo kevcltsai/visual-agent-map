@@ -1,6 +1,7 @@
 import { guardInlineHtmlLinks } from "./markdown-blocks";
 import { demoteUnparsableMermaid, neutralizeUnsafeMermaid, type MermaidSyntaxCheck } from "./mermaid-safety";
 import { dedupeImageEmbeds } from "../core/image-keys";
+import { writeTags } from "../core/note-tags";
 import { dropPlaceholderPictures, type PictureCheck } from "../core/placeholder-pictures";
 import { neutralizeAiMarkdown, topicLineEnds } from "./markdown-neutralize";
 
@@ -36,6 +37,15 @@ type CheckedAiMarkdownTarget =
   /** Only when the text mentions mermaid: neutralize -> parser demote; any other text is returned as it is. */
   | { kind: "selection-insert" };
 
+/** The whole file with only the tags of [from, to) judged: the rest of it is the user's. */
+function tagsWithin(text: string, from: number, to: number): string {
+  if (to <= from) return text;
+  const rest = `${text.slice(0, from)}${text.slice(to)}`;
+  const [head, tail] = [text.slice(0, from), text.slice(to)];
+  const whole = writeTags(text, "unsure", rest);
+  return whole.startsWith(head) && whole.endsWith(tail) ? whole : text;
+}
+
 export function intakeAiMarkdown(text: string, target: AiMarkdownTarget): string {
   switch (target.kind) {
     case "task-detail": {
@@ -54,7 +64,11 @@ export function intakeAiMarkdown(text: string, target: AiMarkdownTarget): string
         frontmatter: true,
         range: { start: target.at, end: target.at + target.insertedLength }
       });
-      return dedupeImageEmbeds(guarded, { file: true, range: { start: target.at, end: guarded.length - target.tail } });
+      const deduped = dedupeImageEmbeds(guarded, {
+        file: true,
+        range: { start: target.at, end: guarded.length - target.tail }
+      });
+      return tagsWithin(deduped, target.at, deduped.length - target.tail);
     }
   }
 }
@@ -77,11 +91,17 @@ export async function intakeAiMarkdownChecked(
       );
     }
     case "chat-new-file":
-      return demoteUnparsableMermaid(
-        neutralizeUnsafeMermaid(dedupeImageEmbeds(guardInlineHtmlLinks(text, { frontmatter: true }), { file: true })),
-        check
+      return writeTags(
+        await demoteUnparsableMermaid(
+          neutralizeUnsafeMermaid(dedupeImageEmbeds(guardInlineHtmlLinks(text, { frontmatter: true }), { file: true })),
+          check
+        ),
+        "unsure"
       );
     case "selection-insert":
-      return /mermaid/i.test(text) ? await demoteUnparsableMermaid(neutralizeUnsafeMermaid(text), check) : text;
+      return writeTags(
+        /mermaid/i.test(text) ? await demoteUnparsableMermaid(neutralizeUnsafeMermaid(text), check) : text,
+        "unsure"
+      );
   }
 }

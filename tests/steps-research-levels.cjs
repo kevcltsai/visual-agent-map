@@ -1198,7 +1198,7 @@ test('summaries of an unknown writer: backed up and replaced; the deep summary s
     const left = watchDone(h.view), outline = String(run).includes('outline');
     await run(h);
     await ended(h);
-    if (outline) assert.match(notices.at(-1), / 1 summary\(ies\) of unknown origin were updated\. The old text is in/);
+    if (outline) assert.match(notices.at(-1), / 1 summary\(ies\) of unknown origin were updated\. To get the old text back/);
     else {
       assert.deepEqual(left().left, ['unsure:Kid1'], String(run));
       assert.ok(h.contents.get(left().items[0].backup)?.includes('Imported long ago.'), `${run}: ${left().items[0].backup}`);

@@ -1,8 +1,10 @@
 import { searchCommons, type CommonsFetch, type CommonsQueue } from "../../core/book-pipeline/commons-search";
 import { coverCandidates, coverDownloadUrl } from "../../core/book-pipeline/cover";
+import { downloadPicture, type PictureFetch } from "../../core/steps/book-pipeline/image-fit-check";
 import { runCoverSearch } from "../../core/steps/cover-search/step";
 import type { CoverSources } from "./chat-cover-finder";
 import type { CommonsPorts } from "./commons-ports";
+import { IMAGE_MAX_BYTES } from "./image-input";
 
 /** The AI that names what to look for and picks among what came. */
 export const aiCoverAsk =
@@ -17,6 +19,7 @@ export const aiCoverAsk =
 export function createCoverSources(
   commons: Pick<CommonsPorts, "fetchCommons" | "fetchCoverImage">,
   ask: CoverSources["ask"],
+  web: PictureFetch,
   queue?: CommonsQueue
 ): CoverSources {
   return {
@@ -61,6 +64,10 @@ export function createCoverSources(
         const { buffer, byteOffset, byteLength } = got.bytes;
         return buffer.slice(byteOffset, byteOffset + byteLength) as ArrayBuffer;
       });
+    },
+    webFile: async (url, signal) => {
+      const got = await downloadPicture(url, web, { signal, maxBytes: IMAGE_MAX_BYTES });
+      return got.ok ? (got.bytes.buffer as ArrayBuffer) : null;
     }
   };
 }

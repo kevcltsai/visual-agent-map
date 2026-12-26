@@ -33,3 +33,10 @@ export function withAtomicReplace(
     }
   };
 }
+
+/**
+ * Moves a file without telling Obsidian, for a folder it does not show: its own rename keeps the file's tags and links in the index.
+ * The file watcher then sees the old one go. The new path must be free: a file there would be replaced.
+ */
+export const moveUnseen = (adapter: { getFullPath(path: string): string }, from: string, to: string): Promise<void> =>
+  rename(adapter.getFullPath(from), adapter.getFullPath(to));

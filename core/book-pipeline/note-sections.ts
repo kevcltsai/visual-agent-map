@@ -418,13 +418,11 @@ export function hidePipelineLog(detail: string, known: ReadonlySet<string>, back
   const shapes = NOTE_LANGUAGES.map(locale =>
     translate(locale, "note.writeback_fresh_replaced_0", marker).split(marker)
   ).filter(parts => parts.length === 2);
-  // Only the exact line the write-back made for this write. The write-back takes its own backup of the card (same folder, same note name,
-  // a newer time stamp, so a different path from the pipeline's `backupPath`): the path must be that folder + `<note name> <date> <time>[ (n)].md`.
-  // A log line the author wrote (any other text or any other folder) stays visible.
-  const stamp = /^(.*\/)?(.+) \d{4}-\d{2}-\d{2} \d{6}(?: \(\d+\))?\.md$/.exec(backupPath ?? "");
-  const pathShape = stamp
-    ? `${escapeRegExp(stamp[1] ?? "")}${escapeRegExp(stamp[2])} \\d{4}-\\d{2}-\\d{2} \\d{6}(?: \\(\\d+\\))?\\.md`
-    : "";
+  // Only the exact line the write-back made for this write. The write-back takes its own backup of the card (same note name, a newer time
+  // stamp, so another file than the pipeline's `backupPath`): the line must name `<note name> <date> <time>[ (n)].md`, without a folder
+  // since it is one Obsidian does not show. A log line the author wrote (any other text or a folder) stays visible.
+  const stamp = /^(?:.*\/)?(.+) \d{4}-\d{2}-\d{2} \d{6}(?: \(\d+\))?\.md$/.exec(backupPath ?? "");
+  const pathShape = stamp ? `${escapeRegExp(stamp[1])} \\d{4}-\\d{2}-\\d{2} \\d{6}(?: \\(\\d+\\))?\\.md` : "";
   const ownLine = stamp
     ? shapes.map(
         ([head, tail]) =>

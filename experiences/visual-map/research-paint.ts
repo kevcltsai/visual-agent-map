@@ -1,3 +1,4 @@
+import { openNoteVersion } from "./old-version-open";
 import { withoutBookTrees } from "../../core/book-tree";
 import { cardSummary } from "../../core/deep-summary";
 import { webBasisNow } from "../../core/web-basis";
@@ -526,7 +527,7 @@ export class ResearchPaint {
           titleOf: id => this.notes.get(id)?.title ?? "",
           show,
           openBackup: path =>
-            void this.plugin.app.workspace.openLinkText(path, "", "tab").catch((error: unknown) => errorNotice(error)),
+            void this.plugin.noteBackups.find(path).then(kept => openNoteVersion(this.plugin.app, kept), errorNotice),
           sawUnsure: id => store.sawUnsure(mapId, id),
           again: id => owner.researchStatus.researchAgain(id),
           ...(this.plugin.feedback?.available ? { report: why => this.plugin.feedback.report(why) } : {}),

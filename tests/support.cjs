@@ -116,6 +116,8 @@ function attachTopicRuns(plugin) {
     clearOtherHistory: origin => { for (const view of plugin.views?.() ?? []) if (view !== origin) view.historyTravel.clearUndoHistory?.(); },
     refreshViews: () => { for (const view of plugin.views?.() ?? []) view.reloadAfterAiRun?.(); }
   });
+  plugin.noteBackups ??= new (load('experiences/visual-map/note-backup.ts', { obsidian: module.exports.obsidian ?? {} }).NoteBackups)({ get app() { return plugin.repo.app; }, noteStyles: { folder: () => plugin.noteStyles?.folder?.() ?? 'Styles' } });
+  plugin.backupBookNote ??= (path, content) => plugin.noteBackups.save(path, content);
   // The chart queue of the double stays the double's: the view-level tests spy on this call.
   if (plugin.addChartsAfterWrite) plugin.topicRuns.charts.addChartsAfterWrite = job => plugin.addChartsAfterWrite(job);
   return plugin;

@@ -43,12 +43,16 @@ export interface CoverSources {
   commons(phrase: string, skip: (url: string) => boolean, signal: AbortSignal): Promise<CommonsAnswer & { ms: number }>;
   /** A Wikimedia file by its checked address; null when it cannot be had, undefined when the address is not one of Wikimedia's. */
   commonsFile(url: string, signal: AbortSignal): Promise<ArrayBuffer | null> | undefined;
+  /** A picture anywhere on the open web, by the transport that refuses every address inside the user's network; null when it cannot be had. */
+  webFile(url: string, signal: AbortSignal): Promise<ArrayBuffer | null>;
 }
 export interface ChatCoverHost {
   session(): MapSession;
   closed(): boolean;
   chat(): ChatView | null;
   sources(): CoverSources;
+  /** The conversation has started research or read the map's sources: the model's words may come from someone else's text. */
+  readsUntrusted(): boolean;
   writes(): Pick<ChatCoverWrites, "begin" | "place" | "existing">;
   frontmatterOf(path: string): Record<string, unknown> | null | undefined;
   /** The card shows a cover now. */
@@ -61,7 +65,6 @@ export interface ChatCoverHost {
   modelLabel(model: string): string;
   confirmUsage(model: string): Promise<boolean>;
   searchImages(words: string, model: string, signal: AbortSignal, request: string): Promise<ImageCandidate[]>;
-  download(url: string, signal: AbortSignal): Promise<ArrayBuffer>;
   readNote(path: string, map: MapDocument): Promise<{ title: string; summary: string }>;
   usageMapField(): { usageMapPath?: string };
   /** The block is shown under the answer (and recorded), and again each time it changed. */
@@ -132,8 +135,11 @@ export class ChatCoverFinder {
     );
   }
 
-  /** `readsResearch`: the chat reads researched web text, so the model's words about the look of the covers are not used. */
-  async start(action: RunMapAction, selected: readonly string[], readsResearch: boolean): Promise<ChatOutcome> {
+  /** `continuation`: an automatic round, which reads researched text. */
+  async start(action: RunMapAction, selected: readonly string[], continuation: boolean): Promise<ChatOutcome> {
+    // Once the chat has read text of others, nothing it says about the look of the covers goes online. The message of the turn does not
+    // stand in for it: a suggestion button sends words the model wrote.
+    const wish = continuation || this.host.readsUntrusted() ? "" : cleanImageQuery(action.direction, WISH_MAX);
     const chat = this.host.chat();
     const { map } = this.host.session();
     if (!map || !chat) return skipped("ui.map_chat_skip_map_changed");
@@ -166,7 +172,6 @@ export class ChatCoverFinder {
       modelLabel: [...labels].join(" + ")
     };
     this.host.added(chat, block);
-    const wish = readsResearch ? "" : cleanImageQuery(action.direction, WISH_MAX);
     this.begin({ chat, map, block, wish, rewrite: !!action.rewrite }, ids);
     return { status: "done", covers: block };
   }
@@ -304,7 +309,7 @@ export class ChatCoverFinder {
     const { choice, search } = host.models();
     const file = async (candidate: CoverCandidate): Promise<CoverFile | null> => {
       const wikimedia = host.sources().commonsFile(candidate.url, signal);
-      const data = await (wikimedia ?? host.download(candidate.url, signal));
+      const data = await (wikimedia ?? host.sources().webFile(candidate.url, signal));
       const accepted = data && acceptImage({ mime: "image/*", size: data.byteLength, bytes: data });
       if (!data || !accepted || !accepted.ok) return null;
       const size = imageSize(data);

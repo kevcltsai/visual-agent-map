@@ -1429,7 +1429,7 @@ test('research and integration: a summary of an unknown writer is replaced only 
     await run?.finished;
     assert.deepEqual(f.log, [['A.md', 'RAW A.md']], kind);
     assert.notEqual(h.store.get('A.md').summary, 'Words of unknown origin.', kind);
-    assert.equal(said.filter(text => /^1 summary\(ies\) of unknown origin were updated\. The old text is in/.test(text)).length, 1, kind);
+    assert.equal(said.filter(text => /^1 summary\(ies\) of unknown origin were updated\. To get the old text back/.test(text)).length, 1, kind);
   }
 });
 

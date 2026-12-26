@@ -5,6 +5,7 @@
  * and with none the result is ok with an empty path. The vault is reached through three small functions so tests can fake it.
  */
 import { chooseOpenIssuesFile, openIssuesFileName } from "../../core/book-pipeline/open-issues";
+import { writeTags } from "../../core/note-tags";
 import type { ContentLanguage } from "../../i18n";
 
 export interface OpenIssuesVault {
@@ -22,9 +23,10 @@ export async function writeOpenIssuesFile(
   vault: OpenIssuesVault,
   folder: string,
   language: ContentLanguage,
-  content: string,
+  text: string,
   existingOnly = false
 ): Promise<{ ok: true; path: string } | { ok: false }> {
+  const content = writeTags(text, "unsure");
   try {
     // chooseOpenIssuesFile reads synchronously: read the candidate names first, up to the first one it would take.
     const seen = new Map<string, string | undefined>();

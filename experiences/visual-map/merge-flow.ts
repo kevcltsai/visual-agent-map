@@ -53,6 +53,7 @@ import { formatIssuesPatch } from "./note-write-helpers";
 import type { App } from "obsidian";
 import type VisualAgentMapPlugin from "../../main";
 import { notePictures } from "./research-write";
+import { joinTagNames } from "../../core/note-tags";
 
 /** How long the "merged, can undo" Notice stays, so its Undo button can be used. */
 export const MERGE_DONE_NOTICE_MS = 15000;
@@ -748,6 +749,7 @@ export class MergeFlow {
       parentId ? "inherited" : "workspace",
       {
         ...(content ? {} : { detail }),
+        tagNames: joinTagNames(sourceNotes),
         ...(firstKind ? { topicKind: firstKind } : {}),
         // A leaning on a non-hypothesis is not carried over.
         ...(firstHypothesis?.hypothesisLeaning ? { hypothesisLeaning: firstHypothesis.hypothesisLeaning } : {}),
@@ -765,9 +767,11 @@ export class MergeFlow {
                   sourcePaths: sources.map(source => source.path),
                   status: "completed",
                   webBasis,
+                  tagNames: joinTagNames(sourceNotes),
                   ...formatIssuesPatch(content.formatIssues, language)
                 },
                 options: {
+                  words: "ai",
                   detailTemplate: mergeTemplate,
                   newVisualReferences: true,
                   structure: outputStructure(language)
@@ -860,6 +864,7 @@ export class MergeFlow {
       patch = { detail, status: mergedStatus(detail), sourcePaths };
     }
     // A merge by hand joins the Details and keeps the parent's Summary: a merged card with no Detail is not in the result.
+    patch.tagNames = joinTagNames(sourceNotes);
     patch.webBasis = webBasisOf(content ? sourceNotes : sourceNotes.filter((note, at) => !at || note.detail.trim()));
     if (name && name !== sourceNotes[0].title) patch.title = name;
     const book = this.host.write.hasBookPipeline();
@@ -873,7 +878,8 @@ export class MergeFlow {
           await scoped.updateNote(path, patch, {
             detailTemplate,
             newVisualReferences: true,
-            structure: outputStructure(language)
+            structure: outputStructure(language),
+            words: content ? "ai" : "copied"
           });
           if (book) await scoped.app.vault.process(scoped.file(path), bookMergeStampRaw);
           if (mergedAiLocked(sourceNotes)) await scoped.writeAiLocked(path, true);

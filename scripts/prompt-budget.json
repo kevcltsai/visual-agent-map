@@ -983,11 +983,11 @@
     "view.synthesis-draft-default-goal.zh.txt": 4983
   },
   "calls": {
-    "researchCardCallsFull": 6,
+    "researchCardCallsFull": 8,
     "researchCardCallsBrief": 2,
     "researchCardCallsNoWeb": 4,
-    "researchBatchCalls10": 73,
-    "researchBatchCalls45": 271,
+    "researchBatchCalls10": 93,
+    "researchBatchCalls45": 361,
     "bookChapterCalls": {
       "plan": 1,
       "write": 2,

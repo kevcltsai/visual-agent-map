@@ -8,7 +8,7 @@ const S = require('./support.cjs');
 const { loadSource } = require('./support-replay.cjs');
 
 const M = loadSource(`
-export { costliestTrees, researchBatchCalls, researchCardCalls, styleMayRepairCounts } from "./core/research-calls";
+export { costliestTrees, researchBatchCalls, researchCardCalls, researchCardSteps, styleMayRepairCounts } from "./core/research-calls";
 export { planFor, estimateChatCalls, mapChatCallsPerTask } from "./core/map-chat-plan";
 export { integrationCalls } from "./experiences/visual-map/subtree-plan";
 export { t, setUiLanguage } from "./i18n";
@@ -20,8 +20,9 @@ test('researchCardCalls: the table (diagrams on / off, pictures on / off, every 
   const calls = (depth, diagrams, images) => {
     const base = M.researchCardCalls({ depth, diagrams, images, web: false });
     const picture = images && depth !== 'fast' ? 1 : 0; // 淺研究 searches no picture
-    assert.equal(M.researchCardCalls({ depth, diagrams, images }), base + 1 + picture, 'the look-up is one more call');
-    assert.equal(M.researchCardCalls({ depth, diagrams, images, web: true }), base + 1 + picture);
+    const compared = depth === 'fast' ? 0 : 2; // a long note is compared in two calls, and what the fix wrote once more
+    assert.equal(M.researchCardCalls({ depth, diagrams, images }), base + 1 + picture + compared, 'the look-up is one more call');
+    assert.equal(M.researchCardCalls({ depth, diagrams, images, web: true }), base + 1 + picture + compared);
     return base;
   };
   // Brief: the writing call; no proofread, fix or charts.
@@ -31,8 +32,8 @@ test('researchCardCalls: the table (diagrams on / off, pictures on / off, every 
     for (const images of [true, false]) { assert.equal(calls(depth, true, images), 4, depth); assert.equal(calls(depth, false, images), 3, depth); }
   }
   // Nothing said counts as the worst case.
-  assert.equal(M.researchCardCalls(), 6);
-  assert.equal(M.researchCardCalls({}), 6);
+  assert.equal(M.researchCardCalls(), 8);
+  assert.equal(M.researchCardCalls({}), 8);
   assert.equal(M.researchCardCalls({ depth: 'fast' }), 2);
 });
 
@@ -106,7 +107,7 @@ test('parity: no consumer keeps a number of its own; each reads the shared funct
 });
 
 test('confirmation texts say the most calls: Brief and Standard, pictures on and off (zh-TW, en)', () => {
-  const cases = [['fast', true, 2], ['fast', false, 2], ['normal', true, 6], ['normal', false, 5], ['fast', true, 1, false], ['normal', true, 4, false]];
+  const cases = [['fast', true, 2], ['fast', false, 2], ['normal', true, 8], ['normal', false, 7], ['fast', true, 1, false], ['normal', true, 4, false]];
   for (const [lang, plural] of [
     ['zh-TW', n => `最多 ${n} 次 AI 呼叫（失敗後自動重送、整理很長的參考文件另計）`],
     ['en', n => `At most ${n} AI calls (automatic resends after a failure and condensing very long reference documents are extra)`]
@@ -164,9 +165,16 @@ test('with web research off a chat picture is never searched for, so it is no ca
   assert.equal(M.estimateChatCalls([{ ...research(['a']), images: true }], { selectedCount: 0 }, { web: false, depth: 'fast' }), 1, 'nor when this request asks for pictures');
 });
 
-test('a style that leaves the sections to the AI adds one call to a research that opens pages, none to a brief or offline one', () => {
+test('a style that leaves the sections to the AI adds the call that settles them and two look-ups to a research that opens pages, one call to a deep one, none to a brief or offline one', () => {
   const with1 = basis => M.researchCardCalls({ ...basis, sectionDraft: true }) - M.researchCardCalls(basis);
-  assert.equal(with1({ depth: 'normal' }), 1);
+  assert.equal(with1({ depth: 'normal' }), 3);
+  assert.equal(with1({ depth: 'deep' }), 1);
   assert.equal(with1({ depth: 'fast' }), 0);
   assert.equal(with1({ depth: 'normal', web: false }), 0);
+});
+
+test('a full research with everything on: the steps and their sum', () => {
+  const steps = M.researchCardSteps({ depth: 'normal', sectionDraft: true });
+  assert.deepEqual({ ...steps }, { sections: 1, lookUp: 3, write: 1, countRepair: 0, picture: 1, proof: 2, fix: 1, recheck: 1, charts: 1 });
+  assert.equal(M.researchCardCalls({ depth: 'normal', sectionDraft: true }), 11);
 });

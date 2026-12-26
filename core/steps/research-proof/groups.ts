@@ -5,6 +5,8 @@ import type { RawNoteProof } from "./step";
 
 /** Below this many sentences a note is compared in one call: sending a page twice costs more than the wait it saves. */
 export const SPLIT_SENTENCES = 16;
+/** The calls that compare one note at the same time, at most. */
+export const MAX_PROOF_GROUPS = 2;
 
 /** What one of the calls that compare a note at the same time gets. */
 export interface ProofGroup {

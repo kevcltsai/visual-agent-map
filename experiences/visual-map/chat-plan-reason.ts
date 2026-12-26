@@ -5,7 +5,7 @@ import {
   researchTargetsOf,
   type MapChatPlanReason
 } from "../../core/map-chat-plan";
-import { coverCount } from "../../core/cover-targets";
+import { coverCount, coverSides } from "../../core/cover-targets";
 import type { MapChatResult } from "../../core/map-chat-service";
 import { researchKindOf } from "../../core/quick-research";
 import { t } from "../../i18n";
@@ -43,8 +43,14 @@ export function planReasonText(
         cards * MAP_CHAT_EXPAND_NEW_PER_CARD
       );
     }
-    case "many_covers":
-      return t("ui.map_chat_plan_reason_many_covers_0", coverCount(result.actions, selectedCount));
+    case "many_covers": {
+      const { replaced, left } = coverSides(result.actions);
+      return [
+        t("ui.map_chat_plan_reason_many_covers_0", coverCount(result.actions, selectedCount)),
+        ...(replaced ? [t("ui.map_chat_plan_reason_covers_replaced_0", replaced)] : []),
+        ...(left ? [t("ui.map_chat_plan_reason_covers_left_0", left)] : [])
+      ].join(t("ui.model_menu_comma"));
+    }
     case "new_map":
       return t("ui.map_chat_plan_reason_new_map");
     case "image_preview":

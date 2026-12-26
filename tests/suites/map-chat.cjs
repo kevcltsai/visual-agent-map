@@ -5691,9 +5691,9 @@ integrationTest('find_covers: the whole map gets covers with their source; not o
   assert.equal(h.said.asks.length, 2, 'two AI calls for the four cards together'); eq(h.said.asks[0].cards.find(c => c.id === h.ids.c).parent, 'Body');
   const undone = h.view.history.undo(); await undone.undo();
   eq(Object.fromEntries(KEYS4.map(k => [k, h.text(k)])), before); assert.equal(h.view.history.undoEntry.label, 'earlier', 'one step for all of them');
-  eq([lastCovers(h).placed, lastCovers(h).unfinished, lastCovers(h).state, typeof lastCovers(h).again], [0, 4, 'stopped', 'function'], 'the answer no longer says they are there');
+  eq([lastCovers(h).placed, lastCovers(h).undone, lastCovers(h).again ?? null], [0, 4, null]); assert.ok(findAll(h.view.chat.logEl, i => i.text === 'Undone: 4 cover(s) taken off').length, 'the answer no longer says they are there');
   await undone.redo(); for (const k of KEYS4) assert.match(h.text(k), /topic-cover: /);
-  eq([lastCovers(h).placed, lastCovers(h).unfinished, lastCovers(h).state, lastCovers(h).again ?? null], [4, 0, 'done', null]);
+  eq([lastCovers(h).placed, lastCovers(h).undone], [4, 0]);
 });
 
 integrationTest('find_covers: one card, the selection, or a branch, and only those', async () => {
@@ -5705,11 +5705,12 @@ integrationTest('find_covers: one card, the selection, or a branch, and only tho
 
 integrationTest('find_covers: a card with a cover, one with the cover turned off and an AI-locked one are left as they are, and the answer counts them', async () => {
   const h = await coverHarness();
-  h.setKey('a', 'topic-cover: "[[mine.png]]"'); h.setKey('b', 'topic-cover: none'); h.setKey('c', 'ai-locked: true'); await h.view.mapWrite.hydrate();
+  await h.app.vault.createBinary('mine.png', pngBytes()); h.setKey('a', 'topic-cover: "[[mine.png]]"'); h.setKey('b', 'topic-cover: none'); h.setKey('c', 'ai-locked: true'); await h.view.mapWrite.hydrate();
   const before = ['a', 'b', 'c'].map(h.text);
   h.view.map.nodes.find(n => n.id === h.ids.c).aiLocked = true;
   await apply(h, [coverAct(h, { all: true })]); await coversDone(h);
-  eq(['a', 'b', 'c'].map(h.text), before); eq([lastCovers(h).placed, lastCovers(h).kept], [1, 3]);
+  eq(['a', 'b', 'c'].map(h.text), before); eq([lastCovers(h).placed, lastCovers(h).kept, lastCovers(h).never.map(c => c.title)], [1, 1, ['Mind', 'REM']]);
+  assert.ok(findAll(h.view.chat.logEl, i => i.text === 'Mind, REM').length, 'the empty ones that were not looked for are named');
   const [none] = await apply(h, [coverAct(h, { nodeIds: [h.ids.a, h.ids.b] })]); assert.equal(none.status, 'skipped'); assert.match(none.reason ?? none.text, /none of these cards needs one/);
   // Asked for new ones: the old cover is replaced and undo brings it back; "turned off" still holds.
   await apply(h, [coverAct(h, { all: true, rewrite: true })]); await coversDone(h);
@@ -5718,11 +5719,11 @@ integrationTest('find_covers: a card with a cover, one with the cover turned off
 });
 
 integrationTest('find_covers: a cover the user sets while the search is out stays', async () => {
-  const h = await coverHarness(); const { commons } = h.sources;
+  const h = await coverHarness(); const { commons } = h.sources; await h.app.vault.createBinary('mine.png', pngBytes());
   h.sources.commons = async phrase => { if (phrase.startsWith('Body')) h.setKey('a', 'topic-cover: "[[mine.png]]"'); return commons(phrase); };
   await apply(h, [coverAct(h, { nodeIds: [h.ids.a, h.ids.b] })]); await coversDone(h);
   assert.match(h.text('a'), /mine\.png/); eq([lastCovers(h).placed, lastCovers(h).total], [1, 1]);
-  const pictures = [...h.files.keys()].filter(p => p.endsWith('.png')); assert.equal(pictures.length, 1, 'no picture file is left without a card');
+  const pictures = [...h.files.keys()].filter(p => p.endsWith('.png')); assert.equal(pictures.length, 2, 'no picture file is left without a card');
 });
 
 integrationTest('find_covers: stop keeps what is there; "look again" finishes the rest in the same block', async () => {
@@ -5743,7 +5744,37 @@ integrationTest('find_covers: undo while the search is still going stops it firs
   await apply(h, [coverAct(h, { all: true })]); const block = lastCovers(h); await withTimeout(until(() => block.placed === 3));
   await h.view.history.undo().undo(); assert.equal(block.state, 'stopped'); gate.resolve(); await new Promise(resolve => setTimeout(resolve, 20));
   eq(KEYS4.filter(k => /topic-cover/.test(h.text(k))), []);
-  eq([block.placed, block.unfinished], [0, 4]); h.sources.commons = commons; block.again(); await coversDone(h); eq([block.placed, block.total, block.unfinished], [4, 4, 0], 'and all of them can be looked for again');
+  eq([block.placed, block.undone, block.unfinished, typeof block.again], [0, 3, 1, 'function']);
+});
+
+integrationTest('find_covers: a card whose cover points to a picture that is gone counts as empty; one with a web address the user wrote does not', async () => {
+  const h = await coverHarness(); h.setKey('a', 'topic-cover: "[[gone.png]]"'); h.setKey('b', 'topic-cover: https://example.com/x.png');
+  await apply(h, [coverAct(h, { nodeIds: [h.ids.a, h.ids.b] })]); await coversDone(h);
+  assert.doesNotMatch(h.text('a'), /gone\.png/); assert.match(h.text('b'), /example\.com/); eq([lastCovers(h).placed, lastCovers(h).kept], [1, 1]);
+});
+
+integrationTest('find_covers: a note that cannot be written is named, and the other cards get their covers', async () => {
+  const h = await coverHarness(); const { commons } = h.sources;
+  h.sources.commons = async phrase => { if (phrase.startsWith('Body')) h.contents.set(h.node('a').path, h.text('a').replace(/^---\n/, '---\nbad: [1, 2\n')); return commons(phrase); };
+  await apply(h, [coverAct(h, { all: true })]); await coversDone(h); const block = lastCovers(h);
+  eq([block.state, block.placed, block.broken.map(c => c.title), typeof block.again], ['done', 3, ['Body'], 'function']);
+});
+
+integrationTest('find_covers: a stop while a cover waits for an AI task to let go of its note leaves the card to be looked for again', async () => {
+  const h = await coverHarness(); let held = true; h.view.runAvailability ??= {};
+  const locks = h.view.chatTurns.host.map.locks(); const real = locks.isMerging.bind(locks); locks.isMerging = id => (held && id === h.ids.a) || real(id);
+  await apply(h, [coverAct(h, { all: true })]); const block = lastCovers(h); await withTimeout(until(() => block.placed === 3));
+  block.stop(); await new Promise(resolve => setTimeout(resolve, 20));
+  eq([block.state, block.unfinished, block.kept, block.never.length], ['stopped', 1, 0, 0]);
+  held = false; block.again(); await coversDone(h); eq([block.placed, block.unfinished], [4, 0]);
+});
+
+integrationTest('find_covers: replacing covers that are there always waits for the go-ahead and says how many', async () => {
+  const h = await coverHarness({ turn: false }); await h.app.vault.createBinary('mine.png', pngBytes()); h.setKey('a', 'topic-cover: "[[mine.png]]"');
+  h.control.reply = async () => ({ reply: 'On it.', actions: [coverAct(h, { all: true, rewrite: true })], rejected: [] });
+  await sendOne(h, 'new covers for every card');
+  assert.equal(h.said.asks.length, 0); assert.match(h.text('a'), /mine\.png/);
+  assert.ok(findAll(h.view.chat.logEl, i => /covers for 4 cards, 1 of them have a cover that will be replaced/.test(i.text ?? '')).length);
 });
 
 integrationTest('find_covers: a card that runs out of time is named with a way to look again; it is the only empty one', async () => {

@@ -82,6 +82,16 @@ export const MAP_CHAT_ACTION_KINDS = [
   "move_anchor",
   "set_image_note"
 ] as const;
+/** The cards a find_covers comes to, worked out by the program (core/cover-targets.ts). */
+export interface CoverTargets {
+  ids: string[];
+  /** How many of `ids` have a cover that is replaced. */
+  replaced: number;
+  /** Cards that have a cover and keep it. */
+  kept: number;
+  /** Cards without a cover that are not looked for: it is turned off, or the card is locked. */
+  never: string[];
+}
 export type MapChatActionKind = (typeof MAP_CHAT_ACTION_KINDS)[number];
 /** The kinds that change a book plan's structure or text: grouped into `edit_book_structure` (the first four) or dropped while the plan is being re-planned. */
 const BOOK_PLAN_STRUCTURE_KINDS: ReadonlySet<string> = new Set([
@@ -209,7 +219,7 @@ export type MapChatAction =
       all?: true;
       branch?: true;
       /** find_covers, set by the program only, for the plan and the labels: the cards that get a cover, and how many stay as they are. */
-      covers?: { ids: string[]; kept: number };
+      covers?: CoverTargets;
       quick?: true; // research_standard: the user named the quick research; set by the program (core/quick-research.ts), never by the model
     }
   /**

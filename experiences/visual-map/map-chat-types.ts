@@ -114,34 +114,51 @@ export function imageCheckWords(block: MapChatImages): string | undefined {
 /** The picture check ended with an error that a new try may not have: the message gets the retry button. */
 export const retryableCheck = (message: MapChatMessage): boolean =>
   !message.stale && !!message.images?.some(block => block.code === "check-timeout" || block.code === "check-failed");
-/** How a cover search stands, in words: what is placed, then which cards are still empty and why, then what was left alone. */
-export function coverWords(block: MapChatCovers): { head: string; missed?: string; kept?: string } {
-  const { state, placed, total, missed, unfinished, kept } = block;
+/** Most cards a line names; the rest is a count. */
+const NAMED_MAX = 20;
+/** How a cover search stands: what is placed, then the cards still empty by reason and by name, then how many keep their cover. */
+export function coverWords(block: MapChatCovers): { head: string; more: { text: string; cards?: string }[] } {
+  const { state, placed, total, missed, broken, never, unfinished, kept, undone } = block;
+  const names = (cards: readonly MapChatCoverCard[]): string => {
+    const shown = cards.slice(0, NAMED_MAX).map(card => clip(card.title, 80));
+    return shown.join(t("ui.map_chat_kind_choice_topics_separator")) + (cards.length > NAMED_MAX ? "…" : "");
+  };
   const head =
     state === "searching"
       ? t("ui.map_chat_covers_searching_0_1", placed, total)
-      : state === "stopped"
-        ? t("ui.map_chat_covers_stopped_0_1", placed, unfinished)
-        : state === "failed"
-          ? t("ui.map_chat_covers_failed_0_1_2", placed, unfinished, clip(block.reason ?? "", 160))
-          : t("ui.map_chat_covers_done_0", placed);
+      : state === "failed"
+        ? t("ui.map_chat_covers_failed_0_1_2", placed, unfinished, clip(block.reason ?? "", 160))
+        : undone && !placed
+          ? t("ui.map_chat_covers_undone_0", undone)
+          : state === "stopped"
+            ? t("ui.map_chat_covers_stopped_0_1", placed, unfinished)
+            : t("ui.map_chat_covers_done_0", placed);
+  const rows: [MapChatCoverCard[], string][] = [
+    [missed, t("ui.map_chat_covers_missed_0_1", missed.length, Math.round(COVER_CARD_MS / 60_000))],
+    [broken, t("ui.map_chat_covers_broken_0", broken.length)],
+    [never, t("ui.map_chat_covers_never_0", never.length)]
+  ];
   return {
     head,
-    ...(missed.length
-      ? { missed: t("ui.map_chat_covers_missed_0_1", missed.length, Math.round(COVER_CARD_MS / 60_000)) }
-      : {}),
-    ...(kept ? { kept: t("ui.map_chat_covers_kept_0", kept) } : {})
+    more: [
+      ...rows.flatMap(([cards, text]) => (cards.length ? [{ text, cards: names(cards) }] : [])),
+      ...(kept ? [{ text: t("ui.map_chat_covers_kept_0", kept) }] : [])
+    ]
   };
+}
+/** The same in one line. */
+export function coverLine(block: MapChatCovers): string {
+  const { head, more } = coverWords(block);
+  return [head, ...more.map(row => row.text)].join(t("ui.map_chat_count_separator"));
 }
 /** The line as it reads now: a picture-search line follows the blocks of its action (one per card); any other line is itself. */
 export function settledLine(line: MapChatLine): MapChatLine {
   if (line.covers) {
     const { state, placed, modelLabel } = line.covers;
-    const words = Object.values(coverWords(line.covers)).join(t("ui.map_chat_count_separator"));
     return {
       ...line,
       status: state === "failed" ? "failed" : placed || state === "searching" ? "done" : "skipped",
-      text: words + (modelLabel ? t("ui.map_chat_model_suffix_0", modelLabel) : "")
+      text: coverLine(line.covers) + (modelLabel ? t("ui.map_chat_model_suffix_0", modelLabel) : "")
     };
   }
   const blocks = line.imageGroup;
@@ -359,15 +376,25 @@ export interface MapChatImages {
   /** Stops the search (only while it has not ended). */
   stop?(): void;
 }
+export interface MapChatCoverCard {
+  id: string;
+  title: string;
+}
 /** One find_covers: a count and the cards left empty, never a row for each of what may be hundreds of cards. */
 export interface MapChatCovers {
   /** Cards that are looked for. */
   total: number;
-  /** Cards left as they are: they have a cover, have it turned off, or are locked. */
+  /** Cards that have a cover and keep it. */
   kept: number;
+  /** Cards without a cover that are not looked for: it is turned off, or the card is locked. */
+  never: MapChatCoverCard[];
   placed: number;
   /** Cards whose time ran out: the only reason a card that was looked for stays empty. */
-  missed: { id: string; title: string }[];
+  missed: MapChatCoverCard[];
+  /** Cards whose note could not be written. */
+  broken: MapChatCoverCard[];
+  /** Covers placed here that an undo took off. */
+  undone: number;
   /** Cards without an outcome yet; after a stop or a failure, the ones not looked for to the end. */
   unfinished: number;
   state: "searching" | "done" | "stopped" | "failed";

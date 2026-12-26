@@ -1908,6 +1908,8 @@ export const en = {
   "ui.map_chat_plan_reason_image_other_actions":
     "This question came with a picture, and the reply wants more than anchors and new cards. The picture is not trusted",
   "ui.map_chat_plan_reason_name": "It also names the map",
+  "ui.map_chat_plan_reason_covers_replaced_0": "{0} of them have a cover that will be replaced",
+  "ui.map_chat_plan_reason_covers_left_0": "{0} more stay as they are",
   "ui.map_chat_do_add_anchor_0": "Place an anchor: “{0}”",
   "ui.map_chat_do_add_anchor_empty": "Place an anchor (no note)",
   "ui.map_chat_do_move_anchor_0": "Move anchor “{0}”",
@@ -2068,6 +2070,7 @@ export const en = {
   "ui.map_chat_skip_full_kept":
     'they already have a full research, which stays as it is; to redo it, ask for "full research"',
   "ui.map_chat_skip_covers_none": "none of these cards needs one: they have a cover, have it turned off, or are locked",
+  "ui.map_chat_skip_covers_running": "their covers are being looked for already",
   "ui.map_chat_images_queued": "Waiting to search",
   "ui.map_chat_images_progress_0_1": "Handled {0}/{1}",
   "ui.map_chat_images_progress_missed_0_1_2": "Handled {0}/{1}, {2} not found",
@@ -3418,7 +3421,7 @@ export const en = {
   "ui.map_chat_full_kept_0":
     ' ({0} left as they are: they already have a full research; to redo them, ask for "full research")',
   "ui.map_chat_full_request_0": "Full research: {0}",
-  "ui.map_chat_covers_kept_0": "{0} more stay as they are: they have a cover, have it turned off, or are locked",
+  "ui.map_chat_covers_kept_0": "{0} more keep the cover they have",
   "ui.map_chat_covers_searching_0_1": "Finding covers: {0} of {1} placed",
   "ui.map_chat_covers_stop": "Stop finding covers",
   "ui.map_chat_covers_done_0": "Placed {0} cover(s)",
@@ -3428,6 +3431,10 @@ export const en = {
   "ui.map_chat_covers_failed_0_1_2": "Finding covers was interrupted: {2} Placed {0}, {1} card(s) not finished",
   "ui.map_chat_covers_again_0": "Look again for these {0}",
   "ui.map_chat_covers_undo_label": "Place covers",
+  "ui.map_chat_covers_undone_0": "Undone: {0} cover(s) taken off",
+  "ui.map_chat_covers_broken_0":
+    "{0} still empty: the note could not be written. Open it and check the properties at its top",
+  "ui.map_chat_covers_never_0": "{0} not looked for: the cover is turned off, or the card is locked",
   "ui.map_growing_0_1": "{0} cards so far. Writing the branch “{1}”",
   "ui.map_growing_stopped_0": "Stopped. The {0} finished cards stay on the map; it is not complete.",
   "ui.map_growing_done_0": "{0} cards written. Finishing…",

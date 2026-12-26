@@ -8,7 +8,14 @@ import { joinCardUndo, type CardUndoItem } from "../../map-history";
 import type { MapNode } from "../../map-model";
 import { AiWriterRefusal, type Repository } from "../../repository";
 import { attachmentPath, findSame, fingerprintOf } from "./attachment-store";
-import { COVER_CREDIT_KEY, COVER_FRAME_KEY, COVER_KEY, COVER_SOURCE_KEY, withFoundCover } from "./card-cover";
+import {
+  COVER_CREDIT_KEY,
+  COVER_FRAME_KEY,
+  COVER_KEY,
+  COVER_SOURCE_KEY,
+  coverStand,
+  withFoundCover
+} from "./card-cover";
 import { type ImageMime, safeImageName } from "./image-input";
 import type { Action, MapSession } from "./session/map-session";
 
@@ -29,6 +36,7 @@ export interface ChatCoverWritesHost {
   closed(): boolean;
   /** An AI task writes the card, or it is being merged. */
   held(node: MapNode): boolean;
+  resolveLink(link: string, from: string): TFile | null;
   updateHistoryButtons(): void;
 }
 /** The covers of one search as one undo step: made at the first cover, and longer with each one after it. */
@@ -75,7 +83,7 @@ export class ChatCoverWrites {
     candidate: CoverCandidate,
     file: CoverFile,
     options: PlaceOptions
-  ): Promise<"placed" | "left"> {
+  ): Promise<"placed" | "left" | "stopped"> {
     return this.write(step, card.id, candidate, options, async node => {
       const { app } = this.host;
       const name = safeImageName(card.title, file.mime) ?? safeImageName("cover", file.mime);
@@ -92,7 +100,7 @@ export class ChatCoverWrites {
     id: string,
     cover: CoverOrigin & { path: string },
     options: PlaceOptions
-  ): Promise<"placed" | "left"> {
+  ): Promise<"placed" | "left" | "stopped"> {
     return this.write(step, id, cover, options, () => Promise.resolve({ path: cover.path, made: null }));
   }
 
@@ -115,8 +123,9 @@ export class ChatCoverWrites {
         for (const job of jobs) await job.run();
       })
       .catch((error: unknown) => {
-        // The queue refused (the plugin is being closed), or reading back failed: a cover that was written has resolved already.
-        for (const job of [...jobs, ...this.waiting.splice(0)]) job.fail(error);
+        // Reading back failed: a cover that was written has resolved already, and the ones after it get their own turn.
+        // The queue refused (the plugin is being closed): nothing gets one.
+        for (const job of jobs.length ? jobs : this.waiting.splice(0)) job.fail(error);
       })
       .finally(() => {
         this.draining = false;
@@ -134,33 +143,38 @@ export class ChatCoverWrites {
     origin: CoverOrigin,
     { rewrite, signal }: PlaceOptions,
     picture: (node: MapNode) => Promise<{ path: string; made: TFile | null }>
-  ): Promise<"placed" | "left"> {
+  ): Promise<"placed" | "left" | "stopped"> {
     const { app, plugin } = this.host;
     /** The note as it is now may get this cover: none was set or turned off since the search began. */
-    const takes = (content: string): boolean => {
-      const declared = written(frontmatter(content)[COVER_KEY])?.trim();
-      return !declared || (rewrite && declared.toLowerCase() !== "none");
+    const takes = (content: string, path: string): boolean => {
+      const stand = coverStand(frontmatter(content)[COVER_KEY], link => this.host.resolveLink(link, path));
+      return stand === "open" || (rewrite && stand === "has");
     };
     for (;;) {
       const node = this.nodeOf(step, id);
-      if (!node || signal.aborted) return "left";
+      if (signal.aborted) return "stopped";
+      if (!node) return "left";
       if (this.host.held(node)) {
         await abortableSleep(HELD_WAIT_MS, signal);
         continue;
       }
-      let outcome: "placed" | "left" | "held" = "left";
+      let outcome: "placed" | "left" | "stopped" | "held" = "left";
       let failure: { error: unknown } | null = null;
       // A failure is carried out of the write queue: mutate() shows a Notice of its own for a throw.
       await this.inWrite(async () => {
         let made: TFile | null = null;
         try {
           const file = app.vault.getAbstractFileByPath(node.path);
-          if (!(file instanceof TFile) || signal.aborted || !this.nodeOf(step, id)) return;
+          if (signal.aborted) {
+            outcome = "stopped";
+            return;
+          }
+          if (!(file instanceof TFile) || !this.nodeOf(step, id)) return;
           if (this.host.held(node)) {
             outcome = "held";
             return;
           }
-          if (!takes(await app.vault.read(file))) return;
+          if (!takes(await app.vault.read(file), node.path)) return;
           const got = await picture(node);
           made = got.made;
           let before: Record<string, string | null> = {};
@@ -173,7 +187,11 @@ export class ChatCoverWrites {
             },
             { rejectAiCard: true, authorize: () => !signal.aborted && !this.host.held(node) }
           );
-          if (result !== "written") return;
+          if (result !== "written") {
+            if (signal.aborted) outcome = "stopped";
+            else if (this.host.held(node)) outcome = "held";
+            return;
+          }
           made = null;
           outcome = "placed";
           this.remember(step, id, node.path, got.path, origin, before);
@@ -187,7 +205,7 @@ export class ChatCoverWrites {
       // Both are set inside the closure above, which the compiler does not follow.
       const failed = failure as { error: unknown } | null;
       if (failed) throw failed.error;
-      const ended = outcome as "placed" | "left" | "held";
+      const ended = outcome as "placed" | "left" | "stopped" | "held";
       if (ended !== "held") return ended;
     }
   }

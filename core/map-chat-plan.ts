@@ -6,7 +6,7 @@ import { levelsFromAction, requestedLevels } from "./expand-levels";
 import { costliestTrees, quickResearchCalls, researchBatchCalls, type ResearchCallBasis } from "./research-calls";
 import { groupByRoot } from "./research-plan";
 import { BOOK_REQUEST } from "./steps/map-chat/default-upgrades";
-import { coverCount } from "./cover-targets";
+import { coverCount, coverSides } from "./cover-targets";
 import { COVER_ASK_CARDS } from "./steps/cover-search/step";
 import { MAP_CHAT_NEW_PREFIX, type MapChatAction } from "./steps/map-chat/step";
 import { oneTimeMediaFrom } from "./one-time-media";
@@ -56,7 +56,7 @@ export const MAP_CHAT_EXPAND_CALLS_PER_CARD = 2;
  *
  * `many_expand`: the reply grows many cards at once; the plan says about how many cards that adds, so nobody is surprised by the size of the map.
  *
- * `many_covers`: the reply looks for the covers of many cards at once.
+ * `many_covers`: the reply looks for the covers of many cards at once, or replaces covers that are there.
  *
  * `rollup_rewrite`: the roll-up after this reply would integrate again existing cards the chain did not create (a final question's support or
  * the final card itself); they are listed on the plan, and only those the user applies may be rewritten. Also under auto-apply.
@@ -626,7 +626,13 @@ function judgePlan(
   const grownBefore = options.chain?.expandSoFar ?? 0;
   const passesLimit = grownBefore < MAP_CHAT_PLAN_EXPAND_LIMIT && grownBefore + grown >= MAP_CHAT_PLAN_EXPAND_LIMIT;
   if (!auto && grown > 0 && (grown >= MAP_CHAT_PLAN_EXPAND_LIMIT || passesLimit)) reasons.push("many_expand");
-  if (!auto && coverCount(actions, context.selectedCount) >= MAP_CHAT_PLAN_COVERS_LIMIT) reasons.push("many_covers");
+  // Covers the user has are never replaced unseen, not even with "apply by itself" when the reply may have read web text.
+  const replacesCovers = coverSides(actions).replaced > 0;
+  if (
+    (!auto && coverCount(actions, context.selectedCount) >= MAP_CHAT_PLAN_COVERS_LIMIT) ||
+    (replacesCovers && (!auto || readsResearch))
+  )
+    reasons.push("many_covers");
   if (createsMap) reasons.push("new_map");
   if (
     actions.some(

@@ -126,6 +126,32 @@ test('cover hunt: stopping ends it, what was placed stays placed and nothing mor
   assert.ok(w.placed.size >= 5 && w.placed.size <= 6, `${w.placed.size} placed`);
 });
 
+test('cover hunt: one note that cannot be written is told by name and the others go on; when nothing can be written the run ends', async () => {
+  const w = world();
+  const { place } = w.ports;
+  w.ports.place = async (item, ...rest) => { if (item.id === 'c1') throw new Error('bad properties'); return place(item, ...rest); };
+  assert.equal((await w.run(cards(30))).kind, 'done');
+  assert.equal(w.ended.get('c1'), 'broken'); assert.equal(w.placed.size, 29);
+  const full = world({ place: async () => { throw new Error('disk full'); } });
+  const end = await full.run(cards(60));
+  assert.equal(end.kind, 'failed'); assert.equal(end.error.message, 'disk full'); assert.ok(full.asks.length <= 6, `${full.asks.length} AI calls, not one for every card`);
+});
+
+test('cover hunt: a cover whose write the stop came before has no outcome, so it can be looked for again', async () => {
+  const w = world({ place: async () => 'stopped' });
+  await w.run([card('a')]);
+  assert.equal(w.ended.size, 0);
+});
+
+test('cover hunt: Commons that stopped answering is asked again after a while', async () => {
+  let down = 3;
+  const w = world();
+  w.ports.commons = async phrase => (down-- > 0 ? { ms: 100, down: true } : { ms: 500, found: [picture(phrase)] });
+  w.ports.web = async () => { w.now += 200_000; return []; };
+  await w.run([card('a')], 900_000);
+  assert.deepEqual(outcomes(w), ['placed']);
+});
+
 test('cover hunt: a note held by another task does not hold up the other cards', async () => {
   const w = world();
   let release; const held = new Promise(resolve => { release = resolve; });
@@ -141,16 +167,18 @@ const nodes = [['a', null], ['b', 'a'], ['c', 'b'], ['d', 'a']].map(([id, parent
 const stands = { a: 'open', b: 'has', c: 'open', d: 'never' };
 const targets = (action, selected = []) => plain(coverTargets(nodes, { nodeIds: [], ...action }, selected, id => stands[id]));
 
+const out = (ids, kept = 0, never = [], replaced = 0) => ({ ids, replaced, kept, never });
+
 test('cover targets: one card, the selection, a branch and the whole map; the program works out the cards, not the model', () => {
-  assert.deepEqual(targets({ nodeIds: ['c'] }), { ids: ['c'], kept: 0 });
-  assert.deepEqual(targets({}, ['a', 'c']), { ids: ['a', 'c'], kept: 0 });
-  assert.deepEqual(targets({ nodeIds: ['b'], branch: true }), { ids: ['c'], kept: 1 });
-  assert.deepEqual(targets({ all: true, nodeIds: ['a'] }), { ids: ['a', 'c'], kept: 2 });
-  assert.deepEqual(targets({ all: true, nodeIds: ['new:x'] }), { ids: ['a', 'c', 'new:x'], kept: 2 }, 'a card of the same reply');
+  assert.deepEqual(targets({ nodeIds: ['c'] }), out(['c']));
+  assert.deepEqual(targets({}, ['a', 'c']), out(['a', 'c']));
+  assert.deepEqual(targets({ nodeIds: ['b'], branch: true }), out(['c'], 1));
+  assert.deepEqual(targets({ all: true, nodeIds: ['a'] }), out(['a', 'c'], 1, ['d']));
+  assert.deepEqual(targets({ all: true, nodeIds: ['new:x'] }), out(['a', 'c', 'new:x'], 1, ['d']), 'a card of the same reply');
 });
 
 test('cover targets: new covers replace old ones only when asked for, and a turned off or locked card is never touched', () => {
-  assert.deepEqual(targets({ all: true, rewrite: true }), { ids: ['a', 'b', 'c'], kept: 1 });
+  assert.deepEqual(targets({ all: true, rewrite: true }), out(['a', 'b', 'c'], 0, ['d'], 1));
   assert.equal(coverCount([{ kind: 'run_map_action', action: 'find_covers', nodeIds: ['a'], covers: { ids: ['a', 'b', 'c'], kept: 0 } }, { kind: 'run_map_action', action: 'find_covers', nodeIds: [] }, { kind: 'run_map_action', action: 'find_images', nodeIds: ['a'] }], 4), 7);
 });
 

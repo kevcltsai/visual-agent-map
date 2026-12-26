@@ -794,6 +794,7 @@ export class ChatTurns {
         return map.session();
       },
       closed: () => map.closed(),
+      resolveLink: (link, from) => map.app().metadataCache.getFirstLinkpathDest(link, from),
       held: node => map.locks().isMerging(node.id) || ai.work.cardRuns().holds(node, "write"),
       updateHistoryButtons: () => map.history().updateHistoryButtons()
     });

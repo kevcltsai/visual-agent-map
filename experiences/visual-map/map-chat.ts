@@ -35,6 +35,7 @@ import {
   type MapChatResumePoint,
   type MapChatPlanCard,
   type MapChatChoices,
+  coverLine,
   coverWords,
   type MapChatCovers,
   type MapChatImages,
@@ -1502,8 +1503,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
   refreshCovers(block: MapChatCovers): void {
     if (!this.messages.some(message => message.covers?.includes(block))) return;
     this.renderLog();
-    if (block.state !== "searching")
-      this.announceImages(Object.values(coverWords(block)).join(t("ui.map_chat_count_separator")));
+    if (block.state !== "searching") this.announceImages(coverLine(block));
   }
   /** A queued search got a free place and starts: its row says so. */
   markImagesRunning(block: MapChatImages): void {
@@ -2394,9 +2394,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
       t("ui.map_chat_record_stale_short"),
       message.error ? "e" : "",
       (message.images ?? []).map(block => `${block.state}:${block.looking ? 1 : 0}:${block.code ?? ""}`).join(","),
-      (message.covers ?? [])
-        .map(block => `${Object.values(coverWords(block)).join()}:${block.again ? 1 : 0}`)
-        .join(";"),
+      (message.covers ?? []).map(block => `${JSON.stringify(coverWords(block))}:${block.again ? 1 : 0}`).join(";"),
       message.technical ?? "",
       t("ui.technical_details"),
       t("ui.copy_technical_details"),

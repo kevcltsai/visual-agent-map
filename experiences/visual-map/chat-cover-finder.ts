@@ -1,16 +1,22 @@
 import { TFile } from "obsidian";
 import { readCardCover } from "../../core/card-cover-note";
-import { huntCovers, type CommonsAnswer, type CoverCandidate, type CoverCard } from "../../core/cover-hunt";
+import {
+  huntCovers,
+  type CommonsAnswer,
+  type CoverCandidate,
+  type CoverCard,
+  type CoverOutcome
+} from "../../core/cover-hunt";
 import { coverTargets, type CoverStand, type RunMapAction } from "../../core/cover-targets";
 import { abortableSleep, untilAborted } from "../../core/abort";
 import { clip } from "../../core/clip";
 import { errorMessage } from "../../core/error-message";
 import type { ImageCandidate } from "../../core/image-candidates";
 import { mapPool, NOTE_READS } from "../../core/map-pool";
-import type { MapChatAction } from "../../core/steps/map-chat/step";
+import type { CoverTargets, MapChatAction } from "../../core/steps/map-chat/step";
 import type { CoverAnswer, CoverAskRequest } from "../../core/steps/cover-search/step";
 import type { MapDocument, MapNode } from "../../map-model";
-import { COVER_KEY, COVER_SOURCE_KEY } from "./card-cover";
+import { COVER_KEY, COVER_SOURCE_KEY, coverStand } from "./card-cover";
 import { skipped, type ChatOutcome } from "./chat-action-writer";
 import { cleanImageQuery } from "./chat-image-finder";
 import type { ChatCoverWrites, CoverFile, CoverStep } from "./chat-cover-writes";
@@ -56,14 +62,15 @@ export interface ChatCoverHost {
   changed(chat: ChatView, block: MapChatCovers): void;
 }
 
+/** The block has cards that "look again" would find something for. */
+const stillOpen = (block: MapChatCovers): boolean => block.missed.length + block.broken.length + block.unfinished > 0;
+
 interface Run {
   controller: AbortController;
   block: MapChatCovers;
   chat: ChatView;
   /** The cards without an outcome yet, by id, with their titles. */
   left: Map<string, string>;
-  /** Cards of the block whose cover an undo took off again; shared by every run of the block. */
-  off: Set<string>;
   wish: string;
   rewrite: boolean;
   map: MapDocument;
@@ -90,17 +97,18 @@ export class ChatCoverFinder {
 
   private standOf(node: MapNode): CoverStand {
     if (this.host.onTab(node.id) || this.host.locked(node.id)) return "never";
-    const declared = this.host.frontmatterOf(node.path)?.[COVER_KEY];
-    if (declared === undefined || declared === null || declared === "") return "open";
-    return typeof declared === "string" && declared.trim().toLowerCase() === "none" ? "never" : "has";
+    return coverStand(this.host.frontmatterOf(node.path)?.[COVER_KEY], link => this.host.resolveLink(link, node.path));
   }
-  private targets(action: RunMapAction, selected: readonly string[]): { ids: string[]; kept: number } {
+  private targets(action: RunMapAction, selected: readonly string[]): CoverTargets {
     const nodes = this.host.session().map?.nodes ?? [];
     const byId = new Map(nodes.map(node => [node.id, node]));
     return coverTargets(nodes, action, selected, id => {
       const node = byId.get(id);
       return node ? this.standOf(node) : "open";
     });
+  }
+  private titleOf(id: string): string {
+    return this.host.session().notes.get(id)?.title ?? id;
   }
   /** Writes into each find_covers how many cards it comes to, so the plan and the labels say it before anything starts. */
   counted(actions: readonly MapChatAction[], selected: readonly string[]): MapChatAction[] {
@@ -118,11 +126,11 @@ export class ChatCoverFinder {
     if (!map || !chat) return skipped("ui.map_chat_skip_map_changed");
     if (!this.host.models().search) return skipped("ui.research_needs_web");
     if (!action.all && !action.nodeIds.length && !selected.length) return skipped("ui.map_chat_skip_images_one_card");
-    const { ids: open, kept } = this.targets(action, selected);
+    const { ids: open, kept, never } = this.targets(action, selected);
     if (!open.length) return skipped("ui.map_chat_skip_covers_none");
     const searched = new Set([...this.runs].flatMap(run => [...run.left.keys()]));
     const ids = open.filter(id => !searched.has(id));
-    if (!ids.length) return skipped("ui.map_chat_skip_images_dup");
+    if (!ids.length) return skipped("ui.map_chat_skip_covers_running");
     const refused = await this.confirm();
     if (refused) return refused;
     if (this.host.closed() || this.host.chat() !== chat || this.host.session().map?.id !== map.id)
@@ -134,13 +142,16 @@ export class ChatCoverFinder {
       kept,
       placed: 0,
       missed: [],
+      never: never.map(id => ({ id, title: this.titleOf(id) })),
+      broken: [],
+      undone: 0,
       unfinished: ids.length,
       state: "searching",
       modelLabel: [...labels].join(" + ")
     };
     this.host.added(chat, block);
     const wish = readsResearch ? "" : cleanImageQuery(action.direction, WISH_MAX);
-    this.begin({ chat, map, block, wish, rewrite: !!action.rewrite, off: new Set() }, ids);
+    this.begin({ chat, map, block, wish, rewrite: !!action.rewrite }, ids);
     return { status: "done", covers: block };
   }
   private async confirm(): Promise<ChatOutcome | null> {
@@ -157,8 +168,7 @@ export class ChatCoverFinder {
   private begin(of: Omit<Run, "controller" | "left">, ids: string[]): void {
     const { chat, block } = of;
     const controller = new AbortController();
-    const titles = this.host.session().notes;
-    const left = new Map(ids.map(id => [id, titles.get(id)?.title ?? id]));
+    const left = new Map(ids.map(id => [id, this.titleOf(id)]));
     const run: Run = { ...of, controller, left };
     this.runs.add(run);
     block.again = undefined;
@@ -187,34 +197,27 @@ export class ChatCoverFinder {
   }
   private settle(run: Run, state: MapChatCovers["state"], again: () => void): void {
     const { block } = run;
-    block.state = state === "done" && block.unfinished ? "stopped" : state;
+    block.state = state;
     block.stop = undefined;
-    if (block.missed.length || block.unfinished) block.again = again;
+    if (stillOpen(block)) block.again = again;
     this.host.changed(run.chat, block);
   }
-  /** Undo or redo of the covers: the block counts what is on the cards now, and "look again" includes what was taken off. */
+  /** Undo or redo of the covers: the block says what is on the cards now. */
   private taken(run: Run, ids: readonly string[], off: boolean): void {
     const { block, chat } = run;
-    const cards = ids.filter(id => run.off.has(id) !== off);
-    for (const id of cards)
-      if (off) run.off.add(id);
-      else run.off.delete(id);
-    const moved = off ? cards.length : -cards.length;
+    const moved = off ? ids.length : -ids.length;
     block.placed -= moved;
-    block.unfinished += moved;
-    if (block.state === "searching") return this.host.changed(chat, block);
-    if (block.state !== "failed") block.state = block.unfinished ? "stopped" : "done";
-    block.again = block.unfinished || block.missed.length ? () => void this.again(run) : undefined;
+    block.undone += moved;
     this.host.changed(chat, block);
   }
   /** "Look again": the cards of the block still without a cover, in the same block. */
   private async again(run: Run): Promise<void> {
-    const { block, chat, map, off } = run;
+    const { block, chat, map } = run;
     const here = this.host.session().map;
     if (!here || here.id !== map.id || this.host.closed() || this.host.chat() !== chat || block.state === "searching")
       return;
-    const ids = [...new Set([...block.missed.map(card => card.id), ...run.left.keys(), ...run.off])].filter(id =>
-      here.nodes.some(node => node.id === id)
+    const ids = [...new Set([...[...block.missed, ...block.broken].map(card => card.id), ...run.left.keys()])].filter(
+      id => here.nodes.some(node => node.id === id)
     );
     block.state = "searching";
     if (!this.host.models().search || (await this.confirm())) {
@@ -222,7 +225,7 @@ export class ChatCoverFinder {
       return this.host.changed(chat, block);
     }
     block.missed = [];
-    off.clear();
+    block.broken = [];
     block.reason = undefined;
     block.unfinished = ids.length;
     block.total = block.placed + ids.length;
@@ -243,14 +246,18 @@ export class ChatCoverFinder {
         known ?? (node ? await host.readNote(node.path, map).catch(() => null) : null) ?? { title: "", summary: "" }
       );
     };
-    const settled = (card: { id: string; title: string }, outcome: "placed" | "left" | "timeout"): void => {
+    const settled = (card: { id: string; title: string }, outcome: CoverOutcome): void => {
       if (!run.left.delete(card.id)) return;
       block.unfinished--;
       if (outcome === "placed") block.placed++;
       else if (outcome === "timeout") block.missed.push({ id: card.id, title: card.title });
+      else if (outcome === "broken") block.broken.push({ id: card.id, title: card.title });
       else {
+        // It got a cover, was locked or taken off the map meanwhile.
         block.total--;
-        block.kept++;
+        const node = nodes.get(card.id);
+        if (node && this.standOf(node) === "never") block.never.push({ id: card.id, title: card.title });
+        else block.kept++;
       }
       if (this.runs.has(run) || outcome === "placed") host.changed(run.chat, block);
     };
@@ -263,8 +270,11 @@ export class ChatCoverFinder {
       // 全部研究 found a picture for this very card, shown in its preview only: it is the cover, and nothing is searched.
       const found = rewrite ? null : this.earlierCover(node);
       if (!found || signal.aborted) return void cards.push(card);
-      const outcome = await host.writes().existing(step, id, found, { rewrite, signal });
-      settled(card, outcome);
+      const outcome = await host
+        .writes()
+        .existing(step, id, found, { rewrite, signal })
+        .catch(() => "broken" as const);
+      if (outcome !== "stopped") settled(card, outcome);
     });
     const order = new Map([...run.left.keys()].map((id, at) => [id, at]));
     cards.sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));

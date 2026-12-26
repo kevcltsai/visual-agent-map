@@ -33,6 +33,8 @@ const FAILS_MAX = 3;
 const RETRY_MS = 5_000;
 const LIMITED_WAIT_MS = 60_000;
 const LIMITED_WAITS_MAX = 5;
+/** After this long a service that did not answer is tried once more. */
+const DOWN_MS = 300_000;
 
 export interface CoverCard {
   id: string;
@@ -48,6 +50,8 @@ export interface CoverCandidate {
   /** Author and license, as the file page gives them. */
   credit: string;
 }
+/** "broken": the note cannot be written. */
+export type CoverOutcome = "placed" | "left" | "timeout" | "broken";
 export type CommonsAnswer = { found: CoverCandidate[] } | { limited: true } | { down: true };
 export interface CoverHuntPorts<File> {
   ask(cards: readonly CoverAskCard[]): Promise<Map<string, CoverAnswer>>;
@@ -57,9 +61,12 @@ export interface CoverHuntPorts<File> {
   web(words: string): Promise<CoverCandidate[]>;
   /** The checked picture file, or null when it cannot be used. */
   download(candidate: CoverCandidate): Promise<File | null>;
-  /** "left": the card is not to be written any more (locked, gone, or it got a cover meanwhile). Waits while another task holds the note. */
-  place(card: CoverCard, candidate: CoverCandidate, file: File): Promise<"placed" | "left">;
-  settled(card: CoverCard, outcome: "placed" | "left" | "timeout"): void;
+  /**
+   * "left": the card is not to be written any more (locked, gone, or it got a cover meanwhile); "stopped": the run ended first.
+   * Waits while another task holds the note. A rejection is about this one note: the others go on.
+   */
+  place(card: CoverCard, candidate: CoverCandidate, file: File): Promise<"placed" | "left" | "stopped">;
+  settled(card: CoverCard, outcome: CoverOutcome): void;
   now(): number;
   sleep(ms: number): Promise<void>;
   signal: AbortSignal;
@@ -95,7 +102,8 @@ export async function huntCovers<File>(
     refused: new Set()
   }));
   const used = new Set<string>();
-  const fails = { ask: 0, commons: 0, web: 0 };
+  const fails = { ask: 0, commons: 0, web: 0, place: 0 };
+  let commonsAgainAt = 0;
   let limitedWaits = 0;
   let failure: { error: unknown } | null = null;
   const placing: Promise<void>[] = [];
@@ -154,9 +162,14 @@ export async function huntCovers<File>(
       }
       placing.push(
         ports.place(work.card, candidate, file).then(
-          outcome => ports.settled(work.card, outcome),
+          outcome => {
+            fails.place = 0;
+            if (outcome !== "stopped") ports.settled(work.card, outcome);
+          },
           (error: unknown) => {
-            failure ??= { error };
+            // One note that cannot be written is its own matter; several in a row are the disk's.
+            if (++fails.place >= FAILS_MAX) failure ??= { error };
+            ports.settled(work.card, "broken");
           }
         )
       );
@@ -164,11 +177,12 @@ export async function huntCovers<File>(
     }
     return false;
   };
+  const commonsDown = (): boolean => fails.commons >= FAILS_MAX && ports.now() < commonsAgainAt;
   const searchCommons = async (work: Work, phrases: readonly string[]): Promise<void> => {
     const skip = (url: string): boolean => used.has(imageKey(url)) || work.refused.has(imageKey(url));
     for (const phrase of phrases) {
       for (;;) {
-        if (fails.commons >= FAILS_MAX || work.candidates.length >= ENOUGH) return;
+        if (commonsDown() || work.candidates.length >= ENOUGH) return;
         going();
         const answer = await ports.commons(phrase, skip);
         work.spent += answer.ms;
@@ -176,14 +190,17 @@ export async function huntCovers<File>(
         if ("limited" in answer) {
           if (++limitedWaits > LIMITED_WAITS_MAX) {
             fails.commons = FAILS_MAX;
+            limitedWaits = LIMITED_WAITS_MAX - 1;
+            commonsAgainAt = ports.now() + DOWN_MS;
             return;
           }
           await ports.sleep(LIMITED_WAIT_MS);
           continue;
         }
         work.tried.push(phrase);
-        if ("down" in answer) fails.commons++;
-        else {
+        if ("down" in answer) {
+          if (++fails.commons >= FAILS_MAX) commonsAgainAt = ports.now() + DOWN_MS;
+        } else {
           fails.commons = 0;
           const have = new Set(work.candidates.map(item => item.url));
           work.candidates.push(...answer.found.filter(item => !have.has(item.url)));
@@ -196,7 +213,7 @@ export async function huntCovers<File>(
   const searchWeb = async (work: Work): Promise<boolean> => {
     if (fails.web >= FAILS_MAX) {
       // Neither service answers: nothing is left to look with.
-      if (fails.commons >= FAILS_MAX) fail(webError);
+      if (commonsDown()) fail(webError);
       return false;
     }
     going();
@@ -210,7 +227,7 @@ export async function huntCovers<File>(
     } catch (error) {
       going();
       webError = error;
-      if (++fails.web >= FAILS_MAX && fails.commons >= FAILS_MAX) fail(error);
+      if (++fails.web >= FAILS_MAX && commonsDown()) fail(error);
       return false;
     }
     return take(
@@ -248,7 +265,7 @@ export async function huntCovers<File>(
     }
     const left = await mapPool(open, WEB_AT_ONCE, async work => {
       const turn = work.candidates.length ? work.looks >= WEB_FROM_LOOK : work.looks >= WEB_FROM_LOOK - 1;
-      const needed = turn || (fails.commons >= FAILS_MAX && !work.candidates.length);
+      const needed = turn || (commonsDown() && !work.candidates.length);
       return needed && (await searchWeb(work)) ? null : work;
     });
     // Cards with something to choose from go first, so that covers appear from the start and not after the last card was searched.

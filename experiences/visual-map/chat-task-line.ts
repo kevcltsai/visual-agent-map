@@ -60,7 +60,7 @@ export class ChatTaskLine {
     const linesOf = (of: (answer: MapChatMessage) => MapChatLine[]): MapChatLine[] =>
       task.assistants.flatMap(answer =>
         of(answer)
-          .filter(line => !line.imageGroup?.some(block => block.state === "searching"))
+          .filter(line => !line.covers && !line.imageGroup?.some(block => block.state === "searching"))
           .map(settledLine)
       );
     const foldedOf = (lines: MapChatLine[]): MapChatLine[] =>

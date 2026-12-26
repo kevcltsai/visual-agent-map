@@ -76,6 +76,19 @@ export function resolveCover(cache: CoverCache | null | undefined, resolve: Cove
 }
 
 /**
+ * What the cover key of a card says to a search for covers: "never" (turned off), "has" (a picture that is there, or a web address
+ * the user wrote), "open" (no key, or a link to a picture that is gone).
+ */
+export function coverStand(declared: unknown, resolve: CoverResolve): "open" | "has" | "never" {
+  let value = declared;
+  while (Array.isArray(value)) value = (value as unknown[])[0];
+  if (typeof value !== "string" || !value.trim()) return "open";
+  if (value.trim().toLowerCase() === "none") return "never";
+  const linkpath = linkpathOf(value);
+  return linkpath && !resolve(linkpath) ? "open" : "has";
+}
+
+/**
  * The link path a `topic-cover` names when it is a local link that does not resolve (the card shows a "picture not found"
  * placeholder for it); null when there is no such key, it is `none`, a URL, or it resolves to a file.
  */

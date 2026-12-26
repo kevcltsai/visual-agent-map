@@ -8,7 +8,7 @@ const AGAIN = 'Re-research all';
 const running = h => h.view.researchBar.researchAllRunning();
 const ended = async h => { await until(() => !running(h), 'the run ends'); await settled(); };
 const titles = h => h.asks.map(entry => entry.title).sort();
-const backups = h => [...h.contents].filter(([file]) => /Backup/i.test(file));
+const backups = h => [...h.contents].filter(([file]) => /note-versions/.test(file));
 const researched = (h, ...ids) => {
   for (const [id, note] of h.view.notes) if (!ids.length || ids.includes(id)) note.status = 'completed';
 };

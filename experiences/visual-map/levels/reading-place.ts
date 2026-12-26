@@ -93,6 +93,15 @@ export class PagePlace {
     this.sight = inSight(root);
     this.put = flow.scrollTop;
   }
+  /** What is drawn next comes or goes below this card: the card itself stays where it stands. */
+  hold(root: HTMLElement, id: string): void {
+    const flow = root.querySelector<HTMLElement>("[data-scroll=page]");
+    const card = flow?.querySelector<HTMLElement>(`.vam-read-card[data-level-id="${CSS.escape(id)}"]`);
+    if (!flow || !card) return;
+    this.sight = [{ key: id, nth: 0, top: topIn(flow, card) - flow.scrollTop }];
+    this.put = flow.scrollTop;
+    this.wide = flow.clientWidth;
+  }
   /** After a page was drawn: how far it has to be scrolled; null when nothing has to be put back. */
   wanted(flow: HTMLElement): number | null {
     return this.sight && scrollFor(flow, this.sight);

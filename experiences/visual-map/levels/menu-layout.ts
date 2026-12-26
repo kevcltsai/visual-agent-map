@@ -92,3 +92,15 @@ export function menuLayout(input: {
   }
   return { boxes, lines, end: x + cardW, height: Math.max(height, last + CARD / 2 + LEVEL_FOOT) };
 }
+
+/** The place of the menu on the page; what is given back scrolls in it. In the look read from top to bottom it is no longer than its cards. */
+export function drawMenu(page: HTMLElement, menu: MenuLayout, left: number, flows: boolean): HTMLElement {
+  const side = page.createDiv("vam-level-menu");
+  side.dataset.scroll = "menu";
+  side.style.width = `${menu.end + 12}px`;
+  side.style.left = `${left}px`;
+  const inside = side.createDiv("vam-level-menu-in");
+  const end = Math.max(...[...menu.boxes.values()].map(box => box.y + box.h)) + 16;
+  inside.style.height = `${flows ? end : menu.height}px`;
+  return inside;
+}

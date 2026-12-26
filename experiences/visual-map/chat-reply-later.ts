@@ -338,7 +338,7 @@ export class ChatReplyLater {
     const follow = (key: TranslationKey): void => {
       if (!this.chat || this.chat !== chat || chat.isBusy || this.host.chatApplying() || this.host.closed()) return;
       const known = ids.filter(id => this.map?.nodes.some(node => node.id === id));
-      void this.host.sendMapChat({ text: t(key, titles(), kindText), chips: [], selectedIds: known });
+      void this.host.sendMapChat({ text: t(key, titles(), kindText), chips: [], selectedIds: known, button: true });
     };
     chat.showChoices({
       prompt: t("ui.map_chat_kind_choice_prompt_0", kindText),

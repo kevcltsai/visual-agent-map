@@ -1,5 +1,5 @@
-// The reading screen of 逐層看 as one page, read from top to bottom: the name and its conclusion once, the cards below with their
-// conclusions, the card's own text, and the way on. `reading-page.ts` draws the earlier one with tabs, which the user can go back to.
+// The reading screen of 逐層看: a group (its name and conclusion, the cards below with theirs, unfolded where they stand), or the text of
+// one card with nothing beside it (reading-way.ts). `reading-page.ts` draws the earlier one with tabs, which the user can go back to.
 import { endPart, headingKey, t } from "./level-words";
 import { showTrust } from "../trust-frame";
 import { topIn, UNDER_BAR } from "./reading-place";
@@ -20,19 +20,30 @@ export interface NextCard {
 export interface FlowPage extends ReadingPage {
   /** The parts of the card's own text, in the line above it. */
   parts: readonly CardPart[];
-  next: NextCard | null;
+  next: readonly NextCard[];
   /** The card of this map a link in its text led here from. */
   cameFrom: string | null;
+  /** The text alone: where it leads back to, by name; null when there is nothing but the whole map. */
+  back: string | null;
+  /** The cards that show the cards below them, and those that say nothing is written on them yet. */
+  unfolded: ReadonlySet<string>;
+  asked: ReadonlySet<string>;
+  below(id: string): readonly LevelCard[];
 }
-export interface FlowActions extends Omit<ReadingActions, "open" | "markdown"> {
-  open(event: MouseEvent, id: string, part?: string): void;
+export interface FlowActions extends Omit<ReadingActions, "open" | "markdown" | "press"> {
+  /** The page of a card above. */
+  open(event: MouseEvent, id: string): void;
+  /** A press on a card of the group: unfolds the cards below it or opens its text. `on`: the name inside it that was pressed. */
+  press(event: MouseEvent | KeyboardEvent, id: string, on?: string): void;
+  /** The text of a card, at a part of it. */
+  read(event: MouseEvent, id: string, part?: string): void;
+  /** From a text to where it was opened, and from a group to the text whose link was followed. */
+  back(): void;
   /** From the end of a page: the card opens at its top. */
-  goOn(id: string): void;
+  goOn(next: NextCard): void;
   up(): void;
   /** From a list back to the card's own page: at a part of its text, or where the text starts. */
   toText(part?: string): void;
-  /** Back to the text whose link was followed. */
-  backToText(): void;
   /** Something of the page whose height is not known yet. */
   waitFor?(settled: Promise<void>): void;
   /** `then`: once the text stands there. */
@@ -47,36 +58,43 @@ export interface Flow {
 export function drawReadingFlow(parent: HTMLElement, page: FlowPage, actions: FlowActions): Flow {
   const { card, kids } = page;
   const root = parent.createDiv("vam-read-page is-flow");
-  if (page.cameFrom) drawBackToText(root, page.cameFrom, actions);
-  else actions.relatedBack(root);
-  drawPath(root, page, actions);
+  const list = page.show === "related" || page.show === "suggested";
+  const alone = (list ? page.beside : page.show) === "text";
+  if (!page.cameFrom) actions.relatedBack(root);
+  else if (!alone) drawBackTo(root, page.cameFrom, () => actions.back());
+  drawPath(root, page, alone, actions);
   const hold = root.createDiv("vam-read-hold");
   const bar = hold.createDiv("vam-read-strip");
   const flow = hold.createDiv("vam-read-flow");
-  const list = page.show === "related" || page.show === "suggested";
   flow.dataset.scroll = list ? page.show : "page";
-  drawHead(flow, card, actions);
+  const into = alone ? flow.createDiv("vam-read-alone") : flow;
   const text = card.own;
+  const head = drawHead(into, card, actions);
+  if (!alone && text) button(head, t("ui.level_read_text"), event => actions.read(event, card.id), "vam-read-own-text");
   // A text that opens with its own conclusion says it there: the same sentence is not read twice in a row.
-  if (card.line && (kids.length || !text || !card.opens))
-    flow.createDiv({ cls: "vam-read-line", text: card.line, attr: { dir: "auto" } });
-  if (card.failed) drawFailure(flow, card, actions);
+  if (card.line && (!alone || !text || !card.opens))
+    into.createDiv({ cls: "vam-read-line", text: card.line, attr: { dir: "auto" } });
+  if (card.failed) drawFailure(into, card, actions);
   // Where the text right below shows the same picture, it is not shown twice.
-  if (card.picture && !list && (kids.length || !card.picture.inText))
-    actions.waitFor?.(drawPagePicture(flow, card.picture, kids.length > 0));
+  if (card.picture && !list && (!alone || !card.picture.inText))
+    actions.waitFor?.(drawPagePicture(into, card.picture, !alone));
   const body: { el: HTMLElement | null } = { el: null };
-  // From a list beside the text a press on its line leads back to the page, at that part.
-  const toPart = (name?: string): void => (list ? actions.toText(name) : scrollToPart(flow, body.el, name));
-  const rows = [flow, bar].map(into => drawParts(into, page, text ? page.parts : null, toPart, actions));
-  if (page.show === "related") actions.relatedList(flow, card.id);
-  else if (page.show === "suggested") actions.suggestedList(flow, page.suggested);
-  else {
-    if (kids.length) drawKids(flow, kids, actions);
-    if (kids.length && text) flow.createEl("h3", { cls: "vam-read-own", text: t("ui.level_text") });
-    if (text || kids.every(kid => kid.planned)) body.el = drawText(flow, card, text, actions, () => follow());
-  }
+  // From a list a press on the line of the text leads to the text, at that part.
+  const toPart = (name?: string): void => (list || !alone ? actions.toText(name) : scrollToPart(flow, body.el, name));
+  const rows: Array<HTMLElement | null> = [null, null];
+  if (list)
+    [flow, bar].forEach(
+      (el, i) => (rows[i] = drawParts(el === flow ? into : el, page, text ? page.parts : null, toPart, actions))
+    );
+  else if (alone) rows[1] = page.parts.length ? drawTextParts(bar, page.parts, toPart) : null;
+  else rows[0] = drawParts(into, page, null, toPart, actions);
+  if (page.show === "related") actions.relatedList(into, card.id);
+  else if (page.show === "suggested") actions.suggestedList(into, page.suggested);
+  else if (alone) body.el = drawText(into, card, text, actions, () => follow());
+  else if (kids.length) drawKids(into, kids, page, actions);
+  if (alone) drawTextEnd(into, page, list, actions);
   // At the end of a list there is only the way back: it is not a page one has read.
-  drawEnd(flow, list ? { ...page, next: null } : page, actions);
+  else drawEnd(into, list ? { ...page, next: [] } : page, actions);
   const follow = (): void => followScroll(root, flow, rows, body.el);
   flow.addEventListener("scroll", follow, { passive: true });
   return { root, toPart };
@@ -91,28 +109,38 @@ function button(into: HTMLElement, text: string, press: (event: MouseEvent) => v
   return el;
 }
 
-function drawBackToText(root: HTMLElement, title: string, actions: FlowActions): void {
+function drawBackTo(root: HTMLElement, title: string, press: () => void): void {
   const text = t("ui.related_back_0", title);
-  const back = button(root, "", () => actions.backToText(), "vam-related-back");
+  const back = button(root, "", press, "vam-related-back");
   back.title = text;
   back.createSpan({ text: "←", attr: { "aria-hidden": "true" } });
   back.createSpan({ cls: "vam-related-back-to", text });
 }
 
-/** The whole map is always the first step, by the same name; the name of the open card joins once its title has scrolled away. */
-function drawPath(root: HTMLElement, { card, path }: FlowPage, actions: FlowActions): void {
+/**
+ * The whole map is always there, by the same name; the name of the open card joins once its title has scrolled away. Over a text the way
+ * back to where it was opened stands first, in place of the cards above.
+ */
+function drawPath(root: HTMLElement, page: FlowPage, alone: boolean, actions: FlowActions): void {
+  const { card, path, back } = page;
   const bar = root.createDiv({ cls: "vam-read-path", attr: { role: "navigation", "aria-label": t("ui.level_path") } });
-  button(bar, `↑ ${t("ui.level_back_whole")}`, () => actions.whole());
+  if (alone && back !== null) drawBackTo(bar, back, () => actions.back());
+  button(bar, `↑ ${t("ui.level_back_whole")}`, () => actions.whole(), "vam-read-whole");
+  const here = (): unknown =>
+    bar.createEl("b", { cls: "vam-read-here", text: card.title, attr: { "aria-hidden": "true" } });
+  if (alone) return void here();
   // Where the menu beside the text has no room for the topic, or is not there, its name stands here.
   if (path.length === 1) bar.createSpan({ cls: "vam-read-topic", text: path[0].title, attr: { title: path[0].title } });
   for (const up of path.slice(1)) {
     bar.createSpan({ text: "›", attr: { "aria-hidden": "true" } });
     button(bar, up.title, event => actions.open(event, up.id)).title = up.title;
   }
-  bar.createEl("b", { cls: "vam-read-here", text: card.title, attr: { "aria-hidden": "true" } });
+  here();
+  // Over a text they would lead away from it: there they stand at its end.
+  drawLists(bar, page, actions);
 }
 
-function drawHead(flow: HTMLElement, card: LevelCard, actions: FlowActions): void {
+function drawHead(flow: HTMLElement, card: LevelCard, actions: FlowActions): HTMLElement {
   const head = flow.createDiv("vam-read-head");
   const title = head.createEl("h2", { cls: "vam-read-title", text: card.title, attr: { dir: "auto" } });
   if (card.kind) head.createSpan({ cls: "vam-read-kind", text: card.kind });
@@ -121,9 +149,17 @@ function drawHead(flow: HTMLElement, card: LevelCard, actions: FlowActions): voi
   if (actions.naming(head, card.id)) title.addClass("vam-sr-only");
   actions.marks(head, card.id);
   if (!card.text) actions.more(head, card.id);
+  return head;
 }
 
-/** One line: the card's own text with the names of its parts, and 「相關卡片」. It stands under the conclusion and stays in reach above the text. */
+/** The names of the parts of a text, over it once its title has scrolled away. */
+function drawTextParts(into: HTMLElement, parts: readonly CardPart[], toPart: (name?: string) => void): HTMLElement {
+  const row = into.createDiv("vam-read-parts");
+  row.createSpan({ cls: "vam-read-to-text", text: t("ui.level_text") });
+  drawNames(row.createDiv("vam-read-part-names"), parts, (_event, name) => toPart(name));
+  return row;
+}
+/** One line under the conclusion: what a plan would add; beside a list the way to the card's own text and its parts. */
 function drawParts(
   into: HTMLElement,
   page: FlowPage,
@@ -131,29 +167,28 @@ function drawParts(
   toPart: (name?: string) => void,
   actions: FlowActions
 ): HTMLElement | null {
-  const { kids, show, suggested, related, planned } = page;
-  const list = show === "related" || show === "suggested";
-  const named = parts !== null && (list || kids.length > 0 || parts.length > 0);
-  if (!named && !related && !suggested.length && !planned) return null;
+  const { planned } = page;
+  const alone = page.beside === "text";
+  if (!parts && !planned && !alone) return null;
   const row = into.createDiv("vam-read-parts");
-  if (named) {
-    if (list) button(row, t("ui.level_text"), () => toPart(), "vam-read-to-text");
-    else if (kids.length) button(row, `${t("ui.level_text")} ↓`, () => toPart(), "vam-read-to-text");
-    else row.createSpan({ cls: "vam-read-to-text", text: t("ui.level_text") });
-    const names = row.createDiv("vam-read-part-names");
-    if (kids.length) names.addClass("is-below");
-    drawNames(names, parts, (_event, name) => toPart(name));
+  if (parts) {
+    button(row, t("ui.level_text"), () => toPart(), "vam-read-to-text");
+    drawNames(row.createDiv("vam-read-part-names"), parts, (_event, name) => toPart(name));
   }
-  const pick = (what: "related" | "suggested", text: string): void => {
-    const el = button(row, text, () => actions.show(show === what ? page.beside : what), "vam-read-pick-list");
-    el.setAttr("aria-pressed", String(show === what));
-  };
-  if (suggested.length) pick("suggested", t("ui.suggested_cards"));
-  if (related) pick("related", t("ui.related_cards"));
+  if (alone) drawLists(row, page, actions);
   if (planned) {
     button(row, `${t("ui.map_chat_ghost_label")} ${planned}`, () => actions.planned(), "vam-planned-more");
   }
   return row;
+}
+/** The lists of a card, each there and back with one button. */
+function drawLists(row: HTMLElement, { show, beside, suggested, related }: FlowPage, actions: FlowActions): void {
+  const pick = (what: "related" | "suggested", text: string): void => {
+    const el = button(row, text, () => actions.show(show === what ? beside : what), "vam-read-pick-list");
+    el.setAttr("aria-pressed", String(show === what));
+  };
+  if (suggested.length) pick("suggested", t("ui.suggested_cards"));
+  if (related) pick("related", t("ui.related_cards"));
 }
 
 /** Parts of a text: grey words with dots between them, so they are never taken for cards. */
@@ -194,8 +229,9 @@ export function drawCardNames(
   });
 }
 
-function drawKids(flow: HTMLElement, kids: readonly LevelCard[], actions: FlowActions): void {
-  const list = flow.createDiv("vam-read-list");
+/** The cards of a group. One with cards below has ▸ and unfolds them where it stands; any other opens its text. */
+function drawKids(into: HTMLElement, kids: readonly LevelCard[], page: FlowPage, actions: FlowActions): void {
+  const list = into.createDiv("vam-read-list");
   for (const kid of kids) {
     // A card that is only planned has nothing to open.
     const attr: Record<string, string> = kid.planned ? {} : { role: "button", tabindex: "0" };
@@ -206,45 +242,76 @@ function drawKids(flow: HTMLElement, kids: readonly LevelCard[], actions: FlowAc
       big.addClass("has-picture");
       drawSmallPicture(big, kid.picture);
     }
+    const folds = !kid.planned && kid.below.length > 0;
+    const open = folds && page.unfolded.has(kid.id);
     const left = big.createDiv("vam-read-card-said");
-    const title = left.createEl("h3", { text: kid.title, attr: { dir: "auto" } });
+    const title = left.createEl("h3", { attr: { dir: "auto" } });
+    if (folds) {
+      title.createSpan({ cls: "vam-read-fold-mark", attr: { "aria-hidden": "true" } });
+      big.setAttr("aria-expanded", String(open));
+      big.toggleClass("is-unfolded", open);
+    }
+    title.createSpan({ text: kid.title });
     if (kid.kind) title.createSpan({ cls: "vam-read-kind", text: kid.kind });
     drawTag(title, kid);
+    if (actions.naming(left, kid.id)) title.addClass("vam-sr-only");
     actions.marks(left, kid.id);
     if (kid.line) left.createEl("p", { text: kid.line, attr: { dir: "auto" } });
-    if (kid.below.length)
-      for (const name of drawCardNames(big.createDiv("vam-read-inside is-cards"), kid.below)) {
-        const id = name.dataset.levelId!;
-        if (isPlanned(id)) {
-          name.addClass("is-planned");
-          (name as HTMLButtonElement).disabled = true;
-          continue;
-        }
-        name.addEventListener("click", event => {
-          event.stopPropagation();
-          actions.open(event, id);
-        });
-        name.addEventListener("contextmenu", event => actions.menu(event, id));
-      }
+    if (open || page.asked.has(kid.id)) drawOwn(left, kid, folds, actions);
+    if (open) big.addClass("is-short");
+    else if (kid.below.length) drawBelow(big, kid, actions);
     else if (kid.parts.length)
       drawNames(
         big.createDiv("vam-read-inside").createDiv("vam-read-inside-parts"),
         kid.parts,
-        (event, name) => actions.open(event, kid.id, name),
+        (event, name) => actions.read(event, kid.id, name),
         shortName
       );
     else big.addClass("is-short");
     if (kid.planned) continue;
     big.addEventListener("click", event => {
-      if (!(event.target as Element).closest("a, button")) actions.press(event, kid.id);
+      if (!(event.target as Element).closest("a, button, input")) actions.press(event, kid.id);
     });
     big.addEventListener("keydown", event => {
       if (event.target !== big || (event.key !== "Enter" && event.key !== " ")) return;
       event.preventDefault();
+      event.stopPropagation();
       actions.press(event, kid.id);
     });
     big.addEventListener("contextmenu", event => actions.menu(event, kid.id));
+    if (open) drawKids(list.createDiv("vam-read-under"), page.below(kid.id), page, actions);
   }
+}
+/** The names of the cards below. They unfold with their card; with Ctrl or while picking, the one pressed is ticked. */
+function drawBelow(big: HTMLElement, kid: LevelCard, actions: FlowActions): void {
+  for (const name of drawCardNames(big.createDiv("vam-read-inside is-cards"), kid.below)) {
+    const id = name.dataset.levelId!;
+    if (kid.planned || isPlanned(id)) {
+      name.toggleClass("is-planned", isPlanned(id));
+      (name as HTMLButtonElement).disabled = true;
+      continue;
+    }
+    // The card around it does the same with the keyboard.
+    name.tabIndex = -1;
+    name.addEventListener("click", event => {
+      event.stopPropagation();
+      actions.press(event, kid.id, id);
+    });
+    name.addEventListener("contextmenu", event => actions.menu(event, id));
+  }
+}
+/** What stands on a card of a group about its own text: the way to it, or that there is none and what makes one. */
+function drawOwn(left: HTMLElement, kid: LevelCard, folds: boolean, actions: FlowActions): void {
+  if (kid.failed) drawFailure(left, kid, actions);
+  if (kid.own) {
+    if (folds) button(left, t("ui.level_read_text"), event => actions.read(event, kid.id), "vam-read-own-text");
+    return;
+  }
+  if (kid.text) return;
+  const none = left.createDiv({ cls: "vam-read-none", text: t(folds ? "ui.level_no_text" : "ui.level_nothing") });
+  if (folds) return;
+  none.setAttr("role", "status");
+  actions.tools(left.createDiv("vam-node-tools vam-read-tools"), kid.id);
 }
 
 function drawText(
@@ -271,6 +338,16 @@ function drawText(
   return paper;
 }
 
+/** Under a text: the way back, and only now what lies beside it. */
+function drawTextEnd(flow: HTMLElement, page: FlowPage, list: boolean, actions: FlowActions): void {
+  const { back, next } = page;
+  if (back !== null || (!list && (page.related || page.suggested.length))) {
+    const row = flow.createDiv("vam-read-parts vam-read-text-end");
+    if (back !== null) drawBackTo(row, back, () => actions.back());
+    if (!list) drawLists(row, page, actions);
+  }
+  if (!list && next.length) drawEnd(flow, page, actions);
+}
 function drawEnd(flow: HTMLElement, { path, next }: FlowPage, actions: FlowActions): void {
   const end = flow.createDiv({ cls: "vam-read-onward", attr: { role: "navigation" } });
   const go = (said: string, title: string, run: () => void, cls = ""): void => {
@@ -285,9 +362,8 @@ function drawEnd(flow: HTMLElement, { path, next }: FlowPage, actions: FlowActio
       () => actions.up(),
       "is-up"
     );
-  if (!next) return;
   const said = { below: "ui.level_read_below", next: "ui.level_next", block: "ui.level_next_block" } as const;
-  go(t(said[next.kind]), `${next.title} →`, () => actions.goOn(next.id), "is-next");
+  for (const each of next) go(t(said[each.kind]), `${each.title} →`, () => actions.goOn(each), "is-next");
 }
 
 // ---- The text as it stands on the page ----
@@ -375,11 +451,12 @@ const startsWith = (body: HTMLElement | null, key: string): HTMLElement | undefi
   );
 
 function scrollToPart(flow: HTMLElement, body: HTMLElement | null, name?: string): void {
-  const own = flow.querySelector<HTMLElement>(".vam-read-own") ?? body;
   const key = name ? headingKey(name) : "";
-  const to = (key && (headingsIn(body).get(key) ?? startsWith(body, key))) || own;
-  if (to) flow.scrollTop = topIn(flow, to) - UNDER_BAR;
-  if (to && to !== own) pointOut(to);
+  const to = key ? (headingsIn(body).get(key) ?? startsWith(body, key)) : undefined;
+  // No such part, or none asked for: the text starts at the top of the page.
+  if (!to) return;
+  flow.scrollTop = topIn(flow, to) - UNDER_BAR;
+  pointOut(to);
 }
 /** Lights up once: on a page too short to scroll nothing else would answer the press. */
 function pointOut(el: HTMLElement): void {

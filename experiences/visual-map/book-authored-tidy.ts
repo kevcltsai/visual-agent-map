@@ -51,14 +51,9 @@ export function atlasOrderAgain(
  * The write-back's own log section (or an older Research notes section) is turned into the hidden callout first, the card's first write in the new form.
  * Only the card's own earlier content (never what the author wrote this time) is turned into the hidden form.
  */
-export function carriedDetail(
-  cardDetail: string,
-  writtenDetail: string,
-  hasSlots: boolean,
-  backupPath: string | undefined
-): string {
+export function carriedDetail(cardDetail: string, writtenDetail: string, hasSlots: boolean): string {
   const earlier = normalizeWorkRecords(cardDetail);
-  let carried = carryWorkLog(earlier, hidePipelineLog(writtenDetail, new Set(workLogLines(earlier)), backupPath));
+  let carried = carryWorkLog(earlier, hidePipelineLog(writtenDetail, new Set(workLogLines(earlier))));
   for (const record of extractProofRecords(earlier).slice(-1)) carried = appendResearchNote(carried, record).text;
   // #12: an old Prompt (no picture plan) keeps the card's picture section; a card with a plan gets its pictures from the slots.
   if (!hasSlots) carried = carryImageSection(cardDetail, carried);

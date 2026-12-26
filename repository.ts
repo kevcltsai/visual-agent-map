@@ -2052,9 +2052,8 @@ export class Repository {
     for (const containerPath of managedMapContainers(this.settings)) {
       const root = this.app.vault.getAbstractFileByPath(containerPath);
       if (!(root instanceof TFolder)) continue;
-      for (const child of root.children) {
+      for (const child of root.children.filter(item => !this.settings.deletedMaps?.includes(item.path))) {
         if (!(child instanceof TFolder) || this.app.vault.getAbstractFileByPath(`${child.path}/Map.md`)) continue;
-        if (this.settings.deletedMaps?.includes(child.path)) continue;
         broken.push({ title: child.name, root: child.path, noteCount: 0 });
       }
     }

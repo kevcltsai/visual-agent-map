@@ -623,7 +623,6 @@ export class VisualAgentMapView extends ItemView {
         this.drawWhenShown();
         this.chat?.refreshNote();
         this.canvasChrome.syncStatusBarClearance();
-        if (leaf === this.leaf) this.mapFiles.rememberLast();
       })
     );
     // A tab can be shown or hidden, or moved to another window, without the active leaf changing.
@@ -1746,8 +1745,7 @@ export class VisualAgentMapView extends ItemView {
             }
           : undefined
       );
-      if (!isCurrent()) return;
-      if (!locked) await this.recoverInterruptedNotes(isCurrent);
+      if (isCurrent() && !locked) await this.recoverInterruptedNotes(isCurrent);
       if (!isCurrent()) return;
       this.noteLoading.endNoteLoad(load);
       this.render();

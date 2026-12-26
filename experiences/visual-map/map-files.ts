@@ -2,7 +2,7 @@ import { type MapChatPanel } from "./map-chat";
 import { type MapSession } from "./session/map-session";
 import { type MapQueue } from "./map-queue";
 import { type UiParts } from "./ui-parts";
-import { type App, type TFile, Notice } from "obsidian";
+import { type App, type TFile, type View, type WorkspaceLeaf, Notice } from "obsidian";
 import { type MapDocument } from "../../map-model";
 import { uniqueDefaultName } from "../../core/default-names";
 import { t } from "../../i18n";
@@ -15,9 +15,22 @@ import type VisualAgentMapPlugin from "../../main";
 
 /** Kept per device and vault: what was looked at last here. */
 const LAST_MAP_SLOT = "vam-last-map";
-export function lastMapSaved(app: App): { id?: string; path?: string } | null {
+function lastMapSaved(app: App): { id?: string; path?: string } | null {
   const saved: unknown = app.loadLocalStorage?.(LAST_MAP_SLOT);
   return saved && typeof saved === "object" ? saved : null;
+}
+
+/** The open map tab looked at last (`seen`, or the one kept from before a restart); else the first one. */
+export function lastMapLeaf(
+  app: App,
+  leaves: readonly WorkspaceLeaf[],
+  seen: View | null,
+  find: (path: string) => WorkspaceLeaf | undefined
+): WorkspaceLeaf | undefined {
+  const shown = leaves.find(leaf => leaf.view === seen);
+  if (shown) return shown;
+  const saved = lastMapSaved(app)?.path;
+  return (saved ? find(saved) : undefined) ?? leaves[0];
 }
 
 export interface MapFilesHost {

@@ -18,7 +18,7 @@ function rounds(total, goalRound) {
   const small = ["收合口說", "展開口說", "把畫面移到寫作", "展開寫作", "收合寫作", "選取英文學習", "重新排版"];
   const out = [];
   for (let i = 1; i <= total; i++) {
-    out.push({ role: "user", text: i === goalRound ? GOAL_TEXT : small[(i - 2) % small.length] });
+    out.push({ role: "user", text: i === goalRound ? GOAL_TEXT : small[(i + 5) % small.length] });
     out.push({ role: "assistant", text: i === goalRound ? "我會建立英文學習地圖。" : "我會處理。" });
   }
   return out;

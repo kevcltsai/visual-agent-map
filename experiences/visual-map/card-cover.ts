@@ -252,11 +252,10 @@ export function withFoundCover(content: string, link: string, origin: { source: 
 
 /** The raw value of a frontmatter key (quotes removed; the first item of a list), or null when the key is absent. */
 function rawValue(content: string, key: string): string | null {
-  const block = /^---\r?\n([\s\S]*?)\r?\n---/.exec(content);
-  const line = block
-    ? new RegExp(`^${key}:[ \\t]*(?:\\r?\\n[ \\t]*-[ \\t]+)?(.*?)[ \\t\\r]*$`, "m").exec(block[1])
-    : null;
-  return line ? line[1].replace(/^["']|["']$/g, "") : null;
+  const block = /^---\r?\n([\s\S]*?)\r?\n---/.exec(content)?.[1] ?? "";
+  const lines = [...block.matchAll(/^([\w-]+):[ \t]*(?:\r?\n[ \t]*-[ \t]+)?(.*?)[ \t\r]*$/gm)];
+  const value = lines.find(([, name]) => name === key)?.[2];
+  return value === undefined ? null : value.replace(/^["']|["']$/g, "");
 }
 
 /** Writes `topic-cover: "none"` (the card's "turn cover off") and keeps the cover it had, with its frame and origin, for {@link withCoverOn}. */

@@ -903,5 +903,25 @@ test('B01 cut and paste within one map: the text blocks stay beside their cards,
     for (const [text, card] of near) assert.ok(far(text, card) < 620, `${keys} ${target}: ${text} is ${Math.round(far(text, card))} from ${card}`);
     await h.viewA.historyTravel.travel(false); await h.idle();
     assert.deepEqual(await itemsOn(h, MAP_A), before);
+    await h.viewA.historyTravel.travel(true); await h.idle();
+    assert.deepEqual(await itemsOn(h, MAP_A), plain(map.canvasItems));
   }
+});
+
+test('B01 two branches pasted as trees, and one pasted twice: no text block lies under a card of the next tree', async () => {
+  const h = await harness();
+  await withMarks(h);
+  for (const y of [300, 500, 700]) {
+    const note = await h.repo.createNote(`Child ${y}`, 'gpt-6-luna', await h.repo.readMap(MAP_A), MAP_A, 'inherited');
+    await h.repo.updateMap(MAP_A, map => { map.nodes.push({ ...note, parentId: h.ids.p, x: 700, y }); });
+  }
+  await h.repo.updateMap(MAP_A, map => { map.canvasItems = [{ id: 'txt-1', kind: 'text', text: 'Book early', x: 740, y: 90, parentId: h.ids.p, width: 120 }]; });
+  h.viewA.map = await h.repo.readMap(MAP_A); await h.viewA.mapWrite.hydrate();
+  const raw = copyInA(h, ['p']);
+  await pasteIntoB(h, raw, 'none'); await pasteIntoB(h, raw, 'none');
+  assert.deepEqual(h.errors, []);
+  const map = await h.repo.readMap(MAP_B), texts = map.canvasItems.filter(item => item.kind === 'text');
+  assert.equal(texts.length, 2);
+  for (const text of texts) for (const n of map.nodes)
+    assert.ok(text.x + 120 <= n.x || n.x + 220 <= text.x || text.y + 28 <= n.y || n.y + 60 <= text.y, JSON.stringify([text, n.x, n.y]));
 });

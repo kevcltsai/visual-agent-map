@@ -22,6 +22,7 @@ import {
   type TextItem
 } from "./canvas-items";
 import { estimateTextWidth, type MapLayout, TEXT_NODE_HEIGHT } from "./map-layout";
+import { intersects } from "./image-ring";
 import { bracketGeometry } from "./summary-bracket-geometry";
 import { type MapWrite } from "./map-write";
 import { type RunAvailability } from "./run-availability";
@@ -56,6 +57,20 @@ import { type ClipboardPayload } from "./clipboard";
 import { canPasteCut, planPaste, resolveCrossSource } from "./clipboard-paste";
 import { sessionFor, type ClipRecord } from "./clipboard-session";
 import { cutSourceProblem, ledgerFor, sameApartFromStamps } from "./cross-map-history";
+const TEXT_GAP = 24;
+/** How far these `boxes` have to go down together until none of them lies on one of `others`. */
+function clearBelow(boxes: readonly Rect[], others: readonly Rect[]): number {
+  let down = 0;
+  for (;;) {
+    const steps = boxes.flatMap(box =>
+      others
+        .filter(other => intersects({ ...box, y: box.y + down }, other))
+        .map(other => other.y + other.h + TEXT_GAP - box.y)
+    );
+    if (!steps.length) return down;
+    down = Math.max(...steps);
+  }
+}
 const isBracket = (item: CanvasItem): item is SummaryItem => item.kind === "summary";
 const isPicture = (item: CanvasItem): item is ImageItem | AnnotatedImageItem =>
   item.kind === "image" || item.kind === "annotated-image";
@@ -354,18 +369,31 @@ export class CrossMapPaste {
   }
   /** Lays out one pasted tree below the rest, its text blocks with it. */
   private arrangeCopiedTree(map: MapDocument, top: MapNode, copies: MapNode[]): void {
+    const cards = new Set([top.id, ...descendants(copies, top.id)]);
     const out = arrangeNewTreeWithText(
       map.nodes,
       map.canvasItems ?? [],
       top.id,
-      new Set([top.id, ...descendants(copies, top.id)]),
+      cards,
       this.mapLayout.cardHeightOf,
       layoutOf(map),
       this.mapLayout.textWidthOf,
       true
     );
-    map.nodes = out.nodes;
-    if (map.canvasItems) map.canvasItems = out.items;
+    // The arrangement goes below the lowest card and does not know the text blocks of the other trees: the tree goes below those too.
+    const boxOf = (text: TextItem): Rect => ({ x: text.x, y: text.y, ...textSize(text) });
+    const texts = out.items.filter(isTextItem),
+      hangs = (text: TextItem): boolean => cards.has(text.parentId ?? "");
+    const down = clearBelow(
+      [
+        ...out.nodes.filter(node => cards.has(node.id)).map(node => this.mapLayout.topicBox(node, undefined, map)),
+        ...texts.filter(hangs).map(boxOf)
+      ],
+      texts.filter(text => !hangs(text) && !(text.links ?? []).some(id => cards.has(id))).map(boxOf)
+    );
+    map.nodes = out.nodes.map(node => (cards.has(node.id) ? { ...node, y: node.y + down } : node));
+    if (map.canvasItems)
+      map.canvasItems = out.items.map(item => (isTextItem(item) && hangs(item) ? { ...item, y: item.y + down } : item));
   }
   /** The brackets that this map's arrangement cannot draw. */
   undrawnBrackets(): SummaryItem[] {

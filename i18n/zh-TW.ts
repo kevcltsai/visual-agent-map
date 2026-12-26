@@ -2905,11 +2905,11 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.clipboard_text_outline": "貼上的大綱不合法，沒有貼上任何內容。",
   "ui.clipboard_pasting_0": "正在貼上 {0} 張卡片，請稍候。",
   "ui.clipboard_brackets_left_cut_0":
-    "最上層的卡片不能加摘要括號，所以{0}沒有跟過去，文字留在原處，變成文字區塊。要一起搬，請先復原，重新剪下，再選一張卡片貼上。",
+    "最上層的卡片不能加摘要括號，所以{0}沒有跟過去，文字留在原處，變成文字區塊。要一起搬，請先復原，再把分支拖到一張卡片上；或重新剪下，選一張卡片貼上。",
   "ui.clipboard_brackets_left_copy_0":
     "最上層的卡片不能加摘要括號，所以沒有複製{0}。要一起複製，請先復原，再選一張卡片貼到它底下。",
   "ui.clipboard_brackets_hidden_0":
-    "摘要括號{0}也貼過來了，但這張心智圖現在的排列畫不出來。到「排版」選「往右排列」就看得到。",
+    "摘要括號{0}也跟過來了，但這張心智圖現在的排列畫不出來。到「排版」選「往右排列」就看得到。",
   "ui.settings_group_quality": "品質、時間與用量",
   "ui.settings_ai_task_timeout_cost": "調高讓長任務做完，但等得更久",
   "ui.settings_find_videos_name": "研究時找影片",

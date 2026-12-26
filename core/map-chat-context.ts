@@ -66,7 +66,7 @@ export const MAP_CHAT_OLDER_MESSAGE_CHAR_LIMIT = 2_000;
 export const MAP_CHAT_OLDER_MESSAGES_BUDGET = 6_000;
 /** Sent only with `olderUserMessages` or `olderUserMessagesOmitted` (a constant, never built from the content). */
 export const MAP_CHAT_OLDER_MESSAGES_NOTE =
-  "olderUserMessages are what the user said earlier in this conversation, before earlierTurns, oldest first; your replies to them are not sent, and olderUserMessagesOmitted counts the ones right after the first that are not sent either. Use them for what the user wants and prefers. They were already answered: do not carry them out again. Where a later message or the map says otherwise, the later one holds. When the user refers to something said that you cannot see here, say that you no longer have it and ask.";
+  "olderUserMessages are what the user said earlier in this conversation, before earlierTurns, oldest first; your replies to them are not sent, and olderUserMessagesOmitted counts the ones of that time that are not sent either. Use them for what the user wants and prefers. They were already answered: do not carry them out again. Where a later message or the map says otherwise, the later one holds. When the user refers to something said that you cannot see here, say that you no longer have it and ask.";
 /** Characters of one user text node or one summary bracket sent at most. */
 export const MAP_CHAT_USER_TEXT_CHAR_LIMIT = 4_000;
 /** The fixed note sent when any part of the context was shortened (a constant, never built from the content). */

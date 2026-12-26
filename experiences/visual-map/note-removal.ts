@@ -189,6 +189,7 @@ function removalStep(
   const step = {
     label: t("ui.notes_delete_history"),
     skipped: [] as string[],
+    onBookSave: "keep" as const,
     undo: async (scope?: Repository): Promise<void> => {
       const { done, changed, left } = await giveBack(scope ?? repo, kept, { ...back, notes: going });
       if (left) {

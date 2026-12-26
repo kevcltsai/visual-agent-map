@@ -444,6 +444,8 @@ test('the end of a run keeps the name field being typed in, shows the cards and 
   assert.deepEqual(meter(), ['1 / 2 cards done'], 'the header counts the result at once, in one meter');
   assert.ok(h.active() === field && field.isConnected);
   assert.deepEqual(cards, [h.ids.leaf], 'the card with the result shows it at once, no other card is touched');
+  // A machine that drew the first map slowly paces the next redraw (paint-pace.ts, tested on its own below).
+  h.view.mapCanvas.pace.drew(Date.now());
   h.view.cardTextEdit.inlineName = null; leafCard(h).focus();
   await new Promise(resolve => setTimeout(resolve, 400));
   assert.equal(h.view.paintCount, before + 1, 'the full redraw follows');

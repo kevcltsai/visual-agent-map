@@ -369,7 +369,7 @@ const { VisualAgentMapView } = replay.load(
 const NOTE = 'Topics/m.md';
 const { History } = S.load('map-history.ts');
 const realHistory = () => { const history = new History(); Object.defineProperty(history, 'entries', { get: () => history.past }); return history; };
-async function harness(text, { cache = { frontmatter: {}, embeds: [{ link: 'img/a.png' }] }, nodes = [] } = {}) {
+async function harness(text, { cache = { frontmatter: { 'topic-cover': '[[img/a.png]]' } }, nodes = [] } = {}) {
   const { repo, app, contents } = S.fixture('en', { linkIndex: true });
   await app.vault.create(NOTE, text);
   await app.vault.create('Topics/Map.md', S.core.serializeMap({ id: 'map-u', title: 'map-u', version: 1, nodes, viewport: { x: 0, y: 0, zoom: 1 } }));
@@ -448,7 +448,7 @@ test('write: a topic that is not editable is refused and nothing is written', as
 
 test('open: the dialog starts from the note frame and shows the cover picture', async () => {
   const framed = cover.withCoverFrame(TEXT, START);
-  const h = await harness(framed, { cache: { frontmatter: { 'topic-cover-frame': '0.2 0.3 0.4 0.4' }, embeds: [{ link: 'img/a.png' }] } });
+  const h = await harness(framed, { cache: { frontmatter: { 'topic-cover': '[[img/a.png]]', 'topic-cover-frame': '0.2 0.3 0.4 0.4' } } });
   let opened = null;
   const Real = h.view.coverEditor.openCoverFrameEditor;
   assert.equal(typeof Real, 'function');
@@ -464,7 +464,7 @@ test('open: Cancel or closing the dialog, after any change, leaves note and map 
   {
     // a framed note, closed after a mask move
       const framed = cover.withCoverFrame(TEXT, START);
-      const h = await harness(framed, { cache: { frontmatter: { 'topic-cover-frame': '0.2 0.3 0.4 0.4' }, embeds: [{ link: 'img/a.png' }] } });
+      const h = await harness(framed, { cache: { frontmatter: { 'topic-cover': '[[img/a.png]]', 'topic-cover-frame': '0.2 0.3 0.4 0.4' } } });
       let opened = null;
       const Real = h.view.coverEditor.openCoverFrameEditor;
       assert.equal(typeof Real, 'function');
@@ -650,7 +650,7 @@ test('size slider: in the tool row above the card, 30-100 percent, starts from t
 });
 
 test('open: the dialog gets the note size, and Apply sends frame and size to one write', async () => {
-  const h = await harness(TEXT, { cache: { frontmatter: { 'topic-cover-size': '0.6' }, embeds: [{ link: 'img/a.png' }] } });
+  const h = await harness(TEXT, { cache: { frontmatter: { 'topic-cover': '[[img/a.png]]', 'topic-cover-size': '0.6' } } });
   h.view.mapQueue.enqueue = fn => fn();
   const modal = h.view.coverEditor.openCoverFrameEditor({ id: 'm', path: NOTE });
   assert.equal(dom.find(modal.contentEl, i => i.tag === 'input').value, '60');
@@ -729,7 +729,7 @@ test('position: arrow keys move between the choices; Apply hands over frame, siz
 });
 
 test('open: a copied side-layout card is taken apart and rebuilt around the editable cover', async () => {
-  const h = await harness(TEXT, { cache: { frontmatter: { 'topic-cover-position': 'right', 'topic-cover-size': '0.4' }, embeds: [{ link: 'img/a.png' }] } });
+  const h = await harness(TEXT, { cache: { frontmatter: { 'topic-cover': '[[img/a.png]]', 'topic-cover-position': 'right', 'topic-cover-size': '0.4' } } });
   const modal = h.view.coverEditor.openCoverFrameEditor({ id: 'm', path: NOTE });
   const card = dom.find(modal.contentEl, i => dom.hasCls(i, 'vam-node'));
   assert.ok(card.classes.includes('has-cover-right'));
@@ -870,7 +870,7 @@ const openText = h => {
 };
 const noteOf = h => h.contents.get(NOTE);
 const stamp = text => text.replace(/^updated: .*\n/m, '');
-const FRAMED = { cache: { frontmatter: {}, embeds: [{ link: 'img/a.png' }] } };
+const FRAMED = { cache: { frontmatter: { 'topic-cover': '[[img/a.png]]' } } };
 
 test('text: the title and the summary of the dialog card are editable plain text, filled from the note', async () => {
   const h = await textHarness();

@@ -11,6 +11,7 @@ import { attachmentPath, findSame, fingerprintOf } from "./attachment-store";
 import {
   COVER_CREDIT_KEY,
   COVER_FRAME_KEY,
+  COVER_KEPT_KEY,
   COVER_KEY,
   COVER_SOURCE_KEY,
   coverStand,
@@ -25,7 +26,7 @@ const HELD_WAIT_MS = 3_000;
 const WRITES_AT_ONCE = 20;
 /** Covers undone at the same time: each is a note of its own, and one after another hundreds take minutes. */
 const UNDO_AT_ONCE = 64;
-const KEYS = [COVER_KEY, COVER_FRAME_KEY, COVER_SOURCE_KEY, COVER_CREDIT_KEY] as const;
+const KEYS = [COVER_KEY, COVER_FRAME_KEY, COVER_SOURCE_KEY, COVER_CREDIT_KEY, COVER_KEPT_KEY] as const;
 
 export interface CoverFile {
   data: ArrayBuffer;

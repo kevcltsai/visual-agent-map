@@ -24,8 +24,12 @@ test('counter-example 1: only a remote image embed returns null', () => {
   assert.equal(pick(null), null);
 });
 
-test('counter-example 2: topic-cover pointing at a missing file falls back to the first local image', () => {
-  assert.deepEqual(pick({ frontmatter: { 'topic-cover': '[[missing.png]]' }, embeds: [{ link: 'https://x/y.png' }, { link: 'doc.pdf' }, { link: 'img/a.png' }, { link: 'img/b.jpg' }] }), { path: 'img/a.png' });
+test('a picture in the note is never taken for the cover: not without topic-cover, not when its file is gone, not with a frame left over', () => {
+  const embeds = [{ link: 'img/a.png' }, { link: 'img/b.jpg' }];
+  for (const frontmatter of [undefined, {}, { 'topic-cover': '' }, { 'topic-cover': null }, { 'topic-cover': '[[missing.png]]' }, { 'topic-cover': 'https://example.com/x.png' }, { 'topic-cover': '[[doc.pdf]]' }, { 'topic-cover-frame': '0.1 0.2 0.5 0.5', 'topic-cover-size': 0.5 }]) {
+    assert.equal(pick({ frontmatter, embeds }), null, JSON.stringify(frontmatter));
+    assert.equal(cover.resolveCoverWithFrame({ frontmatter, embeds }, resolve), null, JSON.stringify(frontmatter));
+  }
 });
 
 test('V3.3 P1.2 declaredCoverMissing: a topic-cover local link that does not resolve names the missing file; anything else is null', () => {
@@ -88,9 +92,9 @@ test('withCoverFrame sets, replaces and removes only topic-cover-frame', () => {
 
 test('resolveCoverWithFrame: the frame rides with the cover; none beats a valid frame; an invalid frame shows the whole picture', () => {
   const pickFramed = cache => plain(cover.resolveCoverWithFrame(cache, resolve));
-  const fm = frame => ({ frontmatter: { 'topic-cover-frame': frame }, embeds: [{ link: 'img/a.png' }] });
+  const fm = frame => ({ frontmatter: { 'topic-cover': '[[img/a.png]]', 'topic-cover-frame': frame } });
   assert.deepEqual(pickFramed(fm('0.1 0.2 0.5 0.5')), { path: 'img/a.png', frame: { x: 0.1, y: 0.2, w: 0.5, h: 0.5 }, size: 1, position: 'top' });
-  assert.deepEqual(pickFramed({ embeds: [{ link: 'img/a.png' }] }), { path: 'img/a.png', frame: null, size: 1, position: 'top' });
+  assert.deepEqual(pickFramed({ frontmatter: { 'topic-cover': '[[img/a.png]]' } }), { path: 'img/a.png', frame: null, size: 1, position: 'top' });
   assert.deepEqual(pickFramed(fm('0 0 2 1')), { path: 'img/a.png', frame: null, size: 1, position: 'top' }, 'invalid: whole picture');
   assert.deepEqual(pickFramed({ frontmatter: { 'topic-cover': 'none', 'topic-cover-frame': '0.1 0.2 0.5 0.5' }, embeds: [{ link: 'img/a.png' }] }), { off: true }, 'none wins over a valid frame');
   assert.equal(pickFramed({ frontmatter: { 'topic-cover-frame': '0.1 0.2 0.5 0.5' }, embeds: [{ link: 'https://x/y.png' }] }), null, 'a frame without a picture shows nothing');
@@ -101,17 +105,14 @@ test('counter-example: the plugin changing the cover removes the old frame in th
   assert.equal(cover.withCover(note, 'img/b.jpg'), '---\ntitle: "T"\ntopic-cover: "[[img/b.jpg]]"\n---\n# Body\n');
   assert.equal(cover.withoutCover(note), '---\ntitle: "T"\n---\n# Body\n');
   assert.equal(cover.withCover('---\ntitle: "T"\n---\n', 'img/b.jpg'), '---\ntitle: "T"\ntopic-cover: "[[img/b.jpg]]"\n---\n');
-  // Decision 8: turning an explicit link off drops its frame in the same write (on would show another picture); a first-embed cover keeps it (next test).
-  const off = cover.withCoverOff(note);
-  assert.ok(!off.includes('topic-cover-frame') && off.includes('topic-cover: "none"'));
-  assert.ok(!cover.withCoverOn(off).includes('topic-cover:'));
-  // A book card's text has no cover picture to fall back to: with a book-cover record, on again links its file (turning an explicit link off already dropped its frame, decision 8).
+  assert.equal(cover.withCoverOn(cover.withCoverOff(note)), note, 'off and on again: the same cover, frame included');
+  // A book card's text has no cover picture to fall back to: turned off by an older version (nothing kept), its book-cover record still brings the file back.
   const book = '---\ntitle: "T"\nbook-cover: "{\\"file\\":\\"img/a.png\\",\\"key\\":\\"a.png\\"}"\ntopic-cover: "[[img/a.png]]"\ntopic-cover-frame: "0.1 0.2 0.5 0.5"\n---\n# Body\n';
-  const bookOff = cover.withCoverOff(book);
+  const bookOff = cover.withCoverOff(book).replace(/^topic-cover-kept: .*\n/m, '');
   assert.ok(bookOff.includes('topic-cover: "none"'));
   const bookOn = cover.withCoverOn(bookOff);
   assert.ok(bookOn.includes('topic-cover: "[[img/a.png]]"'), 'the same link as before');
-  assert.equal(cover.withCoverOn(cover.withCoverOff(book.replace(/^book-cover: .*\n/m, ''))).includes('topic-cover:'), false, 'no record: the key is dropped as before');
+  assert.equal(cover.withCoverOn(bookOff.replace(/^book-cover: .*\n/m, '')).includes('topic-cover:'), false, 'nothing kept and no record: no cover');
   // appendImageEmbed (the body) never touches the frame key.
   assert.ok(cover.appendImageEmbed(note, 'img/c.png').startsWith(note.slice(0, note.indexOf('# Body'))));
 });
@@ -138,14 +139,15 @@ test('F1 counter-example: a frame touching the right or bottom edge survives wri
   }
 });
 
-test('F4 decision 8: turning the cover off removes the frame only when topic-cover was an explicit link', () => {
-  const explicit = '---\ntitle: "T"\ntopic-cover: "[[img/a.png]]"\ntopic-cover-frame: "0.1 0.2 0.5 0.5"\n---\n# Body\n';
-  const off = cover.withCoverOff(explicit);
-  assert.ok(off.includes('topic-cover: "none"') && !off.includes('topic-cover-frame'), off);
-  const embedOnly = '---\ntitle: "T"\ntopic-cover-frame: "0.1 0.2 0.5 0.5"\n---\n# Body\n![[img/a.png]]\n';
-  const off2 = cover.withCoverOff(embedOnly);
-  assert.ok(off2.includes('topic-cover: "none"') && off2.includes('topic-cover-frame: "0.1 0.2 0.5 0.5"'), off2);
-  assert.ok(cover.withCoverOn(off2).includes('topic-cover-frame: "0.1 0.2 0.5 0.5"'));
-  // already none: off again keeps the frame
-  assert.ok(cover.withCoverOff(off2).includes('topic-cover-frame'));
+test('turning the cover off keeps it, with its frame and origin, and turning it on brings exactly that back', () => {
+  const note = '---\ntitle: "T"\ntopic-cover: "[[img/a.png|alias]]"\ntopic-cover-frame: "0.1 0.2 0.5 0.5"\ntopic-cover-source: "https://x/y"\n---\n# Body\n![[img/b.jpg]]\n';
+  const off = cover.withCoverOff(note);
+  assert.ok(off.includes('topic-cover: "none"') && off.includes('topic-cover-kept: "[[img/a.png|alias]]"') && off.includes('topic-cover-frame'), off);
+  assert.equal(cover.withCoverOff(off), off, 'off twice does not lose what was kept');
+  assert.equal(cover.withCoverOn(off), note);
+  // Another picture chosen while it was off: the old one is not kept any longer.
+  assert.ok(!cover.withCover(off, 'img/b.jpg').includes('topic-cover-kept'));
+  // A card that had no cover gets none when it is turned on again, whatever its text shows.
+  const none = '---\ntitle: "T"\n---\n# Body\n![[img/a.png]]\n';
+  assert.equal(cover.withCoverOn(cover.withCoverOff(none)), none);
 });

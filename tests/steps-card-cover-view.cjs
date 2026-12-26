@@ -59,7 +59,7 @@ const before = () => { observers.length = 0; errors.length = 0; framesDue.length
 
 test('a local embedded image gives one decorative lazy frame placed before the title', () => {
   before();
-  const view = make({ embeds: [{ link: 'img/a.png' }] }), c = card();
+  const view = make({ frontmatter: { 'topic-cover': '[[img/a.png]]' } }), c = card();
   view.cardCoverLayer.paintCover(c, 'Topics/n.md');
   assert.equal(frames(c).length, 1);
   assert.equal(c.children[0], frames(c)[0], 'the frame comes before the title and summary');
@@ -88,7 +88,7 @@ test('topic-cover wins over the embed, and painting again replaces the frame', (
 
 test('obsolete cover callbacks cannot load, remove or resize a replacement cover', () => {
   before();
-  const view = make({ embeds: [{ link: 'img/redraw.png' }] });
+  const view = make({ frontmatter: { 'topic-cover': '[[img/redraw.png]]' } });
   const c = card();
   let resized = 0;
   view.cardCoverLayer.afterCoverSized = () => { resized++; };
@@ -133,11 +133,11 @@ test('counterexample 1: a cover file that does not exist adds no frame, no image
 
 test('counterexample 1b: a lookup that throws, or a missing note file, leaves the card alone', () => {
   before();
-  const view = make({ embeds: [{ link: 'img/a.png' }] });
+  const view = make({ frontmatter: { 'topic-cover': '[[img/a.png]]' } });
   view.app.metadataCache.getFileCache = () => { throw new Error('boom'); };
   const c = card();
   view.cardCoverLayer.paintCover(c, 'Topics/n.md');
-  make({ embeds: [{ link: 'img/a.png' }] }).cardCoverLayer.paintCover(c, 'Topics/other.md');
+  make({ frontmatter: { 'topic-cover': '[[img/a.png]]' } }).cardCoverLayer.paintCover(c, 'Topics/other.md');
   assert.equal(frames(c).length, 0);
   assert.equal(errors.length, 0);
 });
@@ -174,7 +174,7 @@ test('V3.3 P1.2: a declared topic-cover whose file is missing leaves a dashed pl
 test('V3.3 P1.2: an image that fails to load becomes the same placeholder (file name, no img) and is no longer a pending cover', () => {
   before();
   const c = card();
-  make({ embeds: [{ link: 'img/a.png' }] }).cardCoverLayer.paintCover(c, 'Topics/n.md');
+  make({ frontmatter: { 'topic-cover': '[[img/a.png]]' } }).cardCoverLayer.paintCover(c, 'Topics/n.md');
   imgs(c)[0].fire('error');
   const [frame] = frames(c);
   assert.equal(frames(c).length, 1);
@@ -186,7 +186,7 @@ test('V3.3 P1.2: an image that fails to load becomes the same placeholder (file 
 
 test('counterexample 3: releasing covers (redraw or close) disconnects the observer', () => {
   before();
-  const view = make({ embeds: [{ link: 'img/a.png' }] });
+  const view = make({ frontmatter: { 'topic-cover': '[[img/a.png]]' } });
   view.cardCoverLayer.paintCover(card(), 'Topics/n.md');
   const observer = observers[0];
   view.cardCoverLayer.releaseCovers();
@@ -205,7 +205,7 @@ test('counterexample 3: releasing covers (redraw or close) disconnects the obser
 
 test('without IntersectionObserver the image loads at once', () => {
   before();
-  const c = card(), view = make({ embeds: [{ link: 'img/a.png' }] });
+  const c = card(), view = make({ frontmatter: { 'topic-cover': '[[img/a.png]]' } });
   const saved = globalThis.IntersectionObserver;
   // The view module reads its own global; the stand-in context has none after removal.
   const { VisualAgentMapView: Plain } = replay.load('experiences/visual-map/view.ts', { obsidian: { ...S.obsidian, Component: class {}, MarkdownRenderChild: class {} } }, { window: { setTimeout, clearTimeout }, CSS: { escape: s => s }, createDiv: o => dom.element('div', o), createEl: (tag, o) => dom.element(tag, o) });
@@ -248,7 +248,7 @@ test('coverFrameRatio: portrait, landscape and square keep their shape; a very t
 
 test('a loaded picture sizes its frame once and relays the card out once; a redraw sizes at once from the remembered shape', () => {
   before();
-  const view = make({ embeds: [{ link: 'img/b.jpg' }] });
+  const view = make({ frontmatter: { 'topic-cover': '[[img/b.jpg]]' } });
   const calls = [];
   view.cardFit.fitKindShape = (c, k) => calls.push(['fit', k]);
   Object.assign(view, { map: { nodes: [] } }); view.edgeLayer.drawEdges = () => calls.push(['edges']);
@@ -272,7 +272,7 @@ test('a loaded picture sizes its frame once and relays the card out once; a redr
 
 test('counterexample: a picture that cannot be measured keeps the placeholder and does not relayout', () => {
   before();
-  const view = make({ embeds: [{ link: 'img/a.png' }] });
+  const view = make({ frontmatter: { 'topic-cover': '[[img/a.png]]' } });
   const calls = [];
   view.cardFit.fitKindShape = () => calls.push('fit');
   Object.assign(view, { map: { nodes: [] } }); view.edgeLayer.drawEdges = () => calls.push('edges');
@@ -301,7 +301,7 @@ test('coverFrameRatio with a frame: D wide and as tall as the region, capped lik
 });
 
 // Picture shapes are remembered by path for the whole run, so each measured test uses its own picture.
-const framed = (frontmatter, link = 'img/a.png') => make({ frontmatter, embeds: [{ link }] });
+const framed = (frontmatter, link = 'img/a.png') => make({ frontmatter: { 'topic-cover': `[[${link}]]`, ...frontmatter } });
 const windows = c => dom.findAll(c, i => dom.hasCls(i, 'vam-card-cover-window'));
 const relay = view => {
   view.cardFit.fitKindShape = () => {};
@@ -569,7 +569,7 @@ test('picture position: a side cover with the default size is the full column wi
 
 // share-match-map F4: the share snapshot measures ring cards only after their lazy covers are loaded; unmeasured means no heights at all.
 const shareView = () => {
-  const view = make({ embeds: [{ link: 'img/share-ring.png' }] });
+  const view = make({ frontmatter: { 'topic-cover': '[[img/share-ring.png]]' } });
   const ids = ['a', 'b'];
   const nodes = ids.map((id, index) => ({ id, path: 'Topics/n.md', parentId: null, x: index * 300, y: 0, collapsed: false }));
   const items = [{ id: 'img', kind: 'annotated-image', path: 'img.png', x: 0, y: 300, w: 400, h: 300,
@@ -623,7 +623,7 @@ test('share snapshot: a picture that never arrives times out and writes no ring 
 test('book flicker: a redraw moves the already loaded picture into the new card (no blank lazy reload); a picture not loaded yet is still lazy', () => {
   before();
   files.add('img/flicker.png'); // a picture no other test has measured
-  const view = make({ embeds: [{ link: 'img/flicker.png' }] });
+  const view = make({ frontmatter: { 'topic-cover': '[[img/flicker.png]]' } });
   view.cardFit.fitKindShape = () => {};
   Object.assign(view, { map: { nodes: [] } }); view.edgeLayer.drawEdges = () => {};
   view.cardContext.topicKindOf = () => 'topic';
@@ -651,7 +651,7 @@ test('book flicker: a redraw moves the already loaded picture into the new card 
 test('book flicker: two cards showing the same picture each get one of the loaded pictures back on a redraw', () => {
   before();
   files.add('img/shared.png');
-  const view = make({ embeds: [{ link: 'img/shared.png' }] });
+  const view = make({ frontmatter: { 'topic-cover': '[[img/shared.png]]' } });
   view.cardFit.fitKindShape = () => {};
   Object.assign(view, { map: { nodes: [] } }); view.edgeLayer.drawEdges = () => {};
   view.cardContext.topicKindOf = () => 'topic';
@@ -667,7 +667,7 @@ test('book flicker: two cards showing the same picture each get one of the loade
 
 test('pictures that load in one frame redraw the lines and settle the heights once, for the cards as they are drawn now', () => {
   before();
-  const view = make({ embeds: [{ link: 'img/a.png' }] });
+  const view = make({ frontmatter: { 'topic-cover': '[[img/a.png]]' } });
   const calls = [];
   view.cardFit.fitKindShape = () => calls.push('fit');
   view.edgeLayer.drawEdges = () => calls.push('edges');
@@ -700,7 +700,7 @@ test('a share waits for the room its pictures need: a picture it loads itself is
   before();
   files.add('img/share-tidy.png');
   const { view, cardA } = shareView();
-  view.app.metadataCache.getFileCache = () => ({ embeds: [{ link: 'img/share-tidy.png' }] });
+  view.app.metadataCache.getFileCache = () => ({ frontmatter: { 'topic-cover': '[[img/share-tidy.png]]' } });
   cardA.dataset.nodeId = 'a';
   view.cardCoverLayer.paintCover(cardA, 'Topics/n.md');
   view.cardFit.fitKindShape = () => {}; view.edgeLayer.drawEdges = () => {}; view.cardContext.topicKindOf = () => 'topic';
@@ -718,7 +718,7 @@ test('a share waits for the room its pictures need: a picture it loads itself is
 test('the loaded pictures of a map are let go when another map is drawn or the view closes, and kept over its own repaints', () => {
   before();
   files.add('img/kept.png');
-  const view = relay(make({ embeds: [{ link: 'img/kept.png' }] }));
+  const view = relay(make({ frontmatter: { 'topic-cover': '[[img/kept.png]]' } }));
   view.map = { id: 'm1', nodes: [] };
   const layer = view.cardCoverLayer;
   const show = () => { layer.releaseCovers(); const c = card(); layer.paintCover(c, 'Topics/n.md'); return imgs(c)[0]; };

@@ -104,7 +104,7 @@ export class CardCoverLayer {
     return typeof value === "string" && value.trim().toLowerCase() === "none";
   }
   /**
-   * Turns a topic's card cover off (`topic-cover: none`) or back on (the key is removed) in one undoable step: the note
+   * Turns a topic's card cover off (`topic-cover: none`) or back on (the same cover as before) in one undoable step: the note
    * rewrite and Map.md (viewport only). Undo writes the old note text back, so the frontmatter is identical to before.
    */
   async changeTopicCover(node: MapNode): Promise<TransactionEntry | null> {
@@ -318,8 +318,8 @@ export class CardCoverLayer {
     cardCovers.delete(card);
   }
   /**
-   * Puts a fixed-height cover frame before the card's title when the note's metadata names a local image (frontmatter
-   * `topic-cover`, else the first embed). Reads only the metadata cache, never the network or the note body. A missing,
+   * Puts a fixed-height cover frame before the card's title when the note's metadata names a local image as
+   * `topic-cover`. Reads only the metadata cache, never the network or the note body. A missing,
    * remote or unreadable cover adds nothing. The image gets its `src` when the frame scrolls into view. Safe to call again.
    */
   paintCover(card: HTMLElement, notePath: string): void {

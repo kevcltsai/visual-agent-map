@@ -100,14 +100,14 @@ const OVERSIZED = new Map([
   // ---
   ['main.ts', 2537],
   // ---
-  ['repository.ts', 2778],
+  ['repository.ts', 2777],
   // ---
   // ---
   ['experiences/sharing/viewer/main.ts', 2161],
   // ---
   ['ai/note-style-store.ts', 1880],
   // ---
-  ['core/book-pipeline/note-sections.ts', 1530],
+  ['core/book-pipeline/note-sections.ts', 1528],
   // ---
   // ---
   ['experiences/sharing/ebook/main.ts', 1503]

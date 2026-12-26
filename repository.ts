@@ -154,6 +154,7 @@ import {
 import { linkedCardFacts } from "./core/card-trust";
 import { upgradeLegacyAimText } from "./core/legacy-names";
 import { isNoteBackupPath } from "./core/blocks/block-files";
+import { readTags, writeTags, type TagWriter } from "./core/note-tags";
 import {
   bookSettingsFrontmatter,
   bookSourceCheckFrontmatter,
@@ -429,6 +430,8 @@ type NoteWriteOptions = {
   newVisualReferences?: boolean;
   /** The state of a run, not the note's content: `updated` stays. */
   keepUpdated?: boolean;
+  /** Whose words are written (see {@link writeTags}); the user's own, unless said otherwise. */
+  words?: TagWriter;
 };
 
 export class Repository {
@@ -731,11 +734,9 @@ export class Repository {
     return { note: await this.parseNote(path, content, map, ctx), content };
   }
 
-  /** The text of a note file as its sections are read. */
-  private readableNote(raw: string): { decoded: string; content: string } {
-    // The stored research plan is not part of any section: it is taken out before anything is read.
-    const decoded = decodeCalloutSections(upgradeLegacyAimText(withoutPlanRegions(raw)));
-    return { decoded, content: decoded };
+  /** The text of a note file as its sections are read: the stored research plan is not part of any section, so it goes first. */
+  private readableNote(raw: string): string {
+    return decodeCalloutSections(upgradeLegacyAimText(readTags(withoutPlanRegions(raw))));
   }
 
   /** Parses already-read note content; `readNote` reads the file once and calls this. */
@@ -743,8 +744,8 @@ export class Repository {
     const raw = withoutPlanRegions(source);
     // From the path, not the file: a card shown before its note is written has none (see `noteFromContent`).
     const basename = path.slice(path.lastIndexOf("/") + 1).replace(/\.[^.]*$/, ""),
-      { decoded, content } = this.readableNote(raw),
-      fm = frontmatter(decoded);
+      content = this.readableNote(raw),
+      fm = frontmatter(content);
     const status = text(fm.status, "idea");
     const normalized = status === "review" || status === "accepted" ? "completed" : status;
     const state = text(
@@ -853,14 +854,13 @@ export class Repository {
     } = {}
   ): Promise<"written" | "discarded"> {
     const { expectedContent, authorize, finalize, rejectAiCard, rejectAiLock, ...writeOptions } = options;
+    if (rejectAiCard) writeOptions.words = "unsure";
     let outcome: "written" | "discarded" = "written";
     await this.app.vault.process(this.file(path), content => {
       if (
-        rejectAiCard
+        rejectAiCard || rejectAiLock
           ? this.aiWriteBlocked(content, expectedContent, () => !authorize || authorize(content))
-          : rejectAiLock
-            ? this.aiWriteBlocked(content, expectedContent, () => !authorize || authorize(content))
-            : (expectedContent !== undefined && content !== expectedContent) || (authorize && !authorize(content))
+          : (expectedContent !== undefined && content !== expectedContent) || (authorize && !authorize(content))
       ) {
         outcome = "discarded";
         return content;
@@ -872,7 +872,7 @@ export class Repository {
         outcome = "discarded";
         return content;
       }
-      return final;
+      return rejectAiCard && finalize ? writeTags(final, "unsure", content) : final;
     });
     return outcome;
   }
@@ -899,7 +899,7 @@ export class Repository {
         return content;
       }
       if (rejectAiCard) this.admitAiWriter(content);
-      return transform(content);
+      return rejectAiCard ? writeTags(transform(content), "ai", content) : transform(content);
     });
     return outcome;
   }
@@ -999,7 +999,8 @@ export class Repository {
     return done === null ? null : putPlanRegions(done, regions);
   }
 
-  private patchedNote(path: string, content: string, patch: NotePatch, options: NoteWriteOptions): string {
+  private patchedNote(path: string, saved: string, patch: NotePatch, options: NoteWriteOptions): string {
+    const content = readTags(saved); // the text as it reads; writeTags puts back what keeps a `#` from being a tag
     // A marker comment inside a text field (AI or typed) would make a block of its own or move the edge of one: it is cut out.
     const clean = Object.values(patch).some(value => typeof value === "string" && value.includes("visual-agent-map:"))
       ? (Object.fromEntries(
@@ -1009,10 +1010,11 @@ export class Repository {
           ])
         ) as NotePatch)
       : patch;
-    return withLegacyRegionHeld(content, held => {
+    const next = withLegacyRegionHeld(content, held => {
       const { body, regions } = takePlanRegions(held);
       return putPlanRegions(this.patchedNoteBody(path, regions.length ? body : held, clean, options), regions);
     });
+    return writeTags(next, patch.aiDetail ? "ai" : (options.words ?? "user"), saved);
   }
 
   private patchedNoteBody(path: string, content: string, patch: NotePatch, options: NoteWriteOptions): string {
@@ -1167,8 +1169,8 @@ export class Repository {
       patch.detailAiHash ? (fm[DETAIL_AI_HASH_KEY] = patch.detailAiHash) : delete fm[DETAIL_AI_HASH_KEY];
     if (patch.alignedTo !== undefined)
       patch.alignedTo.length ? (fm[ALIGNED_TO_KEY] = patch.alignedTo) : delete fm[ALIGNED_TO_KEY];
-    patchResearchMarks(fm, patch, raw => this.readableNote(raw).content, content, file);
-    const summaryOf = (raw: string): string => section(this.readableNote(raw).content, "Current Summary");
+    patchResearchMarks(fm, patch, raw => this.readableNote(raw), content, file);
+    const summaryOf = (raw: string): string => section(this.readableNote(raw), "Current Summary");
     patchSummaryHashes(
       fm,
       patch,
@@ -1176,7 +1178,7 @@ export class Repository {
       () => summaryOf(file())
     );
     if (patch.aiDetail && patch.detail !== undefined) {
-      const detailOf = (raw: string): string => detailWithOpenItems(this.readableNote(raw).content);
+      const detailOf = (raw: string): string => detailWithOpenItems(this.readableNote(raw));
       const before = { detail: detailOf(content), detailAiHash: readDetailAiHash(fm[DETAIL_AI_HASH_KEY]) };
       // Hashed as the saved file reads back, after all formatting: a Detail that nobody edited must match.
       if (
@@ -1200,12 +1202,11 @@ export class Repository {
   ): Promise<MapNode> {
     const folder = this.topicFolder(mapPath, "Notes");
     await this.ensureTopicFolders(this.topicRoot(mapPath));
-    const { id, shell } = this.newNoteShell(title, model, map, modelSource, initial);
-    const { complete } = initial;
+    const { id, shell, words, complete } = this.newNoteShell(title, model, map, modelSource, initial);
     const created = await this.createUniqueNote(
       folder,
       title,
-      complete ? path => this.patchedNote(path, shell, complete.patch, complete.options ?? {}) : shell,
+      complete ? path => this.patchedNote(path, shell, complete.patch, { words, ...complete.options }) : shell,
       onCreate
     );
     return { id, path: created.path, parentId: null, x: 80, y: 80, collapsed: false };
@@ -1225,12 +1226,11 @@ export class Repository {
     initial: NewNoteInitial,
     avoid: ReadonlySet<string>
   ): { node: MapNode; content: string } {
-    const { id, shell } = this.newNoteShell(title, model, map, modelSource, initial);
+    const { id, shell, words, complete } = this.newNoteShell(title, model, map, modelSource, initial);
     const path = this.unique(this.topicFolder(mapPath, "Notes"), title, avoid);
-    const { complete } = initial;
     return {
       node: { id, path, parentId: null, x: 80, y: 80, collapsed: false },
-      content: complete ? this.patchedNote(path, shell, complete.patch, complete.options ?? {}) : shell
+      content: complete ? this.patchedNote(path, shell, complete.patch, { words, ...complete.options }) : shell
     };
   }
 
@@ -1245,7 +1245,7 @@ export class Repository {
     map: MapDocument,
     modelSource: ModelSource,
     initial: NewNoteInitial
-  ): { id: string; shell: string } {
+  ): { id: string; shell: string; words: TagWriter; complete: NewNoteInitial["complete"] } {
     const id = initial.nodeId ?? crypto.randomUUID();
     const kind: TopicKind = initial.topicKind ?? (initial.hypothesis ? "hypothesis" : "topic");
     const hypothesisValues =
@@ -1278,7 +1278,7 @@ export class Repository {
       ? `## Thinking Origin\n\n${originMarkdown(withoutMarkersIn("thinkingOrigin", initial.thinkingOrigin))}`
       : "";
     const shell = `---\n${stringifyYaml(metadata)}---\n${localizeHeadings(noteBody(title, withoutMarkersIn("summary", initial.summary ?? placeholder(this.noteLanguage)), this.noteLanguage, "", "", placeholder(this.noteLanguage), withoutMarkersIn("detail", initial.detail ?? ""), "", "", origin), this.headingsFor(this.noteLanguage))}`;
-    return { id, shell };
+    return { id, shell: writeTags(shell, "unsure"), words: "unsure", complete: initial.complete };
   }
 
   /**
@@ -1814,6 +1814,7 @@ export class Repository {
   async markedFiles(key: "visual-agent-map" | "agent-map-node"): Promise<TFile[]> {
     const files: TFile[] = [];
     for (const file of this.app.vault.getMarkdownFiles()) {
+      if (isNoteBackupPath(file.path)) continue;
       const cache = this.app.metadataCache.getFileCache(file);
       if (cache ? marker(cache.frontmatter?.[key]) : marker(frontmatter(await this.app.vault.cachedRead(file))[key]))
         files.push(file);
@@ -1822,9 +1823,7 @@ export class Repository {
   }
 
   async mapFiles(): Promise<TFile[]> {
-    return (await this.markedFiles("visual-agent-map"))
-      .filter(file => !isNoteBackupPath(file.path))
-      .sort((a, b) => a.path.localeCompare(b.path));
+    return (await this.markedFiles("visual-agent-map")).sort((a, b) => a.path.localeCompare(b.path));
   }
 
   /**
@@ -1916,7 +1915,7 @@ export class Repository {
             const fm =
               this.app.metadataCache.getFileCache(file)?.frontmatter ?? frontmatter(await this.app.vault.read(file));
             const id = text(fm["node-id"]);
-            if (id && !isNoteBackupPath(file.path)) candidates.set(id, [...(candidates.get(id) ?? []), file.path]);
+            if (id) candidates.set(id, [...(candidates.get(id) ?? []), file.path]);
           }
         }
         // A conflict copy of the missing note shares its node id; the card is not moved onto it (the original may be on its way).

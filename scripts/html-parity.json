@@ -176,6 +176,7 @@
       "why": "window",
       "note": "Dialogs, lists, menus, settings, the outline and other tabs beside the map.",
       "names": [
+        "vam-old-version-*",
         "has-map-search",
         "vam-callout-*",
         "vam-choice-*",

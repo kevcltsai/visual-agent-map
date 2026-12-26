@@ -9,6 +9,7 @@
  * Every program write that changes the text stores the new fingerprint in the same write ({@link stampDetail}); a later program
  * transform ({@link programStamp}) refreshes it only when the text it starts from still carries its own fingerprint.
  */
+import { readTags } from "../note-tags";
 import { findNotes, projectProofBody } from "./book-notes";
 import { latestSlotsRecord, shortHash, stripImageLines } from "./image-slots";
 import {
@@ -41,7 +42,8 @@ export function integrityText(detail: string): string {
   // Detail block does not hold it. Left out here, every caller (card Detail or raw block) gets the same fingerprint.
   const fenced = fencedLines(lines);
   const text = lines.filter((line, at) => fenced[at] || !OPEN_ITEMS_LINE.test(line)).join("\n");
-  return projectProofBody(text).trim();
+  // The card reader gives the Detail without the backslash that keeps a `#` from being a tag, the raw block with it.
+  return projectProofBody(readTags(text)).trim();
 }
 export const integrityFp = (detail: string): string => hashText(integrityText(detail));
 
@@ -95,7 +97,7 @@ export function oldNoteLooksUntouched(detail: string, cardDetail: string = detai
   if (parts.length < 5) return false;
   const stored = parts[parts.length - 2];
   // The proof step hashed the Detail as the card reader gives it (trimmed, plus an open-items marker saved after the block); the same here.
-  if (stored !== hashText(projectProofBody(stripImageLines(chapterBody(cardDetail))))) return false;
+  if (stored !== hashText(projectProofBody(stripImageLines(chapterBody(readTags(cardDetail)))))) return false;
   const placed = (latestSlotsRecord(detail)?.slots ?? [])
     .filter(slot => slot.state === "placed" && slot.hash)
     .map(slot => slot.hash as string)

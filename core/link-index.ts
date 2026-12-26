@@ -1,3 +1,4 @@
+import { isNoteBackupPath } from "./blocks/block-files";
 import type { App, CachedMetadata, Plugin, TFile } from "obsidian";
 import { mapPool, NOTE_READS } from "./map-pool";
 import { frontmatter, marker } from "./repository-frontmatter";
@@ -103,6 +104,7 @@ export class LinkIndex {
     const notes: Array<Note | null> = [];
     const unread: Array<{ file: TFile; place: number; isVam: boolean }> = [];
     for (const file of this.app.vault.getMarkdownFiles()) {
+      if (isNoteBackupPath(file.path)) continue; // a copy of a card, not a card
       const known = this.known(file);
       if (known) {
         if (marker(known.properties["agent-map-node"])) notes.push({ file, known });

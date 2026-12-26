@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Earlier versions of notes no longer fill Obsidian's search, quick switcher, tag list and link suggestions: they are now in a folder Obsidian does not show (`.visual-agent-map/note-backups`). The ones you have are moved once after the update, each one checked and none deleted; one you linked to, bookmarked or have open stays. Read them as before with "Open the earlier version" on a card, now with a list of all its versions, or with the new command "Open an earlier version of a note…". Obsidian Sync does not sync such folders: read "Earlier versions of notes" in INSTALL.md before you update if you use it.
+- A "#" in text the AI writes no longer becomes a tag, such as `#12：…` or `#N`. In older cards VAM takes out the ones that are surely not yours, once, and saves each note first; what you read stays the same, and your own tags stay tags.
 - Ask the AI chat for covers and nothing else: for one card, the ones you selected, a branch or the whole map. Nothing is researched and no note's text changes. It looks for every card, abstract topics too, tries another way when one finds nothing, and names the cards it could not find one for, with the reason and a way to look again. You see the number of cards before a large one starts, can stop at any time, and one Undo takes all of them off.
 - A picture you ask the AI chat to put into a note stays in the note. It no longer becomes the card's cover as well; ask for a cover to get one. Covers you already have stay.
 - Searching Wikimedia Commons is no longer held to 10 requests a minute: VAM now names its public page with every request, as Wikimedia asks. Picture books search there too.

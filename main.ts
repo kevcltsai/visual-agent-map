@@ -55,7 +55,9 @@ import {
 } from "./experiences/visual-map/book-pipeline-run";
 import type { StructureNode, StructureOp } from "./core/book-pipeline/structure-edit";
 import { lockedSkippedNotice } from "./experiences/visual-map/book-pipeline-ui";
-import { backupNoteFile } from "./experiences/visual-map/note-backup";
+import { NoteBackups } from "./experiences/visual-map/note-backup";
+import { startNoteUpkeep } from "./experiences/visual-map/note-upkeep";
+import { pickOldVersion } from "./experiences/visual-map/old-version-view";
 import { writeOpenIssuesFile } from "./experiences/visual-map/book-open-issues-file";
 import { openIssuesVault } from "./experiences/visual-map/open-issues-vault";
 import {
@@ -416,14 +418,10 @@ export default class VisualAgentMapPlugin extends Plugin {
     refreshNotes: () => this.bookChapterJobs.bookNotes.refresh(),
     findPicture: (...args) => this.bookRefindSlot.find(...args)
   });
-  /** The note backup service: works with no map tab open (the runner, the notes apply and the map view all use it). */
+  /** The earlier versions of notes: works with no map tab open (the runner, the notes apply and the map view all use it). */
+  readonly noteBackups = new NoteBackups(this);
   backupBookNote(path: string, content: string): Promise<{ ok: true; path: string } | { ok: false }> {
-    return backupNoteFile(this.app.vault, {
-      styleFolder: this.noteStyles.folder(),
-      language: this.settings.language,
-      path,
-      content
-    });
+    return this.noteBackups.save(path, content);
   }
   /** The editor menu item and the command of "find another picture" (a right click on the picture itself: `watchPictures`). */
   private registerBookRefind(): void {
@@ -1247,6 +1245,8 @@ export default class VisualAgentMapPlugin extends Plugin {
     this.ready = initialize;
     this.registerView(VIEW_TYPE, leaf => new VisualAgentMapView(leaf, this));
     registerBookReader(this);
+    startNoteUpkeep(this);
+    this.addLocalizedCommand("open-old-version", "ui.command_old_version", () => pickOldVersion(this));
     this.app.workspace.onLayoutReady(() => this.nodeDetailsSidebar.closeEmptyReaders());
     // A pane tab the user closed (Cmd+W, detach) is noticed when it goes.
     this.registerEvent(this.app.workspace.on("layout-change", () => this.nodeDetailsSidebar.layoutChanged()));

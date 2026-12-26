@@ -1,47 +1,202 @@
-// The plugin-level note backup service (T6b): a byte-exact copy into the style folder's backup folder with no view involved.
-const { test } = require('node:test');
+// The earlier versions of notes: a byte copy in a folder Obsidian does not show, found again by its card; and the one move of those that
+// versions up to 0.40.0 put among the user's notes. On a real folder, so that a rename is a rename.
+const { after, test } = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 const S = require('./support.cjs');
 
-class TFile { constructor(path) { this.path = path; this.name = path.split('/').pop(); } }
-class TFolder { constructor(path) { this.path = path; this.children = []; } }
-const { backupNoteFile } = S.load('experiences/visual-map/note-backup.ts', { obsidian: { TFile, TFolder } });
+class TFile { constructor(at) { this.path = at; this.name = at.split('/').pop(); this.extension = this.name.split('.').pop(); } }
+class TFolder { constructor(at) { this.path = at; this.name = at.split('/').pop(); this.children = []; } }
+class FileSystemAdapter {
+  constructor(root) { this.root = root; this.fail = () => {}; }
+  getFullPath(at) { return path.join(this.root, at); }
+  async exists(at) { return fs.existsSync(this.getFullPath(at)); }
+  async mkdir(at) { fs.mkdirSync(this.getFullPath(at), { recursive: true }); }
+  async list(at) {
+    const all = fs.readdirSync(this.getFullPath(at), { withFileTypes: true });
+    const named = kind => all.filter(kind).map(item => `${at}/${item.name}`);
+    return { files: named(item => item.isFile()), folders: named(item => item.isDirectory()) };
+  }
+  async read(at) { this.fail('read', at); return fs.readFileSync(this.getFullPath(at), 'utf8'); }
+  async readBinary(at) { this.fail('readBinary', at); const b = fs.readFileSync(this.getFullPath(at)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); }
+  async write(at, text) { this.fail('write', at); fs.writeFileSync(this.getFullPath(at), text); }
+  async remove(at) { fs.unlinkSync(this.getFullPath(at)); }
+  async rmdir(at, recursive) { assert.equal(recursive, false, 'never a folder with something in it'); fs.rmdirSync(this.getFullPath(at)); }
+}
+const obsidian = { TFile, TFolder, FileSystemAdapter };
+const { NoteBackups } = S.load('experiences/visual-map/note-backup.ts', { obsidian });
+const { moveOldBackups, whenLinksRead } = S.load('experiences/visual-map/note-backup-move.ts', { obsidian });
+const F = S.load('core/note-backup-files.ts', { obsidian });
+global.window ??= { setTimeout };
 
-function fakeVault(failCreate = false) {
-  const files = new Map(); const folders = new Map();
+const card = (node, body = 'text', topic = 't1') => `---\nagent-map-node: true\ntopic-id: ${topic}\nnode-id: ${node}\n---\n${body}`;
+/** Values made in another realm compare by their text. */
+const plain = value => JSON.parse(JSON.stringify(value));
+const OLD = 'Styles/Backups/Notes';
+
+/** A vault on disk: the files Obsidian lists are read again at each question, as its file watcher would do. */
+function vaultWith(files, { links = {}, open = [] } = {}) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vam-backup-'));
+  after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const put = (at, text) => { fs.mkdirSync(path.dirname(path.join(root, at)), { recursive: true }); fs.writeFileSync(path.join(root, at), text); };
+  for (const [at, text] of Object.entries(files)) put(at, text);
+  const adapter = new FileSystemAdapter(root);
+  const walk = dir => fs.readdirSync(path.join(root, dir), { withFileTypes: true }).filter(item => !item.name.startsWith('.')).map(item => {
+    const at = dir ? `${dir}/${item.name}` : item.name;
+    return item.isDirectory() ? Object.assign(new TFolder(at), { children: walk(at) }) : new TFile(at);
+  });
+  const flat = list => list.flatMap(item => (item instanceof TFolder ? [item, ...flat(item.children)] : [item]));
   const vault = {
-    getAbstractFileByPath: path => files.get(path) ?? folders.get(path) ?? null,
-    createFolder: async path => { folders.set(path, new TFolder(path)); },
-    create: async (path, text) => { if (failCreate) throw new Error('disk'); const f = new TFile(path); f.text = text; files.set(path, f); const dir = path.slice(0, path.lastIndexOf('/')); folders.get(dir)?.children.push(f); return f; },
-    read: async file => file.text
+    adapter, configDir: '.obsidian',
+    getFiles: () => flat(walk('')).filter(item => item instanceof TFile),
+    getMarkdownFiles: () => vault.getFiles().filter(file => file.extension === 'md'),
+    getAbstractFileByPath: at => flat(walk('')).find(item => item.path === at) ?? null
   };
-  return { vault, files, folders };
+  const properties = file => {
+    const text = fs.readFileSync(path.join(root, file.path), 'utf8');
+    const front = /^---\n([\s\S]*?)\n---/.exec(text)?.[1];
+    return front ? Object.fromEntries(front.split('\n').map(line => line.split(': ')).map(([k, v]) => [k, v?.startsWith('[') ? JSON.parse(v) : v])) : undefined;
+  };
+  const app = {
+    vault,
+    metadataCache: { getFileCache: file => ({ frontmatter: properties(file) }), resolvedLinks: links },
+    workspace: { iterateAllLeaves: each => open.forEach(file => each({ getViewState: () => ({ state: { file } }) })) }
+  };
+  const backups = new NoteBackups({ app, noteStyles: { folder: () => 'Styles' } });
+  const move = (stopped = () => false) => moveOldBackups(app, backups, 'Styles', stopped);
+  const all = (dir = '') => fs.readdirSync(path.join(root, dir), { withFileTypes: true }).flatMap(item => (item.isDirectory() ? all(path.join(dir, item.name)) : [path.join(dir, item.name)])).sort();
+  const text = at => fs.readFileSync(path.join(root, at), 'utf8');
+  return { root, app, vault, adapter, backups, move, all, text, put };
 }
 
-test('backupNoteFile: saves an exact copy under the style folder with no view, and reports ok', async () => {
-  const { vault, files } = fakeVault();
-  const saved = await backupNoteFile(vault, { styleFolder: 'Styles', language: 'en', path: 'Cards/Ch1.md', content: 'body ==a==%%備註#1：x%%' });
+test('a backup is an exact copy in a folder whose name starts with a dot, one folder per card', async () => {
+  const { backups, vault, text } = vaultWith({ 'M/Notes/Ch1.md': card('c1') });
+  const saved = await backups.save('M/Notes/Ch1.md', card('c1', 'body ==a==%%note%%\r\n'));
   assert.equal(saved.ok, true);
-  assert.ok(files.get(saved.path), 'the copy exists');
-  assert.equal(files.get(saved.path).text, 'body ==a==%%備註#1：x%%');
-  assert.ok(saved.path.startsWith('Styles/'));
+  assert.match(saved.path, /^\.visual-agent-map\/note-backups\/t1 c1\/Ch1 \d{4}-\d\d-\d\d \d{6}\.md$/);
+  assert.equal(text(saved.path), card('c1', 'body ==a==%%note%%\r\n'));
+  assert.deepEqual(vault.getFiles().map(file => file.path), ['M/Notes/Ch1.md'], 'Obsidian lists none of it');
+  const map = await backups.save('M/Map.md', '---\nagent-map: true\n---\n');
+  assert.match(map.path, /^\.visual-agent-map\/note-backups\/other\/Map /);
 });
 
-test('backupNoteFile: a failing vault answers { ok: false } and never throws', async () => {
-  const { vault } = fakeVault(true);
-  assert.deepEqual(JSON.parse(JSON.stringify(await backupNoteFile(vault, { styleFolder: 'Styles', language: 'en', path: 'Cards/Ch1.md', content: 'x' }))), { ok: false });
+test('a failing disk answers { ok: false } and never throws; cards saved at the same moment are all saved', async () => {
+  const { backups, adapter, text } = vaultWith({});
+  adapter.fail = what => { if (what === 'write') throw new Error('disk'); };
+  assert.equal((await backups.save('M/a.md', card('a'))).ok, false);
+  adapter.fail = () => {};
+  const saved = await Promise.all([1, 2, 3, 4].map(n => backups.save('M/same.md', card('c1', `body ${n}`))));
+  assert.equal(new Set(saved.map(item => item.path)).size, 4);
+  assert.deepEqual(saved.map(item => text(item.path)), [1, 2, 3, 4].map(n => card('c1', `body ${n}`)));
 });
 
-test('backupNoteFile: cards backed up at the same moment, before the folder is there, are all saved', async () => {
-  const { vault, files, folders } = fakeVault();
-  // As Obsidian does: making a folder takes a moment, and a second one with the same name is refused.
-  const asked = new Set();
-  vault.createFolder = async path => {
-    if (asked.has(path)) throw new Error('Folder already exists.');
-    asked.add(path);
-    await new Promise(resolve => setTimeout(resolve, 2));
-    folders.set(path, new TFolder(path));
+test('a card\'s versions are found by the card they say they are, in the new place and the old one, the newest first', async () => {
+  const kept = '.visual-agent-map/note-backups/t1 c7';
+  const { backups } = vaultWith({
+    'M/Notes/new name.md': card('c7'), 'M/Notes/none.md': card('c8'), 'M/plain.md': 'x',
+    [`${kept}/old name 2026-02-01 100000.md`]: card('c7', '2'),
+    [`${kept}/old name 2026-02-01 100000 (2).md`]: card('c7', '2b'),
+    [`${OLD}/older 2026-01-01 100000.md`]: card('c7', '1'),
+    [`${OLD}/other map 2026-05-01 100000.md`]: card('c7', 'x', 't2'),
+    [`${OLD}/x 2026-05-01 100000.md`]: 'no card'
+  });
+  await backups.load();
+  assert.deepEqual(plain((await backups.of('M/Notes/new name.md')).map(item => item.path)), [
+    `${kept}/old name 2026-02-01 100000 (2).md`, `${kept}/old name 2026-02-01 100000.md`, `${OLD}/older 2026-01-01 100000.md`
+  ]);
+  assert.deepEqual(['M/Notes/new name.md', 'M/Notes/none.md', 'M/plain.md', 'gone.md'].map(at => backups.has(at)), [true, false, false, false]);
+  assert.equal((await backups.all()).length, 5);
+  assert.equal((await backups.beside(`${OLD}/x 2026-05-01 100000.md`)).map(item => item.title).join(), 'x');
+  assert.equal((await backups.beside(`${OLD}/older 2026-01-01 100000.md`)).length, 3);
+});
+
+test('the move takes every backup out of sight byte for byte, and a place kept from before still leads to it', async () => {
+  const files = { 'M/Notes/a.md': card('a') };
+  for (let i = 0; i < 60; i++) files[`${OLD}/note ${i} 2026-01-${String(1 + (i % 28)).padStart(2, '0')} 1000${String(i).padStart(2, '0')}.md`] = i % 5 ? card(`c${i % 7}`, `body ${i} é\r\n`) : `plain ${i}`;
+  const { backups, move, vault, all, text } = vaultWith(files);
+  assert.deepEqual(plain(await move()), { moved: 60, kept: 0, failed: 0 });
+  assert.deepEqual(vault.getFiles().map(file => file.path), ['M/Notes/a.md']);
+  assert.equal(vault.getAbstractFileByPath('Styles/Backups'), null, 'the empty folders go');
+  for (const [at, body] of Object.entries(files)) if (at.startsWith(OLD)) assert.equal(text(await backups.find(at)), body);
+  assert.equal(all().length, 61);
+  assert.deepEqual(plain(await move()), { moved: 0, kept: 0, failed: 0 });
+});
+
+test('every folder spelling is moved; the user\'s own files, folders and other backup folders stay', async () => {
+  const mine = {
+    [`${OLD}/my own note.md`]: 'mine', [`${OLD}/sub/deep 2026-01-01 100000.md`]: 'mine', [`${OLD}/photo 2026-01-01 100000.png`]: 'mine',
+    'Styles/Backups/My style 2026-01-01 100000.md': 'a part', 'M/備份/筆記/x 2026-01-01 100000.md': 'mine', [`${OLD}/bad 2026-13-41 100000.md`]: 'mine'
   };
-  const saved = await Promise.all([1, 2, 3, 4].map(n => backupNoteFile(vault, { styleFolder: 'Styles', language: 'en', path: `Cards/Ch${n}.md`, content: `body ${n}` })));
-  assert.deepEqual(saved.map(item => item.ok && files.get(item.path).text), ['body 1', 'body 2', 'body 3', 'body 4']);
+  const { move, all } = vaultWith({ ...mine, [`${OLD}/a 2026-01-01 100000.md`]: 'x', 'Styles/備份/筆記/b 2026-01-01 100000.md': 'y' });
+  assert.equal((await move()).moved, 2);
+  assert.deepEqual(all().filter(at => !at.startsWith('.')), Object.keys(mine).sort());
+});
+
+test('a backup the user links to, bookmarked, put in a canvas, named as a source or has open stays where it is', async () => {
+  const at = name => `${OLD}/${name} 2026-01-01 100000.md`;
+  const names = ['linked', 'marked', 'canvas', 'source', 'open', 'free', 'free2'];
+  const { move, vault } = vaultWith({
+    ...Object.fromEntries(names.map(name => [at(name), name])),
+    'mine.md': `---\nsource-notes: ["${at('source')}"]\n---\n[[linked]]`,
+    'board.canvas': JSON.stringify({ nodes: [{ file: at('canvas') }] }),
+    '.obsidian/bookmarks.json': JSON.stringify({ items: [{ path: at('marked') }] })
+  }, { links: { 'mine.md': { [at('linked')]: 1 }, [at('free')]: { [at('free2')]: 1 } }, open: [at('open')] });
+  assert.deepEqual(plain(await move()), { moved: 2, kept: 5, failed: 0 });
+  assert.deepEqual(vault.getFiles().map(file => file.path).filter(p => p.startsWith(OLD)).sort(), names.slice(0, 5).map(at).sort());
+});
+
+test('stopped halfway, every file is at one place or the other, and the next start goes on', async () => {
+  const files = Object.fromEntries(Array.from({ length: 250 }, (_, i) => [`${OLD}/n${i} 2026-01-01 100000.md`, card(`c${i}`, `b${i}`)]));
+  const { move, all, backups } = vaultWith(files);
+  let asked = 0;
+  assert.equal((await move(() => ++asked > 1)).moved, 100);
+  assert.equal(all().length, 250);
+  assert.equal((await backups.all()).length, 250, 'all are found meanwhile');
+  assert.equal((await move()).moved, 150);
+  assert.equal(all().length, 250);
+});
+
+test('a file that cannot be moved stays and is tried again; one changed meanwhile goes back; a taken name is never written over', async () => {
+  const at = name => `${OLD}/${name} 2026-01-01 100000.md`;
+  const { move, adapter, all, text, root } = vaultWith({
+    [at('ok')]: 'ok', [at('bad')]: 'bad', [at('typed')]: 'before',
+    [at('twin')]: 'visible', ['.visual-agent-map/note-backups/other/twin 2026-01-01 100000.md']: 'hidden'
+  });
+  adapter.fail = (what, file) => {
+    if (what !== 'readBinary') return;
+    if (file === at('bad')) throw new Error('EACCES');
+    if (file.startsWith('.visual') && file.includes('typed')) fs.writeFileSync(path.join(root, file), 'typed since');
+  };
+  const first = await move();
+  assert.deepEqual([first.moved, first.failed, first.why], [2, 2, 'EACCES']);
+  assert.equal(text(at('bad')), 'bad');
+  assert.equal(text(at('typed')), 'typed since');
+  assert.equal(text('.visual-agent-map/note-backups/other/twin 2026-01-01 100000.md'), 'hidden');
+  assert.equal(text('.visual-agent-map/note-backups/other/twin 2026-01-01 100000 (2).md'), 'visible');
+  adapter.fail = () => {};
+  assert.equal((await move()).moved, 2);
+  assert.equal(all().length, 5);
+});
+
+test('the move waits until Obsidian has read the links of every note', () => {
+  const links = { 'a.md': {} };
+  let heard = null;
+  const app = { vault: { getMarkdownFiles: () => [new TFile('a.md'), new TFile('b.md')] }, metadataCache: { resolvedLinks: links, on: (_, run) => (heard = run), offref: () => (heard = null) } };
+  let ran = 0;
+  whenLinksRead(app, () => {}, () => ran++);
+  heard();
+  assert.equal(ran, 0);
+  links['b.md'] = {};
+  heard();
+  assert.equal(ran, 1);
+  assert.equal(heard, null);
+});
+
+test('a version\'s name gives its note and time back; a name VAM did not make gives nothing', () => {
+  assert.equal(F.versionAt('x/A 2025-01-01 000000 2026-02-03 040506 (2).md').title, 'A 2025-01-01 000000');
+  assert.equal(F.versionAt('x/2026-02-03 040506.md'), null);
+  assert.equal(F.versionAt('x/A 2026-02-30 040506.md'), null);
+  assert.match(F.backupFolderOf('---\ntopic-id: "../../x"\nnode-id: a/b\n---\n'), /^\.visual-agent-map\/note-backups\/\w+ \w+$/);
 });

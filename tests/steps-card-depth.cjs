@@ -324,17 +324,3 @@ test('the list of replaced texts and the one with a failed card end with one but
   assert.deepEqual(calls, ['quiet', 'quiet', 'show r'], 'going to the card does not count as having seen the earlier version');
   assert.equal(dom.button(open([{ kind: 'locked', id: 'a' }]).contentEl, 'Clear these reminders'), undefined);
 });
-
-test('the earlier version of a card is found by the card it says it is, the newest one, and never another map\'s', () => {
-  const { TFile, TFolder } = obsidian;
-  const { latestNoteBackup } = load('experiences/visual-map/note-backup.ts', { obsidian });
-  const front = new Map(), files = new Map(), add = (path, topic, node, ctime = 0) => { const file = Object.assign(new TFile(path), { stat: { ctime } }); files.set(path, file); front.set(file, { 'topic-id': topic, 'node-id': node }); return file; };
-  const folder = path => { const made = Object.assign(new TFolder(path), { children: [] }); files.set(path, made); return made; };
-  folder('Styles/Backups'); const kept = folder('Styles/Backups/Notes');
-  add('M/Notes/new name.md', 't1', 'c7'); add('M/Notes/none.md', 't1', 'c8'); add('M/plain.md');
-  kept.children = [add('Styles/Backups/Notes/c7 1.md', 't1', 'c7', 1), add('Styles/Backups/Notes/c7 3.md', 't1', 'c7', 3), add('Styles/Backups/Notes/c7 2.md', 't1', 'c7', 2), add('Styles/Backups/Notes/c7 9.md', 't2', 'c7', 9), add('Styles/Backups/Notes/x.md')];
-  const app = { vault: { getAbstractFileByPath: path => files.get(path) ?? null }, metadataCache: { getFileCache: file => ({ frontmatter: front.get(file) }) } };
-  const of = path => latestNoteBackup(app, { styleFolder: 'Styles', language: 'en', path });
-  assert.equal(of('M/Notes/new name.md'), 'Styles/Backups/Notes/c7 3.md');
-  assert.equal(of('M/Notes/none.md'), null); assert.equal(of('M/plain.md'), null); assert.equal(of('gone.md'), null);
-});

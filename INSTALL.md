@@ -91,7 +91,7 @@ VAM contacts us only when you press **Send**, in the survey or in **Report a pro
 
 From 0.34.0 to 0.39.0, a merged card that kept the name already filled in stayed tied to the first card's old note. Editing or researching it later wrote over that note.
 
-- **VAM names the card in a notice:** it is repaired, and a copy of the map was saved first in `Note styles/Backups/Notes`.
+- **VAM names the card in a notice:** it is repaired, and a copy of the map was saved first. See it with the command "Open an earlier version of a note…".
 - **No notice, and the card shows only the first card's text:** copy that text to another place before you edit the card.
 - **Text was already overwritten:** copy what you wrote since the merge to another place. Then open Obsidian's Settings → File recovery → Snapshots → View, pick the note with the card's name in the map's `Unassigned` folder, and restore the version from the time of the merge. Obsidian keeps versions for 7 days unless you changed that, and only if File recovery was on.
 - **The other cards you merged** are unchanged: ⋯ → "Organize notes and folders" → "Unassigned notes" → "Add to mind map".
@@ -107,6 +107,16 @@ You need not redo all your cards. Run a full research again for the ones that ma
 ### Your general note style
 
 The AI now chooses the sections of a new note. If you had picked the general style before, pick it once more under Note style in the settings.
+
+## Earlier versions of notes
+
+Before the AI replaces a note's text, VAM saves the whole note. To read or copy an earlier version, right-click its card → More → "Open the earlier version", or use the command "Open an earlier version of a note…", which also finds deleted cards, maps and notes that are no card.
+
+They are ordinary Markdown files in `.visual-agent-map/note-backups/` at the top of your vault. Up to 0.40.0 they were in the note style folder under `Backups/Notes`, where Obsidian showed them in search and link suggestions. VAM moves those once, checks each one, and deletes none. One that you linked to, bookmarked, put in a canvas or have open stays where it is.
+
+- **Obsidian Sync does not sync folders that start with a dot.** Each computer then has only the versions saved or moved on it; on your other computers the moved ones disappear when Sync takes over the move. Before you update, copy the old `Backups/Notes` folder out of the vault if you want the versions on every computer. iCloud Drive, Dropbox, OneDrive and Git take the folder along like any other, unless you told them not to.
+- **Uninstalling VAM** leaves the folder. It is yours to keep or delete; Finder shows it with Cmd+Shift+. and Windows with View → Hidden items.
+- **To see one as a note again,** copy its file into a folder of the vault that has no dot in front.
 
 ## Interrupted Markdown writes
 
@@ -231,7 +241,7 @@ AI 對話也會送出你選取的標註圖（圖片本身）。研究、展開�
 
 在 0.34.0 到 0.39.0，合併卡片時如果沒有改掉先填好的名稱，合併後的卡會接到第一張卡的舊筆記。之後編輯或研究這張卡，會蓋掉那份筆記。
 
-- **VAM 跳出通知，寫了這張卡的名稱：** 已經修好了。修之前先備份了心智圖，放在 `Note styles/Backups/Notes`。
+- **VAM 跳出通知，寫了這張卡的名稱：** 已經修好了。修之前先備份了心智圖，用命令「打開筆記的舊版…」看得到。
 - **沒有通知，而且卡上只剩第一張卡的文字：** 先把文字複製到別處，再編輯這張卡。
 - **文字已經被蓋掉：** 先把合併後寫的內容複製到別處，再到 Obsidian 的「設定 → 檔案復原」，在那張心智圖的 `Unassigned` 資料夾找到和卡片同名的筆記，還原合併當時的版本。Obsidian 預設保留 7 天，而且要有開這個功能。
 - **其他被合併的卡**沒有變：⋯ →「整理筆記與資料夾」→「未歸類筆記」→「放回心智圖」。
@@ -247,6 +257,16 @@ AI 對話也會送出你選取的標註圖（圖片本身）。研究、展開�
 ### 你選過的通用筆記格式
 
 新筆記的段落現在由 AI 決定。以前選過通用格式的，請在設定的筆記格式再選一次。
+
+## 筆記的舊版
+
+AI 換掉筆記的內容之前，VAM 會先存下整份筆記。要看或複製舊版：在卡片上按右鍵 →「更多」→「打開舊版」；或用命令「打開筆記的舊版…」，已刪除的卡片、心智圖和不是卡片的筆記也找得到。
+
+舊版是一般的 Markdown 檔，放在 Vault 最上層的 `.visual-agent-map/note-backups/`。0.40.0 以前放在筆記風格資料夾的「備份/筆記」，Obsidian 會把它們列進搜尋和連結建議。VAM 會搬一次，每份都核對，一份都不刪。你連結過、加了書籤、放進 Canvas，或正開著的，留在原處。
+
+- **Obsidian Sync 不同步名稱以點開頭的資料夾。** 之後每台電腦只有在那台存下或搬過去的舊版；其他電腦上原本的那些，會在 Sync 同步這次搬移時消失。想在每台電腦都留著，更新前先把舊的「備份/筆記」資料夾複製到 Vault 外面。iCloud 雲碟、Dropbox、OneDrive 和 Git 會照樣帶著它，除非你設定過不要。
+- **移除 VAM** 時資料夾會留著，要留要刪由你決定。Finder 按 Cmd+Shift+. 看得到，Windows 在「檢視 → 隱藏的項目」。
+- **想把某一份變回一般筆記**，把檔案複製到 Vault 裡名稱不以點開頭的資料夾。
 
 ## Markdown 寫入中斷
 

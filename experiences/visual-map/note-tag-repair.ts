@@ -1,0 +1,35 @@
+import type VisualAgentMapPlugin from "../../main";
+import { isNoteBackupPath } from "../../core/blocks/block-files";
+import { matchesAiHash, summaryOwner } from "../../core/detail-ai-hash";
+import { errorMessage } from "../../core/error-message";
+import { repairTags } from "../../core/note-tags";
+
+/**
+ * Goes once through the cards written before VAM kept its `#` from becoming tags, and gives those a backslash. Only cards that show a
+ * tag in their text are opened; each is saved as an earlier version first, and what a reader sees stays the same. Null: all done; else why not.
+ */
+export async function repairNoteTags(plugin: VisualAgentMapPlugin, stopped: () => boolean): Promise<string | null> {
+  const { vault, metadataCache } = plugin.app;
+  let failed: string | null = null;
+  for (const file of vault.getMarkdownFiles()) {
+    if (stopped()) return "stopped";
+    const cache = metadataCache.getFileCache(file);
+    if (!cache?.tags?.length || !cache.frontmatter?.["agent-map-node"] || isNoteBackupPath(file.path)) continue;
+    try {
+      const raw = await vault.read(file);
+      const note = await plugin.repo.readNote(file.path);
+      const ai = [
+        ...(matchesAiHash(note) ? [note.detail] : []),
+        ...(summaryOwner(note) === "ai" ? [note.summary] : [])
+      ];
+      const next = repairTags(raw, ai);
+      if (next === raw) continue;
+      if (!(await plugin.backupBookNote(file.path, raw)).ok) throw new Error(`${file.path}: no backup`);
+      if ((await plugin.repo.updateNoteRawGuarded(file.path, () => next, { expectedContent: raw })) !== "written")
+        throw new Error(`${file.path}: changed meanwhile`);
+    } catch (error) {
+      failed = errorMessage(error);
+    }
+  }
+  return failed;
+}

@@ -126,6 +126,8 @@ export interface Settings {
   models: string;
   migrated: boolean;
   structureVersion: number;
+  /** The `#` that older versions wrote into cards as tags nobody asked for were gone through once. */
+  noteTagsRepaired: boolean;
   codexUsageNoticeSeen: boolean;
   claudeUsageNoticeSeen: boolean;
   aiExchangeLoggingEnabled: boolean;
@@ -205,6 +207,7 @@ export const DEFAULT_SETTINGS: Settings = {
   models: "",
   migrated: false,
   structureVersion: 2,
+  noteTagsRepaired: true,
   codexUsageNoticeSeen: false,
   claudeUsageNoticeSeen: false,
   aiExchangeLoggingEnabled: false,

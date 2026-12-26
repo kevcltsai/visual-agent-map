@@ -135,5 +135,12 @@ class OldVersionModal extends FuzzySuggestModal<NoteVersion> {
 export function registerOldVersions(plugin: VisualAgentMapPlugin): void {
   plugin.registerView(OLD_VERSION_VIEW, leaf => new OldVersionView(leaf, plugin.noteBackups));
 }
+/** A tab that Obsidian opens again after its version went with the last closing has nothing to show. */
+export async function closeGoneVersions({ app, noteBackups }: VisualAgentMapPlugin): Promise<void> {
+  for (const leaf of app.workspace.getLeavesOfType(OLD_VERSION_VIEW)) {
+    const { version } = (leaf.getViewState().state ?? {}) as { version?: unknown };
+    if (typeof version !== "string" || (await noteBackups.find(version)) === null) leaf.detach();
+  }
+}
 export const pickOldVersion = ({ app, noteBackups }: VisualAgentMapPlugin): void =>
   void noteBackups.all().then(versions => new OldVersionModal(app, versions).open(), errorNotice);

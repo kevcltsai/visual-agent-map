@@ -417,7 +417,7 @@ test('AI context: a follower reads the block first; the block lists what follows
   assert.equal('followedBy' in texts.find(t => t.id === 't1'), false);
 });
 
-test('copy: copying a branch gives direct children (the copy of a follower follows no block); the text is not copied', async () => {
+test('copy: copying a branch copies its text blocks, and the copy of a follower follows the copied block', async () => {
   const h = await harness();
   await h.addFollower('C1');
   const target = h.child;
@@ -425,7 +425,10 @@ test('copy: copying a branch gives direct children (the copy of a follower follo
   await h.view.crossMapPaste.copyBranches([h.view.map.nodes[0]], target, {});
   const copies = h.view.map.nodes.filter(n => n.parentId === target.id);
   assert.ok(copies.length >= 1);
-  assert.equal(h.view.map.nodes.filter(n => n.afterTextId).length, 1, 'only the original follower has the field');
+  const followers = h.view.map.nodes.filter(n => n.afterTextId);
+  assert.equal(followers.length, 2, 'the original follower and its copy');
+  for (const follower of followers) assert.equal(h.view.map.canvasItems.find(i => i.id === follower.afterTextId)?.parentId, follower.parentId);
+  assert.notEqual(followers[0].afterTextId, followers[1].afterTextId, 'each follows its own block');
   assertSaved(h.raw(), 'copy');
 });
 

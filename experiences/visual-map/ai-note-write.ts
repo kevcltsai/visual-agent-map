@@ -291,7 +291,7 @@ async function composeRewrite(
     // The backup is the file from before the run touched anything (status, stamp), byte for byte.
     const backup = await hooks.backupNote(path, raw.original);
     if (!backup.ok) return failed;
-    const composed = compose({ ...base, now: new Date(), backupPath: backup.path });
+    const composed = compose({ ...base, now: new Date() });
     if (!composed.ok) return failed;
     // The stale fence has shown the topic's content is unchanged; the file itself must also be as the run left it.
     if ((await hooks.readRaw(path)) !== raw.started) return failed;

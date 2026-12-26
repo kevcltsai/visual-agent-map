@@ -12,7 +12,7 @@ interface SyncPlugin {
 const LOOK_AGAIN_MS = 250;
 const LOOKS = 40;
 
-/** Whether Obsidian Sync is connected in this vault. When that cannot be told, yes: the question costs a click, a wrong no costs files on other devices. */
+/** Whether Obsidian Sync is connected in this vault. When that cannot be told, yes: a wrong yes leaves files where they are, a wrong no takes files off other devices. */
 export async function obsidianSyncs(app: App, stopped: () => boolean): Promise<boolean> {
   const plugins = (app as { internalPlugins?: { getEnabledPluginById?: (id: string) => SyncPlugin | null } })
     .internalPlugins;
@@ -23,22 +23,17 @@ export async function obsidianSyncs(app: App, stopped: () => boolean): Promise<b
   return sync.initialized !== true || !sync.getRemoteVaultId || Boolean(sync.getRemoteVaultId());
 }
 
-/**
- * Obsidian Sync leaves folders with a dot out, so moving the earlier versions takes them off the user's other devices: that is for the
- * user to say. Closed without an answer, it asks at the next start.
- */
-export function askToMoveBackups(plugin: VisualAgentMapPlugin, move: () => void): void {
+/** Deleting cannot be undone, so what piled up before is for the user to say. Closed without an answer, it asks at the next start. */
+export function askAboutOldVersions(
+  plugin: VisualAgentMapPlugin,
+  count: number,
+  chosen: (answer: "keep" | "delete") => void
+): void {
   const notice = backgroundResultNotice(
-    t("ui.old_versions_sync_ask"),
+    t("ui.old_versions_ask_0", count),
     [
-      { label: t("ui.old_versions_sync_move"), open: move },
-      {
-        label: t("ui.old_versions_sync_stay"),
-        open: () => {
-          plugin.settings.oldVersionsStay = true;
-          void plugin.saveSettings();
-        }
-      }
+      { label: t("ui.old_versions_delete"), open: () => chosen("delete") },
+      { label: t("ui.old_versions_keep"), open: () => chosen("keep") }
     ],
     0
   );

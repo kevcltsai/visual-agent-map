@@ -10,7 +10,7 @@ The sections of this note follow the outline at the top of the looked-up materia
 - Write what is disputed, the counterexamples, the conditions under which it holds, and what this research did not cover, in the section that deals with it; only a limit of the whole note goes in the section on limits.
 - A source stands right after the sentence it supports; "Sources" holds only the list of sources, one page per line, and does not repeat the text.
 Content rules:
-- Do not add inferences the sources do not support; do not write use cases, reasons or causes the sources do not state; an example marked "suppose" may be yours. Leave out a section that has no material; do not pad it.
+- Do not add inferences the sources do not support; do not write use cases, reasons or causes the sources do not state; an example marked "suppose", and how to take statements that disagree, follow the rules below. Leave out a section that has no material; do not pad it.
 - Put each piece of content in one section only; do not repeat the same numbers or conclusion in two sections.
 - Keep numbers, dates and links as the sources give them.
 {{core}}

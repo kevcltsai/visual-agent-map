@@ -2,10 +2,12 @@ import {
   addWords,
   marksOfBranch,
   placeMarks,
+  settleTexts,
   takeMarksOut,
   wordsOf,
   type BranchMark,
-  type PlacedMarks
+  type PlacedMarks,
+  type TextPlaces
 } from "./branch-marks";
 import {
   type AnnotatedImageItem,
@@ -54,6 +56,7 @@ import { type ClipboardPayload } from "./clipboard";
 import { canPasteCut, planPaste, resolveCrossSource } from "./clipboard-paste";
 import { sessionFor, type ClipRecord } from "./clipboard-session";
 import { cutSourceProblem, ledgerFor, sameApartFromStamps } from "./cross-map-history";
+const isBracket = (item: CanvasItem): item is SummaryItem => item.kind === "summary";
 const isPicture = (item: CanvasItem): item is ImageItem | AnnotatedImageItem =>
   item.kind === "image" || item.kind === "annotated-image";
 /** About how large a text block is before it is drawn. */
@@ -147,7 +150,7 @@ export class CrossMapPaste {
   }
   /** Drops the links of every free text block to the removed cards, in the same map edit (decision #2); no `canvasItems` appears out of nothing. */
   dropTextLinks(map: MapDocument, ids: Iterable<string>): void {
-    if (!map.canvasItems?.length) return;
+    if (!map.canvasItems) return;
     const gone = new Set(ids);
     // Summary brackets lose these members (and go when empty or when their parent is removed) in the same edit, so one undo restores both.
     map.canvasItems = removeSummaryMembers(removeLinksTo(map.canvasItems, gone), gone);
@@ -276,7 +279,15 @@ export class CrossMapPaste {
           } else if (placeTree) map.nodes = placeTree(map.nodes, copies, map);
           else
             for (const top of copies.filter(copy => copy.parentId === null)) this.arrangeCopiedTree(map, top, copies);
-          placed.settle(map, () => this.boxesOn(map, placed.items), textSize);
+          placed.settle(
+            map,
+            () =>
+              this.boxesOn(
+                map,
+                new Set(placed.items.filter(item => isTextItem(item) && !item.parentId).map(item => item.id))
+              ),
+            textSize
+          );
           for (const link of newRelations) {
             if (!relationAllowed(map.topicRelations ?? [], link)) continue;
             setTopicRelations(map, [...(map.topicRelations ?? []), link]);
@@ -324,10 +335,9 @@ export class CrossMapPaste {
     this.sayMarks(placed, !!cross);
     return copies.filter(copy => copy.parentId === (target?.id ?? null));
   }
-  /** What a text block may not cover: every shown card, picture and text block. `fresh`: the items still looking for a place. */
-  private boxesOn(map: MapDocument, fresh: readonly CanvasItem[] = []): Rect[] {
-    const moving = new Set(fresh.map(item => item.id));
-    const texts = (map.canvasItems ?? []).filter(isTextItem).filter(item => item.parentId || !moving.has(item.id));
+  /** What a text block may not cover: every shown card, picture and text block but the `moving` ones, which look for a place. */
+  private boxesOn(map: MapDocument, moving: ReadonlySet<unknown> = new Set()): Rect[] {
+    const texts = (map.canvasItems ?? []).filter(isTextItem).filter(item => !moving.has(item.id));
     return [
       ...visibleNodes(map.nodes).map(node => this.mapLayout.topicBox(node, undefined, map)),
       ...(map.canvasItems ?? []).filter(isPicture).map(({ x, y, w, h }) => ({ x, y, w, h })),
@@ -337,6 +347,10 @@ export class CrossMapPaste {
   /** Keeps the words of brackets that could not go along on `map`, once the cards have left (see `wordsOf`). */
   keepWords(map: MapDocument, words: readonly TextItem[]): void {
     addWords(map, words, this.boxesOn(map), textSize);
+  }
+  /** Puts text blocks that were left behind beside their cards again (see `leftBehind`). */
+  bringTexts(map: MapDocument, places: TextPlaces): void {
+    settleTexts(map, places, () => this.boxesOn(map, new Set(places.keys())), textSize);
   }
   /** Lays out one pasted tree below the rest, its text blocks with it. */
   private arrangeCopiedTree(map: MapDocument, top: MapNode, copies: MapNode[]): void {
@@ -353,23 +367,17 @@ export class CrossMapPaste {
     map.nodes = out.nodes;
     if (map.canvasItems) map.canvasItems = out.items;
   }
-  /** The words of those of these brackets that this map's arrangement cannot draw. */
-  private undrawnBrackets(ids: ReadonlySet<string>): string[] {
+  /** The brackets that this map's arrangement cannot draw. */
+  undrawnBrackets(): SummaryItem[] {
     const map = this.map;
-    return (map?.canvasItems ?? []).flatMap(item => {
-      if (!map || item.kind !== "summary" || !ids.has(item.id as string)) return [];
-      const { parentId, text } = item as SummaryItem;
-      const range = effectiveSummaryRange(item as SummaryItem, map.nodes);
-      const boxOf = (id: string): Rect[] =>
-        map.nodes.filter(node => node.id === id).map(node => this.mapLayout.topicBox(node, undefined, map));
-      if (!range.length) return [];
-      return bracketGeometry(
-        this.mapLayout.directionOf(map, range[0]),
-        range.flatMap(boxOf),
-        boxOf(parentId)[0] ?? null
-      ).ok
-        ? []
-        : [text];
+    if (!map) return [];
+    const boxOf = (id: string): Rect[] =>
+      map.nodes.filter(node => node.id === id).map(node => this.mapLayout.topicBox(node, undefined, map));
+    return (map.canvasItems ?? []).filter(isBracket).filter(item => {
+      const range = effectiveSummaryRange(item, map.nodes);
+      if (!range.length) return false;
+      const direction = this.mapLayout.directionOf(map, range[0]);
+      return !bracketGeometry(direction, range.flatMap(boxOf), boxOf(item.parentId)[0] ?? null).ok;
     });
   }
   /** Says which brackets could not go along, and which went but cannot be seen in this map's arrangement. */
@@ -389,8 +397,9 @@ export class CrossMapPaste {
         ),
         12000
       );
-    const hidden = this.undrawnBrackets(new Set(placed.items.map(item => item.id as string)));
-    if (hidden.length) new Notice(t("ui.clipboard_brackets_hidden_0", quote(hidden)), 12000);
+    const brackets = new Set(placed.items.filter(isBracket).map(item => item.id));
+    const hidden = brackets.size ? this.undrawnBrackets().filter(item => brackets.has(item.id)) : [];
+    if (hidden.length) new Notice(t("ui.clipboard_brackets_hidden_0", quote(hidden.map(item => item.text))), 12000);
   }
   /**
    * Pastes under the selected topic (or as new top-level trees). When the clipboard string is exactly what this plugin

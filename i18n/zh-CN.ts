@@ -2903,7 +2903,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.clipboard_text_outline": "粘贴的大纲不合法，没有粘贴任何内容。",
   "ui.clipboard_pasting_0": "正在粘贴 {0} 张卡片，请稍候。",
   "ui.clipboard_brackets_left_cut_0":
-    "最上层的卡片不能加摘要括号，所以{0}没有跟过去，文字留在原处，变成文字区块。要一起搬，请先复原，再粘贴到或拖到一张卡片下面。",
+    "最上层的卡片不能加摘要括号，所以{0}没有跟过去，文字留在原处，变成文字区块。要一起搬，请先复原，重新剪切，再选一张卡片粘贴。",
   "ui.clipboard_brackets_left_copy_0":
     "最上层的卡片不能加摘要括号，所以没有复制{0}。要一起复制，请先复原，再选一张卡片粘贴到它下面。",
   "ui.clipboard_brackets_hidden_0":

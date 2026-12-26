@@ -166,24 +166,37 @@ export function placeMarks(
     // Written the way Map.md is read back: undo compares the two, field order included.
     items: sanitizeCanvasItems(items),
     left,
-    settle: (map, boxes, sizeOf) => {
-      if (!free.size) return;
-      const taken = [...boxes()];
-      const nodes = new Map(map.nodes.map(node => [node.id, node]));
-      map.canvasItems = (map.canvasItems ?? []).map(item => {
-        const place = isTextItem(item) ? free.get(item.id) : undefined;
-        const card = place && nodes.get(place.card);
-        if (!card) return item;
-        const spot = { x: card.x + place.dx, y: card.y + place.dy, ...sizeOf(item as TextItem) };
-        const off = findFreeOffset(spot, taken);
-        const at = { x: spot.x + off.dx, y: spot.y + off.dy };
-        taken.push({ ...spot, ...at });
-        return { ...item, ...at };
-      });
-    }
+    settle: (map, boxes, sizeOf) => settleTexts(map, free, boxes, sizeOf)
   };
 }
-
+/** Where text blocks belong: the card each is measured from, and how far from it. */
+export type TextPlaces = ReadonlyMap<string, { card: string; dx: number; dy: number }>;
+/** Puts these text blocks beside their cards again, each on a free spot: on none of the `boxes`, nor on each other. */
+export function settleTexts(
+  map: Pick<MapDocument, "nodes" | "canvasItems">,
+  places: TextPlaces,
+  boxes: () => readonly Rect[],
+  sizeOf: SizeOf
+): void {
+  if (!places.size) return;
+  const taken = [...boxes()];
+  const nodes = new Map(map.nodes.map(node => [node.id, node]));
+  map.canvasItems = (map.canvasItems ?? []).map(item => {
+    const place = isTextItem(item) ? places.get(item.id) : undefined;
+    const card = place && nodes.get(place.card);
+    return card
+      ? onFreeSpot({ ...(item as TextItem), x: card.x + place.dx, y: card.y + place.dy }, taken, sizeOf)
+      : item;
+  });
+}
+/** `text` on the free spot nearest its place, which it then takes. */
+function onFreeSpot(text: TextItem, taken: Rect[], sizeOf: SizeOf): TextItem {
+  const spot = { x: text.x, y: text.y, ...sizeOf(text) };
+  const off = findFreeOffset(spot, taken);
+  const at = { x: spot.x + off.dx, y: spot.y + off.dy };
+  taken.push({ ...spot, ...at });
+  return { ...text, ...at };
+}
 /** Takes the marks that moved out of the map the cards are cut from. */
 export function takeMarksOut(map: MapDocument, marks: readonly BranchMark[]): void {
   const gone = new Set(marks.map(mark => mark.item.id));
@@ -207,13 +220,7 @@ export function wordsOf(map: Pick<MapDocument, "nodes">, brackets: readonly Summ
 export function addWords(map: MapDocument, words: readonly TextItem[], boxes: readonly Rect[], sizeOf: SizeOf): void {
   if (!words.length) return;
   const taken = [...boxes];
-  const placed = words.map(word => {
-    const spot = { x: word.x, y: word.y, ...sizeOf(word) };
-    const off = findFreeOffset(spot, taken);
-    const at = { x: spot.x + off.dx, y: spot.y + off.dy };
-    taken.push({ ...spot, ...at });
-    return { ...word, ...at };
-  });
+  const placed = words.map(word => onFreeSpot(word, taken, sizeOf));
   map.canvasItems = [...(map.canvasItems ?? []), ...sanitizeCanvasItems(placed)];
 }
 /**
@@ -241,4 +248,22 @@ export function moveBrackets(
   });
   if (!map.canvasItems) delete map.canvasItems;
   return { moved, left };
+}
+/** The text blocks that go with the branches `ids`, and their place from their card (read it before the cards move). */
+export function textPlaces(map: Pick<MapDocument, "nodes" | "canvasItems">, ids: ReadonlySet<string>): TextPlaces {
+  return new Map(
+    marksOfBranch(map, ids).flatMap(({ item, at }) =>
+      isTextItem(item) && at ? [[item.id, { card: at, dx: item.x, dy: item.y }] as const] : []
+    )
+  );
+}
+/** Those of `places` whose card moved on `map` while the text block itself was left where it `was`. */
+export function leftBehind(map: MapDocument, was: MapDocument, places: TextPlaces): TextPlaces {
+  const spots = ({ nodes, canvasItems }: MapDocument): Map<string, string> =>
+    new Map([...nodes, ...(canvasItems ?? []).filter(isTextItem)].map(({ id, x, y }) => [id, `${x},${y}`] as const));
+  const now = spots(map),
+    then = spots(was);
+  return new Map(
+    [...places].filter(([id, { card }]) => now.get(id) === then.get(id) && now.get(card) !== then.get(card))
+  );
 }

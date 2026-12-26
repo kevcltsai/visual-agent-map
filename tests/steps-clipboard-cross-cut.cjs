@@ -864,3 +864,44 @@ test('B01 a copy pasted as a tree cannot keep the bracket above it: VAM says whi
   assert.equal(h.notices.length, 1, JSON.stringify(h.notices));
   assert.ok(h.notices[0].includes(WORDS));
 });
+
+test('B01 a map whose only marks all leave with the branch: undo and redo still work on both maps', async () => {
+  for (const [keys, target] of [[['p'], 'anchor'], [['q'], 'none']]) {
+    const h = await harness();
+    await withMarks(h);
+    await h.repo.updateMap(MAP_A, map => { map.canvasItems = map.canvasItems.filter(item => item.id === 'sum-1'); });
+    h.viewA.map = await h.repo.readMap(MAP_A); await h.viewA.mapWrite.hydrate();
+    const before = await itemsOn(h, MAP_A);
+    await pasteIntoB(h, cutInA(h, keys), target);
+    assert.deepEqual(h.errors, []);
+    const after = [await itemsOn(h, MAP_A), await itemsOn(h, MAP_B)];
+    h.notices.length = 0;
+    await h.viewB.historyTravel.travel(false); await h.idle();
+    assert.deepEqual(h.notices, []);
+    assert.deepEqual([await itemsOn(h, MAP_A), (await h.repo.readMap(MAP_B)).nodes.length], [before, 1]);
+    await h.viewB.historyTravel.travel(true); await h.idle();
+    assert.deepEqual([await itemsOn(h, MAP_A), await itemsOn(h, MAP_B)], after);
+  }
+});
+
+test('B01 cut and paste within one map: the text blocks stay beside their cards, under a card, as a tree and two at once', async () => {
+  for (const [keys, target] of [[['p'], null], [['q'], 'top'], [['p', 'q2'], 'top2'], [['p', 'q2'], null]]) {
+    const h = await harness();
+    await withMarks(h);
+    for (const [key, parentId, x, y] of [['top2', null, 0, 1500], ['q2', h.ids.top, 350, 900]]) {
+      const note = await h.repo.createNote(key, 'gpt-6-luna', await h.repo.readMap(MAP_A), MAP_A, 'inherited');
+      h.ids[key] = note.id;
+      await h.repo.updateMap(MAP_A, map => { map.nodes.push({ ...note, parentId, x, y }); });
+    }
+    await h.repo.updateMap(MAP_A, map => { map.canvasItems.push({ id: 'txt-9', kind: 'text', text: 'On Q2', x: 700, y: 900, parentId: h.ids.q2 }); });
+    h.viewA.map = await h.repo.readMap(MAP_A); await h.viewA.mapWrite.hydrate();
+    const before = await itemsOn(h, MAP_A);
+    await cutWithinA(h, keys, target);
+    const map = await h.repo.readMap(MAP_A);
+    const far = (text, card) => { const a = map.canvasItems.find(i => i.id === text), b = map.nodes.find(n => n.id === h.ids[card]); return Math.hypot(a.x - b.x, a.y - b.y); };
+    const near = [['txt-2', 'q'], ...(keys.includes('p') ? [['txt-1', 'p']] : []), ...(keys.includes('q2') ? [['txt-9', 'q2']] : [])];
+    for (const [text, card] of near) assert.ok(far(text, card) < 620, `${keys} ${target}: ${text} is ${Math.round(far(text, card))} from ${card}`);
+    await h.viewA.historyTravel.travel(false); await h.idle();
+    assert.deepEqual(await itemsOn(h, MAP_A), before);
+  }
+});

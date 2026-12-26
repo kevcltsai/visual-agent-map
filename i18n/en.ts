@@ -3108,7 +3108,7 @@ export const en = {
   "ui.clipboard_text_outline": "The pasted outline is not valid, so nothing was pasted.",
   "ui.clipboard_pasting_0": "Pasting cards: {0}. Please wait.",
   "ui.clipboard_brackets_left_cut_0":
-    "A summary bracket cannot stand over top cards, so {0} did not move. The words stay where they were, as a text block. To move them too, undo, then paste or drag onto a card.",
+    "A summary bracket cannot stand over top cards, so {0} did not move. The words stay where they were, as a text block. To move them too, undo, cut again, then select a card and paste.",
   "ui.clipboard_brackets_left_copy_0":
     "A summary bracket cannot stand over top cards, so {0} was not copied. To copy it too, undo, select a card and paste under it.",
   "ui.clipboard_brackets_hidden_0":

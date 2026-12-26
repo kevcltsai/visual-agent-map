@@ -26,6 +26,8 @@ const AI_ROUTES = {
   'full research': () => ({ aiSections: 'decide', ...lookup() }),
   'full research, whole rewrite': () => ({ aiSections: 'decide', updateMode: 'fresh', detail: 'Old', ...lookup() }),
   'quick research': () => ({ aiSections: 'decide', researchDepth: 'fast', ...lookup({ searchedPages: [] }) }),
+  'full research, shared writing rules': () => ({ aiSections: 'decide', writingCore: true, ...lookup() }),
+  'quick research, shared writing rules': () => ({ aiSections: 'decide', writingCore: true, researchDepth: 'fast', ...lookup({ searchedPages: [] }) }),
   followed: language => ({ aiSections: 'follow', detail: 'Old', detailTemplate: own(language) })
 };
 const promptOf = (extra, language, template) => {
@@ -76,6 +78,49 @@ test('a chart and the summary callout are left to the format rules; quick resear
   assert.match(promptOf(AI_ROUTES['quick research']('zh-TW'), 'zh-TW'), /不畫圖表、示意圖或 Mermaid/);
 });
 
+test('the shared writing rules change how the note is written and nothing else, only when they are on', async () => {
+  const { settingsFromSaved } = load('settings-from-saved.ts');
+  assert.equal(settingsFromSaved({}).writingCore, undefined);
+  assert.equal(settingsFromSaved({ writingCore: 'yes' }).writingCore, undefined);
+  assert.equal(settingsFromSaved({ writingCore: true }).writingCore, true);
+  const sent = async (on, extra, language) => {
+    const prompts = [];
+    const runtime = { runTask: async prompt => { prompts.push(prompt); return JSON.stringify({ summary: 'S', detail: REPLY, suggestions: [], visualReferences: [] }); } };
+    const service = new AiTaskService({ pluginDirectory: () => '/plugin', language: () => language, defaultReasoning: () => 'low', exchangeLoggingEnabled: () => false, exchanges: () => undefined, codexRuntime: () => runtime, ...(on === undefined ? {} : { writingCore: () => on }) });
+    await service.askModel({ ...base, outputLanguage: language, ...extra }, 'gpt-6-luna', 'low');
+    assert.equal(prompts.length, 1);
+    return prompts[0];
+  };
+  for (const language of LANGUAGES) {
+    for (const route of ['full research', 'quick research']) {
+      const extra = AI_ROUTES[route](language);
+      const off = await sent(false, extra, language), on = await sent(true, extra, language);
+      assert.equal(await sent(undefined, extra, language), off);
+      assert.match(on, language === 'en' ? /words a ten-year-old can follow/ : /小[學学]五年[級级]/);
+      assert.doesNotMatch(on, /\{\{/);
+      // Everything before the note's own rules and after them is the same, character for character.
+      const start = language === 'en' ? 'The sections of this note follow the outline' : off.match(/[這这]篇[筆笔][記记]的段落照/)[0];
+      const around = text => { const at = text.indexOf(start); assert.ok(at > 0); return [text.slice(0, at), text.slice(text.indexOf('\n\n', at))]; };
+      assert.deepEqual(around(on), around(off), `${language}, ${route}`);
+      // Of the rules themselves, the forms, the grid, the closing sections and the questions to the user stay word for word.
+      const kept = around(off)[0].length, rules = text => text.slice(kept).split('\n\n')[0].split('\n');
+      const gone = rules(off).filter(line => !rules(on).includes(line));
+      assert.ok(gone.length <= 7, gone.join('\n'));
+    }
+    // A card whose sections nobody outlined, and an integration, are written as before.
+    for (const extra of [{ aiSections: 'decide' }, { aiSections: 'follow', detail: 'Old', detailTemplate: own(language) }, { mode: 'synthesize', researchMode: 'local' }])
+      assert.equal(await sent(true, { searchOptional: true, ...extra }, language), await sent(false, { searchOptional: true, ...extra }, language));
+  }
+});
+
+test('an example marked the way the shared writing rules ask for owes no source, in either language', () => {
+  const { owesSource } = load('core/unfound-numbers.ts');
+  for (const [marked, plain] of [['假設一杯賣 100 元，成本 60 元，毛利就是 40 元。', '一杯賣 100 元，成本 60 元，毛利就是 40 元。'], ['Assume a cup sells for 100 dollars and costs 60 dollars.', 'A cup sells for 100 dollars and costs 60 dollars.']]) {
+    assert.equal(owesSource(marked), false, marked);
+    assert.equal(owesSource(plain), true, plain);
+  }
+});
+
 // The numbers do not hang on the prompt: whatever the style, the AI's links become numbers after the writing.
 const A = 'https://a.example.org/rent';
 const B = 'https://b.example.org/cost';
@@ -95,7 +140,7 @@ const body = detail => detail.slice(0, detail.indexOf('### Sources'));
 test('every built-in style: the text carries numbers only and the sources section lists what they stand for', async () => {
   const styles = Object.fromEntries(m.BUILTIN_RECIPES.filter(recipe => recipe.id !== 'aim').map(recipe => [recipe.id, { styleSelection: { template: { id: recipe.structure, body: m.builtinTemplateText(recipe.structure, 'en') }, format: { id: 'none', body: '' }, tone: { id: 'academic' } } }]));
   assert.ok(Object.keys(styles).length >= 7);
-  const routes = { ...styles, ...Object.fromEntries(Object.entries(AI_ROUTES).filter(([name]) => name !== 'quick research').map(([name, extra]) => [name, extra('en')])), integration: { mode: 'synthesize', researchMode: 'local' } };
+  const routes = { ...styles, ...Object.fromEntries(Object.entries(AI_ROUTES).filter(([name]) => !name.startsWith('quick research')).map(([name, extra]) => [name, extra('en')])), integration: { mode: 'synthesize', researchMode: 'local' } };
   for (const [name, extra] of Object.entries(routes)) {
     const detail = await write(extra);
     assert.doesNotMatch(body(detail), /\]\(https?:/, `${name}: no link in the text`);

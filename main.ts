@@ -103,7 +103,6 @@ import {
   MarkdownView,
   Menu,
   normalizePath,
-  requestUrl,
   arrayBufferToBase64,
   Notice,
   Plugin,
@@ -198,6 +197,7 @@ import { ModelDiscovery, type ModelDiscoveryState } from "./core/model-discovery
 import { ShallowExpansionCoordinator, type ExpansionBatchState } from "./experiences/visual-map/expansion-batch";
 import { ResearchProgressStore } from "./experiences/visual-map/research-progress";
 import { TopicRuns } from "./experiences/visual-map/topic-run";
+import { fetchFullTextFile } from "./experiences/visual-map/full-text-fetch";
 import { programPages, safePages } from "./experiences/visual-map/page-transport";
 import type { ResearchObserver } from "./ai/research-observer";
 import { AiTaskService } from "./core/ai-task-service";
@@ -786,12 +786,9 @@ export default class VisualAgentMapPlugin extends Plugin {
     codexRuntime: (directory: string, local: boolean) => this.runtime(directory, local),
     claudeRuntime: (directory: string) => this.claudeCli(directory),
     mermaidSyntax: this.mermaidSyntax,
-    // Full-text requests: core/full-text.ts only asks for raw GitHub file addresses and caps size and time itself.
-    fetchPage: async (request: { url: string; method: "GET"; throw: false; headers: Record<string, string> }) => {
-      const { status, headers, text, arrayBuffer } = await requestUrl(request);
-      return { status, headers, text, arrayBuffer };
-    },
+    fetchPage: fetchFullTextFile,
     videoPlayable: youtubePlayable,
+    writingCore: () => this.settings.writingCore === true,
     pages: programPages(() => this.settings.pageReading),
     otherLanguage: otherLanguageNotice,
     // The same mermaid Obsidian renders with; a missing or failing parser refuses the diagram rather than trusting it.

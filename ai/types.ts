@@ -185,6 +185,8 @@ export interface TaskContext {
    * other style.
    */
   aiSections?: "decide" | "follow" | "general";
+  /** Trusted (never serialized): a note that follows the look-up's outline is written by the shared writing rules. Set by the service from its option. */
+  writingCore?: true;
   /** The detail is intermediate evidence for a later call, never shown to the reader: no Obsidian syntax rules. */
   intermediateDetail?: boolean;
   /** Content template for fixed-section details (trusted; Standard when absent). */

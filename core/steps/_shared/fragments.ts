@@ -42,6 +42,8 @@ import SearchOnlyZH from "./search-only.zh.md";
 import LocalFirstEN from "./local-first.en.md";
 import SourcesWholeZH from "./sources-whole.zh.md";
 import SourcesWholeEN from "./sources-whole.en.md";
+import WritingCoreZH from "./writing-core.zh.md";
+import WritingCoreEN from "./writing-core.en.md";
 import NoneZH from "./none.zh.md";
 import NoneEN from "./none.en.md";
 import ObsidianFormatZH from "./obsidian-format.zh.md";
@@ -176,6 +178,8 @@ export const LOCAL_FIRST: FragmentPair = pair(LocalFirstZH, LocalFirstEN);
 export const SEARCH_ONLY: FragmentPair = pair(SearchOnlyZH, SearchOnlyEN);
 /** Put before the sources when they are the documents themselves above the usual budget (Claude, one card). */
 export const SOURCES_WHOLE: FragmentPair = pair(SourcesWholeZH, SourcesWholeEN);
+/** The writing rules every product shares (vam-ai-team .claude/skills/writing); each product adds only its own recipe around them. */
+export const WRITING_CORE: FragmentPair = pair(WritingCoreZH, WritingCoreEN);
 export const NONE: FragmentPair = pair(NoneZH, NoneEN);
 /** How a reader-facing detail uses Obsidian syntax (callouts, tables, mermaid, task lists, highlights). */
 export const OBSIDIAN_FORMAT: FragmentPair = pair(ObsidianFormatZH, ObsidianFormatEN);

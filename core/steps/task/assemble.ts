@@ -612,6 +612,7 @@ export function assembleTaskPrompt(
         [
           aiDecidedSections(language, {
             outlined: !!context.lookup?.outlined,
+            plain: context.writingCore === true,
             pictures: pictureSlotsWanted(context) ? "searched" : pagePicturesWanted(context) ? "listed" : "none",
             // The plugin writes the update log of a whole rewrite.
             log: updateMode !== "fresh"

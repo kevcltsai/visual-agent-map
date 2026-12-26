@@ -149,6 +149,7 @@
         "experiences/visual-map/chat-image-writes.ts",
         "experiences/visual-map/chat-images-start.ts",
         "experiences/visual-map/chat-images.ts",
+        "experiences/visual-map/chat-search-blocks.ts",
         "experiences/visual-map/chat-impact.ts",
         "experiences/visual-map/chat-improve.ts",
         "experiences/visual-map/chat-map-links.ts",

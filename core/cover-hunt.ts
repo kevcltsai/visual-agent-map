@@ -52,6 +52,11 @@ export interface CoverCandidate {
 }
 /** "broken": the note cannot be written. */
 export type CoverOutcome = "placed" | "left" | "timeout" | "broken";
+/**
+ * What a write came to. "left": the card is not to be written any more (locked, gone, or it got a cover meanwhile); "stopped": the
+ * run ended first.
+ */
+export type CoverPlaced = "placed" | "left" | "broken" | "stopped";
 export type CommonsAnswer = { found: CoverCandidate[] } | { limited: true } | { down: true };
 export interface CoverHuntPorts<File> {
   ask(cards: readonly CoverAskCard[]): Promise<Map<string, CoverAnswer>>;
@@ -61,11 +66,8 @@ export interface CoverHuntPorts<File> {
   web(words: string): Promise<CoverCandidate[]>;
   /** The checked picture file, or null when it cannot be used. */
   download(candidate: CoverCandidate): Promise<File | null>;
-  /**
-   * "left": the card is not to be written any more (locked, gone, or it got a cover meanwhile); "stopped": the run ended first.
-   * Waits while another task holds the note. A rejection is about this one note: the others go on.
-   */
-  place(card: CoverCard, candidate: CoverCandidate, file: File): Promise<"placed" | "left" | "stopped">;
+  /** Waits while another task holds the note. A rejection is about this one note: the others go on. */
+  place(card: CoverCard, candidate: CoverCandidate, file: File): Promise<CoverPlaced>;
   settled(card: CoverCard, outcome: CoverOutcome): void;
   now(): number;
   sleep(ms: number): Promise<void>;
@@ -80,6 +82,8 @@ interface Work {
   looks: number;
   webs: number;
   tried: string[];
+  /** The phrase the AI thought of last, for the web search. */
+  idea: string;
   candidates: CoverCandidate[];
   refused: Set<string>;
 }
@@ -98,12 +102,17 @@ export async function huntCovers<File>(
     looks: 0,
     webs: 0,
     tried: [],
+    idea: "",
     candidates: [],
     refused: new Set()
   }));
   const used = new Set<string>();
   const fails = { ask: 0, commons: 0, web: 0, place: 0 };
   let commonsAgainAt = 0;
+  let webAgainAt = 0;
+  let webError: unknown;
+  /** A card ran out of time while the web search did not work: that is not "nothing fits", and the run ends by saying so. */
+  let short = false;
   let limitedWaits = 0;
   let failure: { error: unknown } | null = null;
   const placing: Promise<void>[] = [];
@@ -178,7 +187,15 @@ export async function huntCovers<File>(
     return false;
   };
   const commonsDown = (): boolean => fails.commons >= FAILS_MAX && ports.now() < commonsAgainAt;
+  const webDown = (): boolean => fails.web >= FAILS_MAX && ports.now() < webAgainAt;
+  const timeUp = (work: Work): boolean => {
+    if (work.spent < limitMs) return false;
+    if (fails.web >= FAILS_MAX) short = true;
+    else ports.settled(work.card, "timeout");
+    return true;
+  };
   const searchCommons = async (work: Work, phrases: readonly string[]): Promise<void> => {
+    work.idea = phrases.at(-1) ?? work.idea;
     const skip = (url: string): boolean => used.has(imageKey(url)) || work.refused.has(imageKey(url));
     for (const phrase of phrases) {
       for (;;) {
@@ -197,11 +214,11 @@ export async function huntCovers<File>(
           await ports.sleep(LIMITED_WAIT_MS);
           continue;
         }
-        work.tried.push(phrase);
         if ("down" in answer) {
           if (++fails.commons >= FAILS_MAX) commonsAgainAt = ports.now() + DOWN_MS;
         } else {
           fails.commons = 0;
+          work.tried.push(phrase);
           const have = new Set(work.candidates.map(item => item.url));
           work.candidates.push(...answer.found.filter(item => !have.has(item.url)));
           work.candidates.splice(COVER_ASK_CANDIDATES);
@@ -211,7 +228,7 @@ export async function huntCovers<File>(
     }
   };
   const searchWeb = async (work: Work): Promise<boolean> => {
-    if (fails.web >= FAILS_MAX) {
+    if (webDown()) {
       // Neither service answers: nothing is left to look with.
       if (commonsDown()) fail(webError);
       return false;
@@ -219,15 +236,21 @@ export async function huntCovers<File>(
     going();
     // The card's own words first; after that what the AI thought of last (the way to a picture of an abstract idea).
     const own = [work.card.parent, work.card.title].filter(Boolean).join(" ");
-    const words = work.webs++ % 2 ? (work.tried.at(-1) ?? own) : own;
+    const words = work.webs++ % 2 ? work.idea || own : own;
     let found: CoverCandidate[];
     try {
-      found = await timed(work, () => ports.web(words));
+      // Only a search that worked is time spent on the card.
+      const start = ports.now();
+      found = await ports.web(words);
+      work.spent += ports.now() - start;
       fails.web = 0;
     } catch (error) {
       going();
       webError = error;
-      if (++fails.web >= FAILS_MAX && commonsDown()) fail(error);
+      if (++fails.web >= FAILS_MAX) {
+        webAgainAt = ports.now() + DOWN_MS;
+        if (commonsDown()) fail(error);
+      }
       return false;
     }
     return take(
@@ -235,7 +258,6 @@ export async function huntCovers<File>(
       found.filter(item => !work.refused.has(imageKey(item.url)))
     );
   };
-  let webError: unknown;
 
   /** One look at a group: what the AI says about each card's candidates, then the next search for the ones still without a cover. */
   const look = async (group: readonly Work[]): Promise<void> => {
@@ -254,10 +276,7 @@ export async function huntCovers<File>(
       )
         continue;
       for (const item of offered) work.refused.add(imageKey(item.url));
-      if (work.spent >= limitMs) {
-        ports.settled(work.card, "timeout");
-        continue;
-      }
+      if (timeUp(work)) continue;
       open.push(work);
       const tried = new Set(work.tried.map(item => item.toLowerCase()));
       const fresh = answer.search.filter(item => !tried.has(item.toLowerCase()));
@@ -273,8 +292,7 @@ export async function huntCovers<File>(
     for (const work of left) {
       if (!work) continue;
       if (work.candidates.length) ready.push(work);
-      else if (work.spent >= limitMs) ports.settled(work.card, "timeout");
-      else queue.push(work);
+      else if (!timeUp(work)) queue.push(work);
     }
     queue.unshift(...ready);
   };
@@ -294,7 +312,7 @@ export async function huntCovers<File>(
   await Promise.all(Array.from({ length: GROUPS }, groups));
   await Promise.all(placing);
   // `failure` is set inside the closures above, which the compiler does not follow.
-  const ended = failure as { error: unknown } | null;
+  const ended = (failure as { error: unknown } | null) ?? (short ? { error: webError } : null);
   if (ports.signal.aborted) return { kind: "stopped" };
   return ended ? { kind: "failed", error: ended.error } : { kind: "done" };
 }

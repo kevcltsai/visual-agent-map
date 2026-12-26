@@ -96,7 +96,8 @@ export class ChatCoverFinder {
   }
 
   private standOf(node: MapNode): CoverStand {
-    if (this.host.onTab(node.id) || this.host.locked(node.id)) return "never";
+    if (this.host.onTab(node.id)) return "tab";
+    if (this.host.locked(node.id)) return "never";
     return coverStand(this.host.frontmatterOf(node.path)?.[COVER_KEY], link => this.host.resolveLink(link, node.path));
   }
   private targets(action: RunMapAction, selected: readonly string[]): CoverTargets {
@@ -129,8 +130,8 @@ export class ChatCoverFinder {
     if (!map || !chat) return skipped("ui.map_chat_skip_map_changed");
     if (!this.host.models().search) return skipped("ui.research_needs_web");
     if (!action.all && !action.nodeIds.length && !selected.length) return skipped("ui.map_chat_skip_images_one_card");
-    const { ids: open, kept, never } = this.targets(action, selected);
-    if (!open.length) return skipped("ui.map_chat_skip_covers_none");
+    const { ids: open, kept, never, tab } = this.targets(action, selected);
+    if (!open.length) return skipped(tab.length ? "ui.map_chat_skip_plain_tab" : "ui.map_chat_skip_covers_none");
     const searched = new Set([...this.runs].flatMap(run => [...run.left.keys()]));
     const ids = open.filter(id => !searched.has(id));
     if (!ids.length) return skipped("ui.map_chat_skip_covers_running");
@@ -140,12 +141,15 @@ export class ChatCoverFinder {
       return skipped("ui.map_chat_skip_map_changed");
     const { search, choice } = this.host.models();
     const labels = new Set([choice.model, search ?? choice.model].map(model => this.host.modelLabel(model)));
+    const named = (cards: readonly string[]): MapChatCovers["never"] =>
+      cards.map(id => ({ id, title: this.titleOf(id) }));
     const block: MapChatCovers = {
       total: ids.length,
       kept,
       placed: 0,
       missed: [],
-      never: never.map(id => ({ id, title: this.titleOf(id) })),
+      never: named(never),
+      tab: named(tab),
       broken: [],
       undone: 0,
       unfinished: ids.length,
@@ -223,8 +227,10 @@ export class ChatCoverFinder {
       id => here.nodes.some(node => node.id === id)
     );
     block.state = "searching";
-    if (!this.host.models().search || (await this.confirm())) {
+    const refused = this.host.models().search ? await this.confirm() : skipped("ui.research_needs_web");
+    if (refused) {
       block.state = "stopped";
+      block.reason = "reason" in refused ? refused.reason : undefined;
       return this.host.changed(chat, block);
     }
     block.missed = [];
@@ -255,9 +261,9 @@ export class ChatCoverFinder {
       else {
         // It got a cover, was locked or taken off the map meanwhile.
         block.total--;
-        const node = nodes.get(card.id);
+        const node = host.session().map?.nodes.find(item => item.id === card.id);
         if (node && this.standOf(node) === "never") block.never.push({ id: card.id, title: card.title });
-        else block.kept++;
+        else if (node) block.kept++;
       }
       if (this.runs.has(run) || outcome === "placed") host.changed(run.chat, block);
     };

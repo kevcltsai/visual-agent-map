@@ -5758,10 +5758,32 @@ integrationTest('find_covers: a note that cannot be written is named, and the ot
   h.sources.commons = async phrase => { if (phrase.startsWith('Body')) h.contents.set(h.node('a').path, h.text('a').replace(/^---\n/, '---\nbad: [1, 2\n')); return commons(phrase); };
   await apply(h, [coverAct(h, { all: true })]); await coversDone(h); const block = lastCovers(h);
   eq([block.state, block.placed, block.broken.map(c => c.title), typeof block.again], ['done', 3, ['Body'], 'function']);
+  // An old AI card takes no AI writes: it is named as empty, never counted as one that has a cover.
+  const old = await coverHarness(); old.setKey('a', 'living-node-ownership: old'); await apply(old, [coverAct(old, { nodeIds: [old.ids.a, old.ids.b] })]); await coversDone(old);
+  eq([lastCovers(old).placed, lastCovers(old).kept, lastCovers(old).broken.map(c => c.title)], [1, 0, ['Body']]);
   // Unreadable from the start: nothing is searched for it, and it is known by its file name.
   const gone = await coverHarness(); gone.view.notes.delete(gone.ids.a); const { readNote } = gone.plugin.repo; gone.plugin.repo.readNote = async (path, ...rest) => { if (path === gone.node('a').path) throw new Error('unreadable'); return readNote.call(gone.plugin.repo, path, ...rest); };
   await apply(gone, [coverAct(gone, { nodeIds: [gone.ids.a] })]); await coversDone(gone);
   eq([lastCovers(gone).broken.length, gone.said.asks.length], [1, 0]); assert.doesNotMatch(lastCovers(gone).broken[0].title, /\/|\.md/);
+});
+
+integrationTest('find_covers: a card whose tree shows a tab is named with the way to it, and the line above does not say done while the search goes on', async () => {
+  const h = await coverHarness(); const { plain: tabs } = h.view.treeProof; const holds = tabs.holds.bind(tabs); let on = ['a']; tabs.holds = id => on.some(k => h.ids[k] === id) || holds(id);
+  const { commons } = h.sources; const gate = deferred(); h.sources.commons = async phrase => { await gate.promise; return commons(phrase); };
+  await apply(h, [coverAct(h, { all: true })]); const block = lastCovers(h);
+  eq([block.tab.map(c => c.title), block.never.length, block.total], [['Body'], 0, 3]);
+  assert.ok(findAll(h.view.chat.logEl, i => /go to “Original” first/.test(i.text ?? '')).length);
+  gate.resolve(); await coversDone(h);
+  on = ['a', 'b']; const [none] = await apply(h, [coverAct(h, { nodeIds: [h.ids.a, h.ids.b] })]); assert.equal(none.status, 'skipped'); assert.match(none.reason ?? none.text, /shows a tab/);
+});
+
+integrationTest('find_covers: "look again" that does not start says why; undo counts only the covers it took off', async () => {
+  const h = await coverHarness(); await apply(h, [coverAct(h, { all: true })]); await coversDone(h); const block = lastCovers(h);
+  await h.app.vault.createBinary('mine.png', pngBytes()); h.contents.set(h.node('a').path, h.text('a').replace(/topic-cover: .*/, 'topic-cover: "[[mine.png]]"'));
+  await h.view.history.undo().undo(); eq([block.placed, block.undone], [1, 3]); assert.match(h.text('a'), /mine\.png/);
+  const g = await coverHarness(); g.sources.commons = async () => new Promise(() => {}); await apply(g, [coverAct(g, { all: true })]); const stopped = lastCovers(g); stopped.stop();
+  g.control.decline = true; stopped.again(); await withTimeout(until(() => stopped.reason)); assert.equal(stopped.state, 'stopped');
+  assert.ok(findAll(g.view.chat.logEl, i => i.text === stopped.reason).length, 'the answer says why');
 });
 
 integrationTest('find_covers: a stop while a cover waits for an AI task to let go of its note leaves the card to be looked for again', async () => {

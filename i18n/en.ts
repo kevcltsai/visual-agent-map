@@ -1909,7 +1909,6 @@ export const en = {
     "This question came with a picture, and the reply wants more than anchors and new cards. The picture is not trusted",
   "ui.map_chat_plan_reason_name": "It also names the map",
   "ui.map_chat_plan_reason_covers_replaced_0": "{0} of them have a cover that will be replaced",
-  "ui.map_chat_plan_reason_covers_left_0": "{0} more stay as they are",
   "ui.map_chat_do_add_anchor_0": "Place an anchor: “{0}”",
   "ui.map_chat_do_add_anchor_empty": "Place an anchor (no note)",
   "ui.map_chat_do_move_anchor_0": "Move anchor “{0}”",
@@ -3434,7 +3433,8 @@ export const en = {
   "ui.map_chat_covers_undone_0": "Undone: {0} cover(s) taken off",
   "ui.map_chat_covers_broken_0":
     "{0} still empty: the note could not be written. Open it and check the properties at its top",
-  "ui.map_chat_covers_never_0": "{0} not looked for: the cover is turned off, or the card is locked",
+  "ui.map_chat_covers_never_0": "{0} are not looked for: the cover is turned off, or the card is locked",
+  "ui.map_chat_covers_tab_0": "{0} are not looked for: their tree shows a tab, go to “Original” first",
   "ui.map_growing_0_1": "{0} cards so far. Writing the branch “{1}”",
   "ui.map_growing_stopped_0": "Stopped. The {0} finished cards stay on the map; it is not complete.",
   "ui.map_growing_done_0": "{0} cards written. Finishing…",

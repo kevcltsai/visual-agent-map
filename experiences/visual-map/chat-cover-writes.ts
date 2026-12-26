@@ -1,6 +1,6 @@
 import { type App, TFile } from "obsidian";
 import { abortableSleep } from "../../core/abort";
-import type { CoverCandidate, CoverCard } from "../../core/cover-hunt";
+import type { CoverCandidate, CoverCard, CoverPlaced } from "../../core/cover-hunt";
 import { frontmatter, setFrontmatterKeys } from "../../core/repository-frontmatter";
 import { t } from "../../i18n";
 import type VisualAgentMapPlugin from "../../main";
@@ -47,8 +47,8 @@ export interface CoverStep {
   readonly mapId: string | undefined;
   items: CardUndoItem[];
   entry: Action | null;
-  /** The cards of `items`. */
-  ids: string[];
+  /** The cards the undo or redo that runs has changed. */
+  moved: string[];
   readonly on: CoverStepEvents;
 }
 export interface CoverStepEvents {
@@ -77,7 +77,7 @@ export class ChatCoverWrites {
 
   begin(on: CoverStepEvents): CoverStep {
     const { session } = this.host;
-    return { mapPath: session.path, mapId: session.map?.id, items: [], ids: [], entry: null, on };
+    return { mapPath: session.path, mapId: session.map?.id, items: [], moved: [], entry: null, on };
   }
   place(
     step: CoverStep,
@@ -85,7 +85,7 @@ export class ChatCoverWrites {
     candidate: CoverCandidate,
     file: CoverFile,
     options: PlaceOptions
-  ): Promise<"placed" | "left" | "stopped"> {
+  ): Promise<CoverPlaced> {
     return this.write(step, card.id, candidate, options, async node => {
       const { app } = this.host;
       const name = safeImageName(card.title, file.mime) ?? safeImageName("cover", file.mime);
@@ -102,7 +102,7 @@ export class ChatCoverWrites {
     id: string,
     cover: CoverOrigin & { path: string },
     options: PlaceOptions
-  ): Promise<"placed" | "left" | "stopped"> {
+  ): Promise<CoverPlaced> {
     return this.write(step, id, cover, options, () => Promise.resolve({ path: cover.path, made: null }));
   }
 
@@ -145,7 +145,7 @@ export class ChatCoverWrites {
     origin: CoverOrigin,
     { rewrite, signal }: PlaceOptions,
     picture: (node: MapNode) => Promise<{ path: string; made: TFile | null }>
-  ): Promise<"placed" | "left" | "stopped"> {
+  ): Promise<CoverPlaced> {
     const { app, plugin } = this.host;
     /** The note as it is now may get this cover: none was set or turned off since the search began. */
     const takes = (content: string, path: string): boolean => {
@@ -160,7 +160,7 @@ export class ChatCoverWrites {
         await abortableSleep(HELD_WAIT_MS, signal);
         continue;
       }
-      let outcome: "placed" | "left" | "stopped" | "held" = "left";
+      let outcome: CoverPlaced | "held" = "left";
       let failure: { error: unknown } | null = null;
       // A failure is carried out of the write queue: mutate() shows a Notice of its own for a throw.
       await this.inWrite(async () => {
@@ -171,7 +171,11 @@ export class ChatCoverWrites {
             outcome = "stopped";
             return;
           }
-          if (!(file instanceof TFile) || !this.nodeOf(step, id)) return;
+          if (!this.nodeOf(step, id)) return;
+          if (!(file instanceof TFile)) {
+            outcome = "broken";
+            return;
+          }
           if (this.host.held(node)) {
             outcome = "held";
             return;
@@ -198,7 +202,9 @@ export class ChatCoverWrites {
           outcome = "placed";
           this.remember(step, id, node.path, got.path, origin, before);
         } catch (error) {
-          if (!(error instanceof AiWriterRefusal)) failure = { error };
+          // An old AI card takes no AI writes: it stays empty, and the answer must name it.
+          if (error instanceof AiWriterRefusal) outcome = "broken";
+          else failure = { error };
         } finally {
           // Nothing shows the new file: the note was locked or changed hands at the last moment.
           if (made) await app.fileManager.trashFile(made).catch(() => undefined);
@@ -207,7 +213,7 @@ export class ChatCoverWrites {
       // Both are set inside the closure above, which the compiler does not follow.
       const failed = failure as { error: unknown } | null;
       if (failed) throw failed.error;
-      const ended = outcome as "placed" | "left" | "stopped" | "held";
+      const ended = outcome as CoverPlaced | "held";
       if (ended !== "held") return ended;
     }
   }
@@ -233,28 +239,35 @@ export class ChatCoverWrites {
       });
       if (kept || result !== "written") throw new Error(t("error.map_transaction_stale"));
     };
+    // Only the cards whose cover really changed are told: one that got another cover since is left alone.
+    const told =
+      (run: (scope?: Repository) => Promise<void>) =>
+      async (scope?: Repository): Promise<void> => {
+        await run(scope);
+        step.moved.push(id);
+      };
     const item: CardUndoItem = {
       name: session.notes.get(id)?.title ?? id,
-      undo: change(link, content => setFrontmatterKeys(content, before)),
-      redo: change(before[COVER_KEY] ?? null, content => withFoundCover(content, picture, origin))
+      undo: told(change(link, content => setFrontmatterKeys(content, before))),
+      redo: told(change(before[COVER_KEY] ?? null, content => withFoundCover(content, picture, origin)))
     };
     if (step.entry && session.history.holds(step.entry)) {
       step.items.push(item);
-      step.ids.push(id);
       return;
     }
     step.items = [item];
-    const ids = (step.ids = [id]);
     const entry = joinCardUndo(step.items, t("ui.map_chat_covers_undo_label"), UNDO_AT_ONCE);
     const { undo, redo } = entry;
     entry.undo = async scope => {
       step.on.undoing();
+      step.moved = [];
       await undo(scope);
-      step.on.taken(ids, true);
+      step.on.taken(step.moved, true);
     };
     entry.redo = async scope => {
+      step.moved = [];
       await redo(scope);
-      step.on.taken(ids, false);
+      step.on.taken(step.moved, false);
     };
     step.entry = entry;
     session.history.pushSolo(entry, [id]);

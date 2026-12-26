@@ -44,11 +44,13 @@ export function planReasonText(
       );
     }
     case "many_covers": {
-      const { replaced, left } = coverSides(result.actions);
+      const { replaced, kept, never, tab } = coverSides(result.actions);
       return [
         t("ui.map_chat_plan_reason_many_covers_0", coverCount(result.actions, selectedCount)),
         ...(replaced ? [t("ui.map_chat_plan_reason_covers_replaced_0", replaced)] : []),
-        ...(left ? [t("ui.map_chat_plan_reason_covers_left_0", left)] : [])
+        ...(kept ? [t("ui.map_chat_covers_kept_0", kept)] : []),
+        ...(never ? [t("ui.map_chat_covers_never_0", never)] : []),
+        ...(tab ? [t("ui.map_chat_covers_tab_0", tab)] : [])
       ].join(t("ui.model_menu_comma"));
     }
     case "new_map":

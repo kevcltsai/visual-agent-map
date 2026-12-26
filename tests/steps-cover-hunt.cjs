@@ -152,6 +152,28 @@ test('cover hunt: Commons that stopped answering is asked again after a while', 
   assert.deepEqual(outcomes(w), ['placed']);
 });
 
+test('cover hunt: only the web search does not work: its time is not the card\'s, and a card left empty is not called out of time', async () => {
+  const w = world({ web: async () => { w.webs.push(1); w.now += 170_000; throw new Error('search is off'); } });
+  const { commons } = w.ports;
+  w.ports.commons = async phrase => (phrase.startsWith('Topic c0') ? { ms: 500, found: [] } : commons(phrase));
+  const end = await w.run(cards(3));
+  assert.equal(end.kind, 'failed'); assert.equal(end.error.message, 'search is off');
+  assert.deepEqual([...w.ended.keys()].sort(), ['c1', 'c2'], 'the others got theirs; c0 has no outcome and can be looked for again');
+  assert.ok(w.asks.length > 10, 'c0 had its whole time on what still worked');
+  // It works again after a while: the card gets its cover.
+  let broken = 3;
+  const back = world({ web: async words => { back.now += 1000; if (broken-- > 0) throw new Error('busy'); return [picture(words, 'web')]; }, commons: async () => { back.now += 10_000; return { ms: 100, found: [] }; } });
+  await back.run([card('a')], 900_000); assert.deepEqual(outcomes(back), ['placed']);
+});
+
+test('cover hunt: a phrase Commons did not answer is not told to the AI as one that found nothing', async () => {
+  let down = true; const w = world();
+  w.ports.commons = async phrase => { if (down) { down = false; w.lost = phrase; return { ms: 100, down: true }; } return { ms: 500, found: [] }; };
+  w.ports.web = async () => [picture('x', 'web')];
+  await w.run([card('a')]);
+  assert.ok(w.lost && w.asks.every(group => group.every(item => !item.tried.includes(w.lost))));
+});
+
 test('cover hunt: a note held by another task does not hold up the other cards', async () => {
   const w = world();
   let release; const held = new Promise(resolve => { release = resolve; });
@@ -167,7 +189,7 @@ const nodes = [['a', null], ['b', 'a'], ['c', 'b'], ['d', 'a']].map(([id, parent
 const stands = { a: 'open', b: 'has', c: 'open', d: 'never' };
 const targets = (action, selected = []) => plain(coverTargets(nodes, { nodeIds: [], ...action }, selected, id => stands[id]));
 
-const out = (ids, kept = 0, never = [], replaced = 0) => ({ ids, replaced, kept, never });
+const out = (ids, kept = 0, never = [], replaced = 0, tab = []) => ({ ids, replaced, kept, never, tab });
 
 test('cover targets: one card, the selection, a branch and the whole map; the program works out the cards, not the model', () => {
   assert.deepEqual(targets({ nodeIds: ['c'] }), out(['c']));

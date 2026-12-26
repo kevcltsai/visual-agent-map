@@ -118,7 +118,7 @@ export const retryableCheck = (message: MapChatMessage): boolean =>
 const NAMED_MAX = 20;
 /** How a cover search stands: what is placed, then the cards still empty by reason and by name, then how many keep their cover. */
 export function coverWords(block: MapChatCovers): { head: string; more: { text: string; cards?: string }[] } {
-  const { state, placed, total, missed, broken, never, unfinished, kept, undone } = block;
+  const { state, placed, total, missed, broken, never, tab, unfinished, kept, undone, reason } = block;
   const names = (cards: readonly MapChatCoverCard[]): string => {
     const shown = cards.slice(0, NAMED_MAX).map(card => clip(card.title, 80));
     return shown.join(t("ui.map_chat_kind_choice_topics_separator")) + (cards.length > NAMED_MAX ? "…" : "");
@@ -127,7 +127,7 @@ export function coverWords(block: MapChatCovers): { head: string; more: { text: 
     state === "searching"
       ? t("ui.map_chat_covers_searching_0_1", placed, total)
       : state === "failed"
-        ? t("ui.map_chat_covers_failed_0_1_2", placed, unfinished, clip(block.reason ?? "", 160))
+        ? t("ui.map_chat_covers_failed_0_1_2", placed, unfinished, clip(reason ?? "", 160))
         : undone && !placed
           ? t("ui.map_chat_covers_undone_0", undone)
           : state === "stopped"
@@ -136,11 +136,13 @@ export function coverWords(block: MapChatCovers): { head: string; more: { text: 
   const rows: [MapChatCoverCard[], string][] = [
     [missed, t("ui.map_chat_covers_missed_0_1", missed.length, Math.round(COVER_CARD_MS / 60_000))],
     [broken, t("ui.map_chat_covers_broken_0", broken.length)],
-    [never, t("ui.map_chat_covers_never_0", never.length)]
+    [never, t("ui.map_chat_covers_never_0", never.length)],
+    [tab, t("ui.map_chat_covers_tab_0", tab.length)]
   ];
   return {
     head,
     more: [
+      ...(state === "stopped" && reason ? [{ text: clip(reason, 160) }] : []),
       ...(undone && placed ? [{ text: t("ui.map_chat_covers_undone_0", undone) }] : []),
       ...rows.flatMap(([cards, text]) => (cards.length ? [{ text, cards: names(cards) }] : [])),
       ...(kept ? [{ text: t("ui.map_chat_covers_kept_0", kept) }] : [])
@@ -389,6 +391,8 @@ export interface MapChatCovers {
   kept: number;
   /** Cards without a cover that are not looked for: it is turned off, or the card is locked. */
   never: MapChatCoverCard[];
+  /** Cards that are not looked for because their tree shows a tab. */
+  tab: MapChatCoverCard[];
   placed: number;
   /** Cards whose time ran out: the only reason a card that was looked for stays empty. */
   missed: MapChatCoverCard[];
@@ -399,7 +403,7 @@ export interface MapChatCovers {
   /** Cards without an outcome yet; after a stop or a failure, the ones not looked for to the end. */
   unfinished: number;
   state: "searching" | "done" | "stopped" | "failed";
-  /** Why the search broke off. */
+  /** Why the search broke off, or why "look again" did not start. */
   reason?: string;
   modelLabel: string;
   stop?(): void;

@@ -91,6 +91,8 @@ export interface CoverTargets {
   kept: number;
   /** Cards without a cover that are not looked for: it is turned off, or the card is locked. */
   never: string[];
+  /** Cards that are not looked for because their tree shows a tab. */
+  tab: string[];
 }
 export type MapChatActionKind = (typeof MAP_CHAT_ACTION_KINDS)[number];
 /** The kinds that change a book plan's structure or text: grouped into `edit_book_structure` (the first four) or dropped while the plan is being re-planned. */

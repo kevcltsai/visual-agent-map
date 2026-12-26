@@ -2,8 +2,8 @@ import { subtreeIds } from "./subtree-ids";
 import type { CoverTargets, MapChatAction } from "./steps/map-chat/step";
 
 export type RunMapAction = Extract<MapChatAction, { kind: "run_map_action" }>;
-/** Whether a card may get a cover: it has none, it has one, or it is not to be touched (cover turned off, AI lock, a tab). */
-export type CoverStand = "open" | "has" | "never";
+/** Whether a card may get a cover: it has none, it has one, it is not to be touched (cover turned off, AI lock), or its tree shows a tab. */
+export type CoverStand = "open" | "has" | "never" | "tab";
 
 /**
  * The cards a find_covers works on. "All" and "branch" are worked out here from the map, never from the list the model wrote, so no
@@ -20,10 +20,10 @@ export function coverTargets(
   const named = action.nodeIds.length ? action.nodeIds : selected;
   const wanted = action.all ? [...known] : [...(action.branch ? subtreeIds(nodes, named) : new Set(named))];
   if (action.all) wanted.push(...action.nodeIds.filter(id => !known.has(id)));
-  const out: CoverTargets = { ids: [], replaced: 0, kept: 0, never: [] };
+  const out: CoverTargets = { ids: [], replaced: 0, kept: 0, never: [], tab: [] };
   for (const id of wanted) {
     const stand = known.has(id) ? standOf(id) : "open";
-    if (stand === "never") out.never.push(id);
+    if (stand === "never" || stand === "tab") out[stand].push(id);
     else if (stand === "has" && !action.rewrite) out.kept++;
     else {
       out.ids.push(id);
@@ -43,12 +43,19 @@ export function coverCount(actions: readonly MapChatAction[], selectedCount: num
 }
 
 /** What the find_covers of a reply leave alone and what they replace, for the plan that asks first. */
-export function coverSides(actions: readonly MapChatAction[]): { replaced: number; left: number } {
-  const sides = { replaced: 0, left: 0 };
+export function coverSides(actions: readonly MapChatAction[]): {
+  replaced: number;
+  kept: number;
+  never: number;
+  tab: number;
+} {
+  const sides = { replaced: 0, kept: 0, never: 0, tab: 0 };
   for (const action of actions)
     if (action.kind === "run_map_action" && action.covers) {
       sides.replaced += action.covers.replaced;
-      sides.left += action.covers.kept + action.covers.never.length;
+      sides.kept += action.covers.kept;
+      sides.never += action.covers.never.length;
+      sides.tab += action.covers.tab.length;
     }
   return sides;
 }

@@ -2145,7 +2145,7 @@ integrationTest('parent merge (AI): a kept draft that is taken backs up the pare
     return { h, saves, draft, edited: h.contents.get(h.parent.path) };
   };
   const { h, saves, draft, edited } = await run();
-  assert.equal(draft.title, 'My name'); assert.match(draft.about, /replaces the text of the parent card, after a backup/);
+  assert.equal(draft.title, 'My name'); assert.match(draft.about, /replaces the text of the parent card/);
   assert.equal(await draft.use(), undefined);
   assert.deepEqual(saves, [[h.parent.path, edited]]);
   const note = await h.repo.readNote(h.parent.path); assert.match(note.detail, /Merged D/); assert.equal(note.title, 'My name');

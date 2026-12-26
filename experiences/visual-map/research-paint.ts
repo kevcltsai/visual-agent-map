@@ -585,7 +585,7 @@ export class ResearchPaint {
       .addEventListener("click", () =>
         open(replaced, { seen: () => {}, quiet: () => store.dropReplaced(mapId, only) })
       );
-    const close = t("ui.run_replaced_close");
+    const close = t(replaced.some(item => item.backup) ? "ui.run_replaced_close" : "ui.run_left_quiet");
     chip
       .createEl("button", {
         cls: "vam-just-done-close",

@@ -54,15 +54,15 @@ const scene = (id, cases) => scenes.set(id, cases);
 /** What only names a button or stands in many places says nothing about whether the mark is gone. */
 const own = mark => mark.keys.filter(key => !(key in (mark.notShown ?? {})));
 
-const left = (kind, count, saved = true) => ({
-  put: (disk, n) => { disk.storage['vam-just-done:m'] = { done: [], left: ids(n).map((card, i) => ({ kind, id: card, ...(saved ? { backup: `Backup/${i + 1}.md` } : {}) })) }; },
+const left = (kind, count) => ({
+  put: (disk, n) => { disk.storage['vam-just-done:m'] = { done: [], left: ids(n).map((card, i) => ({ kind, id: card, backup: `Backup/${i + 1}.md` })) }; },
   count
 });
 /** Whatever the screen says about cards a run left: the orange count, and any other text over the map with a number in it. */
 const overMap = el => said('vam-research-progress-open')(el) + said('vam-run-replaced')(el);
 scene('run-left', {
   replaced: left('unsure', overMap),
-  'replaced, old text not saved': left('unsure', overMap, false),
+  'replaced, old text not saved': { open: (view, _plugin, n, again) => { if (!again) for (const id of ids(n)) view.noteRecord.justDone.unsure('m', id, `${id}.md`); }, count: overMap },
   ...Object.fromEntries(['locked', 'vague', 'nothing', 'changed', 'busy'].map(kind => [kind, left(kind, overMap)])),
   // Said once for the whole run, whatever the number of cards.
   ...Object.fromEntries(['cross', 'not-started'].map(kind => [kind, { put: disk => { disk.storage['vam-just-done:m'] = { done: [], left: [{ kind, id: '' }] }; }, count: overMap, few: () => 1 }])),

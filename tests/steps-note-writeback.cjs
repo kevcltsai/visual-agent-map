@@ -418,21 +418,21 @@ test('fresh: the old log lines stay in front, the AI log lines go, one line name
   const fresh = W.composeWriteback({
     mode: 'fresh', oldDetail: OLD,
     aiDetail: `${section(names.core, '全新結論')}\n\n${section(names.log, `${TODAY}　AI 自己寫的\n本次無新增內容。`)}`,
-    summary: 's', template: standard, language: 'zh-TW', now: NOW, backupPath: '筆記風格/備份/筆記/T 2026-11-03 090807.md'
+    summary: 's', template: standard, language: 'zh-TW', now: NOW
   });
   assert.equal(fresh.ok, true);
-  assert.deepEqual(plain(logBody(fresh.detail)), ['2026-01-01　舊紀錄一', '2026-02-01　舊紀錄二', `${TODAY}　已重新寫入，舊版備份在 T 2026-11-03 090807.md`]);
+  assert.deepEqual(plain(logBody(fresh.detail)), ['2026-01-01　舊紀錄一', '2026-02-01　舊紀錄二', `${TODAY}　已重新寫入`]);
   assert.ok(!fresh.detail.includes('CANARY-舊判斷-4821'));
   assert.ok(!fresh.detail.includes('AI 自己寫的'));
   assert.deepEqual(plain(fresh.record.inserts), []);
-  const en = W.composeWriteback({ mode: 'fresh', oldDetail: '### Update log\n\n2026-01-01　old', aiDetail: '### Core conclusions\n\nNew', summary: 's', template: W.standardTemplate('en'), language: 'en', now: NOW, backupPath: 'B/x.md' });
-  assert.deepEqual(plain(logBody(en.detail, 'Update log')), ['2026-01-01　old', `${TODAY}　Rewritten; the earlier version is backed up at x.md`]);
+  const en = W.composeWriteback({ mode: 'fresh', oldDetail: '### Update log\n\n2026-01-01　old', aiDetail: '### Core conclusions\n\nNew', summary: 's', template: W.standardTemplate('en'), language: 'en', now: NOW });
+  assert.deepEqual(plain(logBody(en.detail, 'Update log')), ['2026-01-01　old', `${TODAY}　Rewritten`]);
 });
 
 test('a structure with no log section gets an Update log section at the end in merge, top and fresh', () => {
   const heading = `### ${names.log}`;
   const oldDetail = section(names.core, '舊');
-  const base = { oldDetail, summary: '摘要 X', template: noLogTemplate, language: 'zh-TW', now: NOW, backupPath: 'B/x.md' };
+  const base = { oldDetail, summary: '摘要 X', template: noLogTemplate, language: 'zh-TW', now: NOW };
   const merge = W.composeWriteback({ ...base, mode: 'merge', aiDetail: section(names.core, '新') });
   assert.ok(merge.detail.endsWith(`${section(names.core, '新')}\n\n${heading}\n\n${TODAY}　摘要 X`));
   const top = W.composeWriteback({ ...base, mode: 'top', aiDetail: section(names.core, '新') });
@@ -440,7 +440,7 @@ test('a structure with no log section gets an Update log section at the end in m
   assert.equal(cutInserts(top), oldDetail);
   assert.ok(top.detail.endsWith(`${heading}\n\n${TODAY}　摘要 X`));
   const fresh = W.composeWriteback({ ...base, mode: 'fresh', aiDetail: section(names.core, '新') });
-  assert.ok(fresh.detail.endsWith(`${heading}\n\n${TODAY}　已重新寫入，舊版備份在 x.md`));
+  assert.ok(fresh.detail.endsWith(`${heading}\n\n${TODAY}　已重新寫入`));
   // The old note already has the log section: top and fresh add one line there, not a second section.
   const withLog = W.composeWriteback({ ...base, mode: 'top', oldDetail: `${oldDetail}\n\n${heading}\n\n2026-01-01　舊`, aiDetail: section(names.core, '新') });
   assert.equal(count(withLog.detail, heading), 1);
@@ -449,7 +449,7 @@ test('a structure with no log section gets an Update log section at the end in m
 
 test('every mode adds exactly one log line to the old count, placeholder lines not counted', () => {
   const old = `${section(names.core, '舊')}\n\n${section(names.log, '本次無新增內容。')}`;
-  const base = { oldDetail: old, summary: '摘要', template: standard, language: 'zh-TW', now: NOW, backupPath: 'B' };
+  const base = { oldDetail: old, summary: '摘要', template: standard, language: 'zh-TW', now: NOW };
   const ai = `${section(names.core, '新')}\n\n${section(names.log, '本次無新增內容。')}`;
   const merge = W.composeWriteback({ ...base, mode: 'merge', aiDetail: ai });
   assert.deepEqual(plain(logBody(merge.detail)), [`${TODAY}　摘要`]);
@@ -514,7 +514,7 @@ const MSG = {
   stopped: TRANSLATED('ui.research_stopped_existing_content_was_preserved')
 };
 const MAP_PATH = 'Agent Workspace/Topics/map-a/Map.md';
-const BACKUP_FILE = /^\.visual-agent-map\/note-backups\/[\w-]+ [\w-]+\/主題 \d{4}-\d{2}-\d{2} \d{6}(?: \(\d+\))?\.md$/;
+const BACKUP_FILE = /^\.visual-agent-map\/note-versions\/[\w-]+\/[\w-]+ [\w-]+\/主題 \d{4}-\d{2}-\d{2} \d{6}(?: \(\d+\))?\.md$/;
 const backupKeys = files => [...files.keys()].filter(key => BACKUP_FILE.test(key));
 const anyBackupFolder = files => [...files.keys()].some(key => key.startsWith('.visual-agent-map'));
 
@@ -628,7 +628,7 @@ test('merge through the real run: undo restores the old Detail and the log gains
   assert.equal((await w.saved()).detail, w.before.detail);
 });
 
-test('fresh through the real run: the whole note file is backed up byte for byte first, the old log lines stay, one line names the backup, undo restores (counterexamples 8, 11)', async () => {
+test('fresh through the real run: the whole note file is backed up byte for byte first, the old log lines stay, one line says so, undo restores (counterexamples 8, 11)', async () => {
   // The backup is the file as it was before the run (status and stamp included), not the file at write time (status running).
   const w = await wiring({ kind: 'topic', reply: () => { w.atAnswer = w.raw(); return reply(`### ${names.core}\n\n全新結論 F1\n\n### ${names.log}\n\n2099-01-01　AI 的紀錄`); } });
   const rawBefore = w.raw();
@@ -644,7 +644,7 @@ test('fresh through the real run: the whole note file is backed up byte for byte
   const log = logBody(saved.detail);
   assert.deepEqual(log.slice(0, 2), ['2026-01-01　舊紀錄一', '2026-02-01　舊紀錄二'], 'old log lines first, unchanged');
   assert.equal(log.length, 3);
-  assert.ok(log[2].endsWith(` ${backups[0].split('/').pop()}`) && !log.some(line => line.includes('AI 的紀錄')));
+  assert.ok(log[2].endsWith('　已重新寫入') && !log.some(line => line.includes('AI 的紀錄')));
   await w.view.history.undo().undo();
   assert.equal((await w.saved()).detail, w.before.detail);
   assert.equal(w.calls.asks.length, 1);
@@ -945,7 +945,7 @@ test('not touched by the write-back: merge-topics and AIM never import it, and t
   const path = require('node:path');
   const walk = dir => fs.readdirSync(path.join(S.root, dir), { withFileTypes: true }).flatMap(entry => entry.isDirectory() ? (entry.name === 'node_modules' || entry.name === 'tests' ? [] : walk(path.join(dir, entry.name))) : /\.ts$/.test(entry.name) ? [path.join(dir, entry.name)] : []);
   const users = ['experiences', 'core', 'ai'].flatMap(walk).filter(file => /note-writeback/.test(fs.readFileSync(path.join(S.root, file), 'utf8')));
-  assert.deepEqual(users.sort(), ['experiences/visual-map/ai-note-write.ts', 'experiences/visual-map/card-research.ts', 'experiences/visual-map/integrate-children.ts', 'experiences/visual-map/note-backup.ts', 'experiences/visual-map/research-proof.ts', 'experiences/visual-map/research-write.ts', 'experiences/visual-map/topic-run-ports.ts']);
+  assert.deepEqual(users.sort(), ['experiences/visual-map/ai-note-write.ts', 'experiences/visual-map/card-research.ts', 'experiences/visual-map/deleted-notes.ts', 'experiences/visual-map/integrate-children.ts', 'experiences/visual-map/note-backup.ts', 'experiences/visual-map/research-proof.ts', 'experiences/visual-map/research-write.ts', 'experiences/visual-map/topic-run-ports.ts']);
   const selection = fs.readFileSync(path.join(S.root, 'experiences/visual-map/selection-synthesis-run.ts'), 'utf8');
   assert.ok(selection.length > 1000);
   assert.doesNotMatch(selection, /composeWrite|updateMode|chartGuard/, 'selection synthesis does not go through the write-back');
@@ -1089,9 +1089,9 @@ test('F1 fresh: a note file that cannot be read stops the run before any AI call
 // F1: the log line the plugin writes uses the list marker of the old log lines.
 test('F1 log line marker: top, fresh and a merge supplement follow the old log lines ("- " stays "- "); no old line keeps the template way', () => {
   const dashed = `${section(names.core, '舊')}\n\n${section(names.log, '- 2026-01-01　舊一\n- 2026-02-01　舊二')}`;
-  const base = { oldDetail: dashed, summary: '摘要', template: standard, language: 'zh-TW', now: NOW, backupPath: 'B/x.md' };
+  const base = { oldDetail: dashed, summary: '摘要', template: standard, language: 'zh-TW', now: NOW };
   assert.deepEqual(plain(logBody(W.composeWriteback({ ...base, mode: 'top', aiDetail: section(names.core, '新') }).detail)), ['- 2026-01-01　舊一', '- 2026-02-01　舊二', `- ${TODAY}　摘要`]);
-  assert.deepEqual(plain(logBody(W.composeWriteback({ ...base, mode: 'fresh', aiDetail: section(names.core, '新') }).detail)).slice(2), [`- ${TODAY}　已重新寫入，舊版備份在 x.md`]);
+  assert.deepEqual(plain(logBody(W.composeWriteback({ ...base, mode: 'fresh', aiDetail: section(names.core, '新') }).detail)).slice(2), [`- ${TODAY}　已重新寫入`]);
   assert.deepEqual(plain(logBody(W.composeWriteback({ ...base, mode: 'merge', aiDetail: `${section(names.core, '新')}\n\n${section(names.log, '- 2026-01-01　舊一\n- 2026-02-01　舊二')}` }).detail)), ['- 2026-01-01　舊一', '- 2026-02-01　舊二', `- ${TODAY}　摘要`]);
   // Plain old lines stay plain, and with no old line the line is written as the template does (no marker).
   const plainOld = `${section(names.core, '舊')}\n\n${section(names.log, '2026-01-01　舊一')}`;
@@ -1108,7 +1108,7 @@ const LOG_DEF_OLD = [
   '[^1]: 早期文獻回顧，2025 年整理。', '  續行文字'
 ].join('\n');
 const LOG_DEF_TAIL = ['[^1]: 早期文獻回顧，2025 年整理。', '  續行文字'];
-const logDefBase = { oldDetail: LOG_DEF_OLD, summary: '摘要', template: standard, language: 'zh-TW', now: NOW, backupPath: 'B/x.md' };
+const logDefBase = { oldDetail: LOG_DEF_OLD, summary: '摘要', template: standard, language: 'zh-TW', now: NOW };
 
 test('T8 F1 top: the new log line starts with "- ", follows the old log line and comes before the footnote definition; old text byte-identical', () => {
   const result = W.composeWriteback({ ...logDefBase, mode: 'top', aiDetail: section(names.core, '新結論') });
@@ -1134,7 +1134,7 @@ test('T8 F1 merge: a footnote definition after the log is not a log line; the ne
 test('T8 F1 fresh: the old footnote definition is not copied into the new log; marker kept; the AI definition stays after the log', () => {
   const ai = `${section(names.core, '全新[^2]')}\n\n${section(names.log, '本次無新增內容。')}\n\n[^2]: 新來源`;
   const result = W.composeWriteback({ ...logDefBase, mode: 'fresh', aiDetail: ai });
-  assert.deepEqual(plain(logBody(result.detail).slice(0, 2)), ['- 2026-10-02　整理早期文獻回顧。', `- ${TODAY}　已重新寫入，舊版備份在 x.md`]);
+  assert.deepEqual(plain(logBody(result.detail).slice(0, 2)), ['- 2026-10-02　整理早期文獻回顧。', `- ${TODAY}　已重新寫入`]);
   assert.ok(!result.detail.includes('早期文獻回顧，2025'), 'old definition not copied');
   assert.ok(result.detail.trimEnd().endsWith('[^2]: 新來源'));
 });
@@ -1233,7 +1233,7 @@ test('K1 top: a user structure with the old names behaves as before (names win, 
 const calloutBody = (callouts) => `### 核心結論\n\n${callouts}\n\n### 更新紀錄\n\n2026-01-01　舊`;
 const calloutRun = (mode, callouts, extra = {}) => W.composeWriteback({
   mode, oldDetail: '### 核心結論\n\n舊\n\n### 更新紀錄\n\n2026-01-01　舊', aiDetail: mode === 'top' ? `### 核心結論\n\n${callouts}` : calloutBody(callouts),
-  summary: '摘要', template: standard, language: 'zh-TW', now: NOW, backupPath: 'B/x.md', ...extra
+  summary: '摘要', template: standard, language: 'zh-TW', now: NOW, ...extra
 }).detail;
 
 test('callout titles: zh-TW bare headers get a title in merge, fresh and top (summary, fold, upper case, nested)', () => {
@@ -1250,7 +1250,7 @@ test('callout titles: zh-TW bare headers get a title in merge, fresh and top (su
 
 test('callout titles: en output, code blocks, titled callouts and old Detail header lines stay unchanged', () => {
   const ai = '> [!summary]\n> a';
-  const en = W.composeWriteback({ mode: 'fresh', oldDetail: '### Update log\n\n2026-01-01　old', aiDetail: `### Core conclusions\n\n${ai}`, summary: 's', template: W.standardTemplate('en'), language: 'en', now: NOW, backupPath: 'B/x.md' });
+  const en = W.composeWriteback({ mode: 'fresh', oldDetail: '### Update log\n\n2026-01-01　old', aiDetail: `### Core conclusions\n\n${ai}`, summary: 's', template: W.standardTemplate('en'), language: 'en', now: NOW });
   assert.ok(en.detail.includes('> [!summary]\n> a') && !en.detail.includes('> [!summary] '), 'en unchanged');
   const code = calloutRun('merge', '```md\n> [!tip]\n```\n\n~~~\n> [!tip]\n~~~');
   assert.equal(count(code, '> [!tip]\n'), 2, 'fenced lines unchanged');
@@ -1272,7 +1272,7 @@ const stuck = [
   `### ${names.log}`, '', '2026-12-13　舊紀錄', '', PIC_A, '', LINK_A, '', '自己寫的一行', PIC_B
 ].join('\n');
 const rewrite = (mode, oldDetail, reply, { restore = true } = {}) =>
-  W.composeWriteback({ mode, oldDetail, aiDetail: restore ? W.restoreDroppedMedia(reply, oldDetail).detail : reply, summary: '摘要', template: standard, language: 'zh-TW', now: NOW, backupPath: 'B/x.md' });
+  W.composeWriteback({ mode, oldDetail, aiDetail: restore ? W.restoreDroppedMedia(reply, oldDetail).detail : reply, summary: '摘要', template: standard, language: 'zh-TW', now: NOW });
 const newReply = `${section(names.core, '新結論')}\n\n${section(names.sources, '- [[新來源]]')}`;
 
 test('fresh and merge: a picture stuck in the update log ends up once, with its source link, before the sources', () => {

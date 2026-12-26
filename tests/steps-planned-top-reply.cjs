@@ -246,7 +246,7 @@ for (const mode of ['merge', 'fresh']) test(`planned ${mode}: an empty section g
       `### ${N[4]}`, '', nothing, '', '[^1]: [Title](https://a.example/r)', '',
       `### ${log}`, '', nothing
     ].join('\n');
-    const write = (planned, text = aiDetail) => W.composeWriteback({ mode, oldDetail: '', aiDetail: text, planned, summary: 'S', template: T, language: 'en', now: new Date(2026, 11, 7), backupPath: 'b.md' }).detail;
+    const write = (planned, text = aiDetail) => W.composeWriteback({ mode, oldDetail: '', aiDetail: text, planned, summary: 'S', template: T, language: 'en', now: new Date(2026, 11, 7) }).detail;
     const on = write(true), off = write(false);
     const gone = new Set([`### ${N[1]}`, '#### Sub']);
     const lines = text => text.split('\n').filter(line => line.trim());
@@ -264,7 +264,7 @@ for (const mode of ['merge', 'fresh']) test(`planned ${mode}: an empty section g
 for (const mode of ['merge', 'fresh']) test(`planned ${mode}: a left-out line never joins a backtick and an inline script`, () => {
   for (const script of ['$= dv.container.innerHTML = 1`', '= this.file.name`']) {
     const aiDetail = neutralizeAiMarkdown(`### ${N[0]}\n\nText \`\nNo new content this time\n${script}`, { topicCard: true });
-    const { detail } = W.composeWriteback({ mode, oldDetail: '', aiDetail, planned: true, summary: 'S', template: T, language: 'en', now: new Date(2026, 11, 7), backupPath: 'b.md' });
+    const { detail } = W.composeWriteback({ mode, oldDetail: '', aiDetail, planned: true, summary: 'S', template: T, language: 'en', now: new Date(2026, 11, 7) });
     assert.ok(detail.includes('Text `') && !detail.includes('No new content'));
     assert.doesNotMatch(detail, /`[\s>]*\$?=/, script);
   }

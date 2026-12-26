@@ -307,7 +307,8 @@ export const en = {
   "ui.multi_research": "Research",
   "ui.multi_research_title": "Full research of the selected cards",
   "ui.multi_research_intro": "Researches the {0} selected cards in the background, normally within {1} AI calls.",
-  "ui.multi_research_replaces": "Text already in a card is replaced as a whole; the old version is backed up first.",
+  "ui.multi_research_replaces":
+    "Text already in a card is replaced as a whole; the old version is kept until you close Obsidian.",
   "ui.multi_research_topics": "Cards to research",
   "ui.batch_failed_count": "{0} failed",
   "ui.shallow_research_counts": "Quick research of the subcards: {0} of {1} done",
@@ -986,11 +987,12 @@ export const en = {
   "ui.summary_refused_too_many": "A bracket can hold at most 50 cards.",
   "ui.summary_layout_unsupported": "This arrangement does not support summary brackets yet.",
   "ui.summary_cross_side": "Select cards on one side only; a bracket cannot span both halves of a balanced map.",
-  "ui.summary_rewritten_0": 'The AI rewrote the summary of "{0}". The old note is backed up; you can also undo.',
+  "ui.summary_rewritten_0":
+    'The AI rewrote the summary of "{0}". You can undo it; the old note is kept until you close Obsidian.',
   "ui.summary_rewrite_failed_0": 'The summary of "{0}" was not rewritten; your text is unchanged.',
   "ui.summary_rewrite_changed_meanwhile_0": '"{0}" changed meanwhile, so the new summary was not saved.',
   "ui.summary_unsure_backed_up_0":
-    '{0} summary(ies) of unknown origin were updated. To get the old text back, right-click the card and choose More > "Open the earlier version".',
+    '{0} summary(ies) of unknown origin were updated. To get the old text back, right-click the card before you close Obsidian and choose More > "Open the earlier version".',
   "ui.export_or_share_map": "Export or share map",
   "ui.share": "Share",
   "ui.share_markdown": "Markdown",
@@ -1092,9 +1094,9 @@ export const en = {
   "ui.merge_draft_stale":
     "A source card changed or left the map, so nothing was merged. To merge, select the cards again.",
   "ui.merge_draft_about":
-    "These cards were changed while AI was merging them, so the draft does not have those changes, and it was not checked for lost numbers or links. “Use this one” makes the merged card; the cards it replaces keep their notes in Unassigned, and Undo takes it back. The draft is gone once Obsidian is closed.",
+    "These cards were changed while AI was merging them, so the draft does not have those changes, and it was not checked for lost numbers or links. “Use this one” makes the merged card; the cards it replaces keep their notes in Unassigned, and Undo takes it back. The draft is kept until you close Obsidian.",
   "ui.merge_draft_about_parent":
-    "These cards were changed while AI was merging them, so the draft does not have those changes, and it was not checked for lost numbers or links. “Use this one” replaces the text of the parent card, after a backup of what is there now; the cards under it that it takes in keep their notes in Unassigned, and Undo takes it all back. The draft is gone once Obsidian is closed.",
+    "These cards were changed while AI was merging them, so the draft does not have those changes, and it was not checked for lost numbers or links. “Use this one” replaces the text of the parent card; the cards under it that it takes in keep their notes in Unassigned. Undo takes it all back. The draft and the parent card's old version are kept until you close Obsidian.",
   "ui.merge_draft_kept":
     "The cards were changed while AI was merging them, so nothing was merged. What AI wrote waits as a draft under “to look at” above the map.",
   "log.merge_failed": "AI merge failed",
@@ -1544,7 +1546,7 @@ export const en = {
   "ui.map_chat_auto_apply_more": "Details",
   "ui.map_chat_auto_apply_less": "Hide details",
   "ui.map_chat_auto_apply_warning":
-    "Research, summary rewrites and creating or updating notes happen directly, without stopping for your Apply, all the way to the end or until you press Stop. Text from the web can carry instructions that make the AI rewrite notes; every change can be undone or restored from a note backup. Deleting, merging, creating or switching mind maps and changing files outside the map folder still ask you first.",
+    "Research, summary rewrites and creating or updating notes happen directly, without stopping for your Apply, all the way to the end or until you press Stop. Text from the web can carry instructions that make the AI rewrite notes; until you close Obsidian you can undo every change or open the earlier version. Deleting, merging, creating or switching mind maps and changing files outside the map folder still ask you first.",
   "ui.map_chat_auto_round_calls_0_1_2": "Automatic continuation · round {0} · AI calls used {1}/{2}",
   "ui.map_chat_auto_applied_0": "Applied directly: {0}",
   "ui.map_chat_auto_applied_research_0": "full research {0}",
@@ -2699,6 +2701,7 @@ export const en = {
   "note.earlier_research_sources": "Sources from earlier research",
   "note.no_new_information": "No new information in this task.",
   "note.writeback_fresh_replaced_0": "Rewritten; the earlier version is backed up at {0}",
+  "note.writeback_fresh": "Rewritten",
   "note.callout_titles_1": "none",
   "note.callout_titles_2": "none",
   "note.callout_titles_3": "none",
@@ -3245,7 +3248,8 @@ export const en = {
     "Rewrite the whole note so old and new findings read as one. Findings that disagree are both kept and marked.",
   "ui.editor_update_desc_top":
     "Keep the old text as it is and put the new findings at the top of each section, under a dated heading.",
-  "ui.editor_update_desc_fresh": "Replace the note with the new findings only. The old note is backed up first.",
+  "ui.editor_update_desc_fresh":
+    "Replace the note with the new findings only. The old note is kept until you close Obsidian.",
   "ui.editor_example_caption":
     "Sample note. It shows the section names of the chosen structure and the shape the format rules give; no AI is used.",
   "ui.editor_example_label": "Sample note",
@@ -3747,13 +3751,13 @@ export const en = {
   "ui.book_remove": "Back to plain mind map",
   "ui.book_abandon_title": "Give up this picture book?",
   "ui.book_abandon_body":
-    "Chapters already written keep the book's text (what the cards held before the book is in the backups). Only this bar, the book plan and the proofreading boxes in the chapters are removed, and the map becomes a normal mind map; other picture-book sections in the notes stay. Press “Picture book” later to start again.",
+    "Chapters already written keep the book's text; what the cards held before the book does not come back. Only this bar, the book plan and the proofreading boxes in the chapters are removed, and the map becomes a normal mind map; other picture-book sections in the notes stay. Press “Picture book” later to start again.",
   "ui.book_abandon_confirm": "Yes, give it up",
   "ui.book_abandon_tree":
     "The book tree leaves the map and its chapter notes move to Unassigned. Your research cards all stay. You can undo this until you close VAM.",
   "ui.book_remove_title": "Back to a plain mind map?",
   "ui.book_remove_body":
-    "This book is finished. The chapter cards keep the book's text and pictures (what the cards held before the book is in the backups). Only this bar, the book plan and the proofreading boxes in the chapters are removed; other picture-book sections in the notes and the “Still open” page stay, and you can delete them yourself. Press “Picture book” later to start again.",
+    "This book is finished. The chapter cards keep the book's text and pictures; what the cards held before the book does not come back. Only this bar, the book plan and the proofreading boxes in the chapters are removed; other picture-book sections in the notes and the “Still open” page stay, and you can delete them yourself. Press “Picture book” later to start again.",
   "ui.book_abandoned":
     "This is a normal mind map again. The progress bar, the book plan and the proofreading boxes were removed; the chapter text was not changed again, and other picture-book sections in the notes are still there.",
   "ui.book_add_budget_0": "Add budget and continue (about {0}M tokens)",
@@ -4087,7 +4091,7 @@ export const en = {
   "ui.book_review_hand_failed_0": "⚠ Not rewritten: {0}",
   "ui.book_review_hand_changed": "⚠ The chapter text changed again; the queued rewrite was cancelled",
   "ui.book_rerun_overwrite_ask":
-    'Rerunning will overwrite your edits and notes. The old text is backed up first: to get it again, right-click the card and choose More > "Open the earlier version". Rerun anyway?',
+    'Rerunning will overwrite your edits and notes. The old text is kept until you close Obsidian: to get it again, right-click the card and choose More > "Open the earlier version". Rerun anyway?',
   "ui.book_rerun_overwrite_go": "Rerun anyway",
   "ui.book_stale_proof": "Edited, not re-checked",
   "ui.book_panel_reason_unmet_plain": "Some items did not pass proofreading",
@@ -4126,7 +4130,7 @@ export const en = {
   "ui.book_pages_sep": ", ",
   "ui.book_pages_label": "chapter {0}",
   "ui.book_pages_old":
-    'This can\'t be undone. To see an old page, right-click its card and choose More > "Open the earlier version".',
+    'This can\'t be undone. The old pages are kept until you close Obsidian: right-click the card and choose More > "Open the earlier version".',
   "ui.book_pages_failed_0_1": 'Not rewritten, page text unchanged: {0}. To try again, choose "{1}" on that card.',
   "ui.book_rerun_tag": "Working",
   "ui.book_panel_lead_sep": ", ",
@@ -4370,10 +4374,11 @@ export const en = {
   "ui.research_pick_filled": "Has content",
   "ui.research_pick_full_only": "Needs full research",
   "ui.research_pick_start_quick_0": "Start quick research ({0})",
-  "ui.research_pick_rewrites": "Cards with content are rewritten; the old version is backed up.",
+  "ui.research_pick_rewrites": "Cards with content are rewritten; the old version is kept until you close Obsidian.",
   "ui.research_pick_rewrites_own":
-    "These cards may hold text you wrote. It is replaced, and the old version is backed up.",
-  "ui.research_pick_rewrites_own_0": "{0} may hold text you wrote. It is replaced; the old version is backed up.",
+    "These cards may hold text you wrote. It is replaced, and the old version is kept until you close Obsidian.",
+  "ui.research_pick_rewrites_own_0":
+    "{0} may hold text you wrote. It is replaced; the old version is kept until you close Obsidian.",
   "ui.research_pick_tokens_0_1": "About {0}M–{1}M tokens",
   "ui.research_pick_tokens_least_0": "{0}M tokens or more",
   "ui.research_pick_minutes_0": "About {0} min",
@@ -4400,16 +4405,17 @@ export const en = {
   "ui.research_pick_count_0": "{0}",
   "ui.research_pick_first": "Choose one first",
   "ui.research_pick_redo_0": "Researched already and done again: {0}.",
-  "ui.research_pick_redo_full_0": "Researched already and done again: {0}. The old version is backed up.",
+  "ui.research_pick_redo_full_0":
+    "Researched already and done again: {0}. The old version is kept until you close Obsidian.",
   "ui.research_pick_ticked_0_1": "{0} of {1} ticked",
   "ui.research_pick_keeps_own_0":
-    "{0} may hold text you wrote. What is known to be yours stays; the rest is backed up first.",
+    "{0} may hold text you wrote. What is known to be yours stays; the old version of the rest is kept until you close Obsidian.",
   "ui.research_rest_0": "Finish the other {0} cards",
   "ui.research_blocked_by_refit": "A branch of this map is being rewritten. Stop it or wait until it is done.",
   "ui.research_draft_kept":
     "You changed this card while AI was working, so what AI wrote waits as a draft and your words are untouched. Open “to look at” above the map to use it or not.",
   "ui.research_draft_about":
-    "You changed this card while AI was working. “Use this one” writes this text into the card, after a backup of what is there now, and Undo takes it back. It uses no more AI: this text has not been proofread and has no new pictures or charts. The draft is gone once Obsidian is closed.",
+    "You changed this card while AI was working. “Use this one” writes this text into the card; Undo takes it back. It uses no more AI: this text has not been proofread and has no new pictures or charts. The draft and the old version are kept until you close Obsidian.",
   "ui.plan_then_search": "Plan, then look up",
   "ui.sentence_end": ".",
   "ui.other_language_0_1":
@@ -4417,14 +4423,14 @@ export const en = {
   "ui.plain_heading_0": "{0} · Preview",
   "ui.plain_tabs_label": "Original and tabs of this tree",
   "ui.plain_tab_limit": "A tree can have at most 3 tabs besides the original. Delete one first.",
-  "ui.plain_tab_deleted_0": 'Deleted the tab "{0}".',
+  "ui.plain_tab_deleted_0": 'Deleted the tab "{0}"; a copy is in the trash.',
   "ui.plain_tab_saved_0":
     'Saved "{0}". Text already written stays as it is; “Rewrite this tab again” in ⋯ applies the new tone.',
   "ui.plain_tab_original": "Original",
   "ui.plain_tab_not_deleted_0":
     'The tab "{0}" was not deleted: a note could not be backed up or written. Nothing changed.',
   "ui.plain_tab_texts_left_0":
-    'The text of these cards could not be brought back: {0}. It is backed up: right-click the card and choose More > "Open the earlier version".',
+    'The text of these cards could not be brought back: {0}. It is kept until you close Obsidian: right-click the card and choose More > "Open the earlier version".',
   "ui.plain_dialog_add_title": "New tab",
   "ui.plain_dialog_add": "Add",
   "ui.plain_dialog_edit_title": "Change name and tone",
@@ -4522,7 +4528,7 @@ export const en = {
   "ui.trust_pick_intro": "Pick only the cards that matter to you; there is no need to do them all.",
   "ui.trust_pick_own": "May hold your own text, will be replaced",
   "ui.trust_pick_result":
-    "The text is written anew; the old version is backed up first. Not every card may reach High: some pages cannot be opened, some numbers have no source. Afterwards you are told which cards and what to do.",
+    "The text is written anew; the old version is kept until you close Obsidian. Not every card may reach High: some pages cannot be opened, some numbers have no source. Afterwards you are told which cards and what to do.",
   "ui.trust_pick_all": "Select all",
   "ui.trust_pick_all_ai": "Select the AI's cards",
   "ui.trust_pick_clear": "Clear",
@@ -4722,7 +4728,7 @@ export const en = {
   "ui.run_count_failed_0": "{0} failed",
   "ui.run_left_0": "{0} to look at",
   "ui.run_left_unsure": "The summary was replaced with a new one.",
-  "ui.run_left_unsure_kept": "The summary was replaced with a new one. The old one is kept.",
+  "ui.run_left_unsure_kept": "The summary was replaced. The old version is kept until you close Obsidian.",
   "ui.run_left_backup": "Open the earlier version",
   "ui.run_left_locked": 'Locked, so it was left as it is. To let the AI change it, press "Locked" on the card.',
   "ui.run_left_vague": "The title does not say what the card is about. Give it a clearer title and research it again.",
@@ -4733,12 +4739,12 @@ export const en = {
   "ui.run_left_cross": "These cards were not all compared with each other, so they may disagree.",
   "ui.run_left_busy": "The AI is working on it. Research it again when that is done.",
   "ui.run_left_not_started": "The research did not start. Press “Research all” again.",
-  "ui.run_left_text_kept": "The text inside was replaced. The original is kept.",
+  "ui.run_left_text_kept": "The text inside was replaced. The old version is kept until you close Obsidian.",
   "ui.run_left_quiet": "Clear these reminders",
   "ui.run_left_quiet_drafts": "Clear these reminders and drafts",
   "ui.run_left_draft": "AI finished, but you changed a card meanwhile. What it wrote waits as a draft.",
   "ui.run_replaced_0": "{0} with new text",
-  "ui.run_replaced_close": "Clear these reminders. The earlier versions are kept.",
+  "ui.run_replaced_close": "Clear these reminders. The earlier versions are kept until you close Obsidian.",
   "ui.merged_cards_relinked_0":
     "Fixed cards that an earlier merge had linked to the wrong note: {0}. The cards they were merged from are in “Unassigned notes”.",
   "ui.just_done_0": "{0} just finished. Press to mark all as seen.",
@@ -5194,10 +5200,10 @@ export const en = {
     "Obsidian was closed before all notes were deleted, and the rest could not be deleted now. {0}",
   "ui.notes_delete_late_failed_0_1":
     "Obsidian was closed before all notes were deleted, and the rest could not be deleted now. {0} Cards whose notes are already gone: {1}. “Undo” puts them back.",
-  "ui.notes_deleted_0": "Deleted the notes of {0} cards. Their titles and summaries stay.",
-  "ui.notes_deleted_one": "Deleted the note of this card. Its title and summary stay.",
+  "ui.notes_deleted_0": "Deleted the notes of {0} cards; a copy is in the trash. Their titles and summaries stay.",
+  "ui.notes_deleted_one": "Deleted the note of this card; a copy is in the trash. Its title and summary stay.",
   "ui.notes_deleted_late_0":
-    "Obsidian was closed before all notes were deleted. That is finished now. Cards without their notes: {0}. Titles and summaries stay.",
+    "Obsidian was closed before all notes were deleted. That is finished now; a copy is in the trash. Cards without their notes: {0}. Titles and summaries stay.",
   "ui.notes_back_failed_0":
     "Some notes could not be written. Cards whose notes are not back yet: {0}. Nothing is lost. Check that the disk has free space, then press “Undo” again.",
   "ui.maintenance_title": "Maintenance and diagnostics",
@@ -5214,13 +5220,14 @@ export const en = {
   "ui.old_version_tab_0": "{0} (earlier version)",
   "ui.old_version_pick": "Saved versions",
   "ui.old_version_copy": "Copy the whole text",
-  "ui.old_version_gone": "This earlier version is no longer on this computer.",
+  "ui.old_version_gone": "This earlier version is gone. Earlier versions are kept until you close Obsidian.",
   "ui.old_version_search": "Search by the note's name…",
-  "ui.old_version_none": "No earlier version found.",
-  "ui.old_versions_sync_ask":
-    "Earlier versions of your notes show up in search and link suggestions. VAM can put them where Obsidian does not show them. They then stay on this computer only: Obsidian Sync takes them off your other devices.",
-  "ui.old_versions_sync_move": "Put them away",
-  "ui.old_versions_sync_stay": "Leave them there",
+  "ui.old_version_none": "No earlier version found. Earlier versions are kept until you close Obsidian.",
+  "ui.old_versions_ask_0":
+    "VAM kept {0} earlier versions of your notes and never deleted one. From now on an earlier version is kept until you close Obsidian. Delete the ones from before? They cannot be brought back.",
+  "ui.old_versions_delete": "Delete them",
+  "ui.old_versions_keep": "Keep them",
+  "ui.deleted_notes_folder_0": "Deleted notes {0}",
   "ui.draft_title_0": "AI draft (not used yet): {0}",
   "ui.draft_use": "Use this one",
   "ui.draft_drop": "Discard",

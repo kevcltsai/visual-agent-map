@@ -1,6 +1,6 @@
 /**
  * 「刪除筆記，留標題和摘要」: takes the text out of the notes of one card, several, or a branch. The cards, their titles and their summaries
- * stay; every note is backed up first (「打開舊版」), and one undo puts all of them back byte for byte. The map shows the result at once; the
+ * stay; a copy of every note goes to the trash first, one is an earlier version until Obsidian is closed (「打開舊版」), and one undo puts all of them back byte for byte. The map shows the result at once; the
  * files follow. Obsidian closed in the middle, of the removal or of its undo: the next start does the rest, and still offers the undo.
  */
 import { Notice } from "obsidian";
@@ -17,6 +17,7 @@ import type { joinCardUndo } from "../../map-history";
 import { descendants, type MapNode } from "../../map-model";
 import type { Note, Repository } from "../../repository";
 import type { MapSession } from "./session/map-session";
+import { copyToTrash } from "./deleted-notes";
 import type { NoteWriteRecord } from "./note-write-record";
 
 export interface NoteRemovalHost {
@@ -39,6 +40,16 @@ export interface RemovedNote {
   after: string;
 }
 type Backup = (path: string, content: string) => Promise<{ ok: boolean }>;
+/** Puts copies of these notes into the trash (deleted-notes.ts); nothing is taken out when it throws. */
+type ToTrash = (notes: readonly RemovedNote[]) => Promise<void>;
+/** `copyToTrash`, with the reason in words the user can act on. */
+export const toTrash =
+  (plugin: VisualAgentMapPlugin): ToTrash =>
+  notes =>
+    copyToTrash(plugin.app, notes).catch((error: unknown) => {
+      plugin.logs.appendLog("error", asError(error).message, error);
+      throw new Error(t("ui.notes_delete_no_backup"));
+    });
 
 export function readNoteRemoval(value: unknown): NoteRemovalWork | null {
   if (!isRecord(value) || typeof value.id !== "string" || !Array.isArray(value.notes)) return null;
@@ -115,7 +126,8 @@ const titleOf = ({ path, before }: RemovedNote): string =>
 export async function finishRemovals(
   repo: Repository,
   kept: UnfinishedWork<NoteRemovalWork>,
-  backup: Backup
+  backup: Backup,
+  trash: ToTrash
 ): Promise<{ removed: RemovedNote[]; failure?: Error; undos: UnfinishedUndo[] }> {
   const removed: RemovedNote[] = [],
     undos: UnfinishedUndo[] = [];
@@ -127,7 +139,12 @@ export async function finishRemovals(
       continue;
     }
     try {
-      await writePool(work.notes, NOTE_READS, async note => {
+      // Again also for one that got there before Obsidian was closed: twice in the trash is better than not at all.
+      const left = await mapPool(work.notes, NOTE_READS, async note =>
+        repo.hasNote(note.path) && (await repo.readNoteText(note.path)) === note.before ? [note] : []
+      );
+      await trash(left.flat());
+      await writePool(left.flat(), NOTE_READS, async note => {
         if (repo.isDisposed() || !repo.hasNote(note.path)) return;
         if ((await repo.readNoteText(note.path)) === note.before) await takeText(repo, backup, note);
       });
@@ -260,12 +277,13 @@ export class NoteRemoval {
     const done = new Set<string>();
     let failure: Error | undefined;
     try {
-      await keptWhile(repo, kept, workOf(notes, false), () =>
-        writePool(notes, NOTE_READS, async item => {
+      await keptWhile(repo, kept, workOf(notes, false), async () => {
+        await toTrash(plugin)(notes);
+        await writePool(notes, NOTE_READS, async item => {
           if (repo.isDisposed()) return;
           if (await takeText(repo, (path, text) => plugin.backupBookNote(path, text), item)) done.add(item.id);
-        })
-      );
+        });
+      });
     } catch (error) {
       failure = error instanceof Error ? error : new Error(String(error));
     }

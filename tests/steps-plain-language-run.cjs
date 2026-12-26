@@ -30,7 +30,7 @@ async function tree({ reply, children = 2, detail = true } = {}) {
   h.raws = () => Promise.all(h.nodes.map(h.raw));
   h.rewrite = (redo = false) => h.view.treeProof.levels.start('plain', [h.root.id], { tabs: new Map([[h.root.id, TAB]]), redo });
   h.sent = () => h.calls.flatMap(call => call.cards.map(card => card.id));
-  h.backups = () => [...h.contents.keys()].filter(file => /Backup/i.test(file)).length;
+  h.backups = () => [...h.contents.keys()].filter(file => /note-versions/.test(file)).length;
   h.steps = [];
   h.view.session.history.pushSolo = entry => h.steps.push(entry);
   return h;

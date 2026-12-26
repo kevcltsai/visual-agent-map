@@ -180,7 +180,7 @@ import { chooseAndImportExchange } from "./experiences/visual-map/outline-exchan
 import { ShareModal, startShareFlow, type ShareOpener } from "./experiences/sharing/share-modal";
 import { rememberShareLayout } from "./experiences/sharing/share-layout-memory";
 import { registerBookReader } from "./experiences/visual-map/book-reader-view";
-import { releaseMermaidCapture } from "./experiences/sharing/share-exporter";
+import { releaseMermaidCapture, sharedAsBook } from "./experiences/sharing/share-exporter";
 import { ShareTranslationCache } from "./experiences/sharing/share-translate-plan";
 import { obsidianTranslateDom } from "./experiences/sharing/share-translate-dom";
 import { providerShareTranslateRunner, ShareTranslateService } from "./experiences/sharing/share-translate-service";
@@ -1006,7 +1006,8 @@ export default class VisualAgentMapPlugin extends Plugin {
         language: this.settings.language,
         internalFolders: [this.settings.workspaceFolder, this.settings.mindMapsFolder, this.noteStyles.folder()],
         fetchWebImage: pictureFetch,
-        ...(saveOnly
+        // Of several trees, the whole map can be picked here too: that file is a mind map, with the choices of one.
+        ...(saveOnly && sharedAsBook(source)
           ? { saveOnly: true, layout: "ebook" as const }
           : {
               layout: this.settings.shareOpenMapIds?.includes(source.map.id) ? ("map" as const) : ("ebook" as const),

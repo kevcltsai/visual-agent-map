@@ -2843,7 +2843,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "share.tree_option_question_0": "问题树：{0}",
   "share.tree_option_book_0_1": "图文树：{0}・{1}",
   "share.tree_option_book_unknown_0": "图文树：{0}・种类不明",
-  "share.tree_option_all": "整张图（所有的树）",
+  "share.tree_option_all": "整张图（所有的树，保存为思维导图）",
   "share.tree_current_0": "分享的是：{0}",
   "share.tree_change": "换一棵树",
   "share.tree_kind_unknown_0":
@@ -3080,9 +3080,10 @@ export const zhCN: Record<TranslationKey, string> = {
     "在笔记里的图片上按右键，就能生成翻译成另一种语言的图片。需要 Codex 模型，Claude 无法画图。",
   "ui.settings_map_chat_records_name": "保存思维导图 AI 对话",
   "ui.settings_map_chat_records_desc":
-    "存放在每张思维导图的文件夹里，重新打开后可以接着聊，也留作日后分析。内容包含你的笔记；VAM 不会上传，但如果你同步了库，记录会跟着同步。",
+    "存放在每张思维导图的文件夹里，重新打开后可以接着聊，也留作日后分析；卡片上的对话也算。内容包含你的笔记；VAM 不会上传，但如果你同步了库，记录会跟着同步。关掉后，新的对话都不再保存。",
   "ui.map_chat_records_off_title": "也要删除已保存的对话吗？",
-  "ui.map_chat_records_off_body_0": "当前保存了 {0} 段对话。选“保留”的话，之后再打开开关，还能接着聊。",
+  "ui.map_chat_records_off_body_0":
+    "当前保存了 {0} 段对话。选“保留”的话，之后再打开开关，还能接着聊。卡片上保存过的对话不会删除。",
   "ui.map_chat_records_keep": "保留",
   "ui.map_chat_records_delete_0": "删除 {0} 段对话",
   "ui.map_chat_record_failed": "这段对话没有保存下来。需要的内容请先复制。",
@@ -3178,7 +3179,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.map_chat_unproved_unchecked": "这次没能核对来源。要核对，会把这张卡片再做一次完整研究，要等一阵子。",
   "ui.map_chat_quick_request_0": "快速研究：{0}",
   "ui.map_chat_keep": "保存对话",
-  "ui.map_chat_keep_on": "存在这张图的文件夹：Chats/records",
+  "ui.map_chat_keep_on": "存在这张图的文件夹：Chats",
   "ui.map_chat_unsure_0_1": "“{0}”我没把握：{1}。",
   "ui.map_chat_unsure_web_off_0_1": "“{0}”我没把握：{1}。要查证，先到研究设置打开“上网研究”。",
   "ui.map_chat_unsure_card_0_1": "“{0}”我没把握：{1}。要查证，在那张卡片按“快速研究”。",

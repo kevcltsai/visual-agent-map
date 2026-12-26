@@ -50,7 +50,7 @@ export function sourceForChoice(source: ShareSource, choice: TreeChoice): ShareS
     new Notice(t("share.tree_kind_unknown_0", choice.tree?.title ?? ""));
     return null;
   }
-  return choice.tree ? restrictSourceToTree(source, choice.tree.rootId) : source;
+  return choice.tree ? restrictSourceToTree(source, choice.tree.rootId) : { ...source, everyTree: true };
 }
 
 /** The first step of the share dialog: every tree of the map, one click picks the one to share. */

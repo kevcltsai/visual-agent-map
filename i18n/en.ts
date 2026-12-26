@@ -3037,7 +3037,7 @@ export const en = {
   "share.tree_option_question_0": "Issue tree: {0}",
   "share.tree_option_book_0_1": "Book tree: {0} · {1}",
   "share.tree_option_book_unknown_0": "Book tree: {0} · kind unknown",
-  "share.tree_option_all": "The whole map (every tree)",
+  "share.tree_option_all": "The whole map (every tree, as a mind map)",
   "share.tree_current_0": "Sharing: {0}",
   "share.tree_change": "Pick another tree",
   "share.tree_kind_unknown_0":
@@ -3292,10 +3292,10 @@ export const en = {
     "Right-click a picture in a note to make a version of it in another language. Needs a Codex model; Claude cannot draw images.",
   "ui.settings_map_chat_records_name": "Save map AI conversations",
   "ui.settings_map_chat_records_desc":
-    "Saved in each mind map's folder so you can pick up where you left off, and kept for later analysis. The content includes your notes; VAM does not upload it, but if you sync your vault, the records sync with it.",
+    "Saved in each mind map's folder so you can pick up where you left off, and kept for later analysis; the conversations on single cards too. The content includes your notes; VAM does not upload it, but if you sync your vault, the records sync with it. Off: nothing new is saved.",
   "ui.map_chat_records_off_title": "Also delete the saved conversations?",
   "ui.map_chat_records_off_body_0":
-    "Saved conversations: {0}. If you keep them, you can pick them up again after turning this back on.",
+    "Saved conversations: {0}. If you keep them, you can pick them up again after turning this back on. The conversations on single cards stay either way.",
   "ui.map_chat_records_keep": "Keep",
   "ui.map_chat_records_delete_0": "Delete conversations ({0})",
   "ui.map_chat_record_failed": "This chat was not saved. Copy what you need first.",
@@ -3405,7 +3405,7 @@ export const en = {
     "The sources of this answer could not be checked this time. Checking them runs a full research of this card, which takes a while.",
   "ui.map_chat_quick_request_0": "Quick research: {0}",
   "ui.map_chat_keep": "Save conversations",
-  "ui.map_chat_keep_on": "In this map's folder: Chats/records",
+  "ui.map_chat_keep_on": "In this map's folder: Chats",
   "ui.map_chat_unsure_0_1": "I am not sure about “{0}”: {1}.",
   "ui.map_chat_unsure_web_off_0_1":
     "I am not sure about “{0}”: {1}. To check it, turn on “Web research” in the research settings.",

@@ -2844,7 +2844,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "share.tree_option_question_0": "問題樹：{0}",
   "share.tree_option_book_0_1": "圖文樹：{0}・{1}",
   "share.tree_option_book_unknown_0": "圖文樹：{0}・種類不明",
-  "share.tree_option_all": "整張圖（所有的樹）",
+  "share.tree_option_all": "整張圖（所有的樹，存成心智圖）",
   "share.tree_current_0": "分享的是：{0}",
   "share.tree_change": "換一棵樹",
   "share.tree_kind_unknown_0":
@@ -3081,9 +3081,10 @@ export const zhTW: Record<TranslationKey, string> = {
     "在筆記裡的圖片上按右鍵，就能生成翻譯成另一種語言的圖片。需要 Codex 模型，Claude 無法畫圖。",
   "ui.settings_map_chat_records_name": "保存心智圖 AI 對話",
   "ui.settings_map_chat_records_desc":
-    "存在每張心智圖的資料夾裡，重新開啟後可以接著聊，也留作日後分析。內容包含你的筆記；VAM 不會上傳，但如果你有同步 Vault，紀錄會跟著同步。",
+    "存在每張心智圖的資料夾裡，重新開啟後可以接著聊，也留作日後分析；卡片上的對話也算。內容包含你的筆記；VAM 不會上傳，但如果你有同步 Vault，紀錄會跟著同步。關掉後，新的對話都不再存。",
   "ui.map_chat_records_off_title": "也要刪除已保存的對話嗎？",
-  "ui.map_chat_records_off_body_0": "目前保存了 {0} 段對話。選「保留」的話，之後再打開開關，還能接著聊。",
+  "ui.map_chat_records_off_body_0":
+    "目前保存了 {0} 段對話。選「保留」的話，之後再打開開關，還能接著聊。卡片上存過的對話不會刪。",
   "ui.map_chat_records_keep": "保留",
   "ui.map_chat_records_delete_0": "刪除 {0} 段對話",
   "ui.map_chat_record_failed": "這段對話沒有存下來。需要的內容請先複製。",
@@ -3179,7 +3180,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.map_chat_unproved_unchecked": "這次沒能核對來源。要核對，會把這張卡片再做一次完整研究，要等一陣子。",
   "ui.map_chat_quick_request_0": "快速研究：{0}",
   "ui.map_chat_keep": "保存對話",
-  "ui.map_chat_keep_on": "存在這張圖的資料夾：Chats/records",
+  "ui.map_chat_keep_on": "存在這張圖的資料夾：Chats",
   "ui.map_chat_unsure_0_1": "「{0}」我沒把握：{1}。",
   "ui.map_chat_unsure_web_off_0_1": "「{0}」我沒把握：{1}。要查證，先到研究設定打開「上網研究」。",
   "ui.map_chat_unsure_card_0_1": "「{0}」我沒把握：{1}。要查證，在那張卡片按「快速研究」。",

@@ -2,7 +2,7 @@
 
 2026-12-20 Kevin 決定：圖上的一格統一叫「卡片」，以 Obsidian 為準（Obsidian Canvas 稱 card）。
 畫面、README、INSTALL 只用「統一用字」；使用者說「也聽得懂的說法」時，AI 對話必須看得懂，不糾正、不反問。
-依據與業界對照：vam-ai-team `assets/marcus/2026-12-20-glossary-report/`。
+依據與業界對照：vam-ai-team `archive/assets/marcus/2026-12-20-glossary-report/`。
 
 | 統一用字（畫面顯示） | English | 也聽得懂的說法（使用者可能這樣說） |
 | --- | --- | --- |

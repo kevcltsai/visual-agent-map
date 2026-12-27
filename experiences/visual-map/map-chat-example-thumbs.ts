@@ -3,7 +3,8 @@
  * no words so every language shares them. A thumbnail is a list of SVG shapes (tag + attributes) that the panel turns into
  * elements, so no markup is parsed.
  */
-export type MapChatExampleThumb = "learn" | "compare" | "plan" | "book";
+export type MapChatExampleThumb =
+  "learn" | "compare" | "plan" | "image" | "atomic" | "book" | "question" | "picture" | "outline" | "file";
 export interface ThumbShape {
   tag: "rect" | "line" | "path" | "circle";
   attrs: Record<string, string | number>;
@@ -122,7 +123,151 @@ function book(): ThumbShape[] {
   ];
 }
 
-const SHAPES: Record<MapChatExampleThumb, () => ThumbShape[]> = { learn, compare, plan, book };
+function image(): ThumbShape[] {
+  // A picture (a landscape: sun and hills, the same glyph as a photo placeholder) with three marked points, each linked to a card.
+  const anchors: [number, number][] = [
+    [26, 34],
+    [48, 50],
+    [30, 66]
+  ];
+  const rows = [8, 36, 64];
+  return [
+    rect("vam-thumb-card", 6, 8, 70, 80, 4),
+    rect("vam-thumb-photo", 10, 12, 62, 72, 3),
+    circle("vam-thumb-photo-ink", 56, 26, 6),
+    path(
+      "vam-thumb-photo-ink",
+      "M",
+      10,
+      84,
+      "L",
+      10,
+      62,
+      "L",
+      28,
+      40,
+      "L",
+      42,
+      56,
+      "L",
+      54,
+      46,
+      "L",
+      72,
+      66,
+      "L",
+      72,
+      84,
+      "Z"
+    ),
+    ...anchors.map(([x, y]) => circle("vam-thumb-anchor", x, y, 3.8)),
+    ...anchors.map(([x, y], i) => link(x, y, 100, rows[i] + 10)),
+    ...rows.flatMap(y => card(100, y, 54, 20))
+  ];
+}
+
+function atomic(): ThumbShape[] {
+  // One topic splitting level by level, left to right, into many small leaf cards.
+  const leafYs = [6, 21, 36, 51, 66, 81];
+  const mids = [20, 44, 68];
+  const out: ThumbShape[] = [];
+  mids.forEach((y, i) => {
+    out.push(link(52, 48, 62, y + 8));
+    [0, 1].forEach(j => out.push(link(92, y + 8, 112, leafYs[i * 2 + j] + 5)));
+  });
+  out.push(...card(4, 36, 48, 24));
+  mids.forEach(y => out.push(...card(62, y, 30, 16)));
+  leafYs.forEach(y => out.push(rect("vam-thumb-card is-atom", 112, y, 44, 10, 2)));
+  return out;
+}
+
+function question(): ThumbShape[] {
+  // One question on top; what has to be known first stands under it and leads up to it.
+  return [
+    ...[30, 80, 130].map(x => path("vam-thumb-link", "M", 80, 28, "C", 80, 44, x, 44, x, 60)),
+    ...card(52, 6, 56, 24, "is-top"),
+    ...[10, 60, 110].flatMap(x => card(x, 62, 40, 24)),
+    ...[30, 80, 130].map(x => path("vam-thumb-arrow", "M", x - 4, 60, "L", x, 53, "L", x + 4, 60, "Z"))
+  ];
+}
+
+function picture(): ThumbShape[] {
+  // The user's own photo, with an arrow going in.
+  return [
+    rect("vam-thumb-card", 40, 8, 80, 80, 4),
+    rect("vam-thumb-photo", 45, 13, 70, 70, 3),
+    path(
+      "vam-thumb-photo-ink",
+      "M",
+      45,
+      83,
+      "V",
+      64,
+      "L",
+      64,
+      42,
+      "L",
+      78,
+      58,
+      "L",
+      92,
+      46,
+      "L",
+      115,
+      68,
+      "V",
+      83,
+      "Z"
+    ),
+    path("vam-thumb-arrow", "M", 80, 14, "L", 92, 28, "H", 84, "V", 42, "H", 76, "V", 28, "H", 68, "Z")
+  ];
+}
+
+function outline(): ThumbShape[] {
+  // A page of headings, each level further in.
+  const rows = [
+    [40, 18, 100],
+    [52, 32, 112],
+    [52, 44, 104],
+    [40, 58, 96],
+    [52, 70, 116],
+    [52, 81, 100]
+  ];
+  return [
+    rect("vam-thumb-card", 30, 6, 100, 84, 4),
+    ...rows.flatMap(([x, y, end]) => [
+      circle("vam-thumb-anchor", x, y, 2.6),
+      line("vam-thumb-text", x + 8, y, end + 8, y)
+    ])
+  ];
+}
+
+function file(): ThumbShape[] {
+  // A file on the left becomes a map on the right.
+  return [
+    path("vam-thumb-card", "M", 14, 18, "h", 34, "l", 12, 12, "v", 48, "h", -46, "z"),
+    path("vam-thumb-link", "M", 48, 18, "v", 12, "h", 12),
+    ...[42, 52, 62].map(y => line("vam-thumb-text", 22, y, 50, y)),
+    path("vam-thumb-arrow", "M", 70, 42, "L", 82, 49, "L", 70, 56, "Z"),
+    link(116, 49, 124, 22),
+    link(116, 49, 124, 76),
+    ...card(90, 37, 28, 24, "is-top"),
+    ...[12, 66].flatMap(y => card(124, y, 32, 20))
+  ];
+}
+
+const SHAPES: Record<MapChatExampleThumb, () => ThumbShape[]> = {
+  learn,
+  compare,
+  plan,
+  image,
+  atomic,
+  book,
+  question,
+  picture,
+  outline,
+  file
+};
 
 /** The shapes of one thumbnail (fixed, wordless). */
 export function mapChatExampleThumbShapes(kind: MapChatExampleThumb): ThumbShape[] {

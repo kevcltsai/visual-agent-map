@@ -88,7 +88,7 @@ const firstInstallFixture = ({ workspace = false, candidates = [], failCreate = 
   const { default: Plugin } = load('main.ts', { obsidian });
   const plugin = Object.create(Plugin.prototype), created = [], logs = [], opened = [];
   let saves = 0;
-  Object.assign(plugin, { settings: { workspaceInitialized: false }, workspaceRecoveryCandidates: [], firstInstallMapPath: null, logs: { appendLog: (level, message) => logs.push({ level, message }) },
+  Object.assign(plugin, { settings: { workspaceInitialized: false, guideSeen: [], firstTasks: 'off' }, workspaceRecoveryCandidates: [], firstInstallMapPath: null, logs: { appendLog: (level, message) => logs.push({ level, message }) },
     repo: { workspaceExists: () => workspace, workspaceCandidates: async () => candidates, ensureWorkspace: async () => {},
       createMap: async title => { created.push(title); if (failCreate) throw new Error('disk full'); return 'Agent Workspace/Mind Maps/New mind map/Map.md'; } },
     saveSettings: async () => { saves++; }, activateView: async path => { opened.push(path); }, offerWorkspaceReconnect: async () => { opened.push('reconnect'); },
@@ -101,6 +101,7 @@ integrationTest('N3: first install (no saved data, no workspace, no candidates) 
   assert.deepEqual(created, ['New mind map']);
   assert.equal(plugin.firstInstallMapPath, 'Agent Workspace/Mind Maps/New mind map/Map.md');
   assert.equal(plugin.settings.workspaceInitialized, true);
+  assert.equal(plugin.settings.firstTasks, 'on', 'only here');
   assert.equal(saves(), 1);
   await plugin.finishStartup();
   assert.deepEqual(opened, ['Agent Workspace/Mind Maps/New mind map/Map.md']);
@@ -112,6 +113,7 @@ integrationTest('N3: saved settings, an existing workspace, or recovery candidat
   assert.deepEqual(existing.created, []); assert.equal(existing.plugin.settings.workspaceInitialized, true);
   const found = firstInstallFixture({ candidates: ['Research/My Maps'] }); await found.plugin.initializeFirstInstall(false);
   assert.deepEqual(found.created, []); assert.deepEqual(found.plugin.workspaceRecoveryCandidates, ['Research/My Maps']);
+  for (const { plugin } of [saved, existing, found]) assert.equal(plugin.settings.firstTasks, 'off', 'an update, or installed again beside maps that are there');
   await found.plugin.finishStartup();
   assert.deepEqual(found.opened, ['reconnect'], 'candidates offer reconnect and open no map');
 });

@@ -9,6 +9,8 @@ export interface UiPartsHost {
   mapCanvas(): MapCanvas;
   contentEl(): HTMLElement;
   stylePicker(): StylePicker | undefined;
+  /** The dots on new features and the first tasks: explained in the window or the menu that opens. */
+  guide(): { windowOpened(modal: Modal): void; menuOpens(menu: Menu, under: HTMLElement | null): void } | null;
 }
 
 /** The buttons, menus, dialogs and focus return every part of the view shares. */
@@ -49,6 +51,7 @@ export class UiParts {
       this.restoreMapFocusSoon();
     };
     modal.open();
+    this.host.guide()?.windowOpened(modal);
     return modal;
   }
   /** Every menu this view opens: Esc that closes it must not also clear the selection, and focus returns to the map. */
@@ -133,6 +136,7 @@ export class UiParts {
   /** A header button's menu opens under the button (also from the keyboard, whose click has no pointer position). */
   showMenuUnder(menu: Menu, event?: MouseEvent): void {
     const anchor = (event?.currentTarget ?? null) as HTMLElement | null;
+    this.host.guide()?.menuOpens(menu, anchor);
     const box = typeof anchor?.getBoundingClientRect === "function" ? anchor.getBoundingClientRect() : null;
     if (box) menu.showAtPosition({ x: box.left, y: box.bottom });
     else if (event) menu.showAtMouseEvent(event);

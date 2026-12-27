@@ -1,6 +1,9 @@
 import { MapQueue } from "./map-queue";
 import { TopicProperties } from "./topic-properties";
 import { UiParts } from "./ui-parts";
+import { FeatureGuide } from "./guide/guide";
+import { guidePort } from "./guide/guide-port";
+import { recoverInterrupted } from "./interrupted-notes";
 import { HeaderBar } from "./header-bar";
 import { fillMapActions } from "./map-actions-menu";
 import { LooseNotes } from "./loose-notes";
@@ -837,6 +840,7 @@ export class VisualAgentMapView extends ItemView {
     this.bookStart.bookStartModal = null;
     this.chapterReview.drop();
     this.levels.stop();
+    this.guide.dispose();
     this.relatedJumps.close();
     this.mapDiskSync.unsyncedPaths = null;
     this.topicChatWindows.closeTopicChatWindow();
@@ -1170,7 +1174,8 @@ export class VisualAgentMapView extends ItemView {
       camera: () => this.mapCamera,
       plain: () => this.treeProof.plain,
       thirdLevel: () => this.levels.thirdLevel(),
-      chat: () => this.chat
+      chat: () => this.chat,
+      guide: () => this.guide
     }));
   }
   private imageDropState?: ImageDrop;
@@ -1595,7 +1600,20 @@ export class VisualAgentMapView extends ItemView {
     return (this.uiPartsState ??= new UiParts({
       mapCanvas: () => this.mapCanvas,
       contentEl: () => this.contentEl,
-      stylePicker: () => this.stylePicker()
+      stylePicker: () => this.stylePicker(),
+      guide: () => this.guide
+    }));
+  }
+  private guideState?: FeatureGuide;
+  /** The yellow dots on new features and the first tasks (guide/guide.ts). */
+  get guide(): FeatureGuide {
+    return (this.guideState ??= new FeatureGuide({
+      ...guidePort(this, () => ({ plugin: this.plugin, session: this.session, cardEls: this.mapCanvas.cardEls })),
+      closed: () => this.closed,
+      chat: () => this.chat,
+      building: () => !!this.chat?.isBusy || this.chatTurns.applying,
+      bookOpens: () => this.bookStart.opensWindow(),
+      researchOpens: () => this.researchBar.opensWindow()
     }));
   }
   private mapQueueState?: MapQueue;
@@ -1752,34 +1770,11 @@ export class VisualAgentMapView extends ItemView {
       this.noteLoading.endNoteLoad(load);
     }
   }
-  /**
-   * A note still at `status: running` that no task in this plugin instance owns was left by a reload or a closed Obsidian:
-   * mark it as an error so the card stops saying "AI running". One of 「把剩下 N 張做完」 is no error: that button tells it. Runs inside the mutation queue, so it does not queue again.
-   */
+  /** Cards that a reload or a closed Obsidian left at "running" (interrupted-notes.ts). Runs inside the mutation queue. */
   private async recoverInterruptedNotes(isCurrent: () => boolean): Promise<void> {
     if (!this.map) return;
-    const message = t("ui.ai_task_interrupted_by_reload");
     const rest = new Set(this.noteRecord.justDone.restOf(this.map.id, this.map.nodes)?.ids);
-    for (const node of [...this.map.nodes]) {
-      if (!isCurrent()) return;
-      const note = this.notes.get(node.id);
-      if (note?.status !== "running" || this.plugin.topicRuns.noteRuns.holds(node.path, "alive")) continue;
-      const was = !rest.has(node.id) ? undefined : note.detail.trim() ? "completed" : "idea";
-      try {
-        await this.plugin.repo.markInterruptedRun(
-          node.path,
-          message,
-          () => !this.plugin.topicRuns.noteRuns.holds(node.path, "alive"),
-          was
-        );
-        if (!isCurrent()) return;
-        const fresh = await this.plugin.repo.readNote(node.path, this.map ?? undefined);
-        if (!isCurrent()) return;
-        this.notes.set(node.id, fresh);
-      } catch (error) {
-        console.warn("Visual Agent Map interrupted run", error);
-      }
-    }
+    await recoverInterrupted(this.plugin, this.session, rest, isCurrent);
   }
   /** The style folder for the pickers; a plugin without a style store (a test double) has none. */
   private stylePicker(): StylePicker | undefined {
@@ -2834,6 +2829,7 @@ export class VisualAgentMapView extends ItemView {
     this.cardTextEdit.focusInlineName();
     this.cardTextEdit.focusInlineSummary();
     this.canvasChrome.syncStatusBarClearance();
+    this.guide.refresh();
     this.presentationSession.applyPresentationMarks();
     restoreSearch();
   }
@@ -3700,7 +3696,6 @@ export class VisualAgentMapView extends ItemView {
       conclude: () => this.conclude
     }));
   }
-  /** Each saved AI card's validity and dependencies, from the last hydrate (map-write.ts). */
   // ---- AI chat window -------------------------------------------------------------------------------------------
   /**
    * Puts the chat window into this repaint. Normally it is the first child of `workspace`, the window left of the canvas. On an
@@ -3735,6 +3730,7 @@ export class VisualAgentMapView extends ItemView {
     this.cardFit.fitKindShapes();
     this.canvasChrome.syncStatusBarClearance();
     this.topicChatRequest.topicChatOpen?.win.reposition();
+    this.guide.soon();
   }
   /** The command that opens or closes the chat window and leaves the keyboard in its message field. */
   toggleMapChat(): void {
@@ -3774,11 +3770,11 @@ export class VisualAgentMapView extends ItemView {
       ownNotes: this.mapSourcesControl?.ownNotes,
       openLink: (href, newLeaf) => void this.app.workspace.openLinkText(href, this.path, newLeaf),
       activeElement: () => this.contentEl.ownerDocument?.activeElement ?? null,
-      layoutChanged: () => this.chatWindow.layoutChanged(),
+      layoutChanged: () => (this.chatWindow.layoutChanged(), this.guide.soon()),
       undoMoved: () => this.chatWindow.undoMoved(),
       width: () => this.chatWindow.chatWidth(),
       widths: setWidth => this.chatWindow.chatWidths(setWidth),
-      stateChanged: () => this.emptyMap.refreshEmptyMap(),
+      stateChanged: () => (this.emptyMap.refreshEmptyMap(), this.guide.soon()),
       image: () => this.chatPicture.chatImage(),
       imageNotice: () => this.chatPicture.chatImageNotice(),
       watchImage: changed => this.chatPicture.watchChatImage(changed),

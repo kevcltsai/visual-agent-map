@@ -1,3 +1,5 @@
+import { asksForOwnNotes } from "../../core/own-notes";
+import { oneTimeMediaFrom } from "../../core/one-time-media";
 import { t, type ContentLanguage } from "../../i18n";
 import { type MapDocument, type MapNode } from "../../map-model";
 import { bottomUpOrder, quickOrder, subtreeStats, unresearchedLeaves, type IntegrationDepth } from "./subtree-plan";
@@ -17,6 +19,16 @@ import type { RunAvailability } from "./run-availability";
 import type { TopicChatRequest } from "./topic-chat-request";
 import { errorMessage } from "../../core/error-message";
 import { summaryOwner } from "../../core/detail-ai-hash";
+
+/** What the user's words say about this one run. */
+export type OnceOptions = Partial<Pick<TaskOptions, "visualMode" | "videoMode">> & {
+  /** 「不要用我的筆記」: the map's sources stay out. */
+  noSources?: true;
+};
+export const onceFrom = (text: string): OnceOptions => ({
+  ...oneTimeMediaFrom(text),
+  ...(asksForOwnNotes(text) === false ? { noSources: true as const } : {})
+});
 
 /** Whether a research looked for images and videos and why: the settings decided unless the chat's one-time words did. The research depth never changes it (it only turns charts off). */
 export function researchMediaLine(
@@ -119,7 +131,7 @@ export class TopicChatWork {
     steers: TopicChatSteers,
     depth: IntegrationDepth,
     live: () => boolean,
-    once: Partial<Pick<TaskOptions, "visualMode" | "videoMode">> = {},
+    once: OnceOptions = {},
     /** The model and level of the whole request. */
     choice: RunOnceModel = this.runAvailability.runChoice()
   ): Promise<SubtreeChainOutcome> {
@@ -197,7 +209,10 @@ export class TopicChatWork {
             {
               ...chatSynthesisOptions({
                 outputLanguage: language,
-                referenceGroups: await this.cardContext.readMapSourceGroups(controller.signal, { cards: [target.id] })
+                referenceGroups: await this.cardContext.readMapSourceGroups(controller.signal, {
+                  cards: [target.id],
+                  ...(once.noSources ? { ownNotes: false } : {})
+                })
               }),
               researchMode: "local",
               subtreeIntegration: true,
@@ -252,18 +267,25 @@ export class TopicChatWork {
     steer?: ResearchSteer,
     charts = true,
     /** The chat's "this time" words for images and videos: they win over the settings for this run only and are never saved. */
-    once: Partial<Pick<TaskOptions, "visualMode" | "videoMode">> = {},
+    once: OnceOptions = {},
     /** The model and level of the whole request, its planning call included. */
     choice: RunOnceModel = this.runAvailability.runChoice()
   ): Promise<{ result?: AiResult; failure?: string; media: string }> {
     // The switches of this run, read once: a change while it prepares applies from the next one.
-    const run = this.researchRun.switchesFor(once);
+    const { noSources, ...switches } = once;
+    const run = this.researchRun.switchesFor(switches);
     const media = researchMediaLine(run, {
       images: once.visualMode !== undefined,
       videos: once.videoMode !== undefined
     });
     const outcome = await this.researchRun.researchCard(node, {
-      choices: { ...run, outputLanguage: language, requirements: text, runOnce: choice },
+      choices: {
+        ...run,
+        outputLanguage: language,
+        requirements: text,
+        runOnce: choice,
+        ...(noSources ? { referenceGroups: [] } : {})
+      },
       signal,
       charts,
       offlineMedia: "asAsked",

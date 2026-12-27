@@ -13,6 +13,8 @@ export interface ChatBatchRequest {
   videosRequired?: true;
   videosOff?: true;
   rewrite?: true;
+  /** 「不要用我的筆記」: these cards are researched without the map's data sources, a rerun too. */
+  noSources?: true;
   model?: string;
   /** The current model when the batch first started: the cards run on it, a rerun too. */
   batchModel?: string;

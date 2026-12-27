@@ -47,7 +47,7 @@ const ASKING =
   "為什麼 为什么 為何 怎麼樣 怎麼辦 怎麼 怎样 怎樣 如何 什麼 哪些 哪裡 哪裏 哪個 多少 是不是 有沒有 能不能 可不可以 可以 關於 有關 相關 裡面 裡的 裡頭 我的 自己的 自己 這些 那些 這個 那個 這張 這份 東西 內容 資料 筆記 心智圖 圖表 一張圖 張圖 一張 一份 一個 一些 一下 一直 整理成 整理 歸納 彙整 總結 做成 畫成 變成 寫過的 寫過 寫的 提到 搞懂 弄懂 搞清楚 了解 瞭解 理解 知道 想要 想知道 我想 幫我 幫忙 告訴我 看一下 看看 根據 依照 利用 使用 以及 還有 還是 而且 但是 因為 所以 如果 然後 不要 需要 應該 上次 這次 下次 以前 現在";
 /** What is left of a message that names no subject. Words like 「重點」 can be a subject beside others, so only alone do they count as nothing. */
 const BARE_ZH =
-  "所有 全部 全都 先看 弄成 拆成 拆開 拆解 改成 重點 分析 列出 找出 找找 比較 綜合 統整 彙總 條列 摘要 回答 規劃 思考 想法 好好 大綱 架構 清單 給我 讓我 結論 主題 參考 補充 擴充 介紹";
+  "做圖 畫圖 作圖 製圖 成圖 所有 全部 全都 先看 弄成 拆成 拆開 拆解 改成 重點 分析 列出 找出 找找 比較 綜合 統整 彙總 條列 摘要 回答 規劃 思考 想法 好好 大綱 架構 清單 給我 讓我 結論 主題 參考 補充 擴充 介紹";
 const BARE_EN =
   "create give overview build draw summary summarise review show list key main point points idea ideas important everything whole entire answer first before help look read write go generate mindmap diagram chart topic topics";
 /** One of these makes a pair weak, unless the vault uses the pair as a name: 「京都」 is a place, 「都會」 is nothing. */

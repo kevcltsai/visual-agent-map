@@ -99,6 +99,11 @@ export interface TaskContext {
   ancestorPath?: string;
   /** Text nodes the user wrote under this topic (read-only context); empty or absent adds nothing to the prompt. */
   userTexts?: string;
+  /**
+   * The sentences the user wrote in this card. The program puts back every one the answer leaves out, so the model need not write them
+   * again; empty or absent adds nothing.
+   */
+  ownWords?: string;
   /** Summary brackets under this topic: framed child titles and the user's conclusion text, read-only; empty or absent adds nothing. */
   summaryDirections?: string;
   /**

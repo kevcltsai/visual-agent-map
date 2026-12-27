@@ -113,6 +113,7 @@ export class ChatCombine {
     const runOnce = this.host.runAvailability().chatChoice();
     // The same sources as a research this turn starts: the map's own plus what this turn attached (taken now, before any wait).
     const turnGroups = this.chatTurn.chatTurnReferences;
+    const without = this.chatTurn.notesRefused ? { ownNotes: false } : {};
     const onAnswer = this.tellAnswer();
     if (nodes.length === 1) {
       const node = nodes[0];
@@ -129,7 +130,8 @@ export class ChatCombine {
         ),
         referenceGroups: [
           ...(await this.cardContext.readMapSourceGroups(new AbortController().signal, {
-            cards: nodes.map(item => item.id)
+            cards: nodes.map(item => item.id),
+            ...without
           })),
           ...turnGroups
         ]
@@ -148,7 +150,8 @@ export class ChatCombine {
       synthesisTitle: synthesisDefaultName(resolveMapTextLanguage(map, settings.language), names),
       referenceGroups: [
         ...(await this.cardContext.readMapSourceGroups(new AbortController().signal, {
-          cards: nodes.map(item => item.id)
+          cards: nodes.map(item => item.id),
+          ...without
         })),
         ...turnGroups
       ]

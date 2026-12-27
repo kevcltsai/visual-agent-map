@@ -847,6 +847,8 @@ export class MergeFlow {
                   ...(content.preview ? { autoPreview: dropPlaceholderPictures(content.preview) } : {}),
                   // A new note: only an image repeated inside the merged Detail is dropped.
                   detail: this.mergedText(content, mergeTemplate, language, sources),
+                  aiDetail: "rewrite",
+                  madeFrom: sourceNotes,
                   visualReferences: visualReferencesMarkdown(content.visualReferences, noteLanguageOf(language)),
                   prompt: mergeGoalTask(language),
                   sourcePaths: sources.map(source => source.path),
@@ -865,6 +867,7 @@ export class MergeFlow {
             : {
                 patch: {
                   ...(summary ? { summary } : {}),
+                  madeFrom: sourceNotes,
                   sourcePaths: sources.map(source => source.path),
                   status: mergedStatus(detail),
                   webBasis
@@ -939,6 +942,8 @@ export class MergeFlow {
         ...(content.preview ? { autoPreview: dropPlaceholderPictures(content.preview) } : {}),
         // The merge rewrites the target's Detail in full: only an image repeated inside the new Detail is dropped.
         detail: this.mergedText(content, detailTemplate, language, sources),
+        aiDetail: "rewrite",
+        madeFrom: sourceNotes.slice(1),
         status: "completed",
         sourcePaths,
         ...(references.trim() ? { visualReferences: references } : {}),
@@ -946,7 +951,7 @@ export class MergeFlow {
       };
     } else {
       const detail = mergedDetail(sourceNotes.map(note => ({ title: note.title, detail: note.detail })));
-      patch = { detail, status: mergedStatus(detail), sourcePaths };
+      patch = { detail, madeFrom: sourceNotes, status: mergedStatus(detail), sourcePaths };
     }
     // A merge by hand joins the Details and keeps the parent's Summary: a merged card with no Detail is not in the result.
     patch.tagNames = joinTagNames(sourceNotes);

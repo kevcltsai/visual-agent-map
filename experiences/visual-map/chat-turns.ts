@@ -259,7 +259,7 @@ export class ChatTurns {
   private readonly chain: MapChatChainRunner;
   private readonly control: ChatControl;
   /** Writes a reply's actions one at a time. */
-  private readonly writer: ChatActionWriter;
+  readonly writer: ChatActionWriter;
   /** Repaints and re-reads held while a long reply is written. */
   private readonly batch: ChatWriteBatch;
   private readonly gate: ChatWriteGate;
@@ -852,6 +852,7 @@ export class ChatTurns {
       plugin: () => map.store(),
       notes: () => session().notes,
       history: () => session().history,
+      onTab: id => map.onTab(id),
       isMerging: nodeId => map.locks().isMerging(nodeId),
       relationsEnabled: () => map.cards().relationsEnabled(),
       topicKindOf: id => map.cards().topicKindOf(id),
@@ -891,14 +892,15 @@ export class ChatTurns {
             { summary, ...(prompt ? { prompt } : {}), refused: () => !!batch?.abandoned }
           );
       },
-      noteChange: (node, patch) =>
+      noteChange: (node, patch, kept) =>
         map
           .write()
           .noteChange(
             node,
             patch,
             undefined,
-            patch.summary !== undefined || patch.detail !== undefined ? true : "lock"
+            patch.summary !== undefined || patch.detail !== undefined ? true : "lock",
+            kept
           ),
       moveTopic: (node, parent) => map.tree().moveTopic(node, parent),
       removeToUnassignedEntry: (node, branch, adopterId) => map.tree().removeToUnassignedEntry(node, branch, adopterId),

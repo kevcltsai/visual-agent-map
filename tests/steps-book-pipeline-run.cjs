@@ -2032,7 +2032,7 @@ async function notesRig(over = {}) {
   await r.repo.updateNoteGuarded(r.nodes[1].path, { detail: `${P1}\n\nA plain paragraph.` }, { authorize: () => true, finalize: c => c });
   const calls = [];
   const writer = createNoteWriter({ openViews: () => [], rawGuarded: (p, t, o) => r.repo.updateNoteRawGuarded(p, t, o) });
-  r.ports.notes = { readText: async path => r.contents.get(path), write: writer };
+  r.ports.notes = { readText: async path => r.contents.get(path), write: writer, keepWords: (...write) => r.repo.userWords.inEdit(...write) };
   const planned = r.ports.runPlan;
   r.ports.runPlan = async (step, request, run) => {
     if (step.id !== 'book-pipeline.apply-notes') return planned(step, request, run);
@@ -2053,6 +2053,18 @@ test('apply notes: an unfinished book keeps the models it started with when the 
   r.ports.config = path => ({ ...config(path), authorModel: 'other-author', reasoning: 'high' });
   await r.runs.applyNotes(r.mapPath, r.nodes[1].id);
   assert.deepEqual(r.calls.map(call => [call.model, call.reasoning]), [[authorModel, reasoning]]);
+});
+
+test('apply notes: a sentence of the reader in the paragraph that the AI leaves out stays in the chapter', async () => {
+  const r = await notesRig();
+  const { path } = r.nodes[1];
+  await r.repo.updateNoteGuarded(path, { detail: 'Alpha beta gamma.\n\nA plain paragraph.', aiDetail: 'rewrite' }, { rejectAiCard: true });
+  r.contents.set(path, r.contents.get(path).replace('Alpha beta gamma.', `${P1} My budget stops at 80,000.`));
+  const result = await r.runs.applyNotes(r.mapPath, r.nodes[1].id);
+  assert.equal(result.applied, 1);
+  const { detail } = await r.repo.readNote(path);
+  assert.ok(detail.includes('Alpha BETA2 gamma.') && !detail.includes('%%備註#1'), detail);
+  assert.equal(detail.split('My budget stops at 80,000.').length - 1, 1, detail);
 });
 
 test('apply notes: rewrites the paragraph once, spends one unit, keeps phase and status, marks both neighbour seams, logs no content (no map tab open)', async () => {

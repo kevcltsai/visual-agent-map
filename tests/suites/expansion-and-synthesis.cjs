@@ -2562,7 +2562,9 @@ integrationTest('synthesis carry-forward: the saved detail minus the carried blo
   const baseline = (await g.repo.readNote(g.parent.path)).detail;
   assert.doesNotMatch(baseline, /Sources from earlier research/);
   assert.match(baseline, /\d{4}-\d\d-\d\d　Rewritten$/m);
-  assert.equal(withoutCarried(carried).trim(), baseline.trim());
+  // What each card's older version leaves in the folded box is not part of the comparison.
+  const { withoutEarlierText } = load('core/earlier-text.ts');
+  assert.equal(withoutEarlierText(withoutCarried(carried)).trim(), withoutEarlierText(baseline).trim());
 });
 integrationTest('synthesis carry-forward: URLs in a legacy separate Visual References section are carried', async () => {
   const f = await keepSourcesFixture();

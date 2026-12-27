@@ -6,6 +6,7 @@ import { buildUnseen, isUnseen, unseenCards, type ChatUnseenHost } from "./chat-
 import {
   retryableCheck,
   settledLine,
+  type MapChatHost,
   type MapChatLine,
   type MapChatPlanCard,
   type MapChatStage,
@@ -25,8 +26,29 @@ export interface ChatTaskDetailHost extends ChatUnseenHost {
   autoApply(): boolean | undefined;
   locateTopic(id: string): void;
   hasRetry(): boolean;
+  /** The way to let the user's own sentences go that a line says stayed; undefined: the card or the talk has moved on. */
+  letGo(line: MapChatLine, message: MapChatMessage): (() => void) | undefined;
   needsLook(line: MapChatLine): boolean;
   buildPlan(list: HTMLElement, plan: MapChatPlanCard, message: MapChatMessage): void;
+}
+
+/** 「照改」 beside a line that says sentences of the user's stayed: only under the last answer, while the card is as it left it. */
+export function letGoOf(
+  line: MapChatLine,
+  message: MapChatMessage,
+  messages: readonly MapChatMessage[],
+  host: Pick<MapChatHost, "keptStands" | "letGo">,
+  renderLog: () => void
+): (() => void) | undefined {
+  const { kept } = line;
+  if (!kept || message !== messages[messages.length - 1] || !host.keptStands?.(kept)) return undefined;
+  return () => {
+    line.kept = undefined;
+    void host.letGo?.(kept).then(done => {
+      if (done) Object.assign(line, { status: "done", loud: false, text: kept.plain });
+      renderLog();
+    });
+  };
 }
 
 /** The record of one task: its steps, rounds, batch and result lines. */
@@ -44,7 +66,7 @@ export class ChatTaskDetail {
     const unseen = unseenCards(message, this.host);
     if (!loud.length && !notes.length && !unseen.length) return;
     const list = row.createDiv({ cls: "vam-map-chat-lines" });
-    for (const line of loud) this.buildResultLine(list, line);
+    for (const line of loud) this.buildResultLine(list, line, message);
     buildUnseen(list, unseen, this.host);
     for (const note of notes) list.createDiv({ cls: "vam-map-chat-line is-note", text: note.text });
   }
@@ -52,6 +74,7 @@ export class ChatTaskDetail {
   unseenKey(message: MapChatMessage): string {
     return unseenCards(message, this.host)
       .map(id => `${id}:${this.host.topicTitle(id)}`)
+      .concat(message.lines.map(line => (this.host.letGo(line, message) ? "k" : "")))
       .join("\n");
   }
   buildTaskDetail(
@@ -166,8 +189,17 @@ export class ChatTaskDetail {
   }
 
   /** One result line; "Locate ›" after it when the card it is about is still on the map (the line's own text stays as it is). */
-  buildResultLine(list: HTMLElement, line: MapChatLine): void {
+  buildResultLine(list: HTMLElement, line: MapChatLine, message?: MapChatMessage): void {
     const el = list.createDiv({ cls: `vam-map-chat-line is-${line.status}`, text: line.text });
+    const letGo = message && this.host.letGo(line, message);
+    if (letGo) {
+      const drop = el.createEl("button", {
+        cls: "vam-map-chat-line-locate",
+        text: t("ui.map_chat_yours_let_go"),
+        attr: { type: "button" }
+      });
+      drop.addEventListener("click", letGo);
+    }
     const id = line.nodeId;
     if (!id || this.host.topicTitle(id) === null) return;
     const locate = el.createEl("button", {

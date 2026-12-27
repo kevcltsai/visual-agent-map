@@ -1,3 +1,4 @@
+import { inUserWords } from "../../core/user-words-write";
 import { outputLanguageForMap } from "../../core/content-language";
 import { ResearchLevels } from "./research-levels";
 import { BranchRefit } from "./branch-refit/branch-refit";
@@ -588,6 +589,7 @@ export class TreeProofControl {
               locked: note.aiLocked === true,
               detailBy: writtenBy(note.detailAiHash, detailAiHash(note.detail)),
               preview: note.preview,
+              ...(fix ? {} : { theirs: inUserWords(note) }),
               ...(by ? { summaryBy: by } : {})
             };
           } catch {

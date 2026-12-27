@@ -1,3 +1,4 @@
+import { withoutEarlierText } from "../../core/earlier-text";
 import type { ChatView } from "./chat-view";
 import { outputLanguageForMap, mapChatLanguageSources } from "../../core/content-language";
 import { unitForLanguage } from "../../core/book-pipeline/length-plan";
@@ -268,7 +269,7 @@ export class ChatRequest {
       const card = resolved.get(String(index));
       if (!card?.ok) continue;
       let summary = card.summary ?? "";
-      let detail = card.detail ?? "";
+      let detail = withoutEarlierText(card.detail ?? "");
       if (pick.foundBy) {
         // An automatic find is held to more than a card the user added: a note locked for the AI since it was indexed stays out, and only
         // an excerpt (never the whole text) is sent.
@@ -374,9 +375,7 @@ export class ChatRequest {
       this.map?.id === mapId &&
       this.chatTurn.chatConversation === conversation;
     this.chatTurn.chatTurnCalls = 0;
-    // 「不要用我的筆記」: this message goes without the map's sources; the map keeps them.
-    const groups =
-      focus.ownNotes === false ? [] : await this.cardContext.readMapSourceGroups(signal, { ...focus, room: "chat" });
+    const groups = await this.cardContext.readMapSourceGroups(signal, { ...focus, room: "chat" });
     // The cards of another map are VAM's, not the user's notes.
     const notes = groups
       .filter(group => !group.id.startsWith("map:"))
@@ -426,7 +425,7 @@ export class ChatRequest {
     return {
       title: note?.title ?? node.path,
       summary: isPlaceholder(summary) ? "" : summary,
-      detail: note?.detail ?? "",
+      detail: withoutEarlierText(note?.detail ?? ""),
       parentId: node.parentId
     };
   }
@@ -498,12 +497,12 @@ export class ChatRequest {
       if (!node) continue;
       try {
         const note = await this.plugin.repo.readNote(node.path, map);
-        freshDetail.set(id, note.detail);
+        freshDetail.set(id, withoutEarlierText(note.detail));
         researchNotes.push({
           id,
           title: this.titleOf(node),
           path: node.path,
-          detail: note.detail,
+          detail: withoutEarlierText(note.detail),
           sentBefore: this.chatTurn.chatResearchSent.has(id)
         });
       } catch {
@@ -692,7 +691,7 @@ export class ChatRequest {
             id,
             title: titleOf(node),
             summary: summaryOf(id),
-            detail: freshDetail.get(id) ?? this.notes.get(id)?.detail ?? "",
+            detail: withoutEarlierText(freshDetail.get(id) ?? this.notes.get(id)?.detail ?? ""),
             path: node.path,
             ...this.failureOf(id, byId)
           }
@@ -721,11 +720,13 @@ export class ChatRequest {
       imageDataUrl = await this.chatPicture.readChatImage(picture.path, choice.model, signal);
       picture.selected.imageAttached = true;
     }
+    const ownNotes = this.ownNotesWish(message, origin, chat);
+    this.chatTurn.notesRefused = ownNotes === false;
     let sourcesRead: SourcesRead | undefined;
     const mapSources = await this.chatMapSources(
       signal,
       choice,
-      { text: message, cards: selectedIds, ownNotes: this.ownNotesWish(message, origin, chat) },
+      { text: message, cards: selectedIds, ownNotes },
       read => (sourcesRead = read)
     );
     // The chat's own language, worked out once: the past-card ranking and the request below use the same value.

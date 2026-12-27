@@ -22,6 +22,8 @@ export interface ExportCard {
   /** The question the card answers, "" when its prompt asks none. */
   question: string;
   author: NoteAuthor;
+  /** It has a box of what an older version said, which is not exported. */
+  earlier?: true;
   /** Absent on a text of the user's own. */
   proof?: NoteProof;
   /** Local day, YYYY-MM-DD; "" when not known. */

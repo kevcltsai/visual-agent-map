@@ -33,6 +33,7 @@ export interface ProofRead extends NoteText {
   detailBy?: "ai" | "user";
   /** The same of the Summary. */
   summaryBy?: "ai" | "user";
+  theirs?: (passage: string) => boolean;
   preview?: string;
 }
 

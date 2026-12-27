@@ -61,6 +61,8 @@ export interface TopicChatEntry {
   steerEnd?: { status: TopicRecordStatus; plan: boolean } | null;
   /** A turn of this conversation sent the map's data sources: they are untrusted, so a later reply's writes need a plan (the same rule as after research). */
   readsSources?: boolean;
+  /** The question says not to use the user's notes: what it starts goes without the map's sources too. */
+  notesRefused?: boolean;
   /** What the question got of the user's notes, when it asked for them; said under its answer. */
   notesLine?: string;
   /** The AbortController of the current run (the window's stop button aborts it). */
@@ -98,7 +100,8 @@ export type TopicChatRunPorts = Pick<
     targets: string[],
     language: ContentLanguage,
     signal: AbortSignal,
-    choice: Required<RunOnceModel> | undefined
+    choice: Required<RunOnceModel> | undefined,
+    noSources?: boolean
   ): Promise<ChatOutcome>;
   window(entry: TopicChatEntry): Pick<TopicChatWindow, "setInputText"> | null;
   notify(entry: TopicChatEntry): void;
@@ -211,7 +214,7 @@ export class TopicChatRun {
               topicScope: {
                 rootId: node.id,
                 run: (action, targets) =>
-                  this.ports.runAction(action, targets, language, controller.signal, entry.runModel)
+                  this.ports.runAction(action, targets, language, controller.signal, entry.runModel, entry.notesRefused)
               }
             }
           )

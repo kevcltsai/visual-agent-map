@@ -78,6 +78,8 @@ export class ChatTurnState {
     cut: false,
     byWords: false
   };
+  /** The user's last message says not to use their notes: what it starts goes without the map's sources too. */
+  notesRefused = false;
   /** What was read for a built request, told to the user once its turn went through. */
   chatSourcesRead = new WeakMap<object, SourcesRead>();
   /** The found cards of a built request, told to the user once its turn went through (and written to the record when it was sent). */

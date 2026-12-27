@@ -9,7 +9,7 @@ const NOT_NOTES = "本|型|(?:的)?(?:软件|方法|方式|工具|范本|模板|
 const ZH_NOTES = `(?:笔记(?!\\s*(?:${NOT_NOTES}))|第二大脑|vault|卡片盒)`;
 /** Between 「我」 and the notes: whose, when, about what; not another thing the user wants. */
 const ZH_WHOSE =
-  "(?:(?!推荐|学会|学着|学怎|需求|需要|(?<![感理])想|(?<!摘)要|帮|养成|成一|软件|app|做一|写一|介绍|买|建立|打造)[^，。；！？\\n]){0,12}";
+  "(?:(?!推荐|学会|学着|学怎|需求|需要|(?<![感理])想|(?<![摘重主])要|帮|养成|成一|软件|app|做一|写一|介绍|买|建立|打造)[^，。；！？\\n]){0,12}";
 /** Clauses, for what only holds beside its own words; a blank between two Chinese characters parts them too. */
 const ZH_CLAUSE = /[，。；！？\n]|(?<=[\u4e00-\u9fff])\s+(?=[\u4e00-\u9fff])/;
 
@@ -23,13 +23,13 @@ const ZH_OTHER = [
   /(?:这|那|每|选取|选中|某)?(?:个|张|篇|则|几张|的)*(?:卡片?|主题|节点|这张图)的?笔记|(?:这|那|每)(?:个|张|篇|则|几张|几篇)的?笔记/g
 ];
 const ZH_WRITES = new RegExp(
-  `(?:加|写|存|放|记|贴|复制|导出|汇出|输出|更新|同步|汇|导|整理|整合|归档|收)[^，。；！？\\n]{0,4}(?:到|进|入|回)[^，。；！？\\n]{0,8}${ZH_NOTES}`,
+  `(?:加|写|存|放|记|贴|复制|导出|汇出|输出|更新|同步|汇|导|整理|整合|归档)[^，。；！？\\n]{0,4}(?:到|进|入|回)[^，。；！？\\n]{0,8}${ZH_NOTES}`,
   "i"
 );
 const ZH_CHANGES = /笔记[^，。；！？\n]{0,4}(?:改(?!成(?:一|张|心智))|缩|删|精简|翻译|写得|变短|变长|弄短)/;
 /** How it is done is another question than what is in them; 「我」 makes them the user's again. */
 const ZH_HOW = new RegExp(
-  `(?:如何|怎么|怎样|教我|教|学会|学习如何)(?:(?!我的|自己的|以前)[^，。；！？\\n]){0,6}${ZH_NOTES}`,
+  `(?:如何|怎么|怎样|教(?!学|材|育|练)|学会|学习如何)(?:(?!我的|自己的|以前)[^，。；！？\\n]){0,6}${ZH_NOTES}`,
   "i"
 );
 const ZH = [

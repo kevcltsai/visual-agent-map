@@ -22,7 +22,11 @@ interface Host {
   openTrust(): void;
   /** Puts a sentence in the message field of the AI chat, `slot` selected; sends nothing. */
   say(text: string, slot: string): void;
+  /** What is shown was drawn; `basics`: it is the page that holds the basics. */
+  drawn(page: HTMLElement, basics: boolean): void;
 }
+/** Where the basics (HELP_BASICS) stand. */
+const BASICS_ON: Shown = "all";
 
 /**
  * What stands in the open 說明: the search on top; below it the two ways in, one of them opened, one page, or what the search found.
@@ -49,6 +53,12 @@ export class MapHelpPanel {
     this.query = "";
     this.scroll = 0;
     this.typing = false;
+  }
+  /** Opens where the basics are, one step from the first level. */
+  showBasics(): void {
+    this.reset();
+    this.trail = [{ shown: "home", scroll: 0, query: "" }];
+    this.shown = BASICS_ON;
   }
   focus(): void {
     this.input?.focus({ preventScroll: true });
@@ -167,6 +177,7 @@ export class MapHelpPanel {
         body,
         HELP_PAGES.find(page => page.id === this.shown)!
       );
+    this.host.drawn(body, !searching && this.shown === BASICS_ON);
     body.scrollTop = this.scroll = scroll;
   }
   private row(box: HTMLElement, text: string, open: () => void, under = ""): void {

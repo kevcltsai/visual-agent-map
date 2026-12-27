@@ -17,7 +17,7 @@ import { Notice, type Menu } from "obsidian";
 import { t } from "../../i18n";
 import { layoutOf, type LayoutKind, type LayoutSpacing, cardsOverlapAny } from "../../map-layout";
 import { actionNotice } from "./note-style-picker";
-import { MapLegend } from "./map-legend";
+import { MapLegend, type LegendGuide } from "./map-legend";
 import { type MapChatPanel } from "./map-chat";
 import type VisualAgentMapPlugin from "../../main";
 
@@ -42,6 +42,7 @@ export interface LayoutControlsHost {
   presentation(): PresentationState | null;
   historyTravel(): HistoryTravel;
   chat(): MapChatPanel | null;
+  guide(): LegendGuide | null;
   flushChatRender(): void;
   camera(): Pick<MapCamera, "focusNode" | "fitArranged" | "showBeside" | "inLevels">;
   /** The tabs: a fold or a tidy while one shows changes only the picture. */
@@ -54,7 +55,8 @@ export interface LayoutControlsHost {
 export class LayoutControls {
   readonly legend = new MapLegend(
     () => this.host.plugin(),
-    () => this.host.chat()
+    () => this.host.chat(),
+    () => this.host.guide()
   );
   constructor(private readonly host: LayoutControlsHost) {}
   private get map(): MapDocument | null {

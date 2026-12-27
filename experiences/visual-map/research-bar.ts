@@ -226,6 +226,13 @@ export class ResearchBar {
       id => this.host.cardContext().isFinalQuestionId(id)
     );
   }
+  /** Whether a press of 全部研究 opens its window: without a tree to choose from it starts at once, and a run or unread notes refuse it. */
+  opensWindow(): boolean {
+    if (!this.map || this.rewriting() || this.host.notesLoading() || this.host.owner().cardRuns.treeProofRunning())
+      return false;
+    const { plain } = this.host.treeProof();
+    return this.pickableTrees().some(tree => !plain.holds(tree.rootId));
+  }
   /** 「再研究」 of these cards: 全部研究's window with only them ticked. False: it does not list all of them (a card without a tree, a tree on a tab). */
   chooseAgain(ids: readonly string[]): boolean {
     if (this.rewriting()) {

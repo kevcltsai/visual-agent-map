@@ -24,6 +24,8 @@ export interface RefitCard extends NoteText {
   /** The card above it; one outside the branch counts as none. */
   parentId: string | null;
   locked: boolean;
+  /** Says which passages are the user's own sentences. */
+  theirs?: (passage: string) => boolean;
 }
 /** Where the branch hangs: the cards above it from the top down, those above it before the move (none when not known), its neighbours. */
 export interface RefitPlace {
@@ -129,7 +131,11 @@ const amounts = (value: string): string => [...amountsIn(value), ...zhAmounts(va
  * The note with one sentence changed, or null when the change is more than a change of wording: another number, a link or a mark that
  * goes or comes, a sentence with a source, a passage that is not there exactly once.
  */
-export function applyRefit(note: NoteText, edit: Pick<RefitEdit, "old" | "new">): NoteText | null {
+export function applyRefit(
+  note: NoteText,
+  edit: Pick<RefitEdit, "old" | "new">,
+  theirs?: (passage: string) => boolean
+): NoteText | null {
   const next = edit.new.trim();
   if (!next || amounts(edit.old) !== amounts(next)) return null;
   const body = [note.summary, note.detail].map(proofBody).find(part => part.includes(edit.old));
@@ -139,5 +145,9 @@ export function applyRefit(note: NoteText, edit: Pick<RefitEdit, "old" | "new">)
   const end = /[。！？!?.]\s*$/.test(edit.old) ? "" : (/^[^。！？!?]*[。！？!?]?/.exec(rest)?.[0] ?? "");
   const marks = /^(?:\s*\[\^[^\]\n]+\])*/.exec(rest.slice(end.length))?.[0] ?? "";
   if (SOURCED.test(edit.old + end + marks)) return null;
-  return applyCrossIssue(note, { old: edit.old, new: next }, { figures: [], others: [], grow: 2 });
+  return applyCrossIssue(
+    note,
+    { old: edit.old, new: next },
+    { figures: [], others: [], grow: 2, ...(theirs ? { theirs } : {}) }
+  );
 }

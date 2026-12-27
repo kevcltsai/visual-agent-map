@@ -1,3 +1,4 @@
+import { withoutEarlierText } from "../../core/earlier-text";
 import { Notice, type App } from "obsidian";
 import { t, type ContentLanguage } from "../../i18n";
 import { type MapDocument, type MapNode } from "../../map-model";
@@ -263,6 +264,7 @@ export class TopicChatRequest {
       throw new Error(t("ui.ai_task_cancelled"));
     if (signal.aborted) throw new Error(t("ui.ai_task_cancelled"));
     const ownNotes = asksForOwnNotes(message);
+    entry.notesRefused = ownNotes === false;
     let read: SourcesRead | undefined;
     const mapSources = await this.chatParts.chatMapSources(
       signal,
@@ -282,7 +284,7 @@ export class TopicChatRequest {
           id: node.id,
           title: titleOf(node),
           summary: summaryOf(node.id),
-          detail: note.detail,
+          detail: withoutEarlierText(note.detail),
           path: node.path
         }
       ],
@@ -326,7 +328,9 @@ export class TopicChatRequest {
     language: ContentLanguage,
     signal: AbortSignal,
     /** The model and level of the question, for every topic it names. */
-    choice = this.runAvailability.runChoice()
+    choice = this.runAvailability.runChoice(),
+    /** The user said not to use their notes. */
+    noSources = false
   ): Promise<ChatOutcome> {
     let done = 0;
     let reason = t("ui.map_chat_skip_unavailable");
@@ -361,6 +365,7 @@ export class TopicChatRequest {
         const run = await this.host.researchAll().briefCard(target, signal, action.direction, {
           ...(action.images ? { pictures: "search" as const } : action.imagesOff ? { pictures: "none" as const } : {}),
           ...(action.videos ? { videos: true } : action.videosOff ? { videos: false } : {}),
+          ...(noSources ? { noSources } : {}),
           choice
         });
         const topic = run.kind === "settled" ? run.topics.find(item => item.id === id) : undefined;
@@ -383,7 +388,8 @@ export class TopicChatRequest {
           true,
           {
             ...(action.images ? { visualMode: "on" as const } : action.imagesOff ? { visualMode: "off" as const } : {}),
-            ...(action.videos ? { videoMode: "on" as const } : action.videosOff ? { videoMode: "off" as const } : {})
+            ...(action.videos ? { videoMode: "on" as const } : action.videosOff ? { videoMode: "off" as const } : {}),
+            ...(noSources ? { noSources } : {})
           },
           choice
         );
@@ -417,7 +423,8 @@ export class TopicChatRequest {
               outputLanguage: language,
               referenceGroups: await this.cardContext.readMapSourceGroups(signal, {
                 cards: [target.id],
-                text: action.direction ?? ""
+                text: action.direction ?? "",
+                ...(noSources ? { ownNotes: false } : {})
               })
             }),
             signal,

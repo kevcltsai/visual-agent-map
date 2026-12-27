@@ -113,10 +113,23 @@ export class RunProof {
     drive: Drive,
     withHints = true
   ): Promise<{
-    chapters: { id: string; title: string; text: string; raw: string; locked?: true; place?: AiBookChapter["place"] }[];
+    chapters: {
+      id: string;
+      title: string;
+      text: string;
+      raw: string;
+      locked?: true;
+      theirs?: PipelineCard["theirs"];
+      place?: AiBookChapter["place"];
+    }[];
     hints: string[];
   }> {
-    const ordered: (ReferenceChapter & { raw: string; locked?: true; place?: AiBookChapter["place"] })[] = [];
+    const ordered: (ReferenceChapter & {
+      raw: string;
+      locked?: true;
+      theirs?: PipelineCard["theirs"];
+      place?: AiBookChapter["place"];
+    })[] = [];
     const structure = structureOf(drive, effectiveOrder(drive.store.state));
     for (const id of effectiveOrder(drive.store.state)) {
       const info = drive.cards.get(id);
@@ -135,6 +148,7 @@ export class RunProof {
         text: card ? aiProofBody(chapterBody(card.detail)) : "",
         raw: card?.raw ?? "",
         ...(card?.aiLocked ? { locked: true as const } : {}),
+        ...(card?.theirs ? { theirs: card.theirs } : {}),
         ...(chapter !== undefined ? { chapter } : {}),
         ...(place?.kind === "section" ? { section: true as const } : {}),
         ...(place
@@ -352,7 +366,7 @@ export class RunProof {
         const result = applyAiEdits(detailBlockOf(chapter.raw) ?? "", mine, own, {
           shown: chapter.text,
           length: damageGuard(detailBlockOf(chapter.raw) ?? "", unitForLanguage(drive.config.language)),
-          ...bookFixGuard(leafKindOf(drive, chapter.id))
+          ...bookFixGuard(leafKindOf(drive, chapter.id), chapter.theirs)
         });
         Object.assign(refused, refusedReasons(result.outcomes));
         if (result.applied === 0) continue;
@@ -457,7 +471,10 @@ export class RunProof {
       report(done?.accepted ? result : "dropped", counts);
     };
     try {
-      const cards: { id: string; raw: string; card: ChapterReadCard; writable: boolean; prompt: string }[] = [];
+      const cards: ({ id: string; raw: string; card: ChapterReadCard; writable: boolean; prompt: string } & Pick<
+        PipelineCard,
+        "theirs"
+      >)[] = [];
       for (const id of chapter.group) {
         const info = drive.cards.get(id);
         const card = info ? await this.host.readCard(info.path).catch(() => undefined) : undefined;
@@ -466,6 +483,7 @@ export class RunProof {
         cards.push({
           id,
           raw: card.raw,
+          theirs: card.theirs,
           prompt: card.prompt,
           writable: !card.aiLocked && mayRewriteRaw(card.raw) && (!drive.pageOnly || id === pageId),
           card: {
@@ -521,7 +539,7 @@ export class RunProof {
           shown: each.card.text,
           cutOnly: true,
           length: damageGuard(detailBlockOf(each.raw) ?? "", unitForLanguage(drive.config.language)),
-          ...bookFixGuard(leafKindOf(drive, each.id))
+          ...bookFixGuard(leafKindOf(drive, each.id), each.theirs)
         });
         refused += result.outcomes.filter(outcome => !outcome.applied).length;
         if (result.applied === 0) continue;

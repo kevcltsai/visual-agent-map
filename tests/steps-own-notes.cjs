@@ -93,6 +93,10 @@ const ASKS = [
   "不用太長 用我的筆記",
   "怎麼用我的筆記準備考試",
   "把我的成長筆記畫成圖",
+  "整理我的重要筆記",
+  "把我收集到的筆記整理成圖",
+  "把我的教學筆記整理成圖",
+  "用我的筆記做圖",
 ];
 const OTHER = [
   "把這張卡的筆記改短",
@@ -180,6 +184,7 @@ const REFUSES = [
   "不要從我的筆記找",
   "ignore my notes",
   "不靠我的筆記",
+  "不要用我的筆記，上網查就好，查完整理成圖",
 ];
 test('asking: the words that ask for the user\'s own notes, in Traditional, Simplified and English', () => {
   assert.deepEqual(ASKS.filter(words => asksForOwnNotes(words) !== true), []);
@@ -191,7 +196,7 @@ test('asking: said not to use them is told apart from saying nothing about them;
   assert.deepEqual(REFUSES.filter(words => asksForOwnNotes(words) !== false), []); assert.equal(asksForOwnNotes('幫我研究睡眠'), undefined);
 });
 test('a message that only asks names no subject; where to look is not what to look for', () => {
-  for (const words of ['把我的筆記整理成一張圖', '用這個 vault 的筆記做一張圖', '把我的 Obsidian 筆記整理一下', 'Turn my notes into a mind map', 'organize my vault', '把我所有的筆記整理成一張圖', '整理我的全部筆記', '把我的筆記弄成一張圖', '先看我的筆記再回答', 'Create a mind map from my notes', '給我我的筆記重點', 'Give me an overview of my notes', '幫我列出我的筆記重點']) assert.equal(pick.saysSubject(words), false, words);
+  for (const words of ['把我的筆記整理成一張圖', '用這個 vault 的筆記做一張圖', '把我的 Obsidian 筆記整理一下', 'Turn my notes into a mind map', 'organize my vault', '用我的筆記做圖', '用我的筆記畫圖', '把我所有的筆記整理成一張圖', '整理我的全部筆記', '把我的筆記弄成一張圖', '先看我的筆記再回答', 'Create a mind map from my notes', '給我我的筆記重點', 'Give me an overview of my notes', '幫我列出我的筆記重點']) assert.equal(pick.saysSubject(words), false, words);
   for (const words of ['把我筆記裡關於睡眠的整理成一張圖', 'Use my sleep notes', '分析我筆記裡的成本', '我的睡眠筆記重點', '用我的筆記整理睡眠，不要加筆記裡沒有的東西', 'Give me an overview of my sleep notes']) assert.equal(pick.saysSubject(words), true, words);
 });
 test('why none: a place that will not open, nothing there, no subject, nothing that fits', () => {

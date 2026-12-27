@@ -8946,6 +8946,14 @@ test('the ＋ menu takes this vault\'s notes in with one press and says so; the 
   own = null; plusBtn(f).click(); eq(plusItems(f).map(i => i.children[0].text), ['Add current note']); assert.equal(f.calls.send, 0);
 });
 
+integrationTest('own notes: a message that says not to use them holds for the research it starts too; without the words they go along', async () => {
+  const h = await harness(); h.app.vault.getName = () => 'My vault'; await h.view.mapWrite.hydrate(); await h.app.vault.create('Sleep log.md', 'Sleep body: seven hours.'); await h.repo.writeMapSources(h.view.session.path, [{ kind: 'file', path: 'Sleep log.md' }]);
+  const started = []; h.view.multiResearch.startMultiResearch = ({ request, sourcesRead }) => { started.push({ groups: request.referenceGroups?.length ?? 0, sourcesRead: !!sourcesRead, noSources: !!request.noSources }); return Promise.resolve({ kind: 'not_started' }); };
+  const research = id => [{ kind: 'run_map_action', action: 'research_standard', nodeIds: [id], title: '', goal: '', direction: '' }]; h.open(); const ids = Object.values(h.ids);
+  for (const words of ["Don't use my notes, look it up on the web", 'Look it up on the web']) { chainReplies(h, say('Done.', [], '', false)); h.type(words); await h.view.chatTurns.control.sendMapChat(); await apply(h, research(ids.pop())); await tick(); }
+  eq(started, [{ groups: 0, sourcesRead: true, noSources: true }, { groups: 1, sourcesRead: false, noSources: false }]);
+});
+
 integrationTest('own notes: cards of another map are not the user\'s notes, an open note does not hide that none was found, and a name VAM gave is nothing to look for', async () => {
   const h = await harness(); await h.view.mapWrite.hydrate(); const { request } = h.view.chatTurns; const signal = new AbortController().signal; let told;
   const ask = (text, groups) => { h.view.cardContext.readMapSourceGroups = async () => groups; return request.chatMapSources(signal, { model: 'claude:sonnet', reasoning: 'low' }, { text, ownNotes: true }, read => { told = read; }); };

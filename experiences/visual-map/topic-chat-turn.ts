@@ -1,11 +1,10 @@
 import { keptAsDraft } from "./research-report";
 import type { CardChatParts } from "./chat-turns";
-import { oneTimeMediaFrom } from "../../core/one-time-media";
 import { errorMessage } from "../../core/error-message";
 import { defaultOutputLanguage, existingNoteLanguage } from "../../core/content-language";
 import type { CardTaskContext } from "./card-task-context";
 import { chatSynthesisOptions } from "./topic-integration";
-import { researchMediaLine, type TopicChatWork, type SubtreeChainOutcome } from "./topic-chat-work";
+import { onceFrom, researchMediaLine, type TopicChatWork, type SubtreeChainOutcome } from "./topic-chat-work";
 import { ChatExpander } from "./chat-expand";
 import { expandFailureLine } from "./map-chat";
 import { requestedLevels } from "../../core/expand-levels";
@@ -270,7 +269,9 @@ export class TopicChatTurns {
   ): Promise<void> {
     // A batch takes no additions while it runs: they wait and go back into the field.
     steers.live(false);
-    const outcome = await this.host.researchAll().briefCard(node, controller.signal, text);
+    const outcome = await this.host
+      .researchAll()
+      .briefCard(node, controller.signal, text, onceFrom(text).noSources ? { noSources: true } : {});
     if (outcome.kind === "settled" && outcome.succeeded) {
       if (live()) await this.mapWrite.hydrate();
       const line = [t("ui.topic_chat_research_done"), researchWebText(outcome.web)].filter(Boolean).join(" ");
@@ -294,7 +295,7 @@ export class TopicChatTurns {
       endHooks,
       steers,
       true,
-      oneTimeMediaFrom(text),
+      onceFrom(text),
       entry.runModel
     );
     endHooks();
@@ -355,7 +356,7 @@ export class TopicChatTurns {
         steers,
         depth,
         live,
-        oneTimeMediaFrom(text),
+        onceFrom(text),
         choice
       );
       if (chain.halt) {
@@ -407,7 +408,11 @@ export class TopicChatTurns {
       {
         ...chatSynthesisOptions({
           outputLanguage: language,
-          referenceGroups: await this.cardContext.readMapSourceGroups(controller.signal, { cards: [node.id], text })
+          referenceGroups: await this.cardContext.readMapSourceGroups(controller.signal, {
+            cards: [node.id],
+            text,
+            ...(onceFrom(text).noSources ? { ownNotes: false } : {})
+          })
         }),
         // Only a chosen depth over a deeper subtree (the chain) sends the outline; a plain integration keeps its old form.
         ...(chain ? { subtreeIntegration: true } : {}),
@@ -457,7 +462,7 @@ export class TopicChatTurns {
         undefined,
         undefined,
         true,
-        oneTimeMediaFrom(text),
+        onceFrom(text),
         choice
       );
       if (done.result) researchedFirst++;

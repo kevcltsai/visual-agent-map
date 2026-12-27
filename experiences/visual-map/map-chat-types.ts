@@ -1,3 +1,4 @@
+import type { ChatKept } from "./chat-action-writer";
 import type { RestoredTopicTurn } from "../../core/topic-chat-records";
 import type { ChatBuiltTree } from "../../core/map-chat-plan";
 import { t, type TranslationKey } from "../../i18n";
@@ -84,6 +85,8 @@ export interface MapChatLine {
   summaryCard?: string;
   /** The one card the line is about: the panel offers "Locate" while it is on the map. In memory only (the record drops it). */
   nodeId?: string;
+  /** The user's own sentences that stayed in a card, and the answer's text without them: the panel offers to take it. In memory only. */
+  kept?: ChatKept & { plain: string };
   /** Work the reply started: what comes of it has undo steps of its own. Empty: work the chat does not follow. In memory only. */
   work?: readonly WorkKey[];
 }
@@ -847,6 +850,10 @@ export interface MapChatHost {
   locateTopic?(id: string): boolean;
   /** Picks these cards on the map as the user's own selection, so the next message sends them whole. */
   selectTopics?(ids: string[]): void;
+  /** The user's own sentences an answer had left out may still go: the card is as the answer left it. */
+  keptStands?(kept: ChatKept): boolean;
+  /** Lets them go. False: nothing was written (the card has changed, or the write failed, which the panel is told). */
+  letGo?(kept: ChatKept): Promise<boolean>;
 }
 
 const LABEL_LIMIT = 40;

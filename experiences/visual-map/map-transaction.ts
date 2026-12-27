@@ -1,7 +1,7 @@
 import { t } from "../../i18n";
 import { clone, type MapDocument, type MapNode } from "../../map-model";
 import { pruneAfterText } from "./canvas-items";
-import { sameBooks, withBooksOf } from "../../core/book-pipeline/books";
+import { sameBooks, settleBooks, withBooksOf } from "../../core/book-pipeline/books";
 import type { OnBookSave } from "../../map-history";
 import { sameApartFromStamps } from "./cross-map-history";
 import type { NewNoteInitial, NoteWriteGuard, Repository, TopicState } from "../../repository";
@@ -798,10 +798,12 @@ export function begin(deps: TransactionDeps): Transaction {
       const undoing = direction === "undo";
       const maps = records.map(record => {
         const restore = snapshots.get(record.mapPath)!,
-          write = undoing ? record.before : record.after;
+          target = undoing ? record.before : record.after,
+          write = keepsBooks ? withBooksOf(target, restore) : target;
+        if (keepsBooks) settleBooks(write, restore);
         return {
           mapPath: record.mapPath,
-          write: keepsBooks ? withBooksOf(write, restore) : write,
+          write,
           restore,
           preserveViewport: true
         };
@@ -1078,6 +1080,7 @@ export function begin(deps: TransactionDeps): Transaction {
               return found.node;
             };
             for (const item of edits) if (item.mapPath === mapPath) item.edit(after, resolve, attachment, made);
+            settleBooks(after, before);
             const kept = deps.keptViewport?.(mapPath);
             if (kept) after.viewport = { ...kept };
             // The same cleanup a read does, so the saved map is what a read would give back and the undo check does not go stale.

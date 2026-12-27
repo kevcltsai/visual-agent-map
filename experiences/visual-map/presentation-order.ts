@@ -5,7 +5,7 @@
 import { sideFromOffset } from "../../layouts/balanced";
 import { layoutOf } from "../../map-layout";
 import { withTextParents, type MapNode } from "../../map-graph";
-import { bookScopeNodes } from "../../core/book-tree";
+import { bookScopeNodes, type BookMap } from "../../core/book-tree";
 
 export interface ReadingOrderOptions {
   /** Primary sibling axis: "y" for right/left reading (default), "x" for down/up. */
@@ -102,8 +102,8 @@ export function readingOrder(topics: readonly MapNode[], opts: ReadingOrderOptio
 }
 
 /** The picture book's chapter order of a map: the reading order of every card (hidden ones too), the way the map's layout shows it. */
-export function bookReadingOrder(map: Parameters<typeof layoutOf>[0] & { nodes: readonly MapNode[] }): string[] {
-  return readingOrder(bookScopeNodes(map.nodes), {
+export function bookReadingOrder(map: Parameters<typeof layoutOf>[0] & BookMap<MapNode>): string[] {
+  return readingOrder(bookScopeNodes(map), {
     includeHidden: true,
     balanced: layoutOf(map).direction === "balanced"
   });

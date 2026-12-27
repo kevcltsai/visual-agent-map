@@ -92,15 +92,7 @@ import { ResearchCovers } from "./experiences/visual-map/research-covers";
 import { withCover } from "./experiences/visual-map/card-cover";
 import { runSuggestSettings, type BookSuggestInput } from "./core/steps/book-pipeline/suggest-settings";
 import { type BookSettings } from "./core/book-pipeline/model";
-import {
-  t,
-  setUiLanguage,
-  translate,
-  languagePromptName,
-  uiLocale,
-  type ContentLanguage,
-  type TranslationKey
-} from "./i18n";
+import { t, setUiLanguage, translate, languagePromptName, uiLocale, type TranslationKey } from "./i18n";
 import {
   addIcon,
   FileSystemAdapter,
@@ -185,7 +177,8 @@ import { chooseAndImportExchange } from "./experiences/visual-map/outline-exchan
 import { ShareModal, startShareFlow, type ShareOpener } from "./experiences/sharing/share-modal";
 import { rememberShareLayout } from "./experiences/sharing/share-layout-memory";
 import { registerBookReader } from "./experiences/visual-map/book-reader-view";
-import { releaseMermaidCapture, sharedAsBook } from "./experiences/sharing/share-exporter";
+import { releaseMermaidCapture } from "./experiences/sharing/share-exporter";
+import { sharedAsBook } from "./experiences/sharing/share-book";
 import { ShareTranslationCache } from "./experiences/sharing/share-translate-plan";
 import { obsidianTranslateDom } from "./experiences/sharing/share-translate-dom";
 import { providerShareTranslateRunner, ShareTranslateService } from "./experiences/sharing/share-translate-service";
@@ -1851,7 +1844,7 @@ export default class VisualAgentMapPlugin extends Plugin {
     for (const view of this.readingActions?.keys() ?? []) view.containerEl.setCssProps({ "--vam-read-scale": scale });
   }
   /** Picture-book pipeline entries (the screen and the commands call these; refusals are thrown as BookPipelineRunError). */
-  startBookPipeline(mapPath: string, options: { restart?: boolean; language?: ContentLanguage } = {}): Promise<void> {
+  startBookPipeline(mapPath: string, options: Parameters<BookPipelineRuns["start"]>[1] = {}): Promise<void> {
     return this.bookPipelineRuns.start(mapPath, { oneStop: true, ...options });
   }
   /** Gives up a v2 book: drops its v2 `bookPipeline` key and moves the sidecar into the map's Archive folder (giveUpV2Book). */

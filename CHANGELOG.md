@@ -11,6 +11,7 @@
 - Removing a picture, a text block, a bracket or a frame now says so and offers Undo, as removing a card does. The message goes away once you undo.
 - A card that grows makes the text blocks hanging on the cards below it move too, and a branch that becomes a tree of its own no longer lands on one.
 - Removing a card that another mind map cites says which map that is.
+- The window that asks which version of a map to keep now stays until you choose one. Before, closing it with ✕, Esc or a press beside it threw away what you had changed on the map.
 - "Tidy map" no longer says that summary brackets stay behind: they move with their cards.
 - First time with VAM: once your first map has a card, a small line at the bottom left leads you through what matters, six in all: build a map, read a card, ask AI to change one, let AI do the research, make a picture book, find the basics. A yellow dot stands on the button of each; the explanation appears where the feature is, and one press leads to the next. Do them in any order, or press ✕ and all of it is gone for good. Who already uses VAM does not see it.
 - From the next updates on, a yellow dot marks the button of a new feature until you have opened it once. Several new features have several dots; "Clear the other dots too" takes them all away.

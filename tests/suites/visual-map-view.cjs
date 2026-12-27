@@ -492,7 +492,7 @@ integrationTest('choice dialog marks destructive choices and starts on Cancel; m
     createEl(name, value) { const child = element(name, value); this.children.push(child); return child; },
     createSpan(value) { const child = element('span', value); this.children.push(child); return child; },
     addClass(name) { this.cls = `${this.cls} ${name}`.trim(); }, setText(value) { this.text = value; }, setAttr(name, value) { this.attr[name] = value; },
-    addEventListener(name, handler) { this[name] = handler; }, focus() { this.focused = true; }
+    addEventListener(name, handler) { this[name] = handler; }, focus() { this.focused = true; }, querySelector(selector) { return selector.endsWith('button') ? find(this, item => item.tag === 'button') : null; }
   });
   const all = (root, predicate) => [...(predicate(root) ? [root] : []), ...root.children.flatMap(child => all(child, predicate))];
   const find = (root, predicate) => all(root, predicate)[0];
@@ -514,13 +514,15 @@ integrationTest('choice dialog marks destructive choices and starts on Cancel; m
   const disk = { version: 1, id: 'm', title: 'Disk', nodes: [] }, local = { version: 1, id: 'm', title: 'Local', nodes: [] };
   const resolved = [];
   const conflict = new MapConflictModal({}, local, disk, map => resolved.push(map.title));
+  let corner; conflict.modalEl.querySelector = selector => { corner = selector; return { remove: () => { corner = `gone: ${selector}`; } }; };
   conflict.onOpen();
+  assert.equal(corner, 'gone: .modal-close-button, .modal-header-button', 'no ✕ in the corner (Obsidian up to 1.15, from 1.16)');
   const options = all(conflict.contentEl, item => item.cls === 'vam-conflict-option');
   assert.equal(options.length, 2);
   assert.ok(find(options[0], item => /on disk/.test(item.text ?? ''))); assert.ok(find(options[1], item => /overwrites/.test(item.text ?? '')));
   const actions = find(conflict.modalEl, item => item.cls === 'vam-next-actions');
   const status = find(actions, item => item.cls.includes('vam-next-status'));
-  assert.match(status.text, /Closing this window uses the file/);
+  assert.match(status.text, /Until you do, neither one is changed/);
   const merged = find(actions, item => item.tag === 'button');
   assert.equal(merged.hidden, true);
   const details = find(conflict.contentEl, item => item.cls === 'vam-conflict-merge'); details.open = true; details.toggle();
@@ -528,7 +530,12 @@ integrationTest('choice dialog marks destructive choices and starts on Cancel; m
   find(details, item => item.tag === 'textarea').value = '{ not json';
   merged.click();
   assert.notEqual(conflict.closed, true); assert.match(status.text, /Invalid merged contents|merged/i);
+  // Esc or a press beside the window chooses nothing: it used to throw the version on the screen away.
+  conflict.close();
+  assert.notEqual(conflict.closed, true, 'the window stays'); assert.deepEqual(resolved, []);
+  assert.equal(find(options[0], item => item.tag === 'button').focused, true, 'the keyboard is on the choices');
   find(options[1], item => item.tag === 'button').click();
+  assert.equal(conflict.closed, true);
   assert.deepEqual(resolved, ['Local']);
 });
 integrationTest('proposal list links checks and parents at any depth', () => {

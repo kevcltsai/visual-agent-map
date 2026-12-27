@@ -1168,6 +1168,7 @@ function atlasPictureFile() {
 }
 const ATLAS_PICTURES = `(() => ({ vw: innerWidth, vh: innerHeight, scrollW: document.documentElement.scrollWidth, at: !!document.querySelector('main.at'), eb: !!document.querySelector('.eb'), paged: !!document.querySelector('main.at.at-paged'),
   charts: Array.from(document.querySelectorAll('main.at svg')).map(svg => Math.round(svg.getBoundingClientRect().right)),
+  plate: getComputedStyle(document.querySelector('#mmd-atlas')).backgroundColor,
   images: Array.from(document.querySelectorAll('main.at img')).map(img => { const r = img.getBoundingClientRect(); return { alt: img.alt, web: /^https?:/.test(img.getAttribute('src')), policy: img.getAttribute('referrerpolicy'), fit: getComputedStyle(img).objectFit, nw: img.naturalWidth, nh: img.naturalHeight, w: r.width, h: r.height }; }) }))()`;
 
 const ATLAS_SOURCE_WORDS = {

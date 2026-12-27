@@ -8,6 +8,7 @@ import type { TopicRelation } from "../map-model";
  */
 
 /** The most chapters a first draft of the tree starts with; the plan counts the rest (`over`) and the start card and the notice say it. */
+// Cut: says ui.book_tree_over_0_1
 export const BOOK_TREE_MAX_CHAPTERS = 40;
 
 export interface BookTreeCard {

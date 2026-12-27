@@ -125,6 +125,41 @@ test('what the user wrote over the chapters stays on the map: a bracket, and a t
   assert.deepEqual(plain((await h.repo.readMap(MAP)).canvasItems.map(i => i.id)).sort(), ['sum-1', 'txt-1']);
 });
 
+test('giving up a book keeps the words the user wrote over its chapters', async () => {
+  const h = await harness();
+  await h.repo.updateMap(MAP, map => { map.canvasItems = [
+    { id: 's', kind: 'summary', parentId: h.ids.Book, members: [h.ids['Chapter heat'], h.ids['Chapter rain']], text: 'Read these first' },
+    { id: 't', kind: 'text', text: 'Ask Ann', x: 0, y: 0, parentId: h.ids['Chapter rain'] }
+  ]; });
+  h.view.map = await h.repo.readMap(MAP);
+  assert.equal(await h.view.topicRemoval.removeBookTree(MAP, 'run-1'), true);
+  assert.deepEqual(plain((await h.repo.readMap(MAP)).canvasItems.map(item => item.text)).sort(), ['Ask Ann', 'Read these first']);
+});
+
+test('deleting the book tree like any other branch does not leave its record on the finished book beside it; undo gives both back', async () => {
+  const h = await harness();
+  const other = await h.repo.createNote('Finished', 'gpt-6-luna', h.view.map, MAP, 'workspace');
+  const chapter = await h.repo.createNote('Finished chapter', 'gpt-6-luna', h.view.map, MAP, 'workspace');
+  Object.assign(other, { parentId: null, treeKind: 'book' }); chapter.parentId = other.id;
+  await h.repo.updateMap(MAP, map => {
+    map.nodes.push(other, chapter);
+    map.bookPipelines = { 'book-1': { ...map.bookPipeline, runId: 'finished', phase: 'done', status: 'idle', order: [other.id, chapter.id], accepted: [other.id, chapter.id] } };
+    map.activeBookId = h.ids.Book;
+  });
+  h.view.map = await h.repo.readMap(MAP);
+  await h.view.mapWrite.hydrate();
+  await h.view.topicRemoval.removeToUnassigned(h.view.map.nodes.find(n => n.id === h.ids.Book), true);
+  const after = await h.repo.readMap(MAP);
+  assert.ok(!after.nodes.some(n => n.id === h.ids.Book));
+  assert.equal(after.bookPipeline.runId, 'finished', 'the bar is about the book that is there');
+  assert.equal(await h.view.topicRemoval.removeBookTree(MAP, 'run-1'), false, 'giving up the deleted one takes nothing away');
+  assert.ok((await h.repo.readMap(MAP)).nodes.some(n => n.id === other.id), 'the finished book stays');
+  await h.view.historyTravel.travel(false);
+  const back = await h.repo.readMap(MAP);
+  assert.equal(back.bookPipeline.runId, 'run-1');
+  assert.ok(back.nodes.some(n => n.id === h.ids.Book));
+});
+
 test('words typed in a parked chapter after giving up survive the undo', async () => {
   const h = await harness();
   await h.view.topicRemoval.removeBookTree(MAP, 'run-1');

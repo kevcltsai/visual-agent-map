@@ -1,6 +1,6 @@
 // Breaks the program on purpose, one place at a time, and runs the test that should notice: a test that does not is no test (the owner, 2026-12-24).
 // `node scripts/break-tests.mjs` (about a minute; `--only=<words of a name>` for some). Works on copies in the temp folder, never on this checkout.
-// Only for the marks on the screen: the checks of 2026-12-24. `npm run test:push` runs it when one of WATCHED changes, so an ordinary push and
+// For the marks on the screen (the checks of 2026-12-24) and the words the user wrote on a map (2026-12-27, the faults of PRs 950 and 951 put back). `npm run test:push` runs it when one of WATCHED changes, so an ordinary push and
 // a merge do not wait for it. Add a line here when a check gets a new duty.
 import { spawn } from "node:child_process";
 import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
@@ -10,7 +10,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const MAP = "experiences/visual-map/", SCENES = "tests/steps-screen-marks.cjs", CHECK = "tests/screen-marks.mjs", CHECKER = "scripts/check-screen-marks.mjs", DRIVER = "tests/support-screen-marks.cjs";
-export const WATCHED = ["scripts/break-tests.mjs", "scripts/screen-marks.json", CHECKER, SCENES, CHECK, DRIVER];
+const WAYS = "tests/steps-map-write-paths.cjs", WORDS = "tests/support-map-words.cjs";
+export const WATCHED = ["scripts/break-tests.mjs", "scripts/screen-marks.json", CHECKER, SCENES, CHECK, DRIVER, WAYS, WORDS];
 /** What is broken, where, and the test that must fail then (the last word: only its tests with that name). `from` stands in the file once. */
 export const BREAKS = [
   ["clearing the other yellow dots clears one", MAP + "guide/guide.ts", "this.see(others.map(each => each.id));", "this.see([others[0].id]);", SCENES, "feature-dots"],
@@ -51,7 +52,11 @@ export const BREAKS = [
   ["the check asks for no control", CHECKER, "if (!mark.clear) problems.push(", "if (false) problems.push(", CHECK],
   ["the check asks for no scene", CHECKER, "if (!scenes.has(mark.id)) problems.push(", "if (false) problems.push(", CHECK],
   ["the check lets a new red one in", CHECKER, "if (base && !was.get(mark.id)?.red) problems.push(", "if (false) problems.push(", CHECK],
-  ["the check overlooks a notice that stays", CHECKER, "if (now[part] > known) problems.push(", "if (false) problems.push(", CHECK]
+  ["the check overlooks a notice that stays", CHECKER, "if (now[part] > known) problems.push(", "if (false) problems.push(", CHECK],
+  ["a cut branch leaves its words behind (PR 950)", MAP + "cross-map-paste.ts", "placeMarks(carried?.marks ?? [],", "placeMarks([],", WAYS, "cut into another map"],
+  ["cards that part lose the words over them (PR 951)", MAP + "map-write.ts", "left = this.carryBrackets(map, before);", "map.canvasItems = map.canvasItems?.filter(item => item.kind !== \"summary\");", WAYS, "cards part"],
+  ["merged cards lose the words over them (PR 951)", MAP + "merge-flow.ts", "left = this.host.write.marks().carryMarks(map, was, new Map([...ids].map(id => [id, merged.id])));", "map.canvasItems = map.canvasItems?.filter(item => item.kind !== \"summary\");", WAYS, "merge into a new card"],
+  ["a new write of a map is not listed", MAP + "book-v2.ts", "await ports.updateMap(", "await ports.updateMap(mapPath, () => {});\n    await ports.updateMap(", WAYS, "every place that writes a map"]
 ].map(([name, file, from, to, test, named]) => ({ name, file, from, to, test, named }));
 
 /** The checkout without what these tests do not read; node_modules and .git are only linked. */

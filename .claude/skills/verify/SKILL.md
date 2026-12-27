@@ -15,7 +15,7 @@ description: Check a VAM plugin change yourself before handing it in. Four gates
 Report every gate with the command you ran and its result. What you did not run is NOT RUN with the reason, never passed.
 
 ## Gate 1: finish the change
-- Say how big the change is (the table in gate 3). A repaired fault gets a permanent test.
+- Say how big the change is (the table in gate 3). A repaired fault gets a permanent test. Look for the same kind of fault in the other places it could stand and repair those too, then prove the test: `node scripts/fixed.mjs <test file> "<name>"` plays it on `main`'s program, where it must fail.
 - Write the task and the expected result before testing; they are your list for gates 2 and 3.
 - `npm run test:affected` must pass. When it refuses a near-full selection, say so and rely on the CI of gate 4.
 - A passing unit or integration test covers the flow, also when it is stopped, undone, the selection or map changes, or the content changes while it runs. Only what a test cannot see (CSS, real layout, focus, speed) goes on uncovered.
@@ -61,6 +61,7 @@ In the isolated vault, with real mouse and keys and replayed AI answers. How muc
   Tested: old | <printed by --old, one line per old fault> | … | … | owner: <who keeps it>
   ```
   A fault `main` shows too with the same steps does not stop a merge when every one is listed with an owner (the owner of VAM, 2026-12-24); a new one does. `looked`, `broke` and `big` may be `not needed: <why>`. A change to keys, mouse or scrolling needs `Mac` in the first line, or `Tested: mac | not seen: <why>`. A change nobody can see in a running Obsidian: `Tested: none - <why>`. The script cannot tell whether the lines are true; you can.
+- **What was repaired**: `Fixed: <kind> | <where else the same could happen, and what you found there> | <test file> | <name of its test>` for each fault, or `Fixed: none - <why>` (kinds and the rest: `scripts/fixed.mjs`). The script plays the test on the old program and refuses one that passes there. What no test can see: `not provable: <why>` in place of the test.
 - **Real AI and removed text**: the same script wants `Real AI: <sheet name>` when real AI was run for the change, and `Removed: <keys> | 「<the owner's words>」 | <cmsg_… id>` for a text taken off the screen (`CLAUDE.md` has both). It cannot tell whether his words are real; copy them from the message.
 - **CI** on the pushed commit: `sh scripts/find-green-ci-run.sh <full commit sha>` prints the green full run's id (exit 0). If there is none, read the failure with `gh run view <run id> --log-failed`, repair it and go back to gate 1.
 - **Owner's vault**, after the merge into `main`: from an up-to-date `main` checkout run `npm run test:ui:update -- --queue`. It queues until the owner's Obsidian has been quiet for 5 minutes; report when it landed (its log). Merges meanwhile do not stop it once the full CI of its commit is green.

@@ -1959,6 +1959,51 @@ test('two book trees: each has its own book; a second one starts beside a finish
   assert.equal(none.bookPipeline === undefined && none.bookPipelines === undefined && none.activeBookId === undefined, true);
 });
 
+test('a book tree removed the ordinary way takes its record along: the bar never shows it on another book, and it comes back with the tree', async () => {
+  const r = await rig({ titles: FOUR });
+  const [a, a1, b, b1] = r.nodes.map(n => n.id);
+  await r.repo.updateMap(r.mapPath, d => {
+    const at = id => d.nodes.find(n => n.id === id);
+    at(a).treeKind = 'book'; at(a1).parentId = a; at(b).treeKind = 'book'; at(b).parentId = null; at(b1).parentId = b;
+  });
+  const plan = r.script.global;
+  let cards = [a, a1];
+  r.script.global = (...args) => { const made = plan(...args); return { ...made, cards: made.cards.filter(c => cards.includes(c.id)) }; };
+  await r.runs.start(r.mapPath, { tree: a });
+  await confirmDone(r.runs, r.mapPath);
+  const first = (await r.state()).runId;
+  cards = [b, b1];
+  await r.runs.start(r.mapPath, { tree: b });
+  const second = (await r.state()).runId;
+  const read = () => r.repo.readMap(r.mapPath);
+  const all = (await read()).nodes;
+  const keep = ids => r.repo.updateMap(r.mapPath, d => { d.nodes = all.filter(n => ids.includes(n.id)).map(n => ({ ...n })); });
+
+  await keep([a, a1]);
+  assert.equal((await r.state()).runId, first, 'the open book is the one whose tree is there');
+  await keep([a, a1, b, b1]);
+  assert.equal((await r.state()).runId, first, 'the book being read is not switched');
+  await r.runs.openBook(r.mapPath, b);
+  assert.equal((await r.state()).runId, second, 'the other one is back as it was');
+
+  await keep([a, a1]);
+  await keep([]);
+  assert.equal((await read()).bookPipeline, undefined, 'no tree: no book is open');
+  await keep([b, b1]);
+  assert.equal((await r.state()).runId, second, 'its tree came back, so did the book');
+  await r.runs.abandon(r.mapPath);
+  assert.equal((await read()).bookPipeline, undefined, 'the book of a tree that is not on the map is not opened');
+});
+
+test('one book tree left on the map: the record of other cards is not taken for its book', () => {
+  const card = (id, parentId, treeKind) => ({ id, parentId, ...(treeKind ? { treeKind } : {}) });
+  const { bookRootOf, bookScopeNodes } = S.load('core/book-tree.ts');
+  const nodes = [card('a', null, 'book'), card('a1', 'a'), card('x', null), card('x1', 'x')];
+  assert.equal(bookRootOf({ nodes, bookPipeline: { order: ['x', 'x1'] } }), undefined);
+  assert.equal(bookRootOf({ nodes, bookPipeline: { order: ['a', 'a1'] } }).id, 'a');
+  assert.deepEqual(bookScopeNodes({ nodes }).map(n => n.id), ['a', 'a1']);
+});
+
 test('abandon: the book-plan callout leaves the root note and nothing else changes; a root without it, and the chapters, stay byte for byte', async () => {
   const r = await rig();
   await r.runs.start(r.mapPath);

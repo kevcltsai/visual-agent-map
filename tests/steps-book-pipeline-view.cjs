@@ -3304,6 +3304,21 @@ test('two book trees, one with a finished book: the other can start; a book put 
   assert.equal(Object.values(saved.bookPipelines)[0].runId, 'second', 'the other keeps its record');
 });
 
+test('two book trees: the bar and the question to give up name the book; the open question does not move to the other book', async () => {
+  const h = await twoBookTrees(ids => bookData({ status: 'stopped', runId: 'one', order: [ids.root, ids.c] }));
+  const drawn = () => { const bar = dom.element('div'); h.view.bookBar.renderBookPipelineBar(bar); return bar; };
+  const title = h.view.notes.get(h.ids.root).title;
+  assert.ok(texts(drawn()).some(text => text.startsWith(`圖文書〈${title}〉：`)), texts(drawn()).join('|'));
+  dom.findAll(drawn(), i => i.tag === 'button' && i.text === '放棄這本')[0].click();
+  assert.ok(texts(drawn()).includes(`放棄圖文書〈${title}〉？`), texts(drawn()).join('|'));
+  h.view.map.activeBookId = h.ids.a;
+  h.view.map.bookPipeline = bookData({ status: 'stopped', runId: 'two', order: [h.ids.a, h.ids.b] });
+  assert.equal(dom.findAll(drawn(), i => (i.cls ?? '').includes('vam-book-abandon-card')).length, 0);
+  h.view.map.activeBookId = h.ids.root;
+  h.view.map.bookPipeline = bookData({ status: 'stopped', runId: 'one', order: [h.ids.root, h.ids.c] });
+  assert.equal(dom.findAll(drawn(), i => (i.cls ?? '').includes('vam-book-abandon-card')).length, 0, 'nor is it waiting there on the way back');
+});
+
 test('two book trees while a book is at work: nothing is asked and nothing is switched', async () => {
   const h = await twoBookTrees(ids => bookData({ phase: 'writing', order: [ids.root, ids.c] }));
   h.view.selection.selected = h.ids.b;

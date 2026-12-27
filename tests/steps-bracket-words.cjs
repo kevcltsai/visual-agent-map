@@ -2,41 +2,8 @@
 // a merge, a branch that becomes a map of its own, a parent card taken away. Cut, copy and drag: steps-clipboard-cross-cut.cjs.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { harness, MAP_A } = require('./support-two-maps.cjs');
+const { markedMap: start, plain, WORDS, MAP_A } = require('./support-two-maps.cjs');
 
-const WORDS = 'These two matter most';
-const plain = value => JSON.parse(JSON.stringify(value));
-/** Top holds P and Z; P holds Q (with a card below it), R and S. A bracket and a frame stand over Q and R, a text block hangs on Q. */
-const start = async () => {
-  const h = await harness();
-  for (const [title, parent, x, y] of [['R', 'p', 700, 300], ['S', 'p', 700, 600], ['Z', 'top', 400, 1200], ['Z1', 'z', 700, 1200], ['Q1', 'q', 1060, 0]]) {
-    const note = await h.repo.createNote(title, 'gpt-6-luna', await h.repo.readMap(MAP_A), MAP_A, 'inherited');
-    h.ids[title.toLowerCase()] = note.id;
-    await h.repo.updateMap(MAP_A, map => { map.nodes.push({ ...note, parentId: h.ids[parent], x, y }); });
-  }
-  await h.repo.updateMap(MAP_A, map => { map.canvasItems = [
-    { id: 'sum-1', kind: 'summary', parentId: h.ids.p, members: [h.ids.q, h.ids.r], text: WORDS },
-    { id: 'frame-1', kind: 'boundary', members: [h.ids.q, h.ids.r], label: 'Old town' },
-    { id: 'txt-1', kind: 'text', text: 'Book early', x: 1060, y: 200, parentId: h.ids.q }
-  ]; });
-  const view = h.viewA;
-  view.map = await h.repo.readMap(MAP_A); await view.mapWrite.hydrate(); view.render();
-  h.node = key => view.map.nodes.find(node => node.id === h.ids[key]);
-  h.items = async () => plain((await h.repo.readMap(MAP_A)).canvasItems ?? []);
-  h.said = async kind => (await h.items()).filter(item => item.kind === kind);
-  h.back = async change => {
-    const before = h.contents.get(MAP_A);
-    await change(); await h.idle();
-    assert.deepEqual(h.errors, []);
-    const after = await h.items(), said = [...h.notices];
-    await view.historyTravel.travel(false); await h.idle();
-    assert.equal(h.contents.get(MAP_A), before, 'undo gives the map back');
-    await view.historyTravel.travel(true); await h.idle();
-    assert.deepEqual(await h.items(), after, 'redo does the same again');
-    return { after, said, bracket: after.filter(item => item.kind === 'summary').map(({ parentId, members, text }) => ({ parentId, members, text })), words: after.filter(item => item.kind === 'text' && item.text === WORDS), frame: after.find(item => item.kind === 'boundary') };
-  };
-  return h;
-};
 const snapshot = (h, keys, target = null) => ({ path: MAP_A, mapId: h.viewA.map.id, parentId: null, targetId: target && h.ids[target], sources: [...(target ? [target] : []), ...keys].map(key => { const { id, path } = h.node(key); return { id, path }; }) });
 
 test('cards moved one by one under another card take the bracket along, over all of them again', async () => {

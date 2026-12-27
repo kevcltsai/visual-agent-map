@@ -214,9 +214,11 @@ export class BookBar {
     const path = this.session.path;
     const map = this.session.map;
     const length = this.bookStructurePanel.bookLengthSummaryFor(read.data);
+    const progress = this.plugin.getBookPipelineProgress(path);
     const state = bookBarState(
       read.data,
-      this.plugin.getBookPipelineProgress(path),
+      // The last numbers of a book that is no longer the open one are not this book's.
+      progress?.runId === read.data.runId ? progress : undefined,
       id => readPipelineStage(this.session.notes.get(id)?.pipelineStage),
       // A run paused for a map change, a gate or a finished book counts the map as it is now, the way the runner reads it.
       bookReadingOrder(map),
@@ -249,6 +251,7 @@ export class BookBar {
     // Giving up an unfinished book takes its own tree away; a finished one only becomes a plain mind map.
     const ownTree = state.mode !== "done" && !!bookTreeRemoval(map);
     const { runId } = read.data;
+    if (this.bookAbandonAsking !== runId) this.bookAbandonAsking = null;
     const { advisory } = state.ai;
     const hints = this.hintsOf(runId, advisory);
     const bar = renderBookBar(toolbar, state, {

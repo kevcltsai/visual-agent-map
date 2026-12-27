@@ -201,3 +201,11 @@ export function settleBooks(map: BooksHolder & Pick<BookMap, "nodes">, before: B
   if (next && bookTreeRoots(map.nodes).length) activateBook(map, next);
   else addBook(map);
 }
+
+/** Runs an edit of `map` in place and keeps its book records with their trees ({@link settleBooks}). */
+export function editKeepingBooks<M extends BooksHolder & Pick<BookMap, "nodes">>(map: M, edit: (map: M) => void): void {
+  const nodes = map.nodes.map(({ id, parentId, treeKind }) => ({ id, parentId, treeKind }));
+  const { bookPipeline, activeBookId: named } = map;
+  edit(map);
+  settleBooks(map, { nodes, bookPipeline, ...(named === undefined ? {} : { activeBookId: named }) });
+}

@@ -22,10 +22,19 @@ function codeOf(app: App, embed: HTMLElement, notePath: string): TFile | null {
   return code && code.stat.size <= MAX_CODE ? code : null;
 }
 
+/** `x.dark.png` beside the picture, when there is one, is what a dark theme shows: the ordinary picture is drawn on a light ground. */
+function addDark(app: App, host: HTMLElement, code: TFile): void {
+  const dark = app.vault.getFileByPath(code.path.replace(/figure\.js$/, "dark.png"));
+  if (!dark) return;
+  host.addClass("has-dark");
+  host.createEl("img", { cls: "vam-live-figure-dark", attr: { src: app.vault.getResourcePath(dark), alt: "" } });
+}
+
 /** Puts the button on a picture; `host` holds the picture and gets the running figure. Returns what ends the figure. */
 function addPlay(app: App, host: HTMLElement, code: TFile, title: string): () => void {
   let figure: LiveFigure | undefined;
   host.addClass("vam-live-figure");
+  addDark(app, host, code);
   const play = host.createEl("button", { cls: "vam-live-figure-play", attr: { type: "button" } });
   setIcon(play.createSpan(), "play");
   play.createSpan({ text: t("ui.live_figure_try") });

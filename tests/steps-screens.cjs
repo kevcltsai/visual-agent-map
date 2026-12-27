@@ -7,6 +7,8 @@ const file = path.join(root, 'tests/screen-inventory.json'), CMSG = 'cmsg_019Fpz
 
 test('every screen still shows and offers what tests/screen-inventory.json says', { timeout: 180000 }, async t => {
   const chrome = findChrome();
+  // In CI a skip would look like a pass, so there it fails.
+  assert.ok(chrome || !process.env.CI, 'CI has no Chrome to look at the screens with');
   if (!chrome) return t.skip('no Chrome on this machine; CI has one');
   const { goneFrom, listScreens } = await import('../scripts/screens.mjs');
   const was = JSON.parse(fs.readFileSync(file, 'utf8')), now = await listScreens({ chrome });

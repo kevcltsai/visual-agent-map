@@ -273,7 +273,7 @@ export class ResearchAllControl {
       let referenceGroups: ReferenceGroup[] = [];
       let sourcesRead = false;
       try {
-        referenceGroups = await this.cardContext.readMapSourceGroups(controller.signal);
+        referenceGroups = await this.cardContext.readMapSourceGroups(controller.signal, { each: [...wanted] });
         sourcesRead = true;
       } catch {
         // A stop (or a read failure) while the sources are read: no sources; the chain halts on the signal below.

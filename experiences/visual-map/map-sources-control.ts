@@ -7,15 +7,19 @@ import type { Repository } from "../../repository";
 import {
   addExternalSource,
   externalSourceStatus,
+  forgetSource,
   loadExternalSources,
+  rememberedSources,
   removeExternalSource,
   type ExternalScope,
   type ExternalSource
 } from "./external-sources";
+import { lastExternalRead } from "./external-read";
 import { errorNotice } from "./note-style-picker";
 import { sameMapSource, type MapSource } from "./map-sources";
 import {
   drawMapSourcesPanel,
+  externalFailureText,
   isDragSourceTarget,
   newMapSourcesSession,
   type ExternalAddFailure,
@@ -245,6 +249,19 @@ export class MapSourcesControl {
         addExternal: input => (isActive() ? this.addExternalFolder(mapPath, input) : Promise.resolve("stale" as const)),
         removeExternal: source => {
           if (isActive()) this.removeExternalFolder(mapPath, source);
+        },
+        externalRead: label => lastExternalRead(this.ports.app(), this.externalMapId, label),
+        remembered: rememberedSources(this.ports.app()).filter(
+          item => !this.externalSources.some(source => source.path === item.path)
+        ),
+        addRemembered: source => {
+          if (isActive()) void this.addRememberedFolder(mapPath, session, source.path);
+        },
+        forgetRemembered: source => {
+          if (!isActive()) return;
+          forgetSource(this.ports.app(), source.path);
+          this.ports.announce(t("ui.map_sources_forgotten_0", source.label));
+          this.drawMapSourcesPanelEl({ input: true });
         },
         close: refocus => {
           if (isActive()) this.closeMapSourcesPanel(refocus);
@@ -482,6 +499,18 @@ export class MapSourcesControl {
     this.paintMapSourcesButton();
     if (this.mapSourcesOpen) this.drawMapSourcesPanelEl({ input: true });
     return null;
+  }
+  /** A folder used before: added as if its path were pasted. One that is gone by now says why, as a pasted path does. */
+  private async addRememberedFolder(mapPath: string, session: MapSourcesSession, path: string): Promise<void> {
+    const failure = await this.addExternalFolder(mapPath, path);
+    if (failure === null || failure === "stale" || this.mapSourcesSession !== session) return;
+    session.externalRejected = t(
+      "ui.map_sources_reject_line_0",
+      path.split(/[\\/]/).at(-1) ?? "",
+      externalFailureText(failure)
+    );
+    this.ports.announce(session.externalRejected);
+    if (this.mapSourcesOpen) this.drawMapSourcesPanelEl({ input: true });
   }
   private removeExternalFolder(mapPath: string, source: ExternalSource): void {
     const mapId = this.ports.mapId();

@@ -99,6 +99,7 @@ integrationTest('N3: first install (no saved data, no workspace, no candidates) 
   const { plugin, created, opened, saves } = firstInstallFixture();
   await plugin.initializeFirstInstall(false);
   assert.deepEqual(created, ['New mind map']);
+  assert.equal(plugin.firstInstallAdvice, true, 'the opening screen may say that VAM can have a vault of its own');
   assert.equal(plugin.firstInstallMapPath, 'Agent Workspace/Mind Maps/New mind map/Map.md');
   assert.equal(plugin.settings.workspaceInitialized, true);
   assert.equal(saves(), 1);
@@ -108,6 +109,7 @@ integrationTest('N3: first install (no saved data, no workspace, no candidates) 
 integrationTest('N3: saved settings, an existing workspace, or recovery candidates never create a map', async () => {
   const saved = firstInstallFixture(); await saved.plugin.initializeFirstInstall(true);
   assert.deepEqual(saved.created, []); assert.equal(saved.plugin.firstInstallMapPath, null);
+  assert.ok(!saved.plugin.firstInstallAdvice, 'an update never says it');
   const existing = firstInstallFixture({ workspace: true }); await existing.plugin.initializeFirstInstall(false);
   assert.deepEqual(existing.created, []); assert.equal(existing.plugin.settings.workspaceInitialized, true);
   const found = firstInstallFixture({ candidates: ['Research/My Maps'] }); await found.plugin.initializeFirstInstall(false);

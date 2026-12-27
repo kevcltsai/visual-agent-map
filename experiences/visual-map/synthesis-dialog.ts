@@ -165,7 +165,7 @@ export class SynthesisDialog {
     const synthesisTitle = synthesisDefaultName(resolveMapTextLanguage(map, this.plugin.settings.language), names);
     // A name the program cannot use as it is: the dialog asks for one.
     if (titleProblemText(synthesisTitle)) return this.openSelectionSynthesis(null);
-    const { mapSources } = this.taskSourceSettings();
+    const { mapSources } = this.taskSourceSettings({ cards: nodes.map(node => node.id) });
     const { outputLanguage, mapTitle } = this.outputLanguageMemory();
     const background = this.backgroundHooks(this.selectionTaskKey());
     const controller = new AbortController();
@@ -210,7 +210,7 @@ export class SynthesisDialog {
         .map(id => this.map!.nodes.find(node => node.id === id))
         .filter((node): node is MapNode => !!node);
     const cardNames = nodes.map(node => this.notes.get(node.id)?.title ?? node.path);
-    const sources = this.taskSourceSettings();
+    const sources = this.taskSourceSettings({ cards: nodes.map(node => node.id) });
     const settings = this.plugin.settings;
     // The styles are read again first (#38), so the line shows a style file made since the last run.
     this.mapQueue.enqueue(async () => {

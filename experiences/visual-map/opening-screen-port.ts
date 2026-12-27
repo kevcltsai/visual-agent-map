@@ -12,6 +12,8 @@ import type { MapChatHost } from "./map-chat-types";
 import type { MapChatPanel } from "./map-chat";
 import { exampleForLanguage } from "./onboarding-example";
 
+/** From this many notes on, a vault counts as someone's collection rather than a new one. */
+const OWN_NOTES = 200;
 const PROVIDERS = ["codex", "claude"] as const;
 /** How long typing must rest before a changed kept question is written to disk. */
 const FOLLOW_SAVE_MS = 800;
@@ -26,7 +28,7 @@ export function openingScreenHost(
   plugin: VisualAgentMapPlugin,
   chat: () => MapChatPanel | null,
   blank: { startBlankMap(): void }
-): Pick<MapChatHost, "createEmptyMap" | "exampleEntry" | "savedQuestion" | "bookAiBlocked"> {
+): Pick<MapChatHost, "createEmptyMap" | "separateVaultAdvice" | "exampleEntry" | "savedQuestion" | "bookAiBlocked"> {
   const example = () => exampleForLanguage(plugin.settings.language);
   const now = (): BeginnerGuideState => normalizeBeginnerGuide(plugin.settings.beginnerGuide);
   const update = (rule: (state: BeginnerGuideState) => BeginnerGuideState): void => {
@@ -63,6 +65,17 @@ export function openingScreenHost(
   };
   return {
     createEmptyMap: () => blank.startBlankMap(),
+    separateVaultAdvice: {
+      notes: () => {
+        if (!plugin.firstInstallAdvice) return 0;
+        const own = `${plugin.settings.workspaceFolder}/`;
+        const count = plugin.app.vault.getMarkdownFiles().filter(file => !file.path.startsWith(own)).length;
+        return count >= OWN_NOTES ? count : 0;
+      },
+      dismiss: () => {
+        plugin.firstInstallAdvice = false;
+      }
+    },
     exampleEntry: {
       visible: () =>
         showExampleEntry(now(), {

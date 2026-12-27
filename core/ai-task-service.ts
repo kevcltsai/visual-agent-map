@@ -46,6 +46,7 @@ import { AiCalls, type AiCallExchange } from "./ai-calls";
 import { aiRuntimeForModel } from "./ai-runtime-service";
 import {
   requestBudget,
+  condensable,
   resolveSourceDelivery,
   sourceText,
   MAX_CONDENSE_CALLS,
@@ -531,7 +532,13 @@ export class AiTaskService {
         condense: () =>
           context.sharedReferenceCondense
             ? context.sharedReferenceCondense(signal ?? new AbortController().signal)
-            : this.extractReferenceFindings(context, model, reasoning, signal, accepted),
+            : this.extractReferenceFindings(
+                { ...context, referenceGroups: condensable(referenceGroups) },
+                model,
+                reasoning,
+                signal,
+                accepted
+              ),
         overBudget: () => new Error(t("ui.source_context_exceeds_budget")),
         // Claude, one research card: reading the documents in one request beats extraction rounds plus the main request
         // in time and tokens. A batch keeps its one shared condensing: each child sending every document would multiply

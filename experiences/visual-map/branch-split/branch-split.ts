@@ -71,7 +71,7 @@ export class BranchSplit {
       return void new Notice(t("ui.split_busy"));
     const taken = (await repo.topics()).map(topic => topic.title);
     const title = uniqueDefaultName(notes.get(rootId)?.title ?? t("ui.untitled_mind_map"), taken);
-    const into = await repo.createMap(title);
+    const into = await repo.createMap(title, [], map.id);
     const empty = await repo.readMap(into);
     let lost = 0,
       cards: MapNode[] = [];

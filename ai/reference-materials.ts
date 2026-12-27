@@ -24,9 +24,11 @@ export async function readMarkdownFile(app: App, file: TFile): Promise<Reference
   return { path: file.path, content: withoutPlainTabs(withoutPlanRegions(await app.vault.read(file))) };
 }
 
+/** Every document once. Picked notes come last, so the others keep their numbers with or without them. */
 export function dedupeReferenceGroups(groups: ReferenceGroup[]): ReferenceGroup[] {
   const seen = new Set<string>();
-  return groups.map(group => ({
+  const picked = groups.filter(group => group.picked);
+  return (picked.length ? [...groups.filter(group => !group.picked), ...picked] : groups).map(group => ({
     ...group,
     documents: group.documents.filter(document => {
       const key = document.key || document.path;
@@ -35,6 +37,19 @@ export function dedupeReferenceGroups(groups: ReferenceGroup[]): ReferenceGroup[
       return true;
     })
   }));
+}
+
+/** The groups as one card of a batch gets them: of the picked notes only its own. */
+export function groupsForCard(groups: ReferenceGroup[], cardId: string): ReferenceGroup[] {
+  if (!groups.some(group => group.documents.some(document => document.forCards))) return groups;
+  return groups
+    .map(group => ({
+      ...group,
+      documents: group.documents.flatMap(({ forCards, ...document }) =>
+        !forCards ? [document] : Object.hasOwn(forCards, cardId) ? [{ ...document, content: forCards[cardId] }] : []
+      )
+    }))
+    .filter(group => group.documents.length);
 }
 
 /** One document is split into parts above this many characters. */
@@ -56,19 +71,23 @@ export function packReferenceChunks(chunks: string[], characterLimit = REFERENCE
   return batches;
 }
 
-export function referenceBatches(
+const BY_AI = "; an earlier AI answer: where it differs from the user's own notes, go by the user's notes";
+
+/** The documents as numbered pieces. `picked`: only the notes the program picked, with the numbers they have among all. */
+export function referenceChunks(
   groups: ReferenceGroup[],
   documentLimit = REFERENCE_DOCUMENT_CHARACTER_LIMIT,
-  batchLimit = REFERENCE_BATCH_CHARACTER_LIMIT
+  picked = false
 ): string[] {
   const chunks: string[] = [];
   let sourceNumber = 0;
   for (const group of dedupeReferenceGroups(groups))
     for (const document of group.documents) {
       sourceNumber++;
+      if (picked && !group.picked) continue;
       const id = `S${sourceNumber}`;
       const citation = document.external
-        ? "external Markdown; cite the exact path as plain text"
+        ? `external Markdown; cite the exact path as plain text${document.byAi ? BY_AI : ""}`
         : "Vault Markdown; cite as an Obsidian wikilink";
       const pieces = document.content.match(new RegExp(`[\\s\\S]{1,${documentLimit}}`, "g")) ?? [""];
       pieces.forEach((piece, index) =>
@@ -77,7 +96,15 @@ export function referenceBatches(
         )
       );
     }
-  return packReferenceChunks(chunks, batchLimit);
+  return chunks;
+}
+
+export function referenceBatches(
+  groups: ReferenceGroup[],
+  documentLimit = REFERENCE_DOCUMENT_CHARACTER_LIMIT,
+  batchLimit = REFERENCE_BATCH_CHARACTER_LIMIT
+): string[] {
+  return packReferenceChunks(referenceChunks(groups, documentLimit), batchLimit);
 }
 
 export function referenceCatalog(groups: ReferenceGroup[]): string {

@@ -23,9 +23,18 @@ import {
   type BasisLink
 } from "./question-plan";
 import { premiseLine } from "../../core/steps/task/fragments";
+import { keepExternalReads } from "./external-read";
 import { externalScrubRoots, loadExternalSources, scrubExternalPaths, type ExternalScope } from "./external-sources";
+import { sourceBudgetTokens, SOURCE_CONTEXT_TOKEN_BUDGET } from "../../ai/context-builder";
+import { MAP_CHAT_SOURCE_CHAR_LIMIT } from "../../core/map-chat-sources";
+import type { PickTopic } from "../../core/source-pick";
 import { resolveTaskModel, type ModelChoice } from "../../ai/model-resolution";
-import { readSourceGroups, scrubReferenceGroups } from "../../core/source-gateway";
+import {
+  CLAUDE_WHOLE_SOURCE_TOKEN_LIMIT,
+  claudeTokens,
+  readSourceGroups,
+  scrubReferenceGroups
+} from "../../core/source-gateway";
 import { type MapDocument, type MapNode } from "../../map-model";
 import { imageOfRoot } from "./image-root";
 import { withoutLogSections } from "../../core/steps/task/merge-check";
@@ -66,6 +75,24 @@ export function describeCard(
   const note = notes.get(id);
   return { title: note?.title ?? node.path, summary: note?.summary ?? "", status: note?.status ?? "idea" };
 }
+
+/** What a task is about: decides which notes of a large folder outside the vault it gets. Nothing given: the map as a whole. */
+export interface SourceFocus {
+  /** The cards the task works on, together. */
+  cards?: readonly string[];
+  /** The cards of a batch, each a task of its own: every one gets its own notes, the folder is read once. */
+  each?: readonly string[];
+  /** The user's words. */
+  text?: string;
+  /** What still goes in whole: a chat message, or one card researched by Claude; absent: any other request. */
+  room?: "chat" | "claude";
+}
+
+const FITS: Record<NonNullable<SourceFocus["room"]> | "request", (texts: readonly string[]) => boolean> = {
+  chat: texts => texts.reduce((sum, text) => sum + text.length, 0) <= MAP_CHAT_SOURCE_CHAR_LIMIT,
+  claude: texts => texts.reduce((sum, text) => sum + claudeTokens(text), 0) <= CLAUDE_WHOLE_SOURCE_TOKEN_LIMIT,
+  request: texts => texts.reduce((sum, text) => sum + sourceBudgetTokens(text), 0) <= SOURCE_CONTEXT_TOKEN_BUDGET
+};
 
 /** What the card task context needs from the map view. */
 export interface CardTaskHost {
@@ -363,12 +390,42 @@ export class CardTaskContext {
     };
   }
   /** The map's saved sources, read from the map the dialog opened on (not the one open when the task starts). */
-  taskSourceSettings(): TaskSourceSettings {
+  taskSourceSettings(focus: SourceFocus = {}): TaskSourceSettings {
     const mapPath = this.path;
     const mapId = this.map?.id;
+    const topics = this.pickTopics(focus);
     return {
-      mapSources: async signal => (await this.readLivingMapSourceReport(signal, mapPath, mapId)).groups
+      mapSources: async signal =>
+        (await this.readLivingMapSourceReport(signal, mapPath, mapId, topics, FITS[focus.room ?? "request"])).groups
     };
+  }
+  /** The words of a task, for picking notes: its cards and the user's message, and what stands above them. */
+  private pickTopics({ cards = [], each, text = "" }: SourceFocus): (PickTopic & { card?: string })[] {
+    const nodes = this.map?.nodes ?? [];
+    const byId = new Map(nodes.map(node => [node.id, node]));
+    const titleOf = (node: MapNode): string =>
+      this.notes.get(node.id)?.title ?? node.path.slice(node.path.lastIndexOf("/") + 1).replace(/\.md$/, "");
+    const mapTitle = this.map?.title ?? "";
+    const about = (ids: readonly string[]): PickTopic => {
+      const own = ids.flatMap(id => byId.get(id) ?? []);
+      const above = new Set(own.flatMap(node => this.ancestorChain(node)));
+      return {
+        own: [text, ...own.map(titleOf)].join("\n"),
+        around: [
+          mapTitle,
+          ...[...above].map(titleOf),
+          ...own.map(node => summaryLead(this.notes.get(node.id)?.summary ?? ""))
+        ].join("\n")
+      };
+    };
+    if (each) return each.map(card => ({ card, ...about([card]) }));
+    if (cards.some(id => byId.has(id)) || text.trim()) return [about(cards)];
+    return [
+      {
+        own: [mapTitle, ...nodes.filter(node => !node.parentId).map(titleOf)].join("\n"),
+        around: nodes.map(titleOf).join("\n")
+      }
+    ];
   }
   /** The map a request's token usage is counted under (this view's map file). */
   usageMapField(): { usageMapPath?: string } {
@@ -414,25 +471,28 @@ export class CardTaskContext {
     return resolveTaskModel({ runOnce, current: this.plugin.currentModelChoice() });
   }
   /** The map's sources for an AI request: a stop (AbortError) is rethrown so nothing is sent; any other read failure gives no sources. */
-  readMapSourceGroups(signal: AbortSignal): Promise<ReferenceGroup[]> {
-    return readSourceGroups(this.taskSourceSettings().mapSources, signal);
+  readMapSourceGroups(signal: AbortSignal, focus?: SourceFocus): Promise<ReferenceGroup[]> {
+    return readSourceGroups(this.taskSourceSettings(focus).mapSources, signal);
   }
   /** Same authorization and scrubbing as the existing task-source exit, with
    * optional failures retained for Living Node rather than hidden from users. */
   async readLivingMapSourceReport(
     signal: AbortSignal,
     mapPath = this.path,
-    mapId = this.map?.id
+    mapId = this.map?.id,
+    topics = this.pickTopics({}),
+    fits = FITS.request
   ): Promise<{ groups: ReferenceGroup[]; unavailable: number }> {
     const sources = await this.plugin.repo.readMapSources(mapPath);
-    const external = { sources: loadExternalSources(this.app, mapId), scope: this.host.externalScope() };
+    const external = { sources: loadExternalSources(this.app, mapId), scope: this.host.externalScope(), topics, fits };
     if (!sources.length && !external.sources.length) return { groups: [], unavailable: 0 };
-    const { groups, unreadable, externalUnreadable } = await resolveMapSources(
+    const { groups, unreadable, externalUnreadable, externalReads } = await resolveMapSources(
       { app: this.app, readMap: path => this.plugin.repo.readMap(path), external },
       sources,
       mapPath,
       signal
     );
+    if (mapId !== undefined && external.sources.length) keepExternalReads(this.app, mapId, externalReads);
     const roots = await externalScrubRoots(external.sources);
     return {
       groups: roots.length ? scrubReferenceGroups(groups, text => scrubExternalPaths(text, roots)) : groups,

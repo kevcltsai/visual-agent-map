@@ -371,7 +371,12 @@ export class OutlineImportRun {
     const check = (): void => {
       if (!session() || signal.aborted) throw new DOMException("Aborted", "AbortError");
     };
-    const groups = [...(await this.cardContext.readMapSourceGroups(signal)), ...extraGroups];
+    const groups = [
+      ...(await this.cardContext.readMapSourceGroups(signal, {
+        text: [request.topic, ...(request.path ?? [])].join("\n")
+      })),
+      ...extraGroups
+    ];
     check();
     const sourceMaterial = await outlineSourceMaterial(request, groups, () => {
       check();

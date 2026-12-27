@@ -9,7 +9,8 @@ import {
 } from "../../ai/reference-materials";
 import type { MapDocument } from "../../map-model";
 import { legacyNoteWithoutManaged } from "../../core/legacy-ai-card";
-import { externalScrubRoots, readExternalSource, type ExternalScope, type ExternalSource } from "./external-sources";
+import { readExternalSources, type ExternalRead, type ExternalReadRequest } from "./external-read";
+import { externalScrubRoots, type ExternalScope, type ExternalSource } from "./external-sources";
 
 /**
  * The data sources of one mind map, kept in its `Map.md` frontmatter key `map-sources` as an ordered list of
@@ -83,7 +84,10 @@ export interface MapSourceDeps {
   /** Reads and parses a map file; throws when it cannot. */
   readMap(path: string): Promise<MapDocument>;
   /** Folders outside the vault (device-local list) and the scope they are checked against on every read. */
-  external?: { sources: readonly ExternalSource[]; scope: ExternalScope };
+  external?: { sources: readonly ExternalSource[]; scope: ExternalScope } & Pick<
+    ExternalReadRequest,
+    "topics" | "fits"
+  >;
 }
 
 function markdownFiles(folder: TFolder): TFile[] {
@@ -142,18 +146,22 @@ const baseName = (path: string): string => path.split("/").at(-1) || path;
  * entry equal to the current map is dropped. An entry whose path is missing or cannot be read is skipped and listed in
  * `unreadable`; missing or unreadable notes inside an existing folder or map are skipped quietly. Rejects with an
  * AbortError when the signal aborts, so the caller sends no request. External folders (`deps.external`) come after the
- * vault sources, one group each named by its label; one that cannot be read, is over a limit or fails the range check
- * is listed in `externalUnreadable` and the rest still load.
+ * vault sources, one group each named by its label (whole, or the notes picked for the task: external-read.ts); one that cannot be
+ * read or fails the range check is listed in `externalUnreadable` and the rest still load.
  */
 export async function resolveMapSources(
   deps: MapSourceDeps,
   sources: readonly MapSource[],
   currentMapPath: string,
   signal: AbortSignal
-): Promise<{ groups: ReferenceGroup[]; unreadable: MapSource[]; externalUnreadable: ExternalSource[] }> {
+): Promise<{
+  groups: ReferenceGroup[];
+  unreadable: MapSource[];
+  externalUnreadable: ExternalSource[];
+  externalReads: Map<string, ExternalRead>;
+}> {
   const groups: ReferenceGroup[] = [];
   const unreadable: MapSource[] = [];
-  const externalUnreadable: ExternalSource[] = [];
   for (const source of sources) {
     if (signal.aborted) throw aborted();
     if (source.kind === "map" && source.path === currentMapPath) continue;
@@ -191,23 +199,22 @@ export async function resolveMapSources(
       unreadable.push(source);
     }
   }
-  const mapRoots = await externalScrubRoots(deps.external?.sources ?? []);
-  for (const source of deps.external?.sources ?? []) {
-    if (signal.aborted) throw aborted();
-    try {
-      const group = await readExternalSource(source, deps.external!.scope, signal, mapRoots);
-      // An external folder may be another vault: a Living Node note there reaches the model only as its model view.
-      if (group)
-        groups.push({
-          ...group,
-          documents: group.documents.map(doc => ({ ...doc, content: legacyNoteWithoutManaged(doc.content) }))
-        });
-    } catch (error) {
-      if (signal.aborted || (error instanceof Error && error.name === "AbortError")) throw aborted();
-      externalUnreadable.push(source);
-    }
-  }
-  return { groups: dedupeReferenceGroups(groups), unreadable, externalUnreadable };
+  if (!deps.external?.sources.length)
+    return { groups: dedupeReferenceGroups(groups), unreadable, externalUnreadable: [], externalReads: new Map() };
+  const { sources: folders, ...external } = deps.external;
+  // An external folder may be another vault: a Living Node note there reaches the model only as its model view.
+  const outside = await readExternalSources(folders, {
+    ...external,
+    signal,
+    roots: await externalScrubRoots(folders),
+    beside: groups.some(group => group.documents.length)
+  });
+  return {
+    groups: dedupeReferenceGroups([...groups, ...outside.groups]),
+    unreadable,
+    externalUnreadable: outside.unreadable,
+    externalReads: outside.reads
+  };
 }
 
 /** Whether the source's path still exists as what it was stored as; looks at nothing inside a folder. */

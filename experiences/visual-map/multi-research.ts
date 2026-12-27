@@ -256,7 +256,7 @@ export class MultiResearch {
         // Too large for one request: condensed once for the whole batch, by the first topic that runs, and shared.
         const sources = await this.researchRun.batchSources(
           request.referenceGroups ?? [],
-          nodes.length,
+          nodes.map(node => node.id),
           current,
           signal,
           batch.sourcesRead

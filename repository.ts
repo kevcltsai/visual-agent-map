@@ -151,6 +151,7 @@ import {
   serializeMapSources,
   type MapSource
 } from "./experiences/visual-map/map-sources";
+import { startExternalSources } from "./experiences/visual-map/external-sources";
 import { linkedCardFacts } from "./core/card-trust";
 import { upgradeLegacyAimText } from "./core/legacy-names";
 import { isNoteBackupPath } from "./core/blocks/block-files";
@@ -2697,10 +2698,13 @@ export class Repository {
       path,
       sources.length ? setFrontmatterKeys(content, { [MAP_SOURCES_KEY]: sources }) : content
     );
+    // A copy, or a map published again, has its list already.
+    startExternalSources(this.app, map.id);
     return path;
   }
 
-  async createMap(title: string, nodes: MapNode[] = []): Promise<string> {
+  /** `fromMapId`: the map its cards come from, whose folders outside the vault it reads too. */
+  async createMap(title: string, nodes: MapNode[] = [], fromMapId?: string): Promise<string> {
     const container = this.settings.mindMapsFolder;
     await this.folder(container);
     const root = this.uniqueFolder(container, title);
@@ -2715,6 +2719,7 @@ export class Repository {
       viewport: { x: 40, y: 40, zoom: 1 }
     };
     await this.app.vault.create(path, serializeMap(map, this.noteLanguage));
+    startExternalSources(this.app, map.id, fromMapId);
     return path;
   }
 

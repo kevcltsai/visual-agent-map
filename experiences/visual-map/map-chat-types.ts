@@ -716,6 +716,8 @@ export interface MapChatHost {
    * written). `visible` says whether it shows now (see showExampleEntry), from what is known already; `open` keeps the line;
    * `dismiss` closes it for good; `lookAgain` looks for the AI tools again. Absent: no line.
    */
+  /** First install into a vault that already holds many notes: how many (0 = nothing to say), and the user is done with the advice. */
+  separateVaultAdvice?: { notes(): number; dismiss(): void };
   exampleEntry?: { visible(): boolean; open(): void; dismiss(): void; lookAgain(): void };
   /**
    * The opening screen's question held back because no AI tool was found. `text` is the kept question ("" for none), `hold` keeps

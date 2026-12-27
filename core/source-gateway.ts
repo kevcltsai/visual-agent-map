@@ -3,6 +3,7 @@ import {
   REFERENCE_BATCH_CHARACTER_LIMIT,
   referenceBatches,
   referenceCatalog,
+  referenceChunks,
   type ReferenceGroup
 } from "../ai/reference-materials";
 import type { TaskContext } from "../ai/types";
@@ -15,6 +16,23 @@ import { sourceRegistry } from "./steps/task/fragments";
  * It reads the sources (a stop is not swallowed), scrubs them, and decides between sending the documents as they are
  * and condensing them first, by whether the FULL request fits the downstream budget.
  */
+
+/** What a condensing reads: not the notes the program picked, which go in as they are. Picked notes alone that do not fit are condensed. */
+export function condensable(groups: readonly ReferenceGroup[]): ReferenceGroup[] {
+  const others = groups.filter(group => !group.picked);
+  return others.length < groups.length && others.some(group => group.documents.length)
+    ? others
+    : (groups as ReferenceGroup[]);
+}
+/** The picked notes in full, to go after the condensed findings of the others; "" when they were condensed themselves. */
+export function pickedText(groups: readonly ReferenceGroup[]): string {
+  return condensable(groups).some(group => group.picked)
+    ? ""
+    : referenceChunks([...groups], undefined, true).join("\n\n");
+}
+/** Findings of a condensing with the picked notes after them. */
+export const withPicked = (groups: readonly ReferenceGroup[], findings: string): string =>
+  [findings, pickedText(groups)].filter(Boolean).join("\n\n");
 
 /** The request that condenses a map's sources: only the title, the sources and the usage field differ between callers. */
 export function condenseRequest(
@@ -29,7 +47,7 @@ export function condenseRequest(
     detail: "",
     task: "",
     ancestors: "",
-    referenceGroups,
+    referenceGroups: condensable(referenceGroups),
     mode: "task",
     researchMode: "local",
     researchDepth: "fast",
@@ -153,7 +171,7 @@ function planWithBatches(
  * (each assumed as long as the final limit allows) would still not fit the final limit.
  */
 export function estimateCondenseCalls(groups: readonly ReferenceGroup[]): number {
-  return condenseCallsForBatches(referenceBatches([...groups]).length);
+  return condenseCallsForBatches(referenceBatches(condensable(groups)).length);
 }
 
 function condenseCallsForBatches(findings: number): number {
@@ -203,20 +221,28 @@ export async function resolveSourceDelivery(input: ResolveSourcesInput): Promise
     input.wholeTokenLimit
   );
   if (plan.kind === "none") return "";
-  if (input.prepared !== undefined) return input.prepared;
+  if (input.prepared !== undefined) return withPicked(input.groups, input.prepared);
   if (plan.kind === "direct") {
     if (plan.whole) input.onWhole?.();
     return plan.text;
   }
-  if (condenseCallsForBatches(batches().length) > MAX_CONDENSE_CALLS) throw input.overBudget();
-  return input.condense();
+  const read = condensable(input.groups);
+  const batchCount = (read === input.groups ? batches() : referenceBatches(read)).length;
+  if (condenseCallsForBatches(batchCount) > MAX_CONDENSE_CALLS) throw input.overBudget();
+  return withPicked(input.groups, await input.condense());
 }
 
 /** Applies `scrub` to the body of every document of every group (vault and external alike). */
 export function scrubReferenceGroups(groups: ReferenceGroup[], scrub: (text: string) => string): ReferenceGroup[] {
   return groups.map(group => ({
     ...group,
-    documents: group.documents.map(document => ({ ...document, content: scrub(document.content) }))
+    documents: group.documents.map(document => ({
+      ...document,
+      content: scrub(document.content),
+      ...(document.forCards
+        ? { forCards: Object.fromEntries(Object.entries(document.forCards).map(([id, text]) => [id, scrub(text)])) }
+        : {})
+    }))
   }));
 }
 

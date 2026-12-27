@@ -12,7 +12,8 @@ const S = require('./support.cjs');
 const dom = require('./support-dom.cjs');
 
 const notices = [];
-const { MapSourcesControl } = load('experiences/visual-map/map-sources-control.ts', { obsidian: { ...S.obsidian, Notice: dom.makeNotice(notices) } }, { window: { setTimeout, clearTimeout } });
+// One bundle, so the test and the control share the module that keeps what a run read.
+const { MapSourcesControl, reading, sources } = load('tests/fixtures/entries/map-sources-entry.ts', { obsidian: { ...S.obsidian, Notice: dom.makeNotice(notices) } }, { window: { setTimeout, clearTimeout } });
 const { TFile, TFolder } = S.obsidian;
 
 const nap = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -55,7 +56,7 @@ function rig(extra = {}) {
   const panel = () => dom.find(tools, c => c.cls === 'vam-map-sources-panel');
   const drain = async () => { while (state.queue.length) await state.queue.shift()(); };
   const badge = () => dom.find(button(), c => (c.cls ?? '').split(' ').includes('vam-sources-button-badge'));
-  return { w, state, items, local, app, control, tools, draw, button, panel, drain, badge, count, doc, listeners };
+  return { w, state, items, local, app, control, tools, draw, button, panel, drain, badge, count, doc, listeners, reading, sources };
 }
 const open = r => { r.draw(); r.button().click(); };
 const withRig = fn => async () => { const r = rig(); try { await fn(r); } finally { fs.rmSync(r.w.tmp, { recursive: true, force: true }); } };
@@ -169,7 +170,7 @@ test('10 addExternalFolder: no map id, a refusal, and a success', withRig(async 
   assert.equal(await r.control.addExternalFolder('Cur/Map.md', r.w.docs), null);
   assert.equal(r.control.mapSourcesSession.pathDraft, ''); assert.equal(r.control.mapSourcesSession.externalRejected, '');
   assert.deepEqual(r.state.spoken, ['Added "docs"']); assert.ok(r.control.externalStatusRun); assert.equal(r.control.externalSources.length, 1);
-  await until(() => r.control.externalStatuses.size > 0); assert.deepEqual(r.control.externalStatuses.get('docs'), { count: 2 });
+  await until(() => r.control.externalStatuses.size > 0); assert.deepEqual(r.control.externalStatuses.get('docs'), { count: 2, skipped: [], vault: false });
 }));
 
 for (const [name, change] of [['closed', s => { s.closed = true; }], ['epoch', s => { s.epoch++; }], ['mapId', s => { s.mapId = 'm2'; }], ['path', s => { s.path = 'Other/Map.md'; }]])
@@ -204,7 +205,7 @@ test('13 refreshExternalStatuses: none to check, a new round aborts the old, and
   const source = { path: r.w.docs, label: 'docs' };
   const start = () => { r.control.externalSources = [source]; r.control.externalMapId = 'm1'; r.control.externalStatuses = new Map(); r.control.refreshExternalStatuses(); };
   start(); const first = r.control.externalStatusRun; r.control.refreshExternalStatuses(); assert.equal(first.signal.aborted, true);
-  await until(() => r.control.externalStatuses.size > 0); assert.deepEqual(r.control.externalStatuses.get('docs'), { count: 2 }, 'the control: an untouched round writes');
+  await until(() => r.control.externalStatuses.size > 0); assert.deepEqual(r.control.externalStatuses.get('docs'), { count: 2, skipped: [], vault: false }, 'the control: an untouched round writes');
   for (const change of [() => { r.state.closed = true; }, () => { r.state.epoch++; }, () => { r.control.externalMapId = 'm2'; }, () => { r.control.externalStatusRun.abort(); }]) {
     r.state.closed = false; start(); change(); await nap(60);
     assert.equal(r.control.externalStatuses.size, 0);
@@ -378,3 +379,42 @@ test('the sources the cards cite: under the own ones, kept through a redraw, fol
     assert.equal(reads, closed, 'a closed panel reads nothing');
   } finally { r.control.dispose(); fs.rmSync(r.w.tmp, { recursive: true, force: true }); }
 });
+
+const row = (r, name) => dom.find(r.panel(), c => hasClass(c, 'vam-map-sources-row') && c.children.some(x => x.text === name));
+const hasClass = (el, name) => (el.cls ?? '').split(' ').includes(name);
+const boxes = el => el.children.filter(c => hasClass(c, 'vam-map-sources-notes'));
+const lines = box => { const out = []; const walk = at => { if (at.tag === 'li') out.push(at.text); at.children.forEach(walk); }; walk(box); return out; };
+
+test('23 an outside vault row: how many notes it has, what the last run read, what is skipped and why; an opened list stays open across redraws', withRig(r => {
+  const { keepExternalReads } = r.reading;
+  r.control.externalSources = [{ path: '/x', label: 'Brain' }]; r.control.externalMapId = 'm1';
+  r.control.externalStatuses = new Map([['Brain', { count: 5120, vault: true, skipped: [{ name: 'a/big.md', reason: 'too-large' }, { name: 'shut/', reason: 'unreadable' }] }]]);
+  open(r); let at = row(r, 'Brain');
+  assert.ok(at.children.some(c => c.text === 'Another vault · 5,120 notes'));
+  assert.equal(boxes(at).length, 1, 'nothing about a run before one ran');
+  assert.deepEqual(lines(boxes(at)[0]), ['a/big.md: over 1 MB; split it to have it read', 'shut/: cannot be opened; check its permissions']);
+  keepExternalReads(r.app, 'm1', new Map([['Brain', { read: [{ name: 'k.md', part: false }, { name: 'long.md', part: true }], total: 5120 }]]));
+  r.control.drawMapSourcesPanelEl(null); let read = boxes(row(r, 'Brain'))[0];
+  assert.equal(read.children[0].text, 'Last run read 2; the other 5,118 were not read'); assert.deepEqual(lines(read), ['k.md', 'long.md (excerpts)']);
+  read.open = true; read.fire('toggle', {}); r.control.drawMapSourcesPanelEl(null); assert.equal(boxes(row(r, 'Brain'))[0].open, true);
+  keepExternalReads(r.app, 'm1', new Map([['Brain', { read: [], total: 5120 }]])); r.control.drawMapSourcesPanelEl(null);
+  assert.equal(boxes(row(r, 'Brain'))[0].text, 'Last run found none of the 5,120 notes related');
+  r.control.externalMapId = 'm2'; r.control.drawMapSourcesPanelEl(null); assert.equal(boxes(row(r, 'Brain')).length, 1, 'another map has its own');
+}));
+
+test('24 used before: listed when this map does not have it; Add puts it on the map, Forget takes it off the list', withRig(async r => {
+  const { sources } = r; sources.setExternalSourcesDir(path.join(r.w.tmp, 'device')); r.app.vault.adapter = { getBasePath: () => r.w.scope.vaultBase };
+  try {
+    await sources.addExternalSource(r.app, 'other', r.w.docs, r.w.scope); open(r);
+    const press = name => dom.find(r.panel(), c => c.tag === 'button' && c.attrs['aria-label'] === name)?.click();
+    assert.ok(dom.find(r.panel(), c => c.text === 'Used before'));
+    press('Add "docs" to this mind map'); await until(() => r.control.externalSources.length === 1);
+    assert.equal(dom.find(r.panel(), c => c.text === 'Used before'), undefined, 'it is on the map now');
+    r.control.removeExternalFolder('Cur/Map.md', r.control.externalSources[0]); await until(() => r.control.externalSources.length === 0);
+    press('Forget "docs"; new mind maps no longer start with it');
+    assert.equal(dom.find(r.panel(), c => c.text === 'Used before'), undefined); assert.equal(r.state.spoken.at(-1), 'Forgot "docs"');
+    await sources.addExternalSource(r.app, 'other2', r.w.docs, r.w.scope); fs.rmSync(r.w.docs, { recursive: true }); r.control.drawMapSourcesPanelEl(null);
+    press('Add "docs" to this mind map'); await until(() => r.control.mapSourcesSession.externalRejected);
+    assert.equal(r.control.mapSourcesSession.externalRejected, '"docs": That folder cannot be found or opened', 'only its name, never its path');
+  } finally { sources.setExternalSourcesDir(undefined); }
+}));

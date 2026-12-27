@@ -2,9 +2,12 @@ import { FuzzySuggestModal, Notice, TFile, TFolder, setIcon, type App, type Fuzz
 import { t } from "../i18n";
 import type {
   ExternalRejection,
+  ExternalSkip,
   ExternalSource,
-  ExternalUnreadableReason
+  ExternalStatus,
+  RememberedSource
 } from "../experiences/visual-map/external-sources";
+import type { ExternalRead } from "../experiences/visual-map/external-read";
 import {
   mapSourceExists,
   mapSourceStatus,
@@ -17,7 +20,7 @@ import type { MapSwitcherItem } from "../repository";
 export type MapSourcesPanelFocus = { search: true } | { remove: number } | { input: true } | null;
 
 /** What an external row shows: its Markdown count, or why a task skips it. Absent while the check is still running. */
-export type ExternalRowStatus = { count: number } | { unreadable: ExternalUnreadableReason };
+export type ExternalRowStatus = ExternalStatus;
 export type ExternalAddFailure = ExternalRejection | "duplicate";
 
 /** What the panel shows between redraws: the last drop's rejection lines and the rows it just added (shown on top). */
@@ -30,13 +33,16 @@ export interface MapSourcesSession {
   pathDraft: string;
   /** The orange reason under the path field for the last refused path (empty when none). */
   externalRejected: string;
+  /** The lists of notes the user opened (what was read, what was skipped), by source and kind; they stay open across redraws. */
+  opened: Set<string>;
 }
 export const newMapSourcesSession = (): MapSourcesSession => ({
   rejected: [],
   fresh: [],
   added: "",
   pathDraft: "",
-  externalRejected: ""
+  externalRejected: "",
+  opened: new Set()
 });
 
 export interface MapSourcesPanelHost {
@@ -66,6 +72,12 @@ export interface MapSourcesPanelHost {
   /** Checks and stores a pasted path. Resolves null when added, the reason when refused, "stale" when the map changed meanwhile. */
   addExternal?(input: string): Promise<ExternalAddFailure | "stale" | null>;
   removeExternal?(source: ExternalSource): void;
+  /** What the last run of this map read of an external source; undefined while none has run. */
+  externalRead?(label: string): ExternalRead | undefined;
+  /** Folders used on other maps of this vault and not on this one. */
+  remembered?: readonly RememberedSource[];
+  addRemembered?(source: RememberedSource): void;
+  forgetRemembered?(source: RememberedSource): void;
   /** Esc inside the panel. */
   close(refocusButton: boolean): void;
   /** True while a picker modal is open: focus leaving to it must not close the panel. */
@@ -114,7 +126,7 @@ export function unreadableMapSources(
   );
 }
 
-function externalFailureText(reason: ExternalAddFailure): string {
+export function externalFailureText(reason: ExternalAddFailure): string {
   switch (reason) {
     case "relative":
       return t("ui.map_sources_external_reject_relative");
@@ -614,10 +626,8 @@ export function drawMapSourcesPanel(
     const meta = !status
       ? t("ui.map_sources_external_meta_pending")
       : "count" in status
-        ? t("ui.map_sources_external_meta_0", status.count)
-        : status.unreadable === "too-large"
-          ? t("ui.map_sources_external_too_large")
-          : t("ui.map_sources_unreadable_row");
+        ? t(status.vault ? "ui.map_sources_vault_meta_0" : "ui.map_sources_external_meta_0", grouped(status.count))
+        : t("ui.map_sources_unreadable_row");
     row.createSpan({ cls: "vam-map-sources-meta", text: meta });
     const remove = row.createEl("button", {
       cls: "vam-map-sources-remove",
@@ -633,7 +643,9 @@ export function drawMapSourcesPanel(
       host.removeExternal?.(source);
     });
     externalRemovers.push(remove);
+    drawExternalNotes(row, source.label, host.externalRead?.(source.label), status, session);
   }
+  drawRemembered(panel, host, externalRemovers);
   panel.createEl("p", { text: t("ui.reference_time_and_citations_hint"), cls: "vam-hint vam-map-sources-hint" });
 
   // Esc closes and hands focus back to the toolbar button.
@@ -662,6 +674,81 @@ export function drawMapSourcesPanel(
     target.focus();
   }
   return panel;
+}
+
+/** Numbers of notes run to thousands: 5,120. */
+const grouped = (count: number): string => count.toLocaleString("en-US");
+
+const SKIP_REASON = {
+  "too-large": "ui.map_sources_skip_too_large",
+  unreadable: "ui.map_sources_skip_unreadable"
+} as const;
+
+/** Under an external row: what the last run read of it, and the notes that are always left out. Both open to the names. */
+function drawExternalNotes(
+  row: HTMLElement,
+  label: string,
+  read: ExternalRead | undefined,
+  status: ExternalRowStatus | undefined,
+  session: MapSourcesSession
+): void {
+  const list = (kind: string, summary: string, lines: readonly string[]): void => {
+    const key = `${kind}:${label}`;
+    const box = row.createEl("details", { cls: "vam-map-sources-notes" });
+    box.open = session.opened.has(key);
+    box.createEl("summary", { text: summary });
+    box.addEventListener("toggle", () => {
+      if (box.open) session.opened.add(key);
+      else session.opened.delete(key);
+    });
+    const items = box.createEl("ul");
+    for (const line of lines) items.createEl("li", { text: line, attr: { dir: "auto" } });
+  };
+  if (read && !read.read.length)
+    row.createDiv({ cls: "vam-map-sources-notes", text: t("ui.map_sources_read_none_0", grouped(read.total)) });
+  else if (read) {
+    const rest = read.total - read.read.length;
+    list(
+      "read",
+      rest > 0
+        ? t("ui.map_sources_read_0_1", grouped(read.read.length), grouped(rest))
+        : t("ui.map_sources_read_all_0", grouped(read.read.length)),
+      read.read.map(note => (note.part ? t("ui.map_sources_read_part_0", note.name) : note.name))
+    );
+  }
+  const skipped: readonly ExternalSkip[] = status && "skipped" in status ? status.skipped : [];
+  if (skipped.length)
+    list(
+      "skipped",
+      t("ui.map_sources_skipped_0", grouped(skipped.length)),
+      skipped.map(note => t(SKIP_REASON[note.reason], note.name))
+    );
+}
+
+/** The folders used before on other maps: one press adds one here, another forgets it. */
+function drawRemembered(panel: HTMLElement, host: MapSourcesPanelHost, controls: HTMLButtonElement[]): void {
+  if (!host.remembered?.length) return;
+  panel.createEl("h4", { text: t("ui.map_sources_used"), cls: "vam-map-sources-part" });
+  const list = panel.createDiv({ cls: "vam-map-sources-list", attr: { role: "list" } });
+  for (const source of host.remembered) {
+    const row = list.createDiv({ cls: "vam-map-sources-row", attr: { role: "listitem" } });
+    setIcon(row.createSpan({ cls: "vam-map-sources-icon", attr: { "aria-hidden": "true" } }), "folder-open");
+    row.createSpan({ cls: "vam-map-sources-name", text: source.label, attr: { dir: "auto" } });
+    const button = (text: string, name: string, press: () => void): void => {
+      const el = row.createEl("button", { cls: "vam-map-sources-remove", text, attr: { "aria-label": name } });
+      el.addEventListener("click", event => {
+        event.stopPropagation();
+        press();
+      });
+      controls.push(el);
+    };
+    button(t("ui.map_sources_external_add"), t("ui.map_sources_used_add_0", source.label), () =>
+      host.addRemembered?.(source)
+    );
+    button(t("ui.map_sources_forget"), t("ui.map_sources_forget_0", source.label), () =>
+      host.forgetRemembered?.(source)
+    );
+  }
 }
 
 /** Opens the Obsidian-style list of everything addable. Only items from this vault are ever offered. */

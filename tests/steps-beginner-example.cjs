@@ -220,6 +220,13 @@ const portFixture = (draft = '') => {
   return { plugin, entry: mod.openingScreenHost(plugin, () => chat, { startBlankMap() {} }).exampleEntry, opened, saves, log };
 };
 
+test('the advice to keep VAM in a vault of its own: a first install into 200 notes or more, VAM\'s own not counted; never after an update', () => {
+  const mod = S.load('tests/fixtures/entries/example-entry.ts', { obsidian: { ...S.obsidian, setIcon() {} } });
+  const at = (count, firstInstallAdvice) => { const files = [...Array.from({ length: count }, (_, i) => ({ path: `n${i}.md` })), { path: 'Agent Workspace/Mind Maps/New/Map.md' }]; const plugin = { app: { vault: { getMarkdownFiles: () => files } }, settings: { workspaceFolder: 'Agent Workspace' }, firstInstallAdvice }; return { plugin, port: mod.openingScreenHost(plugin, () => null, { startBlankMap() {} }).separateVaultAdvice }; };
+  assert.equal(at(200, true).port.notes(), 200); assert.equal(at(199, true).port.notes(), 0); assert.equal(at(5000, false).port.notes(), 0, 'an update');
+  const f = at(300, true); f.port.dismiss(); assert.equal(f.port.notes(), 0);
+});
+
 test('"use my topic": an empty field gets the sentence; words already typed stay, and the cursor goes back to them; opening saves nothing, closing the line is saved once', () => {
   const press = f => { f.entry.open(); dom.button(f.opened[0].contentEl, 'Use my topic').click(); assert.equal(f.saves.length, 0); };
   const empty = portFixture('  \n'); press(empty); const example = data.exampleForLanguage('zh-TW'); assert.deepEqual(empty.log, [['fill', example.firstSentence, example.slot]]);

@@ -69,7 +69,7 @@ export function unprovenBy(repo, head, base, plays, build = ["node", "scripts/bu
     const out = `${run.stdout}${run.stderr}`;
     // Without a test of that name node reports the file itself as one that passed.
     const named = out.replace(/\\([\\#])/g, "$1").split("\n").filter(line => /^\s*(?:not )?ok \d+ - /.test(line) && line.includes(name) && !/# (?:SKIP|TODO)/.test(line));
-    return { ran: named.length > 0, failed: run.status !== 0, broken: /SyntaxError|Build failed|MODULE_NOT_FOUND|No matching export/.test(out) };
+    return { ran: named.length > 0, failed: run.status !== 0, broken: /SyntaxError|Build failed|MODULE_NOT_FOUND|No matching export|is not a (?:function|constructor)/.test(out) };
   };
   const built = () => !build || spawnSync(build[0], build.slice(1), { cwd: dir, env, stdio: "ignore" }).status === 0;
   try {

@@ -11,7 +11,7 @@ test("the repository passes", () => assert.deepEqual(checkQuietLimits().problems
 
 test("the limits that once cut in silence are seen", () => {
   // The first 60 cards of a paste, the first 500 notes of a vault, 24000 characters of a page, eight sources.
-  for (const line of ["export const MAX_CARDS = 60;", "const NOTE_LIMIT: number = 500;", "return text.slice(0, 24_000);", "const shown = sources.slice(0, 8);", "const near = cards.slice(0, NEAR);"])
+  for (const line of ["export const MAX_CARDS = 60;", "const NOTE_LIMIT: number = 500;", "return text.slice(0, 24_000);", "const shown = sources.slice(0, 8);", "const near = cards.slice(0, NEAR);", "if (out.length >= 60) break;"])
     assert.match(problems(line).join(), /core\/a\.ts:1 .* is a new limit/, line);
 });
 
@@ -26,6 +26,8 @@ test("a line above it that says how the user learns of it lets it pass", () => {
 
 test("an older limit passes, also when it moved; a second one of the same name does not", () => {
   assert.deepEqual(problems("const a = 1;\n\nconst NOTE_LIMIT = 500;", "const NOTE_LIMIT = 500;"), []);
+  assert.deepEqual(problems("const NOTE_LIMIT = 900;", "const NOTE_LIMIT = 500;"), []);
+  assert.equal(problems("const NOTE_LIMIT = 20;", "const NOTE_LIMIT = 500;").length, 1, "one made smaller cuts more");
   assert.equal(problems("const NOTE_LIMIT = 500;\nfunction f() {\n  const NOTE_LIMIT = 20;\n}", "const NOTE_LIMIT = 500;").length, 1);
 });
 

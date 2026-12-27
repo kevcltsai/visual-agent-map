@@ -3,7 +3,7 @@
 // one way: `fixture()` of support.cjs looks at every write of every test, also of a way that is made later. A test in which cards
 // change places while such words are in no file of the vault any more fails at its end, whatever it asserts itself.
 // Not seen: a write in a test that has no such words on its map (tests/steps-map-write-paths.cjs asks each new way for one that has),
-// an item the user deletes while the cards stay, and whether the words stand in a sensible place.
+// a word that also stands somewhere else in the vault, an item the user deletes while the cards stay, and whether the words stand in a sensible place.
 const assert = require('node:assert/strict');
 const { afterEach } = require('node:test');
 

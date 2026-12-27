@@ -373,18 +373,20 @@ test('merge gate: the test of a repair has to fail on the program as it was befo
   try {
     git('init', '-q');
     const base = commit({ 'core/a.js': 'exports.keep = () => [];\n' });
-    const head = commit({ 'core/a.js': 'exports.keep = words => words;\n', 'core/new.js': 'exports.more = 1;\n', [file]: `const { test } = require('node:test'), assert = require('node:assert/strict'), { keep } = require('../core/a.js');
+    const head = commit({ 'core/a.js': 'exports.keep = words => words;\nexports.count = () => 1;\n', 'core/new.js': 'exports.more = 1;\n', [file]: `const { test } = require('node:test'), assert = require('node:assert/strict'), { keep } = require('../core/a.js');
 test('the words stay (all)', () => assert.deepEqual(keep(['a']), ['a']));
 test('it gives a list', () => assert.ok(Array.isArray(keep(['a']))));
 test('still broken', () => assert.equal(1, 2));
 test('later', { todo: 'x' }, () => assert.equal(1, 2));
-test('the new part', () => assert.equal(require('../core/new.js').more, 1));\n` });
+test('the new part', () => assert.equal(require('../core/new.js').more, 1));
+test('a new way', () => assert.equal(require('../core/a.js').count(), 1));\n` });
     const play = name => unprovenBy(dir, head, base, [{ test: file, name }], null);
     assert.equal(play('the words stay (all)'), '');
     assert.match(play('it gives a list'), /passes on the program as it was before/);
     assert.match(play('still broken'), /fails on the change itself/);
     assert.match(play('no such name'), /does not run/);
     assert.match(play('later'), /does not run/);
+    assert.match(play('a new way'), /cannot run on the program as it was before/, 'a function that was not there yet');
     assert.match(play('the new part'), /cannot run on the program as it was before/);
     assert.match(unprovenBy(dir, head, base, [{ test: 'tests/b.cjs', name: 'x' }], null), /does not exist/);
     assert.equal(git('worktree', 'list').split('\n').length, 1);

@@ -336,6 +336,7 @@ for (const [width, height] of [[375, 640], [1280, 800]]) {
     const seen = JSON.stringify(report);
     assert.ok(report.at && !report.eb, `the atlas page, not the paged book: ${seen}`);
     assert.equal(report.paged, false, `a 圖集 scrolls by default: ${seen}`);
+    assert.equal(report.plate, 'rgb(242, 242, 242)', `a diagram with fixed dark lines lies on a light plate, also in a section that is dark on a light screen: ${seen}`);
     const loaded = report.images.filter(image => image.nw > 0);
     assert.ok(loaded.length >= 6, `the pictures are shown: ${seen}`);
     for (const image of report.images) {
@@ -857,7 +858,7 @@ function assertDiagramContrast([dark, light, again], { drawn, old }) {
   for (const name of old) dark[name].forEach(([what, ratio], i) => assert.ok(ratio >= Math.min(3, light[name][i][1]) * 0.85, `dark, ${name}, "${what}": ${ratio.toFixed(2)}, in light ${light[name][i][1].toFixed(2)}`));
 }
 
-test('sharing viewer: lines, arrows and words of every type of diagram read on a dark and on a light screen', async t => {
+test('sharing viewer: lines and words of every type of diagram read on a dark and on a light screen', async t => {
   await withChrome(t, 'vam-viewer-diagrams-', async (chrome, directory) => {
     const page = diagramPage();
     const data = payload();
@@ -871,7 +872,7 @@ test('sharing viewer: lines, arrows and words of every type of diagram read on a
   });
 });
 
-test('sharing ebook reader: lines, arrows and words of every type of diagram read on a dark and on a light screen', async t => {
+test('sharing ebook reader: lines and words of every type of diagram read on a dark and on a light screen', async t => {
   const page = diagramPage();
   const report = await ebookPage(t, 'ebook-diagrams', 1280, 800, ({ send, evaluate }) => diagramContrast(send, evaluate, [...page.drawn, ...page.old]), variantFile('ebook-diagrams', data => {
     data.nodes.find(node => node.id === 'heat').detailHtml = page.detailHtml;

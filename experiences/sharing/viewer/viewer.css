@@ -84,7 +84,7 @@
   /* The same plate behind a diagram drawn by the Mermaid of Obsidian before 1.15: its dark lines are fixed in the drawing, and letters without a colour of their own must stay dark on it. */
   svg[aria-roledescription]:not(.pele) { background: #f2f2f2; color: #1f1f1f; border-radius: 4px; }
 }
-/* A diagram drawn by Obsidian 1.15 or later takes its colours from the page, in light and dark. Without them it falls back to dark lines. Frames and grid lines are a little stronger than in Obsidian, so they show on both. */
+/* A diagram drawn by Obsidian 1.15 or later takes its colours from the page, in light and dark. Without them it falls back to dark lines. Frames are a little stronger than in Obsidian, so they show on both; grid lines stay faint. */
 svg.pele {
   --pele-bg: var(--background-primary);
   --pele-fg: var(--text-normal);

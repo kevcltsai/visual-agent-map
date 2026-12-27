@@ -2247,7 +2247,7 @@ export class VisualAgentMapView extends ItemView {
       offTab: ids => this.treeProof.plain.refuses(ids),
       render: () => this.render(),
       focusNode: (node, persist) => this.mapCamera.focusNode(node, persist),
-      moveBranches: (roots, target) => this.topicMove.moveBranches(roots, target),
+      moveBranches: (roots, target) => this.topicMove.moveBranches(roots, target, true, undefined, true),
       paintCutMarks: () => this.paintCutMarks(),
       self: () => this,
       otherViews: () =>

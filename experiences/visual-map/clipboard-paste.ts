@@ -6,6 +6,8 @@ export interface PasteItem {
   /** Position in `PastePlan.items`; a parent always has a smaller index than its children. */
   index: number;
   parent: number | null;
+  /** The card's id in the payload. */
+  id: string;
   title: string;
   kind: TopicKind;
   body: string;
@@ -62,6 +64,7 @@ export function planPaste(payload: ClipboardPayload): PastePlan {
       const n = nodes[nodeIndex];
       const item: PasteItem = {
         index,
+        id: n.id,
         parent: n.parent === null ? null : (itemOf.get(byId.get(n.parent) as number) as number),
         title: n.title,
         kind: n.kind,

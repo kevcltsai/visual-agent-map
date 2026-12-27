@@ -2905,6 +2905,12 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.clipboard_text_outline_line": "第 {0} 行：粘贴的大纲不合法，没有粘贴任何内容。",
   "ui.clipboard_text_outline": "粘贴的大纲不合法，没有粘贴任何内容。",
   "ui.clipboard_pasting_0": "正在粘贴 {0} 张卡片，请稍候。",
+  "ui.clipboard_brackets_left_cut_0":
+    "最上层的卡片不能加摘要括号，所以{0}没有跟过去，文字留在原处，变成文字区块。要一起搬，请先复原，再把分支拖到一张卡片上；或重新剪切，选一张卡片粘贴。",
+  "ui.clipboard_brackets_left_copy_0":
+    "最上层的卡片不能加摘要括号，所以没有复制{0}。要一起复制，请先复原，再选一张卡片粘贴到它下面。",
+  "ui.clipboard_brackets_hidden_0":
+    "摘要括号{0}也跟过来了，但这张心智图现在的排列画不出来。到“排版”选“向右排列”就看得到。",
   "ui.settings_group_quality": "质量、时间与用量",
   "ui.settings_ai_task_timeout_cost": "调高让长任务做完，但等得更久",
   "ui.settings_find_videos_name": "研究时找视频",

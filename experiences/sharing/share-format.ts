@@ -1,3 +1,4 @@
+import { bracketSideFree } from "../visual-map/summary-bracket-geometry";
 import type { MapDocument } from "../../map-model";
 import type { ContentLanguage } from "../../i18n";
 import { readTopicColor, readTopicStyle, type TopicColor, type TopicStyle } from "../../topic-colors";
@@ -195,7 +196,8 @@ export interface ShareSummaryPayload {
   id: string;
   parentId: string;
   members: string[];
-  side: "right" | "left" | "down" | "up";
+  /** "free": the arrangement has cards on every side, the page finds the side with room. */
+  side: "right" | "left" | "down" | "up" | "free";
   text: string;
 }
 
@@ -566,6 +568,7 @@ function shareSummaries(map: MapDocument): ShareSummaryPayload[] {
       side = halves.has("left") ? "left" : "right";
     } else if (direction === "right" || direction === "left" || direction === "down" || direction === "up")
       side = direction;
+    else if (bracketSideFree(direction)) side = "free";
     else continue;
     seen.add(raw.id);
     out.push({ id: raw.id, parentId: parent.id, members: range.map(node => node.id), side, text });

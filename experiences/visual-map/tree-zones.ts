@@ -84,21 +84,28 @@ export function zoneTrees(nodes: readonly ZoneNode[], skipRoots: ReadonlySet<str
 /**
  * The area of each tree: the box around the cards that have a rect now (a folded-away card has none), `ZONE_PAD` around,
  * `ZONE_TITLE` more above for the name. `others` are the rects of every other card; the padding stops short of them.
+ * `brackets`: where the words of the tree's summary brackets stand, which belong to it too.
  */
 export function zoneRects(
   trees: readonly ZoneTree[],
   rectOf: (id: string) => Rect | null | undefined,
-  others: (ids: readonly string[]) => readonly Rect[] = () => []
+  others: (ids: readonly string[]) => readonly Rect[] = () => [],
+  brackets: (ids: readonly string[]) => readonly Rect[] = () => []
 ): Zone[] {
   const zones: Zone[] = [];
   for (const tree of trees) {
     const box = boundaryBounds(tree.ids, rectOf, ZONE_PAD, others(tree.ids));
-    if (box)
-      zones.push({
-        rootId: tree.rootId,
-        kind: tree.kind,
-        rect: { x: box.x, y: box.y - ZONE_TITLE, w: box.w, h: box.h + ZONE_TITLE }
-      });
+    if (!box) continue;
+    const words = brackets(tree.ids);
+    const left = Math.min(box.x, ...words.map(each => each.x));
+    const top = Math.min(box.y, ...words.map(each => each.y));
+    const right = Math.max(box.x + box.w, ...words.map(each => each.x + each.w));
+    const bottom = Math.max(box.y + box.h, ...words.map(each => each.y + each.h));
+    zones.push({
+      rootId: tree.rootId,
+      kind: tree.kind,
+      rect: { x: left, y: top - ZONE_TITLE, w: right - left, h: bottom - top + ZONE_TITLE }
+    });
   }
   return zones;
 }

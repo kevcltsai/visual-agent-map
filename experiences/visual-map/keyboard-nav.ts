@@ -274,6 +274,9 @@ export class KeyboardNav {
       const rect = el?.getBoundingClientRect?.();
       if (rect && rect.right > rect.left && rect.bottom > rect.top) rects.push(rect);
     }
+    // Obsidian's own bar floats over the canvas's corner too.
+    const status = this.host.contentEl()?.ownerDocument?.querySelector?.(".status-bar")?.getBoundingClientRect?.();
+    if (status && status.right > status.left && status.bottom > status.top) rects.push(status);
     return rects;
   }
   /** The tab stop when nothing moved it: the selected card, else the first root, else the first card. */

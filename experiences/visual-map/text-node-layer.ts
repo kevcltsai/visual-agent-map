@@ -191,6 +191,7 @@ export class TextNodeLayer {
       el.style.left = block.left;
       el.style.top = block.top;
       if (block.width !== null) el.style.width = block.width;
+      el.style.setProperty("--vam-grow", String(block.grow));
       el.createDiv({ cls: "vam-text-node-body", text: text.text });
       this.mapCanvas.textEls.set(text.id, el);
       el.addEventListener("focus", () => el.addClass("is-selected"));

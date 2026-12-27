@@ -95,7 +95,7 @@ export class IntegrateChildren {
         fail(t("ui.writeback_backup_failed"));
         return;
       }
-      if (mode !== "fresh") unsure = await readUnsure(note, path, options);
+      if (mode !== "fresh") unsure = await readUnsure(note, path, options, mode);
       await this.host.markRunning(repo, path);
       await options.onStarted?.();
     } catch (error) {

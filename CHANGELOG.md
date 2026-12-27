@@ -87,6 +87,20 @@
 - In a long conversation the AI chat still knows what you said earlier. Before, everything older than the last six rounds was left out; now your first message and your latest ones before those rounds are sent too, up to about 6,000 characters. Its own older answers are not. Conversations of up to six rounds send no more than before.
 - The text of the setting "Apply automatically" now says when the chat waits for "Apply" although you asked for the change, with the setting off: a change to many cards, a new map, and deleting, moving or rewriting cards once the conversation has read web pages or data sources. Nothing about when it asks has changed.
 - **Data sources** (the button beside the map's title) now also lists every source the cards cite, for the whole map: web pages, notes of yours and files of an external folder, each once, with the cards that cite it. Press a title to open the page, or a card's name to go to that card; in "Read" the citing sentence is marked. Pages nobody checked say so. The sources you added yourself stay on top, unchanged, and are still the only ones the AI is given.
+- The map no longer moves by itself when you click, Cmd/Ctrl-click or right-click a card. The card's buttons find a free place beside it instead, and never lie over the map's own buttons; only moving with the keyboard takes the view along.
+- "Edit", "Read" and the other buttons on the map can always be pressed: after "Show all", in a small window and after zooming, no card buttons, legend or status bar lie over them.
+- With the whole map in view, the words on frames, brackets and text blocks grow like the card titles, as far as they have room. An exported page does the same.
+- The words on a bracket are no longer covered by the bookmarks at the edge of a tree.
+- Brackets are drawn in every arrangement: in radial, timeline and fishbone too, on the side where they cover the least. Where a brace would also take in other cards, a line goes from its words to each card it is about instead. An exported page shows them as well.
+- The comparison table in the AI chat fits the width of the chat: with many columns each card stands on its own, its values below its name.
+- A comparison saved as a new card says on the card which cards and what is compared, and its title counts them when there are more than three.
+- Taking the map name the AI suggests now says so under the reply.
+- The very first map gets a name from the AI too, as every new map does.
+- With only Claude Code installed, the chat shows Claude Sonnet as soon as it is found, not only after your first message.
+- "Find in your other maps with AI" says where it looks. The line about locking a card says that questions from another map do not see it.
+- Combining a card's subcards into it again keeps the earlier version of a text only AI wrote too, as the windows say: "Open the earlier version" finds it until you close Obsidian. Before, only undo brought it back.
+- A card's AI menu says how long quick research and full research of that card take, and that full research checks its web pages again.
+- On an empty map the zoom buttons are greyed out, since they have nothing to do there.
 
 ## [0.40.0] - 2026-12-25
 

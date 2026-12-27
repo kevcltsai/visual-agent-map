@@ -62,11 +62,18 @@ export function chartGuard(
 }
 
 /**
- * The note file before a run whose write would replace a summary nobody knows the writer of; null when there is nothing to back up (or the
- * host has no files). A file that cannot be read throws, so no AI call is spent on it.
+ * The note file before a run whose write would replace a summary nobody knows the writer of, or a text (`mode` "merge" writes over
+ * what AI wrote; every window says the earlier version is kept); null when there is nothing to back up (or the host has no files).
+ * A file that cannot be read throws, so no AI call is spent on it.
  */
-export async function readUnsure(note: Note, path: string, hooks: WritebackHooks): Promise<string | null> {
-  return hooks.readRaw && hooks.backupNote && summaryOwner(note) === "unknown" ? hooks.readRaw(path) : null;
+export async function readUnsure(
+  note: Note,
+  path: string,
+  hooks: WritebackHooks,
+  mode: WritebackMode
+): Promise<string | null> {
+  const replaced = summaryOwner(note) === "unknown" || (mode === "merge" && !!note.detail.trim());
+  return hooks.readRaw && hooks.backupNote && replaced ? hooks.readRaw(path) : null;
 }
 
 /** "fresh" only: reads the whole note file before the run changes any field; null when it cannot be read. */

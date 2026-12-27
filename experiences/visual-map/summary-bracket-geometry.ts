@@ -19,6 +19,8 @@ export interface BracketGeometry {
   label: { x: number; y: number };
   /** The framed area (the union of the rectangles). */
   extent: BracketRect;
+  /** Set when no brace fits: the cards a line goes to from the words, drawn again (`bracketLeads`) once the words have their place. */
+  leadsTo?: readonly BracketRect[];
 }
 export type BracketResult = ({ ok: true } & BracketGeometry) | { ok: false; reason: BracketRefusal };
 
@@ -27,9 +29,11 @@ export const BRACKET_GAP = 14;
 export const BRACKET_DEPTH = 12;
 export const BRACKET_LABEL_GAP = 8;
 
-/** Radial, timeline and fishbone have no plain subtree edge to follow (Later, decision #4). */
+/** Radial, timeline and fishbone put cards on every side, so the brace stands where it covers the least. */
+const FREE_LAYOUTS = ["radial", "timeline", "fishbone"];
+export const bracketSideFree = (direction: string): boolean => FREE_LAYOUTS.includes(direction);
 export function bracketSupported(direction: string): boolean {
-  return ["right", "left", "down", "up", "balanced"].includes(direction);
+  return ["right", "left", "down", "up", "balanced", ...FREE_LAYOUTS].includes(direction);
 }
 
 const finite = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n);
@@ -60,11 +64,14 @@ export function bracketGeometry(
   direction: string,
   memberRects: readonly BracketRect[],
   parentRect: BracketRect | null,
-  rangeRects: readonly BracketRect[] = memberRects
+  rangeRects: readonly BracketRect[] = memberRects,
+  /** The other cards drawn on the map: a brace that may stand on any side keeps off them. */
+  others: readonly BracketRect[] = []
 ): BracketResult {
   if (!bracketSupported(direction)) return { ok: false, reason: "unsupported" };
   const extent = unionRects(memberRects);
   if (!extent) return { ok: false, reason: "empty" };
+  if (bracketSideFree(direction)) return { ok: true, ...freeBracketShape(memberRects, others, rangeRects) };
   let side: BracketSide;
   if (direction === "balanced") {
     const middle = parentRect && finite(parentRect.x) && finite(parentRect.w) ? parentRect.x + parentRect.w / 2 : null;
@@ -80,6 +87,96 @@ export function bracketGeometry(
 export function bracketShape(side: BracketSide, rects: readonly BracketRect[]): BracketGeometry {
   return shape(side, unionRects(rects)!);
 }
+/**
+ * The brace on the side where it and its text cover the least of the other cards; right before left, below before above. A brace says
+ * "these", so it stands only on a side all its cards (`own`, without what is under them) lie along, with no other card among them.
+ * Where no side is like that (cards in turn above and below the line of a fishbone), a line goes from the words to each of them.
+ */
+export function freeBracketShape(
+  rects: readonly BracketRect[],
+  others: readonly BracketRect[],
+  own: readonly BracketRect[] = rects
+): BracketGeometry {
+  const extent = unionRects(rects)!;
+  const covered = (made: BracketGeometry): number => {
+    const { x, y, w, h } = extent;
+    const deep = BRACKET_GAP + 2 * BRACKET_DEPTH;
+    const band = {
+      right: { x: x + w, y, w: deep, h },
+      left: { x: x - deep, y, w: deep, h },
+      down: { x, y: y + h, w, h: deep },
+      up: { x, y: y - deep, w, h: deep }
+    }[made.side];
+    const text = summaryTextBox(made.side, made.label, FREE_TEXT.w, FREE_TEXT.h);
+    return others.reduce((sum, other) => sum + overlap(band, other) + overlap(text, other), 0);
+  };
+  const mixed = others.some(other => overlap(extent, other) > 0);
+  const along = (side: BracketSide): boolean => {
+    const runs = own
+      .map(r => (side === "down" || side === "up" ? [r.x, r.x + r.w] : [r.y, r.y + r.h]))
+      .sort((a, b) => a[0] - b[0]);
+    return runs.every((run, i) => !i || run[0] >= runs[i - 1][1]);
+  };
+  const made = (["right", "left", "down", "up"] as const).map(side => shape(side, extent));
+  const braces = mixed ? [] : made.filter(each => along(each.side));
+  const drawn = braces.length
+    ? braces
+    : made.map(each => ({ ...each, path: bracketLeads(each.side, each.label, own), leadsTo: own }));
+  // A line behind another card reads as if it went there: that is worse than words that cover a little.
+  const behind = ({ side, label }: BracketGeometry): number => {
+    const from = leadStart(side, label);
+    return own.reduce(
+      (sum, to) =>
+        sum + [...others, ...own].filter(card => card !== to && crosses(from, nearest(from, to), card)).length,
+      0
+    );
+  };
+  const cost = drawn.map(each => covered(each) + (each.leadsTo ? behind(each) * FREE_TEXT.w * FREE_TEXT.h : 0));
+  return drawn[cost.indexOf(Math.min(...cost))];
+}
+interface Point {
+  x: number;
+  y: number;
+}
+const leadStart = (side: BracketSide, { x, y }: Point): Point => {
+  const back = BRACKET_LABEL_GAP / 2;
+  if (side === "right" || side === "left") return { x: x + (side === "right" ? -back : back), y };
+  return { x, y: y + (side === "down" ? -back : back) };
+};
+const nearest = (from: Point, r: BracketRect): Point => ({
+  x: Math.min(Math.max(from.x, r.x), r.x + r.w),
+  y: Math.min(Math.max(from.y, r.y), r.y + r.h)
+});
+/** Whether the line from `a` to `b` runs through the card. */
+function crosses(a: Point, b: Point, r: BracketRect): boolean {
+  let from = 0,
+    to = 1;
+  const within = (start: number, along: number, low: number, high: number): boolean => {
+    if (!along) return start > low && start < high;
+    const ends = [(low - start) / along, (high - start) / along];
+    from = Math.max(from, Math.min(...ends));
+    to = Math.min(to, Math.max(...ends));
+    return true;
+  };
+  if (!within(a.x, b.x - a.x, r.x, r.x + r.w) || !within(a.y, b.y - a.y, r.y, r.y + r.h)) return false;
+  return from < to;
+}
+/** A line from where the words begin (`label`) to the nearest point of each card. */
+export function bracketLeads(side: BracketSide, label: Point, cards: readonly BracketRect[]): string {
+  const from = leadStart(side, label);
+  return cards
+    .map(card => {
+      const to = nearest(from, card);
+      return `M ${round(from.x)} ${round(from.y)} L ${round(to.x)} ${round(to.y)}`;
+    })
+    .join(" ");
+}
+/** The room a text of about two lines takes. */
+const FREE_TEXT = { w: 200, h: 40 };
+const overlap = (a: BracketRect, b: BracketRect): number =>
+  Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) *
+  Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+
 function shape(side: BracketSide, e: BracketRect): BracketGeometry {
   const d = BRACKET_DEPTH;
   // Work along a "run" axis (u, the side of the framed area the brace runs along) and an "out" axis (v, away from it).

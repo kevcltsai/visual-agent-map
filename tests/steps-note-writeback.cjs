@@ -906,7 +906,7 @@ test('integrate children: top keeps the old text, fresh backs up and carries old
   assert.equal(logBody(mergeSaved.detail).length, logBody(merge.before.detail).length + 1);
 });
 
-test('integrate children: text the AI did not write alone is backed up before it is replaced, and the card says so; the AI\'s own text is not', async () => {
+test('integrate children: a text is backed up before it is replaced; the card says so when the AI did not write it alone', async () => {
   const run = async (own, extra = {}) => {
     const w = await wiring({ kind: 'topic', ai: !own, reply: () => reply(`### ${names.core}\n\n整合 G1`) });
     const kept = require('./support-just-done.cjs').watchDone(w.view), raw = w.raw();
@@ -919,7 +919,8 @@ test('integrate children: text the AI did not write alone is backed up before it
   assert.equal(mine.items.length, 1);
   assert.equal(mine.items[0].detail, true);
   assert.ok(mine.items[0].backup);
-  assert.deepEqual((({ files, items }) => ({ files, items }))(await run(false)), { files: [], items: [] });
+  const plainAi = await run(false);
+  assert.deepEqual([plainAi.files, plainAi.items], [[plainAi.raw], []], 'kept as every window says, and no news');
   assert.equal((await run(true, { subtreeIntegration: true })).items.length, 1, 'a whole branch, which writes anew by itself, says so too');
   assert.equal((await run(true, { updateMode: 'fresh' })).items.length, 0, 'a rewrite that was asked for is no news');
 });

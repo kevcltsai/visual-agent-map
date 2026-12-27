@@ -250,6 +250,7 @@ export const FLOATING_LAYER_SELECTORS = [
   ".vam-map-tools",
   ".vam-map-sources-panel",
   ".vam-zoom-controls",
+  ".vam-map-legend",
   ".vam-canvas-hint"
 ] as const;
 
@@ -326,6 +327,8 @@ export function chooseCardToolsSpot(input: {
   avoid?: ScreenRect[];
   /** The card's title box: a double-click on it renames, so a spot over it is taken only when every spot clear of the neighbours and controls is over it. */
   title?: ScreenRect;
+  /** The canvas may not move (a click, hovering, zooming): the row looks for a place in sight instead of asking for a pan. */
+  still?: boolean;
 }): CardToolsSpot {
   const { card, row, size, others, controls, visible } = input;
   const edge = input.edge ?? 6;
@@ -336,7 +339,8 @@ export function chooseCardToolsSpot(input: {
   const candidates: Array<{ side: CardToolsSide; inset: number; slide: number; rect: ScreenRect }> = [];
   // The row may slide sideways (preferred spot first, then alternately left and right) to clear a neighbour.
   const slides = [0];
-  for (let step = 8; step <= 120; step += 8) slides.push(-step, step);
+  // On a canvas that may not move, as far as it still touches its card: a card half out of sight has room only there.
+  for (let step = 8; step <= (input.still ? Math.max(120, size.width) : 120); step += 8) slides.push(-step, step);
   for (let inset = 0; inset <= maxInset; inset += 4) {
     for (const slide of slides) {
       const bottom = card.top + edge + inset;
@@ -359,6 +363,63 @@ export function chooseCardToolsSpot(input: {
       });
     }
   }
+  const usual = candidates.length;
+  if (input.still) {
+    // The card runs out of sight: the row lies on it at the edge of what can be seen, below a bar that floats there.
+    const over = controls.filter(control => control.right > row.left && control.left < row.right);
+    for (const from of [visible.top, ...over.map(control => control.bottom)]) {
+      const top = from + margin,
+        inset = top + size.height - card.top - edge;
+      if (inset > maxInset && top + size.height < card.bottom)
+        for (const slide of slides)
+          candidates.push({
+            side: "top",
+            inset,
+            slide,
+            rect: { left: row.left + slide, right: row.right + slide, top, bottom: top + size.height }
+          });
+    }
+    for (const to of [visible.bottom, ...over.map(control => control.top)]) {
+      const bottom = to - margin,
+        inset = card.bottom - edge - (bottom - size.height);
+      if (inset > maxInset && bottom - size.height > card.top)
+        for (const slide of slides)
+          candidates.push({
+            side: "bottom",
+            inset,
+            slide,
+            rect: { left: row.left + slide, right: row.right + slide, top: bottom - size.height, bottom }
+          });
+    }
+  }
+  // Hardly more than the card's edge shows, between a bar and the end of the canvas: the row stands on the free side of that bar.
+  if (input.still)
+    // The bars are measured boxes (DOMRect), whose sides a spread would leave out.
+    for (const control of controls.filter(
+      ({ left, right, top, bottom }) =>
+        left < row.right && row.left < right && top < card.bottom + size.height && card.top - size.height < bottom
+    )) {
+      const above = control.top - margin,
+        below = control.bottom + margin;
+      for (const slide of slides) {
+        const across = { left: row.left + slide, right: row.right + slide };
+        if (above < card.top + edge)
+          candidates.push({
+            side: "top",
+            inset: above - card.top - edge,
+            slide,
+            rect: { ...across, top: above - size.height, bottom: above }
+          });
+        if (below > card.bottom - edge)
+          candidates.push({
+            side: "bottom",
+            inset: card.bottom - edge - below,
+            slide,
+            rect: { ...across, top: below, bottom: below + size.height }
+          });
+      }
+    }
+  const pinned = new Set(candidates.slice(usual).map(candidate => candidate.rect));
   const sideTop = card.top + edge;
   candidates.push({
     side: "right",
@@ -400,11 +461,24 @@ export function chooseCardToolsSpot(input: {
       candidate.rect.top < visible.top ||
       candidate.rect.bottom > visible.bottom
   }));
+  const least = (items: typeof scored): (typeof scored)[number] | undefined =>
+    items.reduce<(typeof scored)[number] | undefined>(
+      (best, item) => (!best || item.overlap < best.overlap ? item : best),
+      undefined
+    );
+  const inSight = scored.filter(item => !item.blocked);
   const chosen =
-    scored.find(item => item.overlap === 0 && !item.blocked && !overTitle(item.rect)) ??
-    scored.find(item => item.overlap === 0 && !item.blocked) ??
+    inSight.find(item => item.overlap === 0 && !overTitle(item.rect) && !pinned.has(item.rect)) ??
+    inSight.find(item => item.overlap === 0 && !overTitle(item.rect)) ??
+    inSight.find(item => item.overlap === 0) ??
+    // Nothing is free: a row over a neighbour can be pressed, one out of sight can't.
+    (input.still ? least(inSight) : undefined) ??
     scored.find(item => item.overlap === 0) ??
-    scored.reduce((best, item) => (item.overlap < best.overlap ? item : best));
+    least(scored)!;
+  if (input.still) {
+    const { side, inset, slide, overlap, rect } = chosen;
+    return { side, inset, slide, overlap, rect, pan: { dx: 0, dy: 0 } };
+  }
   // Pan: first so the row is inside the canvas, then so the row and its card clear the floating controls.
   let dx = 0,
     dy = 0;

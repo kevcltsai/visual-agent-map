@@ -36,6 +36,7 @@ import { locateCard, type LocatedCard } from "./locate-card";
 import { ImageMenu } from "./image-menu";
 import { TextMenu } from "./text-menu";
 import { outputLanguageForMap } from "../../core/content-language";
+import { NoteExport } from "../note-export/control";
 import { MapExport } from "./map-export-control";
 import { focusIsLost } from "./map-focus";
 import { MapSearchControl } from "./map-search-control";
@@ -1941,6 +1942,19 @@ export class VisualAgentMapView extends ItemView {
   textAddLocked(): boolean {
     return this.runAvailability.bookLock().structure;
   }
+  private noteExportState?: NoteExport;
+  private get noteExport(): NoteExport {
+    return (this.noteExportState ??= new NoteExport({
+      app: () => this.app,
+      map: () => this.map,
+      notes: () => this.notes,
+      loading: () => this.noteLoading.notesLoading(),
+      readText: path => this.plugin.repo.noteText(path),
+      ownFolders: () => this.plugin.ownFolders(),
+      openModal: modal => void this.uiParts.openMapModal(modal),
+      render: () => this.render()
+    }));
+  }
   private mapExportState?: MapExport;
   /** Export of the open map and the snapshot the share dialog reads (map-export-control.ts). */
   get mapExport(): MapExport {
@@ -1958,6 +1972,7 @@ export class VisualAgentMapView extends ItemView {
       contentEl: () => this.contentEl,
       noteLoading: () => this.noteLoading,
       openShare: () => this.plugin.openShare(this),
+      exportNotes: () => this.noteExport.open(null),
       plainView: () => this.treeProof.plain,
       levels: () => this.levels
     }));
@@ -2354,6 +2369,7 @@ export class VisualAgentMapView extends ItemView {
       synthesizeSetup: () => this.synthesisDialog.openSelectionSynthesis(null),
       addFrame: () => this.chatMapLinks.openAddBoundary(),
       setAiLock: (nodes, locked) => this.mapQueue.enqueue(() => this.aiLockControl.setAiLock(nodes, locked)),
+      exportNotes: card => this.noteExport.open(card.id),
       ...this.topicRemoval.cardActions,
       finishSelection: () => this.selectionState.applySelectionChange(this.selection.toggleMultiSelect())
     };
@@ -2599,6 +2615,7 @@ export class VisualAgentMapView extends ItemView {
       });
     }
     this.headerBar.renderBesideTitle(toolbar);
+    this.noteExport.renderTold(toolbar);
     if (this.map && this.map.nodes.length && !this.noteLoading.notesLoading())
       this.researchPaint.renderResearchProgress(toolbar, this.treeProof.levels.plainProgress());
     const headerActions = toolbar.createDiv("vam-toolbar-actions");

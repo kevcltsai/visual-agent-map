@@ -31,7 +31,7 @@ function modules() {
   class Modal extends Base { open() { opened.push(this); super.open(); } close() { opened = opened.filter(item => item !== this); super.close(); } }
   return (bundle ??= load('main.ts', { obsidian: { ...obsidian, Modal, Menu, Notice, setIcon() {}, setTooltip() {} } }, {
     createFragment: dom.createFragment, createSvg: dom.createSvg, createDiv: value => dom.element('div', value), createSpan: value => dom.element('span', value), createEl: (tag, value) => dom.element(tag, value),
-    CSS: { escape: value => String(value) }, requestAnimationFrame: () => 1, cancelAnimationFrame() {}
+    CSS: { escape: value => String(value) }, requestAnimationFrame: () => 1, cancelAnimationFrame() {}, open() {}
   }));
 }
 

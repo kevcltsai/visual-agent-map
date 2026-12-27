@@ -30,6 +30,7 @@ const ids = n => Array.from({ length: n }, (_, i) => `c${i + 1}`);
 const screen = view => {
   const el = dom.element('div');
   view.researchPaint.renderResearchProgress(el.createDiv(), null);
+  view.noteExport.renderTold(el.createDiv());
   view.backgroundBars.renderBackgroundBars(el.createDiv());
   if (view.map.bookPipeline) view.bookBar.renderBookPipelineBar(el.createDiv());
   const cards = el.createDiv();
@@ -91,6 +92,9 @@ scenes.get('run-left')['old numbers put back'] = withOldLines(false);
 scene('just-done', { done: { put: (disk, n) => { disk.storage['vam-just-done:m'] = { done: ids(n), left: [] }; }, count: said('vam-just-done') } });
 const saved = what => ({ open: (view, _plugin, n, again) => { if (!again) for (const id of ids(n)) view.noteRecord.justDone.tellSaved('m', what(id)); }, count: shown('vam-saved-card'), few: () => 1 });
 scene('saved-card', { saved: saved(id => ({ id })), 'not saved': saved(() => ({ failed: 'card', why: 'disk full' })), chat: saved(id => ({ path: `Backup/${id.slice(1)}.md` })), 'chat not saved': saved(() => ({ failed: 'chat', why: 'disk full' })) });
+const exported = last => ({ open: (view, _plugin, n, again) => { if (!again) view.noteExport.tell('m', last(n)); }, count: shown('vam-note-export-told'), few: () => 1 });
+const came = (added, updated, index) => exported(n => ({ result: { added: added * n, updated: updated * n, index, first: 'a.md', batch: { root: '/gone', at: 0, steps: [], folders: [], before: {} } }, vault: { name: 'Brain', root: '/gone' }, folder: 'Read', root: '/map' }));
+scene('note-export-told', { added: came(1, 0, 'none'), updated: came(0, 1, 'none'), contents: came(0, 0, 'made'), 'contents updated': came(0, 0, 'updated'), 'contents left': came(0, 0, 'edited'), nothing: came(0, 0, 'none'), kept: exported(n => ({ stayed: n })) });
 scene('research-rest', { rest: { put: (disk, n) => { disk.storage['vam-just-done:m'] = { done: [], left: [], rest: { depth: 'full', ids: ids(n) } }; }, count: said('vam-research-rest') } });
 /** `n` cards whose number changed, each quoted by the first card, or a finished fix that left `n` cards; shown as one line. */
 const behind = by => ({

@@ -58,6 +58,8 @@ export interface MapExportHost {
   contentEl(): HTMLElement;
   noteLoading(): NoteLoading;
   openShare(): Promise<void>;
+  /** 「匯出成筆記」 of the whole map (note-export/). */
+  exportNotes(): void;
   plainView(): Pick<PlainView, "onOriginal" | "shownNow">;
   levels(): Pick<LevelView, "keptViewport" | "shownNow">;
 }
@@ -167,6 +169,13 @@ export class MapExport {
           .onClick(() => void this.exportMap(format, this.exportTarget()))
       );
     };
+    if (this.map && !this.map.aim)
+      menu.addItem(item =>
+        item
+          .setTitle(t("ui.note_export_menu"))
+          .setIcon("file-output")
+          .onClick(() => this.host.exportNotes())
+      );
     add(t("ui.share_markdown"), "file-text", "md");
     add(t("ui.share_png"), "image", "png");
     add(t("ui.share_svg"), "pen-tool", "svg");

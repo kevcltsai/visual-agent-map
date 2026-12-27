@@ -196,6 +196,7 @@
         "vam-modal-*",
         "vam-more-options*",
         "vam-note-style*",
+        "vam-note-export*",
         "vam-outline-*",
         "vam-picker-*",
         "vam-plain-template*",

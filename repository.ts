@@ -583,6 +583,11 @@ export class Repository {
     return this.app.vault.getAbstractFileByPath(path) instanceof TFile || this.pendingNotes.has(path);
   }
 
+  /** The whole text of a card's note, or the text one will be made with when it has no file yet. */
+  async noteText(path: string): Promise<string> {
+    return this.pendingNotes.text(path) ?? (await this.app.vault.cachedRead(this.file(path)));
+  }
+
   /** Whether a link target written in the note at `fromPath` (a vault path, a path from the note's folder, or a bare name) is a file of the vault. */
   linkedFileExists(target: string, fromPath: string): boolean {
     const folder = parentPath(fromPath);

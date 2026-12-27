@@ -604,6 +604,8 @@ const normalizePreviewText = (value: string): string =>
 const previewHash = (value: string): string => `v1:${contentHash(normalizePreviewText(value))}`;
 export const readPreviewAutoHash = (value: unknown): string =>
   typeof value === "string" && (value === PREVIEW_MANUAL || /^v1:[0-9a-f]{14}$/.test(value)) ? value : "";
+/** The Preview is still what the program wrote last. */
+export const isAutoPreview = (preview: string, hash: string): boolean => previewHash(preview) === hash;
 const LEGACY_PREVIEW_BLOCK_START = /^(?:#|>|-|\*|\+|\||<|!|```|\d+[.)])/;
 const LEGACY_PREVIEW_IMAGE = /^!\[[^\]]*\]\(https?:\/\/[^)\s]+\)$/;
 

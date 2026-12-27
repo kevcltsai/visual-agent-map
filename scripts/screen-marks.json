@@ -288,6 +288,7 @@
     }
   ],
   "names": [
+    "ui.canvas_boundary_default",
     "ui.run_left_quiet",
     "ui.add_first_topic",
     "ui.ai_lock",

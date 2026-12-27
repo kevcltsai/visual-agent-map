@@ -68,7 +68,11 @@ export class CardKeys {
     const plain = !event.ctrlKey && !event.metaKey && !event.altKey;
     if (event.isComposing) return;
     if (plain && !event.shiftKey && (event.key === "Delete" || event.key === "Backspace")) {
-      const run = this.host.keyboardNav().cardKeyAction("remove", node, event);
+      // With cards picked the key is for all of them, as 「刪除所選」 is.
+      const picked = [...this.host.selection().state.multiSelected];
+      const run = picked.length
+        ? this.host.keyboardNav().cardKeyAction("remove-selected", picked, event)
+        : this.host.keyboardNav().cardKeyAction("remove", node, event);
       if (!run) return;
       event.preventDefault();
       // A held key repeats while the card is still on screen (it leaves only after the save and repaint).

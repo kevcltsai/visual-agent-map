@@ -4,6 +4,7 @@ import { readBookPipeline } from "../../core/book-pipeline/model";
 import { t } from "../../i18n";
 import { descendants, type MapNode } from "../../map-graph";
 import { clone, removeRelationsForTopics, type MapDocument } from "../../map-model";
+import { sayCited } from "./cited-notice";
 import { bracketsOver, wordsOf } from "./branch-marks";
 import { type SummaryItem } from "./canvas-items";
 import { BookPipelineRunError } from "./book-pipeline-run-error";
@@ -88,6 +89,11 @@ export async function removeBookTree(host: BookTreeRemovalHost, mapPath: string,
   host.selection().afterRemove();
   session.history.push(entry);
   host.crossMapPaste().sayLeft(left);
+  const titles = removal.leave.map((node): [string, string] => [
+    node.id,
+    session.notes.get(node.id)?.title ?? node.path
+  ]);
   await host.mapWrite().refreshAfterSavedChange();
+  sayCited(host.plugin(), { id: saved.id, path: mapPath }, new Map(titles), entry);
   return true;
 }

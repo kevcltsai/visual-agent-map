@@ -2,6 +2,7 @@
  * 「拆成另一張心智圖」: a card and everything below it become a map of their own. The notes themselves move (nothing is copied), a
  * reference stays where the branch stood, and one undo puts all of it back. The user stays on the map they were on.
  */
+import { sayCited } from "../cited-notice";
 import { Notice, TFile, TFolder, type TAbstractFile } from "obsidian";
 import { t } from "../../../i18n";
 import { uniqueDefaultName } from "../../../core/default-names";
@@ -107,31 +108,29 @@ export class BranchSplit {
     const nodeIds = cards.map(node => node.id);
     await this.moveChats(path, into, nodeIds);
     const previous = history.undoEntry;
-    this.host.crossMapPaste().pushCrossStep(
-      [path],
-      {
-        undo: async () => {
-          await this.assertIdle(into, nodeIds);
-          await shownWhileMoving(nodeIds.length, () => entry.undo());
-          await this.moveChats(into, path, nodeIds);
-          await this.dropMap(into);
-        },
-        redo: async () => {
-          await this.assertIdle(path, nodeIds);
-          await repo.reserveMapFolder(repo.topicRoot(into));
-          await repo.publishMap(repo.topicRoot(into), clone(empty));
-          try {
-            await shownWhileMoving(nodeIds.length, () => entry.redo());
-          } catch (error) {
-            await this.dropMap(into);
-            throw error;
-          }
-          await this.moveChats(path, into, nodeIds);
-        },
-        onBookSave: entry.onBookSave
+    const step = {
+      undo: async () => {
+        await this.assertIdle(into, nodeIds);
+        await shownWhileMoving(nodeIds.length, () => entry.undo());
+        await this.moveChats(into, path, nodeIds);
+        await this.dropMap(into);
       },
-      t("ui.split_action")
-    );
+      redo: async () => {
+        await this.assertIdle(path, nodeIds);
+        await repo.reserveMapFolder(repo.topicRoot(into));
+        await repo.publishMap(repo.topicRoot(into), clone(empty));
+        try {
+          await shownWhileMoving(nodeIds.length, () => entry.redo());
+        } catch (error) {
+          await this.dropMap(into);
+          throw error;
+        }
+        await this.moveChats(path, into, nodeIds);
+      },
+      onBookSave: entry.onBookSave
+    };
+    const titles = cards.map((node): [string, string] => [node.id, notes.get(node.id)?.title ?? node.path]);
+    this.host.crossMapPaste().pushCrossStep([path], step, t("ui.split_action"));
     this.host.selection().afterRemove();
     if (this.host.session().path === path) this.host.mapWrite().adoptSavedMap(await repo.readMap(path));
     await this.host.mapWrite().refreshAfterSavedChange();
@@ -143,6 +142,7 @@ export class BranchSplit {
       .undoNotice(lost ? `${said}${t("ui.split_lost_0", lost)}` : said, previous, NOTICE_MS, [
         { label: t("ui.split_open"), open: () => there && this.host.follow(there) }
       ]);
+    sayCited(plugin, { id: map.id, path }, new Map(titles), step);
   }
 
   /** AI work on one of the cards would go on writing at the place its note has just left. */

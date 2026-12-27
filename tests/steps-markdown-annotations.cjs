@@ -455,7 +455,7 @@ test('controller: one picture that fails keeps its annotation with the reason an
   const { MarkdownAnnotations } = load('experiences/markdown-context/annotations/controller.ts', { obsidian: { Component, MarkdownView: class {}, Notice: class {}, Menu: class {}, TFile: class {}, setIcon() {}, editorInfoField: {} } });
   const run = async (refindPicture, signal = { aborted: false }) => {
     let list = [sample('p1'), sample('p2')];
-    const self = Object.assign(Object.create(MarkdownAnnotations.prototype), { options: { refindPicture }, outcomes: new Map([['A.md', { applied: 2 }]]), list: () => list, snapshot: async () => ({ doc: 'word tail', annotations: list }) });
+    const self = Object.assign(Object.create(MarkdownAnnotations.prototype), { options: { refindPicture }, outcomes: new Map([['A.md', { applied: 2 }]]), fileUndos: new Map(), list: () => list, snapshot: async () => ({ doc: 'word tail', annotations: list }) });
     self.update = (path, next) => { list = next; self.outcomes.delete(path); };
     await self.runPictures('A.md', [{ id: 'p1', explains: 'x', search: [] }, { id: 'p2', explains: 'y', search: [] }], signal);
     return { list: j(list), applied: self.outcomes.get('A.md')?.applied };

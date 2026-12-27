@@ -1,5 +1,5 @@
 import { errorNotice } from "../../visual-map/note-style-picker";
-import { ChangeSet, Text as DocText } from "@codemirror/state";
+import { ChangeSet, Text as DocText, Transaction, type StateEffect } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import {
   Component,
@@ -23,7 +23,13 @@ import { intakeAiMarkdownChecked } from "../../../ai/markdown-intake";
 import { mermaidSyntaxCheck } from "../../../ai/mermaid-safety";
 import { t } from "../../../i18n";
 import { annotateStep } from "../steps/annotate/step";
-import { annotationExtension, markedRanges, setAnnotationMarks, type MarkedRange } from "./editor-extension";
+import {
+  annotationExtension,
+  annotationsGone,
+  markedRanges,
+  setAnnotationMarks,
+  type MarkedRange
+} from "./editor-extension";
 import {
   annotationAt,
   locateExact,
@@ -76,12 +82,20 @@ interface Header {
   badge: HTMLElement;
 }
 
+/** What a run or "clear all" did to a note no editor showed: a reading view has no undo of its own. */
+interface FileUndo {
+  /** The note's text before and after; absent when only annotations were cleared. */
+  text?: { before: string; after: string };
+  gone: readonly Annotation[];
+}
+
 interface Run {
   controller: AbortController;
   count: number;
 }
 
 const mermaidSyntax = mermaidSyntaxCheck(loadMermaid);
+const CLEARED_MS = 15000;
 const HIGHLIGHT = "vam-annotation";
 const HIGHLIGHT_FAILED = "vam-annotation-failed";
 
@@ -100,7 +114,8 @@ export class MarkdownAnnotations extends Component {
   private readonly headers = new Map<MarkdownView, Header>();
   private readonly runs = new Map<string, Run>();
   /** The last run's outcome per note, shown in the header until the annotations change. */
-  private readonly outcomes = new Map<string, { applied: number }>();
+  private readonly outcomes = new Map<string, { applied: number } | { cleared: number }>();
+  private readonly fileUndos = new Map<string, FileUndo>();
   /** Picture annotations the last apply left for the picture re-find, per note (read and cleared by the run that made them). */
   private readonly pictureWork = new Map<string, PictureWork[]>();
   /** Which note each editor's marks were loaded for. */
@@ -145,6 +160,12 @@ export class MarkdownAnnotations extends Component {
       if (this.loaded.get(cm) !== pathOfCm(cm)) window.setTimeout(() => this.loadMarks(cm), 0);
       this.drawCells(cm);
     },
+    annotationsOf: state => this.list(state.field(editorInfoField, false)?.file?.path ?? ""),
+    travelled: (cm, back, gone) => {
+      const path = pathOfCm(cm);
+      // After the edits of the same step are noted down.
+      if (path) window.setTimeout(() => this.travelled(path, back, gone), 0);
+    },
     destroyed: cm => {
       this.editors.delete(cm);
       this.cellRanges.delete(cm);
@@ -173,7 +194,7 @@ export class MarkdownAnnotations extends Component {
             .setSection("title")
             .setTitle(t("ui.annotation_menu"))
             .setIcon("message-square-plus")
-            .onClick(() => this.openAt(view, from, to))
+            .onClick(() => this.openAt(view, from, to, true, true))
         );
       })
     );
@@ -183,6 +204,7 @@ export class MarkdownAnnotations extends Component {
         const outcome = this.outcomes.get(oldPath);
         this.outcomes.delete(oldPath);
         if (outcome) this.outcomes.set(file.path, outcome);
+        this.fileUndos.delete(oldPath);
         this.syncHeaders();
       })
     );
@@ -190,6 +212,7 @@ export class MarkdownAnnotations extends Component {
       this.app.vault.on("delete", file => {
         this.store.deleted(file.path);
         this.outcomes.delete(file.path);
+        this.fileUndos.delete(file.path);
       })
     );
     const afterSelection = (byKeyboard: boolean): void => {
@@ -200,6 +223,7 @@ export class MarkdownAnnotations extends Component {
     this.registerDomEvent(activeDocument, "keyup", event => {
       if (event.key === "Shift" && !event.shiftKey) afterSelection(true);
     });
+    this.registerDomEvent(activeDocument, "keydown", event => this.undoInReading(event));
     this.registerDomEvent(activeDocument, "pointermove", event => this.onHover(event));
     // A table cell editor opens on a click without changing the note: draw its highlight again.
     this.registerDomEvent(activeDocument, "focusin", () =>
@@ -217,7 +241,7 @@ export class MarkdownAnnotations extends Component {
     this.card?.close();
     for (const header of this.headers.values()) header.wrap.remove();
     this.headers.clear();
-    for (const cm of this.editors) cm.dispatch({ effects: setAnnotationMarks.of([]) });
+    for (const cm of this.editors) cm.dispatch(marksOnly([]));
     highlightRegistry()?.delete(HIGHLIGHT);
     highlightRegistry()?.delete(HIGHLIGHT_FAILED);
     void this.store.flush();
@@ -229,7 +253,7 @@ export class MarkdownAnnotations extends Component {
     if (!view?.file || view.getMode() !== "source" || !view.editor.somethingSelected()) return false;
     if (!checking) {
       const { from, to } = selectionOf(view.editor);
-      this.openAt(view, from, to);
+      this.openAt(view, from, to, true, true);
     }
     return true;
   }
@@ -265,7 +289,7 @@ export class MarkdownAnnotations extends Component {
     const { located, orphans } = relocateAll(cm.state.doc.toString(), stored);
     this.loaded.set(cm, path);
     if (stored.length) this.store.set(path, [...located, ...orphans]);
-    cm.dispatch({ effects: setAnnotationMarks.of(located.map(markOf)) });
+    cm.dispatch(marksOnly(located.map(markOf)));
     this.syncHeaders();
   }
 
@@ -276,6 +300,9 @@ export class MarkdownAnnotations extends Component {
       window.setTimeout(() => this.loadMarks(cm), 0);
       return;
     }
+    // The run of a reading view undone here, by the editor: its annotations come back with the text.
+    const undo = this.fileUndos.get(path);
+    if (undo?.text?.before === cm.state.doc.toString()) window.setTimeout(() => this.travelled(path, undo.gone, []), 0);
     if (!before.size && !this.store.get(path).length) return;
     const doc = cm.state.doc.toString();
     const marks = new Map(markedRanges(cm).map(mark => [mark.id, mark]));
@@ -292,26 +319,94 @@ export class MarkdownAnnotations extends Component {
     if (removed) this.syncHeaders();
   }
 
+  /** Annotations an undo brought back, or a redo took away again. */
+  private travelled(path: string, back: readonly Annotation[], gone: readonly Annotation[]): void {
+    if (!this.alive) return;
+    this.fileUndos.delete(path);
+    const list = this.list(path);
+    const left = new Set(gone.map(item => item.id));
+    const were = new Map(back.map(item => [item.id, item]));
+    if (!were.size && !list.some(item => left.has(item.id))) return;
+    // One still in the note takes its old words back and keeps what was written on it since.
+    const next = list
+      .filter(item => !left.has(item.id))
+      .map(item => {
+        const was = were.get(item.id);
+        were.delete(item.id);
+        return was ? { ...was, instruction: item.instruction } : item;
+      });
+    next.push(...were.values());
+    const doc = this.editorsOf(path)[0]?.state.doc.toString();
+    if (doc === undefined) this.update(path, next, false);
+    else {
+      const { located, orphans } = relocateAll(doc, next);
+      this.update(path, [...located, ...orphans], false);
+    }
+  }
+
+  /** Mod+Z in a reading view: what the last run or "clear all" did to its note goes back, the annotations too. */
+  private undoInReading(event: KeyboardEvent): void {
+    if (event.key.toLowerCase() !== "z" || event.shiftKey || event.altKey || !(event.metaKey || event.ctrlKey)) return;
+    const view = this.app.workspace.getActiveViewOfType(MarkdownView);
+    const path = view?.file?.path;
+    const undo = path ? this.fileUndos.get(path) : undefined;
+    if (!view || !path || view.getMode() === "source" || this.runs.has(path)) return;
+    // Another tab edits this note: the step is in that editor's own undo.
+    const editing = this.outcomes.has(path) ? this.markdownViews(path).find(item => item.getMode() === "source") : null;
+    if (!undo && !editing) return;
+    if (targetIs(event.target, Element) && event.target.closest("input, textarea, [contenteditable='true']")) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (editing) editing.editor.undo();
+    else if (undo) void this.undoFile(path, undo).catch(error => errorNotice(error));
+  }
+
+  private async undoFile(path: string, undo: FileUndo): Promise<void> {
+    const file = this.app.vault.getAbstractFileByPath(path);
+    if (undo.text && file instanceof TFile) {
+      const { before, after } = undo.text;
+      let same = true;
+      await this.app.vault.process(file, data => {
+        same = data === after;
+        return same ? before : data;
+      });
+      if (!same) return void new Notice(t("ui.annotation_undo_edited"));
+    }
+    this.travelled(path, undo.gone, []);
+  }
+
   private list(path: string): Annotation[] {
     return this.store.get(path);
   }
 
-  /** Saves the list and shows it in every editor of the note. */
-  private update(path: string, next: readonly Annotation[]): void {
+  /** Saves the list and shows it in every editor of the note. `undoable`: the annotations that leave with it are an undo step. */
+  private update(path: string, next: readonly Annotation[], undoable = true): void {
+    const gone = undoable ? this.list(path).filter(item => !next.some(other => other.id === item.id)) : [];
     this.store.set(path, next);
     this.outcomes.delete(path);
+    if (gone.length) {
+      this.fileUndos.set(path, { gone });
+      this.undoEditor(path)?.dispatch({ effects: annotationsGone.of(gone) });
+    }
     for (const cm of this.editorsOf(path)) {
       const shown = new Map(markedRanges(cm).map(mark => [mark.id, mark]));
       const doc = cm.state.doc.toString();
       // Marked annotations keep their mark's range; a new one is marked where its text is; orphans stay unmarked.
       const marks = next.flatMap(item => {
+        if (doc.slice(item.from, item.to) === item.text) return [markOf(item)];
         const mark = shown.get(item.id);
-        if (mark) return [{ ...mark, failed: !!item.failure }];
-        return doc.slice(item.from, item.to) === item.text ? [markOf(item)] : [];
+        return mark ? [{ ...mark, failed: !!item.failure }] : [];
       });
-      cm.dispatch({ effects: setAnnotationMarks.of(marks) });
+      cm.dispatch(marksOnly(marks));
     }
     this.syncHeaders();
+  }
+  /** The one editor of the note where the user would press undo: the one in use, else one that is edited in, else a reading view's own. */
+  private undoEditor(path: string): EditorView | undefined {
+    const active = this.app.workspace.getActiveViewOfType(MarkdownView);
+    const here = active?.file?.path === path && active.getMode() === "source" ? cmOf(active) : null;
+    const editors = this.editorsOf(path);
+    return editors.find(cm => cm === here) ?? this.sourceEditor(path) ?? editors[0];
   }
 
   // ── adding ────────────────────────────────────────────────────────────
@@ -357,8 +452,8 @@ export class MarkdownAnnotations extends Component {
     doc.addEventListener("input", goOn, true);
   }
 
-  /** A selection inside an annotation opens that annotation; any other selection opens the input box. */
-  private openAt(view: MarkdownView, from: number, to: number, focus = true): void {
+  /** A selection inside an annotation opens that annotation; any other selection opens the input box. `asked`: by the command or the menu. */
+  private openAt(view: MarkdownView, from: number, to: number, focus = true, asked = false): void {
     const path = view.file?.path;
     if (!path) return;
     const existing = annotationAt(
@@ -368,7 +463,7 @@ export class MarkdownAnnotations extends Component {
     );
     const rect = selectionRect(view, from, to);
     if (existing) {
-      this.showCard(path, existing.id, rect);
+      this.showCard(path, existing.id, rect, asked);
       return;
     }
     this.openBox(view, path, from, to, rect, focus);
@@ -484,11 +579,13 @@ export class MarkdownAnnotations extends Component {
     return null;
   }
 
-  private showCard(path: string, id: string, rect: DOMRect): void {
+  private showCard(path: string, id: string, rect: DOMRect, focus = false): void {
     const annotation = this.list(path).find(item => item.id === id);
     if (!annotation) return;
     this.card?.close();
     this.cancelCardClose();
+    // Opened with the keyboard: closing it by a key or a button gives the cursor back to where it was.
+    const from = focus ? activeDocument.activeElement : null;
     const el = activeDocument.body.createDiv({ cls: "vam-annotation-card" });
     el.setAttribute("role", "dialog");
     el.setAttribute("aria-label", t("ui.annotation_card"));
@@ -496,6 +593,9 @@ export class MarkdownAnnotations extends Component {
       const reason = el.createEl("p", { cls: "vam-annotation-reason", text: failureText(annotation.failure) });
       if (annotation.failureNote) reason.createSpan({ text: ` ${annotation.failureNote}` });
     }
+    // Its text is gone from the note: this is the one place that still shows which it was.
+    const orphan = annotation.failure === "changed" && !this.isShown(path, id);
+    if (orphan) el.createEl("p", { cls: "vam-annotation-quote", text: annotation.text });
     const input = el.createEl("textarea", { cls: "vam-annotation-input" });
     input.rows = 2;
     input.value = annotation.instruction;
@@ -513,10 +613,12 @@ export class MarkdownAnnotations extends Component {
       this.update(
         path,
         this.list(path).map(item =>
-          item.id === id ? { ...item, instruction, failure: undefined, failureNote: undefined } : item
+          item.id === id
+            ? { ...item, instruction, failure: orphan ? item.failure : undefined, failureNote: undefined }
+            : item
         )
       );
-      close();
+      leave();
     };
     save.addEventListener("click", commit);
     remove.addEventListener("click", () => {
@@ -525,7 +627,7 @@ export class MarkdownAnnotations extends Component {
         path,
         this.list(path).filter(item => item.id !== id)
       );
-      close();
+      leave();
     });
     input.addEventListener("keydown", event => {
       if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
@@ -533,7 +635,7 @@ export class MarkdownAnnotations extends Component {
         commit();
       } else if (event.key === "Escape") {
         event.preventDefault();
-        close();
+        leave();
       }
     });
     el.addEventListener("pointerenter", () => this.cancelCardClose());
@@ -545,9 +647,14 @@ export class MarkdownAnnotations extends Component {
       el.remove();
       if (this.card?.el === el) this.card = null;
     };
+    const leave = (): void => {
+      close();
+      if (targetIs(from, HTMLElement) && from.isConnected) from.focus({ preventScroll: true });
+    };
     activeDocument.addEventListener("pointerdown", outside, true);
     this.card = { el, id, close };
     place(el, rect, 300);
+    if (focus) input.focus();
   }
 
   // ── table cells ───────────────────────────────────────────────────────
@@ -626,7 +733,8 @@ export class MarkdownAnnotations extends Component {
     const failed = list.filter(item => item.failure).length;
     const run = this.runs.get(path);
     const outcome = this.outcomes.get(path);
-    const mode = !!this.modes.get(view);
+    // Reading shows no annotations and takes none: the mode belongs to editing.
+    const mode = !!this.modes.get(view) && view.getMode() === "source";
     header.button.toggleClass("is-active", mode);
     header.button.setAttribute("aria-pressed", String(mode));
     header.badge.setText(list.length ? String(list.length) : "");
@@ -643,15 +751,62 @@ export class MarkdownAnnotations extends Component {
       return;
     }
     const parts: string[] = [];
-    if (outcome) parts.push(t("ui.annotation_applied_0_1", outcome.applied, Platform.isMacOS ? "⌘" : "Ctrl+"));
-    if (failed) parts.push(t("ui.annotation_unapplied_0", failed));
-    if (!parts.length && mode) parts.push(t("ui.annotation_mode_hint"));
+    if (outcome) {
+      const undo = Platform.isMacOS ? "⌘" : "Ctrl+";
+      // Said only where the key does something: a picture that was swapped has no undo while the note is only read.
+      const undoable = this.fileUndos.has(path) || this.markdownViews(path).some(item => item.getMode() === "source");
+      if ("applied" in outcome)
+        parts.push(
+          undoable
+            ? t("ui.annotation_applied_0_1", outcome.applied, undo)
+            : t("ui.annotation_applied_0", outcome.applied)
+        );
+      else parts.push(t("ui.annotation_cleared_0_1", outcome.cleared, undo));
+    }
+    if (!parts.length && !failed && mode) parts.push(t("ui.annotation_mode_hint"));
     header.status.setText(parts.join(" · "));
+    if (failed) {
+      if (parts.length) header.status.appendText(" · ");
+      const which = header.status.createEl("button", {
+        cls: "vam-annotation-stop",
+        text: t("ui.annotation_unapplied_0", failed)
+      });
+      which.addEventListener("click", () => this.pickFailed(view, path, which.getBoundingClientRect()));
+    }
     const runnable = this.runnable(path);
     if (runnable > 0) {
       header.runButton.hidden = false;
       header.runButton.setText(t("ui.annotation_run_0", runnable));
     }
+  }
+
+  /** The annotations that were not applied, by the words they stand on: one opens at once, several are a menu. */
+  private pickFailed(view: MarkdownView, path: string, rect: DOMRect): void {
+    const failed = this.list(path).filter(item => item.failure);
+    if (failed.length === 1) return this.openFailed(view, path, failed[0], rect);
+    const menu = new Menu();
+    for (const item of failed) {
+      const words = item.text.replace(/\s+/g, " ");
+      menu.addItem(row =>
+        row
+          // Cut: inside, the row only tells the annotations apart; picking it shows the words in the note or whole on the card.
+          .setTitle(words.length > 32 ? `${words.slice(0, 32)}…` : words)
+          .onClick(() => this.openFailed(view, path, item, rect))
+      );
+    }
+    menu.showAtPosition({ x: rect.left, y: rect.bottom });
+  }
+  /** Opens the card of one: beside its words where the editor shows them, else at `rect`. */
+  private openFailed(view: MarkdownView, path: string, item: Annotation, rect: DOMRect): void {
+    const cm = view.getMode() === "source" ? cmOf(view) : null;
+    const mark = cm ? markedRanges(cm).find(other => other.id === item.id) : undefined;
+    if (!mark) return this.showCard(path, item.id, rect, true);
+    const [from, to] = [view.editor.offsetToPos(mark.from), view.editor.offsetToPos(mark.to)];
+    view.editor.scrollIntoView({ from, to }, true);
+    window.requestAnimationFrame(() => {
+      if (this.alive && view.file?.path === path)
+        this.showCard(path, item.id, selectionRect(view, mark.from, mark.to), true);
+    });
   }
 
   /** Annotations a run would send: all but those whose text is gone from the note. */
@@ -688,18 +843,34 @@ export class MarkdownAnnotations extends Component {
             .setIcon("trash-2")
             .setDisabled(!path || !this.list(path).length || (!!path && this.runs.has(path)))
             .onClick(() => {
-              if (path) this.update(path, []);
+              if (path) this.clearAll(path);
             })
         );
         menu.showAtMouseEvent(event);
         return;
       }
-      this.modes.set(view, !this.modes.get(view));
+      const reading = view.getMode() !== "source";
+      this.modes.set(view, reading || !this.modes.get(view));
       this.lastPopup = "";
-      this.paintHeader(view);
+      if (reading) void editNow(view).then(() => this.syncHeaders());
+      else this.paintHeader(view);
     });
     placeHeader(view, wrap);
     return { path: view.file?.path, wrap, status, runButton, button, badge };
+  }
+
+  /** Takes all annotations off the note; undo brings them back, and the header says so for as long as a notice would. */
+  private clearAll(path: string): void {
+    const cleared = this.list(path).length;
+    this.update(path, []);
+    const outcome = { cleared };
+    this.outcomes.set(path, outcome);
+    this.syncHeaders();
+    window.setTimeout(() => {
+      if (this.outcomes.get(path) !== outcome) return;
+      this.outcomes.delete(path);
+      this.syncHeaders();
+    }, CLEARED_MS);
   }
 
   // ── running ───────────────────────────────────────────────────────────
@@ -842,10 +1013,16 @@ export class MarkdownAnnotations extends Component {
         return;
       }
       const marks = new Map(markedRanges(cm).map(mark => [mark.id, { from: mark.from, to: mark.to }]));
-      const settled = settle(doc, this.list(path), marks, targets, results, clean);
+      const before = this.list(path);
+      const settled = settle(doc, before, marks, targets, results, clean);
+      const gone = goneFrom(before, settled);
+      const effects: StateEffect<unknown>[] = [
+        setAnnotationMarks.of(settled.remaining.filter(item => settled.shown.has(item.id)).map(markOf))
+      ];
+      if (gone.length) effects.push(annotationsGone.of(gone));
       cm.dispatch({
         changes: settled.changes,
-        effects: setAnnotationMarks.of(settled.remaining.filter(item => settled.shown.has(item.id)).map(markOf)),
+        effects,
         userEvent: "vam.annotations"
       });
       this.finish(path, settled.remaining, settled.applied);
@@ -860,6 +1037,7 @@ export class MarkdownAnnotations extends Component {
     }
     let settled: Settled | null = null;
     let refused = false;
+    let undo: FileUndo | null = null;
     await this.app.vault.process(file, data => {
       if (signal.aborted) return data;
       if (this.textRefusal(data)) {
@@ -873,13 +1051,16 @@ export class MarkdownAnnotations extends Component {
         if (at && ![...ranges.values()].some(other => at.from < other.to && other.from < at.to))
           ranges.set(item.id, at);
       }
-      settled = settle(data, this.list(path), ranges, targets, results, clean);
+      const before = this.list(path);
+      settled = settle(data, before, ranges, targets, results, clean);
+      undo = { text: { before: data, after: settled.newDoc }, gone: goneFrom(before, settled) };
       return settled.newDoc;
     });
     if (refused) markAll("locked");
     else if (settled) {
       this.finish(path, (settled as Settled).remaining, (settled as Settled).applied);
       this.pictureWork.set(path, (settled as Settled).pictures);
+      if (undo && (settled as Settled).applied) this.fileUndos.set(path, undo);
     }
   }
 
@@ -890,7 +1071,8 @@ export class MarkdownAnnotations extends Component {
    */
   private async runPictures(path: string, pictures: readonly PictureWork[], signal: AbortSignal): Promise<void> {
     let swapped = 0;
-    const base = this.outcomes.get(path)?.applied ?? 0;
+    const done = this.outcomes.get(path);
+    const base = done && "applied" in done ? done.applied : 0;
     try {
       for (const picture of pictures) {
         if (signal.aborted) break;
@@ -921,17 +1103,32 @@ export class MarkdownAnnotations extends Component {
     const result: PictureOutcome = this.options.refindPicture
       ? await this.options.refindPicture(path, line, picture, signal)
       : { replaced: false, reason: t("ui.annotation_picture_not_book") };
+    if (result.replaced) await this.keepUndoBeside(path, snap.doc);
     if (signal.aborted) return false;
     if (result.replaced) {
       this.update(
         path,
-        this.list(path).filter(entry => entry.id !== picture.id)
+        this.list(path).filter(entry => entry.id !== picture.id),
+        // The picture is no edit of the text here: undo would bring back only the annotation.
+        false
       );
       return true;
     }
     const failureNote = result.none ? t("ui.annotation_picture_none_0", picture.explains) : result.reason;
     this.keepPicture(path, picture.id, "picture", failureNote);
     return false;
+  }
+  /**
+   * A picture was swapped in a note that is only read, after the text edits of the same run: undoing those keeps the new picture.
+   * When its lines are not found once in the old text, those edits can't be taken back any more.
+   */
+  private async keepUndoBeside(path: string, was: string): Promise<void> {
+    const undo = this.fileUndos.get(path);
+    if (!undo?.text) return;
+    const now = (await this.snapshot(path))?.doc;
+    const before = undo.text.after === was && now !== undefined ? sameEdit(was, now, undo.text.before) : null;
+    if (before === null || now === undefined) this.fileUndos.delete(path);
+    else this.fileUndos.set(path, { ...undo, text: { before, after: now } });
   }
   private keepPicture(path: string, id: string, failure: AnnotationFailure, failureNote?: string): void {
     this.update(
@@ -941,7 +1138,9 @@ export class MarkdownAnnotations extends Component {
   }
 
   private finish(path: string, remaining: Annotation[], applied: number): void {
-    this.update(path, remaining);
+    this.fileUndos.delete(path);
+    // The edit itself carries the ones that left.
+    this.update(path, remaining, false);
     if (applied) this.outcomes.set(path, { applied });
   }
 }
@@ -1015,9 +1214,39 @@ function settle(
   return { changes, newDoc, remaining, shown, applied: applied.size, pictures: outcome.pictures };
 }
 
+const goneFrom = (before: readonly Annotation[], { remaining }: Settled): Annotation[] =>
+  before.filter(item => !remaining.some(other => other.id === item.id));
+
+/** Draws the marks anew: no step of the user, so nothing to undo. */
+const marksOnly = (marks: readonly MarkedRange[]) => ({
+  effects: setAnnotationMarks.of(marks),
+  annotations: Transaction.addToHistory.of(false)
+});
+
+/** From reading to editing the same note, at the same place. */
+async function editNow(view: MarkdownView): Promise<void> {
+  const state = view.leaf.getViewState();
+  const place: unknown = view.leaf.getEphemeralState();
+  await view.leaf.setViewState({ ...state, state: { ...state.state, mode: "source" } }, place);
+}
+
 /** The CSS Custom Highlight registry (a Map; the bundled DOM types predate its methods). */
 const highlightRegistry = (): Map<string, Highlight> | undefined =>
   (CSS as unknown as { highlights?: Map<string, Highlight> }).highlights;
+
+/** `text` with the change that made `now` of `was`, by whole lines; null when those lines are not in `text` exactly once. */
+export function sameEdit(was: string, now: string, text: string): string | null {
+  const [old, next] = [was.split("\n"), now.split("\n")];
+  let [start, end] = [0, 0];
+  while (start < Math.min(old.length, next.length) && old[start] === next[start]) start++;
+  while (end < Math.min(old.length, next.length) - start && old.at(-1 - end) === next.at(-1 - end)) end++;
+  const lines = text.split("\n");
+  const gone = old.slice(start, old.length - end);
+  const places = lines.flatMap((_line, at) => (gone.every((line, index) => lines[at + index] === line) ? [at] : []));
+  if (!gone.length || places.length !== 1) return null;
+  lines.splice(places[0], gone.length, ...next.slice(start, next.length - end));
+  return lines.join("\n");
+}
 
 function markOf(annotation: Annotation): MarkedRange {
   return { id: annotation.id, from: annotation.from, to: annotation.to, failed: !!annotation.failure };

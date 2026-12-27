@@ -612,7 +612,15 @@ export interface BookBarActions {
   /** The map changed: "plan again" (the restart path) and "carry on as before"; the bar shows both only in that state. */
   mapChanged?: { replan: () => void; keep: () => void };
   /** "Give up this book" (stopped) and "remove the picture book" (done): the in-bar confirmation card (`ownTree`: the book's cards leave the map); a bar drawn without it shows no such button. */
-  abandon?: { asking: boolean; ownTree?: boolean; ask: () => void; cancel: () => void; confirm: () => void };
+  abandon?: {
+    asking: boolean;
+    ownTree?: boolean;
+    /** How many cards can get their text from before the book back; none: that is not offered. */
+    textBack?: number;
+    ask: () => void;
+    cancel: () => void;
+    confirm: (textBack?: boolean) => void;
+  };
   /** The budget bar's one button: the run continues with these tokens added (the amount the bar computed). */
   addBudget: (extra: number) => void;
   confirmGate1: () => void;
@@ -849,14 +857,19 @@ export function renderBookBar(parent: HTMLElement, state: BookBarState, actions:
     card.createEl("p", {
       text: t(done ? "ui.book_remove_body" : abandon.ownTree ? "ui.book_abandon_tree" : "ui.book_abandon_body")
     });
+    if (abandon.textBack) card.createEl("p", { text: t("ui.book_abandon_back_0", abandon.textBack) });
     const row = card.createDiv("vam-book-abandon-actions");
     makeButton(row, t("ui.cancel"), "vam-book-abandon-cancel", abandon.cancel);
     makeButton(
       row,
       t(done ? "ui.book_remove" : "ui.book_abandon_confirm"),
       `${done ? "mod-cta" : "mod-warning"} vam-book-abandon-confirm`,
-      abandon.confirm
+      () => abandon.confirm()
     );
+    if (abandon.textBack)
+      makeButton(row, t(done ? "ui.book_remove_back" : "ui.book_abandon_back"), "vam-book-abandon-back", () =>
+        abandon.confirm(true)
+      );
   }
   if (actions.fixAgain?.asking && !actions.abandon?.asking && state.fixAgain && !state.again)
     renderFixAgainCard(bar, state.fixAgain, actions.fixAgain);

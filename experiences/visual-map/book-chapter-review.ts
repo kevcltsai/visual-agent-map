@@ -242,26 +242,29 @@ export class BookChapterReview {
     const id = this.host.session.map?.nodes.find(node => node.path === path)?.id;
     if (id && effectiveOrder(read.data).includes(id)) void this.queueResolve(id);
   }
+  /** A chapter as it is before a rewrite, for the undo step of it. */
+  undoOf(path: string, { id, path: notePath }: { id: string; path: string }): Promise<RewriteUndo | undefined> {
+    const { plugin } = this.host;
+    return RewriteUndo.begin(
+      {
+        repo: plugin.repo,
+        running: () => !!plugin.getBookPipelineProgress(path)?.active,
+        settled: () => plugin.bookCallouts.idle(),
+        saved: ({ id, bookPipeline }) => {
+          const open = this.host.session.map;
+          if (open?.id === id && bookPipeline !== undefined) open.bookPipeline = bookPipeline;
+        }
+      },
+      path,
+      { id, path: notePath }
+    );
+  }
   /** One chapter's rerun, from the card button or the note: the chapter is read again when this map is still the open one. */
   async rerun(path: string, nodeId: string, overwrite?: { operation: string; fingerprint: string }): Promise<void> {
     const current = this.session();
     const node = this.host.session.map?.nodes.find(item => item.id === nodeId);
     const { plugin } = this.host;
-    const undo =
-      node &&
-      (await RewriteUndo.begin(
-        {
-          repo: plugin.repo,
-          running: () => !!plugin.getBookPipelineProgress(path)?.active,
-          settled: () => plugin.bookCallouts.idle(),
-          saved: ({ id, bookPipeline }) => {
-            const open = this.host.session.map;
-            if (open?.id === id && bookPipeline !== undefined) open.bookPipeline = bookPipeline;
-          }
-        },
-        path,
-        { id: node.id, path: node.path }
-      ));
+    const undo = node && (await this.undoOf(path, node));
     const body = async (): Promise<string> =>
       node ? chapterBody(alignCallouts((await plugin.repo.readNote(node.path)).detail, undefined)) : "";
     const old = await body().catch(() => undefined);

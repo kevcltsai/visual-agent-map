@@ -246,7 +246,7 @@ test('share dialog T1: after a cancel the next press translates only what is mis
   d.untick('ja');
   assert.ok(d.button('Save as a file'), 'no language: back to the plain save button');
   d.tick('ja');
-  assert.match(d.text(), /Everything selected was already translated in this session\. No new AI calls are needed\./);
+  assert.match(d.text(), /Everything selected is already translated\. No new AI calls are needed\./);
   const before = runner.state.calls.length;
   d.button(translateLabel).listeners.click();
   await until(() => d.button(saveFileLabel), 'done again');

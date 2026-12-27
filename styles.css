@@ -1699,6 +1699,8 @@ a.vam-link-scope.footnote-backref ~ a.footnote-backref { display: none; }
 .vam-share-image-check-list li > span:first-child { overflow-wrap: anywhere; }
 .vam-share-image-chip { padding: 0 8px; border-radius: 9px; background: var(--background-modifier-hover); color: var(--text-normal); white-space: nowrap; }
 .vam-share-image-drop { display: flex; gap: 8px; align-items: center; cursor: pointer; }
+.vam-share-model-names-list { max-height: 30vh; margin: 0 0 8px; padding: 0 0 0 1.2em; overflow: auto; }
+.vam-share-model-names-list li { overflow-wrap: anywhere; }
 .vam-share-open-language .setting-item-control { min-width: 0; }
 .vam-share-open-language select.dropdown { max-width: 100%; }
 .vam-share-publish { margin-top: 10px; }
@@ -2968,6 +2970,7 @@ body.theme-dark { --vam-hot-bg: #4a3a10; --vam-hot-border: #e0aa35; --vam-hot-in
 .vam-trust-pick-row + .vam-trust-pick-row, .vam-trust-left-row + .vam-trust-left-row, .vam-trust-left-group + .vam-trust-left-group { border-top: 1px solid var(--background-modifier-border); }
 .vam-trust-pick-row input { flex: none; margin: 0; }
 .vam-trust-pick-title { flex: 1 1 auto; min-width: 0; }
+.vam-unused-picture { flex: none; width: 72px; height: 48px; object-fit: contain; background: var(--background-secondary); border-radius: var(--radius-s); }
 /* A card's level stands right after its title, what is said about the card at the end of the row. */
 .vam-trust-pick-row > .vam-trust-pick-title { flex: 0 1 auto; }
 .vam-trust-pick-row > .vam-trust-pick-own { margin-inline-start: auto; }

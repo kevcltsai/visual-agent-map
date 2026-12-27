@@ -78,6 +78,7 @@ import {
   scanForLeaks,
   scanPayloadForLeaks,
   leakExcerpt,
+  leakExcerpts,
   type ForbiddenString,
   type LeakCategory
 } from "./share-leak-scan";
@@ -142,6 +143,8 @@ export interface ShareOptionsInput {
   includeImages: boolean;
   /** Passed on only when the map is an illustrated book; ignored for any other map. */
   bookOpen?: "read" | "map";
+  /** The user has seen every place that names an AI model and shares it all the same. Every other check stays. */
+  allowModelNames?: boolean;
   /** Illustrated book only: "map" writes the mind-map share (opens on the map), "ebook" the ebook file. Takes the place of `bookOpen` when given. */
   layout?: ShareLayout;
 }
@@ -178,11 +181,31 @@ export interface ShareBuildResult {
   leakCategories: LeakCategory[];
   /** The topics whose own text set off the gate, with the text around the hit, so the user knows what to fix. Shown in the dialog only. */
   leakTopics: { title: string; excerpt?: string }[];
+  /** Set when names of AI models are all the gate found, allowed or not: every place, for the user to decide. */
+  modelNames?: ModelNamePlace[];
   failedImages: number;
   /** Diagrams left as source text because they did not draw in time. */
   mermaidUndrawn: number;
   /** Diagrams left as source text because the vault has not allowed Mermaid. */
   mermaidBlocked: number;
+}
+
+/** `map`: in the texts of the map itself (its title, frames, pictures), not in a card. */
+export interface ModelNamePlace {
+  title: string;
+  excerpt?: string;
+  map?: true;
+}
+
+/** Every place of the file that names an AI model a card was written with. */
+function modelNamePlaces(payload: SharePayload, forbidden: readonly ForbiddenString[]): ModelNamePlace[] {
+  const names = forbidden.filter(item => item.category === "model-name");
+  const { nodes, ...rest } = payload;
+  const placesIn = (part: unknown, place: ModelNamePlace): ModelNamePlace[] =>
+    leakExcerpts(part, names, 40).map(excerpt => (excerpt ? { ...place, excerpt } : place));
+  const own: ModelNamePlace = { title: payload.title, map: true };
+  const places = [...placesIn(rest, own), ...nodes.flatMap(node => placesIn(node, { title: node.title }))];
+  return places.length ? places : [own];
 }
 
 const payloadNodeIds = (nodes: readonly { id: string }[]): string[] => nodes.map(node => node.id);
@@ -1385,9 +1408,10 @@ export class ShareExporter {
         rebuiltLeaks.push(...leakCategoriesInTranslation(id, piece, forbidden, rebuiltTranslations.rebuilt[id]));
       if (rebuiltTranslations.localRefs > 0) rebuiltLeaks.push("wikilink");
     }
-    const leakCategories = [
-      ...new Set<LeakCategory>([...hits.map(hit => hit.category), ...renderedLeaks, ...rebuiltLeaks])
-    ];
+    const found = [...new Set<LeakCategory>([...hits.map(hit => hit.category), ...renderedLeaks, ...rebuiltLeaks])];
+    const onlyModelNames = found.length > 0 && found.every(category => category === "model-name");
+    const modelNames = onlyModelNames ? modelNamePlaces(payload, forbidden) : undefined;
+    const leakCategories = onlyModelNames && options.allowModelNames ? [] : found;
     const leakTopics = leakCategories.length
       ? payload.nodes
           .filter(node => scanPayloadForLeaks({ nodes: [node] } as unknown as SharePayload, forbidden).length)
@@ -1434,6 +1458,7 @@ export class ShareExporter {
       counts,
       leakCategories,
       leakTopics,
+      ...(modelNames ? { modelNames } : {}),
       failedImages: scoped.failedImages,
       mermaidUndrawn: undrawn,
       mermaidBlocked: blocked,

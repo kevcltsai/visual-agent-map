@@ -94,6 +94,12 @@
 - "Import outline" also takes lists (bullets, numbers, checkboxes), indented lines, several top headings, and as many cards as a file: 2,000 instead of 100. Quick research stays with one tree of at most 100 cards.
 - Security: a file or a pasted branch from someone else can no longer put its text in the place where a card keeps your rules or prompt for AI.
 - Export as Markdown says what goes in it: titles and conclusions. The framework box of "Build issue tree" says that commas separate too.
+- Translations made for sharing stay when you close Obsidian: share the same map again and only what you changed is translated anew. They are kept in VAM's plugin folder, also those of text you changed since, and go when you delete the map.
+- A shared file that names an AI model is no longer refused without a way out: VAM lists every place, and you decide whether to share it all the same. Everything else that would give away private information still stops the file.
+- Give up a picture book and get your own text back: when VAM still has the cards' text from before the book, the question offers "Give up, with the old text". Cards you changed since stay as they are. Rewriting the chapter pages in one go is one step to undo.
+- The file of a note follows the name of its card, so typing `[[` and the name finds it. A file you named yourself stays, and so does one when Obsidian would interrupt you to ask about links; "Sync card names and filenames" still does those.
+- A map whose file you renamed is no longer reported as missing its map, and nothing puts a second map beside it.
+- "Maintenance and diagnostics…" can find the pictures in your maps' folders that no note or map uses. You pick which ones go to the trash; nothing is removed by itself.
 
 ## [0.40.0] - 2026-12-25
 

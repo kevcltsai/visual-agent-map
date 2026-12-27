@@ -77,6 +77,8 @@ import {
 } from "./core/research-plan-region";
 import { rebaseMapNotePaths, moveNotePath, writeMapContent, coordinatePrint } from "./core/repository-map-content";
 import { escapeRegExp } from "./core/escape-regexp";
+import { mapFileIn, noteCounts } from "./core/map-file-in";
+import { isDefaultNoteName, isNamedAfter } from "./core/default-note-names";
 import { foldEntryName, linkAlias, safeName } from "./core/repository-names";
 import { App, TAbstractFile, TFile, TFolder, normalizePath, stringifyYaml } from "obsidian";
 import { isPlaceholder } from "./core/note-placeholder";
@@ -2043,34 +2045,29 @@ export class Repository {
     });
   }
 
+  /** Topic folders with no map file. A map the user renamed is one still: it is known by its mark, not by its name. */
   async brokenTopics(): Promise<BrokenTopic[]> {
+    const withMap = new Set((await this.mapFiles()).map(file => this.topicRoot(file.path)));
     const broken: BrokenTopic[] = [];
     for (const containerPath of managedMapContainers(this.settings)) {
       const root = this.app.vault.getAbstractFileByPath(containerPath);
       if (!(root instanceof TFolder)) continue;
       for (const child of root.children.filter(item => !this.settings.deletedMaps?.includes(item.path))) {
-        if (!(child instanceof TFolder) || this.app.vault.getAbstractFileByPath(`${child.path}/Map.md`)) continue;
+        if (!(child instanceof TFolder) || withMap.has(child.path) || mapFileIn(this.app, child.path)) continue;
         broken.push({ title: child.name, root: child.path, noteCount: 0 });
       }
     }
-    // Count notes for every missing map in one vault scan, including nested Notes folders.
-    if (broken.length) {
-      const counts = new Map(broken.map(item => [`${item.root}/Notes/`, 0]));
-      for (const file of this.app.vault.getMarkdownFiles()) {
-        for (let i = file.path.indexOf("/Notes/"); i >= 0; i = file.path.indexOf("/Notes/", i + 1)) {
-          const prefix = file.path.slice(0, i + "/Notes/".length);
-          const count = counts.get(prefix);
-          if (count !== undefined) counts.set(prefix, count + 1);
-        }
-      }
-      for (const item of broken) item.noteCount = counts.get(`${item.root}/Notes/`) ?? 0;
-    }
+    const counts = noteCounts(
+      this.app,
+      broken.map(item => item.root)
+    );
+    for (const item of broken) item.noteCount = counts.get(item.root) ?? 0;
     return broken.sort((a, b) => a.title.localeCompare(b.title));
   }
 
   async rebuildMissingMap(root: string): Promise<string> {
     const path = `${root}/Map.md`;
-    if (this.app.vault.getAbstractFileByPath(path)) throw new Error(this.message("error.map_already_exists"));
+    if (mapFileIn(this.app, root)) throw new Error(this.message("error.map_already_exists"));
     const files = this.app.vault
       .getMarkdownFiles()
       .filter(
@@ -2100,7 +2097,7 @@ export class Repository {
 
   async relinkMissingMap(root: string, sourcePath: string): Promise<string> {
     const target = `${root}/Map.md`;
-    if (this.app.vault.getAbstractFileByPath(target)) throw new Error(this.message("error.map_already_exists"));
+    if (mapFileIn(this.app, root)) throw new Error(this.message("error.map_already_exists"));
     // Validate the selected source before moving it, then rebase the actual document after the move.
     await this.readMap(sourcePath);
     const candidates = this.app.vault.getMarkdownFiles().filter(file => file.path.startsWith(`${root}/Notes/`));
@@ -2350,9 +2347,9 @@ export class Repository {
       let mapRenamed = 0;
       for (const node of map.nodes) {
         const file = this.app.vault.getAbstractFileByPath(node.path);
-        if (!(file instanceof TFile) || !/^新的子(?:議題|卡片)(?: \d+)*$/.test(file.basename)) continue;
+        if (!(file instanceof TFile) || !isDefaultNoteName(file.basename)) continue;
         const note = await this.readNote(node.path);
-        if (!note.title.trim() || safeName(note.title) === file.basename) continue;
+        if (!note.title.trim() || isNamedAfter(file.basename, note.title)) continue;
         const oldPath = node.path;
         let newPath: string;
         try {
@@ -2380,9 +2377,9 @@ export class Repository {
       }
     }
     for (const file of await this.markedFiles("agent-map-node")) {
-      if (failedPaths.has(file.path) || !/^新的子(?:議題|卡片)(?: \d+)*$/.test(file.basename)) continue;
+      if (failedPaths.has(file.path) || !isDefaultNoteName(file.basename)) continue;
       const note = await this.readNoteIfManaged(file);
-      if (!note || !note.title.trim() || safeName(note.title) === file.basename) continue;
+      if (!note || !note.title.trim() || isNamedAfter(file.basename, note.title)) continue;
       const oldPath = file.path;
       let newPath: string;
       try {
@@ -2650,8 +2647,7 @@ export class Repository {
   async reserveMapFolder(root: string, resume = false): Promise<void> {
     await this.folder(this.settings.mindMapsFolder);
     // A resume is for an unpublished folder of the same operation: one that already holds a Map.md is a map (its own or another's) and is not written to.
-    if (resume && this.app.vault.getAbstractFileByPath(`${root}/Map.md`))
-      throw new Error(`${root} already holds a map and is left as it is`);
+    if (resume && mapFileIn(this.app, root)) throw new Error(`${root} already holds a map and is left as it is`);
     if (!resume) await this.app.vault.createFolder(root);
     await this.ensureTopicFolders(root);
   }
@@ -2673,12 +2669,12 @@ export class Repository {
     return this.app.vault.read(this.file(path));
   }
 
-  /** The map id of the Map.md in `root`, or null when there is none (or it cannot be read). */
-  async publishedMapId(root: string): Promise<string | null> {
-    const file = this.app.vault.getAbstractFileByPath(`${root}/Map.md`);
-    if (!(file instanceof TFile)) return null;
+  /** The path and map id of the map file in `root`, or null when there is none (or it cannot be read). */
+  async publishedMap(root: string): Promise<{ id: string; path: string } | null> {
+    const file = mapFileIn(this.app, root);
+    if (!file) return null;
     try {
-      return (await this.readMap(file.path)).id;
+      return { id: (await this.readMap(file.path)).id, path: file.path };
     } catch {
       return null;
     }

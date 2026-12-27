@@ -108,6 +108,18 @@ test('giving up on the real map: the book leaves, every note is still a file wit
   assert.equal(h.contents.size, files);
 });
 
+// Found 2026-12-27 by the guard of support-map-words.cjs: the notes stay in Unassigned, the words of a bracket over the chapters go. Take `todo` off with the repair.
+test('giving up a book keeps the words the user wrote over its chapters', { todo: 'the words of the bracket are lost' }, async () => {
+  const h = await harness();
+  await h.repo.updateMap(MAP, map => { map.canvasItems = [
+    { id: 's', kind: 'summary', parentId: h.ids.Book, members: [h.ids['Chapter heat'], h.ids['Chapter rain']], text: 'Read these first' },
+    { id: 't', kind: 'text', text: 'Ask Ann', x: 0, y: 0, parentId: h.ids['Chapter rain'] }
+  ]; });
+  h.view.map = await h.repo.readMap(MAP);
+  assert.equal(await h.view.topicRemoval.removeBookTree(MAP, 'run-1'), true);
+  assert.deepEqual(plain((await h.repo.readMap(MAP)).canvasItems.map(item => item.text)).sort(), ['Ask Ann', 'Read these first']);
+});
+
 test('words typed in a parked chapter after giving up survive the undo', async () => {
   const h = await harness();
   await h.view.topicRemoval.removeBookTree(MAP, 'run-1');

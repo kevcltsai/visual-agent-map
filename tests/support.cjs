@@ -17,6 +17,7 @@ const register = (name, optionsOrFn, maybeFn) => {
 const test = (name, optionsOrFn, maybeFn) => { if (!layer || layer === 'unit') register(name, optionsOrFn, maybeFn); };
 const integrationTest = (name, optionsOrFn, maybeFn) => { if (!layer || layer === 'integration') register(name, optionsOrFn, maybeFn); };
 const { buildSync, recordCachedEntry } = require('./build.cjs');
+const { guardMapWords } = require('./support-map-words.cjs');
 // Obsidian's own YAML options, so frontmatter in tests round-trips like the real app (not a one-line-per-key stub).
 const YAML = require('yaml');
 const root = path.resolve(__dirname, '..');
@@ -183,7 +184,7 @@ let repository;
 const repositoryModule = () => (repository = loadCached('repository.ts', repository, { obsidian }));
 function fixture(language = 'zh-TW', options = {}) {
   const { Repository, DEFAULT_SETTINGS } = repositoryModule();
-  const files = new Map(), contents = new Map(), trashed = [];
+  const files = new Map(), contents = new Map(), trashed = [], mapWords = guardMapWords(contents);
   const attach = item => { const folderPath = item.path.split('/').slice(0, -1).join('/'); item.parent = files.get(folderPath) || null; // Obsidian's vault tree hides dot-files and dot-folders; the adapter (disk) listing below still reports them.
     if (item.parent instanceof TFolder && !item.name.startsWith('.') && !item.parent.children.includes(item)) item.parent.children.push(item); };
   const renameTree = (from, to) => { const entries = Array.from(files.entries()).filter(([p]) => p === from || p.startsWith(`${from}/`)).sort((a, b) => a[0].length - b[0].length); for (const [old, item] of entries) { files.delete(old); if (item.parent?.children) item.parent.children = item.parent.children.filter(child => child !== item); const next = `${to}${old.slice(from.length)}`; item.path = next; item.name = next.split('/').at(-1); if (item instanceof TFile) { item.basename = item.name.replace(/\.md$/, ''); item.stat.mtime = Date.now(); const content = contents.get(old); contents.delete(old); contents.set(next, content); } files.set(next, item); } for (const [, item] of entries) attach(item); };
@@ -195,7 +196,7 @@ function fixture(language = 'zh-TW', options = {}) {
     createFolder: async p => { if (files.has(p)) throw new Error(`Folder already exists: ${p}`); const folder = new TFolder(p); files.set(p, folder); attach(folder); return folder; },
     create: async (p, content) => { assert.equal(files.has(p), false); const file = new TFile(p); files.set(p, file); contents.set(p, content); attach(file); return file; },
     readBinary: async file => contents.get(file.path), createBinary: async (p, content) => { assert.equal(files.has(p), false); const file = new TFile(p); files.set(p, file); contents.set(p, content); attach(file); return file; },
-    process: async (file, change) => { contents.set(file.path, change(contents.get(file.path))); },
+    process: async (file, change) => { const was = contents.get(file.path), now = change(was); mapWords.before(file.path); contents.set(file.path, now); mapWords.wrote(file.path, was, now); },
     // Like Vault.append: it does not throw for a handle whose file is gone (trashed), it writes the path again as a new file holding only `data`.
     append: async (file, data) => { if (!files.has(file.path)) { files.set(file.path, file); contents.set(file.path, ''); attach(file); } contents.set(file.path, (contents.get(file.path) ?? '') + data); },
     // Moves without touching any link, like Obsidian's Vault.rename.

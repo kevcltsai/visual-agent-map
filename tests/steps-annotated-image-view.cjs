@@ -745,6 +745,7 @@ test('P3 moving the picture: cards of the ring, their branches (folded too) and 
 test('counter-example (plain picture): moving a picture without a ring (or with a relation that is not a ring one) moves only the picture', async () => {
   const h = await ringHarness();
   const t4 = await addTopic(h, 'T4', null, 5000, 5000);
+  await reload(h);
   h.view.map.canvasItems = [annotated({ ...BIG, anchors: [at('a1', 0.2, 0.5)], relations: [{ kind: 'related', from: 'a1', to: h.ids.t1 }] }), image({ id: 'plain', x: 10, y: 10 })];
   await reload(h);
   const before = plain((await h.repo.readMap(MAP)).nodes);

@@ -486,7 +486,8 @@
     "ui.map_chat_start_outline_when",
     "ui.map_chat_start_picture_prompt",
     "ui.map_chat_start_picture_when",
-    "ui.map_chat_start_question_when"
+    "ui.map_chat_start_question_when",
+    "ui.command_fix_diagrams"
   ],
   "facts": {
     "ui.level_points_more_0": "how many points of a card stand in its text and not beside it; a press on the card shows them all",
@@ -566,7 +567,8 @@
     "ui.guide_named_0_1": "the name of a button that has a yellow dot; goes with the dot",
     "ui.guide_try_shorten_0": "a button in an explanation the user opened; a sentence to say to the AI, with the name of a card",
     "ui.guide_try_more_0": "a button in an explanation the user opened; a sentence to say to the AI, with the name of a card",
-    "ui.guide_unfold_0": "the name of the button that unfolds the first tasks; goes with their line"
+    "ui.guide_unfold_0": "the name of the button that unfolds the first tasks; goes with their line",
+    "ui.fix_diagrams_preview_0": "the question before the repair, in a window with Cancel; gone with the window"
   },
   "marks": [
     {

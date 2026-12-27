@@ -1,3 +1,4 @@
+import { offerDiagramRepair } from "./diagram-repair";
 import type VisualAgentMapPlugin from "../main";
 import { Notice } from "obsidian";
 import { t, type TranslationKey } from "../i18n";
@@ -52,7 +53,7 @@ export const MAINTENANCE: readonly MaintenanceEntry[] = [
   {
     name: "ui.command_fix_diagrams",
     desc: "ui.command_fix_diagrams_desc",
-    run: plugin => void plugin.offerFixDiagrams().catch(error => errorNotice(error))
+    run: plugin => void offerDiagramRepair(plugin).catch(error => errorNotice(error))
   },
   {
     name: "ui.command_organize_folders",

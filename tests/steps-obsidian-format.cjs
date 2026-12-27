@@ -476,6 +476,13 @@ test('a diagram that is refused only for its colours loses the colours, not the 
       assert.equal(neutralizeUnsafeMermaid(out), out);
       assert.deepEqual({ ...mermaidLosses(text, out) }, { colors: 1, plain: 0 }, name);
     }
+  // A sentence that starts with "style" or "class" is no colour, and code shown inside another block keeps its colours.
+  const note = ['stateDiagram-v2', '  A --> B', '  note right of A', '    class struggle matters', '  end note', '  classDef x fill:red'];
+  assert.equal(neutralizeUnsafeMermaid(fenced(note)), fenced(note, 'text'));
+  const guide = ['stateDiagram-v2', '  note right of A', '    style guide says: use blue', '  end note', '  classDef x fill:red'];
+  assert.equal(neutralizeUnsafeMermaid(fenced(guide)), fenced(guide, 'text'));
+  const shown = `~~~~md\n${fenced(COLOURED.style[0])}\n~~~~`;
+  assert.equal(neutralizeUnsafeMermaid(shown), shown.replace('```mermaid', '```text'));
   // A line that only looks like one, and a diagram with more than colours, are judged as before.
   for (const lines of [['mindmap', '  root((r))', '    style A fill:red'], ['flowchart LR', '  A --> B', '  style A fill:red', '  click A "x"'], ['flowchart LR', '  A --> B; style A fill:red']]) {
     assert.equal(neutralizeUnsafeMermaid(fenced(lines)), fenced(lines, 'text'), lines.join(' / '));
@@ -504,6 +511,11 @@ test('a diagram that was made text for its colours is drawn again; nothing else 
     `~~~~md\n${fenced(COLOURED.style[0], 'text')}\n~~~~`,
     fenced(COLOURED.style[0]) // his own coloured diagram, drawn already
   ]) assert.equal(await restoreColoredDiagrams(note, ok), note, note);
+  // A <br> on the line of a colour, and line ends that are not all the same.
+  const breaks = fenced(['flowchart LR', '  A --> B["甲<br/>乙"]:::hot', '  Foo[x<br>y]:::hot --> A'], 'text');
+  assert.equal(await restoreColoredDiagrams(breaks, ok), fenced(['flowchart LR', '  A --> B["甲 乙"]', '  Foo[x y] --> A']));
+  const mixed = `a\r\nb\n${fenced(COLOURED.style[0], 'text')}\r\nc\n`;
+  assert.equal(await restoreColoredDiagrams(mixed, ok), `a\r\nb\n${fenced(COLOURED.style[1])}\r\nc\n`);
   const two = `${fenced(COLOURED.style[0], 'text')}\n\ntext <br> here\n\n${fenced(COLOURED.classes[0], 'text')}\n`;
   assert.equal(await restoreColoredDiagrams(two, ok), `${fenced(COLOURED.style[1])}\n\ntext <br> here\n\n${fenced(COLOURED.classes[1])}\n`);
 });

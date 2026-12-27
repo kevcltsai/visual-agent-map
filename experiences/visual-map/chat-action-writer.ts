@@ -79,15 +79,16 @@ type ChatDone = Extract<ChatOutcome, { status: "done" }>;
  * AI believes that its diagram or picture is there, and makes it again and again. `whole` is the file around an edit: a picture
  * it already shows is not embedded twice.
  */
-function storedNote(written: string, stored: string, whole = stored): string {
+function storedNote(written: string, stored: string, whole = stored): Pick<ChatDone, "note" | "loud"> {
   const { colors, plain } = mermaidLosses(written, stored);
   const { pictures, code } = blockedParts(written, stored, whole);
-  return [
+  const note = [
     plain ? t("ui.map_chat_diagram_plain_0", plain) : "",
     colors ? t("ui.map_chat_diagram_colors_0", colors) : "",
     pictures ? t("ui.map_chat_pictures_blocked_0", pictures) : "",
     code ? t("ui.map_chat_code_blocked") : ""
   ].join("");
+  return note ? { note, ...(plain || pictures || code ? { loud: true } : {}) } : {};
 }
 
 /** What one chat action came to: written, skipped with a reason (shown in the chat), or failed. */
@@ -443,6 +444,7 @@ export class ChatActionWriter {
         // The type is written when the note is created, like "+ Topic" of that type (the parser dropped it on an AIM map).
         // Its leaning and strength go in the same creation (initial values), not a write after it.
         const summary = action.summary === undefined ? undefined : guardGivenMedia(action.summary, given);
+        const question = action.question === undefined ? undefined : guardGivenMedia(action.question, given);
         await this.ports.addNode(
           parent,
           sanitizeModelTitle(action.title),
@@ -453,11 +455,7 @@ export class ChatActionWriter {
           { leaning: action.leaning, strength: action.strength },
           summary,
           // A picture's purpose is the user's own message, never text the model wrote after looking at the picture.
-          image
-            ? run.message?.trim().slice(0, BRIEF_MAX_CHARS)
-            : action.question === undefined
-              ? undefined
-              : guardGivenMedia(action.question, given)
+          image ? run.message?.trim().slice(0, BRIEF_MAX_CHARS) : question
         );
         const created = this.map?.nodes.find(item => !before.has(item.id));
         if (!created) return skipped("ui.map_chat_skip_unavailable");
@@ -493,8 +491,11 @@ export class ChatActionWriter {
           if (!image) added.topicIds.push(created.id);
           run.ringAdded.set(ringId, added);
         }
-        const drawn = storedNote(action.summary ?? "", summary ?? "");
-        return drawn ? { status: "done", note: drawn } : done;
+        const drawn = storedNote(
+          `${action.summary ?? ""}\n${action.question ?? ""}`,
+          `${summary ?? ""}\n${question ?? ""}`
+        );
+        return { status: "done", ...drawn };
       }
       case "set_topic_kind":
         return this.chatSetTopicKind(action, real, run, baseline, sourceFileRefusal);
@@ -607,10 +608,12 @@ export class ChatActionWriter {
         const { note = "", ...rest } = this.keptOutcome(node, kept);
         const wrote =
           action.kind === "edit_topic_note" ? action.detail : action.kind === "update_summary" ? action.summary : "";
-        const lineNote = storedNote(wrote, stored) + note;
+        const drawn = storedNote(wrote, stored);
+        const lineNote = (drawn.note ?? "") + note;
         return {
           status: "done",
           ...(action.kind === "update_summary" ? { summaryCard: node.id } : {}),
+          ...drawn,
           ...rest,
           ...(lineNote ? { note: lineNote } : {})
         };
@@ -694,7 +697,9 @@ export class ChatActionWriter {
         let source = await this.ports.readChatFile(action.path);
         if (!source) return skipped("ui.map_chat_skip_file_missing");
         if (isMdStale(hashes, action.path, source.text)) return skipped("ui.map_chat_skip_stale");
-        const replace = dropMermaidColors(action.replace);
+        // The colours of a new diagram go. Those of one the edit works on are the user's: it is judged as it is, below.
+        const replace =
+          dropMermaidColors(action.find) === action.find ? dropMermaidColors(action.replace) : action.replace;
         const raw = applyMdEdit(source.text, action.find, replace);
         if (raw === null) return skipped("ui.map_chat_skip_find_failed");
         // A line the replacement starts with an inline tag gets a harmless lead; fence and frontmatter state come from the
@@ -752,10 +757,15 @@ export class ChatActionWriter {
         const card = this.map?.nodes.find(item => item.path === editKey);
         const edited = async (): Promise<ChatOutcome> => {
           const drawn = storedNote(action.replace, next.slice(at, next.length - tail), next);
-          if (!card || !kept) return drawn ? { status: "done", note: drawn } : done;
+          if (!card || !kept) return { status: "done", ...drawn };
           await this.chatTopicNow(card.id);
           const { note = "", ...rest } = this.keptOutcome(card, kept);
-          return { status: "done", ...rest, ...(drawn + note ? { note: drawn + note } : {}) };
+          return {
+            status: "done",
+            ...drawn,
+            ...rest,
+            ...(drawn.note || note ? { note: (drawn.note ?? "") + note } : {})
+          };
         };
         if (source.editor) {
           // The dedupe can drop a line whose newline belongs to the tail; then the changed range is found from the two texts,
@@ -837,8 +847,7 @@ export class ChatActionWriter {
         this.recordChatFileCreate(key, content, run);
         // A file this reply created can be edited by a later action of the same reply.
         hashes[key] = contentHash(content);
-        const drawn = storedNote(action.content, content);
-        return drawn ? { status: "done", note: drawn } : done;
+        return { status: "done", ...storedNote(action.content, content) };
       }
     }
   }

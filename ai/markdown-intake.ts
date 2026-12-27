@@ -107,19 +107,26 @@ export async function intakeAiMarkdownChecked(
 }
 
 const WIKI_PICTURE = /!\[\[([^\]|\n]{1,500})/g;
-/** A tag or query that was made text (`<` or a backtick with a zero-width space behind it); a link target `(<\u200bpath>)` is none. */
-const MADE_TEXT = /(?<!\()<\u200b|`[\s>]*\u200b(?=\$?=)/g;
+const INLINE_CODE = /`[^`\n]*`/g;
+/** A tag that loads or runs something, or a query, made text by a zero-width space. */
+const MADE_TEXT =
+  /<\u200b(?:%|\/?(?:script|iframe|frame|object|embed|img|picture|source|video|audio|svg|style|link|form|input|button)(?=[\s/>]))|`[\s>]*\u200b(?=\$?=)/gi;
 /** The opening of a code block in any language but plain text and mermaid (which `mermaidLosses` counts). */
-const CODE_LANGUAGE = /^[ \t>*+-]*(?:`{3,}|~{3,})[ \t]*\{?[ \t]*(?!(?:text|mermaid)\b)[A-Za-z][^`\n]*$/gim;
+const CODE_LANGUAGE = /^[ \t>*+-]*(?:`{3,}|~{3,})(?!`|~)[ \t]*(?:\{[ \t]*)?(?!(?:text|mermaid)\b)[A-Za-z][^`\n]*$/gim;
 const countOf = (text: string, pattern: RegExp): number => text.match(pattern)?.length ?? 0;
+const picturesIn = (text: string): Set<string> => {
+  const shown = text.replace(INLINE_CODE, "");
+  return new Set([...imageKeysIn(shown), ...[...shown.matchAll(WIKI_PICTURE)].map(match => match[1].trim())]);
+};
 
-/** What the checks above took from a text the AI wrote: how many pictures are not shown, and whether code or a tag became plain text. */
+/**
+ * What the checks above took from a text the AI wrote: how many pictures are not shown, and whether a code block or a tag became
+ * plain text. `whole` is the file around an edit: a picture it already shows is not embedded twice.
+ */
 export function blockedParts(written: string, stored: string, whole = stored): { pictures: number; code: boolean } {
-  const wiki = (text: string): string[] => [...text.matchAll(WIKI_PICTURE)].map(match => match[1].trim());
-  const shown = new Set([...imageKeysIn(whole), ...wiki(whole)]);
-  const asked = new Set([...imageKeysIn(written), ...wiki(written)]);
+  const shown = picturesIn(whole);
   return {
-    pictures: [...asked].filter(key => !shown.has(key)).length,
+    pictures: [...picturesIn(written)].filter(key => !shown.has(key)).length,
     code:
       countOf(stored, MADE_TEXT) > countOf(written, MADE_TEXT) ||
       countOf(stored, CODE_LANGUAGE) < countOf(written, CODE_LANGUAGE)

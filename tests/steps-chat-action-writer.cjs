@@ -1225,12 +1225,22 @@ test('chat action writer: a text that is not stored as the AI wrote it says so i
   const edit = detail => run({ kind: 'edit_topic_note', nodeId: 'a', detail });
   assert.deepEqual(await edit(diagram('')), { status: 'done' }, 'nothing taken out, nothing said');
   assert.equal((await edit(`![x](https://e.com/p.png) twice ![x](https://e.com/p.png)`)).note, t('ui.map_chat_pictures_blocked_0', 1));
-  assert.equal((await edit(diagram('  style A fill:red\n'))).note, t('ui.map_chat_diagram_colors_0', 1));
+  assert.deepEqual(await edit(diagram('  style A fill:red\n')), { status: 'done', note: t('ui.map_chat_diagram_colors_0', 1) });
+  // Something that is not there to see stands under the reply, not folded behind "done".
+  assert.equal((await edit(diagram('  click A "x"\n'))).loud, true);
+  assert.equal((await edit('![x](https://e.com/p.png)')).loud, true);
   assert.equal((await edit(diagram('  click A "x"\n'))).note, t('ui.map_chat_diagram_plain_0', 1));
   assert.equal((await edit('```dataview\nLIST\n```')).note, t('ui.map_chat_code_blocked'));
   assert.equal((await edit('<iframe src="https://e.com"></iframe>')).note, t('ui.map_chat_code_blocked'));
   assert.equal((await edit('A <b>word</b>, `x = 1`, 3 < 4 and\n\n```js\nlet a;\n```')).note, undefined);
+  for (const text of ['if a <b then List<String> x', 'write `![x](https://e.com/p.png)`', '```js\nlet b;\n```']) assert.deepEqual(await edit(text), { status: 'done' }, text);
+  assert.equal((await run({ kind: 'add_child', parentId: 'a', title: 'N', summary: 'S ![x](https://e.com/p.png)' })).note, t('ui.map_chat_pictures_blocked_0', 1));
   assert.equal((await run({ kind: 'update_summary', nodeId: 'a', summary: 'S ![x](https://e.com/p.png)' })).note, t('ui.map_chat_pictures_blocked_0', 1));
   assert.equal((await run({ kind: 'edit_md_file', path: 'notes.md', find: 'two', replace: `\n${diagram('  style A fill:red\n')}\n` })).note, t('ui.map_chat_diagram_colors_0', 1));
   assert.ok(w.files.get('notes.md').includes('```mermaid') && !w.files.get('notes.md').includes('fill:red'));
+  // An edit around a diagram the user coloured keeps it as it is.
+  const his = diagram('  style A fill:red\n');
+  w = world({ files: { 'notes.md': `one\n\n${his}\n` } });
+  const outcome = (await apply(w, { kind: 'edit_md_file', path: 'notes.md', find: `one\n\n${his}`, replace: `two\n\n${his}` }, w.baseline({ mdHashes: { 'notes.md': contentHash(`one\n\n${his}\n`) } }))).outcome;
+  assert.deepEqual([outcome, w.files.get('notes.md')], [{ status: 'done' }, `two\n\n${his}\n`]);
 });

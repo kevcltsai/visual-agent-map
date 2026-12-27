@@ -11,6 +11,7 @@ import {
 } from "obsidian";
 import { versionAt, type NoteVersion } from "../../core/note-backup-files";
 import { getUiLanguage, t } from "../../i18n";
+import { playSocialVideos } from "../markdown-context/social-video-cards";
 import type VisualAgentMapPlugin from "../../main";
 import type { NoteBackups } from "./note-backup";
 import { errorNotice } from "./note-style-picker";
@@ -102,6 +103,7 @@ export class OldVersionView extends ItemView {
     const body = this.contentEl.createDiv("vam-old-version-page markdown-preview-view markdown-rendered");
     const page = (this.page = this.addChild(new Component()));
     await MarkdownRenderer.render(this.app, this.text, body, "", page);
+    playSocialVideos(body);
   }
 }
 

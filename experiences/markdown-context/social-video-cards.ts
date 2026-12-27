@@ -1,5 +1,6 @@
 import type { App } from "obsidian";
 import { socialVideoOf } from "../../core/social-video";
+import { t } from "../../i18n";
 
 /**
  * Facebook and Instagram videos in rendered Markdown of VAM (a card's note, a card's preview on the map). Obsidian embeds only
@@ -16,13 +17,24 @@ export interface SocialVideoLabels {
 }
 
 /**
- * Whether Markdown rendered for `sourcePath` is VAM's: the note of a card, or a text VAM draws that has no file (an example, an earlier
- * version, a card whose file is still being written). Every other file is the user's own and keeps the plain links Obsidian shows.
+ * Whether Markdown rendered for `sourcePath` is a card's: its note, or one whose file is still being written. Every other file is the
+ * user's own. No path says nothing (a text card of a canvas has none), so a VAM view that renders without one calls
+ * {@link playSocialVideos} itself.
  */
-export function playsSocialVideos(app: Pick<App, "vault" | "metadataCache">, sourcePath: string): boolean {
-  if (!sourcePath || !app.vault.getAbstractFileByPath(sourcePath)) return true;
+export function isCardText(app: Pick<App, "vault" | "metadataCache">, sourcePath: string): boolean {
+  if (!sourcePath) return false;
+  if (!app.vault.getAbstractFileByPath(sourcePath)) return true;
   const mark: unknown = app.metadataCache.getCache(sourcePath)?.frontmatter?.["agent-map-node"];
   return mark === true || mark === "true";
+}
+
+/** {@link upgradeSocialVideoLinks} with the words of the interface language. */
+export function playSocialVideos(element: Element): void {
+  upgradeSocialVideoLinks(element, {
+    play: site => t("share.viewer_video_play_site").replace("{0}", site),
+    note: site => t("share.viewer_video_note_site").replace("{0}", site),
+    open: site => t("share.viewer_video_open_site").replace("{0}", site)
+  });
 }
 
 const SITE_NAMES = { facebook: "Facebook", instagram: "Instagram" } as const;

@@ -3222,16 +3222,17 @@ test('social video cards: a Facebook or Instagram video link or image in rendere
   }
 });
 
-test('social video cards: only the notes of cards and texts VAM draws without a file play; every other file of the user stays as it is', () => {
-  const { playsSocialVideos } = load('experiences/markdown-context/social-video-cards.ts');
+test('social video cards: only the notes of cards play; every other file of the user, and a canvas text, stays as it is', () => {
+  const { isCardText } = load('experiences/markdown-context/social-video-cards.ts');
   const files = { 'Maps/A/Notes/card.md': { 'agent-map-node': true }, 'Maps/A/Notes/typed.md': { 'agent-map-node': 'true' }, 'Maps/A/Map.md': { 'visual-agent-map': true }, 'Diary.md': undefined, 'Off.md': { 'agent-map-node': false }, 'Board.canvas': undefined };
   const app = { vault: { getAbstractFileByPath: path => (path in files ? { path } : null) }, metadataCache: { getCache: path => (path in files ? { frontmatter: files[path] } : null) } };
-  const plays = path => playsSocialVideos(app, path);
+  const plays = path => isCardText(app, path);
   assert.deepEqual(Object.keys(files).filter(plays), ['Maps/A/Notes/card.md', 'Maps/A/Notes/typed.md']);
-  assert.ok(plays(''), 'a text with no file: an earlier version, an example');
+  assert.ok(!plays(''), 'a text card of a canvas has no path');
   assert.ok(plays('Maps/A/Notes/not written yet.md'), 'a card whose file is still being written');
   const shell = fs.readFileSync(path.join(root, 'main.ts'), 'utf8');
-  assert.match(shell, /if \(!playsSocialVideos\(this\.app, sourcePath\)\) return;[^\n]*\s*upgradeSocialVideoLinks\(element/);
+  assert.match(shell, /if \(isCardText\(this\.app, sourcePath\)\) playSocialVideos\(element\);/);
+  assert.match(fs.readFileSync(path.join(root, 'experiences/visual-map/old-version-view.ts'), 'utf8'), /playSocialVideos\(body\);/, 'an earlier version is drawn without a path');
 });
 
 integrationTest('rename reference rewrite preserves owner edits made after candidate read', async () => {

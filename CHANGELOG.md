@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-- Removed: Facebook and Instagram videos no longer play inside your own notes. There a link is a plain link again, as in Obsidian without VAM; click it to watch on the site. Your notes are not changed. On cards, in the notes of cards and in what you share they play as before.
+- Removed: Facebook and Instagram videos no longer play inside your own notes and canvases. There a link is a plain link again, as in Obsidian without VAM; click it to watch on the site. Your notes are not changed. On cards, in the notes of cards and in what you share they play as before.
 - When you change a card while AI researches it or merges it with others, what AI wrote is no longer thrown away. Your words stay, and the AI text waits as a draft under "to look at" above the map, where you use it or discard it. Using it uses no more AI; one Undo takes it back, and the text it replaces is kept as an earlier version until you close Obsidian. The draft lasts that long too. (A card summed up from the cards under it, and a summary written deeper, are not covered yet: change it while AI writes and it is still left as you have it, without a draft.)
 - Locking a card keeps AI out, not you: with a locked card among the ones you selected, Color, Size and "Move to…" work, and so does joining the cards without AI. Only the merge by AI still refuses it.
 - Turning off "Save map AI conversations" now also stops saving the conversations on single cards. What was saved before stays.

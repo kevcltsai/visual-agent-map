@@ -1194,7 +1194,7 @@ async function harness(spec, extra = {}, layouts = {}) {
     showAtMouseEvent() { return this; }
   }
   const Base = dom.makeModal();
-  class Modal extends Base { open() { super.open(); this.close(); } }
+  class Modal extends Base { open() { super.open(); dom.dismiss(this); } }
   const createSvg = tag => ({ tag, attrs: {}, classes: [], children: [], setAttribute(n, v) { this.attrs[n] = v; }, getAttribute(n) { return this.attrs[n]; }, addClass(n) { this.classes.push(n); }, appendChild(c) { this.children.push(c); } });
   const { VisualAgentMapView } = support.load('main.ts', { obsidian: { ...support.obsidian, Modal, Menu, Notice: dom.makeNotice([]) } }, { createFragment: dom.createFragment, createSvg, requestAnimationFrame: () => 1, cancelAnimationFrame() {} });
   let pending = Promise.resolve();

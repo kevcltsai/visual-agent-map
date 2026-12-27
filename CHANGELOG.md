@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+- A research or the detailed summary of a tree that breaks off after the web search goes on from what it found when you press again. It does not search and pay for the same question twice; what was found is kept for a day, until you close Obsidian.
+- Change a card while AI integrates it or writes its detailed summary, and the finished text is kept as a draft under "to look at" instead of being thrown away. You decide whether it goes in.
+- Other words in a checked card no longer drop its trust to "Low". A changed number, address or name, a "not" or a new sentence still does. A formatter such as Linter that moves the footnotes to the end of the note does not cost the card its sources either.
+- A vault folder or another map that is too large for one request no longer goes along whole with every card: only the notes that bear on the card do, and the panel says how many were left out.
+- "Use my notes" now also works when you press Research, Expand or Integrate in a card's chat, not only for a typed question.
+- Close a tab while AI works in it and VAM says that the work stopped, with a button that opens the map again.
+- Undoing a chat reply also stops the AI work it started that is still running. What that work already wrote stays and has its own undo.
+- A tree that shows one of its tabs is no longer left out of the list without a word when you choose trees or cards: it is there, greyed out, with what to do.
+- The window of tree suggestions says how many older ones gave way to newer ones. A map keeps 30.
+- After changing one number everywhere: Stop and then undo leaves no old lines to check behind, and the list names a card that stayed old because you wrote its summary yourself.
+- Chinese interface: "多重校對" is now called "和來源網頁核對", so that it is not mistaken for "全部校對", which compares cards with each other.
+- Undo stays with the map: switch to another map and back, or close the tab and open the map again, and you can still undo and redo what you did there. VAM keeps this for the last five maps you left, until you close Obsidian or the map is changed somewhere else.
+- Removing or undoing the cards you are looking at no longer leaves an empty screen: the view goes to the nearest card. A place you moved to yourself stays.
+- "New mind map" opens the new map at once, also while research is running. Before, it could come seconds later and take the screen away from the card you were dragging.
 - First time with VAM: once your first map has a card, a small line at the bottom left leads you through what matters, six in all: build a map, read a card, ask AI to change one, let AI do the research, make a picture book, find the basics. A yellow dot stands on the button of each; the explanation appears where the feature is, and one press leads to the next. Do them in any order, or press ✕ and all of it is gone for good. Who already uses VAM does not see it.
 - From the next updates on, a yellow dot marks the button of a new feature until you have opened it once. Several new features have several dots; "Clear the other dots too" takes them all away.
 - Help has two new pages, "Read a card" and "Make a picture book".

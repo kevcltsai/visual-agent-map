@@ -22,7 +22,7 @@ async function harness() {
   const saves = [];
   const spy = Object.create(repo);
   spy.saveMap = async (...args) => { saves.push(args[0]); return repo.saveMap(...args); };
-  class Modal extends dom.makeModal() { open() { super.open(); this.close(); } }
+  class Modal extends dom.makeModal() { open() { super.open(); dom.dismiss(this); } }
   const { VisualAgentMapView } = load('main.ts', { obsidian: { ...obsidian, Modal, Notice: dom.makeNotice([]) } }, { createFragment: dom.createFragment });
   const plugin = withExpansionCoordinator({
     repo: spy, settings, running: new Set(), logs: { appendLog() {} }, rebuildDerivedData: () => repo.rebuildDerivedData(), expansionBatches: new Map(), releaseOutline() {}, setOutlineActive() {}, detailsShown: () => false

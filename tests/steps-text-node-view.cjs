@@ -395,7 +395,8 @@ test('canvas-text-node: link mode with the keyboard (Enter on a focused card) an
   for (const cancel of [
     () => stage.fire('keydown', { key: 'Escape', target: h.textEl('f1') }),
     () => stage.fire('click', { target: stage }),
-    () => h.view.onClose()
+    // Closing the tab puts its undo steps aside (steps-history-shelf.cjs), so they are counted before it.
+    () => { assert.equal(h.view.history.past.length, past + 1, 'only the accepted link wrote'); return h.view.onClose(); }
   ]) {
     h.view.textNodes.startLinking('f1');
     cancel();
@@ -403,7 +404,6 @@ test('canvas-text-node: link mode with the keyboard (Enter on a focused card) an
     assert.equal(h.view.textNodes.linkingTextId, null);
     assert.ok(!stage.hasClass('is-linking'));
   }
-  assert.equal(h.view.history.past.length, past + 1, 'only the accepted link wrote');
   // The block disappears while linking (deleted elsewhere): the next paint ends the mode.
   h.view.textNodes.startLinking('f1');
   await h.view.canvasItemEdits.changeCanvasItems('f1', items => items.filter(i => i.id !== 'f1'));

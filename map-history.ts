@@ -108,6 +108,23 @@ export interface FollowingMove {
   undo: (scope?: Repository) => Promise<void>;
   redo: (scope?: Repository) => Promise<void>;
 }
+/** The steps of a history whose map is not on the screen now. */
+export interface KeptSteps<T> {
+  past: T[];
+  future: T[];
+}
+// What is known of a step goes with the step, whichever history holds it.
+/** Entries that stay a step of their own when collapseSince folds the ones around them (a closed group's step). */
+const solo = new WeakSet<object>();
+/** The moves that go back and forth with an entry, oldest first. */
+const following = new WeakMap<object, FollowingMove[]>();
+/** Entries that are only a move: there was no step yet when it was made. */
+const alone = new WeakSet<object>();
+const folded = new WeakMap<object, object[]>();
+const back = new WeakSet<object>();
+/** The notes a step wrote, and the note a step only added diagrams to. */
+const wrote = new WeakMap<object, ReadonlySet<string>>();
+const diagrams = new WeakMap<object, string>();
 export class History<
   T extends {
     undo: (scope?: Repository) => Promise<void>;
@@ -126,10 +143,6 @@ export class History<
   private grouped: T[] | null = null;
   /** Depth of {@link ownWrites} calls running: only then do pushes go into the open group. */
   private owning = 0;
-  /** Entries that stay a step of their own when collapseSince folds the ones around them (a closed group's step). */
-  private solo = new WeakSet<object>();
-  /** The moves that go back and forth with an entry, oldest first. */
-  private following = new WeakMap<object, FollowingMove[]>();
   /** True while a group is open (a chat reply is being applied). */
   get grouping(): boolean {
     return this.grouped !== null;
@@ -180,7 +193,7 @@ export class History<
     const entry = this.past.pop();
     if (entry) {
       this.future.push(entry);
-      this.back.add(entry);
+      back.add(entry);
     }
     return entry;
   }
@@ -188,7 +201,7 @@ export class History<
     const entry = this.future.pop();
     if (entry) {
       this.past.push(entry);
-      this.back.delete(entry);
+      back.delete(entry);
     }
     return entry;
   }
@@ -198,6 +211,17 @@ export class History<
     this.epoch++;
     // An open group stays open, but what it collected belonged to the history that is gone.
     if (this.grouped) this.grouped = [];
+  }
+  /** Takes the steps out: this history is as after {@link clear}. */
+  leave(): KeptSteps<T> {
+    const { past, future } = this;
+    this.clear();
+    return { past, future };
+  }
+  /** Puts back what {@link leave} took out. */
+  comeBack({ past, future }: KeptSteps<T>): void {
+    this.past = past;
+    this.future = future;
   }
   /** A picture book saved its progress: only the steps that still fit the map stay (see {@link OnBookSave}). */
   bookSaved(): void {
@@ -233,30 +257,28 @@ export class History<
    * for it now go with it.
    */
   pushSolo(entry: T, ids: readonly string[] = []): void {
-    this.solo.add(entry);
+    solo.add(entry);
     const own = (move: FollowingMove): boolean => move.waits && ids.some(id => move.ids.has(id));
     const moves: FollowingMove[] = [];
     this.past = this.past.filter(step => {
-      const held = this.following.get(step);
+      const held = following.get(step);
       if (!held?.some(own)) return true;
       moves.push(...held.filter(own));
       held.splice(0, held.length, ...held.filter(move => !own(move)));
       // A move with no step to go with had an entry of its own.
-      return held.length > 0 || !this.alone.has(step);
+      return held.length > 0 || !alone.has(step);
     });
     this.push(entry);
     // The same objects: whoever made a move takes it back out with it (see unfollow).
     for (const move of moves) this.attach(entry, Object.assign(move, { waits: false }));
   }
-  /** Entries that are only a move: there was no step yet when it was made. */
-  private alone = new WeakSet<object>();
   /** Adds `move` to the newest step, or as a step of its own when there is none. Redo stays possible: no content changed. */
   follow(move: FollowingMove): void {
     let top = this.undoEntry;
     if (!top) {
       const nothing = async (): Promise<void> => {};
       top = { undo: nothing, redo: nothing, onBookSave: "keep" } as unknown as T;
-      this.alone.add(top);
+      alone.add(top);
       this.past.push(top);
     }
     this.attach(top, move);
@@ -264,26 +286,26 @@ export class History<
   /** Takes `move` back out of the step it went with (it was put back itself). */
   unfollow(move: FollowingMove): void {
     this.past = this.past.filter(step => {
-      const held = this.following.get(step);
+      const held = following.get(step);
       if (!held?.includes(move)) return true;
       held.splice(held.indexOf(move), 1);
-      return held.length > 0 || !this.alone.has(step);
+      return held.length > 0 || !alone.has(step);
     });
     for (const step of this.future) {
-      const held = this.following.get(step);
+      const held = following.get(step);
       if (held?.includes(move)) held.splice(held.indexOf(move), 1);
     }
   }
   /** The cards whose growth moved others in the step `entry`. None when the step is only that move: undoing it is what the user asked for. */
   grownIn(entry: T): Set<string> {
-    if (this.alone.has(entry)) return new Set();
-    return new Set((this.following.get(entry) ?? []).flatMap(move => [...move.ids]));
+    if (alone.has(entry)) return new Set();
+    return new Set((following.get(entry) ?? []).flatMap(move => [...move.ids]));
   }
   private attach(entry: T, move: FollowingMove): void {
-    const held = this.following.get(entry);
+    const held = following.get(entry);
     if (held) return void held.push(move);
     const moves = [move];
-    this.following.set(entry, moves);
+    following.set(entry, moves);
     const { undo, redo } = entry;
     entry.undo = async scope => {
       await undo.call(entry, scope);
@@ -294,10 +316,9 @@ export class History<
       for (const item of moves) await item.redo(scope);
     };
   }
-  private readonly folded = new WeakMap<object, T[]>();
   /** The step and the steps collapseSince folded into it. */
   stepsIn(entry: T): T[] {
-    return [entry, ...(this.folded.get(entry) ?? []).flatMap(part => this.stepsIn(part))];
+    return [entry, ...((folded.get(entry) ?? []) as T[]).flatMap(part => this.stepsIn(part))];
   }
   /** Whether undo can still reach `entry`. */
   holds(entry: T): boolean {
@@ -307,18 +328,14 @@ export class History<
   undone(entry: T): boolean {
     return this.future.includes(entry);
   }
-  private readonly back = new WeakSet<object>();
   /** Whether `entry` was undone and not redone, also when a later step made redo impossible. */
   takenBack(entry: T): boolean {
-    return this.back.has(entry);
+    return back.has(entry);
   }
-  /** The notes a step wrote, and the note a step only added diagrams to. */
-  private wrote = new WeakMap<object, ReadonlySet<string>>();
-  private diagrams = new WeakMap<object, string>();
   /** Notes which files `entry` wrote, so diagrams added to them later count as part of it (see {@link stepsBackTo}). */
   noteWrites(entry: T, paths: Iterable<string>): void {
     const files = new Set(paths);
-    this.wrote.set(entry, files);
+    wrote.set(entry, files);
     for (const { path, wrote } of this.watchers) if (files.has(path)) wrote(entry);
   }
   private readonly watchers = new Set<{ path: string; wrote: (entry: T) => void }>();
@@ -330,7 +347,7 @@ export class History<
   }
   /** Pushes the step of diagrams VAM added by itself to the note at `path`, after the step that wrote it. */
   pushDiagrams(entry: T, path: string): void {
-    this.diagrams.set(entry, path);
+    diagrams.set(entry, path);
     this.push(entry);
   }
   /**
@@ -338,11 +355,11 @@ export class History<
    * its own notes came later, 0 when anything else did or it is not in the past.
    */
   stepsBackTo(entry: T): number {
-    const own = this.wrote.get(entry);
+    const own = wrote.get(entry);
     for (let index = this.past.length - 1; index >= 0; index--) {
       const step = this.past[index];
       if (step === entry) return this.past.length - index;
-      const path = this.diagrams.get(step);
+      const path = diagrams.get(step);
       if (path === undefined || !own?.has(path)) return 0;
     }
     return 0;
@@ -395,13 +412,13 @@ export class History<
     const start = Math.max(0, mark.length - (this.dropped - mark.dropped));
     if (this.past.length - start < 2) return;
     const all = this.past.splice(start);
-    const entries = all.filter(entry => !this.solo.has(entry));
+    const entries = all.filter(entry => !solo.has(entry));
     if (entries.length < 2) {
       this.past.push(...all);
       return;
     }
     // Solo steps keep their place below the folded one, so folding never takes a step that is not the caller's.
-    this.past.push(...all.filter(entry => this.solo.has(entry)));
+    this.past.push(...all.filter(entry => solo.has(entry)));
     const run = async (list: T[], redo: boolean, scope?: Repository): Promise<void> => {
       const done: T[] = [];
       try {
@@ -426,9 +443,9 @@ export class History<
       ...(entries.every(entry => entry.onBookSave === "keep") ? { onBookSave: "keep" } : {})
     } as T;
     // The folded entries still run their own moves (wrapped in their undo/redo); the combined one only reports the cards they grew.
-    const grown = entries.flatMap(entry => this.following.get(entry) ?? []);
-    if (grown.length) this.following.set(combined, grown);
-    this.folded.set(combined, entries);
+    const grown = entries.flatMap(entry => following.get(entry) ?? []);
+    if (grown.length) following.set(combined, grown);
+    folded.set(combined, entries);
     this.past.push(combined);
     this.future = [];
   }

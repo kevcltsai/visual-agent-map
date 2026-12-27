@@ -87,6 +87,7 @@ function makeWorld({ existingTitles = [], realRepo = null, setStateFails = false
       workspace.activeLeaf = leaf; leaf.activeTime = ++clock;
       workspace.selectTab(leaf); requestActiveLeafEvents();
     },
+    getActiveViewOfType: () => (workspace.activeLeaf ? { leaf: workspace.activeLeaf } : null),
     on: (name, cb) => { (handlers[name] ??= []).push(cb); return {}; },
     requestSaveLayout() {}
   };
@@ -190,13 +191,38 @@ each('N1 new map: opens in one new tab; the current view is not re-pointed and i
   assert.equal(chat.signal.aborted, false);
   assert.equal(view.chatTurns.conversation.controller, chat);
   assert.equal(w.viewStates[0].state.file, 'Maps/Untitled mind map/Map.md');
-  assert.equal(w.viewStates[0].active, true);
+  assert.equal(w.viewStates[0].active, !focusNewTab, 'already in front, it is not activated a second time');
   assert.equal(w.revealed.length, 1);
   // B1: the new tab is also the active leaf, so active-view commands act on the map that is on screen.
   assert.equal(w.activeLeaf(), w.leaves[w.leaves.length - 1]); assert.equal(w.active.at(-1)[1].focus, true);
   assert.equal(w.leaves[w.leaves.length - 1].shown, true);
   // F1: onOpen ran before setState (as in Obsidian) and did not open the default map first.
   assert.deepEqual(w.defaultOpens, []);
+});
+
+each('N1 new map: behind a long batch in the write queue the new tab comes at once, not when the queue is through', async ({ focusNewTab }) => {
+  const w = makeWorld({ focusNewTab });
+  const { view, calls } = w.makeView('Maps/A/Map.md');
+  let done; const batch = w.plugin.mutate(() => new Promise(resolve => { done = resolve; }));
+  await settle();
+  view.mapFiles.openNewMindMapModal(); view.mapFiles.openNewMindMapModal(); await settle();
+  assert.equal(w.viewStates[0]?.state.file, 'Maps/Untitled mind map/Map.md', 'the tab opened while the batch still writes');
+  assert.deepEqual(calls.openInPlace, []);
+  assert.deepEqual(w.newViews.map(v => v.path), ['Maps/Untitled mind map/Map.md', 'Maps/Untitled mind map 2/Map.md'].slice(0, w.newViews.length)); assert.ok(w.newViews.length, 'and shows its map');
+  done(); await batch; await w.flush();
+  assert.equal(w.created.length, 2);
+});
+
+test('N1 another map in a new tab waits for a long batch; whoever goes back to a tab meanwhile is not taken away from it', async () => {
+  const w = makeWorld();
+  const { leaf } = w.makeView('Maps/A/Map.md');
+  let done; const batch = w.plugin.mutate(() => new Promise(resolve => { done = resolve; }));
+  await settle();
+  const opening = w.plugin.openMapInNewTab('Maps/B/Map.md'); await settle();
+  assert.notEqual(w.activeLeaf(), leaf);
+  w.workspace.setActiveLeaf(leaf, { focus: true });
+  done(); await batch; await opening; await w.flush();
+  assert.equal(w.newViews[0].path, 'Maps/B/Map.md'); assert.equal(w.activeLeaf(), leaf);
 });
 
 test('N1 new map from the blank screen (no map) stays in the same tab', async () => {
@@ -619,6 +645,30 @@ test('V1 switching maps A → B → A in one tab: A keeps its own viewport, B ke
   await w.plugin.mutate(() => open.call(view, pathA));
   assert.deepEqual(plain(view.map.viewport), { x: 210, y: -35, zoom: 1.4 }, "A comes back at the viewport it was left at");
   assert.deepEqual(plain((await repo.readMap(pathB)).viewport), { x: -40, y: 12, zoom: 0.5 }, 'and B on disk was not touched');
+});
+
+// B15: the undo steps used to go away without a word with every switch and every closed tab.
+test('V2 undo after A → B → A in one tab, and after closing the tab and opening the map in a new one', async () => {
+  const { repo } = fixture('en');
+  await repo.ensureWorkspace();
+  const w = makeWorld({ realRepo: repo });
+  const pathA = await repo.createMap('Map A'), pathB = await repo.createMap('Map B');
+  w.plugin.closeStaleDetails = () => {}; w.workspace.requestSaveLayout = () => {};
+  const opened = view => { Object.assign(view, { render: () => {} }); Object.assign(view.mapWrite ??= {}, { hydrate: async () => {} }); view.chapterReview.reconcile = async () => {}; return view; };
+  const open = (view, path) => w.plugin.mutate(() => w.VisualAgentMapView.prototype.openMapInMutation.call(view, path));
+  const view = opened(w.makeView('').view), done = [];
+  await open(view, pathA);
+  view.history.push({ undo: async () => { done.push(view.path); }, redo: async () => {} });
+  await open(view, pathB);
+  assert.equal(view.history.canUndo, false, 'B has no steps of A');
+  await open(view, pathA);
+  assert.equal(view.history.canUndo, true, 'A has its step again');
+  view.session.end?.();
+  const next = opened(w.makeView('').view);
+  await open(next, pathA);
+  assert.equal(next.history.canUndo, true, 'so has the tab that opens A after that one was closed');
+  await next.history.undo().undo();
+  assert.deepEqual(done, [pathA]);
 });
 
 // P1.7a: the other entries that would swap this tab's map follow the switcher's rule (running work: a new tab; idle: in place).

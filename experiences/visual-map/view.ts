@@ -127,6 +127,7 @@ import { ConcludeMap } from "./conclude-map";
 import { cardBackgroundHooks } from "./card-background-hooks";
 
 import { type DeletedMap, MapFile, type MapFileHost } from "./session/map-file";
+import { historyShelfOf } from "./session/history-shelf";
 import { type Action, MapSession } from "./session/map-session";
 import { type StagedEdit } from "./session/staged-edit";
 import { KeyboardShortcutsModal } from "../../ui/modals/keyboard-shortcuts-modal";
@@ -219,7 +220,7 @@ export class VisualAgentMapView extends ItemView {
   private sessionState?: MapSession;
   /** The open map's file, document, notes and undo history (session/map-session.ts); the accessors keep the view's reads. */
   private get session(): MapSession {
-    return (this.sessionState ??= new MapSession());
+    return (this.sessionState ??= new MapSession(() => historyShelfOf(this.plugin)));
   }
   get map(): MapDocument | null {
     return this.session.map;
@@ -889,6 +890,7 @@ export class VisualAgentMapView extends ItemView {
     if (this.chat?.hasUnsavedTurns && !this.chatTurns.saved()) new Notice(t("ui.map_chat_unsaved_on_close"));
     this.chatTurns.close();
     this.chat?.dispose();
+    this.session.end();
     this.mapSourcesControl?.dispose();
     this.plugin.topicRuns.synthesis.dropSyntheses(this);
     this.mergeFlow.mergeDrafts.stopAll();
@@ -1666,7 +1668,7 @@ export class VisualAgentMapView extends ItemView {
     }));
   }
   async openMap(path: string): Promise<void> {
-    await this.plugin.mutate(() => this.openMapInMutation(path));
+    await this.mapFiles.open(path);
   }
   private async openMapInMutation(path: string): Promise<void> {
     const viewEpoch = this.mapQueue.viewEpoch,
@@ -1711,8 +1713,7 @@ export class VisualAgentMapView extends ItemView {
     }
     this.session.open(path, map);
     this.selection.exitMultiSelect("openMap");
-    this.history.clear();
-    this.crossMapPaste.restoreCrossProxies();
+    if (!this.session.resumeHistory()) this.crossMapPaste.restoreCrossProxies();
     this.noteLoading.endNoteLoad();
     let load: NoteLoadState | null = null;
     if (progressive) {
@@ -2816,8 +2817,7 @@ export class VisualAgentMapView extends ItemView {
     }
     this.panSelect.setupPan();
     this.imageDrop.setupCanvasImageInput();
-    this.mapCamera.applyInitialViewport();
-    this.mapCamera.transform();
+    this.mapCamera.painted();
     this.edgeLayer.drawEdges();
     this.levels.paint();
     restoreChatFocus();

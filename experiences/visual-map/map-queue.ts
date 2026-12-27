@@ -21,10 +21,15 @@ export class MapQueue {
   viewEpoch = 0;
   mapOpenEpoch = 0;
   private backgroundEpoch = 0;
-  /** The path the open map had before a rename during a write moved it (followPath); null once a VAM move claimed it. */
-  followedFrom: string | null = null;
 
   constructor(private readonly host: MapQueueHost) {}
+  /** See {@link MapSession.followedFrom}: an undo step made in a closed tab claims the move in the tab that has the map now. */
+  get followedFrom(): string | null {
+    return this.host.session().followedFrom;
+  }
+  set followedFrom(path: string | null) {
+    this.host.session().followedFrom = path;
+  }
   private get plugin(): VisualAgentMapPlugin {
     return this.host.plugin();
   }

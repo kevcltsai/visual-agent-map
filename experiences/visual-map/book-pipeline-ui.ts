@@ -820,21 +820,20 @@ export function renderBookBar(parent: HTMLElement, state: BookBarState, actions:
     const settings = makeButton(buttons, t("ui.book_settings_view"), "vam-book-settings-view", actions.showSettings);
     buttons.insertBefore(settings, firstStop);
   }
-  if (
-    actions.abandon &&
-    !state.again &&
-    (state.mode === "stopped" || state.mode === "budget" || state.mode === "done")
-  ) {
+  // At a check point nothing runs, so the book can be given up there too.
+  const waiting = state.mode === "gate1" && !state.rerun && state.updating === undefined;
+  const canAbandon = waiting || state.mode === "stopped" || state.mode === "budget" || state.mode === "done";
+  if (actions.abandon && !state.again && canAbandon) {
     const abandon = actions.abandon;
     const ask = makeButton(
       buttons,
       t(state.mode === "done" ? "ui.book_remove" : "ui.book_abandon"),
-      state.mode === "budget" ? "vam-book-link vam-book-abandon" : "vam-book-abandon",
+      waiting || state.mode === "budget" ? "vam-book-link vam-book-abandon" : "vam-book-abandon",
       abandon.ask
     );
     ask.setAttr("aria-expanded", String(abandon.asking));
   }
-  if (actions.abandon?.asking && (state.mode === "stopped" || state.mode === "budget" || state.mode === "done")) {
+  if (actions.abandon?.asking && canAbandon) {
     const abandon = actions.abandon;
     // A finished book is not given up: its own words, and the confirm is not a warning.
     const done = state.mode === "done";

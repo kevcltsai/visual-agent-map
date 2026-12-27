@@ -20,7 +20,8 @@ export interface EbookNode {
   title: string;
   summary: string;
   detailHtml?: string;
-  cover?: { asset: string };
+  /** `own`: the owner chose it (else the book found it by itself). */
+  cover?: { asset: string; own?: true };
   translations?: Record<string, ShareNodeTranslation>;
   links?: string[];
 }
@@ -72,7 +73,12 @@ function readingOrder(nodes: readonly ShareNodePayload[]): ShareNodePayload[] {
  * `dropped` = cards that are on the map but not in the book (left out or merged): they and their pictures and files do not
  * travel, and a kept card under one reads under its nearest kept ancestor, at the place the dropped card had.
  */
-export function toEbookPayload(payload: SharePayload, dropped?: ReadonlySet<string>, bookKind?: unknown): EbookPayload {
+export function toEbookPayload(
+  payload: SharePayload,
+  dropped?: ReadonlySet<string>,
+  bookKind?: unknown,
+  ownCovers?: ReadonlySet<string>
+): EbookPayload {
   const used = new Set<string>();
   const filter = Boolean(dropped?.size);
   const rootId = payload.nodes.find(node => node.parentId === null)?.id ?? "";
@@ -105,7 +111,9 @@ export function toEbookPayload(payload: SharePayload, dropped?: ReadonlySet<stri
         title: node.title,
         summary: node.summary,
         ...(node.detailHtml !== undefined ? { detailHtml: node.detailHtml } : {}),
-        ...(node.cover ? { cover: { asset: node.cover.asset } } : {}),
+        ...(node.cover
+          ? { cover: { asset: node.cover.asset, ...(ownCovers?.has(node.id) ? { own: true as const } : {}) } }
+          : {}),
         ...(node.translations ? { translations: node.translations } : {}),
         ...(node.links ? { links: node.links } : {})
       };

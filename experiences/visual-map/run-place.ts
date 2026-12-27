@@ -80,13 +80,13 @@ export function planPlaceOf(_drive: Drive, structure: BookStructure, id: string)
 }
 /** The id of the book's one root topic (the marked book tree's, when the map holds other trees too); anything else is refused. */
 export function bookRootId(map: MapDocument): string {
-  const roots = bookScopeNodes(map.nodes).filter(node => !node.parentId);
+  const roots = bookScopeNodes(map).filter(node => !node.parentId);
   if (roots.length !== 1) throw new BookPipelineRunError("root");
   return roots[0].id;
 }
 /** The run's cards in reading order. `alone`: a root without a chapter is a book too (its chapters are planned). */
 export function orderOf(map: MapDocument, alone = false): string[] {
-  const nodes = bookScopeNodes(map.nodes);
+  const nodes = bookScopeNodes(map);
   // An empty map, or topics with nothing under any of them: there is no chapter yet, whatever the number of topics.
   if (!nodes.length || (!alone && !nodes.some(node => node.parentId))) throw new BookPipelineRunError("empty");
   const roots = nodes.filter(node => !node.parentId);
@@ -151,7 +151,7 @@ export function placeLeftOut(
  * research tree first), so the edit neither fails on them nor drops them. Empty for a map with no book tree beside others.
  */
 export function researchBesideBook(map: MapDocument): { research: MapNode[]; ids: Set<string> } {
-  const inBook = new Set(bookScopeNodes(map.nodes).map(node => node.id));
+  const inBook = new Set(bookScopeNodes(map).map(node => node.id));
   const research = map.nodes.filter(node => !inBook.has(node.id));
   return { research, ids: new Set(research.map(node => node.id)) };
 }

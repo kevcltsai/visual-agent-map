@@ -27,6 +27,7 @@ class FakeEl {
 const el = (tag, attrs, children, text) => new FakeEl(tag, attrs, children, text);
 const tags = root => root.children.flatMap(child => [child.localName, ...tags(child)]);
 
+const shareBook = load('experiences/sharing/share-book.ts');
 test('share dom: scrub removes script-capable elements, handlers, private URLs and Obsidian chrome; keeps safe content', () => {
   const root = el('div', {}, [
     el('script'), el('iframe', { src: 'https://x.example' }), el('object'), el('form'),
@@ -686,7 +687,7 @@ test('share file name: an illustrated book is suggested under its root card titl
   const module = load('experiences/sharing/share-exporter.ts', { obsidian: { ...obsidian, FileSystemAdapter, Component: class { load() {} unload() {} addChild() {} removeChild() {} } } });
   const build = load('experiences/sharing/share-build.ts', { obsidian });
   const map = { id: 'map-1', title: 'New mind map', nodes: [{ id: 'a', path: 'A.md', parentId: null }], bookPipeline: {} };
-  const name = (title, m = map) => build.shareFileName(module.shareTitleOf({ map: m, notes: new Map([['a', { title }]]) }));
+  const name = (title, m = map) => build.shareFileName(shareBook.shareTitleOf({ map: m, notes: new Map([['a', { title }]]) }));
   assert.equal(name('咖啡從種子到杯子'), '咖啡從種子到杯子.html');
   assert.equal(name('  Plan: "A/B"?*<>|\\ end.. '), 'Plan A B end.html');
   assert.equal(name('  '), 'New mind map.html');
@@ -697,7 +698,7 @@ test('share exporter: the suggested file name is the book title, cleaned; an unt
   const exporter = load('experiences/sharing/share-exporter.ts', { obsidian });
   const build = load('experiences/sharing/share-build.ts');
   const map = { id: 'm', title: 'New mind map', nodes: [{ id: 'a', path: 'A.md', parentId: null }] };
-  const nameOf = (m, title) => build.shareFileName(exporter.shareTitleOf({ map: m, notes: new Map([['a', { title }]]) }));
+  const nameOf = (m, title) => build.shareFileName(shareBook.shareTitleOf({ map: m, notes: new Map([['a', { title }]]) }));
   const book = { ...map, bookPipeline: {} };
   assert.equal(nameOf(book, '咖啡從種子到杯子'), '咖啡從種子到杯子.html');
   assert.equal(nameOf(book, 'Why: A/B? <x> "q" | *'), 'Why A B x q.html');
@@ -1473,7 +1474,7 @@ test('ebook format: the book kind is written only for figures and atlas; illustr
 });
 
 test('share exporter: bookKindOfRun gives the stored kind of a usable run and nothing for illustrated, no run, an older or unreadable run', () => {
-  const { bookKindOfRun } = load('experiences/sharing/share-exporter.ts', { obsidian: { ...obsidian, FileSystemAdapter: class {}, Component: class {} } });
+  const { bookKindOfRun } = shareBook;
   const run = extra => ({ v: 1, runId: 'r', phase: 'writing', status: 'running', order: [], globalPlanned: false, attempts: { global: 0 }, revisions: {}, revision: 0, budget: { used: 0, limit: 300 }, startedAt: 'x', phaseStartedAt: 'x', ...extra });
   assert.equal(bookKindOfRun({ bookPipeline: run({ kind: 'atlas' }) }), 'atlas');
   assert.equal(bookKindOfRun({ bookPipeline: run({ kind: 'figures' }) }), 'figures');
@@ -1482,7 +1483,7 @@ test('share exporter: bookKindOfRun gives the stored kind of a usable run and no
 });
 
 test('share exporter: the kind comes from the book tree\'s own root, not the whole map; a kind it cannot read is said, not guessed', () => {
-  const { bookKindOfSource } = load('experiences/sharing/share-exporter.ts', { obsidian: { ...obsidian, FileSystemAdapter: class {}, Component: class {} } });
+  const { bookKindOfSource } = shareBook;
   const run = kind => ({ v: 1, runId: 'r', phase: 'writing', status: 'running', order: [], globalPlanned: false, attempts: { global: 0 }, revisions: {}, revision: 0, budget: { used: 0, limit: 300 }, startedAt: 'x', phaseStartedAt: 'x', kind });
   // Two books on one map: the active run says atlas, but this tree's root says figures.
   const two = { nodes: [{ id: 'r', parentId: null }, { id: 'b', parentId: null, treeKind: 'book' }, { id: 'c', parentId: 'b' }], bookPipeline: run('atlas') };
@@ -1502,10 +1503,10 @@ test('share exporter: isIllustratedBook is true for a bookPipeline, or for any c
   const module = load('experiences/sharing/share-exporter.ts', { obsidian: { ...obsidian, FileSystemAdapter: class {}, Component: class {} } });
   const map = { id: 'm', nodes: [] };
   const plainNotes = new Map([['a', { title: 'A' }]]);
-  assert.equal(module.isIllustratedBook({ map, notes: plainNotes, mapPath: 'x' }), false);
-  assert.equal(module.isIllustratedBook({ map: { ...map, bookPipeline: {} }, notes: plainNotes, mapPath: 'x' }), true);
-  assert.equal(module.isIllustratedBook({ map, notes: new Map([['a', { title: 'A' }], ['b', { title: 'B', bookRole: 'chapter' }]]), mapPath: 'x' }), true);
-  assert.equal(module.isIllustratedBook({ map, notes: new Map([['a', { title: 'A', bookRole: '' }]]), mapPath: 'x' }), false, 'an empty role is no role');
+  assert.equal(shareBook.isIllustratedBook({ map, notes: plainNotes, mapPath: 'x' }), false);
+  assert.equal(shareBook.isIllustratedBook({ map: { ...map, bookPipeline: {} }, notes: plainNotes, mapPath: 'x' }), true);
+  assert.equal(shareBook.isIllustratedBook({ map, notes: new Map([['a', { title: 'A' }], ['b', { title: 'B', bookRole: 'chapter' }]]), mapPath: 'x' }), true);
+  assert.equal(shareBook.isIllustratedBook({ map, notes: new Map([['a', { title: 'A', bookRole: '' }]]), mapPath: 'x' }), false, 'an empty role is no role');
 });
 
 test('share exporter assemble: layout map on a book writes book.open map; a book role alone is enough; an ordinary map never carries book', () => {

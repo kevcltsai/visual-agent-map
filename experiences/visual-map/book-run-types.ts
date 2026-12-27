@@ -26,6 +26,8 @@ import { ChapterPictures } from "./book-chapter-pictures";
 export interface BookStartOptions {
   /** Replaces a run that is stopped in any phase before done. */
   restart?: boolean;
+  /** The root of the book tree to write, when the map holds several. */
+  tree?: string;
   /** The start card's choice of language. */
   language?: ContentLanguage;
   /** Stops for the owner once, when chapter 1 is written (see `BookPipelineData.oneStop`). */

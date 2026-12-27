@@ -3167,7 +3167,7 @@ export const en = {
     "Up to 3 extra AI calls per new card: web look-up, writing and a picture search; 1 with web research off",
   "ui.settings_max_auto_calls_name": "Most AI calls in one automatic run",
   "ui.settings_max_auto_calls_desc":
-    "Map chat automatic runs stop at about this many AI calls and ask you. The count is an estimate, so a run can use a few more. A picture book gets at least this many (large books are given more, based on their estimate).",
+    "For map chat: an automatic run stops at about this many AI calls and asks you. The count is an estimate, so a run can use a few more. A picture book does not follow this limit: it uses as many calls as its size needs. To limit a book, set “Token limit” under “More settings” when you start it.",
   "ui.settings_max_auto_calls_cost": "A higher limit finishes more in one go and can use more",
   "ui.settings_max_auto_calls_0": "{0} calls",
   "ui.settings_group_notes": "Notes",
@@ -3860,7 +3860,7 @@ export const en = {
   "ui.book_map_keep": "Carry on as before (without the new cards)",
   "ui.book_refused_empty":
     "Not ready to make a picture book yet: the top-level card has no chapter cards under it. Add chapter cards under the top-level card and it will work.",
-  "ui.book_refused_not_stopped": "The picture book is waiting at a check point. Stop it first, then give it up.",
+  "ui.book_refused_not_stopped": "The picture book just changed. Press the button again.",
   "ui.book_refused_notes_busy": "The notes of a chapter are already being applied.",
   "ui.book_refused_drive_running": "The picture book is running. Apply the notes when it stops or finishes.",
   "ui.book_dedupe_done_0_1": "Removed {0} repeated pictures in {1} chapters",
@@ -4378,6 +4378,8 @@ export const en = {
     "Made a book tree with {0} chapters. Each chapter points back to the card it comes from; nothing was copied.",
   "ui.book_tree_unavailable": "A book tree cannot be added to this map.",
   "ui.book_tree_failed": "Could not make the book tree. The map was left as it was.",
+  "ui.book_tree_over_0_1":
+    "{0} more cards did not become chapters: a book tree starts with {1} at most. To have them in the book, add cards for them to the book tree.",
   "ui.book_item_skip": "Skip",
   "ui.book_item_skip_all": "Skip all {0}",
   "ui.book_item_unskip": "Undo",

@@ -48,7 +48,7 @@ export class BookStructurePanel {
   }
   bookStructureOf(order: readonly string[]): BookStructure | undefined {
     const map = this.session.map;
-    const root = map ? bookScopeRoot(map.nodes) : undefined;
+    const root = map ? bookScopeRoot(map) : undefined;
     if (!map || !root) return undefined;
     const parents = new Map(map.nodes.map(node => [node.id, node.parentId]));
     return bookStructure(order, id => parents.get(id), root.id);
@@ -73,7 +73,7 @@ export class BookStructurePanel {
    */
   bookLengthSummaryFor(data: BookPipelineData): LengthSummary | undefined {
     const map = this.session.map;
-    const root = map ? bookScopeRoot(map.nodes) : undefined;
+    const root = map ? bookScopeRoot(map) : undefined;
     if (!map || !root || !data.lengthPlan || data.phase !== "gate1" || !data.planReview) return undefined;
     const key = `${this.session.path}|${root.path}|${data.runId}|${data.lengthPlan.round}`;
     if (this.bookOwnerLength?.key !== key) {
@@ -112,7 +112,7 @@ export class BookStructurePanel {
   /** The root note was saved: the owner's chapter length may have changed. The old number stays on screen until the new one is read. */
   refreshBookOwnerLength(path: string): void {
     const key = this.bookOwnerLengthLoading ?? this.bookOwnerLength?.key;
-    const root = this.session.map ? bookScopeRoot(this.session.map.nodes) : undefined;
+    const root = this.session.map ? bookScopeRoot(this.session.map) : undefined;
     if (key !== undefined && root?.path === path) this.loadBookOwnerLength(key, path);
   }
   private bookOwnerLength: { key: string; value: string | undefined } | null = null;

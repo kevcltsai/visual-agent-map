@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- A map can hold several picture books. Press "Picture book" and VAM asks which book tree you mean; with a card of one selected it knows. Each keeps its own progress, and one you put aside opens again as you left it. Before, a second book tree meant no picture book at all, and the message told you to join all trees into one.
+- Give up a picture book while it waits for you, without stopping it first. Words you wrote on a bracket over its chapters stay on the map as a text block; before, they were gone with the chapters.
+- A topic with more than 40 branches: making a book tree now says how many did not become chapters.
+- In a picture collection, a page with one picture also shows the cover you chose for its card.
+- The setting for the most AI calls in one automatic run now says that picture books do not follow it, and where to limit them.
 - First time with VAM: once your first map has a card, a small line at the bottom left leads you through what matters, six in all: build a map, read a card, ask AI to change one, let AI do the research, make a picture book, find the basics. A yellow dot stands on the button of each; the explanation appears where the feature is, and one press leads to the next. Do them in any order, or press ✕ and all of it is gone for good. Who already uses VAM does not see it.
 - From the next updates on, a yellow dot marks the button of a new feature until you have opened it once. Several new features have several dots; "Clear the other dots too" takes them all away.
 - Help has two new pages, "Read a card" and "Make a picture book".

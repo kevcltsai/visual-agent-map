@@ -108,6 +108,23 @@ test('giving up on the real map: the book leaves, every note is still a file wit
   assert.equal(h.contents.size, files);
 });
 
+test('what the user wrote over the chapters stays on the map: a bracket, and a text block that hung on a chapter', async () => {
+  const h = await harness();
+  const over = [h.ids['Chapter heat'], h.ids['Chapter rain']];
+  const items = [
+    { id: 'sum-1', kind: 'summary', parentId: h.ids.Book, members: over, text: 'Words over two chapters' },
+    { id: 'txt-1', kind: 'text', text: 'Words beside a chapter', x: 900, y: 40, parentId: over[0] }
+  ];
+  await h.repo.updateMap(MAP, map => { map.canvasItems = structuredClone(items); });
+  h.view.map = await h.repo.readMap(MAP);
+  assert.equal(h.view.map.canvasItems.length, 2);
+  await h.view.topicRemoval.removeBookTree(MAP, 'run-1');
+  const after = await h.repo.readMap(MAP);
+  assert.deepEqual(plain((after.canvasItems ?? []).map(i => [i.kind, i.text])).sort(), [['text', 'Words beside a chapter'], ['text', 'Words over two chapters']]);
+  await h.view.historyTravel.travel(false);
+  assert.deepEqual(plain((await h.repo.readMap(MAP)).canvasItems.map(i => i.id)).sort(), ['sum-1', 'txt-1']);
+});
+
 test('words typed in a parked chapter after giving up survive the undo', async () => {
   const h = await harness();
   await h.view.topicRemoval.removeBookTree(MAP, 'run-1');

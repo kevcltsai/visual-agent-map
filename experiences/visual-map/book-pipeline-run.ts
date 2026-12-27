@@ -106,7 +106,6 @@ import {
   quoteAll,
   extractProofRecords,
   dropPlaceholderSections,
-  removeBookPlanCallout,
   normalizeWorkRecords,
   chapterBody,
   detailBlockOf,
@@ -167,7 +166,8 @@ import {
 import { BookPipelineRunError, internalCode, type BookRunRefusal } from "./book-pipeline-run-error";
 import { CoverMigration } from "./book-cover-migration";
 import { bookReadingOrder } from "./presentation-order";
-import { bookScopeNodes } from "../../core/book-tree";
+import { closeBook, openBook } from "../../core/book-pipeline/books";
+import { clearBookPlan } from "./book-plan-clear";
 import { bookParentOf, type StructureNode } from "../../core/book-pipeline/structure-edit";
 import type { StructureResult, StructureWork } from "./book-structure-port";
 
@@ -624,6 +624,7 @@ export class BookPipelineRuns {
       await this.ports.mutate(async () => {
         if (this.dead(drive)) return;
         const map = await this.ports.readMap(mapPath);
+        if (options.tree) openBook(map, options.tree);
         const read = readBookPipeline(map);
         if (read.kind === "unusable") throw new BookPipelineRunError("unusable");
         if (read.kind === "usable" && !replaceable(read.data)) throw new BookPipelineRunError("exists");
@@ -695,6 +696,7 @@ export class BookPipelineRuns {
         if (read.kind === "usable") await this.ports.callouts?.clear(mapPath);
         if (this.dead(drive)) return;
         await this.ports.updateMap(mapPath, doc => {
+          if (options.tree) openBook(doc, options.tree);
           const found = readBookPipeline(doc);
           if (found.kind === "unusable" || (found.kind === "usable" && !replaceable(found.data)))
             throw new BookPipelineRunError("exists");
@@ -725,9 +727,6 @@ export class BookPipelineRuns {
         const found = readBookPipeline(map);
         if (found.kind === "absent") throw new BookPipelineRunError("missing");
         if (found.kind === "unusable") throw new BookPipelineRunError("unusable");
-        const waiting =
-          (found.data.phase === "gate1" || found.data.phase === "gate2") && found.data.status === "running";
-        if (waiting) throw new BookPipelineRunError("not_stopped");
         if (takeOff && (await takeOff(found.data.runId))) return void this.last.delete(mapPath);
         // The plan's traces on cards whose chapter was not written go first: afterwards no record is left to find them by.
         if (found.data.planWrote) await this.restorePlanned(drive, found.data.planWrote, map.nodes);
@@ -738,29 +737,24 @@ export class BookPipelineRuns {
           const again = readBookPipeline(doc);
           if (again.kind !== "usable" || again.data.runId !== found.data.runId)
             throw new BookPipelineRunError("not_stopped");
-          delete doc.bookPipeline;
+          closeBook(doc);
         });
         this.last.delete(mapPath);
         // Only once the book is gone: a failed abandon leaves the root's plan (maybe hand-edited at gate 1) for the run that goes on.
-        await this.clearBookPlan(drive, map);
+        await clearBookPlan(this.ports, map, () => !this.dead(drive));
       });
     });
   }
 
-  /** Abandon: takes the book-plan callout off the root note (the one hidden box the confirm text promises to remove). An AI-locked root, or a note that cannot be written, is left as it is; the abandon goes on. */
-  private async clearBookPlan(drive: Drive, map: MapDocument): Promise<void> {
-    const [root, other] = bookScopeNodes(map.nodes).filter(node => !node.parentId);
-    if (!root || other) return;
-    try {
-      const card = await this.ports.readCard(root.path);
-      if (card.aiLocked || removeBookPlanCallout(card.raw) === card.raw) return;
-      await this.ports.updateNoteRawGuarded(root.path, removeBookPlanCallout, {
-        expectedContent: card.raw,
-        authorize: () => !this.dead(drive)
+  /** Opens the book of another book tree of the map (`tree`: its root); the one that was open keeps its record. Its chapters are not touched. */
+  async openBook(mapPath: string, tree: string): Promise<void> {
+    return this.enter(mapPath, async drive => {
+      if (this.ports.blocked(mapPath)) throw new BookPipelineRunError("blocked");
+      await this.ports.mutate(async () => {
+        if (!this.dead(drive)) await this.ports.updateMap(mapPath, map => openBook(map, tree));
       });
-    } catch {
-      // the callout stays; the run is still given up
-    }
+      this.last.delete(mapPath);
+    });
   }
 
   /** Continues a stopped (or interrupted) run from the cards' stages; `addTokens` first raises the token limit (the budget bar's "add and continue"). */

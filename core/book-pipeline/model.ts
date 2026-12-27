@@ -862,7 +862,7 @@ export function bookTreeIds(
   all: readonly Pick<MapNode, "id" | "parentId" | "treeKind">[],
   data: Pick<BookPipelineData, "order" | "accepted">
 ): Set<string> | null {
-  const nodes = bookScopeNodes(all);
+  const nodes = bookScopeNodes({ nodes: all, bookPipeline: data });
   const byId = new Map(nodes.map(node => [node.id, node]));
   const rootOf = (id: string): string | null => {
     const seen = new Set<string>();

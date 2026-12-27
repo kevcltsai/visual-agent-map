@@ -1,6 +1,7 @@
 import { Modal, type App } from "obsidian";
 import { t } from "../../i18n";
 import { readBookPipeline } from "../../core/book-pipeline/model";
+import { bookRootOf, bookTreeRoots } from "../../core/book-tree";
 import { shareTrees, treeCardIds } from "../../core/share-trees";
 import type { MapDocument } from "../../map-model";
 import { layoutOf } from "../../map-layout";
@@ -16,6 +17,19 @@ export function bookSourceTrees(map: MapDocument): string[] {
   if (roots.some(root => root.treeKind === "book") || readBookPipeline(map).kind !== "absent") return [];
   const parents = new Set(map.nodes.map(node => node.parentId));
   return roots.filter(root => parents.has(root.id)).map(root => root.id);
+}
+
+/**
+ * The book trees to choose from, by their root's id: on a map with several, while the open book is not in the middle of its work.
+ * Empty on any other map.
+ */
+export function bookTreesToPick(map: MapDocument): string[] {
+  const roots = bookTreeRoots(map.nodes);
+  const read = readBookPipeline(map);
+  const free =
+    read.kind === "absent" ||
+    (read.kind === "usable" && (read.data.phase === "done" || read.data.status === "stopped"));
+  return roots.length > 1 && free ? roots.map(root => root.id) : [];
 }
 
 /** The tree the owner means without being asked: the one holding every selected card, else the only one there is. */
@@ -65,7 +79,9 @@ export function bookMaterial(
   if (options.sourceId) return all(options.sourceId);
   const roots = map.nodes.filter(node => !node.parentId);
   if (readBookPipeline(map).kind !== "absent") return undefined;
-  const book = roots.filter(root => root.treeKind === "book");
+  // Of several book trees only the open one is meant.
+  const open = bookRootOf(map);
+  const book = bookTreeRoots(map.nodes).filter((root, _, all) => all.length === 1 || root.id === open?.id);
   // A card alone: the only tree there is, or the one selected beside others. An outline's book tree is used as it is.
   const chosen = roots.length === 1 ? roots : roots.filter(root => selected.includes(root.id));
   const lone = (book.length ? book : chosen).filter(root => treeCardIds(map.nodes, root.id).size === 1);

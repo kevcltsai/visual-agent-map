@@ -1,4 +1,5 @@
 import type { MapDocument } from "../../map-model";
+import { bookRunIds } from "../../core/book-pipeline/books";
 import { formatPipelineLog } from "../../core/book-pipeline/log";
 import { effectiveOrder, readBookPipeline, type BookPipelineData } from "../../core/book-pipeline/model";
 import type { PipelineCard } from "./book-pipeline-run";
@@ -488,7 +489,7 @@ export class BookCallouts {
 
   /**
    * The notes of the map that are not chapters of the current run (or of any run, when there is none): every program callout whose
-   * run is not the current one goes. This is what cleans up after an abandon or a restart whose clear failed.
+   * run is not the current one, or another book's of this map, goes. This is what cleans up after an abandon or a restart whose clear failed.
    */
   private async dropStale(
     map: MapDocument,
@@ -496,7 +497,8 @@ export class BookCallouts {
     chapters: Set<string>,
     known: (id: string) => boolean
   ): Promise<void> {
-    const current = runId === undefined ? undefined : idPart(runId);
+    // A book that was put aside for another one keeps its boxes: they are not stale.
+    const current = new Set([...(runId === undefined ? [] : [runId]), ...bookRunIds(map)].map(idPart));
     for (const node of map.nodes) {
       if (this.disposed) return;
       if (chapters.has(node.id) || known(node.id)) continue;
@@ -509,7 +511,7 @@ export class BookCallouts {
       if (!hasProgramCallouts(raw)) continue;
       if ((await this.ports.readCard(node.path).catch(() => undefined))?.aiLocked) continue;
       await this.put(runId ?? "none", node.id, node.path, text =>
-        removeProgramCalloutsWhere(text, callout => callout.runId !== current)
+        removeProgramCalloutsWhere(text, callout => !current.has(callout.runId))
       );
     }
   }

@@ -40,7 +40,7 @@ export function createBookStructurePort(
     try {
       const map = await repo.readMap(mapPath);
       mapId = map.id;
-      const root = bookScopeRoot(map.nodes);
+      const root = bookScopeRoot(map);
       if (!root) return { ok: false, code: "no_root" };
       for (const item of work.create) {
         const node = await repo.createNote(item.title, repo.settings.cliModel, map, mapPath, "inherited", {

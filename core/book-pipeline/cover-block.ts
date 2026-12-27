@@ -272,6 +272,15 @@ export function coverOwnership(raw: string): "none" | "program" | "owner" {
   return coverDeclaredTarget(raw) === record.file ? "program" : "owner";
 }
 
+/** Whether the cover a card shows was not placed by a book run: {@link coverOwnership} read from the note's cached properties. */
+export function isOwnCover(properties: Record<string, unknown> | null | undefined): boolean {
+  const line = (key: string): string => {
+    const value = properties?.[key];
+    return typeof value === "string" ? `${key}: ${JSON.stringify(value)}\n` : "";
+  };
+  return coverOwnership(`---\n${line("topic-cover")}${line(RECORD_KEY)}---\n`) !== "program";
+}
+
 /** The file `topic-cover` already links (`[[path]]` or `[[path|alias]]`), or undefined when there is none or it is not a link. */
 export function coverDeclaredTarget(raw: string): string | undefined {
   const declared = declaredCover(raw);

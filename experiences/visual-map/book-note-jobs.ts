@@ -284,7 +284,7 @@ export class BookNoteJobs {
     const saved = await this.ports.backupNote(path, raw).catch(() => ({ ok: false as const }));
     refuseIfGone();
     if (!saved.ok) throw new BookPipelineRunError("backup_failed");
-    const rootNode = bookScopeRoot(map.nodes);
+    const rootNode = bookScopeRoot(map);
     const [card, root] = await Promise.all([
       this.ports.readCard(path),
       rootNode ? this.ports.readCard(rootNode.path) : undefined

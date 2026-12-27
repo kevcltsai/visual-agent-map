@@ -399,13 +399,14 @@ export function renderAtlas(input: AtlasInput): HTMLElement {
       end.remove();
     }
     let parts = prose ? partsOf(prose.el) : [];
-    // The card's cover may also be a picture of its note: it is shown once, and not at all beside the one picture of a section.
+    // The card's cover may also be a picture of its note: it is shown once. Beside the one picture of a section only a cover the
+    // owner chose is shown (the book gives every section a cover of its own finding).
     parts = parts.map(part =>
       cover && part.picture?.getAttribute("src") === cover ? { ...part, picture: null } : part
     );
     parts = parts.filter(part => part.picture || part.heading || part.body.length);
     const pictures = parts.filter(part => part.picture).length;
-    const single = !guide && pictures === 1 && parts.every(part => !part.heading);
+    const single = !guide && !node.cover?.own && pictures === 1 && parts.every(part => !part.heading);
     const opens = single || (!!parts[0] && !parts[0].picture && !parts[0].heading);
     const own = single ? parts.find(part => part.picture)?.picture : null;
     const { section, text } = sectionWith(

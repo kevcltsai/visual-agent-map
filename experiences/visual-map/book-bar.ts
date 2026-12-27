@@ -11,6 +11,7 @@ import { bookReadingOrder } from "./presentation-order";
 import { closeHints, hintKey, hintsClosed } from "../../core/closed-hints";
 import { t } from "../../i18n";
 import { bookScopeRoot } from "../../core/book-tree";
+import { takeBooksOf } from "../../core/book-pipeline/books";
 import { MapSession } from "./session/map-session";
 import { refusedWithoutWeb } from "./web-switch";
 import {
@@ -109,7 +110,8 @@ export class BookBar {
     if (this.closed || !this.session.map || !this.session.path) return;
     const saved = await this.plugin.repo.readMap(this.session.path).catch(() => null);
     if (!saved || this.closed || !this.session.map || saved.id !== this.session.map.id) return;
-    this.session.map.bookPipeline = saved.bookPipeline;
+    // Giving a book up can open the one that was put aside: all its records come from the file.
+    takeBooksOf(this.session.map, saved);
     this.render();
   }
   /** True while the chat's own structure apply runs: the chat turn does not block the runner then (bookPipelineBlocked). */
@@ -367,7 +369,7 @@ export class BookBar {
   /** The one stop: chapter 1 is written and the user looks at the book as a whole (book-one-stop.ts). */
   private oneStop(data: BookPipelineData, path: string): { oneStop?: OneStopActions } {
     const structure = this.bookStructurePanel.bookStructureOf(effectiveOrder(data));
-    const root = this.session.map ? bookScopeRoot(this.session.map.nodes) : undefined;
+    const root = this.session.map ? bookScopeRoot(this.session.map) : undefined;
     if (!structure || !root) return {};
     const noteOf = (id: string) => this.session.notes.get(id);
     return {
@@ -500,7 +502,7 @@ export class BookBar {
   }
   /** The plan review's folded list: for each chapter, the research cards its plan was made from (read from the root's saved plan). */
   private async fillPlanSources(body: HTMLElement): Promise<void> {
-    const root = this.session.map ? bookScopeRoot(this.session.map.nodes) : undefined;
+    const root = this.session.map ? bookScopeRoot(this.session.map) : undefined;
     const file = root ? this.app.vault.getAbstractFileByPath(root.path) : null;
     const text = file instanceof TFile ? await this.app.vault.cachedRead(file).catch(() => "") : "";
     const rows = parseBookPlanSourceRows(parseBookPlanSourceLines(text));
@@ -527,7 +529,7 @@ export class BookBar {
   }
   /** "See what is still open": opens the book's closing page (the marked file named "Still open" in the book's folder). */
   private async openBookOpenIssues(): Promise<void> {
-    const root = this.session.map ? bookScopeRoot(this.session.map.nodes) : undefined;
+    const root = this.session.map ? bookScopeRoot(this.session.map) : undefined;
     const folder = root?.path.includes("/") ? root.path.slice(0, root.path.lastIndexOf("/")) : "";
     for (let copy = 1; copy <= 20; copy++) {
       for (const language of ["zh-TW", "en"] as const) {

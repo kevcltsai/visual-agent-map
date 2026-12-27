@@ -2,7 +2,8 @@ import { ItemView, setIcon, TFile, type ViewStateResult, type WorkspaceLeaf } fr
 import { t } from "../../i18n";
 import type VisualAgentMapPlugin from "../../main";
 import { BuildController, isStaleBuild } from "../sharing/share-build";
-import { illustratedBookTitle, ShareExporter } from "../sharing/share-exporter";
+import { ShareExporter } from "../sharing/share-exporter";
+import { illustratedBookTitle } from "../sharing/share-book";
 import { renderHostedEbookHtml } from "../sharing/share-html";
 import { ebookViewerUiFor } from "../sharing/share-ebook-text";
 import { READER_CHANNEL, readerMessage, type ReaderMemory, type ReaderMessage } from "../sharing/book-reader-page";

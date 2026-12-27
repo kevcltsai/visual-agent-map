@@ -319,6 +319,17 @@ test('reconcile: with a hint, only a note that may carry a callout is read and r
   assert.deepEqual(r.kinds('n1'), [], 'an unknown note is read (and was clean)');
 });
 
+test('reconcile: the boxes of a book put aside for another one stay; those of a run that is gone go', async () => {
+  const r = rig(undefined, ['x1', 'x2']);
+  const box = (runId, nodeId) => b.putProgramCallout(note('B'), legacy.trialCallout(1, 2, undefined, undefined, false, { runId, nodeId }));
+  r.map.bookPipelines = { other: { runId: 'aside' } };
+  r.notes.set('N/x1.md', box('aside', 'x1'));
+  r.notes.set('N/x2.md', box('gone', 'x2'));
+  await r.callouts.reconcile('M');
+  assert.deepEqual(r.kinds('x1'), ['trial:aside']);
+  assert.deepEqual(r.kinds('x2'), []);
+});
+
 // ---- reading (preview) mode ----
 const mdView = (path, mode, text, log) => ({
   file: { path }, getMode: () => mode,

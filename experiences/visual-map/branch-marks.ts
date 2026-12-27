@@ -230,6 +230,11 @@ export function wordsOf(
     return { id: wordsId(id), kind: "text", text, x, y, ...(on ? { parentId: on } : { links }) };
   });
 }
+/** The brackets with words that stand over cards of `gone` only: they leave with those cards, and what the user wrote on them must not. */
+export const bracketsOver = (map: Pick<MapDocument, "canvasItems">, gone: ReadonlySet<string>): SummaryItem[] =>
+  (map.canvasItems ?? [])
+    .filter(summary)
+    .filter(({ text, members }) => !!text.trim() && members.length > 0 && members.every(id => gone.has(id)));
 /** Puts `words` on the map, each on a free spot near its place: on none of the `boxes`, nor on each other. */
 export function addWords(map: MapDocument, words: readonly TextItem[], boxes: readonly Rect[], sizeOf: SizeOf): void {
   if (!words.length) return;

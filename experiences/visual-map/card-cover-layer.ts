@@ -1,3 +1,4 @@
+import { isOwnCover } from "../../core/book-pipeline/cover-block";
 import { SUMMARY_MANUAL } from "../../core/detail-ai-hash";
 import { type App, TFile } from "obsidian";
 import { t } from "../../i18n";
@@ -191,19 +192,23 @@ export class CardCoverLayer {
     this.host.updateHistoryButtons();
   }
   /** The topic's cover picture (resource path) and its valid frame; null when it has no picture or the cover is off. */
-  coverPictureOf(
-    node: MapNode
-  ): { src: string; path: string; frame: CoverFrame | null; size: number; position: CoverPosition } | null {
+  coverPictureOf(node: MapNode): {
+    src: string;
+    path: string;
+    frame: CoverFrame | null;
+    size: number;
+    position: CoverPosition;
+    own: boolean;
+  } | null {
     try {
       const file = this.app.vault.getAbstractFileByPath(node.path);
       if (!(file instanceof TFile)) return null;
-      const cover = resolveCoverWithFrame(this.app.metadataCache.getFileCache(file), link =>
-        this.app.metadataCache.getFirstLinkpathDest(link, node.path)
-      );
+      const cache = this.app.metadataCache.getFileCache(file);
+      const cover = resolveCoverWithFrame(cache, link => this.app.metadataCache.getFirstLinkpathDest(link, node.path));
       if (!cover || !("path" in cover)) return null;
       const image = this.app.vault.getAbstractFileByPath(cover.path);
       const src = image instanceof TFile ? this.app.vault.getResourcePath?.(image) : undefined;
-      return src ? { src, path: cover.path, frame: cover.frame, size: cover.size, position: cover.position } : null;
+      return src ? { src, ...cover, own: isOwnCover(cache?.frontmatter) } : null;
     } catch {
       return null;
     }

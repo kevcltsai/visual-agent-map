@@ -1,8 +1,10 @@
 import { bookScopeNodes, bookScopeRoot } from "../../core/book-tree";
+import { closeBook } from "../../core/book-pipeline/books";
 import { readBookPipeline } from "../../core/book-pipeline/model";
 import { t } from "../../i18n";
 import { descendants, type MapNode } from "../../map-graph";
 import { clone, removeRelationsForTopics, type MapDocument } from "../../map-model";
+import { bracketsOver, wordsOf } from "./branch-marks";
 import { type SummaryItem } from "./canvas-items";
 import { BookPipelineRunError } from "./book-pipeline-run-error";
 import type { TopicRemovalHost } from "./topic-removal";
@@ -25,9 +27,11 @@ export interface BookTreeRemoval {
  * hand, it goes back beside the research with everything below it. Null when the book has no tree of its own beside another one: those
  * cards are the user's only map, and giving up only ends the run. Pure.
  */
-export function bookTreeRemoval(map: Pick<MapDocument, "nodes" | "topicRelations">): BookTreeRemoval | null {
-  const book = bookScopeNodes(map.nodes);
-  const root = bookScopeRoot(map.nodes);
+export function bookTreeRemoval(
+  map: Pick<MapDocument, "nodes" | "topicRelations" | "bookPipeline" | "activeBookId">
+): BookTreeRemoval | null {
+  const book = bookScopeNodes(map);
+  const root = bookScopeRoot(map);
   if (!root || root.treeKind !== "book" || book.length === map.nodes.length) return null;
   const inBook = new Set(book.map(node => node.id));
   const links = (map.topicRelations ?? []).filter(link => link.kind === "derives_from" && inBook.has(link.from));
@@ -73,8 +77,12 @@ export async function removeBookTree(host: BookTreeRemovalHost, mapPath: string,
         .map(node => (removal.stay.has(node.id) ? { ...node, parentId: removal.stay.get(node.id) ?? null } : node));
       removeRelationsForTopics(map, gone);
       left = host.crossMapPaste().carryMarks(map, was);
+      // A bracket over chapters only has no card left to stand over: what the user wrote on it stays as a text block.
+      const alone = bracketsOver(was, gone);
+      host.crossMapPaste().keepWords(map, wordsOf(was, alone, map));
+      left.push(...alone);
       host.crossMapPaste().dropTextLinks(map, gone);
-      delete map.bookPipeline;
+      closeBook(map);
     })
     .commit({ label: t("ui.book_abandon") });
   host.selection().afterRemove();

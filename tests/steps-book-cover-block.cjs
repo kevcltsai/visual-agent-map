@@ -114,6 +114,14 @@ test('stripCoverBlock: a note without a block comes back as the same string', ()
   assert.equal(block.stripCoverBlock(raw), raw);
 });
 
+test('a cover the owner set is told from the one a book run placed, by the properties Obsidian has read', () => {
+  const placed = JSON.stringify({ file: FILE, key: 'k' });
+  assert.equal(block.isOwnCover({ 'topic-cover': `[[${FILE}]]`, 'book-cover': placed }), false);
+  assert.equal(block.isOwnCover({ 'topic-cover': '[[mine.png]]', 'book-cover': placed }), true);
+  assert.equal(block.isOwnCover({ 'topic-cover': '[[mine.png]]' }), true);
+  assert.equal(block.isOwnCover(undefined), true, 'a picture of the note the owner once edited as the cover');
+});
+
 test('coverOwnership: none, program and owner (plan §6): topic-cover none/other file/no block, an edited block, a missing block with a hand-set cover', () => {
   const text = block.composeCoverBlock('chapter', 'zh', found());
   const missing = block.composeCoverBlock('chapter', 'zh');

@@ -3,7 +3,10 @@
  * The share dialog's first step lists them; the file then carries only the chosen tree's cards. Pure: no vault, no UI.
  */
 import { isStoredBookKind, type BookKind } from "./book-pipeline/book-kind";
+import { bookIdOfTree, bookRecord, type BooksHolder } from "./book-pipeline/books";
 import { readBookPipeline } from "./book-pipeline/model";
+import { bookTreeRoots } from "./book-tree";
+import type { MapNode } from "../map-graph";
 
 export type ShareTreeType = "knowledge" | "question" | "book";
 
@@ -117,7 +120,7 @@ const onlyIds = <V>(map: ReadonlyMap<string, V> | undefined, ids: ReadonlySet<st
 /**
  * A copy of the share source holding only the tree under `rootId`: its cards and notes, the links between them, and the canvas items
  * that belong to it. `whole` keeps the uncut map and notes: an embed of another tree's card is still known as a card (it gives only
- * what a card gives, never the raw note), and the leak scan still blocks every tree's note paths and model names. The run record (`bookPipeline` and the other books' records) stays only for a book tree; for any other tree the
+ * what a card gives, never the raw note), and the leak scan still blocks every tree's note paths and model names. The run record stays only for a book tree, and it is that tree's own; for any other tree the
  * file is an ordinary mind map. The input is not changed.
  */
 export function restrictSourceToTree<S extends TreeSource<object, unknown>>(source: S, rootId: string): S {
@@ -135,7 +138,16 @@ export function restrictSourceToTree<S extends TreeSource<object, unknown>>(sour
     if (items.length) map.canvasItems = items;
     else delete map.canvasItems;
   }
-  if (!isBook) {
+  if (isBook && bookTreeRoots(source.map.nodes as readonly MapNode[]).length > 1) {
+    // The tree's own book, whichever one is open on the map.
+    const all = source.map as unknown as BooksHolder & { nodes: MapNode[] };
+    const own = bookIdOfTree(all, rootId);
+    const run = own && bookRecord(all, own);
+    if (run === undefined) delete map.bookPipeline;
+    else map.bookPipeline = run;
+    delete map.bookPipelines;
+    delete map.activeBookId;
+  } else if (!isBook) {
     delete map.bookPipeline;
     delete map.bookPipelines;
     delete map.activeBookId;

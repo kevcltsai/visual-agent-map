@@ -25,6 +25,11 @@ test('a topic with no branch, or one that is not on the map, gets no plan', () =
 test('a first draft never starts with more chapters than the limit', () => {
   const many = [node('r', null), ...Array.from({ length: BOOK_TREE_MAX_CHAPTERS + 10 }, (_, i) => node(`c${i}`, 'r'))];
   assert.equal(planBookTree(many, 'r', id => id, x => x, counter()).chapters.length, BOOK_TREE_MAX_CHAPTERS);
+  assert.equal(planBookTree(many, 'r', id => id, x => x, counter()).over, 10, 'the rest is counted');
+  assert.equal(planBookTree(many, 'r', id => id, x => x, counter(), many.slice(1).map(n => n.id)).over, 10, 'hand-picked cards too');
+  assert.equal(planBookTree(research(), 'r', id => id, x => x, counter()).over, 0);
+  const { bookTreeOverText } = S.load('experiences/visual-map/book-pipeline-start-modal.ts', { obsidian: { ...S.obsidian, Modal: class {} } });
+  assert.match(bookTreeOverText(10), /10.*40/);
 });
 
 test('the book root carries the mark, chapters hang on it, and every card links back to its research card', () => {
@@ -79,11 +84,11 @@ test('the book tree name exists in all three languages', () => {
 test('bookRootOf: the marked book root; the only root of an older map; nothing when several roots and none marked', () => {
   const research = { id: 'r', parentId: null };
   const book = { id: 'b', parentId: null, treeKind: 'book' };
-  assert.equal(bookRootOf([research, book, { id: 'c', parentId: 'b' }]).id, 'b');
-  assert.equal(bookRootOf([research, { id: 'c', parentId: 'r' }]).id, 'r');
-  assert.equal(bookRootOf([research, { id: 'y', parentId: null }]), undefined);
-  assert.equal(bookRootOf([research, book, { id: 'b2', parentId: null, treeKind: 'book' }]), undefined);
-  assert.equal(bookRootOf([]), undefined);
+  assert.equal(bookRootOf({ nodes: [research, book, { id: 'c', parentId: 'b' }] }).id, 'b');
+  assert.equal(bookRootOf({ nodes: [research, { id: 'c', parentId: 'r' }] }).id, 'r');
+  assert.equal(bookRootOf({ nodes: [research, { id: 'y', parentId: null }] }), undefined);
+  assert.equal(bookRootOf({ nodes: [research, book, { id: 'b2', parentId: null, treeKind: 'book' }] }), undefined);
+  assert.equal(bookRootOf({ nodes: [] }), undefined);
 });
 
 test('research progress counts the research tree only: the book tree cards are left out of the total', () => {
@@ -98,16 +103,16 @@ test('research progress counts the research tree only: the book tree cards are l
 test('a map with a book tree beside the research tree starts a book from the book tree only; the research tree stays out', () => {
   const { bookScopeNodes, bookScopedMap } = S.load('core/book-tree.ts', { obsidian: S.obsidian });
   const nodes = [...research(), node('b0', null, { treeKind: 'book' }), node('b1', 'b0'), node('b2', 'b0')];
-  assert.deepEqual(S.plain(bookScopeNodes(nodes).map(n => n.id)), ['b0', 'b1', 'b2']);
-  assert.equal(bookScopeNodes(nodes).filter(n => !n.parentId).length, 1);
+  assert.deepEqual(S.plain(bookScopeNodes({ nodes }).map(n => n.id)), ['b0', 'b1', 'b2']);
+  assert.equal(bookScopeNodes({ nodes }).filter(n => !n.parentId).length, 1);
   const map = { id: 'm', nodes };
   assert.equal(bookScopedMap(map).nodes.length, 3);
   assert.equal(map.nodes.length, 7, 'the map itself is not changed');
-  // no book tree, one root, or several book trees: the whole map, as before
-  assert.equal(bookScopeNodes(research()).length, 4);
-  assert.equal(bookScopeNodes([node('b0', null, { treeKind: 'book' }), node('b1', 'b0')]).length, 2);
+  // no book tree, one root, or several book trees none of which is open: the whole map
+  assert.equal(bookScopeNodes({ nodes: research() }).length, 4);
+  assert.equal(bookScopeNodes({ nodes: [node('b0', null, { treeKind: 'book' }), node('b1', 'b0')] }).length, 2);
   const two = [...nodes, node('c0', null, { treeKind: 'book' }), node('c1', 'c0')];
-  assert.equal(bookScopeNodes(two).length, two.length);
+  assert.equal(bookScopeNodes({ nodes: two }).length, two.length);
 });
 
 test('a chapter of a book tree is written from the research cards it derives from: that card and its branch, never another book tree', async () => {
@@ -137,11 +142,11 @@ test('a chapter of a book tree is written from the research cards it derives fro
 
 test('the book root is the marked book tree\'s root even when a research tree comes first on the map; one root or no mark is the first root as before', () => {
   const book = [node('bk', null, { treeKind: 'book' }), node('c1', 'bk'), node('c2', 'bk')];
-  assert.equal(bookScopeRoot([...research(), ...book]).id, 'bk', 'research tree listed first');
-  assert.equal(bookScopeRoot([...book, ...research()]).id, 'bk', 'book tree listed first');
-  assert.equal(bookScopeRoot(research()).id, 'r', 'a map with no book tree: its first root');
-  assert.equal(bookScopeRoot(book).id, 'bk', 'a map with only the book');
-  assert.equal(bookScopeRoot([]), undefined);
+  assert.equal(bookScopeRoot({ nodes: [...research(), ...book] }).id, 'bk', 'research tree listed first');
+  assert.equal(bookScopeRoot({ nodes: [...book, ...research()] }).id, 'bk', 'book tree listed first');
+  assert.equal(bookScopeRoot({ nodes: research() }).id, 'r', 'a map with no book tree: its first root');
+  assert.equal(bookScopeRoot({ nodes: book }).id, 'bk', 'a map with only the book');
+  assert.equal(bookScopeRoot({ nodes: [] }), undefined);
 });
 
 test('the book bar, the structure panel and the structure port look for the book root through bookScopeRoot, never the first parentless card', () => {

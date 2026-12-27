@@ -7,7 +7,7 @@ import type { TopicRelation } from "../map-model";
  * research card). The research tree is only read. Pure.
  */
 
-/** The most chapters a first draft of the tree starts with; more branches are left for the book's own planning. */
+/** The most chapters a first draft of the tree starts with; the plan counts the rest (`over`) and the start card and the notice say it. */
 export const BOOK_TREE_MAX_CHAPTERS = 40;
 
 export interface BookTreeCard {
@@ -23,6 +23,8 @@ export interface BookTreePlan {
   root: BookTreeCard;
   /** The chapters, each followed by its sections. */
   chapters: BookTreeCard[];
+  /** How many branches or picks did not fit ({@link BOOK_TREE_MAX_CHAPTERS}). */
+  over: number;
 }
 
 /**
@@ -41,12 +43,17 @@ export function planBookTree(
   const source = nodes.find(node => node.id === sourceId);
   if (!source) return null;
   const root = { id: newId(), title: rootTitle(titleOf(sourceId)), sourceId };
-  if (picks) return { root, chapters: pickedChapters(nodes, picks, titleOf, newId) };
-  const branches = nodes.filter(node => node.parentId === sourceId).slice(0, BOOK_TREE_MAX_CHAPTERS);
+  if (picks) {
+    const chapters = pickedChapters(nodes, picks, titleOf, newId);
+    return { root, chapters, over: Math.max(0, chapters.length && picks.length - chapters.length) };
+  }
+  const all = nodes.filter(node => node.parentId === sourceId);
+  const branches = all.slice(0, BOOK_TREE_MAX_CHAPTERS);
   if (!branches.length) return null;
   return {
     root,
-    chapters: branches.map(branch => ({ id: newId(), title: titleOf(branch.id), sourceId: branch.id }))
+    chapters: branches.map(branch => ({ id: newId(), title: titleOf(branch.id), sourceId: branch.id })),
+    over: all.length - branches.length
   };
 }
 
@@ -78,15 +85,64 @@ function pickedChapters(
   });
 }
 
+type TreeCard = Pick<MapNode, "id" | "parentId" | "treeKind">;
+/** What tells which book of a map is open: its cards and the open book's record (books.ts). */
+export interface BookMap<T extends TreeCard = TreeCard> {
+  nodes: readonly T[];
+  bookPipeline?: unknown;
+  activeBookId?: string;
+}
+
+/** The roots marked as book trees, in the map's order. */
+export const bookTreeRoots = <T extends TreeCard>(nodes: readonly T[]): T[] =>
+  nodes.filter(node => !node.parentId && node.treeKind === "book");
+
+/** The root above each card; a card under a missing parent or in a parent loop has none. */
+function rootFinder<T extends TreeCard>(nodes: readonly T[]): (id: string) => string | undefined {
+  const byId = new Map(nodes.map(node => [node.id, node]));
+  return id => {
+    const seen = new Set<string>();
+    for (let cur = byId.get(id); cur && !seen.has(cur.id); cur = byId.get(cur.parentId ?? "")) {
+      if (!cur.parentId) return cur.id;
+      seen.add(cur.id);
+    }
+    return undefined;
+  };
+}
+
+/** The book tree a run's record was made for: the one holding most of the record's cards. Undefined when it holds none of them. */
+export function treeOfRecord(nodes: readonly TreeCard[], record: unknown): string | undefined {
+  const order = (record as { order?: unknown } | null | undefined)?.order;
+  if (!Array.isArray(order)) return undefined;
+  const marked = new Set(bookTreeRoots(nodes).map(root => root.id));
+  const rootOf = rootFinder(nodes);
+  const hits = new Map<string, number>();
+  for (const id of order) {
+    const root = typeof id === "string" ? rootOf(id) : undefined;
+    if (root && marked.has(root)) hits.set(root, (hits.get(root) ?? 0) + 1);
+  }
+  return [...hits].sort((a, b) => b[1] - a[1])[0]?.[0];
+}
+
+/** The marked root of the open book: the only one; of several, the one the map names, else the one the open record was made for. */
+function openBookRoot<T extends TreeCard>(map: BookMap<T>): T | undefined {
+  const marked = bookTreeRoots(map.nodes);
+  if (marked.length < 2) return marked[0];
+  const named = marked.find(root => root.id === map.activeBookId);
+  if (named) return named;
+  const of = treeOfRecord(map.nodes, map.bookPipeline);
+  return marked.find(root => root.id === of);
+}
+
 /**
- * The root a book's own settings (its kind among them) live on: the root marked as a book tree; else, on a map with no marked root
- * (an older one-book map), its only root. With several roots and none marked there is no answer, never "the first one".
+ * The root a book's own settings (its kind among them) live on: the open book tree's root; else, on a map with no marked root
+ * (an older one-book map), its only root. With several roots and no answer there is none, never "the first one".
  */
-export function bookRootOf<T extends Pick<MapNode, "parentId" | "treeKind">>(nodes: readonly T[]): T | undefined {
-  const roots = nodes.filter(node => !node.parentId);
-  const marked = roots.filter(node => node.treeKind === "book");
-  if (marked.length === 1) return marked[0];
-  return marked.length === 0 && roots.length === 1 ? roots[0] : undefined;
+export function bookRootOf<T extends TreeCard>(map: BookMap<T>): T | undefined {
+  const open = openBookRoot(map);
+  if (open) return open;
+  const roots = map.nodes.filter(node => !node.parentId);
+  return roots.length === 1 ? roots[0] : undefined;
 }
 
 /** The cards of the book tree, in note order (root first): the root carries the mark, a chapter hangs on it, a section on its chapter. */
@@ -123,32 +179,27 @@ export function withoutBookTrees<T extends Pick<MapNode, "id" | "parentId" | "tr
 }
 
 /**
- * The cards a picture book is made of when the map holds a book tree beside other trees: exactly one root marked `treeKind: "book"`
- * and more than one root on the map gives that tree's cards; any other map (no book tree, one root, or several book trees, where
- * there is no single answer yet) comes back whole. The research tree is only read, never part of the book. Pure.
+ * The cards a picture book is made of when the map holds its tree beside other trees: the open book tree's cards (`openBookRoot`). Any
+ * other map (no book tree, one root, or several book trees with none opened yet) comes back whole. The other trees are only read,
+ * never part of the book. Pure.
  */
-export function bookScopeNodes<T extends Pick<MapNode, "id" | "parentId" | "treeKind">>(nodes: readonly T[]): T[] {
-  const roots = nodes.filter(node => !node.parentId);
-  const marked = roots.filter(node => node.treeKind === "book");
-  if (roots.length < 2 || marked.length !== 1) return [...nodes];
-  const research = new Set(withoutBookTrees(nodes).map(node => node.id));
-  return nodes.filter(node => !research.has(node.id));
+export function bookScopeNodes<T extends TreeCard>(map: BookMap<T>): T[] {
+  const open = openBookRoot(map);
+  if (!open || !map.nodes.some(node => !node.parentId && node.id !== open.id)) return [...map.nodes];
+  const rootOf = rootFinder(map.nodes);
+  return map.nodes.filter(node => rootOf(node.id) === open.id);
 }
 
 /**
- * The root of the book as the book sees the map (see `bookScopeNodes`): the marked book tree's root when the map holds other trees
+ * The root of the book as the book sees the map (see `bookScopeNodes`): the open book tree's root when the map holds other trees
  * beside it, else the map's first root. Never "the first root of the whole map" while a research tree sits beside the book.
  */
-export function bookScopeRoot<T extends Pick<MapNode, "id" | "parentId" | "treeKind">>(
-  nodes: readonly T[]
-): T | undefined {
-  return bookScopeNodes(nodes).find(node => !node.parentId);
+export function bookScopeRoot<T extends TreeCard>(map: BookMap<T>): T | undefined {
+  return bookScopeNodes(map).find(node => !node.parentId);
 }
 
 /** `map` seen as the book sees it (see `bookScopeNodes`); the same object when nothing is left out. */
-export function bookScopedMap<M extends { nodes: readonly Pick<MapNode, "id" | "parentId" | "treeKind">[] }>(
-  map: M
-): M {
-  const nodes = bookScopeNodes(map.nodes);
+export function bookScopedMap<M extends BookMap>(map: M): M {
+  const nodes = bookScopeNodes(map);
   return nodes.length === map.nodes.length ? map : { ...map, nodes };
 }

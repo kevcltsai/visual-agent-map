@@ -42,7 +42,7 @@ export class BookWaitView {
     if (this.moved.has(stop)) return;
     this.moved.add(stop);
     if (this.host.holding() || typingIn(this.host.contentEl())) return;
-    const ids = new Set(bookScopeNodes(map.nodes).map(node => node.id));
+    const ids = new Set(bookScopeNodes(map).map(node => node.id));
     // After this paint: the cards are laid out and measured by then.
     window.setTimeout(() => {
       if (this.seen?.run === run && !this.host.holding()) this.host.showCards(ids);

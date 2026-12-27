@@ -69,7 +69,7 @@ test('withoutFigures: a user paragraph straight after a hand-inserted picture is
 
 // ---- the dialog ----
 
-function harness({ detail = NOTE, ...modalOver } = {}) {
+function harness({ detail = NOTE, bookRole, ...modalOver } = {}) {
   const doc = { activeElement: null };
   const element = (tag, options = {}) => ({
     tag, text: options.text ?? '', cls: options.cls ?? '', type: options.type, checked: false, disabled: false, children: [], listeners: {},
@@ -93,7 +93,7 @@ function harness({ detail = NOTE, ...modalOver } = {}) {
     assemble(options) { calls.assemble++; calls.options = plain(options); return { payload: {}, html: '<html></html>', bytes: 10, counts: { topics: 1, notesWithContent: 1, images: 1 }, leakCategories: [], leakTopics: [], failedImages: 0, mermaidUndrawn: 0, mermaidBlocked: 0 }; },
     dropFigures(choice) { calls.drop.push(plain([...choice].map(([id, set]) => [id, [...set]]))); }, dispose() {}
   };
-  const notes = new Map([['a', { title: '研磨度', detail }]]);
+  const notes = new Map([['a', { title: '研磨度', detail, ...(bookRole ? { bookRole } : {}) }]]);
   const source = { map: { id: 'm', title: 'Book', nodes: [{ id: 'a', title: '研磨度' }] }, notes, mapPath: 'Map.md' };
   const modal = new mod.ShareModal({}, { source, vamVersion: '1', language: 'zh-TW', createExporter: () => exporter, ...modalOver });
   const text = () => all(modal.contentEl, i => i.text).map(i => i.text).join(' | ');
@@ -113,6 +113,19 @@ test('dialog: unknown and restricted pictures are listed with a chip and an unch
   assert.deepEqual(h.calls.drop.at(-1), []);
   const save = h.all(h.modal.modalEl, i => i.tag === 'button' && i.text);
   assert.ok(save.every(b => !b.disabled));
+});
+
+test('dialog: a book lists its pictures of unknown licence like a map does, also when its file is only saved, and the same box takes them out', async () => {
+  for (const saveOnly of [false, true]) {
+    const h = harness({ bookRole: 'body', saveOnly });
+    h.modal.open(); await tick(); await tick();
+    assert.match(h.text(), /3 pictures have an unknown or restricted licence/);
+    assert.match(h.text(), /Unknown licence/);
+    assert.deepEqual(h.calls.drop.at(-1), [], 'nothing leaves without a word');
+    const [box] = h.all(h.modal.contentEl, i => i.tag === 'input' && i.type === 'checkbox');
+    box.checked = true; box.listeners.change(); await tick(); await tick();
+    assert.deepEqual(h.calls.drop.at(-1), [['a', [1, 2, 3]]]);
+  }
 });
 
 test('dialog: ticking the box leaves exactly those pictures out of the build and does not touch the note', async () => {

@@ -166,7 +166,7 @@ export class TopicProperties {
   }
   /**
    * Sets (or, with null, clears) the colour of every selected topic in one undoable step (P1.9). It rechecks the Color
-   * button's gates first (presentation, loading notes, an AI-locked or merging card; not the picture-book locks, a colour
+   * button's gates first (presentation, loading notes, a merging card; not the picture-book locks, a colour
    * is neither card AI nor structure): a refused write says why and writes nothing. Only the notes whose colour really changes are written; Map.md changes only
    * its viewport. Not changeTopicColor: that one is for a single card outside selection mode (markersEditable).
    */
@@ -183,7 +183,7 @@ export class TopicProperties {
   /**
    * Sets (or, with undefined, resets) the width and/or height of every selected card in one Map.md write and one undo step
    * (P1.9): only the keys in `change`, as resizeCard; an old AIM card is left out. It rechecks the Size button's gates first
-   * (presentation, loading notes, an AI-locked or merging card, an AIM map): a refused write says why and writes nothing.
+   * (presentation, loading notes, a merging card, an AIM map): a refused write says why and writes nothing.
    */
   async changeSelectionSize(ids: readonly string[], change: BatchSizeChange): Promise<void> {
     if (!this.map) return;

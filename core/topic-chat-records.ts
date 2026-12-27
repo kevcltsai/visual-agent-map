@@ -1,7 +1,7 @@
 /**
  * Topic chat records (schema v1): pure functions only. One topic is one JSONL file,
  * `<topicRoot>/Chats/topics/<node-id>.jsonl`, one JSON object per line and every line carries `v:1`.
- * It is separate from the sidebar's `Chats/records/` (its switch, count and delete never touch these files).
+ * It is separate from the sidebar's `Chats/records/` (one switch stops the writing of both; its count and delete never touch these files).
  * The writer lives in experiences/visual-map/topic-chat-record-writer.ts. No raw reply, request context, prompt or secret is stored.
  */
 

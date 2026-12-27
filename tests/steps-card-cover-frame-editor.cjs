@@ -861,7 +861,7 @@ async function textHarness(text = SUMMARY_TEXT) {
   const h = await harness(text, { nodes: mapNodes() });
   Object.assign(h.view, {
     notes: new Map(), render() {},
-    plugin: { repo: h.repo, topicRuns: { stopTask() {} } }
+    plugin: { repo: h.repo, topicRuns: { stopTask() {}, textChanged() {} } }
   });
   h.view.mapQueue.enqueue = fn => fn();
   h.view.notes.set('m', await h.repo.readNote(NOTE));

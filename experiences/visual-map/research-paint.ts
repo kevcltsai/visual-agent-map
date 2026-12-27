@@ -32,8 +32,11 @@ import {
   textMark,
   type LeftItem,
   type LeftKind,
-  type RunLeftActions
+  type RunLeftActions,
+  type AiDraft,
+  type DraftPlace
 } from "./just-done";
+import { openAiDraft } from "./merge-draft-modal";
 import { holdsKeptLines } from "../../core/steps/task/merge-check";
 import { errorNotice } from "./note-style-picker";
 import type { ResearchStatus } from "./research-status";
@@ -512,9 +515,15 @@ export class ResearchPaint {
       if (kind === "kept") return holdsKeptLines(note.detail);
       return kind === "no-web" ? webBasisNow(note) === "memory" : textMark(note) !== before;
     });
-    if (!all.length) return;
+    // Of every tree, also while a picture book hides the rest of the row: a merge or a research of any card can leave one.
+    const drafts = store.draftsOn(mapId, this.map.nodes);
+    const hasDraft = ({ kind, id }: LeftItem): boolean => kind === "failed" && drafts.has(id);
+    if (!all.length && !drafts.size) return;
     parent.addClass("has-run");
-    const items = all.filter(item => !isEarlier(item));
+    const items = [
+      ...[...drafts.keys()].map((id): LeftItem => ({ kind: "draft", id })),
+      ...all.filter(item => !isEarlier(item) && !hasDraft(item))
+    ];
     const replaced = all.filter(isEarlier);
     const owner = this.host.owner();
     const show = (id: string): void => {
@@ -528,6 +537,10 @@ export class ResearchPaint {
           show,
           openBackup: path =>
             void this.plugin.noteBackups.find(path).then(kept => openNoteVersion(this.plugin.app, kept), errorNotice),
+          openDraft: id => {
+            const draft = drafts.get(id);
+            if (draft) this.openDraft(mapId, draft);
+          },
           sawUnsure: id => store.sawUnsure(mapId, id),
           again: id => owner.researchStatus.researchAgain(id),
           ...(this.plugin.feedback?.available ? { report: why => this.plugin.feedback.report(why) } : {}),
@@ -550,11 +563,15 @@ export class ResearchPaint {
         .addEventListener("click", () =>
           open(items, {
             seen: went => store.sawList(mapId, went, only),
-            quiet: () =>
+            quiet: () => {
+              store.dropDraft(mapId);
+              // In a book's map only what is said of the text was in the list.
+              if (only) return store.sawList(mapId, undefined, only);
               store.dropLeft(
                 mapId,
                 items.filter(item => item.kind === "failed").map(item => item.id)
-              )
+              );
+            }
           })
         );
     if (!replaced.length) return;
@@ -576,6 +593,12 @@ export class ResearchPaint {
         attr: { type: "button", title: close, "aria-label": close }
       })
       .addEventListener("click", () => store.dropReplaced(mapId, only));
+  }
+  /** The window of an AI text that was not written because its card had changed. */
+  openDraft(mapId: string, draft: AiDraft): void {
+    const owner = this.host.owner();
+    const place = (): DraftPlace => ({ map: this.map, noteRecord: this.noteRecord, origin: owner });
+    openAiDraft({ plugin: this.plugin, uiParts: owner.uiParts, place }, mapId, draft);
   }
   private renderCount(parent: HTMLElement, done: number, total: number): void {
     const label = t("ui.research_progress_0_of_1", done, total);

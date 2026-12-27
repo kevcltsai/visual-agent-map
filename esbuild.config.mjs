@@ -22,7 +22,7 @@ const licenseBanner = [
 const context = await esbuild.context({
   entryPoints: ["main.ts"],
   bundle: true,
-  external: ["obsidian", "electron", "@codemirror/state", "@codemirror/view", "node:*", ...builtinModules],
+  external: ["obsidian", "electron", "@codemirror/commands", "@codemirror/state", "@codemirror/view", "node:*", ...builtinModules],
   format: "cjs",
   target: "es2018",
   banner: { js: licenseBanner },

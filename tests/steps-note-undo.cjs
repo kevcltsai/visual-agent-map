@@ -92,3 +92,43 @@ test('a step that only moved the mark is not taken back over text the user typed
   await assert.rejects(() => entry.undo());
   assert.deepEqual([...(await repo.readNote(path)).alignedTo], ['card:0123456789abcd']);
 });
+
+test('typing a summary over an AI sentence and undoing it brings the mark of that sentence back, and redo ends it again', async () => {
+  const h = await fast({ ask: entry => answer(entry) });
+  const { path, id } = h.kids[0], node = h.view.map.nodes.find(item => item.id === id);
+  await h.repo.updateNote(path, { summary: 'AI sentence', aiDetail: 'result', researchOutline: true });
+  const shown = async () => { const { summary, researchOutline } = await h.repo.readNote(path); return [summary, researchOutline === true]; };
+  await h.view.mapWrite.noteChange(node, { summary: 'Mine', summaryTextHash: 'manual' });
+  assert.deepEqual(await shown(), ['Mine', false]);
+  await h.view.historyTravel.travel(false);
+  assert.deepEqual(await shown(), ['AI sentence', true], 'undo');
+  await h.view.historyTravel.travel(true);
+  assert.deepEqual(await shown(), ['Mine', false], 'redo');
+});
+
+test('a mark that changed after a typed summary is not taken back with it', async () => {
+  const h = await fast({ ask: entry => answer(entry) });
+  const { path, id } = h.kids[0], node = h.view.map.nodes.find(item => item.id === id);
+  await h.repo.updateNote(path, { summary: 'AI sentence', aiDetail: 'result', status: 'error', lastError: 'broke' });
+  await h.view.mapWrite.noteChange(node, { summary: 'Mine', summaryTextHash: 'manual', status: 'completed' });
+  await h.repo.updateNote(path, { researchOverview: true });
+  await h.view.historyTravel.travel(false);
+  const note = await h.repo.readNote(path);
+  assert.deepEqual([note.summary, note.status, note.lastError, note.researchOverview], ['AI sentence', 'error', 'broke', true]);
+});
+
+test('a run that ends while a title is written: undoing the title leaves the status the run gave', async () => {
+  const h = await fast({ ask: entry => answer(entry) });
+  const { path, id } = h.kids[0], node = h.view.map.nodes.find(item => item.id === id);
+  await h.repo.updateNote(path, { status: 'running' });
+  const guarded = h.repo.updateNoteGuarded.bind(h.repo);
+  h.repo.updateNoteGuarded = async (...args) => {
+    h.repo.updateNoteGuarded = guarded;
+    const outcome = await guarded(...args);
+    await h.repo.updateNote(path, { status: 'completed' });
+    return outcome;
+  };
+  await h.view.mapWrite.noteChange(node, { title: 'New name' });
+  await h.view.historyTravel.travel(false);
+  assert.equal((await h.repo.readNote(path)).status, 'completed');
+});

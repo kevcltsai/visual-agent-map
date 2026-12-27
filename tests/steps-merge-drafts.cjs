@@ -18,7 +18,7 @@ function newTask(mapPath, ids = ['a', 'b']) {
 
 function world(options = {}) {
   const state = { closed: false, path: 'map.md', content: 'same' };
-  const asks = [], changes = [], notices = [], writes = [], checks = [], progress = [], events = [], failed = [];
+  const asks = [], changes = [], notices = [], writes = [], checks = [], progress = [], events = [], failed = [], outdated = [];
   const ports = {
     path: () => state.path,
     closed: () => state.closed,
@@ -32,10 +32,11 @@ function world(options = {}) {
     recordFailure: (label, error) => `${label}: ${error}`,
     notice: message => { notices.push(message); },
     write: async (...args) => { writes.push(args); if (options.write) await options.write(...args); },
-    failed: task => { failed.push(task); }
+    failed: task => { failed.push(task); },
+    outdated: task => { outdated.push(task); return options.keeps ?? false; }
   };
   const drafts = new MergeDrafts(ports);
-  return { drafts, state, asks, changes, notices, writes, checks, progress, events, failed };
+  return { drafts, state, asks, changes, notices, writes, checks, progress, events, failed, outdated };
 }
 
 test('merge drafts: Stop while the model works forgets the task, and the late result writes and says nothing', async () => {
@@ -85,6 +86,18 @@ test('merge drafts: a source that changed while the model worked is not written,
   assert.equal(w.writes.length, 0);
   assert.deepEqual(w.notices, [t('ui.merge_draft_stale')]);
   assert.equal(w.drafts.tasks.size, 0);
+});
+
+test('merge drafts: a source that changed keeps the answer as a draft when the view takes it: no stale Notice, the chat line says so', async () => {
+  const w = world({ contents: ['one', 'two'], keeps: true });
+  const lines = [], task = { ...newTask('map.md'), failedLine: text => lines.push(text) };
+  w.drafts.start(task, () => {});
+  await flush();
+  w.asks[0].resolve(RESULT);
+  await task.run;
+  assert.deepEqual([w.outdated.length, w.outdated[0]?.draft, w.notices.length, w.writes.length], [1, RESULT, 0, 0]);
+  assert.deepEqual(lines, [t('ui.merge_draft_kept')]);
+  assert.equal(w.drafts.tasks.size, 0, 'the cards are free again');
 });
 
 test('merge drafts: isMerging counts only this map and honours except; stopAll aborts every task, then clears', async () => {

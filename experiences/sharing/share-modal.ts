@@ -16,7 +16,7 @@ import {
 } from "./share-build";
 import {
   ShareExporter,
-  isIllustratedBook,
+  sharedAsBook,
   shareTitleOf,
   type ShareLayout,
   type ShareBuildResult,
@@ -228,7 +228,7 @@ export class ShareModal extends Modal {
 
   onOpen(): void {
     const saveOnly = this.options.saveOnly === true;
-    const book = isIllustratedBook(this.options.source);
+    const book = sharedAsBook(this.options.source);
     this.titleEl.setText(t(saveOnly ? "ui.book_bar_save_html" : book ? "share.title_book" : "share.title"));
     // One sentence says what the file holds; every choice is in 「更多選項」 below it.
     if (!saveOnly) this.holdsEl = this.contentEl.createEl("p", { cls: "vam-modal-intro" });
@@ -427,8 +427,7 @@ export class ShareModal extends Modal {
     return {
       includeDetail: this.includeDetail,
       includeImages: this.includeImages,
-      ...((this.layoutSetting || (this.options.saveOnly && isIllustratedBook(this.options.source))) &&
-      this.includeDetail
+      ...((this.layoutSetting || (this.options.saveOnly && sharedAsBook(this.options.source))) && this.includeDetail
         ? { layout: this.layout }
         : {})
     };
@@ -872,7 +871,7 @@ export class ShareModal extends Modal {
     if (result.mermaidUndrawn) add(t("share.mermaid_undrawn_warning_0", result.mermaidUndrawn), "vam-share-warning");
   }
 
-  /** The book's pictures whose licence is unknown or restricted (read from each picture's own source line); empty unless the file carries notes and images. */
+  /** The pictures whose licence is unknown or restricted (read from each picture's own source line); empty unless the file carries notes and images. */
   private licenceProblems(): {
     topic: string;
     id: string;
@@ -882,11 +881,7 @@ export class ShareModal extends Modal {
     problem: FigureProblem;
   }[] {
     if (!this.includeDetail || !this.includeImages) return [];
-    // A book's file always leaves unknown-licence pictures out (the exporter does it), so only the other problems are offered.
-    const book = isIllustratedBook(this.options.source);
-    const offered = <T extends { problem: FigureProblem }>(items: T[]): T[] =>
-      book ? items.filter(item => item.problem !== "unknown") : items;
-    const embedded = offered(this.exporter.embeddedFigureProblems?.() ?? []).map(item => ({
+    const embedded = (this.exporter.embeddedFigureProblems?.() ?? []).map(item => ({
       topic: this.options.source.notes.get(item.id)?.title ?? "",
       id: item.id,
       index: item.index,
@@ -897,7 +892,7 @@ export class ShareModal extends Modal {
     const own = this.options.source.map.nodes.flatMap(node => {
       const note = this.options.source.notes.get(node.id);
       return figuresOf(shareNoteMarkdown(note)).flatMap(figure =>
-        figure.problem && !(book && figure.problem === "unknown")
+        figure.problem
           ? [
               {
                 topic: note?.title ?? "",

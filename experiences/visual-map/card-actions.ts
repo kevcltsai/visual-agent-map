@@ -288,25 +288,32 @@ const writing = (ctx: CardActionContext, ids: readonly string[]): CardAvailabili
 /** Whether the notes of these cards may lose their text now: no AI is writing one, and none is part of a merge. */
 const notesFree = (ctx: CardActionContext, ids: readonly string[]): CardAvailability =>
   ids.some(id => ctx.aiWriting?.(id)) ? off("ui.split_busy") : merging(ctx, ids);
-/**
- * P1.9: a selection holding an AI-locked or merging card refuses its batch actions (colour, size, position, merge) as a
- * whole, and the reason names those cards.
- */
+/** P1.9: a selection holding a merging card refuses its batch actions (colour, size, position, merge) as a whole, naming those cards. */
+const selectionMerging = (ctx: CardActionContext): CardAvailability => {
+  const busy = ctx.ids.filter(id => ctx.isMerging(id));
+  return busy.length ? { ok: false, reasonKey: "ui.selection_merging_0", reasonArgs: [ctx.titles(busy)] } : OK;
+};
+/** The AI lock keeps the AI out, never the user: of the selection's actions only the merge by AI asks it. */
 const selectionLock = (ctx: CardActionContext): CardAvailability => {
-  const locked = ctx.ids.filter(id => ctx.note(id)?.aiLocked === true || ctx.isMerging(id));
+  const locked = ctx.ids.filter(id => ctx.note(id)?.aiLocked === true);
   if (!locked.length) return OK;
   // English needs its singular for one card.
   return locked.length === 1
     ? { ok: false, reasonKey: "ui.selection_locked_one_0", reasonArgs: [ctx.titles(locked)] }
     : { ok: false, reasonKey: "ui.selection_locked_0_1", reasonArgs: [locked.length, ctx.titles(locked)] };
 };
-const mergeAvailable = (ctx: CardActionContext): CardAvailability =>
-  then(gate(ctx, ["bookAi"]), () =>
-    then(selectionLock(ctx), () => {
-      const reason = ctx.mergeBlock();
-      return reason ? off(reason) : OK;
-    })
-  );
+/** `ai`: the merge by AI, which a locked card refuses; joining the texts as they are is the user's own edit. */
+const mergeAvailable =
+  (ai: boolean) =>
+  (ctx: CardActionContext): CardAvailability =>
+    then(gate(ctx, ["bookAi"]), () =>
+      then(selectionMerging(ctx), () =>
+        then(ai ? selectionLock(ctx) : OK, () => {
+          const reason = ctx.mergeBlock();
+          return reason ? off(reason) : OK;
+        })
+      )
+    );
 const branch = (ctx: CardActionContext, id: string): string[] => {
   const out = [id];
   for (let at = 0; at < out.length; at++)
@@ -899,7 +906,7 @@ const ACTIONS: readonly CardAction[] = [
     surfaces: ["toolbar"],
     order: 290,
     group: 1,
-    available: mergeAvailable,
+    available: mergeAvailable(true),
     run: ctx => ctx.host.merge()
   },
   {
@@ -924,7 +931,7 @@ const ACTIONS: readonly CardAction[] = [
     surfaces: ["toolbar"],
     order: 295,
     group: 2,
-    available: ctx => then(gate(ctx, ["presentation", "readOnly"]), () => selectionLock(ctx)),
+    available: ctx => then(gate(ctx, ["presentation", "readOnly"]), () => selectionMerging(ctx)),
     run: (ctx, options) => ctx.host.openBatchColor(options?.opener)
   },
   {
@@ -939,7 +946,7 @@ const ACTIONS: readonly CardAction[] = [
     order: 296,
     group: 2,
     applies: ctx => !ctx.aimMap,
-    available: ctx => then(gate(ctx, ["presentation", "readOnly"]), () => selectionLock(ctx)),
+    available: ctx => then(gate(ctx, ["presentation", "readOnly"]), () => selectionMerging(ctx)),
     run: (ctx, options) => ctx.host.openBatchSize(options?.opener)
   },
   {
@@ -951,7 +958,7 @@ const ACTIONS: readonly CardAction[] = [
     order: 320,
     group: 2,
     available: ctx =>
-      then(gate(ctx, ["bookStructure"]), () => then(selectionLock(ctx), () => merging(ctx, selectionBranches(ctx)))),
+      then(gate(ctx, ["bookStructure"]), () => then(selectionMerging(ctx), () => merging(ctx, selectionBranches(ctx)))),
     run: ctx => ctx.host.chooseParent(false)
   },
   {
@@ -987,7 +994,7 @@ const ACTIONS: readonly CardAction[] = [
     surfaces: ["more"],
     order: 334,
     group: 1,
-    available: mergeAvailable,
+    available: mergeAvailable(false),
     run: ctx => ctx.host.mergePlain()
   },
   {

@@ -1091,6 +1091,12 @@ export const en = {
   "log.merge_check_warning": "AI merge check: source content not preserved",
   "ui.merge_draft_stale":
     "A source card changed or left the map, so nothing was merged. To merge, select the cards again.",
+  "ui.merge_draft_about":
+    "These cards were changed while AI was merging them, so the draft does not have those changes, and it was not checked for lost numbers or links. “Use this one” makes the merged card; the cards it replaces keep their notes in Unassigned, and Undo takes it back. The draft is kept until you close Obsidian.",
+  "ui.merge_draft_about_parent":
+    "These cards were changed while AI was merging them, so the draft does not have those changes, and it was not checked for lost numbers or links. “Use this one” replaces the text of the parent card; the cards under it that it takes in keep their notes in Unassigned. Undo takes it all back. The draft and the parent card's old version are kept until you close Obsidian.",
+  "ui.merge_draft_kept":
+    "The cards were changed while AI was merging them, so nothing was merged. What AI wrote waits as a draft under “to look at” above the map.",
   "log.merge_failed": "AI merge failed",
   "ui.merge_saved_refresh_failed": "Merged, but the view failed to refresh. Reopen the map.",
   "error.merge_rollback_failed": "Merge failed and could not be fully undone. Check the Unassigned folder.",
@@ -1225,9 +1231,10 @@ export const en = {
   "ui.card_action_off_folder_copy":
     "View only: this map is a copy of a folder. Use Duplicate in the title menu to make your own",
   "ui.selection_locked_one_0":
-    "△ 1 of them is locked or being merged ({0}), so this group cannot change color, size, position or merge. Take it out of the selection, or unlock it first.",
+    "△ {0} is locked, so AI cannot merge this group. To merge without AI, choose “⋯” → “Join them as they are, without AI”, or unlock it first.",
   "ui.selection_locked_0_1":
-    "△ {0} of them are locked or being merged ({1}), so this group cannot change color, size, position or merge. Take them out of the selection, or unlock them first.",
+    "△ {0} of them are locked ({1}), so AI cannot merge this group. To merge without AI, choose “⋯” → “Join them as they are, without AI”, or unlock them first.",
+  "ui.selection_merging_0": "△ Being merged: {0}. Wait until it is done, or take it out of the selection.",
   "ui.batch_color": "Color ▾",
   "ui.batch_color_title_0": "Color for {0} cards",
   "ui.batch_color_mixed": "Mixed",
@@ -3050,7 +3057,7 @@ export const en = {
   "share.tree_option_question_0": "Issue tree: {0}",
   "share.tree_option_book_0_1": "Book tree: {0} · {1}",
   "share.tree_option_book_unknown_0": "Book tree: {0} · kind unknown",
-  "share.tree_option_all": "The whole map (every tree)",
+  "share.tree_option_all": "The whole map (every tree, as a mind map)",
   "share.tree_current_0": "Sharing: {0}",
   "share.tree_change": "Pick another tree",
   "share.tree_kind_unknown_0":
@@ -3312,10 +3319,10 @@ export const en = {
     "Right-click a picture in a note to make a version of it in another language. Needs a Codex model; Claude cannot draw images.",
   "ui.settings_map_chat_records_name": "Save map AI conversations",
   "ui.settings_map_chat_records_desc":
-    "Saved in each mind map's folder so you can pick up where you left off, and kept for later analysis. The content includes your notes; VAM does not upload it, but if you sync your vault, the records sync with it.",
+    "Saved in each mind map's folder so you can pick up where you left off, and kept for later analysis; the conversations on single cards too. The content includes your notes; VAM does not upload it, but if you sync your vault, the records sync with it. Off: nothing new is saved.",
   "ui.map_chat_records_off_title": "Also delete the saved conversations?",
   "ui.map_chat_records_off_body_0":
-    "Saved conversations: {0}. If you keep them, you can pick them up again after turning this back on.",
+    "Saved conversations: {0}. If you keep them, you can pick them up again after turning this back on. The conversations on single cards stay either way.",
   "ui.map_chat_records_keep": "Keep",
   "ui.map_chat_records_delete_0": "Delete conversations ({0})",
   "ui.map_chat_record_failed": "This chat was not saved. Copy what you need first.",
@@ -3425,7 +3432,7 @@ export const en = {
     "The sources of this answer could not be checked this time. Checking them runs a full research of this card, which takes a while.",
   "ui.map_chat_quick_request_0": "Quick research: {0}",
   "ui.map_chat_keep": "Save conversations",
-  "ui.map_chat_keep_on": "In this map's folder: Chats/records",
+  "ui.map_chat_keep_on": "In this map's folder: Chats",
   "ui.map_chat_unsure_0_1": "I am not sure about “{0}”: {1}.",
   "ui.map_chat_unsure_web_off_0_1":
     "I am not sure about “{0}”: {1}. To check it, turn on “Web research” in the research settings.",
@@ -4429,6 +4436,10 @@ export const en = {
     "{0} may hold text you wrote. What is known to be yours stays; the old version of the rest is kept until you close Obsidian.",
   "ui.research_rest_0": "Finish the other {0} cards",
   "ui.research_blocked_by_refit": "A branch of this map is being rewritten. Stop it or wait until it is done.",
+  "ui.research_draft_kept":
+    "You changed this card while AI was working, so what AI wrote waits as a draft and your words are untouched. Open “to look at” above the map to use it or not.",
+  "ui.research_draft_about":
+    "You changed this card while AI was working. “Use this one” writes this text into the card; Undo takes it back. It uses no more AI: this text has not been proofread and has no new pictures or charts. The draft and the old version are kept until you close Obsidian.",
   "ui.plan_then_search": "Plan, then look up",
   "ui.sentence_end": ".",
   "ui.other_language_0_1":
@@ -4754,6 +4765,8 @@ export const en = {
   "ui.run_left_not_started": "The research did not start. Press “Research all” again.",
   "ui.run_left_text_kept": "The text inside was replaced. The old version is kept until you close Obsidian.",
   "ui.run_left_quiet": "Clear these reminders",
+  "ui.run_left_quiet_drafts": "Clear these reminders and drafts",
+  "ui.run_left_draft": "AI finished, but you changed a card meanwhile. What it wrote waits as a draft.",
   "ui.run_replaced_0": "{0} with new text",
   "ui.run_replaced_close": "Clear these reminders. The earlier versions are kept until you close Obsidian.",
   "ui.merged_cards_relinked_0":
@@ -5248,7 +5261,13 @@ export const en = {
     "VAM kept {0} earlier versions of your notes and never deleted one. From now on an earlier version is kept until you close Obsidian. Delete the ones from before? They cannot be brought back.",
   "ui.old_versions_delete": "Delete them",
   "ui.old_versions_keep": "Keep them",
-  "ui.deleted_notes_folder_0": "Deleted notes {0}"
+  "ui.deleted_notes_folder_0": "Deleted notes {0}",
+  "ui.draft_title_0": "AI draft (not used yet): {0}",
+  "ui.draft_use": "Use this one",
+  "ui.draft_drop": "Discard",
+  "ui.draft_not_used":
+    "It could not be put in place: the card is being changed right now. The draft is still here; try again.",
+  "ui.draft_card_gone": "It could not be put in place: a card it is for is no longer on this map. Copy what you need."
 } as const;
 
 export type TranslationKey = keyof typeof en;

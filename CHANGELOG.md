@@ -113,6 +113,16 @@
 - The file of a note follows the name of its card, so typing `[[` and the name finds it. A file you named yourself stays, and so does one when Obsidian would interrupt you to ask about links; "Sync card names and filenames" still does those.
 - A map whose file you renamed is no longer reported as missing its map, and nothing puts a second map beside it.
 - "Maintenance and diagnostics…" can find the pictures in your maps' folders that no note or map uses. You pick which ones go to the trash; nothing is removed by itself.
+- A summary bracket stays over its own cards: a card you move away from the others leaves the bracket. Before, the bracket stretched over cards in between that its words were never about, and AI read it that way too. A card you move in between still joins it.
+- Removing a card takes the text blocks that hang on it along. They come back with it, by Undo or from "Recently removed". Before, they stayed behind and lay over the next card.
+- Delete or Backspace with several cards selected removes them all, as "Remove selected" does. Before, nothing happened.
+- Removing a picture, a text block, a bracket or a frame now says so and offers Undo, as removing a card does. The message goes away once you undo.
+- A card that grows makes the text blocks hanging on the cards below it move too, and a branch that becomes a tree of its own no longer lands on one.
+- Removing a card that another mind map cites says which map that is.
+- The window that asks which version of a map to keep now stays until you choose one. Before, closing it with ✕, Esc or a press beside it threw away what you had changed on the map.
+- "Tidy map" no longer says that summary brackets stay behind: they move with their cards.
+- When AI moves a card to another branch, the cards there and in the branch it left stay as you arranged them: the place it left closes up, and only cards in its way make room. Before, whole branches were arranged again.
+- Moving a card out of a summary bracket no longer throws other cards far across the map.
 
 ## [0.40.0] - 2026-12-25
 

@@ -4,14 +4,22 @@ import {
   treeTextNodes,
   type AnnotatedImageItem,
   type CanvasItem,
-  type TextItem
+  type TextItem,
+  isTextItem
 } from "./canvas-items";
 import { MapCanvas } from "./map-canvas";
 import { alignSiblingsToScreen } from "./presentation-order";
 import { TopicSelection } from "./topic-selection";
 import { type GrowthReason, type LayoutHeights } from "./height-ledger";
 import { MapSession } from "./session/map-session";
-import { descendants, type MapDocument, type MapNode, supersededAimNodeIds, visibleNodes } from "../../map-model";
+import {
+  clone,
+  descendants,
+  type MapDocument,
+  type MapNode,
+  supersededAimNodeIds,
+  visibleNodes
+} from "../../map-model";
 import { CARD_WIDTH } from "../../map-graph";
 import {
   cardsOverlapAny,
@@ -25,7 +33,6 @@ import {
   type LayoutKind
 } from "../../map-layout";
 import { closeGap, reopenGap, type ClosedGap, type CloseGapOptions, type GapBox } from "../../layouts/close-gap";
-import { pushAffected } from "../../layouts/push";
 import {
   arrangeMapWithRings,
   arrangeNewBranchWithRings,
@@ -39,7 +46,7 @@ import {
 import { placeNewMember, ringMembers, type Rect as RingRect } from "./image-ring";
 import { imageRootBar, imageRootIndex } from "./image-root";
 import { branchDirectionResolver } from "./tree-edge-rules";
-import { ringTreeIds } from "../../map-layout-text";
+import { coversText, pushAffectedWithText, ringTreeIds } from "../../map-layout-text";
 import { carryFoldedBranches } from "./folded-branch";
 import { TEXT_AUTO_WIDTH_MAX } from "./canvas-items";
 import { TEXT_WIDTH_MIN } from "./canvas-items";
@@ -249,10 +256,16 @@ export class MapLayout {
       sides.every(keeps => keeps(dx, dy))
     );
   }
-  /** True when a card that grew covers another card or, unless `coveringOnly`, left it less than the usual space (the tag above it needs that too). */
+  /**
+   * True when a card that grew covers another card or, unless `coveringOnly`, left it less than the usual space (the tag above it needs
+   * that too) or lies on a text block. A block alone never moves a map that is only opened, nor lays the whole map out again.
+   */
   crowded(map: MapDocument, grown: ReadonlySet<string>, coveringOnly = false): boolean {
     const room = coveringOnly ? 0 : this.roomUnder(map);
-    return cardsOverlapAny(map.nodes, grown, this.cardHeightOf, this.cardWidthOf, room);
+    return (
+      cardsOverlapAny(map.nodes, grown, this.cardHeightOf, this.cardWidthOf, room) ||
+      (!coveringOnly && coversText(map.nodes, map.canvasItems ?? [], grown, this.cardHeightOf, this.textWidthOf))
+    );
   }
   /** True when a card stands exactly the layout's space below where `id` would end at height `bare`, and `height` reaches over it. Heights are read as whole px, so the picture and the card can be 1 px apart. */
   placedUnder(map: MapDocument, id: string, bare: number, height: number): boolean {
@@ -272,35 +285,42 @@ export class MapLayout {
       );
     });
   }
-  /** Pushes apart what the cards `moving` (grown or just unfolded, at their stored places) cover, with the siblings after it (`spare`: only those without room for the push); every other card keeps its x and y. */
+  /** Pushes apart what the cards `moving` (grown or just unfolded, at their stored places) cover, with the siblings after it (`spare`: only those without room for the push; `asOne`: nothing stays between the moving cards either); every other card keeps its x and y. */
   pushFrom(map: MapDocument, moving: ReadonlySet<string>, room = 0, spare = false): void {
     const items = map.canvasItems ?? [];
     const hints = pushHintsFor(map, this.mapCanvas.cardEls, this.mapCanvas.summaryEls);
     const fixed = ringTreeIds(map.nodes, items);
-    const { nodes } = pushAffected(map.nodes, moving, {
-      fixed: new Set([...(hints.fixed ?? []), ...fixed]),
-      boxOf: hints.boxOf,
-      heightOf: this.cardHeightOf,
-      decorations: hints.decorations ?? [],
-      layout: { direction: layoutOf(map).direction, gap: resolveLayout(layoutOf(map)).gap },
-      settleMoving: true,
-      room,
-      spare
-    });
-    this.take(map, { nodes, items }, fixed);
+    const out = pushAffectedWithText(
+      map.nodes,
+      items,
+      moving,
+      {
+        fixed: new Set([...(hints.fixed ?? []), ...fixed]),
+        boxOf: hints.boxOf,
+        heightOf: this.cardHeightOf,
+        decorations: hints.decorations ?? [],
+        layout: { direction: layoutOf(map).direction, gap: resolveLayout(layoutOf(map)).gap },
+        settleMoving: true,
+        room,
+        spare
+      },
+      this.textWidthOf,
+      !spare
+    );
+    this.take(map, out, fixed);
   }
   /**
    * Takes the branches under `topIds` off `map` and closes the places they took (layouts/close-gap.ts), their text blocks and
    * folded branches along: a map as tall as before with a third of it empty is hard to read. What each closed is handed back.
    */
-  removeBranches(map: MapDocument, topIds: readonly string[]): Map<string, ClosedGap> {
+  removeBranches(map: MapDocument, topIds: readonly string[], rows?: number): Map<string, ClosedGap> {
     const closed = new Map<string, ClosedGap>();
     const gone = new Set(topIds.flatMap(id => [id, ...descendants(map.nodes, id)]));
     this.withTexts(map, (nodes, options) => {
       let left = nodes;
       if (!map.aim)
         for (const id of topIds) {
-          const out = closeGap(left, id, options);
+          const out = closeGap(left, id, { ...options, rows });
           left = out.nodes;
           closed.set(id, out.closed);
         }
@@ -312,6 +332,88 @@ export class MapLayout {
   /** The branch `id` is back in `map`: the cards that came closer when it left make room again. */
   reopen(map: MapDocument, id: string, closed: ClosedGap, isBefore: (id: string) => boolean | undefined): void {
     if (!map.aim) this.withTexts(map, (nodes, options) => reopenGap(nodes, id, closed, options, isBefore));
+  }
+  /** `ids` came to `parentId` from another place of the map: only what has to make room for them moves (B22). */
+  arrangeMoved(map: MapDocument, parentId: string, ids: Set<string>): void {
+    this.arrangeBranch(map, parentId, ids, undefined, undefined, false, true);
+  }
+  /**
+   * `ids` came to `parentId` from another place of the map, right in front of its child `beforeId`: they take the place that child
+   * stands at, and only what has to make room moves. False, and nothing done, where the arrangement decides the places itself
+   * (radial, timeline, fishbone, the ring around a picture), in a folded branch, where nothing is seen, or where it would put them on
+   * the other side of the parent than `beforeId` (balanced). `opened`: the parent was folded, so all its cards came to light and need room too.
+   */
+  arrangeBefore(map: MapDocument, parentId: string, ids: Set<string>, beforeId: string, opened = false): boolean {
+    if (map.aim || !this.placesLocally(map)) return false;
+    const branchOf = (id: string): Set<string> => new Set([id, ...descendants(map.nodes, id)]);
+    const row = map.nodes.filter(node => node.parentId === parentId && !ids.has(node.id));
+    const others = new Set(row.flatMap(node => [...branchOf(node.id)]));
+    const ringed = ringTreeIds(map.nodes, map.canvasItems ?? []);
+    if ([...ids, ...others].some(id => ringed.has(id))) return false;
+    // In a branch nobody sees (a card further up is folded) there is no place to measure.
+    if (!visibleNodes(map.nodes).some(node => node.id === beforeId)) return false;
+    // Their own shape beside the parent, as if they were its only children.
+    const alone: MapDocument = {
+      ...map,
+      nodes: map.nodes.filter(node => !others.has(node.id)).map(node => ({ ...node })),
+      canvasItems: clone(map.canvasItems ?? [])
+    };
+    this.arrangeMoved(alone, parentId, ids);
+    const across = ["down", "up"].includes(this.directionOf(map, parentId));
+    const parentX = map.nodes.find(node => node.id === parentId)!.x;
+    const right = (node: MapNode | undefined): boolean => across || (node?.x ?? 0) >= parentX;
+    const next = row.find(node => node.id === beforeId);
+    if (!next || right(alone.nodes.find(node => ids.has(node.id) && node.parentId === parentId)) !== right(next))
+      return false;
+    const spanOf = (nodes: readonly MapNode[], branch: ReadonlySet<string>): { start: number; end: number } => {
+      // What a folded card holds is not seen and takes no place.
+      const cards = visibleNodes([...nodes]).filter(node => branch.has(node.id));
+      const start = (node: MapNode): number => (across ? node.x : node.y);
+      const size = (node: MapNode): number =>
+        across ? CARD_WIDTH : (this.cardHeightOf(node.id) ?? DEFAULT_CARD_HEIGHT);
+      return {
+        start: Math.min(...cards.map(start)),
+        end: Math.max(...cards.map(node => start(node) + size(node)))
+      };
+    };
+    const shift = (branch: ReadonlySet<string>, by: number): void => {
+      const texts = (map.canvasItems ?? []).filter(isTextItem).filter(item => branch.has(item.parentId ?? ""));
+      for (const at of [...map.nodes.filter(node => branch.has(node.id)), ...texts])
+        if (across) at.x += by;
+        else at.y += by;
+    };
+    const place = <T extends { id: string }>(
+      list: readonly T[],
+      from: readonly { id: string; x: number; y: number }[]
+    ) => {
+      const at = new Map(from.map(({ id, x, y }) => [id, { x, y }]));
+      for (const item of list) Object.assign(item, at.get(item.id));
+    };
+    place(
+      map.nodes,
+      alone.nodes.filter(node => ids.has(node.id))
+    );
+    place(
+      (map.canvasItems ?? []).filter(isTextItem),
+      alone.canvasItems!.filter(isTextItem).filter(item => ids.has(item.parentId ?? ""))
+    );
+    const own = spanOf(map.nodes, ids);
+    const from = spanOf(map.nodes, branchOf(beforeId)).start;
+    shift(ids, from - own.start);
+    // The ones after them make room in their order, up to the first free space that takes it.
+    const { gap } = resolveLayout(layoutOf(map));
+    const moved = new Set(opened ? [...ids, ...others] : ids);
+    let end = from + own.end - own.start + gap;
+    for (const node of row.slice(row.indexOf(next)).filter(node => right(node) === right(next))) {
+      const branch = branchOf(node.id);
+      const span = spanOf(map.nodes, branch);
+      if (span.start >= end) break;
+      shift(branch, end - span.start);
+      end += span.end - span.start + gap;
+      for (const id of branch) moved.add(id);
+    }
+    this.pushFrom(map, moved, 0, true);
+    return true;
   }
   /** Runs `work` on the cards of `map` and the text blocks that hang under them, and takes the places it gives. */
   private withTexts(map: MapDocument, work: (nodes: MapNode[], options: CloseGapOptions) => MapNode[]): void {
@@ -401,7 +503,9 @@ export class MapLayout {
     minTop?: number,
     sizes: TextSizes = { widthOf: this.textWidthOf, heightOf: this.cardHeightOf },
     /** A batch (a chat reply's cards, made one by one) never pans the view for the selected card. */
-    keepView = false
+    keepView = false,
+    /** See PushHints. */
+    spare = false
   ): void {
     // The selected card may be pushed by the arrangement: the view pans (only) so it stays where the eye was.
     const selectedId = this.selection?.state.selected;
@@ -416,7 +520,7 @@ export class MapLayout {
       minTop,
       layoutOf(map),
       sizes.widthOf,
-      pushHintsFor(map, this.mapCanvas.cardEls, this.mapCanvas.summaryEls)
+      { ...pushHintsFor(map, this.mapCanvas.cardEls, this.mapCanvas.summaryEls), spare }
     );
     this.take(map, out);
     const after = from && selectedId ? map.nodes.find(node => node.id === selectedId) : undefined;

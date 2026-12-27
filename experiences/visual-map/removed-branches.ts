@@ -18,6 +18,7 @@ import {
   type AnchorRelation,
   type CanvasItem,
   isAnnotatedImage,
+  isTextItem,
   type SummaryItem,
   type TextItem
 } from "./canvas-items";
@@ -154,9 +155,21 @@ export function rememberRemoved(
   });
   if (records.length) map.removedBranches = [...raw(map), ...records];
 }
+/**
+ * Takes the text blocks off `map` that hang on the cards `ids`, which left it: alone they would stand over whatever takes the place, and
+ * read as a note on that. The record of the removal keeps them, and they come back with their card. One that a staying card follows stays.
+ */
+export function takeHangingTexts(map: MapDocument, ids: ReadonlySet<string>): void {
+  if (!map.canvasItems) return;
+  const followed = new Set(map.nodes.map(node => node.afterTextId));
+  map.canvasItems = map.canvasItems.filter(item => !hangsOn(item, ids) || followed.has(item.id));
+  if (!map.canvasItems.length) delete map.canvasItems;
+}
+const hangsOn = (item: CanvasItem, ids: ReadonlySet<string>): item is TextItem =>
+  isTextItem(item) && ids.has(item.parentId ?? "");
 /** Whether a canvas item points at one of these cards. */
 function names(item: CanvasItem, ids: ReadonlySet<string>): boolean {
-  if (item.kind === "text") return !!(item as TextItem).links?.some(id => ids.has(id));
+  if (item.kind === "text") return hangsOn(item, ids) || !!(item as unknown as TextItem).links?.some(id => ids.has(id));
   if (item.kind === "summary") {
     const { parentId, members } = item as SummaryItem;
     return ids.has(parentId) || members.some(id => ids.has(id));
@@ -193,6 +206,7 @@ export function putBranchBack(
     atHome && parent && record.parentAt
       ? { x: parent.x - record.parentAt.x, y: parent.y - record.parentAt.y }
       : { x: 0, y: 0 };
+  bringTextsBack(map, record, new Set(back.keys()), parentId, moved);
   const texts = new Set((map.canvasItems ?? []).filter(item => item.kind === "text").map(item => item.id));
   for (const node of back.values()) {
     // A card in between that can't come back leaves its place to the one above it.
@@ -229,6 +243,38 @@ export function putBranchBack(
   if (left.length) map.removedBranches = left;
   else delete map.removedBranches;
   return { ids: [...ids], parentId, atHome, missing, lostRelations };
+}
+/**
+ * The text blocks that left with their card stand on it again. When that card can't come back, its words stay on the nearest card above
+ * it that is there: the record that kept them goes.
+ */
+function bringTextsBack(
+  map: MapDocument,
+  record: RemovedBranchRecord,
+  back: ReadonlySet<string>,
+  under: string | null,
+  moved: { x: number; y: number }
+): void {
+  const parentIn = new Map(record.cards.map(({ node }) => [node.id, node.parentId]));
+  const there = new Set((map.canvasItems ?? []).map(item => item.id));
+  const texts = record.canvas.flatMap((item): TextItem[] => {
+    if (!hangsOn(item, new Set(parentIn.keys())) || there.has(item.id)) return [];
+    const { links, parentId, ...rest } = item;
+    let on = parentId ?? null;
+    while (on && parentIn.has(on) && !back.has(on)) on = parentIn.get(on) ?? null;
+    const card = on && back.has(on) ? on : under;
+    const linked = links?.filter(id => back.has(id) || map.nodes.some(node => node.id === id));
+    return [
+      {
+        ...rest,
+        x: item.x + moved.x,
+        y: item.y + moved.y,
+        ...(card && { parentId: card }),
+        ...(linked?.length && { links: linked })
+      }
+    ];
+  });
+  if (texts.length) map.canvasItems = [...(map.canvasItems ?? []), ...texts];
 }
 /** Points the canvas items of a record at the cards in `ids` again; what the user changed on them since stays. */
 function linkCanvasBack(map: MapDocument, was: readonly CanvasItem[], ids: ReadonlySet<string>): void {

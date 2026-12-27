@@ -844,3 +844,51 @@ test('A4: F2 on the view scope edits the focused card title in place and passes 
   const card = h.card('leaf'); card.handlers.get('keydown')({ key: 'F2', target: card, defaultPrevented: true, preventDefault() {} });
   assert.equal(h.view.cardTextEdit.inlineName, null, 'the card handler does not start a second edit when the scope already handled F2');
 });
+
+test('Delete with cards picked removes all of them, as Remove selected does; a held key does it once', async () => {
+  for (const key of ['Delete', 'Backspace']) {
+    const h = await harness(), before = h.view.history.past.length;
+    setSelection(h.view, true, [h.ids.leaf, h.ids.branch]);
+    assert.equal(send(h, 'leaf', key).defaultPrevented, true, `${key} is taken`);
+    send(h, 'leaf', key, { repeat: true });
+    await until(() => h.map().nodes.length === 1);
+    for (let i = 0; i < 4; i++) await tick();
+    assert.equal(h.view.history.past.length, before + 1, 'one history step');
+    assert.equal(String(h.Notice.all.at(-1).message), 'Removed 3 cards (Leaf, Branch). Undo to bring them back.');
+  }
+});
+
+test('Delete with cards picked says why when AI is writing one of them', async () => {
+  const h = await harness();
+  h.view.researchPaint; // the context asks the view which cards AI is writing
+  h.view.topicRemoval.host.aiWriting = card => card.id === h.ids.kid;
+  setSelection(h.view, true, [h.ids.branch]);
+  send(h, 'branch', 'Delete');
+  for (let i = 0; i < 6; i++) await tick();
+  assert.equal(h.map().nodes.length, 4, 'nothing left the map');
+  assert.equal(String(h.Notice.all.at(-1).message), '"Kid" is being researched; remove it when that finishes');
+});
+
+test('a picture, a text block, a bracket or a frame that is removed says so and offers Undo, as a card does', async () => {
+  const h = await harness();
+  const items = [
+    { id: 'img-1', kind: 'image', path: 'Pictures/shop front.png', x: 900, y: 0, w: 200, h: 100 },
+    { id: 'txt-1', kind: 'text', text: 'Ask the landlord first', x: 900, y: 300, parentId: h.ids.leaf },
+    { id: 'sum-1', kind: 'summary', parentId: h.ids.root, members: [h.ids.leaf, h.ids.branch], text: 'Both this month' },
+    { id: 'frame-1', kind: 'boundary', members: [h.ids.leaf, h.ids.branch] }
+  ];
+  await h.view.mapWrite.mapChange(map => { map.canvasItems = items; });
+  const names = { 'img-1': 'shop front.png', 'txt-1': 'Ask the landlord first', 'sum-1': 'Both this month', 'frame-1': 'Frame' };
+  const remove = { 'txt-1': id => h.view.textNodes.removeTextItem(id), 'sum-1': id => h.view.summaries.removeSummaryItem(id) };
+  for (const [id, name] of Object.entries(names)) {
+    const before = JSON.stringify(h.map().canvasItems);
+    await (remove[id] ?? (key => h.view.canvasItemEdits.removeCanvasItem(key)))(id);
+    for (let i = 0; i < 4; i++) await tick();
+    assert.equal(h.map().canvasItems?.some(item => item.id === id) ?? false, false, `${id} left`);
+    const notice = h.Notice.all.at(-1);
+    assert.equal(String(notice.message), `Removed "${name}". Undo to bring it back.`);
+    await h.view.historyTravel.travel(false);
+    assert.equal(JSON.stringify(h.map().canvasItems), before, `${id} is back`);
+    assert.equal(notice.hidden, true, 'and the notice, no longer true, is gone');
+  }
+});

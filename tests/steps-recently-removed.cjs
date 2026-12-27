@@ -3,6 +3,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { load, fixture, DEFAULT_SETTINGS, obsidian, core, withExpansionCoordinator } = require('./support.cjs');
 const dom = require('./support-dom.cjs');
+const two = require('./support-two-maps.cjs');
 const { element, find, findAll } = dom;
 // Values made inside the bundle have other prototypes: compared as JSON.
 const same = (a, b, why) => assert.deepEqual(JSON.parse(JSON.stringify(a)), JSON.parse(JSON.stringify(b)), why);
@@ -279,4 +280,119 @@ test('a bracket that moved on, or became a text block, stays as it is when a car
     rb.putBranchBack(after, record, parked);
     same(after.canvasItems, [now]);
   }
+});
+
+test('a text block hanging on a removed card leaves with it and comes back with it, in one undo step each', async () => {
+  for (const picked of [false, true]) {
+    const h = await harness(), view = await h.open();
+    const card = title => view.map.nodes.find(node => node.id === h.made[title].id);
+    await view.mapWrite.mapChange(map => { map.canvasItems = [
+      { id: 'txt-1', kind: 'text', text: 'Ask the landlord first', x: 1200, y: 500, parentId: h.made.Lease.id },
+      { id: 'txt-2', kind: 'text', text: 'Free words', x: 1200, y: 900, links: [h.made.Lease.id] }
+    ]; });
+    const items = async () => (await h.repo.readMap(MAP)).canvasItems ?? [];
+    const before = JSON.stringify([await h.shape(), await items()]);
+    if (picked) { view.selection.toggleMultiSelect(); view.selection.replaceMulti([h.made.Rent.id]); view.topicRemoval.removeSelectedNow(); }
+    else await view.topicRemoval.removeToUnassigned(card('Rent'), true);
+    await h.settle();
+    same((await items()).map(item => item.id), ['txt-2'], 'it does not stay behind over what takes the place; free words do');
+    await view.historyTravel.travel(false);
+    assert.equal(JSON.stringify([await h.shape(), await items()]), before, 'undone');
+    await view.historyTravel.travel(true);
+    const { rows, button } = await h.list(view);
+    button(rows[0]).click();
+    await h.settle();
+    const [text] = (await items()).filter(item => item.id === 'txt-1'), lease = card('Lease');
+    same([text.text, text.parentId, text.x - lease.x, text.y - lease.y], ['Ask the landlord first', h.made.Lease.id, 400, 0]);
+  }
+});
+
+test('the words of a text block whose card can not come back go to the nearest card above it that is there', () => {
+  const words = { id: 't', kind: 'text', text: 'words', x: 700, y: 90, parentId: 'b1' };
+  const before = tree({ canvasItems: [words] }), after = without(before, ['b', 'b1', 'b2']);
+  rb.takeHangingTexts(after, new Set(['b', 'b1', 'b2']));
+  const record = remember(after, before, ['b']);
+  rb.putBranchBack(after, record, node => (node.id === 'b1' ? undefined : parked(node)));
+  same(after.canvasItems.map(item => [item.id, item.text, item.parentId]), [['t', 'words', 'b']]);
+});
+
+test('removing a card that another map cites says which map', async () => {
+  const h = await harness();
+  const ref = { id: 'ref-1', mapId: 'map-r', nodeId: h.made.Staff.id, parentId: 'x', x: 0, y: 0, pathHint: MAP };
+  const other = `${TOPICS}/map-o/Map.md`;
+  await h.repo.ensureTopicFolders(`${TOPICS}/map-o`);
+  const doc = { id: 'map-o', title: 'Opening plan', version: 1, nodes: [], viewport: { x: 0, y: 0, zoom: 1 } };
+  await h.app.vault.create(other, core.serializeMap(doc));
+  const card = await h.repo.createNote('Team', 'gpt-6-luna', doc, other, 'workspace');
+  doc.nodes.push(card); doc.knowledgeRefs = [{ ...ref, parentId: card.id }];
+  await h.repo.saveMap(other, doc);
+  const view = await h.open(), node = title => view.map.nodes.find(item => item.id === h.made[title].id);
+  await view.topicRemoval.removeToUnassigned(node('Shop'), false);
+  await h.settle();
+  assert.deepEqual(h.notices, [], 'nobody cites Shop');
+  await view.topicRemoval.removeToUnassigned(node('Staff'), false);
+  await h.settle();
+  assert.deepEqual(h.notices.map(String), ['"Opening plan" cites "Staff" and can’t read it now. Undo, and it can again.']);
+});
+
+test('every way a cited card leaves its map says so, and undoing takes the message away', async () => {
+  const cited = h => h.shown.filter(notice => /cites "Q"/.test(String(notice.message)));
+  const both = h => h.viewA.map.nodes.filter(node => [h.ids.q, h.ids.r].includes(node.id)).map(({ id, path }) => ({ id, path }));
+  const merge = (h, target) => h.viewA.mergeFlow.mergeSelected('Both', { path: two.MAP_A, mapId: h.viewA.map.id, parentId: null, targetId: target?.id ?? null, sources: [...(target ? [{ id: target.id, path: target.path }] : []), ...both(h)] });
+  const ways = {
+    'removed': h => h.viewA.topicRemoval.removeToUnassigned(h.node('q'), true),
+    'removed, its cards handed on': h => h.viewA.topicRemoval.removeToUnassignedEntry(h.node('q'), false, h.ids.z),
+    'picked and removed': h => { h.viewA.selection.setSelected(h.ids.q); h.viewA.selection.replaceMulti([h.ids.q, h.ids.r]); return h.viewA.topicRemoval.removeSelected(); },
+    'merged into a new card': h => merge(h),
+    'merged into the card above': h => merge(h, h.node('p')),
+    'made a map of its own': async h => { h.viewA.knowledgeRefLayer.split.start(h.node('q')); for (let i = 0; i < 40; i++) await h.idle(); }
+  };
+  for (const [way, go] of Object.entries(ways)) for (const early of [false, true]) {
+    const h = await two.markedMap();
+    await h.repo.updateMap(two.MAP_B, map => { map.knowledgeRefs = [{ id: 'ref-1', mapId: 'map-a', nodeId: h.ids.q, parentId: h.ids.anchor, x: 0, y: 0, pathHint: two.MAP_A }]; });
+    await h.viewB.mapDiskSync.synchronize();
+    const { vault } = h.app, read = vault.cachedRead.bind(vault); let open = () => {}, asked = 0;
+    // The other maps are read slowly: the step is undone before the answer is there.
+    if (early) vault.cachedRead = async file => { if (file.path === two.MAP_B) { asked++; await new Promise(done => { open = done; }); } return read(file); };
+    await go(h); await h.idle(); await h.idle();
+    assert.deepEqual(h.errors, [], way);
+    if (!early) assert.deepEqual(cited(h).map(notice => notice.hidden), [false], way);
+    else assert.equal(asked, 1, way);
+    await h.viewA.historyTravel.travel(false); await h.idle();
+    if (early) { open(); await h.idle(); await h.idle(); assert.deepEqual(cited(h), [], `${way}, undone before the answer`); }
+    else assert.deepEqual(cited(h).map(notice => notice.hidden), [true], `${way}, undone`);
+  }
+});
+
+test('a card that grows pushes a text block out of the way, and the text block of a card that is pushed goes along', async () => {
+  const h = await harness(), view = await h.open();
+  const id = title => h.made[title].id;
+  await view.mapWrite.mapChange(map => { map.canvasItems = [
+    { id: 'txt-own', kind: 'text', text: 'under its card', x: 800, y: 420, parentId: id('Street'), width: 200 },
+    { id: 'txt-next', kind: 'text', text: 'beside Lease', x: 1100, y: 500, parentId: id('Lease'), width: 200 }
+  ]; });
+  let tall = false;
+  view.mapLayout.cardHeightOf = key => (key.startsWith('txt-') ? 40 : tall && key === id('Street') ? 500 : 180);
+  view.mapLayout.textWidthOf = () => 200;
+  const now = async () => { const map = await h.repo.readMap(MAP); return key => map.nodes.find(node => node.id === key) ?? map.canvasItems.find(item => item.id === key); };
+  const was = await now();
+  tall = true;
+  await view.mapWrite.mapChange(map => view.mapLayout.cardsGrew(map, new Set([id('Street')]), 'resized'));
+  const at = await now(), street = at(id('Street')), own = at('txt-own'), lease = at(id('Lease'));
+  same([street.x, street.y], [800, 200], 'the card that grew stays');
+  assert.ok(own.y >= street.y + 500, `its text block is clear of it: ${own.y}`);
+  assert.ok(lease.y >= own.y + 40, `Lease makes room for both: ${lease.y}`);
+  assert.equal(at('txt-next').y - lease.y, was('txt-next').y - was(id('Lease')).y, 'and takes its own text block along');
+});
+
+test('a branch that becomes a tree of its own does not land on a text block', async () => {
+  const h = await harness(), view = await h.open();
+  await view.mapWrite.mapChange(map => { map.canvasItems = [{ id: 'txt-1', kind: 'text', text: 'low words', x: 0, y: 940, parentId: h.made.Staff.id, width: 560 }]; });
+  view.mapLayout.cardHeightOf = key => (key.startsWith('txt-') ? 200 : 180);
+  view.mapLayout.textWidthOf = () => 560;
+  await view.topicMove.moveBranches([view.map.nodes.find(node => node.id === h.made.Shop.id)], null);
+  const map = await h.repo.readMap(MAP), shop = map.nodes.find(node => node.id === h.made.Shop.id), text = map.canvasItems[0];
+  same([text.x, text.y], [0, 940]);
+  const apart = shop.y >= text.y + 200 || shop.y + 180 <= text.y || shop.x >= text.x + 560;
+  assert.ok(apart, `the tree is clear of the words: ${shop.x},${shop.y}`);
 });

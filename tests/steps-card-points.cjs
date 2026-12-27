@@ -54,6 +54,12 @@ const WRITTEN = [
   ['a line that leads to a list', '先問醫生的人：\n\n- 孕婦\n- 吃降血糖藥的人\n\n做法：\n- 16/8：一天只在 8 小時內吃\n- 5:2：一週兩天少吃', ['先問醫生的人：孕婦、吃降血糖藥的人', '做法：', '16/8：一天只在 8 小時內吃', '5:2：一週兩天少吃']],
   ['where it comes from', '體重少 8%。[NEJM](https://a.b/c)\n\n它有效（來源：[NEJM](https://a.b/c)）。也有人反對（[BMJ](https://a.b/d)，2022）。\n\n- [NEJM](https://a.b/c)\n\n[^1]: [NEJM](https://a.b/c)', ['體重少 8%', '它有效', '也有人反對']],
   ['a page as a word of the sentence', '[NEJM 的試驗](https://a.b/c)說少 8%。', ['NEJM 的試驗說少 8%']],
+  ['a condition beside its page', '瘦 8%（僅限男性，[NEJM](https://a.b/c)）。可以做（孕婦除外，見 [BMJ](https://a.b/c)，2022）。\n\n來源：[NEJM](https://a.b/c)', ['瘦 8%（僅限男性）', '可以做（孕婦除外）']],
+  ['links that are the answer', '- [Zero](https://a.b/c)\n- [Fastic](https://a.b/d)', ['Zero', 'Fastic']],
+  ['pages under their name', '說明。\n\n來源：\n- [Zero](https://a.b/c)', ['說明']],
+  ['lines further in by tab', '- 不適合的人：\n\t- 孕婦。\n\t- 兒童', ['不適合的人：孕婦、兒童']],
+  ['a number that is no mark of a list', '1、2 型糖尿病的人要小心', ['1、2 型糖尿病的人要小心']],
+  ['crossed out', '要早睡。~~要晚睡~~', ['要早睡']],
   ['English dots', 'Studied by Dr. Smith in 2022. See Fig. 2 for it. It is 500 vs. 700 kcal. Adults in the U.S. Army did it.', ['Studied by Dr. Smith in 2022', 'See Fig. 2 for it', 'It is 500 vs. 700 kcal', 'Adults in the U.S. Army did it']],
   ['numbers in a line', '做法有三個 1. 少吃 2. 早睡', ['做法有三個 1. 少吃 2. 早睡']],
   ['by hand', '• 第一點\n・第二點\n1、第三點\n①第四點', ['第一點', '第二點', '第三點', '第四點']],
@@ -67,8 +73,8 @@ test('points come out as they were written: nothing changed, nothing lost, no so
 });
 test('a text with several parts and no preview has every part among its points, by its name', () => {
   const { pointsOf } = points();
-  const text = '## 背景\n\n人少吃一餐。很多人試。\n\n### 起源\n\n很早。\n\n## 效果\n\n瘦 8 公斤。\n\n## 誰不適合？\n\n- 孕婦\n- 兒童\n\n## 參考資料\n\n- https://a.b/c';
-  assert.deepEqual(plain(pointsOf('X', '', text)), { points: ['背景：人少吃一餐', '效果：瘦 8 公斤', '誰不適合？孕婦'], over: false });
+  const text = '## 背景\n\n人少吃一餐。很多人試。\n\n### 起源\n\n很早。\n\n## 效果\n\n瘦 8 公斤。\n\n## 誰不適合？\n\n- 孕婦\n- 兒童\n\n## 怎麼做\n\n- 16/8：一天只在 8 小時內吃，其他時間只喝水\n- 5:2：一週兩天少吃，其他五天照常吃三餐\n\n## 參考資料\n\n- https://a.b/c';
+  assert.deepEqual(plain(pointsOf('X', '', text)), { points: ['背景：人少吃一餐', '效果：瘦 8 公斤', '誰不適合？孕婦、兒童', '怎麼做：16/8：一天只在 8 小時內吃，其他時間只喝水', '背景：很多人試', '背景：很早', '怎麼做：5:2：一週兩天少吃，其他五天照常吃三餐'], over: false });
 });
 
 const cardOf = note => {
@@ -103,6 +109,11 @@ test('a card with cards below it keeps their names, and its points have the plac
   const root = page(cardOf({ summary: 'Top.' }), { kids: [kid] });
   assert.match(words(all(root, 'vam-read-below')[0]), /Below/);
   assert.equal(all(root, 'vam-point-list').length, 1);
+});
+
+test('a preview that the page shows itself is not said a second time over it', () => {
+  assert.equal(!!cardOf({ summary: LINE, preview: PROSE, detail: '我想先試兩週。' }).over, false);
+  assert.equal(!!cardOf({ summary: LINE, preview: '| 做法 | 時間 |\n| --- | --- |\n| 16/8 | 每天 |\n\n這是一段比內文長的說明，要看完才知道。', detail: '我想先試。' }).over, false);
 });
 
 test('over a text stand the points it does not have itself, and the sentence of the card above in the way back', () => {

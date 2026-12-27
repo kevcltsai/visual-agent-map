@@ -107,7 +107,9 @@ export function createLevelTexts(host: LevelTextsHost, told: NonNullable<SharePa
   /** In another language only the summary is translated, with its own points: the names of the sections stand there for the others. */
   const bulletsIn = ({ bullets }: ShareReading, summary: string): readonly string[] =>
     host.translated()
-      ? (sentenceWithList(summary)?.points ?? [])
+      ? (sentenceWithList(summary)?.points ?? []).map(point =>
+          point.replace(/\*\*|==|`/g, "").replace(/\s*\[([^\]]*)\]\([^)]*\)/g, " $1")
+        )
       : !Array.isArray(bullets)
         ? []
         : (bullets as unknown[]).filter(each => typeof each === "string");

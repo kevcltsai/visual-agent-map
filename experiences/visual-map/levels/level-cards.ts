@@ -107,7 +107,7 @@ export class LevelCards {
         : "";
     const own = this.once(`${id}|own`, [points, body], () => ownOf(points, body));
     const picture = this.pictureOf(id, own.own);
-    const texts = [summary, said ? "" : (shown?.preview ?? ""), body ? note!.detail : ""] as const;
+    const texts = [summary, said ? "" : (shown?.preview ?? ""), body ? note!.detail : "", own.own] as const;
     const { points: bullets, over } = this.once(`${id}|bullets`, texts, () => pointsOf(...texts));
     return {
       id,

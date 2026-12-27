@@ -8,7 +8,7 @@ import { isPlaceholder } from "../../../core/note-placeholder";
 import { endPart, knownName, opensWithConclusion, tidyText } from "./text-outline";
 
 const HEADING = /^(#{1,6})\s+(.+?)\s*#*\s*$/;
-const LIST = /^(\s*)(?:[-*+•・‧]\s+|[•・]|\d+[.)]\s+|\d+、\s*|[①-⑳]\s*)(?:\[.\]\s+)?(.+)/;
+const LIST = /^(\s*)(?:[-*+•・‧]\s+|[•・]|\d+[.)]\s+|\d+、(?!\s*\d)\s*|[①-⑳]\s*)(?:\[.\]\s+)?(.+)/;
 const HAN = /\p{Script=Han}/u;
 /** Letters and numbers alone: "+8%" and "-8%" are not the same point, so this only looks up a sentence in another. */
 const letters = (text: string): string => text.replace(/[^\p{L}\p{N}]+/gu, "").toLowerCase();
@@ -31,22 +31,35 @@ function plain(text: string): string {
     .replace(/\[\^[^\]]*\]/g, "")
     .replace(/\[([^\]]*)\]\((?:[^()]|\([^()]*\))*\)/g, `${OPEN}$1${CLOSE}`)
     .replace(/https?:\/\/[^\s)）\]」。，]+/g, `${OPEN}${CLOSE}`)
-    .replace(/(\*\*|__|==|~~)(?=\S)(.+?)\1/g, "$2")
+    .replace(/(\*\*|__|==)(?=\S)(.+?)\1/g, "$2")
+    .replace(/~~(?=\S)(.+?)~~/g, "")
     .replace(/(?<![A-Za-z0-9*])\*(?=\S)([^*]+?)\*(?![A-Za-z0-9*])/g, "$1")
     .replace(/`([^`]+)`/g, "$1")
     .replace(/\s+/g, " ")
     .trim();
 }
-/** Without where it comes from: links in brackets, and what is a link and nothing else. Those stand in the text, not on the card. */
-function withoutSource(text: string): string {
-  const said = text.replace(/\s*[（(]([^（()）]*)[)）]/g, (all, inside: string) =>
-    inside.includes(OPEN) && letters(inside.replace(LINK, "")).length <= 12 ? "" : all
-  );
-  if (said.includes(OPEN) && letters(said.replace(LINK, "")).length < 2) return "";
-  return said
+/** What only says that a page follows, and when it was written. */
+const SAYS_WHERE =
+  /資料來源|参考资料|參考資料|來源|来源|出處|出处|參考|参考|引自|詳見|详见|見|见|\b(?:sources?|see|via|from|ref(?:erence)?s?|accessed)\b|(?:19|20)\d\d\s*年?/giu;
+const besidesLinks = (text: string): string => text.replace(LINK, "").replace(SAYS_WHERE, "");
+const unmarked = (text: string): string =>
+  text
     .replace(new RegExp(`[${OPEN}${CLOSE}]`, "g"), "")
     .replace(/\s+/g, " ")
     .trim();
+/** Without where it comes from: the links in brackets, and a line that only names pages. Those stand in the text, not on the card. */
+function withoutSource(text: string): string {
+  const said = text.replace(/(\s*[（(])([^（()）]*)([)）])/g, (all, open: string, inside: string, close: string) => {
+    if (!inside.includes(OPEN)) return all;
+    if (!letters(besidesLinks(inside))) return "";
+    // "(not for children, NEJM)": the condition stays.
+    const kept = inside
+      .split(/[，,；;、]/)
+      .filter(part => letters(besidesLinks(part)))
+      .map(part => part.replace(LINK, "").trim());
+    return `${open}${kept.filter(Boolean).join(HAN.test(inside) ? "，" : ", ")}${close}`;
+  });
+  return said.includes(OPEN) && !letters(besidesLinks(said)) ? "" : unmarked(said);
 }
 const isPoint = (text: string): boolean => !!letters(text) && !saysNothingNew(text) && !isPlaceholder(text);
 
@@ -103,6 +116,8 @@ interface Piece {
   leads?: boolean;
   /** A line of a list. */
   item?: boolean;
+  /** It is a link and nothing else. */
+  links?: boolean;
 }
 /** "Not for:" and the few words of each point below it are one point. */
 function joinLed(pieces: readonly Piece[]): Piece[] {
@@ -129,17 +144,22 @@ function read(markdown: string): Piece[] {
   let table: string[] = [];
   const endItem = (): void => {
     if (!item) return;
-    const [first, ...under] = item.words.map(words => withoutSource(words)).filter(Boolean);
+    let [first, ...under] = item.words.map(words => withoutSource(words)).filter(Boolean);
+    // A list of links and nothing else can be what the card is about ("which apps"), so it is only left out beside other words.
+    const links = !first && item.words.some(words => letters(unmarked(words)));
+    if (links) [first, ...under] = item.words.map(unmarked).filter(Boolean);
     item = null;
     if (!first) return;
     const han = HAN.test(first);
-    const joined = under.join(han ? "、" : ", ");
+    const joined = under
+      .map((words, i) => (i < under.length - 1 ? words.replace(/[。.；;]$/, "") : words))
+      .join(han ? "、" : ", ");
     const text = !joined
       ? first
       : /[：:]$/.test(first)
         ? first + (han ? "" : " ") + joined
         : first.replace(/[。.]$/, "") + (han ? "：" : ": ") + joined;
-    out.push({ text, listed: true, item: true });
+    out.push({ text, listed: true, item: true, links });
   };
   const endTable = (): void => {
     out.push(...rowsOf(table).map(text => ({ text, listed: true })));
@@ -147,7 +167,12 @@ function read(markdown: string): Piece[] {
   };
   const lines = tidyText(markdown)
     .split("\n")
-    .map(line => line.replace(/^\s{0,3}(?:>\s?)+/, "").replace(/^\[![\w-]+\][+-]?\s*/, ""))
+    .map(line =>
+      line
+        .replace(/\t/g, "    ")
+        .replace(/^\s{0,3}(?:>\s?)+/, "")
+        .replace(/^\[![\w-]+\][+-]?\s*/, "")
+    )
     // A page a footnote stands for.
     .filter(line => !/^\s*\[\^[^\]]+\]:/.test(line));
   lines.forEach((line, at) => {
@@ -176,17 +201,24 @@ function read(markdown: string): Piece[] {
   });
   endItem();
   if (table.length) endTable();
-  return joinLed(out.filter(({ text }) => isPoint(text)));
+  let where = false;
+  const said = out.filter(({ text, leads, item: inList }) => {
+    // "Sources:" and the list under it.
+    where = leads ? !letters(text.replace(SAYS_WHERE, "")) : where && !!inList;
+    return !where && isPoint(text);
+  });
+  return said.some(({ links, leads }) => !links && !leads) ? said.filter(({ links }) => !links) : said;
 }
 
-/** Its points, each once; a sentence that the card says on its left is no point. A list that says nothing else is none either. */
-function pointsIn(text: string, line: string): string[] {
+/** What a text says that the sentence of the card does not. A list that says nothing else says nothing. */
+function unsaid(text: string, line: string): Piece[] {
   const left = letters(plain(line));
   const says = ({ text: point }: Piece): boolean => !!left && left.includes(letters(point));
   const all = read(text).filter(piece => piece.listed || !says(piece));
-  if (all.every(says)) return [];
-  return [...new Map(all.map(({ text: point }) => [same(point), point])).values()];
+  return all.every(says) ? [] : all;
 }
+const once = (points: readonly string[]): string[] => [...new Map(points.map(point => [same(point), point])).values()];
+const textsOf = (pieces: readonly Piece[]): string[] => once(joinLed(pieces).map(({ text }) => text));
 
 /** The parts of a note on their highest level, without those that every note can have (sources, log, open questions). */
 function sectionsOf(detail: string): Array<{ name: string; text: string }> {
@@ -217,32 +249,43 @@ function sectionsOf(detail: string): Array<{ name: string; text: string }> {
   }
   return out;
 }
-/** What the text of a card says: all of it when it is one part, else each part by its name and the first thing it says. */
+/** What the text of a card says: all of it when it is one part, else first one thing of each part by its name, then the others. */
 function pointsOfText(detail: string, line: string): string[] {
   const parts = sectionsOf(detail)
-    .map(({ name, text }) => ({ name, points: pointsIn(text, line) }))
-    .filter(({ points }) => points.length);
-  if (parts.length < 2) return parts[0]?.points ?? [];
-  return parts.flatMap(({ name, points }) => {
-    if (!name) return points;
-    const [first] = points;
-    return /[？?！!：:]$/.test(name)
-      ? `${name}${HAN.test(name) ? "" : " "}${first}`
-      : `${name}${HAN.test(name + first) ? "：" : ": "}${first}`;
+    .map(({ name, text }) => ({ name, pieces: unsaid(text, line) }))
+    .filter(({ pieces }) => pieces.length);
+  if (parts.length < 2) return textsOf(parts[0]?.pieces ?? []);
+  const said = parts.map(({ name, pieces }) => {
+    if (!name) return textsOf(pieces);
+    const han = HAN.test(name);
+    const lead = /[？?！!：:]$/.test(name) ? name : name + (han ? "：" : ":");
+    const [first, ...rest] = textsOf([{ text: lead, listed: true, leads: true }, ...pieces]);
+    const named = first === lead ? rest : [first, ...rest];
+    return named.map(point => (point.startsWith(lead) ? point : `${lead}${han ? "" : " "}${point}`));
   });
+  return once([...said.map(([first]) => first), ...said.flatMap(([, ...rest]) => rest)]);
 }
 
 /**
- * The points of a card: the list under its sentence, else what its preview says, else what its text says. `over`: they stand over its text
- * too, because the text does not have them itself.
+ * The points of a card: the list under its sentence, else what its preview says, else what its text says. `over`: they stand over the text
+ * its page shows too, because that does not have them itself.
  */
-export function pointsOf(summary: string, preview: string, detail: string): { points: string[]; over: boolean } {
+export function pointsOf(
+  summary: string,
+  preview: string,
+  detail: string,
+  shown = detail
+): { points: string[]; over: boolean } {
   const line = sentenceWithList(summary)?.lead ?? summary;
+  const wordsOf = (text: string): string => letters(unmarked(plain(tidyText(text).replace(/\n/g, " "))));
   for (const text of [line === summary ? "" : summary.slice(summary.indexOf(line) + line.length), preview]) {
-    const points = pointsIn(text, line);
+    const points = textsOf(unsaid(text, line));
     if (!points.length) continue;
-    const said = letters(plain(tidyText(detail).replace(/\n/g, " ")));
-    return { points, over: !!said && points.some(point => !said.includes(letters(point))) };
+    const said = detail ? wordsOf(shown) : "";
+    return {
+      points,
+      over: !!said && !said.includes(wordsOf(text)) && points.some(point => !said.includes(letters(point)))
+    };
   }
   return { points: pointsOfText(detail, line), over: false };
 }

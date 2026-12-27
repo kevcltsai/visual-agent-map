@@ -110,8 +110,7 @@ export class LevelView {
   private framed: Camera | null = null;
   /** Drawn last with notes to come: framed anew with them, unless the user moved the map. */
   private loading = false;
-  /** The tree it was last set to; none: to the whole map. */
-  private framedRoot = "";
+  private framedRoot = ""; // the tree it was last set to; none: to the whole map
   private refit = false;
   /** The tree the map stands at, when it is only framed again: ticking a second card may not lead to another tree. */
   private stands(): string | undefined {
@@ -1272,7 +1271,8 @@ export class LevelView {
   }
   /** 「顯示全部」 went further out than a tree's own size: like that one it is framed anew when the room changes. */
   tookAll(): void {
-    this.framed = this.map && { ...this.map.viewport };
+    if (!this.active || !this.map) return; // in 「編輯」: 「閱讀」 still opens at its own size
+    this.framed = { ...this.map.viewport };
     this.framedRoot = "";
   }
   /** The tree shown so far, at the size it was laid out for; a card being read stays open. */

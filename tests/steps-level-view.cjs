@@ -828,6 +828,11 @@ test('a size reported just after a paint frames the map again, but not once the 
   map.viewport = { ...map.viewport, y: map.viewport.y - 900 };
   sized(); draw();
   assert.equal(whole, 1, 'moved by the user: it stays');
+  // Pressed in 「編輯」 it says nothing about 「閱讀」, which still opens at the size it is read at.
+  const reading = Object.assign(Object.create(Object.getPrototypeOf(levels)), { map, framed: null, framedRoot: '' });
+  Object.defineProperty(reading, 'active', { value: false });
+  reading.tookAll();
+  assert.equal(reading.framed, null);
 });
 
 test('the topic of the map opens with the conclusions of the cards below it, like any other card, and its text is one tab away', async () => {

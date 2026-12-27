@@ -490,11 +490,14 @@ export class MapCamera {
     const fitSize = { width: this.mapCanvas.viewportEl.clientWidth, height: this.mapCanvas.viewportEl.clientHeight };
     const fitInset = this.canvasInsets();
     if (whole) {
-      // On a narrow map 「說明」 stands above the zoom bar, over the cards.
-      const [help, canvas] = [".vam-legend-button", ".vam-viewport"].map(selector =>
-        this.contentEl?.querySelector<HTMLElement>(selector)?.getBoundingClientRect?.()
-      );
-      if (canvas) fitInset.bottom = Math.max(fitInset.bottom, bottomInsetFromRects(canvas.bottom, help));
+      // 「說明」 (above the zoom bar on a narrow map) and the line of the first tasks stand over the cards.
+      const [canvas, ...over] = [
+        ".vam-viewport",
+        ".vam-legend-button",
+        ".vam-guide-line:not(.has-no-room) > .vam-guide-now"
+      ].map(selector => this.contentEl?.querySelector<HTMLElement>(selector)?.getBoundingClientRect?.());
+      for (const rect of canvas ? over : [])
+        fitInset.bottom = Math.max(fitInset.bottom, bottomInsetFromRects(canvas!.bottom, rect));
       if (levels.boxes().length) fitInset.top += NAME_ROOM;
     }
     // The central card: when the zoom floor cannot take in the whole width, the frame starts on its side.

@@ -2886,7 +2886,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "share.translate_cancel": "取消翻譯",
   "share.translate_stopped": "已取消翻譯，沒有儲存任何檔案。已翻好的部分會留著，下次不用重翻。",
   "share.translate_failed_0": "翻譯中止：{0}沒有儲存任何檔案。",
-  "share.translate_done": "翻譯好了，還沒存檔。有地方要你先看過，再按「儲存檔案…」。",
+  "share.translate_done": "翻譯結束，還沒存檔。有地方要你先看過，再按「儲存檔案…」。",
   "share.translate_results": "翻譯結果",
   "share.translate_status_complete": "完成",
   "share.translate_status_incomplete_0_1": "不完整：{1} 段中有 {0} 段保留原文",

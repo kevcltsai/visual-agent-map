@@ -187,7 +187,7 @@ const translate = async (d, ...languages) => {
   for (const id of languages) d.tick(id);
   d.button(translateLabel).listeners.click();
 };
-const waiting = /Translated, not saved yet\./;
+const waiting = /Translation ended, not saved yet\./;
 
 test('share dialog: the place is asked once, before the AI starts, and the finished file is written there without another press', async () => {
   const d = dialog({ place: () => '/Users/me/Desktop/trip.html' });

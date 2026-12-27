@@ -36,6 +36,7 @@ import {
   type TranslateItem
 } from "./share-translate-plan";
 import { prepareMermaidTranslation, type MermaidPrepared } from "./share-translate-mermaid";
+import { ATTACHMENT_HREF_PREFIX, NODE_LINK_HREF_PREFIX } from "./share-node-links";
 import { placeholdersMatch, PLACEHOLDER_OPEN, type SegmentExtraction } from "./share-translate-segments";
 import {
   canonicalChildren,
@@ -283,6 +284,25 @@ const showsWords = (node: Node): boolean =>
     ? /\p{L}/u.test(node.nodeValue ?? "")
     : (node as Element).localName !== "style" && Array.from(node.childNodes).some(showsWords);
 
+/** What Obsidian's sanitizer adds to every link. */
+const SANITIZER_LINK_ATTRIBUTES = [
+  ["target", "_blank"],
+  ["rel", "noopener nofollow"]
+] as const;
+/**
+ * Takes those two off the links that stay inside the file (to another card, to an attachment). The exporter makes these
+ * after its own sanitize, so they never carry them, and getting them now is no change to what the note says.
+ */
+const dropSanitizerLinkAttributes = (root: Element): void => {
+  for (const element of Array.from(root.children)) {
+    const href = element.getAttribute("href") ?? "";
+    if (href.startsWith(NODE_LINK_HREF_PREFIX) || href.startsWith(ATTACHMENT_HREF_PREFIX))
+      for (const [name, added] of SANITIZER_LINK_ATTRIBUTES)
+        if (element.getAttribute(name) === added) element.removeAttribute(name);
+    dropSanitizerLinkAttributes(element);
+  }
+};
+
 const flatten = (text: string): string => text.replace(/\s*[\r\n]+\s*/g, " ").trim();
 
 /**
@@ -446,6 +466,7 @@ export class ShareTranslateService {
       const reference = dom.parse(dom.serialize(root));
       const copy = dom.parse(dom.serialize(root));
       dom.sanitize(copy);
+      dropSanitizerLinkAttributes(copy);
       return canonicalChildren(copy) === canonicalChildren(reference);
     };
     for (const node of prepared.nodes) {

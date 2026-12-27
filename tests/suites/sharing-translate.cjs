@@ -792,6 +792,26 @@ test('share translate compact: each note is read once when a translated file is 
   assert.equal(kept.rebuilt.ja.a, original);
 });
 
+test('share translate service: a note that links to another card or a file is translated, though the sanitizer adds target and rel to every link', async () => {
+  // Obsidian 1.16 adds these two to every link; the links inside the file are made after the export's own sanitize and lack them.
+  const obsidian = (extra = {}) => html.makeDom({ sanitize: root => {
+    const walk = el => {
+      if (el.getAttribute('href')) for (const [name, value] of Object.entries({ target: '_blank', rel: 'noopener nofollow', ...extra })) el.setAttribute(name, value);
+      el.children.forEach(walk);
+    };
+    root.children.forEach(walk);
+  } });
+  const detailHtml = '<p>See also <a class="vam-node-link" href="#vam-node-n007">the rent card</a> today.</p><p>And <a class="vam-attachment-card" href="#vam-attachment-f1">the file here</a> too.</p>';
+  const { result, entry } = await serviceEntry(detailHtml, { options: { dom: obsidian() } });
+  assert.equal(result.fallbackNodes, 0);
+  assert.equal(result.status, 'complete');
+  assert.ok(Array.isArray(entry.detailSegments), 'the note itself is translated');
+  assert.ok(!/target=|rel=/.test(shown(detailHtml, entry)), 'nothing of it reaches the file');
+  // Anything else the sanitizer does to such a link still sends the note back to its original text.
+  assert.equal((await serviceEntry(detailHtml, { options: { dom: obsidian({ target: '_top' }) } })).result.fallbackNodes, 1);
+  assert.equal((await serviceEntry(detailHtml, { options: { dom: obsidian({ title: 'x' }) } })).result.fallbackNodes, 1);
+});
+
 test('share translate compact: when the sanitizer changes the rebuilt text the note keeps its original text and is counted', async () => {
   const detailHtml = '<p>Salt the water <strong>before</strong> it boils.</p><p>Second paragraph here.</p>';
   // The sanitizer removes an element: the translated text may not travel on.

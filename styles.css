@@ -1342,6 +1342,7 @@ body .workspace-leaf-content.vam-topic-markdown .markdown-source-view.mod-cm6 .m
 .vam-annotation-box { flex-direction: row; align-items: flex-end; }
 .vam-annotation-input { flex: 1 1 auto; box-sizing: border-box; width: 100%; min-height: 3.2em; resize: vertical; font-size: var(--font-ui-small); line-height: 1.45; }
 .vam-annotation-actions { display: flex; justify-content: flex-end; gap: 6px; }
+.vam-annotation-quote { max-height: 6em; margin: 0; padding-left: 8px; overflow-y: auto; border-left: 2px solid var(--background-modifier-border); color: var(--text-muted); font-size: var(--font-ui-smaller); line-height: 1.45; }
 .vam-annotation-reason { margin: 0; color: var(--text-warning); font-size: var(--font-ui-smaller); line-height: 1.45; }
 @media (prefers-reduced-motion: reduce) {
   .vam-annotation-status.is-running::before { animation: none; }

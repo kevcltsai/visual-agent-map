@@ -217,6 +217,7 @@ import { MapChatService, providerMapChatRunner } from "./core/map-chat-service";
 import { MarkdownImageAction } from "./experiences/markdown-context/image-action";
 import { MarkdownAnnotations } from "./experiences/markdown-context/annotations/controller";
 import { AnnotationStore } from "./experiences/markdown-context/annotations/store";
+import { mathRepairNotice } from "./ui/math-repair-notice";
 import { noticeInWindowOf } from "./ui/modals/notice-in-window";
 import { openInWindowOf } from "./ui/modals/open-in-window";
 import { obsidianAppLanguage } from "./ui/app-language";
@@ -1639,15 +1640,8 @@ export default class VisualAgentMapPlugin extends Plugin {
         {
           label: t("ui.fix_math_start"),
           action: () =>
-            void applyMathRepair(this.repo.app.vault, plan)
-              .then(
-                result =>
-                  new Notice(
-                    result.skipped
-                      ? t("ui.fix_math_done_0_1", result.changed, result.skipped)
-                      : t("ui.fix_math_done_0", result.changed)
-                  )
-              )
+            void applyMathRepair(this.repo.app.vault, plan, (path, content) => this.backupBookNote(path, content))
+              .then(result => mathRepairNotice(this.repo.app.vault, result))
               .catch(error => errorNotice(error))
         }
       ]

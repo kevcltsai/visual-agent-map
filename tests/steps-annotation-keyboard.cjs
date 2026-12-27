@@ -155,3 +155,19 @@ test('selecting on past an existing annotation: its card opens beside the select
   assert.ok(h.card(), 'the longer selection still holds the annotated text: its card again');
   assert.ok(h.inNote());
 });
+
+test('the command on words that already have an annotation puts the cursor in its card; the mouse leaves it in the note', () => {
+  const annotated = [{ id: 'a', from: 0, to: 5, text: 'alpha', prefix: '', suffix: ' beta', instruction: 'shorter' }];
+  const h = harness();
+  h.saved.set('Note.md', annotated);
+  Object.assign(h.selection, { from: 0, to: 3 });
+  h.annotations.annotateSelection(false);
+  assert.ok(h.card());
+  assert.ok(!h.inNote());
+  const mouse = harness();
+  mouse.saved.set('Note.md', annotated);
+  Object.assign(mouse.selection, { from: 0, to: 3 });
+  mouse.send('pointerup', {});
+  assert.ok(mouse.card());
+  assert.ok(mouse.inNote());
+});

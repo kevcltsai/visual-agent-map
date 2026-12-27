@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- AI annotations in a note now follow undo: after a run, "Clear all annotations", or deleting the annotated words, Cmd/Ctrl+Z brings the annotations back together with the text. It works while reading too. When some were not applied, press "N annotations not applied" to open them one by one, also those whose words are gone from the note, and change or delete just that one. Pressing the annotation button while reading switches to editing, where you can select the words.
+- "Fix math formulas in VAM notes" can be undone: the message that says it is done has "Undo", which leaves a note you edited since as it is. Each note is also kept as an earlier version until you close Obsidian.
 - First time with VAM: once your first map has a card, a small line at the bottom left leads you through what matters, six in all: build a map, read a card, ask AI to change one, let AI do the research, make a picture book, find the basics. A yellow dot stands on the button of each; the explanation appears where the feature is, and one press leads to the next. Do them in any order, or press ✕ and all of it is gone for good. Who already uses VAM does not see it.
 - From the next updates on, a yellow dot marks the button of a new feature until you have opened it once. Several new features have several dots; "Clear the other dots too" takes them all away.
 - Help has two new pages, "Read a card" and "Make a picture book".

@@ -491,6 +491,7 @@ export const en = {
     "Could not read the AI's reply, so the note is unchanged; your annotations are kept and you can run them again.",
   "ui.annotation_store_failed_0":
     "Annotations are not being saved. New ones are lost when Obsidian closes. Check this file: {0}",
+  "ui.annotation_cleared_0_1": "Cleared {0} annotations · {1}Z to undo",
   "ui.context_ai_image_unavailable": "Cannot read this image. Use a loaded PNG, JPEG, WebP or GIF image.",
   "ui.context_ai_note_changed":
     "The note changed while AI was working. Nothing was written; reopen the shortcut and try again.",
@@ -1421,10 +1422,13 @@ export const en = {
   "ui.fix_math_formulas": "Fix math formulas in VAM notes",
   "ui.fix_math_none": "No VAM note needs its math formulas fixed.",
   "ui.fix_math_preview_0_1":
-    "{0} VAM note(s) write math as \\(…\\) or \\[…\\], which Obsidian does not render. They will be rewritten to $…$ and $$…$$ in the note body only; frontmatter and code are left alone. Examples: {1}. This cannot be undone here; use Obsidian's File recovery to restore a note.",
+    "{0} VAM note(s) write math as \\(…\\) or \\[…\\], which Obsidian does not render. They will be rewritten to $…$ and $$…$$ in the note body only; frontmatter and code are left alone. Examples: {1}. You can undo it when it is done, and earlier versions are kept until you close Obsidian.",
   "ui.fix_math_start": "Fix formulas",
   "ui.fix_math_done_0": "Fixed math formulas in {0} note(s).",
   "ui.fix_math_done_0_1": "Fixed math formulas in {0} note(s); skipped {1} that changed since the preview.",
+  "ui.fix_math_unsaved_0": "{0} note(s) could not be backed up, so they were not changed.",
+  "ui.fix_math_undone_0": "Put {0} note(s) back as they were.",
+  "ui.fix_math_undone_0_1": "Put {0} note(s) back as they were; {1} changed since, so they were left alone.",
   "ui.organize_workspace_folders": "Organize workspace folders",
   "ui.organize_nothing_to_do": "No maps in the legacy Topics folder need organizing.",
   "ui.organize_only_skipped_0": "Nothing can be moved: {0} unreadable map(s) were skipped and left untouched.",

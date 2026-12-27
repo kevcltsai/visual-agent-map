@@ -2459,7 +2459,7 @@ integrationTest('legacy goal, relevance and marker keys survive a topic rename, 
 });
 integrationTest('math repair rewrites note bodies only, skips changed notes, and is idempotent', async () => {
   const { repo, contents, files, app } = fixture();
-  const { planMathRepair, applyMathRepair, repairNoteMath } = load('experiences/visual-map/math-repair.ts');
+  const { planMathRepair, applyMathRepair, undoMathRepair, repairNoteMath } = load('experiences/visual-map/math-repair.ts');
   const a = await topicNote(repo, 'A', 'model-a', 'map-a'); const b = await topicNote(repo, 'B', 'model-a', 'map-b'); const c = await topicNote(repo, 'C', 'model-a', 'map-c');
   const math = 'Energy \\(E=mc^2\\) and\n\\[\na+b\n\\]\n\n`\\(code\\)`\n\n```\n\\(fenced\\)\n```\n\n\\[text\\](url)\n';
   contents.set(a.path, contents.get(a.path) + '\n' + math);
@@ -2478,8 +2478,13 @@ integrationTest('math repair rewrites note bodies only, skips changed notes, and
   // b changes on disk between preview and write -> skipped.
   contents.set(b.path, contents.get(b.path) + '\nedited later\n');
   const beforeFront = fmOf(contents.get(a.path)); const beforeC = contents.get(c.path);
-  const result = await applyMathRepair(app.vault, plan);
-  assert.deepEqual(plain(result), { changed: 1, skipped: 1 });
+  const beforeA = contents.get(a.path), saved = [];
+  // No earlier version could be saved: nothing is written.
+  const none = await applyMathRepair(app.vault, plan, async () => ({ ok: false }));
+  assert.deepEqual([none.changed, none.unsaved, contents.get(a.path) === beforeA], [0, 2, true]);
+  const result = await applyMathRepair(app.vault, plan, async (path, text) => { saved.push([path, text === contents.get(path)]); return { ok: true }; });
+  assert.deepEqual([result.changed, result.skipped, result.unsaved], [1, 1, 0]);
+  assert.deepEqual(saved.find(([path]) => path === a.path), [a.path, true], 'the text before the repair was saved first');
   const after = contents.get(a.path);
   assert.equal(fmOf(after), beforeFront, 'frontmatter byte-identical');
   assert.ok(after.includes('Energy $E=mc^2$ and\n$$\na+b\n$$'));
@@ -2490,6 +2495,12 @@ integrationTest('math repair rewrites note bodies only, skips changed notes, and
   assert.equal(repairNoteMath(after), after);
   const again = await planMathRepair(app.vault, [files.get(a.path)]);
   assert.equal(again.items.length, 0);
+  // Undo: a note edited since keeps its text; otherwise it is byte for byte what it was.
+  contents.set(a.path, after + 'typed later\n');
+  assert.deepEqual(plain(await undoMathRepair(app.vault, result.written)), { undone: 0, kept: 1 });
+  contents.set(a.path, after);
+  assert.deepEqual(plain(await undoMathRepair(app.vault, result.written)), { undone: 1, kept: 0 });
+  assert.equal(contents.get(a.path), beforeA);
 });
 integrationTest('math repair keeps CRLF frontmatter byte-identical and handles notes without frontmatter', () => {
   const { repairNoteMath } = load('experiences/visual-map/math-repair.ts');
@@ -2511,7 +2522,8 @@ integrationTest('math repair repairs a BOM note when read() drops the BOM but pr
   const vault = { ...app.vault, read: async file => contents.get(file.path).replace(/^﻿/, '') };
   const plan = await planMathRepair(vault, [files.get(n.path)]);
   assert.equal(plan.items.length, 1);
-  assert.deepEqual(plain(await applyMathRepair(vault, plan)), { changed: 1, skipped: 0 });
+  const repaired = await applyMathRepair(vault, plan, async () => ({ ok: true }));
+  assert.deepEqual([repaired.changed, repaired.skipped], [1, 0]);
   const after = contents.get(n.path);
   assert.ok(after.startsWith('﻿---\n') && after.endsWith('See $a$\n'));
   assert.equal(after.match(/^﻿---\n[\s\S]*?\n---\n/)[0], ('﻿' + text).match(/^﻿---\n[\s\S]*?\n---\n/)[0]);

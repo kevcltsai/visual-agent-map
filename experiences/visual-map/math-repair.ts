@@ -11,10 +11,19 @@ export interface MathRepairPlan {
   /** At most five paths, for the confirm window. */
   examples: string[];
 }
+/** A repaired note, with its text before and after: what an undo needs. */
+export interface MathRepairWrite {
+  file: TFile;
+  before: string;
+  after: string;
+}
 export interface MathRepairResult {
   changed: number;
   /** Notes that changed on disk after the preview and were therefore left alone. */
   skipped: number;
+  /** Notes left alone because no earlier version of them could be saved. */
+  unsaved: number;
+  written: MathRepairWrite[];
 }
 
 /** The text with its leading frontmatter block (delimiter lines and the newline after the closing one) split off. */
@@ -42,21 +51,57 @@ export async function planMathRepair(vault: Vault, files: TFile[]): Promise<Math
   return { items, examples: items.slice(0, 5).map(item => item.file.path) };
 }
 
-/** Writes the planned notes. A note that no longer matches the previewed text is skipped, never overwritten. */
-export async function applyMathRepair(vault: Vault, plan: MathRepairPlan): Promise<MathRepairResult> {
-  let changed = 0;
-  let skipped = 0;
+/**
+ * Writes the planned notes. A note that no longer matches the previewed text is skipped, never overwritten; one that `backup` cannot save
+ * as an earlier version first is left alone too.
+ */
+export async function applyMathRepair(
+  vault: Vault,
+  plan: MathRepairPlan,
+  backup: (path: string, content: string) => Promise<{ ok: boolean }>
+): Promise<MathRepairResult> {
+  const result: MathRepairResult = { changed: 0, skipped: 0, unsaved: 0, written: [] };
   for (const { file, original } of plan.items) {
-    let wrote = false;
-    await vault.process(file, current => {
-      if (withoutBom(current) !== withoutBom(original)) return current;
-      const next = repairNoteMath(current);
-      if (next === current) return current;
-      wrote = true;
-      return next;
-    });
-    if (wrote) changed++;
-    else skipped++;
+    if (!(await backup(file.path, original)).ok) {
+      result.unsaved++;
+      continue;
+    }
+    const wrote = await swapText(vault, file, original, repairNoteMath);
+    if (wrote) result.written.push({ file, ...wrote });
+    else result.skipped++;
   }
-  return { changed, skipped };
+  result.changed = result.written.length;
+  return result;
+}
+
+/** Puts the notes of a repair back as they were. One that was edited since keeps its text: `kept` counts those. */
+export async function undoMathRepair(
+  vault: Vault,
+  written: readonly MathRepairWrite[]
+): Promise<{ undone: number; kept: number }> {
+  let undone = 0;
+  let kept = 0;
+  for (const { file, before, after } of written) {
+    const back = vault.getAbstractFileByPath(file.path) === file && (await swapText(vault, file, after, () => before));
+    if (back) undone++;
+    else kept++;
+  }
+  return { undone, kept };
+}
+
+/** Changes a note that still holds `expected`; null when it does not, or nothing changes. */
+async function swapText(
+  vault: Vault,
+  file: TFile,
+  expected: string,
+  change: (current: string) => string
+): Promise<{ before: string; after: string } | null> {
+  let wrote: { before: string; after: string } | null = null;
+  await vault.process(file, current => {
+    if (withoutBom(current) !== withoutBom(expected)) return current;
+    const next = change(current);
+    if (next !== current) wrote = { before: current, after: next };
+    return next;
+  });
+  return wrote;
 }

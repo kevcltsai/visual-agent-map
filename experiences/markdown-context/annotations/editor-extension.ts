@@ -1,5 +1,15 @@
-import { StateEffect, StateField, type EditorState, type Extension, type Range } from "@codemirror/state";
+import { invertedEffects } from "@codemirror/commands";
+import {
+  StateEffect,
+  StateField,
+  type ChangeDesc,
+  type EditorState,
+  type Extension,
+  type Range,
+  type Transaction
+} from "@codemirror/state";
 import { Decoration, EditorView, ViewPlugin, type DecorationSet, type ViewUpdate } from "@codemirror/view";
+import type { Annotation } from "./model";
 
 /**
  * The pale-yellow marks of selection annotations in an editor. The field holds one mark per annotation (its id in a data
@@ -15,6 +25,13 @@ export interface MarkedRange {
 
 /** Replaces the marks of one editor. */
 export const setAnnotationMarks = StateEffect.define<readonly MarkedRange[]>();
+
+/**
+ * Annotations that left the note with a transaction (applied, deleted, cleared), and ones that came back. Each is the other's undo step,
+ * so the editor's own undo and redo keep the annotations with the text they belong to.
+ */
+export const annotationsGone = StateEffect.define<readonly Annotation[]>();
+export const annotationsBack = StateEffect.define<readonly Annotation[]>();
 
 const mark = (id: string, failed: boolean): Decoration =>
   Decoration.mark({
@@ -68,6 +85,42 @@ export interface AnnotationEditorHooks {
   drawn(view: EditorView): void;
   /** `view` is gone. */
   destroyed(view: EditorView): void;
+  /** The annotations of the note `state` shows, as they are before the transaction. */
+  annotationsOf(state: EditorState): readonly Annotation[];
+  /** Undo or redo in `view` brought these annotations back, or took them away again. */
+  travelled(view: EditorView, back: readonly Annotation[], gone: readonly Annotation[]): void;
+}
+
+/** What undoing `tr` has to do with the annotations: those it took away come back, also those whose text it deleted. */
+function undoOf(tr: Transaction, hooks: AnnotationEditorHooks): StateEffect<readonly Annotation[]>[] {
+  const undo: StateEffect<readonly Annotation[]>[] = [];
+  const named = new Set<string>();
+  for (const effect of tr.effects) {
+    const gone = effect.is(annotationsGone);
+    if (!gone && !effect.is(annotationsBack)) continue;
+    const list = effect.value;
+    for (const item of list) named.add(item.id);
+    undo.push((gone ? annotationsBack : annotationsGone).of(list));
+  }
+  const marks = tr.startState.field(annotationField, false);
+  if (!tr.docChanged || !marks?.size || replacesAll(tr.changes, tr.startState.doc.length)) return undo;
+  const deleted = new Set(
+    markedRanges(tr.startState)
+      .filter(item => !named.has(item.id) && tr.changes.mapPos(item.from, 1) >= tr.changes.mapPos(item.to, -1))
+      .map(item => item.id)
+  );
+  const lost = deleted.size ? hooks.annotationsOf(tr.startState).filter(item => deleted.has(item.id)) : [];
+  if (lost.length) undo.push(annotationsBack.of(lost));
+  return undo;
+}
+
+/** The whole old text was replaced: another file was loaded into the editor. */
+function replacesAll(changes: ChangeDesc, length: number): boolean {
+  let all = false;
+  changes.iterChangedRanges((from, to) => {
+    if (from === 0 && to === length && to > 0) all = true;
+  });
+  return all;
 }
 
 export function annotationExtension(hooks: AnnotationEditorHooks): Extension {
@@ -78,12 +131,14 @@ export function annotationExtension(hooks: AnnotationEditorHooks): Extension {
       }
       update(update: ViewUpdate): void {
         if (update.docChanged) {
-          let replaced = false;
-          update.changes.iterChangedRanges((fromA, toA) => {
-            if (fromA === 0 && toA === update.startState.doc.length && toA > 0) replaced = true;
-          });
+          const replaced = replacesAll(update.changes, update.startState.doc.length);
           hooks.changed(update.view, replaced, new Set(markedRanges(update.startState).map(mark => mark.id)));
         }
+        const travel = update.transactions.filter(tr => tr.isUserEvent("undo") || tr.isUserEvent("redo"));
+        const listed = (type: typeof annotationsGone): readonly Annotation[] =>
+          travel.flatMap(tr => tr.effects.flatMap(effect => (effect.is(type) ? effect.value : [])));
+        const [back, gone] = [listed(annotationsBack), listed(annotationsGone)];
+        if (back.length || gone.length) hooks.travelled(update.view, back, gone);
         if (update.docChanged || update.viewportChanged || update.geometryChanged || marksChanged(update))
           // Widgets (tables) render during this update; draw after the DOM settles.
           update.view.requestMeasure({ read: () => null, write: () => hooks.drawn(update.view) });
@@ -93,7 +148,7 @@ export function annotationExtension(hooks: AnnotationEditorHooks): Extension {
       }
     }
   );
-  return [annotationField, plugin];
+  return [annotationField, invertedEffects.of(tr => undoOf(tr, hooks)), plugin];
 }
 
 function marksChanged(update: ViewUpdate): boolean {

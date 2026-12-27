@@ -94,7 +94,7 @@ interface WriteOver {
 export interface IntegrationDraft {
   result: AiResult;
   /** Writes it over the topic as it is then, after a backup of the whole note, with no AI call; the words to say when it could not. */
-  use(target: IntegrationDraftTarget): Promise<string | undefined>;
+  use: (target: IntegrationDraftTarget) => Promise<string | undefined>;
 }
 export type IntegrationDraftTarget = WritebackHooks & Pick<WriteOver, "onWritten"> & { path: string; map: MapDocument };
 

@@ -197,7 +197,7 @@ export class TopicChatWork {
             {
               ...chatSynthesisOptions({
                 outputLanguage: language,
-                referenceGroups: await this.cardContext.readMapSourceGroups(controller.signal)
+                referenceGroups: await this.cardContext.readMapSourceGroups(controller.signal, { cards: [target.id] })
               }),
               researchMode: "local",
               subtreeIntegration: true,

@@ -97,7 +97,7 @@ export class ResearchStatus {
           let referenceGroups: ReferenceGroup[] = [];
           let sourcesRead = false;
           try {
-            referenceGroups = await this.cardContext.readMapSourceGroups(new AbortController().signal);
+            referenceGroups = await this.cardContext.readMapSourceGroups(new AbortController().signal, { each: ids });
             sourcesRead = true;
           } catch {
             // No sources: the batch runs on the topics alone.
@@ -167,7 +167,9 @@ export class ResearchStatus {
     let sourcesRead = false;
     if (!kept) {
       try {
-        referenceGroups = await this.cardContext.readMapSourceGroups(new AbortController().signal);
+        referenceGroups = await this.cardContext.readMapSourceGroups(new AbortController().signal, {
+          each: nodes.map(node => node.id)
+        });
         sourcesRead = true;
       } catch {
         referenceGroups = undefined;

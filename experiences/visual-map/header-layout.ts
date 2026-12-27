@@ -46,9 +46,9 @@ export class HeaderLayout {
   private get map(): MapDocument | null {
     return this.host.session().map;
   }
-  /** The data sources button (and the panel hanging under it); an empty map and an old AIM map have none. */
+  /** The data sources button (and the panel hanging under it); an old AIM map has none. An empty map has it: what is added there is read for the first words already. */
   renderHeaderSources(parent: HTMLElement): void {
-    if (!this.map || this.map.aim || !this.map.nodes.length) return;
+    if (!this.map || this.map.aim) return;
     this.host.mapSourcesControl().renderMapSourcesControl(parent.createDiv("vam-header-sources"));
   }
   headerNarrow(): boolean {

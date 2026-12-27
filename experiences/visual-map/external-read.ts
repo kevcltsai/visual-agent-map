@@ -1,0 +1,267 @@
+import { abortError as aborted } from "../../core/abort";
+import { mapPool, NOTE_READS } from "../../core/map-pool";
+import { legacyNoteWithoutManaged } from "../../core/legacy-ai-card";
+import { isMapFile, noteAuthor } from "../../core/note-author";
+import {
+  AUTHOR_ORDER,
+  notePicker,
+  PICK_CHARACTER_LIMIT,
+  PICK_MAX_NOTES,
+  PICK_NOTE_CHARACTER_LIMIT,
+  type MeasuredNote,
+  type PickTopic
+} from "../../core/source-pick";
+import type { ReferenceDocument, ReferenceGroup } from "../../ai/reference-materials";
+import {
+  cleanExternalInput,
+  ExternalSourceError,
+  listExternalSource,
+  readExternalFile,
+  scrubExternalPaths,
+  type ExternalFile,
+  type ExternalListing,
+  type ExternalScope,
+  type ExternalSkip,
+  type ExternalSource
+} from "./external-sources";
+
+/** What one run read of a source, for the data sources panel. Names are relative to the source; never a path of the computer. */
+export interface ExternalRead {
+  read: { name: string; part: boolean }[];
+  /** Notes that could not be opened when it came to reading them. */
+  failed: string[];
+  /** How many notes were there to read, those that could not be opened among them. */
+  total: number;
+}
+
+export interface ExternalReadRequest {
+  scope: ExternalScope;
+  signal: AbortSignal;
+  /** Every root of the map's external folders: taken out of all text. */
+  roots: readonly string[];
+  /** What the task is about: one topic, or one per card of a batch (`card`). */
+  topics: readonly (PickTopic & { card?: string })[];
+  /** Whether these notes, whole, go into one request of the task that asks. */
+  fits(texts: readonly string[]): boolean;
+  /** Other sources go along: the picked notes take half the room. */
+  beside: boolean;
+}
+
+/** More than this many bytes fits no request of any task, so nothing is read to find out. */
+const NEVER_WHOLE_BYTES = 600_000;
+
+interface OpenSource {
+  source: ExternalSource;
+  listing: ExternalListing;
+}
+interface Candidate extends OpenSource {
+  file: ExternalFile;
+  note: MeasuredNote;
+}
+
+/** One note's text, ready for a request: no managed parts and no path of this computer. A note that cannot be read is undefined. */
+async function noteText(
+  file: ExternalFile,
+  { source, listing }: OpenSource,
+  { signal, roots }: Pick<ExternalReadRequest, "signal" | "roots">
+): Promise<string | undefined> {
+  if (signal.aborted) throw aborted();
+  try {
+    const content = await readExternalFile(file.absolute, listing.real);
+    const own = [source.path, cleanExternalInput(source.path), listing.real, ...roots];
+    return scrubExternalPaths(legacyNoteWithoutManaged(content), own);
+  } catch (error) {
+    if (error instanceof ExternalSourceError) return undefined;
+    throw error;
+  }
+}
+
+/**
+ * The texts of the last search, so the next chat message does not open thousands of notes again. Only for choosing: a chosen note is
+ * always read anew, with every check. Let go ten minutes after the last use.
+ */
+const KEPT_CHARACTERS = 40_000_000;
+const KEPT_MS = 10 * 60_000;
+let kept = new Map<string, { stamp: string; text: string }>();
+let keptTimer: number | undefined;
+function keepTexts(texts: typeof kept): void {
+  let room = KEPT_CHARACTERS;
+  kept = new Map([...texts].filter(([, { text }]) => (room -= text.length) >= 0));
+  window.clearTimeout(keptTimer);
+  keptTimer = window.setTimeout(() => (kept = new Map()), KEPT_MS);
+}
+
+/** Named `label/relative path` (`external: true`, so the citation is that plain text). */
+function documentOf(source: ExternalSource, file: ExternalFile, content: string, byAi: boolean): ReferenceDocument {
+  const path = `${source.label}/${file.relative}`;
+  return { path, content, external: true, key: `external:${path}`, ...(byAi ? { byAi: true as const } : {}) };
+}
+const groupOf = (source: ExternalSource, documents: ReferenceDocument[], picked: boolean): ReferenceGroup => ({
+  id: `external:${source.label}`,
+  name: source.label,
+  location: source.label,
+  documents,
+  ...(picked ? { picked: true as const } : {})
+});
+
+/**
+ * The reference groups of a map's external folders. Folders the user added here go in whole while they fit a request, as they always
+ * did; everything else (more than that, or a vault that came with a new map) is searched for the notes that bear on the task. No AI
+ * takes part. A folder that cannot be read at all is in `unreadable`; a single note that cannot is left out and named in `reads`.
+ */
+export async function readExternalSources(
+  sources: readonly ExternalSource[],
+  request: ExternalReadRequest
+): Promise<{ groups: ReferenceGroup[]; unreadable: ExternalSource[]; reads: Map<string, ExternalRead> }> {
+  const { signal, scope } = request;
+  const opened: OpenSource[] = [];
+  const unreadable: ExternalSource[] = [];
+  for (const source of sources) {
+    try {
+      opened.push({ source, listing: await listExternalSource(source, scope, signal) });
+    } catch (error) {
+      if (!(error instanceof ExternalSourceError)) throw error;
+      unreadable.push(source);
+    }
+  }
+  const reads = new Map<string, ExternalRead>();
+  const whole = await wholeSources(
+    opened.filter(item => !item.source.auto),
+    request
+  );
+  const groups = whole?.groups ?? [];
+  whole?.reads.forEach((read, label) => reads.set(label, read));
+  const searched = whole ? opened.filter(item => item.source.auto) : opened;
+  if (searched.length)
+    groups.push(...(await pickedNotes(searched, { ...request, beside: request.beside || !!groups.length }, reads)));
+  if (signal.aborted) throw aborted();
+  return { groups, unreadable, reads };
+}
+
+/** Every note of the folders, or null when they are too much for one request. */
+async function wholeSources(
+  opened: readonly OpenSource[],
+  request: ExternalReadRequest
+): Promise<{ groups: ReferenceGroup[]; reads: Map<string, ExternalRead> } | null> {
+  const bytes = opened.reduce((sum, { listing }) => listing.files.reduce((size, file) => size + file.size, sum), 0);
+  if (bytes > NEVER_WHOLE_BYTES) return null;
+  const groups: ReferenceGroup[] = [];
+  const reads = new Map<string, ExternalRead>();
+  for (const item of opened) {
+    const read: ExternalRead = { read: [], failed: [], total: item.listing.files.length };
+    if (read.total) reads.set(item.source.label, read);
+    const texts = await mapPool(item.listing.files, NOTE_READS, file => noteText(file, item, request));
+    const documents = texts.flatMap((content, index) => {
+      const file = item.listing.files[index];
+      if (content === undefined) {
+        read.failed.push(file.relative);
+        return [];
+      }
+      read.read.push({ name: file.relative, part: false });
+      return [documentOf(item.source, file, content, noteAuthor(content) === "ai")];
+    });
+    if (documents.length) groups.push(groupOf(item.source, documents, false));
+  }
+  return request.fits(groups.flatMap(group => group.documents.map(document => document.content)))
+    ? { groups, reads }
+    : null;
+}
+
+async function pickedNotes(
+  opened: readonly OpenSource[],
+  request: ExternalReadRequest,
+  reads: Map<string, ExternalRead>
+): Promise<ReferenceGroup[]> {
+  const { topics, signal } = request;
+  const picker = notePicker(topics);
+  const candidates: Candidate[] = [];
+  const texts: typeof kept = new Map();
+  // Kept texts are measured without any waiting for the disk: the window draws in between. All readers wait together.
+  let rested = Date.now();
+  let resting: Promise<void> | undefined;
+  const rest = async (): Promise<void> => {
+    if (!resting && Date.now() - rested > 30)
+      resting = new Promise(resolve =>
+        window.setTimeout(() => {
+          resting = undefined;
+          rested = Date.now();
+          resolve();
+        }, 0)
+      );
+    await resting;
+    if (signal.aborted) throw aborted();
+  };
+  for (const item of opened) {
+    let readable = 0;
+    const failed: string[] = [];
+    // Read and measured one after another, so the window keeps answering; the text itself is not kept.
+    const measured = await mapPool(item.listing.files, NOTE_READS, async file => {
+      const before = kept.get(file.absolute);
+      const text = before?.stamp === file.stamp ? before.text : await noteText(file, item, { signal, roots: [] });
+      if (text === undefined) {
+        failed.push(file.relative);
+        return undefined;
+      }
+      await rest();
+      texts.set(file.absolute, { stamp: file.stamp, text });
+      if (isMapFile(text)) return undefined;
+      readable++;
+      return picker.measure(file.relative.slice(file.relative.lastIndexOf("/") + 1, -3), text, noteAuthor(text));
+    });
+    measured.forEach((note, index) => {
+      if (note) candidates.push({ ...item, file: item.listing.files[index], note });
+    });
+    reads.set(item.source.label, { read: [], failed, total: readable + failed.length });
+  }
+  keepTexts(texts);
+  const notes = candidates.map(candidate => candidate.note);
+  const room = request.beside ? PICK_CHARACTER_LIMIT / 2 : PICK_CHARACTER_LIMIT;
+  // Per note the topics that take it, best notes of each topic first.
+  const taken = new Map<number, number[]>();
+  for (let topic = 0; topic < topics.length; topic++) {
+    await rest();
+    let left = room;
+    let count = 0;
+    for (const index of picker.rank(notes, topic)) {
+      const length = Math.min(notes[index].length, PICK_NOTE_CHARACTER_LIMIT);
+      if (count >= PICK_MAX_NOTES) break;
+      if (length > left) continue;
+      left -= length;
+      count++;
+      taken.set(index, [...(taken.get(index) ?? []), topic]);
+    }
+  }
+  const chosen = [...taken.keys()].sort((a, b) => AUTHOR_ORDER[notes[a].author] - AUTHOR_ORDER[notes[b].author]);
+  const contents = await mapPool(chosen, NOTE_READS, index =>
+    noteText(candidates[index].file, candidates[index], request)
+  );
+  const documents = new Map<ExternalSource, ReferenceDocument[]>();
+  chosen.forEach((index, at) => {
+    const content = contents[at];
+    const { source, file, note } = candidates[index];
+    if (content === undefined) return void reads.get(source.label)!.failed.push(file.relative);
+    const document = documentOf(source, file, content, note.author === "ai");
+    const wanted = taken.get(index)!;
+    if (topics.some(topic => topic.card !== undefined)) {
+      document.forCards = Object.fromEntries(
+        wanted.map(topic => [topics[topic].card!, picker.excerpt(content, topic)])
+      );
+      document.content = "";
+    } else document.content = picker.excerpt(content, wanted[0]);
+    documents.set(source, [...(documents.get(source) ?? []), document]);
+    reads.get(source.label)!.read.push({ name: file.relative, part: content.length > PICK_NOTE_CHARACTER_LIMIT });
+  });
+  return [...documents].map(([source, list]) => groupOf(source, list, true));
+}
+
+/** What the last run of each map read, by source label. Kept while Obsidian is open, on nothing but this memory. */
+const lastReads = new WeakMap<object, Map<string, Map<string, ExternalRead>>>();
+export function keepExternalReads(app: object, mapId: string, reads: Map<string, ExternalRead>): void {
+  const maps = lastReads.get(app) ?? new Map<string, Map<string, ExternalRead>>();
+  lastReads.set(app, maps);
+  maps.set(mapId, reads);
+}
+export const lastExternalRead = (app: object, mapId: string | undefined, label: string): ExternalRead | undefined =>
+  mapId === undefined ? undefined : lastReads.get(app)?.get(mapId)?.get(label);
+
+export type { ExternalSkip };

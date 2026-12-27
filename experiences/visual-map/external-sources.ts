@@ -14,7 +14,6 @@ import { lstat, open, readdir, realpath, stat } from "node:fs/promises";
 import { homedir, platform } from "node:os";
 import { isAbsolute, join, normalize, parse, sep } from "node:path";
 import { mapPool, NOTE_READS } from "../../core/map-pool";
-import type { ReferenceDocument, ReferenceGroup } from "../../ai/reference-materials";
 
 /**
  * Folders outside the vault used as map data sources. The list lives only on this device, in one file in the OS
@@ -26,11 +25,12 @@ import type { ReferenceDocument, ReferenceGroup } from "../../ai/reference-mater
 export interface ExternalSource {
   path: string;
   label: string;
+  /** The map got it when it was made (a remembered vault), nobody added it here: only what bears on the task is read from it. */
+  auto?: true;
 }
 
-export const EXTERNAL_MAX_FILES = 500;
+/** A larger note is skipped, by itself: the rest of the folder is read. There is no limit on how many notes or how deep. */
 export const EXTERNAL_MAX_FILE_BYTES = 1024 * 1024;
-export const EXTERNAL_MAX_DEPTH = 10;
 /** Stands in for the source's root path wherever a read file's text repeats it. */
 export const EXTERNAL_PATH_PLACEHOLDER = "[external folder]";
 
@@ -113,11 +113,11 @@ function cleanSources(raw: unknown): ExternalSource[] {
   const result: ExternalSource[] = [];
   const labels = new Set<string>();
   for (const item of raw) {
-    const entry = item as { path?: unknown; label?: unknown } | null;
+    const entry = item as { path?: unknown; label?: unknown; auto?: unknown } | null;
     if (!entry || typeof entry.path !== "string" || typeof entry.label !== "string") continue;
     if (!entry.path || !entry.label || labels.has(entry.label)) continue;
     labels.add(entry.label);
-    result.push({ path: entry.path, label: entry.label });
+    result.push({ path: entry.path, label: entry.label, ...(entry.auto === true ? { auto: true as const } : {}) });
   }
   return result;
 }
@@ -146,11 +146,89 @@ export function loadExternalSources(app: object, mapId: string | undefined): Ext
 }
 
 export function saveExternalSources(app: object, mapId: string, sources: readonly ExternalSource[]): void {
-  const list = sources.map(source => ({ path: source.path, label: source.label }));
+  const list = cleanSources(sources);
   const key = deviceKey(app, mapId);
   // An empty list is stored as [] (not removed) so the old local-storage copy is not migrated back in.
   if (key !== null && writeDeviceEntry(key, list)) return;
   (app as LocalStorageApp).saveLocalStorage?.(storageKey(mapId), list.length ? list : null);
+}
+
+/** A folder used on some map of this vault. `newMaps`: another vault the user added since VAM says so; every new map starts with it. */
+export interface RememberedSource extends Pick<ExternalSource, "path" | "label"> {
+  newMaps?: true;
+}
+
+/** The vault's own list sits beside the lists of its maps, under a name no map id can be. */
+const REMEMBERED = ":remembered";
+
+/** The folders remembered for this vault, on this device only. The first time, those its maps already use: they are not put on new maps. */
+export function rememberedSources(app: object): RememberedSource[] {
+  const key = deviceKey(app, REMEMBERED);
+  if (key === null) return [];
+  const entries = readDeviceEntries();
+  const stored = entries[key];
+  if (Array.isArray(stored)) {
+    const flags = new Set(
+      (stored as { path?: unknown; newMaps?: unknown }[]).filter(item => item?.newMaps === true).map(item => item.path)
+    );
+    return cleanRemembered(stored).map(item => (flags.has(item.path) ? { ...item, newMaps: true as const } : item));
+  }
+  const vault = key.slice(0, -REMEMBERED.length);
+  return cleanRemembered(
+    Object.entries(entries).flatMap(([at, list]) =>
+      at.startsWith(vault) && Array.isArray(list) ? (list as unknown[]) : []
+    )
+  );
+}
+/** One entry a folder; two folders of one name are both kept. */
+function cleanRemembered(raw: readonly unknown[]): RememberedSource[] {
+  const found = new Map<string, RememberedSource>();
+  for (const item of raw)
+    for (const { path } of cleanSources([item]))
+      if (!found.has(path)) found.set(path, { path, label: parse(path).base || path });
+  const used = new Set<string>();
+  return [...found.values()].map(item => {
+    const label = allocateExternalLabel(item.label, used);
+    used.add(label);
+    return { ...item, label };
+  });
+}
+function saveRemembered(app: object, list: readonly RememberedSource[]): void {
+  const key = deviceKey(app, REMEMBERED);
+  if (key !== null) writeDeviceEntry(key, list);
+}
+function rememberSource(app: object, path: string, vault: boolean): void {
+  const known = rememberedSources(app);
+  const others = known.filter(item => item.path !== path);
+  const was = known.find(item => item.path === path);
+  saveRemembered(app, [
+    ...others,
+    { path, label: parse(path).base || path, ...(vault || was?.newMaps ? { newMaps: true as const } : {}) }
+  ]);
+}
+/** New maps no longer start with it and the panel no longer offers it. Maps that have it keep it. */
+export function forgetSource(app: object, path: string): void {
+  saveRemembered(
+    app,
+    rememberedSources(app).filter(item => item.path !== path)
+  );
+}
+
+/**
+ * The folders a map starts with. A copy, or a branch made a map of its own, has what the map it came from has; any other new map the
+ * remembered vaults. A map that already has a list keeps it.
+ */
+export function startExternalSources(app: object, mapId: string, fromMapId?: string): void {
+  const key = deviceKey(app, mapId);
+  if (key === null || Array.isArray(readDeviceEntries()[key])) return;
+  const sources =
+    fromMapId !== undefined
+      ? loadExternalSources(app, fromMapId)
+      : rememberedSources(app)
+          .filter(item => item.newMaps)
+          .map(({ path, label }) => ({ path, label, auto: true as const }));
+  // An empty list of its own is written for a copy only: it says that nothing was to come along.
+  if (sources.length || fromMapId !== undefined) writeDeviceEntry(key, sources);
 }
 
 /** First of `name`, `name#2`, `name#3`... that no label of this map uses. Assigned once; never recomputed. */
@@ -220,7 +298,21 @@ export async function checkExternalRoot(input: string, scope: ExternalScope): Pr
   return { ok: true, real };
 }
 
-/** Why a source cannot be used by a task. Carries no path. */
+/** An Obsidian vault holds a settings folder; its name can be changed, so it is known by what Obsidian writes in it. */
+async function isVaultFolder(real: string): Promise<boolean> {
+  try {
+    for (const entry of await readdir(real, { withFileTypes: true }))
+      if (entry.isDirectory() && entry.name.startsWith(".")) {
+        const inside = await readdir(join(real, entry.name)).catch((): string[] => []);
+        if (inside.includes("app.json") || inside.includes("workspace.json")) return true;
+      }
+  } catch {
+    /* not readable: the listing says so */
+  }
+  return false;
+}
+
+/** Why a source, or one note of it, is not read. Carries no path. */
 export type ExternalUnreadableReason = "unreadable" | "too-large";
 export class ExternalSourceError extends Error {
   constructor(readonly reason: ExternalUnreadableReason) {
@@ -230,19 +322,30 @@ export class ExternalSourceError extends Error {
 
 const isMarkdown = (name: string): boolean => name.toLowerCase().endsWith(".md");
 
-interface ExternalFile {
+export interface ExternalFile {
   absolute: string;
   relative: string;
+  size: number;
+  /** Changes when the file does. */
+  stamp: string;
 }
-interface ExternalListing {
+/** A note, or a folder (its name ends with `/`), that is left out while the rest is read. The name is relative to the source. */
+export interface ExternalSkip {
+  name: string;
+  reason: ExternalUnreadableReason;
+}
+export interface ExternalListing {
   real: string;
   files: ExternalFile[];
+  skipped: ExternalSkip[];
+  /** The folder is an Obsidian vault of its own. */
+  vault: boolean;
 }
 
 /**
- * The `.md` files of a source after a fresh range check: dot-folders skipped, links (files and folders) never followed,
- * at most 500 files, 1 MB each and 10 levels deep. Anything over a limit, missing or not allowed rejects the whole
- * source with an ExternalSourceError (no truncation).
+ * The `.md` files of a source after a fresh range check: dot-folders skipped, links (files and folders) never followed. A note over
+ * 1 MB, or a note or subfolder that cannot be opened, is left out by itself and named in `skipped`. Only a source that is gone, not
+ * allowed or cannot be opened at all is refused, with an ExternalSourceError.
  */
 export async function listExternalSource(
   source: ExternalSource,
@@ -252,38 +355,58 @@ export async function listExternalSource(
   const check = await checkExternalRoot(source.path, scope);
   if (!check.ok) throw new ExternalSourceError("unreadable");
   const files: ExternalFile[] = [];
-  const visit = async (dir: string, relative: string, depth: number): Promise<void> => {
+  const skipped: ExternalSkip[] = [];
+  // A list, not a call inside a call: a folder may be as deep as the disk allows. The last one in is the next one read.
+  const waiting: { dir: string; relative: string }[] = [{ dir: check.real, relative: "" }];
+  for (let next = waiting.pop(); next; next = waiting.pop()) {
+    const { dir, relative } = next;
     if (signal.aborted) throw aborted();
     let entries;
     try {
       entries = await readdir(dir, { withFileTypes: true });
     } catch {
-      throw new ExternalSourceError("unreadable");
+      if (!relative) throw new ExternalSourceError("unreadable");
+      skipped.push({ name: `${relative}/`, reason: "unreadable" });
+      continue;
     }
     entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+    const folders: typeof waiting = [];
+    const notes: { absolute: string; relative: string }[] = [];
     for (const entry of entries) {
       if (entry.isSymbolicLink()) continue;
       const rel = relative ? `${relative}/${entry.name}` : entry.name;
       if (entry.isDirectory()) {
-        if (entry.name.startsWith(".")) continue;
-        if (depth + 1 > EXTERNAL_MAX_DEPTH) throw new ExternalSourceError("too-large");
-        await visit(join(dir, entry.name), rel, depth + 1);
-      } else if (entry.isFile() && isMarkdown(entry.name)) {
-        if (files.length >= EXTERNAL_MAX_FILES) throw new ExternalSourceError("too-large");
-        const absolute = join(dir, entry.name);
-        let size: number;
-        try {
-          size = (await lstat(absolute)).size;
-        } catch {
-          throw new ExternalSourceError("unreadable");
-        }
-        if (size > EXTERNAL_MAX_FILE_BYTES) throw new ExternalSourceError("too-large");
-        files.push({ absolute, relative: rel });
-      }
+        if (!entry.name.startsWith(".")) folders.push({ dir: join(dir, entry.name), relative: rel });
+      } else if (entry.isFile() && isMarkdown(entry.name))
+        notes.push({ absolute: join(dir, entry.name), relative: rel });
     }
-  };
-  await visit(check.real, "", 0);
-  return { real: check.real, files };
+    const infos = await mapPool(notes, NOTE_READS, async note => {
+      if (signal.aborted) throw aborted();
+      return lstat(note.absolute).then(
+        info => ({ size: info.size, stamp: `${info.ino}:${info.size}:${info.mtimeMs}:${info.ctimeMs}` }),
+        () => null
+      );
+    });
+    notes.forEach((note, index) => {
+      const info = infos[index];
+      if (info === null) skipped.push({ name: note.relative, reason: "unreadable" });
+      else if (info.size > EXTERNAL_MAX_FILE_BYTES) skipped.push({ name: note.relative, reason: "too-large" });
+      else files.push({ ...note, ...info });
+    });
+    waiting.push(...folders.reverse());
+  }
+  if (signal.aborted) throw aborted();
+  return { real: check.real, files: inPathOrder(files), skipped, vault: await isVaultFolder(check.real) };
+}
+
+/** Folder by folder, name by name: the order the notes get their numbers in. */
+function inPathOrder(files: readonly ExternalFile[]): ExternalFile[] {
+  const parts = new Map(files.map(file => [file, file.relative.split("/")]));
+  return [...files].sort((a, b) => {
+    const [left, right] = [parts.get(a)!, parts.get(b)!];
+    const at = left.findIndex((part, index) => part !== right[index]);
+    return at < 0 ? 0 : left[at] < (right[at] ?? "") ? -1 : 1;
+  });
 }
 
 /** Replaces every spelling of the source's root (as typed, real, and with the other slash) in file text. */
@@ -334,9 +457,16 @@ export async function readExternalFile(
     const there = await io.stat(after);
     if (there.dev !== info.dev || there.ino !== info.ino) throw new ExternalSourceError("unreadable");
     if (info.size > EXTERNAL_MAX_FILE_BYTES) throw new ExternalSourceError("too-large");
-    const buffer = new Uint8Array(EXTERNAL_MAX_FILE_BYTES + 1);
+    // As large as the note says it is, plus one byte that shows it grew meanwhile; then the most a note may hold.
+    let buffer = new Uint8Array(info.size + 1);
     let length = 0;
-    while (length < buffer.length) {
+    for (;;) {
+      if (length === buffer.length) {
+        if (length > EXTERNAL_MAX_FILE_BYTES) break;
+        const larger = new Uint8Array(EXTERNAL_MAX_FILE_BYTES + 1);
+        larger.set(buffer);
+        buffer = larger;
+      }
       const { bytesRead } = await handle.read(buffer, length, buffer.length - length, length);
       if (!bytesRead) break;
       length += bytesRead;
@@ -350,47 +480,21 @@ export async function readExternalFile(
   }
 }
 
-/** Status for the panel: how many Markdown files the source holds, or why it cannot be read. */
+/** What the panel says of a source: how many notes it can read, which ones it skips, whether it is a vault; or why it cannot be read. */
+export type ExternalStatus =
+  { count: number; skipped: ExternalSkip[]; vault: boolean } | { unreadable: ExternalUnreadableReason };
 export async function externalSourceStatus(
   source: ExternalSource,
   scope: ExternalScope,
   signal: AbortSignal
-): Promise<{ count: number } | { unreadable: ExternalUnreadableReason }> {
+): Promise<ExternalStatus> {
   try {
-    return { count: (await listExternalSource(source, scope, signal)).files.length };
+    const { files, skipped, vault } = await listExternalSource(source, scope, signal);
+    return { count: files.length, skipped, vault };
   } catch (error) {
     if (signal.aborted || (error instanceof Error && error.name === "AbortError")) throw aborted();
     return { unreadable: error instanceof ExternalSourceError ? error.reason : "unreadable" };
   }
-}
-
-/**
- * One reference group for an external source. Documents are named `label/relative path` (`external: true`, so the
- * citation is that plain text); text is scrubbed of the root path. Throws ExternalSourceError (no path in it) or an
- * AbortError.
- */
-export async function readExternalSource(
-  source: ExternalSource,
-  scope: ExternalScope,
-  signal: AbortSignal,
-  mapRoots: readonly string[] = []
-): Promise<ReferenceGroup | null> {
-  const listing = await listExternalSource(source, scope, signal);
-  const roots = [source.path, cleanExternalInput(source.path), listing.real, ...mapRoots];
-  const documents = await mapPool(listing.files, NOTE_READS, async (file): Promise<ReferenceDocument> => {
-    if (signal.aborted) throw aborted();
-    const content = await readExternalFile(file.absolute, listing.real);
-    const name = `${source.label}/${file.relative}`;
-    return {
-      path: name,
-      content: scrubExternalPaths(content, roots),
-      external: true,
-      key: `external:${name}`
-    };
-  });
-  if (signal.aborted) throw aborted();
-  if (!documents.length) return null;
-  return { id: `external:${source.label}`, name: source.label, location: source.label, documents };
 }
 
 /**
@@ -475,6 +579,8 @@ export async function addExternalSource(
     const source = { path: text, label };
     const sources = [...existing, source];
     saveExternalSources(app, mapId, sources);
+    const vault = await isVaultFolder(check.real);
+    rememberSource(app, text, vault);
     return { ok: true, source, sources };
   });
 }

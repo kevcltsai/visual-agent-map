@@ -841,7 +841,7 @@ export default class VisualAgentMapPlugin extends Plugin {
   private deletedMapsTimer: number | null = null;
   private workspaceRecoveryCandidates: string[] = [];
   /** The blank map made on first install; finishStartup opens it. Null on every other start. */
-  private firstInstallMapPath: string | null = null;
+  firstInstallMapPath: string | null = null;
   languageSwitchPending = false;
   /** The floating "Use AI on selection" button; its text follows the interface language. */
   private markdownAnnotations: MarkdownAnnotations | null = null;

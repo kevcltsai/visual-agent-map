@@ -7,15 +7,19 @@ import type { Repository } from "../../repository";
 import {
   addExternalSource,
   externalSourceStatus,
+  forgetSource,
   loadExternalSources,
+  rememberedSources,
   removeExternalSource,
   type ExternalScope,
   type ExternalSource
 } from "./external-sources";
+import { lastExternalRead } from "./external-read";
 import { errorNotice } from "./note-style-picker";
 import { sameMapSource, type MapSource } from "./map-sources";
 import {
   drawMapSourcesPanel,
+  externalFailureText,
   isDragSourceTarget,
   newMapSourcesSession,
   type ExternalAddFailure,
@@ -246,6 +250,19 @@ export class MapSourcesControl {
         removeExternal: source => {
           if (isActive()) this.removeExternalFolder(mapPath, source);
         },
+        externalRead: label => lastExternalRead(this.ports.app(), this.externalMapId, label),
+        remembered: rememberedSources(this.ports.app()).filter(
+          item => !this.externalSources.some(source => source.path === item.path)
+        ),
+        addRemembered: source => {
+          if (isActive()) void this.addRememberedFolder(mapPath, session, source.path);
+        },
+        forgetRemembered: source => {
+          if (!isActive()) return;
+          forgetSource(this.ports.app(), source.path);
+          this.ports.announce(t("ui.map_sources_forgotten_0", source.label));
+          this.drawMapSourcesPanelEl({ input: true });
+        },
         close: refocus => {
           if (isActive()) this.closeMapSourcesPanel(refocus);
         },
@@ -452,8 +469,18 @@ export class MapSourcesControl {
     if (!this.mapSourcesOpen || this.mapSourcesPickerOpen) return;
     if (this.cited?.composing) return this.redrawSoon();
     const typing = this.mapSourcesPanelEl?.querySelector?.(".vam-map-sources-path") ?? null;
-    const focused = !!typing && this.ports.doc()?.activeElement === typing;
-    this.drawMapSourcesPanelEl(focused ? { input: true } : null);
+    const active = this.ports.doc()?.activeElement ?? null;
+    if (typing && active === typing) return this.drawMapSourcesPanelEl({ input: true });
+    // The result comes by itself: whichever control the keyboard is on keeps it.
+    const nameOf = (el: Element): string => `${el.tagName} ${el.getAttribute("aria-label") ?? el.textContent}`;
+    const held = active && this.mapSourcesPanelEl?.contains?.(active) ? nameOf(active) : null;
+    this.drawMapSourcesPanelEl(null);
+    if (held === null) return;
+    const panel = this.mapSourcesPanelEl;
+    if (!panel) return;
+    Array.from(panel.querySelectorAll<HTMLElement>("button, a, summary, input"))
+      .find(el => nameOf(el) === held)
+      ?.focus({ preventScroll: true });
   }
   /** Panel "Add": checks the pasted path, stores it on this device and shows the row. Resolves null when added. */
   private async addExternalFolder(mapPath: string, input: string): Promise<ExternalAddFailure | "stale" | null> {
@@ -482,6 +509,18 @@ export class MapSourcesControl {
     this.paintMapSourcesButton();
     if (this.mapSourcesOpen) this.drawMapSourcesPanelEl({ input: true });
     return null;
+  }
+  /** A folder used before: added as if its path were pasted. One that is gone by now says why, as a pasted path does. */
+  private async addRememberedFolder(mapPath: string, session: MapSourcesSession, path: string): Promise<void> {
+    const failure = await this.addExternalFolder(mapPath, path);
+    if (failure === null || failure === "stale" || this.mapSourcesSession !== session) return;
+    session.externalRejected = t(
+      "ui.map_sources_reject_line_0",
+      path.split(/[\\/]/).at(-1) ?? "",
+      externalFailureText(failure)
+    );
+    this.ports.announce(session.externalRejected);
+    if (this.mapSourcesOpen) this.drawMapSourcesPanelEl({ input: true });
   }
   private removeExternalFolder(mapPath: string, source: ExternalSource): void {
     const mapId = this.ports.mapId();

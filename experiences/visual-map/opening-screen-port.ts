@@ -8,6 +8,7 @@ import {
 } from "../../core/beginner-guide";
 import type VisualAgentMapPlugin from "../../main";
 import { ExampleReaderModal } from "./example-reader";
+import { firstInstallAdvicePort } from "./first-install-advice";
 import type { MapChatHost } from "./map-chat-types";
 import type { MapChatPanel } from "./map-chat";
 import { exampleForLanguage } from "./onboarding-example";
@@ -26,7 +27,7 @@ export function openingScreenHost(
   plugin: VisualAgentMapPlugin,
   chat: () => MapChatPanel | null,
   blank: { startBlankMap(): void }
-): Pick<MapChatHost, "createEmptyMap" | "exampleEntry" | "savedQuestion" | "bookAiBlocked"> {
+): Pick<MapChatHost, "createEmptyMap" | "firstInstallAdvice" | "exampleEntry" | "savedQuestion" | "bookAiBlocked"> {
   const example = () => exampleForLanguage(plugin.settings.language);
   const now = (): BeginnerGuideState => normalizeBeginnerGuide(plugin.settings.beginnerGuide);
   const update = (rule: (state: BeginnerGuideState) => BeginnerGuideState): void => {
@@ -63,6 +64,7 @@ export function openingScreenHost(
   };
   return {
     createEmptyMap: () => blank.startBlankMap(),
+    firstInstallAdvice: firstInstallAdvicePort(plugin),
     exampleEntry: {
       visible: () =>
         showExampleEntry(now(), {

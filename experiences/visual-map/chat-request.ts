@@ -42,7 +42,7 @@ import type { MapChatRequest } from "../../core/map-chat-service";
 import { chatResearchReferenceGroups } from "./chat-research-sources";
 import type VisualAgentMapPlugin from "../../main";
 import type { MapSession } from "./session/map-session";
-import type { CardTaskContext } from "./card-task-context";
+import type { CardTaskContext, SourceFocus } from "./card-task-context";
 import type { RunAvailability } from "./run-availability";
 import type { ChatTurnState } from "./chat-turn-state";
 import type { ChatRecords } from "./chat-records";
@@ -338,7 +338,9 @@ export class ChatRequest {
    */
   async chatMapSources(
     signal: AbortSignal,
-    used: ModelChoice
+    used: ModelChoice,
+    /** What the message is about. */
+    focus: SourceFocus
   ): Promise<{ text: string; paths: string[]; documents: string[] } | undefined> {
     const mapPath = this.path;
     const mapId = this.map?.id;
@@ -349,7 +351,7 @@ export class ChatRequest {
       this.map?.id === mapId &&
       this.chatTurn.chatConversation === conversation;
     this.chatTurn.chatTurnCalls = 0;
-    const groups = await this.cardContext.readMapSourceGroups(signal);
+    const groups = await this.cardContext.readMapSourceGroups(signal, { ...focus, room: "chat" });
     const material = await mapChatSourceMaterial({
       groups,
       mapPath,
@@ -679,7 +681,7 @@ export class ChatRequest {
       imageDataUrl = await this.chatPicture.readChatImage(picture.path, choice.model, signal);
       picture.selected.imageAttached = true;
     }
-    const mapSources = await this.chatMapSources(signal, choice);
+    const mapSources = await this.chatMapSources(signal, choice, { text: message, cards: selectedIds });
     // The chat's own language, worked out once: the past-card ranking and the request below use the same value.
     const chatLanguage = outputLanguageForMap(map, settings.language, ...mapChatLanguageSources(message));
     const otherMapCards = await this.takeOtherMapCards(

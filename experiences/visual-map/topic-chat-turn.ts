@@ -407,7 +407,7 @@ export class TopicChatTurns {
       {
         ...chatSynthesisOptions({
           outputLanguage: language,
-          referenceGroups: await this.cardContext.readMapSourceGroups(controller.signal)
+          referenceGroups: await this.cardContext.readMapSourceGroups(controller.signal, { cards: [node.id], text })
         }),
         // Only a chosen depth over a deeper subtree (the chain) sends the outline; a plain integration keeps its old form.
         ...(chain ? { subtreeIntegration: true } : {}),

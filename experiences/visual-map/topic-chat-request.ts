@@ -259,7 +259,7 @@ export class TopicChatRequest {
     )
       throw new Error(t("ui.ai_task_cancelled"));
     if (signal.aborted) throw new Error(t("ui.ai_task_cancelled"));
-    const mapSources = await this.chatParts.chatMapSources(signal, choice);
+    const mapSources = await this.chatParts.chatMapSources(signal, choice, { text: message, cards: [node.id] });
     const context = buildMapChatContext({
       mapTitle: map.title,
       mapFolder: this.plugin.repo.topicRoot(this.path),
@@ -403,7 +403,10 @@ export class TopicChatRequest {
           {
             ...chatSynthesisOptions({
               outputLanguage: language,
-              referenceGroups: await this.cardContext.readMapSourceGroups(signal)
+              referenceGroups: await this.cardContext.readMapSourceGroups(signal, {
+                cards: [target.id],
+                text: action.direction ?? ""
+              })
             }),
             signal,
             runOnce: choice,

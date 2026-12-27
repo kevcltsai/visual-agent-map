@@ -1,3 +1,5 @@
+import { clip as clipLine } from "../../core/clip";
+import { summaryAtRisk, type KeptOfUser } from "../../core/user-words-write";
 import type { OnBookSave } from "../../map-history";
 import {
   addAnchor,
@@ -60,6 +62,19 @@ import { MAP_CHAT_ANCHOR_PREFIX, MAP_CHAT_NEW_PREFIX, type MapChatAction } from 
 import type VisualAgentMapPlugin from "../../main";
 import { notePictures } from "./research-write";
 
+/** Sentences of the user that stayed in a card, and what the answer would write without them. */
+export interface ChatKept {
+  nodeId: string;
+  patch: Pick<NotePatch, "summary" | "detail">;
+  /** The card as the answer left it ({@link keptKey}): one that has changed since is left alone. */
+  seen: string;
+}
+export const keptKey = (note: Pick<Note, "summary" | "detail">): string =>
+  contentHash(`${note.summary}\n${note.detail}`);
+const QUOTED_MOST = 40;
+const quoted = (sentence: string): string => t("ui.map_chat_unseen_title_0", clipLine(sentence, QUOTED_MOST));
+type ChatDone = Extract<ChatOutcome, { status: "done" }>;
+
 /** What one chat action came to: written, skipped with a reason (shown in the chat), or failed. */
 export type ChatOutcome =
   | {
@@ -80,6 +95,8 @@ export type ChatOutcome =
       web?: string[];
       /** The card whose summary was replaced. */
       summaryCard?: string;
+      /** The user's own sentences that stayed though the message may have meant them. */
+      kept?: ChatKept;
     }
   | {
       status: "skipped" | "failed";
@@ -89,6 +106,7 @@ export type ChatOutcome =
       noticed?: boolean;
       /** The card that kept its summary because the model was not shown all of it. */
       summaryCard?: string;
+      kept?: ChatKept;
     };
 /** What the writes of one reply have made so far: the real id behind each `ref`, and the cards created, in order. */
 export interface ChatRun {
@@ -219,6 +237,8 @@ export interface ChatWriterPorts {
     push(entry: { undo(): Promise<void>; redo(): Promise<void>; label?: string; onBookSave?: OnBookSave }): void;
   };
   isMerging(nodeId: string): boolean;
+  /** The card stands on a tab, where nothing is changed from the map. */
+  onTab(nodeId: string): boolean;
   relationsEnabled(): boolean;
   topicKindOf(id: string): TopicKind;
   hypothesisLeaningOf(id: string): HypothesisLeaning | undefined;
@@ -257,7 +277,8 @@ export interface ChatWriterPorts {
     prompt?: string
   ): Promise<void>;
   /** "discarded": the guarded commit refused the write (the note changed or got locked after the gate); nothing was written. */
-  noteChange(node: MapNode, patch: NotePatch): Promise<"written" | "discarded">;
+  /** `kept` is told what stayed of the user's own sentences. */
+  noteChange(node: MapNode, patch: NotePatch, kept?: (kept: KeptOfUser) => void): Promise<"written" | "discarded">;
   moveTopic(node: MapNode, parent: MapNode): Promise<void>;
   removeToUnassignedEntry(node: MapNode, branch: boolean, adopterId?: string): Promise<TransactionEntry | undefined>;
   chatMoveBefore(node: MapNode, parent: MapNode, before: MapNode): Promise<boolean>;
@@ -537,7 +558,15 @@ export class ChatActionWriter {
         // since the lock check is refused.
         const now = this.notes.get(node.id);
         if (aiWriteRefusal({ owned: true, aiLocked: now?.aiLocked === true })) return skipped("ui.ai_locked_notice");
+        const said = run.message ?? "";
+        if (action.kind === "update_summary" && now && summaryAtRisk(now, action.summary, said))
+          return {
+            status: "skipped",
+            reason: t("ui.map_chat_skip_summary_yours"),
+            kept: { nodeId: node.id, patch: { summary: action.summary }, seen: keptKey(now) }
+          };
         run.notes?.add(node.id);
+        let kept: KeptOfUser | undefined;
         const written = await this.ports.noteChange(
           node,
           action.kind === "rename_topic"
@@ -546,14 +575,19 @@ export class ChatActionWriter {
               ? {
                   summary: guardGivenMedia(action.summary, given, now?.summary),
                   // The same words again are still whoever's they were.
-                  ...(action.summary === now?.summary ? {} : { aiDetail: "result" as const })
+                  ...(action.summary === now?.summary ? {} : { aiDetail: "result" as const, userSaid: said })
                 }
               : // A picture the card shows already stays when the model writes the whole Detail again.
-                { detail: guardGivenMedia(detail, given, now?.detail) }
+                { detail: guardGivenMedia(detail, given, now?.detail), aiDetail: "rewrite", userSaid: said },
+          found => (kept = found)
         );
         if (written === "discarded") return skipped("ui.map_chat_skip_stale");
         await this.chatTopicAccept(node.id, baseline.topicHashes);
-        return action.kind === "update_summary" ? { status: "done", summaryCard: node.id } : done;
+        return {
+          status: "done",
+          ...(action.kind === "update_summary" ? { summaryCard: node.id } : {}),
+          ...this.keptOutcome(node, kept)
+        };
       }
       case "move_topic": {
         const node = nodeOf(action.nodeId);
@@ -648,7 +682,7 @@ export class ChatActionWriter {
           insertedLength: action.replace.length,
           tail
         });
-        const next = guardEditedRange(taken, at, Math.max(at, taken.length - tail), given, source.text);
+        let next = guardEditedRange(taken, at, Math.max(at, taken.length - tail), given, source.text);
         // An edit the guard would have to change outside its own text (a picture, tag or definition that reaches into it) is not made.
         if (next === null) return skipped("ui.map_chat_skip_edit_reaches_outside");
         // Only the mermaid blocks the edit adds are judged (allow-list, then parser); what the note already had stays as it is.
@@ -683,6 +717,17 @@ export class ChatActionWriter {
           configDir
         });
         if (!verdict.ok) return guardSkipped(verdict.code, true);
+        let kept: KeptOfUser | undefined;
+        next = this.plugin.repo.userWords.inEdit(source.file.path, source.text, next, {
+          said: run.message ?? "",
+          kept: found => (kept = found)
+        });
+        const card = this.map?.nodes.find(item => item.path === editKey);
+        const edited = async (): Promise<ChatOutcome> => {
+          if (!card || !kept) return done;
+          await this.chatTopicNow(card.id);
+          return { status: "done", ...this.keptOutcome(card, kept) };
+        };
         if (source.editor) {
           // The dedupe can drop a line whose newline belongs to the tail; then the changed range is found from the two texts,
           // so the editor ends up exactly as `next`, which the undo entry compares against.
@@ -710,7 +755,7 @@ export class ChatActionWriter {
           source.editor.replaceRange(replace, source.editor.offsetToPos(from), source.editor.offsetToPos(to));
           this.recordChatFileEdit(source.file.path, source.text, next, run);
           if (editKey) hashes[editKey] = contentHash(next);
-          return done;
+          return edited();
         }
         let raced = false;
         await this.app.vault.process(source.file, current => {
@@ -725,7 +770,7 @@ export class ChatActionWriter {
         this.recordChatFileEdit(source.file.path, source.text, next, run);
         // A later action of this reply edits on top of this write, not against the text that was sent.
         if (editKey) hashes[editKey] = contentHash(next);
-        return done;
+        return edited();
       }
       case "create_md_file": {
         const key = normalizeVaultPath(action.path);
@@ -1219,6 +1264,30 @@ export class ChatActionWriter {
       default:
         return null;
     }
+  }
+  /** What the result line says of the user's own sentences: which went as asked, how many stayed, and the way to let those go too. */
+  private keptOutcome(node: MapNode, kept: KeptOfUser | undefined): Pick<ChatDone, "note" | "kept" | "loud"> {
+    const now = this.notes.get(node.id);
+    if (!kept || !now) return {};
+    const gone = kept.gone.length ? t("ui.map_chat_yours_changed_0", kept.gone.map(quoted).join("")) : "";
+    if (!kept.kept.length) return gone ? { note: gone } : {};
+    return {
+      note: gone + t("ui.map_chat_yours_kept_0", kept.kept.length),
+      ...(kept.offer
+        ? { loud: true, kept: { nodeId: node.id, patch: { detail: kept.without }, seen: keptKey(now) } }
+        : {})
+    };
+  }
+  /** Whether the card is still as the answer left it, so that the user's sentences may still be let go. */
+  keptStands(kept: ChatKept): boolean {
+    const now = this.notes.get(kept.nodeId);
+    return !!now && !now.aiLocked && !this.ports.onTab(kept.nodeId) && keptKey(now) === kept.seen;
+  }
+  /** 「照改」: the answer's text without the user's sentences that had stayed; one undo step of its own. */
+  async letGo(kept: ChatKept): Promise<boolean> {
+    const node = this.map?.nodes.find(item => item.id === kept.nodeId);
+    if (!node || !(await this.chatTopicNow(node.id)) || !this.keptStands(kept)) return false;
+    return (await this.ports.noteChange(node, { ...kept.patch, aiDetail: "rewrite", letGo: true })) === "written";
   }
   /** The card as the vault has it right now (the view's cache can be a debounce behind a user's edit); the cache is refreshed too. */
   private async chatTopicNow(

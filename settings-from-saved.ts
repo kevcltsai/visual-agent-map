@@ -19,6 +19,7 @@ import {
 } from "./core/repository-settings";
 import { normalizeFeedbackState } from "./core/feedback/invitation";
 import { modelSettingsBackup } from "./core/model-settings-migration";
+import { readGuide } from "./core/feature-guide";
 import { normalizeBeginnerGuide } from "./core/beginner-guide";
 import { initialUiLanguage } from "./i18n";
 import { clampPreviewScale, legacyPreviewScale } from "./ui/preview-utils";
@@ -205,6 +206,7 @@ export function settingsFromSaved(saved: Partial<Settings> | null, appLocale?: s
     workspaceInitialized: saved ? saved.workspaceInitialized !== false : false,
     canvasHintSeen: saved?.canvasHintSeen === true,
     closedHints: readClosedHints(saved?.closedHints),
+    ...readGuide(saved),
     deletedMaps: Array.isArray(saved?.deletedMaps) ? saved.deletedMaps.filter(item => typeof item === "string") : [],
     mapView: saved?.mapView === "all" ? "all" : "levels",
     readingLook: saved?.readingLook === "tabs" ? "tabs" : "page",

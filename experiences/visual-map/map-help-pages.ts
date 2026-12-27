@@ -29,7 +29,20 @@ type Block =
   /** From here to the end of the page: folded behind this title. */
   | { readonly kind: "more"; readonly key: TranslationKey };
 export type HelpPageId =
-  "talk" | "parts" | "one" | "pic" | "back" | "hot" | "src" | "rel" | "line" | "tone" | "hyp" | "tree";
+  | "talk"
+  | "parts"
+  | "read"
+  | "one"
+  | "book"
+  | "pic"
+  | "back"
+  | "hot"
+  | "src"
+  | "rel"
+  | "line"
+  | "tone"
+  | "hyp"
+  | "tree";
 export interface HelpPage {
   readonly id: HelpPageId;
   readonly title: TranslationKey;
@@ -136,6 +149,24 @@ export const HELP_PAGES: readonly HelpPage[] = [
     ]
   },
   {
+    id: "read",
+    title: "ui.maphelp_read",
+    words: "ui.maphelp_read_words",
+    blocks: [
+      lead("ui.maphelp_read_lead"),
+      title("ui.maphelp_read_when"),
+      text("ui.maphelp_read_when_text"),
+      title("ui.maphelp_read_how"),
+      text("ui.maphelp_read_how_0", "ui.level_view"),
+      text("ui.maphelp_read_next"),
+      title("ui.maphelp_read_back"),
+      text("ui.maphelp_read_back_0", "ui.level_back_whole"),
+      title("ui.maphelp_read_empty"),
+      text("ui.maphelp_read_empty_text"),
+      { kind: "go", page: "one" }
+    ]
+  },
+  {
     id: "one",
     title: "ui.maphelp_one",
     words: "ui.maphelp_one_words",
@@ -157,6 +188,24 @@ export const HELP_PAGES: readonly HelpPage[] = [
       text("ui.maphelp_one_stop_0", "ui.map_chat_stop"),
       title("ui.maphelp_one_unseen"),
       text("ui.maphelp_one_unseen_0", "ui.level_view_all")
+    ]
+  },
+  {
+    id: "book",
+    title: "ui.maphelp_book",
+    words: "ui.maphelp_book_words",
+    blocks: [
+      lead("ui.maphelp_book_lead"),
+      title("ui.maphelp_book_when"),
+      text("ui.maphelp_book_when_text"),
+      title("ui.maphelp_book_how"),
+      text("ui.maphelp_book_how_0_1", "ui.book_button", "ui.book_start_go"),
+      title("ui.maphelp_book_next"),
+      text("ui.maphelp_book_next_text"),
+      title("ui.maphelp_book_stop"),
+      text("ui.maphelp_book_stop_0", "ui.book_stop"),
+      title("ui.maphelp_book_undo"),
+      text("ui.maphelp_book_undo_0", "ui.remove_from_map")
     ]
   },
   {

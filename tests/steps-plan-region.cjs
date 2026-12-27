@@ -23,6 +23,8 @@ const INPUTS = {
   tail: SHELL + '\nUser words after everything\n',
   fenced: SHELL.replace('Body text', 'Body text\n\n```\nunclosed code'),
 };
+/** An AI write keeps, folded in a box, the old text nobody knows the writer of (steps-user-words.cjs); all else has the bytes of before. */
+const withoutBox = text => text.replace(/\r?\n\r?\n> \[!note\]- Earlier text(?:\r?\n>.*)*/, '');
 const OWNER = { map: { id: 'map-a', title: 'map-a', version: 1, nodes: [], viewport: { x: 0, y: 0, zoom: 1 } }, mapPath: 'Agent Workspace/Topics/map-a/Map.md', node: { id: 'id-one', path: 'Agent Workspace/Topics/map-a/Notes/Alpha.md', parentId: null, x: 0, y: 0, collapsed: false } };
 const PATH = OWNER.node.path;
 const stamp = text => typeof text === 'string' ? text.replace(/^(\s*)updated: .*$/m, '$1updated: STAMP') : text;
@@ -37,7 +39,7 @@ async function run(input, repoOf = () => fixture('en')) {
   const fresh = async () => { const h = repoOf(); const file = new TFile(PATH); h.files.set(PATH, file); h.contents.set(PATH, input); return h; };
   const attempt = async (name, work) => { try { out[name] = stamp(await work()); } catch (error) { out[name] = `ERR ${error.message}`; } };
   for (const [name, patch] of Object.entries(PATCHES))
-    await attempt(`patch:${name}`, async () => { const h = await fresh(); await h.repo.updateNote(PATH, patch); return h.contents.get(PATH); });
+    await attempt(`patch:${name}`, async () => { const h = await fresh(); await h.repo.updateNote(PATH, patch); return withoutBox(h.contents.get(PATH)); });
   await attempt('derived', async () => { const h = await fresh(); return h.repo.derivedNoteContent(h.files.get(PATH), input, new Map([[PATH, OWNER]]), new Map()); });
   await attempt('derived-unowned', async () => { const h = await fresh(); return h.repo.derivedNoteContent(h.files.get(PATH), input, new Map(), new Map()); });
   await attempt('finalize', async () => { const h = await fresh(); await h.repo.updateNoteGuarded(PATH, { summary: 'F' }, { finalize: text => text.replace(/Body text/g, 'Cleaned') }); return h.contents.get(PATH); });

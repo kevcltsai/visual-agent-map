@@ -35,6 +35,7 @@ import {
   LABEL_SUMMARY_DIRECTION,
   LABEL_TASK,
   LABEL_TOPIC,
+  LABEL_OWN_WORDS,
   LABEL_USER_TEXT,
   LOCAL_FIRST,
   SEARCH_ONLY,
@@ -685,6 +686,7 @@ export function assembleTaskPrompt(
   // The look-up is trusted by origin (the program cleaned it and kept only addresses its web events show), but its words are still data.
   if (context.lookup?.text) add(input(`${inLanguage(LABEL_LOOKUP, language)}:\n${context.lookup.text}`, "lookup"));
   if (context.userTexts) add(input(`${inLanguage(LABEL_USER_TEXT, language)}:\n${context.userTexts}`, "user-texts"));
+  if (context.ownWords) add(input(`${inLanguage(LABEL_OWN_WORDS, language)}:\n${context.ownWords}`, "own-words"));
   if (context.summaryDirections)
     add(input(`${inLanguage(LABEL_SUMMARY_DIRECTION, language)}:\n${context.summaryDirections}`, "summary-directions"));
   if (context.anchorContext)

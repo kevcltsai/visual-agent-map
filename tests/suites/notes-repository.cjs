@@ -815,6 +815,8 @@ integrationTest('the user\'s text survives every later write, also under an empt
     const head = contents.get(n.path).match(/^---\n[\s\S]*?\n---\n/)[0];
     contents.set(n.path, head + body);
     let before = '';
+    // The conclusion and the Detail of the file are not known to be the AI's: a research keeps them in boxes under its own text.
+    const written = detail => detail.split(/\n\n> \[!note\]/)[0];
     for (const patch of [{}, { title: 'T' }, research, { prompt: 'P2' }, { preview: 'P3' }, { preview: '' }, { summary: 'S3' }, { rules: 'R2' }, { newFindings: 'W2' }, { prompt: '' }, research, research]) {
       if (patch.title !== undefined || Object.keys(patch).length) await repo.updateNote(n.path, patch);
       const file = contents.get(n.path), read = await repo.readNote(n.path), when = `${name}, after ${JSON.stringify(patch)}:\n${file}`;
@@ -823,7 +825,7 @@ integrationTest('the user\'s text survives every later write, also under an empt
         assert.doesNotMatch(file, /callout:end|code-line/, when);
       }
       assert.doesNotMatch([read.summary, read.preview, read.prompt, read.detail, read.rules, read.newFindings].join('\n'), /MINE|callout:end|code-line/, when);
-      for (const key of ['summary', 'preview', 'prompt', 'detail', 'rules', 'newFindings']) if (key in patch) assert.equal(read[key], key === 'prompt' && !patch.prompt ? clearedPrompt : patch[key], when);
+      for (const key of ['summary', 'preview', 'prompt', 'detail', 'rules', 'newFindings']) if (key in patch) assert.equal(key === 'detail' ? written(read[key]) : read[key], key === 'prompt' && !patch.prompt ? clearedPrompt : patch[key], when);
       before = file;
     }
     await repo.updateNote(n.path, research);
@@ -1496,7 +1498,8 @@ integrationTest('AI merge on a map with data sources: one request, only the card
   await h.untilSettled((await h.begin()).task);
   assert.equal(h.asks.length, 1);
   assert.doesNotMatch(JSON.stringify(h.asks[0].context), /MAP-SOURCE-TEXT/);
-  assert.doesNotMatch((await h.repo.readNote((await h.mergedNode('AI merged')).path)).detail, /\[!note\]/);
+  // What the merge left out of the cards, whose writer nobody knows, stands folded at the end: that is no block of the data sources.
+  assert.doesNotMatch(load('core/earlier-text.ts').withoutEarlierText((await h.repo.readNote((await h.mergedNode('AI merged')).path)).detail), /\[!note\]/);
 });
 integrationTest('AI merge: the result is written through the structure merge in one history step (undo, redo, undo)', async () => {
   const h = await aiMergeHarness(); const original = await h.shape();

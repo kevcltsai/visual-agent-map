@@ -174,6 +174,8 @@ export interface CrossKnownMore {
   own?: boolean;
   /** How many times as long as the old passage a rewritten one may be (and 20 characters more; never over 400 more); 1.5 when absent. */
   grow?: number;
+  /** Says which passages are, or reach into, what the user wrote: those stay as they are. */
+  theirs?: (passage: string) => boolean;
 }
 
 /**
@@ -189,6 +191,7 @@ export function applyCrossIssue(
   const parts = [note.summary, note.detail];
   const shown = parts.map(proofBody);
   const at = shown.findIndex(part => part.includes(issue.old));
+  if (known.theirs?.(issue.old)) return null;
   if (!issue.old.trim() || at < 0 || issue.old === issue.new || shown[1 - at].includes(issue.old)) return null;
   // Whole highlights ("==text==") are kept like links when the new text has as many; otherwise they may only go.
   const pieces = issue.new.split("==");

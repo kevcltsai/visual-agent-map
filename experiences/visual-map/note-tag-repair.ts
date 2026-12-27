@@ -35,7 +35,10 @@ export async function repairNoteTags(plugin: VisualAgentMapPlugin, stopped: () =
       const next = repairTags(raw, ai, own);
       if (next === raw) continue;
       if (!(await plugin.backupBookNote(file.path, raw)).ok) throw new Error(`${file.path}: no backup`);
-      if ((await plugin.repo.updateNoteRawGuarded(file.path, () => next, { expectedContent: raw })) !== "written")
+      if (
+        (await plugin.repo.updateNoteRawGuarded(file.path, () => next, { expectedContent: raw, byAi: true })) !==
+        "written"
+      )
         throw new Error(`${file.path}: changed meanwhile`);
     } catch (error) {
       failed = errorMessage(error);

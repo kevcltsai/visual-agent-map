@@ -127,7 +127,7 @@ async function viewWithMap() {
   const text = JSON.stringify(doc);
   await app.vault.create(MAP, text);
   const calls = { mutate: 0, mapChange: 0, saved: 0, active: [] };
-  const plugin = { mutate: () => { calls.mutate++; return Promise.resolve(); }, expansionBatches: new Map(), setOutlineActive: path => calls.active.push(path) };
+  const plugin = { settings: { guideSeen: [], firstTasks: 'off' }, mutate: () => { calls.mutate++; return Promise.resolve(); }, expansionBatches: new Map(), setOutlineActive: path => calls.active.push(path) };
   const view = new VisualAgentMapView({ app: {} }, plugin);
   view.map = doc; view.mapCanvas.viewportEl = { clientWidth: 800, clientHeight: 600, toggleClass() {} };
   view.contentEl = { focus() {} };

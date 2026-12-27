@@ -308,7 +308,7 @@ export const en = {
   "ui.multi_research_title": "Full research of the selected cards",
   "ui.multi_research_intro": "Researches the {0} selected cards in the background, normally within {1} AI calls.",
   "ui.multi_research_replaces":
-    "Text already in a card is replaced as a whole; the old version is kept until you close Obsidian.",
+    "What the AI wrote in a card is written anew; what you wrote stays. The old version is kept until you close Obsidian.",
   "ui.multi_research_topics": "Cards to research",
   "ui.batch_failed_count": "{0} failed",
   "ui.shallow_research_counts": "Quick research of the subcards: {0} of {1} done",
@@ -1104,9 +1104,9 @@ export const en = {
   "ui.merge_draft_stale":
     "A source card changed or left the map, so nothing was merged. To merge, select the cards again.",
   "ui.merge_draft_about":
-    "These cards were changed while AI was merging them, so the draft does not have those changes, and it was not checked for lost numbers or links. “Use this one” makes the merged card; the cards it replaces keep their notes in Unassigned, and Undo takes it back. The draft is kept until you close Obsidian.",
+    "These cards were changed while AI was merging them, so the draft does not have those changes, and it was not checked for lost numbers or links. “Use this one” makes the merged card, with the sentences you wrote kept; the cards it replaces keep their notes in Unassigned, and Undo takes it back. The draft is kept until you close Obsidian.",
   "ui.merge_draft_about_parent":
-    "These cards were changed while AI was merging them, so the draft does not have those changes, and it was not checked for lost numbers or links. “Use this one” replaces the text of the parent card; the cards under it that it takes in keep their notes in Unassigned. Undo takes it all back. The draft and the parent card's old version are kept until you close Obsidian.",
+    "These cards were changed while AI was merging them, so the draft does not have those changes, and it was not checked for lost numbers or links. “Use this one” replaces the text of the parent card and keeps the sentences you wrote; the cards under it that it takes in keep their notes in Unassigned. Undo takes it all back. The draft and the parent card's old version are kept until you close Obsidian.",
   "ui.merge_draft_kept":
     "The cards were changed while AI was merging them, so nothing was merged. What AI wrote waits as a draft under “to look at” above the map.",
   "log.merge_failed": "AI merge failed",
@@ -2096,6 +2096,7 @@ export const en = {
   "ui.map_chat_skip_plain_tab": "this tree shows a tab: go to “Original” first",
   "ui.map_chat_skip_summary_not_seen":
     "The AI was not shown this card's full summary, so it was not changed. Select the card and ask again",
+  "ui.map_chat_skip_summary_yours": "you wrote this conclusion",
   "ui.map_chat_skip_full_kept":
     'they already have a full research, which stays as it is; to redo it, ask for "full research"',
   "ui.map_chat_skip_covers_none": "none of these cards needs one: they have a cover, have it turned off, or are locked",
@@ -2793,6 +2794,9 @@ export const en = {
   "note.detail_example_removed_0_1": 'the text no longer says "{0}": {1}',
   "note.check_answer_0": "Result of the check you asked for: {0}",
   "note.summary_aside_0": 'the AI also wrote another conclusion, which was not used: "{0}"',
+  "note.words_of_yours": "What you wrote",
+  "note.words_of_before": "Earlier text",
+  "note.words_after_0": "It came after “{0}”:",
   "error.outline_generate_empty_topic": "Enter a research topic before generating an outline.",
   "error.outline_generate_over_budget": "The topic and preset are too long to send; shorten them.",
   "error.outline_generate_note_too_long": "This card's note is too long to expand.",
@@ -3281,7 +3285,7 @@ export const en = {
   "ui.editor_update_desc_top":
     "Keep the old text as it is and put the new findings at the top of each section, under a dated heading.",
   "ui.editor_update_desc_fresh":
-    "Replace the note with the new findings only. The old note is kept until you close Obsidian.",
+    "Replace what the AI wrote with the new findings; what you wrote stays. The old note is kept until you close Obsidian.",
   "ui.editor_example_caption":
     "Sample note. It shows the section names of the chosen structure and the shape the format rules give; no AI is used.",
   "ui.editor_example_label": "Sample note",
@@ -3477,6 +3481,9 @@ export const en = {
     "{0} still empty: the note could not be written. Open it and check the properties at its top",
   "ui.map_chat_covers_never_0": "{0} are not looked for: the cover is turned off, or the card is locked",
   "ui.map_chat_covers_tab_0": "{0} are not looked for: their tree shows a tab, go to “Original” first",
+  "ui.map_chat_yours_kept_0": ". Your own sentences kept: {0}",
+  "ui.map_chat_yours_changed_0": ". Changed as you asked: {0}",
+  "ui.map_chat_yours_let_go": "Change those too",
   "ui.map_growing_0_1": "{0} cards so far. Writing the branch “{1}”",
   "ui.map_growing_stopped_0": "Stopped. The {0} finished cards stay on the map; it is not complete.",
   "ui.map_growing_done_0": "{0} cards written. Finishing…",
@@ -3683,6 +3690,7 @@ export const en = {
   "ui.note_export_no_text": "No text yet",
   "ui.note_export_no_text_above": "No text yet, so it goes into the note above",
   "ui.note_export_no_access": "No permission to write there.",
+  "ui.note_export_no_earlier": "Without its “Earlier text”",
   "ui.note_export_unread_0": "This vault can't be read: {0}",
   "ui.note_export_busy": "Exporting…",
   "ui.note_export_tick_first": "Tick cards to export",
@@ -4496,9 +4504,9 @@ export const en = {
   "ui.research_pick_start_quick_0": "Start quick research ({0})",
   "ui.research_pick_rewrites": "Cards with content are rewritten; the old version is kept until you close Obsidian.",
   "ui.research_pick_rewrites_own":
-    "These cards may hold text you wrote. It is replaced, and the old version is kept until you close Obsidian.",
+    "These cards may hold text you wrote. What is yours stays; what may be either is kept folded at the end of the card.",
   "ui.research_pick_rewrites_own_0":
-    "{0} may hold text you wrote. It is replaced; the old version is kept until you close Obsidian.",
+    "{0} may hold text you wrote. What is yours stays; what may be either is kept folded at the end of the card.",
   "ui.research_pick_tokens_0_1": "About {0}M–{1}M tokens",
   "ui.research_pick_tokens_least_0": "{0}M tokens or more",
   "ui.research_pick_minutes_0": "About {0} min",
@@ -4529,13 +4537,13 @@ export const en = {
     "Researched already and done again: {0}. The old version is kept until you close Obsidian.",
   "ui.research_pick_ticked_0_1": "{0} of {1} ticked",
   "ui.research_pick_keeps_own_0":
-    "{0} may hold text you wrote. What is known to be yours stays; the old version of the rest is kept until you close Obsidian.",
+    "{0} may hold text you wrote. What is yours stays; what may be either is kept folded at the end of the card.",
   "ui.research_rest_0": "Finish the other {0} cards",
   "ui.research_blocked_by_refit": "A branch of this map is being rewritten. Stop it or wait until it is done.",
   "ui.research_draft_kept":
     "You changed this card while AI was working, so what AI wrote waits as a draft and your words are untouched. Open “to look at” above the map to use it or not.",
   "ui.research_draft_about":
-    "You changed this card while AI was working. “Use this one” writes this text into the card; Undo takes it back. It uses no more AI: this text has not been proofread and has no new pictures or charts. The draft and the old version are kept until you close Obsidian.",
+    "You changed this card while AI was working. “Use this one” writes this text into the card and keeps the sentences you wrote; Undo takes it back. It uses no more AI: this text has not been proofread and has no new pictures or charts. The draft and the old version are kept until you close Obsidian.",
   "ui.plan_then_search": "Plan, then look up",
   "ui.sentence_end": ".",
   "ui.other_language_0_1":
@@ -4624,6 +4632,40 @@ export const en = {
   "ui.guide_example_dismiss": "Close this line for good",
   "ui.guide_example_note": "Read the note",
   "ui.guide_example_back": "Back to the map",
+  "ui.guide_count_0_1": "First steps {0}/{1}",
+  "ui.guide_done": "done",
+  "ui.guide_all_seen": "You have seen everything that matters",
+  "ui.guide_fold": "Hide the list",
+  "ui.guide_unfold_0": "Show all {0}",
+  "ui.guide_end": "No more first steps or dots",
+  "ui.guide_named_0_1": "{0}: {1}",
+  "ui.guide_start": "Start",
+  "ui.guide_next_0": "Next: {0}",
+  "ui.guide_clear_0": "Clear the other dots too ({0})",
+  "ui.guide_last": "You have seen everything that matters. Help has it all, whenever you need it.",
+  "ui.guide_map": "Build your first map",
+  "ui.guide_read": "Read a card",
+  "ui.guide_read_tip": "Every card opens for reading",
+  "ui.guide_read_text":
+    "The line at the top is the conclusion; read on below for more. Every card opens like this when you click it.",
+  "ui.guide_ask": "Ask AI to change a card",
+  "ui.guide_ask_tip": "Say it, and AI changes the map for you",
+  "ui.guide_ask_text":
+    "Say in your own words which card to change, and into what. Try one of these: it only goes into the message field. AI is used once you press send.",
+  "ui.guide_try_shorten_0": "Shorten “{0}” to one sentence",
+  "ui.guide_try_more_0": "Think of three more subcards for “{0}”",
+  "ui.guide_research": "Let AI do the research",
+  "ui.guide_research_tip": "AI looks up every card and gives its sources",
+  "ui.guide_research_text":
+    "Looks things up for the cards of the whole map in one go and writes their notes. It only runs once you have chosen and pressed start, and it uses your AI allowance.",
+  "ui.guide_book": "Make a picture book",
+  "ui.guide_book_tip": "Turns this map into a book with pictures",
+  "ui.guide_book_text":
+    "Turns this map into a book with pictures. It stops after chapter 1 so you can look at it. Your AI allowance is only used once you press Start.",
+  "ui.guide_basics": "Find the basics",
+  "ui.guide_basics_tip": "The basics are in here",
+  "ui.guide_basics_text":
+    "When you forget how something is done, look here. You can also type it into the search above.",
   "ui.trust_title": "Trust",
   "ui.trust_low": "Low",
   "ui.trust_low_text":
@@ -4646,7 +4688,7 @@ export const en = {
     "If you edit a researched card it goes back to Low, because the new words are not checked. The card colour is yours for sorting; it has nothing to do with trust.",
   "ui.trust_pick_none": "There is no card to raise.",
   "ui.trust_pick_intro": "Pick only the cards that matter to you; there is no need to do them all.",
-  "ui.trust_pick_own": "May hold your own text, will be replaced",
+  "ui.trust_pick_own": "May hold your own text, which stays",
   "ui.trust_pick_result":
     "The text is written anew; the old version is kept until you close Obsidian. Not every card may reach High: some pages cannot be opened, some numbers have no source. Afterwards you are told which cards and what to do.",
   "ui.trust_pick_all": "Select all",
@@ -5174,6 +5216,35 @@ export const en = {
     "Click it and it only goes into the message field. Write your own topic, picture and parts over the ones there, then send it.",
   "ui.maphelp_how": "How to",
   "ui.maphelp_what": "What is this",
+  "ui.maphelp_read": "Read a card",
+  "ui.maphelp_read_words": "read open card reading view page detail text close whole map",
+  "ui.maphelp_read_lead": "Every card opens for reading: the conclusion stands on top, the details below it.",
+  "ui.maphelp_read_when": "When to use it?",
+  "ui.maphelp_read_when_text": "To see what one card is about, or to read a whole map from start to end.",
+  "ui.maphelp_read_how": "How to do it?",
+  "ui.maphelp_read_how_0": "Switch to “{0}” above the map, then click a card.",
+  "ui.maphelp_read_next": "The names at the end of the text lead on to the next card, so you can keep reading.",
+  "ui.maphelp_read_back": "How to get back?",
+  "ui.maphelp_read_back_0": "Press “{0}” at the top. Reading changes nothing, so there is nothing to undo.",
+  "ui.maphelp_read_empty": "Nothing in the card yet?",
+  "ui.maphelp_read_empty_text": "Let AI look it up and write it.",
+  "ui.maphelp_book": "Make a picture book",
+  "ui.maphelp_book_words": "picture book write book chapters stop give up",
+  "ui.maphelp_book_lead": "AI turns the cards of your map into a book with pictures, one chapter after another.",
+  "ui.maphelp_book_when": "When to use it?",
+  "ui.maphelp_book_when_text":
+    "Your cards are sorted, and you want to read it all from start to end, or give it to somebody.",
+  "ui.maphelp_book_how": "How to do it?",
+  "ui.maphelp_book_how_0_1":
+    "Press “{0}” at the top, look at the settings, then press “{1}”. This uses your AI allowance.",
+  "ui.maphelp_book_next": "What comes next?",
+  "ui.maphelp_book_next_text":
+    "It stops after chapter 1. Look at it first; only when you agree does it write the rest.",
+  "ui.maphelp_book_stop": "Want to stop halfway?",
+  "ui.maphelp_book_stop_0": "Press “{0}” above the map. The chapters that are written stay.",
+  "ui.maphelp_book_undo": "No longer want the book?",
+  "ui.maphelp_book_undo_0":
+    "Click the top card of the book tree, then press “⋯” and “{0}”. The cards it was made from all stay.",
   "ui.level_view": "Read",
   "ui.level_view_all": "Edit",
   "ui.level_cards_0": "{0} cards",

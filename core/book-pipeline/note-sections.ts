@@ -707,7 +707,7 @@ export function removeBookPlanCallout(content: string): string {
   return gone.size ? lines.filter((_, i) => !gone.has(i)).join("\n") : content;
 }
 
-const isUpdateLogHeading = (text: string): boolean => updateLogKeys().has(text.trim().toLowerCase());
+export const isUpdateLogHeading = (text: string): boolean => updateLogKeys().has(text.trim().toLowerCase());
 /** The "### 圖像" section the system writes after the picture search (its captions are not chapter facts). */
 export const IMAGES_HEADING = { zh: "圖像", en: "Images" };
 const isImagesHeading = (text: string): boolean =>

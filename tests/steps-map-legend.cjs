@@ -218,7 +218,7 @@ test('a whole question in Chinese lands on the paragraph that answers it', () =>
     ['知識樹跟問題樹差在哪', /^tree: 想弄懂一個主題/],
     ['圖文樹是什麼', /^tree: 知識樹把一個主題拆開講/],
     ['三種樹差在哪', /^tree: /],
-    ['圖文書', /^tree: .*「圖文書」/],
+    ['圖文書', /^book: /],
     ['知識樹怎麼換成問題樹', /^tree: 知識樹和問題樹不能直接互換/],
     ['怎麼做圖文樹', /^tree: .*「圖文書」/],
     ['怎麼叫 AI 改心智圖', /^talk: /],

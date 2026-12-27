@@ -340,6 +340,7 @@ export class NoteExportModal extends Modal {
     if (state === "text") lines.push([t("ui.note_export_text_changed"), ""]);
     if (card.proof === "part" || card.proof === "unsourced")
       lines.push([t(card.proof === "part" ? "ui.note_export_proof_part" : "ui.note_export_proof_unsourced"), "warn"]);
+    if (card.earlier) lines.push([t("ui.note_export_no_earlier"), "quiet"]);
     if (state === "new" && !session.tree.hasBody(id) && !session.isPicked(id))
       lines.push([t(session.goesAbove(id) ? "ui.note_export_no_text_above" : "ui.note_export_no_text"), "quiet"]);
     return lines;

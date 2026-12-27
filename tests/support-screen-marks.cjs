@@ -46,7 +46,7 @@ function openView(disk, setUp = () => {}) {
   const { VisualAgentMapView } = modules();
   opened = []; menus = [];
   for (const notice of notices) notice.hide();
-  const settings = { ...DEFAULT_SETTINGS, language: 'en', closedHints: [...disk.closedHints] };
+  const settings = { ...DEFAULT_SETTINGS, language: 'en', closedHints: [...disk.closedHints], ...clone(disk.guide ?? {}) };
   const drop = file => { disk.files = disk.files.filter(path => path !== file.path); };
   const app = {
     vault: { getAbstractFileByPath: path => (disk.files.includes(path) ? { path } : null), delete: async file => drop(file), trash: async file => drop(file) }, fileManager: { trashFile: async file => drop(file) }, metadataCache: { getFileCache: () => null }, workspace: { openLinkText: async () => {} },
@@ -56,7 +56,7 @@ function openView(disk, setUp = () => {}) {
   const plugin = {
     app, settings, expansionBatches: new Map(), pendingTreeProposals: new Map(), logs: { appendLog() {} }, noteBackups: { now: 'Backup', find: async at => at }, repo: {}, views: () => [view],
     detailsShown: () => false, setOutlineActive() {}, modelLabel: model => model, mutate: async work => work(),
-    saveSettings: async () => { disk.closedHints = [...settings.closedHints]; }, currentModelChoice: () => ({ model: '', reasoning: '' })
+    saveSettings: async () => { disk.closedHints = [...settings.closedHints]; disk.guide = clone({ guideSeen: settings.guideSeen, firstTasks: settings.firstTasks }); }, currentModelChoice: () => ({ model: '', reasoning: '' })
   };
   const view = new VisualAgentMapView({ app }, plugin);
   Object.assign(view, { app, path: MAP, render() {}, openDetails() {}, revealPath: async () => true });

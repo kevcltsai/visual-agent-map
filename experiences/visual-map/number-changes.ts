@@ -1,6 +1,7 @@
 import type VisualAgentMapPlugin from "../../main";
 import type { MapNode } from "../../map-model";
 import type { Note } from "../../repository";
+import { withoutEarlierText } from "../../core/earlier-text";
 import { detailAiHash, summaryOwner, writtenBy } from "../../core/detail-ai-hash";
 import {
   goneNumbers,
@@ -64,11 +65,17 @@ export const numberCards = (nodes: readonly MapNode[], notes: ReadonlyMap<string
             file: node.path.split("/").pop()!.replace(/\.md$/, ""),
             researched: note.status !== "idea" && note.status !== "error",
             summary: note.summary,
-            detail: note.detail
+            detail: withoutEarlierText(note.detail)
           }
         ]
       : [];
   });
+
+/** What an AI write set aside from an older version is no text of the card: a number in it is a number that is gone. */
+const bare = (note: Note): Note => {
+  const detail = withoutEarlierText(note.detail);
+  return detail === note.detail ? note : { ...note, detail };
+};
 
 function changedBy(before: Note, now: Note): NumberRow["by"] {
   const owners = [
@@ -136,8 +143,8 @@ export class NumberChanges {
       if (was && was.summary === now.summary && was.detail === now.detail) continue;
       state.texts++;
       // A card nothing was in yet had no number to quote.
-      if (!was || was.status === "idea" || !goneNumbers(was, now).length) continue;
-      const texts = [...(kept.get(id)?.texts ?? []), was].slice(-MAX_TEXTS);
+      if (!was || was.status === "idea" || !goneNumbers(bare(was), bare(now)).length) continue;
+      const texts = [...(kept.get(id)?.texts ?? []), bare(was)].slice(-MAX_TEXTS);
       kept.set(id, { before: texts[0], texts });
     }
     if (!kept.size) return [];
@@ -159,7 +166,7 @@ export class NumberChanges {
       return [
         {
           id,
-          changes: numberChanges(before, now, amounts),
+          changes: numberChanges(before, bare(now), amounts),
           by: changedBy(before, now),
           ...(why ? { why } : {}),
           quotedIn: [...new Set(own.map(quote => quote.card))]

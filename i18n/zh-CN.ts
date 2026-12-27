@@ -3412,7 +3412,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.exchange_reason_note_start_0": "第 {0} 行的注释以 --- 开头，或含有 Visual Agent Map 文件的标记",
   "ui.exchange_reason_empty": "里面没有任何卡片",
   "ui.exchange_import_safety": "只导入了标题和注解；图标、连线、样式不会带进来。",
-  "ui.exchange_import_untitled_0_1": "有 {0} 行有内容但没有标题，卡片先叫「{1}」。",
+  "ui.exchange_import_untitled_0_1": "有 {0} 行有内容但没有标题，卡片先叫“{1}”。",
   "ui.exchange_import_empty_rows_0": "有 {0} 行是空白的，没有做成卡片。",
   "ui.exchange_importing_0": "正在导入 {0} 张卡片，请稍候。",
   "ui.invalid_merged_json": "合并内容不是有效的 JSON：请检查引号、逗号与大括号是否成对，修正后再保存。",

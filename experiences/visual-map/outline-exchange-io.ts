@@ -1,7 +1,7 @@
 import { logErrorNotice, plainErrorText } from "../../ui/error-notice-log";
 import { Notice, type Vault } from "obsidian";
 import type { ReferenceOutline } from "./knowledge-refs";
-import { t } from "../../i18n";
+import { t, tNote } from "../../i18n";
 import type { MapDocument } from "../../map-model";
 import { isPlaceholder } from "../../repository";
 import {
@@ -86,7 +86,7 @@ export async function importExchangeFile(
   } catch {
     return refuse(t("ui.exchange_reason_unreadable"));
   }
-  const parsed = parseOutlineExchange(text, { fileName: file.name, untitled: t("note.untitled_topic") });
+  const parsed = parseOutlineExchange(text, { fileName: file.name, untitled: tNote("note.untitled_topic") });
   if (!parsed.ok) return refuse(exchangeRefusal(parsed.reason, parsed.line, parsed.count));
   try {
     await withSlowNotice(t("ui.exchange_importing_0", parsed.nodes.length), () =>
@@ -99,7 +99,7 @@ export async function importExchangeFile(
   new Notice(
     [
       t("ui.exchange_import_safety"),
-      ...(parsed.untitled ? [t("ui.exchange_import_untitled_0_1", parsed.untitled, t("note.untitled_topic"))] : []),
+      ...(parsed.untitled ? [t("ui.exchange_import_untitled_0_1", parsed.untitled, tNote("note.untitled_topic"))] : []),
       ...(parsed.emptyRows ? [t("ui.exchange_import_empty_rows_0", parsed.emptyRows)] : [])
     ].join("\n")
   );

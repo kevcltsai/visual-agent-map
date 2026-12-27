@@ -478,7 +478,7 @@ test('a card open for reading: the conclusion right under the title, then why it
 
 test('the switch of an open card has 「建議卡片」 only while there are some; pressed, each can be added or dismissed, or all', () => {
   const { drawReadingPage, SuggestedInView } = replay.loadSource(`import './${base}/level-cards.ts'; export { drawReadingPage } from './${base}/reading-page.ts'; export { SuggestedInView } from './experiences/visual-map/suggested-cards/in-view.ts';`, { obsidian });
-  const card = { id: 'a', title: 'A', line: 'So it is.', points: '', body: '', why: '', kind: '', tag: null, below: [], text: false };
+  const card = { id: 'a', title: 'A', line: 'So it is.', points: '', body: '', why: '', kind: '', tag: null, below: [], bullets: [], text: false };
   const said = [], quiet = { naming: () => false, marks() {}, tools() {}, more() {}, markdown() {}, relatedBack() {}, show: what => said.push(what), suggestedList: (into, titles) => SuggestedInView.prototype.draw.call(offers, into, 'a', titles) };
   const offers = { open: () => said.push('whole'), cards: { add: ([{ titles }]) => said.push(['add', ...titles]), dismiss: ([{ titles }]) => said.push(['drop', ...titles]) } };
   const page = (suggested, show) => { const root = dom.element('div'); drawReadingPage(root, { card, path: [], kids: [], show, suggested, related: true }, quiet); return root; };
@@ -910,7 +910,7 @@ test('the topic of the map opens with the conclusions of the cards below it, lik
   levels.open(root);
   assert.equal(levels.show, 'kids');
   const { drawReadingPage } = replay.loadLevels(`${base}/reading-page.ts`, { obsidian });
-  const card = (id, line) => ({ id, title: id, line, points: '', body: 'Its text.', why: '', kind: '', tag: null, look: {}, change: '', status: '', failed: '', below: [], text: false });
+  const card = (id, line) => ({ id, title: id, line, points: '', body: 'Its text.', why: '', kind: '', tag: null, look: {}, change: '', status: '', failed: '', below: [], bullets: [], text: false });
   const page = show => {
     const into = dom.element('div');
     drawReadingPage(into, { card: card('Root', 'All of it.'), path: [], kids: [card('A', 'What A says.'), card('B', 'What B says.')], show, suggested: [], related: false }, { naming: () => false, marks() {}, tools() {}, more() {}, markdown() {}, relatedBack() {} });
@@ -931,7 +931,7 @@ test('a card with a text is read without buttons to edit it; one without a text 
   const { drawReadingPage } = replay.loadLevels(`${base}/reading-page.ts`, { obsidian });
   const drawn = more => {
     const into = dom.element('div'), at = [];
-    const card = { id: 'a', title: 'A', line: 'So it is.', points: '', body: '', why: '', kind: '', tag: null, below: [], text: false, ...more };
+    const card = { id: 'a', title: 'A', line: 'So it is.', points: '', body: '', why: '', kind: '', tag: null, below: [], bullets: [], text: false, ...more };
     drawReadingPage(into, { card, path: [], kids: [], show: 'text', suggested: [], related: false }, { naming: () => false, marks() {}, tools: el => at.push(['tools', el.parent.cls]), more: el => at.push(['more', el.cls]), markdown() {}, relatedBack() {} });
     return plain(at);
   };

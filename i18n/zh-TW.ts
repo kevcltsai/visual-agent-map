@@ -4959,6 +4959,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.level_hidden_running_0": "底下 {0} 張研究中",
   "ui.level_hidden_affected_0": "底下 {0} 張受影響",
   "ui.level_no_text": "還沒有內文",
+  "ui.level_points_more_0": "還有 {0} 點",
   "ui.recently_removed": "最近移除",
   "ui.recently_removed_none": "沒有移除過的卡片",
   "ui.related_cards": "相關卡片",

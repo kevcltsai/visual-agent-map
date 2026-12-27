@@ -15,11 +15,11 @@ export function mapFileIn(app: App, root: string): TFile | null {
   return maps.sort((a, b) => a.path.localeCompare(b.path))[0] ?? null;
 }
 
-/** How many notes each topic folder holds in `Notes/`, folders inside it included, from one scan of the vault. */
-export function noteCounts({ vault }: App, roots: readonly string[]): Map<string, number> {
+/** How many notes each topic folder holds in `Notes/`, folders inside it included; `files` is the caller's scan of the vault. */
+export function noteCounts(files: readonly TFile[], roots: readonly string[]): Map<string, number> {
   const counts = new Map(roots.map(root => [root, 0]));
   if (!counts.size) return counts;
-  for (const { path } of vault.getMarkdownFiles()) {
+  for (const { path } of files) {
     for (let i = path.indexOf("/Notes/"); i >= 0; i = path.indexOf("/Notes/", i + 1)) {
       const count = counts.get(path.slice(0, i));
       if (count !== undefined) counts.set(path.slice(0, i), count + 1);

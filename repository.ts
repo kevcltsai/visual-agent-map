@@ -1810,9 +1810,12 @@ export class Repository {
    * Markdown files whose frontmatter sets `key`. Indexed files are judged from the metadata cache; only files the
    * cache has not indexed yet (for example, created moments ago) are read, so a large vault is not read in full.
    */
-  async markedFiles(key: "visual-agent-map" | "agent-map-node"): Promise<TFile[]> {
+  async markedFiles(
+    key: "visual-agent-map" | "agent-map-node",
+    scanned: readonly TFile[] = this.app.vault.getMarkdownFiles()
+  ): Promise<TFile[]> {
     const files: TFile[] = [];
-    for (const file of this.app.vault.getMarkdownFiles()) {
+    for (const file of scanned) {
       if (isNoteBackupPath(file.path)) continue;
       const cache = this.app.metadataCache.getFileCache(file);
       if (cache ? marker(cache.frontmatter?.[key]) : marker(frontmatter(await this.app.vault.cachedRead(file))[key]))
@@ -2047,7 +2050,9 @@ export class Repository {
 
   /** Topic folders with no map file. A map the user renamed is one still: it is known by its mark, not by its name. */
   async brokenTopics(): Promise<BrokenTopic[]> {
-    const withMap = new Set((await this.mapFiles()).map(file => this.topicRoot(file.path)));
+    const scanned = this.app.vault.getMarkdownFiles();
+    const maps = await this.markedFiles("visual-agent-map", scanned);
+    const withMap = new Set(maps.map(file => this.topicRoot(file.path)));
     const broken: BrokenTopic[] = [];
     for (const containerPath of managedMapContainers(this.settings)) {
       const root = this.app.vault.getAbstractFileByPath(containerPath);
@@ -2058,7 +2063,7 @@ export class Repository {
       }
     }
     const counts = noteCounts(
-      this.app,
+      scanned,
       broken.map(item => item.root)
     );
     for (const item of broken) item.noteCount = counts.get(item.root) ?? 0;

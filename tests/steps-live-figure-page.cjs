@@ -16,11 +16,11 @@ const figure = run => `let n=0;figure={title:"光圈",width:320,height:160,contr
 /** A page with a figure in every place a card's text is drawn; `F` holds the code that runs one and the exported page's own drawing. */
 function writePage(directory) {
   const code = buildSync({
-    stdin: { contents: 'export { LiveFigure } from "./experiences/live-figure/player"; export { fillDetail } from "./experiences/sharing/viewer/detail";', resolveDir: root, loader: 'ts' },
+    stdin: { contents: 'export { LiveFigure } from "./experiences/live-figure/player"; export { fillDetail } from "./experiences/sharing/viewer/detail"; export { showSame } from "./experiences/sharing/viewer/image-data";', resolveDir: root, loader: 'ts' },
     bundle: true, write: false, format: 'iife', globalName: 'F', platform: 'browser', target: 'es2018', logLevel: 'silent', loader: { '.md': 'text', '.txt': 'text' },
     external: ['obsidian'], banner: { js: 'window.require = name => name === "obsidian" ? { setIcon() {}, getLanguage: () => "zh-TW", moment: { locale: () => "zh-tw" } } : {};' }
   }).outputFiles[0].text.replaceAll('</script', '<\\/script');
-  const embed = `<div class="internal-embed vam-live-figure has-dark" style='--vam-live-figure-dark:url(${DARK})'><img src="${LIGHT}"><button class="vam-live-figure-play">動手試</button></div>`;
+  const embed = `<div class="internal-embed vam-live-figure vam-has-dark" style='--vam-dark-picture:url(${DARK})'><img src="${LIGHT}"><button class="vam-live-figure-play">動手試</button></div>`;
   const page = path.join(directory, 'figure.html');
   fs.writeFileSync(page, `<!doctype html><meta charset="utf-8"><style>${fs.readFileSync(path.join(root, 'styles.css'), 'utf8')}</style><body class="theme-light">
 ${Object.entries(PLACES).map(([name, cls]) => `<div data-place="${name}"><div class="${cls}" style="position:static;opacity:1">${embed}</div></div>`).join('\n')}
@@ -40,12 +40,11 @@ test('a figure can be tried where a card is read, not on the map or in a preview
       r.light = await pictures();
       await evaluate(`document.body.className = 'theme-dark'`);
       r.dark = await pictures();
-      // The exported page follows the browser.
       await evaluate(`F.fillDetail(document, document.querySelector('#shared'), '<p><img src="vam-asset:x"></p>', { x: ${JSON.stringify(LIGHT)}, 'x-dark': ${JSON.stringify(DARK)} }, {})`);
-      for (const value of ['light', 'dark']) {
-        await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value }] });
-        r[`shared-${value}`] = await until(`document.querySelector('#shared img').currentSrc === ${JSON.stringify(value === 'dark' ? DARK : LIGHT)}`);
-      }
+      const both = () => evaluate(`[...document.querySelectorAll('#shared img')].map(i => getComputedStyle(i).content.includes(${JSON.stringify(DARK)}))`);
+      await evaluate(`F.showSame(document.querySelector('#shared').appendChild(new Image()), document.querySelector('#shared img'))`);
+      r.shared = [await both()];
+      await evaluate(`document.body.className = 'theme-light'`); r.shared.push(await both());
       await evaluate(`window.ended = {}; window.run = (id, code) => { document.getElementById(id).scrollIntoView(); new F.LiveFigure(document.getElementById(id), code, 'x', fault => { ended[id] = fault ?? 'by hand'; }); }`);
       await evaluate(`run('a', ${JSON.stringify(figure(''))})`);
       r.said = await until(`document.querySelector('#a .vam-live-figure-said')?.textContent`);
@@ -53,6 +52,14 @@ test('a figure can be tried where a card is read, not on the map or in a preview
       await evaluate(`(() => { const i = document.querySelector('#a input'); i.value = 7; i.dispatchEvent(new Event('input')); })()`);
       r.moved = await until(`document.querySelector('#a .vam-live-figure-said').textContent === '現在 7' && document.querySelector('#a input').getAttribute('aria-valuetext')`);
       r.sandbox = await evaluate(`document.querySelector('#a iframe').getAttribute('sandbox')`);
+      // After a drag the keyboard is inside the figure: Escape still leaves it.
+      const box = await evaluate(`(() => { const b = document.querySelector('#a iframe').getBoundingClientRect(); return [b.x + 20, b.y + 20]; })()`);
+      for (const type of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, x: box[0], y: box[1], button: 'left', clickCount: 1 });
+      r.inside = await evaluate(`document.activeElement.tagName`);
+      for (const type of ['keyDown', 'keyUp']) await send('Input.dispatchKeyEvent', { type, key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+      r.escaped = await until('ended.a');
+      await evaluate(`ended.a = undefined; document.querySelector('#a').replaceChildren(); run('a', ${JSON.stringify(figure(''))})`);
+      await until(`document.querySelector('#a input')`);
       await evaluate(`run('b', ${JSON.stringify(figure('if(++n>1)while(true);'))})`);
       r.first = await evaluate('ended.a');
       await until(`document.querySelector('#b input')`);
@@ -64,9 +71,10 @@ test('a figure can be tried where a card is read, not on the map or in a preview
     const all = value => Object.keys(PLACES).map(() => value);
     assert.deepEqual(seen.buttons, ['reading', 'editing', 'map']);
     assert.deepEqual([seen.light, seen.dark], [all(false), all(true)], 'every place shows the picture of its theme');
-    assert.deepEqual([seen['shared-light'], seen['shared-dark']], [true, true], 'so does the exported page');
+    assert.deepEqual(seen.shared, [[true, true], [false, false]], 'so does the exported page, also enlarged');
     assert.deepEqual([seen.said, seen.slider, seen.sandbox], ['現在 3', ['大小', '3 格', true], 'allow-scripts']);
     assert.equal(seen.moved, '7 格');
+    assert.deepEqual([seen.inside, seen.escaped], ['IFRAME', 'by hand']);
     assert.equal(seen.first, 'by hand', 'the second one ends the first');
     assert.match(seen.hung, /這張圖跑不動|This figure/);
     assert.equal(seen.left, 0);

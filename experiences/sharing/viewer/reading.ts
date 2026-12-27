@@ -1,3 +1,4 @@
+import { showSame } from "./image-data";
 import type { ShareViewerUi } from "../share-viewer-ui";
 import { createScaleControl } from "./scale-control";
 
@@ -322,7 +323,7 @@ export function createReading(host: ReadingHost): Reading {
     const caption = image.closest("figure")?.querySelector("figcaption")?.textContent?.trim() || image.alt.trim();
     boxClose.textContent = host.ui().close;
     boxPicture.alt = image.alt;
-    boxPicture.src = image.currentSrc || image.src;
+    showSame(boxPicture, image);
     boxCaption.textContent = caption;
     boxCaption.hidden = !caption;
     box.setAttribute("aria-label", caption || host.ui().enlargeImage);

@@ -25,6 +25,8 @@ export function keepFigureFilesTogether(plugin: Plugin, done: () => void): void 
       else if (next) {
         // The picture's new name was free, so this belongs to a picture that is gone.
         const left = vault.getFileByPath(next[part]);
+        // "x.png" became "x.PNG": the others are called the same as before.
+        if (left === file) continue;
         if (left) await toTrash(plugin.app, left);
         await vault.rename(file, next[part]);
       }
@@ -39,7 +41,8 @@ export function keepFigureFilesTogether(plugin: Plugin, done: () => void): void 
       events = [];
       work = work
         .then(async () => {
-          for (const { from, to } of now) await follow(from, to);
+          // One that cannot follow does not keep the others from it.
+          for (const { from, to } of now) await follow(from, to).catch(error => void errorNotice(error));
           done();
         })
         .catch(error => void errorNotice(error));

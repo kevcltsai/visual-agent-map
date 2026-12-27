@@ -927,6 +927,8 @@ test('share exporter figure: the page gets the dark picture of a figure too, no 
   assert.equal(result.payload.assets['image-1-dark'], 'data:image/webp;base64,dark');
   assert.equal(result.counts.images, 2); assert.deepEqual(plain(result.leakCategories), []);
   assert.equal(result.html.includes('figure.js'), false);
+  const { toEbookPayload } = load('experiences/sharing/share-ebook-format.ts');
+  assert.ok('image-1-dark' in toEbookPayload(plain(result.payload)).assets, 'a book takes it along too');
 });
 
 test('share exporter covers: a cover and an annotated image on a picture a note already embeds share one asset', async () => {

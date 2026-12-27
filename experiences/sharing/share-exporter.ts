@@ -16,7 +16,7 @@ import { createAssetRegistry, cleanShareMarkdown } from "./share-clean";
 import { anchorEmbeddedFiles, extractEmbedContent, isManagedShareEmbed, shareNoteMarkdown } from "./share-embeds";
 import { classifyShareTarget, markdownProtectedRanges, normalizeNewlines } from "./share-code";
 import { encodeShareImage } from "./share-picture";
-import { figureFilesOf } from "../../core/live-figure-files";
+import { figureBeside } from "../../core/live-figure-files";
 import { DARK_ASSET } from "./viewer/image-data";
 import type { MapTones } from "../visual-map/plain-texts";
 import { carriedTones, renderTones, shareTones } from "./share-tones";
@@ -1071,11 +1071,10 @@ export class ShareExporter {
   /** Asset name -> vault path of the pictures a dark page shows in place of the figures' own (core/live-figure-files.ts), as the note does. */
   private darkPictures(names: Iterable<string>): Map<string, string> {
     const found = new Map<string, string>();
-    const { vault } = this.app;
     for (const name of names) {
-      const files = figureFilesOf(this.resolveImageFile(name)?.path ?? "");
-      if (!files || !vault.getFileByPath(files.code) || !vault.getFileByPath(files.dark)) continue;
-      found.set(name + DARK_ASSET, files.dark);
+      const dark = figureBeside(this.app.vault, this.resolveImageFile(name)?.path ?? "")?.dark;
+      if (!dark) continue;
+      found.set(name + DARK_ASSET, dark.path);
       this.ownerPath.set(name + DARK_ASSET, this.ownerPath.get(name)!);
     }
     return found;

@@ -156,6 +156,8 @@ h4.eb-subtitle { font-size: 1.4em; }
 /* ---- figures */
 /* A figure never splits (paginate.ts), and its picture leaves room on the page for the caption. */
 .eb-fig { position: relative; margin: 1.8em -22px 1.2em; }
+/* A figure with a dark picture of its own, as in the note. */
+.theme-dark img.vam-has-dark { content: var(--vam-dark-picture); }
 .eb-fig img { display: block; width: 100%; height: auto; max-height: calc(var(--eb-page-h, 75svh) - 8em); object-fit: contain; margin: 0 auto; cursor: zoom-in; }
 .eb-fig figcaption { padding: 0.6em 22px 0; font: 14px/1.6 var(--font-ui); color: var(--text-muted); text-align: left; }
 .eb-fignum { margin-right: 6px; color: var(--text-normal); font-weight: 700; }

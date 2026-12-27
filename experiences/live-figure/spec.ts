@@ -22,7 +22,7 @@ export interface LiveFigureSpec {
   drag: { x?: string; y?: string };
 }
 
-// Cut: inside, a figure with more controls than this is not one a reader can take in; the rules for writing one say so.
+// Cut: inside, a figure with more controls than this is not one a reader can take in; it runs with the first ones.
 const MAX_CONTROLS = 6;
 const text = (value: unknown, length: number): string =>
   typeof value === "string" ? value.trim().slice(0, length) : "";

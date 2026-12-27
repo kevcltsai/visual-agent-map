@@ -2,7 +2,7 @@ import type { ShareNodeTranslation } from "../share-format";
 import type { ShareViewerUi } from "../share-viewer-ui";
 import { reconstructTranslatedDetail } from "../share-translate-compact";
 import { createViewerElement } from "./dom";
-import { assetSource, DARK_ASSET } from "./image-data";
+import { assetSource, DARK_ASSET, showDark } from "./image-data";
 import { cleanViewerMath } from "./math";
 import { upgradeVideoLinks } from "./video";
 
@@ -223,15 +223,7 @@ export function fillDetailRoot(
       const dark = assetSource(assets, name + DARK_ASSET);
       if (data) image.setAttribute("src", data);
       else image.replaceWith(omitted());
-      if (data && dark) {
-        // The page follows the browser's colours, and so does the picture.
-        const both = createViewerElement(doc, "picture");
-        const source = createViewerElement(doc, "source");
-        source.setAttribute("media", "(prefers-color-scheme: dark)");
-        source.setAttribute("srcset", dark);
-        image.replaceWith(both);
-        both.append(source, image);
-      }
+      if (data && dark) showDark(image, dark);
     } else if (/^https?:\/\//i.test(src)) {
       image.setAttribute("referrerpolicy", "no-referrer");
       image.setAttribute("loading", "lazy");

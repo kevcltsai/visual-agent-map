@@ -15,7 +15,6 @@ async function vault() {
   const tell = (name, ...of) => (handlers[name] ?? []).forEach(run => run(...of));
   const move = app.vault.rename;
   app.vault.on = (name, run) => { (handlers[name] ??= []).push(run); return {}; };
-  app.vault.getFileByPath = path => { const file = app.vault.getAbstractFileByPath(path); return file && !file.children ? file : null; };
   app.vault.rename = async (file, to) => { const from = file.path; await move(file, to); tell('rename', app.vault.getAbstractFileByPath(to), from); };
   app.fileManager.trashFile = async file => { trashed.push(file.path); f.files.delete(file.path); f.contents.delete(file.path); tell('delete', file); };
   const errors = [];
@@ -49,6 +48,17 @@ test('code left behind under the new name does not run in the renamed figure', a
   await app.vault.rename(file('x.png'), `${DIR}/y.png`); await settle();
   assert.equal(contents.get(`${DIR}/y.figure.js`), 'x.figure.js');
   assert.deepEqual([...trashed], [`${DIR}/y.figure.js`]);
+});
+
+test('a name that only changes its capitals keeps the code; one that cannot follow does not hold up the next', async () => {
+  const { app, add, has, file, settle, errors, trashed } = await vault();
+  await app.vault.rename(file('x.png'), `${DIR}/x.PNG`); await settle();
+  assert.deepEqual([has('x.dark.png'), has('x.figure.js'), trashed], [true, true, []]);
+  for (const name of ['y.png', 'y.figure.js']) await add(name);
+  const move = app.vault.rename;
+  app.vault.rename = async (one, to) => { if (one.path.endsWith('x.dark.png')) throw new Error('locked'); return move(one, to); };
+  await app.vault.rename(file('x.PNG'), `${DIR}/a.png`); await app.vault.rename(file('y.png'), `${DIR}/b.png`); await settle();
+  assert.deepEqual([has('b.figure.js'), errors.length], [true, 1]);
 });
 
 test('a figure that goes to the trash takes the other two along; one that is only replaced keeps them', async () => {

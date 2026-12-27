@@ -49,6 +49,8 @@ export class LiveFigure {
   private readonly watch: number;
   private readonly seen: IntersectionObserver;
   private last = Date.now();
+  private checked = Date.now();
+  private readonly win: Window;
   private spec: LiveFigureSpec | null = null;
   private values: Record<string, number> = {};
   private readonly inputs = new Map<string, () => void>();
@@ -62,14 +64,15 @@ export class LiveFigure {
     private readonly done: (fault?: string) => void
   ) {
     takeOver(this);
+    this.win = host.win;
     const name = `vam-live-figure-${++count}`;
     this.frame = host.createEl("iframe", {
       cls: "vam-live-figure-frame",
       attr: { sandbox: "allow-scripts", name, title, tabindex: "-1" }
     });
-    host.win.addEventListener("message", this.hear);
+    this.win.addEventListener("message", this.hear);
     this.frame.srcdoc = liveFigurePage(code);
-    this.watch = host.win.setInterval(() => this.check(name), 500);
+    this.watch = this.win.setInterval(() => this.check(name), 500);
     // Scrolled away or its tab hidden: nothing runs that nobody sees.
     let shown = false;
     this.seen = new IntersectionObserver(([entry]) => {
@@ -83,15 +86,21 @@ export class LiveFigure {
     if (this.over) return;
     this.over = true;
     if (current === this) current = undefined;
-    this.host.win.clearInterval(this.watch);
-    this.host.win.removeEventListener("message", this.hear);
+    this.win.clearInterval(this.watch);
+    this.win.removeEventListener("message", this.hear);
     this.seen.disconnect();
-    this.frame.remove();
+    // First, while the keyboard is still where it was.
     this.done(fault);
+    this.frame.remove();
   }
 
   private check(name: string): void {
-    if (this.host.doc.hidden) this.last = Date.now();
+    // Its tab went to another window: the frame began anew there.
+    if (this.host.win !== this.win) return this.end();
+    const now = Date.now();
+    // Nobody could be heard: the page was hidden, or the computer slept since the last look.
+    if (this.host.doc.hidden || now - this.checked > SILENT_MS) this.last = now;
+    this.checked = now;
     if (Date.now() - this.last > (this.spec ? SILENT_MS : SILENT_MS * 3)) return this.end(t("ui.live_figure_stopped"));
     const electron = remote();
     // A note in a window of its own has other contents than the main window.
@@ -112,6 +121,7 @@ export class LiveFigure {
     const message = (event.data as { vamLiveFigure?: Record<string, unknown> } | null)?.vamLiveFigure;
     if (!message) return;
     if (message.kind === "beat") this.last = Date.now();
+    else if (message.kind === "leave") this.end();
     else if (message.kind === "error") this.end(t("ui.live_figure_stopped"));
     else if (message.kind === "ready" && !this.spec) this.start(message.spec);
     else if (message.kind === "said" && this.said && typeof message.text === "string") {

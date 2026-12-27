@@ -86,6 +86,8 @@ addEventListener("message", event => {
 let from = null;
 canvas.onpointerdown = event => { from = event; canvas.setPointerCapture(event.pointerId); };
 canvas.onpointermove = event => { if (from) { up({ kind: "drag", x: (event.clientX - from.clientX) / innerWidth, y: (event.clientY - from.clientY) / innerHeight }); from = event; } };
+// The keyboard is in here after a drag: what leaves the figure outside does so in here too.
+addEventListener("keydown", event => { if (event.key === "Escape") up({ kind: "leave" }); });
 canvas.onpointerup = canvas.onpointercancel = () => { from = null; };
 `;
 

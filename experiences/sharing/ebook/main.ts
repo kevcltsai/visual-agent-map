@@ -1,6 +1,7 @@
 // The ebook reader: one book laid out in pages, one page per screen (phone and desktop alike), turned by keys, edge taps and
 // swipes. Cover, title page with nested contents, chapters (each opens a page), a thin running head, a page number, and bars
 // that a tap in the middle shows on a phone. Print stays one continuous text. No map code anywhere.
+import { showSame } from "../viewer/image-data";
 import type { EbookNode, EbookPayload } from "../share-ebook-format";
 import type { EbookViewerUi } from "../share-ebook-text";
 import type { ShareViewerUi } from "../share-viewer-ui";
@@ -1315,7 +1316,7 @@ export function startEbook(doc: Document): void {
     const caption = image.closest("figure")?.querySelector(".eb-captext")?.textContent?.trim() || image.alt.trim();
     boxClose.textContent = ui.close;
     boxPicture.alt = image.alt;
-    boxPicture.src = image.currentSrc || image.src;
+    showSame(boxPicture, image);
     boxCaption.textContent = caption;
     boxCaption.hidden = !caption;
     box.setAttribute("aria-label", caption || ui.enlargeImage);

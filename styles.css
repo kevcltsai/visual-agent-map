@@ -3784,7 +3784,7 @@ h3 > .vam-read-kind { margin-inline-start: 10px; }
 .internal-embed.vam-live-figure.is-running { width: 100%; }
 .vam-live-figure.is-running > :not(.vam-live-figure-stage) { display: none; }
 /* Another file for the same <img>: what a press or a right click on the picture does stays about the picture in the note. */
-.theme-dark .vam-live-figure.has-dark img { content: var(--vam-live-figure-dark); }
+.theme-dark :is(.vam-has-dark img, img.vam-has-dark) { content: var(--vam-dark-picture); }
 /* Only where a text is read. A preview, a hover card or a page being exported shows the still picture. */
 .vam-live-figure > button.vam-live-figure-play { display: none; }
 :is(.markdown-reading-view, .markdown-source-view, .vam-read-page) .vam-live-figure:not(.is-running) > button.vam-live-figure-play { display: inline-flex; }

@@ -1,6 +1,6 @@
 import { ViewPlugin, type EditorView } from "@codemirror/view";
 import { editorInfoField, MarkdownRenderChild, setIcon, type App, type Plugin, type TFile } from "obsidian";
-import { figureFilesOf } from "../../core/live-figure-files";
+import { figureBeside } from "../../core/live-figure-files";
 import { t } from "../../i18n";
 import { isCardText } from "../markdown-context/social-video-cards";
 import { keepFigureFilesTogether } from "./companions";
@@ -9,29 +9,29 @@ import { endFigureIn, LiveFigure, repaintLiveFigure } from "./player";
 // A picture in a card's note that can be tried out. The note holds only the ordinary picture (`![[Attachments/x.png]]`), so it reads the
 // same outside VAM; the code beside it (core/live-figure-files.ts) gives it a button that runs the figure in its place.
 
-// Cut: inside, a figure over this size is refused where it is made; the still picture stays in the note.
+// Cut: inside, no figure is this long; the still picture stays in the note.
 const MAX_CODE = 100_000;
 
 interface Figure {
   picture: TFile;
   code: TFile;
+  dark?: TFile;
 }
 /** The figure an embed shows, or null when it is an ordinary picture. */
 function figureOf(app: App, embed: HTMLElement, notePath: string): Figure | null {
   const link = (embed.getAttribute("src") ?? "").split(/[#|]/)[0];
   const picture = link ? app.metadataCache.getFirstLinkpathDest(link, notePath) : null;
-  const code = picture && app.vault.getFileByPath(figureFilesOf(picture.path)?.code ?? "");
-  return code && code.stat.size <= MAX_CODE ? { picture, code } : null;
+  const files = picture && figureBeside(app.vault, picture.path);
+  return files && files.code.stat.size <= MAX_CODE ? { picture, ...files } : null;
 }
 
 /** Gives the embed of a figure its button and its dark picture. */
-function addPlay(app: App, embed: HTMLElement, { picture, code }: Figure): void {
+function addPlay(app: App, embed: HTMLElement, { picture, code, dark }: Figure): void {
   let figure: LiveFigure | undefined;
   embed.addClass("vam-live-figure");
-  const dark = app.vault.getFileByPath(figureFilesOf(picture.path)?.dark ?? "");
-  embed.toggleClass("has-dark", !!dark);
+  embed.toggleClass("vam-has-dark", !!dark);
   // Shown in place of the picture's own file, so that everything that can be done with the picture stays as it is.
-  if (dark) embed.setCssProps({ "--vam-live-figure-dark": `url(${JSON.stringify(app.vault.getResourcePath(dark))})` });
+  if (dark) embed.setCssProps({ "--vam-dark-picture": `url(${JSON.stringify(app.vault.getResourcePath(dark))})` });
   const play = embed.createEl("button", { cls: "vam-live-figure-play", attr: { type: "button" } });
   setIcon(play.createSpan(), "play");
   play.createSpan({ text: t("ui.live_figure_try") });

@@ -4,14 +4,22 @@ import {
   treeTextNodes,
   type AnnotatedImageItem,
   type CanvasItem,
-  type TextItem
+  type TextItem,
+  isTextItem
 } from "./canvas-items";
 import { MapCanvas } from "./map-canvas";
 import { alignSiblingsToScreen } from "./presentation-order";
 import { TopicSelection } from "./topic-selection";
 import { type GrowthReason, type LayoutHeights } from "./height-ledger";
 import { MapSession } from "./session/map-session";
-import { descendants, type MapDocument, type MapNode, supersededAimNodeIds, visibleNodes } from "../../map-model";
+import {
+  clone,
+  descendants,
+  type MapDocument,
+  type MapNode,
+  supersededAimNodeIds,
+  visibleNodes
+} from "../../map-model";
 import { CARD_WIDTH } from "../../map-graph";
 import {
   cardsOverlapAny,
@@ -277,7 +285,7 @@ export class MapLayout {
       );
     });
   }
-  /** Pushes apart what the cards `moving` (grown or just unfolded, at their stored places) cover, with the siblings after it (`spare`: only those without room for the push); every other card keeps its x and y. */
+  /** Pushes apart what the cards `moving` (grown or just unfolded, at their stored places) cover, with the siblings after it (`spare`: only those without room for the push; `asOne`: nothing stays between the moving cards either); every other card keeps its x and y. */
   pushFrom(map: MapDocument, moving: ReadonlySet<string>, room = 0, spare = false): void {
     const items = map.canvasItems ?? [];
     const hints = pushHintsFor(map, this.mapCanvas.cardEls, this.mapCanvas.summaryEls);
@@ -328,6 +336,78 @@ export class MapLayout {
   /** `ids` came to `parentId` from another place of the map: only what has to make room for them moves (B22). */
   arrangeMoved(map: MapDocument, parentId: string, ids: Set<string>): void {
     this.arrangeBranch(map, parentId, ids, undefined, undefined, false, true);
+  }
+  /**
+   * `ids` came to `parentId` from another place of the map, right in front of its child `beforeId`: they take the place that child
+   * stands at, and only what has to make room moves. False, and nothing done, where the arrangement decides the places itself
+   * (radial, timeline, fishbone) or would put them on the other side of the parent than `beforeId` (balanced).
+   */
+  arrangeBefore(map: MapDocument, parentId: string, ids: Set<string>, beforeId: string): boolean {
+    if (map.aim || !this.placesLocally(map)) return false;
+    const branchOf = (id: string): Set<string> => new Set([id, ...descendants(map.nodes, id)]);
+    const row = map.nodes.filter(node => node.parentId === parentId && !ids.has(node.id));
+    const others = new Set(row.flatMap(node => [...branchOf(node.id)]));
+    // Their own shape beside the parent, as if they were its only children.
+    const alone: MapDocument = {
+      ...map,
+      nodes: map.nodes.filter(node => !others.has(node.id)).map(node => ({ ...node })),
+      canvasItems: clone(map.canvasItems ?? [])
+    };
+    this.arrangeMoved(alone, parentId, ids);
+    const across = ["down", "up"].includes(this.directionOf(map, parentId));
+    const parentX = map.nodes.find(node => node.id === parentId)!.x;
+    const right = (node: MapNode | undefined): boolean => across || (node?.x ?? 0) >= parentX;
+    const next = row.find(node => node.id === beforeId);
+    if (!next || right(alone.nodes.find(node => ids.has(node.id) && node.parentId === parentId)) !== right(next))
+      return false;
+    const spanOf = (nodes: readonly MapNode[], branch: ReadonlySet<string>): { start: number; end: number } => {
+      const cards = nodes.filter(node => branch.has(node.id));
+      const start = (node: MapNode): number => (across ? node.x : node.y);
+      const size = (node: MapNode): number =>
+        across ? CARD_WIDTH : (this.cardHeightOf(node.id) ?? DEFAULT_CARD_HEIGHT);
+      return {
+        start: Math.min(...cards.map(start)),
+        end: Math.max(...cards.map(node => start(node) + size(node)))
+      };
+    };
+    const shift = (branch: ReadonlySet<string>, by: number): void => {
+      const texts = (map.canvasItems ?? []).filter(isTextItem).filter(item => branch.has(item.parentId ?? ""));
+      for (const at of [...map.nodes.filter(node => branch.has(node.id)), ...texts])
+        if (across) at.x += by;
+        else at.y += by;
+    };
+    const place = <T extends { id: string }>(
+      list: readonly T[],
+      from: readonly { id: string; x: number; y: number }[]
+    ) => {
+      const at = new Map(from.map(({ id, x, y }) => [id, { x, y }]));
+      for (const item of list) Object.assign(item, at.get(item.id));
+    };
+    place(
+      map.nodes,
+      alone.nodes.filter(node => ids.has(node.id))
+    );
+    place(
+      (map.canvasItems ?? []).filter(isTextItem),
+      alone.canvasItems!.filter(isTextItem).filter(item => ids.has(item.parentId ?? ""))
+    );
+    const own = spanOf(map.nodes, ids);
+    const from = spanOf(map.nodes, branchOf(beforeId)).start;
+    shift(ids, from - own.start);
+    // The ones after them make room in their order, up to the first free space that takes it.
+    const { gap } = resolveLayout(layoutOf(map));
+    const moved = new Set(ids);
+    let end = from + own.end - own.start + gap;
+    for (const node of row.slice(row.indexOf(next)).filter(node => right(node) === right(next))) {
+      const branch = branchOf(node.id);
+      const span = spanOf(map.nodes, branch);
+      if (span.start >= end) break;
+      shift(branch, end - span.start);
+      end += span.end - span.start + gap;
+      for (const id of branch) moved.add(id);
+    }
+    this.pushFrom(map, moved, 0, true);
+    return true;
   }
   /** Runs `work` on the cards of `map` and the text blocks that hang under them, and takes the places it gives. */
   private withTexts(map: MapDocument, work: (nodes: MapNode[], options: CloseGapOptions) => MapNode[]): void {

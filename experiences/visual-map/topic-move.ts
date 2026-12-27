@@ -308,8 +308,10 @@ export class TopicMove {
       map.nodes = reorderSiblings(map.nodes, parent.id, node.id, before.id);
       keepBrackets(map, over, new Set([node.id]));
       box.placed = true;
-      this.closeGapAt(map, node.id, oldParentId, parent.id, new Set([node.id, ...descendants(map.nodes, node.id)]));
+      const branch = new Set([node.id, ...descendants(map.nodes, node.id)]);
+      this.closeGapAt(map, node.id, oldParentId, parent.id, branch);
       if (!map.aim && layoutOf(map).direction === "timeline" && !target.parentId) this.mapLayout.arrangeAll(map);
+      else if (oldParentId !== parent.id && this.mapLayout.arrangeBefore(map, parent.id, branch, before.id)) return;
       else this.mapLayout.arrangeBranch(map, parent.id, new Set(descendants(map.nodes, parent.id)), undefined);
     });
     return box.placed;
@@ -592,7 +594,7 @@ export class TopicMove {
             const was = rest.has(node.id) ? start.get(node.id) : undefined;
             if (was) Object.assign(node, { x: was.x + dx, y: was.y + dy });
           }
-          this.mapLayout.pushFrom(map, rest);
+          this.mapLayout.pushFrom(map, rest, 0, true);
           // A branch that grows another way than the target is arranged under it (it may be re-arranged).
           for (const root of roots)
             if (root.id !== lead.id && !carried.has(root.id))

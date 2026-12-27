@@ -879,4 +879,22 @@ for (const dir of ['right', 'left', 'down']) {
     assert.ok(Math.max(...far) <= 700, `the furthest other card moved ${Math.round(Math.max(...far))}`);
     assert.deepEqual(overlapPairs(h), []);
   });
+
+  test(`B22 (${dir}): a card put in front of another one takes that place; the cards there keep what the user arranged`, async () => {
+    const h = await fixtureHarness(dir), id = h.id, along = dir === 'down' ? 'y' : 'x', across = dir === 'down' ? 'x' : 'y';
+    await h.view.mapWrite.mapChange(map => {
+      h.view.mapLayout.arrangeAll(map);
+      for (const leaf of ['l0', 'l4']) map.nodes.find(n => n.id === id(`perf-b3-${leaf}`))[along] += dir === 'left' ? -120 : 120;
+    });
+    const at = title => h.view.map.nodes.find(n => n.id === id(title)), before = snapshot(h), old = title => before.get(id(title))[along === 'x' ? 0 : 1];
+    // A branch with seven cards of its own, and one card: in front of the third.
+    for (const who of ['perf-b0-l3', 'perf-b1']) {
+      assert.equal(await h.view.topicMove.chatMoveBefore(at(who), at('perf-b3'), at('perf-b3-l2')), true);
+      const row = h.view.map.nodes.filter(n => n.parentId === id('perf-b3'));
+      assert.equal(row[row.findIndex(n => n.id === id('perf-b3-l2')) - 1].id, id(who));
+      for (let i = 1; i < row.length; i++) assert.ok(row[i][across] > row[i - 1][across], `${who}: seen in the order they are kept`);
+      for (const leaf of ['perf-b3-l0', 'perf-b3-l4']) assert.equal(at(leaf)[along], old(leaf), `${who}: the place the user gave ${leaf} stays`);
+      assert.deepEqual(overlapPairs(h), []);
+    }
+  });
 }

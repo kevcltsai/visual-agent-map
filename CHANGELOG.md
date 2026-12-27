@@ -102,7 +102,7 @@
 - Removing a card that another mind map cites says which map that is.
 - The window that asks which version of a map to keep now stays until you choose one. Before, closing it with ✕, Esc or a press beside it threw away what you had changed on the map.
 - "Tidy map" no longer says that summary brackets stay behind: they move with their cards.
-- Moving a card to another place on the map leaves the rest of the map as you arranged it: only the place it left closes up, and only cards in its way make room. Before, its whole old branch was arranged again.
+- When AI moves a card to another branch, the cards there and in the branch it left stay as you arranged them: the place it left closes up, and only cards in its way make room. Before, whole branches were arranged again.
 - Moving a card out of a summary bracket no longer throws other cards far across the map.
 
 ## [0.40.0] - 2026-12-25

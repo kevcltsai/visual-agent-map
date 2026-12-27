@@ -21,6 +21,7 @@ import {
   type SummaryItem,
   type TextItem
 } from "./canvas-items";
+import { wordsId } from "./branch-marks";
 import { readKnowledgeRefs } from "./knowledge-refs";
 
 interface NamedCard {
@@ -238,8 +239,10 @@ function linkCanvasBack(map: MapDocument, was: readonly CanvasItem[], ids: Reado
     const at = items.findIndex(item => item.id === old.id);
     const now = at < 0 ? undefined : items[at];
     if (old.kind === "summary") {
-      const { parentId, members } = old as SummaryItem;
-      const kept = now ? (now as SummaryItem).members : [];
+      const { members } = old as SummaryItem;
+      // It may stand over cards of another parent since, or have become a text block with its words.
+      const { parentId, members: kept } = (now as SummaryItem | undefined) ?? { ...(old as SummaryItem), members: [] };
+      if (!now && items.some(item => item.id === wordsId((old as SummaryItem).id))) continue;
       const framed = [
         ...members.filter(id => ids.has(id) || kept.includes(id) || (!now && ids.has(parentId))),
         ...kept.filter(id => !members.includes(id))

@@ -2,7 +2,8 @@ import { bookScopeNodes, bookScopeRoot } from "../../core/book-tree";
 import { readBookPipeline } from "../../core/book-pipeline/model";
 import { t } from "../../i18n";
 import { descendants, type MapNode } from "../../map-graph";
-import { removeRelationsForTopics, type MapDocument } from "../../map-model";
+import { clone, removeRelationsForTopics, type MapDocument } from "../../map-model";
+import { type SummaryItem } from "./canvas-items";
 import { BookPipelineRunError } from "./book-pipeline-run-error";
 import type { TopicRemovalHost } from "./topic-removal";
 
@@ -63,18 +64,22 @@ export async function removeBookTree(host: BookTreeRemovalHost, mapPath: string,
   // A card whose note file is already gone is only taken off the map: there is nothing to park.
   for (const node of removal.leave)
     if (host.app().vault.getAbstractFileByPath(node.path)) tx.park(node.path, parkFolder, saved.id, "unassigned");
+  let left: SummaryItem[] = [];
   const entry = await tx
     .editMap(mapPath, map => {
+      const was = clone(map);
       map.nodes = map.nodes
         .filter(node => !gone.has(node.id))
         .map(node => (removal.stay.has(node.id) ? { ...node, parentId: removal.stay.get(node.id) ?? null } : node));
       removeRelationsForTopics(map, gone);
+      left = host.crossMapPaste().carryMarks(map, was);
       host.crossMapPaste().dropTextLinks(map, gone);
       delete map.bookPipeline;
     })
     .commit({ label: t("ui.book_abandon") });
   host.selection().afterRemove();
   session.history.push(entry);
+  host.crossMapPaste().sayLeft(left);
   await host.mapWrite().refreshAfterSavedChange();
   return true;
 }

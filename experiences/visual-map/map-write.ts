@@ -1,4 +1,5 @@
-import { pruneSummaries } from "./canvas-items";
+import { type SummaryItem } from "./canvas-items";
+import { type CrossMapPaste } from "./cross-map-paste";
 import { CardTaskContext } from "./card-task-context";
 import { TreeAlignment } from "./tree-alignment";
 import { begin as beginTransaction, type AttachmentPath, type NewCard, type Transaction } from "./map-transaction";
@@ -47,6 +48,7 @@ export interface MapWriteHost {
   treeAlignment(): TreeAlignment;
   mapSourcesControl(): MapSourcesControl;
   cardContext(): CardTaskContext;
+  crossMapPaste(): CrossMapPaste;
   app(): App;
   closed(): boolean;
   keptViewport(): MapDocument["viewport"] | null;
@@ -118,11 +120,9 @@ export class MapWrite {
   }
   /** True while the Map.md conflict window of this view is open. */
   conflictOpen = false;
-  /** After any map edit: brackets whose members were moved to another parent or removed are cleaned in the same transaction (decision #2). */
-  private pruneSummariesIn(map: MapDocument): void {
-    if (!map.canvasItems?.some(item => item.kind === "summary")) return;
-    map.canvasItems = pruneSummaries(map.canvasItems, map.nodes);
-    if (!map.canvasItems.length) delete map.canvasItems;
+  /** After any map edit: brackets follow their cards in the same transaction (decision #2). Returns those that could not. */
+  private carryBrackets(map: MapDocument, was: MapDocument): SummaryItem[] {
+    return map.canvasItems?.some(item => item.kind === "summary") ? this.host.crossMapPaste().carryMarks(map, was) : [];
   }
   async persist(): Promise<void> {
     if (!this.map || !this.path) return;
@@ -356,7 +356,7 @@ export class MapWrite {
           }),
         { created, cards },
         {
-          tidy: map => this.pruneSummariesIn(map),
+          tidy: map => this.host.crossMapPaste().sayLeft(this.carryBrackets(map, map)),
           restore: snapshot => {
             this.adoptSavedMap(snapshot);
             this.render();
@@ -372,6 +372,7 @@ export class MapWrite {
     // The file is stored (or an identical one reused) inside this step; a failed step trashes only a file it created.
     if (attachment) tx.createAttachment("image", { ...attachment, sourcePath: this.path });
     let before!: MapDocument, after!: MapDocument;
+    let left: SummaryItem[] = [];
     const viewport = clone(this.map.viewport);
     const opened = this.map;
     const mapPath = this.path;
@@ -384,12 +385,13 @@ export class MapWrite {
           // The card the change adds carries the path its note was given at commit.
           for (const card of cards) card.node.path = made(card.node.id).path;
           change(map, attachmentPath);
-          this.pruneSummariesIn(map);
+          left = this.carryBrackets(map, before);
           after = clone(map);
         })
         .commit({ deferRebuild: true, authorize });
       if (authorize && (this.closed || this.path !== mapPath || this.map?.id !== opened.id)) return { before, after };
       this.history.push(entry);
+      if (left.length) this.host.crossMapPaste().sayLeft(left);
       // Commit is asynchronous: the user may have panned meanwhile, so only a viewport the change itself set is applied.
       // A conflict window replaces this.map with another object (possibly the older file version): the viewport on screen wins then.
       if (this.map && (this.map !== opened || JSON.stringify(after.viewport) !== JSON.stringify(viewport)))

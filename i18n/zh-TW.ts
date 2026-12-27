@@ -4880,6 +4880,10 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.old_versions_delete": "刪掉",
   "ui.old_versions_keep": "留著",
   "ui.deleted_notes_folder_0": "刪除的筆記 {0}",
+  "ui.brackets_left_0":
+    "摘要括號{0}拿掉了，因為它框的卡片已經不在原本那張卡片下面。文字留下來，變成文字區塊。要回到原本的樣子，按「復原」。",
+  "ui.brackets_left_again_0":
+    "摘要括號{0}拿掉了，因為它框的卡片已經不在原本那張卡片下面。文字留下來，變成文字區塊。還要括號的話，選同一張卡片下面相鄰的幾張，按「加摘要括號」。",
   "ui.draft_title_0": "AI 草稿（還沒換上）：{0}",
   "ui.draft_use": "換成這份",
   "ui.draft_drop": "不要",

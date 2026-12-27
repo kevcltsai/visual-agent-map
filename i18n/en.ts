@@ -5262,6 +5262,10 @@ export const en = {
   "ui.old_versions_delete": "Delete them",
   "ui.old_versions_keep": "Keep them",
   "ui.deleted_notes_folder_0": "Deleted notes {0}",
+  "ui.brackets_left_0":
+    "The summary bracket {0} is gone, because its cards are no longer under the card it belonged to. Its words are kept as a text block. To get the bracket back, undo.",
+  "ui.brackets_left_again_0":
+    "The summary bracket {0} is gone, because its cards are no longer under the card it belonged to. Its words are kept as a text block. To have a bracket again, select cards next to each other under one card and choose “Add summary bracket”.",
   "ui.draft_title_0": "AI draft (not used yet): {0}",
   "ui.draft_use": "Use this one",
   "ui.draft_drop": "Discard",

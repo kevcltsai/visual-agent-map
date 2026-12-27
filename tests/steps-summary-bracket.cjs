@@ -10,7 +10,10 @@ const ci = load('experiences/visual-map/canvas-items.ts');
 const { buildMapChatContext } = load('core/map-chat-context.ts');
 const { parseMapChat } = load('core/steps/map-chat/step.ts');
 const { taskPrompt } = load('core/steps/task/render.ts');
+const { followCards } = load('experiences/visual-map/branch-marks.ts');
 const plain = value => JSON.parse(JSON.stringify(value));
+/** The canvas items after a change left these cards. */
+const follow = (canvasItems, nodes) => { const map = { nodes, canvasItems }; followCards(map); return map.canvasItems ?? []; };
 const sanitize = raw => plain(ci.sanitizeCanvasItems(raw));
 const sum = (over = {}) => ({ id: 's1', kind: 'summary', parentId: 'p', members: ['b', 'c'], text: 'Too costly, postpone', ...over });
 const node = (id, parentId = null) => ({ id, parentId });
@@ -64,12 +67,12 @@ test('A2: the 0.28.0 sanitize keeps a summary as is; the new one drops dangling 
   // Old plugin deleted b and c's card: the new one skips them on display and clears them on write.
   const afterOldDelete = nodes.filter(n => n.id !== 'b');
   assert.deepEqual(plain(ci.effectiveSummaryRange(sum(), afterOldDelete)), ['c']);
-  assert.deepEqual(plain(ci.pruneSummaries(items, afterOldDelete))[0].members, ['c']);
-  assert.deepEqual(plain(ci.pruneSummaries(items, nodes.filter(n => n.id !== 'b' && n.id !== 'c'))), [items[1]], 'no member left removes the bracket');
+  assert.deepEqual(plain(follow(items, afterOldDelete))[0].members, ['c']);
+  assert.deepEqual(plain(follow(items, nodes.filter(n => n.id !== 'b' && n.id !== 'c'))), [items[1]], 'no member left removes the bracket');
   // Old plugin moved c under q: the member no longer belongs to the parent.
   const moved = nodes.map(n => (n.id === 'c' ? { ...n, parentId: 'q' } : n));
   assert.deepEqual(plain(ci.effectiveSummaryRange(sum(), moved)), ['b']);
-  assert.deepEqual(plain(ci.pruneSummaries(items, moved))[0].members, ['b']);
+  assert.deepEqual(plain(follow(items, moved))[0].members, ['b']);
 });
 
 test('A3: addSummary accepts adjacent siblings and refuses the rest with a reason', () => {
@@ -132,7 +135,7 @@ test('A3: removing cards cleans members in the same call (card, batch, branch, m
   assert.deepEqual(items[0].members, ['a', 'b', 'c']);
   // move: b goes under q, the bracket shrinks (prune against the new tree)
   const moved = nodes.map(n => (n.id === 'b' ? { ...n, parentId: 'q' } : n));
-  assert.deepEqual(plain(ci.pruneSummaries(items, moved))[0].members, ['a', 'c']);
+  assert.deepEqual(plain(follow(items, moved))[0].members, ['a', 'c']);
 });
 
 test('A3: undo is a snapshot of the item list, so add/edit/range/remove each restore exactly', () => {

@@ -17,6 +17,8 @@ import { withSlowNotice } from "../slow-notice";
 import type { TopicSelection } from "../topic-selection";
 import type { MapWrite } from "../map-write";
 import type { RunAvailability } from "../run-availability";
+import { marksOfBranch, TOP, wordsOf } from "../branch-marks";
+import { type SummaryItem } from "../canvas-items";
 import { fillSplitMap, leaveSplitBranch, planSplit } from "./split-maps";
 
 /** Long enough to read where the cards went and to press Undo. */
@@ -74,7 +76,8 @@ export class BranchSplit {
     const into = await repo.createMap(title);
     const empty = await repo.readMap(into);
     let lost = 0,
-      cards: MapNode[] = [];
+      cards: MapNode[] = [],
+      left: SummaryItem[] = [];
     let entry: TransactionEntry;
     try {
       const was = await repo.readMap(path);
@@ -87,7 +90,14 @@ export class BranchSplit {
       });
       for (const node of cards) tx.transfer(node.path, { id: empty.id, root: repo.topicRoot(into) }, "add");
       tx.editMap(into, (next, pathOf) => fillSplitMap(next, was, plan, pathOf)).editMap(path, next => {
+        const ids = new Set(cards.map(node => node.id));
+        // A bracket over the branch's own top card: that card stands alone at the top of the new map, so the words stay here.
+        left = marksOfBranch(next, ids).flatMap(({ item }) =>
+          item.kind === "summary" && item.parentId === TOP ? [item] : []
+        );
+        const words = wordsOf(next, left);
         lost = leaveSplitBranch(next, plan);
+        this.host.crossMapPaste().keepWords(next, words);
       });
       entry = await shownWhileMoving(cards.length, () => tx.commit());
     } catch (error) {
@@ -125,6 +135,7 @@ export class BranchSplit {
     this.host.selection().afterRemove();
     if (this.host.session().path === path) this.host.mapWrite().adoptSavedMap(await repo.readMap(path));
     await this.host.mapWrite().refreshAfterSavedChange();
+    this.host.crossMapPaste().sayLeft(left);
     const said = t("ui.split_done_0_1", nodeIds.length, title);
     const there = splitRefTo(await repo.readMap(path), empty.id);
     this.host

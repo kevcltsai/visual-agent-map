@@ -987,10 +987,6 @@ export default class VisualAgentMapPlugin extends Plugin {
     this.outlineSourceView = view;
     view.syncOutline();
   }
-  /** The folders of the vault that hold VAM's own files. */
-  ownFolders(): string[] {
-    return [this.settings.workspaceFolder, this.settings.mindMapsFolder, this.noteStyles.folder()];
-  }
   /** Opens the share dialog for a map view (the active one by default), or says why this map cannot be shared. */
   private sharePreparing = false;
   /** `saveOnly`: a finished book's "Save as HTML" (the ebook file, no layout or translation choice). */
@@ -1010,7 +1006,7 @@ export default class VisualAgentMapPlugin extends Plugin {
         ...tree,
         vamVersion: this.manifest.version || "0.0.0",
         language: this.settings.language,
-        internalFolders: this.ownFolders(),
+        internalFolders: [this.settings.workspaceFolder, this.settings.mindMapsFolder, this.noteStyles.folder()],
         fetchWebImage: pictureFetch,
         ...(saveOnly
           ? { saveOnly: true, layout: "ebook" as const }

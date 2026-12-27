@@ -26,7 +26,6 @@ export interface NoteExportHost {
   /** The folders of the vault that hold VAM's own files. */
   ownFolders(): readonly string[];
   openModal(modal: Modal): void;
-  render(): void;
 }
 /** The last export of a map: what it did, or how many notes an undo left there. */
 type Told = { result: Exported; vault: VaultPlace; folder: string; root: string } | { stayed: number };
@@ -36,6 +35,8 @@ const toldIn = new WeakMap<App, Map<string, Told>>();
 /** 「匯出成筆記」 of the open map: the window, and the line beside the map's name that says what came of it. */
 export class NoteExport {
   private opening = false;
+  /** Where the line stands in the header drawn last; empty while there is nothing to say. */
+  private line: HTMLElement | undefined;
   constructor(private readonly host: NoteExportHost) {}
 
   private get told(): Map<string, Told> {
@@ -94,14 +95,19 @@ export class NoteExport {
 
   tell(mapId: string, last: Told): void {
     this.told.set(mapId, last);
-    this.host.render();
+    this.paint();
   }
   /** What the last export did, beside the map's name. */
   renderTold(parent: HTMLElement): void {
+    this.line = parent.createDiv({ cls: "vam-note-export-told", attr: { role: "status" } });
+    this.paint();
+  }
+  private paint(): void {
+    const { line } = this;
     const map = this.host.map();
     const last = map && this.told.get(map.id);
-    if (!map || !last) return;
-    const line = parent.createDiv({ cls: "vam-note-export-told", attr: { role: "status" } });
+    line?.empty();
+    if (!line || !map || !last) return;
     const press = (text: string, run: () => void): HTMLButtonElement => {
       const button = line.createEl("button", { text, attr: { type: "button" } });
       button.addEventListener("click", run);
@@ -114,7 +120,7 @@ export class NoteExport {
     }
     const close = press("✕", () => {
       this.told.delete(map.id);
-      this.host.render();
+      this.paint();
     });
     close.setAttr("aria-label", t("ui.note_export_put_away"));
   }
@@ -139,7 +145,7 @@ export class NoteExport {
       this.told.set(mapId, last);
       new Notice(reasonOf(error));
     }
-    this.host.render();
+    this.paint();
   }
 }
 

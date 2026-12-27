@@ -3687,6 +3687,9 @@ h3 > .vam-read-kind { margin-inline-start: 10px; }
   .vam-note-export .modal-content { grid-template: minmax(0, 3fr) minmax(0, 2fr) auto / minmax(0, 1fr); gap: 8px; }
 }
 /* What an export did, beside the map's name until it is put away. */
+.vam-note-export-told:empty {
+  display: none;
+}
 .vam-note-export-told { display: inline-flex; align-items: center; flex: 100 1 260px; min-width: 0; max-width: fit-content; border-radius: 14px; background: color-mix(in srgb, var(--color-blue) 12%, var(--background-primary)); color: var(--text-normal); font-size: var(--font-ui-smaller); }
 .vam-note-export-told > span { overflow: hidden; padding: 3px 4px 3px 12px; text-overflow: ellipsis; white-space: nowrap; }
 .vam-toolbar .vam-note-export-told button { flex: none; height: auto; padding: 3px 8px; border: 0; border-radius: 14px; background: transparent; box-shadow: none; font-size: inherit; cursor: pointer; }

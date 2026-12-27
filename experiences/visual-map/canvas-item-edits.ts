@@ -41,6 +41,7 @@ function nameOf(item: CanvasItem): string {
   const words = [text, label, note].find((value): value is string => typeof value === "string" && !!value.trim());
   if (!words) return typeof path === "string" ? path.split("/").at(-1)! : t("ui.canvas_boundary_default");
   const line = [...words.trim().replace(/\s+/g, " ")];
+  // Cut: inside, only the name in the notice is short; Undo brings the whole text back.
   return line.length > 30 ? `${line.slice(0, 30).join("")}…` : line.join("");
 }
 

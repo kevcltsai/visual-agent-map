@@ -375,6 +375,7 @@ export class TopicRemoval {
     }
     if (!maps.length || this.closed) return;
     const list = (words: string[]): string =>
+      // Cut: inside, the notice names the first three and ends in "…"; every card and map is still there.
       words.slice(0, 3).join(t("ui.list_separator")) + (words.length > 3 ? "…" : "");
     backgroundResultNotice(
       t("ui.removed_cited_0_1", list([...cited].map(id => titles.get(id)!)), list(maps)),

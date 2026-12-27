@@ -287,3 +287,12 @@ test('the summary a note is made with is the AI\'s; text typed into the file of 
   contents.set(typed, contents.get(typed).replace(/^preview-initialized: .*\n/m, ''));
   assert.equal(await owner(typed), 'unknown');
 });
+
+test('I6: several top cards on the map itself, or more than a hundred cards: added, and no AI starts', async () => {
+  const two = [...tree4, { index: 4, title: 'S', level: 1, parent: null, line: 5 }, { index: 5, title: 'T', level: 2, parent: 4, line: 6 }];
+  const h = await harness();
+  await h.view.outlineImportRun.importOutlineIntoMap(request(two, { shallowResearch: true }), { kind: 'tree' });
+  assert.deepEqual([h.researched.length, h.view.map.nodes.length], [0, 7]);
+  await h.view.outlineImportRun.importOutlineIntoMap(request(tree4, { shallowResearch: true }), { kind: 'tree' });
+  assert.deepEqual(h.researched.map(run => run.children.length), [3], 'one tree as before, without its top card');
+});

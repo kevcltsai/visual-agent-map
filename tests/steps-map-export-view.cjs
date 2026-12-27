@@ -409,7 +409,7 @@ test('C6: Share is one labelled header button; its menu lists four formats, then
   assert.equal(button.text ?? button.textContent, 'Share');
   assert.equal(button.attrs['aria-label'], 'Export or share map');
   let menu = open();
-  const formats = ['Notes (one per card)…', 'Markdown', 'Image (PNG)', 'Vector (SVG)', 'Web page (HTML)'];
+  const formats = ['Notes (one per card)…', 'Markdown (titles and conclusions)', 'Image (PNG)', 'Vector (SVG)', 'Web page (HTML)'];
   assert.deepEqual(h.menuTitles, [...formats, 'Exports save to the vault', 'Exports download as a file']);
   assert.deepEqual(menu.separators, [5], 'the destination is set apart from the formats');
   assert.deepEqual(menu.items.slice(5).map(item => item.checked), [true, false], 'vault is the first-time default');

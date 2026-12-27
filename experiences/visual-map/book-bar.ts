@@ -10,7 +10,7 @@ import { isOpenIssuesNote, openIssuesFileName } from "../../core/book-pipeline/o
 import { bookReadingOrder } from "./presentation-order";
 import { closeHints, hintKey, hintsClosed } from "../../core/closed-hints";
 import { t } from "../../i18n";
-import { bookScopeRoot } from "../../core/book-tree";
+import { bookRootOf, bookScopeRoot, bookTreeRoots } from "../../core/book-tree";
 import { takeBooksOf } from "../../core/book-pipeline/books";
 import { MapSession } from "./session/map-session";
 import { refusedWithoutWeb } from "./web-switch";
@@ -230,6 +230,8 @@ export class BookBar {
         return note && roundCardOfNote(note, readPipelineStage(note.pipelineStage));
       }
     );
+    const root = bookTreeRoots(map.nodes).length > 1 ? bookRootOf(map) : undefined;
+    if (root) state.book = this.session.notes.get(root.id)?.title;
     this.host.chatTurns().syncChiefEditor();
     this.waitView.note(map, read.data.runId, state.mode);
     // The map-changed choice takes the keyboard once when it appears (the same way the inline asks do).
@@ -259,10 +261,10 @@ export class BookBar {
         keep: () => void this.bookEntry(() => this.plugin.keepBookMap(path))
       },
       abandon: {
-        asking: this.bookAbandonAsking === path,
+        asking: this.bookAbandonAsking === runId,
         ownTree,
-        ask: () => this.askBookAbandon(path, true),
-        cancel: () => this.askBookAbandon(path, false),
+        ask: () => this.askBookAbandon(runId, true),
+        cancel: () => this.askBookAbandon(runId, false),
         confirm: () => {
           this.bookAbandonAsking = null;
           void this.bookEntry(async () => {
@@ -439,10 +441,10 @@ export class BookBar {
     this.bookStructurePanel.refreshBookOwnerLength(path);
     this.chapterReview.noteModified(path);
   }
-  /** The map whose bar shows the "give up this book" confirmation card (in-page; never window.confirm). */
+  /** The run whose bar shows the "give up this book" confirmation card (in-page; never window.confirm): never carried to another book. */
   private bookAbandonAsking: string | null = null;
-  private askBookAbandon(path: string, asking: boolean): void {
-    this.bookAbandonAsking = asking ? path : null;
+  private askBookAbandon(runId: string, asking: boolean): void {
+    this.bookAbandonAsking = asking ? runId : null;
     // The two in-bar cards are never open together.
     if (asking) this.bookFixAgainAsking = null;
     if (!this.closed) this.render();

@@ -124,10 +124,22 @@ export function treeOfRecord(nodes: readonly TreeCard[], record: unknown): strin
   return [...hits].sort((a, b) => b[1] - a[1])[0]?.[0];
 }
 
-/** The marked root of the open book: the only one; of several, the one the map names, else the one the open record was made for. */
-function openBookRoot<T extends TreeCard>(map: BookMap<T>): T | undefined {
+/** Whether a record lists cards that are still on the map. */
+const listsCardsOf = (nodes: readonly TreeCard[], record: unknown): boolean => {
+  const order = (record as { order?: unknown } | null | undefined)?.order;
+  return Array.isArray(order) && nodes.some(node => order.includes(node.id));
+};
+
+/**
+ * The marked root of the open book: the only one, unless the open record was made for other cards on the map; of several, the one the map
+ * names, else the one the open record was made for. A record is never taken for the book of a tree it was not made for.
+ */
+export function openBookRoot<T extends TreeCard>(map: BookMap<T>): T | undefined {
   const marked = bookTreeRoots(map.nodes);
-  if (marked.length < 2) return marked[0];
+  if (marked.length < 2)
+    return marked[0] && listsCardsOf(map.nodes, map.bookPipeline) && !treeOfRecord(map.nodes, map.bookPipeline)
+      ? undefined
+      : marked[0];
   const named = marked.find(root => root.id === map.activeBookId);
   if (named) return named;
   const of = treeOfRecord(map.nodes, map.bookPipeline);

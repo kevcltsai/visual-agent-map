@@ -3894,12 +3894,14 @@ export const en = {
   "ui.book_abandon": "Give up this book",
   "ui.book_remove": "Back to plain mind map",
   "ui.book_abandon_title": "Give up this picture book?",
+  "ui.book_abandon_title_0": "Give up the picture book “{0}”?",
   "ui.book_abandon_body":
     "Chapters already written keep the book's text; what the cards held before the book does not come back. Only this bar, the book plan and the proofreading boxes in the chapters are removed, and the map becomes a normal mind map; other picture-book sections in the notes stay. Press “Picture book” later to start again.",
   "ui.book_abandon_confirm": "Yes, give it up",
   "ui.book_abandon_tree":
     "The book tree leaves the map and its chapter notes move to Unassigned. Your research cards all stay. You can undo this until you close VAM.",
   "ui.book_remove_title": "Back to a plain mind map?",
+  "ui.book_remove_title_0": "Turn “{0}” back to a plain mind map?",
   "ui.book_remove_body":
     "This book is finished. The chapter cards keep the book's text and pictures; what the cards held before the book does not come back. Only this bar, the book plan and the proofreading boxes in the chapters are removed; other picture-book sections in the notes and the “Still open” page stay, and you can delete them yourself. Press “Picture book” later to start again.",
   "ui.book_abandoned":
@@ -4369,6 +4371,7 @@ export const en = {
   "ui.book_bar_back_plan": "Back to the plan",
   "ui.book_bar_unfinished_0": "{0} left for you to look at",
   "ui.book_bar_unchecked": "Written, part of it not fully checked",
+  "ui.book_bar_named_0_1": "Picture book “{0}”: {1}",
   "ui.book_unfinished_open_chapter": "Open this chapter",
   "ui.book_unfinished_open_issue": "See the explanation",
   "ui.book_share_unfinished_0_1": "This book is not finished: {0} to review. Sharing is still allowed.\n{1}",
@@ -4379,7 +4382,7 @@ export const en = {
   "ui.book_tree_unavailable": "A book tree cannot be added to this map.",
   "ui.book_tree_failed": "Could not make the book tree. The map was left as it was.",
   "ui.book_tree_over_0_1":
-    "{0} more cards did not become chapters: a book tree starts with {1} at most. To have them in the book, add cards for them to the book tree.",
+    "{0} more cards do not become chapters: a book tree starts with {1} at most. To have them in the book, add cards for them once the book tree is there.",
   "ui.book_item_skip": "Skip",
   "ui.book_item_skip_all": "Skip all {0}",
   "ui.book_item_unskip": "Undo",

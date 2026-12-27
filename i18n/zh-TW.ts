@@ -3621,11 +3621,13 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.book_abandon": "放棄這本",
   "ui.book_remove": "改回一般心智圖",
   "ui.book_abandon_title": "放棄這本圖文書？",
+  "ui.book_abandon_title_0": "放棄圖文書〈{0}〉？",
   "ui.book_abandon_body":
     "已寫好的章節會保留書的正文，不會變回寫書前的內容。只會拿掉這條進度列、全書企劃和章節裡的校對提示框，心智圖會變回一般心智圖；筆記裡其他圖文書留下的區塊會留著。之後按「圖文書」可以重新開始。",
   "ui.book_abandon_confirm": "確定放棄",
   "ui.book_abandon_tree": "圖文樹會從心智圖收走，章節筆記移到「未歸類」。研究卡全部留著，關掉 VAM 前都可以復原。",
   "ui.book_remove_title": "改回一般心智圖？",
+  "ui.book_remove_title_0": "把〈{0}〉改回一般心智圖？",
   "ui.book_remove_body":
     "這本書已經完成。章節卡片會保留書的正文和圖片，不會變回寫書前的內容。只會拿掉這條進度列、全書企劃和章節裡的校對提示框；筆記裡其他圖文書留下的區塊和「仍有問題」頁會留著，可以自己刪。之後按「圖文書」可以重新開始。",
   "ui.book_abandoned":
@@ -4064,6 +4066,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.book_bar_back_plan": "回去改企劃",
   "ui.book_bar_unfinished_0": "還有 {0} 項要你看",
   "ui.book_bar_unchecked": "已寫完・有內容沒查完",
+  "ui.book_bar_named_0_1": "圖文書〈{0}〉：{1}",
   "ui.book_unfinished_open_chapter": "打開這一章",
   "ui.book_unfinished_open_issue": "看問題說明",
   "ui.book_share_unfinished_0_1": "這本書還沒完成：{0} 項需要你看。仍可分享。\n{1}",
@@ -4072,7 +4075,8 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.book_tree_made_0": "已建立圖文樹，共 {0} 章。每章連回它來自的卡片，沒有複製內容。",
   "ui.book_tree_unavailable": "這張心智圖不能加圖文樹。",
   "ui.book_tree_failed": "無法建立圖文樹，心智圖維持原樣。",
-  "ui.book_tree_over_0_1": "另有 {0} 張沒做成章：一棵圖文樹最多先放 {1} 章。要放進書裡，就在圖文樹加上它們的卡片。",
+  "ui.book_tree_over_0_1":
+    "另有 {0} 張沒做成章：一棵圖文樹最多先放 {1} 章。要放進書裡，就在做好的圖文樹加上它們的卡片。",
   "ui.book_item_skip": "略過",
   "ui.book_item_skip_all": "略過全部 {0} 項",
   "ui.book_item_unskip": "還原",

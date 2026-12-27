@@ -168,6 +168,7 @@ import {
   type BookSourceCheck,
   type PipelineFieldsPatch
 } from "./core/book-pipeline/model";
+import { settleBooks } from "./core/book-pipeline/books";
 export type { ReasoningLevel, ResearchDepth, ResearchMode, VideoMode, VisualMode, VisualReference } from "./ai/types";
 export { normalizeReasoningLevel } from "./ai/task-policy";
 export { linkAlias, safeName } from "./core/repository-names";
@@ -1790,7 +1791,10 @@ export class Repository {
     const transform = (content: string): string => {
       const map = parseMap(content);
       const before = coordinatePrint(map);
+      const { bookPipeline, activeBookId } = map;
+      const was = { nodes: map.nodes.map(({ id, parentId, treeKind }) => ({ id, parentId, treeKind })), bookPipeline, activeBookId };
       change(map);
+      settleBooks(map, was);
       updated = map;
       const text = writeMapContent(content, map);
       print = this.printAfterWrite(path, before, coordinatePrint(map));

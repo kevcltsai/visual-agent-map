@@ -78,6 +78,8 @@ export { bookEtaText, bookFootText, bookProgressAnswerText, bookSayText };
 export type BookBarMode = "planning" | "gate1" | "writing" | "gate2" | "done" | "stopped" | "budget" | "changed";
 
 export interface BookBarState {
+  /** The book's name, on a map with several book trees: the bar and its questions say which book they are about. */
+  book?: string;
   mode: BookBarMode;
   /** The phase the run is in (the stopped line names it). */
   phase: BookPipelineData["phase"];
@@ -695,7 +697,7 @@ export function bookTitleText(state: BookBarState): string {
                 : state.mode === "done" && state.ai.unchecked
                   ? t("ui.book_bar_unchecked")
                   : t(PHASE_KEY[state.mode]);
-  return t("ui.book_bar_title_0", word);
+  return state.book ? t("ui.book_bar_named_0_1", state.book, word) : t("ui.book_bar_title_0", word);
 }
 
 /** The top progress bar. `parent` is the map's toolbar; the caller decides it is a book-pipeline map. */
@@ -837,7 +839,9 @@ export function renderBookBar(parent: HTMLElement, state: BookBarState, actions:
     const abandon = actions.abandon;
     // A finished book is not given up: its own words, and the confirm is not a warning.
     const done = state.mode === "done";
-    const title = t(done ? "ui.book_remove_title" : "ui.book_abandon_title");
+    const title = state.book
+      ? t(done ? "ui.book_remove_title_0" : "ui.book_abandon_title_0", state.book)
+      : t(done ? "ui.book_remove_title" : "ui.book_abandon_title");
     const card = bar.createDiv("vam-book-abandon-card");
     card.setAttr("role", "group");
     card.setAttr("aria-label", title);

@@ -1,4 +1,4 @@
-import { bookTreeRoots, treeOfRecord, type BookMap } from "../book-tree";
+import { bookTreeRoots, openBookRoot, treeOfRecord, type BookMap } from "../book-tree";
 
 /**
  * One map, several books: each book keeps its own progress record. Pure: the map document in, the map document changed in place.
@@ -164,10 +164,40 @@ export function openBook(map: BooksHolder & Pick<BookMap, "nodes">, rootId: stri
   else addBook(map, rootId);
 }
 
+/** The first book put aside whose tree is on the map; without any book tree, the first one put aside. */
+function bookToOpen(map: BooksHolder & Pick<BookMap, "nodes">): string | undefined {
+  const parked = bookIds(map).filter(id => id !== activeBookId(map) && bookRecord(map, id) !== undefined);
+  const trees = bookTreeRoots(map.nodes);
+  if (!trees.length) return parked[0];
+  return parked.find(id => trees.some(root => bookIdOfTree(map, root.id) === id));
+}
+
 /** Gives up the open book: its record goes, and a book that was put aside is open again. */
-export function closeBook(map: BooksHolder): void {
+export function closeBook(map: BooksHolder & Pick<BookMap, "nodes">): void {
   delete map.bookPipeline;
-  const next = bookIds(map).find(id => bookRecord(map, id) !== undefined);
+  const next = bookToOpen(map);
   if (next) activateBook(map, next);
-  else delete map.activeBookId;
+  else if (!isRecord(map.bookPipelines)) delete map.activeBookId;
+}
+
+/**
+ * Keeps the records with their trees after an edit of the map, whatever way the edit came: when the open book's tree has left the map its
+ * record is put aside (a tree that comes back finds it), so it is never read as the record of another tree; and with no book open, a book
+ * whose tree is on the map is opened. `before` is the map the edit started from. Changes `map` in place.
+ */
+export function settleBooks(map: BooksHolder & Pick<BookMap, "nodes">, before: BookMap): void {
+  if (map.bookPipeline === undefined) {
+    if (!isRecord(map.bookPipelines) || before.nodes.length >= map.nodes.length) return;
+    const back = bookTreeRoots(map.nodes).find(
+      root => !before.nodes.some(node => node.id === root.id) && bookIdOfTree(map, root.id)
+    );
+    const id = back && bookIdOfTree(map, back.id);
+    if (id) activateBook(map, id);
+    return;
+  }
+  const open = before.bookPipeline === undefined ? undefined : openBookRoot(before);
+  if (!open || map.nodes.some(node => node.id === open.id)) return;
+  const next = bookToOpen(map);
+  if (next && bookTreeRoots(map.nodes).length) activateBook(map, next);
+  else addBook(map);
 }

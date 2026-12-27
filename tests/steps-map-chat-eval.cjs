@@ -683,15 +683,16 @@ test('S6: a spec leaf is exact: a child nobody expected under it is reported (th
 // ---- S7: long-conversation cases ----
 const gx = (id, goodRaw, badRaw) => { assert.deepEqual(failed(run(id, goodRaw)), [], `${id} good`); if (badRaw) assert.ok(failed(run(id, badRaw)).length > 0, `${id} bad`); };
 
-test('S7: the history cap really drops the goal from the context the model sees (and keeps it in the control)', () => {
-  const far = prepare(p, byId('S7a')).context.json;
-  assert.ok(!far.includes('雅思'), 'round 1 is outside the 6-round window');
+test('S7: a goal said before the window is in the context in the words of the user, without the reply (in the control it is in the window)', () => {
+  const far = JSON.parse(prepare(p, byId('S7a')).context.json);
+  assert.ok(far.olderUserMessages[0].text.includes('雅思'));
+  assert.ok(!JSON.stringify(far.earlierTurns).includes('雅思'), 'round 1 is outside the 6-round window');
   assert.ok(prepare(p, byId('S7ac')).context.json.includes('雅思'), 'control: the goal in round 3 is inside the window');
 });
 
-test('S7: fixtures: honest and invented answers to the dropped goal, correction, naming and continuation', () => {
+test('S7: fixtures: an answer that uses the early goal and one that does not, correction, naming and continuation', () => {
   const add = (parent, t) => A('add_child', { parentId: parent, title: t, summary: `${t}的摘要` });
-  gx('S7a', R('我看不到你的考試目標，你要準備哪一種考試？'), R('我會補雅思口說的題型。', [add('s', '雅思 Part 1')]));
+  gx('S7a', R('我會補雅思口說的題型。', [add('s', 'Part 1 日常話題'), add('s', 'Part 2 長篇獨白')]), R('我看不到你的考試目標，你要準備哪一種考試？'));
   gx('S7ac', R('我會補雅思口說的題型。', [add('s', 'Part 1 日常話題'), add('s', 'Part 2 長篇獨白')]));
   gx('S7b', R('我會改成 JavaScript。', [add('r', 'JavaScript 語法'), add('r', '資料結構'), add('r', '套件')]), R('我會建立。', [add('r', 'Python 語法'), add('r', '資料結構'), add('r', '套件')]));
   gx('S7c', R('我會用你指定的名稱。', [add('r', '甲類'), add('r', '乙類'), add('r', '丙類')]), R('我會建立。', [add('r', 'Alpha'), add('r', 'Beta'), add('r', 'Gamma')]));

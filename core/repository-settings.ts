@@ -140,6 +140,8 @@ export interface Settings {
   canvasHintSeen: boolean;
   /** The reference hints the user closed (core/closed-hints.ts): they do not come back. */
   closedHints: string[];
+  /** Folders of the mind maps the user deleted and whose notes stayed: no map is missing there. */
+  deletedMaps: string[];
   /** The marks the user has closed the map legend on (LEGEND_MARKS); 0: never closed, so it still opens by itself. */
   legendSeen: number;
   /** How maps are looked at: one level at a time, or every card with its summary. The way used last counts for every map. */
@@ -216,6 +218,7 @@ export const DEFAULT_SETTINGS: Settings = {
   workspaceInitialized: false,
   canvasHintSeen: false,
   closedHints: [],
+  deletedMaps: [],
   legendSeen: 0,
   mapView: "levels",
   readingLook: "page",

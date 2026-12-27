@@ -311,6 +311,10 @@ function joined(entries: readonly Action[], label: string): Action {
   return {
     undo: scope => run([...entries].reverse(), false, scope),
     redo: scope => run(entries, true, scope),
-    label
+    label,
+    // Asked when a book saves: a later call of the run can still join the step.
+    get onBookSave() {
+      return entries.every(entry => entry.onBookSave === "keep") ? ("keep" as const) : undefined;
+    }
   };
 }

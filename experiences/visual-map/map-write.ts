@@ -521,22 +521,14 @@ export class MapWrite {
       if (typed.some(key => (latest[key] ?? "") !== ((from as Partial<Note>)[key] ?? "")))
         throw new Error(t("error.map_transaction_stale"));
     };
-    if (
-      [
-        "title",
-        "summary",
-        "prompt",
-        "rules",
-        "detail",
-        "model",
-        "reasoning",
-        "researchMode",
-        "sourcePaths",
-        "referencePaths"
-      ].some(key => key in patch)
-    ) {
+    // What was asked is another question now, so its answer is of no use; with new words on the card it still may be.
+    const asks = ["prompt", "rules", "model", "reasoning", "researchMode", "sourcePaths", "referencePaths"].some(
+      key => key in patch
+    );
+    if (asks || ["title", "summary", "detail"].some(key => key in patch)) {
+      const runs = this.plugin.topicRuns;
       // The research of this card ends here with nothing written: told in 「N 件要看」, or the user waits for a result that never comes.
-      if (this.plugin.topicRuns.stopTask(node.path) === "research" && this.map)
+      if ((asks ? runs.stopTask(node.path) : runs.textChanged(node.path)) === "research" && this.map)
         justDoneOf(this.plugin).skipped(this.map.id, node.id, "changed");
     }
     sink({
@@ -558,7 +550,8 @@ export class MapWrite {
       redo: async (scope?: Repository) => {
         await unchangedSince(scope ?? this.plugin.repo, before);
         await (scope ?? this.plugin.repo).updateNote(node.path, { ...patch, tagNames: after.tagNames });
-      }
+      },
+      onBookSave: "keep"
     });
     this.notes.set(node.id, after);
     this.render();

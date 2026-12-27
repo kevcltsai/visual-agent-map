@@ -9,6 +9,7 @@ import { type CardMarks } from "./card-marks";
 import { type MapNode, type MapDocument } from "../../map-model";
 import { UnsyncedPaths, needsReadBack } from "../../core/sync-scope";
 import { TFile } from "obsidian";
+import { withBooksOf } from "../../core/book-pipeline/books";
 import { drawnMapKey } from "./book-pipeline-ui";
 import type VisualAgentMapPlugin from "../../main";
 
@@ -139,11 +140,16 @@ export class MapDiskSync {
     const { map: disk, ...meta } = await this.plugin.repo.readMapMeta(path);
     if (!current() || this.map !== map) return;
     const structureChanged = drawnMapKey(disk) !== drawnMapKey(map);
+    const drawn = (doc: MapDocument): string => drawnMapKey(withBooksOf(doc, {}));
     if (structureChanged) {
       disk.viewport = map.viewport;
       this.session.adopt(disk);
-      this.history.clear();
-      this.crossMapPaste.restoreCrossProxies();
+      // A book that only went on (its phase, its status) leaves the user's own steps.
+      if (drawn(disk) === drawn(map)) this.history.bookSaved();
+      else {
+        this.history.clear();
+        this.crossMapPaste.restoreCrossProxies();
+      }
     } else if (
       JSON.stringify([disk.bookPipeline, disk.bookPipelines, disk.activeBookId]) !==
       JSON.stringify([map.bookPipeline, map.bookPipelines, map.activeBookId])
@@ -154,7 +160,7 @@ export class MapDiskSync {
       else map.bookPipelines = disk.bookPipelines;
       if (disk.activeBookId === undefined) delete map.activeBookId;
       else map.activeBookId = disk.activeBookId;
-      this.history.clear();
+      this.history.bookSaved();
     }
     // The cards and the settings are the same: the notes that did not change are as this view has them. (A book run saves
     // its own bookkeeping in Map.md many times per chapter.)

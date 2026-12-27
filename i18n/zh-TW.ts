@@ -728,9 +728,6 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.additional_map_management_actions": "低頻的管理操作集中在這裡。",
   "ui.rename_mind_map": "重新命名心智圖",
   "ui.delete_mind_map": "刪除心智圖",
-  "ui.move_only_the_map_file_to_the_vault_trash_keep_all_notes_you":
-    "只將心智圖檔案移到 Vault 垃圾桶，保留所有卡片筆記；可在這次 Obsidian 工作階段還原。",
-  "ui.topic_notes_will_be_kept": "卡片筆記不會被刪除。",
   "ui.move_to_trash": "移到垃圾桶",
   "ui.organize_notes": "整理筆記",
   "ui.manage_notes_that_are_currently_outside_the_mind_map": "集中處理暫時不在心智圖上的內容。",
@@ -1018,6 +1015,11 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.merge_draft_gone": "這份草稿已不保留，請重新合併這些卡。",
   "log.merge_check_warning": "AI 合併檢查：來源內容未完整保留",
   "ui.merge_draft_stale": "要合併的卡片剛才被改動，或已不在心智圖上，所以沒有合併。要合併，請重新選取卡片再做一次。",
+  "ui.merge_draft_about":
+    "AI 合併期間這些卡被改過，草稿裡沒有那些修改，也沒檢查有沒有漏掉數字或連結。「換成這份」會變成一張合併好的卡，你寫的句子會留著，可以復原；被併掉的卡，筆記在「未歸類」。草稿留到你關掉 Obsidian。",
+  "ui.merge_draft_about_parent":
+    "AI 合併期間這些卡被改過，草稿裡沒有那些修改，也沒檢查有沒有漏掉數字或連結。「換成這份」會換掉上層卡的內容，你寫的句子會留著；被併進去的下層卡，筆記在「未歸類」。整個可以復原。草稿和上層卡的舊版都留到你關掉 Obsidian。",
+  "ui.merge_draft_kept": "AI 合併期間這些卡被改過，所以先沒有合併。寫好的留成草稿，在心智圖上方的「件要看」裡。",
   "log.merge_failed": "AI 合併失敗",
   "ui.merge_saved_refresh_failed": "已合併，但畫面更新失敗，請重新開啟心智圖",
   "error.merge_rollback_failed": "合併失敗，且無法完全還原，請檢查 Unassigned 資料夾",
@@ -1146,9 +1148,10 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.card_action_off_plain_tab": "分頁只能看和改文字；研究和改樹請到「原版」",
   "ui.card_action_off_folder_copy": "只能檢視：這是複製資料夾得到的複本，要編輯請用標題選單的「複製」",
   "ui.selection_locked_one_0":
-    "△ 其中 1 張已鎖定或正在合併（{0}），這一組不能改顏色、尺寸、位置或合併。把它移出選取，或先解除鎖定。",
+    "△ 「{0}」已鎖定，不能用 AI 合併。要合併，按「⋯」→「不用 AI，直接接起來」，或先解除鎖定。",
   "ui.selection_locked_0_1":
-    "△ 其中 {0} 張已鎖定或正在合併（{1}），這一組不能改顏色、尺寸、位置或合併。把它移出選取，或先解除鎖定。",
+    "△ 其中 {0} 張已鎖定（{1}），不能用 AI 合併。要合併，按「⋯」→「不用 AI，直接接起來」，或先解除鎖定。",
+  "ui.selection_merging_0": "△ 正在合併：{0}。等它做完，或把它移出選取。",
   "ui.batch_color": "顏色 ▾",
   "ui.batch_color_title_0": "{0} 張卡的顏色",
   "ui.batch_color_mixed": "未統一",
@@ -1272,6 +1275,15 @@ export const zhTW: Record<TranslationKey, string> = {
     "整合 {0} 個已選卡片。可在下方選擇完整內容或摘要；AI 完成後會直接建立新最上層卡片，可復原。",
   "ui.synthesize_setup": "先選方向再整合…",
   "ui.delete_0": "刪除「{0}」",
+  "ui.delete_map_intro": "關掉這個分頁之前可以復原，之後要到垃圾桶找。",
+  "ui.delete_map_only": "只刪圖",
+  "ui.delete_map_notes_stay_0": "{0} 份卡片筆記留在 Vault 裡。",
+  "ui.delete_map_with_notes_0": "連 {0} 份卡片筆記一起刪",
+  "ui.delete_map_with_notes_desc": "你自己寫在裡面的字也會一起刪。圖片、對話和沒放在圖上的筆記會留下。",
+  "ui.delete_map_shared_notes_0": "另外 {0} 份別張圖也在用，會留下。",
+  "ui.delete_map_all_to_trash": "全部移到垃圾桶",
+  "ui.delete_map_all_shared": "別張圖也在用這些筆記，所以不能一起刪。",
+  "ui.delete_map_unread": "有一張心智圖讀不到，不知道它有沒有用到這些筆記，所以這次只能留下筆記。",
   "ui.unassigned_0": "未歸類（{0}）",
   "ui.archived_0": "封存（{0}）",
   "ui.selected_0_1_2": "已選 {0} 個：{1}{2}",
@@ -1433,7 +1445,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.map_chat_auto_apply_on": "開",
   "ui.map_chat_auto_apply_off_lead": "關：",
   "ui.map_chat_auto_apply_off_explain":
-    "你明確要求的修改會直接套用；AI 自己建議的其他修改會先給你看，按「套用」才寫入。",
+    "你明確要求的修改會直接套用；一次動到很多張卡、建立新圖，或 AI 自己建議的修改，會先給你看，按「套用」才寫入。這段對話查過資料或讀過資料來源之後，刪除、搬移和改寫卡片也要按「套用」，因為外面的文字可能誤導 AI。",
   "ui.map_chat_auto_apply_on_lead": "開：",
   "ui.map_chat_auto_apply_on_explain": "直接寫入不等你；刪除、合併仍會先問，都能復原。",
   "ui.map_chat_find_images_label": "研究時找圖",
@@ -2851,7 +2863,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "share.tree_option_question_0": "問題樹：{0}",
   "share.tree_option_book_0_1": "圖文樹：{0}・{1}",
   "share.tree_option_book_unknown_0": "圖文樹：{0}・種類不明",
-  "share.tree_option_all": "整張圖（所有的樹）",
+  "share.tree_option_all": "整張圖（所有的樹，存成心智圖）",
   "share.tree_current_0": "分享的是：{0}",
   "share.tree_change": "換一棵樹",
   "share.tree_kind_unknown_0":
@@ -3094,9 +3106,10 @@ export const zhTW: Record<TranslationKey, string> = {
     "在筆記裡的圖片上按右鍵，就能生成翻譯成另一種語言的圖片。需要 Codex 模型，Claude 無法畫圖。",
   "ui.settings_map_chat_records_name": "保存心智圖 AI 對話",
   "ui.settings_map_chat_records_desc":
-    "存在每張心智圖的資料夾裡，重新開啟後可以接著聊，也留作日後分析。內容包含你的筆記；VAM 不會上傳，但如果你有同步 Vault，紀錄會跟著同步。",
+    "存在每張心智圖的資料夾裡，重新開啟後可以接著聊，也留作日後分析；卡片上的對話也算。內容包含你的筆記；VAM 不會上傳，但如果你有同步 Vault，紀錄會跟著同步。關掉後，新的對話都不再存。",
   "ui.map_chat_records_off_title": "也要刪除已保存的對話嗎？",
-  "ui.map_chat_records_off_body_0": "目前保存了 {0} 段對話。選「保留」的話，之後再打開開關，還能接著聊。",
+  "ui.map_chat_records_off_body_0":
+    "目前保存了 {0} 段對話。選「保留」的話，之後再打開開關，還能接著聊。卡片上存過的對話不會刪。",
   "ui.map_chat_records_keep": "保留",
   "ui.map_chat_records_delete_0": "刪除 {0} 段對話",
   "ui.map_chat_record_failed": "這段對話沒有存下來。需要的內容請先複製。",
@@ -3192,7 +3205,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.map_chat_unproved_unchecked": "這次沒能核對來源。要核對，會把這張卡片再做一次完整研究，要等一陣子。",
   "ui.map_chat_quick_request_0": "快速研究：{0}",
   "ui.map_chat_keep": "保存對話",
-  "ui.map_chat_keep_on": "存在這張圖的資料夾：Chats/records",
+  "ui.map_chat_keep_on": "存在這張圖的資料夾：Chats",
   "ui.map_chat_unsure_0_1": "「{0}」我沒把握：{1}。",
   "ui.map_chat_unsure_web_off_0_1": "「{0}」我沒把握：{1}。要查證，先到研究設定打開「上網研究」。",
   "ui.map_chat_unsure_card_0_1": "「{0}」我沒把握：{1}。要查證，在那張卡片按「快速研究」。",
@@ -4112,6 +4125,10 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.research_pick_keeps_own_0": "{0} 張可能有你寫的內容：確定是你寫的會留著，分不出來的收在卡片最後。",
   "ui.research_rest_0": "把剩下 {0} 張做完",
   "ui.research_blocked_by_refit": "這張圖有一支正在改寫。請先停止，或等它做完。",
+  "ui.research_draft_kept":
+    "AI 作業期間你改過這張卡，所以寫好的先留成草稿，你的字沒有動。按心智圖上方的「件要看」，選換上去或不要。",
+  "ui.research_draft_about":
+    "AI 作業期間你改過這張卡。「換成這份」會把這份寫進卡片，你寫的句子會留著，可以復原。不會再用到 AI，所以這份沒有校對，也沒有新的配圖和圖表。草稿和舊版都留到你關掉 Obsidian。",
   "ui.plan_then_search": "先做企劃再查",
   "ui.sentence_end": "。",
   "ui.other_language_0_1": "AI 沒有用{0}寫{1}。內容已保留；想要{0}的內容，請再執行一次，或改用別的模型。",
@@ -4419,6 +4436,8 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.run_left_not_started": "研究沒有開始。請再按一次「全部研究」。",
   "ui.run_left_text_kept": "內文換成新的了。舊版留到你關掉 Obsidian。",
   "ui.run_left_quiet": "清掉這些提醒",
+  "ui.run_left_quiet_drafts": "清掉這些提醒和草稿",
+  "ui.run_left_draft": "AI 寫好了，但途中你改過卡片，所以先留成草稿。",
   "ui.run_replaced_0": "{0} 張換了新內容",
   "ui.run_replaced_close": "清掉這些提醒，舊版留到你關掉 Obsidian",
   "ui.merged_cards_relinked_0": "已修好之前合併時接錯筆記的卡片：{0}。合併前的卡片在「未歸類筆記」。",
@@ -4866,5 +4885,10 @@ export const zhTW: Record<TranslationKey, string> = {
     "VAM 以前替筆記存的舊版，累積了 {0} 份。現在起，舊版只留到你關掉 Obsidian。以前這些要刪掉嗎？刪掉就救不回來。",
   "ui.old_versions_delete": "刪掉",
   "ui.old_versions_keep": "留著",
-  "ui.deleted_notes_folder_0": "刪除的筆記 {0}"
+  "ui.deleted_notes_folder_0": "刪除的筆記 {0}",
+  "ui.draft_title_0": "AI 草稿（還沒換上）：{0}",
+  "ui.draft_use": "換成這份",
+  "ui.draft_drop": "不要",
+  "ui.draft_not_used": "沒有換上：這張卡正好又有變動。草稿還在，再按一次。",
+  "ui.draft_card_gone": "沒有換上：它要換的卡片已經不在這張圖上。需要的內容可以先複製。"
 };

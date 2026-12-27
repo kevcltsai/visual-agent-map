@@ -274,7 +274,7 @@ test('08e: restoring a deleted map leaves focus in the map; focus in another lea
     const h = await harness();
     h.state.empty = true; h.view.render();
     h.contentEl.querySelector('button').focus(); // "Restore deleted map" in the empty state
-    h.view.deletedMap = { path: MAP, content: 'x', map: h.view.map, deleted: true };
+    h.view.deletedMap = { path: MAP, content: 'x', map: h.view.map, deleted: true, notes: [], gone: [] };
     const lookup = h.app.vault.getAbstractFileByPath.bind(h.app.vault); h.app.vault.getAbstractFileByPath = path => (path === MAP ? null : lookup(path)); h.app.vault.create = async () => {};
     h.view.plugin.rebuildDerivedData = async () => {};
     h.state.empty = false;

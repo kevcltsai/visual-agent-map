@@ -5,6 +5,7 @@ import { parseYaml, TFile } from "obsidian";
 import { noteTextAiLocked } from "../../note-values";
 import { noteUndoStep, type ExactBytes } from "./note-undo";
 import { type MapDocument } from "../../map-model";
+import { effectiveOrder, readBookPipeline } from "../../core/book-pipeline/model";
 import { History, joinCardUndo, type CardUndoItem } from "../../map-history";
 import { type Note, type Repository } from "../../repository";
 import { justDoneOf, type JustDone } from "./just-done";
@@ -182,6 +183,12 @@ export class NoteWriteRecord {
       ...steps
     };
   }
+  /** A card of this map's book while it is being written: AI is locked on it for the user, so what is written is the book's. */
+  private inRunningBook(path: string): boolean {
+    const read = this.map && readBookPipeline(this.map);
+    const id = this.map?.nodes.find(node => node.path === path)?.id;
+    return read?.kind === "usable" && read.data.status === "running" && !!id && effectiveOrder(read.data).includes(id);
+  }
   recordNoteWrite(
     path: string,
     before: Note,
@@ -200,12 +207,18 @@ export class NoteWriteRecord {
       undo: async (scope?: Repository): Promise<void> => {
         await written.undo(scope);
         this.plugin.abortChartJobs(path);
-      }
+      },
+      onBookSave: this.inRunningBook(path) ? ("drop" as const) : ("keep" as const)
     };
     const run = this.collecting.find(item => item.paths.has(path));
     if (run) {
       run.notes.set(path, after.title || path);
-      run.items.push({ name: after.title || path, undo: scope => step.undo(scope), redo: scope => step.redo(scope) });
+      run.items.push({
+        name: after.title || path,
+        undo: scope => step.undo(scope),
+        redo: scope => step.redo(scope),
+        onBookSave: step.onBookSave
+      });
     } else if (diagrams) this.history.pushDiagrams(step, path);
     else this.history.push(step);
     if (!run && !diagrams) this.history.noteWrites(step, [path]);

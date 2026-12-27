@@ -279,6 +279,17 @@ each('N4 activateView(path): the first tab with running work keeps its map; an a
   assert.equal(w.activeLeaf(), b.leaf, 'B1: the tab jumped to is the active leaf'); assert.deepEqual(plain(w.active.at(-1)[1]), { focus: true });
 });
 
+test('the ribbon icon (activateView without a path) brings forward the open map looked at last, also from before a restart; else the first', async () => {
+  const w = makeWorld(); const a = w.makeView('Maps/A/Map.md'), b = w.makeView('Maps/B/Map.md');
+  const shown = [];
+  for (const { leaf } of [a, b]) leaf.setViewState = async () => { shown.push(leaf); };
+  await w.plugin.activateView(); assert.equal(shown.at(-1), a.leaf);
+  w.plugin.app.loadLocalStorage = key => (key === 'vam-last-map' ? { id: 'b', path: 'Maps/B/Map.md' } : null);
+  await w.plugin.activateView(); assert.equal(shown.at(-1), b.leaf);
+  w.plugin.onActiveLeafChange(a.leaf);
+  await w.plugin.activateView(); assert.equal(shown.at(-1), a.leaf, 'what was looked at since counts more');
+});
+
 test('N4 activateView(path): an idle first tab is reused as before; without a path nothing changes', async () => {
   const w = makeWorld(); const a = w.makeView('Maps/A/Map.md');
   let state;

@@ -1,5 +1,6 @@
 import { clip as clipLine } from "../../core/clip";
 import { summaryAtRisk, type KeptOfUser } from "../../core/user-words-write";
+import type { OnBookSave } from "../../map-history";
 import {
   addAnchor,
   addAnchorRelation,
@@ -232,7 +233,9 @@ export interface ChatWriterPorts {
   path(): string;
   plugin(): Pick<VisualAgentMapPlugin, "repo" | "mermaidSyntax">;
   notes(): Map<string, Note>;
-  history(): { push(entry: { undo(): Promise<void>; redo(): Promise<void>; label?: string }): void };
+  history(): {
+    push(entry: { undo(): Promise<void>; redo(): Promise<void>; label?: string; onBookSave?: OnBookSave }): void;
+  };
   isMerging(nodeId: string): boolean;
   /** The card stands on a tab, where nothing is changed from the map. */
   onTab(nodeId: string): boolean;
@@ -1363,13 +1366,14 @@ export class ChatActionWriter {
     const swap = async (expected: string, replacement: string): Promise<void> => {
       await this.chatWriteFile(path, expected, replacement);
     };
-    this.history.push({ undo: () => swap(after, before), redo: () => swap(before, after) });
+    this.history.push({ undo: () => swap(after, before), redo: () => swap(before, after), onBookSave: "keep" });
   }
   /** create_md_file as an undo entry: undo moves the file to the trash, redo creates it again, each only when nothing changed. */
   private recordChatFileCreate(path: string, content: string, run: ChatRun): void {
     run.files?.add(path);
     this.ports.noteChatOwnFile(path, content, true);
     this.history.push({
+      onBookSave: "keep",
       undo: async () => {
         const file = this.ports.fileOf(path);
         if (!file || (await this.ports.chatFileText(path)) !== content) throw this.ports.chatUndoRefusal();

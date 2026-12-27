@@ -67,6 +67,29 @@ test('the whole map keeps every card, and the original source is never changed',
   assert.equal(share(full, 'map').payload.nodes.length, 6);
 });
 
+test('of several trees, one of them a book, the whole map is shared as a mind map; picking the book gives the book', () => {
+  const pick = S.load('experiences/sharing/share-tree-pick.ts', { obsidian: S.obsidian });
+  const full = source({ bookPipeline: run() });
+  const choices = pick.treeChoices(full);
+  const whole = pick.sourceForChoice(full, choices.at(-1));
+  assert.equal(exporterModule.sharedAsBook(whole), false);
+  assert.equal(exporterModule.shareTitleOf(whole), 'Map', "the map's own name, not the book's");
+  for (const layout of [undefined, 'ebook', 'map']) {
+    const file = share(whole, layout);
+    assert.equal(file.payload.nodes.length, 6, `${layout}: every card`);
+    assert.equal(file.payload.book, undefined, `${layout}: it opens on the map`);
+    assert.equal(file.payload.title, 'Map');
+  }
+  const book = pick.sourceForChoice(full, choices.find(choice => choice.tree?.type === 'book'));
+  assert.equal(exporterModule.sharedAsBook(book), true);
+  assert.equal(exporterModule.shareTitleOf(book), 'Coffee book');
+  // A map that is only a book has no first step and stays a book.
+  const only = trees.restrictSourceToTree(full, 'b');
+  assert.deepEqual(S.plain(pick.treeChoices(only)), []);
+  assert.equal(exporterModule.sharedAsBook(only), true);
+  assert.equal('everyTree' in full, false, 'the source given in is not changed');
+});
+
 test('links and canvas items that reach the other tree are left out; those inside stay', () => {
   const full = source({
     topicRelations: [{ kind: 'derives_from', from: 'b1', to: 'k1' }, { kind: 'related', from: 'b1', to: 'b2' }],

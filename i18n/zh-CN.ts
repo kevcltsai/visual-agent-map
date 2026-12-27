@@ -728,9 +728,6 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.additional_map_management_actions": "低频的管理操作集中在这里。",
   "ui.rename_mind_map": "重命名心智图",
   "ui.delete_mind_map": "删除心智图",
-  "ui.move_only_the_map_file_to_the_vault_trash_keep_all_notes_you":
-    "只将心智图文件移到 Vault 垃圾桶，保留所有卡片笔记；可在这次 Obsidian 工作阶段还原。",
-  "ui.topic_notes_will_be_kept": "卡片笔记不会被删除。",
   "ui.move_to_trash": "移到垃圾桶",
   "ui.organize_notes": "整理笔记",
   "ui.manage_notes_that_are_currently_outside_the_mind_map": "集中处理暂时不在心智图上的内容。",
@@ -1018,6 +1015,11 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.merge_draft_gone": "这份草稿已不保留，请重新合并这些卡。",
   "log.merge_check_warning": "AI 合并检查：来源内容未完整保留",
   "ui.merge_draft_stale": "要合并的卡片刚才被改动，或已不在心智图上，所以没有合并。要合并，请重新选择卡片再做一次。",
+  "ui.merge_draft_about":
+    "AI 合并期间这些卡被改过，草稿里没有那些修改，也没检查有没有漏掉数字或链接。“换成这份”会变成一张合并好的卡，你写的句子会留着，可以复原；被并掉的卡，笔记在“未归类”。草稿留到你关掉 Obsidian。",
+  "ui.merge_draft_about_parent":
+    "AI 合并期间这些卡被改过，草稿里没有那些修改，也没检查有没有漏掉数字或链接。“换成这份”会换掉上层卡的内容，你写的句子会留着；被并进去的下层卡，笔记在“未归类”。整个可以复原。草稿和上层卡的旧版都留到你关掉 Obsidian。",
+  "ui.merge_draft_kept": "AI 合并期间这些卡被改过，所以先没有合并。写好的留成草稿，在思维导图上方的“件要看”里。",
   "log.merge_failed": "AI 合并失败",
   "ui.merge_saved_refresh_failed": "已合并，但画面更新失败，请重新打开心智图",
   "error.merge_rollback_failed": "合并失败，且无法完全还原，请检查 Unassigned 文件夹",
@@ -1145,10 +1147,10 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.card_action_off_deeper": "这张卡已有完整研究",
   "ui.card_action_off_plain_tab": "分页只能看和改文字；研究和改树请到“原版”",
   "ui.card_action_off_folder_copy": "只能查看：这是复制文件夹得到的副本，要编辑请用标题菜单的“复制”",
-  "ui.selection_locked_one_0":
-    "△ 其中 1 张已锁定或正在合并（{0}），这一组不能改颜色、尺寸、位置或合并。把它移出选取，或先解除锁定。",
+  "ui.selection_locked_one_0": "△ “{0}”已锁定，不能用 AI 合并。要合并，按“⋯”→“不用 AI，直接接起来”，或先解除锁定。",
   "ui.selection_locked_0_1":
-    "△ 其中 {0} 张已锁定或正在合并（{1}），这一组不能改颜色、尺寸、位置或合并。把它移出选取，或先解除锁定。",
+    "△ 其中 {0} 张已锁定（{1}），不能用 AI 合并。要合并，按“⋯”→“不用 AI，直接接起来”，或先解除锁定。",
+  "ui.selection_merging_0": "△ 正在合并：{0}。等它做完，或把它移出选择。",
   "ui.batch_color": "颜色 ▾",
   "ui.batch_color_title_0": "{0} 张卡的颜色",
   "ui.batch_color_mixed": "未统一",
@@ -1272,6 +1274,15 @@ export const zhCN: Record<TranslationKey, string> = {
     "整合 {0} 个已选卡片。可在下方选择完整内容或摘要；AI 完成后会直接创建新最上层卡片，可撤销。",
   "ui.synthesize_setup": "先选方向再整合…",
   "ui.delete_0": "删除“{0}”",
+  "ui.delete_map_intro": "关掉这个标签页之前可以撤销，之后要到垃圾桶找。",
+  "ui.delete_map_only": "只删图",
+  "ui.delete_map_notes_stay_0": "{0} 份卡片笔记留在 Vault 里。",
+  "ui.delete_map_with_notes_0": "连 {0} 份卡片笔记一起删",
+  "ui.delete_map_with_notes_desc": "你自己写在里面的字也会一起删。图片、对话和没放在图上的笔记会留下。",
+  "ui.delete_map_shared_notes_0": "另外 {0} 份别的图也在用，会留下。",
+  "ui.delete_map_all_to_trash": "全部移到垃圾桶",
+  "ui.delete_map_all_shared": "别的图也在用这些笔记，所以不能一起删。",
+  "ui.delete_map_unread": "有一张心智图读不到，不知道它有没有用到这些笔记，所以这次只能留下笔记。",
   "ui.unassigned_0": "未归类（{0}）",
   "ui.archived_0": "归档（{0}）",
   "ui.selected_0_1_2": "已选 {0} 个：{1}{2}",
@@ -1432,7 +1443,8 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.map_chat_auto_apply_off": "关",
   "ui.map_chat_auto_apply_on": "开",
   "ui.map_chat_auto_apply_off_lead": "关：",
-  "ui.map_chat_auto_apply_off_explain": "你明确要求的修改会直接套用；AI 自己建议的其他修改会先给你看，按“套用”才写入。",
+  "ui.map_chat_auto_apply_off_explain":
+    "你明确要求的修改会直接套用；一次改动很多张卡、新建图，或 AI 自己建议的修改，会先给你看，按“套用”才写入。这段对话查过资料或读过资料来源之后，删除、移动和改写卡片也要按“套用”，因为外面的文字可能误导 AI。",
   "ui.map_chat_auto_apply_on_lead": "开：",
   "ui.map_chat_auto_apply_on_explain": "直接写入不等你；删除、合并仍会先问，都能撤销。",
   "ui.map_chat_find_images_label": "研究时找图",
@@ -2851,7 +2863,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "share.tree_option_question_0": "问题树：{0}",
   "share.tree_option_book_0_1": "图文树：{0}・{1}",
   "share.tree_option_book_unknown_0": "图文树：{0}・种类不明",
-  "share.tree_option_all": "整张图（所有的树）",
+  "share.tree_option_all": "整张图（所有的树，保存为思维导图）",
   "share.tree_current_0": "分享的是：{0}",
   "share.tree_change": "换一棵树",
   "share.tree_kind_unknown_0":
@@ -3094,9 +3106,10 @@ export const zhCN: Record<TranslationKey, string> = {
     "在笔记里的图片上按右键，就能生成翻译成另一种语言的图片。需要 Codex 模型，Claude 无法画图。",
   "ui.settings_map_chat_records_name": "保存思维导图 AI 对话",
   "ui.settings_map_chat_records_desc":
-    "存放在每张思维导图的文件夹里，重新打开后可以接着聊，也留作日后分析。内容包含你的笔记；VAM 不会上传，但如果你同步了库，记录会跟着同步。",
+    "存放在每张思维导图的文件夹里，重新打开后可以接着聊，也留作日后分析；卡片上的对话也算。内容包含你的笔记；VAM 不会上传，但如果你同步了库，记录会跟着同步。关掉后，新的对话都不再保存。",
   "ui.map_chat_records_off_title": "也要删除已保存的对话吗？",
-  "ui.map_chat_records_off_body_0": "当前保存了 {0} 段对话。选“保留”的话，之后再打开开关，还能接着聊。",
+  "ui.map_chat_records_off_body_0":
+    "当前保存了 {0} 段对话。选“保留”的话，之后再打开开关，还能接着聊。卡片上保存过的对话不会删除。",
   "ui.map_chat_records_keep": "保留",
   "ui.map_chat_records_delete_0": "删除 {0} 段对话",
   "ui.map_chat_record_failed": "这段对话没有保存下来。需要的内容请先复制。",
@@ -3192,7 +3205,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.map_chat_unproved_unchecked": "这次没能核对来源。要核对，会把这张卡片再做一次完整研究，要等一阵子。",
   "ui.map_chat_quick_request_0": "快速研究：{0}",
   "ui.map_chat_keep": "保存对话",
-  "ui.map_chat_keep_on": "存在这张图的文件夹：Chats/records",
+  "ui.map_chat_keep_on": "存在这张图的文件夹：Chats",
   "ui.map_chat_unsure_0_1": "“{0}”我没把握：{1}。",
   "ui.map_chat_unsure_web_off_0_1": "“{0}”我没把握：{1}。要查证，先到研究设置打开“上网研究”。",
   "ui.map_chat_unsure_card_0_1": "“{0}”我没把握：{1}。要查证，在那张卡片按“快速研究”。",
@@ -4111,6 +4124,10 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.research_pick_keeps_own_0": "{0} 张可能有你写的内容：确定是你写的会留着，分不出来的收在卡片最后。",
   "ui.research_rest_0": "把剩下 {0} 张做完",
   "ui.research_blocked_by_refit": "这张图有一支正在改写。请先停止，或等它做完。",
+  "ui.research_draft_kept":
+    "AI 工作期间你改过这张卡，所以写好的先留成草稿，你的字没有动。按思维导图上方的“件要看”，选换上去或不要。",
+  "ui.research_draft_about":
+    "AI 作业期间你改过这张卡。“换成这份”会把这份写进卡片，你写的句子会留着，可以复原。不会再用到 AI，所以这份没有校对，也没有新的配图和图表。草稿和旧版都留到你关掉 Obsidian。",
   "ui.plan_then_search": "先做企划再查",
   "ui.sentence_end": "。",
   "ui.other_language_0_1": "AI 没有用{0}写{1}。内容已保留；想要{0}的内容，请再执行一次，或改用别的模型。",
@@ -4417,6 +4434,8 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.run_left_not_started": "研究没有开始。请再按一次“全部研究”。",
   "ui.run_left_text_kept": "正文换成新的了。旧版留到你关掉 Obsidian。",
   "ui.run_left_quiet": "清掉这些提醒",
+  "ui.run_left_quiet_drafts": "清掉这些提醒和草稿",
+  "ui.run_left_draft": "AI 写好了，但途中你改过卡片，所以先留成草稿。",
   "ui.run_replaced_0": "{0} 张换了新内容",
   "ui.run_replaced_close": "清掉这些提醒，旧版留到你关掉 Obsidian",
   "ui.merged_cards_relinked_0": "已修好之前合并时接错笔记的卡片：{0}。合并前的卡片在“未归类笔记”。",
@@ -4864,5 +4883,10 @@ export const zhCN: Record<TranslationKey, string> = {
     "VAM 以前替笔记存的旧版，累积了 {0} 份。现在起，旧版只留到你关掉 Obsidian。以前这些要删掉吗？删掉就救不回来。",
   "ui.old_versions_delete": "删掉",
   "ui.old_versions_keep": "留着",
-  "ui.deleted_notes_folder_0": "删除的笔记 {0}"
+  "ui.deleted_notes_folder_0": "删除的笔记 {0}",
+  "ui.draft_title_0": "AI 草稿（还没换上）：{0}",
+  "ui.draft_use": "换成这份",
+  "ui.draft_drop": "不要",
+  "ui.draft_not_used": "没有换上：这张卡正好又有变动。草稿还在，再按一次。",
+  "ui.draft_card_gone": "没有换上：它要换的卡片已经不在这张图上。需要的内容可以先复制。"
 };

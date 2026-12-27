@@ -70,7 +70,7 @@ function ctxFor(target, state, extra = {}) {
   };
 }
 const R = CARD_ACTION_REASONS;
-const CODE = { ok: { ok: true }, ro: { ok: false, reasonKey: R.readOnly }, mg: { ok: false, reasonKey: R.merging }, al: { ok: false, reasonKey: R.aiLock }, pr: { ok: false, reasonKey: R.presentation }, ms: { ok: false, reasonKey: R.multiSelect }, bk: { ok: false, reasonKey: R.bookLock }, lk: { ok: false, reasonKey: 'ui.selection_locked_0_1', reasonArgs: [2, 'A, D'] } };
+const CODE = { ok: { ok: true }, ro: { ok: false, reasonKey: R.readOnly }, mg: { ok: false, reasonKey: R.merging }, al: { ok: false, reasonKey: R.aiLock }, pr: { ok: false, reasonKey: R.presentation }, ms: { ok: false, reasonKey: R.multiSelect }, bk: { ok: false, reasonKey: R.bookLock }, lk: { ok: false, reasonKey: 'ui.selection_locked_0_1', reasonArgs: [2, 'A, D'] }, sm: { ok: false, reasonKey: 'ui.selection_merging_0', reasonArgs: ['A, D'] } };
 const action = id => CARD_ACTIONS.find(item => item.id === id);
 const availability = (id, surface, ctx) => {
   const row = actionsFor(surface, ctx).find(entry => entry.action.id === id);
@@ -159,17 +159,17 @@ const TABLE = [
   // B19a (P1.9): an AI-locked or merging card in the selection refuses Merge and Move to as a whole, naming the cards.
   // B19b: Color is a batch write: presentation and loading notes refuse it too (changeSelectionColor rechecks). Parent ruling:
   // the picture-book structure lock covers parent and order only, so a colour stays available under both book locks.
-  ['batch-color', 'toolbar', ['a', 'd'], 'ok ro lk lk pr ok ok ok'],
+  ['batch-color', 'toolbar', ['a', 'd'], 'ok ro sm ok pr ok ok ok'],
   // B19c: Size gates as Color (changeSelectionSize rechecks); a size changes neither parent, order nor another card's place,
   // so it stays available under both book locks.
-  ['batch-size', 'toolbar', ['a', 'd'], 'ok ro lk lk pr ok ok ok'],
-  ['merge', 'toolbar', ['a', 'd'], 'ok ok lk lk ok ok bk ok'], // if (!bookLock.ai); aria-disabled by mergeCheck (below)
+  ['batch-size', 'toolbar', ['a', 'd'], 'ok ro sm ok pr ok ok ok'],
+  ['merge', 'toolbar', ['a', 'd'], 'ok ok sm lk ok ok bk ok'], // if (!bookLock.ai); aria-disabled by mergeCheck (below)
   ['multi-research', 'toolbar', ['a', 'd'], 'ok ok ok ok ok ok bk ok'],
-  ['move-to', 'toolbar', ['a', 'd'], 'ok ok lk lk ok ok ok bk'], // chooseSelectedParent refuses merging branches
+  ['move-to', 'toolbar', ['a', 'd'], 'ok ok sm ok ok ok ok bk'], // chooseSelectedParent refuses merging branches
   ['finish-selection', 'toolbar', ['a', 'd'], 'ok ok ok ok ok ok ok ok'],
   ['synthesize', 'more', ['a', 'd'], 'ok ok ok ok ok ok bk ok'],
   ['synthesize-setup', 'more', ['a', 'd'], 'ok ok ok ok ok ok bk ok'],
-  ['merge-plain', 'more', ['a', 'd'], 'ok ok lk lk ok ok bk ok'],
+  ['merge-plain', 'more', ['a', 'd'], 'ok ok sm ok ok ok bk ok'],
   ['copy-to', 'more', ['a', 'd'], 'ok ok mg ok ok ok ok bk'],
   ['add-frame', 'more', ['a', 'd'], 'ok ok ok ok ok ok ok ok'],
   ['summary-add-selected', 'more', ['a', 'd'], 'ok ok ok ok ok ok ok ok'],
@@ -249,9 +249,9 @@ test('card actions: selection reasons that come from the selection itself', () =
   const oneLocked = ctxFor(['a', 'd', 'b'], 'normal', { note: id => (id === 'd' ? { prompt: '', aiLocked: true } : { prompt: '' }), mergeBlock: () => 'ui.merge_ancestor_selected' });
   const lockOne = { ok: false, reasonKey: 'ui.selection_locked_one_0', reasonArgs: ['D'] };
   eq(availability('merge', 'toolbar', oneLocked), lockOne);
-  eq(availability('move-to', 'toolbar', oneLocked), lockOne);
-  eq(availability('batch-color', 'toolbar', oneLocked), lockOne);
-  eq(availability('batch-size', 'toolbar', oneLocked), lockOne);
+  // The lock keeps the AI out, never the user: only the merge by AI asks it.
+  for (const id of ['move-to', 'batch-color', 'batch-size']) eq(availability(id, 'toolbar', oneLocked), { ok: true }, id);
+  eq(availability('merge-plain', 'more', oneLocked), { ok: false, reasonKey: 'ui.merge_ancestor_selected' }, 'past the lock, on to the next reason');
   eq(availability('multi-research', 'toolbar', oneLocked), { ok: true }, 'Research is not a batch change');
   eq(availability('merge', 'toolbar', ctxFor(['a', 'b'], 'normal', { mergeBlock: () => 'ui.merge_ancestor_selected' })), { ok: false, reasonKey: 'ui.merge_ancestor_selected' });
   eq(availability('move-to', 'toolbar', ctxFor(['a'], 'normal', { isMerging: id => id === 'b' })), { ok: false, reasonKey: R.merging });

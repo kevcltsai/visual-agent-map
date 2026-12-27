@@ -704,7 +704,7 @@ integrationTest('deleted map restore refuses an occupied path without changing i
   const existing = await app.vault.read(repo.file(path));
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
   const view = new VisualAgentMapView({ app }, { repo });
-  view.deletedMap = { path, content: 'previous map contents', map: await repo.readMap(path), deleted: true };
+  view.deletedMap = { path, content: 'previous map contents', map: await repo.readMap(path), deleted: true, notes: [], gone: [] };
   await assert.rejects(() => view.mapFile.restore());
   assert.equal(await app.vault.read(repo.file(path)), existing);
   assert.equal(view.deletedMap.deleted, true);
@@ -835,7 +835,7 @@ integrationTest('the user\'s text survives every later write, also under an empt
 integrationTest('undo and redo of a card text edit refuse when the note text was changed since, and leave the typed words', async () => {
   const { repo, app, contents } = fixture('en'), n = await topicNote(repo, 'Typed');
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
-  const view = new VisualAgentMapView({ app }, { repo, rebuildDerivedData: async () => {}, topicRuns: { stopTask() {} } });
+  const view = new VisualAgentMapView({ app }, { repo, rebuildDerivedData: async () => {}, topicRuns: { stopTask() {}, textChanged() {} } });
   view.refreshCard = () => {}; view.historyTravel.updateHistoryButtons = () => {}; view.render = () => {}; view.mapWrite.hydrate = async () => {}; view.map = map([n]);
   await repo.updateNote(n.path, { summary: 'Before' });
   // Undo: the owner rewrote the summary in the note after the card edit.
@@ -862,7 +862,7 @@ integrationTest('undo and redo of a card text edit refuse when the note text was
 integrationTest('text typed under the preview survives undo and redo of the summary change above it', async () => {
   const { repo, app, contents } = fixture('zh-TW'), n = await topicNote(repo, 'Undo');
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
-  const view = new VisualAgentMapView({ app }, { repo, rebuildDerivedData: async () => {}, topicRuns: { stopTask() {} } });
+  const view = new VisualAgentMapView({ app }, { repo, rebuildDerivedData: async () => {}, topicRuns: { stopTask() {}, textChanged() {} } });
   view.refreshCard = () => {}; view.historyTravel.updateHistoryButtons = () => {}; view.render = () => {}; view.mapWrite.hydrate = async () => {}; view.map = map([n]);
   await view.mapWrite.noteChange(n, { summary: 'First summary' });
   contents.set(n.path, contents.get(n.path).replace('> First summary', '> First summary\n\nMINE'));
@@ -1769,7 +1769,7 @@ integrationTest('AI merge: a source edit after the source comparison and before 
     assert.equal(h.view.history.canUndo, false, mode);
     assert.match((await h.repo.readNote(edited)).detail, /Changed in the gap/, `${mode}: the edit is kept`);
     if (mode === 'parent') assert.equal(h.contents.get(h.parent.path), parentText, 'the parent is not rewritten');
-    assert.deepEqual(h.notices.filter(m => /nothing was merged/.test(m)), ['A source card changed or left the map, so nothing was merged. To merge, select the cards again.'], mode);
+    assert.deepEqual(h.notices.filter(m => /nothing was merged/.test(m)), ['The cards were changed while AI was merging them, so nothing was merged. What AI wrote waits as a draft under “to look at” above the map.'], mode);
   }
 });
 integrationTest('AI merge check: Stop, closing the view or a source edit during the repair writes nothing', async () => {
@@ -1787,7 +1787,7 @@ integrationTest('AI merge check: Stop, closing the view or a source edit during 
     if (scenario === 'close') { h.view.closed = true; for (const t of h.view.mergeFlow.mergeDrafts.tasks.values()) t.controller.abort(); }
     await h.untilSettled(task);
     assert.equal(h.view.mergeFlow.mergeDrafts.tasks.size, 0, scenario); assert.equal(h.view.history.canUndo, false, scenario); assert.deepEqual((await h.shape()).nodes, original.nodes, scenario);
-    if (scenario === 'stale') { assert.deepEqual(h.notices.filter(m => /nothing was merged/.test(m)), ['A source card changed or left the map, so nothing was merged. To merge, select the cards again.']); assert.notDeepEqual(h.files(), files); }
+    if (scenario === 'stale') { assert.deepEqual(h.notices.filter(m => /nothing was merged/.test(m)), ['The cards were changed while AI was merging them, so nothing was merged. What AI wrote waits as a draft under “to look at” above the map.']); assert.notDeepEqual(h.files(), files); }
     else { assert.deepEqual(h.files(), files, scenario); assert.equal(h.notices.length, 0, scenario); }
     assert.equal(h.asks.length, 2, scenario);
   }
@@ -2126,14 +2126,36 @@ integrationTest('parent merge (AI): the AI’s different name renames the parent
   assert.equal((await h.repo.readNote(path)).title, 'AI parent name'); assert.match(h.contents.get(path), /^# AI parent name$/m);
   assert.equal(h.marked().length, 1, 'the merged card is marked on the map; nothing is said');
 });
-integrationTest('parent merge (AI): editing the parent while the AI runs makes the result stale: nothing is written and the task is cleared', async () => {
+integrationTest('parent merge (AI): editing the parent while the AI runs keeps the result as a draft: nothing is written and the task is cleared', async () => {
   for (const edit of [h => h.repo.updateNote(h.parent.path, { detail: 'Edited during the run' }), h => h.repo.updateNote(h.sources[0].path, { detail: 'Child edited during the run' })]) {
     const h = await aiMergeHarness(); await parentOf(h); const before = h.files(); const original = await h.shape();
     let release; const gate = new Promise(resolve => { release = resolve; });
     h.answer = async () => { await gate; return { summary: 'S', detail: 'D', visualReferences: [], formatIssues: [], suggestions: [] }; };
     const { task } = await parentBegin(h, 'Parent'); await edit(h); const edited = h.files(); release(); await h.untilSettled(task);
-    assert.equal(h.view.mergeFlow.mergeDrafts.tasks.size, 0, 'the task is cleared'); assert.ok(h.notices.includes('A source card changed or left the map, so nothing was merged. To merge, select the cards again.')); assert.deepEqual(h.files(), edited); assert.notDeepEqual(edited, before); assert.deepEqual((await h.shape()).nodes, original.nodes); assert.equal(h.view.history.canUndo, false);
+    assert.equal(h.view.mergeFlow.mergeDrafts.tasks.size, 0, 'the task is cleared'); assert.ok(h.notices.includes('The cards were changed while AI was merging them, so nothing was merged. What AI wrote waits as a draft under “to look at” above the map.')); assert.deepEqual(h.files(), edited); assert.notDeepEqual(edited, before); assert.deepEqual((await h.shape()).nodes, original.nodes); assert.equal(h.view.history.canUndo, false);
   }
+});
+integrationTest('parent merge (AI): a kept draft that is taken backs up the parent whole first, keeps a name given to it meanwhile, and one undo brings its words back', async () => {
+  const run = async (backup = true) => {
+    const h = await aiMergeHarness(); await parentOf(h); const saves = [];
+    h.plugin.backupBookNote = async (path, text) => { saves.push([path, text]); return backup ? { ok: true, path: 'b.md' } : { ok: false }; };
+    let release; const gate = new Promise(resolve => { release = resolve; });
+    h.answer = async () => { await gate; return { summary: 'S', detail: 'Merged D', visualReferences: [], formatIssues: [], suggestions: [{ title: 'AI name', task: '', contribution: '', parentTitle: '' }] }; };
+    const { task } = await parentBegin(h, 'Parent');
+    await h.repo.updateNote(h.parent.path, { title: 'My name', detail: 'My own words' }); await h.view.mapWrite.hydrate();
+    release(); await h.untilSettled(task);
+    const [draft] = [...h.view.noteRecord.justDone.draftsOn(h.view.map.id, h.view.map.nodes).values()];
+    return { h, saves, draft, edited: h.contents.get(h.parent.path) };
+  };
+  const { h, saves, draft, edited } = await run();
+  assert.equal(draft.title, 'My name'); assert.match(draft.about, /replaces the text of the parent card/);
+  assert.equal(await draft.use(), undefined);
+  assert.deepEqual(saves, [[h.parent.path, edited]]);
+  const note = await h.repo.readNote(h.parent.path); assert.match(note.detail, /Merged D/); assert.equal(note.title, 'My name');
+  await h.view.historyTravel.travel(false); assert.equal(h.contents.get(h.parent.path), edited);
+  const refused = await run(false);
+  assert.match(await refused.draft.use(), /back/i); assert.equal(refused.h.contents.get(refused.h.parent.path), refused.edited);
+  assert.equal(refused.h.view.mergeFlow.mergeDrafts.tasks.size, 0);
 });
 integrationTest('AI merge: a missing, blank or over-long AI name falls back to the first source title', async () => {
   for (const suggestions of [[], [{ title: '  ', task: '', contribution: '', parentTitle: '' }], [{ title: 'x'.repeat(200), task: '', contribution: '', parentTitle: '' }]]) {
@@ -2194,11 +2216,11 @@ integrationTest('AI merge: a result that arrives after Stop is dropped (no task,
   h.view.mergeFlow.mergeDrafts.stop(task); release(); await h.untilSettled(task);
   assert.equal(h.view.mergeFlow.mergeDrafts.tasks.size, 0); assert.equal(task.state, 'running'); assert.equal(h.notices.length, 0); assert.deepEqual(h.files(), files);
 });
-integrationTest('AI merge: a source that changes while the model runs fails with the stale message, writes nothing and clears the task', async () => {
+integrationTest('AI merge: a source that changes while the model runs keeps the answer as a draft, writes nothing and clears the task', async () => {
   const h = await aiMergeHarness(); const files = h.files();
   h.answer = async () => { await h.repo.updateNote(h.sources[0].path, { detail: 'Changed meanwhile' }); return { summary: 's', detail: 'd', visualReferences: [], formatIssues: [], suggestions: [] }; };
   const { task } = await h.begin(); await h.untilSettled(task);
-  assert.equal(h.view.mergeFlow.mergeDrafts.tasks.size, 0); assert.deepEqual(h.notices.filter(m => /nothing was merged/.test(m)), ['A source card changed or left the map, so nothing was merged. To merge, select the cards again.']);
+  assert.equal(h.view.mergeFlow.mergeDrafts.tasks.size, 0); assert.deepEqual(h.notices.filter(m => /nothing was merged/.test(m)), ['The cards were changed while AI was merging them, so nothing was merged. What AI wrote waits as a draft under “to look at” above the map.']);
   assert.equal(h.notices.some(m => /Merged into/.test(m)), false);
   assert.equal(h.view.history.canUndo, false); assert.equal((await h.repo.readMap(h.path)).nodes.length, 5);
   assert.notDeepEqual(h.files(), files, 'only the test edit changed a file');
@@ -2207,8 +2229,7 @@ integrationTest('AI merge: a source that changes while the model runs fails with
 integrationTest('AI merge: when the sources or the map change during the run (source removed, another map) nothing is written, the task is cleared and the stale Notice shows', async () => {
   const cases = {
     removed: async h => { h.view.map.nodes = h.view.map.nodes.filter(n => n.id !== h.sources[1].id); },
-    otherMap: async h => { h.view.map = { ...h.view.map, id: 'another-map' }; },
-    otherMapPath: async h => { h.view.path = 'Agent Workspace/Topics/other/Map.md'; }
+    otherMap: async h => { h.view.map = { ...h.view.map, id: 'another-map' }; }
   };
   for (const [name, change] of Object.entries(cases)) {
     const h = await aiMergeHarness(); let files, nodes;
@@ -2220,6 +2241,13 @@ integrationTest('AI merge: when the sources or the map change during the run (so
     assert.deepEqual(h.notices.filter(m => /nothing was merged/.test(m)), ['A source card changed or left the map, so nothing was merged. To merge, select the cards again.'], name);
     assert.equal((await h.repo.readMap(h.path)).nodes.length, 5, name);
   }
+});
+integrationTest('AI merge: a map that was moved to another folder during the run is still that map: nothing is written and the answer waits as a draft', async () => {
+  const h = await aiMergeHarness(); let files;
+  h.answer = async () => { h.view.path = 'Agent Workspace/Topics/other/Map.md'; files = h.files(); return { summary: 's', detail: 'd', visualReferences: [], formatIssues: [], suggestions: [] }; };
+  const { task } = await h.begin(); await h.untilSettled(task);
+  assert.deepEqual(h.files(), files); assert.equal(h.view.mergeFlow.mergeDrafts.tasks.size, 0); assert.equal(h.view.history.canUndo, false);
+  assert.equal(h.view.noteRecord.justDone.draftsOn(h.view.map.id, h.view.map.nodes).size, 1);
 });
 integrationTest('AI merge: a second Merge press while the merge runs only reports it; afterwards the cards can be merged again', async () => {
   const h = await aiMergeHarness(); let release;

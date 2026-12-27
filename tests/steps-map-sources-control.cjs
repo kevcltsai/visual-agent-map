@@ -46,7 +46,7 @@ function rig(extra = {}) {
       mapSwitcherItems: async () => state.mapItems ? state.mapItems() : [], mapFiles: async () => [] }),
     announce: text => state.spoken.push(text), doc: () => doc, enqueue: work => state.queue.push(work),
     button: (parent, action) => { const b = parent.createEl('button', { text: '' }); b.focusCalls = 0; const focus = b.focus.bind(b); b.focus = () => { b.focusCalls++; focus(); }; b.addEventListener('click', e => { e.stopPropagation?.(); action(); }); state.buttons.push(b); return b; },
-    placeTools: () => { state.placed++; }, scope: () => w.scope
+    placeTools: () => { state.placed++; }, scope: () => w.scope, ...(state.cited ? { cited: state.cited } : {})
   };
   const control = new MapSourcesControl('panel-1', ports);
   const tools = dom.element('tools');
@@ -346,3 +346,35 @@ test('several sources are stored with one read and one write; the answer says wh
   const failed = r.control.changeMapSources('Cur/Map.md', 'remove', [FILE('a')]); await r.drain();
   assert.equal(await failed, false);
 }));
+
+test('the sources the cards cite: under the own ones, kept through a redraw, following the notes, and never in the count', async () => {
+  const page = title => ({ kind: 'web', key: title, title, site: 'a.tw', url: 'https://a.tw/', cards: [{ id: 'c', title: 'Card', quote: '' }] });
+  let rows = [page('One')], reads = 0;
+  const went = [];
+  const r = rig({ cited: { read: () => { reads++; return { rows, unread: 0, whole: true }; }, closed() {}, noteExists: () => true, openNote() {}, openWeb() {}, webAddress: url => url, toCard: async card => went.push(card.id) } });
+  try {
+    open(r);
+    const cited = () => dom.findAll(r.panel(), c => dom.hasCls(c, 'vam-cited-open')).map(c => c.text);
+    const search = () => dom.find(r.panel(), c => dom.hasCls(c, 'vam-cited-search'));
+    assert.deepEqual(cited(), ['One']);
+    const order = dom.texts(r.panel());
+    assert.ok(order.indexOf('Sources you added') < order.indexOf("You haven't added any sources."));
+    assert.ok(order.indexOf("You haven't added any sources.") < order.indexOf('Sources cited in cards · 1'));
+    assert.equal(r.badge(), undefined, 'cited pages are not the sources the AI is given');
+    const field = search();
+    r.control.changeMapSources('Cur/Map.md', 'add', [FILE('a')]); await r.drain();
+    assert.equal(search(), field, 'the same field, with what was typed in it');
+    assert.deepEqual(cited(), ['One']);
+    r.draw();
+    assert.equal(search(), field, 'also when the whole header is drawn again');
+    rows = [page('One'), page('Two')];
+    r.control.citedChanged(); r.control.citedChanged();
+    const before = reads;
+    await until(() => cited().length === 2);
+    assert.deepEqual(cited(), ['One', 'Two']); assert.equal(reads, before + 1, 'a burst of changes reads once');
+    dom.find(r.panel(), c => dom.hasCls(c, 'vam-cited-card-open')).click();
+    assert.equal(r.panel(), undefined); assert.deepEqual(went, ['c']);
+    const closed = reads; r.control.citedChanged(); await nap(260);
+    assert.equal(reads, closed, 'a closed panel reads nothing');
+  } finally { r.control.dispose(); fs.rmSync(r.w.tmp, { recursive: true, force: true }); }
+});

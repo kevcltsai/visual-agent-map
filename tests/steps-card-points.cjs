@@ -128,3 +128,9 @@ test('over a text stand the points it does not have itself, and the sentence of 
   assert.match(words(all(root, 'vam-read-above')[0]), /The sentence above/);
   assert.equal(!!cardOf({ summary: LINE, detail: RESEARCH }).over, false, 'points taken from the text itself are not said twice');
 });
+
+test('the sentence of the card above goes away where the name of this card takes its place', () => {
+  const css = require('node:fs').readFileSync(require('node:path').join(__dirname, '../styles.css'), 'utf8');
+  assert.match(css, /\.is-flow\.is-down \.vam-read-here \{ display: block; \}/);
+  assert.match(css, /\.is-flow\.is-down \.vam-read-above \{ display: none; \}/);
+});

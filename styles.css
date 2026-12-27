@@ -3482,6 +3482,8 @@ body:not(.show-view-header) .vam-book-reader-corner { display: block; }
 .vam-read-here { display: none; min-width: 0; overflow: hidden; color: var(--text-normal); font-weight: 700; text-overflow: ellipsis; }
 .vam-read-here::before { content: "›"; margin-inline-end: 5px; color: var(--text-muted); font-weight: 400; }
 .is-flow.is-down .vam-read-here { display: block; }
+/* Beside the name of this card the sentence of the card above would read as its own. */
+.is-flow.is-down .vam-read-above { display: none; }
 .is-flow .vam-read-head { min-height: 0; margin-top: 2px; }
 /* A conclusion keeps the lines it has in the note. */
 .is-flow .vam-read-line { margin-bottom: 4px; overflow-wrap: anywhere; text-wrap: pretty; white-space: pre-line; }

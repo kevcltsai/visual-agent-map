@@ -3660,6 +3660,8 @@ export const en = {
     "This answer drew on your data sources, so you see its changes before they are made; please use the AI chat in the left sidebar.",
   "ui.exchange_reason_invalid_line_0": "it is not a valid OPML or FreeMind outline (line {0})",
   "ui.exchange_reason_note_too_long_0_1": "the note on line {0} is longer than {1} characters",
+  "ui.exchange_reason_note_start_0":
+    "the note on line {0} starts with --- or holds marks of Visual Agent Map's own files",
   "ui.exchange_reason_empty": "there are no cards in it",
   "ui.exchange_import_safety": "Only titles and notes were imported; icons, links and styles are not brought in.",
   "ui.exchange_import_untitled_0_1": 'Rows with content but no title: {0}. Their cards are named "{1}".',

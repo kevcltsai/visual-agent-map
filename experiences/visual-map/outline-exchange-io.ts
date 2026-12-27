@@ -44,6 +44,8 @@ export function exchangeRefusal(reason: ExchangeRejection, line?: number, count?
       return t("ui.exchange_reason_too_deep_0_1", at, EXCHANGE_MAX_DEPTH);
     case "body-too-long":
       return t("ui.exchange_reason_note_too_long_0_1", at, EXCHANGE_MAX_BODY);
+    case "bad-body":
+      return t("ui.exchange_reason_note_start_0", at);
     case "title-too-long":
       return inside(t("ui.outline_error_title_too_long", at, OUTLINE_TITLE_LIMIT));
     case "title-fence":

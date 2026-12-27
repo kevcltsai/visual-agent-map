@@ -92,6 +92,10 @@ test('a marked conclusion comes back apart from the note; a note changed elsewhe
     // Another program reads the whole note text and knows nothing of the mark.
     assert.deepEqual(ok(text.replace(/ _vam_conclusion="[^"]*"/g, '').replace(/ class="vam-conclusion"/g, '')).nodes.map(n => [n.conclusion, n.body]), [[undefined, both.body], [undefined, 'Alone.']]);
   }
+  // Indentation and code survive FreeMind's HTML too; from another program spaces are only layout, as before.
+  const list = '- a\n  - b\n\n```\nif x:\n    go  on\n```';
+  assert.equal(ok(mod.toFreeMind(map, new Map([['a', { title: 'A', body: `One.\n\n${list}`, conclusion: 'One.' }], ['b', only]]))).nodes[0].body, list);
+  assert.equal(ok(mm('<node TEXT="A"><richcontent TYPE="NOTE"><html><body><p>&#160;&#160;&#160;&#160;indented</p></body></html></richcontent></node>')).nodes[0].body, 'indented');
   const edited = mod.toOpml(map, notes).replace('_note="One line.', '_note="My line.');
   assert.deepEqual([ok(edited).nodes[0].conclusion, ok(edited).nodes[0].body.slice(0, 8)], [undefined, 'My line.']);
   // What is left would open like front matter: nothing is split and the file is still taken.

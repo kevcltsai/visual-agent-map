@@ -267,8 +267,11 @@ const BLOCK_TAGS = new Set([
 const SKIPPED_TAGS = new Set(["script", "style", "head"]);
 
 /** The text of an embedded HTML fragment: tags and attributes are gone; paragraphs, line breaks and list items become newlines. */
-function richText(element: XmlElement): string {
+function richText(element: XmlElement, spaces = keepsSpaces(element)): string {
   let out = "";
+  // HTML runs spaces together. VAM's own export writes them so that they stay (a nested list, code); from another program they are only layout.
+  const blank = spaces ? /[^\S\u00a0]+/g : /\s+/g;
+  const trim = (text: string): string => (spaces ? text.replace(/^[^\S\u00a0]+|\s+$/g, "") : text.trim());
   const newline = (): void => {
     if (out && !out.endsWith("\n")) out += "\n";
   };
@@ -286,8 +289,8 @@ function richText(element: XmlElement): string {
         walk(child);
         continue;
       }
-      let piece = child.replace(/\s+/g, " ");
-      if (!out || out.endsWith("\n") || out.endsWith(" ")) piece = piece.trimStart();
+      let piece = child.replace(blank, " ");
+      if (!out || out.endsWith("\n") || out.endsWith(" ")) piece = piece.replace(/^ /, "");
       out += piece;
     }
     if (block) newline();
@@ -295,11 +298,19 @@ function richText(element: XmlElement): string {
   walk(element);
   return out
     .split("\n")
-    .map(part => part.trim())
+    .map(part => trim(part).replace(/\u00a0/g, " "))
     .join("\n")
     .replace(/\n{3,}/g, "\n\n")
-    .trim();
+    .replace(/^\n+|\s+$/g, "");
 }
+
+const keepsSpaces = (element: XmlElement): boolean =>
+  element.attrs.get("class") === OWN_TEXT_CLASS ||
+  element.children.some(child => typeof child !== "string" && keepsSpaces(child));
+
+/** Spaces at the start of a line and runs of them, as characters HTML leaves alone. A tab counts as four. */
+const keptSpaces = (line: string): string =>
+  line.replace(/\t/g, "    ").replace(/^ +| {2,}/g, run => "\u00a0".repeat(run.length));
 
 /** The paragraphs an export of VAM marked as the conclusion, as `richText` reads them. */
 function markedText(note: XmlElement): string {
@@ -309,12 +320,15 @@ function markedText(note: XmlElement): string {
     else for (const child of element.children) if (typeof child !== "string") walk(child);
   };
   walk(note);
-  return found.length ? richText({ name: "body", attrs: new Map(), children: found, line: note.line }) : "";
+  return found.length
+    ? richText({ name: "body", attrs: new Map(), children: found, line: note.line }, keepsSpaces(note))
+    : "";
 }
 
 /** How an export says which part of a card's one note text is its conclusion: other programs ignore both. */
 const CONCLUSION_ATTRIBUTE = "_vam_conclusion";
 const CONCLUSION_CLASS = "vam-conclusion";
+const OWN_TEXT_CLASS = "vam-text";
 const LEADING_FENCE = /^\uFEFF?---[ \t]*(?:\n|$)/;
 
 function cleanTitle(raw: string, line: number): string {
@@ -617,11 +631,11 @@ export function toFreeMind(map: ExchangeMapInput, notes: ReadonlyMap<string, Exc
       const marked = note.conclusion ? note.conclusion.split(/\r\n?|\n/).length : 0;
       const rich = note.body
         ? [
-            `${indent(depth + 2)}<richcontent TYPE="NOTE"><html><head></head><body>${note.body
+            `${indent(depth + 2)}<richcontent TYPE="NOTE"><html><head></head><body class="${OWN_TEXT_CLASS}">${note.body
               .split(/\r\n?|\n/)
               .map(
                 (part, line) =>
-                  `<p${line < marked ? ` class="${CONCLUSION_CLASS}"` : ""}>${part ? escapeText(part) : "<br/>"}</p>`
+                  `<p${line < marked ? ` class="${CONCLUSION_CLASS}"` : ""}>${part.trim() ? escapeText(keptSpaces(part)) : "<br/>"}</p>`
               )
               .join("")}</body></html></richcontent>`
           ]

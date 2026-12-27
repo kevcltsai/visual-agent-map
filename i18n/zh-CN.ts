@@ -3403,6 +3403,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.topic_chat_source_text": "这次读了你的资料，改动要先让你看过；请改用左侧栏的 AI 对话。",
   "ui.exchange_reason_invalid_line_0": "不是有效的 OPML 或 FreeMind 大纲，第 {0} 行附近格式有误",
   "ui.exchange_reason_note_too_long_0_1": "第 {0} 行的注释超过 {1} 个字符",
+  "ui.exchange_reason_note_start_0": "第 {0} 行的注释以 --- 开头，或含有 Visual Agent Map 文件的标记",
   "ui.exchange_reason_empty": "里面没有任何卡片",
   "ui.exchange_import_safety": "只导入了标题和注解；图标、连线、样式不会带进来。",
   "ui.exchange_import_untitled_0_1": "有 {0} 行有内容但没有标题，卡片先叫「{1}」。",

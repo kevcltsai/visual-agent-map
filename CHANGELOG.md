@@ -61,6 +61,7 @@
 - While a picture book is being written, Undo keeps your own changes to the map. Before, each time the book saved its progress they were gone. Undoing does not set the book back.
 - In a long conversation the AI chat still knows what you said earlier. Before, everything older than the last six rounds was left out; now your first message and your latest ones before those rounds are sent too, up to about 6,000 characters. Its own older answers are not. Conversations of up to six rounds send no more than before.
 - The text of the setting "Apply automatically" now says when the chat waits for "Apply" although you asked for the change, with the setting off: a change to many cards, a new map, and deleting, moving or rewriting cards once the conversation has read web pages or data sources. Nothing about when it asks has changed.
+- **Data sources** (the button beside the map's title) now also lists every source the cards cite, for the whole map: web pages, notes of yours and files of an external folder, each once, with the cards that cite it. Press a title to open the page, or a card's name to go to that card; in "Read" the citing sentence is marked. Pages nobody checked say so. The sources you added yourself stay on top, unchanged, and are still the only ones the AI is given.
 
 ## [0.40.0] - 2026-12-25
 

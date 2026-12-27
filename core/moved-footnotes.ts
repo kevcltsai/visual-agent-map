@@ -1,3 +1,7 @@
+import { decodeCalloutSections } from "./repository-note-body";
+import { upgradeLegacyAimText } from "./legacy-names";
+import { readTags } from "./note-tags";
+import { withoutPlanRegions } from "./research-plan-region";
 import { detailBlockOf, replaceDetailBlock } from "./book-pipeline/note-sections";
 
 const DEFINITION = /^\[\^([^\]\s]+)\]:/;
@@ -40,3 +44,7 @@ export function withOwnFootnotes(note: string): string {
   const gap = /\n\[\^[^\]\s]+\]:[^\n]*\s*$/.test(detail) ? "\n" : "\n\n";
   return replaceDetailBlock(whole, `${detail.trimEnd()}${gap}${moved.join("\n").trimEnd()}\n`);
 }
+
+/** The text of a note file as its sections are read: the stored research plan is not part of any section, so it goes first. */
+export const readableNote = (raw: string): string =>
+  decodeCalloutSections(upgradeLegacyAimText(readTags(withOwnFootnotes(withoutPlanRegions(raw)))));

@@ -29,8 +29,14 @@ export class CheckedTexts {
   readonly load = this.store.load.bind(this.store);
   readonly flush = this.store.flush.bind(this.store);
 
+  /** The note with the text it was checked with, when that is known. */
+  with(note: Note): Note {
+    const checkedText = this.of(note);
+    return checkedText ? { ...note, checkedText } : note;
+  }
+
   /** The checked text the card was made from, newest first; a card that still has it is kept here for later. */
-  of(note: Note): CardText | undefined {
+  private of(note: Note): CardText | undefined {
     const records: Array<{ hash: string; now: () => boolean }> = (note.researchChecked ?? []).map(item => {
       const hash = item.split(" ")[0];
       return { hash, now: () => unsourcedHash(note) === hash };

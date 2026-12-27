@@ -88,11 +88,12 @@ const ownSteps = ({ landed: works = [], lines }: MapChatMessage): boolean =>
  */
 export function followUndos(
   messages: MapChatMessage[],
-  stateOf: StateOf,
-  answersOf: (message: MapChatMessage) => MapChatMessage[],
-  /** Ends what a reply started and still runs. */
-  stopWork: (work: ChatRoundWork) => void = () => {}
+  /** `stopWorkOf` ends what a reply started and still runs. */
+  host: { replyUndoState?: StateOf; stopWorkOf?(work: ChatRoundWork): void },
+  answersOf: (message: MapChatMessage) => MapChatMessage[]
 ): boolean {
+  const stateOf: StateOf = step => host.replyUndoState?.(step);
+  const stopWork = (work: ChatRoundWork): void => host.stopWorkOf?.(work);
   let moved = false;
   for (const message of messages) {
     const kept = followKept(message, stateOf);

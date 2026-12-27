@@ -1,3 +1,4 @@
+import { withoutEarlierText } from "../../earlier-text";
 import type { AdmissionContext } from "../../admission";
 import { isNewSourcesHeading, isResearchNotesHeading, updateLogKeys } from "../../../ai/section-aliases";
 import { fencedLines } from "../../../ai/markdown-blocks";
@@ -81,7 +82,7 @@ const isSystemHeading = (name: string, sources: boolean): boolean =>
  * `sources` keeps the sources sections too, and the footnote definitions (with their continuation lines) inside the skipped sections.
  */
 function prose(text: string, sources: boolean): string {
-  const lines = withoutSourceQuotes(withoutFullText(text).replace(/\r\n?/g, "\n")).split("\n");
+  const lines = withoutSourceQuotes(withoutFullText(withoutEarlierText(text)).replace(/\r\n?/g, "\n")).split("\n");
   const code = fencedLines(lines);
   const kept: string[] = [];
   let skip = 0;
@@ -618,7 +619,9 @@ export function applyNoteProof(
   note: NoteText,
   shown: Parts,
   proof: NoteProof,
-  edits: readonly RawAiEdit[]
+  edits: readonly RawAiEdit[],
+  /** The passages of the user's own sentences, which stay as they are. */
+  theirs?: (passage: string) => boolean
 ): NoteProofApplied {
   const texts = [note.summary, note.detail];
   let fixed = 0;
@@ -631,7 +634,8 @@ export function applyNoteProof(
     const result = applyAiEdits(texts[chapter - 1], targets, valid, {
       shown: shown[chapter - 1],
       percent: true,
-      brackets: true
+      brackets: true,
+      ...(theirs ? { theirs } : {})
     });
     texts[chapter - 1] = result.text;
     fixed += result.applied;

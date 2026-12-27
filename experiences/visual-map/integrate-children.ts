@@ -1,3 +1,4 @@
+import { withoutEarlierText } from "../../core/earlier-text";
 import type { ResearchCharts } from "./research-charts";
 import { integratedDepth } from "../../core/card-depth";
 import { chartGuard, notePictures, readOriginal, readUnsure, snapshotRaw } from "./research-write";
@@ -172,7 +173,7 @@ export class IntegrateChildren {
                 canonicalOnly = canonicalDetail(guarded, noteLanguage, detailTemplate);
                 if (mode === "merge")
                   canonicalOnly = keepDroppedExamples({
-                    oldDetail: withoutSettled(latest.detail, said, own),
+                    oldDetail: withoutSettled(withoutEarlierText(latest.detail), said, own),
                     newDetail: canonicalOnly,
                     template: detailTemplate,
                     language: noteLanguage,

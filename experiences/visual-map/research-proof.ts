@@ -1,3 +1,4 @@
+import { inUserWords } from "../../core/user-words-write";
 import { debugLog } from "../../log-manager";
 import { summaryLeftByProof } from "../../core/detail-ai-hash";
 import type { AiCalls } from "../../core/ai-calls";
@@ -172,7 +173,7 @@ export class ResearchProof {
     onWritten: (change: { before: Note; after: Note }) => void;
   }): Promise<Note | null> {
     const { path, saved, signal } = input;
-    const fixed = applyCrossIssue(saved, input.issue, input.known);
+    const fixed = applyCrossIssue(saved, input.issue, { ...input.known, theirs: inUserWords(saved) });
     // The user's own summary is not the batch's text to correct.
     if (fixed && summaryLeftByProof(saved)) fixed.summary = saved.summary;
     if (!fixed || wakesMedia(fixed, saved) || (fixed.summary === saved.summary && fixed.detail === saved.detail))
@@ -478,7 +479,13 @@ export class ResearchProof {
           if (!proof.compared || own.signal.aborted) throw error;
           outcome.skipped = { phase, reason: why(error) };
         }
-        applied = applyNoteProof({ summary: saved.summary, detail: saved.detail }, parts, proof, edits);
+        applied = applyNoteProof(
+          { summary: saved.summary, detail: saved.detail },
+          parts,
+          proof,
+          edits,
+          inUserWords(saved)
+        );
         // The user's own summary is not the run's text to correct.
         if (summaryLeftByProof(saved)) applied.summary = saved.summary;
         // top: the old text must still be there, piece by piece, after the fix.

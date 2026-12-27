@@ -49,13 +49,15 @@ function world(options = {}) {
         if ((options.expectedContent !== undefined && options.expectedContent !== `raw:${note.prompt ?? ''}`) || (options.rejectAiCard && note.aiCard)) { log('guardedDiscarded', path, patch); return 'discarded'; }
         log('guardedWrite', path, patch); Object.assign(note, patch); return 'written';
       },
+      // What a file edit keeps of the user's words is the repository's to say (steps-user-words-paths.cjs).
+      keptInEdit: (_path, _content, next) => next,
       writeTopicAppearance: async (path, change) => log('writeTopicAppearance', path, plain(change))
     }
   };
   const readChatFile = async path => (files.has(path) ? { file: fileObject(path), text: files.get(path), editor: null } : null);
   const ports = {
     map: () => map, bookOutline: () => !!options.bookOutline, path: () => 'map.md', plugin: () => plugin, notes: () => notes, history: () => ({ push: entry => history.push(entry) }),
-    isMerging: () => false, relationsEnabled: () => true,
+    isMerging: () => false, onTab: () => false, relationsEnabled: () => true,
     topicKindOf: id => options.kinds?.[id] ?? 'topic', hypothesisLeaningOf: () => undefined, hypothesisStrengthOf: () => undefined,
     mapChange: async change => { log('mapChange'); change(map); },
     beginMapTransaction: () => {
@@ -1168,7 +1170,7 @@ test('chat media guard: the brief of a final question (a new card, and set_topic
 test('a summary the chat writes is marked as the AI\'s, so research may replace it without asking whose it is', async () => {
   const w = lateWorld();
   await apply(w, { kind: 'update_summary', nodeId: 'a', summary: 'AI' }, sent(w, ['a']));
-  assert.deepEqual(w.only('noteChange'), [['noteChange', 'a', { summary: 'AI', aiDetail: 'result' }]]);
+  assert.deepEqual(w.only('noteChange'), [['noteChange', 'a', { summary: 'AI', aiDetail: 'result', userSaid: '' }]]);
 });
 
 test('the same summary again in a chat reply does not turn the user\'s words into the AI\'s', async () => {

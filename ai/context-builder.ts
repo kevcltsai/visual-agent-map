@@ -66,6 +66,7 @@ export function contextTokens(
     | "anchorContext"
     | "planBrief"
     | "lookup"
+    | "ownWords"
   >
 ): number {
   return [
@@ -79,6 +80,7 @@ export function contextTokens(
     context.sourceContext,
     context.anchorContext,
     context.planBrief,
+    context.ownWords,
     context.lookup?.text
   ].reduce((sum, value) => sum + sourceBudgetTokens(value), 0);
 }

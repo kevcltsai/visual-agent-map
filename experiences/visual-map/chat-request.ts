@@ -1,3 +1,4 @@
+import { withoutEarlierText } from "../../core/earlier-text";
 import type { ChatView } from "./chat-view";
 import { outputLanguageForMap, mapChatLanguageSources } from "../../core/content-language";
 import { unitForLanguage } from "../../core/book-pipeline/length-plan";
@@ -257,7 +258,7 @@ export class ChatRequest {
       const card = resolved.get(String(index));
       if (!card?.ok) continue;
       let summary = card.summary ?? "";
-      let detail = card.detail ?? "";
+      let detail = withoutEarlierText(card.detail ?? "");
       if (pick.foundBy) {
         // An automatic find is held to more than a card the user added: a note locked for the AI since it was indexed stays out, and only
         // an excerpt (never the whole text) is sent.
@@ -390,7 +391,7 @@ export class ChatRequest {
     return {
       title: note?.title ?? node.path,
       summary: isPlaceholder(summary) ? "" : summary,
-      detail: note?.detail ?? "",
+      detail: withoutEarlierText(note?.detail ?? ""),
       parentId: node.parentId
     };
   }
@@ -462,12 +463,12 @@ export class ChatRequest {
       if (!node) continue;
       try {
         const note = await this.plugin.repo.readNote(node.path, map);
-        freshDetail.set(id, note.detail);
+        freshDetail.set(id, withoutEarlierText(note.detail));
         researchNotes.push({
           id,
           title: this.titleOf(node),
           path: node.path,
-          detail: note.detail,
+          detail: withoutEarlierText(note.detail),
           sentBefore: this.chatTurn.chatResearchSent.has(id)
         });
       } catch {
@@ -650,7 +651,7 @@ export class ChatRequest {
             id,
             title: titleOf(node),
             summary: summaryOf(id),
-            detail: freshDetail.get(id) ?? this.notes.get(id)?.detail ?? "",
+            detail: withoutEarlierText(freshDetail.get(id) ?? this.notes.get(id)?.detail ?? ""),
             path: node.path,
             ...this.failureOf(id, byId)
           }

@@ -5,11 +5,13 @@ const assert = require('node:assert/strict');
 const { load } = require('./support.cjs');
 const { keepHarness, harness, goodPlan, reportFig1, allIds, startRaw } = require('./support-research-plan.cjs');
 
+const { withoutEarlierText } = load('core/earlier-text.ts');
 const START = '<!-- visual-agent-map:detail:start -->', END = '<!-- visual-agent-map:detail:end -->';
 const CHART = '```mermaid\nflowchart LR\n  A --> B\n```';
 const rawOf = (h, node) => h.contents.get(node.path);
 const detailOf = async (h, node) => (await h.repo.readNote(node.path)).detail;
-const hashOf = (h, node) => /^detail-ai-hash: "?([^"\n]*)"?$/m.exec(rawOf(h, node))?.[1];
+/** The mark that the whole Detail is the AI's; `v2:` says that it holds sentences of others too. */
+const hashOf = (h, node) => /^detail-ai-hash: "?(v1:[^"\n]*)"?$/m.exec(rawOf(h, node))?.[1];
 const askOf = (h, node) => h.asks.filter(entry => entry.context.title === node.title).at(-1);
 const reply = name => `### Core conclusions\n\n${name} conclusion.\n\n- ${name} item\n\n### Knowledge and evidence\n\n${name} knowledge.`;
 /** The user edits the file itself, between the Detail markers. */
@@ -93,7 +95,7 @@ for (const item of ROUTES) for (const hashed of [true, false]) for (const kind o
     assert.ok(before.includes(kind.text.trim()), before);
     const first = await h.ai('AI-ONE');
     assert.ok(first.planBrief && first.updateMode === 'top', `sent as ${first.updateMode}`);
-    assert.equal(first.context.detail, before, 'decided from the Detail it sends');
+    assert.equal(first.context.detail, withoutEarlierText(before), 'decided from the Detail it sends');
     const one = await detailOf(h, node), firstEntry = h.entry;
     keepsAll(one, before, 'first run');
     assert.ok(one.includes('AI-ONE conclusion.'));
@@ -171,7 +173,7 @@ test('a chart written into a note with user text does not bring the hash back', 
   const mark = hashOf(h, node);
   typeIn(h, node, old => `${old}\n\nUSER-ONE`);
   await chart();
-  assert.equal(hashOf(h, node), mark, 'the field is left as it was, so it does not match');
+  assert.equal(hashOf(h, node), undefined, 'not all the AI\'s');
   assert.equal((await h.ai('AI-ONE')).updateMode, 'top');
   await chart();
   assert.equal(hashOf(h, node), undefined);
@@ -305,13 +307,14 @@ for (const item of [ROUTES[0], ROUTES[2]]) for (const mode of ['merge', 'top', '
       results.push(await detailOf(h, node));
       // The parent's integration puts its answer in the place of the whole text also in "merge": backed up and recorded like a rewrite.
       const replaced = mode === 'fresh' || (item === ROUTES[0] && mode === 'merge');
-      assert.equal(!!hashOf(h, node), marked && replaced, `hash after ${mode}`);
+      assert.equal(!!hashOf(h, node), marked && mode === 'fresh' && item === ROUTES[2], `all the AI's only where no old source stays: ${mode}`);
       if (replaced) assert.ok([...h.contents].some(([path, text]) => path !== node.path && text.includes('Mine two.')), 'the backup');
     }
     assert.ok(results[0].includes('AI-ONE conclusion.'));
     // The backup name in the log line holds the time of day: the two runs may be in different seconds.
     const timeless = text => text.replace(/\b\d{6}\b/g, 'HHMMSS');
-    assert.equal(timeless(results[0]), timeless(results[1]));
+    assert.equal(timeless(withoutEarlierText(results[0])), timeless(results[1]));
+    assert.ok(results[0].includes('Mine two.'), 'nobody knows who wrote it, so it is kept');
   });
 
 test('an explicit planned rewrite replaces handwriting, keeps a backup and records the hash; the next planned run may merge', async () => {
@@ -321,7 +324,7 @@ test('an explicit planned rewrite replaces handwriting, keeps a backup and recor
   h.select(allIds(h));
   await startRaw(h, { rewrite: true }); await h.finished();
   assert.equal(askOf(h, node).updateMode, 'fresh');
-  assert.equal((await detailOf(h, node)).includes('Mine one.'), false);
+  assert.match(await detailOf(h, node), /> \[!note\]- Earlier text\n> Mine one\./);
   assert.ok([...h.contents].some(([path, text]) => path !== node.path && text.includes('Mine one.')), 'the backup');
   assert.ok(hashOf(h, node));
   const entry = h.entry;

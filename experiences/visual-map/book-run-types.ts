@@ -58,6 +58,8 @@ export interface PipelineCard {
   raw: string;
   /** `ai-locked: true` in `raw`, read the way the write fence reads it: no AI call is made for this note. */
   aiLocked?: boolean;
+  /** Says which passages are, or reach into, what the reader wrote: no AI edit changes those. */
+  theirs?: (passage: string) => boolean;
   fields: PipelineFields;
   /** The six `book-*` values the note holds (the root's are the owner's current values). */
   settings: BookSettings;

@@ -114,11 +114,12 @@ import {
   newSummaryFields,
   patchSummaryHashes,
   readSummaryHashes,
-  detailAiHash,
-  isPureAiDetail,
-  matchesAiHash,
   readDetailAiHash
 } from "./core/detail-ai-hash";
+import { programStampRaw } from "./core/book-pipeline/body-integrity";
+import { detailBlockOf, replaceDetailBlock } from "./core/book-pipeline/note-sections";
+import { UserWordsStore } from "./core/user-words-store";
+import { followUserWords, inUserWords, userWordsWrite, type KeptOfUser } from "./core/user-words-write";
 import { patchResearchMarks, readResearchMarks } from "./core/research-marks";
 import { readOnce, type NoteReadContext } from "./core/note-read-context";
 import { aiWriteGate } from "./core/ai-write-gate";
@@ -432,6 +433,10 @@ type NoteWriteOptions = {
   keepUpdated?: boolean;
   /** Whose words are written (see {@link writeTags}); the user's own, unless said otherwise. */
   words?: TagWriter;
+  /** Told what an AI write kept of the user's own sentences, each time the text to write is made. */
+  kept?: (kept: KeptOfUser) => void;
+  /** Set by `updateNoteGuarded`: a `finalize` still changes the text, so who wrote it is settled after that. */
+  finalized?: boolean;
 };
 
 export class Repository {
@@ -448,6 +453,9 @@ export class Repository {
   private readonly viewportChanges = new WeakSet<object>();
   /** Per Map.md path: the node coordinates of the last text this plugin wrote there (memory only; see {@link coordinatesChangedOutside}). */
   private readonly writtenCoordinates = new Map<string, string>();
+
+  /** Who wrote which sentence of the cards. */
+  readonly userWords = new UserWordsStore();
 
   constructor(
     app: App,
@@ -774,6 +782,7 @@ export class Repository {
       previewInitialized: fm["preview-initialized"] === true,
       previewAutoHash: readPreviewAutoHash(fm["preview-auto-hash"]),
       detailAiHash: readDetailAiHash(fm[DETAIL_AI_HASH_KEY]),
+      detailWords: this.userWords.get(readDetailAiHash(fm[DETAIL_AI_HASH_KEY])),
       ...readSummaryHashes(fm),
       ...readAlignedTo(fm[ALIGNED_TO_KEY]),
       ...readResearchMarks(fm),
@@ -867,8 +876,13 @@ export class Repository {
         return content;
       }
       if (rejectAiCard || writeOptions.newVisualReferences) this.admitAiWriter(content);
-      const next = this.patchedNote(path, content, patch, writeOptions);
-      const final = finalize ? this.finalizedWithPlan(content, next, finalize) : next;
+      // `finalize` may put the AI's answer into the old text, so the user's words are looked for in what it returns.
+      const next = this.patchedNote(path, content, patch, { ...writeOptions, finalized: !!finalize });
+      const made = finalize ? this.finalizedWithPlan(content, next, finalize) : next;
+      const final =
+        finalize && made !== null && patch.aiDetail ? this.keptInFinal(path, content, made, patch, writeOptions) : made;
+      if (rejectAiCard && final !== null && patch.detail !== undefined && !patch.aiDetail)
+        this.wordsFollow(content, final);
       if (final === null) {
         outcome = "discarded";
         return content;
@@ -886,9 +900,10 @@ export class Repository {
   async updateNoteRawGuarded(
     path: string,
     transform: (content: string) => string,
-    options: { expectedContent?: string; authorize?: () => boolean; rejectAiCard?: boolean } = {}
+    /** `byAi`: what it changes is written by an AI or the program, also where the lock does not matter (`rejectAiCard` says so too). */
+    options: { expectedContent?: string; authorize?: () => boolean; rejectAiCard?: boolean; byAi?: boolean } = {}
   ): Promise<"written" | "discarded"> {
-    const { expectedContent, authorize, rejectAiCard } = options;
+    const { expectedContent, authorize, rejectAiCard, byAi } = options;
     let outcome: "written" | "discarded" = "written";
     await this.app.vault.process(this.file(path), content => {
       if (
@@ -900,7 +915,9 @@ export class Repository {
         return content;
       }
       if (rejectAiCard) this.admitAiWriter(content);
-      return rejectAiCard ? writeTags(transform(content), "ai", content) : transform(content);
+      const next = rejectAiCard ? writeTags(transform(content), "ai", content) : transform(content);
+      if (rejectAiCard || byAi) this.wordsFollow(content, next);
+      return next;
     });
     return outcome;
   }
@@ -1018,8 +1035,94 @@ export class Repository {
     return writeTags(next, patch.aiDetail ? "ai" : (options.words ?? "user"), saved, patch.tagNames);
   }
 
-  private patchedNoteBody(path: string, content: string, patch: NotePatch, options: NoteWriteOptions): string {
+  private detailIn(raw: string): string {
+    return detailWithOpenItems(this.readableNote(raw));
+  }
+  /** The note as it was, for who wrote which part of it. */
+  private writtenIn(path: string, content: string, fm = frontmatter(content)): Parameters<typeof userWordsWrite>[1] {
+    const detailAiHash = readDetailAiHash(fm[DETAIL_AI_HASH_KEY]);
+    return {
+      title: noteTitle(content, fm, baseName(path).replace(/\.md$/, "")),
+      summary: section(this.readableNote(content), "Current Summary"),
+      detail: this.detailIn(content),
+      detailAiHash,
+      detailWords: this.userWords.get(detailAiHash),
+      ...readSummaryHashes(fm),
+      ...readResearchMarks(fm),
+      status: text(fm.status)
+    };
+  }
+  /** Notes down that the AI or the program wrote what `next` has and `content` had not. */
+  wordsFollow(content: string, next: string): void {
+    const hash = readDetailAiHash(frontmatter(content)[DETAIL_AI_HASH_KEY]);
+    if (!hash || content === next) return;
+    followUserWords(
+      { detail: this.detailIn(content), detailAiHash: hash, detailWords: this.userWords.get(hash) },
+      this.detailIn(next),
+      (key, record) => this.userWords.put(key, record)
+    );
+  }
+  /** Whether an AI may not change a passage of a note, because it is in a sentence the user wrote. */
+  userWordsIn(content: string): (passage: string) => boolean {
+    const hash = readDetailAiHash(frontmatter(content)[DETAIL_AI_HASH_KEY]);
+    return inUserWords({ detail: this.detailIn(content), detailAiHash: hash, detailWords: this.userWords.get(hash) });
+  }
+  /** `userWordsWrite` on the finished text of a write: a book's chapter keeps its fingerprint over the words put back. */
+  private keptInFinal(
+    path: string,
+    content: string,
+    made: string,
+    patch: NotePatch,
+    options: NoteWriteOptions & { summaryHashes?: boolean }
+  ): string {
+    const block = detailBlockOf(made);
+    if (block === undefined) return made;
+    const words = userWordsWrite(
+      { ...patch, detail: block.trim() },
+      this.writtenIn(path, content),
+      options.structure ?? this.scaffoldLanguage(content, frontmatter(content)),
+      (hash, record) => this.userWords.put(hash, record)
+    );
+    if (words.kept) options.kept?.(words.kept);
+    const next =
+      words.detail === undefined || words.detail === block.trim()
+        ? made
+        : programStampRaw(made, replaceDetailBlock(made, `\n${words.detail}\n`));
+    const fm = frontmatter(next);
+    words.stamp(fm, this.detailIn(next));
+    if (options.summaryHashes)
+      patchSummaryHashes(
+        fm,
+        patch,
+        () => section(this.readableNote(content), "Current Summary"),
+        () => section(this.readableNote(next), "Current Summary")
+      );
+    return `---\n${keepFrontmatterFormatting(next, stringifyYaml(fm))}---\n${next.replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/, "")}`;
+  }
+  /** An AI's edit of a card's file text (`next`), with the user's words it took away put back; any other file as it is. */
+  keptInEdit(path: string, content: string, next: string, said: string, kept: (kept: KeptOfUser) => void): string {
+    if (!frontmatter(content)["agent-map-node"]) return next;
+    const detail = this.detailIn(next);
+    const summary = section(this.readableNote(next), "Current Summary");
+    const newSummary = summary !== section(this.readableNote(content), "Current Summary");
+    if (!newSummary && detail === this.detailIn(content)) return next;
+    const patch: NotePatch = { aiDetail: "rewrite", detail, userSaid: said, ...(newSummary ? { summary } : {}) };
+    return this.keptInFinal(path, content, next, patch, { kept, summaryHashes: newSummary });
+  }
+
+  private patchedNoteBody(path: string, content: string, asked: NotePatch, options: NoteWriteOptions): string {
     const fm = frontmatter(content);
+    const detailOf = (raw: string): string => this.detailIn(raw);
+    const summaryOf = (raw: string): string => section(this.readableNote(raw), "Current Summary");
+    // Every AI write of a note comes through here: what the user wrote is put back before anything is saved.
+    const words = userWordsWrite(
+      options.finalized && asked.aiDetail ? {} : asked,
+      this.writtenIn(path, content, fm),
+      options.structure ?? this.scaffoldLanguage(content, fm),
+      (hash, record) => this.userWords.put(hash, record)
+    );
+    const patch = words.detail === undefined ? asked : { ...asked, detail: words.detail };
+    if (words.kept) options.kept?.(words.kept);
     const own = this.scaffoldLanguage(content, fm),
       structure = ownLanguage(content, own, language => this.headingsFor(language)) && options.structure,
       language = structure ?? own;
@@ -1168,26 +1271,17 @@ export class Repository {
     // Undo and redo put the field back as it was ("" = none).
     if (patch.detailAiHash !== undefined)
       patch.detailAiHash ? (fm[DETAIL_AI_HASH_KEY] = patch.detailAiHash) : delete fm[DETAIL_AI_HASH_KEY];
+    // From the saved file as it reads back, after all formatting: a Detail that nobody edited must match.
+    words.stamp(fm, detailOf(file()));
     if (patch.alignedTo !== undefined)
       patch.alignedTo.length ? (fm[ALIGNED_TO_KEY] = patch.alignedTo) : delete fm[ALIGNED_TO_KEY];
     patchResearchMarks(fm, patch, raw => this.readableNote(raw), content, file);
-    const summaryOf = (raw: string): string => section(this.readableNote(raw), "Current Summary");
     patchSummaryHashes(
       fm,
       patch,
       () => summaryOf(content),
       () => summaryOf(file())
     );
-    if (patch.aiDetail && patch.detail !== undefined) {
-      const detailOf = (raw: string): string => detailWithOpenItems(this.readableNote(raw));
-      const before = { detail: detailOf(content), detailAiHash: readDetailAiHash(fm[DETAIL_AI_HASH_KEY]) };
-      // Hashed as the saved file reads back, after all formatting: a Detail that nobody edited must match.
-      if (
-        patch.aiDetail === "follow-up" ? matchesAiHash(before) : patch.aiDetail === "rewrite" || isPureAiDetail(before)
-      )
-        fm[DETAIL_AI_HASH_KEY] = detailAiHash(detailOf(file()));
-      else if (patch.aiDetail === "result") delete fm[DETAIL_AI_HASH_KEY];
-    }
     return file();
   }
 

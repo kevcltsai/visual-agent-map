@@ -4,6 +4,7 @@ const { test } = require('node:test');
 const { watchDone } = require('./support-just-done.cjs');
 const assert = require('node:assert/strict');
 const { load, obsidian, until, core } = require('./support.cjs');
+const { withoutEarlierText } = load('core/earlier-text.ts');
 const { MAP, KEY, RAW, RA_KEY, notices, harness, raHarness, raFinished, keepText, keepHarness, goodPlan, reportFig1, allIds, startRaw } = require('./support-research-plan.cjs');
 
 const MAP_B = 'Agent Workspace/Topics/map-b/Map.md';
@@ -124,7 +125,7 @@ test('rewrite writes the parent whole; with it turned off the parent keeps the u
   }
 });
 
-test('cards researched together replace their old text: every card is written fresh with no old line, and the parent is made from the new cards only', async () => {
+test('cards researched together replace their old text: every card is written fresh with no old line in its text (one whose writer is not known stays folded below it), and the parent is made from the new cards only', async () => {
   const h = await harness({ plan: goodPlan, ask: entry => ({ ...reportFig1(entry), summary: `SUM-${entry.title}`, detail: `NEW-${entry.title}\n\n### Update log\n\n- OLD-LOG-FIGURE` }) });
   for (const node of [h.root, ...h.kids]) await h.repo.updateNote(node.path, { summary: 'OLD-SUMMARY', detail: 'OLD-LINE the price is 180.' });
   h.select(allIds(h));
@@ -137,7 +138,7 @@ test('cards researched together replace their old text: every card is written fr
   const sources = JSON.stringify(parent.groups);
   assert.match(sources, /NEW-/);
   assert.doesNotMatch(sources, /OLD-LOG-FIGURE/);
-  for (const node of [h.root, ...h.kids]) assert.doesNotMatch((await h.repo.readNote(node.path)).detail, /OLD-LINE/);
+  for (const node of [h.root, ...h.kids]) assert.doesNotMatch(withoutEarlierText((await h.repo.readNote(node.path)).detail), /OLD-LINE/);
 });
 
 test('全部研究 of several cards replaces leaves and parents alike, and the parent is not sent its own old text', async () => {
@@ -149,7 +150,7 @@ test('全部研究 of several cards replaces leaves and parents alike, and the p
   assert.equal(h.asks.find(e => e.mode === 'synthesize').context.detail, '');
   for (const { title } of h.asks) {
     const node = [h.root, ...h.kids].find(item => item.path.endsWith(`/${title}.md`));
-    assert.doesNotMatch((await h.repo.readNote(node.path)).detail, /OLD-LINE/, title);
+    assert.doesNotMatch(withoutEarlierText((await h.repo.readNote(node.path)).detail), /OLD-LINE/, title);
   }
 });
 
@@ -922,7 +923,8 @@ test('M-d: another map is shown while the usage notice is open (before the plan 
 // The user's own Detail text in a planned run: a Detail that is not exactly what the AI last wrote gets new findings on top and
 // stays (core/detail-ai-hash.ts). The matrix over kinds of text is in steps-detail-user-text.cjs.
 const rawOf = (h, node) => h.contents.get(node.path);
-const hashOf = (h, node) => /^detail-ai-hash: (.*)$/m.exec(rawOf(h, node))?.[1];
+/** The mark that the whole Detail is the AI's (`v2:` says it holds sentences of others too). */
+const hashOf = (h, node) => /^detail-ai-hash: "?(v1:[^"\n]*)"?$/m.exec(rawOf(h, node))?.[1];
 const synthModes = h => h.asks.filter(e => e.mode === 'synthesize').map(e => e.updateMode);
 /** A Detail the AI wrote (the mark every AI write carries). */
 const aiDetail = (h, node, detail, summary = 'AI-S') => h.repo.updateNote(node.path, { summary, detail, aiDetail: 'rewrite' });
@@ -999,7 +1001,7 @@ async function detailWithoutMark(make, run) {
   return rootDetail(h);
 }
 
-test('H2 g: top mode, explicit rewrite and unplanned writes give the Detail they gave before', async () => {
+test('H2 g: top mode, explicit rewrite and unplanned writes give the Detail they gave before, but for the folded old text', async () => {
   const cases = [
     { name: 'top', make: () => keepHarness({ detail: HAND.join('\n\n'), style: { updateMode: 'top' } }), run: async h => h.run() },
     { name: 'rewrite', make: () => keepHarness({ detail: HAND.join('\n\n') }), run: async h => { h.select(allIds(h)); await startRaw(h, { rewrite: true }); await h.finished(); } },
@@ -1011,7 +1013,7 @@ test('H2 g: top mode, explicit rewrite and unplanned writes give the Detail they
     assert.ok(h.asks.some(e => e.mode === 'synthesize'), `${item.name}: the parent was written`);
     // The backup name in the log line holds the time of day: the two runs may be in different seconds.
     const timeless = text => text.replace(/\b\d{6}\b/g, 'HHMMSS');
-    assert.equal(timeless(await rootDetail(h)), timeless(await detailWithoutMark(item.make, item.run)), item.name);
+    assert.equal(timeless(withoutEarlierText(await rootDetail(h))), timeless(await detailWithoutMark(item.make, item.run)), item.name);
     assert.equal(!!hashOf(h, h.root), item.name !== 'top', `${item.name}: a rewrite records the hash, top over handwriting does not`);
   }
 });

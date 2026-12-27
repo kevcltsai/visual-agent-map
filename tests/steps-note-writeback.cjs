@@ -504,6 +504,7 @@ test('backupNote failures never throw and never claim success: create throws, re
 // (where a test says so) the composer are replaced. The old note, the written note and the vault files are read back.
 
 const S = require('./support.cjs');
+const { withoutEarlierText } = S.load('core/earlier-text.ts');
 const { runCard } = S;
 const L = loadSource('export { translate } from "./i18n";');
 const TRANSLATED = key => ['zh-TW', 'zh-CN', 'en'].map(language => L.translate(language, key));
@@ -640,7 +641,11 @@ test('fresh through the real run: the whole note file is backed up byte for byte
   const backups = backupKeys(w.files);
   assert.equal(backups.length, 1, [...w.files.keys()].join('\n'));
   assert.equal(w.contents.get(backups[0]), rawBefore, 'the backup is the whole note file, byte for byte');
-  assert.ok(saved.detail.includes('全新結論 F1') && !saved.detail.includes('CANARY-舊判斷-4821'), 'only the new content');
+  const text = withoutEarlierText(saved.detail);
+  assert.ok(text.includes('全新結論 F1') && !text.includes('CANARY-舊判斷-4821'), 'only the new content');
+  // Nobody knows who wrote this old card: what the new text lacks is still there, folded at the end.
+  assert.equal(saved.detail.split('CANARY-舊判斷-4821').length, 2);
+  assert.equal(saved.detail.split('> [!note]- 以前的內文').length, 2);
   const log = logBody(saved.detail);
   assert.deepEqual(log.slice(0, 2), ['2026-01-01　舊紀錄一', '2026-02-01　舊紀錄二'], 'old log lines first, unchanged');
   assert.equal(log.length, 3);

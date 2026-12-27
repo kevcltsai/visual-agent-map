@@ -308,7 +308,7 @@ export const en = {
   "ui.multi_research_title": "Full research of the selected cards",
   "ui.multi_research_intro": "Researches the {0} selected cards in the background, normally within {1} AI calls.",
   "ui.multi_research_replaces":
-    "Text already in a card is replaced as a whole; the old version is kept until you close Obsidian.",
+    "What the AI wrote in a card is written anew; what you wrote stays. The old version is kept until you close Obsidian.",
   "ui.multi_research_topics": "Cards to research",
   "ui.batch_failed_count": "{0} failed",
   "ui.shallow_research_counts": "Quick research of the subcards: {0} of {1} done",
@@ -2068,6 +2068,7 @@ export const en = {
   "ui.map_chat_skip_plain_tab": "this tree shows a tab: go to “Original” first",
   "ui.map_chat_skip_summary_not_seen":
     "The AI was not shown this card's full summary, so it was not changed. Select the card and ask again",
+  "ui.map_chat_skip_summary_yours": "you wrote this conclusion",
   "ui.map_chat_skip_full_kept":
     'they already have a full research, which stays as it is; to redo it, ask for "full research"',
   "ui.map_chat_skip_covers_none": "none of these cards needs one: they have a cover, have it turned off, or are locked",
@@ -2760,6 +2761,9 @@ export const en = {
   "note.detail_example_removed_0_1": 'the text no longer says "{0}": {1}',
   "note.check_answer_0": "Result of the check you asked for: {0}",
   "note.summary_aside_0": 'the AI also wrote another conclusion, which was not used: "{0}"',
+  "note.words_of_yours": "What you wrote",
+  "note.words_of_before": "Earlier text",
+  "note.words_after_0": "After “{0}”:",
   "error.outline_generate_empty_topic": "Enter a research topic before generating an outline.",
   "error.outline_generate_over_budget": "The topic and preset are too long to send; shorten them.",
   "error.outline_generate_note_too_long": "This card's note is too long to expand.",
@@ -3242,7 +3246,7 @@ export const en = {
   "ui.editor_update_desc_top":
     "Keep the old text as it is and put the new findings at the top of each section, under a dated heading.",
   "ui.editor_update_desc_fresh":
-    "Replace the note with the new findings only. The old note is kept until you close Obsidian.",
+    "Replace what the AI wrote with the new findings; what you wrote stays. The old note is kept until you close Obsidian.",
   "ui.editor_example_caption":
     "Sample note. It shows the section names of the chosen structure and the shape the format rules give; no AI is used.",
   "ui.editor_example_label": "Sample note",
@@ -3438,6 +3442,9 @@ export const en = {
     "{0} still empty: the note could not be written. Open it and check the properties at its top",
   "ui.map_chat_covers_never_0": "{0} are not looked for: the cover is turned off, or the card is locked",
   "ui.map_chat_covers_tab_0": "{0} are not looked for: their tree shows a tab, go to “Original” first",
+  "ui.map_chat_yours_kept_0": ". Your own sentences kept: {0}",
+  "ui.map_chat_yours_changed_0": ". Changed as you asked: {0}",
+  "ui.map_chat_yours_let_go": "Change those too",
   "ui.map_growing_0_1": "{0} cards so far. Writing the branch “{1}”",
   "ui.map_growing_stopped_0": "Stopped. The {0} finished cards stay on the map; it is not complete.",
   "ui.map_growing_done_0": "{0} cards written. Finishing…",
@@ -4369,9 +4376,8 @@ export const en = {
   "ui.research_pick_start_quick_0": "Start quick research ({0})",
   "ui.research_pick_rewrites": "Cards with content are rewritten; the old version is kept until you close Obsidian.",
   "ui.research_pick_rewrites_own":
-    "These cards may hold text you wrote. It is replaced, and the old version is kept until you close Obsidian.",
-  "ui.research_pick_rewrites_own_0":
-    "{0} may hold text you wrote. It is replaced; the old version is kept until you close Obsidian.",
+    "These cards may hold text you wrote. It stays; only what the AI wrote is written anew.",
+  "ui.research_pick_rewrites_own_0": "{0} may hold text you wrote. It stays; only what the AI wrote is written anew.",
   "ui.research_pick_tokens_0_1": "About {0}M–{1}M tokens",
   "ui.research_pick_tokens_least_0": "{0}M tokens or more",
   "ui.research_pick_minutes_0": "About {0} min",
@@ -4402,7 +4408,7 @@ export const en = {
     "Researched already and done again: {0}. The old version is kept until you close Obsidian.",
   "ui.research_pick_ticked_0_1": "{0} of {1} ticked",
   "ui.research_pick_keeps_own_0":
-    "{0} may hold text you wrote. What is known to be yours stays; the old version of the rest is kept until you close Obsidian.",
+    "{0} may hold text you wrote. What is yours stays; what may be either is kept folded at the end of the card.",
   "ui.research_rest_0": "Finish the other {0} cards",
   "ui.research_blocked_by_refit": "A branch of this map is being rewritten. Stop it or wait until it is done.",
   "ui.plan_then_search": "Plan, then look up",
@@ -4515,7 +4521,7 @@ export const en = {
     "If you edit a researched card it goes back to Low, because the new words are not checked. The card colour is yours for sorting; it has nothing to do with trust.",
   "ui.trust_pick_none": "There is no card to raise.",
   "ui.trust_pick_intro": "Pick only the cards that matter to you; there is no need to do them all.",
-  "ui.trust_pick_own": "May hold your own text, will be replaced",
+  "ui.trust_pick_own": "May hold your own text, which stays",
   "ui.trust_pick_result":
     "The text is written anew; the old version is kept until you close Obsidian. Not every card may reach High: some pages cannot be opened, some numbers have no source. Afterwards you are told which cards and what to do.",
   "ui.trust_pick_all": "Select all",

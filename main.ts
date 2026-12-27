@@ -163,6 +163,8 @@ import {
   Repository,
   type Settings
 } from "./repository";
+import { USER_WORDS_FILE } from "./core/user-words-store";
+import { inUserWords } from "./core/user-words-write";
 import { resolveTaskModel, type ModelChoice } from "./ai/model-resolution";
 import type { AiResult, ReasoningLevel, TaskContext } from "./ai/types";
 import { setMapChatAutoMaxCalls } from "./core/map-chat-chain";
@@ -724,6 +726,7 @@ export default class VisualAgentMapPlugin extends Plugin {
       raw,
       // The write fence's own read (the file's bytes): the runner calls no AI for a locked note.
       ...(readAiLocked(frontmatter(raw)) ? { aiLocked: true } : {}),
+      theirs: inUserWords(note),
       settings: note.bookSettings ?? {},
       sourceCheck: note.bookSourceCheck ?? "summary",
       ...(note.bookTokenLimit !== undefined ? { tokenLimit: note.bookTokenLimit } : {}),
@@ -1189,6 +1192,12 @@ export default class VisualAgentMapPlugin extends Plugin {
       }
     }
     this.repo = new Repository(this.app, this.settings, recovery);
+    if (this.app.vault.adapter instanceof FileSystemAdapter && this.manifest.dir)
+      await this.repo.userWords.load(
+        withAtomicReplace(this.app.vault.adapter, () => undefined),
+        normalizePath(`${this.manifest.dir}/${USER_WORDS_FILE}`),
+        error => this.logs.appendLog("error", `${USER_WORDS_FILE}: ${errorMessage(error)}`)
+      );
     this.repo.renameWatch.log = line => this.logs.appendLog("info", line); // a stale link update of a renamed note is put right (RenameRepairWatch)
     this.repo.obsidianMayUpdateLinks(); // note which "update links" setting is on before any dialog changes it
     await this.mapCopies.load();

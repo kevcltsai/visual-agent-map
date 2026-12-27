@@ -65,6 +65,8 @@ export interface AiFixGuard {
   brackets?: boolean;
   /** A book's chapter: no edit may write the name of one of the chapter's listed sources into the text. Absent: every rule above as it was. */
   noSourceNames?: boolean;
+  /** Says which passages are, or reach into, what the user wrote: no edit may change those. */
+  theirs?: (passage: string) => boolean;
 }
 
 /** The rules every fix of a book's chapter goes under; `kind` is the chapter's own (a figure book, an atlas). */
@@ -254,7 +256,9 @@ export function applyAiEdits(
   for (const edit of edits) {
     if (!wanted.has(edit.id) || done.has(edit.id)) continue;
     done.add(edit.id);
-    const result = tryEdit(current, edit, guard, wanted.get(edit.id));
+    const result = guard.theirs?.(edit.quote)
+      ? { reason: "hand_edited" as const }
+      : tryEdit(current, edit, guard, wanted.get(edit.id));
     if ("text" in result) {
       current = result.text;
       applied++;

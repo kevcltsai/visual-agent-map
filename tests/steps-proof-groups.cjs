@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { load } = require('./support.cjs');
-const { proofGroups, joinProofReplies, SPLIT_SENTENCES } = load('core/steps/research-proof/groups.ts');
+const { proofGroups, joinProofReplies, SPLIT_SENTENCES, MAX_PROOF_GROUPS } = load('core/steps/research-proof/groups.ts');
 const { runNoteProof } = load('core/steps/research-proof/step.ts');
 
 const page = (id, text) => ({ id, url: `https://example.org/${id}`, status: 'read', text });
@@ -23,6 +23,11 @@ test('the second call gets whole sentences with their pages only, the short page
   assert.deepEqual([...ids(second)], ['F14', 'F15', 'F16', 'F17', 'F18', 'F19', 'F20']);
   assert.equal(first.sources.length, 3);
   assert.deepEqual([...ids(first), ...ids(second)].sort(), cited.map(item => item.id).sort());
+});
+
+test('a note is never compared in more calls than the estimate counts', () => {
+  const pages = Array.from({ length: 12 }, (_, i) => page(`S${i + 1}`, 'x'.repeat(9000)));
+  assert.equal(proofGroups(many(200, n => [`S${(n % 12) + 1}`]), pages).length, MAX_PROOF_GROUPS);
 });
 
 test('what was not found is judged by every page, so it stays in the first call although it cites one', () => {

@@ -17,7 +17,7 @@ export interface ResearchSteps {
 /**
  * The steps a card counts while it researches, from what is known at the start: looking up (web on), writing, the
  * proofread (a full research, or a quick one with it turned on) and the picture search (pictures on). Charts run on their own and are not counted. Mirrors
- * the conditions of TopicRuns.finishResearch (a host with a proofread port, never calling it here); whether a picture is really searched is known only after writing.
+ * the conditions the run itself uses (a host with a proofread port, never calling it here); whether a picture is really searched is known only after writing.
  */
 export function planSteps(
   context: Pick<TaskContext, "mode" | "researchDepth" | "visualMode" | "switches">,

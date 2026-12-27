@@ -1388,7 +1388,7 @@ test('pictures off: the plan gate estimate does not count a picture search (the 
   await free.user(REPLY([research({ images: true })], { changeRequested: false }), '完整研究咖啡機');
   assert.equal(free.plans.length, 1);
   assert.equal(free.plans[0].estimatedCalls, off + 1, 'without the words the picture search is one more call');
-  assert.equal(off, 6, 'one research card: the plan, the look-up, the research, two passes and the diagram, no picture search');
+  assert.equal(off, 8, 'one research card: its plan and the 7 of researchCardCalls without the picture search');
 });
 
 test('pictures off: a later automatic round of the same request is off too, whatever its reply says', async () => {
@@ -1435,7 +1435,7 @@ test('pictures off: a follow-up typed during the run that says it counts, for th
   const gate = picturesRig();
   gate.panel.takeSteerTexts = () => ['這次不要找圖'];
   await gate.user(REPLY([research({ images: true })], { changeRequested: false }), '完整研究咖啡機');
-  assert.equal(gate.plans[0].estimatedCalls, 6);
+  assert.equal(gate.plans[0].estimatedCalls, 8);
 });
 
 // Building a tree does not start its research (owner 2026-12-16): it is held, and the last reply offers it as a button.

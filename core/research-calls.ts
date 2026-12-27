@@ -1,4 +1,6 @@
 import type { ResearchDepth } from "../ai/types";
+import { MAX_LOOKUP_GROUPS } from "./steps/research-lookup/groups";
+import { MAX_PROOF_GROUPS } from "./steps/research-proof/groups";
 
 /** What decides the AI calls of one researched card: the depth, whether the run looks for a picture, whether diagrams are added. */
 export interface ResearchCallBasis {
@@ -38,25 +40,39 @@ export function styleMayRepairCounts(style: {
   );
 }
 
+/** The steps of one researched card that call the AI, in the order they start; the picture search runs beside the proofread. */
+export type ResearchCallStep =
+  "sections" | "lookUp" | "write" | "countRepair" | "picture" | "proof" | "fix" | "recheck" | "charts";
 /**
- * The most AI calls one researched card makes, and the one place that says so (estimates, call caps and confirmation texts all
- * read it). Brief (`fast`): the writing call; no proofread, fix or charts. Standard and In-depth: writing, proofread and fix,
- * plus one chart call when diagrams are on, plus one picture search when `images` is on and the web is. Either depth: with web
- * research on, plus the look-up, and Standard and In-depth plus the call that settles the sections when `sectionDraft` is on; plus one count repair when `countRepair` is on.
+ * The most calls each step of one researched card makes, and the one place that says so. A step that splits its work names the limit
+ * the step itself keeps to, so this cannot fall behind it. The web: without it nothing is looked up, no picture is searched for and there
+ * are no pages to compare a note with. Brief (`fast`) neither proofreads nor draws. Sections the AI settles first are shared out among
+ * the look-ups, but not in a deep research, which decides by itself how far it goes.
+ * Not counted: calls sent again after a failure, and the trial in which the program reads the pages (`pageReading`).
+ */
+export function researchCardSteps(basis: ResearchCallBasis = {}): Record<ResearchCallStep, number> {
+  const full = basis.depth !== "fast";
+  const web = basis.web !== false;
+  const sections = full && web && basis.sectionDraft === true;
+  return {
+    sections: sections ? 1 : 0,
+    lookUp: !web ? 0 : sections && basis.depth !== "deep" ? MAX_LOOKUP_GROUPS : 1,
+    write: 1,
+    countRepair: basis.countRepair ? 1 : 0,
+    picture: full && web && basis.images !== false ? 1 : 0,
+    proof: !full ? 0 : web ? MAX_PROOF_GROUPS : 1,
+    fix: full ? 1 : 0,
+    recheck: full && web ? 1 : 0,
+    charts: full && basis.diagrams !== false ? 1 : 0
+  };
+}
+
+/**
+ * The most AI calls one researched card makes (`researchCardSteps`): estimates, call caps and confirmation texts all read it.
  * Book, integration, argument evidence and living cards are not researched cards and do not use it.
  */
-export function researchCardCalls(basis: ResearchCallBasis = {}): number {
-  const brief = basis.depth === "fast";
-  const web = basis.web !== false;
-  return (
-    1 +
-    (web ? 1 : 0) +
-    (brief ? 0 : 2 + (basis.diagrams === false ? 0 : 1)) +
-    (web && !brief && basis.images !== false ? 1 : 0) +
-    (web && !brief && basis.sectionDraft ? 1 : 0) +
-    (basis.countRepair ? 1 : 0)
-  );
-}
+export const researchCardCalls = (basis: ResearchCallBasis = {}): number =>
+  Object.values(researchCardSteps(basis)).reduce((sum, calls) => sum + calls, 0);
 
 /** The most cards of one planned batch that take the fast flow (look up, settle, write at the same time). */
 const FAST_FLOW_MAX_CARDS = 12;
@@ -77,12 +93,13 @@ export function researchBatchCalls(trees: readonly number[], basis: ResearchCall
 }
 
 /** 快速研究 of `cards` cards: no plan; its charts are always drawn, a picture search and the proofread with its fix only when turned on (`quickOptions`). */
-export const quickResearchCalls = (cards: number, basis: ResearchCallBasis = {}): number =>
-  cards *
-  (researchCardCalls({ ...basis, depth: "fast" }) +
-    1 +
-    (basis.web !== false && basis.quickImages ? 1 : 0) +
-    (basis.web !== false && basis.quickProof ? 2 : 0));
+export function quickResearchCalls(cards: number, basis: ResearchCallBasis = {}): number {
+  // What it can add is the same step of a full research, so it costs the same.
+  const { picture, proof, fix, recheck } = researchCardSteps({ web: basis.web });
+  const added =
+    basis.web === false ? 0 : (basis.quickImages ? picture : 0) + (basis.quickProof ? proof + fix + recheck : 0);
+  return cards * (researchCardCalls({ ...basis, depth: "fast" }) + 1 + added);
+}
 
 /** The plan switch needs the web. */
 const plansFirst = (basis: ResearchCallBasis): boolean => basis.web !== false && basis.plan !== false;

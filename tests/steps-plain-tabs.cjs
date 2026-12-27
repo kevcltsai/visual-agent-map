@@ -1176,7 +1176,7 @@ const WRITERS = {
   // A run the user started on the original: it finishes, whatever is shown now.
   running: ['book-structure-port:createBookStructurePort', 'card-task-context:outputLanguageMemory', 'integrated-node:saveIntegratedNode', 'tree-alignment:queueSupportLines'],
   // The write itself, and the ports handed to the ones above.
-  plumbing: ['chat-turns:constructor', 'chat-turns:imageWritesPorts', 'chat-turns:writerPorts', 'conclude-map:constructor', 'map-transaction:begin', 'map-transaction:editMap', 'map-write:changeStored', 'map-write:followGrowth', 'map-write:mapChange', 'map-write:mapChangeSnapshots', 'map-write:noteChange', 'map-write:persist', 'view:cardContext', 'view:mergeFlow', 'view:relationEditorPorts', 'view:treeAlignment']
+  plumbing: ['chat-turns:constructor', 'chat-turns:imageWritesPorts', 'chat-turns:writerPorts', 'conclude-map:constructor', 'map-transaction:begin', 'map-transaction:editMap', 'map-write:changeStored', 'map-write:editNotes', 'map-write:followGrowth', 'map-write:mapChange', 'map-write:mapChangeSnapshots', 'map-write:noteChange', 'map-write:persist', 'view:cardContext', 'view:mergeFlow', 'view:relationEditorPorts', 'view:treeAlignment']
 };
 function mapWriters() {
   const found = new Map();
@@ -1191,7 +1191,7 @@ function mapWriters() {
       if (!/^\s*(\*|\/\/)/.test(line)) found.set(key, `${found.get(key) ?? ''}${line}\n`);
     }
   }
-  return new Map([...found].filter(([, body]) => body.split('\n').some(line => /\b(mapChange|mapChangeSnapshots|changeCanvasItems|beginMapTransaction|editMap|saveMap|noteChange|changeStored)\(/.test(line) && !/\): (Promise|Transaction)/.test(line))));
+  return new Map([...found].filter(([, body]) => body.split('\n').some(line => /\b(mapChange|mapChangeSnapshots|changeCanvasItems|beginMapTransaction|editMap|saveMap|noteChange|changeStored|editNotes)\(/.test(line) && !/\): (Promise|Transaction)/.test(line))));
 }
 
 test('every method that writes the map is known, with what keeps it off a tree that stands on a tab', () => {

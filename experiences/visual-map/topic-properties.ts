@@ -11,7 +11,7 @@ import { type TopicMarker } from "../../topic-markers";
 import { TOPIC_COLORS, branchNoteIds, readTopicStyle, type TopicColor, type TopicStyle } from "../../topic-colors";
 import { t } from "../../i18n";
 import { type MapSession } from "./session/map-session";
-import { clone, type MapDocument, type MapNode } from "../../map-model";
+import { type MapDocument, type MapNode } from "../../map-model";
 import { CARD_WIDTH, clampCardHeight, clampCardWidth } from "../../map-graph";
 import { type Note } from "../../repository";
 import { openTopicStyleChooser } from "./note-style-picker";
@@ -59,14 +59,8 @@ export class TopicProperties {
   private get map(): MapDocument | null {
     return this.host.session().map;
   }
-  private get path(): string {
-    return this.host.session().path;
-  }
   private get notes(): Map<string, Note> {
     return this.host.session().notes;
-  }
-  private get history(): MapSession["history"] {
-    return this.host.session().history;
   }
   private get app(): App {
     return this.host.app();
@@ -98,45 +92,24 @@ export class TopicProperties {
   /** Sets a hypothesis's strength: the note's frontmatter and Map.md in one undoable step (undo writes the old note text back). */
   async changeHypothesisStrength(node: MapNode, strength: HypothesisStrength): Promise<void> {
     if (!this.map || !this.host.cardContext().relationsEnabled() || !this.cardContext.isHypothesis(node.id)) return;
-    const viewport = clone(this.map.viewport);
-    const entry = await this.mapWrite
-      .beginMapTransaction()
-      .rewriteNote(node.path, (path, _attachment, scoped) => scoped.writeHypothesisStrength(path, strength))
-      .editMap(this.path, map => {
-        map.viewport = clone(viewport);
-      })
-      .commit({ deferRebuild: true, label: t("ui.hypothesis_strength") });
-    this.history.push(entry);
-    await this.mapWrite.refreshAfterSavedChange();
+    await this.mapWrite.editNotes([node], (path, scoped) => scoped.writeHypothesisStrength(path, strength), {
+      label: t("ui.hypothesis_strength")
+    });
   }
   /** Sets a hypothesis's leaning: the note's frontmatter (plus a weak strength when a none must lift) and Map.md in one undoable step. */
   async changeHypothesisLeaning(node: MapNode, leaning: HypothesisLeaning): Promise<void> {
     if (!this.map || !this.host.cardContext().relationsEnabled() || !this.cardContext.isHypothesis(node.id)) return;
-    const viewport = clone(this.map.viewport);
-    const entry = await this.mapWrite
-      .beginMapTransaction()
-      .rewriteNote(node.path, (path, _attachment, scoped) => scoped.writeHypothesisLeaning(path, leaning))
-      .editMap(this.path, map => {
-        map.viewport = clone(viewport);
-      })
-      .commit({ deferRebuild: true, label: t("ui.hypothesis_leaning") });
-    this.history.push(entry);
-    await this.mapWrite.refreshAfterSavedChange();
+    await this.mapWrite.editNotes([node], (path, scoped) => scoped.writeHypothesisLeaning(path, leaning), {
+      label: t("ui.hypothesis_leaning")
+    });
   }
   /** Sets a topic's type: the note's `topic-kind` and Map.md (viewport only) in one undoable step. Id, parent and relations are not touched. */
   async changeTopicKind(node: MapNode, kind: TopicKind): Promise<void> {
     if (!this.map || !this.host.cardContext().relationsEnabled() || this.cardContext.topicKindOf(node.id) === kind)
       return;
-    const viewport = clone(this.map.viewport);
-    const entry = await this.mapWrite
-      .beginMapTransaction()
-      .rewriteNote(node.path, (path, _attachment, scoped) => scoped.writeTopicKind(path, kind))
-      .editMap(this.path, map => {
-        map.viewport = clone(viewport);
-      })
-      .commit({ deferRebuild: true, label: t("ui.topic_type") });
-    this.history.push(entry);
-    await this.mapWrite.refreshAfterSavedChange();
+    await this.mapWrite.editNotes([node], (path, scoped) => scoped.writeTopicKind(path, kind), {
+      label: t("ui.topic_type")
+    });
   }
   /** Markers can be edited only on an ordinary editable map: not an AIM map or the select mode. */
   markersEditable(node: MapNode): boolean {
@@ -145,16 +118,9 @@ export class TopicProperties {
   /** Toggles one marker: the note's `topic-markers` and Map.md (viewport only) in one undoable step. */
   async changeTopicMarker(node: MapNode, id: TopicMarker): Promise<void> {
     if (!this.map || !this.markersEditable(node)) return;
-    const viewport = clone(this.map.viewport);
-    const entry = await this.mapWrite
-      .beginMapTransaction()
-      .rewriteNote(node.path, (path, _attachment, scoped) => scoped.writeTopicMarkers(path, id))
-      .editMap(this.path, map => {
-        map.viewport = clone(viewport);
-      })
-      .commit({ deferRebuild: true, label: t("ui.topic_markers") });
-    this.history.push(entry);
-    await this.mapWrite.refreshAfterSavedChange();
+    await this.mapWrite.editNotes([node], (path, scoped) => scoped.writeTopicMarkers(path, id), {
+      label: t("ui.topic_markers")
+    });
   }
   /**
    * Sets (or, with null, clears) the topic colour of one topic, or of the topic and all its descendants (folded ones too),
@@ -176,19 +142,9 @@ export class TopicProperties {
       .filter((item): item is MapNode => !!item && !!this.notes.get(item.id))
       .filter(item => (TOPIC_COLORS.find(id => id === this.notes.get(item.id)?.color) ?? null) !== color);
     if (!targets.length) return;
-    const viewport = clone(this.map.viewport);
-    let transaction = this.mapWrite.beginMapTransaction();
-    for (const target of targets)
-      transaction = transaction.rewriteNote(target.path, (path, _attachment, scoped) =>
-        scoped.writeTopicColor(path, color)
-      );
-    const entry = await transaction
-      .editMap(this.path, map => {
-        map.viewport = clone(viewport);
-      })
-      .commit({ deferRebuild: true, label: t("ui.topic_color") });
-    this.history.push(entry);
-    await this.mapWrite.refreshAfterSavedChange();
+    await this.mapWrite.editNotes(targets, (path, scoped) => scoped.writeTopicColor(path, color), {
+      label: t("ui.topic_color")
+    });
   }
   /**
    * Sets the whitelisted styles of one topic, or of the topic and all its descendants (folded ones too), in one undoable
@@ -204,19 +160,9 @@ export class TopicProperties {
       .filter((item): item is MapNode => !!item && !!this.notes.get(item.id))
       .filter(item => this.cardMarks.styleOf(item.id).join() !== wanted.join());
     if (!targets.length) return;
-    const viewport = clone(this.map.viewport);
-    let transaction = this.mapWrite.beginMapTransaction();
-    for (const target of targets)
-      transaction = transaction.rewriteNote(target.path, (path, _attachment, scoped) =>
-        scoped.writeTopicStyle(path, { set: wanted })
-      );
-    const entry = await transaction
-      .editMap(this.path, map => {
-        map.viewport = clone(viewport);
-      })
-      .commit({ deferRebuild: true, label: t("ui.topic_style") });
-    this.history.push(entry);
-    await this.mapWrite.refreshAfterSavedChange();
+    await this.mapWrite.editNotes(targets, (path, scoped) => scoped.writeTopicStyle(path, { set: wanted }), {
+      label: t("ui.topic_style")
+    });
   }
   /**
    * Sets (or, with null, clears) the colour of every selected topic in one undoable step (P1.9). It rechecks the Color
@@ -285,16 +231,9 @@ export class TopicProperties {
       write: ref =>
         this.mapQueue.enqueue(async () => {
           if (!this.map) return;
-          const viewport = clone(this.map.viewport);
-          const entry = await this.mapWrite
-            .beginMapTransaction()
-            .rewriteNote(path, (target, _attachment, scoped) => scoped.writeNoteStyle(target, ref))
-            .editMap(this.path, map => {
-              map.viewport = clone(viewport);
-            })
-            .commit({ deferRebuild: true, label: t("ui.note_style") });
-          this.history.push(entry);
-          await this.mapWrite.refreshAfterSavedChange();
+          await this.mapWrite.editNotes([{ path }], (target, scoped) => scoped.writeNoteStyle(target, ref), {
+            label: t("ui.note_style")
+          });
           refocus();
         })
     });

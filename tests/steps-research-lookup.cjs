@@ -497,6 +497,11 @@ const openFor = (call, names) => {
   return reply({ facts: names.map(name => fact({ fact: `about ${name}`, url: `https://example.org/${encodeURIComponent(name)}` })), notFound: ['the same gap'] });
 };
 
+/** What the estimate says the look-up of a card whose sections the AI settles makes, the settling included. */
+const estimated = basis => {
+  const steps = load('core/research-calls.ts').researchCardSteps({ ...basis, sectionDraft: true });
+  return steps.sections + steps.lookUp;
+};
 test('groups: five settled sections are looked up by three calls at the same time, each section by exactly one, and come back as one look-up', async () => {
   let running = 0, most = 0;
   const rig = sectioned(async (call, names) => { most = Math.max(most, ++running); await new Promise(r => setTimeout(r, 5)); running--; return openFor(call, names); });
@@ -504,6 +509,7 @@ test('groups: five settled sections are looked up by three calls at the same tim
   const finds = rig.calls.slice(1).map(call => call.prompt);
   assert.equal(finds.length, 3);
   assert.equal(most, 3, 'at the same time');
+  assert.equal(rig.calls.length, estimated({ depth: 'normal' }), 'the estimate counts every one of them');
   for (const name of SECTIONS) assert.equal(finds.filter(prompt => prompt.includes(`- ${name} |`)).length, 1, `${name}: one owner`);
   for (const prompt of finds) {
     const named = SECTIONS.filter(name => prompt.includes(`- ${name} |`));
@@ -537,6 +543,7 @@ test('groups: one that fails ends the others and the look-up; Stop ends all of t
   const deep = sectioned(openFor);
   await deep.instance.lookUp(request({ outline: true, researchDepth: 'deep' }), MODEL, 'low');
   assert.equal(deep.calls.length, 2);
+  assert.equal(deep.calls.length, estimated({ depth: 'deep' }));
 });
 
 test('groups: the card sees one attempt; it writes once all write, and "slow" lasts until none is waiting', () => {

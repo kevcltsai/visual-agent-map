@@ -7,6 +7,7 @@ import { isManagedMapPath, type Note } from "../../repository";
 import { clearOfTexts } from "../../map-layout-text";
 import { addAnalysisTree } from "../../core/analysis-commit-here";
 import { bookTreeNodes, bookTreeRelations, planBookTree } from "../../core/book-tree";
+import { bookTreeOverText } from "./book-pipeline-start-modal";
 import type VisualAgentMapPlugin from "../../main";
 import type { TopicSelection } from "./topic-selection";
 
@@ -115,7 +116,13 @@ export class BookTreeBuild {
     }
     if (!made) return false;
     // Made on the way to a book: the book starts right after, and its own bar says the rest.
-    if (!sourceId) new Notice(t("ui.book_tree_made_0", String(plan.chapters.length)));
+    if (!sourceId)
+      new Notice(
+        [
+          t("ui.book_tree_made_0", String(plan.chapters.length)),
+          ...(plan.over ? [bookTreeOverText(plan.over)] : [])
+        ].join("\n")
+      );
     const root = this.host.map()?.nodes.find(node => node.id === made?.id);
     if (!root) return false;
     this.host.selection().setSelected(root.id);

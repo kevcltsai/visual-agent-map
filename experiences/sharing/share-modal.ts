@@ -16,13 +16,12 @@ import {
 } from "./share-build";
 import {
   ShareExporter,
-  sharedAsBook,
-  shareTitleOf,
   type ShareLayout,
   type ShareBuildResult,
   type ShareProgress,
   type ShareSource
 } from "./share-exporter";
+import { sharedAsBook, shareTitleOf } from "./share-book";
 import {
   SHARE_DEFAULT_INCLUDE_DETAIL,
   SHARE_SIZE_SUGGEST_NO_IMAGES_BYTES,

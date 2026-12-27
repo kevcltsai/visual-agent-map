@@ -353,6 +353,21 @@ for (const [width, height] of [[375, 640], [1280, 800]]) {
     for (const right of report.charts) assert.ok(right <= report.vw + 1, `a chart stays on the screen: ${seen}`);
   });
 }
+test('sharing ebook reader: in a 圖集 a section with one picture shows the cover its owner chose, and not one the book found (headless Chrome, 1280x800)', async t => {
+  // A card with nothing under it: its cover and one picture in its text.
+  const file = variantFile('atlas-own-cover', data => {
+    Object.assign(data, JSON.parse(fs.readFileSync(atlasPictureFile(), 'utf8')));
+    const leaf = data.nodes.find(node => node.id === 'a1');
+    leaf.cover = { asset: 'cover' };
+    leaf.detailHtml = data.nodes.find(node => node.id === 'water').detailHtml;
+  });
+  const images = own =>
+    bookPage(t, `atlas-own-cover-${own}`, ['--ebook', '--kind', 'atlas', ...(own ? ['--own-covers', 'a1'] : [])], 1280, 800, async ({ evaluate }) => { await atlasSettle(evaluate); return evaluate(`(() => { const all = Array.from(document.querySelectorAll('main.at > section')); const at = all.findIndex(s => s.id === 'a1'); return all.slice(at, at + 2).map(s => Array.from(s.querySelectorAll('img'), i => i.naturalWidth)); })()`); }, file);
+  const found = await images(false);
+  if (!found) return;
+  assert.deepEqual(found[0], [180], 'the picture of the text alone');
+  assert.deepEqual(await images(true), [[160], [180]], 'the cover first, then the picture of the text');
+});
 test('sharing ebook reader: a flowchart in a 圖集 card has label text that stands clearly out from its box (headless Chrome, 1280x800)', async t => {
   const probe = `(() => { const pen = document.createElement('canvas').getContext('2d'); const rgb = value => { pen.clearRect(0, 0, 1, 1); pen.fillStyle = '#000'; pen.fillStyle = value; pen.fillRect(0, 0, 1, 1); return Array.from(pen.getImageData(0, 0, 1, 1).data).slice(0, 3); };
     const lum = ([r, g, b]) => { const f = c => { c /= 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };

@@ -1,5 +1,6 @@
 import type { ChatTurns } from "./chat-turns";
-import { bookRootOf, bookScopeNodes, bookTreeNodes, planBookTree } from "../../core/book-tree";
+import { bookIdOfTree, openBook } from "../../core/book-pipeline/books";
+import { bookRootOf, bookTreeRoots, bookScopeNodes, bookTreeNodes, planBookTree } from "../../core/book-tree";
 import { bookLanguage } from "../../core/book-pipeline/run-models";
 import { aiToolMissing } from "./book-ai-gate";
 import { refusedWithoutWeb } from "./web-switch";
@@ -42,6 +43,8 @@ import {
   BookSourcePick,
   bookMaterial,
   bookSourceTrees,
+  bookTreesToPick,
+  meantSourceTree,
   picksOf,
   sourceTreeRows,
   type BookMaterial
@@ -140,7 +143,7 @@ export class BookStart {
   }
   /** The bar's "Book settings": the root topic's six settings as the run reads them (its own value, else the plan's decision), read-only. */
   async showBookSettings(): Promise<void> {
-    const root = this.map ? bookRootOf(this.map.nodes) : undefined;
+    const root = this.map ? bookRootOf(this.map) : undefined;
     const run = this.map ? readBookPipeline(this.map) : undefined;
     try {
       if (!root) throw new Error("missing");
@@ -185,7 +188,8 @@ export class BookStart {
   /** What the start window would be about; `startable`: it can open, else the entry answers with its own sentence. */
   private startsWith(
     material: BookMaterial | undefined,
-    restartAsked: boolean
+    restartAsked: boolean,
+    of: MapDocument | null = this.map
   ): {
     preview: ReturnType<BookStart["bookTreePreview"]>;
     map: MapDocument;
@@ -194,14 +198,14 @@ export class BookStart {
     restart: boolean;
     startable: boolean;
   } | null {
-    if (!this.map) return null;
+    if (!of) return null;
     // A map with research and no book yet: the card opens on the book tree that Start will make (nothing is on the map until then).
     // A title alone whose note is still empty becomes the book's own root; one with text in it stays as it is, the book grows beside it.
-    const title = material?.kind === "title" ? this.map.nodes.find(node => node.id === material.sourceId) : undefined;
+    const title = material?.kind === "title" ? of.nodes.find(node => node.id === material.sourceId) : undefined;
     const inPlace = !!title && (title.treeKind === "book" || !this.notes.get(title.id)?.detail.trim());
     const preview = inPlace ? null : this.bookTreePreview(material);
-    const map = preview?.map ?? this.map;
-    const scoped = bookScopeNodes(map.nodes);
+    const map = preview?.map ?? of;
+    const scoped = bookScopeNodes(map);
     const roots = scoped.filter(node => !node.parentId);
     // A map with a run still going (or one that cannot be read) has nothing to confirm: the entry answers with its own sentence.
     // So does a map without exactly one root topic: the card would only lead to the same refusal.
@@ -213,11 +217,31 @@ export class BookStart {
     const startable = free && roots.length === 1 && (scoped.length >= 2 || !!material);
     return { preview, map, roots, existing, restart, startable };
   }
+  /**
+   * Which book tree a start is about, on a map with several: the picked one, the one holding the selected cards, or "ask". Undefined
+   * where nothing is to choose (one book tree or none, a book in the middle of its work, a restart of the open one).
+   */
+  private bookTreeMeant(options: {
+    restart?: boolean;
+    tree?: string;
+  }): { tree: string } | { ask: string[] } | undefined {
+    const trees = this.map && !options.restart ? bookTreesToPick(this.map) : [];
+    if (!this.map || !trees.length) return undefined;
+    if (options.tree && trees.includes(options.tree)) return { tree: options.tree };
+    const tree = meantSourceTree(this.map, trees, this.host.bookTrees().selectedCards());
+    return tree ? { tree } : { ask: trees };
+  }
+  /** Opens the book of another tree of this map, as it was left: its bar takes the place of the one shown now. */
+  private openBookOf(path: string, tree: string): Promise<void> {
+    return this.bookBar.bookEntry(() => this.plugin.bookPipelineRuns.openBook(path, tree));
+  }
   /** Whether a press of 圖文書 leads straight to its start window: nothing is asked, refused or set up first. */
   opensWindow(): boolean {
     if (!this.path || !this.map || this.plugin.settings.webResearch === false || this.bookBar.isV2BookMap())
       return false;
     if (aiToolMissing(this.plugin)) return false;
+    // Several book trees: a press asks which one, or opens the book of the selected one.
+    if (bookTreesToPick(this.map).length) return false;
     const material = bookMaterial(this.map, this.host.bookTrees().selectedCards(), {});
     if (!material && bookSourceTrees(this.map).length > 1) return false;
     return !!this.startsWith(material, false)?.startable;
@@ -229,6 +253,8 @@ export class BookStart {
       prefill?: { reader?: string; minutes: number };
       /** The tree the owner picked when asked which one. */
       sourceId?: string;
+      /** The book tree the owner picked when the map holds several. */
+      tree?: string;
       /** "Use the whole tree": the selection is not the book's material. */
       whole?: boolean;
     } = {}
@@ -239,19 +265,29 @@ export class BookStart {
       return;
     }
     const path = this.path;
-    // No book yet: the book is made of what is selected, else of the whole tree; with several trees and none meant the owner is asked once.
-    const trees = bookSourceTrees(this.map);
-    const material = bookMaterial(this.map, this.host.bookTrees().selectedCards(), options);
-    if (!material && trees.length > 1) {
-      const rows = sourceTreeRows(this.map, trees, id => this.notes.get(id)?.title ?? "");
-      this.host.openMapModal(
-        new BookSourcePick(this.app, rows, sourceId => {
-          if (!this.closed && this.path === path) void this.startBookPipelineFromUi({ ...options, sourceId });
-        })
+    const pick = (trees: readonly string[], onPick: (rootId: string) => object): void =>
+      void this.host.openMapModal(
+        new BookSourcePick(
+          this.app,
+          sourceTreeRows(this.map!, trees, id => this.notes.get(id)?.title ?? ""),
+          rootId => {
+            if (!this.closed && this.path === path)
+              void this.startBookPipelineFromUi({ ...options, ...onPick(rootId) });
+          }
+        )
       );
-      return;
-    }
-    const about = this.startsWith(material, options.restart === true);
+    // Several book trees: the selected one, else the owner is asked. A tree whose book was put aside is opened again as it was left.
+    const meant = this.bookTreeMeant(options);
+    if (meant && "ask" in meant) return pick(meant.ask, tree => ({ tree }));
+    const tree = meant && meant.tree !== bookRootOf(this.map)?.id ? meant.tree : undefined;
+    if (tree && bookIdOfTree(this.map, tree)) return this.openBookOf(path, tree);
+    const opened = { ...this.map };
+    if (tree) openBook(opened, tree);
+    // No book yet: the book is made of what is selected, else of the whole tree; with several trees and none meant the owner is asked once.
+    const trees = bookSourceTrees(opened);
+    const material = bookMaterial(opened, this.host.bookTrees().selectedCards(), options);
+    if (!material && trees.length > 1) return pick(trees, sourceId => ({ sourceId }));
+    const about = this.startsWith(material, options.restart === true, opened);
     if (!about) return;
     const { preview, map, roots, existing, restart } = about;
     if (!about.startable) return this.bookBar.bookEntry(() => this.plugin.startBookPipeline(path));
@@ -287,10 +323,12 @@ export class BookStart {
       cards: startOrder.length,
       // With one tree there is nothing to mix up.
       ...(preview && trees.length > 1 ? { treeTitle: this.notes.get(preview.sourceId)?.title } : {}),
+      ...(!preview && root && bookTreeRoots(map.nodes).length > 1 ? { treeTitle: this.notes.get(root.id)?.title } : {}),
       material: {
         kind: material?.kind ?? "all",
         count: material?.cards.length ?? startOrder.length,
-        title: material ? this.notes.get(material.sourceId)?.title : undefined
+        title: material ? this.notes.get(material.sourceId)?.title : undefined,
+        over: preview?.over
       },
       ...(material?.kind === "picked" || material?.kind === "branch"
         ? { onWholeTree: () => void this.startBookPipelineFromUi({ ...options, whole: true }) }
@@ -336,7 +374,7 @@ export class BookStart {
           let target = root;
           if (preview) {
             if (!(await this.host.bookTrees().makeBookFrom(preview.sourceId, material && picksOf(material)))) return;
-            target = this.map ? bookRootOf(this.map.nodes) : undefined;
+            target = this.map ? bookRootOf(this.map) : undefined;
             if (!target) return;
           }
           // The models picked in the card are saved only now (a Cancel leaves the settings as they were); the run reads them from there.
@@ -358,6 +396,7 @@ export class BookStart {
             await this.plugin.repo.writeBookKind(target.path, kind);
           await this.plugin.startBookPipeline(path, {
             ...(restart ? { restart: true } : {}),
+            ...(tree ? { tree } : {}),
             ...(chosen ? { language: chosen } : {})
           });
         });
@@ -421,7 +460,7 @@ export class BookStart {
    */
   private bookTreePreview(
     material: BookMaterial | undefined
-  ): { map: MapDocument; sourceId: string; titles: Map<string, string> } | null {
+  ): { map: MapDocument; sourceId: string; titles: Map<string, string>; over: number } | null {
     const map = this.map;
     if (!map || !material) return null;
     const { sourceId } = material;
@@ -440,6 +479,7 @@ export class BookStart {
     return {
       map: { ...map, nodes: [...map.nodes, ...bookTreeNodes(plan, blank)] },
       sourceId,
+      over: plan.over,
       titles: new Map(cards.map(card => [card.id, card.title]))
     };
   }
@@ -533,9 +573,11 @@ export function bookReadiness(
   map: MapDocument | null | undefined
 ): { ok: true } | { ok: false; reason: "root" | "empty" | "exists" } {
   if (map && bookSourceTrees(map).length) return { ok: true };
-  const nodes = bookScopeNodes(map?.nodes ?? []);
+  const nodes = bookScopeNodes(map ?? { nodes: [] });
   const roots = nodes.filter(node => !node.parentId);
   if (!nodes.some(node => node.parentId)) return { ok: false, reason: "empty" };
+  // Several book trees: the start asks which one.
+  if (map && bookTreesToPick(map).length) return { ok: true };
   if (roots.length !== 1) return { ok: false, reason: "root" };
   if (!map || readBookPipeline(map).kind !== "absent") return { ok: false, reason: "exists" };
   return { ok: true };

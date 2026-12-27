@@ -2965,7 +2965,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.settings_auto_short_research_cost": "每個新卡片最多增加 3 次 AI 呼叫：查資料、寫作、找圖；關閉上網研究時 1 次",
   "ui.settings_max_auto_calls_name": "一次自動作業最多幾次 AI 呼叫",
   "ui.settings_max_auto_calls_desc":
-    "心智圖對話自動執行到大約這個次數就會停下來問你。次數是估算值，實際可能多幾次。圖文書至少可用這麼多次（大型圖文書會依估算給更多）。",
+    "只管心智圖對話：自動執行到大約這個次數就會停下來問你。次數是估算值，實際可能多幾次。圖文書不照這個上限，會依它的大小用更多次。要限制圖文書，開始時在「更多設定」改「token 上限」。",
   "ui.settings_max_auto_calls_cost": "上限越高越能一次做完，用量也可能越多",
   "ui.settings_max_auto_calls_0": "{0} 次",
   "ui.settings_group_notes": "筆記",
@@ -3598,7 +3598,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.book_map_replan": "重新規劃",
   "ui.book_map_keep": "照舊跑完（不含新卡）",
   "ui.book_refused_empty": "還不能做成圖文書：最上層卡片底下還沒有章節卡片。先在最上層卡片底下加上章節卡片就可以。",
-  "ui.book_refused_not_stopped": "圖文書正停在檢查點。請先停止，再放棄。",
+  "ui.book_refused_not_stopped": "圖文書剛剛變了，請再按一次。",
   "ui.book_refused_notes_busy": "這一章的備註正在套用中。",
   "ui.book_refused_drive_running": "圖文書正在執行中，請等它停止或完成後再套用備註。",
   "ui.book_dedupe_done_0_1": "已移除 {0} 張重複圖片（{1} 章）",
@@ -3628,11 +3628,13 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.book_abandon": "放棄這本",
   "ui.book_remove": "改回一般心智圖",
   "ui.book_abandon_title": "放棄這本圖文書？",
+  "ui.book_abandon_title_0": "放棄圖文書〈{0}〉？",
   "ui.book_abandon_body":
     "已寫好的章節會保留書的正文，不會變回寫書前的內容。只會拿掉這條進度列、全書企劃和章節裡的校對提示框，心智圖會變回一般心智圖；筆記裡其他圖文書留下的區塊會留著。之後按「圖文書」可以重新開始。",
   "ui.book_abandon_confirm": "確定放棄",
   "ui.book_abandon_tree": "圖文樹會從心智圖收走，章節筆記移到「未歸類」。研究卡全部留著，關掉 VAM 前都可以復原。",
   "ui.book_remove_title": "改回一般心智圖？",
+  "ui.book_remove_title_0": "把〈{0}〉改回一般心智圖？",
   "ui.book_remove_body":
     "這本書已經完成。章節卡片會保留書的正文和圖片，不會變回寫書前的內容。只會拿掉這條進度列、全書企劃和章節裡的校對提示框；筆記裡其他圖文書留下的區塊和「仍有問題」頁會留著，可以自己刪。之後按「圖文書」可以重新開始。",
   "ui.book_abandoned":
@@ -4071,6 +4073,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.book_bar_back_plan": "回去改企劃",
   "ui.book_bar_unfinished_0": "還有 {0} 項要你看",
   "ui.book_bar_unchecked": "已寫完・有內容沒查完",
+  "ui.book_bar_named_0_1": "圖文書〈{0}〉：{1}",
   "ui.book_unfinished_open_chapter": "打開這一章",
   "ui.book_unfinished_open_issue": "看問題說明",
   "ui.book_share_unfinished_0_1": "這本書還沒完成：{0} 項需要你看。仍可分享。\n{1}",
@@ -4079,6 +4082,8 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.book_tree_made_0": "已建立圖文樹，共 {0} 章。每章連回它來自的卡片，沒有複製內容。",
   "ui.book_tree_unavailable": "這張心智圖不能加圖文樹。",
   "ui.book_tree_failed": "無法建立圖文樹，心智圖維持原樣。",
+  "ui.book_tree_over_0_1":
+    "另有 {0} 張沒做成章：一棵圖文樹最多先放 {1} 章。要放進書裡，就在做好的圖文樹加上它們的卡片。",
   "ui.book_item_skip": "略過",
   "ui.book_item_skip_all": "略過全部 {0} 項",
   "ui.book_item_unskip": "還原",

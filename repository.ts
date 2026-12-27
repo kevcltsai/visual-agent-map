@@ -110,6 +110,8 @@ import { MapDocument, MapNode, serializeMap, parseMap } from "./map-model";
 import { normalizeReasoningLevel } from "./ai/task-policy";
 import { standardTemplate, type DetailTemplate } from "./ai/detail-templates";
 import { DETAIL_AI_HASH_KEY, newSummaryFields, readSummaryHashes, readDetailAiHash } from "./core/detail-ai-hash";
+import { readableNote, withOwnFootnotes } from "./core/moved-footnotes";
+import { CheckedTexts } from "./core/checked-texts";
 import { NoteUserWords, type WordsOptions } from "./core/note-user-words";
 import { patchResearchMarks, readResearchMarks } from "./core/research-marks";
 import { readOnce, type NoteReadContext } from "./core/note-read-context";
@@ -394,7 +396,7 @@ function guardWrites<T extends object>(
 }
 
 /** What a new card's note starts with (see `Repository.createNote`). */
-export type NewNoteInitial = Pick<NotePatch, "detail" | "thinkingOrigin" | "summary" | "researchMode" | "tagNames"> & {
+export type NewNoteInitial = Parameters<typeof newSummaryFields>[1] & {
   topicKind?: TopicKind;
   /** Deprecated alias of `topicKind: "hypothesis"`, kept per decision #30. */
   hypothesis?: true;
@@ -445,10 +447,9 @@ export class Repository {
   private readonly writtenCoordinates = new Map<string, string>();
 
   /** Who wrote which sentence of the cards. */
-  readonly userWords = new NoteUserWords(
-    raw => this.readableNote(raw),
-    (raw, fm) => this.scaffoldLanguage(raw, fm)
-  );
+  readonly userWords = new NoteUserWords(readableNote, (raw, fm) => this.scaffoldLanguage(raw, fm));
+
+  readonly checkedTexts = new CheckedTexts(); // what the cards said when they were held against their pages
 
   constructor(
     app: App,
@@ -735,17 +736,12 @@ export class Repository {
     return { note: await this.parseNote(path, content, map, ctx), content };
   }
 
-  /** The text of a note file as its sections are read: the stored research plan is not part of any section, so it goes first. */
-  private readableNote(raw: string): string {
-    return decodeCalloutSections(upgradeLegacyAimText(readTags(withoutPlanRegions(raw))));
-  }
-
   /** Parses already-read note content; `readNote` reads the file once and calls this. */
   private async parseNote(path: string, source: string, map?: MapDocument, ctx?: NoteReadContext): Promise<Note> {
     const raw = withoutPlanRegions(source);
     // From the path, not the file: a card shown before its note is written has none (see `noteFromContent`).
     const basename = path.slice(path.lastIndexOf("/") + 1).replace(/\.[^.]*$/, ""),
-      content = this.readableNote(raw),
+      content = readableNote(raw),
       fm = frontmatter(content);
     const status = text(fm.status, "idea");
     const normalized = status === "review" || status === "accepted" ? "completed" : status;
@@ -760,7 +756,7 @@ export class Repository {
       links = readTopicLinks(fm),
       color = readTopicColor(fm),
       style = readTopicStyle(fm);
-    return {
+    return this.checkedTexts.with({
       title: noteTitle(content, fm, basename),
       summary: section(content, "Current Summary") || text(fm.summary, placeholder(this.noteLanguage)),
       prompt: section(content, "Prompt"),
@@ -823,7 +819,7 @@ export class Repository {
       sourcePaths: Array.isArray(fm["source-notes"])
         ? fm["source-notes"].filter((value): value is string => typeof value === "string" && Boolean(value))
         : []
-    };
+    });
   }
 
   /**
@@ -1025,7 +1021,8 @@ export class Repository {
     return writeTags(next, patch.aiDetail ? "ai" : (options.words ?? "user"), saved, patch.tagNames);
   }
 
-  private patchedNoteBody(path: string, content: string, asked: NotePatch, options: NoteWriteOptions): string {
+  private patchedNoteBody(path: string, stored: string, asked: NotePatch, options: NoteWriteOptions): string {
+    const content = withOwnFootnotes(stored);
     const fm = frontmatter(content);
     // Every AI write of a note comes through here: what the user wrote is put back before anything is saved.
     const words = this.userWords.write(path, content, asked, options, fm);
@@ -1182,7 +1179,7 @@ export class Repository {
     words.stamp(fm, this.userWords.detailIn(file()));
     if (patch.alignedTo !== undefined)
       patch.alignedTo.length ? (fm[ALIGNED_TO_KEY] = patch.alignedTo) : delete fm[ALIGNED_TO_KEY];
-    patchResearchMarks(fm, patch, raw => this.readableNote(raw), content, file);
+    patchResearchMarks(fm, patch, readableNote, content, file);
     this.userWords.stampSummary(fm, patch, content, file);
     return file();
   }
@@ -1259,7 +1256,7 @@ export class Repository {
       "topic-state": "active",
       "agent-map-id": map.id,
       title,
-      ...newSummaryFields(placeholder(this.noteLanguage), withoutMarkersIn("summary", initial.summary ?? "")),
+      ...newSummaryFields(placeholder(this.noteLanguage), initial),
       model,
       "model-source": modelSource,
       ...(initial.researchMode ? { "research-mode": initial.researchMode } : {}),

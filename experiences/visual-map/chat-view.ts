@@ -31,6 +31,7 @@ export type ChatView = Pick<
   | "hasQueuedSteers"
   | "hasTurn"
   | "isBusy"
+  | "stageKind"
   | "markImagesRunning"
   | "markStopped"
   | "markTurn"

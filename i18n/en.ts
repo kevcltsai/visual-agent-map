@@ -28,6 +28,10 @@ export const en = {
   "ui.background_research_done_0": "Research finished: {0}",
   "ui.background_synthesis_directions_ready": "Synthesis directions are ready.",
   "ui.integration_failed": "Integration failed. Your selected cards are preserved.",
+  "ui.integration_draft_kept":
+    "This card or a card below it changed while AI was combining them, so what AI wrote waits as a draft and your words are untouched. Open “to look at” above the map to use it or not.",
+  "ui.integration_draft_about":
+    "This card or a card below it changed while AI was combining them; this text does not have those changes. “Use this one” writes it into the card and keeps the sentences you wrote; Undo takes it back. It uses no more AI. The draft and the old version are kept until you close Obsidian.",
   "ui.synthesis_saved_refresh_failed":
     "The new card was saved, but links could not refresh. Reopen the map or run workspace recovery; do not retry the synthesis.",
   "ui.try_again": "Try again",
@@ -64,7 +68,7 @@ export const en = {
   "ui.analysis_build_choose_scope": "Choose a scope first.",
   "ui.analysis_build_goal_label": "Topic / goal",
   "ui.analysis_build_goal_placeholder": "What do you want to find out or decide?",
-  "ui.analysis_build_framework_label": "Framework (optional, one dimension per line)",
+  "ui.analysis_build_framework_label": "Framework (optional; separate aspects with a new line or a comma)",
   "ui.analysis_build_framework_placeholder": "Dimensions the tree must cover, in order",
   "ui.analysis_build_generate": "Generate outline",
   "ui.analysis_build_stop": "Stop",
@@ -244,7 +248,8 @@ export const en = {
   "ui.task_error": "Task error",
   "ui.cancel": "Cancel",
   "ui.create_an_empty_mind_map": "Create an empty mind map",
-  "ui.outline_error_no_headings": "No Markdown headings were found. Start each card with #, ## or ###.",
+  "ui.outline_error_no_headings":
+    "No headings or list found. Start each card with #, ## or ###, or with - and indent its subcards.",
   "ui.outline_error_empty_title": "Line {0}: this heading has no text.",
   "ui.outline_error_multiple_roots":
     "Line {0}: only one top-level heading is allowed. Use a single # as the top-level card.",
@@ -255,8 +260,11 @@ export const en = {
   "ui.outline_error_title_brackets":
     "Line {0}: a heading cannot contain [[ or ]]; they would break the note's links. Edit the line and try again.",
   "ui.outline_error_vam_note": "This looks like a Visual Agent Map note or map file, not an outline.",
+  "ui.outline_error_text_too_long": "The text is longer than {0} characters.",
+  "ui.outline_error_bad_title": "Line {0}: this title holds characters or marks that a title cannot have.",
   "ui.outline_warning_skipped_level":
     "Line {0}: a heading level was skipped; it is placed under the nearest higher heading.",
+  "ui.outline_warning_skipped_lines": "{0} lines of properties, comments, code or math are not imported.",
   "ui.outline_warning_duplicate_title": 'Line {0}: "{1}" appears more than once; each copy becomes its own card.',
   "ui.outline_warning_filename_collision":
     'Line {0}: "{1}" gets the same file name as another heading; a number is added.',
@@ -270,11 +278,14 @@ export const en = {
   "ui.exchange_reason_too_large": "the file is larger than {0} MB",
   "ui.exchange_reason_unsafe": "it contains a DOCTYPE, entity or processing instruction, which are not accepted",
   "ui.exchange_reason_too_big": "it has too many cards, elements or levels",
+  "ui.exchange_reason_too_many_cards_0_1": "it has {0} cards, the limit is {1}",
+  "ui.exchange_reason_too_deep_0_1": "line {0} is more than {1} levels deep",
   "ui.exchange_reason_invalid": "it is not a valid OPML or FreeMind outline",
   "ui.exchange_reason_unreadable": "the file could not be read",
   "ui.exchange_export_opml": "Export as OPML",
   "ui.exchange_export_freemind": "Export as FreeMind (.mm)",
   "ui.exchange_exported": "Exported to {0}",
+  "ui.exchange_exported_one_way_0_1": "Exported to {0}. This file cannot be imported here again: {1}.",
   "ui.exchange_export_failed":
     "The file was not exported. Check that the vault can be written to and the disk has free space, then try again.",
   "ui.ai_status_preparing": "Preparing",
@@ -285,7 +296,7 @@ export const en = {
   "ui.ai_status_failed": "Failed",
   "ui.exchange_export_no_name": "No free file name was found",
   "ui.outline_import_hint":
-    "Paste a heading-only Markdown outline, or generate one with AI from a topic. Each heading becomes a card.",
+    "Paste an outline, or generate one with AI from a topic. Headings (#, ##) or, without headings, list items become cards.",
   "ui.outline_import_text_label": "Outline",
   "ui.outline_import_copy_format": "Copy format instructions",
   "ui.outline_import_format_copied": "Format instructions copied. Paste them to the AI that writes your outline.",
@@ -296,6 +307,8 @@ export const en = {
   "ui.outline_import_preview_empty": "Paste or generate an outline to see the preview.",
   "ui.outline_import_shallow":
     "After creating, run quick research for each subcard, not for the top-level card (a single card is researched itself; uses AI quota)",
+  "ui.outline_import_shallow_off_0":
+    "Quick research will not start: it takes one tree of at most {0} cards. Start the research on the map after adding.",
   "ui.outline_import_add": "Add to mind map",
   "ui.outline_import_placement": "Put it in",
   "ui.outline_import_placement_tree": "This mind map, as a new tree",
@@ -352,6 +365,8 @@ export const en = {
   "ui.tree_proposals_all_merges_0": "Merges are not included ({0}); apply those one by one.",
   "ui.tree_proposals_all_done_0": "Applied: {0}",
   "ui.tree_proposals_all_partly_0_1": "Applied: {0}. Not applied: {1}, each with its reason in the list.",
+  "ui.tree_proposals_pushed_out_0_1":
+    "A map keeps at most {0}. {1} older ones gave way to newer ones and are gone from here; research those cards again and the AI can propose them again.",
   "ui.support_uses_figure_0": "Uses the figure “{0}”",
   "ui.research_plan_failed_0": "Research plan failed, no card started: {0}",
   "ui.research_plan_not_saved_0":
@@ -806,6 +821,7 @@ export const en = {
   "ui.more_options_place_0": "Goes to: {0}",
   "ui.more_options_quick_research": "With quick research",
   "ui.more_options_framework_0": "Framework lines: {0}",
+  "ui.more_options_no_quick_research": "No quick research this time",
   "ui.reader_toggle": "Reader",
   "ui.additional_map_management_actions": "Additional map management actions.",
   "ui.rename_mind_map": "Rename mind map",
@@ -1012,7 +1028,7 @@ export const en = {
     '{0} summary(ies) of unknown origin were updated. To get the old text back, right-click the card before you close Obsidian and choose More > "Open the earlier version".',
   "ui.export_or_share_map": "Export or share map",
   "ui.share": "Share",
-  "ui.share_markdown": "Markdown",
+  "ui.share_markdown": "Markdown (titles and conclusions)",
   "ui.share_png": "Image (PNG)",
   "ui.share_svg": "Vector (SVG)",
   "ui.share_html": "Web page (HTML)",
@@ -1701,7 +1717,7 @@ export const en = {
     "the AI was not shown this card's note in full; select the card and send the message again",
   "ui.map_chat_skip_topic_changed": "the card changed after you sent the message; send it again",
   "ui.map_chat_not_undoable":
-    "Undo takes back this reply’s changes, but not the AI work it started (research, expand, integrate, rating, merge, picture search); that work records its own undo step when it finishes. Once it writes to these cards, this reply can no longer be undone.",
+    "Undo takes back this reply’s changes and stops the AI work it started that is still running (research, expand, integrate, merge, picture search). What that work has written already stays and has its own undo steps. Once it writes to these cards, this reply can no longer be undone.",
   "ui.map_chat_undo_label": "AI chat reply",
   "ui.map_chat_undo_files_changed": "Files have changed since; this cannot be undone.",
   "ui.map_chat_undo_missing": "The changes of this AI reply were saved, but they cannot be undone with Undo.",
@@ -2072,7 +2088,7 @@ export const en = {
   "ui.map_chat_canvas_plan": "Once you confirm the plan, the map appears here.",
   "ui.map_chat_plan_replace_hint": "Sending a new message cancels this plan.",
   "ui.map_chat_plan_irreversible":
-    "Undo takes back the changes, but not the AI work this plan starts. Once that work writes to these cards, this reply can no longer be undone.",
+    "Undo takes back the changes and stops the AI work this plan started that is still running. Once that work writes to these cards, this reply can no longer be undone.",
   "ui.map_chat_plan_mark_delete": "Removes",
   "ui.map_chat_plan_title_applied": "Applied plan",
   "ui.map_chat_plan_title_cancelled": "Cancelled plan",
@@ -3655,7 +3671,14 @@ export const en = {
   "ui.topic_chat_source_text":
     "This answer drew on your data sources, so you see its changes before they are made; please use the AI chat in the left sidebar.",
   "ui.exchange_reason_invalid_line_0": "it is not a valid OPML or FreeMind outline (line {0})",
+  "ui.exchange_reason_note_too_long_0_1": "the note on line {0} is longer than {1} characters",
+  "ui.exchange_reason_note_start_0":
+    "the note on line {0} starts with --- or holds marks of Visual Agent Map's own files",
+  "ui.exchange_reason_empty": "there are no cards in it",
   "ui.exchange_import_safety": "Only titles and notes were imported; icons, links and styles are not brought in.",
+  "ui.exchange_import_untitled_0_1": 'Rows with content but no title: {0}. Their cards are named "{1}".',
+  "ui.exchange_import_empty_rows_0": "Empty rows left out: {0}.",
+  "ui.exchange_importing_0": "Importing {0} cards, please wait.",
   "ui.invalid_merged_json":
     "The merged contents are not valid JSON: check the quotes, commas and braces, then save again.",
   "ui.note_style_folder_open_failed":
@@ -3748,6 +3771,10 @@ export const en = {
     "Repair failed: “{0}” is a file where a folder should be. Rename or move that file, then repair again.",
   "ui.outline_import_research_gone":
     "Quick research did not start because the imported cards are gone. Select cards and try again.",
+  "ui.outline_draft_about":
+    "You changed this card while AI was writing its summary. “Use this one” replaces the summary the card has now, also one you wrote; Undo takes it back. It uses no more AI. The draft and the old version are kept until you close Obsidian.",
+  "ui.outline_draft_about_preview":
+    "You changed this card while AI was writing its preview. “Use this one” replaces only the preview; the summary you wrote stays. Undo takes it back. It uses no more AI. The draft and the old version are kept until you close Obsidian.",
   "ui.argument_list_sep": ", ",
   "ui.book_button": "Picture book",
   "ui.command_book_pipeline": "Picture book",
@@ -4426,7 +4453,7 @@ export const en = {
   "ui.tree_proof_more": "More tree actions",
   "ui.tree_proof_running": "Proofreading  Stop",
   "ui.tree_proof_running_0_1": "Proofreading {0}/{1}  Stop",
-  "ui.tree_proof_pick_title": "Proofread all: which trees",
+  "ui.tree_proof_pick_title": "Proofread all (cards against each other): which trees",
   "ui.tree_proof_pick_start": "Start proofreading",
   "ui.tree_proof_already_running": "Proofread all is already running on this map.",
   "ui.tree_proof_blocked_by_research": "Research all is running on this map. Stop it or wait until it is done.",
@@ -4456,6 +4483,7 @@ export const en = {
   "ui.tree_proof_stopped_0_1": "Proofread all stopped. Cards changed before that: {0} ({1}).",
   "ui.tree_proof_changed_0_1": "Cards changed: {0} ({1}).",
   "ui.tree_grip_label": "Drag to move this whole tree up or down",
+  "ui.tree_pick_on_tab": "Switch it back to Original first",
   "ui.research_all_again": "Re-research all",
   "ui.research_all_outline": "Detailed summary",
   "ui.research_all_outline_pick_title": "Detailed summary: which trees",
@@ -4566,6 +4594,8 @@ export const en = {
   "ui.research_pick_ticked_0_1": "{0} of {1} ticked",
   "ui.research_pick_keeps_own_0":
     "{0} may hold text you wrote. What is yours stays; what may be either is kept folded at the end of the card.",
+  "ui.research_pick_on_tab_0":
+    "Not listed here: {0}, now showing a tab. To include it, switch it back to “Original” first.",
   "ui.research_rest_0": "Finish the other {0} cards",
   "ui.research_blocked_by_refit": "A branch of this map is being rewritten. Stop it or wait until it is done.",
   "ui.research_draft_kept":
@@ -4697,7 +4727,7 @@ export const en = {
   "ui.trust_title": "Trust",
   "ui.trust_low": "Low",
   "ui.trust_low_text":
-    'Not compared with web pages, or with no record of it: what the AI already knew, a quick research without the check against sources (it only reads search results), a research from an older version (a full one too: run it again), or text you wrote or edited. Cards marked "No source found" are Low too. Not necessarily wrong; check before you use it.',
+    'Not compared with web pages, or with no record of it: what the AI already knew, a quick research without the check against sources (it only reads search results), a research from an older version (a full one too: run it again), or text you wrote or changed a number in. Cards marked "No source found" are Low too. Not necessarily wrong; check before you use it.',
   "ui.trust_mid": "Medium",
   "ui.trust_mid_text":
     "Compared with the web pages it cites, but part of it is not confirmed, mostly because a page could not be read. Those sentences are marked in the note. A card put together from other cards is Medium at most.",
@@ -4713,7 +4743,7 @@ export const en = {
   "ui.trust_left_more_0": "and {0} more",
   "ui.trust_left_show": "Show it in the note",
   "ui.trust_note":
-    "If you edit a researched card it goes back to Low, because the new words are not checked. The card colour is yours for sorting; it has nothing to do with trust.",
+    "If you only change the title or the wording of a researched card, its trust stays. Changing a sentence that has a number, or taking out a limit such as “only”, leaves it at Medium at most. Another number, name or web address, the opposite meaning or a new sentence takes it back to Low, because that has not been checked. The card colour is yours for sorting; it has nothing to do with trust.",
   "ui.trust_pick_none": "There is no card to raise.",
   "ui.trust_pick_intro": "Pick only the cards that matter to you; there is no need to do them all.",
   "ui.trust_pick_own": "May hold your own text, which stays",
@@ -5469,7 +5499,10 @@ export const en = {
   "ui.draft_card_gone": "It could not be put in place: a card it is for is no longer on this map. Copy what you need.",
   "ui.live_figure_try": "Try it",
   "ui.live_figure_close": "Back to the picture",
-  "ui.live_figure_stopped": "This figure could not run, so it was stopped. The picture still shows the idea."
+  "ui.live_figure_stopped": "This figure could not run, so it was stopped. The picture still shows the idea.",
+  "ui.closed_with_work_0":
+    "You closed the tab of “{0}”, so its AI work stopped too. What was written stays. To go on, open the map again and press the button once more.",
+  "ui.closed_with_work_reopen": "Open it again"
 } as const;
 
 export type TranslationKey = keyof typeof en;

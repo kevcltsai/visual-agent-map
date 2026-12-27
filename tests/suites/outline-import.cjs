@@ -75,6 +75,32 @@ test('outline: structure errors and warnings', () => {
   assert.deepEqual(keys(api.parseOutline('<!-- visual-agent-map:detail:start -->\n# R').errors), ['ui.outline_error_vam_note:1']);
 });
 
+test('the outline window: lists, numbers, boxes and several top headings become cards; an answer of the AI is judged as before', () => {
+  const { parsePastedOutline } = load('experiences/visual-map/clipboard-text.ts', { obsidian });
+  const read = (text, limit = 2000) => plain(parsePastedOutline(text, limit));
+  const shape = parse => [parse.errors.map(issue => issue.key), parse.nodes.map(node => [node.title, node.parent])];
+  const list = [[], [['R', null], ['A', 0], ['B', 1], ['S', null]]];
+  for (const text of ['- R\n  - A\n    - B\n- S', '1. R\n   1. A\n      1. B\n2. S', '- [ ] R\n  - [x] A\n    - B\n- S', 'R\n\tA\n\t\tB\nS', '# R\n## A\n### B\n# S'])
+    assert.deepEqual(shape(read(text)), list, text);
+  assert.deepEqual(keys(api.parseOutline('# R\n# S').errors), ['ui.outline_error_multiple_roots:2']);
+  // Plain prose is still no outline, and a list under a heading is still text of no card.
+  assert.deepEqual(keys(read('A sentence.\nAnother one.').errors), ['ui.outline_error_no_headings:0']);
+  assert.deepEqual([read('# R\n- a\n- b').nodes.length, read('# R\n- a\n- b').ignoredLines], [1, 2]);
+  // A note copied whole: properties, a comment and code are passed over, and that is said.
+  const whole = read('---\ntags: x\n---\n- R\n  - A\n%% mine %%\n```\ncode\n```\n- S');
+  assert.deepEqual([shape(whole)[1], keys(whole.warnings), whole.warnings[0].values], [[['R', null], ['A', 0], ['S', null]], ['ui.outline_warning_skipped_lines:0'], [7]]);
+  assert.deepEqual(keys(read('- a\n  - b\u0085c').errors), ['ui.outline_error_bad_title:2']);
+  // One very long line is read at once.
+  const took = words => Math.min(...[0, 1, 2].map(() => { const text = 'x '.repeat(words); const start = performance.now(); read(text); return performance.now() - start; }));
+  const quarter = took(100000), whole4 = took(400000);
+  assert.ok(whole4 < quarter * 10 + 50, `four times the text takes about four times as long, not sixteen: ${quarter} and ${whole4}`);
+  // The limit counts everything there is, in both shapes.
+  const rows = mark => Array.from({ length: 130 }, (_, i) => `${mark} c${i}`).join('\n');
+  for (const mark of ['-', '#']) assert.deepEqual(read(rows(mark), 100).errors.map(issue => issue.values), [[130, 100]], mark);
+  for (const mark of ['-', '#']) assert.equal(read(rows(mark)).nodes.length, 130);
+  assert.deepEqual(keys(read(`- ok\n- ${'x'.repeat(201)}`).errors), ['ui.outline_error_title_too_long:2']);
+});
+
 test('outline: same-name headings keep their own children', () => {
   const parse = api.parseOutline('# R\n## Food\n### A\n## Food\n### B');
   assert.deepEqual(parse.nodes.map(node => [node.title, node.parent]), [['R', null], ['Food', 0], ['A', 1], ['Food', 0], ['B', 3]]);
@@ -203,6 +229,43 @@ function modalHarness(clipboardFails = false) {
   return { mod, find, all, notices, copied };
 }
 
+test('outline modal: a pasted list and several top headings can be added, with their levels', async () => {
+  const h = modalHarness(); const requests = [];
+  for (const text of ['- R\n  - A\n- S', '1. R\n   1. A\n2. S', '- [ ] R\n  - [x] A\n- S', '# R\n## A\n# S']) {
+    const modal = new h.mod.OutlineImportModal({ vault: { getMarkdownFiles: () => [] } }, async request => { requests.push(request); });
+    modal.open();
+    const textarea = h.find(modal.contentEl, item => item.tag === 'textarea');
+    textarea.value = text; textarea.listeners.input();
+    const create = h.find(modal.modalEl, item => item.tag === 'button' && item.text === 'Add to mind map');
+    assert.equal(create.disabled, false, text);
+    create.listeners.click(); await until(() => requests.length);
+    assert.deepEqual(plain(requests.pop().nodes.map(node => [node.title, node.parent])), [['R', null], ['A', 0], ['S', null]], text);
+  }
+});
+
+test('outline modal: quick research is offered for one tree of at most 100 cards; else it is off and says why', async () => {
+  const h = modalHarness(); const requests = [];
+  const modal = new h.mod.OutlineImportModal({ vault: { getMarkdownFiles: () => [] } }, async request => { requests.push(request); });
+  modal.open();
+  const textarea = h.find(modal.contentEl, item => item.tag === 'textarea');
+  const box = h.find(modal.contentEl, item => item.tag === 'input' && item.type === 'checkbox');
+  const reason = h.find(modal.contentEl, item => /Quick research will not start/.test(item.text));
+  const hidden = () => reason.toggled['is-hidden'];
+  const type = text => { textarea.value = text; textarea.listeners.input(); return [box.disabled, hidden()]; };
+  box.checked = true;
+  assert.deepEqual(type('# R\n## A'), [false, true]);
+  assert.deepEqual(type('# R\n## A\n# S\n## T'), [true, false]);
+  assert.ok(h.find(modal.contentEl, item => /No quick research this time/.test(item.text)), 'the folded line says it too');
+  box.checked = false;
+  assert.deepEqual(type('# R\n# S'), [true, false], 'the reason stands beside the box, asked for or not');
+  box.checked = true;
+  assert.deepEqual(type(`# R\n${'## a\n'.repeat(99)}`), [false, true]);
+  assert.deepEqual(type(`# R\n${'## a\n'.repeat(100)}`), [true, false]);
+  h.find(modal.modalEl, item => item.tag === 'button' && item.text === 'Add to mind map').listeners.click();
+  await until(() => requests.length);
+  assert.equal(requests[0].shallowResearch, false);
+});
+
 test('outline modal: preview, errors block creation, shallow option and single submit', async () => {
   const h = modalHarness(); const requests = []; let release;
   const modal = new h.mod.OutlineImportModal({ vault: { getMarkdownFiles: () => [] } }, request => { requests.push(request); return new Promise(resolve => { release = resolve; }); });
@@ -210,9 +273,9 @@ test('outline modal: preview, errors block creation, shallow option and single s
   const textarea = h.find(modal.contentEl, item => item.tag === 'textarea');
   const create = h.find(modal.modalEl, item => item.tag === 'button' && item.text === 'Add to mind map');
   assert.equal(create.disabled, true);
-  textarea.value = '# A\n# B'; textarea.listeners.input();
+  textarea.value = '# A\n##'; textarea.listeners.input();
   assert.equal(create.disabled, true);
-  assert.ok(h.find(modal.contentEl, item => /only one top-level heading/.test(item.text)));
+  assert.ok(h.find(modal.contentEl, item => /heading has no text/.test(item.text)));
   textarea.value = '# Trip\n## Food\n### Breakfast'; textarea.listeners.input();
   assert.equal(create.disabled, false);
   assert.ok(h.find(modal.contentEl, item => item.text === '3 cards, 3 levels'));
@@ -982,7 +1045,7 @@ integrationTest('outline AI in the background: view close or another map aborts 
   await h.view.onClose();
   assert.equal(h.calls[0].signal.aborted, true); assert.equal(h.view.outlineAi.task, null);
   h.gates[0].resolve('# T\n## Late\n'); await run;
-  assert.equal(h.Notice.all.length, 0, 'a result after the view closed is dropped');
+  assert.equal(h.Notice.all.length, 1, 'closing says that it stopped; a result after that is dropped');
   const other = await draftHarness();
   const second = await other.start();
   other.view.mapQueue.dropMapBackground();

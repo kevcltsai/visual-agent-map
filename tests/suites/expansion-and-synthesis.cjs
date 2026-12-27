@@ -911,7 +911,7 @@ integrationTest('a parent topic edited while the draft AI call is pending refuse
   await until(() => accepted === 1);
   await f.repo.updateNote(f.parent.path, { summary: 'Edited while drafting' });
   gate.resolve(); await drafting;
-  const task = f.view.plugin.topicRuns.synthesis.syntheses(f.view).topics.get(f.parent.path); assert.equal(task.state, 'failed'); assert.match(task.progress, /Integration was not saved/i);
+  assert.equal(f.view.plugin.topicRuns.synthesis.syntheses(f.view).topics.has(f.parent.path), false, 'it is kept as a draft, which says so itself');
   assert.equal(f.view.history.undoEntry, undefined, 'a refused write records no history step');
   const after = await f.repo.readNote(f.parent.path); assert.equal(after.summary, 'Edited while drafting'); assert.equal(after.detail, 'Existing knowledge');
 });

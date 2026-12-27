@@ -18,6 +18,8 @@ export interface OutlineNode {
   line: number;
   /** Note text that came with the node (an OPML / FreeMind file); becomes the topic's Detail. */
   body?: string;
+  /** The card's conclusion as the user had it, from a file VAM exported; written as it is. Absent: nothing said which part it is. */
+  conclusion?: string;
   /** One-sentence summary written by the AI for this heading; becomes the new card's summary. Absent: the card keeps the placeholder. */
   summary?: string;
 }
@@ -32,6 +34,9 @@ export type OutlineIssueKey =
   | "ui.outline_error_title_fence"
   | "ui.outline_error_title_brackets"
   | "ui.outline_error_vam_note"
+  | "ui.outline_error_text_too_long"
+  | "ui.outline_error_bad_title"
+  | "ui.outline_warning_skipped_lines"
   | "ui.outline_warning_skipped_level"
   | "ui.outline_warning_duplicate_title"
   | "ui.outline_warning_filename_collision"
@@ -50,6 +55,8 @@ export interface OutlineParse {
   ignoredLines: number;
   blankLines: number;
   skippedLines: number;
+  /** The same text with the lines nobody reads (properties, comments, code, math) made blank, line for line. */
+  readable: string;
 }
 
 const HEADING = /^ {0,3}(#{1,6})(?:[ \t]+(.*?))?[ \t]*$/;
@@ -146,13 +153,25 @@ export function sanitizeOutlineDraft(markdown: string): string {
     .join("\n");
 }
 
-export function parseOutline(input: string): OutlineParse {
+/**
+ * Quick research goes through one tree and at most as many cards as one outline used to have: it costs AI for every card, and a top
+ * card is never researched (`topsStay`: they stand at the top of the map, not under a card).
+ */
+export const quickResearchFits = (nodes: readonly OutlineNode[], topsStay: boolean): boolean =>
+  nodes.length <= OUTLINE_NODE_LIMIT && !(topsStay && nodes.filter(node => node.parent === null).length > 1);
+
+export function parseOutline(
+  input: string,
+  /** The outline window takes several top headings and as many cards as a file does; without these an AI answer is judged. */
+  { several = false, limit = OUTLINE_NODE_LIMIT }: { several?: boolean; limit?: number } = {}
+): OutlineParse {
   const lines = unwrapFencedOutline(
     (input.charCodeAt(0) === 0xfeff ? input.slice(1) : input).replace(/\r\n?/g, "\n").split("\n")
   );
   const nodes: OutlineNode[] = [];
   const errors: OutlineIssue[] = [];
   const warnings: OutlineIssue[] = [];
+  const readable = [...lines];
   let headingLines = 0,
     ignoredLines = 0,
     blankLines = 0,
@@ -166,6 +185,7 @@ export function parseOutline(input: string): OutlineParse {
     if (end > 0) {
       start = end + 1;
       skippedLines += start;
+      readable.fill("", 0, start);
       vamNote = lines
         .slice(1, end)
         .some(line =>
@@ -173,6 +193,10 @@ export function parseOutline(input: string): OutlineParse {
         );
     }
   }
+  const skip = (index: number): void => {
+    skippedLines++;
+    readable[index] = "";
+  };
   const stack: OutlineNode[] = [];
   const seenTitles = new Map<string, number>();
   const seenFiles = new Map<string, string>();
@@ -182,36 +206,36 @@ export function parseOutline(input: string): OutlineParse {
     const lineNumber = index + 1;
     if (line.includes("<!-- visual-agent-map:") || /<!--\s*vam-living-node:/i.test(line)) vamNote = true;
     if (fence) {
-      skippedLines++;
+      skip(index);
       const close = FENCE_CLOSE.exec(line);
       if (close && close[1][0] === fence[0] && close[1].length >= fence.length) fence = null;
       continue;
     }
     if (block) {
-      skippedLines++;
+      skip(index);
       const end = block === "html" ? "-->" : block === "obsidian" ? "%%" : "$$";
       if (line.includes(end)) block = null;
       continue;
     }
     const open = FENCE_OPEN.exec(line);
     if (open && !(open[1][0] === "`" && open[2].includes("`"))) {
-      skippedLines++;
+      skip(index);
       fence = open[1];
       continue;
     }
     const trimmed = line.trim();
     if (trimmed.startsWith("<!--")) {
-      skippedLines++;
+      skip(index);
       if (!trimmed.includes("-->", 4)) block = "html";
       continue;
     }
     if (trimmed.startsWith("%%")) {
-      skippedLines++;
+      skip(index);
       if (!trimmed.slice(2).includes("%%")) block = "obsidian";
       continue;
     }
     if (trimmed.startsWith("$$")) {
-      skippedLines++;
+      skip(index);
       if (!trimmed.slice(2).includes("$$")) block = "math";
       continue;
     }
@@ -243,7 +267,7 @@ export function parseOutline(input: string): OutlineParse {
     const problem = titleProblem(title);
     if (problem) errors.push({ line: lineNumber, key: `ui.outline_error_title_${problem}`, values: [lineNumber] });
     if (!nodes.length) rootLevel = level;
-    else if (level <= rootLevel) {
+    else if (level <= rootLevel && !several) {
       errors.push({ line: lineNumber, key: "ui.outline_error_multiple_roots", values: [lineNumber] });
       continue;
     }
@@ -273,8 +297,8 @@ export function parseOutline(input: string): OutlineParse {
   }
   if (vamNote) errors.unshift({ line: 1, key: "ui.outline_error_vam_note", values: [] });
   if (!nodes.length && !errors.length) errors.push({ line: 0, key: "ui.outline_error_no_headings", values: [] });
-  if (nodes.length > OUTLINE_NODE_LIMIT)
-    errors.push({ line: 0, key: "ui.outline_error_too_many_nodes", values: [nodes.length, OUTLINE_NODE_LIMIT] });
+  if (nodes.length > limit)
+    errors.push({ line: 0, key: "ui.outline_error_too_many_nodes", values: [nodes.length, limit] });
   if (ignoredLines) warnings.push({ line: 0, key: "ui.outline_warning_ignored_lines", values: [ignoredLines] });
   return {
     nodes,
@@ -284,7 +308,8 @@ export function parseOutline(input: string): OutlineParse {
     headingLines,
     ignoredLines,
     blankLines,
-    skippedLines
+    skippedLines,
+    readable: readable.join("\n")
   };
 }
 
@@ -430,11 +455,11 @@ async function createOutlineNotes(
         top && parentId === null ? "workspace" : "inherited",
         // A topic created from an outline starts in web mode, the default (its first research, if any, is the short one).
         // A node's own note text, when the file had one, is its Detail as written; otherwise a root gets the import log.
-        node.body
-          ? { detail: node.body, researchMode: "research" }
-          : top
-            ? { detail: rootDetail, researchMode: "research" }
-            : { researchMode: "research" }
+        {
+          ...(node.body ? { detail: node.body } : top && !node.conclusion ? { detail: rootDetail } : {}),
+          ...(node.conclusion ? { summary: node.conclusion, summaryIsUsers: true } : {}),
+          researchMode: "research"
+        }
       );
       // The summary goes through the same write as a chat card's (frontmatter, Current Summary and the preview together).
       note.parentId = top ? parentId : created[node.parent!].id;

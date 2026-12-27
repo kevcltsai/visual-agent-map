@@ -698,6 +698,32 @@ integrationTest('topic chat: "don\'t use my notes" keeps the map\'s sources out 
   assert.deepEqual(drawn, [false, true]);
 });
 
+integrationTest('topic chat: "use my notes" sent with a button searches this vault, keeps it as a source and says what was read, on a map that never used them', async () => {
+  const h = await harness(); h.flatten(); await researched(h);
+  const title = (await h.repo.readNote(h.node('root').path)).title;
+  h.app.vault.getName = () => 'Vault'; await h.app.vault.create('Mine.md', `${title} ${title}: what I wrote about ${title}.`);
+  const seen = []; const paths = groups => plain((groups ?? []).flatMap(group => group.documents.map(document => document.path)));
+  h.view.synthesisDialog.startSynthesis = async (node, options, direction, failed, accepted, observer) => { seen.push(['synthesize', paths(options.referenceGroups)]); observer.onWritten(); accepted(); };
+  h.view.chatTurns.expander.chatExpand = async (...args) => { seen.push(['expand', paths(args[4]), !!args[6].noSources]); return { status: 'succeeded', titles: ['x'] }; };
+  h.view.topicChatWork.runTopicChatResearch = async (...args) => { seen.push(['research', paths(args[7].referenceGroups)]); return { result: {}, media: '' }; };
+  h.view.researchAll.briefCard = async (node, signal, text, own) => { seen.push(['brief', paths(own.referenceGroups)]); return { kind: 'settled', succeeded: 1, web: { searches: 0 }, topics: [] }; };
+  const last = () => h.entry('root').session.turns.at(-1).text;
+  const run = async (kind, words) => { assert.equal(await h.host('root').submit(kind, words), true); await waitFor(() => !h.entry('root').session.running); };
+  await run('synthesize', 'Integrate it');
+  assert.deepEqual(seen.pop(), ['synthesize', []]); assert.ok(!last().includes('Mine'), last()); assert.deepEqual(plain(await h.repo.readMapSources(h.view.session.path)), []);
+  await run('synthesize', 'Integrate it. Use my notes');
+  assert.deepEqual(seen.pop(), ['synthesize', ['Mine.md']], `${title} | ${last()}`); assert.ok(last().endsWith('Mine'), last());
+  assert.deepEqual(plain(await h.repo.readMapSources(h.view.session.path)).map(source => source.kind), ['vault'], 'kept, as after a typed question');
+  await run('expand', 'Split by cause. Use my notes');
+  assert.deepEqual(seen.pop(), ['expand', ['Mine.md'], true]); assert.ok(last().endsWith('Mine'), last());
+  await run('research', 'Use my notes');
+  assert.deepEqual(seen.pop()[1], ['Mine.md']); assert.ok(last().endsWith('Mine'), last());
+  h.entry('root').briefResearch = true; await run('research', 'Use my notes'); h.entry('root').briefResearch = false;
+  assert.deepEqual(seen.pop()[1], ['Mine.md']);
+  await run('expand', 'Split by cause');
+  assert.ok(!last().includes('Mine'), 'said only when asked for');
+});
+
 integrationTest('topic chat counterexample 1 (requirement change D-2026-12-02): an integration is always Local (no web search), whatever happened before; the sidebar integration stays Local', async () => {
   const h = await harness(); h.flatten(); const seen = []; await researched(h);
   const mapGroup = { id: 'map-source', name: 'Map sources', location: 'Sources', documents: [{ path: 'Sources/a.md', content: 'map source text' }] };
@@ -906,7 +932,7 @@ integrationTest('E1b (requirement change D-2026-12-02): there is no web choice; 
 });
 
 integrationTest('E1b fence: a note changed after the send gets no research or integration result; the window and a Notice say why', async () => {
-  for (const [key, kind, message] of [['b', 'research', 'ui.research_draft_kept'], ['root', 'synthesize', 'ui.the_topic_changed_the_synthesis_draft_was_not_saved']]) {
+  for (const [key, kind, message] of [['b', 'research', 'ui.research_draft_kept'], ['root', 'synthesize', 'ui.integration_draft_kept']]) {
     // A one-level branch (as the plain integration tests): a deeper one would go through the subtree chain.
     const h = await harness(); if (kind === 'synthesize') h.flatten(); await researched(h); h.plugin.abortChartJobs = () => {}; h.plugin.addChartsAfterWrite = () => {};
     const path = h.node(key).path;
@@ -923,11 +949,11 @@ integrationTest('E1b fence: a note changed after the send gets no research or in
     assert.equal(note.detail, 'My own edit', `${kind}: the edit stays`); assert.equal(note.summary, 'Old summary', `${kind}: nothing of the result was written`);
     assert.notEqual(note.status, 'running', `${kind}: the running mark is taken back`);
     const said = h.entry(key).session.turns.at(-1).text;
-    const kept = kind === 'research'; // Its answer waits as a draft: said as it is, with no failure and no second run offered.
-    assert.ok(kept ? said === t(message) : said.startsWith(t('ui.topic_chat_failed_0', '')) && said.includes(t(message)), `${kind}: the conversation says why: ${said}`);
+    // Its answer waits as a draft: said as it is, with no failure and no second run offered.
+    assert.equal(said, t(message), `${kind}: the conversation says why: ${said}`);
     assert.ok(h.notices.includes(said), `${kind}: a Notice says it: ${h.notices.join(' | ')}`);
     const lines = await topicLines(h, key);
-    assert.equal(lines.at(-1).status, kept ? 'done' : 'failed', `${kind}: the record says how it ended`);
+    assert.equal(lines.at(-1).status, 'done', `${kind}: the record says how it ended`);
   }
 });
 
@@ -1472,7 +1498,7 @@ integrationTest('topic chat B2 (requirement change D-2026-12-02): a declined usa
   assert.equal(h.view.map.aiMode, undefined, 'a confirmed expand writes no mode either');
 });
 
-integrationTest('topic chat B3: the parent topic edited while the integration was made keeps the edit, leaves no history or Undo, and one failure sentence is told', async () => {
+integrationTest('topic chat B3: the parent topic edited while the integration was made keeps the edit, leaves no history or Undo, and is told where the new text waits', async () => {
   const h = await harness(); h.flatten(); await researched(h);
   const rootNote = h.node('root');
   await h.repo.updateNote(rootNote.path, { status: 'completed', summary: 'Existing conclusion', detail: 'Existing knowledge' });
@@ -1489,8 +1515,9 @@ integrationTest('topic chat B3: the parent topic edited while the integration wa
   assert.deepEqual([after.summary, after.detail], ['Edited meanwhile', 'Existing knowledge'], 'the edit stays, nothing of the integration is written');
   assert.equal(h.view.history.canUndo, historyBefore, 'no history entry'); assert.equal(h.view.history.canRedo, false);
   assert.equal(h.Notice.all.flatMap(n => n.actions ?? []).some(b => b.text === t('ui.undo')), false, 'no Undo button');
-  assert.equal(h.entry('root').session.turns.at(-1).text, t('ui.topic_chat_failed_0', t('log.child_integration_failed')));
-  assert.equal((await topicLines(h, 'root')).at(-1).status, 'failed');
+  assert.equal(h.entry('root').session.turns.at(-1).text, t('ui.integration_draft_kept'));
+  assert.equal((await topicLines(h, 'root')).at(-1).status, 'done');
+  assert.equal(h.view.noteRecord.justDone.draftsOn(h.view.map.id, h.view.map.nodes).get(rootNote.id)?.text, 'Draft summary\n\nDraft detail');
 });
 
 integrationTest('topic chat M1: starting a presentation closes the small window (a running task keeps going) and nothing can be sent during it', async () => {

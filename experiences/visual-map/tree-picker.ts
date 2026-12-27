@@ -51,6 +51,8 @@ export interface TreePickerOptions {
   title: string;
   buttonText: string;
   trees: readonly PickableTree[];
+  /** Trees that show a tab now: listed, and to be put back on their original first. */
+  onTab?: readonly PickableTree[];
   /** The roots that are ticked when it opens. */
   picked: readonly string[];
   /** The start button: the ticked roots, in the map's order. */
@@ -102,6 +104,14 @@ export function openTreePicker(host: HTMLElement, anchor: HTMLElement, options: 
     row.createEl("small", { text: t(tree.kind === "issue" ? "ui.tree_kind_analysis" : "ui.tree_kind_topdown") });
     box.addEventListener("change", changed);
     boxes.push({ box, rootId: tree.rootId });
+    el.insertBefore(row, start);
+  }
+  for (const tree of options.onTab ?? []) {
+    const row = el.createEl("label", { cls: "vam-tree-picker-row is-disabled" });
+    const box = row.createEl("input", { type: "checkbox" });
+    box.disabled = true;
+    row.createSpan({ text: tree.title, cls: "vam-tree-picker-name" });
+    row.createEl("small", { text: t("ui.tree_pick_on_tab") });
     el.insertBefore(row, start);
   }
   const close = (): void => {

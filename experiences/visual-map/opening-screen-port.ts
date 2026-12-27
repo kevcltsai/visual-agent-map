@@ -11,6 +11,11 @@ import { ExampleReaderModal } from "./example-reader";
 import { firstInstallAdvicePort } from "./first-install-advice";
 import { t } from "../../i18n";
 import type { StartWay } from "./map-chat-example-tiles";
+import type { ChatPicture } from "./chat-picture";
+import type { ImageDrop } from "./image-drop";
+import type { MapCamera } from "./map-camera";
+import type { MapCanvas } from "./map-canvas";
+import { chooseAndImportExchange, type ExchangeImportHost } from "./outline-exchange-io";
 import type { MapChatHost } from "./map-chat-types";
 import type { MapChatPanel } from "./map-chat";
 import { exampleForLanguage } from "./onboarding-example";
@@ -18,6 +23,34 @@ import { exampleForLanguage } from "./onboarding-example";
 const PROVIDERS = ["codex", "claude"] as const;
 /** How long typing must rest before a changed kept question is written to disk. */
 const FOLLOW_SAVE_MS = 800;
+
+/** The view's own windows that the opening screen's further ways to start open. */
+export interface StartWaysView {
+  openAnalysisBuild(): void;
+  readonly outlineImport: ExchangeImportHost & { openOutlineImport(): void };
+  readonly mapCanvas: Pick<MapCanvas, "stagePoint">;
+  readonly imageDrop: Pick<ImageDrop, "openCanvasImagePicker">;
+  readonly chatPicture: Pick<ChatPicture, "pickChatImage">;
+  readonly mapCamera: Pick<MapCamera, "fit">;
+}
+function openStartWay(view: StartWaysView, chat: () => MapChatPanel | null, way: StartWay): void {
+  if (way === "question") return view.openAnalysisBuild();
+  if (way === "outline") return view.outlineImport.openOutlineImport();
+  if (way === "file") return chooseAndImportExchange(view.outlineImport);
+  const middle = view.mapCanvas.stagePoint(null);
+  if (!middle) return;
+  view.imageDrop.openCanvasImagePicker(middle, id => {
+    view.chatPicture.pickChatImage(id);
+    const panel = chat();
+    if (!panel) return;
+    panel.setOpen(true);
+    // Its sentence waits in the field, unless the user typed one (a tile's sentence is not theirs).
+    if (panel.draft.trim() && !panel.startWays.filled(panel.draft)) panel.focusInput();
+    else panel.fillDraft(t("ui.map_chat_start_picture_prompt"), "");
+    // The chat window has just taken its width from the canvas.
+    view.mapCamera.fit();
+  });
+}
 
 /**
  * What the opening screen asks of the view: the empty-map button, the example line and the question held back while no AI tool is
@@ -29,7 +62,7 @@ export function openingScreenHost(
   plugin: VisualAgentMapPlugin,
   chat: () => MapChatPanel | null,
   blank: { startBlankMap(): void },
-  windows?: Record<Exclude<StartWay, "picture">, () => void> & { picture: (placed: () => void) => void }
+  view?: StartWaysView
 ): Pick<
   MapChatHost,
   "createEmptyMap" | "startWay" | "firstInstallAdvice" | "exampleEntry" | "savedQuestion" | "bookAiBlocked"
@@ -70,21 +103,7 @@ export function openingScreenHost(
   };
   return {
     createEmptyMap: () => blank.startBlankMap(),
-    ...(windows
-      ? {
-          startWay: (way: StartWay) => {
-            if (way !== "picture") return windows[way]();
-            // The picture is on the map and chosen for the chat: its sentence waits in the field, unless the user typed one (a tile's sentence is not theirs).
-            windows.picture(() => {
-              const panel = chat();
-              if (!panel) return;
-              panel.setOpen(true);
-              if (panel.draft.trim() && !panel.startWays.filled(panel.draft)) panel.focusInput();
-              else panel.fillDraft(t("ui.map_chat_start_picture_prompt"), "");
-            });
-          }
-        }
-      : {}),
+    ...(view ? { startWay: (way: StartWay) => openStartWay(view, chat, way) } : {}),
     firstInstallAdvice: firstInstallAdvicePort(plugin),
     exampleEntry: {
       visible: () =>

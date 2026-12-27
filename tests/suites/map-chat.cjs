@@ -3440,6 +3440,8 @@ test('Book entry 12: the examples are in Traditional Chinese: each label fills i
     [/學一個新領域/, '我想在兩週內搞懂「主題」，先幫我排出要學什麼、先後順序', '主題'],
     [/比較幾個選項/, '我在「A」和「B」之間猶豫，幫我攤開要比較的面向', 'A'],
     [/規劃一件事/, '我要「做一件事」，幫我拆出要準備和決定的事', '做一件事'],
+    [/從一張圖片展開/, '幫我找一張「背部肌肉」的圖片當作最上層卡片，在每個部位設置錨點，再替每個部位做一張卡片', '背部肌肉'],
+    [/拆成一個個小概念/, '幫我把「主題」拆成心智圖：一層一層往下拆，直到每個最末端的卡片都是一個原子概念——只講一件事、不能再拆、單獨看也懂', '主題'],
     [/做一本圖文書/, '我想做一本關於「主題」的圖文書，先幫我建大綱', '主題']
   ];
   assert.equal(buttons.length, rows.length);
@@ -3674,7 +3676,7 @@ integrationTest('UX B9: an empty map leaves out "Select several cards" and the g
 
 test('map chat composer: the suggestion layout symbols, host.suggestions and the old suggestion / example translation keys are gone', () => {
   const layout = load('core/map-chat-layout.ts'); for (const name of ['chatSuggestionKeys', 'chatSuggestionFill', 'MAP_CHAT_EXAMPLE_KEYS', 'MAP_CHAT_OPEN_ENDED_KEYS']) assert.equal(name in layout, false, name);
-  for (const name of ['en', 'zh-TW', 'zh-CN']) assert.doesNotMatch(fs.readFileSync(path.join(root, 'i18n', `${name}.ts`), 'utf8'), /"ui\.map_chat_(suggest|example_(research|decide|notes|image|atomic|bottomup)[_"])/, name);
+  for (const name of ['en', 'zh-TW', 'zh-CN']) assert.doesNotMatch(fs.readFileSync(path.join(root, 'i18n', `${name}.ts`), 'utf8'), /"ui\.map_chat_(suggest|example_(research|decide|notes|bottomup)[_"])/, name);
 });
 
 // ---- keyboard ------------------------------------------------------------------------------------------------------

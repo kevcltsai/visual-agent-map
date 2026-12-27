@@ -23,7 +23,6 @@ import { CanvasChrome } from "./canvas-chrome";
 import { CardBookFace } from "./card-book-face";
 import { CardRunFace } from "./card-run-face";
 import { ImageDrop } from "./image-drop";
-import { chooseAndImportExchange } from "./outline-exchange-io";
 import { ChatSources } from "./chat-sources";
 import { MapFiles } from "./map-files";
 import { SelectionBar } from "./selection-bar";
@@ -303,7 +302,7 @@ export class VisualAgentMapView extends ItemView {
   }
   private chatPictureState?: ChatPicture;
   /** The canvas image the next chat message is about (chat-picture.ts). */
-  private get chatPicture(): ChatPicture {
+  get chatPicture(): ChatPicture {
     return (this.chatPictureState ??= new ChatPicture({
       app: () => this.app,
       plugin: () => this.plugin,
@@ -3741,21 +3740,7 @@ export class VisualAgentMapView extends ItemView {
     const turns = this.chatTurns.forPanel();
     return {
       ...turns,
-      ...openingScreenHost(this.plugin, () => this.chat, this.mapFiles, {
-        question: () => this.openAnalysisBuild(),
-        outline: () => this.outlineImport.openOutlineImport(),
-        file: () => chooseAndImportExchange(this.outlineImport),
-        picture: placed => {
-          const middle = this.mapCanvas.stagePoint(null);
-          if (!middle) return;
-          this.imageDrop.openCanvasImagePicker(middle, id => {
-            this.chatPicture.pickChatImage(id);
-            placed();
-            // The chat window has just taken its width from the canvas.
-            this.mapCamera.fit();
-          });
-        }
-      }),
+      ...openingScreenHost(this.plugin, () => this.chat, this.mapFiles, this),
       startBook: prefill => void this.startBookPipelineFromUi(prefill ? { prefill } : {}),
       hasChapters: () => !!this.map?.nodes.some(node => node.parentId),
       sendUpgrade: text => this.chatTurns.sendPlain(text),
@@ -4697,7 +4682,7 @@ export class VisualAgentMapView extends ItemView {
   }
   private mapCanvasState?: MapCanvas;
   /** The drawn map's elements and keyboard focus (map-canvas.ts). */
-  private get mapCanvas(): MapCanvas {
+  get mapCanvas(): MapCanvas {
     return (this.mapCanvasState ??= new MapCanvas({
       session: () => this.session,
       selection: () => this.selection,

@@ -74,12 +74,13 @@ export function openingScreenHost(
       ? {
           startWay: (way: StartWay) => {
             if (way !== "picture") return windows[way]();
-            // The picture is on the map and chosen for the chat: its sentence waits in the field, unless the user typed one.
+            // The picture is on the map and chosen for the chat: its sentence waits in the field, unless the user typed one (a tile's sentence is not theirs).
             windows.picture(() => {
               const panel = chat();
-              panel?.setOpen(true);
-              if (panel?.draft.trim()) panel.focusInput();
-              else panel?.fillDraft(t("ui.map_chat_start_picture_prompt"), "");
+              if (!panel) return;
+              panel.setOpen(true);
+              if (panel.draft.trim() && !panel.startWays.filled(panel.draft)) panel.focusInput();
+              else panel.fillDraft(t("ui.map_chat_start_picture_prompt"), "");
             });
           }
         }

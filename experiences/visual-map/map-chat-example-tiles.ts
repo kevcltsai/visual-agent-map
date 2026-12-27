@@ -79,9 +79,13 @@ export class StartWays {
     private readonly open: () => ((way: StartWay) => void) | undefined,
     private readonly fill: (text: string, slot: string, book: boolean) => void
   ) {}
-  build(parent: HTMLElement, moreId: string): void {
+  /** Whether `text` is a tile's sentence as it was filled in: VAM's words, so another way may replace them. */
+  filled(text: string): boolean {
+    return FIRST.some(tile => t(tile.prompt) === text.trim());
+  }
+  /** `buttons` adds what stands beside the key: the rows open under it, so the key stays where it was pressed and Tab goes on into them. */
+  build(parent: HTMLElement, moreId: string, buttons: () => void): void {
     this.tilesEl = parent.createDiv({ cls: "vam-map-chat-examples", attr: { role: "group" } });
-    this.moreEl = parent.createDiv({ cls: "vam-map-chat-more-ways", attr: { role: "group", id: moreId } });
     this.toggleEl = parent.createEl("button", {
       cls: "vam-map-chat-more-toggle",
       attr: { type: "button", "aria-controls": moreId }
@@ -90,6 +94,8 @@ export class StartWays {
       this.opened = !this.opened;
       this.showMore();
     });
+    buttons();
+    this.moreEl = parent.createDiv({ cls: "vam-map-chat-more-ways", attr: { role: "group", id: moreId } });
     this.render();
   }
   /** Draws every text again, in the language of now. */

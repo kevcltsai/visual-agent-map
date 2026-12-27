@@ -3212,7 +3212,7 @@ integrationTest('opening screen: removing the only item does not take the keyboa
 integrationTest('UX B6: on the opening screen the model menu is in the composer after the message field (never in the head row); the head row is hidden there and shows again in the window', async () => {
   const h = await harness({ empty: true }); await h.view.mapWrite.hydrate(); h.repaint(); const chat = h.view.chat; assert.equal(chat.isHero, true);
   const body = () => chat.bodyEl.children;
-  if (chat.emptyMapEl.hidden === false) { assert.equal(body().at(-1), chat.heroActionsEl, 'the button row is last in the body (the head row now stays on top, AI-06)'); assert.equal(body()[0], chat.headEl, 'the head row is first'); assert.equal(chat.heroActionsEl.children[0], chat.openingTip.advice.el, 'the first install\'s advice comes first'); assert.equal(chat.heroActionsEl.children[1], chat.openingTip.lineEl, 'the example line sits between the field and the tiles'); assert.equal(chat.heroActionsEl.children[2], chat.startWays.tilesEl, 'the examples follow it'); assert.equal(chat.heroActionsEl.children[3], chat.startWays.moreEl); assert.equal(chat.heroActionsEl.children[4], chat.startWays.toggleEl); assert.equal(chat.heroActionsEl.children[5], chat.emptyMapEl, 'the empty-map button is last'); }
+  if (chat.emptyMapEl.hidden === false) { assert.equal(body().at(-1), chat.heroActionsEl, 'the button row is last in the body (the head row now stays on top, AI-06)'); assert.equal(body()[0], chat.headEl, 'the head row is first'); assert.equal(chat.heroActionsEl.children[0], chat.openingTip.advice.el, 'the first install\'s advice comes first'); assert.equal(chat.heroActionsEl.children[1], chat.openingTip.lineEl, 'the example line sits between the field and the tiles'); assert.equal(chat.heroActionsEl.children[2], chat.startWays.tilesEl, 'the examples follow it'); assert.equal(chat.heroActionsEl.children[3], chat.startWays.toggleEl); assert.equal(chat.heroActionsEl.children[4], chat.emptyMapEl); assert.equal(chat.heroActionsEl.children[5], chat.startWays.moreEl, 'the rows open under the key that was pressed'); }
   assert.ok(chat.headEl.hasClass('is-hero'), 'the head row is hidden on the opening screen'); assert.equal(find(chat.headEl, i => i === modelBtn(chat)), undefined, 'the model menu is not in the head row');
   const order = findAll(chat.bodyEl, i => i === chat.heroTitleEl || i === chat.inputEl || i === modelBtn(chat)).map(i => i === chat.heroTitleEl ? 'title' : i === chat.inputEl ? 'input' : 'model');
   eq(order, ['title', 'input', 'model'], 'reading and Tab order: the question, the field, then the model');
@@ -3290,15 +3290,15 @@ test('more ways to start: folded behind one key; each row opens its own window a
   ways.toggleEl.click(); assert.equal(ways.moreEl.hidden, true);
 });
 integrationTest('my own picture from the opening screen: one picture goes on the map and is chosen for the chat, its sentence waits unsent; words already typed stay; a cancelled chooser changes nothing', async () => {
-  for (const typed of ['', 'my own words']) {
+  for (const typed of ['', 'my own words', 'tile']) {
     const h = await harness({ empty: true }); await h.view.mapWrite.hydrate(); h.repaint(); const chat = h.view.chat; const input = chat.inputEl; input.setSelectionRange = () => {};
     let asked = 0; h.control.reply = async () => { asked++; return { reply: 'ok', actions: [], rejected: [] }; };
     let done; h.plugin.aiCalls ??= {}; h.plugin.aiCalls.capabilitiesFor = () => ({ imageInput: true }); h.plugin.currentModelChoice ??= () => ({ model: "" }); h.view.mapCanvas.stagePoint = () => ({ x: 0, y: 0 }); h.view.imageDrop.openCanvasImagePicker = (_point, placed) => { done = placed; };
-    if (typed) h.type(typed);
-    wayButtons(chat)[1].click(); assert.equal(typeof done, 'function', 'asks for one picture'); assert.equal(input.value, typed, 'nothing changes while the chooser is open');
+    if (typed === 'tile') exampleButtons(chat)[5].click(); else if (typed) h.type(typed); const before = input.value;
+    wayButtons(chat)[1].click(); assert.equal(typeof done, 'function', 'asks for one picture'); assert.equal(input.value, before, 'nothing changes while the chooser is open');
     h.view.map.canvasItems = [{ kind: 'image', id: 'img-1', path: 'a.png', x: 0, y: 0, w: 100, h: 60 }]; h.repaint(); let fits = 0; h.view.mapCamera.fit = () => { fits++; }; done('img-1'); assert.equal(fits, 1, 'the picture is brought into view beside the chat');
     assert.equal(h.view.chatPicture.chatImageId, 'img-1'); assert.equal(chat.isHero, false); assert.equal(chat.isOpen, true);
-    if (typed) assert.equal(input.value, typed); else assert.match(input.value, /Mark every part of this picture/);
+    if (typed === 'my own words') assert.equal(input.value, typed); else { assert.match(input.value, /Mark every part of this picture/, 'a sentence VAM filled in gives way'); }
     assert.equal(asked, 0);
   }
 });

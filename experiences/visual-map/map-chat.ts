@@ -1733,11 +1733,12 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     this.heroActionsEl = this.bodyEl.createDiv({ cls: "vam-map-chat-hero-actions" });
     this.heroActionsEl.hidden = true;
     this.openingTip.build(this.heroActionsEl);
-    this.startWays.build(this.heroActionsEl, `${this.id}-more-ways`);
-    this.emptyMapEl = this.heroActionsEl.createEl("button", {
-      cls: "vam-map-chat-empty-map",
-      text: t("ui.create_an_empty_mind_map"),
-      attr: { type: "button" }
+    this.startWays.build(this.heroActionsEl, `${this.id}-more-ways`, () => {
+      this.emptyMapEl = this.heroActionsEl.createEl("button", {
+        cls: "vam-map-chat-empty-map",
+        text: t("ui.create_an_empty_mind_map"),
+        attr: { type: "button" }
+      });
     });
     this.emptyMapEl.hidden = true;
     this.emptyMapEl.addEventListener("click", () => this.host.createEmptyMap?.());

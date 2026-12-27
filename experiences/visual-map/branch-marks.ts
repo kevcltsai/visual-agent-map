@@ -325,7 +325,7 @@ export function bracketRanges(map: Pick<MapDocument, "nodes" | "canvasItems">): 
 /**
  * A bracket reaches from its first to its last card, so a card that moves away from the others would stretch it over cards the
  * user's words were never about. Such a card leaves the bracket. One moved in between joins it, and a bracket whose cards all
- * moved stays over them. `before`: the ranges from before the change. `moved`: the cards the change moved; left out when the
+ * moved together stays over them. `before`: the ranges from before the change. `moved`: the cards the change moved; left out when the
  * change gives a whole new order: then the longest run of its cards keeps the bracket.
  */
 export function keepBrackets(
@@ -339,8 +339,8 @@ export function keepBrackets(
     const range = effectiveSummaryRange(item, map.nodes),
       had = new Set(before.get(item.id));
     if (!had.size || range.every(id => had.has(id) || moved?.has(id))) return item;
-    const members = moved ? range.filter(id => had.has(id) && !moved.has(id)) : longestRun(range, had);
-    return members.length ? { ...item, members } : item;
+    const stayed = moved ? range.filter(id => had.has(id) && !moved.has(id)) : [];
+    return { ...item, members: stayed.length ? stayed : longestRun(range, had) };
   });
 }
 /** The longest stretch of `ids` with only cards of `among`; the first of them when two are as long. */

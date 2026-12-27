@@ -1,3 +1,4 @@
+import { sayCited } from "./cited-notice";
 import {
   addWords,
   followCards,
@@ -773,6 +774,8 @@ export class CrossMapPaste {
           entry: { undo: () => entry.undo(), redo: () => entry.redo(), onBookSave: entry.onBookSave }
         });
         this.history.push(this.crossMapEntry(id));
+        const titles = branch.map((node, at): [string, string] => [node.id, payload.nodes[at].title]);
+        sayCited(plugin, { id: record.sourceMapId, path: from }, new Map(titles), entry);
         if (sessionFor(plugin).cancelCut()) this.refreshCutMarks();
         try {
           this.mapWrite.adoptSavedMap(await repo.readMap(into));

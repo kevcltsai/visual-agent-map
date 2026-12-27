@@ -3,6 +3,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { load, fixture, DEFAULT_SETTINGS, obsidian, core, withExpansionCoordinator } = require('./support.cjs');
 const dom = require('./support-dom.cjs');
+const two = require('./support-two-maps.cjs');
 const { element, find, findAll } = dom;
 // Values made inside the bundle have other prototypes: compared as JSON.
 const same = (a, b, why) => assert.deepEqual(JSON.parse(JSON.stringify(a)), JSON.parse(JSON.stringify(b)), why);
@@ -331,7 +332,36 @@ test('removing a card that another map cites says which map', async () => {
   assert.deepEqual(h.notices, [], 'nobody cites Shop');
   await view.topicRemoval.removeToUnassigned(node('Staff'), false);
   await h.settle();
-  assert.deepEqual(h.notices.map(String), ['"Opening plan" cites "Staff" and can’t read it now. Undo, or put the card back, and it can.']);
+  assert.deepEqual(h.notices.map(String), ['"Opening plan" cites "Staff" and can’t read it now. Undo, and it can again.']);
+});
+
+test('every way a cited card leaves its map says so, and undoing takes the message away', async () => {
+  const cited = h => h.shown.filter(notice => /cites "Q"/.test(String(notice.message)));
+  const both = h => h.viewA.map.nodes.filter(node => [h.ids.q, h.ids.r].includes(node.id)).map(({ id, path }) => ({ id, path }));
+  const merge = (h, target) => h.viewA.mergeFlow.mergeSelected('Both', { path: two.MAP_A, mapId: h.viewA.map.id, parentId: null, targetId: target?.id ?? null, sources: [...(target ? [{ id: target.id, path: target.path }] : []), ...both(h)] });
+  const ways = {
+    'removed': h => h.viewA.topicRemoval.removeToUnassigned(h.node('q'), true),
+    'removed, its cards handed on': h => h.viewA.topicRemoval.removeToUnassignedEntry(h.node('q'), false, h.ids.z),
+    'picked and removed': h => { h.viewA.selection.setSelected(h.ids.q); h.viewA.selection.replaceMulti([h.ids.q, h.ids.r]); return h.viewA.topicRemoval.removeSelected(); },
+    'merged into a new card': h => merge(h),
+    'merged into the card above': h => merge(h, h.node('p')),
+    'made a map of its own': async h => { h.viewA.knowledgeRefLayer.split.start(h.node('q')); for (let i = 0; i < 40; i++) await h.idle(); }
+  };
+  for (const [way, go] of Object.entries(ways)) for (const early of [false, true]) {
+    const h = await two.markedMap();
+    await h.repo.updateMap(two.MAP_B, map => { map.knowledgeRefs = [{ id: 'ref-1', mapId: 'map-a', nodeId: h.ids.q, parentId: h.ids.anchor, x: 0, y: 0, pathHint: two.MAP_A }]; });
+    await h.viewB.mapDiskSync.synchronize();
+    const { vault } = h.app, read = vault.cachedRead.bind(vault); let open = () => {}, asked = 0;
+    // The other maps are read slowly: the step is undone before the answer is there.
+    if (early) vault.cachedRead = async file => { if (file.path === two.MAP_B) { asked++; await new Promise(done => { open = done; }); } return read(file); };
+    await go(h); await h.idle(); await h.idle();
+    assert.deepEqual(h.errors, [], way);
+    if (!early) assert.deepEqual(cited(h).map(notice => notice.hidden), [false], way);
+    else assert.equal(asked, 1, way);
+    await h.viewA.historyTravel.travel(false); await h.idle();
+    if (early) { open(); await h.idle(); await h.idle(); assert.deepEqual(cited(h), [], `${way}, undone before the answer`); }
+    else assert.deepEqual(cited(h).map(notice => notice.hidden), [true], `${way}, undone`);
+  }
 });
 
 test('a card that grows pushes a text block out of the way, and the text block of a card that is pushed goes along', async () => {

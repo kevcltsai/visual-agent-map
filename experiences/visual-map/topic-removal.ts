@@ -29,8 +29,7 @@ import { type MergeFlow } from "./merge-flow";
 import { NoteRemoval } from "./note-removal";
 import { type NoteWriteRecord } from "./note-write-record";
 import { type CardActionHost } from "./card-actions";
-import { logErrorNotice } from "../../ui/error-notice-log";
-import { citedFrom } from "./knowledge-refs";
+import { sayCited } from "./cited-notice";
 import { rememberRemoved, takeHangingTexts } from "./removed-branches";
 import { type ClosedGap } from "../../layouts/close-gap";
 import { type RunAvailability } from "./run-availability";
@@ -262,7 +261,7 @@ export class TopicRemoval {
     if (adopterId) this.mergeFlow.noticeDroppedCycles();
     this.crossMapPaste.sayLeft(left);
     await this.mapWrite.refreshAfterSavedChange();
-    void this.sayCited(titles).catch(logErrorNotice);
+    sayCited(this.plugin, { id: before.id, path: this.path }, titles, entry);
     return entry;
   }
   /** Takes a given-up book's tree and run off the open map, for a caller that holds the write queue (book-tree-removal.ts). */
@@ -351,37 +350,6 @@ export class TopicRemoval {
     this.removalRun = null;
     this.removalNotice([name], 1, previous);
     this.removalRun = null;
-  }
-  /**
-   * Says which other maps cite a card that just left: there it can no longer be read, and for privacy that map does not know which card it
-   * was. Looked up after the removal, which never waits for it.
-   */
-  private async sayCited(titles: ReadonlyMap<string, string>): Promise<void> {
-    const map = this.map,
-      { vault } = this.app;
-    if (!map) return;
-    const ids = new Set(titles.keys()),
-      cited = new Set<string>(),
-      maps: string[] = [];
-    for (const file of await this.plugin.repo.mapFiles()) {
-      const text = file.path === this.path ? "" : await vault.cachedRead(file).catch(() => "");
-      // Most maps cite nothing: only one that names this map is read as a map.
-      if (!text.includes('"knowledgeRefs"') || !text.includes(map.id)) continue;
-      const other = await this.plugin.repo.readMap(file.path).catch(() => null);
-      const found = other ? citedFrom(other, map.id, ids) : [];
-      if (!other || !found.length) continue;
-      maps.push(other.title);
-      for (const id of found) cited.add(id);
-    }
-    if (!maps.length || this.closed) return;
-    const list = (words: string[]): string =>
-      // Cut: inside, the notice names the first three and ends in "…"; every card and map is still there.
-      words.slice(0, 3).join(t("ui.list_separator")) + (words.length > 3 ? "…" : "");
-    backgroundResultNotice(
-      t("ui.removed_cited_0_1", list([...cited].map(id => titles.get(id)!)), list(maps)),
-      undefined,
-      MERGE_DONE_NOTICE_MS
-    );
   }
   private titlesOf(cards: readonly MapNode[]): Map<string, string> {
     return new Map(cards.map(card => [card.id, this.notes.get(card.id)?.title ?? card.path]));
@@ -680,7 +648,7 @@ export class TopicRemoval {
     this.selection.afterRemove();
     this.history.push(entry);
     await this.mapWrite.refreshAfterSavedChange();
-    void this.sayCited(titles).catch(logErrorNotice);
+    sayCited(this.plugin, { id: before.id, path: this.path }, titles, entry);
   }
   async relinkMissingNode(node: MapNode, file: TFile): Promise<void> {
     if (!this.map) return;

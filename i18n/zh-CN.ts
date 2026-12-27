@@ -1254,7 +1254,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.removed_goes_under_0": "原本的上层不在了，会接到“{0}”下面",
   "ui.removed_goes_alone": "原本的上层不在了，会变成独立的一棵树",
   "ui.removed_missing_0_1": "有 {0} 张放不回，笔记已移走或删掉：{1}",
-  "ui.removed_cited_0_1": "《{1}》引用了“{0}”，那边现在读不到它。撤销或把卡放回来就会恢复。",
+  "ui.removed_cited_0_1": "《{1}》引用了“{0}”，那边现在读不到它。撤销后就会恢复。",
   "ui.no_topics_with_a_missing_map_md": "没有缺少 Map.md 的心智图。",
   "ui.repair_missing_map": "修复遗失的心智图",
   "ui.choose_a_topic_to_repair": "选择要修复的心智图",

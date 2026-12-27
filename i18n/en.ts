@@ -1345,7 +1345,7 @@ export const en = {
   "ui.removed_goes_under_0": "the card above it is gone, so it goes under “{0}”",
   "ui.removed_goes_alone": "the cards above it are gone, so it becomes a tree of its own",
   "ui.removed_missing_0_1": "Can't go back: {0}. The note was moved or deleted: {1}",
-  "ui.removed_cited_0_1": '"{1}" cites "{0}" and can’t read it now. Undo, or put the card back, and it can.',
+  "ui.removed_cited_0_1": '"{1}" cites "{0}" and can’t read it now. Undo, and it can again.',
   "ui.no_topics_with_a_missing_map_md": "No mind maps with a missing Map.md.",
   "ui.repair_missing_map": "Repair missing map",
   "ui.choose_a_topic_to_repair": "Choose a mind map to repair",

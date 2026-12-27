@@ -1255,7 +1255,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.removed_goes_under_0": "原本的上層不在了，會接到「{0}」下面",
   "ui.removed_goes_alone": "原本的上層不在了，會變成獨立的一棵樹",
   "ui.removed_missing_0_1": "有 {0} 張放不回，筆記已移走或刪掉：{1}",
-  "ui.removed_cited_0_1": "〈{1}〉引用了「{0}」，那邊現在讀不到它。復原或把卡放回來就會恢復。",
+  "ui.removed_cited_0_1": "〈{1}〉引用了「{0}」，那邊現在讀不到它。復原後就會恢復。",
   "ui.no_topics_with_a_missing_map_md": "沒有缺少 Map.md 的心智圖。",
   "ui.repair_missing_map": "修復遺失的心智圖",
   "ui.choose_a_topic_to_repair": "選擇要修復的心智圖",

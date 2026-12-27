@@ -2,7 +2,7 @@
 // a merge, a branch that becomes a map of its own, a parent card taken away. Cut, copy and drag: steps-clipboard-cross-cut.cjs.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { markedMap: start, plain, WORDS, MAP_A } = require('./support-two-maps.cjs');
+const { markedMap: start, plain, WORDS, MAP_A, load, obsidian } = require('./support-two-maps.cjs');
 
 const snapshot = (h, keys, target = null) => ({ path: MAP_A, mapId: h.viewA.map.id, parentId: null, targetId: target && h.ids[target], sources: [...(target ? [target] : []), ...keys].map(key => { const { id, path } = h.node(key); return { id, path }; }) });
 
@@ -150,4 +150,16 @@ test('the bracket keeps its cards while they only trade places, takes in one mov
   assert.equal(h.contents.get(MAP_A), before, 'undone');
   await topicMove.moveBranches([h.node('q'), h.node('r')], h.node('p')); await h.idle();
   assert.deepEqual(await held(), [h.ids.q, h.ids.r], 'both moved, behind S');
+});
+
+test('cards that all moved but land with another card between them: the bracket stays over the ones side by side', async () => {
+  const h = await start(), map = h.viewA.map, { q, r, s, p } = h.ids;
+  const at = Object.fromEntries(map.nodes.map(node => [node.id, node]));
+  const { bracketRanges, keepBrackets } = load('experiences/visual-map/branch-marks.ts', { obsidian });
+  const before = bracketRanges(map);
+  assert.equal(at[q].parentId, p);
+  const order = [r, s, q], rest = map.nodes.filter(node => !order.includes(node.id));
+  const after = { ...map, nodes: [...rest, ...order.map((id, i) => ({ ...at[id], y: i * 300 }))] };
+  keepBrackets(after, before, new Set([q, r]));
+  assert.deepEqual(plain(after.canvasItems.find(item => item.kind === 'summary').members), [r]);
 });

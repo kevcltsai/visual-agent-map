@@ -9,7 +9,7 @@
 - Removing a card takes the text blocks that hang on it along. They come back with it, by Undo or from "Recently removed". Before, they stayed behind and lay over the next card.
 - Delete or Backspace with several cards selected removes them all, as "Remove selected" does. Before, nothing happened.
 - Removing a picture, a text block, a bracket or a frame now says so and offers Undo, as removing a card does. The message goes away once you undo.
-- A card that grows makes the text blocks in its way move too, and a branch that becomes a tree of its own no longer lands on one.
+- A card that grows makes the text blocks hanging on the cards below it move too, and a branch that becomes a tree of its own no longer lands on one.
 - Removing a card that another mind map cites says which map that is.
 - "Tidy map" no longer says that summary brackets stay behind: they move with their cards.
 - First time with VAM: once your first map has a card, a small line at the bottom left leads you through what matters, six in all: build a map, read a card, ask AI to change one, let AI do the research, make a picture book, find the basics. A yellow dot stands on the button of each; the explanation appears where the feature is, and one press leads to the next. Do them in any order, or press ✕ and all of it is gone for good. Who already uses VAM does not see it.

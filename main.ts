@@ -89,7 +89,7 @@ import { aiCoverAsk, createCoverSources } from "./experiences/visual-map/cover-s
 import { ResearchCovers } from "./experiences/visual-map/research-covers";
 import { withCover } from "./experiences/visual-map/card-cover";
 import { runSuggestSettings, type BookSuggestInput } from "./core/steps/book-pipeline/suggest-settings";
-import { bookKindFieldsOfNote, type BookSettings } from "./core/book-pipeline/model";
+import { type BookSettings } from "./core/book-pipeline/model";
 import {
   t,
   setUiLanguage,
@@ -114,7 +114,7 @@ import {
   WorkspaceLeaf,
   type Command
 } from "obsidian";
-import { readAiLocked, TOPIC_KINDS } from "./note-values";
+import { TOPIC_KINDS } from "./note-values";
 import { frontmatter } from "./core/repository-frontmatter";
 import { kindIconId, kindIconSvg } from "./experiences/visual-map/topic-kind-shape";
 import {
@@ -164,6 +164,8 @@ import {
   Repository,
   type Settings
 } from "./repository";
+import { USER_WORDS_FILE } from "./core/user-words-store";
+import { bookCardOf } from "./experiences/visual-map/book-card";
 import { resolveTaskModel, type ModelChoice } from "./ai/model-resolution";
 import type { AiResult, ReasoningLevel, TaskContext } from "./ai/types";
 import { setMapChatAutoMaxCalls } from "./core/map-chat-chain";
@@ -351,7 +353,6 @@ export default class VisualAgentMapPlugin extends Plugin {
    * Picture-book pipeline runner, keyed by map path. Entries: {@link startBookPipeline} and friends (the screen and the
    * commands call those). The map's open view supplies the author call and the image probe; without one they fail.
    */
-  /** The picture-book chapter notes' callouts (trial hint, review box); every program write to a chapter note goes through its writer. */
   /** The write coordinator of the chapter notes: the callouts, the reader's notes and (T6) the rewrite all go through it. */
   private readonly bookNoteWriter = createNoteWriter({
     openViews: path => this.openMarkdownViews(path),
@@ -689,7 +690,8 @@ export default class VisualAgentMapPlugin extends Plugin {
         if (!(file instanceof TFile)) throw new Error("missing");
         return this.app.vault.read(file);
       },
-      write: (path, transform) => this.bookNoteWriter(path, transform)
+      write: (path, transform) => this.bookNoteWriter(path, transform),
+      keepWords: (...write) => this.repo.userWords.inEdit(...write)
     },
     blocked: path => this.views().some(view => view.mapPath === path && view.bookPipelineBlocked()),
     config: () => bookRunConfig(this),
@@ -718,29 +720,7 @@ export default class VisualAgentMapPlugin extends Plugin {
   /** A card note as the picture-book runner reads it (fields, text and the raw file). */
   private async readBookCard(path: string): Promise<PipelineCard> {
     const { note, content: raw } = await this.repo.readNoteSnapshot(path);
-    return {
-      path,
-      title: note.title,
-      summary: note.summary,
-      prompt: note.prompt,
-      detail: note.detail,
-      raw,
-      // The write fence's own read (the file's bytes): the runner calls no AI for a locked note.
-      ...(readAiLocked(frontmatter(raw)) ? { aiLocked: true } : {}),
-      settings: note.bookSettings ?? {},
-      sourceCheck: note.bookSourceCheck ?? "summary",
-      ...(note.bookTokenLimit !== undefined ? { tokenLimit: note.bookTokenLimit } : {}),
-      ...(note.bookReadingMinutes !== undefined ? { readingMinutes: note.bookReadingMinutes } : {}),
-      ...bookKindFieldsOfNote(note),
-      fields: {
-        ...(note.pipelineStage ? { pipelineStage: note.pipelineStage } : {}),
-        ...(note.bookRole ? { bookRole: note.bookRole } : {}),
-        ...(note.pipelineRole ? { pipelineRole: note.pipelineRole } : {}),
-        ...(note.bookRoleBy ? { bookRoleBy: note.bookRoleBy } : {}),
-        ...(note.pipelineIssue ? { pipelineIssue: note.pipelineIssue } : {}),
-        ...(note.pipelineSeam ? { pipelineSeam: note.pipelineSeam } : {})
-      }
-    };
+    return bookCardOf(path, note, raw);
   }
   /** Every markdown view that has this note open (any mode), as the write coordinator edits it. */
   private openMarkdownViews(path: string): OpenNoteView[] {
@@ -1187,6 +1167,12 @@ export default class VisualAgentMapPlugin extends Plugin {
       }
     }
     this.repo = new Repository(this.app, this.settings, recovery);
+    if (this.app.vault.adapter instanceof FileSystemAdapter && this.manifest.dir)
+      await this.repo.userWords.load(
+        withAtomicReplace(this.app.vault.adapter, () => undefined),
+        normalizePath(`${this.manifest.dir}/${USER_WORDS_FILE}`),
+        error => this.logs.appendLog("error", `${USER_WORDS_FILE}: ${errorMessage(error)}`)
+      );
     this.repo.renameWatch.log = line => this.logs.appendLog("info", line); // a stale link update of a renamed note is put right (RenameRepairWatch)
     this.repo.obsidianMayUpdateLinks(); // note which "update links" setting is on before any dialog changes it
     await this.mapCopies.load();

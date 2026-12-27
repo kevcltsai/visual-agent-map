@@ -86,7 +86,7 @@ test("全部重新研究: the whole map is chosen, a researched card and the use
   const f = open(undefined, { all: true });
   assert.equal(f.modal.titleEl.text, 'Re-research all');
   assert.equal(f.groupOn(), AGAIN);
-  assert.match(f.note(), /^1 may hold text you wrote\. It is replaced/);
+  assert.match(f.note(), /^1 may hold text you wrote\. What is yours stays/);
   assert.equal(f.run(), 'r,new,done,mine,final');
   const g = open(undefined, { all: true });
   g.change(radio(g.modal, 'quick'));
@@ -156,7 +156,7 @@ test("a text of the user's among the selected cards stays in 完整研究, and t
   assert.equal(only.go().text, 'Pick a card first');
   assert.equal(only.boxes()[0].disabled, true, 'a branch never takes them');
   only.tick('a');
-  assert.match(only.note(), /you wrote.*until you close Obsidian/);
+  assert.match(only.note(), /you wrote.*What is yours stays/);
   assert.equal(only.run(), 'a');
   const picked = open([mixed()], { selected: ['mine', 'done'] });
   picked.byHand();
@@ -456,9 +456,9 @@ test('cards quick research leaves as they are are counted in words', () => {
 test("the user's own words in 全部重新研究: how many, or once for all; quick research keeps them", () => {
   const mine = id => done(id, { own: true });
   const every = open([tree('r', mine('r'), mine('a'), mine('b'))], { all: true });
-  assert.match(every.note(), /you wrote.*until you close Obsidian/);
+  assert.match(every.note(), /you wrote.*What is yours stays/);
   every.change(radio(every.modal, 'quick'));
-  assert.match(every.note(), /^3 may hold text you wrote.*yours stays.*until you close Obsidian/);
+  assert.match(every.note(), /^3 may hold text you wrote.*yours stays.*kept folded/);
   const some = open(undefined, { all: true });
   some.byHand();
   assert.equal(dom.findAll(some.modal.contentEl, el => el.cls?.includes('vam-trust-pick-own') && /yours|your/i.test(el.text ?? '')).length, 1, 'said on its row in the list');

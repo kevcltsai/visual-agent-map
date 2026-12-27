@@ -1,3 +1,4 @@
+import type { ChatKept } from "./chat-action-writer";
 import type { ChatTurns } from "./chat-turns";
 import type { ComparisonCard } from "./chat-comparison-card";
 import { type MapSession } from "./session/map-session";
@@ -34,7 +35,7 @@ export interface ChatMapLinksHost {
   mapCamera(): MapCamera;
   mapCanvas(): MapCanvas;
   chat(): MapChatPanel | null;
-  chatTurns(): Pick<ChatTurns, "applying" | "apply" | "flushSteers">;
+  chatTurns(): Pick<ChatTurns, "applying" | "apply" | "flushSteers" | "writer">;
   summaries(): Summaries;
   render(): void;
 }
@@ -207,8 +208,29 @@ export class ChatMapLinks {
     if (!this.closed) this.render();
   }
   /** What the chat window does with the cards its lines name. */
-  chatCards(): Pick<MapChatHost, "locateTopic" | "selectTopics"> {
-    return { locateTopic: id => this.locateChatTopic(id), selectTopics: ids => this.selectTopics(ids) };
+  chatCards(): Pick<MapChatHost, "locateTopic" | "selectTopics" | "keptStands" | "letGo"> {
+    return {
+      locateTopic: id => this.locateChatTopic(id),
+      selectTopics: ids => this.selectTopics(ids),
+      keptStands: kept => this.chatTurns.writer.keptStands(kept),
+      letGo: kept => this.letGo(kept)
+    };
+  }
+  /** 「照改」: the user's own sentences an answer had left out go after all, as one undo step. */
+  private async letGo(kept: ChatKept): Promise<boolean> {
+    const chat = this.chat;
+    if (!chat || this.closed || chat.isBusy || this.chatTurns.applying) return false;
+    let done = false;
+    this.chatTurns.applying = true;
+    try {
+      await this.host.plugin().mutate(async () => void (done = await this.chatTurns.writer.letGo(kept)));
+    } catch (error) {
+      if (this.chat === chat) chat.appendLines([{ status: "failed", text: errorMessage(error) }]);
+    } finally {
+      this.chatTurns.applying = false;
+    }
+    if (!this.closed) this.chatTurns.flushSteers(true);
+    return done;
   }
   /** The title of a card as the chat shows it (the note's title, else its path); null when the card is no longer on the map. */
   chatTopicTitle(id: string): string | null {

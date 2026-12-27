@@ -158,6 +158,7 @@ import {
 } from "./book-pipeline-rerun";
 import {
   BookNoteJobs,
+  type ChapterNotesPort,
   seamText,
   type NotesApplyResult,
   type RefindDirection,
@@ -362,10 +363,7 @@ export interface BookPipelinePorts {
    * Applying the reader's notes (absent: refused as unreadable). `readText` is the note as the writer will see it (an open editor's text
    * first, else the file); `write` is the notes writer (`createNoteWriter`): the transform may run twice and must be pure.
    */
-  notes?: {
-    readText(path: string): Promise<string>;
-    write(path: string, transform: (text: string) => string): Promise<"written" | "unchanged" | "refused">;
-  };
+  notes?: ChapterNotesPort;
   /** True while a conversation chain, a multi-select research or an argument run holds this map. */
   blocked(mapPath: string): boolean;
   config(mapPath: string): BookRunConfig;
@@ -2199,7 +2197,7 @@ export class BookPipelineRuns {
       const result = applyAiEdits(detailBlockOf(raw) ?? "", targets, edits, {
         shown: body,
         length: damageGuard(detailBlockOf(raw) ?? "", unitForLanguage(drive.config.language)),
-        ...bookFixGuard(leafKindOf(drive, nodeId))
+        ...bookFixGuard(leafKindOf(drive, nodeId), card.theirs)
       });
       const refused = refusedReasons(result.outcomes);
       const text = result.applied > 0 ? result.text : undefined;

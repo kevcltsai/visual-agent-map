@@ -4,23 +4,29 @@ import { LOCAL_NOTHING_NEW } from "../i18n/section-names";
 import { contentHash } from "./content-hash";
 import { amountsIn } from "./evidence-tokens";
 import { deepSummaryOf } from "./deep-summary";
+import { withoutEarlierText } from "./earlier-text";
 import { isPlaceholder } from "./note-placeholder";
 import { isBookCardFrontmatter } from "./repository-note-body";
 import type { Note, NotePatch } from "./repository-note-types";
 
-/** Frontmatter: the hash of the whole Detail as the AI last wrote it. Any other change to Detail leaves it, so it no longer matches. */
+/**
+ * Frontmatter: the hash of the whole Detail as the AI last wrote it. Any other change to Detail leaves it, so it no longer matches. The box
+ * with sentences of an older version is no part of it.
+ */
 export const DETAIL_AI_HASH_KEY = "detail-ai-hash";
-export const detailAiHash = (detail: string): string => `v1:${contentHash(detail)}`;
+export const detailAiHash = (detail: string): string => `v1:${contentHash(withoutEarlierText(detail))}`;
+/** The same key on a Detail an AI wrote that holds sentences of others too: it matches no text, and it names who wrote which (user-words-store). */
+export const mixedDetailHash = (detail: string): string => `v2:${contentHash(detail)}`;
 export const readDetailAiHash = (value: unknown): string =>
-  typeof value === "string" && /^v1:[0-9a-f]{14}$/.test(value) ? value : "";
+  typeof value === "string" && /^v[12]:[0-9a-f]{14}$/.test(value) ? value : "";
 
 /** Frontmatter: the hash of the numbers of the Summary as the AI last wrote it (other words are no change). One that does not match: the user changed a number. */
 export const SUMMARY_AI_HASH_KEY = "summary-ai-hash";
 export const summaryAiHash = (summary: string): string => `v1:${contentHash(amountsIn(summary).join(" "))}`;
 
-/** Who wrote a part of the note last; undefined: it has no hash (an older note). */
+/** Who wrote a part of the note last; undefined: it has no hash (an older note), or it holds sentences of both. */
 export const writtenBy = (hash: string | undefined, now: string): "ai" | "user" | undefined =>
-  hash ? (hash === now ? "ai" : "user") : undefined;
+  hash && !hash.startsWith("v2:") ? (hash === now ? "ai" : "user") : undefined;
 
 /** Frontmatter: who owns the whole text of the Summary. `manual`: the user typed it on the card; `v1:<hex>`: the hash of the text the AI last wrote, so any other text is the user's. */
 export const SUMMARY_TEXT_HASH_KEY = "summary-text-hash";

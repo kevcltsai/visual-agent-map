@@ -191,7 +191,7 @@ test('map chat: F2 - edit_topic_note needs the card\'s Detail baseline: a card s
   eq(blind.map(l => l.status), ['skipped']); assert.match(blind[0].text, /was not shown/);
   assert.notEqual((await h.note('a')).detail.trim(), 'Replaced by the AI'); assert.equal(blind.notice, false);
   const seen = await apply(h, act);
-  eq(seen.map(l => l.status), ['done']); assert.equal((await h.note('a')).detail.trim(), CANON_REPLACED); // the canonical Detail step (as research) adds the empty template sections
+  eq(seen.map(l => l.status), ['done']); assert.equal((await h.note('a')).detail.trim(), `${CANON_REPLACED}\n\n> [!note]- Earlier text\n> Original body`, 'no record of who wrote the old text: it is kept, folded'); // the canonical Detail step (as research) adds the empty template sections
 });
 
 test('map chat: F2 - the Detail changed after the message was sent, so edit_topic_note is skipped and the new text stays', async () => {

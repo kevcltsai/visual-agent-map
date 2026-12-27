@@ -61,7 +61,7 @@ export async function runBranchRefit(
     let next: NoteText = { summary: card.summary, detail: card.detail };
     const taken: RefitChange[] = [];
     for (const edit of edits) {
-      const text = applyRefit(next, edit);
+      const text = applyRefit(next, edit, card.theirs);
       if (!text) continue;
       next = text;
       taken.push({ old: edit.old, new: edit.new.trim(), why: edit.why });

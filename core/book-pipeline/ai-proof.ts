@@ -5,6 +5,7 @@
  * this call opened), and every text field is one plain line. The call itself is `core/steps/book-pipeline/ai-proof.ts`; the in-place
  * fix is `ai-fix.ts`; the closing page is `open-issues.ts`.
  */
+import { withoutEarlierText } from "../earlier-text";
 import { verbatimQuote } from "./cross-checks";
 import { stripImageLines } from "./image-slots";
 import { projectProofBody } from "./book-notes";
@@ -127,7 +128,8 @@ const validChapter = (value: unknown, chapters: number): value is number =>
   typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= chapters;
 
 /** The text a chapter is proofread on: prose only (pictures with captions and the reader's notes are not claims). */
-export const aiProofBody = (chapter: string): string => projectProofBody(stripImageLines(chapter)).trim();
+export const aiProofBody = (chapter: string): string =>
+  projectProofBody(stripImageLines(withoutEarlierText(chapter))).trim();
 
 /** What the verdict was asked for: the card's revision and its text. A hand edit or a rewrite changes it, so a late reply for the old text is dropped. */
 export const aiProofKey = (revision: number, body: string): string => `${revision}:${hashText(body)}`;

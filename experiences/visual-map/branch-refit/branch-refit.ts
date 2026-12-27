@@ -2,6 +2,7 @@
  * 「AI 配合新位置改寫」: a branch that was moved under another card says things for its old place. Moving changes no text; when the user
  * asks, the AI rewrites the sentences that no longer connect, in the whole branch, as one undo step.
  */
+import { inUserWords } from "../../../core/user-words-write";
 import { Notice, type Menu } from "obsidian";
 import { closeHints, hintsClosed, reopenHints } from "../../../core/closed-hints";
 import { outputLanguageForMap } from "../../../core/content-language";
@@ -116,6 +117,7 @@ export class BranchRefit {
           parentId,
           summary: note.summary,
           detail: note.detail,
+          theirs: inUserWords(note),
           locked: note.aiLocked === true || this.host.cardRuns().holds(node, "write")
         });
       for (const child of map.nodes) if (child.parentId === node.id) add(child, node.id);

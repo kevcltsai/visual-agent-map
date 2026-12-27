@@ -504,6 +504,7 @@ test('backupNote failures never throw and never claim success: create throws, re
 // (where a test says so) the composer are replaced. The old note, the written note and the vault files are read back.
 
 const S = require('./support.cjs');
+const { withoutEarlierText } = S.load('core/earlier-text.ts');
 const { runCard } = S;
 const L = loadSource('export { translate } from "./i18n";');
 const TRANSLATED = key => ['zh-TW', 'zh-CN', 'en'].map(language => L.translate(language, key));
@@ -640,7 +641,11 @@ test('fresh through the real run: the whole note file is backed up byte for byte
   const backups = backupKeys(w.files);
   assert.equal(backups.length, 1, [...w.files.keys()].join('\n'));
   assert.equal(w.contents.get(backups[0]), rawBefore, 'the backup is the whole note file, byte for byte');
-  assert.ok(saved.detail.includes('全新結論 F1') && !saved.detail.includes('CANARY-舊判斷-4821'), 'only the new content');
+  const text = withoutEarlierText(saved.detail);
+  assert.ok(text.includes('全新結論 F1') && !text.includes('CANARY-舊判斷-4821'), 'only the new content');
+  // Nobody knows who wrote this old card: what the new text lacks is still there, folded at the end.
+  assert.equal(saved.detail.split('CANARY-舊判斷-4821').length, 2);
+  assert.equal(saved.detail.split('> [!note]- 以前的內文').length, 2);
   const log = logBody(saved.detail);
   assert.deepEqual(log.slice(0, 2), ['2026-01-01　舊紀錄一', '2026-02-01　舊紀錄二'], 'old log lines first, unchanged');
   assert.equal(log.length, 3);
@@ -726,7 +731,7 @@ test('a kept draft: 「換成這份」 writes it over the card as it is now, aft
     assert.equal(await draft.use(placeOf(w)), undefined, mode);
     const saved = await w.saved();
     assert.ok(saved.detail.includes('新假設 N1') && saved.summary === '新摘要', mode);
-    if (mode === 'top') assert.ok(saved.detail.includes('改過 987 次'), 'on top of what is there, the edit included');
+    assert.equal(saved.detail.split('改過 987 次').length - 1, 1, `${mode}: the user's edit stays, once`);
     assert.equal(saved.status, 'completed', mode);
     assert.ok(backupKeys(w.files).some(key => w.contents.get(key) === edited), `${mode}: the edited note is backed up whole`);
     assert.equal(w.calls.asks.length, asked, `${mode}: no AI call`);
@@ -762,6 +767,7 @@ test('a kept draft replaces a summary the user wrote meanwhile only when it is c
   assert.equal((await during.saved()).summary, '我途中寫的');
   await draftsOf(during)[0].use(placeOf(during));
   assert.equal((await during.saved()).summary, '新摘要');
+  assert.ok((await during.saved()).detail.includes('我途中寫的'), 'the words it replaces go to the text');
   const before = await wiring({ kind: 'topic', ai: true, reply: (context, host) => editing(before, context, host, { detail: '改過' }) });
   await before.repo.updateNote(before.node.path, { summary: '我一直以來的', summaryTextHash: 'manual' });
   await before.run();

@@ -465,11 +465,26 @@ const made = (note, raw = '', updated = '2026-12-20T10:00:00+08:00') => exportCa
 
 test('a card: the AI\'s only when both its text and its conclusion are as the AI left them', () => {
   assert.equal(made(noteOf({})).author, 'ai');
-  assert.equal(made(noteOf({ detail: '我改過的內文。' })).author, 'unknown');
-  assert.equal(made(noteOf({ summary: '我覺得 88°C 最好。' })).author, 'unknown');
+  assert.equal(made(noteOf({ detail: '我改過的內文。' })).author, 'unknown', 'no record of who wrote which sentence');
+  assert.equal(made(noteOf({ summary: '我覺得 88°C 最好。' })).author, 'edited');
   const own = made(noteOf({}), '# 水溫\n\n## 我的想法\n\n換淺焙試試。\n');
-  assert.deepEqual([own.author, own.proof], ['unknown', 'none'], 'words of the user go with it');
+  assert.deepEqual([own.author, own.proof], ['edited', 'none'], 'words of the user go with it');
   assert.equal(own.body.join(''), 'AI 的內文。\n\n## 我的想法\n\n換淺焙試試。');
+});
+
+test('who wrote a card, by the record of its sentences; what an older version said does not go with it', () => {
+  const { recordOver, storedWords } = load('core/user-words.ts', { obsidian });
+  const detailWords = storedWords(recordOver('', undefined, true, 'AI 的內文。'));
+  const by = detail => made(noteOf({ detail, detailAiHash: 'v2:1', detailWords }));
+  assert.equal(by('AI 的內文。').author, 'ai');
+  assert.equal(by('AI 的內文。\n\n我的預算是 8 萬。').author, 'edited');
+  const mine = made(noteOf({ detail: '我的預算是 8 萬。', detailAiHash: 'v2:1', detailWords, summary: '我的結論。', summaryAiHash: '' }));
+  assert.deepEqual([mine.author, mine.proof], ['user', undefined]);
+  const kept = by('AI 的內文。\n\n> [!note] 你寫的內容\n> 我的預算是 8 萬。\n\n> [!note]- 以前的內文\n> 不知道誰寫的。\n\n### 來源');
+  assert.deepEqual([kept.author, kept.earlier], ['edited', true]);
+  const text = kept.body.join('');
+  assert.ok(text.includes('我的預算是 8 萬。') && !text.includes('以前的內文') && !text.includes('不知道誰寫的') && text.includes('### 來源'), text);
+  assert.equal(by('AI 的內文。').earlier, undefined);
 });
 
 test('how far it was checked: never more than the record says', () => {

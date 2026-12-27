@@ -3,6 +3,7 @@ import type { App } from "obsidian";
 import { authorOf, hasText, proofOf } from "../../core/note-export/author";
 import { openQuestionsOf, withoutQuestions } from "../../core/open-questions";
 import { PREVIEW_MANUAL } from "../../core/repository-note-body";
+import { withoutEarlierText } from "../../core/user-words";
 import { t } from "../../i18n";
 import type { MapDocument, MapNode } from "../../map-model";
 import { isPlaceholder, type Note } from "../../repository";
@@ -65,10 +66,11 @@ export function exportCard(
 ): ExportCard {
   // The program fills an empty preview with the conclusion: that says nothing more.
   const preview = sameConclusion(note.previewSection ?? "", note.summary) ? "" : note.previewSection!;
-  const written = hasText(note.detail) ? note.detail : hasText(preview) ? preview : "";
+  const detail = withoutEarlierText(note.detail);
+  const written = hasText(detail) ? detail : hasText(preview) ? preview : "";
   const own = [
     ownWords(raw),
-    written === note.detail && note.previewAutoHash === PREVIEW_MANUAL && hasText(preview) ? preview : ""
+    written === detail && note.previewAutoHash === PREVIEW_MANUAL && hasText(preview) ? preview : ""
   ]
     .filter(Boolean)
     .join("\n\n");
@@ -84,6 +86,7 @@ export function exportCard(
     summary: isPlaceholder(note.summary) ? "" : note.summary.trim(),
     question: questionOf(note.prompt, note.title),
     author,
+    ...(detail === note.detail ? {} : { earlier: true as const }),
     proof: proofOf(note, author, more),
     date: date ? localDay(date) : "",
     body: whole(written),

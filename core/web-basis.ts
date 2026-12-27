@@ -1,3 +1,4 @@
+import { withoutEarlierText } from "./earlier-text";
 import { withoutHiddenCallouts } from "./book-pipeline/note-sections";
 import { contentHash } from "./content-hash";
 import type { Note, NotePatch } from "./repository-note-types";
@@ -21,7 +22,7 @@ type Text = Pick<Note, "summary" | "detail">;
  * Obsidian rewrites after the text was saved (the cards of a merge are moved, so a link between them changes; a card is renamed).
  */
 function words(text: string): string {
-  const own = text.includes("> [!") ? withoutHiddenCallouts(text.split(/\r?\n/)).join("\n") : text;
+  const own = text.includes("> [!") ? withoutHiddenCallouts(withoutEarlierText(text).split(/\r?\n/)).join("\n") : text;
   return own
     .replace(/\[\[[^\]|]*/g, "[[")
     .replace(/\]\((?!https?:)[^)\s]*\.md[^)\s]*\)/g, "]()")

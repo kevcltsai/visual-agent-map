@@ -1,3 +1,4 @@
+import { withoutEarlierText } from "../../core/earlier-text";
 import { Notice, type App } from "obsidian";
 import { t, type ContentLanguage } from "../../i18n";
 import { type MapDocument, type MapNode } from "../../map-model";
@@ -271,7 +272,7 @@ export class TopicChatRequest {
           id: node.id,
           title: titleOf(node),
           summary: summaryOf(node.id),
-          detail: note.detail,
+          detail: withoutEarlierText(note.detail),
           path: node.path
         }
       ],

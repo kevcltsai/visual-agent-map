@@ -198,11 +198,11 @@ const topicBaseline = (h, { full = true } = {}) => {
 };
 /**
  * Applies `actions` as an answer of the AI and gives their result lines. The closing "cannot be undone" line is left out and told as
- * `.notice`. The selection is what it is now, as a send fixes it.
+ * `.notice`. The selection is what it is now, as a send fixes it. `extra.message`: the user's words the answer is to.
  */
-const applyReply = async (h, actions, hashes = {}, alive, topicHashes, extra = {}) => {
+const applyReply = async (h, actions, hashes = {}, alive, topicHashes, { message, ...extra } = {}) => {
   const { turns } = partsOf(h);
-  const all = await turns.apply({ actions, rejected: [] }, { mdHashes: hashes, topicHashes: topicHashes ?? topicBaseline(h), selectedIds: turns.forPanel().selectedIds(), ...extra }, alive);
+  const all = await turns.apply({ actions, rejected: [], message }, { mdHashes: hashes, topicHashes: topicHashes ?? topicBaseline(h), selectedIds: turns.forPanel().selectedIds(), ...extra }, alive);
   const lines = all.filter(line => line.text !== NOT_UNDOABLE);
   lines.notice = lines.length !== all.length;
   return lines;

@@ -7,9 +7,12 @@ const { keepHarness, startRaw } = require('./support-research-plan.cjs');
 const { makeService } = require('./support-replay.cjs');
 const { NoteStyleStore } = load('ai/note-style-store.ts', { obsidian });
 const { standardTemplate } = load('ai/detail-templates.ts');
+const { withoutEarlierText } = load('core/earlier-text.ts');
 const { translate } = load('i18n.ts');
 const W = load('ai/note-writeback.ts');
 
+/** Without the folded box that keeps the old conclusion of the test's root, whose writer is not known. */
+const withoutBox = detail => detail.replace(/> \[!note\]- Earlier text\n> HAND-S\n\n/, '');
 const count = (text, part) => text.split(part).length - 1;
 /** What is left of `now` once the lines of `old` are taken out in order; fails when one is missing. */
 const keeps = (now, old) => {
@@ -133,7 +136,7 @@ for (const item of CARDS) for (const language of ['en', 'zh-TW']) {
       const note = await ai(reply);
       assert.deepEqual([note.status, note.summary], ['completed', `SUM-${title}`], reply);
       keeps(note.detail, oldStandard(n));
-      assert.equal(note.detail.split('\n').filter(line => line.trim()).length, oldStandard(n).split('\n').filter(line => line.trim()).length + 1, `only the log line: ${note.detail}`);
+      assert.equal(withoutEarlierText(note.detail).split('\n').filter(line => line.trim()).length, oldStandard(n).split('\n').filter(line => line.trim()).length + 1, `only the log line: ${note.detail}`);
       assert.equal(note.detail.includes(sentence), false);
     }
   });
@@ -143,7 +146,7 @@ for (const item of CARDS)
   test(`${item.name} without a plan: top writes what it did before: headed sections only`, async () => {
     const { ai, title } = await card({ own: item.own, planned: false, updateMode: 'top', direct: true, detail: `### ${N[0]}\n\nMine one.\n\n### ${N[5]}\n\n- 2026-01-01　mine` });
     const today = W.formatDate(new Date());
-    assert.equal((await ai(`Opening.\n\n### ${N[0]}\n\nCore.\n\n### Side topic\n\nSide.`)).detail,
+    assert.equal(withoutBox((await ai(`Opening.\n\n### ${N[0]}\n\nCore.\n\n### Side topic\n\nSide.`)).detail),
       `### Side topic\n\n#### ${today}\n\nSide.\n\n### ${N[0]}\n\n#### ${today}\n\nCore.\n\nMine one.\n\n### ${N[5]}\n\n- 2026-01-01　mine\n- ${today}　SUM-${title}`);
     const before = await ai('## Two\n\nText.');
     assert.equal(before.status, 'completed');

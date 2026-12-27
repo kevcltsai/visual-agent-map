@@ -1,6 +1,7 @@
 import { TFile } from "obsidian";
 import type { Repository } from "../../repository";
 import { mapAttachmentPaths } from "../../core/duplicate-attachments";
+import { figureFilesOf, lightOf } from "../../core/live-figure-files";
 import { mapPool, NOTE_READS } from "../../core/map-pool";
 import { managedMapContainers } from "../../core/repository-settings";
 
@@ -28,7 +29,11 @@ const plain = (value: string): string =>
 async function mapPictures(repo: Repository): Promise<TFile[]> {
   const containers = managedMapContainers(repo.settings);
   const roots = new Set((await repo.mapFiles()).map(file => repo.topicRoot(file.path)));
+  const has = (path: string | undefined): boolean => !!path && !!repo.app.vault.getAbstractFileByPath(path);
   return repo.app.vault.getFiles().filter(({ path, extension }) => {
+    // No note names the dark picture of a figure: it stays and goes with the picture it belongs to.
+    const light = lightOf(path);
+    if (light && has(light) && has(figureFilesOf(light)?.code)) return false;
     const at = path.indexOf("/Attachments/");
     if (at < 0 || !PICTURES.has(extension.toLowerCase())) return false;
     const root = path.slice(0, at);

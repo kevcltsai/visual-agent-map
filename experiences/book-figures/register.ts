@@ -1,4 +1,3 @@
-import { registerLiveFigures } from "../live-figure/register";
 import type { MarkdownPostProcessorContext, Plugin } from "obsidian";
 import { layoutFigure, type FigureNode } from "../../core/book-pipeline/figure-layout";
 import { parseFigure } from "../../core/book-pipeline/figure-spec";
@@ -131,7 +130,6 @@ export function renderFigure(source: string, host: HostLike, ctx?: FigureCtx): v
 }
 
 export function registerBookFigures(plugin: Plugin): void {
-  registerLiveFigures(plugin);
   plugin.registerMarkdownCodeBlockProcessor("vam-figure", (source, el, ctx: MarkdownPostProcessorContext) =>
     renderFigure(source, el as unknown as HostLike, ctx)
   );

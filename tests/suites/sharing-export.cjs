@@ -916,6 +916,19 @@ test('share exporter annotated-image: a map without annotated images, covers or 
   assert.equal(JSON.stringify(plain({ ...other.payload, exportedAt: 0 })), JSON.stringify(plain({ ...plainRun.payload, exportedAt: 0 })));
 });
 
+test('share exporter figure: the page gets the dark picture of a figure too, no code, and counts it once', async () => {
+  const files = ['Pics/x.png', 'Pics/x.dark.png', 'Pics/x.figure.js', 'Pics/cat.png', 'Pics/cat.dark.png'];
+  const harness = matchMapHarness({ files, unreadable: ['Pics/x.dark.png'], notes: { a: '![[x.png]]', b: '![[cat.png]]' } });
+  await harness.prepare();
+  assert.deepEqual([...harness.exporter.images.keys()].sort(), ['image-1', 'image-1-dark', 'image-2'], 'a picture that only has such a name is no figure');
+  assert.equal(harness.exporter.assemble({ includeDetail: true, includeImages: true }).failedImages, 0, 'without its dark picture the page still shows the figure');
+  harness.exporter.images.set('image-1-dark', 'data:image/webp;base64,dark');
+  const result = harness.exporter.assemble({ includeDetail: true, includeImages: true });
+  assert.equal(result.payload.assets['image-1-dark'], 'data:image/webp;base64,dark');
+  assert.equal(result.counts.images, 2); assert.deepEqual(plain(result.leakCategories), []);
+  assert.equal(result.html.includes('figure.js'), false);
+});
+
 test('share exporter covers: a cover and an annotated image on a picture a note already embeds share one asset', async () => {
   const harness = matchMapHarness({
     canvasItems: [anchoredImage({ path: 'Pics/shared.png' })],

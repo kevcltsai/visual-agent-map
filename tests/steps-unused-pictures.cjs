@@ -56,6 +56,14 @@ test('a file that cannot be read stops the list: what it uses is unknown', async
   await assert.rejects(unusedPictures(repo), /locked/);
 });
 
+test('the dark picture of a figure is never listed: it is in use while its picture is, and goes to the trash with it', async () => {
+  const { repo, app, picture } = await vault();
+  const { unusedPictures } = load('experiences/visual-map/unused-pictures.ts', { obsidian });
+  for (const name of ['used.png', 'used.dark.png', 'used.figure.js', 'old.png', 'old.dark.png', 'old.figure.js', 'cat.png', 'cat.dark.png', 'alone.dark.png']) await picture(name, 5);
+  await app.vault.create('Mine/a.md', '![[used.png]] ![[cat.png]]');
+  assert.deepEqual(names(await unusedPictures(repo)).sort(), ['alone.dark.png', 'cat.dark.png', 'old.png']);
+});
+
 test('pictures nobody uses can be found: nothing is ticked at first; only the ticked pictures go to the trash, and one used meanwhile stays', async () => {
   const { repo, app, trashed, root, picture } = await vault();
   for (const name of ['a.png', 'b.png', 'c.png']) await picture(name, 2048);

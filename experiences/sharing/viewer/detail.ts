@@ -2,6 +2,7 @@ import type { ShareNodeTranslation } from "../share-format";
 import type { ShareViewerUi } from "../share-viewer-ui";
 import { reconstructTranslatedDetail } from "../share-translate-compact";
 import { createViewerElement } from "./dom";
+import { assetSource, DARK_ASSET } from "./image-data";
 import { cleanViewerMath } from "./math";
 import { upgradeVideoLinks } from "./video";
 
@@ -217,9 +218,20 @@ export function fillDetailRoot(
   for (const image of Array.from(root.querySelectorAll("img"))) {
     const src = image.getAttribute("src") ?? "";
     if (src.startsWith("vam-asset:")) {
-      const data = assets[src.slice("vam-asset:".length)];
-      if (typeof data === "string" && data.startsWith("data:image/")) image.setAttribute("src", data);
+      const name = src.slice("vam-asset:".length);
+      const data = assetSource(assets, name);
+      const dark = assetSource(assets, name + DARK_ASSET);
+      if (data) image.setAttribute("src", data);
       else image.replaceWith(omitted());
+      if (data && dark) {
+        // The page follows the browser's colours, and so does the picture.
+        const both = createViewerElement(doc, "picture");
+        const source = createViewerElement(doc, "source");
+        source.setAttribute("media", "(prefers-color-scheme: dark)");
+        source.setAttribute("srcset", dark);
+        image.replaceWith(both);
+        both.append(source, image);
+      }
     } else if (/^https?:\/\//i.test(src)) {
       image.setAttribute("referrerpolicy", "no-referrer");
       image.setAttribute("loading", "lazy");

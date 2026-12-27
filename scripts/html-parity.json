@@ -55,7 +55,7 @@
     ]
   },
   "notInPage": [
-    {"why": "ai", "note": "PROTOTYPE, not decided: a picture that can be tried out runs code an AI wrote. The page shows the same still picture; whether a shared page may run it is open.", "names": ["vam-live-figure*"]},
+    {"why": "ai", "note": "A picture that can be tried out runs code an AI wrote, and only VAM can watch and stop it. The page shows the same still picture, light or dark.", "names": ["vam-live-figure*"]},
     {
       "why": "edit",
       "note": "說明 as it opens when asked for (map-help-panel.ts): its pages say how to change the map and what the AI does. The page keeps the legend, which stands on the first level of 說明.",

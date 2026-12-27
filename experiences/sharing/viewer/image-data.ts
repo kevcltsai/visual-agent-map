@@ -6,6 +6,8 @@ import type { AnnotatedImageItem } from "../../visual-map/canvas-items";
 import { plainLine, readRelationKind, type ViewerRelationKind } from "./relation-data";
 
 const IMAGE_PREFIX = "data:image/";
+/** `assets` holds the dark picture of a figure under the name of its picture and this. */
+export const DARK_ASSET = "-dark";
 const COORDINATE_LIMIT = 1e6;
 const IMAGE_LIMIT = 200;
 const ANCHOR_LIMIT = 500;

@@ -4,6 +4,7 @@
       "why": "opened",
       "files": [
         "experiences/live-figure/player.ts",
+        "experiences/live-figure/register.ts",
         "experiences/markdown-context/annotations/controller.ts",
         "experiences/markdown-context/image-translate-action.ts",
         "experiences/markdown-context/markdown-context-ai.ts",
@@ -487,8 +488,7 @@
     "ui.map_chat_start_outline_when",
     "ui.map_chat_start_picture_prompt",
     "ui.map_chat_start_picture_when",
-    "ui.map_chat_start_question_when",
-    "ui.live_figure_try"
+    "ui.map_chat_start_question_when"
   ],
   "facts": {
     "ui.level_points_more_0": "how many points of a card stand in its text and not beside it; a press on the card shows them all",

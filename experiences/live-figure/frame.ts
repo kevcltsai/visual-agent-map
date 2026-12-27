@@ -43,9 +43,10 @@ let figure;
   const ask = () => { if (!asked) { asked = true; next(paint); } };
   self.addEventListener("message", ({ data, isTrusted }) => {
     if (!isTrusted) return;
+    if (data.look) look = data.look;
     if (data.canvas) {
       const { canvas } = data;
-      ({ look, still } = data);
+      still = data.still;
       size = { width: figure.width, height: figure.height, scale: 2 };
       canvas.width = size.width * 2;
       canvas.height = size.height * 2;

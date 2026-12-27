@@ -15,7 +15,7 @@ interface FrameProcess {
 }
 interface Remote {
   app: { getAppMetrics(): { pid: number; memory: { workingSetSize: number } }[] };
-  getCurrentWebContents(): { mainFrame: { framesInSubtree: FrameProcess[] } };
+  webContents: { getAllWebContents(): { mainFrame: { framesInSubtree: FrameProcess[] } }[] };
 }
 const remote = (): Remote | undefined => {
   try {
@@ -33,6 +33,16 @@ function takeOver(figure: LiveFigure): void {
   current = figure;
 }
 
+/** The theme changed: the figure that runs is drawn anew in its colours. */
+export function repaintLiveFigure(): void {
+  current?.paintLook();
+}
+
+/** Ends the figure that runs in `root`, if one does. */
+export function endFigureIn(root: Node): void {
+  if (current && root.contains(current.host)) current.end();
+}
+
 /** One figure running in `host`. One at a time: starting another ends this one. `done` gets a line to show when it was ended for a fault. */
 export class LiveFigure {
   private readonly frame: HTMLIFrameElement;
@@ -46,7 +56,7 @@ export class LiveFigure {
   private over = false;
 
   constructor(
-    private readonly host: HTMLElement,
+    readonly host: HTMLElement,
     code: string,
     title: string,
     private readonly done: (fault?: string) => void
@@ -55,7 +65,7 @@ export class LiveFigure {
     const name = `vam-live-figure-${++count}`;
     this.frame = host.createEl("iframe", {
       cls: "vam-live-figure-frame",
-      attr: { sandbox: "allow-scripts", name, title }
+      attr: { sandbox: "allow-scripts", name, title, tabindex: "-1" }
     });
     host.win.addEventListener("message", this.hear);
     this.frame.srcdoc = liveFigurePage(code);
@@ -84,9 +94,11 @@ export class LiveFigure {
     if (this.host.doc.hidden) this.last = Date.now();
     if (Date.now() - this.last > (this.spec ? SILENT_MS : SILENT_MS * 3)) return this.end(t("ui.live_figure_stopped"));
     const electron = remote();
-    const pid = electron
-      ?.getCurrentWebContents()
-      .mainFrame.framesInSubtree.find(frame => frame.name === name)?.osProcessId;
+    // A note in a window of its own has other contents than the main window.
+    const pid = electron?.webContents
+      .getAllWebContents()
+      .flatMap(contents => contents.mainFrame.framesInSubtree)
+      .find(frame => frame.name === name)?.osProcessId;
     const used = electron?.app.getAppMetrics().find(item => item.pid === pid)?.memory.workingSetSize ?? 0;
     if (used > MEMORY_LIMIT_KB) this.end(t("ui.live_figure_stopped"));
   }
@@ -117,7 +129,28 @@ export class LiveFigure {
     this.last = Date.now();
     this.frame.setCssProps({ "--vam-live-figure-shape": `${spec.width} / ${spec.height}` });
     this.values = Object.fromEntries(spec.sliders.map(slider => [slider.id, slider.value]));
+    if (spec.title) this.frame.title = spec.title;
     this.controls(spec);
+    this.send({
+      start: true,
+      values: this.values,
+      still: this.host.win.matchMedia("(prefers-reduced-motion: reduce)").matches,
+      look: this.look()
+    });
+    // The button that was pressed is gone now: the keyboard goes on at the first control.
+    // Not when the user went on to something else while the figure was starting.
+    if (this.host.doc.activeElement === this.host.doc.body)
+      this.host
+        .querySelector<HTMLElement>(".vam-live-figure-controls :is(input, button)")
+        ?.focus({ preventScroll: true });
+  }
+
+  /** Draws the figure in the colours of now. */
+  paintLook(): void {
+    if (this.spec) this.send({ look: this.look() });
+  }
+
+  private look(): Record<string, unknown> {
     const style = getComputedStyle(this.host);
     const colour = (name: string): string => {
       // A theme variable may be a formula: only a computed colour is one a canvas understands.
@@ -127,19 +160,14 @@ export class LiveFigure {
       probe.remove();
       return value;
     };
-    this.send({
-      start: true,
-      values: this.values,
-      still: this.host.win.matchMedia("(prefers-reduced-motion: reduce)").matches,
-      look: {
-        dark: this.host.doc.body.hasClass("theme-dark"),
-        font: style.fontFamily,
-        text: colour("--text-normal"),
-        muted: colour("--text-muted"),
-        background: colour("--background-primary"),
-        accent: colour("--interactive-accent")
-      }
-    });
+    return {
+      dark: this.host.doc.body.hasClass("theme-dark"),
+      font: style.fontFamily,
+      text: colour("--text-normal"),
+      muted: colour("--text-muted"),
+      background: colour("--background-primary"),
+      accent: colour("--interactive-accent")
+    };
   }
 
   private controls(spec: LiveFigureSpec): void {
@@ -147,12 +175,14 @@ export class LiveFigure {
     for (const slider of spec.sliders) {
       const row = panel.createEl("label");
       row.createSpan({ text: slider.label });
-      const input = row.createEl("input", { type: "range" });
+      const input = row.createEl("input", { type: "range", attr: { "aria-label": slider.label } });
       Object.assign(input, { min: String(slider.min), max: String(slider.max), step: String(slider.step) });
       const shown = row.createEl("output");
       const show = (): void => {
         input.value = String(this.values[slider.id]);
-        shown.setText(shownValue(slider, this.values[slider.id]));
+        const value = shownValue(slider, this.values[slider.id]);
+        shown.setText(value);
+        input.setAttribute("aria-valuetext", value);
       };
       input.addEventListener("input", () => this.set(slider.id, Number(input.value)));
       this.inputs.set(slider.id, show);

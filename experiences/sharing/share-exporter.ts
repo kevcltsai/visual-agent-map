@@ -16,6 +16,8 @@ import { createAssetRegistry, cleanShareMarkdown } from "./share-clean";
 import { anchorEmbeddedFiles, extractEmbedContent, isManagedShareEmbed, shareNoteMarkdown } from "./share-embeds";
 import { classifyShareTarget, markdownProtectedRanges, normalizeNewlines } from "./share-code";
 import { encodeShareImage } from "./share-picture";
+import { figureFilesOf } from "../../core/live-figure-files";
+import { DARK_ASSET } from "./viewer/image-data";
 import type { MapTones } from "../visual-map/plain-texts";
 import { carriedTones, renderTones, shareTones } from "./share-tones";
 import { onlyPicturesOf, previewCovers, PREVIEW_COVER_EDGE, previewMarkdown, type PreviewCover } from "./share-preview";
@@ -422,7 +424,7 @@ export class ShareExporter {
   private readonly rendered = new Map<string, RenderedNote>();
   /** name -> data URL, or null when the file could not be read or decoded. */
   private readonly images = new Map<string, string | null>();
-  /** The names of `images` that the file shows now; null before the pictures were read. */
+  /** The names of `images` that the file shows now; null before the pictures were read. The dark picture of a figure is `<name>-dark`. */
   private shownImages: ReadonlySet<string> | null = null;
   /** A web picture's `src` value (as the note HTML writes it) -> its asset name and data URL; null when it stays a web link. */
   private readonly webImages = new Map<string, { name: string; data: string } | null>();
@@ -1066,12 +1068,28 @@ export class ShareExporter {
     }
   }
 
+  /** Asset name -> vault path of the pictures a dark page shows in place of the figures' own (core/live-figure-files.ts), as the note does. */
+  private darkPictures(names: Iterable<string>): Map<string, string> {
+    const found = new Map<string, string>();
+    const { vault } = this.app;
+    for (const name of names) {
+      const files = figureFilesOf(this.resolveImageFile(name)?.path ?? "");
+      if (!files || !vault.getFileByPath(files.code) || !vault.getFileByPath(files.dark)) continue;
+      found.set(name + DARK_ASSET, files.dark);
+      this.ownerPath.set(name + DARK_ASSET, this.ownerPath.get(name)!);
+    }
+    return found;
+  }
+
   /** Converts every vault image the rendered notes use, once. */
   async ensureImages(ticket: BuildTicket, onProgress: (progress: ShareProgress) => void): Promise<void> {
     this.nameExtraImages();
+    const inNotes = new Set([...this.rendered.values()].flatMap(note => note.attachments));
+    const darkRefs = this.darkPictures(inNotes);
     const names = [
       ...new Set([
-        ...[...this.rendered.values()].flatMap(note => note.attachments),
+        ...inNotes,
+        ...darkRefs.keys(),
         ...this.coverNames.values(),
         ...this.imageNames.values(),
         ...this.previewNames.values()
@@ -1085,7 +1103,7 @@ export class ShareExporter {
     const webTodo = web.filter(src => !this.webImages.has(src));
     const total = names.length + web.length;
     let done = total - todo.length - webTodo.length;
-    const refs = new Map(this.registry.entries().map(item => [item.name, item.ref]));
+    const refs = new Map([...this.registry.entries().map(item => [item.name, item.ref] as const), ...darkRefs]);
     const converted: (string | null)[] = [];
     let next = 0;
     let stored = 0;
@@ -1262,7 +1280,10 @@ export class ShareExporter {
     const omitted = translate(language, "share.viewer_image_omitted");
     // A picture read for an earlier version of the file and left out since stays behind.
     const images = [...this.images].filter(([name]) => this.shownImages?.has(name) ?? true);
-    const failed = new Set(images.filter(([, data]) => data === null).map(([name]) => name));
+    // Without its dark picture a figure still shows its own.
+    const failed = new Set(
+      images.filter(([name, data]) => data === null && !name.endsWith(DARK_ASSET)).map(([name]) => name)
+    );
     const notesById: Record<string, ShareNoteInput> = {};
     let notesWithContent = 0;
     const webNames = this.webAssetNames(options.includeImages);
@@ -1450,7 +1471,9 @@ export class ShareExporter {
     const counts = {
       topics: carried.nodes.length,
       notesWithContent: scoped.notesWithContent,
-      images: Object.values(carried.assets).filter(data => data.startsWith("data:image/")).length,
+      images: Object.entries(carried.assets).filter(
+        ([name, data]) => data.startsWith("data:image/") && !name.endsWith(DARK_ASSET)
+      ).length,
       ...webImageCount(carried.nodes)
     };
     const shared = {

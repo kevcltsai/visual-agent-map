@@ -71,6 +71,7 @@ test('a tab that is open on another map keeps its steps to itself: a second tab 
   show(first, d, 'A'); add(first, d, '2'); show(first, d, 'B');
   assert.equal(show(second, d, 'A'), false);
   assert.equal(first.path, 'B'); assert.equal(titles(second.map), '1 2');
+  show(second, d, 'B'); // looked at A, changed nothing
   assert.equal(show(first, d, 'A'), true, 'they wait for the tab they were made in');
 });
 

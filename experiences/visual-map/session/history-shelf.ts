@@ -20,8 +20,9 @@ export class HistoryShelf {
     const { map, path, history } = session;
     // While a chat reply is written, the map on the screen is not the file yet.
     if (!map || !path || history.grouping || session.staging?.base) return;
-    this.kept.delete(path);
+    // Nothing done here: steps of another tab that still wait for this map stay (they are compared with it when it opens).
     if (!history.canUndo && !history.canRedo) return;
+    this.kept.delete(path);
     this.kept.set(path, { content: contentOf(map), steps: history.leave(), session });
     const [oldest] = this.kept.keys();
     if (this.kept.size > MAPS_KEPT) this.kept.delete(oldest);

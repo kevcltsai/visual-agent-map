@@ -1,4 +1,4 @@
-import { FileSystemAdapter, type App, type Modal } from "obsidian";
+import { FileSystemAdapter, Notice, type App, type Modal } from "obsidian";
 import { realpath } from "node:fs/promises";
 import { join } from "node:path";
 import { t } from "../../i18n";
@@ -48,7 +48,11 @@ export class NoteExport {
   /** `top`: the card whose branch is offered; null: the whole map. */
   open(top: string | null): void {
     const map = this.host.map();
-    if (!map || this.opening || this.host.loading()) return;
+    if (!map || this.opening) return;
+    if (this.host.loading()) {
+      new Notice(t("ui.card_action_off_notes_loading"));
+      return;
+    }
     this.opening = true;
     void this.prepare(map, top)
       .catch(errorNotice)

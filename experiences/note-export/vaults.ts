@@ -20,7 +20,6 @@ import {
 } from "node:fs/promises";
 import { basename, dirname, join, sep } from "node:path";
 import { linkPath } from "./compare";
-import { splitLinks } from "./compose";
 import { nameKey } from "./names";
 
 export interface VaultPlace {
@@ -334,8 +333,15 @@ export class VaultFiles {
         );
         if (changed < since - CLOCK) continue;
         const text = (await this.read(path)) ?? "";
-        if (text.includes(name)) return true;
-        if (splitLinks(text).targets.some(target => nameKey(basename(linkPath(target))) === nameKey(name))) return true;
+        // However it is written there: more than is needed may stay, never less.
+        const plain = text.replace(/(?:%[0-9a-f]{2})+/gi, code => {
+          try {
+            return decodeURIComponent(code);
+          } catch {
+            return code;
+          }
+        });
+        if (nameKey(plain).includes(nameKey(name))) return true;
       }
     return false;
   }

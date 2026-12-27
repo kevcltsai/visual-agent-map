@@ -129,8 +129,11 @@ export class NoteExport {
       const place = await vaultAt(last.vault.root);
       if (!place) throw new Error(t("ui.note_export_no_vault"));
       const records = new ExportRecords(last.root, mapId);
-      const files = await VaultFiles.open(place);
-      const stayed = await records.alone(() => takeBack(last.result.batch, files, records));
+      const stayed = await records.alone(async () => {
+        // A later one that stopped half way goes first.
+        await recover(records, place.root);
+        return await takeBack(last.result.batch, await VaultFiles.open(place), records);
+      });
       if (stayed) this.told.set(mapId, { stayed });
     } catch (error) {
       this.told.set(mapId, last);

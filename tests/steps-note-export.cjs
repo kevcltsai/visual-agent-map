@@ -44,7 +44,7 @@ async function open({ cards = coffee(), top = 'root', vault = brain, folder = '�
   await session.useVault(await X.VaultFiles.open(await X.vaultAt(vault)));
   session.folder = folder; session.tickFirst();
   const ticked = () => session.rows.map(row => row.id).filter(id => session.isPicked(id)).join();
-  return { session, records, ticked, undo: async batch => { const files = await X.VaultFiles.open(await X.vaultAt(vault)); return records.alone(() => X.takeBack(batch, files, records)); } };
+  return { session, records, ticked, undo: batch => records.alone(async () => { await X.recover(records, vault); return X.takeBack(batch, await X.VaultFiles.open(await X.vaultAt(vault)), records); }) };
 }
 function tree(root) {
   const out = {};
@@ -363,15 +363,15 @@ test('a link the user pointed at another folder or heading is a change of the us
 });
 
 test('undo leaves a picture another note shows, however the link is written', async () => {
-  fs.renameSync(path.join(source, 'photo.png'), path.join(source, 'my photo & 圖.png'));
-  for (const link of ['![](my%20photo%20&%20圖.png)', `![](${encodeURI('my photo & 圖.png')})`, '![[My Photo & 圖.png]]']) {
-    const cards = coffee(); cards[0].settled = X.bodyParts('![[my photo & 圖.png]]');
+  fs.renameSync(path.join(source, 'photo.png'), path.join(source, 'my photo & (1).png'));
+  for (const link of ['![](my%20photo%20&%20(1).png)', `![](${encodeURIComponent('my photo & (1).png')})`, '![[My Photo & (1).png]]']) {
+    const cards = coffee(); cards[0].settled = X.bodyParts('![[my photo & (1).png]]');
     const { session, undo } = await open({ cards });
     const { batch } = await session.run();
     write('own.md', link);
     await undo(batch);
-    assert.equal(read('my photo & 圖.png'), 'picture', link);
-    fs.rmSync(path.join(brain, 'my photo & 圖.png')); fs.rmSync(path.join(brain, 'own.md'));
+    assert.equal(read('my photo & (1).png'), 'picture', link);
+    fs.rmSync(path.join(brain, 'my photo & (1).png')); fs.rmSync(path.join(brain, 'own.md'));
   }
 });
 
@@ -406,6 +406,32 @@ test('a disk without hard links: whole or not at all, and never over a file that
     assert.equal(read('水溫.md'), 'mine');
     assert.ok(constants && !Object.keys(tree(brain)).some(name => name.includes('.tmp')));
   } finally { promises.link = link; }
+});
+
+test('undo of an export after a later one stopped half way: both go', async () => {
+  const before = tree(brain), away = path.join(home, 'away'), one = await open({ top: 'temp' });
+  const { batch } = await one.session.run();
+  const { session } = await open({ top: 'root' });
+  const create = session.vault.create.bind(session.vault); let count = 0;
+  session.vault.create = (name, data) => { if (++count === 3) fs.renameSync(brain, away); return create(name, data); };
+  await assert.rejects(session.run(), error => error.left === 'stuck');
+  fs.renameSync(away, brain);
+  assert.equal(await one.undo(batch), 0);
+  assert.deepEqual(tree(brain), before);
+});
+
+test('a picture the user drew on stays the one the note shows', async () => {
+  await (await open()).session.run();
+  write('photo.png', 'picture with a circle');
+  const cards = coffee(); cards[0].summary = '先固定粉水比。';
+  await (await open({ cards })).session.run();
+  assert.match(read(ROOT), /先固定粉水比[\s\S]*!\[\[photo\.png\|300\]\]/);
+  assert.ok(!fs.existsSync(path.join(brain, 'photo 2.png')));
+  // The card has another picture now: that one is new.
+  fs.writeFileSync(path.join(source, 'photo.png'), 'a new picture'); cards[0].summary = '先固定水溫。';
+  await (await open({ cards })).session.run();
+  assert.match(read(ROOT), /photo 2\.png/);
+  assert.equal(read('photo.png'), 'picture with a circle');
 });
 
 test('a picture the user gave another name keeps it', async () => {

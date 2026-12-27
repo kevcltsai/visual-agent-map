@@ -69,6 +69,8 @@ export interface NoteRecord {
   props: [string, string][];
   /** The files it shows or links, as the card names them, and their paths in that vault. */
   files: Record<string, string>;
+  /** What each of them held in the map's vault when it was copied, as a hash. */
+  held?: Record<string, string>;
   options: ExportOptions;
   author: NoteAuthor;
   proof?: NoteProof;

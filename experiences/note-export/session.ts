@@ -371,7 +371,7 @@ export class ExportSession {
       const found = this.compose(id, () => "", undefined, names).files;
       const folder = this.writesOver(id) ? posix.dirname(known!.record.path).replace(/^\.$/, "") : this.folder;
       for (const [ref, from] of found)
-        if (!copies.has(from)) copies.set(from, await this.placeOf(from, known?.record.files[ref], folder, taken));
+        if (!copies.has(from)) copies.set(from, await this.placeOf(from, ref, known?.record, folder, taken));
       const { parts } = this.compose(
         id,
         ({ label, embed, cell }, from) => this.linkTo(copies.get(from)!.path, label, embed, cell, id, names),
@@ -383,6 +383,7 @@ export class ExportSession {
         history.push({ date: today(), summary: card.summary });
       write(id, propsOf(card, words), parts, {
         files: Object.fromEntries([...found].map(([ref, from]) => [ref, copies.get(from)!.path])),
+        held: Object.fromEntries([...found].map(([ref, from]) => [ref, copies.get(from)!.hash])),
         author: card.author,
         proof: card.proof,
         summary: card.summary,
@@ -437,19 +438,28 @@ export class ExportSession {
   /** Where a file goes: the same one that is there already, else a new one under a free name. `from` "": nothing to copy. */
   private async placeOf(
     from: string,
-    before: string | undefined,
+    ref: string,
+    record: NoteRecord | undefined,
     folder: string,
     taken: Set<string>
   ): Promise<{ path: string; hash: string; from: string }> {
     const vault = this.vault!;
     const name = basename(from);
-    const renamed = before === undefined ? undefined : this.renamed.get(linkName(before));
-    for (const path of [...(renamed === undefined ? [] : vault.pathsOf(renamed)), ...vault.pathsOf(name)])
-      if (await vault.holds(path, from)) return { path, hash: "", from: "" };
+    const hash = await hashOf(from);
+    const before = record?.files[ref];
+    const renamed = this.renamed.get(linkName(before ?? name));
+    const others = renamed === undefined ? [] : vault.pathsOf(renamed);
+    // The same picture as last time: the copy there stays the one, also when the user cut it or drew on it.
+    if (before !== undefined && record?.held?.[ref] === hash) {
+      const path = vault.pathsOf(basename(before)).includes(before) ? before : others[0];
+      if (path !== undefined) return { path, hash, from: "" };
+    }
+    for (const path of [...others, ...vault.pathsOf(name)])
+      if (await vault.holds(path, from)) return { path, hash, from: "" };
     const dot = name.lastIndexOf(".");
     const extension = dot > 0 ? name.slice(dot) : "";
     const free = freeName(fileName(dot > 0 ? name.slice(0, dot) : name) || "file", taken, extension);
-    return { path: posix.join(vault.attachmentFolder(folder), free + extension), hash: await hashOf(from), from };
+    return { path: posix.join(vault.attachmentFolder(folder), free + extension), hash, from };
   }
   private linkTo(
     path: string,

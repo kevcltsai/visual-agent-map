@@ -221,6 +221,20 @@ function modalHarness(clipboardFails = false) {
   return { mod, find, all, notices, copied };
 }
 
+test('outline modal: a pasted list and several top headings can be added, with their levels', async () => {
+  const h = modalHarness(); const requests = [];
+  for (const text of ['- R\n  - A\n- S', '1. R\n   1. A\n2. S', '- [ ] R\n  - [x] A\n- S', '# R\n## A\n# S']) {
+    const modal = new h.mod.OutlineImportModal({ vault: { getMarkdownFiles: () => [] } }, async request => { requests.push(request); });
+    modal.open();
+    const textarea = h.find(modal.contentEl, item => item.tag === 'textarea');
+    textarea.value = text; textarea.listeners.input();
+    const create = h.find(modal.modalEl, item => item.tag === 'button' && item.text === 'Add to mind map');
+    assert.equal(create.disabled, false, text);
+    create.listeners.click(); await until(() => requests.length);
+    assert.deepEqual(plain(requests.pop().nodes.map(node => [node.title, node.parent])), [['R', null], ['A', 0], ['S', null]], text);
+  }
+});
+
 test('outline modal: preview, errors block creation, shallow option and single submit', async () => {
   const h = modalHarness(); const requests = []; let release;
   const modal = new h.mod.OutlineImportModal({ vault: { getMarkdownFiles: () => [] } }, request => { requests.push(request); return new Promise(resolve => { release = resolve; }); });

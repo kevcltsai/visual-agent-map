@@ -105,11 +105,12 @@ test('a map comes back whole from its own file: the conclusion is the card\'s co
   const map = { title: 'Plan', nodes: [{ id: 'a', parentId: null }, { id: 'b', parentId: 'a' }] };
   const notes = new Map([['a', { title: 'Rent', summary: 'Keep it under 15%.', detail: '### Why\n\nMargins.' }], ['b', { title: 'Traffic', summary: 'Count heads.', detail: '' }]]);
   for (const format of ['opml', 'freemind']) {
-    const { repo, app } = fixture('en');
-    await app.vault.createFolder('Agent Workspace');
+    const { repo, app, contents } = fixture('en');
+    await app.vault.createFolder('Agent Workspace'); await app.vault.createFolder('Agent Workspace/Topics'); await app.vault.createFolder('Agent Workspace/Topics/map-x');
+    const written = contents.get(await io.exportMapExchange(app.vault, { mapPath: MAP_PATH, map, notes, format }));
     let made;
     const flow = { importOutline: async request => { made = await createOutlineMap(repo, 'm', request.nodes, request.source); } };
-    assert.equal(await io.importExchangeFile(flow, file('p', io.exchangeText({ mapPath: MAP_PATH, map, notes, format }))), true);
+    assert.equal(await io.importExchangeFile(flow, file('p', written)), true);
     const [rent, traffic] = await Promise.all(made.nodes.map(node => repo.readNote(node.path)));
     assert.deepEqual([rent.summary, rent.detail.trim(), traffic.summary, traffic.detail.trim()], ['Keep it under 15%.', '### Why\n\nMargins.', 'Count heads.', ''], format);
   }

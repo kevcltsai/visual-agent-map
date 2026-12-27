@@ -791,6 +791,7 @@
     "Note.researchOutline": "depth",
     "Note.researchUnsourced": "unsourced",
     "Note.researchChecked": "trust",
+    "Note.checkedText": "trust",
     "Note.webBasis": "trust",
     "Note.researchRetrievedAt": "trust",
     "Note.prompt": {

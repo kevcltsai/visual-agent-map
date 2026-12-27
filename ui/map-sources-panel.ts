@@ -12,6 +12,7 @@ import {
   mapSourceExists,
   mapSourceStatus,
   OWN_NOTES_SOURCE,
+  sourceReadLabel,
   type MapSource,
   type MapSourceKind
 } from "../experiences/visual-map/map-sources";
@@ -638,7 +639,9 @@ export function drawMapSourcesPanel(
       host.remove(source);
     });
     removers[index] = remove;
-    if (source.kind === "vault") drawExternalNotes(row, OWN_NOTES, host.externalRead?.(OWN_NOTES), undefined, session);
+    const label = source.kind === "vault" ? OWN_NOTES : sourceReadLabel(source);
+    const read = host.externalRead?.(label);
+    if (read) drawExternalNotes(row, label, read, undefined, session);
   }
   for (const source of externals) {
     const status = host.externalStatus?.(source.label);

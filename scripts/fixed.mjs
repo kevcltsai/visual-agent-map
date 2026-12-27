@@ -65,7 +65,8 @@ export function unprovenBy(repo, head, base, plays, build = ["node", "scripts/bu
   const env = { ...process.env };
   delete env.NODE_TEST_CONTEXT; // Inside a test run, a child would report to it instead of failing.
   const play = ({ test, name }) => {
-    const run = spawnSync(process.execPath, ["--test", "--test-reporter=tap", `--test-name-pattern=${quoted(name)}`, test], { cwd: dir, env, encoding: "utf8", maxBuffer: 1 << 28 });
+    // Without the forced end a clock the program left running (kept notes: 10 minutes) holds the merge that long.
+    const run = spawnSync(process.execPath, ["--test", "--test-force-exit", "--test-reporter=tap", `--test-name-pattern=${quoted(name)}`, test], { cwd: dir, env, encoding: "utf8", maxBuffer: 1 << 28 });
     const out = `${run.stdout}${run.stderr}`;
     // Without a test of that name node reports the file itself as one that passed.
     const named = out.replace(/\\([\\#])/g, "$1").split("\n").filter(line => /^\s*(?:not )?ok \d+ - /.test(line) && line.includes(name) && !/# (?:SKIP|TODO)/.test(line));

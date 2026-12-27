@@ -158,7 +158,7 @@ import {
   Repository,
   type Settings
 } from "./repository";
-import { USER_WORDS_FILE } from "./core/user-words-store";
+import { loadTextStores } from "./text-stores";
 import { bookCardOf } from "./experiences/visual-map/book-card";
 import { resolveTaskModel, type ModelChoice } from "./ai/model-resolution";
 import type { AiResult, ReasoningLevel, TaskContext } from "./ai/types";
@@ -1161,10 +1161,8 @@ export default class VisualAgentMapPlugin extends Plugin {
     }
     this.repo = new Repository(this.app, this.settings, recovery);
     if (this.app.vault.adapter instanceof FileSystemAdapter && this.manifest.dir)
-      await this.repo.userWords.load(
-        withAtomicReplace(this.app.vault.adapter, () => undefined),
-        normalizePath(`${this.manifest.dir}/${USER_WORDS_FILE}`),
-        error => this.logs.appendLog("error", `${USER_WORDS_FILE}: ${errorMessage(error)}`)
+      await loadTextStores(this.repo, this.app.vault.adapter, this.manifest.dir, line =>
+        this.logs.appendLog("error", line)
       );
     this.repo.renameWatch.log = line => this.logs.appendLog("info", line); // a stale link update of a renamed note is put right (RenameRepairWatch)
     this.repo.obsidianMayUpdateLinks(); // note which "update links" setting is on before any dialog changes it

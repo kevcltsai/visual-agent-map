@@ -85,6 +85,17 @@
 - The VAM icon in the left ribbon opens the map you looked at last. Before, it was the first open tab, or the first map by name.
 - While a picture book is being written, Undo keeps your own changes to the map. Before, each time the book saved its progress they were gone. Undoing does not set the book back.
 - In a long conversation the AI chat still knows what you said earlier. Before, everything older than the last six rounds was left out; now your first message and your latest ones before those rounds are sent too, up to about 6,000 characters. Its own older answers are not. Conversations of up to six rounds send no more than before.
+- A research or the detailed summary of a tree that breaks off after the web search goes on from what it found when you press again. It does not search and pay for the same question twice; what was found is kept for a day, until you close Obsidian.
+- Change a card while AI integrates it or writes its detailed summary, and the finished text is kept as a draft under "to look at" instead of being thrown away. You decide whether it goes in.
+- Other words in a checked card no longer drop its trust to "Low". A changed number, address or name, a "not" or a new sentence still does. A formatter such as Linter that moves the footnotes to the end of the note does not cost the card its sources either.
+- A vault folder or another map that is too large for one request no longer goes along whole with every card: only the notes that bear on the card do, and the panel says how many were left out.
+- "Use my notes" now also works when you press Research, Expand or Integrate in a card's chat, not only for a typed question.
+- Close a tab while AI works in it and VAM says that the work stopped, with a button that opens the map again.
+- Undoing a chat reply also stops the AI work it started that is still running. What that work already wrote stays and has its own undo.
+- A tree that shows one of its tabs is no longer left out of the list without a word when you choose trees or cards: it is there, greyed out, with what to do.
+- The window of tree suggestions says how many older ones gave way to newer ones. A map keeps 30.
+- After changing one number everywhere: Stop and then undo leaves no old lines to check behind, and the list names a card that stayed old because you wrote its summary yourself.
+- Chinese interface: "多重校對" is now called "和來源網頁核對", so that it is not mistaken for "全部校對", which compares cards with each other.
 - The text of the setting "Apply automatically" now says when the chat waits for "Apply" although you asked for the change, with the setting off: a change to many cards, a new map, and deleting, moving or rewriting cards once the conversation has read web pages or data sources. Nothing about when it asks has changed.
 - **Data sources** (the button beside the map's title) now also lists every source the cards cite, for the whole map: web pages, notes of yours and files of an external folder, each once, with the cards that cite it. Press a title to open the page, or a card's name to go to that card; in "Read" the citing sentence is marked. Pages nobody checked say so. The sources you added yourself stay on top, unchanged, and are still the only ones the AI is given.
 - A map you exported as OPML or FreeMind keeps its conclusions on the way back: the conclusion of a card is its conclusion again, not the first lines of its note. FreeMind files also keep indentation and code. Other programs read the files as before.

@@ -412,6 +412,17 @@ export class MapCamera {
     this.transform();
     if (persist) this.saveViewport();
   }
+  /** What stands over the foot of the map: the zoom bar, 「說明」 (above that bar on a narrow map), the line of the first tasks. */
+  private bottomCovered(): number {
+    const bottom = this.mapCanvas.viewportEl?.getBoundingClientRect?.().bottom;
+    if (bottom === undefined) return 0;
+    const over = [".vam-zoom-controls", ".vam-legend-button", ".vam-guide-line:not(.has-no-room) > .vam-guide-now"];
+    return Math.max(
+      ...over.map(selector =>
+        bottomInsetFromRects(bottom, this.contentEl?.querySelector<HTMLElement>(selector)?.getBoundingClientRect?.())
+      )
+    );
+  }
   private fitNotice: Notice | null = null;
   /** After a new arrangement: 逐層看 goes on with the tree it showed, not with every tree of the map at once. */
   fitArranged(): void {
@@ -432,7 +443,12 @@ export class MapCamera {
     const [only, floor, whole] = [this.fitOnly, this.fitFloor, this.fitWhole];
     if (this.holdCamera(() => (only ? this.fitCards(only, floor) : whole ? this.showAll() : this.fit()))) return;
     const levels = this.host.levels();
-    if (only ? [...only].some(id => levels.holds(id)) : levels.frameAll(whole, this.canvasInsets().left > 0)) return;
+    if (
+      only
+        ? [...only].some(id => levels.holds(id))
+        : levels.frameAll(whole, this.canvasInsets().left > 0 ? Infinity : this.bottomCovered())
+    )
+      return;
     const nodes = this.keyboardNav.canvasNodes().filter(n => !levels.holds(n.id) && (!only || only.has(n.id)));
     const images = (this.map.canvasItems ?? []).filter(
       (item): item is ImageItem | AnnotatedImageItem => item.kind === "image" || isAnnotatedImage(item)
@@ -490,14 +506,7 @@ export class MapCamera {
     const fitSize = { width: this.mapCanvas.viewportEl.clientWidth, height: this.mapCanvas.viewportEl.clientHeight };
     const fitInset = this.canvasInsets();
     if (whole) {
-      // 「說明」 (above the zoom bar on a narrow map) and the line of the first tasks stand over the cards.
-      const [canvas, ...over] = [
-        ".vam-viewport",
-        ".vam-legend-button",
-        ".vam-guide-line:not(.has-no-room) > .vam-guide-now"
-      ].map(selector => this.contentEl?.querySelector<HTMLElement>(selector)?.getBoundingClientRect?.());
-      for (const rect of canvas ? over : [])
-        fitInset.bottom = Math.max(fitInset.bottom, bottomInsetFromRects(canvas!.bottom, rect));
+      fitInset.bottom = this.bottomCovered();
       if (levels.boxes().length) fitInset.top += NAME_ROOM;
     }
     // The central card: when the zoom floor cannot take in the whole width, the frame starts on its side.

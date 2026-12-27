@@ -1259,13 +1259,13 @@ export class LevelView {
   }
   /**
    * The whole map, without the card being read; one tree alone at the size it was laid out for. `whole`: 「顯示全部」 was pressed, so only
-   * where all of it is in sight then, with no chat over the map (`covered`). False: the caller frames {@link boxes}.
+   * where all of it is in sight then, above what covers the `foot` of the map. False: the caller frames {@link boxes}.
    */
-  frameAll(whole = false, covered = false): boolean {
+  frameAll(whole = false, foot = 0): boolean {
     if (!this.active) return false;
     if (this.reading && this.back(true) && !whole) return true;
     if (this.trees.size > 1 || this.others().length) return false;
-    if (whole && (covered || !fitsScreen([...this.trees.values()][0], this.host.mapCanvas().viewportEl))) return false;
+    if (whole && !fitsScreen([...this.trees.values()][0], this.host.mapCanvas().viewportEl, foot)) return false;
     this.frame();
     return true;
   }

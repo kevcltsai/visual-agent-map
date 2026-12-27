@@ -82,12 +82,16 @@ export const areaOf = (
   w: width,
   h: height
 });
-/** Whether a tree alone on its map is all in sight at the size it was laid out for; right of it stand its tabs. */
-export function fitsScreen({ layout }: { layout?: WholeLayout }, canvas: HTMLElement | null | undefined): boolean {
+/** Whether a tree alone on its map is all in sight at the size it was laid out for; right of it stand its tabs. `foot`: how much is covered below. */
+export function fitsScreen(
+  { layout }: { layout?: WholeLayout },
+  canvas: HTMLElement | null | undefined,
+  foot = 0
+): boolean {
   if (!layout || !canvas) return true;
   const { zoom, top, width, height } = layout;
   const bottom = (top ?? LEVEL_TOP) + height * zoom;
-  return width * zoom <= canvas.clientWidth - BESIDE && bottom <= canvas.clientHeight - LEVEL_FOOT + 1;
+  return width * zoom <= canvas.clientWidth - BESIDE && bottom <= canvas.clientHeight - Math.max(LEVEL_FOOT, foot) + 1;
 }
 /** The areas behind the trees: in this view they take less room. */
 export const smallerZones = (zones: readonly Zone[], trees: ReadonlyMap<string, Placed>): readonly Zone[] =>

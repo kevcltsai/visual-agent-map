@@ -8,6 +8,7 @@ import { drawFailure, type ReadingActions, type ReadingPage } from "./reading-pa
 import type { CardPart } from "./card-words";
 import { drawPagePicture, drawSmallPicture } from "./level-picture";
 import { isPlanned } from "./planned-cards";
+import { drawPoints, MOST_ON_CARD } from "./point-list";
 import { shortName } from "./whole-layout";
 
 /** Where reading goes from the end of a page. */
@@ -126,8 +127,11 @@ function drawPath(root: HTMLElement, page: FlowPage, alone: boolean, actions: Fl
   const bar = root.createDiv({ cls: "vam-read-path", attr: { role: "navigation", "aria-label": t("ui.level_path") } });
   if (alone && back !== null) drawBackTo(bar, back, () => actions.back());
   button(bar, `↑ ${t("ui.level_back_whole")}`, () => actions.whole(), "vam-read-whole");
-  const here = (): unknown =>
+  const above = path.length ? path[path.length - 1].line : "";
+  const here = (): void => {
     bar.createEl("b", { cls: "vam-read-here", text: card.title, attr: { "aria-hidden": "true" } });
+    if (above) bar.createSpan({ cls: "vam-read-above", text: above, attr: { dir: "auto", title: above } });
+  };
   if (alone) return void here();
   // Where the menu beside the text has no room for the topic, or is not there, its name stands here.
   if (path.length === 1) bar.createSpan({ cls: "vam-read-topic", text: path[0].title, attr: { title: path[0].title } });
@@ -258,8 +262,9 @@ function drawKids(into: HTMLElement, kids: readonly LevelCard[], page: FlowPage,
     actions.marks(left, kid.id);
     if (kid.line) left.createEl("p", { text: kid.line, attr: { dir: "auto" } });
     if (open || page.asked.has(kid.id)) drawOwn(left, kid, folds, actions);
-    if (open) big.addClass("is-short");
-    else if (kid.below.length) drawBelow(big, kid, actions);
+    if (!open && kid.below.length) drawBelow(left, kid, actions);
+    if (kid.bullets.length) drawPoints(big.createDiv("vam-read-inside"), kid.bullets, MOST_ON_CARD);
+    else if (kid.below.length) big.addClass("is-short");
     else if (kid.parts.length)
       drawNames(
         big.createDiv("vam-read-inside").createDiv("vam-read-inside-parts"),
@@ -283,8 +288,8 @@ function drawKids(into: HTMLElement, kids: readonly LevelCard[], page: FlowPage,
   }
 }
 /** The names of the cards below. They unfold with their card; with Ctrl or while picking, the one pressed is ticked. */
-function drawBelow(big: HTMLElement, kid: LevelCard, actions: FlowActions): void {
-  for (const name of drawCardNames(big.createDiv("vam-read-inside is-cards"), kid.below)) {
+function drawBelow(left: HTMLElement, kid: LevelCard, actions: FlowActions): void {
+  for (const name of drawCardNames(left.createDiv("vam-read-below"), kid.below)) {
     const id = name.dataset.levelId!;
     if (kid.planned || isPlanned(id)) {
       name.toggleClass("is-planned", isPlanned(id));
@@ -325,6 +330,7 @@ function drawText(
   showTrust(paper, card.trust);
   const inside = paper.createDiv("vam-read-paper-in vam-hover-markdown");
   if (text) {
+    if (card.over) drawPoints(inside.createDiv("vam-read-points"), card.bullets);
     const body = inside.createDiv("vam-read-body");
     actions.markdown(text, body, card.id, () => {
       foldEnd(body);

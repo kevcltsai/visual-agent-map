@@ -4,6 +4,7 @@ import { cardSummary } from "../../../core/deep-summary";
 import { t } from "../../../i18n";
 import { type KnowledgeRef, type RefResolution } from "../knowledge-refs";
 import { isSplitRef } from "./split-ref";
+import { pointsOf } from "../levels/card-points";
 import { UNRATED, type LevelCard } from "../levels/level-face";
 import type { LevelText } from "../levels/level-tree";
 
@@ -60,6 +61,7 @@ export class LinkedBranches {
       title,
       line: found?.ok ? cardSummary(found.summary ?? "") : "",
       below: [],
+      bullets: found?.ok ? pointsOf(found.summary ?? "", "", "") : [],
       parts: [],
       color: undefined,
       tag: found?.ok ? { text: splitPlace(found), look: "vam-read-split" } : null,

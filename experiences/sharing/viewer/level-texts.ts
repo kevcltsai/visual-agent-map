@@ -104,6 +104,10 @@ export function createLevelTexts(host: LevelTextsHost, told: NonNullable<SharePa
     });
   };
 
+  /** They are not translated: in another language the names of the sections, which are, stand there. */
+  const bulletsIn = ({ bullets }: ShareReading): string[] =>
+    host.translated() || !Array.isArray(bullets) ? [] : (bullets as unknown[]).filter(each => typeof each === "string");
+
   const flat = (summary: string): string =>
     told.tabs ? cardSummary(summary) : cardSummary(summary).replace(/\n\s*\n/g, "\n");
   /** 查不到來源 on the map opens a menu; here a press says how many claims, as on the page's own card. */
@@ -133,7 +137,17 @@ export function createLevelTexts(host: LevelTextsHost, told: NonNullable<SharePa
     const item = host.info.get(id);
     if (!item) {
       const body = (text ?? "").split("\n").slice(1).join("\n").trim();
-      const none = { why: "", kind: "", ...UNMARKED, below, parts: [], ...UNRATED, color: undefined, text: true };
+      const none = {
+        why: "",
+        kind: "",
+        ...UNMARKED,
+        below,
+        bullets: [],
+        parts: [],
+        ...UNRATED,
+        color: undefined,
+        text: true
+      };
       return { id, title: titleOf(id), line: "", points: "", body, own: body, opens: false, ...none };
     }
     const says: ShareReading = item.reading && typeof item.reading === "object" ? item.reading : {};
@@ -159,6 +173,8 @@ export function createLevelTexts(host: LevelTextsHost, told: NonNullable<SharePa
       tag: mark.tag && { ...mark.tag, text: host.ui().unsourced },
       kind: drawn?.querySelector(".vam-node-header > .vam-hypothesis-tag:not(.vam-card-markers)")?.textContent ?? "",
       below,
+      bullets: bulletsIn(says),
+      ...(says.over === true && !host.translated() ? { over: true } : {}),
       parts: below.length ? [] : partsIn(id, says.beside),
       trust: ([1, 2, 3] as unknown[]).includes(item.trust) ? item.trust : undefined,
       depth: ([1, 2] as unknown[]).includes(item.depth) ? (item.depth as CardDepth) : 0,

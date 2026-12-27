@@ -9,6 +9,7 @@ import { pressTag } from "../card-marks";
 import { marksOf, UNMARKED, UNRATED, type LevelCard } from "./level-face";
 import type { LevelTree } from "./level-tree";
 import type { LevelViewHost } from "./level-host";
+import { leavesUnsaid, pointsOf } from "./card-points";
 import { MapWords, readWords, type CardPart, type NoteWords } from "./card-words";
 import type { LevelPicture } from "./level-picture";
 import { PlannedCards } from "./planned-cards";
@@ -74,7 +75,17 @@ export class LevelCards {
     const text = this.textOf(id);
     if (text !== undefined) {
       const [, ...rest] = text.split("\n");
-      const base = { why: "", kind: "", ...UNMARKED, below, parts: [], ...UNRATED, color: undefined, text: true };
+      const base = {
+        why: "",
+        kind: "",
+        ...UNMARKED,
+        below,
+        bullets: [],
+        parts: [],
+        ...UNRATED,
+        color: undefined,
+        text: true
+      };
       return { id, title: this.titleOf(id), line: "", points: "", ...ownOf("", rest.join("\n").trim()), ...base };
     }
     const note = notes.get(id);
@@ -96,6 +107,9 @@ export class LevelCards {
         : "";
     const own = this.once(`${id}|own`, [points, body], () => ownOf(points, body));
     const picture = this.pictureOf(id, own.own);
+    const texts = [summary, said ? "" : (shown?.preview ?? ""), body ? note!.detail : ""] as const;
+    const bullets = this.once(`${id}|bullets`, texts, () => pointsOf(...texts));
+    const over = !!body && this.once(`${id}|over`, [bullets, own.own], () => leavesUnsaid(bullets, own.own));
     return {
       id,
       title: this.titleOf(id),
@@ -109,6 +123,8 @@ export class LevelCards {
       ...(this.flows() ? { change: "" } : {}),
       kind: drawn?.querySelector(".vam-hypothesis-tag")?.textContent ?? "",
       below,
+      bullets,
+      ...(over ? { over } : {}),
       parts: below.length ? [] : this.template.beside(this.wordsOf(id, note?.detail ?? ""), this.titleOf(id)),
       trust: trustLevel(note),
       depth: cardDepth(note),

@@ -316,6 +316,10 @@ export interface ShareReading {
   /** The first paragraph of the text, or of the preview, only says the conclusion of the card again. */
   repeats?: true;
   previewRepeats?: true;
+  /** The points on the right of the card. */
+  bullets?: string[];
+  /** They stand over the text too. */
+  over?: true;
   /** The parts of its text. */
   parts?: SharePart[];
   /** The names beside the card on the whole map. */

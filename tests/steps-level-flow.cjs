@@ -74,7 +74,7 @@ test('folding the third level never makes a map higher: it gives way to the scre
   const at = (id, parentId, y) => ({ id, parentId, x: 0, y });
   const full = new LevelTree('r', [at('r', null, 0), at('a', 'r', 0), at('b', 'r', 1), at('c', 'a', 0)], [], 'right');
   const viewport = { clientWidth: 1440, clientHeight: 700 };
-  const measure = new WholeMeasure({ of: () => ({ below: [], parts: [] }) }, () => null, () => true);
+  const measure = new WholeMeasure({ of: () => ({ below: [], bullets: [], parts: [] }) }, () => null, () => true);
   measure.namesOf = () => [120];
   const fold = heightOf => {
     measure.tallest = (_rows, _viewport, same) => heightOf(same);
@@ -377,7 +377,7 @@ test('Backspace and Delete take nothing off the map while reading; ticked cards 
 
 // ---- The page ----------------------------------------------------------------------------------------------------------------------
 
-const blank = { points: '', body: '', why: '', kind: '', tag: null, change: '', status: '', failed: '', below: [], parts: [], note: undefined, color: undefined, look: {}, text: false };
+const blank = { points: '', body: '', why: '', kind: '', tag: null, change: '', status: '', failed: '', below: [], bullets: [], parts: [], note: undefined, color: undefined, look: {}, text: false };
 function page(more, said = []) {
   const into = dom.element('div');
   const card = { ...blank, id: 'a', title: 'A', line: 'So it is.', ...more.card };

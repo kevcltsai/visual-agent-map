@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- In "Read", every card has its key points on the right again, one line each, whichever way they were written: a summary with points, quick research or full research. Before, the names of its sections stood there, or nothing. The names of the cards below now stand under the card's sentence. On the whole map a card without cards below shows its first points; press one to read the text. The same in the exported page.
+- Reading a card's text, its key points stand above it again, and the sentence of the card above it stands beside the way back.
 - A map can hold several picture books. Press "Picture book" and VAM asks which book tree you mean; with a card of one selected it knows. Each keeps its own progress, and one you put aside opens again as you left it. Before, a second book tree meant no picture book at all, and the message told you to join all trees into one.
 - Give up a picture book while it waits for you, without stopping it first. Words you wrote on a bracket over its chapters stay on the map as a text block; before, they were gone with the chapters.
 - A topic with more than 40 branches: making a book tree now says how many did not become chapters.

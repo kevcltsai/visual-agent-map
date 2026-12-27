@@ -1,0 +1,88 @@
+// The points on the right of a card. PR 802 put the names of the sections there and nobody missed the points until the owner did, so what
+// each depth of a card shows is checked here from the texts the AI really writes: a paragraph for a preview, never a ready-made list.
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { obsidian } = require('./support.cjs');
+const replay = require('./support-replay.cjs');
+const dom = require('./support-dom.cjs');
+
+const base = 'experiences/visual-map/levels';
+// Loaded by the tests that need it, so that the others can be tried on the program as it was before this file.
+const points = () => replay.load(`${base}/card-points.ts`, { obsidian });
+const { LevelCards } = replay.load(`${base}/level-cards.ts`, { obsidian });
+const { drawReadingFlow } = replay.loadLevels(`${base}/reading-flow.ts`, { obsidian });
+const plain = value => JSON.parse(JSON.stringify(value));
+const LINE = '能，效果和一般少吃差不多。';
+const PROSE = '把熱量固定以後，體重差別不大：限時間的瘦 8.0 公斤，不限的瘦 6.3 公斤。這表示原因是少吃。\n\n真正的好處是規則簡單。試驗平均只做 12 週，長期還不清楚。';
+const RESEARCH = `### 核心結論\n\n${LINE}[^1]\n\n### 為什麼會瘦\n\n時間變短，少掉一餐。熱量就變少。\n\n### 來源\n\n- [NEJM](https://example.com/a)\n- [BMJ](https://example.com/b)`;
+
+test('each depth of a card has its points on the right, whichever way they were written', () => {
+  const { pointsOf } = points();
+  const depths = { 'a short or a detailed summary': [`${LINE}\n\n- 只限制時間\n- 少一餐，熱量就變少\n- 不是人人適合`, '', ''], 'a paragraph for a preview': [LINE, PROSE, RESEARCH], 'a list for a preview': [LINE, '- 第一點\n- 第二點', RESEARCH], 'a text alone': [LINE, '', RESEARCH] };
+  const said = Object.fromEntries(Object.entries(depths).map(([depth, texts]) => [depth, plain(pointsOf(...texts))]));
+  assert.deepEqual(said, {
+    'a short or a detailed summary': ['只限制時間', '少一餐，熱量就變少', '不是人人適合'],
+    'a paragraph for a preview': ['把熱量固定以後，體重差別不大：限時間的瘦 8.0 公斤，不限的瘦 6.3 公斤', '這表示原因是少吃', '真正的好處是規則簡單', '試驗平均只做 12 週，長期還不清楚'],
+    'a list for a preview': ['第一點', '第二點'],
+    'a text alone': ['時間變短，少掉一餐', '熱量就變少']
+  });
+});
+
+test('a point is plain words: no source, no folder of a linked note, no picture, and nothing the sentence beside it says', () => {
+  const { pointsOf } = points();
+  const text = `${LINE}\n\n**快**：見 [[Private/Maps/16-8 斷食]]（[NEJM](https://example.com/a)）[^1]。![[圖.png]]它很==簡單==！\n\n| 表 | 格 |\n| --- | --- |\n| 一 | 二 |\n\n%% 看不到的話。 %%`;
+  assert.deepEqual(plain(pointsOf(LINE, text, '')), ['快：見 16-8 斷食', '它很簡單！']);
+  assert.deepEqual(plain(pointsOf('', '', '尚未形成結論')), []);
+  assert.deepEqual(plain(pointsOf(LINE, '', '### 來源\n\n- https://example.com/a\n- https://example.com/b')), [], 'sources are no points');
+});
+
+test('a number, an abbreviation in the middle and a short end never make a point of their own', () => {
+  const { sentencesOf } = points();
+  assert.deepEqual(plain(sentencesOf('It costs 3.5 dollars at vam.md today. That is less than before. OK.')), ['It costs 3.5 dollars at vam.md today', 'That is less than before. OK']);
+  assert.deepEqual(plain(sentencesOf('他說「可以。」然後就走了。真的？真的。')), ['他說「可以。」', '然後就走了。真的？真的']);
+});
+
+const cardOf = note => {
+  const notes = { get: id => (id === 'a' ? { title: 'A', detail: '', preview: '', ...note } : undefined) };
+  const host = { session: () => ({ map: { nodes: [{ id: 'a', path: 'x/A.md' }] }, notes }), plain: () => ({ previewNote: (_, shown) => shown, lacksSummary: () => false }), mapCanvas: () => ({ cardEls: new Map() }), suggested: () => ({ cards: { textWithout: (_, text) => text } }), refs: () => ({ linked: { cardOf: () => undefined, titleOf: () => undefined } }) };
+  return new LevelCards(host, () => ({ kids: () => [] }), () => true).of('a');
+};
+const all = (root, name) => [...(root.classList?.contains(name) ? [root] : []), ...(root.children ?? []).flatMap(child => all(child, name))];
+const words = el => [el.textContent ?? el.text ?? '', ...(el.children ?? []).map(words)].join('');
+const page = (card, more = {}) => {
+  const root = dom.element('div');
+  const actions = new Proxy({}, { get: (_, name) => (name === 'naming' ? () => false : name === 'markdown' ? (text, into) => into.createDiv({ text }) : () => undefined) });
+  drawReadingFlow(root, { card, path: [], kids: [], show: 'kids', beside: 'kids', suggested: [], related: false, planned: 0, parts: [], next: [], cameFrom: null, back: null, unfolded: new Set(), asked: new Set(), below: () => [], ...more }, actions);
+  return root;
+};
+
+test('a researched card in a group shows its points as a list on the right, and says how many more there are', () => {
+  const kid = cardOf({ summary: LINE, preview: PROSE, detail: RESEARCH });
+  const [list] = all(page(cardOf({ summary: 'Top.' }), { kids: [kid] }), 'vam-read-inside');
+  assert.ok(list, 'the place on the right is there');
+  const rows = all(list, 'vam-point-list')[0].children;
+  assert.deepEqual(rows.map(row => row.tag), ['li', 'li', 'li', 'li']);
+  assert.match(words(list), /8\.0 公斤/);
+  const many = { ...kid, bullets: Array.from({ length: 9 }, (_, i) => `Point ${i + 1}`) };
+  const shown = all(page(cardOf({ summary: 'Top.' }), { kids: [many] }), 'vam-point-list')[0].children;
+  assert.equal(shown.length, 6);
+  assert.match(words(shown[5]), /4/, 'four more: never left out without a word');
+});
+
+test('a card with cards below it keeps their names, and its points have the place on the right', () => {
+  const kid = { ...cardOf({ summary: LINE, preview: PROSE }), below: [{ id: 'k', title: 'Below' }] };
+  const root = page(cardOf({ summary: 'Top.' }), { kids: [kid] });
+  assert.match(words(all(root, 'vam-read-below')[0]), /Below/);
+  assert.equal(all(root, 'vam-point-list').length, 1);
+});
+
+test('over a text stand the points it does not have itself, and the sentence of the card above in the way back', () => {
+  const card = cardOf({ summary: LINE, preview: PROSE, detail: RESEARCH });
+  assert.equal(card.over, true);
+  const above = cardOf({ summary: 'The sentence above.' });
+  const root = page(card, { show: 'text', beside: 'text', path: [above] });
+  assert.equal(all(all(root, 'vam-read-points')[0], 'vam-point-list')[0].children.length, 4);
+  assert.match(words(all(root, 'vam-read-above')[0]), /The sentence above/);
+  assert.equal(points().leavesUnsaid(['時間變短，少掉一餐'], RESEARCH), false);
+  assert.equal(!!cardOf({ summary: LINE, detail: RESEARCH }).over, false, 'points taken from the text itself are not said twice');
+});

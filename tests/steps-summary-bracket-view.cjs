@@ -413,9 +413,9 @@ test('F2 fit: the text box of a bracket follows the side transform, and fit coun
   const fit = camera.slice(camera.indexOf('  fit(): void {'));
   assert.ok(fit.includes('summaryTextBox(') && fit.includes('this.mapCanvas.summaryEls'));
   const viewer = read('experiences/sharing/viewer/main.ts');
-  const viewerFit = viewer.slice(viewer.indexOf('function fit(): void'), viewer.indexOf('function center('));
+  const viewerFit = viewer.slice(viewer.indexOf('function fit(least?: number): void'), viewer.indexOf('function openView('));
   const bounds = read('experiences/sharing/viewer/bounds.ts');
-  assert.ok(viewerFit.includes('drawnBounds(') && bounds.includes('.vam-summary-text') && bounds.includes('is-side-left'));
+  assert.ok(viewerFit.startsWith('function fit(') && viewerFit.includes('wholeCamera(') && bounds.includes('drawnBounds(drawn)') && bounds.includes('.vam-summary-text') && bounds.includes('is-side-left'));
   // The page reads the drawn text's box itself; it takes only the bracket's shape from the map's geometry (the import has several names, on one line or more).
   assert.ok(!/summaryTextBox/.test(viewer + bounds));
 });

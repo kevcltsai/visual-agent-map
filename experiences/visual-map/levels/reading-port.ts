@@ -9,6 +9,7 @@ import type { MapCanvas } from "../map-canvas";
 import type { SelectionState } from "../selection-state";
 import type { TopicSelection } from "../topic-selection";
 import { LevelCards } from "./level-cards";
+import type { MapCamera } from "../map-camera";
 import type { LevelViewHost } from "./level-host";
 
 export type ReadingPort = Pick<
@@ -25,13 +26,18 @@ export type ReadingPort = Pick<
   | "picks"
   | "pick"
   | "endPicks"
+  | "showAll"
   | "readPicking"
   | "keysAreLoose"
   | "reportFailure"
 >;
 
 export function readingPort(
-  view: ItemView & { readonly cardMarks: CardMarks; readonly cardCoverLayer: CardCoverLayer },
+  view: ItemView & {
+    readonly cardMarks: CardMarks;
+    readonly cardCoverLayer: CardCoverLayer;
+    readonly mapCamera: Pick<MapCamera, "showAll">;
+  },
   mapCanvas: Pick<MapCanvas, "mapWindowIsActive" | "cardEls">,
   selection: Pick<
     TopicSelection,
@@ -43,6 +49,7 @@ export function readingPort(
   const { app } = view;
   return {
     cards: (...of) => new LevelCards(...of),
+    showAll: () => view.mapCamera.showAll(),
     pictureOf: node => {
       const cover = view.cardCoverLayer.coverPictureOf(node);
       if (!cover) return null;

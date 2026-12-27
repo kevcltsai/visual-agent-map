@@ -562,7 +562,7 @@ test('sharing viewer fit: the first view and Show all include a free text block 
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'vam-share-fit-'));
   try {
     const data = payload();
-    data.textNodes = [{ id: 'far', text: 'Far away note', x: 1200, y: 900 }];
+    data.textNodes = [{ id: 'far', text: 'Far away note', x: 1200, y: 30000 }];
     const source = path.join(directory, 'payload.json');
     fs.writeFileSync(source, JSON.stringify(data));
     const out = path.join(directory, 'fit.html');
@@ -578,7 +578,7 @@ test('sharing viewer fit: the first view and Show all include a free text block 
       await new Promise(resolve => setTimeout(resolve, 300));
       return { first, zoomed, again: await inside() };
     });
-    assert.equal(report.first, true, 'the first view shows the free block');
+    assert.equal(report.first, false, 'the first view keeps to a size one can read');
     assert.equal(report.again, true, 'Show all brings the free block back into view');
   } finally {
     try { fs.rmSync(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); } catch (error) { console.warn(`could not remove temp directory: ${error.message}`); }

@@ -71,8 +71,25 @@ export function focusViewport(
   };
 }
 
-/** The smallest zoom Show all will use; below it the text can no longer be read. */
+/** The smallest zoom a map is framed or zoomed out to by hand; below it the text can no longer be read. Only a press on 「顯示全部」 goes further. */
 export const FIT_MIN_ZOOM = 0.25;
+/** More room above a tree of 「閱讀」 than the margin has: its name stands there. */
+export const NAME_ROOM = 24;
+/** The viewport `factor` times as large, with `point` staying where it is. `least`: how far 「顯示全部」 went out; by hand it goes no further than that. */
+export function zoomAround(
+  v: MapViewport,
+  factor: number,
+  point: { x: number; y: number },
+  least: number
+): MapViewport {
+  const zoom = Math.min(2, Math.max(Math.min(FIT_MIN_ZOOM, least, v.zoom), v.zoom * factor));
+  const ratio = zoom / v.zoom;
+  return { x: point.x - (point.x - v.x) * ratio, y: point.y - (point.y - v.y) * ratio, zoom };
+}
+/** A map too far out to read comes nearer when one card is to be looked at. */
+export const readableAt = (v: MapViewport): MapViewport => ({ ...v, zoom: Math.max(FIT_MIN_ZOOM, v.zoom) });
+/** How much one press of the zoom-in button enlarges: from below the smallest readable zoom it goes straight there. */
+export const stepIn = (zoom: number): number => Math.max(1.2, FIT_MIN_ZOOM / zoom);
 /**
  * A first map is never shown smaller than this: below it the cards show their titles only (zoom-tier.ts). A map that would need less
  * keeps to its first level, and when that is still too much the rest is off the canvas.

@@ -2,6 +2,9 @@
 
 /** Moving from one place to the next, in ms; nothing moves afterwards. */
 const MOVE_MS = 150;
+/** Where the cards stand on the screen. */
+export const placesOf = (faces: ReadonlyMap<string, HTMLElement>): Map<string, DOMRect> =>
+  new Map([...faces].map(([id, face]) => [id, face.getBoundingClientRect()]));
 /** One short move from where the cards stood, then everything stands still. */
 export function slide(
   faces: ReadonlyArray<readonly [string, HTMLElement]>,

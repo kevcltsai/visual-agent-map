@@ -12,7 +12,7 @@ import {
 import { arrangeMap, medianHeight } from "../../../map-layout";
 import { arrangeMapWithRings, ringOutwardDirections, ringTreeIds } from "../../../map-layout-text";
 import { isBranchDirection } from "../../../layouts/compose";
-import { withTextParents } from "../../../map-graph";
+import { SMALLEST_ZOOM, withTextParents } from "../../../map-graph";
 import { boundaryBounds, type AnnotatedImageItem, type CanvasItem, type TextItem } from "../../visual-map/canvas-items";
 import { ringMembers } from "../../visual-map/image-ring";
 import { dockImageRoots, imageRootBar, imageRootFollowers } from "../../visual-map/image-root";
@@ -22,8 +22,8 @@ import { anchorLines, relationLines } from "../../visual-map/link-lines";
 import { treeLines } from "../../visual-map/tree-lines";
 import { drawSheets } from "../../visual-map/depth-sheets";
 import { zoneNeighbours, zoneRects, zoneTrees } from "../../visual-map/tree-zones";
-import { nextZoomTier, TOOLS_MIN_ZOOM, type ZoomTier } from "../../visual-map/zoom-tier";
-import { fitViewport, focusViewport, insetFromRects, type MapViewport } from "../../visual-map/viewport-inset";
+import { nextZoomTier, type ZoomTier } from "../../visual-map/zoom-tier";
+import { focusViewport, readableAt, stepIn, zoomAround, type MapViewport } from "../../visual-map/viewport-inset";
 import type { ShareNodePayload, ShareNodeTranslation, SharePayload } from "../share-format";
 import type { BracketRect } from "../../visual-map/summary-bracket-geometry";
 import type { ShareViewerUi } from "../share-viewer-ui";
@@ -41,7 +41,7 @@ import { refPlace } from "../../visual-map/ref-cards";
 import { CLIP_PARTS, styleData } from "../../visual-map/card-face";
 import { takePlaces, type Spot } from "./take-places";
 import { createAnchors } from "./anchors";
-import { drawnBounds } from "./bounds";
+import { applyCamera, wholeCamera } from "./bounds";
 import { drawBrackets } from "./brackets";
 import { createLevels, noLines, type Levels } from "./levels";
 import { setupPan } from "./pan";
@@ -77,7 +77,6 @@ const OUTLINE_OPEN_KEY = "vam-share-outline-open";
 const NARROW_QUERY = "(max-width: 600px)";
 const PANEL_DEFAULT = 300;
 const PANEL_MIN = 240;
-const ZOOM_MIN = 0.25;
 const ZOOM_MAX = 2;
 const DRAG_THRESHOLD = 4;
 
@@ -445,11 +444,10 @@ export function startViewer(doc: Document): void {
     zoomBy(1 / view.zoom);
   });
   zoomBar.append(zoomLabel);
-  const zoomInButton = iconButton(zoomBar, "plus", "", () => zoomBy(1.2));
+  const zoomInButton = iconButton(zoomBar, "plus", "", () => zoomBy(stepIn(view.zoom)));
   const showAllButton = iconButton(zoomBar, "max", "", () => {
-    if (levels?.frameAll()) return;
-    settleView = fit;
-    fit();
+    settleView = showAll;
+    showAll();
   });
   const layoutButton = make("button", "vam-layout-button");
   layoutButton.type = "button";
@@ -513,7 +511,6 @@ export function startViewer(doc: Document): void {
       if (++depth > nodes.length) break;
     return depth;
   };
-  const insetNow = (): number => insetFromRects(viewport.getBoundingClientRect().top, undefined);
 
   // ---- canvas
   let tier: ZoomTier = "normal";
@@ -524,43 +521,42 @@ export function startViewer(doc: Document): void {
     const changed = next !== tier;
     tier = next;
     if (changed) holdOverview();
-    viewport.classList.toggle("is-zoomed-out", view.zoom < TOOLS_MIN_ZOOM);
-    stage.style.setProperty("--vam-zoom", String(Math.min(view.zoom, 1)));
-    stage.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.zoom})`;
+    applyCamera(viewport, stage, view, hasNamedLines);
     tones.place();
     const percent = `${Math.round(view.zoom * 100)}%`;
     zoomLabel.textContent = percent;
-    // Only a file that has named lines carries the attribute: a plain file keeps its page unchanged.
-    if (hasNamedLines && view.zoom < 0.6) stage.setAttribute("data-relation-labels", "hidden");
-    else stage.removeAttribute("data-relation-labels");
     zoomLabel.setAttribute("aria-label", fill(ui.zoomReset, percent));
   }
   function zoomBy(factor: number, point?: { x: number; y: number }): void {
     if (levels?.reading) return;
     viewTouched = true;
     const center = point ?? { x: viewport.clientWidth / 2, y: viewport.clientHeight / 2 };
-    const zoom = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, view.zoom * factor));
-    const ratio = zoom / view.zoom;
-    view = { x: center.x - (center.x - view.x) * ratio, y: center.y - (center.y - view.y) * ratio, zoom };
+    view = zoomAround(view, factor, center, wentOut);
     transform();
   }
   /** Set when "show all" was asked while the canvas had no size (page opened in a background tab); done once it has one. */
   let fitPending = false;
-  function fit(): void {
+  function fit(least?: number): void {
     if (!cards.size && !imageEls.size) return;
     if (!viewport.clientWidth || !viewport.clientHeight) {
       fitPending = true;
       return;
     }
-    view = wholeMap(levels?.showing ? levels : null);
+    view = wholeMap(levels?.showing ? levels : null, least);
     transform();
   }
+  /** 「顯示全部」 pressed: the whole map in sight, however small that makes it. */
+  function showAll(): void {
+    if (levels?.frameAll(true)) return;
+    fit(SMALLEST_ZOOM);
+    wentOut = view.zoom;
+    levels?.tookAll();
+  }
+  let wentOut = 1;
   /** The camera that shows everything; `over`: the view that stands before some of the cards. */
-  function wholeMap(over: Levels | null): MapViewport {
+  function wholeMap(over: Levels | null, least?: number): MapViewport {
     const drawn = { cards, images: imageEls, frames: frameRects, texts, textEls, summaryLayer, levels: over };
-    const bounds = drawnBounds(drawn);
-    const size = { width: viewport.clientWidth, height: viewport.clientHeight };
-    return bounds ? fitViewport(bounds, size, insetNow()) : view;
+    return wholeCamera(drawn, viewport, zoomBar, least) ?? view;
   }
   /** Opens where the map stood when the file was made; shows everything when the file does not say. */
   function openView(): void {
@@ -571,7 +567,7 @@ export function startViewer(doc: Document): void {
     }
     const drawn = [...cards.values(), ...imageEls.values()].map(rectOfEl);
     const at =
-      openPosition(data?.viewport, size, drawn, isNarrow(), { min: ZOOM_MIN, max: ZOOM_MAX }) ?? wholeMap(null);
+      openPosition(data?.viewport, size, drawn, isNarrow(), { min: SMALLEST_ZOOM, max: ZOOM_MAX }) ?? wholeMap(null);
     // 「閱讀」 has a camera of its own; this one is the map's, for the way back to it.
     if (levels?.keepCamera(at)) return;
     view = at;
@@ -584,10 +580,10 @@ export function startViewer(doc: Document): void {
     const card = cards.get(id);
     if (!card) return;
     view = focusViewport(
-      view,
+      readableAt(view),
       { x: card.offsetLeft + card.offsetWidth / 2, y: card.offsetTop + card.offsetHeight / 2 },
       { width: viewport.clientWidth, height: viewport.clientHeight },
-      insetNow()
+      0
     );
     transform();
   }
@@ -2117,6 +2113,7 @@ export function startViewer(doc: Document): void {
     view: { get: () => view, set: camera => (view = camera) },
     selected: () => selected,
     transform,
+    showAll,
     drawZones,
     render: redraw,
     select: id => {

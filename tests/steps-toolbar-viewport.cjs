@@ -294,6 +294,40 @@ test('Bug bash E #24: Show all says so when the 25% floor keeps cards off screen
   assert.equal(inset.fitViewport({ minX: 0, minY: 0, maxX: 9000, maxY: 9000 }, { width: 1000, height: 600 }, 0).zoom, 0.25);
 });
 
+// Backlog B11, B79: the button said 「顯示全部」 and stopped at 25%, with most cards of a big map off the canvas.
+test('「顯示全部」 pressed: every card is on the canvas however big the map is, and nothing says some are not', () => {
+  const big = makeView();
+  big.nodes[1].x = 3000; big.nodes[1].y = 90000;
+  big.view.mapCamera.fit();
+  assert.equal(big.view.map.viewport.zoom, 0.25, 'a map framed by itself keeps to a size one can read');
+  notices.length = 0;
+  big.view.mapCamera.showAll();
+  const { clientWidth: width, clientHeight: height } = big.view.mapCanvas.viewportEl;
+  const boxes = big.nodes.map(({ x, y }) => ({ x, y, w: 280, h: 180 }));
+  assert.equal(inset.anyBoxOffscreen(boxes, big.view.map.viewport, { width, height }), false);
+  assert.deepEqual(notices, []);
+  const whole = { ...big.view.map.viewport };
+  big.view.mapCamera.zoomBy(1 / 1.2);
+  assert.deepEqual({ ...big.view.map.viewport }, whole, 'zooming out there does not jump back in');
+  big.view.mapCamera.zoomBy(1.05);
+  assert.ok(Math.abs(big.view.map.viewport.zoom - whole.zoom * 1.05) < 1e-9, 'the wheel goes on from there');
+  big.view.mapCamera.zoomBy(1 / 1.2);
+  assert.ok(Math.abs(big.view.map.viewport.zoom - whole.zoom) < 1e-9, 'and back out as far as the whole map');
+  big.view.mapCamera.zoomIn();
+  assert.ok(Math.abs(big.view.map.viewport.zoom - 0.25) < 1e-9, 'one press of the button: titles can be read again');
+  big.view.mapCamera.zoomIn();
+  assert.ok(Math.abs(big.view.map.viewport.zoom - 0.3) < 1e-9);
+  big.view.mapCamera.showAll();
+  big.view.mapCamera.focusNode(big.nodes[1]);
+  assert.equal(big.view.map.viewport.zoom, 0.25, 'a search leads to a card one can see');
+});
+
+test('a map left as small as 「顯示全部」 made it opens again at the same place', () => {
+  const { parseMap, serializeMap } = load('map-model.ts');
+  const map = { version: 1, id: 'm', title: 'M', nodes: [], viewport: { x: 630, y: 37, zoom: 0.038 } };
+  assert.deepEqual({ ...parseMap(serializeMap(map)).viewport }, { x: 630, y: 37, zoom: 0.038 });
+});
+
 // B6 (Leon's trial): a 34-card map made on an empty map was framed at the zoom floor and centred, so the top cards were
 // cut off. At the floor the frame starts at the top of the map (and on the central card's side horizontally).
 test('show all at the zoom floor starts at the top of a too-tall map instead of cutting both ends', () => {
@@ -832,7 +866,8 @@ test('the percentage reset keeps the selected card and brings it into view when 
 test('the zoom buttons anchor on the selection; the way back to 100% is the command, with no button for it', () => {
   const render = read('experiences/visual-map/view.ts');
   assert.match(render, /this\.mapCamera\.zoomBy\(1 \/ 1\.2, this\.mapCamera\.selectionAnchor\(\) \?\? undefined\)/);
-  assert.match(render, /this\.mapCamera\.zoomBy\(1\.2, this\.mapCamera\.selectionAnchor\(\) \?\? undefined\)/);
+  assert.match(render, /this\.mapCamera\.zoomIn\(\)/);
+  assert.match(read('experiences/visual-map/map-camera.ts'), /this\.zoomBy\(stepIn\(this\.map\.viewport\.zoom\), this\.selectionAnchor\(\) \?\? undefined\)/);
   assert.doesNotMatch(render, /cls: "vam-zoom"/);
   assert.match(read('main.ts') + read('experiences/visual-map/card-actions.ts') + render, /map-zoom-reset/);
 });

@@ -64,6 +64,8 @@ export interface Heights {
 /** Free screen above the map (the tree's name) and below it (the zoom buttons; the bar of picked cards, which is taller). */
 export const LEVEL_TOP = 58;
 export const LEVEL_FOOT = 96;
+/** The tabs of a tree (plain-tab-bar.ts) stand right of it. */
+export const BESIDE = 40;
 /** A title smaller than this on the screen can't be read. */
 const READABLE = 12;
 const NAME_FONT = 16;

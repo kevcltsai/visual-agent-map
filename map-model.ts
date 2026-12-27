@@ -25,6 +25,7 @@ import {
   descendants,
   isBookRoot,
   parentIdsForNode,
+  SMALLEST_ZOOM,
   treeKindOf,
   visibleNodes,
   type AimNodeKind,
@@ -709,7 +710,7 @@ export function parseMap(content: string, log?: RelationLogger): MapDocument {
     !Number.isFinite(map.viewport.zoom)
   )
     map.viewport = { x: 40, y: 40, zoom: 1 };
-  map.viewport.zoom = Math.min(2, Math.max(0.25, map.viewport.zoom));
+  map.viewport.zoom = Math.min(2, Math.max(SMALLEST_ZOOM, map.viewport.zoom));
   sanitizeTopicRelations(map, log);
   if (map.canvasItems) {
     const pruned = pruneAnnotatedImages(map.canvasItems, ids);

@@ -1,15 +1,15 @@
 // Where the trees of a map stand in 逐層看. In the look read from top to bottom they follow each other in one column, in the order they have
 // on the map; in the earlier look each stays near its own place. Pure geometry.
-import { ZONE_PAD, ZONE_TITLE } from "../tree-zones";
+import { ZONE_PAD, ZONE_TITLE, type Zone } from "../tree-zones";
 import { widthWithCards } from "./flow-layout";
-import { LEVEL_FOOT, LEVEL_TOP, type LevelBox, type WholeLayout } from "./whole-layout";
+import { BESIDE, LEVEL_FOOT, LEVEL_TOP, type LevelBox, type WholeLayout } from "./whole-layout";
 
 export interface Placed {
   at: { x: number; y: number };
   layout?: { width: number; height: number; loose?: boolean };
 }
 /** The frame of a tree in this view stands this far from its cards; its name is above that. */
-export const FRAME_PAD = ZONE_PAD + 8;
+const FRAME_PAD = ZONE_PAD + 8;
 /** Between two trees, or a tree and what stands beside it. */
 const ROOM = 96;
 /** Between the frames of two trees that follow each other, and between two topics without cards. */
@@ -82,6 +82,26 @@ export const areaOf = (
   w: width,
   h: height
 });
+/** Whether a tree alone on its map is all in sight at the size it was laid out for; right of it stand its tabs. `foot`: how much is covered below. */
+export function fitsScreen(
+  { layout }: { layout?: WholeLayout },
+  canvas: HTMLElement | null | undefined,
+  foot = 0
+): boolean {
+  if (!layout || !canvas) return true;
+  const { zoom, top, width, height } = layout;
+  const bottom = (top ?? LEVEL_TOP) + height * zoom;
+  return width * zoom <= canvas.clientWidth - BESIDE && bottom <= canvas.clientHeight - Math.max(LEVEL_FOOT, foot) + 1;
+}
+/** The areas behind the trees: in this view they take less room. */
+export const smallerZones = (zones: readonly Zone[], trees: ReadonlyMap<string, Placed>): readonly Zone[] =>
+  zones.map(zone => {
+    const shown = trees.get(zone.rootId);
+    if (!shown?.layout) return zone;
+    const { x, y, w, h } = areaOf(shown.at, shown.layout);
+    const pad = FRAME_PAD;
+    return { ...zone, rect: { x: x - pad, y: y - pad - ZONE_TITLE, w: w + 2 * pad, h: h + 2 * pad + ZONE_TITLE } };
+  });
 const touches = (a: LevelBox, b: LevelBox): boolean =>
   a.x < b.x + b.w + ROOM / 2 && b.x < a.x + a.w + ROOM / 2 && a.y < b.y + b.h + ROOM && b.y < a.y + a.h + ROOM;
 /** Down until it is clear of all of `taken`. */

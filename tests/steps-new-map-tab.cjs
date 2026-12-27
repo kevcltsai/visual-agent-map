@@ -87,6 +87,7 @@ function makeWorld({ existingTitles = [], realRepo = null, setStateFails = false
       workspace.activeLeaf = leaf; leaf.activeTime = ++clock;
       workspace.selectTab(leaf); requestActiveLeafEvents();
     },
+    getActiveViewOfType: () => (workspace.activeLeaf ? { leaf: workspace.activeLeaf } : null),
     on: (name, cb) => { (handlers[name] ??= []).push(cb); return {}; },
     requestSaveLayout() {}
   };

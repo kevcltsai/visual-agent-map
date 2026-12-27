@@ -26,8 +26,8 @@ const card = (run, extra = {}) => ({
   title: '為什麼手沖要控制水溫', summary: '', rules: '', detail: '', task: '研究', ancestors: '', mode: 'task', notePreview: true, outputLanguage: 'zh-TW', ...run, ...extra
 });
 const search = (urls, structured = true) => ({ method: 'item/completed', params: { item: { id: 's', type: 'webSearch', action: { type: 'search', query: 'q', urls, structured } } } });
-const answer = more => ({ summary: '水溫決定萃取。[0]', detail: DETAIL, suggestions: [], visualReferences: [], preview: '- 水溫決定萃取多少。[0]\n- 90 到 96 度最常用。', pictureSlots: [], ...more });
-const DETAIL = `### 結論\n\n水溫決定萃取多少。\n\n### 為什麼\n\n溫度越高，溶出越快。[來源](${PAGE})像泡茶一樣。[0]\n\n| 溫度 | 味道 |\n| --- | --- |\n| 96 度 | 偏苦 [來源](${PAGE}) |\n\n第 \`list[0]\` 格是第一杯。[來源](${MADE_UP})\n\n### 來源\n\n- [咖啡站](${PAGE})`;
+const answer = more => ({ summary: '水溫決定萃取。[~]', detail: DETAIL, suggestions: [], visualReferences: [], preview: '- 水溫決定萃取多少。[~]\n- 90 到 96 度最常用。', pictureSlots: [], ...more });
+const DETAIL = `### 結論\n\n水溫決定萃取多少。\n\n### 為什麼\n\n溫度越高，溶出越快。[來源](${PAGE})像泡茶一樣。[~]\n\n| 溫度 | 味道 |\n| --- | --- |\n| 96 度 | 偏苦 [來源](${PAGE}) |\n\n第 \`list[0]\` 格是第一杯。[來源](${MADE_UP})\n\n### 來源\n\n- [咖啡站](${PAGE})`;
 async function ask(context, reply = answer(), events = [search([PAGE, OTHER])]) {
   const calls = [];
   const runtime = { runTask: async (prompt, _model, _effort, schema, controls) => { for (const event of events) controls.onWebSearchEvent?.(event); calls.push({ prompt, schema, controls }); return JSON.stringify(reply); } };
@@ -71,13 +71,19 @@ test('淺研究 asks its question in every way it runs, at most five searches an
 test('the note of the one call: no link and no mark in the text, the pages it cited at the end, nothing the search did not return', async () => {
   const { result } = await ask(card(M.quickOptions(NEW)));
   const [body, sources] = result.detail.split('### 來源');
-  assert.doesNotMatch(body, /https?:|\]\(|。\s*\[0\]/, body);
+  assert.doesNotMatch(body, /https?:|\]\(|\[~\]/, body);
   assert.match(body, /溫度越高，溶出越快。 ?像泡茶一樣。\n/, 'a mark in the middle of a paragraph leaves no word behind'); assert.match(body, /96 度 \| 偏苦/);
   assert.match(body, /`list\[0\]`/, 'code keeps its brackets');
   assert.ok(sources.includes(`[咖啡站](<${PAGE}>)`), sources); assert.doesNotMatch(result.detail, /nobody\.example/);
-  assert.equal(result.summary, '水溫決定萃取。'); assert.doesNotMatch(result.preview, /\[0\]/);
+  assert.equal(result.summary, '水溫決定萃取。'); assert.doesNotMatch(result.preview, /\[~\]/);
   assert.deepEqual([...result.citedPages], [PAGE]);
   assert.equal(result.retrievals, 1);
+});
+
+test('a source mark leaves no word behind after a sentence in bold or on a line of its own', async () => {
+  const { result } = await ask(card(M.quickOptions(NEW)), answer({ detail: `### 結論\n\n要控制。\n\n### 為什麼\n\n**水溫越高，溶出越快。**[來源](${PAGE})像泡茶一樣。[~]\n\n[來源](${PAGE})\n\n$x[0]=1$ 是起點。[來源](${PAGE})` }));
+  assert.match(result.detail, /\*\*水溫越高，溶出越快。\*\* ?像泡茶一樣。\n/); assert.match(result.detail, /\$x\[0\]=1\$ 是起點。/);
+  assert.doesNotMatch(result.detail.split('### 來源')[0], /來源/);
 });
 
 test('every field a research may answer with still comes through the one call', async () => {
@@ -90,10 +96,10 @@ test('every field a research may answer with still comes through the one call', 
 });
 
 test('a mark goes only where the writer put it', () => {
-  const same = ['`a[0]` 是第一個。', '見 [0](https://x.example)。', '![0] 圖', '```js\nx = [0]\n```', 'arr[0][1]'];
+  const same = ['`a[~]` 是第一個。', '見 [~](https://x.example)。', '```js\nx = [~]\n```', '$x[0]=1$，陣列的 arr[0] 是第一個。'];
   for (const text of same) assert.equal(M.withoutMarks(text), text);
-  assert.equal(M.withoutMarks('一句。[0]\n二句 [0]。'), '一句。\n二句。');
-  assert.equal(M.withoutMarks('我的 [0]', '我的 [0]'), '我的 [0]', 'a line the note had');
+  assert.equal(M.withoutMarks('一句。[~]\n二句 [~]。\n三句。[~][~][來源](u)'), '一句。\n二句。\n三句。[來源](u)');
+  assert.equal(M.withoutMarks('我的 [~]', '我的 [~]'), '我的 [~]', 'a line the note had');
 });
 
 test('深度研究 compares the sides, looks up both and is not proofread after it; a book chapter and an integration are as before', () => {
@@ -115,6 +121,9 @@ test('a picture for a slot is one whose words on the page say what the slot asks
   assert.deepEqual([...pick('三種濾杯的外觀差異')], [1]);
   assert.deepEqual([...pick('a thermometer in a pour over kettle')], [3]);
   assert.deepEqual([...pick('牛背部的肌肉位置')], []);
+  assert.deepEqual([...M.picturesForSlots([{ section: 's', after: 'a', want: '三種濾杯的外觀差異' }], [{ title: '三種咖啡豆的外觀', url: 'https://a.example/b.jpg', source: PAGE }])], [], 'half alike is another thing');
+  assert.deepEqual([...M.picturesForSlots([{ section: 's', after: 'a', want: 'the shape of the filter and the cone' }], [{ title: 'a view of the beans and the grinder', url: 'https://a.example/b.jpg', source: PAGE }])], []);
+  assert.equal(M.picturesForSlots([{ section: 's', after: 'a', want: '三種濾杯的外觀差異' }], pictures)[0].slot.want, '三種濾杯並排的外觀比較', 'the line under it is what the page says');
   assert.equal(M.picturesForSlots([{ section: 's', after: 'a', want: '三種濾杯外觀' }, { section: 't', after: 'b', want: '三種濾杯外觀' }], pictures).length, 1, 'the same picture once');
 });
 

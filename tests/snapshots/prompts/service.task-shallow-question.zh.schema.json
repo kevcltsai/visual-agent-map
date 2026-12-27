@@ -110,13 +110,38 @@
     "preview": {
       "type": "string",
       "description": "卡片上給人掃一眼的重點：三到五行，每行以「- 」開頭、一句、40 字內，第一行直接回答標題；只從 detail 濃縮"
+    },
+    "pictureSlots": {
+      "type": "array",
+      "maxItems": 3,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "section": {
+            "type": "string"
+          },
+          "after": {
+            "type": "string"
+          },
+          "want": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "section",
+          "after",
+          "want"
+        ]
+      }
     }
   },
   "required": [
     "summary",
     "detail",
     "changes",
-    "preview"
+    "preview",
+    "pictureSlots"
   ],
   "additionalProperties": false
 }

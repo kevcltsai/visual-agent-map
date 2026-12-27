@@ -110,13 +110,38 @@
     "preview": {
       "type": "string",
       "description": "The points of the card at a glance: three to five lines, each starting with \"- \", one sentence of at most 25 words, the first answering the title; condensed from detail alone"
+    },
+    "pictureSlots": {
+      "type": "array",
+      "maxItems": 3,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "section": {
+            "type": "string"
+          },
+          "after": {
+            "type": "string"
+          },
+          "want": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "section",
+          "after",
+          "want"
+        ]
+      }
     }
   },
   "required": [
     "summary",
     "detail",
     "changes",
-    "preview"
+    "preview",
+    "pictureSlots"
   ],
   "additionalProperties": false
 }

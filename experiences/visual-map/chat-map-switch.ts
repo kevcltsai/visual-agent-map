@@ -8,6 +8,7 @@ import type VisualAgentMapPlugin from "../../main";
 import { errorMessage } from "../../core/error-message";
 import { chatFailureReason, skipped, type ChatOutcome } from "./chat-action-writer";
 import type { MapChatRecordTarget, MapChatRecordWriter } from "./map-chat-record-writer";
+import type { MapSource } from "./map-sources";
 import type { MapSession } from "./session/map-session";
 
 export interface ChatMapSwitchHost {
@@ -59,6 +60,7 @@ export class ChatMapSwitch {
         if (!same()) return;
         const mapPath = await this.host.plugin.repo.createMap(name);
         made.created = true;
+        await this.carryOwnNotes(this.host.session.path, mapPath);
         opened = await this.switchTo(mapPath, anchor);
       });
     } catch (error) {
@@ -69,6 +71,13 @@ export class ChatMapSwitch {
     return made.created
       ? { status: "skipped", reason: t("ui.map_chat_skip_map_not_opened"), created: true }
       : skipped("ui.map_chat_skip_map_changed");
+  }
+  /** The message that asked for the user's own notes may ask for another map too: that map goes on reading them. */
+  private async carryOwnNotes(from: string, to: string): Promise<void> {
+    const { repo } = this.host.plugin;
+    const sources = await repo.readMapSources(from).catch((): MapSource[] => []);
+    const own = sources.filter(source => source.kind === "vault");
+    if (own.length) await repo.writeMapSources(to, own);
   }
   /** rename_map: names the open map (only while it still has its placeholder name) and moves the anchor to the renamed folder. */
   async rename(

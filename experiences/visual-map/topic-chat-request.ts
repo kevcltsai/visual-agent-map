@@ -31,6 +31,9 @@ import type { CardRuns } from "./card-runs";
 import type { MapLayout } from "./map-layout";
 import type { ResearchAllControl } from "./research-all-control";
 import type { RunAvailability } from "./run-availability";
+import { asksForOwnNotes } from "../../core/own-notes";
+import type { SourcesRead } from "./chat-turn-state";
+import { notesLine } from "./chat-reply-basis";
 import type { TopicChatWork } from "./topic-chat-work";
 
 /** What a topic's chat entry, its records and the request of a question need from the map view. */
@@ -260,7 +263,16 @@ export class TopicChatRequest {
     )
       throw new Error(t("ui.ai_task_cancelled"));
     if (signal.aborted) throw new Error(t("ui.ai_task_cancelled"));
-    const mapSources = await this.chatParts.chatMapSources(signal, choice, { text: message, cards: [node.id] });
+    const ownNotes = asksForOwnNotes(message);
+    entry.notesRefused = ownNotes === false;
+    let read: SourcesRead | undefined;
+    const mapSources = await this.chatParts.chatMapSources(
+      signal,
+      choice,
+      { text: message, cards: [node.id], ownNotes },
+      found => (read = found)
+    );
+    entry.notesLine = ownNotes && read ? notesLine(read) : undefined;
     const context = buildMapChatContext({
       mapTitle: map.title,
       mapFolder: this.plugin.repo.topicRoot(this.path),
@@ -288,6 +300,7 @@ export class TopicChatRequest {
       ...(mapSources ? { mapSources } : {})
     });
     if (settings.webResearch === false) context.webOff = true;
+    if (read?.missing) context.ownNotesMissing = "none";
     // Sent once, untrusted for every later turn of this topic's conversation.
     if (context.mapSourcesSent) {
       entry.readsSources = true;
@@ -315,7 +328,9 @@ export class TopicChatRequest {
     language: ContentLanguage,
     signal: AbortSignal,
     /** The model and level of the question, for every topic it names. */
-    choice = this.runAvailability.runChoice()
+    choice = this.runAvailability.runChoice(),
+    /** The user said not to use their notes. */
+    noSources = false
   ): Promise<ChatOutcome> {
     let done = 0;
     let reason = t("ui.map_chat_skip_unavailable");
@@ -350,6 +365,7 @@ export class TopicChatRequest {
         const run = await this.host.researchAll().briefCard(target, signal, action.direction, {
           ...(action.images ? { pictures: "search" as const } : action.imagesOff ? { pictures: "none" as const } : {}),
           ...(action.videos ? { videos: true } : action.videosOff ? { videos: false } : {}),
+          ...(noSources ? { noSources } : {}),
           choice
         });
         const topic = run.kind === "settled" ? run.topics.find(item => item.id === id) : undefined;
@@ -372,7 +388,8 @@ export class TopicChatRequest {
           true,
           {
             ...(action.images ? { visualMode: "on" as const } : action.imagesOff ? { visualMode: "off" as const } : {}),
-            ...(action.videos ? { videoMode: "on" as const } : action.videosOff ? { videoMode: "off" as const } : {})
+            ...(action.videos ? { videoMode: "on" as const } : action.videosOff ? { videoMode: "off" as const } : {}),
+            ...(noSources ? { noSources } : {})
           },
           choice
         );
@@ -386,7 +403,9 @@ export class TopicChatRequest {
       } else if (action.action === "expand") {
         const expanded: { outcome?: ChatExpandOutcome } = {};
         await this.plugin.confirmAiUsage(choice.model, async () => {
-          expanded.outcome = await this.chatParts.chatExpand(target, action.direction, signal, undefined, [], choice);
+          expanded.outcome = await this.chatParts.chatExpand(target, action.direction, signal, undefined, [], choice, {
+            noSources
+          });
         });
         const { outcome } = expanded;
         if (!outcome) {
@@ -406,7 +425,8 @@ export class TopicChatRequest {
               outputLanguage: language,
               referenceGroups: await this.cardContext.readMapSourceGroups(signal, {
                 cards: [target.id],
-                text: action.direction ?? ""
+                text: action.direction ?? "",
+                ...(noSources ? { ownNotes: false } : {})
               })
             }),
             signal,

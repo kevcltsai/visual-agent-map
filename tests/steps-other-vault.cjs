@@ -51,7 +51,7 @@ test('picking: title, heading and text count; Traditional finds Simplified, capi
   same(ranked({ own: '完全沒有的題目' }, filler), [], 'nothing related, nothing picked');
 });
 test('picking: one word in common is not enough unless it is in the title; a word everyone uses weighs little', () => {
-  same(ranked({ own: '記憶 睡眠' }, [...filler, ['a', '這裡只提到睡眠一次。']]), []);
+  same(ranked({ own: '記憶 睡眠' }, [...filler, ['a', '記憶，記憶，記憶。'], ['b', '這裡只提到睡眠一次。']]), [30], 'the word the vault says most about counts alone, another does not');
   same(ranked({ own: '記憶 睡眠' }, [...filler, ['睡眠', '別的內容。']]), [30]);
   same(ranked({ own: '睡眠' }, [...filler, ['a', '這裡只提到睡眠一次。']]), [30], 'a topic of one word: that one is enough');
   const common = Array.from({ length: 40 }, (_, i) => [`學習 ${i}`, '學習 學習 學習']);
@@ -66,6 +66,25 @@ test('picking: the user\'s own first, then unsure, then the AI\'s, among those r
   same(ranked({ own: '間隔重複' }, [...filler, ['a', text, 'ai'], ['b', text, 'unsure'], ['c', text, 'user']]), [32, 31, 30]);
   const best = '間隔重複 '.repeat(20);
   assert.ok(!ranked({ own: '間隔重複 遺忘曲線 提取練習' }, [...filler, ['間隔重複 遺忘曲線 提取練習', `${best} 遺忘曲線 提取練習`, 'ai'], ['b', `${'別的事。'.repeat(400)}間隔重複`]]).includes(31), 'a weak match of the user\'s does not push in');
+});
+test('picking: the words of asking are not the subject; a place name with such a character in it still is', () => {
+  const asking = ['清單', '整理了一張圖，可以知道為什麼。整理，一張圖，為什麼。'];
+  same(ranked({ own: '把我筆記裡關於睡眠的整理成一張圖，我想搞懂為什麼' }, [...filler, asking, ['a', '睡眠要固定。']]), [31]);
+  same(ranked({ own: '幫我安排去京都玩' }, [...filler, ['都', '大家都去玩了，都安排好了。'], ['旅行', '## 京都\n第一天去寺廟。']])[0], 31);
+  same(ranked({ own: 'Use my notes to make a map of the marathon' }, [...filler, ['x', 'make a map, use the notes, make a map'], ['b', 'My first marathon.']]), [31]);
+});
+test('picking: a message that only asks has no subject; a card with the same words keeps them', () => {
+  const notes = [...filler, ['a', '整理資料的方法：先整理，再歸納。']];
+  same(ranked({ own: '把我的筆記整理成一張圖', message: true }, notes), []);
+  same(ranked({ own: '整理資料' }, notes), [30]);
+});
+test('picking: a note the user filed with those found comes along: by a tag of any form, or by a folder mostly found; it ranks below them', () => {
+  const tagged = [['a', '睡眠，睡眠。 #作息'], ['b', '---\ntags:\n  - 作息\n---\n睡眠不足。'], ['c', '---\ntags: [作息, 其他]\n---\n咖啡喝太晚。'], ['d', '咖啡。']];
+  same(ranked({ own: '睡眠' }, [...filler, ...tagged]).sort(), [30, 31, 32]);
+  assert.equal(ranked({ own: '睡眠' }, [...filler, ...tagged])[2], 32);
+  const sleep = n => [`作息/${n}`, `睡眠紀錄 ${n}，睡眠。`];
+  same(ranked({ own: '睡眠' }, [...filler, sleep(1), sleep(2), sleep(3), ['作息/4', '咖啡喝太晚。'], ['其他/5', '咖啡。']]).sort(), [30, 31, 32, 33]);
+  same(ranked({ own: '睡眠' }, [...filler, sleep(1), ['作息/2', '咖啡。'], ['作息/3', '買菜。']]), [30], 'one of three is no shared folder');
 });
 test('picking: a long note goes in as its related parts, marked, within the limit; a short one as it is', () => {
   const picker = pick.notePicker([{ own: '間隔重複' }]);

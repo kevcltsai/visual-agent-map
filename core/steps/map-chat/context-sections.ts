@@ -18,6 +18,10 @@ import aimRuleEn from "./aim-rule.en.md";
 import aimRuleZh from "./aim-rule.zh.md";
 import webOffEn from "./web-off.en.md";
 import webOffZh from "./web-off.zh.md";
+import ownNotesEn from "./own-notes-missing.en.md";
+import ownNotesZh from "./own-notes-missing.zh.md";
+import ownNotesTopicEn from "./own-notes-topic.en.md";
+import ownNotesTopicZh from "./own-notes-topic.zh.md";
 
 /** The size sentence of an outline asked with an answer (reader, reading time, about how many cards fit); nothing without one. */
 function bookLengthRule(length: MapChatBookLength | undefined, zh: boolean): string {
@@ -46,9 +50,11 @@ export function contextSections(
   | "anchorActions"
   | "aimRule"
   | "firstLevelRule"
-  | "webOffRule",
+  | "webOffRule"
+  | "ownNotesRule",
   string
 > {
+  const ownNotes = zh ? { none: ownNotesZh, topic: ownNotesTopicZh } : { none: ownNotesEn, topic: ownNotesTopicEn };
   return {
     // Only a map that is still empty is drawn while it is written (growing-map.ts), so only then are the titles listed first.
     firstLevelRule: context.emptyMap ? (zh ? firstLevelZh : firstLevelEn).trim() : "",
@@ -63,6 +69,8 @@ export function contextSections(
     selectedImageRule: `${(context.selectedImage ? (zh ? selectedImageZh : selectedImageEn) : zh ? noSelectedImageZh : noSelectedImageEn).trim()}\n\n`,
     bookPlanRule: context.bookPlan ? `${(zh ? bookPlanZh : bookPlanEn).trim()}\n\n` : "",
     // Without it the reply promises a look-up that the program then has to take back under the answer.
-    webOffRule: context.webOff ? `${(zh ? webOffZh : webOffEn).trim()}\n\n` : ""
+    webOffRule: context.webOff ? `${(zh ? webOffZh : webOffEn).trim()}\n\n` : "",
+    // The prompt tells the AI not to say that it writes from what it knows; here the user must hear it.
+    ownNotesRule: context.ownNotesMissing ? `${ownNotes[context.ownNotesMissing].trim()}\n\n` : ""
   };
 }

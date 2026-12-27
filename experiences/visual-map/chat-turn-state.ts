@@ -8,6 +8,19 @@ import { MapChatFiles } from "../../core/map-chat-files";
 import { type ChatWorkTopic } from "./map-chat-chain-run";
 import type { MapChatTurnRecord } from "./map-chat-turn-record";
 
+/** The notes one message got from the map's data sources. */
+export interface NotesMissing {
+  /** Nothing there; nothing that fits; the message names no subject; a place could not be opened. */
+  why: "none" | "unrelated" | "topic" | "unreadable";
+  /** How many notes were looked through. */
+  searched: number;
+}
+export interface SourcesRead {
+  notes: { path: string; outside: boolean }[];
+  /** They were asked for and none was picked: why. */
+  missing?: NotesMissing;
+}
+
 /** What the chat's turn state needs from the map view. */
 export interface ChatTurnStateHost {
   chatLog(): Pick<ChatRecords, "session" | "sourcesMarkedIn">;
@@ -65,6 +78,10 @@ export class ChatTurnState {
     cut: false,
     byWords: false
   };
+  /** The user's last message says not to use their notes: what it starts goes without the map's sources too. */
+  notesRefused = false;
+  /** What was read for a built request, told to the user once its turn went through. */
+  chatSourcesRead = new WeakMap<object, SourcesRead>();
   /** The found cards of a built request, told to the user once its turn went through (and written to the record when it was sent). */
   chatFound = new WeakMap<object, { cards: CorpusCard[]; cut: boolean; byWords: boolean }>();
   /** The cards the AI picked last: an action with no cards named works on these, not on what the user clicked meanwhile. */

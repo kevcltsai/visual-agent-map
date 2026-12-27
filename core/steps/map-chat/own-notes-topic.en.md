@@ -1,0 +1,1 @@
+The user asked for their own notes without saying about what, so the program picked none and you have not seen any. Change nothing and start no research. In "reply", ask in one short question which topic to look for in their notes.

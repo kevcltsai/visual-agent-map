@@ -17,6 +17,7 @@ import { clip as clipLine } from "../../core/clip";
 import { COVER_CARD_MS } from "../../core/cover-hunt";
 import type { ModelChoice } from "../../ai/model-resolution";
 import type { ModelMenuSource } from "./model-menu";
+import type { NotesMissing } from "./chat-turn-state";
 
 /**
  * How much of each earlier round's reply a chain keeps in history. A chain has up to {@link MAP_CHAT_CHAIN_MAX_ROUNDS} rounds in one
@@ -530,6 +531,8 @@ export interface MapChatMessage {
   replyBasis?: ReplyBasis;
   /** On an assistant message: the cards of other maps VAM found by itself and sent with this turn (in memory only, not saved). */
   foundCards?: FoundCards;
+  /** On an assistant message: the user's notes this turn read, or that it read none though it was asked to (in memory only, not saved). */
+  readNotes?: ReadNotes;
   /** On an assistant message: it built a book outline asked for with the book example, so it offers the book start card (in memory only). */
   bookOffer?: true;
   /** On an assistant message: the question before a book outline (reader and reading time) waiting for its button (in memory only). */
@@ -687,8 +690,28 @@ export interface FoundCards {
   shown?: boolean;
 }
 
+/** The user's notes a turn read; names are untrusted (setText only). `open` is absent for a note outside this vault. */
+export interface ReadNotes {
+  notes: { path: string; open?: () => void }[];
+  /** The user asked for their notes and none went along. */
+  missing?: NotesMissing;
+  /** Their list is unfolded (it stays so when the row is drawn again). */
+  shown?: boolean;
+}
+
+/** The user's own notes as a data source of the open map. */
+export interface OwnNotesPort {
+  /** How many notes of the user's this vault has, and whether they are a source of this map already. Null: this map takes no sources. */
+  state(): { count: number; added: boolean } | null;
+  add(): Promise<void>;
+  /** Opens 「資料來源」, where a folder or another vault is added. */
+  openSources(): void;
+}
+
 /** What the panel needs from the view that owns it. */
 export interface MapChatHost {
+  /** Absent: the ＋ menu has no rows for data sources. */
+  ownNotes?: OwnNotesPort;
   /** Title of a topic, or null when it is no longer on the map. */
   topicTitle(id: string): string | null;
   /** Why a comparison of `anchor`'s map cannot be saved as a new card now (read-only, merging, AIM, another map), or null. Absent: no save button. */

@@ -1337,7 +1337,7 @@ test('topic chat: the usage notice of the content model is asked before the sour
   const choice = body.indexOf('const choice = entry.runModel ??');
   assert.ok(choice > 0);
   assert.ok(body.indexOf('usageNoticePending?.(choice.model)') > choice);
-  assert.ok(body.indexOf('confirmAiUsage(choice.model') < body.indexOf('chatMapSources(signal, choice'), 'consent before the first AI call');
+  assert.ok(body.indexOf('confirmAiUsage(choice.model') < body.search(/chatMapSources\(\s*signal,\s*choice/), 'consent before the first AI call');
 });
 
 // ---- "no pictures this time": the user's own words win over the reply's fields (fast model sent images:false and no imagesOff) ----

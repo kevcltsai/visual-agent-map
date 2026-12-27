@@ -236,14 +236,14 @@ test('10b a doubted new card is named with its next step; a failed or refused on
   assert.doesNotMatch(await said({}, [addOut]), /not sure/);
 });
 
-test('11 reply needs a plan: not applied, too_big / notice / done / plan; endSteers does not follow up', async () => {
+test('11 reply needs a plan: not applied, why it is held / notice / done / plan; endSteers does not follow up', async () => {
   const r = rig({ chat: async () => reply([del]) });
   r.entry.readsSources = true;
   r.steers.live(false);
   r.steers.add('q');
   await r.ask();
   assert.ok(!names(r.log).includes('apply'));
-  assert.equal(lastTurn(r).text, 'This request touches too much; please use the AI chat in the left sidebar.');
+  assert.equal(lastTurn(r).text, 'This answer drew on your data sources, so you see its changes before they are made; please use the AI chat in the left sidebar.');
   assert.deepEqual(r.entry.steerEnd, { status: 'done', plan: true });
   assert.deepEqual(r.log.filter(item => item[0] === 'notice').length, 1);
   assert.equal(r.entry.session.running, true);
@@ -297,7 +297,8 @@ test('15 topicScope.run calls runAction with the targets, language and the signa
   await r.ask('hello');
   const calls = r.log.filter(item => item[0] === 'runAction');
   assert.equal(calls.length, 1);
-  assert.equal(calls[0].length, 6);
+  assert.equal(calls[0].length, 7);
+  assert.equal(calls[0][6], r.entry.notesRefused, 'what the question said about the user\'s notes goes along');
   assert.equal(calls[0][3], 'en');
   assert.equal(calls[0][4], r.controller.signal);
   assert.equal(calls[0][5], r.entry.runModel, 'the model and level the question started with');
@@ -466,4 +467,13 @@ test('26 null turn id: no steer line', async () => {
   r.log.length = 0;
   await r.run.endSteers(r.entry, r.steers, null, r.live);
   assert.deepEqual(lines(r), []);
+});
+
+test('a question that asked for the user\'s notes says under its answer what it got; the next one does not repeat it', async () => {
+  let line = 'Read 1 of your notes\nNap'; const r = rig(); r.state.build = async () => { r.entry.notesLine = line; return request(); };
+  await r.ask(); assert.match(lastTurn(r).text, /\n\nRead 1 of your notes\nNap$/);
+  // The card's own note changed with the notes in hand: held back, and said why.
+  const held = rig({ chat: async () => reply([del]) }); held.state.build = async () => { held.entry.notesLine = line; held.entry.readsSources = true; return request(); };
+  await held.ask(); assert.equal(lastTurn(held).text, 'This answer drew on your data sources, so you see its changes before they are made; please use the AI chat in the left sidebar.\n\nRead 1 of your notes\nNap');
+  line = undefined; await r.ask(); assert.doesNotMatch(lastTurn(r).text, /your notes/);
 });

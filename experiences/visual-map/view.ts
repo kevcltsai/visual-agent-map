@@ -111,22 +111,10 @@ export { COVER_MAX_HEIGHT_RATIO, coverFrameRatio } from "./cover-layout";
 import { TOPIC_KIND_SHAPES, renderShapeBackground, showsToResearch } from "./topic-kind-shape";
 import type VisualAgentMapPlugin from "../../main";
 import { t, topicStatusLabel, type ContentLanguage } from "../../i18n";
-import {
-  FileSystemAdapter,
-  ItemView,
-  Menu,
-  Modal,
-  MarkdownView,
-  Notice,
-  Scope,
-  TFile,
-  WorkspaceLeaf,
-  setIcon
-} from "obsidian";
+import { ItemView, Menu, Modal, MarkdownView, Notice, Scope, TFile, WorkspaceLeaf, setIcon } from "obsidian";
 import { ResearchAllRuns } from "./research-all";
-import { sourcesPorts } from "./cited-sources-port";
+import { sourcesPorts, vaultScope } from "./cited-sources-port";
 import { MapSourcesControl, type MapSourcesControlPorts } from "./map-sources-control";
-import { type ExternalScope } from "./external-sources";
 import { collectFailure, paintCardError } from "./card-error";
 import { UsageControl } from "./usage-panel";
 import { sanitizeGeneratedTitle } from "../../core/title-safety";
@@ -1655,7 +1643,7 @@ export class VisualAgentMapView extends ItemView {
       lockedParent: (id, note) => !!this.runAvailability.aiLockReason("addChild", [id], new Map([[id, note]])),
       usageMapField: () => this.cardContext.usageMapField(),
       contentLanguage: (settings, request) => outputLanguageForMap(this.map, settings.language, request.topic),
-      withSources: (request, signal, extra) => this.outlineImportRun.withOutlineSources(request, signal, extra),
+      withSources: (...args) => this.outlineImportRun.withOutlineSources(...args),
       modelFor: runOnce => this.cardContext.modelFor(runOnce),
       place: node => this.outlineImportRun.outlinePlace(node),
       importOutline: request => this.outlineImport.importOutline(request)
@@ -3234,11 +3222,6 @@ export class VisualAgentMapView extends ItemView {
     this.cardPaintPass.fitCard(card, this.cardContext.topicKindOf(node.id));
     if (redrawEdges) this.edgeLayer.drawEdges();
   }
-  /** Where an outside folder is judged from: this vault's real location (absent on a vault the plugin cannot locate). */
-  private externalScope(): ExternalScope {
-    const adapter = this.app.vault.adapter;
-    return { vaultBase: adapter instanceof FileSystemAdapter ? adapter.getBasePath() : undefined };
-  }
   /** What a dialog needs to hide itself once AI starts (card-background-hooks.ts). */
   private backgroundHooks(key: string, node?: MapNode): BackgroundHooks {
     const host = {
@@ -3784,6 +3767,7 @@ export class VisualAgentMapView extends ItemView {
       },
       activeNotePath: () => this.chatSources.sourceMarkdownFile()?.path ?? null,
       visibleNotePath: () => this.chatSources.visibleMarkdownFile()?.path ?? null,
+      ownNotes: this.mapSourcesControl?.ownNotes,
       openLink: (href, newLeaf) => void this.app.workspace.openLinkText(href, this.path, newLeaf),
       activeElement: () => this.contentEl.ownerDocument?.activeElement ?? null,
       layoutChanged: () => (this.chatWindow.layoutChanged(), this.guide.soon()),
@@ -3926,8 +3910,7 @@ export class VisualAgentMapView extends ItemView {
       doc: () => this.contentEl?.ownerDocument,
       enqueue: work => this.mapQueue.enqueue(work),
       button: (parent, action) => this.uiParts.button(parent, "", action),
-      placeTools: () => this.canvasChrome.placeMapTools(),
-      scope: () => this.externalScope()
+      placeTools: () => this.canvasChrome.placeMapTools()
     };
   }
   /** What the relation editor reads from this view (all lazily: a test may replace a member after the view is built). */
@@ -4763,7 +4746,8 @@ export class VisualAgentMapView extends ItemView {
       notes: () => this.notes,
       path: () => this.path,
       mapChange: (change, rebuildDerivedData) => this.mapWrite.mapChange(change, rebuildDerivedData),
-      externalScope: () => this.externalScope(),
+      externalScope: () => vaultScope(this.app),
+      keepOwnNotes: () => this.mapSourcesControl.addOwnNotes(),
       imagePurposeAbove: node => this.chatSources.imagePurposeAbove(node),
       chooseTopicStyle: node => this.topicProperties.chooseTopicStyle(node),
       nodeById: id => this.cardPaintPass.mapNodeById(id)

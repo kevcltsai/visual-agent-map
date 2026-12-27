@@ -647,7 +647,8 @@ export class ChatResearchRun {
   ): Promise<boolean> {
     const conversation = this.chatTurn.chatConversation;
     const sourceGroups = await this.cardContext.readMapSourceGroups(new AbortController().signal, {
-      each: pending.map(topic => topic.id)
+      each: pending.map(topic => topic.id),
+      ...(request.noSources ? { ownNotes: false } : {})
     });
     if (conversation !== this.chatTurn.chatConversation || batch.running) return false;
     this.chatHighlight.chatSelect(pending.map(topic => topic.id));
@@ -663,6 +664,7 @@ export class ChatResearchRun {
         imagesRequired: request.imageSearch,
         ...(sourceGroups.length ? { referenceGroups: sourceGroups } : {})
       },
+      ...(request.noSources ? { sourcesRead: true } : {}),
       onCard: watch.onTopic,
       userWords: this.chatUserWords(),
       ...this.quickPlan(request)
@@ -733,9 +735,10 @@ export class ChatResearchRun {
     const researchIds = [...this.selection.state.multiSelected];
     const conversation = this.chatTurn.chatConversation;
     // The map's own source files (as a single research gets them) plus what this turn attached; read before the batch starts.
+    const noSources = this.chatTurn.notesRefused;
     const mapSourceGroups = await this.cardContext.readMapSourceGroups(
       work?.controller.signal ?? new AbortController().signal,
-      { each: researchIds }
+      { each: researchIds, ...(noSources ? { ownNotes: false } : {}) }
     );
     const referenceGroups = [...mapSourceGroups, ...this.chatTurn.chatTurnReferences];
     // The user may have clicked a card while the sources were read: the batch runs on the cards this action took.
@@ -752,6 +755,7 @@ export class ChatResearchRun {
       ...chatResearchRequest(action, () => this.runAvailability.modeOptions()),
       ...(action.quick ? { researchDepth: "fast" as const } : {}),
       ...(retryModel ? { model: retryModel } : {}),
+      ...(noSources ? { noSources } : {}),
       batchModel,
       batchReasoning
     };
@@ -801,6 +805,7 @@ export class ChatResearchRun {
           ...(referenceGroups.length ? { referenceGroups } : {})
         },
         signal: work?.controller.signal,
+        ...(noSources ? { sourcesRead: true } : {}),
         onCard: topic => {
           watch?.onTopic(topic);
           if (watch) work?.onResearchCard?.();

@@ -47,7 +47,7 @@ function rig(extra = {}) {
       mapSwitcherItems: async () => state.mapItems ? state.mapItems() : [], mapFiles: async () => [] }),
     announce: text => state.spoken.push(text), doc: () => doc, enqueue: work => state.queue.push(work),
     button: (parent, action) => { const b = parent.createEl('button', { text: '' }); b.focusCalls = 0; const focus = b.focus.bind(b); b.focus = () => { b.focusCalls++; focus(); }; b.addEventListener('click', e => { e.stopPropagation?.(); action(); }); state.buttons.push(b); return b; },
-    placeTools: () => { state.placed++; }, scope: () => w.scope, ...(state.cited ? { cited: state.cited } : {})
+    placeTools: () => { state.placed++; }, scope: () => w.scope, takesSources: () => state.takesSources !== false, ownNoteCount: () => state.ownNoteCount ?? 0, ...(state.cited ? { cited: state.cited } : {})
   };
   const control = new MapSourcesControl('panel-1', ports);
   const tools = dom.element('tools');
@@ -420,4 +420,15 @@ test('24 used before: listed when this map does not have it; Add puts it on the 
     press('Add "docs" to this mind map'); await until(() => r.control.mapSourcesSession.externalRejected);
     assert.equal(r.control.mapSourcesSession.externalRejected, '"docs": That folder cannot be found or opened', 'only its name, never its path');
   } finally { sources.setExternalSourcesDir(undefined); }
+}));
+
+test('25 this vault\'s own notes: added once from the chat, never with nothing in it; the row says how many there are and what the last run read', withRig(async r => {
+  const { ownNotes } = r.control; r.control.externalMapId = 'm1';
+  assert.deepEqual(ownNotes.state(), { count: 0, added: false }); await ownNotes.add(); assert.deepEqual(r.state.writes, [], 'no notes: no source that says 0');
+  r.state.ownNoteCount = 1428; assert.deepEqual(ownNotes.state(), { count: 1428, added: false });
+  for (let i = 0; i < 2; i++) { const added = ownNotes.add(); await r.drain(); await added; } assert.equal(r.state.writes.length, 1); assert.deepEqual(r.state.stored, [{ kind: 'vault', path: '*' }]); assert.equal(ownNotes.state().added, true);
+  open(r); const at = () => row(r, 'Notes in this vault'); assert.ok(at().children.some(c => c.text.includes('1,428')));
+  r.reading.keepExternalReads(r.app, 'm1', new Map([['', { read: [{ name: 'Sleep/k.md', part: false }], failed: [], total: 1428 }]])); r.control.drawMapSourcesPanelEl(null);
+  assert.equal(boxes(at())[0].children[0].text, 'Last run read 1; the other 1,427 were not read'); assert.deepEqual(lines(boxes(at())[0]), ['Sleep/k.md']);
+  r.state.takesSources = false; assert.equal(ownNotes.state(), null, 'a map without data sources offers none');
 }));

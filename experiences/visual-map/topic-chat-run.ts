@@ -61,6 +61,10 @@ export interface TopicChatEntry {
   steerEnd?: { status: TopicRecordStatus; plan: boolean } | null;
   /** A turn of this conversation sent the map's data sources: they are untrusted, so a later reply's writes need a plan (the same rule as after research). */
   readsSources?: boolean;
+  /** The question says not to use the user's notes: what it starts goes without the map's sources too. */
+  notesRefused?: boolean;
+  /** What the question got of the user's notes, when it asked for them; said under its answer. */
+  notesLine?: string;
   /** The AbortController of the current run (the window's stop button aborts it). */
   controller?: AbortController;
 }
@@ -96,7 +100,8 @@ export type TopicChatRunPorts = Pick<
     targets: string[],
     language: ContentLanguage,
     signal: AbortSignal,
-    choice: Required<RunOnceModel> | undefined
+    choice: Required<RunOnceModel> | undefined,
+    noSources?: boolean
   ): Promise<ChatOutcome>;
   window(entry: TopicChatEntry): Pick<TopicChatWindow, "setInputText"> | null;
   notify(entry: TopicChatEntry): void;
@@ -182,7 +187,7 @@ export class TopicChatRun {
       if (plan?.reasons.includes("not_requested")) {
         this.settle(
           entry,
-          [result.reply.trim(), t("ui.topic_chat_not_requested")].filter(Boolean).join("\n\n"),
+          [result.reply.trim(), t("ui.topic_chat_not_requested"), entry.notesLine].filter(Boolean).join("\n\n"),
           live,
           true,
           "done",
@@ -192,7 +197,10 @@ export class TopicChatRun {
         return;
       }
       if (plan) {
-        this.settle(entry, t("ui.topic_chat_too_big"), live, true, "done", true, true);
+        // One card changed with the user's sources in hand is not too much: the reason is that they must see it first.
+        const held = plan.reasons.every(reason => reason === "source_text_other_actions" && entry.readsSources);
+        const why = held ? t("ui.topic_chat_source_text") : t("ui.topic_chat_too_big");
+        this.settle(entry, [why, entry.notesLine].filter(Boolean).join("\n\n"), live, true, "done", true, true);
         return;
       }
       const lines = allowed.length
@@ -206,7 +214,7 @@ export class TopicChatRun {
               topicScope: {
                 rootId: node.id,
                 run: (action, targets) =>
-                  this.ports.runAction(action, targets, language, controller.signal, entry.runModel)
+                  this.ports.runAction(action, targets, language, controller.signal, entry.runModel, entry.notesRefused)
               }
             }
           )
@@ -234,6 +242,7 @@ export class TopicChatRun {
       }
       if (refused) sentence = [sentence, t("ui.topic_chat_out_of_scope")].filter(Boolean).join("\n\n");
       if (!sentence) sentence = t("ui.topic_chat_result_unknown");
+      if (entry.notesLine) sentence = `${sentence}\n\n${entry.notesLine}`;
       if (controller.signal.aborted) this.settle(entry, t("ui.topic_chat_stopped"), live, false, "stopped", true);
       // An action that failed with its own Notice (an expansion) has told the user: the end of the run adds none.
       else

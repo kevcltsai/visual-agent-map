@@ -17,14 +17,16 @@ import { externalScrubRoots, type ExternalScope, type ExternalSource } from "./e
  * The data sources of one mind map, kept in its `Map.md` frontmatter key `map-sources` as an ordered list of
  * `"<kind>:<vault-relative path>"` strings. Research, expand and synthesize runs started on that map read them.
  */
-export type MapSourceKind = "map" | "folder" | "file";
+export type MapSourceKind = "map" | "folder" | "file" | "vault";
 export interface MapSource {
   kind: MapSourceKind;
   path: string;
 }
 
 export const MAP_SOURCES_KEY = "map-sources";
-const KINDS: readonly MapSourceKind[] = ["map", "folder", "file"];
+const KINDS: readonly MapSourceKind[] = ["map", "folder", "file", "vault"];
+/** The user's own notes in this vault, as one source: every task gets the few that bear on it (own-notes.ts). */
+export const OWN_NOTES_SOURCE: MapSource = { kind: "vault", path: "*" };
 
 /** A vault-relative path: not empty, not absolute (POSIX, Windows drive, UNC), no `..` segment. */
 function validVaultPath(path: string): boolean {
@@ -51,7 +53,8 @@ export function readMapSources(fm: Record<string, unknown> | undefined): MapSour
     if (colon < 0) continue;
     const kind = item.slice(0, colon) as MapSourceKind;
     const path = item.slice(colon + 1);
-    if (!KINDS.includes(kind) || !validVaultPath(path)) continue;
+    if (!KINDS.includes(kind) || !validVaultPath(path) || (kind === "vault" && path !== OWN_NOTES_SOURCE.path))
+      continue;
     const source = { kind, path };
     if (!result.some(existing => sameMapSource(existing, source))) result.push(source);
   }
@@ -92,7 +95,7 @@ export interface MapSourceDeps {
   /** Folders outside the vault (device-local list) and the scope they are checked against on every read. */
   external?: { sources: readonly ExternalSource[]; scope: ExternalScope } & Pick<
     ExternalReadRequest,
-    "topics" | "fits"
+    "topics" | "fits" | "own"
   >;
 }
 
@@ -170,7 +173,7 @@ export async function resolveMapSources(
   const unreadable: MapSource[] = [];
   for (const source of sources) {
     if (signal.aborted) throw aborted();
-    if (source.kind === "map" && source.path === currentMapPath) continue;
+    if (source.kind === "vault" || (source.kind === "map" && source.path === currentMapPath)) continue;
     try {
       const item = deps.app.vault.getAbstractFileByPath(source.path);
       if (source.kind === "folder") {
@@ -205,7 +208,7 @@ export async function resolveMapSources(
       unreadable.push(source);
     }
   }
-  if (!deps.external?.sources.length)
+  if (!deps.external?.sources.length && !deps.external?.own)
     return { groups: dedupeReferenceGroups(groups), unreadable, externalUnreadable: [], externalReads: new Map() };
   const { sources: folders, ...external } = deps.external;
   // An external folder may be another vault: a Living Node note there reaches the model only as its model view.
@@ -225,6 +228,7 @@ export async function resolveMapSources(
 
 /** Whether the source's path still exists as what it was stored as; looks at nothing inside a folder. */
 export function mapSourceExists(app: App, source: MapSource): boolean {
+  if (source.kind === "vault") return true;
   const item = app.vault.getAbstractFileByPath(source.path);
   return source.kind === "folder" ? item instanceof TFolder : item instanceof TFile;
 }
@@ -234,6 +238,7 @@ export function mapSourceExists(app: App, source: MapSource): boolean {
  * (archived VAM notes excluded, using the metadata cache).
  */
 export function mapSourceStatus(app: App, source: MapSource): { exists: boolean; count?: number } {
+  if (source.kind === "vault") return { exists: true };
   const item = app.vault.getAbstractFileByPath(source.path);
   if (source.kind === "folder") {
     if (!(item instanceof TFolder)) return { exists: false };

@@ -688,6 +688,16 @@ integrationTest('topic chat opens one window at a time: opening B closes A, A ke
   assert.equal(h.win(), undefined); assert.equal(h.view.topicChatRequest.topicChatSessions.size, 0, 'view close releases the sessions');
 });
 
+integrationTest('topic chat: "don\'t use my notes" keeps the map\'s sources out of the integration it starts', async () => {
+  const h = await harness(); h.flatten(); await researched(h); const seen = []; await h.repo.writeMapSources(h.view.session.path, [{ kind: 'file', path: 'Tea.md' }]); await h.app.vault.create('Tea.md', 'Tea body.');
+  h.view.synthesisDialog.startSynthesis = async (node, options, direction, failed, accepted) => { seen.push(options.referenceGroups.length); accepted(); };
+  for (const words of ['Integrate sleep', "Integrate sleep. Don't use my notes"]) { assert.equal(await h.host('root').submit('synthesize', words), true); await waitFor(() => !h.entry('root').session.running); }
+  assert.deepEqual(seen, [1, 0]);
+  const drawn = []; h.view.chatTurns.expander.chatExpand = async (...args) => { drawn.push(!!args[6]?.noSources); return { status: 'failed', reason: 'x' }; }; h.view.chatTurns.expander.expandEach = async (...args) => { drawn.push(!!args[5]); return { targets: 1, added: 0, failed: [], stopped: true }; };
+  for (const words of ['Split by cause', "Split by cause. Don't use my notes"]) { await h.host('root').submit('expand', words); await waitFor(() => !h.entry('root').session.running); }
+  assert.deepEqual(drawn, [false, true]);
+});
+
 integrationTest('topic chat counterexample 1 (requirement change D-2026-12-02): an integration is always Local (no web search), whatever happened before; the sidebar integration stays Local', async () => {
   const h = await harness(); h.flatten(); const seen = []; await researched(h);
   const mapGroup = { id: 'map-source', name: 'Map sources', location: 'Sources', documents: [{ path: 'Sources/a.md', content: 'map source text' }] };
@@ -2479,7 +2489,7 @@ integrationTest('topic chat ask: map sources are sent first and read-only; a rep
   await h.host('a').submit('ask', 'what do the sources say?'); await finished(h);
   const first = JSON.parse(h.requests[0].context.json); assert.equal(Object.keys(first)[0], 'mapSources'); assert.equal(first.mapSources.readOnly, true);
   assert.deepEqual(Array.from(h.requests[0].context.mapSourcePaths), ['Notes/Source.md']);
-  assert.equal(h.entry('a').session.turns.at(-1).text, t('ui.topic_chat_too_big')); assert.equal((await h.repo.readNote(h.node('a').path)).title, 'Body', 'not written without confirmation');
+  assert.equal(h.entry('a').session.turns.at(-1).text, t('ui.topic_chat_source_text')); assert.equal((await h.repo.readNote(h.node('a').path)).title, 'Body', 'not written without confirmation');
   on = false;
   await h.host('a').submit('ask', 'now rename'); await finished(h);
   assert.equal(JSON.parse(h.requests[1].context.json).mapSources, undefined); assert.equal((await h.repo.readNote(h.node('a').path)).title, 'Body', 'the conversation that read sources stays behind the plan');

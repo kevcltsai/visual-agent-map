@@ -458,6 +458,7 @@ function restoredBatchRequest(raw: unknown): ChatBatchRequest {
     ...(value.videosRequired === true ? { videosRequired: true as const } : {}),
     ...(value.videosOff === true ? { videosOff: true as const } : {}),
     ...(value.rewrite === true ? { rewrite: true as const } : {}),
+    ...(value.noSources === true ? { noSources: true as const } : {}),
     ...(typeof value.model === "string" && value.model.length <= 200 ? { model: value.model } : {}),
     ...(typeof value.batchModel === "string" && value.batchModel && value.batchModel.length <= 200
       ? { batchModel: value.batchModel }

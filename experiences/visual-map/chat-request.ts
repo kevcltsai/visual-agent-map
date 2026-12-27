@@ -25,7 +25,7 @@ import { type MapDocument, type MapNode } from "../../map-model";
 import { isManagedMapPath, type Note, isPlaceholder } from "../../repository";
 import { bookPlanChatInput, type BookPlanChatDeps } from "./book-plan-chat";
 import { type MapChatChip, type MapChatOrigin } from "./map-chat";
-import type { FoundCards } from "./map-chat-types";
+import type { FoundCards, ReadNotes } from "./map-chat-types";
 import {
   buildMapChatContext,
   MAP_CHAT_OTHER_CARDS_LIMIT,
@@ -44,8 +44,11 @@ import { chatResearchReferenceGroups } from "./chat-research-sources";
 import type VisualAgentMapPlugin from "../../main";
 import type { MapSession } from "./session/map-session";
 import type { CardTaskContext, SourceFocus } from "./card-task-context";
+import { asksForOwnNotes } from "../../core/own-notes";
+import { notesLookedThrough } from "./external-read";
+import { whyNoNotes } from "./own-notes";
 import type { RunAvailability } from "./run-availability";
-import type { ChatTurnState } from "./chat-turn-state";
+import type { ChatTurnState, SourcesRead } from "./chat-turn-state";
 import type { ChatRecords } from "./chat-records";
 import type { ChatPicture } from "./chat-picture";
 import type { ChatRollup } from "./chat-rollup";
@@ -55,7 +58,15 @@ import type { MapChatFiles } from "../../core/map-chat-files";
 export interface ChatRequestHost {
   plugin(): Pick<
     VisualAgentMapPlugin,
-    "aiCalls" | "aiTasks" | "currentModelChoice" | "knowledgeIndex" | "logs" | "modelLabel" | "repo" | "settings"
+    | "aiCalls"
+    | "aiTasks"
+    | "app"
+    | "currentModelChoice"
+    | "knowledgeIndex"
+    | "logs"
+    | "modelLabel"
+    | "repo"
+    | "settings"
   >;
   session(): MapSession;
   chatTurn(): ChatTurnState;
@@ -283,6 +294,16 @@ export class ChatRequest {
     this.chatTurn.foundSent = { cards: sentFound, cut, byWords: this.chatTurn.foundByWords };
     return cards;
   }
+  /** The notes a message got, for the reply they went with: one of this vault opens. Nothing to tell: undefined. */
+  notesForReply({ notes, missing }: SourcesRead): ReadNotes | undefined {
+    if (!notes.length) return missing && { notes: [], missing };
+    return {
+      notes: notes.map(({ path, outside }) => ({
+        path,
+        ...(outside ? {} : { open: () => void this.plugin.app.workspace.openLinkText(path, this.path, "tab") })
+      }))
+    };
+  }
   /** The past cards VAM found and sent, for the reply they went with: each opens the card it names. */
   foundForReply(found: { cards: readonly CorpusCard[]; cut: boolean }): FoundCards {
     return {
@@ -341,7 +362,9 @@ export class ChatRequest {
     signal: AbortSignal,
     used: ModelChoice,
     /** What the message is about. */
-    focus: SourceFocus
+    focus: SourceFocus,
+    /** Hears what was read, also when nothing goes along. */
+    told: (read: SourcesRead) => void = () => {}
   ): Promise<{ text: string; paths: string[]; documents: string[] } | undefined> {
     const mapPath = this.path;
     const mapId = this.map?.id;
@@ -353,6 +376,15 @@ export class ChatRequest {
       this.chatTurn.chatConversation === conversation;
     this.chatTurn.chatTurnCalls = 0;
     const groups = await this.cardContext.readMapSourceGroups(signal, { ...focus, room: "chat" });
+    // The cards of another map are VAM's, not the user's notes.
+    const notes = groups
+      .filter(group => !group.id.startsWith("map:"))
+      .flatMap(group => group.documents.map(({ path, external }) => ({ path, outside: external === true })));
+    const missing =
+      focus.ownNotes && !notes.length
+        ? whyNoNotes(notesLookedThrough(this.plugin.app, mapId), focus.cards?.length ? "" : (focus.text ?? ""))
+        : undefined;
+    told({ notes, ...(missing ? { missing } : {}) });
     const material = await mapChatSourceMaterial({
       groups,
       mapPath,
@@ -504,6 +536,12 @@ export class ChatRequest {
       }
     }
     return { snippets, files };
+  }
+  /** What the message says about the user's own notes; an automatic round goes on without them when the user's last message said so. */
+  private ownNotesWish(message: string, origin: MapChatOrigin, chat: ChatView): boolean | undefined {
+    if (!origin.chain) return asksForOwnNotes(message);
+    const said = chat.transcript().filter(entry => entry.role === "user" && !entry.auto);
+    return asksForOwnNotes(said.at(-1)?.text ?? "") === false ? false : undefined;
   }
   private ownFilesToSend(
     files: NonNullable<Parameters<typeof buildMapChatContext>[0]["files"]>,
@@ -682,7 +720,15 @@ export class ChatRequest {
       imageDataUrl = await this.chatPicture.readChatImage(picture.path, choice.model, signal);
       picture.selected.imageAttached = true;
     }
-    const mapSources = await this.chatMapSources(signal, choice, { text: message, cards: selectedIds });
+    const ownNotes = this.ownNotesWish(message, origin, chat);
+    this.chatTurn.notesRefused = ownNotes === false;
+    let sourcesRead: SourcesRead | undefined;
+    const mapSources = await this.chatMapSources(
+      signal,
+      choice,
+      { text: message, cards: selectedIds, ownNotes },
+      read => (sourcesRead = read)
+    );
     // The chat's own language, worked out once: the past-card ranking and the request below use the same value.
     const chatLanguage = outputLanguageForMap(map, settings.language, ...mapChatLanguageSources(message));
     const otherMapCards = await this.takeOtherMapCards(
@@ -762,6 +808,10 @@ export class ChatRequest {
       bookPlan
     });
     if (settings.webResearch === false) context.webOff = true;
+    // A file or a text the user attached is the note they mean. The open note goes along by itself, so it is not.
+    if (sourcesRead && (files.length || snippets.length)) delete sourcesRead.missing;
+    if (sourcesRead?.missing) context.ownNotesMissing = sourcesRead.missing.why === "topic" ? "topic" : "none";
+    if (sourcesRead) this.chatTurn.chatSourcesRead.set(context, sourcesRead);
     // From this turn on the conversation holds source text (and what the model made of it): its writes need the user's yes.
     // After markBrief, which asks whether an earlier turn already did.
     if (context.mapSourcesSent) this.chatTurn.chatReadsSources = true;

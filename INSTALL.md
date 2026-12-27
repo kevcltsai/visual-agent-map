@@ -48,13 +48,13 @@ CLI detection alone does not verify authentication, organization access or struc
 
 ## Talk to your map
 
-A map has an AI chat window on its left side (open or close it from the map view, or run **Toggle the map AI chat**; assign a shortcut in Obsidian's hotkey settings if you want one). Use it to ask about the map or to change it in plain language: build a map from one sentence, edit and move topics, run research, expand, integrate, find pictures for a topic, or edit notes you point it to. You can also select a card, press **AI** on its toolbar: Quick research, Expand and Integrate start as soon as you press them, and a full research waits in the message field until you send it. Some replies appear as a plan that does nothing until you choose **Apply**: for example changes you did not ask for, more than 15 actions, research on 10 or more topics, a new map, a change to a book plan under review, or some changes after the chat has read web research or data sources. **Undo this reply** takes back a reply's changes, but not the AI work it started (such as research, expand, integrate, merge or picture search); that work records its own undo step. If other changes came after the reply, undo them in order with Cmd/Ctrl+Z. **Save the chat as a note** writes the conversation to `Chats/` in the map's folder.
+A map has an AI chat window on its left side (open or close it from the map view, or run **Toggle the map AI chat**; assign a shortcut in Obsidian's hotkey settings if you want one). Use it to ask about the map or to change it in plain language: build a map from one sentence, edit and move topics, run research, expand, integrate, find pictures for a topic, or edit notes you point it to. You can also select a card, press **AI** on its toolbar: Quick research, Expand and Integrate start as soon as you press them (Integrate may first ask how deep to go), and a full research waits in the message field until you send it. Some replies appear as a plan that does nothing until you choose **Apply**: for example changes you did not ask for, more than 15 actions, research on 10 or more topics, a new map, a change to a book plan under review, or some changes after the chat has read web research or data sources. **Undo this reply** takes back a reply's changes, but not the AI work it started (such as research, expand, integrate, merge or picture search); that work records its own undo step. If other changes came after the reply, undo them in order with Cmd/Ctrl+Z. **Save the chat as a note** writes the conversation to `Chats/` in the map's folder.
 
 To start from a goal, run **Build issue tree**. The AI proposes a tree from this map's topics or from a topic you give; nothing is written until you review and create it. **Research all** then lets you choose the cards and a full or quick research, and works through them using existing data only, or searching the web to fill gaps.
 
 A map can hold two kinds of tree. In an **issue tree** the cards below are the evidence for the answer above, so **Research all** works from the bottom up. In a **knowledge tree**, the default, every card covers its own part and all cards are written at the same time. When you change a card, the cards that rest on it turn yellow. **Proofread all**, in the menu beside **Research all**, then reads the whole tree, fixes what no longer agrees, shows each change before and after, and can be undone as one step. It never adds or deletes cards.
 
-Research and expansion may use the web: the AI decides whether a search is needed. In **Settings → Visual Agent Map → Advanced** you turn web research on or off and set the AI task time limit and the maximum number of AI calls for automatic runs; images, videos and charts follow the research depth. Every research outlines, writes, then has a separate AI call proofread the note against the sources it cites and fix only the problem sentences; the completion message tells how many could not be verified, and if the proofread fails, times out or is stopped the note is kept and the message says it was not proofread. When a researched note ends without a picture and finding images is on, one extra image search runs using only the parent's and the card's titles. A map chat request such as "no images this time" applies to that run only. Estimates and confirmations say "at most N AI calls" and include these steps. The AI may propose merging, splitting, moving or adding cards while researching; nothing changes until you press **Apply** in the list that appears. When a research finishes, its message says whether images and videos were looked for.
+Research and expansion may use the web: the AI decides whether a search is needed. In **Settings → Visual Agent Map → Advanced** you turn web research on or off and set the AI task time limit and the maximum number of AI calls for automatic runs; images, videos and charts follow the research depth, and a quick research searches for images or videos only when you turn that on in the ⚙ below the chat. A full research outlines, writes, then has a separate AI call proofread the note against the sources it cites and fix only the problem sentences (a quick research does this only with **Check against sources** on, in the ⚙ below the chat); the completion message tells how many could not be verified, and if the proofread fails, times out or is stopped the note is kept and the message says it was not proofread. When a researched note ends without a picture and finding images is on, one extra image search runs using only the parent's and the card's titles. A map chat request such as "no images this time" applies to that run only. Estimates and confirmations say "at most N AI calls" and include these steps. The AI may propose merging, splitting, moving or adding cards while researching; nothing changes until you press **Apply** in the list that appears. When a research finishes, its message says whether images and videos were looked for.
 
 ## Share a map
 
@@ -75,7 +75,7 @@ VAM has no telemetry. An Anthropic API key you choose for Claude Code stays in O
 
 The CLI inherits Obsidian's OS permissions; read-only or tool restrictions are not an OS sandbox. VAM runs the CLI program you installed, and when the AI decides to search the web during research, or when you use picture search, that program searches the web for you. Research that carries your reference documents works from search results and does not open pages; updating a living card with reference documents can still open pages. Picture addresses in notes are loaded from their own websites. The proofread reads only the pages the note cites that the research opened, searched or was given, fetched by VAM without following redirects to private addresses. VAM asks for your consent once for each provider, before the first AI feature you use with it. A picture book does not ask: opening "More settings" in its window can already send one AI call, and Start begins the writing. Thumbnails of picture candidates are loaded from their websites. VAM may read vault Markdown paths to find its workspace and probe CLI paths outside the vault. Share files are written only where you choose in the save window; VAM never uploads them. Optional AI exchange logs and temporary files are stored in plugin data. Copy actions write requested text to the clipboard; VAM does not read clipboard contents or install/update your CLI.
 
-The map AI chat also sends an annotated image you select (the picture itself). Research, expansion and synthesis read the items in the map's data sources. A data source can be a folder outside the vault that you add; VAM reads it only as reference for that map, and the folder list stays on this device. Map AI conversations are saved by default, in each map's folder in your vault (`Chats/records`); if you sync the vault, they sync with it. Turn this off with the ⚙ below the chat. When a research request asks for the full or original text of a file, VAM itself downloads the raw file from GitHub addresses the AI opened during that request (up to 3 files). When the picture-book writer's picture search leaves a picture position empty, VAM itself searches Wikimedia Commons (commons.wikimedia.org), sending only a short search line for that position. When research writes a YouTube video into a note, VAM asks YouTube's oEmbed service (www.youtube.com) whether that video is public and playable, sending only the video address, and removes the video if it is private or deleted. A picture book may take a body picture from any website (the cover uses only Wikimedia Commons); VAM sends at most 3 non-Wikimedia candidate pictures per chapter to the AI to look at, downloading each once in memory (shrunk before it is sent) and never saving it, and skips a picture it cannot read. Images in a share file that link to the web are loaded by the reader's browser from the original site; whether to publish a share file is up to you. When you share, VAM lists the pictures whose licence is unknown or restricted so you can decide whether to leave them out.
+The map AI chat also sends an annotated image you select (the picture itself). Research, expansion and synthesis read the items in the map's data sources. A data source can be a folder outside the vault that you add; VAM reads it only as reference for that map, and the folder list stays on this device. Map AI conversations are saved by default, in each map's folder in your vault (`Chats/records`); if you sync the vault, they sync with it. Turn this off with the ⚙ below the chat. When a research request asks for the full or original text of a file, VAM itself downloads the raw file from GitHub addresses the AI opened during that request (up to 3 files). When the picture-book writer's picture search leaves a picture position empty, VAM itself searches Wikimedia Commons (commons.wikimedia.org), sending only a short search line for that position. When you ask the AI chat for covers, VAM searches there too, sending only short search phrases, and downloads the picture it puts on a card, from there or from the website an AI web search found it on. When research writes a YouTube video into a note, VAM asks YouTube's oEmbed service (www.youtube.com) whether that video is public and playable, sending only the video address, and removes the video if it is private or deleted. A picture book may take a body picture from any website (the cover uses only Wikimedia Commons); VAM sends at most 3 non-Wikimedia candidate pictures per chapter to the AI to look at, downloading each once in memory (shrunk before it is sent) and never saving it, and skips a picture it cannot read. Images in a share file that link to the web are loaded by the reader's browser from the original site; whether to publish a share file is up to you. When you share, VAM lists the pictures whose licence is unknown or restricted so you can decide whether to leave them out.
 
 ### Feedback
 
@@ -91,7 +91,7 @@ VAM contacts us only when you press **Send**, in the survey or in **Report a pro
 
 From 0.34.0 to 0.39.0, a merged card that kept the name already filled in stayed tied to the first card's old note. Editing or researching it later wrote over that note.
 
-- **VAM names the card in a notice:** it is repaired, and a copy of the map was saved first. See it with the command "Open an earlier version of a note…".
+- **VAM names the card in a notice:** it is repaired, and a copy of the map was saved first. Until you close Obsidian, the command "Open an earlier version of a note…" shows it.
 - **No notice, and the card shows only the first card's text:** copy that text to another place before you edit the card.
 - **Text was already overwritten:** copy what you wrote since the merge to another place. Then open Obsidian's Settings → File recovery → Snapshots → View, pick the note with the card's name in the map's `Unassigned` folder, and restore the version from the time of the merge. Obsidian keeps versions for 7 days unless you changed that, and only if File recovery was on.
 - **The other cards you merged** are unchanged: ⋯ → "Organize notes and folders" → "Unassigned notes" → "Add to mind map".
@@ -110,13 +110,19 @@ The AI now chooses the sections of a new note. If you had picked the general sty
 
 ## Earlier versions of notes
 
-Before the AI replaces a note's text, VAM saves the whole note. To read or copy an earlier version, right-click its card → More → "Open the earlier version", or use the command "Open an earlier version of a note…", which also finds deleted cards, maps and notes that are no card.
+Before the AI replaces a note's text, VAM saves the whole note and keeps it until you close Obsidian. To read or copy an earlier version, right-click its card → More → "Open the earlier version", or use the command "Open an earlier version of a note…", which also finds deleted cards, maps and notes that are no card.
 
-They are ordinary Markdown files in `.visual-agent-map/note-backups/` at the top of your vault. Up to 0.40.0 they were in the note style folder under `Backups/Notes`, where Obsidian showed them in search and link suggestions. VAM moves those once, checks each one, and deletes none. One that you linked to, bookmarked, put in a canvas or have open stays where it is.
+When you close Obsidian, VAM deletes them. If Obsidian ended before that was done, the next start does it. Turning VAM off and on, or updating it, deletes nothing; "Reload app without saving" counts as closing. One that you linked to, bookmarked or put in a canvas stays. If you want to keep an earlier version, copy its text into a note before you close Obsidian.
 
-- **Obsidian Sync does not sync folders that start with a dot.** Each computer then has only the versions saved or moved on it. The old ones stay where they are until you choose: when Sync is connected, VAM asks before it moves them, because on your other devices they disappear. Left where they are, they still open from the card. iCloud Drive, Dropbox, OneDrive and Git take the folder along like any other, unless you told them not to.
-- **Uninstalling VAM** leaves the folder. It is yours to keep or delete; Finder shows it with Cmd+Shift+. and Windows with View → Hidden items.
-- **To see one as a note again,** copy its file into a folder of the vault that has no dot in front.
+When you delete the notes of cards, or a tab, VAM first puts a copy into the trash, in one folder named "Deleted notes" with the time. You find it there after Obsidian was closed: in the trash of your computer, or in the vault's `.trash` folder if that is what you chose in Obsidian under Settings → Files and links → Deleted files.
+
+VAM deletes only its own copies: files with the name it gives them, in `.visual-agent-map/note-versions/` at the top of your vault. Another computer that has the same vault open keeps its own.
+
+**Earlier versions from before this update** were never deleted. VAM asks once on each computer whether to delete or keep them, and deletes none before you answer. One that comes there after they were deleted stays. It cannot bring them back afterwards. Until then, and if you keep them, they still open from the card.
+
+- They are ordinary Markdown files. Up to 0.40.0 they were in the note style folder under `Backups/Notes`, where Obsidian showed them in search and link suggestions. VAM moves them to `.visual-agent-map/note-backups/`. One that you linked to, bookmarked, put in a canvas or have open stays where it is, also when you delete the rest.
+- With Obsidian Sync connected VAM does not move them, because Sync leaves out folders that start with a dot and they would disappear from your other devices. Deleting them there deletes them on your other devices too.
+- If you kept them and want them gone later, delete the folder yourself. Finder shows it with Cmd+Shift+. and Windows with View → Hidden items. The same goes for what is left after you uninstall VAM.
 
 ## Interrupted Markdown writes
 
@@ -124,13 +130,15 @@ Before VAM changes an existing Markdown file through its repository, it saves an
 
 If VAM reports remaining recovery files, make a separate copy of them (especially before uninstalling VAM). Compare the current file with the decoded `content` from the recovery JSON. Save the recovered text to a separate Markdown file first, then manually merge or restore only after checking that no newer edits would be lost. VAM never automatically replaces your current file with a recovery copy. Obsidian's File recovery is another option. This protection covers interrupted repository writes to existing Markdown, not new files, direct edits by other applications, or sudden power-loss durability.
 
+VAM also keeps the last two whole texts of every mind map file in `map-spares/`, updated about 2 seconds after a change. When a map file is damaged and cannot be opened, VAM offers to restore it. Nothing is written until you press the button, and the damaged text is kept in the same folder for 30 days (`damaged-….md`). A deleted map file is not offered: take it back from the trash. Like `write-recovery/`, these copies may contain private content.
+
 ## Known limitations
 
 Desktop only. Windows and Linux remain unverified.
 
 Research can search the web and provide source links, but finding a source does not prove its claims are true. AI judgments, unavailable sources, and account limits can leave research incomplete. Check important claims against the original sources.
 
-A research uses up to 5 AI calls per card (writing, proofread, fix, charts, image search). Researching several topics at once uses more of your provider allowance, and a busy model can make some topics fail; retry them, for example with another model. A note structure that requires an item count can send one extra AI request to fix the count.
+A full research uses up to 7 AI calls per card (choosing the sections, looking things up, writing, proofread, fix, charts, image search), and planning several cards together adds a few. Researching several topics at once uses more of your provider allowance, and a busy model can make some topics fail; retry them, for example with another model. A note structure that requires an item count can send one extra AI request to fix the count.
 
 Images found by AI web search may not be free to reuse; check each source page. Map undo/redo is temporary and clears when you switch maps or close the view.
 
@@ -142,9 +150,9 @@ Share files: web images are not embedded: they keep their original address and a
 
 ## Contributing checks
 
-- `npm run verify` runs the same checks as CI (lint, format, tests, committed artifacts).
-- Run `git config core.hooksPath .githooks` so it runs automatically before every push.
-- Never bypass it with `--no-verify`.
+- Run `npm ci` first. It also turns on the git hooks.
+- Every push of a branch first runs the static checks, the build and the fast tests. CI then runs the full suite; it is refused locally.
+- Never bypass the hook with `--no-verify`.
 
 ---
 
@@ -198,13 +206,13 @@ VAM 不會自行安裝或更新任一 CLI；至少需要一個服務，另一個
 
 ## 和 AI 對話
 
-心智圖左側有 AI 對話視窗（可在心智圖視圖開關，或執行「開關心智圖 AI 對話」指令；想用快捷鍵請到 Obsidian 的快捷鍵設定自行指定）。可以用一般的話提問或修改心智圖：一句話建出整張心智圖、編輯與移動卡片、執行研究、展開、整合、為卡片找圖，或修改你指定的筆記。也可以選一張卡片，按工具列的「AI」，挑展開、研究或整合：句子會先放進輸入框，看過再送出。有些回覆會先列成計畫，按「套用」前不會有任何改變：例如你沒有要求的修改、超過 15 個動作、對 10 張以上卡片研究、新建心智圖、修改審閱中的圖文書企劃，或對話讀過網路研究或資料來源後的部分修改。「復原這則回覆」會收回該回覆的變更，但不包括它啟動的 AI 工作（例如研究、展開、整合、合併、找圖）；那些工作各自記錄自己的復原步驟。若之後還有其他變更，請用 Cmd/Ctrl+Z 依序復原。「把對話存成筆記」會把對話寫到心智圖資料夾下的 `Chats/`。
+心智圖左側有 AI 對話視窗（可在心智圖視圖開關，或執行「開關心智圖 AI 對話」指令；想用快捷鍵請到 Obsidian 的快捷鍵設定自行指定）。可以用一般的話提問或修改心智圖：一句話建出整張心智圖、編輯與移動卡片、執行研究、展開、整合、為卡片找圖，或修改你指定的筆記。也可以選一張卡片，按工具列的「AI」：快速研究、展開和整合一按就開始（整合有時會先問要做多深）；完整研究會先放進輸入框，等你送出。有些回覆會先列成計畫，按「套用」前不會有任何改變：例如你沒有要求的修改、超過 15 個動作、對 10 張以上卡片研究、新建心智圖、修改審閱中的圖文書企劃，或對話讀過網路研究或資料來源後的部分修改。「復原這則回覆」會收回該回覆的變更，但不包括它啟動的 AI 工作（例如研究、展開、整合、合併、找圖）；那些工作各自記錄自己的復原步驟。若之後還有其他變更，請用 Cmd/Ctrl+Z 依序復原。「把對話存成筆記」會把對話寫到心智圖資料夾下的 `Chats/`。
 
 想從一個目標出發，可執行「建立問題樹」。AI 會用這張圖的卡片或你給的題目提出問題樹；在你審核並建立之前不會寫入任何東西。接著按「全部研究」，先選要研究的卡片、完整或快速，再逐步處理；可只用已有資料，或上網補足。
 
 一張圖可以有兩種樹。**問題樹**的下層是上層答案的依據，所以「全部研究」由下往上做。**知識樹**是預設，每張卡各講自己的部分，全部卡片同時寫。改了一張卡，依靠它的卡會變黃。這時用「全部研究」旁選單裡的「全部校對」：它讀完整棵樹，修正不再一致的地方，列出每處改前改後，可以一次復原，而且不會新增或刪除卡片。
 
-研究與展開可以上網：是否搜尋由 AI 判斷。在 **Settings → Visual Agent Map →「進階」** 可以開關上網研究，並設定 AI 任務時間上限，以及自動執行時的 AI 呼叫次數上限；圖片、影片、圖表跟著研究深度。每次研究都先擬大綱再寫，另一次 AI 呼叫對照筆記引用的來源校對，只修有問題的句子，完成訊息會說明有幾處沒有查證到；校對失敗、逾時或被停止時筆記照樣保留並說明未校對。研究完的筆記沒有圖而找圖開著時，會再用上層與本卡標題找一次圖。在心智圖對話說「這次不要找圖」只影響那一次。估算與確認視窗寫「最多 N 次 AI 呼叫」，已含這些步驟。研究時 AI 可能提議合併、拆開、移動或新增卡片，你在跳出的清單按「採用」前心智圖不會有任何改變。研究完成時的訊息會說明這次有沒有找圖與影片。
+研究與展開可以上網：是否搜尋由 AI 判斷。在 **Settings → Visual Agent Map →「進階」** 可以開關上網研究，並設定 AI 任務時間上限，以及自動執行時的 AI 呼叫次數上限；圖片、影片、圖表跟著研究深度；快速研究要在對話框下面的 ⚙ 打開，才會另外搜圖片或影片。完整研究先擬大綱再寫，另一次 AI 呼叫對照筆記引用的來源校對，只修有問題的句子（快速研究要在對話框下面的 ⚙ 打開「多重校對」才會做），完成訊息會說明有幾處沒有查證到；校對失敗、逾時或被停止時筆記照樣保留並說明未校對。研究完的筆記沒有圖而找圖開著時，會再用上層與本卡標題找一次圖。在心智圖對話說「這次不要找圖」只影響那一次。估算與確認視窗寫「最多 N 次 AI 呼叫」，已含這些步驟。研究時 AI 可能提議合併、拆開、移動或新增卡片，你在跳出的清單按「採用」前心智圖不會有任何改變。研究完成時的訊息會說明這次有沒有找圖與影片。
 
 ## 分享心智圖
 
@@ -225,7 +233,7 @@ VAM 不含遙測。你為 Claude Code 選的 Anthropic API key 存在這台裝�
 
 CLI 繼承 Obsidian 的作業系統權限；唯讀或工具限制不等於 OS sandbox。VAM 會執行你安裝的 CLI 程式；AI 在研究中決定上網搜尋，或你使用找圖時，該程式會代你上網搜尋。帶有你的參考文件的研究只用搜尋結果、不開網頁；活卡帶參考文件的更新仍可能開網頁。筆記裡的圖片網址會從各自的網站載入。校對只讀筆記引用、且研究開啟過、搜尋到或你提供的網頁，由 VAM 抓取，不跟隨轉址到私有位址。Codex 和 Claude 各在你第一次使用 AI 功能前，請你同意一次。圖文書例外，不會另外請你同意：在它的視窗打開「更多設定」就可能送出一次 AI 呼叫，按「開始」就開始寫。找圖候選的縮圖會直接從各網站載入。分享檔只會寫到你在存檔視窗選的位置，VAM 不會上傳。VAM 可能讀取 Vault 的 Markdown 路徑來尋找工作區，也會探測 Vault 外的 CLI 路徑。選用的 AI 往返紀錄與暫存檔會保存在外掛資料中。複製操作只將指定文字寫入剪貼簿；VAM 不讀取剪貼簿內容，也不會自行安裝或更新 CLI。
 
-AI 對話也會送出你選取的標註圖（圖片本身）。研究、展開與收斂會讀取心智圖資料來源裡的項目。資料來源也可以是你加入的 Vault 外資料夾；VAM 只把它當成該心智圖的參考讀取，資料夾清單只存在這台裝置。AI 對話預設會保存在 vault 裡每張心智圖的資料夾（`Chats/records`）；如果你有同步 vault，對話會跟著同步。要關掉，按對話框下面的 ⚙。研究要求某個檔案的全文或原文時，VAM 會自己從 AI 在該次要求中開啟過的 GitHub 位址下載原始檔（最多 3 個）。圖文書找圖後仍有空著的圖位時，VAM 會自己向 Wikimedia Commons（commons.wikimedia.org）搜尋，只送出該圖位的一行簡短搜尋文字。研究把 YouTube 影片寫進筆記時，VAM 會向 YouTube 的 oEmbed 服務（www.youtube.com）確認該影片是公開且可播放的，只送出影片網址；私人或已刪除的影片會被移除。圖文書的內文圖片可能來自任何網站（封面只用 Wikimedia Commons）；VAM 每章最多把 3 張非 Wikimedia 的候選圖片交給 AI 檢視，每張只在記憶體下載一次（送出前先縮小）、不存檔，讀不了的圖片會略過。分享檔裡連到網路的圖片，會由讀者的瀏覽器向原網站載入；要不要發佈分享檔由你決定。分享時，VAM 會列出授權不明或受限的圖片，讓你決定是否拿掉。
+AI 對話也會送出你選取的標註圖（圖片本身）。研究、展開與收斂會讀取心智圖資料來源裡的項目。資料來源也可以是你加入的 Vault 外資料夾；VAM 只把它當成該心智圖的參考讀取，資料夾清單只存在這台裝置。AI 對話預設會保存在 vault 裡每張心智圖的資料夾（`Chats/records`）；如果你有同步 vault，對話會跟著同步。要關掉，按對話框下面的 ⚙。研究要求某個檔案的全文或原文時，VAM 會自己從 AI 在該次要求中開啟過的 GitHub 位址下載原始檔（最多 3 個）。圖文書找圖後仍有空著的圖位時，VAM 會自己向 Wikimedia Commons（commons.wikimedia.org）搜尋，只送出該圖位的一行簡短搜尋文字。你請 AI 對話找封面時，VAM 也會到那裡搜尋，只送出簡短的搜尋詞，並下載要放到卡片上的那張圖；圖可能來自那裡，也可能來自 AI 上網找到的網站。研究把 YouTube 影片寫進筆記時，VAM 會向 YouTube 的 oEmbed 服務（www.youtube.com）確認該影片是公開且可播放的，只送出影片網址；私人或已刪除的影片會被移除。圖文書的內文圖片可能來自任何網站（封面只用 Wikimedia Commons）；VAM 每章最多把 3 張非 Wikimedia 的候選圖片交給 AI 檢視，每張只在記憶體下載一次（送出前先縮小）、不存檔，讀不了的圖片會略過。分享檔裡連到網路的圖片，會由讀者的瀏覽器向原網站載入；要不要發佈分享檔由你決定。分享時，VAM 會列出授權不明或受限的圖片，讓你決定是否拿掉。
 
 ### 意見與問題回報
 
@@ -241,7 +249,7 @@ AI 對話也會送出你選取的標註圖（圖片本身）。研究、展開�
 
 在 0.34.0 到 0.39.0，合併卡片時如果沒有改掉先填好的名稱，合併後的卡會接到第一張卡的舊筆記。之後編輯或研究這張卡，會蓋掉那份筆記。
 
-- **VAM 跳出通知，寫了這張卡的名稱：** 已經修好了。修之前先備份了心智圖，用命令「打開筆記的舊版…」看得到。
+- **VAM 跳出通知，寫了這張卡的名稱：** 已經修好了。修之前先存了一份心智圖，關掉 Obsidian 之前，用命令「打開筆記的舊版…」看得到。
 - **沒有通知，而且卡上只剩第一張卡的文字：** 先把文字複製到別處，再編輯這張卡。
 - **文字已經被蓋掉：** 先把合併後寫的內容複製到別處，再到 Obsidian 的「設定 → 檔案復原」，在那張心智圖的 `Unassigned` 資料夾找到和卡片同名的筆記，還原合併當時的版本。Obsidian 預設保留 7 天，而且要有開這個功能。
 - **其他被合併的卡**沒有變：⋯ →「整理筆記與資料夾」→「未歸類筆記」→「放回心智圖」。
@@ -260,13 +268,19 @@ AI 對話也會送出你選取的標註圖（圖片本身）。研究、展開�
 
 ## 筆記的舊版
 
-AI 換掉筆記的內容之前，VAM 會先存下整份筆記。要看或複製舊版：在卡片上按右鍵 →「更多」→「打開舊版」；或用命令「打開筆記的舊版…」，已刪除的卡片、心智圖和不是卡片的筆記也找得到。
+AI 換掉筆記的內容之前，VAM 會先存下整份筆記，留到你關掉 Obsidian。要看或複製舊版：在卡片上按右鍵 →「更多」→「打開舊版」；或用命令「打開筆記的舊版…」，已刪除的卡片、心智圖和不是卡片的筆記也找得到。
 
-舊版是一般的 Markdown 檔，放在 Vault 最上層的 `.visual-agent-map/note-backups/`。0.40.0 以前放在筆記風格資料夾的「備份/筆記」，Obsidian 會把它們列進搜尋和連結建議。VAM 會搬一次，每份都核對，一份都不刪。你連結過、加了書籤、放進 Canvas，或正開著的，留在原處。
+關掉 Obsidian 時，VAM 會刪掉它們。來不及刪完的，下次打開時補刪。把 VAM 關掉再打開、或更新 VAM，都不會刪；「重新載入」算是關掉。你連結過、加了書籤或放進 Canvas 的會留著。想長期保留某一份舊版，請在關掉 Obsidian 之前把文字複製到一份筆記裡。
 
-- **Obsidian Sync 不同步名稱以點開頭的資料夾。** 之後每台電腦只有在那台存下或搬過去的舊版。原本那些，搬走後會從你的其他裝置消失，所以連著 Sync 時 VAM 會先問你，你選了才搬。選了留在原處，一樣可以從卡片打開。iCloud 雲碟、Dropbox、OneDrive 和 Git 會照樣帶著它，除非你設定過不要。
-- **移除 VAM** 時資料夾會留著，要留要刪由你決定。Finder 按 Cmd+Shift+. 看得到，Windows 在「檢視 → 隱藏的項目」。
-- **想把某一份變回一般筆記**，把檔案複製到 Vault 裡名稱不以點開頭的資料夾。
+你刪除卡片的筆記或刪除分頁時，VAM 會先放一份進垃圾桶，收在名為「刪除的筆記」加上時間的資料夾裡，關掉 Obsidian 之後還找得到。位置是電腦的垃圾桶；如果你在 Obsidian 的「設定 → 檔案與連結 → 刪除的檔案」選了 Vault 的 `.trash`，就在那裡。
+
+VAM 只刪自己存的：放在 Vault 最上層的 `.visual-agent-map/note-versions/`、而且檔名是它取的。另一台電腦同時開著同一個 Vault 時，那台的舊版不受影響。
+
+**這次更新之前的舊版** 從來沒有刪過。VAM 在每台電腦各問一次要刪掉還是留著，你回答之前一份都不刪。刪完之後才出現的不會再刪。刪掉就救不回來。回答之前，或選了留著，一樣可以從卡片打開。
+
+- 它們是一般的 Markdown 檔。0.40.0 以前放在筆記風格資料夾的「備份/筆記」，Obsidian 會把它們列進搜尋和連結建議，所以 VAM 會搬到 `.visual-agent-map/note-backups/`。你連結過、加了書籤、放進 Canvas，或正開著的，留在原處，選了刪掉也不會刪。
+- 連著 Obsidian Sync 時不搬，因為 Sync 不同步名稱以點開頭的資料夾，搬了會從你的其他裝置消失。這時選刪掉，其他裝置上的也會一起刪掉。
+- 選了留著、之後又想刪，自己刪掉那個資料夾就好。Finder 按 Cmd+Shift+. 看得到，Windows 在「檢視 → 隱藏的項目」。移除 VAM 之後剩下的也一樣。
 
 ## Markdown 寫入中斷
 
@@ -274,13 +288,15 @@ VAM 透過 Repository 修改既有 Markdown 檔之前，會先在外掛資料夾
 
 若 VAM 提示有復原檔，請先將它們複製到其他位置（尤其是卸載 VAM 前）。核對目前檔案與 JSON 中解碼後的 `content`，先把復原內容另存為 Markdown，再確認不會遺失較新的編輯，才手動合併或還原。VAM 不會自動用復原副本取代目前檔案。也可使用 Obsidian 的「檔案復原」。此保護適用於 Repository 寫入既有 Markdown 時的程序中斷，不涵蓋新建檔案、其他程式的直接編輯或突然斷電的磁碟耐久性保證。
 
+VAM 另外在 `map-spares/` 替每張心智圖的檔案留最近兩份完整內容，改動後約 2 秒更新。心智圖的檔案壞掉、打不開時，VAM 會問要不要救回；按了才會寫回，壞掉的內容也在同一個資料夾留 30 天（`damaged-….md`）。整個檔案被刪掉時不會問，請從垃圾桶拿回。這些副本和 `write-recovery/` 一樣可能含有私人內容。
+
 ## 已知限制
 
 僅支援桌面版。Windows 與 Linux 尚未驗證。
 
 研究可以搜尋網路並提供來源連結，但找到來源不代表內容已證實。AI 判斷、無法存取的來源與帳號額度，都可能讓研究未能完成。重要主張請回到原始來源核對。
 
-研究每張卡最多用到 5 次 AI 呼叫（寫作、校對、修正、圖表、找圖）。同時研究多張卡片會用掉較多額度，模型忙碌時部分卡片可能失敗，可以重試，例如換一個模型。筆記結構設定了項目數時，可能多送一次 AI 請求來修正數量。
+完整研究每張卡最多用到 7 次 AI 呼叫（決定段落、查資料、寫作、校對、修正、圖表、找圖）；一次研究多張卡會另外加上幾次規劃。同時研究多張卡片會用掉較多額度，模型忙碌時部分卡片可能失敗，可以重試，例如換一個模型。筆記結構設定了項目數時，可能多送一次 AI 請求來修正數量。
 
 AI 從網路找到的圖片不一定能自由使用，請查看各自的來源頁。心智圖的復原／重做是暫存紀錄，切換心智圖或關閉視圖後會清除。
 
@@ -292,6 +308,6 @@ AI 對話：尚未逐一以每個服務與模型實機驗證。已插入的圖�
 
 ## 貢獻檢查
 
-- `npm run verify` 與 CI 執行同一組檢查（lint、格式、測試、已提交產物）。
-- 執行 `git config core.hooksPath .githooks`，每次 push 前會自動跑。
-- 不要用 `--no-verify` 跳過。
+- 先執行 `npm ci`，它也會打開 git hooks。
+- 每次 push 分支前，會自動跑靜態檢查、建置和較快的測試。整套測試由 CI 跑，本機會拒絕。
+- 不要用 `--no-verify` 跳過 hook。

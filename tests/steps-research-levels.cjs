@@ -93,7 +93,7 @@ test('a researched card gets a whole new summary from its own note, in a call of
   assert.equal(h.calls.length, 2, 'nothing is written again');
   assert.ok(notices.at(-1).includes('already have a detailed summary'), notices.at(-1));
   await forget(h);
-  const backups = () => [...h.contents.keys()].filter(file => /Backup/i.test(file)).length;
+  const backups = () => [...h.contents.keys()].filter(file => /note-versions/.test(file)).length;
   const saved = backups();
   const first = await Promise.all([h.root, ...h.kids].map(h.note));
   await h.view.treeProof.levels.start('outline');
@@ -146,7 +146,7 @@ test('an older researched card with points and no record of who wrote them is ba
   assert.equal(summaryOwner(note), 'unknown');
   await h.view.treeProof.levels.start('outline');
   assert.equal((await h.note(h.kids[0])).summary, deep(h.kids[0].id));
-  assert.ok([...h.contents].some(([file, text]) => /Backup/i.test(file) && text.includes('Old sentence of 2024.')));
+  assert.ok([...h.contents].some(([file, text]) => /note-versions/.test(file) && text.includes('Old sentence of 2024.')));
 });
 
 test('a summary whose numbers are not the recorded ones, with no record of its text, is backed up and written anew; a proofread still leaves it alone', async () => {
@@ -162,7 +162,7 @@ test('a summary whose numbers are not the recorded ones, with no record of its t
   assert.equal(summaryLeftByProof(note), true);
   await h.view.treeProof.levels.start('outline');
   assert.equal((await h.note(h.kids[0])).summary, deep(h.kids[0].id));
-  assert.ok([...h.contents].some(([file, text]) => /Backup/i.test(file) && text.includes(changed)));
+  assert.ok([...h.contents].some(([file, text]) => /note-versions/.test(file) && text.includes(changed)));
 });
 
 test('text that only repeats the title, and the text of an old AI card, are not taken for the user\'s; other typed text is', () => {
@@ -362,7 +362,7 @@ test("a card changed while the outline is written is not overwritten; the user's
   assert.equal(h.calls[0].cards.find(card => card.id === h.kids[1].id).summary, 'Rent under 30k', 'the call reads it');
   assert.equal((await h.note(h.kids[0])).summary, 'TYPED MEANWHILE');
   assert.equal((await h.note(h.kids[1])).summary, deep(h.kids[1].id));
-  assert.ok([...h.contents].some(([file, text]) => /Backup/i.test(file) && text.includes('Rent under 30k')));
+  assert.ok([...h.contents].some(([file, text]) => /note-versions/.test(file) && text.includes('Rent under 30k')));
 });
 
 test('stopped while the outline is written: nothing is written', async () => {
@@ -600,7 +600,7 @@ test('rewrite with AI: the old text is not shown to the AI, is backed up, and co
   assert.ok(!JSON.stringify(h.lookups).includes('I do not like this'));
   assert.equal(h.calls[0].findings, 'FOUND');
   assert.equal((await h.note(h.kids[0])).summary, deep(h.kids[0].id));
-  assert.ok([...h.contents].some(([file, text]) => /Backup/i.test(file) && text.includes('I do not like this')));
+  assert.ok([...h.contents].some(([file, text]) => /note-versions/.test(file) && text.includes('I do not like this')));
   assert.ok(!h.view.treeProof.levels.isWriting(h.kids[0].id));
   assert.equal(steps.length, 1);
   await steps[0].undo();
@@ -853,7 +853,7 @@ test('a card called researched whose note has no text is written like one that i
   let note = await h.note(card);
   assert.deepEqual([note.summary, note.status, note.researchOutline], [`R1 ${deep(card.id)}`, 'completed', true]);
   assert.match(note.preview, /Preview 1 of/);
-  assert.ok([...h.contents].some(([file, text]) => /Backup/i.test(file) && text.includes('Dry soil, no standing water.')));
+  assert.ok([...h.contents].some(([file, text]) => /note-versions/.test(file) && text.includes('Dry soil, no standing water.')));
   assert.ok(notices.at(-1).includes('3 cards: 3 updated.'), notices.at(-1));
   const file = async () => (await h.raw(card)).replace(/^updated:.*$/m, '').replace(/^summary:.*$/m, '');
   await forget(h, [card], '');
@@ -1203,7 +1203,7 @@ test('summaries of an unknown writer: backed up and replaced; the deep summary s
       assert.deepEqual(left().left, ['unsure:Kid1'], String(run));
       assert.ok(h.contents.get(left().items[0].backup)?.includes('Imported long ago.'), `${run}: ${left().items[0].backup}`);
     }
-    assert.ok([...h.contents].some(([file, text]) => /Backup/i.test(file) && text.includes('Imported long ago.')), String(run));
+    assert.ok([...h.contents].some(([file, text]) => /note-versions/.test(file) && text.includes('Imported long ago.')), String(run));
     assert.notEqual((await h.note(h.kids[0])).summary, 'Imported long ago.');
   }
 });

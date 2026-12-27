@@ -11,6 +11,7 @@ import { errorNotice } from "../note-style-picker";
 import { finishCopies, writeCopiedNotes } from "./copy-map";
 import {
   finishRemovals,
+  toTrash,
   giveBack,
   readNoteRemoval,
   type NoteRemovalWork,
@@ -111,8 +112,11 @@ export class MapCopies {
   private async finishRemovals(): Promise<void> {
     const { removals, plugin, repo } = this;
     if (!removals) return;
-    const { removed, failure, undos } = await finishRemovals(repo, removals, (path, text) =>
-      plugin.backupBookNote(path, text)
+    const { removed, failure, undos } = await finishRemovals(
+      repo,
+      removals,
+      (path, text) => plugin.backupBookNote(path, text),
+      toTrash(plugin)
     );
     if (repo.isDisposed()) return;
     if (failure) plugin.logs.appendLog("error", failure.message, failure);

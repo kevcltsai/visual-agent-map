@@ -54,7 +54,7 @@ test('a 500-deep chain plans without exhausting the stack; hostile input never t
 });
 test('the plan is built from fixed fields: extra keys on a node are not carried over', () => {
   const raw = paste.planPaste(payload([node('a', null, { path: '../../x.md', mapId: 'evil', __proto__: { polluted: 1 } })]));
-  assert.deepEqual(Object.keys(raw.items[0]).sort(), ['body', 'index', 'kind', 'parent', 'title']);
+  assert.deepEqual(Object.keys(raw.items[0]).sort(), ['body', 'id', 'index', 'kind', 'parent', 'title']);
   assert.equal(Object.getPrototypeOf(raw.items[0]).polluted, undefined);
 });
 

@@ -382,36 +382,77 @@ function page(more, said = []) {
   const into = dom.element('div');
   const card = { ...blank, id: 'a', title: 'A', line: 'So it is.', ...more.card };
   Object.assign(card, ownOf(card.points, card.body));
-  const actions = { naming: () => false, marks() {}, tools: () => said.push('tools'), more() {}, markdown: text => said.push(['text', text]), relatedBack() {}, open: (_event, id, part) => said.push(['open', id, part]), press: (_event, id) => said.push(['press', id]), menu() {}, goOn: id => said.push(['on', id]), up: () => said.push('up'), whole: () => said.push('whole'), show: what => said.push(['show', what]), backToText: () => said.push('text again'), toText: part => said.push(['to text', part]), relatedList() {} };
-  drawReadingFlow(into, { card, path: [{ id: 'r', title: 'Root' }], kids: [], show: 'text', beside: 'text', suggested: [], related: true, next: null, cameFrom: null, parts: [], ...more, card }, actions);
-  const buttons = dom.findAll(into, el => el.tag === 'button');
-  return { said, has: name => !!into.querySelector(`.${name}`), press: text => buttons.find(el => dom.texts(el).join('').includes(text)).click() };
+  const actions = { naming: () => false, marks() {}, tools: () => said.push('tools'), more() {}, markdown: text => said.push(['text', text]), relatedBack() {}, open: (_event, id) => said.push(['open', id]), press: (_event, id, on) => said.push(['press', id, on]), read: (_event, id, part) => said.push(['read', id, part]), back: () => said.push('back'), menu() {}, goOn: ({ id }) => said.push(['on', id]), up: () => said.push('up'), whole: () => said.push('whole'), show: what => said.push(['show', what]), toText: part => said.push(['to text', part]), relatedList() {}, report: () => undefined };
+  const show = more.kids?.length ? 'kids' : 'text';
+  drawReadingFlow(into, { path: [{ id: 'r', title: 'Root' }], kids: [], show, beside: show, suggested: [], related: true, next: [], cameFrom: null, back: 'Root', unfolded: new Set(), asked: new Set(), below: () => [], parts: [], ...more, card }, actions);
+  const buttons = () => dom.findAll(into, el => el.tag === 'button');
+  return { said, into, words: dom.texts(into).join('|'), has: name => !!into.querySelector(`.${name}`), card: id => dom.findAll(into, el => el.hasClass?.('vam-read-card') && el.dataset.levelId === id)[0], press: text => buttons().find(el => dom.texts(el).join('').includes(text)).click() };
 }
-test('the page: the conclusion once, the cards below before the text, and a way on at the end', () => {
-  assert.equal(page({ card: { body: '## Core conclusions\nSo it is.' } }).has('vam-read-line'), false, 'the text says it in its first lines');
-  assert.equal(page({ card: { body: 'Its text.' } }).has('vam-read-line'), true);
-  const kid = { ...blank, id: 'k', title: 'K', line: 'A part.', below: [{ id: 'g', title: 'Grandchild' }] };
-  const group = page({ card: { body: '## Core conclusions\nSo it is.' }, kids: [kid], next: { id: 'k', title: 'K', kind: 'below' } });
-  assert.equal(group.has('vam-read-line'), true, 'the cards stand between it and the text');
-  group.press('Grandchild');
+const kid = (id, more) => ({ ...blank, id, title: id.toUpperCase(), line: `${id} in a line.`, ...more, ...ownOf('', more?.body ?? '') });
+test('a group: its conclusion, the cards below and the way to its own text, which is not on this page', () => {
+  const k = kid('k', { body: 'Its text.', parts: [{ text: 'Why', at: 'Why' }] });
+  const group = page({ card: { body: '## Core conclusions\nSo it is.' }, kids: [k], next: [{ id: 'k', title: 'K', kind: 'below' }, { id: 'n', title: 'N', kind: 'block' }] });
+  assert.equal(group.has('vam-read-line'), true, 'the text that says it too stands elsewhere');
+  assert.equal(group.has('vam-read-paper'), false);
+  group.press('Read text');
+  group.press('Why');
   group.press('K →');
+  group.press('N →');
   group.press('↑ Whole map');
-  assert.deepEqual(plain(group.said.filter(each => each[0] !== 'text')).flat(), ['open', 'g', null, 'on', 'k', 'whole']);
+  group.card('k').fire('click', { target: { closest: () => null } });
+  assert.deepEqual(plain(group.said), [['read', 'a', null], ['read', 'k', 'Why'], ['on', 'k'], ['on', 'n'], 'whole', ['press', 'k', null]]);
+  assert.doesNotMatch(page({ kids: [k] }).words, /Read text/, 'without a text of its own there is nothing to go to');
+});
+test('▸ stands on every card that has cards below, and on no other; unfolded they stand under it, to any depth', () => {
+  const g = kid('g', { body: 'Its text.' }), m = kid('m', { below: [{ id: 'g', title: 'G' }] }), k = kid('k', { body: 'Its text.', below: [{ id: 'm', title: 'M' }] }), below = id => ({ k: [m], m: [g] })[id];
+  const draw = (...unfolded) => page({ kids: [k, kid('l', {})], below, unfolded: new Set(unfolded) });
+  const folded = draw('m');
+  assert.deepEqual([folded.card('k').attrs['aria-expanded'], folded.card('l').attrs['aria-expanded'], folded.card('m')], ['false', undefined, undefined]);
+  assert.equal(folded.into.querySelectorAll('.vam-read-fold-mark').length, 1);
+  folded.press('M');
+  assert.deepEqual(plain(folded.said), [['press', 'k', 'm']], 'its names unfold it too; ticked is the one pressed');
+  const open = draw('k', 'm');
+  assert.equal(open.card('k').attrs['aria-expanded'], 'true');
+  assert.ok(open.card('m') && open.card('g'));
+  assert.equal(open.card('k').parent.children.indexOf(open.card('k')) + 1, open.card('k').parent.children.findIndex(el => el.hasClass('vam-read-under')), 'right below it');
+  assert.equal(open.words.match(/Read text/g).length, 1, 'K has a text; G opens it with a press on the card');
+  assert.match(open.words, /No text yet/, 'M has none');
+});
+test('a card without a text says so where it stands, beside what makes one; a failure tells its reason there', () => {
+  const none = kid('k', {});
+  assert.doesNotMatch(page({ kids: [none] }).words, /Nothing written/);
+  const asked = page({ kids: [none], asked: new Set(['k']) });
+  assert.match(asked.words, /Nothing written yet/);
+  assert.deepEqual(asked.said, ['tools']);
+  assert.match(page({ kids: [{ ...none, failed: 'No connection.' }], asked: new Set(['k']) }).words, /No connection/);
+});
+test('the text of a card stands alone: the way back, its conclusion once, and what lies beside it only at the end', () => {
+  assert.equal(page({ card: { body: '## Core conclusions\nSo it is.' } }).has('vam-read-line'), false, 'the text says it in its first lines');
+  const text = page({ card: { body: 'Its text.' } });
+  assert.equal(text.has('vam-read-line'), true);
+  assert.match(text.words, /^←\|Back to “Root”\|↑ Whole map\|.*Back to “Root”\|Related cards$/);
+  assert.equal(text.has('vam-read-onward'), false, 'no next card');
+  text.press('Root');
+  text.press('Related');
+  assert.deepEqual(plain(text.said.slice(1)), ['back', ['show', 'related']]);
+  const alone = page({ card: { body: 'Its text.' }, path: [], back: null, next: [{ id: 'n', title: 'N', kind: 'next' }] });
+  alone.press('N →');
+  assert.deepEqual(plain(alone.said.at(-1)), ['on', 'n'], 'topics without cards are read one after the other');
 });
 test('a card with only a preview shows it as its text; one with neither offers what makes one', () => {
   assert.deepEqual(plain(page({ card: { points: 'The preview.' } }).said), [['text', 'The preview.']]);
   assert.deepEqual(plain(page({ card: { points: 'The preview.', body: '## Core conclusions\nLong.' } }).said), [['text', '## Core conclusions\nLong.']]);
   assert.deepEqual(plain(page({}).said), ['tools']);
 });
-test('from a link in a text the way back leads to that text first', () => {
-  const linked = page({ cameFrom: 'B' });
+test('from a link in a text the way back leads to that text first, also from a group', () => {
+  const linked = page({ cameFrom: 'B', kids: [kid('k', {})] });
   linked.press('B');
-  assert.equal(linked.said.at(-1), 'text again');
+  assert.equal(linked.said.at(-1), 'back');
 });
-test('beside the text (related cards) the line with 「text」 stays and leads back; the end offers no next card there', () => {
-  const next = { id: 'n', title: 'N', kind: 'next' }, card = { body: '## Why\nBecause.' }, parts = [{ text: 'Why', at: 'Why' }];
-  assert.equal(page({ card, parts, next }).has('is-next'), true);
-  const list = page({ card, parts, next, show: 'related' });
+test('a list (related cards) has the way to the text and its parts, and the end offers no next card there', () => {
+  const next = [{ id: 'n', title: 'N', kind: 'block' }], card = { body: '## Why\nBecause.' }, parts = [{ text: 'Why', at: 'Why' }], kids = [kid('k', {})];
+  assert.equal(page({ card, parts, next, kids }).has('is-next'), true);
+  const list = page({ card, parts, next, kids, show: 'related' });
   assert.equal(list.has('is-next'), false);
   list.press('Why');
   assert.deepEqual(plain(list.said.at(-1)), ['to text', 'Why']);

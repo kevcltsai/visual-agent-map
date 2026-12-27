@@ -16,6 +16,7 @@ import type { ResearchObserver } from "../../ai/research-observer";
 import type { App, Vault } from "obsidian";
 import type VisualAgentMapPlugin from "../../main";
 import type { MapSession, Action } from "./session/map-session";
+import { copyToTrash } from "./deleted-notes";
 import type { CardTaskContext } from "./card-task-context";
 
 export const TASK_PROGRESS_PREFIX = "vam-task:";
@@ -155,6 +156,10 @@ export class NoteWriteRecord {
     // (and nothing to mark when another map was opened meanwhile).
     if (!this.map?.nodes.some(node => node.id === id) || (entry === previous && this.collecting.length)) return;
     this.justDone.made(this.map.id, id, entry === previous ? undefined : entry);
+  }
+  /** A copy of notes the user deletes text from, in the trash; throws when it could not be made. */
+  toTrash(notes: ReadonlyArray<{ path: string; before: string }>): Promise<void> {
+    return copyToTrash(this.host.app(), notes);
   }
   /** The marks of what was just finished. */
   get justDone(): JustDone {

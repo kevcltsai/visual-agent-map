@@ -54,15 +54,15 @@ const scene = (id, cases) => scenes.set(id, cases);
 /** What only names a button or stands in many places says nothing about whether the mark is gone. */
 const own = mark => mark.keys.filter(key => !(key in (mark.notShown ?? {})));
 
-const left = (kind, count, saved = true) => ({
-  put: (disk, n) => { disk.storage['vam-just-done:m'] = { done: [], left: ids(n).map((card, i) => ({ kind, id: card, ...(saved ? { backup: `Backup/${i + 1}.md` } : {}) })) }; },
+const left = (kind, count) => ({
+  put: (disk, n) => { disk.storage['vam-just-done:m'] = { done: [], left: ids(n).map((card, i) => ({ kind, id: card, backup: `Backup/${i + 1}.md` })) }; },
   count
 });
 /** Whatever the screen says about cards a run left: the orange count, and any other text over the map with a number in it. */
 const overMap = el => said('vam-research-progress-open')(el) + said('vam-run-replaced')(el);
 scene('run-left', {
   replaced: left('unsure', overMap),
-  'replaced, old text not saved': left('unsure', overMap, false),
+  'replaced, old text not saved': { open: (view, _plugin, n, again) => { if (!again) for (const id of ids(n)) view.noteRecord.justDone.unsure('m', id, `${id}.md`); }, count: overMap },
   ...Object.fromEntries(['locked', 'vague', 'nothing', 'changed', 'busy'].map(kind => [kind, left(kind, overMap)])),
   // Said once for the whole run, whatever the number of cards.
   ...Object.fromEntries(['cross', 'not-started'].map(kind => [kind, { put: disk => { disk.storage['vam-just-done:m'] = { done: [], left: [{ kind, id: '' }] }; }, count: overMap, few: () => 1 }])),
@@ -173,6 +173,9 @@ scene('tree-bar', {
 const outline = task => ({ only: /×/, open: (view, _plugin, _n, again) => { if (!again) view.outlineAi.task = { mapPath: view.path, inputs: { target: {}, placement: 'tree' }, ...task }; }, count: shown('vam-background-statusbar'), few: () => 1 });
 scene('outline-bar', { ready: outline({ state: 'done', markdown: '# A' }), stopped: outline({ state: 'stopped' }) });
 scene('other-language', { notice: { open: (_view, _plugin, n, again) => { if (!again) for (const id of ids(n)) otherLanguageNotice(`Card ${id}`, 'ja'); }, count: () => openNotices().length, few: () => 1 } });
+
+const { DamagedMapsNotice } = load('ui/damaged-maps-notice.ts', { obsidian: { ...obsidian, Notice } }, { createFragment: dom.createFragment });
+scene('damaged-maps', { notice: { open: (_view, _plugin, n, again) => { if (again) return; const offers = new DamagedMapsNotice(() => {}); for (const id of ids(n)) offers.offer(id, { title: `Map ${id}`, savedAt: 1 }); }, count: () => openNotices().length, few: () => 1 } });
 
 // The program remembers the last 500 closed hints. More of them than that in one bar can not be closed (Leon, 2026-12-24).
 scene('bars-over-500', { titles: { counts: [600], presses: 1, put: titles, count: bar('title'), few: () => 1 } });

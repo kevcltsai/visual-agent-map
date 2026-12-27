@@ -116,7 +116,7 @@ function keepTexts(texts: typeof kept): void {
   let room = KEPT_CHARACTERS;
   kept = new Map([...texts].filter(([, { text }]) => (room -= text.length) >= 0));
   window.clearTimeout(keptTimer);
-  keptTimer = window.setTimeout(() => (kept = new Map()), KEPT_MS);
+  if (kept.size) keptTimer = window.setTimeout(() => (kept = new Map()), KEPT_MS);
 }
 
 /** Named `label/relative path` (`external: true`, so the citation is that plain text). */

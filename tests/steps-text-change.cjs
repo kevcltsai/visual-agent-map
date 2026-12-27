@@ -3,9 +3,10 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const S = require('./support.cjs');
 const { load, obsidian, fixture } = S;
-const { textChange } = load('core/text-change.ts', { obsidian });
+// Loaded where they are used: the tests below that go the user's way also run on a program without them.
+const textChange = (...texts) => load('core/text-change.ts', { obsidian }).textChange(...texts);
 const { trustLevel } = load('core/card-trust.ts', { obsidian });
-const { CheckedTexts } = load('core/checked-texts.ts', { obsidian });
+const checkedTexts = (...made) => new (load('core/checked-texts.ts', { obsidian }).CheckedTexts)(...made);
 
 const SUMMARY = '台北市區店面租金每坪 3,000 元。';
 const DETAIL = [
@@ -97,7 +98,7 @@ test('the kept texts stay in the plugin folder over a restart, a broken line is 
   const fail = error => assert.fail(String(error));
   const h = await card();
   const note = { ...(await h.read()), checkedText: undefined };
-  const first = new CheckedTexts();
+  const first = checkedTexts();
   await first.load(adapter, 'checked.txt', fail);
   assert.equal(first.of(note).detail, note.detail);
   first.of(note);
@@ -105,7 +106,7 @@ test('the kept texts stay in the plugin folder over a restart, a broken line is 
   const saved = files.get('checked.txt');
   assert.equal(saved.trim().split('\n').length, 1);
   files.set('checked.txt', `${saved}\nv1:00000000000000 ["half`);
-  const again = new CheckedTexts();
+  const again = checkedTexts();
   await again.load(adapter, 'checked.txt', fail);
   assert.equal(again.of({ ...note, detail: note.detail.replace('中途', '半途') }).detail, note.detail);
 });

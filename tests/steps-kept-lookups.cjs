@@ -5,7 +5,8 @@ const S = require('./support.cjs');
 const { core, fixture, DEFAULT_SETTINGS, withExpansionCoordinator, attachTopicRuns, startResearch } = S;
 require('./support-dom.cjs');
 const { fast, raHarness } = require('./support-research-plan.cjs');
-const { KeptLookups } = S.load('experiences/visual-map/kept-lookups.ts');
+// Loaded where it is used: the tests that go the user's way also run on a program without it.
+const keptLookups = (...made) => new (S.load('experiences/visual-map/kept-lookups.ts').KeptLookups)(...made);
 const TIMEOUT = 'AI timed out';
 
 async function bench() {
@@ -59,7 +60,7 @@ test('another question, or a research the user stopped, looks for itself', async
 });
 test('kept for a day; a look-up that failed itself is not kept', async () => {
   let now = 0, asked = 0;
-  const kept = new KeptLookups(() => now), look = async () => ({ text: String(++asked), webEvents: [] });
+  const kept = keptLookups(() => now), look = async () => ({ text: String(++asked), webEvents: [] });
   const of = () => kept.of('a.md', { title: 'a', scope: 's', language: 'en' }, look);
   await assert.rejects(kept.of('a.md', { title: 'a', scope: 's', language: 'en' }, async () => { throw new Error(TIMEOUT); }));
   assert.equal((await of()).text, '1'); now = 23 * 3_600_000; assert.equal((await of()).text, '1');

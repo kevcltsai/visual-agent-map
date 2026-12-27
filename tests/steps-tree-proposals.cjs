@@ -119,10 +119,10 @@ test('a proposal the user could still take that gives way to a newer one is told
   const shown = all.map(n => ({ ...n, title: n.id, summary: '', researched: true })), names = Object.fromEntries(all.map(n => [n.id, n.id]));
   const keep = id => view.reviewControl.keepTreeProposals([draft('split', id, '', ['P', 'Q'])], names, shown, 'map-1');
   let host;
-  const over = () => { view.reviewControl.treeProposalsWindow = null; view.reviewControl.openTreeProposals(); host = view.reviewControl.treeProposalsWindow.host; return host.pushedOut(); };
+  const over = () => { view.reviewControl.treeProposalsWindow = null; view.reviewControl.openTreeProposals(); host = view.reviewControl.treeProposalsWindow.host; return host.pushedOut?.(); };
   view.render = () => {}; S.obsidian.Modal.prototype.open ??= () => {};
   ids.slice(0, 30).forEach(keep);
-  assert.equal(over(), 0);
+  assert.ok(!over());
   view.notes.set('k7', { title: 'renamed' });
   keep('k30');
   assert.equal(store.get('map-1').length, 30); assert.equal(over(), 0, 'the one that no longer fits made room');

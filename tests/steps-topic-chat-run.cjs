@@ -297,7 +297,8 @@ test('15 topicScope.run calls runAction with the targets, language and the signa
   await r.ask('hello');
   const calls = r.log.filter(item => item[0] === 'runAction');
   assert.equal(calls.length, 1);
-  assert.equal(calls[0].length, 6);
+  assert.equal(calls[0].length, 7);
+  assert.equal(calls[0][6], r.entry.notesRefused, 'what the question said about the user\'s notes goes along');
   assert.equal(calls[0][3], 'en');
   assert.equal(calls[0][4], r.controller.signal);
   assert.equal(calls[0][5], r.entry.runModel, 'the model and level the question started with');

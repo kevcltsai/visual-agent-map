@@ -278,8 +278,8 @@ export class TopicMove {
   }
   /**
    * move_topic with `beforeId`: the card goes under `parent` (or stays there) right in front of `before`, in one undoable Map.md
-   * change. The children of `parent` change places in the map's order, which every arrangement follows; then the branch is
-   * laid out again in that order. A first-level topic of a timeline map is laid out as a dragged one is: the whole map again.
+   * change. From another place of the map it takes the place of `before`, and only what has to make room moves; within its own row the
+   * branch is laid out again in the new order. A first-level topic of a timeline map is laid out as a dragged one is: the whole map again.
    * False (nothing written) when `before` is no longer a child of `parent` on the map being edited.
    */
   async chatMoveBefore(node: MapNode, parent: MapNode, before: MapNode): Promise<boolean> {
@@ -304,6 +304,7 @@ export class TopicMove {
       const oldParentId = map.nodes.find(item => item.id === node.id)?.parentId ?? null;
       moving.parentId = parent.id;
       delete moving.afterTextId;
+      const opened = !!target.collapsed;
       target.collapsed = false;
       map.nodes = reorderSiblings(map.nodes, parent.id, node.id, before.id);
       keepBrackets(map, over, new Set([node.id]));
@@ -311,7 +312,8 @@ export class TopicMove {
       const branch = new Set([node.id, ...descendants(map.nodes, node.id)]);
       this.closeGapAt(map, node.id, oldParentId, parent.id, branch);
       if (!map.aim && layoutOf(map).direction === "timeline" && !target.parentId) this.mapLayout.arrangeAll(map);
-      else if (oldParentId !== parent.id && this.mapLayout.arrangeBefore(map, parent.id, branch, before.id)) return;
+      else if (oldParentId !== parent.id && this.mapLayout.arrangeBefore(map, parent.id, branch, before.id, opened))
+        return;
       else this.mapLayout.arrangeBranch(map, parent.id, new Set(descendants(map.nodes, parent.id)), undefined);
     });
     return box.placed;

@@ -340,13 +340,16 @@ export class MapLayout {
   /**
    * `ids` came to `parentId` from another place of the map, right in front of its child `beforeId`: they take the place that child
    * stands at, and only what has to make room moves. False, and nothing done, where the arrangement decides the places itself
-   * (radial, timeline, fishbone) or would put them on the other side of the parent than `beforeId` (balanced).
+   * (radial, timeline, fishbone, the ring around a picture) or would put them on the other side of the parent than `beforeId`
+   * (balanced). `opened`: the parent was folded, so all its cards came to light and need room too.
    */
-  arrangeBefore(map: MapDocument, parentId: string, ids: Set<string>, beforeId: string): boolean {
+  arrangeBefore(map: MapDocument, parentId: string, ids: Set<string>, beforeId: string, opened = false): boolean {
     if (map.aim || !this.placesLocally(map)) return false;
     const branchOf = (id: string): Set<string> => new Set([id, ...descendants(map.nodes, id)]);
     const row = map.nodes.filter(node => node.parentId === parentId && !ids.has(node.id));
     const others = new Set(row.flatMap(node => [...branchOf(node.id)]));
+    const ringed = ringTreeIds(map.nodes, map.canvasItems ?? []);
+    if ([...ids, ...others].some(id => ringed.has(id))) return false;
     // Their own shape beside the parent, as if they were its only children.
     const alone: MapDocument = {
       ...map,
@@ -361,7 +364,8 @@ export class MapLayout {
     if (!next || right(alone.nodes.find(node => ids.has(node.id) && node.parentId === parentId)) !== right(next))
       return false;
     const spanOf = (nodes: readonly MapNode[], branch: ReadonlySet<string>): { start: number; end: number } => {
-      const cards = nodes.filter(node => branch.has(node.id));
+      // What a folded card holds is not seen and takes no place.
+      const cards = visibleNodes([...nodes]).filter(node => branch.has(node.id));
       const start = (node: MapNode): number => (across ? node.x : node.y);
       const size = (node: MapNode): number =>
         across ? CARD_WIDTH : (this.cardHeightOf(node.id) ?? DEFAULT_CARD_HEIGHT);
@@ -396,7 +400,7 @@ export class MapLayout {
     shift(ids, from - own.start);
     // The ones after them make room in their order, up to the first free space that takes it.
     const { gap } = resolveLayout(layoutOf(map));
-    const moved = new Set(ids);
+    const moved = new Set(opened ? [...ids, ...others] : ids);
     let end = from + own.end - own.start + gap;
     for (const node of row.slice(row.indexOf(next)).filter(node => right(node) === right(next))) {
       const branch = branchOf(node.id);

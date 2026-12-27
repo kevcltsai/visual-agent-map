@@ -897,4 +897,46 @@ for (const dir of ['right', 'left', 'down']) {
       assert.deepEqual(overlapPairs(h), []);
     }
   });
+
+  test(`B22 (${dir}): a card put in front of a folded one, folded itself, or under a folded one lands in order and covers nothing`, async () => {
+    const across = dir === 'down' ? 'x' : 'y';
+    for (const [who, to, next, fold] of [['b0-l3', 'root', 'b2', 'b2'], ['b1', 'b3', 'b3-l2', 'b1'], ['b0-l3', 'b3', 'b3-l2', 'b3'], ['b1', 'b3', 'b3-l2', 'b3']]) {
+      const h = await fixtureHarness(dir), id = title => h.id(`perf-${title}`), at = title => h.view.map.nodes.find(n => n.id === id(title));
+      // Folded, then tidied: the others come close, and the cards inside keep places nobody sees.
+      await h.view.mapWrite.mapChange(map => { h.view.mapLayout.arrangeAll(map); map.nodes.find(n => n.id === id(fold)).collapsed = true; h.view.mapLayout.arrangeAll(map); });
+      await h.view.topicMove.chatMoveBefore(at(who), at(to), at(next));
+      const said = `${who} in front of ${next}, ${fold} folded`;
+      const row = h.view.map.nodes.filter(n => n.parentId === id(to));
+      assert.equal(row[row.findIndex(n => n.id === id(next)) - 1].id, id(who), said);
+      for (let i = 1; i < row.length; i++) assert.ok(row[i][across] > row[i - 1][across], `${said}: seen in the order they are kept`);
+      const hidden = new Set(h.view.map.nodes.filter(n => n.collapsed).flatMap(n => [...descendants(h.view.map.nodes, n.id)].filter(d => d !== n.id)));
+      const shown = h.view.map.nodes.filter(n => !hidden.has(n.id));
+      const crowd = shown.flatMap((a, i) => shown.slice(0, i).filter(b => Math.abs(a.x - b.x) < 280 && Math.abs(a.y - b.y) < 180).map(b => [a.id, b.id]));
+      assert.equal(crowd.length, 0, `${said}: nothing is covered`);
+      // The card itself stands between its neighbours, not a screen away.
+      const i = row.findIndex(n => n.id === id(who)), reach = dir === 'down' ? 280 : 180;
+      if (who === 'b1' && fold === 'b1') assert.ok(row[i + 1][across] - row[i][across] <= reach + 60, `${said}: no hole after a folded card`);
+    }
+  });
 }
+
+test('B22: a card put in front of one that stands around a picture leaves that ring as the picture arranges it', async () => {
+  const h = await fixtureHarness('right'), id = title => h.id(`perf-${title}`);
+  const leaves = [0, 1, 2, 3].map(i => id(`b3-l${i}`));
+  await h.view.mapWrite.mapChange(map => {
+    h.view.mapLayout.arrangeAll(map);
+    const root = map.nodes.find(n => n.id === id('b3'));
+    map.canvasItems = [{ id: 'img', kind: 'annotated-image', path: 'a.png', x: root.x + 500, y: root.y, w: 720, h: 360, topicId: root.id,
+      anchors: leaves.map((_, i) => ({ id: `p${i}`, at: { kind: 'image-2d', x: 0.2 + 0.2 * i, y: i % 2 ? 0.8 : 0.2 } })),
+      relations: leaves.map((to, i) => ({ kind: 'supports', from: `p${i}`, to, ring: true })) }];
+    h.view.mapLayout.arrangeAll(map);
+  });
+  const at = who => h.view.map.nodes.find(n => n.id === who);
+  const { ringTreeIds } = support.load('map-layout-text.ts');
+  for (const leaf of leaves) assert.ok(ringTreeIds(h.view.map.nodes, h.view.map.canvasItems).has(leaf), 'the picture has its ring');
+  const places = () => leaves.map(leaf => `${at(leaf).x},${at(leaf).y}`).join(' ');
+  await h.view.topicMove.chatMoveBefore(at(id('b0-l3')), at(id('b3')), at(leaves[1]));
+  const after = places();
+  await h.view.mapWrite.mapChange(map => h.view.mapLayout.arrangeBranch(map, id('b3'), new Set(leaves), undefined));
+  assert.equal(after, places(), 'arranged again, the ring stays as it was');
+});

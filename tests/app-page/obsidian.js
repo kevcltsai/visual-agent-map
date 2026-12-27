@@ -116,9 +116,12 @@
   const inline = (el, text) => { for (const part of text.replace(/<!--.*?-->/g, "").split(/(!\[\[[^\]]+\]\]|\[\[[^\]]+\]\]|\[[^\]]+\]\([^)]+\)|\*\*[^*]+\*\*)/)) { let hit; if ((hit = /^!\[\[([^\]|]+)/.exec(part))) el.createEl("img", { attr: { alt: hit[1], src: window.PICTURE ?? "" } }); else if ((hit = /^\[\[([^\]|]+)\|?([^\]]*)/.exec(part))) el.createEl("a", { cls: "internal-link", text: hit[2] || hit[1], href: hit[1] }); else if ((hit = /^\[([^\]]+)\]\(([^)]+)/.exec(part))) el.createEl("a", { cls: "external-link", text: hit[1], href: hit[2] }); else if ((hit = /^\*\*(.+)\*\*$/.exec(part))) el.createEl("strong", { text: hit[1] }); else if (part) el.append(part); } };
   async function draw(markdown, el) {
     let list = null, table = null;
-    for (const line of markdown.replace(/^---\n[\s\S]*?\n---\n/, "").replace(/<!--[\s\S]*?-->|%%[\s\S]*?%%/g, "").split("\n")) {
+    // Obsidian draws a diagram itself; here a drawn one is handed in under its name (window.GIVEN.diagrams).
+    const diagrams = window.GIVEN?.diagrams ?? {};
+    for (const line of markdown.replace(/^```mermaid\n(\w+)\n```$/gm, "\u0000$1").replace(/^---\n[\s\S]*?\n---\n/, "").replace(/<!--[\s\S]*?-->|%%[\s\S]*?%%/g, "").split("\n")) {
       const head = /^(#{1,6}) (.*)/.exec(line), item = /^\s*(?:[-*]|\d+\.) (.*)/.exec(line), row = /^\|(.*)\|\s*$/.exec(line);
       if (!item) list = null; if (!row) table = null;
+      if (line[0] === "\u0000") { el.createDiv("mermaid").innerHTML = diagrams[line.slice(1)] ?? ""; continue; }
       if (head) inline(el.createEl(`h${head[1].length}`), head[2]); else if (item) inline((list ??= el.createEl("ul")).createEl("li"), item[1]);
       else if (row) { if (/^[\s|:-]+$/.test(row[1])) continue; const at = (table ??= el.createEl("table")).createEl("tr"); for (const cell of row[1].split("|")) inline(at.createEl("td"), cell.trim()); } else if (line.trim()) inline(el.createEl("p"), line);
     }

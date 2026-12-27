@@ -117,15 +117,15 @@ async function walkThrough({ page, note, look, opens }) {
   await evaluate("void plugin.commands.find(({ id }) => id === 'maintenance')?.callback?.()"); await note("維護與診斷", ".modal");
 }
 
-/** The screens of the version in `from`: `{ <screen>: [<item>, …] }`. `look(page, <screen>)` may look at each of them on the way. */
-export async function listScreens({ chrome, from = root, pictures, look: alsoLook } = {}) {
+/** The screens of the version in `from`: `{ <screen>: [<item>, …] }`; `only` one way through them; the rest goes to onAppPage. `look(page, <screen>)` may look at each of them on the way. */
+export async function listScreens({ chrome, from = root, pictures, look: alsoLook, only, ...more } = {}) {
   const { onAppPage } = require("../tests/support-app-page.cjs"), { inventoryVault } = require("../tests/support-inventory-map.cjs");
-  const given = await inventoryVault(), screens = {};
+  const given = { ...(await inventoryVault()), ...more }, screens = {};
   if (pictures) mkdirSync(pictures, { recursive: true });
   const settingsOf = { 閱讀: { mapView: "levels" }, 原本的閱讀: { mapView: "levels", readingLook: "tabs" }, 編輯: { mapView: "all" }, [EXPORTED]: { mapView: "levels" } };
   // Several pages at once; the menus are shared out, as each of them starts the map anew.
   const ways = [...Object.keys(settingsOf).map(look => ({ look })), ...[0, 1, 2].map(part => ({ look: "編輯", opens: OPENS.filter((_, at) => at % 3 === part) }))];
-  await Promise.all(ways.map(async ({ look, opens }) => {
+  await Promise.all(ways.filter(({ look }) => !only || only === look).map(async ({ look, opens }) => {
     const directory = mkdtempSync(join(tmpdir(), "vam-screens-"));
     try {
       await onAppPage(chrome, directory, { ...given, from, settings: { ...given.settings, ...settingsOf[look] } }, async page => {

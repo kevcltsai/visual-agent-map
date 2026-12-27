@@ -1,0 +1,42 @@
+// The shipped plugin (main.js and styles.css) in a headless Chrome over a vault in memory: the real screens with real sizes, no Obsidian
+// needed, so CI can look at them and an old commit can be looked at the same way. The page itself is in tests/app-page/.
+const fs = require('node:fs');
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
+const { buildSync } = require('esbuild');
+const { dumpDomLight } = require('./support-sharing-viewer.cjs');
+
+const root = path.join(__dirname, '..');
+const inline = text => text.replaceAll('</script', '<\\/script');
+/** `from`: the checkout whose main.ts and styles.css are looked at; its main.ts is bundled here, so an old main.js can't stand in for it. */
+function writePage(directory, { files, settings, map, from = root }) {
+  const main = buildSync({ entryPoints: [path.join(from, 'main.ts')], bundle: true, write: false, format: 'cjs', target: 'es2018', minify: true, keepNames: true, logLevel: 'silent', absWorkingDir: from, define: { __VAM_RELEASE_BUILD__: 'false' }, loader: { '.md': 'text', '.txt': 'text' }, external: ['obsidian', 'electron', '@codemirror/state', '@codemirror/view', 'node:*'] }).outputFiles[0].text;
+  const start = buildSync({ entryPoints: [path.join(__dirname, 'app-page/start.js')], bundle: true, write: false, format: 'iife', platform: 'browser', absWorkingDir: root, minify: true }).outputFiles[0].text;
+  const colors = Object.entries(JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures/color/obsidian-default-tokens.json'), 'utf8')).light).map(([name, value]) => `${name}:${value}`).join(';');
+  const css = `body{${colors};--font-text-size:16px;margin:0;font-family:sans-serif;font-size:16px} *{box-sizing:border-box} .workspace,.workspace-leaf,.workspace-leaf-content{position:absolute;inset:0} .view-content{position:absolute;inset:0;overflow:auto} .modal-container{position:fixed;inset:0;z-index:50} .modal{margin:20px auto;width:700px;background:#fff} .menu{z-index:60;background:#fff} .is-hidden{display:none}`;
+  const page = path.join(directory, 'app.html');
+  fs.writeFileSync(page, `<!doctype html><meta charset="utf-8"><style>${css}</style><style>${fs.readFileSync(path.join(from, 'styles.css'), 'utf8')}</style><body class="theme-light"><script>${inline(fs.readFileSync(path.join(__dirname, 'app-page/obsidian.js'), 'utf8'))}</script><script>${inline(start)}</script><script>window.MAIN=${inline(JSON.stringify(main))};window.GIVEN=${inline(JSON.stringify({ files, settings, map }))}</script></body>`);
+  return pathToFileURL(page).href;
+}
+/** Opens the map in the plugin and gives `drive` the page: `evaluate`, real mouse and keys, and `quiet`, which waits until nothing changes any more. */
+async function onAppPage(chrome, directory, given, drive) {
+  return dumpDomLight(chrome, directory, writePage(directory, given), 120000, async send => {
+    const evaluate = async expression => {
+      const { result, exceptionDetails } = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
+      if (exceptionDetails) throw new Error(exceptionDetails.exception?.description ?? exceptionDetails.text);
+      return result.value;
+    };
+    const quiet = () => evaluate(`new Promise(done => { let last = Date.now(); const start = last, watch = new MutationObserver(() => { last = Date.now(); }); watch.observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true }); const look = setInterval(() => { if (Date.now() - last > 400 || Date.now() - start > 8000) { clearInterval(look); watch.disconnect(); done(); } }, 50); })`);
+    const press = async (x, y, { button = 'left', count = 1 } = {}) => {
+      for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, x, y, button: type === 'mouseMoved' ? 'none' : button, clickCount: type === 'mouseMoved' ? 0 : count });
+      // Away from what was pressed, so that what only shows under the mouse does not come and go.
+      await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 3, y: 600, button: 'none' }); await quiet();
+    };
+    // Wide enough that no bar folds its buttons away.
+    await send('Emulation.setDeviceMetricsOverride', { width: 1700, height: 1200, deviceScaleFactor: 1, mobile: false });
+    const start = async () => { while (!(await evaluate('typeof startApp === "function" && !!window.GIVEN && !window.app').catch(() => false))) await new Promise(done => setTimeout(done, 50)); await evaluate('startApp(GIVEN)'); await quiet(); };
+    await start();
+    return drive({ send, evaluate, quiet, press, start });
+  });
+}
+module.exports = { onAppPage };

@@ -12,6 +12,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { failuresOfRun } from "./ci-repeat-failures.mjs";
 import { NOT_PRODUCT, fixedLines, unprovenBy } from "./fixed.mjs";
+import { INVENTORY, beforeRefusal, goneRefusal } from "./screens.mjs";
 import { listedMarks } from "./wander/old-marks.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -264,6 +265,13 @@ async function main(number, checkOnly) {
   if (unpaid) return unpaid;
   const unagreed = removalRefusal(pr.body, goneKeys(words?.patch ?? ""));
   if (unagreed) return unagreed;
+  const at = ref => { try { return Buffer.from(gh(`${repo}/contents/${INVENTORY}?ref=${ref}`).content, "base64").toString("utf8"); } catch (error) { if (/HTTP 404/.test(`${error.stderr}`)) return null; throw error; } };
+  if (files.some(file => file.filename === INVENTORY || file.previous_filename === INVENTORY)) {
+    const lost = goneRefusal(pr.body, at(gh(`${repo}/compare/main...${pr.head.sha}`).merge_base_commit.sha), at(pr.head.sha));
+    if (lost) return lost;
+  }
+  const uncounted = beforeRefusal(pr.body, files.some(file => !NOT_PRODUCT.test(file.filename)));
+  if (uncounted) return uncounted;
   const exception = pr.number === EXCEPTION.pr && excused(pr, gh(`${repo}/compare/${EXCEPTION.commit}...${pr.head.sha}`));
   const untested = testedRefusal(pr.body, files.map(file => file.filename), forMac(files), exception);
   if (untested) return untested;

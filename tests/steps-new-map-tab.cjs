@@ -633,6 +633,30 @@ test('V1 switching maps A → B → A in one tab: A keeps its own viewport, B ke
   assert.deepEqual(plain((await repo.readMap(pathB)).viewport), { x: -40, y: 12, zoom: 0.5 }, 'and B on disk was not touched');
 });
 
+// B15: the undo steps used to go away without a word with every switch and every closed tab.
+test('V2 undo after A → B → A in one tab, and after closing the tab and opening the map in a new one', async () => {
+  const { repo } = fixture('en');
+  await repo.ensureWorkspace();
+  const w = makeWorld({ realRepo: repo });
+  const pathA = await repo.createMap('Map A'), pathB = await repo.createMap('Map B');
+  w.plugin.closeStaleDetails = () => {}; w.workspace.requestSaveLayout = () => {};
+  const opened = view => { Object.assign(view, { render: () => {} }); Object.assign(view.mapWrite ??= {}, { hydrate: async () => {} }); view.chapterReview.reconcile = async () => {}; return view; };
+  const open = (view, path) => w.plugin.mutate(() => w.VisualAgentMapView.prototype.openMapInMutation.call(view, path));
+  const view = opened(w.makeView('').view), done = [];
+  await open(view, pathA);
+  view.history.push({ undo: async () => { done.push(view.path); }, redo: async () => {} });
+  await open(view, pathB);
+  assert.equal(view.history.canUndo, false, 'B has no steps of A');
+  await open(view, pathA);
+  assert.equal(view.history.canUndo, true, 'A has its step again');
+  view.session.end?.();
+  const next = opened(w.makeView('').view);
+  await open(next, pathA);
+  assert.equal(next.history.canUndo, true, 'so has the tab that opens A after that one was closed');
+  await next.history.undo().undo();
+  assert.deepEqual(done, [pathA]);
+});
+
 // P1.7a: the other entries that would swap this tab's map follow the switcher's rule (running work: a new tab; idle: in place).
 const B = 'Maps/B/Map.md';
 const busyChat = view => { const chat = new AbortController(); view.chatTurns.conversation.controller = chat; return chat; };

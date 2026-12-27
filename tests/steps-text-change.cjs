@@ -16,11 +16,19 @@ const DETAIL = [
 ].join('\n');
 const change = (from, to) => textChange({ summary: SUMMARY, detail: DETAIL }, { summary: SUMMARY, detail: DETAIL.replace(from, to) });
 
+test('numbers in words, and a sentence turned round, are no other words', () => {
+  const change = (from, to) => { const text = said => ({ summary: SUMMARY, detail: `租約多半要先付押金。${said}` }); return textChange(text(from), text(to)); };
+  for (const [from, to] of [['房東通常會先收三成的押金。', '房東通常會先收五成的押金。'], ['租約通常要簽兩年才划算。', '租約通常要簽五年才划算。'], ['這一區的租金明年會提高。', '這一區的租金明年會降低。'], ['Most owners ask for two months of rent.', 'Most owners ask for six months of rent.'], ['Rents rose in this district last year.', 'Rents fell in this district last year.']])
+    assert.equal(change(from, to), 'content', `${from} → ${to}`);
+  for (const [from, to] of [['這一區的租金明年會提高。', '這一區的租金明年會上升。'], ['房東和房客通常都一樣急著簽約。', '房東和房客通常都同樣急著簽約。']])
+    assert.equal(change(from, to), 'wording', `${from} → ${to}`);
+});
+
 test('the program tells other words from another statement', () => {
   const cases = {
     wording: [['中途退租要賠押金', '半途退租要賠押金'], ['租約多半一次簽滿，中途', '租約多半一次簽滿、 中途'], ['### 說明', '### 說　明'], ['- 房東喜歡做過生意的房客，所以第一次開店比較難談。\n', ''], ['每坪 3,000 元', '每坪 3000 元']],
     sentence: [['市區店面租金', '市中心店面租金'], ['Starbucks 關了', 'Louisa 關了']],
-    content: [['每坪 3,000', '每坪 3,500'], ['12 家', '12 萬家'], ['要賠押金', '不用賠押金'], ['比較難談。', '比較難談。捷運旁的店面都是同一個房東。'], ['中途退租要賠押金', '裝潢的錢房東會出一半'], ['https://a.example/rent', 'https://c.example/other']]
+    content: [['每坪 3,000', '每坪 3,500'], ['12 家', '12 萬家'], ['要賠押金', '不用賠押金'], ['比較難談', '比較容易談'], ['比較難談。', '比較難談。捷運旁的店面都是同一個房東。'], ['中途退租要賠押金', '裝潢的錢房東會出一半'], ['https://a.example/rent', 'https://c.example/other']]
   };
   for (const [want, edits] of Object.entries(cases)) for (const [from, to] of edits) {
     assert.ok(DETAIL.includes(from), from);

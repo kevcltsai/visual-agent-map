@@ -3487,6 +3487,8 @@ export const zhCN: Record<TranslationKey, string> = {
     "已同步 {0} 份卡片文件名，{1} 份失败。请确认失败卡片所在的文件夹可写入（未只读、未被其他程序锁定），再执行一次。",
   "ui.repair_workspace_blocked_0": "修复失败：“{0}”是文件，占住了文件夹的位置。请先改名或移走这个文件，再点一次修复。",
   "ui.outline_import_research_gone": "快速研究没有开始，因为导入的卡片已经不在。请选取卡片再试一次。",
+  "ui.outline_draft_about":
+    "AI 写摘要期间你改过这张卡。“换成这份”会换掉卡片现在的摘要，你写的那句也会换掉，可以撤销。不会再用到 AI。草稿和旧版都留到你关掉 Obsidian。",
   "ui.argument_list_sep": "、",
   "ui.book_button": "图文书",
   "ui.command_book_pipeline": "图文书",

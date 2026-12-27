@@ -11,7 +11,10 @@ const KEPT_CARDS = 200;
  */
 export class KeptLookups<T> {
   private readonly kept = new Map<string, { asked: string; found: T; at: number }>();
-  constructor(private readonly now: () => number = Date.now) {}
+  constructor(
+    private readonly now: () => number = Date.now,
+    private readonly worth: (found: T) => boolean = Boolean
+  ) {}
 
   /** `key`: what is looked up for, a card or a tree. Nothing found is not kept. */
   async of(key: string, question: unknown, look: () => Promise<T>): Promise<T> {
@@ -20,7 +23,7 @@ export class KeptLookups<T> {
     if (before?.asked === asked && this.now() - before.at < KEPT_MS) return before.found;
     const found = await look();
     this.kept.delete(key);
-    if (!found) return found;
+    if (!this.worth(found)) return found;
     this.kept.set(key, { asked, found, at: this.now() });
     const [oldest] = this.kept.keys();
     if (oldest !== undefined && this.kept.size > KEPT_CARDS) this.kept.delete(oldest);

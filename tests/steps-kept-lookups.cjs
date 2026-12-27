@@ -65,6 +65,8 @@ test('kept for a day; a look-up that failed itself is not kept', async () => {
   await assert.rejects(kept.of('a.md', { title: 'a', scope: 's', language: 'en' }, async () => { throw new Error(TIMEOUT); }));
   assert.equal((await of()).text, '1'); now = 23 * 3_600_000; assert.equal((await of()).text, '1');
   now = 24 * 3_600_000; assert.equal((await of()).text, '2');
+  const strict = keptLookups(() => now, found => !!found.text), nothing = async () => ({ text: '', webEvents: [] });
+  await strict.of('a.md', 1, nothing); assert.equal((await strict.of('a.md', 1, look)).text, '3', 'nothing found is looked for again');
 });
 test('the deep summary of a tree that broke off writes the rest from the one look-up of the tree; a finished one looks again', async () => {
   let n = 0;

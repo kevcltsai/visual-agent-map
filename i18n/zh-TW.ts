@@ -3488,6 +3488,8 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.repair_workspace_blocked_0":
     "修復失敗：「{0}」是檔案，佔住了資料夾的位置。請先改名或移走這個檔案，再按一次修復。",
   "ui.outline_import_research_gone": "快速研究沒有開始，因為匯入的卡片已經不在。請選取卡片再試一次。",
+  "ui.outline_draft_about":
+    "AI 寫摘要期間你改過這張卡。「換成這份」會換掉卡片現在的摘要，你寫的那句也會換掉，可以復原。不會再用到 AI。草稿和舊版都留到你關掉 Obsidian。",
   "ui.argument_list_sep": "、",
   "ui.book_button": "圖文書",
   "ui.command_book_pipeline": "圖文書",

@@ -3747,6 +3747,8 @@ export const en = {
     "Repair failed: “{0}” is a file where a folder should be. Rename or move that file, then repair again.",
   "ui.outline_import_research_gone":
     "Quick research did not start because the imported cards are gone. Select cards and try again.",
+  "ui.outline_draft_about":
+    "You changed this card while AI was writing its summary. “Use this one” replaces the summary the card has now, also one you wrote; Undo takes it back. It uses no more AI. The draft and the old version are kept until you close Obsidian.",
   "ui.argument_list_sep": ", ",
   "ui.book_button": "Picture book",
   "ui.command_book_pipeline": "Picture book",

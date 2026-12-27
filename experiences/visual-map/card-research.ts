@@ -262,7 +262,7 @@ export interface CardResearchHost {
 export class CardResearchRun {
   /** The runs whose answer is not written yet and would wait as a draft: words the user changes on the card do not end them. */
   private readonly drafting = new Set<string>();
-  private readonly lookups = new KeptLookups<LookupResult>();
+  private readonly lookups = new KeptLookups<LookupResult>(undefined, found => !!found?.text.trim());
   constructor(private readonly host: CardResearchHost) {}
   private get ports(): TopicRunPorts {
     return this.host.ports();

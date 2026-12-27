@@ -8,9 +8,11 @@ export interface CardText {
 }
 /**
  * What somebody did to a checked text, told by the program:
- *  wording   nothing that is stated changed: spaces, marks, order, a sentence taken out, or other words in one that states no number
+ *  wording   nothing that is stated changed: spaces, marks, order, a sentence taken out, or other words in one that states no number.
+ *            A Chinese name without title marks (台北 for 台中) looks like any other word: that one is not seen
  *  sentence  other words in a sentence that keeps its numbers, or that changes a name: whether it still says the same, no program can tell
- *  content   a number or a web address changed, a sentence was added or is another one, or a "not" came or went
+ *  content   a number (in digits or in words) or a web address changed, a sentence was added or is another one, a "not" came or went, or
+ *            a word turned round (more for less)
  */
 export type TextChange = "wording" | "sentence" | "content";
 
@@ -24,8 +26,21 @@ const CHANGED_SHARE = 0.4;
 /** Words that only hold one of these signs. */
 const NO_NOT = /不過|不过|不僅|不仅|不但|不只|非常|無論|无论|未來|未来|沒錯|没错/g;
 
+/** Numbers written in words, but not the 一 of 一樣 or the 十 of 十分. */
+const NUMBER_WORD =
+  /[零〇一二兩两三四五六七八九十百千萬万億亿半倍]+|\b(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|twenty|thirty|forty|fifty|hundred|thousand|million|billion|half|twice|double|triple|third|quarter)s?\b/gi;
+const NO_NUMBER =
+  /一(?:樣|样|起|定|般|直|些|點|点|旦|切|致|向|再|邊|边|方面|下)|(?:統|统|唯|第|逐|進|进|萬|万|單|单)一|十分|千萬|千万|萬一|万一|多半|半途|百分|\bone(?= (?:of|can|should|may|must|has|is)\b)|\b(?:this|that|no|any|every|some|which|each) one\b/gi;
+/** Words that say more, later or for, and those that say the opposite: one for the other turns the sentence round, one for its like does not. */
+const ONE_WAY =
+  /提高|提升|增加|增長|增长|上升|上漲|上涨|成長|成长|擴大|扩大|高於|高于|多於|多于|超過|超过|以上|以後|以后|之後|之后|最多|最高|最大|支持|贊成|赞成|容易|便宜|較高|较高|較多|较多|\b(?:more|higher|increas\w*|ris(?:es|ing|en)|rose|above|after|over|most|best|up|for)\b/gi;
+const OTHER_WAY =
+  /降低|減少|减少|下降|下跌|衰退|縮小|缩小|低於|低于|少於|少于|不足|以下|以前|之前|最少|至少|最低|最小|反對|反对|困難|困难|昂貴|昂贵|較低|较低|較少|较少|\b(?:less|fewer|lower|decreas\w*|fall(?:s|ing|en)?|fell|below|before|under|least|worst|down|against)\b/gi;
+
 const listed = (text: string, pattern: RegExp): string => (text.match(pattern) ?? []).sort().join("\n");
 const nots = (unit: WordsUnit): string => listed(unit.raw.replace(NO_NOT, ""), NOT);
+const said = (unit: WordsUnit): string =>
+  `${listed(unit.raw.replace(NO_NUMBER, ""), NUMBER_WORD)}|${unit.raw.match(ONE_WAY)?.length ?? 0}|${unit.raw.match(OTHER_WAY)?.length ?? 0}`.toLowerCase();
 const amounts = (unit: WordsUnit): string => amountsIn(unit.raw).sort().join(" ");
 
 /** How many letters have to change to make `b` of `a`; `most` + 1 when it is more than that. */
@@ -55,7 +70,7 @@ function without(a: readonly WordsUnit[], b: readonly WordsUnit[]): WordsUnit[] 
 
 function sentenceChange(was: WordsUnit, now: WordsUnit): TextChange {
   if (was.kind !== now.kind || was.kind === "block") return "content";
-  if (amounts(was) !== amounts(now) || nots(was) !== nots(now)) return "content";
+  if (amounts(was) !== amounts(now) || nots(was) !== nots(now) || said(was) !== said(now)) return "content";
   return amounts(now) || listed(was.raw, NAME) !== listed(now.raw, NAME) ? "sentence" : "wording";
 }
 

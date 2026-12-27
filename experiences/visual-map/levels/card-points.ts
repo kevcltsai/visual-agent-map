@@ -54,7 +54,7 @@ function withoutSource(text: string): string {
     if (!letters(besidesLinks(inside))) return "";
     // "(not for children, NEJM)": the condition stays.
     const kept = inside
-      .split(/[，,；;、]/)
+      .split(/[，；;、]|,(?!\d{3})/)
       .filter(part => letters(besidesLinks(part)))
       .map(part => part.replace(LINK, "").trim());
     return `${open}${kept.filter(Boolean).join(HAN.test(inside) ? "，" : ", ")}${close}`;
@@ -81,7 +81,9 @@ export function sentencesOf(line: string): string[] {
     const short = letters(piece).length < 4 && !piece.startsWith(OPEN);
     if (out.length && (open || short)) out[out.length - 1] += gap + piece;
     else out.push(piece);
-    open = NO_END.test(piece);
+    // The title of a page can ask a question; it is not cut either.
+    const so = out[out.length - 1];
+    open = NO_END.test(piece) || so.lastIndexOf(OPEN) > so.lastIndexOf(CLOSE);
     gap = /\s$/.test(raw) ? " " : "";
   }
   // A list has no full stop at the end of its lines.
@@ -207,7 +209,8 @@ function read(markdown: string): Piece[] {
     where = leads ? !letters(text.replace(SAYS_WHERE, "")) : where && !!inList;
     return !where && isPoint(text);
   });
-  return said.some(({ links, leads }) => !links && !leads) ? said.filter(({ links }) => !links) : said;
+  const kept = said.some(({ links, leads }) => !links && !leads) ? said.filter(({ links }) => !links) : said;
+  return kept.filter(({ leads }, at) => !leads || kept[at + 1]?.item);
 }
 
 /** What a text says that the sentence of the card does not. A list that says nothing else says nothing. */

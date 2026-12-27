@@ -367,6 +367,7 @@ export function drawMapSourcesPanel(
     attr: { id: host.id, role: "dialog", "aria-label": t("ui.map_sources_title") }
   });
   panel.createEl("h3", { text: t("ui.map_sources_title"), cls: "vam-map-sources-title" });
+  panel.createEl("h4", { text: t("ui.map_sources_own"), cls: "vam-map-sources-part" });
   panel.createEl("p", { text: t("ui.map_sources_intro"), cls: "vam-hint vam-map-sources-intro" });
 
   const hintId = `${host.id}-drop-hint`;

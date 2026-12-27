@@ -86,6 +86,7 @@ test('the notice with its Undo goes when the notes are back, also by the key', a
   await h.remove(['Trip'], true);
   const [notice] = h.Notice.all;
   assert.equal(notice.hidden, false);
+  h.view.history.bookSaved(); // a picture book that saves its progress meanwhile leaves the step
   await h.travel(false);
   assert.equal(notice.hidden, true);
 });

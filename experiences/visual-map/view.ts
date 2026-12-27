@@ -121,6 +121,7 @@ import {
   setIcon
 } from "obsidian";
 import { ResearchAllRuns } from "./research-all";
+import { sourcesPorts } from "./cited-sources-port";
 import { MapSourcesControl, type MapSourcesControlPorts } from "./map-sources-control";
 import { type ExternalScope } from "./external-sources";
 import { collectFailure, paintCardError } from "./card-error";
@@ -350,9 +351,9 @@ export class VisualAgentMapView extends ItemView {
         refreshPlan: () => this.chat?.refreshPlan(),
         focus: node => this.mapCamera.focusNode(node),
         contentEl: () => this.contentEl,
-        progress: task => {
-          return this.noteRecord.startTaskProgress(this.noteRecord.taskProgressKey("merge", task.mapPath), task.model);
-        }
+        showDraft: (mapId, draft) => this.researchPaint.openDraft(mapId, draft),
+        progress: task =>
+          this.noteRecord.startTaskProgress(this.noteRecord.taskProgressKey("merge", task.mapPath), task.model)
       },
       style: {
         cached: (language, options) => this.cardContext.mapStyleCached(language, options),
@@ -1227,7 +1228,7 @@ export class VisualAgentMapView extends ItemView {
       hasRunningWork: () => this.hasRunningWork(),
       openMapInMutation: path => this.openMapInMutation(path),
       startMapTitleEdit: () => this.cardTextEdit.startMapTitleEdit(),
-      deleteCurrentMap: () => this.mapFile.confirmDelete(),
+      deleteCurrentMap: () => void this.mapFile.confirmDelete().catch(errorNotice),
       parkFile: (file, collection, state) => this.topicRemoval.parkFile(file, collection, state)
     }));
   }
@@ -1745,11 +1746,11 @@ export class VisualAgentMapView extends ItemView {
             }
           : undefined
       );
-      if (!isCurrent()) return;
-      if (!locked) await this.recoverInterruptedNotes(isCurrent);
+      if (isCurrent() && !locked) await this.recoverInterruptedNotes(isCurrent);
       if (!isCurrent()) return;
       this.noteLoading.endNoteLoad(load);
       this.render();
+      if (this.app.workspace.getActiveViewOfType?.(VisualAgentMapView) === this) this.mapFiles.rememberLast();
       if (!locked) void this.chapterReview.reconcile(path, isCurrent);
       this.app.workspace.requestSaveLayout();
     } catch (error) {
@@ -2246,7 +2247,7 @@ export class VisualAgentMapView extends ItemView {
       offTab: ids => this.treeProof.plain.refuses(ids),
       render: () => this.render(),
       focusNode: (node, persist) => this.mapCamera.focusNode(node, persist),
-      moveBranches: (roots, target) => this.topicMove.moveBranches(roots, target),
+      moveBranches: (roots, target) => this.topicMove.moveBranches(roots, target, true, undefined, true),
       paintCutMarks: () => this.paintCutMarks(),
       self: () => this,
       otherViews: () =>
@@ -3165,6 +3166,7 @@ export class VisualAgentMapView extends ItemView {
     return true;
   }
   private refreshCard(node: MapNode, redrawEdges = true, clearStatus = true): void {
+    this.mapSourcesControl?.citedChanged();
     const card = this.mapCanvas.stageEl?.querySelector<HTMLElement>(`[data-node-id="${CSS.escape(node.id)}"]`),
       note = this.notes.get(node.id);
     if (!card || !note) return;
@@ -3922,12 +3924,8 @@ export class VisualAgentMapView extends ItemView {
   }
   private mapSourcesControlPorts(): MapSourcesControlPorts {
     return {
-      app: () => this.app,
-      closed: () => this.closed,
-      path: () => this.path,
-      mapId: () => this.map?.id,
+      ...sourcesPorts(this, () => ({ session: this.session, plugin: this.plugin })),
       epoch: () => this.mapQueue.viewEpoch,
-      repo: () => this.plugin.repo,
       announce: text => this.mapCanvas.announcer?.setText(text),
       doc: () => this.contentEl?.ownerDocument,
       enqueue: work => this.mapQueue.enqueue(work),

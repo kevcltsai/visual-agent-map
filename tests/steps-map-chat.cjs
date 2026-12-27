@@ -55,6 +55,23 @@ test('parser keeps well-formed actions of every kind with trimmed fields', () =>
   assert.deepEqual(result.actions[0], { kind: 'add_child', parentId: 'a', title: 'New', summary: 'S' });
   assert.equal(result.reply, 'ok');
 });
+test('older messages: before the last 6 rounds only what the user said is sent, with a note; a short conversation is as before', () => {
+  const said = (n, text = i => `ask ${i}`) => Array.from({ length: n * 2 }, (_, i) => ({ role: i % 2 ? 'assistant' : 'user', text: i % 2 ? `answer ${i >> 1}` : text(i >> 1) }));
+  const of = history => JSON.parse(context({ history }).json);
+  const long = of(said(8, i => (i ? `ask ${i}` : 'I am preparing for IELTS')));
+  assert.deepEqual(long.olderUserMessages, [{ text: 'I am preparing for IELTS' }, { text: 'ask 1' }]);
+  assert.equal(long.earlierTurns.length, 12); assert.equal(long.earlierTurns[0].text, 'ask 2');
+  assert.equal(JSON.stringify(long).includes('answer 1"'), false, 'the older replies are not sent');
+  assert.match(long.olderUserMessagesNote, /do not carry them out again/); assert.equal(long.olderUserMessagesOmitted, undefined);
+  assert.equal(JSON.stringify(of(said(6))).includes('olderUser'), false);
+  // The newest that fit; what does not is counted, and a long one says it was cut.
+  const many = of(said(30, i => `${i}:${'x'.repeat(2500)}`));
+  assert.equal(many.olderUserMessages.length, 3); assert.equal(many.olderUserMessagesOmitted, 21);
+  assert.deepEqual(many.olderUserMessages.map(item => item.text.split(':')[0]), ['0', '22', '23'], 'the first, then the newest'); assert.equal(many.olderUserMessages[0].truncated, true);
+  // A context that is over its budget gives them up, and says how many.
+  const tight = JSON.parse(context({ history: said(8), tokenBudget: 1, outline: [] }).json);
+  assert.equal(tight.olderUserMessages, undefined); assert.equal(tight.olderUserMessagesOmitted, 2); assert.ok(tight.olderUserMessagesNote);
+});
 test('parser drops an unknown kind and counts it', () => {
   const result = parse(reply(item('format_disk', { nodeId: 'a' }), item('rename_topic', { nodeId: 'a', title: 'T' })));
   assert.deepEqual(result.actions.map(action => action.kind), ['rename_topic']);

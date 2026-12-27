@@ -386,7 +386,7 @@ test('AI-03 foot: the model, ⚙ and "Auto" share the foot beside the plus key; 
   assert.ok(hasClass(foot, 'vam-map-chat-foot')); assert.deepEqual(foot.children.map(c => c === modelBtn(f.panel) ? 'model' : c === setBtn(f) ? 'settings' : c === f.panel.settingsPopover.autoLabelEl ? 'auto' : '?'), ['model', 'settings', 'auto']);
   assert.equal(setBtn(f).attrs['aria-label'], 'Execution settings'); assert.equal(setBtn(f).attrs['aria-expanded'], 'false'); assert.equal(setMenu(f).hidden, true);
   setBtn(f).click(); assert.equal(setMenu(f).hidden, false); assert.equal(setBtn(f).attrs['aria-expanded'], 'true');
-  const text = visibleText(setMenu(f)); assert.match(text, /Off: Changes you explicitly ask for are applied directly; other changes AI suggests are shown to you first, and nothing of those is written until you press Apply\./);
+  const text = visibleText(setMenu(f)); assert.match(text, /Off: Changes you explicitly ask for are applied directly, except when they touch many cards or make a new map: .* nothing is written until you press Apply\. Once a conversation has researched/);
   assert.match(text, /On: Writes directly without waiting; deleting and merging still ask first, and everything can be undone\./);
   assert.doesNotMatch(text, /Write scope/); assert.doesNotMatch(text, /Per your instruction and current permissions/);
 });
@@ -8064,7 +8064,7 @@ integrationTest('map chat records: A12 delete map keeps records; undo delete res
   const h = await harness({ records: true }); await h.view.mapWrite.hydrate(); const chat = h.open();
   await sendOne(h, 'keep me', 'kept'); const [file] = recordFiles(h); const text = h.contents.get(file);
   h.app.fileManager.trashFile = async item => { h.files.delete(item.path); h.contents.delete(item.path); }; h.view.mapCanvas.restoreMapFocus = () => {};
-  h.view.mapFile.confirmDelete(); h.control.modals.at(-1).choices[0].action(); await until(() => h.view.deletedMap?.deleted);
+  await h.view.mapFile.confirmDelete(); h.control.modals.at(-1).choices[0].action(); await until(() => h.view.deletedMap?.deleted);
   assert.equal(h.contents.get(file), text, 'the record is not touched'); assert.equal(h.files.has(MAP), false, 'only the map file went to the trash');
   await h.view.historyTravel.travel(false); await until(() => h.view.map);
   assert.equal(h.files.has(MAP), true); assert.equal(h.contents.get(file), text);

@@ -108,9 +108,11 @@ test('the picture of a preview stays out with the one its owner left out of the 
   assert.ok(!('previewCover' in out.nodes[0]));
   assert.ok(!JSON.stringify(plain(out)).includes('Pics/p.png'), 'nor its bytes');
   const book = { book: true, detail: 'x\n\n![[p.png]]\n來源：x.example' };
-  assert.ok(!('previewCover' in (await exportOf({ ...book, cover })).nodes[0]), 'of unknown licence in a book');
-  assert.ok(!('previewCover' in (await exportOf({ book: true, detail: 'x', cover: { path: 'Pics/p.png', credit: '' } })).nodes[0]), 'without a source in a book');
-  assert.ok('previewCover' in (await exportOf({ book: true, detail: 'x', cover })).nodes[0]);
+  // A book is no exception: its owner decides, as on a map (the dialog lists the picture); nothing goes without a word.
+  assert.ok('previewCover' in (await exportOf({ ...book, cover })).nodes[0], 'of unknown licence in a book: in the file');
+  assert.ok(JSON.stringify(plain(await exportOf(book))).includes('Pics/p.png'), 'in the text as well');
+  assert.ok(!JSON.stringify(plain(await exportOf({ ...book, cover, drop: [0] }))).includes('Pics/p.png'), 'left out once its owner says so');
+  assert.ok('previewCover' in (await exportOf({ book: true, detail: 'x', cover: { path: 'Pics/p.png', credit: '' } })).nodes[0], 'a preview without a source, as on a map');
   const other = await exportOf({ detail: 'x\n\n![[q.png]]\n來源：x.example', cover, drop: [0] });
   assert.equal(other.assets[other.nodes[0].previewCover.asset], 'data:image/webp;base64,Pics/p.png');
 });

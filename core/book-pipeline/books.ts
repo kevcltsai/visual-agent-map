@@ -16,6 +16,22 @@ export interface BooksHolder {
   activeBookId?: string;
 }
 
+const BOOK_KEYS = ["bookPipeline", "bookPipelines", "activeBookId"] as const;
+
+/** Whether two states of a map hold the same book records. */
+export const sameBooks = (a: BooksHolder, b: BooksHolder): boolean =>
+  JSON.stringify(BOOK_KEYS.map(key => a[key] ?? null)) === JSON.stringify(BOOK_KEYS.map(key => b[key] ?? null));
+
+/** `map` with the book records of `from`: a run saves its own all the time, so putting an older map back must not rewind them. */
+export function withBooksOf<T extends BooksHolder>(map: T, from: BooksHolder): T {
+  const next = { ...map };
+  for (const key of BOOK_KEYS) {
+    if (from[key] === undefined) delete next[key];
+    else Object.assign(next, { [key]: from[key] });
+  }
+  return next;
+}
+
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === "object" && !Array.isArray(value);
 const validId = (id: unknown): id is string => typeof id === "string" && /^[A-Za-z0-9_-]{1,40}$/.test(id);

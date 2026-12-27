@@ -609,7 +609,7 @@ async function harness() {
 }
 const outlineOf = markdown => ({ markdown, nodes: outlineApi.parseOutline(markdown).nodes });
 const waitFor = async predicate => { for (let i = 0; i < 800; i++) { if (predicate()) return; await new Promise(r => setTimeout(r, 5)); } throw new Error('condition not reached'); };
-const finished = h => waitFor(() => h.plugin.running.size === 0 && h.plugin.activeTasks.size === 0 && !h.entry('a').session.running);
+const finished = (h, key = 'a') => waitFor(() => h.plugin.running.size === 0 && h.plugin.activeTasks.size === 0 && !h.entry(key).session.running);
 // Subtopics that count as researched, so a synthesis goes straight to the integration.
 const researched = async h => { const load0 = h.view.mapWrite.hydrate; h.view.mapWrite.hydrate = async () => { await load0(); for (const note of h.view.notes.values()) note.status = 'completed'; }; await h.view.mapWrite.hydrate(); };
 // What stands in for the research run of the plugin: it gets the card and tells how it goes.
@@ -896,7 +896,7 @@ integrationTest('E1b (requirement change D-2026-12-02): there is no web choice; 
 });
 
 integrationTest('E1b fence: a note changed after the send gets no research or integration result; the window and a Notice say why', async () => {
-  for (const [key, kind, message] of [['b', 'research', 'ui.the_topic_changed_so_the_outdated_ai_result_was_not_saved'], ['root', 'synthesize', 'ui.the_topic_changed_the_synthesis_draft_was_not_saved']]) {
+  for (const [key, kind, message] of [['b', 'research', 'ui.research_draft_kept'], ['root', 'synthesize', 'ui.the_topic_changed_the_synthesis_draft_was_not_saved']]) {
     // A one-level branch (as the plain integration tests): a deeper one would go through the subtree chain.
     const h = await harness(); if (kind === 'synthesize') h.flatten(); await researched(h); h.plugin.abortChartJobs = () => {}; h.plugin.addChartsAfterWrite = () => {};
     const path = h.node(key).path;
@@ -913,10 +913,11 @@ integrationTest('E1b fence: a note changed after the send gets no research or in
     assert.equal(note.detail, 'My own edit', `${kind}: the edit stays`); assert.equal(note.summary, 'Old summary', `${kind}: nothing of the result was written`);
     assert.notEqual(note.status, 'running', `${kind}: the running mark is taken back`);
     const said = h.entry(key).session.turns.at(-1).text;
-    assert.ok(said.startsWith(t('ui.topic_chat_failed_0', '')) && said.includes(t(message)), `${kind}: the conversation says why: ${said}`);
+    const kept = kind === 'research'; // Its answer waits as a draft: said as it is, with no failure and no second run offered.
+    assert.ok(kept ? said === t(message) : said.startsWith(t('ui.topic_chat_failed_0', '')) && said.includes(t(message)), `${kind}: the conversation says why: ${said}`);
     assert.ok(h.notices.includes(said), `${kind}: a Notice says it: ${h.notices.join(' | ')}`);
     const lines = await topicLines(h, key);
-    assert.equal(lines.at(-1).status, 'failed', `${kind}: the record says failed`);
+    assert.equal(lines.at(-1).status, kept ? 'done' : 'failed', `${kind}: the record says how it ended`);
   }
 });
 
@@ -948,7 +949,7 @@ for (const [name, edit, mark] of [['Detail (inside its block)', ownerDetailInBlo
     assert.equal(bare(after), bare(edited), `${name}: the note is byte for byte the owner's text`);
     // The test bundle's task runner keeps its own English i18n copy (the view's follows the language), so the reason inside the Notice reads English here;
     // the key itself must be worded in every language.
-    const key = 'ui.the_topic_changed_so_the_outdated_ai_result_was_not_saved';
+    const key = 'ui.research_draft_kept';
     assert.ok(translate(language, key) && (language === 'en' || translate(language, key) !== translate('en', key)), `${language}: the reason is worded`);
     assert.equal(h.notices.filter(n => n.includes(translate('en', key))).length, 1, `${language}: exactly one Notice says why: ${h.notices.join(' | ')}`);
    }
@@ -1020,7 +1021,7 @@ test('topic chat record format: path whitelist, cut last line, broken lines, unk
 });
 
 integrationTest('topic chat counterexample 5 (reload): the conversation is saved and comes back after the sessions are gone', async () => {
-  const h = await harness(); h.view.plugin.settings.mapChatRecords = false; // saved whatever the sidebar switch says
+  const h = await harness(); h.view.plugin.settings.mapChatRecords = true;
   h.plugin.outlineGeneration = { generate: async () => outlineOf('# Body\n## Light') };
   const host = h.host('a'); await host.submit('expand', 'split by cause'); await finished(h);
   const lines = await topicLines(h, 'a');
@@ -1037,9 +1038,34 @@ integrationTest('topic chat counterexample 5 (reload): the conversation is saved
   assert.ok(h.texts().includes('split by cause'), 'the window shows it');
 });
 
+integrationTest('topic chat: with "save map AI conversations" off nothing new is written; what was saved before stays and comes back', async () => {
+  const h = await harness(); h.view.plugin.settings.mapChatRecords = true;
+  h.plugin.outlineGeneration = { generate: async () => outlineOf('# Body\n## Light') };
+  await h.host('a').submit('expand', 'saved one'); await finished(h);
+  const before = await topicText(h, 'a');
+  h.view.plugin.settings.mapChatRecords = false;
+  await h.host('a').submit('expand', 'not saved'); await finished(h);
+  await h.host('b').submit('expand', 'not saved either'); await finished(h, 'b');
+  await h.view.topicChatRequest.topicChatRecords?.idle();
+  assert.equal(await topicText(h, 'a'), before, 'not one byte is added');
+  assert.equal(await h.repo.app.vault.adapter.exists(topicPath(h, 'b')), false, 'no file is made');
+  assert.equal(h.entry('a').session.turns.length, 4, 'the open conversation still shows both');
+  // Turned off while a task runs: its result is not written either.
+  h.view.plugin.settings.mapChatRecords = true;
+  const calls = stubResearch(h);
+  await h.host('b').submit('research', 'dig'); await waitFor(() => calls.length === 1);
+  h.view.plugin.settings.mapChatRecords = false;
+  calls[0].done({ summary: 'S', detail: 'D' }); calls[0].gate.resolve(); await finished(h, 'b');
+  assert.deepEqual(plain((await topicLines(h, 'b')).map(l => l.type)), ['turn']);
+  h.view.topicChatWindows.closeTopicChatWindow(); h.view.topicChatRequest.topicChatSessions.clear();
+  h.view.topicChatWindows.openTopicChat(h.node('a'));
+  await waitFor(() => h.entry('a').session.turns.length === 2);
+  assert.equal(h.entry('a').session.turns[0].text, 'saved one');
+});
+
 integrationTest('topic chat counterexample 6: the sidebar switch count and delete leave Chats/topics alone; the sidebar record has no topic chat turn', async () => {
   const { turnMapChatRecordsOff } = load('ui/modals/map-chat-records-off-modal.ts', { obsidian });
-  const h = await harness(); const calls = stubResearch(h);
+  const h = await harness(); h.view.plugin.settings.mapChatRecords = true; const calls = stubResearch(h);
   await h.host('a').submit('research', 'dig'); await waitFor(() => calls.length === 1);
   calls[0].done({ summary: 'S', detail: 'D' }); calls[0].gate.resolve(); await finished(h);
   assert.equal((await topicLines(h, 'a')).length, 2);

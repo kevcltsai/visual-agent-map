@@ -91,7 +91,9 @@ test('the outline window: lists, numbers, boxes and several top headings become 
   assert.deepEqual([shape(whole)[1], keys(whole.warnings), whole.warnings[0].values], [[['R', null], ['A', 0], ['S', null]], ['ui.outline_warning_skipped_lines:0'], [7]]);
   assert.deepEqual(keys(read('- a\n  - b\u0085c').errors), ['ui.outline_error_bad_title:2']);
   // One very long line is read at once.
-  const start = Date.now(); read('x '.repeat(200000)); assert.ok(Date.now() - start < 2000);
+  const took = words => Math.min(...[0, 1, 2].map(() => { const text = 'x '.repeat(words); const start = performance.now(); read(text); return performance.now() - start; }));
+  const quarter = took(100000), whole4 = took(400000);
+  assert.ok(whole4 < quarter * 10 + 50, `four times the text takes about four times as long, not sixteen: ${quarter} and ${whole4}`);
   // The limit counts everything there is, in both shapes.
   const rows = mark => Array.from({ length: 130 }, (_, i) => `${mark} c${i}`).join('\n');
   for (const mark of ['-', '#']) assert.deepEqual(read(rows(mark), 100).errors.map(issue => issue.values), [[130, 100]], mark);

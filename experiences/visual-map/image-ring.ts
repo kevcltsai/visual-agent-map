@@ -207,7 +207,7 @@ export function ringCardRect(slot: RingSlot, w: number, h: number): Rect {
 
 // --- geometry -----------------------------------------------------------------------------------------------------
 
-const intersects = (a: Rect, b: Rect): boolean =>
+export const intersects = (a: Rect, b: Rect): boolean =>
   a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
 /** Which way a card lies from the picture (the outward direction), by how far its centre is outside the picture on each axis; a tie counts as vertical. */

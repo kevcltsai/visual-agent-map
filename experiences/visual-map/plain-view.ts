@@ -729,6 +729,7 @@ export class PlainView {
     const step = {
       label: t("ui.plain_menu_delete"),
       skipped: [] as string[],
+      onBookSave: "keep" as const,
       undo: async (scope?: Repository) => void (step.skipped = await bring(scope)),
       redo: async (scope?: Repository) => {
         step.skipped = [];
@@ -750,6 +751,7 @@ export class PlainView {
       const back = {
         label: t("ui.undo"),
         skipped: [] as string[],
+        onBookSave: "keep" as const,
         undo: step.redo,
         redo: async (scope?: Repository) => void (back.skipped = await bring(scope))
       };

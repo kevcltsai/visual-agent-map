@@ -117,7 +117,8 @@ export class BranchSplit {
             throw error;
           }
           await this.moveChats(path, into, nodeIds);
-        }
+        },
+        onBookSave: entry.onBookSave
       },
       t("ui.split_action")
     );

@@ -1,5 +1,5 @@
 import { clone, type MapDocument } from "../../../map-model";
-import { History } from "../../../map-history";
+import { History, type OnBookSave } from "../../../map-history";
 import type { Note, Repository } from "../../../repository";
 import type { PendingCard, StagedEdit } from "./staged-edit";
 
@@ -8,6 +8,8 @@ export interface Action {
   undo: (scope?: Repository) => Promise<void>;
   redo: (scope?: Repository) => Promise<void>;
   label?: string;
+  /** See {@link OnBookSave}. */
+  readonly onBookSave?: OnBookSave;
 }
 
 /**

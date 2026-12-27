@@ -543,7 +543,8 @@ export class MapWrite {
       redo: async (scope?: Repository) => {
         await unchangedSince(scope ?? this.plugin.repo, before);
         await (scope ?? this.plugin.repo).updateNote(node.path, { ...patch, tagNames: after.tagNames });
-      }
+      },
+      onBookSave: "keep"
     });
     this.notes.set(node.id, after);
     this.render();

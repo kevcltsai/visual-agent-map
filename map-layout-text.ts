@@ -176,7 +176,8 @@ export function arrangeNewBranchWithText(
 /**
  * `arrangeNewTree` for a branch that became a top-level tree. A text block hanging on a topic of the branch that has topics
  * following it goes with the branch (it is laid out as the node between its topic and its followers, as Auto layout does);
- * every other text block stays where it is. Without such a block it is exactly `arrangeNewTree`. Never lays the whole map out again.
+ * every other text block stays where it is, unless `everyText` asks for all of the branch's (its cards are new, so their texts are
+ * too). Without such a block it is exactly `arrangeNewTree`. Never lays the whole map out again.
  */
 export function arrangeNewTreeWithText(
   nodes: MapNode[],
@@ -185,10 +186,13 @@ export function arrangeNewTreeWithText(
   newIds: Set<string>,
   heightOf?: HeightOf,
   layout: LayoutKind | MapLayout = "right",
-  widthOf?: TextWidthOf
+  widthOf?: TextWidthOf,
+  everyText = false
 ): { nodes: MapNode[]; items: CanvasItem[] } {
   const followed = new Set(nodes.flatMap(node => (node.afterTextId ? [node.afterTextId] : [])));
-  const texts = visibleTexts(nodes, items).filter(text => newIds.has(text.parentId as string) && followed.has(text.id));
+  const texts = visibleTexts(nodes, items).filter(
+    text => newIds.has(text.parentId as string) && (everyText || followed.has(text.id))
+  );
   if (!texts.length) return { nodes: arrangeNewTree(nodes, rootId, newIds, heightOf, layout), items: [...items] };
   const withNew = new Set([...newIds, ...texts.map(text => text.id)]);
   const placed = arrangeNewTree(virtualTree(nodes, texts, widthOf), rootId, withNew, heightOf, layout);

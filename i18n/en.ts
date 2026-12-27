@@ -526,7 +526,7 @@ export const en = {
   "ui.map_sources_kind_map": "Mind map",
   "ui.map_sources_unreadable_row": "Unreadable; tasks skip it",
   "ui.map_sources_remove_0": 'Remove "{0}"',
-  "ui.map_sources_none": "No data sources yet.",
+  "ui.map_sources_none": "You haven't added any sources.",
   "ui.map_sources_added_0": 'Added "{0}"',
   "ui.map_sources_removed_0": "Removed {0}",
   "ui.map_sources_already_added_0": '"{0}" is already added',
@@ -570,6 +570,7 @@ export const en = {
     "Its real location is inside this vault; use Search and add above instead",
   "ui.map_sources_external_reject_duplicate": "This folder is already added",
   "ui.map_sources_maps_unreadable": "Your mind maps could not be read, so nothing was added. Try again.",
+  "ui.map_sources_own": "Sources you added",
   "ui.additional_requirements": "Additional requirements (optional)",
   "ui.contribution_to_the_parent_topic": "Contribution to the parent card",
   "ui.confirm_topic_synthesis": "Confirm card synthesis",
@@ -790,9 +791,6 @@ export const en = {
   "ui.additional_map_management_actions": "Additional map management actions.",
   "ui.rename_mind_map": "Rename mind map",
   "ui.delete_mind_map": "Delete mind map",
-  "ui.move_only_the_map_file_to_the_vault_trash_keep_all_notes_you":
-    "Move only the map file to the vault trash. Keep all notes. Restore is available in this Obsidian session.",
-  "ui.topic_notes_will_be_kept": "Card notes will be kept.",
   "ui.move_to_trash": "Move to trash",
   "ui.organize_notes": "Organize notes",
   "ui.manage_notes_that_are_currently_outside_the_mind_map": "Manage notes that are currently outside the mind map.",
@@ -1367,6 +1365,17 @@ export const en = {
     "Synthesize {0} selected cards. Choose full content or summaries below in this window; the new top-level card is created directly and you can undo it.",
   "ui.synthesize_setup": "Integrate, choose a direction first…",
   "ui.delete_0": "Delete “{0}”",
+  "ui.delete_map_intro": "You can undo this until you close this tab; after that, look in the trash.",
+  "ui.delete_map_only": "Delete only the map",
+  "ui.delete_map_notes_stay_0": "Its {0} card notes stay in your vault.",
+  "ui.delete_map_with_notes_0": "Delete the map and its card notes ({0})",
+  "ui.delete_map_with_notes_desc":
+    "What you wrote in them goes too. Pictures, chats and notes that are not on the map stay.",
+  "ui.delete_map_shared_notes_0": "Notes another map uses stay too: {0}.",
+  "ui.delete_map_all_to_trash": "Move all to trash",
+  "ui.delete_map_all_shared": "Another map uses them, so they cannot go with it.",
+  "ui.delete_map_unread":
+    "One of your maps cannot be read, so VAM cannot tell whether it uses these notes. They can only stay for now.",
   "ui.unassigned_0": "Unassigned ({0})",
   "ui.archived_0": "Archived ({0})",
   "ui.selected_0_1_2": "Selected {0}: {1}{2}",
@@ -1537,7 +1546,7 @@ export const en = {
   "ui.map_chat_auto_apply_on": "On",
   "ui.map_chat_auto_apply_off_lead": "Off: ",
   "ui.map_chat_auto_apply_off_explain":
-    "Changes you explicitly ask for are applied directly; other changes AI suggests are shown to you first, and nothing of those is written until you press Apply.",
+    "Changes you explicitly ask for are applied directly, except when they touch many cards or make a new map: those are shown to you first, like the changes AI suggests by itself, and nothing is written until you press Apply. Once a conversation has researched or read your sources, deleting, moving and rewriting cards also wait for Apply, because text from outside could mislead the AI.",
   "ui.map_chat_auto_apply_on_lead": "On: ",
   "ui.map_chat_auto_apply_on_explain":
     "Writes directly without waiting; deleting and merging still ask first, and everything can be undone.",
@@ -2722,9 +2731,11 @@ export const en = {
     "The AI result had no usable chapter text or failed the safety check; it was not written.",
   "log.stopped_result_not_written": "Research stopped; the result was not written.",
   "log.topic_write_failed_0": "Writing the card failed: {0}",
+  "log.map_damaged_0": "The map file is damaged: {0}",
   "error.topic_state_change_rollback_failed": "Changing the card state failed and could not be fully undone",
   "error.map_transaction_stale":
     "This change can no longer be undone or redone because the notes or the map were changed elsewhere.",
+  "error.map_rescue_no_copy": "The full content VAM kept cannot be read either. The file was not changed.",
   "error.batch_remove_rollback_failed": "Batch removal failed and could not be fully undone",
   "error.copy_rollback_restore_failed": "Undoing the copy failed and could not be fully restored",
   "error.batch_copy_rollback_failed": "Batch copy failed and could not be fully undone",
@@ -3114,6 +3125,12 @@ export const en = {
   "ui.clipboard_text_outline_line": "Line {0}: the pasted outline is not valid, so nothing was pasted.",
   "ui.clipboard_text_outline": "The pasted outline is not valid, so nothing was pasted.",
   "ui.clipboard_pasting_0": "Pasting cards: {0}. Please wait.",
+  "ui.clipboard_brackets_left_cut_0":
+    "A summary bracket cannot stand over top cards, so {0} did not move. The words stay where they were, as a text block. To move them too, undo, then drag the branch onto a card, or cut it again, select a card and paste.",
+  "ui.clipboard_brackets_left_copy_0":
+    "A summary bracket cannot stand over top cards, so {0} was not copied. To copy it too, undo, select a card and paste under it.",
+  "ui.clipboard_brackets_hidden_0":
+    "The summary bracket {0} came along too, but this map's arrangement cannot show it. Choose “Lay out to the right” under Layout to see it.",
   "ui.settings_group_quality": "Quality, time and usage",
   "ui.settings_ai_task_timeout_cost": "Higher lets long tasks finish but you wait longer",
   "ui.settings_find_videos_name": "Find videos while researching",
@@ -3462,6 +3479,13 @@ export const en = {
     "The map is saved, but the links kept in its card notes were not updated. To update them, run “Maintenance and diagnostics…” from Obsidian's command palette and choose “Refresh VAM data”. Cause: {0}",
   "ui.map_copy_unwritten_0":
     "The notes of {0} cards are not saved as files yet. Nothing is lost: VAM saves them the next time Obsidian starts.",
+  "ui.map_rescue_offer_0_1":
+    "The file of “{0}” is damaged and cannot be opened. VAM has kept the whole map as it was at {1}.",
+  "ui.map_rescue_do": "Restore this map",
+  "ui.map_rescue_do_all": "Restore all",
+  "ui.map_rescue_offers_0_1":
+    "The files of {0} mind maps are damaged and cannot be opened ({1}). VAM kept the full content of each.",
+  "ui.map_rescue_done_0": "{0} mind maps are back.",
   "ui.settings_preview_size_desc": "Size of the preview card when you hover a card.",
   "ui.settings_map_folder_desc_0": "Inside {0}/. Renaming moves existing files too.",
   "ui.settings_advanced_name": "Advanced",
@@ -5222,6 +5246,16 @@ export const en = {
   "ui.old_version_copy": "Copy the whole text",
   "ui.old_version_gone": "This earlier version is gone. Earlier versions are kept until you close Obsidian.",
   "ui.old_version_search": "Search by the note's name…",
+  "ui.cited_sources_title": "Sources cited in cards",
+  "ui.cited_sources_title_0": "Sources cited in cards · {0}",
+  "ui.cited_sources_none": "No card cites a source yet. After you research a card, the pages it cites are listed here.",
+  "ui.cited_sources_more_0": "{0} more",
+  "ui.cited_sources_cards_0": "Cited by {0} cards",
+  "ui.cited_sources_unreadable": "Can't be read",
+  "ui.cited_sources_outside": "External folder",
+  "ui.cited_sources_searched": "(found, not checked)",
+  "ui.cited_sources_unread_0": "{0} cards can't be read",
+  "ui.cited_sources_search": "Find a title, site or card",
   "ui.old_version_none": "No earlier version found. Earlier versions are kept until you close Obsidian.",
   "ui.old_versions_ask_0":
     "VAM kept {0} earlier versions of your notes and never deleted one. From now on an earlier version is kept until you close Obsidian. Delete the ones from before? They cannot be brought back.",

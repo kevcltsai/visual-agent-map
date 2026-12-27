@@ -154,6 +154,7 @@ import { type MapMoves, ownMoves, rebaseMaps, refilledHolders } from "./experien
 import { watchLinkIndex } from "./core/link-index";
 import { relinkAtStartup } from "./experiences/visual-map/merged-card-relink";
 import { MapCopies } from "./experiences/visual-map/map-copy/map-copies";
+import { MapRescue } from "./experiences/visual-map/map-rescue";
 import { lastPlaced, outsideRenames, placedKey, touchedPaths, type QueuedMove } from "./core/rename-batch";
 import {
   DEFAULT_SETTINGS,
@@ -200,6 +201,7 @@ import { ShallowExpansionCoordinator, type ExpansionBatchState } from "./experie
 import { ResearchProgressStore } from "./experiences/visual-map/research-progress";
 import { TopicRuns } from "./experiences/visual-map/topic-run";
 import { fetchFullTextFile } from "./experiences/visual-map/full-text-fetch";
+import { lastMapLeaf } from "./experiences/visual-map/map-files";
 import { programPages, safePages } from "./experiences/visual-map/page-transport";
 import type { ResearchObserver } from "./ai/research-observer";
 import { AiTaskService } from "./core/ai-task-service";
@@ -303,6 +305,7 @@ export default class VisualAgentMapPlugin extends Plugin {
   /** Stage, elapsed time and the unsaved answer preview of research and chart steps in flight, keyed by note path. */
   readonly researchProgress = new ResearchProgressStore();
   readonly mapCopies = new MapCopies(this);
+  readonly mapRescue = new MapRescue(this);
   /** Owns the background chart queue. Every port is read on use: tests and onload replace these objects after construction. */
   readonly topicRuns = new TopicRuns({
     log: line => this.logs.appendLog("info", line),
@@ -931,13 +934,11 @@ export default class VisualAgentMapPlugin extends Plugin {
     }
     new Notice(why ?? t("ui.book_note_attention_open_map"));
   }
-  /** Runs `use` on the map the user is on, or was last on (brought forward); only without one is a map opened (activateView takes the first tab). */
+  /** Runs `use` on the map the user is on, or was last on (brought forward); only without one is a map opened. */
   private onCurrentMap(use: (view: VisualAgentMapView) => void): void {
     const workspace = this.app.workspace;
     const active = workspace.getActiveViewOfType(VisualAgentMapView);
-    const last = this.lastMapView;
-    const recent =
-      active ?? (last && workspace.getLeavesOfType(VIEW_TYPE).some(leaf => leaf.view === last) ? last : null);
+    const recent = active ?? this.views().find(view => view === this.lastMapView);
     void (active ? this.ready : recent ? this.showLeaf(recent.leaf) : this.activateView())
       .then(() => {
         const view = recent ?? workspace.getActiveViewOfType(VisualAgentMapView) ?? this.views()[0];
@@ -1039,6 +1040,7 @@ export default class VisualAgentMapPlugin extends Plugin {
     if (leaf?.view instanceof OutlineView) return;
     if (leaf?.view instanceof VisualAgentMapView) {
       this.lastMapView = leaf.view;
+      leaf.view.mapFiles.rememberLast();
       this.useOutlineSource(leaf.view);
       return;
     }
@@ -1192,7 +1194,8 @@ export default class VisualAgentMapPlugin extends Plugin {
     this.repo.renameWatch.log = line => this.logs.appendLog("info", line); // a stale link update of a renamed note is put right (RenameRepairWatch)
     this.repo.obsidianMayUpdateLinks(); // note which "update links" setting is on before any dialog changes it
     await this.mapCopies.load();
-    this.repo.onUnreadableMaps = failures => this.reportUnreadableMaps(failures);
+    await this.mapRescue.load();
+    this.repo.onUnreadableMaps = failures => this.mapRescue.unreadable(failures);
     // Finishes copies and takes back card notes a crash cut off, before any rebuildDerivedData strips their map id and before a chat
     // batch stages cards (the view awaits `orphansAdopted`). `ready` cannot wait for the layout, which waits for every visible VAM tab,
     // which awaits `ready`: a migrated vault adopts on layout ready (its folder is scanned then), an unmigrated one at once in `ready`.
@@ -1373,6 +1376,7 @@ export default class VisualAgentMapPlugin extends Plugin {
       void this.migrateNoteStyles().then(() => refreshNoteStyles(this));
     });
     this.registerVaultEvents();
+    this.mapRescue.watch(file => this.isMap(file), this.ready);
     this.app.workspace.onLayoutReady(() => watchLinkIndex(this, this.repo.linkIndex));
     stopAtAppExit(this);
   }
@@ -1558,19 +1562,6 @@ export default class VisualAgentMapPlugin extends Plugin {
   }
   private rebaseMaps(...moves: MapMoves): ReturnType<typeof rebaseMaps> {
     return rebaseMaps(this.repo, ...moves);
-  }
-  private readonly unreadableReported = new Map<string, number>();
-  /** One Notice and log line per scan; the same map and error is not repeated within a few seconds (one rename = two scans). */
-  private reportUnreadableMaps(failures: { path: string; error: string }[]): void {
-    const now = Date.now();
-    for (const { path, error } of failures) {
-      const key = `${path}\n${error}`;
-      if (now - (this.unreadableReported.get(key) ?? 0) < 5000) continue;
-      this.unreadableReported.set(key, now);
-      const message = t("ui.map_unreadable_skipped_0_1", path, error);
-      this.logs.appendLog("warn", message);
-      new Notice(message);
-    }
   }
   /**
    * One persistent Notice that follows a multi-topic move: Obsidian may take a while per topic to update links (and asks
@@ -1981,6 +1972,7 @@ export default class VisualAgentMapPlugin extends Plugin {
   }
   onunload(): void {
     justDoneOf(this).close();
+    this.mapRescue.dispose();
     this.releaseReadingSize();
     // Background diagram jobs stop before the repository does, so none can apply a result after the vault is released.
     this.topicRuns.dispose();
@@ -2448,12 +2440,10 @@ export default class VisualAgentMapPlugin extends Plugin {
     await this.ready;
     if (path) {
       const open = this.findMapLeaf(path);
-      if (open) {
-        await this.showLeaf(open);
-        return;
-      }
+      if (open) return this.showLeaf(open);
     }
-    let leaf: WorkspaceLeaf | undefined = this.app.workspace.getLeavesOfType(VIEW_TYPE)[0];
+    const leaves = this.app.workspace.getLeavesOfType(VIEW_TYPE);
+    let leaf = path ? leaves[0] : lastMapLeaf(this.app, leaves, this.lastMapView, saved => this.findMapLeaf(saved));
     // Replacing the map in a tab stops its running work, so a tab that is busy keeps its map and the target gets a new tab.
     if (path && leaf?.view instanceof VisualAgentMapView && leaf.view.hasRunningWork()) leaf = undefined;
     const fresh = !leaf;

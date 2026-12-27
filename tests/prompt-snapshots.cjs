@@ -53,6 +53,10 @@ test('collect snapshots: AiTaskService general task prompt', async () => {
     await recordContext(`service.task-lookup.${tag}`, 'AiTaskService instructions: mode task, research after a look-up (no web, looked-up material as its own input, pictures and videos only from it)', language, { ...ctx, visualMode: 'on', videoMode: 'on', lookup: { text: 'Facts:\n- Rent: 1,200', webEvents: [] } });
     await recordContext(`service.task-web-visual-on.${tag}`, 'AiTaskService instructions: mode task, visual on', language, { ...ctx, visualMode: 'on' });
     await recordContext(`service.task-local-fast.${tag}`, 'AiTaskService instructions: mode task, local research, fast', language, { ...ctx, researchMode: 'local', researchDepth: 'fast' });
+    // Each depth answers its own question (Settings.depthQuestions): 淺研究 looks up and writes in one call, 深度研究 compares the sides.
+    const questions = { ...ctx, researchMode: 'research', visualMode: 'off', videoMode: 'off', searchOptional: true, notePreview: true, switches: { web: true, charts: true, depthQuestions: true } };
+    await recordContext(`service.task-shallow-question.${tag}`, 'AiTaskService instructions: 淺研究 that looks up and writes in one call (its question, one search round, marks after the sentences, points as the preview, picture slots)', language, { ...questions, researchDepth: 'fast', switches: { ...questions.switches, briefPictures: true } });
+    await recordContext(`service.task-deep-question.${tag}`, 'AiTaskService instructions: 深度研究 that compares the sides (no claims, no source quotes, points as the preview)', language, { ...questions, researchDepth: 'normal' });
     // AI mode Quick (D-2026-10-228, 240): the Quick source-safety and knowledge texts replace the local research text; Standard prompts above are untouched.
     const quick = { ...ctx, researchMode: 'local', researchDepth: 'normal', visualMode: 'off', mapAiMode: 'quick' };
     await recordContext(`service.task-quick.${tag}`, 'AiTaskService instructions: Quick AI mode research (knowledge text, Quick source safety, no web, no images)', language, quick);

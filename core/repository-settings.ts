@@ -101,6 +101,11 @@ export interface Settings {
    * page and not on by itself: it waits for its comparison with real AI (vam-ai-team research/2026-12-26-writing-core-notes).
    */
   writingCore?: true;
+  /**
+   * Whether 淺研究 and 深度研究 each answer their own question (`ResearchSwitches.depthQuestions`). Not on the settings page and off:
+   * it waits for its comparison with real AI on cards nobody has seen (vam-ai-team research/2026-12-28-depth-questions).
+   */
+  depthQuestions?: true;
   /** 「先做企劃再查」: every research lists each card's points first and looks them up one by one. Off by default. */
   planThenSearch: boolean;
   /** The most 字 a 深摘要 takes: a ceiling the AI may stay well under. One value for every map. */

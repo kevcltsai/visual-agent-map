@@ -32,7 +32,7 @@ import type { ResearchImage } from "./research-image";
 import type { ChartTarget, ResearchCharts } from "./research-charts";
 import type { RunFailures } from "./run-failures";
 import type { TopicWaits } from "./topic-waits";
-import { placeChosenPictures, withPagePictures } from "./page-picture-run";
+import { placeChosenPictures, placeCitedPictures, withPagePictures } from "./page-picture-run";
 import {
   noteLanguageOf,
   outputStructure,
@@ -49,6 +49,7 @@ import {
   type TreeProposalDraft
 } from "../../ai/types";
 import { standardTemplate } from "../../ai/detail-templates";
+import { writesWhileSearching } from "../../ai/task-policy";
 import { steerObserver, type ResearchObserver, type ResearchSteer } from "../../ai/research-observer";
 import { canonicalDetail, visualReferencesMarkdown } from "../../ai/result-utils";
 import { intakeAiMarkdown } from "../../ai/markdown-intake";
@@ -480,6 +481,18 @@ export class CardResearchRun {
         steerObserver(observer, options.steer)
       );
     const again = options.sendAgain ? retryForOthers : retryOverloaded;
+    // 淺研究 in one call, on the look-up model; a flow that settled this card's figures keeps its own steps.
+    if (!options.pipeline && !options.staged && job.staged && writesWhileSearching(job.context)) {
+      job.progress.setModel?.(mediaModelFor("research", used));
+      return again(controller.signal, () => ask()).then(result =>
+        placeCitedPictures(
+          result,
+          job.context,
+          { proof: this.ports.proof?.(), image: this.ports.image?.() },
+          controller.signal
+        )
+      );
+    }
     // The fast flow: each of its calls has its own overload retry, so a busy server never repeats a look-up that is done.
     const askStaged = async (staged: StagedResearch, ports: StagePorts): Promise<AiResult> => {
       const { signal } = controller;

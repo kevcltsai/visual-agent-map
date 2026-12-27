@@ -16,7 +16,8 @@ import {
   sourceBudgetTokens,
   SOURCE_CONTEXT_TOKEN_BUDGET
 } from "../ai/context-builder";
-import { isLightResearch, normalizeReasoningLevel } from "../ai/task-policy";
+import { isLightResearch, normalizeReasoningLevel, writesWhileSearching } from "../ai/task-policy";
+import { withoutMarks } from "./sentence-marks";
 import { canonicalDetail, normalizeOutputScriptHeadings } from "../ai/result-utils";
 import { normalizeDetailHeadings, normalizeMathDelimiters } from "../ai/markdown-blocks";
 import { checkCounts, countIssueText, standardTemplate } from "../ai/detail-templates";
@@ -653,6 +654,10 @@ export class AiTaskService {
         ...(context.searchOnly && !withLookup
           ? { webSearchOnly: true, optionalWebSearch: !requiresWeb, webFetch: false }
           : {}),
+        // 淺研究 reads the search results only, as its look-up does.
+        ...(webEnabled && writesWhileSearching(context)
+          ? { webSearchOnly: true, optionalWebSearch: true, webFetch: false }
+          : {}),
         // Both carry text that came from web pages and only write: no shell, files, MCP or other tools on Codex.
         ...(withLookup || input.countRepair ? { textOnly: true } : {}),
         onAccepted: accepted,
@@ -936,7 +941,13 @@ export class AiTaskService {
           result.sourceQuotes = [...(result.sourceQuotes ?? []), ...context.lookup.quotes].slice(0, 120);
         // Its pages were opened, or are compared afterwards: the line that says none was, and to run a full one, goes; the links stay.
         if (provesWeb && proofreadsRun(context)) result.detail = takeSearchedPages(result.detail, true).detail;
-        const searchedPages = withLookup && listsPages(context) ? context.lookup?.searchedPages : undefined;
+        // Looked up and written in one call: no look-up named pages, so the list is what the text itself cites.
+        const inOneCall = provesWeb && !withLookup && writesWhileSearching(context);
+        const searchedPages = inOneCall
+          ? []
+          : withLookup && listsPages(context)
+            ? context.lookup?.searchedPages
+            : undefined;
         if (!searchedPages && numbersWanted(context))
           result.detail = numberSources(result.detail, {
             language: outputLanguage,
@@ -958,7 +969,7 @@ export class AiTaskService {
             result.decidedTemplate ?? input.detailTemplate ?? standardTemplate(noteLanguageOf(outputLanguage));
           const top = input.updateMode === "top";
           const found = new Set(searchedAll.map(webUrlKey));
-          const reply = takeSearchedPages(result.detail);
+          const reply = takeSearchedPages(inOneCall ? withoutMarks(result.detail, input.detail) : result.detail);
           const body = detachLinks(
             reply.detail,
             keys => keys.some(key => kept.has(key)),
@@ -973,6 +984,13 @@ export class AiTaskService {
             template,
             top ? webUrlsIn(input.detail ?? "") : []
           );
+          if (inOneCall) {
+            result.summary = withoutMarks(result.summary);
+            if (result.preview) result.preview = withoutMarks(result.preview);
+            const mayFetch = new Set(searchedUrlsFromEvents(fetchableSearches(proofEvents)).map(webUrlKey));
+            const cited = body.links.map(link => link.url).filter(url => mayFetch.has(webUrlKey(url)));
+            if (cited.length) result.citedPages = [...new Set(cited)];
+          }
         } else if (sourceCheck === "open")
           // The book's "open the pages" check: a link this call did not open (and no input held) is removed, never marked.
           result.detail = dropUnverifiedUrls(result.detail, known, markers, [...openedUrls, ...givenUrls]);

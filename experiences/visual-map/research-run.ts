@@ -463,6 +463,10 @@ export class ResearchRun {
       ...(plan?.userText ? { planUserText: plan.userText } : {}),
       ...(plan?.figureNames.length ? { planFigureNames: [...plan.figureNames] } : {}),
       ...(book?.request ?? {}),
+      // A chapter is written for its book: no question of a research depth.
+      ...(book && choices.switches?.depthQuestions
+        ? { switches: { ...choices.switches, depthQuestions: undefined } }
+        : {}),
       // A picture book's requirements are its own settings; the sentence of the chat's button is not the user's own.
       ...(!book &&
       !choices.noOwnRequest &&

@@ -38,7 +38,8 @@ export function aiModeOptions(
   depth: ResearchDepth = "normal",
   web = true,
   charts = true,
-  plan = false
+  plan = false,
+  questions = false
 ): AiModeOptions {
   // A brief one (fast) looks for neither pictures nor videos here; 快速研究 adds what the user turned on (`quickOptions`).
   const media = web && depth !== "fast";
@@ -49,19 +50,22 @@ export function aiModeOptions(
     videoMode: media && findVideos ? "on" : "off",
     mapAiMode: web ? "standard" : "quick",
     searchOptional: true,
-    switches: { web, charts, ...(web && plan ? { plan: true } : {}) }
+    switches: { web, charts, ...(web && plan ? { plan: true } : {}), ...(questions ? { depthQuestions: true } : {}) }
   };
 }
 
 /** The settings 快速研究 follows. */
-export type QuickSettings = Pick<Settings, "webResearch" | "quickFindImages" | "quickFindVideos" | "quickProof">;
+export type QuickSettings = Pick<
+  Settings,
+  "webResearch" | "quickFindImages" | "quickFindVideos" | "quickProof" | "depthQuestions"
+>;
 /**
  * 快速研究 started by the user, from anywhere: text, charts and the pictures of the pages its search found, plus what they turned on
  * in the chat's ⚙ (a picture search, videos, the proofread). `noPictures`: they asked for none this time.
  */
 export function quickOptions(settings: QuickSettings, noPictures = false): AiModeOptions {
   const web = settings.webResearch !== false;
-  const options = aiModeOptions(false, false, "fast", web, true);
+  const options = aiModeOptions(false, false, "fast", web, true, false, settings.depthQuestions === true);
   return {
     ...options,
     visualMode: web && settings.quickFindImages && !noPictures ? "on" : "off",
@@ -78,7 +82,7 @@ export function quickOptions(settings: QuickSettings, noPictures = false): AiMod
 /** The settings the research switches are stored in. */
 export type ResearchSettings = Pick<
   Settings,
-  "webResearch" | "mapChatFindImages" | "findVideos" | "addDiagramsAfterResearch" | "planThenSearch"
+  "webResearch" | "mapChatFindImages" | "findVideos" | "addDiagramsAfterResearch" | "planThenSearch" | "depthQuestions"
 >;
 /** `aiModeOptions`' arguments as the settings are now. */
 export function researchArgs(settings: ResearchSettings): Parameters<typeof aiModeOptions> {
@@ -88,7 +92,8 @@ export function researchArgs(settings: ResearchSettings): Parameters<typeof aiMo
     "normal",
     settings.webResearch !== false,
     settings.addDiagramsAfterResearch !== false,
-    settings.planThenSearch === true
+    settings.planThenSearch === true,
+    settings.depthQuestions === true
   ];
 }
 /** The task context fields of one card's research, from its run's options. */

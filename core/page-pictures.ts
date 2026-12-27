@@ -233,3 +233,39 @@ export function parseChosenPictures(value: unknown, listed: number): ChosenPictu
     })
     .slice(0, MAX_PICTURE_SLOTS);
 }
+
+/** Pairs of letters, for words of a language without spaces too. */
+function pairsOf(text: string): Set<string> {
+  const pairs = new Set<string>();
+  for (const word of text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []) {
+    const letters = [...word];
+    // A word of an alphabet counts as a whole: pairs of its letters are in every text.
+    if (/^[\p{Script=Latin}\p{N}]+$/u.test(word)) {
+      if (letters.length > 2) pairs.add(word.replace(/(?:es|s)$/, ""));
+    } else for (let i = 0; i + 1 < letters.length; i++) pairs.add(letters[i] + letters[i + 1]);
+  }
+  return pairs;
+}
+
+/** How much of what a slot asks for the page must say about a picture; below it no picture is better than a wrong one. */
+const SAID_SHARE = 0.34;
+const SAID_LEAST = 2;
+
+/** For each slot the listed picture whose words on the page say most of what it asks for; none when none says enough. */
+export function picturesForSlots(slots: readonly PictureSlot[], pictures: readonly PagePicture[]): ChosenPicture[] {
+  const used = new Set<number>();
+  return slots.flatMap(slot => {
+    const wanted = pairsOf(slot.want);
+    let best = { at: -1, share: 0 };
+    pictures.forEach((picture, at) => {
+      if (used.has(at)) return;
+      const said = pairsOf(picture.title);
+      const both = [...wanted].filter(pair => said.has(pair)).length;
+      const share = both >= SAID_LEAST ? both / wanted.size : 0;
+      if (share >= SAID_SHARE && share > best.share) best = { at, share };
+    });
+    if (best.at < 0) return [];
+    used.add(best.at);
+    return [{ picture: best.at + 1, slot }];
+  });
+}

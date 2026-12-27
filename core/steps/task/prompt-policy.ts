@@ -3,7 +3,7 @@ import { conclusionBase, type ConclusionBase } from "../../conclusion-base";
 import { conclusionExamples } from "../../summary-examples";
 import { proofreadsRun, type TaskContext } from "../../../ai/types";
 import { SUMMARY_LIMIT, summaryWidth } from "../../../ai/result-utils";
-import { researchDepthText } from "../../../ai/task-policy";
+import { researchDepthText, writesWhileSearching } from "../../../ai/task-policy";
 import type { ContentLanguage } from "../../../i18n";
 import { quickKnowledge } from "../_shared/fragments";
 
@@ -54,12 +54,19 @@ export const nearCardsWanted = (context: TaskContext): boolean =>
   !!context.nearCards && mapTreeWanted(context) && context.researchMode !== "local" && context.researchDepth !== "fast";
 
 /**
+ * A 淺研究 that looks up and writes in one call cannot choose from the pictures of its pages: nobody has read them yet. It says where
+ * a picture belongs, and the program looks for it on the pages the note cites.
+ */
+const foundPageSlots = (context: TaskContext): boolean =>
+  writesWhileSearching(context) && context.switches?.briefPictures === true;
+
+/**
  * A research whose note may get a picture search afterwards asks where its pictures belong. Never with the user's documents
  * in the request: the slot's words go into a web search.
  */
 export function pictureSlotsWanted(context: TaskContext): boolean {
   return (
-    context.visualMode === "on" &&
+    (context.visualMode === "on" || foundPageSlots(context)) &&
     context.researchMode !== "local" &&
     (context.mode ?? "task") === "task" &&
     !context.searchOnly &&

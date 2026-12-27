@@ -81,10 +81,17 @@ export interface ResearchSwitches {
   briefPictures?: boolean;
   /** 快速研究 with the user's 「和來源網頁核對」 on: its notes are compared with the pages they cite, as a full research; absent: off. */
   briefProof?: boolean;
+  /**
+   * Each depth answers its own question (`Settings.depthQuestions`): 淺研究 what the title asks, looked up and written in one call,
+   * 深度研究 what each side says, with no proofread after it; absent: off.
+   */
+  depthQuestions?: true;
 }
-/** Whether a research with these options is proofread: a full one always, a quick one only when the user turned it on. */
+/** Whether a research with these options is proofread: a full one unless it answers its own question, a quick one only when the user turned it on. */
 export const proofreadsRun = (run: Pick<TaskContext, "researchDepth" | "switches">): boolean =>
-  run.researchDepth !== "fast" || (run.switches?.briefProof === true && run.switches.web);
+  run.researchDepth !== "fast"
+    ? run.switches?.depthQuestions !== true
+    : run.switches?.briefProof === true && run.switches.web;
 export interface TaskContext {
   title: string;
   summary: string;
@@ -292,6 +299,8 @@ export interface AiResult {
   sourceQuotes?: { url: string; quote: string }[];
   /** Full web research: the statements of the note the writer tagged with their page or inputs; the proofread checks each against the page it fetched. */
   claims?: { text: string; url: string; basis: "source" | "estimate"; from: string[] }[];
+  /** 淺研究 that looked up and wrote in one call: the pages it cited that its search really returned, whose pictures may be used. */
+  citedPages?: string[];
   /** Reader-facing task results: the web addresses this run opened, got from its search or was given (the proofread fetches only cited ones among them). */
   sourceUrls?: string[];
   /** Title-check runs only: a corrected claim-title with its reason, already cleaned; never an applied rename. Absent otherwise. */

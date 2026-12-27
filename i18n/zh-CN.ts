@@ -2539,8 +2539,10 @@ export const zhCN: Record<TranslationKey, string> = {
   "log.result_refused_not_written": "AI 结果没有可用的章节正文或未通过检查，未写入。",
   "log.stopped_result_not_written": "研究已停止，结果未写入。",
   "log.topic_write_failed_0": "写入卡片失败：{0}",
+  "log.map_damaged_0": "心智图文件坏了：{0}",
   "error.topic_state_change_rollback_failed": "卡片状态转换失败，且无法完整恢复",
   "error.map_transaction_stale": "笔记或地图已在其他地方被更改，无法再撤销或重做此更改。",
+  "error.map_rescue_no_copy": "VAM 留的完整内容也读不到。文件没有改动。",
   "error.batch_remove_rollback_failed": "批量移除失败，且无法完整恢复",
   "error.copy_rollback_restore_failed": "复原复制失败，且无法完整回复",
   "error.batch_copy_rollback_failed": "批量复制失败，且无法完整恢复",
@@ -2906,6 +2908,12 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.clipboard_text_outline_line": "第 {0} 行：粘贴的大纲不合法，没有粘贴任何内容。",
   "ui.clipboard_text_outline": "粘贴的大纲不合法，没有粘贴任何内容。",
   "ui.clipboard_pasting_0": "正在粘贴 {0} 张卡片，请稍候。",
+  "ui.clipboard_brackets_left_cut_0":
+    "最上层的卡片不能加摘要括号，所以{0}没有跟过去，文字留在原处，变成文字区块。要一起搬，请先复原，再把分支拖到一张卡片上；或重新剪切，选一张卡片粘贴。",
+  "ui.clipboard_brackets_left_copy_0":
+    "最上层的卡片不能加摘要括号，所以没有复制{0}。要一起复制，请先复原，再选一张卡片粘贴到它下面。",
+  "ui.clipboard_brackets_hidden_0":
+    "摘要括号{0}也跟过来了，但这张心智图现在的排列画不出来。到“排版”选“向右排列”就看得到。",
   "ui.settings_group_quality": "质量、时间与用量",
   "ui.settings_ai_task_timeout_cost": "调高让长任务做完，但等得更久",
   "ui.settings_find_videos_name": "研究时找视频",
@@ -3227,6 +3235,11 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.map_saved_but_reference_update_failed_0":
     "心智图已保存，但卡片笔记里记的关联没有跟着更新。要更新，在 Obsidian 的命令面板运行“维护与诊断…”，选“刷新 VAM 数据”。原因：{0}",
   "ui.map_copy_unwritten_0": "有 {0} 张卡片的笔记还没存成文件，内容都还在。下次打开 Obsidian 会自动再存。",
+  "ui.map_rescue_offer_0_1": "“{0}”的文件坏了，打不开。VAM 留着 {1} 的完整内容。",
+  "ui.map_rescue_do": "恢复这张图",
+  "ui.map_rescue_do_all": "全部恢复",
+  "ui.map_rescue_offers_0_1": "{0} 张思维导图的文件坏了，打不开（{1}）。VAM 都留着完整内容。",
+  "ui.map_rescue_done_0": "恢复了 {0} 张思维导图。",
   "ui.settings_preview_size_desc": "鼠标移到卡片时，预览卡的大小。",
   "ui.settings_map_folder_desc_0": "在 {0}/ 下面。改名会连同既有文件一起搬。",
   "ui.settings_advanced_name": "高级",

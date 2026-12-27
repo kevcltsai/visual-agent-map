@@ -2716,9 +2716,11 @@ export const en = {
     "The AI result had no usable chapter text or failed the safety check; it was not written.",
   "log.stopped_result_not_written": "Research stopped; the result was not written.",
   "log.topic_write_failed_0": "Writing the card failed: {0}",
+  "log.map_damaged_0": "The map file is damaged: {0}",
   "error.topic_state_change_rollback_failed": "Changing the card state failed and could not be fully undone",
   "error.map_transaction_stale":
     "This change can no longer be undone or redone because the notes or the map were changed elsewhere.",
+  "error.map_rescue_no_copy": "The full content VAM kept cannot be read either. The file was not changed.",
   "error.batch_remove_rollback_failed": "Batch removal failed and could not be fully undone",
   "error.copy_rollback_restore_failed": "Undoing the copy failed and could not be fully restored",
   "error.batch_copy_rollback_failed": "Batch copy failed and could not be fully undone",
@@ -3111,6 +3113,12 @@ export const en = {
   "ui.clipboard_text_outline_line": "Line {0}: the pasted outline is not valid, so nothing was pasted.",
   "ui.clipboard_text_outline": "The pasted outline is not valid, so nothing was pasted.",
   "ui.clipboard_pasting_0": "Pasting cards: {0}. Please wait.",
+  "ui.clipboard_brackets_left_cut_0":
+    "A summary bracket cannot stand over top cards, so {0} did not move. The words stay where they were, as a text block. To move them too, undo, then drag the branch onto a card, or cut it again, select a card and paste.",
+  "ui.clipboard_brackets_left_copy_0":
+    "A summary bracket cannot stand over top cards, so {0} was not copied. To copy it too, undo, select a card and paste under it.",
+  "ui.clipboard_brackets_hidden_0":
+    "The summary bracket {0} came along too, but this map's arrangement cannot show it. Choose “Lay out to the right” under Layout to see it.",
   "ui.settings_group_quality": "Quality, time and usage",
   "ui.settings_ai_task_timeout_cost": "Higher lets long tasks finish but you wait longer",
   "ui.settings_find_videos_name": "Find videos while researching",
@@ -3462,6 +3470,13 @@ export const en = {
     "The map is saved, but the links kept in its card notes were not updated. To update them, run “Maintenance and diagnostics…” from Obsidian's command palette and choose “Refresh VAM data”. Cause: {0}",
   "ui.map_copy_unwritten_0":
     "The notes of {0} cards are not saved as files yet. Nothing is lost: VAM saves them the next time Obsidian starts.",
+  "ui.map_rescue_offer_0_1":
+    "The file of “{0}” is damaged and cannot be opened. VAM has kept the whole map as it was at {1}.",
+  "ui.map_rescue_do": "Restore this map",
+  "ui.map_rescue_do_all": "Restore all",
+  "ui.map_rescue_offers_0_1":
+    "The files of {0} mind maps are damaged and cannot be opened ({1}). VAM kept the full content of each.",
+  "ui.map_rescue_done_0": "{0} mind maps are back.",
   "ui.settings_preview_size_desc": "Size of the preview card when you hover a card.",
   "ui.settings_map_folder_desc_0": "Inside {0}/. Renaming moves existing files too.",
   "ui.settings_advanced_name": "Advanced",

@@ -271,6 +271,17 @@ test('picked files go through the same path: refused and accepted alike', async 
   assert.equal((await h.onDisk()).length, 1);
 });
 
+test('a picker that waits for its one picture is told once it is on the map, and never when the file is refused or the map was left', async () => {
+  const h = await harness(); const told = [];
+  await h.view.imageDrop.insertCanvasImages([file(new TextEncoder().encode('x').buffer, { type: 'image/png', name: 'x.png' })], { x: 0, y: 0 }, id => told.push(id));
+  assert.equal(told.length, 0, 'refused');
+  await h.view.imageDrop.insertCanvasImages([file(png(100, 50), { name: 'ok.png' })], { x: 5, y: 6 }, id => told.push(id));
+  assert.deepEqual(told, [(await h.onDisk())[0].id]);
+  let attrs; h.view.contentEl.createEl = (_tag, options) => { attrs = options.attr; return { addEventListener() {}, click() {}, remove() {} }; };
+  h.view.imageDrop.openCanvasImagePicker({ x: 1, y: 2 }, () => {}); assert.equal('multiple' in attrs, false, 'one picture only');
+  h.view.imageDrop.openCanvasImagePicker({ x: 1, y: 2 }); assert.equal('multiple' in attrs, true);
+});
+
 test('D6 counter-example 5: a clipboard with the private format goes to the clipboard group even when it carries an image file', async () => {
   const h = await harness();
   const calls = [];

@@ -69,7 +69,7 @@ import { ChatTaskDetail, letGoOf } from "./chat-task-detail";
 import { ChatChips } from "./chat-chips";
 import { ChatTaskLine } from "./chat-task-line";
 import { ModelMenu } from "./model-menu";
-import { renderExampleTiles } from "./map-chat-example-tiles";
+import { StartWays } from "./map-chat-example-tiles";
 import { OpeningTip } from "./map-chat-opening-tip";
 import { offersDue, upgradeChoices } from "./map-chat-doubt";
 export { openingScreenHost } from "./opening-screen-port";
@@ -92,40 +92,6 @@ export function expandFailureLine(title: string, reason: string): MapChatLine {
 
 let panelSequence = 0;
 
-/**
- * The opening screen's examples: what a person wants to do, not how the map does it (owner 2026-12-26; before, a picture, atomic
- * concepts and bottom-up stood here). Each is shown as a small picture of its result; `slot` is the blank the field selects.
- */
-const MAP_CHAT_EXAMPLES = [
-  {
-    book: false,
-    thumb: "learn",
-    label: "ui.map_chat_example_learn",
-    prompt: "ui.map_chat_example_learn_prompt",
-    slot: "ui.map_chat_example_learn_slot"
-  },
-  {
-    book: false,
-    thumb: "compare",
-    label: "ui.map_chat_example_compare",
-    prompt: "ui.map_chat_example_compare_prompt",
-    slot: "ui.map_chat_example_compare_slot"
-  },
-  {
-    book: false,
-    thumb: "plan",
-    label: "ui.map_chat_example_plan",
-    prompt: "ui.map_chat_example_plan_prompt",
-    slot: "ui.map_chat_example_plan_slot"
-  },
-  {
-    book: true,
-    thumb: "book",
-    label: "ui.map_chat_example_book",
-    prompt: "ui.map_chat_example_book_prompt",
-    slot: "ui.map_chat_example_book_slot"
-  }
-] as const;
 /**
  * The map's AI chat window: messages, draft, reference chips and the open or collapsed state. It lives on the view, builds
  * its elements once, and is put back into each repaint of the map (see {@link mount}); nothing here talks to the AI.
@@ -168,7 +134,11 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
   private logEl!: HTMLElement;
   private heroActionsEl!: HTMLDivElement;
   private emptyMapEl!: HTMLButtonElement;
-  private examplesEl!: HTMLDivElement;
+  /** The opening screen's ways to start: the tiles, the rows under them and the key that opens those. */
+  readonly startWays = new StartWays(
+    () => this.host.startWay,
+    (text, slot, book) => this.fillDraft(text, slot, book)
+  );
   private liveEl!: HTMLElement;
   private statusEl!: HTMLElement;
   private inputEl!: HTMLTextAreaElement;
@@ -1763,15 +1733,12 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     this.heroActionsEl = this.bodyEl.createDiv({ cls: "vam-map-chat-hero-actions" });
     this.heroActionsEl.hidden = true;
     this.openingTip.build(this.heroActionsEl);
-    this.examplesEl = this.heroActionsEl.createDiv({
-      cls: "vam-map-chat-examples",
-      attr: { role: "group", "aria-label": t("ui.map_chat_examples_label") }
-    });
-    this.renderExamples();
-    this.emptyMapEl = this.heroActionsEl.createEl("button", {
-      cls: "vam-map-chat-empty-map",
-      text: t("ui.create_an_empty_mind_map"),
-      attr: { type: "button" }
+    this.startWays.build(this.heroActionsEl, `${this.id}-more-ways`, () => {
+      this.emptyMapEl = this.heroActionsEl.createEl("button", {
+        cls: "vam-map-chat-empty-map",
+        text: t("ui.create_an_empty_mind_map"),
+        attr: { type: "button" }
+      });
     });
     this.emptyMapEl.hidden = true;
     this.emptyMapEl.addEventListener("click", () => this.host.createEmptyMap?.());
@@ -1956,8 +1923,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     this.guideTitleEl.setText(t("ui.map_chat_empty_heading"));
     this.logLabelEl.setText(t("ui.map_chat_log_label"));
     this.emptyMapEl.setText(t("ui.create_an_empty_mind_map"));
-    this.examplesEl.setAttr("aria-label", t("ui.map_chat_examples_label"));
-    this.renderExamples();
+    this.startWays.render();
     this.openingTip.render();
     this.chipsEl.setAttr("aria-label", t("ui.map_chat_references"));
     this.inputEl.setAttr("aria-label", t("ui.map_chat_input_label"));
@@ -2010,10 +1976,6 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     }
   }
 
-  /** The opening screen's examples: each fills the field with a sentence and selects its one blank, so typing replaces it. */
-  private renderExamples(): void {
-    renderExampleTiles(this.examplesEl, MAP_CHAT_EXAMPLES, (text, slot, book) => this.fillDraft(text, slot, book));
-  }
   /** Puts `text` in the message field and selects `slot` in it, so typing replaces it. Never sends: sending is the owner's own key. */
   fillDraft(text: string, slot: string, book = false): void {
     this.inputEl.value = text;

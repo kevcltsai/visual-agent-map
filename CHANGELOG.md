@@ -126,6 +126,7 @@
 - "Tidy map" no longer says that summary brackets stay behind: they move with their cards.
 - When AI moves a card to another branch, the cards there and in the branch it left stay as you arranged them: the place it left closes up, and only cards in its way make room. Before, whole branches were arranged again.
 - Moving a card out of a summary bracket no longer throws other cards far across the map.
+- More ways to start a mind map, on the opening screen: "Start from a picture" and "Break into small ideas" are back beside the four that were there. "More ways to start" opens four more: think a decision through, use your own picture, import an outline, and import an OPML or FreeMind file. A press only fills in a sentence or opens a window; nothing is sent to AI until you send it.
 
 ## [0.40.0] - 2026-12-25
 

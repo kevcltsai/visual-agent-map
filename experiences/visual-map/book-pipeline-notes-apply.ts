@@ -1,6 +1,7 @@
 import { t } from "../../i18n";
 import { programStampRaw } from "../../core/book-pipeline/body-integrity";
 import { undoApplied } from "../../core/book-pipeline/notes-apply";
+import { undoneWords } from "../../core/note-user-words";
 import type { NotesApplyResult } from "./book-pipeline-run";
 import type { NoteWriteResult } from "./book-pipeline-callouts";
 
@@ -191,7 +192,7 @@ export class BookNotesApply {
         const result = undoApplied(text, last.edits);
         outcome = { restored: result.restored, skipped: result.skipped };
         // Putting the program's earlier text back is a program write too: the fingerprint follows when the chapter was untouched.
-        return programStampRaw(text, result.text);
+        return programStampRaw(text, undoneWords(text, result.text));
       });
       if (written === "refused" || !outcome) return this.ports.notice(t("ui.book_note_undo_refused"));
     } catch {

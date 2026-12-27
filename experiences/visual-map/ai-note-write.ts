@@ -308,7 +308,7 @@ export interface NoteTextStore {
   updateNoteRawGuarded(
     path: string,
     transform: (content: string) => string,
-    options?: { expectedContent?: string; authorize?: () => boolean }
+    options?: { expectedContent?: string; authorize?: () => boolean; byAi?: boolean }
   ): Promise<"written" | "discarded">;
 }
 export interface NoteTextWriterHost {
@@ -375,7 +375,8 @@ export class NoteTextWriter {
       if (!repo.hasNote(path)) return { answer: "gone" };
       const outcome = await repo.updateNoteRawGuarded(path, () => next, {
         expectedContent: raw,
-        authorize: () => !stopped()
+        authorize: () => !stopped(),
+        byAi: !job.byUser
       });
       if (outcome === "written")
         return {

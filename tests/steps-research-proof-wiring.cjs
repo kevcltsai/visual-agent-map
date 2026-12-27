@@ -1082,3 +1082,18 @@ test('a quick research never writes the record', async () => {
   await h.run({ request: { researchMode: 'research', researchDepth: 'fast' } });
   assert.equal((await h.note()).researchChecked, undefined);
 });
+
+test('a full research that finds the user\'s own number on no page neither cuts it, nor marks it, nor asks about it', async () => {
+  const mine = 'My budget stops at 83,500 a month.';
+  let asked = [];
+  const facts = (_options, { cited }) => { asked = cited.map(item => item.text); return proofReply(); };
+  const h = await harness({ read: true, detail: `Peru used 4,120 bags of tea. [a](${READ})\n\nPeru exported 9,870 bags of tea. [a](${READ})`, script: { proof: facts } });
+  h.host.proofPorts.pageFetch = () => async request => ({ status: 200, url: request.url, headers: { 'content-type': 'text/plain' }, text: 'Peru used 4,120 bags of tea.' });
+  h.contents.set(h.node.path, h.raw().replace('Old text.', `Old text. ${mine}`));
+  await h.hydrate();
+  await h.run({ request: { researchMode: 'research', researchDepth: 'normal', updateMode: 'fresh' }, start: { readRaw: async path => h.contents.get(path), backupNote: async () => ({ ok: true, path: 'b.md' }) } });
+  const { detail } = await h.note();
+  assert.ok(asked.length && !asked.some(text => text.includes('83,500')), asked.join());
+  assert.ok(detail.split('\n').some(line => line.endsWith(mine)), detail);
+  assert.doesNotMatch(detail.split('### Update log')[0], /9,870/, 'the AI\'s own is cut');
+});

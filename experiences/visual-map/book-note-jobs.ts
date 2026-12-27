@@ -32,11 +32,13 @@ import {
   type ApplyNotesRequest
 } from "../../core/steps/book-pipeline/apply-notes";
 import { applyReplies, snapshotNotes, type AppliedEdit, type ApplyOutcome } from "../../core/book-pipeline/notes-apply";
+import { findNotes } from "../../core/book-pipeline/book-notes";
 import { detailBlockOf } from "../../core/book-pipeline/note-sections";
 import { parseBookPlanDecisions, parseImageSlots } from "../../core/book-pipeline/plan-text";
 import { effectiveSettings } from "../../core/book-pipeline/settings";
 import { coverSourceKey } from "../../core/book-pipeline/cover-block";
 import { translate, type ContentLanguage } from "../../i18n";
+import type { AskedEdit } from "../../core/note-user-words";
 import type { MapDocument } from "../../map-model";
 import { choosePictures, latestSlotsRecord, shortHash } from "../../core/book-pipeline/image-slots";
 import { untilAborted } from "../../core/abort";
@@ -46,6 +48,14 @@ import { type PictureJob, type PictureSearch, PictureSearcher, offText } from ".
 import { bookScopeRoot } from "../../core/book-tree";
 import { BookPipelineRunError, internalCode } from "./book-pipeline-run-error";
 import type { BookPipelinePorts, PipelineCard } from "./book-pipeline-run";
+
+/** The chapter notes as the reader's notes are applied to them. */
+export interface ChapterNotesPort {
+  readText(path: string): Promise<string>;
+  write(path: string, transform: (text: string) => string): Promise<"written" | "unchanged" | "refused">;
+  /** `next`, an AI's text over `text`, with the user's own words it left out put back. `asked`: the notes it answers. */
+  keepWords?(path: string, text: string, next: string, asked: AskedEdit): string;
+}
 
 /** What a job asks of the run that owns it. */
 export interface BookNoteJobsHost {
@@ -319,6 +329,8 @@ export class BookNoteJobs {
     if ((await this.ports.readCard(path).catch(() => undefined))?.aiLocked) throw new BookPipelineRunError("ai_locked");
     refuseIfGone();
     let outcome: ApplyOutcome | undefined;
+    const asks = items.flatMap(item => findNotes(item.text).map(ask => ask.note));
+    const asked = { said: asks.join("\n"), noted: true as const };
     const written = await notes.write(path, text => {
       // The last gate, inside the write: a cancel that came while the writer waited changes nothing.
       if (gone()) {
@@ -332,7 +344,8 @@ export class BookNoteJobs {
         refused.map(r => r.id)
       );
       // The AI's rewrite is a program write: a chapter that was as the program left it keeps a matching fingerprint (a hand edit stays one).
-      return programStampRaw(text, outcome.text);
+      const next = programStampRaw(text, outcome.text);
+      return notes.keepWords?.(path, text, next, asked) ?? next;
     });
     // A cancel that arrives after the transform has written is too late to undo anything: the job finishes normally (undo record,
     // highlight, seams). Only a job that wrote nothing reports the cancel.

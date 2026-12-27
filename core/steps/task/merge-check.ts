@@ -1,3 +1,4 @@
+import { withoutEarlierText } from "../../earlier-text";
 import { squeezed } from "../research-proof/outcome";
 import { sectionLookup, type DetailTemplate } from "../../../ai/detail-templates";
 import { fencedLines } from "../../../ai/markdown-blocks";
@@ -74,7 +75,7 @@ function withoutUpdateLog(text: string, logHeadings: string[]): string {
 
 /** `text` without its log sections (Update log, Research notes). Code blocks are no headings, and footnote definitions stay. */
 export function withoutLogSections(text: string): string {
-  const lines = text.split("\n"),
+  const lines = withoutEarlierText(text).split("\n"),
     fenced = fencedLines(lines);
   let skipping = 0;
   return lines
@@ -397,7 +398,7 @@ const FOOTNOTE_DEFINITION = /^[ \t]*(?:>[ \t]*)*\[\^([^\]\s]+)\]:[ \t]*(.*?)(?:[
 const FOOTNOTE_REF = /\[\^([^\]\s]+)\](?!\(|:)/g;
 
 /** The footnote definitions of a text outside code: id to the definition text. */
-function footnoteDefinitions(text: string): Map<string, string> {
+export function footnoteDefinitions(text: string): Map<string, string> {
   const lines = text.replace(/\r\n/g, "\n").split("\n");
   const code = fencedLines(lines);
   const out = new Map<string, string>();
@@ -413,7 +414,7 @@ function footnoteDefinitions(text: string): Map<string, string> {
  * pointed at the new definition with the same source (same URL, else the same text); when the new note has none, the marker
  * is removed and the old definition's URL (or text) is added at the end of the line.
  */
-function remapFootnotes(line: string, oldDefinitions: Map<string, string>, detail: string): string {
+export function remapFootnotes(line: string, oldDefinitions: Map<string, string>, detail: string): string {
   if (!/\[\^/.test(line)) return line;
   const fresh = footnoteDefinitions(detail);
   const byKey = new Map<string, string>();

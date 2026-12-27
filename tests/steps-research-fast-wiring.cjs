@@ -7,6 +7,7 @@ const assert = require('node:assert/strict');
 const waits = [], realSetTimeout = global.setTimeout;
 global.setTimeout = (run, ms, ...rest) => { if (ms !== 60_000 && ms !== 120_000) return realSetTimeout(run, ms, ...rest); waits.push(ms); return realSetTimeout(run, 0, ...rest); };
 const { load } = require('./support.cjs');
+const { withoutEarlierText } = load('core/earlier-text.ts');
 const { harness, raHarness, raFinished, goodPlan, reportFig1, allIds, startRaw, poll: until, settled, gates, found, figures, answer, fast, notices } = require('./support-research-plan.cjs');
 
 const backups = h => [...h.contents].filter(([path]) => /note-versions/.test(path));
@@ -818,7 +819,7 @@ test('R2 M7: undo of an integration brings back the card\'s old aligned-to with 
   const afterRun = await aligned();
   const root = async () => (await h.repo.readNote(h.root.path, h.view.map)).detail;
   const newText = await root();
-  assert.ok(!newText.includes('old text'), 'the root was integrated');
+  assert.ok(!withoutEarlierText(newText).includes('old text'), 'the root was integrated');
   const hydrate = async () => { for (const node of h.view.map.nodes) h.view.notes.set(node.id, await h.repo.readNote(node.path, h.view.map)); };
   // Undo the run (one step; an older build left one step per card) until the root's text is the old one.
   let guard = 0;

@@ -1,3 +1,5 @@
+import { withoutEarlierText } from "../../core/earlier-text";
+import { userWordsOf } from "../../core/user-words-write";
 import { type RunStyle } from "../../ai/note-style-store";
 import type { AiResult } from "../../ai/types";
 import type { PlanBlocks } from "./plan-blocks";
@@ -556,7 +558,9 @@ export class TopicIntegration {
         const language = this.plugin.settings.language;
         const run = synthesisRun!;
         // A planned parent that is written anew is made from its subtopics: its own old text would bring the old figures back.
-        const ownDetail = updateMode === "fresh" && this.planBriefs.has(node.path) ? "" : note.detail;
+        const ownDetail =
+          updateMode === "fresh" && this.planBriefs.has(node.path) ? "" : withoutEarlierText(note.detail);
+        const ownWords = userWordsOf(note);
         lookedUp = basisLookedUp({
           own: { ...note, detail: ownDetail },
           fresh: updateMode === "fresh",
@@ -586,6 +590,7 @@ export class TopicIntegration {
             ancestors: await this.host.cards().ancestorContext(node, options?.outputLanguage ?? language, above),
             ancestorPath: await this.host.cards().ancestorPathContext(node, above),
             userTexts: this.host.cards().userTextContext(node.id),
+            ...(ownWords ? { ownWords } : {}),
             ...this.host.cards().summaryDirections(node.id),
             workingFindings: note.newFindings,
             onWorkingFindingsSent: sent => {

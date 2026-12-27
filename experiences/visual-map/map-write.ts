@@ -1,3 +1,4 @@
+import type { KeptOfUser } from "../../core/user-words-write";
 import { type SummaryItem } from "./canvas-items";
 import { type CrossMapPaste } from "./cross-map-paste";
 import { CardTaskContext } from "./card-task-context";
@@ -507,7 +508,9 @@ export class MapWrite {
     /** Where the undo entry goes (default: the history); the picture placement folds its two entries before they reach it. */
     sink: (entry: Action) => void = entry => this.history.push(entry),
     /** Chat writes: the AI-card refusal (true, content) or only the AI lock ("lock", a rename) is checked on the bytes at the write, not on this view's cached note. */
-    rejectAiCard: boolean | "lock" = false
+    rejectAiCard: boolean | "lock" = false,
+    /** Told what an AI's text kept of the user's sentences. */
+    kept?: (kept: KeptOfUser) => void
   ): Promise<"written" | "discarded"> {
     this.session.assertWritable(node.path);
     const current = await this.plugin.repo.readNote(node.path, this.map ?? undefined),
@@ -531,18 +534,22 @@ export class MapWrite {
       return "written";
     // A write the guarded commit discarded changed nothing: no undo step, no task stop, no cache update.
     if (
-      (await this.plugin.repo.updateNoteGuarded(
-        node.path,
-        patch,
-        rejectAiCard === "lock" ? { rejectAiLock: true } : { rejectAiCard }
-      )) === "discarded"
+      (await this.plugin.repo.updateNoteGuarded(node.path, patch, {
+        ...(rejectAiCard === "lock" ? { rejectAiLock: true } : { rejectAiCard }),
+        ...(kept ? { kept } : {})
+      })) === "discarded"
     )
       return "discarded";
     const after = await this.plugin.repo.readNote(node.path, this.map ?? undefined);
     const written = followsSummary ? after : null;
     const marks = followingMarks(patch, current, after);
+    // An AI's text says who wrote the Detail, and an old conclusion of the user's may have gone into it.
+    if (patch.aiDetail && (patch.detail !== undefined || after.detail !== current.detail)) {
+      before.detail = current.detail;
+      before.detailAiHash = current.detailAiHash ?? "";
+    }
     // Undo and redo put text back only over the text this step left: words typed in the note since stay, and the step refuses.
-    const typed = NOTE_TEXT_FIELDS.filter(key => key in patch);
+    const typed = NOTE_TEXT_FIELDS.filter(key => key in patch || key in before);
     const unchangedSince = async (repo: Repository, from: Note | NotePatch): Promise<Note> => {
       const latest = await repo.readNote(node.path, this.map ?? undefined);
       if (typed.some(key => (latest[key] ?? "") !== ((from as Partial<Note>)[key] ?? "")))

@@ -1,3 +1,4 @@
+import { withoutEarlierText } from "../../core/earlier-text";
 import { settledTexts, withoutSettled } from "../../core/conclusion-base";
 import { type ContentLanguage, type NoteLanguage } from "../../i18n";
 import type { AiResult, ReasoningLevel, TaskContext } from "../../ai/types";
@@ -57,7 +58,7 @@ export function chartGuard(
   mode: WritebackMode,
   record: WritebackRecord
 ): Pick<QueuedCharts, "updateMode" | "preserve"> {
-  return { updateMode: mode, preserve: charted => chartPreserves(record, charted) };
+  return { updateMode: mode, preserve: charted => chartPreserves(record, withoutEarlierText(charted)) };
 }
 
 /**

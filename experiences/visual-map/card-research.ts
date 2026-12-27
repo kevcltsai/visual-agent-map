@@ -3,6 +3,8 @@
  * charts, and the undo step of each. Whoever starts one (a batch, the chats, a picture book) hears the stages and gets one outcome.
  * It imports neither obsidian nor the view.
  */
+import { userWordsOf } from "../../core/user-words-write";
+import { withoutEarlierText } from "../../core/earlier-text";
 import {
   chartGuard,
   readOriginal,
@@ -566,7 +568,7 @@ export class CardResearchRun {
           // What a later research dropped from the Detail this run started from is put back; the write is never refused for it.
           return mode === "merge" && latest.detail.trim() && !options.pipeline
             ? keepOldContent({
-                oldDetail: latest.detail,
+                oldDetail: withoutEarlierText(latest.detail),
                 newDetail: composed,
                 superseded: options.superseded ?? [],
                 own,
@@ -922,16 +924,18 @@ export class CardResearchRun {
     const detailTemplate = runStyle.template;
     const anchorText = options.anchorContext?.(outputLanguage) || undefined;
     const mapTree = options.pipeline ? null : options.mapTree?.(instructionLanguageOf(outputLanguage));
+    const ownWords = userWordsOf(note);
     const context: TaskContext = withThinkingOrigin(
       {
         title: note.title,
         summary: summaryForPrompt(note.summary, outputLanguage),
         rules: "",
-        detail: note.detail,
+        detail: withoutEarlierText(note.detail),
         task: note.prompt,
         ancestors: (await options.ancestors?.(outputLanguage)) ?? "",
         ...(options.ancestorPath ? { ancestorPath: await options.ancestorPath() } : {}),
         userTexts: options.userTexts?.() ?? "",
+        ...(ownWords ? { ownWords } : {}),
         // Only when there is text: a topic without anchors keeps the exact request it had before.
         ...(anchorText ? { anchorContext: anchorText } : {}),
         ...(mapTree ? { mapTree: mapTree.text } : {}),

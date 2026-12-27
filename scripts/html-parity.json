@@ -819,6 +819,9 @@
     "Note.detailAiHash": {
       "why": "ai"
     },
+    "Note.detailWords": {
+      "why": "ai"
+    },
     "Note.summaryAiHash": {
       "why": "ai"
     },

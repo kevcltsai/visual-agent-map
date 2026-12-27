@@ -65,7 +65,7 @@ import { ChatResume } from "./chat-resume";
 import { ChatImprove } from "./chat-improve";
 import { ChatResizer } from "./chat-resizer";
 import { ChatBookAsk } from "./chat-book-ask";
-import { ChatTaskDetail } from "./chat-task-detail";
+import { ChatTaskDetail, letGoOf } from "./chat-task-detail";
 import { ChatChips } from "./chat-chips";
 import { ChatTaskLine } from "./chat-task-line";
 import { ModelMenu } from "./model-menu";
@@ -429,9 +429,9 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
       locateTopic: id => this.host.locateTopic?.(id),
       messages: () => this.messages,
       selectTopics: ids => this.host.selectTopics?.(ids),
-      // Words the user is typing stay as they are.
-      draft: text => void (this.inputEl.value.trim() || this.fillDraft(text, "")),
+      draft: text => void (this.inputEl.value.trim() || this.fillDraft(text, "")), // what the user is typing stays
       hasRetry: () => !!this.host.retry,
+      letGo: (line, message) => letGoOf(line, message, this.messages, this.host, () => this.renderLog()),
       needsLook: line => this.imageParts.needsLook(line),
       buildPlan: (list, plan, message) => this.planCard.buildPlan(list, plan, message)
     }));

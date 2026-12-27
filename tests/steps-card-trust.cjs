@@ -39,6 +39,14 @@ test('no web source is not the same as 1: a card that was looked up and then edi
   for (const note of [based('mixed'), based('memory'), researched({ researchRetrievedAt: undefined }), researched({ researchMode: undefined })]) assert.equal(noWebSource(note), true);
 });
 
+test('a researched card that kept a sentence of the user is as good as without it; what the user changes after the research is not', () => {
+  const { mixedDetailHash } = load('core/detail-ai-hash.ts', { obsidian });
+  const detail = `${prose.detail}\n\n> [!note] 你寫的內容\n> 我的底線是每坪 2,500 元。`;
+  const note = checked(researched({ detail, detailAiHash: mixedDetailHash(detail) }));
+  assert.equal(trustLevel(note), 3);
+  assert.equal(trustLevel({ ...note, detail: detail.replace('3,000', '4,000') }), 1);
+});
+
 test('a map built by the AI, or researched without the web, is 1', () => {
   assert.equal(trustLevel({ ...prose, status: 'idea', researchMode: 'local', summaryTextHash: summaryTextHash(prose.summary) }), 1);
   assert.equal(trustLevel(researched({ researchMode: 'local' })), 1, 'web off: the AI wrote it from its own knowledge');

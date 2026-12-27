@@ -48,6 +48,8 @@ export interface JudgeRead extends NoteText {
   /** An AI card: read as a basis, never written. */
   detailBy?: "ai" | "user";
   summaryBy?: "ai" | "user";
+  /** Says which passages are the user's own sentences; absent when the user asked for the change of the numbers. */
+  theirs?: (passage: string) => boolean;
 }
 
 /** "own": the number of the summary is the user's and stays; "cited": the change would differ from the card that number comes from. */
@@ -316,7 +318,9 @@ export function proofJudge(
             : userSummaries.has(id) &&
                 dropsOwnNumber(before.get(id) as NoteText, note, edit, userSummaries.get(id) as UserSummary)
               ? "own"
-              : undefined;
+              : read.theirs?.(edit.old)
+                ? "own"
+                : undefined;
           if (reason) return reason;
           const done = applyTreeEdit({ ...note, locked: false, readonly: false, cardNotes: notesOf(read) }, edit, {
             others,

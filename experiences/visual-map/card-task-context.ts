@@ -1,3 +1,4 @@
+import { withoutEarlierText } from "../../core/earlier-text";
 import { hasFullResearch } from "../../core/card-depth";
 import { handwritingRequest } from "../../ai/note-style-handwriting";
 import { isPureAiDetail } from "../../core/detail-ai-hash";
@@ -341,7 +342,7 @@ export class CardTaskContext {
       if (given === "summary" && note.detail.trim()) summaryOnly++;
       const staleOutcome = options.stale?.get(source.path);
       // The update log keeps the conclusions of earlier runs: a planned parent must not read them as the card's current ones.
-      const detail = (options.fullPaths ? withoutLogSections(note.detail) : note.detail).trim();
+      const detail = (options.fullPaths ? withoutLogSections(note.detail) : withoutEarlierText(note.detail)).trim();
       const content = [
         staleOutcome ? staleSourceNote(staleOutcome, language) : "",
         `${labelCurrentSummary(language)}: ${summaryForPrompt(note.summary, language) || translateNote(noteLanguageOf(language), "detail.no_conclusion_yet")}`,

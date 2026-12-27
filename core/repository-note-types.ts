@@ -36,6 +36,8 @@ export interface Note extends PipelineFields {
   previewAutoHash: string;
   /** Frontmatter `detail-ai-hash` (see core/detail-ai-hash.ts); `""` = none. */
   detailAiHash?: string;
+  /** Read only: which sentences of the Detail the AI wrote (core/user-words-store.ts, not in the note); absent when nobody knows. */
+  detailWords?: string;
   /** Frontmatter `summary-ai-hash`; `""` = none. */
   summaryAiHash?: string;
   /** Frontmatter `summary-text-hash` (see core/detail-ai-hash.ts); `""` = none. */
@@ -134,7 +136,9 @@ export interface Note extends PipelineFields {
   /** `research-retrieved-at`, when a research last retrieved from the web (ISO, replaced each time); absent on a card that never did, or did before 0.37. In a patch, `null` removes it. */
   researchRetrievedAt?: string | null;
 }
-export type NotePatch = Partial<Omit<Note, "model" | "reasoning" | "researchUnsourced" | "researchChecked">> & {
+export type NotePatch = Partial<
+  Omit<Note, "model" | "reasoning" | "researchUnsourced" | "researchChecked" | "detailWords">
+> & {
   /** Write-only: a proofread's mark, stamped with the saved prose by the repository; `null` removes every mark. */
   researchUnsourced?: { count: number } | null;
   /** Write-only: `true` records that this saved prose was found all matched, "part" that it was compared but not all found (stamped by the repository); `null` removes every record. */
@@ -148,4 +152,12 @@ export type NotePatch = Partial<Omit<Note, "model" | "reasoning" | "researchUnso
    * `rewrite` (a fresh rewrite) always records it; `follow-up` (a program step such as a chart) updates it only when it matched.
    */
   aiDetail?: "result" | "rewrite" | "follow-up";
+  /** Written only, with `aiDetail`: the user's own message this write answers. It says which of their sentences they want changed. */
+  userSaid?: string;
+  /** Written only, with `userSaid`: it answers the reader's notes in the text, so what they stand on may change. */
+  userNoted?: true;
+  /** Written only, with `aiDetail`: the user pressed the button that lets the sentences go this write leaves out. */
+  letGo?: true;
+  /** Written only: the cards this Detail was put together from. What the user wrote in them is kept as what they wrote in this one. */
+  madeFrom?: readonly Pick<Note, "title" | "summary" | "detail" | "detailAiHash" | "detailWords" | "summaryTextHash">[];
 };

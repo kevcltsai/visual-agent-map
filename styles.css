@@ -3778,3 +3778,25 @@ h3 > .vam-read-kind { margin-inline-start: 10px; }
 .vam-note-export-told > span { overflow: hidden; padding: 3px 4px 3px 12px; text-overflow: ellipsis; white-space: nowrap; }
 .vam-toolbar .vam-note-export-told button { flex: none; height: auto; padding: 3px 8px; border: 0; border-radius: 14px; background: transparent; box-shadow: none; font-size: inherit; cursor: pointer; }
 .vam-toolbar .vam-note-export-told button:focus-visible { outline: 2px solid var(--interactive-accent); outline-offset: 1px; }
+/* A picture in a card's note that can be tried out: the picture with its button, or the running figure in its place. */
+.vam-live-figure { position: relative; }
+/* The editor makes a picture only as wide as its content. */
+.markdown-source-view.mod-cm6 .internal-embed.vam-live-figure.is-running { display: block; width: 100%; max-width: 100%; }
+.vam-live-figure.is-running > :not(.vam-live-figure-stage) { display: none; }
+.vam-live-figure > img.vam-live-figure-dark { max-width: 100%; }
+.theme-light .vam-live-figure > img.vam-live-figure-dark { display: none; }
+.theme-dark .vam-live-figure.has-dark:not(.is-running) > .vam-live-figure-dark { display: block; }
+.theme-dark .vam-live-figure.has-dark img:not(.vam-live-figure-dark) { display: none; }
+/* At the bottom: the top corner is where Obsidian puts its own zoom button in the editor. */
+.vam-live-figure > button.vam-live-figure-play { position: absolute; z-index: 1; inset-block-end: 8px; inset-inline-end: 8px; display: inline-flex; align-items: center; gap: 6px; height: auto; padding: 5px 12px 5px 9px; border: 1px solid var(--background-modifier-border); border-radius: 14px; background: var(--background-primary); color: var(--text-normal); font-size: var(--font-ui-small); cursor: pointer; }
+.vam-live-figure > button.vam-live-figure-play:hover { border-color: var(--interactive-accent); }
+.vam-live-figure-play span { display: inline-flex; }
+.vam-live-figure-frame { display: block; width: 100%; aspect-ratio: var(--vam-live-figure-shape, 16 / 10); border: 0; }
+.vam-live-figure-controls { display: grid; gap: 6px; padding-top: 6px; font-size: var(--font-ui-small); }
+.vam-live-figure-controls label { display: grid; grid-template-columns: minmax(64px, max-content) minmax(0, 1fr) minmax(56px, max-content); align-items: center; gap: 12px; color: var(--text-muted); }
+.vam-live-figure-controls input[type="range"] { width: 100%; }
+.vam-live-figure-controls output { color: var(--text-normal); font-variant-numeric: tabular-nums; text-align: end; }
+.vam-live-figure-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.vam-live-figure-close { margin-inline-start: auto; }
+.vam-live-figure-said { min-height: 1.5em; color: var(--text-normal); font-size: var(--font-ui-small); }
+.vam-live-figure > .vam-live-figure-said:empty { display: none; }

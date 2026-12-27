@@ -5542,6 +5542,9 @@ export const en = {
   "ui.unused_pictures_trash_0": "Move {0} to trash",
   "ui.unused_pictures_done_0": "Pictures moved to trash: {0}.",
   "ui.unused_pictures_done_kept_0_1": "Pictures moved to trash: {0}. Kept, because they are in use now: {1}.",
+  "ui.live_figure_try": "Try it",
+  "ui.live_figure_close": "Back to the picture",
+  "ui.live_figure_stopped": "This figure could not run, so it was stopped. The picture still shows the idea.",
   "ui.closed_with_work_0":
     "You closed the tab of “{0}”, so its AI work stopped too. What was written stays. To go on, open the map again and press the button once more.",
   "ui.closed_with_work_reopen": "Open it again"

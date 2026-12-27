@@ -1943,7 +1943,6 @@ export class VisualAgentMapView extends ItemView {
     return this.runAvailability.bookLock().structure;
   }
   private mapExportState?: MapExport;
-  /** Export of the open map and the snapshot the share dialog reads (map-export-control.ts). */
   get mapExport(): MapExport {
     return (this.mapExportState ??= new MapExport({
       session: () => this.session,
@@ -2355,6 +2354,7 @@ export class VisualAgentMapView extends ItemView {
       synthesizeSetup: () => this.synthesisDialog.openSelectionSynthesis(null),
       addFrame: () => this.chatMapLinks.openAddBoundary(),
       setAiLock: (nodes, locked) => this.mapQueue.enqueue(() => this.aiLockControl.setAiLock(nodes, locked)),
+      exportNotes: card => this.mapExport.asNotes.open(card.id),
       ...this.topicRemoval.cardActions,
       finishSelection: () => this.selectionState.applySelectionChange(this.selection.toggleMultiSelect())
     };

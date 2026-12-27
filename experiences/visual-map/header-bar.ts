@@ -99,6 +99,7 @@ export class HeaderBar {
   renderBesideTitle(toolbar: HTMLElement): void {
     this.headerLayout.renderHeaderSources(toolbar);
     this.renderNewMapButton(toolbar);
+    this.mapExport.asNotes.renderTold(toolbar);
   }
   /** Adding a map sits beside the title, one click away; a narrow pane keeps only the plus (the label stays as the tooltip). */
   renderNewMapButton(toolbar: HTMLElement): void {

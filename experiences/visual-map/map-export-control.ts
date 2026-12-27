@@ -19,6 +19,7 @@ import { type MapLayout } from "./map-layout";
 import { hasPicture, previewCoverOf } from "./hover-card";
 import { type PreviewCover } from "../sharing/share-preview";
 import { type MapQueue } from "./map-queue";
+import { NoteExport } from "../note-export/control";
 import type { LevelsShown } from "../sharing/share-levels";
 import type { LevelView } from "./levels/level-view";
 import type { ShareCanvas } from "../sharing/share-format";
@@ -114,6 +115,23 @@ export class MapExport {
     return this.host.noteLoading();
   }
 
+  /** 「匯出成筆記」 of the map or of a branch (note-export/). */
+  readonly asNotes = new NoteExport({
+    app: () => this.app,
+    map: () => this.map,
+    notes: () => this.notes,
+    loading: () => this.noteLoading.notesLoading(),
+    readText: async path => {
+      const file = this.app.vault.getFileByPath(path);
+      return this.plugin.repo.pendingNotes.text(path) ?? (file ? await this.app.vault.cachedRead(file) : "");
+    },
+    ownFolders: () => {
+      const { settings, noteStyles } = this.plugin;
+      return [settings.workspaceFolder, settings.mindMapsFolder, noteStyles.folder()];
+    },
+    openModal: modal => void this.uiParts.openMapModal(modal)
+  });
+
   /** Writes the open map as OPML or FreeMind next to its Map.md. */
   exportExchange(format: "opml" | "freemind"): void {
     const map = this.map;
@@ -167,6 +185,13 @@ export class MapExport {
           .onClick(() => void this.exportMap(format, this.exportTarget()))
       );
     };
+    if (this.map && !this.map.aim)
+      menu.addItem(item =>
+        item
+          .setTitle(t("ui.note_export_menu"))
+          .setIcon("file-output")
+          .onClick(() => this.asNotes.open(null))
+      );
     add(t("ui.share_markdown"), "file-text", "md");
     add(t("ui.share_png"), "image", "png");
     add(t("ui.share_svg"), "pen-tool", "svg");

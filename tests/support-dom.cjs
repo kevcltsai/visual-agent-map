@@ -88,7 +88,7 @@ function makeModal({ focusFirst = false } = {}) {
     close() { this.closeCount++; this.isOpen = false; this.onClose?.(); }
   };
 }
-// A window a test is not about goes away at once. The one that asks which of two versions of the map stays does not close without an answer: it gets the file's.
+// A window a test is not about goes away at once. The one that asks which of two versions of the map stays gets an answer: the file's.
 const dismiss = modal => { const file = findAll(modal.contentEl, i => hasCls(i, 'vam-conflict-option'))[0]; if (file && modal.isOpen) findAll(file, i => i.tag === 'button')[0].click(); else modal.close(); };
 const tick = () => new Promise(resolve => setImmediate(resolve));
 /** Obsidian's global createFragment: a fragment whose own text is its spans' text, so a Notice built from it reads as a string. */

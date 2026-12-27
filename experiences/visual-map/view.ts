@@ -2841,8 +2841,8 @@ export class VisualAgentMapView extends ItemView {
     this.cardTextEdit.focusInlineName();
     this.cardTextEdit.focusInlineSummary();
     this.canvasChrome.syncStatusBarClearance();
-    this.presentationSession.applyPresentationMarks();
     this.guide.refresh();
+    this.presentationSession.applyPresentationMarks();
     restoreSearch();
   }
   private renderNode(shownNode: MapNode, cut: ReadonlySet<string> = this.cardMarks.cutIds()): void {

@@ -3,7 +3,7 @@
 // file; the sum passed its line limit), and CI tests a branch as it is, not as it will be after the merge. A full CI run of every
 // combination would never end while main moves every few minutes; the full run on main after the merge covers the rest. It also refuses
 // while a test file that failed on this branch and on another one within 14 days is unknown to the push check (scripts/test-push.mjs),
-// so a repeated failure becomes a check before the work lands, while real AI was run without a complete sheet ("Real AI:" line), while a text is taken off the screen without the owner's own words ("Removed:" line), while a new text on the screen has no answer to the three questions ("Text:" line), and while nobody says what they saw when they opened it and tried to break it ("Tested:" lines). Exit 1 with the next step when the PR is not ready.
+// so a repeated failure becomes a check before the work lands, while real AI was run without a complete sheet ("Real AI:" line), while a text is taken off the screen without the owner's own words ("Removed:" line), while a new text on the screen has no answer to the three questions ("Text:" line), while nobody says what they saw when they opened it and tried to break it ("Tested:" lines), and while a repair names no test that fails without it ("Fixed:" lines, fixed.mjs). Exit 1 with the next step when the PR is not ready.
 // --check only says whether it would merge. Run it in the background or with a 10-minute timeout: the check of the merged result takes 4 to 6.
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
@@ -11,6 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { failuresOfRun } from "./ci-repeat-failures.mjs";
+import { NOT_PRODUCT, fixedLines, unprovenBy } from "./fixed.mjs";
 import { listedMarks } from "./wander/old-marks.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -27,8 +28,6 @@ export function refusal(pr, runs) {
 // The owner chose on 2026-12-26 (cmsg_019FpzVaC7q4FXLaoAXCBhwV5c8yMXKgefAGHFmWj1SYQ1): only a change that spent his usage on real AI needs a
 // decision sheet, and one that takes text off the screen needs his own words. Any other decision is not stopped here; the checker looks at it.
 // The sheets and the program that checks them are in the owner's private team repository: one master, nothing copied here.
-// Only the .md files at the root are documents: those in core/, ai/ and experiences/ are prompts the product sends.
-const NOT_PRODUCT = /^(tests|docs|scripts|tools|\.github|\.githooks|\.claude)\/|^[^/]+\.md$|^(package(-lock)?|tsconfig|versions|release-channel)\.json$|^(esbuild|eslint)\.config\.mjs$/;
 const TEAM = "repos/kevcltsai/vam-ai-team/contents";
 
 // The log, and the parts of the dictionary that only the AI reads.
@@ -272,6 +271,8 @@ async function main(number, checkOnly) {
   if (unproven) return unproven;
   const unasked = textRefusal(pr.body, newKeys(words?.patch ?? ""));
   if (unasked) return unasked;
+  const fixed = fixedLines(pr.body, files.some(file => !NOT_PRODUCT.test(file.filename)));
+  if (fixed.why) return fixed.why;
 
   const since = new Date(Date.now() - 14 * 86400000).toISOString().slice(0, 10);
   const failed = gh(`${repo}/actions/workflows/ci.yml/runs?status=failure&created=%3E%3D${since}&per_page=100`).workflow_runs;
@@ -282,6 +283,13 @@ async function main(number, checkOnly) {
   const others = own.length ? await filesOf(failed.filter(run => run.head_branch !== pr.head.ref).slice(0, 60)) : [];
   const missing = own.filter(file => others.includes(file));
   if (missing.length) return `these tests keep failing in CI and the push check does not know them. Run, commit and push: ${missing.map(file => `node scripts/test-push.mjs --add ${file}`).join(" && ")}`;
+
+  if (fixed.plays.length) {
+    git("fetch", "-q", "origin", "main", `refs/pull/${number}/head`);
+    const unseen = unprovenBy(root, pr.head.sha, "origin/main", fixed.plays);
+    if (unseen) return unseen;
+  }
+  for (const line of fixed.unproven) process.stdout.write(`merge-pr: no test keeps this from coming back: ${line}\n`);
 
   // main may move while the merged result is checked; then the newer one is checked, once more.
   for (let tested = "", tries = 0; ; tries++) {

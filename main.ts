@@ -353,7 +353,6 @@ export default class VisualAgentMapPlugin extends Plugin {
    * Picture-book pipeline runner, keyed by map path. Entries: {@link startBookPipeline} and friends (the screen and the
    * commands call those). The map's open view supplies the author call and the image probe; without one they fail.
    */
-  /** The picture-book chapter notes' callouts (trial hint, review box); every program write to a chapter note goes through its writer. */
   /** The write coordinator of the chapter notes: the callouts, the reader's notes and (T6) the rewrite all go through it. */
   private readonly bookNoteWriter = createNoteWriter({
     openViews: path => this.openMarkdownViews(path),

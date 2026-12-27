@@ -38,6 +38,7 @@ import { parseBookPlanDecisions, parseImageSlots } from "../../core/book-pipelin
 import { effectiveSettings } from "../../core/book-pipeline/settings";
 import { coverSourceKey } from "../../core/book-pipeline/cover-block";
 import { translate, type ContentLanguage } from "../../i18n";
+import type { AskedEdit } from "../../core/note-user-words";
 import type { MapDocument } from "../../map-model";
 import { choosePictures, latestSlotsRecord, shortHash } from "../../core/book-pipeline/image-slots";
 import { untilAborted } from "../../core/abort";
@@ -47,6 +48,14 @@ import { type PictureJob, type PictureSearch, PictureSearcher, offText } from ".
 import { bookScopeRoot } from "../../core/book-tree";
 import { BookPipelineRunError, internalCode } from "./book-pipeline-run-error";
 import type { BookPipelinePorts, PipelineCard } from "./book-pipeline-run";
+
+/** The chapter notes as the reader's notes are applied to them. */
+export interface ChapterNotesPort {
+  readText(path: string): Promise<string>;
+  write(path: string, transform: (text: string) => string): Promise<"written" | "unchanged" | "refused">;
+  /** `next`, an AI's text over `text`, with the user's own words it left out put back. `asked`: the notes it answers. */
+  keepWords?(path: string, text: string, next: string, asked: AskedEdit): string;
+}
 
 /** What a job asks of the run that owns it. */
 export interface BookNoteJobsHost {

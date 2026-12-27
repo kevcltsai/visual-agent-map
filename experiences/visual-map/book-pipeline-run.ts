@@ -7,7 +7,6 @@
  * author runs; Stop aborts every call (a provider that ignores abort cannot hang it); after dispose nothing is written, not even
  * the map file. Only ids, counts and codes are logged.
  */
-import type { AskedEdit } from "../../core/note-user-words";
 import { fixesWithBoth } from "../../core/book-pipeline/both-versions";
 import {
   aiProofBody,
@@ -159,6 +158,7 @@ import {
 } from "./book-pipeline-rerun";
 import {
   BookNoteJobs,
+  type ChapterNotesPort,
   seamText,
   type NotesApplyResult,
   type RefindDirection,
@@ -363,12 +363,7 @@ export interface BookPipelinePorts {
    * Applying the reader's notes (absent: refused as unreadable). `readText` is the note as the writer will see it (an open editor's text
    * first, else the file); `write` is the notes writer (`createNoteWriter`): the transform may run twice and must be pure.
    */
-  notes?: {
-    readText(path: string): Promise<string>;
-    write(path: string, transform: (text: string) => string): Promise<"written" | "unchanged" | "refused">;
-    /** `next`, an AI's text over `text`, with the user's own words it left out put back. `asked`: the notes it answers. */
-    keepWords?(path: string, text: string, next: string, asked: AskedEdit): string;
-  };
+  notes?: ChapterNotesPort;
   /** True while a conversation chain, a multi-select research or an argument run holds this map. */
   blocked(mapPath: string): boolean;
   config(mapPath: string): BookRunConfig;

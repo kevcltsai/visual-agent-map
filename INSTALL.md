@@ -142,7 +142,7 @@ Research can search the web and provide source links, but finding a source does 
 
 A full research uses up to 11 AI calls per card (choosing the sections, up to 3 look-ups, writing, up to 2 for the proofread, fix, a second look at what was fixed, charts, image search), and planning several cards together adds a few. Researching several topics at once uses more of your provider allowance, and a busy model can make some topics fail; retry them, for example with another model. A note structure that requires an item count can send one extra AI request to fix the count.
 
-Images found by AI web search may not be free to reuse; check each source page. Map undo/redo is temporary and clears when you switch maps or close the view.
+Images found by AI web search may not be free to reuse; check each source page. Map undo/redo is temporary: it is still there when you come back to one of the last five maps you left or closed, and clears when Obsidian closes or the map is changed somewhere else.
 
 New mind maps are created in `Mind Maps/` inside your workspace folder (the name can be changed in Settings → Advanced, which renames the existing folder and closes the Settings window while it runs; Obsidian may ask about links for each map). Existing maps in `Topics/` keep working where they are; VAM never moves them on its own. To move them, run the command "Organize workspace folders", which shows a preview first and restores everything if a step fails. The Inbox is no longer managed: notes in an existing `Inbox/` folder are left untouched. When "Organize workspace folders" leaves the legacy `Topics/` folder or the `Inbox/` folder completely empty, it moves that empty folder to the trash (following your Obsidian trash setting); a folder that still contains anything is never touched. Maps saved with the pre-0.4 structure (outside these folders) can still be opened and viewed, but cannot be renamed, edited structurally, or organized. If Obsidian is closed or VAM is disabled while a move is running, some maps may be left in their new folder with outdated links inside VAM; run "Refresh VAM data" (it repairs those paths first) or start "Organize workspace folders" again.
 
@@ -302,7 +302,7 @@ VAM 另外在 `map-spares/` 替每張心智圖的檔案留最近兩份完整內�
 
 完整研究每張卡最多用到 11 次 AI 呼叫（決定段落、查資料最多 3 次、寫作、校對最多 2 次、修正、再核對改過的句子、圖表、找圖）；一次研究多張卡會另外加上幾次規劃。同時研究多張卡片會用掉較多額度，模型忙碌時部分卡片可能失敗，可以重試，例如換一個模型。筆記結構設定了項目數時，可能多送一次 AI 請求來修正數量。
 
-AI 從網路找到的圖片不一定能自由使用，請查看各自的來源頁。心智圖的復原／重做是暫存紀錄，切換心智圖或關閉視圖後會清除。
+AI 從網路找到的圖片不一定能自由使用，請查看各自的來源頁。心智圖的復原／重做是暫存紀錄：切到別張圖或關掉分頁再回來還在（留最近離開的五張），關閉 Obsidian 或那張圖在別處被改過就會清除。
 
 新的心智圖會建立在工作區資料夾內的 `Mind Maps/`（資料夾名稱可在「設定 → 進階」修改，會一併重新命名既有資料夾，執行時設定視窗會關閉，Obsidian 可能會逐份詢問連結處理方式）。`Topics/` 內既有的心智圖維持原位、照常可用；VAM 不會自行搬動它們。要搬移請執行「整理工作區資料夾」指令，它會先顯示預覽，任一步失敗會還原全部。收件匣（Inbox）不再由 VAM 管理：既有 `Inbox/` 內的筆記原封不動。當「整理工作區資料夾」讓舊的 `Topics/` 或 `Inbox/` 資料夾完全清空時，會把該空資料夾移到垃圾桶（依你的 Obsidian 垃圾桶設定）；仍有任何內容的資料夾絕不會被動到。以 0.4 前舊結構儲存的心智圖（不在上述資料夾內）仍可開啟與檢視，但不能改名、不能修改結構，也不會被整理。若搬移進行中關閉了 Obsidian 或停用了 VAM，部分心智圖可能已在新資料夾但 VAM 內的路徑尚未更新；請執行「重新整理 VAM 資料」（會先修復這些路徑），或再次執行「整理工作區資料夾」。
 

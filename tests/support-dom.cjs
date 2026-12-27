@@ -88,6 +88,8 @@ function makeModal({ focusFirst = false } = {}) {
     close() { this.closeCount++; this.isOpen = false; this.onClose?.(); }
   };
 }
+// A window a test is not about goes away at once. The one that asks which of two versions of the map stays does not close without an answer: it gets the file's.
+const dismiss = modal => { const file = findAll(modal.contentEl, i => hasCls(i, 'vam-conflict-option'))[0]; if (file && modal.isOpen) findAll(file, i => i.tag === 'button')[0].click(); else modal.close(); };
 const tick = () => new Promise(resolve => setImmediate(resolve));
 /** Obsidian's global createFragment: a fragment whose own text is its spans' text, so a Notice built from it reads as a string. */
 function createFragment(callback) {
@@ -112,4 +114,4 @@ const createSvg = tag => ({ tag, attrs: {}, classes: [], children: [], setAttrib
   // The parent link is not enumerable, so JSON snapshots of a tree stay acyclic.
   appendChild(c) { if (c && typeof c === 'object') Object.defineProperty(c, '_parent', { value: this, configurable: true, writable: true }); this.children.push(c); },
   replaceChildren(...next) { this.children = next; }, addEventListener() {}, remove() { if (this._parent) this._parent.children = this._parent.children.filter(c => c !== this); } });
-module.exports = { keyEvent, createSvg, focusedNow, hasCls, element, find, findAll, byLabel, button, buttons, texts, makeModal, tick, createFragment, makeNotice };
+module.exports = { keyEvent, createSvg, focusedNow, hasCls, element, find, findAll, byLabel, button, buttons, texts, makeModal, dismiss, tick, createFragment, makeNotice };

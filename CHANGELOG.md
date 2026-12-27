@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Undo stays with the map: switch to another map and back, or close the tab and open the map again, and you can still undo and redo what you did there. VAM keeps this for the last five maps you left, until you close Obsidian or the map is changed somewhere else.
+- When a map was changed on the screen and in its file at the same time, closing the window that asks which one to keep no longer throws away what is on the screen: it stays open until you choose, and nothing changes before that.
+- Removing or undoing the cards you are looking at no longer leaves an empty screen: the view goes to the nearest card. A place you moved to yourself stays.
+- "New mind map" opens the new map at once, also while research is running. Before, it could come seconds later and take the screen away from the card you were dragging.
 - First time with VAM: once your first map has a card, a small line at the bottom left leads you through what matters, six in all: build a map, read a card, ask AI to change one, let AI do the research, make a picture book, find the basics. A yellow dot stands on the button of each; the explanation appears where the feature is, and one press leads to the next. Do them in any order, or press ✕ and all of it is gone for good. Who already uses VAM does not see it.
 - From the next updates on, a yellow dot marks the button of a new feature until you have opened it once. Several new features have several dots; "Clear the other dots too" takes them all away.
 - Help has two new pages, "Read a card" and "Make a picture book".

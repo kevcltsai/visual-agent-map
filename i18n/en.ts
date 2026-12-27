@@ -1463,7 +1463,7 @@ export const en = {
   "ui.conflict_use_file_desc": "Keeps Map.md as it is now on disk; changes made on the map since then are dropped.",
   "ui.conflict_keep_editor_desc": "Keeps what the map shows now and overwrites the external changes in Map.md.",
   "ui.conflict_merge_by_hand": "Advanced: merge the JSON by hand",
-  "ui.conflict_close_uses_file": "Closing this window uses the file contents.",
+  "ui.conflict_choose_first": "Choose a version to close this window. Until you do, neither one is changed.",
   "ui.name_required": "Enter a name to save.",
   "ui.title_problem_fence": "A title cannot contain three backticks (```); they would turn the note into a code block.",
   "ui.title_problem_brackets": "A title cannot contain [[ or ]]; they would break the note's links.",

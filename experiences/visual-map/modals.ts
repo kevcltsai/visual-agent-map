@@ -939,7 +939,17 @@ export class MapConflictModal extends Modal {
   ) {
     super(app);
   }
+  /**
+   * Esc or a press beside the window is no choice between two versions of the map: taken as one, it threw the version on the
+   * screen away. The write that asked waits here, so the window stays, and the keyboard goes to the choices.
+   */
+  close(): void {
+    if (this.settled) super.close();
+    else this.contentEl.querySelector<HTMLElement>(".vam-conflict-option button")?.focus();
+  }
   onOpen(): void {
+    // The ✕ is called one or the other, by the Obsidian version.
+    this.modalEl.querySelector(".modal-close-button, .modal-header-button")?.remove();
     this.titleEl.setText(t("ui.mind_map_changed_externally"));
     this.contentEl.createEl("p", { text: t("ui.both_the_map_and_map_md_have_changed_choose_a_version_or_edi") });
     const finish = (map: MapDocument): void => {
@@ -971,7 +981,7 @@ export class MapConflictModal extends Modal {
       cls: "vam-next-actions-note vam-next-status",
       attr: { "aria-live": "polite" }
     });
-    status.setText(t("ui.conflict_close_uses_file"));
+    status.setText(t("ui.conflict_choose_first"));
     const merged = actions.createEl("button", { text: t("ui.save_merged_contents") });
     merged.hidden = true;
     advanced.addEventListener("toggle", () => (merged.hidden = !advanced.open));
@@ -983,9 +993,6 @@ export class MapConflictModal extends Modal {
         status.setText(invalidMergedContentsText(error));
       }
     });
-  }
-  onClose(): void {
-    if (!this.settled) this.resolve(clone(this.disk));
   }
 }
 export class NoteCollectionModal extends Modal {

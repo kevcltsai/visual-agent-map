@@ -1366,7 +1366,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.conflict_use_file_desc": "保留磁碟上目前的 Map.md；之後在畫面上做的變更會被捨棄。",
   "ui.conflict_keep_editor_desc": "保留畫面上的心智圖，覆寫 Map.md 在外部的變更。",
   "ui.conflict_merge_by_hand": "進階：手動合併 JSON",
-  "ui.conflict_close_uses_file": "直接關閉視窗等同使用檔案內容。",
+  "ui.conflict_choose_first": "選一個版本後視窗才會關。選之前，兩個版本都不會動。",
   "ui.name_required": "請輸入名稱才能儲存。",
   "ui.title_problem_fence": "標題不能包含三個反引號（```），否則整份筆記會變成程式碼區塊。",
   "ui.title_problem_brackets": "標題不能包含 [[ 或 ]]，否則會弄壞筆記的連結。",

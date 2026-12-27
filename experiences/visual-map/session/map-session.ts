@@ -1,6 +1,7 @@
 import { clone, type MapDocument } from "../../../map-model";
 import { History, type OnBookSave } from "../../../map-history";
 import type { Note, Repository } from "../../../repository";
+import type { HistoryShelf } from "./history-shelf";
 import type { PendingCard, StagedEdit } from "./staged-edit";
 
 /** One undo step of the map view: both directions run inside a map write (with the write's scoped repository, if any). */
@@ -18,12 +19,51 @@ export interface Action {
  * file goes through open, moveTo or close here. Later steps move the write path in and add events.
  */
 export class MapSession {
-  map: MapDocument | null = null;
-  path = "";
-  notes = new Map<string, Note>();
-  history = new History<Action>();
+  constructor(private readonly shelf?: () => HistoryShelf) {}
+  private readonly own = {
+    map: null as MapDocument | null,
+    path: "",
+    notes: new Map<string, Note>(),
+    history: new History<Action>(),
+    staging: null as StagedEdit | null
+  };
+  /** The session of the tab that took this one's undo steps after its own tab closed: the steps read and write what that tab has open. */
+  private successor: MapSession | null = null;
+  private ended = false;
+  private get newest(): MapSession {
+    return this.successor?.newest ?? this;
+  }
+  get map(): MapDocument | null {
+    return this.newest.own.map;
+  }
+  set map(map: MapDocument | null) {
+    this.newest.own.map = map;
+  }
+  get path(): string {
+    return this.newest.own.path;
+  }
+  set path(path: string) {
+    this.newest.own.path = path;
+  }
+  get notes(): Map<string, Note> {
+    return this.newest.own.notes;
+  }
+  set notes(notes: Map<string, Note>) {
+    this.newest.own.notes = notes;
+  }
+  get history(): History<Action> {
+    return this.newest.own.history;
+  }
+  set history(history: History<Action>) {
+    this.newest.own.history = history;
+  }
   /** An edit staged in memory (a long chat reply), written to Map.md as one transaction when it ends; null when none. */
-  staging: StagedEdit | null = null;
+  get staging(): StagedEdit | null {
+    return this.newest.own.staging;
+  }
+  set staging(staging: StagedEdit | null) {
+    this.newest.own.staging = staging;
+  }
   private readonly writeGuards = new Set<(path: string) => void>();
   /**
    * Adds a check that every note or Map.md write of this map runs first (noteChange and each map transaction step); it throws
@@ -35,11 +75,11 @@ export class MapSession {
   }
   /** Runs every write guard on `path`; throws what the first refusing guard throws. */
   assertWritable(path: string): void {
-    for (const guard of this.writeGuards) guard(path);
+    for (const guard of this.newest.writeGuards) guard(path);
   }
   /** True while some write guard is in place. */
   get guarded(): boolean {
-    return this.writeGuards.size > 0;
+    return this.newest.writeGuards.size > 0;
   }
   /**
    * While a staged edit is on, applies `change` to the open map in memory only and records what it made; false when no staged
@@ -77,8 +117,27 @@ export class MapSession {
   }
   /** `map` is now open at `path` (its notes load separately, through hydrate). */
   open(path: string, map: MapDocument): void {
+    if (path !== this.path) this.shelf?.().put(this);
     this.path = path;
     this.map = map;
+  }
+  /** The undo steps of the map just opened: those it had when it was left, else none. False when there are none. */
+  resumeHistory(): boolean {
+    this.history.clear();
+    return this.shelf?.().takeBack(this) ?? false;
+  }
+  /** The tab closed: its undo steps wait for the map to be opened in another one. */
+  end(): void {
+    this.shelf?.().put(this);
+    this.ended = true;
+  }
+  /** Whether the steps made in `other` can run here: made here, or in a tab that is closed and nobody took over yet. */
+  takesOver(other: MapSession): boolean {
+    const made = other.newest;
+    if (made === this) return true;
+    if (!made.ended) return false;
+    made.successor = this;
+    return true;
   }
   /** The open file's document is replaced: a read-back after an outside change, a conflict choice, a saved copy adopted. */
   adopt(map: MapDocument): void {

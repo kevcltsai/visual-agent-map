@@ -1,4 +1,5 @@
 import { panToShow } from "./viewport-pan";
+import { KeepInSight } from "./keep-in-sight";
 import { type MapSession } from "./session/map-session";
 import { type KeyboardNav } from "./keyboard-nav";
 import { type CanvasHold } from "./canvas-hold";
@@ -154,6 +155,34 @@ export class MapCamera {
       this.cardFit.settleFirstLookAfterTier();
     }
   }
+  private readonly sight = new KeepInSight();
+  /** The end of a repaint: the viewport goes on the stage: clear of the toolbar on a map's first one, and moved when the change left no card in view (see {@link KeepInSight}). */
+  painted(): void {
+    this.applyInitialViewport();
+    this.keepInSight();
+    this.transform();
+  }
+  private keepInSight(): void {
+    const canvas = this.mapCanvas.viewportEl;
+    if (!this.map || !canvas || this.mapCanvas.hiddenTab()) return;
+    // 逐層看 has a camera and places of its own.
+    if (this.host.levels().showing) return this.sight.forget();
+    const widths = new Map(this.map.nodes.map(node => [node.id, node.width]));
+    const cards = [...this.mapCanvas.cardEls].map(([id, el]) => ({
+      x: parseFloat(el.style.left),
+      y: parseFloat(el.style.top),
+      w: this.mapLayout.cardWidthOf(id) ?? widths.get(id) ?? CARD_WIDTH,
+      h: this.mapLayout.cardHeightOf(id) ?? CARD_HEIGHT_MIN
+    }));
+    const others = (this.map.canvasItems ?? []).filter(
+      (item): item is ImageItem | AnnotatedImageItem => item.kind === "image" || isAnnotatedImage(item)
+    );
+    const size = { width: canvas.clientWidth, height: canvas.clientHeight };
+    const next = this.sight.painted(this.path, cards, others, this.map.viewport, size, () => this.canvasInsets());
+    if (!next) return;
+    this.map.viewport = next;
+    this.saveViewport();
+  }
   /** The stage that has `--vam-zoom`, and the value it has. */
   private counterZoomEl: HTMLElement | null = null;
   private counterZoom = "";
@@ -161,6 +190,7 @@ export class MapCamera {
   private toolsZoom: number | null = null;
   transform(): void {
     if (!this.map || !this.mapCanvas.stageEl) return;
+    this.sight.moved(this.map.viewport);
     const tierBefore = this.mapCanvas.zoomTier;
     this.applyStageTransform();
     // The detail tier gives summaries more lines, so card heights change: the lines between cards follow (no repaint, no tidy-up).

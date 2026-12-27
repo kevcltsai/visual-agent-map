@@ -1365,7 +1365,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.conflict_use_file_desc": "保留磁盘上当前的 Map.md；之后在画面上做的变更会被放弃。",
   "ui.conflict_keep_editor_desc": "保留画面上的心智图，覆写 Map.md 在外部的变更。",
   "ui.conflict_merge_by_hand": "高级：手动合并 JSON",
-  "ui.conflict_close_uses_file": "直接关闭窗口等同使用文件内容。",
+  "ui.conflict_choose_first": "选一个版本后窗口才会关。选之前，两个版本都不会动。",
   "ui.name_required": "请输入名称才能保存。",
   "ui.title_problem_fence": "标题不能包含三个反引号（```），否则整份笔记会变成代码块。",
   "ui.title_problem_brackets": "标题不能包含 [[ 或 ]]，否则会弄坏笔记的链接。",

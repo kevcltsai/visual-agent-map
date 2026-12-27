@@ -199,6 +199,18 @@ each('N1 new map: opens in one new tab; the current view is not re-pointed and i
   assert.deepEqual(w.defaultOpens, []);
 });
 
+each('N1 new map: behind a long batch in the write queue the new tab comes at once, not when the queue is through', async ({ focusNewTab }) => {
+  const w = makeWorld({ focusNewTab });
+  const { view, calls } = w.makeView('Maps/A/Map.md');
+  let done; const batch = w.plugin.mutate(() => new Promise(resolve => { done = resolve; }));
+  await settle();
+  view.mapFiles.openNewMindMapModal(); view.mapFiles.openNewMindMapModal(); await settle();
+  assert.equal(w.viewStates[0]?.state.file, 'Maps/Untitled mind map/Map.md', 'the tab opened while the batch still writes');
+  assert.deepEqual(calls.openInPlace, []);
+  done(); await batch; await w.flush();
+  assert.equal(w.created.length, 2);
+});
+
 test('N1 new map from the blank screen (no map) stays in the same tab', async () => {
   const w = makeWorld();
   const { view, calls } = w.makeView('Maps/A/Map.md');

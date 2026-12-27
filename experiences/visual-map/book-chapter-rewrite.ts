@@ -83,7 +83,7 @@ export class BookChapterRewrite {
   pagesOf(node: MapNode): { id: string; number: number; path: string }[] | undefined {
     const path = this.host.session.path;
     const map = this.host.session.map;
-    const root = map ? bookScopeRoot(map.nodes) : undefined;
+    const root = map ? bookScopeRoot(map) : undefined;
     if (!path || !map || !root || node.id !== root.id || !this.host.hasBookPipeline()) return undefined;
     const read = readBookPipeline(map);
     if (read.kind !== "usable") return undefined;

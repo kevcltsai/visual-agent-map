@@ -1,3 +1,4 @@
+import { BOOK_TREE_MAX_CHAPTERS } from "../../core/book-tree";
 import { App, Modal, displayTooltip, setTooltip } from "obsidian";
 import { OUTPUT_LANGUAGE_CHOICES, SUPPORTED_LANGUAGES, t, type ContentLanguage, type TranslationKey } from "../../i18n";
 import { modalActions } from "../../ui/modals/action-bar";
@@ -329,6 +330,8 @@ export interface BookStartModels {
   images: string;
   proof: string;
 }
+/** What did not become a chapter, and how to choose other ones. */
+export const bookTreeOverText = (over: number): string => t("ui.book_tree_over_0_1", over, BOOK_TREE_MAX_CHAPTERS);
 /** What the book is made of, in one line: "the 5 cards you picked", one branch, the whole tree, or a title alone. */
 export function bookStartMaterialText({ kind, count, title }: BookStartMaterial): string {
   if (kind === "picked") return t("ui.book_start_from_picked_0", count);
@@ -340,6 +343,8 @@ export interface BookStartMaterial {
   count: number;
   /** The card the book is about. */
   title?: string;
+  /** How many cards did not fit as chapters. */
+  over?: number;
 }
 export interface BookStartInput {
   cards: number;
@@ -798,6 +803,8 @@ export class BookStartModal extends Modal {
     if (!material) return;
     const line = parent.createDiv({ cls: "vam-book-start-from" });
     line.createSpan({ text: bookStartMaterialText(material) });
+    if (material.over)
+      parent.createEl("p", { cls: "vam-book-start-hint vam-book-start-over", text: bookTreeOverText(material.over) });
     if (!onWholeTree) return;
     const whole = line.createEl("button", { cls: "vam-book-start-asked-change", text: t("ui.book_start_whole_tree") });
     whole.addEventListener("click", () => {

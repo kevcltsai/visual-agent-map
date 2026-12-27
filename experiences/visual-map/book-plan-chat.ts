@@ -89,7 +89,7 @@ export function replanRun(map: MapDocument | null): BookPipelineData | undefined
 const structureOfMap = (map: MapDocument, order: readonly string[], rootId: string): BookStructure =>
   bookStructure(order, id => map.nodes.find(node => node.id === id)?.parentId, rootId);
 /** The book's own root, also when a research tree sits beside the book tree. */
-const rootOf = (map: MapDocument): string | undefined => bookRootOf(map.nodes)?.id;
+const rootOf = (map: MapDocument): string | undefined => bookRootOf(map)?.id;
 
 /**
  * The `bookPlan` a chat turn is sent while the plan waits for the author; undefined when it does not (the chat then runs as always).

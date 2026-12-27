@@ -1895,11 +1895,10 @@ test('stop at gate 1 and gate 2: the run holds the same gate; continue returns t
   assert.deepEqual([s.phase, s.status], ['done', 'running'], 'continue finishes the old gate 2 by itself');
 });
 
-test('abandon: a stopped run (planning or a gate) and a done run lose bookPipeline; every note is byte-identical; a plain start works after; a running gate and a drive refuse', async () => {
+test('abandon: a stopped run (planning or a gate) and a done run lose bookPipeline; every note is byte-identical; a plain start works after', async () => {
   const r = await rig();
   await r.runs.start(r.mapPath);
-  await assert.rejects(() => r.runs.abandon(r.mapPath), e => e.code === 'not_stopped', 'a gate that is waiting is not abandoned');
-  await r.runs.stop(r.mapPath, { saved: true });
+  // The plan review waits for the owner: the book is given up from there, with no stop first.
   const before = r.nodes.map((n, i) => JSON.stringify(r.raw(i)));
   assert.ok(r.raw(0).includes('[!vam-book]- 全書企劃'), 'the root carries the plan callout before');
   await r.runs.abandon(r.mapPath);
@@ -1918,6 +1917,120 @@ test('abandon: a stopped run (planning or a gate) and a done run lose bookPipeli
   await r.runs.abandon(r.mapPath);
   assert.equal((await r.repo.readMap(r.mapPath)).bookPipeline, undefined, 'done: the book is removed');
   assert.deepEqual(r.nodes.map((n, i) => JSON.stringify(r.raw(i))), doneBefore.map((x, i) => i ? x : JSON.stringify(removeBookPlanCallout(JSON.parse(x)))), 'done: notes untouched but for the root\'s plan callout');
+});
+
+test('two book trees: each has its own book; a second one starts beside a finished one, and giving one up opens the other', async () => {
+  const r = await rig({ titles: FOUR });
+  const [a, a1, b, b1] = r.nodes.map(n => n.id);
+  await r.repo.updateMap(r.mapPath, d => {
+    const at = id => d.nodes.find(n => n.id === id);
+    at(a).treeKind = 'book'; at(a1).parentId = a; at(b).treeKind = 'book'; at(b).parentId = null; at(b1).parentId = b;
+  });
+  const plan = r.script.global;
+  let cards = [a, a1];
+  r.script.global = (...args) => { const made = plan(...args); return { ...made, cards: made.cards.filter(c => cards.includes(c.id)) }; };
+  await assert.rejects(r.runs.start(r.mapPath), refusal('root'), 'nobody said which tree');
+  await r.runs.start(r.mapPath, { tree: a });
+  sameJson((await r.state()).order, [a, a1], 'only the cards of that tree');
+  const bodyB = r.raw(3);
+  await confirmDone(r.runs, r.mapPath);
+  assert.equal((await r.state()).phase, 'done');
+  assert.equal(r.raw(3), bodyB, 'the other tree is not touched');
+  const first = (await r.state()).runId;
+
+  cards = [b, b1];
+  await r.runs.start(r.mapPath, { tree: b });
+  sameJson((await r.state()).order, [b, b1]);
+  const map = await r.repo.readMap(r.mapPath);
+  assert.equal(Object.values(map.bookPipelines)[0].runId, first, 'the finished book keeps its record');
+  await assert.rejects(r.runs.start(r.mapPath, { tree: b }), refusal('exists'));
+
+  await r.runs.openBook(r.mapPath, a);
+  assert.equal((await r.state()).runId, first);
+  assert.equal(r.runs.getProgress(r.mapPath), undefined, 'the numbers of the other book are not shown on this one');
+  await r.runs.openBook(r.mapPath, b);
+  assert.equal((await r.state()).phase, 'gate1', 'as it was left');
+  await r.runs.abandon(r.mapPath);
+  const after = await r.repo.readMap(r.mapPath);
+  assert.equal(after.bookPipeline.runId, first, 'the other book is on the map again');
+  assert.equal(after.bookPipelines, undefined);
+  await r.runs.abandon(r.mapPath);
+  const none = await r.repo.readMap(r.mapPath);
+  assert.equal(none.bookPipeline === undefined && none.bookPipelines === undefined && none.activeBookId === undefined, true);
+});
+
+test('a book tree removed the ordinary way takes its record along: the bar never shows it on another book, and it comes back with the tree', async () => {
+  const r = await rig({ titles: FOUR });
+  const [a, a1, b, b1] = r.nodes.map(n => n.id);
+  await r.repo.updateMap(r.mapPath, d => {
+    const at = id => d.nodes.find(n => n.id === id);
+    at(a).treeKind = 'book'; at(a1).parentId = a; at(b).treeKind = 'book'; at(b).parentId = null; at(b1).parentId = b;
+  });
+  const plan = r.script.global;
+  let cards = [a, a1];
+  r.script.global = (...args) => { const made = plan(...args); return { ...made, cards: made.cards.filter(c => cards.includes(c.id)) }; };
+  await r.runs.start(r.mapPath, { tree: a });
+  await confirmDone(r.runs, r.mapPath);
+  const first = (await r.state()).runId;
+  cards = [b, b1];
+  await r.runs.start(r.mapPath, { tree: b });
+  const second = (await r.state()).runId;
+  const read = () => r.repo.readMap(r.mapPath);
+  const all = (await read()).nodes;
+  const keep = ids => r.repo.updateMap(r.mapPath, d => { d.nodes = all.filter(n => ids.includes(n.id)).map(n => ({ ...n })); });
+
+  await keep([a, a1]);
+  assert.equal((await r.state()).runId, first, 'the open book is the one whose tree is there');
+  await keep([a, a1, b, b1]);
+  assert.equal((await r.state()).runId, first, 'the book being read is not switched');
+  await r.runs.openBook(r.mapPath, b);
+  assert.equal((await r.state()).runId, second, 'the other one is back as it was');
+
+  await keep([a, a1]);
+  await keep([]);
+  assert.equal((await read()).bookPipeline, undefined, 'no tree: no book is open');
+  await keep([b, b1]);
+  assert.equal((await r.state()).runId, second, 'its tree came back, so did the book');
+  await r.runs.abandon(r.mapPath);
+  assert.equal((await read()).bookPipeline, undefined, 'the book of a tree that is not on the map is not opened');
+});
+
+test('deleting the tree of the book being written: the run saves its pause under its own book, the finished one keeps its record', async () => {
+  const r = await rig({ titles: FOUR });
+  const [a, a1, b, b1] = r.nodes.map(n => n.id);
+  await r.repo.updateMap(r.mapPath, d => {
+    const at = id => d.nodes.find(n => n.id === id);
+    at(a).treeKind = 'book'; at(a1).parentId = a; at(b).treeKind = 'book'; at(b).parentId = null; at(b1).parentId = b;
+  });
+  const plan = r.script.global;
+  let cards = [a, a1], during = async () => {};
+  r.script.global = async (...args) => { await during(); const made = await plan(...args); return { ...made, cards: made.cards.filter(c => cards.includes(c.id)) }; };
+  await r.runs.start(r.mapPath, { tree: a });
+  await confirmDone(r.runs, r.mapPath);
+  const read = () => r.repo.readMap(r.mapPath);
+  const finished = JSON.stringify((await read()).bookPipeline);
+  cards = [b, b1];
+  let booksChanged;
+  during = async () => {
+    const was = JSON.stringify([(await read()).bookPipelines, (await read()).activeBookId]);
+    await r.repo.updateMap(r.mapPath, d => { d.nodes = d.nodes.filter(n => ![b, b1].includes(n.id)); });
+    booksChanged = JSON.stringify([(await read()).bookPipelines, (await read()).activeBookId]) !== was;
+  };
+  await r.runs.start(r.mapPath, { tree: b }).catch(() => undefined); await settle();
+  assert.equal(booksChanged, false, 'the deletion itself touches no book: it can still be undone after the run has saved');
+  const map = await read();
+  assert.equal(JSON.stringify(map.bookPipeline), finished, 'the finished book is open, as it was');
+  assert.deepEqual(Object.values(map.bookPipelines).map(x => x.status), ['stopped'], 'the other one waits under its own id');
+  assert.equal(Object.keys(map.bookPipelines)[0], b);
+});
+
+test('one book tree left on the map: the record of other cards is not taken for its book', () => {
+  const card = (id, parentId, treeKind) => ({ id, parentId, ...(treeKind ? { treeKind } : {}) });
+  const { bookRootOf, bookScopeNodes } = S.load('core/book-tree.ts');
+  const nodes = [card('a', null, 'book'), card('a1', 'a'), card('x', null), card('x1', 'x')];
+  assert.equal(bookRootOf({ nodes, bookPipeline: { order: ['x', 'x1'] } }), undefined);
+  assert.equal(bookRootOf({ nodes, bookPipeline: { order: ['a', 'a1'] } }).id, 'a');
+  assert.deepEqual(bookScopeNodes({ nodes }).map(n => n.id), ['a', 'a1']);
 });
 
 test('abandon: the book-plan callout leaves the root note and nothing else changes; a root without it, and the chapters, stay byte for byte', async () => {

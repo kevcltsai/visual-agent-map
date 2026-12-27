@@ -20,7 +20,7 @@ import type { Transaction, TransactionEntry } from "./map-transaction";
 import { randomUUID } from "node:crypto";
 import { t, type TranslationKey } from "../../i18n";
 import type { App, Editor, TFile } from "obsidian";
-import { addedMermaidBlocks } from "../../ai/mermaid-safety";
+import { addedMermaidBlocks, dropMermaidColors, mermaidLosses } from "../../ai/mermaid-safety";
 import { frontmatter } from "../../core/repository-frontmatter";
 import { errorMessage } from "../../core/error-message";
 import { BRIEF_MAX_CHARS } from "../../core/map-chat-plan";
@@ -40,7 +40,7 @@ import { isTopicMarker } from "../../topic-markers";
 import { ringMembers } from "./image-ring";
 import { imageRoots } from "./image-root";
 import { type Note, type NotePatch, topicAppearanceValues, type TopicAppearanceChange } from "../../repository";
-import { intakeAiMarkdown, intakeAiMarkdownChecked } from "../../ai/markdown-intake";
+import { blockedParts, intakeAiMarkdown, intakeAiMarkdownChecked } from "../../ai/markdown-intake";
 import { guardEditedRange, guardGivenMedia } from "../../ai/markdown-neutralize";
 import { sanitizeModelTitle } from "../../core/title-safety";
 import {
@@ -74,6 +74,21 @@ export const keptKey = (note: Pick<Note, "summary" | "detail">): string =>
 const QUOTED_MOST = 40;
 const quoted = (sentence: string): string => t("ui.map_chat_unseen_title_0", clipLine(sentence, QUOTED_MOST));
 type ChatDone = Extract<ChatOutcome, { status: "done" }>;
+/**
+ * What the result line says when a text was not stored as the AI wrote it. The next round reads the line too: without it the
+ * AI believes that its diagram or picture is there, and makes it again and again. `whole` is the file around an edit: a picture
+ * it already shows is not embedded twice.
+ */
+function storedNote(written: string, stored: string, whole = stored): string {
+  const { colors, plain } = mermaidLosses(written, stored);
+  const { pictures, code } = blockedParts(written, stored, whole);
+  return [
+    plain ? t("ui.map_chat_diagram_plain_0", plain) : "",
+    colors ? t("ui.map_chat_diagram_colors_0", colors) : "",
+    pictures ? t("ui.map_chat_pictures_blocked_0", pictures) : "",
+    code ? t("ui.map_chat_code_blocked") : ""
+  ].join("");
+}
 
 /** What one chat action came to: written, skipped with a reason (shown in the chat), or failed. */
 export type ChatOutcome =
@@ -427,6 +442,7 @@ export class ChatActionWriter {
         if (run.deferRebuild) (run.ownershipDirty ??= new Set()).add(this.map.id);
         // The type is written when the note is created, like "+ Topic" of that type (the parser dropped it on an AIM map).
         // Its leaning and strength go in the same creation (initial values), not a write after it.
+        const summary = action.summary === undefined ? undefined : guardGivenMedia(action.summary, given);
         await this.ports.addNode(
           parent,
           sanitizeModelTitle(action.title),
@@ -435,7 +451,7 @@ export class ChatActionWriter {
           action.topicKind ?? "topic",
           false,
           { leaning: action.leaning, strength: action.strength },
-          action.summary === undefined ? undefined : guardGivenMedia(action.summary, given),
+          summary,
           // A picture's purpose is the user's own message, never text the model wrote after looking at the picture.
           image
             ? run.message?.trim().slice(0, BRIEF_MAX_CHARS)
@@ -477,7 +493,8 @@ export class ChatActionWriter {
           if (!image) added.topicIds.push(created.id);
           run.ringAdded.set(ringId, added);
         }
-        return done;
+        const drawn = storedNote(action.summary ?? "", summary ?? "");
+        return drawn ? { status: "done", note: drawn } : done;
       }
       case "set_topic_kind":
         return this.chatSetTopicKind(action, real, run, baseline, sourceFileRefusal);
@@ -566,6 +583,11 @@ export class ChatActionWriter {
             kept: { nodeId: node.id, patch: { summary: action.summary }, seen: keptKey(now) }
           };
         run.notes?.add(node.id);
+        // A picture the card shows already stays when the model writes the whole text again.
+        const stored =
+          action.kind === "update_summary"
+            ? guardGivenMedia(action.summary, given, now?.summary)
+            : guardGivenMedia(detail, given, now?.detail);
         let kept: KeptOfUser | undefined;
         const written = await this.ports.noteChange(
           node,
@@ -573,20 +595,24 @@ export class ChatActionWriter {
             ? { title: sanitizeModelTitle(action.title) }
             : action.kind === "update_summary"
               ? {
-                  summary: guardGivenMedia(action.summary, given, now?.summary),
+                  summary: stored,
                   // The same words again are still whoever's they were.
                   ...(action.summary === now?.summary ? {} : { aiDetail: "result" as const, userSaid: said })
                 }
-              : // A picture the card shows already stays when the model writes the whole Detail again.
-                { detail: guardGivenMedia(detail, given, now?.detail), aiDetail: "rewrite", userSaid: said },
+              : { detail: stored, aiDetail: "rewrite", userSaid: said },
           found => (kept = found)
         );
         if (written === "discarded") return skipped("ui.map_chat_skip_stale");
         await this.chatTopicAccept(node.id, baseline.topicHashes);
+        const { note = "", ...rest } = this.keptOutcome(node, kept);
+        const wrote =
+          action.kind === "edit_topic_note" ? action.detail : action.kind === "update_summary" ? action.summary : "";
+        const lineNote = storedNote(wrote, stored) + note;
         return {
           status: "done",
           ...(action.kind === "update_summary" ? { summaryCard: node.id } : {}),
-          ...this.keptOutcome(node, kept)
+          ...rest,
+          ...(lineNote ? { note: lineNote } : {})
         };
       }
       case "move_topic": {
@@ -668,7 +694,8 @@ export class ChatActionWriter {
         let source = await this.ports.readChatFile(action.path);
         if (!source) return skipped("ui.map_chat_skip_file_missing");
         if (isMdStale(hashes, action.path, source.text)) return skipped("ui.map_chat_skip_stale");
-        const raw = applyMdEdit(source.text, action.find, action.replace);
+        const replace = dropMermaidColors(action.replace);
+        const raw = applyMdEdit(source.text, action.find, replace);
         if (raw === null) return skipped("ui.map_chat_skip_find_failed");
         // A line the replacement starts with an inline tag gets a harmless lead; fence and frontmatter state come from the
         // text after the edit, and only the inserted range changes. Checks, the write and the undo entry all use this result.
@@ -679,7 +706,7 @@ export class ChatActionWriter {
         const taken = intakeAiMarkdown(raw, {
           kind: "chat-file-edit",
           at,
-          insertedLength: action.replace.length,
+          insertedLength: replace.length,
           tail
         });
         let next = guardEditedRange(taken, at, Math.max(at, taken.length - tail), given, source.text);
@@ -724,9 +751,11 @@ export class ChatActionWriter {
         });
         const card = this.map?.nodes.find(item => item.path === editKey);
         const edited = async (): Promise<ChatOutcome> => {
-          if (!card || !kept) return done;
+          const drawn = storedNote(action.replace, next.slice(at, next.length - tail), next);
+          if (!card || !kept) return drawn ? { status: "done", note: drawn } : done;
           await this.chatTopicNow(card.id);
-          return { status: "done", ...this.keptOutcome(card, kept) };
+          const { note = "", ...rest } = this.keptOutcome(card, kept);
+          return { status: "done", ...rest, ...(drawn + note ? { note: drawn + note } : {}) };
         };
         if (source.editor) {
           // The dedupe can drop a line whose newline belongs to the tail; then the changed range is found from the two texts,
@@ -734,7 +763,7 @@ export class ChatActionWriter {
           const before = source.text;
           let from = at;
           let to = at + action.find.length;
-          let replace = next.slice(at, next.length - tail);
+          let inserted = next.slice(at, next.length - tail);
           if (!(
             next.startsWith(before.slice(0, at)) &&
             next.endsWith(before.slice(before.length - tail)) &&
@@ -750,9 +779,9 @@ export class ChatActionWriter {
             )
               rest++;
             to = before.length - rest;
-            replace = next.slice(from, next.length - rest);
+            inserted = next.slice(from, next.length - rest);
           }
-          source.editor.replaceRange(replace, source.editor.offsetToPos(from), source.editor.offsetToPos(to));
+          source.editor.replaceRange(inserted, source.editor.offsetToPos(from), source.editor.offsetToPos(to));
           this.recordChatFileEdit(source.file.path, source.text, next, run);
           if (editKey) hashes[editKey] = contentHash(next);
           return edited();
@@ -808,7 +837,8 @@ export class ChatActionWriter {
         this.recordChatFileCreate(key, content, run);
         // A file this reply created can be edited by a later action of the same reply.
         hashes[key] = contentHash(content);
-        return done;
+        const drawn = storedNote(action.content, content);
+        return drawn ? { status: "done", note: drawn } : done;
       }
     }
   }

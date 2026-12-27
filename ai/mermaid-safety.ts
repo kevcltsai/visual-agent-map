@@ -5,7 +5,8 @@
  * callback or cssClass directives, HTML tags, init/config, URLs, images, icons, styles, sequence actor menus,
  * mindmap icons, C4 links/sprites/tags/styling, quadrant point styling) keeps its text but loses the `mermaid` info
  * string, so Obsidian shows it as plain code and never renders it. An unknown header is neutralized too; so is a
- * block the parser rejects (a syntax error would otherwise show as red error text in the note).
+ * block the parser rejects (a syntax error would otherwise show as red error text in the note). Colours alone do not cost
+ * the drawing: `dropMermaidColors` takes them out first, and what is left is judged by the same rules.
  */
 /** Diagram types the mermaid in Obsidian 1.14.4 (11.13.0) detects and draws offline; checked against the bundle 2026-10-19. Obsidian 1.15 ships Pele instead; the runtime parser check is what guards syntax there. */
 export const DIAGRAM_TYPES: readonly string[] = [
@@ -106,34 +107,165 @@ export function unsafeMermaid(body: readonly string[]): boolean {
   });
 }
 
+/** Diagram types whose `style`, `classDef`, `class` and `linkStyle` lines only colour; elsewhere (mindmap, timeline) such a line can be a label. */
+const STYLED_HEADER = /^(?:flowchart|graph|stateDiagram(?:-v2)?|classDiagram(?:-v2)?)(?![\w-])/i;
+const IDS = "[^\\s,;:]+(?:\\s*,\\s*[^\\s,;:]+)*";
+/** A whole line that is one colouring statement: ids or a class name, then `property:value` pairs. */
+const STYLE_LINE = new RegExp(`^(?:style|classDef|linkStyle)\\s+${IDS}\\s+[a-z-]+\\s*:[^;"]*;?$`, "i");
+/** `class A,B name`: gives nodes a class. In a classDiagram `class` declares one, so the line is not touched there. */
+const CLASS_LINE = new RegExp(`^class\\s+${IDS}\\s+[\\w-]+\\s*;?$`, "i");
+/** A one-line `%%{init: …}%%` (theme) directive. */
+const INIT_LINE = /^%%\s*\{.*\}\s*%%$/;
+/** `A:::name` on a node, outside double quotes (a quoted label is matched first and kept). */
+const CLASS_SHORTHAND = /("[^"]*")|:::[A-Za-z_][\w-]*(?=$|[\s;&<>=.-])/g;
+
+/** `body` without its colours, or null when there are none to take out. A null entry is a line that goes. */
+function withoutColors(body: readonly string[]): (string | null)[] | null {
+  const header = body.map(line => line.trim()).find(line => line && !line.startsWith("%%"));
+  if (!header) return null;
+  const styled = STYLED_HEADER.test(header);
+  const classDiagram = /^classDiagram/i.test(header);
+  const out = body.map(line => {
+    const text = line.trim();
+    if (INIT_LINE.test(text)) return null;
+    if (!styled) return line;
+    if (STYLE_LINE.test(text) || (!classDiagram && CLASS_LINE.test(text))) return null;
+    return line.replace(CLASS_SHORTHAND, (_match, label: string | undefined) => label ?? "");
+  });
+  return out.some((line, index) => line !== body[index]) ? out : null;
+}
+
+const BR_TAG = /<br\s*\/?>/gi;
+
+interface BodyLine {
+  at: number;
+  text: string;
+}
+/** `rewrite` gets each block of `language`: the index of its opening line, and its body lines without quote or list marks. */
+function eachBlock(
+  lines: (string | null)[],
+  language: RegExp,
+  rewrite: (opening: number, body: BodyLine[]) => void
+): void {
+  for (let index = 0; index < lines.length; index++) {
+    const line = lines[index];
+    const fence = line === null ? null : fenceOf(line);
+    if (!fence || !language.test(fence[2].trim())) continue;
+    const body: BodyLine[] = [];
+    for (let next = index + 1; next < lines.length; next++) {
+      const raw = lines[next];
+      if (raw === null) continue;
+      // A `<br>` line break in a label becomes a space, so the HTML-tag rule does not turn the whole diagram into code.
+      // Swapped first, so the fence and safety checks read exactly the text that is written.
+      const spaced = raw.replace(BR_TAG, " ");
+      lines[next] = spaced;
+      const content = core(spaced);
+      const close = FENCE.exec(content);
+      if (close && close[1][0] === fence[1][0] && close[1].length >= fence[1].length && !close[2].trim()) break;
+      body.push({ at: next, text: content });
+    }
+    rewrite(index, body);
+  }
+}
+
+const MERMAID = /^mermaid\b/i;
+
+/** Takes the colours out of one block when they are the only thing it is refused for; false leaves it as it was. */
+function dropBlockColors(lines: (string | null)[], body: readonly BodyLine[]): boolean {
+  const texts = body.map(line => line.text);
+  if (!unsafeMermaid(texts)) return false;
+  const clean = withoutColors(texts);
+  if (!clean || unsafeMermaid(clean.filter((text): text is string => text !== null))) return false;
+  clean.forEach((text, position) => {
+    const { at, text: was } = body[position];
+    const raw = lines[at];
+    if (text === null) lines[at] = null;
+    else if (raw !== null && text !== was) lines[at] = raw.slice(0, raw.length - was.length) + text;
+  });
+  return true;
+}
+
 /**
- * Turns every unsafe mermaid block (also inside callouts and lists) into a plain code block; everything else is
- * unchanged. Each mermaid opening is checked on its own, from the line after it to the first line that could close
+ * Takes the colours out of each mermaid block that is refused only because of them, and says which blocks (counted from 0)
+ * they were. What is left passes `unsafeMermaid` as it is, so nothing more is let through than without this step.
+ */
+function dropColors(lines: (string | null)[]): Set<number> {
+  const changed = new Set<number>();
+  let block = 0;
+  eachBlock(lines, MERMAID, (_opening, body) => {
+    if (dropBlockColors(lines, body)) changed.add(block);
+    block++;
+  });
+  return changed;
+}
+
+// CRLF and a lone CR are line breaks to the renderer too; split on all of them so no fence, header or directive hides.
+const linesOf = (markdown: string): (string | null)[] => markdown.replace(/\r\n?/g, "\n").split("\n");
+const joined = (lines: readonly (string | null)[]): string => lines.filter(line => line !== null).join("\n");
+
+/** The text with the colours taken out of its diagrams (see `dropColors`); the very same text when there is nothing to take out. */
+export function dropMermaidColors(markdown: string): string {
+  if (!/mermaid/i.test(markdown)) return markdown;
+  const lines = linesOf(markdown);
+  return dropColors(lines).size ? joined(lines) : markdown;
+}
+
+/**
+ * Turns every unsafe mermaid block (also inside callouts and lists) into a plain code block, after its colours are out;
+ * everything else is unchanged. Each mermaid opening is checked on its own, from the line after it to the first line that could close
  * it (or the end), whatever any other fence looks like. A block whose list or quote ends early is then checked with
  * the text after it, so a misread boundary only blocks more, never lets an unsafe block through. A mermaid fence
  * quoted inside another code block is checked as well, which only changes text that is never rendered.
  */
-const BR_TAG = /<br\s*\/?>/gi;
-
 export function neutralizeUnsafeMermaid(markdown: string): string {
-  // CRLF and a lone CR are line breaks to the renderer too; split on all of them so no fence, header or directive hides.
-  const lines = markdown.replace(/\r\n?/g, "\n").split("\n");
-  lines.forEach((line, index) => {
-    const fence = fenceOf(line);
-    if (!fence || !/^mermaid\b/i.test(fence[2].trim())) return;
-    const body: string[] = [];
-    for (let next = index + 1; next < lines.length; next++) {
-      // A `<br>` line break in a label becomes a space, so the HTML-tag rule does not turn the whole diagram into code.
-      // Swapped first, so the fence and safety checks read exactly the text that is written.
-      lines[next] = lines[next].replace(BR_TAG, " ");
-      const content = core(lines[next]);
-      const close = FENCE.exec(content);
-      if (close && close[1][0] === fence[1][0] && close[1].length >= fence[1].length && !close[2].trim()) break;
-      body.push(content);
-    }
-    if (unsafeMermaid(body)) lines[index] = line.replace(/mermaid/i, "text");
+  const lines = linesOf(markdown);
+  dropColors(lines);
+  // Judged on the final lines, whatever was taken out above.
+  eachBlock(lines, MERMAID, (opening, body) => {
+    if (unsafeMermaid(body.map(line => line.text))) lines[opening] = lines[opening]!.replace(/mermaid/i, "text");
   });
-  return lines.join("\n");
+  return joined(lines);
+}
+
+/** What the checks did to the diagrams of a text the AI wrote: how many are drawn without their colours, how many are plain code now. */
+export function mermaidLosses(written: string, stored: string): { colors: number; plain: number } {
+  if (!/mermaid/i.test(written)) return { colors: 0, plain: 0 };
+  const lines = linesOf(written);
+  const cleaned = dropColors(lines);
+  const kept = new Set(mermaidBlocks(stored).map(block => block.key));
+  // Without its colours a diagram can still fail the parser: then it is plain code, and nothing says that it is drawn.
+  const drawn = mermaidBlocks(joined(lines)).filter((block, index) => cleaned.has(index) && kept.has(block.key));
+  return { colors: drawn.length, plain: Math.max(0, mermaidBlocks(written).length - mermaidBlocks(stored).length) };
+}
+
+/**
+ * A note whose diagrams were made plain text for their colours, with those drawn again: a `text` block that holds a diagram, is
+ * refused for its colours only, and that the parser reads without them. Every other block, also one that shows a
+ * diagram's code without colours, stays as it is; so does the whole text while the parser cannot be used.
+ */
+export async function restoreColoredDiagrams(markdown: string, check: MermaidSyntaxCheck): Promise<string> {
+  const lines = linesOf(markdown);
+  const found: { opening: number; body: BodyLine[] }[] = [];
+  let shownUntil = -1;
+  eachBlock(lines.slice(), /^/, (opening, body) => {
+    // A fence inside another block is that block's text.
+    if (opening <= shownUntil) return;
+    shownUntil = body.length ? body[body.length - 1].at + 1 : opening + 1;
+    if (/^text$/i.test(fenceOf(lines[opening]!)![2].trim())) found.push({ opening, body });
+  });
+  let changed = false;
+  for (const { opening, body } of found) {
+    const next = lines.slice();
+    if (!dropBlockColors(next, body)) continue;
+    next[opening] = next[opening]!.replace(/text/i, "mermaid");
+    const code = mermaidBlocks(joined(next.slice(opening, body[body.length - 1].at + 2)))[0]?.code;
+    if (!code || (await check(code)) !== "ok") continue;
+    lines.splice(0, lines.length, ...next);
+    changed = true;
+  }
+  if (!changed) return markdown;
+  const text = joined(lines);
+  return /\r\n/.test(markdown) ? text.replace(/\n/g, "\r\n") : text;
 }
 
 /** `ok` parses; `invalid` is a real syntax failure; `unavailable` means no parser could be used (nothing is known about the block). */

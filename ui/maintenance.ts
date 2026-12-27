@@ -13,7 +13,7 @@ interface MaintenanceEntry {
   run(plugin: VisualAgentMapPlugin): void;
 }
 
-/** What "Maintenance and diagnostics" lists: upkeep first, then the logs. The two that move files or change formulas ask first; the other repairs run at once, as their lines say. */
+/** What "Maintenance and diagnostics" lists: upkeep first, then the logs. Those that move files or change formulas or diagrams ask first; the other repairs run at once, as their lines say. */
 export const MAINTENANCE: readonly MaintenanceEntry[] = [
   {
     name: "ui.command_refresh_data",
@@ -48,6 +48,11 @@ export const MAINTENANCE: readonly MaintenanceEntry[] = [
     name: "ui.command_fix_math",
     desc: "ui.command_fix_math_desc",
     run: plugin => void plugin.offerFixMathFormulas().catch(error => errorNotice(error))
+  },
+  {
+    name: "ui.command_fix_diagrams",
+    desc: "ui.command_fix_diagrams_desc",
+    run: plugin => void plugin.offerFixDiagrams().catch(error => errorNotice(error))
   },
   {
     name: "ui.command_organize_folders",

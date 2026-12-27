@@ -71,17 +71,15 @@ test('allowed Obsidian syntax survives parse, canonical sections, source footnot
   assert.equal((await repo.readNote(node.path)).detail, canonical);
 });
 
-test('a mermaid block with click, HTML, an init directive or a URL is kept as plain code, not rendered', () => {
+test('a mermaid block with click, HTML, front matter or a URL is kept as plain code, not rendered', () => {
   const unsafe = {
     click: ['flowchart LR', '  A --> B', '  click A "https://example.com"'],
     callback: ['graph TD', '  A --> B', '  click B callback'],
     html: ['flowchart LR', '  A["<img src=x onerror=alert(1)>"] --> B'],
-    init: ['%%{init: {"securityLevel": "loose"}}%%', 'flowchart LR', '  A --> B'],
     frontMatter: ['---', 'config:', '  securityLevel: loose', '---', 'flowchart LR', '  A --> B'],
     url: ['flowchart LR', '  A["see https://evil.example/x"] --> B'],
     javascript: ['flowchart LR', '  A["javascript:alert(1)"] --> B'],
-    style: ['flowchart LR', '  A --> B', '  style A fill:#f00'],
-    classDef: ['flowchart LR', '  A:::hot --> B'],
+    styleAndClick: ['flowchart LR', '  A --> B', '  style A fill:#f00', '  click A "x"'],
     image: ['flowchart LR', '  A@{ img: "https://x/y.png" } --> B'],
     icon: ['flowchart LR', '  A["fa:fa-car"] --> B'],
     otherDiagram: ['sequenceDiagram', '  A->>B: hi', '  link A: Site @ https://x']
@@ -275,6 +273,8 @@ test('mermaid types: the safe fixture keeps every block as mermaid, one block pe
 });
 
 test('mermaid types: generic unsafe lines neutralize a block of every type', () => {
+  // Colours alone go, and the drawing stays; a type that knows no such line (it may be a label there) is made code as before.
+  const styled = /^(?:flowchart|graph|stateDiagram|classDiagram)/;
   const generic = {
     init: ['%%{init: {}}%%'], url: ['https://x'], click: ['click A "x"'], style: ['style A fill:red'],
     classDef: ['classDef x fill:red'], shorthand: ['A:::x']
@@ -283,7 +283,9 @@ test('mermaid types: generic unsafe lines neutralize a block of every type', () 
     const [header, ...rest] = lines;
     for (const [name, extra] of Object.entries(generic)) {
       const body = [header, ...rest, ...extra];
-      assert.equal(parse('```mermaid\n' + body.join('\n') + '\n```'), '```text\n' + body.join('\n') + '\n```', `${fixtureHeader(lines)} + ${name}`);
+      const colours = name === 'init' || (['style', 'classDef', 'shorthand'].includes(name) && styled.test(fixtureHeader(lines)));
+      const left = colours ? '```mermaid\n' + [header, ...rest, ...(name === 'shorthand' ? ['A'] : [])].join('\n') : '```text\n' + body.join('\n');
+      assert.equal(parse('```mermaid\n' + body.join('\n') + '\n```'), left + '\n```', `${fixtureHeader(lines)} + ${name}`);
     }
     const front = ['---', 'config:', '  theme: dark', '---', header, ...rest];
     assert.equal(parse('```mermaid\n' + front.join('\n') + '\n```'), '```text\n' + front.join('\n') + '\n```', `${fixtureHeader(lines)} + front-matter`);
@@ -385,9 +387,9 @@ test('mermaid safety: CRLF and lone CR cannot hide a fence, header or directive;
   const header = 'classDiagram\rclass A\rclick A call alert()';
   assert.ok(neutralizeUnsafeMermaid('```mermaid\r' + header + '\r```').startsWith('```text'));
   // The fence line alone, the header line alone and a body line alone each end in CRLF/CR.
-  assert.ok(neutralizeUnsafeMermaid('```mermaid\r\nflowchart LR\nA-->B\nstyle A fill:red\n```').startsWith('```text'));
-  assert.ok(neutralizeUnsafeMermaid('```mermaid\nflowchart LR\r\nA-->B\nstyle A fill:red\n```').includes('```text'));
-  assert.ok(neutralizeUnsafeMermaid('```mermaid\nflowchart LR\nA-->B\rstyle A fill:red\n```').includes('```text'));
+  assert.ok(neutralizeUnsafeMermaid('```mermaid\r\nflowchart LR\nA-->B\nclick A "x"\n```').startsWith('```text'));
+  assert.ok(neutralizeUnsafeMermaid('```mermaid\nflowchart LR\r\nA-->B\nclick A "x"\n```').includes('```text'));
+  assert.ok(neutralizeUnsafeMermaid('```mermaid\nflowchart LR\nA-->B\rclick A "x"\n```').includes('```text'));
   for (const eol of ['\r\n', '\r']) {
     const safe = ['```mermaid', 'flowchart LR', 'A-->B', '```'].join(eol);
     assert.equal(neutralizeUnsafeMermaid(safe), safe.replace(/\r\n?/g, '\n'));
@@ -435,12 +437,11 @@ test('classDiagram class declarations stay mermaid; class directives and injecte
   ];
   for (const lines of keep) assert.equal(neutralizeUnsafeMermaid(block(lines)), block(lines), lines.join(' / '));
   const reject = [
-    ['flowchart LR', '  class A foo'],
+    ['flowchart LR', '  class A foo;click A "x"'],
     ['flowchart LR', '  class A'],
     ['sequenceDiagram', '  class A'],
     ['classDiagram', '  class A foo'],
     ['classDiagram', '  class A,B foo'],
-    ['classDiagram', '  class A:::foo'],
     ['classDiagram', '  class A <script>'],
     ['classDiagram', '  class A["<img src=x>"]'],
     ['classDiagram', '  class A["https://evil.example"]'],
@@ -452,6 +453,59 @@ test('classDiagram class declarations stay mermaid; class directives and injecte
     ['classDiagram', '  class A;click A "x"']
   ];
   for (const lines of reject) assert.equal(neutralizeUnsafeMermaid(block(lines)), block(lines).replace('```mermaid', '```text'), lines.join(' / '));
+});
+
+// 2026-12-28: a diagram the AI coloured in was made plain text as a whole, and the chat still said it was done.
+const { mermaidLosses, restoreColoredDiagrams, dropMermaidColors } = load('ai/mermaid-safety.ts');
+const COLOURED = {
+  style: [['flowchart TD', '  A["甲"] --> B["乙"]', '  style A fill:#f9f,stroke:#333,stroke-width:2px'], ['flowchart TD', '  A["甲"] --> B["乙"]']],
+  classes: [['graph LR', '  A["a : b"]:::hot --> B', '  classDef hot fill:#f00,color:#fff;', '  class B hot', '  linkStyle 0 stroke:red'], ['graph LR', '  A["a : b"] --> B']],
+  url: [['flowchart LR', '  A --> B', '  style A fill:url(https://x/y.png)'], ['flowchart LR', '  A --> B']],
+  members: [['classDiagram', '  class A:::foo', '  A <|-- B'], ['classDiagram', '  class A', '  A <|-- B']],
+  theme: [["%%{init: {'theme':'base'}}%%", 'mindmap', '  root((r))', '    work in style'], ['mindmap', '  root((r))', '    work in style']],
+  state: [['stateDiagram-v2', '  [*] --> S', '  classDef x fill:red', '  class S x'], ['stateDiagram-v2', '  [*] --> S']]
+};
+const fenced = (lines, language = 'mermaid', lead = '') => [`${lead}\`\`\`${language}`, ...lines.map(line => lead + line), `${lead}\`\`\``].join('\n');
+
+test('a diagram that is refused only for its colours loses the colours, not the drawing', () => {
+  for (const [name, [written, kept]] of Object.entries(COLOURED))
+    for (const lead of ['', '> ', '  ']) {
+      const text = `before\n\n${lead === '  ' ? '- step\n\n' : ''}${fenced(written, 'mermaid', lead)}\n\nafter`;
+      const out = neutralizeUnsafeMermaid(text);
+      assert.equal(out, text.replace(fenced(written, 'mermaid', lead), fenced(kept, 'mermaid', lead)), `${name} ${JSON.stringify(lead)}`);
+      assert.equal(neutralizeUnsafeMermaid(out), out);
+      assert.deepEqual({ ...mermaidLosses(text, out) }, { colors: 1, plain: 0 }, name);
+    }
+  // A line that only looks like one, and a diagram with more than colours, are judged as before.
+  for (const lines of [['mindmap', '  root((r))', '    style A fill:red'], ['flowchart LR', '  A --> B', '  style A fill:red', '  click A "x"'], ['flowchart LR', '  A --> B; style A fill:red']]) {
+    assert.equal(neutralizeUnsafeMermaid(fenced(lines)), fenced(lines, 'text'), lines.join(' / '));
+    assert.deepEqual({ ...mermaidLosses(fenced(lines), fenced(lines, 'text')) }, { colors: 0, plain: 1 });
+  }
+  const plainText = 'no diagram, a \r\n line';
+  assert.equal(dropMermaidColors(plainText), plainText);
+  assert.equal(dropMermaidColors(fenced(COLOURED.style[1]) + '\r\n'), fenced(COLOURED.style[1]) + '\r\n', 'nothing to take out: the very same text');
+});
+
+test('a diagram that was made text for its colours is drawn again; nothing else in the note is touched', async () => {
+  const ok = async () => 'ok';
+  for (const [name, [written, kept]] of Object.entries(COLOURED)) {
+    const note = `# T\n\n${fenced(written, 'text')}\n\nend\n`;
+    assert.equal(await restoreColoredDiagrams(note, ok), `# T\n\n${fenced(kept)}\n\nend\n`, name);
+    assert.equal(await restoreColoredDiagrams(note, async () => 'invalid'), note, `${name}: it would not draw`);
+    assert.equal(await restoreColoredDiagrams(note, async () => 'unavailable'), note, `${name}: nobody can tell`);
+    const crlf = note.replace(/\n/g, '\r\n');
+    assert.equal(await restoreColoredDiagrams(crlf, ok), `# T\n\n${fenced(kept)}\n\nend\n`.replace(/\n/g, '\r\n'), `${name}: CRLF`);
+  }
+  for (const note of [
+    fenced(COLOURED.style[1], 'text'), // code shown on purpose
+    fenced(['style guide', 'fill: red'], 'text'),
+    fenced([...COLOURED.style[0], '  click A "x"'], 'text'),
+    fenced(COLOURED.style[0], 'js'),
+    `~~~~md\n${fenced(COLOURED.style[0], 'text')}\n~~~~`,
+    fenced(COLOURED.style[0]) // his own coloured diagram, drawn already
+  ]) assert.equal(await restoreColoredDiagrams(note, ok), note, note);
+  const two = `${fenced(COLOURED.style[0], 'text')}\n\ntext <br> here\n\n${fenced(COLOURED.classes[0], 'text')}\n`;
+  assert.equal(await restoreColoredDiagrams(two, ok), `${fenced(COLOURED.style[1])}\n\ntext <br> here\n\n${fenced(COLOURED.classes[1])}\n`);
 });
 
 // demoteUnparsableMermaid: the runtime parser decides; only a rejected block's info string changes.

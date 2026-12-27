@@ -1,6 +1,6 @@
 import { guardInlineHtmlLinks } from "./markdown-blocks";
 import { demoteUnparsableMermaid, neutralizeUnsafeMermaid, type MermaidSyntaxCheck } from "./mermaid-safety";
-import { dedupeImageEmbeds } from "../core/image-keys";
+import { dedupeImageEmbeds, imageKeysIn } from "../core/image-keys";
 import { writeTags } from "../core/note-tags";
 import { dropPlaceholderPictures, type PictureCheck } from "../core/placeholder-pictures";
 import { neutralizeAiMarkdown, topicLineEnds } from "./markdown-neutralize";
@@ -104,4 +104,24 @@ export async function intakeAiMarkdownChecked(
         "unsure"
       );
   }
+}
+
+const WIKI_PICTURE = /!\[\[([^\]|\n]{1,500})/g;
+/** A tag or query that was made text (`<` or a backtick with a zero-width space behind it); a link target `(<\u200bpath>)` is none. */
+const MADE_TEXT = /(?<!\()<\u200b|`[\s>]*\u200b(?=\$?=)/g;
+/** The opening of a code block in any language but plain text and mermaid (which `mermaidLosses` counts). */
+const CODE_LANGUAGE = /^[ \t>*+-]*(?:`{3,}|~{3,})[ \t]*\{?[ \t]*(?!(?:text|mermaid)\b)[A-Za-z][^`\n]*$/gim;
+const countOf = (text: string, pattern: RegExp): number => text.match(pattern)?.length ?? 0;
+
+/** What the checks above took from a text the AI wrote: how many pictures are not shown, and whether code or a tag became plain text. */
+export function blockedParts(written: string, stored: string, whole = stored): { pictures: number; code: boolean } {
+  const wiki = (text: string): string[] => [...text.matchAll(WIKI_PICTURE)].map(match => match[1].trim());
+  const shown = new Set([...imageKeysIn(whole), ...wiki(whole)]);
+  const asked = new Set([...imageKeysIn(written), ...wiki(written)]);
+  return {
+    pictures: [...asked].filter(key => !shown.has(key)).length,
+    code:
+      countOf(stored, MADE_TEXT) > countOf(written, MADE_TEXT) ||
+      countOf(stored, CODE_LANGUAGE) < countOf(written, CODE_LANGUAGE)
+  };
 }

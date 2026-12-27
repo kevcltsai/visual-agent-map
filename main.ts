@@ -45,7 +45,7 @@ import { CARD_COMMANDS, commandTitleKey } from "./experiences/visual-map/card-ac
 import { NodeDetailsSidebar, type PaneIntent } from "./experiences/visual-map/node-details-sidebar";
 import { plainFailure } from "./ai/plain-error";
 import { actionNotice, errorNotice } from "./experiences/visual-map/note-style-picker";
-import { planMathRepair, applyMathRepair } from "./experiences/visual-map/math-repair";
+import { planMathRepair, applyMathRepair, repairNoteDiagrams } from "./experiences/visual-map/math-repair";
 import { selectionOutputLanguage } from "./core/content-language";
 import { isLegacyAiCard } from "./core/legacy-ai-card";
 import {
@@ -1633,6 +1633,31 @@ export default class VisualAgentMapPlugin extends Plugin {
           action: () =>
             void applyMathRepair(this.repo.app.vault, plan, (path, content) => this.backupBookNote(path, content))
               .then(result => mathRepairNotice(this.repo.app.vault, result))
+              .catch(error => errorNotice(error))
+        }
+      ]
+    ).open();
+  }
+  /** Lists the notes with diagrams that were made plain text for their colours; nothing is written until the user confirms. */
+  async offerFixDiagrams(): Promise<void> {
+    const prefix = `${this.settings.workspaceFolder}/`;
+    const files = (await this.repo.markedFiles("agent-map-node")).filter(file => file.path.startsWith(prefix));
+    const plan = await planMathRepair(this.app.vault, files, text => repairNoteDiagrams(text, this.mermaidSyntax));
+    if (!plan.items.length) {
+      new Notice(t("ui.fix_diagrams_none"));
+      return;
+    }
+    const names = plan.items.map(item => item.file.basename).join("\n");
+    new ChoiceModal(
+      this.app,
+      t("ui.command_fix_diagrams"),
+      `${t("ui.fix_diagrams_preview_0", plan.items.length)}\n\n${names}`,
+      [
+        {
+          label: t("ui.fix_diagrams_start"),
+          action: () =>
+            void applyMathRepair(this.repo.app.vault, plan, (path, content) => this.backupBookNote(path, content))
+              .then(result => mathRepairNotice(this.repo.app.vault, result, true))
               .catch(error => errorNotice(error))
         }
       ]

@@ -1211,3 +1211,26 @@ test('a card selected, attached or sent with its research note is read whole, so
   const baseline = baselineOf(w, { researchNotes: [{ id: 'a', title: 'A', path: 'a.md', detail: 'found' }] });
   assert.deepEqual((await apply(w, { kind: 'update_summary', nodeId: 'a', summary: 'AI' }, baseline)).outcome, { status: 'done', summaryCard: 'a' });
 });
+
+// 2026-12-28: the AI drew two diagrams with colours, the note got two pieces of code, and the chat said "done" to the user and to the AI.
+test('chat action writer: a text that is not stored as the AI wrote it says so in its result line', async () => {
+  let w;
+  const run = async action => {
+    w = world({ files: { 'notes.md': 'one two three' } });
+    const baseline = w.baseline({ mdHashes: { 'notes.md': contentHash('one two three') } });
+    baseline.topicHashes.a.detailHash = contentHash('');
+    return (await apply(w, action, baseline)).outcome;
+  };
+  const diagram = extra => `\`\`\`mermaid\nflowchart LR\n  A --> B\n${extra}\`\`\``;
+  const edit = detail => run({ kind: 'edit_topic_note', nodeId: 'a', detail });
+  assert.deepEqual(await edit(diagram('')), { status: 'done' }, 'nothing taken out, nothing said');
+  assert.equal((await edit(`![x](https://e.com/p.png) twice ![x](https://e.com/p.png)`)).note, t('ui.map_chat_pictures_blocked_0', 1));
+  assert.equal((await edit(diagram('  style A fill:red\n'))).note, t('ui.map_chat_diagram_colors_0', 1));
+  assert.equal((await edit(diagram('  click A "x"\n'))).note, t('ui.map_chat_diagram_plain_0', 1));
+  assert.equal((await edit('```dataview\nLIST\n```')).note, t('ui.map_chat_code_blocked'));
+  assert.equal((await edit('<iframe src="https://e.com"></iframe>')).note, t('ui.map_chat_code_blocked'));
+  assert.equal((await edit('A <b>word</b>, `x = 1`, 3 < 4 and\n\n```js\nlet a;\n```')).note, undefined);
+  assert.equal((await run({ kind: 'update_summary', nodeId: 'a', summary: 'S ![x](https://e.com/p.png)' })).note, t('ui.map_chat_pictures_blocked_0', 1));
+  assert.equal((await run({ kind: 'edit_md_file', path: 'notes.md', find: 'two', replace: `\n${diagram('  style A fill:red\n')}\n` })).note, t('ui.map_chat_diagram_colors_0', 1));
+  assert.ok(w.files.get('notes.md').includes('```mermaid') && !w.files.get('notes.md').includes('fill:red'));
+});

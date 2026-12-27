@@ -8,11 +8,12 @@ export interface CardText {
 }
 /**
  * What somebody did to a checked text, told by the program:
- *  wording   nothing that is stated changed: spaces, marks, order, a sentence taken out, or other words in one that states no number.
- *            A Chinese name without title marks (台北 for 台中) looks like any other word: that one is not seen
- *  sentence  other words in a sentence that keeps its numbers, or that changes a name: whether it still says the same, no program can tell
- *  content   a number (in digits or in words) or a web address changed, a sentence was added or is another one, a "not" came or went, or
- *            a word turned round (more for less)
+ *  wording   nothing that is stated changed: spaces, marks, the order of the sentences, a sentence taken out, or other words in one that
+ *            states no number. A Chinese name without title marks (台北 for 台中) looks like any other word: that one is not seen
+ *  sentence  other words in a sentence that keeps its numbers, one that lost or got a name, or a limit (only, except) taken out or put in:
+ *            whether it still says the same, no program can tell
+ *  content   a number (in digits or in words), a name or a web address is another one or stands elsewhere in its sentence, a sentence was
+ *            added or is another one, a "not" came or went, or a word turned round (more for less)
  */
 export type TextChange = "wording" | "sentence" | "content";
 
@@ -22,6 +23,11 @@ const NAME = /\b[A-Z][\w-]*|[「『《“][^」』》”]+[」』》”]/g;
 const ADDRESS = /https?:\/\/[^\s<>）)\]]+/g;
 /** A longer change makes it another sentence. */
 const CHANGED_SHARE = 0.4;
+
+/** Words that say where a sentence holds: 只適用台北. */
+const LIMIT =
+  /只|僅|仅|除了|除非|如果|假如|但|不過|不过|可是|\b(?:only|just|except|unless|if|but|however|although|though)\b/gi;
+const NO_LIMIT = /不只|不僅|不仅|不但/g;
 
 /** Words that only hold one of these signs. */
 const NO_NOT = /不過|不过|不僅|不仅|不但|不只|非常|無論|无论|未來|未来|沒錯|没错/g;
@@ -37,11 +43,16 @@ const ONE_WAY =
 const OTHER_WAY =
   /降低|減少|减少|下降|下跌|衰退|縮小|缩小|低於|低于|少於|少于|不足|以下|以前|之前|最少|至少|最低|最小|反對|反对|困難|困难|昂貴|昂贵|較低|较低|較少|较少|\b(?:less|fewer|lower|decreas\w*|fall(?:s|ing|en)?|fell|below|before|under|least|worst|down|against)\b/gi;
 
-const listed = (text: string, pattern: RegExp): string => (text.match(pattern) ?? []).sort().join("\n");
-const nots = (unit: WordsUnit): string => listed(unit.raw.replace(NO_NOT, ""), NOT);
-const said = (unit: WordsUnit): string =>
-  `${listed(unit.raw.replace(NO_NUMBER, ""), NUMBER_WORD)}|${unit.raw.match(ONE_WAY)?.length ?? 0}|${unit.raw.match(OTHER_WAY)?.length ?? 0}`.toLowerCase();
-const amounts = (unit: WordsUnit): string => amountsIn(unit.raw).sort().join(" ");
+const found = (text: string, pattern: RegExp): string[] => text.match(pattern) ?? [];
+const nots = ({ raw }: WordsUnit): string => found(raw.replace(NO_NOT, ""), NOT).sort().join("\n");
+const limits = ({ raw }: WordsUnit): number => found(raw.replace(NO_LIMIT, ""), LIMIT).length;
+const numberWords = ({ raw }: WordsUnit): string[] => found(raw.replace(NO_NUMBER, "").toLowerCase(), NUMBER_WORD);
+/** The amounts in their order, for two of them can change places. */
+const amounts = (unit: WordsUnit): string => [...amountsIn(unit.raw), "|", ...numberWords(unit)].join(" ");
+const turns = ({ raw }: WordsUnit): string => `${found(raw, ONE_WAY).length}|${found(raw, OTHER_WAY).length}`;
+/** 一次 and 一個 count nothing worth a check of its own. */
+const states = (unit: WordsUnit): boolean =>
+  amountsIn(unit.raw).length > 0 || numberWords(unit).some(word => !/^(?:一|ones?)$/.test(word));
 
 /** How many letters have to change to make `b` of `a`; `most` + 1 when it is more than that. */
 function lettersChanged(a: string, b: string, most: number): number {
@@ -57,6 +68,19 @@ function lettersChanged(a: string, b: string, most: number): number {
   return row[b.length];
 }
 
+/** A name that is written another way: a letter or two of a longer one, or its capitals. */
+const sameName = (a: string, b: string): boolean =>
+  lettersChanged(a.toLowerCase(), b.toLowerCase(), Math.floor(Math.max(a.length, b.length) / 5)) <=
+  Math.floor(Math.max(a.length, b.length) / 5);
+
+function nameChange(was: WordsUnit, now: WordsUnit): TextChange {
+  // The capital of an English sentence's first word names nothing.
+  const names = ({ raw }: WordsUnit): string[] => found(raw.replace(/^\W*[A-Z][a-z]*(?= [a-z])/, ""), NAME);
+  const [a, b] = [names(was), names(now)];
+  if (a.length === b.length) return a.every((name, at) => sameName(name, b[at])) ? "wording" : "content";
+  return "sentence";
+}
+
 /** What is in `a` and not in `b`, one for one. */
 function without(a: readonly WordsUnit[], b: readonly WordsUnit[]): WordsUnit[] {
   const left = new Map<string, number>();
@@ -70,8 +94,9 @@ function without(a: readonly WordsUnit[], b: readonly WordsUnit[]): WordsUnit[] 
 
 function sentenceChange(was: WordsUnit, now: WordsUnit): TextChange {
   if (was.kind !== now.kind || was.kind === "block") return "content";
-  if (amounts(was) !== amounts(now) || nots(was) !== nots(now) || said(was) !== said(now)) return "content";
-  return amounts(now) || listed(was.raw, NAME) !== listed(now.raw, NAME) ? "sentence" : "wording";
+  if (amounts(was) !== amounts(now) || nots(was) !== nots(now) || turns(was) !== turns(now)) return "content";
+  const names = nameChange(was, now);
+  return names === "wording" && (states(now) || limits(was) !== limits(now)) ? "sentence" : names;
 }
 
 /** What was done to `was`; both texts as the card reads them. */
@@ -94,5 +119,6 @@ export function textChange(was: CardText, now: CardText): TextChange {
     if (one === "content") return one;
     if (one === "sentence") change = one;
   }
-  return change;
+  // What is left was taken out; without a limit the rest says more than was checked.
+  return gone.some(unit => limits(unit)) ? "sentence" : change;
 }

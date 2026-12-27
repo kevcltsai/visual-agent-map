@@ -3489,6 +3489,8 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.outline_import_research_gone": "快速研究没有开始，因为导入的卡片已经不在。请选取卡片再试一次。",
   "ui.outline_draft_about":
     "AI 写摘要期间你改过这张卡。“换成这份”会换掉卡片现在的摘要，你写的那句也会换掉，可以撤销。不会再用到 AI。草稿和旧版都留到你关掉 Obsidian。",
+  "ui.outline_draft_about_preview":
+    "AI 写预览期间你改过这张卡。“换成这份”只会换掉预览，你写的摘要不变，可以撤销。不会再用到 AI。草稿和旧版都留到你关掉 Obsidian。",
   "ui.argument_list_sep": "、",
   "ui.book_button": "图文书",
   "ui.command_book_pipeline": "图文书",
@@ -4375,7 +4377,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.trust_left_more_0": "看另外 {0} 句",
   "ui.trust_left_show": "到笔记看这一句",
   "ui.trust_note":
-    "研究过的卡片，你只改标题或用词，可信度不变。改到有数字的句子，最多到“中”。改了数字、改了网址或加了新的句子，就回到“低”，因为还没核对。卡片底色是你自己分类用的，和可信度无关。",
+    "研究过的卡片，你只改标题或用词，可信度不变。改到有数字的句子，或删掉“只”“除了”这类限制，最多到“中”。换了数字、名称或网址，把意思改成相反，或加了新的句子，就回到“低”，因为还没核对。卡片底色是你自己分类用的，和可信度无关。",
   "ui.trust_pick_none": "没有可以再提高的卡片。",
   "ui.trust_pick_intro": "挑你在意的卡片就好，不用全部做。",
   "ui.trust_pick_own": "可能有你写的，会留着",

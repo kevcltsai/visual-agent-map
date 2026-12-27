@@ -88,3 +88,14 @@ test('the deep summary of a tree that broke off writes the rest from the one loo
   await press();
   assert.equal(looked.length, 2);
 });
+test('a rewritten summary that broke off is written from the same look-up', async () => {
+  let n = 0;
+  const h = await fast({ make: raHarness, knowledge: true, children: 2 }), looked = [], read = [], [card] = h.kids;
+  h.host.topicRuns.outline = async request => { read.push(request.findings); if (++n === 1) throw new Error(TIMEOUT); return new Map([[card.id, { summary: 'One short paragraph that explains the one idea, and why it is so.', preview: 'Preview.' }]]); };
+  h.host.topicRuns.outlineLookup = async request => `FOUND ${looked.push(request)}`;
+  h.host.logs = { appendLog: () => {} };
+  h.view.mapWrite.hydrate = async () => {};
+  const press = () => h.view.treeProof.levels.rewriteSummary(card.id);
+  for (let i = 0; i < 3; i++) await press();
+  assert.deepEqual(read, ['FOUND 1', 'FOUND 1', 'FOUND 2'], 'the third press is a new one: the second was written');
+});

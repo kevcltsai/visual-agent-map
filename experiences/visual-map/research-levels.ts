@@ -429,8 +429,11 @@ export class ResearchLevels {
         const cards = tree.filter(card => card.id === id || !empty.has(card.id));
         // Looked up for this card, with the cards right above and below it.
         const near = cards.filter(card => [card.id, card.parentId].includes(id) || card.id === node.parentId);
+        const asked = [request.language, map.title, near.map(({ id, title, parentId }) => [id, title, parentId])];
         const findings =
-          webResearch !== false && !content ? await this.lookUp({ ...request, cards: near }, signal) : "";
+          webResearch !== false && !content
+            ? await this.lookups.of(`summary:${path}`, asked, () => this.lookUp({ ...request, cards: near }, signal))
+            : "";
         const reply = await this.plugin.topicRuns.outline(
           { ...request, cards, write: [id], findings, covers: false },
           signal
@@ -456,6 +459,7 @@ export class ResearchLevels {
           onWritten: change => changes.push({ id, ...change })
         });
         if (wrote === "backup_failed") return failed();
+        this.lookups.drop(`summary:${path}`);
         if (wrote === "edited" && !signal.aborted) {
           keepOutlineDraft(this.plugin, id, saved.title, write);
           return void new Notice(t("ui.research_draft_kept"));

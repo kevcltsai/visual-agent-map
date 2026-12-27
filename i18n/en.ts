@@ -3749,6 +3749,8 @@ export const en = {
     "Quick research did not start because the imported cards are gone. Select cards and try again.",
   "ui.outline_draft_about":
     "You changed this card while AI was writing its summary. “Use this one” replaces the summary the card has now, also one you wrote; Undo takes it back. It uses no more AI. The draft and the old version are kept until you close Obsidian.",
+  "ui.outline_draft_about_preview":
+    "You changed this card while AI was writing its preview. “Use this one” replaces only the preview; the summary you wrote stays. Undo takes it back. It uses no more AI. The draft and the old version are kept until you close Obsidian.",
   "ui.argument_list_sep": ", ",
   "ui.book_button": "Picture book",
   "ui.command_book_pipeline": "Picture book",
@@ -4712,7 +4714,7 @@ export const en = {
   "ui.trust_left_more_0": "and {0} more",
   "ui.trust_left_show": "Show it in the note",
   "ui.trust_note":
-    "If you only change the title or the wording of a researched card, its trust stays. Changing a sentence that has a number leaves it at Medium at most. A changed number or web address, or a new sentence, takes it back to Low, because that has not been checked. The card colour is yours for sorting; it has nothing to do with trust.",
+    "If you only change the title or the wording of a researched card, its trust stays. Changing a sentence that has a number, or taking out a limit such as “only”, leaves it at Medium at most. Another number, name or web address, the opposite meaning or a new sentence takes it back to Low, because that has not been checked. The card colour is yours for sorting; it has nothing to do with trust.",
   "ui.trust_pick_none": "There is no card to raise.",
   "ui.trust_pick_intro": "Pick only the cards that matter to you; there is no need to do them all.",
   "ui.trust_pick_own": "May hold your own text, which stays",

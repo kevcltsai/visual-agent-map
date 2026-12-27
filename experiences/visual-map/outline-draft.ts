@@ -18,7 +18,7 @@ export function keepOutlineDraft(
   justDoneOf(plugin).keepDraft(from.id, {
     ids: [id],
     title,
-    about: t("ui.outline_draft_about"),
+    about: t(summary ? "ui.outline_draft_about" : "ui.outline_draft_about_preview"),
     // Only what would be written: of a card with a text of its own that is the summary.
     text: [summary, researched ? "" : preview].filter(Boolean).join("\n\n"),
     use: async ({ map, noteRecord, origin }) => {

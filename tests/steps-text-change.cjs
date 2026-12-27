@@ -24,11 +24,21 @@ test('numbers in words, and a sentence turned round, are no other words', () => 
     assert.equal(change(from, to), 'wording', `${from} → ${to}`);
 });
 
+test('two amounts or names that change places, a number in words and a limit taken out are no other words', () => {
+  const change = (from, to) => textChange({ summary: '', detail: `租約多半要先付押金。${from}` }, { summary: '', detail: `租約多半要先付押金。${to}` });
+  const cases = {
+    content: [['房東分三成，房客分五成。', '房東分五成，房客分三成。'], ['押金收 3 萬元，租金收 5 萬元。', '押金收 5 萬元，租金收 3 萬元。'], ['一般說來 Louisa 的租金比 Starbucks 便宜。', '一般說來 Starbucks 的租金比 Louisa 便宜。']],
+    sentence: [['房東通常會先收三成的押金。', '房東多半會先收三成的押金。'], ['這個算法在大部分的店面都很準，但只適用台北。', '這個算法在大部分的店面都很準，適用台北。'], ['房東通常很願意把店面租給 Louisa 這種連鎖店。', '房東通常很願意把店面租給這種連鎖店。'], ['這個算法很準。但只適用台北。', '這個算法很準。']],
+    wording: [['Shop owners ask for a deposit.', 'Store owners ask for a deposit.'], ['房東通常一次就簽滿。', '房東多半一次就簽滿。']]
+  };
+  for (const [want, edits] of Object.entries(cases)) for (const [from, to] of edits) assert.equal(change(from, to), want, `${from} → ${to}`);
+});
+
 test('the program tells other words from another statement', () => {
   const cases = {
     wording: [['中途退租要賠押金', '半途退租要賠押金'], ['租約多半一次簽滿，中途', '租約多半一次簽滿、 中途'], ['### 說明', '### 說　明'], ['- 房東喜歡做過生意的房客，所以第一次開店比較難談。\n', ''], ['每坪 3,000 元', '每坪 3000 元']],
-    sentence: [['市區店面租金', '市中心店面租金'], ['Starbucks 關了', 'Louisa 關了']],
-    content: [['每坪 3,000', '每坪 3,500'], ['12 家', '12 萬家'], ['要賠押金', '不用賠押金'], ['比較難談', '比較容易談'], ['比較難談。', '比較難談。捷運旁的店面都是同一個房東。'], ['中途退租要賠押金', '裝潢的錢房東會出一半'], ['https://a.example/rent', 'https://c.example/other']]
+    sentence: [['市區店面租金', '市中心店面租金'], ['Starbucks 關了', 'Starbuks 關了']],
+    content: [['Starbucks 關了', 'Louisa 關了'], ['每坪 3,000', '每坪 3,500'], ['12 家', '12 萬家'], ['要賠押金', '不用賠押金'], ['比較難談', '比較容易談'], ['比較難談。', '比較難談。捷運旁的店面都是同一個房東。'], ['中途退租要賠押金', '裝潢的錢房東會出一半'], ['https://a.example/rent', 'https://c.example/other']]
   };
   for (const [want, edits] of Object.entries(cases)) for (const [from, to] of edits) {
     assert.ok(DETAIL.includes(from), from);

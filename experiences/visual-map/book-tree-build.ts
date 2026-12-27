@@ -4,6 +4,7 @@ import { clone, type MapDocument, type MapNode, type TopicRelation } from "../..
 import { layoutOf, type HeightOf } from "../../map-layout";
 import { allowsBranchLayout } from "../../layouts/compose";
 import { isManagedMapPath, type Note } from "../../repository";
+import { clearOfTexts } from "../../map-layout-text";
 import { addAnalysisTree } from "../../core/analysis-commit-here";
 import { bookTreeNodes, bookTreeRelations, planBookTree } from "../../core/book-tree";
 import type VisualAgentMapPlugin from "../../main";
@@ -92,12 +93,19 @@ export class BookTreeBuild {
             relations.push(...bookTreeRelations(plan));
           },
           (nodes, copies, now) =>
-            addAnalysisTree(
-              nodes.filter(node => !copies.some(copy => copy.id === node.id)),
-              copies,
-              this.host.cardHeightOf(),
-              layoutOf(now)
-            )
+            clearOfTexts(
+              {
+                nodes: addAnalysisTree(
+                  nodes.filter(node => !copies.some(copy => copy.id === node.id)),
+                  copies,
+                  this.host.cardHeightOf(),
+                  layoutOf(now)
+                ),
+                items: now.canvasItems ?? []
+              },
+              new Set(copies.map(copy => copy.id)),
+              this.host.cardHeightOf()
+            ).nodes
         );
         made = tops[0];
       });

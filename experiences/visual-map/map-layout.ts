@@ -25,7 +25,6 @@ import {
   type LayoutKind
 } from "../../map-layout";
 import { closeGap, reopenGap, type ClosedGap, type CloseGapOptions, type GapBox } from "../../layouts/close-gap";
-import { pushAffected } from "../../layouts/push";
 import {
   arrangeMapWithRings,
   arrangeNewBranchWithRings,
@@ -39,7 +38,7 @@ import {
 import { placeNewMember, ringMembers, type Rect as RingRect } from "./image-ring";
 import { imageRootBar, imageRootIndex } from "./image-root";
 import { branchDirectionResolver } from "./tree-edge-rules";
-import { ringTreeIds } from "../../map-layout-text";
+import { coversText, pushAffectedWithText, ringTreeIds } from "../../map-layout-text";
 import { carryFoldedBranches } from "./folded-branch";
 import { TEXT_AUTO_WIDTH_MAX } from "./canvas-items";
 import { TEXT_WIDTH_MIN } from "./canvas-items";
@@ -249,10 +248,16 @@ export class MapLayout {
       sides.every(keeps => keeps(dx, dy))
     );
   }
-  /** True when a card that grew covers another card or, unless `coveringOnly`, left it less than the usual space (the tag above it needs that too). */
+  /**
+   * True when a card that grew covers another card or, unless `coveringOnly`, left it less than the usual space (the tag above it needs
+   * that too) or lies on a text block. A block alone never moves a map that is only opened, nor lays the whole map out again.
+   */
   crowded(map: MapDocument, grown: ReadonlySet<string>, coveringOnly = false): boolean {
     const room = coveringOnly ? 0 : this.roomUnder(map);
-    return cardsOverlapAny(map.nodes, grown, this.cardHeightOf, this.cardWidthOf, room);
+    return (
+      cardsOverlapAny(map.nodes, grown, this.cardHeightOf, this.cardWidthOf, room) ||
+      (!coveringOnly && coversText(map.nodes, map.canvasItems ?? [], grown, this.cardHeightOf, this.textWidthOf))
+    );
   }
   /** True when a card stands exactly the layout's space below where `id` would end at height `bare`, and `height` reaches over it. Heights are read as whole px, so the picture and the card can be 1 px apart. */
   placedUnder(map: MapDocument, id: string, bare: number, height: number): boolean {
@@ -277,17 +282,24 @@ export class MapLayout {
     const items = map.canvasItems ?? [];
     const hints = pushHintsFor(map, this.mapCanvas.cardEls, this.mapCanvas.summaryEls);
     const fixed = ringTreeIds(map.nodes, items);
-    const { nodes } = pushAffected(map.nodes, moving, {
-      fixed: new Set([...(hints.fixed ?? []), ...fixed]),
-      boxOf: hints.boxOf,
-      heightOf: this.cardHeightOf,
-      decorations: hints.decorations ?? [],
-      layout: { direction: layoutOf(map).direction, gap: resolveLayout(layoutOf(map)).gap },
-      settleMoving: true,
-      room,
-      spare
-    });
-    this.take(map, { nodes, items }, fixed);
+    const out = pushAffectedWithText(
+      map.nodes,
+      items,
+      moving,
+      {
+        fixed: new Set([...(hints.fixed ?? []), ...fixed]),
+        boxOf: hints.boxOf,
+        heightOf: this.cardHeightOf,
+        decorations: hints.decorations ?? [],
+        layout: { direction: layoutOf(map).direction, gap: resolveLayout(layoutOf(map)).gap },
+        settleMoving: true,
+        room,
+        spare
+      },
+      this.textWidthOf,
+      !spare
+    );
+    this.take(map, out, fixed);
   }
   /**
    * Takes the branches under `topIds` off `map` and closes the places they took (layouts/close-gap.ts), their text blocks and

@@ -29,7 +29,9 @@ import { type MergeFlow } from "./merge-flow";
 import { NoteRemoval } from "./note-removal";
 import { type NoteWriteRecord } from "./note-write-record";
 import { type CardActionHost } from "./card-actions";
-import { rememberRemoved } from "./removed-branches";
+import { logErrorNotice } from "../../ui/error-notice-log";
+import { citedFrom } from "./knowledge-refs";
+import { rememberRemoved, takeHangingTexts } from "./removed-branches";
 import { type ClosedGap } from "../../layouts/close-gap";
 import { type RunAvailability } from "./run-availability";
 import { type MapSession } from "./session/map-session";
@@ -213,6 +215,7 @@ export class TopicRemoval {
       ids = branch ? new Set([node.id, ...descendants(before.nodes, node.id)]) : new Set([node.id]);
     if (!this.runAvailability.mergeUnlocked(adopterId ? [...ids, adopterId] : ids)) return;
     const removed = before.nodes.filter(item => ids.has(item.id)),
+      titles = this.titlesOf(removed),
       parkFolder = this.plugin.repo.topicFolder(this.path, "Unassigned");
     for (const item of removed) await this.stopResearch(item);
     const tx = this.mapWrite.beginMapTransaction();
@@ -244,6 +247,7 @@ export class TopicRemoval {
         } else removeRelationsForTopics(map, ids);
         left = this.crossMapPaste.carryMarks(map, before, new Map(adopterId ? [[node.id, adopterId]] : []));
         this.crossMapPaste.dropTextLinks(map, ids);
+        takeHangingTexts(map, ids);
         // Cards handed to another one were merged into it: that is not a branch to put back.
         if (!adopterId) this.remember(map, before, [node.id], closed);
         if (adopterId && adopted.size) {
@@ -258,6 +262,7 @@ export class TopicRemoval {
     if (adopterId) this.mergeFlow.noticeDroppedCycles();
     this.crossMapPaste.sayLeft(left);
     await this.mapWrite.refreshAfterSavedChange();
+    void this.sayCited(titles).catch(logErrorNotice);
     return entry;
   }
   /** Takes a given-up book's tree and run off the open map, for a caller that holds the write queue (book-tree-removal.ts). */
@@ -330,7 +335,55 @@ export class TopicRemoval {
       },
       MERGE_DONE_NOTICE_MS
     );
+    // Undone in any way, by its button or the key, what it says is no longer so.
+    const { undo } = entry;
+    entry.undo = async scope => {
+      await undo.call(entry, scope);
+      notice.hide();
+      if (this.removalRun?.notice === notice) this.removalRun = null;
+    };
     this.removalRun = { notice, entries, titles: named, cards: total, until: Date.now() + MERGE_DONE_NOTICE_MS };
+  }
+  /** The same notice for a picture, a text block, a bracket or a frame that left the map. It stands alone: the run of {@link removalNotice} counts cards. */
+  sayItemRemoved(name: string, previous: Action | undefined): void {
+    if (this.history.undoEntry === previous) return;
+    this.removalRun?.notice.hide();
+    this.removalRun = null;
+    this.removalNotice([name], 1, previous);
+    this.removalRun = null;
+  }
+  /**
+   * Says which other maps cite a card that just left: there it can no longer be read, and for privacy that map does not know which card it
+   * was. Looked up after the removal, which never waits for it.
+   */
+  private async sayCited(titles: ReadonlyMap<string, string>): Promise<void> {
+    const map = this.map,
+      { vault } = this.app;
+    if (!map) return;
+    const ids = new Set(titles.keys()),
+      cited = new Set<string>(),
+      maps: string[] = [];
+    for (const file of await this.plugin.repo.mapFiles()) {
+      const text = file.path === this.path ? "" : await vault.cachedRead(file).catch(() => "");
+      // Most maps cite nothing: only one that names this map is read as a map.
+      if (!text.includes('"knowledgeRefs"') || !text.includes(map.id)) continue;
+      const other = await this.plugin.repo.readMap(file.path).catch(() => null);
+      const found = other ? citedFrom(other, map.id, ids) : [];
+      if (!other || !found.length) continue;
+      maps.push(other.title);
+      for (const id of found) cited.add(id);
+    }
+    if (!maps.length || this.closed) return;
+    const list = (words: string[]): string =>
+      words.slice(0, 3).join(t("ui.list_separator")) + (words.length > 3 ? "…" : "");
+    backgroundResultNotice(
+      t("ui.removed_cited_0_1", list([...cited].map(id => titles.get(id)!)), list(maps)),
+      undefined,
+      MERGE_DONE_NOTICE_MS
+    );
+  }
+  private titlesOf(cards: readonly MapNode[]): Map<string, string> {
+    return new Map(cards.map(card => [card.id, this.notes.get(card.id)?.title ?? card.path]));
   }
   /** A removal that hands its links to another card records what was dropped, like a merge does. */
   private takeRetargetDrops(result: { droppedCycles: number; droppedSamePair: number }): void {
@@ -583,6 +636,7 @@ export class TopicRemoval {
     }
     if (!this.runAvailability.mergeUnlocked(ids)) return;
     const removed = before.nodes.filter(node => ids.has(node.id)),
+      titles = this.titlesOf(removed),
       parkFolder = this.plugin.repo.topicFolder(this.path, "Unassigned"),
       viewport = clone(this.map.viewport);
     const tx = this.mapWrite.beginMapTransaction();
@@ -601,6 +655,7 @@ export class TopicRemoval {
           );
           removeRelationsForTopics(map, ids);
           this.crossMapPaste.dropTextLinks(map, ids);
+          takeHangingTexts(map, ids);
           this.remember(
             map,
             before,
@@ -624,6 +679,7 @@ export class TopicRemoval {
     this.selection.afterRemove();
     this.history.push(entry);
     await this.mapWrite.refreshAfterSavedChange();
+    void this.sayCited(titles).catch(logErrorNotice);
   }
   async relinkMissingNode(node: MapNode, file: TFile): Promise<void> {
     if (!this.map) return;

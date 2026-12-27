@@ -1,11 +1,14 @@
 import { moveItem, pruneBoundaries, removeItem, removeLinksTo, type CanvasItem, type TextItem } from "./canvas-items";
+import type { CanvasImageLayer } from "./canvas-image-layer";
 import type { ChatPicture } from "./chat-picture";
 import type { MapCanvas } from "./map-canvas";
 import type { PresentationState } from "./presentation-mode";
+import type { TopicRemoval } from "./topic-removal";
 import type { TopicSelection } from "./topic-selection";
 import type { MapWrite } from "./map-write";
 import type { MapSession } from "./session/map-session";
 import type { MapDocument } from "../../map-model";
+import { t } from "../../i18n";
 
 /** The cards an item hangs on: those it frames, hangs under, links to or stands for. A free item has none. */
 export function cardsOfItem(item: CanvasItem | undefined): string[] {
@@ -28,17 +31,17 @@ export interface CanvasItemEditsHost {
   /** True when one of these cards stands on a tab (a tab changes no tree); it says so. */
   offTab(ids: readonly string[]): boolean;
   render(): void;
-  pictureFollowers(
-    map: MapDocument,
-    seeds: { topics?: Iterable<string>; images?: Iterable<string> }
-  ): { topics: Set<string>; images: Set<string> };
-  shiftFollowers(
-    map: MapDocument,
-    follow: { topics: ReadonlySet<string>; images: ReadonlySet<string> },
-    dx: number,
-    dy: number,
-    done?: { topics?: ReadonlySet<string>; images?: ReadonlySet<string>; texts?: ReadonlySet<string> }
-  ): void;
+  canvasImageLayer(): Pick<CanvasImageLayer, "pictureFollowers" | "shiftFollowers">;
+  topicRemoval(): Pick<TopicRemoval, "sayItemRemoved">;
+}
+
+/** What a removed item is called in the notice: the user's own words on it, else the picture's file. */
+function nameOf(item: CanvasItem): string {
+  const { text, label, note, path } = item as Record<string, unknown>;
+  const words = [text, label, note].find((value): value is string => typeof value === "string" && !!value.trim());
+  if (!words) return typeof path === "string" ? path.split("/").at(-1)! : t("ui.canvas_boundary_default");
+  const line = [...words.trim().replace(/\s+/g, " ")];
+  return line.length > 30 ? `${line.slice(0, 30).join("")}…` : line.join("");
 }
 
 /** Edits to the map's free items (pictures, text blocks, frames): when they are allowed, and writing one as an undo step. */
@@ -72,7 +75,7 @@ export class CanvasItemEdits {
     map: MapDocument,
     seeds: { topics?: Iterable<string>; images?: Iterable<string> }
   ): { topics: Set<string>; images: Set<string> } {
-    return this.host.pictureFollowers(map, seeds);
+    return this.host.canvasImageLayer().pictureFollowers(map, seeds);
   }
   private shiftFollowers(
     map: MapDocument,
@@ -81,7 +84,7 @@ export class CanvasItemEdits {
     dy: number,
     done?: { topics?: ReadonlySet<string>; images?: ReadonlySet<string>; texts?: ReadonlySet<string> }
   ): void {
-    return this.host.shiftFollowers(map, follow, dx, dy, done);
+    return this.host.canvasImageLayer().shiftFollowers(map, follow, dx, dy, done);
   }
   /** Free images only change on a map the user may edit: not AIM, not while picking topics. */
   canEditCanvasItems(): boolean {
@@ -145,6 +148,13 @@ export class CanvasItemEdits {
   async removeCanvasItem(id: string): Promise<void> {
     this.mapCanvas.focusItemId = null;
     if (this.chatPicture.chatImageId === id) this.chatPicture.clearChatImage();
-    await this.changeCanvasItems(id, items => removeItem(items, id));
+    await this.removeAndSay(id, items => removeItem(items, id));
+  }
+  /** Takes an item off the map as one undo step and says so, with Undo, as the removal of a card does. */
+  async removeAndSay(...[id, change, after]: Parameters<CanvasItemEdits["changeCanvasItems"]>): Promise<void> {
+    const item = this.map?.canvasItems?.find(entry => (entry as { id?: unknown }).id === id);
+    const { undoEntry } = this.session.history;
+    await this.changeCanvasItems(id, change, after);
+    if (item) this.host.topicRemoval().sayItemRemoved(nameOf(item), undoEntry);
   }
 }

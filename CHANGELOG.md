@@ -5,6 +5,13 @@
 - Undo stays with the map: switch to another map and back, or close the tab and open the map again, and you can still undo and redo what you did there. VAM keeps this for the last five maps you left, until you close Obsidian or the map is changed somewhere else.
 - Removing or undoing the cards you are looking at no longer leaves an empty screen: the view goes to the nearest card. A place you moved to yourself stays.
 - "New mind map" opens the new map at once, also while research is running. Before, it could come seconds later and take the screen away from the card you were dragging.
+- A summary bracket stays over its own cards: a card you move away from the others leaves the bracket. Before, the bracket stretched over cards in between that its words were never about, and AI read it that way too. A card you move in between still joins it.
+- Removing a card takes the text blocks that hang on it along. They come back with it, by Undo or from "Recently removed". Before, they stayed behind and lay over the next card.
+- Delete or Backspace with several cards selected removes them all, as "Remove selected" does. Before, nothing happened.
+- Removing a picture, a text block, a bracket or a frame now says so and offers Undo, as removing a card does. The message goes away once you undo.
+- A card that grows makes the text blocks in its way move too, and a branch that becomes a tree of its own no longer lands on one.
+- Removing a card that another mind map cites says which map that is.
+- "Tidy map" no longer says that summary brackets stay behind: they move with their cards.
 - First time with VAM: once your first map has a card, a small line at the bottom left leads you through what matters, six in all: build a map, read a card, ask AI to change one, let AI do the research, make a picture book, find the basics. A yellow dot stands on the button of each; the explanation appears where the feature is, and one press leads to the next. Do them in any order, or press ✕ and all of it is gone for good. Who already uses VAM does not see it.
 - From the next updates on, a yellow dot marks the button of a new feature until you have opened it once. Several new features have several dots; "Clear the other dots too" takes them all away.
 - Help has two new pages, "Read a card" and "Make a picture book".

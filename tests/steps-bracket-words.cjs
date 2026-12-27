@@ -119,3 +119,35 @@ test('the only card under a bracket becomes a map of its own: the words stay on 
   assert.deepEqual(plain(map.canvasItems ?? []).map(({ kind, parentId, text }) => ({ kind, parentId, text })), [{ kind: 'text', parentId: h.ids.p, text: WORDS }]);
   assert.ok(h.notices.some(text => String(text).includes(WORDS)));
 });
+
+test('a card that moves away from the others leaves the bracket: the words never stand over cards they were not about', async () => {
+  const ways = {
+    'Alt+arrow': h => h.viewA.topicMove.shiftSiblingByKey(h.node('q'), 1).then(() => h.viewA.topicMove.shiftSiblingByKey(h.node('q'), 1)),
+    'a chat move under the same card': h => h.viewA.topicMove.moveTopic(h.node('q'), h.node('p')),
+    'the outline or a drop beside a card': h => h.viewA.topicMove.moveBranches([h.node('q')], h.node('p')),
+    'a drop on the canvas': h => h.viewA.mapWrite.mapChange(h.viewA.cardDrop.cardDropEdit(h.ids.q, { x: h.node('s').x, y: h.node('s').y + 100 }, h.node('s').x)),
+    'a new order from the chat': h => h.viewA.topicMove.chatReorderChildren(h.node('p'), [h.ids.r, h.ids.s, h.ids.q])
+  };
+  for (const [way, move] of Object.entries(ways)) {
+    const h = await start();
+    await move(h); await h.idle();
+    assert.deepEqual(plain(h.viewA.map.nodes.filter(node => node.parentId === h.ids.p).map(node => node.id)), [h.ids.r, h.ids.s, h.ids.q], way);
+    const [bracket] = await h.said('summary');
+    assert.deepEqual(bracket.members, [h.ids.r], way);
+    assert.equal(bracket.text, WORDS, way);
+  }
+});
+
+test('the bracket keeps its cards while they only trade places, takes in one moved between them, and stays over cards that all moved', async () => {
+  const h = await start(), { topicMove } = h.viewA, held = async () => (await h.said('summary'))[0].members;
+  const before = h.contents.get(MAP_A);
+  await topicMove.shiftSiblingByKey(h.node('q'), 1); await h.idle();
+  assert.deepEqual(await held(), [h.ids.q, h.ids.r], 'only traded places');
+  await topicMove.chatMoveBefore(h.node('s'), h.node('p'), h.node('q')); await h.idle();
+  assert.deepEqual(await held(), [h.ids.q, h.ids.r], 'S stands between them now, where it was put');
+  for (let step = 0; step < 2; step++) await h.viewA.historyTravel.travel(false);
+  await h.idle();
+  assert.equal(h.contents.get(MAP_A), before, 'undone');
+  await topicMove.moveBranches([h.node('q'), h.node('r')], h.node('p')); await h.idle();
+  assert.deepEqual(await held(), [h.ids.q, h.ids.r], 'both moved, behind S');
+});

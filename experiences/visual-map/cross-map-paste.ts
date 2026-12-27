@@ -23,7 +23,6 @@ import {
   type TextItem
 } from "./canvas-items";
 import { estimateTextWidth, type MapLayout, TEXT_NODE_HEIGHT } from "./map-layout";
-import { intersects } from "./image-ring";
 import { bracketGeometry } from "./summary-bracket-geometry";
 import { type MapWrite } from "./map-write";
 import { type RunAvailability } from "./run-availability";
@@ -52,26 +51,12 @@ import {
 import { History } from "../../map-history";
 import { CARD_WIDTH, visibleNodes } from "../../map-graph";
 import { DEFAULT_CARD_HEIGHT, layoutOf } from "../../map-layout";
-import { arrangeNewTreeWithText } from "../../map-layout-text";
+import { arrangeNewTreeWithText, clearBelow } from "../../map-layout-text";
 import { type TopicInfo } from "../../repository";
 import { type ClipboardPayload } from "./clipboard";
 import { canPasteCut, planPaste, resolveCrossSource } from "./clipboard-paste";
 import { sessionFor, type ClipRecord } from "./clipboard-session";
 import { cutSourceProblem, ledgerFor, type LedgerHandlers, sameApartFromStamps } from "./cross-map-history";
-const TEXT_GAP = 24;
-/** How far these `boxes` have to go down together until none of them lies on one of `others`. */
-function clearBelow(boxes: readonly Rect[], others: readonly Rect[]): number {
-  let down = 0;
-  for (;;) {
-    const steps = boxes.flatMap(box =>
-      others
-        .filter(other => intersects({ ...box, y: box.y + down }, other))
-        .map(other => other.y + other.h + TEXT_GAP - box.y)
-    );
-    if (!steps.length) return down;
-    down = Math.max(...steps);
-  }
-}
 const isBracket = (item: CanvasItem): item is SummaryItem => item.kind === "summary";
 /** The words on these brackets, each short and in quotes, for a notice. */
 const quoted = (brackets: readonly SummaryItem[]): string =>

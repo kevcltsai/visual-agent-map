@@ -25,13 +25,27 @@ import { History } from "../../map-history";
 import { arrangeNewTree, layoutOf } from "../../map-layout";
 import { isManagedMapPath, type Note } from "../../repository";
 import { errorNotice } from "./note-style-picker";
-import { addOutlineToMap } from "./outline-import";
+import { addOutlineToMap, quickResearchFits } from "./outline-import";
 import {
   type OutlineDraftInputs,
   type OutlineImportRequest,
   type OutlineImportTarget,
   type OutlinePlacement
 } from "./outline-import-modal";
+
+/** The outline's trees, each with its top card first; a top card hangs under nothing. `nodes` are in outline order. */
+function outlineTrees(nodes: readonly MapNode[], ids: ReadonlySet<string>): MapNode[][] {
+  const treeOf = new Map<string, MapNode[]>();
+  const trees: MapNode[][] = [];
+  for (const node of nodes) {
+    const owner = node.parentId && ids.has(node.parentId) ? treeOf.get(node.parentId) : undefined;
+    const tree = owner ?? [];
+    if (!owner) trees.push(tree);
+    tree.push(owner ? node : { ...node, parentId: null });
+    treeOf.set(node.id, tree);
+  }
+  return trees;
+}
 
 /** What adding an outline to the open map needs from the map view. */
 export interface OutlineImportRunHost {
@@ -255,17 +269,25 @@ export class OutlineImportRun {
             .editMap(path, next => {
               // Map.md on disk may hold an older viewport: the edit starts from the one on screen.
               next.viewport = clone(viewport);
-              next.nodes.push(...created);
+              const older = next.nodes;
+              next.nodes = [...older, ...created];
               // The map may have been swapped for the file version by the conflict window: without the parent there,
               // the outline becomes a new tree rather than a node pointing at a missing parent.
               const owner = parent ? next.nodes.find(node => node.id === parent.id && !ids.has(node.id)) : undefined;
-              const outlineTop = next.nodes.find(node => node.id === top.id)!;
               if (owner) {
                 owner.collapsed = false;
                 this.mapLayout.arrangeBranch(next, owner.id, ids, undefined);
               } else {
-                outlineTop.parentId = null;
-                next.nodes = arrangeNewTree(next.nodes, top.id, ids, this.mapLayout.cardHeightOf, layoutOf(next));
+                // One tree after another: a later one still waiting for its place would count as an older card in the way.
+                next.nodes = older;
+                for (const tree of outlineTrees(created, ids))
+                  next.nodes = arrangeNewTree(
+                    [...next.nodes, ...tree],
+                    tree[0].id,
+                    new Set(tree.map(node => node.id)),
+                    this.mapLayout.cardHeightOf,
+                    layoutOf(next)
+                  );
               }
               after = clone(next);
             })
@@ -295,10 +317,11 @@ export class OutlineImportRun {
     if (state.saveFailed || !written || !request.shallowResearch || !outcome.created.length) return;
     // An outline with several top headings is researched under the parent.
     const owner = placement.kind === "under" ? placement.parentId : null;
+    if (!quickResearchFits(request.nodes, owner === null)) return;
     const several = owner !== null && request.nodes.filter(node => node.parent === null).length > 1;
     const top = this.map?.nodes.find(node => node.id === (several ? owner : outcome.created[0].id));
     if (!top) return void new Notice(t("ui.outline_import_research_gone"));
-    // Every other created topic descends from the outline's top topic; the top topic and an "under" parent are not researched.
+    // Every other created topic descends from the outline's one top topic (quickResearchFits); the top topic and an "under" parent are not researched.
     // An outline of one topic has nothing below it: that topic is the one to research.
     const alone = outcome.created.length === 1;
     const ids = new Set((several || alone ? outcome.created : outcome.created.slice(1)).map(node => node.id));

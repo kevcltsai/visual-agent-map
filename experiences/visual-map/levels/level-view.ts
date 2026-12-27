@@ -4,6 +4,7 @@ import { t } from "./level-words";
 import type { MapDocument, MapNode } from "../../../map-model";
 import type { LayoutKind } from "../../../map-layout";
 import { treeTextNodes } from "../canvas-items";
+import { pictureTopics } from "../image-ring";
 import type { Zone } from "../tree-zones";
 import { anyBoxOffscreen, focusViewport, READABLE_ZOOM } from "../viewport-inset";
 import { CARD_WIDTH } from "../../../map-graph";
@@ -19,6 +20,7 @@ import { LevelSwitch, TwoLevels } from "./level-switch";
 import {
   hideOriginalCards,
   hideOriginals,
+  keepLines,
   standsBeside,
   touchesCards,
   WATCHED,
@@ -44,7 +46,7 @@ import {
   smallerZones,
   type Held
 } from "./tree-column";
-import { BESIDE, LEVEL_FOOT, LEVEL_TOP, wholeLayout, type LevelBox, type WholeLayout } from "./whole-layout";
+import { BESIDE, LEVEL_FOOT, LEVEL_TOP, lastShown, wholeLayout, type LevelBox, type WholeLayout } from "./whole-layout";
 
 type Camera = { x: number; y: number; zoom: number };
 
@@ -363,13 +365,9 @@ export class LevelView {
   private looseTopics(): string[] {
     if (!this.flows || !this.map) return [];
     const { map } = this;
-    const other = new Set([
-      ...this.host.mapLayout().rootsOf(map).keys(),
-      ...this.host
-        .edgeLayer()
-        .zoneTreesNow()
-        .map(({ rootId }) => rootId)
-    ]);
+    const zones = this.host.edgeLayer().zoneTreesNow();
+    const other = pictureTopics(map.canvasItems, map.nodes);
+    for (const { rootId } of zones) other.add(rootId);
     return map.nodes.filter(node => !node.parentId && !node.treeKind && !other.has(node.id)).map(({ id }) => id);
   }
   /** There is something to read level by level. One or two topics alone are read as they stand. */
@@ -653,6 +651,7 @@ export class LevelView {
     this.refit = false;
     this.letGo();
     this.host.edgeLayer().drawTreeZones();
+    this.joinLines();
     this.switches.place();
     this.paintLive();
     this.paintPicks();
@@ -724,7 +723,7 @@ export class LevelView {
     const tier = layer.createDiv("vam-level-tree");
     tier.style.transform = `translate(${at.x}px, ${at.y}px)`;
     drawLevelLines(tier, wholeLines(map ?? tree, direction, layout));
-    const last = this.was && tree.has(this.was) ? this.lastShown(tree, layout, this.was) : null;
+    const last = this.was && tree.has(this.was) ? lastShown(tree, layout, this.was) : null;
     const drawn = new Map<string, HTMLElement>();
     for (const [id, box] of layout.boxes) {
       const depth = tree.depth(id);
@@ -757,12 +756,6 @@ export class LevelView {
       }
     }
     this.planned.markHidden(tree, drawn);
-  }
-  /** The card itself, or the nearest one above it that the whole map draws. */
-  private lastShown(tree: LevelTree, layout: WholeLayout, id: string): string {
-    let shown = id;
-    while (!layout.boxes.has(shown)) shown = tree.parent(shown) ?? tree.rootId;
-    return shown;
   }
 
   // ---- One card open ----
@@ -1159,7 +1152,8 @@ export class LevelView {
     this.trail = [];
     this.showLast(root);
     this.draw(true);
-    this.faces.get(this.lastShown(this.trees.get(root)!.tree, this.trees.get(root)!.layout!, last))?.focus({
+    const { tree, layout } = this.trees.get(root)!;
+    this.faces.get(layout ? lastShown(tree, layout, last) : root)?.focus({
       preventScroll: true
     });
     return true;
@@ -1293,7 +1287,7 @@ export class LevelView {
       all: this.flows && this.trees.size > 1 ? [...this.trees.values()] : [],
       width: viewportEl.clientWidth - BESIDE,
       height: viewportEl.clientHeight,
-      box: layout.boxes.get(this.lastShown(tree, layout, last ?? rootId))!,
+      box: layout.boxes.get(lastShown(tree, layout, last ?? rootId))!,
       opens: !last,
       folded: this.two
     });
@@ -1320,7 +1314,7 @@ export class LevelView {
     const { viewportEl } = this.host.mapCanvas();
     const shown = this.trees.get(rootId);
     if (!viewportEl || !this.map || !shown?.layout || !this.was) return;
-    const box = shown.layout.boxes.get(this.lastShown(shown.tree, shown.layout, this.was))!;
+    const box = shown.layout.boxes.get(lastShown(shown.tree, shown.layout, this.was))!;
     const at = { ...box, x: box.x + shown.at.x, y: box.y + shown.at.y };
     const size = { width: viewportEl.clientWidth, height: viewportEl.clientHeight };
     if (anyBoxOffscreen([at], this.map.viewport, size)) this.frame(rootId);
@@ -1337,8 +1331,14 @@ export class LevelView {
   /** After the lines and areas were drawn: hides the map's own cards of these trees and puts the switch beside each tree's name. */
   afterLines(areas: { spineEls: ReadonlyMap<string, SVGElement>; refs: RefCards }): void {
     const canvas = this.host.mapCanvas();
-    if (this.active) hideOriginals(canvas, this.map?.canvasItems ?? [], id => this.rootOf.has(id), areas);
+    if (this.active) {
+      hideOriginals(canvas, this.map?.canvasItems ?? [], id => this.rootOf.has(id), areas);
+      this.joinLines();
+    }
     if (!this.painting) this.switches.place();
+  }
+  private joinLines(): void {
+    keepLines(this.host.edgeLayer().linesNow(), this.rootOf, this.reading ? null : this.trees);
   }
   /** Two: the third level is folded. Null where no card has anything under a first-level card, or the other look is on. */
   private levelsShown(): 2 | 3 | null {

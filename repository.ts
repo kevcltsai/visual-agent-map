@@ -396,7 +396,7 @@ function guardWrites<T extends object>(
 }
 
 /** What a new card's note starts with (see `Repository.createNote`). */
-export type NewNoteInitial = Pick<NotePatch, "detail" | "thinkingOrigin" | "summary" | "researchMode" | "tagNames"> & {
+export type NewNoteInitial = Parameters<typeof newSummaryFields>[1] & {
   topicKind?: TopicKind;
   /** Deprecated alias of `topicKind: "hypothesis"`, kept per decision #30. */
   hypothesis?: true;
@@ -1256,7 +1256,7 @@ export class Repository {
       "topic-state": "active",
       "agent-map-id": map.id,
       title,
-      ...newSummaryFields(placeholder(this.noteLanguage), withoutMarkersIn("summary", initial.summary ?? "")),
+      ...newSummaryFields(placeholder(this.noteLanguage), initial),
       model,
       "model-source": modelSource,
       ...(initial.researchMode ? { "research-mode": initial.researchMode } : {}),

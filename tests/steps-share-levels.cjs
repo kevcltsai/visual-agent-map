@@ -118,13 +118,20 @@ test('the page opens in the reading view: a card opens for reading, its parts le
 test('every card stands on the page with its key points beside it, and nothing stops the drawing (headless Chrome)', t => {
   const nodes = payload().nodes.map(item => ({ ...item })), bullets = ['Proteins set first', 'Sugars brown later'];
   const below = nodes.filter(item => item.parentId === 'heat').map(({ id }) => id);
-  assert.ok(below.length > 1, 'cards below the one that is opened');
+  const under = nodes.filter(item => item.parentId === below[0]).map(({ id }) => id);
+  assert.ok(below.length > 1 && under.length > 1, 'cards below the one that is opened, and below its first');
   return visit(t, { shown: true }, async ({ after, click, evaluate }) => {
     const heat = await after(() => click(CARD('heat')));
     assert.equal(heat.title, 'Heat and food');
+    const points = selector => evaluate(`[...document.querySelectorAll(${JSON.stringify(selector)})].map(el => el.textContent)`);
     assert.deepEqual(await evaluate(`[...document.querySelectorAll('.vam-read-card')].map(card => card.dataset.levelId)`), below, 'all of them, not only the first');
-    assert.deepEqual(await evaluate(`[...document.querySelector('.vam-read-card').querySelectorAll('li')].map(el => el.textContent)`), bullets);
-  }, { nodes: nodes.map(item => (below.includes(item.id) ? { ...item, reading: { text: true, bullets } } : item)) });
+    assert.deepEqual(await points('.vam-read-card li'), below.flatMap(() => bullets));
+    assert.equal(await evaluate(`[...document.querySelectorAll('button')].some(el => el.getClientRects().length && el.textContent.includes('Start with the first card below'))`), true, 'the way on stands below them');
+    await after(() => click(`.vam-read-card[data-level-id="${below[0]}"]`));
+    assert.deepEqual(await points('.vam-read-card li'), [...below, ...under].flatMap(() => bullets), 'a card that is unfolded shows the points of those below it too');
+    await after(() => evaluate(press('Read text')));
+    assert.deepEqual(await points('.vam-read-points li'), bullets, 'over a text that does not say them itself');
+  }, { nodes: nodes.map(item => ({ ...item, reading: { text: true, over: true, bullets } })) });
 });
 
 test('a branch that became a map of its own keeps its place: its name is there, a press opens nothing and reading passes it by (headless Chrome)', t => {

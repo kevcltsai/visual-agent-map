@@ -11,15 +11,16 @@ const { buildSync } = require('./build.cjs');
 const root = path.resolve(__dirname, '..');
 const ENTRY = path.join(root, 'experiences/sharing/viewer/index.ts');
 
-/** The helpers the page brings: what the real function adds to an empty page. */
+/** What the page brings, on an element and for the whole window: what the real function adds to an empty page. */
 function brought() {
   const { addObsidianHelpers } = load('experiences/sharing/viewer/obsidian-dom.ts');
   const view = { Element: class {} };
   addObsidianHelpers({ defaultView: view });
-  return new Set([...Object.getOwnPropertyNames(view.Element.prototype), ...Object.getOwnPropertyNames(view)].filter(name => !['constructor', 'Element'].includes(name)));
+  const names = (from, but) => new Set(Object.getOwnPropertyNames(from).filter(name => name !== but));
+  return { element: names(view.Element.prototype, 'constructor'), window: names(view, 'Element'), other: new Set() };
 }
 
-/** `file:line name` of every use of something only obsidian.d.ts declares for the whole page, in these files. */
+/** Every use in these files of something only obsidian.d.ts declares for every page. `on`: an element, the window, or something else (a list, a fragment). */
 function usesOfObsidian(files, overlay = {}) {
   const { options } = ts.parseJsonConfigFileContent(ts.readConfigFile(path.join(root, 'tsconfig.json'), ts.sys.readFile).config, ts.sys, root);
   const host = ts.createCompilerHost({ ...options, noEmit: true });
@@ -35,13 +36,19 @@ function usesOfObsidian(files, overlay = {}) {
     for (let up = at.parent; up; up = up.parent) if (ts.isModuleDeclaration(up) && up.flags & ts.NodeFlags.GlobalAugmentation) return true;
     return false;
   });
+  const element = checker.getDeclaredTypeOfSymbol(checker.resolveName('Element', undefined, ts.SymbolFlags.Interface, false));
+  const ownerOf = node => {
+    const from = ts.isPropertyAccessExpression(node.parent) && node.parent.name === node ? node.parent.expression : null;
+    if (!from) return 'window';
+    return checker.isTypeAssignableTo(checker.getNonNullableType(checker.getTypeAtLocation(from)), element) ? 'element' : 'other';
+  };
   const found = [];
   for (const file of files) {
     const source = program.getSourceFile(file);
     (function walk(node) {
       if (ts.isTypeNode(node) || ts.isInterfaceDeclaration(node) || ts.isTypeAliasDeclaration(node)) return;
       if (ts.isIdentifier(node) && ofObsidian(checker.getSymbolAtLocation(node)))
-        found.push({ at: `${path.relative(root, file)}:${source.getLineAndCharacterOfPosition(node.getStart()).line + 1}`, name: node.text });
+        found.push({ at: `${path.relative(root, file)}:${source.getLineAndCharacterOfPosition(node.getStart()).line + 1}`, name: node.text, on: ownerOf(node) });
       ts.forEachChild(node, walk);
     })(source);
   }
@@ -52,15 +59,21 @@ test('every helper of Obsidian that the exported page\'s code uses is one the pa
   const { metafile, outputFiles: [{ text: built }] } = buildSync({ entryPoints: [ENTRY], platform: 'browser', format: 'iife', metafile: true, external: [] });
   const files = Object.keys(metafile.inputs).map(file => path.resolve(process.cwd(), file)).filter(file => file.endsWith('.ts'));
   assert.ok(files.length > 50, 'the files the page is built from');
-  // Helpers of three kinds the page has not: on an element, on a list, and for the whole page. The check must see each of them.
+  // One of each kind, and names the page has in another place only: the check must see them all.
   const probe = path.join(root, 'experiences/sharing/viewer/probe-of-the-test.ts');
-  const uses = usesOfObsidian([...files, probe], { [probe]: 'export const probe = (el: HTMLElement): unknown => [el.setText("x"), el.detach(), ["a"].last(), createFragment(), el.ownerDocument];\n' });
-  const seen = uses.filter(({ at }) => at.includes('probe-of-the-test')).map(({ name }) => name);
-  assert.deepEqual(seen, ['setText', 'detach', 'last', 'createFragment'], 'what Obsidian adds is recognised, what every browser has is not');
+  const lines = [
+    ['el.detach()', 'element detach'], ['el?.createDiv()', 'element createDiv'], ['el.createSvg("g")', 'element createSvg'], ['createSvg("g")', 'window createSvg'],
+    ['createDiv()', 'window createDiv'], ['activeDocument.body', 'window activeDocument'], ['new DocumentFragment().createEl("p")', 'other createEl'], ['["a"].last()', 'other last'], ['el.ownerDocument', null]
+  ];
+  const uses = usesOfObsidian([...files, probe], { [probe]: `export const probe = (el: HTMLElement): unknown => [${lines.map(([code]) => code).join(', ')}];\n` });
+  const ofProbe = ({ at }) => at.includes('probe-of-the-test');
+  assert.deepEqual(uses.filter(ofProbe).map(({ on, name }) => `${on} ${name}`), lines.flatMap(([, seen]) => seen ?? []), 'what Obsidian adds is recognised, what every browser has is not');
   const has = brought();
-  assert.ok(has.has('createDiv') && has.has('addClass'), 'the helpers of the page were read');
-  // The build leaves out what the page never calls: such a helper stands nowhere in it.
-  const called = name => new RegExp(`\\b${name}\\(`).test(built);
-  const missing = uses.filter(({ at, name }) => !at.includes('probe-of-the-test') && !has.has(name) && called(name)).map(({ at, name }) => `${at} ${name}`);
+  const lacks = ({ on, name }) => !has[on].has(name);
+  assert.deepEqual(uses.filter(use => ofProbe(use) && lacks(use)).map(({ on, name }) => `${on} ${name}`),
+    ['element detach', 'element createSvg', 'window createDiv', 'window activeDocument', 'other createEl', 'other last'], 'a helper counts only where the page has it');
+  // The build leaves out what the page never uses: such a helper stands nowhere in it.
+  const stands = ({ name }) => new RegExp(`\\b${name}\\b`).test(built);
+  const missing = uses.filter(use => !ofProbe(use) && lacks(use) && stands(use)).map(({ at, on, name }) => `${at} ${name} (${on})`);
   assert.deepEqual(missing, [], 'add it to viewer/obsidian-dom.ts, or write it as every browser has it');
 });

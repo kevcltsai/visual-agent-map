@@ -1,3 +1,4 @@
+import { foreignDetail } from "../../core/repository-note-body";
 import { titleProblem } from "../../core/title-safety";
 import { OUTLINE_TITLE_LIMIT, type OutlineNode } from "./outline-import";
 
@@ -5,17 +6,16 @@ import { OUTLINE_TITLE_LIMIT, type OutlineNode } from "./outline-import";
  * Pure conversion between a map and two outline interchange formats: OPML 2.0 and FreeMind 1.0.1 (.mm). A file is
  * untrusted input, so it is read by a small tokenizer written here (elements, attributes and text only): a DOCTYPE,
  * an entity declaration or a processing instruction is refused outright, so no entity can expand and nothing is
- * fetched. Every limit refuses the whole file with a reason; nothing is truncated. A row with nothing in it is left out and counted. The
- * limits are wide enough for a big map of the user's own to come back; an export that would not is told so (outline-exchange-io.ts).
- * Never throws.
+ * fetched. Every limit refuses the whole file with a reason; nothing is truncated. A row with nothing in it is left out and counted.
+ * An export of a map that is over a limit is told so at once (outline-exchange-io.ts). Never throws.
  */
-export const EXCHANGE_MAX_BYTES = 30 * 1024 * 1024;
+export const EXCHANGE_MAX_BYTES = 5 * 1024 * 1024;
 // Cut: says ui.exchange_reason_too_many_cards_0_1
-export const EXCHANGE_MAX_NODES = 2000;
+export const EXCHANGE_MAX_NODES = 500;
 export const EXCHANGE_MAX_DEPTH = 64;
 export const EXCHANGE_MAX_BODY = 200_000;
 /** Elements of any kind, so unrelated markup cannot be used to build a huge tree inside the size limit. */
-const MAX_ELEMENTS = 500_000;
+const MAX_ELEMENTS = 50_000;
 /** Element nesting of any kind (richcontent HTML included); tree walks stay far from the stack limit. */
 const MAX_XML_DEPTH = 200;
 const MAX_ATTRIBUTES = 100;
@@ -329,6 +329,7 @@ function markedText(note: XmlElement): string {
 const CONCLUSION_ATTRIBUTE = "_vam_conclusion";
 const CONCLUSION_CLASS = "vam-conclusion";
 const OWN_TEXT_CLASS = "vam-text";
+const SECTION_LINE = /^\s*(?:#|>|<|```|~~~|%%|(?:[-_*=][ \t]*){3,}$)/;
 const LEADING_FENCE = /^\uFEFF?---[ \t]*(?:\n|$)/;
 
 function cleanTitle(raw: string, line: number): string {
@@ -347,7 +348,7 @@ function cleanBody(raw: string, line: number): string {
   if (body.length > EXCHANGE_MAX_BODY) throw new ExchangeReject("body-too-long", line);
   if (body.includes("<!-- visual-agent-map:") || /<!--\s*vam-living-node:/i.test(body) || LEADING_FENCE.test(body))
     throw new ExchangeReject("bad-body", line);
-  return body;
+  return foreignDetail(body);
 }
 
 /** The note text without the conclusion it opens with; null when it does not open with it (edited elsewhere): then it stays whole. */
@@ -359,6 +360,9 @@ function splitConclusion(body: string, conclusion: string): { conclusion: string
   if (rest && !rest.startsWith("\n")) return null;
   // What is left may not open like front matter: then nothing is split, so the file is not refused for it.
   const kept = rest.replace(/^\n+/, "");
+  // A conclusion stands in the note outside the fenced-off Detail. A line that opens a section there (a heading, a callout) could make
+  // a foreign file write the card's rules or prompt: such a text stays whole in the Detail.
+  if (opening.split("\n").some(line => SECTION_LINE.test(line))) return null;
   return LEADING_FENCE.test(kept) ? null : { conclusion: opening, body: kept };
 }
 
@@ -370,7 +374,7 @@ interface NodeRead {
   kids: XmlElement[];
 }
 const readOpml = (element: XmlElement): NodeRead => ({
-  title: element.attrs.get("text") ?? element.attrs.get("title") ?? "",
+  title: element.attrs.get("text")?.trim() ? element.attrs.get("text")! : (element.attrs.get("title") ?? ""),
   body: element.attrs.get("_note") ?? "",
   conclusion: element.attrs.get(CONCLUSION_ATTRIBUTE) ?? "",
   kids: elementsOf(element, "outline")

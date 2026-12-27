@@ -25,7 +25,7 @@ import { History } from "../../map-history";
 import { arrangeNewTree, layoutOf } from "../../map-layout";
 import { isManagedMapPath, type Note } from "../../repository";
 import { errorNotice } from "./note-style-picker";
-import { addOutlineToMap } from "./outline-import";
+import { addOutlineToMap, quickResearchFits } from "./outline-import";
 import {
   type OutlineDraftInputs,
   type OutlineImportRequest,
@@ -317,10 +317,11 @@ export class OutlineImportRun {
     if (state.saveFailed || !written || !request.shallowResearch || !outcome.created.length) return;
     // An outline with several top headings is researched under the parent.
     const owner = placement.kind === "under" ? placement.parentId : null;
+    if (!quickResearchFits(request.nodes, owner === null)) return;
     const several = owner !== null && request.nodes.filter(node => node.parent === null).length > 1;
     const top = this.map?.nodes.find(node => node.id === (several ? owner : outcome.created[0].id));
     if (!top) return void new Notice(t("ui.outline_import_research_gone"));
-    // Every other created topic descends from the outline's top topic; the top topic and an "under" parent are not researched.
+    // Every other created topic descends from the outline's one top topic (quickResearchFits); the top topic and an "under" parent are not researched.
     // An outline of one topic has nothing below it: that topic is the one to research.
     const alone = outcome.created.length === 1;
     const ids = new Set((several || alone ? outcome.created : outcome.created.slice(1)).map(node => node.id));

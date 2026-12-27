@@ -34,8 +34,9 @@ export type OutlineIssueKey =
   | "ui.outline_error_title_fence"
   | "ui.outline_error_title_brackets"
   | "ui.outline_error_vam_note"
-  | "ui.clipboard_text_too_long"
-  | "ui.clipboard_text_bad_title"
+  | "ui.outline_error_text_too_long"
+  | "ui.outline_error_bad_title"
+  | "ui.outline_warning_skipped_lines"
   | "ui.outline_warning_skipped_level"
   | "ui.outline_warning_duplicate_title"
   | "ui.outline_warning_filename_collision"
@@ -54,6 +55,8 @@ export interface OutlineParse {
   ignoredLines: number;
   blankLines: number;
   skippedLines: number;
+  /** The same text with the lines nobody reads (properties, comments, code, math) made blank, line for line. */
+  readable: string;
 }
 
 const HEADING = /^ {0,3}(#{1,6})(?:[ \t]+(.*?))?[ \t]*$/;
@@ -150,6 +153,13 @@ export function sanitizeOutlineDraft(markdown: string): string {
     .join("\n");
 }
 
+/**
+ * Quick research goes through one tree and at most as many cards as one outline used to have: it costs AI for every card, and a top
+ * card is never researched (`topsStay`: they stand at the top of the map, not under a card).
+ */
+export const quickResearchFits = (nodes: readonly OutlineNode[], topsStay: boolean): boolean =>
+  nodes.length <= OUTLINE_NODE_LIMIT && !(topsStay && nodes.filter(node => node.parent === null).length > 1);
+
 export function parseOutline(
   input: string,
   /** The outline window takes several top headings and as many cards as a file does; without these an AI answer is judged. */
@@ -161,6 +171,7 @@ export function parseOutline(
   const nodes: OutlineNode[] = [];
   const errors: OutlineIssue[] = [];
   const warnings: OutlineIssue[] = [];
+  const readable = [...lines];
   let headingLines = 0,
     ignoredLines = 0,
     blankLines = 0,
@@ -174,6 +185,7 @@ export function parseOutline(
     if (end > 0) {
       start = end + 1;
       skippedLines += start;
+      readable.fill("", 0, start);
       vamNote = lines
         .slice(1, end)
         .some(line =>
@@ -181,6 +193,10 @@ export function parseOutline(
         );
     }
   }
+  const skip = (index: number): void => {
+    skippedLines++;
+    readable[index] = "";
+  };
   const stack: OutlineNode[] = [];
   const seenTitles = new Map<string, number>();
   const seenFiles = new Map<string, string>();
@@ -190,36 +206,36 @@ export function parseOutline(
     const lineNumber = index + 1;
     if (line.includes("<!-- visual-agent-map:") || /<!--\s*vam-living-node:/i.test(line)) vamNote = true;
     if (fence) {
-      skippedLines++;
+      skip(index);
       const close = FENCE_CLOSE.exec(line);
       if (close && close[1][0] === fence[0] && close[1].length >= fence.length) fence = null;
       continue;
     }
     if (block) {
-      skippedLines++;
+      skip(index);
       const end = block === "html" ? "-->" : block === "obsidian" ? "%%" : "$$";
       if (line.includes(end)) block = null;
       continue;
     }
     const open = FENCE_OPEN.exec(line);
     if (open && !(open[1][0] === "`" && open[2].includes("`"))) {
-      skippedLines++;
+      skip(index);
       fence = open[1];
       continue;
     }
     const trimmed = line.trim();
     if (trimmed.startsWith("<!--")) {
-      skippedLines++;
+      skip(index);
       if (!trimmed.includes("-->", 4)) block = "html";
       continue;
     }
     if (trimmed.startsWith("%%")) {
-      skippedLines++;
+      skip(index);
       if (!trimmed.slice(2).includes("%%")) block = "obsidian";
       continue;
     }
     if (trimmed.startsWith("$$")) {
-      skippedLines++;
+      skip(index);
       if (!trimmed.slice(2).includes("$$")) block = "math";
       continue;
     }
@@ -292,7 +308,8 @@ export function parseOutline(
     headingLines,
     ignoredLines,
     blankLines,
-    skippedLines
+    skippedLines,
+    readable: readable.join("\n")
   };
 }
 

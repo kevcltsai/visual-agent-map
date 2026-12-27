@@ -105,9 +105,18 @@ export function parseIndentedText(text: string, limit = OUTLINE_NODE_LIMIT): Ind
   }
 }
 
-/** A line that is a list item, or that stands under the one above it. Plain prose has neither. */
-const LIST_LINE = /^[ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]+\S/m;
-const INDENTED_LINE = /\S[^\n]*\r?\n(?:[ \t]*\r?\n)*[ \t]+\S/;
+const LIST_LINE = /^[ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]+\S/;
+const INDENTED_LINE = /^[ \t]+\S/;
+
+/** True when a line is a list item, or stands under one above it. Plain prose has neither. */
+function hasLevels(text: string): boolean {
+  let above = false;
+  for (const line of text.split("\n")) {
+    if (LIST_LINE.test(line) || (above && INDENTED_LINE.test(line))) return true;
+    above ||= line.trim() !== "";
+  }
+  return false;
+}
 
 /**
  * The outline window's text: Markdown headings (several top ones too), or, with no heading in it, a list or an indented text read as a
@@ -115,9 +124,10 @@ const INDENTED_LINE = /\S[^\n]*\r?\n(?:[ \t]*\r?\n)*[ \t]+\S/;
  */
 export function parsePastedOutline(input: string, limit: number): OutlineParse {
   const parsed = parseOutline(input, { several: true, limit });
-  const text = input.replace(/^\ufeff/, "");
-  if (parsed.headingLines || parsed.skippedLines || !(LIST_LINE.test(text) || INDENTED_LINE.test(text))) return parsed;
-  if (parsed.errors.some(issue => issue.key === "ui.outline_error_vam_note")) return parsed;
+  if (parsed.headingLines || parsed.errors.some(issue => issue.key === "ui.outline_error_vam_note")) return parsed;
+  // A note copied whole has properties above its list: what the headings pass over is passed over here, and said.
+  const text = parsed.readable;
+  if (!hasLevels(text)) return parsed;
   const list = parseIndentedText(text, Number.POSITIVE_INFINITY);
   if (!list.ok) return { ...parsed, warnings: [], errors: [listIssue(list.reason, list.line ?? 0)] };
   const { nodes } = list;
@@ -126,7 +136,9 @@ export function parsePastedOutline(input: string, limit: number): OutlineParse {
     nodes,
     errors:
       nodes.length > limit ? [{ line: 0, key: "ui.outline_error_too_many_nodes", values: [nodes.length, limit] }] : [],
-    warnings: [],
+    warnings: parsed.skippedLines
+      ? [{ line: 0, key: "ui.outline_warning_skipped_lines", values: [parsed.skippedLines] }]
+      : [],
     ignoredLines: 0
   };
 }
@@ -134,7 +146,7 @@ export function parsePastedOutline(input: string, limit: number): OutlineParse {
 function listIssue(reason: IndentedTextRejection, line: number): OutlineIssue {
   switch (reason) {
     case "too-long":
-      return { line, key: "ui.clipboard_text_too_long", values: [PASTE_TEXT_MAX_CHARS] };
+      return { line, key: "ui.outline_error_text_too_long", values: [PASTE_TEXT_MAX_CHARS] };
     case "empty-title":
       return { line, key: "ui.outline_error_empty_title", values: [line] };
     case "title-too-long":
@@ -149,6 +161,6 @@ function listIssue(reason: IndentedTextRejection, line: number): OutlineIssue {
     case "vam-note":
       return { line, key: "ui.outline_error_vam_note", values: [] };
     default:
-      return { line, key: "ui.clipboard_text_bad_title", values: [line] };
+      return { line, key: "ui.outline_error_bad_title", values: [line] };
   }
 }

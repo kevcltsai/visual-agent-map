@@ -86,6 +86,12 @@ test('the outline window: lists, numbers, boxes and several top headings become 
   // Plain prose is still no outline, and a list under a heading is still text of no card.
   assert.deepEqual(keys(read('A sentence.\nAnother one.').errors), ['ui.outline_error_no_headings:0']);
   assert.deepEqual([read('# R\n- a\n- b').nodes.length, read('# R\n- a\n- b').ignoredLines], [1, 2]);
+  // A note copied whole: properties, a comment and code are passed over, and that is said.
+  const whole = read('---\ntags: x\n---\n- R\n  - A\n%% mine %%\n```\ncode\n```\n- S');
+  assert.deepEqual([shape(whole)[1], keys(whole.warnings), whole.warnings[0].values], [[['R', null], ['A', 0], ['S', null]], ['ui.outline_warning_skipped_lines:0'], [7]]);
+  assert.deepEqual(keys(read('- a\n  - b\u0085c').errors), ['ui.outline_error_bad_title:2']);
+  // One very long line is read at once.
+  const start = Date.now(); read('x '.repeat(200000)); assert.ok(Date.now() - start < 2000);
   // The limit counts everything there is, in both shapes.
   const rows = mark => Array.from({ length: 130 }, (_, i) => `${mark} c${i}`).join('\n');
   for (const mark of ['-', '#']) assert.deepEqual(read(rows(mark), 100).errors.map(issue => issue.values), [[130, 100]], mark);
@@ -233,6 +239,25 @@ test('outline modal: a pasted list and several top headings can be added, with t
     create.listeners.click(); await until(() => requests.length);
     assert.deepEqual(plain(requests.pop().nodes.map(node => [node.title, node.parent])), [['R', null], ['A', 0], ['S', null]], text);
   }
+});
+
+test('outline modal: quick research is offered for one tree of at most 100 cards; else it is off and says why', async () => {
+  const h = modalHarness(); const requests = [];
+  const modal = new h.mod.OutlineImportModal({ vault: { getMarkdownFiles: () => [] } }, async request => { requests.push(request); });
+  modal.open();
+  const textarea = h.find(modal.contentEl, item => item.tag === 'textarea');
+  const box = h.find(modal.contentEl, item => item.tag === 'input' && item.type === 'checkbox');
+  const reason = h.find(modal.contentEl, item => /Quick research will not start/.test(item.text));
+  const hidden = () => reason.toggled['is-hidden'];
+  const type = text => { textarea.value = text; textarea.listeners.input(); return [box.disabled, hidden()]; };
+  box.checked = true;
+  assert.deepEqual(type('# R\n## A'), [false, true]);
+  assert.deepEqual(type('# R\n## A\n# S\n## T'), [true, false]);
+  assert.deepEqual(type(`# R\n${'## a\n'.repeat(99)}`), [false, true]);
+  assert.deepEqual(type(`# R\n${'## a\n'.repeat(100)}`), [true, false]);
+  h.find(modal.modalEl, item => item.tag === 'button' && item.text === 'Add to mind map').listeners.click();
+  await until(() => requests.length);
+  assert.equal(requests[0].shallowResearch, false);
 });
 
 test('outline modal: preview, errors block creation, shallow option and single submit', async () => {

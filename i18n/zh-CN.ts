@@ -238,7 +238,10 @@ export const zhCN: Record<TranslationKey, string> = {
     "第 {0} 行：标题不能包含三个反引号（```），否则整份笔记会变成代码块。请修改该行后再试。",
   "ui.outline_error_title_brackets": "第 {0} 行：标题不能包含 [[ 或 ]]，否则会弄坏笔记的链接。请修改该行后再试。",
   "ui.outline_error_vam_note": "这看起来是 Visual Agent Map 的笔记或心智图档，不是大纲。",
+  "ui.outline_error_text_too_long": "文字超过 {0} 个字符。",
+  "ui.outline_error_bad_title": "第 {0} 行：这个标题含有不能用在标题的字符或标记。",
   "ui.outline_warning_skipped_level": "第 {0} 行：标题跳了层级，会挂在最近的上一层下面。",
+  "ui.outline_warning_skipped_lines": "有 {0} 行是属性、注释、代码或数学式，不会导入。",
   "ui.outline_warning_duplicate_title": "第 {0} 行：“{1}”重复出现，每一个都会创建成独立卡片。",
   "ui.outline_warning_filename_collision": "第 {0} 行：“{1}”的文件名和另一个标题相同，会自动加上编号。",
   "ui.outline_warning_ignored_lines": "有 {0} 行不是标题，不会导入。",
@@ -279,6 +282,8 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.outline_import_preview_empty": "粘贴或生成大纲，就会显示预览。",
   "ui.outline_import_shallow":
     "建立后对每个子卡片做快速研究，不含最上层卡片（只有一张卡片时研究它本身；会使用 AI 额度）",
+  "ui.outline_import_shallow_off_0":
+    "这次不会做快速研究：它一次只做一棵树、最多 {0} 张卡片。加入后可以在心智图上开始研究。",
   "ui.outline_import_add": "加入心智图",
   "ui.outline_import_placement": "放到哪里",
   "ui.outline_import_placement_tree": "当前心智图（添加一棵树）",

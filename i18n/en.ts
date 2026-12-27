@@ -256,8 +256,11 @@ export const en = {
   "ui.outline_error_title_brackets":
     "Line {0}: a heading cannot contain [[ or ]]; they would break the note's links. Edit the line and try again.",
   "ui.outline_error_vam_note": "This looks like a Visual Agent Map note or map file, not an outline.",
+  "ui.outline_error_text_too_long": "The text is longer than {0} characters.",
+  "ui.outline_error_bad_title": "Line {0}: this title holds characters or marks that a title cannot have.",
   "ui.outline_warning_skipped_level":
     "Line {0}: a heading level was skipped; it is placed under the nearest higher heading.",
+  "ui.outline_warning_skipped_lines": "{0} lines of properties, comments, code or math are not imported.",
   "ui.outline_warning_duplicate_title": 'Line {0}: "{1}" appears more than once; each copy becomes its own card.',
   "ui.outline_warning_filename_collision":
     'Line {0}: "{1}" gets the same file name as another heading; a number is added.',
@@ -300,6 +303,8 @@ export const en = {
   "ui.outline_import_preview_empty": "Paste or generate an outline to see the preview.",
   "ui.outline_import_shallow":
     "After creating, run quick research for each subcard, not for the top-level card (a single card is researched itself; uses AI quota)",
+  "ui.outline_import_shallow_off_0":
+    "Quick research will not start: it takes one tree of at most {0} cards. Start the research on the map after adding.",
   "ui.outline_import_add": "Add to mind map",
   "ui.outline_import_placement": "Put it in",
   "ui.outline_import_placement_tree": "This mind map, as a new tree",

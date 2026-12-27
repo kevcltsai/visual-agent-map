@@ -202,10 +202,10 @@
     {
       "why": "running",
       "files": [
-        "experiences/visual-map/card-research.ts",
-        "experiences/visual-map/card-runs.ts",
         "experiences/visual-map/ai-note-write.ts",
         "experiences/visual-map/analysis-tree-build.ts",
+        "experiences/visual-map/card-research.ts",
+        "experiences/visual-map/card-runs.ts",
         "experiences/visual-map/cross-map-paste.ts",
         "experiences/visual-map/growing-kept.ts",
         "experiences/visual-map/history-travel.ts",
@@ -230,7 +230,8 @@
         "experiences/visual-map/selection-synthesis-run.ts",
         "experiences/visual-map/session/map-file.ts",
         "experiences/visual-map/topic-integration.ts",
-        "experiences/visual-map/topic-run.ts"
+        "experiences/visual-map/topic-run.ts",
+        "ui/math-repair-notice.ts"
       ]
     },
     {
@@ -1115,6 +1116,10 @@
     "experiences/visual-map/note-backup-ask.ts": {
       "n": 1,
       "what": "whether earlier versions of notes may move to the hidden folder; one question for all, its buttons answer it; clicked away, it asks again at the next start"
+    },
+    "ui/math-repair-notice.ts": {
+      "n": 1,
+      "what": "the formulas of many notes were changed at once, with the Undo no map holds; Undo or a click closes it"
     }
   },
   "built": {

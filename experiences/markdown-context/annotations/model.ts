@@ -103,7 +103,7 @@ export function locateExact(doc: string, annotation: Annotation): { from: number
 
 /**
  * Re-anchors every annotation to `doc`. An annotation whose text is gone (or would overlap one placed before it) is kept
- * as an orphan: it is not shown in the note, counts as not applied ("changed"), and leaves only through "clear all".
+ * as an orphan: it is not shown in the note, counts as not applied ("changed"), and leaves by "clear all" or by its own card.
  */
 export function relocateAll(
   doc: string,

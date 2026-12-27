@@ -69,6 +69,8 @@ import { plannedUpdateMode, SUMMARY_MANUAL, summaryOwner } from "../../core/deta
 import { keptWebBasis } from "../../core/web-basis";
 import { isLookupOverBudget } from "../../ai/context-builder";
 import { lookThenWrite, lookupRequest } from "./card-lookup";
+import type { LookupResult } from "../../core/research-stages";
+import { KeptLookups } from "./kept-lookups";
 import type { RunStyle } from "../../ai/note-style-store";
 import { runStyleLabelText } from "../../ai/note-style-label";
 import { needsNewStyle } from "../../ai/note-style-handwriting";
@@ -260,6 +262,7 @@ export interface CardResearchHost {
 export class CardResearchRun {
   /** The runs whose answer is not written yet and would wait as a draft: words the user changes on the card do not end them. */
   private readonly drafting = new Set<string>();
+  private readonly lookups = new KeptLookups<LookupResult>();
   constructor(private readonly host: CardResearchHost) {}
   private get ports(): TopicRunPorts {
     return this.host.ports();
@@ -494,17 +497,22 @@ export class CardResearchRun {
       // Web switched off: nothing is looked up; the figures are still settled and the cards written at the same time.
       const settled = await staged.look(async (about, lookSignal) => {
         if (!web) return { text: "", webEvents: [] };
-        const found = await retryOverloaded(lookSignal, () =>
-          ports.lookUp(
-            lookupRequest(job.context, about, this.ports.settings().language),
-            lookupModel,
-            used.reasoning,
-            lookSignal,
-            job.markAccepted,
-            observer
-          )
-        );
-        return withPagePictures(found, job.context, this.ports.settings().language, this.ports.proof?.(), lookSignal);
+        const { language } = this.ports.settings();
+        // What the cards around it say meanwhile makes it no other question.
+        const asked = lookupRequest({ ...job.context, nearCards: undefined }, { ...about, known: "" }, language);
+        return this.lookups.of(job.path, asked, async () => {
+          const found = await retryOverloaded(lookSignal, () =>
+            ports.lookUp(
+              lookupRequest(job.context, about, language),
+              lookupModel,
+              used.reasoning,
+              lookSignal,
+              job.markAccepted,
+              observer
+            )
+          );
+          return withPagePictures(found, job.context, language, this.ports.proof?.(), lookSignal);
+        });
       }, signal);
       if (settled) {
         let draft: AiResult | undefined;
@@ -667,6 +675,7 @@ export class CardResearchRun {
       }
     });
     if (wrote.answer !== "written") return this.notWritten(job, wrote, result);
+    this.lookups.drop(path);
     const saved = wrote.after;
     // Only a result that was really written leaves proposals; a failure to keep them never fails the research.
     if (treeRefs && result.treeProposals?.length)
@@ -872,6 +881,7 @@ export class CardResearchRun {
       return this.failed(job, undefined, "budget");
     }
     if (controller.signal.aborted || (error instanceof Error && error.name === "AbortError")) {
+      if (controller.signal.aborted) this.lookups.drop(path);
       await this.host.failures().settle(repo, path, { status: note.status });
       return this.failed(job, t("ui.research_stopped_existing_content_was_preserved"));
     }

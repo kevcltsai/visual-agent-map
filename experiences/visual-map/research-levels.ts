@@ -34,6 +34,7 @@ import { type MapSession } from "./session/map-session";
 import { type PlanNode } from "./subtree-plan";
 import { type TreeProofControlHost } from "./tree-proof-control";
 import type { PlainTab } from "../../core/plain-language/tabs";
+import { KeptLookups } from "./kept-lookups";
 import { PlainLanguageRun, topFirst, type PlainOrder, type PlainProgress } from "./plain-language-run";
 
 /** The levels of 全部研究 between 展開 and 深研究: 深摘要 ("outline": a summary and a preview a card) and 淺研究 ("preview": a brief of each card). */
@@ -131,6 +132,8 @@ const OUTLINE_CALLS = 5;
  * the others. Kept while Obsidian runs.
  */
 const STOPPED = new WeakMap<VisualAgentMapPlugin, Map<string, number>>();
+/** What the look-up of a tree found, until all its summaries are written. */
+const LOOKUPS = new WeakMap<object, KeptLookups<string>>();
 
 /** A call of a 深摘要 run; `top` when it writes the root or a card right below it, which every tree gets first. */
 interface OutlineCall {
@@ -246,6 +249,11 @@ export class ResearchLevels {
     private readonly shows: (id: string, tabs: ReadonlyMap<string, PlainTab>) => boolean
   ) {
     this.plainRun = new PlainLanguageRun(host);
+  }
+  private get lookups(): KeptLookups<string> {
+    let kept = LOOKUPS.get(this.plugin);
+    if (!kept) LOOKUPS.set(this.plugin, (kept = new KeptLookups<string>()));
+    return kept;
   }
   private get stopped(): Map<string, number> {
     let notes = STOPPED.get(this.plugin);
@@ -486,6 +494,9 @@ export class ResearchLevels {
     );
     this.host.updateHistoryButtons();
   }
+  private treeKey(tree: LevelTree, map: MapDocument): string {
+    return `${map.id}\n${tree.cards[0].id}`;
+  }
   /** What the summaries look up before they are written. A failed look-up leaves nothing found; they are written all the same. */
   private async lookUp(
     request: Omit<Parameters<VisualAgentMapPlugin["topicRuns"]["outlineLookup"]>[0], "searches">,
@@ -635,7 +646,10 @@ export class ResearchLevels {
       for (const item of results) await item.finish();
       // A run that was stopped or that lost cards is not finished.
       if (run.signal.aborted || results.some(item => item.failed)) for (const path of round) stopped.set(path, max);
-      else for (const path of paths) stopped.delete(path);
+      else {
+        for (const path of paths) stopped.delete(path);
+        for (const tree of trees) this.lookups.drop(this.treeKey(tree, run.map));
+      }
       const sum = (key: "done" | "failed" | "kept" | "unsure"): number =>
         results.reduce((total, item) => total + item[key], 0);
       const error = results.find(item => item.error !== undefined)?.error;
@@ -752,17 +766,21 @@ export class ResearchLevels {
         state.looking++;
         this.host.render();
         try {
-          return await this.lookUp(
-            {
-              ...(base.usageMapPath ? { usageMapPath: base.usageMapPath } : {}),
-              language,
-              model: base.model,
-              reasoning: base.reasoning,
-              title: map.title,
-              cards,
-              today
-            },
-            signal
+          // The summaries written so far do not make it another question: a run that goes on after a stop or a failure asks the same.
+          const question = [language, map.title, cards.map(({ id, title, parentId }) => [id, title, parentId])];
+          return await this.lookups.of(this.treeKey(tree, map), question, () =>
+            this.lookUp(
+              {
+                ...(base.usageMapPath ? { usageMapPath: base.usageMapPath } : {}),
+                language,
+                model: base.model,
+                reasoning: base.reasoning,
+                title: map.title,
+                cards,
+                today
+              },
+              signal
+            )
           );
         } finally {
           state.looking--;

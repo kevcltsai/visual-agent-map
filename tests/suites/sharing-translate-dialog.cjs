@@ -289,6 +289,7 @@ test('share dialog: words in a diagram that AI did not give back count as not tr
   const label = text => text === 'Start' || text === 'Finish';
   const faults = {
     'one label': { drop: (request, item) => item.text === 'Finish' },
+    'one label that would break the drawing': { transform: text => (text === 'Finish' ? 'End] --> C[x' : `T:${text}`) },
     'the whole call': { fail: request => request.items.some(item => label(item.text)) }
   };
   for (const [name, fault] of Object.entries(faults)) {
@@ -297,7 +298,7 @@ test('share dialog: words in a diagram that AI did not give back count as not tr
     await until(() => waiting.test(d.text()), `${name}: waits`);
     await sleep(20);
     assert.deepEqual(plain(d.log.placed), [], name);
-    assert.match(d.text(), new RegExp(`English: Incomplete: ${name === 'one label' ? 1 : 2} of `), name);
+    assert.match(d.text(), new RegExp(`English: Incomplete: ${name === 'the whole call' ? 2 : 1} of `), name);
   }
 });
 

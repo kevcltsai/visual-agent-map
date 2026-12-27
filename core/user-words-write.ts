@@ -21,6 +21,7 @@ import {
   recordOver,
   takenAway,
   wordsUnits,
+  type AskedWords,
   type OwnedUnit,
   type WordsUnit,
   type WordsRecord
@@ -143,11 +144,17 @@ export function userWordsWrite(
   const old = [...unitsOf(before), ...also.flatMap(item => item.units)];
   const users = old.filter(unit => unit.owner === "user");
   const nextUnits = wordsUnits(`${patch.summary ?? ""}\n\n${next}`);
-  const asked = patch.letGo
+  let asked: AskedWords | undefined = patch.letGo
     ? { dropped: new Set(users.map(unit => unit.code)), written: inBoxes(nextUnits), offer: false }
     : patch.userSaid
       ? askedWords(patch.userSaid, old, nextUnits)
       : undefined;
+  // A note on a passage asks for that passage, whatever it says.
+  if (asked && patch.userNoted)
+    asked = {
+      ...asked,
+      dropped: new Set([...asked.dropped, ...old.flatMap(unit => (unit.noted ? [unit.code] : []))])
+    };
   const words = keepUserWords({
     before: before.detail,
     record,

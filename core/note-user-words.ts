@@ -12,6 +12,7 @@ import { frontmatter } from "./repository-frontmatter";
 import { detailWithOpenItems, noteTitle, section } from "./repository-note-body";
 import type { NotePatch } from "./repository-note-types";
 import { readResearchMarks } from "./research-marks";
+import { withoutReturned } from "./user-words";
 import { UserWordsStore } from "./user-words-store";
 import { followUserWords, putBackTaken, userWordsWrite, type KeptOfUser } from "./user-words-write";
 
@@ -23,6 +24,13 @@ export interface WordsOptions {
   kept?: (kept: KeptOfUser) => void;
   /** A `finalize` still changes the text, so who wrote it is settled after that. */
   finalized?: boolean;
+}
+
+/** What an AI's edit of a file answers: the user's message, or (`noted`) the reader's notes in the text. */
+export interface AskedEdit {
+  said: string;
+  noted?: true;
+  kept?: (kept: KeptOfUser) => void;
 }
 
 export class NoteUserWords {
@@ -104,14 +112,20 @@ export class NoteUserWords {
   }
 
   /** An AI's edit of a card's file text (`next`), with the user's words it took away put back; any other file as it is. */
-  inEdit(path: string, content: string, next: string, said: string, kept: (kept: KeptOfUser) => void): string {
+  inEdit(path: string, content: string, next: string, asked: AskedEdit): string {
     if (!frontmatter(content)["agent-map-node"]) return next;
     const detail = this.detailIn(next);
     const summary = this.summaryIn(next);
     const newSummary = summary !== this.summaryIn(content);
     if (!newSummary && detail === this.detailIn(content)) return next;
-    const patch: NotePatch = { aiDetail: "rewrite", detail, userSaid: said, ...(newSummary ? { summary } : {}) };
-    return this.keptIn(path, content, next, patch, { kept }, newSummary);
+    const patch: NotePatch = {
+      aiDetail: "rewrite",
+      detail,
+      userSaid: asked.said,
+      ...(asked.noted ? { userNoted: true as const } : {}),
+      ...(newSummary ? { summary } : {})
+    };
+    return this.keptIn(path, content, next, patch, asked.kept ? { kept: asked.kept } : {}, newSummary);
   }
 
   /** Notes down whose the conclusion is that `patch` wrote over the one of `content`. */
@@ -165,3 +179,11 @@ export class NoteUserWords {
 
 const withDetail = (raw: string, detail: string): string =>
   programStampRaw(raw, replaceDetailBlock(raw, `\n${detail}\n`));
+
+/** The file text `next` of an undo that put paragraphs back as they were: words kept in a box of `content` stand in the text again. */
+export function undoneWords(content: string, next: string): string {
+  const [was, now] = [detailBlockOf(content), detailBlockOf(next)];
+  if (was === undefined || now === undefined) return next;
+  const detail = withoutReturned(was, now);
+  return detail === now ? next : replaceDetailBlock(next, detail);
+}

@@ -691,7 +691,8 @@ export default class VisualAgentMapPlugin extends Plugin {
         if (!(file instanceof TFile)) throw new Error("missing");
         return this.app.vault.read(file);
       },
-      write: (path, transform) => this.bookNoteWriter(path, transform)
+      write: (path, transform) => this.bookNoteWriter(path, transform),
+      keepWords: (...write) => this.repo.userWords.inEdit(...write)
     },
     blocked: path => this.views().some(view => view.mapPath === path && view.bookPipelineBlocked()),
     config: () => bookRunConfig(this),

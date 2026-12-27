@@ -7,6 +7,7 @@
  */
 import { isNewSourcesHeading, isResearchNotesHeading } from "../ai/section-aliases";
 import { NOTE_LANGUAGES, translateNote, type ContentLanguage } from "../i18n";
+import { NOTE_PARTS } from "./book-pipeline/book-notes";
 import { isUpdateLogHeading, withoutHiddenCallouts } from "./book-pipeline/note-sections";
 import { contentHash } from "./content-hash";
 import { isPlaceholder } from "./note-placeholder";
@@ -59,6 +60,8 @@ export interface WordsUnit {
   head?: string[];
   /** The box of this module it stands in. */
   box?: "user" | "unsure";
+  /** A reader's note of a picture book stands on it, or on a part of it. */
+  noted?: true;
 }
 
 const TABLE_ROW = /^\s*\|/;
@@ -75,6 +78,7 @@ const HTML_COMMENT = /<!--(?!\s*(?:vam-|book-|visual-agent-map|aim-open-items))(
 /** The first line of a comment or a formula of several lines. */
 const SPREAD = /^\s*(%%|\$\$)(?!\s*vam-|備註#)(?!.*\1)/;
 const LINK = /!?(?:\[\[[^\]\n]*\]\]|\[[^\]\n]*\]\((?:[^()\n]|\([^()\n]*\))*\))/g;
+const TARGET = /\[\[([^\]|\n]+)[^\]\n]*\]\]|\]\(<?([^)>\s]+)/g;
 const URL = /https?:\/\/[^\s<>）)\]]+/g;
 
 /** The words of a text as they are compared, so that formatting, renumbered sources and renamed cards are no change of the words. */
@@ -84,6 +88,7 @@ export function comparedWords(text: string): string {
     .replace(/\[\^[^\]\n]+\]/g, "")
     .replace(/\[\[([^\]|\n]*)\|([^\]\n]*)\]\]/g, "$2")
     .replace(/\[\[[^\]\n]*\]\]/g, "\u2197")
+    .replace(/!\[([^\]\n]*)\]\((?:[^()\n]|\([^()\n]*\))*\)/g, "$1\u2197")
     .replace(/\[([^\]\n]*)\]\((?:[^()\n]|\([^()\n]*\))*\)/g, "$1")
     .replace(/<\/?[a-z][^>\n]*>/gi, "")
     .replace(LEAD, "")
@@ -95,15 +100,23 @@ export function comparedWords(text: string): string {
       .replace(/[−–—](?=\d)/g, "-")
       .replace(/(?<=\d),(?=\d{3})/g, "")
       // A point in a number, a percent sign and a minus before a number are part of what is said.
-      .replace(/(?!(?<=\d)[.:/-](?=\d)|[%‰]|(?<![\p{L}\p{N}])-(?=\d))[\p{P}\s`$|]|==|~~/gu, "");
+      .replace(/(?!(?<=\d)[.:/-](?=\d)|[%‰]|(?<![\p{L}\p{N}])-(?=\d))(?!\?)[\p{P}\s`$|]|==/gu, "");
   const said = kept(plain.replace(URL, ""));
-  // A line that is only an address says that address.
-  return said || kept(plain);
+  // A line that is only links or an address says where they go.
+  if (/[^\u2197]/.test(said)) return said;
+  return targetsOf(text).join("+") || kept(plain);
 }
+/** Where the links and pictures of a text go, by name. */
+const targetsOf = (text: string): string[] =>
+  [...text.matchAll(TARGET)].map(([, card, address]) => fileName(card ?? address).replace(/\.md$/, ""));
+const fileName = (target: string): string => {
+  const path = target.split(/[?#]/)[0];
+  return (path.replace(/\/+$/, "").split("/").pop() || target).trim().toLowerCase();
+};
 
 const pictureName = (line: string): string => {
   const target = /!\[\[([^\]|\n]+)/.exec(line)?.[1] ?? /!\[[^\]\n]*\]\(<?([^)>\s]+)/.exec(line)?.[1] ?? line;
-  return `!${target.split(/[?#]/)[0].split("/").pop()!.trim().toLowerCase()}`;
+  return `!${fileName(target)}`;
 };
 
 const titlesOf = (key: "note.words_of_yours" | "note.words_of_before"): Set<string> =>
@@ -232,7 +245,7 @@ export function wordsUnits(detail: string): WordsUnit[] {
       add("block", line, pictureName(line), at);
       return;
     }
-    for (const [comment, said] of [...line.matchAll(COMMENT), ...line.matchAll(HTML_COMMENT)])
+    for (const [comment, said] of [...line.replace(NOTE_PARTS, "$1").matchAll(COMMENT), ...line.matchAll(HTML_COMMENT)])
       add("text", comment, comparedWords(said) && `%${comparedWords(said)}`, at);
     const place = box ? placeLine(line.trim()) : undefined;
     if (place !== undefined) {
@@ -240,9 +253,23 @@ export function wordsUnits(detail: string): WordsUnit[] {
       return;
     }
     if (isPlaceholder(line)) return;
-    for (const sentence of sentencesOf(line.replace(/<!--.*?-->/g, ""))) {
+    // The mark of a picture ends no sentence, nor does what a note stands on.
+    const marked = line
+      .replace(/<!--.*?-->/g, "")
+      .replaceAll("![", "\uE001[")
+      .replace(NOTE_PARTS, (_, selected: string) => `\uE002${selected.replace(/[\p{P}\s]*$/u, end => `\uE003${end}`)}`);
+    let noted = false;
+    for (const part of sentencesOf(marked)) {
+      const has: boolean = noted || part.includes("\uE002");
+      noted = has && part.lastIndexOf("\uE002") >= part.lastIndexOf("\uE003");
+      const sentence = part.replaceAll("\uE001[", "![").replace(/[\uE002\uE003]/g, "");
       const words = comparedWords(sentence);
-      add("text", sentence, words, at, after ? { after } : {});
+      // The end of a line through the sentence before.
+      if (words === "~~" && units.length) {
+        units[units.length - 1].raw += sentence.trim();
+        continue;
+      }
+      add("text", sentence, words, at, { ...(after ? { after } : {}), ...(has ? { noted: true } : {}) });
       if (words) after = sentence.trim();
     }
   });
@@ -269,11 +296,21 @@ const quotesOf = (unit: WordsUnit): string[] =>
   unit.kind === "text"
     ? [...unit.raw.matchAll(QUOTED)].map(match => comparedWords(match[1])).filter(words => words.length >= HELD_MIN)
     : [];
-/** Whether a text still says a unit: as a unit of its own, or word for word in a quote. */
+/** The cards a unit links to by their name alone: the words compared do not have them, since a card may be renamed. */
+const cardsIn = (unit: WordsUnit): string[] =>
+  unit.kind === "block" ? [] : [...unit.raw.matchAll(/\[\[([^\]|\n]+)\]\]/g)].map(match => fileName(match[1]));
+/** Whether a text still says a unit, with the same cards linked: as a unit of its own, or word for word in a quote. */
 function holds(units: readonly WordsUnit[]): (unit: WordsUnit) => boolean {
-  const codes = new Set(units.map(unit => unit.code));
+  const cards = new Map<string, string[][]>();
+  for (const unit of units) cards.set(unit.code, [...(cards.get(unit.code) ?? []), cardsIn(unit)]);
   const quoted = new Set(units.flatMap(quotesOf));
-  return unit => codes.has(unit.code) || (unit.kind === "text" && quoted.has(unit.words));
+  return unit => {
+    const own = cardsIn(unit);
+    return (
+      !!cards.get(unit.code)?.some(linked => own.every(card => linked.includes(card))) ||
+      (unit.kind === "text" && quoted.has(unit.words))
+    );
+  };
 }
 
 /** The units of a text another one no longer says. */
@@ -352,8 +389,24 @@ export function keepUserWords(input: {
 }
 
 /** Whether a message (its compared words) says a unit word for word. */
-const saidIn = (message: string, unit: WordsUnit): boolean =>
-  unit.kind !== "heading" && unit.words.length >= 4 && message.includes(unit.words);
+const saidIn = (message: string, unit: WordsUnit): boolean => {
+  if (unit.kind === "heading" || unit.words.length < 4) return false;
+  const at = message.indexOf(unit.words);
+  // To ask whether something is so is not to say it.
+  return at >= 0 && !/^[嗎吗呢?]/.test(message.slice(at + unit.words.length));
+};
+
+/**
+ * A text whose paragraphs were put back as they were in `was`' place: a sentence of the user's that stands in the text again leaves the box
+ * it was kept in.
+ */
+export function withoutReturned(was: string, now: string): string {
+  const outside = (text: string): Set<string> =>
+    new Set(wordsUnits(text).flatMap(unit => (unit.box ? [] : [unit.code])));
+  const before = outside(was);
+  const after = outside(now);
+  return withoutForeign(now, unit => before.has(unit.code) || !after.has(unit.code));
+}
 
 /** The text without what an AI wrote into the boxes of others' words itself (a copy with a changed number): it is not theirs. */
 function withoutForeign(next: string, known: (unit: WordsUnit) => boolean): string {
@@ -608,8 +661,14 @@ const COUNT: Record<string, number> = {
 };
 const nth = (text: string | undefined): number => (text ? (COUNT[text] ?? Number(text)) : 0);
 
+/** A piece of a sentence: where it begins and ends in it. */
+interface Piece {
+  words: string;
+  start: number;
+  end: number;
+}
 /** The one changed piece between two sentences, numbers whole; undefined when they are not one replacement apart. */
-function replacement(old: string, now: string): { from: string; to: string } | undefined {
+function replacement(old: string, now: string): { from: Piece; to: Piece } | undefined {
   let start = 0;
   while (start < old.length && start < now.length && old[start] === now[start]) start++;
   let end = 0;
@@ -624,9 +683,9 @@ function replacement(old: string, now: string): { from: string; to: string } | u
     while (start > 0 && number.test(old[start - 1])) start--;
     while (end > 0 && number.test(old[old.length - end])) end--;
   }
-  const from = old.slice(start, old.length - end);
-  const to = now.slice(start, now.length - end);
-  return from && to ? { from, to } : undefined;
+  const from = { words: old, start, end: old.length - end };
+  const to = { words: now, start, end: now.length - end };
+  return from.end > start && to.end > start ? { from, to } : undefined;
 }
 
 /** The unit a message points at by its place ("最後一句", "第二段第一句"); undefined: it names no single one. */
@@ -667,7 +726,12 @@ export function askedWords(message: string, before: readonly OwnedUnit[], next: 
   for (const unit of lost) {
     const now = added.find(item => {
       if (item.kind !== unit.kind || !item.words.includes(unit.words)) return false;
-      const rest = item.words.split(unit.words).filter(Boolean);
+      const { words } = item;
+      const at = words.indexOf(unit.words);
+      const rest = [
+        { words, start: 0, end: at },
+        { words, start: at + unit.words.length, end: words.length }
+      ].filter(part => part.end > part.start);
       return rest.length > 0 && rest.every(part => standsIn(said, part));
     });
     if (!now) continue;
@@ -700,12 +764,35 @@ export function askedWords(message: string, before: readonly OwnedUnit[], next: 
   }
   return { dropped, written, offer: CHANGE.test(message) || TAKE_AWAY.test(message) };
 }
-/** Whether the message says a piece; a number only as a whole number ("3" is not in "35%"). */
-function standsIn(said: string, piece: string): boolean {
+/**
+ * Whether the message says a piece of a sentence. A short one stands in any message by chance ("不" in "寫得不好", the 3 of "第 3 段"), so it
+ * counts only with what stands beside it in the sentence, a number of one or two
+ * digits also where the message changes it ("3 改成 4").
+ */
+function standsIn(said: string, { words, start, end }: Piece): boolean {
+  const piece = words.slice(start, end);
+  const digits = /^[\d.]+$/.test(piece);
+  const latin = /[a-z]/.test(piece);
+  if (!digits && piece.length < (latin ? 4 : 2)) {
+    const size = latin ? 4 : 2;
+    for (let from = Math.max(0, end - size); from <= start && from + size <= words.length; from++)
+      if (said.includes(words.slice(from, from + size))) return true;
+    return false;
+  }
   for (let at = said.indexOf(piece); at >= 0; at = said.indexOf(piece, at + 1)) {
-    const cut = (one: string | undefined, other: string | undefined): boolean =>
-      !!one && !!other && /[\d.]/.test(one) && /[\d.]/.test(other);
-    if (!cut(said[at - 1], piece[0]) && !cut(said[at + piece.length], piece[piece.length - 1])) return true;
+    const before = said[at - 1] ?? "";
+    const after = said[at + piece.length] ?? "";
+    // A number only as a whole number: "3" is not in "35%".
+    if (/[\d.]/.test(before) && /[\d.]/.test(piece[0])) continue;
+    if (/[\d.]/.test(after) && /[\d.]/.test(piece[piece.length - 1])) continue;
+    if (
+      !digits ||
+      piece.length > 2 ||
+      !after ||
+      after === words[end] ||
+      /^(?:[改換换變变成到為为]|to)/.test(said.slice(at + piece.length))
+    )
+      return true;
   }
   return false;
 }

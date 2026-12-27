@@ -273,3 +273,46 @@ test('the chat: words put behind a sentence as asked; 特別 is no "do not"', ()
   assert.equal(more.dropped.size, 1);
   assert.equal(askedWords('把特別貴的那句刪掉', old, wordsUnits('我想先觀望。')).offer || askedWords('把特別貴的那句刪掉', old, wordsUnits('我想先觀望。')).dropped.size > 0, true);
 });
+
+test('a card linked by its name alone is a concept: each comes back, also when the AI links another one there; a renamed card changes nothing', () => {
+  const ai = '重點。\n\n- [[租金]]';
+  const base = recordOver('', undefined, true, ai);
+  const mine = `${ai}\n- [[熟客經濟]]\n- [[押金陷阱]]\n\n我最在意 [[現金流]]。`;
+  const put = next => keepUserWords({ before: mine, record: base, pure: false, next, language: 'zh-TW' }).detail;
+  for (const next of ['重寫。', '重寫。\n\n- [[租金]]\n- [[別的]]', '重寫。我最在意 [[別的]]。']) for (const card of ['熟客經濟', '押金陷阱', '現金流']) assert.equal(count(put(next), `[[${card}]]`), 1, `${card}\n${put(next)}`);
+  assert.equal(put(mine), mine);
+});
+
+test('a picture behind a sentence of the AI, a question mark and a line through it are the user\'s', () => {
+  const base = recordOver('', undefined, true, '明年會漲。合約兩年。');
+  for (const mine of ['明年會漲![](https://a.example/chart.png)。', '明年會漲？', '~~明年會漲。~~']) {
+    const { detail } = keepUserWords({ before: `${mine}合約兩年。`, record: base, pure: false, next: '重寫。', language: 'zh-TW' });
+    assert.ok(detail.includes(mine), detail);
+  }
+});
+
+test('the chat: a word of the message that stands in it by chance turns no sentence round', () => {
+  for (const [message, mine, turned] of [
+    ['這張寫得不好，重寫', '這裡值得租。', '這裡不值得租。'],
+    ['這張寫得不好，改一下', '這裡值得租。', '這裡不值得租。'],
+    ['把不重要的改短，會重複的換掉', '明年會漲。', '明年不漲。'],
+    ['把第 3 段改成 4 點', '預算 3 萬。', '預算 4 萬。'],
+    ['Change the wording a bit, not much', 'The rent is now high.', 'The rent is not high.']
+  ]) {
+    const asked = askedWords(message, ownedUnits(mine, recordOver('', undefined, true, 'x')), wordsUnits(turned));
+    assert.equal(asked.dropped.size, 0, message);
+  }
+  for (const [message, mine, now] of [
+    ['把會漲改成不漲', '明年會漲。', '明年不漲。'],
+    ['預算 3 萬改成 4 萬', '預算 3 萬。', '預算 4 萬。'],
+    ['把 3 改成 4', '預算 3 萬。', '預算 4 萬。']
+  ]) {
+    const asked = askedWords(message, ownedUnits(mine, recordOver('', undefined, true, 'x')), wordsUnits(now));
+    assert.equal(asked.dropped.size, 1, message);
+  }
+});
+
+test('to ask whether something is so is not to say it', () => {
+  const { record: after } = keepUserWords({ before: '租金。', record: recordOver('', undefined, true, '租金。'), pure: false, next: '明年租金會大跌。', language: 'zh-TW', said: '明年租金會大跌嗎？' });
+  assert.equal(ownedUnits('明年租金會大跌。', after)[0].owner, 'ai');
+});

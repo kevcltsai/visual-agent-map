@@ -718,13 +718,10 @@ export class ChatActionWriter {
         });
         if (!verdict.ok) return guardSkipped(verdict.code, true);
         let kept: KeptOfUser | undefined;
-        next = this.plugin.repo.userWords.inEdit(
-          source.file.path,
-          source.text,
-          next,
-          run.message ?? "",
-          found => (kept = found)
-        );
+        next = this.plugin.repo.userWords.inEdit(source.file.path, source.text, next, {
+          said: run.message ?? "",
+          kept: found => (kept = found)
+        });
         const card = this.map?.nodes.find(item => item.path === editKey);
         const edited = async (): Promise<ChatOutcome> => {
           if (!card || !kept) return done;

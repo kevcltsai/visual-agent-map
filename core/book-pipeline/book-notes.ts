@@ -16,7 +16,7 @@ export interface FoundNote {
   selected: string;
   note: string;
 }
-const NOTE_PARTS = /==((?:(?!==)[^\r\n])+?)==%%備註#(\d+)：((?:(?!%%)[^\r\n])*)%%/g;
+export const NOTE_PARTS = /==((?:(?!==)[^\r\n])+?)==%%備註#(\d+)：((?:(?!%%)[^\r\n])*)%%/g;
 /** Every program note wrapper in `text`, in order (no mask: the caller restricts them to the lines it cares about). */
 export function findNotes(text: string): FoundNote[] {
   return [...text.matchAll(NOTE_PARTS)].map(m => ({

@@ -299,6 +299,8 @@ const NOTE_WRITES = {
   // What the user typed or chose, an undo, or a write with no text in it (a status, a title).
   user: { 'book-fix-again-retry': 2, 'book-rewrite-undo': 1, 'book-structure-port': 1, 'card-cover-layer': 1, 'card-research': 1, 'card-text-edit': 2, 'chat-turns': 2, 'conclude-map': 1, 'note-removal': 1, 'note-undo': 2, 'run-failures': 1, 'text-menu': 1, 'title-suggest': 1, 'topic-run': 1 }
 };
+/** An AI's text goes through `userWords.inEdit` (the reader's notes of a chapter, the chat's edit of a file); the others move, mark or undo. */
+const FILE_WRITES = { 'book-note-jobs': 2, 'chat-action-writer': 2, controller: 1, 'image-translate-action': 1, 'card-cover-layer': 2, 'cross-map-paste': 1, 'image-drop': 1, 'copy-map': 1, 'map-rescue': 1, 'map-transaction': 2, 'math-repair': 1, 'merge-flow': 4 };
 test('every write of a note is known, with who speaks in it', () => {
   const fs = require('node:fs'), folder = require('node:path').join(__dirname, '../experiences/visual-map');
   const found = {};
@@ -308,6 +310,36 @@ test('every write of a note is known, with who speaks in it', () => {
   }
   const known = Object.fromEntries(Object.values(NOTE_WRITES).flatMap(group => Object.entries(group)).filter(([, count]) => count));
   assert.deepEqual(Object.entries(found).sort(), Object.entries(known).sort(), 'a new write of a note: say whose words it writes, then count it in NOTE_WRITES');
+  // The same for a write of the file itself, in every folder of the screens.
+  const files = {}, all = `${folder}/..`;
+  for (const file of fs.readdirSync(all, { recursive: true }).filter(name => name.endsWith('.ts'))) {
+    const count = [...fs.readFileSync(`${all}/${file}`, 'utf8').matchAll(/\b(?:vault\.process|notes\.write)\(/g)].length;
+    if (count) files[file.replace(/^.*[\\/]/, '').slice(0, -3)] = count;
+  }
+  assert.deepEqual(files, FILE_WRITES, 'a new write of a note file: say whose words it writes, then count it in FILE_WRITES');
   const port = fs.readFileSync(`${folder}/../../main.ts`, 'utf8');
+  assert.ok(port.includes('keepWords: (...write) => this.repo.userWords.inEdit(...write)'), 'the reader\'s notes of a chapter keep the user\'s words');
   for (const write of ['updateNoteGuarded(path, patch, { ...options, rejectAiCard: true })', 'updateNoteRawGuarded(path, transform, { ...options, rejectAiCard: true })']) assert.ok(port.includes(write), write);
+});
+
+test('the reader\'s notes applied to a chapter: a sentence the AI drops from the paragraph comes back, the one a note stands on goes, undo leaves no copy', async () => {
+  const { applyReplies, snapshotNotes, undoApplied } = load('core/book-pipeline/notes-apply.ts');
+  const { undoneWords } = load('core/note-user-words.ts', { obsidian: require('./support.cjs').obsidian });
+  const h = await chatWorld();
+  const { path } = h.node('a');
+  await h.repo.updateNote(path, { detail: '### One\n\nThe rent rises. The lease is short.\n\nThe end.', aiDetail: 'rewrite' });
+  typeIn(h.contents, h.node('a'), () => `### One\n\nThe rent rises. ==The lease is short.==%%備註#1：plainer%% ${MINE.number} ==Mine alone here.==%%備註#2：shorter%%\n\nThe end.`);
+  const before = h.contents.get(path);
+  const items = snapshotNotes(before);
+  const { text, applied } = applyReplies(before, items, [{ id: items[0].id, text: 'The lease ends soon. Mine.' }]);
+  const notes = { said: 'plainer\nshorter', noted: true };
+  const next = h.repo.userWords.inEdit(path, before, text, notes);
+  assert.equal(next.split(MINE.number).length - 1, 1, next);
+  assert.ok(next.includes('What you wrote') && next.includes('Mine.') && !next.includes('Mine alone here.'), next);
+  h.contents.set(path, next);
+  await h.repo.updateNote(path, { detail: reply('LATER'), aiDetail: 'rewrite' });
+  assert.ok(!(await h.note('a')).detail.includes('The lease ends soon.'), 'what the AI wrote for a note is the AI\'s');
+  const undone = undoneWords(next, undoApplied(next, applied).text);
+  assert.equal(undone.split(MINE.number).length - 1, 1, undone);
+  assert.ok(!undone.includes('What you wrote') && undone.includes('==The lease is short.==%%備註#1：plainer%%'), undone);
 });

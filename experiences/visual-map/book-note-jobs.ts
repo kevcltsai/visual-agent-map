@@ -32,6 +32,7 @@ import {
   type ApplyNotesRequest
 } from "../../core/steps/book-pipeline/apply-notes";
 import { applyReplies, snapshotNotes, type AppliedEdit, type ApplyOutcome } from "../../core/book-pipeline/notes-apply";
+import { findNotes } from "../../core/book-pipeline/book-notes";
 import { detailBlockOf } from "../../core/book-pipeline/note-sections";
 import { parseBookPlanDecisions, parseImageSlots } from "../../core/book-pipeline/plan-text";
 import { effectiveSettings } from "../../core/book-pipeline/settings";
@@ -319,6 +320,8 @@ export class BookNoteJobs {
     if ((await this.ports.readCard(path).catch(() => undefined))?.aiLocked) throw new BookPipelineRunError("ai_locked");
     refuseIfGone();
     let outcome: ApplyOutcome | undefined;
+    const asks = items.flatMap(item => findNotes(item.text).map(ask => ask.note));
+    const asked = { said: asks.join("\n"), noted: true as const };
     const written = await notes.write(path, text => {
       // The last gate, inside the write: a cancel that came while the writer waited changes nothing.
       if (gone()) {
@@ -332,7 +335,8 @@ export class BookNoteJobs {
         refused.map(r => r.id)
       );
       // The AI's rewrite is a program write: a chapter that was as the program left it keeps a matching fingerprint (a hand edit stays one).
-      return programStampRaw(text, outcome.text);
+      const next = programStampRaw(text, outcome.text);
+      return notes.keepWords?.(path, text, next, asked) ?? next;
     });
     // A cancel that arrives after the transform has written is too late to undo anything: the job finishes normally (undo record,
     // highlight, seams). Only a job that wrote nothing reports the cancel.

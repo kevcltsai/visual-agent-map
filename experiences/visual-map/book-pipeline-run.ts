@@ -7,6 +7,7 @@
  * author runs; Stop aborts every call (a provider that ignores abort cannot hang it); after dispose nothing is written, not even
  * the map file. Only ids, counts and codes are logged.
  */
+import type { AskedEdit } from "../../core/note-user-words";
 import { fixesWithBoth } from "../../core/book-pipeline/both-versions";
 import {
   aiProofBody,
@@ -365,6 +366,8 @@ export interface BookPipelinePorts {
   notes?: {
     readText(path: string): Promise<string>;
     write(path: string, transform: (text: string) => string): Promise<"written" | "unchanged" | "refused">;
+    /** `next`, an AI's text over `text`, with the user's own words it left out put back. `asked`: the notes it answers. */
+    keepWords?(path: string, text: string, next: string, asked: AskedEdit): string;
   };
   /** True while a conversation chain, a multi-select research or an argument run holds this map. */
   blocked(mapPath: string): boolean;

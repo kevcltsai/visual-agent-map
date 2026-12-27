@@ -154,6 +154,8 @@ export type NotePatch = Partial<
   aiDetail?: "result" | "rewrite" | "follow-up";
   /** Written only, with `aiDetail`: the user's own message this write answers. It says which of their sentences they want changed. */
   userSaid?: string;
+  /** Written only, with `userSaid`: it answers the reader's notes in the text, so what they stand on may change. */
+  userNoted?: true;
   /** Written only, with `aiDetail`: the user pressed the button that lets the sentences go this write leaves out. */
   letGo?: true;
   /** Written only: the cards this Detail was put together from. What the user wrote in them is kept as what they wrote in this one. */

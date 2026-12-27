@@ -56,6 +56,7 @@
 - A screen reader no longer finds "Waiting for the model" on the map after a research was stopped or failed.
 - The box that researches new cards after importing an outline no longer says "one at a time": several run together.
 - "Save as a new card" under a comparison table in the AI chat now shows you the card: the map goes to it (a card you are reading stays open), and "Saved as a new card" has "Locate" beside it, which takes you there. Before, the card was added at the end of the map, usually out of sight, and nothing moved. If you undo or delete the card, you can save the table again. The top left says so too, also while you read a card: "Saved as a new card" with its name (press it to go there), or in orange why nothing was saved. It goes away when you press it, open the card or undo. "Save conversation" says it there too, and a press opens the note; before, that was a black message at the top right.
+- **Data sources** (the button beside the map's title) now also lists every source the cards cite, for the whole map: web pages, notes of yours and files of an external folder, each once, with the cards that cite it. Press a title to open the page, or a card's name to go to that card; in "Read" the citing sentence is marked. Pages nobody checked say so. The sources you added yourself stay on top, unchanged, and are still the only ones the AI is given.
 
 ## [0.40.0] - 2026-12-25
 

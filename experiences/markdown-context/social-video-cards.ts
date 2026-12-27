@@ -1,7 +1,8 @@
+import type { App } from "obsidian";
 import { socialVideoOf } from "../../core/social-video";
 
 /**
- * Facebook and Instagram videos in rendered Markdown (a note's reading view, a map card's preview). Obsidian embeds only
+ * Facebook and Instagram videos in rendered Markdown of VAM (a card's note, a card's preview on the map). Obsidian embeds only
  * YouTube; a Facebook or Instagram address stays a link, or a broken image when written as `![](url)`. Each becomes a
  * click-to-play card: nothing connects to the site until the reader presses play, then the site's official embed plays in
  * the card. The card keeps an "Open on …" link that opens the video in the browser. No Obsidian import: a unit test runs it.
@@ -12,6 +13,16 @@ export interface SocialVideoLabels {
   play: (site: string) => string;
   note: (site: string) => string;
   open: (site: string) => string;
+}
+
+/**
+ * Whether Markdown rendered for `sourcePath` is VAM's: the note of a card, or a text VAM draws that has no file (an example, an earlier
+ * version, a card whose file is still being written). Every other file is the user's own and keeps the plain links Obsidian shows.
+ */
+export function playsSocialVideos(app: Pick<App, "vault" | "metadataCache">, sourcePath: string): boolean {
+  if (!sourcePath || !app.vault.getAbstractFileByPath(sourcePath)) return true;
+  const mark: unknown = app.metadataCache.getCache(sourcePath)?.frontmatter?.["agent-map-node"];
+  return mark === true || mark === "true";
 }
 
 const SITE_NAMES = { facebook: "Facebook", instagram: "Instagram" } as const;

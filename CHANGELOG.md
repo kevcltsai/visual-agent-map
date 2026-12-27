@@ -89,6 +89,13 @@
 - **Data sources** (the button beside the map's title) now also lists every source the cards cite, for the whole map: web pages, notes of yours and files of an external folder, each once, with the cards that cite it. Press a title to open the page, or a card's name to go to that card; in "Read" the citing sentence is marked. Pages nobody checked say so. The sources you added yourself stay on top, unchanged, and are still the only ones the AI is given.
 - In "Read", every card has its key points on the right again, one line each, whichever way they were written: a summary with points, quick research or full research. Before, the names of its sections stood there, or nothing. The names of the cards below now stand under the card's sentence. On the whole map a card without cards below shows its first points; press one to read the text. The same in the exported page.
 - Reading a card's text, its key points stand above it again, and the sentence of the card above it stands beside the way back.
+- A map you exported as OPML or FreeMind keeps its conclusions on the way back: the conclusion of a card is its conclusion again, not the first lines of its note. FreeMind files also keep indentation and code. Other programs read the files as before.
+- Bigger OPML and FreeMind files can be imported: up to 2,000 cards instead of 500 and 30 MB instead of 5, so that your own big map comes back. A very big one takes a while (1,950 cards: about 40 seconds on our test computer), and Obsidian stands still for some seconds during it.
+- An OPML or FreeMind file that is refused says why: how many cards it has and the limit, or the line with the title or note that does not fit. Exporting tells you at once when the file could not be imported again.
+- An empty row no longer stops the import of a whole file: it is left out, and a row with a note but no title becomes a card called "Untitled topic". VAM says how many there were.
+- "Import outline" also takes lists (bullets, numbers, checkboxes), indented lines, several top headings, and as many cards as a file: 2,000 instead of 100. Quick research stays with one tree of at most 100 cards.
+- Security: a file or a pasted branch from someone else can no longer put its text in the place where a card keeps your rules or prompt for AI.
+- Export as Markdown says what goes in it: titles and conclusions. The framework box of "Build issue tree" says that commas separate too.
 
 ## [0.40.0] - 2026-12-25
 

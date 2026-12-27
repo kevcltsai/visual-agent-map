@@ -12,6 +12,7 @@ const LIST = /^(\s*)(?:[-*+•・‧]\s+|[•・]|\d+[.)]\s+|\d+、(?!\s*\d)\s*|
 const HAN = /\p{Script=Han}/u;
 /** Letters and numbers alone: "+8%" and "-8%" are not the same point, so this only looks up a sentence in another. */
 const letters = (text: string): string => text.replace(/[^\p{L}\p{N}]+/gu, "").toLowerCase();
+const speaks = (text: string): boolean => /[\p{L}\p{N}]/u.test(text);
 const same = (text: string): string => text.replace(/\s+/g, "").toLowerCase();
 
 /** Around the words of a link to a page, until it is known whether they are part of a sentence or only say where it comes from. */
@@ -42,43 +43,41 @@ function plain(text: string): string {
 const SAYS_WHERE =
   /資料來源|参考资料|參考資料|來源|来源|出處|出处|參考|参考|引自|詳見|详见|見|见|\b(?:sources?|see|via|from|ref(?:erence)?s?|accessed)\b|(?:19|20)\d\d\s*年?/giu;
 const besidesLinks = (text: string): string => text.replace(LINK, "").replace(SAYS_WHERE, "");
-const unmarked = (text: string): string =>
-  text
-    .replace(new RegExp(`[${OPEN}${CLOSE}]`, "g"), "")
-    .replace(/\s+/g, " ")
-    .trim();
+const MARKS = new RegExp(`[${OPEN}${CLOSE}]`, "g");
+const unmarked = (text: string): string => text.replace(MARKS, "").replace(/\s+/g, " ").trim();
 /** Without where it comes from: the links in brackets, and a line that only names pages. Those stand in the text, not on the card. */
 function withoutSource(text: string): string {
   const said = text.replace(/(\s*[（(])([^（()）]*)([)）])/g, (all, open: string, inside: string, close: string) => {
     if (!inside.includes(OPEN)) return all;
-    if (!letters(besidesLinks(inside))) return "";
+    if (!speaks(besidesLinks(inside))) return "";
     // "(not for children, NEJM)": the condition stays.
     const kept = inside
       .split(/[，；;、]|,(?!\d{3})/)
-      .filter(part => letters(besidesLinks(part)))
+      .filter(part => speaks(besidesLinks(part)))
       .map(part => part.replace(LINK, "").trim());
     return `${open}${kept.filter(Boolean).join(HAN.test(inside) ? "，" : ", ")}${close}`;
   });
-  return said.includes(OPEN) && !letters(besidesLinks(said)) ? "" : unmarked(said);
+  return said.includes(OPEN) && !speaks(besidesLinks(said)) ? "" : unmarked(said);
 }
-const isPoint = (text: string): boolean => !!letters(text) && !saysNothingNew(text) && !isPlaceholder(text);
+const isPoint = (text: string): boolean => speaks(text) && !saysNothingNew(text) && !isPlaceholder(text);
 
 /** A dot that ends no sentence: "Dr.", "Fig.", "vs.", an initial, the number of a point in a line. */
 const NO_END =
   /(?:(?:^|[\s(])(?:Dr|Mr|Mrs|Ms|Prof|Fig|Figs|No|Nos|vs|etc|e\.g|i\.e|al|St|Inc|Ltd|Jr|Sr|ca|cf|approx|Vol|pp?|\d{1,2})|\b[A-Z])\.$/;
+const SENTENCE = new RegExp(
+  `.+?(?:[。！？!?]+[」』”’）)]*|\\.(?=\\s+[\\p{Lu}\\p{Script=Han}\\d"“${OPEN}])|$)\\s*`,
+  "gsu"
+);
 /** Prose, a sentence to a point. A piece too short to be one stays with the sentence before it. */
 export function sentencesOf(line: string): string[] {
-  const pieces =
-    line.match(
-      new RegExp(`.+?(?:[。！？!?]+[」』”’）)]*|\\.(?=\\s+[\\p{Lu}\\p{Script=Han}\\d"“${OPEN}])|$)\\s*`, "gsu")
-    ) ?? [];
+  const pieces = line.match(SENTENCE) ?? [];
   const out: string[] = [];
   let open = false;
   let gap = "";
   for (const raw of pieces) {
     const piece = raw.trim();
     if (!piece) continue;
-    const short = letters(piece).length < 4 && !piece.startsWith(OPEN);
+    const short = piece.length < 12 && letters(piece).length < 4 && !piece.startsWith(OPEN);
     if (out.length && (open || short)) out[out.length - 1] += gap + piece;
     else out.push(piece);
     // The title of a page can ask a question; it is not cut either.
@@ -148,7 +147,7 @@ function read(markdown: string): Piece[] {
     if (!item) return;
     let [first, ...under] = item.words.map(words => withoutSource(words)).filter(Boolean);
     // A list of links and nothing else can be what the card is about ("which apps"), so it is only left out beside other words.
-    const links = !first && item.words.some(words => letters(unmarked(words)));
+    const links = !first && item.words.some(words => speaks(unmarked(words)));
     if (links) [first, ...under] = item.words.map(unmarked).filter(Boolean);
     item = null;
     if (!first) return;
@@ -206,7 +205,7 @@ function read(markdown: string): Piece[] {
   let where = false;
   const said = out.filter(({ text, leads, item: inList }) => {
     // "Sources:" and the list under it.
-    where = leads ? !letters(text.replace(SAYS_WHERE, "")) : where && !!inList;
+    where = leads ? !speaks(text.replace(SAYS_WHERE, "")) : where && !!inList;
     return !where && isPoint(text);
   });
   const kept = said.some(({ links, leads }) => !links && !leads) ? said.filter(({ links }) => !links) : said;
@@ -216,7 +215,9 @@ function read(markdown: string): Piece[] {
 /** What a text says that the sentence of the card does not. A list that says nothing else says nothing. */
 function unsaid(text: string, line: string): Piece[] {
   const left = letters(plain(line));
-  const says = ({ text: point }: Piece): boolean => !!left && left.includes(letters(point));
+  // Marks and spaces are rarely as many as the words: what is far longer than the sentence is not looked up.
+  const says = ({ text: point }: Piece): boolean =>
+    !!left && point.length < left.length * 3 + 20 && left.includes(letters(point));
   const all = read(text).filter(piece => piece.listed || !says(piece));
   return all.every(says) ? [] : all;
 }
@@ -284,11 +285,14 @@ export function pointsOf(
   for (const text of [line === summary ? "" : summary.slice(summary.indexOf(line) + line.length), preview]) {
     const points = textsOf(unsaid(text, line));
     if (!points.length) continue;
-    const said = detail ? wordsOf(shown) : "";
-    return {
-      points,
-      over: !!said && !said.includes(wordsOf(text)) && points.some(point => !said.includes(letters(point)))
-    };
+    if (!speaks(detail)) return { points, over: false };
+    // The longest words of a point alone mostly tell it, without reading the whole text again for each card of a big map.
+    const longest = (point: string): string =>
+      [...point.matchAll(/[\p{L}\p{N}]+/gu)].reduce((a, [b]) => (b.length > a.length ? b : a), "");
+    if (!shown.includes(preview.trim() || summary) && points.some(point => !shown.includes(longest(point))))
+      return { points, over: true };
+    const said = wordsOf(shown);
+    return { points, over: !said.includes(wordsOf(text)) && points.some(point => !said.includes(letters(point))) };
   }
   return { points: pointsOfText(detail, line), over: false };
 }

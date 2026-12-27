@@ -415,7 +415,7 @@ integrationTest('structure panel: choosing a parent moves the topic at once and 
     map: { nodes }, notes: new Map([['a', { title: 'Heat' }], ['b', { title: 'Water' }], ['c', { title: 'Pan', sourcePaths: [] }]]),
     app: { vault: { getAbstractFileByPath: () => null } },
     button(parent, text, click) { const b = parent.createEl('button', { text }); b.click = click; return b; },
-    mapCanvas: {}, mapLayout: Object.assign(Object.create(load('experiences/visual-map/map-layout.ts').MapLayout.prototype), { host: { session: () => ({ map: { nodes } }), selection: () => ({ state: {} }), mapCanvas: () => ({}) }, cardHeightOf: () => 100, textWidthOf: () => undefined, onScreenSiblingOrder: map => map.nodes }), runAvailability: { mergeUnlocked: () => true }, topicRemoval: { confirmRemoveNode() { removed++; } }, mapQueue: { enqueue(work) { work(); } }, mapWrite: { mapChange(change) { const copy = { nodes: nodes.map(n => ({ ...n })) }; change(copy); changes.push(copy.nodes.find(n => n.id === 'c').parentId); } }
+    crossMapPaste: load('experiences/visual-map/cross-map-paste.ts', { obsidian: heObsidian }).CrossMapPaste.prototype, mapCanvas: {}, mapLayout: Object.assign(Object.create(load('experiences/visual-map/map-layout.ts').MapLayout.prototype), { host: { session: () => ({ map: { nodes } }), selection: () => ({ state: {} }), mapCanvas: () => ({}) }, cardHeightOf: () => 100, textWidthOf: () => undefined, onScreenSiblingOrder: map => map.nodes }), runAvailability: { mergeUnlocked: () => true }, topicRemoval: { confirmRemoveNode() { removed++; } }, mapQueue: { enqueue(work) { work(); } }, mapWrite: { mapChange(change) { const copy = { nodes: nodes.map(n => ({ ...n })) }; change(copy); changes.push(copy.nodes.find(n => n.id === 'c').parentId); } }
   };
   // The real moves (arrangeTree, moveLastAmongSiblings, moveBranches), reading everything else off this fake view.
   const { TopicMove } = load('experiences/visual-map/topic-move.ts', { obsidian: heObsidian });
@@ -506,7 +506,7 @@ integrationTest('choice dialog marks destructive choices and starts on Cancel; m
   assert.deepEqual(buttons.map(b => [b.text, !!b.destructive]), [['Remove entire branch', true], ['Keep', false]]);
   // Every destructive caller in the map view passes warning: true, including deleting the map.
   // Deleting the map is a destructive choice (the dialog lives with the map-file operations).
-  assert.match(fs.readFileSync(path.join(root, 'experiences/visual-map/session/map-file.ts'), 'utf8'), /buttonLabel: t\("ui\.move_to_trash"\),\s*warning: true/);
+  assert.match(fs.readFileSync(path.join(root, 'experiences/visual-map/session/map-file.ts'), 'utf8'), /buttonLabel: t\("ui\.move_to_trash"\),\s*named: true,\s*warning: true[\s\S]*buttonLabel: t\("ui\.delete_map_all_to_trash"\),\s*warning: true/);
   const cancel = find(choice.modalEl, item => item.cls === 'vam-next-actions').children[0];
   assert.equal(cancel.text, 'Cancel'); assert.equal(cancel.focused, true);
   buttons[0].click(); assert.equal(ran, 1); assert.equal(choice.closed, true);
@@ -1032,7 +1032,7 @@ integrationTest('N4: startup opens no topic outline; first install opens only it
 const outlineFixture = () => {
   const { default: Plugin, VisualAgentMapView } = load('main.ts', { obsidian });
   const handlers = {}, titled = title => ({ ...map([node('a')]), title });
-  const mapView = (plugin, title) => { const view = Object.create(VisualAgentMapView.prototype); Object.assign(view, { plugin, map: titled(title), notes: new Map() }); return view; };
+  const mapView = (plugin, title) => { const view = Object.create(VisualAgentMapView.prototype); Object.assign(view, { app: {}, plugin, map: titled(title), notes: new Map() }); return view; };
   const plugin = Object.create(Plugin.prototype), state = { views: [], active: null };
   const leaf = { setViewState: async () => {} };
   Object.assign(plugin, { outlineSourceView: null, logs: { appendLog() {} },
@@ -1213,7 +1213,7 @@ integrationTest('header title ▾ menu: switch, then rename and duplicate, then 
   view.mapFiles.openNewMindMapModal = () => ran.push('new');
   view.cardTextEdit.startMapTitleEdit = () => ran.push('rename');
   view.mapFiles.duplicateCurrentMap = bare => ran.push(bare ? 'duplicate bare' : 'duplicate');
-  view.mapFile.confirmDelete = () => ran.push('delete');
+  view.mapFile.confirmDelete = async () => { ran.push('delete'); };
   view.path = 'Agent Workspace/Mind Maps/Trip/Map.md';
   const button = { getBoundingClientRect: () => ({ left: 4, bottom: 40, top: 10, right: 90 }) };
   view.mapFiles.openMapTitleMenu({ currentTarget: button, clientX: 0, clientY: 0 });

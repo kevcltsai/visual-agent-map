@@ -351,9 +351,9 @@ export class VisualAgentMapView extends ItemView {
         refreshPlan: () => this.chat?.refreshPlan(),
         focus: node => this.mapCamera.focusNode(node),
         contentEl: () => this.contentEl,
-        progress: task => {
-          return this.noteRecord.startTaskProgress(this.noteRecord.taskProgressKey("merge", task.mapPath), task.model);
-        }
+        showDraft: (mapId, draft) => this.researchPaint.openDraft(mapId, draft),
+        progress: task =>
+          this.noteRecord.startTaskProgress(this.noteRecord.taskProgressKey("merge", task.mapPath), task.model)
       },
       style: {
         cached: (language, options) => this.cardContext.mapStyleCached(language, options),
@@ -364,12 +364,11 @@ export class VisualAgentMapView extends ItemView {
         hydrate: () => this.mapWrite.hydrate(),
         hasBookPipeline: () => this.runAvailability.hasBookPipeline(),
         beginMapTransaction: () => this.mapWrite.beginMapTransaction(),
-        arrangeBranch: (map, parentId, movedIds, anchor) =>
-          this.mapLayout.arrangeBranch(map, parentId, movedIds, anchor)
+        arrangeBranch: (...args) => this.mapLayout.arrangeBranch(...args),
+        marks: () => this.crossMapPaste
       },
       sources: {
-        topicReferenceGroup: (sources, strength, options) =>
-          this.cardContext.topicReferenceGroup(sources, strength, options)
+        topicReferenceGroup: (...args) => this.cardContext.topicReferenceGroup(...args)
       }
     }));
   }
@@ -444,6 +443,7 @@ export class VisualAgentMapView extends ItemView {
       treeAlignment: () => this.treeAlignment,
       mapSourcesControl: () => this.mapSourcesControl,
       cardContext: () => this.cardContext,
+      crossMapPaste: () => this.crossMapPaste,
       app: () => this.app,
       closed: () => this.closed,
       keptViewport: () => this.branchFocusView.keptViewport,
@@ -1228,7 +1228,7 @@ export class VisualAgentMapView extends ItemView {
       hasRunningWork: () => this.hasRunningWork(),
       openMapInMutation: path => this.openMapInMutation(path),
       startMapTitleEdit: () => this.cardTextEdit.startMapTitleEdit(),
-      deleteCurrentMap: () => this.mapFile.confirmDelete(),
+      deleteCurrentMap: () => void this.mapFile.confirmDelete().catch(errorNotice),
       parkFile: (file, collection, state) => this.topicRemoval.parkFile(file, collection, state)
     }));
   }
@@ -1746,11 +1746,11 @@ export class VisualAgentMapView extends ItemView {
             }
           : undefined
       );
-      if (!isCurrent()) return;
-      if (!locked) await this.recoverInterruptedNotes(isCurrent);
+      if (isCurrent() && !locked) await this.recoverInterruptedNotes(isCurrent);
       if (!isCurrent()) return;
       this.noteLoading.endNoteLoad(load);
       this.render();
+      if (this.app.workspace.getActiveViewOfType?.(VisualAgentMapView) === this) this.mapFiles.rememberLast();
       if (!locked) void this.chapterReview.reconcile(path, isCurrent);
       this.app.workspace.requestSaveLayout();
     } catch (error) {

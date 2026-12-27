@@ -181,7 +181,7 @@ import { chooseAndImportExchange } from "./experiences/visual-map/outline-exchan
 import { ShareModal, startShareFlow, type ShareOpener } from "./experiences/sharing/share-modal";
 import { rememberShareLayout } from "./experiences/sharing/share-layout-memory";
 import { registerBookReader } from "./experiences/visual-map/book-reader-view";
-import { releaseMermaidCapture } from "./experiences/sharing/share-exporter";
+import { releaseMermaidCapture, sharedAsBook } from "./experiences/sharing/share-exporter";
 import { ShareTranslationCache } from "./experiences/sharing/share-translate-plan";
 import { obsidianTranslateDom } from "./experiences/sharing/share-translate-dom";
 import { providerShareTranslateRunner, ShareTranslateService } from "./experiences/sharing/share-translate-service";
@@ -201,6 +201,7 @@ import { ShallowExpansionCoordinator, type ExpansionBatchState } from "./experie
 import { ResearchProgressStore } from "./experiences/visual-map/research-progress";
 import { TopicRuns } from "./experiences/visual-map/topic-run";
 import { fetchFullTextFile } from "./experiences/visual-map/full-text-fetch";
+import { lastMapLeaf } from "./experiences/visual-map/map-files";
 import { programPages, safePages } from "./experiences/visual-map/page-transport";
 import type { ResearchObserver } from "./ai/research-observer";
 import { AiTaskService } from "./core/ai-task-service";
@@ -933,13 +934,11 @@ export default class VisualAgentMapPlugin extends Plugin {
     }
     new Notice(why ?? t("ui.book_note_attention_open_map"));
   }
-  /** Runs `use` on the map the user is on, or was last on (brought forward); only without one is a map opened (activateView takes the first tab). */
+  /** Runs `use` on the map the user is on, or was last on (brought forward); only without one is a map opened. */
   private onCurrentMap(use: (view: VisualAgentMapView) => void): void {
     const workspace = this.app.workspace;
     const active = workspace.getActiveViewOfType(VisualAgentMapView);
-    const last = this.lastMapView;
-    const recent =
-      active ?? (last && workspace.getLeavesOfType(VIEW_TYPE).some(leaf => leaf.view === last) ? last : null);
+    const recent = active ?? this.views().find(view => view === this.lastMapView);
     void (active ? this.ready : recent ? this.showLeaf(recent.leaf) : this.activateView())
       .then(() => {
         const view = recent ?? workspace.getActiveViewOfType(VisualAgentMapView) ?? this.views()[0];
@@ -1008,7 +1007,7 @@ export default class VisualAgentMapPlugin extends Plugin {
         language: this.settings.language,
         internalFolders: [this.settings.workspaceFolder, this.settings.mindMapsFolder, this.noteStyles.folder()],
         fetchWebImage: pictureFetch,
-        ...(saveOnly
+        ...(saveOnly && sharedAsBook(source)
           ? { saveOnly: true, layout: "ebook" as const }
           : {
               layout: this.settings.shareOpenMapIds?.includes(source.map.id) ? ("map" as const) : ("ebook" as const),
@@ -1041,6 +1040,7 @@ export default class VisualAgentMapPlugin extends Plugin {
     if (leaf?.view instanceof OutlineView) return;
     if (leaf?.view instanceof VisualAgentMapView) {
       this.lastMapView = leaf.view;
+      leaf.view.mapFiles.rememberLast();
       this.useOutlineSource(leaf.view);
       return;
     }
@@ -2440,12 +2440,10 @@ export default class VisualAgentMapPlugin extends Plugin {
     await this.ready;
     if (path) {
       const open = this.findMapLeaf(path);
-      if (open) {
-        await this.showLeaf(open);
-        return;
-      }
+      if (open) return this.showLeaf(open);
     }
-    let leaf: WorkspaceLeaf | undefined = this.app.workspace.getLeavesOfType(VIEW_TYPE)[0];
+    const leaves = this.app.workspace.getLeavesOfType(VIEW_TYPE);
+    let leaf = path ? leaves[0] : lastMapLeaf(this.app, leaves, this.lastMapView, saved => this.findMapLeaf(saved));
     // Replacing the map in a tab stops its running work, so a tab that is busy keeps its map and the target gets a new tab.
     if (path && leaf?.view instanceof VisualAgentMapView && leaf.view.hasRunningWork()) leaf = undefined;
     const fresh = !leaf;

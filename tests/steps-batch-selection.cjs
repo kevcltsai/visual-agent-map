@@ -48,7 +48,8 @@ const buttonOf = (bar, text) => bar.children.find(child => child.tag === 'button
 const { translate } = support.load('i18n.ts');
 const SPEC = [['Root', null, 1000, 80], ['A', 'Root', 1360, 0], ['A1', 'A', 1720, 0], ['B', 'Root', 1360, 300], ['C', 'Root', 1360, 600]];
 
-test('B19a: a selection with an AI-locked card refuses Move to and Merge as a whole: aria-disabled, the reason names the card, a click writes nothing', async () => {
+const LOCKED_ZH = '△ 「研究摘要」已鎖定，不能用 AI 合併。要合併，按「⋯」→「不用 AI，直接接起來」，或先解除鎖定。';
+test('B19a: a locked card in the selection refuses only the merge by AI: aria-disabled, the reason names the card, a click writes nothing; Move to stays on', async () => {
   const h = await harness(SPEC);
   await h.repo.writeAiLocked(h.named('B').path, true);
   await h.view.mapWrite.hydrate();
@@ -56,31 +57,28 @@ test('B19a: a selection with an AI-locked card refuses Move to and Merge as a wh
   const before = h.files(), history = h.view.history.past.length;
   const bar = h.bar();
   const reason = translate('en', 'ui.selection_locked_one_0', 'B');
-  for (const text of ['Move to…', 'Merge']) {
-    const button = buttonOf(bar, text);
-    assert.equal(button.attrs['aria-disabled'], 'true', text); assert.equal(button.disabled, false, `${text} stays focusable`);
-    assert.equal(button.attrs.title, reason, text);
-  }
-  assert.equal(buttonOf(bar, 'Research').attrs['aria-disabled'], undefined, 'Research is not a batch change');
+  const merge = buttonOf(bar, 'Merge');
+  assert.equal(merge.attrs['aria-disabled'], 'true'); assert.equal(merge.disabled, false, 'stays focusable');
+  assert.equal(merge.attrs.title, reason);
+  for (const text of ['Move to…', 'Color ▾', 'Size ▾', 'Research']) assert.equal(buttonOf(bar, text).attrs['aria-disabled'], undefined, text);
   const why = bar.children.filter(child => child.cls.includes('vam-selection-why'));
-  assert.equal(why.length, 1); assert.equal(why[0].text, reason, 'one reason line, said once for both buttons');
-  let opened = 0; h.view.mergeFlow.openMerge = () => { opened++; }; h.view.topicMove.chooseSelectedParent = () => { opened++; };
-  buttonOf(bar, 'Move to…').fire('click'); buttonOf(bar, 'Merge').fire('click');
+  assert.equal(why.length, 1); assert.equal(why[0].text, reason);
+  let merged = 0, moved = 0; h.view.mergeFlow.openMerge = () => { merged++; }; h.view.topicMove.chooseSelectedParent = () => { moved++; };
+  merge.fire('click'); buttonOf(bar, 'Move to…').fire('click');
   await h.settled();
-  assert.equal(opened, 0, 'neither the move dialog nor the merge opens');
-  assert.deepEqual(h.notices, [reason, reason], 'each click says why');
+  assert.deepEqual([merged, moved], [0, 1], 'the move dialog opens, the merge does not');
+  assert.deepEqual(h.notices, [reason], 'the refused click says why');
   assert.deepEqual(h.files(), before, 'Map.md and every note are byte-identical');
   assert.equal(h.view.history.past.length, history, 'no history entry');
-  // Taken out of the selection, the rest moves and merges again.
+  // Taken out of the selection, the rest merges again.
   h.select(['A', 'C']);
   const free = h.bar();
-  assert.equal(buttonOf(free, 'Move to…').attrs['aria-disabled'], undefined); assert.equal(buttonOf(free, 'Merge').attrs['aria-disabled'], undefined);
+  assert.equal(buttonOf(free, 'Merge').attrs['aria-disabled'], undefined);
   assert.equal(free.children.some(child => child.cls.includes('vam-selection-why')), false);
-  assert.equal(translate('zh-TW', 'ui.selection_locked_0_1', 1, '研究摘要'), '△ 其中 1 張已鎖定或正在合併（研究摘要），這一組不能改顏色、尺寸、位置或合併。把它移出選取，或先解除鎖定。', 'the ticket wording');
-  assert.equal(translate('zh-TW', 'ui.selection_locked_one_0', '研究摘要'), '△ 其中 1 張已鎖定或正在合併（研究摘要），這一組不能改顏色、尺寸、位置或合併。把它移出選取，或先解除鎖定。', 'the ticket wording for the one card shown');
+  assert.equal(translate('zh-TW', 'ui.selection_locked_one_0', '研究摘要'), LOCKED_ZH);
 });
 
-test('B19a: a merging card in the selection refuses the same way and the reason lists every refused card', async () => {
+test('B19a: a merging card in the selection refuses Move to and Merge as a whole; the reason lists the merging cards only', async () => {
   const h = await harness(SPEC);
   await h.repo.writeAiLocked(h.named('C').path, true);
   await h.view.mapWrite.hydrate();
@@ -88,8 +86,9 @@ test('B19a: a merging card in the selection refuses the same way and the reason 
   h.view.runAvailability.isMerging = id => id === merging;
   h.select(['A', 'B', 'C']);
   const bar = h.bar();
-  const reason = translate('en', 'ui.selection_locked_0_1', 2, 'A, C');
+  const reason = translate('en', 'ui.selection_merging_0', 'A');
   for (const text of ['Move to…', 'Merge']) assert.equal(buttonOf(bar, text).attrs.title, reason, text);
+  assert.equal(bar.children.filter(child => child.cls.includes('vam-selection-why')).length, 1, 'said once for both buttons');
 });
 
 test('B19a: a selection with a card and its grandchild-level relative keeps Merge off with the current ancestor reason; Move to stays on', async () => {
@@ -159,29 +158,39 @@ test('B19b: one swatch colours the whole selection in one write: only topic-colo
   for (const title of ['A', 'B', 'C']) assert.match(h.files().get(NOTE(title)), /^topic-color: "green"$/m, `redo: ${title}`);
 });
 
-test('B19b: an AI-locked or merging card in the selection turns Color off with the group reason; neither the click nor the write entry writes', async () => {
+test('B19b: a locked card is coloured with the rest and stays locked; one undo restores it', async () => {
   const h = await harness(SPEC);
   await h.repo.writeAiLocked(h.named('B').path, true);
   await h.view.mapWrite.hydrate();
   h.select(['A', 'B', 'C']);
+  const before = h.files(), history = h.view.history.past.length;
+  const { button, pop } = openColor(h);
+  assert.equal(button.attrs['aria-disabled'], undefined); assert.ok(pop);
+  swatch(pop, 'red').fire('click');
+  await h.settled();
+  const after = h.files();
+  for (const title of ['A', 'B', 'C']) assert.match(after.get(NOTE(title)), /^topic-color: "red"$/m, title);
+  assert.equal(withoutColor(after.get(NOTE('B'))), withoutColor(before.get(NOTE('B'))), 'nothing else of the locked note changes');
+  assert.equal((await h.repo.readNote(h.named('B').path)).aiLocked, true);
+  assert.equal(h.view.history.past.length, history + 1);
+  await h.view.history.undo().undo();
+  assert.deepEqual(h.files(), before);
+});
+
+test('B19b: a merging card in the selection turns Color off with the group reason; neither the click nor the write entry writes', async () => {
+  const h = await harness(SPEC);
+  h.select(['A', 'B', 'C']);
   const ids = ['A', 'B', 'C'].map(title => h.named(title).id);
   const before = h.files(), history = h.view.history.past.length;
-  const reason = translate('en', 'ui.selection_locked_one_0', 'B');
-  const { bar, button, pop } = openColor(h);
+  h.view.runAvailability.isMerging = id => id === h.named('C').id;
+  const reason = translate('en', 'ui.selection_merging_0', 'C');
+  const { button, pop } = openColor(h);
   assert.equal(button.attrs['aria-disabled'], 'true'); assert.equal(button.disabled, false); assert.equal(button.attrs.title, reason);
-  assert.equal(bar.children.filter(child => child.cls.includes('vam-selection-why')).map(child => child.text).join(), reason, 'one reason line for Color, Move to and Merge');
   assert.equal(pop, null, 'no popover');
   await h.view.topicProperties.changeSelectionColor(ids, 'red');
   assert.deepEqual(h.files(), before, 'Map.md and every note are byte-identical');
   assert.equal(h.view.history.past.length, history);
   assert.deepEqual(h.notices, [reason, reason], 'the click and the refused write each say why');
-  // A merging card as well: the reason lists both.
-  h.view.runAvailability.isMerging = id => id === h.named('C').id;
-  const merging = openColor(h);
-  assert.equal(merging.button.attrs.title, translate('en', 'ui.selection_locked_0_1', 2, 'B, C')); assert.equal(merging.pop, null);
-  const held = h.files();
-  await h.view.topicProperties.changeSelectionColor(ids, 'red');
-  assert.deepEqual(h.files(), held, 'zero writes while merging');
 });
 
 test('B19b: while the notes load Color is off with the loading reason and neither the click nor the write entry writes', async () => {
@@ -289,24 +298,30 @@ test('B19c: Reset on height alone puts the heights back to Auto and keeps the wi
   assert.equal(h.view.history.past.length, history + 1);
 });
 
-test('B19c: an AI-locked or merging card in the selection turns Size off with the group reason; neither the click nor the write entry writes', async () => {
+test('B19c: a locked card is resized with the rest', async () => {
   const h = await harness(SPEC);
   await h.repo.writeAiLocked(h.named('B').path, true);
   await h.view.mapWrite.hydrate();
+  h.select(['A', 'B']);
+  assert.ok(openSize(h).pop);
+  await h.view.topicProperties.changeSelectionSize(['A', 'B'].map(title => h.named(title).id), { width: 400 });
+  assert.deepEqual(await sizes(h, ['A', 'B']), [['A', 400, undefined], ['B', 400, undefined]]);
+  assert.deepEqual(h.notices, []);
+});
+
+test('B19c: a merging card in the selection turns Size off with the group reason; neither the click nor the write entry writes', async () => {
+  const h = await harness(SPEC);
   h.select(['A', 'B', 'C']);
   const ids = ['A', 'B', 'C'].map(title => h.named(title).id);
   const before = h.files(), history = h.view.history.past.length;
-  const reason = translate('en', 'ui.selection_locked_one_0', 'B');
+  h.view.runAvailability.isMerging = id => id === h.named('C').id;
+  const reason = translate('en', 'ui.selection_merging_0', 'C');
   const { button, pop } = openSize(h);
   assert.equal(button.attrs['aria-disabled'], 'true'); assert.equal(button.disabled, false); assert.equal(button.attrs.title, reason);
   assert.equal(pop, null, 'no popover');
   await h.view.topicProperties.changeSelectionSize(ids, { width: 400 });
   assert.deepEqual(h.files(), before, 'Map.md and every note are byte-identical'); assert.equal(h.view.history.past.length, history);
   assert.deepEqual(h.notices, [reason, reason], 'the click and the refused write each say why');
-  h.view.runAvailability.isMerging = id => id === h.named('C').id;
-  assert.equal(openSize(h).button.attrs.title, translate('en', 'ui.selection_locked_0_1', 2, 'B, C'));
-  await h.view.topicProperties.changeSelectionSize(ids, { width: 400 });
-  assert.deepEqual(h.files(), before, 'zero writes while merging');
 });
 
 test('B19c: an old AIM map has no Size button and its write entry writes nothing; the picture-book locks leave Size on', async () => {
@@ -332,23 +347,23 @@ test('B19c: an old AIM map has no Size button and its write entry writes nothing
 
 // B19c follow-ups: the English reason picks its singular for one card, and no reason on the bar, under it or in its ⋯ menu
 // keeps a raw {0}.
-test('B19c: one locked card reads "1 of them is locked", two read "2 of them are locked", in all three languages', async () => {
+test('B19c: one locked card is named, two are counted, in all three languages', async () => {
   const h = await harness(SPEC);
   await h.repo.writeAiLocked(h.named('B').path, true);
   await h.view.mapWrite.hydrate();
   h.select(['A', 'B', 'C']);
   const why = bar => bar.children.find(child => child.cls.includes('vam-selection-why'))?.text;
-  const one = why(h.bar());
-  assert.match(one, /^△ 1 of them is locked or being merged \(B\), so this group/); assert.match(one, /Take it out of the selection, or unlock it first\.$/);
+  assert.match(why(h.bar()), /^△ B is locked, so AI cannot merge this group\..* or unlock it first\.$/);
   await h.repo.writeAiLocked(h.named('C').path, true);
   await h.view.mapWrite.hydrate();
-  const two = why(h.bar());
-  assert.match(two, /^△ 2 of them are locked or being merged \(B, C\), so this group/); assert.match(two, /Take them out of the selection, or unlock them first\.$/);
+  assert.match(why(h.bar()), /^△ 2 of them are locked \(B, C\), so AI cannot merge this group\..* or unlock them first\.$/);
   for (const language of ['en', 'zh-TW', 'zh-CN']) {
-    assert.doesNotMatch(translate(language, 'ui.selection_locked_one_0', 'B'), /\{\d+\}/, language);
-    assert.doesNotMatch(translate(language, 'ui.selection_locked_0_1', 2, 'B, C'), /\{\d+\}/, language);
+    // The way out it names is the menu row's own name.
+    const row = translate(language, 'ui.merge_no_ai');
+    for (const text of [translate(language, 'ui.selection_locked_one_0', 'B'), translate(language, 'ui.selection_locked_0_1', 2, 'B, C'), translate(language, 'ui.selection_merging_0', 'B')])
+      assert.doesNotMatch(text, /\{\d+\}/, language);
+    assert.ok(translate(language, 'ui.selection_locked_one_0', 'B').includes(row) && translate(language, 'ui.selection_locked_0_1', 2, 'B, C').includes(row), language);
   }
-  assert.match(translate('zh-CN', 'ui.selection_locked_one_0', 'B'), /^△ 其中 1 张已锁定或正在合并（B）/);
 });
 
 test('B19c: no disabled reason on the selection bar, under it, or under a greyed row of its ⋯ menu keeps a raw {0}', async () => {

@@ -537,6 +537,7 @@
       "kind": "tell",
       "keys": [
         "ui.run_left_0",
+        "ui.run_left_draft",
         "ui.run_left_unsure",
         "ui.run_left_locked",
         "ui.run_left_vague",
@@ -551,7 +552,7 @@
         "ui.run_replaced_0",
         "ui.run_replaced_close"
       ],
-      "clear": "the ✕ of .vam-run-replaced; for the orange count closing its list, or \"Clear these reminders\" in it when a card failed"
+      "clear": "the ✕ of .vam-run-replaced; for the orange count closing its list, or \"Clear these reminders\" in it when a card failed; \"Clear these reminders and drafts\" when an AI draft waits, which closing the list keeps"
     },
     {
       "id": "just-done",
@@ -968,6 +969,10 @@
     }
   ],
   "stored": {
+    "experiences/visual-map/map-files.ts": {
+      "n": 1,
+      "what": "the map looked at last here: the ribbon icon opens it; looking at another map replaces it, nothing shows it"
+    },
     "experiences/visual-map/note-backup.ts": {
       "n": 2,
       "what": "a random name for this computer, so another one that has the vault open keeps its earlier versions, and the answer to the one question about older versions; nothing of either is on the screen"

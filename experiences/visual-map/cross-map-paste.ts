@@ -1,5 +1,6 @@
 import {
   addWords,
+  followCards,
   marksOfBranch,
   placeMarks,
   settleTexts,
@@ -49,14 +50,14 @@ import {
   type TopicRelationKind
 } from "../../map-model";
 import { History } from "../../map-history";
-import { visibleNodes } from "../../map-graph";
-import { layoutOf } from "../../map-layout";
+import { CARD_WIDTH, visibleNodes } from "../../map-graph";
+import { DEFAULT_CARD_HEIGHT, layoutOf } from "../../map-layout";
 import { arrangeNewTreeWithText } from "../../map-layout-text";
 import { type TopicInfo } from "../../repository";
 import { type ClipboardPayload } from "./clipboard";
 import { canPasteCut, planPaste, resolveCrossSource } from "./clipboard-paste";
 import { sessionFor, type ClipRecord } from "./clipboard-session";
-import { cutSourceProblem, ledgerFor, sameApartFromStamps } from "./cross-map-history";
+import { cutSourceProblem, ledgerFor, type LedgerHandlers, sameApartFromStamps } from "./cross-map-history";
 const TEXT_GAP = 24;
 /** How far these `boxes` have to go down together until none of them lies on one of `others`. */
 function clearBelow(boxes: readonly Rect[], others: readonly Rect[]): number {
@@ -72,6 +73,14 @@ function clearBelow(boxes: readonly Rect[], others: readonly Rect[]): number {
   }
 }
 const isBracket = (item: CanvasItem): item is SummaryItem => item.kind === "summary";
+/** The words on these brackets, each short and in quotes, for a notice. */
+const quoted = (brackets: readonly SummaryItem[]): string =>
+  brackets
+    .map(({ text }) => {
+      const line = [...text.replace(/\s+/g, " ")];
+      return t("ui.book_quote_0", line.length > 30 ? `${line.slice(0, 30).join("")}…` : line.join(""));
+    })
+    .join(t("ui.list_separator"));
 const isPicture = (item: CanvasItem): item is ImageItem | AnnotatedImageItem =>
   item.kind === "image" || item.kind === "annotated-image";
 /** About how large a text block is before it is drawn. */
@@ -80,6 +89,28 @@ const textSize = ({ text, width }: TextItem): { w: number; h: number } => {
   const lines = text.split("\n").reduce((sum, line) => sum + Math.max(1, Math.ceil(([...line].length * 13) / w)), 0);
   return { w, h: Math.max(TEXT_NODE_HEIGHT, lines * 22) };
 };
+/** Names the brackets whose words stayed as text blocks. A change that Undo cannot take back (`undo` false) names the other way. */
+export function sayLeft(left: readonly SummaryItem[], undo = true): void {
+  if (left.length) new Notice(t(undo ? "ui.brackets_left_0" : "ui.brackets_left_again_0", quoted(left)), 12000);
+}
+/** `CrossMapPaste.carryMarks` for a write no view stands behind: the cards count with the size the arrangement gives them. */
+export function carryMarksUnseen(map: MapDocument, was: MapDocument): SummaryItem[] {
+  const { left } = followCards(map);
+  const cards = visibleNodes(map.nodes).map(({ x, y, height }) => ({
+    x,
+    y,
+    w: CARD_WIDTH,
+    h: height ?? DEFAULT_CARD_HEIGHT
+  }));
+  const items = map.canvasItems ?? [];
+  const boxes = [
+    ...cards,
+    ...items.filter(isPicture).map(({ x, y, w, h }) => ({ x, y, w, h })),
+    ...items.filter(isTextItem).map(text => ({ x: text.x, y: text.y, ...textSize(text) }))
+  ];
+  if (left.length) addWords(map, wordsOf(was, left, map), boxes, textSize);
+  return left;
+}
 /** What a cross-map cut adds to writeNewBranches: its own transaction, the source map's part of it, and the success step. */
 interface CrossCut {
   /** Reads what must be put back byte for byte if the commit fails; runs before `begin`. */
@@ -368,6 +399,24 @@ export class CrossMapPaste {
       ...texts.map(text => ({ x: text.x, y: text.y, ...textSize(text) }))
     ];
   }
+  private readonly parted = new Map<string, readonly string[]>();
+  /** `followCards` for a map of this view, which remembers the cards that left a bracket one at a time. */
+  followCards(map: MapDocument, merged?: ReadonlyMap<string, string>): ReturnType<typeof followCards> {
+    return followCards(map, merged, this.parted);
+  }
+  /**
+   * After a change to `map` moved, merged or took off cards (`was`: the map before it): brackets, frames and text blocks follow, and
+   * the words of a bracket that cannot stay as a text block. Returns those brackets, for `sayLeft` once the change is saved.
+   */
+  carryMarks(map: MapDocument, was: MapDocument, merged?: ReadonlyMap<string, string>): SummaryItem[] {
+    const { left } = this.followCards(map, merged);
+    if (left.length) this.keepWords(map, wordsOf(was, left, map));
+    return left;
+  }
+  /** Names the brackets whose words stayed as text blocks. */
+  sayLeft(left: readonly SummaryItem[]): void {
+    sayLeft(left);
+  }
   /** Keeps the words of brackets that could not go along on `map`, once the cards have left (see `wordsOf`). */
   keepWords(map: MapDocument, words: readonly TextItem[]): void {
     addWords(map, words, this.boxesOn(map), textSize);
@@ -419,24 +468,14 @@ export class CrossMapPaste {
   }
   /** Says which brackets could not go along, and which went but cannot be seen in this map's arrangement. */
   sayMarks(placed: Pick<PlacedMarks, "items" | "left">, cut: boolean): void {
-    const quote = (texts: readonly string[]): string =>
-      texts
-        .map(text => {
-          const line = [...text.replace(/\s+/g, " ")];
-          return t("ui.book_quote_0", line.length > 30 ? `${line.slice(0, 30).join("")}…` : line.join(""));
-        })
-        .join(t("ui.list_separator"));
     if (placed.left.length)
       new Notice(
-        t(
-          cut ? "ui.clipboard_brackets_left_cut_0" : "ui.clipboard_brackets_left_copy_0",
-          quote(placed.left.map(item => item.text))
-        ),
+        t(cut ? "ui.clipboard_brackets_left_cut_0" : "ui.clipboard_brackets_left_copy_0", quoted(placed.left)),
         12000
       );
     const brackets = new Set(placed.items.filter(isBracket).map(item => item.id));
     const hidden = brackets.size ? this.undrawnBrackets().filter(item => brackets.has(item.id)) : [];
-    if (hidden.length) new Notice(t("ui.clipboard_brackets_hidden_0", quote(hidden.map(item => item.text))), 12000);
+    if (hidden.length) new Notice(t("ui.clipboard_brackets_hidden_0", quoted(hidden)), 12000);
   }
   /**
    * Pastes under the selected topic (or as new top-level trees). When the clipboard string is exactly what this plugin
@@ -746,7 +785,7 @@ export class CrossMapPaste {
         ledgerFor(plugin).push({
           id,
           paths: [from, into],
-          entry: { undo: () => entry.undo(), redo: () => entry.redo() }
+          entry: { undo: () => entry.undo(), redo: () => entry.redo(), onBookSave: entry.onBookSave }
         });
         this.history.push(this.crossMapEntry(id));
         if (sessionFor(plugin).cancelCut()) this.refreshCutMarks();
@@ -779,7 +818,7 @@ export class CrossMapPaste {
     });
   }
   /** One undo step for a change over two maps, offered in the views of the maps in `paths`, also after such a view was reopened. */
-  pushCrossStep(paths: readonly string[], step: { undo(): Promise<void>; redo(): Promise<void> }, label: string): void {
+  pushCrossStep(paths: readonly string[], step: LedgerHandlers & Pick<Action, "undo" | "redo">, label: string): void {
     const id = crypto.randomUUID();
     ledgerFor(this.plugin).push({ id, paths, entry: step, label });
     this.history.push(this.crossMapEntry(id, label));
@@ -788,6 +827,7 @@ export class CrossMapPaste {
   private crossMapEntry(id: string, label = t("ui.clipboard_cut_cross_history")): Action {
     return {
       label,
+      onBookSave: ledgerFor(this.plugin).onBookSave(id),
       undo: () => this.runCrossMap(id, "undo"),
       redo: () => this.runCrossMap(id, "redo")
     };

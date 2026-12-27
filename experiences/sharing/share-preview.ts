@@ -39,7 +39,7 @@ export function previewMarkdown(
 }
 
 /**
- * The preview without the pictures its note does not show in this file: one that its owner left out, or whose licence is unknown, must not
+ * The preview without the pictures its note does not show in this file: one that its owner left out must not
  * come back through the preview, and the export window only lists the pictures of the note. `fileOf`: asset name -> the file it stands for.
  */
 export function onlyPicturesOf(noteHtml: string, previewHtml: string, fileOf: (name: string) => string): string {

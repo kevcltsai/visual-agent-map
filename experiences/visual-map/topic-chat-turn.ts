@@ -1,3 +1,4 @@
+import { keptAsDraft } from "./research-report";
 import type { CardChatParts } from "./chat-turns";
 import { oneTimeMediaFrom } from "../../core/one-time-media";
 import { errorMessage } from "../../core/error-message";
@@ -278,6 +279,7 @@ export class TopicChatTurns {
       this.settleTopicChat(entry, t("ui.topic_chat_stopped"), live, false, "stopped");
     else {
       const reason = outcome.kind === "settled" ? outcome.topics.find(topic => topic.error)?.error : undefined;
+      if (this.settleDraft(entry, reason, live)) return;
       const why = reason ?? t("ui.shallow_research_did_not_start");
       this.settleTopicChat(entry, t("ui.topic_chat_failed_0", why), live, true, "failed");
     }
@@ -319,8 +321,15 @@ export class TopicChatTurns {
         "done"
       );
     } else if (stopped) this.settleTopicChat(entry, t("ui.topic_chat_stopped"), live, false, "stopped");
+    else if (this.settleDraft(entry, failure, live)) return;
     else if (failure) this.settleTopicChat(entry, t("ui.topic_chat_failed_0", failure), live, true, "failed");
     else this.settleTopicChat(entry, t("ui.topic_chat_result_unknown"), live, true, "failed");
+  }
+  /** The answer is there and waits as a draft: no failure, and nothing to ask the AI again. */
+  private settleDraft(entry: TopicChatEntry, reason: string | null | undefined, live: () => boolean): boolean {
+    if (!reason || !keptAsDraft(reason)) return false;
+    this.settleTopicChat(entry, reason, live, true, "done");
+    return true;
   }
   /** All that an integration writes, subcards researched or integrated on the way included, goes back with one Undo. */
   private async runSynthesis(job: TopicChatJob): Promise<void> {

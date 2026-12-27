@@ -219,7 +219,7 @@ async function pickedNotes(
       taken.set(index, [...(taken.get(index) ?? []), topic]);
     }
   }
-  const chosen = [...taken.keys()].sort((a, b) => a - b);
+  const chosen = [...taken.keys()];
   const contents = await mapPool(chosen, NOTE_READS, index =>
     noteText(candidates[index].file, candidates[index], request)
   );

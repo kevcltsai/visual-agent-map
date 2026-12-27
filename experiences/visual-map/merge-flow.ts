@@ -1,7 +1,7 @@
 import { webBasisOf } from "../../core/card-trust";
 import type { DetailTemplate } from "../../ai/detail-templates";
 import { type MergeDraftPorts, MergeDrafts, type ChatReplyStep, type MergeTask } from "./merge-drafts";
-import { MergeDraftModal } from "./merge-draft-modal";
+import { AiDraftModal } from "./merge-draft-modal";
 import { isTransactionError, type TransactionEntry } from "./map-transaction";
 import { backgroundResultNotice } from "../../ui/background-run";
 import { noteLanguageOf, outputStructure, t } from "../../i18n";
@@ -9,6 +9,8 @@ import { Notice } from "obsidian";
 import { documentsSnapshot, type ReferenceGroup } from "../../ai/reference-materials";
 import { sanitizeGeneratedTitle } from "../../core/title-safety";
 import { clone, descendants, type MapDocument, type MapNode, retargetRelationsToTopic } from "../../map-model";
+import { type SummaryItem } from "./canvas-items";
+import { type CrossMapPaste } from "./cross-map-paste";
 import { History } from "../../map-history";
 import {
   checkMergePreservation,
@@ -16,7 +18,7 @@ import {
   findingList,
   type MergeCheckResult
 } from "../../core/steps/task/merge-check";
-import { justDoneOf } from "./just-done";
+import { justDoneOf, type AiDraft } from "./just-done";
 import { errorNotice } from "./note-style-picker";
 import { mergeGoalTask } from "./steps/fragments";
 import {
@@ -31,7 +33,7 @@ import { guardInlineHtmlLinks } from "../../ai/markdown-blocks";
 import { dedupeImageEmbeds } from "../../core/image-keys";
 import { dropPlaceholderPictures } from "../../core/placeholder-pictures";
 import type { AiResult } from "../../ai/types";
-import { aiLockedError, type AiLockReason } from "../../core/ai-lock";
+import { aiLockedError, isAiLockedError, type AiLockReason } from "../../core/ai-lock";
 import { aiWriteRefusal } from "./ai-note-write";
 import {
   hasMergeContent,
@@ -42,6 +44,7 @@ import {
   mergedStatus,
   mergedSummary,
   mergeEligibility,
+  mergeTitleFromResult,
   type MergeEligibility
 } from "./merge-topics";
 import type { TopicSelection } from "./topic-selection";
@@ -85,6 +88,8 @@ export interface MergeHost {
     focus(node: MapNode): void;
     contentEl(): HTMLElement;
     progress(task: MergeTask): ReturnType<MergeDraftPorts["progress"]>;
+    /** Opens the window of a draft that waits for the user. */
+    showDraft(mapId: string, draft: AiDraft): void;
   };
   style: {
     cached(language: ContentLanguage, options?: { notify?: boolean }): RunStyle;
@@ -96,6 +101,7 @@ export interface MergeHost {
     hasBookPipeline(): boolean;
     beginMapTransaction(): Transaction;
     arrangeBranch(map: MapDocument, parentId: string, movedIds: Set<string>, anchor: undefined): void;
+    marks(): Pick<CrossMapPaste, "carryMarks" | "sayLeft">;
   };
   sources: {
     topicReferenceGroup(
@@ -141,7 +147,8 @@ export class MergeFlow {
       recordFailure: (label, error) => this.plugin.recordFailure(label, error),
       notice: message => new Notice(message),
       write: (task, result) => this.writeMergeDraft(task, result),
-      failed: task => this.mergeDraftFailed(task)
+      failed: task => this.mergeDraftFailed(task),
+      outdated: task => this.keepOutdatedDraft(task)
     });
   }
   private get app(): App {
@@ -354,6 +361,80 @@ export class MergeFlow {
     // The Undo only while this merge is still the newest history step.
     this.markMerged(entry && (entry !== previous || folded) ? entry : undefined);
   }
+  /**
+   * The cards changed while the AI wrote the merged text: the draft waits in 「N 件要看」 for the user to take it or not. False: one of
+   * the cards is no longer on the open map, so it could not be used.
+   */
+  private keepOutdatedDraft(task: MergeTask): boolean {
+    const result = task.draft;
+    const { map } = this;
+    if (!result || !map || map.id !== task.mapId) return false;
+    if (!task.sources.every(source => map.nodes.some(node => node.id === source.id))) return false;
+    const draft: AiDraft = {
+      ids: task.sources.map(source => source.id),
+      title: this.draftTitle(task, result),
+      about: t(task.targetId ? "ui.merge_draft_about_parent" : "ui.merge_draft_about"),
+      text: `${result.summary}\n\n${result.detail}`.trim(),
+      use: () => this.useOutdatedDraft(task, result)
+    };
+    justDoneOf(this.plugin).keepDraft(map.id, draft);
+    backgroundResultNotice(t("ui.merge_draft_kept"), {
+      label: t("ui.merge_view_draft"),
+      open: () => this.host.paint.showDraft(task.mapId, draft)
+    });
+    return true;
+  }
+  /** The name the merged card gets from a kept draft: the AI's, unless one was asked for or the user has renamed the parent meanwhile. */
+  private draftTitle(task: MergeTask, result: AiResult): string {
+    if (task.keepTitle) return task.title;
+    const parent = task.targetId ? this.host.notes().get(task.targetId)?.title : undefined;
+    return parent && parent !== task.title ? parent : mergeTitleFromResult(result, task.title);
+  }
+  /**
+   * The user takes the kept draft: written with the cards as they are now, as one undo step. The cards it replaces keep the user's
+   * words in Unassigned; a parent that takes the merged text is backed up whole first.
+   */
+  private async useOutdatedDraft(task: MergeTask, draft: AiResult): Promise<string | undefined> {
+    const { map } = this;
+    if (this.closed || !map || map.id !== task.mapId) return t("ui.draft_card_gone");
+    if (this.mergeOpen || this.mergeDrafts.has(this.path)) return t("ui.merge_locked");
+    const sources = task.sources.flatMap(({ id }) => {
+      const node = map.nodes.find(item => item.id === id);
+      return node ? [{ id, path: node.path }] : [];
+    });
+    if (sources.length !== task.sources.length) return t("ui.draft_card_gone");
+    const again: MergeTask = {
+      ...task,
+      title: this.draftTitle(task, draft),
+      mapPath: this.path,
+      sources,
+      // The chat reply it was started from is long told; this is a step of its own.
+      replyStep: undefined,
+      failedLine: undefined,
+      controller: new AbortController(),
+      state: "applying",
+      draft
+    };
+    this.mergeDrafts.tasks.set(again.mapPath, again);
+    try {
+      again.sourceContent = (await this.mergeSourceSnapshot(sources)).content;
+      const parent = sources.find(source => source.id === task.targetId);
+      if (parent) {
+        const { repo } = this.plugin;
+        const saved = await this.plugin.backupBookNote(parent.path, await repo.app.vault.read(repo.file(parent.path)));
+        if (!saved.ok) return t("ui.writeback_backup_failed");
+      }
+      await this.writeMergeDraft(again, draft);
+      return undefined;
+    } catch (error) {
+      if (isAiLockedError(error)) return t("ui.ai_locked_notice");
+      if (error instanceof Error && error.message === t("ui.merge_draft_stale")) return t("ui.draft_not_used");
+      return this.plugin.recordFailure(t("log.merge_failed"), error);
+    } finally {
+      this.mergeDrafts.forget(again.mapPath, again);
+      this.host.paint.render();
+    }
+  }
   /** What the content check found, as lists (the same lists the repair request gets). */
   private mergeFindings(check: MergeCheckResult, limit?: number): string {
     const none = "";
@@ -459,10 +540,10 @@ export class MergeFlow {
       new Notice(t("ui.merge_draft_gone"));
       return;
     }
-    new MergeDraftModal(
+    new AiDraftModal(
       this.app,
       {
-        title: task.title,
+        title: t("ui.merge_draft_title_0", task.title),
         findings: `${t("ui.merge_check_failed_0_1", task.title, String(check.missing.length + check.added.length))}\n${this.mergeFindings(check)}`,
         text: `${draft.summary}\n\n${draft.detail}`.trim()
       },
@@ -656,7 +737,8 @@ export class MergeFlow {
     });
     const parkFolder = repo.topicFolder(mapPath, "Unassigned"),
       viewport = clone(this.map?.viewport ?? before.viewport);
-    let entry: TransactionEntry;
+    let entry: TransactionEntry,
+      left: SummaryItem[] = [];
     try {
       if (appearance) await repo.writeTopicAppearance(created.path, appearance);
       if (asked) await repo.writeTopicAppearance(created.path, asked);
@@ -672,6 +754,7 @@ export class MergeFlow {
         .editMap(mapPath, (map, resolve) => {
           // Map.md on disk may hold an older viewport: the edit starts from the one on screen.
           map.viewport = clone(viewport);
+          const was = clone(map);
           const ids = new Set(sources.map(source => source.id)),
             first = map.nodes.find(item => item.id === sources[0].id);
           if (!first || sources.some(source => !map.nodes.some(item => item.id === source.id)))
@@ -694,6 +777,7 @@ export class MergeFlow {
           map.nodes = map.nodes.flatMap(item => (item.id === first.id ? [merged] : ids.has(item.id) ? [] : [item]));
           this.takeRetargetDrops(retargetRelationsToTopic(map, ids, merged.id));
           if (adopted.size) this.host.write.arrangeBranch(map, merged.id, adopted, undefined);
+          left = this.host.write.marks().carryMarks(map, was, new Map([...ids].map(id => [id, merged.id])));
         })
         .commit({ label: t("ui.merge_topics_history"), ...(beforeWrite ? { beforeWrite } : {}) });
     } catch (error) {
@@ -712,6 +796,7 @@ export class MergeFlow {
     if (content) this.mergeDrafts.forget(mapPath, content.task);
     const mergeStep = this.mergeEntry(entry);
     this.host.history().push(mergeStep);
+    this.host.write.marks().sayLeft(left);
     this.host.selection().afterMerge(created.id);
     await this.finishMerge(created.id);
     // The AI merge marks its card itself, once its step may have joined a chat reply's.
@@ -870,7 +955,8 @@ export class MergeFlow {
     const book = this.host.write.hasBookPipeline();
     const parkFolder = repo.topicFolder(mapPath, "Unassigned"),
       viewport = clone(this.map?.viewport ?? before.viewport);
-    let entry: TransactionEntry;
+    let entry: TransactionEntry,
+      left: SummaryItem[] = [];
     try {
       const tx = this.host.write.beginMapTransaction().rewriteNote(
         target.path,
@@ -898,6 +984,7 @@ export class MergeFlow {
         .editMap(mapPath, map => {
           // Map.md on disk may hold an older viewport: the edit starts from the one on screen.
           map.viewport = clone(viewport);
+          const was = clone(map);
           const ids = new Set(children.map(child => child.id));
           if (
             !map.nodes.some(item => item.id === target.id) ||
@@ -914,6 +1001,7 @@ export class MergeFlow {
           map.nodes = map.nodes.filter(item => !ids.has(item.id));
           this.takeRetargetDrops(retargetRelationsToTopic(map, ids, target.id));
           if (adopted.size) this.host.write.arrangeBranch(map, target.id, adopted, undefined);
+          left = this.host.write.marks().carryMarks(map, was, new Map([...ids].map(id => [id, target.id])));
         })
         .commit({ label: t("ui.merge_topics_history"), ...(beforeWrite ? { beforeWrite } : {}) });
     } catch (error) {
@@ -923,6 +1011,7 @@ export class MergeFlow {
     if (content) this.mergeDrafts.forget(mapPath, content.task);
     const mergeStep = this.mergeEntry(entry);
     this.host.history().push(mergeStep);
+    this.host.write.marks().sayLeft(left);
     this.host.selection().afterMerge(target.id);
     await this.finishMerge(target.id);
     if (!content) this.markMerged(mergeStep);

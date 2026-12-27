@@ -9,7 +9,7 @@ import { type NoteLoading } from "./note-loading";
 import { type MapQueue } from "./map-queue";
 import { type TopicRemoval } from "./topic-removal";
 import { type CrossMapPaste } from "./cross-map-paste";
-import { leftBehind, moveBrackets, textPlaces, wordsOf } from "./branch-marks";
+import { type followCards, leftBehind, textPlaces, wordsOf } from "./branch-marks";
 import { type PresentationSession } from "./presentation-session";
 import { type MapDocument, type MapNode, canParent, descendants, clone } from "../../map-model";
 import { branchDirectionResolver } from "./tree-edge-rules";
@@ -485,12 +485,10 @@ export class TopicMove {
     if (this.host.offTab([...(target ? [target.id] : []), ...roots.map(root => root.id)])) return;
     if (!this.runAvailability.mergeUnlocked([...(target ? [target.id] : []), ...roots.map(root => root.id)])) return;
     this.leaving(roots.map(root => root.id));
-    let brackets: ReturnType<typeof moveBrackets> = { moved: [], left: [] };
+    let brackets: ReturnType<typeof followCards> = { moved: [], left: [] };
     const undrawn = this.map.canvasItems ? this.crossMapPaste.undrawnBrackets() : [];
     await this.mapWrite.mapChange(map => {
       const was = clone(map);
-      brackets = moveBrackets(map, new Set(roots.map(root => root.id)), target?.id ?? null);
-      const words = wordsOf(map, brackets.left);
       const moved = new Set<string>();
       const branchOf = new Map<string, Set<string>>();
       // The siblings take the order on screen first; each moved topic then comes last among the new parent's children (before the layout).
@@ -522,6 +520,7 @@ export class TopicMove {
         branchOf.set(root.id, branch);
         for (const id of branch) moved.add(id);
       }
+      brackets = this.crossMapPaste.followCards(map);
       if (target) {
         map.nodes.find(node => node.id === target.id)!.collapsed = false;
         // One layout for the moved branches under the target, in the same history entry as the move.
@@ -587,12 +586,14 @@ export class TopicMove {
       }
       const behind = texts ? leftBehind(map, was, textPlaces(was, moved)) : new Map();
       if (behind.size) this.crossMapPaste.bringTexts(map, behind);
-      if (words.length) this.crossMapPaste.keepWords(map, words);
+      if (brackets.left.length) this.crossMapPaste.keepWords(map, wordsOf(was, brackets.left, map));
     });
     const { left } = brackets;
     // A bracket this arrangement did not draw before the move either is no news.
     const items = brackets.moved.filter(item => !undrawn.some(({ id }) => id === item.id));
-    if (items.length || left.length) this.crossMapPaste.sayMarks({ items, left }, true);
+    // Under a card the brackets were lost because their cards parted; as trees, because nothing can stand over top cards.
+    this.crossMapPaste.sayMarks({ items, left: target ? [] : left }, true);
+    if (target) this.crossMapPaste.sayLeft(left);
     // The change has drawn the map already: only the cards that are no longer selected are painted again.
     const { touched } = this.selection.afterMove(clearSelection);
     if (touched.length) this.host.paintSelection(touched);

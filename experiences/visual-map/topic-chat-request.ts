@@ -188,7 +188,9 @@ export class TopicChatRequest {
     const parsed = await this.topicChatWriter()?.read(root, nodeId);
     return parsed ? restoreTopicChat(parsed.lines) : [];
   }
+  /** Nothing is written while "save map AI conversations" is off; what was saved before stays and is still read. */
   writeTopicChatLine(entry: TopicChatEntry, line: TopicChatLineInput): void {
+    if (this.plugin.settings.mapChatRecords !== true) return;
     this.topicChatWriter()?.write(this.topicChatRoot(entry), entry.nodeId, line);
   }
   notifyTopicChat(entry: TopicChatEntry): void {

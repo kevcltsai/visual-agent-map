@@ -132,6 +132,8 @@ export interface ShareSource extends ShownMarks {
   mapPath: string;
   /** Set when the source was cut down to one tree (core/share-trees.ts): the whole map and notes, for card embeds and the leak scan. */
   whole?: { map: MapDocument; notes: ReadonlyMap<string, Note> };
+  /** The whole of a map with several trees: always shared as a mind map, also when one of the trees is a book. */
+  everyTree?: true;
 }
 /** The two layouts of an illustrated book's share: the mind-map file or the ebook file. */
 export type ShareLayout = "map" | "ebook";
@@ -166,8 +168,8 @@ export function webImageCount(
 }
 
 /** The name the share file is suggested under: an illustrated book's title, else (or when untitled) the map's name. */
-export function shareTitleOf(source: Pick<ShareSource, "map" | "notes">): string {
-  return (isIllustratedBook(source) ? illustratedBookTitle(source) : "") || source.map.title;
+export function shareTitleOf(source: Pick<ShareSource, "map" | "notes" | "everyTree">): string {
+  return (sharedAsBook(source) ? illustratedBookTitle(source) : "") || source.map.title;
 }
 
 /**
@@ -178,6 +180,10 @@ export function isIllustratedBook(source: Pick<ShareSource, "map" | "notes">): b
   if (source.map.bookPipeline !== undefined) return true;
   for (const note of source.notes?.values() ?? []) if (note.bookRole) return true;
   return false;
+}
+/** The file is that of a book: its title, its reading page and the ebook layout. The whole of a map with several trees never is. */
+export function sharedAsBook(source: Pick<ShareSource, "map" | "notes" | "everyTree">): boolean {
+  return !source.everyTree && isIllustratedBook(source);
 }
 /**
  * The cards of an illustrated book that are on the map but not in the book: the run's `leftOut` (left out, or merged into another
@@ -573,18 +579,14 @@ export class ShareExporter {
     return titles;
   }
 
-  /** The pictures of a note that stay out of the file: those its owner left out and, in a book, those of unknown licence. */
-  private leftOut(id: string, raw: string): Set<number> {
-    const drop = new Set(this.dropped.get(id));
-    // A book's file never carries a picture of unknown licence, whatever was ticked; its owner reading it at home sees every picture.
-    if (isIllustratedBook(this.source) && !this.config.ownReading)
-      for (const figure of figuresOf(raw)) if (figure.problem === "unknown") drop.add(figure.index);
-    return drop;
+  /** The pictures of a note that stay out of the file: those its owner left out, in a book as on a map. */
+  private leftOut(id: string): ReadonlySet<number> {
+    return this.dropped.get(id) ?? new Set<number>();
   }
   /** The vault files of the pictures left out of a card's note and of the notes embedded in it. */
   private leftOutFiles(node: MapNode): string[] {
     const raw = shareNoteMarkdown(this.source.notes.get(node.id));
-    return [...this.filesOf(raw, this.leftOut(node.id, raw), node.path), ...(this.embeddedLeftOut.get(node.id) ?? [])];
+    return [...this.filesOf(raw, this.leftOut(node.id), node.path), ...(this.embeddedLeftOut.get(node.id) ?? [])];
   }
   /** The card's cover; none when the same picture was left out of its note. */
   private coverOf(node: MapNode): string | undefined {
@@ -602,7 +604,7 @@ export class ShareExporter {
   private renderSource(id: string): string {
     const raw = shareNoteMarkdown(this.source.notes.get(id));
     const book = isIllustratedBook(this.source);
-    const kept = withoutFigures(raw, this.leftOut(id, raw));
+    const kept = withoutFigures(raw, this.leftOut(id));
     const detail = book ? cleanBookForReader(kept) : kept;
     const node = this.source.map.nodes.find(item => item.id === id);
     const cover = node && this.coverOf(node);
@@ -717,11 +719,7 @@ export class ShareExporter {
             problem: figure.problem,
             note: file.basename
           });
-      const out = new Set(
-        figures
-          .filter(item => drop.has(next + item.index) || (book && item.problem === "unknown"))
-          .map(item => item.index)
-      );
+      const out = new Set(figures.filter(item => drop.has(next + item.index)).map(item => item.index));
       leftOutFiles.push(...this.filesOf(content, out, file.path));
       content = withoutFigures(content, out);
       if (book) content = cleanBookForReader(content);
@@ -1091,10 +1089,9 @@ export class ShareExporter {
     const nodes = this.source.map.nodes;
     // A picture left out of a note is not brought back by a preview, whatever card it stands on.
     const out = new Set(nodes.flatMap(node => this.leftOutFiles(node)));
-    const needsSource = isIllustratedBook(this.source) && !this.config.ownReading;
     for (const node of nodes) {
       const cover = this.source.previewCovers?.get(node.id);
-      if (!cover || out.has(cover.path) || (needsSource && !cover.source)) continue;
+      if (!cover || out.has(cover.path)) continue;
       const name = this.assetNameFor(cover.path, node.path, nameOfFile);
       this.previewNames.set(node.id, name);
       if (!large.has(name)) this.smallImages.add(name);
@@ -1371,8 +1368,8 @@ export class ShareExporter {
       ...(this.source.canvas ? { canvas: this.source.canvas } : {}),
       treeAreas: hasTreeAreas(this.source.whole?.map ?? this.source.map),
       plainText: plainWikilinks,
-      ...(isIllustratedBook(this.source) ? { bookTitle: this.bookTitle() } : {}),
-      ...(isIllustratedBook(this.source) && (options.layout || options.bookOpen)
+      ...(sharedAsBook(this.source) ? { bookTitle: this.bookTitle() } : {}),
+      ...(sharedAsBook(this.source) && (options.layout || options.bookOpen)
         ? { bookOpen: options.layout ? (options.layout === "map" ? "map" : "read") : options.bookOpen }
         : {})
     });
@@ -1417,7 +1414,7 @@ export class ShareExporter {
     const hits = [...scanPayloadForLeaks(payload, forbidden), ...scanForLeaks(this.shellText.text, forbidden)];
     // The ebook layout scans what the book file carries as well: its shell and its whole JSON (the projection holds less than `payload`, so nothing the base scan blocks gets through).
     const ebook =
-      options.layout === "ebook" && isIllustratedBook(this.source)
+      options.layout === "ebook" && sharedAsBook(this.source)
         ? {
             ui: ebookViewerUiFor(language),
             payload: toEbookPayload(payload, bookLeftOutIds(this.source.map), bookKindOfSource(this.source).kind)

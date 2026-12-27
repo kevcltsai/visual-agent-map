@@ -267,3 +267,16 @@ test('in a narrow pane the list moves right until its left side shows; with room
   const right = async left => find((await h.list(view, [], left)).parent, i => i.hasClass('vam-recent-list')).style.right;
   assert.deepEqual([await right(-2), await right(52)], ['-54px', undefined]);
 });
+
+test('a bracket that moved on, or became a text block, stays as it is when a card it once held comes back', () => {
+  const bracket = { id: 's', kind: 'summary', parentId: 'root', members: ['a', 'b'], text: 'both' };
+  const before = tree({ canvasItems: [bracket] });
+  for (const now of [{ id: 's', kind: 'summary', parentId: 'c', members: ['a'], text: 'both' }, { id: 'txt-s', kind: 'text', text: 'both', x: 0, y: 0, parentId: 'root' }]) {
+    const after = without(before, ['b', 'b1', 'b2'], { canvasItems: [{ ...bracket, members: ['a'] }] });
+    const record = remember(after, before, ['b']);
+    after.nodes.find(node => node.id === 'a').parentId = 'c';
+    after.canvasItems = [now];
+    rb.putBranchBack(after, record, parked);
+    same(after.canvasItems, [now]);
+  }
+});

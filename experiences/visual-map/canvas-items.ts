@@ -1022,27 +1022,6 @@ export function removeSummary(items: readonly CanvasItem[], id: string): CanvasI
   return items.filter(item => !(isSummary(item) && item.id === id));
 }
 
-/**
- * Cleans brackets after cards are removed or moved (call it in the same transaction, like {@link removeLinksTo}): members that
- * no longer exist or are no longer children of the bracket's parent are dropped; a bracket with no member left, or whose parent
- * is gone, is removed. Brackets that need no change keep their identity; other items are untouched.
- */
-export function pruneSummaries(items: readonly CanvasItem[], nodes: readonly SummaryNode[]): CanvasItem[] {
-  const byId = new Map(nodes.map(n => [n.id, n]));
-  const out: CanvasItem[] = [];
-  for (const item of items) {
-    if (!isSummary(item)) {
-      out.push(item);
-      continue;
-    }
-    if (!byId.has(item.parentId)) continue;
-    const members = item.members.filter(m => byId.get(m)?.parentId === item.parentId);
-    if (!members.length) continue;
-    out.push(members.length === item.members.length ? item : { ...item, members });
-  }
-  return out;
-}
-
 /** Strips the given topic ids from every bracket's members (and removes brackets left empty or whose parent is in `nodeIds`). */
 export function removeSummaryMembers(
   items: readonly CanvasItem[],

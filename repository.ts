@@ -1842,7 +1842,7 @@ export class Repository {
    * Only for scans that tolerate a missing map; destructive planners (migration) must use readMap so a broken map
    * fails them loudly instead of being skipped.
    */
-  private async scanMaps(): Promise<{
+  async scanMaps(): Promise<{
     readable: { file: TFile; map: MapDocument }[];
     skippedRoots: string[];
   }> {
@@ -2054,7 +2054,7 @@ export class Repository {
     for (const containerPath of managedMapContainers(this.settings)) {
       const root = this.app.vault.getAbstractFileByPath(containerPath);
       if (!(root instanceof TFolder)) continue;
-      for (const child of root.children) {
+      for (const child of root.children.filter(item => !this.settings.deletedMaps?.includes(item.path))) {
         if (!(child instanceof TFolder) || this.app.vault.getAbstractFileByPath(`${child.path}/Map.md`)) continue;
         broken.push({ title: child.name, root: child.path, noteCount: 0 });
       }

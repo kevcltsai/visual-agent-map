@@ -14,7 +14,7 @@ const { buildMapChatContext } = load('core/map-chat-context.ts');
 class AnswersLocal { constructor(app) { this.app = app; } open() { if (typeof this.resolve === 'function' && this.local) this.resolve(this.local); } close() {} }
 let modules;
 const product = () => (modules ??= loadSource(
-  ['chat-turns', 'session/map-session', 'map-write', 'topic-create', 'topic-move', 'topic-removal', 'topic-selection', 'map-layout', 'height-ledger', 'history-travel', 'run-availability', 'card-task-context']
+  ['chat-turns', 'session/map-session', 'map-write', 'topic-create', 'topic-move', 'topic-removal', 'topic-selection', 'map-layout', 'height-ledger', 'cross-map-paste', 'history-travel', 'run-availability', 'card-task-context']
     .map(name => `export * from './experiences/visual-map/${name}';`).join('\n') + `\nexport { contentHash } from './core/map-chat-context';`,
   { obsidian: { ...obsidian, Notice: dom.makeNotice([]), Modal: AnswersLocal } },
   { window: { setTimeout, clearTimeout, setInterval, clearInterval } }
@@ -68,7 +68,7 @@ async function turnWorld(start = STEAK) {
     currentModelChoice: () => ({ model: settings.cliModel, reasoning: normalizeReasoningLevel(settings.cliReasoning) }),
     confirmAiUsage: async (_model, run) => { await run(); return true; },
     registerMapChatRecordWriter: () => () => {},
-    quickExpandPending: new Set(), topicRuns: { noteRuns: { holds: () => false }, stopTask() {} },
+    quickExpandPending: new Set(), topicRuns: { noteRuns: { holds: () => false }, stopTask() {}, textChanged() {} },
     // Like the real one: a queue that is not re-entrant, after which the open map reads its notes back unless a reply is being applied.
     mutate(work) {
       ai.mutates++; if (ai.depth) ai.nested++;
@@ -96,7 +96,12 @@ async function turnWorld(start = STEAK) {
     mapChange: (...args) => write.mapChange(...args), externalScope: () => untouched('externalScope'), imagePurposeAbove: () => undefined,
     chooseTopicStyle: async () => {}, nodeById: id => session.map?.nodes.find(node => node.id === id)
   });
+  const crossMapPaste = new P.CrossMapPaste({
+    session: () => session, plugin, app: () => app, selection: () => selection, runAvailability: () => locks, mapWrite: () => write, mapLayout: () => layout,
+    clipboardReadOnly: () => false, offTab: () => false, render, focusNode: () => untouched('mapCamera').focusNode, moveBranches: (...args) => move.moveBranches(...args), paintCutMarks() {}, otherViews: () => []
+  });
   const write = new P.MapWrite({
+    crossMapPaste: () => crossMapPaste,
     session: () => session, plugin: () => plugin, treeAlignment: () => ({ takeAlignBaseline() {} }), mapSourcesControl: () => ({ loadForMap() {} }),
     cardContext: () => cards, app: () => app, closed: () => closed, keptViewport: () => null, syncHold: () => 0, syncPending: () => false,
     render, updateHistoryButtons() {}, captureViewSession: () => { const { path } = session; return () => !closed && session.path === path; }
@@ -108,7 +113,7 @@ async function turnWorld(start = STEAK) {
   });
   const removal = new P.TopicRemoval({
     app: () => app, session: () => session, plugin: () => plugin, runAvailability: () => locks, mapWrite: () => write, mergeFlow: () => mergeFlow,
-    crossMapPaste: () => ({ dropTextLinks: async () => {} }), mapLayout: () => layout, selection: () => selection, mapCanvas: () => canvas, mapQueue: () => untouched('mapQueue'),
+    crossMapPaste: () => crossMapPaste, mapLayout: () => layout, selection: () => selection, mapCanvas: () => canvas, mapQueue: () => untouched('mapQueue'),
     closed: () => closed, render, travel: redo => history.travel(redo)
   });
   const mergeFlow = { merging: new Set(), isMerging: () => false, mergeDrafts: { isRunning: () => false, isMerging: () => false } };

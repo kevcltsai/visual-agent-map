@@ -1,6 +1,8 @@
 import { t } from "../../i18n";
 import { clone, type MapDocument, type MapNode } from "../../map-model";
 import { pruneAfterText } from "./canvas-items";
+import { sameBooks, withBooksOf } from "../../core/book-pipeline/books";
+import type { OnBookSave } from "../../map-history";
 import { sameApartFromStamps } from "./cross-map-history";
 import type { NewNoteInitial, NoteWriteGuard, Repository, TopicState } from "../../repository";
 import type { ModelSource } from "../../core/repository-note-types";
@@ -84,6 +86,8 @@ export interface TransactionEntry {
   parkedPaths?: () => string[];
   /** Where the notes this step created are parked (set by the first undo); empty before it. */
   createdParkPaths?: () => string[];
+  /** "keep" unless the step itself changed a book's record (see {@link OnBookSave}). */
+  readonly onBookSave?: OnBookSave;
 }
 export interface CommitOptions {
   /** Skip the derived-data rebuild during commit; the caller rebuilds. Undo and redo still rebuild. */
@@ -763,7 +767,8 @@ export function begin(deps: TransactionDeps): Transaction {
       for (const record of records) {
         const expected = direction === "undo" ? record.after : record.before;
         const current = await repo.readMap(record.mapPath);
-        if (structure(current) !== structure(expected)) fail();
+        const alike = (map: MapDocument): string => structure(keepsBooks ? withBooksOf(map, {}) : map);
+        if (alike(current) !== alike(expected)) fail();
         // Positions are not content, but a node moved by something other than this plugin must not be overwritten.
         if (await repo.coordinatesChangedOutside(record.mapPath)) fail();
         snapshots.set(record.mapPath, current);
@@ -772,6 +777,8 @@ export function begin(deps: TransactionDeps): Transaction {
       if (direction === "redo") for (const item of attachments) if (!exists(item.path)) fail();
       return snapshots;
     };
+    // A book being written saves its progress meanwhile: a step that did not touch it leaves it as it is now.
+    const keepsBooks = records.every(record => sameBooks(record.before, record.after));
     // The same notes both ways: undo and redo swap before and after.
     const refresh = [...new Set(records.flatMap(record => relationNotePaths(record.before, record.after)))];
     const apply = async (direction: "undo" | "redo", scope?: Repository): Promise<void> => {
@@ -789,12 +796,16 @@ export function begin(deps: TransactionDeps): Transaction {
             : { from: op.target, to: op.original, lifecycle: op.previous, restore: op.lifecycle }
       );
       const undoing = direction === "undo";
-      const maps = records.map(record => ({
-        mapPath: record.mapPath,
-        write: undoing ? record.before : record.after,
-        restore: snapshots.get(record.mapPath)!,
-        preserveViewport: true
-      }));
+      const maps = records.map(record => {
+        const restore = snapshots.get(record.mapPath)!,
+          write = undoing ? record.before : record.after;
+        return {
+          mapPath: record.mapPath,
+          write: keepsBooks ? withBooksOf(write, restore) : write,
+          restore,
+          preserveViewport: true
+        };
+      });
       const notes: { before: NoteStep[]; after: NoteStep[] } = { before: [], after: [] };
       for (const note of noteRecords) {
         const at = noteAt(ops, note.path, direction),
@@ -827,7 +838,8 @@ export function begin(deps: TransactionDeps): Transaction {
       redo: scope => apply("redo", scope),
       parkedPaths: () => ops.filter(op => op.kind === "move" && op.target).map(op => op.target),
       createdParkPaths: () => ops.filter(op => op.kind === "create" && op.target).map(op => op.target),
-      ...(label === undefined ? {} : { label })
+      ...(label === undefined ? {} : { label }),
+      ...(keepsBooks ? { onBookSave: "keep" as const } : {})
     };
   }
 

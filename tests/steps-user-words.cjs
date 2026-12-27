@@ -297,6 +297,8 @@ test('the chat: a word of the message that stands in it by chance turns no sente
     ['這張寫得不好，改一下', '這裡值得租。', '這裡不值得租。'],
     ['把不重要的改短，會重複的換掉', '明年會漲。', '明年不漲。'],
     ['把第 3 段改成 4 點', '預算 3 萬。', '預算 4 萬。'],
+    ['把上漲和下跌的原因改清楚', '明年會上漲。', '明年會下跌。'],
+    ['把上漲的原因改清楚，下跌的也是', '明年會上漲。', '明年會下跌。'],
     ['Change the wording a bit, not much', 'The rent is now high.', 'The rent is not high.']
   ]) {
     const asked = askedWords(message, ownedUnits(mine, recordOver('', undefined, true, 'x')), wordsUnits(turned));
@@ -315,4 +317,16 @@ test('the chat: a word of the message that stands in it by chance turns no sente
 test('to ask whether something is so is not to say it', () => {
   const { record: after } = keepUserWords({ before: '租金。', record: recordOver('', undefined, true, '租金。'), pure: false, next: '明年租金會大跌。', language: 'zh-TW', said: '明年租金會大跌嗎？' });
   assert.equal(ownedUnits('明年租金會大跌。', after)[0].owner, 'ai');
+});
+
+test('lines that differ only in the card they link: the ones the AI did not write come back; a renamed card is nobody\'s for sure, and never "yours"', () => {
+  const ai = '重點。\n\n- 參考 [[租金]]\n\n- [[成本]]';
+  const base = recordOver('', undefined, true, ai);
+  const mine = `${ai}\n- 參考 [[熟客經濟]]\n- 參考 [[押金陷阱]]`;
+  const { detail, yours } = keepUserWords({ before: mine, record: base, pure: false, next: '重寫。\n\n- 參考 [[租金]]', language: 'zh-TW' });
+  assert.equal(yours.length, 2, detail);
+  assert.ok(detail.includes('- 參考 [[熟客經濟]]') && detail.includes('- 參考 [[押金陷阱]]'), detail);
+  const renamed = ownedUnits(ai.replace('[[成本]]', '[[花費]]').replace('[[租金]]', '[[Unassigned/租金 2]]'), base);
+  assert.deepEqual([...renamed.map(unit => unit.owner)], ['ai', 'ai', 'unsure']);
+  assert.ok(keepUserWords({ before: ai.replace('[[租金]]', '[[押金]]'), record: base, pure: false, next: '重寫。', language: 'zh-TW' }).detail.includes('參考 [[押金]]'), 'another card put in the AI\'s line is not lost');
 });

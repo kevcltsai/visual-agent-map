@@ -60,8 +60,8 @@ export interface WordsUnit {
   head?: string[];
   /** The box of this module it stands in. */
   box?: "user" | "unsure";
-  /** A reader's note of a picture book stands on it, or on a part of it. */
-  noted?: true;
+  /** The reader's note of a picture book that stands on the whole of it. */
+  noted?: string;
 }
 
 const TABLE_ROW = /^\s*\|/;
@@ -79,6 +79,8 @@ const HTML_COMMENT = /<!--(?!\s*(?:vam-|book-|visual-agent-map|aim-open-items))(
 const SPREAD = /^\s*(%%|\$\$)(?!\s*vam-|備註#)(?!.*\1)/;
 const LINK = /!?(?:\[\[[^\]\n]*\]\]|\[[^\]\n]*\]\((?:[^()\n]|\([^()\n]*\))*\))/g;
 const TARGET = /\[\[([^\]|\n]+)[^\]\n]*\]\]|\]\(<?([^)>\s]+)/g;
+/** A card linked by its name alone. */
+const BARE_LINK = /\[\[([^\]|\n]*)\]\]/g;
 const URL = /https?:\/\/[^\s<>）)\]]+/g;
 
 /** The words of a text as they are compared, so that formatting, renumbered sources and renamed cards are no change of the words. */
@@ -87,7 +89,7 @@ export function comparedWords(text: string): string {
     .replace(/%%[^%\n]*%%|<!--.*?-->/g, "")
     .replace(/\[\^[^\]\n]+\]/g, "")
     .replace(/\[\[([^\]|\n]*)\|([^\]\n]*)\]\]/g, "$2")
-    .replace(/\[\[[^\]\n]*\]\]/g, "\u2197")
+    .replace(BARE_LINK, (_, card: string) => `\u2197${cardName(card)}`)
     .replace(/!\[([^\]\n]*)\]\((?:[^()\n]|\([^()\n]*\))*\)/g, "$1\u2197")
     .replace(/\[([^\]\n]*)\]\((?:[^()\n]|\([^()\n]*\))*\)/g, "$1")
     .replace(/<\/?[a-z][^>\n]*>/gi, "")
@@ -109,6 +111,11 @@ export function comparedWords(text: string): string {
 /** Where the links and pictures of a text go, by name. */
 const targetsOf = (text: string): string[] =>
   [...text.matchAll(TARGET)].map(([, card, address]) => fileName(card ?? address).replace(/\.md$/, ""));
+/** A card put away beside one of the same name gets a number behind it. */
+const cardName = (target: string): string =>
+  fileName(target)
+    .replace(/\.md$/, "")
+    .replace(/ \d{1,2}$/, "");
 const fileName = (target: string): string => {
   const path = target.split(/[?#]/)[0];
   return (path.replace(/\/+$/, "").split("/").pop() || target).trim().toLowerCase();
@@ -253,23 +260,22 @@ export function wordsUnits(detail: string): WordsUnit[] {
       return;
     }
     if (isPlaceholder(line)) return;
-    // The mark of a picture ends no sentence, nor does what a note stands on.
-    const marked = line
+    const notes = [...line.matchAll(NOTE_PARTS)].map(([, on, , note]) => ({ on: comparedWords(on), note }));
+    // The mark of a picture ends no sentence, and a reader's note is none of its words.
+    const plain = line
       .replace(/<!--.*?-->/g, "")
-      .replaceAll("![", "\uE001[")
-      .replace(NOTE_PARTS, (_, selected: string) => `\uE002${selected.replace(/[\p{P}\s]*$/u, end => `\uE003${end}`)}`);
-    let noted = false;
-    for (const part of sentencesOf(marked)) {
-      const has: boolean = noted || part.includes("\uE002");
-      noted = has && part.lastIndexOf("\uE002") >= part.lastIndexOf("\uE003");
-      const sentence = part.replaceAll("\uE001[", "![").replace(/[\uE002\uE003]/g, "");
+      .replace(NOTE_PARTS, "$1")
+      .replaceAll("![", "\uE001[");
+    for (const part of sentencesOf(plain)) {
+      const sentence = part.replaceAll("\uE001[", "![");
       const words = comparedWords(sentence);
       // The end of a line through the sentence before.
       if (words === "~~" && units.length) {
         units[units.length - 1].raw += sentence.trim();
         continue;
       }
-      add("text", sentence, words, at, { ...(after ? { after } : {}), ...(has ? { noted: true } : {}) });
+      const noted = notes.find(item => words && item.on.includes(words))?.note;
+      add("text", sentence, words, at, { ...(after ? { after } : {}), ...(noted ? { noted } : {}) });
       if (words) after = sentence.trim();
     }
   });
@@ -280,12 +286,38 @@ export function wordsUnits(detail: string): WordsUnit[] {
 export type OwnedUnit = WordsUnit & { owner: WordsOwner };
 /** Who wrote each unit. `pure`: the whole Detail is what the AI last wrote, which says it for a note from before the record too. */
 export function ownedUnits(detail: string, record: WordsRecord | undefined, pure = false): OwnedUnit[] {
-  return wordsUnits(detail).map(unit => ({ ...unit, owner: ownerOf(unit, record, pure) }));
+  const units = wordsUnits(detail);
+  const known = (code: string | undefined): boolean => !!code && !!(record?.ai.has(code) || record?.unsure.has(code));
+  const renamed = record && !pure ? renamedCodes(units, unit => known(unit.code)) : undefined;
+  return units.map(unit => {
+    const owner = ownerOf(unit, record, pure);
+    return { ...unit, owner: owner === "user" && !unit.box && known(renamed?.get(unit)) ? "unsure" : owner };
+  });
 }
 function ownerOf(unit: WordsUnit, record: WordsRecord | undefined, pure: boolean): WordsOwner {
   if (unit.box) return unit.box;
   if (pure || record?.ai.has(unit.code)) return "ai";
   return !record || record.unsure.has(unit.code) ? "unsure" : "user";
+}
+/**
+ * The codes the units that link a card by its name keep when that card gets another name: their words without the name, with how many of
+ * the text's units say the same. So a renamed line may be the AI's or the user's, and one line more than the AI wrote is the user's.
+ * `first`: the units counted before the others.
+ */
+function renamedCodes(units: readonly WordsUnit[], first: (unit: WordsUnit) => boolean): Map<WordsUnit, string> {
+  const codes = new Map<WordsUnit, string>();
+  const times = new Map<string, number>();
+  const linked = units.filter(unit => !unit.box && unit.kind !== "block" && unit.words.includes("\u2197"));
+  for (const unit of [...linked.filter(first), ...linked.filter(unit => !first(unit))]) {
+    const words = [...unit.raw.matchAll(BARE_LINK)].reduce(
+      (rest, [link]) => rest.replace(comparedWords(link), "\u2197"),
+      unit.words
+    );
+    const nth = (times.get(words) ?? 0) + 1;
+    times.set(words, nth);
+    if (words !== unit.words) codes.set(unit, codeOf(`${words}\u2197${nth}`));
+  }
+  return codes;
 }
 
 /** Shorter words than this stand in other sentences by chance. */
@@ -296,21 +328,11 @@ const quotesOf = (unit: WordsUnit): string[] =>
   unit.kind === "text"
     ? [...unit.raw.matchAll(QUOTED)].map(match => comparedWords(match[1])).filter(words => words.length >= HELD_MIN)
     : [];
-/** The cards a unit links to by their name alone: the words compared do not have them, since a card may be renamed. */
-const cardsIn = (unit: WordsUnit): string[] =>
-  unit.kind === "block" ? [] : [...unit.raw.matchAll(/\[\[([^\]|\n]+)\]\]/g)].map(match => fileName(match[1]));
-/** Whether a text still says a unit, with the same cards linked: as a unit of its own, or word for word in a quote. */
+/** Whether a text still says a unit: as a unit of its own, or word for word in a quote. */
 function holds(units: readonly WordsUnit[]): (unit: WordsUnit) => boolean {
-  const cards = new Map<string, string[][]>();
-  for (const unit of units) cards.set(unit.code, [...(cards.get(unit.code) ?? []), cardsIn(unit)]);
+  const codes = new Set(units.map(unit => unit.code));
   const quoted = new Set(units.flatMap(quotesOf));
-  return unit => {
-    const own = cardsIn(unit);
-    return (
-      !!cards.get(unit.code)?.some(linked => own.every(card => linked.includes(card))) ||
-      (unit.kind === "text" && quoted.has(unit.words))
-    );
-  };
+  return unit => codes.has(unit.code) || (unit.kind === "text" && quoted.has(unit.words));
 }
 
 /** The units of a text another one no longer says. */
@@ -470,12 +492,15 @@ function recordAfter(
   const words = comparedWords(said.replace(/\s+/g, " "));
   const ai = new Set<string>();
   const unsure = new Set<string>();
-  for (const unit of wordsUnits(detail)) {
+  const units = wordsUnits(detail);
+  for (const unit of units) {
     const owner =
       owners.get(unit.code) ?? unit.box ?? (written?.has(unit.code) ? "user" : undefined) ?? ownerWithin(unit, old);
     if (owner === "unsure") unsure.add(unit.code);
     else if (owner !== "user" && (was?.has(unit.code) || !saidIn(words, unit))) ai.add(unit.code);
   }
+  const known = (unit: WordsUnit): boolean => ai.has(unit.code) || unsure.has(unit.code);
+  for (const code of renamedCodes(units.filter(known), () => true).values()) ai.add(code);
   return { ai, unsure };
 }
 
@@ -749,7 +774,7 @@ export function askedWords(message: string, before: readonly OwnedUnit[], next: 
         { words, start: 0, end: at },
         { words, start: at + unit.words.length, end: words.length }
       ].filter(part => part.end > part.start);
-      return rest.length > 0 && rest.every(part => standsIn(said, part));
+      return rest.length > 0 && rest.every(part => placesOf(said, part).length > 0);
     });
     if (!now) continue;
     dropped.add(unit.code);
@@ -760,7 +785,7 @@ export function askedWords(message: string, before: readonly OwnedUnit[], next: 
       const now = added.find(item => {
         const piece =
           item.kind === unit.kind && item.under === unit.under ? replacement(unit.words, item.words) : undefined;
-        return !!piece && standsIn(said, piece.from) && standsIn(said, piece.to);
+        return !!piece && turnsInto(said, piece.from, piece.to);
       });
       if (!now) continue;
       dropped.add(unit.code);
@@ -782,34 +807,42 @@ export function askedWords(message: string, before: readonly OwnedUnit[], next: 
   return { dropped, written, offer: CHANGE.test(message) || TAKE_AWAY.test(message) };
 }
 /**
- * Whether the message says a piece of a sentence. A short one stands in any message by chance ("不" in "寫得不好", the 3 of "第 3 段"), so it
- * counts only with what stands beside it in the sentence, a number of one or two
- * digits also where the message changes it ("3 改成 4").
+ * Where the message says a piece of a sentence. A short one stands in any message by chance ("不" in "寫得不好", the 3 of "第 3 段"), so it
+ * counts only with what stands beside it in the sentence, a number of one or two digits also where the message changes it ("3 改成 4").
  */
-function standsIn(said: string, { words, start, end }: Piece): boolean {
+function placesOf(said: string, { words, start, end }: Piece): { from: number; to: number }[] {
   const piece = words.slice(start, end);
   const digits = /^[\d.]+$/.test(piece);
-  const latin = /[a-z]/.test(piece);
-  if (!digits && piece.length < (latin ? 4 : 2)) {
-    const size = latin ? 4 : 2;
-    for (let from = Math.max(0, end - size); from <= start && from + size <= words.length; from++)
-      if (said.includes(words.slice(from, from + size))) return true;
-    return false;
+  const size = /[a-z]/.test(piece) ? 4 : 2;
+  const places: { from: number; to: number }[] = [];
+  if (!digits && piece.length < size) {
+    for (let from = Math.max(0, end - size); from <= start && from + size <= words.length; from++) {
+      const part = words.slice(from, from + size);
+      for (let at = said.indexOf(part); at >= 0; at = said.indexOf(part, at + 1))
+        places.push({ from: at + start - from, to: at + end - from });
+    }
+    return places;
   }
   for (let at = said.indexOf(piece); at >= 0; at = said.indexOf(piece, at + 1)) {
     const before = said[at - 1] ?? "";
-    const after = said[at + piece.length] ?? "";
+    const behind = said.slice(at + piece.length);
     // A number only as a whole number: "3" is not in "35%".
     if (/[\d.]/.test(before) && /[\d.]/.test(piece[0])) continue;
-    if (/[\d.]/.test(after) && /[\d.]/.test(piece[piece.length - 1])) continue;
-    if (
-      !digits ||
-      piece.length > 2 ||
-      !after ||
-      after === words[end] ||
-      /^(?:[改換换變变成到為为]|to)/.test(said.slice(at + piece.length))
-    )
-      return true;
+    if (/^[\d.]/.test(behind) && /[\d.]/.test(piece[piece.length - 1])) continue;
+    if (!digits || piece.length > 2 || !behind || behind[0] === words[end] || TURNS.test(behind))
+      places.push({ from: at, to: at + piece.length });
   }
-  return false;
+  return places;
 }
+const TURN = "(?:[改換换變变][成為为到]|成為|成为|to|into|with|by)";
+const TURNS = new RegExp(`^${TURN}`);
+const BETWEEN = new RegExp(`^.{0,12}${TURN}.{0,12}$`);
+/** Whether the message says to change the one piece into the other: "35% 改成 40%", "from 35% to 40%". Both words in it alone say nothing. */
+const turnsInto = (said: string, from: Piece, to: Piece): boolean => {
+  const targets = placesOf(said, to);
+  return placesOf(said, from).some(old =>
+    targets.some(now => now.from >= old.to && BETWEEN.test(said.slice(old.to, now.from)))
+  );
+};
+/** Whether the reader's note on a sentence asks to take it out. */
+export const asksToGo = (note: string): boolean => TAKE_AWAY.test(note) && !KEEP.test(note);

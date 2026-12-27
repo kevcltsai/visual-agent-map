@@ -322,24 +322,26 @@ test('every write of a note is known, with who speaks in it', () => {
   for (const write of ['updateNoteGuarded(path, patch, { ...options, rejectAiCard: true })', 'updateNoteRawGuarded(path, transform, { ...options, rejectAiCard: true })']) assert.ok(port.includes(write), write);
 });
 
-test('the reader\'s notes applied to a chapter: a sentence the AI drops from the paragraph comes back, the one a note stands on goes, undo leaves no copy', async () => {
+test('the reader\'s notes applied to a chapter: what the AI drops of the user\'s comes back, a sentence noted "delete" goes, undo leaves no copy and nothing changes hands', async () => {
   const { applyReplies, snapshotNotes, undoApplied } = load('core/book-pipeline/notes-apply.ts');
   const { undoneWords } = load('core/note-user-words.ts', { obsidian: require('./support.cjs').obsidian });
   const h = await chatWorld();
   const { path } = h.node('a');
   await h.repo.updateNote(path, { detail: '### One\n\nThe rent rises. The lease is short.\n\nThe end.', aiDetail: 'rewrite' });
-  typeIn(h.contents, h.node('a'), () => `### One\n\nThe rent rises. ==The lease is short.==%%備註#1：plainer%% ${MINE.number} ==Mine alone here.==%%備註#2：shorter%%\n\nThe end.`);
+  typeIn(h.contents, h.node('a'), () => `### One\n\nThe rent rises. ==The lease is short.==%%備註#1：plainer%% ${MINE.number} ==Mine alone here.==%%備註#2：delete this%% We grew ==35%==%%備註#3：delete?%%, but I see a risk. ==I doubt it.==%%備註#4：keep this%%\n\nThe end.`);
   const before = h.contents.get(path);
   const items = snapshotNotes(before);
-  const { text, applied } = applyReplies(before, items, [{ id: items[0].id, text: 'The lease ends soon. Mine.' }]);
-  const notes = { said: 'plainer\nshorter', noted: true };
-  const next = h.repo.userWords.inEdit(path, before, text, notes);
+  const { text, applied } = applyReplies(before, items, [{ id: items[0].id, text: 'The lease ends soon.' }]);
+  const next = h.repo.userWords.inEdit(path, before, text, { said: 'plainer\ndelete this\ndelete?\nkeep this', noted: true });
   assert.equal(next.split(MINE.number).length - 1, 1, next);
-  assert.ok(next.includes('What you wrote') && next.includes('Mine.') && !next.includes('Mine alone here.'), next);
-  h.contents.set(path, next);
-  await h.repo.updateNote(path, { detail: reply('LATER'), aiDetail: 'rewrite' });
-  assert.ok(!(await h.note('a')).detail.includes('The lease ends soon.'), 'what the AI wrote for a note is the AI\'s');
+  assert.ok(next.includes('What you wrote') && next.includes('We grew 35%, but I see a risk.') && next.includes('I doubt it.') && !next.includes('Mine alone here.'), next);
   const undone = undoneWords(next, undoApplied(next, applied).text);
   assert.equal(undone.split(MINE.number).length - 1, 1, undone);
   assert.ok(!undone.includes('What you wrote') && undone.includes('==The lease is short.==%%備註#1：plainer%%'), undone);
+  for (const [raw, gone] of [[next, 'The lease ends soon.'], [undone, 'The lease is short.']]) {
+    h.contents.set(path, raw);
+    await h.repo.updateNote(path, { detail: reply('LATER'), aiDetail: 'rewrite' });
+    const { detail } = await h.note('a');
+    assert.ok(!detail.includes(`> ${gone}`) && !detail.includes(`${gone} `) && detail.includes('but I see a risk.'), `${gone} is the AI's\n${detail}`);
+  }
 });

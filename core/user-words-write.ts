@@ -11,6 +11,7 @@ import {
 import type { Note, NotePatch } from "./repository-note-types";
 import {
   askedWords,
+  asksToGo,
   comparedWords,
   HELD_MIN,
   joinedRecord,
@@ -23,6 +24,7 @@ import {
   wordsUnits,
   type AskedWords,
   type OwnedUnit,
+  type WordsOwner,
   type WordsUnit,
   type WordsRecord
 } from "./user-words";
@@ -149,11 +151,14 @@ export function userWordsWrite(
     : patch.userSaid
       ? askedWords(patch.userSaid, old, nextUnits)
       : undefined;
-  // A note on a passage asks for that passage, whatever it says.
+  // A note on a whole sentence that asks to take it out is clear; whatever else it asks, what the user wrote stays beside the new text.
   if (asked && patch.userNoted)
     asked = {
       ...asked,
-      dropped: new Set([...asked.dropped, ...old.flatMap(unit => (unit.noted ? [unit.code] : []))])
+      dropped: new Set([
+        ...asked.dropped,
+        ...old.flatMap(unit => (unit.noted && asksToGo(unit.noted) ? [unit.code] : []))
+      ])
     };
   const words = keepUserWords({
     before: before.detail,
@@ -176,7 +181,14 @@ export function userWordsWrite(
       without: next
     },
     stamp: (fm, saved) => {
-      const now = words.recordOf(saved);
+      const made = words.recordOf(saved);
+      // Undo puts back single paragraphs of applied notes: what others wrote in them stays theirs.
+      const theirs = (owner: WordsOwner): string[] =>
+        patch.userNoted ? old.flatMap(unit => (unit.owner === owner && !unit.box ? [unit.code] : [])) : [];
+      const now = {
+        ai: new Set([...made.ai, ...theirs("ai")]),
+        unsure: new Set([...made.unsure, ...theirs("unsure")])
+      };
       const allAi = ownedUnits(saved, now).every(unit => unit.owner === "ai" || unit.box === "unsure");
       const wasAi = patch.detail === undefined ? matchesAiHash(before) : patch.aiDetail === "rewrite" || pure;
       mark(fm, allAi && wasAi ? detailAiHash(saved) : mixedDetailHash(saved), now);

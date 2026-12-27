@@ -2,6 +2,7 @@ import { contentHash } from "../../core/content-hash";
 
 /** What was found on the web a day ago is looked for again. */
 const KEPT_MS = 24 * 60 * 60_000;
+// Cut: inside, only what was looked up on the web is let go: the next research looks it up again
 const KEPT_CARDS = 200;
 
 /**

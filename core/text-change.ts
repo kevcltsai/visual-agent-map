@@ -19,7 +19,7 @@ const NOT = /不|沒|没|無|无|未|非|\b(?:no|not|never|none|without|cannot)\
 const NAME = /\b[A-Z][\w-]*|[「『《“][^」』》”]+[」』》”]/g;
 const ADDRESS = /https?:\/\/[^\s<>）)\]]+/g;
 /** A longer change makes it another sentence. */
-const MOST_CHANGED = 0.4;
+const CHANGED_SHARE = 0.4;
 
 /** Words that only hold one of these signs. */
 const NO_NOT = /不過|不过|不僅|不仅|不但|不只|非常|無論|无论|未來|未来|沒錯|没错/g;
@@ -69,7 +69,7 @@ export function textChange(was: CardText, now: CardText): TextChange {
   for (const unit of without(after, before)) {
     let nearest: { at: number; letters: number } | undefined;
     gone.forEach((old, at) => {
-      const most = Math.floor(Math.max(old.words.length, unit.words.length) * MOST_CHANGED);
+      const most = Math.floor(Math.max(old.words.length, unit.words.length) * CHANGED_SHARE);
       const letters = lettersChanged(old.words, unit.words, Math.min(most, (nearest?.letters ?? Infinity) - 1));
       if (letters <= most && letters < (nearest?.letters ?? Infinity)) nearest = { at, letters };
     });

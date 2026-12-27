@@ -6,6 +6,7 @@ import type { CardText } from "./text-change";
 import { webBasisNow } from "./web-basis";
 
 /** About 1,500 cards of 3,000 letters. */
+// Cut: inside, without the kept text a changed card falls back to the lower level, as before; the text on the card stays
 const MOST = 5_000_000;
 export const CHECKED_TEXTS_FILE = "checked-texts.txt";
 

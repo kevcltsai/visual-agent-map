@@ -50,26 +50,26 @@ test('processing instructions other than the leading xml declaration are refused
   ok('<opml><body><outline text="a"/></body></opml>');
   ok('\uFEFF  <?xml version="1.0"?><opml><body><outline text="a"/></body></opml>');
 });
-test('5 MB is accepted, one byte more is refused before parsing; size counts UTF-8 bytes', () => {
-  const MAX = 5 * 1024 * 1024;
+test('30 MB is accepted, one byte more is refused before parsing; size counts UTF-8 bytes', () => {
+  const MAX = 30 * 1024 * 1024;
   const head = '<opml><body><outline text="a" _note="', tail = '"/></body></opml>';
   const fill = 'x'.repeat(MAX - head.length - tail.length);
   const exact = head + fill + tail;
   assert.equal(exact.length, MAX);
-  // The note is over the body limit, which proves the 5 MB check let it through.
+  // The note is over the body limit, which proves the 30 MB check let it through.
   assert.equal(bad(exact).reason, 'body-too-long');
   assert.deepEqual(bad(exact + ' '), { ok: false, reason: 'too-large' });
-  assert.equal(bad('\u4e2d'.repeat(1800000)).reason, 'too-large');
+  assert.equal(bad('\u4e2d'.repeat(10800000)).reason, 'too-large');
   assert.equal(bad('x'.repeat(MAX + 1) + '\u0001').reason, 'too-large');
 });
-test('500 cards are accepted, one more refused with the count; it cannot be dodged by nesting', () => {
+test('2,000 cards are accepted, one more refused with the count; it cannot be dodged by nesting', () => {
   const rows = (n, tag = 'outline', name = 'text') => Array.from({ length: n }, (_, i) => `<${tag} ${name}="t${i}"/>`).join('');
-  const r = ok(opml(rows(500)));
-  assert.equal(r.nodes.length, 501); assert.equal(r.synthesizedRoot, true);
-  assert.deepEqual(bad(opml(rows(650))), { ok: false, reason: 'too-many-nodes', count: 650 });
-  assert.equal(ok(opml(`<outline text="r">${rows(499)}</outline>`)).nodes.length, 500);
-  assert.equal(bad(opml(`<outline text="r">${rows(500)}</outline>`)).count, 501);
-  assert.equal(bad(mm(`<node TEXT="r">${rows(500, 'node', 'TEXT')}</node>`)).count, 501);
+  const r = ok(opml(rows(2000)));
+  assert.equal(r.nodes.length, 2001); assert.equal(r.synthesizedRoot, true);
+  assert.deepEqual(bad(opml(rows(2650))), { ok: false, reason: 'too-many-nodes', count: 2650 });
+  assert.equal(ok(opml(`<outline text="r">${rows(1999)}</outline>`)).nodes.length, 2000);
+  assert.equal(bad(opml(`<outline text="r">${rows(2000)}</outline>`)).count, 2001);
+  assert.equal(bad(mm(`<node TEXT="r">${rows(2000, 'node', 'TEXT')}</node>`)).count, 2001);
 });
 test('an empty row is left out and counted, a row without a title keeps its note and its rows under a name; the rest is unharmed', () => {
   const r = ok(opml('<outline text="A"><outline text=""/><outline text="B"/><outline _note="only a note"/><outline text=" "><outline text="C"/></outline><outline text=" "><outline/></outline></outline>'), { untitled: 'No name' });

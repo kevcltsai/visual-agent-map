@@ -9,13 +9,13 @@ import { OUTLINE_TITLE_LIMIT, type OutlineNode } from "./outline-import";
  * fetched. Every limit refuses the whole file with a reason; nothing is truncated. A row with nothing in it is left out and counted.
  * An export of a map that is over a limit is told so at once (outline-exchange-io.ts). Never throws.
  */
-export const EXCHANGE_MAX_BYTES = 5 * 1024 * 1024;
+export const EXCHANGE_MAX_BYTES = 30 * 1024 * 1024;
 // Cut: says ui.exchange_reason_too_many_cards_0_1
-export const EXCHANGE_MAX_NODES = 500;
+export const EXCHANGE_MAX_NODES = 2000;
 export const EXCHANGE_MAX_DEPTH = 64;
 export const EXCHANGE_MAX_BODY = 200_000;
 /** Elements of any kind, so unrelated markup cannot be used to build a huge tree inside the size limit. */
-const MAX_ELEMENTS = 50_000;
+const MAX_ELEMENTS = 500_000;
 /** Element nesting of any kind (richcontent HTML included); tree walks stay far from the stack limit. */
 const MAX_XML_DEPTH = 200;
 const MAX_ATTRIBUTES = 100;

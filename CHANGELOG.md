@@ -3,9 +3,10 @@
 ## [Unreleased]
 
 - A map you exported as OPML or FreeMind keeps its conclusions on the way back: the conclusion of a card is its conclusion again, not the first lines of its note. FreeMind files also keep indentation and code. Other programs read the files as before.
+- Bigger OPML and FreeMind files can be imported: up to 2,000 cards instead of 500 and 30 MB instead of 5, so that your own big map comes back. A very big one takes a while (1,950 cards: about 40 seconds on our test computer), and Obsidian stands still for some seconds during it.
 - An OPML or FreeMind file that is refused says why: how many cards it has and the limit, or the line with the title or note that does not fit. Exporting tells you at once when the file could not be imported again.
 - An empty row no longer stops the import of a whole file: it is left out, and a row with a note but no title becomes a card called "Untitled topic". VAM says how many there were.
-- "Import outline" also takes lists (bullets, numbers, checkboxes), indented lines, several top headings, and as many cards as a file: 500 instead of 100. Quick research stays with one tree of at most 100 cards.
+- "Import outline" also takes lists (bullets, numbers, checkboxes), indented lines, several top headings, and as many cards as a file: 2,000 instead of 100. Quick research stays with one tree of at most 100 cards.
 - Security: a file or a pasted branch from someone else can no longer put its text in the place where a card keeps your rules or prompt for AI.
 - Export as Markdown says what goes in it: titles and conclusions. The framework box of "Build issue tree" says that commas separate too.
 - A map can hold several picture books. Press "Picture book" and VAM asks which book tree you mean; with a card of one selected it knows. Each keeps its own progress, and one you put aside opens again as you left it. Before, a second book tree meant no picture book at all, and the message told you to join all trees into one.

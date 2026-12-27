@@ -22,17 +22,17 @@ test('a DOCTYPE file is refused with the reason and creates no map', async () =>
 
 test('an oversize file is refused from its size alone, without being read', async () => {
   notices.length = 0; const h = host(); let read = 0;
-  const big = { name: 'big.opml', size: 6 * 1024 * 1024, text: async () => { read++; return ''; } };
+  const big = { name: 'big.opml', size: 31 * 1024 * 1024, text: async () => { read++; return ''; } };
   assert.equal(await io.importExchangeFile(h, big), false);
   assert.equal(read, 0); assert.equal(h.calls.length, 0);
-  assert.match(notices[0], /larger than 5 MB/);
+  assert.match(notices[0], /larger than 30 MB/);
 });
 
 test('a text that grows past the limit after reading is still refused', async () => {
   notices.length = 0; const h = host();
-  const text = opml('<outline text="a"/>'.repeat(10)) + ' '.repeat(5 * 1024 * 1024);
+  const text = opml('<outline text="a"/>'.repeat(10)) + ' '.repeat(30 * 1024 * 1024);
   assert.equal(await io.importExchangeFile(h, file('lying.opml', text, 10)), false);
-  assert.equal(h.calls.length, 0); assert.match(notices[0], /larger than 5 MB/);
+  assert.equal(h.calls.length, 0); assert.match(notices[0], /larger than 30 MB/);
 });
 
 test('an unreadable file and a malformed file create nothing', async () => {
@@ -136,7 +136,7 @@ test('a file from someone else cannot write the rules or the prompt of a card, i
 test('a refused file says what is wrong with it: the limit with the count, the title, the note, the depth', async () => {
   const says = async text => { notices.length = 0; const h = host(); assert.equal(await io.importExchangeFile(h, file('x.opml', opml(text))), false); assert.equal(h.calls.length, 0); return notices[0]; };
   const rows = n => Array.from({ length: n }, (_, i) => `<outline text="t${i}"/>`).join('');
-  assert.match(await says(rows(612)), /612 cards, the limit is 500/);
+  assert.match(await says(rows(2112)), /2112 cards, the limit is 2000/);
   assert.match(await says(`<outline text="${'x'.repeat(201)}"/>`), /Line 2: .*200/);
   assert.match(await says('<outline text="a [[b]]"/>'), /Line 2: .*\[\[/);
   assert.match(await says(`<outline text="a" _note="${'x'.repeat(200001)}"/>`), /note on line 2 is longer than 200000/);
@@ -159,9 +159,25 @@ test('an export that could not come back says so and why; one that can says noth
     notes: new Map(Array.from({ length: n }, (_, i) => [`n${i}`, { title: `Card ${i}`, summary: 'So.', detail: 'x'.repeat(4000) }])) });
   notices.length = 0;
   await io.exportMapWithNotice(app.vault, of(400));
-  await io.exportMapWithNotice(app.vault, of(518));
+  await io.exportMapWithNotice(app.vault, of(2018));
   assert.equal(notices[0], 'Exported to Agent Workspace/Topics/map-x/Big.opml');
-  assert.match(notices[1], /Big 2\.opml\. This file cannot be imported here again: it has 518 cards, the limit is 500/);
+  assert.match(notices[1], /Big 2\.opml\. This file cannot be imported here again: it has 2018 cards, the limit is 2000/);
+});
+
+test('a big map of one\'s own comes back from its own file: 1,950 cards, more than 5 MB', async () => {
+  const { app, contents } = fixture('en');
+  await app.vault.createFolder('Agent Workspace'); await app.vault.createFolder('Agent Workspace/Topics'); await app.vault.createFolder('Agent Workspace/Topics/map-x');
+  const ids = Array.from({ length: 1950 }, (_, i) => `n${i}`);
+  for (const format of ['opml', 'freemind']) {
+    notices.length = 0;
+    await io.exportMapWithNotice(app.vault, { mapPath: MAP_PATH, format, map: { title: 'Mine', nodes: ids.map((id, i) => ({ id, parentId: i ? 'n0' : null })) },
+      notes: new Map(ids.map((id, i) => [id, { title: `Card ${i}`, summary: 'So.', detail: `${'A passage of the note. '.repeat(13)}\n\n`.repeat(10) }])) });
+    const [name, text] = [...contents].find(([path]) => path.endsWith(format === 'opml' ? 'Mine.opml' : 'Mine.mm'));
+    assert.ok(text.length > 5 * 1024 * 1024, format);
+    const h = host(); notices.length = 0;
+    assert.equal(await io.importExchangeFile(h, file(name, text)), true, `${format}: ${notices[0]}`);
+    assert.equal(h.calls[0].nodes.length, 1950);
+  }
 });
 
 test('export skips a name that exists only on disk, and one that create reports as existing', async () => {

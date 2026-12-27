@@ -498,7 +498,7 @@ test('chat action writer: edit_book_plan goes to the port with the baseline', as
   assert.deepEqual(seen, [['edit_book_plan', 'run-1']]);
 });
 
-test('book plan by chat beside a research tree: the book tree\'s plan is offered and edited, the research cards are not; two book trees have no single answer', async () => {
+test('book plan by chat beside a research tree: the book tree\'s plan is offered and edited, the research cards are not; beside a second book tree it stays the open book\'s plan', async () => {
   const w = planWorld();
   w.doc.nodes = [node('research', null), node('finding', 'research'), ...w.doc.nodes.map(n => (n.id === 'r' ? { ...n, treeKind: 'book' } : n))];
   const input = await bookPlanChatInput(w.deps);
@@ -508,7 +508,7 @@ test('book plan by chat beside a research tree: the book tree\'s plan is offered
   assert.equal(outcome.status, 'done');
   assert.deepEqual(w.writes, ['b.md', 'a.md'], 'no research note is written');
   w.doc.nodes.push({ ...node('r2', null), treeKind: 'book' });
-  assert.equal(await bookPlanChatInput(w.deps), undefined, 'two book trees: refused as before');
+  assert.deepEqual(plain(await bookPlanChatInput(w.deps)).cards.map(card => card.id), ['r', 'a', 'b', 'c'], 'a second book tree: still the open book, and only its cards');
 });
 
 test('bookPlanChatInput: only in the plan review; cards in reading order with the proposal baseline; locked marked', async () => {

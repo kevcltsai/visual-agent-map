@@ -56,15 +56,18 @@ test('a file that cannot be read stops the list: what it uses is unknown', async
   await assert.rejects(unusedPictures(repo), /locked/);
 });
 
-test('nothing is ticked at first; only the ticked pictures go to the trash, and one used meanwhile stays', async () => {
+test('pictures nobody uses can be found: nothing is ticked at first; only the ticked pictures go to the trash, and one used meanwhile stays', async () => {
   const { repo, app, trashed, root, picture } = await vault();
   for (const name of ['a.png', 'b.png', 'c.png']) await picture(name, 2048);
   app.vault.getResourcePath = file => `app://${file.path}`;
   const said = [], opened = [];
   const Modal = class extends dom.makeModal() { open() { opened.push(this); super.open(); } };
-  const { openUnusedPictures } = load('ui/modals/unused-pictures-modal.ts', { obsidian: { ...obsidian, Modal, Notice: dom.makeNotice(said) } });
+  const { MAINTENANCE } = load('ui/maintenance.ts', { obsidian: { ...obsidian, Modal, Notice: dom.makeNotice(said) } });
+  const entry = MAINTENANCE.find(item => item.name === 'ui.command_unused_pictures');
+  assert.ok(entry, 'the maintenance window offers it');
   let work;
-  await openUnusedPictures({ app, repo, mutate: run => (work = run()) });
+  entry.run({ app, repo, mutate: run => (work = run()) });
+  for (let i = 0; i < 100 && !opened.length; i++) await dom.tick();
   const modal = opened.at(-1);
   const boxes = dom.findAll(modal.contentEl, el => el.attrs.type === 'checkbox');
   const go = dom.findAll(modal.modalEl, el => el.tag === 'button').at(-1);

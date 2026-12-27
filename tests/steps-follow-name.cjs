@@ -3,7 +3,6 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { load, fixture, DEFAULT_SETTINGS, obsidian, core, plain, withExpansionCoordinator } = require('./support.cjs');
 const dom = require('./support-dom.cjs');
-const { isDefaultNoteName, isNamedAfter } = load('core/default-note-names.ts');
 const TOPICS = 'Agent Workspace/Topics';
 const MAP = `${TOPICS}/map-u/Map.md`;
 const NOTES = `${TOPICS}/map-u/Notes`;
@@ -99,6 +98,7 @@ test('the card has its name also when its file cannot be renamed, and words type
 });
 
 test('the maintenance command knows today\'s default names in every language, and leaves numbered files of the right name', async () => {
+  const { isDefaultNoteName, isNamedAfter } = load('core/default-note-names.ts');
   for (const name of ['新卡片', '新卡片 2', 'New card', 'New card 12', '新的子卡片', '新的子議題 3']) assert.ok(isDefaultNoteName(name), name);
   for (const name of ['新卡片的事', 'New cards', '卡片']) assert.ok(!isDefaultNoteName(name), name);
   assert.ok(isNamedAfter('湯 2', '湯') && isNamedAfter('湯', '湯') && !isNamedAfter('湯麵', '湯') && !isNamedAfter('湯 麵', '湯'));

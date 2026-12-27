@@ -70,7 +70,7 @@ function mapView({ settings = settingsOf(), features = [], cards = 3, plugin } =
     plugin: () => plugin, closed: () => world.closed, contentEl: () => root, map: () => ({ nodes }), chat: () => chat, building: () => world.building, legend: () => legend,
     levels: () => ({ readingId: world.reading ?? null, back() { world.reading = null; did.push('whole map'); guide.reading(false); return true; } }),
     titleOf: id => `Card ${id}`, readTop: () => { if (world.readable) read('c0'); return world.readable; }, showTop: async () => { did.push('select top'); return tidyButton; },
-    blocked: id => world.blocked.has(id), hideHint: () => { world.hints += 1; }, features
+    bookOpens: () => !world.blocked.has('task-book'), researchOpens: () => !world.blocked.has('task-research'), hideHint: () => { world.hints += 1; }, features
   });
   guide.refresh();
   const all = selector => doc.body.querySelectorAll(selector);
@@ -246,7 +246,7 @@ test('8: only somebody who installs VAM for the first time has them; what is new
   assert.equal(updated.line(), null);
   assert.deepEqual(updated.dots(), ['b-share']);
   const settings = settingsOf();
-  G.startFirstTasks(settings, [share]);
+  G.startFirstTasks(settings, [share]); assert.equal(settings.workspaceInitialized, true);
   const first = mapView({ settings, features: [share] });
   assert.match(first.line(), /^First steps 1\/6 Read a card$/);
   assert.ok(!first.dots().includes('b-share'));

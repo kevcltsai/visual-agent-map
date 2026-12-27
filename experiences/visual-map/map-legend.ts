@@ -44,6 +44,8 @@ export interface LegendGuide {
   helpDrawn(page: HTMLElement, basics: boolean): void;
   /** The button or the panel was drawn, or stands somewhere else. */
   soon(): void;
+  /** A card is being read, or the whole map is back; also when it was drawn anew. */
+  reading(on: boolean): void;
 }
 
 /**
@@ -121,9 +123,11 @@ export class MapLegend {
 
   /** 逐層看 opened a card, or came back to the whole map. */
   setReading(on: boolean): void {
-    if (on === this.aside) return;
-    this.aside = on;
-    if (this.open) this.draw();
+    if (on !== this.aside) {
+      this.aside = on;
+      if (this.open) this.draw();
+    }
+    this.guide()?.reading(on);
   }
 
   /** A list with buttons shows over the map, or none does any more: the legend must not cover it. */

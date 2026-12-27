@@ -219,10 +219,6 @@ export class LevelView {
   ids(): Iterable<string> {
     return this.active ? this.rootOf.keys() : [];
   }
-  /** The topic of the first tree; null while this view does not show. */
-  get topId(): string | null {
-    return this.active ? ([...this.trees.keys()][0] ?? null) : null;
-  }
   /** The card being read. */
   get readingId(): string | null {
     return this.active ? this.at : null;

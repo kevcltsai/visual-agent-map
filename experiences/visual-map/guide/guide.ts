@@ -27,8 +27,10 @@ export interface FeatureGuideHost {
   readTop(): boolean;
   /** Selects the first card where the map is not read level by level, brings it into view and gives its element. */
   showTop(): Promise<HTMLElement | null>;
-  /** A press of its button would refuse, ask or start something instead of opening its window. */
-  blocked(id: string): boolean;
+  /** False when a press of 「圖文書」 would refuse, ask or start something instead of opening its window. */
+  bookOpens(): boolean;
+  /** The same of 「全部研究」. */
+  researchOpens(): boolean;
   /** The first gesture hint stands where the tasks do: it steps aside. */
   hideHint(): void;
   /** Other features than the ones of this version (tests). */
@@ -95,6 +97,10 @@ export class FeatureGuide {
   private isTask(item: GuideItem): boolean {
     return FIRST_TASKS.includes(item);
   }
+  private opensWindow({ id }: GuideItem): boolean {
+    if (id === "task-book") return this.host.bookOpens();
+    return id !== "task-research" || this.host.researchOpens();
+  }
   /** What was not seen yet and can be explained now. */
   private open(): GuideItem[] {
     return [...this.features, ...(this.tasksShown ? FIRST_TASKS : [])].filter(
@@ -111,6 +117,8 @@ export class FeatureGuide {
   /** After the map, its header or its chat was drawn, or changed its shape. */
   refresh(): void {
     if (this.host.closed()) return this.dispose();
+    // Nothing is new and there are no tasks: the map stays as it is.
+    if (!this.listening && !this.features.length && this.store.settings.firstTasks !== "on") return;
     this.listen();
     const map = this.host.map();
     if (this.store.settings.firstTasks === "on" && map?.nodes.length && !map.aim && !this.host.building())
@@ -526,7 +534,7 @@ export class FeatureGuide {
       ({ place }) => (place.kind === "window" || place.kind === "press") && !!target.closest(place.button)
     );
     if (!item || this.stops(item)) return;
-    if (item.place.kind === "window" && !this.host.blocked(item.id)) {
+    if (item.place.kind === "window" && this.opensWindow(item)) {
       // Its window tells when it is open; until then the wish stands.
       this.wanted = asked;
       return;

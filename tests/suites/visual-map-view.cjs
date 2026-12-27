@@ -4054,7 +4054,7 @@ integrationTest('N6: the map switcher lists exactly the cards and no "Sample:" e
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian: { ...obsidian, FuzzySuggestModal } });
   const items = [{ title: 'Alpha', mapPath: 'A/Map.md', topicCount: 1, modified: 2, folder: 'W' }, { title: 'Beta', mapPath: 'B/Map.md', topicCount: 3, modified: 1, folder: 'W' }];
   const view = Object.create(VisualAgentMapView.prototype);
-  Object.assign(view, { app: {}, path: 'A/Map.md', plugin: { repo: { mapSwitcherItems: async () => items } }, }); view.uiParts.restoreMapFocusSoon = () => {}; view.mapQueue.enqueue = work => work();
+  Object.assign(view, { app: {}, path: 'A/Map.md', plugin: { settings: { guideSeen: [], firstTasks: 'off' }, repo: { mapSwitcherItems: async () => items } }, }); view.uiParts.restoreMapFocusSoon = () => {}; view.mapQueue.enqueue = work => work();
   await view.mapFiles.openMapSwitcher();
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(opened.length, 1);

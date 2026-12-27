@@ -1,3 +1,4 @@
+import type { GuideSettings } from "../../../core/feature-guide";
 import type { TranslationKey } from "../../../i18n";
 import type { HelpPageId } from "../map-help-pages";
 
@@ -83,3 +84,13 @@ export const FIRST_TASKS: readonly GuideItem[] = [
   }
 ];
 export const TASK_IDS: readonly string[] = [FIRST_MAP.id, ...FIRST_TASKS.map(task => task.id)];
+
+/** VAM is installed for the first time: the tasks begin, and what is new to an old user (`features`) is not marked as new. */
+export function startFirstTasks(
+  settings: GuideSettings & { workspaceInitialized: boolean },
+  features: readonly { id: string }[] = NEW_FEATURES
+): void {
+  settings.workspaceInitialized = true;
+  settings.firstTasks = "on";
+  settings.guideSeen = features.map(item => item.id);
+}

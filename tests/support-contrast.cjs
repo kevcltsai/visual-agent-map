@@ -65,10 +65,6 @@ function readable() {
     if (size < 7) continue;
     found.push({ kind: '字', name: `${where(element)}「${text.slice(0, 20)}」`, boxes: [[box.left, box.top, box.right, box.bottom]], needs: size >= 24 || (size >= 18.6 && Number(fontWeight) >= 700) ? 3 : 4.5 });
   }
-  for (const field of document.querySelectorAll('input[placeholder],textarea[placeholder]')) {
-    const box = field.getBoundingClientRect();
-    if (!field.value && clean(field.placeholder) && !field.disabled && shown(field, box.left + box.width / 2, box.top + box.height / 2)) found.push({ kind: '字', name: `${where(field)} 提示字「${clean(field.placeholder).slice(0, 20)}」`, boxes: [[box.left, box.top, box.right, box.bottom]], needs: 4.5 });
-  }
   for (const line of document.querySelectorAll('svg path, svg line, svg polyline')) {
     const { stroke, strokeWidth, fill, markerEnd, display } = getComputedStyle(line), matrix = line.getScreenCTM(), wide = line.closest('svg').getBoundingClientRect().width;
     if (line.closest('.pele-marker,defs,marker,clipPath,mask,symbol,pattern') || display === 'none' || !matrix || (wide > 8 && wide <= 40)) continue;

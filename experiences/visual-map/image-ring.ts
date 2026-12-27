@@ -125,6 +125,24 @@ export function ringMembers(
   return out;
 }
 
+/**
+ * The topics without a parent that hang on a picture: its root topic, and the cards of its ring. A picture explained by cards is
+ * one thing, whether or not a topic was made for it, so nothing that looks for the map's own trees counts these: no area, no name,
+ * no tabs, no 「閱讀」. One the user gave tabs of its own (`hasTabs`) keeps its area, where they are chosen.
+ */
+export function pictureTopics(
+  items: readonly CanvasItem[] | undefined,
+  nodes: readonly { id: string; parentId: string | null }[],
+  hasTabs: (id: string) => boolean = () => false
+): Set<string> {
+  if (!items?.some(isAnnotatedImage)) return new Set();
+  const free = new Set(nodes.filter(node => node.parentId == null).map(node => node.id));
+  const ring = ringMembers(items, nodes).flatMap(({ topicId }) =>
+    free.has(topicId) && !hasTabs(topicId) ? [topicId] : []
+  );
+  return new Set([...imageRoots(items, nodes).values(), ...ring]);
+}
+
 // --- picture size -------------------------------------------------------------------------------------------------
 
 /** The picture made at least {@link RING_IMAGE_SIDE} on its longer side, scaled about its centre; a bigger picture is returned as is. */

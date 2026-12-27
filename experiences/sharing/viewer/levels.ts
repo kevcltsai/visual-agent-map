@@ -2,8 +2,9 @@
 // gives its cards, its lines and its camera; what changes the map or asks an AI is not here (level-host.ts `readOnly`).
 import type { MapDocument, MapNode } from "../../../map-model";
 import type { MapLayout } from "../../../map-layout";
-import type { AnnotatedImageItem, CanvasItem } from "../../visual-map/canvas-items";
+import type { CanvasItem } from "../../visual-map/canvas-items";
 import type { LevelPlugin, LevelViewHost } from "../../visual-map/levels/level-host";
+import type { MapLine } from "../../visual-map/levels/level-originals";
 import { LevelView } from "../../visual-map/levels/level-view";
 import type { MapViewport } from "../../visual-map/viewport-inset";
 import type { Zone, ZoneTree } from "../../visual-map/tree-zones";
@@ -43,12 +44,12 @@ export interface LevelsPort extends LevelTextsHost {
   nodes: readonly MapNode[];
   items(): CanvasItem[];
   textEls: ReadonlyMap<string, HTMLElement>;
+  /** The lines between cards and from pictures, as last drawn. */
+  relations(): readonly MapLine[];
   refs: readonly ViewerRef[];
   refEls: ReadonlyMap<string, HTMLElement>;
   lines: DrawnLines;
   areas: ZoneTree[];
-  /** Topics that are the title bar of a picture. */
-  pictures: ReadonlyMap<string, unknown>;
   layout: MapLayout;
   view: { get(): MapViewport; set(view: MapViewport): void };
   selected(): string | null;
@@ -132,9 +133,12 @@ export function createLevels(told: SharePayload["levels"], mapId: string, port: 
     session: () => ({ map, notes: new Map(), path: "" }),
     plugin: () => plugin,
     mapCanvas: () => canvas,
-    edgeLayer: () => ({ zoneTreesNow: () => port.areas, drawTreeZones: () => port.drawZones() }),
+    edgeLayer: () => ({
+      zoneTreesNow: () => port.areas,
+      linesNow: () => port.relations(),
+      drawTreeZones: () => port.drawZones()
+    }),
     mapLayout: () => ({
-      rootsOf: () => port.pictures as ReadonlyMap<string, AnnotatedImageItem>,
       directionOf: () => port.layout.direction
     }),
     cards: (_host, treeOf) => (texts = textsOf(treeOf)),

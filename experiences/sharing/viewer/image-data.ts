@@ -2,6 +2,7 @@
 // numbers are checked again, pictures must be `data:image/` entries of `assets`, and text is kept as plain strings.
 // No DOM and no imports of plugin modules, so a unit test can load it directly.
 
+import type { AnnotatedImageItem } from "../../visual-map/canvas-items";
 import { plainLine, readRelationKind, type ViewerRelationKind } from "./relation-data";
 
 const IMAGE_PREFIX = "data:image/";
@@ -171,3 +172,23 @@ export function readImages(
   }
   return out;
 }
+
+/** The pictures as the layout code reads them (the map's canvas items); `path` is the id, which never reaches the page. */
+export const pictureItems = (images: readonly ViewerImage[]): AnnotatedImageItem[] =>
+  images.map(image => ({
+    id: image.id,
+    kind: "annotated-image",
+    path: image.id,
+    x: image.x,
+    y: image.y,
+    w: image.w,
+    h: image.h,
+    ...(image.topic !== undefined ? { topicId: image.topic } : {}),
+    anchors: image.anchors.map(anchor => ({ id: anchor.id, at: { kind: "image-2d", x: anchor.x, y: anchor.y } })),
+    relations: image.links.map(link => ({
+      kind: "related" as const,
+      from: link.anchor,
+      to: link.topic,
+      ...(link.ring ? { ring: true as const } : {})
+    }))
+  }));

@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- A picture with cards around it looks right again when it has no topic card of its own (maps made before pictures had one): the cards stay around the picture, joined to its points by their lines, without a grey area, a "Knowledge tree" name or tabs on each of them. Read no longer piles them on top of the picture, and also keeps the lines from a picture to the cards of an ordinary tree. The exported page shows the same. Nothing in your maps was changed or lost.
 - AI annotations in a note now follow undo: after a run, "Clear all annotations", or deleting the annotated words, Cmd/Ctrl+Z brings the annotations back together with the text. It works while reading too. When some were not applied, press "N annotations not applied" and pick one to open, also those whose words are gone from the note, and change or delete just that one. Pressing the annotation button while reading switches to editing, where you can select the words.
 - "Fix math formulas in VAM notes" can be undone: the message that says it is done has "Undo", which leaves a note you edited since as it is. Each note is also kept as an earlier version until you close Obsidian.
 - Undo stays with the map: switch to another map and back, or close the tab and open the map again, and you can still undo and redo what you did there. VAM keeps this for the last five maps you left, until you close Obsidian or the map is changed somewhere else.

@@ -4,10 +4,11 @@ import type { LinkLook } from "../../visual-map/link-lines";
 import { arrowPolygons, startArrow } from "./relation-data";
 import type { TreeLine } from "../../visual-map/tree-lines";
 import type { DrawnLines } from "./levels";
+import type { MapLine } from "../../visual-map/levels/level-originals";
 
 /** A relation line as drawn, with the cards at its ends and, for a line to a picture, the picture and its anchor. */
-export interface DrawnRelation {
-  path: SVGPathElement;
+export interface DrawnRelation extends MapLine {
+  readonly path: SVGPathElement;
   ends: string[];
   image?: string;
   anchor?: string;

@@ -670,6 +670,15 @@
         "vam-knowledge-ref-line",
         "vam-read-split"
       ]
+    },
+    {
+      "why": "edit",
+      "note": "The yellow dots on new features and the first tasks (guide/): they lead to the buttons of VAM, which the page does not have.",
+      "names": [
+        "has-guide-dot",
+        "is-explained",
+        "vam-guide-*"
+      ]
     }
   ],
   "notYet": [],

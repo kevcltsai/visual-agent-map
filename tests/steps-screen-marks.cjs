@@ -8,6 +8,7 @@ const { readFileSync } = require('node:fs');
 const path = require('node:path');
 const { load, obsidian } = require('./support.cjs');
 const dom = require('./support-dom.cjs');
+const { page } = require('./support-live-dom.cjs');
 const { fewestLeft, openView, words, Notice, openNotices } = require('./support-screen-marks.cjs');
 
 const { marks } = JSON.parse(readFileSync(path.join(__dirname, '../scripts/screen-marks.json'), 'utf8'));
@@ -33,6 +34,8 @@ const screen = view => {
   view.mapExport.asNotes.renderTold(el.createDiv());
   view.backgroundBars.renderBackgroundBars(el.createDiv());
   if (view.map.bookPipeline) view.bookBar.renderBookPipelineBar(el.createDiv());
+  // A page of its own: the dots need places on the screen (support-live-dom.cjs).
+  if (view.guidePage) { view.guide.refresh(); el.children.push(view.guidePage); }
   const cards = el.createDiv();
   for (const node of view.map.nodes) {
     const card = cards.createDiv('vam-node'), note = view.notes.get(node.id);
@@ -182,6 +185,22 @@ scene('other-language', { notice: { open: (_view, _plugin, n, again) => { if (!a
 
 const { DamagedMapsNotice } = load('ui/damaged-maps-notice.ts', { obsidian: { ...obsidian, Notice } }, { createFragment: dom.createFragment });
 scene('damaged-maps', { notice: { open: (_view, _plugin, n, again) => { if (again) return; const offers = new DamagedMapsNotice(() => {}); for (const id of ids(n)) offers.offer(id, { title: `Map ${id}`, savedAt: 1 }); }, count: () => openNotices().length, few: () => 1 } });
+
+/** The map in a page with `n` buttons that each have a new feature nobody saw yet, or with the line of the first tasks. */
+const guided = (view, n, tasks) => {
+  const root = (view.guidePage = page().body).createDiv('vam-view');
+  view.contentEl = root;
+  const lit = Array.from({ length: n }, (_, i) => `vam-f${i + 1}`);
+  for (const cls of lit) root.createEl('button', { cls, text: 'Share' });
+  view.guide.host.features = lit.map(cls => ({ id: cls, name: 'ui.share', place: { kind: 'press', button: `.${cls}` }, tip: 'ui.guide_read_tip', text: 'ui.guide_read_text', help: 'read' }));
+  if (!tasks) return;
+  const controls = root.createDiv('vam-canvas-controls'), help = controls.createDiv('vam-map-legend');
+  controls.box = { width: 1000, height: 700 }; help.box = { top: 650, width: 100, height: 30 };
+  Object.defineProperty(view.layoutControls, 'legend', { value: { helpShown: false } });
+};
+scene('feature-dots', { dots: { only: /vam-guide-clear|vam-f1 /, presses: 2, open: (view, _plugin, n) => guided(view, n), count: shown('is-on-button') } });
+const tasks = seen => ({ only: /vam-guide-(end|more)/, put: disk => { disk.guide = { firstTasks: 'on', guideSeen: seen }; }, open: view => guided(view, 0, true), count: shown('vam-guide-line'), few: () => 1 });
+scene('first-tasks', { going: tasks([]), 'all seen': tasks(['task-read', 'task-ask', 'task-research', 'task-book', 'task-basics']) });
 
 // The program remembers the last 500 closed hints. More of them than that in one bar can not be closed (Leon, 2026-12-24).
 scene('bars-over-500', { titles: { counts: [600], presses: 1, put: titles, count: bar('title'), few: () => 1 } });

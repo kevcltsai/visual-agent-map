@@ -1,6 +1,7 @@
 import type { ChatTurns } from "./chat-turns";
 import { bookRootOf, bookScopeNodes, bookTreeNodes, planBookTree } from "../../core/book-tree";
 import { bookLanguage } from "../../core/book-pipeline/run-models";
+import { aiToolMissing } from "./book-ai-gate";
 import { refusedWithoutWeb } from "./web-switch";
 import { unitForLanguage } from "../../core/book-pipeline/length-plan";
 import { bookStructure } from "../../core/book-pipeline/structure";
@@ -181,6 +182,46 @@ export class BookStart {
       }
     );
   }
+  /** What the start window would be about; `startable`: it can open, else the entry answers with its own sentence. */
+  private startsWith(
+    material: BookMaterial | undefined,
+    restartAsked: boolean
+  ): {
+    preview: ReturnType<BookStart["bookTreePreview"]>;
+    map: MapDocument;
+    existing: ReturnType<typeof readBookPipeline>;
+    roots: MapDocument["nodes"];
+    restart: boolean;
+    startable: boolean;
+  } | null {
+    if (!this.map) return null;
+    // A map with research and no book yet: the card opens on the book tree that Start will make (nothing is on the map until then).
+    // A title alone whose note is still empty becomes the book's own root; one with text in it stays as it is, the book grows beside it.
+    const title = material?.kind === "title" ? this.map.nodes.find(node => node.id === material.sourceId) : undefined;
+    const inPlace = !!title && (title.treeKind === "book" || !this.notes.get(title.id)?.detail.trim());
+    const preview = inPlace ? null : this.bookTreePreview(material);
+    const map = preview?.map ?? this.map;
+    const scoped = bookScopeNodes(map.nodes);
+    const roots = scoped.filter(node => !node.parentId);
+    // A map with a run still going (or one that cannot be read) has nothing to confirm: the entry answers with its own sentence.
+    // So does a map without exactly one root topic: the card would only lead to the same refusal.
+    const existing = readBookPipeline(map);
+    // A restart is only for a run that is stopped (any phase before done): the card opens, and confirming replaces that run.
+    const restart = restartAsked && existing.kind === "usable" && existing.data.status === "stopped";
+    const free =
+      existing.kind === "absent" || (existing.kind === "usable" && existing.data.phase === "done") || restart;
+    const startable = free && roots.length === 1 && (scoped.length >= 2 || !!material);
+    return { preview, map, roots, existing, restart, startable };
+  }
+  /** Whether a press of 圖文書 leads straight to its start window: nothing is asked, refused or set up first. */
+  opensWindow(): boolean {
+    if (!this.path || !this.map || this.plugin.settings.webResearch === false || this.bookBar.isV2BookMap())
+      return false;
+    if (aiToolMissing(this.plugin)) return false;
+    const material = bookMaterial(this.map, this.host.bookTrees().selectedCards(), {});
+    if (!material && bookSourceTrees(this.map).length > 1) return false;
+    return !!this.startsWith(material, false)?.startable;
+  }
   /** The toolbar button and the command: start a picture-book run on this map. */
   async startBookPipelineFromUi(
     options: {
@@ -210,24 +251,10 @@ export class BookStart {
       );
       return;
     }
-    // A map with research and no book yet: the card opens on the book tree that Start will make (nothing is on the map until then).
-    // A title alone whose note is still empty becomes the book's own root; one with text in it stays as it is, the book grows beside it.
-    const title = material?.kind === "title" ? this.map.nodes.find(node => node.id === material.sourceId) : undefined;
-    const inPlace = !!title && (title.treeKind === "book" || !this.notes.get(title.id)?.detail.trim());
-    const preview = inPlace ? null : this.bookTreePreview(material);
-    const map = preview?.map ?? this.map;
-    if (!map) return;
-    const scoped = bookScopeNodes(map.nodes);
-    const roots = scoped.filter(node => !node.parentId);
-    // A map with a run still going (or one that cannot be read) has nothing to confirm: the entry answers with its own sentence.
-    // So does a map without exactly one root topic: the card would only lead to the same refusal.
-    const existing = readBookPipeline(map);
-    // A restart is only for a run that is stopped (any phase before done): the card opens, and confirming replaces that run.
-    const restart = options.restart === true && existing.kind === "usable" && existing.data.status === "stopped";
-    const startable =
-      existing.kind === "absent" || (existing.kind === "usable" && existing.data.phase === "done") || restart;
-    if (!startable || roots.length !== 1 || (scoped.length < 2 && !material))
-      return this.bookBar.bookEntry(() => this.plugin.startBookPipeline(path));
+    const about = this.startsWith(material, options.restart === true);
+    if (!about) return;
+    const { preview, map, roots, existing, restart } = about;
+    if (!about.startable) return this.bookBar.bookEntry(() => this.plugin.startBookPipeline(path));
     if (this.bookStartModal?.isShown) return;
     // Before anything is asked: no AI tool found opens the setup with Codex and Claude Code; only Claude Code switches to Sonnet.
     if (this.plugin.bookAiBlocked?.()) return;

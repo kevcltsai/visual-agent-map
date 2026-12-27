@@ -10,6 +10,7 @@ import { clampMapChatWidth, MAP_CHAT_WIDTH_DEFAULT } from "./map-chat-layout";
 import type { PageReading } from "./page-lookup";
 import type { FeedbackState } from "./feedback/invitation";
 import { builtinPlainTemplates, type PlainTemplate } from "./plain-language/templates";
+import type { FirstTasks } from "./feature-guide";
 import { normalizeBeginnerGuide, type BeginnerGuideState } from "./beginner-guide";
 
 /** Minutes offered for the AI task time limit; 3 is the default. */
@@ -140,6 +141,10 @@ export interface Settings {
   canvasHintSeen: boolean;
   /** The reference hints the user closed (core/closed-hints.ts): they do not come back. */
   closedHints: string[];
+  /** The features whose explanation was opened or cleared, by their fixed names (core/feature-guide.ts). Never shortened. */
+  guideSeen: string[];
+  /** The first tasks: only somebody who installs VAM for the first time has them ("on"), until all are done or they are closed. */
+  firstTasks: FirstTasks;
   /** Folders of the mind maps the user deleted and whose notes stayed: no map is missing there. */
   deletedMaps: string[];
   /** The marks the user has closed the map legend on (LEGEND_MARKS); 0: never closed, so it still opens by itself. */
@@ -218,6 +223,8 @@ export const DEFAULT_SETTINGS: Settings = {
   workspaceInitialized: false,
   canvasHintSeen: false,
   closedHints: [],
+  guideSeen: [],
+  firstTasks: "off",
   deletedMaps: [],
   legendSeen: 0,
   mapView: "levels",

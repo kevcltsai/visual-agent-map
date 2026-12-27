@@ -113,6 +113,7 @@
 - The file of a note follows the name of its card, so typing `[[` and the name finds it. A file you named yourself stays, and so does one when Obsidian would interrupt you to ask about links; "Sync card names and filenames" still does those.
 - A map whose file you renamed is no longer reported as missing its map, and nothing puts a second map beside it.
 - "Maintenance and diagnostics…" can find the pictures in your maps' folders that no note or map uses. You pick which ones go to the trash; nothing is removed by itself.
+- In Chinese the two kinds of research have clearer names: 淺研究 (was 快速研究) and 深度研究 (was 完整研究). What they do is the same, and the AI chat still understands the old names.
 
 ## [0.40.0] - 2026-12-25
 

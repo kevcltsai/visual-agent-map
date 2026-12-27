@@ -51,6 +51,16 @@
     },
     {
       "file": "core/steps/task/searched-pages.ts",
+      "text": "快速研究沒有拿這些網頁核對內文，所以分不出哪句話出自哪一頁。要逐項核對，請做「完整研究」。",
+      "reason": "a line the program itself wrote into notes until 2026-12-24, kept only to recognise and remove it; never sent to a model or written again"
+    },
+    {
+      "file": "core/steps/task/searched-pages.ts",
+      "text": "快速研究没有拿这些网页核对内文，所以分不出哪句话出自哪一页。要逐项核对，请做“完整研究”。",
+      "reason": "a line the program itself wrote into notes until 2026-12-24, kept only to recognise and remove it; never sent to a model or written again"
+    },
+    {
+      "file": "core/steps/task/searched-pages.ts",
       "text": "快速研究只搜尋，沒有打開這些網頁，所以分不出哪句話出自哪一頁。要逐項核對，請做「完整研究」。",
       "reason": "a line the program itself wrote into notes until 2026-12-24, kept only to recognise and remove it; never sent to a model or written again"
     },

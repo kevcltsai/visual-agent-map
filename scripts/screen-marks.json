@@ -966,6 +966,10 @@
     }
   ],
   "stored": {
+    "experiences/visual-map/map-files.ts": {
+      "n": 1,
+      "what": "the map looked at last here: the ribbon icon opens it; looking at another map replaces it, nothing shows it"
+    },
     "experiences/visual-map/note-backup.ts": {
       "n": 2,
       "what": "a random name for this computer, so another one that has the vault open keeps its earlier versions, and the answer to the one question about older versions; nothing of either is on the screen"

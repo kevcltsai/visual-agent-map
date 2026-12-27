@@ -704,7 +704,7 @@ integrationTest('deleted map restore refuses an occupied path without changing i
   const existing = await app.vault.read(repo.file(path));
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
   const view = new VisualAgentMapView({ app }, { repo });
-  view.deletedMap = { path, content: 'previous map contents', map: await repo.readMap(path), deleted: true };
+  view.deletedMap = { path, content: 'previous map contents', map: await repo.readMap(path), deleted: true, notes: [], gone: [] };
   await assert.rejects(() => view.mapFile.restore());
   assert.equal(await app.vault.read(repo.file(path)), existing);
   assert.equal(view.deletedMap.deleted, true);

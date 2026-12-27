@@ -82,7 +82,7 @@ async function harness() {
   const bundle = loadWithState({ obsidian: { ...obsidian, Notice, Modal: dom.makeModal(), setTooltip() {} } }, { createFragment: dom.createFragment });
   const { VisualAgentMapView } = bundle;
   app.workspace = { ...app.workspace, requestSaveLayout() {} };
-  const h = { repo, app, contents, notices, errors: [], views: [], ids: { top: top.id, p: p.id, q: q.id, anchor: anchor.id }, paths: { top: top.path, p: p.path, q: q.path, anchor: anchor.path } };
+  const h = { repo, app, contents, notices, shown: Notice.all, errors: [], views: [], ids: { top: top.id, p: p.id, q: q.id, anchor: anchor.id }, paths: { top: top.path, p: p.path, q: q.path, anchor: anchor.path } };
   // Like the real plugin: writes run one after another, and every view re-reads when the queue step ends.
   let queue = Promise.resolve();
   const plugin = withExpansionCoordinator({

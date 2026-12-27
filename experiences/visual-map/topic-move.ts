@@ -9,7 +9,7 @@ import { type NoteLoading } from "./note-loading";
 import { type MapQueue } from "./map-queue";
 import { type TopicRemoval } from "./topic-removal";
 import { type CrossMapPaste } from "./cross-map-paste";
-import { type followCards, leftBehind, textPlaces, wordsOf } from "./branch-marks";
+import { bracketRanges, type followCards, keepBrackets, leftBehind, textPlaces, wordsOf } from "./branch-marks";
 import { type PresentationSession } from "./presentation-session";
 import { type MapDocument, type MapNode, canParent, descendants, clone } from "../../map-model";
 import { branchDirectionResolver } from "./tree-edge-rules";
@@ -207,6 +207,7 @@ export class TopicMove {
   moveWithin(map: MapDocument, id: string, parentId: string): void {
     this.leaving([id]);
     if (!canParent(map.nodes, id, parentId)) throw new Error(t("ui.circular_links_are_not_allowed"));
+    const over = bracketRanges(map);
     // The siblings first take the order on screen, so the moved topic's place among them in the map's order is what is seen.
     map.nodes = this.mapLayout.onScreenSiblingOrder(map);
     const moving = map.nodes.find(item => item.id === id)!;
@@ -218,9 +219,10 @@ export class TopicMove {
     // The order is decided before the layout: the topic comes last among the new parent's direct children (text-follower
     // groups and every other card keep their places), the place the arrangement gives it below them.
     map.nodes = this.moveLastAmongSiblings(map.nodes, parentId, id);
+    keepBrackets(map, over, new Set([id]));
     const movedIds = new Set([id, ...descendants(map.nodes, id)]);
-    this.closeGapAt(map, oldParentId, parentId, movedIds);
-    this.mapLayout.arrangeBranch(map, parentId, movedIds, undefined);
+    this.closeGapAt(map, id, oldParentId, parentId, movedIds);
+    this.mapLayout.arrangeMoved(map, parentId, movedIds);
   }
   /** `id` placed after the other direct children of `parentId` (not text followers) in the map's order; the rest keep their places. */
   private moveLastAmongSiblings(nodes: MapNode[], parentId: string, id: string): MapNode[] {
@@ -228,13 +230,14 @@ export class TopicMove {
     return orderSiblings(nodes, parentId, [...kids.filter(kid => kid !== id), id]);
   }
   /**
-   * A card left `oldParentId`: that branch is laid out again so the place it left closes up. Only that branch moves; the rest of
-   * the map, and a branch the card moved within, stay as they are. Nothing when there was no parent, the parent still is the
-   * parent, or its branch is folded. `moved` (the card that left and its own branch) still sits where it was, so it must not
-   * count as an obstacle: left in, the old children are pushed below it and the hole only gets bigger.
+   * A card left `oldParentId`: the place it left closes up as it does when a card is removed (layouts/close-gap.ts): what stood before
+   * and after it comes closer by the freed space, and everything else keeps the place the user gave it. Laying the old branch out
+   * again moved hundreds of cards that had nothing to do with it (B22). Nothing when there was no parent, the parent still is the
+   * parent, or its branch is folded. `moved`: the card that left and its own branch, still where they were.
    */
   private closeGapAt(
     map: MapDocument,
+    id: string,
     oldParentId: string | null,
     newParentId: string,
     moved: ReadonlySet<string>
@@ -242,11 +245,17 @@ export class TopicMove {
     if (!oldParentId || oldParentId === newParentId) return;
     const old = map.nodes.find(item => item.id === oldParentId);
     if (!old || old.collapsed) return;
-    const stayers = new Set([...descendants(map.nodes, oldParentId)].filter(id => !moved.has(id)));
-    const rest: MapDocument = { ...map, nodes: map.nodes.filter(item => !moved.has(item.id)) };
-    this.mapLayout.arrangeBranch(rest, oldParentId, stayers, undefined);
+    // As if it left the map from its old parent; its texts go along with it.
+    const rest = {
+      ...map,
+      nodes: map.nodes.map(item => (item.id === id ? { ...item, parentId: oldParentId } : { ...item }))
+    };
+    this.mapLayout.removeBranches(rest, [id], 1);
     const placed = new Map(rest.nodes.map(item => [item.id, item]));
-    map.nodes = map.nodes.map(item => placed.get(item.id) ?? item);
+    for (const node of map.nodes) {
+      const to = moved.has(node.id) ? undefined : placed.get(node.id);
+      if (to) Object.assign(node, { x: to.x, y: to.y });
+    }
     if (rest.canvasItems) map.canvasItems = rest.canvasItems;
   }
   /**
@@ -260,15 +269,17 @@ export class TopicMove {
       const aligned = this.mapLayout.onScreenSiblingOrder(map);
       const next = orderSiblings(aligned, parent.id, ids);
       if (next === aligned) return;
+      const over = bracketRanges(map);
       map.nodes = next;
+      keepBrackets(map, over);
       if (!map.aim && layoutOf(map).direction === "timeline" && !parent.parentId) this.mapLayout.arrangeAll(map);
       else this.mapLayout.arrangeBranch(map, parent.id, new Set(descendants(map.nodes, parent.id)), undefined);
     });
   }
   /**
    * move_topic with `beforeId`: the card goes under `parent` (or stays there) right in front of `before`, in one undoable Map.md
-   * change. The children of `parent` change places in the map's order, which every arrangement follows; then the branch is
-   * laid out again in that order. A first-level topic of a timeline map is laid out as a dragged one is: the whole map again.
+   * change. From another place of the map it takes the place of `before`, and only what has to make room moves; within its own row the
+   * branch is laid out again in the new order. A first-level topic of a timeline map is laid out as a dragged one is: the whole map again.
    * False (nothing written) when `before` is no longer a child of `parent` on the map being edited.
    */
   async chatMoveBefore(node: MapNode, parent: MapNode, before: MapNode): Promise<boolean> {
@@ -287,16 +298,22 @@ export class TopicMove {
         !canParent(map.nodes, node.id, parent.id)
       )
         return;
+      const over = bracketRanges(map);
       // The children of the new parent first take the order on screen (what the model was told), so the reorder keeps what was seen.
       map.nodes = this.mapLayout.onScreenSiblingOrder(map);
       const oldParentId = map.nodes.find(item => item.id === node.id)?.parentId ?? null;
       moving.parentId = parent.id;
       delete moving.afterTextId;
+      const opened = !!target.collapsed;
       target.collapsed = false;
       map.nodes = reorderSiblings(map.nodes, parent.id, node.id, before.id);
+      keepBrackets(map, over, new Set([node.id]));
       box.placed = true;
-      this.closeGapAt(map, oldParentId, parent.id, new Set([node.id, ...descendants(map.nodes, node.id)]));
+      const branch = new Set([node.id, ...descendants(map.nodes, node.id)]);
+      this.closeGapAt(map, node.id, oldParentId, parent.id, branch);
       if (!map.aim && layoutOf(map).direction === "timeline" && !target.parentId) this.mapLayout.arrangeAll(map);
+      else if (oldParentId !== parent.id && this.mapLayout.arrangeBefore(map, parent.id, branch, before.id, opened))
+        return;
       else this.mapLayout.arrangeBranch(map, parent.id, new Set(descendants(map.nodes, parent.id)), undefined);
     });
     return box.placed;
@@ -418,7 +435,9 @@ export class TopicMove {
     try {
       await this.mapWrite.mapChange(change => {
         const next = shiftSibling(this.mapLayout.onScreenSiblingOrder(change), node.id, offset);
+        const over = bracketRanges(change);
         change.nodes = next;
+        keepBrackets(change, over, new Set([node.id]));
         const parent = change.nodes.find(item => item.id === parentId);
         if (layoutOf(change).direction === "timeline" && parent && !parent.parentId) this.mapLayout.arrangeAll(change);
         else this.mapLayout.arrangeBranch(change, parentId, new Set(descendants(change.nodes, parentId)), undefined);
@@ -520,6 +539,8 @@ export class TopicMove {
         branchOf.set(root.id, branch);
         for (const id of branch) moved.add(id);
       }
+      // First the brackets that stay under their card: one that follows its cards takes in those that went before.
+      keepBrackets(map, bracketRanges(was), new Set(roots.map(root => root.id)));
       brackets = this.crossMapPaste.followCards(map);
       if (target) {
         map.nodes.find(node => node.id === target.id)!.collapsed = false;
@@ -575,12 +596,12 @@ export class TopicMove {
             const was = rest.has(node.id) ? start.get(node.id) : undefined;
             if (was) Object.assign(node, { x: was.x + dx, y: was.y + dy });
           }
-          this.mapLayout.pushFrom(map, rest);
+          this.mapLayout.pushFrom(map, rest, 0, true);
           // A branch that grows another way than the target is arranged under it (it may be re-arranged).
           for (const root of roots)
             if (root.id !== lead.id && !carried.has(root.id))
               this.mapLayout.arrangeBranch(map, target.id, branchOf.get(root.id)!, undefined);
-        } else this.mapLayout.arrangeBranch(map, target.id, moved, undefined);
+        } else this.mapLayout.arrangeMoved(map, target.id, moved);
       } else {
         for (const root of roots) this.arrangeTree(map, root.id, branchOf.get(root.id)!);
       }

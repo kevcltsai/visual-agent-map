@@ -288,6 +288,7 @@
     }
   ],
   "names": [
+    "ui.canvas_boundary_default",
     "ui.run_left_quiet",
     "ui.add_first_topic",
     "ui.ai_lock",
@@ -466,7 +467,26 @@
     "ui.guide_last",
     "ui.guide_start",
     "ui.guide_done",
-    "ui.guide_end"
+    "ui.guide_end",
+    "ui.map_chat_example_atomic_prompt",
+    "ui.map_chat_example_atomic_slot",
+    "ui.map_chat_example_book_prompt",
+    "ui.map_chat_example_book_slot",
+    "ui.map_chat_example_compare_prompt",
+    "ui.map_chat_example_compare_slot",
+    "ui.map_chat_example_image_prompt",
+    "ui.map_chat_example_image_slot",
+    "ui.map_chat_example_learn_prompt",
+    "ui.map_chat_example_learn_slot",
+    "ui.map_chat_example_plan_prompt",
+    "ui.map_chat_example_plan_slot",
+    "ui.map_chat_start_file_when",
+    "ui.map_chat_start_less",
+    "ui.map_chat_start_more",
+    "ui.map_chat_start_outline_when",
+    "ui.map_chat_start_picture_prompt",
+    "ui.map_chat_start_picture_when",
+    "ui.map_chat_start_question_when"
   ],
   "facts": {
     "ui.level_points_more_0": "how many points of a card stand in its text and not beside it; a press on the card shows them all",

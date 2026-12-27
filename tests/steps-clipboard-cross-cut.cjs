@@ -84,6 +84,17 @@ test('P7 cross-map cut: B gets copies, A parks the originals in its Unassigned, 
   assert.equal(h.ledger.entriesFor(MAP_B)[0].status, 'applied');
 });
 
+test('a map that cites a card cut to another map is named, until the cut is undone', async () => {
+  const h = await harness();
+  const guide = await h.repo.createNote('Guide', 'gpt-6-luna', await h.repo.readMap(MAP_C), MAP_C, 'workspace');
+  await h.repo.updateMap(MAP_C, map => { map.nodes.push(guide); map.knowledgeRefs = [{ id: 'ref-1', mapId: 'map-a', nodeId: h.ids.p, parentId: guide.id, x: 0, y: 0, pathHint: MAP_A }]; });
+  await cutAndPaste(h); await h.idle();
+  const cited = () => h.shown.filter(notice => /"map-c" cites "P"/.test(String(notice.message))).map(notice => notice.hidden);
+  assert.deepEqual(cited(), [false]);
+  await h.viewB.historyTravel.travel(false); await h.idle();
+  assert.deepEqual(cited(), [true]);
+});
+
 test('P7 undo from B restores both maps; redo goes forward again', async () => {
   const h = await harness();
   const before = everything(h);

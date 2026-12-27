@@ -786,7 +786,7 @@ export class TextNodeLayer {
    */
   private async removeTextItem(id: string): Promise<void> {
     this.mapCanvas.focusItemId = null;
-    await this.canvasItemEdits.changeCanvasItems(
+    await this.canvasItemEdits.removeAndSay(
       id,
       items => removeTextNode(items, id),
       map => this.releaseFollowers(map, id)

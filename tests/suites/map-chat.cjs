@@ -485,8 +485,8 @@ test('AI-03 flow: the whole-flow block is in the popover, reachable by keyboard 
 
 test('opening screen: each example is a picture of its result with its label, no words in the picture, and a click only fills the field', () => {
   const f = panelFixture();
-  const buttons = findAll(f.panel.examplesEl, i => i.tag === 'button');
-  assert.equal(buttons.length, 4, 'the four examples stay');
+  const buttons = findAll(f.panel.startWays.tilesEl, i => i.tag === 'button');
+  assert.equal(buttons.length, 6, 'six ways in view at once');
   for (const button of buttons) {
     const thumb = find(button, i => hasClass(i, 'vam-map-chat-example-thumb'));
     const svg = thumb.children[0];
@@ -497,12 +497,13 @@ test('opening screen: each example is a picture of its result with its label, no
     assert.ok(button.attrs.title.length > 20, 'the sentence it fills is the tooltip');
     assert.ok(!find(button, i => hasClass(i, 'vam-map-chat-example-sentence')), 'no cut-off sentence on the screen');
   }
-  const before = f.calls.send; buttons[3].click();
+  assert.ok(buttons.some(b => /圖片|picture/i.test(find(b, i => hasClass(i, 'vam-map-chat-example-name')).text) && /錨點|anchor/.test(b.attrs.title)), 'starting from a picture is in view without opening anything');
+  const before = f.calls.send; buttons[5].click();
   assert.match(f.parts.input().value, /圖文書|picture book/); assert.equal(f.calls.send, before, 'a click sends nothing and costs nothing');
 });
 test('AI-02 plus: on the opening screen the hero examples are untouched and the plus works', () => {
   const f = heroFixture(); const c = f.panel;
-  assert.ok(findAll(c.examplesEl, i => i.tag === 'button').length > 0, 'the empty-map examples stay'); assert.equal(plusBtn(f).hidden, false);
+  assert.ok(findAll(c.startWays.tilesEl, i => i.tag === 'button').length > 0, 'the empty-map examples stay'); assert.equal(plusBtn(f).hidden, false);
   plusBtn(f).click(); assert.equal(plusMenu(f).hidden, false);
 });
 
@@ -3211,7 +3212,7 @@ integrationTest('opening screen: removing the only item does not take the keyboa
 integrationTest('UX B6: on the opening screen the model menu is in the composer after the message field (never in the head row); the head row is hidden there and shows again in the window', async () => {
   const h = await harness({ empty: true }); await h.view.mapWrite.hydrate(); h.repaint(); const chat = h.view.chat; assert.equal(chat.isHero, true);
   const body = () => chat.bodyEl.children;
-  if (chat.emptyMapEl.hidden === false) { assert.equal(body().at(-1), chat.heroActionsEl, 'the button row is last in the body (the head row now stays on top, AI-06)'); assert.equal(body()[0], chat.headEl, 'the head row is first'); assert.equal(chat.heroActionsEl.children[0], chat.openingTip.advice.el, 'the first install\'s advice comes first'); assert.equal(chat.heroActionsEl.children[1], chat.openingTip.lineEl, 'the example line sits between the field and the tiles'); assert.equal(chat.heroActionsEl.children[2], chat.examplesEl, 'the examples follow it'); assert.equal(chat.heroActionsEl.children[3], chat.emptyMapEl, 'the empty-map button is last'); }
+  if (chat.emptyMapEl.hidden === false) { assert.equal(body().at(-1), chat.heroActionsEl, 'the button row is last in the body (the head row now stays on top, AI-06)'); assert.equal(body()[0], chat.headEl, 'the head row is first'); assert.equal(chat.heroActionsEl.children[0], chat.openingTip.advice.el, 'the first install\'s advice comes first'); assert.equal(chat.heroActionsEl.children[1], chat.openingTip.lineEl, 'the example line sits between the field and the tiles'); assert.equal(chat.heroActionsEl.children[2], chat.startWays.tilesEl, 'the examples follow it'); assert.equal(chat.heroActionsEl.children[3], chat.startWays.toggleEl); assert.equal(chat.heroActionsEl.children[4], chat.emptyMapEl); assert.equal(chat.heroActionsEl.children[5], chat.startWays.moreEl, 'the rows open under the key that was pressed'); }
   assert.ok(chat.headEl.hasClass('is-hero'), 'the head row is hidden on the opening screen'); assert.equal(find(chat.headEl, i => i === modelBtn(chat)), undefined, 'the model menu is not in the head row');
   const order = findAll(chat.bodyEl, i => i === chat.heroTitleEl || i === chat.inputEl || i === modelBtn(chat)).map(i => i === chat.heroTitleEl ? 'title' : i === chat.inputEl ? 'input' : 'model');
   eq(order, ['title', 'input', 'model'], 'reading and Tab order: the question, the field, then the model');
@@ -3275,16 +3276,40 @@ function heroFixture(extra = {}) {
 }
 const exampleButtons = chat => {
   const input = chat.inputEl; input.setSelectionRange = (a, b) => { input.selectionStart = a; input.selectionEnd = b; };
-  return findAll(chat.examplesEl, i => i.tag === 'button' && hasClass(i, 'vam-map-chat-example'));
+  return findAll(chat.startWays.tilesEl, i => i.tag === 'button' && hasClass(i, 'vam-map-chat-example'));
 };
+const wayButtons = chat => findAll(chat.startWays.moreEl, i => i.tag === 'button');
+test('more ways to start: folded behind one key; each row opens its own window and sends nothing; without a port there is neither key nor row; the language of the rows follows', () => {
+  const none = heroFixture().panel.startWays; assert.equal(none.toggleEl.hidden, true); assert.equal(none.moreEl.hidden, true); assert.equal(none.moreEl.children.length, 0);
+  const opened = []; const f = heroFixture({ startWay: way => opened.push(way) }); const ways = f.panel.startWays;
+  assert.equal(ways.toggleEl.hidden, false); assert.equal(ways.moreEl.hidden, true); assert.equal(ways.toggleEl.attrs['aria-expanded'], 'false');
+  ways.toggleEl.click(); assert.equal(ways.moreEl.hidden, false); assert.equal(ways.toggleEl.attrs['aria-expanded'], 'true');
+  for (const row of wayButtons(f.panel)) { assert.ok(find(row, i => hasClass(i, 'vam-map-chat-way-when')).text.length > 0, 'says when to use it'); row.click(); }
+  assert.deepEqual(opened, ['question', 'picture', 'outline', 'file']); assert.equal(f.calls.send, 0);
+  ways.render(); assert.equal(ways.moreEl.hidden, false, 'drawing the texts again leaves it open'); assert.equal(wayButtons(f.panel).length, 4, 'and doubles nothing');
+  ways.toggleEl.click(); assert.equal(ways.moreEl.hidden, true);
+});
+integrationTest('my own picture from the opening screen: one picture goes on the map and is chosen for the chat, its sentence waits unsent; words already typed stay; a cancelled chooser changes nothing', async () => {
+  for (const typed of ['', 'my own words', 'tile']) {
+    const h = await harness({ empty: true }); await h.view.mapWrite.hydrate(); h.repaint(); const chat = h.view.chat; const input = chat.inputEl; input.setSelectionRange = () => {};
+    let asked = 0; h.control.reply = async () => { asked++; return { reply: 'ok', actions: [], rejected: [] }; };
+    let done; h.plugin.aiCalls ??= {}; h.plugin.aiCalls.capabilitiesFor = () => ({ imageInput: true }); h.plugin.currentModelChoice ??= () => ({ model: "" }); h.view.mapCanvas.stagePoint = () => ({ x: 0, y: 0 }); h.view.imageDrop.openCanvasImagePicker = (_point, placed) => { done = placed; };
+    if (typed === 'tile') exampleButtons(chat)[5].click(); else if (typed) h.type(typed); const before = input.value;
+    wayButtons(chat)[1].click(); assert.equal(typeof done, 'function', 'asks for one picture'); assert.equal(input.value, before, 'nothing changes while the chooser is open');
+    h.view.map.canvasItems = [{ kind: 'image', id: 'img-1', path: 'a.png', x: 0, y: 0, w: 100, h: 60 }]; h.repaint(); let fits = 0; h.view.mapCamera.fit = () => { fits++; }; done('img-1'); assert.equal(fits, 1, 'the picture is brought into view beside the chat');
+    assert.equal(h.view.chatPicture.chatImageId, 'img-1'); assert.equal(chat.isHero, false); assert.equal(chat.isOpen, true);
+    if (typed === 'my own words') assert.equal(input.value, typed); else { assert.match(input.value, /Mark every part of this picture/, 'a sentence VAM filled in gives way'); }
+    assert.equal(asked, 0);
+  }
+});
 // ---- opening screen: the example line over the tiles, for someone who has no AI yet ------------------------------------------
 const lineButtons = chat => findAll(chat.openingTip.lineEl, i => i.tag === 'button');
 const entryPort = () => { const log = []; const state = { visible: true }; return { log, state, port: { visible: () => state.visible, open: () => log.push('open'), dismiss: () => { log.push('dismiss'); state.visible = false; }, lookAgain: () => log.push('look') } }; };
 test('example line: no port, no line; with one, a link and a close key sit between the field and the tiles; neither sends, and a redraw keeps the same link', () => {
   const none = heroFixture(); assert.equal(none.panel.openingTip.lineEl.hidden, true); assert.equal(lineButtons(none.panel).length, 0);
   const e = entryPort(); const f = heroFixture({ exampleEntry: e.port }); const c = f.panel; const line = c.openingTip.lineEl;
-  assert.equal(line.hidden, false); assert.equal(c.heroActionsEl.children.indexOf(line), c.heroActionsEl.children.indexOf(c.examplesEl) - 1, 'directly before the tiles');
-  const [link, close] = lineButtons(c); assert.equal(lineButtons(c).length, 2); assert.equal(link.text, 'No AI connected? See an example'); assert.equal(exampleButtons(c).length, 4, 'the four tiles are unchanged');
+  assert.equal(line.hidden, false); assert.equal(c.heroActionsEl.children.indexOf(line), c.heroActionsEl.children.indexOf(c.startWays.tilesEl) - 1, 'directly before the tiles');
+  const [link, close] = lineButtons(c); assert.equal(lineButtons(c).length, 2); assert.equal(link.text, 'No AI connected? See an example'); assert.equal(exampleButtons(c).length, 6, 'the tiles are unchanged');
   c.openingTip.render(); assert.equal(lineButtons(c)[0], link, 'not rebuilt: the keyboard focus stays'); c.openingTip.windowFocused(); link.click(); assert.equal(line.hidden, false, 'opening keeps it');
   close.click(); assert.equal(line.hidden, true); assert.equal(lineButtons(c).length, 0); c.openingTip.windowFocused(); assert.deepEqual(e.log, ['look', 'open', 'dismiss'], 'no look for the tools once the line is gone'); assert.equal(f.calls.send, 0);
 });
@@ -3415,6 +3440,8 @@ test('Book entry 12: the examples are in Traditional Chinese: each label fills i
     [/學一個新領域/, '我想在兩週內搞懂「主題」，先幫我排出要學什麼、先後順序', '主題'],
     [/比較幾個選項/, '我在「A」和「B」之間猶豫，幫我攤開要比較的面向', 'A'],
     [/規劃一件事/, '我要「做一件事」，幫我拆出要準備和決定的事', '做一件事'],
+    [/從一張圖片展開/, '幫我找一張「背部肌肉」的圖片當作最上層卡片，在每個部位設置錨點，再替每個部位做一張卡片', '背部肌肉'],
+    [/拆成一個個小概念/, '幫我把「主題」拆成心智圖：一層一層往下拆，直到每個最末端的卡片都是一個原子概念——只講一件事、不能再拆、單獨看也懂', '主題'],
     [/做一本圖文書/, '我想做一本關於「主題」的圖文書，先幫我建大綱', '主題']
   ];
   assert.equal(buttons.length, rows.length);
@@ -3649,7 +3676,7 @@ integrationTest('UX B9: an empty map leaves out "Select several cards" and the g
 
 test('map chat composer: the suggestion layout symbols, host.suggestions and the old suggestion / example translation keys are gone', () => {
   const layout = load('core/map-chat-layout.ts'); for (const name of ['chatSuggestionKeys', 'chatSuggestionFill', 'MAP_CHAT_EXAMPLE_KEYS', 'MAP_CHAT_OPEN_ENDED_KEYS']) assert.equal(name in layout, false, name);
-  for (const name of ['en', 'zh-TW', 'zh-CN']) assert.doesNotMatch(fs.readFileSync(path.join(root, 'i18n', `${name}.ts`), 'utf8'), /"ui\.map_chat_(suggest|example_(research|decide|notes|image|atomic|bottomup)[_"])/, name);
+  for (const name of ['en', 'zh-TW', 'zh-CN']) assert.doesNotMatch(fs.readFileSync(path.join(root, 'i18n', `${name}.ts`), 'utf8'), /"ui\.map_chat_(suggest|example_(research|decide|notes|bottomup)[_"])/, name);
 });
 
 // ---- keyboard ------------------------------------------------------------------------------------------------------

@@ -31,6 +31,7 @@ import {
   CommitStaleError,
   commitAnalysisTree
 } from "../../core/analysis-commit";
+import { clearOfTexts } from "../../map-layout-text";
 import { addAnalysisTree, analysisTreeNode } from "../../core/analysis-commit-here";
 import { AnalysisDraftError } from "../../core/analysis-draft-service";
 import { BookTreeBuild } from "./book-tree-build";
@@ -283,12 +284,19 @@ export class AnalysisTreeBuild {
             }
           },
           (nodes, copies, current) =>
-            addAnalysisTree(
-              nodes.filter(node => !copies.some(copy => copy.id === node.id)),
-              copies,
-              this.host.cardHeightOf(),
-              layoutOf(current)
-            )
+            clearOfTexts(
+              {
+                nodes: addAnalysisTree(
+                  nodes.filter(node => !copies.some(copy => copy.id === node.id)),
+                  copies,
+                  this.host.cardHeightOf(),
+                  layoutOf(current)
+                ),
+                items: current.canvasItems ?? []
+              },
+              new Set(copies.map(copy => copy.id)),
+              this.host.cardHeightOf()
+            ).nodes
         );
         const root = tops[0];
         if (!root) throw new Error(t("ui.analysis_review_cancelled"));

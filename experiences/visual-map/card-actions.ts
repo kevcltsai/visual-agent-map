@@ -1083,7 +1083,7 @@ const ACTIONS: readonly CardAction[] = [
     icon: "trash",
     warning: true,
     scope: ["multi"],
-    surfaces: ["more"],
+    surfaces: ["more", "key"],
     order: 390,
     group: 2,
     available: ctx =>

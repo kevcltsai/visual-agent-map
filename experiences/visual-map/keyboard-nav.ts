@@ -297,11 +297,12 @@ export class KeyboardNav {
    */
   cardKeyAction(
     id: CardActionId,
-    node: MapNode,
+    /** The card, or the picked cards. */
+    target: MapNode | readonly string[],
     event?: KeyboardEvent,
     options?: CardActionRunOptions
   ): (() => void) | null | undefined {
-    const entry = actionsFor("key", this.host.cardActionContext(node)).find(row => row.action.id === id);
+    const entry = actionsFor("key", this.host.cardActionContext(target)).find(row => row.action.id === id);
     if (!entry) return undefined;
     if (!entry.availability.ok) {
       if (entry.availability.reasonKey === CARD_ACTION_REASONS.merging && !event?.repeat)
@@ -309,8 +310,13 @@ export class KeyboardNav {
       // The key is taken (F2 would otherwise rename the open file) and says why.
       if (entry.availability.reasonKey === CARD_ACTION_REASONS.plainTab)
         return () => void (event?.repeat || new Notice(t("ui.card_action_off_plain_tab")));
+      // The picked cards stay picked, so the key would look dead.
+      if (id === "remove-selected") {
+        const { reasonKey, reasonArgs = [] } = entry.availability;
+        return () => void new Notice(t(reasonKey, ...reasonArgs));
+      }
       return null;
     }
-    return () => entry.action.run({ ...this.host.cardActionContext(node), surface: "key" }, options);
+    return () => entry.action.run({ ...this.host.cardActionContext(target), surface: "key" }, options);
   }
 }

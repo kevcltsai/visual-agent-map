@@ -3,6 +3,7 @@ import { type MapCanvas } from "./map-canvas";
 import { type MapLayout } from "./map-layout";
 import { type CanvasImageLayer } from "./canvas-image-layer";
 import { type MapDocument, type MapNode, descendants } from "../../map-model";
+import { bracketRanges, keepBrackets } from "./branch-marks";
 import { childIndex, walkDescendants } from "../../map-graph";
 import { layoutOf, reorderTopLevel } from "../../map-layout";
 
@@ -48,10 +49,12 @@ export class CardDrop {
     return map => {
       const current = map.nodes.find(n => n.id === nodeId);
       if (!current) return;
+      const over = bracketRanges(map);
       // A first-level topic dragged in a timeline map is a change of order: re-order, then lay the map out again.
       const root = current.parentId ? map.nodes.find(n => n.id === current.parentId) : undefined;
       if (!map.aim && layoutOf(map).direction === "timeline" && root && !root.parentId && !current.afterTextId) {
         map.nodes = reorderTopLevel(map.nodes, root.id, current.id, centerX);
+        keepBrackets(map, over, new Set([nodeId]));
         this.mapLayout.arrangeAll(map);
         return;
       }
@@ -62,6 +65,7 @@ export class CardDrop {
         this.placeDroppedCard(map, current, position);
         this.mapLayout.cardsGrew(map, new Set([current.id]), "dropped");
       } else this.placeDroppedCard(map, current, { x: position.x + clear.x, y: position.y + clear.y });
+      keepBrackets(map, over, new Set([nodeId]));
     };
   }
   /**
@@ -125,6 +129,7 @@ export class CardDrop {
         });
       // Like a single dropped card: the group takes its place among its siblings, so Auto layout keeps the new order.
       if (map.aim) return;
+      const over = bracketRanges(map);
       const rows = new Map<string, { x: number; y: number }>();
       const aligned = new Set<string>();
       const dropped = new Set(from.keys());
@@ -136,6 +141,7 @@ export class CardDrop {
       }
       for (const parentId of aligned) map.nodes = this.mapLayout.onScreenSiblingOrder(map, parentId);
       this.reorderDroppedByRow(map, rows);
+      keepBrackets(map, over, dropped);
       if (inPlace) this.mapLayout.cardsGrew(map, new Set(from.keys()), "dropped");
     };
   }

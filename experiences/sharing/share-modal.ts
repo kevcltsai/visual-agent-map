@@ -602,16 +602,16 @@ export class ShareModal extends Modal {
       this.estimateMemo = null;
       this.applyTranslation();
       // Saved at once only when nothing is left to look at or to choose: every part of the text translated, the file passed
-      // its checks, and the place is known (the browser's own save window opens only right after a press). Diagrams that
-      // kept their labels do not stop it: the user can change nothing about them, and the results say how many.
+      // its checks, and the place is known (the browser's own save window opens only right after a press). A diagram of a
+      // kind VAM cannot translate does not stop it: the user can change nothing about it, and the results say how many.
       this.waitsForUser =
         !this.place ||
         !this.result?.html ||
         outcome.languages.some(item => item.status !== "complete" || item.failedSegments > 0);
       this.render();
       (this.result?.html ? this.translateInfoEl : this.warningsEl)?.scrollIntoView?.({ block: "nearest" });
-      if (this.waitsForUser) new Notice(t("share.translate_done"));
-      else await this.save();
+      if (!this.waitsForUser) await this.save();
+      else if (this.result?.html || this.result?.modelNames) new Notice(t("share.translate_done"));
       if (!this.closed) this.saveButton.focus();
     } catch (error) {
       if (this.closed) return;
@@ -721,17 +721,16 @@ export class ShareModal extends Modal {
       container.createDiv({ text: t("share.translate_results"), cls: "vam-share-translate-heading" });
       for (const item of this.translation.languages) this.renderLanguageResult(container, item, host, note);
       const pieces = this.translationArg()?.pieces ?? [];
-      if (pieces.length) {
-        note(
-          t(
-            "share.translate_languages_included_0",
-            [String(this.sourceLanguage), ...pieces.map(piece => piece.language)]
-              .map(id => this.languageLabel(id))
-              .join(t("ui.list_separator"))
-          )
-        );
-        if (this.result?.html) note(t("share.translate_total_size_0", formatBytes(this.result.bytes)));
-      }
+      // Also when none of them goes in: the file would then hold the original alone.
+      note(
+        t(
+          "share.translate_languages_included_0",
+          [String(this.sourceLanguage), ...pieces.map(piece => piece.language)]
+            .map(id => this.languageLabel(id))
+            .join(t("ui.list_separator"))
+        )
+      );
+      if (pieces.length && this.result?.html) note(t("share.translate_total_size_0", formatBytes(this.result.bytes)));
       note(t("share.translate_images_note"));
     } else if (this.wantsTranslation) {
       const estimate = this.estimate();

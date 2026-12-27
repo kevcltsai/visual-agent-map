@@ -539,8 +539,12 @@ export class ShareTranslateService {
     }
     const top: ShareMapTranslation = { title: field(source.title, true) ?? source.title };
 
-    const totalSegments = body.texts.length + fields.texts.length;
-    const failedSegments = body.failed.size + fields.failed.size;
+    // The words in diagrams count too: a drawing with one of its five labels translated is not a finished one.
+    const totalSegments = groups.reduce((sum, group) => sum + group.texts.length, 0);
+    const failedSegments = groups.reduce((sum, group) => sum + group.failed.size, 0);
+    const nothingTranslated =
+      body.texts.length + fields.texts.length > 0 &&
+      body.failed.size + fields.failed.size === body.texts.length + fields.texts.length;
     const base = {
       language,
       model,
@@ -560,12 +564,11 @@ export class ShareTranslateService {
     );
     if (localRefs > 0 && !leakCategories.includes("wikilink")) leakCategories.push("wikilink");
     if (leakCategories.length) return { ...base, status: "blocked", leakCategories };
-    const status: ShareLanguageStatus =
-      totalSegments > 0 && failedSegments === totalSegments
-        ? "failed"
-        : isIncomplete(failedSegments, totalSegments) || fallbackNodes > 0
-          ? "incomplete"
-          : "complete";
+    const status: ShareLanguageStatus = nothingTranslated
+      ? "failed"
+      : isIncomplete(failedSegments, totalSegments) || fallbackNodes > 0
+        ? "incomplete"
+        : "complete";
     return { ...base, status, leakCategories: [], top, nodes };
   }
 }

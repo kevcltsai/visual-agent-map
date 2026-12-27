@@ -282,6 +282,25 @@ test('share dialog: the box that leaves pictures out is locked while AI translat
   await until(() => d.log.placed.length === 1 && !box().disabled, 'saved and free again');
 });
 
+test('share dialog: words in a diagram that AI did not give back count as not translated: the file waits, and says how many', async () => {
+  const nodes = manyNodes(2);
+  nodes[0].detailHtml += '<svg id="mm"><text>Start</text><text>Finish</text></svg>';
+  nodes[0].diagrams = [{ svgIndex: 0, source: 'flowchart TD\n A[Start] --> B[Finish]' }];
+  const label = text => text === 'Start' || text === 'Finish';
+  const faults = {
+    'one label': { drop: (request, item) => item.text === 'Finish' },
+    'the whole call': { fail: request => request.items.some(item => label(item.text)) }
+  };
+  for (const [name, fault] of Object.entries(faults)) {
+    const d = dialog({ exporter: fakeExporter({ nodes }), runner: fakeRunner(fault), place: () => '/Users/me/Desktop/trip.html' });
+    await translate(d, 'en');
+    await until(() => waiting.test(d.text()), `${name}: waits`);
+    await sleep(20);
+    assert.deepEqual(plain(d.log.placed), [], name);
+    assert.match(d.text(), new RegExp(`English: Incomplete: ${name === 'one label' ? 1 : 2} of `), name);
+  }
+});
+
 test('share dialog: a system without that save window waits for the press that may open one', async () => {
   const d = dialog({ place: () => { throw new Error('no window'); } });
   await translate(d, 'en');

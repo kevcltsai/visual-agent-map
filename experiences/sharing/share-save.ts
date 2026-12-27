@@ -67,7 +67,9 @@ export function browserSaveEnvironment(): SaveEnvironment {
       ? async suggestedName => {
           const answer = await remote.dialog!.showSaveDialog!(remote.getCurrentWindow?.(), {
             defaultPath: suggestedName,
-            filters: [{ name: "HTML", extensions: ["html"] }]
+            filters: [{ name: "HTML", extensions: ["html"] }],
+            // Linux asks before replacing a file only when told to; the other systems always do.
+            properties: ["showOverwriteConfirmation"]
           });
           return answer.canceled ? null : (answer.filePath ?? null);
         }

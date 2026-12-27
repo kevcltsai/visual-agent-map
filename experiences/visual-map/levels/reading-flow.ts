@@ -450,15 +450,19 @@ function headingsIn(body: HTMLElement | null): Map<string, HTMLElement> {
   }
   return found;
 }
-/** The point or the row of a table that starts with these words. */
-const startsWith = (body: HTMLElement | null, key: string): HTMLElement | undefined =>
-  Array.from(body?.querySelectorAll<HTMLElement>("li, p, td") ?? []).find(el =>
-    headingKey(el.textContent ?? "").startsWith(key)
-  );
+/** The point or the row of a table that starts with these words, else the paragraph that has them. */
+function startsWith(body: HTMLElement | null, key: string): HTMLElement | undefined {
+  const all = Array.from(body?.querySelectorAll<HTMLElement>("li, p, td") ?? []);
+  const says = (el: HTMLElement): string => headingKey(el.textContent ?? "");
+  return all.find(el => says(el).startsWith(key)) ?? all.find(el => says(el).includes(key));
+}
 
 function scrollToPart(flow: HTMLElement, body: HTMLElement | null, name?: string): void {
   const key = name ? headingKey(name) : "";
-  const to = key ? (headingsIn(body).get(key) ?? startsWith(body, key)) : undefined;
+  const headings = headingsIn(body);
+  // A point of a text with several parts says the name of its part first.
+  const part = [...headings].find(([heading]) => heading.length > 1 && key.startsWith(heading))?.[1];
+  const to = key ? (headings.get(key) ?? startsWith(body, key) ?? part) : undefined;
   // No such part, or none asked for: the text starts at the top of the page.
   if (!to) return;
   flow.scrollTop = topIn(flow, to) - UNDER_BAR;

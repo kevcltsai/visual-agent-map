@@ -9,7 +9,7 @@ import { pressTag } from "../card-marks";
 import { marksOf, UNMARKED, UNRATED, type LevelCard } from "./level-face";
 import type { LevelTree } from "./level-tree";
 import type { LevelViewHost } from "./level-host";
-import { leavesUnsaid, pointsOf } from "./card-points";
+import { pointsOf } from "./card-points";
 import { MapWords, readWords, type CardPart, type NoteWords } from "./card-words";
 import type { LevelPicture } from "./level-picture";
 import { PlannedCards } from "./planned-cards";
@@ -108,8 +108,7 @@ export class LevelCards {
     const own = this.once(`${id}|own`, [points, body], () => ownOf(points, body));
     const picture = this.pictureOf(id, own.own);
     const texts = [summary, said ? "" : (shown?.preview ?? ""), body ? note!.detail : ""] as const;
-    const bullets = this.once(`${id}|bullets`, texts, () => pointsOf(...texts));
-    const over = !!body && this.once(`${id}|over`, [bullets, own.own], () => leavesUnsaid(bullets, own.own));
+    const { points: bullets, over } = this.once(`${id}|bullets`, texts, () => pointsOf(...texts));
     return {
       id,
       title: this.titleOf(id),

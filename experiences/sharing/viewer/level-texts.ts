@@ -1,6 +1,6 @@
 // What each card says in 「閱讀」 on the exported page. The map reads it from the Markdown of the notes (levels/level-cards.ts); the page has the
 // texts as the notes looked, and beside them what only the Markdown could tell (share-levels.ts).
-import { cardSummary } from "../../../core/deep-summary";
+import { cardSummary, sentenceWithList } from "../../../core/deep-summary";
 import type { CardDepth } from "../../../core/card-depth";
 import type { CardPart } from "../../visual-map/levels/card-words";
 import { marksOf, UNMARKED, UNRATED, type LevelCard } from "../../visual-map/levels/level-face";
@@ -104,9 +104,13 @@ export function createLevelTexts(host: LevelTextsHost, told: NonNullable<SharePa
     });
   };
 
-  /** They are not translated: in another language the names of the sections, which are, stand there. */
-  const bulletsIn = ({ bullets }: ShareReading): string[] =>
-    host.translated() || !Array.isArray(bullets) ? [] : (bullets as unknown[]).filter(each => typeof each === "string");
+  /** In another language only the summary is translated, with its own points: the names of the sections stand there for the others. */
+  const bulletsIn = ({ bullets }: ShareReading, summary: string): readonly string[] =>
+    host.translated()
+      ? (sentenceWithList(summary)?.points ?? [])
+      : !Array.isArray(bullets)
+        ? []
+        : (bullets as unknown[]).filter(each => typeof each === "string");
 
   const flat = (summary: string): string =>
     told.tabs ? cardSummary(summary) : cardSummary(summary).replace(/\n\s*\n/g, "\n");
@@ -173,7 +177,7 @@ export function createLevelTexts(host: LevelTextsHost, told: NonNullable<SharePa
       tag: mark.tag && { ...mark.tag, text: host.ui().unsourced },
       kind: drawn?.querySelector(".vam-node-header > .vam-hypothesis-tag:not(.vam-card-markers)")?.textContent ?? "",
       below,
-      bullets: bulletsIn(says),
+      bullets: bulletsIn(says, summary),
       ...(says.over === true && !host.translated() ? { over: true } : {}),
       parts: below.length ? [] : partsIn(id, says.beside),
       trust: ([1, 2, 3] as unknown[]).includes(item.trust) ? item.trust : undefined,

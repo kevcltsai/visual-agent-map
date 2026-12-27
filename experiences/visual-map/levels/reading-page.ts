@@ -180,7 +180,7 @@ function drawKids(root: HTMLElement, kids: readonly LevelCard[], actions: Readin
     // A picture, a table and a list say it as they are; a whole paragraph is read as points.
     if (/^\s*(?:[-*+|]|\d+[.)]\s|!\[)/m.test(kid.points))
       actions.markdown(kid.points, big.createDiv("vam-read-card-points vam-hover-markdown"), kid.id);
-    else if (kid.bullets.length) drawPoints(big.createDiv("vam-read-card-points"), kid.bullets, MOST_ON_CARD);
+    else if (kid.bullets.length) drawPoints(big.createDiv("vam-read-card-points is-list"), kid.bullets, MOST_ON_CARD);
     else big.addClass("is-short");
     if (kid.planned) continue;
     big.addEventListener("click", event => {

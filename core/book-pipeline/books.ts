@@ -164,11 +164,11 @@ export function openBook(map: BooksHolder & Pick<BookMap, "nodes">, rootId: stri
   else addBook(map, rootId);
 }
 
-/** The first book put aside whose tree is on the map; without any book tree, the first one put aside. */
+/** The first book put aside whose tree is on the map; without any book tree, the first one with cards on it. */
 function bookToOpen(map: BooksHolder & Pick<BookMap, "nodes">): string | undefined {
   const parked = bookIds(map).filter(id => id !== activeBookId(map) && bookRecord(map, id) !== undefined);
   const trees = bookTreeRoots(map.nodes);
-  if (!trees.length) return parked[0];
+  if (!trees.length) return parked.find(id => !hasNoCard(map.nodes, bookRecord(map, id)));
   return parked.find(id => trees.some(root => bookIdOfTree(map, root.id) === id));
 }
 
@@ -181,24 +181,50 @@ export function closeBook(map: BooksHolder & Pick<BookMap, "nodes">): void {
 }
 
 /**
+ * Saves the record of the run `runId` where that run's record is, whichever book is open by now (its tree may have been deleted while it
+ * was written); a run whose record is gone saves nothing. `make` gets the record the map has.
+ */
+export function saveRunRecord(map: BooksHolder, runId: string, make: (saved: unknown) => unknown): void {
+  const holdsRun = (id: string): boolean => {
+    const record = bookRecord(map, id);
+    return isRecord(record) && record.runId === runId;
+  };
+  const id = bookIds(map).find(holdsRun) ?? (map.bookPipeline === undefined ? activeBookId(map) : undefined);
+  if (id !== undefined) setBookRecord(map, id, make(bookRecord(map, id)));
+}
+
+/** Whether nothing writes this record by itself: the run is over, waits for the owner, was stopped or paused. */
+const atRest = (record: unknown): boolean =>
+  !isRecord(record) || record.status !== "running" || record.phase === "done" || record.phase === "gate1";
+
+/** Whether the record lists cards and none of them is on the map. */
+const hasNoCard = (nodes: BookMap["nodes"], record: unknown): boolean => {
+  const order = isRecord(record) && Array.isArray(record.order) ? record.order : [];
+  return order.length > 0 && !nodes.some(node => order.includes(node.id));
+};
+
+/**
  * Keeps the records with their trees after an edit of the map, whatever way the edit came: when the open book's tree has left the map its
  * record is put aside (a tree that comes back finds it), so it is never read as the record of another tree; and with no book open, a book
- * whose tree is on the map is opened. `before` is the map the edit started from. Changes `map` in place.
+ * whose tree is on the map is opened. A run at work keeps its record open until it has paused by itself (it sees the missing cards).
+ * `before` is the map the edit started from. Changes `map` in place.
  */
 export function settleBooks(map: BooksHolder & Pick<BookMap, "nodes">, before: BookMap): void {
+  const trees = bookTreeRoots(map.nodes);
   if (map.bookPipeline === undefined) {
     if (!isRecord(map.bookPipelines) || before.nodes.length >= map.nodes.length) return;
-    const back = bookTreeRoots(map.nodes).find(
-      root => !before.nodes.some(node => node.id === root.id) && bookIdOfTree(map, root.id)
-    );
+    const back = trees.find(root => !before.nodes.some(node => node.id === root.id) && bookIdOfTree(map, root.id));
     const id = back && bookIdOfTree(map, back.id);
     if (id) activateBook(map, id);
     return;
   }
+  if (!atRest(map.bookPipeline)) return;
   const open = before.bookPipeline === undefined ? undefined : openBookRoot(before);
-  if (!open || map.nodes.some(node => node.id === open.id)) return;
+  const left = open !== undefined && !map.nodes.some(node => node.id === open.id);
+  // The tree left while the run was at work: now that it rests, another book tree must not be taken for its own.
+  if (!left && !(trees.length && hasNoCard(map.nodes, map.bookPipeline))) return;
   const next = bookToOpen(map);
-  if (next && bookTreeRoots(map.nodes).length) activateBook(map, next);
+  if (next && trees.length) activateBook(map, next);
   else addBook(map);
 }
 

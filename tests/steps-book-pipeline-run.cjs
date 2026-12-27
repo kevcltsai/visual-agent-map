@@ -1995,6 +1995,35 @@ test('a book tree removed the ordinary way takes its record along: the bar never
   assert.equal((await read()).bookPipeline, undefined, 'the book of a tree that is not on the map is not opened');
 });
 
+test('deleting the tree of the book being written: the run saves its pause under its own book, the finished one keeps its record', async () => {
+  const r = await rig({ titles: FOUR });
+  const [a, a1, b, b1] = r.nodes.map(n => n.id);
+  await r.repo.updateMap(r.mapPath, d => {
+    const at = id => d.nodes.find(n => n.id === id);
+    at(a).treeKind = 'book'; at(a1).parentId = a; at(b).treeKind = 'book'; at(b).parentId = null; at(b1).parentId = b;
+  });
+  const plan = r.script.global;
+  let cards = [a, a1], during = async () => {};
+  r.script.global = async (...args) => { await during(); const made = await plan(...args); return { ...made, cards: made.cards.filter(c => cards.includes(c.id)) }; };
+  await r.runs.start(r.mapPath, { tree: a });
+  await confirmDone(r.runs, r.mapPath);
+  const read = () => r.repo.readMap(r.mapPath);
+  const finished = JSON.stringify((await read()).bookPipeline);
+  cards = [b, b1];
+  let booksChanged;
+  during = async () => {
+    const was = JSON.stringify([(await read()).bookPipelines, (await read()).activeBookId]);
+    await r.repo.updateMap(r.mapPath, d => { d.nodes = d.nodes.filter(n => ![b, b1].includes(n.id)); });
+    booksChanged = JSON.stringify([(await read()).bookPipelines, (await read()).activeBookId]) !== was;
+  };
+  await r.runs.start(r.mapPath, { tree: b }).catch(() => undefined); await settle();
+  assert.equal(booksChanged, false, 'the deletion itself touches no book: it can still be undone after the run has saved');
+  const map = await read();
+  assert.equal(JSON.stringify(map.bookPipeline), finished, 'the finished book is open, as it was');
+  assert.deepEqual(Object.values(map.bookPipelines).map(x => x.status), ['stopped'], 'the other one waits under its own id');
+  assert.equal(Object.keys(map.bookPipelines)[0], b);
+});
+
 test('one book tree left on the map: the record of other cards is not taken for its book', () => {
   const card = (id, parentId, treeKind) => ({ id, parentId, ...(treeKind ? { treeKind } : {}) });
   const { bookRootOf, bookScopeNodes } = S.load('core/book-tree.ts');

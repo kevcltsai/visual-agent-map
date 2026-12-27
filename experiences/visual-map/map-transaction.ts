@@ -798,10 +798,12 @@ export function begin(deps: TransactionDeps): Transaction {
       const undoing = direction === "undo";
       const maps = records.map(record => {
         const restore = snapshots.get(record.mapPath)!,
-          write = undoing ? record.before : record.after;
+          target = undoing ? record.before : record.after,
+          write = keepsBooks ? withBooksOf(target, restore) : target;
+        if (keepsBooks) settleBooks(write, restore);
         return {
           mapPath: record.mapPath,
-          write: keepsBooks ? withBooksOf(write, restore) : write,
+          write,
           restore,
           preserveViewport: true
         };

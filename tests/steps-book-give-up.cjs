@@ -160,6 +160,23 @@ test('deleting the book tree like any other branch does not leave its record on 
   assert.ok(back.nodes.some(n => n.id === h.ids.Book));
 });
 
+test('deleting the book tree while it is written can be undone after the run saved, and the book is open again', async () => {
+  const h = await harness();
+  const run = extra => map => { map.bookPipeline = { ...map.bookPipeline, status: 'running', ...extra }; };
+  await h.repo.updateMap(MAP, run({}));
+  h.view.map = await h.repo.readMap(MAP);
+  await h.view.mapWrite.hydrate();
+  await h.view.topicRemoval.removeToUnassigned(h.view.map.nodes.find(n => n.id === h.ids.Book), true);
+  assert.equal((await h.repo.readMap(MAP)).bookPipeline.runId, 'run-1', 'the run at work keeps its record');
+  await h.repo.updateMap(MAP, run({ status: 'stopped', pauseReason: 'map', revision: 9 }));
+  h.view.map = await h.repo.readMap(MAP);
+  h.view.session.history.bookSaved();
+  await h.view.historyTravel.travel(false);
+  const back = await h.repo.readMap(MAP);
+  assert.ok(back.nodes.some(n => n.id === h.ids.Book), 'undo still works');
+  assert.deepEqual([back.bookPipeline.runId, back.bookPipeline.revision], ['run-1', 9], 'with the progress the run saved');
+});
+
 test('words typed in a parked chapter after giving up survive the undo', async () => {
   const h = await harness();
   await h.view.topicRemoval.removeBookTree(MAP, 'run-1');

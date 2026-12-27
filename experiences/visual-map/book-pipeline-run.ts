@@ -166,7 +166,7 @@ import {
 import { BookPipelineRunError, internalCode, type BookRunRefusal } from "./book-pipeline-run-error";
 import { CoverMigration } from "./book-cover-migration";
 import { bookReadingOrder } from "./presentation-order";
-import { closeBook, openBook } from "../../core/book-pipeline/books";
+import { closeBook, openBook, saveRunRecord } from "../../core/book-pipeline/books";
 import { clearBookPlan } from "./book-plan-clear";
 import { bookParentOf, type StructureNode } from "../../core/book-pipeline/structure-edit";
 import type { StructureResult, StructureWork } from "./book-structure-port";
@@ -1541,12 +1541,12 @@ export class BookPipelineRuns {
       if (this.dead(drive) || drive.store.isDisposed) return;
       const lines = this.pendingTrace.get(drive.mapPath);
       await this.ports.updateMap(drive.mapPath, doc => {
-        // The gate-press trace is written beside the drive's state: a state write keeps the trace the file has now (not the copy the
-        // drive loaded) and carries the applied-press lines that wait for this write.
-        const kept = (doc.bookPipeline as { gateTrace?: string[] } | undefined)?.gateTrace;
-        const own = lines?.runId === state.runId ? lines.lines : [];
-        const trace = [...(kept ?? []), ...own].slice(-GATE_TRACE_MAX);
-        doc.bookPipeline = trace.length ? { ...state, gateTrace: trace } : state;
+        // The gate-press trace is kept as the file has it now, with the applied-press lines that wait for this write.
+        saveRunRecord(doc, state.runId, saved => {
+          const kept = (saved as { gateTrace?: string[] } | undefined)?.gateTrace ?? [];
+          const trace = [...kept, ...(lines?.runId === state.runId ? lines.lines : [])].slice(-GATE_TRACE_MAX);
+          return trace.length ? { ...state, gateTrace: trace } : state;
+        });
       });
       if (lines && this.pendingTrace.get(drive.mapPath) === lines) this.pendingTrace.delete(drive.mapPath);
       // A new phase or a stop/resume changes what the chapter notes should say (the trial hint, the review box).

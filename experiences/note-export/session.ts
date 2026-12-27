@@ -19,7 +19,7 @@ import type { FilePart } from "./clean";
 import { fileName, freeName, nameKey } from "./names";
 import type { ExportBatch, ExportRecords, ExportStep } from "./records";
 import { FIRST_OPTIONS, type ExportCard, type ExportOptions, type NoteParts, type NoteRecord } from "./types";
-import { hashOf, takeBack } from "./undo";
+import { hashOf, recover, takeBack } from "./undo";
 import type { VaultFiles } from "./vaults";
 
 /**
@@ -42,7 +42,7 @@ export interface Exported {
   updated: number;
   /** The list of notes: made, brought up to date, or left alone because the user changed it. */
   index: "made" | "updated" | "edited" | "none";
-  /** The first note written. */
+  /** What to open: the list when there is a new one, else the first note written. */
   first: string;
   batch: ExportBatch;
 }
@@ -52,12 +52,24 @@ interface Known {
   now: string | undefined;
 }
 
+/** An export that did not come out. `left`: how many notes stayed because the user had just changed them; "stuck": not all taken back. */
+export class ExportStopped extends Error {
+  constructor(
+    cause: unknown,
+    readonly left: number | "stuck"
+  ) {
+    super("the export stopped", { cause });
+  }
+}
+
 export class ExportSession {
   readonly tree: CardTree;
   readonly rows: readonly { id: string; depth: number }[];
   private picked = new Set<string>();
   options: ExportOptions = { ...FIRST_OPTIONS };
   folder = "";
+  /** The user wants the note that lists the others. */
+  withIndex = true;
   vault: VaultFiles | undefined;
   /** What every row asks for again and again; gone with the next change. */
   private nameList: Map<string, string> | undefined;
@@ -78,6 +90,10 @@ export class ExportSession {
 
   /** Goes to a vault (undefined: none chosen). An export that was cut off is taken back first. */
   async useVault(vault: VaultFiles | undefined): Promise<void> {
+    if (vault && this.records.pending(vault.place.root).length) {
+      await this.records.alone(() => recover(this.records, vault.place.root));
+      await vault.scan();
+    }
     this.vault = vault;
     await this.look();
   }
@@ -90,14 +106,14 @@ export class ExportSession {
     for (const record of Object.values(this.records.of(vault.place.root))) {
       const now = await vault.read(record.path);
       const status =
-        now === undefined ? "gone" : untouched(record.text, now, record.titled, vault.hasNote) ? "clean" : "edited";
+        now === undefined ? "gone" : untouched(record.text, now, record.titled, vault.leadsTo) ? "clean" : "edited";
       this.known.set(record.id, { record, now, status });
       if (now === undefined) continue;
       const was = splitLinks(record.text).targets;
       const is = splitLinks(now).targets;
       if (was.length === is.length)
         was.forEach((target, at) => {
-          if (target !== is[at] && !vault.hasNote(linkName(target)))
+          if (target !== is[at] && !vault.leadsTo(target) && vault.leadsTo(is[at]))
             this.renamed.set(linkName(target), linkName(is[at]));
         });
     }
@@ -116,6 +132,10 @@ export class ExportSession {
   pick(id: string, on: boolean): void {
     if (on) this.picked.add(id);
     else this.picked.delete(id);
+    this.changed();
+  }
+  pickAll(on: boolean): void {
+    this.picked = new Set(on ? this.rows.map(row => row.id) : []);
     this.changed();
   }
 
@@ -192,6 +212,11 @@ export class ExportSession {
     if (!this.writesOver(INDEX)) names.set(INDEX, freeName(fileName(words.index(mapTitle)) || INDEX, taken, ".md"));
     else names.set(INDEX, basename(this.known.get(INDEX)!.record.path, ".md"));
     return (this.nameList = names);
+  }
+  /** A note's name without the map's name behind it. */
+  shortName(name: string): string {
+    const map = fileName(this.source.words.titleOf("", this.source.mapTitle));
+    return name.endsWith(map) ? name.slice(0, -map.length).trimEnd() : name;
   }
   /** A title of the user's; "" goes back to the card's own. Only for a card that has no note there yet. */
   rename(id: string, title: string): void {
@@ -285,7 +310,7 @@ export class ExportSession {
       id => (!this.picked.has(id) && this.known.get(id)?.record) || this.tree.card(id)
     );
   }
-  /** Two notes or more get one that lists them. "edited": the user changed it, so it is left alone. */
+  /** Two notes or more get one that lists them, unless the user wants none. "edited": the user changed it, so it is left alone. */
   indexState(): "new" | "there" | "edited" | "none" {
     const known = this.known.get(INDEX);
     if (known) return known.status === "clean" ? "there" : known.status === "edited" ? "edited" : "none";
@@ -293,9 +318,15 @@ export class ExportSession {
   }
 
   /** Writes the ticked cards. It either comes out whole or leaves everything as it was. */
-  async run(): Promise<Exported> {
+  run(): Promise<Exported> {
+    return this.records.alone(() => this.write());
+  }
+  private async write(): Promise<Exported> {
     const vault = this.vault!;
     // The user may have written in that vault while the window was open.
+    await vault.mustBeThere();
+    await recover(this.records, vault.place.root);
+    await vault.scan();
     await this.look();
     const { words, today } = this.source;
     const ids = this.rows.map(row => row.id).filter(id => this.picked.has(id));
@@ -338,7 +369,9 @@ export class ExportSession {
       const card = this.tree.card(id);
       const known = this.known.get(id);
       const found = this.compose(id, () => "", undefined, names).files;
-      for (const from of found.values()) if (!copies.has(from)) copies.set(from, await this.placeOf(from, taken));
+      const folder = this.writesOver(id) ? posix.dirname(known!.record.path).replace(/^\.$/, "") : this.folder;
+      for (const [ref, from] of found)
+        if (!copies.has(from)) copies.set(from, await this.placeOf(from, known?.record.files[ref], folder, taken));
       const { parts } = this.compose(
         id,
         ({ label, embed, cell }, from) => this.linkTo(copies.get(from)!.path, label, embed, cell, id, names),
@@ -360,7 +393,7 @@ export class ExportSession {
     }
     const added = batch.steps.filter(step => step.kind === "note").length;
     const changed = batch.steps.length - added;
-    const wanted = this.indexState();
+    const wanted = this.withIndex ? this.indexState() : "none";
     if (wanted === "new" || wanted === "there") write(INDEX, [], this.index(names, this.notes()), {});
     const madeIndex = batch.steps.at(-1)?.path === next[INDEX]?.path;
     const files = [...copies.values()].filter(copy => copy.from);
@@ -368,6 +401,7 @@ export class ExportSession {
     // First what is about to happen, then the writing: an export that is cut off is taken back at the next opening.
     batch.folders = await vault.missingFolders(batch.steps.map(step => posix.dirname(step.path)));
     await this.records.setPending(batch);
+    let done = 0;
     try {
       for (const step of batch.steps) {
         await vault.makeFolder(posix.dirname(step.path));
@@ -376,12 +410,13 @@ export class ExportSession {
         else if (step.kind === "note") await vault.create(step.path, step.text);
         else if (!(await vault.replace(step.path, step.before, step.after)))
           throw Object.assign(new Error(`${step.path}: changed just now`), { code: "EEXIST" });
+        done++;
       }
       await this.records.commit(vault.place.root, next);
     } catch (error) {
-      await takeBack(batch, vault, this.records);
-      await this.look();
-      throw error;
+      const left = await takeBack(batch, vault, this.records, done).catch(() => "stuck" as const);
+      await this.look().catch(() => undefined);
+      throw new ExportStopped(error, left);
     }
     return {
       added,
@@ -394,20 +429,27 @@ export class ExportSession {
             : wanted === "there" && madeIndex
               ? "updated"
               : "none",
-      first: next[ids[0]].path,
+      first: next[wanted === "new" ? INDEX : ids[0]].path,
       batch
     };
   }
 
   /** Where a file goes: the same one that is there already, else a new one under a free name. `from` "": nothing to copy. */
-  private async placeOf(from: string, taken: Set<string>): Promise<{ path: string; hash: string; from: string }> {
+  private async placeOf(
+    from: string,
+    before: string | undefined,
+    folder: string,
+    taken: Set<string>
+  ): Promise<{ path: string; hash: string; from: string }> {
     const vault = this.vault!;
     const name = basename(from);
-    for (const path of vault.pathsOf(name)) if (await vault.holds(path, from)) return { path, hash: "", from: "" };
+    const renamed = before === undefined ? undefined : this.renamed.get(linkName(before));
+    for (const path of [...(renamed === undefined ? [] : vault.pathsOf(renamed)), ...vault.pathsOf(name)])
+      if (await vault.holds(path, from)) return { path, hash: "", from: "" };
     const dot = name.lastIndexOf(".");
     const extension = dot > 0 ? name.slice(dot) : "";
     const free = freeName(fileName(dot > 0 ? name.slice(0, dot) : name) || "file", taken, extension);
-    return { path: posix.join(vault.attachmentFolder(this.folder), free + extension), hash: await hashOf(from), from };
+    return { path: posix.join(vault.attachmentFolder(folder), free + extension), hash: await hashOf(from), from };
   }
   private linkTo(
     path: string,

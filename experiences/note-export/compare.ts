@@ -24,7 +24,8 @@ const settled = (text: string): string =>
     .replace(/[ \t]+$/gm, "")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
-const plain = (target: string): string => {
+/** The path a link names, without the heading behind it. */
+export const linkPath = (target: string): string => {
   const bare = target.replace(/^<|>$/g, "").split("#")[0];
   try {
     return decodeURIComponent(bare);
@@ -33,21 +34,28 @@ const plain = (target: string): string => {
   }
 };
 /** The name of the note or file a link points at. */
-export const linkName = (target: string): string => plain(target).split("/").pop()!.replace(/\.md$/i, "");
+export const linkName = (target: string): string => linkPath(target).split("/").pop()!.replace(/\.md$/i, "");
+
+const headingOf = (target: string): string => target.replace(/^[^#]*/, "").replace(/>$/, "");
 
 /**
  * The words are as they were written and every link still points where it did. One change is not the user's writing: after a file got
- * another name, Obsidian writes that name into the links to it. It counts as that when no file has the old name any more and one has the new.
+ * another name or folder, Obsidian writes that into the links to it. It counts as that when the old link leads nowhere any more and the
+ * new one does.
  */
-export function untouched(written: string, now: string, titled: boolean, hasFile: (name: string) => boolean): boolean {
+export function untouched(
+  written: string,
+  now: string,
+  titled: boolean,
+  leadsTo: (target: string) => boolean
+): boolean {
   const before = splitLinks(settled(fileParts(written, titled).body));
   const after = splitLinks(settled(fileParts(now, titled).body));
   return (
     before.text === after.text &&
     before.targets.every((target, at) => {
-      const was = linkName(target);
-      const is = linkName(after.targets[at]);
-      return target === after.targets[at] || was === is || (!hasFile(was) && hasFile(is));
+      const now = after.targets[at];
+      return target === now || (headingOf(target) === headingOf(now) && !leadsTo(target) && leadsTo(now));
     })
   );
 }
@@ -99,5 +107,12 @@ export function takenBack(now: string, before: string, after: string, titled: bo
     const old = was.front?.find(other => other.startsWith(name));
     return old === undefined ? [] : [old];
   });
+  // A property the update took out comes back.
+  for (const line of was.front ?? []) {
+    const name = /^[^\s:][^:]*:/.exec(line)?.[0];
+    if (!name || wrote.front?.some(other => other.startsWith(name)) || lines?.some(other => other.startsWith(name)))
+      continue;
+    lines?.push(line);
+  }
   return `${lines ? `---\n${lines.join("\n")}\n---\n` : ""}${title}${was.body}`;
 }

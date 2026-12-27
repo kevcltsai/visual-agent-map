@@ -103,7 +103,7 @@ export interface MapToExport {
 /** Every card of the map, read once. A card that has no note file yet has what the map knows of it. */
 export async function exportSource({ app, map, notes, root, readText }: MapToExport): Promise<ExportSource> {
   const nodes = map.nodes.filter(node => notes.has(node.id));
-  const texts = await Promise.all(nodes.map(node => readText(node.path).catch(() => "")));
+  const texts = await Promise.all(nodes.map(node => readText(node.path)));
   const byPath = new Map(nodes.map(node => [node.path, node.id]));
   const pathOf = new Map(nodes.map(node => [node.id, node.path]));
   const { metadataCache, vault } = app;

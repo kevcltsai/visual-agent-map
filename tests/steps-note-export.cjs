@@ -10,7 +10,9 @@ const { load, obsidian, plain, root } = require('./support.cjs');
 
 // One bundle, so the records and the vaults share the folder the test sets.
 const contents = [...['session', 'records', 'vaults', 'undo', 'clean', 'names', 'compare'].map(name => `export * from './experiences/note-export/${name}';`), "export { setExternalSourcesDir } from './experiences/visual-map/external-sources';"].join('\n');
-const X = load('', { obsidian }, {}, { entryPoints: undefined, stdin: { contents, resolveDir: root, loader: 'ts', sourcefile: 'note-export-entry.ts' } });
+const program = () => load('', { obsidian }, {}, { entryPoints: undefined, stdin: { contents, resolveDir: root, loader: 'ts', sourcefile: 'note-export-entry.ts' } });
+let X = program();
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 const base = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'vam-note-export-'));
 let at = 0, home, source, brain;
@@ -36,13 +38,13 @@ const coffee = () => [
 let day = '2026-12-27';
 async function open({ cards = coffee(), top = 'root', vault = brain, folder = '咖啡' } = {}) {
   const records = new X.ExportRecords(source, 'map');
-  await records.load(); await X.recover(records);
+  await records.alone(() => X.recover(records));
   const byTitle = new Map(cards.map(item => [item.title, item.id]));
   const session = new X.ExportSession({ cards, words, mapTitle: '手沖咖啡', today: () => day, cardAt: target => byTitle.get(target), file: ref => { const full = path.join(source, ref); return fs.existsSync(full) ? full : undefined; } }, records, top);
   await session.useVault(await X.VaultFiles.open(await X.vaultAt(vault)));
   session.folder = folder; session.tickFirst();
   const ticked = () => session.rows.map(row => row.id).filter(id => session.isPicked(id)).join();
-  return { session, records, ticked, undo: async batch => X.takeBack(batch, await X.VaultFiles.open(await X.vaultAt(vault)), records) };
+  return { session, records, ticked, undo: async batch => { const files = await X.VaultFiles.open(await X.vaultAt(vault)); return records.alone(() => X.takeBack(batch, files, records)); } };
 }
 function tree(root) {
   const out = {};
@@ -59,7 +61,7 @@ test('the first export: one plain note per ticked card, the others in the note a
   const { session, ticked } = await open();
   assert.equal(ticked(), 'root,water,temp', 'a card without a text is not ticked');
   const done = await session.run();
-  assert.deepEqual([done.added, done.updated, done.index, done.first], [3, 0, 'made', ROOT]);
+  assert.deepEqual([done.added, done.updated, done.index, done.first], [3, 0, 'made', LIST]);
   assert.deepEqual(tree(source), before, 'the vault of the map is only read');
   assert.equal(read(ROOT), '---\n誰寫的: AI 寫的\n查證: 沒有查證\n日期: 2026-12-20\n---\n**先固定水。**\n\n看[[水溫（手沖咖啡）|水溫]]。\n\n![[photo.png|300]]\n');
   assert.equal(read(WATER), '---\n誰寫的: AI 寫的\n查證: 沒有查證\n日期: 2026-12-20\n---\n**水最多。**\n\n水的內文。\n\n## 底下還有\n\n- 粉水比：一比十六。（AI 寫的，沒有查證）\n    - 小杯：少一點。（AI 寫的，沒有查證）\n');
@@ -103,7 +105,7 @@ test('a file that turns up while it is being written stops the export, and nothi
   await assert.rejects(session.run());
   assert.deepEqual(Object.keys(tree(brain)).sort(), ['.obsidian/', '.obsidian/app.json', '咖啡/', TEMP].sort());
   assert.equal(read(TEMP), 'mine');
-  assert.equal(records.pending, undefined);
+  assert.equal(records.pending().length, 0);
   assert.deepEqual(plain(records.of(brain)), {});
 });
 
@@ -114,7 +116,7 @@ test('a failure half way through an update puts the old texts back', async () =>
   const { session } = await open({ cards });
   const replace = session.vault.replace.bind(session.vault); let count = 0;
   session.vault.replace = (...args) => { if (++count === 2) throw new Error('disk full'); return replace(...args); };
-  await assert.rejects(session.run(), /disk full/);
+  await assert.rejects(session.run(), error => error.left === 0 && /disk full/.test(error.cause.message));
   assert.deepEqual(tree(brain), before);
 });
 
@@ -126,8 +128,10 @@ test('an export that was cut off is taken back at the next opening', async () =>
   void session.run();
   while (count < 3) await new Promise(resolve => setTimeout(resolve, 5));
   assert.ok(Object.keys(tree(brain)).length > Object.keys(before).length);
+  const old = X; X = program(); X.setExternalSourcesDir(path.join(home, 'device')); // Obsidian is started again
   const again = await open();
   assert.deepEqual(tree(brain), before);
+  assert.ok(old);
   await again.session.run();
   assert.ok(!Object.keys(tree(brain)).some(name => / 2\./.test(name)));
 });
@@ -282,7 +286,7 @@ test('that vault\'s own settings: its attachment folder, Markdown links, the tit
 
 test('a folder that leads out of the vault is refused', async () => {
   const outside = path.join(home, 'outside'); fs.mkdirSync(outside); fs.symlinkSync(outside, path.join(brain, '捷徑'));
-  await assert.rejects((await open({ folder: '捷徑' })).session.run(), /outside the vault/);
+  await assert.rejects((await open({ folder: '捷徑' })).session.run(), error => error.left === 0 && /outside the vault/.test(error.cause.message));
   await assert.rejects((await open({ folder: '../outside' })).session.run());
   assert.deepEqual(fs.readdirSync(outside), []);
 });
@@ -317,6 +321,113 @@ test('the user\'s words outside the parts the program writes', () => {
   const note = '---\ntitle: x\n---\n# 水溫\n\n## 目前摘要\n\n九十度。\n\n## 詳細內容\n\n開頭是我寫的。\n\n<!-- visual-agent-map:detail:start -->\nAI 的內文\n<!-- visual-agent-map:detail:end -->\n\n## 我的想法\n\n換淺焙試試。\n';
   assert.equal(X.ownWords(note), '開頭是我寫的。\n\n## 我的想法\n\n換淺焙試試。');
   assert.equal(X.ownWords(note.replace('開頭是我寫的。\n\n', '').split('## 我的想法')[0]), '');
+});
+
+test('a picture of the user\'s that turns up with the same content while an export fails is not taken away', async () => {
+  const { session } = await open();
+  const create = session.vault.create.bind(session.vault);
+  session.vault.create = (name, data) => { if (name === 'photo.png') write('photo.png', 'picture'); return create(name, data); };
+  await assert.rejects(session.run(), error => error.left === 0);
+  assert.equal(read('photo.png'), 'picture');
+  // Put there while the window was open: seen, and used.
+  const again = await open({}); fs.rmSync(path.join(brain, 'photo.png'));
+  const late = await open(); write('圖/photo.png', 'picture'); write('咖啡/水溫（手沖咖啡）.md', 'mine');
+  await late.session.run();
+  assert.equal(read('咖啡/水溫（手沖咖啡）.md'), 'mine');
+  assert.ok(!fs.existsSync(path.join(brain, 'photo.png')) && again);
+});
+
+test('after a crash only what came with the export goes', async () => {
+  const { session } = await open();
+  const create = session.vault.create.bind(session.vault);
+  session.vault.create = (name, data) => name === 'photo.png' ? new Promise(() => {}) : create(name, data);
+  void session.run(); await wait(100);
+  write('photo.png', 'picture'); write('own.md', '![[photo.png]]');
+  X = program(); X.setExternalSourcesDir(path.join(home, 'device'));
+  await open();
+  assert.equal(read('photo.png'), 'picture', 'another note uses it');
+});
+
+test('a link the user pointed at another folder or heading is a change of the user\'s; one Obsidian wrote after a move is not', async () => {
+  await (await open()).session.run();
+  const state = async () => (await open()).session.state('root');
+  change(ROOT, '[[水溫（手沖咖啡）|水溫]]', '[[水溫（手沖咖啡）#淺焙|水溫]]');
+  assert.equal(await state(), 'edited');
+  change(ROOT, '#淺焙', ''); assert.equal(await state(), 'same');
+  write('別處/水溫（手沖咖啡）.md', 'mine'); change(ROOT, '[[水溫（手沖咖啡）|', '[[別處/水溫（手沖咖啡）|');
+  assert.equal(await state(), 'edited');
+  // By folder: moved, so the old link leads nowhere.
+  const { untouched } = X, leads = there => target => target === there;
+  assert.ok(untouched('[[A/x]]\n', '[[B/x]]\n', false, leads('B/x')));
+  assert.ok(!untouched('[[A/x]]\n', '[[B/x]]\n', false, () => true));
+});
+
+test('undo leaves a picture another note shows, however the link is written', async () => {
+  fs.renameSync(path.join(source, 'photo.png'), path.join(source, 'my photo & 圖.png'));
+  for (const link of ['![](my%20photo%20&%20圖.png)', `![](${encodeURI('my photo & 圖.png')})`, '![[My Photo & 圖.png]]']) {
+    const cards = coffee(); cards[0].settled = X.bodyParts('![[my photo & 圖.png]]');
+    const { session, undo } = await open({ cards });
+    const { batch } = await session.run();
+    write('own.md', link);
+    await undo(batch);
+    assert.equal(read('my photo & 圖.png'), 'picture', link);
+    fs.rmSync(path.join(brain, 'my photo & 圖.png')); fs.rmSync(path.join(brain, 'own.md'));
+  }
+});
+
+test('the vault goes away in the middle: noted as not ended, and taken back when it is there again', async () => {
+  const before = tree(brain), away = path.join(home, 'away');
+  const { session } = await open();
+  const create = session.vault.create.bind(session.vault); let count = 0;
+  session.vault.create = (name, data) => { if (++count === 3) fs.renameSync(brain, away); return create(name, data); };
+  await assert.rejects(session.run(), error => error.left === 'stuck');
+  const { records } = await open({ vault: source });
+  assert.equal(records.pending().length, 1, 'another vault can be used meanwhile');
+  fs.renameSync(away, brain);
+  await open();
+  assert.deepEqual(tree(brain), before);
+});
+
+test('two exports of one map at once: one after the other', async () => {
+  const one = await open(), two = await open();
+  await Promise.all([one.session.run(), two.session.run()]);
+  assert.ok(!Object.keys(tree(brain)).some(name => / 2\./.test(name)), 'the second one finds what the first one wrote');
+});
+
+test('a disk without hard links: whole or not at all, and never over a file that is there', async () => {
+  const { constants } = fs, promises = require('node:fs/promises'), { link } = promises;
+  promises.link = async () => { throw Object.assign(new Error('no links'), { code: 'EPERM' }); };
+  try {
+    write('水溫.md', 'mine');
+    const vault = await X.VaultFiles.open(await X.vaultAt(brain));
+    await vault.create('new.md', 'text');
+    assert.equal(read('new.md'), 'text');
+    await assert.rejects(vault.create('水溫.md', 'text'), { code: 'EEXIST' });
+    assert.equal(read('水溫.md'), 'mine');
+    assert.ok(constants && !Object.keys(tree(brain)).some(name => name.includes('.tmp')));
+  } finally { promises.link = link; }
+});
+
+test('a picture the user gave another name keeps it', async () => {
+  await (await open()).session.run();
+  fs.renameSync(path.join(brain, 'photo.png'), path.join(brain, '手沖.png')); change(ROOT, '![[photo.png|300]]', '![[手沖.png|300]]');
+  const cards = coffee(); cards[0].summary = '先固定粉水比。';
+  await (await open({ cards })).session.run();
+  assert.match(read(ROOT), /先固定粉水比[\s\S]*!\[\[手沖\.png\|300\]\]/);
+  assert.ok(!fs.existsSync(path.join(brain, 'photo.png')));
+});
+
+test('the list can be left out, and a property an update took out comes back with undo', async () => {
+  const first = await open(); first.session.withIndex = false;
+  assert.equal((await first.session.run()).index, 'none');
+  assert.ok(!fs.existsSync(path.join(brain, LIST)));
+  const cards = coffee(); cards[2].summary = '88°C 也可以。'; cards[2].proof = undefined;
+  const { session, undo } = await open({ cards });
+  const { batch } = await session.run();
+  assert.doesNotMatch(read(TEMP), /查證/);
+  change(TEMP, '---\n**', 'tags: [咖啡]\n---\n**');
+  await undo(batch);
+  assert.match(read(TEMP), /tags: \[咖啡\]\n查證: 沒有查證/);
 });
 
 const { exportCard, questionOf, localDay } = load('experiences/note-export/cards.ts', { obsidian });

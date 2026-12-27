@@ -6,7 +6,7 @@ import type { MapDocument } from "../../map-model";
 import type { Note } from "../../repository";
 import { errorNotice } from "../visual-map/note-style-picker";
 import { exportSource } from "./cards";
-import { NoteExportModal } from "./modal";
+import { NoteExportModal, reasonOf } from "./modal";
 import { ExportRecords } from "./records";
 import { ExportSession, type Exported } from "./session";
 import { recover, takeBack } from "./undo";
@@ -66,8 +66,8 @@ export class NoteExport {
     if (!(adapter instanceof FileSystemAdapter)) return;
     const root = await realpath(adapter.getBasePath());
     const records = new ExportRecords(root, map.id);
-    await records.load();
-    await recover(records);
+    // What can't be taken back now is tried again when its vault is chosen.
+    await records.alone(() => recover(records).catch(error => console.warn("VAM: an export stays half done", error)));
     const notes = new Map(this.host.notes());
     const source = await exportSource({ app, map, notes, root, readText: path => this.host.readText(path) });
     // Another map was opened meanwhile.
@@ -129,12 +129,12 @@ export class NoteExport {
       const place = await vaultAt(last.vault.root);
       if (!place) throw new Error(t("ui.note_export_no_vault"));
       const records = new ExportRecords(last.root, mapId);
-      await records.load();
-      const stayed = await takeBack(last.result.batch, await VaultFiles.open(place), records);
+      const files = await VaultFiles.open(place);
+      const stayed = await records.alone(() => takeBack(last.result.batch, files, records));
       if (stayed) this.told.set(mapId, { stayed });
     } catch (error) {
       this.told.set(mapId, last);
-      errorNotice(error);
+      new Notice(reasonOf(error));
     }
     this.host.render();
   }

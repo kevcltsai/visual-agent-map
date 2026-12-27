@@ -57,9 +57,8 @@ export interface MapExportHost {
   cardCoverLayer(): CardCoverLayer;
   contentEl(): HTMLElement;
   noteLoading(): NoteLoading;
-  openShare(): Promise<void>;
-  /** 「匯出成筆記」 of the whole map (note-export/). */
-  exportNotes(): void;
+  /** The window for the page, or for 「匯出成筆記」 of the whole map (note-export/). */
+  openShare(as?: "notes"): Promise<void> | void;
   plainView(): Pick<PlainView, "onOriginal" | "shownNow">;
   levels(): Pick<LevelView, "keptViewport" | "shownNow">;
 }
@@ -174,7 +173,7 @@ export class MapExport {
         item
           .setTitle(t("ui.note_export_menu"))
           .setIcon("file-output")
-          .onClick(() => this.host.exportNotes())
+          .onClick(() => void this.host.openShare("notes"))
       );
     add(t("ui.share_markdown"), "file-text", "md");
     add(t("ui.share_png"), "image", "png");

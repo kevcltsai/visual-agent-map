@@ -19,6 +19,8 @@ import {
   unlink
 } from "node:fs/promises";
 import { basename, dirname, join, sep } from "node:path";
+import { linkPath } from "./compare";
+import { splitLinks } from "./compose";
 import { nameKey } from "./names";
 
 export interface VaultPlace {
@@ -98,6 +100,9 @@ interface VaultSettings {
   showInlineTitle?: boolean;
 }
 
+/** How far the clock of a disk may be behind this computer's, in ms. */
+const CLOCK = 5000;
+
 export class VaultFiles {
   /** Every file by the key of its name, with its paths from the root. */
   private readonly names = new Map<string, string[]>();
@@ -118,9 +123,19 @@ export class VaultFiles {
       // A vault nobody changed a setting of has no such file.
     }
     const files = new VaultFiles(place, settings);
-    await files.walk("");
-    files.folders.sort((a, b) => a.localeCompare(b));
+    await files.scan();
     return files;
+  }
+  /** Reads the names again: the user goes on working in that vault. */
+  async scan(): Promise<void> {
+    this.names.clear();
+    this.folders.length = 0;
+    await this.walk("");
+    this.folders.sort((a, b) => a.localeCompare(b));
+  }
+  /** Fails when the vault is not there now: a disk that was taken out looks as if every file of it were gone. */
+  async mustBeThere(): Promise<void> {
+    if (!(await vaultAt(this.place.root))) throw Object.assign(new Error("the vault is gone"), { code: "ENODEV" });
   }
   private async walk(folder: string): Promise<void> {
     const entries = await readdir(join(this.place.root, folder), { withFileTypes: true });
@@ -157,6 +172,16 @@ export class VaultFiles {
     return this.names.get(nameKey(name)) ?? [];
   }
   hasNote = (name: string): boolean => this.names.has(nameKey(`${name}.md`)) || this.names.has(nameKey(name));
+  /** Whether a link leads to a file: by its name alone, or by the folders it names. */
+  leadsTo = (target: string): boolean => {
+    const path = nameKey(linkPath(target).replace(/^(?:\.{0,2}\/)+/, ""));
+    if (!path.includes("/")) return this.hasNote(path);
+    const name = basename(path);
+    return [...this.pathsOf(name), ...this.pathsOf(`${name}.md`)].some(other => {
+      const full = `/${nameKey(other)}`;
+      return full.endsWith(`/${path}`) || full.endsWith(`/${path}.md`);
+    });
+  };
   /** Where Obsidian would put a file added to a note in `folder`. */
   attachmentFolder(folder: string): string {
     const set = (this.settings.attachmentFolderPath ?? "/").replace(/\\/g, "/");
@@ -167,8 +192,9 @@ export class VaultFiles {
   async read(path: string): Promise<string | undefined> {
     try {
       return await readFile(join(this.place.root, path), "utf8");
-    } catch {
-      return undefined;
+    } catch (error) {
+      if (["ENOENT", "ENOTDIR"].includes((error as NodeJS.ErrnoException).code ?? "")) return undefined;
+      throw error;
     }
   }
   async holds(path: string, from: string): Promise<boolean> {
@@ -220,8 +246,14 @@ export class VaultFiles {
         await link(temp, target);
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code === "EEXIST") throw error;
-        // A disk without hard links (exFAT, a network drive).
-        await copyFile(temp, target, constants.COPYFILE_EXCL);
+        // A disk without hard links (exFAT, a network drive): an empty file holds the name, and the whole text takes its place at once.
+        await (await open(target, "wx")).close();
+        try {
+          await rename(temp, target);
+        } catch (failed) {
+          await unlink(target).catch(() => undefined);
+          throw failed;
+        }
       }
     } finally {
       await unlink(temp).catch(() => undefined);
@@ -260,6 +292,18 @@ export class VaultFiles {
     }
     return temp;
   }
+  async sizeOf(path: string): Promise<number | undefined> {
+    try {
+      return (await stat(join(this.place.root, path))).size;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+      throw error;
+    }
+  }
+  /** Not older than `at`: a file that lay there before an export is none of its files. A copy of a clock may be a little behind. */
+  async since(path: string, at: number): Promise<boolean> {
+    return (await stat(join(this.place.root, path))).ctimeMs >= at - CLOCK;
+  }
   async remove(path: string): Promise<void> {
     await unlink(join(this.place.root, path));
     const key = nameKey(basename(path));
@@ -288,9 +332,10 @@ export class VaultFiles {
           info => info.mtimeMs,
           () => 0
         );
-        if (changed < since) continue;
+        if (changed < since - CLOCK) continue;
         const text = (await this.read(path)) ?? "";
-        if (text.includes(name) || text.includes(encodeURIComponent(name))) return true;
+        if (text.includes(name)) return true;
+        if (splitLinks(text).targets.some(target => nameKey(basename(linkPath(target))) === nameKey(name))) return true;
       }
     return false;
   }

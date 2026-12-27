@@ -1971,8 +1971,7 @@ export class VisualAgentMapView extends ItemView {
       cardCoverLayer: () => this.cardCoverLayer,
       contentEl: () => this.contentEl,
       noteLoading: () => this.noteLoading,
-      openShare: () => this.plugin.openShare(this),
-      exportNotes: () => this.noteExport.open(null),
+      openShare: as => (as ? this.noteExport.open(null) : this.plugin.openShare(this)),
       plainView: () => this.treeProof.plain,
       levels: () => this.levels
     }));

@@ -1,15 +1,17 @@
-import { Component, MarkdownRenderer, Modal, setIcon, type App } from "obsidian";
+import { Component, MarkdownRenderer, Modal, type App } from "obsidian";
 import { t } from "../../i18n";
 import { INDEX, oneLine } from "./compose";
 import { fileName } from "./names";
 import type { ExportRecords } from "./records";
-import type { Exported, ExportSession } from "./session";
+import { ExportStopped, type Exported, type ExportSession } from "./session";
 import { joinParts, type ExportOptions } from "./types";
 import { knownVaults, pickFolder, vaultAt, VaultFiles, type VaultPlace } from "./vaults";
 
 /** What the last export chose, kept on this device. */
 export interface ExportChoice {
   options?: ExportOptions;
+  /** No note that lists the others. */
+  noIndex?: boolean;
   root?: string;
   /** The folder in each vault. */
   folders?: Record<string, string>;
@@ -43,8 +45,12 @@ export class NoteExportModal extends Modal {
   /** The user ticked something: another vault no longer ticks for them. */
   private touched = false;
   private busy = false;
+  /** Files are being written: nothing may change, and the window stays until it is known how it ended. */
+  private writing = false;
   private draws = 0;
   private timer: number | undefined;
+  private left!: HTMLElement;
+  private all!: HTMLInputElement;
   private indexRow!: HTMLElement;
   private preview!: HTMLElement;
   private vaultList!: HTMLSelectElement;
@@ -68,7 +74,9 @@ export class NoteExportModal extends Modal {
     this.page.load();
     const { contentEl, options } = this;
     Object.assign(this.session.options, options.choice.options);
-    const left = contentEl.createDiv("vam-note-export-left");
+    this.session.withIndex = !options.choice.noIndex;
+    const left = (this.left = contentEl.createDiv("vam-note-export-left"));
+    this.makeAll(left);
     const list = left.createDiv("vam-note-export-list");
     this.makeIndexRow(list);
     for (const row of this.session.rows) this.makeRow(list, row.id, row.depth);
@@ -76,10 +84,24 @@ export class NoteExportModal extends Modal {
     this.preview = contentEl.createDiv({ cls: "vam-note-export-preview", attr: { tabindex: "0" } });
     this.preview.addEventListener("click", event => this.follow(event), true);
     this.makeFoot(contentEl);
+    contentEl.addEventListener(
+      "click",
+      event => {
+        if (!this.writing) return;
+        event.preventDefault();
+        event.stopPropagation();
+      },
+      true
+    );
     this.session.tickFirst();
     this.showTicked();
     this.paint();
     void this.findVaults();
+    // Obsidian goes to the first field of a window: here that is the note the preview shows.
+    window.setTimeout(() => this.rows.find(row => row.id === this.shown)?.open.focus());
+  }
+  close(): void {
+    if (!this.writing) super.close();
   }
 
   /** The first card that is ticked, so the preview starts with a note that will be written. */
@@ -88,10 +110,30 @@ export class NoteExportModal extends Modal {
     if (first && !this.touched) this.shown = first.id;
   }
 
+  private makeAll(parent: HTMLElement): void {
+    const label = parent.createEl("label", { cls: "vam-note-export-all" });
+    this.all = label.createEl("input", { attr: { type: "checkbox" } });
+    label.createSpan({ text: t("ui.note_export_all") });
+    this.all.addEventListener("change", () => {
+      this.touched = true;
+      this.session.pickAll(this.all.checked);
+      this.paint();
+    });
+  }
   private makeIndexRow(list: HTMLElement): void {
     this.indexRow = list.createDiv("vam-note-export-row is-index");
-    setIcon(this.indexRow.createSpan("vam-note-export-icon"), "list-tree");
-    const open = this.indexRow.createEl("button", { cls: "vam-note-export-open", attr: { type: "button" } });
+    const box = this.indexRow.createEl("input", {
+      attr: { type: "checkbox", "aria-labelledby": "vam-note-export-index" }
+    });
+    box.checked = this.session.withIndex;
+    box.addEventListener("change", () => {
+      this.session.withIndex = box.checked;
+      this.paint();
+    });
+    const open = this.indexRow.createEl("button", {
+      cls: "vam-note-export-open",
+      attr: { type: "button", id: "vam-note-export-index" }
+    });
     open.addEventListener("click", () => this.show(INDEX));
   }
   private makeRow(list: HTMLElement, id: string, depth: number): void {
@@ -229,8 +271,12 @@ export class NoteExportModal extends Modal {
       cls: "vam-note-export-hint",
       text: t(index === "edited" ? "ui.note_export_index_edited" : "ui.note_export_index_hint")
     });
+    this.indexRow.querySelector("input")!.disabled = index === "edited";
     this.paintRows();
     const { count, vault } = session;
+    this.all.checked = count === session.rows.length;
+    this.all.indeterminate = count > 0 && count < session.rows.length;
+    this.left.inert = this.preview.inert = this.writing;
     this.go.disabled = this.busy || !count || !vault;
     this.go.setText(
       this.busy
@@ -239,14 +285,16 @@ export class NoteExportModal extends Modal {
           ? t("ui.note_export_tick_first")
           : !vault
             ? t("ui.note_export_vault_first")
-            : t(index === "new" ? "ui.note_export_go_index_0" : "ui.note_export_go_0", count)
+            : t(index === "new" && session.withIndex ? "ui.note_export_go_index_0" : "ui.note_export_go_0", count)
     );
     this.vaultList.disabled = this.busy;
     // Notes that are only brought up to date stay where they are.
-    this.folderList.disabled =
-      this.busy ||
-      !vault ||
-      (count > 0 && session.rows.every(row => !session.isPicked(row.id) || session.staysPut(row.id)));
+    this.folderList.disabled = this.busy || !vault;
+    this.folderList.hidden = !!(
+      vault &&
+      count > 0 &&
+      session.rows.every(row => !session.isPicked(row.id) || session.staysPut(row.id))
+    );
     window.clearTimeout(this.timer);
     this.timer = window.setTimeout(() => void this.draw(), 30);
   }
@@ -254,7 +302,8 @@ export class NoteExportModal extends Modal {
     const { session } = this;
     const names = session.names();
     for (const row of this.rows) {
-      const name = names.get(row.id) ?? "";
+      // Every name ends in the map's: said once above, not on each row.
+      const name = session.shortName(names.get(row.id) ?? "");
       const lines = this.linesOf(row.id);
       row.box.checked = session.isPicked(row.id);
       row.el.toggleClass("is-shown", row.id === this.shown);
@@ -365,22 +414,24 @@ export class NoteExportModal extends Modal {
     const { session, options } = this;
     const { vault } = session;
     if (this.busy || !vault || !session.count) return;
-    this.busy = true;
+    this.busy = this.writing = true;
     this.say("");
     this.paint();
     try {
       const result = await session.run();
+      this.writing = false;
       const { root } = vault.place;
       options.done(result, vault.place, session.folder, {
         options: session.options,
+        noIndex: !session.withIndex,
         root,
         folders: { ...options.choice.folders, [root]: session.folder }
       });
       this.close();
     } catch (error) {
       console.error("VAM: export as notes failed", error);
-      this.busy = false;
-      this.say(t("ui.note_export_failed_0", reasonOf(error)));
+      this.busy = this.writing = false;
+      this.say(failureOf(error));
       this.paint();
     }
   }
@@ -392,11 +443,20 @@ export class NoteExportModal extends Modal {
   }
 }
 
+/** What became of an export that did not come out. */
+function failureOf(error: unknown): string {
+  if (!(error instanceof ExportStopped)) return t("ui.note_export_failed_none_0", reasonOf(error));
+  const why = reasonOf(error.cause);
+  if (error.left === "stuck") return t("ui.note_export_failed_stuck_0", why);
+  return error.left ? t("ui.note_export_failed_left_0_1", error.left, why) : t("ui.note_export_failed_0", why);
+}
+
 /** Why a file could not be written, in the user's words where the system has a code for it. */
 export function reasonOf(error: unknown): string {
   const code = (error as NodeJS.ErrnoException | null)?.code;
   if (code === "ENOSPC" || code === "EDQUOT") return t("ui.note_export_disk_full");
   if (code === "EACCES" || code === "EPERM" || code === "EROFS") return t("ui.note_export_no_access");
+  if (code === "ENODEV" || code === "EIO") return t("ui.note_export_vault_gone");
   if (code === "EEXIST") return t("ui.note_export_just_changed");
   return error instanceof Error ? error.message : String(error);
 }

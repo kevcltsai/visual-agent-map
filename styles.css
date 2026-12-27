@@ -3637,8 +3637,9 @@ h3 > .vam-read-kind { margin-inline-start: 10px; }
 .vam-note-export-row[hidden] { display: none; }
 .vam-note-export-row.is-shown { background: var(--background-modifier-hover); }
 .vam-note-export-row > input { flex: none; margin: 7px 0 0; }
-.vam-note-export-icon { display: inline-flex; flex: none; margin-top: 6px; color: var(--text-muted); }
-.vam-note-export-icon .svg-icon { width: 16px; height: 16px; }
+.vam-note-export-all { display: flex; flex: none; align-items: center; gap: 8px; padding: 0 6px 6px; border-bottom: 1px solid var(--background-modifier-border); color: var(--text-muted); font-size: var(--font-ui-smaller); }
+.vam-note-export-all input { margin: 0; }
+.vam-note-export-foot select[hidden] { display: none; }
 .vam-note-export button.vam-note-export-open { display: block; flex: 1; min-width: 0; height: auto; padding: 4px; border: 0; background: transparent; box-shadow: none; text-align: start; white-space: normal; cursor: pointer; }
 .vam-note-export button.vam-note-export-open:focus-visible { outline: 2px solid var(--interactive-accent); outline-offset: -1px; }
 .vam-note-export-name { display: block; overflow-wrap: anywhere; color: var(--text-normal); font-weight: var(--font-medium); }
@@ -3662,7 +3663,7 @@ h3 > .vam-read-kind { margin-inline-start: 10px; }
 .vam-note-export-foot button { margin-inline-start: auto; }
 .vam-note-export-note { flex: 1 0 100%; color: var(--text-error); }
 @media (max-width: 720px) {
-  .vam-note-export .modal-content { grid-template: minmax(0, 1fr) minmax(0, 1fr) auto / minmax(0, 1fr); gap: 8px; }
+  .vam-note-export .modal-content { grid-template: minmax(0, 3fr) minmax(0, 2fr) auto / minmax(0, 1fr); gap: 8px; }
 }
 /* What an export did, beside the map's name until it is put away. */
 .vam-note-export-told { display: inline-flex; align-items: center; flex: 100 1 260px; min-width: 0; max-width: fit-content; border-radius: 14px; background: color-mix(in srgb, var(--color-blue) 12%, var(--background-primary)); color: var(--text-normal); font-size: var(--font-ui-smaller); }

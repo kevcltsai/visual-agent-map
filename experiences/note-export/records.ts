@@ -26,8 +26,12 @@ export interface ExportBatch {
 interface Stored {
   version: 1;
   vaults: Record<string, Record<string, NoteRecord>>;
-  pending?: ExportBatch;
+  /** By vault: an export that did not end, because Obsidian was closed or the vault went away. */
+  pending?: Record<string, ExportBatch>;
 }
+
+/** One at a time for each file of records: an export goes on when its window is gone, and another tab can start one. */
+const turns = new Map<string, Promise<unknown>>();
 
 export class ExportRecords {
   private readonly file: string;
@@ -53,12 +57,28 @@ export class ExportRecords {
   of(root: string): Readonly<Record<string, NoteRecord>> {
     return this.stored.vaults[root] ?? {};
   }
-  get pending(): ExportBatch | undefined {
-    return this.stored.pending;
+  /** The exports that did not end, of one vault or of all. */
+  pending(root?: string): ExportBatch[] {
+    return Object.values(this.stored.pending ?? {}).filter(batch => root === undefined || batch.root === root);
   }
-  /** Notes what is about to be written, or (undefined) that nothing is. */
-  async setPending(batch: ExportBatch | undefined): Promise<void> {
-    await this.save({ ...this.stored, pending: batch });
+  /** Notes what is about to be written. */
+  async setPending(batch: ExportBatch): Promise<void> {
+    await this.save({ ...this.stored, pending: { ...this.stored.pending, [batch.root]: batch } });
+  }
+  /** Runs `work` with the records as they are now, after everything else that writes them. */
+  async alone<T>(work: () => Promise<T>): Promise<T> {
+    const before = turns.get(this.file);
+    const turn = (async () => {
+      await before?.catch(() => undefined);
+      await this.load();
+      return await work();
+    })();
+    turns.set(this.file, turn);
+    try {
+      return await turn;
+    } finally {
+      if (turns.get(this.file) === turn) turns.delete(this.file);
+    }
   }
   /** The new records of a vault (null: none any more), and nothing half done. */
   async commit(root: string, records: Readonly<Record<string, NoteRecord | null>>): Promise<void> {
@@ -67,7 +87,9 @@ export class ExportRecords {
       if (record) notes[id] = record;
       else delete notes[id];
     }
-    await this.save({ version: 1, vaults: { ...this.stored.vaults, [root]: notes } });
+    const pending = { ...this.stored.pending };
+    delete pending[root];
+    await this.save({ version: 1, vaults: { ...this.stored.vaults, [root]: notes }, pending });
   }
   private async save(next: Stored): Promise<void> {
     const temp = `${this.file}.${randomUUID()}.tmp`;

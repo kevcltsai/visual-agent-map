@@ -2071,7 +2071,7 @@ export const en = {
   "ui.map_chat_canvas_plan": "Once you confirm the plan, the map appears here.",
   "ui.map_chat_plan_replace_hint": "Sending a new message cancels this plan.",
   "ui.map_chat_plan_irreversible":
-    "Undo takes back the changes and stops the AI work this plan started that is still running; once that work writes to these cards, this reply can no longer be undone",
+    "Undo takes back the changes and stops the AI work this plan started that is still running. Once that work writes to these cards, this reply can no longer be undone.",
   "ui.map_chat_plan_mark_delete": "Removes",
   "ui.map_chat_plan_title_applied": "Applied plan",
   "ui.map_chat_plan_title_cancelled": "Cancelled plan",

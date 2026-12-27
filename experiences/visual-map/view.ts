@@ -598,7 +598,7 @@ export class VisualAgentMapView extends ItemView {
     if (this.closed || !this.map || this.plugin.repo.isDisposed()) return;
     const runs = [this.researchAllRuns, this.treeProof.proofRuns];
     if (
-      this.chatTurns.busy ||
+      this.chatTurns.answering ||
       this.hasWorkOfThisView() ||
       runs.some(run => run.anyRunning) ||
       (!!this.path && !!this.plugin.bookPipelineRuns?.isRunning(this.path))

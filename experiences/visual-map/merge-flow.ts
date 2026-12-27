@@ -1,3 +1,4 @@
+import { sayCited } from "./cited-notice";
 import { webBasisOf } from "../../core/card-trust";
 import type { DetailTemplate } from "../../ai/detail-templates";
 import { type MergeDraftPorts, MergeDrafts, type ChatReplyStep, type MergeTask } from "./merge-drafts";
@@ -801,6 +802,12 @@ export class MergeFlow {
     await this.finishMerge(created.id);
     // The AI merge marks its card itself, once its step may have joined a chat reply's.
     if (!content) this.markMerged(mergeStep);
+    sayCited(
+      this.plugin,
+      { id: before.id, path: mapPath },
+      new Map(sources.map((source, at) => [source.id, sourceNotes[at].title])),
+      mergeStep
+    );
   }
   /** The new topic of a merge into a new card, written once with its finished content. */
   private async createMergedNote(job: {
@@ -1020,6 +1027,12 @@ export class MergeFlow {
     this.host.selection().afterMerge(target.id);
     await this.finishMerge(target.id);
     if (!content) this.markMerged(mergeStep);
+    sayCited(
+      this.plugin,
+      { id: before.id, path: mapPath },
+      new Map(children.map((child, at) => [child.id, sourceNotes[at + 1].title])),
+      mergeStep
+    );
   }
   /** The merged Detail as it is written: links guarded, no promised picture, sections in order, no repeated image. */
   private mergedText(

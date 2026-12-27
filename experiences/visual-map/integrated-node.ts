@@ -1,3 +1,4 @@
+import { clearOfTexts } from "../../map-layout-text";
 import { noteLanguageOf, outputStructure, t, type ContentLanguage } from "../../i18n";
 import { Notice } from "obsidian";
 import { documentsSnapshot } from "../../ai/reference-materials";
@@ -176,14 +177,11 @@ export class IntegratedNode {
                 if (relationAllowed(map.topicRelations ?? [], link))
                   setTopicRelations(map, [...(map.topicRelations ?? []), link]);
               }
-            // Placed like any new top-level card (P1.4): clear of every card, and no existing card moves.
-            map.nodes = arrangeNewTree(
-              map.nodes,
-              integrated.id,
-              new Set([integrated.id]),
-              this.mapLayout.cardHeightOf,
-              layoutOf(map)
-            );
+            // Placed like any new top-level card (P1.4): clear of every card and text block, and no existing card moves.
+            const mine = new Set([integrated.id]),
+              { cardHeightOf, textWidthOf } = this.mapLayout;
+            const nodes = arrangeNewTree(map.nodes, integrated.id, mine, cardHeightOf, layoutOf(map));
+            map.nodes = clearOfTexts({ nodes, items: map.canvasItems ?? [] }, mine, cardHeightOf, textWidthOf).nodes;
           },
           true,
           [integrated.path]

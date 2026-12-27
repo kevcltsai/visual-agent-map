@@ -9503,3 +9503,84 @@ test('ai chapter: only an unread page, and the cards cannot be read: the mark co
   assert.equal(aiRuns(r, 'proof', 'SecretTitleA').length, 1);
   assert.equal((await r.state()).phase, 'done');
 });
+
+/* ---- Giving up can put the text from before the book back ---- */
+
+test('giving up with the old text: the cards read as before the book, one the user changed keeps its words, and the book\'s text is an earlier version', async () => {
+  const { putTextBack, textBackCount } = S.load('experiences/visual-map/book-text-back.ts', { obsidian: S.obsidian });
+  const kept = [];
+  const versions = {
+    save: async (path, raw) => { kept.unshift({ path: `v${kept.length}`, of: path, raw }); return { ok: true, path: '' }; },
+    of: async path => kept.filter(version => version.of === path),
+    read: async path => kept.find(version => version.path === path).raw
+  };
+  const r = await rig({ ports: { backupNote: versions.save } });
+  const MINE = 'My own research from before the book.';
+  await r.repo.updateNoteGuarded(r.nodes[1].path, { detail: MINE }, {});
+  const before = await Promise.all([0, 1, 2].map(r.note));
+  await finish(r);
+  await r.runs.rerunCard(r.mapPath, r.nodes[1].id, { overwrite: { operation: 'op-1', fingerprint: integrityFpRaw(r.raw(1)) } });
+  while (r.runs.isRunning(r.mapPath)) await tick();
+  await settle();
+  assert.match((await r.note(1)).detail, /SecretBody SecretTitleA/, 'the book wrote over it');
+  await r.repo.updateNote(r.nodes[2].path, { detail: `${(await r.note(2)).detail}\n\nTyped in the chapter.` });
+  const ports = { repo: r.repo, versions };
+  const count = await textBackCount(ports, r.mapPath);
+  assert.equal(count, 2);
+  let put;
+  await r.runs.abandon(r.mapPath, undefined, async () => (put = await putTextBack(ports, r.mapPath)).planned);
+  sameJson([put.back, put.left], [2, 1]);
+  for (const i of [0, 1]) {
+    const now = await r.note(i);
+    assert.equal(now.detail.trim(), before[i].detail.trim());
+    assert.equal(now.summary, before[i].summary);
+    assert.equal(now.prompt, before[i].prompt);
+    assert.equal(stageOf(r.raw(i)), undefined, 'no trace of the run');
+  }
+  assert.match((await r.note(2)).detail, /Typed in the chapter\./);
+  assert.match(kept.find(version => version.of === r.nodes[1].path).raw, /SecretBody SecretTitleA/, 'the newest version is the book\'s text');
+  assert.equal((await r.repo.readMap(r.mapPath)).bookPipeline, undefined);
+  assert.equal(await textBackCount({ repo: r.repo, versions: { ...versions, of: async () => [] } }, r.mapPath), 0, 'no versions (Obsidian was closed): not offered');
+});
+
+test('giving up with the old text never puts it over a conclusion or a preview the user typed after the book was written', async () => {
+  const { putTextBack, textBackCount } = S.load('experiences/visual-map/book-text-back.ts', { obsidian: S.obsidian });
+  const kept = [];
+  const versions = {
+    save: async (path, raw) => { kept.unshift({ path: `v${kept.length}`, of: path, raw }); return { ok: true, path: '' }; },
+    of: async path => kept.filter(version => version.of === path), read: async path => kept.find(version => version.path === path).raw
+  };
+  const r = await rig({ ports: { backupNote: versions.save } });
+  await finish(r);
+  const ports = { repo: r.repo, versions };
+  const all = await textBackCount(ports, r.mapPath);
+  await r.repo.updateNote(r.nodes[1].path, { summary: 'My own conclusion.', summaryTextHash: 'manual' });
+  await r.repo.updateNote(r.nodes[2].path, { previewSection: 'My own preview.' });
+  assert.equal(await textBackCount(ports, r.mapPath), all - 2);
+  let put;
+  await r.runs.abandon(r.mapPath, undefined, async () => (put = await putTextBack(ports, r.mapPath)).planned);
+  assert.ok(put.left >= 2);
+  assert.equal((await r.note(1)).summary, 'My own conclusion.');
+  assert.match((await r.note(2)).previewSection, /My own preview\./);
+});
+
+test('giving up with the old text gives a Prompt of the user\'s back on a card the plan had passed over', async () => {
+  const { putTextBack } = S.load('experiences/visual-map/book-text-back.ts', { obsidian: S.obsidian });
+  const kept = [];
+  const versions = {
+    save: async (path, raw) => { kept.unshift({ path: `v${kept.length}`, of: path, raw }); return { ok: true, path: '' }; },
+    of: async path => kept.filter(version => version.of === path), read: async path => kept.find(version => version.path === path).raw
+  };
+  const r = await rig({ ports: { backupNote: versions.save } });
+  await r.repo.updateNoteGuarded(r.nodes[1].path, { detail: 'My own research.', prompt: 'Compare three shops, no chains.' }, {});
+  await finish(r);
+  await r.runs.rerunCard(r.mapPath, r.nodes[1].id, { overwrite: { operation: 'op-1', fingerprint: integrityFpRaw(r.raw(1)) } });
+  while (r.runs.isRunning(r.mapPath)) await tick();
+  await settle();
+  assert.match((await r.note(1)).detail, /SecretBody/, 'the book wrote over it');
+  const ports = { repo: r.repo, versions };
+  await r.runs.abandon(r.mapPath, undefined, async () => (await putTextBack(ports, r.mapPath)).planned);
+  const now = await r.note(1);
+  assert.equal(now.detail.trim(), 'My own research.');
+  assert.equal(now.prompt.trim(), 'Compare three shops, no chains.');
+});

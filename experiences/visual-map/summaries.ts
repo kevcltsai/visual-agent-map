@@ -546,7 +546,7 @@ export class Summaries {
   }
   private async removeSummaryItem(id: string): Promise<void> {
     this.mapCanvas.focusItemId = null;
-    await this.canvasItemEdits.changeCanvasItems(id, items => removeSummary(items, id));
+    await this.canvasItemEdits.removeAndSay(id, items => removeSummary(items, id));
     this.mapCanvas.announcer?.setText(t("ui.summary_removed"));
   }
   /** Replaces a bracket's range with the selected topics (same rules as creating one); one undo step. */

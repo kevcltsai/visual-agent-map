@@ -5,7 +5,7 @@ import { type MapDocument, type MapNode } from "../../map-model";
 import { arrangeNewTree, DEFAULT_CARD_HEIGHT, layoutOf } from "../../map-layout";
 import { CARD_WIDTH, visibleNodes } from "../../map-graph";
 import { TEXT_NODE_HEIGHT } from "./map-layout";
-import { ringMemberIds } from "../../map-layout-text";
+import { clearOfTexts, ringMemberIds } from "../../map-layout-text";
 import { ringMembers } from "./image-ring";
 import { imageRoots } from "./image-root";
 import { type MapChatAction } from "../../core/steps/map-chat/step";
@@ -279,7 +279,8 @@ export class ChatReplyLayout {
       }
       if (!top.parentId) {
         const ids = subtree(top.id);
-        placed = arrangeNewTree(placed, top.id, ids, this.cardHeightOf, layoutOf(this.map));
+        const tree = arrangeNewTree(placed, top.id, ids, this.cardHeightOf, layoutOf(this.map));
+        placed = clearOfTexts({ nodes: tree, items }, ids, this.cardHeightOf).nodes;
         for (const id of ids) done.add(id);
         continue;
       }

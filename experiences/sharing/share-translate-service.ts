@@ -94,7 +94,7 @@ export interface ShareTranslateNodeInput {
   diagramsUnsourced?: number;
 }
 export interface ShareTranslateSource {
-  /** Keys the session cache. */
+  /** Keys the cache. */
   mapId: string;
   title: string;
   sourceLanguage: ShareOriginalLanguage;

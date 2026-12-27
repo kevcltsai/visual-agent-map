@@ -1169,7 +1169,7 @@ export const en = {
   "ui.tidy_on_fold": "Tidy map after fold / unfold",
   "ui.tidy_done": "Tidied, {0} cards moved.",
   "ui.tidy_nothing_to_move": "No cards need to move.",
-  "ui.tidy_bracket_limit": "Summary brackets stay where they are and may no longer line up with their cards.",
+  "ui.tidy_bracket_limit": "Summary brackets move with their cards.",
   "ui.tidy_whole_only": "This layout arranges the whole map, so tidying a branch moves cards outside it too.",
   "ui.branch_layout": "Branch layout",
   "ui.branch_layout_follow": "Follow the map",
@@ -1365,6 +1365,7 @@ export const en = {
   "ui.removed_goes_under_0": "the card above it is gone, so it goes under “{0}”",
   "ui.removed_goes_alone": "the cards above it are gone, so it becomes a tree of its own",
   "ui.removed_missing_0_1": "Can't go back: {0}. The note was moved or deleted: {1}",
+  "ui.removed_cited_0_1": '"{1}" cites "{0}" and can’t read it now. Undo, and it can again.',
   "ui.no_topics_with_a_missing_map_md": "No mind maps with a missing Map.md.",
   "ui.repair_missing_map": "Repair missing map",
   "ui.choose_a_topic_to_repair": "Choose a mind map to repair",
@@ -1486,7 +1487,7 @@ export const en = {
   "ui.conflict_use_file_desc": "Keeps Map.md as it is now on disk; changes made on the map since then are dropped.",
   "ui.conflict_keep_editor_desc": "Keeps what the map shows now and overwrites the external changes in Map.md.",
   "ui.conflict_merge_by_hand": "Advanced: merge the JSON by hand",
-  "ui.conflict_close_uses_file": "Closing this window uses the file contents.",
+  "ui.conflict_choose_first": "Choose a version to close this window. Until you do, neither one is changed.",
   "ui.name_required": "Enter a name to save.",
   "ui.title_problem_fence": "A title cannot contain three backticks (```); they would turn the note into a code block.",
   "ui.title_problem_brackets": "A title cannot contain [[ or ]]; they would break the note's links.",
@@ -2074,6 +2075,14 @@ export const en = {
   "ui.map_chat_example_plan": "Plan something",
   "ui.map_chat_example_plan_prompt": "I want to “do something”. Break down what I need to prepare and decide.",
   "ui.map_chat_example_plan_slot": "do something",
+  "ui.map_chat_example_image": "Start from a picture",
+  "ui.map_chat_example_image_prompt":
+    "Find a picture of “back muscles” to be the top card, put an anchor on each part, and make a card for each part.",
+  "ui.map_chat_example_image_slot": "back muscles",
+  "ui.map_chat_example_atomic": "Break into small ideas",
+  "ui.map_chat_example_atomic_prompt":
+    "Break “topic” down into a mind map, level by level, until every leaf card is one atomic concept: one idea, not divisible further, understandable on its own.",
+  "ui.map_chat_example_atomic_slot": "topic",
   "ui.map_chat_book_offer": "Make it a picture book →",
   "ui.map_chat_book_ask_intro": "Two quick questions before I build the outline.",
   "ui.map_chat_book_ask_reader": "Who is this book for?",
@@ -3046,6 +3055,8 @@ export const en = {
   "share.leak_category_file-url": "a file:// address",
   "share.leak_category_internal-field": "an internal VAM field name",
   "share.leak_category_model-name": "an AI model name",
+  "share.leak_map_0": "In the map “{0}”",
+  "share.leak_map_0_1": "In the map “{0}”: {1}",
   "share.build_failed": "The file could not be prepared. Close this window and try again.",
   "share.save": "Save as a file",
   "share.saving": "Saving…",
@@ -3074,12 +3085,11 @@ export const en = {
   "share.translate_calls_one": "1 AI call",
   "share.translate_minutes_0": "around {0} minutes",
   "share.translate_minutes_one": "around 1 minute",
-  "share.translate_estimate_cached":
-    "Everything selected was already translated in this session. No new AI calls are needed.",
+  "share.translate_estimate_cached": "Everything selected is already translated. No new AI calls are needed.",
   "share.translate_progress_0_1_2_3_4": "Translating {0}: language {1} of {2}, batch {3} of {4}",
   "share.translate_cancel": "Cancel translation",
   "share.translate_stopped":
-    "Translation cancelled. Nothing was saved. Parts already translated are kept for this session.",
+    "Translation cancelled. Nothing was saved. Parts already translated are kept for the next time.",
   "share.translate_failed_0": "Translation stopped: {0} Nothing was saved.",
   "share.translate_done": "Translation finished. Press “Save file…” to choose where to keep it.",
   "share.translate_results": "Translation results",
@@ -3118,6 +3128,8 @@ export const en = {
   "share.holds_all": "Saved as one file, with the full notes and pictures.",
   "share.holds_notes": "Saved as one file, with the full notes and no pictures.",
   "share.holds_short": "Saved as one file, with only the map and the card summaries.",
+  "share.model_names_title_0": "Places in the file that name an AI model: {0}. Look at them, then decide:",
+  "share.model_names_allow": "Share these names too",
   // Clipboard: copy and paste of branches inside one map
   "ui.clipboard_copy_failed": "The branch was not copied. Select the cards and try again.",
   "ui.clipboard_copy_too_many_0_1": "You can copy {0} cards at a time, and {1} are selected. Copy them in parts.",
@@ -3521,6 +3533,17 @@ export const en = {
   "ui.map_chat_yours_kept_0": ". Your own sentences kept: {0}",
   "ui.map_chat_yours_changed_0": ". Changed as you asked: {0}",
   "ui.map_chat_yours_let_go": "Change those too",
+  "ui.map_chat_start_more": "More ways to start",
+  "ui.map_chat_start_less": "Show fewer",
+  "ui.map_chat_start_question": "Think a decision through…",
+  "ui.map_chat_start_question_when": "List what you need to know first",
+  "ui.map_chat_start_picture": "Use my own picture…",
+  "ui.map_chat_start_picture_when": "Mark each part of a picture you have",
+  "ui.map_chat_start_picture_prompt": "Mark every part of this picture and make a card for each part.",
+  "ui.map_chat_start_outline": "Import an outline…",
+  "ui.map_chat_start_outline_when": "Paste headings you already have",
+  "ui.map_chat_start_file": "Import a mind map file…",
+  "ui.map_chat_start_file_when": "Bring one over from OPML or FreeMind",
   "ui.map_growing_0_1": "{0} cards so far. Writing the branch “{1}”",
   "ui.map_growing_stopped_0": "Stopped. The {0} finished cards stay on the map; it is not complete.",
   "ui.map_growing_done_0": "{0} cards written. Finishing…",
@@ -3934,10 +3957,14 @@ export const en = {
   "ui.book_abandon_confirm": "Yes, give it up",
   "ui.book_abandon_tree":
     "The book tree leaves the map and its chapter notes move to Unassigned. Your research cards all stay. You can undo this until you close VAM.",
+  "ui.book_abandon_back_0":
+    "{0} of these cards still have an earlier version from before the book. To go back to it, press “with the old text”; the book's text then stays in the earlier versions until you close Obsidian.",
+  "ui.book_abandon_back": "Give up, with the old text",
   "ui.book_remove_title": "Back to a plain mind map?",
   "ui.book_remove_title_0": "Turn “{0}” back to a plain mind map?",
   "ui.book_remove_body":
     "This book is finished. The chapter cards keep the book's text and pictures; what the cards held before the book does not come back. Only this bar, the book plan and the proofreading boxes in the chapters are removed; other picture-book sections in the notes and the “Still open” page stay, and you can delete them yourself. Press “Picture book” later to start again.",
+  "ui.book_remove_back": "Change back, with the old text",
   "ui.book_abandoned":
     "This is a normal mind map again. The progress bar, the book plan and the proofreading boxes were removed; the chapter text was not changed again, and other picture-book sections in the notes are still there.",
   "ui.book_add_budget_0": "Add budget and continue (about {0}M tokens)",
@@ -4246,6 +4273,9 @@ export const en = {
   "ui.command_parent_conclusions": "Make upper cards state their conclusion",
   "ui.command_maintenance": "Maintenance and diagnostics…",
   "ui.command_old_version": "Open an earlier version of a note…",
+  "ui.command_unused_pictures": "Find unused pictures",
+  "ui.command_unused_pictures_desc":
+    "Lists pictures in your maps' folders that no note or map uses. You pick which ones go to the trash.",
   "ui.book_note_undo_unavailable": "There is nothing to undo.",
   "ui.book_note_undo_refused": "The undo did not go through, so the chapter was not changed.",
   "ui.book_note_undo_none": "Nothing was restored: those paragraphs were edited after the rewrite.",
@@ -4312,6 +4342,7 @@ export const en = {
   "ui.book_pages_old":
     'This can\'t be undone. The old pages are kept until you close Obsidian: right-click the card and choose More > "Open the earlier version".',
   "ui.book_pages_failed_0_1": 'Not rewritten, page text unchanged: {0}. To try again, choose "{1}" on that card.',
+  "ui.book_pages_undo": "Undo puts the old pages back.",
   "ui.book_rerun_tag": "Working",
   "ui.book_panel_lead_sep": ", ",
   "ui.book_panel_reason_unchecked_0": "{0} items could not be checked against a source.",
@@ -4445,6 +4476,10 @@ export const en = {
   "ui.book_one_others_0": "Other changes: {0}",
   "ui.book_one_drop_0": "Leave out “{0}”",
   "ui.book_one_put_back_0": "Put “{0}” back",
+  "ui.book_text_back_0":
+    'This is a normal mind map again, and {0} cards have the text from before the book. The book\'s text stays until you close Obsidian: right-click a card and choose More > "Open the earlier version".',
+  "ui.book_text_back_left_0":
+    "{0} cards keep the book's text: you changed them or locked them, or no earlier version is left.",
   "ui.tree_proof_answer_changed": "The answer changed",
   "ui.history_kept_cards_0": "Done, but these cards were changed since, so they stay as they are: {0}",
   "ui.history_kept_all_cards_0": "Nothing was changed: these cards were changed since, so they stay as they are: {0}",
@@ -5329,6 +5364,7 @@ export const en = {
   "ui.level_hidden_running_0": "{0} in research below",
   "ui.level_hidden_affected_0": "{0} affected below",
   "ui.level_no_text": "No text yet",
+  "ui.level_points_more_0": "{0} more points",
   "ui.recently_removed": "Recently removed",
   "ui.recently_removed_none": "No removed cards",
   "ui.related_cards": "Related cards",
@@ -5497,6 +5533,15 @@ export const en = {
   "ui.draft_not_used":
     "It could not be put in place: the card is being changed right now. The draft is still here; try again.",
   "ui.draft_card_gone": "It could not be put in place: a card it is for is no longer on this map. Copy what you need.",
+  "ui.unused_pictures_title": "Unused pictures",
+  "ui.unused_pictures_intro":
+    "No note or map uses these pictures. Tick the ones to move to the trash; you can get them back from there.",
+  "ui.unused_pictures_none":
+    "Every picture in your maps' folders is in use. Pictures kept in other folders are not checked.",
+  "ui.unused_pictures_pick_first": "Pick pictures first",
+  "ui.unused_pictures_trash_0": "Move {0} to trash",
+  "ui.unused_pictures_done_0": "Pictures moved to trash: {0}.",
+  "ui.unused_pictures_done_kept_0_1": "Pictures moved to trash: {0}. Kept, because they are in use now: {1}.",
   "ui.closed_with_work_0":
     "You closed the tab of “{0}”, so its AI work stopped too. What was written stays. To go on, open the map again and press the button once more.",
   "ui.closed_with_work_reopen": "Open it again"

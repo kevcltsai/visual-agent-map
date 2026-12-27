@@ -17,6 +17,7 @@ import { type MapSource } from "./map-sources";
 import { MapSourcesControl } from "./map-sources-control";
 import { createNoteReadContext } from "../../core/note-read-context";
 import { changedNotePaths } from "../../core/rebuild-scope";
+import { followName } from "./follow-name";
 import { type Action, MapSession } from "./session/map-session";
 import { type PendingCard } from "./session/staged-edit";
 import { clone, type MapDocument, type MapNode } from "../../map-model";
@@ -566,9 +567,11 @@ export class MapWrite {
       if ((asks ? runs.stopTask(node.path) : runs.textChanged(node.path)) === "research" && this.map)
         justDoneOf(this.plugin).skipped(this.map.id, node.id, "changed");
     }
+    const file = patch.title === undefined ? undefined : await this.followName(node, current.title, after.title);
     sink({
       undo: async (scope?: Repository) => {
         const latest = await unchangedSince(scope ?? this.plugin.repo, after);
+        await file?.undo(scope);
         // A mark somebody changed since stays, as a later edit of the preview does.
         const restore = { ...before, ...marksBack(marks, current, after, latest) };
         if (written) {
@@ -584,12 +587,38 @@ export class MapWrite {
       redo: async (scope?: Repository) => {
         await unchangedSince(scope ?? this.plugin.repo, before);
         await (scope ?? this.plugin.repo).updateNote(node.path, { ...patch, tagNames: after.tagNames });
+        await file?.redo(scope);
       },
       onBookSave: "keep"
     });
     this.notes.set(node.id, after);
     this.render();
     return "written";
+  }
+  /** The file of a renamed card gets the new name too; when it cannot, the card has its name all the same and only the log says so. */
+  private async followName(node: MapNode, was: string, title: string): Promise<Action | undefined> {
+    const { plugin, path: mapPath } = this;
+    const { topicRuns } = plugin;
+    if (!mapPath || !this.map?.nodes.includes(node)) return undefined;
+    return followName(
+      {
+        repo: plugin.repo,
+        mapPath,
+        adopt: saved => {
+          if (mapPath === this.path) this.adoptSavedMap(saved);
+        },
+        busy: path =>
+          topicRuns.isRunning(path) ||
+          !!topicRuns.taskController(path) ||
+          !!plugin.getBookPipelineProgress(mapPath)?.active
+      },
+      node,
+      was,
+      title
+    ).catch((error: unknown) => {
+      plugin.logs.appendLog("warn", `note_name_follow_failed ${error instanceof Error ? error.message : "error"}`);
+      return undefined;
+    });
   }
   /** Set by resolveMapConflict when a held view took the stored map and dropped its history (not an outside edit). */
   adoptedHeldMap = false;

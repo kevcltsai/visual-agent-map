@@ -243,17 +243,17 @@ export class ImageDrop {
       if (!first && isCurrent()) await this.mapWrite.refreshAfterSavedChange();
     }
   }
-  /** The system file picker, images only; the chosen files take the same path as a drop. */
-  openCanvasImagePicker(point: { x: number; y: number }): void {
+  /** The system file picker, images only; the chosen files take the same path as a drop. `placed`: one picture only, and it is on the map now. */
+  openCanvasImagePicker(point: { x: number; y: number }, placed?: (id: string) => void): void {
     const isCurrent = this.mapQueue.captureMapSession();
     const input = this.contentEl.createEl("input", {
       cls: "vam-sr-only",
-      attr: { type: "file", accept: "image/*", multiple: "" }
+      attr: { type: "file", accept: "image/*", ...(placed ? {} : { multiple: "" }) }
     });
     input.addEventListener("change", () => {
       const chosen = Array.from(input.files ?? []);
       input.remove();
-      if (chosen.length && isCurrent()) this.queueCanvasImages(chosen, point);
+      if (chosen.length && isCurrent()) this.queueCanvasImages(chosen, point, placed);
     });
     input.click();
   }
@@ -284,15 +284,19 @@ export class ImageDrop {
     return true;
   }
   /** Fences the gesture on this map and this open of it, then queues the writes. */
-  queueCanvasImages(files: File[], point: { x: number; y: number }): void {
-    this.mapQueue.enqueueMapSession(() => this.insertCanvasImages(files, point));
+  queueCanvasImages(files: File[], point: { x: number; y: number }, placed?: (id: string) => void): void {
+    this.mapQueue.enqueueMapSession(() => this.insertCanvasImages(files, point, placed));
   }
   /**
    * Reads each file, lets `acceptImage` decide, and only then writes: the attachment and the new canvas item in one
    * transaction (one undo step per picture). The fence compares the map path and open epoch taken before the read;
    * a switched or closed map drops the result without writing anything. A refusal or failure is a Notice.
    */
-  async insertCanvasImages(files: File[], point: { x: number; y: number }): Promise<void> {
+  async insertCanvasImages(
+    files: File[],
+    point: { x: number; y: number },
+    placed?: (id: string) => void
+  ): Promise<void> {
     if (!this.canvasItemEdits.canEditCanvasItems()) return;
     const isCurrent = this.mapQueue.captureMapSession();
     let offset = 0;
@@ -325,6 +329,7 @@ export class ImageDrop {
           { name, data }
         );
         offset += 24;
+        if (isCurrent()) placed?.(id);
       } catch (error) {
         this.mapCanvas.focusItemId = null;
         errorNotice(error);

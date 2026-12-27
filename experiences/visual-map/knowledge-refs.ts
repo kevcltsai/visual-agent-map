@@ -76,6 +76,13 @@ export function visibleKnowledgeRefs(map: RefHost): KnowledgeRef[] {
   return readKnowledgeRefs(map).filter(ref => alive.has(ref.parentId) && !ref.id.startsWith(HOME_REF));
 }
 
+/** Which of these cards of map `mapId` the map `from` cites. */
+export function citedFrom(from: RefHost, mapId: string, nodeIds: ReadonlySet<string>): string[] {
+  return visibleKnowledgeRefs(from).flatMap(ref =>
+    ref.mapId === mapId && nodeIds.has(ref.nodeId) ? [ref.nodeId] : []
+  );
+}
+
 /** How many visible references hang on the given cards (what a branch copy leaves behind). */
 export function knowledgeRefsUnder(map: RefHost, nodeIds: Iterable<string>): number {
   const ids = new Set(nodeIds);

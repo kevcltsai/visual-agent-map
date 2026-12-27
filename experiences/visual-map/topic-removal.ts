@@ -29,7 +29,8 @@ import { type MergeFlow } from "./merge-flow";
 import { NoteRemoval } from "./note-removal";
 import { type NoteWriteRecord } from "./note-write-record";
 import { type CardActionHost } from "./card-actions";
-import { rememberRemoved } from "./removed-branches";
+import { sayCited } from "./cited-notice";
+import { rememberRemoved, takeHangingTexts } from "./removed-branches";
 import { type ClosedGap } from "../../layouts/close-gap";
 import { type RunAvailability } from "./run-availability";
 import { type MapSession } from "./session/map-session";
@@ -213,6 +214,7 @@ export class TopicRemoval {
       ids = branch ? new Set([node.id, ...descendants(before.nodes, node.id)]) : new Set([node.id]);
     if (!this.runAvailability.mergeUnlocked(adopterId ? [...ids, adopterId] : ids)) return;
     const removed = before.nodes.filter(item => ids.has(item.id)),
+      titles = this.titlesOf(removed),
       parkFolder = this.plugin.repo.topicFolder(this.path, "Unassigned");
     for (const item of removed) await this.stopResearch(item);
     const tx = this.mapWrite.beginMapTransaction();
@@ -244,6 +246,7 @@ export class TopicRemoval {
         } else removeRelationsForTopics(map, ids);
         left = this.crossMapPaste.carryMarks(map, before, new Map(adopterId ? [[node.id, adopterId]] : []));
         this.crossMapPaste.dropTextLinks(map, ids);
+        takeHangingTexts(map, ids);
         // Cards handed to another one were merged into it: that is not a branch to put back.
         if (!adopterId) this.remember(map, before, [node.id], closed);
         if (adopterId && adopted.size) {
@@ -258,6 +261,7 @@ export class TopicRemoval {
     if (adopterId) this.mergeFlow.noticeDroppedCycles();
     this.crossMapPaste.sayLeft(left);
     await this.mapWrite.refreshAfterSavedChange();
+    sayCited(this.plugin, { id: before.id, path: this.path }, titles, entry);
     return entry;
   }
   /** Takes a given-up book's tree and run off the open map, for a caller that holds the write queue (book-tree-removal.ts). */
@@ -330,7 +334,25 @@ export class TopicRemoval {
       },
       MERGE_DONE_NOTICE_MS
     );
+    // Undone in any way, by its button or the key, what it says is no longer so.
+    const { undo } = entry;
+    entry.undo = async scope => {
+      await undo.call(entry, scope);
+      notice.hide();
+      if (this.removalRun?.notice === notice) this.removalRun = null;
+    };
     this.removalRun = { notice, entries, titles: named, cards: total, until: Date.now() + MERGE_DONE_NOTICE_MS };
+  }
+  /** The same notice for a picture, a text block, a bracket or a frame that left the map. It stands alone: the run of {@link removalNotice} counts cards. */
+  sayItemRemoved(name: string, previous: Action | undefined): void {
+    if (this.history.undoEntry === previous) return;
+    this.removalRun?.notice.hide();
+    this.removalRun = null;
+    this.removalNotice([name], 1, previous);
+    this.removalRun = null;
+  }
+  private titlesOf(cards: readonly MapNode[]): Map<string, string> {
+    return new Map(cards.map(card => [card.id, this.notes.get(card.id)?.title ?? card.path]));
   }
   /** A removal that hands its links to another card records what was dropped, like a merge does. */
   private takeRetargetDrops(result: { droppedCycles: number; droppedSamePair: number }): void {
@@ -583,6 +605,7 @@ export class TopicRemoval {
     }
     if (!this.runAvailability.mergeUnlocked(ids)) return;
     const removed = before.nodes.filter(node => ids.has(node.id)),
+      titles = this.titlesOf(removed),
       parkFolder = this.plugin.repo.topicFolder(this.path, "Unassigned"),
       viewport = clone(this.map.viewport);
     const tx = this.mapWrite.beginMapTransaction();
@@ -601,6 +624,7 @@ export class TopicRemoval {
           );
           removeRelationsForTopics(map, ids);
           this.crossMapPaste.dropTextLinks(map, ids);
+          takeHangingTexts(map, ids);
           this.remember(
             map,
             before,
@@ -624,6 +648,7 @@ export class TopicRemoval {
     this.selection.afterRemove();
     this.history.push(entry);
     await this.mapWrite.refreshAfterSavedChange();
+    sayCited(this.plugin, { id: before.id, path: this.path }, titles, entry);
   }
   async relinkMissingNode(node: MapNode, file: TFile): Promise<void> {
     if (!this.map) return;

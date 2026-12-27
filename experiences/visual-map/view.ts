@@ -303,7 +303,7 @@ export class VisualAgentMapView extends ItemView {
   }
   private chatPictureState?: ChatPicture;
   /** The canvas image the next chat message is about (chat-picture.ts). */
-  private get chatPicture(): ChatPicture {
+  get chatPicture(): ChatPicture {
     return (this.chatPictureState ??= new ChatPicture({
       app: () => this.app,
       plugin: () => this.plugin,
@@ -1865,8 +1865,8 @@ export class VisualAgentMapView extends ItemView {
       notesLoading: () => this.noteLoading.notesLoading(),
       offTab: ids => this.treeProof.plain.refuses(ids),
       render: () => this.render(),
-      pictureFollowers: (map, seeds) => this.canvasImageLayer.pictureFollowers(map, seeds),
-      shiftFollowers: (map, follow, dx, dy, done) => this.canvasImageLayer.shiftFollowers(map, follow, dx, dy, done)
+      canvasImageLayer: () => this.canvasImageLayer,
+      topicRemoval: () => this.topicRemoval
     }));
   }
   private canvasImageLayerState?: CanvasImageLayer;
@@ -3739,7 +3739,7 @@ export class VisualAgentMapView extends ItemView {
     const turns = this.chatTurns.forPanel();
     return {
       ...turns,
-      ...openingScreenHost(this.plugin, () => this.chat, this.mapFiles),
+      ...openingScreenHost(this.plugin, () => this.chat, this.mapFiles, this),
       startBook: prefill => void this.startBookPipelineFromUi(prefill ? { prefill } : {}),
       hasChapters: () => !!this.map?.nodes.some(node => node.parentId),
       sendUpgrade: text => this.chatTurns.sendPlain(text),
@@ -4681,7 +4681,7 @@ export class VisualAgentMapView extends ItemView {
   }
   private mapCanvasState?: MapCanvas;
   /** The drawn map's elements and keyboard focus (map-canvas.ts). */
-  private get mapCanvas(): MapCanvas {
+  get mapCanvas(): MapCanvas {
     return (this.mapCanvasState ??= new MapCanvas({
       session: () => this.session,
       selection: () => this.selection,

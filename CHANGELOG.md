@@ -9,6 +9,7 @@
 - In a picture collection, a page with one picture also shows the cover you chose for its card.
 - The setting for the most AI calls in one automatic run now says that picture books do not follow it, and where to limit them.
 - AI annotations in a note now follow undo: after a run, "Clear all annotations", or deleting the annotated words, Cmd/Ctrl+Z brings the annotations back together with the text. It works while reading too. When some were not applied, press "N annotations not applied" and pick one to open, also those whose words are gone from the note, and change or delete just that one. Pressing the annotation button while reading switches to editing, where you can select the words.
+- In an exported page on a dark screen, the lines and arrows of diagrams can be seen again. In a picture book this only went wrong for diagrams drawn by Obsidian before 1.15. Pages you exported before stay as they are: export them again.
 - "Fix math formulas in VAM notes" can be undone: the message that says it is done has "Undo", which leaves a note you edited since as it is. Each note is also kept as an earlier version until you close Obsidian.
 - Undo stays with the map: switch to another map and back, or close the tab and open the map again, and you can still undo and redo what you did there. VAM keeps this for the last five maps you left, until you close Obsidian or the map is changed somewhere else.
 - Removing or undoing the cards you are looking at no longer leaves an empty screen: the view goes to the nearest card. A place you moved to yourself stays.
@@ -98,6 +99,8 @@
 - Chinese interface: "多重校對" is now called "和來源網頁核對", so that it is not mistaken for "全部校對", which compares cards with each other.
 - The text of the setting "Apply automatically" now says when the chat waits for "Apply" although you asked for the change, with the setting off: a change to many cards, a new map, and deleting, moving or rewriting cards once the conversation has read web pages or data sources. Nothing about when it asks has changed.
 - **Data sources** (the button beside the map's title) now also lists every source the cards cite, for the whole map: web pages, notes of yours and files of an external folder, each once, with the cards that cite it. Press a title to open the page, or a card's name to go to that card; in "Read" the citing sentence is marked. Pages nobody checked say so. The sources you added yourself stay on top, unchanged, and are still the only ones the AI is given.
+- In "Read", every card has its key points on the right again, one line each, whichever way they were written: a summary with points, quick research or full research. Before, the names of its sections stood there, or nothing. The names of the cards below now stand under the card's sentence. On the whole map a card without cards below shows its first points; press one to read the text. The same in the exported page.
+- Reading a card's text, its key points stand above it again, and the sentence of the card above it stands beside the way back.
 - A map you exported as OPML or FreeMind keeps its conclusions on the way back: the conclusion of a card is its conclusion again, not the first lines of its note. FreeMind files also keep indentation and code. Other programs read the files as before.
 - Bigger OPML and FreeMind files can be imported: up to 2,000 cards instead of 500 and 30 MB instead of 5, so that your own big map comes back. A very big one takes a while (1,950 cards: about 40 seconds on our test computer), and Obsidian stands still for some seconds during it.
 - An OPML or FreeMind file that is refused says why: how many cards it has and the limit, or the line with the title or note that does not fit. Exporting tells you at once when the file could not be imported again.
@@ -105,6 +108,23 @@
 - "Import outline" also takes lists (bullets, numbers, checkboxes), indented lines, several top headings, and as many cards as a file: 2,000 instead of 100. Quick research stays with one tree of at most 100 cards.
 - Security: a file or a pasted branch from someone else can no longer put its text in the place where a card keeps your rules or prompt for AI.
 - Export as Markdown says what goes in it: titles and conclusions. The framework box of "Build issue tree" says that commas separate too.
+- Translations made for sharing stay when you close Obsidian: share the same map again and only what you changed is translated anew. They are kept in VAM's plugin folder, also those of text you changed since, and go when you delete the map.
+- A shared file that names an AI model is no longer refused without a way out: VAM lists every place, and you decide whether to share it all the same. Everything else that would give away private information still stops the file.
+- Give up a picture book and get your own text back: when VAM still has the cards' text from before the book, the question offers "Give up, with the old text". Cards you changed since stay as they are. Rewriting the chapter pages in one go is one step to undo.
+- The file of a note follows the name of its card, so typing `[[` and the name finds it. A file you named yourself stays, and so does one when Obsidian would interrupt you to ask about links; "Sync card names and filenames" still does those.
+- A map whose file you renamed is no longer reported as missing its map, and nothing puts a second map beside it.
+- "Maintenance and diagnostics…" can find the pictures in your maps' folders that no note or map uses. You pick which ones go to the trash; nothing is removed by itself.
+- A summary bracket stays over its own cards: a card you move away from the others leaves the bracket. Before, the bracket stretched over cards in between that its words were never about, and AI read it that way too. A card you move in between still joins it.
+- Removing a card takes the text blocks that hang on it along. They come back with it, by Undo or from "Recently removed". Before, they stayed behind and lay over the next card.
+- Delete or Backspace with several cards selected removes them all, as "Remove selected" does. Before, nothing happened.
+- Removing a picture, a text block, a bracket or a frame now says so and offers Undo, as removing a card does. The message goes away once you undo.
+- A card that grows makes the text blocks hanging on the cards below it move too, and a branch that becomes a tree of its own no longer lands on one.
+- Removing a card that another mind map cites says which map that is.
+- The window that asks which version of a map to keep now stays until you choose one. Before, closing it with ✕, Esc or a press beside it threw away what you had changed on the map.
+- "Tidy map" no longer says that summary brackets stay behind: they move with their cards.
+- When AI moves a card to another branch, the cards there and in the branch it left stay as you arranged them: the place it left closes up, and only cards in its way make room. Before, whole branches were arranged again.
+- Moving a card out of a summary bracket no longer throws other cards far across the map.
+- More ways to start a mind map, on the opening screen: "Start from a picture" and "Break into small ideas" are back beside the four that were there. "More ways to start" opens four more: think a decision through, use your own picture, import an outline, and import an OPML or FreeMind file. A press only fills in a sentence or opens a window; nothing is sent to AI until you send it.
 
 ## [0.40.0] - 2026-12-25
 

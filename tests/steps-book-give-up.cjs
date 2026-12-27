@@ -62,7 +62,7 @@ async function harness() {
   await repo.updateNote(doc.nodes[4].path, { detail: 'Words I typed in the chapter myself.' });
   await repo.updateNote(doc.nodes[6].path, { detail: 'My own page, not from the AI.' });
   await repo.rebuildDerivedData();
-  class Modal extends dom.makeModal() { open() { super.open(); this.close(); } }
+  class Modal extends dom.makeModal() { open() { super.open(); dom.dismiss(this); } }
   const { VisualAgentMapView } = load('main.ts', { obsidian: { ...obsidian, Modal, Notice: dom.makeNotice([]) } }, { createFragment: dom.createFragment });
   const plugin = withExpansionCoordinator({
     repo, settings, running: new Set(), logs: { appendLog() {} }, mutate: work => work(),

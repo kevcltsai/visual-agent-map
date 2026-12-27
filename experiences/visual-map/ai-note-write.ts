@@ -134,8 +134,8 @@ export interface AiNoteRewrite extends AiNoteJob {
 export interface AiNoteWriterHost {
   repository(): GuardedNoteStore | undefined;
   mutate(): (work: () => Promise<void>) => Promise<void>;
-  /** Every open view except `origin` forgets its undo history (the note was changed by an AI run). */
-  clearOtherHistory(origin: unknown): void;
+  /** Every open view except `origin` forgets its undo history (`note` was changed by an AI run), and so do the maps not open that show `note`. */
+  clearOtherHistory(origin: unknown, note: string): void;
 }
 
 /**
@@ -230,7 +230,7 @@ export class AiNoteWriter {
       return { answer: textRefused ? "refused" : job.stopped() ? "stopped" : "edited", late: true };
     const after = await repo.readNote(path, map);
     await job.written?.({ before: now, after });
-    if (!job.keepsOtherHistories) this.host.clearOtherHistory(job.origin);
+    if (!job.keepsOtherHistories) this.host.clearOtherHistory(job.origin, path);
     return { answer: "written", before: now, after };
   }
 }

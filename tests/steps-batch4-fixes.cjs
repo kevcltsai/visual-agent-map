@@ -41,7 +41,7 @@ async function layoutHarness(spec, extra = {}, layouts = {}) {
     showAtMouseEvent() { return this; }
   }
   const Base = dom.makeModal();
-  class Modal extends Base { open() { super.open(); this.close(); } }
+  class Modal extends Base { open() { super.open(); dom.dismiss(this); } }
   const createSvg = dom.createSvg;
   const { VisualAgentMapView } = support.load('main.ts', { obsidian: { ...support.obsidian, Modal, Menu, Notice: dom.makeNotice([]) } }, { createFragment: dom.createFragment, createSvg, requestAnimationFrame: () => 1, cancelAnimationFrame() {} });
   let pending = Promise.resolve();

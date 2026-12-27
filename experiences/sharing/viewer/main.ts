@@ -14,11 +14,11 @@ import { arrangeMapWithRings, ringOutwardDirections, ringTreeIds } from "../../.
 import { isBranchDirection } from "../../../layouts/compose";
 import { SMALLEST_ZOOM, withTextParents } from "../../../map-graph";
 import { boundaryBounds, type AnnotatedImageItem, type CanvasItem, type TextItem } from "../../visual-map/canvas-items";
-import { ringMembers } from "../../visual-map/image-ring";
+import { pictureTopics, ringMembers } from "../../visual-map/image-ring";
 import { dockImageRoots, imageRootBar, imageRootFollowers } from "../../visual-map/image-root";
 import { type RelationBox } from "../../visual-map/relation-geometry";
 import { edgeBoxReader } from "../../visual-map/tree-edge-rules";
-import { anchorLines, relationLines } from "../../visual-map/link-lines";
+import { anchorLineAt, anchorLines, relationLines } from "../../visual-map/link-lines";
 import { treeLines } from "../../visual-map/tree-lines";
 import { drawSheets } from "../../visual-map/depth-sheets";
 import { zoneNeighbours, zoneRects, zoneTrees } from "../../visual-map/tree-zones";
@@ -46,7 +46,7 @@ import { drawBrackets } from "./brackets";
 import { createLevels, noLines, type Levels } from "./levels";
 import { setupPan } from "./pan";
 import { cardInView, createTones, nearestMiddle } from "./tones";
-import { readCover, readImages, type ViewerImage } from "./image-data";
+import { pictureItems, readCover, readImages, type ViewerImage } from "./image-data";
 import { carryFolded, drawnCovered, placesWhole, pushRevealed, rememberPlaces, withCover } from "./fold";
 import { createHoverPreview } from "./hover-preview";
 import { ICONS } from "./icons";
@@ -152,6 +152,7 @@ export function startViewer(doc: Document): void {
   /** Root topic id -> its picture: the topic's card is the picture's title bar (as on the map); readImages let each topic through once. */
   const rootImages = new Map<string, ViewerImage>();
   for (const image of images) if (image.topic !== undefined) rootImages.set(image.topic, image);
+  const imageItems = (): AnnotatedImageItem[] => pictureItems(images);
   const texts = readTexts(data.textNodes, byId);
   const refs = readRefs(data.refs, byId);
   const refEls = new Map<string, HTMLElement>();
@@ -389,7 +390,8 @@ export function startViewer(doc: Document): void {
   zonesEl.setAttribute("class", "vam-tree-zones");
   zonesEl.setAttribute("aria-hidden", "true");
   const treeAreas = data.treeAreas === true;
-  const areas = treeAreas ? zoneTrees(nodes, new Set(rootImages.keys())) : [];
+  const toned = (id: string): boolean => Array.isArray(data.tones) && data.tones.some(tone => tone?.root === id);
+  const areas = treeAreas ? zoneTrees(nodes, pictureTopics(imageItems(), nodes, toned)) : [];
   if (areas.length) stage.append(zonesEl);
   const spots = { images, texts } as unknown as { images: Spot[]; texts: Spot[] };
   const tones = createTones(data.tones, areas, {
@@ -593,25 +595,7 @@ export function startViewer(doc: Document): void {
     width: el.offsetWidth,
     height: el.offsetHeight
   });
-  /** The pictures and free text as the layout code reads them (the map's canvas items); `path` is the id, which never reaches the page. */
-  const imageItems = (): AnnotatedImageItem[] =>
-    images.map(image => ({
-      id: image.id,
-      kind: "annotated-image",
-      path: image.id,
-      x: image.x,
-      y: image.y,
-      w: image.w,
-      h: image.h,
-      ...(image.topic !== undefined ? { topicId: image.topic } : {}),
-      anchors: image.anchors.map(anchor => ({ id: anchor.id, at: { kind: "image-2d", x: anchor.x, y: anchor.y } })),
-      relations: image.links.map(link => ({
-        kind: "related" as const,
-        from: link.anchor,
-        to: link.topic,
-        ...(link.ring ? { ring: true as const } : {})
-      }))
-    }));
+  /** The free text as the layout code reads it, like the pictures (image-data.ts). */
   const textItems = (): TextItem[] =>
     texts.map(text => {
       const parent = text.parentId ? byId.get(text.parentId) : undefined;
@@ -746,21 +730,32 @@ export function startViewer(doc: Document): void {
     };
     for (const line of relationLines(relations, mapLayout.direction, boxOfCard)) {
       const shapes = linkShapes(doc, line, ui.relationNames[line.kind]);
-      relationEls.push({ path: shapes[0], ends: [line.from, line.to] });
+      relationEls.push({ path: shapes[0], ends: [line.from, line.to], parts: () => shapes });
       edges.append(...shapes);
     }
     if (!images.length) return;
     const ringed = new Set(ringMembers(imageItems(), nodes).map(member => member.imageId));
     for (const line of anchorLines(pictureLinks(images), ringed, boxOfCard)) {
-      const shapes = linkShapes(doc, line, line.quiet ? undefined : ui.relationNames[line.kind]);
-      shapes[0].setAttribute("data-anchor-relation", "");
+      const shapesOf = (at: ReturnType<typeof anchorLineAt>): ReturnType<typeof linkShapes> => {
+        const made = linkShapes(doc, { ...line, ...at }, line.quiet ? undefined : ui.relationNames[line.kind]);
+        made[0].setAttribute("data-anchor-relation", "");
+        edges.append(...made);
+        return made;
+      };
+      let shapes = shapesOf(line);
       relationEls.push({
-        path: shapes[0],
+        get path() {
+          return shapes[0];
+        },
         ends: [line.link.topicId],
         image: line.imageId,
-        anchor: line.link.anchorId
+        anchor: line.link.anchorId,
+        parts: () => shapes,
+        place: ({ x, y, w, h }) => {
+          for (const shape of shapes) shape.remove();
+          shapes = shapesOf(anchorLineAt(line, { x, y, width: w, height: h }));
+        }
       });
-      edges.append(...shapes);
     }
   }
   const rectOfEl = (el: HTMLElement): BracketRect => ({
@@ -2104,11 +2099,11 @@ export function startViewer(doc: Document): void {
     items: () => [...drawnItems(), ...frames.map(frame => ({ ...frame, kind: "boundary" }))],
     cards,
     textEls,
+    relations: () => relationEls,
     refs,
     refEls,
     lines,
     areas,
-    pictures: rootImages,
     layout: mapLayout,
     view: { get: () => view, set: camera => (view = camera) },
     selected: () => selected,

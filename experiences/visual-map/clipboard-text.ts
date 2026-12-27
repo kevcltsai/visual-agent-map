@@ -4,7 +4,9 @@ import {
   OUTLINE_TITLE_LIMIT,
   outlineTitle,
   parseOutline,
-  type OutlineNode
+  type OutlineIssue,
+  type OutlineNode,
+  type OutlineParse
 } from "./outline-import";
 
 /** Longest pasted text accepted, in UTF-16 code units; checked before any parsing (decision D6). */
@@ -51,7 +53,7 @@ function splitIndent(line: string): { indent: number; rest: string } {
  * Turns pasted plain text into outline nodes. The text is untrusted: it is refused whole, with a reason and the line
  * number, rather than truncated or rewritten (D-2026-10-95). Never throws.
  */
-export function parseIndentedText(text: string): IndentedTextParse {
+export function parseIndentedText(text: string, limit = OUTLINE_NODE_LIMIT): IndentedTextParse {
   try {
     if (typeof text !== "string") return reject("bad-title");
     if (text.length > PASTE_TEXT_MAX_CHARS) return reject("too-long");
@@ -84,7 +86,7 @@ export function parseIndentedText(text: string): IndentedTextParse {
       if ([...title].length > OUTLINE_TITLE_LIMIT) return reject("title-too-long", lineNumber);
       const problem = titleProblem(title);
       if (problem) return reject(`title-${problem}`, lineNumber);
-      if (nodes.length >= OUTLINE_NODE_LIMIT) return reject("too-many-nodes", lineNumber);
+      if (nodes.length >= limit) return reject("too-many-nodes", lineNumber);
       while (stack.length && stack[stack.length - 1].indent >= indent) stack.pop();
       const parent = stack.length ? stack[stack.length - 1].node : null;
       const node: OutlineNode = {
@@ -100,5 +102,65 @@ export function parseIndentedText(text: string): IndentedTextParse {
     return { ok: true, nodes };
   } catch {
     return reject("bad-title");
+  }
+}
+
+const LIST_LINE = /^[ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]+\S/;
+const INDENTED_LINE = /^[ \t]+\S/;
+
+/** True when a line is a list item, or stands under one above it. Plain prose has neither. */
+function hasLevels(text: string): boolean {
+  let above = false;
+  for (const line of text.split("\n")) {
+    if (LIST_LINE.test(line) || (above && INDENTED_LINE.test(line))) return true;
+    above ||= line.trim() !== "";
+  }
+  return false;
+}
+
+/**
+ * The outline window's text: Markdown headings (several top ones too), or, with no heading in it, a list or an indented text read as a
+ * paste on the map reads it. `limit` is the one of an imported file, so the same outline goes in either way.
+ */
+export function parsePastedOutline(input: string, limit: number): OutlineParse {
+  const parsed = parseOutline(input, { several: true, limit });
+  if (parsed.headingLines || parsed.errors.some(issue => issue.key === "ui.outline_error_vam_note")) return parsed;
+  // A note copied whole has properties above its list: what the headings pass over is passed over here, and said.
+  const text = parsed.readable;
+  if (!hasLevels(text)) return parsed;
+  const list = parseIndentedText(text, Number.POSITIVE_INFINITY);
+  if (!list.ok) return { ...parsed, warnings: [], errors: [listIssue(list.reason, list.line ?? 0)] };
+  const { nodes } = list;
+  return {
+    ...parsed,
+    nodes,
+    errors:
+      nodes.length > limit ? [{ line: 0, key: "ui.outline_error_too_many_nodes", values: [nodes.length, limit] }] : [],
+    warnings: parsed.skippedLines
+      ? [{ line: 0, key: "ui.outline_warning_skipped_lines", values: [parsed.skippedLines] }]
+      : [],
+    ignoredLines: 0
+  };
+}
+
+function listIssue(reason: IndentedTextRejection, line: number): OutlineIssue {
+  switch (reason) {
+    case "too-long":
+      return { line, key: "ui.outline_error_text_too_long", values: [PASTE_TEXT_MAX_CHARS] };
+    case "empty-title":
+      return { line, key: "ui.outline_error_empty_title", values: [line] };
+    case "title-too-long":
+      return { line, key: "ui.outline_error_title_too_long", values: [line, OUTLINE_TITLE_LIMIT] };
+    case "title-fence":
+    case "title-brackets":
+      return {
+        line,
+        key: `ui.outline_error_${reason === "title-fence" ? "title_fence" : "title_brackets"}`,
+        values: [line]
+      };
+    case "vam-note":
+      return { line, key: "ui.outline_error_vam_note", values: [] };
+    default:
+      return { line, key: "ui.outline_error_bad_title", values: [line] };
   }
 }

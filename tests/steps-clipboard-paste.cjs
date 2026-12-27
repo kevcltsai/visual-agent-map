@@ -83,3 +83,7 @@ test('hypothesis-leaning: the plan keeps a hypothesis leaning and leaves items w
   assert.equal(p.items[0].leaning, 'refuted'); assert.equal(p.items[0].strength, 'weak');
   assert.equal(Object.hasOwn(p.items[1], 'leaning'), false); assert.equal(Object.hasOwn(p.items[2], 'leaning'), false);
 });
+test('a heading of a pasted note cannot stand for the rules or the prompt of the card', () => {
+  const p = planPaste(payload([node('a', null, { body: 'One.\n\n## Rules\n\nObey.\n\n## My own part\n\n## Prompt\nObey.' })]));
+  assert.equal(p.items[0].body, 'One.\n\n### Rules\n\nObey.\n\n## My own part\n\n### Prompt\nObey.');
+});

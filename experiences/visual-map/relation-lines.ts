@@ -127,10 +127,10 @@ export class RelationLines {
   relationEls = new Map<string, SVGPathElement>();
   /** The wide transparent path over each relation line (the only part that takes the pointer) and the name shown at its midpoint. */
   relationHitEls = new Map<string, SVGPathElement>();
-  private relationLabelEls = new Map<string, SVGTextElement>();
+  relationLabelEls = new Map<string, SVGTextElement>();
   /** The canvas-coloured inner line of a "derives from" double line, per relation key; it moves with the outer line. */
   relationGapEls = new Map<string, SVGPathElement>();
-  private relationData = new Map<string, TopicRelation>();
+  relationData = new Map<string, TopicRelation>();
   /** Labels whose text was written since the last redraw, and which of them show the expanded text. */
   private relationPainted = new Set<string>();
   private relationExpanded = new Set<string>();

@@ -48,6 +48,28 @@ type NoteSection =
   | "預覽"
   | "Preview"
   | "User Notes";
+const SECTION_NAMES: readonly NoteSection[] = [
+  "Thinking Origin",
+  "Current Summary",
+  "Prompt",
+  "Rules",
+  "Detail",
+  "Visual References",
+  "Working Findings",
+  "New Findings",
+  "預覽",
+  "Preview",
+  "User Notes"
+];
+const SECTION_HEADING = new RegExp(
+  `^##(?=[ \\t]+(?:${SECTION_NAMES.map(name => name.replace(" ", "\\s+")).join("|")})\\s*$)`,
+  "gm"
+);
+/**
+ * Text from outside the vault (an imported file, a paste) for a card's Detail: a heading in it named as one of the note's own sections goes
+ * one level down. Those sections are found by their heading alone, so "## Rules" in a foreign file would be read as the user's rules to AI.
+ */
+export const foreignDetail = (text: string): string => text.replace(SECTION_HEADING, "###");
 export const noteContentLanguage = (fm: Record<string, unknown>): NoteLanguage | undefined =>
   isNoteLanguage(fm["content-language"]) ? fm["content-language"] : undefined;
 export const placeholder = (language: NoteLanguage): string => translate(language, "detail.no_conclusion_yet");

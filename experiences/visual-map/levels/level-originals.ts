@@ -11,13 +11,44 @@ import {
   type TextItem
 } from "../canvas-items";
 import type { LevelCanvas } from "./level-host";
-import type { LevelBox } from "./whole-layout";
+import type { LevelTree } from "./level-tree";
+import { lastShown, type LevelBox, type WholeLayout } from "./whole-layout";
 
 const HIDDEN = "is-in-levels";
 /** The knowledge references drawn beside their cards (knowledge-ref-layer.ts). */
 export interface RefCards {
   refCardEls: ReadonlyMap<string, { el: HTMLElement; parentId: string }>;
   refConnectorEls: ReadonlyMap<string, SVGElement>;
+}
+
+/** A line the user drew: between two cards, or from a point of a picture to a card. */
+export interface MapLine {
+  ends: readonly string[];
+  /** Everything drawn for it. */
+  parts(): readonly Element[];
+  /** A line from a picture, which stays in place, meets its card where that is read. */
+  place?(box: LevelBox): void;
+}
+/**
+ * The lines the user drew that stay in sight: those whose cards all stay, and those from a picture to a card this view shows. That one
+ * is met where it is read, or at the card whose group names it. `rootOf`: the tree of each card shown here. `trees`: null while a card
+ * is open for reading.
+ */
+export function keepLines(
+  lines: Iterable<MapLine>,
+  rootOf: ReadonlyMap<string, string>,
+  trees: ReadonlyMap<string, { tree: LevelTree; layout?: WholeLayout; at: { x: number; y: number } }> | null
+): void {
+  for (const line of lines) {
+    let seen = !line.ends.some(id => rootOf.has(id));
+    const { tree, layout, at } = (line.place && trees?.get(rootOf.get(line.ends[0]) ?? "")) || {};
+    if (!seen && tree && layout && at) {
+      const box = layout.boxes.get(lastShown(tree, layout, line.ends[0]))!;
+      line.place?.({ ...box, x: box.x + at.x, y: box.y + at.y });
+      seen = true;
+    }
+    for (const part of line.parts()) (part as SVGElement).classList.toggle(HIDDEN, !seen);
+  }
 }
 
 export function hideOriginalCards(canvas: LevelCanvas, holds: (id: string) => boolean): void {
@@ -42,7 +73,8 @@ export function hideOriginals(
     }
   for (const el of Array.from(stageEl.querySelectorAll<HTMLElement>("[data-item-id]")))
     if (members.has(el.dataset.itemId!)) el.toggleClass(HIDDEN, members.get(el.dataset.itemId!)!.some(holds));
-  // A line is kept only when all it joins is kept: the rest (relations, brackets) belongs to the cards that stepped back.
+  // A line is kept only when all it joins is kept: the rest (brackets) belongs to the cards that stepped back.
+  // The lines the user drew follow after this, in keepLines.
   const kept = new Set<Element>();
   for (const [key, line] of canvas.edgeEls) if (!key.split("\u0000").some(holds)) kept.add(line);
   for (const [id, line] of canvas.partLineEls) if (!holds(id)) kept.add(line.path);

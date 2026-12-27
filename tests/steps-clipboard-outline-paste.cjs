@@ -221,3 +221,18 @@ test('P5 text paste: the private format wins over text/plain when both are prese
   await until(() => h.map().nodes.length === 6); await settled(h);
   assert.equal(titleOf(h, names(h)[0]), 'Leaf');
 });
+
+test('several top rows with nothing selected: each becomes a tree of its own, laid out under the other, none on top of another', async () => {
+  const h = await harness();
+  h.view.selection.setSelected(null); h.view.selection.replaceMulti([]);
+  const older = h.map().nodes.map(n => [n.id, n.x, n.y]);
+  pasteOf(h, { 'text/plain': 'One\n\tA\n\tB\nTwo\n\tC\n\tD\nThree' });
+  await until(() => h.map().nodes.length === 12); await settled(h);
+  const byTitle = Object.fromEntries(names(h).map(n => [titleOf(h, n), n]));
+  assert.deepEqual(['One', 'Two', 'Three'].map(t => byTitle[t].parentId), [null, null, null]);
+  assert.equal(byTitle.A.x - byTitle.One.x, byTitle.C.x - byTitle.Two.x, 'the second tree is laid out as the first');
+  assert.equal(byTitle.B.y - byTitle.A.y, byTitle.D.y - byTitle.C.y);
+  assert.ok(Math.min(byTitle.Two.y, byTitle.C.y) > byTitle.B.y && byTitle.Three.y > byTitle.D.y, 'one tree after another');
+  assert.deepEqual(h.map().nodes.slice(0, 5).map(n => [n.id, n.x, n.y]), older, 'the older cards stay');
+  assert.equal(h.history(), 1);
+});

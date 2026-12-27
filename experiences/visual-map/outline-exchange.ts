@@ -1,3 +1,4 @@
+import { foreignDetail } from "../../core/repository-note-body";
 import { titleProblem } from "../../core/title-safety";
 import { OUTLINE_TITLE_LIMIT, type OutlineNode } from "./outline-import";
 
@@ -5,18 +6,21 @@ import { OUTLINE_TITLE_LIMIT, type OutlineNode } from "./outline-import";
  * Pure conversion between a map and two outline interchange formats: OPML 2.0 and FreeMind 1.0.1 (.mm). A file is
  * untrusted input, so it is read by a small tokenizer written here (elements, attributes and text only): a DOCTYPE,
  * an entity declaration or a processing instruction is refused outright, so no entity can expand and nothing is
- * fetched. Every limit refuses the whole file with a reason; nothing is truncated. Never throws.
+ * fetched. Every limit refuses the whole file with a reason; nothing is truncated. A row with nothing in it is left out and counted.
+ * An export of a map that is over a limit is told so at once (outline-exchange-io.ts). Never throws.
  */
-export const EXCHANGE_MAX_BYTES = 5 * 1024 * 1024;
-export const EXCHANGE_MAX_NODES = 500;
+export const EXCHANGE_MAX_BYTES = 30 * 1024 * 1024;
+// Cut: says ui.exchange_reason_too_many_cards_0_1
+export const EXCHANGE_MAX_NODES = 2000;
 export const EXCHANGE_MAX_DEPTH = 64;
 export const EXCHANGE_MAX_BODY = 200_000;
 /** Elements of any kind, so unrelated markup cannot be used to build a huge tree inside the size limit. */
-const MAX_ELEMENTS = 50_000;
+const MAX_ELEMENTS = 500_000;
 /** Element nesting of any kind (richcontent HTML included); tree walks stay far from the stack limit. */
 const MAX_XML_DEPTH = 200;
 const MAX_ATTRIBUTES = 100;
 const FALLBACK_ROOT_TITLE = "Imported outline";
+const UNTITLED = "Untitled";
 
 export type ExchangeRejection =
   | "not-text"
@@ -45,8 +49,17 @@ export interface ExchangeNode extends OutlineNode {
 }
 export type ExchangeFormat = "opml" | "freemind";
 export type ExchangeParse =
-  | { ok: true; format: ExchangeFormat; nodes: ExchangeNode[]; synthesizedRoot: boolean }
-  | { ok: false; reason: ExchangeRejection; line?: number };
+  | {
+      ok: true;
+      format: ExchangeFormat;
+      nodes: ExchangeNode[];
+      synthesizedRoot: boolean;
+      /** Rows with no title, no note and nothing below them: left out. */
+      emptyRows: number;
+      /** Rows with a note or rows below them but no title: kept under a name made up here. */
+      untitled: number;
+    }
+  | { ok: false; reason: ExchangeRejection; line?: number; count?: number };
 
 class ExchangeReject extends Error {
   constructor(
@@ -254,8 +267,11 @@ const BLOCK_TAGS = new Set([
 const SKIPPED_TAGS = new Set(["script", "style", "head"]);
 
 /** The text of an embedded HTML fragment: tags and attributes are gone; paragraphs, line breaks and list items become newlines. */
-function richText(element: XmlElement): string {
+function richText(element: XmlElement, spaces = keepsSpaces(element)): string {
   let out = "";
+  // HTML runs spaces together. VAM's own export writes them so that they stay (a nested list, code); from another program they are only layout.
+  const blank = spaces ? /[^\S\u00a0]+/g : /\s+/g;
+  const trim = (text: string): string => (spaces ? text.replace(/^[^\S\u00a0]+|\s+$/g, "") : text.trim());
   const newline = (): void => {
     if (out && !out.endsWith("\n")) out += "\n";
   };
@@ -273,8 +289,8 @@ function richText(element: XmlElement): string {
         walk(child);
         continue;
       }
-      let piece = child.replace(/\s+/g, " ");
-      if (!out || out.endsWith("\n") || out.endsWith(" ")) piece = piece.trimStart();
+      let piece = child.replace(blank, " ");
+      if (!out || out.endsWith("\n") || out.endsWith(" ")) piece = piece.replace(/^ /, "");
       out += piece;
     }
     if (block) newline();
@@ -282,11 +298,39 @@ function richText(element: XmlElement): string {
   walk(element);
   return out
     .split("\n")
-    .map(part => part.trim())
+    .map(part => trim(part).replace(/\u00a0/g, " "))
     .join("\n")
     .replace(/\n{3,}/g, "\n\n")
-    .trim();
+    .replace(/^\n+|\s+$/g, "");
 }
+
+const keepsSpaces = (element: XmlElement): boolean =>
+  element.attrs.get("class") === OWN_TEXT_CLASS ||
+  element.children.some(child => typeof child !== "string" && keepsSpaces(child));
+
+/** Spaces at the start of a line and runs of them, as characters HTML leaves alone. A tab counts as four. */
+const keptSpaces = (line: string): string =>
+  line.replace(/\t/g, "    ").replace(/^ +| {2,}/g, run => "\u00a0".repeat(run.length));
+
+/** The paragraphs an export of VAM marked as the conclusion, as `richText` reads them. */
+function markedText(note: XmlElement): string {
+  const found: XmlElement[] = [];
+  const walk = (element: XmlElement): void => {
+    if (element.name === "p" && element.attrs.get("class") === CONCLUSION_CLASS) found.push(element);
+    else for (const child of element.children) if (typeof child !== "string") walk(child);
+  };
+  walk(note);
+  return found.length
+    ? richText({ name: "body", attrs: new Map(), children: found, line: note.line }, keepsSpaces(note))
+    : "";
+}
+
+/** How an export says which part of a card's one note text is its conclusion: other programs ignore both. */
+const CONCLUSION_ATTRIBUTE = "_vam_conclusion";
+const CONCLUSION_CLASS = "vam-conclusion";
+const OWN_TEXT_CLASS = "vam-text";
+const SECTION_LINE = /^\s*(?:#{1,6}(?:\s|$)|>|<[a-z/!?]|```|~~~|%%|(?:[-_*=][ \t]*){3,}$)/i;
+const LEADING_FENCE = /^\uFEFF?---[ \t]*(?:\n|$)/;
 
 function cleanTitle(raw: string, line: number): string {
   const title = raw.replace(/\s+/g, " ").trim();
@@ -302,23 +346,37 @@ function cleanBody(raw: string, line: number): string {
   const body = raw.replace(/\r\n?/g, "\n");
   if (!body.trim()) return "";
   if (body.length > EXCHANGE_MAX_BODY) throw new ExchangeReject("body-too-long", line);
-  if (
-    body.includes("<!-- visual-agent-map:") ||
-    /<!--\s*vam-living-node:/i.test(body) ||
-    /^\uFEFF?---[ \t]*(?:\n|$)/.test(body)
-  )
+  if (body.includes("<!-- visual-agent-map:") || /<!--\s*vam-living-node:/i.test(body) || LEADING_FENCE.test(body))
     throw new ExchangeReject("bad-body", line);
-  return body;
+  return foreignDetail(body);
+}
+
+/** The note text without the conclusion it opens with; null when it does not open with it (edited elsewhere): then it stays whole. */
+function splitConclusion(body: string, conclusion: string): { conclusion: string; body: string } | null {
+  const opening = conclusion.replace(/\r\n?/g, "\n").trim();
+  const text = body.replace(/\r\n?/g, "\n");
+  if (!opening || !text.startsWith(opening)) return null;
+  const rest = text.slice(opening.length);
+  if (rest && !rest.startsWith("\n")) return null;
+  // What is left may not open like front matter: then nothing is split, so the file is not refused for it.
+  const kept = rest.replace(/^\n+/, "");
+  // A conclusion stands in the note outside the fenced-off Detail. A line that opens a section there (a heading, a callout) could make
+  // a foreign file write the card's rules or prompt: such a text stays whole in the Detail.
+  if (opening.split("\n").some(line => SECTION_LINE.test(line))) return null;
+  return LEADING_FENCE.test(kept) ? null : { conclusion: opening, body: kept };
 }
 
 interface NodeRead {
   title: string;
   body: string;
+  /** What VAM's own export marked as the card's conclusion. */
+  conclusion: string;
   kids: XmlElement[];
 }
 const readOpml = (element: XmlElement): NodeRead => ({
-  title: element.attrs.get("text") ?? element.attrs.get("title") ?? "",
+  title: element.attrs.get("text")?.trim() ? element.attrs.get("text")! : (element.attrs.get("title") ?? ""),
   body: element.attrs.get("_note") ?? "",
+  conclusion: element.attrs.get(CONCLUSION_ATTRIBUTE) ?? "",
   kids: elementsOf(element, "outline")
 });
 const readFreeMind = (element: XmlElement): NodeRead => {
@@ -330,6 +388,7 @@ const readFreeMind = (element: XmlElement): NodeRead => {
   return {
     title: text !== undefined && text.trim() ? text : nodeRich ? richText(nodeRich) : (text ?? ""),
     body: noteRich ? richText(noteRich) : "",
+    conclusion: noteRich ? markedText(noteRich) : "",
     kids: elementsOf(element, "node")
   };
 };
@@ -350,7 +409,10 @@ function stemOf(fileName: string | undefined): string | undefined {
  * `node[TEXT]` (or an HTML node body) with the NOTE richcontent as the note text. Every other element is dropped.
  * Several top-level nodes get one synthesized root, titled from the OPML `head>title`, else the file name.
  */
-export function parseOutlineExchange(input: string, options: { fileName?: string } = {}): ExchangeParse {
+export function parseOutlineExchange(
+  input: string,
+  options: { fileName?: string; untitled?: string } = {}
+): ExchangeParse {
   try {
     if (typeof input !== "string") return { ok: false, reason: "not-text" };
     // Size first, before any scan of the content.
@@ -383,9 +445,31 @@ export function parseOutlineExchange(input: string, options: { fileName?: string
       tops = elementsOf(root, "node");
       read = readFreeMind;
     } else return { ok: false, reason: "not-outline", line: root.line };
-    if (!tops.length) return { ok: false, reason: "empty" };
+    let emptyRows = 0,
+      untitled = 0;
+    // Read once, empty rows out: what is left over a limit is counted whole, so the reason can say how many there are.
+    interface Row {
+      line: number;
+      found: NodeRead;
+      kids: Row[];
+    }
+    let count = 0;
+    const readRows = (elements: XmlElement[]): Row[] =>
+      elements.flatMap(element => {
+        const found = read(element);
+        const kids = readRows(found.kids);
+        if (!found.title.trim() && !found.body.trim() && !kids.length) {
+          emptyRows++;
+          return [];
+        }
+        count++;
+        return [{ line: element.line, found, kids }];
+      });
+    const rows = readRows(tops);
+    if (!rows.length) return { ok: false, reason: "empty" };
+    if (count > EXCHANGE_MAX_NODES) return { ok: false, reason: "too-many-nodes", count };
 
-    const synthesized = tops.length > 1;
+    const synthesized = rows.length > 1;
     const offset = synthesized ? 1 : 0;
     const nodes: ExchangeNode[] = [];
     if (synthesized)
@@ -397,28 +481,29 @@ export function parseOutlineExchange(input: string, options: { fileName?: string
         line: root.line,
         body: ""
       });
-    const add = (element: XmlElement, parent: number | null, level: number): void => {
-      if (level - offset >= EXCHANGE_MAX_DEPTH) throw new ExchangeReject("too-deep", element.line);
-      if (nodes.length - offset >= EXCHANGE_MAX_NODES) throw new ExchangeReject("too-many-nodes", element.line);
-      const found = read(element);
+    const add = ({ line, found, kids }: Row, parent: number | null, level: number): void => {
+      if (level - offset >= EXCHANGE_MAX_DEPTH) throw new ExchangeReject("too-deep", line);
       const index = nodes.length;
+      const named = found.title.trim() !== "";
+      if (!named) untitled++;
+      const body = cleanBody(found.body, line);
+      const split = splitConclusion(body, found.conclusion);
       nodes.push({
         index,
-        title: cleanTitle(found.title, element.line),
+        title: named ? cleanTitle(found.title, line) : (options.untitled ?? UNTITLED),
         level,
         parent,
-        line: element.line,
-        body: cleanBody(found.body, element.line)
+        line,
+        body: split ? split.body : body,
+        ...(split ? { conclusion: split.conclusion } : {})
       });
-      for (const kid of found.kids) add(kid, index, level + 1);
+      for (const kid of kids) add(kid, index, level + 1);
     };
-    for (const top of tops) add(top, synthesized ? 0 : null, synthesized ? 1 : 0);
-    return { ok: true, format, nodes, synthesizedRoot: synthesized };
+    for (const row of rows) add(row, synthesized ? 0 : null, synthesized ? 1 : 0);
+    return { ok: true, format, nodes, synthesizedRoot: synthesized, emptyRows, untitled };
   } catch (error) {
     if (error instanceof ExchangeReject)
-      return error.line === undefined
-        ? { ok: false, reason: error.reason }
-        : { ok: false, reason: error.reason, line: error.line };
+      return { ok: false, reason: error.reason, ...(error.line === undefined ? {} : { line: error.line }) };
     return { ok: false, reason: "bad-xml" };
   }
 }
@@ -430,7 +515,9 @@ export interface ExchangeMapInput {
 }
 export interface ExchangeNoteInput {
   title: string;
+  /** The note text: the conclusion, when there is one, opens it. */
   body: string;
+  conclusion?: string;
 }
 
 // With the u flag a lone surrogate is a code point outside the class, so it is removed together with illegal controls.
@@ -504,7 +591,8 @@ function emitTree(
 const indent = (depth: number): string => "  ".repeat(depth);
 const noteOf = (notes: ReadonlyMap<string, ExchangeNoteInput>, id: string): ExchangeNoteInput => {
   const note = notes.get(id);
-  return { title: note?.title || id, body: note?.body ?? "" };
+  const conclusion = note?.conclusion?.trim();
+  return { title: note?.title || id, body: note?.body ?? "", ...(conclusion ? { conclusion } : {}) };
 };
 
 /** OPML 2.0. The map title goes in `head>title`; relations are not exported. */
@@ -514,7 +602,8 @@ export function toOpml(map: ExchangeMapInput, notes: ReadonlyMap<string, Exchang
     roots,
     (node, depth) => {
       const note = noteOf(notes, node.id);
-      const attrs = `text="${escapeAttr(note.title)}"${note.body ? ` _note="${escapeAttr(note.body)}"` : ""}`;
+      const mark = note.conclusion ? ` ${CONCLUSION_ATTRIBUTE}="${escapeAttr(note.conclusion)}"` : "";
+      const attrs = `text="${escapeAttr(note.title)}"${note.body ? ` _note="${escapeAttr(note.body)}"` : ""}${mark}`;
       return `${indent(depth + 2)}<outline ${attrs}${node.children.length ? ">" : "/>"}`;
     },
     (node, depth) => (node.children.length ? `${indent(depth + 2)}</outline>` : "")
@@ -542,11 +631,16 @@ export function toFreeMind(map: ExchangeMapInput, notes: ReadonlyMap<string, Exc
     (node, depth) => {
       const note = noteOf(notes, node.id);
       const head = `${indent(depth + 1)}<node ID="ID_${++counter}" TEXT="${escapeAttr(note.title)}"`;
+      // The lines the conclusion takes: it opens the note text.
+      const marked = note.conclusion ? note.conclusion.split(/\r\n?|\n/).length : 0;
       const rich = note.body
         ? [
-            `${indent(depth + 2)}<richcontent TYPE="NOTE"><html><head></head><body>${note.body
+            `${indent(depth + 2)}<richcontent TYPE="NOTE"><html><head></head><body class="${OWN_TEXT_CLASS}">${note.body
               .split(/\r\n?|\n/)
-              .map(part => (part ? `<p>${escapeText(part)}</p>` : "<p><br/></p>"))
+              .map(
+                (part, line) =>
+                  `<p${line < marked ? ` class="${CONCLUSION_CLASS}"` : ""}>${part.trim() ? escapeText(keptSpaces(part)) : "<br/>"}</p>`
+              )
               .join("")}</body></html></richcontent>`
           ]
         : [];

@@ -50,7 +50,7 @@ function world(options = {}) {
         log('guardedWrite', path, patch); Object.assign(note, patch); return 'written';
       },
       // What a file edit keeps of the user's words is the repository's to say (steps-user-words-paths.cjs).
-      keptInEdit: (_path, _content, next) => next,
+      userWords: { inEdit: (_path, _content, next) => next },
       writeTopicAppearance: async (path, change) => log('writeTopicAppearance', path, plain(change))
     }
   };

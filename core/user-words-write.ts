@@ -12,12 +12,14 @@ import type { Note, NotePatch } from "./repository-note-types";
 import {
   askedWords,
   comparedWords,
+  HELD_MIN,
   joinedRecord,
   missing,
   keepUserWords,
   ownedUnits,
   readWordsRecord,
   recordOver,
+  takenAway,
   wordsUnits,
   type OwnedUnit,
   type WordsRecord
@@ -61,6 +63,22 @@ function summaryUnits(note: Parameters<typeof summaryOwner>[0]): OwnedUnit[] {
     .map(unit => ({ ...unit, owner: owner === "user" ? "user" : "unsure" }));
 }
 
+/** The text of a step that only changes a note (`next`), with what it took away of others' sentences back in it. */
+export function putBackTaken(before: Written, next: string, language: ContentLanguage): { detail?: string } {
+  const old = unitsOf(before);
+  const taken = new Set(takenAway(old, next).map(unit => unit.code));
+  if (!taken.size) return {};
+  const { detail } = keepUserWords({
+    before: before.detail,
+    record: readWordsRecord(before.detailWords),
+    pure: isPureAiDetail(before),
+    next,
+    language,
+    asked: { dropped: new Set(old.map(unit => unit.code).filter(code => !taken.has(code))), written: new Set() }
+  });
+  return { detail };
+}
+
 /**
  * The write of `patch` over `before`. `detail`: the Detail to write (undefined: the write leaves it alone). `stamp` notes down who wrote
  * the Detail as it was saved: the hash in the note, the sentences through `put`.
@@ -91,9 +109,10 @@ export function userWordsWrite(
     };
   }
   if (patch.aiDetail === "follow-up") {
-    // The program's own step (a chart, a number put right): a sentence it changes stays whose it was.
+    // The program's own step (a chart, a number put right): a sentence it changes stays whose it was, one it takes away comes back.
     if (patch.detail === undefined) return { stamp: () => undefined };
     return {
+      ...putBackTaken(before, patch.detail, language),
       stamp: (fm, saved) => {
         if (!before.detailAiHash) return;
         const now = recordOver(before.detail, record, pure, saved);
@@ -123,7 +142,8 @@ export function userWordsWrite(
     next,
     language,
     also,
-    beside: patch.summary,
+    // Asked for in the chat, a sentence may move to the conclusion. Else it stays in the text too: the next conclusion is the AI's to write.
+    ...(patch.userSaid ? { beside: patch.summary } : {}),
     ...(asked ? { asked } : {}),
     ...(patch.userSaid ? { said: patch.userSaid } : {})
   });
@@ -192,10 +212,18 @@ export const userWordsOf = (note: Pick<Note, "detail" | "detailAiHash" | "detail
 export function inUserWords(note: Pick<Note, "detail" | "detailAiHash" | "detailWords">): (passage: string) => boolean {
   const own = unitsOf(note).filter(unit => unit.owner === "user");
   if (!own.length) return () => false;
-  return passage =>
-    wordsUnits(passage).some(part => {
-      // A part of a table row reads as plain words.
-      const words = part.words.replace(/^\|/, "");
-      return own.some(unit => unit.words.includes(words) || part.words.includes(unit.words));
-    });
+  return passage => {
+    // A part of a table row reads as plain words.
+    const parts = wordsUnits(passage).map(({ code, words }) => ({ code, words: words.replace(/^\|/, "") }));
+    const long = parts.some(part => part.words.length >= HELD_MIN);
+    return parts.some(part =>
+      own.some(
+        unit =>
+          unit.code === part.code ||
+          part.words.includes(unit.words) ||
+          // Beside a whole sentence, a scrap (the name of a source) stands in others by chance.
+          ((!long || part.words.length >= HELD_MIN) && unit.words.includes(part.words))
+      )
+    );
+  };
 }

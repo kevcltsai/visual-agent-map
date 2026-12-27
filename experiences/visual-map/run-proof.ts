@@ -365,9 +365,8 @@ export class RunProof {
         const own = edits.filter(edit => owner.get(edit.id) === at + 1);
         const result = applyAiEdits(detailBlockOf(chapter.raw) ?? "", mine, own, {
           shown: chapter.text,
-          theirs: chapter.theirs,
           length: damageGuard(detailBlockOf(chapter.raw) ?? "", unitForLanguage(drive.config.language)),
-          ...bookFixGuard(leafKindOf(drive, chapter.id))
+          ...bookFixGuard(leafKindOf(drive, chapter.id), chapter.theirs)
         });
         Object.assign(refused, refusedReasons(result.outcomes));
         if (result.applied === 0) continue;
@@ -538,10 +537,9 @@ export class RunProof {
         }
         const result = applyAiEdits(detailBlockOf(each.raw) ?? "", mine, mine, {
           shown: each.card.text,
-          theirs: each.theirs,
           cutOnly: true,
           length: damageGuard(detailBlockOf(each.raw) ?? "", unitForLanguage(drive.config.language)),
-          ...bookFixGuard(leafKindOf(drive, each.id))
+          ...bookFixGuard(leafKindOf(drive, each.id), each.theirs)
         });
         refused += result.outcomes.filter(outcome => !outcome.applied).length;
         if (result.applied === 0) continue;

@@ -6,6 +6,7 @@ import { buildUnseen, isUnseen, unseenCards, type ChatUnseenHost } from "./chat-
 import {
   retryableCheck,
   settledLine,
+  type MapChatHost,
   type MapChatLine,
   type MapChatPlanCard,
   type MapChatStage,
@@ -29,6 +30,25 @@ export interface ChatTaskDetailHost extends ChatUnseenHost {
   letGo(line: MapChatLine, message: MapChatMessage): (() => void) | undefined;
   needsLook(line: MapChatLine): boolean;
   buildPlan(list: HTMLElement, plan: MapChatPlanCard, message: MapChatMessage): void;
+}
+
+/** 「照改」 beside a line that says sentences of the user's stayed: only under the last answer, while the card is as it left it. */
+export function letGoOf(
+  line: MapChatLine,
+  message: MapChatMessage,
+  messages: readonly MapChatMessage[],
+  host: Pick<MapChatHost, "keptStands" | "letGo">,
+  renderLog: () => void
+): (() => void) | undefined {
+  const { kept } = line;
+  if (!kept || message !== messages[messages.length - 1] || !host.keptStands?.(kept)) return undefined;
+  return () => {
+    line.kept = undefined;
+    void host.letGo?.(kept).then(done => {
+      if (done) Object.assign(line, { status: "done", loud: false, text: kept.plain });
+      renderLog();
+    });
+  };
 }
 
 /** The record of one task: its steps, rounds, batch and result lines. */

@@ -197,7 +197,9 @@ export const balanced = (line: string): boolean =>
 export function removeClaims(
   text: string,
   failed: readonly WriterClaim[],
-  locate: (claim: WriterClaim) => RegExp = claim => locateClaim(claim.text)
+  locate: (claim: WriterClaim) => RegExp = claim => locateClaim(claim.text),
+  /** Passages that stay as they are: the user's own sentences. */
+  spare: (passage: string) => boolean = () => false
 ): { text: string; removed: number } {
   if (!failed.length) return { text, removed: 0 };
   const lines = text.split("\n");
@@ -215,6 +217,7 @@ export function removeClaims(
       const normalized = current.normalize("NFKC");
       if (!pattern.test(normalized)) continue;
       if (/^[\s>]*\|/.test(current)) {
+        if (spare(current)) continue;
         const all = new RegExp(pattern.source, "g");
         current = normalized
           .split(/(?<!\\)\|/)
@@ -226,7 +229,7 @@ export function removeClaims(
       const prefix = current.match(/^[\s>]*(?:[-*+]\s+|\d+[.)]\s+)?/)?.[0] ?? "";
       const body = current.slice(prefix.length);
       const sentences = sentencesOf(body);
-      const kept = sentences.filter(sentence => !pattern.test(sentence.normalize("NFKC")));
+      const kept = sentences.filter(sentence => !pattern.test(sentence.normalize("NFKC")) || spare(sentence));
       if (kept.length === sentences.length) continue;
       const next = kept.length ? (prefix + kept.join("").replace(/^\s+/, "")).replace(/[，；;,]\s*$/, "。") : "";
       if (next && !balanced(next)) continue;

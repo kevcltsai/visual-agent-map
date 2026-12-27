@@ -56,7 +56,7 @@ test('a viewpoint, a number, a concept, a table row, a picture and a code block 
   for (const words of ['這點我不同意，房東只肯簽一年。', '我的預算上限 8 萬', '| 板橋 | 120 |', '護城河：熟客回訪。', '![[我的店.png|300]]', 'profit = 1'])
     assert.equal(count(detail, words), 1, `${words}\n${detail}`);
   assert.equal(yours.length, 6);
-  assert.ok(detail.includes('接在「合約通常兩年一簽。」後面：'), detail);
+  assert.ok(detail.includes('原本接在「合約通常兩年一簽。」後面：'), detail);
   assert.ok(detail.includes('| 地區 | 租金 |'), 'the row has its head');
   assert.ok(!detail.includes('大安'), 'a row of the AI goes');
   assert.equal(count(detail, '你寫的內容'), 1);

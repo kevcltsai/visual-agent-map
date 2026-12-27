@@ -715,7 +715,7 @@ export class ChatActionWriter {
         });
         if (!verdict.ok) return guardSkipped(verdict.code, true);
         let kept: KeptOfUser | undefined;
-        next = this.plugin.repo.keptInEdit(
+        next = this.plugin.repo.userWords.inEdit(
           source.file.path,
           source.text,
           next,

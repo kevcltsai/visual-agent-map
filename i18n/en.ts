@@ -2765,7 +2765,7 @@ export const en = {
   "note.summary_aside_0": 'the AI also wrote another conclusion, which was not used: "{0}"',
   "note.words_of_yours": "What you wrote",
   "note.words_of_before": "Earlier text",
-  "note.words_after_0": "After “{0}”:",
+  "note.words_after_0": "It came after “{0}”:",
   "error.outline_generate_empty_topic": "Enter a research topic before generating an outline.",
   "error.outline_generate_over_budget": "The topic and preset are too long to send; shorten them.",
   "error.outline_generate_note_too_long": "This card's note is too long to expand.",
@@ -4391,8 +4391,9 @@ export const en = {
   "ui.research_pick_start_quick_0": "Start quick research ({0})",
   "ui.research_pick_rewrites": "Cards with content are rewritten; the old version is kept until you close Obsidian.",
   "ui.research_pick_rewrites_own":
-    "These cards may hold text you wrote. It stays; only what the AI wrote is written anew.",
-  "ui.research_pick_rewrites_own_0": "{0} may hold text you wrote. It stays; only what the AI wrote is written anew.",
+    "These cards may hold text you wrote. What is yours stays; what may be either is kept folded at the end of the card.",
+  "ui.research_pick_rewrites_own_0":
+    "{0} may hold text you wrote. What is yours stays; what may be either is kept folded at the end of the card.",
   "ui.research_pick_tokens_0_1": "About {0}M–{1}M tokens",
   "ui.research_pick_tokens_least_0": "{0}M tokens or more",
   "ui.research_pick_minutes_0": "About {0} min",

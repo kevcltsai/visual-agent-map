@@ -65,7 +65,7 @@ import { ChatResume } from "./chat-resume";
 import { ChatImprove } from "./chat-improve";
 import { ChatResizer } from "./chat-resizer";
 import { ChatBookAsk } from "./chat-book-ask";
-import { ChatTaskDetail } from "./chat-task-detail";
+import { ChatTaskDetail, letGoOf } from "./chat-task-detail";
 import { ChatChips } from "./chat-chips";
 import { ChatTaskLine } from "./chat-task-line";
 import { ModelMenu } from "./model-menu";
@@ -429,25 +429,12 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
       locateTopic: id => this.host.locateTopic?.(id),
       messages: () => this.messages,
       selectTopics: ids => this.host.selectTopics?.(ids),
-      // Words the user is typing stay as they are.
-      draft: text => void (this.inputEl.value.trim() || this.fillDraft(text, "")),
+      draft: text => void (this.inputEl.value.trim() || this.fillDraft(text, "")), // what the user is typing stays
       hasRetry: () => !!this.host.retry,
-      letGo: (line, message) => this.letGoOf(line, message),
+      letGo: (line, message) => letGoOf(line, message, this.messages, this.host, () => this.renderLog()),
       needsLook: line => this.imageParts.needsLook(line),
       buildPlan: (list, plan, message) => this.planCard.buildPlan(list, plan, message)
     }));
-  }
-  /** 「照改」 beside a line that says sentences of the user's stayed: only under the last answer, while the card is as it left it. */
-  private letGoOf(line: MapChatLine, message: MapChatMessage): (() => void) | undefined {
-    const { kept } = line;
-    if (!kept || message !== this.messages[this.messages.length - 1] || !this.host.keptStands?.(kept)) return undefined;
-    return () => {
-      line.kept = undefined;
-      void this.host.letGo?.(kept).then(done => {
-        if (done) Object.assign(line, { status: "done", loud: false, text: kept.plain });
-        this.renderLog();
-      });
-    };
   }
   private canRetry(message: MapChatMessage, asked: MapChatMessage | undefined): boolean {
     return this.taskDetail.canRetry(message, asked, this.messages);

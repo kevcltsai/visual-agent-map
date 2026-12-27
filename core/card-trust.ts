@@ -1,4 +1,4 @@
-import { isPureAiDetail, matchesAiHash, summaryOwner } from "./detail-ai-hash";
+import { detailAiHash, isPureAiDetail, matchesAiHash, summaryOwner, writtenBy } from "./detail-ai-hash";
 import { childContribution } from "./integration-content";
 import { shownChecked, shownCompared } from "./research-checked";
 import { shownUnsourced } from "./research-unsourced";
@@ -44,7 +44,7 @@ type TrustNote = Pick<
 
 /** The text is no longer what the AI last wrote: the user changed the detail or the summary after the research. */
 export function editedSinceAi(note: TrustNote): boolean {
-  if (note.detailAiHash && !matchesAiHash({ detail: note.detail, detailAiHash: note.detailAiHash })) return true;
+  if (writtenBy(note.detailAiHash, detailAiHash(note.detail)) === "user") return true;
   return summaryOwner(note) === "user";
 }
 

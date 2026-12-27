@@ -313,7 +313,7 @@ for (const item of [ROUTES[0], ROUTES[2]]) for (const mode of ['merge', 'top', '
     assert.ok(results[0].includes('AI-ONE conclusion.'));
     // The backup name in the log line holds the time of day: the two runs may be in different seconds.
     const timeless = text => text.replace(/\b\d{6}\b/g, 'HHMMSS');
-    assert.equal(timeless(withoutEarlierText(results[0])), timeless(results[1]));
+    assert.equal(timeless(withoutEarlierText(results[0])), timeless(withoutEarlierText(results[1])));
     assert.ok(results[0].includes('Mine two.'), 'nobody knows who wrote it, so it is kept');
   });
 

@@ -68,6 +68,8 @@ const FOOTNOTE = /^\s*\[\^[^\]\s]+\]:/;
 const FENCE = /^\s*(`{3,}|~{3,})/;
 const IMAGE_LINE = /^\s*(?:[-*+]\s+)?!(?:\[\[[^\]\n]+\]\]|\[[^\]\n]*\]\([^\n]+\))\s*$/;
 const LEAD = /^\s*(?:[-*+]\s+(?:\[.\]\s+)?|\d+[.)]\s+)?/;
+/** A comment somebody typed; those of the program begin with its own name. A picture book's `%%備註#1：…%%` goes when it is dealt with. */
+const COMMENT = /%%(?!\s*vam-|備註#)([^%\n]+)%%/g;
 const URL = /https?:\/\/[^\s<>）)\]]+/g;
 
 /** The words of a text as they are compared, so that formatting, renumbered sources and renamed cards are no change of the words. */
@@ -207,6 +209,8 @@ export function wordsUnits(detail: string): WordsUnit[] {
       add("block", line, pictureName(line), at);
       return;
     }
+    for (const [comment, said] of line.matchAll(COMMENT))
+      add("text", comment, comparedWords(said) && `%${comparedWords(said)}`, at);
     const place = box ? placeLine(line.trim()) : undefined;
     if (place !== undefined) {
       after = place;
@@ -235,7 +239,7 @@ function ownerOf(unit: WordsUnit, record: WordsRecord | undefined, pure: boolean
 }
 
 /** Shorter words than this stand in other sentences by chance. */
-const HELD_MIN = 8;
+export const HELD_MIN = 8;
 /** Whether a text still says a unit: as a unit of its own, or whole inside a longer one. */
 function holds(units: readonly WordsUnit[]): (unit: WordsUnit) => boolean {
   const codes = new Set(units.map(unit => unit.code));
@@ -306,25 +310,55 @@ export function keepUserWords(input: {
   const places = new Map<string, WordsUnit[]>();
   for (const unit of yours) places.set(unit.under, [...(places.get(unit.under) ?? []), unit]);
   for (const [under, units] of places) detail = intoBox(detail, "user", quote(units, true), under, language);
-  const unsure = lost.filter(unit => unit.owner === "unsure");
+  const rest = lost.filter(unit => unit.owner === "unsure");
+  // A heading of an older version with nothing left under it says nothing.
+  const unsure = rest.filter(
+    unit => unit.kind !== "heading" || rest.some(item => item.kind !== "heading" && item.under === unit.raw)
+  );
   if (unsure.length) detail = intoBox(detail, "unsure", quote(unsure, false), undefined, language);
   const recordOf = (saved: string): WordsRecord => recordAfter(saved, old, input.said, input.asked?.written);
   return { detail, record: recordOf(detail), recordOf, yours };
 }
 
-/** The record of a text an AI or the program wrote over one whose units not by the AI were `old`. */
+/**
+ * The record of a text an AI or the program wrote over one whose units not by the AI were `old`. A sentence that took one of those whole
+ * into itself is of the same owner from then on: nothing else is left of it.
+ */
 function recordAfter(detail: string, old: readonly OwnedUnit[], said = "", written?: ReadonlySet<string>): WordsRecord {
   const owners = new Map(old.map(unit => [unit.code, unit.owner]));
   const words = comparedWords(said.replace(/\s+/g, " "));
   const ai = new Set<string>();
   const unsure = new Set<string>();
   for (const unit of wordsUnits(detail)) {
-    const owner = owners.get(unit.code) ?? unit.box ?? (written?.has(unit.code) ? "user" : undefined);
+    const owner =
+      owners.get(unit.code) ?? unit.box ?? (written?.has(unit.code) ? "user" : undefined) ?? ownerWithin(unit, old);
     if (owner === "unsure") unsure.add(unit.code);
     else if (owner !== "user" && !(unit.kind !== "heading" && unit.words.length >= 4 && words.includes(unit.words)))
       ai.add(unit.code);
   }
   return { ai, unsure };
+}
+
+function ownerWithin(unit: WordsUnit, old: readonly OwnedUnit[]): WordsOwner | undefined {
+  const within = old.filter(
+    item => item.kind === "text" && item.words.length >= HELD_MIN && unit.words.includes(item.words)
+  );
+  return (within.find(item => item.owner === "user") ?? within[0])?.owner;
+}
+
+/**
+ * The units of others that a step of the program or the AI took away: gone, and no sentence in their place. One that was only changed
+ * is not among them.
+ */
+export function takenAway(before: readonly OwnedUnit[], now: string): OwnedUnit[] {
+  const left = before.filter(unit => unit.owner !== "ai");
+  if (!left.length) return [];
+  const next = wordsUnits(now);
+  const had = new Set(before.map(unit => unit.code));
+  const made = next.filter(unit => !had.has(unit.code));
+  return missing(left, next).filter(
+    unit => !made.some(item => item.kind === unit.kind && sameSentence(unit.words, item.words))
+  );
 }
 
 /** The record of a text put together from others: a sentence stays whose it was in the text it came from. */
@@ -416,7 +450,7 @@ function boxLines(
     last = unit;
   }
   while (out.length && !out[out.length - 1]) out.pop();
-  return out;
+  return out.filter((line, at) => line || out[at - 1]);
 }
 const oneLine = (text: string): string =>
   text

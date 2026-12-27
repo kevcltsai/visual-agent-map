@@ -2198,9 +2198,8 @@ export class BookPipelineRuns {
       if (this.dead(drive)) return;
       const result = applyAiEdits(detailBlockOf(raw) ?? "", targets, edits, {
         shown: body,
-        theirs: card.theirs,
         length: damageGuard(detailBlockOf(raw) ?? "", unitForLanguage(drive.config.language)),
-        ...bookFixGuard(leafKindOf(drive, nodeId))
+        ...bookFixGuard(leafKindOf(drive, nodeId), card.theirs)
       });
       const refused = refusedReasons(result.outcomes);
       const text = result.applied > 0 ? result.text : undefined;

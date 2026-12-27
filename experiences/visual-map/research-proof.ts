@@ -411,8 +411,12 @@ export class ResearchProof {
       const pages = new Map<string, string>();
       const morePages = everyPage ? fetchQuotePages(sources, pageInput, pages) : Promise.resolve(pages);
       // A full research: every sentence and table row of the note is compared with its sources (core/source-check.ts).
-      const { ask: cited, unread } =
-        everyPage && !record ? noteSentences(parts, citations, sources) : { ask: [], unread: [] };
+      const found = everyPage && !record ? noteSentences(parts, citations, sources) : { ask: [], unread: [] };
+      // What the user wrote needs no page to hold it.
+      const theirs = inUserWords(saved);
+      const [cited, unread] = [found.ask, found.unread].map(list =>
+        list.filter(sentence => sentence.chapter === 1 || !theirs(sentence.raw))
+      );
       // Nothing cited was read: a proofreader could only smooth the wording, so no call is made (the sentences are still checked).
       const proof = sources.some(source => source.status === "read")
         ? await watch(
@@ -479,13 +483,7 @@ export class ResearchProof {
           if (!proof.compared || own.signal.aborted) throw error;
           outcome.skipped = { phase, reason: why(error) };
         }
-        applied = applyNoteProof(
-          { summary: saved.summary, detail: saved.detail },
-          parts,
-          proof,
-          edits,
-          inUserWords(saved)
-        );
+        applied = applyNoteProof({ summary: saved.summary, detail: saved.detail }, parts, proof, edits, theirs);
         // The user's own summary is not the run's text to correct.
         if (summaryLeftByProof(saved)) applied.summary = saved.summary;
         // top: the old text must still be there, piece by piece, after the fix.
@@ -597,7 +595,7 @@ export class ResearchProof {
                 !emptyTableFor(claimPage(claim.url) ?? "", claim.text)
               : allRead
           );
-        const inDetail = removeClaims(detail, failed);
+        const inDetail = removeClaims(detail, failed, undefined, theirs);
         gone.push(...failed.map(claim => claim.text));
         removed.push(...failed.map(claim => ({ text: claim.text, cell: true as const })));
         // The summary and the preview do not go on stating what the body lost.

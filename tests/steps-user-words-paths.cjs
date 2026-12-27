@@ -211,3 +211,63 @@ test('a book chapter: the words come back in the text as it is finished, with a 
     allThere(detail, name);
   }
 });
+
+test('a sentence of the user\'s that an AI took whole into a longer one, or into the conclusion only, is still there after the next rewrite', async () => {
+  for (const into of ['detail', 'summary']) {
+    const h = await chatWorld();
+    const { path } = h.node('a');
+    const held = 'All in all, My budget stops at 83,500 a month, so take the side street.';
+    await h.repo.updateNote(path, into === 'detail'
+      ? { detail: `${reply('ONE')}\n\n${held}`, aiDetail: 'rewrite' }
+      : { detail: reply('ONE'), summary: held, aiDetail: 'rewrite' });
+    await h.repo.updateNote(path, { detail: reply('TWO'), summary: 'Something else.', aiDetail: 'rewrite' });
+    assert.match((await h.note('a')).detail, /My budget stops at 83,500 a month/, into);
+  }
+});
+
+test('a comment the user typed comes back; a mark of the program is none', async () => {
+  const h = await chatWorld(`${reply('AI-ZERO')}\n\n%%ask the owner again%%\n\nSigned. %%by hand, 3 May%%`);
+  const { path } = h.node('a');
+  await h.repo.updateNote(path, { detail: reply('ONE'), aiDetail: 'rewrite' });
+  const { detail } = await h.note('a');
+  assert.ok(detail.includes('%%ask the owner again%%') && detail.includes('%%by hand, 3 May%%'), detail);
+  await h.repo.updateNote(path, { detail: reply('TWO'), aiDetail: 'rewrite' });
+  assert.equal((await h.note('a')).detail.split('%%ask the owner again%%').length, 2);
+});
+
+test('a step that takes text away without saying whose it is (drawings in the place of a section, a proofread that cuts): the user\'s comes back, a sentence it only changed does not double', async () => {
+  for (const patch of [{}, { aiDetail: 'follow-up' }]) {
+    const h = await chatWorld();
+    const { path } = h.node('a');
+    const now = (await h.note('a')).detail;
+    const drawn = `${reply('AI-ZERO').split('### Knowledge')[0]}A drawing.\n\n${MINE.viewpoint.replace('one year', '12 months')}`;
+    assert.equal(await h.repo.updateNoteGuarded(path, { detail: drawn, ...patch }, { rejectAiCard: true }), 'written');
+    const { detail } = await h.note('a');
+    for (const what of ['number', 'concept', 'row', 'picture']) assert.equal(detail.split(MINE[what]).length, 2, `${what}\n${detail}`);
+    assert.ok(!detail.replace(/^> It came after .*$/gm, '').includes(MINE.viewpoint) && detail.includes('12 months'), detail);
+    assert.ok(!detail.includes('AI-ZERO fact one'), 'the AI\'s own may go');
+    assert.ok(now.includes(MINE.viewpoint));
+  }
+});
+
+test('a number nobody found on a page is cut from the AI\'s text, not from the user\'s', async () => {
+  const { inUserWords } = load('core/user-words-write.ts');
+  const { removeClaims } = load('core/claim-check.ts');
+  const h = await chatWorld(typed(`${reply('AI-ZERO')}\n| Side street | 83,500 |\n\nA shop costs 83,500 a month.`));
+  const note = await h.note('a');
+  const mine = inUserWords({ ...note, detail: note.detail });
+  const { text } = removeClaims(note.detail, [{ text: '83,500' }, { text: '120' }], undefined, mine);
+  assert.ok(text.includes(MINE.number) && text.includes(MINE.row), text);
+});
+
+test('the name of a source beside a sentence of the AI does not make it the user\'s, a short passage of theirs still is', () => {
+  const { inUserWords } = load('core/user-words-write.ts');
+  const { mixedDetailHash } = load('core/detail-ai-hash.ts');
+  const { recordOver, storedWords } = load('core/user-words.ts');
+  const ai = 'Peru exported 9,870 bags of tea.';
+  const detail = `${ai}\n\nMy budget stops at 83,500 a month.`;
+  const theirs = inUserWords({ detail, detailAiHash: mixedDetailHash(detail), detailWords: storedWords(recordOver('', undefined, true, ai)) });
+  assert.equal(theirs(`${ai} [a](https://e.org/a)`), false);
+  assert.equal(theirs('83,500'), true);
+  assert.equal(theirs('My budget stops at 83,500 a month. [a](https://e.org/a)'), true);
+});

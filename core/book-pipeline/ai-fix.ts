@@ -69,8 +69,9 @@ export interface AiFixGuard {
   theirs?: (passage: string) => boolean;
 }
 
-/** The rules every fix of a book's chapter goes under; `kind` is the chapter's own (a figure book, an atlas). */
-export const bookFixGuard = (kind: string | undefined): AiFixGuard => ({
+/** The rules every fix of a book's chapter goes under; `kind` is the chapter's own (a figure book, an atlas), `theirs` its sentences of the user. */
+export const bookFixGuard = (kind: string | undefined, theirs?: AiFixGuard["theirs"]): AiFixGuard => ({
+  ...(theirs ? { theirs } : {}),
   noSourceNames: true,
   figures: kind === "figures",
   atlas: kind === "atlas"

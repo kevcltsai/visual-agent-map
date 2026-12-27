@@ -164,6 +164,8 @@ export interface ChatChainRun {
   /** Research that went on after some of it failed (the next round says so on its separator). */
   partial: { failed: number; succeeded: number } | null;
   work: ChatRoundWork | null;
+  /** The work of the rounds that ended. */
+  works?: Set<ChatRoundWork>;
   /**
    * The picture this chain's own `place_image` put on the canvas, set when the wait for it ends. The next round sends it once (it is
    * deleted as that round is built): never the user's selection, and never a later round.
@@ -521,8 +523,13 @@ export class MapChatChainRunner {
   }
   /** Stop on a continuation: what the chain started and still runs (research, expansions) stops; what was written stays. */
   stopChainWork(run: ChatChainRun): void {
-    const work = run.work;
-    if (!work) return;
+    if (run.work) this.stopWork(run.work);
+  }
+  /** Whether this work was started by a round of the chain that runs now. */
+  runs(work: ChatRoundWork): boolean {
+    return this.current?.work === work || !!this.current?.works?.has(work);
+  }
+  stopWork(work: ChatRoundWork): void {
     // The controller reaches the expansions (chatExpand listens to it) and the research that has not started.
     work.controller.abort();
     for (const key of work.researchKeys) this.ports.stopResearch(key);
@@ -558,6 +565,7 @@ export class MapChatChainRunner {
   advanceChain(run: ChatChainRun, round: ChatRoundEnd): void {
     if (this.current !== run || run.state.phase === "ended") return;
     run.partial = null;
+    (run.works ??= new Set()).add(round.work);
     for (const id of round.work.created) run.createdIds.add(id);
     if (round.work.rollup) run.rollupAsked = true;
     if (round.work.selected) run.aiSelection = [...round.work.selected];

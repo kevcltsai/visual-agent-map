@@ -1,13 +1,15 @@
 import { App, Modal } from "obsidian";
 import { t } from "../../i18n";
 import { actionStatus, modalActions } from "../../ui/modals/action-bar";
-import type { TreeProposal } from "../../core/steps/structure-review/tree-proposals";
+import { TREE_PROPOSALS_PER_MAP, type TreeProposal } from "../../core/steps/structure-review/tree-proposals";
 import { errorMessage } from "../../core/error-message";
 
 /** What the list window needs from the open map. Nothing on the map changes until `apply` is called. */
 export interface TreeProposalsHost {
   /** The map's undecided proposals now (the plugin's store), so a second window or a late arrival shows up. */
   proposals: () => TreeProposal[];
+  /** How many older ones gave way to newer ones since the window was last closed. */
+  pushedOut?: () => number;
   /** The row's one line and the reason, in plain words; AI text goes in as text. */
   describe: (proposal: TreeProposal) => { title: string; note: string };
   /** Why the proposal can no longer be applied, or null. */
@@ -97,6 +99,12 @@ export class TreeProposalsModal extends Modal {
       this.result.createEl("p", { cls: "vam-hint", text: t("ui.tree_proposals_none") });
       return;
     }
+    const over = this.host.pushedOut?.() ?? 0;
+    if (over)
+      this.result.createEl("p", {
+        cls: "vam-hint",
+        text: t("ui.tree_proposals_pushed_out_0_1", TREE_PROPOSALS_PER_MAP, over)
+      });
     const many = this.renderAll(proposals);
     for (const proposal of proposals) {
       const { title, note } = this.host.describe(proposal);

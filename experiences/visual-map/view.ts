@@ -1,3 +1,4 @@
+import { tellWhatStops, worksOnlyHere } from "./closed-with-work";
 import { MapQueue } from "./map-queue";
 import { TopicProperties } from "./topic-properties";
 import { UiParts } from "./ui-parts";
@@ -221,10 +222,10 @@ export class VisualAgentMapView extends ItemView {
   private get session(): MapSession {
     return (this.sessionState ??= new MapSession(() => historyShelfOf(this.plugin)));
   }
-  private get map(): MapDocument | null {
+  get map(): MapDocument | null {
     return this.session.map;
   }
-  private set map(value: MapDocument | null) {
+  set map(value: MapDocument | null) {
     this.session.map = value;
   }
   get path(): string {
@@ -269,7 +270,7 @@ export class VisualAgentMapView extends ItemView {
   private chat: MapChatPanel | null = null;
   /** The map chat's turns: sending, applying a reply, going on by itself, undoing (chat-turns.ts). */
   private chatTurnsState?: ChatTurns;
-  private get chatTurns(): ChatTurns {
+  get chatTurns(): ChatTurns {
     return (this.chatTurnsState ??= new ChatTurns(this.chatTurnsHost()));
   }
   /** The relation list, both relation editor dialogs and the anchor pick dialog; the module lives and dies with the view. */
@@ -322,7 +323,7 @@ export class VisualAgentMapView extends ItemView {
   }
   private mergeFlowState?: MergeFlow;
   /** Merging topics: the dialog, the AI merge and its failed draft, and the writes (merge-flow.ts). */
-  private get mergeFlow(): MergeFlow {
+  get mergeFlow(): MergeFlow {
     return (this.mergeFlowState ??= new MergeFlow({
       app: () => this.app,
       plugin: () => this.plugin,
@@ -535,7 +536,7 @@ export class VisualAgentMapView extends ItemView {
   private usageControl: UsageControl | null = null;
   constructor(
     leaf: WorkspaceLeaf,
-    private plugin: VisualAgentMapPlugin
+    readonly plugin: VisualAgentMapPlugin
   ) {
     super(leaf);
     this.edgeLayerState = this.edgeLayer;
@@ -573,10 +574,7 @@ export class VisualAgentMapView extends ItemView {
    * open_map asks this to know whether switching would stop anything else.
    */
   private hasRunningWorkBesideChatTurn(): boolean {
-    if (this.chatTurns.searchesPictures) return true;
-    if (this.plugin.topicRuns.synthesis.anyRunning(this)) return true;
-    if (this.cardRuns.hasStarting() || this.mergeFlow.mergeDrafts.isRunning()) return true;
-    if (this.outlineAi.task) return true;
+    if (worksOnlyHere(this)) return true;
     return !!this.map?.nodes.some(node => this.plugin.topicRuns.noteRuns.holds(node.path, "leaveMap"));
   }
   async setState(state: Record<string, unknown>, result: { history: boolean; layout?: boolean }): Promise<void> {
@@ -833,6 +831,7 @@ export class VisualAgentMapView extends ItemView {
     return locateCard({ view: this, plugin: this.plugin, mapId: this.map?.id, openHere }, card);
   }
   async onClose(): Promise<void> {
+    tellWhatStops(this);
     this.closed = true;
     this.bookStart.bookStartModal?.close();
     this.bookStart.bookStartModal = null;
@@ -1630,7 +1629,7 @@ export class VisualAgentMapView extends ItemView {
   }
   private outlineAiState?: OutlineAiDraft;
   /** The AI outlines of the open map: the import window's run and the quick outline (outline-ai-draft.ts). */
-  private get outlineAi(): OutlineAiDraft {
+  get outlineAi(): OutlineAiDraft {
     return (this.outlineAiState ??= new OutlineAiDraft({
       plugin: this.plugin,
       session: this.session,
@@ -3266,7 +3265,7 @@ export class VisualAgentMapView extends ItemView {
     }));
   }
   private treeProofState?: TreeProofControl;
-  private get treeProof(): TreeProofControl {
+  get treeProof(): TreeProofControl {
     return (this.treeProofState ??= new TreeProofControl({
       session: () => this.session,
       plugin: () => this.plugin,
@@ -3661,7 +3660,7 @@ export class VisualAgentMapView extends ItemView {
   runBookAuthor(input: AuthorInput): Promise<AuthorOutcome> {
     return this.bookStart.runBookAuthor(input);
   }
-  private readonly researchAllRuns = new ResearchAllRuns();
+  readonly researchAllRuns = new ResearchAllRuns();
   private researchStatusState?: ResearchStatus;
   /** The several-topic research dialog, status bar and retries (research-status.ts). */
   get researchStatus(): ResearchStatus {

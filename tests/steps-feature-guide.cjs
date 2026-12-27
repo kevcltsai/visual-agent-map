@@ -312,6 +312,7 @@ test('8: found by oneself, in any order, it is ticked too; the list shows six an
   assert.deepEqual(view.all('.vam-guide-row').map(row => row.hasClass('is-done')), [true, false, false, false, true, true]);
   await view.press(view.all('.vam-guide-row')[4]);
   assert.match(view.note().text, /^Make a picture book/, 'one that was done can be read again');
+  assert.equal(view.all('.vam-guide-row').length, 0, 'the list folds: it would cover what is shown');
 });
 test('8: any card opened for reading ticks it; another card takes the explanation away', async () => {
   const view = beginner();

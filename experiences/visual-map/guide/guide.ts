@@ -255,6 +255,8 @@ export class FeatureGuide {
     this.closeNote();
     leave?.();
     this.wanted = item;
+    // The unfolded list would stand over what is shown now.
+    this.listed = false;
     const { place } = item;
     if (place.kind === "chat") {
       this.host.chat()?.toggleFromCommand(true);

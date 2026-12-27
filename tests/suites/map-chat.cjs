@@ -4469,7 +4469,7 @@ integrationTest('first build with cards found in other maps: the cards are made 
   const taken = () => findAll(named.view.chat.el, i => hasClass(i, 'vam-map-chat-name-taken')).map(visibleText);
   assert.deepEqual(taken(), ['The map is now called “Sour coffee”'], 'the press is answered');
   assert.equal(named.view.map.title, 'Sour coffee'); assert.equal(named.view.history.past.length, steps + 1);
-  await named.view.historyTravel.travel(false); assert.deepEqual(taken(), []); assert.equal(named.view.map.title, 'Why is coffee sour'); assert.equal(named.view.map.nodes.length, 30);
+  await named.view.historyTravel.travel(false); named.view.chat.refreshReplyUndo(); assert.deepEqual(taken(), []); assert.equal(named.view.map.title, 'Why is coffee sour'); assert.equal(named.view.map.nodes.length, 30);
   const own = await build([{ kind: 'rename_map', title: 'Sour coffee' }]); await until(() => !own.view.chat.isBusy && nameOffer(own).length === 1);
   await own.view.mapFile.rename('Mine'); findAll(nameOffer(own)[0], i => i.tag === 'button')[0].click(); await until(() => nameOffer(own).length === 0);
   assert.equal(own.view.map.title, 'Mine', 'a name the user gave meanwhile stays');

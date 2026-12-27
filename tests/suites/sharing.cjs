@@ -684,7 +684,7 @@ test('sharing summaries: no bracket means no key and unchanged bytes; a bracket 
   assert.equal(format.serializeShareJson(format.buildSharePayload(other, notesById, options())), before);
 });
 
-test('sharing summaries: left/down/up carry their side; radial, timeline, fishbone and a balanced run on both halves are left out of the file', () => {
+test('sharing summaries: left/down/up carry their side; radial, timeline and fishbone find theirs when drawn; a balanced run on both halves is left out of the file', () => {
   const { notesById } = cleanedNotes();
   const build = (direction, edit) => {
     const map = fixtureMap();
@@ -698,7 +698,7 @@ test('sharing summaries: left/down/up carry their side; radial, timeline, fishbo
   assert.equal(build('left'), 'left');
   assert.equal(build('down'), 'down');
   assert.equal(build('up'), 'up');
-  for (const direction of ['radial', 'timeline', 'fishbone']) assert.equal(build(direction), null, direction);
+  for (const direction of ['radial', 'timeline', 'fishbone']) assert.equal(build(direction), 'free', direction);
   assert.equal(build('balanced', (root, kids) => { root.x = 1000; kids[0].x = 1400; kids[1].x = 1400; }), 'right');
   assert.equal(build('balanced', (root, kids) => { root.x = 1000; kids[0].x = 600; kids[1].x = 600; }), 'left');
   assert.equal(build('balanced', (root, kids) => { root.x = 1000; kids[0].x = 600; kids[1].x = 1400; }), null);

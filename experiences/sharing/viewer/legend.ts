@@ -65,6 +65,7 @@ export function createLegend(host: {
     const zoom = canvas.querySelector(".vam-zoom-controls");
     if (!zoom || open) return root.classList.remove("is-low");
     root.classList.toggle("is-low", root.getBoundingClientRect().right + 8 <= zoom.getBoundingClientRect().left);
+    canvas.style.setProperty("--vam-legend-end", `${root.offsetLeft + root.offsetWidth}px`);
   }
   function drawPanel(ui: ShareViewerUi): void {
     const head = make("div", "vam-legend-head");

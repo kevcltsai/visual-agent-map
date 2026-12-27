@@ -248,6 +248,7 @@ export function rectsIntersect(a: ScreenRect, b: ScreenRect): boolean {
  */
 export const FLOATING_LAYER_SELECTORS = [
   ".vam-map-tools",
+  ".vam-map-search",
   ".vam-map-sources-panel",
   ".vam-zoom-controls",
   ".vam-map-legend",

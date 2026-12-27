@@ -312,6 +312,7 @@ export const ciOnly = {
   "tests/steps-map-chat-image-view.cjs": 12,
   "tests/steps-research-cross-proof.cjs": 75,
   "tests/steps-research-proof-wiring.cjs": 52,
+  "tests/steps-screens.cjs": 22,
   "tests/suites/topic-chat.cjs": 99,
   "tests/test-vault.mjs": 17,
 };

@@ -224,7 +224,7 @@ test('all user-facing translations use stable semantic keys', () => {
   }
   assert.deepEqual(missing, []);
   assert.ok(checked > 600, `expected the scan to reach the experience keys, saw ${checked}`);
-  const dictionaryValues = source => new Map([...source.matchAll(/^  "((?:[^"\\]|\\.)+)": "((?:[^"\\]|\\.)*)",?$/gm)].map(match => [match[1], match[2]]));
+  const dictionaryValues = source => new Map([...source.matchAll(/^  "((?:[^"\\]|\\.)+)":\s+"((?:[^"\\]|\\.)*)",?$/gm)].map(match => [match[1], match[2]]));
   const englishValues = dictionaryValues(english);
   const placeholders = value => [...value.matchAll(/\{\d+\}/g)].map(match => match[0]).sort();
   for (const [id, source] of dictionaryFiles) {

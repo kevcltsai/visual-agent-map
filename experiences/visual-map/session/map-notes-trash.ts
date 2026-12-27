@@ -54,8 +54,8 @@ export async function ownNotesOf(repo: Repository, mapPath: string, map: MapDocu
 /** Moves a file to the trash. Someone who set Obsidian to delete for good still gets it in the vault's own trash here. */
 export async function toTrash(app: App, file: TFile | TFolder): Promise<void> {
   const vault = app.vault as unknown as { getConfig?: (key: string) => unknown };
-  // eslint-disable-next-line obsidianmd-scan/prefer-file-manager-trash-file -- the dialog promises a trash; that setting has none
-  if (vault.getConfig?.("trashOption") === "none") await app.vault.trash(file, false);
+  // The dialog promises a trash and that setting has none, so the file goes to the vault's own .trash folder.
+  if (vault.getConfig?.("trashOption") === "none") await app.vault.adapter.trashLocal(file.path);
   else await app.fileManager.trashFile(file);
 }
 

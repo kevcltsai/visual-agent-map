@@ -6,6 +6,10 @@ for (const path of ["README.md", "LICENSE"]) if (!existsSync(path)) throw new Er
 for (const path of required) if (!existsSync(path)) throw new Error(`Missing release artifact: ${path}`);
 if (!existsSync("response-schema.json")) throw new Error("Missing response-schema.json source.");
 const productionBundle = readFileSync("main.js", "utf8");
+// The Obsidian scan warns above 5 MB, and Obsidian Sync Standard does not sync such a file: 0.38.0 (5,233,680 bytes) passed, 0.39.0 (5,545,746) did not.
+const LARGEST_MAIN_JS = 5 * 1024 * 1024;
+const mainJsSize = Buffer.byteLength(productionBundle);
+if (mainJsSize > LARGEST_MAIN_JS) throw new Error(`main.js is ${mainJsSize} bytes, ${mainJsSize - LARGEST_MAIN_JS} over the 5 MB the Obsidian scan allows. Make the program smaller; taking a feature away needs the owner's words.`);
 for (const smokeMarker of ["VAM_SMOKE_PROFILE_ACTIVE", "Test overrides active", "flow-limits.smoke"]) if (productionBundle.includes(smokeMarker)) throw new Error(`Production main.js contains the smoke test marker "${smokeMarker}".`);
 if (!readFileSync("main.js", "utf8").includes("https://json-schema.org/draft/2020-12/schema")) throw new Error("main.js does not contain the embedded response schema.");
 
@@ -36,15 +40,15 @@ if (!agpl.startsWith("                    GNU AFFERO GENERAL PUBLIC LICENSE") ||
   throw new Error("The full AGPL-3.0-only or retained Apache-2.0 license text is missing.");
 }
 if (readFileSync("LICENSES/AGPL-3.0-only.txt", "utf8") !== agpl) throw new Error("The copied AGPL-3.0-only text must match LICENSE byte for byte.");
-for (const [label, contents] of [["AGPL", agpl], ["Apache", apache]]) {
+for (const [label, contents] of [["AGPL", agpl], ["Apache", apache], ["NOTICE", readFileSync("NOTICE", "utf8")]]) {
   const bannerText = contents.trimEnd().split(/\r?\n/).map(line => line ? `// ${label}: ${line}` : "//").join("\n");
-  if (!productionBundle.includes(bannerText)) throw new Error(`main.js is missing the complete ${label} license text.`);
+  if (!productionBundle.includes(bannerText)) throw new Error(`main.js is missing the complete ${label} text.`);
 }
 // A hand-made example (onboarding-example.*.json) may be tried in a candidate build; a release needs a recorded one.
 if (isReleaseBuild() && /["']?\btestData\b["']?:\s*(?:true|!0)/.test(productionBundle)) throw new Error("A release cannot ship test data: replace the hand-made opening-screen example (onboarding-example.*.json) with a recorded one.");
 if (!productionBundle.includes("// Copyright © 2026 Kevin Tsai")) throw new Error("main.js is missing the copyright notice.");
 const expectedChannelMarker = isReleaseBuild() ? `Visual Agent Map release ${manifest.version}` : `UNRELEASED CANDIDATE ${manifest.version}`;
-if (!productionBundle.includes(`${expectedChannelMarker} — AGPL-3.0-only. Corresponding Source: https://github.com/kevcltsai/visual-agent-map/releases/download/${manifest.version}/visual-agent-map-${manifest.version}-source.tar.gz`)) {
+if (!productionBundle.includes(`${expectedChannelMarker} — AGPL-3.0-only. Corresponding Source: https://github.com/kevcltsai/visual-agent-map/archive/refs/tags/${manifest.version}.tar.gz`)) {
   throw new Error("main.js must contain the exact Corresponding Source offer for its build channel.");
 }
 const releaseWorkflow = readFileSync(".github/workflows/release.yml", "utf8");

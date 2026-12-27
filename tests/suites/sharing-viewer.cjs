@@ -216,7 +216,7 @@ test('sharing viewer: the shell loads nothing from the network and links only fr
     const urls = [...shell.replace(/<pre>[\s\S]*?<\/pre>/g, '').matchAll(/https?:\/\/[^\s"'<>)\\]*/g)].map(match => match[0]);
     // P6: the only other addresses are YouTube's no-cookie player (the frame-src entry and the viewer's player address, used only
     // after a click) and the watch page a click opens in a new tab when the file is opened from disk.
-    assert.deepEqual([...new Set(urls)].sort(), [INSTALL_URL, SVG_NAMESPACE, `https://github.com/kevcltsai/visual-agent-map/releases/download/${version}/visual-agent-map-${version}-source.tar.gz`, 'https://www.youtube-nocookie.com', 'https://www.youtube-nocookie.com/embed/', 'https://www.youtube.com/watch',
+    assert.deepEqual([...new Set(urls)].sort(), [INSTALL_URL, SVG_NAMESPACE, `https://github.com/kevcltsai/visual-agent-map/archive/refs/tags/${version}.tar.gz`, 'https://www.youtube-nocookie.com', 'https://www.youtube-nocookie.com/embed/', 'https://www.youtube.com/watch',
       // Facebook and Instagram players (frame-src) and the bases the viewer builds their embed and watch addresses from.
       'https://www.facebook.com', 'https://www.instagram.com', 'https://www.facebook.com/', 'https://www.instagram.com/', 'https://fb.watch/'].sort());
     assert.doesNotMatch(shell, /<script[^>]*\ssrc=/i);
@@ -241,7 +241,7 @@ test('AGPL distribution: plugin and share HTML carry both license texts and the 
     assert.match(output, /Copyright © 2026 Kevin Tsai/);
     assert.match(output, /Corresponding Source/);
     assert.ok(output.includes(version));
-    assert.ok(output.includes(`releases/download/${version}/visual-agent-map-${version}-source.tar.gz`));
+    assert.ok(output.includes(`archive/refs/tags/${version}.tar.gz`));
     // The plugin bundle keeps its channel banner; the shared file never says "UNRELEASED" to a reader.
     const channelMarker = isRelease
       ? index === 0

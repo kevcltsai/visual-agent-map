@@ -74,6 +74,8 @@ export interface LevelViewHost {
   /** The tabs of the trees: a tree in another tone shows that tab's texts. */
   plain(): Pick<PlainView, "previewNote" | "lacksSummary">;
   transform(): void;
+  /** 「顯示全部」 once more, for a canvas of another size. */
+  showAll(): void;
   render(): void;
   /** Selects the card, so the chat and the reader beside the map follow. */
   select(node: MapNode): void;

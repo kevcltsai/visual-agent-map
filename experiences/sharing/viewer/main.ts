@@ -446,7 +446,6 @@ export function startViewer(doc: Document): void {
   zoomBar.append(zoomLabel);
   const zoomInButton = iconButton(zoomBar, "plus", "", () => zoomBy(stepIn(view.zoom)));
   const showAllButton = iconButton(zoomBar, "max", "", () => {
-    if (levels?.frameAll(true)) return;
     settleView = showAll;
     showAll();
   });
@@ -548,8 +547,10 @@ export function startViewer(doc: Document): void {
   }
   /** 「顯示全部」 pressed: the whole map in sight, however small that makes it. */
   function showAll(): void {
+    if (levels?.frameAll(true)) return;
     fit(SMALLEST_ZOOM);
     wentOut = view.zoom;
+    levels?.tookAll();
   }
   let wentOut = 1;
   /** The camera that shows everything; `over`: the view that stands before some of the cards. */
@@ -2112,6 +2113,7 @@ export function startViewer(doc: Document): void {
     view: { get: () => view, set: camera => (view = camera) },
     selected: () => selected,
     transform,
+    showAll,
     drawZones,
     render: redraw,
     select: id => {

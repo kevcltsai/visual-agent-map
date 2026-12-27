@@ -13,7 +13,7 @@ import { drawLevelLines, wholeLines } from "./level-lines";
 import type { CardSource, LevelViewHost } from "./level-host";
 import { WholeMeasure } from "./whole-measure";
 import { LevelTree } from "./level-tree";
-import { LEAVING_ZOOM, sameCamera, fadeCut, slide, turnPage } from "./level-motion";
+import { LEAVING_ZOOM, sameCamera, fadeCut, placesOf, slide, turnPage } from "./level-motion";
 import { KeptPictures, pictureStamp } from "./level-picture";
 import { LevelSwitch, TwoLevels } from "./level-switch";
 import {
@@ -110,7 +110,7 @@ export class LevelView {
   private framed: Camera | null = null;
   /** Drawn last with notes to come: framed anew with them, unless the user moved the map. */
   private loading = false;
-  /** The tree it was last set to. */
+  /** The tree it was last set to; none: to the whole map. */
   private framedRoot = "";
   private refit = false;
   /** The tree the map stands at, when it is only framed again: ticking a second card may not lead to another tree. */
@@ -176,7 +176,7 @@ export class LevelView {
       readable: () => this.readable(),
       choose: view => this.choose(view),
       levelsShown: () => this.levelsShown(),
-      pickedBelow: () => this.pickedBelow(),
+      pickedBelow: this.pickedBelow,
       showLevels: levels => this.showLevels(levels)
     });
   }
@@ -598,7 +598,7 @@ export class LevelView {
   private drawNow(move: boolean): void {
     const { viewportEl, stageEl } = this.host.mapCanvas();
     if (!viewportEl?.clientWidth || !stageEl || !this.map || !this.active) return;
-    const before = move ? this.places() : null;
+    const before = move ? placesOf(this.faces) : null;
     this.fit();
     this.keepPlace();
     if (this.flows) this.cards.countNames(this.rootOf.keys());
@@ -649,7 +649,8 @@ export class LevelView {
       this.host.plan().paintGhosts();
     }
     if (!this.framed || ((this.loading || this.refit) && sameCamera(this.map?.viewport, this.framed)))
-      this.frame(this.anchor?.card ? this.rootOf.get(this.anchor.card.id) : this.stands());
+      if (this.framed && !this.framedRoot && !this.reading) this.host.showAll();
+      else this.frame(this.anchor?.card ? this.rootOf.get(this.anchor.card.id) : this.stands());
     this.refit = false;
     this.letGo();
     this.host.edgeLayer().drawTreeZones();
@@ -1269,6 +1270,11 @@ export class LevelView {
     this.frame();
     return true;
   }
+  /** 「顯示全部」 went further out than a tree's own size: like that one it is framed anew when the room changes. */
+  tookAll(): void {
+    this.framed = this.map && { ...this.map.viewport };
+    this.framedRoot = "";
+  }
   /** The tree shown so far, at the size it was laid out for; a card being read stays open. */
   frameTree(): boolean {
     if (!this.active) return false;
@@ -1347,10 +1353,8 @@ export class LevelView {
     const waits = levels === 3 && this.pickedBelow();
     return { shown: levels === 3, waits, toggle: () => this.showLevels(levels === 3 ? 2 : 3) };
   }
-  private pickedBelow(): boolean {
-    const { ids } = this.host.picks();
-    return [...ids].some(id => this.rootOf.has(id) && this.trees.get(this.rootOf.get(id)!)!.tree.depth(id) > 1);
-  }
+  private pickedBelow = (): boolean =>
+    [...this.host.picks().ids].some(id => (this.trees.get(this.rootOf.get(id) ?? "")?.tree.depth(id) ?? 0) > 1);
   private showLevels(levels: 2 | 3): void {
     const [first] = this.trees.values();
     const cards = [...this.trees.values()]
@@ -1361,8 +1365,7 @@ export class LevelView {
     this.framed = null;
     this.host.render();
   }
-  /** The whole map is drawn with its third level folded. */
-  private two = false;
+  private two = false; // the whole map is drawn with its third level folded
   private anchor: Held | null = null;
   private topOf(id: string): number | undefined {
     const top = this.host.mapCanvas().viewportEl!.getBoundingClientRect().top;
@@ -1484,9 +1487,6 @@ export class LevelView {
     if (wanted !== null) this.scrolls.tops.set(this.scrollKey(page!), wanted);
     this.scrolls.putBack(texts);
     if (page) this.pagePlace.drawn(page, wanted, texts);
-  }
-  private places(): Map<string, DOMRect> {
-    return new Map([...this.faces].map(([id, face]) => [id, face.getBoundingClientRect()]));
   }
   /** Between the map and a card only the card itself moves, unless the map runs to the right. */
   private move(before: ReadonlyMap<string, DOMRect>): void {

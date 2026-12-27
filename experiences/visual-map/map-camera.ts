@@ -502,7 +502,10 @@ export class MapCamera {
     const rootBox = rootIndex >= 0 ? boxes[rootIndex] : undefined;
     const anchor = rootBox ? { x: rootBox.x + rootBox.w / 2, y: rootBox.y + rootBox.h / 2 } : undefined;
     this.map.viewport = fitViewport(fitBounds, fitSize, fitInset, undefined, anchor, whole ? SMALLEST_ZOOM : floor);
-    if (whole) this.wentOut = this.map.viewport.zoom;
+    if (whole) {
+      this.wentOut = this.map.viewport.zoom;
+      levels.tookAll();
+    }
     // transform() re-aligns the selected card's tool row, which may pan the canvas: not while the fitted viewport is being applied.
     this.canvasHold.framingViewport = true;
     try {

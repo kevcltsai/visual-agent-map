@@ -820,6 +820,14 @@ test('a size reported just after a paint frames the map again, but not once the 
   assert.equal(framed, before + 1, 'it went to a card before the drawing came: it stays there');
   draw(); sized(); draw();
   assert.equal(framed, before + 1);
+  // After 「顯示全部」 the whole map stays in sight in a canvas of another size, until the user moves it.
+  let whole = 0;
+  levels.host.showAll = () => { whole++; levels.tookAll(); };
+  levels.tookAll(); sized(); draw();
+  assert.deepEqual([whole, framed], [1, before + 1], 'all of it again, not one tree at the size it is read at');
+  map.viewport = { ...map.viewport, y: map.viewport.y - 900 };
+  sized(); draw();
+  assert.equal(whole, 1, 'moved by the user: it stays');
 });
 
 test('the topic of the map opens with the conclusions of the cards below it, like any other card, and its text is one tab away', async () => {

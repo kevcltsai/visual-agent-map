@@ -53,6 +53,7 @@ export interface LevelsPort extends LevelTextsHost {
   view: { get(): MapViewport; set(view: MapViewport): void };
   selected(): string | null;
   transform(): void;
+  showAll(): void;
   drawZones(): void;
   /** Draws the whole page again: the other view was chosen. */
   render(): void;
@@ -67,7 +68,7 @@ export interface LevelsPort extends LevelTextsHost {
 }
 export interface Levels extends Pick<
   LevelView,
-  "settle" | "hideCards" | "open" | "escape" | "frameAll" | "boxes" | "holds" | "keepCamera" | "thirdLevel"
+  "settle" | "hideCards" | "open" | "escape" | "frameAll" | "tookAll" | "boxes" | "holds" | "keepCamera" | "thirdLevel"
 > {
   readonly showing: boolean;
   readonly reading: boolean;
@@ -144,6 +145,7 @@ export function createLevels(told: SharePayload["levels"], mapId: string, port: 
     plan: () => ({ cards: () => [], paintGhosts: none }),
     plain: () => ({ previewNote: (_id, note) => note, lacksSummary: () => false }),
     transform: () => port.transform(),
+    showAll: () => port.showAll(),
     render: () => port.render(),
     select: ({ id }) => port.select(id),
     reading: on => port.reading(on),
@@ -205,6 +207,7 @@ export function createLevels(told: SharePayload["levels"], mapId: string, port: 
     open: (...of) => view.open(...of),
     escape: () => view.escape(),
     frameAll: whole => view.frameAll(whole),
+    tookAll: () => view.tookAll(),
     boxes: () => view.boxes(),
     holds: id => view.holds(id),
     keepCamera: camera => view.keepCamera(camera),

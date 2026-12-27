@@ -1,9 +1,9 @@
-import { isLightResearch } from "../../../ai/task-policy";
+import { isLightResearch, QUICK_SEARCHES } from "../../../ai/task-policy";
 import { proofreadsRun, type TaskContext } from "../../../ai/types";
 import type { ResearchLookupRequest } from "./step";
 
 /** The searches a 快速研究 may make for its text; one more when it also looks for videos. */
-export const quickSearches = (videos: boolean): number => 5 + (videos ? 1 : 0);
+export const quickSearches = (videos: boolean): number => QUICK_SEARCHES + (videos ? 1 : 0);
 
 /** Claude is held to `maxSearches`; Codex is told to stop once it made `searchBudget` (0: no limit). */
 const controls = (limit: number | undefined): { searchBudget: number; maxSearches?: number } =>

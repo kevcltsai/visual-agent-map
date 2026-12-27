@@ -5,11 +5,13 @@ import { wantsFullText } from "../core/full-text";
 import { inLanguage } from "../core/steps/_shared/fragments";
 import { renderTemplate } from "../core/step-runner";
 import { DEEP_VIEWS, LOOKUP_RULES, SHALLOW_RESEARCH, SHALLOW_SEARCH } from "../core/steps/task/fragments";
-import { quickSearches } from "../core/steps/research-lookup/search-limit";
 
 export function normalizeReasoningLevel(value: unknown): ReasoningLevel {
   return value === "medium" || value === "high" ? value : "low";
 }
+
+/** The searches a 淺研究 may make for its text. */
+export const QUICK_SEARCHES = 5;
 
 /** A brief of a card is the 淺研究 (a short note); a pass over reference documents has no length limit. */
 export const isLightResearch = (context: Pick<TaskContext, "researchDepth" | "intermediateDetail">): boolean =>
@@ -54,7 +56,7 @@ export function researchGuidance(context: TaskContext, language: ContentLanguage
   // A writing call after a look-up has no web tool: it works from the supplied material and says what was not found.
   if (context.lookup) return `${depth} ${inLanguage(LOOKUP_RULES, language)}`;
   if (writesWhileSearching(context))
-    return `${depth}\n${renderTemplate(inLanguage(SHALLOW_SEARCH, language), { searches: String(quickSearches(false)) })}`;
+    return `${depth}\n${renderTemplate(inLanguage(SHALLOW_SEARCH, language), { searches: String(QUICK_SEARCHES) })}`;
   const web = `${depth} ${translate(language, "research.web")}`;
   // A standard research or expansion decides by itself whether to search (the judgement rule). A run that must search (picture-book author) keeps the required text; helper requests keep the text above.
   const standard = (context.mode ?? "task") === "task";

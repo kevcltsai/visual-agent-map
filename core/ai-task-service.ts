@@ -17,7 +17,6 @@ import {
   SOURCE_CONTEXT_TOKEN_BUDGET
 } from "../ai/context-builder";
 import { isLightResearch, normalizeReasoningLevel, writesWhileSearching } from "../ai/task-policy";
-import { withoutMarks } from "./sentence-marks";
 import { canonicalDetail, normalizeOutputScriptHeadings } from "../ai/result-utils";
 import { normalizeDetailHeadings, normalizeMathDelimiters } from "../ai/markdown-blocks";
 import { checkCounts, countIssueText, standardTemplate } from "../ai/detail-templates";
@@ -71,9 +70,9 @@ import {
 } from "./steps/research-lookup/step";
 import { listsPages, lookupSearches, ownSearches } from "./steps/research-lookup/search-limit";
 import { taskResponseShape } from "./steps/task/schemas";
-import { detachLinks } from "./detach-links";
+import { movePagesToEnd } from "./quick-pages";
 import { numberSources, numbersWanted } from "./numbered-sources";
-import { listSearchedPages, takeSearchedPages } from "./steps/task/searched-pages";
+import { takeSearchedPages } from "./steps/task/searched-pages";
 import {
   fetchableSearches,
   openedUrlsFromEvents,
@@ -654,7 +653,7 @@ export class AiTaskService {
         ...(context.searchOnly && !withLookup
           ? { webSearchOnly: true, optionalWebSearch: !requiresWeb, webFetch: false }
           : {}),
-        // 淺研究 reads the search results only, as its look-up does.
+        // A quick research reads the search results only, as its look-up does.
         ...(webEnabled && writesWhileSearching(context)
           ? { webSearchOnly: true, optionalWebSearch: true, webFetch: false }
           : {}),
@@ -957,40 +956,15 @@ export class AiTaskService {
           });
         const before = webUrlsIn(result.detail).length;
         if (searchedPages) {
-          // A search-only look-up: which page holds which sentence is unknown. The writer cites as in every other run, then the program
-          // moves its links from the sentences to one list at the end. The earlier list vouches for no sentence either: it is taken
-          // out of both texts and written again with the new pages.
-          const old = takeSearchedPages(input.detail ?? "");
-          const vouched = new Set(
-            webUrlsIn([old.detail, input.sourceContext].filter(Boolean).join("\n")).map(webUrlKey)
-          );
-          const kept = new Set([...known.map(webUrlKey).filter(key => vouched.has(key)), ...givenUrls.map(webUrlKey)]);
-          const template =
-            result.decidedTemplate ?? input.detailTemplate ?? standardTemplate(noteLanguageOf(outputLanguage));
-          const top = input.updateMode === "top";
-          const found = new Set(searchedAll.map(webUrlKey));
-          const reply = takeSearchedPages(inOneCall ? withoutMarks(result.detail, input.detail) : result.detail);
-          const body = detachLinks(
-            reply.detail,
-            keys => keys.some(key => kept.has(key)),
+          movePagesToEnd(result, {
+            input,
+            pages: inOneCall ? undefined : searchedPages,
+            events: proofEvents,
+            known,
+            given: givenUrls,
             markers,
-            template,
-            old.detail
-          );
-          result.detail = listSearchedPages(
-            body.text,
-            [...(top ? [] : old.pages), ...searchedPages, ...body.links.filter(link => found.has(webUrlKey(link.url)))],
-            outputLanguage,
-            template,
-            top ? webUrlsIn(input.detail ?? "") : []
-          );
-          if (inOneCall) {
-            result.summary = withoutMarks(result.summary);
-            if (result.preview) result.preview = withoutMarks(result.preview);
-            const mayFetch = new Set(searchedUrlsFromEvents(fetchableSearches(proofEvents)).map(webUrlKey));
-            const cited = body.links.map(link => link.url).filter(url => mayFetch.has(webUrlKey(url)));
-            if (cited.length) result.citedPages = [...new Set(cited)];
-          }
+            language: outputLanguage
+          });
         } else if (sourceCheck === "open")
           // The book's "open the pages" check: a link this call did not open (and no input held) is removed, never marked.
           result.detail = dropUnverifiedUrls(result.detail, known, markers, [...openedUrls, ...givenUrls]);

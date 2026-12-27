@@ -80,6 +80,8 @@ export function analysisRoles(nodes: readonly MapNode[]): Map<string, "root" | "
 }
 export type AimNodeKind = "topic" | "question" | "answer" | "research" | "synthesis" | "conclusion";
 
+/** The smallest zoom a map can have: only 「顯示全部」 goes this far, for a map of any size. */
+export const SMALLEST_ZOOM = 0.001;
 /** Standard card width and the range a user can resize it to, in canvas units. */
 export const CARD_WIDTH = 280;
 export const CARD_WIDTH_MIN = 200;

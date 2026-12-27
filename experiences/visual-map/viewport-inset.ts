@@ -71,8 +71,10 @@ export function focusViewport(
   };
 }
 
-/** The smallest zoom Show all will use; below it the text can no longer be read. */
+/** The smallest zoom a map is framed or zoomed out to by hand; below it the text can no longer be read. Only a press on 「顯示全部」 goes further. */
 export const FIT_MIN_ZOOM = 0.25;
+/** How much one press of the zoom-in button enlarges: from below the smallest readable zoom it goes straight there. */
+export const stepIn = (zoom: number): number => Math.max(1.2, FIT_MIN_ZOOM / zoom);
 /**
  * A first map is never shown smaller than this: below it the cards show their titles only (zoom-tier.ts). A map that would need less
  * keeps to its first level, and when that is still too much the rest is off the canvas.

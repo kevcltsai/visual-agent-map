@@ -26,15 +26,18 @@ import {
   clearToolbar,
   rectsIntersect,
   focusViewport,
+  FIT_MIN_ZOOM,
   fitViewport,
-  anyBoxOffscreen
+  anyBoxOffscreen,
+  stepIn
 } from "./viewport-inset";
-import { CARD_HEIGHT_MIN, CARD_WIDTH } from "../../map-graph";
+import { CARD_HEIGHT_MIN, CARD_WIDTH, SMALLEST_ZOOM } from "../../map-graph";
 import { Notice } from "obsidian";
 import { type ImageItem, type AnnotatedImageItem, isAnnotatedImage, type TextItem } from "./canvas-items";
 import { ringMembers } from "./image-ring";
 import { TEXT_NODE_WIDTH } from "./text-node-layer";
 import { summaryTextBox } from "./summary-bracket-geometry";
+import { BESIDE } from "./levels/whole-measure";
 import { computeTidy } from "./layout-preview";
 import { cardsOverlapAny } from "../../map-layout";
 import type VisualAgentMapPlugin from "../../main";
@@ -261,6 +264,11 @@ export class MapCamera {
     const view = this.mapCanvas.viewportEl?.getBoundingClientRect();
     if (node && rect && view && isObscured(rect, view, this.keyboardNav.floatingControlRects())) this.focusNode(node);
   }
+  /** The zoom-in button: from a whole map too small to read, one press leads back to where titles can be read. */
+  zoomIn(): void {
+    if (!this.map) return;
+    this.zoomBy(stepIn(this.map.viewport.zoom), this.selectionAnchor() ?? undefined);
+  }
   zoomBy(factor: number, point?: { x: number; y: number }): void {
     if (!this.map || !this.mapCanvas.viewportEl || this.host.levels().reading) return;
     const center = point ?? {
@@ -268,7 +276,7 @@ export class MapCamera {
         y: this.mapCanvas.viewportEl.clientHeight / 2
       },
       v = this.map.viewport;
-    const zoom = Math.min(2, Math.max(0.25, v.zoom * factor)),
+    const zoom = Math.min(2, Math.max(Math.min(FIT_MIN_ZOOM, v.zoom), v.zoom * factor)),
       ratio = zoom / v.zoom;
     v.x = center.x - (center.x - v.x) * ratio;
     v.y = center.y - (center.y - v.y) * ratio;
@@ -411,12 +419,22 @@ export class MapCamera {
   fitArranged(): void {
     if (!this.host.levels().frameTree()) this.fit();
   }
+  /** 「顯示全部」 pressed: the whole map in sight, however small that makes it. What frames a map by itself keeps to a size one can read. */
+  showAll(): void {
+    this.fitNotice?.hide();
+    this.fitWhole = true;
+    try {
+      this.fit();
+    } finally {
+      this.fitWhole = false;
+    }
+  }
   fit(): void {
     if (!this.map || !this.mapCanvas.viewportEl) return;
-    const [only, floor] = [this.fitOnly, this.fitFloor];
-    if (this.holdCamera(() => (only ? this.fitCards(only, floor) : this.fit()))) return;
+    const [only, floor, whole] = [this.fitOnly, this.fitFloor, this.fitWhole];
+    if (this.holdCamera(() => (only ? this.fitCards(only, floor) : whole ? this.showAll() : this.fit()))) return;
     const levels = this.host.levels();
-    if (only ? [...only].some(id => levels.holds(id)) : levels.frameAll()) return;
+    if (only ? [...only].some(id => levels.holds(id)) : levels.frameAll(whole)) return;
     const nodes = this.keyboardNav.canvasNodes().filter(n => !levels.holds(n.id) && (!only || only.has(n.id)));
     const images = (this.map.canvasItems ?? []).filter(
       (item): item is ImageItem | AnnotatedImageItem => item.kind === "image" || isAnnotatedImage(item)
@@ -473,11 +491,13 @@ export class MapCamera {
     const fitBounds = { minX, minY, maxX, maxY };
     const fitSize = { width: this.mapCanvas.viewportEl.clientWidth, height: this.mapCanvas.viewportEl.clientHeight };
     const fitInset = this.canvasInsets();
+    // The tabs of a tree stand right of it.
+    if (whole && levels.boxes().length) fitInset.right += BESIDE;
     // The central card: when the zoom floor cannot take in the whole width, the frame starts on its side.
     const rootIndex = nodes.findIndex(n => !n.parentId);
     const rootBox = rootIndex >= 0 ? boxes[rootIndex] : undefined;
     const anchor = rootBox ? { x: rootBox.x + rootBox.w / 2, y: rootBox.y + rootBox.h / 2 } : undefined;
-    this.map.viewport = fitViewport(fitBounds, fitSize, fitInset, undefined, anchor, floor);
+    this.map.viewport = fitViewport(fitBounds, fitSize, fitInset, undefined, anchor, whole ? SMALLEST_ZOOM : floor);
     // transform() re-aligns the selected card's tool row, which may pan the canvas: not while the fitted viewport is being applied.
     this.canvasHold.framingViewport = true;
     try {
@@ -643,5 +663,6 @@ export class MapCamera {
   }
   /** While set, `fit` frames only these cards (a reply's ring), not the whole map. */
   private fitOnly: ReadonlySet<string> | undefined;
+  private fitWhole = false;
   private fitFloor: number | undefined;
 }

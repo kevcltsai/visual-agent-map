@@ -1024,6 +1024,24 @@ test('a map framed again by itself (the bar of the ticked cards takes room) stay
   assert.match(require('node:fs').readFileSync(`${__dirname}/../${base}/level-view.ts`, 'utf8'), /this\.anchor\.card\.id\) : this\.stands\(\)/);
 });
 
+test('「顯示全部」 pressed: one tree keeps its own size only where all of it is in sight; a card being read is closed first', () => {
+  const { LevelView } = replay.load(`${base}/level-view.ts`, { obsidian });
+  const press = (tall, { whole = true, reading = false, wide = 900 } = {}) => {
+    const did = [];
+    const view = Object.assign(Object.create(LevelView.prototype), {
+      active: true, at: reading ? 'x' : null, others: () => [], back: () => did.push('closed'), frame: () => did.push('own size'),
+      trees: new Map([['a', { layout: { zoom: 1, top: 58, width: wide, height: tall } }]]),
+      host: { mapCanvas: () => ({ viewportEl: { clientWidth: 1000, clientHeight: 800 } }) }
+    });
+    return [view.frameAll(whole), ...did];
+  };
+  assert.deepEqual(press(646), [true, 'own size']);
+  assert.deepEqual(press(648), [false], 'it runs on under the buttons: the caller frames all of it');
+  assert.deepEqual(press(400, { wide: 961 }), [false], 'or past the side');
+  assert.deepEqual(press(2000, { reading: true }), [false, 'closed']);
+  assert.deepEqual(press(2000, { whole: false }), [true, 'own size'], 'a map framed by itself opens at a size one can read');
+});
+
 test('the card read before is not picked along: picking starts with the card that is pressed', () => {
   const { readingPort } = replay.load(`${base}/reading-port.ts`, { obsidian });
   const { TopicSelection } = replay.load('experiences/visual-map/topic-selection.ts', { obsidian });

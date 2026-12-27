@@ -6,6 +6,7 @@ import {
   clampCardWidth,
   childIndex,
   branchSizeResolver,
+  SMALLEST_ZOOM,
   walkDescendants,
   type MapNode
 } from "../../../map-graph";
@@ -23,7 +24,14 @@ import { treeLines } from "../../visual-map/tree-lines";
 import { drawSheets } from "../../visual-map/depth-sheets";
 import { zoneNeighbours, zoneRects, zoneTrees } from "../../visual-map/tree-zones";
 import { nextZoomTier, TOOLS_MIN_ZOOM, type ZoomTier } from "../../visual-map/zoom-tier";
-import { fitViewport, focusViewport, insetFromRects, type MapViewport } from "../../visual-map/viewport-inset";
+import {
+  FIT_MIN_ZOOM,
+  fitViewport,
+  focusViewport,
+  insetFromRects,
+  stepIn,
+  type MapViewport
+} from "../../visual-map/viewport-inset";
 import type { ShareNodePayload, ShareNodeTranslation, SharePayload } from "../share-format";
 import type { BracketRect } from "../../visual-map/summary-bracket-geometry";
 import type { ShareViewerUi } from "../share-viewer-ui";
@@ -77,7 +85,6 @@ const OUTLINE_OPEN_KEY = "vam-share-outline-open";
 const NARROW_QUERY = "(max-width: 600px)";
 const PANEL_DEFAULT = 300;
 const PANEL_MIN = 240;
-const ZOOM_MIN = 0.25;
 const ZOOM_MAX = 2;
 const DRAG_THRESHOLD = 4;
 
@@ -445,11 +452,11 @@ export function startViewer(doc: Document): void {
     zoomBy(1 / view.zoom);
   });
   zoomBar.append(zoomLabel);
-  const zoomInButton = iconButton(zoomBar, "plus", "", () => zoomBy(1.2));
+  const zoomInButton = iconButton(zoomBar, "plus", "", () => zoomBy(stepIn(view.zoom)));
   const showAllButton = iconButton(zoomBar, "max", "", () => {
-    if (levels?.frameAll()) return;
-    settleView = fit;
-    fit();
+    if (levels?.frameAll(true)) return;
+    settleView = showAll;
+    showAll();
   });
   const layoutButton = make("button", "vam-layout-button");
   layoutButton.type = "button";
@@ -539,28 +546,32 @@ export function startViewer(doc: Document): void {
     if (levels?.reading) return;
     viewTouched = true;
     const center = point ?? { x: viewport.clientWidth / 2, y: viewport.clientHeight / 2 };
-    const zoom = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, view.zoom * factor));
+    const zoom = Math.min(ZOOM_MAX, Math.max(Math.min(FIT_MIN_ZOOM, view.zoom), view.zoom * factor));
     const ratio = zoom / view.zoom;
     view = { x: center.x - (center.x - view.x) * ratio, y: center.y - (center.y - view.y) * ratio, zoom };
     transform();
   }
   /** Set when "show all" was asked while the canvas had no size (page opened in a background tab); done once it has one. */
   let fitPending = false;
-  function fit(): void {
+  function fit(least?: number): void {
     if (!cards.size && !imageEls.size) return;
     if (!viewport.clientWidth || !viewport.clientHeight) {
       fitPending = true;
       return;
     }
-    view = wholeMap(levels?.showing ? levels : null);
+    view = wholeMap(levels?.showing ? levels : null, least);
     transform();
   }
+  /** 「顯示全部」 pressed: the whole map in sight, however small that makes it. */
+  function showAll(): void {
+    fit(SMALLEST_ZOOM);
+  }
   /** The camera that shows everything; `over`: the view that stands before some of the cards. */
-  function wholeMap(over: Levels | null): MapViewport {
+  function wholeMap(over: Levels | null, least?: number): MapViewport {
     const drawn = { cards, images: imageEls, frames: frameRects, texts, textEls, summaryLayer, levels: over };
     const bounds = drawnBounds(drawn);
     const size = { width: viewport.clientWidth, height: viewport.clientHeight };
-    return bounds ? fitViewport(bounds, size, insetNow()) : view;
+    return bounds ? fitViewport(bounds, size, insetNow(), undefined, undefined, least) : view;
   }
   /** Opens where the map stood when the file was made; shows everything when the file does not say. */
   function openView(): void {
@@ -571,7 +582,7 @@ export function startViewer(doc: Document): void {
     }
     const drawn = [...cards.values(), ...imageEls.values()].map(rectOfEl);
     const at =
-      openPosition(data?.viewport, size, drawn, isNarrow(), { min: ZOOM_MIN, max: ZOOM_MAX }) ?? wholeMap(null);
+      openPosition(data?.viewport, size, drawn, isNarrow(), { min: SMALLEST_ZOOM, max: ZOOM_MAX }) ?? wholeMap(null);
     // 「閱讀」 has a camera of its own; this one is the map's, for the way back to it.
     if (levels?.keepCamera(at)) return;
     view = at;

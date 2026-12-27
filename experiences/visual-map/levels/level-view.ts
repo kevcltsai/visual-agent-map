@@ -32,7 +32,18 @@ import { PagePlace, PartScrolls } from "./reading-place";
 import { ReadingWay, type Opening, type ReadingPlace } from "./reading-way";
 import { drawReadingPage, ignoresSecondPress, keepsPlaceOnPinch, type LevelShow } from "./reading-page";
 import { topicSize, WIDEST } from "./flow-layout";
-import { areaOf, closeGaps, FRAME_PAD, inColumn, pushClear, framed, hold, putBack, type Held } from "./tree-column";
+import {
+  areaOf,
+  closeGaps,
+  fitsScreen,
+  FRAME_PAD,
+  inColumn,
+  pushClear,
+  framed,
+  hold,
+  putBack,
+  type Held
+} from "./tree-column";
 import { LEVEL_FOOT, LEVEL_TOP, wholeLayout, type LevelBox, type WholeLayout } from "./whole-layout";
 
 type Camera = { x: number; y: number; zoom: number };
@@ -1246,11 +1257,21 @@ export class LevelView {
       ? [...this.trees.values()].flatMap(({ at, layout }) => (layout ? [areaOf(at, layout)] : []))
       : [];
   }
-  /** 「顯示全部」: closes the card being read; one tree alone takes the size it was laid out for. */
-  frameAll(): boolean {
+  /**
+   * The whole map: closes the card being read; one tree alone takes the size it was laid out for. `whole`: 「顯示全部」 was pressed, so
+   * that size counts only where all of it is in sight then. False: the caller frames {@link boxes}.
+   */
+  frameAll(whole = false): boolean {
     if (!this.active) return false;
-    if (this.reading) return this.back(true);
+    if (this.reading) {
+      this.back(true);
+      if (!whole) return true;
+    }
     if (this.trees.size > 1 || this.others().length) return false;
+    const { viewportEl } = this.host.mapCanvas();
+    const [layout] = [...this.trees.values()].map(shown => shown.layout);
+    if (whole && viewportEl && layout && !fitsScreen(layout, viewportEl.clientWidth - BESIDE, viewportEl.clientHeight))
+      return false;
     this.frame();
     return true;
   }

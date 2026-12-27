@@ -74,6 +74,13 @@ export function framed(input: {
   return { x: left - at.x * zoom, y: top - start * zoom, zoom };
 }
 
+/** Whether a tree alone on its map is all in sight at the size it was laid out for. */
+export const fitsScreen = (
+  { zoom, top, width: wide, height: tall }: WholeLayout,
+  width: number,
+  height: number
+): boolean => wide * zoom <= width && (top ?? LEVEL_TOP) + tall * zoom <= height - LEVEL_FOOT + 1;
+
 export const areaOf = (
   at: { x: number; y: number },
   { width, height }: { width: number; height: number }

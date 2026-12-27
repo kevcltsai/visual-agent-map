@@ -2340,7 +2340,7 @@ export class VisualAgentMapView extends ItemView {
       exitBranchFocus: () => void this.branchFocusView.exitBranchFocus(),
       ...this.knowledgeRefLayer.cardActions,
       impactAnalysis: card => void this.chatMapLinks.showCardImpact(card.id),
-      zoomFit: () => this.mapCamera.fit(),
+      zoomFit: () => this.mapCamera.showAll(),
       zoomReset: () => void (this.map && this.mapCamera.zoomBy(1 / this.map.viewport.zoom)),
       search: () => this.mapFind.openMapSearch(),
       shortcuts: () => this.openKeyboardShortcuts(),
@@ -2753,11 +2753,11 @@ export class VisualAgentMapView extends ItemView {
     });
     this.uiParts.iconButton(zoom, "plus", t("ui.zoom_in"), () => {
       this.canvasChrome.markCanvasHintSeen();
-      this.mapCamera.zoomBy(1.2, this.mapCamera.selectionAnchor() ?? undefined);
+      this.mapCamera.zoomIn();
     });
     this.uiParts.iconButton(zoom, "maximize", t("ui.show_all"), () => {
       this.canvasChrome.markCanvasHintSeen();
-      this.mapCamera.fit();
+      this.mapCamera.showAll();
     });
     // After the zoom buttons: Drag | Select (key S), then Layout (key T tidies the whole map).
     if (this.map.nodes.length) this.selectTools.renderSelectToggle(zoom);

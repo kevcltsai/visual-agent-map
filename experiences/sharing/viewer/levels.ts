@@ -204,7 +204,7 @@ export function createLevels(told: SharePayload["levels"], mapId: string, port: 
     hideCards: () => view.hideCards(),
     open: (...of) => view.open(...of),
     escape: () => view.escape(),
-    frameAll: () => view.frameAll(),
+    frameAll: whole => view.frameAll(whole),
     boxes: () => view.boxes(),
     holds: id => view.holds(id),
     keepCamera: camera => view.keepCamera(camera),

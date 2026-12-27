@@ -9,6 +9,8 @@ import {
 import type VisualAgentMapPlugin from "../../main";
 import { ExampleReaderModal } from "./example-reader";
 import { firstInstallAdvicePort } from "./first-install-advice";
+import { t } from "../../i18n";
+import type { StartWay } from "./map-chat-example-tiles";
 import type { MapChatHost } from "./map-chat-types";
 import type { MapChatPanel } from "./map-chat";
 import { exampleForLanguage } from "./onboarding-example";
@@ -26,8 +28,12 @@ const FOLLOW_SAVE_MS = 800;
 export function openingScreenHost(
   plugin: VisualAgentMapPlugin,
   chat: () => MapChatPanel | null,
-  blank: { startBlankMap(): void }
-): Pick<MapChatHost, "createEmptyMap" | "firstInstallAdvice" | "exampleEntry" | "savedQuestion" | "bookAiBlocked"> {
+  blank: { startBlankMap(): void },
+  windows?: Record<Exclude<StartWay, "picture">, () => void> & { picture: (placed: () => void) => void }
+): Pick<
+  MapChatHost,
+  "createEmptyMap" | "startWay" | "firstInstallAdvice" | "exampleEntry" | "savedQuestion" | "bookAiBlocked"
+> {
   const example = () => exampleForLanguage(plugin.settings.language);
   const now = (): BeginnerGuideState => normalizeBeginnerGuide(plugin.settings.beginnerGuide);
   const update = (rule: (state: BeginnerGuideState) => BeginnerGuideState): void => {
@@ -64,6 +70,20 @@ export function openingScreenHost(
   };
   return {
     createEmptyMap: () => blank.startBlankMap(),
+    ...(windows
+      ? {
+          startWay: (way: StartWay) => {
+            if (way !== "picture") return windows[way]();
+            // The picture is on the map and chosen for the chat: its sentence waits in the field, unless the user typed one.
+            windows.picture(() => {
+              const panel = chat();
+              panel?.setOpen(true);
+              if (panel?.draft.trim()) panel.focusInput();
+              else panel?.fillDraft(t("ui.map_chat_start_picture_prompt"), "");
+            });
+          }
+        }
+      : {}),
     firstInstallAdvice: firstInstallAdvicePort(plugin),
     exampleEntry: {
       visible: () =>

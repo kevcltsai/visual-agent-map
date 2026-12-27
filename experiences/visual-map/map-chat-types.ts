@@ -1,3 +1,4 @@
+import type { StartWay } from "./map-chat-example-tiles";
 import type { ChatKept } from "./chat-action-writer";
 import type { RestoredTopicTurn } from "../../core/topic-chat-records";
 import type { ChatBuiltTree } from "../../core/map-chat-plan";
@@ -737,6 +738,8 @@ export interface MapChatHost {
   steer?(): void;
   /** The opening screen's secondary button: a new empty map through the name box, no AI. Absent: no button. */
   createEmptyMap?(): void;
+  /** Opens the window of one of the opening screen's further ways to start; it asks no AI by itself. Absent: those ways are not shown. */
+  startWay?: (way: StartWay) => void;
   /** First install into a vault that already holds many notes: how many (0 = nothing to say), and the user is done with the advice. */
   firstInstallAdvice?: { notes(): number; dismiss(): void };
   /**

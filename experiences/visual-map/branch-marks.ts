@@ -6,6 +6,7 @@
 import { isRecord } from "../../core/is-record";
 import type { MapDocument, MapNode } from "../../map-model";
 import {
+  effectiveSummaryRange,
   isTextItem,
   sanitizeCanvasItems,
   treeTextNodes,
@@ -319,4 +320,41 @@ export function leftBehind(map: MapDocument, was: MapDocument, places: TextPlace
   return new Map(
     [...places].filter(([id, { card }]) => now.get(id) === then.get(id) && now.get(card) !== then.get(card))
   );
+}
+/** What every bracket of `map` stands over, read before cards change places among their siblings (see `keepBrackets`). */
+export function bracketRanges(map: Pick<MapDocument, "nodes" | "canvasItems">): Map<string, string[]> {
+  return new Map(
+    (map.canvasItems ?? []).filter(summary).map(item => [item.id, effectiveSummaryRange(item, map.nodes)] as const)
+  );
+}
+/**
+ * A bracket reaches from its first to its last card, so a card that moves away from the others would stretch it over cards the
+ * user's words were never about. Such a card leaves the bracket. One moved in between joins it, and a bracket whose cards all
+ * moved together stays over them. `before`: the ranges from before the change. `moved`: the cards the change moved; left out when the
+ * change gives a whole new order: then the longest run of its cards keeps the bracket.
+ */
+export function keepBrackets(
+  map: Pick<MapDocument, "nodes" | "canvasItems">,
+  before: ReadonlyMap<string, readonly string[]>,
+  moved?: ReadonlySet<string>
+): void {
+  if (!before.size || !map.canvasItems) return;
+  map.canvasItems = map.canvasItems.map(item => {
+    if (!summary(item)) return item;
+    const range = effectiveSummaryRange(item, map.nodes),
+      had = new Set(before.get(item.id));
+    if (!had.size || range.every(id => had.has(id) || moved?.has(id))) return item;
+    const stayed = moved ? range.filter(id => had.has(id) && !moved.has(id)) : [];
+    return { ...item, members: stayed.length ? stayed : longestRun(range, had) };
+  });
+}
+/** The longest stretch of `ids` with only cards of `among`; the first of them when two are as long. */
+function longestRun(ids: readonly string[], among: ReadonlySet<string>): string[] {
+  let best: string[] = [],
+    run: string[] = [];
+  for (const id of ids) {
+    run = among.has(id) ? [...run, id] : [];
+    if (run.length > best.length) best = run;
+  }
+  return best;
 }

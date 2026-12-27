@@ -1,6 +1,7 @@
 // Kept apart from map-layout.ts so the share viewer, which bundles map-layout.ts, does not pull in canvas items.
 import {
   isAnnotatedImage,
+  isTextItem,
   treeTextNodes,
   type AnnotatedImageItem,
   type CanvasItem,
@@ -8,6 +9,7 @@ import {
 } from "./experiences/visual-map/canvas-items";
 import {
   findFreeOffset,
+  intersects,
   ringBounds,
   ringLine,
   ringImageSize,
@@ -21,6 +23,7 @@ import {
   type Segment
 } from "./experiences/visual-map/image-ring";
 import { dockImageRoots, imageOfRoot, imageRootBar, imageRoots } from "./experiences/visual-map/image-root";
+import { pushAffected, type PushOptions } from "./layouts/push";
 import { allowsBranchLayout, branchDirectionOf, layoutDirectionFor } from "./layouts/compose";
 import {
   arrangeMap,
@@ -205,6 +208,112 @@ export function arrangeNewTreeWithText(
       placed.filter(node => !real.has(node.id))
     )
   };
+}
+
+const TEXT_GAP = 24;
+/** How far these `boxes` have to go down together until none of them lies on one of `others`. */
+export function clearBelow(boxes: readonly Rect[], others: readonly Rect[]): number {
+  let down = 0;
+  for (;;) {
+    const steps = boxes.flatMap(box =>
+      others
+        .filter(other => intersects({ ...box, y: box.y + down }, other))
+        .map(other => other.y + other.h + TEXT_GAP - box.y)
+    );
+    if (!steps.length) return down;
+    down = Math.max(...steps);
+  }
+}
+/**
+ * A new top-level tree goes below the lowest card, which says nothing of the text blocks there: the tree `ids` goes down until it
+ * lies on none of them. `items` is the map's; `along`: the text blocks that were placed with the tree and go down with it.
+ */
+export function clearOfTexts(
+  placed: { nodes: MapNode[]; items: readonly CanvasItem[] },
+  ids: ReadonlySet<string>,
+  heightOf?: HeightOf,
+  widthOf?: TextWidthOf,
+  along: ReadonlySet<string> = new Set()
+): { nodes: MapNode[]; items: CanvasItem[] } {
+  const { nodes, items } = placed;
+  const texts = items.filter(isTextItem);
+  const down = texts.length
+    ? clearBelow(
+        [
+          ...visibleNodes(nodes)
+            .filter(node => ids.has(node.id))
+            .map(node => nodeRect(node, heightOf)),
+          ...texts.filter(text => along.has(text.id)).map(text => textRect(text, heightOf, widthOf))
+        ],
+        texts.filter(text => !along.has(text.id)).map(text => textRect(text, heightOf, widthOf))
+      )
+    : 0;
+  if (!down) return { nodes, items: [...items] };
+  return {
+    nodes: nodes.map(node => (ids.has(node.id) ? { ...node, y: node.y + down } : node)),
+    items: items.map(item => (isTextItem(item) && along.has(item.id) ? { ...item, y: item.y + down } : item))
+  };
+}
+
+/** What {@link pushAffected} gives for the cards, and where the text blocks that hang under them stand then. */
+export interface PushWithText {
+  nodes: MapNode[];
+  items: CanvasItem[];
+}
+/**
+ * `pushAffected` with the text blocks in the tree: one that a grown card reaches makes room as a card does, and one whose card is
+ * pushed goes along. `own`: a text block that its own card grew over goes below that card first; the row of cards beside it stays.
+ */
+export function pushAffectedWithText(
+  nodes: MapNode[],
+  items: readonly CanvasItem[],
+  moving: ReadonlySet<string>,
+  opts: PushOptions,
+  widthOf?: TextWidthOf,
+  own = true
+): PushWithText {
+  const texts = visibleTexts(nodes, items);
+  if (!texts.length) return { nodes: pushAffected(nodes, moving, opts).nodes, items: [...items] };
+  const followed = new Set(nodes.map(node => node.afterTextId));
+  const rects = new Map(
+    nodes.filter(node => moving.has(node.id)).map(node => [node.id, nodeRect(node, opts.heightOf)])
+  );
+  const pushed = new Set(moving);
+  const spread = texts.map(text => {
+    const card = own && !followed.has(text.id) ? rects.get(text.parentId as string) : undefined;
+    if (!card || !intersects(card, textRect(text, opts.heightOf, widthOf))) return text;
+    pushed.add(text.id);
+    return { ...text, y: card.y + card.h + (opts.layout.gap ?? TEXT_GAP) };
+  });
+  const fixed = new Set([
+    ...(opts.fixed ?? []),
+    ...texts.filter(text => opts.fixed?.has(text.parentId as string)).map(text => text.id)
+  ]);
+  const placed = pushAffected(virtualTree(nodes, spread, widthOf), pushed, { ...opts, fixed }).nodes;
+  const real = new Set(nodes.map(node => node.id));
+  return {
+    nodes: mergePositions(nodes, placed),
+    items: withTextPositions(
+      items,
+      texts,
+      placed.filter(node => !real.has(node.id))
+    )
+  };
+}
+/** True when one of the cards `grown` lies on a text block that hangs under a card. */
+export function coversText(
+  nodes: MapNode[],
+  items: readonly CanvasItem[],
+  grown: ReadonlySet<string>,
+  heightOf?: HeightOf,
+  widthOf?: TextWidthOf
+): boolean {
+  const texts = visibleTexts(nodes, items).map(text => textRect(text, heightOf, widthOf));
+  if (!texts.length) return false;
+  return visibleNodes(nodes)
+    .filter(node => grown.has(node.id))
+    .map(node => nodeRect(node, heightOf))
+    .some(card => texts.some(text => intersects(card, text)));
 }
 
 // --- annotated images with a ring of topics ------------------------------------------------------------------------
@@ -809,8 +918,8 @@ function carriedBlocks(nodes: readonly MapNode[], items: readonly CanvasItem[], 
 }
 
 /**
- * `arrangeNewTreeWithText` for a branch that became a top-level tree, except that a picture's root in it keeps its picture,
- * bar and parts where they are. Without roots it is exactly `arrangeNewTreeWithText`.
+ * `arrangeNewTreeWithText` for a branch that became a top-level tree, clear of the text blocks that stay (`clearOfTexts`), except
+ * that a picture's root in it keeps its picture, bar and parts where they are.
  */
 export function arrangeNewTreeWithRings(
   nodes: MapNode[],
@@ -822,10 +931,17 @@ export function arrangeNewTreeWithRings(
   widthOf?: TextWidthOf
 ): { nodes: MapNode[]; items: CanvasItem[] } {
   const carried = carriedBlocks(nodes, items, newIds);
-  if (!carried.size) return arrangeNewTreeWithText(nodes, items, rootId, newIds, heightOf, layout, widthOf);
   if (carried.has(rootId)) return { nodes, items: [...items] };
   const fresh = new Set([...newIds].filter(id => !carried.has(id)));
-  return arrangeNewTreeWithText(nodes, items, rootId, fresh, heightOf, layout, widthOf);
+  const followed = new Set(nodes.map(node => node.afterTextId));
+  const along = visibleTexts(nodes, items).filter(text => fresh.has(text.parentId as string) && followed.has(text.id));
+  return clearOfTexts(
+    arrangeNewTreeWithText(nodes, items, rootId, fresh, heightOf, layout, widthOf),
+    fresh,
+    heightOf,
+    widthOf,
+    new Set(along.map(text => text.id))
+  );
 }
 
 /** The pictures whose ring has a card in the way after cards grew (`cards`) or a picture was resized (`images`). A hand-placed card that is merely not the tidiest pairing is left where it is. */

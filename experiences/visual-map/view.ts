@@ -1865,8 +1865,8 @@ export class VisualAgentMapView extends ItemView {
       notesLoading: () => this.noteLoading.notesLoading(),
       offTab: ids => this.treeProof.plain.refuses(ids),
       render: () => this.render(),
-      pictureFollowers: (map, seeds) => this.canvasImageLayer.pictureFollowers(map, seeds),
-      shiftFollowers: (map, follow, dx, dy, done) => this.canvasImageLayer.shiftFollowers(map, follow, dx, dy, done)
+      canvasImageLayer: () => this.canvasImageLayer,
+      topicRemoval: () => this.topicRemoval
     }));
   }
   private canvasImageLayerState?: CanvasImageLayer;

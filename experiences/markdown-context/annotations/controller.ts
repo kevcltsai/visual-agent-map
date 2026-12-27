@@ -787,6 +787,7 @@ export class MarkdownAnnotations extends Component {
     const menu = new Menu();
     for (const item of failed) {
       const words = item.text.replace(/\s+/g, " ");
+      // Cut: inside, the row only tells the annotations apart; picking it shows the words in the note or whole on the card.
       menu.addItem(row =>
         row
           .setTitle(words.length > 32 ? `${words.slice(0, 32)}…` : words)

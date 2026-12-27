@@ -79,7 +79,13 @@ test('typing beside the annotation, drawing marks again and loading another file
 });
 
 /** The real controller over one note that is open for reading only. */
-function reading(text = 'One beta two.\n') {
+/** The stand-in elements with what the note header asks of them besides. */
+const full = el => {
+  const child = el.child;
+  return Object.assign(el, { setAttribute: el.setAttr, appendText(words) { this.child('span', words && { text: words }); }, getBoundingClientRect: () => ({ left: 0, bottom: 0 }), child(...args) { return full(child.apply(this, args)); } });
+};
+
+function reading(text = 'One beta two.\n', header = false) {
   const document = dom.element('document');
   document.documentElement = document.createEl('html');
   document.body = document.createDiv();
@@ -92,9 +98,10 @@ function reading(text = 'One beta two.\n') {
     getViewState: () => ({ type: 'markdown', state: { file: 'Note.md', mode: 'preview' } }), getEphemeralState: () => ({ scroll: 3 }),
     setViewState: async (state, place) => { h.mode = state.state.mode; h.place = place; }
   } });
+  if (header) h.view.actionsEl = full(dom.element('div'));
   const obsidian = new Proxy({ MarkdownView, TFile, Component, Platform: {}, editorInfoField: {}, setIcon() {}, parseYaml: () => ({}), Notice: class { constructor(words) { h.notices.push(String(words)); } } }, { get: (own, name) => own[name] ?? class {} });
   const { MarkdownAnnotations } = load('experiences/markdown-context/annotations/controller.ts', { obsidian }, {
-    document, Node: Object, Element: Object, HTMLElement: Object, DOMRect: class {}, CSS: {},
+    document, createDiv: options => full(dom.element('div', options)), Node: Object, Element: Object, HTMLElement: Object, DOMRect: class {}, CSS: {},
     window: { setTimeout: () => 0, clearTimeout() {}, requestAnimationFrame: fn => fn() }
   });
   const saved = new Map();
@@ -157,4 +164,20 @@ test('reading view: "clear all" can be undone; keys in a field, with Shift, or i
   assert.equal(await h.undo(), true);
   assert.deepEqual(h.ids(), ['a:shorter']);
   assert.equal(h.text, 'One beta two.\n');
+});
+
+test('note header, reading view: the annotation button goes to editing, and what was not applied is a button that opens it', async () => {
+  const h = reading('One beta two.\n', true);
+  h.store.set('Note.md', [{ ...h.store.get('Note.md')[0], failure: 'failed' }]);
+  h.annotations.syncHeaders();
+  const button = dom.find(h.view.actionsEl, el => dom.hasCls(el, 'vam-annotation-button')), unapplied = dom.find(h.view.actionsEl, el => el.tag === 'button' && /not applied/.test(el.text));
+  assert.ok(unapplied, 'the number can be pressed');
+  let opened = null;
+  h.annotations.showCard = (_path, id) => { opened = id; };
+  unapplied.click();
+  assert.equal(opened, 'a');
+  button.fire('click', { target: button });
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(h.mode, 'source');
+  assert.deepEqual(h.place, { scroll: 3 }, 'at the same place in the note');
 });

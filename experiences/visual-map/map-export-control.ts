@@ -352,6 +352,7 @@ export class MapExport {
         map: MapDocument;
         notes: Map<string, Note>;
         covers: Map<string, string>;
+        ownCovers: Set<string>;
         coverLooks: Map<string, { frame: CoverFrame | null; size: number; position: CoverPosition }>;
         previewCovers: Map<string, PreviewCover>;
         previewScale: number;
@@ -379,6 +380,7 @@ export class MapExport {
       copy.nodes = copy.nodes.filter(node => !superseded.has(node.id)).map(node => withoutAimFields(node));
     }
     const covers = new Map<string, string>();
+    const ownCovers = new Set<string>();
     const coverLooks = new Map<string, { frame: CoverFrame | null; size: number; position: CoverPosition }>();
     const previewCovers = new Map<string, PreviewCover>();
     const lostPictures = new Map<string, number>();
@@ -394,6 +396,7 @@ export class MapExport {
         previewCovers.set(node.id, { path: inPreview.file.path, credit: inPreview.credit, source: inPreview.source });
       if (!cover) continue;
       covers.set(node.id, cover.path);
+      if (cover.own) ownCovers.add(node.id);
       coverLooks.set(node.id, { frame: cover.frame, size: cover.size, position: cover.position });
     }
     // Ring members' rendered heights: the viewer solves the ring with the sizes the map saw.
@@ -413,6 +416,7 @@ export class MapExport {
       map: copy,
       notes: new Map(this.notes),
       covers,
+      ownCovers,
       coverLooks,
       previewCovers,
       previewScale: this.plugin.settings.previewScale,

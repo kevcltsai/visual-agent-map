@@ -108,8 +108,24 @@ test('giving up on the real map: the book leaves, every note is still a file wit
   assert.equal(h.contents.size, files);
 });
 
-// Found 2026-12-27 by the guard of support-map-words.cjs: the notes stay in Unassigned, the words of a bracket over the chapters go. Take `todo` off with the repair.
-test('giving up a book keeps the words the user wrote over its chapters', { todo: 'the words of the bracket are lost' }, async () => {
+test('what the user wrote over the chapters stays on the map: a bracket, and a text block that hung on a chapter', async () => {
+  const h = await harness();
+  const over = [h.ids['Chapter heat'], h.ids['Chapter rain']];
+  const items = [
+    { id: 'sum-1', kind: 'summary', parentId: h.ids.Book, members: over, text: 'Words over two chapters' },
+    { id: 'txt-1', kind: 'text', text: 'Words beside a chapter', x: 900, y: 40, parentId: over[0] }
+  ];
+  await h.repo.updateMap(MAP, map => { map.canvasItems = structuredClone(items); });
+  h.view.map = await h.repo.readMap(MAP);
+  assert.equal(h.view.map.canvasItems.length, 2);
+  await h.view.topicRemoval.removeBookTree(MAP, 'run-1');
+  const after = await h.repo.readMap(MAP);
+  assert.deepEqual(plain((after.canvasItems ?? []).map(i => [i.kind, i.text])).sort(), [['text', 'Words beside a chapter'], ['text', 'Words over two chapters']]);
+  await h.view.historyTravel.travel(false);
+  assert.deepEqual(plain((await h.repo.readMap(MAP)).canvasItems.map(i => i.id)).sort(), ['sum-1', 'txt-1']);
+});
+
+test('giving up a book keeps the words the user wrote over its chapters', async () => {
   const h = await harness();
   await h.repo.updateMap(MAP, map => { map.canvasItems = [
     { id: 's', kind: 'summary', parentId: h.ids.Book, members: [h.ids['Chapter heat'], h.ids['Chapter rain']], text: 'Read these first' },
@@ -118,6 +134,47 @@ test('giving up a book keeps the words the user wrote over its chapters', { todo
   h.view.map = await h.repo.readMap(MAP);
   assert.equal(await h.view.topicRemoval.removeBookTree(MAP, 'run-1'), true);
   assert.deepEqual(plain((await h.repo.readMap(MAP)).canvasItems.map(item => item.text)).sort(), ['Ask Ann', 'Read these first']);
+});
+
+test('deleting the book tree like any other branch does not leave its record on the finished book beside it; undo gives both back', async () => {
+  const h = await harness();
+  const other = await h.repo.createNote('Finished', 'gpt-6-luna', h.view.map, MAP, 'workspace');
+  const chapter = await h.repo.createNote('Finished chapter', 'gpt-6-luna', h.view.map, MAP, 'workspace');
+  Object.assign(other, { parentId: null, treeKind: 'book' }); chapter.parentId = other.id;
+  await h.repo.updateMap(MAP, map => {
+    map.nodes.push(other, chapter);
+    map.bookPipelines = { 'book-1': { ...map.bookPipeline, runId: 'finished', phase: 'done', status: 'idle', order: [other.id, chapter.id], accepted: [other.id, chapter.id] } };
+    map.activeBookId = h.ids.Book;
+  });
+  h.view.map = await h.repo.readMap(MAP);
+  await h.view.mapWrite.hydrate();
+  await h.view.topicRemoval.removeToUnassigned(h.view.map.nodes.find(n => n.id === h.ids.Book), true);
+  const after = await h.repo.readMap(MAP);
+  assert.ok(!after.nodes.some(n => n.id === h.ids.Book));
+  assert.equal(after.bookPipeline.runId, 'finished', 'the bar is about the book that is there');
+  assert.equal(await h.view.topicRemoval.removeBookTree(MAP, 'run-1'), false, 'giving up the deleted one takes nothing away');
+  assert.ok((await h.repo.readMap(MAP)).nodes.some(n => n.id === other.id), 'the finished book stays');
+  await h.view.historyTravel.travel(false);
+  const back = await h.repo.readMap(MAP);
+  assert.equal(back.bookPipeline.runId, 'run-1');
+  assert.ok(back.nodes.some(n => n.id === h.ids.Book));
+});
+
+test('deleting the book tree while it is written can be undone after the run saved, and the book is open again', async () => {
+  const h = await harness();
+  const run = extra => map => { map.bookPipeline = { ...map.bookPipeline, status: 'running', ...extra }; };
+  await h.repo.updateMap(MAP, run({}));
+  h.view.map = await h.repo.readMap(MAP);
+  await h.view.mapWrite.hydrate();
+  await h.view.topicRemoval.removeToUnassigned(h.view.map.nodes.find(n => n.id === h.ids.Book), true);
+  assert.equal((await h.repo.readMap(MAP)).bookPipeline.runId, 'run-1', 'the run at work keeps its record');
+  await h.repo.updateMap(MAP, run({ status: 'stopped', pauseReason: 'map', revision: 9 }));
+  h.view.map = await h.repo.readMap(MAP);
+  h.view.session.history.bookSaved();
+  await h.view.historyTravel.travel(false);
+  const back = await h.repo.readMap(MAP);
+  assert.ok(back.nodes.some(n => n.id === h.ids.Book), 'undo still works');
+  assert.deepEqual([back.bookPipeline.runId, back.bookPipeline.revision], ['run-1', 9], 'with the progress the run saved');
 });
 
 test('words typed in a parked chapter after giving up survive the undo', async () => {

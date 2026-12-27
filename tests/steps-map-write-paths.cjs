@@ -15,7 +15,7 @@ const MAP = 'experiences/visual-map/';
 const WAYS = {
   'core/repository-folder-moves.ts': ['same: paths'],
   [`${MAP}book-note-jobs.ts`]: ['same: the state of the book'],
-  [`${MAP}book-pipeline-run.ts`]: ['same: the state of the book', 'same: the state of the book', 'same: the state of the book', 'same: the state of the book'],
+  [`${MAP}book-pipeline-run.ts`]: ['same: the state of the book', 'same: the state of the book', 'same: the state of the book', 'same: the state of the book', 'same: the state of the book'],
   [`${MAP}book-rewrite-undo.ts`]: ['same: the marks of a chapter'],
   [`${MAP}book-structure-panel.ts`]: ['same: the state of the book'],
   [`${MAP}book-structure-port.ts`]: ['scene: the structure of a book'],

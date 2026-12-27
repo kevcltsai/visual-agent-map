@@ -3,6 +3,11 @@
 ## [Unreleased]
 
 - A picture with cards around it looks right again when it has no topic card of its own (maps made before pictures had one): the cards stay around the picture, joined to its points by their lines, without a grey area, a "Knowledge tree" name or tabs on each of them. Read no longer piles them on top of the picture, and also keeps the lines from a picture to the cards of an ordinary tree. The exported page shows the same. Nothing in your maps was changed or lost.
+- A map can hold several picture books. Press "Picture book" and VAM asks which book tree you mean; with a card of one selected it knows. Each keeps its own progress, and one you put aside opens again as you left it. Before, a second book tree meant no picture book at all, and the message told you to join all trees into one.
+- Give up a picture book while it waits for you, without stopping it first. Words you wrote on a bracket over its chapters stay on the map as a text block; before, they were gone with the chapters.
+- A topic with more than 40 branches: making a book tree now says how many did not become chapters.
+- In a picture collection, a page with one picture also shows the cover you chose for its card.
+- The setting for the most AI calls in one automatic run now says that picture books do not follow it, and where to limit them.
 - AI annotations in a note now follow undo: after a run, "Clear all annotations", or deleting the annotated words, Cmd/Ctrl+Z brings the annotations back together with the text. It works while reading too. When some were not applied, press "N annotations not applied" and pick one to open, also those whose words are gone from the note, and change or delete just that one. Pressing the annotation button while reading switches to editing, where you can select the words.
 - "Fix math formulas in VAM notes" can be undone: the message that says it is done has "Undo", which leaves a note you edited since as it is. Each note is also kept as an earlier version until you close Obsidian.
 - Undo stays with the map: switch to another map and back, or close the tab and open the map again, and you can still undo and redo what you did there. VAM keeps this for the last five maps you left, until you close Obsidian or the map is changed somewhere else.

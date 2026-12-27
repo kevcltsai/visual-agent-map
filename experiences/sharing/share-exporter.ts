@@ -412,6 +412,37 @@ export async function captureMermaidSources(): Promise<{ sources: Map<string, st
   };
 }
 
+/**
+ * Since 1.15 Obsidian draws a diagram with a library of its own (Pele) that never calls Mermaid's `render` and gives the
+ * SVG no id. It does put the drawing in the place of the code block, and one mutation record holds both: that pairs each
+ * drawing with its source, by element. `into` gets what the records say.
+ */
+export function pairDrawnDiagrams(
+  records: readonly Pick<MutationRecord, "addedNodes" | "removedNodes">[],
+  into: Map<Element, string>
+): void {
+  for (const { addedNodes, removedNodes } of records) {
+    if (addedNodes.length !== 1 || removedNodes.length !== 1) continue;
+    const unit = addedNodes[0] as Element;
+    const code = (removedNodes[0] as Element).querySelector?.("code.language-mermaid");
+    if (code?.textContent && unit.matches?.(MERMAID_UNIT)) into.set(unit, code.textContent);
+  }
+}
+
+/** Notes the source of every diagram drawn inside `host` until `stop()`. */
+function watchDrawnDiagrams(host: HTMLElement): { sourceOf(unit: Element): string | undefined; stop(): void } {
+  const sources = new Map<Element, string>();
+  const observer = new MutationObserver(records => pairDrawnDiagrams(records, sources));
+  observer.observe(host, { childList: true, subtree: true });
+  return {
+    sourceOf: unit => {
+      pairDrawnDiagrams(observer.takeRecords(), sources);
+      return sources.get(unit);
+    },
+    stop: () => observer.disconnect()
+  };
+}
+
 /** Plugin unload: puts Mermaid's original `render` back whatever builds are still running and forgets what they noted. */
 export function releaseMermaidCapture(): void {
   captureScopes.clear();
@@ -727,11 +758,15 @@ export class ShareExporter {
     // Not anchored to the line start: a fence inside a callout, quote or list item starts with `>` or a list marker.
     const hasDiagram = /(`{3,}|~{3,})[ \t]*mermaid\b/i.test(cleaned.markdown);
     const capture = hasDiagram ? await captureMermaidSources() : { sources: new Map<string, string>(), restore() {} };
+    const drawn = hasDiagram ? watchDrawnDiagrams(host) : null;
     try {
       await MarkdownRenderer.render(this.app, cleaned.markdown, host, "", child);
       assertCurrent(ticket);
       await this.settleMermaid(host, ticket);
-      const finished = this.finish(host, capture.sources);
+      const finished = this.finish(
+        host,
+        (unit, svg) => drawn?.sourceOf(unit) ?? capture.sources.get(svg.getAttribute("id") ?? "") ?? ""
+      );
       const used = new Set(assetNamesInHtml(finished.html));
       return {
         html: finished.html,
@@ -745,6 +780,7 @@ export class ShareExporter {
         mermaidBlocked: finished.blocked
       };
     } finally {
+      drawn?.stop();
       capture.restore();
       this.component.removeChild(child);
       host.remove();
@@ -790,7 +826,7 @@ export class ShareExporter {
   /** Mermaid out, sanitize, scrub, mermaid back in. See share-dom.ts for why the diagrams take this detour. */
   private finish(
     host: HTMLElement,
-    sources: ReadonlyMap<string, string>
+    sourceOf: (unit: Element, svg: Element) => string
   ): {
     html: string;
     undrawn: number;
@@ -815,7 +851,7 @@ export class ShareExporter {
         const copy = svg.cloneNode(true) as SVGSVGElement;
         if (scrubMermaidSvg(copy)) {
           diagrams.push(copy);
-          diagramSources.push(sources.get(copy.getAttribute("id") ?? "") ?? "");
+          diagramSources.push(sourceOf(unit, copy));
           const slot = createDiv();
           slot.className = "vam-mermaid-slot";
           unit.replaceWith(slot);

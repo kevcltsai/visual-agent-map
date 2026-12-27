@@ -3083,7 +3083,7 @@ export const en = {
   "share.translate_stopped":
     "Translation cancelled. Nothing was saved. Parts already translated are kept for the next time.",
   "share.translate_failed_0": "Translation stopped: {0} Nothing was saved.",
-  "share.translate_done": "Translation finished. Press “Save file…” to choose where to keep it.",
+  "share.translate_done": "Translated, not saved yet. Something needs your eye first; then press “Save file…”.",
   "share.translate_results": "Translation results",
   "share.translate_status_complete": "Complete",
   "share.translate_status_incomplete_0_1": "Incomplete: {0} of {1} parts stayed in the original language",

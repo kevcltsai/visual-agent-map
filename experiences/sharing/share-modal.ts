@@ -36,7 +36,7 @@ import type { ForbiddenString } from "./share-leak-scan";
 import { publishInstructions } from "./share-publish";
 import { figuresOf, type FigureProblem } from "./share-image-check";
 import { shareNoteMarkdown } from "./share-embeds";
-import { saveShareFile, type SaveEnvironment } from "./share-save";
+import { browserSaveEnvironment, placeName, saveShareFile, type SaveEnvironment, type SaveOutcome } from "./share-save";
 import type { ShareTranslationCache } from "./share-translate-plan";
 import type { PictureFetch } from "../../core/steps/book-pipeline/image-fit-check";
 import type {
@@ -210,6 +210,10 @@ export class ShareModal extends Modal {
   private cancelButton!: HTMLButtonElement;
   private progressText = "";
   private savedText = "";
+  /** Where the file goes, asked before a translation starts and used once, when the file is ready. */
+  private place: string | null = null;
+  /** The translation is done, but something in it is the user's to see before the file is written. */
+  private waitsForUser = false;
 
   constructor(
     app: App,
@@ -319,6 +323,8 @@ export class ShareModal extends Modal {
   private restart(): void {
     if (this.saving || this.closed || this.phase === "translating") return;
     this.savedText = "";
+    this.place = null;
+    this.waitsForUser = false;
     this.publishFallback = false;
     this.applyDrop();
     this.allowModelNames = false;
@@ -419,6 +425,8 @@ export class ShareModal extends Modal {
   private selectionChanged(): void {
     if (this.closed || this.translating) return;
     this.translateNote = "";
+    this.place = null;
+    this.waitsForUser = false;
     this.estimateMemo = null;
     if (this.phase === "done") {
       this.phase = "idle";
@@ -499,6 +507,35 @@ export class ShareModal extends Modal {
     else await this.save();
   }
 
+  /**
+   * One press translates and saves: the place is asked for first, because the system's save window opens only right
+   * after a press and a translation takes minutes. False: the user closed that window, so nothing starts.
+   */
+  private async pickPlace(): Promise<boolean> {
+    const env = this.saveEnvironment();
+    this.place = null;
+    if (!env.pickPlace || !env.writeAt) return true;
+    this.saving = true;
+    this.render();
+    let picked = true;
+    try {
+      this.place = await env.pickPlace(this.fileName());
+      picked = this.place !== null;
+    } catch (error) {
+      // No such window here: the place is asked for when the file is ready.
+      console.warn("VAM: the save window did not open before translating", error);
+    }
+    this.saving = false;
+    this.render();
+    return picked && !this.closed;
+  }
+  private saveEnvironment(): SaveEnvironment {
+    return this.options.saveEnvironment ?? browserSaveEnvironment();
+  }
+  private fileName(): string {
+    return shareFileName(shareTitleOf(this.options.source));
+  }
+
   private async startTranslation(): Promise<void> {
     const host = this.options.translation;
     if (!host || this.translating || this.busy || this.saving || !this.result?.html) return;
@@ -506,7 +543,10 @@ export class ShareModal extends Modal {
     if (!languages.length) return;
     const model = this.resolvedModel();
     this.translateNote = "";
-    const run = (): Promise<void> => this.runTranslation(host, languages, model);
+    this.savedText = "";
+    const run = async (): Promise<void> => {
+      if (await this.pickPlace()) await this.runTranslation(host, languages, model);
+    };
     if (host.confirmAiUsage) await host.confirmAiUsage(model, run);
     else await run();
   }
@@ -554,12 +594,16 @@ export class ShareModal extends Modal {
       this.phase = "done";
       this.estimateMemo = null;
       this.applyTranslation();
-      new Notice(t("share.translate_done"));
+      // Saved at once only when nothing is left to decide: every language whole, and the file passed its checks.
+      this.waitsForUser = !this.result?.html || outcome.languages.some(item => item.status !== "complete");
       this.render();
-      this.saveButton.focus();
+      (this.result?.html ? this.translateInfoEl : this.warningsEl)?.scrollIntoView?.({ block: "nearest" });
+      if (!this.waitsForUser) await this.save();
+      if (!this.closed) this.saveButton.focus();
     } catch (error) {
       if (this.closed) return;
       this.phase = "idle";
+      this.place = null;
       this.estimateMemo = null;
       const stopped = abort.signal.aborted || (error as { code?: unknown } | null)?.code === "stopped";
       this.translateNote = stopped
@@ -822,7 +866,9 @@ export class ShareModal extends Modal {
     this.openLangSetting?.setDisabled(locked || !this.selected().length);
     if (this.openLangDropdown) this.openLangDropdown.selectEl.disabled = locked || !this.selected().length;
     this.renderTranslation();
-    this.statusEl.setText(this.savedText);
+    this.statusEl.setText(
+      this.savedText || (this.waitsForUser && (result?.html || result?.modelNames) ? t("share.translate_done") : "")
+    );
     this.saveButton.disabled = this.busy || this.saving || this.translating || this.failed || !result?.html;
     this.saveButton.setText(
       this.saving
@@ -998,16 +1044,23 @@ export class ShareModal extends Modal {
     const html = result.html;
     this.warnDroppedOpenLanguage();
     this.saving = true;
+    this.waitsForUser = false;
     this.render();
-    const name = shareFileName(shareTitleOf(this.options.source));
+    const env = this.saveEnvironment();
+    const place = this.place;
+    this.place = null;
+    const name = place ? placeName(place) : this.fileName();
     try {
-      const outcome = await saveShareFile(
-        html,
-        name,
-        // The dialog may have been closed while the system file dialog was open: then nothing is written.
-        () => !this.closed && this.result === result,
-        this.options.saveEnvironment
-      );
+      let outcome: SaveOutcome = "saved";
+      if (place && env.writeAt) await env.writeAt(place, html);
+      else
+        outcome = await saveShareFile(
+          html,
+          name,
+          // The dialog may have been closed while the system file dialog was open: then nothing is written.
+          () => !this.closed && this.result === result,
+          env
+        );
       if (this.closed) return;
       if (outcome === "cancelled") this.savedText = "";
       else {

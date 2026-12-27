@@ -104,3 +104,20 @@ test('share exporter: a mermaid fence inside a callout or list still turns the c
     assert.ok(regex.test(text), text);
   assert.equal(regex.test('plain text about mermaids'), false);
 });
+
+test('share diagrams: a drawing is paired with its source by the exchange in the page, also when Mermaid was never asked (Obsidian 1.15 and later)', () => {
+  const { module } = freshExporter();
+  const code = text => ({ querySelector: selector => (selector === 'code.language-mermaid' && text ? { textContent: text } : null) });
+  const drawing = { matches: selector => selector.includes('.mermaid') };
+  const other = { matches: () => false };
+  const found = new Map();
+  module.pairDrawnDiagrams([
+    { addedNodes: [drawing], removedNodes: [] },
+    { addedNodes: [], removedNodes: [drawing] },
+    { addedNodes: [drawing], removedNodes: [code('flowchart TD\n A-->B')] },
+    { addedNodes: [other], removedNodes: [code('pie')] },
+    { addedNodes: [{ matches: () => true }], removedNodes: [code('')] },
+    { addedNodes: [{ nodeType: 3 }], removedNodes: [{ nodeType: 3 }] }
+  ], found);
+  assert.deepEqual([...found], [[drawing, 'flowchart TD\n A-->B']]);
+});

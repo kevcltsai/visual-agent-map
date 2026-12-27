@@ -517,6 +517,15 @@ test('share translate service: every language runs the gates; a vault path, mode
   assert.equal(t.languages[0].status, 'blocked');
 });
 
+test('share translate service: a drawing of numbers only has nothing to translate and is not reported as left behind', async () => {
+  const kept = async text => {
+    const source = baseSource([{ id: 'a', title: 'A', summary: 'S', detailHtml: `<p>Text</p><svg id="m"><style>.box{fill:red}</style><text>${text}</text></svg>`, diagrams: [{ svgIndex: 0, source: 'flowchart TD\n  1[2] --> 3[4]' }] }]);
+    return (await new ShareTranslateService(fakeRunner().run).translate(source, ['ja'], baseOptions({ renderMermaid: async () => null }))).languages[0].diagramsKept;
+  };
+  assert.equal(await kept('12%'), 0);
+  assert.equal(await kept('Label nobody could cut out'), 1);
+});
+
 test('share translate service: hostile replies become text, the cleaned tree gains no element and no link', async () => {
   const source = baseSource([{ id: 'a', title: 'A', summary: 'S', detailHtml: fixture('rich.html') }]);
   const { run } = fakeRunner({ transform: text => (text.includes('⟦') ? text.replace(/[^⟦⟧\/\d]+/g, m => (m.trim() ? '<script>x</script><a href="obsidian://x">q</a> ' : m)) : `<a href="obsidian://x">${text}</a>`) });

@@ -1701,6 +1701,10 @@ a.vam-link-scope.footnote-backref ~ a.footnote-backref { display: none; }
 .vam-share-image-drop { display: flex; gap: 8px; align-items: center; cursor: pointer; }
 .vam-share-model-names-list { max-height: 30vh; margin: 0 0 8px; padding: 0 0 0 1.2em; overflow: auto; }
 .vam-share-model-names-list li { overflow-wrap: anywhere; }
+/* Obsidian indents a heading for the settings window; in this dialog it starts where the rows under it start. */
+.vam-share-more .setting-item.setting-item-heading { padding-inline: 0; }
+/* The row stands in a box of its own, so Obsidian takes it for the first of a list and leaves out its line and space. */
+.modal:not(.mod-settings) .vam-share-open-language .setting-item:first-child:last-child { padding: var(--size-4-4) 0; border-top: var(--border-width) solid var(--background-modifier-border); }
 .vam-share-open-language .setting-item-control { min-width: 0; }
 .vam-share-open-language select.dropdown { max-width: 100%; }
 .vam-share-publish { margin-top: 10px; }

@@ -277,6 +277,12 @@ async function runPool(tasks: ReadonlyArray<() => Promise<void>>, limit: number,
   await Promise.all(Array.from({ length: Math.min(limit, tasks.length) }, worker));
 }
 
+/** Whether a drawing shows any word: one of numbers only has nothing to translate, so nothing of it stayed behind. */
+const showsWords = (node: Node): boolean =>
+  node.nodeType === 3
+    ? /\p{L}/u.test(node.nodeValue ?? "")
+    : (node as Element).localName !== "style" && Array.from(node.childNodes).some(showsWords);
+
 const flatten = (text: string): string => text.replace(/\s*[\r\n]+\s*/g, " ").trim();
 
 /**
@@ -484,7 +490,7 @@ export class ShareTranslateService {
               }
             }
           }
-          if (!replaced && plan !== undefined) diagramsKept++;
+          if (!replaced && plan && (plan.ok || plan.reason !== "no-labels" || showsWords(original))) diagramsKept++;
           diagrams.push(stored);
         }
         if (diagrams.some(item => item !== null)) compact.detailDiagrams = diagrams;

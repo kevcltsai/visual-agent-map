@@ -29,7 +29,7 @@ export type CardActionId =
   | "open-note"
   | "related"
   | "refit"
-  | "exportNotes"
+  | "export-notes"
   | "split"
   | "copy-as-map"
   | "copy-as-map-bare"
@@ -670,7 +670,7 @@ const ACTIONS: readonly CardAction[] = [
     }
   },
   {
-    id: "exportNotes",
+    id: "export-notes",
     titleKey: "ui.note_export_action",
     icon: "file-output",
     scope: ["card"],

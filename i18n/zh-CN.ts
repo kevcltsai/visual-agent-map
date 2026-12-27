@@ -3422,7 +3422,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.note_export_show": "打开",
   "ui.note_export_put_away": "收起这一行",
   "ui.note_export_stayed_0": "{0} 篇你改过，留着",
-  "ui.note_export_added_0_1": "新增 {0} 篇到「{1}」",
+  "ui.note_export_added_0_1": "新增 {0} 篇到“{1}”",
   "ui.note_export_updated_0": "更新 {0} 篇",
   "ui.note_export_nothing": "没有要改的",
   "ui.note_export_all": "全部",

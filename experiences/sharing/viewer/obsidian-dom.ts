@@ -45,6 +45,10 @@ export function addObsidianHelpers(doc: Document): void {
     createSpan(this: Element, info?: Info | string) {
       return create(doc, this, "span", info);
     },
+    setText(this: Element, text: string | DocumentFragment) {
+      if (typeof text === "string") this.textContent = text;
+      else this.replaceChildren(text);
+    },
     empty(this: Element) {
       this.replaceChildren();
     },

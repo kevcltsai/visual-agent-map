@@ -214,6 +214,8 @@ export class ShareModal extends Modal {
   private place: string | null = null;
   /** The translation is done, but something in it is the user's to see before the file is written. */
   private waitsForUser = false;
+  /** The last save did not work: said beside the button until the next step, because nobody may have been watching. */
+  private saveFailed = false;
 
   constructor(
     app: App,
@@ -323,8 +325,7 @@ export class ShareModal extends Modal {
   private restart(): void {
     if (this.saving || this.closed || this.phase === "translating") return;
     this.savedText = "";
-    this.place = null;
-    this.waitsForUser = false;
+    this.forgetPlace();
     this.publishFallback = false;
     this.applyDrop();
     this.allowModelNames = false;
@@ -411,6 +412,7 @@ export class ShareModal extends Modal {
         dropdown.onChange(value => {
           this.defaultChoice = value;
           if (this.phase === "done") {
+            this.savedText = "";
             this.applyTranslation();
             this.render();
           }
@@ -425,8 +427,7 @@ export class ShareModal extends Modal {
   private selectionChanged(): void {
     if (this.closed || this.translating) return;
     this.translateNote = "";
-    this.place = null;
-    this.waitsForUser = false;
+    this.forgetPlace();
     this.estimateMemo = null;
     if (this.phase === "done") {
       this.phase = "idle";
@@ -513,7 +514,7 @@ export class ShareModal extends Modal {
    */
   private async pickPlace(): Promise<boolean> {
     const env = this.saveEnvironment();
-    this.place = null;
+    this.forgetPlace();
     if (!env.pickPlace || !env.writeAt) return true;
     this.saving = true;
     this.render();
@@ -522,12 +523,17 @@ export class ShareModal extends Modal {
       this.place = await env.pickPlace(this.fileName());
       picked = this.place !== null;
     } catch (error) {
-      // No such window here: the place is asked for when the file is ready.
+      // No such window here: the next press asks, when the file is ready.
       console.warn("VAM: the save window did not open before translating", error);
     }
     this.saving = false;
     this.render();
     return picked && !this.closed;
+  }
+  private forgetPlace(): void {
+    this.place = null;
+    this.waitsForUser = false;
+    this.saveFailed = false;
   }
   private saveEnvironment(): SaveEnvironment {
     return this.options.saveEnvironment ?? browserSaveEnvironment();
@@ -563,6 +569,7 @@ export class ShareModal extends Modal {
     this.phase = "translating";
     this.translateProgress = "";
     this.render();
+    this.translateInfoEl?.scrollIntoView?.({ block: "nearest" });
     try {
       const outcome = await host.service.translate(source, languages, {
         dom: host.dom,
@@ -594,22 +601,29 @@ export class ShareModal extends Modal {
       this.phase = "done";
       this.estimateMemo = null;
       this.applyTranslation();
-      // Saved at once only when nothing is left to decide: every language whole, and the file passed its checks.
-      this.waitsForUser = !this.result?.html || outcome.languages.some(item => item.status !== "complete");
+      // Saved at once only when nothing is left to look at or to choose: every part of the text translated, the file passed
+      // its checks, and the place is known (the browser's own save window opens only right after a press). Diagrams that
+      // kept their labels do not stop it: the user can change nothing about them, and the results say how many.
+      this.waitsForUser =
+        !this.place ||
+        !this.result?.html ||
+        outcome.languages.some(item => item.status !== "complete" || item.failedSegments > 0);
       this.render();
       (this.result?.html ? this.translateInfoEl : this.warningsEl)?.scrollIntoView?.({ block: "nearest" });
-      if (!this.waitsForUser) await this.save();
+      if (this.waitsForUser) new Notice(t("share.translate_done"));
+      else await this.save();
       if (!this.closed) this.saveButton.focus();
     } catch (error) {
       if (this.closed) return;
       this.phase = "idle";
-      this.place = null;
+      this.forgetPlace();
       this.estimateMemo = null;
       const stopped = abort.signal.aborted || (error as { code?: unknown } | null)?.code === "stopped";
       this.translateNote = stopped
         ? t("share.translate_stopped")
         : t("share.translate_failed_0", errorMessage(error).slice(0, 200));
       this.render();
+      this.translateInfoEl?.scrollIntoView?.({ block: "nearest" });
     } finally {
       if (this.translateAbort === abort) this.translateAbort = null;
     }
@@ -676,7 +690,10 @@ export class ShareModal extends Modal {
   private statusText(item: ShareLanguageResult): string {
     switch (item.status) {
       case "complete":
-        return t("share.translate_status_complete");
+        // A few parts may stay in the original and the language still counts as complete: say how many.
+        return item.failedSegments > 0
+          ? t("share.translate_status_incomplete_0_1", item.failedSegments, item.totalSegments)
+          : t("share.translate_status_complete");
       case "incomplete":
         return t("share.translate_status_incomplete_0_1", item.failedSegments, item.totalSegments);
       case "failed":
@@ -759,6 +776,7 @@ export class ShareModal extends Modal {
         toggle.setValue(this.includeIncomplete.has(item.language)).onChange(value => {
           if (value) this.includeIncomplete.add(item.language);
           else this.includeIncomplete.delete(item.language);
+          this.savedText = "";
           this.applyTranslation();
           this.render();
         })
@@ -867,7 +885,12 @@ export class ShareModal extends Modal {
     if (this.openLangDropdown) this.openLangDropdown.selectEl.disabled = locked || !this.selected().length;
     this.renderTranslation();
     this.statusEl.setText(
-      this.savedText || (this.waitsForUser && (result?.html || result?.modelNames) ? t("share.translate_done") : "")
+      this.savedText ||
+        (this.saveFailed
+          ? t("share.save_failed")
+          : this.waitsForUser && !this.saving && (result?.html || result?.modelNames)
+            ? t("share.translate_done")
+            : "")
     );
     this.saveButton.disabled = this.busy || this.saving || this.translating || this.failed || !result?.html;
     this.saveButton.setText(
@@ -900,7 +923,7 @@ export class ShareModal extends Modal {
   private async copyPublish(): Promise<void> {
     try {
       const write = this.options.writeClipboard ?? ((text: string) => navigator.clipboard.writeText(text));
-      // The saved file's full path is not available from the save dialog or a download, so the placeholder stays.
+      // The saved file's full path is known only when it was asked for before translating, so the placeholder stays.
       await write(publishInstructions());
       new Notice(t("share.publish_done"));
     } catch {
@@ -1018,6 +1041,7 @@ export class ShareModal extends Modal {
     const label = box.createEl("label", { cls: "vam-share-image-drop" });
     const check = label.createEl("input", { type: "checkbox" });
     check.checked = this.dropImages;
+    check.disabled = this.saving || this.translating;
     label.createSpan({ text: t("share.image_check_drop_0", problems.length) });
     if (this.restoreDropFocus) {
       this.restoreDropFocus = false;
@@ -1044,11 +1068,10 @@ export class ShareModal extends Modal {
     const html = result.html;
     this.warnDroppedOpenLanguage();
     this.saving = true;
-    this.waitsForUser = false;
     this.render();
     const env = this.saveEnvironment();
     const place = this.place;
-    this.place = null;
+    this.forgetPlace();
     const name = place ? placeName(place) : this.fileName();
     try {
       let outcome: SaveOutcome = "saved";
@@ -1071,6 +1094,7 @@ export class ShareModal extends Modal {
     } catch {
       if (!this.closed) {
         this.savedText = "";
+        this.saveFailed = true;
         new Notice(t("share.save_failed"));
       }
     }

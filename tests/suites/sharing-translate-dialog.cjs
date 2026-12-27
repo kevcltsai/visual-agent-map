@@ -111,7 +111,7 @@ function dialog({ exporter = fakeExporter(), runner = fakeRunner(), host = {}, c
   const lang = id => setting(i18n.supportedLanguageLabel(id)) ?? setting(i18n.translate('en', 'share.translate_original_0', i18n.supportedLanguageLabel(id)));
   const tick = id => lang(id).toggle.fn(true);
   const untick = id => lang(id).toggle.fn(false);
-  return { modal, exporter, runner, cache, log, notices, confirmLog, button, text, setting, lang, tick, untick, Setting, translation };
+  return { modal, find, exporter, runner, cache, log, notices, confirmLog, button, text, setting, lang, tick, untick, Setting, translation };
 }
 const open = async d => { d.modal.open(); await until(() => d.button('Save as a file') && !d.button('Save as a file').disabled, 'first build'); };
 const translateLabel = 'Translate and save…';
@@ -147,7 +147,7 @@ test('share dialog T1: the original language box is switched on, disabled and ma
   assert.equal(d.lang('en').desc, undefined);
 });
 
-test('share dialog T1: ticking languages shows the estimate and the translate button; one press translates and then saves', async () => {
+test('share dialog T1: ticking languages shows the estimate and the translate button; the picker opens only on the second press', async () => {
   const d = dialog();
   await open(d);
   d.tick('en'); d.tick('ja');
@@ -156,13 +156,12 @@ test('share dialog T1: ticking languages shows the estimate and the translate bu
   assert.equal(d.log.picked, 0);
   d.button(translateLabel).listeners.click();
   await until(() => d.button(saveFileLabel), 'translation finished');
-  await until(() => d.log.written.length === 1, 'saved without a second press');
-  assert.equal(d.log.picked, 1);
+  assert.equal(d.log.picked, 0, 'translating never opens the save window');
   assert.equal(d.log.downloads, 0);
   assert.deepEqual(plain(d.confirmLog), ['claude:sonnet']);
   assert.ok(d.runner.state.calls.length > 0);
   assert.deepEqual(new Set(d.runner.state.languages), new Set(['en', 'ja']));
-  assert.doesNotMatch(d.text(), /not saved yet/);
+  assert.ok(d.notices.includes('Translated, not saved yet. Read what it says above, then press “Save file…”.'), plain(d.notices));
   assert.ok(d.button(saveFileLabel).focused > 0, 'the save button has focus');
   assert.equal(d.button(saveFileLabel).disabled, false);
   assert.match(d.text(), /Translation results/);
@@ -175,6 +174,9 @@ test('share dialog T1: ticking languages shows the estimate and the translate bu
   assert.equal(d.text().split(' | ').filter(x => x === 'Opens in').length, 1, 'one menu only');
   const assembled = d.exporter.calls.assemble.at(-1);
   assert.deepEqual(assembled.languages, ['en', 'ja']);
+  d.button(saveFileLabel).listeners.click();
+  await until(() => d.log.picked === 1, 'picker after the second press');
+  await until(() => d.log.written.length === 1, 'write');
   const file = JSON.parse(d.log.written[0].replace(/^<html>|<\/html>$/g, ''));
   assert.deepEqual(file.languages, ['zh-TW', 'en', 'ja']);
   assert.equal(file.en, 'T:我的地圖');
@@ -187,7 +189,7 @@ const translate = async (d, ...languages) => {
   for (const id of languages) d.tick(id);
   d.button(translateLabel).listeners.click();
 };
-const waiting = /Translation ended, not saved yet\./;
+const waiting = /Translated, not saved yet\./;
 
 test('share dialog: the place is asked once, before the AI starts, and the finished file is written there without another press', async () => {
   const d = dialog({ place: () => '/Users/me/Desktop/trip.html' });
@@ -221,6 +223,7 @@ test('share dialog: closing the save window before translating starts nothing an
 test('share dialog: a translation that is not whole waits for the user, then goes to the place already chosen without translating again', async () => {
   const faults = {
     failed: fakeRunner({ fail: request => request.targetLanguage === 'ja' }),
+    'one part left': fakeRunner({ drop: (request, item) => request.targetLanguage === 'ja' && item.text.includes('段落3') }),
     incomplete: fakeRunner({ drop: (request, item) => request.targetLanguage === 'ja' && Number(item.id) % 2 === 0 }),
     blocked: fakeRunner({ transform: (text, language) => (language === 'ja' ? `${text} /Users/me/Vault/Folder/A.md` : `T:${text}`) })
   };
@@ -228,11 +231,14 @@ test('share dialog: a translation that is not whole waits for the user, then goe
     const d = dialog({ runner, place: () => '/Users/me/Desktop/trip.html' });
     await translate(d, 'en', 'ja');
     await until(() => waiting.test(d.text()), `${name}: says it waits`);
+    assert.ok(d.notices.some(text => waiting.test(text)), `${name}: also outside the dialog`);
+    if (name === 'one part left') assert.match(d.text(), /日本語: Incomplete: \d+ of \d+/, 'few enough to count as complete, but said');
     await sleep(20);
     assert.deepEqual(plain(d.log.placed), [], `${name}: nothing written behind the user's back`);
     const calls = runner.state.calls.length;
     d.button(saveFileLabel).listeners.click();
     await until(() => d.log.placed.length === 1, `${name}: written after the press`);
+    if (name === 'one part left') assert.ok(JSON.parse(d.log.placed[0][1].replace(/^<html>|<\/html>$/g, '')).ja, 'the language is in the file');
     assert.equal(d.log.asked.length, 1, name);
     assert.equal(d.log.picked, 0, name);
     assert.equal(runner.state.calls.length, calls, `${name}: no AI call`);
@@ -257,10 +263,41 @@ test('share dialog: a place that cannot be written says so, and the next press a
   const d = dialog({ place: () => '/locked/trip.html' });
   await translate(d, 'en');
   await until(() => d.notices.some(text => /could not be saved|not be written|Could not save/i.test(text)), 'says it failed');
+  await until(() => d.button(saveFileLabel)?.disabled === false, 'ready');
+  assert.match(d.text(), /could not be saved|not be written|Could not save/i, 'the dialog keeps saying it: nobody may have seen the message');
   const calls = d.runner.state.calls.length;
   d.button(saveFileLabel).listeners.click();
   await until(() => d.log.written.length === 1, 'saved elsewhere');
   assert.equal(d.runner.state.calls.length, calls);
+});
+
+test('share dialog: the box that leaves pictures out is locked while AI translates, so the file saved by itself matches it', async () => {
+  const exporter = fakeExporter();
+  exporter.embeddedFigureProblems = () => [{ id: 'a', index: 0, alt: 'map', note: '', host: 'example.org', problem: 'unknown' }];
+  const d = dialog({ exporter, runner: fakeRunner({ delay: 15 }), place: () => '/Users/me/Desktop/trip.html' });
+  const box = () => d.find(d.modal.modalEl, i => i.tag === 'input');
+  await translate(d, 'en');
+  await until(() => d.button('Cancel translation'), 'running');
+  assert.equal(box().disabled, true);
+  await until(() => d.log.placed.length === 1 && !box().disabled, 'saved and free again');
+});
+
+test('share dialog: a system without that save window waits for the press that may open one', async () => {
+  const d = dialog({ place: () => { throw new Error('no window'); } });
+  await translate(d, 'en');
+  await until(() => waiting.test(d.text()), 'waits');
+  await sleep(20);
+  assert.equal(d.log.picked + d.log.downloads, 0);
+  d.button(saveFileLabel).listeners.click();
+  await until(() => d.log.written.length === 1, 'saved');
+});
+
+test('share dialog: changing where the file opens after it was saved no longer says it is saved', async () => {
+  const d = dialog({ place: () => '/Users/me/Desktop/trip.html' });
+  await translate(d, 'en');
+  await until(() => /Saved trip\.html/.test(d.text()), 'saved');
+  d.setting('Opens in').dropdown.fn('en');
+  assert.doesNotMatch(d.text(), /Saved trip/);
 });
 
 test('share dialog T1: the default-language choice is carried into the file; a language the file lacks is ignored', async () => {
@@ -275,8 +312,8 @@ test('share dialog T1: the default-language choice is carried into the file; a l
   dropdown.fn('ja');
   assert.equal(d.exporter.calls.assemble.at(-1).defaultLanguage, 'ja');
   d.button(saveFileLabel).listeners.click();
-  await until(() => d.log.written.length === 2, 'saved again with the new choice');
-  assert.equal(JSON.parse(d.log.written[1].replace(/^<html>|<\/html>$/g, '')).defaultLanguage, 'ja');
+  await until(() => d.log.written.length === 1, 'write');
+  assert.equal(JSON.parse(d.log.written[0].replace(/^<html>|<\/html>$/g, '')).defaultLanguage, 'ja');
 });
 
 test('share dialog T1: while AI works the switches are locked and Cancel stops the translation, not the dialog', async () => {
@@ -331,7 +368,7 @@ test('share dialog T1: after a cancel the next press translates only what is mis
   d.button(translateLabel).listeners.click();
   await until(() => d.button(saveFileLabel), 'done again');
   assert.equal(runner.state.calls.length, before, '0 new calls');
-  await until(() => d.log.written.length === 2, 'each finished translation was saved, the cancelled one was not');
+  assert.equal(d.log.picked, 0);
 });
 
 test('share dialog: no model menu; translation runs on the model of the chat box, and a later change there translates again', async () => {
@@ -483,7 +520,7 @@ test('share dialog T1: structure-only mode sends no note text to translate, and 
   d.Setting.all[0].toggle.fn(true);
   await until(() => d.button(translateLabel) && !d.button(translateLabel).disabled, 'back to translate');
   assert.deepEqual(d.exporter.calls.assemble.at(-1).languages, [], 'the new file starts without translations');
-  assert.equal(d.log.written.length, 1, 'only the finished translation was saved');
+  assert.equal(d.log.picked, 0);
 });
 
 test('share dialog T1: a diagram that does not redraw keeps its original drawing and is reported', async () => {

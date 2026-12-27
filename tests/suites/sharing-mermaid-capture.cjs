@@ -106,7 +106,7 @@ test('share exporter: a mermaid fence inside a callout or list still turns the c
 });
 
 test('share diagrams: a drawing is paired with its source by the exchange in the page, also when Mermaid was never asked (Obsidian 1.15 and later)', () => {
-  const { module } = freshExporter();
+  const module = load('experiences/sharing/share-drawn-diagrams.ts');
   const code = text => ({ querySelector: selector => (selector === 'code.language-mermaid' && text ? { textContent: text } : null) });
   const drawing = { matches: selector => selector.includes('.mermaid') };
   const other = { matches: () => false };

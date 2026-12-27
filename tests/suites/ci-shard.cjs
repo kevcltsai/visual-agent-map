@@ -344,6 +344,53 @@ test('merge gate: a product change says what was seen when it was opened and whe
   assert.match(refuse('none'), /needs a reason/);
   assert.equal(refuse('none - only a type that no screen shows'), '');
 });
+test('merge gate: a repair names its kind, where else it could happen, and a test', async () => {
+  const { fixedLines } = await mod('fixed.mjs');
+  const why = (body, product = true) => fixedLines(body, product).why;
+  const elsewhere = 'cut, merge, split and remove: merge lost them too, repaired', line = `Fixed: 1 | ${elsewhere} | tests/steps-a.cjs | words stay`;
+  assert.deepEqual(fixedLines(`${line}\r\nFixed: 4 | 也查了讀和逐層看，都沒有蓋住 | tests/steps-b.cjs | a | b`, true), { why: '', plays: [{ test: 'tests/steps-a.cjs', name: 'words stay' }, { test: 'tests/steps-b.cjs', name: 'a | b' }], unproven: [] });
+  assert.equal(why('Fixed: none - a new view, nothing was broken'), '');
+  assert.equal(why('', false), '', 'nothing a user meets');
+  assert.match(why(''), /does not say whether it repairs a fault/);
+  assert.match(why('Fixed: none'), /needs a reason/);
+  assert.match(why(`Fixed: none - a new view, nothing was broken\n${line}`), /beside a repair/);
+  assert.match(why(line.replace(': 1', ': 7')), /no kind of fault/);
+  assert.match(why(line.replace(elsewhere, 'no')), /where else/);
+  assert.match(why('Fixed: <kind> | <where else the same could happen, and what was found there> | <test file> | <name of its test>'), /no kind/);
+  for (const test of ['tests/steps-a.cjs', '../a.cjs | words', 'main.ts | words']) assert.match(why(`Fixed: 1 | ${elsewhere} | ${test}`), /names no test file/);
+  assert.match(why(`Fixed: 4 | ${elsewhere} | not provable`), /no test can see/);
+  assert.equal(fixedLines(`Fixed: 4 | ${elsewhere} | not provable: only a Mac trackpad does it`, true).unproven.length, 1);
+  assert.match(why(line.replace(': 1', ': 9'), false), /no kind/, 'also when only tests changed');
+});
+
+test('merge gate: the test of a repair has to fail on the program as it was before', async () => {
+  const { unprovenBy } = await mod('fixed.mjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vam-proof-'));
+  const env = { ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_'))), GIT_CONFIG_GLOBAL: os.devNull };
+  const git = (...args) => { const run = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd: dir, env, encoding: 'utf8' }); assert.equal(run.status, 0, run.stderr); return run.stdout.trim(); };
+  const commit = files => { for (const [file, text] of Object.entries(files)) { fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true }); fs.writeFileSync(path.join(dir, file), text); } git('add', '-A'); git('commit', '-qm', 'x'); return git('rev-parse', 'HEAD'); };
+  const file = 'tests/a.cjs';
+  try {
+    git('init', '-q');
+    const base = commit({ 'core/a.js': 'exports.keep = () => [];\n' });
+    const head = commit({ 'core/a.js': 'exports.keep = words => words;\n', 'core/new.js': 'exports.more = 1;\n', [file]: `const { test } = require('node:test'), assert = require('node:assert/strict'), { keep } = require('../core/a.js');
+test('the words stay (all)', () => assert.deepEqual(keep(['a']), ['a']));
+test('it gives a list', () => assert.ok(Array.isArray(keep(['a']))));
+test('still broken', () => assert.equal(1, 2));
+test('later', { todo: 'x' }, () => assert.equal(1, 2));
+test('the new part', () => assert.equal(require('../core/new.js').more, 1));\n` });
+    const play = name => unprovenBy(dir, head, base, [{ test: file, name }], null);
+    assert.equal(play('the words stay (all)'), '');
+    assert.match(play('it gives a list'), /passes on the program as it was before/);
+    assert.match(play('still broken'), /fails on the change itself/);
+    assert.match(play('no such name'), /does not run/);
+    assert.match(play('later'), /does not run/);
+    assert.match(play('the new part'), /cannot run on the program as it was before/);
+    assert.match(unprovenBy(dir, head, base, [{ test: 'tests/b.cjs', name: 'x' }], null), /does not exist/);
+    assert.equal(git('worktree', 'list').split('\n').length, 1);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
 test('merge gate: faults main has too do not stop a merge when the same play shows them there and each is listed; a new one does', async () => {
   const { testedRefusal, marksRefusal } = await mod('merge-pr.mjs'), { oldMarks } = await mod('wander/old-marks.mjs');
   const [A, B] = ['a'.repeat(40), 'b'.repeat(40)], play = { seed: 8, rounds: 1, limit: 45, cards: 675, view: 'levels', many: false, steps: 43 };

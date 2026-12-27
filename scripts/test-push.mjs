@@ -271,6 +271,7 @@ export const files = [
   "tests/steps-ui-audit-bugfix-2-p5.cjs",
   "tests/steps-ui-audit-bugfix.cjs",
   "tests/steps-usage-panel.cjs",
+  "tests/steps-user-words-paths.cjs",
   "tests/steps-vault-write-recovery.cjs",
   "tests/steps-video-embeds.cjs",
   "tests/steps-web-sources.cjs",

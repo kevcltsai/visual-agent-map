@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { load, obsidian } = require('./support.cjs');
-const { payload, withChrome, pageOf, dumpDomLight, pageTools, pngDataUri } = require('./support-sharing-viewer.cjs');
+const { payload, ringPayload, withChrome, pageOf, dumpDomLight, pageTools, pngDataUri } = require('./support-sharing-viewer.cjs');
 
 const root = path.resolve(__dirname, '..');
 const read = file => fs.readFileSync(path.join(root, file), 'utf8');
@@ -184,4 +184,26 @@ test('a picture in the text of a card is as large as in its note, and a size wri
     assert.ok(cap > 200, 'the window is high enough to tell it from the 150 px of the preview');
     assert.deepEqual(sizes, [large, [120, 80], [500, 500], large]);
   }, { nodes, assets });
+});
+
+test('cards around a picture stay as they are on the map, with their lines: no area, no switch; a tree joined to a picture keeps its lines (headless Chrome)', t => {
+  const data = ringPayload(), look = `(() => {
+    const seen = el => getComputedStyle(el).visibility !== 'hidden' && getComputedStyle(el).display !== 'none';
+    const lines = [...document.querySelectorAll('[data-anchor-relation]')].filter(seen).map(el => el.getAttribute('d').match(/-?[\\d.]+/g).map(Number).slice(-2));
+    const card = document.querySelector('.vam-node[data-level-id="t2"]')?.getBoundingClientRect();
+    return { lines, zones: document.querySelectorAll('.vam-tree-zone, .vam-tree-zones text').length, levels: document.querySelector('.vam-canvas').classList.contains('is-levels-shown'), read: !!card };
+  })()`;
+  const of = (nodes, images) => ({ nodes: nodes.map(item => ({ ...item })), images });
+  return visit(t, { shown: true }, async ({ evaluate }) => {
+    const ring = await evaluate(look);
+    assert.deepEqual([ring.lines.length, ring.zones, ring.levels], [3, 0, false]);
+  }, of(data.nodes, data.images)).then(() => {
+    // The same cards joined by hand (no ring) are a tree of their own, read as one.
+    const images = [{ ...data.images[0], links: data.images[0].links.map(({ ring, ...link }) => link) }];
+    return visit(t, { shown: true }, async ({ evaluate }) => {
+      const tree = await evaluate(look);
+      assert.ok(tree.zones > 0 && tree.levels, 'its area and 「閱讀」 stay');
+      assert.ok(tree.lines.length > 0, 'and its lines');
+    }, of(data.nodes, images));
+  });
 });

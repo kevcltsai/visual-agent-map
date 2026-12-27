@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- A picture with cards around it looks right again when it has no topic card of its own (maps made before pictures had one): the cards stay around the picture, joined to its points by their lines, without a grey area, a "Knowledge tree" name or tabs on each of them. Read no longer piles them on top of the picture, and also keeps the lines from a picture to the cards of an ordinary tree. The exported page shows the same. Nothing in your maps was changed or lost.
 - A map can hold several picture books. Press "Picture book" and VAM asks which book tree you mean; with a card of one selected it knows. Each keeps its own progress, and one you put aside opens again as you left it. Before, a second book tree meant no picture book at all, and the message told you to join all trees into one.
 - Give up a picture book while it waits for you, without stopping it first. Words you wrote on a bracket over its chapters stay on the map as a text block; before, they were gone with the chapters.
 - A topic with more than 40 branches: making a book tree now says how many did not become chapters.

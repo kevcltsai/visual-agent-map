@@ -49,8 +49,8 @@ export interface LevelViewHost {
   session(): Pick<MapSession, "map" | "notes" | "path">;
   plugin(): LevelPlugin;
   mapCanvas(): LevelCanvas;
-  edgeLayer(): Pick<EdgeLayer, "zoneTreesNow" | "drawTreeZones">;
-  mapLayout(): Pick<MapLayout, "rootsOf" | "directionOf">;
+  edgeLayer(): Pick<EdgeLayer, "zoneTreesNow" | "drawTreeZones" | "linesNow">;
+  mapLayout(): Pick<MapLayout, "directionOf">;
   /** What each card says. `treeOf`: the tree a card stands in. `flows`: the look read from top to bottom. */
   cards(
     host: LevelViewHost,

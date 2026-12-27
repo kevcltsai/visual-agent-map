@@ -2,7 +2,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const S = require('./support.cjs');
-const { runCard } = S;
+const { runCard, load } = S;
 const { core, fixture, DEFAULT_SETTINGS, obsidian, withExpansionCoordinator, attachTopicRuns, startResearch, until } = S;
 
 const MAP = 'Agent Workspace/Topics/map-a/Map.md';
@@ -974,6 +974,8 @@ test('a sentence the fix rewrote is held once more against the passages already 
   const fixed = 'The tower was built in 1503 by the guild.';
   const h = await rewritten({ fixed, again: agree });
   assert.deepEqual(h.log.order, ['write', 'proof', 'fix', 'recheck']);
+  const most = load('core/research-calls.ts').researchCardSteps({ depth: 'normal' });
+  for (const step of ['write', 'proof', 'fix', 'recheck']) assert.ok(h.log.order.filter(name => name === step).length <= most[step], `the estimate counts the ${step} call`);
   const [{ input }] = h.log.recheck;
   assert.deepEqual(JSON.parse(JSON.stringify(input.items)), [{ id: input.items[0].id, text: fixed, passages: [input.items[0].passages[0]] }]);
   assert.ok(input.items[0].passages[0].startsWith(`${fixed} And much more that stands near.`));

@@ -3231,7 +3231,7 @@ test('social video cards: only the notes of cards and texts VAM draws without a 
   assert.ok(plays(''), 'a text with no file: an earlier version, an example');
   assert.ok(plays('Maps/A/Notes/not written yet.md'), 'a card whose file is still being written');
   const shell = fs.readFileSync(path.join(root, 'main.ts'), 'utf8');
-  assert.match(shell, /if \(!playsSocialVideos\(this\.app, sourcePath\)\) return;\s*upgradeSocialVideoLinks\(element/);
+  assert.match(shell, /if \(!playsSocialVideos\(this\.app, sourcePath\)\) return;[^\n]*\s*upgradeSocialVideoLinks\(element/);
 });
 
 integrationTest('rename reference rewrite preserves owner edits made after candidate read', async () => {

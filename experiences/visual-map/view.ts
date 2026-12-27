@@ -122,6 +122,7 @@ import {
   setIcon
 } from "obsidian";
 import { ResearchAllRuns } from "./research-all";
+import { sourcesPorts } from "./cited-sources-port";
 import { MapSourcesControl, type MapSourcesControlPorts } from "./map-sources-control";
 import { type ExternalScope } from "./external-sources";
 import { collectFailure, paintCardError } from "./card-error";
@@ -3181,6 +3182,7 @@ export class VisualAgentMapView extends ItemView {
     return true;
   }
   private refreshCard(node: MapNode, redrawEdges = true, clearStatus = true): void {
+    this.mapSourcesControl?.citedChanged();
     const card = this.mapCanvas.stageEl?.querySelector<HTMLElement>(`[data-node-id="${CSS.escape(node.id)}"]`),
       note = this.notes.get(node.id);
     if (!card || !note) return;
@@ -3938,12 +3940,8 @@ export class VisualAgentMapView extends ItemView {
   }
   private mapSourcesControlPorts(): MapSourcesControlPorts {
     return {
-      app: () => this.app,
-      closed: () => this.closed,
-      path: () => this.path,
-      mapId: () => this.map?.id,
+      ...sourcesPorts(this, () => ({ session: this.session, plugin: this.plugin })),
       epoch: () => this.mapQueue.viewEpoch,
-      repo: () => this.plugin.repo,
       announce: text => this.mapCanvas.announcer?.setText(text),
       doc: () => this.contentEl?.ownerDocument,
       enqueue: work => this.mapQueue.enqueue(work),

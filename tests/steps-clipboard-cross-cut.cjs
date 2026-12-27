@@ -644,3 +644,296 @@ test('A3 copy (same map and across maps): the copies carry no anchor relation an
   assert.equal(a.nodes.length, 5, 'copies landed in A');
   assert.deepEqual(JSON.parse(JSON.stringify(a.canvasItems[0].relations)).map(r => r.to).sort(), [h.ids.p, h.ids.q, h.ids.top].sort(), 'the image has exactly the relations it had');
 });
+
+// ---- Brackets, frames and text blocks go with the branch (backlog B01): the words the user wrote on them must never vanish. --------
+
+const WORDS = 'These two matter most';
+const plain = value => JSON.parse(JSON.stringify(value ?? null));
+const itemsOn = async (h, path) => plain((await h.repo.readMap(path)).canvasItems) ?? [];
+const kindOf = (items, kind) => items.filter(item => item.kind === kind);
+/** Top > P > Q with a bracket over Q, a frame around P and Q, a frame that also holds Top, a text block on P, one linked to Q and one that belongs to no card. */
+const withMarks = async h => {
+  const { top, p, q } = h.ids;
+  await h.repo.updateMap(MAP_A, map => { map.canvasItems = [
+    { id: 'sum-1', kind: 'summary', parentId: p, members: [q], text: WORDS },
+    { id: 'frame-1', kind: 'boundary', members: [p, q], label: 'Old town' },
+    { id: 'frame-2', kind: 'boundary', members: [top, p], label: 'Everything' },
+    { id: 'txt-1', kind: 'text', text: 'Book early', x: 740, y: 90, parentId: p, width: 120 },
+    { id: 'txt-2', kind: 'text', text: 'Ask Lin', x: 700, y: -60, links: [q] },
+    { id: 'txt-3', kind: 'text', text: 'Loose', x: 10, y: 600 }
+  ]; });
+  h.viewA.map = await h.repo.readMap(MAP_A); await h.viewA.mapWrite.hydrate();
+  return itemsOn(h, MAP_A);
+};
+const copyInA = (h, keys) => {
+  h.viewA.selection.setSelected(null); h.viewA.selection.replaceMulti(keys.map(key => h.ids[key]));
+  const event = clipboardEvent();
+  h.viewA.mapClipboard.onClipboardEvent('copy', event);
+  return event.clipboardData.store.get(MIME);
+};
+/** The marks of `path` on the copies of P and Q there, without their ids and places. */
+const assertCarried = async (h, path, view, skip = []) => {
+  const map = await h.repo.readMap(path), items = (await itemsOn(h, path)).filter(item => !skip.includes(item.id));
+  const copies = map.nodes.filter(n => ![h.ids.top, h.ids.p, h.ids.q, h.ids.anchor].includes(n.id));
+  const p = copies.find(n => titleOf(h, view, n) === 'P'), q = copies.find(n => titleOf(h, view, n) === 'Q');
+  assert.deepEqual(kindOf(items, 'summary').map(({ parentId, members, text }) => ({ parentId, members, text })), [{ parentId: p.id, members: [q.id], text: WORDS }]);
+  assert.deepEqual(kindOf(items, 'boundary').map(({ members, label }) => ({ members, label })), [{ members: [p.id, q.id], label: 'Old town' }], 'the frame that also holds Top stays behind');
+  assert.deepEqual(kindOf(items, 'text').map(({ text, parentId, links, width }) => ({ text, parentId, links, width })), [{ text: 'Book early', parentId: p.id, links: undefined, width: 120 }, { text: 'Ask Lin', parentId: undefined, links: [q.id], width: undefined }]);
+  const free = items.find(item => item.text === 'Ask Lin');
+  // In the same map the original stands there already, so the copy moves off it.
+  if (!skip.length) assert.deepEqual({ x: free.x - q.x, y: free.y - q.y }, { x: 700 - 700, y: -60 - h.qY }, 'a free text keeps its place beside its card');
+  assert.equal(new Set(items.map(item => item.id)).size, items.length);
+  return { items, p, q };
+};
+const rememberQ = async h => { h.qY = (await h.repo.readMap(MAP_A)).nodes.find(n => n.id === h.ids.q).y; };
+
+test('B01 cross-map cut: the bracket with its words, the frame and the text blocks move along; undo and redo cover both maps', async () => {
+  const h = await harness();
+  const before = await withMarks(h); await rememberQ(h);
+  const mapsBefore = [h.contents.get(MAP_A), h.contents.get(MAP_B)];
+  await cutAndPaste(h);
+  assert.deepEqual(h.errors, []);
+  await assertCarried(h, MAP_B, h.viewB);
+  assert.deepEqual((await itemsOn(h, MAP_A)).map(item => item.id).sort(), ['frame-2', 'txt-3'], 'what went is gone from the old map, the rest stays');
+  assert.deepEqual(h.notices, [], 'nothing stayed behind, so nothing is said');
+  const mapsAfter = [plain(await h.repo.readMap(MAP_A)), plain(await h.repo.readMap(MAP_B))];
+  await h.viewB.historyTravel.travel(false); await h.idle();
+  assert.deepEqual(await itemsOn(h, MAP_A), before, 'undo gives the old map everything back');
+  assert.deepEqual([h.contents.get(MAP_A), h.contents.get(MAP_B)], mapsBefore, 'both map files are byte for byte as before');
+  await h.viewB.historyTravel.travel(true); await h.idle();
+  assert.deepEqual(h.errors, []);
+  assert.deepEqual((await itemsOn(h, MAP_A)), mapsAfter[0].canvasItems, 'redo takes them out again');
+  assert.deepEqual((await itemsOn(h, MAP_B)), mapsAfter[1].canvasItems, 'and puts the same ones in the new map');
+});
+
+test('B01 cross-map cut as a tree of its own: everything inside the branch still goes along', async () => {
+  const h = await harness();
+  await withMarks(h); await rememberQ(h);
+  await pasteIntoB(h, cutInA(h, ['p']), 'none');
+  assert.deepEqual(h.errors, []);
+  const { p, items } = await assertCarried(h, MAP_B, h.viewB);
+  assert.equal(p.parentId, null);
+  const text = items.find(item => item.text === 'Book early'), others = (await h.repo.readMap(MAP_B)).nodes;
+  assert.ok(others.every(n => text.x + 120 <= n.x || text.x >= n.x + 220 || text.y + 28 <= n.y || text.y >= n.y + 60), 'the text block stands on no card');
+});
+
+test('B01 the bracket stands over the cut cards themselves: under a card it goes along', async () => {
+  const h = await harness();
+  await withMarks(h);
+  await cutAndPaste(h, ['q']);
+  assert.deepEqual(h.errors, []);
+  const q = (await h.repo.readMap(MAP_B)).nodes.find(n => n.id !== h.ids.anchor);
+  assert.deepEqual(kindOf(await itemsOn(h, MAP_B), 'summary').map(({ parentId, members, text }) => ({ parentId, members, text })), [{ parentId: h.ids.anchor, members: [q.id], text: WORDS }]);
+  assert.deepEqual(kindOf(await itemsOn(h, MAP_A), 'summary'), []);
+  assert.deepEqual(h.notices, []);
+});
+
+test('B01 a bracket cannot stand over top cards: its words stay on the old map as a text block, and VAM says which', async () => {
+  const h = await harness();
+  const before = await withMarks(h);
+  await pasteIntoB(h, cutInA(h, ['q']), 'none');
+  assert.deepEqual(h.errors, []);
+  assert.deepEqual(kindOf(await itemsOn(h, MAP_B), 'summary'), []);
+  const kept = (await itemsOn(h, MAP_A)).filter(item => item.text === WORDS);
+  assert.deepEqual(kept.map(({ kind, parentId }) => ({ kind, parentId })), [{ kind: 'text', parentId: h.ids.p }]);
+  assert.equal(h.notices.length, 1, JSON.stringify(h.notices));
+  assert.ok(h.notices[0].includes(WORDS));
+  await h.viewB.historyTravel.travel(false); await h.idle();
+  assert.deepEqual(await itemsOn(h, MAP_A), before);
+});
+
+test('B01 a bracket over cut and staying cards stays where it is, with its words', async () => {
+  const h = await harness();
+  await withMarks(h);
+  const extra = await h.repo.createNote('R', 'gpt-6-luna', await h.repo.readMap(MAP_A), MAP_A, 'inherited');
+  await h.repo.updateMap(MAP_A, map => { map.nodes.push({ ...extra, parentId: h.ids.p, x: 700, y: 300 }); map.canvasItems.find(item => item.id === 'sum-1').members.push(extra.id); });
+  h.viewA.map = await h.repo.readMap(MAP_A); await h.viewA.mapWrite.hydrate();
+  await cutAndPaste(h, ['q']);
+  assert.deepEqual(h.errors, []);
+  assert.deepEqual(kindOf(await itemsOn(h, MAP_A), 'summary').map(({ members, text }) => ({ members, text })), [{ members: [extra.id], text: WORDS }]);
+  assert.deepEqual(kindOf(await itemsOn(h, MAP_B), 'summary'), []);
+});
+
+test('B01 copy to another map, and within the same map: the copies get their own marks, the originals keep theirs', async () => {
+  const h = await harness();
+  const before = await withMarks(h); await rememberQ(h);
+  const raw = copyInA(h, ['p']);
+  await pasteIntoB(h, raw);
+  await assertCarried(h, MAP_B, h.viewB);
+  assert.deepEqual(await itemsOn(h, MAP_A), before, 'the source map is only read');
+  h.viewA.selection.setSelected(h.ids.top); h.viewA.selection.replaceMulti([]);
+  h.viewA.mapClipboard.onClipboardEvent('paste', clipboardEvent({ [MIME]: raw })); await h.idle();
+  assert.deepEqual(h.errors, []);
+  await assertCarried(h, MAP_A, h.viewA, before.map(item => item.id));
+  const kept = (await itemsOn(h, MAP_A)).filter(item => before.some(was => was.id === item.id));
+  assert.deepEqual(kept.map(({ x: _x, y: _y, ...item }) => item), before.map(({ x: _x, y: _y, ...item }) => item));
+  await h.viewA.historyTravel.travel(false); await h.idle();
+  assert.deepEqual(await itemsOn(h, MAP_A), before, 'one undo takes the copies and their marks away');
+});
+
+test('B01 the marks travel in the clipboard too: a copy whose source changed, or a paste in another vault', async () => {
+  const h = await harness();
+  await withMarks(h); await rememberQ(h);
+  const raw = copyInA(h, ['p']);
+  h.session.clear();
+  await pasteIntoB(h, raw);
+  assert.deepEqual(h.errors, []);
+  await assertCarried(h, MAP_B, h.viewB);
+});
+
+test('B01 a card that follows a text block still follows it after the paste', async () => {
+  const h = await harness();
+  await withMarks(h);
+  await h.repo.updateMap(MAP_A, map => { map.canvasItems = map.canvasItems.filter(item => item.id !== 'sum-1'); map.nodes.find(n => n.id === h.ids.q).afterTextId = 'txt-1'; });
+  h.viewA.map = await h.repo.readMap(MAP_A); await h.viewA.mapWrite.hydrate();
+  await cutAndPaste(h);
+  const text = (await itemsOn(h, MAP_B)).find(item => item.text === 'Book early');
+  const q = h.viewB.map.nodes.find(n => titleOf(h, h.viewB, n) === 'Q');
+  assert.equal((await h.repo.readMap(MAP_B)).nodes.find(n => n.id === q.id).afterTextId, text.id);
+});
+
+test('B01 a map whose arrangement draws no brackets: the bracket is kept there and VAM says so', async () => {
+  const h = await harness();
+  await withMarks(h);
+  await h.repo.updateMap(MAP_B, map => { map.layout = { direction: 'fishbone' }; });
+  h.viewB.map = await h.repo.readMap(MAP_B); await h.viewB.mapWrite.hydrate(); h.viewB.render();
+  await cutAndPaste(h);
+  assert.deepEqual(h.errors, []);
+  assert.deepEqual(kindOf(await itemsOn(h, MAP_B), 'summary').map(item => item.text), [WORDS]);
+  assert.equal(h.notices.length, 1, JSON.stringify(h.notices));
+  assert.ok(h.notices[0].includes(WORDS) && /Layout/.test(h.notices[0]));
+});
+
+/** Cut in map A and pasted in map A again, under `target` or as a tree. */
+const cutWithinA = async (h, keys, target) => {
+  const raw = cutInA(h, keys);
+  h.viewA.selection.setSelected(target ? h.ids[target] : null); h.viewA.selection.replaceMulti([]);
+  h.viewA.mapClipboard.onClipboardEvent('paste', clipboardEvent({ [MIME]: raw })); await h.idle();
+  assert.deepEqual(h.errors, []);
+};
+
+test('B01 cut and paste within one map: the bracket goes along under the new card, and undo brings it back', async () => {
+  const h = await harness();
+  const before = await withMarks(h);
+  await cutWithinA(h, ['q'], 'top');
+  assert.equal((await h.repo.readMap(MAP_A)).nodes.find(n => n.id === h.ids.q).parentId, h.ids.top);
+  assert.deepEqual(kindOf(await itemsOn(h, MAP_A), 'summary'), [{ ...before[0], parentId: h.ids.top }]);
+  assert.deepEqual(h.notices, []);
+  await h.viewA.historyTravel.travel(false); await h.idle();
+  assert.deepEqual(await itemsOn(h, MAP_A), before);
+});
+
+test('B01 cut and paste within one map as a tree: the words stay as a text block, VAM says which, undo brings the bracket back', async () => {
+  const h = await harness();
+  const before = await withMarks(h);
+  await cutWithinA(h, ['q'], null);
+  const items = await itemsOn(h, MAP_A);
+  assert.deepEqual(kindOf(items, 'summary'), []);
+  assert.deepEqual(items.filter(item => item.text === WORDS).map(({ kind, parentId }) => ({ kind, parentId })), [{ kind: 'text', parentId: h.ids.p }]);
+  assert.equal(h.notices.length, 1, JSON.stringify(h.notices));
+  assert.ok(h.notices[0].includes(WORDS));
+  await h.viewA.historyTravel.travel(false); await h.idle();
+  assert.deepEqual(await itemsOn(h, MAP_A), before);
+});
+
+test('B01 words that stay on the old map cover nothing: not each other, a card, a text block or a picture', async () => {
+  const h = await harness();
+  await withMarks(h);
+  const q = (await h.repo.readMap(MAP_A)).nodes.find(n => n.id === h.ids.q);
+  const picture = { id: 'pic', kind: 'image', path: 'a.png', x: q.x - 20, y: q.y + 40, w: 200, h: 90 };
+  await h.repo.updateMap(MAP_A, map => { map.canvasItems.push({ id: 'sum-2', kind: 'summary', parentId: h.ids.p, members: [h.ids.q], text: 'Second words, long enough to need more than one line on the map' }, picture); });
+  h.viewA.map = await h.repo.readMap(MAP_A); await h.viewA.mapWrite.hydrate();
+  await pasteIntoB(h, cutInA(h, ['q']), 'none');
+  assert.deepEqual(h.errors, []);
+  const map = await h.repo.readMap(MAP_A);
+  const left = map.canvasItems.filter(item => item.id.startsWith('txt-sum-')).map(item => ({ x: item.x, y: item.y, w: item.width ?? 60, h: 28 }));
+  assert.equal(left.length, 2);
+  const others = [...map.nodes.map(n => ({ x: n.x, y: n.y, w: 220, h: 60 })), ...map.canvasItems.filter(i => i.kind === 'image')];
+  const apart = (a, b) => a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y;
+  assert.ok(apart(left[0], left[1]), JSON.stringify(left));
+  for (const text of left) for (const other of others) assert.ok(apart(text, other), JSON.stringify([text, other]));
+});
+
+test('B01 a copy pasted as a tree cannot keep the bracket above it: VAM says which, the original stays', async () => {
+  const h = await harness();
+  const before = await withMarks(h);
+  await pasteIntoB(h, copyInA(h, ['q']), 'none');
+  assert.deepEqual(h.errors, []);
+  assert.deepEqual(kindOf(await itemsOn(h, MAP_B), 'summary'), []);
+  assert.deepEqual(await itemsOn(h, MAP_A), before);
+  assert.equal(h.notices.length, 1, JSON.stringify(h.notices));
+  assert.ok(h.notices[0].includes(WORDS));
+});
+
+test('B01 a map whose only marks all leave with the branch: undo and redo still work on both maps', async () => {
+  for (const [keys, target] of [[['p'], 'anchor'], [['q'], 'none']]) {
+    const h = await harness();
+    await withMarks(h);
+    await h.repo.updateMap(MAP_A, map => { map.canvasItems = map.canvasItems.filter(item => item.id === 'sum-1'); });
+    h.viewA.map = await h.repo.readMap(MAP_A); await h.viewA.mapWrite.hydrate();
+    const before = await itemsOn(h, MAP_A);
+    await pasteIntoB(h, cutInA(h, keys), target);
+    assert.deepEqual(h.errors, []);
+    const after = [await itemsOn(h, MAP_A), await itemsOn(h, MAP_B)];
+    h.notices.length = 0;
+    await h.viewB.historyTravel.travel(false); await h.idle();
+    assert.deepEqual(h.notices, []);
+    assert.deepEqual([await itemsOn(h, MAP_A), (await h.repo.readMap(MAP_B)).nodes.length], [before, 1]);
+    await h.viewB.historyTravel.travel(true); await h.idle();
+    assert.deepEqual([await itemsOn(h, MAP_A), await itemsOn(h, MAP_B)], after);
+  }
+});
+
+test('B01 cut and paste within one map: the text blocks stay beside their cards, under a card, as a tree and two at once', async () => {
+  for (const [keys, target] of [[['p'], null], [['q'], 'top'], [['p', 'q2'], 'top2'], [['p', 'q2'], null]]) {
+    const h = await harness();
+    await withMarks(h);
+    for (const [key, parentId, x, y] of [['top2', null, 0, 1500], ['q2', h.ids.top, 350, 900]]) {
+      const note = await h.repo.createNote(key, 'gpt-6-luna', await h.repo.readMap(MAP_A), MAP_A, 'inherited');
+      h.ids[key] = note.id;
+      await h.repo.updateMap(MAP_A, map => { map.nodes.push({ ...note, parentId, x, y }); });
+    }
+    await h.repo.updateMap(MAP_A, map => { map.canvasItems.push({ id: 'txt-9', kind: 'text', text: 'On Q2', x: 700, y: 900, parentId: h.ids.q2 }); });
+    h.viewA.map = await h.repo.readMap(MAP_A); await h.viewA.mapWrite.hydrate();
+    const before = await itemsOn(h, MAP_A);
+    await cutWithinA(h, keys, target);
+    const map = await h.repo.readMap(MAP_A);
+    const far = (text, card) => { const a = map.canvasItems.find(i => i.id === text), b = map.nodes.find(n => n.id === h.ids[card]); return Math.hypot(a.x - b.x, a.y - b.y); };
+    const near = [['txt-2', 'q'], ...(keys.includes('p') ? [['txt-1', 'p']] : []), ...(keys.includes('q2') ? [['txt-9', 'q2']] : [])];
+    for (const [text, card] of near) assert.ok(far(text, card) < 620, `${keys} ${target}: ${text} is ${Math.round(far(text, card))} from ${card}`);
+    await h.viewA.historyTravel.travel(false); await h.idle();
+    assert.deepEqual(await itemsOn(h, MAP_A), before);
+    await h.viewA.historyTravel.travel(true); await h.idle();
+    assert.deepEqual(await itemsOn(h, MAP_A), plain(map.canvasItems));
+  }
+});
+
+test('B01 one branch pasted twice as a tree: no text block lies under a card of the next tree', async () => {
+  const h = await harness();
+  await withMarks(h);
+  for (const y of [300, 500, 700]) {
+    const note = await h.repo.createNote(`Child ${y}`, 'gpt-6-luna', await h.repo.readMap(MAP_A), MAP_A, 'inherited');
+    await h.repo.updateMap(MAP_A, map => { map.nodes.push({ ...note, parentId: h.ids.p, x: 700, y }); });
+  }
+  await h.repo.updateMap(MAP_A, map => { map.canvasItems = [{ id: 'txt-1', kind: 'text', text: 'Book early', x: 740, y: 90, parentId: h.ids.p, width: 120 }]; });
+  h.viewA.map = await h.repo.readMap(MAP_A); await h.viewA.mapWrite.hydrate();
+  const raw = copyInA(h, ['p']);
+  await pasteIntoB(h, raw, 'none'); await pasteIntoB(h, raw, 'none');
+  assert.deepEqual(h.errors, []);
+  const map = await h.repo.readMap(MAP_B), texts = map.canvasItems.filter(item => item.kind === 'text');
+  assert.equal(texts.length, 2);
+  for (const text of texts) for (const n of map.nodes)
+    assert.ok(text.x + 120 <= n.x || n.x + 220 <= text.x || text.y + 28 <= n.y || n.y + 60 <= text.y, JSON.stringify([text, n.x, n.y]));
+});
+
+test('B01 the copies are laid out as tall as the cards they come from, so a tall card does not grow over the text block below it', async () => {
+  for (const target of ['none', 'anchor']) {
+    const h = await harness();
+    await withMarks(h);
+    h.viewB.mapLayout.heights.drawnAnywhere = id => (id === h.ids.q ? 640 : undefined);
+    await pasteIntoB(h, copyInA(h, ['p']), target);
+    assert.deepEqual(h.errors, []);
+    const map = await h.repo.readMap(MAP_B), q = map.nodes.find(n => titleOf(h, h.viewB, n) === 'Q'), text = map.canvasItems.find(item => item.text === 'Book early');
+    assert.ok(text.y >= q.y + 640 || text.y + 28 <= q.y, JSON.stringify([target, text.y, q.y]));
+  }
+});

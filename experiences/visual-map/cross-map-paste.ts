@@ -1,5 +1,29 @@
-import { removeLinksTo, removeSummaryMembers } from "./canvas-items";
-import { type MapLayout } from "./map-layout";
+import {
+  addWords,
+  marksOfBranch,
+  placeMarks,
+  settleTexts,
+  takeMarksOut,
+  wordsOf,
+  type BranchMark,
+  type PlacedMarks,
+  type TextPlaces
+} from "./branch-marks";
+import {
+  type AnnotatedImageItem,
+  type CanvasItem,
+  effectiveSummaryRange,
+  type ImageItem,
+  isTextItem,
+  type Rect,
+  removeLinksTo,
+  removeSummaryMembers,
+  type SummaryItem,
+  type TextItem
+} from "./canvas-items";
+import { estimateTextWidth, type MapLayout, TEXT_NODE_HEIGHT } from "./map-layout";
+import { intersects } from "./image-ring";
+import { bracketGeometry } from "./summary-bracket-geometry";
 import { type MapWrite } from "./map-write";
 import { type RunAvailability } from "./run-availability";
 import {
@@ -25,12 +49,37 @@ import {
   type TopicRelationKind
 } from "../../map-model";
 import { History } from "../../map-history";
-import { arrangeNewTree, layoutOf } from "../../map-layout";
+import { visibleNodes } from "../../map-graph";
+import { layoutOf } from "../../map-layout";
+import { arrangeNewTreeWithText } from "../../map-layout-text";
 import { type TopicInfo } from "../../repository";
 import { type ClipboardPayload } from "./clipboard";
 import { canPasteCut, planPaste, resolveCrossSource } from "./clipboard-paste";
 import { sessionFor, type ClipRecord } from "./clipboard-session";
 import { cutSourceProblem, ledgerFor, type LedgerHandlers, sameApartFromStamps } from "./cross-map-history";
+const TEXT_GAP = 24;
+/** How far these `boxes` have to go down together until none of them lies on one of `others`. */
+function clearBelow(boxes: readonly Rect[], others: readonly Rect[]): number {
+  let down = 0;
+  for (;;) {
+    const steps = boxes.flatMap(box =>
+      others
+        .filter(other => intersects({ ...box, y: box.y + down }, other))
+        .map(other => other.y + other.h + TEXT_GAP - box.y)
+    );
+    if (!steps.length) return down;
+    down = Math.max(...steps);
+  }
+}
+const isBracket = (item: CanvasItem): item is SummaryItem => item.kind === "summary";
+const isPicture = (item: CanvasItem): item is ImageItem | AnnotatedImageItem =>
+  item.kind === "image" || item.kind === "annotated-image";
+/** About how large a text block is before it is drawn. */
+const textSize = ({ text, width }: TextItem): { w: number; h: number } => {
+  const w = width ?? estimateTextWidth(text);
+  const lines = text.split("\n").reduce((sum, line) => sum + Math.max(1, Math.ceil(([...line].length * 13) / w)), 0);
+  return { w, h: Math.max(TEXT_NODE_HEIGHT, lines * 22) };
+};
 /** What a cross-map cut adds to writeNewBranches: its own transaction, the source map's part of it, and the success step. */
 interface CrossCut {
   /** Reads what must be put back byte for byte if the commit fails; runs before `begin`. */
@@ -38,8 +87,21 @@ interface CrossCut {
   /** After a failed commit that rolled back cleanly: puts back the exact text of what the rollback only restored in value. */
   restore: () => Promise<void>;
   begin: () => Transaction;
-  join: (tx: Transaction) => void;
+  /** `left`: the brackets that could not go along; their words stay on the source map. */
+  join: (tx: Transaction, left: readonly SummaryItem[]) => void;
   finish: (entry: TransactionEntry) => Promise<void>;
+}
+
+/** The brackets, frames and text blocks that go with new cards; `create` fills in the new id of every card they name. */
+interface CarriedMarks {
+  marks: readonly BranchMark[];
+  idOf: Map<string, string>;
+}
+/** The branches of a copy or cut as they stand in the map they come from. */
+interface FoundBranch {
+  branch: MapNode[];
+  roots: MapNode[];
+  marks: BranchMark[];
 }
 
 /** What another open map view offers to a change that crosses two maps. */
@@ -103,7 +165,7 @@ export class CrossMapPaste {
   }
   /** Drops the links of every free text block to the removed cards, in the same map edit (decision #2); no `canvasItems` appears out of nothing. */
   dropTextLinks(map: MapDocument, ids: Iterable<string>): void {
-    if (!map.canvasItems?.length) return;
+    if (!map.canvasItems) return;
     const gone = new Set(ids);
     // Summary brackets lose these members (and go when empty or when their parent is removed) in the same edit, so one undo restores both.
     map.canvasItems = removeSummaryMembers(removeLinksTo(map.canvasItems, gone), gone);
@@ -133,7 +195,13 @@ export class CrossMapPaste {
       return [];
     const repo = this.plugin.repo,
       replacement = new Map<string, string>();
-    return this.writeNewBranches(before, target, async (copies, pairs, relations) => {
+    const copied = new Set(roots.flatMap(root => [root.id, ...descendants(before.nodes, root.id)]));
+    const carried = { marks: marksOfBranch(before, copied), idOf: replacement };
+    const create = async (
+      copies: MapNode[],
+      pairs: Array<{ from: string; to: string }>,
+      relations: TopicRelation[]
+    ): Promise<void> => {
       for (const root of roots) {
         const branch: MapNode[] = [];
         const append = (node: MapNode): void => {
@@ -170,7 +238,8 @@ export class CrossMapPaste {
             ...(link.description !== undefined ? { description: link.description } : {})
           });
       }
-    });
+    };
+    return this.writeNewBranches(before, target, create, undefined, undefined, carried);
   }
   /**
    * Writes new notes (made by `create`, which pushes each one into `copies` as soon as it exists) together with the
@@ -186,7 +255,8 @@ export class CrossMapPaste {
     ) => Promise<void>,
     cross?: CrossCut,
     /** Places new top-level trees itself (an analysis tree grows down from its root); the default arranges them by the map's layout. */
-    placeTree?: (nodes: MapNode[], copies: MapNode[], map: MapDocument) => MapNode[]
+    placeTree?: (nodes: MapNode[], copies: MapNode[], map: MapDocument) => MapNode[],
+    carried?: CarriedMarks
   ): Promise<MapNode[]> {
     const viewport = clone(before.viewport);
     const copies: MapNode[] = [],
@@ -194,10 +264,11 @@ export class CrossMapPaste {
       newRelations: TopicRelation[] = [],
       repo = this.plugin.repo,
       parkFolder = repo.topicFolder(this.path, "Unassigned");
-    let entry: TransactionEntry;
+    let entry: TransactionEntry, placed: PlacedMarks;
     try {
       await cross?.snapshot();
       await create(copies, pairs, newRelations);
+      placed = placeMarks(carried?.marks ?? [], carried?.idOf ?? new Map(), copies, target?.id ?? null);
       // Only the new copies are written, before the transaction; a failure parks them like any other.
       if (pairs.length) await repo.rewriteCopiedNoteLinks(pairs);
       // The rebuild after the paste covers the new copies and the target parent (its child list) only: no other note of
@@ -209,26 +280,30 @@ export class CrossMapPaste {
             paths: [...copies.map(copy => copy.path), ...(target ? [target.path] : [])]
           });
       for (const copy of copies) tx.create(copy.path, parkFolder, before.id);
-      cross?.join(tx);
+      cross?.join(tx, placed.left);
       entry = await tx
         .editMap(this.path, map => {
           map.viewport = clone(viewport);
           const found = target ? map.nodes.find(node => node.id === target.id) : null;
           if (target && !found) throw new Error(t("ui.outline_import_selected_missing"));
           map.nodes.push(...copies);
-          if (found) {
-            found.collapsed = false;
-            this.mapLayout.arrangeBranch(map, found.id, new Set(copies.map(copy => copy.id)), undefined);
-          } else if (placeTree) map.nodes = placeTree(map.nodes, copies, map);
-          else
-            for (const top of copies.filter(copy => copy.parentId === null))
-              map.nodes = arrangeNewTree(
-                map.nodes,
-                top.id,
-                new Set([top.id, ...descendants(copies, top.id)]),
-                this.mapLayout.cardHeightOf,
-                layoutOf(map)
-              );
+          if (placed.items.length) map.canvasItems = [...(map.canvasItems ?? []), ...clone(placed.items)];
+          if (found) found.collapsed = false;
+          this.mapLayout.heights.assume(this.copyHeights(carried, placed), () => {
+            if (found) this.mapLayout.arrangeBranch(map, found.id, new Set(copies.map(copy => copy.id)), undefined);
+            else if (placeTree) map.nodes = placeTree(map.nodes, copies, map);
+            else
+              for (const top of copies.filter(copy => copy.parentId === null)) this.arrangeCopiedTree(map, top, copies);
+          });
+          placed.settle(
+            map,
+            () =>
+              this.boxesOn(
+                map,
+                new Set(placed.items.filter(item => isTextItem(item) && !item.parentId).map(item => item.id))
+              ),
+            textSize
+          );
           for (const link of newRelations) {
             if (!relationAllowed(map.topicRelations ?? [], link)) continue;
             setTopicRelations(map, [...(map.topicRelations ?? []), link]);
@@ -273,7 +348,95 @@ export class CrossMapPaste {
     else this.history.push(this.copyEntry(entry));
     this.selection.afterPaste();
     await this.mapWrite.refreshAfterSavedChange();
+    this.sayMarks(placed, !!cross);
     return copies.filter(copy => copy.parentId === (target?.id ?? null));
+  }
+  /** How tall the new cards and text blocks will be, before they are drawn: a card is as tall as the one it was copied from. */
+  private copyHeights(carried: CarriedMarks | undefined, placed: PlacedMarks): Map<string, number> {
+    const cards = [...(carried?.idOf ?? [])].flatMap(([from, to]) => {
+      const height = this.mapLayout.heights.drawnAnywhere(from);
+      return height ? [[to, height] as const] : [];
+    });
+    return new Map([...cards, ...placed.items.filter(isTextItem).map(text => [text.id, textSize(text).h] as const)]);
+  }
+  /** What a text block may not cover: every shown card, picture and text block but the `moving` ones, which look for a place. */
+  private boxesOn(map: MapDocument, moving: ReadonlySet<unknown> = new Set()): Rect[] {
+    const texts = (map.canvasItems ?? []).filter(isTextItem).filter(item => !moving.has(item.id));
+    return [
+      ...visibleNodes(map.nodes).map(node => this.mapLayout.topicBox(node, undefined, map)),
+      ...(map.canvasItems ?? []).filter(isPicture).map(({ x, y, w, h }) => ({ x, y, w, h })),
+      ...texts.map(text => ({ x: text.x, y: text.y, ...textSize(text) }))
+    ];
+  }
+  /** Keeps the words of brackets that could not go along on `map`, once the cards have left (see `wordsOf`). */
+  keepWords(map: MapDocument, words: readonly TextItem[]): void {
+    addWords(map, words, this.boxesOn(map), textSize);
+  }
+  /** Puts text blocks that were left behind beside their cards again (see `leftBehind`). */
+  bringTexts(map: MapDocument, places: TextPlaces): void {
+    settleTexts(map, places, () => this.boxesOn(map, new Set(places.keys())), textSize);
+  }
+  /** Lays out one pasted tree below the rest, its text blocks with it. */
+  private arrangeCopiedTree(map: MapDocument, top: MapNode, copies: MapNode[]): void {
+    const cards = new Set([top.id, ...descendants(copies, top.id)]);
+    const out = arrangeNewTreeWithText(
+      map.nodes,
+      map.canvasItems ?? [],
+      top.id,
+      cards,
+      this.mapLayout.cardHeightOf,
+      layoutOf(map),
+      this.mapLayout.textWidthOf,
+      true
+    );
+    // The arrangement goes below the lowest card and does not know the text blocks of the other trees: the tree goes below those too.
+    const boxOf = (text: TextItem): Rect => ({ x: text.x, y: text.y, ...textSize(text) });
+    const texts = out.items.filter(isTextItem),
+      hangs = (text: TextItem): boolean => cards.has(text.parentId ?? "");
+    const down = clearBelow(
+      [
+        ...out.nodes.filter(node => cards.has(node.id)).map(node => this.mapLayout.topicBox(node, undefined, map)),
+        ...texts.filter(hangs).map(boxOf)
+      ],
+      texts.filter(text => !hangs(text) && !(text.links ?? []).some(id => cards.has(id))).map(boxOf)
+    );
+    map.nodes = out.nodes.map(node => (cards.has(node.id) ? { ...node, y: node.y + down } : node));
+    if (map.canvasItems)
+      map.canvasItems = out.items.map(item => (isTextItem(item) && hangs(item) ? { ...item, y: item.y + down } : item));
+  }
+  /** The brackets that this map's arrangement cannot draw. */
+  undrawnBrackets(): SummaryItem[] {
+    const map = this.map;
+    if (!map) return [];
+    const boxOf = (id: string): Rect[] =>
+      map.nodes.filter(node => node.id === id).map(node => this.mapLayout.topicBox(node, undefined, map));
+    return (map.canvasItems ?? []).filter(isBracket).filter(item => {
+      const range = effectiveSummaryRange(item, map.nodes);
+      if (!range.length) return false;
+      const direction = this.mapLayout.directionOf(map, range[0]);
+      return !bracketGeometry(direction, range.flatMap(boxOf), boxOf(item.parentId)[0] ?? null).ok;
+    });
+  }
+  /** Says which brackets could not go along, and which went but cannot be seen in this map's arrangement. */
+  sayMarks(placed: Pick<PlacedMarks, "items" | "left">, cut: boolean): void {
+    const quote = (texts: readonly string[]): string =>
+      texts
+        .map(text => {
+          const line = [...text.replace(/\s+/g, " ")];
+          return t("ui.book_quote_0", line.length > 30 ? `${line.slice(0, 30).join("")}…` : line.join(""));
+        })
+        .join(t("ui.list_separator"));
+    if (placed.left.length)
+      new Notice(
+        t(
+          cut ? "ui.clipboard_brackets_left_cut_0" : "ui.clipboard_brackets_left_copy_0",
+          quote(placed.left.map(item => item.text))
+        ),
+        12000
+      );
+    const brackets = new Set(placed.items.filter(isBracket).map(item => item.id));
+    const hidden = brackets.size ? this.undrawnBrackets().filter(item => brackets.has(item.id)) : [];
+    if (hidden.length) new Notice(t("ui.clipboard_brackets_hidden_0", quote(hidden.map(item => item.text))), 12000);
   }
   /**
    * Pastes under the selected topic (or as new top-level trees). When the clipboard string is exactly what this plugin
@@ -317,7 +480,7 @@ export class CrossMapPaste {
         target,
         payload,
         record.nodeIds,
-        this.crossCutOf(payload, record, accepted.branch)
+        this.crossCutOf(payload, record, accepted)
       );
       const landed = this.map?.nodes.find(node => node.id === tops[0]?.id);
       if (landed) {
@@ -380,8 +543,9 @@ export class CrossMapPaste {
       }
       const repo = this.plugin.repo,
         before = clone(map),
-        model = this.plugin.currentModelChoice().model;
-      tops = await this.writeNewBranches(before, target, async (copies, _pairs, relations) => {
+        model = this.plugin.currentModelChoice().model,
+        carried = { marks: payload.marks ?? [], idOf: new Map<string, string>() };
+      const create = async (copies: MapNode[], _pairs: unknown, relations: TopicRelation[]): Promise<void> => {
         for (const item of plan.items) {
           const node = await repo.createNote(
             item.title,
@@ -402,6 +566,7 @@ export class CrossMapPaste {
           );
           node.parentId = item.parent === null ? (target?.id ?? null) : copies[item.parent].id;
           copies.push(node);
+          carried.idOf.set(item.id, node.id);
         }
         for (const link of plan.relations)
           relations.push({
@@ -410,7 +575,8 @@ export class CrossMapPaste {
             to: copies[link.to].id,
             ...(link.description !== undefined ? { description: link.description } : {})
           });
-      });
+      };
+      tops = await this.writeNewBranches(before, target, create, undefined, undefined, carried);
     }
     const placed = this.map?.nodes.find(node => node.id === tops[0]?.id);
     if (placed) {
@@ -423,12 +589,12 @@ export class CrossMapPaste {
   private async crossSourceOf(
     payload: ClipboardPayload,
     record: { sourceMapPath: string; sourceMapId: string; nodeIds: readonly string[]; notePaths: readonly string[] }
-  ): Promise<{ branch: MapNode[]; roots: MapNode[] } | null> {
+  ): Promise<FoundBranch | null> {
     try {
       const sourceMap = await this.plugin.repo.readMap(record.sourceMapPath);
       const found = resolveCrossSource(payload, record, sourceMap);
       if (!found || found.branch.some(node => !this.app.vault.getAbstractFileByPath(node.path))) return null;
-      return found;
+      return { ...found, marks: marksOfBranch(sourceMap, new Set(record.nodeIds)) };
     } catch {
       return null;
     }
@@ -438,7 +604,7 @@ export class CrossMapPaste {
    * source notes are only read; links in the copies are rewritten from the source note's place by writeNewBranches.
    */
   private async copyFromOtherMap(
-    source: { branch: MapNode[]; roots: MapNode[] },
+    source: FoundBranch,
     target: MapNode | null,
     payload: ClipboardPayload,
     nodeIds: readonly string[],
@@ -479,7 +645,9 @@ export class CrossMapPaste {
             });
         }
       },
-      cross
+      cross,
+      undefined,
+      { marks: source.marks, idOf: replacement }
     );
   }
   /**
@@ -487,10 +655,7 @@ export class CrossMapPaste {
    * source map. Returns the branches found there, or null after saying why (the cut mark stays unless the source is
    * gone, so the paste can be retried).
    */
-  private async acceptCrossCut(
-    payload: ClipboardPayload,
-    record: ClipRecord
-  ): Promise<{ branch: MapNode[]; roots: MapNode[] } | null> {
+  private async acceptCrossCut(payload: ClipboardPayload, record: ClipRecord): Promise<FoundBranch | null> {
     const session = sessionFor(this.plugin),
       from = record.sourceMapPath;
     const refuse = (key: TranslationKey, drop = false): null => {
@@ -517,10 +682,10 @@ export class CrossMapPaste {
     if (problem === "changed" || !found) return refuse("ui.clipboard_cut_cross_changed");
     if (found.branch.some(node => this.plugin.topicRuns.noteRuns.holds(node.path, "running")))
       return refuse("ui.merge_locked");
-    return found;
+    return { ...found, marks: marksOfBranch(sourceMap, new Set(record.nodeIds)) };
   }
   /** The source side of a cross-map cut: re-check before writing; transfer or park originals. */
-  private crossCutOf(payload: ClipboardPayload, record: ClipRecord, branch: MapNode[]): CrossCut {
+  private crossCutOf(payload: ClipboardPayload, record: ClipRecord, { branch, marks }: FoundBranch): CrossCut {
     const plugin = this.plugin,
       repo = plugin.repo,
       from = record.sourceMapPath,
@@ -556,7 +721,7 @@ export class CrossMapPaste {
           if (branch.some(node => plugin.topicRuns.noteRuns.holds(node.path, "running")))
             throw new Error(t("ui.merge_locked"));
         }),
-      join: tx => {
+      join: (tx, left) => {
         const parkFolder = repo.topicFolder(from, "Unassigned");
         for (const node of branch) {
           tx.park(node.path, parkFolder, record.sourceMapId, "unassigned");
@@ -564,7 +729,13 @@ export class CrossMapPaste {
         tx.editMap(from, map => {
           // The transaction hands over Map.md as it reads it at commit: a change made since the checks stops here.
           assertSource(map);
+          // A bracket, frame or text that changed since it was read would lose that change: nothing is moved then.
+          if (JSON.stringify(marksOfBranch(map, removed)) !== JSON.stringify(marks))
+            throw new Error(t("ui.clipboard_cut_cross_changed"));
+          const words = wordsOf(map, left);
+          takeMarksOut(map, marks);
           map.nodes = map.nodes.filter(node => !removed.has(node.id));
+          this.keepWords(map, words);
           droppedImageRelations = removeRelationsForTopics(map, removed).droppedAnchorRelations;
           this.dropTextLinks(map, removed);
         });

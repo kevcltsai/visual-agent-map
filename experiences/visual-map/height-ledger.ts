@@ -80,7 +80,15 @@ const lastDrawn = new WeakMap<object, Map<string, ReadonlyMap<string, number>>>(
 /** What laying out cards asks of the ledger, and tells it. */
 export type LayoutHeights = Pick<
   HeightLedger,
-  "roomFor" | "assumedHeight" | "seenHeight" | "foldHeight" | "last" | "pin" | "assume" | "layOutAgain"
+  | "roomFor"
+  | "assumedHeight"
+  | "drawnAnywhere"
+  | "seenHeight"
+  | "foldHeight"
+  | "last"
+  | "pin"
+  | "assume"
+  | "layOutAgain"
 >;
 
 /**
@@ -129,6 +137,11 @@ export class HeightLedger {
   /** The height a card of the open map last had while folded or open (`collapsed`; without it, as it is now). */
   foldHeight(id: string, collapsed?: boolean): number | undefined {
     return this.looked ? this.known.get(this.foldKey(id, collapsed)) : undefined;
+  }
+  /** The height this card was last drawn with on whichever map it stands: its copy will be as tall. */
+  drawnAnywhere(id: string): number | undefined {
+    for (const heights of lastDrawn.get(this.host.owner())?.values() ?? []) if (heights.has(id)) return heights.get(id);
+    return this.seenHeight(id);
   }
   /** What a layout under way is to take for this card before anything measured; see {@link pin} and {@link assume}. */
   assumedHeight(id: string): number | undefined {

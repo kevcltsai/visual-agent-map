@@ -138,7 +138,7 @@ Desktop only. Windows and Linux remain unverified.
 
 Research can search the web and provide source links, but finding a source does not prove its claims are true. AI judgments, unavailable sources, and account limits can leave research incomplete. Check important claims against the original sources.
 
-A full research uses up to 7 AI calls per card (choosing the sections, looking things up, writing, proofread, fix, charts, image search), and planning several cards together adds a few. Researching several topics at once uses more of your provider allowance, and a busy model can make some topics fail; retry them, for example with another model. A note structure that requires an item count can send one extra AI request to fix the count.
+A full research uses up to 11 AI calls per card (choosing the sections, up to 3 look-ups, writing, up to 2 for the proofread, fix, a second look at what was fixed, charts, image search), and planning several cards together adds a few. Researching several topics at once uses more of your provider allowance, and a busy model can make some topics fail; retry them, for example with another model. A note structure that requires an item count can send one extra AI request to fix the count.
 
 Images found by AI web search may not be free to reuse; check each source page. Map undo/redo is temporary and clears when you switch maps or close the view.
 
@@ -296,7 +296,7 @@ VAM 另外在 `map-spares/` 替每張心智圖的檔案留最近兩份完整內�
 
 研究可以搜尋網路並提供來源連結，但找到來源不代表內容已證實。AI 判斷、無法存取的來源與帳號額度，都可能讓研究未能完成。重要主張請回到原始來源核對。
 
-完整研究每張卡最多用到 7 次 AI 呼叫（決定段落、查資料、寫作、校對、修正、圖表、找圖）；一次研究多張卡會另外加上幾次規劃。同時研究多張卡片會用掉較多額度，模型忙碌時部分卡片可能失敗，可以重試，例如換一個模型。筆記結構設定了項目數時，可能多送一次 AI 請求來修正數量。
+完整研究每張卡最多用到 11 次 AI 呼叫（決定段落、查資料最多 3 次、寫作、校對最多 2 次、修正、再核對改過的句子、圖表、找圖）；一次研究多張卡會另外加上幾次規劃。同時研究多張卡片會用掉較多額度，模型忙碌時部分卡片可能失敗，可以重試，例如換一個模型。筆記結構設定了項目數時，可能多送一次 AI 請求來修正數量。
 
 AI 從網路找到的圖片不一定能自由使用，請查看各自的來源頁。心智圖的復原／重做是暫存紀錄，切換心智圖或關閉視圖後會清除。
 

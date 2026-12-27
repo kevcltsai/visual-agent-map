@@ -128,7 +128,7 @@ test('快速研究 does what the user turned on and nothing more: each switch al
   assert.equal(proofreadsRun(aiModeOptions(true, true, 'fast')), false, 'a new card\'s overview never');
   const calls = more => quickResearchCalls(10, more);
   assert.equal(calls({ quickImages: true }) - calls({}), 10);
-  assert.equal(calls({ quickProof: true }) - calls({}), 20);
+  assert.equal(calls({ quickProof: true }) - calls({}), 40, 'the proofread in two calls, the fix and the recheck, as in a full research');
   assert.equal(calls({ web: false, quickImages: true, quickProof: true }), calls({ web: false }));
 });
 

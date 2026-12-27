@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { load } = require('./support-replay.cjs');
 
-const { askedWords, comparedWords, keepUserWords, ownedUnits, readWordsRecord, recordOver, storedWords, wordsUnits } = load('core/user-words.ts');
+const { askedWords, asksToGo, comparedWords, keepUserWords, ownedUnits, readWordsRecord, recordOver, storedWords, wordsUnits } = load('core/user-words.ts');
 
 const AI = [
   '### 重點',
@@ -35,7 +35,7 @@ test('nothing of the AI is taken for the user\'s: as written, reformatted, renum
   const linked = AI + '\n\n見 [[租金]]、[[Notes/租金|租金表]]。';
   const over = recordOver('', undefined, true, linked);
   const changed = linked.replaceAll('[^1]', '[^7]').replace('**', '').replace('店面租金', '**店面租金**').replace('- 捷運', '* 捷運').replace('[[租金]]', '[[Unassigned/租金 2]]').replace('Notes/租金|', 'X/租金|').replaceAll('\n', '\r\n');
-  assert.deepEqual([...new Set(ownedUnits(changed, over).map(unit => unit.owner))], ['ai']);
+  assert.deepEqual([...new Set(ownedUnits(changed, over).map(unit => unit.owner))], ['ai', 'unsure'], 'the line of the renamed card may be either\'s');
 });
 
 test('one changed character is the user\'s: a "not", a number, a decimal point, a percent sign, a minus', () => {
@@ -298,6 +298,7 @@ test('the chat: a word of the message that stands in it by chance turns no sente
     ['把不重要的改短，會重複的換掉', '明年會漲。', '明年不漲。'],
     ['把第 3 段改成 4 點', '預算 3 萬。', '預算 4 萬。'],
     ['把上漲和下跌的原因改清楚', '明年會上漲。', '明年會下跌。'],
+    ['我不認為這張寫得好，重寫', '這裡會賺錢。', '我不認為這裡會賺錢。'],
     ['把上漲的原因改清楚，下跌的也是', '明年會上漲。', '明年會下跌。'],
     ['Change the wording a bit, not much', 'The rent is now high.', 'The rent is not high.']
   ]) {
@@ -327,6 +328,13 @@ test('lines that differ only in the card they link: the ones the AI did not writ
   assert.equal(yours.length, 2, detail);
   assert.ok(detail.includes('- 參考 [[熟客經濟]]') && detail.includes('- 參考 [[押金陷阱]]'), detail);
   const renamed = ownedUnits(ai.replace('[[成本]]', '[[花費]]').replace('[[租金]]', '[[Unassigned/租金 2]]'), base);
-  assert.deepEqual([...renamed.map(unit => unit.owner)], ['ai', 'ai', 'unsure']);
+  assert.deepEqual([...renamed.map(unit => unit.owner)], ['ai', 'unsure', 'unsure']);
+  const plans = `${ai}\n- [[方案 1]]\n- [[方案 2]]`;
+  assert.equal(keepUserWords({ before: plans, record: base, pure: false, next: '重寫。', language: 'zh-TW' }).yours.length, 2, 'a number ends the name of a card');
   assert.ok(keepUserWords({ before: ai.replace('[[租金]]', '[[押金]]'), record: base, pure: false, next: '重寫。', language: 'zh-TW' }).detail.includes('參考 [[押金]]'), 'another card put in the AI\'s line is not lost');
+});
+
+test('a note on a whole sentence lets it go only when it asks for nothing but that', () => {
+  for (const note of ['刪掉', '刪', '請把這句刪掉', '刪掉這一句', '整句拿掉', 'Delete this', 'remove', 'please delete this sentence']) assert.ok(asksToGo(note), note);
+  for (const note of ['把多餘的字刪掉', '刪短一點', '不要刪', '去年的數字', 'delete the extra words', 'drop the tone', '白話一點']) assert.ok(!asksToGo(note), note);
 });

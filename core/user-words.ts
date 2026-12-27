@@ -111,11 +111,7 @@ export function comparedWords(text: string): string {
 /** Where the links and pictures of a text go, by name. */
 const targetsOf = (text: string): string[] =>
   [...text.matchAll(TARGET)].map(([, card, address]) => fileName(card ?? address).replace(/\.md$/, ""));
-/** A card put away beside one of the same name gets a number behind it. */
-const cardName = (target: string): string =>
-  fileName(target)
-    .replace(/\.md$/, "")
-    .replace(/ \d{1,2}$/, "");
+const cardName = (target: string): string => fileName(target).replace(/\.md$/, "");
 const fileName = (target: string): string => {
   const path = target.split(/[?#]/)[0];
   return (path.replace(/\/+$/, "").split("/").pop() || target).trim().toLowerCase();
@@ -684,6 +680,7 @@ function intoBox(
 
 const KEEP =
   /不要|不准|不必|不用|(?<![特個分類級性識差區])別(?!的|人|處)|(?<![特个分类级性识差区])别(?!的|人|处)|勿|保留|留著|留着|don['’]?t|do not|never|keep|leave|without/i;
+const ADD = /加|補|补|放|接|add|append|put|insert|include/i;
 const TAKE_AWAY = /刪|删|拿掉|去掉|移除|remove|delete|drop|take out/i;
 const CHANGE =
   /改|換|换|翻(?:譯|译|成)|縮|缩|精簡|精简|短|潤|润|rephrase|reword|change|replace|translate|short|condense|simplif|trim|correct|fix|edit/i;
@@ -765,7 +762,7 @@ export function askedWords(message: string, before: readonly OwnedUnit[], next: 
   const old = new Set(before.map(unit => unit.code));
   const added = next.filter(unit => !old.has(unit.code));
   // Words of the message put before or behind a sentence that stays as it is.
-  for (const unit of lost) {
+  for (const unit of ADD.test(message) || CHANGE.test(message) ? lost : []) {
     const now = added.find(item => {
       if (item.kind !== unit.kind || !item.words.includes(unit.words)) return false;
       const { words } = item;
@@ -844,5 +841,7 @@ const turnsInto = (said: string, from: Piece, to: Piece): boolean => {
     targets.some(now => now.from >= old.to && BETWEEN.test(said.slice(old.to, now.from)))
   );
 };
-/** Whether the reader's note on a sentence asks to take it out. */
-export const asksToGo = (note: string): boolean => TAKE_AWAY.test(note) && !KEEP.test(note);
+/** Whether the reader's note on a sentence asks to take it out, and says nothing else ("把多餘的字刪掉" is about a part of it). */
+const TAKE_OUT =
+  /^(?:請|请)?(?:把|將|将)?(?:(?:這|这|此|整)(?:一)?[句段行]?(?:話|话)?)?(?:都|全部)?(?:刪|删|拿掉|去掉|移除)(?:掉|除|去)?(?:(?:這|这|此|整)(?:一)?[句段行]?(?:話|话)?)?(?:吧|謝謝|谢谢)?$|^(?:please)?(?:delete|remove|drop)(?:(?:this|it|the)?(?:whole)?(?:sentence|line)?)?(?:please)?$/;
+export const asksToGo = (note: string): boolean => TAKE_OUT.test(comparedWords(note));

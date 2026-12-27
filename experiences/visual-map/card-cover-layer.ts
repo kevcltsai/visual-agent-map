@@ -3,7 +3,7 @@ import { type App, TFile } from "obsidian";
 import { t } from "../../i18n";
 import type VisualAgentMapPlugin from "../../main";
 import { clampCardWidth, CARD_WIDTH } from "../../map-graph";
-import { clone, type MapDocument, type MapNode } from "../../map-model";
+import { type MapDocument, type MapNode } from "../../map-model";
 import {
   COVER_POSITION_KEY,
   declaredCoverMissing,
@@ -81,9 +81,6 @@ export class CardCoverLayer {
   private get map(): MapDocument | null {
     return this.host.session().map;
   }
-  private get path(): string {
-    return this.host.session().path;
-  }
   private get app(): App {
     return this.host.app();
   }
@@ -116,21 +113,15 @@ export class CardCoverLayer {
   async changeTopicCover(node: MapNode): Promise<TransactionEntry | null> {
     if (!this.map || !this.host.markersEditable(node)) return null;
     const off = this.topicCoverOff(node);
-    const viewport = clone(this.map.viewport);
-    const entry = await this.mapWrite
-      .beginMapTransaction()
-      .rewriteNote(node.path, async (path, _attachment, scoped) => {
+    return this.mapWrite.editNotes(
+      [node],
+      async (path, scoped) => {
         const file = this.app.vault.getAbstractFileByPath(path);
         if (!(file instanceof TFile)) throw new Error(path);
         await scoped.app.vault.process(file, content => (off ? withCoverOn(content) : withCoverOff(content)));
-      })
-      .editMap(this.path, map => {
-        map.viewport = clone(viewport);
-      })
-      .commit({ deferRebuild: true, label: t("ui.topic_cover") });
-    this.host.session().history.push(entry);
-    await this.mapWrite.refreshAfterSavedChange();
-    return entry;
+      },
+      { label: t("ui.topic_cover") }
+    );
   }
   /**
    * Writes (or, with null or a whole-picture frame, removes) `topic-cover-frame`, and with `look` the picture size, in one
@@ -147,10 +138,9 @@ export class CardCoverLayer {
     if (!this.map || !this.host.markersEditable(node)) return null;
     const link = this.coverLinked(node) ? undefined : this.coverPictureOf(node)?.path;
     const write: CoverLook = { ...look, ...(link ? { link } : {}), frame: frameToWrite(frame) };
-    const viewport = clone(this.map.viewport);
-    const entry = await this.mapWrite
-      .beginMapTransaction()
-      .rewriteNote(node.path, async (path, _attachment, scoped) => {
+    return this.mapWrite.editNotes(
+      [node],
+      async (path, scoped) => {
         const file = this.app.vault.getAbstractFileByPath(path);
         if (!(file instanceof TFile)) throw new Error(path);
         await scoped.app.vault.process(file, content => withCoverLook(content, write));
@@ -165,20 +155,20 @@ export class CardCoverLayer {
             this.plugin.topicRuns.textChanged(path);
           }
         }
-      })
-      .editMap(this.path, map => {
-        map.viewport = clone(viewport);
+      },
+      {
+        label: t("ui.topic_cover_frame_title"),
+
         // The card width is the map's own setting (as dragging the card edge): written in this same step, one undo.
-        const target = width === undefined ? undefined : map.nodes.find(item => item.id === node.id);
-        if (target && width !== undefined) {
-          if (width === CARD_WIDTH) delete target.width;
-          else target.width = clampCardWidth(width);
+        map: map => {
+          const target = width === undefined ? undefined : map.nodes.find(item => item.id === node.id);
+          if (target && width !== undefined) {
+            if (width === CARD_WIDTH) delete target.width;
+            else target.width = clampCardWidth(width);
+          }
         }
-      })
-      .commit({ deferRebuild: true, label: t("ui.topic_cover_frame_title") });
-    this.host.session().history.push(entry);
-    await this.mapWrite.refreshAfterSavedChange();
-    return entry;
+      }
+    );
   }
   /**
    * Apply of the "Edit card" dialog: the cover/size/position/width write, then a changed title or summary through

@@ -3,6 +3,7 @@
     {
       "why": "opened",
       "files": [
+        "experiences/live-figure/player.ts",
         "experiences/markdown-context/annotations/controller.ts",
         "experiences/markdown-context/image-translate-action.ts",
         "experiences/markdown-context/markdown-context-ai.ts",
@@ -465,7 +466,8 @@
     "ui.guide_last",
     "ui.guide_start",
     "ui.guide_done",
-    "ui.guide_end"
+    "ui.guide_end",
+    "ui.live_figure_try"
   ],
   "facts": {
     "ui.deleted_notes_folder_0": "the name of a folder in the trash, not on the screen",

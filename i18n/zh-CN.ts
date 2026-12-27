@@ -5068,5 +5068,8 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.draft_use": "换成这份",
   "ui.draft_drop": "不要",
   "ui.draft_not_used": "没有换上：这张卡正好又有变动。草稿还在，再按一次。",
-  "ui.draft_card_gone": "没有换上：它要换的卡片已经不在这张图上。需要的内容可以先复制。"
+  "ui.draft_card_gone": "没有换上：它要换的卡片已经不在这张图上。需要的内容可以先复制。",
+  "ui.live_figure_try": "动手试",
+  "ui.live_figure_close": "回到图片",
+  "ui.live_figure_stopped": "这张图跑不动，已经停下。图片还在，一样看得懂。"
 };

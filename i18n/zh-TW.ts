@@ -5070,5 +5070,8 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.draft_use": "換成這份",
   "ui.draft_drop": "不要",
   "ui.draft_not_used": "沒有換上：這張卡正好又有變動。草稿還在，再按一次。",
-  "ui.draft_card_gone": "沒有換上：它要換的卡片已經不在這張圖上。需要的內容可以先複製。"
+  "ui.draft_card_gone": "沒有換上：它要換的卡片已經不在這張圖上。需要的內容可以先複製。",
+  "ui.live_figure_try": "動手試",
+  "ui.live_figure_close": "回到圖片",
+  "ui.live_figure_stopped": "這張圖跑不動，已經停下。圖片還在，一樣看得懂。"
 };

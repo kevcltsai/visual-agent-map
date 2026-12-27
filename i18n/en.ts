@@ -5466,7 +5466,10 @@ export const en = {
   "ui.draft_drop": "Discard",
   "ui.draft_not_used":
     "It could not be put in place: the card is being changed right now. The draft is still here; try again.",
-  "ui.draft_card_gone": "It could not be put in place: a card it is for is no longer on this map. Copy what you need."
+  "ui.draft_card_gone": "It could not be put in place: a card it is for is no longer on this map. Copy what you need.",
+  "ui.live_figure_try": "Try it",
+  "ui.live_figure_close": "Back to the picture",
+  "ui.live_figure_stopped": "This figure could not run, so it was stopped. The picture still shows the idea."
 } as const;
 
 export type TranslationKey = keyof typeof en;

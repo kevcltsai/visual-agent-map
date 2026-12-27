@@ -268,6 +268,10 @@ const ACTUAL =
 const COUNTED =
   /(?:[杯桌份件碗]|人(?![事力])|位(?!置)|[個个](?!月|百分)|(?:cups?|guests?|people|customers?|orders?|tables?|units?|pieces?)\b)/i;
 
+/** How much one has, or a share: the title's "how many" does not ask for it. */
+const RATIO =
+  /每\s*(?:一|\d+)?\s*(?:[個个位名桌組组]\s*)?(?:客人|[顧顾]客|客[戶户]|[人位桌])|一(?:[桌人位]|[個个]人)|比例|比率|[占佔]比|倍|\bper\s+(?:person|guest|customer|table|order|head)\b|\b(?:each|every)\s+(?:\d+\s+)?(?:person|people|guest|customer|table|order)s?\b|\bratio\b/i;
+
 /** The whole numbers of the new text that count things of which so many are needed; in a table the column's header may name them. */
 function neededCounts(before: string, line: string, edit: Pick<TreeEdit, "old" | "new">, title: string): number[] {
   const numbers = (text: string): number[] => amountsIn(text).map(Number).filter(Number.isInteger);
@@ -278,7 +282,8 @@ function neededCounts(before: string, line: string, edit: Pick<TreeEdit, "old" |
   );
   /** The title asks how many, not how much money. */
   const asksCount = NEEDED.test(title) && COUNTED.test(title);
-  const needed = (sentence: string): boolean => (NEEDED.test(sentence) || asksCount) && !ACTUAL.test(sentence);
+  const needed = (sentence: string): boolean =>
+    (NEEDED.test(sentence) || (asksCount && !RATIO.test(sentence))) && !ACTUAL.test(sentence);
   const counted = sentencesAre
     .filter(sentence => !sentencesWere.includes(sentence) && !sentence.trim().startsWith("|") && needed(sentence))
     .flatMap(sentence => [...sentence.matchAll(pattern)].flatMap(match => numbers(match[0])));

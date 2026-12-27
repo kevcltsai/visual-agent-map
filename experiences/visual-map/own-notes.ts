@@ -3,8 +3,9 @@ import { legacyNoteWithoutManaged } from "../../core/legacy-ai-card";
 import { managedMapContainers, type Settings } from "../../core/repository-settings";
 import { readMarkdownFile } from "../../ai/reference-materials";
 import { saysSubject } from "../../core/source-pick";
-import type { NotesMissing } from "./chat-turn-state";
-import type { NotePlace, PlacedNote } from "./external-read";
+import type { ReferenceGroup } from "../../ai/reference-materials";
+import type { NotesMissing, SourcesRead } from "./chat-turn-state";
+import { notesLookedThrough, type NotePlace, type PlacedNote } from "./external-read";
 import { EXTERNAL_MAX_FILE_BYTES } from "./external-sources";
 
 type MapFolders = Pick<Settings, "topicsFolder" | "mindMapsFolder" | "aimFolder">;
@@ -59,4 +60,22 @@ export function whyNoNotes({ searched, broken }: { searched: number; broken: boo
   if (broken) return { why: "unreadable", searched };
   if (!searched) return { why: "none", searched };
   return { why: words && !saysSubject(words) ? "topic" : "unrelated", searched };
+}
+
+/** What a message got of the user's notes, told under its answer: by name, or why there are none when it asked for them. */
+export function readForMessage(
+  app: App,
+  mapId: string | undefined,
+  groups: readonly ReferenceGroup[],
+  focus: { cards?: readonly string[]; text?: string; ownNotes?: boolean }
+): SourcesRead {
+  // The cards of another map are VAM's, not the user's notes.
+  const notes = groups
+    .filter(group => !group.id.startsWith("map:"))
+    .flatMap(group => group.documents.map(({ path, external }) => ({ path, outside: external === true })));
+  const missing =
+    focus.ownNotes && !notes.length
+      ? whyNoNotes(notesLookedThrough(app, mapId), focus.cards?.length ? "" : (focus.text ?? ""))
+      : undefined;
+  return { notes, ...(missing ? { missing } : {}) };
 }

@@ -1,3 +1,4 @@
+import type { ChatRoundWork } from "./map-chat-chain-run";
 import type { ChatKept } from "./chat-action-writer";
 import type { RestoredTopicTurn } from "../../core/topic-chat-records";
 import type { ChatBuiltTree } from "../../core/map-chat-plan";
@@ -545,6 +546,8 @@ export interface MapChatMessage {
   written?: UndoMark;
   /** On an assistant message: what the research and the expansions it started put on the map, in order (in memory only). */
   landed?: LandedWork[];
+  /** What this answer started, to end it when the answer is undone (in memory only). */
+  started?: ChatRoundWork;
   /** Expansions this answer started that ended without a card (in memory only). */
   barren?: WorkKey[];
   /** What the record was last told: all this answer did is undone (in memory only). */
@@ -834,6 +837,8 @@ export interface MapChatHost {
   replyUndoState?(token: object): MapChatReplyUndoState;
   /** The "Undo this reply" button: undoes exactly that reply when it is the newest step, otherwise changes nothing and says how to undo in order. */
   undoReply?(token: object): Promise<"undone" | "later">;
+  /** An answer was undone: what it started and still runs ends, the rounds that go on from it too. */
+  stopWorkOf?(work: ChatRoundWork): void;
   /** Whether the conversation can be saved next to this map; `reason` says why not. */
   canSave?(): { ok: true } | { ok: false; reason: string };
   /** Saves the finished turns as a note; resolves with the new note's path, or why it could not be saved. */

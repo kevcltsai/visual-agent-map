@@ -70,6 +70,8 @@ interface BriefOwn {
   choice?: ReturnType<RunAvailability["runChoice"]>;
   /** The user said not to use their notes: the map's sources stay out. */
   noSources?: boolean;
+  /** Read for this request already: these go along and nothing more is read. */
+  referenceGroups?: ReferenceGroup[];
 }
 /** 全部研究 on this map: which trees it can run, the chain from the leaves up, and its stop. */
 export class ResearchAllControl {
@@ -608,7 +610,7 @@ export class ResearchAllControl {
     key = this.runAvailability.researchAllKnowledgeKey(),
     /** The user's own words for the research, sent with every card. */
     requirements = "",
-    { pictures, videos, choice, noSources }: BriefOwn = {}
+    { pictures, videos, choice, noSources, referenceGroups }: BriefOwn = {}
   ): Promise<ResearchBatchResult> {
     return this.multiResearch.startMultiResearch({
       request: {
@@ -618,12 +620,13 @@ export class ResearchAllControl {
         ...(videos === undefined ? {} : videos ? { videosRequired: true } : { videosOff: true }),
         // A card that holds the user's own text keeps it.
         rewrite: false,
+        ...(referenceGroups ? { referenceGroups } : {}),
         ...(choice ? { batchModel: choice.model, batchReasoning: choice.reasoning } : {})
       },
       signal,
       ids,
       key,
-      ...(noSources ? { sourcesRead: true } : {}),
+      ...(noSources || referenceGroups ? { sourcesRead: true } : {}),
       outline: this.cardContext.subtreePlanNodes(),
       chartOwner: signal
     });

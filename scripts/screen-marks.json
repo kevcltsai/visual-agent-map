@@ -225,6 +225,7 @@
         "experiences/visual-map/research-pick.ts",
         "experiences/visual-map/research-proof-lines.ts",
         "experiences/visual-map/research-proof.ts",
+        "experiences/visual-map/outline-draft.ts",
         "experiences/visual-map/research-run.ts",
         "experiences/visual-map/research-scopes.ts",
         "experiences/visual-map/selection-synthesis-run.ts",

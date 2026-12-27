@@ -1,6 +1,6 @@
 import { setIcon } from "obsidian";
 import { t } from "../../i18n";
-import { clip, baseName } from "./map-chat-types";
+import { clip, baseName, type OwnNotesPort } from "./map-chat-types";
 import { menuKey } from "./chat-head-menu";
 import { fitPopover } from "./popover-fit";
 
@@ -16,6 +16,7 @@ export interface ChatPlusMenuHost {
   hasNoteChip(): boolean;
   clearDismissedNote(): void;
   refreshNote(): void;
+  ownNotes(): OwnNotesPort | undefined;
 }
 
 /** The ＋ menu of the message box: references. */
@@ -92,6 +93,7 @@ export class ChatPlusMenu {
         this.host.refreshNote();
         this.closePlus(true);
       });
+    this.renderSources(item);
     // Not a row to press: the outline of the whole map (titles and summaries) goes with every message already.
     menu.createDiv({
       cls: "vam-map-chat-plus-label vam-map-chat-plus-fact",
@@ -99,6 +101,32 @@ export class ChatPlusMenu {
       attr: { id: `${menu.id}-whole-map`, role: "presentation" }
     });
     menu.setAttr("aria-describedby", `${menu.id}-whole-map`);
+  }
+
+  /** This vault's notes as a source of the map with one press, and the way to a folder or another vault. */
+  private renderSources(item: (text: string, note: string | null, enabled: boolean, run: () => void) => void): void {
+    const port = this.host.ownNotes();
+    const own = port?.state();
+    if (!port || !own) return;
+    if (own.count)
+      item(
+        t("ui.map_chat_plus_vault"),
+        own.added
+          ? t("ui.map_chat_plus_vault_added")
+          : t("ui.map_chat_plus_vault_hint_0", own.count.toLocaleString("en-US")),
+        !own.added,
+        // The row then says that they are in; the menu stays open to show it.
+        () =>
+          void port.add().then(() => {
+            if (!this.plusOpen) return;
+            this.renderPlusMenu();
+            this.plusItems()[1]?.focus();
+          })
+      );
+    item(t("ui.map_chat_plus_sources"), null, true, () => {
+      this.closePlus(false);
+      port.openSources();
+    });
   }
 
   private openPlus(last = false): void {

@@ -93,7 +93,7 @@ async function turnWorld(start = STEAK) {
   const readFile = async path => { const file = app.vault.getAbstractFileByPath(path); return file ? { file, text: await app.vault.read(file), editor: null } : null; };
   const cards = new P.CardTaskContext({
     app: () => app, plugin: () => plugin, map: () => session.map, notes: () => session.notes, path: () => session.path,
-    mapChange: (...args) => write.mapChange(...args), externalScope: () => untouched('externalScope'), imagePurposeAbove: () => undefined,
+    mapChange: (...args) => write.mapChange(...args), externalScope: () => untouched('externalScope'), keepOwnNotes: () => untouched('keepOwnNotes'), imagePurposeAbove: () => undefined,
     chooseTopicStyle: async () => {}, nodeById: id => session.map?.nodes.find(node => node.id === id)
   });
   const crossMapPaste = new P.CrossMapPaste({

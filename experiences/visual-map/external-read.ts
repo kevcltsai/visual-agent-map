@@ -45,6 +45,24 @@ export interface ExternalReadRequest {
   fits(texts: readonly string[]): boolean;
   /** Other sources go along: the picked notes take half the room. */
   beside: boolean;
+  /** This vault's own notes, searched together with the folders outside it. */
+  own?: NotePlace;
+}
+
+/** A note in a place that is searched: `key` is one of a kind, `stamp` changes with its text, `name` is its path in that place. */
+export interface PlacedNote {
+  key: string;
+  name: string;
+  stamp: string;
+}
+/** Where notes are picked from: a folder outside the vault, or this vault. */
+export interface NotePlace {
+  label: string;
+  files: readonly PlacedNote[];
+  /** A note's text, read anew; undefined when it cannot be read. `roots`: folders of this computer to take out of it. */
+  text(note: PlacedNote, request: Pick<ExternalReadRequest, "signal" | "roots">): Promise<string | undefined>;
+  document(note: PlacedNote, content: string): ReferenceDocument;
+  group(documents: ReferenceDocument[]): ReferenceGroup;
 }
 
 /** More than this many bytes fits no request of any task, so nothing is read to find out. */
@@ -54,8 +72,9 @@ interface OpenSource {
   source: ExternalSource;
   listing: ExternalListing;
 }
-interface Candidate extends OpenSource {
-  file: ExternalFile;
+interface Candidate {
+  place: NotePlace;
+  file: PlacedNote;
   note: MeasuredNote;
 }
 
@@ -104,6 +123,17 @@ const groupOf = (source: ExternalSource, documents: ReferenceDocument[], picked:
   ...(picked ? { picked: true as const } : {})
 });
 
+function externalPlace(item: OpenSource): NotePlace {
+  const files = new Map(item.listing.files.map(file => [file.absolute, file]));
+  return {
+    label: item.source.label,
+    files: item.listing.files.map(file => ({ key: file.absolute, name: file.relative, stamp: file.stamp })),
+    text: (note, request) => noteText(files.get(note.key)!, item, request),
+    document: (note, content) => documentOf(item.source, files.get(note.key)!, content, false),
+    group: documents => groupOf(item.source, documents, true)
+  };
+}
+
 /**
  * The reference groups of a map's external folders. Folders the user added here go in whole while they fit a request, as they always
  * did; everything else (more than that, or a vault that came with a new map) is searched for the notes that bear on the task. No AI
@@ -131,7 +161,8 @@ export async function readExternalSources(
   );
   const groups = whole?.groups ?? [];
   whole?.reads.forEach((read, label) => reads.set(label, read));
-  const searched = whole ? opened.filter(item => item.source.auto) : opened;
+  const searched = (whole ? opened.filter(item => item.source.auto) : opened).map(externalPlace);
+  if (request.own) searched.unshift(request.own);
   if (searched.length)
     groups.push(...(await pickedNotes(searched, { ...request, beside: request.beside || !!groups.length }, reads)));
   if (signal.aborted) throw aborted();
@@ -168,7 +199,7 @@ async function wholeSources(
 }
 
 async function pickedNotes(
-  opened: readonly OpenSource[],
+  places: readonly NotePlace[],
   request: ExternalReadRequest,
   reads: Map<string, ExternalRead>
 ): Promise<ReferenceGroup[]> {
@@ -191,27 +222,27 @@ async function pickedNotes(
     await resting;
     if (signal.aborted) throw aborted();
   };
-  for (const item of opened) {
+  for (const place of places) {
     let readable = 0;
     const failed: string[] = [];
     // Read and measured one after another, so the window keeps answering; the text itself is not kept.
-    const measured = await mapPool(item.listing.files, NOTE_READS, async file => {
-      const before = kept.get(file.absolute);
-      const text = before?.stamp === file.stamp ? before.text : await noteText(file, item, { signal, roots: [] });
+    const measured = await mapPool(place.files, NOTE_READS, async file => {
+      const before = kept.get(file.key);
+      const text = before?.stamp === file.stamp ? before.text : await place.text(file, { signal, roots: [] });
       if (text === undefined) {
-        failed.push(file.relative);
+        failed.push(file.name);
         return undefined;
       }
       await rest();
-      texts.set(file.absolute, { stamp: file.stamp, text });
+      texts.set(file.key, { stamp: file.stamp, text });
       if (isMapFile(text)) return undefined;
       readable++;
-      return picker.measure(file.relative.slice(file.relative.lastIndexOf("/") + 1, -3), text, noteAuthor(text));
+      return picker.measure(file.name.slice(0, -3), text, noteAuthor(text));
     });
     measured.forEach((note, index) => {
-      if (note) candidates.push({ ...item, file: item.listing.files[index], note });
+      if (note) candidates.push({ place, file: place.files[index], note });
     });
-    reads.set(item.source.label, { read: [], failed, total: readable + failed.length });
+    reads.set(place.label, { read: [], failed, total: readable + failed.length });
   }
   keepTexts(texts);
   const notes = candidates.map(candidate => candidate.note);
@@ -233,14 +264,15 @@ async function pickedNotes(
   }
   const chosen = [...taken.keys()].sort((a, b) => AUTHOR_ORDER[notes[a].author] - AUTHOR_ORDER[notes[b].author]);
   const contents = await mapPool(chosen, NOTE_READS, index =>
-    noteText(candidates[index].file, candidates[index], request)
+    candidates[index].place.text(candidates[index].file, request)
   );
-  const documents = new Map<ExternalSource, ReferenceDocument[]>();
+  const documents = new Map<NotePlace, ReferenceDocument[]>();
   chosen.forEach((index, at) => {
     const content = contents[at];
-    const { source, file, note } = candidates[index];
-    if (content === undefined) return void reads.get(source.label)!.failed.push(file.relative);
-    const document = documentOf(source, file, content, note.author === "ai");
+    const { place, file, note } = candidates[index];
+    if (content === undefined) return void reads.get(place.label)!.failed.push(file.name);
+    const document = place.document(file, content);
+    if (note.author === "ai") document.byAi = true;
     const wanted = taken.get(index)!;
     if (topics.some(topic => topic.card !== undefined)) {
       document.forCards = Object.fromEntries(
@@ -248,20 +280,37 @@ async function pickedNotes(
       );
       document.content = "";
     } else document.content = picker.excerpt(content, wanted[0]);
-    documents.set(source, [...(documents.get(source) ?? []), document]);
-    reads.get(source.label)!.read.push({ name: file.relative, part: content.length > PICK_NOTE_CHARACTER_LIMIT });
+    documents.set(place, [...(documents.get(place) ?? []), document]);
+    reads.get(place.label)!.read.push({ name: file.name, part: content.length > PICK_NOTE_CHARACTER_LIMIT });
   });
-  return [...documents].map(([source, list]) => groupOf(source, list, true));
+  return [...documents].map(([place, list]) => place.group(list));
 }
 
-/** What the last run of each map read, by source label. Kept while Obsidian is open, on nothing but this memory. */
-const lastReads = new WeakMap<object, Map<string, Map<string, ExternalRead>>>();
-export function keepExternalReads(app: object, mapId: string, reads: Map<string, ExternalRead>): void {
-  const maps = lastReads.get(app) ?? new Map<string, Map<string, ExternalRead>>();
-  lastReads.set(app, maps);
-  maps.set(mapId, reads);
+/** What the last run of each map read, by source label, and how many places could not be opened. Kept while Obsidian is open, on nothing but this memory. */
+interface LastRun {
+  reads: Map<string, ExternalRead>;
+  unreadable: number;
 }
+const lastRuns = new WeakMap<object, Map<string, LastRun>>();
+export function keepExternalReads(app: object, mapId: string, reads: Map<string, ExternalRead>, unreadable = 0): void {
+  const maps = lastRuns.get(app) ?? new Map<string, LastRun>();
+  lastRuns.set(app, maps);
+  maps.set(mapId, { reads, unreadable });
+}
+const lastRun = (app: object, mapId: string | undefined): LastRun | undefined =>
+  mapId === undefined ? undefined : lastRuns.get(app)?.get(mapId);
 export const lastExternalRead = (app: object, mapId: string | undefined, label: string): ExternalRead | undefined =>
-  mapId === undefined ? undefined : lastReads.get(app)?.get(mapId)?.get(label);
+  lastRun(app, mapId)?.reads.get(label);
+
+/** Before a run that must tell what it read: an older run's numbers are not its own. */
+export const forgetExternalReads = (app: object, mapId: string | undefined): void =>
+  void (mapId !== undefined && lastRuns.get(app)?.delete(mapId));
+
+/** How many notes the last run looked through in every place together, and whether one could not be read (a run that broke off too). */
+export function notesLookedThrough(app: object, mapId: string | undefined): { searched: number; broken: boolean } {
+  const run = lastRun(app, mapId);
+  const reads = [...(run?.reads.values() ?? [])];
+  return { searched: reads.reduce((sum, read) => sum + read.total, 0), broken: !run || run.unreadable > 0 };
+}
 
 export type { ExternalSkip };

@@ -11,9 +11,11 @@ import type { ExternalRead } from "../experiences/visual-map/external-read";
 import {
   mapSourceExists,
   mapSourceStatus,
+  OWN_NOTES_SOURCE,
   type MapSource,
   type MapSourceKind
 } from "../experiences/visual-map/map-sources";
+import { OWN_NOTES } from "../experiences/visual-map/own-notes";
 import type { MapSwitcherItem } from "../repository";
 
 /** Where focus goes after the panel is (re)drawn: the search button, a remove button by stored index, or nowhere. */
@@ -74,6 +76,8 @@ export interface MapSourcesPanelHost {
   removeExternal?(source: ExternalSource): void;
   /** What the last run of this map read of an external source; undefined while none has run. */
   externalRead?(label: string): ExternalRead | undefined;
+  /** How many notes of the user's own this vault has; absent or 0: they are not offered. */
+  ownNoteCount?(): number;
   /** Folders used on other maps of this vault and not on this one. */
   remembered?: readonly RememberedSource[];
   addRemembered?(source: RememberedSource): void;
@@ -91,20 +95,27 @@ export interface MapSourcesPanelHost {
   session?: MapSourcesSession;
 }
 
-const ICONS: Record<MapSourceKind, string> = { map: "brain-circuit", folder: "folder-open", file: "file-text" };
+const ICONS: Record<MapSourceKind, string> = {
+  map: "brain-circuit",
+  folder: "folder-open",
+  file: "file-text",
+  vault: "library"
+};
 const KIND_LABELS: Record<
   MapSourceKind,
-  "ui.map_sources_kind_map" | "ui.map_sources_kind_folder" | "ui.map_sources_kind_file"
+  "ui.map_sources_kind_map" | "ui.map_sources_kind_folder" | "ui.map_sources_kind_file" | "ui.map_sources_own_vault"
 > = {
   map: "ui.map_sources_kind_map",
   folder: "ui.map_sources_kind_folder",
-  file: "ui.map_sources_kind_file"
+  file: "ui.map_sources_kind_file",
+  vault: "ui.map_sources_own_vault"
 };
 
 const baseName = (path: string): string => path.split("/").at(-1) || path;
 
 /** The name a row shows: a folder's name, a note's file name with `.md`, a map's title (else its folder's name). */
 export function mapSourceName(app: App, source: MapSource): string {
+  if (source.kind === "vault") return t("ui.map_sources_own_vault");
   if (source.kind === "folder") return baseName(source.path);
   if (source.kind === "file") return baseName(source.path);
   const file = app.vault.getAbstractFileByPath(source.path);
@@ -359,7 +370,17 @@ async function searchItems(host: MapSourcesPanelHost): Promise<SearchItem[]> {
   const files: SearchItem[] = vaultMarkdown(host.app)
     .filter(path => !mapPaths.has(path))
     .map(path => ({ kind: "file" as const, path, title: baseName(path), detail: dirName(path) }));
-  return [...others, ...folders, ...files];
+  const count = host.ownNoteCount?.() ?? 0;
+  const own: SearchItem[] = count
+    ? [
+        {
+          ...OWN_NOTES_SOURCE,
+          title: t("ui.map_sources_own_vault"),
+          detail: t("ui.map_sources_own_vault_meta_0", grouped(count))
+        }
+      ]
+    : [];
+  return [...own, ...others, ...folders, ...files];
 }
 
 /**
@@ -600,7 +621,9 @@ export function drawMapSourcesPanel(
       ? t("ui.map_sources_unreadable_row")
       : source.kind === "folder"
         ? t("ui.map_sources_folder_count_0", status.count ?? 0)
-        : t(KIND_LABELS[source.kind]);
+        : source.kind === "vault"
+          ? t("ui.map_sources_own_vault_meta_0", grouped(host.ownNoteCount?.() ?? 0))
+          : t(KIND_LABELS[source.kind]);
     row.createSpan({ cls: "vam-map-sources-meta", text: meta });
     const remove = row.createEl("button", {
       cls: "vam-map-sources-remove",
@@ -615,6 +638,7 @@ export function drawMapSourcesPanel(
       host.remove(source);
     });
     removers[index] = remove;
+    if (source.kind === "vault") drawExternalNotes(row, OWN_NOTES, host.externalRead?.(OWN_NOTES), undefined, session);
   }
   for (const source of externals) {
     const status = host.externalStatus?.(source.label);

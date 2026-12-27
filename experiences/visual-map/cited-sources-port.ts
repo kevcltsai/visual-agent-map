@@ -1,5 +1,5 @@
 // What 「卡片引用過的來源」 reads from the open map, and where its rows lead. Reads only: the notes are the ones the map already holds.
-import { Notice, type App } from "obsidian";
+import { FileSystemAdapter, Notice, type App } from "obsidian";
 import { t } from "../../i18n";
 import type VisualAgentMapPlugin from "../../main";
 import { citedSources, noteSources, type CitedCard, type CitingCard, type NoteSource } from "../../core/cited-sources";
@@ -11,6 +11,8 @@ import type { CitedSourcesHost, CitedSourcesShown } from "../../ui/cited-sources
 import { resolveKnowledgeRefs, visibleKnowledgeRefs, type RefResolution } from "./knowledge-refs";
 import type { LevelView } from "./levels/level-view";
 import type { LocatedCard } from "./locate-card";
+import type { ExternalScope } from "./external-sources";
+import { ownNoteFiles } from "./own-notes";
 import type { MapSourcesControlPorts } from "./map-sources-control";
 import { readingOrder } from "./presentation-order";
 import type { MapSession } from "./session/map-session";
@@ -138,6 +140,12 @@ export function citedSourcesPort(from: CitedSourcesFrom): CitedSourcesPort {
   };
 }
 
+/** Where an outside folder is judged from: this vault's real location (absent on a vault the plugin cannot locate). */
+export function vaultScope(app: App): ExternalScope {
+  const adapter = app.vault.adapter;
+  return { vaultBase: adapter instanceof FileSystemAdapter ? adapter.getBasePath() : undefined };
+}
+
 /** What the data sources panel reads from the view about the open map itself. */
 export function sourcesPorts(
   view: {
@@ -147,7 +155,10 @@ export function sourcesPorts(
     locateCrossMapCard: CitedSourcesFrom["locate"];
   },
   own: () => { readonly session: MapSession; readonly plugin: VisualAgentMapPlugin }
-): Pick<MapSourcesControlPorts, "app" | "closed" | "path" | "mapId" | "repo" | "cited"> {
+): Pick<
+  MapSourcesControlPorts,
+  "app" | "closed" | "path" | "mapId" | "repo" | "cited" | "scope" | "takesSources" | "ownNoteCount"
+> {
   const app = (): App => view.app;
   const path = (): string => view.path;
   const repo = (): Repository => own().plugin.repo;
@@ -157,6 +168,9 @@ export function sourcesPorts(
     repo,
     closed: () => view.closed,
     mapId: () => own().session.map?.id,
+    scope: () => vaultScope(view.app),
+    takesSources: () => !!own().session.map && !own().session.map?.aim,
+    ownNoteCount: () => ownNoteFiles(view.app, own().plugin.settings).length,
     cited: citedSourcesPort({
       app,
       repo,

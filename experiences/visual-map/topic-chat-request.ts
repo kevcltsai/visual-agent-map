@@ -30,6 +30,9 @@ import type { CardRuns } from "./card-runs";
 import type { MapLayout } from "./map-layout";
 import type { ResearchAllControl } from "./research-all-control";
 import type { RunAvailability } from "./run-availability";
+import { asksForOwnNotes } from "../../core/own-notes";
+import type { SourcesRead } from "./chat-turn-state";
+import { notesLine } from "./chat-reply-basis";
 import type { TopicChatWork } from "./topic-chat-work";
 
 /** What a topic's chat entry, its records and the request of a question need from the map view. */
@@ -259,7 +262,15 @@ export class TopicChatRequest {
     )
       throw new Error(t("ui.ai_task_cancelled"));
     if (signal.aborted) throw new Error(t("ui.ai_task_cancelled"));
-    const mapSources = await this.chatParts.chatMapSources(signal, choice, { text: message, cards: [node.id] });
+    const ownNotes = asksForOwnNotes(message);
+    let read: SourcesRead | undefined;
+    const mapSources = await this.chatParts.chatMapSources(
+      signal,
+      choice,
+      { text: message, cards: [node.id], ownNotes },
+      found => (read = found)
+    );
+    entry.notesLine = ownNotes && read ? notesLine(read) : undefined;
     const context = buildMapChatContext({
       mapTitle: map.title,
       mapFolder: this.plugin.repo.topicRoot(this.path),
@@ -287,6 +298,7 @@ export class TopicChatRequest {
       ...(mapSources ? { mapSources } : {})
     });
     if (settings.webResearch === false) context.webOff = true;
+    if (read?.missing) context.ownNotesMissing = "none";
     // Sent once, untrusted for every later turn of this topic's conversation.
     if (context.mapSourcesSent) {
       entry.readsSources = true;

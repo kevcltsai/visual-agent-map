@@ -289,10 +289,9 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     closeHeadMenu: refocus => this.headMenu.closeHeadMenu(refocus),
     visibleNotePath: () => this.host.visibleNotePath(),
     hasNoteChip: () => !!this.contextChips.noteChip,
-    clearDismissedNote: () => {
-      this.contextChips.showNoteAgain();
-    },
-    refreshNote: () => this.refreshNote()
+    clearDismissedNote: () => this.contextChips.showNoteAgain(),
+    refreshNote: () => this.refreshNote(),
+    ownNotes: () => this.host.ownNotes
   });
   private chainWaitPart?: ChatChainWait;
   private get chainWait(): ChatChainWait {
@@ -515,7 +514,8 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     return new ChatReplyBasis({
       replyUndoState: token => this.host.replyUndoState?.(token),
       undoReply: token => this.host.undoReply?.(token),
-      refreshReplyUndo: () => this.refreshReplyUndo()
+      refreshReplyUndo: () => this.refreshReplyUndo(),
+      ownNotes: () => this.host.ownNotes
     });
   }
   private get batchView(): ChatBatchView {
@@ -2238,12 +2238,11 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
   }
 
   /** The turn that was just finished sent a picture or cards of other maps, and/or wrote an undo step: its row says so. */
-  markTurn(extra: Pick<MapChatMessage, "seenImage" | "replyUndo" | "foundCards">): void {
+  markTurn(extra: Pick<MapChatMessage, "seenImage" | "replyUndo" | "foundCards" | "readNotes">): void {
     const last = this.messages.at(-1);
     if (!last || last.role !== "assistant") return;
-    if (extra.seenImage) last.seenImage = { note: extra.seenImage.note };
-    if (extra.foundCards) last.foundCards = extra.foundCards;
-    if (extra.replyUndo) last.replyUndo = { token: extra.replyUndo.token };
+    // An absent part leaves what the row says already.
+    Object.assign(last, extra);
     this.renderLog();
     if (!extra.replyUndo) return;
     // Its Undo is below the text, and the line under the log came back meanwhile: like a plan, it is brought into view.
@@ -2398,7 +2397,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
       (message.unread ?? []).map(item => `${item.oversize ? "o" : "d"}:${item.title}`).join("\n"),
       JSON.stringify(message.lines.map(line => line.basis ?? null)),
       this.taskDetail.unseenKey(message),
-      this.replyParts.replyBasisKey(message),
+      this.replyParts.replyBasisKey(message, this.messages.at(-1) === message),
       t("ui.map_chat_basis_title_only"),
       t("ui.map_chat_chain_wait_tail"),
       t("ui.map_chat_seen_image_0", ""),
@@ -2497,7 +2496,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     if (markdown) renderChatMarkdown(body, message.text, t("ui.map_chat_overflow_note"));
     else if (!followUpsOnly) body.setText(this.taskDetail.textNow(message, this.messages));
     this.batchView.buildAnswers(row, message);
-    this.replyParts.buildReplyBasis(row, message);
+    this.replyParts.buildReplyBasis(row, message, this.messages.at(-1) === message);
     for (const steer of message.steers ?? []) this.replyParts.buildSteer(row, steer);
     if (message.error) this.planCard.buildFailure(row, message, this.host.reportProblem);
     // One line per task: the running stage, then what the task came to. It sits on the last answer of the task.

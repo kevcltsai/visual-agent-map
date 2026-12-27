@@ -47,7 +47,7 @@ export interface ChatUndoHost {
   session(): MapSession;
   chatTurn(): ChatTurnState;
   chatPicture(): Pick<ChatPicture, "chatSelectedImage">;
-  chatRequest(): Pick<ChatRequest, "foundForReply">;
+  chatRequest(): Pick<ChatRequest, "foundForReply" | "notesForReply">;
   chat(): Pick<ChatView, "markTurn"> | null;
   applying(): boolean;
   travelBackTo(step: TransactionEntry): Promise<void>;
@@ -119,6 +119,10 @@ export class ChatUndo {
       this.chatTurn.chatFound.delete(request.context);
       this.host.chat()?.markTurn({ foundCards: this.chatRequest.foundForReply(found) });
     }
+    const read = request.context ? this.chatTurn.chatSourcesRead.get(request.context) : undefined;
+    const readNotes = read && this.chatRequest.notesForReply(read);
+    if (request.context) this.chatTurn.chatSourcesRead.delete(request.context);
+    if (readNotes) this.host.chat()?.markTurn({ readNotes });
     if (!request.imageDataUrl) return;
     const picture = this.chatPicture.chatSelectedImage(origin.imageId);
     const note = (picture?.selected.note ?? "").trim();

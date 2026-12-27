@@ -4,6 +4,7 @@ import { isPureAiDetail } from "../../core/detail-ai-hash";
 import {
   cardOutputLanguage,
   existingNoteLanguage,
+  isPlaceholderText,
   outputLanguageForMap,
   rememberedOutputLanguage
 } from "../../core/content-language";
@@ -14,6 +15,7 @@ import { Notice, TFile } from "obsidian";
 import { sourceNodeId, sourceRevision, type ReferenceGroup } from "../../ai/reference-materials";
 import { legacyNoteWithoutManaged } from "../../core/legacy-ai-card";
 import { resolveMapSources } from "./map-sources";
+import { ownNotesPlace } from "./own-notes";
 import {
   basisIds,
   citedOutlineText,
@@ -23,7 +25,7 @@ import {
   type BasisLink
 } from "./question-plan";
 import { premiseLine } from "../../core/steps/task/fragments";
-import { keepExternalReads } from "./external-read";
+import { forgetExternalReads, keepExternalReads } from "./external-read";
 import { externalScrubRoots, loadExternalSources, scrubExternalPaths, type ExternalScope } from "./external-sources";
 import { sourceBudgetTokens, SOURCE_CONTEXT_TOKEN_BUDGET } from "../../ai/context-builder";
 import { MAP_CHAT_SOURCE_CHAR_LIMIT } from "../../core/map-chat-sources";
@@ -84,6 +86,8 @@ export interface SourceFocus {
   each?: readonly string[];
   /** The user's words. */
   text?: string;
+  /** The user's words ask for their own notes: this vault is searched, also when it is no source of the map. False: they say not to. */
+  ownNotes?: boolean;
   /** What still goes in whole: a chat message, or one card researched by Claude; absent: any other request. */
   room?: "chat" | "claude";
 }
@@ -103,6 +107,8 @@ export interface CardTaskHost {
   path(): string;
   mapChange(change: (map: MapDocument) => void, rebuildDerivedData?: boolean): Promise<void>;
   externalScope(): ExternalScope;
+  /** Keeps this vault's notes as a source of the open map, so what follows on it reads them too. */
+  keepOwnNotes(): Promise<void>;
   imagePurposeAbove(node: MapNode): Note | undefined;
   chooseTopicStyle(node: MapNode): Promise<void>;
   /** The card of this id; during a paint it reads the paint's index. */
@@ -395,22 +401,31 @@ export class CardTaskContext {
     const mapId = this.map?.id;
     const topics = this.pickTopics(focus);
     return {
-      mapSources: async signal =>
-        (await this.readLivingMapSourceReport(signal, mapPath, mapId, topics, FITS[focus.room ?? "request"])).groups
+      mapSources: async signal => {
+        if (focus.ownNotes) {
+          forgetExternalReads(this.app, mapId);
+          await this.host.keepOwnNotes();
+        }
+        const fits = FITS[focus.room ?? "request"];
+        return (await this.readLivingMapSourceReport(signal, mapPath, mapId, topics, fits, focus.ownNotes)).groups;
+      }
     };
   }
   /** The words of a task, for picking notes: its cards and the user's message, and what stands above them. */
   private pickTopics({ cards = [], each, text = "" }: SourceFocus): (PickTopic & { card?: string })[] {
     const nodes = this.map?.nodes ?? [];
     const byId = new Map(nodes.map(node => [node.id, node]));
+    // A name VAM gave says nothing, and 「未命名」 is what Obsidian calls every new note.
+    const named = (title: string): string => (isPlaceholderText(title) ? "" : title);
     const titleOf = (node: MapNode): string =>
-      this.notes.get(node.id)?.title ?? node.path.slice(node.path.lastIndexOf("/") + 1).replace(/\.md$/, "");
-    const mapTitle = this.map?.title ?? "";
+      named(this.notes.get(node.id)?.title ?? node.path.slice(node.path.lastIndexOf("/") + 1).replace(/\.md$/, ""));
+    const mapTitle = named(this.map?.title ?? "");
     const about = (ids: readonly string[]): PickTopic => {
       const own = ids.flatMap(id => byId.get(id) ?? []);
       const above = new Set(own.flatMap(node => this.ancestorChain(node)));
       return {
         own: [text, ...own.map(titleOf)].join("\n"),
+        ...(text ? { message: true as const } : {}),
         around: [
           mapTitle,
           ...[...above].map(titleOf),
@@ -481,18 +496,27 @@ export class CardTaskContext {
     mapPath = this.path,
     mapId = this.map?.id,
     topics = this.pickTopics({}),
-    fits = FITS.request
+    fits = FITS.request,
+    ownNotes = false
   ): Promise<{ groups: ReferenceGroup[]; unavailable: number }> {
     const sources = await this.plugin.repo.readMapSources(mapPath);
-    const external = { sources: loadExternalSources(this.app, mapId), scope: this.host.externalScope(), topics, fits };
-    if (!sources.length && !external.sources.length) return { groups: [], unavailable: 0 };
+    const own = ownNotes || sources.some(source => source.kind === "vault");
+    const external = {
+      sources: loadExternalSources(this.app, mapId),
+      scope: this.host.externalScope(),
+      topics,
+      fits,
+      ...(own ? { own: ownNotesPlace(this.app, this.plugin.settings) } : {})
+    };
+    if (!sources.length && !external.sources.length && !own) return { groups: [], unavailable: 0 };
     const { groups, unreadable, externalUnreadable, externalReads } = await resolveMapSources(
       { app: this.app, readMap: path => this.plugin.repo.readMap(path), external },
       sources,
       mapPath,
       signal
     );
-    if (mapId !== undefined && external.sources.length) keepExternalReads(this.app, mapId, externalReads);
+    if (mapId !== undefined && (external.sources.length || own))
+      keepExternalReads(this.app, mapId, externalReads, externalUnreadable.length);
     const roots = await externalScrubRoots(external.sources);
     return {
       groups: roots.length ? scrubReferenceGroups(groups, text => scrubExternalPaths(text, roots)) : groups,

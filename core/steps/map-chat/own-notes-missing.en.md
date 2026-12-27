@@ -1,0 +1,1 @@
+The user asked for their own notes, but the program found none that bear on this message: apart from an open note or a file they attached, nothing of theirs is in the context. VAM says so right under your answer, so don't repeat it. Do what was asked from what you know. Never write, in "reply" or on a card, that something is from their notes when it is not in the context.

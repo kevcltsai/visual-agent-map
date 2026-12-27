@@ -8913,6 +8913,65 @@ test('cards VAM found in other maps are one tag under the answer; it unfolds eac
   one('is-found')[0].click(); assert.equal(one('vam-map-chat-found')[0].hidden, true);
 });
 
+test('the user\'s notes a message read are one tag under the answer; it unfolds to their names, one of this vault opens, and no card is said to be made from titles alone', () => {
+  const f = panelFixture(); f.panel.setOpen(true); const turn = f.panel.begin('q'); f.panel.finish('Answer.', []);
+  f.panel.setReplyBasis(turn, { notes: 0, research: false }); const opened = [];
+  f.panel.markTurn({ readNotes: { notes: [{ path: 'Sleep/<b>Nap.md', open: () => opened.push('nap') }, { path: 'Brain/Caffeine.md' }] } });
+  const one = cls => findAll(f.parts.log(), i => hasClass(i, cls));
+  eq(classTexts(f.parts.log(), 'vam-map-chat-reply-basis-tag'), ['Read 2 of your notes', 'Inference']);
+  assert.equal(one('vam-map-chat-found')[0].hidden, true, 'folded at first'); one('is-found')[0].click(); assert.equal(one('vam-map-chat-found')[0].hidden, false);
+  eq(classTexts(f.parts.log(), 'vam-map-chat-found-card'), ['<b>Nap']); eq(classTexts(f.parts.log(), 'vam-map-chat-found-name'), ['Caffeine'], 'a note of another vault is named, not opened');
+  one('vam-map-chat-found-card')[0].click(); eq(opened, ['nap']);
+  assert.equal(one('vam-map-chat-notes-missing').length, 0);
+});
+
+test('asked for notes and none read: the newest answer says why, with the way to add them; it leaves with the next message', () => {
+  let shown = 0; const port = { state: () => ({ count: 0, added: false }), add: async () => {}, openSources: () => shown++ };
+  for (const [why, text] of [['none', 'There are no notes of yours in this vault yet.'], ['unrelated', 'Looked through 1,428 of your notes; none fits this message.'], ['unreadable', "A data source can't be opened, so no notes of yours were read from it."], ['topic', "No notes were picked: this message doesn't say about what."]]) {
+    const f = panelFixture({ ownNotes: port }); f.panel.setOpen(true); f.panel.begin('q'); f.panel.finish('Answer.', []); f.panel.markTurn({ readNotes: { notes: [], missing: { why, searched: 1428 } } });
+    const line = () => findAll(f.parts.log(), i => hasClass(i, 'vam-map-chat-notes-missing'));
+    assert.equal(line().length, 1); assert.equal(line()[0].children[0].text, text); shown = 0; line()[0].children[1]?.click(); assert.equal(shown, why === 'topic' ? 0 : 1, 'without a subject, adding notes is not the next step');
+    f.panel.begin('next'); f.panel.finish('Fine.', []); assert.equal(line().length, 0);
+  }
+});
+
+test('the ＋ menu takes this vault\'s notes in with one press and says so; the other row opens the data sources; a map without sources has neither', async () => {
+  let own = { count: 1428, added: false }, shown = 0; const port = { state: () => own, add: async () => { own = { ...own, added: true }; }, openSources: () => shown++ };
+  const f = panelFixture({ ownNotes: port }); f.panel.setOpen(true); plusBtn(f).click();
+  eq(plusItems(f).map(i => i.children[0].text), ['Add current note', 'Notes in this vault', 'Folder or another vault…']);
+  assert.equal(plusItem(f, 'Notes in this vault').children[1].text, 'Picks the related ones out of 1,428'); plusItem(f, 'Notes in this vault').click(); await new Promise(resolve => setImmediate(resolve));
+  const row = plusItem(f, 'Notes in this vault'); assert.equal(row.children[1].text, 'Added'); assert.equal(row.attrs['aria-disabled'], 'true'); assert.equal(plusMenu(f).hidden, false); assert.equal(f.page.doc.activeElement, row);
+  plusItem(f, 'Folder or another vault…').click(); assert.equal(shown, 1); assert.equal(plusMenu(f).hidden, true);
+  own = { count: 0, added: false }; plusBtn(f).click(); eq(plusItems(f).map(i => i.children[0].text), ['Add current note', 'Folder or another vault…']); plusBtn(f).click();
+  own = null; plusBtn(f).click(); eq(plusItems(f).map(i => i.children[0].text), ['Add current note']); assert.equal(f.calls.send, 0);
+});
+
+integrationTest('own notes: cards of another map are not the user\'s notes, an open note does not hide that none was found, and a name VAM gave is nothing to look for', async () => {
+  const h = await harness(); await h.view.mapWrite.hydrate(); const { request } = h.view.chatTurns; const signal = new AbortController().signal; let told;
+  const ask = (text, groups) => { h.view.cardContext.readMapSourceGroups = async () => groups; return request.chatMapSources(signal, { model: 'claude:sonnet', reasoning: 'low' }, { text, ownNotes: true }, read => { told = read; }); };
+  await ask('Use my notes on tea', [{ id: 'map:other', name: 'O', location: 'O', documents: [{ path: 'Card.md', content: 'AI text' }] }]); eq(told.notes, []); assert.ok(told.missing);
+  await ask('Use my notes on tea', [{ id: 'vault:', name: 'V', location: '', documents: [{ path: 'Tea.md', content: 'Tea', external: false }] }]); eq(told, { notes: [{ path: 'Tea.md', outside: false }] });
+  delete h.view.cardContext.readMapSourceGroups;
+  h.view.session.map.title = '未命名心智圖'; eq(h.view.cardContext.pickTopics({ text: 'tea' }).map(topic => topic.around.trim()), ['']);
+  h.view.session.map.title = 'Tea'; eq(h.view.cardContext.pickTopics({ text: 'tea' }).map(topic => topic.around.trim()), ['Tea']);
+});
+
+integrationTest('own notes: the first words ask for them, so they go along, stay a source of the map and are named; without any the answer says so', async () => {
+  const h = await harness(); h.app.vault.getName = () => 'My vault'; await h.view.mapWrite.hydrate(); const chat = h.open(); const tags = () => classTexts(chat.logEl, 'vam-map-chat-reply-basis-tag');
+  const missing = () => classTexts(chat.logEl, 'vam-map-chat-notes-missing').length;
+  const send = async words => { chainReplies(h, say('Done.', [], '', false)); h.type(words); await h.view.chatTurns.control.sendMapChat(); return h.control.requests.at(-1); };
+  let request = await send('Use my notes on volcanoes'); assert.equal(request.context.ownNotesMissing, 'none'); assert.equal(missing(), 1);
+  request = await send("Don't use my notes"); assert.equal(request.context.ownNotesMissing, undefined); assert.equal(missing(), 0);
+  await h.app.vault.create('Nap log.md', 'Napping: seven hours.'); await h.app.vault.create('Food.md', 'Rice.');
+  request = await send('Use my notes on napping'); assert.equal(request.context.ownNotesMissing, undefined); assert.equal(missing(), 0);
+    assert.match(JSON.stringify(contextOf(request).mapSources), /seven hours/); assert.doesNotMatch(JSON.stringify(contextOf(request).mapSources), /Rice/);
+  eq(tags().slice(-2), ['Read 1 of your notes', 'Inference']); eq(await h.repo.readMapSources(h.view.session.path), [{ kind: 'vault', path: '*' }]);
+  request = await send("Don't use my notes, tell me about napping"); assert.equal(contextOf(request).mapSources, undefined); assert.equal(request.context.ownNotesMissing, undefined);
+  eq(await h.repo.readMapSources(h.view.session.path), [{ kind: 'vault', path: '*' }], 'the map keeps its source');
+  request = await send('and napping at noon?'); assert.match(JSON.stringify(contextOf(request).mapSources), /seven hours/, 'later words need not ask again');
+  assert.equal(await h.app.vault.read(h.app.vault.getAbstractFileByPath('Nap log.md')), 'Napping: seven hours.');
+});
+
 integrationTest('E4b view: the line under the answer follows the notes the request carried, not the reply; a reply that claims to have read sources with nothing read is inference', async () => {
   const h = await harness(); await h.view.mapWrite.hydrate(); const chat = h.open();
   const tags = () => classTexts(chat.logEl, 'vam-map-chat-reply-basis-tag');
@@ -10199,11 +10258,11 @@ integrationTest('map sources 05: sources too large to condense are refused with 
   // late result
   const gate = deferred(); h.view.cardContext.readMapSourceGroups = async () => [{ id: 'g', name: 'S', location: 'N', documents: [{ path: 'Notes/A.md', content: 'a'.repeat(70_000) }] }];
   h.plugin.aiTasks = { condenseReferences: async () => { await gate.promise; return 'LATE'; } };
-  const pending = h.view.chatTurns.request.chatMapSources(new AbortController().signal, { model: 'claude:sonnet', reasoning: 'low' }); h.view.chatTurns.state.resetChatResearch(); gate.resolve();
+  const pending = h.view.chatTurns.request.chatMapSources(new AbortController().signal, { model: 'claude:sonnet', reasoning: 'low' }, {}); h.view.chatTurns.state.resetChatResearch(); gate.resolve();
   assert.equal(await pending, undefined, 'the conversation changed: dropped'); assert.equal(h.view.chatTurns.state.chatSourceCache, null, 'and not cached');
   // abort
   h.view.cardContext.taskSourceSettings = () => ({ mapSources: async () => { throw Object.assign(new Error('x'), { name: 'AbortError' }); } }); delete h.view.cardContext.readMapSourceGroups;
-  await assert.rejects(h.view.chatTurns.request.chatMapSources(new AbortController().signal, { model: 'claude:sonnet', reasoning: 'low' }), error => error.name === 'AbortError');
+  await assert.rejects(h.view.chatTurns.request.chatMapSources(new AbortController().signal, { model: 'claude:sonnet', reasoning: 'low' }, {}), error => error.name === 'AbortError');
   // read failure: no sources, the chat goes on
   h.view.cardContext.taskSourceSettings = () => ({ mapSources: async () => { throw new Error('unreadable'); } }); h.control.requests.length = 0;
   h.type('again'); await h.view.chatTurns.control.sendMapChat(); assert.equal(h.control.requests.length, 1); assert.equal(sentSources(h.control.requests[0]), undefined); assert.equal(h.view.chatTurns.state.chatReadsSources, false);

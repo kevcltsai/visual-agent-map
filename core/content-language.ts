@@ -135,7 +135,7 @@ export function chooseContentLanguage(uiLanguage: UiLanguage, ...sources: (strin
 }
 
 /** Whether `text` is one of the default names VAM gives a card or map the user did not name yet (any interface language). */
-const isPlaceholderText = (text: string): boolean =>
+export const isPlaceholderText = (text: string): boolean =>
   isPlaceholderTopicTitle(text) || isPlaceholderMapTitle(text, PLACEHOLDER_MAP_NAMES);
 
 /** The language to write in for a piece of selected text; same rule as {@link chooseContentLanguage}. */

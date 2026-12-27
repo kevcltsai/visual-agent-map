@@ -14,9 +14,10 @@ import {
   type ExternalScope,
   type ExternalSource
 } from "./external-sources";
+import type { OwnNotesPort } from "./map-chat-types";
 import { lastExternalRead } from "./external-read";
 import { errorNotice } from "./note-style-picker";
-import { sameMapSource, type MapSource } from "./map-sources";
+import { OWN_NOTES_SOURCE, sameMapSource, type MapSource } from "./map-sources";
 import {
   drawMapSourcesPanel,
   externalFailureText,
@@ -45,6 +46,10 @@ export interface MapSourcesControlPorts {
   button(parent: HTMLElement, action: () => void): HTMLButtonElement;
   placeTools(): void;
   scope(): ExternalScope;
+  /** False for a map that has no data sources of its own (AIM). */
+  takesSources(): boolean;
+  /** How many notes of the user's own this vault has. */
+  ownNoteCount(): number;
   /** The sources the cards cite, listed under the user's own. */
   cited?: CitedSourcesPort;
 }
@@ -180,6 +185,20 @@ export class MapSourcesControl {
     button.toggleClass("has-unreadable", unreadable > 0);
     button.toggleClass("is-empty", !total);
   }
+  /** This vault's own notes, as the chat offers them. */
+  readonly ownNotes: OwnNotesPort = {
+    state: () => (this.ports.takesSources() ? { count: this.ports.ownNoteCount(), added: this.hasOwnNotes } : null),
+    add: () => this.addOwnNotes(),
+    openSources: () => this.openMapSourcesPanel()
+  };
+  private get hasOwnNotes(): boolean {
+    return this.mapSources.some(source => source.kind === "vault");
+  }
+  /** Makes this vault's own notes a source of the open map; nothing when they are one already, or there are none. */
+  async addOwnNotes(): Promise<void> {
+    if (!this.ports.path() || !this.ports.takesSources() || this.hasOwnNotes || !this.ports.ownNoteCount()) return;
+    await this.changeMapSources(this.ports.path(), "add", [OWN_NOTES_SOURCE]);
+  }
   private openMapSourcesPanel(): void {
     if (!this.mapSourcesToolsEl) return;
     this.mapSourcesOpen = true;
@@ -250,6 +269,7 @@ export class MapSourcesControl {
         removeExternal: source => {
           if (isActive()) this.removeExternalFolder(mapPath, source);
         },
+        ownNoteCount: () => this.ports.ownNoteCount(),
         externalRead: label => lastExternalRead(this.ports.app(), this.externalMapId, label),
         remembered: rememberedSources(this.ports.app()).filter(
           item => !this.externalSources.some(source => source.path === item.path)

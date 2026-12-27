@@ -2479,7 +2479,7 @@ integrationTest('topic chat ask: map sources are sent first and read-only; a rep
   await h.host('a').submit('ask', 'what do the sources say?'); await finished(h);
   const first = JSON.parse(h.requests[0].context.json); assert.equal(Object.keys(first)[0], 'mapSources'); assert.equal(first.mapSources.readOnly, true);
   assert.deepEqual(Array.from(h.requests[0].context.mapSourcePaths), ['Notes/Source.md']);
-  assert.equal(h.entry('a').session.turns.at(-1).text, t('ui.topic_chat_too_big')); assert.equal((await h.repo.readNote(h.node('a').path)).title, 'Body', 'not written without confirmation');
+  assert.equal(h.entry('a').session.turns.at(-1).text, t('ui.topic_chat_source_text')); assert.equal((await h.repo.readNote(h.node('a').path)).title, 'Body', 'not written without confirmation');
   on = false;
   await h.host('a').submit('ask', 'now rename'); await finished(h);
   assert.equal(JSON.parse(h.requests[1].context.json).mapSources, undefined); assert.equal((await h.repo.readNote(h.node('a').path)).title, 'Body', 'the conversation that read sources stays behind the plan');

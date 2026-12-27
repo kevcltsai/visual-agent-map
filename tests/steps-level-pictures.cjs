@@ -72,7 +72,7 @@ test('a card brings its picture and says when its own text shows it too; the loo
   assert.equal(cardOf(false, picture).picture, undefined);
 });
 
-const blank = { points: '', body: '', own: '', opens: false, why: '', kind: '', tag: null, change: '', status: '', failed: '', below: [], parts: [], look: {}, text: false };
+const blank = { points: '', body: '', own: '', opens: false, why: '', kind: '', tag: null, change: '', status: '', failed: '', below: [], bullets: [], parts: [], look: {}, text: false };
 function page(more) {
   const into = dom.element('div'), waits = [];
   const actions = { naming: () => false, marks() {}, tools() {}, more() {}, markdown() {}, relatedBack() {}, open() {}, press() {}, menu() {}, goOn() {}, up() {}, whole() {}, show() {}, toText() {}, back() {}, read() {}, waitFor: settled => waits.push(settled) };

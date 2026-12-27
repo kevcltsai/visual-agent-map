@@ -15,7 +15,7 @@ const MAP = 'experiences/visual-map/';
 const WAYS = {
   'core/repository-folder-moves.ts': ['same: paths'],
   [`${MAP}book-note-jobs.ts`]: ['same: the state of the book'],
-  [`${MAP}book-pipeline-run.ts`]: ['same: the state of the book', 'same: the state of the book', 'same: the state of the book', 'same: the state of the book'],
+  [`${MAP}book-pipeline-run.ts`]: ['same: the state of the book', 'same: the state of the book', 'same: the state of the book', 'same: the state of the book', 'same: the state of the book'],
   [`${MAP}book-rewrite-undo.ts`]: ['same: the marks of a chapter'],
   [`${MAP}book-structure-panel.ts`]: ['same: the state of the book'],
   [`${MAP}book-structure-port.ts`]: ['scene: the structure of a book'],
@@ -26,6 +26,7 @@ const WAYS = {
   [`${MAP}chat-image-writes.ts`]: ['same: a picture'],
   [`${MAP}chat-reply-batch.ts`]: ['door: a whole reply of the chat, made of the ways below'],
   [`${MAP}cross-map-paste.ts`]: ['adds: the pasted cards', 'scene: cut into another map', 'adds: a card from a list'],
+  [`${MAP}follow-name.ts`]: ['same: paths'],
   [`${MAP}image-drop.ts`]: ['same: the viewport'],
   [`${MAP}map-transaction.ts`]: ['door: commit', 'back: a commit that failed', 'back: undo and redo'],
   [`${MAP}map-write.ts`]: ['same: what is on the screen', 'door: changeStored', 'same: places of cards', 'same: places of cards', 'door: mapChange', 'door: notes in one step'],

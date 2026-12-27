@@ -65,7 +65,8 @@ export function findQuietLimits({ files, before, english }) {
 }
 
 const git = args => execFileSync("git", args, { cwd: root, encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "ignore"] });
-export function checkQuietLimits(ref = "origin/main") {
+/** The product's files now and at the point where this branch left `ref`; `before` is missing in a clone without it. */
+export function productFiles(ref = "origin/main") {
   const names = git(["ls-files", "-co", "--exclude-standard", "*.ts"]).split("\n").filter(PRODUCT);
   const files = new Map(names.flatMap(name => { try { return [[name, readFileSync(path.join(root, name), "utf8")]]; } catch { return []; } }));
   let before;
@@ -75,6 +76,10 @@ export function checkQuietLimits(ref = "origin/main") {
     const changed = new Set(git(["diff", "--name-only", from]).split("\n"));
     before = new Map(there.map(name => [name, changed.has(name) ? git(["show", `${from}:${name}`]) : files.get(name) ?? ""]));
   } catch { /* no such ref here: a clone without origin/main */ }
+  return { files, before };
+}
+export function checkQuietLimits(ref) {
+  const { files, before } = productFiles(ref);
   return { ...findQuietLimits({ files, before, english: readFileSync(path.join(root, "i18n/en.ts"), "utf8") }), compared: !!before };
 }
 

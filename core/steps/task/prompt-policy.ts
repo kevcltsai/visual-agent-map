@@ -133,7 +133,7 @@ export function sourceQuotesWanted(context: TaskContext): boolean {
   );
 }
 
-/** A web research that is proofread (standard, deep, or quick with 「多重校對」; a look-up-based writer too) asks for `claims`: each checkable statement tagged as quoted from a page or worked out of page numbers; the program checks them against the pages it fetched. */
+/** A web research that is proofread (standard, deep, or quick with 「和來源網頁核對」; a look-up-based writer too) asks for `claims`: each checkable statement tagged as quoted from a page or worked out of page numbers; the program checks them against the pages it fetched. */
 export function claimsWanted(context: TaskContext): boolean {
   return (
     context.researchMode === "research" &&

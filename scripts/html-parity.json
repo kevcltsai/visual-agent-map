@@ -540,7 +540,8 @@
         "vam-trust-pick-own",
         "vam-trust-pick-row",
         "vam-trust-pick-title",
-        "vam-trust-raise-title"
+        "vam-trust-raise-title",
+        "vam-unused-picture"
       ]
     },
     {
@@ -790,6 +791,7 @@
     "Note.researchOutline": "depth",
     "Note.researchUnsourced": "unsourced",
     "Note.researchChecked": "trust",
+    "Note.checkedText": "trust",
     "Note.webBasis": "trust",
     "Note.researchRetrievedAt": "trust",
     "Note.prompt": {

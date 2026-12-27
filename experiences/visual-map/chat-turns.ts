@@ -225,6 +225,7 @@ export type ChatTurnControls = Required<
     | "improvePrompt"
     | "replyUndoState"
     | "undoReply"
+    | "stopWorkOf"
     | "saveTranscript"
     | "autoApply"
     | "setAutoApply"
@@ -500,6 +501,14 @@ export class ChatTurns {
     const { controller, prepAbandon, applying } = this.conversation;
     return !!controller || applying || !!this.host.show.panel()?.isBusy || !!prepAbandon;
   }
+  /** An answer is on its way or being written: stopping now loses something, which a message that is not sent yet does not. */
+  get answering(): boolean {
+    const stage = this.host.show.panel()?.stageKind;
+    return (
+      this.busy &&
+      (this.applying || (this.round?.state.round ?? 1) > 1 || (stage !== "preparing" && stage !== "consent"))
+    );
+  }
   /** The rounds that go on by themselves, or null. */
   get round(): ChatChainRun | null {
     return this.chain.current ?? null;
@@ -638,6 +647,10 @@ export class ChatTurns {
       improvePrompt: (draft, signal) => this.control.improveChatPrompt(draft, signal),
       replyUndoState: token => this.undo.chatReplyUndoState(token as TransactionEntry),
       undoReply: token => this.undo.undoChatReply(token as TransactionEntry),
+      stopWorkOf: work => {
+        if (this.chain.runs(work)) this.conversation.stopMapChat();
+        this.chain.stopWork(work);
+      },
       saveTranscript: turns => this.records.saveTranscript(turns),
       autoApply: () => this.state.chatAutoApply,
       setAutoApply: on => this.state.setChatAutoApply(on),

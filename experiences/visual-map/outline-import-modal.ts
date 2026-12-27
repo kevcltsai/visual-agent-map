@@ -1,12 +1,15 @@
 import { App, Modal, Notice } from "obsidian";
 import { t } from "../../i18n";
 import {
-  parseOutline,
+  OUTLINE_NODE_LIMIT,
+  quickResearchFits,
   sanitizeOutlineDraft,
   type OutlineIssue,
   type OutlineNode,
   type OutlineSource
 } from "./outline-import";
+import { parsePastedOutline } from "./clipboard-text";
+import { EXCHANGE_MAX_NODES } from "./outline-exchange";
 import { styleChoiceField, type FieldLinks } from "./research-fields";
 import { actionStatus, armDiscard, modalActions } from "../../ui/modals/action-bar";
 import { moreOptions, type MoreOptions } from "../../ui/modals/more-options";
@@ -20,6 +23,7 @@ import {
   updatePreset,
   type PromptPreset
 } from "../../ai/prompt-presets";
+import { withSlowNotice } from "./slow-notice";
 import { errorMessage } from "../../core/error-message";
 import type { Action } from "./session/map-session";
 
@@ -106,6 +110,8 @@ export class OutlineImportModal extends Modal {
   private createButton!: HTMLButtonElement;
   private status!: HTMLElement;
   private shallow!: HTMLInputElement;
+  /** Why the research cannot start for this outline. */
+  private shallowOff!: HTMLElement;
   private nodes: OutlineNode[] = [];
   private submitting = false;
   private noteStyle: () => string | undefined = () => undefined;
@@ -170,6 +176,10 @@ export class OutlineImportModal extends Modal {
     this.shallow = shallowLabel.createEl("input", { type: "checkbox" });
     this.shallow.checked = this.shallowDefault;
     shallowLabel.createSpan({ text: t("ui.outline_import_shallow") });
+    this.shallowOff = research.createEl("p", {
+      text: t("ui.outline_import_shallow_off_0", OUTLINE_NODE_LIMIT),
+      cls: "vam-hint is-hidden"
+    });
     const researchOptions = research.createDiv("vam-outline-research-options");
     const style = styleChoiceField(researchOptions, {
       styles: this.links.styles,
@@ -179,7 +189,10 @@ export class OutlineImportModal extends Modal {
     this.noteStyle = style.style;
     this.setStyle = style.set;
     const showOptions = (): void => {
-      researchOptions.toggleClass("is-hidden", !this.shallow.checked);
+      const fits = quickResearchFits(this.nodes, this.placement !== "under");
+      this.shallow.disabled = !fits;
+      this.shallowOff.toggleClass("is-hidden", fits);
+      researchOptions.toggleClass("is-hidden", !this.quickResearch);
       this.describeOptions();
     };
     this.shallow.addEventListener("change", showOptions);
@@ -241,7 +254,7 @@ export class OutlineImportModal extends Modal {
         if (!input.checked) return;
         this.placement = option.kind;
         for (const mark of marks) mark.label.toggleClass("is-checked", mark.kind === this.placement);
-        this.describeOptions();
+        this.syncResearchOptions();
       });
       const text = label.createDiv("vam-outline-option-text");
       text.createSpan({ text: option.text });
@@ -257,8 +270,15 @@ export class OutlineImportModal extends Modal {
         "ui.more_options_place_0",
         under ? t("ui.outline_import_placement_under_named", under.title) : t("ui.outline_import_placement_tree")
       ),
-      this.shallow.checked ? t("ui.more_options_quick_research") : ""
+      this.quickResearch
+        ? t("ui.more_options_quick_research")
+        : this.shallow.checked
+          ? t("ui.more_options_no_quick_research")
+          : ""
     ]);
+  }
+  private get quickResearch(): boolean {
+    return this.shallow.checked && !this.shallow.disabled;
   }
 
   private placementRequest(): OutlinePlacement {
@@ -460,12 +480,14 @@ export class OutlineImportModal extends Modal {
     if (!text.trim()) {
       this.nodes = [];
       this.preview.createEl("p", { text: t("ui.outline_import_preview_empty"), cls: "vam-hint" });
+      this.syncResearchOptions();
       this.createButton.disabled = true;
       this.status.setText("");
       return;
     }
-    const parse = parseOutline(text);
+    const parse = parsePastedOutline(text, EXCHANGE_MAX_NODES);
     this.nodes = parse.errors.length ? [] : parse.nodes;
+    this.syncResearchOptions();
     for (const issue of parse.errors)
       this.preview.createEl("p", { text: this.issueText(issue), cls: "vam-outline-error" });
     for (const issue of parse.warnings) this.preview.createEl("p", { text: this.issueText(issue), cls: "vam-hint" });
@@ -490,16 +512,18 @@ export class OutlineImportModal extends Modal {
     this.submitting = true;
     this.createButton.disabled = true;
     try {
-      const shallowResearch = this.shallow.checked;
+      const shallowResearch = this.quickResearch;
       const noteStyle = shallowResearch ? this.noteStyle() : undefined;
-      await this.create({
-        nodes: this.nodes,
-        placement: this.placementRequest(),
-        source: null,
-        ...(this.aiText ? { aiGenerated: true } : {}),
-        shallowResearch,
-        ...(noteStyle ? { noteStyle } : {})
-      });
+      await withSlowNotice(t("ui.exchange_importing_0", this.nodes.length), () =>
+        this.create({
+          nodes: this.nodes,
+          placement: this.placementRequest(),
+          source: null,
+          ...(this.aiText ? { aiGenerated: true } : {}),
+          shallowResearch,
+          ...(noteStyle ? { noteStyle } : {})
+        })
+      );
       this.close();
     } catch (error) {
       // The dialog stays open with the outline; the reason sits next to the button.

@@ -69,10 +69,8 @@ import {
   type ShareToneText
 } from "./share-format";
 import { renderEbookHtml, renderEbookShell, renderShareHtml, renderShareShell, serializeEbookJson } from "./share-html";
-import { isStoredBookKind, type StoredBookKind } from "../../core/book-pipeline/book-kind";
 import { withLevels } from "./share-levels";
-import { bookRootOf, bookScopeRoot } from "../../core/book-tree";
-import { readBookPipeline } from "../../core/book-pipeline/model";
+import { bookKindOfSource, bookLeftOutIds, illustratedBookTitle, isIllustratedBook, sharedAsBook } from "./share-book";
 import { toEbookPayload, type EbookPayload } from "./share-ebook-format";
 import { ebookViewerUiFor } from "./share-ebook-text";
 import {
@@ -80,6 +78,7 @@ import {
   scanForLeaks,
   scanPayloadForLeaks,
   leakExcerpt,
+  leakExcerpts,
   type ForbiddenString,
   type LeakCategory
 } from "./share-leak-scan";
@@ -109,6 +108,8 @@ export interface ShareSource extends ShownMarks {
   notes: ReadonlyMap<string, Note>;
   /** topic id -> vault path of the card's cover picture (`topic-cover`); the cover is part of what the card shows, so it travels with the note. */
   covers?: ReadonlyMap<string, string>;
+  /** The topics in `covers` whose cover the owner chose; the others were placed by a book run. */
+  ownCovers?: ReadonlySet<string>;
   /** topic id -> how the card shows its cover (frame, size, position), for the topics in `covers`. Absent means the default look. */
   coverLooks?: ReadonlyMap<
     string,
@@ -142,15 +143,10 @@ export interface ShareOptionsInput {
   includeImages: boolean;
   /** Passed on only when the map is an illustrated book; ignored for any other map. */
   bookOpen?: "read" | "map";
+  /** The user has seen every place that names an AI model and shares it all the same. Every other check stays. */
+  allowModelNames?: boolean;
   /** Illustrated book only: "map" writes the mind-map share (opens on the map), "ebook" the ebook file. Takes the place of `bookOpen` when given. */
   layout?: ShareLayout;
-}
-
-/** The book's title: the root card's title (empty when the root has none, then the map's name is used). */
-export function illustratedBookTitle(source: Pick<ShareSource, "map" | "notes">): string {
-  const root = bookScopeRoot(source.map.nodes);
-  const note = root ? source.notes.get(root.id) : undefined;
-  return plainWikilinks(note?.title ?? "").trim();
 }
 
 /**
@@ -167,54 +163,6 @@ export function webImageCount(
   return urls.size ? { webImages: urls.size } : {};
 }
 
-/** The name the share file is suggested under: an illustrated book's title, else (or when untitled) the map's name. */
-export function shareTitleOf(source: Pick<ShareSource, "map" | "notes" | "everyTree">): string {
-  return (sharedAsBook(source) ? illustratedBookTitle(source) : "") || source.map.title;
-}
-
-/**
- * An illustrated book: the map carries a book pipeline, or any card has a book role. The pipeline is the state of the
- * writing run (an abandoned or restarted book loses it); the roles stay on the notes.
- */
-export function isIllustratedBook(source: Pick<ShareSource, "map" | "notes">): boolean {
-  if (source.map.bookPipeline !== undefined) return true;
-  for (const note of source.notes?.values() ?? []) if (note.bookRole) return true;
-  return false;
-}
-/** The file is that of a book: its title, its reading page and the ebook layout. The whole of a map with several trees never is. */
-export function sharedAsBook(source: Pick<ShareSource, "map" | "notes" | "everyTree">): boolean {
-  return !source.everyTree && isIllustratedBook(source);
-}
-/**
- * The cards of an illustrated book that are on the map but not in the book: the run's `leftOut` (left out, or merged into another
- * card), the new cards the owner kept out with "carry on as before" (`ignored`) and the chapters the run marked `removed`. Empty for
- * a map with no run, an older run, unreadable run data and the retired v2 engine.
- */
-export function bookLeftOutIds(map: Pick<MapDocument, "bookPipeline">): Set<string> {
-  const read = readBookPipeline(map);
-  if (read.kind !== "usable") return new Set();
-  return new Set([...Object.keys(read.data.leftOut ?? {}), ...(read.data.ignored ?? []), ...(read.data.removed ?? [])]);
-}
-/** The kind a run stored for its book (`figures` or `atlas`); undefined for an illustrated book, no run, an older run or unreadable run data. */
-export function bookKindOfRun(map: Pick<MapDocument, "bookPipeline">): StoredBookKind | undefined {
-  const read = readBookPipeline(map);
-  return read.kind === "usable" && isStoredBookKind(read.data.kind) ? read.data.kind : undefined;
-}
-/**
- * The kind of the book being shared, taken from the book tree's own root (`book-kind` on the book root; the only root of an older
- * one-book map). A map with several books keeps each kind on its own tree, so the run's copy (the active book's) is only the answer
- * when the root's note is not available. A `book-kind` this version cannot read is reported as `unreadable`, never as illustrated.
- */
-export function bookKindOfSource(source: Pick<ShareSource, "map" | "notes">): {
-  kind: StoredBookKind | undefined;
-  unreadable: boolean;
-} {
-  const root = bookRootOf(source.map.nodes);
-  const note = root ? source.notes?.get(root.id) : undefined;
-  if (!note) return { kind: bookKindOfRun(source.map), unreadable: false };
-  if (note.bookKindUnreadable) return { kind: undefined, unreadable: true };
-  return { kind: isStoredBookKind(note.bookKind) ? note.bookKind : undefined, unreadable: false };
-}
 export type ShareProgress =
   | { phase: "render"; done: number; total: number }
   | { phase: "images"; done: number; total: number }
@@ -233,11 +181,31 @@ export interface ShareBuildResult {
   leakCategories: LeakCategory[];
   /** The topics whose own text set off the gate, with the text around the hit, so the user knows what to fix. Shown in the dialog only. */
   leakTopics: { title: string; excerpt?: string }[];
+  /** Set when names of AI models are all the gate found, allowed or not: every place, for the user to decide. */
+  modelNames?: ModelNamePlace[];
   failedImages: number;
   /** Diagrams left as source text because they did not draw in time. */
   mermaidUndrawn: number;
   /** Diagrams left as source text because the vault has not allowed Mermaid. */
   mermaidBlocked: number;
+}
+
+/** `map`: in the texts of the map itself (its title, frames, pictures), not in a card. */
+export interface ModelNamePlace {
+  title: string;
+  excerpt?: string;
+  map?: true;
+}
+
+/** Every place of the file that names an AI model a card was written with. */
+function modelNamePlaces(payload: SharePayload, forbidden: readonly ForbiddenString[]): ModelNamePlace[] {
+  const names = forbidden.filter(item => item.category === "model-name");
+  const { nodes, ...rest } = payload;
+  const placesIn = (part: unknown, place: ModelNamePlace): ModelNamePlace[] =>
+    leakExcerpts(part, names, 40).map(excerpt => (excerpt ? { ...place, excerpt } : place));
+  const own: ModelNamePlace = { title: payload.title, map: true };
+  const places = [...placesIn(rest, own), ...nodes.flatMap(node => placesIn(node, { title: node.title }))];
+  return places.length ? places : [own];
 }
 
 const payloadNodeIds = (nodes: readonly { id: string }[]): string[] => nodes.map(node => node.id);
@@ -1381,7 +1349,11 @@ export class ShareExporter {
   ownReading(): EbookPayload {
     if (!this.config.ownReading) throw new Error("Not an exporter for the owner's own reading.");
     const { payload } = this.buildPayload({ includeDetail: true, includeImages: true, layout: "ebook" });
-    return toEbookPayload(payload, bookLeftOutIds(this.source.map), bookKindOfSource(this.source).kind);
+    return this.asEbook(payload);
+  }
+  private asEbook(payload: SharePayload): EbookPayload {
+    const { map, ownCovers } = this.source;
+    return toEbookPayload(payload, bookLeftOutIds(map), bookKindOfSource(this.source).kind, ownCovers);
   }
 
   /**
@@ -1417,7 +1389,7 @@ export class ShareExporter {
       options.layout === "ebook" && sharedAsBook(this.source)
         ? {
             ui: ebookViewerUiFor(language),
-            payload: toEbookPayload(payload, bookLeftOutIds(this.source.map), bookKindOfSource(this.source).kind)
+            payload: this.asEbook(payload)
           }
         : null;
     if (ebook) {
@@ -1436,9 +1408,10 @@ export class ShareExporter {
         rebuiltLeaks.push(...leakCategoriesInTranslation(id, piece, forbidden, rebuiltTranslations.rebuilt[id]));
       if (rebuiltTranslations.localRefs > 0) rebuiltLeaks.push("wikilink");
     }
-    const leakCategories = [
-      ...new Set<LeakCategory>([...hits.map(hit => hit.category), ...renderedLeaks, ...rebuiltLeaks])
-    ];
+    const found = [...new Set<LeakCategory>([...hits.map(hit => hit.category), ...renderedLeaks, ...rebuiltLeaks])];
+    const onlyModelNames = found.length > 0 && found.every(category => category === "model-name");
+    const modelNames = onlyModelNames ? modelNamePlaces(payload, forbidden) : undefined;
+    const leakCategories = onlyModelNames && options.allowModelNames ? [] : found;
     const leakTopics = leakCategories.length
       ? payload.nodes
           .filter(node => scanPayloadForLeaks({ nodes: [node] } as unknown as SharePayload, forbidden).length)
@@ -1485,6 +1458,7 @@ export class ShareExporter {
       counts,
       leakCategories,
       leakTopics,
+      ...(modelNames ? { modelNames } : {}),
       failedImages: scoped.failedImages,
       mermaidUndrawn: undrawn,
       mermaidBlocked: blocked,

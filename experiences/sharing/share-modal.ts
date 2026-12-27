@@ -16,13 +16,12 @@ import {
 } from "./share-build";
 import {
   ShareExporter,
-  sharedAsBook,
-  shareTitleOf,
   type ShareLayout,
   type ShareBuildResult,
   type ShareProgress,
   type ShareSource
 } from "./share-exporter";
+import { sharedAsBook, shareTitleOf } from "./share-book";
 import {
   SHARE_DEFAULT_INCLUDE_DETAIL,
   SHARE_SIZE_SUGGEST_NO_IMAGES_BYTES,
@@ -56,7 +55,7 @@ export interface ShareExporterLike {
   ensureRendered(ticket: BuildTicket, onProgress: (progress: ShareProgress) => void): Promise<void>;
   ensureImages(ticket: BuildTicket, onProgress: (progress: ShareProgress) => void): Promise<void>;
   assemble(
-    options: { includeDetail: boolean; includeImages: boolean; layout?: ShareLayout },
+    options: { includeDetail: boolean; includeImages: boolean; layout?: ShareLayout; allowModelNames?: boolean },
     translation?: AttachTranslationsOptions
   ): ShareBuildResult;
   dispose(): void;
@@ -188,6 +187,10 @@ export class ShareModal extends Modal {
   private busy = false;
   private saving = false;
   private dropImages = false;
+  /** The user saw the places that name an AI model and shares them; asked again whenever the content of the file changes. */
+  private allowModelNames = false;
+  /** The places that were listed when the user ticked the box. */
+  private seenModelNames: ReadonlySet<string> = new Set();
   /** The drop box had keyboard focus when it was toggled: the rebuild empties the warnings, so the new box takes the focus back. */
   private restoreDropFocus = false;
   private closed = false;
@@ -305,7 +308,7 @@ export class ShareModal extends Modal {
 
   onClose(): void {
     this.closed = true;
-    // Stops the translation at once; what it finished stays in the plugin's session cache.
+    // Stops the translation at once; what it finished stays in the plugin's cache.
     this.translateAbort?.abort();
     this.controller.cancel();
     this.exporter.dispose();
@@ -318,7 +321,8 @@ export class ShareModal extends Modal {
     this.savedText = "";
     this.publishFallback = false;
     this.applyDrop();
-    // The notes or images in the file changed: translated text no longer fits it (the session cache still does).
+    this.allowModelNames = false;
+    // The notes or images in the file changed: translated text no longer fits it (what the cache holds of it still does).
     this.phase = "idle";
     this.translation = null;
     this.translateSource = null;
@@ -423,10 +427,16 @@ export class ShareModal extends Modal {
     }
     this.render();
   }
-  private exportOptions(): { includeDetail: boolean; includeImages: boolean; layout?: ShareLayout } {
+  private exportOptions(): {
+    includeDetail: boolean;
+    includeImages: boolean;
+    layout?: ShareLayout;
+    allowModelNames?: boolean;
+  } {
     return {
       includeDetail: this.includeDetail,
       includeImages: this.includeImages,
+      ...(this.allowModelNames ? { allowModelNames: true } : {}),
       ...((this.layoutSetting || (this.options.saveOnly && sharedAsBook(this.options.source))) && this.includeDetail
         ? { layout: this.layout }
         : {})
@@ -520,7 +530,9 @@ export class ShareModal extends Modal {
         cache: host.cache,
         model,
         reasoning: host.reasoning(),
-        forbidden: this.exporter.forbiddenStrings?.() ?? [],
+        forbidden: (this.exporter.forbiddenStrings?.() ?? []).filter(
+          item => !this.allowModelNames || item.category !== "model-name"
+        ),
         renderMermaid: diagram => this.exporter.renderDiagram?.(diagram, abort.signal) ?? Promise.resolve(null),
         onProgress: progress => {
           if (this.closed || abort.signal.aborted) return;
@@ -602,6 +614,14 @@ export class ShareModal extends Modal {
   private applyTranslation(): void {
     try {
       this.result = this.exporter.assemble(this.exportOptions(), this.translationArg());
+      // A translation can name a model in places the user has not seen yet: the box is empty again.
+      if (
+        this.allowModelNames &&
+        this.result.modelNames?.some(place => !this.seenModelNames.has(JSON.stringify(place)))
+      ) {
+        this.allowModelNames = false;
+        this.result = this.exporter.assemble(this.exportOptions(), this.translationArg());
+      }
       this.failed = false;
     } catch {
       this.result = null;
@@ -740,6 +760,8 @@ export class ShareModal extends Modal {
       this.render();
     };
     try {
+      // What was translated before Obsidian was closed counts in the first estimate already.
+      await this.options.translation?.cache.load(this.options.source.map.id);
       if (this.includeDetail) {
         await this.exporter.ensureRendered(ticket, progress);
         if (this.includeImages) await this.exporter.ensureImages(ticket, progress);
@@ -845,7 +867,9 @@ export class ShareModal extends Modal {
   private renderWarnings(result: ShareBuildResult): void {
     const add = (text: string, cls = ""): void =>
       void this.warningsEl.createDiv({ text, cls: `vam-share-note ${cls}`.trim() });
+    if (result.modelNames) this.renderModelNames(result.modelNames);
     if (result.leakCategories.length) {
+      if (result.modelNames) return;
       add(
         t(
           "share.leak_blocked_0",
@@ -907,6 +931,31 @@ export class ShareModal extends Modal {
       );
     });
     return [...own, ...embedded];
+  }
+
+  /** The names of AI models are the one thing the user may share all the same, after seeing every place. */
+  private renderModelNames(places: NonNullable<ShareBuildResult["modelNames"]>): void {
+    const box = this.warningsEl.createDiv({ cls: "vam-share-note vam-share-warning vam-share-model-names" });
+    box.createEl("p", { text: t("share.model_names_title_0", places.length), cls: "vam-share-image-check-title" });
+    const list = box.createEl("ul", { cls: "vam-share-model-names-list" });
+    for (const { title, excerpt, map } of places)
+      list.createEl("li", {
+        text: excerpt
+          ? t(map ? "share.leak_map_0_1" : "share.leak_at_0_1", title, excerpt)
+          : t(map ? "share.leak_map_0" : "share.leak_at_0", title)
+      });
+    const label = box.createEl("label", { cls: "vam-share-image-drop" });
+    const check = label.createEl("input", { type: "checkbox" });
+    check.checked = this.allowModelNames;
+    check.disabled = this.saving || this.translating;
+    label.createSpan({ text: t("share.model_names_allow") });
+    check.addEventListener("change", () => {
+      this.allowModelNames = check.checked;
+      this.seenModelNames = new Set(places.map(place => JSON.stringify(place)));
+      const focused = typeof activeDocument !== "undefined" && activeDocument.activeElement === check;
+      this.reassemble();
+      if (focused) this.warningsEl.querySelector<HTMLElement>(".vam-share-model-names input")?.focus();
+    });
   }
 
   private renderImageCheck(): void {

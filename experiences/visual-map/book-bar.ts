@@ -5,12 +5,14 @@ import { oneStopView, type OneStopActions } from "./book-one-stop";
 import { BookWaitView, type BookWaitViewHost } from "./book-wait-view";
 import type { BookStart } from "./book-start";
 import { bookTreeRemoval } from "./book-tree-removal";
+import { putTextBack, textBackCount, type TextBackPorts } from "./book-text-back";
 import { BookStructurePanel } from "./book-structure-panel";
 import { isOpenIssuesNote, openIssuesFileName } from "../../core/book-pipeline/open-issues";
 import { bookReadingOrder } from "./presentation-order";
 import { closeHints, hintKey, hintsClosed } from "../../core/closed-hints";
 import { t } from "../../i18n";
-import { bookScopeRoot } from "../../core/book-tree";
+import { bookRootOf, bookScopeRoot, bookTreeRoots } from "../../core/book-tree";
+import { takeBooksOf } from "../../core/book-pipeline/books";
 import { MapSession } from "./session/map-session";
 import { refusedWithoutWeb } from "./web-switch";
 import {
@@ -58,6 +60,16 @@ export interface BookBarHost {
   /** For the one move to the book when it stops for the user (book-wait-view.ts). */
   canvas(): Pick<BookWaitViewHost, "showCards" | "holding">;
 }
+
+/** What giving up says: nothing but the run went, or the cards also have their text from before the book. */
+const sayAbandoned = ({ back, left }: { back: number; left: number }): void =>
+  void new Notice(
+    [
+      back ? t("ui.book_text_back_0", back) : t("ui.book_abandoned"),
+      ...(left ? [t("ui.book_text_back_left_0", left)] : [])
+    ].join("\n"),
+    back || left ? 12000 : undefined
+  );
 
 /** The picture-book bar of the map: drawing it, its in-bar questions and keyboard focus, the runner entries, and what the chat writes meanwhile. */
 export class BookBar {
@@ -109,7 +121,8 @@ export class BookBar {
     if (this.closed || !this.session.map || !this.session.path) return;
     const saved = await this.plugin.repo.readMap(this.session.path).catch(() => null);
     if (!saved || this.closed || !this.session.map || saved.id !== this.session.map.id) return;
-    this.session.map.bookPipeline = saved.bookPipeline;
+    // Giving a book up can open the one that was put aside: all its records come from the file.
+    takeBooksOf(this.session.map, saved);
     this.render();
   }
   /** True while the chat's own structure apply runs: the chat turn does not block the runner then (bookPipelineBlocked). */
@@ -212,9 +225,11 @@ export class BookBar {
     const path = this.session.path;
     const map = this.session.map;
     const length = this.bookStructurePanel.bookLengthSummaryFor(read.data);
+    const progress = this.plugin.getBookPipelineProgress(path);
     const state = bookBarState(
       read.data,
-      this.plugin.getBookPipelineProgress(path),
+      // The last numbers of a book that is no longer the open one are not this book's.
+      progress?.runId === read.data.runId ? progress : undefined,
       id => readPipelineStage(this.session.notes.get(id)?.pipelineStage),
       // A run paused for a map change, a gate or a finished book counts the map as it is now, the way the runner reads it.
       bookReadingOrder(map),
@@ -228,6 +243,8 @@ export class BookBar {
         return note && roundCardOfNote(note, readPipelineStage(note.pipelineStage));
       }
     );
+    const root = bookTreeRoots(map.nodes).length > 1 ? bookRootOf(map) : undefined;
+    if (root) state.book = this.session.notes.get(root.id)?.title;
     this.host.chatTurns().syncChiefEditor();
     this.waitView.note(map, read.data.runId, state.mode);
     // The map-changed choice takes the keyboard once when it appears (the same way the inline asks do).
@@ -245,6 +262,7 @@ export class BookBar {
     // Giving up an unfinished book takes its own tree away; a finished one only becomes a plain mind map.
     const ownTree = state.mode !== "done" && !!bookTreeRemoval(map);
     const { runId } = read.data;
+    if (this.bookAbandonAsking !== runId) this.bookAbandonAsking = null;
     const { advisory } = state.ai;
     const hints = this.hintsOf(runId, advisory);
     const bar = renderBookBar(toolbar, state, {
@@ -257,20 +275,27 @@ export class BookBar {
         keep: () => void this.bookEntry(() => this.plugin.keepBookMap(path))
       },
       abandon: {
-        asking: this.bookAbandonAsking === path,
+        asking: this.bookAbandonAsking === runId,
         ownTree,
-        ask: () => this.askBookAbandon(path, true),
-        cancel: () => this.askBookAbandon(path, false),
-        confirm: () => {
+        ...(ownTree || !this.bookTextBack ? {} : { textBack: this.bookTextBack }),
+        ask: () => {
+          this.bookTextBack = 0;
+          this.askBookAbandon(runId, true);
+          if (!ownTree) void this.countTextBack(path, runId);
+        },
+        cancel: () => this.askBookAbandon(runId, false),
+        confirm: (textBack = false) => {
           this.bookAbandonAsking = null;
           void this.bookEntry(async () => {
             let left = false;
+            let put: Awaited<ReturnType<typeof putTextBack>> = { back: 0, left: 0, planned: {} };
             await this.plugin.abandonBookPipeline(
               path,
-              ownTree ? async runId => (left = await this.host.removeBookTree(path, runId)) : undefined
+              ownTree ? async runId => (left = await this.host.removeBookTree(path, runId)) : undefined,
+              textBack ? async () => (put = await putTextBack(this.textBackPorts, path)).planned : undefined
             );
             // The book leaving the map says it by itself.
-            if (!left) new Notice(t("ui.book_abandoned"));
+            if (!left) sayAbandoned(put);
           });
         }
       },
@@ -367,7 +392,7 @@ export class BookBar {
   /** The one stop: chapter 1 is written and the user looks at the book as a whole (book-one-stop.ts). */
   private oneStop(data: BookPipelineData, path: string): { oneStop?: OneStopActions } {
     const structure = this.bookStructurePanel.bookStructureOf(effectiveOrder(data));
-    const root = this.session.map ? bookScopeRoot(this.session.map.nodes) : undefined;
+    const root = this.session.map ? bookScopeRoot(this.session.map) : undefined;
     if (!structure || !root) return {};
     const noteOf = (id: string) => this.session.notes.get(id);
     return {
@@ -437,10 +462,21 @@ export class BookBar {
     this.bookStructurePanel.refreshBookOwnerLength(path);
     this.chapterReview.noteModified(path);
   }
-  /** The map whose bar shows the "give up this book" confirmation card (in-page; never window.confirm). */
+  /** The run whose bar shows the "give up this book" confirmation card (in-page; never window.confirm): never carried to another book. */
   private bookAbandonAsking: string | null = null;
-  private askBookAbandon(path: string, asking: boolean): void {
-    this.bookAbandonAsking = asking ? path : null;
+  /** Cards whose text from before the book can go back, counted when the question opens (it reads the notes and their versions). */
+  private bookTextBack = 0;
+  private get textBackPorts(): TextBackPorts {
+    return { repo: this.plugin.repo, versions: this.plugin.noteBackups };
+  }
+  private async countTextBack(path: string, runId: string): Promise<void> {
+    const count = await textBackCount(this.textBackPorts, path).catch(() => 0);
+    if (!count || this.bookAbandonAsking !== runId) return;
+    this.bookTextBack = count;
+    if (!this.closed) this.render();
+  }
+  private askBookAbandon(runId: string, asking: boolean): void {
+    this.bookAbandonAsking = asking ? runId : null;
     // The two in-bar cards are never open together.
     if (asking) this.bookFixAgainAsking = null;
     if (!this.closed) this.render();
@@ -500,7 +536,7 @@ export class BookBar {
   }
   /** The plan review's folded list: for each chapter, the research cards its plan was made from (read from the root's saved plan). */
   private async fillPlanSources(body: HTMLElement): Promise<void> {
-    const root = this.session.map ? bookScopeRoot(this.session.map.nodes) : undefined;
+    const root = this.session.map ? bookScopeRoot(this.session.map) : undefined;
     const file = root ? this.app.vault.getAbstractFileByPath(root.path) : null;
     const text = file instanceof TFile ? await this.app.vault.cachedRead(file).catch(() => "") : "";
     const rows = parseBookPlanSourceRows(parseBookPlanSourceLines(text));
@@ -527,7 +563,7 @@ export class BookBar {
   }
   /** "See what is still open": opens the book's closing page (the marked file named "Still open" in the book's folder). */
   private async openBookOpenIssues(): Promise<void> {
-    const root = this.session.map ? bookScopeRoot(this.session.map.nodes) : undefined;
+    const root = this.session.map ? bookScopeRoot(this.session.map) : undefined;
     const folder = root?.path.includes("/") ? root.path.slice(0, root.path.lastIndexOf("/")) : "";
     for (let copy = 1; copy <= 20; copy++) {
       for (const language of ["zh-TW", "en"] as const) {

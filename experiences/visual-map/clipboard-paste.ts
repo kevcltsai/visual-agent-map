@@ -1,5 +1,6 @@
 import type { HypothesisLeaning, HypothesisStrength, TopicKind } from "../../note-values";
 import type { TopicRelationKind } from "../../map-model";
+import { foreignDetail } from "../../core/repository-note-body";
 import type { ClipboardPayload } from "./clipboard";
 
 export interface PasteItem {
@@ -68,7 +69,7 @@ export function planPaste(payload: ClipboardPayload): PastePlan {
         parent: n.parent === null ? null : (itemOf.get(byId.get(n.parent) as number) as number),
         title: n.title,
         kind: n.kind,
-        body: n.body
+        body: foreignDetail(n.body)
       };
       if (n.strength !== undefined) item.strength = n.strength;
       if (n.leaning !== undefined) item.leaning = n.leaning;

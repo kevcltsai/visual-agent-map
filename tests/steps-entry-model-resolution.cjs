@@ -57,11 +57,11 @@ test('the AI outline generator sends the current model and reasoning', async () 
 });
 
 test('share translation defaults to the one resolution (#27)', () => {
-  const source = fs.readFileSync(path.resolve(__dirname, '..', 'main.ts'), 'utf8');
-  const from = source.indexOf('translation: {'); assert.ok(from >= 0);
-  const block = source.slice(from, source.indexOf('}', from));
-  assert.match(block, /currentModel: \(\) => this\.currentModelChoice\(\)\.model/);
-  assert.match(block, /reasoning: \(\) => this\.currentModelChoice\(\)\.reasoning/);
+  const source = fs.readFileSync(path.resolve(__dirname, '..', 'experiences', 'sharing', 'share-translation-host.ts'), 'utf8');
+  const from = source.indexOf('shareTranslationHost ='); assert.ok(from >= 0);
+  const block = source.slice(from, source.indexOf('});', from));
+  assert.match(block, /currentModel: \(\) => plugin\.currentModelChoice\(\)\.model/);
+  assert.match(block, /reasoning: \(\) => plugin\.currentModelChoice\(\)\.reasoning/);
   assert.doesNotMatch(block, /settings\.cliModel|settings\.cliReasoning/);
 });
 

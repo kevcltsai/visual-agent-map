@@ -8,6 +8,7 @@ import type { TreeAlignment } from "./tree-alignment";
 import type { TreeProofMenu } from "./tree-proof-menu";
 import type { MapSession } from "./session/map-session";
 import type { TextItem } from "./canvas-items";
+import { pictureTopics } from "./image-ring";
 import { relationPairKey } from "./relation-editor";
 import { edgeBoxReader } from "./tree-edge-rules";
 import { partLineData, partLinePoint, treeLines, type TreeLine } from "./tree-lines";
@@ -16,8 +17,10 @@ import { TREE_KIND_KEY, ZONE_PAD, zoneNeighbours, zoneRects, zoneTrees, type Zon
 import { fishboneSpinePathData, type RelationBox } from "./relation-geometry";
 import { parentIdsForNode, type MapNode } from "../../map-model";
 import { layoutOf } from "../../map-layout";
+import { readPlainTabs } from "../../core/plain-language/tabs";
 import { t } from "../../i18n";
 import type { LevelView } from "./levels/level-view";
+import type { MapLine } from "./levels/level-originals";
 import type { ChangeWhy } from "./tree-changes";
 
 type CardBox = RelationBox;
@@ -145,9 +148,30 @@ export class EdgeLayer {
   }
   /** The trees that get an area, or none. Known before the first paint too: else 逐層看 opens with all the cards for a moment. */
   zoneTreesNow(): ZoneTree[] {
+    const tabs = this.map?.plainTabs;
     return this.map && this.mapLayout.zonesAllowed()
-      ? zoneTrees(this.map.nodes, new Set(this.mapLayout.rootsOf().keys()))
+      ? zoneTrees(
+          this.map.nodes,
+          pictureTopics(this.map.canvasItems, this.map.nodes, id => readPlainTabs(tabs, id).length > 0)
+        )
       : [];
+  }
+  /** The lines the user drew between cards and from the points of pictures, for 「閱讀」 (levels/level-originals.ts). */
+  linesNow(): readonly MapLine[] {
+    const lines = this.relationLines;
+    return [...lines.relationData].map(([key, { from, to }]): MapLine => {
+      const anchor = lines.anchorLinks.get(key);
+      return {
+        ends: anchor ? [anchor.topicId] : [from, to],
+        parts: () =>
+          [lines.relationEls, lines.relationGapEls, lines.relationHitEls, lines.relationLabelEls].flatMap(
+            els => els.get(key) ?? []
+          ),
+        ...(anchor
+          ? { place: ({ x, y, w, h }) => lines.placeAnchorLine(key, anchor, { x, y, width: w, height: h }) }
+          : {})
+      };
+    });
   }
   /** Draws the areas from the cards' places on the stage. */
   drawTreeZones(): void {

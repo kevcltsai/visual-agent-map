@@ -28,6 +28,10 @@ export const en = {
   "ui.background_research_done_0": "Research finished: {0}",
   "ui.background_synthesis_directions_ready": "Synthesis directions are ready.",
   "ui.integration_failed": "Integration failed. Your selected cards are preserved.",
+  "ui.integration_draft_kept":
+    "This card or a card below it changed while AI was combining them, so what AI wrote waits as a draft and your words are untouched. Open “to look at” above the map to use it or not.",
+  "ui.integration_draft_about":
+    "This card or a card below it changed while AI was combining them; this text does not have those changes. “Use this one” writes it into the card and keeps the sentences you wrote; Undo takes it back. It uses no more AI. The draft and the old version are kept until you close Obsidian.",
   "ui.synthesis_saved_refresh_failed":
     "The new card was saved, but links could not refresh. Reopen the map or run workspace recovery; do not retry the synthesis.",
   "ui.try_again": "Try again",
@@ -64,7 +68,7 @@ export const en = {
   "ui.analysis_build_choose_scope": "Choose a scope first.",
   "ui.analysis_build_goal_label": "Topic / goal",
   "ui.analysis_build_goal_placeholder": "What do you want to find out or decide?",
-  "ui.analysis_build_framework_label": "Framework (optional, one dimension per line)",
+  "ui.analysis_build_framework_label": "Framework (optional; separate aspects with a new line or a comma)",
   "ui.analysis_build_framework_placeholder": "Dimensions the tree must cover, in order",
   "ui.analysis_build_generate": "Generate outline",
   "ui.analysis_build_stop": "Stop",
@@ -244,7 +248,8 @@ export const en = {
   "ui.task_error": "Task error",
   "ui.cancel": "Cancel",
   "ui.create_an_empty_mind_map": "Create an empty mind map",
-  "ui.outline_error_no_headings": "No Markdown headings were found. Start each card with #, ## or ###.",
+  "ui.outline_error_no_headings":
+    "No headings or list found. Start each card with #, ## or ###, or with - and indent its subcards.",
   "ui.outline_error_empty_title": "Line {0}: this heading has no text.",
   "ui.outline_error_multiple_roots":
     "Line {0}: only one top-level heading is allowed. Use a single # as the top-level card.",
@@ -255,8 +260,11 @@ export const en = {
   "ui.outline_error_title_brackets":
     "Line {0}: a heading cannot contain [[ or ]]; they would break the note's links. Edit the line and try again.",
   "ui.outline_error_vam_note": "This looks like a Visual Agent Map note or map file, not an outline.",
+  "ui.outline_error_text_too_long": "The text is longer than {0} characters.",
+  "ui.outline_error_bad_title": "Line {0}: this title holds characters or marks that a title cannot have.",
   "ui.outline_warning_skipped_level":
     "Line {0}: a heading level was skipped; it is placed under the nearest higher heading.",
+  "ui.outline_warning_skipped_lines": "{0} lines of properties, comments, code or math are not imported.",
   "ui.outline_warning_duplicate_title": 'Line {0}: "{1}" appears more than once; each copy becomes its own card.',
   "ui.outline_warning_filename_collision":
     'Line {0}: "{1}" gets the same file name as another heading; a number is added.',
@@ -270,11 +278,14 @@ export const en = {
   "ui.exchange_reason_too_large": "the file is larger than {0} MB",
   "ui.exchange_reason_unsafe": "it contains a DOCTYPE, entity or processing instruction, which are not accepted",
   "ui.exchange_reason_too_big": "it has too many cards, elements or levels",
+  "ui.exchange_reason_too_many_cards_0_1": "it has {0} cards, the limit is {1}",
+  "ui.exchange_reason_too_deep_0_1": "line {0} is more than {1} levels deep",
   "ui.exchange_reason_invalid": "it is not a valid OPML or FreeMind outline",
   "ui.exchange_reason_unreadable": "the file could not be read",
   "ui.exchange_export_opml": "Export as OPML",
   "ui.exchange_export_freemind": "Export as FreeMind (.mm)",
   "ui.exchange_exported": "Exported to {0}",
+  "ui.exchange_exported_one_way_0_1": "Exported to {0}. This file cannot be imported here again: {1}.",
   "ui.exchange_export_failed":
     "The file was not exported. Check that the vault can be written to and the disk has free space, then try again.",
   "ui.ai_status_preparing": "Preparing",
@@ -285,7 +296,7 @@ export const en = {
   "ui.ai_status_failed": "Failed",
   "ui.exchange_export_no_name": "No free file name was found",
   "ui.outline_import_hint":
-    "Paste a heading-only Markdown outline, or generate one with AI from a topic. Each heading becomes a card.",
+    "Paste an outline, or generate one with AI from a topic. Headings (#, ##) or, without headings, list items become cards.",
   "ui.outline_import_text_label": "Outline",
   "ui.outline_import_copy_format": "Copy format instructions",
   "ui.outline_import_format_copied": "Format instructions copied. Paste them to the AI that writes your outline.",
@@ -296,6 +307,8 @@ export const en = {
   "ui.outline_import_preview_empty": "Paste or generate an outline to see the preview.",
   "ui.outline_import_shallow":
     "After creating, run quick research for each subcard, not for the top-level card (a single card is researched itself; uses AI quota)",
+  "ui.outline_import_shallow_off_0":
+    "Quick research will not start: it takes one tree of at most {0} cards. Start the research on the map after adding.",
   "ui.outline_import_add": "Add to mind map",
   "ui.outline_import_placement": "Put it in",
   "ui.outline_import_placement_tree": "This mind map, as a new tree",
@@ -352,6 +365,8 @@ export const en = {
   "ui.tree_proposals_all_merges_0": "Merges are not included ({0}); apply those one by one.",
   "ui.tree_proposals_all_done_0": "Applied: {0}",
   "ui.tree_proposals_all_partly_0_1": "Applied: {0}. Not applied: {1}, each with its reason in the list.",
+  "ui.tree_proposals_pushed_out_0_1":
+    "A map keeps at most {0}. {1} older ones gave way to newer ones and are gone from here; research those cards again and the AI can propose them again.",
   "ui.support_uses_figure_0": "Uses the figure “{0}”",
   "ui.research_plan_failed_0": "Research plan failed, no card started: {0}",
   "ui.research_plan_not_saved_0":
@@ -473,6 +488,7 @@ export const en = {
   "ui.annotation_running_0": "● Running {0} annotations…",
   "ui.annotation_stop": "Stop",
   "ui.annotation_applied_0_1": "Applied {0} annotations · {1}Z to undo",
+  "ui.annotation_applied_0": "Applied {0} annotations",
   "ui.annotation_unapplied_0": "{0} annotations not applied",
   "ui.annotation_clear_all": "Clear all annotations",
   "ui.annotation_reason_changed": "Not applied: the text changed.",
@@ -491,6 +507,9 @@ export const en = {
     "Could not read the AI's reply, so the note is unchanged; your annotations are kept and you can run them again.",
   "ui.annotation_store_failed_0":
     "Annotations are not being saved. New ones are lost when Obsidian closes. Check this file: {0}",
+  "ui.annotation_cleared_0_1": "Cleared {0} annotations · {1}Z to undo",
+  "ui.annotation_undo_edited":
+    "This note was edited after that, and undoing would drop those words, so nothing was changed. To go back, change it by hand in the editing view.",
   "ui.context_ai_image_unavailable": "Cannot read this image. Use a loaded PNG, JPEG, WebP or GIF image.",
   "ui.context_ai_note_changed":
     "The note changed while AI was working. Nothing was written; reopen the shortcut and try again.",
@@ -802,6 +821,7 @@ export const en = {
   "ui.more_options_place_0": "Goes to: {0}",
   "ui.more_options_quick_research": "With quick research",
   "ui.more_options_framework_0": "Framework lines: {0}",
+  "ui.more_options_no_quick_research": "No quick research this time",
   "ui.reader_toggle": "Reader",
   "ui.additional_map_management_actions": "Additional map management actions.",
   "ui.rename_mind_map": "Rename mind map",
@@ -1008,7 +1028,7 @@ export const en = {
     '{0} summary(ies) of unknown origin were updated. To get the old text back, right-click the card before you close Obsidian and choose More > "Open the earlier version".',
   "ui.export_or_share_map": "Export or share map",
   "ui.share": "Share",
-  "ui.share_markdown": "Markdown",
+  "ui.share_markdown": "Markdown (titles and conclusions)",
   "ui.share_png": "Image (PNG)",
   "ui.share_svg": "Vector (SVG)",
   "ui.share_html": "Web page (HTML)",
@@ -1421,10 +1441,13 @@ export const en = {
   "ui.fix_math_formulas": "Fix math formulas in VAM notes",
   "ui.fix_math_none": "No VAM note needs its math formulas fixed.",
   "ui.fix_math_preview_0_1":
-    "{0} VAM note(s) write math as \\(…\\) or \\[…\\], which Obsidian does not render. They will be rewritten to $…$ and $$…$$ in the note body only; frontmatter and code are left alone. Examples: {1}. This cannot be undone here; use Obsidian's File recovery to restore a note.",
+    "{0} VAM note(s) write math as \\(…\\) or \\[…\\], which Obsidian does not render. They will be rewritten to $…$ and $$…$$ in the note body only; frontmatter and code are left alone. Examples: {1}. You can undo it when it is done, and earlier versions are kept until you close Obsidian.",
   "ui.fix_math_start": "Fix formulas",
   "ui.fix_math_done_0": "Fixed math formulas in {0} note(s).",
   "ui.fix_math_done_0_1": "Fixed math formulas in {0} note(s); skipped {1} that changed since the preview.",
+  "ui.fix_math_unsaved_0": "{0} note(s) could not be backed up, so they were not changed.",
+  "ui.fix_math_undone_0": "Put {0} note(s) back as they were.",
+  "ui.fix_math_undone_0_1": "Put {0} note(s) back as they were; {1} changed since, so they were left alone.",
   "ui.organize_workspace_folders": "Organize workspace folders",
   "ui.organize_nothing_to_do": "No maps in the legacy Topics folder need organizing.",
   "ui.organize_only_skipped_0": "Nothing can be moved: {0} unreadable map(s) were skipped and left untouched.",
@@ -1694,7 +1717,7 @@ export const en = {
     "the AI was not shown this card's note in full; select the card and send the message again",
   "ui.map_chat_skip_topic_changed": "the card changed after you sent the message; send it again",
   "ui.map_chat_not_undoable":
-    "Undo takes back this reply’s changes, but not the AI work it started (research, expand, integrate, rating, merge, picture search); that work records its own undo step when it finishes. Once it writes to these cards, this reply can no longer be undone.",
+    "Undo takes back this reply’s changes and stops the AI work it started that is still running (research, expand, integrate, merge, picture search). What that work has written already stays and has its own undo steps. Once it writes to these cards, this reply can no longer be undone.",
   "ui.map_chat_undo_label": "AI chat reply",
   "ui.map_chat_undo_files_changed": "Files have changed since; this cannot be undone.",
   "ui.map_chat_undo_missing": "The changes of this AI reply were saved, but they cannot be undone with Undo.",
@@ -2073,7 +2096,7 @@ export const en = {
   "ui.map_chat_canvas_plan": "Once you confirm the plan, the map appears here.",
   "ui.map_chat_plan_replace_hint": "Sending a new message cancels this plan.",
   "ui.map_chat_plan_irreversible":
-    "Undo takes back the changes, but not the AI work this plan starts. Once that work writes to these cards, this reply can no longer be undone.",
+    "Undo takes back the changes and stops the AI work this plan started that is still running. Once that work writes to these cards, this reply can no longer be undone.",
   "ui.map_chat_plan_mark_delete": "Removes",
   "ui.map_chat_plan_title_applied": "Applied plan",
   "ui.map_chat_plan_title_cancelled": "Cancelled plan",
@@ -3031,6 +3054,8 @@ export const en = {
   "share.leak_category_file-url": "a file:// address",
   "share.leak_category_internal-field": "an internal VAM field name",
   "share.leak_category_model-name": "an AI model name",
+  "share.leak_map_0": "In the map “{0}”",
+  "share.leak_map_0_1": "In the map “{0}”: {1}",
   "share.build_failed": "The file could not be prepared. Close this window and try again.",
   "share.save": "Save as a file",
   "share.saving": "Saving…",
@@ -3059,12 +3084,11 @@ export const en = {
   "share.translate_calls_one": "1 AI call",
   "share.translate_minutes_0": "around {0} minutes",
   "share.translate_minutes_one": "around 1 minute",
-  "share.translate_estimate_cached":
-    "Everything selected was already translated in this session. No new AI calls are needed.",
+  "share.translate_estimate_cached": "Everything selected is already translated. No new AI calls are needed.",
   "share.translate_progress_0_1_2_3_4": "Translating {0}: language {1} of {2}, batch {3} of {4}",
   "share.translate_cancel": "Cancel translation",
   "share.translate_stopped":
-    "Translation cancelled. Nothing was saved. Parts already translated are kept for this session.",
+    "Translation cancelled. Nothing was saved. Parts already translated are kept for the next time.",
   "share.translate_failed_0": "Translation stopped: {0} Nothing was saved.",
   "share.translate_done": "Translation finished. Press “Save file…” to choose where to keep it.",
   "share.translate_results": "Translation results",
@@ -3103,6 +3127,8 @@ export const en = {
   "share.holds_all": "Saved as one file, with the full notes and pictures.",
   "share.holds_notes": "Saved as one file, with the full notes and no pictures.",
   "share.holds_short": "Saved as one file, with only the map and the card summaries.",
+  "share.model_names_title_0": "Places in the file that name an AI model: {0}. Look at them, then decide:",
+  "share.model_names_allow": "Share these names too",
   // Clipboard: copy and paste of branches inside one map
   "ui.clipboard_copy_failed": "The branch was not copied. Select the cards and try again.",
   "ui.clipboard_copy_too_many_0_1": "You can copy {0} cards at a time, and {1} are selected. Copy them in parts.",
@@ -3175,7 +3201,7 @@ export const en = {
     "Up to 3 extra AI calls per new card: web look-up, writing and a picture search; 1 with web research off",
   "ui.settings_max_auto_calls_name": "Most AI calls in one automatic run",
   "ui.settings_max_auto_calls_desc":
-    "Map chat automatic runs stop at about this many AI calls and ask you. The count is an estimate, so a run can use a few more. A picture book gets at least this many (large books are given more, based on their estimate).",
+    "For map chat: an automatic run stops at about this many AI calls and asks you. The count is an estimate, so a run can use a few more. A picture book does not follow this limit: it uses as many calls as its size needs. To limit a book, set “Token limit” under “More settings” when you start it.",
   "ui.settings_max_auto_calls_cost": "A higher limit finishes more in one go and can use more",
   "ui.settings_max_auto_calls_0": "{0} calls",
   "ui.settings_group_notes": "Notes",
@@ -3667,7 +3693,14 @@ export const en = {
   "ui.topic_chat_source_text":
     "This answer drew on your data sources, so you see its changes before they are made; please use the AI chat in the left sidebar.",
   "ui.exchange_reason_invalid_line_0": "it is not a valid OPML or FreeMind outline (line {0})",
+  "ui.exchange_reason_note_too_long_0_1": "the note on line {0} is longer than {1} characters",
+  "ui.exchange_reason_note_start_0":
+    "the note on line {0} starts with --- or holds marks of Visual Agent Map's own files",
+  "ui.exchange_reason_empty": "there are no cards in it",
   "ui.exchange_import_safety": "Only titles and notes were imported; icons, links and styles are not brought in.",
+  "ui.exchange_import_untitled_0_1": 'Rows with content but no title: {0}. Their cards are named "{1}".',
+  "ui.exchange_import_empty_rows_0": "Empty rows left out: {0}.",
+  "ui.exchange_importing_0": "Importing {0} cards, please wait.",
   "ui.invalid_merged_json":
     "The merged contents are not valid JSON: check the quotes, commas and braces, then save again.",
   "ui.note_style_folder_open_failed":
@@ -3760,6 +3793,10 @@ export const en = {
     "Repair failed: “{0}” is a file where a folder should be. Rename or move that file, then repair again.",
   "ui.outline_import_research_gone":
     "Quick research did not start because the imported cards are gone. Select cards and try again.",
+  "ui.outline_draft_about":
+    "You changed this card while AI was writing its summary. “Use this one” replaces the summary the card has now, also one you wrote; Undo takes it back. It uses no more AI. The draft and the old version are kept until you close Obsidian.",
+  "ui.outline_draft_about_preview":
+    "You changed this card while AI was writing its preview. “Use this one” replaces only the preview; the summary you wrote stays. Undo takes it back. It uses no more AI. The draft and the old version are kept until you close Obsidian.",
   "ui.argument_list_sep": ", ",
   "ui.book_button": "Picture book",
   "ui.command_book_pipeline": "Picture book",
@@ -3879,7 +3916,7 @@ export const en = {
   "ui.book_map_keep": "Carry on as before (without the new cards)",
   "ui.book_refused_empty":
     "Not ready to make a picture book yet: the top-level card has no chapter cards under it. Add chapter cards under the top-level card and it will work.",
-  "ui.book_refused_not_stopped": "The picture book is waiting at a check point. Stop it first, then give it up.",
+  "ui.book_refused_not_stopped": "The picture book just changed. Press the button again.",
   "ui.book_refused_notes_busy": "The notes of a chapter are already being applied.",
   "ui.book_refused_drive_running": "The picture book is running. Apply the notes when it stops or finishes.",
   "ui.book_dedupe_done_0_1": "Removed {0} repeated pictures in {1} chapters",
@@ -3913,14 +3950,20 @@ export const en = {
   "ui.book_abandon": "Give up this book",
   "ui.book_remove": "Back to plain mind map",
   "ui.book_abandon_title": "Give up this picture book?",
+  "ui.book_abandon_title_0": "Give up the picture book “{0}”?",
   "ui.book_abandon_body":
     "Chapters already written keep the book's text; what the cards held before the book does not come back. Only this bar, the book plan and the proofreading boxes in the chapters are removed, and the map becomes a normal mind map; other picture-book sections in the notes stay. Press “Picture book” later to start again.",
   "ui.book_abandon_confirm": "Yes, give it up",
   "ui.book_abandon_tree":
     "The book tree leaves the map and its chapter notes move to Unassigned. Your research cards all stay. You can undo this until you close VAM.",
+  "ui.book_abandon_back_0":
+    "{0} of these cards still have an earlier version from before the book. To go back to it, press “with the old text”; the book's text then stays in the earlier versions until you close Obsidian.",
+  "ui.book_abandon_back": "Give up, with the old text",
   "ui.book_remove_title": "Back to a plain mind map?",
+  "ui.book_remove_title_0": "Turn “{0}” back to a plain mind map?",
   "ui.book_remove_body":
     "This book is finished. The chapter cards keep the book's text and pictures; what the cards held before the book does not come back. Only this bar, the book plan and the proofreading boxes in the chapters are removed; other picture-book sections in the notes and the “Still open” page stay, and you can delete them yourself. Press “Picture book” later to start again.",
+  "ui.book_remove_back": "Change back, with the old text",
   "ui.book_abandoned":
     "This is a normal mind map again. The progress bar, the book plan and the proofreading boxes were removed; the chapter text was not changed again, and other picture-book sections in the notes are still there.",
   "ui.book_add_budget_0": "Add budget and continue (about {0}M tokens)",
@@ -4229,6 +4272,9 @@ export const en = {
   "ui.command_parent_conclusions": "Make upper cards state their conclusion",
   "ui.command_maintenance": "Maintenance and diagnostics…",
   "ui.command_old_version": "Open an earlier version of a note…",
+  "ui.command_unused_pictures": "Find unused pictures",
+  "ui.command_unused_pictures_desc":
+    "Lists pictures in your maps' folders that no note or map uses. You pick which ones go to the trash.",
   "ui.book_note_undo_unavailable": "There is nothing to undo.",
   "ui.book_note_undo_refused": "The undo did not go through, so the chapter was not changed.",
   "ui.book_note_undo_none": "Nothing was restored: those paragraphs were edited after the rewrite.",
@@ -4295,6 +4341,7 @@ export const en = {
   "ui.book_pages_old":
     'This can\'t be undone. The old pages are kept until you close Obsidian: right-click the card and choose More > "Open the earlier version".',
   "ui.book_pages_failed_0_1": 'Not rewritten, page text unchanged: {0}. To try again, choose "{1}" on that card.',
+  "ui.book_pages_undo": "Undo puts the old pages back.",
   "ui.book_rerun_tag": "Working",
   "ui.book_panel_lead_sep": ", ",
   "ui.book_panel_reason_unchecked_0": "{0} items could not be checked against a source.",
@@ -4388,6 +4435,7 @@ export const en = {
   "ui.book_bar_back_plan": "Back to the plan",
   "ui.book_bar_unfinished_0": "{0} left for you to look at",
   "ui.book_bar_unchecked": "Written, part of it not fully checked",
+  "ui.book_bar_named_0_1": "Picture book “{0}”: {1}",
   "ui.book_unfinished_open_chapter": "Open this chapter",
   "ui.book_unfinished_open_issue": "See the explanation",
   "ui.book_share_unfinished_0_1": "This book is not finished: {0} to review. Sharing is still allowed.\n{1}",
@@ -4397,6 +4445,8 @@ export const en = {
     "Made a book tree with {0} chapters. Each chapter points back to the card it comes from; nothing was copied.",
   "ui.book_tree_unavailable": "A book tree cannot be added to this map.",
   "ui.book_tree_failed": "Could not make the book tree. The map was left as it was.",
+  "ui.book_tree_over_0_1":
+    "{0} more cards do not become chapters: a book tree starts with {1} at most. To have them in the book, add cards for them once the book tree is there.",
   "ui.book_item_skip": "Skip",
   "ui.book_item_skip_all": "Skip all {0}",
   "ui.book_item_unskip": "Undo",
@@ -4425,6 +4475,10 @@ export const en = {
   "ui.book_one_others_0": "Other changes: {0}",
   "ui.book_one_drop_0": "Leave out “{0}”",
   "ui.book_one_put_back_0": "Put “{0}” back",
+  "ui.book_text_back_0":
+    'This is a normal mind map again, and {0} cards have the text from before the book. The book\'s text stays until you close Obsidian: right-click a card and choose More > "Open the earlier version".',
+  "ui.book_text_back_left_0":
+    "{0} cards keep the book's text: you changed them or locked them, or no earlier version is left.",
   "ui.tree_proof_answer_changed": "The answer changed",
   "ui.history_kept_cards_0": "Done, but these cards were changed since, so they stay as they are: {0}",
   "ui.history_kept_all_cards_0": "Nothing was changed: these cards were changed since, so they stay as they are: {0}",
@@ -4433,7 +4487,7 @@ export const en = {
   "ui.tree_proof_more": "More tree actions",
   "ui.tree_proof_running": "Proofreading  Stop",
   "ui.tree_proof_running_0_1": "Proofreading {0}/{1}  Stop",
-  "ui.tree_proof_pick_title": "Proofread all: which trees",
+  "ui.tree_proof_pick_title": "Proofread all (cards against each other): which trees",
   "ui.tree_proof_pick_start": "Start proofreading",
   "ui.tree_proof_already_running": "Proofread all is already running on this map.",
   "ui.tree_proof_blocked_by_research": "Research all is running on this map. Stop it or wait until it is done.",
@@ -4463,6 +4517,7 @@ export const en = {
   "ui.tree_proof_stopped_0_1": "Proofread all stopped. Cards changed before that: {0} ({1}).",
   "ui.tree_proof_changed_0_1": "Cards changed: {0} ({1}).",
   "ui.tree_grip_label": "Drag to move this whole tree up or down",
+  "ui.tree_pick_on_tab": "Switch it back to Original first",
   "ui.research_all_again": "Re-research all",
   "ui.research_all_outline": "Detailed summary",
   "ui.research_all_outline_pick_title": "Detailed summary: which trees",
@@ -4573,6 +4628,8 @@ export const en = {
   "ui.research_pick_ticked_0_1": "{0} of {1} ticked",
   "ui.research_pick_keeps_own_0":
     "{0} may hold text you wrote. What is yours stays; what may be either is kept folded at the end of the card.",
+  "ui.research_pick_on_tab_0":
+    "Not listed here: {0}, now showing a tab. To include it, switch it back to “Original” first.",
   "ui.research_rest_0": "Finish the other {0} cards",
   "ui.research_blocked_by_refit": "A branch of this map is being rewritten. Stop it or wait until it is done.",
   "ui.research_draft_kept":
@@ -4704,7 +4761,7 @@ export const en = {
   "ui.trust_title": "Trust",
   "ui.trust_low": "Low",
   "ui.trust_low_text":
-    'Not compared with web pages, or with no record of it: what the AI already knew, a quick research without the check against sources (it only reads search results), a research from an older version (a full one too: run it again), or text you wrote or edited. Cards marked "No source found" are Low too. Not necessarily wrong; check before you use it.',
+    'Not compared with web pages, or with no record of it: what the AI already knew, a quick research without the check against sources (it only reads search results), a research from an older version (a full one too: run it again), or text you wrote or changed a number in. Cards marked "No source found" are Low too. Not necessarily wrong; check before you use it.',
   "ui.trust_mid": "Medium",
   "ui.trust_mid_text":
     "Compared with the web pages it cites, but part of it is not confirmed, mostly because a page could not be read. Those sentences are marked in the note. A card put together from other cards is Medium at most.",
@@ -4720,7 +4777,7 @@ export const en = {
   "ui.trust_left_more_0": "and {0} more",
   "ui.trust_left_show": "Show it in the note",
   "ui.trust_note":
-    "If you edit a researched card it goes back to Low, because the new words are not checked. The card colour is yours for sorting; it has nothing to do with trust.",
+    "If you only change the title or the wording of a researched card, its trust stays. Changing a sentence that has a number, or taking out a limit such as “only”, leaves it at Medium at most. Another number, name or web address, the opposite meaning or a new sentence takes it back to Low, because that has not been checked. The card colour is yours for sorting; it has nothing to do with trust.",
   "ui.trust_pick_none": "There is no card to raise.",
   "ui.trust_pick_intro": "Pick only the cards that matter to you; there is no need to do them all.",
   "ui.trust_pick_own": "May hold your own text, which stays",
@@ -5306,6 +5363,7 @@ export const en = {
   "ui.level_hidden_running_0": "{0} in research below",
   "ui.level_hidden_affected_0": "{0} affected below",
   "ui.level_no_text": "No text yet",
+  "ui.level_points_more_0": "{0} more points",
   "ui.recently_removed": "Recently removed",
   "ui.recently_removed_none": "No removed cards",
   "ui.related_cards": "Related cards",
@@ -5473,7 +5531,19 @@ export const en = {
   "ui.draft_drop": "Discard",
   "ui.draft_not_used":
     "It could not be put in place: the card is being changed right now. The draft is still here; try again.",
-  "ui.draft_card_gone": "It could not be put in place: a card it is for is no longer on this map. Copy what you need."
+  "ui.draft_card_gone": "It could not be put in place: a card it is for is no longer on this map. Copy what you need.",
+  "ui.unused_pictures_title": "Unused pictures",
+  "ui.unused_pictures_intro":
+    "No note or map uses these pictures. Tick the ones to move to the trash; you can get them back from there.",
+  "ui.unused_pictures_none":
+    "Every picture in your maps' folders is in use. Pictures kept in other folders are not checked.",
+  "ui.unused_pictures_pick_first": "Pick pictures first",
+  "ui.unused_pictures_trash_0": "Move {0} to trash",
+  "ui.unused_pictures_done_0": "Pictures moved to trash: {0}.",
+  "ui.unused_pictures_done_kept_0_1": "Pictures moved to trash: {0}. Kept, because they are in use now: {1}.",
+  "ui.closed_with_work_0":
+    "You closed the tab of “{0}”, so its AI work stopped too. What was written stays. To go on, open the map again and press the button once more.",
+  "ui.closed_with_work_reopen": "Open it again"
 } as const;
 
 export type TranslationKey = keyof typeof en;

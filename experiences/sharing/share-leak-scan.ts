@@ -220,31 +220,45 @@ export function scanPayloadForLeaks(payload: SharePayload, forbidden: readonly F
 }
 
 /**
- * Where a hit is, for the user only (shown in the dialog, never written to the file): the visible text of one payload
- * node around the first forbidden value it holds, or undefined when the value sits only in markup (an attribute).
+ * Where the hits are, for the user only (shown in the dialog, never written to the file): the visible text of one payload
+ * node around the forbidden values it holds, each text once. One that sits only in markup (an attribute) is an empty text.
  */
-export function leakExcerpt(node: unknown, forbidden: readonly ForbiddenString[], radius = 20): string | undefined {
-  const texts: string[] = [];
+export function leakExcerpts(node: unknown, forbidden: readonly ForbiddenString[], radius = 20): string[] {
+  const found = new Set<string>();
+  const clean = (text: string): string => decodeHtmlEntities(text).replace(/\s+/g, " ").trim();
+  const hitsIn = (text: string, item: ForbiddenString): LeakHit[] => {
+    const hits: LeakHit[] = [];
+    occurrences(text, item.category, item.value, hits);
+    return hits;
+  };
   const visit = (value: unknown, key: string): void => {
-    if (typeof value === "string")
-      texts.push(
-        decodeHtmlEntities((isNoteHtml(key) ? stripHtmlCode(value) : value).replace(/<[^>]*>/g, " "))
-          .replace(/\s+/g, " ")
-          .trim()
-      );
-    else if (Array.isArray(value)) for (const item of value) visit(item, key);
+    if (typeof value === "string") {
+      const parts = (html: string): { text: string; markup: string } => ({
+        text: clean(html.replace(/<[^>]*>/g, " ")),
+        markup: clean((html.match(/<[^>]*>/g) ?? []).join(" "))
+      });
+      const whole = parts(value);
+      // As in the scan above: only link text is let through inside code.
+      const codeFree = isNoteHtml(key) ? parts(stripHtmlCode(value)) : whole;
+      for (const item of forbidden) {
+        const { text, markup } = item.category === "wikilink" ? codeFree : whole;
+        let shown = 0;
+        for (const { index } of hitsIn(text, item)) {
+          // It stands in the text shown for the one before it.
+          if (index < shown) continue;
+          const start = Math.max(0, index - radius);
+          const end = (shown = Math.min(text.length, index + item.value.length + radius));
+          found.add(`${start > 0 ? "…" : ""}${text.slice(start, end)}${end < text.length ? "…" : ""}`);
+        }
+        if (hitsIn(markup, item).length) found.add("");
+      }
+    } else if (Array.isArray(value)) for (const item of value) visit(item, key);
     else if (value && typeof value === "object") for (const [name, item] of Object.entries(value)) visit(item, name);
   };
   visit(node, "");
-  for (const text of texts)
-    for (const item of forbidden) {
-      const hits: LeakHit[] = [];
-      occurrences(text, item.category, item.value, hits);
-      if (!hits.length) continue;
-      const index = hits[0].index;
-      const start = Math.max(0, index - radius);
-      const end = Math.min(text.length, index + item.value.length + radius);
-      return `${start > 0 ? "…" : ""}${text.slice(start, end)}${end < text.length ? "…" : ""}`;
-    }
-  return undefined;
+  return [...found];
 }
+
+/** The first of them, or undefined when the value sits only in markup. */
+export const leakExcerpt = (node: unknown, forbidden: readonly ForbiddenString[]): string | undefined =>
+  leakExcerpts(node, forbidden).find(Boolean);

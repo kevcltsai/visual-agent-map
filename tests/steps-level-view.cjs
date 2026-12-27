@@ -197,6 +197,76 @@ test('逐層看 is what a map opens with; 「摘要全開」 chosen last stays',
   assert.equal(all.view.levels.holds(all.id('A')), false);
 });
 
+// ---- Pictures with cards around them ----
+/** `ids` hang on a picture as an older map has it: a ring of cards, no topic made for the picture. */
+const ringed = (view, ids) => {
+  view.map.canvasItems = [{
+    id: 'pic', kind: 'annotated-image', path: 'pic.png', x: 0, y: -900, w: 720, h: 480,
+    anchors: ids.map((_, i) => ({ id: `at${i}`, at: { kind: 'image-2d', x: 0.1 + 0.1 * i, y: 0.5 } })),
+    relations: ids.map((id, i) => ({ kind: 'related', from: `at${i}`, to: id, ring: true }))
+  }];
+};
+const ringMap = async (cards, below) => {
+  const h = await harness({ more: [...cards, ...below].map(name => [name, 400]) }), { view, id } = h;
+  for (const name of cards) view.map.nodes.find(node => node.id === id(name)).parentId = null;
+  below.forEach((name, i) => { view.map.nodes.find(node => node.id === id(name)).parentId = id(cards[i % cards.length]); });
+  ringed(view, cards.map(id));
+  return h;
+};
+
+test('cards around a picture without a topic of its own are no trees: no area, no name, no tabs, and 閱讀 leaves them in place', async () => {
+  const { view, id } = await ringMap(['P1', 'P2', 'P3'], ['K1', 'K2', 'K3']);
+  assert.deepEqual(plain(view.edgeLayer.zoneTreesNow().map(tree => tree.rootId)), [id('Root')], 'the knowledge tree beside it keeps its area');
+  view.levels.settle();
+  assert.deepEqual(['A', 'P1', 'K1', 'P3', 'K3'].map(name => view.levels.holds(id(name))), [true, false, false, false, false]);
+  // Alone on a map there is nothing to read level by level: the map shows as it is, as it does with a topic for the picture.
+  view.map.nodes = view.map.nodes.filter(node => !['Root', 'A', 'B'].some(name => id(name) === node.id));
+  view.levels.settle();
+  assert.equal(view.levels.holds(id('P1')), false);
+  // One the user gave a tab of its own keeps the area, the only place where its tabs are chosen.
+  view.map.plainTabs = { [id('P2')]: [{ id: 'easy', name: 'Easy', instruction: 'Short sentences.' }] };
+  assert.deepEqual(plain(view.edgeLayer.zoneTreesNow().map(tree => tree.rootId)), [id('P2')]);
+});
+
+test('a picture whose cards have nothing below them is not read as a list of loose topics', async () => {
+  const { view, id } = await ringMap(['P1', 'P2', 'P3', 'P4', 'P5'], []);
+  view.map.nodes = view.map.nodes.filter(node => !['Root', 'A', 'B'].some(name => id(name) === node.id));
+  view.levels.settle();
+  assert.equal(view.levels.holds(id('P1')), false);
+});
+
+test('閱讀 keeps the lines from a picture: to a card that stays where it was, and to one it shows, which the line then meets there', async () => {
+  const { view, id } = await ringMap(['P1', 'P2'], ['K1', 'K2', 'Deep']), { levels, mapCanvas, relationLines: lines } = view;
+  view.map.nodes.find(node => node.id === id('Deep')).parentId = id('A');
+  const edges = mapCanvas.edgesEl = dom.element('g');
+  mapCanvas.stageEl = dom.element('div');
+  const line = (key, from, to, anchor) => {
+    const path = dom.element('path');
+    path.setAttribute = (name, value) => { path[name] = value; };
+    edges.appendChild(path);
+    lines.relationEls.set(key, path);
+    lines.relationData.set(key, { from, to, kind: 'related' });
+    if (anchor) lines.anchorLinks.set(key, { imageId: 'pic', anchorId: from, topicId: to, point: { x: 10, y: 20 }, fromAnchor: true });
+    return path;
+  };
+  const ring = line('ring', 'at0', id('P1'), true), hand = line('hand', 'at1', id('A'), true), between = line('between', id('P1'), id('K2')), read = line('read', id('A'), id('P1'));
+  const deep = line('deep', 'at1', id('Deep'), true);
+  const none = { spineEls: new Map(), refs: { refCardEls: new Map(), refConnectorEls: new Map() } };
+  const hidden = () => [ring, hand, between, read].map(path => path.classList.contains('is-in-levels'));
+  levels.settle();
+  const shown = levels.trees.get(id('Root'));
+  shown.at = { x: 5000, y: 700 };
+  shown.layout = { boxes: new Map([[id('Root'), { x: 0, y: 0, w: 80, h: 60 }], [id('A'), { x: 100, y: 40, w: 300, h: 60 }]]) };
+  levels.afterLines(none);
+  assert.deepEqual(hidden(), [false, false, false, true], 'only a line between two cards that ends on a card shown elsewhere steps back');
+  const ends = hand.d.match(/-?[\d.]+/g).map(Number);
+  assert.deepEqual([ends.at(-2), ends.at(-1) > 740 && ends.at(-1) < 800], [5100, true], 'to the edge of the card where it is read');
+  assert.equal(deep.d, hand.d, 'a card that is only named in the group of another: to that one');
+  levels.at = id('A');
+  levels.afterLines(none);
+  assert.deepEqual(hidden(), [false, true, false, true], 'a card open for reading covers the map: no line to a card that is not there');
+});
+
 test('picking several cards stays in 逐層看: the open card stays open and selected, a press ticks, and when it ends reading goes on', async () => {
   const h = await harness({ more: [['C', 400]] }), { levels, selection } = h.view, press = (id, keys = {}) => levels.press(keys, id, () => levels.open(id));
   h.text('A', 'B', 'C');
@@ -408,7 +478,7 @@ test('a card open for reading: the conclusion right under the title, then why it
 
 test('the switch of an open card has 「建議卡片」 only while there are some; pressed, each can be added or dismissed, or all', () => {
   const { drawReadingPage, SuggestedInView } = replay.loadSource(`import './${base}/level-cards.ts'; export { drawReadingPage } from './${base}/reading-page.ts'; export { SuggestedInView } from './experiences/visual-map/suggested-cards/in-view.ts';`, { obsidian });
-  const card = { id: 'a', title: 'A', line: 'So it is.', points: '', body: '', why: '', kind: '', tag: null, below: [], text: false };
+  const card = { id: 'a', title: 'A', line: 'So it is.', points: '', body: '', why: '', kind: '', tag: null, below: [], bullets: [], text: false };
   const said = [], quiet = { naming: () => false, marks() {}, tools() {}, more() {}, markdown() {}, relatedBack() {}, show: what => said.push(what), suggestedList: (into, titles) => SuggestedInView.prototype.draw.call(offers, into, 'a', titles) };
   const offers = { open: () => said.push('whole'), cards: { add: ([{ titles }]) => said.push(['add', ...titles]), dismiss: ([{ titles }]) => said.push(['drop', ...titles]) } };
   const page = (suggested, show) => { const root = dom.element('div'); drawReadingPage(root, { card, path: [], kids: [], show, suggested, related: true }, quiet); return root; };
@@ -501,7 +571,6 @@ async function groups() {
   const names = ids => [...ids].map(id => h.view.notes.get(id).title);
   const shown = () => ({ at: levels.at && names([levels.at])[0], text: levels.readsText, here: levels.here && names([levels.here])[0], unfolded: names(levels.way.unfolded), asked: names(levels.way.asked) });
   const tree = levels.trees.get(h.id('Root')).tree;
-  levels.lastShown = () => h.id('Root');
   return { ...h, levels, selected, shown, tree, press: title => levels.pressed(tree, h.id(title)), open: (title, how) => levels.open(h.id(title), true, how) };
 }
 test('a press on the whole map opens the group a card stands in, unfolded down to it; never a text', async () => {
@@ -841,7 +910,7 @@ test('the topic of the map opens with the conclusions of the cards below it, lik
   levels.open(root);
   assert.equal(levels.show, 'kids');
   const { drawReadingPage } = replay.loadLevels(`${base}/reading-page.ts`, { obsidian });
-  const card = (id, line) => ({ id, title: id, line, points: '', body: 'Its text.', why: '', kind: '', tag: null, look: {}, change: '', status: '', failed: '', below: [], text: false });
+  const card = (id, line) => ({ id, title: id, line, points: '', body: 'Its text.', why: '', kind: '', tag: null, look: {}, change: '', status: '', failed: '', below: [], bullets: [], text: false });
   const page = show => {
     const into = dom.element('div');
     drawReadingPage(into, { card: card('Root', 'All of it.'), path: [], kids: [card('A', 'What A says.'), card('B', 'What B says.')], show, suggested: [], related: false }, { naming: () => false, marks() {}, tools() {}, more() {}, markdown() {}, relatedBack() {} });
@@ -862,7 +931,7 @@ test('a card with a text is read without buttons to edit it; one without a text 
   const { drawReadingPage } = replay.loadLevels(`${base}/reading-page.ts`, { obsidian });
   const drawn = more => {
     const into = dom.element('div'), at = [];
-    const card = { id: 'a', title: 'A', line: 'So it is.', points: '', body: '', why: '', kind: '', tag: null, below: [], text: false, ...more };
+    const card = { id: 'a', title: 'A', line: 'So it is.', points: '', body: '', why: '', kind: '', tag: null, below: [], bullets: [], text: false, ...more };
     drawReadingPage(into, { card, path: [], kids: [], show: 'text', suggested: [], related: false }, { naming: () => false, marks() {}, tools: el => at.push(['tools', el.parent.cls]), more: el => at.push(['more', el.cls]), markdown() {}, relatedBack() {} });
     return plain(at);
   };

@@ -7,6 +7,7 @@ const S = require('./support.cjs');
 const machine = S.load('core/book-pipeline/machine.ts', { obsidian: S.obsidian });
 const trees = S.load('core/share-trees.ts', { obsidian: S.obsidian });
 class FileSystemAdapter { getBasePath() { return '/Users/me/Vault'; } }
+const shareBook = S.load('experiences/sharing/share-book.ts', { obsidian: S.obsidian });
 const exporterModule = S.load('experiences/sharing/share-exporter.ts', {
   obsidian: { ...S.obsidian, FileSystemAdapter, Component: class { load() {} unload() {} addChild() {} removeChild() {} } }
 });
@@ -50,14 +51,26 @@ for (const [name, kind, stored] of [['illustrated book', 'illustrated', undefine
     assert.deepEqual(ids(share(book, 'map')), ['b', 'b1', 'b2']);
     const ebook = share(book, 'ebook');
     assert.deepEqual(ids(ebook), ['b', 'b1', 'b2']);
-    assert.equal(exporterModule.bookKindOfRun(book.map), stored);
-    assert.equal(exporterModule.isIllustratedBook(book), true);
+    assert.equal(shareBook.bookKindOfRun(book.map), stored);
+    assert.equal(shareBook.isIllustratedBook(book), true);
     const research = trees.restrictSourceToTree(full, 'k');
     assert.deepEqual(ids(share(research, 'map')), ['k', 'k1', 'k2']);
-    assert.equal(exporterModule.isIllustratedBook(research), false, 'the research file is an ordinary mind map, not a book');
+    assert.equal(shareBook.isIllustratedBook(research), false, 'the research file is an ordinary mind map, not a book');
     assert.equal('bookPipeline' in research.map, false);
   });
 }
+
+test('two book trees: each is shared with its own book, whichever one is open', () => {
+  const books = S.load('core/book-pipeline/books.ts');
+  const more = { nodes: [...nodes(), card('c', null, { treeKind: 'book' }), card('c1', 'c')], bookPipeline: run('atlas') };
+  const full = source(more);
+  books.openBook(full.map, 'c');
+  full.map.bookPipeline = { ...S.plain(machine.newBookPipeline({ runId: 'r2', order: ['c1'], now: 'n', budgetLimit: 300, tokenLimit: 10_000_000 })), kind: 'figures' };
+  const first = trees.restrictSourceToTree(full, 'b'), second = trees.restrictSourceToTree(full, 'c');
+  assert.equal(shareBook.bookKindOfRun(first.map), 'atlas', 'the one put aside');
+  assert.equal(shareBook.bookKindOfRun(second.map), 'figures');
+  for (const one of [first, second]) assert.equal('bookPipelines' in one.map || 'activeBookId' in one.map, false, 'the other book does not travel');
+});
 
 test('the whole map keeps every card, and the original source is never changed', () => {
   const full = source({ bookPipeline: run() });
@@ -72,8 +85,8 @@ test('of several trees, one of them a book, the whole map is shared as a mind ma
   const full = source({ bookPipeline: run() });
   const choices = pick.treeChoices(full);
   const whole = pick.sourceForChoice(full, choices.at(-1));
-  assert.equal(exporterModule.sharedAsBook(whole), false);
-  assert.equal(exporterModule.shareTitleOf(whole), 'Map', "the map's own name, not the book's");
+  assert.equal(shareBook.sharedAsBook(whole), false);
+  assert.equal(shareBook.shareTitleOf(whole), 'Map', "the map's own name, not the book's");
   for (const layout of [undefined, 'ebook', 'map']) {
     const file = share(whole, layout);
     assert.equal(file.payload.nodes.length, 6, `${layout}: every card`);
@@ -81,12 +94,12 @@ test('of several trees, one of them a book, the whole map is shared as a mind ma
     assert.equal(file.payload.title, 'Map');
   }
   const book = pick.sourceForChoice(full, choices.find(choice => choice.tree?.type === 'book'));
-  assert.equal(exporterModule.sharedAsBook(book), true);
-  assert.equal(exporterModule.shareTitleOf(book), 'Coffee book');
+  assert.equal(shareBook.sharedAsBook(book), true);
+  assert.equal(shareBook.shareTitleOf(book), 'Coffee book');
   // A map that is only a book has no first step and stays a book.
   const only = trees.restrictSourceToTree(full, 'b');
   assert.deepEqual(S.plain(pick.treeChoices(only)), []);
-  assert.equal(exporterModule.sharedAsBook(only), true);
+  assert.equal(shareBook.sharedAsBook(only), true);
   assert.equal('everyTree' in full, false, 'the source given in is not changed');
 });
 

@@ -78,6 +78,8 @@ export { bookEtaText, bookFootText, bookProgressAnswerText, bookSayText };
 export type BookBarMode = "planning" | "gate1" | "writing" | "gate2" | "done" | "stopped" | "budget" | "changed";
 
 export interface BookBarState {
+  /** The book's name, on a map with several book trees: the bar and its questions say which book they are about. */
+  book?: string;
   mode: BookBarMode;
   /** The phase the run is in (the stopped line names it). */
   phase: BookPipelineData["phase"];
@@ -610,7 +612,15 @@ export interface BookBarActions {
   /** The map changed: "plan again" (the restart path) and "carry on as before"; the bar shows both only in that state. */
   mapChanged?: { replan: () => void; keep: () => void };
   /** "Give up this book" (stopped) and "remove the picture book" (done): the in-bar confirmation card (`ownTree`: the book's cards leave the map); a bar drawn without it shows no such button. */
-  abandon?: { asking: boolean; ownTree?: boolean; ask: () => void; cancel: () => void; confirm: () => void };
+  abandon?: {
+    asking: boolean;
+    ownTree?: boolean;
+    /** How many cards can get their text from before the book back; none: that is not offered. */
+    textBack?: number;
+    ask: () => void;
+    cancel: () => void;
+    confirm: (textBack?: boolean) => void;
+  };
   /** The budget bar's one button: the run continues with these tokens added (the amount the bar computed). */
   addBudget: (extra: number) => void;
   confirmGate1: () => void;
@@ -695,7 +705,7 @@ export function bookTitleText(state: BookBarState): string {
                 : state.mode === "done" && state.ai.unchecked
                   ? t("ui.book_bar_unchecked")
                   : t(PHASE_KEY[state.mode]);
-  return t("ui.book_bar_title_0", word);
+  return state.book ? t("ui.book_bar_named_0_1", state.book, word) : t("ui.book_bar_title_0", word);
 }
 
 /** The top progress bar. `parent` is the map's toolbar; the caller decides it is a book-pipeline map. */
@@ -820,25 +830,26 @@ export function renderBookBar(parent: HTMLElement, state: BookBarState, actions:
     const settings = makeButton(buttons, t("ui.book_settings_view"), "vam-book-settings-view", actions.showSettings);
     buttons.insertBefore(settings, firstStop);
   }
-  if (
-    actions.abandon &&
-    !state.again &&
-    (state.mode === "stopped" || state.mode === "budget" || state.mode === "done")
-  ) {
+  // At a check point nothing runs, so the book can be given up there too.
+  const waiting = state.mode === "gate1" && !state.rerun && state.updating === undefined;
+  const canAbandon = waiting || state.mode === "stopped" || state.mode === "budget" || state.mode === "done";
+  if (actions.abandon && !state.again && canAbandon) {
     const abandon = actions.abandon;
     const ask = makeButton(
       buttons,
       t(state.mode === "done" ? "ui.book_remove" : "ui.book_abandon"),
-      state.mode === "budget" ? "vam-book-link vam-book-abandon" : "vam-book-abandon",
+      waiting || state.mode === "budget" ? "vam-book-link vam-book-abandon" : "vam-book-abandon",
       abandon.ask
     );
     ask.setAttr("aria-expanded", String(abandon.asking));
   }
-  if (actions.abandon?.asking && (state.mode === "stopped" || state.mode === "budget" || state.mode === "done")) {
+  if (actions.abandon?.asking && canAbandon) {
     const abandon = actions.abandon;
     // A finished book is not given up: its own words, and the confirm is not a warning.
     const done = state.mode === "done";
-    const title = t(done ? "ui.book_remove_title" : "ui.book_abandon_title");
+    const title = state.book
+      ? t(done ? "ui.book_remove_title_0" : "ui.book_abandon_title_0", state.book)
+      : t(done ? "ui.book_remove_title" : "ui.book_abandon_title");
     const card = bar.createDiv("vam-book-abandon-card");
     card.setAttr("role", "group");
     card.setAttr("aria-label", title);
@@ -846,14 +857,19 @@ export function renderBookBar(parent: HTMLElement, state: BookBarState, actions:
     card.createEl("p", {
       text: t(done ? "ui.book_remove_body" : abandon.ownTree ? "ui.book_abandon_tree" : "ui.book_abandon_body")
     });
+    if (abandon.textBack) card.createEl("p", { text: t("ui.book_abandon_back_0", abandon.textBack) });
     const row = card.createDiv("vam-book-abandon-actions");
     makeButton(row, t("ui.cancel"), "vam-book-abandon-cancel", abandon.cancel);
     makeButton(
       row,
       t(done ? "ui.book_remove" : "ui.book_abandon_confirm"),
       `${done ? "mod-cta" : "mod-warning"} vam-book-abandon-confirm`,
-      abandon.confirm
+      () => abandon.confirm()
     );
+    if (abandon.textBack)
+      makeButton(row, t(done ? "ui.book_remove_back" : "ui.book_abandon_back"), "vam-book-abandon-back", () =>
+        abandon.confirm(true)
+      );
   }
   if (actions.fixAgain?.asking && !actions.abandon?.asking && state.fixAgain && !state.again)
     renderFixAgainCard(bar, state.fixAgain, actions.fixAgain);

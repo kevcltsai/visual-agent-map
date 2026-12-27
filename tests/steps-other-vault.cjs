@@ -285,3 +285,11 @@ test('a split branch takes its map\'s list along', () => {
   const source = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/branch-split/branch-split.ts'), 'utf8');
   assert.match(source, /createMap\(title, \[\], map\.id\)/);
 });
+test('a folder the user added that is too large: a message nothing matches gets its newest notes; a remembered vault and a card get none', inWorld(async w => {
+  for (const [i, name] of ['old', 'new'].entries()) fs.utimesSync(put(path.join(w.brain, `${name}.md`), '買菜'), 1000 + i, 1000 + i);
+  const vague = { topics: [{ own: '幫我看看', message: true }], fits: () => false };
+  const { groups } = await read(w, [{ path: w.brain, label: 'Brain' }], vague);
+  same(names(groups[0]), ['Brain/new.md', 'Brain/old.md']);
+  same((await read(w, [auto(w.brain)], vague)).groups, []);
+  same((await read(w, [{ path: w.brain, label: 'Brain' }], { ...vague, topics: [{ own: '量子穿隧' }] })).groups, []);
+}));

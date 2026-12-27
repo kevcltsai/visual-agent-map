@@ -431,3 +431,9 @@ function close(
 /** Where one line has no room for all of a long name: the word before its colon, which most long ones start with. */
 export const shortName = (title: string): string =>
   textWidth(title, 1) > 12 ? (/^(.{2,}?)(?:：|:\s)/.exec(title)?.[1] ?? title) : title;
+/** The card itself where it is drawn, else the nearest one above it that is. */
+export function lastShown(tree: LevelTree, layout: WholeLayout, id: string): string {
+  let shown = id;
+  while (!layout.boxes.has(shown)) shown = tree.parent(shown) ?? tree.rootId;
+  return shown;
+}

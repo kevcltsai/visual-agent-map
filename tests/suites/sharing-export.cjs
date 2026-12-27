@@ -27,6 +27,7 @@ class FakeEl {
 const el = (tag, attrs, children, text) => new FakeEl(tag, attrs, children, text);
 const tags = root => root.children.flatMap(child => [child.localName, ...tags(child)]);
 
+const shareBook = load('experiences/sharing/share-book.ts');
 test('share dom: scrub removes script-capable elements, handlers, private URLs and Obsidian chrome; keeps safe content', () => {
   const root = el('div', {}, [
     el('script'), el('iframe', { src: 'https://x.example' }), el('object'), el('form'),
@@ -686,7 +687,7 @@ test('share file name: an illustrated book is suggested under its root card titl
   const module = load('experiences/sharing/share-exporter.ts', { obsidian: { ...obsidian, FileSystemAdapter, Component: class { load() {} unload() {} addChild() {} removeChild() {} } } });
   const build = load('experiences/sharing/share-build.ts', { obsidian });
   const map = { id: 'map-1', title: 'New mind map', nodes: [{ id: 'a', path: 'A.md', parentId: null }], bookPipeline: {} };
-  const name = (title, m = map) => build.shareFileName(module.shareTitleOf({ map: m, notes: new Map([['a', { title }]]) }));
+  const name = (title, m = map) => build.shareFileName(shareBook.shareTitleOf({ map: m, notes: new Map([['a', { title }]]) }));
   assert.equal(name('咖啡從種子到杯子'), '咖啡從種子到杯子.html');
   assert.equal(name('  Plan: "A/B"?*<>|\\ end.. '), 'Plan A B end.html');
   assert.equal(name('  '), 'New mind map.html');
@@ -697,7 +698,7 @@ test('share exporter: the suggested file name is the book title, cleaned; an unt
   const exporter = load('experiences/sharing/share-exporter.ts', { obsidian });
   const build = load('experiences/sharing/share-build.ts');
   const map = { id: 'm', title: 'New mind map', nodes: [{ id: 'a', path: 'A.md', parentId: null }] };
-  const nameOf = (m, title) => build.shareFileName(exporter.shareTitleOf({ map: m, notes: new Map([['a', { title }]]) }));
+  const nameOf = (m, title) => build.shareFileName(shareBook.shareTitleOf({ map: m, notes: new Map([['a', { title }]]) }));
   const book = { ...map, bookPipeline: {} };
   assert.equal(nameOf(book, '咖啡從種子到杯子'), '咖啡從種子到杯子.html');
   assert.equal(nameOf(book, 'Why: A/B? <x> "q" | *'), 'Why A B x q.html');
@@ -1052,6 +1053,46 @@ test('share exporter: an outside data folder of this map (as typed, and its real
     }
     assert.deepEqual(plain(run('/elsewhere/zzz').leakCategories), [], 'only this map\'s folders are forbidden');
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+});
+
+test('share: names of AI models are shared when the user has seen every place and says so; any other find still blocks', async () => {
+  class FileSystemAdapter { getBasePath() { return '/Users/me/Vault'; } }
+  const module = load('experiences/sharing/share-exporter.ts', { obsidian: { ...obsidian, FileSystemAdapter, Component: class { load() {} unload() {} addChild() {} removeChild() {} } } });
+  const node = (id, name) => ({ id, path: `Folder/${name}.md`, parentId: null, x: 0, y: 0, collapsed: false });
+  const map = { id: 'map-1', title: 'Map', outputLanguage: 'en', viewport: { x: 0, y: 0, zoom: 1 }, nodes: [node('a', 'Aa'), node('b', 'Bb')] };
+  const note = (title, summary) => ({ title, summary, status: 'idea', model: 'claude-opus-9' });
+  const made = summary => new module.ShareExporter({ vault: { adapter: new FileSystemAdapter(), getName: () => 'V' }, loadLocalStorage: () => null }, { map, notes: new Map([['a', note('First', summary)], ['b', note('Comparing claude-opus-9', 'fine')]]), mapPath: 'Folder/Map.md' }, { vamVersion: '1', language: 'en' });
+  const short = { includeDetail: false, includeImages: false };
+  const text = `We asked claude-opus-9 first. ${'x '.repeat(60)}Then claude-opus-9 again.`;
+  const blocked = made(text).assemble(short);
+  assert.equal(blocked.html, undefined, 'not without the user');
+  assert.deepEqual(plain(blocked.leakCategories), ['model-name']);
+  const allowed = made(text).assemble({ ...short, allowModelNames: true });
+  assert.ok(allowed.html?.includes('claude-opus-9'));
+  assert.equal(allowed.modelNames.length, 3, 'every place, two in one card'); assert.match(allowed.modelNames[1].excerpt, /Then claude-opus-9 again/);
+  // In code and in an attribute too: what is not listed is not agreed to.
+  const { leakExcerpts } = load('experiences/sharing/share-leak-scan.ts');
+  const names = [{ category: 'model-name', value: 'claude-opus-9' }];
+  assert.deepEqual(plain(leakExcerpts({ detailHtml: '<p>Run <code>claude-opus-9</code> now</p><pre>x</pre><img alt="claude-opus-9">' }, names)), ['Run claude-opus-9 now x', '']);
+  for (const other of ['see Folder/Aa.md', '/Users/me/Vault/x', 'app://x', 'relevance-tier']) {
+    const both = made(`${text} ${other}`).assemble({ ...short, allowModelNames: true });
+    assert.equal(both.html, undefined, other); assert.equal(both.modelNames, undefined); assert.ok(both.leakCategories.length > 1);
+  }
+  // The dialog, on the real exporter: the list, the box, and the box again after the content changes.
+  const exporter = made(text); exporter.ensureRendered = async () => {}; exporter.ensureImages = async () => {};
+  const h = modalHarness({ exporter }); h.modal.open(); await tick(); await tick();
+  const box = () => h.find(h.modal.warningsEl, i => i.tag === 'input');
+  assert.match(h.text(), /name an AI model: 3/); assert.match(h.text(), /Comparing claude-opus-9/);
+  assert.doesNotMatch(h.text(), /Not saved/); assert.equal(h.button('Save as a file').disabled, true);
+  box().checked = true; box().listeners.change();
+  assert.equal(h.button('Save as a file').disabled, false); assert.equal(box().checked, true); assert.match(h.text(), /name an AI model: 3/);
+  // A translation brings a place the user has not seen: asked again.
+  h.modal.translationArg = () => { exporter.source.notes.get('b').summary = 'claude-opus-9 in another language'; return undefined; };
+  h.modal.applyTranslation(); h.modal.render();
+  assert.equal(box().checked, false); assert.equal(h.button('Save as a file').disabled, true); assert.match(h.text(), /name an AI model: 4/);
+  box().checked = true; box().listeners.change(); assert.equal(h.button('Save as a file').disabled, false);
+  h.modal.restart(); await tick(); await tick();
+  assert.equal(box().checked, false, 'other content is asked about again'); assert.equal(h.button('Save as a file').disabled, true);
 });
 
 test('share exporter: an outside folder path with & is blocked when the page text carries it as an HTML entity', () => {
@@ -1473,7 +1514,7 @@ test('ebook format: the book kind is written only for figures and atlas; illustr
 });
 
 test('share exporter: bookKindOfRun gives the stored kind of a usable run and nothing for illustrated, no run, an older or unreadable run', () => {
-  const { bookKindOfRun } = load('experiences/sharing/share-exporter.ts', { obsidian: { ...obsidian, FileSystemAdapter: class {}, Component: class {} } });
+  const { bookKindOfRun } = shareBook;
   const run = extra => ({ v: 1, runId: 'r', phase: 'writing', status: 'running', order: [], globalPlanned: false, attempts: { global: 0 }, revisions: {}, revision: 0, budget: { used: 0, limit: 300 }, startedAt: 'x', phaseStartedAt: 'x', ...extra });
   assert.equal(bookKindOfRun({ bookPipeline: run({ kind: 'atlas' }) }), 'atlas');
   assert.equal(bookKindOfRun({ bookPipeline: run({ kind: 'figures' }) }), 'figures');
@@ -1482,7 +1523,7 @@ test('share exporter: bookKindOfRun gives the stored kind of a usable run and no
 });
 
 test('share exporter: the kind comes from the book tree\'s own root, not the whole map; a kind it cannot read is said, not guessed', () => {
-  const { bookKindOfSource } = load('experiences/sharing/share-exporter.ts', { obsidian: { ...obsidian, FileSystemAdapter: class {}, Component: class {} } });
+  const { bookKindOfSource } = shareBook;
   const run = kind => ({ v: 1, runId: 'r', phase: 'writing', status: 'running', order: [], globalPlanned: false, attempts: { global: 0 }, revisions: {}, revision: 0, budget: { used: 0, limit: 300 }, startedAt: 'x', phaseStartedAt: 'x', kind });
   // Two books on one map: the active run says atlas, but this tree's root says figures.
   const two = { nodes: [{ id: 'r', parentId: null }, { id: 'b', parentId: null, treeKind: 'book' }, { id: 'c', parentId: 'b' }], bookPipeline: run('atlas') };
@@ -1502,10 +1543,10 @@ test('share exporter: isIllustratedBook is true for a bookPipeline, or for any c
   const module = load('experiences/sharing/share-exporter.ts', { obsidian: { ...obsidian, FileSystemAdapter: class {}, Component: class {} } });
   const map = { id: 'm', nodes: [] };
   const plainNotes = new Map([['a', { title: 'A' }]]);
-  assert.equal(module.isIllustratedBook({ map, notes: plainNotes, mapPath: 'x' }), false);
-  assert.equal(module.isIllustratedBook({ map: { ...map, bookPipeline: {} }, notes: plainNotes, mapPath: 'x' }), true);
-  assert.equal(module.isIllustratedBook({ map, notes: new Map([['a', { title: 'A' }], ['b', { title: 'B', bookRole: 'chapter' }]]), mapPath: 'x' }), true);
-  assert.equal(module.isIllustratedBook({ map, notes: new Map([['a', { title: 'A', bookRole: '' }]]), mapPath: 'x' }), false, 'an empty role is no role');
+  assert.equal(shareBook.isIllustratedBook({ map, notes: plainNotes, mapPath: 'x' }), false);
+  assert.equal(shareBook.isIllustratedBook({ map: { ...map, bookPipeline: {} }, notes: plainNotes, mapPath: 'x' }), true);
+  assert.equal(shareBook.isIllustratedBook({ map, notes: new Map([['a', { title: 'A' }], ['b', { title: 'B', bookRole: 'chapter' }]]), mapPath: 'x' }), true);
+  assert.equal(shareBook.isIllustratedBook({ map, notes: new Map([['a', { title: 'A', bookRole: '' }]]), mapPath: 'x' }), false, 'an empty role is no role');
 });
 
 test('share exporter assemble: layout map on a book writes book.open map; a book role alone is enough; an ordinary map never carries book', () => {

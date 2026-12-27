@@ -10,6 +10,7 @@ import type { BookChapterReview } from "./book-chapter-review";
 import { bookRerunMenuReason, chapterPagesOf, chapterPagesPlan } from "./book-pipeline-rerun";
 import { refusedWithoutWeb } from "./web-switch";
 import type { BookBarActions } from "./book-pipeline-ui";
+import { RewriteUndo } from "./book-rewrite-undo";
 import type { MapSession } from "./session/map-session";
 import { keepSubmenuBeside } from "./submenu-beside";
 
@@ -40,15 +41,21 @@ export interface BookChapterRewriteHost {
 }
 
 /**
- * How the rewrite of the chapter pages ended: the pages written (`done`; this write is no undo step, so it says where the old ones are) and
+ * How the rewrite of the chapter pages ended: the pages written (`done`; with `undo` they go back in one step, else it says where the old ones are) and
  * the ones that kept their text (`failed`, their names). `stopped` null: an error ended it, and only written pages are worth a word.
  */
-export function pagesEnded(done: number, stopped: boolean | null, failed: string, skipText: string): string {
+export function pagesEnded(
+  done: number,
+  stopped: boolean | null,
+  failed: string,
+  skipText: string,
+  undo = false
+): string {
   const end = t("ui.sentence_end");
   if (stopped === null && !done) return "";
   return [
     stopped ? t("ui.book_pages_stopped", done) + end : done ? t("ui.book_pages_done", done) + skipText + end : "",
-    done ? t("ui.book_pages_old") : "",
+    done ? t(undo ? "ui.book_pages_undo" : "ui.book_pages_old") : "",
     failed ? t("ui.book_pages_failed_0_1", failed, t("ui.book_card_menu_rerun")) : ""
   ]
     .filter(Boolean)
@@ -83,7 +90,7 @@ export class BookChapterRewrite {
   pagesOf(node: MapNode): { id: string; number: number; path: string }[] | undefined {
     const path = this.host.session.path;
     const map = this.host.session.map;
-    const root = map ? bookScopeRoot(map.nodes) : undefined;
+    const root = map ? bookScopeRoot(map) : undefined;
     if (!path || !map || !root || node.id !== root.id || !this.host.hasBookPipeline()) return undefined;
     const read = readBookPipeline(map);
     if (read.kind !== "usable") return undefined;
@@ -247,6 +254,11 @@ export class BookChapterRewrite {
       this.pagesRun = { path, index: 1, total: ids.length };
       this.host.render();
       let reached = 0;
+      const undos: RewriteUndo[] = [];
+      for (const [at, id] of ids.entries()) {
+        const undo = await this.host.review.undoOf(path, { id, path: paths[at] ?? "" });
+        if (undo) undos.push(undo);
+      }
       // By the text now in the notes: a page whose AI steps all failed ends its rerun too, with the old text.
       const ended = async (stopped: boolean | null): Promise<string> => {
         const same: number[] = [];
@@ -257,7 +269,11 @@ export class BookChapterRewrite {
           else same.push(page.number);
         }
         const skipText = skipped.length ? t("ui.book_pages_done_skip", this.pagesLabels(skipped)) : "";
-        return pagesEnded(done, stopped, stopped ? "" : this.pagesLabels(same), skipText);
+        const step = await RewriteUndo.endAll(undos, t("ui.book_pages_menu")).catch(() => undefined);
+        // Another map is open: its history is not the place for this step.
+        const undo = !!step && current();
+        if (step && undo) this.host.session.history.push(step);
+        return pagesEnded(done, stopped, stopped ? "" : this.pagesLabels(same), skipText, undo);
       };
       try {
         const result = await this.host.plugin.rewriteBookChapterPages(path, ids, index => {

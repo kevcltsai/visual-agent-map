@@ -5,6 +5,7 @@ const { load, fixture, DEFAULT_SETTINGS, obsidian, core, plain, withExpansionCoo
 const dom = require('./support-dom.cjs');
 const { watchDone } = require('./support-just-done.cjs');
 const { bookTreeRemoval } = load('experiences/visual-map/book-tree-removal.ts', { obsidian });
+const { integrityFpRaw } = load('core/book-pipeline/body-integrity.ts');
 const { BookWaitView, typingIn } = load('experiences/visual-map/book-wait-view.ts', { obsidian });
 const TOPICS = 'Agent Workspace/Topics';
 const MAP = `${TOPICS}/map-u/Map.md`;
@@ -62,8 +63,9 @@ async function harness() {
   await repo.updateNote(doc.nodes[4].path, { detail: 'Words I typed in the chapter myself.' });
   await repo.updateNote(doc.nodes[6].path, { detail: 'My own page, not from the AI.' });
   await repo.rebuildDerivedData();
+  const notices = [];
   class Modal extends dom.makeModal() { open() { super.open(); dom.dismiss(this); } }
-  const { VisualAgentMapView } = load('main.ts', { obsidian: { ...obsidian, Modal, Notice: dom.makeNotice([]) } }, { createFragment: dom.createFragment });
+  const { VisualAgentMapView } = load('main.ts', { obsidian: { ...obsidian, Modal, Notice: dom.makeNotice(notices) } }, { createFragment: dom.createFragment });
   const plugin = withExpansionCoordinator({
     repo, settings, running: new Set(), logs: { appendLog() {} }, mutate: work => work(),
     rebuildDerivedData: async (scope, scoped = repo) => { await scoped.rebuildDerivedData(Array.isArray(scope) ? { roots: [], paths: scope } : scope); },
@@ -74,7 +76,7 @@ async function harness() {
   view.mapCamera.focusNode = () => {}; view.openDetails = () => {}; view.render = () => {};
   view.mapWrite.hydrate = async () => { view.notes = new Map((await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path).catch(() => null)]))).filter(e => e[1])); };
   await view.mapWrite.hydrate();
-  return { view, repo, contents, ids };
+  return { view, repo, contents, ids, notices };
 }
 // The order of the properties may differ after a note went away and came back; every line is there.
 const lines = text => text.split('\n').filter(line => !line.startsWith('updated: ')).sort();
@@ -108,8 +110,24 @@ test('giving up on the real map: the book leaves, every note is still a file wit
   assert.equal(h.contents.size, files);
 });
 
-// Found 2026-12-27 by the guard of support-map-words.cjs: the notes stay in Unassigned, the words of a bracket over the chapters go. Take `todo` off with the repair.
-test('giving up a book keeps the words the user wrote over its chapters', { todo: 'the words of the bracket are lost' }, async () => {
+test('what the user wrote over the chapters stays on the map: a bracket, and a text block that hung on a chapter', async () => {
+  const h = await harness();
+  const over = [h.ids['Chapter heat'], h.ids['Chapter rain']];
+  const items = [
+    { id: 'sum-1', kind: 'summary', parentId: h.ids.Book, members: over, text: 'Words over two chapters' },
+    { id: 'txt-1', kind: 'text', text: 'Words beside a chapter', x: 900, y: 40, parentId: over[0] }
+  ];
+  await h.repo.updateMap(MAP, map => { map.canvasItems = structuredClone(items); });
+  h.view.map = await h.repo.readMap(MAP);
+  assert.equal(h.view.map.canvasItems.length, 2);
+  await h.view.topicRemoval.removeBookTree(MAP, 'run-1');
+  const after = await h.repo.readMap(MAP);
+  assert.deepEqual(plain((after.canvasItems ?? []).map(i => [i.kind, i.text])).sort(), [['text', 'Words beside a chapter'], ['text', 'Words over two chapters']]);
+  await h.view.historyTravel.travel(false);
+  assert.deepEqual(plain((await h.repo.readMap(MAP)).canvasItems.map(i => i.id)).sort(), ['sum-1', 'txt-1']);
+});
+
+test('giving up a book keeps the words the user wrote over its chapters', async () => {
   const h = await harness();
   await h.repo.updateMap(MAP, map => { map.canvasItems = [
     { id: 's', kind: 'summary', parentId: h.ids.Book, members: [h.ids['Chapter heat'], h.ids['Chapter rain']], text: 'Read these first' },
@@ -118,6 +136,47 @@ test('giving up a book keeps the words the user wrote over its chapters', { todo
   h.view.map = await h.repo.readMap(MAP);
   assert.equal(await h.view.topicRemoval.removeBookTree(MAP, 'run-1'), true);
   assert.deepEqual(plain((await h.repo.readMap(MAP)).canvasItems.map(item => item.text)).sort(), ['Ask Ann', 'Read these first']);
+});
+
+test('deleting the book tree like any other branch does not leave its record on the finished book beside it; undo gives both back', async () => {
+  const h = await harness();
+  const other = await h.repo.createNote('Finished', 'gpt-6-luna', h.view.map, MAP, 'workspace');
+  const chapter = await h.repo.createNote('Finished chapter', 'gpt-6-luna', h.view.map, MAP, 'workspace');
+  Object.assign(other, { parentId: null, treeKind: 'book' }); chapter.parentId = other.id;
+  await h.repo.updateMap(MAP, map => {
+    map.nodes.push(other, chapter);
+    map.bookPipelines = { 'book-1': { ...map.bookPipeline, runId: 'finished', phase: 'done', status: 'idle', order: [other.id, chapter.id], accepted: [other.id, chapter.id] } };
+    map.activeBookId = h.ids.Book;
+  });
+  h.view.map = await h.repo.readMap(MAP);
+  await h.view.mapWrite.hydrate();
+  await h.view.topicRemoval.removeToUnassigned(h.view.map.nodes.find(n => n.id === h.ids.Book), true);
+  const after = await h.repo.readMap(MAP);
+  assert.ok(!after.nodes.some(n => n.id === h.ids.Book));
+  assert.equal(after.bookPipeline.runId, 'finished', 'the bar is about the book that is there');
+  assert.equal(await h.view.topicRemoval.removeBookTree(MAP, 'run-1'), false, 'giving up the deleted one takes nothing away');
+  assert.ok((await h.repo.readMap(MAP)).nodes.some(n => n.id === other.id), 'the finished book stays');
+  await h.view.historyTravel.travel(false);
+  const back = await h.repo.readMap(MAP);
+  assert.equal(back.bookPipeline.runId, 'run-1');
+  assert.ok(back.nodes.some(n => n.id === h.ids.Book));
+});
+
+test('deleting the book tree while it is written can be undone after the run saved, and the book is open again', async () => {
+  const h = await harness();
+  const run = extra => map => { map.bookPipeline = { ...map.bookPipeline, status: 'running', ...extra }; };
+  await h.repo.updateMap(MAP, run({}));
+  h.view.map = await h.repo.readMap(MAP);
+  await h.view.mapWrite.hydrate();
+  await h.view.topicRemoval.removeToUnassigned(h.view.map.nodes.find(n => n.id === h.ids.Book), true);
+  assert.equal((await h.repo.readMap(MAP)).bookPipeline.runId, 'run-1', 'the run at work keeps its record');
+  await h.repo.updateMap(MAP, run({ status: 'stopped', pauseReason: 'map', revision: 9 }));
+  h.view.map = await h.repo.readMap(MAP);
+  h.view.session.history.bookSaved();
+  await h.view.historyTravel.travel(false);
+  const back = await h.repo.readMap(MAP);
+  assert.ok(back.nodes.some(n => n.id === h.ids.Book), 'undo still works');
+  assert.deepEqual([back.bookPipeline.runId, back.bookPipeline.revision], ['run-1', 9], 'with the progress the run saved');
 });
 
 test('words typed in a parked chapter after giving up survive the undo', async () => {
@@ -303,4 +362,37 @@ test('a rewrite that changed no word leaves no step; one that failed half-way le
   await assert.rejects(failed.rewrite(), /cut short/);
   await failed.view.historyTravel.travel(false);
   assert.equal(words(failed.contents.get(failed.node.path)), words(failed.before));
+});
+
+test('chapter pages rewritten in one go go back in one undo step, or none of them when the user changed one since', async () => {
+  const h = await rewriting();
+  const heat = h.node, rain = h.view.map.nodes.find(n => n.id === h.ids['Chapter rain']);
+  const files = [heat, rain];
+  const was = files.map(n => words(h.contents.get(n.path)));
+  h.view.plugin.rewriteBookChapterPages = async (path, ids, at) => {
+    for (const [i, id] of ids.entries()) {
+      at(i + 1);
+      const page = files.find(n => n.id === id);
+      await h.repo.updateNote(page.path, { detail: `New page ${id}.` });
+      await h.repo.updateMap(path, map => { map.bookPipeline.revisions[id] = 7; });
+    }
+    return { stopped: false };
+  };
+  const rewrite = h.view.chapterRewrite;
+  const pages = files.map((n, i) => ({ id: n.id, fp: integrityFpRaw(h.contents.get(n.path)), number: i + 1 }));
+  let ran;
+  rewrite.host.entry = work => (ran = work());
+  rewrite.runPages(MAP, pages, []);
+  await ran;
+  assert.ok(h.notices.at(-1).includes('Undo puts the old pages back.'), h.notices.at(-1));
+  for (const n of files) assert.match(h.contents.get(n.path), /New page/);
+  await h.view.historyTravel.travel(false);
+  assert.deepEqual(files.map(n => words(h.contents.get(n.path))), was, 'one step for both');
+  await h.view.historyTravel.travel(true);
+  for (const n of files) assert.match(h.contents.get(n.path), /New page/);
+
+  await h.repo.updateNote(rain.path, { detail: 'My own words since.' });
+  await assert.rejects(h.view.historyTravel.travel(false));
+  assert.match(h.contents.get(heat.path), /New page/, 'no page went back alone');
+  assert.match(h.contents.get(rain.path), /My own words since\./);
 });

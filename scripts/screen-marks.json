@@ -202,10 +202,10 @@
     {
       "why": "running",
       "files": [
-        "experiences/visual-map/card-research.ts",
-        "experiences/visual-map/card-runs.ts",
         "experiences/visual-map/ai-note-write.ts",
         "experiences/visual-map/analysis-tree-build.ts",
+        "experiences/visual-map/card-research.ts",
+        "experiences/visual-map/card-runs.ts",
         "experiences/visual-map/cross-map-paste.ts",
         "experiences/visual-map/growing-kept.ts",
         "experiences/visual-map/history-travel.ts",
@@ -225,12 +225,14 @@
         "experiences/visual-map/research-pick.ts",
         "experiences/visual-map/research-proof-lines.ts",
         "experiences/visual-map/research-proof.ts",
+        "experiences/visual-map/outline-draft.ts",
         "experiences/visual-map/research-run.ts",
         "experiences/visual-map/research-scopes.ts",
         "experiences/visual-map/selection-synthesis-run.ts",
         "experiences/visual-map/session/map-file.ts",
         "experiences/visual-map/topic-integration.ts",
-        "experiences/visual-map/topic-run.ts"
+        "experiences/visual-map/topic-run.ts",
+        "ui/math-repair-notice.ts"
       ]
     },
     {
@@ -486,6 +488,7 @@
     "ui.map_chat_start_question_when"
   ],
   "facts": {
+    "ui.level_points_more_0": "how many points of a card stand in its text and not beside it; a press on the card shows them all",
     "ui.deleted_notes_folder_0": "the name of a folder in the trash, not on the screen",
     "ui.0_moved": "a choice in the card settings",
     "ui.book_bar_chapters_0": "what a finished book holds; nothing is left when this stands there",
@@ -1134,6 +1137,10 @@
     "experiences/visual-map/note-backup-ask.ts": {
       "n": 1,
       "what": "whether earlier versions of notes may move to the hidden folder; one question for all, its buttons answer it; clicked away, it asks again at the next start"
+    },
+    "ui/math-repair-notice.ts": {
+      "n": 1,
+      "what": "the formulas of many notes were changed at once, with the Undo no map holds; Undo or a click closes it"
     }
   },
   "built": {

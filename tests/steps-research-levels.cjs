@@ -17,6 +17,9 @@ const forget = async (h, nodes = [h.root, ...h.kids], summary = 'Old.') => {
   for (const node of nodes) await h.repo.updateNote(node.path, { summary, aiDetail: 'result' });
   await h.sync();
 };
+/** The answers that wait for the user, and the window they are taken in. */
+const waiting = h => h.view.noteRecord.justDone.draftsOn(h.view.map.id, h.view.map.nodes);
+const place = h => ({ map: h.view.map, noteRecord: h.view.noteRecord, origin: h.view });
 const titles = h => h.asks.map(entry => entry.title).sort();
 
 /** Root with two Kids; `outline(request, signal)` is the AI's reply to the outline call. The view's notes follow the files. */
@@ -363,6 +366,16 @@ test("a card changed while the outline is written is not overwritten; the user's
   assert.equal((await h.note(h.kids[0])).summary, 'TYPED MEANWHILE');
   assert.equal((await h.note(h.kids[1])).summary, deep(h.kids[1].id));
   assert.ok([...h.contents].some(([file, text]) => /note-versions/.test(file) && text.includes('Rent under 30k')));
+  const drafts = waiting(h), draft = drafts.get(h.kids[0].id);
+  assert.equal(drafts.size, 1, 'only the changed card has a draft');
+  assert.ok(draft.text.includes(deep(h.kids[0].id)) && draft.text.includes('Preview of'), draft.text);
+  const calls = h.calls.length;
+  assert.equal(await draft.use(place(h)), undefined);
+  assert.equal((await h.note(h.kids[0])).summary, deep(h.kids[0].id));
+  assert.equal(h.calls.length, calls, 'no AI call');
+  assert.ok([...h.contents].some(([file, text]) => /note-versions/.test(file) && text.includes('TYPED MEANWHILE')), 'backed up whole');
+  await h.view.session.history.undo().undo();
+  assert.equal((await h.note(h.kids[0])).summary, 'TYPED MEANWHILE');
 });
 
 test('stopped while the outline is written: nothing is written', async () => {
@@ -649,6 +662,10 @@ test('rewrite: a failed call or a card changed meanwhile leaves the text', async
   assert.equal((await h.note(h.kids[0])).summary, 'Mine');
   await h.view.treeProof.levels.rewriteSummary(h.kids[0].id);
   assert.equal((await h.note(h.kids[0])).summary, 'Typed later');
+  // The new text is not lost: it waits, and goes in when the user takes it.
+  assert.ok(notices.at(-1).includes('waits as a draft'), notices.at(-1));
+  assert.equal(await waiting(h).get(h.kids[0].id).use(place(h)), undefined);
+  assert.equal((await h.note(h.kids[0])).summary, deep(h.kids[0].id));
 });
 
 test('covers: asked for with both switches on, started after the text, taken back by the undo', async () => {

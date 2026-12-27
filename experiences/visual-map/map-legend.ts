@@ -36,6 +36,15 @@ interface ChatField {
   toggleFromCommand(keepOpen?: boolean): void;
   fillDraft(text: string, slot: string): void;
 }
+/** The first tasks, whose last one ends here (guide/guide.ts). */
+export interface LegendGuide {
+  /** 說明 opens: true when it is to show the basics. */
+  helpOpens(): boolean;
+  helpCloses(): void;
+  helpDrawn(page: HTMLElement, basics: boolean): void;
+  /** The button or the panel was drawn, or stands somewhere else. */
+  soon(): void;
+}
 
 /**
  * 說明, bottom left of the map: one place to look up what stands on a map and how to use it (map-help-panel.ts), with the legend
@@ -66,17 +75,19 @@ export class MapLegend {
     canvas: () => this.canvas,
     legend: box => this.drawMarks(box),
     openTrust: () => this.openTrust(),
-    say: (text, slot) => this.say(text, slot)
+    say: (text, slot) => this.say(text, slot),
+    drawn: (page, basics) => this.guide()?.helpDrawn(page, basics)
   });
   /** The sentence of 說明 that stands in the message field: the next one takes its place. */
   private said = "";
   constructor(
     private readonly plugin: () => VisualAgentMapPlugin,
-    private readonly chat: () => ChatField | null = () => null
+    private readonly chat: () => ChatField | null = () => null,
+    private readonly guide: () => LegendGuide | null = () => null
   ) {}
 
   /** What the user typed stays: the sentence goes under it. */
-  private say(text: string, slot: string): void {
+  say(text: string, slot: string): void {
     const chat = this.chat();
     if (!chat) return;
     const typed = chat.draft.trim();
@@ -136,6 +147,16 @@ export class MapLegend {
     return this.root?.closest<HTMLElement>(".vam-canvas") ?? null;
   }
 
+  /** 說明 is open because it was asked for. */
+  get helpShown(): boolean {
+    return this.openDrawn && !this.byItself;
+  }
+  openHelp(): void {
+    this.setOpen(true);
+  }
+  closeHelp(): void {
+    if (this.open) this.setOpen(false);
+  }
   private setOpen(open: boolean): void {
     this.stop();
     this.asked = open && this.under;
@@ -143,7 +164,10 @@ export class MapLegend {
     this.open = open;
     this.byItself = false;
     this.corner = CORNERS[0];
-    if (!open) this.help.reset();
+    if (!open) {
+      this.help.reset();
+      this.guide()?.helpCloses();
+    } else if (this.guide()?.helpOpens()) this.help.showBasics();
     this.draw();
     if (open) this.help.focus();
     else this.root?.querySelector<HTMLElement>("button")?.focus({ preventScroll: true });
@@ -171,10 +195,11 @@ export class MapLegend {
     }
     // What is read moves up above it.
     this.canvas?.style.setProperty("--vam-legend-room", open ? `${root.offsetHeight}px` : "0px");
+    this.guide()?.soon();
   }
   private drawHelpButton(root: HTMLElement): void {
     const button = root.createEl("button", {
-      cls: "vam-legend-button",
+      cls: "vam-legend-button vam-legend-help",
       text: t("ui.maphelp_title"),
       attr: { type: "button", "aria-expanded": "false" }
     });
@@ -214,6 +239,7 @@ export class MapLegend {
     const zoom = this.canvas?.querySelector(".vam-zoom-controls");
     if (!this.root || !zoom || this.openDrawn) return;
     this.root.toggleClass("is-low", screenRect(this.root).right + 8 <= screenRect(zoom).left);
+    this.guide()?.soon();
   }
   private drawPanel(root: HTMLElement): void {
     const head = root.createDiv("vam-legend-head");

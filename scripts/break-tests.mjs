@@ -13,6 +13,8 @@ const MAP = "experiences/visual-map/", SCENES = "tests/steps-screen-marks.cjs", 
 export const WATCHED = ["scripts/break-tests.mjs", "scripts/screen-marks.json", CHECKER, SCENES, CHECK, DRIVER];
 /** What is broken, where, and the test that must fail then (the last word: only its tests with that name). `from` stands in the file once. */
 export const BREAKS = [
+  ["clearing the other yellow dots clears one", MAP + "guide/guide.ts", "this.see(others.map(each => each.id));", "this.see([others[0].id]);", SCENES, "feature-dots"],
+  ["the ✕ of the first tasks is forgotten on closing", MAP + "guide/guide.ts", "void this.store.saveSettings();\n    this.everywhere();", "this.everywhere();", SCENES, "first-tasks"],
   ["the ✕ of the just written cards does nothing", MAP + "research-paint.ts", '"click", () => store.seeAll(mapId)', '"click", () => {}', SCENES, "just-done"],
   ["it takes a card with it", MAP + "research-paint.ts", '"click", () => store.seeAll(mapId)', '"click", () => { store.seeAll(mapId); this.notes.delete("c1"); }', SCENES, "just-done"],
   ["it clears one card", MAP + "just-done.ts", "this.state(mapId).done.clear();\n    this.steps.delete(mapId);", "this.state(mapId).done.delete([...this.state(mapId).done][0]);\n    this.steps.delete(mapId);", SCENES, "just-done"],

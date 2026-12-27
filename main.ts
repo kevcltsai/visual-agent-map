@@ -219,6 +219,8 @@ import { noticeInWindowOf } from "./ui/modals/notice-in-window";
 import { openInWindowOf } from "./ui/modals/open-in-window";
 import { obsidianAppLanguage } from "./ui/app-language";
 import { errorMessage } from "./core/error-message";
+import { startFirstTasks } from "./core/feature-guide";
+import { NEW_FEATURES } from "./experiences/visual-map/guide/guide-list";
 import { PluginFeedback } from "./ui/feedback/plugin-feedback";
 import { hasLegacyChatModel, settingsFromSaved } from "./settings-from-saved";
 
@@ -1392,6 +1394,7 @@ export default class VisualAgentMapPlugin extends Plugin {
     if (this.workspaceRecoveryCandidates.length) return;
     await this.repo.ensureWorkspace();
     this.settings.workspaceInitialized = true;
+    startFirstTasks(this.settings, NEW_FEATURES);
     try {
       this.firstInstallMapPath = await this.repo.createMap(t("ui.new_mind_map_from_sample"));
     } catch (error) {

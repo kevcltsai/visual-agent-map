@@ -1,7 +1,7 @@
 import { Notice } from "obsidian";
 import { t } from "../../i18n";
 import { modelChosenExplicitly, useClaudeSonnet } from "./model-choices";
-import { checkBookAi } from "../../core/book-ai-tools";
+import { checkBookAi, type BookAiCheck } from "../../core/book-ai-tools";
 import type { AiSetupLook, AiSignIn } from "../../core/ai-sign-in";
 import type { AiProviderId } from "../../ai/providers/provider";
 import type VisualAgentMapPlugin from "../../main";
@@ -30,6 +30,15 @@ function openSetupCard(
   card.open();
 }
 
+const foundTools = (plugin: VisualAgentMapPlugin): BookAiCheck =>
+  checkBookAi({
+    codexInstalled: plugin.codexDiagnostic().installed,
+    claudeInstalled: plugin.claudeDiagnostic().installed,
+    modelChosen: modelChosenExplicitly(plugin.settings)
+  });
+/** Neither tool is found; asks and opens nothing. */
+export const aiToolMissing = (plugin: VisualAgentMapPlugin): boolean => foundTools(plugin) === "none";
+
 /**
  * The check every book entry makes before it asks anything. Used by the book entries and the chat send. Neither tool found: the setup card with both options opens and
  * true comes back (the caller stops, keeping what the user typed). Only Claude Code found and no model chosen by the owner:
@@ -37,11 +46,7 @@ function openSetupCard(
  * `closed` runs when the setup card is gone (the chat puts the cursor back in its field).
  */
 export function bookAiBlocked(plugin: VisualAgentMapPlugin, closed?: () => void): boolean {
-  const check = checkBookAi({
-    codexInstalled: plugin.codexDiagnostic().installed,
-    claudeInstalled: plugin.claudeDiagnostic().installed,
-    modelChosen: modelChosenExplicitly(plugin.settings)
-  });
+  const check = foundTools(plugin);
   if (check === "none") {
     openSetupCard(plugin, NOTHING_INSTALLED, closed);
     return true;

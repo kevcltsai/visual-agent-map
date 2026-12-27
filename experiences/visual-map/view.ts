@@ -1,6 +1,7 @@
 import { MapQueue } from "./map-queue";
 import { TopicProperties } from "./topic-properties";
 import { UiParts } from "./ui-parts";
+import { FeatureGuide } from "./guide/guide";
 import { HeaderBar } from "./header-bar";
 import { fillMapActions } from "./map-actions-menu";
 import { LooseNotes } from "./loose-notes";
@@ -849,6 +850,7 @@ export class VisualAgentMapView extends ItemView {
     this.bookStart.bookStartModal = null;
     this.chapterReview.drop();
     this.levels.stop();
+    this.guide.dispose();
     this.relatedJumps.close();
     this.mapDiskSync.unsyncedPaths = null;
     this.topicChatWindows.closeTopicChatWindow();
@@ -1044,7 +1046,10 @@ export class VisualAgentMapView extends ItemView {
         this.selectionState.selectMapNode(node);
         if (this.plugin.detailsShown() && !this.noteLoading.notesLoading()) this.openDetails(node, "follow");
       },
-      reading: on => this.layoutControls.legend.setReading(on),
+      reading: on => {
+        this.layoutControls.legend.setReading(on);
+        this.guide.reading(on);
+      },
       ...readingPort(this, this.mapCanvas, this.selection, this.selectionState, this.plugin),
       relatedJumps: () => this.relatedJumps,
       refs: () => this.knowledgeRefLayer,
@@ -1182,7 +1187,8 @@ export class VisualAgentMapView extends ItemView {
       camera: () => this.mapCamera,
       plain: () => this.treeProof.plain,
       thirdLevel: () => this.levels.thirdLevel(),
-      chat: () => this.chat
+      chat: () => this.chat,
+      guide: () => this.guide
     }));
   }
   private imageDropState?: ImageDrop;
@@ -1607,7 +1613,39 @@ export class VisualAgentMapView extends ItemView {
     return (this.uiPartsState ??= new UiParts({
       mapCanvas: () => this.mapCanvas,
       contentEl: () => this.contentEl,
-      stylePicker: () => this.stylePicker()
+      stylePicker: () => this.stylePicker(),
+      guide: () => this.guide
+    }));
+  }
+  private guideState?: FeatureGuide;
+  /** The yellow dots on new features and the first tasks (guide/guide.ts). */
+  get guide(): FeatureGuide {
+    return (this.guideState ??= new FeatureGuide({
+      plugin: () => this.plugin,
+      closed: () => this.closed,
+      contentEl: () => this.contentEl,
+      map: () => this.map,
+      chat: () => this.chat,
+      building: () => !!this.chat?.isBusy || this.chatTurns.applying,
+      legend: () => this.layoutControls.legend,
+      levels: () => this.levels,
+      titleOf: id => this.notes.get(id)?.title ?? "",
+      readTop: () => {
+        const id = this.levels.topId;
+        return !!id && this.levels.open(id);
+      },
+      showTop: async () => {
+        const top = this.map?.nodes.find(node => !node.parentId);
+        if (!top || !(await this.revealPath(top.path))) return null;
+        return this.mapCanvas.cardEls.get(top.id) ?? null;
+      },
+      blocked: id =>
+        (id === "task-book" && !this.bookStart.opensWindow()) ||
+        (id === "task-research" && !this.researchBar.opensWindow()),
+      hideHint: () => {
+        this.canvasChrome.hintEl?.remove();
+        this.canvasChrome.hintEl = null;
+      }
     }));
   }
   private mapQueueState?: MapQueue;
@@ -2848,6 +2886,7 @@ export class VisualAgentMapView extends ItemView {
     this.canvasChrome.syncStatusBarClearance();
     this.presentationSession.applyPresentationMarks();
     restoreSearch();
+    this.guide.refresh();
   }
   private renderNode(shownNode: MapNode, cut: ReadonlySet<string> = this.cardMarks.cutIds()): void {
     if (!this.mapCanvas.stageEl) return;
@@ -3752,6 +3791,7 @@ export class VisualAgentMapView extends ItemView {
     this.cardFit.fitKindShapes();
     this.canvasChrome.syncStatusBarClearance();
     this.topicChatRequest.topicChatOpen?.win.reposition();
+    this.guide.soon();
   }
   /** The command that opens or closes the chat window and leaves the keyboard in its message field. */
   toggleMapChat(): void {
@@ -3790,11 +3830,17 @@ export class VisualAgentMapView extends ItemView {
       visibleNotePath: () => this.chatSources.visibleMarkdownFile()?.path ?? null,
       openLink: (href, newLeaf) => void this.app.workspace.openLinkText(href, this.path, newLeaf),
       activeElement: () => this.contentEl.ownerDocument?.activeElement ?? null,
-      layoutChanged: () => this.chatWindow.layoutChanged(),
+      layoutChanged: () => {
+        this.chatWindow.layoutChanged();
+        this.guide.soon();
+      },
       undoMoved: () => this.chatWindow.undoMoved(),
       width: () => this.chatWindow.chatWidth(),
       widths: setWidth => this.chatWindow.chatWidths(setWidth),
-      stateChanged: () => this.emptyMap.refreshEmptyMap(),
+      stateChanged: () => {
+        this.emptyMap.refreshEmptyMap();
+        this.guide.soon();
+      },
       image: () => this.chatPicture.chatImage(),
       imageNotice: () => this.chatPicture.chatImageNotice(),
       watchImage: changed => this.chatPicture.watchChatImage(changed),

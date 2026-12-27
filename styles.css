@@ -2798,6 +2798,46 @@ body.theme-dark { --vam-hot-bg: #4a3a10; --vam-hot-border: #e0aa35; --vam-hot-in
 .vam-map-legend .vam-legend-raise:hover { text-decoration: underline; }
 .vam-map-legend .vam-legend-raise.vam-legend-report { margin: 0 0 0 auto; }
 .vam-map-legend .vam-legend-head .vam-legend-report + .vam-legend-close { margin-inline-start: 8px; }
+/* The yellow dots on what is new, and the first tasks (guide/guide.ts). Yellow, not the orange of what needs the user. */
+.vam-view, .modal, .menu { --vam-guide-yellow: #ffd400; --vam-guide-edge: rgba(0, 0, 0, 0.42); }
+.theme-dark :is(.vam-view, .modal, .menu) { --vam-guide-yellow: #ffd60a; --vam-guide-edge: rgba(0, 0, 0, 0.55); }
+.vam-guide-dot { flex: none; display: inline-block; box-sizing: border-box; width: 9px; height: 9px; border-radius: 50%; background: var(--vam-guide-yellow); box-shadow: 0 0 0 1px var(--vam-guide-edge); }
+.vam-guide-dot.is-on-button { position: absolute; z-index: 1; top: -3px; right: -3px; box-shadow: 0 0 0 1px var(--vam-guide-edge), 0 0 0 2.5px var(--background-primary); pointer-events: none; }
+.vam-view .has-guide-dot { position: relative; overflow: visible; }
+.vam-map-legend .vam-legend-button > .vam-guide-dot.is-on-button { top: 3px; right: 3px; }
+/* Reading: the dots wait until the whole map is back. */
+.is-guide-away .vam-guide-dot.is-on-button, .is-focus-mode .vam-guide-dot.is-on-button { display: none; }
+.vam-guide-note { box-sizing: border-box; margin: 0 0 10px; padding: 10px 12px; border-radius: var(--radius-s); background: color-mix(in srgb, var(--vam-guide-yellow) 16%, var(--background-primary)); color: var(--text-normal); font-size: var(--font-ui-small); line-height: 1.55; text-align: start; white-space: normal; user-select: text; }
+.vam-guide-note:focus { outline: none; }
+.vam-guide-note-title { display: flex; align-items: center; gap: 7px; font-size: var(--font-ui-medium); font-weight: var(--font-semibold); }
+.vam-guide-note-text { overflow-wrap: anywhere; }
+.vam-guide-note-last { margin-top: 6px; font-weight: var(--font-semibold); }
+.vam-guide-note-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 8px; }
+.vam-guide-note button { height: auto; min-height: 28px; font-size: var(--font-ui-small); white-space: normal; cursor: pointer; }
+.vam-guide-note button.vam-guide-try { display: block; width: 100%; margin-top: 6px; padding: 7px 10px; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-s); background: var(--background-primary); box-shadow: none; color: var(--text-normal); text-align: start; }
+.vam-guide-note button.vam-guide-try:hover { background: var(--background-modifier-hover); }
+.vam-guide-note button.vam-guide-next { padding: 4px 12px; border: 0; border-radius: var(--radius-s); background: var(--vam-guide-yellow); box-shadow: none; color: #1d1b24; font-weight: var(--font-semibold); }
+.vam-guide-note button.vam-guide-clear { padding: 4px 0; border: 0; background: transparent; box-shadow: none; color: var(--text-muted); font-size: var(--font-ui-smaller); text-decoration: underline; }
+.vam-guide-note button.vam-guide-clear:hover { color: var(--text-normal); }
+:is(.vam-guide-note, .vam-guide-line) button:focus-visible { outline: 2px solid var(--interactive-accent); outline-offset: 1px; }
+.vam-guide-note.is-beside { position: absolute; z-index: 30; left: var(--vam-guide-x, 8px); top: var(--vam-guide-y, 8px); width: 340px; max-width: calc(100% - 16px); margin: 0; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); box-shadow: var(--shadow-l); }
+.vam-guide-note.is-in-menu { width: 280px; max-width: 100%; margin: 2px 0 6px; cursor: default; }
+.menu-item.is-explained { background: color-mix(in srgb, var(--vam-guide-yellow) 16%, transparent); font-weight: var(--font-semibold); }
+.menu-item-title > .vam-guide-dot { margin-inline-start: 7px; }
+.vam-map-chat-form > .vam-guide-note { margin: 0 0 8px; }
+/* The messages give way, so that no second scroll bar comes. */
+.vam-map-chat-body.has-guide-note > .vam-map-chat-log { min-height: 20%; }
+.vam-guide-line { position: absolute; z-index: 4; left: 12px; bottom: var(--vam-guide-lift, 12px); box-sizing: border-box; width: 372px; max-width: calc(100% - 24px); overflow: hidden; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); background: var(--background-primary); box-shadow: var(--shadow-s); color: var(--text-normal); font-size: var(--font-ui-small); }
+.vam-guide-line.has-no-room { visibility: hidden; }
+.vam-guide-now { display: flex; align-items: center; gap: 2px; min-height: 40px; padding-inline: 12px 4px; }
+.vam-guide-count { flex: none; color: var(--text-muted); }
+.vam-guide-line :is(button.vam-guide-to, .vam-guide-to.is-said) { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: flex-start; gap: 8px; height: auto; min-height: 32px; padding: 4px 8px; border: 0; background: transparent; box-shadow: none; color: var(--text-normal); font-size: var(--font-ui-small); font-weight: var(--font-semibold); text-align: start; white-space: normal; }
+.vam-guide-line button:hover { background: var(--background-modifier-hover); }
+.vam-guide-line .clickable-icon { flex: none; width: 32px; height: 32px; justify-content: center; }
+.vam-guide-line .vam-guide-row { display: flex; align-items: center; justify-content: flex-start; gap: 6px; width: 100%; height: auto; min-height: 34px; padding: 4px 12px; border: 0; border-bottom: 1px solid var(--background-modifier-border); border-radius: 0; background: transparent; box-shadow: none; color: var(--text-normal); font-size: var(--font-ui-small); text-align: start; white-space: normal; box-sizing: border-box; }
+.vam-guide-line .vam-guide-row.is-done { color: var(--text-muted); }
+.vam-guide-mark { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; --icon-size: 14px; }
+.vam-guide-row:not(.is-done) .vam-guide-mark::before { content: ""; box-sizing: border-box; width: 10px; height: 10px; border: 1.5px solid var(--text-faint); border-radius: 50%; }
 /* 說明, asked for: the search, the marks of this map, the contents and the pages (map-help-panel.ts). */
 .vam-map-legend .vam-legend-all { margin-inline-start: 20px; }
 .vam-map-legend.is-help { display: flex; flex-direction: column; width: 380px; max-height: calc(100% - 62px - var(--vam-help-lift, 0px) - var(--vam-status-clearance, 0px)); z-index: 5; }

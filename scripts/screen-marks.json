@@ -8,6 +8,8 @@
         "experiences/markdown-context/markdown-context-ai.ts",
         "experiences/mermaid-zoom/register.ts",
         "experiences/mermaid-zoom/viewer.ts",
+        "experiences/note-export/cards.ts",
+        "experiences/note-export/modal.ts",
         "experiences/visual-map/ai-mode.ts",
         "experiences/visual-map/ai-setup-guides.ts",
         "experiences/visual-map/analysis-draft-modal.ts",
@@ -26,11 +28,9 @@
         "experiences/visual-map/cover-frame-editor.ts",
         "experiences/visual-map/example-map.ts",
         "experiences/visual-map/example-reader.ts",
+        "experiences/visual-map/guide/guide-list.ts",
         "experiences/visual-map/header-layout.ts",
         "experiences/visual-map/hover-card.ts",
-        "experiences/visual-map/map-help-figures.ts",
-        "experiences/visual-map/map-help-pages.ts",
-        "experiences/visual-map/map-help-panel.ts",
         "experiences/visual-map/image-actions.ts",
         "experiences/visual-map/image-drop.ts",
         "experiences/visual-map/image-menu.ts",
@@ -47,6 +47,9 @@
         "experiences/visual-map/map-export-control.ts",
         "experiences/visual-map/map-export-run.ts",
         "experiences/visual-map/map-files.ts",
+        "experiences/visual-map/map-help-figures.ts",
+        "experiences/visual-map/map-help-pages.ts",
+        "experiences/visual-map/map-help-panel.ts",
         "experiences/visual-map/map-search-control.ts",
         "experiences/visual-map/map-text-language.ts",
         "experiences/visual-map/map-transaction.ts",
@@ -102,8 +105,8 @@
         "ui/feedback/feedback-window.ts",
         "ui/feedback/report-modal.ts",
         "ui/feedback/survey-modal.ts",
-        "ui/map-sources-panel.ts",
         "ui/maintenance.ts",
+        "ui/map-sources-panel.ts",
         "ui/modals/action-bar.ts",
         "ui/modals/choice-modal.ts",
         "ui/modals/debug-log-modal.ts",
@@ -122,9 +125,7 @@
         "ui/plain-templates-setting.ts",
         "ui/research-setting.ts",
         "ui/settings-save.ts",
-        "ui/settings-tab.ts",
-        "experiences/note-export/cards.ts",
-        "experiences/note-export/modal.ts"
+        "ui/settings-tab.ts"
       ]
     },
     {
@@ -458,7 +459,11 @@
     "ui.untitled_mind_map",
     "ui.guide_example_back",
     "ui.note_export_comma",
-    "ui.note_export_show"
+    "ui.note_export_show",
+    "ui.guide_last",
+    "ui.guide_start",
+    "ui.guide_done",
+    "ui.guide_end"
   ],
   "facts": {
     "ui.deleted_notes_folder_0": "the name of a folder in the trash, not on the screen",
@@ -530,7 +535,12 @@
     "ui.number_fix_running_0_1": "how far the run is; only there while it runs",
     "ui.split_done_0_1": "the notice after a branch became a map of its own; it goes by itself, a click closes it",
     "ui.split_ref_0": "where a branch is now",
-    "ui.split_ref_aria_0_1": "the name of a card for a screen reader"
+    "ui.split_ref_aria_0_1": "the name of a card for a screen reader",
+    "ui.guide_next_0": "a button in an explanation the user opened; its name says where it leads",
+    "ui.guide_named_0_1": "the name of a button that has a yellow dot; goes with the dot",
+    "ui.guide_try_shorten_0": "a button in an explanation the user opened; a sentence to say to the AI, with the name of a card",
+    "ui.guide_try_more_0": "a button in an explanation the user opened; a sentence to say to the AI, with the name of a card",
+    "ui.guide_unfold_0": "the name of the button that unfolds the first tasks; goes with their line"
   },
   "marks": [
     {
@@ -983,6 +993,25 @@
       ],
       "all": "one notice for all of them, with one button that puts all back; a click beside it puts it away",
       "ends": "when it is pressed or clicked away, or when the files are fine again"
+    },
+    {
+      "id": "feature-dots",
+      "what": "yellow dots on the buttons of features the user has not seen yet",
+      "kind": "tell",
+      "keys": [
+        "ui.guide_clear_0"
+      ],
+      "clear": "\"Clear the other dots too\" in the explanation of any of them, .vam-guide-clear; one alone goes when it is opened"
+    },
+    {
+      "id": "first-tasks",
+      "what": "the line of the first tasks, only after VAM was installed for the first time",
+      "kind": "tell",
+      "keys": [
+        "ui.guide_count_0_1",
+        "ui.guide_all_seen"
+      ],
+      "clear": "the ✕ of the line, .vam-guide-end; when all six are done it is gone the next time Obsidian is opened"
     }
   ],
   "stored": {

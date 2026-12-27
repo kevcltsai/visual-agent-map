@@ -388,6 +388,23 @@ export function keepUserWords(input: {
   return { detail, record: recordOf(detail), recordOf, yours };
 }
 
+/** A Detail without the folded box of what an older version said, when nobody knows who wrote it. */
+export function withoutEarlierText(detail: string): string {
+  let inside = false;
+  const lines = detail.split("\n").filter(line => {
+    const title = /^>\s*\[![\w-]+\][+-]?\s*(.*?)\s*$/.exec(line)?.[1];
+    if (title !== undefined) inside = boxOf(title) === "unsure";
+    else if (!line.startsWith(">")) inside = false;
+    return !inside;
+  });
+  return lines.length === detail.split("\n").length
+    ? detail
+    : lines
+        .join("\n")
+        .replace(/\n{3,}/g, "\n\n")
+        .trim();
+}
+
 /** Whether a message (its compared words) says a unit word for word. */
 const saidIn = (message: string, unit: WordsUnit): boolean => {
   if (unit.kind === "heading" || unit.words.length < 4) return false;

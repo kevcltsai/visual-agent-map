@@ -1,8 +1,10 @@
 // The book run's structure edit as one map transaction: new cards are created, removed and merged cards are parked in the map's Archive
 // (never deleted), cards are renamed, and the callback rewrites Map.md (nodes, order). A failure leaves the notes and the map as they were.
 import { bookScopeRoot } from "../../core/book-tree";
-import type { MapDocument } from "../../map-model";
+import { clone, type MapDocument } from "../../map-model";
 import type { Repository } from "../../repository";
+import type { SummaryItem } from "./canvas-items";
+import { carryMarksUnseen, sayLeft } from "./cross-map-paste";
 import { begin, isTransactionError, type TransactionDeps } from "./map-transaction";
 
 export interface StructureWork {
@@ -69,7 +71,9 @@ export function createBookStructurePort(
         );
         tx.rename(card.path, card.title);
       }
+      let left: SummaryItem[] = [];
       tx.editMap(mapPath, (doc, resolve) => {
+        const was = clone(doc);
         work.edit(doc, {
           created: ref => {
             const found = made.find(note => note.ref === ref);
@@ -78,8 +82,10 @@ export function createBookStructurePort(
           },
           pathOf: path => resolve(path)
         });
+        left = carryMarksUnseen(doc, was);
       });
       await tx.commit({ label: "structure" });
+      sayLeft(left, false);
       return { ok: true };
     } catch (error) {
       if (isTransactionError(error, "rollback-failed"))

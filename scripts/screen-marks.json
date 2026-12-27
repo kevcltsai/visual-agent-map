@@ -122,7 +122,9 @@
         "ui/plain-templates-setting.ts",
         "ui/research-setting.ts",
         "ui/settings-save.ts",
-        "ui/settings-tab.ts"
+        "ui/settings-tab.ts",
+        "experiences/note-export/cards.ts",
+        "experiences/note-export/modal.ts"
       ]
     },
     {
@@ -454,7 +456,9 @@
     "ui.split_action",
     "ui.split_ref",
     "ui.untitled_mind_map",
-    "ui.guide_example_back"
+    "ui.guide_example_back",
+    "ui.note_export_comma",
+    "ui.note_export_show"
   ],
   "facts": {
     "ui.deleted_notes_folder_0": "the name of a folder in the trash, not on the screen",
@@ -572,6 +576,21 @@
         "ui.map_chat_save_failed_0"
       ],
       "clear": "the ✕ of .vam-saved-card or its text; opening the card and undoing the save take it away too. There is only ever one: the newest"
+    },
+    {
+      "id": "note-export-told",
+      "what": "what the last export as notes did, or how many notes its undo left there",
+      "kind": "tell",
+      "keys": [
+        "ui.note_export_added_0_1",
+        "ui.note_export_updated_0",
+        "ui.note_export_index_made",
+        "ui.note_export_index_updated",
+        "ui.note_export_index_left",
+        "ui.note_export_nothing",
+        "ui.note_export_stayed_0"
+      ],
+      "clear": "the ✕ of .vam-note-export-told; its undo, the next export and closing Obsidian take it away too. There is only ever one per map"
     },
     {
       "id": "research-rest",
@@ -1014,6 +1033,10 @@
     "experiences/visual-map/number-changes.ts": {
       "n": 1,
       "what": "cards whose changed numbers others still quote, as they were: the mark above the map"
+    },
+    "experiences/note-export/control.ts": {
+      "n": 1,
+      "what": "which vault, folder and options the last export as notes used: the next one starts with them"
     }
   },
   "stays": {

@@ -409,23 +409,23 @@ test('C6: Share is one labelled header button; its menu lists four formats, then
   assert.equal(button.text ?? button.textContent, 'Share');
   assert.equal(button.attrs['aria-label'], 'Export or share map');
   let menu = open();
-  const formats = ['Markdown', 'Image (PNG)', 'Vector (SVG)', 'Web page (HTML)'];
+  const formats = ['Notes (one per card)…', 'Markdown', 'Image (PNG)', 'Vector (SVG)', 'Web page (HTML)'];
   assert.deepEqual(h.menuTitles, [...formats, 'Exports save to the vault', 'Exports download as a file']);
-  assert.deepEqual(menu.separators, [4], 'the destination is set apart from the formats');
-  assert.deepEqual(menu.items.slice(4).map(item => item.checked), [true, false], 'vault is the first-time default');
-  menu.items[1].fn();
+  assert.deepEqual(menu.separators, [5], 'the destination is set apart from the formats');
+  assert.deepEqual(menu.items.slice(5).map(item => item.checked), [true, false], 'vault is the first-time default');
+  menu.items[2].fn();
   assert.deepEqual(ran, [['png', 'vault']]);
-  menu.items[5].fn(); // choose Download
+  menu.items[6].fn(); // choose Download
   assert.equal(stored.get('vam-export-target'), 'download', 'remembered on this device');
   menu = open();
-  assert.deepEqual(menu.items.slice(4).map(item => item.checked), [false, true], 'the menu shows the remembered choice');
-  menu.items[0].fn(); menu.items[2].fn();
+  assert.deepEqual(menu.items.slice(5).map(item => item.checked), [false, true], 'the menu shows the remembered choice');
+  menu.items[1].fn(); menu.items[3].fn();
   assert.deepEqual(ran.slice(1), [['md', 'download'], ['svg', 'download']], 'every file format follows the remembered destination');
-  menu.items[3].fn();
+  menu.items[4].fn();
   assert.deepEqual(shared, [h.view], 'HTML opens the same dialog as the share command');
   h.view.map.aim = { branches: [] };
   open();
-  assert.deepEqual(h.menuTitles, [...formats, 'Exports save to the vault', 'Exports download as a file'], 'an old AIM map shares like any map, so HTML is offered');
+  assert.deepEqual(h.menuTitles, [...formats.slice(1), 'Exports save to the vault', 'Exports download as a file'], 'an old AIM map shares like any map, so HTML is offered; its questions are no notes');
   h.view.app.loadLocalStorage = () => { throw new Error('no storage'); };
   menu = open();
   assert.deepEqual(menu.items.slice(4).map(item => item.checked), [true, false], 'unreadable storage falls back to vault');

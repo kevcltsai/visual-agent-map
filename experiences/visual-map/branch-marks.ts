@@ -202,18 +202,32 @@ export function takeMarksOut(map: MapDocument, marks: readonly BranchMark[]): vo
   const gone = new Set(marks.map(mark => mark.item.id));
   if (map.canvasItems) map.canvasItems = map.canvasItems.filter(item => !gone.has((item as { id?: string }).id ?? ""));
 }
-/** The words of brackets that lose all their cards, as text blocks on the card they belonged to (call it before the cards move). */
-export function wordsOf(map: Pick<MapDocument, "nodes">, brackets: readonly SummaryItem[]): TextItem[] {
+/** The id of the text block that keeps the words of the bracket `id`. */
+export const wordsId = (id: string): string => `txt-${id}`.slice(0, 64);
+/**
+ * The words of `brackets` that lose all their cards, as text blocks: on the card they belonged to, or linked to the cards when that
+ * one is gone. `was` is the map before the change (it gives the place), `map` the map after it.
+ */
+export function wordsOf(
+  was: Pick<MapDocument, "nodes" | "canvasItems">,
+  brackets: readonly SummaryItem[],
+  map: Pick<MapDocument, "nodes"> = was
+): TextItem[] {
+  const then = new Map(was.nodes.map(node => [node.id, node])),
+    now = new Map(map.nodes.map(node => [node.id, node]));
   return brackets.map(({ id, text, parentId, members }) => {
-    const at = map.nodes.find(node => node.id === members[0]);
-    return {
-      id: `txt-${id}`.slice(0, 64),
-      kind: "text",
-      text,
-      parentId: at?.parentId ?? parentId,
-      x: at?.x ?? 0,
-      y: at?.y ?? 0
-    };
+    // Its place is where the cards stood that it was still over, not where those are that left it before.
+    const stood = was.canvasItems?.filter(summary).find(item => item.id === id)?.members ?? [];
+    const at = then.get([...stood, ...members].find(card => then.has(card)) ?? "");
+    const on = [parentId, at?.parentId].find(card => card && now.has(card));
+    const links = members.filter(card => now.has(card));
+    // It keeps its distance from the card it hangs on, wherever the change put that one.
+    const card = on ?? links[0] ?? "",
+      from = then.get(card) ?? now.get(card),
+      to = now.get(card);
+    const x = (at?.x ?? 0) + (to?.x ?? 0) - (from?.x ?? 0),
+      y = (at?.y ?? 0) + (to?.y ?? 0) - (from?.y ?? 0);
+    return { id: wordsId(id), kind: "text", text, x, y, ...(on ? { parentId: on } : { links }) };
   });
 }
 /** Puts `words` on the map, each on a free spot near its place: on none of the `boxes`, nor on each other. */
@@ -224,29 +238,63 @@ export function addWords(map: MapDocument, words: readonly TextItem[], boxes: re
   map.canvasItems = [...(map.canvasItems ?? []), ...sanitizeCanvasItems(placed)];
 }
 /**
- * Before the branches under `roots` move below `targetId` in their own map (null = as trees): a bracket whose cards all move
- * goes along and stands under the target. Without a target it cannot, so it is taken off and returned in `left`.
+ * After cards of `map` moved, merged or left: what stands over them follows, so the words on it are never lost. Every write that
+ * gives a card another parent goes through here. A bracket keeps the cards still under its parent; when all of them went under
+ * one other card it stands there, over them; else it is taken off and returned in `left`. A bracket whose cards are all gone goes too.
+ * `merged`: cards that became another one. `parted` remembers, from one change to the next, the cards that left a bracket before the rest did.
  */
-export function moveBrackets(
+export function followCards(
   map: MapDocument,
-  roots: ReadonlySet<string>,
-  targetId: string | null
+  merged: ReadonlyMap<string, string> = new Map(),
+  parted: Map<string, readonly string[]> = new Map()
 ): { moved: SummaryItem[]; left: SummaryItem[] } {
-  const parentOf = new Map(map.nodes.map(node => [node.id, node.parentId]));
   const moved: SummaryItem[] = [],
     left: SummaryItem[] = [];
-  map.canvasItems = map.canvasItems?.flatMap((item): CanvasItem[] => {
-    if (!summary(item) || item.parentId === targetId) return [item];
-    const members = item.members.filter(id => parentOf.get(id) === item.parentId);
-    if (!members.length || !members.every(id => roots.has(id))) return [item];
-    if (!targetId) {
-      left.push({ ...item, members });
+  if (!map.canvasItems) return { moved, left };
+  const parentOf = new Map(map.nodes.map(node => [node.id, node.parentId]));
+  const now = (id: string): string => merged.get(id) ?? id;
+  const all = (ids: readonly string[]): string[] => [...new Set(ids.map(now))];
+  map.canvasItems = map.canvasItems.flatMap((item): CanvasItem[] => {
+    if (boundary(item)) return [merged.size ? { ...item, members: all(item.members) } : item];
+    if (isTextItem(item))
+      return [
+        merged.size
+          ? {
+              ...item,
+              ...(item.parentId ? { parentId: now(item.parentId) } : {}),
+              ...(item.links ? { links: all(item.links) } : {})
+            }
+          : item
+      ];
+    if (!summary(item)) return [item];
+    const parentId = now(item.parentId),
+      cards = all(item.members).filter(id => parentOf.has(id)),
+      stay = cards.filter(id => parentOf.get(id) === parentId);
+    // What left it is remembered for the card it stands under: once it goes along to another one, that starts anew.
+    const key = `${item.id} ${parentId}`,
+      earlier = parted.get(key) ?? [];
+    if (stay.length) {
+      const went = cards.filter(id => !stay.includes(id));
+      if (went.length) parted.set(key, [...new Set([...earlier, ...went])]);
+      return parentId === item.parentId &&
+        stay.length === item.members.length &&
+        stay.every(id => item.members.includes(id))
+        ? [item]
+        : [{ ...item, parentId, members: stay }];
+    }
+    if (!cards.length) return [];
+    const above = parentOf.get(cards[0]);
+    // The cards that left it before count too, unless one was put back since: moved one by one or together, the end is the same.
+    const over = new Set([...all(earlier).filter(id => parentOf.has(id) && parentOf.get(id) !== parentId), ...cards]);
+    // Cards merged into the bracket's own card are that card now: there is nothing left to stand over.
+    if (!above || over.has(parentId) || [...over].some(id => parentOf.get(id) !== above)) {
+      left.push({ ...item, parentId, members: [...over] });
       return [];
     }
-    moved.push({ ...item, members, parentId: targetId });
+    moved.push({ ...item, parentId: above, members: map.nodes.filter(({ id }) => over.has(id)).map(({ id }) => id) });
     return moved.slice(-1);
   });
-  if (!map.canvasItems) delete map.canvasItems;
+  if (!map.canvasItems.length) delete map.canvasItems;
   return { moved, left };
 }
 /** The text blocks that go with the branches `ids`, and their place from their card (read it before the cards move). */

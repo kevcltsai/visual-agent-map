@@ -9,6 +9,8 @@ import { Notice } from "obsidian";
 import { documentsSnapshot, type ReferenceGroup } from "../../ai/reference-materials";
 import { sanitizeGeneratedTitle } from "../../core/title-safety";
 import { clone, descendants, type MapDocument, type MapNode, retargetRelationsToTopic } from "../../map-model";
+import { type SummaryItem } from "./canvas-items";
+import { type CrossMapPaste } from "./cross-map-paste";
 import { History } from "../../map-history";
 import {
   checkMergePreservation,
@@ -99,6 +101,7 @@ export interface MergeHost {
     hasBookPipeline(): boolean;
     beginMapTransaction(): Transaction;
     arrangeBranch(map: MapDocument, parentId: string, movedIds: Set<string>, anchor: undefined): void;
+    marks(): Pick<CrossMapPaste, "carryMarks" | "sayLeft">;
   };
   sources: {
     topicReferenceGroup(
@@ -734,7 +737,8 @@ export class MergeFlow {
     });
     const parkFolder = repo.topicFolder(mapPath, "Unassigned"),
       viewport = clone(this.map?.viewport ?? before.viewport);
-    let entry: TransactionEntry;
+    let entry: TransactionEntry,
+      left: SummaryItem[] = [];
     try {
       if (appearance) await repo.writeTopicAppearance(created.path, appearance);
       if (asked) await repo.writeTopicAppearance(created.path, asked);
@@ -750,6 +754,7 @@ export class MergeFlow {
         .editMap(mapPath, (map, resolve) => {
           // Map.md on disk may hold an older viewport: the edit starts from the one on screen.
           map.viewport = clone(viewport);
+          const was = clone(map);
           const ids = new Set(sources.map(source => source.id)),
             first = map.nodes.find(item => item.id === sources[0].id);
           if (!first || sources.some(source => !map.nodes.some(item => item.id === source.id)))
@@ -772,6 +777,7 @@ export class MergeFlow {
           map.nodes = map.nodes.flatMap(item => (item.id === first.id ? [merged] : ids.has(item.id) ? [] : [item]));
           this.takeRetargetDrops(retargetRelationsToTopic(map, ids, merged.id));
           if (adopted.size) this.host.write.arrangeBranch(map, merged.id, adopted, undefined);
+          left = this.host.write.marks().carryMarks(map, was, new Map([...ids].map(id => [id, merged.id])));
         })
         .commit({ label: t("ui.merge_topics_history"), ...(beforeWrite ? { beforeWrite } : {}) });
     } catch (error) {
@@ -790,6 +796,7 @@ export class MergeFlow {
     if (content) this.mergeDrafts.forget(mapPath, content.task);
     const mergeStep = this.mergeEntry(entry);
     this.host.history().push(mergeStep);
+    this.host.write.marks().sayLeft(left);
     this.host.selection().afterMerge(created.id);
     await this.finishMerge(created.id);
     // The AI merge marks its card itself, once its step may have joined a chat reply's.
@@ -953,7 +960,8 @@ export class MergeFlow {
     const book = this.host.write.hasBookPipeline();
     const parkFolder = repo.topicFolder(mapPath, "Unassigned"),
       viewport = clone(this.map?.viewport ?? before.viewport);
-    let entry: TransactionEntry;
+    let entry: TransactionEntry,
+      left: SummaryItem[] = [];
     try {
       const tx = this.host.write.beginMapTransaction().rewriteNote(
         target.path,
@@ -981,6 +989,7 @@ export class MergeFlow {
         .editMap(mapPath, map => {
           // Map.md on disk may hold an older viewport: the edit starts from the one on screen.
           map.viewport = clone(viewport);
+          const was = clone(map);
           const ids = new Set(children.map(child => child.id));
           if (
             !map.nodes.some(item => item.id === target.id) ||
@@ -997,6 +1006,7 @@ export class MergeFlow {
           map.nodes = map.nodes.filter(item => !ids.has(item.id));
           this.takeRetargetDrops(retargetRelationsToTopic(map, ids, target.id));
           if (adopted.size) this.host.write.arrangeBranch(map, target.id, adopted, undefined);
+          left = this.host.write.marks().carryMarks(map, was, new Map([...ids].map(id => [id, target.id])));
         })
         .commit({ label: t("ui.merge_topics_history"), ...(beforeWrite ? { beforeWrite } : {}) });
     } catch (error) {
@@ -1006,6 +1016,7 @@ export class MergeFlow {
     if (content) this.mergeDrafts.forget(mapPath, content.task);
     const mergeStep = this.mergeEntry(entry);
     this.host.history().push(mergeStep);
+    this.host.write.marks().sayLeft(left);
     this.host.selection().afterMerge(target.id);
     await this.finishMerge(target.id);
     if (!content) this.markMerged(mergeStep);

@@ -190,7 +190,7 @@ each('N1 new map: opens in one new tab; the current view is not re-pointed and i
   assert.equal(chat.signal.aborted, false);
   assert.equal(view.chatTurns.conversation.controller, chat);
   assert.equal(w.viewStates[0].state.file, 'Maps/Untitled mind map/Map.md');
-  assert.equal(w.viewStates[0].active, true);
+  assert.equal(w.viewStates[0].active, !focusNewTab, 'already in front, it is not activated a second time');
   assert.equal(w.revealed.length, 1);
   // B1: the new tab is also the active leaf, so active-view commands act on the map that is on screen.
   assert.equal(w.activeLeaf(), w.leaves[w.leaves.length - 1]); assert.equal(w.active.at(-1)[1].focus, true);
@@ -207,8 +207,21 @@ each('N1 new map: behind a long batch in the write queue the new tab comes at on
   view.mapFiles.openNewMindMapModal(); view.mapFiles.openNewMindMapModal(); await settle();
   assert.equal(w.viewStates[0]?.state.file, 'Maps/Untitled mind map/Map.md', 'the tab opened while the batch still writes');
   assert.deepEqual(calls.openInPlace, []);
+  assert.deepEqual(w.newViews.map(v => v.path), ['Maps/Untitled mind map/Map.md', 'Maps/Untitled mind map 2/Map.md'].slice(0, w.newViews.length)); assert.ok(w.newViews.length, 'and shows its map');
   done(); await batch; await w.flush();
   assert.equal(w.created.length, 2);
+});
+
+test('N1 another map in a new tab waits for a long batch; whoever goes back to a tab meanwhile is not taken away from it', async () => {
+  const w = makeWorld();
+  const { leaf } = w.makeView('Maps/A/Map.md');
+  let done; const batch = w.plugin.mutate(() => new Promise(resolve => { done = resolve; }));
+  await settle();
+  const opening = w.plugin.openMapInNewTab('Maps/B/Map.md'); await settle();
+  assert.notEqual(w.activeLeaf(), leaf);
+  w.workspace.setActiveLeaf(leaf, { focus: true });
+  done(); await batch; await opening; await w.flush();
+  assert.equal(w.newViews[0].path, 'Maps/B/Map.md'); assert.equal(w.activeLeaf(), leaf);
 });
 
 test('N1 new map from the blank screen (no map) stays in the same tab', async () => {

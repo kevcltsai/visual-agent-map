@@ -1,3 +1,4 @@
+import { historyShelfOf } from "./session/history-shelf";
 import type { ChatTurns } from "./chat-turns";
 import { type LooseNotes } from "./loose-notes";
 import { type MapSession, type Action } from "./session/map-session";
@@ -183,6 +184,7 @@ export class HistoryTravel {
     if (wrote) {
       for (const view of this.plugin.views())
         if (view.historyTravel !== this && touched.has(view.mapPath)) view.historyTravel.clearUndoHistory();
+      for (const path of touched) historyShelfOf(this.plugin).forget(path);
       this.updateHistoryButtons();
       // While the reply was applied its cards were not looked at. A new card with a long summary makes room now, in the reply's own
       // undo step; left alone it covers the next card until the map is opened again.

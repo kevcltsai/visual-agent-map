@@ -1,5 +1,5 @@
 import { panToShow } from "./viewport-pan";
-import { KeepInSight } from "./keep-in-sight";
+import { KeepInSight, type SightBox } from "./keep-in-sight";
 import { type MapSession } from "./session/map-session";
 import { type KeyboardNav } from "./keyboard-nav";
 import { type CanvasHold } from "./canvas-hold";
@@ -37,7 +37,13 @@ import {
 } from "./viewport-inset";
 import { CARD_HEIGHT_MIN, CARD_WIDTH, SMALLEST_ZOOM } from "../../map-graph";
 import { Notice } from "obsidian";
-import { type ImageItem, type AnnotatedImageItem, isAnnotatedImage, type TextItem } from "./canvas-items";
+import {
+  type ImageItem,
+  type AnnotatedImageItem,
+  isAnnotatedImage,
+  type CanvasItem,
+  type TextItem
+} from "./canvas-items";
 import { ringMembers } from "./image-ring";
 import { TEXT_NODE_WIDTH } from "./text-node-layer";
 import { summaryTextBox } from "./summary-bracket-geometry";
@@ -169,19 +175,29 @@ export class MapCamera {
     if (this.host.levels().showing) return this.sight.forget();
     const widths = new Map(this.map.nodes.map(node => [node.id, node.width]));
     const cards = [...this.mapCanvas.cardEls].map(([id, el]) => ({
+      id,
       x: parseFloat(el.style.left),
       y: parseFloat(el.style.top),
       w: this.mapLayout.cardWidthOf(id) ?? widths.get(id) ?? CARD_WIDTH,
       h: this.mapLayout.cardHeightOf(id) ?? CARD_HEIGHT_MIN
     }));
-    const others = (this.map.canvasItems ?? []).filter(
-      (item): item is ImageItem | AnnotatedImageItem => item.kind === "image" || isAnnotatedImage(item)
+    const others: SightBox[] = (this.map.canvasItems ?? []).flatMap(item =>
+      item.kind === "image" || isAnnotatedImage(item) ? [item as ImageItem | AnnotatedImageItem] : this.freeText(item)
     );
     const size = { width: canvas.clientWidth, height: canvas.clientHeight };
     const next = this.sight.painted(this.path, cards, others, this.map.viewport, size, () => this.canvasInsets());
     if (!next) return;
     this.map.viewport = next;
     this.saveViewport();
+  }
+  /** The place of a text block that stands on its own; none for an attached one, which follows its topic (a folded one is not drawn). */
+  private freeText(item: CanvasItem): SightBox[] {
+    if (item.kind !== "text") return [];
+    const text = item as TextItem,
+      el = this.mapCanvas.textEls.get(text.id);
+    if (!el?.hasClass("is-free")) return [];
+    const w = el.offsetWidth || text.width || TEXT_NODE_WIDTH;
+    return [{ x: text.x, y: text.y, w, h: el.offsetHeight || TEXT_NODE_HEIGHT }];
   }
   /** The stage that has `--vam-zoom`, and the value it has. */
   private counterZoomEl: HTMLElement | null = null;
@@ -507,18 +523,7 @@ export class MapCamera {
       : null;
     for (const item of images)
       if (!ringImageIds || ringImageIds.has(item.id)) boxes.push({ x: item.x, y: item.y, w: item.w, h: item.h });
-    for (const item of only ? [] : (this.map.canvasItems ?? [])) {
-      if (item.kind !== "text") continue;
-      const text = item as TextItem;
-      const el = this.mapCanvas.textEls.get(text.id);
-      if (!el?.hasClass("is-free")) continue; // attached blocks follow their topic; a folded one is not drawn
-      boxes.push({
-        x: text.x,
-        y: text.y,
-        w: el.offsetWidth || text.width || TEXT_NODE_WIDTH,
-        h: el.offsetHeight || TEXT_NODE_HEIGHT
-      });
-    }
+    if (!only) boxes.push(...(this.map.canvasItems ?? []).flatMap(item => this.freeText(item)));
     // Summary bracket text (summary-bracket decision #9): it sits beyond the brace tip and would be clipped otherwise.
     for (const el of only ? [] : this.mapCanvas.summaryEls.values()) {
       const text = el.querySelector<HTMLElement>(".vam-summary-text");

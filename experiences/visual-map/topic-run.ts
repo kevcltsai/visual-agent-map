@@ -230,7 +230,7 @@ export class TopicRuns {
   private readonly writer = new AiNoteWriter({
     repository: () => this.ports.repository(),
     mutate: () => this.ports.mutate(),
-    clearOtherHistory: origin => this.ports.clearOtherHistory(origin)
+    clearOtherHistory: (origin, note) => this.ports.clearOtherHistory(origin, note)
   });
   /** The proofread of researched notes and of a tree. */
   readonly proof = new ResearchProof({

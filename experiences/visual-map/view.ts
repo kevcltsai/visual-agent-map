@@ -1669,7 +1669,7 @@ export class VisualAgentMapView extends ItemView {
     }));
   }
   async openMap(path: string): Promise<void> {
-    await this.plugin.mutate(() => this.openMapInMutation(path));
+    await this.mapFiles.open(path);
   }
   private async openMapInMutation(path: string): Promise<void> {
     const viewEpoch = this.mapQueue.viewEpoch,

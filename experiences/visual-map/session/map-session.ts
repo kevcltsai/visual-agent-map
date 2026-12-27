@@ -25,7 +25,8 @@ export class MapSession {
     path: "",
     notes: new Map<string, Note>(),
     history: new History<Action>(),
-    staging: null as StagedEdit | null
+    staging: null as StagedEdit | null,
+    followedFrom: null as string | null
   };
   /** The session of the tab that took this one's undo steps after its own tab closed: the steps read and write what that tab has open. */
   private successor: MapSession | null = null;
@@ -63,6 +64,13 @@ export class MapSession {
   }
   set staging(staging: StagedEdit | null) {
     this.newest.own.staging = staging;
+  }
+  /** The path the open map had before a rename during a write moved it (followPath); null once a VAM move claimed it. */
+  get followedFrom(): string | null {
+    return this.newest.own.followedFrom;
+  }
+  set followedFrom(path: string | null) {
+    this.newest.own.followedFrom = path;
   }
   private readonly writeGuards = new Set<(path: string) => void>();
   /**

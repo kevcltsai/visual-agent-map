@@ -5,7 +5,7 @@ const { load } = require('./support.cjs');
 
 const { KeepInSight } = load('experiences/visual-map/keep-in-sight.ts');
 const size = { width: 1000, height: 600 }, view = { x: 0, y: 0, zoom: 1 };
-const at = (x, y) => ({ x, y, w: 200, h: 100 });
+const at = (x, y, id = `${x},${y}`) => ({ id, x, y, w: 200, h: 100 });
 const onScreen = (box, v) => box.x * v.zoom + v.x < size.width && (box.x + box.w) * v.zoom + v.x > 0 && box.y * v.zoom + v.y < size.height && (box.y + box.h) * v.zoom + v.y > 0;
 const start = (cards, v = view) => { const sight = new KeepInSight(); sight.painted('A', cards, [], v, size, () => 0); return sight; };
 
@@ -22,13 +22,18 @@ test('the edge of a picture is not enough to stay for', () => {
   assert.ok(start([at(0, 0), at(0, 5000)]).painted('A', [at(0, 5000)], [at(-150, 200)], view, size, () => 0));
 });
 test('nor is the lower edge of a card, whose title is above the screen; a card larger than the screen is', () => {
-  const edge = at(100, -40), big = { x: -2000, y: -100, w: 9000, h: 400 };
+  const edge = at(100, -40), big = { id: 'big', x: -2000, y: -100, w: 9000, h: 400 };
   assert.ok(start([at(300, 300), edge]).painted('A', [edge], [], view, size, () => 0));
   assert.equal(start([at(300, 300), big]).painted('A', [big], [], view, size, () => 0), null);
 });
 test('a card of which the user left only an edge in view does not pull the view back at the next repaint', () => {
   const card = at(100, -40);
   assert.equal(start([card]).painted('A', [card], [], view, size, () => 0), null);
+});
+test('the only card on the screen stays partly on it: dragged to the edge, or grown longer than what shows of it', () => {
+  assert.equal(start([at(300, 300, 'a')]).painted('A', [at(900, 300, 'a')], [], view, size, () => 0), null);
+  assert.equal(start([at(300, 520, 'a')]).painted('A', [{ ...at(300, 520, 'a'), h: 400 }], [], view, size, () => 0), null);
+  assert.ok(start([at(300, 300, 'a')]).painted('A', [at(3000, 300, 'a')], [], view, size, () => 0), 'moved off the screen by a layout');
 });
 test('a view the user panned to an empty place is theirs: a repaint does not move it', () => {
   const sight = start([at(0, 0)]), away = { x: -4000, y: 0, zoom: 1 };

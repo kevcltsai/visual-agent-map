@@ -26,13 +26,27 @@ export class HistoryShelf {
     const [oldest] = this.kept.keys();
     if (this.kept.size > MAPS_KEPT) this.kept.delete(oldest);
   }
+  /** The map at `path` was changed by someone else: its steps are of no use. */
+  forget(path: string): void {
+    this.kept.delete(path);
+  }
+  /** An AI run wrote the note at `note`: the maps that show it forget their steps, as the open ones do. */
+  forgetNote(note: string): void {
+    for (const [path, { content }] of [...this.kept])
+      if (content.includes(JSON.stringify(note))) this.kept.delete(path);
+  }
   /** Gives `session` the steps of the map it just opened; false when there are none that fit. */
   takeBack(session: MapSession): boolean {
     const { map, path } = session;
     const kept = this.kept.get(path);
+    if (!map || !kept) return false;
+    if (kept.content !== contentOf(map)) {
+      this.kept.delete(path);
+      return false;
+    }
+    // The steps act on the map their own session has open: that must be this one, or one no tab shows any more. Else they wait for it.
+    if (!session.takesOver(kept.session)) return false;
     this.kept.delete(path);
-    // The steps act on the map their own session has open: that must be this one, or one no tab shows any more.
-    if (!map || !kept || kept.content !== contentOf(map) || !session.takesOver(kept.session)) return false;
     session.history.comeBack(kept.steps);
     return true;
   }

@@ -268,7 +268,7 @@ async function harness(spec, extra = {}) {
     showAtMouseEvent() { return this; }
   }
   const Base = dom.makeModal();
-  // A conflict window is recorded; with `conflict.keep` the button "Keep editor contents" is pressed (otherwise closing it takes the file's version).
+  // A conflict window is recorded; with `conflict.keep` the button "Keep editor contents" is pressed (otherwise dom.dismiss takes the file's version).
   const modals = [], conflict = { keep: false };
   class Modal extends Base { open() { super.open(); modals.push(this); if (conflict.keep) dom.findAll(this.contentEl, item => item.tag === 'button' && item.text === 'Keep editor contents')[0]?.click(); dom.dismiss(this); } }
   const createSvg = tag => ({ tag, attrs: {}, classes: [], children: [], setAttribute(n, v) { this.attrs[n] = v; }, getAttribute(n) { return this.attrs[n]; }, addClass(n) { this.classes.push(n); }, appendChild(c) { this.children.push(c); } });

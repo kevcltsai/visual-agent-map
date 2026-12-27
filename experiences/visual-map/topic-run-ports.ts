@@ -156,8 +156,8 @@ export interface TopicRunPorts {
   runStyle(input: { note: Note; outputLanguage: ContentLanguage; rewrite?: boolean; handwritten?: boolean }): RunStyle;
   /** The model and reasoning a run-once choice resolves to. */
   resolveModel(runOnce: RunOnceModel): ModelChoice;
-  /** Every open view except `origin` forgets its undo history (the note was changed by an AI run). */
-  clearOtherHistory(origin: unknown): void;
+  /** Every open view except `origin` forgets its undo history (`note` was changed by an AI run), and so do the maps not open that show `note`. */
+  clearOtherHistory(origin: unknown, note: string): void;
   /** Every open view reloads and redraws after a run settles. */
   refreshViews(): void;
   /** Test seam: replaces the pure write-back composer (a test uses it to prove a failed top invariant writes nothing). */

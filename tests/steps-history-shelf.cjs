@@ -71,6 +71,23 @@ test('a tab that is open on another map keeps its steps to itself: a second tab 
   show(first, d, 'A'); add(first, d, '2'); show(first, d, 'B');
   assert.equal(show(second, d, 'A'), false);
   assert.equal(first.path, 'B'); assert.equal(titles(second.map), '1 2');
+  assert.equal(show(first, d, 'A'), true, 'they wait for the tab they were made in');
+});
+
+test('an AI run wrote a note of a map that is not open: that map forgets its steps, as an open one does; the others keep theirs', () => {
+  const d = disk({ A: doc('a', ['1']), B: doc('b', ['x']), C: doc('c', ['y']) }), shelf = new HistoryShelf(), s = tab(shelf);
+  d.files.A.nodes[0].path = 'A/Card "1".md';
+  show(s, d, 'A'); add(s, d, '2'); show(s, d, 'B'); add(s, d, 'z'); show(s, d, 'C');
+  shelf.forgetNote('A/Card "1".md');
+  assert.equal(show(s, d, 'B'), true); assert.equal(show(s, d, 'A'), false);
+  add(s, d, '3'); show(s, d, 'C'); shelf.forget('A'); assert.equal(show(s, d, 'A'), false);
+});
+
+test('a rename undone after the tab was closed is claimed in the tab that has the map now', () => {
+  const d = disk({ A: doc('a', ['1']) }), shelf = new HistoryShelf(), first = tab(shelf);
+  show(first, d, 'A'); add(first, d, '2'); first.end();
+  const second = tab(shelf); show(second, d, 'A'); second.followedFrom = 'Old';
+  first.followedFrom = null; assert.equal(second.followedFrom, null);
 });
 
 test('a chat reply still being written is not kept as steps', () => {

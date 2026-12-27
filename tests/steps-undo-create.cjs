@@ -24,7 +24,7 @@ async function harness() {
   await app.vault.create(MAP, require('./support.cjs').core.serializeMap(mapDoc));
   await repo.rebuildDerivedData();
   const Base = dom.makeModal();
-  // The map conflict window answers at once with the file's version (closing it does that).
+  // The map conflict window answers at once with the file's version (dom.dismiss presses that button).
   class Modal extends Base { open() { super.open(); dom.dismiss(this); } }
   const { VisualAgentMapView } = load('main.ts', { obsidian: { ...obsidian, Modal, Notice: dom.makeNotice([]) } }, { createFragment: dom.createFragment });
   const plugin = withExpansionCoordinator({

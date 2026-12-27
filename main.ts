@@ -1,3 +1,4 @@
+import { historyShelfOf } from "./experiences/visual-map/session/history-shelf";
 import { justDoneOf } from "./experiences/visual-map/just-done";
 import { stopAtAppExit } from "./experiences/app-exit";
 import {
@@ -341,8 +342,9 @@ export default class VisualAgentMapPlugin extends Plugin {
     recordFailure: (context, error) => this.recordFailure(context, error),
     runStyle: input => runNoteStyle(this.noteStyles, this.settings, input),
     resolveModel: runOnce => resolveTaskModel({ runOnce, current: this.currentModelChoice() }),
-    clearOtherHistory: origin => {
+    clearOtherHistory: (origin, note) => {
       for (const view of this.views()) if (view !== origin) view.historyTravel.clearUndoHistory();
+      historyShelfOf(this).forgetNote(note);
     },
     refreshViews: () => {
       for (const view of this.views()) view.reloadAfterAiRun();
@@ -2390,12 +2392,16 @@ export default class VisualAgentMapPlugin extends Plugin {
     const workspace = this.app.workspace;
     let leaf = this.findMapLeaf(path);
     const fresh = !leaf;
+    let inFront = false;
     if (!leaf) {
       leaf = workspace.getLeaf("tab");
+      // In front already (Obsidian's "focus new tab"): it is not brought there again when its map has loaded, seconds later behind a
+      // long write. Whoever went back to another tab meanwhile stays there.
+      inFront = workspace.activeLeaf === leaf;
       // Obsidian opens the view (onOpen) before it hands it the state, so the tab is told which map it is for up front.
       this.pendingTabMaps.set(leaf, path);
       try {
-        await leaf.setViewState({ type: VIEW_TYPE, state: { file: path }, active: true });
+        await leaf.setViewState({ type: VIEW_TYPE, state: { file: path }, active: !inFront });
       } finally {
         this.pendingTabMaps.delete(leaf);
       }
@@ -2406,6 +2412,7 @@ export default class VisualAgentMapPlugin extends Plugin {
       if (fresh) leaf.detach();
       return null;
     }
+    if (inFront && workspace.activeLeaf !== leaf) return view;
     await this.showLeaf(leaf);
     // The map drew while the tab was still being set up; the opening screen's input takes the keyboard now that it is shown.
     view.focusChatHero();

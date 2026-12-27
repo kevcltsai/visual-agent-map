@@ -1045,7 +1045,7 @@ integrationTest('outline AI in the background: view close or another map aborts 
   await h.view.onClose();
   assert.equal(h.calls[0].signal.aborted, true); assert.equal(h.view.outlineAi.task, null);
   h.gates[0].resolve('# T\n## Late\n'); await run;
-  assert.equal(h.Notice.all.length, 0, 'a result after the view closed is dropped');
+  assert.equal(h.Notice.all.length, 1, 'closing says that it stopped; a result after that is dropped');
   const other = await draftHarness();
   const second = await other.start();
   other.view.mapQueue.dropMapBackground();

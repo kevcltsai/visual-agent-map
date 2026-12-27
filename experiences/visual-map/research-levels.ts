@@ -34,6 +34,8 @@ import { type MapSession } from "./session/map-session";
 import { type PlanNode } from "./subtree-plan";
 import { type TreeProofControlHost } from "./tree-proof-control";
 import type { PlainTab } from "../../core/plain-language/tabs";
+import { keepOutlineDraft } from "./outline-draft";
+import { KeptLookups } from "./kept-lookups";
 import { PlainLanguageRun, topFirst, type PlainOrder, type PlainProgress } from "./plain-language-run";
 
 /** The levels of 全部研究 between 展開 and 深研究: 深摘要 ("outline": a summary and a preview a card) and 淺研究 ("preview": a brief of each card). */
@@ -131,6 +133,8 @@ const OUTLINE_CALLS = 5;
  * the others. Kept while Obsidian runs.
  */
 const STOPPED = new WeakMap<VisualAgentMapPlugin, Map<string, number>>();
+/** What the look-up of a tree found, until all its summaries are written. */
+const LOOKUPS = new WeakMap<object, KeptLookups<string>>();
 
 /** A call of a 深摘要 run; `top` when it writes the root or a card right below it, which every tree gets first. */
 interface OutlineCall {
@@ -246,6 +250,11 @@ export class ResearchLevels {
     private readonly shows: (id: string, tabs: ReadonlyMap<string, PlainTab>) => boolean
   ) {
     this.plainRun = new PlainLanguageRun(host);
+  }
+  private get lookups(): KeptLookups<string> {
+    let kept = LOOKUPS.get(this.plugin);
+    if (!kept) LOOKUPS.set(this.plugin, (kept = new KeptLookups<string>()));
+    return kept;
   }
   private get stopped(): Map<string, number> {
     let notes = STOPPED.get(this.plugin);
@@ -420,8 +429,11 @@ export class ResearchLevels {
         const cards = tree.filter(card => card.id === id || !empty.has(card.id));
         // Looked up for this card, with the cards right above and below it.
         const near = cards.filter(card => [card.id, card.parentId].includes(id) || card.id === node.parentId);
+        const asked = [request.language, map.title, near.map(({ id, title, parentId }) => [id, title, parentId])];
         const findings =
-          webResearch !== false && !content ? await this.lookUp({ ...request, cards: near }, signal) : "";
+          webResearch !== false && !content
+            ? await this.lookups.of(`summary:${path}`, asked, () => this.lookUp({ ...request, cards: near }, signal))
+            : "";
         const reply = await this.plugin.topicRuns.outline(
           { ...request, cards, write: [id], findings, covers: false },
           signal
@@ -430,7 +442,7 @@ export class ResearchLevels {
         const changes: SummaryChange[] = [];
         const failed = (): void => void new Notice(t("ui.summary_rewrite_failed_0", saved.title));
         if (!text?.summary) return failed();
-        const wrote = await this.plugin.topicRuns.writeOutline({
+        const write = {
           path,
           saved,
           researched: !!content,
@@ -438,12 +450,20 @@ export class ResearchLevels {
           preview: text.preview,
           language: request.language,
           map,
-          origin: this.host.owner(),
+          origin: this.host.owner()
+        };
+        const wrote = await this.plugin.topicRuns.writeOutline({
+          ...write,
           signal,
           backup: () => this.host.noteRecord().texts.backup(path),
           onWritten: change => changes.push({ id, ...change })
         });
         if (wrote === "backup_failed") return failed();
+        this.lookups.drop(`summary:${path}`);
+        if (wrote === "edited" && !signal.aborted) {
+          keepOutlineDraft(this.plugin, id, saved.title, write);
+          return void new Notice(t("ui.research_draft_kept"));
+        }
         await this.host.treeAlignment().followSummaries(map, changes);
         if (changes.length && live()) {
           const label = t("ui.card_menu_rewrite_summary");
@@ -485,6 +505,9 @@ export class ResearchLevels {
       changes.map(change => change.id)
     );
     this.host.updateHistoryButtons();
+  }
+  private treeKey(tree: LevelTree, map: MapDocument): string {
+    return `${map.id}\n${tree.cards[0].id}`;
   }
   /** What the summaries look up before they are written. A failed look-up leaves nothing found; they are written all the same. */
   private async lookUp(
@@ -635,7 +658,10 @@ export class ResearchLevels {
       for (const item of results) await item.finish();
       // A run that was stopped or that lost cards is not finished.
       if (run.signal.aborted || results.some(item => item.failed)) for (const path of round) stopped.set(path, max);
-      else for (const path of paths) stopped.delete(path);
+      else {
+        for (const path of paths) stopped.delete(path);
+        for (const tree of trees) this.lookups.drop(this.treeKey(tree, run.map));
+      }
       const sum = (key: "done" | "failed" | "kept" | "unsure"): number =>
         results.reduce((total, item) => total + item[key], 0);
       const error = results.find(item => item.error !== undefined)?.error;
@@ -752,17 +778,21 @@ export class ResearchLevels {
         state.looking++;
         this.host.render();
         try {
-          return await this.lookUp(
-            {
-              ...(base.usageMapPath ? { usageMapPath: base.usageMapPath } : {}),
-              language,
-              model: base.model,
-              reasoning: base.reasoning,
-              title: map.title,
-              cards,
-              today
-            },
-            signal
+          // The summaries written so far do not make it another question: a run that goes on after a stop or a failure asks the same.
+          const question = [language, map.title, cards.map(({ id, title, parentId }) => [id, title, parentId])];
+          return await this.lookups.of(this.treeKey(tree, map), question, () =>
+            this.lookUp(
+              {
+                ...(base.usageMapPath ? { usageMapPath: base.usageMapPath } : {}),
+                language,
+                model: base.model,
+                reasoning: base.reasoning,
+                title: map.title,
+                cards,
+                today
+              },
+              signal
+            )
           );
         } finally {
           state.looking--;
@@ -781,7 +811,7 @@ export class ResearchLevels {
       const saved = read.get(id)!;
       const path = pathOf.get(id)!;
       const rule = summaryRule(saved);
-      const wrote = await runs.writeOutline({
+      const write = {
         path,
         saved,
         researched: contents.has(id),
@@ -796,7 +826,10 @@ export class ResearchLevels {
         preview: text.preview,
         language,
         map,
-        origin: this.host.owner(),
+        origin: this.host.owner()
+      };
+      const wrote = await runs.writeOutline({
+        ...write,
         signal,
         ...(rule === "backup" ? { backup: () => this.host.noteRecord().texts.backup(path) } : {}),
         onWritten: change => written(path, saved.title, { id, ...change })
@@ -804,7 +837,9 @@ export class ResearchLevels {
       if (wrote === "backup_failed") return fail(id);
       if (wrote !== "written") {
         // A stop during the write is not a change of the card: it is one of those not written yet.
-        if (!signal.aborted) result.skipped.push("changed");
+        if (signal.aborted) return;
+        if (wrote === "edited") keepOutlineDraft(this.plugin, id, saved.title, write);
+        result.skipped.push("changed");
         return;
       }
       result[rule === "keep" ? "kept" : "done"]++;

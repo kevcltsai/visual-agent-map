@@ -52,6 +52,7 @@ export class PlannedCards {
       title: card.title,
       line: card.summary,
       below,
+      bullets: [],
       parts: [],
       ...UNRATED,
       color: undefined,

@@ -5345,6 +5345,7 @@ export const en = {
   "ui.level_hidden_running_0": "{0} in research below",
   "ui.level_hidden_affected_0": "{0} affected below",
   "ui.level_no_text": "No text yet",
+  "ui.level_points_more_0": "{0} more points",
   "ui.recently_removed": "Recently removed",
   "ui.recently_removed_none": "No removed cards",
   "ui.related_cards": "Related cards",

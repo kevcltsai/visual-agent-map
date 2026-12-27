@@ -22,6 +22,7 @@ export const LEVEL_WORDS = [
   "level_next",
   "level_next_block",
   "level_sources_0",
+  "level_points_more_0",
   "level_sentence_gap",
   "related_back_0"
 ] as const;
@@ -288,6 +289,7 @@ export const SHARE_VIEWER_UI_DEFAULT: Readonly<ShareViewerUi> = {
     level_next: "Next card",
     level_next_block: "This part is read. Next part",
     level_sources_0: "Sources ({0})",
+    level_points_more_0: "{0} more points",
     level_sentence_gap: ". ",
     related_back_0: "Back to “{0}”"
   },

@@ -1,0 +1,136 @@
+// The points on the right of a card. PR 802 put the names of the sections there and nobody missed the points until the owner did, so what
+// each depth of a card shows is checked here from the texts the AI really writes: a paragraph for a preview, never a ready-made list.
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { obsidian } = require('./support.cjs');
+const replay = require('./support-replay.cjs');
+const dom = require('./support-dom.cjs');
+
+const base = 'experiences/visual-map/levels';
+// Loaded by the tests that need it, so that the others can be tried on the program as it was before this file.
+const points = () => replay.load(`${base}/card-points.ts`, { obsidian });
+const { LevelCards } = replay.load(`${base}/level-cards.ts`, { obsidian });
+const { drawReadingFlow } = replay.loadLevels(`${base}/reading-flow.ts`, { obsidian });
+const plain = value => JSON.parse(JSON.stringify(value));
+const LINE = '能，效果和一般少吃差不多。';
+const PROSE = '把熱量固定以後，體重差別不大：限時間的瘦 8.0 公斤，不限的瘦 6.3 公斤。這表示原因是少吃。\n\n真正的好處是規則簡單。試驗平均只做 12 週，長期還不清楚。';
+const RESEARCH = `### 核心結論\n\n${LINE}[^1]\n\n### 為什麼會瘦\n\n時間變短，少掉一餐。熱量就變少。\n\n### 來源\n\n- [NEJM](https://example.com/a)\n- [BMJ](https://example.com/b)`;
+
+test('each depth of a card has its points on the right, whichever way they were written', () => {
+  const { pointsOf } = points();
+  const depths = { 'a short or a detailed summary': [`${LINE}\n\n- 只限制時間\n- 少一餐，熱量就變少\n- 不是人人適合`, '', ''], 'a paragraph for a preview': [LINE, PROSE, RESEARCH], 'a list for a preview': [LINE, '- 第一點\n- 第二點', RESEARCH], 'a text alone': [LINE, '', RESEARCH] };
+  const said = Object.fromEntries(Object.entries(depths).map(([depth, texts]) => [depth, plain(pointsOf(...texts).points)]));
+  assert.deepEqual(said, {
+    'a short or a detailed summary': ['只限制時間', '少一餐，熱量就變少', '不是人人適合'],
+    'a paragraph for a preview': ['把熱量固定以後，體重差別不大：限時間的瘦 8.0 公斤，不限的瘦 6.3 公斤', '這表示原因是少吃', '真正的好處是規則簡單', '試驗平均只做 12 週，長期還不清楚'],
+    'a list for a preview': ['第一點', '第二點'],
+    'a text alone': ['時間變短，少掉一餐', '熱量就變少']
+  });
+});
+
+test('a point is plain words: no source, no folder of a linked note, no picture, and nothing the sentence beside it says', () => {
+  const { pointsOf } = points();
+  const text = `${LINE}\n\n**快**：見 [[Private/Maps/16-8 斷食]]（[NEJM](https://example.com/a)）[^1]。![[圖.png]]它很==簡單==！\n\n| 表 | 格 |\n| --- | --- |\n| 一 | 二 |\n\n%% 看不到的話。 %%`;
+  assert.deepEqual(plain(pointsOf(LINE, text, '').points), ['快：見 16-8 斷食', '它很簡單！', '一：二']);
+  assert.deepEqual(plain(pointsOf('', '', '尚未形成結論').points), []);
+  assert.deepEqual(plain(pointsOf(LINE, '', '### 來源\n\n- https://example.com/a\n- https://example.com/b').points), [], 'sources are no points');
+});
+
+test('a number, an abbreviation in the middle and a short end never make a point of their own', () => {
+  const { sentencesOf } = points();
+  assert.deepEqual(plain(sentencesOf('It costs 3.5 dollars at vam.md today. That is less than before. OK.')), ['It costs 3.5 dollars at vam.md today', 'That is less than before. OK']);
+  assert.deepEqual(plain(sentencesOf('他說「可以。」然後就走了。真的？真的。')), ['他說「可以。」', '然後就走了。真的？真的']);
+});
+
+/** Texts as people and the AI write them, and the points that must come out of each. */
+const WRITTEN = [
+  ['smaller and larger than', '血糖 <70 或 >180 要就醫。p<0.05，n>30。3*4 等於 12。', ['血糖 <70 或 >180 要就醫', 'p<0.05，n>30', '3*4 等於 12']],
+  ['short points', '- 水\n- 黑咖啡\n- 茶', ['水', '黑咖啡', '茶']],
+  ['a point the sentence names too', '- 孕婦\n- 吃降血糖藥的人\n- 兒童', ['孕婦', '吃降血糖藥的人', '兒童'], '孕婦和吃降血糖藥的人先別做。'],
+  ['plus and minus', '- A 組：+8%\n- A 組：-8%', ['A 組：+8%', 'A 組：-8%']],
+  ['a list in a list', '- 不適合的人：\n  - 孕婦\n  - 兒童\n- **快**：\n  只看時鐘', ['不適合的人：孕婦、兒童', '快：只看時鐘']],
+  ['a table', '| 做法 | 時間 | 難度 |\n| --- | --- | --- |\n| 16/8 | 每天 8 小時 | 低 |\n| 5:2 | 每週 2 天 | |', ['16/8：時間 每天 8 小時；難度 低', '5:2：時間 每週 2 天']],
+  ['a warning beside a list', '效果差不多。但孕婦不能做。\n\n好處有兩個：\n\n- 省時間\n- 規則簡單', ['效果差不多', '但孕婦不能做', '好處有兩個：省時間、規則簡單']],
+  ['a line that leads to a list', '先問醫生的人：\n\n- 孕婦\n- 吃降血糖藥的人\n\n做法：\n- 16/8：一天只在 8 小時內吃\n- 5:2：一週兩天少吃', ['先問醫生的人：孕婦、吃降血糖藥的人', '做法：', '16/8：一天只在 8 小時內吃', '5:2：一週兩天少吃']],
+  ['where it comes from', '體重少 8%。[NEJM](https://a.b/c)\n\n它有效（來源：[NEJM](https://a.b/c)）。也有人反對（[BMJ](https://a.b/d)，2022）。\n\n- [NEJM](https://a.b/c)\n\n[^1]: [NEJM](https://a.b/c)', ['體重少 8%', '它有效', '也有人反對']],
+  ['a page as a word of the sentence', '[NEJM 的試驗](https://a.b/c)說少 8%。', ['NEJM 的試驗說少 8%']],
+  ['a condition beside its page', '瘦 8%（僅限男性，[NEJM](https://a.b/c)）。可以做（孕婦除外，見 [BMJ](https://a.b/c)，2022）。\n\n來源：[NEJM](https://a.b/c)', ['瘦 8%（僅限男性）', '可以做（孕婦除外）']],
+  ['a page whose title is a question', '它有效（[Does fasting work? A review](https://a.b/c)）。也快（[斷食有效嗎？一篇回顧](https://a.b/c)）。真的。', ['它有效', '也快。真的']],
+  ['a number with a comma beside its page', '共 1,000 人（n=1,000, [NEJM](https://a.b/c)）', ['共 1,000 人（n=1,000）']],
+  ['a line that leads to pages alone', '很多 app 可以用。\n\n推薦的 app：\n- [Zero](https://a.b/c)', ['很多 app 可以用']],
+  ['links that are the answer', '- [Zero](https://a.b/c)\n- [Fastic](https://a.b/d)', ['Zero', 'Fastic']],
+  ['pages under their name', '說明。\n\n來源：\n- [Zero](https://a.b/c)', ['說明']],
+  ['lines further in by tab', '- 不適合的人：\n\t- 孕婦。\n\t- 兒童', ['不適合的人：孕婦、兒童']],
+  ['a number that is no mark of a list', '1、2 型糖尿病的人要小心', ['1、2 型糖尿病的人要小心']],
+  ['crossed out', '要早睡。~~要晚睡~~', ['要早睡']],
+  ['English dots', 'Studied by Dr. Smith in 2022. See Fig. 2 for it. It is 500 vs. 700 kcal. Adults in the U.S. Army did it.', ['Studied by Dr. Smith in 2022', 'See Fig. 2 for it', 'It is 500 vs. 700 kcal', 'Adults in the U.S. Army did it']],
+  ['numbers in a line', '做法有三個 1. 少吃 2. 早睡', ['做法有三個 1. 少吃 2. 早睡']],
+  ['by hand', '• 第一點\n・第二點\n1、第三點\n①第四點', ['第一點', '第二點', '第三點', '第四點']],
+  ['a line to a thought', '早上不吃\n中午才吃\n晚上八點停', ['早上不吃', '中午才吃', '晚上八點停']],
+  ['a callout', '> [!note] 注意\n> 孕婦不能做。', ['注意', '孕婦不能做']]
+];
+test('points come out as they were written: nothing changed, nothing lost, no source among them', () => {
+  const { pointsOf } = points();
+  const said = Object.fromEntries(WRITTEN.map(([name, text, , line]) => [name, plain(pointsOf(line ?? 'X', text, '').points)]));
+  assert.deepEqual(said, Object.fromEntries(WRITTEN.map(([name, , want]) => [name, want])));
+});
+test('a text with several parts and no preview has every part among its points, by its name', () => {
+  const { pointsOf } = points();
+  const text = '## 背景\n\n人少吃一餐。很多人試。\n\n### 起源\n\n很早。\n\n## 效果\n\n瘦 8 公斤。\n\n## 誰不適合？\n\n- 孕婦\n- 兒童\n\n## 怎麼做\n\n- 16/8：一天只在 8 小時內吃，其他時間只喝水\n- 5:2：一週兩天少吃，其他五天照常吃三餐\n\n## 參考資料\n\n- https://a.b/c';
+  assert.deepEqual(plain(pointsOf('X', '', text)), { points: ['背景：人少吃一餐', '效果：瘦 8 公斤', '誰不適合？孕婦、兒童', '怎麼做：16/8：一天只在 8 小時內吃，其他時間只喝水', '背景：很多人試', '背景：很早', '怎麼做：5:2：一週兩天少吃，其他五天照常吃三餐'], over: false });
+});
+
+const cardOf = note => {
+  const notes = { get: id => (id === 'a' ? { title: 'A', detail: '', preview: '', ...note } : undefined) };
+  const host = { session: () => ({ map: { nodes: [{ id: 'a', path: 'x/A.md' }] }, notes }), plain: () => ({ previewNote: (_, shown) => shown, lacksSummary: () => false }), mapCanvas: () => ({ cardEls: new Map() }), suggested: () => ({ cards: { textWithout: (_, text) => text } }), refs: () => ({ linked: { cardOf: () => undefined, titleOf: () => undefined } }) };
+  return new LevelCards(host, () => ({ kids: () => [] }), () => true).of('a');
+};
+const all = (root, name) => [...(root.classList?.contains(name) ? [root] : []), ...(root.children ?? []).flatMap(child => all(child, name))];
+const words = el => [el.textContent ?? el.text ?? '', ...(el.children ?? []).map(words)].join('');
+const page = (card, more = {}) => {
+  const root = dom.element('div');
+  const actions = new Proxy({}, { get: (_, name) => (name === 'naming' ? () => false : name === 'markdown' ? (text, into) => into.createDiv({ text }) : () => undefined) });
+  drawReadingFlow(root, { card, path: [], kids: [], show: 'kids', beside: 'kids', suggested: [], related: false, planned: 0, parts: [], next: [], cameFrom: null, back: null, unfolded: new Set(), asked: new Set(), below: () => [], ...more }, actions);
+  return root;
+};
+
+test('a researched card in a group shows its points as a list on the right, and says how many more there are', () => {
+  const kid = cardOf({ summary: LINE, preview: PROSE, detail: RESEARCH });
+  const [list] = all(page(cardOf({ summary: 'Top.' }), { kids: [kid] }), 'vam-read-inside');
+  assert.ok(list, 'the place on the right is there');
+  const rows = all(list, 'vam-point-list')[0].children;
+  assert.deepEqual(rows.map(row => row.tag), ['li', 'li', 'li', 'li']);
+  assert.match(words(list), /8\.0 公斤/);
+  const many = { ...kid, bullets: Array.from({ length: 9 }, (_, i) => `Point ${i + 1}`) };
+  const shown = all(page(cardOf({ summary: 'Top.' }), { kids: [many] }), 'vam-point-list')[0].children;
+  assert.equal(shown.length, 6);
+  assert.match(words(shown[5]), /4/, 'four more: never left out without a word');
+});
+
+test('a card with cards below it keeps their names, and its points have the place on the right', () => {
+  const kid = { ...cardOf({ summary: LINE, preview: PROSE }), below: [{ id: 'k', title: 'Below' }] };
+  const root = page(cardOf({ summary: 'Top.' }), { kids: [kid] });
+  assert.match(words(all(root, 'vam-read-below')[0]), /Below/);
+  assert.equal(all(root, 'vam-point-list').length, 1);
+});
+
+test('a preview that the page shows itself is not said a second time over it', () => {
+  assert.equal(!!cardOf({ summary: LINE, preview: PROSE, detail: '我想先試兩週。' }).over, false);
+  assert.equal(!!cardOf({ summary: LINE, preview: '| 做法 | 時間 |\n| --- | --- |\n| 16/8 | 每天 |\n\n這是一段比內文長的說明，要看完才知道。', detail: '我想先試。' }).over, false);
+});
+
+test('over a text stand the points it does not have itself, and the sentence of the card above in the way back', () => {
+  const card = cardOf({ summary: LINE, preview: PROSE, detail: RESEARCH });
+  assert.equal(card.over, true);
+  const above = cardOf({ summary: 'The sentence above.' });
+  const root = page(card, { show: 'text', beside: 'text', path: [above] });
+  assert.equal(all(all(root, 'vam-read-points')[0], 'vam-point-list')[0].children.length, 4);
+  assert.match(words(all(root, 'vam-read-above')[0]), /The sentence above/);
+  assert.equal(!!cardOf({ summary: LINE, detail: RESEARCH }).over, false, 'points taken from the text itself are not said twice');
+});
+
+test('the sentence of the card above goes away where the name of this card takes its place', () => {
+  const css = require('node:fs').readFileSync(require('node:path').join(__dirname, '../styles.css'), 'utf8');
+  assert.match(css, /\.is-flow\.is-down \.vam-read-here \{ display: block; \}/);
+  assert.match(css, /\.is-flow\.is-down \.vam-read-above \{ display: none; \}/);
+});

@@ -470,6 +470,7 @@
     "ui.guide_end"
   ],
   "facts": {
+    "ui.level_points_more_0": "how many points of a card stand in its text and not beside it; a press on the card shows them all",
     "ui.deleted_notes_folder_0": "the name of a folder in the trash, not on the screen",
     "ui.0_moved": "a choice in the card settings",
     "ui.book_bar_chapters_0": "what a finished book holds; nothing is left when this stands there",

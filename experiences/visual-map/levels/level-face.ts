@@ -32,6 +32,10 @@ export interface LevelCard {
   /** Why the last run failed, in plain words. */
   failed: string;
   below: ReadonlyArray<{ id: string; title: string }>;
+  /** What stands on the right of it, a line each, in plain words (card-points.ts). */
+  bullets: readonly string[];
+  /** They stand over its text too: the text does not have them. */
+  over?: boolean;
   /** What its own text has inside, by names that say something about it, for a card with nothing below it (card-words.ts). */
   parts: readonly CardPart[];
   /** Its 可信度, the sheets under it, and its markers. */

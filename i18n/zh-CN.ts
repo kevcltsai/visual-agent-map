@@ -4959,6 +4959,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.level_hidden_running_0": "底下 {0} 张研究中",
   "ui.level_hidden_affected_0": "底下 {0} 张受影响",
   "ui.level_no_text": "还没有正文",
+  "ui.level_points_more_0": "还有 {0} 点",
   "ui.recently_removed": "最近移除",
   "ui.recently_removed_none": "没有移除过的卡片",
   "ui.related_cards": "相关卡片",

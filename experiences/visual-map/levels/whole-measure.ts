@@ -27,6 +27,7 @@ import {
   isEven,
   type Tried
 } from "./flow-layout";
+import { drawPoints, MOST_ON_MAP } from "./point-list";
 import { drawNames } from "./reading-flow";
 import {
   BESIDE,
@@ -106,13 +107,18 @@ export class WholeMeasure {
   }
   private of(id: string): LevelCard {
     const card = this.cards.of(id);
-    return this.folded() ? { ...card, below: [], parts: [] } : card;
+    return this.folded() ? { ...card, below: [], bullets: [], parts: [] } : card;
+  }
+  /** Something of its own text stands beside it. */
+  private tells(id: string): boolean {
+    const { bullets, parts } = this.of(id);
+    return bullets.length + parts.length > 0;
   }
   /** How many cards under this one the whole map leaves out. */
   hidden(id: string, tree: LevelTree): number {
     return this.folded() && id !== tree.rootId ? countBelow(this.cards.of(id)) : 0;
   }
-  /** What is in a card: a small card for each card below it, in `across` columns, or the names of the parts of its text. */
+  /** What is in a card: a small card for each card below it, in `across` columns, or its points, or the names of the parts of its text. */
   drawInside(
     parent: HTMLElement,
     id: string,
@@ -122,7 +128,7 @@ export class WholeMeasure {
   ): HTMLElement {
     const el = parent.createDiv("vam-level-inside");
     Object.assign(el.style, { left: `${x}px`, top: `${y}px`, width: `${w}px`, height: `${h}px` });
-    const { below, parts } = this.of(id);
+    const { below, bullets, parts } = this.of(id);
     if (below.length) {
       const group = el.createDiv("vam-level-small");
       group.style.setProperty("--vam-across", String(across));
@@ -143,7 +149,8 @@ export class WholeMeasure {
         if (span > 1) face.style.gridColumn = `span ${span}`;
         face.toggleClass("is-long", lines > 1);
       });
-    } else if (parts.length) drawNames(el.createDiv("vam-read-inside-parts"), parts, openPart, shortName);
+    } else if (bullets.length) drawPoints(el, bullets, MOST_ON_MAP, openPart);
+    else if (parts.length) drawNames(el.createDiv("vam-read-inside-parts"), parts, openPart, shortName);
     return el;
   }
   /**
@@ -301,7 +308,7 @@ export class WholeMeasure {
       height = (viewport.clientHeight - LEVEL_TOP - LEVEL_FOOT) / zoom + LEVEL_TOP + LEVEL_FOOT;
     const root = tree.rootId;
     if (!tree.kids(root).length) {
-      const columns = noWider(flowColumns(width, this.of(root).parts.length > 0, size, small), widest);
+      const columns = noWider(flowColumns(width, this.tells(root), size, small), widest);
       const card = looseWidth(columns);
       const names = columns.stacked ? card - 12 : columns.names;
       return {
@@ -310,7 +317,7 @@ export class WholeMeasure {
         lines
       };
     }
-    const names = tree.kids(root).some(id => tree.kids(id).length || this.of(id).parts.length);
+    const names = tree.kids(root).some(id => tree.kids(id).length || this.tells(id));
     const columns = flowColumns(width, names, size, small);
     const { fold, tight } = small ?? {};
     // Alone on a wide screen a line of a conclusion would get too long to follow.
@@ -389,8 +396,8 @@ export class WholeMeasure {
       ]);
     };
     const namesKey = (id: string): string => {
-      const { parts } = this.of(id);
-      return JSON.stringify([names, parts]);
+      const { bullets, parts } = this.of(id);
+      return JSON.stringify([names, bullets, parts]);
     };
     // All at once: measuring one by one would lay the page out anew for each.
     const probes: Array<[string, HTMLElement]> = [];

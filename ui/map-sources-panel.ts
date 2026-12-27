@@ -716,7 +716,9 @@ function drawExternalNotes(
       read.read.map(note => (note.part ? t("ui.map_sources_read_part_0", note.name) : note.name))
     );
   }
-  const skipped: readonly ExternalSkip[] = status && "skipped" in status ? status.skipped : [];
+  const listed: readonly ExternalSkip[] = status && "skipped" in status ? status.skipped : [];
+  const failed = (read?.failed ?? []).map((name): ExternalSkip => ({ name, reason: "unreadable" }));
+  const skipped = [...listed, ...failed.filter(note => !listed.some(other => other.name === note.name))];
   if (skipped.length)
     list(
       "skipped",

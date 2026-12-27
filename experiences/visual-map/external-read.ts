@@ -28,7 +28,9 @@ import {
 /** What one run read of a source, for the data sources panel. Names are relative to the source; never a path of the computer. */
 export interface ExternalRead {
   read: { name: string; part: boolean }[];
-  /** How many notes were there to read. */
+  /** Notes that could not be opened when it came to reading them. */
+  failed: string[];
+  /** How many notes were there to read, those that could not be opened among them. */
   total: number;
 }
 
@@ -105,7 +107,7 @@ const groupOf = (source: ExternalSource, documents: ReferenceDocument[], picked:
 /**
  * The reference groups of a map's external folders. Folders the user added here go in whole while they fit a request, as they always
  * did; everything else (more than that, or a vault that came with a new map) is searched for the notes that bear on the task. No AI
- * takes part. A folder that cannot be read at all is in `unreadable`; a single note that cannot is only left out.
+ * takes part. A folder that cannot be read at all is in `unreadable`; a single note that cannot is left out and named in `reads`.
  */
 export async function readExternalSources(
   sources: readonly ExternalSource[],
@@ -127,15 +129,11 @@ export async function readExternalSources(
     opened.filter(item => !item.source.auto),
     request
   );
-  const groups = whole ?? [];
-  for (const group of groups)
-    reads.set(group.name, {
-      read: group.documents.map(document => ({ name: document.path.slice(group.name.length + 1), part: false })),
-      total: group.documents.length
-    });
+  const groups = whole?.groups ?? [];
+  whole?.reads.forEach((read, label) => reads.set(label, read));
   const searched = whole ? opened.filter(item => item.source.auto) : opened;
   if (searched.length)
-    groups.push(...(await pickedNotes(searched, { ...request, beside: request.beside || !!whole?.length }, reads)));
+    groups.push(...(await pickedNotes(searched, { ...request, beside: request.beside || !!groups.length }, reads)));
   if (signal.aborted) throw aborted();
   return { groups, unreadable, reads };
 }
@@ -144,20 +142,29 @@ export async function readExternalSources(
 async function wholeSources(
   opened: readonly OpenSource[],
   request: ExternalReadRequest
-): Promise<ReferenceGroup[] | null> {
+): Promise<{ groups: ReferenceGroup[]; reads: Map<string, ExternalRead> } | null> {
   const bytes = opened.reduce((sum, { listing }) => listing.files.reduce((size, file) => size + file.size, sum), 0);
   if (bytes > NEVER_WHOLE_BYTES) return null;
   const groups: ReferenceGroup[] = [];
+  const reads = new Map<string, ExternalRead>();
   for (const item of opened) {
+    const read: ExternalRead = { read: [], failed: [], total: item.listing.files.length };
+    if (read.total) reads.set(item.source.label, read);
     const texts = await mapPool(item.listing.files, NOTE_READS, file => noteText(file, item, request));
-    const documents = texts.flatMap((content, index) =>
-      content === undefined
-        ? []
-        : [documentOf(item.source, item.listing.files[index], content, noteAuthor(content) === "ai")]
-    );
+    const documents = texts.flatMap((content, index) => {
+      const file = item.listing.files[index];
+      if (content === undefined) {
+        read.failed.push(file.relative);
+        return [];
+      }
+      read.read.push({ name: file.relative, part: false });
+      return [documentOf(item.source, file, content, noteAuthor(content) === "ai")];
+    });
     if (documents.length) groups.push(groupOf(item.source, documents, false));
   }
-  return request.fits(groups.flatMap(group => group.documents.map(document => document.content))) ? groups : null;
+  return request.fits(groups.flatMap(group => group.documents.map(document => document.content)))
+    ? { groups, reads }
+    : null;
 }
 
 async function pickedNotes(
@@ -186,11 +193,15 @@ async function pickedNotes(
   };
   for (const item of opened) {
     let readable = 0;
+    const failed: string[] = [];
     // Read and measured one after another, so the window keeps answering; the text itself is not kept.
     const measured = await mapPool(item.listing.files, NOTE_READS, async file => {
       const before = kept.get(file.absolute);
       const text = before?.stamp === file.stamp ? before.text : await noteText(file, item, { signal, roots: [] });
-      if (text === undefined) return undefined;
+      if (text === undefined) {
+        failed.push(file.relative);
+        return undefined;
+      }
       await rest();
       texts.set(file.absolute, { stamp: file.stamp, text });
       if (isMapFile(text)) return undefined;
@@ -200,7 +211,7 @@ async function pickedNotes(
     measured.forEach((note, index) => {
       if (note) candidates.push({ ...item, file: item.listing.files[index], note });
     });
-    reads.set(item.source.label, { read: [], total: readable });
+    reads.set(item.source.label, { read: [], failed, total: readable + failed.length });
   }
   keepTexts(texts);
   const notes = candidates.map(candidate => candidate.note);
@@ -227,8 +238,8 @@ async function pickedNotes(
   const documents = new Map<ExternalSource, ReferenceDocument[]>();
   chosen.forEach((index, at) => {
     const content = contents[at];
-    if (content === undefined) return;
     const { source, file, note } = candidates[index];
+    if (content === undefined) return void reads.get(source.label)!.failed.push(file.relative);
     const document = documentOf(source, file, content, note.author === "ai");
     const wanted = taken.get(index)!;
     if (topics.some(topic => topic.card !== undefined)) {

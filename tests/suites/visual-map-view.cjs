@@ -4808,7 +4808,7 @@ function msViewFixture({ aim = false, nodes = 1, stored = [], items = [] } = {})
 const msButton = tools => dom.find(tools, c => c.tag === 'button' && (c.cls ?? '').includes('vam-sources-button'));
 const msLabel = tools => msButton(tools).attrs['aria-label'];
 const msBadge = tools => dom.find(msButton(tools), c => (c.cls ?? '').split(' ').includes('vam-sources-button-badge'));
-integrationTest('map sources header button: it stands alone in its wrapper, reads 資料來源 with and without a count, and is absent on AIM and empty maps', () => {
+integrationTest('map sources header button: it stands alone in its wrapper, reads 資料來源 with and without a count, and is absent on AIM maps only', () => {
   const none = msViewFixture(); none.draw();
   const buttons = dom.findAll(none.tools, c => c.tag === 'button');
   assert.equal(buttons.at(-1), msButton(none.tools), 'the data sources button is there');
@@ -4824,7 +4824,7 @@ integrationTest('map sources header button: it stands alone in its wrapper, read
   assert.equal(msViewFixture({ aim: true }).draw().children.length, 0, 'no data sources button on an AIM map');
   assert.doesNotMatch(fs.readFileSync(path.join(root, 'styles.css'), 'utf8'), /vam-sources-button-label|vam-map-sources-warning|vam-tools-select-label/, 'the removed label and warning rules are gone');
   const empty = msViewFixture({ nodes: 0 }).draw();
-  assert.equal(msButton(empty), undefined, 'an empty map has no data sources button');
+  assert.equal(dom.find(msButton(empty), c => c.cls === 'vam-sources-button-icon').iconName, 'files', 'an empty map has it too: the first words are said there');
   const source = fs.readFileSync(path.join(root, 'experiences/visual-map/header-bar.ts'), 'utf8');
   assert.match(source, /\n  renderMapTools\(tools: HTMLElement\): void \{\s*if \(!this\.map \|\| this\.map\.aim\) return;/);
   const hidden = source.slice(source.indexOf('\n  renderHiddenAimMapTools('), source.indexOf('\n  renderHiddenAimMapTools(') + 1500);

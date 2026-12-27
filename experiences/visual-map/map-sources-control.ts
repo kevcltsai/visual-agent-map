@@ -469,8 +469,18 @@ export class MapSourcesControl {
     if (!this.mapSourcesOpen || this.mapSourcesPickerOpen) return;
     if (this.cited?.composing) return this.redrawSoon();
     const typing = this.mapSourcesPanelEl?.querySelector?.(".vam-map-sources-path") ?? null;
-    const focused = !!typing && this.ports.doc()?.activeElement === typing;
-    this.drawMapSourcesPanelEl(focused ? { input: true } : null);
+    const active = this.ports.doc()?.activeElement ?? null;
+    if (typing && active === typing) return this.drawMapSourcesPanelEl({ input: true });
+    // The result comes by itself: whichever control the keyboard is on keeps it.
+    const nameOf = (el: Element): string => `${el.tagName} ${el.getAttribute("aria-label") ?? el.textContent}`;
+    const held = active && this.mapSourcesPanelEl?.contains?.(active) ? nameOf(active) : null;
+    this.drawMapSourcesPanelEl(null);
+    if (held === null) return;
+    const panel = this.mapSourcesPanelEl;
+    if (!panel) return;
+    Array.from(panel.querySelectorAll<HTMLElement>("button, a, summary, input"))
+      .find(el => nameOf(el) === held)
+      ?.focus({ preventScroll: true });
   }
   /** Panel "Add": checks the pasted path, stores it on this device and shows the row. Resolves null when added. */
   private async addExternalFolder(mapPath: string, input: string): Promise<ExternalAddFailure | "stale" | null> {

@@ -112,6 +112,18 @@ test('a vault that came with a new map is searched: only related notes go in, at
   assert.ok(half.groups[0].documents.reduce((sum, document) => sum + document.content.length, 0) <= pick.PICK_CHARACTER_LIMIT / 2);
   same((await read(w, [source], { topics: [{ own: '量子電腦' }] })).groups, [], 'nothing related: nothing is handed over');
 }));
+test('a note that cannot be opened when it is read is named and never counted as read, whole or picked', inWorld(async w => {
+  put(path.join(w.brain, 'a.md'), '間隔重複'); put(path.join(w.brain, 'b.md'), '間隔重複');
+  // Running as root opens everything, so the note that may not be opened is played.
+  const { open } = fs.promises; fs.promises.open = async (file, ...rest) => { if (path.basename(String(file)) === 'b.md') throw Object.assign(new Error('EACCES'), { code: 'EACCES' }); return open(file, ...rest); };
+  try {
+    const locked = load('experiences/visual-map/external-read.ts', { obsidian }, { window: quiet });
+    for (const source of [{ path: w.brain, label: 'Brain' }, auto(w.brain)]) {
+      const { reads } = await locked.readExternalSources([source], { scope: w.scope, signal: signal(), roots: await ext.externalScrubRoots([source]), beside: false, topics: [{ own: '間隔重複' }], fits: () => true });
+      assert.deepEqual(plain(reads.get('Brain')), { read: [{ name: 'a.md', part: false }], failed: ['b.md'], total: 2 });
+    }
+  } finally { fs.promises.open = open; }
+}));
 test('two folders share the one limit', inWorld(async w => {
   const other = mk(w.home, 'Second');
   for (const dir of [w.brain, other]) for (let i = 0; i < 10; i++) put(path.join(dir, `間隔重複${i}.md`), '間隔重複');
@@ -123,7 +135,7 @@ test('a folder the user added goes in whole while it fits, else it is searched',
   const source = { path: w.brain, label: 'Brain' };
   const whole = await read(w, [source], { topics: [{ own: '間隔重複' }] });
   same(names(whole.groups[0]), ['Brain/a.md', 'Brain/b.md']); assert.equal(whole.groups[0].picked, undefined);
-  same(whole.reads.get('Brain'), { read: [{ name: 'a.md', part: false }, { name: 'b.md', part: false }], total: 2 });
+  same(whole.reads.get('Brain'), { read: [{ name: 'a.md', part: false }, { name: 'b.md', part: false }], failed: [], total: 2 });
   const over = await read(w, [source], { topics: [{ own: '間隔重複' }], fits: () => false });
   same(names(over.groups[0]), ['Brain/a.md']); assert.equal(over.groups[0].picked, true);
 }));

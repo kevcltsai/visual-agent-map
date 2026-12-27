@@ -393,12 +393,15 @@ test('23 an outside vault row: how many notes it has, what the last run read, wh
   assert.ok(at.children.some(c => c.text === 'Another vault · 5,120 notes'));
   assert.equal(boxes(at).length, 1, 'nothing about a run before one ran');
   assert.deepEqual(lines(boxes(at)[0]), ['a/big.md: over 1 MB; split it to have it read', 'shut/: cannot be opened; check its permissions']);
-  keepExternalReads(r.app, 'm1', new Map([['Brain', { read: [{ name: 'k.md', part: false }, { name: 'long.md', part: true }], total: 5120 }]]));
+  keepExternalReads(r.app, 'm1', new Map([['Brain', { read: [{ name: 'k.md', part: false }, { name: 'long.md', part: true }], failed: [], total: 5120 }]]));
   r.control.drawMapSourcesPanelEl(null); let read = boxes(row(r, 'Brain'))[0];
   assert.equal(read.children[0].text, 'Last run read 2; the other 5,118 were not read'); assert.deepEqual(lines(read), ['k.md', 'long.md (excerpts)']);
   read.open = true; read.fire('toggle', {}); r.control.drawMapSourcesPanelEl(null); assert.equal(boxes(row(r, 'Brain'))[0].open, true);
-  keepExternalReads(r.app, 'm1', new Map([['Brain', { read: [], total: 5120 }]])); r.control.drawMapSourcesPanelEl(null);
+  keepExternalReads(r.app, 'm1', new Map([['Brain', { read: [], failed: [], total: 5120 }]])); r.control.drawMapSourcesPanelEl(null);
   assert.equal(boxes(row(r, 'Brain'))[0].text, 'Last run found none of the 5,120 notes related');
+  keepExternalReads(r.app, 'm1', new Map([['Brain', { read: [{ name: 'k.md', part: false }], failed: ['shut.md'], total: 2 }]])); r.control.drawMapSourcesPanelEl(null);
+  assert.deepEqual(boxes(row(r, 'Brain')).map(box => box.children[0].text), ['Last run read 1; the other 1 were not read', '3 skipped'], 'a note that would not open is no note that was read');
+  assert.equal(lines(boxes(row(r, 'Brain'))[1]).at(-1), 'shut.md: cannot be opened; check its permissions');
   r.control.externalMapId = 'm2'; r.control.drawMapSourcesPanelEl(null); assert.equal(boxes(row(r, 'Brain')).length, 1, 'another map has its own');
 }));
 

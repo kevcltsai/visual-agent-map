@@ -4268,7 +4268,8 @@ test('two sources that disagree: an answer with only one of them is not written;
     aiFix: async request => { fixed = again; return [{ id: 'P1', quote: request.targets[0].quote, replacement: again ? '1503[S1] or 1506[S2]' : 'It was 1506[S2]' }]; }
   }, { ports: { writeOpenIssues: v.port } });
   await finishAi(r);
-  assert.doesNotMatch((await r.note(1)).detail, /1506/);
+  // Without the hidden records: a random run id can hold these digits.
+  assert.doesNotMatch((await r.note(1)).detail.replace(/<!--[\s\S]*?-->/g, ''), /1506/);
   same((await r.state()).aiProof[r.nodes[1].id].open.map(item => [item.reason, item.both]), [['sources_conflict', true]]);
   again = true;
   await r.runs.fixAgain(r.mapPath); await settleRuns(r);

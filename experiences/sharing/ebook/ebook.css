@@ -7,6 +7,8 @@
   --text-normal: #1f1d1a;
   --text-muted: #5f5a52;
   --text-faint: #7f796f;
+  --eb-plate: transparent;
+  --eb-plate-ink: var(--text-normal);
   --interactive-accent: #5b4bb8;
   --font-text: "VAM Latin", "Songti TC", "Noto Serif CJK TC", "Noto Serif TC", "Source Han Serif TC", "PMingLiU", "MingLiU", serif;
   --font-ui: system-ui, -apple-system, "PingFang TC", "Noto Sans CJK TC", "Microsoft JhengHei", sans-serif;
@@ -21,6 +23,8 @@
     --text-normal: #e6e1d8;
     --text-muted: #a39d92;
     --text-faint: #858076;
+    --eb-plate: #f2f2f2;
+    --eb-plate-ink: #1f1d1a;
     --eb-accent: #e8857c;
   }
 }
@@ -174,6 +178,8 @@ h4.eb-subtitle { font-size: 1.4em; }
 .eb-prose .callout[data-callout="vam-embed"] .callout-icon { display: none; }
 .eb-prose p.vam-picture-paragraph, .eb-prose p.eb-note-line { font: 14px/1.6 var(--font-ui); color: var(--text-muted); text-align: left; }
 .eb-prose p.vam-picture-paragraph { margin: 1.8em 0 1.6em; }
+/* A diagram drawn by the Mermaid of Obsidian before 1.15 has its dark lines fixed in the drawing: in dark it lies on a light plate. */
+.eb-prose svg[aria-roledescription]:not(.pele) { background: var(--eb-plate); color: var(--eb-plate-ink); }
 /* Charts (Mermaid) and book figures take their colours from the page, so they read in light and dark. */
 .eb-prose svg.pele { --pele-bg: var(--background-primary); --pele-fg: var(--text-normal); --pele-muted: var(--text-muted); --pele-line: var(--text-muted); --pele-surface: var(--background-secondary); --pele-surface-alt: var(--background-modifier-border); --pele-border: var(--text-faint); }
 .eb-prose .vam-figure { --interactive-accent: var(--eb-accent); --color-orange: #c77700; --font-ui-smaller: 12px; }
@@ -380,7 +386,7 @@ html.at-page, html.at-page body { height: auto; overflow: visible; overscroll-be
 .at-text h3.at-part { font-size: clamp(30px, 3vw, 44px); line-height: 1.4; }
 .at-text p { text-wrap: pretty; }
 /* Charts, boxes, tables and code keep the note styles (.eb-prose), in the colours of their section. */
-.at-text { --text-normal: var(--at-fg); --text-muted: var(--at-fg); --text-faint: color-mix(in srgb, var(--at-fg) 60%, var(--at-bg)); --background-primary: var(--at-bg); --background-secondary: color-mix(in srgb, var(--at-fg) 8%, var(--at-bg)); --background-modifier-border: color-mix(in srgb, var(--at-fg) 22%, var(--at-bg)); --eb-accent: var(--at-fg); }
+.at-text { --text-normal: var(--at-fg); --text-muted: var(--at-fg); --text-faint: color-mix(in srgb, var(--at-fg) 60%, var(--at-bg)); --background-primary: var(--at-bg); --background-secondary: color-mix(in srgb, var(--at-fg) 8%, var(--at-bg)); --background-modifier-border: color-mix(in srgb, var(--at-fg) 22%, var(--at-bg)); --eb-accent: var(--at-fg); --eb-plate: #f2f2f2; --eb-plate-ink: #1f1d1a; }
 .at-block > svg { display: block; max-width: 100%; height: auto; margin-inline: auto; }
 .at-text p > strong:only-child { font-weight: 700; }
 .at .at-text > p.at-close { font-size: 1.3em; line-height: 1.75; margin-top: 2em; }

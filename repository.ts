@@ -149,6 +149,7 @@ import {
   MAP_SOURCES_KEY,
   readMapSources,
   serializeMapSources,
+  withFileSources,
   type MapSource
 } from "./experiences/visual-map/map-sources";
 import { startExternalSources } from "./experiences/visual-map/external-sources";
@@ -2692,13 +2693,7 @@ export class Repository {
   /** Writes `root/Map.md` for a new map (the publish boundary). Never replaces an existing Map.md. */
   async publishMap(root: string, map: MapDocument, sourcePaths: readonly string[] = []): Promise<string> {
     const path = `${root}/Map.md`;
-    const content = serializeMap(map, this.noteLanguage);
-    const sources = serializeMapSources(sourcePaths.map(source => ({ kind: "file" as const, path: source })));
-    await this.app.vault.create(
-      path,
-      sources.length ? setFrontmatterKeys(content, { [MAP_SOURCES_KEY]: sources }) : content
-    );
-    // A copy, or a map published again, has its list already.
+    await this.app.vault.create(path, withFileSources(serializeMap(map, this.noteLanguage), sourcePaths));
     startExternalSources(this.app, map.id);
     return path;
   }

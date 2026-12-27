@@ -14,6 +14,8 @@ import { exampleForLanguage } from "./onboarding-example";
 
 /** From this many notes on, a vault counts as someone's collection rather than a new one. */
 const OWN_NOTES = 200;
+/** The first install said its piece about a separate vault; in memory only, so it is said in one session at most. */
+const advised = new WeakSet<VisualAgentMapPlugin>();
 const PROVIDERS = ["codex", "claude"] as const;
 /** How long typing must rest before a changed kept question is written to disk. */
 const FOLLOW_SAVE_MS = 800;
@@ -67,14 +69,12 @@ export function openingScreenHost(
     createEmptyMap: () => blank.startBlankMap(),
     separateVaultAdvice: {
       notes: () => {
-        if (!plugin.firstInstallAdvice) return 0;
+        if (!plugin.firstInstallMapPath || advised.has(plugin)) return 0;
         const own = `${plugin.settings.workspaceFolder}/`;
         const count = plugin.app.vault.getMarkdownFiles().filter(file => !file.path.startsWith(own)).length;
         return count >= OWN_NOTES ? count : 0;
       },
-      dismiss: () => {
-        plugin.firstInstallAdvice = false;
-      }
+      dismiss: () => void advised.add(plugin)
     },
     exampleEntry: {
       visible: () =>

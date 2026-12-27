@@ -840,9 +840,7 @@ export default class VisualAgentMapPlugin extends Plugin {
   private deletedMapsTimer: number | null = null;
   private workspaceRecoveryCandidates: string[] = [];
   /** The blank map made on first install; finishStartup opens it. Null on every other start. */
-  private firstInstallMapPath: string | null = null;
-  /** True from a first install until the advice to use a separate vault was dismissed; in memory only, so it is said in one session at most. */
-  firstInstallAdvice = false;
+  firstInstallMapPath: string | null = null;
   languageSwitchPending = false;
   /** The floating "Use AI on selection" button; its text follows the interface language. */
   private markdownAnnotations: MarkdownAnnotations | null = null;
@@ -1394,7 +1392,6 @@ export default class VisualAgentMapPlugin extends Plugin {
     if (this.workspaceRecoveryCandidates.length) return;
     await this.repo.ensureWorkspace();
     this.settings.workspaceInitialized = true;
-    this.firstInstallAdvice = true;
     try {
       this.firstInstallMapPath = await this.repo.createMap(t("ui.new_mind_map_from_sample"));
     } catch (error) {

@@ -4612,21 +4612,21 @@ test('map sources picker (P6): an empty vault says there is nothing to add; a va
 test('map sources panel (external folders): path row, Enter and Add, orange reason with the pasted text, label-only rows with count or reason, draft kept, stale result ignored', async () => {
   const api = load('ui/map-sources-panel.ts', { obsidian: msObsidian([]) });
   const calls = []; let answer = null;
-  const status = { docs: { count: 38 }, 'docs#2': { unreadable: 'unreadable' }, big: { unreadable: 'too-large' } };
+  const status = { docs: { count: 38, skipped: [], vault: false }, 'docs#2': { unreadable: 'unreadable' }, big: { count: 1, skipped: [{ name: 'x.md', reason: 'too-large' }], vault: false } };
   const externals = [{ path: '/SECRET/path/docs', label: 'docs' }, { path: '/SECRET/b/docs', label: 'docs#2' }, { path: '/SECRET/big', label: 'big' }, { path: '/SECRET/pending', label: 'pending' }];
   const { host, log } = msHost(msTree().app, { externals, externalStatus: label => status[label], addExternal: async input => { calls.push(input); return answer; }, removeExternal: source => log.removed.push(source) });
-  const session = { rejected: [], fresh: [], added: '', pathDraft: 'draft text', externalRejected: '' };
+  const session = { rejected: [], fresh: [], added: '', pathDraft: 'draft text', externalRejected: '', opened: new Set() };
   host.session = session;
   const panel = api.drawMapSourcesPanel(dom.element('tools'), host, { input: true });
   const input = dom.find(panel, c => c.tag === 'input'), add = dom.find(panel, c => c.cls === 'vam-map-sources-path-add' || dom.hasCls(c, 'vam-map-sources-path-add'));
   assert.equal(input.value, 'draft text', 'the draft survives a redraw'); assert.equal(dom.focusedNow(), input);
   assert.equal(input.attrs.placeholder, 'Paste the path of a folder outside the vault, e.g. /Users/…/research'); assert.ok(input.attrs['aria-label']); assert.equal(add.text, 'Add');
-  assert.ok(dom.find(panel, c => c.text === 'External folders are stored only on this computer; add them again on another computer.'));
+  assert.ok(dom.find(panel, c => c.text === 'External folders are stored only on this computer; add them again on another computer. Add another vault once and every new mind map starts with it.'));
   const metas = dom.findAll(panel, c => dom.hasCls(c, 'vam-map-sources-meta')).map(c => c.text);
-  assert.deepEqual(metas, ['External folder · 38 files · this computer', 'Unreadable; tasks skip it', 'Too large (over 500 files, 1 MB per file or 10 levels); tasks skip it', 'External folder · this computer']);
+  assert.deepEqual(metas, ['External folder · 38 files · this computer', 'Unreadable; tasks skip it', 'External folder · 1 files · this computer', 'External folder · this computer']);
   const rows = dom.findAll(panel, c => dom.hasCls(c, 'vam-map-sources-row'));
   assert.deepEqual(rows.map(r => dom.find(r, c => dom.hasCls(c, 'vam-map-sources-name')).text), ['docs', 'docs#2', 'big', 'pending'], 'rows show labels only');
-  assert.ok(rows[1].hasClass('is-unreadable') && rows[2].hasClass('is-unreadable') && !rows[0].hasClass('is-unreadable') && !rows[3].hasClass('is-unreadable'));
+  assert.ok(rows[1].hasClass('is-unreadable') && !rows[2].hasClass('is-unreadable') && !rows[0].hasClass('is-unreadable') && !rows[3].hasClass('is-unreadable'));
   assert.ok(!JSON.stringify(dom.findAll(panel, () => true).map(c => [c.text, c.attrs])).includes('SECRET'), 'no path anywhere in the panel');
   const removes = dom.findAll(panel, c => c.tag === 'button' && (c.cls ?? '').includes('vam-map-sources-remove'));
   assert.equal(removes[0].attrs['aria-label'], 'Remove "docs"'); removes[1].click(); assert.deepEqual(plain(log.removed), [externals[1]]);

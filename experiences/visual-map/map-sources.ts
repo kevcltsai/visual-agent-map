@@ -8,6 +8,7 @@ import {
   type ReferenceGroup
 } from "../../ai/reference-materials";
 import type { MapDocument } from "../../map-model";
+import { setFrontmatterKeys } from "../../core/repository-frontmatter";
 import { legacyNoteWithoutManaged } from "../../core/legacy-ai-card";
 import { readExternalSources, type ExternalRead, type ExternalReadRequest } from "./external-read";
 import { externalScrubRoots, type ExternalScope, type ExternalSource } from "./external-sources";
@@ -64,6 +65,11 @@ export function serializeMapSources(sources: readonly MapSource[]): string[] {
     if (KINDS.includes(source.kind) && validVaultPath(source.path) && !clean.some(item => sameMapSource(item, source)))
       clean.push(source);
   return clean.map(source => `${source.kind}:${source.path}`);
+}
+/** The text of a new map with notes of this vault as its sources. */
+export function withFileSources(content: string, paths: readonly string[]): string {
+  const sources = serializeMapSources(paths.map(path => ({ kind: "file", path })));
+  return sources.length ? setFrontmatterKeys(content, { [MAP_SOURCES_KEY]: sources }) : content;
 }
 
 /** Frontmatter of note text; a block that does not parse throws only when it names `agent-map-node`. */

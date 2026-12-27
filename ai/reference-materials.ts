@@ -41,7 +41,7 @@ export function dedupeReferenceGroups(groups: ReferenceGroup[]): ReferenceGroup[
 
 /** The groups as one card of a batch gets them: of the picked notes only its own. */
 export function groupsForCard(groups: ReferenceGroup[], cardId: string): ReferenceGroup[] {
-  if (!groups.some(group => group.documents.some(document => document.forCards))) return groups;
+  if (!groups.some(group => group.picked && group.documents.some(document => document.forCards))) return groups;
   return groups
     .map(group => ({
       ...group,

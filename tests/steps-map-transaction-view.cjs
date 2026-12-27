@@ -39,7 +39,7 @@ async function harness() {
     };
   }
   const notices = [];
-  class Modal extends dom.makeModal() { open() { super.open(); this.close(); } }
+  class Modal extends dom.makeModal() { open() { super.open(); dom.dismiss(this); } }
   const { VisualAgentMapView } = load('main.ts', { obsidian: { ...obsidian, Modal, Notice: dom.makeNotice(notices) } }, { createFragment: dom.createFragment });
   const plugin = withExpansionCoordinator({
     repo: spy, settings, running: new Set(), logs: { appendLog() {} }, mutate: work => work(), rebuildDerivedData: () => repo.rebuildDerivedData(), expansionBatches: new Map(), releaseOutline() {}, setOutlineActive() {}, detailsShown: () => false

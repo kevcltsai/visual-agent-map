@@ -620,3 +620,21 @@ test('the header shows no count of researched cards, only what is left: failed c
   expansionBatches.delete(knowledge); researchAllRuns.end(key, controller);
   assert.deepEqual(header()[0], [], 'gone with the run');
 });
+
+test('B19: a change that takes every card off the screen brings one back into view; a place the user went to stays', async t => {
+  const h = await harness(), { view } = h, renderNode = view.renderNode, canvas = { clientWidth: 1000, clientHeight: 600 };
+  for (const [name, value] of Object.entries(canvas)) Object.defineProperty(El.prototype, name, { configurable: true, get: () => value });
+  t.after(() => { for (const name of Object.keys(canvas)) delete El.prototype[name]; });
+  view.renderNode = node => { renderNode(node); Object.assign(view.mapCanvas.cardEls.get(node.id).style, { left: `${node.x}px`, top: `${node.y}px` }); };
+  h.plugin.settings.mapView = 'all';
+  const [root, leaf] = view.map.nodes, shown = node => { const { x, y, zoom } = view.map.viewport; return node.x * zoom + x >= 0 && node.x * zoom + x < 1000 && node.y * zoom + y >= 0 && node.y * zoom + y < 600; };
+  leaf.y = 5000;
+  view.render();
+  assert.ok(shown(root)); assert.ok(!shown(leaf));
+  view.map.nodes = [leaf];
+  view.render();
+  assert.ok(shown(leaf), 'the card on the screen was removed: the one left is shown');
+  Object.assign(view.map.viewport, { x: -9000, y: 0 }); view.mapCamera.sight?.moved(view.map.viewport);
+  view.render();
+  assert.equal(view.map.viewport.x, -9000);
+});

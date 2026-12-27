@@ -23,7 +23,7 @@ async function harness(spec, language = 'en', mapLayout) {
   await repo.rebuildDerivedData();
   const notices = [];
   const Base = dom.makeModal();
-  class Modal extends Base { open() { super.open(); this.close(); } }
+  class Modal extends Base { open() { super.open(); dom.dismiss(this); } }
   const { VisualAgentMapView } = support.load('main.ts', { obsidian: { ...support.obsidian, Modal, Notice: dom.makeNotice(notices) } }, { createFragment: dom.createFragment, createSvg: dom.createSvg });
   let pending = Promise.resolve();
   const plugin = support.withExpansionCoordinator({

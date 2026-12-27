@@ -14,6 +14,7 @@ import {
   CLIPBOARD_MAX_NODES,
   type ClipboardPayload
 } from "./clipboard";
+import { marksOfBranch } from "./branch-marks";
 import { withSlowNotice } from "./slow-notice";
 import { inClipboardScope, readClipboardData, writeClipboardData } from "./clipboard-io";
 import { PASTE_TEXT_MAX_CHARS, parseIndentedText, type IndentedTextRejection } from "./clipboard-text";
@@ -126,6 +127,7 @@ export class MapClipboard {
         };
       },
       relations: map.topicRelations ?? [],
+      marksOf: copied => marksOfBranch(map, copied),
       clipId: crypto.randomUUID()
     });
     if (!built.ok || !visited.length) {

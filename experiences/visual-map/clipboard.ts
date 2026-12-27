@@ -9,6 +9,7 @@ import {
 import { normalizeRelationDescription, type TopicRelation, type TopicRelationKind } from "../../map-model";
 import { OUTLINE_TITLE_LIMIT } from "./outline-import";
 import { isRecord } from "../../core/is-record";
+import { readMarks, renameMark, type BranchMark } from "./branch-marks";
 
 /**
  * Private clipboard format v1 for copying a branch (`vam-branch`). The clipboard is untrusted input: parsing builds
@@ -43,6 +44,8 @@ export interface ClipboardPayload {
   clipId: string;
   nodes: ClipNode[];
   relations: ClipRelation[];
+  /** Brackets, frames and text blocks of the branch; absent when there are none (and in what an older version copied). */
+  marks?: BranchMark[];
 }
 export type ClipboardRejection =
   | "not-text"
@@ -186,9 +189,17 @@ export function parseClipboard(raw: unknown): ClipboardParse {
       if (normalized !== undefined) relation.description = normalized;
       relations.push(relation);
     }
+    const marks = readMarks(own(data, "marks"), seen);
     return {
       ok: true,
-      payload: { format: CLIPBOARD_FORMAT, version: CLIPBOARD_VERSION, clipId, nodes, relations },
+      payload: {
+        format: CLIPBOARD_FORMAT,
+        version: CLIPBOARD_VERSION,
+        clipId,
+        nodes,
+        relations,
+        ...(marks.length ? { marks } : {})
+      },
       droppedRelations
     };
   } catch {
@@ -226,6 +237,8 @@ export interface ClipboardBuildInput {
     leaning?: HypothesisLeaning;
   };
   relations: readonly TopicRelation[];
+  /** The marks of the copied cards, given their ids (see `marksOfBranch`). */
+  marksOf?: (ids: ReadonlySet<string>) => BranchMark[];
   clipId: string;
 }
 
@@ -283,12 +296,16 @@ export function buildClipboardPayload(input: ClipboardBuildInput): ClipboardPars
       if (r.description !== undefined) out.description = r.description;
       relations.push(out);
     }
+    const marks = (input.marksOf?.(new Set(newId.keys())) ?? []).flatMap(
+      mark => renameMark(mark, id => newId.get(id)) ?? []
+    );
     const raw: ClipboardPayload = {
       format: CLIPBOARD_FORMAT,
       version: CLIPBOARD_VERSION,
       clipId: input.clipId,
       nodes,
-      relations
+      relations,
+      ...(marks.length ? { marks } : {})
     };
     return parseClipboard(serializeClipboard(raw));
   } catch {

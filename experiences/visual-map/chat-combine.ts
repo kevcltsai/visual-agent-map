@@ -127,7 +127,12 @@ export class ChatCombine {
           remembered,
           map.title
         ),
-        referenceGroups: [...(await this.cardContext.readMapSourceGroups(new AbortController().signal)), ...turnGroups]
+        referenceGroups: [
+          ...(await this.cardContext.readMapSourceGroups(new AbortController().signal, {
+            cards: nodes.map(item => item.id)
+          })),
+          ...turnGroups
+        ]
       });
       return this.chatExpander.launchChatTask(runOnce.model, (failed, accepted) =>
         this.host.startSynthesis(node, { ...options, runOnce, onAnswer }, message, failed, accepted)
@@ -141,7 +146,12 @@ export class ChatCombine {
     const options = chatSynthesisOptions({
       outputLanguage: defaultOutputLanguage(settings.language, "", undefined, remembered),
       synthesisTitle: synthesisDefaultName(resolveMapTextLanguage(map, settings.language), names),
-      referenceGroups: [...(await this.cardContext.readMapSourceGroups(new AbortController().signal)), ...turnGroups]
+      referenceGroups: [
+        ...(await this.cardContext.readMapSourceGroups(new AbortController().signal, {
+          cards: nodes.map(item => item.id)
+        })),
+        ...turnGroups
+      ]
     });
     // The run lives on the selection bar, so the sources are the selection while it runs.
     this.chatHighlight.chatSelect(nodes.map(node => node.id));

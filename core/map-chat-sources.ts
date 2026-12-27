@@ -1,7 +1,7 @@
 import { referenceBatches, type ReferenceGroup } from "../ai/reference-materials";
 import { contentHash } from "./content-hash";
 import { normalizeVaultPath } from "./map-chat-guard";
-import { estimateCondenseCalls, MAX_CONDENSE_CALLS, sourceText } from "./source-gateway";
+import { condensable, estimateCondenseCalls, MAX_CONDENSE_CALLS, sourceText, withPicked } from "./source-gateway";
 
 /**
  * The map's data sources as one chat turn sends them (pure: no Obsidian, no I/O). Read-only, untrusted text for the chat:
@@ -10,7 +10,7 @@ import { estimateCondenseCalls, MAX_CONDENSE_CALLS, sourceText } from "./source-
  */
 export const MAP_CHAT_SOURCE_CHAR_LIMIT = 60_000;
 
-/** The findings of one condensing, kept for the turns after it: the map, and a hash of everything the sources said. */
+/** The findings of one condensing, kept for the turns after it: the map, and a hash of everything the condensed sources said. */
 export interface MapChatSourceCache {
   mapPath: string;
   hash: string;
@@ -51,12 +51,12 @@ export async function mapChatSourceMaterial(input: {
   const paths = mapSourcePaths(groups);
   const direct = sourceText(groups, referenceBatches([...groups]).join("\n\n"));
   if (direct.length <= MAP_CHAT_SOURCE_CHAR_LIMIT) return { text: direct, paths, cache: null };
-  const hash = contentHash(direct);
-  const cached = input.cache;
-  if (cached && cached.mapPath === input.mapPath && cached.hash === hash)
-    return { text: cached.text, paths, cache: cached };
-  if (estimateCondenseCalls(groups) > MAX_CONDENSE_CALLS) throw input.refuse();
-  const text = sourceText(groups, await input.condense());
+  // Of the condensed sources alone: which notes were picked for this message does not condense the rest again.
+  const hash = contentHash(referenceBatches(condensable(groups)).join("\n\n"));
+  const kept = input.cache?.mapPath === input.mapPath && input.cache.hash === hash ? input.cache : null;
+  if (!kept && estimateCondenseCalls(groups) > MAX_CONDENSE_CALLS) throw input.refuse();
+  const findings = kept ? kept.text : await input.condense();
+  const text = sourceText(groups, withPicked(groups, findings));
   if (text.length > MAP_CHAT_SOURCE_CHAR_LIMIT) throw input.refuse();
-  return { text, paths, cache: { mapPath: input.mapPath, hash, text } };
+  return { text, paths, cache: kept ?? { mapPath: input.mapPath, hash, text: findings } };
 }

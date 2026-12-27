@@ -3211,7 +3211,7 @@ integrationTest('opening screen: removing the only item does not take the keyboa
 integrationTest('UX B6: on the opening screen the model menu is in the composer after the message field (never in the head row); the head row is hidden there and shows again in the window', async () => {
   const h = await harness({ empty: true }); await h.view.mapWrite.hydrate(); h.repaint(); const chat = h.view.chat; assert.equal(chat.isHero, true);
   const body = () => chat.bodyEl.children;
-  if (chat.emptyMapEl.hidden === false) { assert.equal(body().at(-1), chat.heroActionsEl, 'the button row is last in the body (the head row now stays on top, AI-06)'); assert.equal(body()[0], chat.headEl, 'the head row is first'); assert.equal(chat.heroActionsEl.children[0], chat.openingTip.lineEl, 'the example line sits between the field and the tiles'); assert.equal(chat.heroActionsEl.children[1], chat.examplesEl, 'the examples follow it'); assert.equal(chat.heroActionsEl.children[2], chat.emptyMapEl, 'the empty-map button is last'); }
+  if (chat.emptyMapEl.hidden === false) { assert.equal(body().at(-1), chat.heroActionsEl, 'the button row is last in the body (the head row now stays on top, AI-06)'); assert.equal(body()[0], chat.headEl, 'the head row is first'); assert.equal(chat.heroActionsEl.children[0], chat.openingTip.advice.el, 'the first install\'s advice comes first'); assert.equal(chat.heroActionsEl.children[1], chat.openingTip.lineEl, 'the example line sits between the field and the tiles'); assert.equal(chat.heroActionsEl.children[2], chat.examplesEl, 'the examples follow it'); assert.equal(chat.heroActionsEl.children[3], chat.emptyMapEl, 'the empty-map button is last'); }
   assert.ok(chat.headEl.hasClass('is-hero'), 'the head row is hidden on the opening screen'); assert.equal(find(chat.headEl, i => i === modelBtn(chat)), undefined, 'the model menu is not in the head row');
   const order = findAll(chat.bodyEl, i => i === chat.heroTitleEl || i === chat.inputEl || i === modelBtn(chat)).map(i => i === chat.heroTitleEl ? 'title' : i === chat.inputEl ? 'input' : 'model');
   eq(order, ['title', 'input', 'model'], 'reading and Tab order: the question, the field, then the model');
@@ -3287,6 +3287,17 @@ test('example line: no port, no line; with one, a link and a close key sit betwe
   const [link, close] = lineButtons(c); assert.equal(lineButtons(c).length, 2); assert.equal(link.text, 'No AI connected? See an example'); assert.equal(exampleButtons(c).length, 4, 'the four tiles are unchanged');
   c.openingTip.render(); assert.equal(lineButtons(c)[0], link, 'not rebuilt: the keyboard focus stays'); c.openingTip.windowFocused(); link.click(); assert.equal(line.hidden, false, 'opening keeps it');
   close.click(); assert.equal(line.hidden, true); assert.equal(lineButtons(c).length, 0); c.openingTip.windowFocused(); assert.deepEqual(e.log, ['look', 'open', 'dismiss'], 'no look for the tools once the line is gone'); assert.equal(f.calls.send, 0);
+});
+test('first install in a vault of many notes: one line says how to keep them apart; its button, the first map and closing the view each end it; not in the side window', () => {
+  const port = () => { const state = { notes: 5120, dismissed: 0 }; return { state, port: { notes: () => state.notes, dismiss: () => { state.dismissed++; state.notes = 0; } } }; };
+  const lineOf = panel => panel.openingTip.advice.el; const buttonOf = panel => findAll(lineOf(panel), i => i.tag === 'button')[0];
+  assert.equal(lineOf(heroFixture().panel).hidden, true, 'nothing to say');
+  const few = port(); few.state.notes = 0; assert.equal(lineOf(heroFixture({ firstInstallAdvice: few.port }).panel).hidden, true);
+  const a = port(); const f = heroFixture({ firstInstallAdvice: a.port }); assert.equal(lineOf(f.panel).hidden, false);
+  assert.match(lineOf(f.panel).children[0].text, /^This vault already has 5,120 notes\./); const key = buttonOf(f.panel); f.panel.openingTip.render(); assert.equal(buttonOf(f.panel), key, 'not rebuilt');
+  key.click(); assert.equal(lineOf(f.panel).hidden, true); assert.equal(a.state.dismissed, 1);
+  const b = port(); const g = heroFixture({ firstInstallAdvice: b.port }); g.panel.mount(g.overlay, 'side'); g.panel.openingTip.render(); assert.equal(b.state.dismissed, 1); assert.equal(lineOf(g.panel).hidden, true);
+  const c = port(); const h = heroFixture({ firstInstallAdvice: c.port }); h.panel.openingTip.dispose(); assert.equal(c.state.dismissed, 1);
 });
 test('example line: not in the side window', () => {
   const e = entryPort(); const f = heroFixture({ exampleEntry: e.port }); f.panel.mount(f.overlay, 'side'); assert.equal(f.panel.openingTip.lineEl.hidden, true); assert.deepEqual(e.log, []);

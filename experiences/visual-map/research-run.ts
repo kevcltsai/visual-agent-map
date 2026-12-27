@@ -1,6 +1,7 @@
 import { Notice } from "obsidian";
 import { t, type ContentLanguage } from "../../i18n";
-import { type ReferenceGroup } from "../../ai/reference-materials";
+import { claudeModelChoice } from "../../ai/providers/provider";
+import { groupsForCard, type ReferenceGroup } from "../../ai/reference-materials";
 import { condenseRequest, sharedSourceFindings, withMapSources } from "../../core/source-gateway";
 import { planBatchTrees } from "../../core/research-plan";
 import { type ResearchSteer } from "../../ai/research-observer";
@@ -28,7 +29,7 @@ import { type ChartSteps } from "./research-charts";
 import { buildCardTree, type PlanNode } from "./subtree-plan";
 import { MapSession } from "./session/map-session";
 import { NoteWriteRecord } from "./note-write-record";
-import { CardTaskContext } from "./card-task-context";
+import { CardTaskContext, type SourceFocus } from "./card-task-context";
 import { StructureReviewControl } from "./structure-review-control";
 import { MapWrite } from "./map-write";
 import { RunAvailability } from "./run-availability";
@@ -182,7 +183,8 @@ export class ResearchRun {
    */
   async batchSources(
     own: ReferenceGroup[],
-    childCount: number,
+    /** The cards of the batch: each gets its own notes of a folder outside the vault. */
+    each: readonly string[],
     { model, reasoning }: RunOnceModel,
     signal: AbortSignal | undefined,
     /** `own` already holds the map's sources, read just now. */
@@ -190,7 +192,8 @@ export class ResearchRun {
   ): Promise<{ groups: ReferenceGroup[]; sharedCondense: ((signal: AbortSignal) => Promise<string>) | undefined }> {
     let mapGroups: ReferenceGroup[] = [];
     try {
-      if (!read) mapGroups = await this.cardContext.readMapSourceGroups(signal ?? new AbortController().signal);
+      if (!read)
+        mapGroups = await this.cardContext.readMapSourceGroups(signal ?? new AbortController().signal, { each });
     } catch (error) {
       // A stop leaves the batch to its own signal (the coordinator starts nothing for an aborted one).
       if ((error as { name?: string } | null)?.name !== "AbortError") throw error;
@@ -198,7 +201,7 @@ export class ResearchRun {
     const groups = withMapSources(mapGroups, own);
     return {
       groups,
-      sharedCondense: sharedSourceFindings(childCount, condenseSignal =>
+      sharedCondense: sharedSourceFindings(each.length, condenseSignal =>
         this.plugin.aiTasks.condenseReferences(
           condenseRequest(this.session.map?.title ?? "", groups, this.cardContext.usageMapField()),
           model,
@@ -330,7 +333,12 @@ export class ResearchRun {
     const gate = noticeGate ?? { shown: false };
     if (!self) this.plugin.quickExpandPending.add(parent.path);
     // The map's sources are read once before the batch starts and go to every child; too large for one request, they are condensed once.
-    const sources = await this.batchSources(options.referenceGroups ?? [], children.length, runOnce, signal);
+    const sources = await this.batchSources(
+      options.referenceGroups ?? [],
+      children.map(child => child.id),
+      runOnce,
+      signal
+    );
     // The overview of a newly expanded card is always the brief research (its note gets `research-overview`).
     const pendingOptions = this.runAvailability.researchChoices({
       ...options,
@@ -406,7 +414,11 @@ export class ResearchRun {
     const { choices, signal, charts = true, gate, languageSource, book, onStage } = research;
     const note = await this.plugin.repo.readNote(node.path, this.session.map ?? undefined);
     const outputLanguage = this.cardLanguage(choices.outputLanguage, languageSource, note);
-    const referenceGroups = choices.referenceGroups ?? (await this.cardContext.readMapSourceGroups(signal));
+    const room = (): SourceFocus["room"] =>
+      claudeModelChoice(choices.runOnce?.model ?? this.runAvailability.runChoice().model) ? "claude" : undefined;
+    const referenceGroups = choices.referenceGroups
+      ? groupsForCard(choices.referenceGroups, node.id)
+      : await this.cardContext.readMapSourceGroups(signal, { cards: [node.id], room: room() });
     const handed = typeof research.plan === "object" ? research.plan : undefined;
     let plan = handed;
     if (research.plan === undefined) {
@@ -430,7 +442,10 @@ export class ResearchRun {
       ...(choices.preparedReferenceFindings !== undefined
         ? { preparedReferenceFindings: choices.preparedReferenceFindings }
         : {}),
-      ...(choices.sharedReferenceCondense ? { sharedReferenceCondense: choices.sharedReferenceCondense } : {}),
+      // The shared findings are of the sources all cards have; notes picked for this card alone are its own.
+      ...(choices.sharedReferenceCondense && referenceGroups.some(group => !group.picked)
+        ? { sharedReferenceCondense: choices.sharedReferenceCondense }
+        : {}),
       signal,
       outputLanguage,
       // With the web switched off nothing is looked for, whatever a one-time word asked.

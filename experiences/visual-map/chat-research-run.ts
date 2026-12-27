@@ -646,7 +646,9 @@ export class ChatResearchRun {
     request: ChatBatchRequest & Pick<ResearchRequestWithReferences, "superseded" | "noOwnRequest">
   ): Promise<boolean> {
     const conversation = this.chatTurn.chatConversation;
-    const sourceGroups = await this.cardContext.readMapSourceGroups(new AbortController().signal);
+    const sourceGroups = await this.cardContext.readMapSourceGroups(new AbortController().signal, {
+      each: pending.map(topic => topic.id)
+    });
     if (conversation !== this.chatTurn.chatConversation || batch.running) return false;
     this.chatHighlight.chatSelect(pending.map(topic => topic.id));
     batch.running = true;
@@ -732,7 +734,8 @@ export class ChatResearchRun {
     const conversation = this.chatTurn.chatConversation;
     // The map's own source files (as a single research gets them) plus what this turn attached; read before the batch starts.
     const mapSourceGroups = await this.cardContext.readMapSourceGroups(
-      work?.controller.signal ?? new AbortController().signal
+      work?.controller.signal ?? new AbortController().signal,
+      { each: researchIds }
     );
     const referenceGroups = [...mapSourceGroups, ...this.chatTurn.chatTurnReferences];
     // The user may have clicked a card while the sources were read: the batch runs on the cards this action took.

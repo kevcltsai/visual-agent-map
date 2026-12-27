@@ -432,7 +432,7 @@ export class TrustResearch {
     let referenceGroups: ReferenceGroup[] = [];
     let sourcesRead = false;
     try {
-      referenceGroups = await this.host.cardContext().readMapSourceGroups(new AbortController().signal);
+      referenceGroups = await this.host.cardContext().readMapSourceGroups(new AbortController().signal, { each: ids });
       sourcesRead = true;
     } catch {
       // No sources: the research runs on the cards alone.

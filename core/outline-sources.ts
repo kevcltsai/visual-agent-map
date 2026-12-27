@@ -1,7 +1,7 @@
 import { estimateTokens } from "../ai/context-builder";
 import { referenceBatches, type ReferenceGroup } from "../ai/reference-materials";
 import { translate, uiLocale } from "../i18n";
-import { estimateCondenseCalls, MAX_CONDENSE_CALLS, sourceText } from "./source-gateway";
+import { estimateCondenseCalls, MAX_CONDENSE_CALLS, sourceText, withPicked } from "./source-gateway";
 import {
   OUTLINE_GENERATE_TOKEN_BUDGET,
   outlineGenerateStep,
@@ -26,7 +26,7 @@ export async function outlineSourceMaterial(
   const direct = sourceText(groups, referenceBatches([...groups]).join("\n\n"));
   if (fits(direct)) return direct;
   if (estimateCondenseCalls(groups) > MAX_CONDENSE_CALLS) throw refuse();
-  const condensed = sourceText(groups, await condense());
+  const condensed = sourceText(groups, withPicked(groups, await condense()));
   if (!fits(condensed)) throw refuse();
   return condensed;
 }

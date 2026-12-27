@@ -711,6 +711,8 @@ export interface MapChatHost {
   steer?(): void;
   /** The opening screen's secondary button: a new empty map through the name box, no AI. Absent: no button. */
   createEmptyMap?(): void;
+  /** First install into a vault that already holds many notes: how many (0 = nothing to say), and the user is done with the advice. */
+  firstInstallAdvice?: { notes(): number; dismiss(): void };
   /**
    * The one line between the opening screen's message field and its tiles; it opens a finished example (view only, no AI, nothing
    * written). `visible` says whether it shows now (see showExampleEntry), from what is known already; `open` keeps the line;

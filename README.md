@@ -49,6 +49,8 @@ Also: start from a goal with **Build issue tree** and research the whole tree at
 1. In **Obsidian Desktop → Settings → Community plugins → Browse**, find **Visual Agent Map**, then install and enable it. Requires Obsidian **1.13.7+** on desktop.
 2. For AI features, install and sign in to [Codex CLI](https://learn.chatgpt.com/docs/codex/cli) or [Claude Code](https://code.claude.com/docs/en/setup), then check the CLI in VAM settings.
 
+Already have a vault full of notes? Install VAM in a new vault of its own, then add the old one under **Data sources**: VAM reads it and never writes there. A plugin is installed per vault. If you already use VAM, there is no need to move.
+
 The interface is in English, Traditional Chinese and Simplified Chinese; AI answers follow the language you write in. Setup details, troubleshooting and known limitations are in [INSTALL.md](INSTALL.md).
 
 ## How VAM keeps results trustworthy

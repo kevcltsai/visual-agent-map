@@ -16,6 +16,7 @@ import { foldEntryName, safeName } from "../../../core/repository-names";
 import type { MapDocument, MapNode } from "../../../map-model";
 import type { Repository } from "../../../repository";
 import { translate } from "../../../i18n";
+import { startExternalSources } from "../external-sources";
 import { branchAsMap, fillCopy } from "./copied-map";
 
 export interface MapCopyOptions {
@@ -125,6 +126,7 @@ export async function copyMap(
     const derive = repo.noteDeriver(map, mapPath);
     for (const note of copy.notes) note.text = derive(note.path, note.text);
     await repo.pendingNotes.begin(copy);
+    startExternalSources(repo.app, map.id, whole.id);
     await repo.publishMap(root, map);
     if (notesLater) notesLater(copy);
     else await writeCopiedNotes(repo, copy);

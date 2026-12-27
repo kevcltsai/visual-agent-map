@@ -7,7 +7,7 @@ import { withThinkingOrigin } from "./thinking-origin";
 import { summaryForPrompt } from "./note-write-helpers";
 import { t, type ContentLanguage } from "../../i18n";
 import { Notice } from "obsidian";
-import { documentsSnapshot, type ReferenceGroup } from "../../ai/reference-materials";
+import { documentsSnapshot, groupsForCard, type ReferenceGroup } from "../../ai/reference-materials";
 import { type ResearchAllParentOutcome } from "./research-all";
 import { type MapDocument, type MapNode } from "../../map-model";
 import { History } from "../../map-history";
@@ -380,7 +380,7 @@ export class TopicIntegration {
         {
           ...chatSynthesisOptions({
             outputLanguage: extra.outputLanguage ?? this.plugin.settings.language,
-            referenceGroups
+            referenceGroups: groupsForCard(referenceGroups, node.id)
           }),
           researchMode: "local",
           subtreeIntegration: true,

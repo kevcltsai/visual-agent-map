@@ -1,23 +1,25 @@
 import { createHash } from "node:crypto";
 import { TFile, TFolder, type App } from "obsidian";
+import { isMarkedMap, mapFileIn } from "../../core/map-file-in";
 
 /**
  * Where attachment files go, plus same-content lookup and ownership for attachments a map transaction writes.
- * `attachmentPath` is the one place a location is chosen: a note of a mind map (its `Map.md` or a card note in its
+ * `attachmentPath` is the one place a location is chosen: a note of a mind map (its map file or a card note in its
  * `Notes/`) keeps attachments in `<map folder>/Attachments/` while the vault's attachment setting is the default (vault
  * root); any other setting, and any note outside a map, gets Obsidian's own `getAvailablePathForAttachment`. This module
  * never removes anything.
  */
-const MAP_FILE = "Map.md";
 const parentOf = (path: string): string => (path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "");
 const nameOf = (path: string): string => path.slice(path.lastIndexOf("/") + 1);
 
-/** The folder holding `Map.md` when `notePath` is that map file or a card note directly in its `Notes/`; else null. */
+/** The folder holding the map file when `notePath` is that map file or a card note directly in its `Notes/`; else null. */
 export function mapFolderOf(app: App, notePath: string): string | null {
   const folder = parentOf(notePath);
-  const root = nameOf(notePath) === MAP_FILE ? folder : nameOf(folder) === "Notes" ? parentOf(folder) : null;
+  const note = app.vault.getAbstractFileByPath(notePath);
+  const isMap = nameOf(notePath) === "Map.md" || (note instanceof TFile && isMarkedMap(app, note));
+  const root = isMap ? folder : nameOf(folder) === "Notes" ? parentOf(folder) : null;
   if (root === null || root === "") return null;
-  return app.vault.getAbstractFileByPath(`${root}/${MAP_FILE}`) instanceof TFile ? root : null;
+  return mapFileIn(app, root) ? root : null;
 }
 
 // Obsidian keeps the attachment setting in the vault config; unset, "" and "/" all mean the vault root.

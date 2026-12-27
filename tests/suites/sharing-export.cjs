@@ -1055,6 +1055,46 @@ test('share exporter: an outside data folder of this map (as typed, and its real
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 });
 
+test('share: names of AI models are shared when the user has seen every place and says so; any other find still blocks', async () => {
+  class FileSystemAdapter { getBasePath() { return '/Users/me/Vault'; } }
+  const module = load('experiences/sharing/share-exporter.ts', { obsidian: { ...obsidian, FileSystemAdapter, Component: class { load() {} unload() {} addChild() {} removeChild() {} } } });
+  const node = (id, name) => ({ id, path: `Folder/${name}.md`, parentId: null, x: 0, y: 0, collapsed: false });
+  const map = { id: 'map-1', title: 'Map', outputLanguage: 'en', viewport: { x: 0, y: 0, zoom: 1 }, nodes: [node('a', 'Aa'), node('b', 'Bb')] };
+  const note = (title, summary) => ({ title, summary, status: 'idea', model: 'claude-opus-9' });
+  const made = summary => new module.ShareExporter({ vault: { adapter: new FileSystemAdapter(), getName: () => 'V' }, loadLocalStorage: () => null }, { map, notes: new Map([['a', note('First', summary)], ['b', note('Comparing claude-opus-9', 'fine')]]), mapPath: 'Folder/Map.md' }, { vamVersion: '1', language: 'en' });
+  const short = { includeDetail: false, includeImages: false };
+  const text = `We asked claude-opus-9 first. ${'x '.repeat(60)}Then claude-opus-9 again.`;
+  const blocked = made(text).assemble(short);
+  assert.equal(blocked.html, undefined, 'not without the user');
+  assert.deepEqual(plain(blocked.leakCategories), ['model-name']);
+  const allowed = made(text).assemble({ ...short, allowModelNames: true });
+  assert.ok(allowed.html?.includes('claude-opus-9'));
+  assert.equal(allowed.modelNames.length, 3, 'every place, two in one card'); assert.match(allowed.modelNames[1].excerpt, /Then claude-opus-9 again/);
+  // In code and in an attribute too: what is not listed is not agreed to.
+  const { leakExcerpts } = load('experiences/sharing/share-leak-scan.ts');
+  const names = [{ category: 'model-name', value: 'claude-opus-9' }];
+  assert.deepEqual(plain(leakExcerpts({ detailHtml: '<p>Run <code>claude-opus-9</code> now</p><pre>x</pre><img alt="claude-opus-9">' }, names)), ['Run claude-opus-9 now x', '']);
+  for (const other of ['see Folder/Aa.md', '/Users/me/Vault/x', 'app://x', 'relevance-tier']) {
+    const both = made(`${text} ${other}`).assemble({ ...short, allowModelNames: true });
+    assert.equal(both.html, undefined, other); assert.equal(both.modelNames, undefined); assert.ok(both.leakCategories.length > 1);
+  }
+  // The dialog, on the real exporter: the list, the box, and the box again after the content changes.
+  const exporter = made(text); exporter.ensureRendered = async () => {}; exporter.ensureImages = async () => {};
+  const h = modalHarness({ exporter }); h.modal.open(); await tick(); await tick();
+  const box = () => h.find(h.modal.warningsEl, i => i.tag === 'input');
+  assert.match(h.text(), /name an AI model: 3/); assert.match(h.text(), /Comparing claude-opus-9/);
+  assert.doesNotMatch(h.text(), /Not saved/); assert.equal(h.button('Save as a file').disabled, true);
+  box().checked = true; box().listeners.change();
+  assert.equal(h.button('Save as a file').disabled, false); assert.equal(box().checked, true); assert.match(h.text(), /name an AI model: 3/);
+  // A translation brings a place the user has not seen: asked again.
+  h.modal.translationArg = () => { exporter.source.notes.get('b').summary = 'claude-opus-9 in another language'; return undefined; };
+  h.modal.applyTranslation(); h.modal.render();
+  assert.equal(box().checked, false); assert.equal(h.button('Save as a file').disabled, true); assert.match(h.text(), /name an AI model: 4/);
+  box().checked = true; box().listeners.change(); assert.equal(h.button('Save as a file').disabled, false);
+  h.modal.restart(); await tick(); await tick();
+  assert.equal(box().checked, false, 'other content is asked about again'); assert.equal(h.button('Save as a file').disabled, true);
+});
+
 test('share exporter: an outside folder path with & is blocked when the page text carries it as an HTML entity', () => {
   class FileSystemAdapter { getBasePath() { return '/Users/me/Vault'; } }
   const module = load('experiences/sharing/share-exporter.ts', { obsidian: { ...obsidian, FileSystemAdapter, Component: class { load() {} unload() {} addChild() {} removeChild() {} } } });

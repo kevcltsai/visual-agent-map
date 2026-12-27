@@ -383,6 +383,70 @@ test('share translate service: cancelling stops new calls, writes nothing, and k
   assert.equal(none.state.calls.length, 0);
 });
 
+/** What Obsidian finds when it is opened again: a new cache, the same disk. */
+const diskAdapter = (disk = new Map()) => ({
+  disk, exists: async file => disk.has(file) || [...disk.keys()].some(name => name.startsWith(`${file}/`)),
+  read: async file => { if (!disk.has(file)) throw new Error('ENOENT'); return disk.get(file); },
+  write: async (file, data) => void disk.set(file, data), remove: async file => void disk.delete(file),
+  rename: async (from, to) => { if (disk.has(to)) throw new Error('exists'); disk.set(to, disk.get(from)); disk.delete(from); },
+  mkdir: async () => {}, list: async folder => ({ files: [...disk.keys()].filter(name => name.startsWith(`${folder}/`)) })
+});
+const translationFiles = 'experiences/sharing/share-translation-files.ts';
+async function reopened(adapter, mapId, errors = []) {
+  const cache = new planModule.ShareTranslationCache();
+  if (!require('node:fs').existsSync(require('node:path').join(__dirname, '../..', translationFiles))) return { cache };
+  const files = new (load(translationFiles).ShareTranslationFiles)(adapter, 'plugin/share-translations', error => errors.push(error));
+  cache.useFiles(files); await cache.load(mapId);
+  return { cache, files };
+}
+
+test('share translation: after Obsidian was closed only what changed is translated again, also when the first run was stopped', async () => {
+  const adapter = diskAdapter();
+  const nodes = manyNodes(40);
+  const source = baseSource(nodes);
+  const controller = new AbortController();
+  const broken = fakeRunner({ delay: 5, onCall: index => { if (index === 3) controller.abort(); } });
+  let now = await reopened(adapter, source.mapId);
+  await assert.rejects(new ShareTranslateService(broken.run).translate(source, ['ja'], baseOptions({ cache: now.cache, signal: controller.signal })));
+  await sleep(20); await now.files?.flush();
+  now = await reopened(adapter, source.mapId);
+  const all = new ShareTranslateService(broken.run).estimate(source, ['ja'], baseOptions()).calls;
+  const rest = fakeRunner();
+  const whole = await new ShareTranslateService(rest.run).translate(source, ['ja'], baseOptions({ cache: now.cache }));
+  assert.ok(rest.state.calls.length < all, 'what the stopped run finished is kept');
+  await now.files?.flush();
+  now = await reopened(adapter, source.mapId);
+  const again = fakeRunner();
+  const same = await new ShareTranslateService(again.run).translate(source, ['ja'], baseOptions({ cache: now.cache }));
+  assert.equal(again.state.calls.length, 0, 'nothing changed: no AI');
+  assert.deepEqual(plain(same.languages[0].nodes), plain(whole.languages[0].nodes));
+  // One title changed: one call, with that title alone.
+  const edited = baseSource(nodes.map((node, index) => (index === 5 ? { ...node, title: 'A new title' } : node)));
+  const one = fakeRunner();
+  await new ShareTranslateService(one.run).translate(edited, ['ja'], baseOptions({ cache: now.cache }));
+  assert.equal(one.state.calls.length, 1);
+  assert.ok(one.state.calls[0].prompt.includes('A new title') && !one.state.calls[0].prompt.includes(nodes[6].title), 'only the changed passage is sent');
+});
+
+test('share translation files: a map that is gone takes its file along, others stay; a file that cannot be read is made anew', async () => {
+  const adapter = diskAdapter(); const errors = [];
+  for (const id of ['m1', 'm2', 'a/b?']) { const { cache, files } = await reopened(adapter, id); cache.set(id, 'ja', 'x', 'h', id); await files.flush(); }
+  assert.equal(adapter.disk.size, 3); assert.ok([...adapter.disk.keys()].every(name => /^plugin\/share-translations\/[\w-]+\.json$/.test(name)));
+  assert.equal((await reopened(adapter, 'a/b?')).cache.get('a/b?', 'ja', 'x', 'h'), 'a/b?');
+  const { files } = await reopened(adapter, 'm1');
+  await files.keepOnly(['m1', 'a/b?']);
+  assert.equal(adapter.disk.size, 2); assert.ok(adapter.disk.has('plugin/share-translations/m1.json'));
+  adapter.disk.set('plugin/share-translations/m1.json', '{broken');
+  const now = await reopened(adapter, 'm1', errors);
+  assert.equal(errors.length, 1); assert.equal(now.cache.size, 0);
+  now.cache.set('m1', 'ja', 'x', 'h', 'new'); await now.files.flush();
+  assert.equal((await reopened(adapter, 'm1')).cache.get('m1', 'ja', 'x', 'h'), 'new');
+  // Held by another program: read as empty this time, never written over.
+  const held = await reopened({ ...adapter, read: async () => { throw new Error('EBUSY'); } }, 'm1', errors);
+  held.cache.set('m1', 'ja', 'x', 'other', 'z'); await held.files.flush();
+  assert.equal(errors.length, 2); assert.equal((await reopened(adapter, 'm1')).cache.get('m1', 'ja', 'x', 'h'), 'new');
+});
+
 test('share translate service: a failed batch is sent once more; what still fails stays in the original language', async () => {
   const flaky = fakeRunner({ fail: index => index === 0 });
   const retried = await new ShareTranslateService(flaky.run).translate(baseSource(manyNodes(3)), ['es'], baseOptions());

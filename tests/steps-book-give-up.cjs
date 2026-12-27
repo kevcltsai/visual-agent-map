@@ -5,6 +5,7 @@ const { load, fixture, DEFAULT_SETTINGS, obsidian, core, plain, withExpansionCoo
 const dom = require('./support-dom.cjs');
 const { watchDone } = require('./support-just-done.cjs');
 const { bookTreeRemoval } = load('experiences/visual-map/book-tree-removal.ts', { obsidian });
+const { integrityFpRaw } = load('core/book-pipeline/body-integrity.ts');
 const { BookWaitView, typingIn } = load('experiences/visual-map/book-wait-view.ts', { obsidian });
 const TOPICS = 'Agent Workspace/Topics';
 const MAP = `${TOPICS}/map-u/Map.md`;
@@ -62,8 +63,9 @@ async function harness() {
   await repo.updateNote(doc.nodes[4].path, { detail: 'Words I typed in the chapter myself.' });
   await repo.updateNote(doc.nodes[6].path, { detail: 'My own page, not from the AI.' });
   await repo.rebuildDerivedData();
+  const notices = [];
   class Modal extends dom.makeModal() { open() { super.open(); dom.dismiss(this); } }
-  const { VisualAgentMapView } = load('main.ts', { obsidian: { ...obsidian, Modal, Notice: dom.makeNotice([]) } }, { createFragment: dom.createFragment });
+  const { VisualAgentMapView } = load('main.ts', { obsidian: { ...obsidian, Modal, Notice: dom.makeNotice(notices) } }, { createFragment: dom.createFragment });
   const plugin = withExpansionCoordinator({
     repo, settings, running: new Set(), logs: { appendLog() {} }, mutate: work => work(),
     rebuildDerivedData: async (scope, scoped = repo) => { await scoped.rebuildDerivedData(Array.isArray(scope) ? { roots: [], paths: scope } : scope); },
@@ -74,7 +76,7 @@ async function harness() {
   view.mapCamera.focusNode = () => {}; view.openDetails = () => {}; view.render = () => {};
   view.mapWrite.hydrate = async () => { view.notes = new Map((await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path).catch(() => null)]))).filter(e => e[1])); };
   await view.mapWrite.hydrate();
-  return { view, repo, contents, ids };
+  return { view, repo, contents, ids, notices };
 }
 // The order of the properties may differ after a note went away and came back; every line is there.
 const lines = text => text.split('\n').filter(line => !line.startsWith('updated: ')).sort();
@@ -360,4 +362,37 @@ test('a rewrite that changed no word leaves no step; one that failed half-way le
   await assert.rejects(failed.rewrite(), /cut short/);
   await failed.view.historyTravel.travel(false);
   assert.equal(words(failed.contents.get(failed.node.path)), words(failed.before));
+});
+
+test('chapter pages rewritten in one go go back in one undo step, or none of them when the user changed one since', async () => {
+  const h = await rewriting();
+  const heat = h.node, rain = h.view.map.nodes.find(n => n.id === h.ids['Chapter rain']);
+  const files = [heat, rain];
+  const was = files.map(n => words(h.contents.get(n.path)));
+  h.view.plugin.rewriteBookChapterPages = async (path, ids, at) => {
+    for (const [i, id] of ids.entries()) {
+      at(i + 1);
+      const page = files.find(n => n.id === id);
+      await h.repo.updateNote(page.path, { detail: `New page ${id}.` });
+      await h.repo.updateMap(path, map => { map.bookPipeline.revisions[id] = 7; });
+    }
+    return { stopped: false };
+  };
+  const rewrite = h.view.chapterRewrite;
+  const pages = files.map((n, i) => ({ id: n.id, fp: integrityFpRaw(h.contents.get(n.path)), number: i + 1 }));
+  let ran;
+  rewrite.host.entry = work => (ran = work());
+  rewrite.runPages(MAP, pages, []);
+  await ran;
+  assert.ok(h.notices.at(-1).includes('Undo puts the old pages back.'), h.notices.at(-1));
+  for (const n of files) assert.match(h.contents.get(n.path), /New page/);
+  await h.view.historyTravel.travel(false);
+  assert.deepEqual(files.map(n => words(h.contents.get(n.path))), was, 'one step for both');
+  await h.view.historyTravel.travel(true);
+  for (const n of files) assert.match(h.contents.get(n.path), /New page/);
+
+  await h.repo.updateNote(rain.path, { detail: 'My own words since.' });
+  await assert.rejects(h.view.historyTravel.travel(false));
+  assert.match(h.contents.get(heat.path), /New page/, 'no page went back alone');
+  assert.match(h.contents.get(rain.path), /My own words since\./);
 });

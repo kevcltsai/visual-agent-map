@@ -74,11 +74,12 @@ async function harness(titles = ['A', 'B'], plugin = {}, modalBase = null) {
     nodes.push(created);
   }
   await repo.saveMap(MAP, mapDoc);
-  const calls = [], notices = [];
+  const calls = [], notices = [], logged = [];
   let gate = null;
   const reply = { summary: 'AI summary', detail: 'AI detail', visualReferences: [], suggestions: [] };
   const host = withExpansionCoordinator({
     repo, settings: { ...DEFAULT_SETTINGS, language: 'zh-TW', cliModel: 'gpt-6-luna', cliReasoning: 'low' }, running: new Set(),
+    logs: { appendLog: (...entry) => logged.push(entry) }, getBookPipelineProgress: () => undefined,
     rebuildDerivedData: async () => {},
     recordFailure: (_label, error) => String(error?.message ?? error), views: () => [],
     mutate: async work => work(),
@@ -101,7 +102,7 @@ async function harness(titles = ['A', 'B'], plugin = {}, modalBase = null) {
   view.plugin.topicRuns.charts.ask = () => {};
   await hydrate();
   const raw = node => contents.get(node.path);
-  return { repo, app, contents, view, host, nodes, calls, notices, raw, modals, reply, hold: () => { gate = []; return gate; } };
+  return { repo, app, contents, view, host, nodes, calls, notices, logged, raw, modals, reply, hold: () => { gate = []; return gate; } };
 }
 const research = { researchMode: 'local', researchDepth: 'normal', visualMode: 'off', referenceGroups: [] };
 
@@ -850,7 +851,8 @@ test('07 chat: a rename of a locked card is a tool error saying it is locked, an
   assert.equal(h.raw(a), before);
   const ok = await applyChat(h, { kind: 'rename_topic', nodeId: b.id, title: 'Renamed' });
   assert.equal(ok.status, 'done', 'an unlocked card is renamed as before');
-  assert.equal((await h.repo.readNote(b.path)).title, 'Renamed');
+  assert.equal((await h.repo.readNote(h.view.map.nodes.find(n => n.id === b.id).path)).title, 'Renamed');
+  assert.deepEqual(h.logged, []);
 });
 
 test('07 chat: every write tool on a locked target is refused (summary, note, kind, collapse, expand, child, move, delete, related delete)', async () => {
@@ -1165,7 +1167,7 @@ async function suggestedHarness(titles = ['A', 'B'], modalBase = null) {
   return h;
 }
 
-test('1-ii rename: applying a suggestion renames in one undo step; the file path and the other fields stay, undo and redo restore title and suggestion together', async () => {
+test('1-ii rename: applying a suggestion renames in one undo step; a note file that VAM named follows, the other fields stay, undo and redo restore title and suggestion together', async () => {
   const h = await suggestedHarness(['A']);
   const [a] = h.nodes;
   const row = h.rowOf(a), pathBefore = a.path;
@@ -1173,14 +1175,14 @@ test('1-ii rename: applying a suggestion renames in one undo step; the file path
   await h.view.titleSuggest.resolveTitleSuggestion(row, SUGGESTED.title);
   let note = await h.repo.readNote(a.path);
   assert.equal(note.title, 'Better A'); assert.equal(note.titleSuggestion, undefined);
-  assert.doesNotMatch(h.raw(a), /title-suggestion/); assert.equal(a.path, pathBefore); assert.ok(h.contents.has(pathBefore), 'the note file is not renamed');
+  assert.doesNotMatch(h.raw(a), /title-suggestion/); assert.match(a.path, /\/Better A\.md$/); assert.ok(!h.contents.has(pathBefore), 'the note file follows the name');
   await h.view.history.undo().undo();
   note = await h.repo.readNote(a.path);
-  assert.equal(note.title, 'A'); assert.deepEqual(JSON.parse(JSON.stringify(note.titleSuggestion)), SUGGESTED);
+  assert.equal(note.title, 'A'); assert.equal(a.path, pathBefore, 'and goes back with it'); assert.deepEqual(JSON.parse(JSON.stringify(note.titleSuggestion)), SUGGESTED);
   assert.equal(h.view.history.canUndo, false, 'one step');
   await h.view.history.redo().redo();
   note = await h.repo.readNote(a.path);
-  assert.equal(note.title, 'Better A'); assert.equal(note.titleSuggestion, undefined);
+  assert.equal(note.title, 'Better A'); assert.equal(note.titleSuggestion, undefined); assert.deepEqual(h.logged, []);
 });
 
 test('1-ii rename: the edited title of the window row is what is applied; a title the note cannot hold is refused', async () => {

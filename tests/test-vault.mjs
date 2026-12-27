@@ -602,8 +602,8 @@ test('owner install guard: only running work in the open Obsidian refuses; a wai
     assert.match(source(`experiences/visual-map/${file}.ts`), new RegExp(`private readonly ${name} = new (Map|Set)`), `${file}.${name}`);
   // The probe reads the notes jobs through the run.
   assert.match(source('experiences/visual-map/book-pipeline-run.ts'), /^  get notesJobs\(\)/m);
-  assert.match(source('experiences/visual-map/view.ts'), /private readonly researchAllRuns = new /);
-  assert.match(source('experiences/visual-map/view.ts'), /private get chatTurns\(\): ChatTurns \{/);
+  assert.match(source('experiences/visual-map/view.ts'), /(?:private )?readonly researchAllRuns = new /);
+  assert.match(source('experiences/visual-map/view.ts'), /(?:private )?get chatTurns\(\): ChatTurns \{/);
   for (const name of ['chain', 'conversation']) assert.match(source('experiences/visual-map/chat-turns.ts'), new RegExp(`^  private readonly ${name}: `, 'm'), name);
 });
 

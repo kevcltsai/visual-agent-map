@@ -98,6 +98,7 @@ async function walkThrough({ page, note, look, opens }) {
   // Every setting and command by its name: Obsidian draws these lists itself.
   await note("設定", { list: `(() => { const names = []; const walk = value => { if (Array.isArray(value)) return value.forEach(walk); if (!value || typeof value !== 'object' || value instanceof Node) return; for (const name of ['name', 'heading']) if (typeof value[name] === 'string') names.push(value[name]); for (const inside of ['items', 'page', 'settings', 'children']) walk(value[inside]); }; walk(plugin.tab.getSettingDefinitions()); return names; })()` });
   await note("指令", { list: "plugin.commands.map(({ name }) => name)" });
+  await evaluate("void plugin.commands.find(({ id }) => id === 'maintenance')?.callback?.()"); await note("維護與診斷", ".modal");
 }
 
 /** The screens of the version in `from`: `{ <screen>: [<item>, …] }`. */

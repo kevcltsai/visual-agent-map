@@ -109,7 +109,7 @@ import {
   type Command
 } from "obsidian";
 import { TOPIC_KINDS } from "./note-values";
-import { frontmatter } from "./core/repository-frontmatter";
+import { frontmatter, marker } from "./core/repository-frontmatter";
 import { kindIconId, kindIconSvg } from "./experiences/visual-map/topic-kind-shape";
 import {
   NoteStyleStore,
@@ -158,7 +158,7 @@ import {
   Repository,
   type Settings
 } from "./repository";
-import { USER_WORDS_FILE } from "./core/user-words-store";
+import { loadTextStores } from "./text-stores";
 import { bookCardOf } from "./experiences/visual-map/book-card";
 import { resolveTaskModel, type ModelChoice } from "./ai/model-resolution";
 import type { AiResult, ReasoningLevel, TaskContext } from "./ai/types";
@@ -180,7 +180,8 @@ import { registerBookReader } from "./experiences/visual-map/book-reader-view";
 import { releaseMermaidCapture } from "./experiences/sharing/share-exporter";
 import { sharedAsBook } from "./experiences/sharing/share-book";
 import { ShareTranslationCache } from "./experiences/sharing/share-translate-plan";
-import { obsidianTranslateDom } from "./experiences/sharing/share-translate-dom";
+import { openTranslationFiles, shareTranslationHost } from "./experiences/sharing/share-translation-host";
+import type { ShareTranslationFiles } from "./experiences/sharing/share-translation-files";
 import { providerShareTranslateRunner, ShareTranslateService } from "./experiences/sharing/share-translate-service";
 import { CodexAppServerRuntime, type CodexWebSearchEvent } from "./ai/runtime/codex-app-server";
 import { ClaudeCodeCliRuntime } from "./ai/runtime/claude-code-cli";
@@ -777,8 +778,9 @@ export default class VisualAgentMapPlugin extends Plugin {
   readonly researchPlan = new ResearchPlanService(providerResearchPlanRunner(this.aiCalls));
   private readonly researchFigures = providerResearchFigures(this.aiCalls);
   readonly mapChat = new MapChatService(providerMapChatRunner(this.aiCalls));
-  /** Translated share text kept for this Obsidian session only (never written to disk); emptied on unload. */
+  /** Translated share text; the plugin folder keeps it too (`openTranslationFiles`), the memory is emptied on unload. */
   readonly shareTranslationCache = new ShareTranslationCache();
+  private shareTranslationFiles: ShareTranslationFiles | null = null;
   readonly shareTranslate = new ShareTranslateService(providerShareTranslateRunner(this.aiCalls));
   exchanges: AiExchangeLog | null = null;
   /** Token usage of every provider call (`ai-usage.json`); null until onload has the plugin folder. Views query and subscribe to it. */
@@ -991,15 +993,7 @@ export default class VisualAgentMapPlugin extends Plugin {
               layout: this.settings.shareOpenMapIds?.includes(source.map.id) ? ("map" as const) : ("ebook" as const),
               onLayoutChange: (value: "map" | "ebook") => void rememberShareLayout(this, source.map.id, value)
             }),
-        translation: {
-          service: this.shareTranslate,
-          cache: this.shareTranslationCache,
-          dom: obsidianTranslateDom(),
-          modelLabel: model => this.modelLabel(model),
-          currentModel: () => this.currentModelChoice().model,
-          reasoning: () => this.currentModelChoice().reasoning,
-          confirmAiUsage: (model, run) => this.confirmAiUsage(model, run)
-        }
+        translation: shareTranslationHost(this)
       }).open();
     startShareFlow(this.app, view?.mapExport.shareSnapshot(), open);
   }
@@ -1127,6 +1121,7 @@ export default class VisualAgentMapPlugin extends Plugin {
         isTreeProposal
       );
       await (this.pendingTreeProposals as PendingSuggestions<TreeProposal>).load();
+      this.shareTranslationFiles = openTranslationFiles(this, adapter);
       this.kfOperations = new KfOperationStore(adapter, normalizePath(`${this.manifest.dir}/kf-operations.json`));
       await this.kfOperations.load();
       const annotationsPath = normalizePath(`${this.manifest.dir}/markdown-annotations.json`);
@@ -1166,10 +1161,8 @@ export default class VisualAgentMapPlugin extends Plugin {
     }
     this.repo = new Repository(this.app, this.settings, recovery);
     if (this.app.vault.adapter instanceof FileSystemAdapter && this.manifest.dir)
-      await this.repo.userWords.load(
-        withAtomicReplace(this.app.vault.adapter, () => undefined),
-        normalizePath(`${this.manifest.dir}/${USER_WORDS_FILE}`),
-        error => this.logs.appendLog("error", `${USER_WORDS_FILE}: ${errorMessage(error)}`)
+      await loadTextStores(this.repo, this.app.vault.adapter, this.manifest.dir, line =>
+        this.logs.appendLog("error", line)
       );
     this.repo.renameWatch.log = line => this.logs.appendLog("info", line); // a stale link update of a renamed note is put right (RenameRepairWatch)
     this.repo.obsidianMayUpdateLinks(); // note which "update links" setting is on before any dialog changes it
@@ -1439,12 +1432,14 @@ export default class VisualAgentMapPlugin extends Plugin {
         if (file instanceof TFile) this.scheduleExternalReconciliation(file.path);
         if (!this.writing && file instanceof TFile) {
           for (const view of this.views()) view.mapSync.deleted(file);
-          if (
-            file.path.startsWith(`${this.settings.mapsFolder}/`) ||
-            (isManagedMapPath(this.settings, file.path) && file.name === "Map.md")
-          )
-            this.mapDeletedOutside(file.path);
+          if (this.isMap(file)) this.mapDeletedOutside(file.path);
         }
+      })
+    );
+    // By the time of the event above Obsidian has forgotten the marks of the file: a map the user had renamed is told by what it was.
+    this.registerEvent(
+      this.app.metadataCache.on("deleted", (file, was) => {
+        if (!this.writing && marker(was?.frontmatter?.["visual-agent-map"])) this.mapDeletedOutside(file.path);
       })
     );
     this.repo.ownMoves = ownMoves(() => this.pendingRenames ?? []);
@@ -1771,20 +1766,16 @@ export default class VisualAgentMapPlugin extends Plugin {
     return recheckCodex(this, showGuide);
   }
   private isMap(file: TFile): boolean {
-    const marker: unknown = this.app.metadataCache.getFileCache(file)?.frontmatter?.["visual-agent-map"];
     return (
-      marker === true ||
-      marker === "true" ||
+      marker(this.app.metadataCache.getFileCache(file)?.frontmatter?.["visual-agent-map"]) ||
       (file.extension === "md" &&
         (file.path.startsWith(`${this.settings.mapsFolder}/`) ||
           (isManagedMapPath(this.settings, file.path) && file.name === "Map.md")))
     );
   }
   private isNode(file: TFile): boolean {
-    const marker: unknown = this.app.metadataCache.getFileCache(file)?.frontmatter?.["agent-map-node"];
     return (
-      marker === true ||
-      marker === "true" ||
+      marker(this.app.metadataCache.getFileCache(file)?.frontmatter?.["agent-map-node"]) ||
       (file.extension === "md" &&
         (file.path.startsWith(`${this.settings.notesFolder}/`) || isManagedMapPath(this.settings, file.path)))
     );
@@ -1885,8 +1876,8 @@ export default class VisualAgentMapPlugin extends Plugin {
   stopBookPipeline(mapPath: string, options: { saved?: boolean } = {}): Promise<void> {
     return this.bookPipelineRuns.stop(mapPath, options);
   }
-  abandonBookPipeline(mapPath: string, takeOff?: (runId: string) => Promise<boolean>): Promise<void> {
-    return this.bookPipelineRuns.abandon(mapPath, takeOff);
+  abandonBookPipeline(...how: Parameters<BookPipelineRuns["abandon"]>): Promise<void> {
+    return this.bookPipelineRuns.abandon(...how);
   }
   fixBookAgain(mapPath: string): Promise<void> {
     return this.bookPipelineRuns.fixAgain(mapPath);
@@ -2258,6 +2249,7 @@ export default class VisualAgentMapPlugin extends Plugin {
         this.externalDeletedMaps.clear();
         const paths = deleted.length ? await this.repo.notesLinkedToMaps(deleted) : [];
         if (paths.length) await this.rebuildDerivedData({ roots: [], paths });
+        if (deleted.length) await this.shareTranslationFiles?.keepOnlyMapsOf(this.repo);
       });
     }, 500);
   }

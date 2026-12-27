@@ -77,6 +77,8 @@ import {
 } from "./core/research-plan-region";
 import { rebaseMapNotePaths, moveNotePath, writeMapContent, coordinatePrint } from "./core/repository-map-content";
 import { escapeRegExp } from "./core/escape-regexp";
+import { mapFileIn, noteCounts } from "./core/map-file-in";
+import { isDefaultNoteName, isNamedAfter } from "./core/default-note-names";
 import { foldEntryName, linkAlias, safeName } from "./core/repository-names";
 import { App, TAbstractFile, TFile, TFolder, normalizePath, stringifyYaml } from "obsidian";
 import { isPlaceholder } from "./core/note-placeholder";
@@ -110,6 +112,8 @@ import { MapDocument, MapNode, serializeMap, parseMap } from "./map-model";
 import { normalizeReasoningLevel } from "./ai/task-policy";
 import { standardTemplate, type DetailTemplate } from "./ai/detail-templates";
 import { DETAIL_AI_HASH_KEY, newSummaryFields, readSummaryHashes, readDetailAiHash } from "./core/detail-ai-hash";
+import { readableNote, withOwnFootnotes } from "./core/moved-footnotes";
+import { CheckedTexts } from "./core/checked-texts";
 import { NoteUserWords, type WordsOptions } from "./core/note-user-words";
 import { patchResearchMarks, readResearchMarks } from "./core/research-marks";
 import { readOnce, type NoteReadContext } from "./core/note-read-context";
@@ -445,10 +449,9 @@ export class Repository {
   private readonly writtenCoordinates = new Map<string, string>();
 
   /** Who wrote which sentence of the cards. */
-  readonly userWords = new NoteUserWords(
-    raw => this.readableNote(raw),
-    (raw, fm) => this.scaffoldLanguage(raw, fm)
-  );
+  readonly userWords = new NoteUserWords(readableNote, (raw, fm) => this.scaffoldLanguage(raw, fm));
+
+  readonly checkedTexts = new CheckedTexts(); // what the cards said when they were held against their pages
 
   constructor(
     app: App,
@@ -735,17 +738,12 @@ export class Repository {
     return { note: await this.parseNote(path, content, map, ctx), content };
   }
 
-  /** The text of a note file as its sections are read: the stored research plan is not part of any section, so it goes first. */
-  private readableNote(raw: string): string {
-    return decodeCalloutSections(upgradeLegacyAimText(readTags(withoutPlanRegions(raw))));
-  }
-
   /** Parses already-read note content; `readNote` reads the file once and calls this. */
   private async parseNote(path: string, source: string, map?: MapDocument, ctx?: NoteReadContext): Promise<Note> {
     const raw = withoutPlanRegions(source);
     // From the path, not the file: a card shown before its note is written has none (see `noteFromContent`).
     const basename = path.slice(path.lastIndexOf("/") + 1).replace(/\.[^.]*$/, ""),
-      content = this.readableNote(raw),
+      content = readableNote(raw),
       fm = frontmatter(content);
     const status = text(fm.status, "idea");
     const normalized = status === "review" || status === "accepted" ? "completed" : status;
@@ -760,7 +758,7 @@ export class Repository {
       links = readTopicLinks(fm),
       color = readTopicColor(fm),
       style = readTopicStyle(fm);
-    return {
+    return this.checkedTexts.with({
       title: noteTitle(content, fm, basename),
       summary: section(content, "Current Summary") || text(fm.summary, placeholder(this.noteLanguage)),
       prompt: section(content, "Prompt"),
@@ -823,7 +821,7 @@ export class Repository {
       sourcePaths: Array.isArray(fm["source-notes"])
         ? fm["source-notes"].filter((value): value is string => typeof value === "string" && Boolean(value))
         : []
-    };
+    });
   }
 
   /**
@@ -1025,7 +1023,8 @@ export class Repository {
     return writeTags(next, patch.aiDetail ? "ai" : (options.words ?? "user"), saved, patch.tagNames);
   }
 
-  private patchedNoteBody(path: string, content: string, asked: NotePatch, options: NoteWriteOptions): string {
+  private patchedNoteBody(path: string, stored: string, asked: NotePatch, options: NoteWriteOptions): string {
+    const content = withOwnFootnotes(stored);
     const fm = frontmatter(content);
     // Every AI write of a note comes through here: what the user wrote is put back before anything is saved.
     const words = this.userWords.write(path, content, asked, options, fm);
@@ -1182,7 +1181,7 @@ export class Repository {
     words.stamp(fm, this.userWords.detailIn(file()));
     if (patch.alignedTo !== undefined)
       patch.alignedTo.length ? (fm[ALIGNED_TO_KEY] = patch.alignedTo) : delete fm[ALIGNED_TO_KEY];
-    patchResearchMarks(fm, patch, raw => this.readableNote(raw), content, file);
+    patchResearchMarks(fm, patch, readableNote, content, file);
     this.userWords.stampSummary(fm, patch, content, file);
     return file();
   }
@@ -1808,9 +1807,12 @@ export class Repository {
    * Markdown files whose frontmatter sets `key`. Indexed files are judged from the metadata cache; only files the
    * cache has not indexed yet (for example, created moments ago) are read, so a large vault is not read in full.
    */
-  async markedFiles(key: "visual-agent-map" | "agent-map-node"): Promise<TFile[]> {
+  async markedFiles(
+    key: "visual-agent-map" | "agent-map-node",
+    scanned: readonly TFile[] = this.app.vault.getMarkdownFiles()
+  ): Promise<TFile[]> {
     const files: TFile[] = [];
-    for (const file of this.app.vault.getMarkdownFiles()) {
+    for (const file of scanned) {
       if (isNoteBackupPath(file.path)) continue;
       const cache = this.app.metadataCache.getFileCache(file);
       if (cache ? marker(cache.frontmatter?.[key]) : marker(frontmatter(await this.app.vault.cachedRead(file))[key]))
@@ -2043,34 +2045,31 @@ export class Repository {
     });
   }
 
+  /** Topic folders with no map file. A map the user renamed is one still: it is known by its mark, not by its name. */
   async brokenTopics(): Promise<BrokenTopic[]> {
+    const scanned = this.app.vault.getMarkdownFiles();
+    const maps = await this.markedFiles("visual-agent-map", scanned);
+    const withMap = new Set(maps.map(file => this.topicRoot(file.path)));
     const broken: BrokenTopic[] = [];
     for (const containerPath of managedMapContainers(this.settings)) {
       const root = this.app.vault.getAbstractFileByPath(containerPath);
       if (!(root instanceof TFolder)) continue;
       for (const child of root.children.filter(item => !this.settings.deletedMaps?.includes(item.path))) {
-        if (!(child instanceof TFolder) || this.app.vault.getAbstractFileByPath(`${child.path}/Map.md`)) continue;
+        if (!(child instanceof TFolder) || withMap.has(child.path) || mapFileIn(this.app, child.path)) continue;
         broken.push({ title: child.name, root: child.path, noteCount: 0 });
       }
     }
-    // Count notes for every missing map in one vault scan, including nested Notes folders.
-    if (broken.length) {
-      const counts = new Map(broken.map(item => [`${item.root}/Notes/`, 0]));
-      for (const file of this.app.vault.getMarkdownFiles()) {
-        for (let i = file.path.indexOf("/Notes/"); i >= 0; i = file.path.indexOf("/Notes/", i + 1)) {
-          const prefix = file.path.slice(0, i + "/Notes/".length);
-          const count = counts.get(prefix);
-          if (count !== undefined) counts.set(prefix, count + 1);
-        }
-      }
-      for (const item of broken) item.noteCount = counts.get(`${item.root}/Notes/`) ?? 0;
-    }
+    const counts = noteCounts(
+      scanned,
+      broken.map(item => item.root)
+    );
+    for (const item of broken) item.noteCount = counts.get(item.root) ?? 0;
     return broken.sort((a, b) => a.title.localeCompare(b.title));
   }
 
   async rebuildMissingMap(root: string): Promise<string> {
     const path = `${root}/Map.md`;
-    if (this.app.vault.getAbstractFileByPath(path)) throw new Error(this.message("error.map_already_exists"));
+    if (mapFileIn(this.app, root)) throw new Error(this.message("error.map_already_exists"));
     const files = this.app.vault
       .getMarkdownFiles()
       .filter(
@@ -2100,7 +2099,7 @@ export class Repository {
 
   async relinkMissingMap(root: string, sourcePath: string): Promise<string> {
     const target = `${root}/Map.md`;
-    if (this.app.vault.getAbstractFileByPath(target)) throw new Error(this.message("error.map_already_exists"));
+    if (mapFileIn(this.app, root)) throw new Error(this.message("error.map_already_exists"));
     // Validate the selected source before moving it, then rebase the actual document after the move.
     await this.readMap(sourcePath);
     const candidates = this.app.vault.getMarkdownFiles().filter(file => file.path.startsWith(`${root}/Notes/`));
@@ -2350,9 +2349,9 @@ export class Repository {
       let mapRenamed = 0;
       for (const node of map.nodes) {
         const file = this.app.vault.getAbstractFileByPath(node.path);
-        if (!(file instanceof TFile) || !/^新的子(?:議題|卡片)(?: \d+)*$/.test(file.basename)) continue;
+        if (!(file instanceof TFile) || !isDefaultNoteName(file.basename)) continue;
         const note = await this.readNote(node.path);
-        if (!note.title.trim() || safeName(note.title) === file.basename) continue;
+        if (!note.title.trim() || isNamedAfter(file.basename, note.title)) continue;
         const oldPath = node.path;
         let newPath: string;
         try {
@@ -2380,9 +2379,9 @@ export class Repository {
       }
     }
     for (const file of await this.markedFiles("agent-map-node")) {
-      if (failedPaths.has(file.path) || !/^新的子(?:議題|卡片)(?: \d+)*$/.test(file.basename)) continue;
+      if (failedPaths.has(file.path) || !isDefaultNoteName(file.basename)) continue;
       const note = await this.readNoteIfManaged(file);
-      if (!note || !note.title.trim() || safeName(note.title) === file.basename) continue;
+      if (!note || !note.title.trim() || isNamedAfter(file.basename, note.title)) continue;
       const oldPath = file.path;
       let newPath: string;
       try {
@@ -2650,8 +2649,7 @@ export class Repository {
   async reserveMapFolder(root: string, resume = false): Promise<void> {
     await this.folder(this.settings.mindMapsFolder);
     // A resume is for an unpublished folder of the same operation: one that already holds a Map.md is a map (its own or another's) and is not written to.
-    if (resume && this.app.vault.getAbstractFileByPath(`${root}/Map.md`))
-      throw new Error(`${root} already holds a map and is left as it is`);
+    if (resume && mapFileIn(this.app, root)) throw new Error(`${root} already holds a map and is left as it is`);
     if (!resume) await this.app.vault.createFolder(root);
     await this.ensureTopicFolders(root);
   }
@@ -2673,12 +2671,12 @@ export class Repository {
     return this.app.vault.read(this.file(path));
   }
 
-  /** The map id of the Map.md in `root`, or null when there is none (or it cannot be read). */
-  async publishedMapId(root: string): Promise<string | null> {
-    const file = this.app.vault.getAbstractFileByPath(`${root}/Map.md`);
-    if (!(file instanceof TFile)) return null;
+  /** The path and map id of the map file in `root`, or null when there is none (or it cannot be read). */
+  async publishedMap(root: string): Promise<{ id: string; path: string } | null> {
+    const file = mapFileIn(this.app, root);
+    if (!file) return null;
     try {
-      return (await this.readMap(file.path)).id;
+      return { id: (await this.readMap(file.path)).id, path: file.path };
     } catch {
       return null;
     }

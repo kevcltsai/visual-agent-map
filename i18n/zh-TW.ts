@@ -29,6 +29,10 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.background_research_done_0": "研究完成：{0}",
   "ui.background_synthesis_directions_ready": "整合方向已就緒。",
   "ui.integration_failed": "整合失敗；已選卡片仍保留。",
+  "ui.integration_draft_kept":
+    "AI 整合期間，這張卡或它下面的卡有變動，所以寫好的先留成草稿，你的字沒有動。按心智圖上方的「件要看」，選換上去或不要。",
+  "ui.integration_draft_about":
+    "AI 整合期間，這張卡或它下面的卡有變動，這份裡沒有那些修改。「換成這份」會把這份寫進卡片，你寫的句子會留著，可以復原，不會再用到 AI。草稿和舊版都留到你關掉 Obsidian。",
   "ui.synthesis_saved_refresh_failed": "新卡片已儲存，但連結尚未更新。請重新開啟心智圖或執行工作區修復，不要重跑整合。",
   "ui.try_again": "重試",
   "ui.ai_failure_next_steps": "既有內容未更新，輸入也仍保留。可重試，或在對話框切換模型。",
@@ -144,7 +148,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.command_refresh_data": "重新整理 VAM 資料",
   "ui.command_refresh_data_desc": "卡片之間的關聯不見了或沒有更新：照心智圖重新建立。",
   "ui.command_sync_filenames": "同步卡片名稱與檔名",
-  "ui.command_sync_filenames_desc": "筆記檔案還叫「新的子卡片」：直接改成卡片的名字。",
+  "ui.command_sync_filenames_desc": "筆記檔案還叫「新卡片」：直接改成卡片的名字。",
   "ui.command_repair_note_display": "修復卡片筆記顯示",
   "ui.command_repair_note_display_desc": "卡片的筆記沒有套用 VAM 的樣式：直接把樣式加回去。",
   "ui.command_fix_math": "修正筆記裡的數學公式",
@@ -337,6 +341,8 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.tree_proposals_all_merges_0": "合併的 {0} 則不包含在內，要逐則按。",
   "ui.tree_proposals_all_done_0": "已採用 {0} 則",
   "ui.tree_proposals_all_partly_0_1": "已採用 {0} 則；{1} 則沒有做成，原因寫在那一則底下。",
+  "ui.tree_proposals_pushed_out_0_1":
+    "一張圖最多留 {0} 則。更早的 {1} 則讓給新的，已經不在這裡；再研究那些卡片，AI 會再提。",
   "ui.support_uses_figure_0": "用「{0}」的數字",
   "ui.research_plan_failed_0": "研究規劃失敗，沒有任何卡片開始：{0}",
   "ui.research_plan_not_saved_0": "這次研究用了研究企劃，但沒能存進這些卡片：{0}。卡片內容沒有變動。",
@@ -1602,7 +1608,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.map_chat_skip_topic_not_seen": "AI 沒有看到這張卡片的完整筆記，請選取這張卡再說一次",
   "ui.map_chat_skip_topic_changed": "送出後卡片又被修改過，請再說一次",
   "ui.map_chat_not_undoable":
-    "復原會倒回這則回覆的變更，但不會倒回它啟動的 AI 工作（研究、展開、整合、分級、合併、找圖），那些工作完成時各自有可復原紀錄。一旦 AI 工作寫入這些卡片，這則回覆就無法再復原。",
+    "復原會倒回這則回覆的變更，也會停掉它啟動、還沒跑完的 AI 工作（研究、展開、整合、合併、找圖）。那些工作已經寫好的不會倒回，各自有可復原紀錄。一旦 AI 工作寫入這些卡片，這則回覆就無法再復原。",
   "ui.map_chat_undo_label": "AI 對話回覆",
   "ui.map_chat_undo_files_changed": "檔案已變更，無法復原",
   "ui.map_chat_undo_missing": "這次 AI 回覆的變更已儲存，但無法用「復原」取消。",
@@ -1947,7 +1953,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.map_chat_canvas_plan": "確認計畫後，心智圖會出現在這裡",
   "ui.map_chat_plan_replace_hint": "送出新訊息會取消這份計畫",
   "ui.map_chat_plan_irreversible":
-    "復原會倒回變更，但不會倒回這份計畫啟動的 AI 工作；一旦 AI 工作寫入這些卡片，這則回覆就無法再復原",
+    "復原會倒回變更，也會停掉這份計畫啟動、還沒跑完的 AI 工作；一旦 AI 工作寫入這些卡片，這則回覆就無法再復原",
   "ui.map_chat_plan_mark_delete": "會移除",
   "ui.map_chat_plan_title_applied": "已套用的計畫",
   "ui.map_chat_plan_title_cancelled": "已取消的計畫",
@@ -2847,6 +2853,8 @@ export const zhTW: Record<TranslationKey, string> = {
   "share.leak_category_file-url": "file:// 位址",
   "share.leak_category_internal-field": "VAM 內部欄位名稱",
   "share.leak_category_model-name": "AI 模型名稱",
+  "share.leak_map_0": "在心智圖「{0}」",
+  "share.leak_map_0_1": "在心智圖「{0}」：{1}",
   "share.build_failed": "無法準備檔案，請關閉視窗後再試一次。",
   "share.save": "存成檔案",
   "share.saving": "儲存中…",
@@ -2873,10 +2881,10 @@ export const zhTW: Record<TranslationKey, string> = {
   "share.translate_calls_one": "約 1 次 AI 呼叫",
   "share.translate_minutes_0": "約 {0} 分鐘",
   "share.translate_minutes_one": "約 1 分鐘",
-  "share.translate_estimate_cached": "勾選的內容在這次使用中都已翻譯過，不需要新的 AI 呼叫。",
+  "share.translate_estimate_cached": "勾選的內容都已翻譯過，不需要新的 AI 呼叫。",
   "share.translate_progress_0_1_2_3_4": "正在翻譯{0}：第 {1} / {2} 種語言，第 {3} / {4} 批",
   "share.translate_cancel": "取消翻譯",
-  "share.translate_stopped": "已取消翻譯，沒有儲存任何檔案。已翻好的部分會保留到這次使用結束。",
+  "share.translate_stopped": "已取消翻譯，沒有儲存任何檔案。已翻好的部分會留著，下次不用重翻。",
   "share.translate_failed_0": "翻譯中止：{0}沒有儲存任何檔案。",
   "share.translate_done": "翻譯完成，請按「儲存檔案…」選擇存放位置。",
   "share.translate_results": "翻譯結果",
@@ -2913,6 +2921,8 @@ export const zhTW: Record<TranslationKey, string> = {
   "share.holds_all": "會存成一個檔案，包含完整筆記和圖片。",
   "share.holds_notes": "會存成一個檔案，包含完整筆記，不放圖片。",
   "share.holds_short": "會存成一個檔案，只有心智圖和卡片摘要。",
+  "share.model_names_title_0": "檔案裡有 {0} 處寫到 AI 模型的名稱。看過之後再決定：",
+  "share.model_names_allow": "照樣分享這些名稱",
   // Clipboard: copy and paste of branches inside one map
   "ui.clipboard_copy_failed": "沒有複製成功。請重新選取卡片再試一次。",
   "ui.clipboard_copy_too_many_0_1": "一次最多複製 {0} 張卡片，現在選了 {1} 張。請分幾次複製。",
@@ -3505,6 +3515,10 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.repair_workspace_blocked_0":
     "修復失敗：「{0}」是檔案，佔住了資料夾的位置。請先改名或移走這個檔案，再按一次修復。",
   "ui.outline_import_research_gone": "快速研究沒有開始，因為匯入的卡片已經不在。請選取卡片再試一次。",
+  "ui.outline_draft_about":
+    "AI 寫摘要期間你改過這張卡。「換成這份」會換掉卡片現在的摘要，你寫的那句也會換掉，可以復原。不會再用到 AI。草稿和舊版都留到你關掉 Obsidian。",
+  "ui.outline_draft_about_preview":
+    "AI 寫預覽期間你改過這張卡。「換成這份」只會換掉預覽，你寫的摘要不變，可以復原。不會再用到 AI。草稿和舊版都留到你關掉 Obsidian。",
   "ui.argument_list_sep": "、",
   "ui.book_button": "圖文書",
   "ui.command_book_pipeline": "圖文書",
@@ -3649,10 +3663,14 @@ export const zhTW: Record<TranslationKey, string> = {
     "已寫好的章節會保留書的正文，不會變回寫書前的內容。只會拿掉這條進度列、全書企劃和章節裡的校對提示框，心智圖會變回一般心智圖；筆記裡其他圖文書留下的區塊會留著。之後按「圖文書」可以重新開始。",
   "ui.book_abandon_confirm": "確定放棄",
   "ui.book_abandon_tree": "圖文樹會從心智圖收走，章節筆記移到「未歸類」。研究卡全部留著，關掉 VAM 前都可以復原。",
+  "ui.book_abandon_back_0":
+    "其中 {0} 張還留著寫書前的文字。要換回去，按「並放回寫書前的文字」；書的正文會留在舊版，直到你關掉 Obsidian。",
+  "ui.book_abandon_back": "放棄，並放回寫書前的文字",
   "ui.book_remove_title": "改回一般心智圖？",
   "ui.book_remove_title_0": "把〈{0}〉改回一般心智圖？",
   "ui.book_remove_body":
     "這本書已經完成。章節卡片會保留書的正文和圖片，不會變回寫書前的內容。只會拿掉這條進度列、全書企劃和章節裡的校對提示框；筆記裡其他圖文書留下的區塊和「仍有問題」頁會留著，可以自己刪。之後按「圖文書」可以重新開始。",
+  "ui.book_remove_back": "改回，並放回寫書前的文字",
   "ui.book_abandoned":
     "已變回一般心智圖。拿掉了進度列、全書企劃和校對提示框；章節正文沒有再改動，筆記裡其他圖文書留下的區塊還在。",
   "ui.book_add_budget_0": "加額度繼續（約 {0} 萬 token）",
@@ -3944,6 +3962,8 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.command_parent_conclusions": "讓上層卡片說出結論",
   "ui.command_maintenance": "維護與診斷…",
   "ui.command_old_version": "打開筆記的舊版…",
+  "ui.command_unused_pictures": "找出沒用到的圖",
+  "ui.command_unused_pictures_desc": "列出心智圖資料夾裡，沒有任何筆記或心智圖用到的圖。要丟哪幾張由你選。",
   "ui.book_note_undo_unavailable": "沒有可還原的東西。",
   "ui.book_note_undo_refused": "還原沒有成功，章節沒有改動。",
   "ui.book_note_undo_none": "沒有還原任何段落：那些段落在改寫後又被改過。",
@@ -4003,6 +4023,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.book_pages_label": "第 {0} 章",
   "ui.book_pages_old": "這一步不能復原。舊版留到你關掉 Obsidian，想看就在那張卡上按右鍵，選「更多 > 打開舊版」。",
   "ui.book_pages_failed_0_1": "{0}沒有寫成，內文沒有變。要再試，在那張卡的選單按「{1}」。",
+  "ui.book_pages_undo": "按「復原」會放回原本的導讀頁。",
   "ui.book_rerun_tag": "處理中",
   "ui.book_panel_lead_sep": "，",
   "ui.book_panel_reason_unchecked_0": "有 {0} 項沒能核對到來源。",
@@ -4128,6 +4149,9 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.book_one_others_0": "其他調整 {0} 處",
   "ui.book_one_drop_0": "拿掉〈{0}〉",
   "ui.book_one_put_back_0": "把〈{0}〉加回來",
+  "ui.book_text_back_0":
+    "已變回一般心智圖，{0} 張卡放回寫書前的文字。書的正文留到你關掉 Obsidian：在卡上按右鍵，選「更多 > 打開舊版」。",
+  "ui.book_text_back_left_0": "{0} 張保留書的正文：你改過、上了鎖，或沒有更早的版本。",
   "ui.tree_proof_answer_changed": "答案已改變",
   "ui.history_kept_cards_0": "已完成，但這些卡之後又改過，所以維持現狀：{0}",
   "ui.history_kept_all_cards_0": "沒有改動：這些卡之後又改過，所以維持現狀：{0}",
@@ -4136,7 +4160,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.tree_proof_more": "更多樹的操作",
   "ui.tree_proof_running": "校對中　停止",
   "ui.tree_proof_running_0_1": "校對中 {0}／{1}　停止",
-  "ui.tree_proof_pick_title": "全部校對：要校對哪幾棵樹",
+  "ui.tree_proof_pick_title": "全部校對（卡片之間互相核對）：要校對哪幾棵樹",
   "ui.tree_proof_pick_start": "開始校對",
   "ui.tree_proof_already_running": "這張圖已經在全部校對了。",
   "ui.tree_proof_blocked_by_research": "這張圖正在全部研究。請先停止，或等它做完。",
@@ -4163,6 +4187,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.tree_proof_stopped_0_1": "全部校對已停止。停之前改了 {0} 張卡片（{1}）。",
   "ui.tree_proof_changed_0_1": "改了 {0} 張卡片（{1}）。",
   "ui.tree_grip_label": "拖曳以上下搬移整棵樹",
+  "ui.tree_pick_on_tab": "先切回原版",
   "ui.research_all_again": "全部重新研究",
   "ui.research_all_outline": "詳細摘要",
   "ui.research_all_outline_pick_title": "詳細摘要：選哪棵樹",
@@ -4214,12 +4239,12 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.research_hint_quick_pictures": "文字＋圖表＋網頁上的圖",
   "ui.research_hint_quick_find_images": "＋搜圖片",
   "ui.research_hint_quick_find_videos": "＋搜影片",
-  "ui.research_hint_quick_proof": "＋多重校對",
+  "ui.research_hint_quick_proof": "＋和來源網頁核對",
   "ui.research_hint_full": "含圖、影片、圖表",
   "ui.research_hint_full_offline": "含圖表・不上網",
   "ui.research_settings_open": "研究設定…",
   "ui.research_by_depth_note":
-    "其他交給研究深度：快速研究是文字、圖表，和查到的網頁上的圖；要多搜圖片、影片或多重校對，在 AI 對話的「執行設定」裡開。完整研究三樣都做。",
+    "其他交給研究深度：快速研究是文字、圖表，和查到的網頁上的圖；要多搜圖片、影片或和來源網頁核對，在 AI 對話的「執行設定」裡開。完整研究三樣都做。",
   "ui.research_no_image_done": "這次研究沒看圖，只讀了圖片說明和錨點說明。要用之前先對照圖片。",
   "ui.research_step_0_1": "做完 {0}／{1} 步",
   "ui.research_step_with_stage_0_1": "{0}，{1}",
@@ -4262,6 +4287,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.research_pick_redo_full_0": "有 {0} 張已經做過，會重做，舊版留到你關掉 Obsidian。",
   "ui.research_pick_ticked_0_1": "{1} 張中勾了 {0} 張",
   "ui.research_pick_keeps_own_0": "{0} 張可能有你寫的內容：確定是你寫的會留著，分不出來的收在卡片最後。",
+  "ui.research_pick_on_tab_0": "這裡沒有列出{0}：正停在分頁上。要一起做，先切回「原版」。",
   "ui.research_rest_0": "把剩下 {0} 張做完",
   "ui.research_blocked_by_refit": "這張圖有一支正在改寫。請先停止，或等它做完。",
   "ui.research_draft_kept":
@@ -4379,7 +4405,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.trust_title": "可信度",
   "ui.trust_low": "低",
   "ui.trust_low_text":
-    "還沒和網頁對過，或沒有留下核對紀錄：AI 已有的知識、沒開多重校對的快速研究（只看搜尋結果）、舊版本做的研究（完整研究也算，要再做一次），或你自己寫的、編輯過的內容。標著「查不到來源」的卡也是「低」。不一定錯，要用之前先確認。",
+    "還沒和網頁對過，或沒有留下核對紀錄：AI 已有的知識、沒開「和來源網頁核對」的快速研究（只看搜尋結果）、舊版本做的研究（完整研究也算，要再做一次），或你自己寫的、改過數字的內容。標著「查不到來源」的卡也是「低」。不一定錯，要用之前先確認。",
   "ui.trust_mid": "中",
   "ui.trust_mid_text":
     "和附的網頁對過，但有些內容還沒對上，大多是因為網頁沒讀到。筆記裡，那些句子後面會標明。用其他卡片整理出來的卡，最多到「中」。",
@@ -4387,14 +4413,14 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.trust_high_text": "和附的網頁對過，卡片上的數字都找到了。意思是數字都有出處，不是內容一定正確。",
   "ui.trust_raise_title": "想提高可信度？",
   "ui.trust_raise":
-    "挑卡片做「完整研究」。AI 有時會寫出網頁沒說的話，所以寫完後 VAM 會回原網頁再對一次。網頁上找不到的數字會拿掉，記在筆記的「更新紀錄」。沒開多重校對的「快速研究」沒有這一步，所以是「低」。「全部校對」是檢查卡片之間有沒有互相矛盾，不會提高可信度。",
+    "挑卡片做「完整研究」。AI 有時會寫出網頁沒說的話，所以寫完後 VAM 會回原網頁再對一次。網頁上找不到的數字會拿掉，記在筆記的「更新紀錄」。沒開「和來源網頁核對」的「快速研究」沒有這一步，所以是「低」。「全部校對」是檢查卡片之間有沒有互相矛盾，不會提高可信度。",
   "ui.trust_raise_button": "挑卡片做完整研究",
   "ui.trust_left_button_0": "上次有 {0} 張沒到「高」",
   "ui.trust_left_title_0": "{0} 張的可信度沒到「高」",
   "ui.trust_left_more_0": "看另外 {0} 句",
   "ui.trust_left_show": "到筆記看這一句",
   "ui.trust_note":
-    "研究過的卡片，你改了內容就回到「低」，因為改過的字還沒核對。卡片底色是你自己分類用的，和可信度無關。",
+    "研究過的卡片，你只改標題或用詞，可信度不變。改到有數字的句子，或刪掉「只」「除了」這類限制，最多到「中」。換了數字、名稱或網址，把意思改成相反，或加了新的句子，就回到「低」，因為還沒核對。卡片底色是你自己分類用的，和可信度無關。",
   "ui.trust_pick_none": "沒有可以再提高的卡片。",
   "ui.trust_pick_intro": "挑你在意的卡片就好，不用全部做。",
   "ui.trust_pick_own": "可能有你寫的，會留著",
@@ -5054,7 +5080,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.quick_switches_head_offline": "快速研究要不要多做（要先開「上網研究」）",
   "ui.quick_switch_images": "搜圖片",
   "ui.quick_switch_videos": "搜影片",
-  "ui.quick_switch_proof": "多重校對",
+  "ui.quick_switch_proof": "和來源網頁核對",
   "ui.saved_card_0": "已另存成新卡：{0}",
   "ui.saved_card_failed_0": "新卡沒有存成：{0}",
   "ui.saved_chat_0": "對話已存成筆記：{0}",
@@ -5087,5 +5113,15 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.draft_use": "換成這份",
   "ui.draft_drop": "不要",
   "ui.draft_not_used": "沒有換上：這張卡正好又有變動。草稿還在，再按一次。",
-  "ui.draft_card_gone": "沒有換上：它要換的卡片已經不在這張圖上。需要的內容可以先複製。"
+  "ui.draft_card_gone": "沒有換上：它要換的卡片已經不在這張圖上。需要的內容可以先複製。",
+  "ui.unused_pictures_title": "沒用到的圖",
+  "ui.unused_pictures_intro": "沒有任何筆記或心智圖用到這些圖。勾選要移到垃圾桶的，之後可以從那裡救回。",
+  "ui.unused_pictures_none": "心智圖資料夾裡的圖都有用到。放在其他資料夾的圖沒有檢查。",
+  "ui.unused_pictures_pick_first": "先勾選要丟的圖",
+  "ui.unused_pictures_trash_0": "把 {0} 張移到垃圾桶",
+  "ui.unused_pictures_done_0": "已把 {0} 張圖移到垃圾桶。",
+  "ui.unused_pictures_done_kept_0_1": "已把 {0} 張圖移到垃圾桶。另外 {1} 張剛剛又被用到，留著。",
+  "ui.closed_with_work_0":
+    "「{0}」的分頁關掉了，它正在做的 AI 工作也停了。寫好的都留著。要接著做，重新打開這張圖，再按一次。",
+  "ui.closed_with_work_reopen": "重新打開"
 };

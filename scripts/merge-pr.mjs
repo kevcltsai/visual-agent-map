@@ -4,7 +4,8 @@
 // combination would never end while main moves every few minutes; the full run on main after the merge covers the rest. It also refuses
 // while a test file that failed on this branch and on another one within 14 days is unknown to the push check (scripts/test-push.mjs),
 // so a repeated failure becomes a check before the work lands, while real AI was run without a complete sheet ("Real AI:" line), while a text is taken off the screen without the owner's own words ("Removed:" line), while a new text on the screen has no answer to the three questions ("Text:" line), while nobody says what they saw when they opened it and tried to break it ("Tested:" lines), and while a repair names no test that fails without it ("Fixed:" lines, fixed.mjs). Exit 1 with the next step when the PR is not ready.
-// --check only says whether it would merge. Run it in the background or with a 10-minute timeout: the check of the merged result takes 4 to 6.
+// --check only says whether it would merge. Run it in the background: the check of the merged result took 4 to 6 minutes, and 18 with
+// 14 Fixed: lines to replay and break-tests (2026-12-27); one cut off after 10 merges nothing and says nothing.
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -307,7 +308,7 @@ async function main(number, checkOnly) {
     if (checkOnly) return void process.stdout.write(`merge-pr: #${number} is ready${behind ? `; main has ${behind} newer commit(s), so the merge first checks the two together` : ""}. Not merged (--check).\n`);
     if (!behind || tested === base) break;
     if (tries === 2) return "main moved twice during the check. Try again";
-    process.stdout.write(`merge-pr: main has ${behind} newer commit(s); checking #${number} together with ${base.slice(0, 9)}\n`);
+    process.stdout.write(`merge-pr: main has ${behind} newer commit(s); checking #${number} together with ${base.slice(0, 9)}. This can take 20 minutes; until "merged" stands here, nothing is merged\n`);
     const broken = checkMerged(root, pr.head.sha, base);
     if (broken) return broken;
     tested = base;

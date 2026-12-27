@@ -4,6 +4,7 @@ import { parseMap, type MapDocument } from "../map-model";
 import { rebaseMapNotePaths } from "./repository-map-content";
 import { safeName } from "./repository-names";
 import { parentPath } from "./repository-paths";
+import { mapFileIn } from "./map-file-in";
 import { isManagedMapPath, type Settings } from "./repository-settings";
 import {
   moveTopicsWithRollback,
@@ -116,7 +117,7 @@ export class FolderMoves {
       const moves: OrganizeMove[] = [];
       for (const file of await host.mapFiles()) {
         const root = parentPath(file.path);
-        if (file.name !== "Map.md" || parentPath(root) !== current) continue;
+        if (mapFileIn(host.app, root)?.path !== file.path || parentPath(root) !== current) continue;
         let map: MapDocument;
         try {
           map = await host.readMap(file.path);
@@ -268,7 +269,7 @@ export class FolderMoves {
     const reserved = new Set<string>();
     for (const file of await host.mapFiles()) {
       const root = parentPath(file.path);
-      if (file.name !== "Map.md" || parentPath(root) !== host.settings.topicsFolder) continue;
+      if (mapFileIn(host.app, root)?.path !== file.path || parentPath(root) !== host.settings.topicsFolder) continue;
       let map: MapDocument;
       try {
         map = await host.readMap(file.path);
@@ -370,14 +371,14 @@ export class FolderMoves {
     )
       throw new Error(message(host, "error.topic_folder_exists"));
     const originalRoot = root.path;
-    const originalMapPath = `${originalRoot}/Map.md`,
+    const originalMapPath = file.path,
       originalContent = await host.app.vault.read(vaultFile(host, originalMapPath));
     parseMap(originalContent); // an unreadable map is refused before anything moves
     // A rename only changes this topic's folder: rebuild just it (or nothing, when a batch rebuilds once itself).
     const rebuild = async (): Promise<void> => {
       if (options.rebuild !== false) await host.rebuildDerivedData({ roots: [originalRoot, desired] });
     };
-    const next = `${desired}/Map.md`;
+    const next = `${desired}/${file.name}`;
     let moved = false;
     let write: TopicMapWrite | undefined;
     try {
@@ -467,6 +468,6 @@ export class FolderMoves {
         failures,
         failures.map(error => (error instanceof Error ? error.message : String(error))).join("; ")
       );
-    if (write) host.noteRestoredMap(`${originalRoot}/Map.md`, write.before);
+    if (write) host.noteRestoredMap(`${originalRoot}/${mapPath.slice(currentRoot.length + 1)}`, write.before);
   }
 }

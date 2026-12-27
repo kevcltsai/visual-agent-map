@@ -488,7 +488,7 @@ export class CardResearchRun {
         placeCitedPictures(
           result,
           job.context,
-          { proof: this.ports.proof?.(), image: this.ports.image?.() },
+          { proof: this.ports.proof?.(), pictures: this.ports.image?.() },
           controller.signal
         )
       );

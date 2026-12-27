@@ -112,17 +112,17 @@ async function picturesOn(
 export async function placeCitedPictures(
   result: AiResult,
   context: TaskContext,
-  ports: { proof?: Pick<PagePicturePorts, "pageFetch">; image?: Pick<PagePicturePorts, "probe"> },
+  ports: { proof?: Pick<PagePicturePorts, "pageFetch">; pictures?: Pick<PagePicturePorts, "probe"> },
   signal: AbortSignal,
   waitMs = WAIT_MS
 ): Promise<AiResult> {
   const slots = result.pictureSlots;
   // Asked for by this step alone: a slot left here would start a picture search.
   delete result.pictureSlots;
-  if (!slots?.length || !result.citedPages?.length || !ports.proof || !ports.image) return result;
+  if (!slots?.length || !result.citedPages?.length || !ports.proof || !ports.pictures) return result;
   const pictures = await picturesOn(result.citedPages, ports.proof, signal, waitMs);
   result.chosenPictures = picturesForSlots(slots, pictures);
-  return placeChosenPictures(result, pictures, context, ports.image, signal);
+  return placeChosenPictures(result, pictures, context, ports.pictures, signal);
 }
 
 /** The text without this picture where it stands on a line of its own, and without the link to the same page right under it. */

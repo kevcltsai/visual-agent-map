@@ -17,6 +17,7 @@ import {
 import { childIndex, walkDescendants } from "../../map-graph";
 import { moveNotePath, rebaseMapNotePaths } from "../../repository";
 import type VisualAgentMapPlugin from "../../main";
+import { type SummaryItem } from "./canvas-items";
 import { type CrossMapPaste } from "./cross-map-paste";
 import { removeBookTree } from "./book-tree-removal";
 import { type MapCanvas } from "./map-canvas";
@@ -218,6 +219,7 @@ export class TopicRemoval {
     // A card whose note file is already gone is only taken off the map: there is nothing to park.
     for (const item of removed)
       if (this.app.vault.getAbstractFileByPath(item.path)) tx.park(item.path, parkFolder, before.id, "unassigned");
+    let left: SummaryItem[] = [];
     const entry = await tx
       .editMap(this.path, map => {
         const adopted = new Set<string>();
@@ -240,6 +242,7 @@ export class TopicRemoval {
           );
           this.takeRetargetDrops(retargetRelationsToTopic(map, [node.id], adopterId));
         } else removeRelationsForTopics(map, ids);
+        left = this.crossMapPaste.carryMarks(map, before, new Map(adopterId ? [[node.id, adopterId]] : []));
         this.crossMapPaste.dropTextLinks(map, ids);
         // Cards handed to another one were merged into it: that is not a branch to put back.
         if (!adopterId) this.remember(map, before, [node.id], closed);
@@ -253,6 +256,7 @@ export class TopicRemoval {
     this.selection.afterRemove();
     this.history.push(entry);
     if (adopterId) this.mergeFlow.noticeDroppedCycles();
+    this.crossMapPaste.sayLeft(left);
     await this.mapWrite.refreshAfterSavedChange();
     return entry;
   }

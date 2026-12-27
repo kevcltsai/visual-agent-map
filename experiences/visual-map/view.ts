@@ -363,12 +363,11 @@ export class VisualAgentMapView extends ItemView {
         hydrate: () => this.mapWrite.hydrate(),
         hasBookPipeline: () => this.runAvailability.hasBookPipeline(),
         beginMapTransaction: () => this.mapWrite.beginMapTransaction(),
-        arrangeBranch: (map, parentId, movedIds, anchor) =>
-          this.mapLayout.arrangeBranch(map, parentId, movedIds, anchor)
+        arrangeBranch: (...args) => this.mapLayout.arrangeBranch(...args),
+        marks: () => this.crossMapPaste
       },
       sources: {
-        topicReferenceGroup: (sources, strength, options) =>
-          this.cardContext.topicReferenceGroup(sources, strength, options)
+        topicReferenceGroup: (...args) => this.cardContext.topicReferenceGroup(...args)
       }
     }));
   }
@@ -443,6 +442,7 @@ export class VisualAgentMapView extends ItemView {
       treeAlignment: () => this.treeAlignment,
       mapSourcesControl: () => this.mapSourcesControl,
       cardContext: () => this.cardContext,
+      crossMapPaste: () => this.crossMapPaste,
       app: () => this.app,
       closed: () => this.closed,
       keptViewport: () => this.branchFocusView.keptViewport,

@@ -5248,6 +5248,25 @@ test('a structure change rebuilds only its own map: a book card of another map k
   assert.match(r.contents.get(renamed), /agent-map-references/, 'the own map\'s derived data is still rebuilt');
 });
 
+test('a structure change takes the brackets along with the chapters it moves, and keeps the words of those it parts', async () => {
+  const r = await rig();
+  const extra = await r.repo.createNote('Chapter C', 'model-a', await r.repo.readMap(r.mapPath), r.mapPath, 'workspace', { summary: 'c' });
+  await r.repo.updateMap(r.mapPath, doc => { doc.nodes.push({ ...extra, parentId: r.nodes[0].id }); });
+  const [root, a, b, c] = [...r.nodes, extra].map(node => node.id);
+  const move = to => createBookStructurePort({ repo: r.repo, rebuildDerivedData: async () => undefined })(r.mapPath, {
+    create: [], archive: [], restore: [], rename: [], edit: doc => { for (const node of doc.nodes) if (to[node.id]) node.parentId = to[node.id]; }
+  });
+  const items = async () => plain((await mapNow(r)).canvasItems ?? []);
+  await r.repo.updateMap(r.mapPath, doc => {
+    doc.nodes.forEach(node => { if (node.id !== root) node.parentId = root; });
+    doc.canvasItems = [{ id: 's', kind: 'summary', parentId: root, members: [b, c], text: 'Read these first' }];
+  });
+  assert.equal((await move({ [b]: a, [c]: a })).ok, true);
+  assert.deepEqual(await items(), [{ id: 's', kind: 'summary', parentId: a, members: [b, c], text: 'Read these first' }]);
+  assert.equal((await move({ [b]: root, [c]: b })).ok, true);
+  assert.deepEqual((await items()).map(({ kind, parentId, text }) => ({ kind, parentId, text })), [{ kind: 'text', parentId: a, text: 'Read these first' }]);
+});
+
 test('a structure change works with a research tree beside the book tree, and leaves the research cards as they were', async () => {
   const { r } = await structureRig(SOP);
   const topic = await r.repo.createNote('ResearchTopic', 'model-a', await r.repo.readMap(r.mapPath), r.mapPath, 'workspace', { summary: 'research summary' });

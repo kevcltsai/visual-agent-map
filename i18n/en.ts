@@ -5229,7 +5229,11 @@ export const en = {
     "VAM kept {0} earlier versions of your notes and never deleted one. From now on an earlier version is kept until you close Obsidian. Delete the ones from before? They cannot be brought back.",
   "ui.old_versions_delete": "Delete them",
   "ui.old_versions_keep": "Keep them",
-  "ui.deleted_notes_folder_0": "Deleted notes {0}"
+  "ui.deleted_notes_folder_0": "Deleted notes {0}",
+  "ui.brackets_left_0":
+    "The summary bracket {0} is gone, because its cards are no longer under the card it belonged to. Its words are kept as a text block. To get the bracket back, undo.",
+  "ui.brackets_left_again_0":
+    "The summary bracket {0} is gone, because its cards are no longer under the card it belonged to. Its words are kept as a text block. To have a bracket again, select cards next to each other under one card and choose “Add summary bracket”."
 } as const;
 
 export type TranslationKey = keyof typeof en;

@@ -4849,5 +4849,9 @@ export const zhTW: Record<TranslationKey, string> = {
     "VAM 以前替筆記存的舊版，累積了 {0} 份。現在起，舊版只留到你關掉 Obsidian。以前這些要刪掉嗎？刪掉就救不回來。",
   "ui.old_versions_delete": "刪掉",
   "ui.old_versions_keep": "留著",
-  "ui.deleted_notes_folder_0": "刪除的筆記 {0}"
+  "ui.deleted_notes_folder_0": "刪除的筆記 {0}",
+  "ui.brackets_left_0":
+    "摘要括號{0}拿掉了，因為它框的卡片已經不在原本那張卡片下面。文字留下來，變成文字區塊。要回到原本的樣子，按「復原」。",
+  "ui.brackets_left_again_0":
+    "摘要括號{0}拿掉了，因為它框的卡片已經不在原本那張卡片下面。文字留下來，變成文字區塊。還要括號的話，選同一張卡片下面相鄰的幾張，按「加摘要括號」。"
 };

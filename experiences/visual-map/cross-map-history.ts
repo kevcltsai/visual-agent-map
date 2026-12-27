@@ -3,12 +3,16 @@
  * In memory only, FIFO with a fixed size, one ledger per plugin instance. It holds the undo and redo functions of the
  * change, never a view. Imports nothing from obsidian or from a view.
  */
+import type { OnBookSave } from "../../map-history";
+
 export const CROSS_MAP_HISTORY_LIMIT = 20;
 
 export type LedgerStatus = "applied" | "undone" | "broken";
 export interface LedgerHandlers {
   undo(): Promise<void> | void;
   redo(): Promise<void> | void;
+  /** Absent: undoing it would put an old book record back in one of the maps. */
+  readonly onBookSave?: OnBookSave;
 }
 export interface LedgerPush {
   id: string;
@@ -70,6 +74,10 @@ export class CrossMapLedger {
         status: slot.status,
         ...(slot.label === undefined ? {} : { label: slot.label })
       }));
+  }
+
+  onBookSave(id: string): OnBookSave | undefined {
+    return this.slots.find(slot => slot.id === id)?.entry.onBookSave;
   }
 
   statusOf(id: string): LedgerStatus | undefined {

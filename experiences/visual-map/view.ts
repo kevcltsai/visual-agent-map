@@ -1228,7 +1228,7 @@ export class VisualAgentMapView extends ItemView {
       hasRunningWork: () => this.hasRunningWork(),
       openMapInMutation: path => this.openMapInMutation(path),
       startMapTitleEdit: () => this.cardTextEdit.startMapTitleEdit(),
-      deleteCurrentMap: () => this.mapFile.confirmDelete(),
+      deleteCurrentMap: () => void this.mapFile.confirmDelete().catch(errorNotice),
       parkFile: (file, collection, state) => this.topicRemoval.parkFile(file, collection, state)
     }));
   }
@@ -1746,11 +1746,11 @@ export class VisualAgentMapView extends ItemView {
             }
           : undefined
       );
-      if (!isCurrent()) return;
-      if (!locked) await this.recoverInterruptedNotes(isCurrent);
+      if (isCurrent() && !locked) await this.recoverInterruptedNotes(isCurrent);
       if (!isCurrent()) return;
       this.noteLoading.endNoteLoad(load);
       this.render();
+      if (this.app.workspace.getActiveViewOfType?.(VisualAgentMapView) === this) this.mapFiles.rememberLast();
       if (!locked) void this.chapterReview.reconcile(path, isCurrent);
       this.app.workspace.requestSaveLayout();
     } catch (error) {

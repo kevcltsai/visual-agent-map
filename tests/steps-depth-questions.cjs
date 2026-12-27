@@ -27,7 +27,7 @@ const card = (run, extra = {}) => ({
 });
 const search = (urls, structured = true) => ({ method: 'item/completed', params: { item: { id: 's', type: 'webSearch', action: { type: 'search', query: 'q', urls, structured } } } });
 const answer = more => ({ summary: '水溫決定萃取。[0]', detail: DETAIL, suggestions: [], visualReferences: [], preview: '- 水溫決定萃取多少。[0]\n- 90 到 96 度最常用。', pictureSlots: [], ...more });
-const DETAIL = `### 結論\n\n水溫決定萃取多少。\n\n### 為什麼\n\n溫度越高，溶出越快。[咖啡站](${PAGE}) 像泡茶一樣。[0]\n\n| 溫度 | 味道 |\n| --- | --- |\n| 96 度 | 偏苦 [咖啡站](${PAGE}) |\n\n第 \`list[0]\` 格是第一杯。[編的](${MADE_UP})\n\n### 來源\n\n- [咖啡站](${PAGE})`;
+const DETAIL = `### 結論\n\n水溫決定萃取多少。\n\n### 為什麼\n\n溫度越高，溶出越快。[來源](${PAGE})像泡茶一樣。[0]\n\n| 溫度 | 味道 |\n| --- | --- |\n| 96 度 | 偏苦 [來源](${PAGE}) |\n\n第 \`list[0]\` 格是第一杯。[來源](${MADE_UP})\n\n### 來源\n\n- [咖啡站](${PAGE})`;
 async function ask(context, reply = answer(), events = [search([PAGE, OTHER])]) {
   const calls = [];
   const runtime = { runTask: async (prompt, _model, _effort, schema, controls) => { for (const event of events) controls.onWebSearchEvent?.(event); calls.push({ prompt, schema, controls }); return JSON.stringify(reply); } };
@@ -72,9 +72,9 @@ test('the note of the one call: no link and no mark in the text, the pages it ci
   const { result } = await ask(card(M.quickOptions(NEW)));
   const [body, sources] = result.detail.split('### 來源');
   assert.doesNotMatch(body, /https?:|\]\(|。\s*\[0\]/, body);
-  assert.match(body, /溫度越高，溶出越快。/); assert.match(body, /像泡茶一樣。/); assert.match(body, /96 度 \| 偏苦/);
+  assert.match(body, /溫度越高，溶出越快。 ?像泡茶一樣。\n/, 'a mark in the middle of a paragraph leaves no word behind'); assert.match(body, /96 度 \| 偏苦/);
   assert.match(body, /`list\[0\]`/, 'code keeps its brackets');
-  assert.ok(sources.includes(`(<${PAGE}>)`), sources); assert.doesNotMatch(result.detail, /nobody\.example/);
+  assert.ok(sources.includes(`[咖啡站](<${PAGE}>)`), sources); assert.doesNotMatch(result.detail, /nobody\.example/);
   assert.equal(result.summary, '水溫決定萃取。'); assert.doesNotMatch(result.preview, /\[0\]/);
   assert.deepEqual([...result.citedPages], [PAGE]);
   assert.equal(result.retrievals, 1);

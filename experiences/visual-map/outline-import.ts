@@ -457,7 +457,7 @@ async function createOutlineNotes(
         // A node's own note text, when the file had one, is its Detail as written; otherwise a root gets the import log.
         {
           ...(node.body ? { detail: node.body } : top && !node.conclusion ? { detail: rootDetail } : {}),
-          ...(node.conclusion ? { summary: node.conclusion } : {}),
+          ...(node.conclusion ? { summary: node.conclusion, summaryIsUsers: true } : {}),
           researchMode: "research"
         }
       );

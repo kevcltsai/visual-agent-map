@@ -751,6 +751,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.more_options_place_0": "放在：{0}",
   "ui.more_options_quick_research": "加入後做快速研究",
   "ui.more_options_framework_0": "框架：{0} 項",
+  "ui.more_options_no_quick_research": "這次不做快速研究",
   "ui.reader_toggle": "閱讀器",
   "ui.additional_map_management_actions": "低頻的管理操作集中在這裡。",
   "ui.rename_mind_map": "重新命名心智圖",

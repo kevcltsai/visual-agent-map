@@ -751,6 +751,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.more_options_place_0": "放在：{0}",
   "ui.more_options_quick_research": "加入后做快速研究",
   "ui.more_options_framework_0": "框架：{0} 项",
+  "ui.more_options_no_quick_research": "这次不做快速研究",
   "ui.reader_toggle": "阅读器",
   "ui.additional_map_management_actions": "低频的管理操作集中在这里。",
   "ui.rename_mind_map": "重命名心智图",

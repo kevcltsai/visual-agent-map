@@ -253,6 +253,10 @@ test('outline modal: quick research is offered for one tree of at most 100 cards
   box.checked = true;
   assert.deepEqual(type('# R\n## A'), [false, true]);
   assert.deepEqual(type('# R\n## A\n# S\n## T'), [true, false]);
+  assert.ok(h.find(modal.contentEl, item => /No quick research this time/.test(item.text)), 'the folded line says it too');
+  box.checked = false;
+  assert.deepEqual(type('# R\n# S'), [true, false], 'the reason stands beside the box, asked for or not');
+  box.checked = true;
   assert.deepEqual(type(`# R\n${'## a\n'.repeat(99)}`), [false, true]);
   assert.deepEqual(type(`# R\n${'## a\n'.repeat(100)}`), [true, false]);
   h.find(modal.modalEl, item => item.tag === 'button' && item.text === 'Add to mind map').listeners.click();

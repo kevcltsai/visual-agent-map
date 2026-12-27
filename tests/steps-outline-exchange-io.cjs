@@ -113,6 +113,8 @@ test('a map comes back whole from its own file: the conclusion is the card\'s co
     assert.equal(await io.importExchangeFile(flow, file('p', written)), true);
     const [rent, traffic] = await Promise.all(made.nodes.map(node => repo.readNote(node.path)));
     assert.deepEqual([rent.summary, rent.detail.trim(), traffic.summary, traffic.detail.trim()], ['Keep it under 15%.', '### Why\n\nMargins.', 'Count heads.', ''], format);
+    // It is the user's text: research may not write over it.
+    for (const note of [rent, traffic]) assert.equal(load('core/detail-ai-hash.ts', { obsidian: stubbed }).summaryOwner(note), 'user', format);
   }
 });
 

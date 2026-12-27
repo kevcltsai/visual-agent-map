@@ -329,7 +329,7 @@ function markedText(note: XmlElement): string {
 const CONCLUSION_ATTRIBUTE = "_vam_conclusion";
 const CONCLUSION_CLASS = "vam-conclusion";
 const OWN_TEXT_CLASS = "vam-text";
-const SECTION_LINE = /^\s*(?:#|>|<|```|~~~|%%|(?:[-_*=][ \t]*){3,}$)/;
+const SECTION_LINE = /^\s*(?:#{1,6}(?:\s|$)|>|<[a-z/!?]|```|~~~|%%|(?:[-_*=][ \t]*){3,}$)/i;
 const LEADING_FENCE = /^\uFEFF?---[ \t]*(?:\n|$)/;
 
 function cleanTitle(raw: string, line: number): string {

@@ -8,6 +8,7 @@ import { withoutEarlierText } from "./earlier-text";
 import { isPlaceholder } from "./note-placeholder";
 import { isBookCardFrontmatter } from "./repository-note-body";
 import type { Note, NotePatch } from "./repository-note-types";
+import { withoutMarkersIn } from "./research-plan-region";
 
 /**
  * Frontmatter: the hash of the whole Detail as the AI last wrote it. Any other change to Detail leaves it, so it no longer matches. The box
@@ -44,12 +45,24 @@ export const readSummaryHashes = (
     fm[SUMMARY_TEXT_HASH_KEY] === SUMMARY_MANUAL ? SUMMARY_MANUAL : readDetailAiHash(fm[SUMMARY_TEXT_HASH_KEY])
 });
 
-/** The summary fields of a new note. The only summary a note is made with (in its body) is the AI's: a card of a book's structure. */
-export const newSummaryFields = (placeholderText: string, summary: string): Record<string, unknown> => ({
-  summary: placeholderText,
-  "preview-initialized": false,
-  ...(summary ? { [SUMMARY_TEXT_HASH_KEY]: summaryTextHash(summary) } : {})
-});
+/** The texts a new note starts with. */
+type NewNoteTexts = Pick<NotePatch, "detail" | "thinkingOrigin" | "summary" | "researchMode" | "tagNames"> & {
+  /** The summary is the user's own (it came with their file), not the AI's. */
+  summaryIsUsers?: boolean;
+};
+
+/**
+ * The summary fields of a new note. A summary a note is made with (in its body) is the AI's, a card of a book's structure, unless it came
+ * with the user's own file (`summaryIsUsers`): AI never writes over that one.
+ */
+export function newSummaryFields(placeholderText: string, initial: NewNoteTexts): Record<string, unknown> {
+  const summary = withoutMarkersIn("summary", initial.summary ?? "");
+  return {
+    summary: placeholderText,
+    "preview-initialized": false,
+    ...(summary ? { [SUMMARY_TEXT_HASH_KEY]: initial.summaryIsUsers ? SUMMARY_MANUAL : summaryTextHash(summary) } : {})
+  };
+}
 
 /**
  * Writes both hashes of a patch; `before` and `after` read the Summary of the note as it was and as it is saved. A program step

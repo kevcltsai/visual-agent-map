@@ -815,6 +815,7 @@ export const en = {
   "ui.more_options_place_0": "Goes to: {0}",
   "ui.more_options_quick_research": "With quick research",
   "ui.more_options_framework_0": "Framework lines: {0}",
+  "ui.more_options_no_quick_research": "No quick research this time",
   "ui.reader_toggle": "Reader",
   "ui.additional_map_management_actions": "Additional map management actions.",
   "ui.rename_mind_map": "Rename mind map",

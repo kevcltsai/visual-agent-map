@@ -110,7 +110,7 @@ export class OutlineImportModal extends Modal {
   private createButton!: HTMLButtonElement;
   private status!: HTMLElement;
   private shallow!: HTMLInputElement;
-  /** Why the research will not start, seen only when it was asked for. */
+  /** Why the research cannot start for this outline. */
   private shallowOff!: HTMLElement;
   private nodes: OutlineNode[] = [];
   private submitting = false;
@@ -191,7 +191,7 @@ export class OutlineImportModal extends Modal {
     const showOptions = (): void => {
       const fits = quickResearchFits(this.nodes, this.placement !== "under");
       this.shallow.disabled = !fits;
-      this.shallowOff.toggleClass("is-hidden", fits || !this.shallow.checked);
+      this.shallowOff.toggleClass("is-hidden", fits);
       researchOptions.toggleClass("is-hidden", !this.quickResearch);
       this.describeOptions();
     };
@@ -270,7 +270,11 @@ export class OutlineImportModal extends Modal {
         "ui.more_options_place_0",
         under ? t("ui.outline_import_placement_under_named", under.title) : t("ui.outline_import_placement_tree")
       ),
-      this.quickResearch ? t("ui.more_options_quick_research") : ""
+      this.quickResearch
+        ? t("ui.more_options_quick_research")
+        : this.shallow.checked
+          ? t("ui.more_options_no_quick_research")
+          : ""
     ]);
   }
   private get quickResearch(): boolean {

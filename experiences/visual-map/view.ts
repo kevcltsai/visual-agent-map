@@ -1643,7 +1643,7 @@ export class VisualAgentMapView extends ItemView {
       lockedParent: (id, note) => !!this.runAvailability.aiLockReason("addChild", [id], new Map([[id, note]])),
       usageMapField: () => this.cardContext.usageMapField(),
       contentLanguage: (settings, request) => outputLanguageForMap(this.map, settings.language, request.topic),
-      withSources: (request, signal, extra) => this.outlineImportRun.withOutlineSources(request, signal, extra),
+      withSources: (...args) => this.outlineImportRun.withOutlineSources(...args),
       modelFor: runOnce => this.cardContext.modelFor(runOnce),
       place: node => this.outlineImportRun.outlinePlace(node),
       importOutline: request => this.outlineImport.importOutline(request)

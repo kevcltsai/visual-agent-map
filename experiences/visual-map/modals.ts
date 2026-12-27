@@ -153,6 +153,8 @@ export interface QuickOutline {
       runOnce?: RunOnceModel;
       /** Sent beside the map's sources (what a map chat turn attached); absent: the map's sources only. */
       chatSources?: ReferenceGroup[];
+      /** The user said not to use their notes in this message: the map's sources stay out. */
+      noSources?: true;
     },
     signal: AbortSignal,
     /** Takes user additions while the outline is generated (the topic chat window); absent: none. */

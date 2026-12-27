@@ -365,7 +365,8 @@ export class OutlineImportRun {
     request: OutlineGenerateRequest,
     signal: AbortSignal,
     /** Sent beside the map's sources (a chat turn's attachments), in the same untrusted block. */
-    extraGroups: ReferenceGroup[] = []
+    extraGroups: ReferenceGroup[] = [],
+    noSources = false
   ): Promise<OutlineGenerateRequest> {
     const session = this.host.captureSession();
     const check = (): void => {
@@ -373,7 +374,8 @@ export class OutlineImportRun {
     };
     const groups = [
       ...(await this.cardContext.readMapSourceGroups(signal, {
-        text: [request.topic, ...(request.path ?? [])].join("\n")
+        text: [request.topic, ...(request.path ?? [])].join("\n"),
+        ...(noSources ? { ownNotes: false } : {})
       })),
       ...extraGroups
     ];

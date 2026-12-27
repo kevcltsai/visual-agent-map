@@ -188,7 +188,14 @@ export class TopicChatTurns {
         entry.eachOf = null;
         if (eachOf === node.id) {
           // "Grow each branch of X one more level": every branch end grows one level, as one undo step.
-          const result = await this.chatParts.expandEach(node, controller.signal, entry.runModel);
+          const result = await this.chatParts.expandEach(
+            node,
+            controller.signal,
+            entry.runModel,
+            [],
+            undefined,
+            !!onceFrom(text).noSources
+          );
           const line = ChatExpander.expandEachLine(note.title, result);
           const failures = result.failed.map(failure => expandFailureLine(failure.title, failure.reason).text);
           if (result.stopped && !result.added)
@@ -198,7 +205,9 @@ export class TopicChatTurns {
           else this.settleTopicChat(entry, [line, ...failures].join("\n"), live, true, "done");
           return;
         }
-        const outcome = await this.chatParts.chatExpand(node, text, controller.signal, steers, [], entry.runModel);
+        const outcome = await this.chatParts.chatExpand(node, text, controller.signal, steers, [], entry.runModel, {
+          noSources: onceFrom(text).noSources
+        });
         // A failure was already told by chatExpand's own Notice; a success with the window closed is told here.
         if (outcome.status === "succeeded") {
           this.settleTopicChat(

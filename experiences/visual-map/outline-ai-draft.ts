@@ -46,7 +46,8 @@ export interface OutlineAiDraftHost {
   withSources(
     request: OutlineGenerateRequest,
     signal: AbortSignal,
-    extra?: ReferenceGroup[]
+    extra?: ReferenceGroup[],
+    noSources?: boolean
   ): Promise<OutlineGenerateRequest>;
   modelFor(runOnce?: RunOnceModel): ModelChoice;
   place(node: MapNode): object;
@@ -244,7 +245,8 @@ export class OutlineAiDraft {
             ...this.host.place(node)
           },
           signal,
-          request.chatSources
+          request.chatSources,
+          request.noSources
         );
         check(signal);
         const result = await this.host.plugin.outlineGeneration.generate(requestWithSources, signal, steer);

@@ -693,6 +693,9 @@ integrationTest('topic chat: "don\'t use my notes" keeps the map\'s sources out 
   h.view.synthesisDialog.startSynthesis = async (node, options, direction, failed, accepted) => { seen.push(options.referenceGroups.length); accepted(); };
   for (const words of ['Integrate sleep', "Integrate sleep. Don't use my notes"]) { assert.equal(await h.host('root').submit('synthesize', words), true); await waitFor(() => !h.entry('root').session.running); }
   assert.deepEqual(seen, [1, 0]);
+  const drawn = []; h.view.chatTurns.expander.chatExpand = async (...args) => { drawn.push(!!args[6]?.noSources); return { status: 'failed', reason: 'x' }; }; h.view.chatTurns.expander.expandEach = async (...args) => { drawn.push(!!args[5]); return { targets: 1, added: 0, failed: [], stopped: true }; };
+  for (const words of ['Split by cause', "Split by cause. Don't use my notes"]) { await h.host('root').submit('expand', words); await waitFor(() => !h.entry('root').session.running); }
+  assert.deepEqual(drawn, [false, true]);
 });
 
 integrationTest('topic chat counterexample 1 (requirement change D-2026-12-02): an integration is always Local (no web search), whatever happened before; the sidebar integration stays Local', async () => {

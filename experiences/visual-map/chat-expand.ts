@@ -115,9 +115,15 @@ export class ChatExpander {
     /**
      * `levels`: what the asker named (the map chat's field, the button); absent: the words of `direction`, else the program's
      * default (see {@link expandDepth}). `pushEntry`: takes the write's undo step (several expands made one step). `emptyIsDone`:
-     * nothing to add is a quiet success (one branch end of several), not a failure with its own Notice.
+     * nothing to add is a quiet success (one branch end of several), not a failure with its own Notice. `noSources`: the message
+     * said not to use the user's notes, so the map's sources stay out.
      */
-    options: { levels?: ExpandLevels; pushEntry?: (entry: Action) => void; emptyIsDone?: true } = {}
+    options: {
+      levels?: ExpandLevels;
+      pushEntry?: (entry: Action) => void;
+      emptyIsDone?: true;
+      noSources?: boolean;
+    } = {}
   ): Promise<ChatExpandOutcome> {
     // A batch that is still reading its sources has marked the parent but not registered yet.
     if (this.plugin.topicRuns.noteRuns.holds(parent.path, "expandNow")) {
@@ -167,7 +173,8 @@ export class ChatExpander {
           byContent: true,
           ...(depth === 1 ? { levels: 1 as const } : {}),
           ...(runOnce ? { runOnce } : {}),
-          ...(turnGroups.length ? { chatSources: turnGroups } : {})
+          ...(turnGroups.length ? { chatSources: turnGroups } : {}),
+          ...(options.noSources ? { noSources: true as const } : {})
         },
         controller.signal,
         steer
@@ -252,7 +259,8 @@ export class ChatExpander {
     signal?: AbortSignal,
     runOnce?: RunOnceModel,
     turnGroups: ReferenceGroup[] = [],
-    steer?: ResearchSteer
+    steer?: ResearchSteer,
+    noSources = false
   ): Promise<ExpandEachResult> {
     const session = this.host.session();
     const mapId = this.map?.id;
@@ -267,7 +275,8 @@ export class ChatExpander {
         outcome: await this.chatExpand(target, "", signal, steer, turnGroups, runOnce, {
           levels: 1,
           pushEntry: entry => collected.push(entry),
-          emptyIsDone: true
+          emptyIsDone: true,
+          noSources
         })
       }))
     );
@@ -311,6 +320,7 @@ export class ChatExpander {
     const expandTurns = expandChat?.transcript().length ?? 0;
     const expandRecord = this.chatTurn.chatLastRecord;
     const groups = this.chatTurn.chatTurnReferences;
+    const noSources = this.chatTurn.notesRefused;
     const done = new Promise<ChatExpandOutcome>(resolve => {
       Promise.resolve(
         this.plugin.confirmAiUsage(choice.model, async () => {
@@ -318,7 +328,7 @@ export class ChatExpander {
             resolve({ status: "stopped" });
             return;
           }
-          const result = await this.expandEach(parent, work?.controller.signal, choice, groups);
+          const result = await this.expandEach(parent, work?.controller.signal, choice, groups, undefined, noSources);
           if (
             expandChat &&
             this.chat === expandChat &&
@@ -424,6 +434,7 @@ export class ChatExpander {
     const expandRecord = this.chatTurn.chatLastRecord;
     // The same sources as a research this turn starts: the map's own (read by the outline request) plus this turn's attachments.
     const expandGroups = this.chatTurn.chatTurnReferences;
+    const noSources = this.chatTurn.notesRefused;
     const cards = infos.map(({ parent, note }) => ({
       id: parent.id,
       title: note.title,
@@ -449,7 +460,10 @@ export class ChatExpander {
               undefined,
               expandGroups,
               choice,
-              { ...(levelsFromAction(action.levels) !== undefined ? { levels: levelsFromAction(action.levels) } : {}) }
+              {
+                noSources,
+                ...(levelsFromAction(action.levels) !== undefined ? { levels: levelsFromAction(action.levels) } : {})
+              }
             )) ?? {
               status: "succeeded" as const,
               titles: []

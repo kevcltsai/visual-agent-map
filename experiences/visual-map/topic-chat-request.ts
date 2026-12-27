@@ -403,7 +403,9 @@ export class TopicChatRequest {
       } else if (action.action === "expand") {
         const expanded: { outcome?: ChatExpandOutcome } = {};
         await this.plugin.confirmAiUsage(choice.model, async () => {
-          expanded.outcome = await this.chatParts.chatExpand(target, action.direction, signal, undefined, [], choice);
+          expanded.outcome = await this.chatParts.chatExpand(target, action.direction, signal, undefined, [], choice, {
+            noSources
+          });
         });
         const { outcome } = expanded;
         if (!outcome) {

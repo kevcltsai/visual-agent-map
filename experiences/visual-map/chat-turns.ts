@@ -727,7 +727,8 @@ export class ChatTurns {
       basisRelations: () => map.cards().basisRelations(),
       isFinalQuestion: id => map.cards().isFinalQuestionId(id),
       locked: id => !!map.locks().aiLockReason("write", [id]),
-      readSources: signal => map.cards().readMapSourceGroups(signal),
+      readSources: signal =>
+        map.cards().readMapSourceGroups(signal, this.state.notesRefused ? { ownNotes: false } : {}),
       integrate: (id, signal, groups, alive) => ai.work.integrate(id, signal, groups, alive)
     };
   }

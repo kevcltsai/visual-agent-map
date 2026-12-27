@@ -12470,6 +12470,18 @@ const growOutline = h => {
   return requests;
 };
 const expandBody = h => ({ kind: 'run_map_action', action: 'expand', nodeIds: [h.ids.a], title: '', goal: '', direction: '', mode: '', images: false });
+integrationTest('own notes: "don\'t use my notes" holds for expanding a card, every branch of it, and the integration a research ends with', async () => {
+  const h = await harness(); await h.view.mapWrite.hydrate(); h.open(); const requests = growOutline(h);
+  await h.app.vault.create('Sleep log.md', 'Sleep body: seven hours.'); await h.repo.writeMapSources(h.view.session.path, [{ kind: 'file', path: 'Sleep log.md' }]);
+  const read = []; const real = h.view.cardContext.readMapSourceGroups.bind(h.view.cardContext); h.view.cardContext.readMapSourceGroups = (signal, focus) => { read.push(focus?.ownNotes); return real(signal, focus); };
+  const sent = () => requests.splice(0).map(request => JSON.stringify(request).includes('seven hours'));
+  for (const [words, used] of [["Don't use my notes, expand body", false], ['Expand body', true]]) {
+    chainReplies(h, say('Expanding Body.', [expandBody(h)], '')); h.type(words); await h.view.chatTurns.control.sendMapChat(); await settled(h); eq(sent(), [used], words);
+    await h.view.chatTurns.expander.expandEach(h.node('a'), undefined, undefined, [], undefined, !used); eq([...new Set(sent())], [used], `each: ${words}`);
+  }
+  read.length = 0; for (const refused of [true, false]) { h.view.chatTurns.state.notesRefused = refused; await h.view.chatTurns.rollupPorts().readSources(new AbortController().signal); }
+  eq(read, [false, undefined]);
+});
 integrationTest('grow each: after a card with a parent grew one level the reply offers one "Grow each branch" button (no heading); pressing it sends the sentence and every branch end grows one level whatever the model replied, as ONE undo step that redo brings back', async () => {
   const h = await harness(); await h.view.mapWrite.hydrate(); const chat = h.open(); const spy = chainSpy(chat);
   const requests = growOutline(h);

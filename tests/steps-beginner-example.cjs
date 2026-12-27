@@ -222,7 +222,7 @@ const portFixture = (draft = '') => {
 
 test('the advice to keep VAM in a vault of its own: a first install into 200 notes or more, VAM\'s own not counted; never after an update', () => {
   const mod = S.load('tests/fixtures/entries/example-entry.ts', { obsidian: { ...S.obsidian, setIcon() {} } });
-  const at = (count, first) => { const files = [...Array.from({ length: count }, (_, i) => ({ path: `n${i}.md` })), { path: 'Agent Workspace/Mind Maps/New/Map.md' }]; const plugin = { app: { vault: { getMarkdownFiles: () => files } }, settings: { workspaceFolder: 'Agent Workspace' }, firstInstallMapPath: first ? 'Agent Workspace/Mind Maps/New/Map.md' : null }; return { plugin, port: mod.openingScreenHost(plugin, () => null, { startBlankMap() {} }).separateVaultAdvice }; };
+  const at = (count, first) => { const files = [...Array.from({ length: count }, (_, i) => ({ path: `n${i}.md` })), { path: 'Agent Workspace/Mind Maps/New/Map.md' }]; const plugin = { app: { vault: { getMarkdownFiles: () => files } }, settings: { workspaceFolder: 'Agent Workspace' }, firstInstallMapPath: first ? 'Agent Workspace/Mind Maps/New/Map.md' : null }; return { plugin, port: mod.openingScreenHost(plugin, () => null, { startBlankMap() {} }).firstInstallAdvice }; };
   assert.equal(at(200, true).port.notes(), 200); assert.equal(at(199, true).port.notes(), 0); assert.equal(at(5000, false).port.notes(), 0, 'an update');
   const f = at(300, true); f.port.dismiss(); assert.equal(f.port.notes(), 0);
 });

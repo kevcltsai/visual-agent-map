@@ -3290,14 +3290,14 @@ test('example line: no port, no line; with one, a link and a close key sit betwe
 });
 test('first install in a vault of many notes: one line says how to keep them apart; its button, the first map and closing the view each end it; not in the side window', () => {
   const port = () => { const state = { notes: 5120, dismissed: 0 }; return { state, port: { notes: () => state.notes, dismiss: () => { state.dismissed++; state.notes = 0; } } }; };
-  const lineOf = panel => panel.openingTip.adviceEl; const buttonOf = panel => findAll(lineOf(panel), i => i.tag === 'button')[0];
+  const lineOf = panel => panel.openingTip.advice.el; const buttonOf = panel => findAll(lineOf(panel), i => i.tag === 'button')[0];
   assert.equal(lineOf(heroFixture().panel).hidden, true, 'nothing to say');
-  const few = port(); few.state.notes = 0; assert.equal(lineOf(heroFixture({ separateVaultAdvice: few.port }).panel).hidden, true);
-  const a = port(); const f = heroFixture({ separateVaultAdvice: a.port }); assert.equal(lineOf(f.panel).hidden, false);
+  const few = port(); few.state.notes = 0; assert.equal(lineOf(heroFixture({ firstInstallAdvice: few.port }).panel).hidden, true);
+  const a = port(); const f = heroFixture({ firstInstallAdvice: a.port }); assert.equal(lineOf(f.panel).hidden, false);
   assert.match(lineOf(f.panel).children[0].text, /^This vault already has 5,120 notes\./); const key = buttonOf(f.panel); f.panel.openingTip.render(); assert.equal(buttonOf(f.panel), key, 'not rebuilt');
   key.click(); assert.equal(lineOf(f.panel).hidden, true); assert.equal(a.state.dismissed, 1);
-  const b = port(); const g = heroFixture({ separateVaultAdvice: b.port }); g.panel.mount(g.overlay, 'side'); g.panel.openingTip.render(); assert.equal(b.state.dismissed, 1); assert.equal(lineOf(g.panel).hidden, true);
-  const c = port(); const h = heroFixture({ separateVaultAdvice: c.port }); h.panel.openingTip.dispose(); assert.equal(c.state.dismissed, 1);
+  const b = port(); const g = heroFixture({ firstInstallAdvice: b.port }); g.panel.mount(g.overlay, 'side'); g.panel.openingTip.render(); assert.equal(b.state.dismissed, 1); assert.equal(lineOf(g.panel).hidden, true);
+  const c = port(); const h = heroFixture({ firstInstallAdvice: c.port }); h.panel.openingTip.dispose(); assert.equal(c.state.dismissed, 1);
 });
 test('example line: not in the side window', () => {
   const e = entryPort(); const f = heroFixture({ exampleEntry: e.port }); f.panel.mount(f.overlay, 'side'); assert.equal(f.panel.openingTip.lineEl.hidden, true); assert.deepEqual(e.log, []);

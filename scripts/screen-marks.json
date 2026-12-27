@@ -180,6 +180,7 @@
         "experiences/visual-map/chat-undo.ts",
         "experiences/visual-map/chat-waiting.ts",
         "experiences/visual-map/chat-write-gate.ts",
+        "experiences/visual-map/first-install-advice.ts",
         "experiences/visual-map/map-chat-book-ask.ts",
         "experiences/visual-map/map-chat-chain-run.ts",
         "experiences/visual-map/map-chat-conversation.ts",

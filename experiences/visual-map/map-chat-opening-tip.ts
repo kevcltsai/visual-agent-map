@@ -1,4 +1,5 @@
 import { t } from "../../i18n";
+import { FirstInstallAdvice } from "./first-install-advice";
 import type { MapChatHost } from "./map-chat-types";
 
 export interface OpeningTipPanel {
@@ -15,29 +16,28 @@ export class OpeningTip {
   private lineEl: HTMLElement | null = null;
   /** The text the line shows now; "" = hidden. */
   private shown = "";
-  /** The first install's advice to keep VAM in a vault of its own; `advised` = it is on the page now. */
-  private adviceEl: HTMLElement | null = null;
-  private advised = false;
+  private readonly advice: FirstInstallAdvice;
   /** The kept question as this pane last had it ("" = given up or too long to keep); null = this field never held a kept question. */
   private mine: string | null = null;
   /** The user emptied the field: nothing is put into it again. */
   private emptied = false;
   constructor(
     private readonly panel: OpeningTipPanel,
-    private readonly host: Pick<MapChatHost, "separateVaultAdvice" | "exampleEntry" | "savedQuestion">,
+    private readonly host: Pick<MapChatHost, "firstInstallAdvice" | "exampleEntry" | "savedQuestion">,
     private readonly inputEl: () => HTMLTextAreaElement
-  ) {}
+  ) {
+    this.advice = new FirstInstallAdvice(host.firstInstallAdvice);
+  }
 
   build(parent: HTMLElement): void {
-    this.adviceEl = parent.createDiv({ cls: "vam-map-chat-vault-advice" });
-    this.adviceEl.hidden = true;
+    this.advice.build(parent);
     this.lineEl = parent.createDiv({ cls: "vam-map-chat-example-entry" });
     this.lineEl.hidden = true;
     this.render();
   }
   /** Rebuilt only when it shows, hides or changes language, so a redraw keeps the keyboard focus on it. */
   render(): void {
-    this.renderAdvice();
+    this.advice.render(this.panel.isHero);
     const entry = this.host.exampleEntry;
     const text = this.panel.isHero && entry?.visible() ? t("ui.guide_example_entry") : "";
     if (!this.lineEl || !entry || text === this.shown) return;
@@ -54,27 +54,6 @@ export class OpeningTip {
     });
     close.addEventListener("click", () => {
       entry.dismiss();
-      this.render();
-    });
-  }
-  /** Said once: it leaves with its button, with the first map or message, and with the view. */
-  private renderAdvice(): void {
-    const advice = this.host.separateVaultAdvice;
-    if (!this.adviceEl || !advice) return;
-    if (this.advised && !this.panel.isHero) advice.dismiss();
-    const notes = this.panel.isHero ? advice.notes() : 0;
-    if (this.advised === notes > 0) return;
-    this.advised = notes > 0;
-    this.adviceEl.empty();
-    this.adviceEl.hidden = !notes;
-    if (!notes) return;
-    this.adviceEl.createSpan({ text: t("ui.first_install_other_vault_0", notes.toLocaleString("en-US")) });
-    const done = this.adviceEl.createEl("button", {
-      text: t("ui.first_install_other_vault_ok"),
-      attr: { type: "button" }
-    });
-    done.addEventListener("click", () => {
-      advice.dismiss();
       this.render();
     });
   }
@@ -119,7 +98,7 @@ export class OpeningTip {
   }
   /** The view closes: a change not written yet is written now. */
   dispose(): void {
-    if (this.advised) this.host.separateVaultAdvice?.dismiss();
+    this.advice.dispose();
     if (this.panel.isHero && this.panel.draft.trim()) this.typed();
     this.host.savedQuestion?.settle();
   }

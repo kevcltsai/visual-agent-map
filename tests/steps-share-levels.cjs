@@ -84,7 +84,7 @@ const visit = (t, levels, drive, more = {}) =>
     const data = payload();
     data.levels = levels;
     Object.assign(data, { treeAreas: true }, more);
-    for (const item of data.nodes) if (item.detailHtml) item.reading = { text: true };
+    for (const item of data.nodes) if (item.detailHtml) item.reading ??= { text: true };
     await dumpDomLight(chrome, directory, await pageOf(directory, data), 60000, async send => {
       const { evaluate, click } = pageTools(send);
       const state = () => evaluate(STATE);
@@ -114,6 +114,18 @@ test('the page opens in the reading view: a card opens for reading, its parts le
     const back = await state();
     assert.deepEqual([back.reading, back.stage], [false, whole.stage], 'Escape: the whole map, where it stood');
   }));
+
+test('every card stands on the page with its key points beside it, and nothing stops the drawing (headless Chrome)', t => {
+  const nodes = payload().nodes.map(item => ({ ...item })), bullets = ['Proteins set first', 'Sugars brown later'];
+  const below = nodes.filter(item => item.parentId === 'heat').map(({ id }) => id);
+  assert.ok(below.length > 1, 'cards below the one that is opened');
+  return visit(t, { shown: true }, async ({ after, click, evaluate }) => {
+    const heat = await after(() => click(CARD('heat')));
+    assert.equal(heat.title, 'Heat and food');
+    assert.deepEqual(await evaluate(`[...document.querySelectorAll('.vam-read-card')].map(card => card.dataset.levelId)`), below, 'all of them, not only the first');
+    assert.deepEqual(await evaluate(`[...document.querySelector('.vam-read-card').querySelectorAll('li')].map(el => el.textContent)`), bullets);
+  }, { nodes: nodes.map(item => (below.includes(item.id) ? { ...item, reading: { text: true, bullets } } : item)) });
+});
 
 test('a branch that became a map of its own keeps its place: its name is there, a press opens nothing and reading passes it by (headless Chrome)', t => {
   const { x, y } = payload().nodes.find(item => item.id === 'salt');

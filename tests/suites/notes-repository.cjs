@@ -2513,6 +2513,20 @@ integrationTest('math repair keeps a leading BOM and treats the frontmatter afte
   const { repairNoteMath } = load('experiences/visual-map/math-repair.ts');
   assert.equal(repairNoteMath('﻿---\ntitle: \\(x\\)\n---\nSee \\(a\\)\n'), '﻿---\ntitle: \\(x\\)\n---\nSee $a$\n');
 });
+integrationTest('math repair: a note that fails half-way costs the others neither their repair nor their undo', async () => {
+  const { repo, contents, files, app } = fixture();
+  const { planMathRepair, applyMathRepair, undoMathRepair } = load('experiences/visual-map/math-repair.ts');
+  const notes = [];
+  for (const name of ['One', 'Two', 'Three']) { const n = await topicNote(repo, name, 'model-a', `map-${name}`); contents.set(n.path, contents.get(n.path) + '\nSee \\(a\\)\n'); notes.push(n.path); }
+  const old = new Map(contents), plan = await planMathRepair(app.vault, notes.map(path => files.get(path)));
+  let gone = notes[1];
+  const vault = { ...app.vault, getAbstractFileByPath: path => files.get(path), process: async (file, change) => { if (file.path === gone) throw new Error('gone'); return app.vault.process(file, change); } };
+  const done = await applyMathRepair(vault, plan, async () => ({ ok: true }));
+  assert.deepEqual([done.changed, done.skipped], [2, 1]);
+  gone = notes[0];
+  assert.deepEqual(JSON.parse(JSON.stringify(await undoMathRepair(vault, done.written))), { undone: 1, kept: 1 });
+  assert.equal(contents.get(notes[2]), old.get(notes[2]));
+});
 integrationTest('math repair repairs a BOM note when read() drops the BOM but process() keeps it, and a second run finds nothing', async () => {
   const { repo, contents, files, app } = fixture();
   const { planMathRepair, applyMathRepair } = load('experiences/visual-map/math-repair.ts');

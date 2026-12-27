@@ -48,7 +48,6 @@ import {
 } from "./model";
 import type { AnnotationStore } from "./store";
 import { targetIs } from "../../../ui/preview-utils";
-import { lateUndoNotice } from "../../../ui/background-run";
 
 /** What a picture re-find did for an annotation: swapped, or why not (`none`: the search found no other fitting picture). */
 export type PictureOutcome = { replaced: true } | { replaced: false; none?: boolean; reason: string };
@@ -326,9 +325,17 @@ export class MarkdownAnnotations extends Component {
     this.fileUndos.delete(path);
     const list = this.list(path);
     const left = new Set(gone.map(item => item.id));
-    const added = back.filter(item => !list.some(other => other.id === item.id));
-    if (!added.length && !list.some(item => left.has(item.id))) return;
-    const next = [...list.filter(item => !left.has(item.id)), ...added];
+    const were = new Map(back.map(item => [item.id, item]));
+    if (!were.size && !list.some(item => left.has(item.id))) return;
+    // One still in the note takes its old words back and keeps what was written on it since.
+    const next = list
+      .filter(item => !left.has(item.id))
+      .map(item => {
+        const was = were.get(item.id);
+        were.delete(item.id);
+        return was ? { ...was, instruction: item.instruction } : item;
+      });
+    next.push(...were.values());
     const doc = this.editorsOf(path)[0]?.state.doc.toString();
     if (doc === undefined) this.update(path, next, false);
     else {
@@ -355,7 +362,6 @@ export class MarkdownAnnotations extends Component {
   }
 
   private async undoFile(path: string, undo: FileUndo): Promise<void> {
-    this.fileUndos.delete(path);
     const file = this.app.vault.getAbstractFileByPath(path);
     if (undo.text && file instanceof TFile) {
       const { before, after } = undo.text;
@@ -364,8 +370,7 @@ export class MarkdownAnnotations extends Component {
         same = data === after;
         return same ? before : data;
       });
-      // The note was edited since: only the newest change can go back, and that is not this one.
-      if (!same) return lateUndoNotice(false);
+      if (!same) return void new Notice(t("ui.annotation_undo_edited"));
     }
     this.travelled(path, undo.gone, []);
   }
@@ -388,9 +393,9 @@ export class MarkdownAnnotations extends Component {
       const doc = cm.state.doc.toString();
       // Marked annotations keep their mark's range; a new one is marked where its text is; orphans stay unmarked.
       const marks = next.flatMap(item => {
+        if (doc.slice(item.from, item.to) === item.text) return [markOf(item)];
         const mark = shown.get(item.id);
-        if (mark) return [{ ...mark, failed: !!item.failure }];
-        return doc.slice(item.from, item.to) === item.text ? [markOf(item)] : [];
+        return mark ? [{ ...mark, failed: !!item.failure }] : [];
       });
       cm.dispatch(marksOnly(marks));
     }
@@ -579,6 +584,8 @@ export class MarkdownAnnotations extends Component {
     if (!annotation) return;
     this.card?.close();
     this.cancelCardClose();
+    // Opened with the keyboard: closing it by a key or a button gives the cursor back to where it was.
+    const from = focus ? activeDocument.activeElement : null;
     const el = activeDocument.body.createDiv({ cls: "vam-annotation-card" });
     el.setAttribute("role", "dialog");
     el.setAttribute("aria-label", t("ui.annotation_card"));
@@ -611,7 +618,7 @@ export class MarkdownAnnotations extends Component {
             : item
         )
       );
-      close();
+      leave();
     };
     save.addEventListener("click", commit);
     remove.addEventListener("click", () => {
@@ -620,7 +627,7 @@ export class MarkdownAnnotations extends Component {
         path,
         this.list(path).filter(item => item.id !== id)
       );
-      close();
+      leave();
     });
     input.addEventListener("keydown", event => {
       if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
@@ -628,7 +635,7 @@ export class MarkdownAnnotations extends Component {
         commit();
       } else if (event.key === "Escape") {
         event.preventDefault();
-        close();
+        leave();
       }
     });
     el.addEventListener("pointerenter", () => this.cancelCardClose());
@@ -639,6 +646,10 @@ export class MarkdownAnnotations extends Component {
       activeDocument.removeEventListener("pointerdown", outside, true);
       el.remove();
       if (this.card?.el === el) this.card = null;
+    };
+    const leave = (): void => {
+      close();
+      if (targetIs(from, HTMLElement) && from.isConnected) from.focus({ preventScroll: true });
     };
     activeDocument.addEventListener("pointerdown", outside, true);
     this.card = { el, id, close };
@@ -742,7 +753,14 @@ export class MarkdownAnnotations extends Component {
     const parts: string[] = [];
     if (outcome) {
       const undo = Platform.isMacOS ? "⌘" : "Ctrl+";
-      if ("applied" in outcome) parts.push(t("ui.annotation_applied_0_1", outcome.applied, undo));
+      // Said only where the key does something: a picture that was swapped has no undo while the note is only read.
+      const undoable = this.fileUndos.has(path) || this.markdownViews(path).some(item => item.getMode() === "source");
+      if ("applied" in outcome)
+        parts.push(
+          undoable
+            ? t("ui.annotation_applied_0_1", outcome.applied, undo)
+            : t("ui.annotation_applied_0", outcome.applied)
+        );
       else parts.push(t("ui.annotation_cleared_0_1", outcome.cleared, undo));
     }
     if (!parts.length && !failed && mode) parts.push(t("ui.annotation_mode_hint"));
@@ -1084,6 +1102,7 @@ export class MarkdownAnnotations extends Component {
     const result: PictureOutcome = this.options.refindPicture
       ? await this.options.refindPicture(path, line, picture, signal)
       : { replaced: false, reason: t("ui.annotation_picture_not_book") };
+    if (result.replaced) await this.keepUndoBeside(path, snap.doc);
     if (signal.aborted) return false;
     if (result.replaced) {
       this.update(
@@ -1097,6 +1116,18 @@ export class MarkdownAnnotations extends Component {
     const failureNote = result.none ? t("ui.annotation_picture_none_0", picture.explains) : result.reason;
     this.keepPicture(path, picture.id, "picture", failureNote);
     return false;
+  }
+  /**
+   * A picture was swapped in a note that is only read, after the text edits of the same run: undoing those keeps the new picture.
+   * When its lines are not found once in the old text, those edits can't be taken back any more.
+   */
+  private async keepUndoBeside(path: string, was: string): Promise<void> {
+    const undo = this.fileUndos.get(path);
+    if (!undo?.text) return;
+    const now = (await this.snapshot(path))?.doc;
+    const before = undo.text.after === was && now !== undefined ? sameEdit(was, now, undo.text.before) : null;
+    if (before === null || now === undefined) this.fileUndos.delete(path);
+    else this.fileUndos.set(path, { ...undo, text: { before, after: now } });
   }
   private keepPicture(path: string, id: string, failure: AnnotationFailure, failureNote?: string): void {
     this.update(
@@ -1201,6 +1232,20 @@ async function editNow(view: MarkdownView): Promise<void> {
 /** The CSS Custom Highlight registry (a Map; the bundled DOM types predate its methods). */
 const highlightRegistry = (): Map<string, Highlight> | undefined =>
   (CSS as unknown as { highlights?: Map<string, Highlight> }).highlights;
+
+/** `text` with the change that made `now` of `was`, by whole lines; null when those lines are not in `text` exactly once. */
+export function sameEdit(was: string, now: string, text: string): string | null {
+  const [old, next] = [was.split("\n"), now.split("\n")];
+  let [start, end] = [0, 0];
+  while (start < Math.min(old.length, next.length) && old[start] === next[start]) start++;
+  while (end < Math.min(old.length, next.length) - start && old.at(-1 - end) === next.at(-1 - end)) end++;
+  const lines = text.split("\n");
+  const gone = old.slice(start, old.length - end);
+  const places = lines.flatMap((_line, at) => (gone.every((line, index) => lines[at + index] === line) ? [at] : []));
+  if (!gone.length || places.length !== 1) return null;
+  lines.splice(places[0], gone.length, ...next.slice(start, next.length - end));
+  return lines.join("\n");
+}
 
 function markOf(annotation: Annotation): MarkedRange {
   return { id: annotation.id, from: annotation.from, to: annotation.to, failed: !!annotation.failure };

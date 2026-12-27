@@ -32,6 +32,8 @@ export const setAnnotationMarks = StateEffect.define<readonly MarkedRange[]>();
  */
 export const annotationsGone = StateEffect.define<readonly Annotation[]>();
 export const annotationsBack = StateEffect.define<readonly Annotation[]>();
+/** Undo step of an edit that took a part of annotated words away: the annotations as they were. A mark does not grow back over words undo returns. */
+export const annotationsWere = StateEffect.define<readonly Annotation[]>();
 
 const mark = (id: string, failed: boolean): Decoration =>
   Decoration.mark({
@@ -87,7 +89,7 @@ export interface AnnotationEditorHooks {
   destroyed(view: EditorView): void;
   /** The annotations of the note `state` shows, as they are before the transaction. */
   annotationsOf(state: EditorState): readonly Annotation[];
-  /** Undo or redo in `view` brought these annotations back, or took them away again. */
+  /** Undo or redo in `view` brought these annotations back (a later one of the same id is the older state and counts), or took them away again. */
   travelled(view: EditorView, back: readonly Annotation[], gone: readonly Annotation[]): void;
 }
 
@@ -95,23 +97,36 @@ export interface AnnotationEditorHooks {
 function undoOf(tr: Transaction, hooks: AnnotationEditorHooks): StateEffect<readonly Annotation[]>[] {
   const undo: StateEffect<readonly Annotation[]>[] = [];
   const named = new Set<string>();
+  const now = new Map(hooks.annotationsOf(tr.startState).map(item => [item.id, item]));
   for (const effect of tr.effects) {
     const gone = effect.is(annotationsGone);
     if (!gone && !effect.is(annotationsBack)) continue;
     const list = effect.value;
     for (const item of list) named.add(item.id);
-    undo.push((gone ? annotationsBack : annotationsGone).of(list));
+    // As it stands before this step: a redo names it as it was left by an earlier edit.
+    undo.push(gone ? annotationsBack.of(list.map(item => now.get(item.id) ?? item)) : annotationsGone.of(list));
   }
   const marks = tr.startState.field(annotationField, false);
   if (!tr.docChanged || !marks?.size || replacesAll(tr.changes, tr.startState.doc.length)) return undo;
-  const deleted = new Set(
-    markedRanges(tr.startState)
-      .filter(item => !named.has(item.id) && tr.changes.mapPos(item.from, 1) >= tr.changes.mapPos(item.to, -1))
-      .map(item => item.id)
-  );
-  const lost = deleted.size ? hooks.annotationsOf(tr.startState).filter(item => deleted.has(item.id)) : [];
+  const [lost, cut]: Annotation[][] = [[], []];
+  for (const range of markedRanges(tr.startState)) {
+    const item = named.has(range.id) ? undefined : now.get(range.id);
+    if (!item) continue;
+    if (tr.changes.mapPos(range.from, 1) >= tr.changes.mapPos(range.to, -1)) lost.push(item);
+    else if (cutsInto(tr.changes, range)) cut.push(item);
+  }
   if (lost.length) undo.push(annotationsBack.of(lost));
+  if (cut.length) undo.push(annotationsWere.of(cut));
   return undo;
+}
+
+/** Words inside `range` were deleted or replaced. */
+function cutsInto(changes: ChangeDesc, range: { from: number; to: number }): boolean {
+  let cut = false;
+  changes.iterChangedRanges((from, to) => {
+    if (from < range.to && to > range.from && from < to) cut = true;
+  });
+  return cut;
 }
 
 /** The whole old text was replaced: another file was loaded into the editor. */
@@ -135,9 +150,11 @@ export function annotationExtension(hooks: AnnotationEditorHooks): Extension {
           hooks.changed(update.view, replaced, new Set(markedRanges(update.startState).map(mark => mark.id)));
         }
         const travel = update.transactions.filter(tr => tr.isUserEvent("undo") || tr.isUserEvent("redo"));
-        const listed = (type: typeof annotationsGone): readonly Annotation[] =>
-          travel.flatMap(tr => tr.effects.flatMap(effect => (effect.is(type) ? effect.value : [])));
-        const [back, gone] = [listed(annotationsBack), listed(annotationsGone)];
+        const listed = (...types: (typeof annotationsGone)[]): readonly Annotation[] =>
+          travel.flatMap(tr =>
+            tr.effects.flatMap(effect => types.flatMap(type => (effect.is(type) ? effect.value : [])))
+          );
+        const [back, gone] = [listed(annotationsBack, annotationsWere), listed(annotationsGone)];
         if (back.length || gone.length) hooks.travelled(update.view, back, gone);
         if (update.docChanged || update.viewportChanged || update.geometryChanged || marksChanged(update))
           // Widgets (tables) render during this update; draw after the DOM settles.

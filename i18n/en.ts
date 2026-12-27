@@ -473,6 +473,7 @@ export const en = {
   "ui.annotation_running_0": "● Running {0} annotations…",
   "ui.annotation_stop": "Stop",
   "ui.annotation_applied_0_1": "Applied {0} annotations · {1}Z to undo",
+  "ui.annotation_applied_0": "Applied {0} annotations",
   "ui.annotation_unapplied_0": "{0} annotations not applied",
   "ui.annotation_clear_all": "Clear all annotations",
   "ui.annotation_reason_changed": "Not applied: the text changed.",
@@ -492,6 +493,8 @@ export const en = {
   "ui.annotation_store_failed_0":
     "Annotations are not being saved. New ones are lost when Obsidian closes. Check this file: {0}",
   "ui.annotation_cleared_0_1": "Cleared {0} annotations · {1}Z to undo",
+  "ui.annotation_undo_edited":
+    "This note was edited after that, and undoing would drop those words, so nothing was changed. To go back, change it by hand in the editing view.",
   "ui.context_ai_image_unavailable": "Cannot read this image. Use a loaded PNG, JPEG, WebP or GIF image.",
   "ui.context_ai_note_changed":
     "The note changed while AI was working. Nothing was written; reopen the shortcut and try again.",

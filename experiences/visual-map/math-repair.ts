@@ -66,7 +66,8 @@ export async function applyMathRepair(
       result.unsaved++;
       continue;
     }
-    const wrote = await swapText(vault, file, original, repairNoteMath);
+    // One that is gone or can't be written meanwhile must not cost the others their undo.
+    const wrote = await swapText(vault, file, original, repairNoteMath).catch(() => null);
     if (wrote) result.written.push({ file, ...wrote });
     else result.skipped++;
   }
@@ -82,7 +83,9 @@ export async function undoMathRepair(
   let undone = 0;
   let kept = 0;
   for (const { file, before, after } of written) {
-    const back = vault.getAbstractFileByPath(file.path) === file && (await swapText(vault, file, after, () => before));
+    const back =
+      vault.getAbstractFileByPath(file.path) === file &&
+      (await swapText(vault, file, after, () => before).catch(() => null));
     if (back) undone++;
     else kept++;
   }

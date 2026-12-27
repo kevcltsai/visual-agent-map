@@ -15,7 +15,9 @@ const editor = () => {
   `, { obsidian: {} });
   const item = { id: 'a', from: 4, to: 8, text: 'beta', prefix: 'one ', suffix: ' two', instruction: 'shorter' };
   const h = { M, item, last: null };
-  const hooks = { annotationsOf: () => [item], changed() {}, drawn() {}, destroyed() {}, travelled() {} };
+  // As the controller stores it: each annotation as its mark stands now.
+  const now = state => M.markedRanges(state).map(mark => ({ ...item, from: mark.from, to: mark.to, text: state.doc.sliceString(mark.from, mark.to) }));
+  const hooks = { annotationsOf: now, changed() {}, drawn() {}, destroyed() {}, travelled() {} };
   h.state = M.EditorState.create({ doc: 'one beta two', extensions: [M.history(), M.annotationExtension(hooks)] });
   h.send = spec => { h.last = spec.state ? spec : h.state.update(spec); h.state = h.last.state; };
   h.travel = name => M[name]({ state: h.state, dispatch: tr => h.send(tr) });
@@ -35,6 +37,22 @@ test('undo after the annotated words were deleted names the annotation that came
   assert.deepEqual(h.said('annotationsGone'), ['a']);
   h.travel('undo');
   assert.deepEqual(h.said('annotationsBack'), ['a']);
+});
+
+test('words deleted letter by letter, or in part, come back with the annotation over all of them', () => {
+  const back = h => j(h.last.effects.flatMap(effect => effect.is(h.M.annotationsBack) || effect.is(h.M.annotationsWere) ? effect.value : [])).at(-1);
+  for (const letters of [4, 2]) {
+    const h = editor();
+    for (let i = 0; i < letters; i++) h.send({ changes: { from: 7 - i, to: 8 - i }, userEvent: 'delete.backward' });
+    h.travel('undo');
+    assert.equal(h.state.doc.toString(), 'one beta two', 'one step');
+    assert.deepEqual([back(h).from, back(h).to, back(h).text], [4, 8, 'beta']);
+    h.send({ effects: h.M.setAnnotationMarks.of([{ id: 'a', from: 4, to: 8, failed: false }]), annotations: h.M.Transaction.addToHistory.of(false) });
+    h.travel('redo');
+    assert.deepEqual(h.said('annotationsGone'), letters === 4 ? ['a'] : [], 'what is left of it stays');
+    h.travel('undo');
+    assert.equal(back(h).text, 'beta', 'also after a redo');
+  }
 });
 
 test('a cleared annotation is a step of its own, and a run gives text and annotation back in one step', () => {
@@ -116,8 +134,15 @@ test('reading view: a note edited since the run keeps the edit, and it is said',
   h.text += 'Mine.\n';
   await h.undo();
   assert.equal(h.text, 'One OK two.\nMine.\n');
-  assert.equal(h.notices.length, 1);
+  assert.match(h.notices.join(), /^This note was edited after that/);
   assert.deepEqual(h.ids(), []);
+});
+
+test('a picture swapped after the text edits of a run keeps those undoable; the same change is made to the old text only where it is clear', () => {
+  const { sameEdit } = load('experiences/markdown-context/annotations/controller.ts', { obsidian: new Proxy({}, { get: () => class {} }) });
+  assert.equal(sameEdit('OK\n![[a.png]]\nend', 'OK\n![[b.png]]\nend', 'beta\n![[a.png]]\nend'), 'beta\n![[b.png]]\nend');
+  assert.equal(sameEdit('OK\n![[a.png]]', 'OK\n![[b.png]]', '![[a.png]]\n![[a.png]]'), null, 'twice');
+  assert.equal(sameEdit('OK\n![[a.png]]', 'OK\n![[b.png]]', 'beta'), null, 'not there');
 });
 
 test('reading view: "clear all" can be undone; keys in a field, with Shift, or in an editor are left alone', async () => {

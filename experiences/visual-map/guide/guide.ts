@@ -70,6 +70,7 @@ export class FeatureGuide {
   private wanted: GuideItem | null = null;
   private listed = false;
   private line: HTMLElement | null = null;
+  private lineShows = "";
   private readonly dots = new Map<HTMLElement, { dot: HTMLElement; undo: () => void; tip: string }>();
   private queued = false;
   private listening: HTMLElement | null = null;
@@ -183,26 +184,29 @@ export class FeatureGuide {
   // ---- The line of the first tasks ----
 
   private paintLine(): void {
+    const said = this.note && this.isTask(this.note.item) ? t(this.note.item.name) : undefined;
+    const controls = this.root.querySelector<HTMLElement>(".vam-canvas-controls");
+    const shows = this.tasksShown && !!controls && !this.host.legend().helpShown;
+    const tasks = [
+      { name: t(FIRST_MAP.name), done: true },
+      ...FIRST_TASKS.map(item => ({ name: t(item.name), done: guideSaw(this.store, item.id), go: () => this.go(item) }))
+    ];
+    const now = JSON.stringify([tasks, said, this.listed]);
+    // The same as before stays as it is: a button drawn anew under a press would lose the press.
+    if (shows && this.line?.parentElement === controls && now === this.lineShows)
+      return this.placeLine(this.line, controls);
+    this.lineShows = now;
     const keep = this.line?.contains(this.root.ownerDocument.activeElement)
       ? (this.root.ownerDocument.activeElement?.className ?? "")
       : "";
     this.line?.remove();
     this.line = null;
-    const controls = this.root.querySelector<HTMLElement>(".vam-canvas-controls");
-    if (!this.tasksShown || !controls || this.host.legend().helpShown) return;
+    if (!shows) return;
     this.host.hideHint();
-    const said = this.note && this.isTask(this.note.item) ? t(this.note.item.name) : undefined;
     this.line = drawTaskLine(
       controls,
       {
-        tasks: [
-          { name: t(FIRST_MAP.name), done: true },
-          ...FIRST_TASKS.map(item => ({
-            name: t(item.name),
-            done: guideSaw(this.store, item.id),
-            go: () => this.go(item)
-          }))
-        ],
+        tasks,
         open: said,
         listed: this.listed
       },

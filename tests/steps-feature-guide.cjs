@@ -326,6 +326,15 @@ test('8: any card opened for reading ticks it; another card takes the explanatio
   await settle();
   assert.equal(view.note(), null);
 });
+test('8: the map is drawn again while a button of the line is pressed: the press is not lost', async () => {
+  const view = beginner(), [to] = view.all('button.vam-guide-to');
+  to.fire('pointerdown');
+  view.guide.refresh();
+  assert.ok(to.isConnected);
+  to.fire('click');
+  await settle();
+  assert.equal(view.note().at, 'vam-read-flow');
+});
 test('8: a map that is not read level by level shows its first card instead', async () => {
   const view = beginner();
   view.world.readable = false;

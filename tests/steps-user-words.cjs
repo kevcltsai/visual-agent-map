@@ -230,3 +230,46 @@ test('the records: written behind each other, read back, a line that broke off c
   assert.equal(broken.get(HASH(5)), storedWords(record), 'kept in memory');
   assert.equal(failed.length, 1);
 });
+
+test('a sentence that only stands inside another one is not kept there: a "no sign that" or a longer number says something else', () => {
+  for (const [mine, theirs] of [['我的預算上限 8 萬。', '我的預算上限 8 萬 5 千。'], ['明年租金一定會跌。', '沒有證據顯示明年租金一定會跌。'], ['Rents will fall next year.', 'It is not true that rents will fall next year.']]) {
+    const kept = keep(`${AI}\n\n${mine}`, `### 重點\n\n${theirs}`);
+    assert.equal(kept.yours.length, 1, theirs);
+    assert.deepEqual(ownedUnits(kept.detail, kept.record).filter(unit => unit.owner === 'user').map(unit => unit.raw.trim()).join(), mine);
+  }
+});
+
+test('a number the AI changed inside the box of the user\'s words goes, theirs comes back; what they asked to put there stays', () => {
+  const before = `### 重點\n\n店面租金每年漲 5%。\n\n> [!note] 你寫的內容\n> 我的預算 8 萬。\n> \n> \`\`\`\n> a = 1\n> b = 2\n> \`\`\``;
+  const copied = before.replace('8 萬', '9 萬').replace('b = 2', 'b = 3');
+  const kept = keep(before, copied);
+  assert.ok(kept.detail.includes('我的預算 8 萬。') && !kept.detail.includes('9 萬') && !kept.detail.includes('b = 3') && kept.detail.includes('b = 2'), kept.detail);
+  assert.equal(count(kept.detail, '你寫的內容'), 1, kept.detail);
+  const added = before.replace('> 我的預算 8 萬。', '> 我的預算 8 萬。\n> 押金最多三個月。');
+  assert.ok(keep(before, added, { said: '幫我加上：押金最多三個月' }).detail.includes('押金最多三個月。'));
+  assert.ok(!keep(before, added).detail.includes('押金最多三個月。'));
+  const asked = askedWords('把 8 萬改成 9 萬', ownedUnits(before, record), wordsUnits(before.replace('8 萬', '9 萬')));
+  assert.equal(keep(before, before.replace('8 萬', '9 萬'), { asked, said: '把 8 萬改成 9 萬' }).detail, before.replace('8 萬', '9 萬'));
+});
+
+test('to speak of a sentence of the AI does not make it the user\'s', () => {
+  const { record: after } = keep(AI, `${AI}\n\n補上的一句。`, { said: '店面租金每年漲 5% 是錯的，幫我補上其他內容' });
+  assert.ok(ownedUnits(AI, after).every(unit => unit.owner === 'ai'));
+});
+
+test('words beside the address of a source, a comment and a formula of several lines are kept whole', () => {
+  const before = `${AI.replace('### 來源', () => '%%\n問房東押金\n要不要退\n%%\n\n$$\nE = mc^2\n$$\n\n### 來源')}\n[^2]: 房東親口說實際月租 85,000（https://b.example/talk）`;
+  const { detail, yours } = keep(before, REWRITE);
+  assert.equal(yours.length, 3, detail);
+  assert.ok(detail.includes('> %%\n> 問房東押金\n> 要不要退\n> %%') && detail.includes('> $$\n> E = mc^2\n> $$'), detail);
+  assert.ok(detail.includes('房東親口說實際月租 85,000（https://b.example/talk）'), detail);
+  const again = keepUserWords({ before: detail, record: keep(before, REWRITE).record, pure: false, next: '全新的內文。', language: 'zh-TW' }).detail;
+  for (const words of ['問房東押金', 'E = mc^2', '85,000']) assert.equal(count(again, words), 1, again);
+});
+
+test('the chat: words put behind a sentence as asked; 特別 is no "do not"', () => {
+  const old = ownedUnits('我想先觀望。特別貴的那間不要租。', recordOver('', undefined, true, ''));
+  const more = askedWords('在觀望那句後面加：等利率下來', old, wordsUnits('我想先觀望，等利率下來。特別貴的那間不要租。'));
+  assert.equal(more.dropped.size, 1);
+  assert.equal(askedWords('把特別貴的那句刪掉', old, wordsUnits('我想先觀望。')).offer || askedWords('把特別貴的那句刪掉', old, wordsUnits('我想先觀望。')).dropped.size > 0, true);
+});

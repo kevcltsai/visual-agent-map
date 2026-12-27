@@ -70,6 +70,11 @@ const IMAGE_LINE = /^\s*(?:[-*+]\s+)?!(?:\[\[[^\]\n]+\]\]|\[[^\]\n]*\]\([^\n]+\)
 const LEAD = /^\s*(?:[-*+]\s+(?:\[.\]\s+)?|\d+[.)]\s+)?/;
 /** A comment somebody typed; those of the program begin with its own name. A picture book's `%%備註#1：…%%` goes when it is dealt with. */
 const COMMENT = /%%(?!\s*vam-|備註#)([^%\n]+)%%/g;
+/** The same in HTML. */
+const HTML_COMMENT = /<!--(?!\s*(?:vam-|book-|visual-agent-map|aim-open-items))(.*?)-->/g;
+/** The first line of a comment or a formula of several lines. */
+const SPREAD = /^\s*(%%|\$\$)(?!\s*vam-|備註#)(?!.*\1)/;
+const LINK = /!?(?:\[\[[^\]\n]*\]\]|\[[^\]\n]*\]\((?:[^()\n]|\([^()\n]*\))*\))/g;
 const URL = /https?:\/\/[^\s<>）)\]]+/g;
 
 /** The words of a text as they are compared, so that formatting, renumbered sources and renamed cards are no change of the words. */
@@ -128,7 +133,8 @@ export function wordsUnits(detail: string): WordsUnit[] {
   let quoted = false;
   let after: string | undefined;
   let head: string[] | undefined;
-  let fence: { mark: string; from: number; lines: string[] } | undefined;
+  let fence: { mark: string; from: number; lines: string[]; quoted: boolean } | undefined;
+  let spread: { mark: string; from: number; lines: string[] } | undefined;
   const add = (
     kind: WordsUnit["kind"],
     raw: string,
@@ -147,9 +153,19 @@ export function wordsUnits(detail: string): WordsUnit[] {
   lines.forEach((whole, at) => {
     const quote = /^(?:\s{0,3}>[ \t]?)+/.exec(whole)?.[0] ?? "";
     const line = whole.slice(quote.length);
+    // A quote that ends closes the code in it.
+    if (fence?.quoted && !quote) closeFence();
     if (fence) {
       fence.lines.push(line);
       if (new RegExp(`^\\s*${fence.mark}+\\s*$`).test(line)) closeFence();
+      return;
+    }
+    if (spread) {
+      spread.lines.push(line);
+      if (!line.includes(spread.mark)) return;
+      const words = spread.lines.join(" ").replaceAll(spread.mark, "").replace(/\s+/g, " ").trim();
+      add("block", spread.lines.join("\n"), words && `${spread.mark}${words}`, spread.from);
+      spread = undefined;
       return;
     }
     if (!quote) box = undefined;
@@ -166,7 +182,13 @@ export function wordsUnits(detail: string): WordsUnit[] {
     quoted = !!quote;
     const mark = FENCE.exec(line)?.[1];
     if (mark) {
-      fence = { mark, from: at, lines: [line] };
+      fence = { mark, from: at, lines: [line], quoted: !!quote };
+      after = undefined;
+      return;
+    }
+    const open = SPREAD.exec(line)?.[1];
+    if (open && lines.slice(at + 1).some(later => later.includes(open))) {
+      spread = { mark: open, from: at, lines: [line] };
       after = undefined;
       return;
     }
@@ -176,9 +198,10 @@ export function wordsUnits(detail: string): WordsUnit[] {
       return;
     }
     if (FOOTNOTE.test(line)) {
-      // A source is an address or a card; words without one are something somebody wrote down.
+      // A source is an address or a card; the words beside it are something somebody wrote down.
       const note = line.replace(FOOTNOTE, "").trim();
-      if (!/https?:\/\/|\[\[/.test(note)) add("text", note, comparedWords(note), at);
+      const linked = /https?:\/\/|\[\[/.test(note);
+      add("text", note, comparedWords(linked ? note.replace(LINK, "").replace(URL, "") : note), at);
       after = undefined;
       return;
     }
@@ -209,7 +232,7 @@ export function wordsUnits(detail: string): WordsUnit[] {
       add("block", line, pictureName(line), at);
       return;
     }
-    for (const [comment, said] of line.matchAll(COMMENT))
+    for (const [comment, said] of [...line.matchAll(COMMENT), ...line.matchAll(HTML_COMMENT)])
       add("text", comment, comparedWords(said) && `%${comparedWords(said)}`, at);
     const place = box ? placeLine(line.trim()) : undefined;
     if (place !== undefined) {
@@ -217,7 +240,7 @@ export function wordsUnits(detail: string): WordsUnit[] {
       return;
     }
     if (isPlaceholder(line)) return;
-    for (const sentence of sentencesOf(line)) {
+    for (const sentence of sentencesOf(line.replace(/<!--.*?-->/g, ""))) {
       const words = comparedWords(sentence);
       add("text", sentence, words, at, after ? { after } : {});
       if (words) after = sentence.trim();
@@ -240,12 +263,17 @@ function ownerOf(unit: WordsUnit, record: WordsRecord | undefined, pure: boolean
 
 /** Shorter words than this stand in other sentences by chance. */
 export const HELD_MIN = 8;
-/** Whether a text still says a unit: as a unit of its own, or whole inside a longer one. */
+const QUOTED = /[「『“"«]([^「」『』“”"«»]+)[」』”"»]/g;
+/** The words of what a unit quotes. A sentence inside another one says the same only there: "no sign that …" and "… 5" change it. */
+const quotesOf = (unit: WordsUnit): string[] =>
+  unit.kind === "text"
+    ? [...unit.raw.matchAll(QUOTED)].map(match => comparedWords(match[1])).filter(words => words.length >= HELD_MIN)
+    : [];
+/** Whether a text still says a unit: as a unit of its own, or word for word in a quote. */
 function holds(units: readonly WordsUnit[]): (unit: WordsUnit) => boolean {
   const codes = new Set(units.map(unit => unit.code));
-  const all = units.map(unit => unit.words).join("\n");
-  return unit =>
-    codes.has(unit.code) || (unit.kind === "text" && unit.words.length >= HELD_MIN && all.includes(unit.words));
+  const quoted = new Set(units.flatMap(quotesOf));
+  return unit => codes.has(unit.code) || (unit.kind === "text" && quoted.has(unit.words));
 }
 
 /** The units of a text another one no longer says. */
@@ -282,11 +310,14 @@ export function keepUserWords(input: {
   /** Text beside the Detail that may hold a sentence: the new conclusion. */
   beside?: string;
 }): KeptWords {
-  const { before, next, language } = input;
+  const { before, language } = input;
   const more = input.also ?? [];
-  const old = [...ownedUnits(before, input.record, input.pure), ...more.flatMap(item => item.units)].filter(
-    unit => unit.owner !== "ai"
-  );
+  const all = [...ownedUnits(before, input.record, input.pure), ...more.flatMap(item => item.units)];
+  const old = all.filter(unit => unit.owner !== "ai");
+  const ais = new Set(all.filter(unit => unit.owner === "ai").map(unit => unit.code));
+  const told = comparedWords((input.said ?? "").replace(/\s+/g, " "));
+  const known = new Set([...old.map(unit => unit.code), ...(input.asked?.written ?? [])]);
+  const next = withoutForeign(input.next, unit => known.has(unit.code) || saidIn(told, unit));
   const held = holds([...wordsUnits(next), ...wordsUnits(input.beside ?? "")]);
   const seen = new Set<string>();
   const lost = old.filter(unit => {
@@ -316,15 +347,55 @@ export function keepUserWords(input: {
     unit => unit.kind !== "heading" || rest.some(item => item.kind !== "heading" && item.under === unit.raw)
   );
   if (unsure.length) detail = intoBox(detail, "unsure", quote(unsure, false), undefined, language);
-  const recordOf = (saved: string): WordsRecord => recordAfter(saved, old, input.said, input.asked?.written);
+  const recordOf = (saved: string): WordsRecord => recordAfter(saved, old, input.said, input.asked?.written, ais);
   return { detail, record: recordOf(detail), recordOf, yours };
 }
 
+/** Whether a message (its compared words) says a unit word for word. */
+const saidIn = (message: string, unit: WordsUnit): boolean =>
+  unit.kind !== "heading" && unit.words.length >= 4 && message.includes(unit.words);
+
+/** The text without what an AI wrote into the boxes of others' words itself (a copy with a changed number): it is not theirs. */
+function withoutForeign(next: string, known: (unit: WordsUnit) => boolean): string {
+  const foreign = wordsUnits(next).filter(unit => unit.box && !known(unit));
+  if (!foreign.length) return next;
+  let lines = next.split("\n");
+  for (const unit of foreign) {
+    const raw = unit.raw.split("\n");
+    const at = lines.findIndex(
+      (line, from) =>
+        line.startsWith(">") &&
+        (raw.length > 1 ? raw.every((part, on) => lines[from + on]?.endsWith(part)) : line.includes(unit.raw))
+    );
+    if (at < 0) continue;
+    const left = raw.length > 1 ? "" : lines[at].replace(unit.raw, "");
+    lines.splice(at, raw.length, ...(/^[>\s]*$/.test(left) ? [] : [left]));
+  }
+  // A box with nothing left in it goes too.
+  const heads = lines.map(line => !!boxOf(/^>\s*\[![\w-]+\][+-]?\s*(.*?)\s*$/.exec(line)?.[1] ?? ""));
+  lines = lines.filter((line, at) => {
+    if (!heads[at]) return true;
+    const rest = lines.slice(at + 1);
+    const end = rest.findIndex(item => !item.startsWith(">"));
+    return (end < 0 ? rest : rest.slice(0, end)).some(item => {
+      const text = item.replace(/^[>\s]+/, "");
+      return !!text && placeLine(text) === undefined;
+    });
+  });
+  return lines.join("\n").replace(/\n{3,}/g, "\n\n");
+}
+
 /**
- * The record of a text an AI or the program wrote over one whose units not by the AI were `old`. A sentence that took one of those whole
- * into itself is of the same owner from then on: nothing else is left of it.
+ * The record of a text an AI or the program wrote over one whose units not by the AI were `old`. A sentence that quotes one of those
+ * is of the same owner from then on: nothing else is left of it. `was`: the codes of the AI's own; to speak of one makes it nobody else's.
  */
-function recordAfter(detail: string, old: readonly OwnedUnit[], said = "", written?: ReadonlySet<string>): WordsRecord {
+function recordAfter(
+  detail: string,
+  old: readonly OwnedUnit[],
+  said = "",
+  written?: ReadonlySet<string>,
+  was?: ReadonlySet<string>
+): WordsRecord {
   const owners = new Map(old.map(unit => [unit.code, unit.owner]));
   const words = comparedWords(said.replace(/\s+/g, " "));
   const ai = new Set<string>();
@@ -333,16 +404,14 @@ function recordAfter(detail: string, old: readonly OwnedUnit[], said = "", writt
     const owner =
       owners.get(unit.code) ?? unit.box ?? (written?.has(unit.code) ? "user" : undefined) ?? ownerWithin(unit, old);
     if (owner === "unsure") unsure.add(unit.code);
-    else if (owner !== "user" && !(unit.kind !== "heading" && unit.words.length >= 4 && words.includes(unit.words)))
-      ai.add(unit.code);
+    else if (owner !== "user" && (was?.has(unit.code) || !saidIn(words, unit))) ai.add(unit.code);
   }
   return { ai, unsure };
 }
 
 function ownerWithin(unit: WordsUnit, old: readonly OwnedUnit[]): WordsOwner | undefined {
-  const within = old.filter(
-    item => item.kind === "text" && item.words.length >= HELD_MIN && unit.words.includes(item.words)
-  );
+  const quoted = quotesOf(unit);
+  const within = quoted.length ? old.filter(item => item.kind === "text" && quoted.includes(item.words)) : [];
   return (within.find(item => item.owner === "user") ?? within[0])?.owner;
 }
 
@@ -483,7 +552,9 @@ function intoBox(
     }
   });
   const wanted = comparedWords(under ?? "");
-  const found = under === undefined ? -1 : headings.findIndex(item => comparedWords(item.text) === wanted);
+  // Words that stood among the sources go before them.
+  const found =
+    under === undefined || isTail(under) ? -1 : headings.findIndex(item => comparedWords(item.text) === wanted);
   const tail = headings.find(item => isTail(item.text))?.at ?? lines.length;
   let end =
     found >= 0
@@ -517,7 +588,7 @@ function intoBox(
 // ---- what the user asked for in the chat ----
 
 const KEEP =
-  /不要|不准|不必|不用|別(?!的|人|處)|别(?!的|人|处)|勿|保留|留著|留着|don['’]?t|do not|never|keep|leave|without/i;
+  /不要|不准|不必|不用|(?<![特個分類級性識差區])別(?!的|人|處)|(?<![特个分类级性识差区])别(?!的|人|处)|勿|保留|留著|留着|don['’]?t|do not|never|keep|leave|without/i;
 const TAKE_AWAY = /刪|删|拿掉|去掉|移除|remove|delete|drop|take out/i;
 const CHANGE =
   /改|換|换|翻(?:譯|译|成)|縮|缩|精簡|精简|短|潤|润|rephrase|reword|change|replace|translate|short|condense|simplif|trim|correct|fix|edit/i;
@@ -592,6 +663,17 @@ export function askedWords(message: string, before: readonly OwnedUnit[], next: 
   const lost = before.filter(unit => !held(unit));
   const old = new Set(before.map(unit => unit.code));
   const added = next.filter(unit => !old.has(unit.code));
+  // Words of the message put before or behind a sentence that stays as it is.
+  for (const unit of lost) {
+    const now = added.find(item => {
+      if (item.kind !== unit.kind || !item.words.includes(unit.words)) return false;
+      const rest = item.words.split(unit.words).filter(Boolean);
+      return rest.length > 0 && rest.every(part => standsIn(said, part));
+    });
+    if (!now) continue;
+    dropped.add(unit.code);
+    written.add(now.code);
+  }
   if (CHANGE.test(message))
     for (const unit of lost) {
       const now = added.find(item => {

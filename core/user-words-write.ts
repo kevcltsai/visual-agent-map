@@ -22,6 +22,7 @@ import {
   takenAway,
   wordsUnits,
   type OwnedUnit,
+  type WordsUnit,
   type WordsRecord
 } from "./user-words";
 
@@ -37,6 +38,9 @@ type Written = Pick<
   | "summaryNeverWritten"
   | "researchOutline"
 > & { status?: string };
+
+const inBoxes = (units: readonly WordsUnit[]): Set<string> =>
+  new Set(units.filter(unit => unit.box).map(unit => unit.code));
 
 /** What an AI write kept of the user's, for the line that tells what was done. */
 export interface KeptOfUser {
@@ -63,10 +67,16 @@ function summaryUnits(note: Parameters<typeof summaryOwner>[0]): OwnedUnit[] {
     .map(unit => ({ ...unit, owner: owner === "user" ? "user" : "unsure" }));
 }
 
-/** The text of a step that only changes a note (`next`), with what it took away of others' sentences back in it. */
-export function putBackTaken(before: Written, next: string, language: ContentLanguage): { detail?: string } {
+/** The text of a step that only changes a note (`next`), with what it took away of others' sentences back in it; `sure`: only of the user's. */
+export function putBackTaken(
+  before: Written,
+  next: string,
+  language: ContentLanguage,
+  sure = false
+): { detail?: string } {
   const old = unitsOf(before);
-  const taken = new Set(takenAway(old, next).map(unit => unit.code));
+  const gone = takenAway(old, next).filter(unit => !sure || unit.owner === "user");
+  const taken = new Set(gone.map(unit => unit.code));
   if (!taken.size) return {};
   const { detail } = keepUserWords({
     before: before.detail,
@@ -74,7 +84,10 @@ export function putBackTaken(before: Written, next: string, language: ContentLan
     pure: isPureAiDetail(before),
     next,
     language,
-    asked: { dropped: new Set(old.map(unit => unit.code).filter(code => !taken.has(code))), written: new Set() }
+    asked: {
+      dropped: new Set(old.map(unit => unit.code).filter(code => !taken.has(code))),
+      written: inBoxes(wordsUnits(next))
+    }
   });
   return { detail };
 }
@@ -131,7 +144,7 @@ export function userWordsWrite(
   const users = old.filter(unit => unit.owner === "user");
   const nextUnits = wordsUnits(`${patch.summary ?? ""}\n\n${next}`);
   const asked = patch.letGo
-    ? { dropped: new Set(users.map(unit => unit.code)), written: new Set<string>(), offer: false }
+    ? { dropped: new Set(users.map(unit => unit.code)), written: inBoxes(nextUnits), offer: false }
     : patch.userSaid
       ? askedWords(patch.userSaid, old, nextUnits)
       : undefined;
@@ -220,9 +233,8 @@ export function inUserWords(note: Pick<Note, "detail" | "detailAiHash" | "detail
       own.some(
         unit =>
           unit.code === part.code ||
-          part.words.includes(unit.words) ||
           // Beside a whole sentence, a scrap (the name of a source) stands in others by chance.
-          ((!long || part.words.length >= HELD_MIN) && unit.words.includes(part.words))
+          (unit.kind !== "heading" && (!long || part.words.length >= HELD_MIN) && unit.words.includes(part.words))
       )
     );
   };

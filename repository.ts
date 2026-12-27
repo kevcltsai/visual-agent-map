@@ -904,8 +904,7 @@ export class Repository {
       }
       if (rejectAiCard) this.admitAiWriter(content);
       const next = rejectAiCard ? writeTags(transform(content), "ai", content) : transform(content);
-      if (rejectAiCard || byAi) this.userWords.follow(content, next);
-      return next;
+      return rejectAiCard || byAi ? this.userWords.step(path, content, next) : next;
     });
     return outcome;
   }

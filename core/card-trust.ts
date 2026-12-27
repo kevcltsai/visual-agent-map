@@ -44,7 +44,7 @@ type TrustNote = Pick<
 
 /** The text is no longer what the AI last wrote: the user changed the detail or the summary after the research. */
 export function editedSinceAi(note: TrustNote): boolean {
-  if (writtenBy(note.detailAiHash, detailAiHash(note.detail)) === "user") return true;
+  if (note.detailAiHash && writtenBy(note.detailAiHash, detailAiHash(note.detail)) === "user") return true;
   return summaryOwner(note) === "user";
 }
 

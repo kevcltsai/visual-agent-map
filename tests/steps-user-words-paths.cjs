@@ -226,11 +226,11 @@ test('a sentence of the user\'s that an AI took whole into a longer one, or into
 });
 
 test('a comment the user typed comes back; a mark of the program is none', async () => {
-  const h = await chatWorld(`${reply('AI-ZERO')}\n\n%%ask the owner again%%\n\nSigned. %%by hand, 3 May%%`);
+  const h = await chatWorld(`${reply('AI-ZERO')}\n\n%%ask the owner again%%\n\nSigned. %%by hand, 3 May%%\n\n<!-- mine: call back -->\n\n<!-- book-slots:v1 {} -->`);
   const { path } = h.node('a');
   await h.repo.updateNote(path, { detail: reply('ONE'), aiDetail: 'rewrite' });
   const { detail } = await h.note('a');
-  assert.ok(detail.includes('%%ask the owner again%%') && detail.includes('%%by hand, 3 May%%'), detail);
+  assert.ok(detail.includes('%%ask the owner again%%') && detail.includes('%%by hand, 3 May%%') && detail.includes('<!-- mine: call back -->') && !detail.includes('book-slots'), detail);
   await h.repo.updateNote(path, { detail: reply('TWO'), aiDetail: 'rewrite' });
   assert.equal((await h.note('a')).detail.split('%%ask the owner again%%').length, 2);
 });
@@ -269,5 +269,45 @@ test('the name of a source beside a sentence of the AI does not make it the user
   const theirs = inUserWords({ detail, detailAiHash: mixedDetailHash(detail), detailWords: storedWords(recordOver('', undefined, true, ai)) });
   assert.equal(theirs(`${ai} [a](https://e.org/a)`), false);
   assert.equal(theirs('83,500'), true);
+  const words = `${ai}\n\n### Tea\n\n- bags`;
+  const short = inUserWords({ detail: words, detailAiHash: mixedDetailHash(words), detailWords: storedWords(recordOver('', undefined, true, ai)) });
+  assert.equal(short(ai), false, 'a heading or a term of theirs that the sentence uses');
+  assert.equal(short('- bags'), true);
   assert.equal(theirs('My budget stops at 83,500 a month. [a](https://e.org/a)'), true);
+});
+
+test('a step that rewrites the note file itself (a chapter proofread, a drawing) brings back what it takes of the user\'s', async () => {
+  for (const by of [{ rejectAiCard: true }, { byAi: true }]) {
+    const h = await chatWorld();
+    const { path } = h.node('a');
+    await h.repo.updateNoteRawGuarded(path, content => `${content.slice(0, content.indexOf(START))}${START}\n${reply('RAW')}\n${content.slice(content.indexOf(END))}`, by);
+    const { detail } = await h.note('a');
+    assert.ok(detail.includes('RAW conclusion.') && !detail.includes('AI-ZERO'), detail);
+    allThere(detail, JSON.stringify(by));
+  }
+});
+
+/**
+ * Every file that writes a note, and who speaks in what it writes. A new one, or one more write, fails the test below until it is counted here: a write of an
+ * AI's text says so (`aiDetail`, `rejectAiCard` or `byAi`), or the program takes it for the user's own words and guards the wrong ones.
+ */
+const NOTE_WRITES = {
+  // The text of an AI, with `aiDetail`.
+  ai: { 'chat-action-writer': 4, 'merge-flow': 1, 'map-write': 4, 'parent-conclusions': 2, 'topic-run-ports': 2, 'outline-import': 1 },
+  // Steps of the picture book and other AI writers: always through a port that adds `rejectAiCard`, or with it.
+  aiStep: { 'ai-note-write': 5, 'book-chapter-pictures': 1, 'book-cover-migration': 1, 'book-figure-compose': 1, 'book-pipeline-run': 14, 'book-plan-chat': 4, 'chat-cover-writes': 2, 'neighbour-plans': 3, 'note-tag-repair': 1, 'plan-edit': 2, 'proof-step': 4, 'research-covers': 3, 'run-global': 2, 'run-plan': 2, 'run-proof': 3, 'run-writes': 3, 'structure-undo': 2, 'structure-write': 2, view: 2 },
+  // What the user typed or chose, an undo, or a write with no text in it (a status, a title).
+  user: { 'book-fix-again-retry': 2, 'book-rewrite-undo': 1, 'book-structure-port': 1, 'card-cover-layer': 1, 'card-research': 1, 'card-text-edit': 2, 'chat-turns': 2, 'conclude-map': 1, 'note-removal': 1, 'note-undo': 2, 'run-failures': 1, 'text-menu': 1, 'title-suggest': 1, 'topic-run': 1 }
+};
+test('every write of a note is known, with who speaks in it', () => {
+  const fs = require('node:fs'), folder = require('node:path').join(__dirname, '../experiences/visual-map');
+  const found = {};
+  for (const file of fs.readdirSync(folder).filter(name => name.endsWith('.ts'))) {
+    const count = [...fs.readFileSync(`${folder}/${file}`, 'utf8').matchAll(/\b(?:updateNote|updateNoteGuarded|updateNoteRawGuarded|noteChange)\(/g)].length;
+    if (count) found[file.slice(0, -3)] = count;
+  }
+  const known = Object.fromEntries(Object.values(NOTE_WRITES).flatMap(group => Object.entries(group)).filter(([, count]) => count));
+  assert.deepEqual(Object.entries(found).sort(), Object.entries(known).sort(), 'a new write of a note: say whose words it writes, then count it in NOTE_WRITES');
+  const port = fs.readFileSync(`${folder}/../../main.ts`, 'utf8');
+  for (const write of ['updateNoteGuarded(path, patch, { ...options, rejectAiCard: true })', 'updateNoteRawGuarded(path, transform, { ...options, rejectAiCard: true })']) assert.ok(port.includes(write), write);
 });

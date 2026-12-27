@@ -75,20 +75,25 @@ export class NoteUserWords {
     how: { finalized: boolean; byAi: boolean }
   ): string {
     if (patch.aiDetail) return how.finalized ? this.keptIn(path, content, made, patch, options) : made;
-    if (!how.byAi || patch.detail === undefined) return made;
-    const block = detailBlockOf(made);
-    const taken =
-      block === undefined
-        ? undefined
-        : putBackTaken(this.writtenIn(path, content), block.trim(), this.languageOf(content, frontmatter(content)))
-            .detail;
-    const final = taken === undefined ? made : withDetail(made, taken);
+    return how.byAi && patch.detail !== undefined ? this.step(path, content, made, false) : made;
+  }
+
+  /**
+   * A step of an AI or the program that only changes a note, with what it took of the user's back in it. `sure`: a writer of the file
+   * itself; it checks before that nobody touched the text, so one with no record of who wrote it is its own.
+   */
+  step(path: string, content: string, made: string, sure = true): string {
+    const block = content === made ? undefined : detailBlockOf(made);
+    if (block === undefined) return made;
+    const language = this.languageOf(content, frontmatter(content));
+    const { detail } = putBackTaken(this.writtenIn(path, content), block.trim(), language, sure);
+    const final = detail === undefined ? made : withDetail(made, detail);
     this.follow(content, final);
     return final;
   }
 
   /** Notes down that the AI or the program wrote what `next` has and `content` had not. */
-  follow(content: string, next: string): void {
+  private follow(content: string, next: string): void {
     const hash = readDetailAiHash(frontmatter(content)[DETAIL_AI_HASH_KEY]);
     if (!hash || content === next) return;
     followUserWords(

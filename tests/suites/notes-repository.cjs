@@ -1498,7 +1498,8 @@ integrationTest('AI merge on a map with data sources: one request, only the card
   await h.untilSettled((await h.begin()).task);
   assert.equal(h.asks.length, 1);
   assert.doesNotMatch(JSON.stringify(h.asks[0].context), /MAP-SOURCE-TEXT/);
-  assert.doesNotMatch((await h.repo.readNote((await h.mergedNode('AI merged')).path)).detail, /\[!note\]/);
+  // What the merge left out of the cards, whose writer nobody knows, stands folded at the end: that is no block of the data sources.
+  assert.doesNotMatch(load('core/earlier-text.ts').withoutEarlierText((await h.repo.readNote((await h.mergedNode('AI merged')).path)).detail), /\[!note\]/);
 });
 integrationTest('AI merge: the result is written through the structure merge in one history step (undo, redo, undo)', async () => {
   const h = await aiMergeHarness(); const original = await h.shape();

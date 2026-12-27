@@ -1013,7 +1013,7 @@ test('H2 g: top mode, explicit rewrite and unplanned writes give the Detail they
     assert.ok(h.asks.some(e => e.mode === 'synthesize'), `${item.name}: the parent was written`);
     // The backup name in the log line holds the time of day: the two runs may be in different seconds.
     const timeless = text => text.replace(/\b\d{6}\b/g, 'HHMMSS');
-    assert.equal(timeless(withoutEarlierText(await rootDetail(h))), timeless(await detailWithoutMark(item.make, item.run)), item.name);
+    assert.equal(timeless(withoutEarlierText(await rootDetail(h))), timeless(withoutEarlierText(await detailWithoutMark(item.make, item.run))), item.name);
     assert.equal(!!hashOf(h, h.root), item.name !== 'top', `${item.name}: a rewrite records the hash, top over handwriting does not`);
   }
 });

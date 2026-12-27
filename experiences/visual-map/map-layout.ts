@@ -340,8 +340,8 @@ export class MapLayout {
   /**
    * `ids` came to `parentId` from another place of the map, right in front of its child `beforeId`: they take the place that child
    * stands at, and only what has to make room moves. False, and nothing done, where the arrangement decides the places itself
-   * (radial, timeline, fishbone, the ring around a picture) or would put them on the other side of the parent than `beforeId`
-   * (balanced). `opened`: the parent was folded, so all its cards came to light and need room too.
+   * (radial, timeline, fishbone, the ring around a picture), in a folded branch, where nothing is seen, or where it would put them on
+   * the other side of the parent than `beforeId` (balanced). `opened`: the parent was folded, so all its cards came to light and need room too.
    */
   arrangeBefore(map: MapDocument, parentId: string, ids: Set<string>, beforeId: string, opened = false): boolean {
     if (map.aim || !this.placesLocally(map)) return false;
@@ -350,6 +350,8 @@ export class MapLayout {
     const others = new Set(row.flatMap(node => [...branchOf(node.id)]));
     const ringed = ringTreeIds(map.nodes, map.canvasItems ?? []);
     if ([...ids, ...others].some(id => ringed.has(id))) return false;
+    // In a branch nobody sees (a card further up is folded) there is no place to measure.
+    if (!visibleNodes(map.nodes).some(node => node.id === beforeId)) return false;
     // Their own shape beside the parent, as if they were its only children.
     const alone: MapDocument = {
       ...map,

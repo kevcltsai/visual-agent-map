@@ -940,3 +940,25 @@ test('B22: a card put in front of one that stands around a picture leaves that r
   await h.view.mapWrite.mapChange(map => h.view.mapLayout.arrangeBranch(map, id('b3'), new Set(leaves), undefined));
   assert.equal(after, places(), 'arranged again, the ring stays as it was');
 });
+
+test('B22: a card that AI moves into or out of a branch nobody sees (a card further up is folded) keeps real places, and the map can be read again', async () => {
+  for (const dir of DIRS)
+    for (const folded of [['b3'], ['root'], ['b3', 'b3-l2'], ['b0'], ['b0', 'b3']])
+      for (const [who, to, next] of [['b0-l3', 'b3-l2', 'x1'], ['b1', 'b3-l2', 'x1'], ['x1', 'b0', 'b0-l2'], ['x1', 'b0', null], ['b0-l3', 'b3-l2', null]]) {
+        const h = await fixtureHarness(dir), id = title => h.id(`perf-${title}`), said = `${dir}, ${folded} folded: ${who} to ${to}, before ${next}`;
+        await h.view.mapWrite.mapChange(map => {
+          // Two of the leaves hang one level deeper, so that a card two levels up can be the folded one.
+          for (const leaf of ['b3-l3', 'b3-l4']) map.nodes.find(n => n.id === id(leaf)).parentId = id('b3-l2');
+          h.view.mapLayout.arrangeAll(map);
+          for (const title of folded) map.nodes.find(n => n.id === id(title)).collapsed = true;
+        });
+        const real = title => (title === 'x1' ? 'b3-l3' : title), at = title => h.view.map.nodes.find(n => n.id === id(real(title)));
+        const before = snapshot(h);
+        if (next) assert.equal(await h.view.topicMove.chatMoveBefore(at(who), at(to), at(next)), true, said);
+        else await h.view.topicMove.moveTopic(at(who), at(to));
+        const saved = await h.saved();
+        assert.equal(saved.nodes.length, before.size, said);
+        for (const n of saved.nodes) assert.ok(Number.isFinite(n.x) && Number.isFinite(n.y) && Math.abs(n.x) + Math.abs(n.y) < 40000, `${said}: ${n.id} at ${n.x}, ${n.y}`);
+        assert.equal(saved.nodes.find(n => n.id === id(real(who))).parentId, id(real(to)), said);
+      }
+});

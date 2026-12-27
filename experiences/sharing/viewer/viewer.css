@@ -30,6 +30,7 @@
   --color-blue: #086ddd;
   --color-purple: #7852ee;
   --color-cyan: #00bfbc;
+  --color-pink: #d53984;
   --shadow-s: 0 1px 2px rgba(0, 0, 0, 0.028), 0 3.4px 6.7px rgba(0, 0, 0, 0.042), 0 15px 30px rgba(0, 0, 0, 0.07);
   --shadow-l: 0 1.8px 7.3px rgba(0, 0, 0, 0.071), 0 6.3px 24.7px rgba(0, 0, 0, 0.112), 0 15px 30px rgba(0, 0, 0, 0.1);
   --radius-s: 4px;
@@ -73,12 +74,36 @@
     --color-blue: #027aff;
     --color-purple: #a882ff;
     --color-cyan: #53dfdd;
+    --color-pink: #fa99cd;
     --interactive-accent: #8a5cf5;
     --shadow-s: 0 1px 2px rgba(0, 0, 0, 0.121), 0 3.4px 6.7px rgba(0, 0, 0, 0.179), 0 15px 30px rgba(0, 0, 0, 0.3);
     --shadow-l: 0 1.8px 7.3px rgba(0, 0, 0, 0.071), 0 6.3px 24.7px rgba(0, 0, 0, 0.112), 0 30px 90px rgba(0, 0, 0, 0.2);
   }
   /* A light plate behind pictures, so a black drawing on a transparent background (a chapter icon) stays visible. Opaque photos cover it. */
   .vam-sample-detail img, .vam-read-lightbox-figure img, .vam-view .vam-canvas-image img { background: #f2f2f2; border-radius: 4px; }
+  /* The same plate behind a diagram drawn by the Mermaid of Obsidian before 1.15: its dark lines are fixed in the drawing, and letters without a colour of their own must stay dark on it. */
+  svg[aria-roledescription]:not(.pele) { background: #f2f2f2; color: #1f1f1f; border-radius: 4px; }
+}
+/* A diagram drawn by Obsidian 1.15 or later takes its colours from the page, in light and dark: the same ones as in Obsidian. Without them it falls back to dark lines. */
+svg.pele {
+  --pele-bg: var(--background-primary);
+  --pele-fg: var(--text-normal);
+  --pele-muted: var(--text-muted);
+  --pele-line: var(--text-normal);
+  --pele-surface: var(--background-secondary);
+  --pele-surface-alt: var(--background-primary-alt);
+  --pele-border: var(--text-faint);
+  --pele-accent: var(--interactive-accent);
+  --pele-critical: var(--color-red);
+  --pele-error: var(--text-error);
+  --pele-series-1: var(--color-blue);
+  --pele-series-2: var(--color-orange);
+  --pele-series-3: var(--color-green);
+  --pele-series-4: var(--color-red);
+  --pele-series-5: var(--color-cyan);
+  --pele-series-6: var(--color-yellow);
+  --pele-series-7: var(--color-purple);
+  --pele-series-8: var(--color-pink);
 }
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }

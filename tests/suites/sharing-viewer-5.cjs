@@ -150,6 +150,7 @@ const {
   ATLAS_STATE,
   ATLAS_TOP
 } = require('../support-sharing-viewer.cjs');
+const { PROBE } = require('../support-diagram-probe.cjs');
 
 for (const [width, height, kind] of [[375, 640, 'figures'], [360, 640, 'figures'], [1280, 800, 'figures']]) {
   test(`sharing ebook reader: in a 圖解書 a picture, its caption and its text share a page when they fit one, a narrower picture makes them fit down to the floor, and a picture is never cut or squeezed (headless Chrome, ${width}x${height})`, async t => {
@@ -824,4 +825,56 @@ test('sharing viewer: a card the picture book leaves out is faded and says so, o
     assert.deepEqual([r.text, r.border, r.tags], ['Merged into <b>Heat</b>', 'dashed', 1]);
     assert.match(r.label, /Merged into/);
   });
+});
+
+// Kevin 2026-12-28: a page he wanted to share showed no lines in his diagrams on a dark screen. The diagrams are real output: every type
+// Obsidian 1.16.2 draws (colours come from the page's --pele-* values), and five of 1.14.5 (colours fixed in the drawing).
+const diagramPage = () => {
+  const drawn = JSON.parse(read('tests/fixtures/sharing/obsidian-diagrams.json'));
+  const old = ['architecture', 'gantt', 'gitGraph', 'mindmap', 'xychart'];
+  const all = { ...drawn, ...Object.fromEntries(old.map(name => [`old-${name}`, read(`tests/fixtures/color/mermaid/${name}.svg`)])) };
+  const detailHtml = Object.entries(all).map(([name, svg]) => `<div data-diagram="${name}">${svg}</div>`).join('');
+  return { drawn: Object.keys(drawn), old: old.map(name => `old-${name}`), detailHtml };
+};
+/** Every text and line of every diagram, on one open page that goes dark, light and dark again. */
+async function diagramContrast(send, evaluate, names) {
+  const seen = [];
+  for (const value of ['dark', 'light', 'dark']) {
+    await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value }] });
+    seen.push(await evaluate(`(() => { const probe = ${PROBE}; return Object.fromEntries(${JSON.stringify(names)}.map(name => [name, [...probe.texts(name), ...probe.strokes(name)].map(row => [row.text ?? row.cls, row.ratio, 'text' in row])])); })()`));
+  }
+  return seen;
+}
+function assertDiagramContrast([dark, light, again], { drawn, old }) {
+  assert.deepEqual(again, dark, 'going light and back to dark gives the same page');
+  for (const name of drawn) {
+    assert.ok(dark[name].some(row => row[2]), `${name} has text`);
+    for (const [what, ratio, text] of dark[name]) if (what !== 'pele-grid') assert.ok(ratio >= (text ? 3.8 : 3), `dark, ${name}, ${text ? 'text' : 'line'} "${what}": ${ratio.toFixed(2)}`);
+    // On a light page the weakest is Obsidian's own orange (letters on it, lines of it); everything else is well above.
+    for (const [what, ratio] of light[name]) if (what !== 'pele-grid') assert.ok(ratio >= 2.3, `light, ${name}, "${what}": ${ratio.toFixed(2)}`);
+  }
+  // A drawing with fixed colours reads in dark as it was drawn: as in light.
+  for (const name of old) dark[name].forEach(([what, ratio], i) => assert.ok(ratio >= Math.min(3, light[name][i][1]) * 0.85, `dark, ${name}, "${what}": ${ratio.toFixed(2)}, in light ${light[name][i][1].toFixed(2)}`));
+}
+
+test('sharing viewer: lines, arrows and words of every type of diagram read on a dark and on a light screen', async t => {
+  await withChrome(t, 'vam-viewer-diagrams-', async (chrome, directory) => {
+    const page = diagramPage();
+    const data = payload();
+    data.nodes.find(node => node.id === 'heat').detailHtml = page.detailHtml;
+    assertDiagramContrast(await dumpDomLight(chrome, directory, await pageOf(directory, data), 60000, async send => {
+      const { evaluate, click } = pageTools(send);
+      await click('.vam-node[data-node-id="heat"]');
+      await settled(send, 1500);
+      return diagramContrast(send, evaluate, [...page.drawn, ...page.old]);
+    }), page);
+  });
+});
+
+test('sharing ebook reader: lines, arrows and words of every type of diagram read on a dark and on a light screen', async t => {
+  const page = diagramPage();
+  const report = await ebookPage(t, 'ebook-diagrams', 1280, 800, ({ send, evaluate }) => diagramContrast(send, evaluate, [...page.drawn, ...page.old]), variantFile('ebook-diagrams', data => {
+    data.nodes.find(node => node.id === 'heat').detailHtml = page.detailHtml;
+  }));
+  if (report) assertDiagramContrast(report, page);
 });

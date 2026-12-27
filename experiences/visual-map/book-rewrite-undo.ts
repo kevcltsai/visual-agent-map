@@ -92,26 +92,43 @@ export class RewriteUndo {
   }
 
   /** The step, or undefined when the rewrite changed no word (or the chapter can no longer be read). */
-  async end(): Promise<Action | undefined> {
-    await this.ports.settled();
-    const after = await RewriteUndo.side(this.ports, this.mapPath, this.node).catch(() => undefined);
-    if (!after || words(after.raw) === words(this.before.raw)) return undefined;
-    return {
-      label: t("ui.book_card_menu_rerun"),
-      undo: scope => this.restore(after, this.before, scope),
-      redo: scope => this.restore(this.before, after, scope)
-    };
+  end(): Promise<Action | undefined> {
+    return RewriteUndo.endAll([this], t("ui.book_card_menu_rerun"));
   }
 
-  /** Puts `to` back when the note still reads as `from`; a chapter the user changed since is left alone. */
-  private async restore(from: Side, to: Side, scope?: Repository): Promise<void> {
+  /** One step for chapters rewritten in one go: all of them go back, or (the user changed one since) none. */
+  static async endAll(chapters: readonly RewriteUndo[], label: string): Promise<Action | undefined> {
+    const written: { chapter: RewriteUndo; after: Side }[] = [];
+    for (const chapter of chapters) {
+      await chapter.ports.settled();
+      const after = await RewriteUndo.side(chapter.ports, chapter.mapPath, chapter.node).catch(() => undefined);
+      if (after && words(after.raw) !== words(chapter.before.raw)) written.push({ chapter, after });
+    }
+    if (!written.length) return undefined;
+    const go = async (undoing: boolean, scope?: Repository): Promise<void> => {
+      const steps = written.map(({ chapter, after }) =>
+        undoing ? { chapter, from: after, to: chapter.before } : { chapter, from: chapter.before, to: after }
+      );
+      for (const { chapter, from } of steps) await chapter.content(from, scope);
+      for (const { chapter, from, to } of steps) await chapter.restore(from, to, scope);
+    };
+    return { label, undo: scope => go(true, scope), redo: scope => go(false, scope) };
+  }
+
+  /** The note as it is now; refused when it no longer reads as `from`: a chapter the user changed since is left alone. */
+  private async content(from: Side, scope?: Repository): Promise<string> {
     if (this.ports.running()) throw new Error(t("ui.book_rewrite_undo_busy"));
+    const { content } = await (scope ?? this.ports.repo).readNoteSnapshot(this.node.path);
+    if (words(content) !== words(from.raw)) throw new Error(t("ui.book_rewrite_undo_changed"));
+    return content;
+  }
+
+  /** Puts `to` back when the note still reads as `from`. */
+  private async restore(from: Side, to: Side, scope?: Repository): Promise<void> {
     const repo = scope ?? this.ports.repo;
-    const { content } = await repo.readNoteSnapshot(this.node.path);
-    const refused = (): Error => new Error(t("ui.book_rewrite_undo_changed"));
-    if (words(content) !== words(from.raw)) throw refused();
+    const content = await this.content(from, scope);
     if ((await repo.updateNoteRawGuarded(this.node.path, () => to.raw, { expectedContent: content })) !== "written")
-      throw refused();
+      throw new Error(t("ui.book_rewrite_undo_changed"));
     const saved = await repo.updateMap(this.mapPath, map => {
       if (!marksOf(map, this.node.id)) return;
       const run = map.bookPipeline as Record<string, Record<string, unknown> | undefined>;

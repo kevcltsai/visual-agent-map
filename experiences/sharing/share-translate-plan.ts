@@ -1,6 +1,6 @@
 /**
  * Planning pieces of share translation (D-2026-10-116): batch sizes, the call and time estimate, segment hashes and the
- * in-memory translation cache. Pure; no DOM, no obsidian import.
+ * translation cache. Pure; no DOM, no obsidian import.
  */
 
 /** Characters of body text per call (about six thousand; measured on a 62k-character map: 10 calls). */
@@ -17,7 +17,7 @@ export const TRANSLATE_RETRIES = 1;
 export const TRANSLATE_SECONDS_PER_CALL = 56;
 /** More than this share of segments left in the original language marks a language incomplete. */
 export const TRANSLATE_INCOMPLETE_RATIO = 0.1;
-/** Maps whose translations stay in the session cache. */
+/** Maps whose translations stay in memory. */
 export const TRANSLATE_CACHE_MAPS = 3;
 
 export interface TranslateItem {
@@ -65,14 +65,33 @@ export function translationCacheKey(language: string, model: string, hash: strin
   return `${language}\u0000${model}\u0000${hash}`;
 }
 
+/** Where the segments of a map stay when Obsidian is closed (`ShareTranslationFiles`). */
+export interface TranslationFiles {
+  read(mapId: string): Promise<Map<string, string>>;
+  changed(mapId: string, entries: ReadonlyMap<string, string>): void;
+}
+
 /**
- * Translated segments kept in memory for this Obsidian session (never written to disk): keyed by map, language,
- * model and segment hash. Pressing the button again with nothing changed finds everything here and makes 0 calls;
- * a cancelled run keeps what it finished. The most recently used 3 maps stay; a fourth evicts the oldest.
+ * Translated segments, keyed by map, language, model and segment hash. Pressing the button again with nothing changed
+ * finds everything here and makes 0 calls; a cancelled run keeps what it finished. The most recently used 3 maps stay in
+ * memory; a fourth evicts the oldest. With files (`useFiles`) every map's segments are on the disk too, and `load` brings
+ * them back before they are asked for.
  */
 export class ShareTranslationCache {
   private readonly maps = new Map<string, Map<string, string>>();
+  private files: TranslationFiles | null = null;
   constructor(private readonly maxMaps: number = TRANSLATE_CACHE_MAPS) {}
+
+  useFiles(files: TranslationFiles): void {
+    this.files = files;
+  }
+  /** Brings a map's segments back from its file; nothing to do for one that is in memory. */
+  async load(mapId: string): Promise<void> {
+    if (!this.files || this.maps.has(mapId)) return;
+    const saved = await this.files.read(mapId);
+    const map = this.touch(mapId);
+    for (const [key, value] of saved) if (!map.has(key)) map.set(key, value);
+  }
 
   private touch(mapId: string): Map<string, string> {
     const existing = this.maps.get(mapId);
@@ -94,17 +113,25 @@ export class ShareTranslationCache {
   get(mapId: string, language: string, model: string, hash: string): string | undefined {
     const map = this.maps.get(mapId);
     if (!map) return undefined;
-    const value = map.get(translationCacheKey(language, model, hash));
-    if (value !== undefined) this.touch(mapId);
+    const key = translationCacheKey(language, model, hash);
+    const value = map.get(key);
+    if (value !== undefined) {
+      this.touch(mapId);
+      // What was asked for last stands last: a file that is full lets go of the others first.
+      map.delete(key);
+      map.set(key, value);
+    }
     return value;
   }
   set(mapId: string, language: string, model: string, hash: string, value: string): void {
-    this.touch(mapId).set(translationCacheKey(language, model, hash), value);
+    const map = this.touch(mapId);
+    map.set(translationCacheKey(language, model, hash), value);
+    this.files?.changed(mapId, map);
   }
   has(mapId: string, language: string, model: string, hash: string): boolean {
     return this.maps.get(mapId)?.has(translationCacheKey(language, model, hash)) ?? false;
   }
-  /** Drops everything (the plugin does this when it unloads). */
+  /** Drops everything in memory (the plugin does this when it unloads); the files stay. */
   clear(): void {
     this.maps.clear();
   }

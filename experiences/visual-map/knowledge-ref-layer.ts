@@ -14,6 +14,7 @@ import {
 } from "./knowledge-refs";
 import { isSplitRef } from "./branch-split/split-ref";
 import { refCardLook, refPlace } from "./ref-cards";
+import { isMarkedMap } from "../../core/map-file-in";
 import { cardSummary } from "../../core/deep-summary";
 import { boxOf, MapCanvas } from "./map-canvas";
 import { MapLayout } from "./map-layout";
@@ -31,7 +32,7 @@ import { type PresentationState } from "./presentation-mode";
 import { relationPathData, type RelationBox } from "./relation-geometry";
 import type VisualAgentMapPlugin from "../../main";
 import { t } from "../../i18n";
-import { Modal, Notice, type App, type Menu } from "obsidian";
+import { Modal, Notice, TFile, type App, type Menu } from "obsidian";
 import { followPointerDrag } from "./pointer-drag";
 import { MapSession } from "./session/map-session";
 import { type MapDocument, type MapNode } from "../../map-model";
@@ -246,13 +247,17 @@ export class KnowledgeRefLayer {
       const used = [...this.refResolved.values()].some(
         // An unavailable one says not what it was read from. Its note may just have been renamed, with the other map saved a
         // moment later: any other map that is written has it read again.
-        item =>
-          item.ok ? item.mapPath === path || item.notePath === path : path !== this.path && path.endsWith("/Map.md")
+        item => (item.ok ? item.mapPath === path || item.notePath === path : path !== this.path && this.isMapPath(path))
       );
       if (!used) return;
     }
     this.refResolved = new Map();
     this.scheduleKnowledgeRefResolve();
+  }
+  /** A map keeps its mark when the user renamed its file. */
+  private isMapPath(path: string): boolean {
+    const file = this.app.vault.getAbstractFileByPath(path);
+    return path.endsWith("/Map.md") || (file instanceof TFile && isMarkedMap(this.app, file));
   }
   private scheduleKnowledgeRefResolve(): void {
     if (this.refResolveTimer !== null) return;

@@ -336,7 +336,7 @@ test('goal only on an empty map: the commit recheck passes without a snapshot (c
   const mk = (over) => {
     const f = fakeView(over);
     f.view.plugin.kfOperations = { get: () => undefined };
-    f.view.plugin.repo.publishedMapId = async () => null;
+    f.view.plugin.repo.publishedMap = async () => null;
     return f;
   };
   const goal = mk({ map: { id: 'e', nodes: [] } });

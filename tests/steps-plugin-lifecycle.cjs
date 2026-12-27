@@ -142,7 +142,7 @@ async function bootWithOrphan(migrated, { hideUntilScanned }) {
   plugin.manifest = { id: 'visual-agent-map', version: '0.0.0-test', dir: '' };
   const on = (name, handler) => { handlers.push([name, handler]); return {}; };
   plugin.app = { ...f.app, fileManager: f.app.fileManager,
-    metadataCache: { ...f.app.metadataCache, on: () => ({}) },
+    metadataCache: { ...f.app.metadataCache, on: (name, handler) => on(`cache ${name}`, handler) },
     vault: { ...f.app.vault, on, getAllLoadedFiles: () => [], getMarkdownFiles: () => f.app.vault.getMarkdownFiles().filter(file => state.scanned || file.path !== orphan.path) },
     workspace: { onLayoutReady: callback => layoutCallbacks.push(callback), on: () => ({}), getLeavesOfType: () => [], getActiveFile: () => null, getActiveViewOfType: () => null, layoutReady: false }, loadLocalStorage: () => null, saveLocalStorage() {} };
   plugin.loadData = async () => ({ migrated, structureVersion: 2, workspaceInitialized: true, noteStylesFolder: 'WS/Styles' });
@@ -154,6 +154,19 @@ async function bootWithOrphan(migrated, { hideUntilScanned }) {
   return { f, mapPath, orphan, plugin, bare, handlers, adoptCalls, layoutCallbacks, state, logs, fireLayout: () => { for (const callback of layoutCallbacks) callback(); } };
 }
 const resolvedNow = async promise => { let done = false; promise.then(() => { done = true; }); await delay(20); return done; };
+
+test('a map the user had renamed is known when its file is deleted, though Obsidian has forgotten its marks by then', async () => {
+  const t = await bootWithOrphan(true, { hideUntilScanned: false });
+  await t.plugin.ready;
+  const at = t.mapPath.replace('/Map.md', '/My trip.md');
+  await t.f.app.vault.rename(t.f.app.vault.getAbstractFileByPath(t.mapPath), at);
+  const file = t.f.app.vault.getAbstractFileByPath(at);
+  t.f.contents.delete(at); // what getFileCache finds now: nothing
+  const was = { frontmatter: { 'visual-agent-map': true } };
+  for (const [name, handler] of t.handlers) { if (name === 'delete') { try { handler(file); } catch { /* views are irrelevant here */ } } if (name === 'cache deleted') handler(file, was); }
+  assert.deepEqual([...t.bare.externalDeletedMaps], [at]);
+  t.bare.onunload();
+});
 
 test('DX-orphan startup (migrated vault): ready does not wait for the layout; adoption runs after it, once, and a note staged later is not adopted by vault events or a mutate', async () => {
   const t = await bootWithOrphan(true, { hideUntilScanned: true });

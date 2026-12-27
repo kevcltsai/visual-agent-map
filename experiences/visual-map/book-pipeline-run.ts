@@ -717,8 +717,13 @@ export class BookPipelineRuns {
   /**
    * "Give up this book": only for a run that is stopped (or interrupted) or done, never beside a drive of the map. `takeOff` takes its own
    * tree and run off the map (one undoable step, no note written); else the run and its callouts go; other text and the backups stay.
+   * `textBack` first puts the text from before the book back on the cards, and says what the plan had written over on them.
    */
-  async abandon(mapPath: string, takeOff?: (runId: string) => Promise<boolean>): Promise<void> {
+  async abandon(
+    mapPath: string,
+    takeOff?: (runId: string) => Promise<boolean>,
+    textBack?: () => Promise<BookPipelineData["planWrote"]>
+  ): Promise<void> {
     return this.enter(mapPath, async drive => {
       if (this.ports.blocked(mapPath)) throw new BookPipelineRunError("blocked");
       await this.ports.mutate(async () => {
@@ -728,8 +733,9 @@ export class BookPipelineRuns {
         if (found.kind === "absent") throw new BookPipelineRunError("missing");
         if (found.kind === "unusable") throw new BookPipelineRunError("unusable");
         if (takeOff && (await takeOff(found.data.runId))) return void this.last.delete(mapPath);
+        const planned = { ...(await textBack?.()), ...found.data.planWrote };
         // The plan's traces on cards whose chapter was not written go first: afterwards no record is left to find them by.
-        if (found.data.planWrote) await this.restorePlanned(drive, found.data.planWrote, map.nodes);
+        await this.restorePlanned(drive, planned, map.nodes);
         // The run's callouts go before the run does: afterwards no order is left to find them by.
         await this.ports.callouts?.clear(mapPath);
         if (this.dead(drive)) return;

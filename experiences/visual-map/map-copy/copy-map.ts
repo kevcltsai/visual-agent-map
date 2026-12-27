@@ -8,6 +8,7 @@ import { rewriteCopiedLinks, type ResolveLink } from "../../../core/copy-links";
 import { copyAttachments, mapAttachmentPaths } from "../../../core/duplicate-attachments";
 import { withLegacyRegionHeld } from "../../../core/legacy-ai-card";
 import { splitFrontmatter } from "../../../core/link-rewrite";
+import { mapFileIn } from "../../../core/map-file-in";
 import { mapPool, NOTE_READS } from "../../../core/map-pool";
 import type { PendingCopy, PendingNote } from "../../../core/pending-notes";
 import { frontmatter } from "../../../core/repository-frontmatter";
@@ -186,8 +187,8 @@ export async function finishCopies(repo: Repository, copies: readonly PendingCop
   for (const copy of copies) {
     const found = maps.find(({ map }) => map.id === copy.mapId);
     if (!found) {
-      // A Map.md that is there but does not read now may be this one: it is asked again at the next start.
-      if (repo.app.vault.getAbstractFileByPath(`${copy.root}/Map.md`)) continue;
+      // A map file that is there but does not read now may be this one: it is asked again at the next start.
+      if (mapFileIn(repo.app, copy.root)) continue;
       await dropUnpublished(repo, copy);
       await repo.pendingNotes.end(copy);
       continue;

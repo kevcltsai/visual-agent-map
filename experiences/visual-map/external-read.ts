@@ -3,6 +3,7 @@ import { mapPool, NOTE_READS } from "../../core/map-pool";
 import { legacyNoteWithoutManaged } from "../../core/legacy-ai-card";
 import { isMapFile, noteAuthor } from "../../core/note-author";
 import {
+  AUTHOR_ORDER,
   notePicker,
   PICK_CHARACTER_LIMIT,
   PICK_MAX_NOTES,
@@ -219,7 +220,7 @@ async function pickedNotes(
       taken.set(index, [...(taken.get(index) ?? []), topic]);
     }
   }
-  const chosen = [...taken.keys()];
+  const chosen = [...taken.keys()].sort((a, b) => AUTHOR_ORDER[notes[a].author] - AUTHOR_ORDER[notes[b].author]);
   const contents = await mapPool(chosen, NOTE_READS, index =>
     noteText(candidates[index].file, candidates[index], request)
   );

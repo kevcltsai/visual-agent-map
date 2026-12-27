@@ -150,6 +150,13 @@ test('the AI\'s notes are labelled, picked or whole; without one the prompt is w
   const text = refs.referenceBatches((await read(w, [{ path: w.brain, label: 'Brain' }], { topics })).groups).join('\n');
   assert.ok(!text.includes('earlier AI')); assert.match(text, /external Markdown; cite the exact path as plain text[^;]/);
 }));
+test('the user\'s notes stand before the AI\'s in the prompt, also over several cards', inWorld(async w => {
+  put(path.join(w.brain, 'a.md'), '---\n誰寫的: AI 寫的\n---\n間隔重複'); put(path.join(w.brain, 'b.md'), '間隔重複'); put(path.join(w.brain, 'c.md'), '番茄工作法');
+  const order = groups => plain(groups.flatMap(group => group.documents.map(document => document.path.split('/').pop())));
+  assert.deepEqual(order((await read(w, [auto(w.brain)], { topics: [{ own: '間隔重複' }] })).groups), ['b.md', 'a.md']);
+  const topics = [{ card: 'x', own: '間隔重複' }, { card: 'y', own: '番茄工作法' }];
+  assert.deepEqual(order((await read(w, [auto(w.brain)], { topics })).groups), ['b.md', 'c.md', 'a.md']);
+}));
 test('nothing is written into the other vault and no path of it goes out', inWorld(async w => {
   put(path.join(w.brain, 'a.md'), `間隔重複 ${w.brain}/a.md`); put(path.join(w.brain, 'sub', 'b.md'), '間隔重複');
   const state = dir => fs.readdirSync(dir, { recursive: true }).sort().map(name => { const at = path.join(dir, name), info = fs.statSync(at); return [name, info.mtimeMs, info.isFile() ? fs.readFileSync(at, 'utf8') : '']; });

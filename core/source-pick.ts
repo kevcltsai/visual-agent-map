@@ -25,7 +25,8 @@ export interface PickTopic {
 
 /** Who wrote a note, as far as its text tells: a note without any mark is the user's. */
 export type NoteAuthor = "user" | "unsure" | "ai";
-const TIER: Record<NoteAuthor, number> = { user: 0, unsure: 1, ai: 2 };
+/** The order notes are chosen and handed over in: the user's own first, the AI's last. */
+export const AUTHOR_ORDER: Record<NoteAuthor, number> = { user: 0, unsure: 1, ai: 2 };
 
 const STOP_WORDS = new Set(
   "the and for with from that this are was were what which when where who how why can could should would does did has have had not but you your our their its his her into onto about than then them they there here also only over under between more most some any all each per via use used using get new one two is it in on of to a an or as at be by do if so we no up my me i".split(
@@ -202,7 +203,10 @@ export function notePicker(topics: readonly PickTopic[]): NotePicker {
       return scored
         .filter(item => item.score >= best * RELATIVE_FLOOR)
         .sort(
-          (a, b) => TIER[notes[a.index].author] - TIER[notes[b.index].author] || b.score - a.score || a.index - b.index
+          (a, b) =>
+            AUTHOR_ORDER[notes[a.index].author] - AUTHOR_ORDER[notes[b.index].author] ||
+            b.score - a.score ||
+            a.index - b.index
         )
         .map(item => item.index);
     },

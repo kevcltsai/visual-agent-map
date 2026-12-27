@@ -23,6 +23,7 @@ export const files = [
   "tests/prompt-monitor-timing.cjs",
   "tests/prompt-snapshots.cjs",
   "tests/quiet-limits.mjs",
+  "tests/quiet-stops.mjs",
   "tests/replay.cjs",
   "tests/screen-marks.mjs",
   "tests/step-runner.cjs",

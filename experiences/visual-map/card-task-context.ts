@@ -518,8 +518,7 @@ export class CardTaskContext {
       mapPath,
       signal
     );
-    if (mapId !== undefined && (external.sources.length || own))
-      keepExternalReads(this.app, mapId, externalReads, externalUnreadable.length);
+    if (mapId !== undefined) keepExternalReads(this.app, mapId, externalReads, externalUnreadable.length);
     const roots = await externalScrubRoots(external.sources);
     return {
       groups: roots.length ? scrubReferenceGroups(groups, text => scrubExternalPaths(text, roots)) : groups,

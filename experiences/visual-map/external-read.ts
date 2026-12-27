@@ -47,6 +47,8 @@ export interface ExternalReadRequest {
   beside: boolean;
   /** This vault's own notes, searched together with the folders outside it. */
   own?: NotePlace;
+  /** Folders and maps of this vault that are too much to go in whole: searched too. */
+  places?: readonly NotePlace[];
 }
 
 /** A note in a place that is searched: `key` is one of a kind, `stamp` changes with its text, `name` is its path in that place. */
@@ -54,6 +56,8 @@ export interface PlacedNote {
   key: string;
   name: string;
   stamp: string;
+  /** The time of the last change, where notes are taken by it. */
+  changed?: number;
 }
 /** Where notes are picked from: a folder outside the vault, or this vault. */
 export interface NotePlace {
@@ -63,6 +67,11 @@ export interface NotePlace {
   text(note: PlacedNote, request: Pick<ExternalReadRequest, "signal" | "roots">): Promise<string | undefined>;
   document(note: PlacedNote, content: string): ReferenceDocument;
   group(documents: ReferenceDocument[]): ReferenceGroup;
+  /**
+   * The user chose this place itself, so a message no note of it matches (「整理這個資料夾」) still gets some: its notes in this order,
+   * as many as fit. Absent: nothing that fits, nothing goes in.
+   */
+  otherwise?: readonly PlacedNote[];
 }
 
 /** More than this many bytes fits no request of any task, so nothing is read to find out. */
@@ -123,11 +132,21 @@ const groupOf = (source: ExternalSource, documents: ReferenceDocument[], picked:
   ...(picked ? { picked: true as const } : {})
 });
 
+export const newestFirst = (notes: readonly PlacedNote[]): PlacedNote[] =>
+  [...notes].sort((a, b) => (b.changed ?? 0) - (a.changed ?? 0));
+
 function externalPlace(item: OpenSource): NotePlace {
   const files = new Map(item.listing.files.map(file => [file.absolute, file]));
+  const placed = item.listing.files.map(file => ({
+    key: file.absolute,
+    name: file.relative,
+    stamp: file.stamp,
+    changed: file.changed
+  }));
   return {
     label: item.source.label,
-    files: item.listing.files.map(file => ({ key: file.absolute, name: file.relative, stamp: file.stamp })),
+    files: placed,
+    ...(item.source.auto ? {} : { otherwise: newestFirst(placed) }),
     text: (note, request) => noteText(files.get(note.key)!, item, request),
     document: (note, content) => documentOf(item.source, files.get(note.key)!, content, false),
     group: documents => groupOf(item.source, documents, true)
@@ -162,7 +181,7 @@ export async function readExternalSources(
   const groups = whole?.groups ?? [];
   whole?.reads.forEach((read, label) => reads.set(label, read));
   const searched = (whole ? opened.filter(item => item.source.auto) : opened).map(externalPlace);
-  if (request.own) searched.unshift(request.own);
+  searched.unshift(...(request.own ? [request.own] : []), ...(request.places ?? []));
   if (searched.length)
     groups.push(...(await pickedNotes(searched, { ...request, beside: request.beside || !!groups.length }, reads)));
   if (signal.aborted) throw aborted();
@@ -253,7 +272,9 @@ async function pickedNotes(
     await rest();
     let left = room;
     let count = 0;
-    for (const index of picker.rank(notes, topic)) {
+    const ranked = picker.rank(notes, topic);
+    // Only for a message: a card that nothing bears on is better written without the notes.
+    for (const index of ranked.length || !topics[topic].message ? ranked : unranked(places, candidates)) {
       const length = Math.min(notes[index].length, PICK_NOTE_CHARACTER_LIMIT);
       if (count >= PICK_MAX_NOTES) break;
       if (length > left) continue;
@@ -284,6 +305,12 @@ async function pickedNotes(
     reads.get(place.label)!.read.push({ name: file.name, part: content.length > PICK_NOTE_CHARACTER_LIMIT });
   });
   return [...documents].map(([place, list]) => place.group(list));
+}
+
+/** The candidates of the places the user chose themselves, in the order of each place. */
+function unranked(places: readonly NotePlace[], candidates: readonly Candidate[]): number[] {
+  const at = new Map(candidates.map(({ place, file }, index) => [`${places.indexOf(place)}\n${file.key}`, index]));
+  return places.flatMap((place, nth) => (place.otherwise ?? []).flatMap(({ key }) => at.get(`${nth}\n${key}`) ?? []));
 }
 
 /** What the last run of each map read, by source label, and how many places could not be opened. Kept while Obsidian is open, on nothing but this memory. */

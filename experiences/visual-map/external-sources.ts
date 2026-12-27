@@ -328,6 +328,8 @@ export interface ExternalFile {
   size: number;
   /** Changes when the file does. */
   stamp: string;
+  /** The time of the last change. */
+  changed: number;
 }
 /** A note, or a folder (its name ends with `/`), that is left out while the rest is read. The name is relative to the source. */
 export interface ExternalSkip {
@@ -383,7 +385,11 @@ export async function listExternalSource(
     const infos = await mapPool(notes, NOTE_READS, async note => {
       if (signal.aborted) throw aborted();
       return lstat(note.absolute).then(
-        info => ({ size: info.size, stamp: `${info.ino}:${info.size}:${info.mtimeMs}:${info.ctimeMs}` }),
+        info => ({
+          size: info.size,
+          changed: info.mtimeMs,
+          stamp: `${info.ino}:${info.size}:${info.mtimeMs}:${info.ctimeMs}`
+        }),
         () => null
       );
     });

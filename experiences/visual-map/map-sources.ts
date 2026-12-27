@@ -10,7 +10,14 @@ import {
 import type { MapDocument } from "../../map-model";
 import { setFrontmatterKeys } from "../../core/repository-frontmatter";
 import { legacyNoteWithoutManaged } from "../../core/legacy-ai-card";
-import { readExternalSources, type ExternalRead, type ExternalReadRequest } from "./external-read";
+import {
+  newestFirst,
+  readExternalSources,
+  type ExternalRead,
+  type ExternalReadRequest,
+  type NotePlace,
+  type PlacedNote
+} from "./external-read";
 import { externalScrubRoots, type ExternalScope, type ExternalSource } from "./external-sources";
 
 /**
@@ -147,12 +154,38 @@ async function readFiles(
   return documents;
 }
 
+const textPaths = (groups: readonly ReferenceGroup[]): string[] =>
+  groups.flatMap(group => group.documents.map(document => document.path));
+
+/** What a folder or a map of this vault is filed under among the reads of a run. */
+export const sourceReadLabel = ({ kind, path }: MapSource): string => `${kind}:${path}`;
+
+/** A folder or a map of this vault that is too much to go in whole, as a place to pick notes from. Its texts were just read. */
+function vaultPlace(app: App, source: MapSource, whole: ReferenceGroup): NotePlace {
+  const documents = new Map(whole.documents.map(document => [document.path, document]));
+  const files = whole.documents.map(({ path, content }): PlacedNote => {
+    const file = app.vault.getAbstractFileByPath(path);
+    const changed = file instanceof TFile ? (file.stat?.mtime ?? 0) : 0;
+    return { key: `source:${path}`, name: path, stamp: `${changed}:${content.length}`, changed };
+  });
+  return {
+    label: sourceReadLabel(source),
+    files,
+    text: note => Promise.resolve(documents.get(note.name)?.content),
+    document: (note, content) => ({ ...documents.get(note.name)!, content }),
+    group: picked => ({ ...whole, documents: picked, picked: true }),
+    // A map's cards are in the order of the map, its first card first.
+    otherwise: source.kind === "map" ? files : newestFirst(files)
+  };
+}
+
 const baseName = (path: string): string => path.split("/").at(-1) || path;
 
 /**
  * Turns a map's saved sources into the reference groups a task starts with (same shape the old picker produced:
  * group id `map:<id>`, `folder:<path>`, `files:<path>`; documents vault-relative with `external: false`). A `map:`
- * entry equal to the current map is dropped. An entry whose path is missing or cannot be read is skipped and listed in
+ * entry equal to the current map is dropped. Folders and maps that are together too much for one request are not sent whole: the
+ * notes that bear on the task are picked from them, as from a folder outside the vault. An entry whose path is missing or cannot be read is skipped and listed in
  * `unreadable`; missing or unreadable notes inside an existing folder or map are skipped quietly. Rejects with an
  * AbortError when the signal aborts, so the caller sends no request. External folders (`deps.external`) come after the
  * vault sources, one group each named by its label (whole, or the notes picked for the task: external-read.ts); one that cannot be
@@ -169,8 +202,14 @@ export async function resolveMapSources(
   externalUnreadable: ExternalSource[];
   externalReads: Map<string, ExternalRead>;
 }> {
-  const groups: ReferenceGroup[] = [];
+  let groups: ReferenceGroup[] = [];
   const unreadable: MapSource[] = [];
+  const many = new Map<ReferenceGroup, MapSource>();
+  const addMany = (source: MapSource, group: ReferenceGroup): void => {
+    if (!group.documents.length) return;
+    groups.push(group);
+    many.set(group, source);
+  };
   for (const source of sources) {
     if (signal.aborted) throw aborted();
     if (source.kind === "vault" || (source.kind === "map" && source.path === currentMapPath)) continue;
@@ -179,13 +218,12 @@ export async function resolveMapSources(
       if (source.kind === "folder") {
         if (!(item instanceof TFolder)) throw new Error("missing folder");
         const documents = await readFiles(deps.app, markdownFiles(item), signal, true);
-        if (documents.length)
-          groups.push({
-            id: `folder:${source.path}`,
-            name: item.name || baseName(source.path),
-            location: source.path,
-            documents
-          });
+        addMany(source, {
+          id: `folder:${source.path}`,
+          name: item.name || baseName(source.path),
+          location: source.path,
+          documents
+        });
       } else if (source.kind === "file") {
         if (!(item instanceof TFile) || item.extension.toLowerCase() !== "md") throw new Error("missing file");
         groups.push({
@@ -201,22 +239,41 @@ export async function resolveMapSources(
           .map(node => deps.app.vault.getAbstractFileByPath(node.path))
           .filter((file): file is TFile => file instanceof TFile && file.extension.toLowerCase() === "md");
         const documents = await readFiles(deps.app, files, signal, false);
-        if (documents.length) groups.push({ id: `map:${map.id}`, name: map.title, location: source.path, documents });
+        addMany(source, { id: `map:${map.id}`, name: map.title, location: source.path, documents });
       }
     } catch (error) {
       if (signal.aborted || (error instanceof Error && error.name === "AbortError")) throw aborted();
       unreadable.push(source);
     }
   }
-  if (!deps.external?.sources.length && !deps.external?.own)
+  if (!deps.external)
     return { groups: dedupeReferenceGroups(groups), unreadable, externalUnreadable: [], externalReads: new Map() };
-  const { sources: folders, ...external } = deps.external;
+  const { sources: folders, own, fits, ...external } = deps.external;
+  const textsOf = (list: readonly ReferenceGroup[]): string[] =>
+    dedupeReferenceGroups([...list]).flatMap(group => group.documents.map(document => document.content));
+  const places: NotePlace[] = [];
+  if (many.size && !fits(textsOf(groups))) {
+    // A note that goes in whole, or that two of the places hold, is a candidate once.
+    const taken = new Set(textPaths(groups.filter(group => !many.has(group))));
+    for (const [group, source] of many) {
+      const documents = group.documents.filter(({ path }) => !taken.has(path));
+      documents.forEach(({ path }) => taken.add(path));
+      if (documents.length) places.push(vaultPlace(deps.app, source, { ...group, documents }));
+    }
+    groups = groups.filter(group => !many.has(group));
+  }
+  const placed = new Set(places.flatMap(place => place.files.map(file => file.name)));
+  const whole = textsOf(groups);
   // An external folder may be another vault: a Living Node note there reaches the model only as its model view.
   const outside = await readExternalSources(folders, {
     ...external,
+    // What the vault's own sources take of a request is taken already.
+    fits: texts => fits([...whole, ...texts]),
+    ...(own ? { own: { ...own, files: own.files.filter(file => !placed.has(file.name)) } } : {}),
+    places,
     signal,
     roots: await externalScrubRoots(folders),
-    beside: groups.some(group => group.documents.length)
+    beside: whole.length > 0
   });
   return {
     groups: dedupeReferenceGroups([...groups, ...outside.groups]),

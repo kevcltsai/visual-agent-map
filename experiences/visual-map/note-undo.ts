@@ -59,6 +59,28 @@ const valueOf = (note: Note, field: keyof Note): unknown =>
       : note[field];
 const differs = (a: unknown, b: unknown): boolean => JSON.stringify(a) !== JSON.stringify(b);
 
+type Mark = "researchOutline" | "webBasis" | "lastError";
+/**
+ * The marks a write of `patch` changed that the patch does not name: a new summary ends the mark of an outline sentence, the AI's text
+ * says anew what it rests on, a completed card has no error. Any other difference is of another writer (a run that ended meanwhile)
+ * and not for this undo to take back.
+ */
+export function followingMarks(patch: NotePatch, before: Note, after: Note): Mark[] {
+  const follow: Mark[] = [
+    ...(patch.summary !== undefined ? (["researchOutline"] as const) : []),
+    ...(patch.aiDetail ? (["webBasis"] as const) : []),
+    ...(patch.status === "completed" ? (["lastError"] as const) : [])
+  ];
+  return follow.filter(field => !(field in patch) && differs(valueOf(before, field), valueOf(after, field)));
+}
+/** The patch that puts these marks back as `before` has them, without those that somebody changed since the write (`after`). */
+export const marksBack = (marks: readonly Mark[], before: Note, after: Note, latest: Note): NotePatch =>
+  Object.fromEntries(
+    marks
+      .filter(field => !differs(valueOf(latest, field), valueOf(after, field)))
+      .map(field => [field, valueOf(before, field)])
+  );
+
 /** True when an undo sees no difference between the two: a write may then join the step that ended with `a`. */
 export const sameForUndo = (a: Note, b: Note): boolean =>
   TRACKED.every(field => !differs(valueOf(a, field), valueOf(b, field)));

@@ -283,13 +283,13 @@ test('A3 range: the menu replaces the range with the selected topics in one step
   assert.deepEqual((await h.onDisk())[0].members, [h.ids.b, h.ids.c]);
 });
 
-test('A3 clean-up: a member moved to another parent or removed shrinks or removes the bracket in the same step; undo restores both', async () => {
+test('A3 clean-up: a moved or removed member leaves the bracket, and it follows once all of them moved, in the same step; undo restores both', async () => {
   const h = await harness({ build: ids => [{ id: 's1', kind: 'summary', parentId: ids.root, members: [ids.b, ids.c], text: 'x' }] });
   const past = h.view.history.past.length;
   await h.view.mapWrite.mapChange(map => { map.nodes.find(n => n.id === h.ids.c).parentId = h.ids.a; }, false);
   assert.deepEqual((await h.onDisk())[0].members, [h.ids.b], 'a moved member leaves the bracket');
   await h.view.mapWrite.mapChange(map => { map.nodes.find(n => n.id === h.ids.b).parentId = h.ids.a; }, false);
-  assert.deepEqual(await h.onDisk(), [], 'no member left: the bracket goes');
+  assert.deepEqual((await h.onDisk()).map(({ parentId, members, text }) => ({ parentId, members, text })), [{ parentId: h.ids.a, members: [h.ids.b, h.ids.c], text: 'x' }], 'all of them moved there: the bracket stands over them again');
   assert.equal(h.view.history.past.length, past + 2);
   await h.view.historyTravel.travel(false);
   assert.deepEqual((await h.onDisk())[0].members, [h.ids.b]);

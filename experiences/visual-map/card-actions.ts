@@ -29,6 +29,7 @@ export type CardActionId =
   | "open-note"
   | "related"
   | "refit"
+  | "export-notes"
   | "split"
   | "copy-as-map"
   | "copy-as-map-bare"
@@ -130,6 +131,8 @@ export interface CardActionHost {
   /** B13: shows the card's branch alone (enterBranchFocus); leaves it (exitBranchFocus). */
   enterBranchFocus(node: MapNode): void;
   exitBranchFocus(): void;
+  /** 「匯出成筆記」: the card and all below it are offered as notes of their own (note-export/). */
+  exportNotes(node: MapNode): void;
   /** 「拆成另一張心智圖」: the card and all below it become a map of their own (branch-split.ts). */
   splitOff(node: MapNode): void;
   /** 「複製成新的心智圖」: the card and all below it copied to a map of their own, with or without their notes (map-copy/). */
@@ -672,6 +675,18 @@ const ACTIONS: readonly CardAction[] = [
     run: (ctx, options) => {
       if (options?.menu) ctx.host.fillAddMenu(options.menu, card(ctx));
     }
+  },
+  {
+    id: "export-notes",
+    titleKey: "ui.note_export_action",
+    icon: "file-output",
+    scope: ["card"],
+    surfaces: ["context"],
+    order: 161,
+    group: 4,
+    applies: ctx => !ctx.aimMap,
+    available: ctx => gate(ctx, CARD),
+    run: ctx => ctx.host.exportNotes(card(ctx))
   },
   {
     id: "split",

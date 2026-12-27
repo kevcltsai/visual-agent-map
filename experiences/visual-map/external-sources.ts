@@ -50,7 +50,7 @@ export function setExternalSourcesDir(dir: string | undefined): void {
   dirOverride = dir;
 }
 
-function deviceDir(): string {
+export function deviceDir(): string {
   if (dirOverride) return dirOverride;
   const home = homedir();
   const os = platform();

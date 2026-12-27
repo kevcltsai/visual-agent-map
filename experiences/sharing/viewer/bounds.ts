@@ -1,5 +1,7 @@
-// What "show all" shows: everything that is drawn, measured on the screen.
+// The camera of the page, and what "show all" shows: everything that is drawn, measured on the screen.
 import { CARD_WIDTH } from "../../../map-graph";
+import { bottomInsetFromRects, fitViewport, NAME_ROOM, type MapViewport } from "../../visual-map/viewport-inset";
+import { SWITCH_MIN_ZOOM, TOOLS_MIN_ZOOM } from "../../visual-map/zoom-tier";
 import type { ViewerText } from "./text-data";
 
 interface Box {
@@ -19,8 +21,32 @@ export interface Drawn {
   levels: { boxes(): readonly Box[]; holds(id: string): boolean } | null;
 }
 
+/** Puts the camera on the stage, and on the page what the stylesheet decides by the zoom. */
+export function applyCamera(
+  viewport: HTMLElement,
+  stage: HTMLElement,
+  { x, y, zoom }: { x: number; y: number; zoom: number },
+  hasNamedLines: boolean
+): void {
+  viewport.classList.toggle("is-zoomed-out", zoom < TOOLS_MIN_ZOOM);
+  viewport.classList.toggle("is-zoomed-far", zoom < SWITCH_MIN_ZOOM);
+  stage.style.setProperty("--vam-zoom", String(Math.min(zoom, 1)));
+  stage.style.transform = `translate(${x}px, ${y}px) scale(${zoom})`;
+  // Only a file that has named lines carries the attribute: a plain file keeps its page unchanged.
+  if (hasNamedLines && zoom < 0.6) stage.setAttribute("data-relation-labels", "hidden");
+  else stage.removeAttribute("data-relation-labels");
+}
+
+/** The camera that shows everything; null when nothing is drawn. `least`: 「顯示全部」 was pressed, so it goes that far and keeps off the buttons (`bar`). */
+export function wholeCamera(drawn: Drawn, canvas: HTMLElement, bar: HTMLElement, least?: number): MapViewport | null {
+  const bounds = drawnBounds(drawn);
+  const size = { width: canvas.clientWidth, height: canvas.clientHeight };
+  const bottom = least ? bottomInsetFromRects(canvas.getBoundingClientRect().bottom, bar.getBoundingClientRect()) : 0;
+  const top = least && drawn.levels ? NAME_ROOM : 0;
+  return bounds && fitViewport(bounds, size, { top, right: 0, bottom, left: 0 }, undefined, undefined, least);
+}
 /** Null when nothing is drawn. */
-export function drawnBounds(drawn: Drawn): { minX: number; minY: number; maxX: number; maxY: number } | null {
+function drawnBounds(drawn: Drawn): { minX: number; minY: number; maxX: number; maxY: number } | null {
   const { cards, images, texts, textEls, summaryLayer, levels } = drawn;
   let minX = Infinity,
     minY = Infinity,

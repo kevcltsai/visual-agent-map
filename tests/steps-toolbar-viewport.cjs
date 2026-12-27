@@ -311,10 +311,15 @@ test('「顯示全部」 pressed: every card is on the canvas however big the ma
   assert.deepEqual({ ...big.view.map.viewport }, whole, 'zooming out there does not jump back in');
   big.view.mapCamera.zoomBy(1.05);
   assert.ok(Math.abs(big.view.map.viewport.zoom - whole.zoom * 1.05) < 1e-9, 'the wheel goes on from there');
+  big.view.mapCamera.zoomBy(1 / 1.2);
+  assert.ok(Math.abs(big.view.map.viewport.zoom - whole.zoom) < 1e-9, 'and back out as far as the whole map');
   big.view.mapCamera.zoomIn();
   assert.ok(Math.abs(big.view.map.viewport.zoom - 0.25) < 1e-9, 'one press of the button: titles can be read again');
   big.view.mapCamera.zoomIn();
   assert.ok(Math.abs(big.view.map.viewport.zoom - 0.3) < 1e-9);
+  big.view.mapCamera.showAll();
+  big.view.mapCamera.focusNode(big.nodes[1]);
+  assert.equal(big.view.map.viewport.zoom, 0.25, 'a search leads to a card one can see');
 });
 
 test('a map left as small as 「顯示全部」 made it opens again at the same place', () => {

@@ -4,14 +4,14 @@ import { t } from "./level-words";
 import type { MapDocument, MapNode } from "../../../map-model";
 import type { LayoutKind } from "../../../map-layout";
 import { treeTextNodes } from "../canvas-items";
-import { ZONE_TITLE, type Zone } from "../tree-zones";
-import { focusViewport, READABLE_ZOOM } from "../viewport-inset";
+import type { Zone } from "../tree-zones";
+import { anyBoxOffscreen, focusViewport, READABLE_ZOOM } from "../viewport-inset";
 import { CARD_WIDTH } from "../../../map-graph";
 import { cardActions, drawDots, followLink, markPassage, paintChips } from "./card-parts";
 import { drawFace, type LevelCard } from "./level-face";
 import { drawLevelLines, wholeLines } from "./level-lines";
 import type { CardSource, LevelViewHost } from "./level-host";
-import { BESIDE, WholeMeasure } from "./whole-measure";
+import { WholeMeasure } from "./whole-measure";
 import { LevelTree } from "./level-tree";
 import { LEAVING_ZOOM, sameCamera, fadeCut, slide, turnPage } from "./level-motion";
 import { KeptPictures, pictureStamp } from "./level-picture";
@@ -36,15 +36,15 @@ import {
   areaOf,
   closeGaps,
   fitsScreen,
-  FRAME_PAD,
-  inColumn,
-  pushClear,
   framed,
   hold,
+  inColumn,
+  pushClear,
   putBack,
+  smallerZones,
   type Held
 } from "./tree-column";
-import { LEVEL_FOOT, LEVEL_TOP, wholeLayout, type LevelBox, type WholeLayout } from "./whole-layout";
+import { BESIDE, LEVEL_FOOT, LEVEL_TOP, wholeLayout, type LevelBox, type WholeLayout } from "./whole-layout";
 
 type Camera = { x: number; y: number; zoom: number };
 
@@ -1258,20 +1258,14 @@ export class LevelView {
       : [];
   }
   /**
-   * The whole map: closes the card being read; one tree alone takes the size it was laid out for. `whole`: 「顯示全部」 was pressed, so
-   * that size counts only where all of it is in sight then. False: the caller frames {@link boxes}.
+   * The whole map, without the card being read; one tree alone at the size it was laid out for. `whole`: 「顯示全部」 was pressed, so only
+   * where all of it is in sight then, with no chat over the map (`covered`). False: the caller frames {@link boxes}.
    */
-  frameAll(whole = false): boolean {
+  frameAll(whole = false, covered = false): boolean {
     if (!this.active) return false;
-    if (this.reading) {
-      this.back(true);
-      if (!whole) return true;
-    }
+    if (this.reading && this.back(true) && !whole) return true;
     if (this.trees.size > 1 || this.others().length) return false;
-    const { viewportEl } = this.host.mapCanvas();
-    const [layout] = [...this.trees.values()].map(shown => shown.layout);
-    if (whole && viewportEl && layout && !fitsScreen(layout, viewportEl.clientWidth - BESIDE, viewportEl.clientHeight))
-      return false;
+    if (whole && (covered || !fitsScreen([...this.trees.values()][0], this.host.mapCanvas().viewportEl))) return false;
     this.frame();
     return true;
   }
@@ -1321,29 +1315,14 @@ export class LevelView {
     const shown = this.trees.get(rootId);
     if (!viewportEl || !this.map || !shown?.layout || !this.was) return;
     const box = shown.layout.boxes.get(this.lastShown(shown.tree, shown.layout, this.was))!;
-    const { x, y, zoom } = this.map.viewport;
-    const left = (box.x + shown.at.x) * zoom + x,
-      top = (box.y + shown.at.y) * zoom + y;
-    if (
-      left < 0 ||
-      top < 0 ||
-      left + box.w * zoom > viewportEl.clientWidth ||
-      top + box.h * zoom > viewportEl.clientHeight
-    )
-      this.frame(rootId);
+    const at = { ...box, x: box.x + shown.at.x, y: box.y + shown.at.y };
+    const size = { width: viewportEl.clientWidth, height: viewportEl.clientHeight };
+    if (anyBoxOffscreen([at], this.map.viewport, size)) this.frame(rootId);
   }
   // ---- What belongs to the map around it ----
-
   /** The areas behind the trees: this view's trees take less room. */
   zones(zones: readonly Zone[]): readonly Zone[] {
-    if (!this.active) return zones;
-    return zones.map(zone => {
-      const shown = this.trees.get(zone.rootId);
-      if (!shown?.layout) return zone;
-      const { x, y, w, h } = areaOf(shown.at, shown.layout);
-      const pad = FRAME_PAD;
-      return { ...zone, rect: { x: x - pad, y: y - pad - ZONE_TITLE, w: w + 2 * pad, h: h + 2 * pad + ZONE_TITLE } };
-    });
+    return this.active ? smallerZones(zones, this.trees) : zones;
   }
   /** The map's own cards of these trees are hidden before they are measured: hidden after it, the browser styles them all again. */
   hideCards(): void {

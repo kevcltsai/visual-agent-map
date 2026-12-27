@@ -29,6 +29,7 @@ import {
 } from "./flow-layout";
 import { drawNames } from "./reading-flow";
 import {
+  BESIDE,
   LEVEL_FOOT,
   LEVEL_TOP,
   saidLayout,
@@ -38,8 +39,6 @@ import {
   type WholeLayout
 } from "./whole-layout";
 
-/** The tabs of a tree (plain-tab-bar.ts) stand right of it. */
-export const BESIDE = 40;
 /** Less than a row of cards is no reason for columns that are less even. */
 const CLEARLY = 40;
 /** The title of a topic with what is around its words, and one line of its conclusion. */

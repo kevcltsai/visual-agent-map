@@ -13,7 +13,7 @@ import type { LevelView } from "./levels/level-view";
 import { type MapCanvas } from "./map-canvas";
 import { type MapLayout, TEXT_NODE_HEIGHT } from "./map-layout";
 import { type MapDocument, type MapNode, visibleNodes } from "../../map-model";
-import { nextZoomTier, TOOLS_MIN_ZOOM } from "./zoom-tier";
+import { nextZoomTier, SWITCH_MIN_ZOOM, TOOLS_MIN_ZOOM } from "./zoom-tier";
 import { t } from "../../i18n";
 import {
   isObscured,
@@ -27,6 +27,9 @@ import {
   rectsIntersect,
   focusViewport,
   FIT_MIN_ZOOM,
+  NAME_ROOM,
+  readableAt,
+  zoomAround,
   fitViewport,
   anyBoxOffscreen,
   stepIn
@@ -37,7 +40,6 @@ import { type ImageItem, type AnnotatedImageItem, isAnnotatedImage, type TextIte
 import { ringMembers } from "./image-ring";
 import { TEXT_NODE_WIDTH } from "./text-node-layer";
 import { summaryTextBox } from "./summary-bracket-geometry";
-import { BESIDE } from "./levels/whole-measure";
 import { computeTidy } from "./layout-preview";
 import { cardsOverlapAny } from "../../map-layout";
 import type VisualAgentMapPlugin from "../../main";
@@ -140,6 +142,7 @@ export class MapCamera {
     }
     // Below this zoom the tool rows are hidden (they would cover neighbouring cards), see styles.css.
     this.mapCanvas.viewportEl?.toggleClass("is-zoomed-out", zoom < TOOLS_MIN_ZOOM);
+    this.mapCanvas.viewportEl?.toggleClass("is-zoomed-far", zoom < SWITCH_MIN_ZOOM);
     // Below this zoom the edge button's words are wider than the gap to the next column: only its plus stays, see styles.css.
     this.mapCanvas.viewportEl?.toggleClass("is-edge-tight", zoom < EDGE_WORDS_MIN_ZOOM);
     if (!tierChanged) return;
@@ -272,15 +275,10 @@ export class MapCamera {
   zoomBy(factor: number, point?: { x: number; y: number }): void {
     if (!this.map || !this.mapCanvas.viewportEl || this.host.levels().reading) return;
     const center = point ?? {
-        x: this.mapCanvas.viewportEl.clientWidth / 2,
-        y: this.mapCanvas.viewportEl.clientHeight / 2
-      },
-      v = this.map.viewport;
-    const zoom = Math.min(2, Math.max(Math.min(FIT_MIN_ZOOM, v.zoom), v.zoom * factor)),
-      ratio = zoom / v.zoom;
-    v.x = center.x - (center.x - v.x) * ratio;
-    v.y = center.y - (center.y - v.y) * ratio;
-    v.zoom = zoom;
+      x: this.mapCanvas.viewportEl.clientWidth / 2,
+      y: this.mapCanvas.viewportEl.clientHeight / 2
+    };
+    this.map.viewport = zoomAround(this.map.viewport, factor, center, this.wentOut);
     this.transform();
     this.saveViewport();
   }
@@ -406,7 +404,7 @@ export class MapCamera {
         ? { x: target.x + (card.offsetWidth || (target.width ?? CARD_WIDTH)) / 2, y: target.y + card.offsetHeight / 2 }
         : { x: target.x + (target.width ?? CARD_WIDTH) / 2, y: target.y + 80 };
     this.map.viewport = focusViewport(
-      this.map.viewport,
+      readableAt(this.map.viewport),
       centre,
       { width: this.mapCanvas.viewportEl.clientWidth, height: this.mapCanvas.viewportEl.clientHeight },
       this.canvasInsets()
@@ -434,7 +432,7 @@ export class MapCamera {
     const [only, floor, whole] = [this.fitOnly, this.fitFloor, this.fitWhole];
     if (this.holdCamera(() => (only ? this.fitCards(only, floor) : whole ? this.showAll() : this.fit()))) return;
     const levels = this.host.levels();
-    if (only ? [...only].some(id => levels.holds(id)) : levels.frameAll(whole)) return;
+    if (only ? [...only].some(id => levels.holds(id)) : levels.frameAll(whole, this.canvasInsets().left > 0)) return;
     const nodes = this.keyboardNav.canvasNodes().filter(n => !levels.holds(n.id) && (!only || only.has(n.id)));
     const images = (this.map.canvasItems ?? []).filter(
       (item): item is ImageItem | AnnotatedImageItem => item.kind === "image" || isAnnotatedImage(item)
@@ -491,13 +489,20 @@ export class MapCamera {
     const fitBounds = { minX, minY, maxX, maxY };
     const fitSize = { width: this.mapCanvas.viewportEl.clientWidth, height: this.mapCanvas.viewportEl.clientHeight };
     const fitInset = this.canvasInsets();
-    // The tabs of a tree stand right of it.
-    if (whole && levels.boxes().length) fitInset.right += BESIDE;
+    if (whole) {
+      // On a narrow map 「說明」 stands above the zoom bar, over the cards.
+      const [help, canvas] = [".vam-legend-button", ".vam-viewport"].map(selector =>
+        this.contentEl?.querySelector<HTMLElement>(selector)?.getBoundingClientRect?.()
+      );
+      if (canvas) fitInset.bottom = Math.max(fitInset.bottom, bottomInsetFromRects(canvas.bottom, help));
+      if (levels.boxes().length) fitInset.top += NAME_ROOM;
+    }
     // The central card: when the zoom floor cannot take in the whole width, the frame starts on its side.
     const rootIndex = nodes.findIndex(n => !n.parentId);
     const rootBox = rootIndex >= 0 ? boxes[rootIndex] : undefined;
     const anchor = rootBox ? { x: rootBox.x + rootBox.w / 2, y: rootBox.y + rootBox.h / 2 } : undefined;
     this.map.viewport = fitViewport(fitBounds, fitSize, fitInset, undefined, anchor, whole ? SMALLEST_ZOOM : floor);
+    if (whole) this.wentOut = this.map.viewport.zoom;
     // transform() re-aligns the selected card's tool row, which may pan the canvas: not while the fitted viewport is being applied.
     this.canvasHold.framingViewport = true;
     try {
@@ -664,5 +669,7 @@ export class MapCamera {
   /** While set, `fit` frames only these cards (a reply's ring), not the whole map. */
   private fitOnly: ReadonlySet<string> | undefined;
   private fitWhole = false;
+  /** How far 「顯示全部」 went out last. */
+  private wentOut = FIT_MIN_ZOOM;
   private fitFloor: number | undefined;
 }

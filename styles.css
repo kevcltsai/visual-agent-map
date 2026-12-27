@@ -3265,7 +3265,9 @@ body:not(.show-view-header) .vam-book-reader-corner { display: block; }
 .vam-level-switch.is-fixed { left: 12px; top: 10px; z-index: 2; margin: 0; transform: none; }
 /* 完成選取 has the corner while cards are picked. */
 .vam-canvas:not(.is-level-picking) .is-selecting > .vam-level-switch.is-fixed { left: 58px; }
-.vam-level-switch.is-away { display: none; }
+.vam-viewport:not(.is-zoomed-far) > .vam-level-switch.is-away { display: none; }
+/* 「顯示全部」 of a big map: beside the tree's name it would be too small to press, so the one in the corner shows. */
+.vam-viewport.is-zoomed-far .vam-stage .vam-level-switch { visibility: hidden; }
 .vam-level-switch.is-cut { visibility: hidden; }
 .is-name > .vam-level-status:not(.vam-status-error), .vam-level-menu .is-name > .vam-level-status, .vam-card-name > .vam-level-status { width: 7px; overflow: hidden; font-size: 0; }
 /* What the AI does with it, where there is no room for words: turning (at work), a still ring (waits its turn), "!" (failed). */

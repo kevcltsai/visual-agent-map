@@ -5188,7 +5188,7 @@ integrationTest('B2 shallow research: researching 12 new cards waits as a plan; 
   h.control.reply = async () => ({ reply: 'I will build and research.', actions: [...refs.map(newCard), researchAct({ nodeIds: refs.map(r => `new:${r}`) })], rejected: [] });
   h.type('build and do a full research'); await h.view.chatTurns.control.sendMapChat();
   assert.equal(started.length, 0, 'nothing runs before Apply'); assert.equal(h.view.map.nodes.length, 4);
-  openDetails(h.view.chat.logEl); assert.match(visibleText(planCard(h)[0]), /Starts a full research of 12 cards/); assert.match(visibleText(planCard(h)[0]), /At most 72 AI calls/, 'pictures off (this test), Standard, diagrams on, the default style lets the AI decide the sections: 12 cards x 6 (sections, look-up, write, proofread, fix, charts); each is a tree of its own and the plan switch is off here, so the batch adds nothing');
+  openDetails(h.view.chat.logEl); assert.match(visibleText(planCard(h)[0]), /Starts a full research of 12 cards/); assert.match(visibleText(planCard(h)[0]), /At most 120 AI calls/, 'pictures off (this test), Standard, diagrams on, the default style lets the AI decide the sections: 12 cards x 10 (researchCardSteps without the picture search); each is a tree of its own and the plan switch is off here, so the batch adds nothing');
   planButton(h, 'apply').click(); await until(() => chat.pendingPlan() === null && !h.view.chatTurns.conversation.applying); await tick();
   assert.equal(started.length, 1); assert.equal(started[0].selected.length, 12); eq(started[0].request, standardRequest); assert.equal(h.view.map.nodes.length, 16);
 });
@@ -10939,27 +10939,27 @@ integrationTest('P2 view: the round label of an auto chain counts AI calls, neve
   assert.doesNotMatch(visibleText(label), /of 8/);
   const f = autoSwitch(); f.panel.begin('m'); f.panel.finish('r', []); f.panel.endChain('call_limit', 'More to do', undefined, 300); assert.match(f.panel.transcript().at(-1).chainNote.text, /Used 300 AI calls; stopping here\. Left: More to do\. To go on, say “continue”\./);
 });
-integrationTest('P2 view: the call budget counts across rounds - three rounds of 20 researched cards pass 300 calls in round 3 and that round gets a plan card ("call_budget")', async () => {
+integrationTest('P2 view: the call budget counts across rounds - three rounds of 12 researched cards pass 300 calls in round 3 and that round gets a plan card ("call_budget")', async () => {
   const h = await harness(); await h.view.mapWrite.hydrate(); h.view.chatTurns.state.setChatAutoApply(true); const chat = h.open(); const runs = researchStub(h);
-  // A researched card is at most 7 calls now (sections, look-up, write, proofread, fix, charts, picture search; the harness has Standard, diagrams and pictures on): a round of 20 is 1 + 140 = 141, round 2 ends at 282, round 3 would pass 300. (60 cards a round would already pass 300 in round 1, which ends the chain at call_limit.)
-  const round = tag => say(`Round ${tag}.`, [...Array.from({ length: 20 }, (_, i) => addRoot(`${tag}${i}`, `C${tag}${i}`)), researchAct({ nodeIds: Array.from({ length: 20 }, (_, i) => `new:${tag}${i}`), mode: 'standard' })], 'More');
+  // A researched card is at most 11 calls (researchCardSteps with sections, charts and pictures): a round of 12 is 1 + 132 = 133, round 2 ends at 266, round 3 would pass 300. (30 cards a round would already pass 300 in round 1, which ends the chain at call_limit.)
+  const round = tag => say(`Round ${tag}.`, [...Array.from({ length: 12 }, (_, i) => addRoot(`${tag}${i}`, `C${tag}${i}`)), researchAct({ nodeIds: Array.from({ length: 12 }, (_, i) => `new:${tag}${i}`), mode: 'standard' })], 'More');
   chainReplies(h, round('p'), round('q'), round('r'));
   h.type('full research'); await h.view.chatTurns.control.sendMapChat(); await until(() => runs.length === 1); settleRun(runs[0]); await until(() => runs.length === 2); settleRun(runs[1]); await until(() => chat.pendingPlan() !== null);
   assert.equal(h.control.requests.length, 3); assert.match(chat.pendingPlan().reasons.join(' '), /300 AI calls/); assert.equal(runs.length, 2, 'the third round started no research before Apply');
 });
-integrationTest('P2 view (k): a 59-chapter book - research for 59 cards, 59 summaries, a file made then edited, run to the end: done, no plan card, at most 300 calls; a delete in a later message still gets a card', async () => {
-  // Pictures and charts off: a researched card is at most 5 calls (sections, look-up, write, proofread, fix), so 59 chapters are 295 + the requests, which stays within 300 (with charts on, 59 x 6 = 354 would get a plan card, as it should).
+integrationTest('P2 view (k): a 32-chapter book - research for 32 cards, 32 summaries, a file made then edited, run to the end: done, no plan card, at most 300 calls; a delete in a later message still gets a card', async () => {
+  // Pictures and charts off: a researched card is at most 9 calls (researchCardSteps with sections), so 32 chapters are 288 + the requests, which stays within 300 (with charts on, 32 x 10 = 320 would get a plan card, as it should).
   const h = await harness(); await h.view.mapWrite.hydrate(); Object.assign(h.view.plugin.settings, { mapChatFindImages: false, addDiagramsAfterResearch: false }); h.view.chatTurns.state.setChatAutoApply(true); const chat = h.open(); const spy = chainSpy(chat); const runs = researchStub(h);
   let endedRun = null; const real = h.view.endChatRecordedProbe; void real; const realEnd = h.view.chatTurns.chain.endChatChain.bind(h.view.chatTurns.chain); h.view.chatTurns.chain.endChatChain = (run, ...rest) => { endedRun = { calls: run.state.calls, round: run.state.round }; return realEnd(run, ...rest); };
-  const refs = Array.from({ length: 59 }, (_, i) => `c${i}`);
+  const refs = Array.from({ length: 32 }, (_, i) => `c${i}`);
   chainReplies(h,
     say('Chapters.', [...refs.map((r, i) => addRoot(r, `Chapter ${i + 1}`, h.ids.root)), researchAct({ nodeIds: refs.map(r => `new:${r}`), mode: 'standard' })], 'Summaries and a file'),
-    () => say('Summaries.', h.view.map.nodes.filter(n => /^Chapter /.test(n.path.split('/').at(-1) ?? '') || /Chapter/.test(n.path)).slice(0, 59).map(n => ({ kind: 'update_summary', nodeId: n.id, summary: `S ${n.id.slice(0, 4)}` })), 'Write the file'),
+    () => say('Summaries.', h.view.map.nodes.filter(n => /^Chapter /.test(n.path.split('/').at(-1) ?? '') || /Chapter/.test(n.path)).slice(0, 32).map(n => ({ kind: 'update_summary', nodeId: n.id, summary: `S ${n.id.slice(0, 4)}` })), 'Write the file'),
     say('File.', [{ kind: 'create_md_file', path: 'Agent Workspace/Topics/map-a/Book.md', content: '# Book\n' }, { kind: 'edit_md_file', path: 'Agent Workspace/Topics/map-a/Book.md', find: 'Book', replace: 'The Book' }], ''));
   h.type('do a full research of the chapters and make the book'); await h.view.chatTurns.control.sendMapChat(); await until(() => runs.length === 1); settleRun(runs[0]); await until(() => h.view.chatTurns.chain.current === null && h.control.requests.length === 3, 8000);
-  eq(spy.reasons(), ['done']); assert.equal(chat.pendingPlan(), null, 'no plan card'); assert.equal(planCard(h).length, 0); assert.ok(endedRun.calls <= 300 && endedRun.calls >= 295, `calls ${endedRun.calls}`);
-  assert.equal(h.view.map.nodes.filter(n => /Chapter/.test(n.path)).length, 59);
-  assert.ok(runs[0].ids.length >= 59, 'every chapter was researched');
+  eq(spy.reasons(), ['done']); assert.equal(chat.pendingPlan(), null, 'no plan card'); assert.equal(planCard(h).length, 0); assert.ok(endedRun.calls <= 300 && endedRun.calls >= 288, `calls ${endedRun.calls}`);
+  assert.equal(h.view.map.nodes.filter(n => /Chapter/.test(n.path)).length, 32);
+  assert.ok(runs[0].ids.length >= 32, 'every chapter was researched');
   chainReplies(h, say('Delete.', [{ kind: 'delete_topic', nodeId: h.ids.c }], ''));
   h.type('now delete C'); await h.view.chatTurns.control.sendMapChat(); assert.ok(chat.pendingPlan(), 'a delete in a later message still gets a card');
 });

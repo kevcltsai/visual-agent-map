@@ -778,7 +778,7 @@ test('push hints: a summary bracket reaches as far as its line and text are draw
   const card = { isConnected: true, offsetWidth: 280, getBoundingClientRect: () => box(800, 2500, 280, 240), querySelectorAll: () => [] };
   const svg = { getBoundingClientRect: () => box(0, 0, 1, 1) }, line = { getBoundingClientRect: () => box(1090, 2500, 16, 240) }, text = { getBoundingClientRect: () => box(1112, 2600, 200, 30) };
   const bracket = { isConnected: true, children: [svg, text], querySelectorAll: sel => (assert.equal(sel, '.vam-summary-brace path, .vam-summary-text'), [line, text]) };
-  const map = { viewport: { x: 0, y: 0, zoom: 1 }, nodes: [{ id: 'a', parentId: null, x: 800, y: 2500 }], canvasItems: [{ id: 's', kind: 'summary', parentId: 'p', members: ['a'], text: 'S' }] };
+  const map = { viewport: { x: 0, y: 0, zoom: 1 }, nodes: [{ id: 'a', parentId: 'p', x: 800, y: 2500 }], canvasItems: [{ id: 's', kind: 'summary', parentId: 'p', members: ['a'], text: 'S' }] };
   const { decorations } = layout.pushHintsFor(map, new Map([['a', card]]), new Map([['s', bracket]]));
   assert.deepEqual(JSON.parse(JSON.stringify(decorations)), [{ members: ['a'], pad: { l: 0, t: 0, r: 232, b: 0 } }]);
 });
@@ -835,3 +835,48 @@ test('removing a branch closes its place for one card (a key, the menu, the AI c
     assert.deepEqual([...snapshot(h)].sort(), [...before].sort(), `${way}: undo`);
   }
 });
+
+// B22, B68: one card taken to another parent. Before, its old branch was laid out again as a whole, and a bracket that still named the
+// card was taken for a box across the whole map, which pushed everything in between tens of thousands of units away.
+const heights = { offsetWidth: 280, isConnected: true, querySelectorAll: () => [] };
+/** The cards and the bracket `item` as drawn on the screen, at zoom 1. */
+const drawn = (h, item) => {
+  const rect = (x, y, width, height) => ({ left: x, top: y, right: x + width, bottom: y + height, width, height });
+  const card = n => rect(n.x, n.y, 280, 180);
+  for (const n of h.view.map.nodes) { const at = card(n); h.view.mapCanvas.cardEls.set(n.id, { ...heights, getBoundingClientRect: () => at }); }
+  const over = item.members.map(id => card(h.view.map.nodes.find(n => n.id === id)));
+  const line = rect(Math.max(...over.map(r => r.right)) + 10, Math.min(...over.map(r => r.top)), 16, Math.max(...over.map(r => r.bottom)) - Math.min(...over.map(r => r.top)));
+  h.view.mapCanvas.summaryEls.set(item.id, { isConnected: true, children: [], querySelectorAll: () => [{ getBoundingClientRect: () => line }] });
+};
+for (const dir of ['right', 'left', 'down']) {
+  test(`B22 (${dir}): a card taken to another parent leaves the cards of its old branch where the user put them, but for the freed place`, async () => {
+    const h = await fixtureHarness(dir), map = h.view.map, id = h.id;
+    h.view.mapLayout.arrangeAll(map);
+    // Put by hand, further out than the layout would have it, with free room around.
+    const own = map.nodes.find(n => n.id === id('perf-b0-l0')), along = dir === 'down' ? 'y' : 'x', across = dir === 'down' ? 'x' : 'y';
+    own[along] += dir === 'left' ? -120 : 120;
+    const before = snapshot(h);
+    h.view.topicMove.moveWithin(map, id('perf-b0-l3'), id('perf-b4'));
+    const place = title => map.nodes.find(n => n.id === id(title));
+    const old = title => before.get(id(title));
+    assert.equal(place('perf-b0-l3').parentId, id('perf-b4'));
+    assert.equal(place('perf-b0-l0')[along], old('perf-b0-l0')[along === 'x' ? 0 : 1], 'the place the user gave it stays');
+    // The gap closes: the ones around it are nearer to each other than they were, and none lies on another.
+    const i = across === 'x' ? 0 : 1;
+    assert.ok(place('perf-b0-l4')[across] - place('perf-b0-l2')[across] < old('perf-b0-l4')[i] - old('perf-b0-l2')[i], 'the freed place closes');
+    assert.deepEqual(overlapPairs(h), []);
+  });
+
+  test(`B68 (${dir}): a card taken out of a bracket does not push the map apart`, async () => {
+    const h = await fixtureHarness(dir), map = h.view.map, id = h.id;
+    const item = { id: 's1', kind: 'summary', parentId: id('perf-b2'), members: ['l1', 'l2', 'l3'].map(leaf => id(`perf-b2-${leaf}`)), text: 'S', x: 0, y: 0 };
+    map.canvasItems = [item];
+    h.view.mapLayout.arrangeAll(map);
+    drawn(h, item);
+    const before = snapshot(h);
+    h.view.topicMove.moveWithin(map, id('perf-b2-l2'), id('perf-b0-l0'));
+    const far = map.nodes.filter(n => n.id !== id('perf-b2-l2')).map(n => Math.hypot(n.x - before.get(n.id)[0], n.y - before.get(n.id)[1]));
+    assert.ok(Math.max(...far) <= 700, `the furthest other card moved ${Math.round(Math.max(...far))}`);
+    assert.deepEqual(overlapPairs(h), []);
+  });
+}

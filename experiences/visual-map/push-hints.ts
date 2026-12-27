@@ -2,7 +2,7 @@
 import type { PushBox, PushDecoration } from "../../layouts/push";
 import { descendants, type MapNode } from "../../map-graph";
 import type { PushHints } from "../../map-layout";
-import type { CanvasItem, SummaryItem } from "./canvas-items";
+import { effectiveSummaryRange, type CanvasItem, type SummaryItem } from "./canvas-items";
 
 /** The parts of a map this reads. */
 interface Drawn {
@@ -64,12 +64,14 @@ export function pushHintsFor(
   for (const item of summaries) {
     const bracket = brackets.get(item.id);
     if (!bracket?.isConnected) continue;
-    const members = new Set<string>();
-    for (const id of item.members) {
-      members.add(id);
-      for (const below of descendants(map.nodes, id)) members.add(below);
-    }
-    const rects = [...members]
+    // Only the cards it stands over now. One that this change moved to another place is still named by it until the brackets are put
+    // right: counted in, the bracket would reach across the map and push everything in between, on and on (B68).
+    const withBranches = (ids: readonly string[]): Set<string> =>
+      new Set(ids.flatMap(id => [id, ...descendants(map.nodes, id)]));
+    const members = withBranches(effectiveSummaryRange(item, map.nodes));
+    if (!members.size) continue;
+    // Measured over the cards it was drawn around, where they still stand on the screen.
+    const rects = [...withBranches([...item.members, ...members])]
       .map(id => cards.get(id)?.getBoundingClientRect())
       .filter((rect): rect is DOMRect => !!rect && rect.width > 0);
     // The brace's own box is a dot at the map's origin (its line overflows it): only the line itself says where it is drawn.

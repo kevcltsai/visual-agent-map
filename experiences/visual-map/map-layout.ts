@@ -305,14 +305,14 @@ export class MapLayout {
    * Takes the branches under `topIds` off `map` and closes the places they took (layouts/close-gap.ts), their text blocks and
    * folded branches along: a map as tall as before with a third of it empty is hard to read. What each closed is handed back.
    */
-  removeBranches(map: MapDocument, topIds: readonly string[]): Map<string, ClosedGap> {
+  removeBranches(map: MapDocument, topIds: readonly string[], rows?: number): Map<string, ClosedGap> {
     const closed = new Map<string, ClosedGap>();
     const gone = new Set(topIds.flatMap(id => [id, ...descendants(map.nodes, id)]));
     this.withTexts(map, (nodes, options) => {
       let left = nodes;
       if (!map.aim)
         for (const id of topIds) {
-          const out = closeGap(left, id, options);
+          const out = closeGap(left, id, { ...options, rows });
           left = out.nodes;
           closed.set(id, out.closed);
         }
@@ -324,6 +324,10 @@ export class MapLayout {
   /** The branch `id` is back in `map`: the cards that came closer when it left make room again. */
   reopen(map: MapDocument, id: string, closed: ClosedGap, isBefore: (id: string) => boolean | undefined): void {
     if (!map.aim) this.withTexts(map, (nodes, options) => reopenGap(nodes, id, closed, options, isBefore));
+  }
+  /** `ids` came to `parentId` from another place of the map: only what has to make room for them moves (B22). */
+  arrangeMoved(map: MapDocument, parentId: string, ids: Set<string>): void {
+    this.arrangeBranch(map, parentId, ids, undefined, undefined, false, true);
   }
   /** Runs `work` on the cards of `map` and the text blocks that hang under them, and takes the places it gives. */
   private withTexts(map: MapDocument, work: (nodes: MapNode[], options: CloseGapOptions) => MapNode[]): void {
@@ -413,7 +417,9 @@ export class MapLayout {
     minTop?: number,
     sizes: TextSizes = { widthOf: this.textWidthOf, heightOf: this.cardHeightOf },
     /** A batch (a chat reply's cards, made one by one) never pans the view for the selected card. */
-    keepView = false
+    keepView = false,
+    /** See PushHints. */
+    spare = false
   ): void {
     // The selected card may be pushed by the arrangement: the view pans (only) so it stays where the eye was.
     const selectedId = this.selection?.state.selected;
@@ -428,7 +434,7 @@ export class MapLayout {
       minTop,
       layoutOf(map),
       sizes.widthOf,
-      pushHintsFor(map, this.mapCanvas.cardEls, this.mapCanvas.summaryEls)
+      { ...pushHintsFor(map, this.mapCanvas.cardEls, this.mapCanvas.summaryEls), spare }
     );
     this.take(map, out);
     const after = from && selectedId ? map.nodes.find(node => node.id === selectedId) : undefined;

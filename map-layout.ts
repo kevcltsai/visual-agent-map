@@ -405,6 +405,8 @@ export interface PushHints {
   decorations?: PushDecoration[];
   /** Cards the push must not move: ring members (text blocks are found by their empty path). */
   fixed?: ReadonlySet<string>;
+  /** Only what has to make room moves: a free space further on takes the push (see PushOptions.spare). */
+  spare?: boolean;
 }
 
 /** The sibling just before the first new card among the parent's older children, in array order; undefined if none. */
@@ -438,7 +440,8 @@ function pushNew(
       ...(hints?.decorations ?? []),
       ...(newIds.size > 1 ? [{ members: [...newIds], pad: { l: 0, t: 0, r: 0, b: 0 } }] : [])
     ],
-    layout: { direction, gap }
+    layout: { direction, gap },
+    spare: hints?.spare
   }).nodes;
 }
 

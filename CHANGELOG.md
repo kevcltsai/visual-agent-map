@@ -12,14 +12,6 @@
 - Undo stays with the map: switch to another map and back, or close the tab and open the map again, and you can still undo and redo what you did there. VAM keeps this for the last five maps you left, until you close Obsidian or the map is changed somewhere else.
 - Removing or undoing the cards you are looking at no longer leaves an empty screen: the view goes to the nearest card. A place you moved to yourself stays.
 - "New mind map" opens the new map at once, also while research is running. Before, it could come seconds later and take the screen away from the card you were dragging.
-- A summary bracket stays over its own cards: a card you move away from the others leaves the bracket. Before, the bracket stretched over cards in between that its words were never about, and AI read it that way too. A card you move in between still joins it.
-- Removing a card takes the text blocks that hang on it along. They come back with it, by Undo or from "Recently removed". Before, they stayed behind and lay over the next card.
-- Delete or Backspace with several cards selected removes them all, as "Remove selected" does. Before, nothing happened.
-- Removing a picture, a text block, a bracket or a frame now says so and offers Undo, as removing a card does. The message goes away once you undo.
-- A card that grows makes the text blocks hanging on the cards below it move too, and a branch that becomes a tree of its own no longer lands on one.
-- Removing a card that another mind map cites says which map that is.
-- The window that asks which version of a map to keep now stays until you choose one. Before, closing it with ✕, Esc or a press beside it threw away what you had changed on the map.
-- "Tidy map" no longer says that summary brackets stay behind: they move with their cards.
 - First time with VAM: once your first map has a card, a small line at the bottom left leads you through what matters, six in all: build a map, read a card, ask AI to change one, let AI do the research, make a picture book, find the basics. A yellow dot stands on the button of each; the explanation appears where the feature is, and one press leads to the next. Do them in any order, or press ✕ and all of it is gone for good. Who already uses VAM does not see it.
 - From the next updates on, a yellow dot marks the button of a new feature until you have opened it once. Several new features have several dots; "Clear the other dots too" takes them all away.
 - Help has two new pages, "Read a card" and "Make a picture book".
@@ -94,6 +86,16 @@
 - In a long conversation the AI chat still knows what you said earlier. Before, everything older than the last six rounds was left out; now your first message and your latest ones before those rounds are sent too, up to about 6,000 characters. Its own older answers are not. Conversations of up to six rounds send no more than before.
 - The text of the setting "Apply automatically" now says when the chat waits for "Apply" although you asked for the change, with the setting off: a change to many cards, a new map, and deleting, moving or rewriting cards once the conversation has read web pages or data sources. Nothing about when it asks has changed.
 - **Data sources** (the button beside the map's title) now also lists every source the cards cite, for the whole map: web pages, notes of yours and files of an external folder, each once, with the cards that cite it. Press a title to open the page, or a card's name to go to that card; in "Read" the citing sentence is marked. Pages nobody checked say so. The sources you added yourself stay on top, unchanged, and are still the only ones the AI is given.
+- A summary bracket stays over its own cards: a card you move away from the others leaves the bracket. Before, the bracket stretched over cards in between that its words were never about, and AI read it that way too. A card you move in between still joins it.
+- Removing a card takes the text blocks that hang on it along. They come back with it, by Undo or from "Recently removed". Before, they stayed behind and lay over the next card.
+- Delete or Backspace with several cards selected removes them all, as "Remove selected" does. Before, nothing happened.
+- Removing a picture, a text block, a bracket or a frame now says so and offers Undo, as removing a card does. The message goes away once you undo.
+- A card that grows makes the text blocks hanging on the cards below it move too, and a branch that becomes a tree of its own no longer lands on one.
+- Removing a card that another mind map cites says which map that is.
+- The window that asks which version of a map to keep now stays until you choose one. Before, closing it with ✕, Esc or a press beside it threw away what you had changed on the map.
+- "Tidy map" no longer says that summary brackets stay behind: they move with their cards.
+- Moving a card to another place on the map leaves the rest of the map as you arranged it: only the place it left closes up, and only cards in its way make room. Before, its whole old branch was arranged again.
+- Moving a card out of a summary bracket no longer throws other cards far across the map.
 
 ## [0.40.0] - 2026-12-25
 

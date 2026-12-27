@@ -18,6 +18,8 @@ export interface CloseGapOptions {
   fixed?: ReadonlySet<string>;
   /** What else stands on the canvas and does not move with a card (pictures, loose texts): never newly covered. */
   still?: readonly GapBox[];
+  /** How many rows close up, from the branch's own on; absent: all, up to the trees. */
+  rows?: number;
 }
 interface Span {
   start: number;
@@ -164,7 +166,11 @@ export function closeGap(
   const closed: ClosedGap = [];
   if (wholeMapOnly(opts.direction)) return { nodes: rest, closed };
   const boxes = new Boxes(nodes, opts, removed);
-  for (let child = boxes.byId.get(removedId); child && closed.length < nodes.length; child = above(boxes, child)) {
+  for (
+    let child = boxes.byId.get(removedId);
+    child && closed.length < (opts.rows ?? nodes.length);
+    child = above(boxes, child)
+  ) {
     const parent = above(boxes, child);
     if (child.parentId && !parent) break;
     const row = boxes.rowOf(child, parent, boxes.old);

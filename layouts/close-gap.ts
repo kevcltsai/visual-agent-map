@@ -180,6 +180,13 @@ export function closeGap(
       const freed = Math.max(0, freedBy(row, opts.gap));
       forward = Math.floor(freed / 2);
       back = Math.ceil(freed / 2);
+      if (opts.rows && parent) {
+        // Only this row closes: one that hangs to one side of its parent comes closer to it with the freed space, not just together.
+        const off = offCentre(row, boxes.old.get(parent.id), forward, back);
+        const more = off > 0 ? Math.min(off, forward) : Math.max(off, -back);
+        forward -= more;
+        back += more;
+      }
     } else {
       const left = boxes.spanOf(boxes.branchOf(child.id), boxes.now, row.across);
       forward = Math.max(0, Math.round(left.start - row.was.start));
@@ -201,6 +208,15 @@ function freedBy(row: Row, gap: number): number {
     return start - end - Math.max(gap, Math.min(row.was.start - end, start - row.was.end));
   if (row.before.length) return row.was.end - end;
   return row.after.length ? start - row.was.start : 0;
+}
+
+/** How far the middle of `row`, closed by `forward` and `back`, lies past the middle of its parent. */
+function offCentre(row: Row, parent: GapBox | undefined, forward: number, back: number): number {
+  if (!parent || !row.before.length || !row.after.length) return 0;
+  const start = Math.min(...row.before.map(item => item.span.start)) + forward;
+  const end = Math.max(...row.after.map(item => item.span.end)) - back;
+  const middle = row.across ? parent.l + parent.r : parent.t + parent.b;
+  return Math.round((start + end - middle) / 2);
 }
 
 const above = (boxes: Boxes, node: MapNode | undefined): MapNode | undefined =>

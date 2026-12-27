@@ -528,8 +528,9 @@ export class TopicMove {
         branchOf.set(root.id, branch);
         for (const id of branch) moved.add(id);
       }
-      brackets = this.crossMapPaste.followCards(map);
+      // First the brackets that stay under their card: one that follows its cards takes in those that went before.
       keepBrackets(map, bracketRanges(was), new Set(roots.map(root => root.id)));
+      brackets = this.crossMapPaste.followCards(map);
       if (target) {
         map.nodes.find(node => node.id === target.id)!.collapsed = false;
         // One layout for the moved branches under the target, in the same history entry as the move.

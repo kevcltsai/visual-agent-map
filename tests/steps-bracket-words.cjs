@@ -7,12 +7,15 @@ const { markedMap: start, plain, WORDS, MAP_A, load, obsidian } = require('./sup
 const snapshot = (h, keys, target = null) => ({ path: MAP_A, mapId: h.viewA.map.id, parentId: null, targetId: target && h.ids[target], sources: [...(target ? [target] : []), ...keys].map(key => { const { id, path } = h.node(key); return { id, path }; }) });
 
 test('cards moved one by one under another card take the bracket along, over all of them again', async () => {
-  const h = await start(), { topicMove } = h.viewA;
-  await topicMove.moveTopic(h.node('q'), h.node('z')); await h.idle();
-  assert.deepEqual((await h.said('summary'))[0].members, [h.ids.r], 'the card that stays keeps it for now');
-  const { bracket, said } = await h.back(() => topicMove.moveTopic(h.node('r'), h.node('z')));
-  assert.deepEqual(bracket, [{ parentId: h.ids.z, members: [h.ids.q, h.ids.r], text: WORDS }]);
-  assert.deepEqual(said, []);
+  const ways = { chat: (h, key) => h.viewA.topicMove.moveTopic(h.node(key), h.node('z')), 'a drop or the outline': (h, key) => h.viewA.topicMove.moveBranches([h.node(key)], h.node('z')) };
+  for (const [way, go] of Object.entries(ways)) {
+    const h = await start();
+    await go(h, 'q'); await h.idle();
+    assert.deepEqual((await h.said('summary'))[0].members, [h.ids.r], `${way}: the card that stays keeps it for now`);
+    const { bracket, said } = await h.back(() => go(h, 'r'));
+    assert.deepEqual(bracket, [{ parentId: h.ids.z, members: [h.ids.q, h.ids.r], text: WORDS }], way);
+    assert.deepEqual(said, [], way);
+  }
 });
 
 test('a chat move in front of a card, and several moves in one change, take it along too', async () => {

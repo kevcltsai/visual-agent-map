@@ -64,7 +64,7 @@ export const en = {
   "ui.analysis_build_choose_scope": "Choose a scope first.",
   "ui.analysis_build_goal_label": "Topic / goal",
   "ui.analysis_build_goal_placeholder": "What do you want to find out or decide?",
-  "ui.analysis_build_framework_label": "Framework (optional, one dimension per line)",
+  "ui.analysis_build_framework_label": "Framework (optional; separate aspects with a new line or a comma)",
   "ui.analysis_build_framework_placeholder": "Dimensions the tree must cover, in order",
   "ui.analysis_build_generate": "Generate outline",
   "ui.analysis_build_stop": "Stop",
@@ -244,7 +244,8 @@ export const en = {
   "ui.task_error": "Task error",
   "ui.cancel": "Cancel",
   "ui.create_an_empty_mind_map": "Create an empty mind map",
-  "ui.outline_error_no_headings": "No Markdown headings were found. Start each card with #, ## or ###.",
+  "ui.outline_error_no_headings":
+    "No headings or list found. Start each card with #, ## or ###, or with - and indent its subcards.",
   "ui.outline_error_empty_title": "Line {0}: this heading has no text.",
   "ui.outline_error_multiple_roots":
     "Line {0}: only one top-level heading is allowed. Use a single # as the top-level card.",
@@ -270,11 +271,14 @@ export const en = {
   "ui.exchange_reason_too_large": "the file is larger than {0} MB",
   "ui.exchange_reason_unsafe": "it contains a DOCTYPE, entity or processing instruction, which are not accepted",
   "ui.exchange_reason_too_big": "it has too many cards, elements or levels",
+  "ui.exchange_reason_too_many_cards_0_1": "it has {0} cards, the limit is {1}",
+  "ui.exchange_reason_too_deep_0_1": "line {0} is more than {1} levels deep",
   "ui.exchange_reason_invalid": "it is not a valid OPML or FreeMind outline",
   "ui.exchange_reason_unreadable": "the file could not be read",
   "ui.exchange_export_opml": "Export as OPML",
   "ui.exchange_export_freemind": "Export as FreeMind (.mm)",
   "ui.exchange_exported": "Exported to {0}",
+  "ui.exchange_exported_one_way_0_1": "Exported to {0}. This file cannot be imported here again: {1}.",
   "ui.exchange_export_failed":
     "The file was not exported. Check that the vault can be written to and the disk has free space, then try again.",
   "ui.ai_status_preparing": "Preparing",
@@ -285,7 +289,7 @@ export const en = {
   "ui.ai_status_failed": "Failed",
   "ui.exchange_export_no_name": "No free file name was found",
   "ui.outline_import_hint":
-    "Paste a heading-only Markdown outline, or generate one with AI from a topic. Each heading becomes a card.",
+    "Paste an outline, or generate one with AI from a topic. Headings (#, ##) or, without headings, list items become cards.",
   "ui.outline_import_text_label": "Outline",
   "ui.outline_import_copy_format": "Copy format instructions",
   "ui.outline_import_format_copied": "Format instructions copied. Paste them to the AI that writes your outline.",
@@ -1012,7 +1016,7 @@ export const en = {
     '{0} summary(ies) of unknown origin were updated. To get the old text back, right-click the card before you close Obsidian and choose More > "Open the earlier version".',
   "ui.export_or_share_map": "Export or share map",
   "ui.share": "Share",
-  "ui.share_markdown": "Markdown",
+  "ui.share_markdown": "Markdown (titles and conclusions)",
   "ui.share_png": "Image (PNG)",
   "ui.share_svg": "Vector (SVG)",
   "ui.share_html": "Web page (HTML)",
@@ -3655,7 +3659,12 @@ export const en = {
   "ui.topic_chat_source_text":
     "This answer drew on your data sources, so you see its changes before they are made; please use the AI chat in the left sidebar.",
   "ui.exchange_reason_invalid_line_0": "it is not a valid OPML or FreeMind outline (line {0})",
+  "ui.exchange_reason_note_too_long_0_1": "the note on line {0} is longer than {1} characters",
+  "ui.exchange_reason_empty": "there are no cards in it",
   "ui.exchange_import_safety": "Only titles and notes were imported; icons, links and styles are not brought in.",
+  "ui.exchange_import_untitled_0_1": 'Rows with content but no title: {0}. Their cards are named "{1}".',
+  "ui.exchange_import_empty_rows_0": "Empty rows left out: {0}.",
+  "ui.exchange_importing_0": "Importing {0} cards, please wait.",
   "ui.invalid_merged_json":
     "The merged contents are not valid JSON: check the quotes, commas and braces, then save again.",
   "ui.note_style_folder_open_failed":

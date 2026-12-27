@@ -50,27 +50,53 @@ test('processing instructions other than the leading xml declaration are refused
   ok('<opml><body><outline text="a"/></body></opml>');
   ok('\uFEFF  <?xml version="1.0"?><opml><body><outline text="a"/></body></opml>');
 });
-test('5 MB is accepted, one byte more is refused before parsing; size counts UTF-8 bytes', () => {
-  const MAX = 5 * 1024 * 1024;
+test('30 MB is accepted, one byte more is refused before parsing; size counts UTF-8 bytes', () => {
+  const MAX = 30 * 1024 * 1024;
   const head = '<opml><body><outline text="a" _note="', tail = '"/></body></opml>';
   const fill = 'x'.repeat(MAX - head.length - tail.length);
   const exact = head + fill + tail;
   assert.equal(exact.length, MAX);
-  // The note is over the body limit, which proves the 5 MB check let it through.
+  // The note is over the body limit, which proves the 30 MB check let it through.
   assert.equal(bad(exact).reason, 'body-too-long');
   assert.deepEqual(bad(exact + ' '), { ok: false, reason: 'too-large' });
-  assert.equal(bad('\u4e2d'.repeat(1800000)).reason, 'too-large');
+  assert.equal(bad('\u4e2d'.repeat(10800000)).reason, 'too-large');
   assert.equal(bad('x'.repeat(MAX + 1) + '\u0001').reason, 'too-large');
 });
-test('500 nodes are accepted, 501 refused; the node count cannot be dodged by nesting', () => {
-  const flat = n => opml(Array.from({ length: n }, (_, i) => `<outline text="t${i}"/>`).join(''));
-  const r = ok(flat(500));
-  assert.equal(r.nodes.length, 501); assert.equal(r.synthesizedRoot, true);
-  assert.equal(bad(flat(501)).reason, 'too-many-nodes');
-  const one = `<outline text="r">${Array.from({ length: 499 }, (_, i) => `<outline text="t${i}"/>`).join('')}</outline>`;
-  assert.equal(ok(opml(one)).nodes.length, 500);
-  assert.equal(bad(opml(one.replace('</outline>', '<outline text="x"/></outline>'))).reason, 'too-many-nodes');
-  assert.equal(bad(mm(`<node TEXT="r">${Array.from({ length: 500 }, (_, i) => `<node TEXT="t${i}"/>`).join('')}</node>`)).reason, 'too-many-nodes');
+test('2,000 cards are accepted, one more refused with the count; it cannot be dodged by nesting', () => {
+  const rows = (n, tag = 'outline', name = 'text') => Array.from({ length: n }, (_, i) => `<${tag} ${name}="t${i}"/>`).join('');
+  const r = ok(opml(rows(2000)));
+  assert.equal(r.nodes.length, 2001); assert.equal(r.synthesizedRoot, true);
+  assert.deepEqual(bad(opml(rows(2650))), { ok: false, reason: 'too-many-nodes', count: 2650 });
+  assert.equal(ok(opml(`<outline text="r">${rows(1999)}</outline>`)).nodes.length, 2000);
+  assert.equal(bad(opml(`<outline text="r">${rows(2000)}</outline>`)).count, 2001);
+  assert.equal(bad(mm(`<node TEXT="r">${rows(2000, 'node', 'TEXT')}</node>`)).count, 2001);
+});
+test('an empty row is left out and counted, a row without a title keeps its note and its rows under a name; the rest is unharmed', () => {
+  const r = ok(opml('<outline text="A"><outline text=""/><outline text="B"/><outline _note="only a note"/><outline text=" "><outline text="C"/></outline><outline text=" "><outline/></outline></outline>'), { untitled: 'No name' });
+  assert.deepEqual(shape(r), [['A', null, 0], ['B', 0, 1], ['No name', 0, 1], ['No name', 0, 1], ['C', 3, 2]]);
+  assert.equal(r.nodes[2].body, 'only a note');
+  assert.deepEqual([r.emptyRows, r.untitled], [3, 2]);
+  const m = ok(mm('<node TEXT="A"><node TEXT=""/><node TEXT="B"/></node>'));
+  assert.deepEqual([shape(m).map(row => row[0]), m.emptyRows, m.untitled], [['A', 'B'], 1, 0]);
+  // An empty row at the top does not make a second top card.
+  assert.equal(ok(opml('<outline text="A"/><outline text=""/>')).synthesizedRoot, false);
+});
+test('a marked conclusion comes back apart from the note; a note changed elsewhere stays whole', () => {
+  const both = { title: 'A', body: 'One line.\n\nSecond part.\n\n### Why\n\nText.', conclusion: 'One line.\n\nSecond part.' };
+  const only = { title: 'B', body: 'Alone.', conclusion: 'Alone.' };
+  const map = { title: 'M', nodes: [{ id: 'a', parentId: null }, { id: 'b', parentId: 'a' }] };
+  const notes = new Map([['a', both], ['b', only]]);
+  for (const write of [mod.toOpml, mod.toFreeMind]) {
+    const text = write(map, notes);
+    assert.deepEqual(ok(text).nodes.map(n => [n.conclusion, n.body]), [[both.conclusion, '### Why\n\nText.'], ['Alone.', '']]);
+    // Another program reads the whole note text and knows nothing of the mark.
+    assert.deepEqual(ok(text.replace(/ _vam_conclusion="[^"]*"/g, '').replace(/ class="vam-conclusion"/g, '')).nodes.map(n => [n.conclusion, n.body]), [[undefined, both.body], [undefined, 'Alone.']]);
+  }
+  const edited = mod.toOpml(map, notes).replace('_note="One line.', '_note="My line.');
+  assert.deepEqual([ok(edited).nodes[0].conclusion, ok(edited).nodes[0].body.slice(0, 8)], [undefined, 'My line.']);
+  // What is left would open like front matter: nothing is split and the file is still taken.
+  const ruled = mod.toOpml(map, new Map([['a', { title: 'A', body: 'One.\n\n---\nText', conclusion: 'One.' }], ['b', only]]));
+  assert.equal(ok(ruled).nodes[0].body, 'One.\n\n---\nText');
 });
 test('depth 64 is accepted, 65 refused, in both formats', () => {
   assert.equal(ok(opmlChain(64)).nodes.length, 64);
@@ -121,13 +147,13 @@ test('several top-level nodes get one root: head title, else file name, else a f
   assert.equal(ok(opml(tops, '<title>a [[ b</title>'), { fileName: 'x.opml' }).nodes[0].title, 'x');
   assert.equal(ok(opml('<outline text="Only"/>', '<title>Ignored</title>')).nodes[0].title, 'Only');
 });
-test('titles: 200 code points ok, 201 refused, empty, brackets and fence refused with the line', () => {
+test('titles: 200 code points ok, 201 refused, brackets and fence refused with the line', () => {
   assert.equal(ok(opml(`<outline text="${'x'.repeat(200)}"/>`)).nodes.length, 1);
   assert.equal(ok(opml(`<outline text="${'\u{1F600}'.repeat(200)}"/>`)).nodes.length, 1);
   assert.deepEqual(bad(opml(`<outline text="a"/>\n<outline text="${'x'.repeat(201)}"/>`)), { ok: false, reason: 'title-too-long', line: 3 });
   assert.equal(bad(opml(`<outline text="${'\u{1F600}'.repeat(201)}"/>`)).reason, 'title-too-long');
-  assert.equal(bad(opml('<outline text="   "/>')).reason, 'empty-title');
-  assert.equal(bad(opml('<outline/>')).reason, 'empty-title');
+  assert.equal(bad(opml('<outline text="   "/>')).reason, 'empty');
+  assert.equal(bad(opml('<outline/>')).reason, 'empty');
   assert.equal(bad(opml('<outline text="a [[b"/>')).reason, 'title-brackets');
   assert.equal(bad(opml('<outline text="a ``` b"/>')).reason, 'title-fence');
   assert.equal(bad(mm('<node TEXT="ok"><node TEXT="a ]] b"/></node>')).reason, 'title-brackets');

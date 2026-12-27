@@ -33,6 +33,20 @@ import {
   type OutlinePlacement
 } from "./outline-import-modal";
 
+/** The outline's trees, each with its top card first; a top card hangs under nothing. `nodes` are in outline order. */
+function outlineTrees(nodes: readonly MapNode[], ids: ReadonlySet<string>): MapNode[][] {
+  const treeOf = new Map<string, MapNode[]>();
+  const trees: MapNode[][] = [];
+  for (const node of nodes) {
+    const owner = node.parentId && ids.has(node.parentId) ? treeOf.get(node.parentId) : undefined;
+    const tree = owner ?? [];
+    if (!owner) trees.push(tree);
+    tree.push(owner ? node : { ...node, parentId: null });
+    treeOf.set(node.id, tree);
+  }
+  return trees;
+}
+
 /** What adding an outline to the open map needs from the map view. */
 export interface OutlineImportRunHost {
   session(): MapSession;
@@ -255,17 +269,25 @@ export class OutlineImportRun {
             .editMap(path, next => {
               // Map.md on disk may hold an older viewport: the edit starts from the one on screen.
               next.viewport = clone(viewport);
-              next.nodes.push(...created);
+              const older = next.nodes;
+              next.nodes = [...older, ...created];
               // The map may have been swapped for the file version by the conflict window: without the parent there,
               // the outline becomes a new tree rather than a node pointing at a missing parent.
               const owner = parent ? next.nodes.find(node => node.id === parent.id && !ids.has(node.id)) : undefined;
-              const outlineTop = next.nodes.find(node => node.id === top.id)!;
               if (owner) {
                 owner.collapsed = false;
                 this.mapLayout.arrangeBranch(next, owner.id, ids, undefined);
               } else {
-                outlineTop.parentId = null;
-                next.nodes = arrangeNewTree(next.nodes, top.id, ids, this.mapLayout.cardHeightOf, layoutOf(next));
+                // One tree after another: a later one still waiting for its place would count as an older card in the way.
+                next.nodes = older;
+                for (const tree of outlineTrees(created, ids))
+                  next.nodes = arrangeNewTree(
+                    [...next.nodes, ...tree],
+                    tree[0].id,
+                    new Set(tree.map(node => node.id)),
+                    this.mapLayout.cardHeightOf,
+                    layoutOf(next)
+                  );
               }
               after = clone(next);
             })

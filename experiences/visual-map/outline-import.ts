@@ -18,6 +18,8 @@ export interface OutlineNode {
   line: number;
   /** Note text that came with the node (an OPML / FreeMind file); becomes the topic's Detail. */
   body?: string;
+  /** The card's conclusion as the user had it, from a file VAM exported; written as it is. Absent: nothing said which part it is. */
+  conclusion?: string;
   /** One-sentence summary written by the AI for this heading; becomes the new card's summary. Absent: the card keeps the placeholder. */
   summary?: string;
 }
@@ -32,6 +34,8 @@ export type OutlineIssueKey =
   | "ui.outline_error_title_fence"
   | "ui.outline_error_title_brackets"
   | "ui.outline_error_vam_note"
+  | "ui.clipboard_text_too_long"
+  | "ui.clipboard_text_bad_title"
   | "ui.outline_warning_skipped_level"
   | "ui.outline_warning_duplicate_title"
   | "ui.outline_warning_filename_collision"
@@ -146,7 +150,11 @@ export function sanitizeOutlineDraft(markdown: string): string {
     .join("\n");
 }
 
-export function parseOutline(input: string): OutlineParse {
+export function parseOutline(
+  input: string,
+  /** The outline window takes several top headings and as many cards as a file does; without these an AI answer is judged. */
+  { several = false, limit = OUTLINE_NODE_LIMIT }: { several?: boolean; limit?: number } = {}
+): OutlineParse {
   const lines = unwrapFencedOutline(
     (input.charCodeAt(0) === 0xfeff ? input.slice(1) : input).replace(/\r\n?/g, "\n").split("\n")
   );
@@ -243,7 +251,7 @@ export function parseOutline(input: string): OutlineParse {
     const problem = titleProblem(title);
     if (problem) errors.push({ line: lineNumber, key: `ui.outline_error_title_${problem}`, values: [lineNumber] });
     if (!nodes.length) rootLevel = level;
-    else if (level <= rootLevel) {
+    else if (level <= rootLevel && !several) {
       errors.push({ line: lineNumber, key: "ui.outline_error_multiple_roots", values: [lineNumber] });
       continue;
     }
@@ -273,8 +281,8 @@ export function parseOutline(input: string): OutlineParse {
   }
   if (vamNote) errors.unshift({ line: 1, key: "ui.outline_error_vam_note", values: [] });
   if (!nodes.length && !errors.length) errors.push({ line: 0, key: "ui.outline_error_no_headings", values: [] });
-  if (nodes.length > OUTLINE_NODE_LIMIT)
-    errors.push({ line: 0, key: "ui.outline_error_too_many_nodes", values: [nodes.length, OUTLINE_NODE_LIMIT] });
+  if (nodes.length > limit)
+    errors.push({ line: 0, key: "ui.outline_error_too_many_nodes", values: [nodes.length, limit] });
   if (ignoredLines) warnings.push({ line: 0, key: "ui.outline_warning_ignored_lines", values: [ignoredLines] });
   return {
     nodes,
@@ -430,11 +438,11 @@ async function createOutlineNotes(
         top && parentId === null ? "workspace" : "inherited",
         // A topic created from an outline starts in web mode, the default (its first research, if any, is the short one).
         // A node's own note text, when the file had one, is its Detail as written; otherwise a root gets the import log.
-        node.body
-          ? { detail: node.body, researchMode: "research" }
-          : top
-            ? { detail: rootDetail, researchMode: "research" }
-            : { researchMode: "research" }
+        {
+          ...(node.body ? { detail: node.body } : top && !node.conclusion ? { detail: rootDetail } : {}),
+          ...(node.conclusion ? { summary: node.conclusion } : {}),
+          researchMode: "research"
+        }
       );
       // The summary goes through the same write as a chat card's (frontmatter, Current Summary and the preview together).
       note.parentId = top ? parentId : created[node.parent!].id;

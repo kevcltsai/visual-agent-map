@@ -1,12 +1,8 @@
 import { App, Modal, Notice } from "obsidian";
 import { t } from "../../i18n";
-import {
-  parseOutline,
-  sanitizeOutlineDraft,
-  type OutlineIssue,
-  type OutlineNode,
-  type OutlineSource
-} from "./outline-import";
+import { sanitizeOutlineDraft, type OutlineIssue, type OutlineNode, type OutlineSource } from "./outline-import";
+import { parsePastedOutline } from "./clipboard-text";
+import { EXCHANGE_MAX_NODES } from "./outline-exchange";
 import { styleChoiceField, type FieldLinks } from "./research-fields";
 import { actionStatus, armDiscard, modalActions } from "../../ui/modals/action-bar";
 import { moreOptions, type MoreOptions } from "../../ui/modals/more-options";
@@ -464,7 +460,7 @@ export class OutlineImportModal extends Modal {
       this.status.setText("");
       return;
     }
-    const parse = parseOutline(text);
+    const parse = parsePastedOutline(text, EXCHANGE_MAX_NODES);
     this.nodes = parse.errors.length ? [] : parse.nodes;
     for (const issue of parse.errors)
       this.preview.createEl("p", { text: this.issueText(issue), cls: "vam-outline-error" });

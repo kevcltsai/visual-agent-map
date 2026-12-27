@@ -75,6 +75,24 @@ test('outline: structure errors and warnings', () => {
   assert.deepEqual(keys(api.parseOutline('<!-- visual-agent-map:detail:start -->\n# R').errors), ['ui.outline_error_vam_note:1']);
 });
 
+test('the outline window: lists, numbers, boxes and several top headings become cards; an answer of the AI is judged as before', () => {
+  const { parsePastedOutline } = load('experiences/visual-map/clipboard-text.ts', { obsidian });
+  const read = (text, limit = 2000) => plain(parsePastedOutline(text, limit));
+  const shape = parse => [parse.errors.map(issue => issue.key), parse.nodes.map(node => [node.title, node.parent])];
+  const list = [[], [['R', null], ['A', 0], ['B', 1], ['S', null]]];
+  for (const text of ['- R\n  - A\n    - B\n- S', '1. R\n   1. A\n      1. B\n2. S', '- [ ] R\n  - [x] A\n    - B\n- S', 'R\n\tA\n\t\tB\nS', '# R\n## A\n### B\n# S'])
+    assert.deepEqual(shape(read(text)), list, text);
+  assert.deepEqual(keys(api.parseOutline('# R\n# S').errors), ['ui.outline_error_multiple_roots:2']);
+  // Plain prose is still no outline, and a list under a heading is still text of no card.
+  assert.deepEqual(keys(read('A sentence.\nAnother one.').errors), ['ui.outline_error_no_headings:0']);
+  assert.deepEqual([read('# R\n- a\n- b').nodes.length, read('# R\n- a\n- b').ignoredLines], [1, 2]);
+  // The limit counts everything there is, in both shapes.
+  const rows = mark => Array.from({ length: 130 }, (_, i) => `${mark} c${i}`).join('\n');
+  for (const mark of ['-', '#']) assert.deepEqual(read(rows(mark), 100).errors.map(issue => issue.values), [[130, 100]], mark);
+  for (const mark of ['-', '#']) assert.equal(read(rows(mark)).nodes.length, 130);
+  assert.deepEqual(keys(read(`- ok\n- ${'x'.repeat(201)}`).errors), ['ui.outline_error_title_too_long:2']);
+});
+
 test('outline: same-name headings keep their own children', () => {
   const parse = api.parseOutline('# R\n## Food\n### A\n## Food\n### B');
   assert.deepEqual(parse.nodes.map(node => [node.title, node.parent]), [['R', null], ['Food', 0], ['A', 1], ['Food', 0], ['B', 3]]);
@@ -210,9 +228,9 @@ test('outline modal: preview, errors block creation, shallow option and single s
   const textarea = h.find(modal.contentEl, item => item.tag === 'textarea');
   const create = h.find(modal.modalEl, item => item.tag === 'button' && item.text === 'Add to mind map');
   assert.equal(create.disabled, true);
-  textarea.value = '# A\n# B'; textarea.listeners.input();
+  textarea.value = '# A\n##'; textarea.listeners.input();
   assert.equal(create.disabled, true);
-  assert.ok(h.find(modal.contentEl, item => /only one top-level heading/.test(item.text)));
+  assert.ok(h.find(modal.contentEl, item => /heading has no text/.test(item.text)));
   textarea.value = '# Trip\n## Food\n### Breakfast'; textarea.listeners.input();
   assert.equal(create.disabled, false);
   assert.ok(h.find(modal.contentEl, item => item.text === '3 cards, 3 levels'));

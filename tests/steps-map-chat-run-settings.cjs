@@ -74,7 +74,7 @@ test('run settings: 「保存對話」 turns the setting over and says where the
   const key = () => findAll(menu, i => i.tag === 'button' && i.attrs['aria-pressed'] !== undefined && /Save conversations/.test(i.text))[0];
   const words = () => require('./support-dom.cjs').texts(menu).join(' ');
   assert.equal(key().attrs['aria-pressed'], 'true');
-  assert.match(words(), /Chats\/records/);
+  assert.match(words(), /in this map.s folder: Chats/i);
   assert.ok(settings.keys().includes(key()));
   key().click();
   assert.equal(state.on, false);

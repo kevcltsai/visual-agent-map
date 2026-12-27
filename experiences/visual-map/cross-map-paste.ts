@@ -56,7 +56,7 @@ import { type TopicInfo } from "../../repository";
 import { type ClipboardPayload } from "./clipboard";
 import { canPasteCut, planPaste, resolveCrossSource } from "./clipboard-paste";
 import { sessionFor, type ClipRecord } from "./clipboard-session";
-import { cutSourceProblem, ledgerFor, sameApartFromStamps } from "./cross-map-history";
+import { cutSourceProblem, ledgerFor, type LedgerHandlers, sameApartFromStamps } from "./cross-map-history";
 const TEXT_GAP = 24;
 /** How far these `boxes` have to go down together until none of them lies on one of `others`. */
 function clearBelow(boxes: readonly Rect[], others: readonly Rect[]): number {
@@ -746,7 +746,7 @@ export class CrossMapPaste {
         ledgerFor(plugin).push({
           id,
           paths: [from, into],
-          entry: { undo: () => entry.undo(), redo: () => entry.redo() }
+          entry: { undo: () => entry.undo(), redo: () => entry.redo(), onBookSave: entry.onBookSave }
         });
         this.history.push(this.crossMapEntry(id));
         if (sessionFor(plugin).cancelCut()) this.refreshCutMarks();
@@ -779,7 +779,7 @@ export class CrossMapPaste {
     });
   }
   /** One undo step for a change over two maps, offered in the views of the maps in `paths`, also after such a view was reopened. */
-  pushCrossStep(paths: readonly string[], step: { undo(): Promise<void>; redo(): Promise<void> }, label: string): void {
+  pushCrossStep(paths: readonly string[], step: LedgerHandlers & Pick<Action, "undo" | "redo">, label: string): void {
     const id = crypto.randomUUID();
     ledgerFor(this.plugin).push({ id, paths, entry: step, label });
     this.history.push(this.crossMapEntry(id, label));
@@ -788,6 +788,7 @@ export class CrossMapPaste {
   private crossMapEntry(id: string, label = t("ui.clipboard_cut_cross_history")): Action {
     return {
       label,
+      onBookSave: ledgerFor(this.plugin).onBookSave(id),
       undo: () => this.runCrossMap(id, "undo"),
       redo: () => this.runCrossMap(id, "redo")
     };

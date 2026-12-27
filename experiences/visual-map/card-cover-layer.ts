@@ -162,7 +162,7 @@ export class CardCoverLayer {
               ...text,
               ...(typed ? { summaryTextHash: text.summary ? SUMMARY_MANUAL : "" } : {})
             });
-            this.plugin.topicRuns.stopTask(path);
+            this.plugin.topicRuns.textChanged(path);
           }
         }
       })

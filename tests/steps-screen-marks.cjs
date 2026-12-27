@@ -88,6 +88,8 @@ const withOldLines = gone => {
   const scene = left('kept', overMap);
   return { ...scene, put: (disk, n) => { scene.put(disk, n); if (!gone) for (const note of disk.notes.slice(1, n + 1)) note.detail = 'D\n\n> [!note] Earlier version (not kept in the rewrite)\n> 12 seats'; } };
 };
+// Closing the list keeps them: only taking one, 「不要」 or clearing them all together does away with them.
+scenes.get('run-left')['AI drafts'] = { open: (view, _plugin, n, again) => { if (!again) for (const id of ids(n)) view.noteRecord.justDone.keepDraft('m', { ids: [id], title: id, about: '', text: 'T', use: async () => 'no' }); }, count: overMap };
 scenes.get('run-left')['old numbers put back'] = withOldLines(false);
 scene('just-done', { done: { put: (disk, n) => { disk.storage['vam-just-done:m'] = { done: ids(n), left: [] }; }, count: said('vam-just-done') } });
 const saved = what => ({ open: (view, _plugin, n, again) => { if (!again) for (const id of ids(n)) view.noteRecord.justDone.tellSaved('m', what(id)); }, count: shown('vam-saved-card'), few: () => 1 });

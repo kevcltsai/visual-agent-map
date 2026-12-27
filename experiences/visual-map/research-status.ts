@@ -14,6 +14,7 @@ import { type RunAvailability } from "./run-availability";
 import { type MapSession } from "./session/map-session";
 import { type TopicSelection } from "./topic-selection";
 import { justDoneOf } from "./just-done";
+import { keptAsDraft } from "./research-report";
 import { TrustResearch } from "./trust-research";
 import { type UiParts } from "./ui-parts";
 
@@ -124,10 +125,12 @@ export class ResearchStatus {
       .filter(Boolean)
       .join(" · ");
   }
-  /** Failed topics of a finished batch that still exist on the current map. */
+  /** Failed topics of a finished batch that still exist on the current map; without those whose answer waits as a draft. */
   private retryableFailures(batch: ExpansionBatchState): MapNode[] {
     if (batch.status === "running" || !this.map) return [];
+    const drafts = justDoneOf(this.plugin).draftsOn(this.map.id, this.map.nodes);
     return batch.failedPaths
+      .filter((_, at) => drafts.size === 0 || !keptAsDraft(batch.failures[at]))
       .map(path => this.map!.nodes.find(node => node.path === path))
       .filter((node): node is MapNode => !!node);
   }

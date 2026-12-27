@@ -49,6 +49,9 @@ export interface MapFilesHost {
   parkFile(file: TFile, collection: "Unassigned" | "Archive", state: "unassigned" | "archived"): Promise<void>;
 }
 
+/** See {@link MapFiles.open}; one set for all tabs of a plugin. */
+const madeMaps = new WeakMap<object, Set<string>>();
+
 /** The maps as files: switch, add, duplicate, repair or start one blank, and the list of archived notes. */
 export class MapFiles {
   constructor(private readonly host: MapFilesHost) {}
@@ -94,20 +97,45 @@ export class MapFiles {
   private parkFile(file: TFile, collection: "Unassigned" | "Archive", state: "unassigned" | "archived"): Promise<void> {
     return this.host.parkFile(file, collection, state);
   }
-  /** "New map": an untitled empty map opens at once (no name is asked); the first message names it, the title renames it. */
+  private making: Promise<unknown> = Promise.resolve();
+  /**
+   * "New map": an untitled empty map opens at once (no name is asked); the first message names it, the title renames it.
+   * With a map open it gets a tab of its own, so this tab's work is not stopped. Neither the file nor the tab waits for the write
+   * queue: behind a long batch the map came seconds later and took the screen from a card the user was moving by then. What waits
+   * there writes to maps that exist, and nobody has written to this one yet.
+   */
   openNewMindMapModal(): void {
-    let created = "";
-    void this.plugin
-      .mutate(async () => {
-        const titles = (await this.plugin.repo.topics()).map(topic => topic.title);
-        const title = uniqueDefaultName(t("ui.untitled_mind_map"), titles);
-        const mapPath = await this.plugin.repo.createMap(title);
-        // With a map open the new one gets its own tab (after this mutation), so this tab's work is not stopped.
-        if (this.map) created = mapPath;
-        else await this.openMapInMutation(mapPath);
+    const make = async (): Promise<string> => {
+      const titles = (await this.plugin.repo.topics()).map(topic => topic.title);
+      return this.plugin.repo.createMap(uniqueDefaultName(t("ui.untitled_mind_map"), titles));
+    };
+    if (!this.map) {
+      this.mapQueue.enqueue(async () => this.openMapInMutation(await make()));
+      return;
+    }
+    // One after the other: two quick presses must not pick the same name.
+    this.making = this.making
+      .then(make)
+      .then(async path => {
+        this.made.add(path);
+        try {
+          await this.plugin.openMapInNewTab(path);
+        } finally {
+          this.made.delete(path);
+        }
       })
-      .then(() => (created ? this.plugin.openMapInNewTab(created) : undefined))
       .catch(error => errorNotice(error));
+  }
+  /** Maps {@link openNewMindMapModal} just made and whose tab is being opened: that tab need not wait for the queue. */
+  private get made(): Set<string> {
+    let made = madeMaps.get(this.plugin);
+    if (!made) madeMaps.set(this.plugin, (made = new Set()));
+    return made;
+  }
+  /** Shows `path` in this tab, in the write queue's order. */
+  open(path: string): Promise<void> {
+    const open = (): Promise<void> => this.openMapInMutation(path);
+    return !this.map && madeMaps.get(this.plugin)?.has(path) ? open() : this.plugin.mutate(open);
   }
   /** Keeps the open map as the one looked at last on this device. */
   rememberLast(): void {

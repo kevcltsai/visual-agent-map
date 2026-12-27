@@ -1,3 +1,5 @@
+import { openMapTab } from "./experiences/visual-map/map-tab";
+import { historyShelfOf } from "./experiences/visual-map/session/history-shelf";
 import { justDoneOf } from "./experiences/visual-map/just-done";
 import { stopAtAppExit } from "./experiences/app-exit";
 import {
@@ -334,8 +336,9 @@ export default class VisualAgentMapPlugin extends Plugin {
     recordFailure: (context, error) => this.recordFailure(context, error),
     runStyle: input => runNoteStyle(this.noteStyles, this.settings, input),
     resolveModel: runOnce => resolveTaskModel({ runOnce, current: this.currentModelChoice() }),
-    clearOtherHistory: origin => {
+    clearOtherHistory: (origin, note) => {
       for (const view of this.views()) if (view !== origin) view.historyTravel.clearUndoHistory();
+      historyShelfOf(this).forgetNote(note);
     },
     refreshViews: () => {
       for (const view of this.views()) view.reloadAfterAiRun();
@@ -2379,30 +2382,8 @@ export default class VisualAgentMapPlugin extends Plugin {
    * Shows `path` in its own tab (or jumps to the tab that has it) and leaves every other map tab as it is. Never call this
    * inside `mutate`: the new tab opens its map through `mutate`, so waiting for it there would block the queue for good.
    */
-  async openMapInNewTab(path: string): Promise<VisualAgentMapView | null> {
-    const workspace = this.app.workspace;
-    let leaf = this.findMapLeaf(path);
-    const fresh = !leaf;
-    if (!leaf) {
-      leaf = workspace.getLeaf("tab");
-      // Obsidian opens the view (onOpen) before it hands it the state, so the tab is told which map it is for up front.
-      this.pendingTabMaps.set(leaf, path);
-      try {
-        await leaf.setViewState({ type: VIEW_TYPE, state: { file: path }, active: true });
-      } finally {
-        this.pendingTabMaps.delete(leaf);
-      }
-    }
-    const view = leaf.view instanceof VisualAgentMapView ? leaf.view : null;
-    // setViewState swallows a failed setState (the queue has already shown its Notice): a new tab that did not end up on the map is closed, not left blank.
-    if (!view || (fresh && view.targetPath() !== path)) {
-      if (fresh) leaf.detach();
-      return null;
-    }
-    await this.showLeaf(leaf);
-    // The map drew while the tab was still being set up; the opening screen's input takes the keyboard now that it is shown.
-    view.focusChatHero();
-    return view;
+  openMapInNewTab(path: string): Promise<VisualAgentMapView | null> {
+    return openMapTab(this, path);
   }
   /** Maps whose new tab is being opened, by leaf: the tab's own default map must not open first (see the view's onOpen). */
   readonly pendingTabMaps = new WeakMap<WorkspaceLeaf, string>();

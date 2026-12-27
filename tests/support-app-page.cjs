@@ -27,16 +27,23 @@ async function onAppPage(chrome, directory, given, drive) {
       return result.value;
     };
     const quiet = () => evaluate(`new Promise(done => { let last = Date.now(); const start = last, watch = new MutationObserver(() => { last = Date.now(); }); watch.observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true }); const look = setInterval(() => { if (Date.now() - last > 400 || Date.now() - start > 8000) { clearInterval(look); watch.disconnect(); done(); } }, 50); })`);
-    const press = async (x, y, { button = 'left', count = 1 } = {}) => {
-      for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, x, y, button: type === 'mouseMoved' ? 'none' : button, clickCount: type === 'mouseMoved' ? 0 : count });
+    const press = async (x, y, { button = 'left', count = 1, modifiers = 0 } = {}) => {
+      for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, x, y, modifiers, button: type === 'mouseMoved' ? 'none' : button, clickCount: type === 'mouseMoved' ? 0 : count });
       // Away from what was pressed, so that what only shows under the mouse does not come and go.
       await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 3, y: 600, button: 'none' }); await quiet();
     };
     // Wide enough that no bar folds its buttons away.
     await send('Emulation.setDeviceMetricsOverride', { width: 1700, height: 1200, deviceScaleFactor: 1, mobile: false });
     const start = async () => { while (!(await evaluate('typeof startApp === "function" && !!window.GIVEN && !window.app').catch(() => false))) await new Promise(done => setTimeout(done, 50)); await evaluate('startApp(GIVEN)'); await quiet(); };
+    /** Leaves the app for a page made by it, as a file of its own. */
+    const openHtml = async html => {
+      const file = path.join(directory, 'exported.html'); fs.writeFileSync(file, html);
+      await send('Page.navigate', { url: pathToFileURL(file).href });
+      while (!(await evaluate("document.readyState === 'complete' && location.href.endsWith('exported.html')").catch(() => false))) await new Promise(done => setTimeout(done, 50));
+      await quiet();
+    };
     await start();
-    return drive({ send, evaluate, quiet, press, start });
+    return drive({ send, evaluate, quiet, press, start, openHtml });
   });
 }
 module.exports = { onAppPage };

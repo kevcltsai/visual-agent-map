@@ -314,6 +314,7 @@ export const ciOnly = {
   "tests/steps-research-cross-proof.cjs": 75,
   "tests/steps-research-proof-wiring.cjs": 52,
   "tests/steps-screens.cjs": 22,
+  "tests/steps-screen-cover.cjs": 45,
   "tests/suites/topic-chat.cjs": 99,
   "tests/test-vault.mjs": 17,
 };

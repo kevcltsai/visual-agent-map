@@ -116,10 +116,10 @@ test('steers: a turn_end with steers is written and read back; a line with none 
   assert.deepEqual(S.plain(records.restoreConversation('id', parsed.lines).turns.map(turn => [turn.message, turn.reply, turn.steers])), [['a', 'r', []], ['b', 'r', []], ['c', 'r', ['fine']]]);
 });
 
-test('a restored conversation knows what the user typed: messages (unfinished turns too) and follow-ups, no button and no automatic round', () => {
+test('a restored conversation knows what the user typed: messages (unfinished turns too) and follow-ups, no button, no automatic round and nothing from an old file that does not say', () => {
   const start = (turn, message, more = {}) => ({ v: 1, type: 'turn_start', turn, message, ...more });
   const end = (turn, steers) => ({ v: 1, type: 'turn_end', turn, at: '2026-11-06T10:00:00.000Z', status: 'done', raw: null, reply: 'r', lines: [], modelLabel: '', steers });
-  const lines = [start(1, 'a'), end(1, ['also', 3]), start(2, 'pressed', { button: true }), end(2), start(3, 'pressed', { auto: true }), start(4, 'cut off')];
+  const lines = [start(1, 'a', { button: false }), end(1, ['also', 3]), start(2, 'pressed', { button: true }), end(2), start(3, 'pressed', { auto: true }), start(4, 'cut off', { button: false }), start(5, 'old file: a button or not')];
   assert.deepEqual(S.plain(records.restoreConversation('id', lines).typed), ['a', 'also', 'cut off']);
 });
 

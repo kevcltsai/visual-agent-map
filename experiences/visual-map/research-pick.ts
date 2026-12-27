@@ -117,6 +117,8 @@ export interface ResearchPickOptions {
   all: boolean;
   /** The list opens with only these cards ticked, written or not: 「再研究」 of cards a research found nothing on the web for. */
   only?: readonly string[];
+  /** The names of the trees that show a tab now, whose cards are not listed. */
+  onTab?: readonly string[];
   /** Whether 快速研究 is offered on this map. */
   quick: boolean;
   /** 上網研究 is on. */
@@ -281,6 +283,10 @@ export class ResearchPickModal extends Modal {
         row?.scrollIntoView?.({ block: "nearest" });
       })
     );
+    if (options.onTab?.length) {
+      const names = options.onTab.map(name => `「${name}」`).join("");
+      contentEl.createEl("p", { cls: "vam-trust-note", text: t("ui.research_pick_on_tab_0", names) });
+    }
     const own = contentEl.createDiv("vam-research-pick-own");
     const head = own.createDiv("vam-trust-pick-head");
     const every = head.createEl("button", { attr: { type: "button" } });

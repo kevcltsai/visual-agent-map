@@ -21,7 +21,8 @@ export class KeptLookups<T> {
     this.kept.delete(key);
     if (!found) return found;
     this.kept.set(key, { asked, found, at: this.now() });
-    if (this.kept.size > KEPT_CARDS) this.kept.delete(this.kept.keys().next().value!);
+    const [oldest] = this.kept.keys();
+    if (oldest !== undefined && this.kept.size > KEPT_CARDS) this.kept.delete(oldest);
     return found;
   }
 

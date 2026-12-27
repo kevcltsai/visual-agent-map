@@ -34,6 +34,7 @@ import { type MapSession } from "./session/map-session";
 import { type PlanNode } from "./subtree-plan";
 import { type TreeProofControlHost } from "./tree-proof-control";
 import type { PlainTab } from "../../core/plain-language/tabs";
+import { keepOutlineDraft } from "./outline-draft";
 import { KeptLookups } from "./kept-lookups";
 import { PlainLanguageRun, topFirst, type PlainOrder, type PlainProgress } from "./plain-language-run";
 
@@ -438,7 +439,7 @@ export class ResearchLevels {
         const changes: SummaryChange[] = [];
         const failed = (): void => void new Notice(t("ui.summary_rewrite_failed_0", saved.title));
         if (!text?.summary) return failed();
-        const wrote = await this.plugin.topicRuns.writeOutline({
+        const write = {
           path,
           saved,
           researched: !!content,
@@ -446,12 +447,19 @@ export class ResearchLevels {
           preview: text.preview,
           language: request.language,
           map,
-          origin: this.host.owner(),
+          origin: this.host.owner()
+        };
+        const wrote = await this.plugin.topicRuns.writeOutline({
+          ...write,
           signal,
           backup: () => this.host.noteRecord().texts.backup(path),
           onWritten: change => changes.push({ id, ...change })
         });
         if (wrote === "backup_failed") return failed();
+        if (wrote === "edited" && !signal.aborted) {
+          keepOutlineDraft(this.plugin, id, saved.title, write);
+          return void new Notice(t("ui.research_draft_kept"));
+        }
         await this.host.treeAlignment().followSummaries(map, changes);
         if (changes.length && live()) {
           const label = t("ui.card_menu_rewrite_summary");
@@ -799,7 +807,7 @@ export class ResearchLevels {
       const saved = read.get(id)!;
       const path = pathOf.get(id)!;
       const rule = summaryRule(saved);
-      const wrote = await runs.writeOutline({
+      const write = {
         path,
         saved,
         researched: contents.has(id),
@@ -814,7 +822,10 @@ export class ResearchLevels {
         preview: text.preview,
         language,
         map,
-        origin: this.host.owner(),
+        origin: this.host.owner()
+      };
+      const wrote = await runs.writeOutline({
+        ...write,
         signal,
         ...(rule === "backup" ? { backup: () => this.host.noteRecord().texts.backup(path) } : {}),
         onWritten: change => written(path, saved.title, { id, ...change })
@@ -822,7 +833,9 @@ export class ResearchLevels {
       if (wrote === "backup_failed") return fail(id);
       if (wrote !== "written") {
         // A stop during the write is not a change of the card: it is one of those not written yet.
-        if (!signal.aborted) result.skipped.push("changed");
+        if (signal.aborted) return;
+        if (wrote === "edited") keepOutlineDraft(this.plugin, id, saved.title, write);
+        result.skipped.push("changed");
         return;
       }
       result[rule === "keep" ? "kept" : "done"]++;

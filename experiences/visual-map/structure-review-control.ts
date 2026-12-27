@@ -31,6 +31,14 @@ import {
 import type { App } from "obsidian";
 import type VisualAgentMapPlugin from "../../main";
 
+/** By store and map: how many proposals the user could still take gave way to newer ones. Told in the window, until it is closed. */
+const PUSHED_OUT = new WeakMap<object, Map<string, number>>();
+function pushOut(store: object, mapId: string, count: number): void {
+  const maps = PUSHED_OUT.get(store) ?? new Map<string, number>();
+  maps.set(mapId, (maps.get(mapId) ?? 0) + count);
+  PUSHED_OUT.set(store, maps);
+}
+
 /** Tree proposals being applied now, across windows on any view: one proposal is applied once. */
 const applyingTreeProposals = new Set<TreeProposal>();
 
@@ -243,7 +251,15 @@ export class StructureReviewControl {
     const kept = resolveTreeProposals(drafts, refs, tree, proposal => this.host.locks.proposalBlocked(proposal));
     if (!kept.length) return;
     const store = this.plugin.pendingTreeProposals;
-    store.set(this.map.id, addTreeProposals(store.get(this.map.id) ?? [], kept));
+    store.set(
+      this.map.id,
+      addTreeProposals(
+        store.get(this.map.id) ?? [],
+        kept,
+        proposal => !!this.treeProposalStale(proposal),
+        count => pushOut(store, mapId, count)
+      )
+    );
   }
   /** This map's undecided tree proposals; the store is keyed by map id, so another map's never show here. */
   treeProposalsOfMap(): TreeProposal[] {
@@ -361,6 +377,7 @@ export class StructureReviewControl {
       return this.treeProposalStale(proposal);
     };
     const modal: TreeProposalsModal = new TreeProposalsModal(this.app, {
+      pushedOut: () => (this.map && PUSHED_OUT.get(this.plugin.pendingTreeProposals)?.get(this.map.id)) || 0,
       proposals: () => (session() ? this.treeProposalsOfMap() : []),
       describe: proposal => this.describeTreeProposal(proposal),
       staleReason: stale,
@@ -375,6 +392,7 @@ export class StructureReviewControl {
         if (this.treeProposalsWindow === modal) this.treeProposalsWindow = null;
         if (!session()) return;
         this.dropTreeProposals(gone);
+        if (this.map) PUSHED_OUT.get(this.plugin.pendingTreeProposals)?.delete(this.map.id);
         this.host.render();
       }
     });

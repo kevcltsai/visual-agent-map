@@ -7089,6 +7089,24 @@ integrationTest('chat 05 / M2: a reply that only started research has no write t
     assert.equal(lines.some(line => line.text === note), said);
   }
 });
+integrationTest('undoing a reply stops the AI work it started that still runs: a research, an expansion and an integration', async () => {
+  const actions = h => ({ research: [researchAct({ nodeIds: [h.ids.a] })], expand: [{ kind: 'run_map_action', action: 'expand', nodeIds: ['new:x'], direction: '', title: '' }], synthesize: [{ kind: 'run_map_action', action: 'synthesize', nodeIds: [h.ids.root], direction: '', title: '' }] });
+  for (const what of ['research', 'expand', 'synthesize']) {
+    const h = await harness(); await h.view.mapWrite.hydrate(); h.open(); let stopped = false, started = false;
+    const work = signal => { started = true; signal.addEventListener('abort', () => { stopped = true; }); };
+    h.view.multiResearch.startMultiResearch = request => { work(request.signal); return new Promise(resolve => request.signal.addEventListener('abort', () => resolve({ kind: 'not_started' }))); };
+    h.view.chatTurns.expander.chatExpand = (parent, direction, signal) => { work(signal); return new Promise(resolve => signal.addEventListener('abort', () => resolve({ status: 'stopped' }))); };
+    h.view.synthesisDialog.startSynthesis = async (node, options, direction, failed, accepted, observer) => { started = true; observer.accepted(() => { stopped = true; }); accepted(); };
+    h.control.reply = async () => ({ reply: 'ok', actions: [{ kind: 'add_child', parentId: h.ids.b, title: 'Dreams', summary: 'What we dream', ref: 'x' }, ...actions(h)[what]], rejected: [], changeRequested: true });
+    h.type('add dreams and research Alpha'); void h.view.chatTurns.control.sendMapChat();
+    for (let i = 0; i < 300 && (!started || !h.view.chatTurns.undo.chatReplyEntry() || h.view.chat.isBusy); i++) await tick();
+    assert.ok(started, `${what} started: ${JSON.stringify([!!h.view.chatTurns.undo.chatReplyEntry(), h.view.chat.isBusy, visibleText(h.view.chat.logEl)])}`);
+    await tick(); assert.equal(stopped, false, what);
+    find(h.view.chat.logEl, i => hasClass(i, 'vam-map-chat-undo-reply')).click(); await until(() => stopped);
+    assert.equal((await h.saved()).some(node => node.id !== h.ids.b && node.parentId === h.ids.b && !Object.values(h.ids).includes(node.id)), false, `${what}: the card is taken back`);
+    assert.equal(h.view.chatTurns.chain.current, null, 'no round goes on from it');
+  }
+});
 integrationTest('chat 05 / M2: the texts say the AI work is not undone and that writing to these cards ends this reply\'s undo (en, zh-TW, zh-CN)', () => {
   for (const [language, pattern] of [['en', /no longer be undone/], ['zh-TW', /無法再復原/], ['zh-CN', /无法再撤销/]]) {
     const texts = require(`../../i18n/${language}.ts`);
@@ -10461,8 +10479,9 @@ integrationTest('resume: what the user typed before the reload still counts as t
     chainReplies(r, say('Looking.', [{ kind: 'run_map_action', action: 'find_images', nodeIds: [r.ids.a], title: '', direction: 'x', mode: '', images: false }]));
     resumeButton(c).click(); await until(() => r.control.requests.length === 1 && !c.isBusy); findAll(c.logEl, i => i.text === 'Apply').at(-1)?.click(); await until(() => asked.length === 1); return asked[0];
   };
-  assert.equal(await search(), 'make the tree');
-  assert.equal(await search((ids, options) => resumeFixture(ids, options).map(line => line.type === 'turn_start' && !line.auto ? { ...line, button: true } : line)), '');
+  const marked = button => (ids, options) => resumeFixture(ids, options).map(line => line.type === 'turn_start' && !line.auto ? { ...line, button } : line);
+  assert.equal(await search(marked(false)), 'make the tree'); assert.equal(await search(marked(true)), '');
+  assert.equal(await search(), '', 'a file from before the mark does not say: not taken for the user\'s words');
 });
 
 integrationTest('records: a button\'s sentence is written as one, also when saving is switched on afterwards; what was typed is not', async () => {
@@ -10471,7 +10490,7 @@ integrationTest('records: a button\'s sentence is written as one, also when savi
     r.view.chatTurns.sendPlain('pressed'); await until(() => r.control.requests.length === 1 && !c.isBusy);
     if (late) r.plugin.settings.mapChatRecords = true;
     r.type('typed'); await r.view.chatTurns.control.sendMapChat(); await recordIdle(r);
-    eq(recordLines(r, recordFiles(r)[0]).filter(l => l.type === 'turn_start').map(l => [l.message, l.button ?? false]), [['pressed', true], ['typed', false]]);
+    eq(recordLines(r, recordFiles(r)[0]).filter(l => l.type === 'turn_start').map(l => [l.message, l.button]), [['pressed', true], ['typed', false]]);
   }
 });
 

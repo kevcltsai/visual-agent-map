@@ -98,7 +98,7 @@ test('a 淺研究 look-up searches once and opens no page; its note has no link 
   assert.ok(/did not check the text against these pages[\s\S]*Full research[\s\S]*### Update log/.test(sources), 'one line says what they are, above the log');
 });
 
-test('a quick research with 「多重校對」 keeps each link beside its sentence, for the proofread to compare, and never says that nobody checked', async () => {
+test('a quick research with 「和來源網頁核對」 keeps each link beside its sentence, for the proofread to compare, and never says that nobody checked', async () => {
   const looked = await lookUp([claudeSearch([SEARCHED])], reply({ facts: [fact({ url: SEARCHED, title: 'Lead page', opened: false })] }), { researchDepth: 'fast', searchOnly: true });
   const text = `Rent is 1,200 ([Lead page](${SEARCHED})).`;
   const before = (await writing(looked, text, { researchDepth: 'fast' })).result.detail;

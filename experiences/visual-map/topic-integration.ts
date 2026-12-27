@@ -431,7 +431,7 @@ export class TopicIntegration {
     options?: TaskOptions,
     direction = "",
     drafted?: SynthesisWrite,
-    failed?: (message: string) => void,
+    failed?: (message: string, kept?: boolean) => void,
     accepted?: () => void
   ): Promise<void> {
     if (!this.map || this.plugin.topicRuns.noteRuns.holds(node.path, "running")) {
@@ -494,6 +494,24 @@ export class TopicIntegration {
     await this.plugin.topicRuns.start(node.path, "integrateChildren", {
       ...this.host.writebackHooks(),
       map: () => this.map ?? undefined,
+      keep: ({ result, use }) =>
+        justDoneOf(this.plugin).keepDraft(mapId, {
+          ids: [node.id],
+          title: this.notes.get(node.id)?.title ?? node.path,
+          about: t("ui.integration_draft_about"),
+          text: `${result.summary}\n\n${result.detail}`.trim(),
+          use: async ({ map, noteRecord }) => {
+            const path = map?.nodes.find(item => item.id === node.id)?.path;
+            if (!map || !path) return t("ui.draft_card_gone");
+            return use({
+              ...noteRecord.writebackHooks(),
+              path,
+              map,
+              onWritten: async ({ before, after }) =>
+                noteRecord.recordNoteWrite(path, before, after, t("ui.synthesize_subtopics"), true)
+            });
+          }
+        }),
       runOnce: options?.runOnce,
       signal: options?.signal,
       outputLanguage: options?.outputLanguage,

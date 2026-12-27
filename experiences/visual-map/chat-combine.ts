@@ -9,7 +9,7 @@ import { type Note, isPlaceholder, type TopicAppearanceChange } from "../../repo
 import { type MapChatAction } from "../../core/steps/map-chat/step";
 import { type ChatRoundWork } from "./map-chat-chain-run";
 import { hasMergeContent } from "./merge-topics";
-import { TaskOptions } from "./modals";
+import { TaskOptions, type SynthesisObserver } from "./modals";
 import type VisualAgentMapPlugin from "../../main";
 import type { MapSession } from "./session/map-session";
 import type { ChatTurnState } from "./chat-turn-state";
@@ -20,6 +20,13 @@ import type { ChatExpander } from "./chat-expand";
 import type { SelectionSynthesisRun } from "./selection-synthesis";
 import type { CardRuns } from "./card-runs";
 import type { MergeFlow } from "./merge-flow";
+
+/** The end of the round's work, once its reply is undone, ends the integration it started. */
+const stoppedBy = (work: ChatRoundWork | undefined): SynthesisObserver | undefined =>
+  work && {
+    isOpen: () => false,
+    accepted: cancel => work.controller.signal.addEventListener("abort", cancel, { once: true })
+  };
 
 /** What integrating or merging from the chat needs from the map view. */
 export interface ChatCombineHost {
@@ -44,7 +51,8 @@ export interface ChatCombineHost {
     options: TaskOptions,
     direction: string,
     failed: (message: string) => void,
-    accepted: () => void
+    accepted: () => void,
+    observer?: SynthesisObserver
   ): Promise<void>;
 }
 
@@ -100,7 +108,7 @@ export class ChatCombine {
    * the selection integration does (`startSelectionSynthesis`). Resolves when the provider has accepted the request (started),
    * or the start failed or was skipped; what happens after that is the task's own (badge, status bar, Notice, undo notice).
    */
-  private async chatSynthesize(ids: string[], message: string): Promise<ChatOutcome> {
+  private async chatSynthesize(ids: string[], message: string, work: ChatRoundWork | undefined): Promise<ChatOutcome> {
     const map = this.map;
     if (!map) return skipped("ui.map_chat_skip_map_changed");
     const nodes = ids
@@ -137,7 +145,14 @@ export class ChatCombine {
         ]
       });
       return this.chatExpander.launchChatTask(runOnce.model, (failed, accepted) =>
-        this.host.startSynthesis(node, { ...options, runOnce, onAnswer }, message, failed, accepted)
+        this.host.startSynthesis(
+          node,
+          { ...options, runOnce, onAnswer, ...(work ? { signal: work.controller.signal } : {}) },
+          message,
+          failed,
+          accepted,
+          stoppedBy(work)
+        )
       );
     }
     const synthesisState = this.plugin.topicRuns.synthesis.syntheses(this.host.owner());
@@ -161,10 +176,11 @@ export class ChatCombine {
     return this.chatExpander.launchChatTask(runOnce.model, (failed, accepted) =>
       this.selectionSynthesis.startSelectionSynthesis(
         nodes,
-        { ...options, runOnce, onAnswer },
+        { ...options, runOnce, onAnswer, ...(work ? { signal: work.controller.signal } : {}) },
         message,
         failed,
-        accepted
+        accepted,
+        stoppedBy(work)
       )
     );
   }
@@ -204,7 +220,7 @@ export class ChatCombine {
       work.rollup = true;
       return { status: "done", rollup: true };
     }
-    return this.chatSynthesize(ids, message);
+    return this.chatSynthesize(ids, message, work);
   }
   /** The chat's "merge" action: the merge button's merge, under the name the user gave. */
   async merge(

@@ -5,12 +5,16 @@ import { shownUnsourced } from "./research-unsourced";
 import type { ResearchProofOutcome } from "./steps/research-proof/outcome";
 import type { Note } from "./repository-note-types";
 import { webBasisNow } from "./web-basis";
+import { textChange, type TextChange } from "./text-change";
 
 /**
  * 可信度 of a card (3 highest), worked out by the program from what the stored records say, never rated by the AI:
  *  1  not compared with the pages it cites: the AI's own knowledge, a card the user wrote, a research without the web, a quick research
- *     nobody had proofread (search summaries only), a full research with no record of its proofread (older ones have none), or text changed since a
- *     research (the level is about the words on the card, so an edit of one word drops a 2 or 3 to 1; an undo brings it back).
+ *     nobody had proofread (search summaries only), a full research with no record of its proofread (older ones have none), or a text of
+ *     which the user changed since what it states: a number, a web address, a sentence added (core/text-change.ts; an undo brings the
+ *     level back). Other words in a sentence without a number change no level, for a level is about the numbers; in one with a number they
+ *     leave at most a 2, for no program can tell whether it still says what the page says. Where the checked text is not known (another
+ *     computer), every change drops it.
  *     Also a researched card that shows the 查不到來源 mark (`research-unsourced`: its tagged claims were looked for and no source
  *     confirms them): it states things nothing holds, the same as the AI's own knowledge. The mark is only counted while it shows,
  *     i.e. while the prose is the one the proofread judged; after an edit the card is judged by the other rules.
@@ -40,6 +44,7 @@ type TrustNote = Pick<
   | "researchUnsourced"
   | "webBasis"
   | "researchRetrievedAt"
+  | "checkedText"
 >;
 
 /** The text is no longer what the AI last wrote: the user changed the detail or the summary after the research. */
@@ -54,9 +59,32 @@ export function editedSinceAi(note: TrustNote): boolean {
  */
 const lookedUp = (note: TrustNote): boolean => !!note.researchRetrievedAt || /https?:\/\//.test(note.detail);
 
+/** What was done to the checked text of a note, worked out once per note: the cards are painted often. */
+const changes = new WeakMap<object, { summary: string; detail: string; change: TextChange }>();
+function changeSinceChecked(note: TrustNote, checked: NonNullable<Note["checkedText"]>): TextChange {
+  let known = changes.get(note);
+  if (!known || known.summary !== note.summary || known.detail !== note.detail) {
+    known = { summary: note.summary, detail: note.detail, change: textChange(checked, note) };
+    changes.set(note, known);
+  }
+  return known.change;
+}
+
 /** The level to show: every card has one; undefined only when there is no note. */
 export function trustLevel(note: TrustNote | undefined): TrustLevel | undefined {
   if (!note) return undefined;
+  const level = levelOfText(note);
+  const { checkedText } = note;
+  if (level !== 1 || !checkedText) return level;
+  // The text is not the checked one any more. What it was worth still holds while the user only chose other words.
+  const was = levelOfText({ ...note, ...checkedText, detailAiHash: "", summaryTextHash: "" });
+  if (was === 1) return 1;
+  const change = changeSinceChecked(note, checkedText);
+  return change === "content" ? 1 : change === "sentence" ? 2 : was;
+}
+
+/** The level of exactly this text. */
+function levelOfText(note: TrustNote): TrustLevel {
   if (note.status !== "completed" || note.researchOutline) return 1; // also a card the user wrote: no web check was ever done
   const basis = webBasisNow(note);
   if (basis === undefined ? editedSinceAi(note) : basis === "edited" || summaryOwner(note) === "user") return 1;

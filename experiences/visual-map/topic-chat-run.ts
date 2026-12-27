@@ -1,3 +1,4 @@
+import { type ReferenceGroup } from "../../ai/reference-materials";
 import type { MapChatContext } from "../../core/map-chat-context";
 import type { MapChatRequest, MapChatResult } from "../../core/map-chat-service";
 import type { MapChatAction } from "../../core/steps/map-chat/step";
@@ -63,8 +64,10 @@ export interface TopicChatEntry {
   readsSources?: boolean;
   /** The question says not to use the user's notes: what it starts goes without the map's sources too. */
   notesRefused?: boolean;
-  /** What the question got of the user's notes, when it asked for them; said under its answer. */
+  /** What the request got of the user's notes, when it asked for them; said under its answer. */
   notesLine?: string;
+  /** The map's sources as read for a request sent with a button that asks for the user's notes. */
+  notesRead?: ReferenceGroup[];
   /** The AbortController of the current run (the window's stop button aborts it). */
   controller?: AbortController;
 }

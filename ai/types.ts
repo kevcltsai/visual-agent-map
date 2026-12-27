@@ -79,7 +79,7 @@ export interface ResearchSwitches {
   briefCharts?: boolean;
   /** 快速研究 pressed by the user, with finding pictures on: pictures of the pages its search found may be used; absent: off. */
   briefPictures?: boolean;
-  /** 快速研究 with the user's 「多重校對」 on: its notes are compared with the pages they cite, as a full research; absent: off. */
+  /** 快速研究 with the user's 「和來源網頁核對」 on: its notes are compared with the pages they cite, as a full research; absent: off. */
   briefProof?: boolean;
 }
 /** Whether a research with these options is proofread: a full one always, a quick one only when the user turned it on. */

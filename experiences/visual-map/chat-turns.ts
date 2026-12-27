@@ -225,6 +225,7 @@ export type ChatTurnControls = Required<
     | "improvePrompt"
     | "replyUndoState"
     | "undoReply"
+    | "stopWorkOf"
     | "saveTranscript"
     | "autoApply"
     | "setAutoApply"
@@ -638,6 +639,10 @@ export class ChatTurns {
       improvePrompt: (draft, signal) => this.control.improveChatPrompt(draft, signal),
       replyUndoState: token => this.undo.chatReplyUndoState(token as TransactionEntry),
       undoReply: token => this.undo.undoChatReply(token as TransactionEntry),
+      stopWorkOf: work => {
+        if (this.chain.runs(work)) this.conversation.stopMapChat();
+        this.chain.stopWork(work);
+      },
       saveTranscript: turns => this.records.saveTranscript(turns),
       autoApply: () => this.state.chatAutoApply,
       setAutoApply: on => this.state.setChatAutoApply(on),

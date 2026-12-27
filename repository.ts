@@ -110,6 +110,8 @@ import { MapDocument, MapNode, serializeMap, parseMap } from "./map-model";
 import { normalizeReasoningLevel } from "./ai/task-policy";
 import { standardTemplate, type DetailTemplate } from "./ai/detail-templates";
 import { DETAIL_AI_HASH_KEY, newSummaryFields, readSummaryHashes, readDetailAiHash } from "./core/detail-ai-hash";
+import { withOwnFootnotes } from "./core/moved-footnotes";
+import { CheckedTexts } from "./core/checked-texts";
 import { NoteUserWords, type WordsOptions } from "./core/note-user-words";
 import { patchResearchMarks, readResearchMarks } from "./core/research-marks";
 import { readOnce, type NoteReadContext } from "./core/note-read-context";
@@ -449,6 +451,9 @@ export class Repository {
     (raw, fm) => this.scaffoldLanguage(raw, fm)
   );
 
+  /** What the cards said when they were held against their pages. */
+  readonly checkedTexts = new CheckedTexts();
+
   constructor(
     app: App,
     readonly settings: Settings,
@@ -736,7 +741,7 @@ export class Repository {
 
   /** The text of a note file as its sections are read: the stored research plan is not part of any section, so it goes first. */
   private readableNote(raw: string): string {
-    return decodeCalloutSections(upgradeLegacyAimText(readTags(withoutPlanRegions(raw))));
+    return decodeCalloutSections(upgradeLegacyAimText(readTags(withOwnFootnotes(withoutPlanRegions(raw)))));
   }
 
   /** Parses already-read note content; `readNote` reads the file once and calls this. */
@@ -759,7 +764,7 @@ export class Repository {
       links = readTopicLinks(fm),
       color = readTopicColor(fm),
       style = readTopicStyle(fm);
-    return {
+    const note: Note = {
       title: noteTitle(content, fm, basename),
       summary: section(content, "Current Summary") || text(fm.summary, placeholder(this.noteLanguage)),
       prompt: section(content, "Prompt"),
@@ -823,6 +828,8 @@ export class Repository {
         ? fm["source-notes"].filter((value): value is string => typeof value === "string" && Boolean(value))
         : []
     };
+    const checkedText = this.checkedTexts.of(note);
+    return checkedText ? { ...note, checkedText } : note;
   }
 
   /**
@@ -1024,7 +1031,8 @@ export class Repository {
     return writeTags(next, patch.aiDetail ? "ai" : (options.words ?? "user"), saved, patch.tagNames);
   }
 
-  private patchedNoteBody(path: string, content: string, asked: NotePatch, options: NoteWriteOptions): string {
+  private patchedNoteBody(path: string, stored: string, asked: NotePatch, options: NoteWriteOptions): string {
+    const content = withOwnFootnotes(stored);
     const fm = frontmatter(content);
     // Every AI write of a note comes through here: what the user wrote is put back before anything is saved.
     const words = this.userWords.write(path, content, asked, options, fm);

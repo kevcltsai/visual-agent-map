@@ -78,8 +78,8 @@ export interface RecordTurnStartLine extends RecordLineBase {
   remaining?: string;
   /** The first automatic round of a continuation the user picked up again after it was interrupted. */
   resumed?: true;
-  /** A button's sentence, not something the user typed (an older file has no mark: it counts as typed). */
-  button?: true;
+  /** True: a button's sentence. False: the user typed it. An older file has no mark: nobody knows, so it is not taken for the user's words. */
+  button?: boolean;
   /** The conversation applied automatically when the turn started (so the segment limits come back on a resume). */
   autoApply?: true;
 }
@@ -534,7 +534,7 @@ export function restoreConversation(id: string, lines: RecordLine[]): RestoredCo
       if (!starts.has(line.turn)) order.push(line.turn);
       starts.set(line.turn, line);
       // An automatic round repeats the message of the turn it goes on from.
-      if (line.auto !== true && line.button !== true && typeof line.message === "string") typed.push(line.message);
+      if (line.auto !== true && line.button === false && typeof line.message === "string") typed.push(line.message);
     } else if (line.type === "turn_end") {
       ends.set(line.turn, line);
       if (Array.isArray(line.steers))

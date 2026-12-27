@@ -28,6 +28,10 @@ export const en = {
   "ui.background_research_done_0": "Research finished: {0}",
   "ui.background_synthesis_directions_ready": "Synthesis directions are ready.",
   "ui.integration_failed": "Integration failed. Your selected cards are preserved.",
+  "ui.integration_draft_kept":
+    "This card or a card below it changed while AI was combining them, so what AI wrote waits as a draft and your words are untouched. Open “to look at” above the map to use it or not.",
+  "ui.integration_draft_about":
+    "This card or a card below it changed while AI was combining them; this text does not have those changes. “Use this one” writes it into the card and keeps the sentences you wrote; Undo takes it back. It uses no more AI. The draft and the old version are kept until you close Obsidian.",
   "ui.synthesis_saved_refresh_failed":
     "The new card was saved, but links could not refresh. Reopen the map or run workspace recovery; do not retry the synthesis.",
   "ui.try_again": "Try again",
@@ -352,6 +356,8 @@ export const en = {
   "ui.tree_proposals_all_merges_0": "Merges are not included ({0}); apply those one by one.",
   "ui.tree_proposals_all_done_0": "Applied: {0}",
   "ui.tree_proposals_all_partly_0_1": "Applied: {0}. Not applied: {1}, each with its reason in the list.",
+  "ui.tree_proposals_pushed_out_0_1":
+    "A map keeps at most {0}. {1} older ones gave way to newer ones and are gone from here; research those cards again and the AI can propose them again.",
   "ui.support_uses_figure_0": "Uses the figure “{0}”",
   "ui.research_plan_failed_0": "Research plan failed, no card started: {0}",
   "ui.research_plan_not_saved_0":
@@ -1694,7 +1700,7 @@ export const en = {
     "the AI was not shown this card's note in full; select the card and send the message again",
   "ui.map_chat_skip_topic_changed": "the card changed after you sent the message; send it again",
   "ui.map_chat_not_undoable":
-    "Undo takes back this reply’s changes, but not the AI work it started (research, expand, integrate, rating, merge, picture search); that work records its own undo step when it finishes. Once it writes to these cards, this reply can no longer be undone.",
+    "Undo takes back this reply’s changes and stops the AI work it started that is still running (research, expand, integrate, merge, picture search). What that work has written already stays and has its own undo steps. Once it writes to these cards, this reply can no longer be undone.",
   "ui.map_chat_undo_label": "AI chat reply",
   "ui.map_chat_undo_files_changed": "Files have changed since; this cannot be undone.",
   "ui.map_chat_undo_missing": "The changes of this AI reply were saved, but they cannot be undone with Undo.",
@@ -2065,7 +2071,7 @@ export const en = {
   "ui.map_chat_canvas_plan": "Once you confirm the plan, the map appears here.",
   "ui.map_chat_plan_replace_hint": "Sending a new message cancels this plan.",
   "ui.map_chat_plan_irreversible":
-    "Undo takes back the changes, but not the AI work this plan starts. Once that work writes to these cards, this reply can no longer be undone.",
+    "Undo takes back the changes and stops the AI work this plan started that is still running; once that work writes to these cards, this reply can no longer be undone",
   "ui.map_chat_plan_mark_delete": "Removes",
   "ui.map_chat_plan_title_applied": "Applied plan",
   "ui.map_chat_plan_title_cancelled": "Cancelled plan",
@@ -4414,7 +4420,7 @@ export const en = {
   "ui.tree_proof_more": "More tree actions",
   "ui.tree_proof_running": "Proofreading  Stop",
   "ui.tree_proof_running_0_1": "Proofreading {0}/{1}  Stop",
-  "ui.tree_proof_pick_title": "Proofread all: which trees",
+  "ui.tree_proof_pick_title": "Proofread all (cards against each other): which trees",
   "ui.tree_proof_pick_start": "Start proofreading",
   "ui.tree_proof_already_running": "Proofread all is already running on this map.",
   "ui.tree_proof_blocked_by_research": "Research all is running on this map. Stop it or wait until it is done.",
@@ -4444,6 +4450,7 @@ export const en = {
   "ui.tree_proof_stopped_0_1": "Proofread all stopped. Cards changed before that: {0} ({1}).",
   "ui.tree_proof_changed_0_1": "Cards changed: {0} ({1}).",
   "ui.tree_grip_label": "Drag to move this whole tree up or down",
+  "ui.tree_pick_on_tab": "Switch it back to Original first",
   "ui.research_all_again": "Re-research all",
   "ui.research_all_outline": "Detailed summary",
   "ui.research_all_outline_pick_title": "Detailed summary: which trees",
@@ -4554,6 +4561,8 @@ export const en = {
   "ui.research_pick_ticked_0_1": "{0} of {1} ticked",
   "ui.research_pick_keeps_own_0":
     "{0} may hold text you wrote. What is yours stays; what may be either is kept folded at the end of the card.",
+  "ui.research_pick_on_tab_0":
+    "Not listed here: {0}, now showing a tab. To include it, switch it back to “Original” first.",
   "ui.research_rest_0": "Finish the other {0} cards",
   "ui.research_blocked_by_refit": "A branch of this map is being rewritten. Stop it or wait until it is done.",
   "ui.research_draft_kept":
@@ -4685,7 +4694,7 @@ export const en = {
   "ui.trust_title": "Trust",
   "ui.trust_low": "Low",
   "ui.trust_low_text":
-    'Not compared with web pages, or with no record of it: what the AI already knew, a quick research without the check against sources (it only reads search results), a research from an older version (a full one too: run it again), or text you wrote or edited. Cards marked "No source found" are Low too. Not necessarily wrong; check before you use it.',
+    'Not compared with web pages, or with no record of it: what the AI already knew, a quick research without the check against sources (it only reads search results), a research from an older version (a full one too: run it again), or text you wrote or changed a number in. Cards marked "No source found" are Low too. Not necessarily wrong; check before you use it.',
   "ui.trust_mid": "Medium",
   "ui.trust_mid_text":
     "Compared with the web pages it cites, but part of it is not confirmed, mostly because a page could not be read. Those sentences are marked in the note. A card put together from other cards is Medium at most.",
@@ -4701,7 +4710,7 @@ export const en = {
   "ui.trust_left_more_0": "and {0} more",
   "ui.trust_left_show": "Show it in the note",
   "ui.trust_note":
-    "If you edit a researched card it goes back to Low, because the new words are not checked. The card colour is yours for sorting; it has nothing to do with trust.",
+    "If you only change the title or the wording of a researched card, its trust stays. Changing a sentence that has a number leaves it at Medium at most. A changed number or web address, or a new sentence, takes it back to Low, because that has not been checked. The card colour is yours for sorting; it has nothing to do with trust.",
   "ui.trust_pick_none": "There is no card to raise.",
   "ui.trust_pick_intro": "Pick only the cards that matter to you; there is no need to do them all.",
   "ui.trust_pick_own": "May hold your own text, which stays",
@@ -5454,7 +5463,10 @@ export const en = {
   "ui.draft_drop": "Discard",
   "ui.draft_not_used":
     "It could not be put in place: the card is being changed right now. The draft is still here; try again.",
-  "ui.draft_card_gone": "It could not be put in place: a card it is for is no longer on this map. Copy what you need."
+  "ui.draft_card_gone": "It could not be put in place: a card it is for is no longer on this map. Copy what you need.",
+  "ui.closed_with_work_0":
+    "You closed the tab of “{0}”, so its AI work stopped too. What was written stays. To go on, open the map again and press the button once more.",
+  "ui.closed_with_work_reopen": "Open it again"
 } as const;
 
 export type TranslationKey = keyof typeof en;

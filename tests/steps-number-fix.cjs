@@ -201,6 +201,50 @@ test('Stop halfway: a card that was written and may still show an old number is 
   assert.match(words(h.bar()), /✓ Cards changed: 1 to double-check: 1/);
 });
 
+test('Stop halfway and then back to the old: what the first press left to double-check went with it', async () => {
+  const h = await cafe();
+  const was = `With an income of 312,000 ${h.link}, beans are 26,000.\n312,000 is a good month.`;
+  await h.change(h.beans, was);
+  await h.change(h.income, NEW);
+  const [old, next] = [`With an income of 312,000 ${h.link}`, `With an income of 288,000 ${h.link}`];
+  let back = false;
+  h.reply = async request => {
+    const head = request.cards[0].id;
+    if (head === h.beans.id) return { edits: [back ? edit(h.beans, next, old) : edit(h.beans, old, next)], missing: [], lookup: [] };
+    if (head !== h.even.id || back) return { edits: [], missing: [], lookup: [] };
+    for (let i = 0; i < 200 && !/288,000/.test(await h.detail(h.beans)); i++) await new Promise(resolve => setTimeout(resolve, 2));
+    all(h.bar(), 'vam-number-fix-stop')[0].click();
+    return { edits: [], missing: [], lookup: [] };
+  };
+  await h.press('vam-number-fix-new');
+  assert.match(words(h.bar()), /to double-check: 1/);
+  back = true;
+  await h.press('vam-number-fix-old');
+  assert.equal(await h.detail(h.beans), was, 'as it was before the first press');
+  assert.doesNotMatch(words(h.bar()), /double-check|by hand/);
+});
+
+test('a card above whose summary the user wrote is told when an edit of that summary kept the whole card old; the changed card itself is not one to change by hand', async () => {
+  const h = await cafe();
+  await h.repo.updateNote(h.costs.path, { detail: '' });
+  await h.repo.updateNote(h.costs.path, { summary: 'Beans are 26,000.', detail: 'Beans are 26,000 of it.', aiDetail: 'rewrite', aiSummary: 'rewrite' });
+  await h.repo.updateNote(h.costs.path, { summary: 'Beans are 26,500, I say.' });
+  await h.change(h.income, NEW);
+  h.reply = request => {
+    const reply = follows(h)(request), ids = request.cards.map(card => card.id);
+    if (ids[0] === h.costs.id) reply.edits.push(edit(h.costs, 'Beans are 26,000 of it.', 'Beans are 24,000 of it.'), edit(h.costs, 'Beans are 26,500, I say.', 'Beans are 24,500, I say.'));
+    // Another idea about the card the user has just put right; its calculation is wrong.
+    if (ids[0] === h.root.id && ids.includes(h.income.id)) reply.edits.push(edit(h.income, 'Income is 288,000 a month.', 'Income is 290,000 a month.', ['288,000+1=290,000']));
+    return reply;
+  };
+  await h.press('vam-number-fix-new');
+  assert.match(await h.detail(h.costs), /26,000/, JSON.stringify(h.view.researchBar.numberFix.done));
+  const { left } = h.view.researchBar.numberFix.done;
+  const why = node => left.find(item => item.id === node.id)?.why;
+  assert.equal(why(h.costs), 'ui.number_fix_left_own', JSON.stringify(left));
+  assert.equal(why(h.income), 'ui.number_fix_left_more', JSON.stringify(left));
+});
+
 test('the card the user changed is not told as one to change: its summary may have numbers its text does not', async () => {
   const h = await cafe();
   const text = 'There are 104 guests a day.';

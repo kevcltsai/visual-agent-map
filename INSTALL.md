@@ -50,7 +50,7 @@ CLI detection alone does not verify authentication, organization access or struc
 
 ## Talk to your map
 
-A map has an AI chat window on its left side (open or close it from the map view, or run **Toggle the map AI chat**; assign a shortcut in Obsidian's hotkey settings if you want one). Use it to ask about the map or to change it in plain language: build a map from one sentence, edit and move topics, run research, expand, integrate, find pictures for a topic, or edit notes you point it to. You can also select a card, press **AI** on its toolbar: Quick research, Expand and Integrate start as soon as you press them (Integrate may first ask how deep to go), and a full research waits in the message field until you send it. Some replies appear as a plan that does nothing until you choose **Apply**: for example changes you did not ask for, more than 15 actions, research on 10 or more topics, a new map, a change to a book plan under review, or some changes after the chat has read web research or data sources. **Undo this reply** takes back a reply's changes, but not the AI work it started (such as research, expand, integrate, merge or picture search); that work records its own undo step. If other changes came after the reply, undo them in order with Cmd/Ctrl+Z. **Save the chat as a note** writes the conversation to `Chats/` in the map's folder.
+A map has an AI chat window on its left side (open or close it from the map view, or run **Toggle the map AI chat**; assign a shortcut in Obsidian's hotkey settings if you want one). Use it to ask about the map or to change it in plain language: build a map from one sentence, edit and move topics, run research, expand, integrate, find pictures for a topic, or edit notes you point it to. You can also select a card, press **AI** on its toolbar: Quick research, Expand and Integrate start as soon as you press them (Integrate may first ask how deep to go), and a full research waits in the message field until you send it. Some replies appear as a plan that does nothing until you choose **Apply**: for example changes you did not ask for, more than 15 actions, research on 10 or more topics, a new map, a change to a book plan under review, or some changes after the chat has read web research or data sources. **Undo this reply** takes back a reply's changes and stops the AI work it started that is still running (such as research, expand, integrate, merge or picture search); work that already finished has its own undo step. If other changes came after the reply, undo them in order with Cmd/Ctrl+Z. **Save the chat as a note** writes the conversation to `Chats/` in the map's folder.
 
 To start from a goal, run **Build issue tree**. The AI proposes a tree from this map's topics or from a topic you give; nothing is written until you review and create it. **Research all** then lets you choose the cards and a full or quick research, and works through them using existing data only, or searching the web to fill gaps.
 
@@ -146,7 +146,7 @@ Images found by AI web search may not be free to reuse; check each source page. 
 
 New mind maps are created in `Mind Maps/` inside your workspace folder (the name can be changed in Settings → Advanced, which renames the existing folder and closes the Settings window while it runs; Obsidian may ask about links for each map). Existing maps in `Topics/` keep working where they are; VAM never moves them on its own. To move them, run the command "Organize workspace folders", which shows a preview first and restores everything if a step fails. The Inbox is no longer managed: notes in an existing `Inbox/` folder are left untouched. When "Organize workspace folders" leaves the legacy `Topics/` folder or the `Inbox/` folder completely empty, it moves that empty folder to the trash (following your Obsidian trash setting); a folder that still contains anything is never touched. Maps saved with the pre-0.4 structure (outside these folders) can still be opened and viewed, but cannot be renamed, edited structurally, or organized. If Obsidian is closed or VAM is disabled while a move is running, some maps may be left in their new folder with outdated links inside VAM; run "Refresh VAM data" (it repairs those paths first) or start "Organize workspace folders" again.
 
-Map AI chat: it has not been verified live with every provider and model. A picture you inserted and one that could not load look alike, and the result line for a picture search says it started even if the search later finds nothing. **Undo this reply** does not take back the AI work a reply started. English and Simplified Chinese chat screens, pop-out windows and Windows or Linux were not checked.
+Map AI chat: it has not been verified live with every provider and model. A picture you inserted and one that could not load look alike, and the result line for a picture search says it started even if the search later finds nothing. English and Simplified Chinese chat screens, pop-out windows and Windows or Linux were not checked.
 
 Share files: web images are not embedded: they keep their original address and are shown only when the reader is online. Translations are made by AI and their quality is not checked by a native speaker. iOS cannot open a local HTML file, so view a shared file on a phone through a web address such as GitHub Pages. Opening a share file from a local file on desktop Safari was not tested.
 
@@ -210,13 +210,13 @@ VAM 不會自行安裝或更新任一 CLI；至少需要一個服務，另一個
 
 ## 和 AI 對話
 
-心智圖左側有 AI 對話視窗（可在心智圖視圖開關，或執行「開關心智圖 AI 對話」指令；想用快捷鍵請到 Obsidian 的快捷鍵設定自行指定）。可以用一般的話提問或修改心智圖：一句話建出整張心智圖、編輯與移動卡片、執行研究、展開、整合、為卡片找圖，或修改你指定的筆記。也可以選一張卡片，按工具列的「AI」：快速研究、展開和整合一按就開始（整合有時會先問要做多深）；完整研究會先放進輸入框，等你送出。有些回覆會先列成計畫，按「套用」前不會有任何改變：例如你沒有要求的修改、超過 15 個動作、對 10 張以上卡片研究、新建心智圖、修改審閱中的圖文書企劃，或對話讀過網路研究或資料來源後的部分修改。「復原這則回覆」會收回該回覆的變更，但不包括它啟動的 AI 工作（例如研究、展開、整合、合併、找圖）；那些工作各自記錄自己的復原步驟。若之後還有其他變更，請用 Cmd/Ctrl+Z 依序復原。「把對話存成筆記」會把對話寫到心智圖資料夾下的 `Chats/`。
+心智圖左側有 AI 對話視窗（可在心智圖視圖開關，或執行「開關心智圖 AI 對話」指令；想用快捷鍵請到 Obsidian 的快捷鍵設定自行指定）。可以用一般的話提問或修改心智圖：一句話建出整張心智圖、編輯與移動卡片、執行研究、展開、整合、為卡片找圖，或修改你指定的筆記。也可以選一張卡片，按工具列的「AI」：快速研究、展開和整合一按就開始（整合有時會先問要做多深）；完整研究會先放進輸入框，等你送出。有些回覆會先列成計畫，按「套用」前不會有任何改變：例如你沒有要求的修改、超過 15 個動作、對 10 張以上卡片研究、新建心智圖、修改審閱中的圖文書企劃，或對話讀過網路研究或資料來源後的部分修改。「復原這則回覆」會收回該回覆的變更，並停下它啟動、還沒做完的 AI 工作（例如研究、展開、整合、合併、找圖）；已經做完的工作各自有自己的復原步驟。若之後還有其他變更，請用 Cmd/Ctrl+Z 依序復原。「把對話存成筆記」會把對話寫到心智圖資料夾下的 `Chats/`。
 
 想從一個目標出發，可執行「建立問題樹」。AI 會用這張圖的卡片或你給的題目提出問題樹；在你審核並建立之前不會寫入任何東西。接著按「全部研究」，先選要研究的卡片、完整或快速，再逐步處理；可只用已有資料，或上網補足。
 
 一張圖可以有兩種樹。**問題樹**的下層是上層答案的依據，所以「全部研究」由下往上做。**知識樹**是預設，每張卡各講自己的部分，全部卡片同時寫。改了一張卡，依靠它的卡會變黃。這時用「全部研究」旁選單裡的「全部校對」：它讀完整棵樹，修正不再一致的地方，列出每處改前改後，可以一次復原，而且不會新增或刪除卡片。
 
-研究與展開可以上網：是否搜尋由 AI 判斷。在 **Settings → Visual Agent Map →「進階」** 可以開關上網研究，並設定 AI 任務時間上限，以及自動執行時的 AI 呼叫次數上限；圖片、影片、圖表跟著研究深度；快速研究要在對話框下面的 ⚙ 打開，才會另外搜圖片或影片。完整研究先擬大綱再寫，另一次 AI 呼叫對照筆記引用的來源校對，只修有問題的句子（快速研究要在對話框下面的 ⚙ 打開「多重校對」才會做），完成訊息會說明有幾處沒有查證到；校對失敗、逾時或被停止時筆記照樣保留並說明未校對。研究完的筆記沒有圖而找圖開著時，會再用上層與本卡標題找一次圖。在心智圖對話說「這次不要找圖」只影響那一次。估算與確認視窗寫「最多 N 次 AI 呼叫」，已含這些步驟。研究時 AI 可能提議合併、拆開、移動或新增卡片，你在跳出的清單按「採用」前心智圖不會有任何改變。研究完成時的訊息會說明這次有沒有找圖與影片。
+研究與展開可以上網：是否搜尋由 AI 判斷。在 **Settings → Visual Agent Map →「進階」** 可以開關上網研究，並設定 AI 任務時間上限，以及自動執行時的 AI 呼叫次數上限；圖片、影片、圖表跟著研究深度；快速研究要在對話框下面的 ⚙ 打開，才會另外搜圖片或影片。完整研究先擬大綱再寫，另一次 AI 呼叫對照筆記引用的來源校對，只修有問題的句子（快速研究要在對話框下面的 ⚙ 打開「和來源網頁核對」才會做），完成訊息會說明有幾處沒有查證到；校對失敗、逾時或被停止時筆記照樣保留並說明未校對。研究完的筆記沒有圖而找圖開著時，會再用上層與本卡標題找一次圖。在心智圖對話說「這次不要找圖」只影響那一次。估算與確認視窗寫「最多 N 次 AI 呼叫」，已含這些步驟。研究時 AI 可能提議合併、拆開、移動或新增卡片，你在跳出的清單按「採用」前心智圖不會有任何改變。研究完成時的訊息會說明這次有沒有找圖與影片。
 
 ## 分享心智圖
 
@@ -306,7 +306,7 @@ AI 從網路找到的圖片不一定能自由使用，請查看各自的來源�
 
 新的心智圖會建立在工作區資料夾內的 `Mind Maps/`（資料夾名稱可在「設定 → 進階」修改，會一併重新命名既有資料夾，執行時設定視窗會關閉，Obsidian 可能會逐份詢問連結處理方式）。`Topics/` 內既有的心智圖維持原位、照常可用；VAM 不會自行搬動它們。要搬移請執行「整理工作區資料夾」指令，它會先顯示預覽，任一步失敗會還原全部。收件匣（Inbox）不再由 VAM 管理：既有 `Inbox/` 內的筆記原封不動。當「整理工作區資料夾」讓舊的 `Topics/` 或 `Inbox/` 資料夾完全清空時，會把該空資料夾移到垃圾桶（依你的 Obsidian 垃圾桶設定）；仍有任何內容的資料夾絕不會被動到。以 0.4 前舊結構儲存的心智圖（不在上述資料夾內）仍可開啟與檢視，但不能改名、不能修改結構，也不會被整理。若搬移進行中關閉了 Obsidian 或停用了 VAM，部分心智圖可能已在新資料夾但 VAM 內的路徑尚未更新；請執行「重新整理 VAM 資料」（會先修復這些路徑），或再次執行「整理工作區資料夾」。
 
-AI 對話：尚未逐一以每個服務與模型實機驗證。已插入的圖與無法載入的圖看起來一樣，找圖的結果列即使之後找不到圖也會寫「已開始」。「復原這則回覆」不會收回回覆啟動的 AI 工作。對話在英文與簡體中文畫面、彈出視窗、Windows 與 Linux 未檢查。
+AI 對話：尚未逐一以每個服務與模型實機驗證。已插入的圖與無法載入的圖看起來一樣，找圖的結果列即使之後找不到圖也會寫「已開始」。對話在英文與簡體中文畫面、彈出視窗、Windows 與 Linux 未檢查。
 
 分享檔：網路圖片不會內嵌，保留原網址，讀者連線時才顯示；翻譯由 AI 產生，品質未經母語者檢查。iOS 無法開啟本機 HTML 檔，手機請透過網址（例如 GitHub Pages）檢視；桌面 Safari 開啟本機分享檔尚未測試。
 

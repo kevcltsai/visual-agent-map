@@ -84,6 +84,11 @@ test('26 cups for 25.25 is right where so many are needed; not 27, not an averag
   assert.equal(apply('平均一天賣 23 杯。', '平均一天賣 23 杯', '平均一天賣 26 杯', ['10.1萬÷(160×25)=26'], { others, title }), 'calc', 'an average under a title that asks what is needed');
   assert.equal(apply('一天 23 杯。', '一天 23 杯', '一天 26 杯', ['10.1萬÷(160×25)=26'], { others, title }), 'written');
   assert.equal(apply('淡季一天只賣 23 杯。', '只賣 23 杯', '只賣 26 杯', ['10.1萬÷(160×25)=26'], { others, title }), 'calc');
+  const served = (was, is) => apply(was, was, is, ['10.1萬÷(160×25)=26'], { others, title });
+  for (const text of ['每 100 位客人買 23 杯。', '每桌客人喝 23 杯。', '外帶的比例是 100 位客人 23 杯。'])
+    assert.equal(served(text, text.replace('23', '26')), 'calc', `${text} says how much one has, whatever the title asks`);
+  assert.equal(served('一杯賺 160 元，一天 23 杯。', '一杯賺 160 元，一天 26 杯。'), 'written', 'what one cup earns is no share');
+  assert.equal(served('每桌至少要賣 23 杯。', '每桌至少要賣 26 杯。'), 'written', 'the sentence itself says it is needed');
   const table = '| 情境 | 每天杯數 | 月數 |\n|---|---|---|\n| 基準 | 23 | 23 |';
   const row = (cups, months) => apply(table, '| 基準 | 23 | 23 |', `| 基準 | ${cups} | ${months} |`, [`10.1萬÷(160×25)=${cups === 23 ? months : cups}`], { others, title: '一天要賣幾杯才打平？' });
   assert.equal(row(26, 23), 'written', 'the header says what is counted, the title that they are needed');

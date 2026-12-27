@@ -2253,7 +2253,8 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
   /** The undo step of a reply moved (undone, redone, buried): its button follows, and what it says of cards it kept. */
   refreshReplyUndo(): void {
     const stateOf = (step: object) => this.host.replyUndoState?.(step);
-    if (followUndos(this.messages, stateOf, message => this.taskOf(message).assistants)) this.renderLog();
+    const answersOf = (message: MapChatMessage) => this.taskOf(message).assistants;
+    if (followUndos(this.messages, stateOf, answersOf, work => this.host.stopWorkOf?.(work))) this.renderLog();
     // A button that comes back is below the last line: a log that was at its end stays there.
     const stick = this.logScroll.atEnd();
     for (const message of this.built ? this.messages : [])

@@ -122,8 +122,21 @@ export function isTreeProposal(value: unknown): value is TreeProposal {
   );
 }
 
-/** The map's stored proposals plus new ones: a repeat replaces the older one, the oldest beyond the cap go. */
-export function addTreeProposals(existing: readonly TreeProposal[], added: readonly TreeProposal[]): TreeProposal[] {
+/**
+ * The map's stored proposals plus new ones: a repeat replaces the older one. Beyond the cap those that no longer fit (`stale`) go
+ * first, then the oldest; `gone` hears how many of the ones that could still be taken went.
+ */
+export function addTreeProposals(
+  existing: readonly TreeProposal[],
+  added: readonly TreeProposal[],
+  stale: (proposal: TreeProposal) => boolean = () => false,
+  gone: (count: number) => void = () => {}
+): TreeProposal[] {
   const keys = new Set(added.map(proposalKey));
-  return [...existing.filter(proposal => !keys.has(proposalKey(proposal))), ...added].slice(-TREE_PROPOSALS_PER_MAP);
+  const all = [...existing.filter(proposal => !keys.has(proposalKey(proposal))), ...added];
+  let over = all.length - TREE_PROPOSALS_PER_MAP;
+  if (over <= 0) return all;
+  const fits = all.filter(proposal => over <= 0 || !stale(proposal) || !over--);
+  if (over > 0) gone(over);
+  return fits.slice(-TREE_PROPOSALS_PER_MAP);
 }

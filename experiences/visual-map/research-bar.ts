@@ -137,7 +137,7 @@ export class ResearchBar {
   }
   /**
    * 全部研究 pressed, or 快速研究 (`level` "preview"), 完整研究 or 全部重新研究 (`again`) in its menu: the window to choose the cards in. The
-   * others: one tree (or none to choose from) starts at once; two or more open the picker under `anchor`. `proof`: 全部校對 (it is not
+   * others: one tree (or none to choose from) starts at once; two or more, also one that shows a tab, open the picker under `anchor`. `proof`: 全部校對 (it is not
    * offered where the trees get no areas); `level` "outline": 詳細摘要. `chosen`: these trees, without asking. `ask`: the picker opens for one tree
    * too, for a press that is not on a button of the header.
    */
@@ -159,13 +159,16 @@ export class ResearchBar {
     // A tree on a tab is not researched: it is researched on its original.
     const { plain } = this.host.treeProof();
     const trees = every.filter(tree => !plain.holds(tree.rootId));
+    const onTab = every.filter(tree => !trees.includes(tree));
     if (every.length && !trees.length) return void plain.refuses(every.map(tree => tree.rootId));
     if (trees.length && !proof && level !== "outline")
       return this.openCardChoice(
         trees,
         level === "preview" ? "quick" : level === "notes" ? "full" : undefined,
         again,
-        chosen
+        chosen,
+        undefined,
+        onTab.map(tree => tree.title)
       );
     const start = (roots?: readonly string[]): void =>
       void (proof
@@ -174,10 +177,7 @@ export class ResearchBar {
           ? this.host.treeProof().levels.start(level, roots)
           : this.host.researchAll().startResearchAll(roots, again));
     if (chosen) return start(chosen);
-    if (trees.length < 2 && !(ask && trees.length)) {
-      start(trees.length < every.length ? trees.map(tree => tree.rootId) : undefined);
-      return;
-    }
+    if (every.length < 2 && !(ask && trees.length)) return start();
     const host = this.host.contentEl().querySelector?.<HTMLElement>(".vam-canvas-overlay") ?? this.host.contentEl();
     const mapId = this.map.id;
     const { selected, multiSelected } = this.host.selection().state;
@@ -190,6 +190,7 @@ export class ResearchBar {
       title: t(proof ? "ui.tree_proof_pick_title" : "ui.research_all_outline_pick_title"),
       buttonText: t(proof ? "ui.tree_proof_pick_start" : "ui.research_all_pick_start"),
       trees,
+      onTab,
       picked,
       onStart: roots => start(roots),
       onPick: roots => {
@@ -280,7 +281,8 @@ export class ResearchBar {
     depth: ResearchDepth | undefined,
     all: boolean,
     chosen?: readonly string[],
-    only?: readonly string[]
+    only?: readonly string[],
+    onTab: readonly string[] = []
   ): void {
     const researchAll = this.host.researchAll();
     if (this.host.notesLoading() || researchAll.blockedByProof()) return;
@@ -305,6 +307,7 @@ export class ResearchBar {
         ...(depth ? { depth } : {}),
         all,
         ...(only ? { only } : {}),
+        onTab,
         quick: researchAll.zonesAllowed(),
         web: this.host.plugin().settings.webResearch !== false,
         settings: this.host.plugin().settings,

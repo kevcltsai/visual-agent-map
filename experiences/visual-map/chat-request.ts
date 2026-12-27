@@ -45,8 +45,7 @@ import type VisualAgentMapPlugin from "../../main";
 import type { MapSession } from "./session/map-session";
 import type { CardTaskContext, SourceFocus } from "./card-task-context";
 import { asksForOwnNotes } from "../../core/own-notes";
-import { notesLookedThrough } from "./external-read";
-import { whyNoNotes } from "./own-notes";
+import { readForMessage } from "./own-notes";
 import type { RunAvailability } from "./run-availability";
 import type { ChatTurnState, SourcesRead } from "./chat-turn-state";
 import type { ChatRecords } from "./chat-records";
@@ -376,15 +375,7 @@ export class ChatRequest {
       this.chatTurn.chatConversation === conversation;
     this.chatTurn.chatTurnCalls = 0;
     const groups = await this.cardContext.readMapSourceGroups(signal, { ...focus, room: "chat" });
-    // The cards of another map are VAM's, not the user's notes.
-    const notes = groups
-      .filter(group => !group.id.startsWith("map:"))
-      .flatMap(group => group.documents.map(({ path, external }) => ({ path, outside: external === true })));
-    const missing =
-      focus.ownNotes && !notes.length
-        ? whyNoNotes(notesLookedThrough(this.plugin.app, mapId), focus.cards?.length ? "" : (focus.text ?? ""))
-        : undefined;
-    told({ notes, ...(missing ? { missing } : {}) });
+    told(readForMessage(this.plugin.app, mapId, groups, focus));
     const material = await mapChatSourceMaterial({
       groups,
       mapPath,

@@ -6,7 +6,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { load, obsidian, plain } = require('./support.cjs');
 const { fast, raHarness, notices, MAP, poll: until } = require('./support-research-plan.cjs');
-const { element } = require('./support-dom.cjs');
+const dom = require('./support-dom.cjs');
+const { element } = dom;
 const { translate } = load('i18n.ts');
 const tabs = load('core/plain-language/tabs.ts', { obsidian });
 const root = path.join(__dirname, '..');
@@ -99,6 +100,30 @@ test('switching between the original and a tab writes nothing, and going back dr
   assert.equal(JSON.stringify(h.view.map.nodes), nodes);
   assert.equal(h.files(), before, 'Map.md and the notes did not change');
   assert.equal(h.calls.length, 1, 'and nothing is sent');
+});
+
+test('a tree that shows a tab is listed, greyed out, where trees are chosen, and named where cards are', async () => {
+  const h = await tree();
+  await h.add();
+  assert.ok(h.pv.holds(h.root.id));
+  const { map } = h.view, other = await h.repo.createNote('另一棵', 'm', map, h.view.path, 'workspace'), leaf = await h.repo.createNote('葉', 'm', map, h.view.path, 'workspace');
+  leaf.parentId = other.id; map.nodes.push(other, leaf);
+  for (const node of [other, leaf]) h.view.notes.set(node.id, await h.repo.readNote(node.path, map));
+  const started = [];
+  h.view.contentEl = element('div');
+  h.view.treeProofMenu.startTreeProof = roots => void started.push(roots);
+  h.view.researchBar.pressResearchAll(dom.element('button'), true);
+  const { pop } = h.view.treeProofMenu.treePicker;
+  const rows = dom.findAll(pop.el, el => dom.hasCls(el, 'vam-tree-picker-row')).map(row => [dom.findAll(row, el => el.text).map(el => el.text).join(' '), !!dom.find(row, el => el.tag === 'input').disabled]);
+  assert.equal(rows.length, 2);
+  assert.ok(rows[0][0].includes('另一棵') && !rows[0][1], rows[0][0]);
+  assert.ok(rows[1][0].includes('back to Original') && rows[1][1], rows[1][0]);
+  assert.deepEqual(started, [], 'nothing starts before the user has seen which trees are in');
+  pop.close();
+  const opened = [];
+  h.view.uiParts.openMapModal = modal => opened.push(modal);
+  h.view.researchBar.pressResearchAll(dom.element('button'));
+  assert.deepEqual(plain(opened[0].options.onTab), [h.view.notes.get(h.root.id).title]);
 });
 
 test('at most three tabs per tree', async () => {

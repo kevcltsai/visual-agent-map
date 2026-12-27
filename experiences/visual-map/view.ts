@@ -1,3 +1,4 @@
+import { tellWorkStopped } from "./closed-with-work";
 import { MapQueue } from "./map-queue";
 import { TopicProperties } from "./topic-properties";
 import { UiParts } from "./ui-parts";
@@ -576,11 +577,33 @@ export class VisualAgentMapView extends ItemView {
    * open_map asks this to know whether switching would stop anything else.
    */
   private hasRunningWorkBesideChatTurn(): boolean {
-    if (this.chatTurns.searchesPictures) return true;
-    if (this.plugin.topicRuns.synthesis.anyRunning(this)) return true;
-    if (this.cardRuns.hasStarting() || this.mergeFlow.mergeDrafts.isRunning()) return true;
-    if (this.outlineAi.task) return true;
+    if (this.hasWorkOfThisView()) return true;
     return !!this.map?.nodes.some(node => this.plugin.topicRuns.noteRuns.holds(node.path, "leaveMap"));
+  }
+  /** Work only this view holds beside the chat's turn: it cannot go on without the view, as the research of one card can. */
+  private hasWorkOfThisView(): boolean {
+    return (
+      this.chatTurns.searchesPictures ||
+      this.plugin.topicRuns.synthesis.anyRunning(this) ||
+      this.cardRuns.hasStarting() ||
+      this.mergeFlow.mergeDrafts.isRunning() ||
+      !!this.outlineAi.task
+    );
+  }
+  /**
+   * Closing this view ends that, a run over the trees, the chat's answer and the picture book. Obsidian asks no view before it closes
+   * one, so the user hears it as it happens, with the way back.
+   */
+  private tellWhatStops(): void {
+    if (this.closed || !this.map || this.plugin.repo.isDisposed()) return;
+    const runs = [this.researchAllRuns, this.treeProof.proofRuns];
+    if (
+      this.chatTurns.busy ||
+      this.hasWorkOfThisView() ||
+      runs.some(run => run.anyRunning) ||
+      (!!this.path && !!this.plugin.bookPipelineRuns?.isRunning(this.path))
+    )
+      tellWorkStopped(this.plugin, this.path, this.map.title);
   }
   async setState(state: Record<string, unknown>, result: { history: boolean; layout?: boolean }): Promise<void> {
     if (typeof state.file === "string" && state.file !== this.path && this.path && this.hasRunningWork()) {
@@ -835,6 +858,7 @@ export class VisualAgentMapView extends ItemView {
     return locateCard({ view: this, plugin: this.plugin, mapId: this.map?.id, openHere }, card);
   }
   async onClose(): Promise<void> {
+    this.tellWhatStops();
     this.closed = true;
     this.bookStart.bookStartModal?.close();
     this.bookStart.bookStartModal = null;

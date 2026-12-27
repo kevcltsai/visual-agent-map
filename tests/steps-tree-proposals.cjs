@@ -110,6 +110,28 @@ test('addTreeProposals: a repeat replaces the older one and the oldest beyond 30
   assert.equal(next.some(p => p.targetId === 't0'), false);
 });
 
+test('a proposal the user could still take that gives way to a newer one is told in the window, until it is closed; one that no longer fits goes first and is not', () => {
+  const { VisualAgentMapView } = S.load('main.ts', { obsidian: { ...S.obsidian, Notice: class { hide() {} } } });
+  const ids = Array.from({ length: 34 }, (_, i) => `k${i}`), all = [['root', null], ...ids.map(id => [id, 'root'])].map(([id, parentId]) => ({ id, parentId }));
+  const store = new Map(), view = new VisualAgentMapView({ app: {} }, { settings: { ...S.DEFAULT_SETTINGS, language: 'en' }, pendingTreeProposals: store, views: () => [] });
+  view.map = { id: 'map-1', nodes: all.map(n => ({ ...n, x: 0, y: 0, path: `${n.id}.md` })), viewport: {} };
+  view.notes = new Map(all.map(n => [n.id, { title: n.id }]));
+  const shown = all.map(n => ({ ...n, title: n.id, summary: '', researched: true })), names = Object.fromEntries(all.map(n => [n.id, n.id]));
+  const keep = id => view.reviewControl.keepTreeProposals([draft('split', id, '', ['P', 'Q'])], names, shown, 'map-1');
+  let host;
+  const over = () => { view.reviewControl.treeProposalsWindow = null; view.reviewControl.openTreeProposals(); host = view.reviewControl.treeProposalsWindow.host; return host.pushedOut(); };
+  view.render = () => {}; S.obsidian.Modal.prototype.open ??= () => {};
+  ids.slice(0, 30).forEach(keep);
+  assert.equal(over(), 0);
+  view.notes.set('k7', { title: 'renamed' });
+  keep('k30');
+  assert.equal(store.get('map-1').length, 30); assert.equal(over(), 0, 'the one that no longer fits made room');
+  keep('k31'); keep('k32');
+  assert.equal(over(), 2);
+  host.closed([]);
+  assert.equal(over(), 0);
+});
+
 // ---- store ----
 function memoryAdapter(files = {}) {
   return {

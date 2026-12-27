@@ -1,3 +1,6 @@
+import { asksForOwnNotes } from "../../core/own-notes";
+import { readForMessage } from "./own-notes";
+import { notesLine } from "./chat-reply-basis";
 import { keptAsDraft } from "./research-report";
 import type { CardChatParts } from "./chat-turns";
 import { errorMessage } from "../../core/error-message";
@@ -183,6 +186,8 @@ export class TopicChatTurns {
         );
         return;
       }
+      await this.readAskedNotes(entry, node, text, controller.signal);
+      const read = entry.notesRead;
       if (kind === "expand") {
         const eachOf = entry.eachOf;
         entry.eachOf = null;
@@ -192,9 +197,9 @@ export class TopicChatTurns {
             node,
             controller.signal,
             entry.runModel,
-            [],
+            read ?? [],
             undefined,
-            !!onceFrom(text).noSources
+            !!read || !!onceFrom(text).noSources
           );
           const line = ChatExpander.expandEachLine(note.title, result);
           const failures = result.failed.map(failure => expandFailureLine(failure.title, failure.reason).text);
@@ -205,9 +210,18 @@ export class TopicChatTurns {
           else this.settleTopicChat(entry, [line, ...failures].join("\n"), live, true, "done");
           return;
         }
-        const outcome = await this.chatParts.chatExpand(node, text, controller.signal, steers, [], entry.runModel, {
-          noSources: onceFrom(text).noSources
-        });
+        const outcome = await this.chatParts.chatExpand(
+          node,
+          text,
+          controller.signal,
+          steers,
+          read ?? [],
+          entry.runModel,
+          {
+            // The notes the message asks for are the map's sources, read just now: not a second time.
+            noSources: read ? true : onceFrom(text).noSources
+          }
+        );
         // A failure was already told by chatExpand's own Notice; a success with the window closed is told here.
         if (outcome.status === "succeeded") {
           this.settleTopicChat(
@@ -278,9 +292,10 @@ export class TopicChatTurns {
   ): Promise<void> {
     // A batch takes no additions while it runs: they wait and go back into the field.
     steers.live(false);
-    const outcome = await this.host
-      .researchAll()
-      .briefCard(node, controller.signal, text, onceFrom(text).noSources ? { noSources: true } : {});
+    const outcome = await this.host.researchAll().briefCard(node, controller.signal, text, {
+      ...(onceFrom(text).noSources ? { noSources: true } : {}),
+      ...(entry.notesRead ? { referenceGroups: entry.notesRead } : {})
+    });
     if (outcome.kind === "settled" && outcome.succeeded) {
       if (live()) await this.mapWrite.hydrate();
       const line = [t("ui.topic_chat_research_done"), researchWebText(outcome.web)].filter(Boolean).join(" ");
@@ -304,7 +319,7 @@ export class TopicChatTurns {
       endHooks,
       steers,
       true,
-      onceFrom(text),
+      { ...onceFrom(text), ...(entry.notesRead ? { referenceGroups: entry.notesRead } : {}) },
       entry.runModel
     );
     endHooks();
@@ -417,11 +432,13 @@ export class TopicChatTurns {
       {
         ...chatSynthesisOptions({
           outputLanguage: language,
-          referenceGroups: await this.cardContext.readMapSourceGroups(controller.signal, {
-            cards: [node.id],
-            text,
-            ...(onceFrom(text).noSources ? { ownNotes: false } : {})
-          })
+          referenceGroups:
+            entry.notesRead ??
+            (await this.cardContext.readMapSourceGroups(controller.signal, {
+              cards: [node.id],
+              text,
+              ...(onceFrom(text).noSources ? { ownNotes: false } : {})
+            }))
         }),
         // Only a chosen depth over a deeper subtree (the chain) sends the outline; a plain integration keeps its old form.
         ...(chain ? { subtreeIntegration: true } : {}),
@@ -553,7 +570,7 @@ export class TopicChatTurns {
         false,
         "stopped"
       );
-    else
+    else if (!this.settleDraft(entry, failure, live))
       this.settleTopicChat(
         entry,
         t("ui.topic_chat_failed_0", failure ?? t("ui.ai_task_cancelled")),
@@ -562,7 +579,22 @@ export class TopicChatTurns {
         "failed"
       );
   }
+  /**
+   * 「用我的筆記」 sent with a button means what it means typed as a question: this vault is searched and becomes a source of the map,
+   * and the result says which notes were read, or why there are none. Without those words nothing is read here.
+   */
+  private async readAskedNotes(entry: TopicChatEntry, node: MapNode, text: string, signal: AbortSignal): Promise<void> {
+    entry.notesLine = entry.notesRead = undefined;
+    if (!asksForOwnNotes(text)) return;
+    const focus = { cards: [node.id], text, ownNotes: true };
+    const mapId = this.map?.id;
+    entry.notesRead = await this.cardContext.readMapSourceGroups(signal, focus);
+    entry.notesLine = notesLine(readForMessage(this.plugin.app, mapId, entry.notesRead, focus));
+  }
   private settleTopicChat(...args: Parameters<TopicChatRun["settle"]>): void {
-    this.topicChatRequest.topicChatRun.settle(...args);
+    const [entry, sentence, live, notice, status, ...rest] = args;
+    const told = status === "done" && entry.notesLine ? `${sentence}\n\n${entry.notesLine}` : sentence;
+    entry.notesRead = undefined;
+    this.topicChatRequest.topicChatRun.settle(entry, told, live, notice, status, ...rest);
   }
 }

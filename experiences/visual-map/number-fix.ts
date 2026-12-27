@@ -224,14 +224,17 @@ export class NumberFix {
         restore,
         ended: ({ result, step, notRestored }) => {
           const wrote = new Set(result.changed.map(item => item.card));
-          let left = this.leftOf(result, notRestored);
+          let left = this.leftOf(result, notRestored, new Set(rows.map(row => row.id)));
           // Stopped: what is not done yet is told as before; a card that was written and needs a look is told too.
           if (result.stopped) {
             const behind = new Set(this.rows(map).flatMap(row => row.quotedIn));
             left = left.filter(item => wrote.has(item.id) && !behind.has(item.id));
           }
           const again = new Set(left.map(item => item.id));
-          left = [...left, ...this.stillThere(earlier).filter(item => !again.has(item.id))];
+          // All goes back: what the stopped run left to look at in a card went with the text it had written there.
+          const allBack = restore.size === rows.length;
+          const past = this.stillThere(earlier).filter(item => !again.has(item.id) && !(allBack && wrote.has(item.id)));
+          left = [...left, ...past];
           if (result.stopped && !left.length) return;
           this.done = {
             mapId: map.id,
@@ -262,7 +265,12 @@ export class NumberFix {
     return numberChangesOf(this.host.plugin()).rows(map.id, map.nodes, this.host.session().notes);
   }
   /** The cards that still show an old number, looked up in the notes, and those the run could not read; each with the reason it gave. */
-  private leftOf(result: TreeProofResult, notRestored: readonly string[]): NumberFixDone["left"] {
+  private leftOf(
+    result: TreeProofResult,
+    notRestored: readonly string[],
+    /** The cards whose numbers changed before the run: they are what the others follow. */
+    sources: ReadonlySet<string> = new Set()
+  ): NumberFixDone["left"] {
     const { map } = this.host.session();
     if (!map) return [];
     const rows = this.rows(map);
@@ -275,6 +283,9 @@ export class NumberFix {
     for (const { card, reason } of result.notProofread)
       if (changed.has(card)) parts.set(card, LEFT_UNREAD);
       else failed.set(card, NOT_READ[reason] ?? LEFT_FAILED);
+    const still = rows.flatMap(row => (notRestored.includes(row.id) ? [] : row.quotedIn));
+    /** Its numbers are the new ones: the run wrote it, or the others follow it and it quotes nothing old. */
+    const right = (card: string): boolean => changed.has(card) || (sources.has(card) && !still.includes(card));
     const refused = new Set<string>();
     const own = new Set<string>();
     for (const { card, reason } of result.notChanged) {
@@ -286,21 +297,21 @@ export class NumberFix {
       }
       // Only a wrong answer about a card whose own number is right: nothing to do there.
       else if (reason === "cited" || reason === "readonly") refused.add(card);
-      // The user's own text stayed: only of a card that is behind something to do.
+      // The user's own text stayed, and the card with it: something to do unless its numbers are right.
       else if (reason === "own") own.add(card);
       // Its text is new and has no old quote; only a further change did not go in.
-      else if (changed.has(card) && MORE.has(reason)) parts.set(card, parts.get(card) ?? LEFT_MORE);
+      else if (right(card) && MORE.has(reason)) parts.set(card, parts.get(card) ?? LEFT_MORE);
       // Of several the first: the others mostly follow from it.
       else if (!reasons.has(card)) reasons.set(card, LEFT_WHY[reason] ?? LEFT_FAILED);
     }
     for (const id of result.outdated) reasons.set(id, "ui.number_fix_left_locked");
-    const still = rows.flatMap(row => (notRestored.includes(row.id) ? [] : row.quotedIn));
     const sentences = new Map(result.unsure.map(item => [item.card, item.sentences]));
-    return [...new Set([...still, ...failed.keys(), ...reasons.keys(), ...parts.keys()])].map(id => {
+    const stayed = [...own].filter(id => still.includes(id) || !right(id));
+    return [...new Set([...still, ...failed.keys(), ...reasons.keys(), ...parts.keys(), ...stayed])].map(id => {
       const why =
         failed.get(id) ??
         reasons.get(id) ??
-        (own.has(id) && still.includes(id) ? "ui.number_fix_left_own" : undefined) ??
+        (stayed.includes(id) ? "ui.number_fix_left_own" : undefined) ??
         (refused.has(id) && still.includes(id)
           ? "ui.number_fix_left_refused"
           : (parts.get(id) ?? "ui.number_fix_left_none"));

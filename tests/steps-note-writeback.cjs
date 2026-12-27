@@ -792,6 +792,52 @@ test('a kept draft is not put in place on a locked card, on one the AI works on,
   assert.equal(await draft.use(placeOf(w)), undefined, 'the same draft works once the card is free');
 });
 
+/** Integrates the card from its one subcard, as the dialog's 開始 does; `during` runs while the AI writes. */
+async function integrating(during, extra = {}) {
+  const w = await wiring({ kind: 'topic', ai: true, reply: async context => { await during(w); return hypothesisReply(context); }, ...extra });
+  const child = w.child = await w.repo.createNote('下層', 'model-a', w.view.map, MAP_PATH, 'workspace', { topicKind: 'topic' });
+  child.parentId = w.node.id; w.view.map.nodes.push(child);
+  await w.repo.updateNote(child.path, { detail: '下層的內容', summary: '下層摘要', status: 'completed', aiDetail: 'result' });
+  for (const node of w.view.map.nodes) w.view.notes.set(node.id, await w.repo.readNote(node.path));
+  await w.view.synthesisDialog.startSynthesis(w.node, { referenceGroups: [], outputLanguage: 'zh-TW', researchMode: 'local' }, '', message => w.calls.failed.push(message), () => {});
+  return w;
+}
+test('an integration whose card or subcard is changed meanwhile keeps its answer as a draft; 「換成這份」 writes it with a backup and no AI call, and one undo brings the edit back', async () => {
+  const ways = {
+    'the card, typed on the map': w => w.view.mapWrite.noteChange(w.node, { detail: `${w.before.detail}\n改過 987 次` }),
+    'the card, in its file': w => w.repo.updateNote(w.node.path, { detail: `${w.before.detail}\n改過 987 次` }),
+    'a subcard': w => w.repo.updateNote(w.child.path, { detail: '下層改過 987 次' }),
+    'a subcard taken away': w => { w.child.parentId = undefined; }
+  };
+  for (const [name, during] of Object.entries(ways)) {
+    const w = await integrating(during), own = name.startsWith('the card');
+    const edited = w.raw(), asked = w.calls.asks.length;
+    assert.ok(!edited.includes('新假設 N1'), `${name}: nothing is written over the change`);
+    assert.ok(TRANSLATED('ui.integration_draft_kept').includes(w.calls.failed.join('|')), `${name}: ${w.calls.failed.join('|')}`);
+    assert.equal(w.host.topicRuns.synthesis.syntheses(w.view.host?.owner?.() ?? w.view).topics.size, 0, `${name}: no failure badge`);
+    const [draft] = draftsOf(w);
+    assert.ok(draft?.text.includes('新假設 N1') && draft.text.includes('新摘要'), name);
+    assert.equal(await draft.use(placeOf(w)), undefined, name);
+    const saved = await w.saved();
+    assert.ok(saved.detail.includes('新假設 N1') && saved.summary === '新摘要' && saved.status === 'completed', name);
+    if (own) assert.equal(saved.detail.split('改過 987 次').length - 1, 1, `${name}: the user's edit stays, once`);
+    assert.ok(backupKeys(w.files).some(key => w.contents.get(key) === edited), `${name}: the note is backed up whole`);
+    assert.equal(w.calls.asks.length, asked, `${name}: no AI call`);
+    assert.equal(w.calls.jobs.length, 0, `${name}: no charts`);
+    assert.equal(w.host.running.size, 0, `${name}: the card is free again`);
+    await w.view.history.undo().undo();
+    assert.equal(stable(w.raw()), stable(edited), `${name}: undone`);
+  }
+});
+
+test('an integration the user stops, or whose question changes, leaves no draft', async () => {
+  for (const during of [w => w.host.topicRuns.stopTask(w.node.path), w => w.view.mapWrite.noteChange(w.node, { prompt: '換個問法' })]) {
+    const w = await integrating(during);
+    assert.equal(draftsOf(w).length, 0);
+    assert.equal((await w.saved()).detail, w.before.detail);
+  }
+});
+
 test('a backup that fails keeps the edited card as it is, and the draft', async () => {
   const w = await wiring({ kind: 'topic', ai: true, reply: (context, host) => editing(w, context, host, { detail: '改過' }) });
   await w.run();

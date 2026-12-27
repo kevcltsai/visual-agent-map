@@ -410,7 +410,7 @@ test('the proofread and fix are started only by the shared research run (researc
   const proofread = proof.indexOf('async proofread(');
   assert.ok(start > 0 && proofread > 0);
   for (const name of ['runNoteProof', 'runNoteFix']) assert.equal([...proof.matchAll(new RegExp(`\\b${name}\\(`, 'g'))].length, 1, `${name} is called once, in the proofread`);
-  // The run of a card is the only caller of the proofread, after the write, and never for the book, or for Quick without 多重校對 (`proofreadsRun`).
+  // The run of a card is the only caller of the proofread, after the write, and never for the book, or for Quick without 「和來源網頁核對」 (`proofreadsRun`).
   assert.equal([...`${run}\n${proof}`.matchAll(/\.proofread\(/g)].length, 1);
   const call = run.slice(start);
   assert.match(call, /!options\.pipeline && proofPorts && context\.mode === "task" && proofreadsRun\(context\)/);

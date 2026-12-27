@@ -172,7 +172,7 @@ export class MapChatRecordWriter {
       at?: string;
       message: string;
       /** A button's sentence (see RecordTurnStartLine). */
-      button?: true;
+      button?: boolean;
       reply: string;
       lines: { status: string; text: string }[];
       modelLabel: string;
@@ -186,7 +186,7 @@ export class MapChatRecordWriter {
         turn: item.turn,
         at: item.at,
         message: item.message,
-        ...(item.button ? { button: true as const } : {}),
+        ...(item.button === undefined ? {} : { button: item.button }),
         backfilled: true
       });
       this.write({

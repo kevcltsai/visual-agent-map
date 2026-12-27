@@ -50,7 +50,7 @@ import type { RunOnceModel, SynthesisObserver, TaskOptions } from "./modals";
 import { neutralizeText } from "../../core/book-pipeline/note-sections";
 import { dropPlaceholderPictures } from "../../core/placeholder-pictures";
 import { SelectionSynthesis } from "./selection-synthesis-run";
-import { IntegrateChildren } from "./integrate-children";
+import { IntegrateChildren, type IntegrationDraft } from "./integrate-children";
 import { TopicWaits } from "./topic-waits";
 import { NoteRuns } from "./card-runs";
 import { type ResearchSteps } from "./research-progress";
@@ -80,7 +80,10 @@ export interface IntegrateChildrenStart extends WritebackHooks {
   onWritten: (change: { before: Note; after: Note; checkAnswer?: string }) => Promise<void>;
   /** Where the charts of the written note go; absent: none are asked for. */
   charts?: ChartTarget;
-  failed?: (message: string) => void;
+  /** `kept`: the answer waits as a draft, so there is nothing to try again. */
+  failed?: (message: string, kept?: boolean) => void;
+  /** Takes the answer when the topic or its subtopics changed meanwhile; absent: it is not written and gone. */
+  keep?: (draft: IntegrationDraft) => void;
   notify?: (message: string) => void;
   /** The text inside the card was not all the AI's, so the note was backed up before it was replaced. */
   onTextReplaced?: () => void;
@@ -163,7 +166,7 @@ export interface TopicSynthesisStart {
       summary: string,
       detail: string
     ) => Promise<void>,
-    fail: (message: string) => void,
+    fail: (message: string, kept?: boolean) => void,
     accepted: () => void
   ) => Promise<void>;
   /** The undo mark taken just before the write. */
@@ -301,6 +304,7 @@ export class TopicRuns {
     mutate: () => this.ports.mutate(),
     writer: () => this.writer,
     composeWriteback: () => this.ports.composeWriteback,
+    begin: path => this.begin(path, "integrateChildren") ?? undefined,
     markRunning: (repo, path) => this.markRunning(repo, path),
     recordFailure: (label, error) => this.ports.recordFailure(label, error)
   });
@@ -459,7 +463,7 @@ export class TopicRuns {
 
   /** 全部研究深摘要's write of one card, only while the note is as the call read it (`saved`). The status stays; a
    * card written from its note only gets the new summary, its preview and all else stay. */
-  async writeOutline(input: OutlineWrite): Promise<"written" | "skipped" | "backup_failed"> {
+  async writeOutline(input: OutlineWrite): Promise<"written" | "edited" | "skipped" | "backup_failed"> {
     const { path, summary, saved, researched, map, origin } = input;
     const patch = outlinePatch(saved, researched, {
       ...input,
@@ -481,7 +485,7 @@ export class TopicRuns {
         written: input.onWritten
       })
     );
-    return answer === "written" || answer === "backup_failed" ? answer : "skipped";
+    return answer === "written" || answer === "edited" || answer === "backup_failed" ? answer : "skipped";
   }
 
   /**
@@ -545,11 +549,11 @@ export class TopicRuns {
   }
 
   /**
-   * The user changed the words of the card. A research whose answer can wait as a draft goes on; every other run ends, as with
+   * The user changed the words of the card. A research or an integration whose answer can wait as a draft goes on; every other run ends, as with
    * {@link stopTask}.
    */
   textChanged(path: string): TopicRunKind | undefined {
-    return this.research.keepsAnswer(path) ? undefined : this.stopTask(path);
+    return this.research.keepsAnswer(path) || this.integration.keepsAnswer(path) ? undefined : this.stopTask(path);
   }
 
   /** Registers the stop handle of a single topic's integration (startTopicSynthesis); it is released only when still the same one. */
@@ -616,12 +620,14 @@ export class TopicRuns {
       observer?.accepted?.(() => controller.abort());
       accepted();
     };
-    const fail = (message: string): void => {
+    const fail = (message: string, kept = false): void => {
       if (outcome) return;
       outcome = "failed";
       if (topics.get(path) === task) {
         // Stopped from the open dialog or a chat, which say so themselves: leave no badge behind.
         if (controller.signal.aborted && (observer?.isOpen() || observer?.chatTells)) topics.delete(path);
+        // The draft in 「N 件要看」 is what there is to look at, not a failure with a second run to start.
+        else if (kept) topics.delete(path);
         else {
           task.state = controller.signal.aborted ? "cancelled" : "failed";
           task.progress = message;

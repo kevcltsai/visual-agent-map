@@ -6,6 +6,7 @@ import { bottomUpOrder, quickOrder, subtreeStats, unresearchedLeaves, type Integ
 import type { ResearchSteer } from "../../ai/research-observer";
 import type { ResearchRun } from "./research-run";
 import type { AiResult } from "../../ai/types";
+import type { ReferenceGroup } from "../../ai/reference-materials";
 import type { TopicChatSteers } from "./topic-chat-steer";
 import type { TopicChatEntry } from "./topic-chat-run";
 import { tallyResearch, type ResearchWebTally } from "./chat-research-run";
@@ -24,6 +25,8 @@ import { summaryOwner } from "../../core/detail-ai-hash";
 export type OnceOptions = Partial<Pick<TaskOptions, "visualMode" | "videoMode">> & {
   /** 「不要用我的筆記」: the map's sources stay out. */
   noSources?: true;
+  /** Read for this request already (it asks for the user's notes): these go along and nothing more is read. */
+  referenceGroups?: ReferenceGroup[];
 };
 export const onceFrom = (text: string): OnceOptions => ({
   ...oneTimeMediaFrom(text),
@@ -272,7 +275,7 @@ export class TopicChatWork {
     choice: RunOnceModel = this.runAvailability.runChoice()
   ): Promise<{ result?: AiResult; failure?: string; media: string }> {
     // The switches of this run, read once: a change while it prepares applies from the next one.
-    const { noSources, ...switches } = once;
+    const { noSources, referenceGroups, ...switches } = once;
     const run = this.researchRun.switchesFor(switches);
     const media = researchMediaLine(run, {
       images: once.visualMode !== undefined,
@@ -284,7 +287,7 @@ export class TopicChatWork {
         outputLanguage: language,
         requirements: text,
         runOnce: choice,
-        ...(noSources ? { referenceGroups: [] } : {})
+        ...(noSources ? { referenceGroups: [] } : referenceGroups ? { referenceGroups } : {})
       },
       signal,
       charts,

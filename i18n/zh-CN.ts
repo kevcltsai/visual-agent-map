@@ -29,6 +29,10 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.background_research_done_0": "研究完成：{0}",
   "ui.background_synthesis_directions_ready": "整合方向已就绪。",
   "ui.integration_failed": "整合失败；已选卡片仍保留。",
+  "ui.integration_draft_kept":
+    "AI 整合期间，这张卡或它下面的卡有变动，所以写好的先留成草稿，你的字没有动。按思维导图上方的“件要看”，选换上去或不要。",
+  "ui.integration_draft_about":
+    "AI 整合期间，这张卡或它下面的卡有变动，这份里没有那些修改。“换成这份”会把这份写进卡片，你写的句子会留着，可以复原，不会再用到 AI。草稿和旧版都留到你关掉 Obsidian。",
   "ui.synthesis_saved_refresh_failed": "新卡片已保存，但链接尚未更新。请重新打开心智图或运行工作区修复，不要重跑整合。",
   "ui.try_again": "重试",
   "ui.ai_failure_next_steps": "既有内容未更新，输入也仍保留。可重试，或在对话框切换模型。",
@@ -328,6 +332,8 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.tree_proposals_all_merges_0": "合并的 {0} 条不包含在内，要逐条按。",
   "ui.tree_proposals_all_done_0": "已采用 {0} 条",
   "ui.tree_proposals_all_partly_0_1": "已采用 {0} 条；{1} 条没有做成，原因写在那一条下面。",
+  "ui.tree_proposals_pushed_out_0_1":
+    "一张图最多留 {0} 则。更早的 {1} 则让给新的，已经不在这里；再研究那些卡片，AI 会再提。",
   "ui.support_uses_figure_0": "用“{0}”的数字",
   "ui.research_plan_failed_0": "研究规划失败，没有任何卡片开始：{0}",
   "ui.research_plan_not_saved_0": "这次研究用了研究企划，但没能存进这些卡片：{0}。卡片内容没有变动。",
@@ -1584,7 +1590,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.map_chat_skip_topic_not_seen": "AI 没有看到这张卡片的完整笔记，请选取这张卡再说一次",
   "ui.map_chat_skip_topic_changed": "送出后卡片又被修改过，请再说一次",
   "ui.map_chat_not_undoable":
-    "撤销会倒回这则回复的变更，但不会倒回它启动的 AI 工作（研究、展开、整合、分级、合并、找图），那些工作完成时各自有可撤销记录。一旦 AI 工作写入这些卡片，这则回复就无法再撤销。",
+    "撤销会倒回这则回复的变更，也会停掉它启动、还没跑完的 AI 工作（研究、展开、整合、合并、找图）。那些工作已经写好的不会倒回，各自有可撤销记录。一旦 AI 工作写入这些卡片，这则回复就无法再撤销。",
   "ui.map_chat_undo_label": "AI 对话回复",
   "ui.map_chat_undo_files_changed": "文件已变更，无法撤销",
   "ui.map_chat_undo_missing": "这次 AI 回复的更改已保存，但无法用“撤销”取消。",
@@ -1929,7 +1935,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.map_chat_canvas_plan": "确认计划后，地图会出现在这里",
   "ui.map_chat_plan_replace_hint": "发送新消息会取消这份计划",
   "ui.map_chat_plan_irreversible":
-    "撤销会倒回变更，但不会倒回这份计划启动的 AI 工作；一旦 AI 工作写入这些卡片，这则回复就无法再撤销",
+    "撤销会倒回变更，也会停掉这份计划启动、还没跑完的 AI 工作；一旦 AI 工作写入这些卡片，这则回复就无法再撤销",
   "ui.map_chat_plan_mark_delete": "会移除",
   "ui.map_chat_plan_title_applied": "已应用的计划",
   "ui.map_chat_plan_title_cancelled": "已取消的计划",
@@ -4107,7 +4113,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.tree_proof_more": "更多树的操作",
   "ui.tree_proof_running": "校对中　停止",
   "ui.tree_proof_running_0_1": "校对中 {0}／{1}　停止",
-  "ui.tree_proof_pick_title": "全部校对：要校对哪几棵树",
+  "ui.tree_proof_pick_title": "全部校对（卡片之间互相核对）：要校对哪几棵树",
   "ui.tree_proof_pick_start": "开始校对",
   "ui.tree_proof_already_running": "这张图已经在全部校对了。",
   "ui.tree_proof_blocked_by_research": "这张图正在全部研究。请先停止，或等它做完。",
@@ -4134,6 +4140,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.tree_proof_stopped_0_1": "全部校对已停止。停之前改了 {0} 张卡片（{1}）。",
   "ui.tree_proof_changed_0_1": "改了 {0} 张卡片（{1}）。",
   "ui.tree_grip_label": "拖动以上下移动整棵树",
+  "ui.tree_pick_on_tab": "先切回原版",
   "ui.research_all_again": "全部重新研究",
   "ui.research_all_outline": "详细摘要",
   "ui.research_all_outline_pick_title": "详细摘要：选哪棵树",
@@ -4185,12 +4192,12 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.research_hint_quick_pictures": "文字＋图表＋网页上的图",
   "ui.research_hint_quick_find_images": "＋搜图片",
   "ui.research_hint_quick_find_videos": "＋搜视频",
-  "ui.research_hint_quick_proof": "＋多重校对",
+  "ui.research_hint_quick_proof": "＋和来源网页核对",
   "ui.research_hint_full": "含图、视频、图表",
   "ui.research_hint_full_offline": "含图表・不联网",
   "ui.research_settings_open": "研究设置…",
   "ui.research_by_depth_note":
-    "其他交给研究深度：快速研究是文字、图表，和查到的网页上的图；要多搜图片、视频或多重校对，在 AI 对话的“执行设定”里开。完整研究三样都做。",
+    "其他交给研究深度：快速研究是文字、图表，和查到的网页上的图；要多搜图片、视频或和来源网页核对，在 AI 对话的“执行设定”里开。完整研究三样都做。",
   "ui.research_no_image_done": "这次研究没看图，只读了图片说明和锚点说明。要用之前先对照图片。",
   "ui.research_step_0_1": "做完 {0}／{1} 步",
   "ui.research_step_with_stage_0_1": "{0}，{1}",
@@ -4233,6 +4240,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.research_pick_redo_full_0": "有 {0} 张已经做过，会重做，旧版留到你关掉 Obsidian。",
   "ui.research_pick_ticked_0_1": "{1} 张中勾了 {0} 张",
   "ui.research_pick_keeps_own_0": "{0} 张可能有你写的内容：确定是你写的会留着，分不出来的收在卡片最后。",
+  "ui.research_pick_on_tab_0": "这里没有列出{0}：正停在分页上。要一起做，先切回“原版”。",
   "ui.research_rest_0": "把剩下 {0} 张做完",
   "ui.research_blocked_by_refit": "这张图有一支正在改写。请先停止，或等它做完。",
   "ui.research_draft_kept":
@@ -4350,7 +4358,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.trust_title": "可信度",
   "ui.trust_low": "低",
   "ui.trust_low_text":
-    "还没和网页对过，或没有留下核对记录：AI 已有的知识、没开多重校对的快速研究（只看搜索结果）、旧版本做的研究（完整研究也算，要再做一次），或你自己写的、编辑过的内容。标着“查不到来源”的卡也是“低”。不一定错，要用之前先确认。",
+    "还没和网页对过，或没有留下核对记录：AI 已有的知识、没开“和来源网页核对”的快速研究（只看搜索结果）、旧版本做的研究（完整研究也算，要再做一次），或你自己写的、改过数字的内容。标着“查不到来源”的卡也是“低”。不一定错，要用之前先确认。",
   "ui.trust_mid": "中",
   "ui.trust_mid_text":
     "和附的网页对过，但有些内容还没对上，大多是因为网页没读到。笔记里，那些句子后面会标明。用其他卡片整理出来的卡，最多到“中”。",
@@ -4358,13 +4366,14 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.trust_high_text": "和附的网页对过，卡片上的数字都找到了。意思是数字都有出处，不是内容一定正确。",
   "ui.trust_raise_title": "想提高可信度？",
   "ui.trust_raise":
-    "挑卡片做“完整研究”。AI 有时会写出网页没说的话，所以写完后 VAM 会回原网页再对一次。网页上找不到的数字会拿掉，记在笔记的“更新记录”。没开多重校对的“快速研究”没有这一步，所以是“低”。“全部校对”是检查卡片之间有没有互相矛盾，不会提高可信度。",
+    "挑卡片做“完整研究”。AI 有时会写出网页没说的话，所以写完后 VAM 会回原网页再对一次。网页上找不到的数字会拿掉，记在笔记的“更新记录”。没开“和来源网页核对”的“快速研究”没有这一步，所以是“低”。“全部校对”是检查卡片之间有没有互相矛盾，不会提高可信度。",
   "ui.trust_raise_button": "挑卡片做完整研究",
   "ui.trust_left_button_0": "上次有 {0} 张没到“高”",
   "ui.trust_left_title_0": "{0} 张的可信度没到“高”",
   "ui.trust_left_more_0": "看另外 {0} 句",
   "ui.trust_left_show": "到笔记看这一句",
-  "ui.trust_note": "研究过的卡片，你改了内容就回到“低”，因为改过的字还没核对。卡片底色是你自己分类用的，和可信度无关。",
+  "ui.trust_note":
+    "研究过的卡片，你只改标题或用词，可信度不变。改到有数字的句子，最多到“中”。改了数字、改了网址或加了新的句子，就回到“低”，因为还没核对。卡片底色是你自己分类用的，和可信度无关。",
   "ui.trust_pick_none": "没有可以再提高的卡片。",
   "ui.trust_pick_intro": "挑你在意的卡片就好，不用全部做。",
   "ui.trust_pick_own": "可能有你写的，会留着",
@@ -5024,7 +5033,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.quick_switches_head_offline": "快速研究要不要多做（要先开“联网研究”）",
   "ui.quick_switch_images": "搜图片",
   "ui.quick_switch_videos": "搜视频",
-  "ui.quick_switch_proof": "多重校对",
+  "ui.quick_switch_proof": "和来源网页核对",
   "ui.saved_card_0": "已另存为新卡：{0}",
   "ui.saved_card_failed_0": "新卡没有存成：{0}",
   "ui.saved_chat_0": "对话已存成笔记：{0}",
@@ -5057,5 +5066,8 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.draft_use": "换成这份",
   "ui.draft_drop": "不要",
   "ui.draft_not_used": "没有换上：这张卡正好又有变动。草稿还在，再按一次。",
-  "ui.draft_card_gone": "没有换上：它要换的卡片已经不在这张图上。需要的内容可以先复制。"
+  "ui.draft_card_gone": "没有换上：它要换的卡片已经不在这张图上。需要的内容可以先复制。",
+  "ui.closed_with_work_0":
+    "“{0}”的分页关掉了，它正在做的 AI 工作也停了。写好的都留着。要接着做，重新打开这张图，再按一次。",
+  "ui.closed_with_work_reopen": "重新打开"
 };

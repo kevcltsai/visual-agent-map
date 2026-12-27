@@ -38,6 +38,8 @@ export interface Note extends PipelineFields {
   detailAiHash?: string;
   /** Read only: which sentences of the Detail the AI wrote (core/user-words-store.ts, not in the note); absent when nobody knows. */
   detailWords?: string;
+  /** The text the card had when it was last held against its pages (core/checked-texts.ts); absent: never, or not known here. */
+  checkedText?: { summary: string; detail: string };
   /** Frontmatter `summary-ai-hash`; `""` = none. */
   summaryAiHash?: string;
   /** Frontmatter `summary-text-hash` (see core/detail-ai-hash.ts); `""` = none. */
@@ -137,7 +139,7 @@ export interface Note extends PipelineFields {
   researchRetrievedAt?: string | null;
 }
 export type NotePatch = Partial<
-  Omit<Note, "model" | "reasoning" | "researchUnsourced" | "researchChecked" | "detailWords">
+  Omit<Note, "model" | "reasoning" | "researchUnsourced" | "researchChecked" | "detailWords" | "checkedText">
 > & {
   /** Write-only: a proofread's mark, stamped with the saved prose by the repository; `null` removes every mark. */
   researchUnsourced?: { count: number } | null;

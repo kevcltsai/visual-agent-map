@@ -100,7 +100,8 @@ export function failedNext(failed: number, again?: string): string {
 }
 
 /** Whether a card's failure is only that its answer waits as a draft: nothing AI has to write again. */
-export const keptAsDraft = (failure: string): boolean => failure.endsWith(t("ui.research_draft_kept"));
+export const keptAsDraft = (failure: string): boolean =>
+  [t("ui.research_draft_kept"), t("ui.integration_draft_kept")].some(kept => failure.endsWith(kept));
 
 /** The counts of a run in one sentence, only those that are not zero (a row of zeros hides the one that matters). */
 export function runCounts(run: {

@@ -806,7 +806,7 @@ export class CardResearchRun {
             written: after => void (written = after)
           })
         : undefined;
-    // The book (`pipeline`), a quick research without 「多重校對」 and a host without the port run no proofread.
+    // The book (`pipeline`), a quick research without 「和來源網頁核對」 and a host without the port run no proofread.
     const proofPorts = this.ports.proof?.();
     if (!options.pipeline && proofPorts && context.mode === "task" && proofreadsRun(context)) {
       // 校對中: the note is already written and readable; the entry ends with the proofread, on success, failure and Stop.

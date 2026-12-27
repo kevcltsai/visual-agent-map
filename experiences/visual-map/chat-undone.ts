@@ -15,7 +15,7 @@ type StateOf = (step: object) => MapChatReplyUndoState | undefined;
 /** What an applied reply left behind: its undo step, when it wrote something itself, and the work it started. */
 export interface ReplyWrites {
   step?: object;
-  work?: Pick<ChatRoundWork, "expand">;
+  work?: ChatRoundWork;
   /** The turn's part of the conversation record, when conversations are kept. */
   record?: { event(kind: "undo" | "redo"): void } | null;
 }
@@ -89,7 +89,9 @@ const ownSteps = ({ landed: works = [], lines }: MapChatMessage): boolean =>
 export function followUndos(
   messages: MapChatMessage[],
   stateOf: StateOf,
-  answersOf: (message: MapChatMessage) => MapChatMessage[]
+  answersOf: (message: MapChatMessage) => MapChatMessage[],
+  /** Ends what a reply started and still runs. */
+  stopWork: (work: ChatRoundWork) => void = () => {}
 ): boolean {
   let moved = false;
   for (const message of messages) {
@@ -98,11 +100,13 @@ export function followUndos(
     const written = followMark(message.written, stateOf);
     if (written && message.written?.gone) {
       goWith(message, message.written.step);
+      stopStarted(message, stopWork);
       const answers = answersOf(message);
       for (const later of answers.slice(answers.indexOf(message) + 1))
         if (later.written && !later.written.step && !ownSteps(later)) {
           Object.assign(later.written, { step: message.written.step, gone: true, borrowed: true });
           goWith(later, message.written.step);
+          stopStarted(later, stopWork);
         }
     }
     const works = followWork(message, stateOf);
@@ -112,6 +116,12 @@ export function followUndos(
     else noteStand(message);
   }
   return moved;
+}
+
+/** What an undone answer started and still runs stops with it: it works for something the user took back. What it has written stays. */
+function stopStarted(message: MapChatMessage, stopWork: (work: ChatRoundWork) => void): void {
+  if (message.started) stopWork(message.started);
+  for (const search of [...(message.images ?? []), ...(message.covers ?? [])]) search.stop?.();
 }
 
 /** Work whose own step is not known goes with this one. */
@@ -181,6 +191,7 @@ export function markWritten(
   changed: () => void
 ): void {
   message.written = lines.some(line => line.status === "done") ? { step: from.step } : undefined;
+  message.started = from.work;
   message.noteUndo = undone => from.record?.event(undone ? "undo" : "redo");
   // What it wrote can be taken back beside the reply itself.
   if (message.written && from.step) message.replyUndo = { token: from.step };

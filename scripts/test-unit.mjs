@@ -16,6 +16,7 @@ export const nodeTestFiles = [
   "tests/prompt-budget.mjs",
   "tests/html-parity.mjs",
   "tests/screen-marks.mjs",
+  "tests/quiet-limits.mjs",
   "tests/changelog-section.mjs",
   "tests/public-copy.mjs",
   "tests/run-scenario.mjs",

@@ -3232,7 +3232,7 @@ test('social video cards: only the notes of cards play; every other file of the 
   assert.ok(plays('Maps/A/Notes/not written yet.md'), 'a card whose file is still being written');
   const shell = fs.readFileSync(path.join(root, 'main.ts'), 'utf8');
   assert.match(shell, /if \(isCardText\(this\.app, sourcePath\)\) playSocialVideos\(element\);/);
-  assert.match(fs.readFileSync(path.join(root, 'experiences/visual-map/old-version-view.ts'), 'utf8'), /playSocialVideos\(body\);/, 'an earlier version is drawn without a path');
+  assert.match(fs.readFileSync(path.join(root, 'experiences/visual-map/old-version-view.ts'), 'utf8'), /if \(isCard\) playSocialVideos\(body\);/, 'an earlier version is drawn without a path');
 });
 
 integrationTest('rename reference rewrite preserves owner edits made after candidate read', async () => {

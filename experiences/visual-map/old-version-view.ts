@@ -82,6 +82,7 @@ export class OldVersionView extends ItemView {
     this.containerEl.querySelector(".view-header-title")?.setText(this.getDisplayText());
     // The properties are the card's own data, not text somebody wrote.
     this.text = text.replace(/^\uFEFF?---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/, "");
+    const isCard = /^agent-map-node:\s*["']?true["']?\s*$/m.test(text.slice(0, text.length - this.text.length));
     const versions = await this.backups.beside(path);
     if (this.path !== path) return;
     this.contentEl.empty();
@@ -103,7 +104,8 @@ export class OldVersionView extends ItemView {
     const body = this.contentEl.createDiv("vam-old-version-page markdown-preview-view markdown-rendered");
     const page = (this.page = this.addChild(new Component()));
     await MarkdownRenderer.render(this.app, this.text, body, "", page);
-    playSocialVideos(body);
+    // Versions of the user's other notes are kept too; those look as Obsidian shows them.
+    if (isCard) playSocialVideos(body);
   }
 }
 

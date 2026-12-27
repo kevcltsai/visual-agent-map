@@ -96,11 +96,21 @@ test('全部研究 that finds nothing on the web: no message for each card, all 
   assert.deepEqual(await run(undefined), []);
 });
 
-test('「再研究」 of one card whose quick research did not come out makes a quick one; never over a full research that came in between', async () => {
+test('a card renamed while its quick research writes: the research is not stopped, and its answer waits as a draft', async () => {
   const h = await tree({ knowledge: true });
   const alone = h.view.treeProof.levels.card(h.kids[0].id);
   await until(() => h.write.hit.length === 1);
   await h.view.mapWrite.noteChange(h.kids[0], { title: 'Renamed' });
+  h.write.open(); await alone; await settled();
+  assert.deepEqual(h.left().left, []);
+  assert.deepEqual([...h.view.noteRecord.justDone.draftsOn(h.view.map.id, h.view.map.nodes).keys()], [h.kids[0].id]);
+});
+
+test('「再研究」 of one card whose quick research did not come out makes a quick one; never over a full research that came in between', async () => {
+  const h = await tree({ knowledge: true });
+  const alone = h.view.treeProof.levels.card(h.kids[0].id);
+  await until(() => h.write.hit.length === 1);
+  await h.view.mapWrite.noteChange(h.kids[0], { prompt: 'Asked anew' });
   h.write.open(); await alone; await settled();
   assert.deepEqual(h.left().left, ['changed:Kid1']);
   const quick = [], full = [];

@@ -286,7 +286,7 @@ test('a clipboard with text next to the picture is not taken by the card (the ou
 // a cover and a picture in the text are not the same thing, and "the first picture that works is the cover" makes no sense (find_covers finds covers).
 const pick = { url: 'https://example.org/a.png', title: 'A picture', source: 'https://example.org/page' };
 const chatPick = async (h, fetchImage = async () => png()) => {
-  h.view.plugin.topicRuns = { noteRuns: { holds: () => false }, stopTask() {} };
+  h.view.plugin.topicRuns = { noteRuns: { holds: () => false }, stopTask() {}, textChanged() {} };
   h.view.chatTurns.images.fetchImage = fetchImage;
   const result = await h.view.chatTurns.imageFinder.place({ mapPath: MAP, mapId: h.view.map.id, nodeId: h.node.id }, pick, () => true);
   await h.settle();

@@ -670,13 +670,52 @@ test('05 merge: chat failure line: AI lock fence, changed source and AI error ea
   await h.repo.updateNote(h.nodes[1].path, { detail: 'Changed while the AI worked' });
   gate[0]();
   await h.view.mergeFlow.mergeDrafts.tasks.get(MAP)?.run;
-  assert.deepEqual(lines, [t('ui.merge_draft_stale')], 'source changed');
+  assert.deepEqual(lines, [t('ui.merge_draft_kept')], 'source changed');
   lines.length = 0;
   h = await mergeHarness();
   h.host.askModel = async () => { throw new Error('provider exploded'); };
   await startWith(h, null);
   await until(() => lines.length === 1);
   assert.match(lines[0], /provider exploded/, 'AI error');
+});
+
+// A card changed while the AI merged: the answer waits as a draft that the user takes or not.
+const editedMerge = async () => {
+  const h = await mergeHarness(), [a, b] = h.nodes, gate = h.hold();
+  await h.view.mergeFlow.startMergeDraft('M', snapshotOf(h, [a, b]), () => {}, signal());
+  await until(() => gate.length === 1);
+  await h.repo.updateNote(b.path, { detail: 'My own words' });
+  gate[0]();
+  await h.view.mergeFlow.mergeDrafts.tasks.get(MAP)?.run;
+  const drafts = () => [...h.view.noteRecord.justDone.draftsOn(h.view.map.id, h.view.map.nodes).values()];
+  return { h, a, b, drafts, place: { map: h.view.map, noteRecord: h.view.noteRecord, origin: h.view } };
+};
+test('05 merge: a draft kept because a card changed is written when the user takes it; the user\'s words stay in the merged-away card, and one undo brings both cards back', async () => {
+  const { h, a, b, drafts, place } = await editedMerge();
+  assert.deepEqual(h.view.map.nodes.length, 3, 'nothing merged yet');
+  const [draft] = drafts();
+  assert.ok(draft.text.trim());
+  const asked = h.calls.length;
+  assert.equal(await draft.use(place), undefined);
+  assert.equal(h.view.map.nodes.length, 2);
+  assert.equal(h.calls.length, asked, 'no AI call');
+  assert.ok([...h.contents.values()].some(text => String(text).includes('My own words')), 'the edited note is kept');
+  assert.equal(h.view.mergeFlow.mergeDrafts.isRunning(), false);
+  await h.view.history.undo().undo();
+  await h.view.mapWrite.hydrate();
+  assert.deepEqual([a.id, b.id].every(id => h.view.map.nodes.some(node => node.id === id)), true);
+  assert.equal((await h.repo.readNote(h.view.map.nodes.find(node => node.id === b.id).path)).detail, 'My own words');
+});
+test('05 merge: a kept draft is refused, and stays, when one of its cards is locked or no longer on the map', async () => {
+  const { h, a, b, drafts, place } = await editedMerge();
+  const [draft] = drafts();
+  await h.repo.writeAiLocked(a.path, true); await h.view.mapWrite.hydrate();
+  assert.equal(await draft.use(place), t('ui.ai_locked_notice'));
+  await h.repo.writeAiLocked(a.path, false); await h.view.mapWrite.hydrate();
+  h.view.map.nodes = h.view.map.nodes.filter(node => node.id !== b.id);
+  assert.equal(await draft.use(place), t('ui.draft_card_gone'));
+  assert.equal(drafts().length, 1);
+  assert.equal(h.view.mergeFlow.mergeDrafts.isRunning(), false, 'the other card is free');
 });
 
 test('05 merge: Retry of a failed chat merge is stopped by the chat Stop', async () => {

@@ -5,6 +5,7 @@ import { oneStopView, type OneStopActions } from "./book-one-stop";
 import { BookWaitView, type BookWaitViewHost } from "./book-wait-view";
 import type { BookStart } from "./book-start";
 import { bookTreeRemoval } from "./book-tree-removal";
+import { putTextBack, textBackCount, type TextBackPorts } from "./book-text-back";
 import { BookStructurePanel } from "./book-structure-panel";
 import { isOpenIssuesNote, openIssuesFileName } from "../../core/book-pipeline/open-issues";
 import { bookReadingOrder } from "./presentation-order";
@@ -59,6 +60,16 @@ export interface BookBarHost {
   /** For the one move to the book when it stops for the user (book-wait-view.ts). */
   canvas(): Pick<BookWaitViewHost, "showCards" | "holding">;
 }
+
+/** What giving up says: nothing but the run went, or the cards also have their text from before the book. */
+const sayAbandoned = ({ back, left }: { back: number; left: number }): void =>
+  void new Notice(
+    [
+      back ? t("ui.book_text_back_0", back) : t("ui.book_abandoned"),
+      ...(left ? [t("ui.book_text_back_left_0", left)] : [])
+    ].join("\n"),
+    back || left ? 12000 : undefined
+  );
 
 /** The picture-book bar of the map: drawing it, its in-bar questions and keyboard focus, the runner entries, and what the chat writes meanwhile. */
 export class BookBar {
@@ -266,18 +277,25 @@ export class BookBar {
       abandon: {
         asking: this.bookAbandonAsking === runId,
         ownTree,
-        ask: () => this.askBookAbandon(runId, true),
+        ...(ownTree || !this.bookTextBack ? {} : { textBack: this.bookTextBack }),
+        ask: () => {
+          this.bookTextBack = 0;
+          this.askBookAbandon(runId, true);
+          if (!ownTree) void this.countTextBack(path, runId);
+        },
         cancel: () => this.askBookAbandon(runId, false),
-        confirm: () => {
+        confirm: (textBack = false) => {
           this.bookAbandonAsking = null;
           void this.bookEntry(async () => {
             let left = false;
+            let put: Awaited<ReturnType<typeof putTextBack>> = { back: 0, left: 0, planned: {} };
             await this.plugin.abandonBookPipeline(
               path,
-              ownTree ? async runId => (left = await this.host.removeBookTree(path, runId)) : undefined
+              ownTree ? async runId => (left = await this.host.removeBookTree(path, runId)) : undefined,
+              textBack ? async () => (put = await putTextBack(this.textBackPorts, path)).planned : undefined
             );
             // The book leaving the map says it by itself.
-            if (!left) new Notice(t("ui.book_abandoned"));
+            if (!left) sayAbandoned(put);
           });
         }
       },
@@ -446,6 +464,17 @@ export class BookBar {
   }
   /** The run whose bar shows the "give up this book" confirmation card (in-page; never window.confirm): never carried to another book. */
   private bookAbandonAsking: string | null = null;
+  /** Cards whose text from before the book can go back, counted when the question opens (it reads the notes and their versions). */
+  private bookTextBack = 0;
+  private get textBackPorts(): TextBackPorts {
+    return { repo: this.plugin.repo, versions: this.plugin.noteBackups };
+  }
+  private async countTextBack(path: string, runId: string): Promise<void> {
+    const count = await textBackCount(this.textBackPorts, path).catch(() => 0);
+    if (!count || this.bookAbandonAsking !== runId) return;
+    this.bookTextBack = count;
+    if (!this.closed) this.render();
+  }
   private askBookAbandon(runId: string, asking: boolean): void {
     this.bookAbandonAsking = asking ? runId : null;
     // The two in-bar cards are never open together.

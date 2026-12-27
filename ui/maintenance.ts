@@ -4,6 +4,7 @@ import { t, type TranslationKey } from "../i18n";
 import { errorNotice } from "../experiences/visual-map/note-style-picker";
 import { ChoiceModal } from "./modals/choice-modal";
 import { DebugLogModal } from "./modals/debug-log-modal";
+import { openUnusedPictures } from "./modals/unused-pictures-modal";
 import { reportSettingsSave } from "./settings-save";
 
 interface MaintenanceEntry {
@@ -52,6 +53,11 @@ export const MAINTENANCE: readonly MaintenanceEntry[] = [
     name: "ui.command_organize_folders",
     desc: "ui.command_organize_folders_desc",
     run: plugin => void plugin.offerOrganizeWorkspaceFolders().catch(error => errorNotice(error))
+  },
+  {
+    name: "ui.command_unused_pictures",
+    desc: "ui.command_unused_pictures_desc",
+    run: plugin => void openUnusedPictures(plugin).catch(error => errorNotice(error))
   },
   {
     name: "ui.command_repair_workspace",

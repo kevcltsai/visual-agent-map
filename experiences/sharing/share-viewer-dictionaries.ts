@@ -97,6 +97,7 @@ export const SHARE_VIEWER_UI_EXTRA: Readonly<Record<ShareExtraUiLanguage, ShareV
       level_next: "次のカード",
       level_next_block: "ここまで読了。次のまとまり",
       level_sources_0: "出典 {0} 件",
+      level_points_more_0: "ほか {0} 点",
       level_sentence_gap: "。",
       related_back_0: "「{0}」に戻る"
     },
@@ -231,6 +232,7 @@ export const SHARE_VIEWER_UI_EXTRA: Readonly<Record<ShareExtraUiLanguage, ShareV
       level_next: "다음 카드",
       level_next_block: "이 부분을 다 읽었습니다. 다음 부분",
       level_sources_0: "출처 {0}개",
+      level_points_more_0: "{0}개 더",
       level_sentence_gap: ". ",
       related_back_0: "“{0}”(으)로 돌아가기"
     },
@@ -371,6 +373,7 @@ export const SHARE_VIEWER_UI_EXTRA: Readonly<Record<ShareExtraUiLanguage, ShareV
       level_next: "Siguiente tarjeta",
       level_next_block: "Parte leída. Siguiente parte",
       level_sources_0: "Fuentes ({0})",
+      level_points_more_0: "{0} puntos más",
       level_sentence_gap: ". ",
       related_back_0: "Volver a «{0}»"
     },

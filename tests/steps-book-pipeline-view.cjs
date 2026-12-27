@@ -3429,3 +3429,20 @@ test('a book given up on a map that stays open: the map is an ordinary one again
   assert.equal(h.view.runAvailability.hasBookPipeline(), false);
   assert.equal(h.view.researchAll.zonesAllowed(), true);
 });
+
+test('giving up offers the text from before the book only when earlier versions still have it, and the choice reaches the confirm', () => {
+  lang('zh-TW');
+  for (const [data, label] of [[bookData({ status: 'stopped', phase: 'writing' }), '放棄，並放回寫書前的文字'], [bookData({ phase: 'done' }), '改回，並放回寫書前的文字']])
+    for (const textBack of [undefined, 2]) {
+      const said = [], c = calls();
+      c.actions.abandon = { asking: true, textBack, ask() {}, cancel() {}, confirm: back => said.push(back) };
+      const bar = ui.renderBookBar(dom.element('div'), ui.bookBarState(data, progress({ phase: data.phase, status: data.status, active: false }), noStage), c.actions);
+      const card = dom.find(bar, i => i.cls.includes('vam-book-abandon-card'));
+      const back = dom.find(card, i => i.cls.includes('vam-book-abandon-back'));
+      assert.equal(texts(card).some(x => x.includes('其中 2 張還留著寫書前的文字')), !!textBack);
+      dom.find(card, i => i.cls.includes('vam-book-abandon-confirm')).click();
+      assert.equal(back?.text, textBack && label);
+      back?.click();
+      assert.deepEqual(said, textBack ? [undefined, true] : [undefined]);
+    }
+});

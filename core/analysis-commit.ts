@@ -28,7 +28,7 @@ export interface CommitRepo {
     initial: { nodeId: string }
   ): Promise<MapNode>;
   findNodeNote(root: string, nodeId: string): Promise<string | null>;
-  publishedMapId(root: string): Promise<string | null>;
+  publishedMap(root: string): Promise<{ id: string; path: string } | null>;
   /** Creates Map.md; `sourcePaths` become its `file:` map sources in the same write. */
   publishMap(root: string, map: MapDocument, sourcePaths?: readonly string[]): Promise<string>;
   readNoteText(path: string): Promise<string>;
@@ -131,8 +131,8 @@ async function run(request: CommitRequest, ports: CommitPorts): Promise<CommitRe
   if (known && known.digest !== approval.digest) throw new CommitRejectedError("op_mismatch");
   if (known?.state === "published" && known.mapPath)
     return { mapPath: known.mapPath, mapId: known.mapId, replayed: true };
-  if (known && known.state !== "failed" && (await repo.publishedMapId(known.folder)) === known.mapId)
-    return await settle(store, known, `${known.folder}/Map.md`, true);
+  const published = known && known.state !== "failed" ? await repo.publishedMap(known.folder) : null;
+  if (known && published?.id === known.mapId) return await settle(store, known, published.path, true);
 
   const check = await ports.recheck();
   if (!check.ok) throw new CommitStaleError(check);

@@ -21,7 +21,7 @@ import { DISTRIBUTION_IS_RELEASE, DISTRIBUTION_VERSION } from "../../core/distri
  */
 const CONTENT_SECURITY_POLICY =
   "default-src 'none'; img-src data: https:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-src https://www.youtube-nocookie.com https://www.facebook.com https://www.instagram.com";
-const CORRESPONDING_SOURCE_URL = `https://github.com/kevcltsai/visual-agent-map/releases/download/${DISTRIBUTION_VERSION}/visual-agent-map-${DISTRIBUTION_VERSION}-source.tar.gz`;
+const CORRESPONDING_SOURCE_URL = `https://github.com/kevcltsai/visual-agent-map/archive/refs/tags/${DISTRIBUTION_VERSION}.tar.gz`;
 // A reader sees no build-channel wording: an unreleased build names its version like a release does.
 const SOURCE_LABEL = `Corresponding Source for ${DISTRIBUTION_IS_RELEASE ? "release" : "version"} ${DISTRIBUTION_VERSION}`;
 

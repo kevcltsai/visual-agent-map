@@ -11,7 +11,7 @@ const MAP = `${TOPICS}/map-u/Map.md`;
 const UNASSIGNED = `${TOPICS}/map-u/Unassigned`;
 const MEDIA = 'Media';
 // Calls to the permanent-delete APIs across every harness in this file; the last test asserts they stay 0.
-const forbidden = { 'vault.delete': 0, 'vault.trash': 0, 'adapter.remove': 0 };
+const forbidden = { 'vault.delete': 0, 'vault.trash': 0, 'adapter.trashLocal': 0, 'adapter.remove': 0 };
 
 const bytes = (...values) => new Uint8Array(values).buffer;
 const PNG = () => bytes(137, 80, 78, 71, 1, 2, 3, 4);
@@ -82,6 +82,7 @@ async function harness({ attachmentFolder = 'fixed', setting } = {}) {
   };
   app.vault.delete = async () => { forbidden['vault.delete']++; throw new Error('vault.delete must not be called'); };
   app.vault.trash = async () => { forbidden['vault.trash']++; throw new Error('vault.trash must not be called'); };
+  app.vault.adapter.trashLocal = async () => { forbidden['adapter.trashLocal']++; throw new Error('adapter.trashLocal must not be called'); };
   app.vault.adapter.remove = async () => { forbidden['adapter.remove']++; throw new Error('adapter.remove must not be called'); };
 
   const spy = Object.create(repo);
@@ -435,5 +436,5 @@ test('A23: default setting: two first writes racing to create <map>/Attachments 
 });
 
 test('A12: no test called vault.delete, vault.trash or adapter.remove', () => {
-  assert.deepEqual(forbidden, { 'vault.delete': 0, 'vault.trash': 0, 'adapter.remove': 0 });
+  assert.deepEqual(forbidden, { 'vault.delete': 0, 'vault.trash': 0, 'adapter.trashLocal': 0, 'adapter.remove': 0 });
 });

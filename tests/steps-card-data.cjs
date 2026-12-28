@@ -22,7 +22,7 @@ test('only the lines of the program leave the note, and they come back as they w
 });
 
 test('a property of the user in any language, or with a space in its name, stays in the note behind one of the program, whatever its value looks like', () => {
-  const own = ['標籤:\n  - 房租', '關鍵 字:\n- a\n- b', 'Related notes:\n  - "[[A]]"', '說明: |\n  第一行\n\n  status: 第二行', '2024:\n  - x', '"a \\" b":\n  - c', "'他''s': [a,\n  b]", '? 奇怪的\n: - y', '作者: 王'];
+  const own = ['標籤:\n  - 房租', '關鍵 字:\n- a\n- b', 'Related notes:\n  - "[[A]]"', '說明: |\n  第一行\n\n  status: 第二行', '2024:\n  - x', '"a \\" b":\n  - c', "'他''s': [a,\n  b]", '? 奇怪的\n: - y', "'it''s: x':\n  - 1", '"a\\\\b: \\"c\\"": 1', '作者: 王'];
   for (const before of ['agent-map-references:\n  - "母議題：[[A]]"', 'updated: 2026-12-27T01:02:03.004Z', 'topic-id: m', 'status: completed', 'research-overview: >-\n  一\n  二']) for (const mine of own) {
     const text = `---\nagent-map-node: true\nagent-map-id: m\n${before}\n${mine}\n---\n# T\n`, { note, props: kept } = data.splitNote(text);
     assert.equal(note, `---\nagent-map-node: true\nagent-map-id: m\n${mine}\n---\n# T\n`); assert.ok(!JSON.stringify(kept).includes(mine.slice(0, 3)));

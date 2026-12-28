@@ -363,7 +363,8 @@ export function keepingProperties(was: string, next: string): string {
     const same = key === undefined || !(key in old) || JSON.stringify(old[key]) === JSON.stringify(now[key]);
     lines += same ? text : (written.get(key) ?? "");
   }
-  for (const [key, text] of written) if (key !== undefined && !(key in old)) lines += text;
+  // A name that `now` does not know has signs in it nobody read here: a property of the user, which stands there already.
+  for (const [key, text] of written) if (key !== undefined && key in now && !(key in old)) lines += text;
   return from[1] + lines.slice(0, -eol.length) + from[3] + next.slice(to[0].length);
 }
 

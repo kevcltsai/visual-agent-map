@@ -1,5 +1,5 @@
 'use strict';
-// 淺摘要: three points beside the sentence of every new card, written behind the finished map. Which cards it may touch, what of a reply is
+// 淺摘要: key points beside the sentence of every new card, written behind the finished map. Which cards it may touch, what of a reply is
 // used, that the sentence stays, that anything the user did meanwhile wins, and that one undo takes all back. Prepared replies only, no AI.
 
 const { test } = require('node:test');
@@ -9,6 +9,7 @@ const { chatHarness } = require('./support-chat-harness.cjs');
 
 const core = load('core/quick-points.ts');
 const step = load('core/steps/quick-points/step.ts');
+const { hasUncheckedPoints } = load('core/unchecked-points.ts');
 const { hasDetailSummary } = load('experiences/visual-map/research-levels.ts', { obsidian });
 const { deepSummaryOf, cardSummary, summaryLead } = load('core/deep-summary.ts');
 const same = (actual, expected, message) => assert.deepEqual(plain(actual), expected, message);
@@ -40,10 +41,10 @@ test('a branch goes in one call with the card it hangs on; a card under it that 
 test('a point that says again what stands there goes: the sentence, a card below, a point of another card of the call', () => {
   const T = more => target('鹽過多會抑制發酵，過少則發酵失控。', { title: '鹽量', ...more });
   const good = ['用秤量才準，湯匙差很多', '鹽要和酵母分開放', '粗鹽要先溶在水裡'];
-  same(core.usablePoints(['過少的鹽會讓發酵失控', ...good], T(), ''), good);
-  same(core.usablePoints(['先看爸媽的聽力狀況', ...good], T({ under: [{ id: 'u', title: '聽力', now: '先看爸媽的聽力狀況再選。' }] }), ''), good);
-  same(core.usablePoints([...good, '放鹽要用秤量才準'], T(), '', []).length, 3);
-  same(core.usablePoints(good, T(), '', ['鹽要和酵母分開放才好']), null);
+  same(core.goodPoints(['過少的鹽會讓發酵失控', ...good], T(), ''), good);
+  same(core.goodPoints(['先看爸媽的聽力狀況', ...good], T({ under: [{ id: 'u', title: '聽力', now: '先看爸媽的聽力狀況再選。' }] }), ''), good);
+  same(core.goodPoints([...good, '放鹽要用秤量才準'], T(), ''), good);
+  same(core.goodPoints(good, T(), '', ['鹽要和酵母分開放才好']), [good[0], good[2]]);
 });
 
 test('a big map goes in small calls that all fit, and a card too long for any is passed over', () => {
@@ -57,14 +58,15 @@ test('a big map goes in small calls that all fit, and a card too long for any is
   same(core.pointsCalls([target('長'.repeat(20000)), target()]).map(call => call.cards.length), [1]);
 });
 
-test('what of a reply is used: three whole points, no number from nowhere, no markup, nothing the card says already', () => {
-  const use = (said, asked = '') => core.usablePoints(said, target(), asked);
-  same(use(['- 水溫高，苦味先出來', '2. 淺焙豆需要更熱的水。', '等一下再沖就會變涼', '壺嘴細比較好控制']), ['淺焙豆需要更熱的水', '等一下再沖就會變涼', '壺嘴細比較好控制'], 'of four the one nearest to the sentence goes');
-  same(use(['壺嘴細比較好控制', '磨粉要均勻才行']), null, 'two are no list');
-  same(use(['壺嘴細比較好控制', '磨粉要均勻才行', '水溫太低就偏酸']), null, 'the sentence again');
-  same(use(['壺嘴細比較好控制', '磨粉要均勻才行', '壺嘴細比較好控制。']), null, 'the same point twice');
-  for (const bad of ['要 92 度才夠', '看 [[豆子]]', '見 https://a.b', '第一行\n第二行', '長'.repeat(60), '']) same(use(['壺嘴細比較好控制', '磨粉要均勻才行', bad]), null, bad);
-  same(use(['壺嘴細比較好控制', '磨粉要均勻才行', '要 92 度才夠'], '92 度的水要怎麼沖？')?.length, 3, 'a number of the user is no invention');
+test('what of a reply is used: every whole point in its order, one or six; no number from nowhere, no markup, nothing the card says already', () => {
+  const use = (said, asked = '') => core.goodPoints(said, target(), asked);
+  const ONE = '壺嘴細比較好控制', SIX = [ONE, '磨粉要均勻才行', '淺焙豆需要更熱的水', '等一下再沖就會變涼', '濾紙先沖一次', '豆子放兩週內喝完'];
+  same(use(['- 磨粉要均勻才行', `2. ${ONE}。`]), ['磨粉要均勻才行', ONE]);
+  same([use([ONE]), use(SIX), use([])], [[ONE], SIX, []], 'how many is for the AI to say, never for the program');
+  same(use([ONE, '水溫太低就偏酸']), [ONE], 'the sentence again');
+  same(use([ONE, `${ONE}。`]), [ONE], 'the same point twice');
+  for (const bad of ['要 92 度才夠', '看 [[豆子]]', '見 https://a.b', '第一行\n第二行', '長'.repeat(60), '']) same(use([ONE, bad]), [ONE], bad);
+  same(use([ONE, '要 92 度才夠'], '92 度的水要怎麼沖？').length, 2, 'a number of the user is no invention');
 });
 
 test('a broken reply is an error, an empty one is an answer', () => {
@@ -124,6 +126,20 @@ test('every new card gets its points by itself, its sentence stays, the chat is 
   assert.ok(deepSummaryOf(note.summary));
   same([cardSummary(note.summary), summaryLead(note.summary)], [TREE[1].summary, TREE[1].summary], 'the card on the map and what the AI reads stay one sentence');
   assert.equal(hasDetailSummary(note), false, 'a detailed summary is still to be written');
+});
+
+test('one card gets one point, one gets six, one none: each is kept as it was written and marked as not looked up', async () => {
+  const many = ['Buy small bags', 'Grind just before', 'Rinse the paper', 'Wait half a minute', 'Pour slowly', 'Taste and adjust'];
+  const by = { 'Sour coffee': [], Beans: many, Water: ['Let it boil first'] };
+  const h = await built({ reply: prompt => ({ cards: JSON.parse(prompt.split(/Cards \(JSON array\):\n/)[1]).map(c => ({ id: c.id, points: by[c.title] })) }) });
+  await h.settled();
+  for (const { title, summary } of TREE) {
+    assert.equal(await h.said(title), by[title].length ? `${summary}\n\n${by[title].map(p => `- ${p}`).join('\n')}` : summary);
+    const note = await h.note(title);
+    same([hasUncheckedPoints(note), summaryLead(note.summary)], [by[title].length > 0, summary], title);
+  }
+  await h.view.conclude.wholeMapPoints(); await h.settled();
+  assert.equal(JSON.parse(h.calls[1].prompt.split(/Cards \(JSON array\):\n/)[1]).length, 1, 'only the card without one is asked about again');
 });
 
 test('one undo takes the cards and their points back together; redo brings both', async () => {

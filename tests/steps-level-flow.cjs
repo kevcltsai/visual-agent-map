@@ -339,6 +339,16 @@ test('in a low window the menu moves its rows together instead of cutting its la
   assert.deepEqual(at(200).map(box => box.y + box.h / 2), Object.values(rows));
 });
 
+test('in a low window no name of the menu lies on another, also where a short card stands among tall ones', () => {
+  const { tree } = map(cards(5, 2), 'right', 1700);
+  for (const tall of [[100, 400, 460, 800, 860], [100, 160, 220, 280, 860], [100, 700, 760, 820, 880]]) {
+    const rows = Object.fromEntries(tall.map((y, i) => [`a${i}`, y]));
+    const boxes = [...menuLayout({ tree, at: 'a1', direction: 'right', height: 900, rowOf: id => rows[id], thin: true, floor: 420 }).boxes.values()];
+    boxes.forEach((box, i) => assert.ok(!i || box.y >= boxes[i - 1].y + boxes[i - 1].h, `${tall}: ${boxes.map(each => each.y)}`));
+    assert.ok(Math.max(...boxes.map(box => box.y + box.h)) <= 420 && boxes[0].y === 80, `${tall}: ${boxes.map(each => each.y)}`);
+  }
+});
+
 // ---- Presses and keys --------------------------------------------------------------------------------------------------------------
 
 function view(picks = { on: false, ids: new Set(), selected: null }) {

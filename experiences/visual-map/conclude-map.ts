@@ -214,7 +214,7 @@ export class ConcludeMap {
       if (same()) void run(plan.cards, "all").catch(errorNotice);
     });
   }
-  /** Reading whole texts costs far more than three lines for a new card: the user is told how much, and presses. */
+  /** Reading whole texts costs far more than the points of a new card: the user is told how much, and presses. */
   ask({ cards, texts, calls, tokens }: PointsPlan, go: () => void): void {
     const cost = t("ui.quick_points_ask_0_1_2_3", cards, texts, calls, bookTokensAtLeastOne(tokens));
     new ChoiceModal(this.host.plugin().app, t("ui.command_quick_points"), cost, [

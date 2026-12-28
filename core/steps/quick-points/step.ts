@@ -67,10 +67,10 @@ export function parseQuickPoints(raw: string, sent: readonly string[]): QuickPoi
   return said;
 }
 
-/** 淺摘要: three short points beside the sentence a new card came with. The sentence itself is not in its reach. */
+/** 淺摘要: the key points beside the sentence a new card came with. The sentence itself is not in its reach. */
 export const quickPointsStep: StepDefinition<QuickPointsRequest, QuickPointsReply> = {
   id: "quick-points",
-  version: 2,
+  version: 3,
   render: request =>
     renderTemplate(instructionLanguageOf(request.language) === "zh" ? promptZh : promptEn, {
       asked: JSON.stringify(clip(request.asked, ASKED_CHARS)),

@@ -1,10 +1,9 @@
 /**
- * The 深摘要 (level 2 of 全部研究) is kept in the Summary itself: one sentence that stands on its own, a blank line, then 3 to 5
- * points as a list. The card shows the sentence; the whole text is shown on hover and in the note. Pure.
+ * The 深摘要 (level 2 of 全部研究) is kept in the Summary itself: one sentence that stands on its own, a blank line, then its
+ * points as a list, as many as there are to tell. The card shows the sentence; the whole text is shown on hover and in the note. Pure.
  */
-export const DEEP_SUMMARY_MIN_POINTS = 3;
-export const DEEP_SUMMARY_MAX_POINTS = 5;
 const POINT = /^[-*]\s+/;
+const OLD_LIST = 3;
 
 /** A sentence followed only by a list, however short (a 深摘要 whose points the user cut, a summary written by hand). */
 export function sentenceWithList(summary: string): { lead: string; points: string[] } | undefined {
@@ -15,10 +14,17 @@ export function sentenceWithList(summary: string): { lead: string; points: strin
   if (!lead || POINT.test(lead) || !rest.length || !rest.every(line => POINT.test(line))) return undefined;
   return { lead, points: rest.map(line => line.replace(POINT, "")) };
 }
-/** The sentence and the points of a deep summary; undefined for any other text. */
+/**
+ * The sentence and the points of a deep summary, one point or many; undefined for any other text. Its mark is the empty line VAM writes
+ * between the two. A few lines right under a sentence were typed by hand and stay one text with it; from OLD_LIST on they are the list
+ * an older version may have written without that line.
+ */
 export function deepSummaryOf(summary: string): { lead: string; points: string[] } | undefined {
   const found = sentenceWithList(summary);
-  return found && found.points.length >= DEEP_SUMMARY_MIN_POINTS ? found : undefined;
+  return found &&
+    (found.points.length >= OLD_LIST || /^[^\n]+\n[^\S\n]*\n/.test(summary.trim().replace(/\r\n?/g, "\n")))
+    ? found
+    : undefined;
 }
 export const composeDeepSummary = (lead: string, points: readonly string[]): string =>
   `${lead}\n\n${points.map(point => `- ${point}`).join("\n")}`;

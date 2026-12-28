@@ -54,9 +54,9 @@ export interface PointsPlan {
 const CALLS_AT_ONCE = 4;
 
 /**
- * 淺摘要: the step after a map is built that puts three points beside the sentence of each new card. It runs behind the finished map,
+ * 淺摘要: the step after a map is built that puts key points beside the sentence of each new card. It runs behind the finished map,
  * leaves the sentence as it is, and every card alone that anyone touched meanwhile. A failure leaves the map as it is.
- * A card with a text but without a conclusion, as the chapters of a picture book, gets three points read from that text.
+ * A card with a text but without a conclusion, as the chapters of a picture book, gets points read from that text.
  */
 export class QuickPoints {
   private running: AbortController | null = null;

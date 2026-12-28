@@ -311,6 +311,8 @@ test('a card never shows the mark of a list line: a short list after a sentence 
   assert.equal(cardSummary('5 - 3 = 2'), '5 - 3 = 2');
   assert.equal(deepSummaryOf(two), undefined, 'still no deep summary');
   assert.equal(summaryLead(two), two, 'the AI reads all of it');
+  // VAM writes an empty line between the two: then one point is enough.
+  assert.equal(summaryLead('Basil dislikes cold.\n\n- Pinch it.'), 'Basil dislikes cold.');
 });
 
 test('a long note is read whole when the call has room for it', () => {

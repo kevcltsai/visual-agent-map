@@ -2,7 +2,7 @@ import type { AiCalls } from "./ai-calls";
 import { detailAiHash } from "./detail-ai-hash";
 import { estimateMapChatTokens } from "./map-chat-tokens";
 import { providerStepRunner } from "./provider-step-runner";
-import { goodPoints, QUICK_POINTS_EACH } from "./quick-points";
+import { goodPoints } from "./quick-points";
 import { prepareStep } from "./step-runner";
 import type { QuickPointsReply } from "./steps/quick-points/step";
 import {
@@ -14,8 +14,8 @@ import {
 
 /**
  * The points beside a card that has a text but no conclusion of its own, mostly the chapters of a picture book: the AI reads the text and
- * writes three short points (the owner, 2026-12-29: 「我想選B」). They are stored like those of 淺摘要 (core/quick-points.ts), with the mark
- * of core/points-from.ts.
+ * writes the ones a reader needs (the owner, 2026-12-29: 「我想選B」, and 「我不要寫死三句重點」).
+ * They are stored like those of 淺摘要 (core/quick-points.ts), with the mark of core/points-from.ts.
  */
 export interface TextPointsTarget {
   id: string;
@@ -38,8 +38,8 @@ export const TEXT_POINTS_CARDS = 4;
 const CARDS_BUDGET = TEXT_POINTS_TOKEN_BUDGET - 2_000;
 /** Of one text; a chapter of 12,000 Chinese characters fits. */
 const TEXT_BUDGET = 16_000;
-/** What a call answers with, for the estimate. */
-const REPLY_TOKENS = 250;
+/** What the answer costs for a card with five or six points, for the estimate. */
+const REPLY_TOKENS = 350;
 const LEFT_OUT = "\n[…]\n";
 
 /** The words of a text without its pictures, comments, footnote pages and addresses: they cost tokens and say nothing here. */
@@ -106,14 +106,13 @@ export const textPointsTokens = (calls: readonly { readonly cards: readonly unkn
     0
   );
 
-/** The points of a call by card, fewer than three are not used. A number may stand in a point when the text has it. */
+/** The points of a call by card, none for a card without a good one. A number may stand in a point when the text has it. */
 export function textPointsOfReply(reply: QuickPointsReply, call: TextPointsCall): Map<TextPointsTarget, string[]> {
   const kept = new Map<TextPointsTarget, string[]>();
   call.targets.forEach((target, index) => {
     const said = reply.get(call.cards[index].id) ?? [];
-    const good = goodPoints(said, { ...target, above: [], under: [] }, target.text).map(point => point.text);
-    // Cut: inside, the AI is asked for one more than needed, the ones most worth keeping first.
-    if (good.length >= QUICK_POINTS_EACH) kept.set(target, good.slice(0, QUICK_POINTS_EACH));
+    const good = goodPoints(said, { ...target, above: [], under: [] }, target.text);
+    if (good.length) kept.set(target, good);
   });
   return kept;
 }

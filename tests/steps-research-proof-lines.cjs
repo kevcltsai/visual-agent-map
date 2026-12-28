@@ -42,8 +42,8 @@ test('unchanged problems and unverified checks: the line never says no problems 
   assert.equal(researchProofLine([o({ unverified: 1 }), o({ unverified: 2 }), o()]), '核對：3 處沒有查證到');
   assert.equal(researchProofLine([o(), o()]), '核對：沒有發現問題');
   setUiLanguage('en');
-  assert.equal(researchProofLine([o({ unchanged: 2 })]), 'Checked against sources: 2 possible problems left unchanged');
-  assert.equal(researchProofLine([o({ unverified: 2 })]), 'Checked against sources: 2 not verified');
+  assert.equal(researchProofLine([o({ unchanged: 2 })]), 'Check against sources: 2 possible problems left unchanged');
+  assert.equal(researchProofLine([o({ unverified: 2 })]), 'Check against sources: 2 not verified');
   assert.equal(researchProofLine([skip('fix', 'too_long')]), 'The check found problems but did not fix them (the note is too long); the note is kept');
   setUiLanguage('zh-CN');
   assert.equal(researchProofLine([o({ unchanged: 2 })]), '核对：2 处疑似问题没有更改');
@@ -54,7 +54,7 @@ test('unchanged problems and unverified checks: the line never says no problems 
 
 test('single card lines, en and zh-CN exist and read as one sentence', () => {
   setUiLanguage('en');
-  assert.equal(researchProofLine([o({ fixed: 2, unverified: 1 })]), 'Checked against sources: 2 fixed, 1 not verified');
+  assert.equal(researchProofLine([o({ fixed: 2, unverified: 1 })]), 'Check against sources: 2 fixed, 1 not verified');
   assert.equal(researchProofLine([skip('proof', 'timeout')]), 'Not checked against sources (time limit reached); the note is kept');
   setUiLanguage('zh-CN');
   assert.equal(researchProofLine([o({ fixed: 2 })]), '核对：修正 2 处');

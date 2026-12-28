@@ -1018,7 +1018,7 @@ integrationTest('map chat (requirement change D-2026-12-02): the research row na
   h.view.map.aiMode = 'quick';
   assert.equal(h.view.chatTurns.replyLater.chatActionLabel(research('')), 'Start a full research of the selected cards' + sfx, 'an old stored map value changes nothing');
   const expand = h.view.chatTurns.replyLater.chatActionLabel({ kind: 'run_map_action', action: 'expand', nodeIds: [h.ids.a, h.ids.b], title: '', goal: '', direction: '' });
-  assert.equal(expand, 'AI adds new subcards to 2 cards' + sfx); assert.equal(/suggest/i.test(expand), false);
+  assert.equal(expand, 'Add new subcards to 2 cards with AI' + sfx); assert.equal(/suggest/i.test(expand), false);
 });
 
 integrationTest('map chat: research on named topics selects exactly those first', async () => {
@@ -2900,7 +2900,7 @@ integrationTest('B1 view operations: collapse, expand, auto layout and focus eac
   h.view.history.push({ undo: async () => {}, redo: async () => {}, label: 'earlier' });
   const lines = await apply(h, [{ kind: 'collapse_topic', nodeId: h.ids.a }, { kind: 'auto_layout' }, { kind: 'focus_topic', nodeId: h.ids.b }, { kind: 'expand_topic', nodeId: h.ids.a }, { kind: 'collapse_topic', nodeId: h.ids.c }]);
   eq(lines.map(l => l.status), ['done', 'done', 'done', 'done', 'skipped'], JSON.stringify(lines));
-  assert.match(lines[0].text, /Collapse “Body”/); assert.match(lines[1].text, /Arrange the whole map/); assert.match(lines[2].text, /Move the view to “Mind”/); assert.match(lines[3].text, /Expand “Body”/); assert.match(lines[4].text, /no subcards/);
+  assert.match(lines[0].text, /Collapse “Body”/); assert.match(lines[1].text, /Arrange the whole map/); assert.match(lines[2].text, /Move the view to “Mind”/); assert.match(lines[3].text, /Open the collapsed cards under “Body”/); assert.match(lines[4].text, /no subcards/);
   eq(h.focused, [h.ids.b]);
   assert.equal(h.control.nested, 0); assert.equal(h.view.history.undoEntry.label, 'AI chat reply', 'the reply is one undo step (chat 04)');
   await apply(h, [{ kind: 'collapse_topic', nodeId: h.ids.a }]);
@@ -5012,7 +5012,7 @@ integrationTest('E2-tx B1: undo on the held tab after the batch flush adopts the
   eq(lines.filter(l => l.status === 'done').length, 8, JSON.stringify(lines));
   assert.ok(seen.some(e => e.view === 'B' && e.syncHold > 0 && e.syncPending && !e.batch), `B was held: ${JSON.stringify(seen)}`);
   assert.equal((h.control.modals ?? []).length, 0, 'no conflict window');
-  assert.equal(h.notices.filter(n => /Another tab's reply changed this map/.test(n)).length, 1, `one Notice: ${JSON.stringify(h.notices)}`);
+  assert.equal(h.notices.filter(n => /Another Obsidian tab's reply changed this map/.test(n)).length, 1, `one Notice: ${JSON.stringify(h.notices)}`);
   assert.equal(B.history.canUndo, false); assert.equal(B.map.nodes.length, 12, 'B shows the stored map (4 + 8)');
   assert.equal((await h.repo.readMap(MAP)).nodes.length, 12, 'Map.md keeps the 8 new cards');
 });
@@ -6710,7 +6710,7 @@ integrationTest('MS-03: result rows end with the current model label, whatever a
   const label = (action, extra) => h.view.chatTurns.replyLater.chatActionLabel(ms03Act(action, extra.ids ?? [], extra.fields));
   h.plugin.settings.cliModel = 'claude:opus';
   await ms03Old(h, 'a', 'gpt-x');
-  assert.equal(label('expand', { ids: [h.ids.a, h.ids.b] }), 'AI adds new subcards to 2 cards (label(claude:opus))');
+  assert.equal(label('expand', { ids: [h.ids.a, h.ids.b] }), 'Add new subcards to 2 cards with AI (label(claude:opus))');
   assert.match(label('research_standard', { ids: [h.ids.a] }), / \(label\(claude:opus\)\)$/);
   assert.match(label('find_images', { ids: [h.ids.a], fields: { direction: 'x' } }), /^Start looking for pictures for “Body” \(label\(claude:sonnet\)\)$/, 'the picture search model');
   assert.match(label('synthesize', { ids: [h.ids.a, h.ids.b] }), / \(label\(claude:opus\)\)$/);
@@ -9304,7 +9304,7 @@ test('P6 F1/F2: a failed expansion is not a basis and replaces its start line; a
   const mod = loadPanelModule(); const { expandFailureLine, setUiLanguage } = mod;
   const left = f.panel.settleExpandFailure(start, null, expandFailureLine('Biology', 'simulated'));
   assert.equal(left, null); eq(basisOf(f.parts.log()), [], 'no basis for work that built nothing');
-  eq(f.panel.transcript().at(-1).lines.map(l => l.text), ['Failed: AI adds new subcards to “Biology” (simulated)'], 'the failure replaces the start line, no "done" left');
+  eq(f.panel.transcript().at(-1).lines.map(l => l.text), ['Failed: Add new subcards to “Biology” with AI (simulated)'], 'the failure replaces the start line, no "done" left');
   const g = panelFixture(); g.panel.setOpen(true); g.panel.begin('expand'); const both = expandBasisOf(cards);
   g.panel.finish('Started.', [{ status: 'done', text: 'Done: expand subtopics for 2 topics', basis: both }]);
   const rest = g.panel.settleExpandFailure(both, expandBasisOf(cards.slice(1)), expandFailureLine('Biology', 'simulated'));
@@ -9312,7 +9312,7 @@ test('P6 F1/F2: a failed expansion is not a basis and replaces its start line; a
   eq(g.panel.transcript().at(-1).lines.map(l => l.status), ['done', 'failed']);
   setUiLanguage('zh-TW'); const failure = expandFailureLine('高中生物必修課', '模擬失敗'); setUiLanguage('en');
   assert.equal(failure.text, '失敗：用 AI 為「高中生物必修課」長出新的子卡片（模擬失敗）'); assert.equal(failure.status, 'failed');
-  assert.equal(expandFailureLine('Biology', 'x').text, 'Failed: AI adds new subcards to “Biology” (x)');
+  assert.equal(expandFailureLine('Biology', 'x').text, 'Failed: Add new subcards to “Biology” with AI (x)');
 });
 
 test('P6 F3: the wait label is written only when its text changes; the seconds still tick', () => {
@@ -9362,7 +9362,7 @@ integrationTest('R3 M6: a round that starts an integration ends the chain when m
   chainReplies(h, say('Integrating Body.', [ms03Act('synthesize', [h.ids.a])], 'Then rate the cards'));
   h.type('integrate and go on'); await h.view.chatTurns.control.sendMapChat(); await chainEnded(spy);
   eq(spy.reasons(), ['other_background_work']); assert.equal(h.control.requests.length, 1, 'no second round'); assert.equal(h.view.chatTurns.chain.current, null);
-  const note = noteOf({ parts: { log: () => chat.logEl } }); eq(note.length, 1); assert.match(note[0], /started an integration, merge or prioritizing/); assert.match(note[0], /Then rate the cards/);
+  const note = noteOf({ parts: { log: () => chat.logEl } }); eq(note.length, 1); assert.match(note[0], /started a synthesis, merge or prioritizing/); assert.match(note[0], /Then rate the cards/);
 });
 integrationTest('R3 B1: a first round whose context carried research text asks before deleting; its own reason, not "automatic continuation"; without research text the delete goes at once', async () => {
   const h = await harness(); await h.view.mapWrite.hydrate(); const chat = h.open();
@@ -9467,7 +9467,7 @@ integrationTest('R4 M1: the expansion fails while a later action of the reply is
   const screen = chat.transcript().at(-1).lines.map(l => [l.status, l.text]);
   const { restoreConversation } = load('core/map-chat-records.ts'); const lines = recordLines(h, recordFiles(h)[0]);
   assert.ok(screen.length >= 2, 'the reply has more than one line'); assert.ok(screen.some(l => l[0] === 'failed'), 'the failure is on the screen');
-  assert.equal(screen.filter(l => l[0] === 'done' && /^(Done: AI adds new subcards|完成：用 AI 為)/.test(l[1])).length, 0, 'finish did not paint the expansion back as started');
+  assert.equal(screen.filter(l => l[0] === 'done' && /^(Done: Add new subcards|完成：用 AI 為)/.test(l[1])).length, 0, 'finish did not paint the expansion back as started');
   const endAt = lines.findIndex(l => l.type === 'turn_end');
   assert.ok(!lines.slice(0, endAt).some(l => l.type === 'lines'), 'no lines record ahead of turn_end');
   eq(lines[endAt].lines.map(l => [l.status, l.text]), screen, 'turn_end carries the same lines as the screen');
@@ -9575,7 +9575,7 @@ integrationTest('R5 M-1: an expansion fails while an applied plan is still being
   const keep = l => !/^N\d+$|N\d+/.test(l.text);
   const screen = chat.transcript().at(-1).lines.filter(keep).map(l => [l.status, l.text]);
   assert.ok(screen.some(l => l[0] === 'failed'), 'the failure is on the screen');
-  assert.equal(screen.filter(l => l[0] === 'done' && /^(Done: AI adds new subcards|完成：用 AI 為)/.test(l[1])).length, 0, 'the start line is not painted back as started');
+  assert.equal(screen.filter(l => l[0] === 'done' && /^(Done: Add new subcards|完成：用 AI 為)/.test(l[1])).length, 0, 'the start line is not painted back as started');
   const lines = recordLines(h, recordFiles(h)[0]); const planLine = lines.filter(l => l.type === 'plan').at(-1);
   eq(planLine.lines.filter(keep).map(l => [l.status, l.text]), screen, 'the record shows the screen');
   const { restoreConversation } = load('core/map-chat-records.ts');
@@ -12124,7 +12124,7 @@ integrationTest('final question (research once): the answer is still "To check" 
   chainReplies(h, say('Researching again.', [researchAct({ nodeIds: leaves })], ''), againReply(ids), againReply(ids));
   h.type('Research them again.'); await h.view.chatTurns.control.sendMapChat();
   // The cards above already have an answer: the plan (it still starts the research) does not offer to integrate them again.
-  await until(() => chat.pendingPlan() !== null); assert.doesNotMatch(visibleText(planCard(h)[0]), /Integrate again/); planButton(h, 'apply').click();
+  await until(() => chat.pendingPlan() !== null); assert.doesNotMatch(visibleText(planCard(h)[0]), /Synthesize again/); planButton(h, 'apply').click();
   await until(() => runs.length === 2); await settleLeaves(); const before = synth.length; settleRun(runs[1]);
   await until(() => h.view.chatTurns.chain.current === null && !chat.isBusy && !h.view.chatTurns.conversation.applying);
   eq(synth.length, before, 'message 2: no card above is integrated again');

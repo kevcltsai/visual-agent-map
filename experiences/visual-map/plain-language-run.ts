@@ -22,7 +22,7 @@ import {
   writePlainDetail
 } from "../../core/plain-language/note-store";
 import { linkSites, withoutPictures } from "../../core/plain-language/links";
-import { readPlainTabs, type PlainTab } from "../../core/plain-language/tabs";
+import { storedPlainTabs, type PlainTab } from "../../core/plain-language/tabs";
 import { runPlainLanguage } from "../../core/plain-language-service";
 import {
   plainLanguageBatches,
@@ -43,6 +43,13 @@ import type { NoteTextAnswer, NoteTextChange } from "./ai-note-write";
 export interface PlainOrder {
   tabs: ReadonlyMap<string, PlainTab>;
   redo: boolean;
+  /** Cards that are no tree of the map but are rewritten together: those of a picture (picture-tones.ts). */
+  picture?: {
+    id: string;
+    trees: readonly PlainTree[];
+    /** What the tab of each of these is stored under, by its first card. */
+    owners: ReadonlyMap<string, string>;
+  };
 }
 interface PlainRunContext {
   map: MapDocument;
@@ -88,7 +95,7 @@ const refusedCard = (title: string, why: string): string => {
   });
   return t("ui.plain_refused_card_0_1", title, [...new Set(said)].join(t("ui.list_separator")));
 };
-interface PlainTree {
+export interface PlainTree {
   cards: PlanNode[];
   write: string[];
   leave: SkipReason[];
@@ -205,7 +212,7 @@ export class PlainLanguageRun {
     return { name, quiet: true, undo: async () => put(before), redo: async () => put(after) };
   }
 
-  async run(trees: readonly PlainTree[], run: PlainRunContext, { tabs, redo }: PlainOrder): Promise<void> {
+  async run(trees: readonly PlainTree[], run: PlainRunContext, { tabs, redo, picture }: PlainOrder): Promise<void> {
     const { model, reasoning } = this.host.runAvailability().runChoice();
     const confirmed = await this.plugin.confirmAiUsage(model, async () => {
       const { map, signal } = run;
@@ -298,7 +305,7 @@ export class PlainLanguageRun {
                         );
                       const wrote = text
                         ? await this.writeCard(card, text, tab, undo, () =>
-                            this.tabGone(map.id, tree.cards[0].id, tab.id)
+                            this.tabGone(map.id, picture?.owners.get(tree.cards[0].id) ?? tree.cards[0].id, tab.id)
                           )
                         : "failed";
                       if (why) {
@@ -471,7 +478,7 @@ export class PlainLanguageRun {
   /** The tab was deleted while it was being written: nothing more of it goes into the notes. */
   private tabGone(mapId: string, rootId: string, tabId: string): boolean {
     const map = this.host.session().map;
-    return map?.id === mapId && !readPlainTabs(map.plainTabs, rootId).some(tab => tab.id === tabId);
+    return map?.id === mapId && !storedPlainTabs(map.plainTabs, rootId).some(tab => tab.id === tabId);
   }
 
   /**

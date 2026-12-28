@@ -21,6 +21,7 @@ import { type SummaryItem } from "./canvas-items";
 import { type CrossMapPaste } from "./cross-map-paste";
 import { removeBookTree } from "./book-tree-removal";
 import { type MapCanvas } from "./map-canvas";
+import { coversMap } from "./levels/level-place";
 import { INTERACTIVE_SELECTOR } from "./pan-select";
 import { type MapLayout } from "./map-layout";
 import { type MapQueue } from "./map-queue";
@@ -434,7 +435,7 @@ export class TopicRemoval {
   }
   /** 逐層看 shows the cards at places of its own, and a card open for reading covers the stage: the bar stands at the bottom, over both. */
   private get pinned(): boolean {
-    return !!this.mapCanvas.viewportEl?.classList?.contains("has-levels");
+    return coversMap(this.mapCanvas.viewportEl);
   }
   /** Where a card stands on the stage, when that place is on screen. */
   private spotOf(node: MapNode): { x: number; y: number } | null {

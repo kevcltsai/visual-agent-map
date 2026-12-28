@@ -33,7 +33,7 @@ import { createViewerElement } from "./dom";
 import { createReading, type Reading, type ReadingEntry } from "./reading";
 import { readTopicColor, readTopicStyle, type TopicColor } from "../../../topic-colors";
 import { markerSymbol, readTopicMarkers, type TopicMarker } from "../../../topic-markers";
-import { pickShareLanguage, shareLanguageKey, shareReadKey } from "./language";
+import { mapTitle, pickShareLanguage, shareLanguageKey, shareReadKey } from "./language";
 import { buildCover, placeCardCover, removeCardCover } from "./cover-dom";
 import { readLayout, readRefs, readSummaries, readTexts } from "./text-data";
 import { drawTextBlocks } from "./text-nodes";
@@ -234,11 +234,7 @@ export function startViewer(doc: Document): void {
         : {})
     };
   };
-  const mapTextNow = (): { title: string } => {
-    const translation = isTranslated() ? data.translations?.[language] : undefined;
-    const rawTitle = isText(translation?.title) ? translation.title : data.title;
-    return { title: (typeof rawTitle === "string" && rawTitle.trim()) || ui.untitledMap };
-  };
+  const titleNow = (): string => mapTitle(data, isTranslated() ? language : undefined) || ui.untitledMap;
   /** A language's name for the menu; the platform's name in the interface language when the file gave none. */
   const nameOf = (code: string, inLanguage?: string): string => {
     try {
@@ -1661,10 +1657,10 @@ export function startViewer(doc: Document): void {
   };
   /** Sets every piece of text the reader sees from `ui` and the language on screen; run at start and on each switch. */
   function applyText(): void {
-    const mapText = mapTextNow();
-    doc.title = mapText.title;
-    mapHeading.textContent = mapText.title;
-    stage.setAttribute("aria-label", mapText.title);
+    const title = titleNow();
+    doc.title = title;
+    mapHeading.textContent = title;
+    stage.setAttribute("aria-label", title);
     sharedLabel.textContent = ui.readOnly;
     madeWith.textContent = ui.madeWithVam;
     install.textContent = ui.install;
@@ -1815,7 +1811,7 @@ export function startViewer(doc: Document): void {
       make,
       icon,
       ui: () => ui,
-      bookTitle: () => mapTextNow().title,
+      bookTitle: titleNow,
       entries: readingEntries,
       fillNote,
       languages: () =>
@@ -2099,6 +2095,9 @@ export function startViewer(doc: Document): void {
     items: () => [...drawnItems(), ...frames.map(frame => ({ ...frame, kind: "boundary" }))],
     cards,
     textEls,
+    imageEls,
+    srcOf: id => images.find(image => image.id === id)?.src,
+    title: titleNow,
     relations: () => relationEls,
     refs,
     refEls,

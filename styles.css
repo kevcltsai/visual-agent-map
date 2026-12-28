@@ -147,6 +147,8 @@
 .vam-node.is-marquee-remove { outline: 2px dashed var(--text-error); outline-offset: 3px; opacity: 0.6; }
 .vam-node.is-cut { outline: 2px dashed var(--text-muted); outline-offset: 3px; opacity: 0.7; }
 .vam-stage { position: absolute; left: 0; top: 0; width: 1px; height: 1px; transform-origin: 0 0; }
+/* Not inherited: else the browser styles every card of the map again whenever the legend opens or closes. What uses it asks for it. */
+@property --vam-legend-room { syntax: "<length>"; inherits: false; initial-value: 0px; }
 .vam-edges { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; pointer-events: none; }
 .vam-edge { fill: none; stroke: var(--interactive-accent); stroke-width: 2; opacity: 1; }
 /* Canvas images (map-images P3a): a layer inside the stage, painted behind the cards and edges (z-index -1 inside the stage's own stacking context). The layer ignores the pointer; each image takes it back. */
@@ -3601,6 +3603,7 @@ body:not(.show-view-header) .vam-book-reader-corner { display: block; }
 .vam-view .is-calm .is-whole > .vam-level-status { position: absolute; top: -9px; right: 10px; max-width: 60%; margin: 0; }
 .is-calm .vam-level-menu { bottom: calc(80px + var(--vam-status-clearance, 0px)); }
 .is-calm .vam-level-menu .is-here { scroll-margin-block: 16px; }
+.vam-canvas.has-legend-open :is(.vam-level-read, .vam-level-menu, .vam-level-main) { --vam-legend-room: inherit; }
 .vam-canvas.is-level-reading.is-calm.has-legend-open :is(.vam-level-menu, .is-thin > .vam-level-main) { bottom: calc(24px + var(--vam-legend-room, 0px) + var(--vam-status-clearance, 0px)); }
 /* While a card is read the row above the map steps back; everything stays in its place. */
 .vam-view.is-reading-card .vam-toolbar button:not(:hover, :focus-visible, [aria-expanded="true"], .vam-just-done-undo) { border-color: transparent; background: transparent; box-shadow: none; color: var(--text-muted); }
@@ -3690,6 +3693,68 @@ body:not(.show-view-header) .vam-book-reader-corner { display: block; }
   .vam-view .vam-level-read:not(.is-bare) .is-flow .vam-read-card:is(.has-picture, .has-picture.is-short) { grid-template-columns: minmax(0, 1fr); }
 }
 .vam-canvas.is-level-reading .vam-map-legend { bottom: calc(12px + var(--vam-status-clearance, 0px)); }
+/* A picture explained by cards, read (levels/picture-reader.ts): the picture stays beside its cards, on a narrow canvas over them. */
+.vam-picture-switch { z-index: auto; margin: 8px 0 0; cursor: default; transform-origin: 0 0; }
+.vam-viewport.is-zoomed-far .vam-stage .vam-picture-switch { visibility: visible; }
+.vam-level-read.is-picture { display: flex; gap: 26px; box-sizing: border-box; padding-top: 10px; }
+/* The map stays behind the page, out of reach of the Tab key and of a screen reader, and costs nothing there. */
+.vam-viewport.is-behind > .vam-stage { content-visibility: hidden; }
+.vam-level-read.is-picture.is-thin { flex-direction: column; gap: 10px; }
+.is-picture > .vam-level-main, .vam-level-read.is-picture.is-text > .vam-level-main { position: static; flex: 1 1 0; min-width: 0; min-height: 0; margin-bottom: calc(58px + var(--vam-status-clearance, 0px)); container: vam-level-read / inline-size; }
+.vam-level-read.is-picture.is-text > .vam-level-main { margin-bottom: var(--vam-status-clearance, 0px); }
+.vam-canvas.has-selection-bar.is-level-picking .is-picture > .vam-level-main { margin-bottom: calc(96px + var(--vam-status-clearance, 0px)); }
+.vam-canvas.has-selection-bar.is-level-picking.has-selection-why .is-picture > .vam-level-main { margin-bottom: calc(130px + var(--vam-status-clearance, 0px)); }
+.vam-canvas.is-level-reading.has-legend-open .is-picture.is-thin > .vam-level-main { margin-bottom: calc(24px + var(--vam-legend-room, 0px) + var(--vam-status-clearance, 0px)); }
+.is-picture .vam-read-alone { margin-inline: 0; }
+.is-picture:not(.is-bare, .is-text) .vam-read-head { position: relative; padding-inline-end: 32px; }
+.is-picture:not(.is-bare, .is-text) .vam-read-head > .vam-level-dots { display: block; position: absolute; top: 6px; right: 0; }
+.vam-view .is-picture .is-flow .vam-read-path { flex-wrap: wrap; gap: 4px 8px; height: auto; min-height: 30px; }
+.vam-view .is-picture .vam-read-title { flex: 0 1 auto; }
+.is-picture .vam-read-path > .vam-level-pick { margin-inline-end: 4px; }
+.vam-view .is-picture .vam-level-pick button { flex: none; margin: 0; padding: 2px 11px; font-size: var(--font-ui-small); }
+.vam-view .is-picture .vam-level-pick button[aria-pressed="true"] { background: var(--background-primary); color: var(--text-normal); }
+.vam-picture-pane { flex: none; }
+.is-thin > .vam-picture-pane { display: flex; justify-content: center; }
+.vam-picture-figure { position: relative; }
+.vam-picture-figure > img { display: block; width: 100%; height: 100%; object-fit: fill; border-radius: 8px; -webkit-user-drag: none; user-select: none; }
+.theme-dark .vam-picture-figure > img { background: #f2f2f2; }
+.vam-picture-figure.is-missing { box-sizing: border-box; border: 1px dashed var(--background-modifier-border-hover); border-radius: 8px; background: var(--background-primary); }
+.vam-picture-missing { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 12px; overflow: hidden; color: var(--text-muted); font-size: var(--font-ui-small); text-align: center; word-break: break-all; }
+.vam-picture-dim { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 8px; overflow: hidden; opacity: 0; pointer-events: none; }
+.vam-picture-dim.is-on { opacity: 1; }
+.vam-picture-shade { fill: color-mix(in srgb, white 58%, transparent); }
+.theme-dark .vam-picture-shade { fill: color-mix(in srgb, black 52%, transparent); }
+.vam-view button.vam-picture-dot { position: absolute; z-index: 1; box-sizing: border-box; width: 16px; height: 16px; min-width: 0; margin: -8px 0 0 -8px; padding: 0; border: 2px solid white; border-radius: 50%; background: var(--interactive-accent); box-shadow: 0 0 0 1px color-mix(in srgb, black 45%, transparent); cursor: pointer; }
+/* The place to press is larger than the dot. */
+.vam-picture-dot::after { content: ""; position: absolute; inset: -6px; border-radius: 50%; }
+.vam-view button.vam-picture-dot[aria-disabled="true"] { background: color-mix(in srgb, gray 80%, black); opacity: .7; cursor: default; }
+.vam-view button.vam-picture-dot:is(.is-lit, :hover:not([aria-disabled="true"])) { z-index: 2; box-shadow: 0 0 0 4px color-mix(in srgb, var(--interactive-accent) 55%, transparent), 0 0 0 5px color-mix(in srgb, black 40%, transparent); }
+.vam-view button.vam-picture-dot:focus-visible { outline: 2px solid var(--interactive-accent); outline-offset: 5px; }
+.vam-picture-name { position: absolute; z-index: 3; box-sizing: border-box; visibility: hidden; padding: 2px 8px; overflow: hidden; border-radius: 6px; background: color-mix(in srgb, var(--interactive-accent) 82%, black); color: var(--text-on-accent); font-size: var(--font-ui-small); font-weight: 600; line-height: 1.5; text-overflow: ellipsis; white-space: nowrap; transform: translateY(-50%); pointer-events: none; }
+.vam-picture-name.is-shown { visibility: visible; }
+.vam-picture-lines { position: absolute; inset: 0; width: 100%; height: 100%; overflow: hidden; pointer-events: none; }
+.vam-picture-lines > path { fill: none; stroke: var(--interactive-accent); stroke-width: 2px; stroke-linejoin: round; }
+.vam-view .is-picture .vam-read-card:is(.is-joined, .is-marked) { border-color: var(--interactive-accent); }
+.vam-view .is-picture .vam-read-card.is-marked { outline: 2px solid var(--interactive-accent); outline-offset: 1px; }
+/* The tones of a picture, in a row: the colours of the bookmarks beside a tree. */
+.vam-plain-row { display: flex; flex: 0 1 auto; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; margin-inline-start: auto; padding: 2px; }
+.vam-view .vam-plain-row button { flex: none; height: 26px; margin: 0; padding: 0 10px; border: 1px solid var(--background-modifier-border-hover); border-radius: 7px; background: transparent; box-shadow: none; color: var(--text-muted); font-size: var(--font-ui-small); font-weight: 600; line-height: 1.2; }
+.vam-view .vam-plain-row button:hover { background: var(--background-modifier-hover); color: var(--text-normal); }
+.vam-view .vam-plain-row button.is-active:not(.vam-plain-update) { border-color: transparent; background: var(--vam-plain-color, color-mix(in srgb, var(--interactive-accent) 60%, black)); color: white; }
+.vam-view .vam-plain-row button.vam-plain-update { border-color: transparent; background: color-mix(in srgb, var(--interactive-accent) 80%, black); color: var(--text-on-accent); }
+.vam-view .vam-plain-row button:focus-visible { outline: 2px solid var(--interactive-accent); outline-offset: 0; }
+.vam-plain-row .vam-plain-label { display: inline-block; max-width: 9em; max-height: none; vertical-align: bottom; }
+/* The picture takes its share of the width: the points still stand beside the conclusion while both have room for a sentence. */
+@container vam-level-read (min-width: 580px) and (max-width: 760px) {
+  .vam-view .is-picture .is-flow .vam-read-card:not(.is-short, .has-picture) { grid-template-columns: 42% 1fr; gap: 0 16px; padding: 12px 18px; }
+  .is-picture .vam-read-card:not(.is-short, .has-picture) > .vam-read-inside { padding: 4px 0 0 16px; border-block-start: 0; border-inline-start: 1px solid var(--background-modifier-border); }
+}
+/* No room for both in one line: the tones take the next. */
+@container vam-level-read (max-width: 560px) {
+  /* It comes and goes while one scrolls: the line below must not. */
+  .is-picture .is-flow .vam-read-here { flex: 1 1 0; margin-inline-start: -8px; }
+  .is-picture .vam-plain-row { margin-inline-start: 0; }
+}
 /* 「相關卡片」 (experiences/visual-map/related-cards/): the list, its small window in 「摘要全開」, the way back and the marked sentence. */
 .vam-related-list { display: flex; flex: 0 1 auto; flex-direction: column; min-height: 0; margin-top: 12px; overflow: auto; border: 1px solid var(--background-modifier-border); border-radius: 12px; background: var(--background-primary); }
 .vam-view .vam-related-list > button.vam-related-row { display: flex; flex: none; flex-wrap: wrap; align-items: baseline; justify-content: flex-start; gap: 0 16px; width: 100%; height: auto; min-height: 52px; padding: 12px 16px; border: 0; border-radius: 0; background: transparent; box-shadow: none; color: var(--text-normal); font-size: 17px; line-height: 1.5; text-align: start; white-space: normal; cursor: pointer; }

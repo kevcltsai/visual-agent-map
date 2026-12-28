@@ -107,7 +107,9 @@ export function shareViewerUiFor(language: ShareLanguage): ShareViewerUi {
     levels: {
       ...(Object.fromEntries(LEVEL_WORDS.map(word => [word, text(`ui.${word}`)])) as ShareViewerUi["levels"]),
       level_view_all: text("share.viewer_all_cards"),
-      level_nothing: text("share.viewer_no_content")
+      level_nothing: text("share.viewer_no_content"),
+      card_cover_missing_0: text("share.viewer_image_omitted"),
+      anchor_label_empty: text("share.viewer_anchor_unnamed")
     },
     tonesLabel: text("ui.plain_tabs_label"),
     toneOriginal: text("ui.plain_tab_original"),

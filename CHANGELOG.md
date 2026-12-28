@@ -145,6 +145,7 @@
 - A card's AI menu says how long quick research and full research of that card take, and that full research checks its web pages again.
 - On an empty map the zoom buttons are greyed out, since they have nothing to do there.
 - In Chinese the two kinds of research have clearer names: 淺研究 (was 快速研究) and 深度研究 (was 完整研究). What they do is the same, and the AI chat still understands the old names.
+- A picture explained by cards can now be read. Beside the picture, choose "Read": the picture stays in view and its cards stand next to it, from top to bottom. Point at a card and its places on the picture light up; press a dot to go to its card. "Picture and cards" brings back the cards around the picture, as you left them. You can also read it in another tone, for the whole picture at once, and on an exported page.
 
 ## [0.40.0] - 2026-12-25
 

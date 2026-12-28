@@ -1,6 +1,7 @@
 // The tone tabs beside a tree (experiences/visual-map/plain-view.ts), for the exported page.
 import type { MapDocument } from "../../map-model";
-import { tonedTrees, type MapTones, type ToneText } from "../visual-map/plain-texts";
+import { tonedTrees, type MapTones } from "../visual-map/plain-texts";
+import type { ToneText } from "../visual-map/picture-tone-places";
 import type { ShareTonePayload, ShareToneText } from "./share-format";
 import { previewMarkdown } from "./share-preview";
 

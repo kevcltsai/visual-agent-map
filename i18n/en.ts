@@ -5565,7 +5565,8 @@ export const en = {
   "ui.unused_pictures_done_kept_0_1": "Pictures moved to trash: {0}. Kept, because they are in use now: {1}.",
   "ui.closed_with_work_0":
     "You closed the tab of “{0}”, so its AI work stopped too. What was written stays. To go on, open the map again and press the button once more.",
-  "ui.closed_with_work_reopen": "Open it again"
+  "ui.closed_with_work_reopen": "Open it again",
+  "ui.picture_ring": "Picture and cards"
 } as const;
 
 export type TranslationKey = keyof typeof en;

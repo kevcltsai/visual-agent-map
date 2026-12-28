@@ -1,0 +1,186 @@
+'use strict';
+// 淺摘要: three points beside the sentence of every new card, written behind the finished map. Which cards it may touch, what of a reply is
+// used, that the sentence stays, that anything the user did meanwhile wins, and that one undo takes all back. Prepared replies only, no AI.
+
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { load, obsidian, plain } = require('./support.cjs');
+const { chatHarness } = require('./support-chat-harness.cjs');
+
+const core = load('core/quick-points.ts');
+const step = load('core/steps/quick-points/step.ts');
+const { hasDetailSummary } = load('experiences/visual-map/research-levels.ts', { obsidian });
+const { deepSummaryOf, cardSummary, summaryLead } = load('core/deep-summary.ts');
+const same = (actual, expected, message) => assert.deepEqual(plain(actual), expected, message);
+const tick = (ms = 0) => new Promise(resolve => setTimeout(resolve, ms));
+const until = async ready => { for (const end = Date.now() + 4000; !ready();) { if (Date.now() > end) throw new Error('condition not reached'); await tick(5); } };
+
+const card = (id, parentId, title, text = 'Says something.') => ({ id, parentId, title, text });
+const target = (now = '水溫太低就偏酸。', more = {}) => ({ id: 't', title: '水溫', now, above: [], under: [], ...more });
+
+test('which cards: in the order of the tree, none without a sentence; the cards around them are named', () => {
+  const cards = [card('r', null, 'Top'), card('a', 'r', 'A'), card('a1', 'a', 'A1'), card('b', 'r', 'B'), card('b1', 'b', 'B1'), card('a2', 'a', 'A2'), card('x', 'r', 'X', '')];
+  const targets = core.pointsTargets(cards, () => true);
+  same(targets.map(t => t.id), ['r', 'a', 'a1', 'a2', 'b', 'b1']);
+  same([targets[0].under.map(u => u.title), targets[2].above], [['A', 'B', 'X'], ['Top', 'A']]);
+  same(core.pointsTargets([card('p', 'q', 'P'), card('q', 'p', 'Q')], () => true).length, 2, 'a circle in a damaged map does not hang');
+  same(core.pointsTargets(cards, id => id === 'b').map(t => t.id), ['b']);
+});
+
+test('a branch goes in one call with the card it hangs on; a card under it that goes in another call is named with what it says', () => {
+  const branch = (id, n) => [card(id, 'r', id.toUpperCase(), `About ${id}.`), ...Array.from({ length: n }, (_, i) => card(`${id}${i}`, id, `${id}-${i}`, `Says ${id} ${i}.`))];
+  const cards = [card('r', null, 'Top'), ...branch('a', 4), ...branch('b', 6), ...branch('c', 2)];
+  const calls = core.pointsCalls(core.pointsTargets([...cards].reverse().sort((x, y) => x.id.length - y.id.length), () => true));
+  for (const id of ['a', 'b', 'c']) assert.ok(calls.some(call => cards.filter(c => c.id.startsWith(id)).every(c => call.targets.some(t => t.id === c.id))), id);
+  const top = calls.flatMap(call => call.cards).find(c => c.title === 'Top');
+  assert.ok(top.under.includes('B: About b.'), JSON.stringify(top.under));
+  const own = calls.flatMap(call => call.cards).find(c => c.title === 'B'); assert.ok(own.under.includes('b-0'), 'its sentence stands in the call already');
+});
+
+test('a point that says again what stands there goes: the sentence, a card below, a point of another card of the call', () => {
+  const T = more => target('鹽過多會抑制發酵，過少則發酵失控。', { title: '鹽量', ...more });
+  const good = ['用秤量才準，湯匙差很多', '鹽要和酵母分開放', '粗鹽要先溶在水裡'];
+  same(core.usablePoints(['過少的鹽會讓發酵失控', ...good], T(), ''), good);
+  same(core.usablePoints(['先看爸媽的聽力狀況', ...good], T({ under: [{ id: 'u', title: '聽力', now: '先看爸媽的聽力狀況再選。' }] }), ''), good);
+  same(core.usablePoints([...good, '放鹽要用秤量才準'], T(), '', []).length, 3);
+  same(core.usablePoints(good, T(), '', ['鹽要和酵母分開放才好']), null);
+});
+
+test('a big map goes in small calls that all fit, and a card too long for any is passed over', () => {
+  const cards = Array.from({ length: 300 }, (_, i) => card(`k${i}`, i ? 'k0' : null, `主題 ${i}`, '這是一句有內容的話，大約二十多個字長。'));
+  const calls = core.pointsCalls(core.pointsTargets(cards, () => true));
+  assert.equal(calls.flatMap(call => call.targets).length, 300);
+  for (const call of calls) {
+    const request = { asked: '字'.repeat(900), cards: call.cards, language: 'zh-TW', model: 'm', reasoning: 'low' };
+    step.quickPointsStep.policy(step.quickPointsStep.render(request), request);
+  }
+  same(core.pointsCalls([target('長'.repeat(20000)), target()]).map(call => call.cards.length), [1]);
+});
+
+test('what of a reply is used: three whole points, no number from nowhere, no markup, nothing the card says already', () => {
+  const use = (said, asked = '') => core.usablePoints(said, target(), asked);
+  same(use(['- 水溫高，苦味先出來', '2. 淺焙豆需要更熱的水。', '等一下再沖就會變涼', '壺嘴細比較好控制']), ['淺焙豆需要更熱的水', '等一下再沖就會變涼', '壺嘴細比較好控制'], 'of four the one nearest to the sentence goes');
+  same(use(['壺嘴細比較好控制', '磨粉要均勻才行']), null, 'two are no list');
+  same(use(['壺嘴細比較好控制', '磨粉要均勻才行', '水溫太低就偏酸']), null, 'the sentence again');
+  same(use(['壺嘴細比較好控制', '磨粉要均勻才行', '壺嘴細比較好控制。']), null, 'the same point twice');
+  for (const bad of ['要 92 度才夠', '看 [[豆子]]', '見 https://a.b', '第一行\n第二行', '長'.repeat(60), '']) same(use(['壺嘴細比較好控制', '磨粉要均勻才行', bad]), null, bad);
+  same(use(['壺嘴細比較好控制', '磨粉要均勻才行', '要 92 度才夠'], '92 度的水要怎麼沖？')?.length, 3, 'a number of the user is no invention');
+});
+
+test('a broken reply is an error, an empty one is an answer', () => {
+  same([...step.parseQuickPoints('{"cards":[null,{"id":"c1","points":[" a ",7,"b"]},{"id":"c1","points":["z"]},{"id":"c9","points":[]}]}', ['c1'])], [['c1', ['a', 'b']]]);
+  assert.equal(step.parseQuickPoints('{"cards":[]}', ['c1']).size, 0);
+  for (const raw of ['{"cards":"x"}', '{"cards":[{"id":"c9","points":["a"]}]}', 'null']) assert.throws(() => step.parseQuickPoints(raw, ['c1']), undefined, raw);
+});
+
+// ---- On a real map view, with the chat's own way of writing ----------------------------------------------------------------------
+
+const add = (ref, title, summary, parent, more = {}) => ({ kind: 'add_child', parentId: parent ? `new:${parent}` : '', title, summary, ref, ...more });
+const TREE = [add('r', 'Sour coffee', 'Light beans or cool water make it sour.'), add('a', 'Beans', 'Light roast keeps more acid.', 'r'), add('b', 'Water', 'Cool water takes out the acid first.', 'r')];
+const POINTS = ['One', 'Two', 'Three'];
+const say = (point, title) => `${title.replace(/\W/g, '')}${point} differs`;
+const answer = prompt => ({ cards: JSON.parse(prompt.split(/(?:Cards \(JSON array\)|卡片（JSON 陣列）)[:：]\n/)[1]).map(c => ({ id: c.id, points: POINTS.map(p => say(p, c.title)) })) });
+const whole = (sentence, title) => `${sentence}\n\n${POINTS.map(p => `- ${say(p, title)}`).join('\n')}`;
+async function built({ on = true, tree = TREE, reply = answer } = {}) {
+  const h = await chatHarness(), calls = [], logs = [], later = [];
+  h.view.plugin.logs = { appendLog: (level, text) => logs.push([level, text]) };
+  h.view.plugin.settings.quickPoints = on;
+  h.view.plugin.aiCalls = { capabilitiesFor: () => ({}), run: async (prepared, options, finish) => {
+    calls.push({ prompt: prepared.prompt, options });
+    return finish(JSON.stringify(await reply(prepared.prompt, options.signal)), { signal: options.signal, parsed() {}, fail() {} });
+  } };
+  const begin = h.chat.begin;
+  h.chat.begin = (...args) => { const turn = begin(...args); turn.assistant = { role: 'assistant' }; return turn; };
+  h.chat.appendLines = lines => later.push(...lines);
+  h.view.chatTurns.state.chatLastRecord = { event() {}, relines() {} };
+  h.control.reply = async () => ({ reply: 'Here it is', actions: tree, rejected: [], remaining: '' });
+  await h.send('Why is my coffee sour?');
+  const node = title => h.view.map.nodes.find(n => h.view.notes.get(n.id)?.title === title);
+  const note = title => h.repo.readNote(node(title).path);
+  const said = async title => (await note(title)).summary;
+  const settled = async () => { await tick(); await until(() => !h.view.conclude.points.busy); await h.view.plugin.mutate(async () => {}); await h.view.mapWrite.hydrate(); await tick(); };
+  return { ...h, calls, later, logs, node, note, said, settled };
+}
+const during = async (act, more = {}) => {
+  let go; const gate = new Promise(resolve => { go = resolve; });
+  const h = await built({ ...more, reply: async prompt => { await gate; return answer(prompt); } });
+  await until(() => h.calls.length === 1);
+  await act(h); go(); await h.settled();
+  return h;
+};
+
+test('every new card gets its points by itself, its sentence stays, the chat is free meanwhile, and nothing goes online', async () => {
+  const h = await during(async h2 => {
+    assert.equal(h2.chat.isBusy, false);
+    assert.equal(await h2.said('Beans'), TREE[1].summary, 'the map stands before its points');
+  });
+  for (const { title, summary } of TREE) assert.equal(await h.said(title), whole(summary, title));
+  assert.equal(h.calls.length, 1);
+  assert.equal(h.calls[0].options.task.searchBudget, 0);
+  assert.ok(!h.calls[0].prompt.includes(h.node('Beans').id), 'no card id leaves');
+  same(h.later.map(line => [line.status, /3/.test(line.text)]), [['done', true]]);
+  const note = await h.note('Beans');
+  assert.ok(deepSummaryOf(note.summary));
+  same([cardSummary(note.summary), summaryLead(note.summary)], [TREE[1].summary, TREE[1].summary], 'the card on the map and what the AI reads stay one sentence');
+  assert.equal(hasDetailSummary(note), false, 'a detailed summary is still to be written');
+});
+
+test('one undo takes the cards and their points back together; redo brings both', async () => {
+  const h = await built(); await h.settled();
+  const count = h.view.map.nodes.length;
+  await h.view.historyTravel.travel(false);
+  assert.equal(h.view.map.nodes.length, count - TREE.length);
+  await h.view.historyTravel.travel(true);
+  assert.equal(await h.said('Water'), whole(TREE[2].summary, 'Water'));
+});
+
+test('the user wins: a card changed, researched or deleted meanwhile is left as it is, the others get theirs', async () => {
+  const write = (h, title, patch) => h.view.plugin.mutate(() => h.view.mapWrite.noteChange(h.node(title), patch));
+  let h = await during(h2 => write(h2, 'Beans', { summary: 'My own words.', summaryTextHash: 'manual' }));
+  assert.equal(await h.said('Beans'), 'My own words.');
+  assert.equal(await h.said('Water'), whole(TREE[2].summary, 'Water'));
+  h = await during(h2 => write(h2, 'Beans', { detail: 'Typed by me.' }));
+  assert.equal(await h.said('Beans'), TREE[1].summary);
+  h = await during(h2 => h2.view.historyTravel.travel(false));
+  assert.equal(h.node('Beans'), undefined);
+  same(h.later, []);
+});
+
+test('a card that went onto a tab meanwhile is left as it is', async () => {
+  let tab = '';
+  const h = await during(async h2 => { const { plain } = h2.view.treeProof, locks = plain.locks.bind(plain); tab = h2.node('Beans').id; plain.locks = id => id === tab || locks(id); });
+  assert.equal(await h.said('Beans'), TREE[1].summary);
+  assert.equal(await h.said('Water'), whole(TREE[2].summary, 'Water'));
+});
+
+test('Stop and a closed map end the call; a failure leaves the cards, and only the log hears of it', async () => {
+  const waits = (_prompt, signal) => new Promise((_, reject) => signal.addEventListener('abort', () => reject(new Error('stopped'))));
+  for (const end of [h => h.view.conclude.points.stop(), h => { h.view.closed = true; }]) {
+    const h = await built({ reply: waits });
+    await until(() => h.calls.length === 1);
+    end(h);
+    await until(() => !h.view.conclude.points.busy);
+    assert.equal(await h.said('Beans').catch(() => TREE[1].summary), TREE[1].summary); same(h.logs, []);
+  }
+  const h = await built({ reply: () => { throw new Error('offline'); } }); await h.settled();
+  assert.equal(await h.said('Beans'), TREE[1].summary); assert.equal(h.logs.length, 1); same(h.later, []);
+});
+
+test('switched off nothing is sent; evidence is not made up from memory; a saved setting is read', async () => {
+  let h = await built({ on: false }); await h.settled();
+  assert.equal(h.calls.length, 0);
+  h = await built({ tree: TREE.map(a => (a.ref === 'a' ? { ...a, topicKind: 'evidence' } : a)) }); await h.settled();
+  assert.equal(await h.said('Beans'), TREE[1].summary);
+  const { settingsFromSaved } = load('settings-from-saved.ts');
+  same([undefined, {}, { quickPoints: true }, { quickPoints: false }].map(saved => settingsFromSaved(saved, 'en').quickPoints), [true, true, true, false], 'on, also for who updates, until it is switched off');
+});
+
+test('an old map, on request: only the cards without points, in one undo step', async () => {
+  const h = await built({ on: false }); await h.settled();
+  await h.repo.updateNote(h.node('Water').path, { summary: 'Mine.', summaryTextHash: 'manual' });
+  await h.view.conclude.wholeMapPoints(); await h.settled();
+  assert.equal(await h.said('Beans'), whole(TREE[1].summary, 'Beans')); assert.equal(await h.said('Water'), 'Mine.');
+  const calls = h.calls.length; await h.view.conclude.wholeMapPoints(); assert.equal(h.calls.length, calls, 'pressed again: nothing left to do');
+  await h.view.historyTravel.travel(false);
+  assert.equal(await h.said('Beans'), TREE[1].summary); assert.equal(h.view.map.nodes.length, 3 + TREE.length);
+});

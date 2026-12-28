@@ -1,6 +1,6 @@
 // The switch beside a tree's name: 「閱讀｜編輯」, and the button that folds the third level while the map is read.
 import { t } from "./level-words";
-import type { LevelPlugin, LevelViewHost } from "./level-host";
+import type { CardSource, LevelPlugin, LevelViewHost } from "./level-host";
 import { clearanceOf } from "./menu-layout";
 
 export interface SwitchPort {
@@ -23,11 +23,15 @@ const WHOLE = 0.96;
 export class LevelSwitch {
   private readonly els: HTMLElement[] = [];
   private seen: IntersectionObserver | null = null;
+  /** The maps whose user has put 「AI 沒查過」 away. */
+  private readonly told = new KeptMaps(() => this.host.plugin(), "vam-points-told");
   constructor(
     private readonly host: Pick<
       LevelViewHost,
       "session" | "plugin" | "mapCanvas" | "edgeLayer" | "suspended" | "cardToolbar" | "page"
     >,
+    /** Which cards have points the AI wrote without looking anything up. */
+    private readonly cards: Pick<CardSource, "unchecked">,
     private readonly port: SwitchPort
   ) {}
   /** What the switches in place were made for; "" when there are none to keep. */
@@ -52,9 +56,13 @@ export class LevelSwitch {
       : this.host
           .edgeLayer()
           .zoneTreesNow()
-          .filter(({ rootId, kind, ids }) => kind !== "book" && ids.length > 1 && zoneEls.get(rootId)?.label)
-          .map(({ rootId }) => rootId);
+          .filter(({ rootId, kind, ids }) => kind !== "book" && ids.length > 1 && zoneEls.get(rootId)?.label);
     const { mapView } = this.host.plugin().settings ?? {};
+    // Only 「閱讀」 has the points on the screen. It is about the whole map: one switch is in sight, and not always that of the tree with them.
+    const unchecked =
+      mapView === "all" || !map || this.told.on(map.id)
+        ? false
+        : trees.some(({ ids }) => ids.some(id => this.cards.unchecked(id)));
     const { port } = this;
     const made = JSON.stringify([
       shows,
@@ -63,18 +71,19 @@ export class LevelSwitch {
       port.flows(),
       port.readable(),
       port.order(),
-      trees
+      trees.map(({ rootId }) => rootId),
+      unchecked
     ]);
     if (this.madeFor !== made || this.els.some(el => !el.isConnected)) {
       for (const old of this.els.splice(0)) old.remove();
       this.seen?.disconnect();
       const bars = new Map<string, HTMLElement>();
-      for (const rootId of trees) {
-        const bar = this.draw(stageEl!);
+      for (const { rootId } of trees) {
+        const bar = this.draw(stageEl!, unchecked);
         bar.dataset.rootId = rootId;
         bars.set(rootId, bar);
       }
-      if (shows) this.keep(bars);
+      if (shows) this.keep(bars, unchecked);
       this.madeFor = this.els.length ? made : "";
     }
     for (const bar of this.els) this.putBeside(bar, zoneEls.get(bar.dataset.rootId ?? "")?.label);
@@ -97,7 +106,7 @@ export class LevelSwitch {
     // The stylesheet adds the width at the size the name has now: larger on a map zoomed out.
     bar.setCssProps({ "--vam-name-x": `${x}px`, "--vam-name-y": `${y}px`, "--vam-name-width": `${known.width}px` });
   }
-  private draw(parent: HTMLElement): HTMLElement {
+  private draw(parent: HTMLElement, unchecked: boolean): HTMLElement {
     const bar = parent.createDiv("vam-level-switch");
     this.els.push(bar);
     for (const type of ["pointerdown", "mousedown", "dblclick"])
@@ -113,15 +122,34 @@ export class LevelSwitch {
         if (!on) this.port.choose(view);
       });
     }
+    this.drawFold(bar);
+    if (unchecked) this.drawUnchecked(bar);
+    return bar;
+  }
+  /** One for the whole map, however many cards have points nobody looked up: it is about the points, not about a card. */
+  private drawUnchecked(bar: HTMLElement): void {
+    const mark = bar.createSpan({ cls: "vam-points-unchecked", attr: { title: t("ui.points_unchecked_why") } });
+    mark.createSpan({ text: t("ui.points_unchecked") });
+    const close = mark.createEl("button", {
+      text: "✕",
+      attr: { type: "button", "aria-label": t("ui.points_unchecked_close") }
+    });
+    close.addEventListener("click", event => {
+      event.stopPropagation();
+      const { map } = this.host.session();
+      if (map) this.told.set(map.id, true);
+      this.place();
+    });
+  }
+  private drawFold(bar: HTMLElement): void {
     const levels = this.port.levelsShown();
-    if (!levels) return bar;
+    if (!levels) return;
     const text = levels === 3 ? t("ui.level_fold_third") : t("ui.level_unfold_third");
     const fold = bar.createEl("button", { cls: "vam-level-fold", text, attr: { type: "button" } });
     fold.addEventListener("click", event => {
       event.stopPropagation();
       if (fold.getAttribute("aria-disabled") !== "true") this.port.showLevels(levels === 3 ? 2 : 3);
     });
-    return bar;
   }
   /** While cards of the third level are ticked the button waits, or the next action would meet cards nobody sees. */
   mayFold(): void {
@@ -134,11 +162,11 @@ export class LevelSwitch {
     }
   }
   /** The way to the other view stays in reach: with no tree's name on the screen, the switch stands at the top left of the map. */
-  private keep(bars: ReadonlyMap<string, HTMLElement>): void {
+  private keep(bars: ReadonlyMap<string, HTMLElement>, unchecked: boolean): void {
     const { viewportEl } = this.host.mapCanvas();
     const Observer = viewportEl?.ownerDocument?.defaultView?.IntersectionObserver;
     if (!viewportEl || !Observer || (!bars.size && !this.port.readable())) return;
-    const fixed = this.draw(viewportEl);
+    const fixed = this.draw(viewportEl, unchecked);
     fixed.addClass("is-fixed");
     // Topics alone have no name of a tree it could stand beside.
     if (!bars.size) return;
@@ -171,11 +199,13 @@ export class LevelSwitch {
   }
 }
 
-const SLOT = "vam-two-levels";
-/** The maps shown with two levels, kept on this device: how many cards are too many depends on the map. */
-export class TwoLevels {
+/** A choice made for single maps, kept on this device. */
+class KeptMaps {
   private ids: Set<string> | null = null;
-  constructor(private readonly plugin: () => LevelPlugin) {}
+  constructor(
+    private readonly plugin: () => LevelPlugin,
+    private readonly slot: string
+  ) {}
   private get storage(): {
     loadLocalStorage?(key: string): unknown;
     saveLocalStorage?(key: string, data: unknown): void;
@@ -183,7 +213,7 @@ export class TwoLevels {
     return this.plugin().app ?? {};
   }
   private saved(): Set<string> | null {
-    const saved = this.storage.loadLocalStorage?.(SLOT);
+    const saved = this.storage.loadLocalStorage?.(this.slot);
     return Array.isArray(saved) ? new Set(saved.filter(id => typeof id === "string")) : null;
   }
   /** Asked for with every drawing, so the device is read once. */
@@ -197,6 +227,13 @@ export class TwoLevels {
     if (on) ids.add(mapId);
     else ids.delete(mapId);
     this.ids = ids;
-    this.storage.saveLocalStorage?.(SLOT, [...ids]);
+    this.storage.saveLocalStorage?.(this.slot, [...ids]);
+  }
+}
+
+/** The maps shown with two levels: how many cards are too many depends on the map. */
+export class TwoLevels extends KeptMaps {
+  constructor(plugin: () => LevelPlugin) {
+    super(plugin, "vam-two-levels");
   }
 }

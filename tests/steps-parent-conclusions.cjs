@@ -129,6 +129,7 @@ async function built({ on = true, tree = TREE, reply = answer, hold } = {}) {
   const h = await chatHarness(), calls = [], logs = [];
   h.view.plugin.logs = { appendLog: (level, text) => logs.push([level, text]) };
   if (on) h.view.plugin.settings.parentConclusions = true;
+  h.view.plugin.settings.quickPoints = false; // The points of new cards are calls of their own: tests/steps-quick-points.cjs.
   h.view.plugin.aiCalls = {
     capabilitiesFor: () => ({}),
     run: async (prepared, options, finish) => {

@@ -4,15 +4,22 @@ import { mapChatLanguageSources, outputLanguageForMap } from "../../core/content
 import { errorMessage } from "../../core/error-message";
 import { renderBackgroundStatus } from "../../ui/background-run";
 import type { MapNode } from "../../map-model";
-import { t } from "../../i18n";
+import { t, type TranslationKey } from "../../i18n";
 import type { CardRuns } from "./card-runs";
 import type { CardTaskContext } from "./card-task-context";
 import { drawnOnce, type HeldRepaints } from "./chat-write-batch";
 import type { MapChatPanel } from "./map-chat";
 import type { MadeMap } from "./chat-turns";
+import { errorNotice } from "./note-style-picker";
 import type { MapSession } from "./session/map-session";
 import type { MapWrite } from "./map-write";
-import { CONCLUDE_MIN_NEW, ParentConclusions } from "./parent-conclusions";
+import {
+  CONCLUDE_MIN_NEW,
+  ParentConclusions,
+  type ConcludeResult,
+  type ParentConclusionsHost
+} from "./parent-conclusions";
+import { QuickPoints } from "./quick-points";
 import type { RunAvailability } from "./run-availability";
 
 /** What writing the upper cards' sentences needs of the map view. */
@@ -34,12 +41,16 @@ export interface ConcludeMapHost {
   updateHistoryButtons(): void;
 }
 
-/** When the sentences of the cards with cards under them are written (parent-conclusions.ts says how), and what the user is told. */
+/**
+ * What is written into the cards behind a finished map, and what the user is told: the points beside the sentence of every new card
+ * (quick-points.ts), and the sentences of the cards with cards under them (parent-conclusions.ts).
+ */
 export class ConcludeMap {
   readonly sentences: ParentConclusions;
+  readonly points: QuickPoints;
   constructor(private readonly host: ConcludeMapHost) {
     const runs = () => host.runAvailability();
-    this.sentences = new ParentConclusions({
+    const writes: ParentConclusionsHost = {
       session: () => host.session(),
       aiCalls: () => host.plugin().aiCalls,
       captureSession: () => host.captureSession(),
@@ -59,67 +70,104 @@ export class ConcludeMap {
       updateHistoryButtons: () => host.updateHistoryButtons(),
       drawnOnce: work => drawnOnce(host.repaints(), work),
       runningChanged: () => host.repaints().render()
-    });
+    };
+    this.sentences = new ParentConclusions(writes);
+    this.points = new QuickPoints(writes);
   }
-  /** The chat built a map: its upper cards say what the cards below show. The map is on the screen already and nobody waits for this. */
-  newMap({ run, record, replyStep }: MadeMap): void {
-    if (!this.host.plugin().settings.parentConclusions || run.createdIds.size < CONCLUDE_MIN_NEW) return;
+  /** The chat made cards. They are on the screen already and nobody waits for what is written here; each group shows as it comes. */
+  newMap(made: MadeMap): void {
+    void (async () => {
+      const { settings } = this.host.plugin();
+      // The points stand beside the sentence, so a sentence that is written anew comes first.
+      if (settings.parentConclusions && made.run.createdIds.size >= CONCLUDE_MIN_NEW)
+        await this.behind(
+          made,
+          this.sentences,
+          "ui.command_parent_conclusions",
+          "ui.map_chat_line_parent_conclusions_0"
+        );
+      if (settings.quickPoints)
+        await this.behind(made, this.points, "ui.command_quick_points", "ui.map_chat_line_quick_points_0");
+    })().catch(error => this.failed(error));
+  }
+  private async behind(
+    { run, record, replyStep }: MadeMap,
+    writer: ParentConclusions | QuickPoints,
+    label: TranslationKey,
+    line: TranslationKey
+  ): Promise<void> {
     const answer = run.turn?.assistant;
-    void this.sentences
-      .run({
-        only: new Set(run.createdIds),
-        asked: run.message,
-        model: run.choice ?? this.host.runAvailability().runChoice(),
-        replyStep,
-        label: t("ui.command_parent_conclusions")
-      })
-      .then(({ written, error }) => {
-        // The other sentences are the ones the map came with, and nothing the user asked for is missing: only the log is told.
-        if (error) this.failed(error);
-        if (!written || !answer || this.host.closed()) return;
-        const line = { status: "done" as const, text: t("ui.map_chat_line_parent_conclusions_0", written) };
-        this.host.chat()?.appendLines([line], answer);
-        record?.relines();
-      })
-      .catch(error => this.failed(error));
+    const { written, error } = await writer.run({
+      only: new Set(run.createdIds),
+      asked: run.message,
+      model: run.choice ?? this.host.runAvailability().runChoice(),
+      replyStep,
+      label: t(label)
+    });
+    // The cards keep what they came with, and nothing the user asked for is missing: only the log is told.
+    if (error) this.failed(error);
+    if (!written || !answer || this.host.closed()) return;
+    this.host.chat()?.appendLines([{ status: "done", text: t(line, written) }], answer);
+    record?.relines();
   }
   /** It runs behind the map, so the map says so and has its Stop. */
   renderBar(parent: HTMLElement): void {
-    if (!this.sentences.busy) return;
-    renderBackgroundStatus(parent, {
-      title: t("ui.parent_conclusions_bar"),
-      value: "",
-      running: true,
-      onStop: () => this.sentences.stop(),
-      stopLabel: t("ui.map_chat_stop")
-    });
+    const bar = (writer: ParentConclusions | QuickPoints, title: string): void => {
+      if (!writer.busy) return;
+      renderBackgroundStatus(parent, {
+        title,
+        value: "",
+        running: true,
+        onStop: () => writer.stop(),
+        stopLabel: t("ui.map_chat_stop")
+      });
+    };
+    bar(this.sentences, t("ui.parent_conclusions_bar"));
+    bar(this.points, t("ui.quick_points_bar"));
   }
   private failed(error: unknown): void {
-    this.host.plugin().logs.appendLog("error", `Upper card sentences: ${errorMessage(error)}`);
+    this.host.plugin().logs.appendLog("error", `Cards of a new map: ${errorMessage(error)}`);
   }
-  private wholeRunning = false;
-  /** The same for a map that was there before, when the user asks for it. */
-  async wholeMap(): Promise<void> {
-    const count = await this.sentences.count();
-    if (!count) return void new Notice(t("ui.parent_conclusions_none"));
+  private readonly wholeRunning = new Set<object>();
+  /** The user asked for one of the two on a map that was there before. */
+  asked(points: boolean): void {
+    void (points ? this.wholeMapPoints() : this.wholeMap()).catch(errorNotice);
+  }
+  wholeMap(): Promise<void> {
+    return this.whole(this.sentences, "ui.command_parent_conclusions", {
+      none: t("ui.parent_conclusions_none"),
+      started: count => t("ui.parent_conclusions_started_0", count),
+      done: count => t("ui.parent_conclusions_done_0", count)
+    });
+  }
+  wholeMapPoints(): Promise<void> {
+    return this.whole(this.points, "ui.command_quick_points", {
+      none: t("ui.quick_points_none"),
+      started: count => t("ui.quick_points_started_0", count),
+      done: count => t("ui.quick_points_done_0", count)
+    });
+  }
+  private async whole(
+    writer: ParentConclusions | QuickPoints,
+    label: TranslationKey,
+    say: { none: string; started: (count: number) => string; done: (count: number) => string }
+  ): Promise<void> {
+    const count = await writer.count();
+    if (!count) return void new Notice(say.none);
     // Pressed again while it runs. The step after a new map only reads the new cards, so that one is waited for instead.
-    if (this.wholeRunning) return void new Notice(t("ui.parent_conclusions_started_0", count));
+    if (this.wholeRunning.has(writer)) return void new Notice(say.started(count));
     const model = this.host.runAvailability().runChoice();
     await this.host.plugin().confirmAiUsage(model.model, async () => {
-      new Notice(t("ui.parent_conclusions_started_0", count));
+      new Notice(say.started(count));
       const same = this.host.captureSession();
-      this.wholeRunning = true;
+      this.wholeRunning.add(writer);
       try {
-        const { written, error, stopped } = await this.sentences.run({
-          model,
-          label: t("ui.command_parent_conclusions")
-        });
+        const { written, error, stopped }: ConcludeResult = await writer.run({ model, label: t(label) });
         if (!same()) return;
-        if (written || !(error || stopped))
-          new Notice(written ? t("ui.parent_conclusions_done_0", written) : t("ui.parent_conclusions_none"));
+        if (written || !(error || stopped)) new Notice(written ? say.done(written) : say.none);
         if (error) throw error;
       } finally {
-        this.wholeRunning = false;
+        this.wholeRunning.delete(writer);
       }
     });
   }

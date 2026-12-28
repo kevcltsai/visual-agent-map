@@ -7,6 +7,7 @@ const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const path = require('node:path');
 const { load, obsidian } = require('./support.cjs');
+const { loadLevels } = require('./support-replay.cjs');
 const dom = require('./support-dom.cjs');
 const { page } = require('./support-live-dom.cjs');
 const { fewestLeft, openView, words, Notice, openNotices } = require('./support-screen-marks.cjs');
@@ -22,6 +23,17 @@ const english = Object.values(load('i18n/en.ts')).find(value => value?.['ui.clos
 /** Whether a text on the screen is one of these keys, whatever stands in its places. */
 const saysOneOf = keys => { const forms = keys.map(key => new RegExp(`^${english[key].split(/\{\d\}/).map(part => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.*')}$`, 's')); return text => forms.some(form => form.test(text)); };
 
+const { LevelSwitch } = loadLevels('experiences/visual-map/levels/level-switch.ts', { obsidian });
+const { hasUncheckedPoints } = load('core/unchecked-points.ts');
+const { summaryTextHash } = load('core/detail-ai-hash.ts');
+const POINTS = 'Says it.\n\n- One\n- Two\n- Three';
+/** The switch beside the name of the tree, with what it says about the points of its cards. */
+const besideTree = (view, stageEl) => (stageEl.style.getPropertyValue ??= () => '1') && new LevelSwitch(
+  { session: () => ({ map: view.map, notes: view.notes }), plugin: () => ({ app: view.app, settings: { mapView: 'levels' } }), mapCanvas: () => ({ stageEl, viewportEl: null, zoneEls: new Map([['c1', { label: { textContent: 'Tree', getAttribute: () => '0', getBBox: () => ({ width: 40 }) } }]]) }), edgeLayer: () => ({ zoneTreesNow: () => [{ rootId: 'c1', kind: 'topdown', ids: [...view.map.nodes.map(node => node.id), 'c0'] }] }), suspended: () => false },
+  { unchecked: id => hasUncheckedPoints(view.notes.get(id)) },
+  { order: () => ['c1'], flows: () => true, readable: () => true, choose() {}, levelsShown: () => null, pickedBelow: () => false, showLevels() {} }
+).place();
+
 const HOW_MANY = [1, 16, 100];
 /** More presses than this for all of them together is no longer "in one go": open the list, press the button, and one to spare. */
 const PRESSES = 3;
@@ -36,6 +48,7 @@ const screen = view => {
   if (view.map.bookPipeline) view.bookBar.renderBookPipelineBar(el.createDiv());
   // A page of its own: the dots need places on the screen (support-live-dom.cjs).
   if (view.guidePage) { view.guide.refresh(); el.children.push(view.guidePage); }
+  if (view.pointsShown) besideTree(view, el.createDiv());
   const cards = el.createDiv();
   for (const node of view.map.nodes) {
     const card = cards.createDiv('vam-node'), note = view.notes.get(node.id);
@@ -96,6 +109,7 @@ scenes.get('run-left')['AI drafts'] = { open: (view, _plugin, n, again) => { if 
 scenes.get('run-left')['old numbers put back'] = withOldLines(false);
 scene('just-done', { done: { put: (disk, n) => { disk.storage['vam-just-done:m'] = { done: ids(n), left: [] }; }, count: said('vam-just-done') } });
 const saved = what => ({ open: (view, _plugin, n, again) => { if (!again) for (const id of ids(n)) view.noteRecord.justDone.tellSaved('m', what(id)); }, count: shown('vam-saved-card'), few: () => 1 });
+scene('points-unchecked', { points: { put: (disk, n) => { disk.notes = ids(n).map(id => ({ ...disk.notes[0], id, status: 'idea', detail: '', summary: POINTS, summaryTextHash: summaryTextHash(POINTS) })); }, open: view => { view.pointsShown = true; }, count: shown('vam-points-unchecked'), few: () => 1 } });
 scene('saved-card', { saved: saved(id => ({ id })), 'not saved': saved(() => ({ failed: 'card', why: 'disk full' })), chat: saved(id => ({ path: `Backup/${id.slice(1)}.md` })), 'chat not saved': saved(() => ({ failed: 'chat', why: 'disk full' })) });
 const exported = last => ({ open: (view, _plugin, n, again) => { if (!again) view.mapExport.asNotes.tell('m', last(n)); }, count: el => all(el, 'vam-note-export-told').filter(line => words(line)).length, few: () => 1 });
 const came = (added, updated, index) => exported(n => ({ result: { added: added * n, updated: updated * n, index, first: 'a.md', batch: { root: '/gone', at: 0, steps: [], folders: [], before: {} } }, vault: { name: 'Brain', root: '/gone' }, folder: 'Read', root: '/map' }));
@@ -278,3 +292,30 @@ for (const [id, cases] of scenes) {
 }
 
 module.exports = { scenes, screen };
+
+test('points the AI wrote without looking anything up are told of; looked up, or written by the user, they are not', () => {
+  const quick = { status: 'idea', detail: '', summary: POINTS, summaryTextHash: summaryTextHash(POINTS) };
+  assert.equal(hasUncheckedPoints(quick), true);
+  for (const change of [{ status: 'completed' }, { detail: 'Mine.' }, { researchRetrievedAt: '2026-12-28' }, { summary: `${POINTS}\n- Mine` }, { summary: 'Says it.', summaryTextHash: summaryTextHash('Says it.') }])
+    assert.equal(hasUncheckedPoints({ ...quick, ...change }), false, JSON.stringify(change));
+  assert.equal(hasUncheckedPoints(undefined), false);
+  const { cardLook } = load('experiences/sharing/share-card-look.ts', { obsidian });
+  assert.equal(cardLook(quick).uncheckedPoints, true, 'the exported page is told too');
+  assert.equal('uncheckedPoints' in cardLook({ ...quick, status: 'completed' }), false);
+});
+
+test('the switch in sight says it, also when only another tree has such points', () => {
+  const said = [], draw = LevelSwitch.prototype.draw;
+  const trees = ['done', 'new'].map(rootId => ({ rootId, kind: 'knowledge', ids: [rootId, `${rootId}1`] }));
+  LevelSwitch.prototype.draw = (_parent, unchecked) => { said.push(unchecked); return { dataset: {}, isConnected: true, remove() {}, setCssProps() {}, querySelector: () => null }; };
+  const label = { textContent: 'Tree', getAttribute: () => '0', getBBox: () => ({ width: 40 }) };
+  const place = (unchecked, mapView = 'levels') => { said.length = 0; new LevelSwitch(
+    { session: () => ({ map: { id: 'm', nodes: [] } }), plugin: () => ({ settings: { mapView } }), mapCanvas: () => ({ stageEl: { style: { getPropertyValue: () => '1' } }, zoneEls: new Map(trees.map(({ rootId }) => [rootId, { label }])) }), edgeLayer: () => ({ zoneTreesNow: () => trees }), suspended: () => false },
+    { unchecked },
+    { order: () => [], flows: () => true, readable: () => true, levelsShown: () => null, pickedBelow: () => false }).place(); return [...said]; };
+  try {
+    assert.deepEqual(place(id => id === 'new1'), [true, true]);
+    assert.deepEqual(place(() => false), [false, false]);
+    assert.deepEqual(place(() => true, 'all'), [false, false], 'editing shows no points');
+  } finally { LevelSwitch.prototype.draw = draw; }
+});

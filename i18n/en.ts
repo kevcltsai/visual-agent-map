@@ -2163,6 +2163,7 @@ export const en = {
   "ui.map_chat_line_images_group_0_1": "Pictures put into {0} card(s), {1} not found",
   "ui.map_chat_line_images_group_0": "Pictures put into {0} card(s)",
   "ui.map_chat_line_parent_conclusions_0": "Conclusion written on {0} upper cards",
+  "ui.map_chat_line_quick_points_0": "Added key points to {0} cards",
   "ui.map_chat_images_none": "No loadable picture was found. Nothing was put in.",
   "ui.map_chat_image_look_unsupported":
     "This model cannot read pictures, so it cannot check whether a picture shows what is needed. No picture was searched for. Pick a model that can read pictures.",
@@ -3652,6 +3653,10 @@ export const en = {
     "A whole number from {0} to {1}. The next detailed summary uses it; summaries already written are not rewritten.",
   "ui.settings_old_reading_name": "Earlier reading screen",
   "ui.settings_old_reading_desc": "On: reading a mind map looks as it did before, with tabs for cards and text.",
+  "ui.settings_quick_points_name": "Add key points after a map is built",
+  "ui.settings_quick_points_desc":
+    "Every new card gets three short points on its right in Read, so that you can take it in without research. The map itself appears as fast as before.",
+  "ui.settings_quick_points_cost": "Uses tokens each time the AI makes cards.",
   "ui.topic_chat_label_0": "Card chat: {0}",
   "ui.topic_chat_title": "Card exploration",
   "ui.topic_chat_scope_text": "This card and its subtree",
@@ -4321,6 +4326,7 @@ export const en = {
   "ui.command_unused_pictures": "Find unused pictures",
   "ui.command_unused_pictures_desc":
     "Lists pictures in your maps' folders that no note or map uses. You pick which ones go to the trash.",
+  "ui.command_quick_points": "Add key points to every card",
   "ui.book_note_undo_unavailable": "There is nothing to undo.",
   "ui.book_note_undo_refused": "The undo did not go through, so the chapter was not changed.",
   "ui.book_note_undo_none": "Nothing was restored: those paragraphs were edited after the rewrite.",
@@ -5546,6 +5552,11 @@ export const en = {
   "ui.quick_switch_images": "Search for pictures",
   "ui.quick_switch_videos": "Search for videos",
   "ui.quick_switch_proof": "Check against sources",
+  "ui.quick_points_bar": "Adding key points to the cards",
+  "ui.quick_points_started_0": "Writing key points for {0} cards. They appear by themselves.",
+  "ui.quick_points_done_0": "Added key points to {0} cards. One undo takes them all back.",
+  "ui.quick_points_none":
+    "No card needs key points. Cards that have some, that you wrote yourself, or that are locked stay as they are.",
   "ui.saved_card_0": "Saved as a new card: {0}",
   "ui.saved_card_failed_0": "New card not saved: {0}",
   "ui.saved_chat_0": "Chat saved as a note: {0}",
@@ -5592,7 +5603,11 @@ export const en = {
   "ui.closed_with_work_0":
     "You closed the Obsidian tab of “{0}”, so its AI work stopped too. What was written stays. To go on, open the map again and press the button once more.",
   "ui.closed_with_work_reopen": "Open it again",
-  "ui.picture_ring": "Picture and cards"
+  "ui.picture_ring": "Picture and cards",
+  "ui.points_unchecked": "Unresearched cards: points not looked up",
+  "ui.points_unchecked_why":
+    "The AI wrote these points from what it knows, without going online. A few can be wrong. To have a card looked up, run Quick research on it.",
+  "ui.points_unchecked_close": "Don't show this on this map again"
 } as const;
 
 export type TranslationKey = keyof typeof en;

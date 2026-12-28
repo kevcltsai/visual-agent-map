@@ -2021,6 +2021,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.map_chat_line_images_group_0_1": "已为 {0} 张卡片放入图片，{1} 个没找到",
   "ui.map_chat_line_images_group_0": "已为 {0} 张卡片放入图片",
   "ui.map_chat_line_parent_conclusions_0": "上层卡片改成说出结论 {0} 张",
+  "ui.map_chat_line_quick_points_0": "补上重点 {0} 张",
   "ui.map_chat_images_none": "没有找到可载入的图，没有放入。",
   "ui.map_chat_image_look_unsupported":
     "这个模型不能读图片，没办法确认图片看不看得清楚，所以没有找图。请换一个能读图片的模型。",
@@ -3401,6 +3402,10 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.settings_summary_max_desc_0_1": "输入 {0} 到 {1} 的整数。下一次详细摘要开始使用，已写好的不会重写。",
   "ui.settings_old_reading_name": "用原来的阅读画面",
   "ui.settings_old_reading_desc": "打开后，思维导图的“阅读”换回原来的样子：底下的卡片和正文分开切换。",
+  "ui.settings_quick_points_name": "建图后自动补上重点",
+  "ui.settings_quick_points_desc":
+    "每张新卡片会补上三个重点，显示在“阅读”的右边，不必研究就能看懂。大纲出现的速度不变。",
+  "ui.settings_quick_points_cost": "AI 每次新增卡片都会多用一些 token。",
   "ui.topic_chat_label_0": "卡片对话：{0}",
   "ui.topic_chat_title": "卡片探索",
   "ui.topic_chat_scope_text": "目前卡片与其子树",
@@ -4020,6 +4025,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.command_old_version": "打开笔记的旧版…",
   "ui.command_unused_pictures": "找出没用到的图",
   "ui.command_unused_pictures_desc": "列出心智图文件夹里，没有任何笔记或心智图用到的图。要丢哪几张由你选。",
+  "ui.command_quick_points": "补上每张卡的重点",
   "ui.book_note_undo_unavailable": "没有可还原的内容。",
   "ui.book_note_undo_refused": "还原没有成功，章节没有改动。",
   "ui.book_note_undo_none": "没有还原任何段落：那些段落在改写后又被改过。",
@@ -5141,6 +5147,10 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.quick_switch_images": "搜图片",
   "ui.quick_switch_videos": "搜视频",
   "ui.quick_switch_proof": "和来源网页核对",
+  "ui.quick_points_bar": "正在补上每张卡的重点",
+  "ui.quick_points_started_0": "正在替 {0} 张卡片写重点，写好会自己出现。",
+  "ui.quick_points_done_0": "已替 {0} 张卡片补上重点，按一次撤销就全部还原。",
+  "ui.quick_points_none": "没有需要补重点的卡片。已经有重点、你自己写的，或锁住的卡片不会动。",
   "ui.saved_card_0": "已另存为新卡：{0}",
   "ui.saved_card_failed_0": "新卡没有存成：{0}",
   "ui.saved_chat_0": "对话已存成笔记：{0}",
@@ -5184,5 +5194,8 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.closed_with_work_0":
     "“{0}”的 Obsidian 标签页关掉了，它正在做的 AI 工作也停了。写好的都留着。要接着做，重新打开这张图，再按一次。",
   "ui.closed_with_work_reopen": "重新打开",
-  "ui.picture_ring": "图片展开"
+  "ui.picture_ring": "图片展开",
+  "ui.points_unchecked": "还没研究的卡，重点 AI 没查过",
+  "ui.points_unchecked_why": "这些重点是 AI 用已有的知识写的，没有上网，少数可能有错。要查过的，对那张卡做“浅研究”。",
+  "ui.points_unchecked_close": "这张图不再显示"
 };

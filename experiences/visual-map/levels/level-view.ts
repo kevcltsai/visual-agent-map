@@ -146,7 +146,7 @@ export class LevelView {
       () => this.layer!,
       () => this.two
     );
-    this.switches = new LevelSwitch(host, {
+    this.switches = new LevelSwitch(host, this.cards, {
       order: () => (this.active ? [...this.trees.keys()] : []),
       flows: () => this.flows,
       readable: () => this.readable(),

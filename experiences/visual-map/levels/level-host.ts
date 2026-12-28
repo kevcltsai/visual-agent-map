@@ -45,7 +45,7 @@ export type LevelCanvas = Pick<
 >;
 export type CardSource = Pick<
   LevelCards,
-  "forget" | "still" | "of" | "countNames" | "partsOf" | "titleOf" | "tagOf" | "chipOf" | "markFolded"
+  "forget" | "still" | "of" | "countNames" | "partsOf" | "titleOf" | "tagOf" | "chipOf" | "markFolded" | "unchecked"
 >;
 /** The pictures explained by cards, as they are read: their file, the words of their cards in the tone that shows, and the buttons that choose it. */
 export interface PictureReading {

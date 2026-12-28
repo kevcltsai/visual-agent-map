@@ -98,6 +98,10 @@ export const SHARE_VIEWER_UI_EXTRA: Readonly<Record<ShareExtraUiLanguage, ShareV
       level_next_block: "ここまで読了。次のまとまり",
       level_sources_0: "出典 {0} 件",
       level_points_more_0: "ほか {0} 点",
+      points_unchecked: "未調査のカードの要点は AI が未確認",
+      points_unchecked_why:
+        "この要点は AI が知識から書いたもので、ネットでは調べていません。一部に誤りがあるかもしれません。",
+      points_unchecked_close: "このマップでは表示しない",
       level_sentence_gap: "。",
       related_back_0: "「{0}」に戻る",
       picture_ring: "画像とカード",
@@ -241,6 +245,10 @@ export const SHARE_VIEWER_UI_EXTRA: Readonly<Record<ShareExtraUiLanguage, ShareV
       level_next_block: "이 부분을 다 읽었습니다. 다음 부분",
       level_sources_0: "출처 {0}개",
       level_points_more_0: "{0}개 더",
+      points_unchecked: "아직 조사하지 않은 카드의 요점은 AI가 확인하지 않음",
+      points_unchecked_why:
+        "이 요점은 AI가 아는 내용으로 썼으며 온라인에서 찾아보지 않았습니다. 일부는 틀릴 수 있습니다.",
+      points_unchecked_close: "이 지도에서 다시 표시하지 않기",
       level_sentence_gap: ". ",
       related_back_0: "“{0}”(으)로 돌아가기",
       picture_ring: "이미지와 카드",
@@ -390,6 +398,10 @@ export const SHARE_VIEWER_UI_EXTRA: Readonly<Record<ShareExtraUiLanguage, ShareV
       level_next_block: "Parte leída. Siguiente parte",
       level_sources_0: "Fuentes ({0})",
       level_points_more_0: "{0} puntos más",
+      points_unchecked: "Tarjetas sin investigar: puntos no consultados por la IA",
+      points_unchecked_why:
+        "La IA escribió estos puntos con lo que sabe, sin consultar internet. Algunos pueden ser erróneos.",
+      points_unchecked_close: "No volver a mostrar en este mapa",
       level_sentence_gap: ". ",
       related_back_0: "Volver a «{0}»",
       picture_ring: "Imagen y tarjetas",

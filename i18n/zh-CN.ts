@@ -3570,6 +3570,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.note_check_why_silent": "读到的网页都没写。",
   "ui.note_check_why_searched": "再搜一次也没找到。",
   "ui.note_check_why_unread": "这页没读到。",
+  "ui.note_check_why_card_unread": "卡片附的网页有些没读到。",
   "ui.note_check_why_page_long": "这页太长，没有读完。",
   "ui.note_check_why_unproved": "AI 说网页有写，但它抄下的那段在网页上找不到。",
   "ui.note_check_see": "看结果",

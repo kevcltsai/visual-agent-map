@@ -32,6 +32,7 @@ const WHY = {
   silent: "ui.note_check_why_silent",
   unread: "ui.note_check_why_unread",
   too_long: "ui.note_check_why_page_long",
+  card_unread: "ui.note_check_why_card_unread",
   unproved: "ui.note_check_why_unproved"
 } as const;
 const PARTS = [1, 2, 3] as const;

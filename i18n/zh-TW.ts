@@ -3570,6 +3570,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.note_check_why_silent": "讀到的網頁都沒寫。",
   "ui.note_check_why_searched": "再搜一次也沒找到。",
   "ui.note_check_why_unread": "這頁沒讀到。",
+  "ui.note_check_why_card_unread": "卡片附的網頁有些沒讀到。",
   "ui.note_check_why_page_long": "這頁太長，沒有讀完。",
   "ui.note_check_why_unproved": "AI 說網頁有寫，但它抄下的那段在網頁上找不到。",
   "ui.note_check_see": "看結果",

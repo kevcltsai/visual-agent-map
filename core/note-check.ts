@@ -53,8 +53,8 @@ export interface CheckItem {
   says?: string;
   /** Where, with the page's own words; the address opens there. */
   pages: { url: string; href: string; quote: string }[];
-  /** unfound: silent, no page that was read says it; unread or too_long, its own page was not read; unproved, the words the AI copied are not on the page. */
-  why?: "silent" | "unread" | "too_long" | "unproved";
+  /** unfound: silent, no page that was read says it; unread or too_long, its own page was not read; card_unread, it cites none and a page of the card was not read; unproved, the words the AI copied are not on the page. */
+  why?: "silent" | "unread" | "too_long" | "card_unread" | "unproved";
   /** The web was searched for it. */
   searched?: true;
   /** Only a page this check found holds it: the card does not cite that one. */
@@ -74,7 +74,8 @@ export interface CheckItem {
 /** Still waits for the user. */
 export const isOpen = (item: CheckItem): boolean => !item.done && item.state !== "match" && item.state !== "own";
 /** Its own page was not read, whatever a search came to after that: nobody can say that the page does not have it. */
-export const isUnread = (item: CheckItem): boolean => item.why === "unread" || item.why === "too_long";
+export const isUnread = (item: CheckItem): boolean =>
+  item.why === "unread" || item.why === "too_long" || item.why === "card_unread";
 
 // ---- the note as it is read ------------------------------------------------------------------------------------------
 
@@ -186,7 +187,8 @@ export function sentencesToAsk(compared: Compared, texts: CheckTexts, only?: Rea
 }
 /** The sentence by its words, for a check that goes on where another stopped. */
 export const askedKey = (item: AskedSentence): string => keyOf({ ...item.sentence, raw: item.places[0].raw });
-export const itemKey = (item: CheckItem): string => keyOf(item.places[0]);
+/** One for each place: the same mistake may stand there in other words. */
+export const itemKeys = (item: CheckItem): string[] => item.places.map(keyOf);
 /** A sentence that waited for the rest of a check, and is not in the note any more. */
 export const editedMeanwhile = ({ text }: { text: string }, id: string): CheckItem => ({
   id,
@@ -243,11 +245,14 @@ export function itemOf(
     ? "too_long"
     : closed.length || sentence.closed
       ? "unread"
-      : answer && answer.verdict !== "absent"
-        ? "unproved"
-        : "silent";
-  // Close words of a page are only worth showing when they are there.
-  return { ...base, state: "unfound", why, ...(why === "unproved" ? { pages: [] } : told) };
+      : shut
+        ? "card_unread"
+        : answer && answer.verdict !== "absent"
+          ? "unproved"
+          : "silent";
+  // Close words of a page are only worth showing when they are there, and all that is said of them.
+  const close = answer?.verdict === "absent" ? told : { pages: [] };
+  return { ...base, state: "unfound", why, ...close };
 }
 
 const flat = (text: string): string => text.normalize("NFKC").replace(/\s+/g, "").toLowerCase();
@@ -408,10 +413,10 @@ export const doneBy = (action: CheckAction): NonNullable<CheckItem["done"]> => D
 const markFor = (item: CheckItem, language: ContentLanguage): string =>
   translateNote(
     language,
-    item.why === "unread"
-      ? "note.sentence_source_unread"
-      : item.why === "too_long"
-        ? "note.sentence_source_too_long"
+    item.why === "too_long"
+      ? "note.sentence_source_too_long"
+      : isUnread(item)
+        ? "note.sentence_source_unread"
         : "note.sentence_unsourced"
   );
 

@@ -10,7 +10,7 @@ import {
   editedMeanwhile,
   fixTargets,
   isOpen,
-  itemKey,
+  itemKeys,
   itemOf,
   joinSameMistake,
   partsOf,
@@ -183,7 +183,7 @@ export class NoteChecks {
       high: before?.high ?? false,
       texts: { summary: "", detail: "", preview: "" }
     };
-    const previous = before ? undefined : this.result(card.id);
+    const previous = before?.items.length ? undefined : this.result(card.id);
     if (previous?.items.length) check.previous = previous;
     // The newest last.
     this.checks.delete(card.id);
@@ -226,7 +226,7 @@ export class NoteChecks {
     // A check that goes on where one stopped adds to a text that is still the same, else it says nothing of the whole.
     const whole = !before || known.has(proseOf(saved));
     const waiting = before?.why ? before.items.filter(waitsForFix) : [];
-    const only = before ? new Set([...before.left.map(item => item.key), ...waiting.map(itemKey)]) : undefined;
+    const only = before ? new Set([...before.left.map(item => item.key), ...waiting.flatMap(itemKeys)]) : undefined;
 
     const ports = this.host.proof();
     const aiCalls = ports.aiCalls();
@@ -260,7 +260,7 @@ export class NoteChecks {
     );
     /** What is left when only `sentences` of the note were not compared. One that is still shown as an item is not named twice. */
     const leave = (sentences: readonly AskedSentence[], shown: readonly CheckItem[]): void => {
-      const keys = new Set(shown.filter(item => item.places.length).map(itemKey));
+      const keys = new Set(shown.flatMap(itemKeys));
       check.left = sentences
         .map(item => ({ key: askedKey(item), text: item.sentence.text }))
         .filter(item => !keys.has(item.key));
@@ -370,8 +370,12 @@ export class NoteChecks {
     let items = placed(joinSameMistake(judged), texts);
     const again = new Set(all.filter(item => settled.has(item.sentence.id)).map(askedKey));
     const there = new Set(all.map(askedKey));
-    const earlier = (before?.items ?? []).filter(item => !waiting.includes(item) || !again.has(itemKey(item)));
-    for (const item of before?.left ?? [])
+    const earlier = (before?.items ?? []).filter(
+      item => !waiting.includes(item) || !itemKeys(item).some(key => again.has(key))
+    );
+    const redone = waiting.filter(item => !earlier.includes(item));
+    const reasked = redone.flatMap(item => itemKeys(item).map((key, at) => ({ key, text: item.places[at].core })));
+    for (const item of [...(before?.left ?? []), ...reasked])
       if (!there.has(item.key)) earlier.push(editedMeanwhile(item, `${earlier.length}-edited`));
     const show = (): void => {
       check.items = [...earlier, ...items.map(item => ({ ...item, id: `${earlier.length}-${item.id}` }))];

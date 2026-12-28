@@ -3833,6 +3833,7 @@ export const en = {
   "ui.note_check_why_silent": "None of the pages that were read says this.",
   "ui.note_check_why_searched": "Searched the web once more, still not found.",
   "ui.note_check_why_unread": "This page could not be read.",
+  "ui.note_check_why_card_unread": "A page of this card could not be read.",
   "ui.note_check_why_page_long": "This page is too long and was not read to the end.",
   "ui.note_check_why_unproved": "The AI says a page has this, but the words it copied are not on that page.",
   "ui.note_check_see": "See the result",

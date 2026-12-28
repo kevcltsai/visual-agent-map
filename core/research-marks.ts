@@ -82,6 +82,8 @@ export function patchResearchMarks(
     () => prose(after())
   );
   if (patch.pointsFrom) fm[POINTS_FROM_KEY] = patch.pointsFrom;
+  // An undo names it without a value: the mark goes with the points, or a later run would take the card for one that had them.
+  else if ("pointsFrom" in patch) delete fm[POINTS_FROM_KEY];
   if (patch.researchOutline) fm[OUTLINE_KEY] = true;
   else if (patch.researchOutline === false || patch.summary !== undefined) delete fm[OUTLINE_KEY];
 }

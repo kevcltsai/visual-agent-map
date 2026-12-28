@@ -3404,8 +3404,8 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.settings_old_reading_desc": "打開後，心智圖的「閱讀」換回原本的樣子：底下的卡片和內文分開切換。",
   "ui.settings_quick_points_name": "建圖後自動補上重點",
   "ui.settings_quick_points_desc":
-    "每張新卡片會補上三個重點：在「閱讀」點開一張卡，它下面每張卡的重點就在右邊。不必研究就能看懂，大綱出現的速度不變。",
-  "ui.settings_quick_points_cost": "AI 每次新增卡片都會多用一些 token。",
+    "每張新卡片會補上三個重點：在「閱讀」點開一張卡，它下面每張卡的重點就在右邊。不必研究就能看懂，大綱出現的速度不變。圖文書也會補：整本寫完後，AI 會讀各章內文再寫。",
+  "ui.settings_quick_points_cost": "AI 每次新增卡片都會多用一些 token；圖文書要讀完整本，用得更多。關掉就不會自動補。",
   "ui.topic_chat_label_0": "卡片對話：{0}",
   "ui.topic_chat_title": "卡片探索",
   "ui.topic_chat_scope_text": "目前卡片與其子樹",

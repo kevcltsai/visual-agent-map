@@ -78,6 +78,15 @@ test('plugin blocked port: a view of that map that is blocked blocks; another ma
   return assert.rejects(plugin.startBookPipeline('A.vam'), error => error.code === 'blocked');
 });
 
+test('a run that ends tells one view of its map: open in two tabs, its chapters are read and paid for once', async () => {
+  const told = [], view = (mapPath, name) => ({ mapPath, bookPipelineBlocked: () => false, conclude: { bookWritten: path => told.push([name, path]) } });
+  const plugin = new Plugin({}, { id: 'vam', version: '0.0.0' });
+  plugin.views = () => [view('B.vam', 'other'), view('A.vam', 'first tab'), view('A.vam', 'second tab')];
+  plugin.bookPipelineRuns.ports.settled('A.vam', 1);
+  await new Promise(resolve => setTimeout(resolve, 20));
+  same(told, [['first tab', 'A.vam']]);
+});
+
 test('closing the view stops that map\'s run: wiring in onClose (source-level, like the other onClose wiring tests)', () => {
   const source = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
   const start = source.indexOf('async onClose()');

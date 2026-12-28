@@ -32,7 +32,7 @@ export function drawPoints(
   }
   return list;
 }
-/** A card without points: the names of the sections of its text, a line each. A press opens the text there. */
+/** A card without points: the names of the sections of its text, a line each. A press opens the text there. One left over is said itself: "1 more" takes the same line. */
 export function drawPartList(
   into: HTMLElement,
   parts: readonly CardPart[],
@@ -40,7 +40,10 @@ export function drawPartList(
   press: (event: MouseEvent, at: string) => void
 ): HTMLElement {
   const atOf = new Map(parts.map(({ text, at }) => [text, at]));
-  return drawPoints(into, [...atOf.keys()], most, (event, name) => press(event, atOf.get(name)!));
+  const names = [...atOf.keys()];
+  return drawPoints(into, names, names.length === most + 1 ? names.length : most, (event, name) =>
+    press(event, atOf.get(name)!)
+  );
 }
 function button(into: HTMLElement, text: string, press: (event: MouseEvent) => void): HTMLElement {
   const el = into.createEl("button", { text, attr: { type: "button" } });

@@ -86,7 +86,13 @@ test('on request: told how much first, nothing is sent before the press; then th
   await h.view.conclude.wholeMapPoints(); await h.settled();
   same([h.asked.length, h.calls.length], [1, 1], 'pressed again: nothing left to do');
   await h.view.historyTravel.travel(false);
-  assert.equal((await h.note('a')).summary, 'Machines can seem to think.');
+  const back = await h.note('a');
+  same([back.summary, back.pointsFrom ?? ''], ['Machines can seem to think.', ''], 'the mark goes with the points');
+  await h.repo.updateNote(h.node('a').path, { detail: `${STORY} Written anew.` });
+  await h.view.conclude.points.run({ label: 'x' }, 'again');
+  assert.equal(h.calls.length, 1, 'points that were undone are not written again unasked');
+  await h.view.historyTravel.travel(true);
+  assert.ok((await h.note('a')).pointsFrom, 'redo brings both back');
 });
 
 test('the question counts every card that gets points and every call, also the cards without a text', async () => {
@@ -148,6 +154,12 @@ test('a book: finished in this run, its chapters get their points by themselves;
 function bookOf(newBookPipeline, id, now) {
   return { ...plain(newBookPipeline({ runId: 'r', order: [id], now })), phase: 'done', status: 'running', phaseStartedAt: now };
 }
+
+test('points someone wrote in place of those from the text are theirs, also on a card from before owners were kept', () => {
+  const summary = 'S.\n\n- a\n- b\n- c', detail = STORY, pointsFrom = from.pointsFromMark(summary, STORY);
+  assert.equal(summaryOwner({ title: 'T', summary, detail, pointsFrom }), 'unknown');
+  assert.equal(summaryOwner({ title: 'T', summary: 'S.\n\n- a\n- mine\n- c', detail, pointsFrom }), 'user');
+});
 
 test('the book to read has the text itself: its points stay on the map, also in a translation', () => {
   const { withoutMapPoints } = load('experiences/sharing/share-ebook-format.ts', { obsidian });

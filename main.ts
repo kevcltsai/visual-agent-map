@@ -699,9 +699,7 @@ export default class VisualAgentMapPlugin extends Plugin {
     newId: () => crypto.randomUUID(),
     log: line => this.logs.appendLog("info", line),
     progressed: mapPath => {
-      this.views()
-        .find(view => view.mapPath === mapPath)
-        ?.refreshBookProgress();
+      this.viewOn(mapPath)?.refreshBookProgress();
       this.bookChapterJobs.bookNotes.paint();
     },
     callouts: {
@@ -710,7 +708,7 @@ export default class VisualAgentMapPlugin extends Plugin {
       clearNotes: (path, runId, cards) => this.bookCallouts.clearNotes(path, runId, cards)
     },
     settled: (path, at) =>
-      void this.bookHandEdits.drain(path).then(() => this.views().forEach(view => view.conclude.bookWritten(path, at)))
+      void this.bookHandEdits.drain(path).then(() => this.viewOn(path)?.conclude.bookWritten(path, at))
   });
   /** A card note as the picture-book runner reads it (fields, text and the raw file); the chat's chief editor reads cards the same way. */
   async readBookCardForChat(path: string): Promise<PipelineCard> {
@@ -926,6 +924,8 @@ export default class VisualAgentMapPlugin extends Plugin {
       })
       .catch(error => errorNotice(error));
   }
+  /** One view of a map: what it starts runs once, also when the map is open in two tabs. */
+  private viewOn = (path: string) => this.views().find(view => view.mapPath === path);
   views(): VisualAgentMapView[] {
     return this.app.workspace
       .getLeavesOfType(VIEW_TYPE)

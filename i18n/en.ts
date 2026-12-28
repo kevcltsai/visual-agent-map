@@ -3655,8 +3655,9 @@ export const en = {
   "ui.settings_old_reading_desc": "On: reading a mind map looks as it did before, with tabs for cards and text.",
   "ui.settings_quick_points_name": "Add key points after a map is built",
   "ui.settings_quick_points_desc":
-    "Every new card gets three short points: open a card in Read, and each card below it has them on its right. You can take it in without research, and the map itself appears as fast as before.",
-  "ui.settings_quick_points_cost": "Uses tokens each time the AI makes cards.",
+    "Each new card gets three key points: open a card in Read, and the points of every card under it stand on the right. The cards can be understood without research, and the outline appears as fast as before. A picture book gets them too: when it is finished, AI reads the text of its chapters.",
+  "ui.settings_quick_points_cost":
+    "Uses a few more tokens each time AI adds cards. A picture book uses more, because its whole text is read. When this is off, nothing is added automatically.",
   "ui.topic_chat_label_0": "Card chat: {0}",
   "ui.topic_chat_title": "Card exploration",
   "ui.topic_chat_scope_text": "This card and its subtree",

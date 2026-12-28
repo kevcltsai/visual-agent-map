@@ -1,6 +1,5 @@
-import { contentHash } from "./content-hash";
 import { sentenceWithList, summaryLead } from "./deep-summary";
-import { detailAiHash } from "./detail-ai-hash";
+import { detailAiHash, pointsHash, pointsStand } from "./detail-ai-hash";
 import type { Note } from "./repository-note-types";
 
 /**
@@ -8,8 +7,6 @@ import type { Note } from "./repository-note-types";
  * that text and the hash of those points, so it says nothing any more once someone wrote other points.
  */
 export const POINTS_FROM_KEY = "points-from";
-const pointsHash = (summary: string): string =>
-  contentHash((sentenceWithList(summary)?.points ?? []).map(point => point.trim()).join("\n"));
 
 export const pointsFromMark = (summary: string, detail: string): string =>
   `${detailAiHash(detail)} ${pointsHash(summary)}`;
@@ -22,7 +19,6 @@ export const withoutTextPoints = (note: Pick<Note, "summary" | "detail" | "point
 
 /** "now": the points say what the text says; "before": the text was changed after they were written; undefined: they are no such points. */
 export function pointsFromText(note: Pick<Note, "summary" | "detail" | "pointsFrom">): "now" | "before" | undefined {
-  const [text, points] = (note.pointsFrom ?? "").split(" ");
-  if (!points || !sentenceWithList(note.summary) || points !== pointsHash(note.summary)) return undefined;
-  return text === detailAiHash(note.detail) ? "now" : "before";
+  if (!pointsStand(note) || !sentenceWithList(note.summary)) return undefined;
+  return note.pointsFrom!.split(" ")[0] === detailAiHash(note.detail) ? "now" : "before";
 }

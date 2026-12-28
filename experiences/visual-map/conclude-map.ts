@@ -113,7 +113,8 @@ export class ConcludeMap {
   }
   /**
    * A run of the picture book on this map, begun at `since`, is over. A book it finished gets its points, as the cards of a new map do. In
-   * a book that was finished before, only the points of a chapter written anew: the others would spend tokens nobody was asked about.
+   * a book that was finished before, only a chapter that had such points and whose text is another now: the others would spend tokens nobody
+   * was asked about.
    */
   bookWritten(path: string, since: number): void {
     const label = "ui.command_quick_points";

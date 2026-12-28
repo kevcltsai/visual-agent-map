@@ -3,7 +3,8 @@ import type { TFile, App } from "obsidian";
 /**
  * Pictures that can be tried out are built and tested, but switched off: the owner keeps them for the next version (2026-12-28). While
  * this is false every picture is an ordinary one: no button, no code is read or run, and no file beside a picture is copied, moved or
- * trashed along with it. To switch them on: true here, then `node scripts/screens.mjs --update`, and say so in the changelog.
+ * trashed along with it. To switch them on: true here, `node scripts/screens.mjs --update` (its walk presses the button again), take out
+ * the checks of the tests that say "off" (look for withFigures), try it in Obsidian, and say so in the changelog.
  */
 export const LIVE_FIGURES = false;
 

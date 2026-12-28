@@ -662,6 +662,30 @@ test('a press in a group unfolds, opens a text, or says that there is none; back
   h.levels.back();
   assert.deepEqual([h.levels.at, h.levels.was], [null, h.id('C')], 'then the whole map, at the card read last');
 });
+// Obsidian stood still for good after a press on a point of a card without a text (2026-12-29): the page of its group sent it to the text,
+// which opened that page again. `draw` and `toPart` do here what the drawing does (reading-flow.ts), for every way to a part of a text.
+test('a part of a text is looked for once: no card opens itself again and again, whatever it has and wherever it is pressed', async () => {
+  for (const key of ['Root', 'B', 'C', 'D', 'E', 'F'])
+    for (const [way, how, before] of [['on the whole map', {}], ['in its group', { text: true }, 'Root'], ['from the list of a text', { text: true }, 'D']]) {
+      const h = await groups(), { levels } = h, open = levels.open.bind(levels);
+      let opened = 0, scrolled = 0;
+      levels.open = (...args) => (opened < 20 ? (opened++, open(...args)) : false);
+      levels.draw = () => {
+        levels.page = { querySelectorAll: () => [] };
+        const alone = levels.readsText && levels.show === 'text', at = levels.at;
+        const toPart = part => (alone ? scrolled++ : levels.open(at, true, { text: true, part }));
+        levels.arriving.from = undefined;
+        levels.arrive({ root: {}, toPart }, []);
+      };
+      if (before) h.open(before, { text: before === 'D', group: before !== 'D' });
+      if (before === 'D') Object.assign(levels, { show: 'related', beside: 'text' });
+      opened = 0;
+      h.open(key, { ...how, part: 'a point' });
+      for (let i = 0; i < 100; i++) await Promise.resolve();
+      const text = ['B', 'C', 'D', 'F'].includes(key) && levels.readsText;
+      assert.deepEqual([opened, scrolled], [1, text ? 1 : 0], `${key}, ${way}`);
+    }
+});
 test('a link in a text leads back to that text, also from the group of a card without one', async () => {
   const h = await groups();
   h.open('D');

@@ -111,3 +111,17 @@ test('giving the data back that fails at the second note leaves the first as it 
   assert.ok(writes >= 2, String(writes)); assert.ok(h.files.has(d.a.mapPath));
   await d.same('as it was');
 });
+
+for (const [at, what] of [[1, 'with its notes'], [0, 'without them']]) test(`Obsidian set to delete for good, a map deleted ${what}: the notes say everything themselves, and come back as they were`, async () => {
+  const d = await deletable(), { h, view } = d;
+  h.app.vault.getConfig = key => (key === 'trashOption' ? 'none' : undefined);
+  const trash = h.app.vault.adapter.trashLocal, texts = new Map();
+  h.app.vault.adapter.trashLocal = async path => { texts.set(path, d.disk.get(path)); return trash(path); };
+  await h.answer(view, at);
+  assert.match(texts.get(d.one) ?? d.disk.get(d.one), /^status: completed$/m);
+  await view.historyTravel.travel(false); await h.settle();
+  await d.same('undo');
+  h.failTrashAt = h.trash.length + 1;
+  await h.answer(view, at);
+  await d.same('the map could not go');
+});

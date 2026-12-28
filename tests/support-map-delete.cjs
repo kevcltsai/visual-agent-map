@@ -17,7 +17,7 @@ function harness() {
     if (item.parent?.children) item.parent.children = item.parent.children.filter(child => child !== item);
   };
   app.fileManager.trashFile = item => drop(item, 'as set in Obsidian');
-  app.vault.trash = (item, system) => drop(item, system ? 'system' : 'vault');
+  app.vault.adapter.trashLocal = path => drop({ path }, 'vault');
   app.vault.on = () => ({});
   app.workspace = { getLeavesOfType: () => [], requestSaveLayout() {} };
   const plugin = new Plugin();

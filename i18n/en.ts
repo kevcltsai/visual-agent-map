@@ -5326,6 +5326,8 @@ export const en = {
   "ui.maphelp_part_text_text": "Loose words on the map that are not a card. You add it yourself too.",
   "ui.maphelp_part_tab": "Tab",
   "ui.maphelp_part_tab_text": "The bookmark beside a tree: the same content in another tone. You add it yourself too.",
+  "ui.maphelp_part_own_0_1":
+    'A card\'s note keeps your text, its relations, its sources and a few properties that tell VAM which card it is. Notes of older maps also hold data only VAM uses. To take it out, press "{0}" at the top right, then "{1}".',
   "ui.maphelp_slot_topic": "topic",
   "ui.maphelp_slot_name": "new name",
   "ui.maphelp_slot_card": "which card",

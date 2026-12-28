@@ -4941,6 +4941,8 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.maphelp_part_text_text": "圖上不是卡片的一段字。也要自己加。",
   "ui.maphelp_part_tab": "分頁",
   "ui.maphelp_part_tab_text": "樹旁邊的書籤：同樣的內容，換一種語氣。也要自己加。",
+  "ui.maphelp_part_own_0_1":
+    "卡片的筆記只放內容、關係、來源，和幾個讓 VAM 認得這張卡的屬性。以前建的心智圖，筆記裡還有只有 VAM 在用的紀錄。想拿掉，按右上角的「{0}」，再按「{1}」。",
   "ui.maphelp_slot_topic": "主題",
   "ui.maphelp_slot_name": "新名字",
   "ui.maphelp_slot_card": "哪張卡",

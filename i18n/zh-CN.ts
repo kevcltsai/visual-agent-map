@@ -4940,6 +4940,8 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.maphelp_part_text_text": "图上不是卡片的一段字。也要自己加。",
   "ui.maphelp_part_tab": "分页",
   "ui.maphelp_part_tab_text": "树旁边的书签：同样的内容，换一种语气。也要自己加。",
+  "ui.maphelp_part_own_0_1":
+    "卡片的笔记只放内容、关系、来源，和几个让 VAM 认得这张卡的属性。以前建的心智图，笔记里还有只有 VAM 在用的记录。想拿掉，按右上角的「{0}」，再按「{1}」。",
   "ui.maphelp_slot_topic": "主题",
   "ui.maphelp_slot_name": "新名字",
   "ui.maphelp_slot_card": "哪张卡",

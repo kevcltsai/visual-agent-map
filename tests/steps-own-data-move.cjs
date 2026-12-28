@@ -10,7 +10,7 @@ const { UnfinishedWork } = load('core/unfinished-work.ts');
 
 const PROGRAM = /^(?:model|model-source|preview-initialized|detail-ai-hash|summary-ai-hash|updated|topic-id|agent-map-references):/m;
 const PLACE = /^- (?:母議題|子議題|所屬主題|所屬心智圖)/m;
-const memory = () => { const files = new Map(), folders = new Set(); return { files, exists: async p => files.has(p) || folders.has(p), mkdir: async p => { folders.add(p); }, read: async p => { if (!files.has(p)) throw new Error('none'); return files.get(p); }, write: async (p, t) => { files.set(p, t); }, rename: async (a, b) => { files.set(b, files.get(a)); files.delete(a); }, remove: async p => { files.delete(p); }, list: async f => ({ files: [...files.keys()].filter(p => p.startsWith(f + '/')), folders: [] }) }; };
+const memory = () => { const files = new Map(), folders = new Set(); return { files, exists: async p => files.has(p) || folders.has(p), mkdir: async p => { folders.add(p); }, read: async p => { if (!files.has(p)) throw new Error('none'); return files.get(p); }, write: async (p, t) => { files.set(p, t); }, rename: async (a, b) => { if (files.has(b)) throw new Error('Destination file already exists!'); files.set(b, files.get(a)); files.delete(a); }, remove: async p => { files.delete(p); }, list: async f => ({ files: [...files.keys()].filter(p => p.startsWith(f + '/')), folders: [] }) }; };
 const start = (app, spare) => { const repo = new Repository(app, { ...DEFAULT_SETTINGS, language: 'zh-TW' }); repo.cards.spare = async path => spare.get(path) ?? null; repo.cards.start(); stores.add(repo.cards); return repo; };
 const stores = new Set();
 const stateOf = async (repo, path) => { await repo.readMap(path); return repo.cards.knownState(path); };
@@ -99,6 +99,14 @@ for (const back of [false, true]) test(`closed after any single write ${back ? '
 test('nothing is written when what the notes hold cannot be kept first', async () => {
   const s = await setup(), before = new Map(s.contents), { ports } = session(s);
   s.disk.read = async () => 'cut off'; await assert.rejects(moveData(ports, s.path, false), /not kept/); assert.deepEqual([...s.contents], [...before]);
+});
+
+test('closed while what is kept is replaced: the next start has the whole of one of the two', async () => {
+  for (const at of ['write', 'remove', 'rename']) {
+    const disk = memory(), kept = new UnfinishedWork(disk, 'moves', value => value), real = disk[at];
+    await kept.keep({ id: 'a', n: 1 }); disk[at] = async () => { throw new Error('closed'); }; await assert.rejects(kept.keep({ id: 'a', n: 2 })); disk[at] = real;
+    assert.deepEqual(await kept.left(), [{ id: 'a', n: at === 'rename' ? 2 : 1 }], at); assert.deepEqual((await kept.kept('a')).id, 'a'); await kept.done('a'); assert.equal(disk.files.size, 0);
+  }
 });
 
 test('another computer does not go on with it', async () => {

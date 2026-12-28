@@ -136,6 +136,7 @@ export const HELP_PAGES: readonly HelpPage[] = [
       say("ui.maphelp_say_look"),
       term("ui.maphelp_part_note", "ui.maphelp_part_note_text_0", "ui.card_tool_note"),
       say("ui.maphelp_say_note"),
+      small("ui.maphelp_part_own_0_1", "ui.more_mind_map_actions", "ui.record_out"),
       term("ui.topic_type", "ui.maphelp_part_kind_text_0_1", "ui.topic_kind_hypothesis", "ui.topic_kind_conclusion"),
       say("ui.maphelp_say_kind"),
       title("ui.maphelp_parts_more"),

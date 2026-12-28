@@ -3660,8 +3660,10 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.note_check_many_part_0_1": "还有 {0} 张没核对完，目前 {1} 句要看",
   "ui.note_check_many_part_why_0_1_2": "还有 {0} 张没核对完：{2}。目前 {1} 句要看",
   "ui.note_check_many_open_0": "{0} 句要看",
+  "ui.note_check_many_open_part_0": "{0} 句要看，还没核对完",
   "ui.note_check_many_fine_0": "{0} 张都没有要看的",
   "ui.note_check_many_fine_other_0": "另外 {0} 张都没有要看的",
+  "ui.note_check_many_before": "还没核对，里面是上次的结果",
   "ui.synced_0_topic_filenames_failed_1":
     "已同步 {0} 份卡片文件名，{1} 份失败。请确认失败卡片所在的文件夹可写入（未只读、未被其他程序锁定），再执行一次。",
   "ui.repair_workspace_blocked_0": "修复失败：“{0}”是文件，占住了文件夹的位置。请先改名或移走这个文件，再点一次修复。",

@@ -87,6 +87,8 @@ interface FileUndo {
   /** The note's text before and after; absent when only annotations were cleared. */
   text?: { before: string; after: string };
   gone: readonly Annotation[];
+  /** The step before, taken back by the next press: each press of 核對 is one. */
+  earlier?: FileUndo;
 }
 
 interface Run {
@@ -373,6 +375,7 @@ export class MarkdownAnnotations extends Component {
       if (!same) return void new Notice(t("ui.annotation_undo_edited"));
     }
     this.travelled(path, undo.gone, []);
+    if (undo.earlier) this.fileUndos.set(path, undo.earlier);
   }
 
   private list(path: string): Annotation[] {
@@ -962,8 +965,13 @@ export class MarkdownAnnotations extends Component {
       return same ? after : data;
     });
     if (!same) return "edited";
-    if (undo) this.fileUndos.delete(path);
-    else this.fileUndos.set(path, { text: { before, after }, gone: [] });
+    const last = this.fileUndos.get(path);
+    if (undo && last?.earlier) this.fileUndos.set(path, last.earlier);
+    else if (undo) this.fileUndos.delete(path);
+    else {
+      const follows = last && (!last.text || last.text.after === before);
+      this.fileUndos.set(path, { text: { before, after }, gone: [], ...(follows ? { earlier: last } : {}) });
+    }
     return "written";
   }
 

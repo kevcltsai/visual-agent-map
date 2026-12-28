@@ -3927,8 +3927,10 @@ export const en = {
   "ui.note_check_many_part_0_1": "Cards not checked to the end: {0}. Sentences to look at so far: {1}",
   "ui.note_check_many_part_why_0_1_2": "Cards not checked to the end: {0} ({2}). Sentences to look at so far: {1}",
   "ui.note_check_many_open_0": "{0} to look at",
+  "ui.note_check_many_open_part_0": "{0} to look at, not checked to the end",
   "ui.note_check_many_fine_0": "Nothing to look at: {0}",
   "ui.note_check_many_fine_other_0": "Nothing to look at: {0} more",
+  "ui.note_check_many_before": "Not checked yet, shows the last result",
   "ui.synced_0_topic_filenames_failed_1":
     "Synced {0} card filenames; {1} failed. Make sure the folder holding them is writable (not read-only or locked by another program), then run this again.",
   "ui.repair_workspace_blocked_0":

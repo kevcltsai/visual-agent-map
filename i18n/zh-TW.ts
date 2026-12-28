@@ -3660,8 +3660,10 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.note_check_many_part_0_1": "還有 {0} 張沒核對完，目前 {1} 句要看",
   "ui.note_check_many_part_why_0_1_2": "還有 {0} 張沒核對完：{2}。目前 {1} 句要看",
   "ui.note_check_many_open_0": "{0} 句要看",
+  "ui.note_check_many_open_part_0": "{0} 句要看，還沒核對完",
   "ui.note_check_many_fine_0": "{0} 張都沒有要看的",
   "ui.note_check_many_fine_other_0": "另外 {0} 張都沒有要看的",
+  "ui.note_check_many_before": "還沒核對，裡面是上次的結果",
   "ui.synced_0_topic_filenames_failed_1":
     "已同步 {0} 份卡片檔名，{1} 份失敗。請確認失敗卡片所在的資料夾可寫入（未唯讀、未被其他程式鎖定），再執行一次。",
   "ui.repair_workspace_blocked_0":

@@ -23,14 +23,14 @@ function world({ settings = {}, holds = () => false, agrees = true, lock = false
   const map = { id: 'm', nodes: [{ id: 'a', path: 'a.md' }] };
   const plugin = {
     settings: { ...DEFAULT_SETTINGS, language: 'en', webResearch: true, ...settings }, views: () => views,
-    app: { vault: { on: (name, run) => { handlers[name] = run; return name; }, offref: () => void log.off++ } },
+    app: { vault: { on: (name, run) => { handlers[name] = run; return name; }, offref: () => void log.off++ }, workspace: { on: (name, run) => { handlers[name] = run; return name; }, offref: () => void log.off++ } },
     topicRuns: { noteRuns: { holds: (_path, what) => holds(what) }, noteWriter: {}, proofPorts() {} }, repo: {}, bookAiBlocked: () => false,
     currentModelChoice: () => ({ model: 'gpt-6-luna', reasoning: 'low' }),
     confirmAiUsage: async (model, run) => { log.asked.push(model); if (agrees) await run(); return agrees; },
     openMapInNewTab: async path => { log.opened.push(path); return views[0] ?? view; }, recordFailure() {}, register() {}
   };
   const here = new NoteCheckHere({ session: () => ({ map, path: 'Map.md', notes: new Map([['a', { title: 'Card A', summary: 'S.', detail }]]) }), plugin: () => plugin, runAvailability: () => ({ bookLock: () => ({ ai: lock }) }), cardRuns: () => ({ holds: (_card, what) => holds(what) }), researchPaint: () => ({ followDone() {} }), chat: () => null });
-  const view = { map, closed: false, noteCheck: { moved() {}, open: id => log.opened.push(id) } };
+  const view = { map, closed: false, shown: true, containerEl: { isShown: () => view.shown }, noteCheck: { moved() {}, open: id => log.opened.push(id) } };
   const desk = checkDeskOf(plugin), { checks } = desk;
   checks.start = async card => void log.started.push(card.id);
   /** What a run does to its check, told as the run tells it. */
@@ -100,7 +100,39 @@ test('the map opened again takes over from the Notice, and closing Obsidian leav
   w.views.length = 0;
   w.desk.follow();
   w.desk.dispose();
-  assert.deepEqual([showing().length, w.log.off], [0, 2], "of a changed note and of a renamed one");
+  assert.deepEqual([showing().length, w.log.off], [0, 3], "of a changed note, of a renamed one and of another tab");
+});
+
+test('a check pressed in the note of a card, with the map behind that tab: a Notice speaks until the map is in front again', () => {
+  const w = world();
+  w.views.push(w.view);
+  w.view.shown = false;
+  w.runs();
+  assert.equal(showing().length, 1, 'or the press seems to do nothing');
+  w.view.shown = true;
+  w.desk.follow();
+  assert.equal(showing().length, 0, 'the map says it');
+  w.view.shown = false;
+  w.desk.follow();
+  w.ends({ items: [wrong] });
+  assert.match(words(showing()[0]), /Card A.*1/);
+  assert.ok(w.handlers['active-leaf-change'], 'it is asked again with every change of tab');
+});
+test('several cards stopped half-way: one that was not begun is named so, its earlier result neither counts nor passes for this one', () => {
+  const w = world(), { batches, checks } = w.desk;
+  const cards = ['a', 'b', 'c'].map(id => ({ id, path: `${id}.md`, title: id, mapId: 'm', mapPath: 'Map.md' }));
+  const result = (card, change) => ({ card, running: false, seen: false, items: [wrong], left: [], texts: {}, ...change });
+  checks.checks.set('a', result(cards[0], {}));
+  checks.checks.set('b', result(cards[1], { why: 'stopped', left: [{ key: 'k' }] }));
+  const old = result(cards[2], {});
+  checks.checks.set('c', old);
+  batches.batches.set('m', { mapId: 'm', mapPath: 'Map.md', cards, waiting: [cards[2]], now: new Set(), ended: new Map(), running: false, ending: true, was: new Map([['c', old]]), seen: false });
+  let many;
+  w.here.show = (_id, given) => { many = given.cards(); };
+  w.here.openBatch();
+  assert.deepEqual(plain(many.look.map(row => [row.id, row.waits])), [['a', false], ['b', true]]);
+  assert.deepEqual(plain(many.left.map(row => [row.id, row.shown, /last result/.test(row.note)])), [['c', true, true]]);
+  assert.match(many.words, /2.*2/, 'two cards not through, two sentences to look at');
 });
 
 test('what became of a check is said on the open map; closing it afterwards says it no second time', () => {

@@ -566,6 +566,20 @@ test('a press on a picked sentence changes that sentence, says nothing of the wh
   await w.undo();
   assert.equal(withoutRecord(w.raw()), before);
 });
+test('trust: a press on a picked sentence leaves a 高 card at 高, and seven of them undone lead back to the beginning', async () => {
+  const lines = [1, 2, 3, 4, 5, 6, 7].map(i => `Gate ${i} opened in 170${i}.`);
+  const w = await world({ patch: { status: 'completed', researchMode: 'research', aiDetail: 'result', researchChecked: true }, summary: 'Gates.', detail: lines.map(line => `${line} [a](${A})`).join('\n\n'), pages: { [A]: lines.map(line => line.replace('170', '180')).join(' ') }, judge: Object.fromEntries(lines.map((line, i) => [line, { verdict: 'different', says: `180${i + 1}`, quotes: [[A, line.replace('170', '180')]] }])), fixes: Object.fromEntries(lines.map(line => [line, line.replace('170', '180')])) });
+  const before = w.raw();
+  assert.equal(await w.level(), 3);
+  for (const line of lines) {
+    await checkPicked(w, line);
+    assert.equal(await w.press('fix', 'different'), 'written');
+    assert.equal(await w.level(), 3);
+  }
+  while (w.log.steps.length) await w.undo();
+  assert.equal(await w.level(), 3);
+  assert.equal(withoutRecord(w.raw()), withoutRecord(before));
+});
 test('a selection over the end of one sentence and the start of the next takes both; one letter too many does not', async () => {
   const w = await world({ detail: `${TOWER} ${GUILD} It has two doors.` });
   const keys = async text => (await w.checks.keysOf(w.card, pickOf(w, text))).length;

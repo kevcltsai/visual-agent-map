@@ -673,10 +673,16 @@ export class NoteChecks {
     const known = this.known.get(check);
     const compared = !!known?.has(proseOf(saved));
     const as = this.record(check, saved, done());
-    const record = as && {
-      researchChecked: as,
-      ...(clearsUnsourced(done(), as) ? { researchUnsourced: null } : {})
-    };
+    // Without one the level stays what it was: only a number the user marks as not found takes it down.
+    const falls = checkedAs(
+      done().filter(item => wanted.has(item.id) && item.done === "marked"),
+      { high: true }
+    );
+    const record = as
+      ? { researchChecked: as, ...(clearsUnsourced(done(), as) ? { researchUnsourced: null } : {}) }
+      : falls === "own-part"
+        ? {}
+        : { researchChecked: "same" as const };
     const signal = new AbortController().signal; // Stop: nothing lost, it is one write and nothing ends it
     const write = followUpWrite({
       path: card.path,

@@ -33,6 +33,8 @@ interface ManyCard {
   open: number;
   /** It has a result to show. */
   shown: boolean;
+  /** Not compared to its end. */
+  waits: boolean;
   /** What became of it, when nothing of it is to look at. */
   note: string;
 }
@@ -179,7 +181,8 @@ export class NoteCheckModal extends Modal {
       if (note) el.createEl("small", { text: note });
       el.addEventListener("click", () => this.look(card.id, true));
     };
-    for (const card of look) row(parent, card, t("ui.note_check_many_open_0", card.open));
+    for (const card of look)
+      row(parent, card, t(card.waits ? "ui.note_check_many_open_part_0" : "ui.note_check_many_open_0", card.open));
     for (const card of left) row(parent, card, card.note);
     if (!fine.length) return;
     const more = parent.createEl("details");

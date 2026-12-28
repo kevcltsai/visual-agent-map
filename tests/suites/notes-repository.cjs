@@ -417,7 +417,7 @@ integrationTest('a conflict copy of a missing card note is not taken for its new
   assert.equal((await repo.readMap(mapPath)).nodes[0].path, moved);
 });
 test('a card note renamed to another extension stays at its .md path in the map, so the map still reads; a picture path still follows', () => {
-  const { rebaseMapNotePaths, moveNotePath } = load('core/repository-map-content.ts');
+  const { rebaseMapNotePaths, moveNotePath } = load('core/repository-map-content.ts', { obsidian });
   const doc = { id: 'm', title: 'M', version: 1, viewport: { x: 0, y: 0, zoom: 1 },
     nodes: [{ id: 'a', path: 'Maps/M/Notes/a.md', parentId: null, x: 0, y: 0, collapsed: false }],
     canvasItems: [{ kind: 'image', id: 'i', path: 'Maps/M/a.png', x: 0, y: 0, width: 10, height: 10 }] };

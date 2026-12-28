@@ -45,8 +45,8 @@ export function checkWords(check: NoteCheck): string {
     return t(check.items.length ? "ui.note_check_unfinished_0" : "ui.note_check_unfinished_none_0", why);
   }
   const open = openIn(check);
-  const done = open ? t("ui.note_check_done_0", open) : t("ui.note_check_done_clean");
-  return check.left.length ? `${done} · ${t("ui.note_check_left_0", check.left.length)}` : done;
+  if (check.left.length) return t("ui.note_check_part_0_1", open, check.left.length);
+  return open ? t("ui.note_check_done_0", open) : t("ui.note_check_done_clean");
 }
 /** Whether 「把剩下的做完」 has something to do. */
 export const hasRest = (check: NoteCheck): boolean =>

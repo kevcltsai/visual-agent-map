@@ -278,7 +278,7 @@ export class NoteChecks {
       return;
     }
     const all = sentencesToAsk(compared, texts, only);
-    // Cut: says ui.note_check_left_0
+    // Cut: says ui.note_check_part_0_1
     const asked = all.slice(0, CITED_MAX);
     const attached = compared.sources;
     const attachedIds = new Set(attached.map(source => source.id));

@@ -3574,7 +3574,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.note_check_why_unproved": "AI 说网页有写，但它抄下的那段在网页上找不到。",
   "ui.note_check_see": "看结果",
   "ui.note_check_rest": "把剩下的做完",
-  "ui.note_check_left_0": "还有 {0} 句还没核对",
+  "ui.note_check_part_0_1": "核对了一部分：{0} 句要看，{1} 句还没核对",
   "ui.note_check_title_0": "核对结果：{0}",
   "ui.note_check_text": "原文",
   "ui.note_check_kind_different": "对不上",

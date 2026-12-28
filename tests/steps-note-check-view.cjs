@@ -126,7 +126,7 @@ test('the words say what is left, why it ended early, and that a note cannot be 
   const { check } = world();
   const of = change => ({ ...check, running: false, ...change });
   const left = [{ key: 'k', text: 'T' }];
-  assert.match(checkWords(of({ items: [wrong], left })), /look at: 1 · .*not checked yet: 1/);
+  assert.match(checkWords(of({ items: [wrong], left })), /in part: 1 to look at, 1 not checked yet/);
   assert.deepEqual([hasRest(of({ items: [wrong], left })), hasRest(of({ items: [wrong] }))], [true, false]);
   const stopped = of({ items: [wrong], why: 'stopped' });
   assert.match(checkWords(stopped), /you stopped it/);

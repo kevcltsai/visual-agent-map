@@ -3837,7 +3837,7 @@ export const en = {
   "ui.note_check_why_unproved": "The AI says a page has this, but the words it copied are not on that page.",
   "ui.note_check_see": "See the result",
   "ui.note_check_rest": "Check the rest",
-  "ui.note_check_left_0": "Sentences not checked yet: {0}",
+  "ui.note_check_part_0_1": "Checked in part: {0} to look at, {1} not checked yet",
   "ui.note_check_title_0": "Check result: {0}",
   "ui.note_check_text": "Text",
   "ui.note_check_kind_different": "The page says otherwise",

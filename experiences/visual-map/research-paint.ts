@@ -322,9 +322,19 @@ export class ResearchPaint {
   /** The cards marked as just done changed on this map: the cards and the meter follow, without a redraw of the map. */
   followDone(mapId: string): void {
     if (this.closed || this.map?.id !== mapId || !this.mapCanvas.stageEl) return;
+    // Drawn again under a pressed button, the line would lose its click.
+    if (this.mapCanvas.pointerHeld) {
+      if (this.doneWaits === null)
+        this.doneWaits = window.setTimeout(() => {
+          this.doneWaits = null;
+          this.followDone(mapId);
+        }, 50);
+      return;
+    }
     this.cardMarks.paintJustDone();
     if (this.meter?.el.isConnected) this.redrawMeter(this.meter.el, this.meter.plain);
   }
+  private doneWaits: number | null = null;
   private meter: { el: HTMLElement; plain: { done: number; total: number } | null } | null = null;
   private redrawMeter(old: HTMLElement, plain: { done: number; total: number } | null): void {
     const toolbar = old.parentElement;

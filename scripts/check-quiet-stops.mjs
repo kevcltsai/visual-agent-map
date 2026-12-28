@@ -1,7 +1,7 @@
 // Work that can be stopped says what becomes of it (the owner, 2026-12-27: a fault that was found must not come back in another place).
 // Closing a tab, stopping, or going to another map in the middle of work lost what was written or paid for, again and again, because
 // each new kind of work was made without asking that. So a new `new AbortController()` needs a comment on the line above it:
-//   // Stop: told by <name>, keeps <what>    it ends with the map's tab; <name> stands in closed-with-work.ts, which tells the user
+//   // Stop: told by <name>, keeps <what>    it ends with the map's tab; <name> is what closed-with-work.ts asks (`outlineAi.task`), which tells the user
 //   // Stop: goes on, <why>                  it does not need the view: closing or changing the map does not end it
 //   // Stop: nothing lost, <why>             it holds nothing the user wrote, paid for or waits for
 // Part of `npm run lint`. Only what is new since origin/main (or --base=<ref>) needs the line; how many older ones have none is printed.
@@ -31,7 +31,7 @@ export function findQuietStops({ files, before }) {
   for (const [file, code] of files) for (const { id, line, said, by, why } of stopsOf(code)) {
     all++;
     const where = `${file}:${line} ${id}`;
-    if (by && !new RegExp(`\\b${by.replaceAll(".", "\\.")}\\b`).test(told)) problems.push(`${where}: ${by} does not stand in ${TOLD}, so closing the map tells the user nothing.`);
+    if (by && !new RegExp(`\\.${by.replaceAll(".", "\\.")}(?![\\w.])`).test(told)) problems.push(`${where}: ${by} does not stand in ${TOLD}, so closing the map tells the user nothing.`);
     if (said && why.trim().length < 12) problems.push(`${where}: say in a few words what is kept, or why nothing is lost.`);
     if (said) continue;
     const was = old.get(file)?.indexOf(id) ?? -1;

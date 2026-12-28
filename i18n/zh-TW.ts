@@ -153,6 +153,8 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.command_repair_note_display_desc": "卡片的筆記沒有套用 VAM 的樣式：直接把樣式加回去。",
   "ui.command_fix_math": "修正筆記裡的數學公式",
   "ui.command_fix_math_desc": "公式變成一串符號，沒有正常顯示。會先告訴你要改幾則筆記。",
+  "ui.command_fix_diagrams": "把變成文字的圖表畫回來",
+  "ui.command_fix_diagrams_desc": "有配色的圖表只存成一段程式碼。會先列出是哪幾則筆記；畫回來的圖沒有配色。",
   "ui.command_organize_folders": "整理工作區資料夾",
   "ui.command_organize_folders_desc": "早期版本的心智圖還在舊資料夾。會先列出要搬哪些，你同意才搬。",
   "ui.command_repair_workspace": "修復 Agent 工作區",
@@ -1352,6 +1354,13 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.fix_math_unsaved_0": "有 {0} 份無法備份，所以沒有更動。",
   "ui.fix_math_undone_0": "已復原 {0} 份筆記。",
   "ui.fix_math_undone_0_1": "已復原 {0} 份筆記；有 {1} 份之後又改過，沒有動。",
+  "ui.fix_diagrams_none": "卡片筆記裡沒有找到能畫回來的圖表。",
+  "ui.fix_diagrams_preview_0":
+    "有 {0} 則筆記的圖表可以畫回來，配色會拿掉。你故意放成程式碼的彩色圖表也會一起變成圖。其他內容不動，做完可以復原。",
+  "ui.fix_diagrams_start": "畫回來",
+  "ui.fix_diagrams_done_0": "已畫回 {0} 則筆記的圖表。",
+  "ui.fix_diagrams_skipped_0": "有 {0} 則在列出後被改動，沒有動。",
+  "ui.fix_diagrams_unavailable": "Obsidian 現在讀不了圖表，所以沒有檢查。請重開 Obsidian 再試一次。",
   "ui.organize_workspace_folders": "整理工作區資料夾",
   "ui.organize_nothing_to_do": "舊 Topics 資料夾內沒有需要整理的心智圖。",
   "ui.organize_only_skipped_0": "沒有可搬移的項目：有 {0} 份無法讀取的心智圖已略過，且不會被動到。",
@@ -3312,6 +3321,11 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.map_chat_start_outline_when": "把列好的標題貼進來",
   "ui.map_chat_start_file": "匯入其他心智圖檔…",
   "ui.map_chat_start_file_when": "從 OPML、FreeMind 搬過來",
+  "ui.map_chat_diagram_plain_0":
+    "，{0} 張圖表的寫法畫不出來（有拿不掉的配色、連結、網頁標籤、圖示，或語法有錯），只存成文字",
+  "ui.map_chat_diagram_colors_0": "，{0} 張圖表拿掉了配色，照樣畫得出來",
+  "ui.map_chat_pictures_blocked_0": "，{0} 張圖片沒有顯示，因為找不到圖檔或無法確認來源",
+  "ui.map_chat_code_blocked": "，部分程式碼區塊或網頁標籤只存成一般文字",
   "ui.map_growing_0_1": "已長出 {0} 張，正在寫「{1}」這一支",
   "ui.map_growing_stopped_0": "已停止。寫好的 {0} 張留在圖上，這張圖還不完整。",
   "ui.map_growing_done_0": "{0} 張都寫好了，正在收尾…",
@@ -5148,5 +5162,6 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.unused_pictures_done_kept_0_1": "已把 {0} 張圖移到垃圾桶。另外 {1} 張剛剛又被用到，留著。",
   "ui.closed_with_work_0":
     "「{0}」的 Obsidian 分頁關掉了，它正在做的 AI 工作也停了。寫好的都留著。要接著做，重新打開這張圖，再按一次。",
-  "ui.closed_with_work_reopen": "重新打開"
+  "ui.closed_with_work_reopen": "重新打開",
+  "ui.picture_ring": "圖片展開"
 };

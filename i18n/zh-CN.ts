@@ -153,6 +153,8 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.command_repair_note_display_desc": "卡片的笔记没有套用 VAM 的样式：直接把样式加回去。",
   "ui.command_fix_math": "修正笔记里的数学公式",
   "ui.command_fix_math_desc": "公式变成一串符号，没有正常显示。会先告诉你要改几则笔记。",
+  "ui.command_fix_diagrams": "把变成文字的图表画回来",
+  "ui.command_fix_diagrams_desc": "有配色的图表只存成一段代码。会先列出是哪几则笔记；画回来的图没有配色。",
   "ui.command_organize_folders": "整理工作区文件夹",
   "ui.command_organize_folders_desc": "早期版本的心智图还在旧文件夹。会先列出要搬哪些，你同意才搬。",
   "ui.command_repair_workspace": "修复 Agent 工作区",
@@ -1351,6 +1353,13 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.fix_math_unsaved_0": "有 {0} 份无法备份，所以没有更动。",
   "ui.fix_math_undone_0": "已恢复 {0} 份笔记。",
   "ui.fix_math_undone_0_1": "已恢复 {0} 份笔记；有 {1} 份之后又改过，没有动。",
+  "ui.fix_diagrams_none": "卡片笔记里没有找到能画回来的图表。",
+  "ui.fix_diagrams_preview_0":
+    "有 {0} 则笔记的图表可以画回来，配色会拿掉。你故意放成代码的彩色图表也会一起变成图。其他内容不动，做完可以撤销。",
+  "ui.fix_diagrams_start": "画回来",
+  "ui.fix_diagrams_done_0": "已画回 {0} 则笔记的图表。",
+  "ui.fix_diagrams_skipped_0": "有 {0} 则在列出后被改动，没有动。",
+  "ui.fix_diagrams_unavailable": "Obsidian 现在读不了图表，所以没有检查。请重开 Obsidian 再试一次。",
   "ui.organize_workspace_folders": "整理工作区文件夹",
   "ui.organize_nothing_to_do": "旧 Topics 文件夹内没有需要整理的心智图。",
   "ui.organize_only_skipped_0": "没有可移动的项目：有 {0} 份无法读取的心智图已略过，且不会被动到。",
@@ -3268,7 +3277,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.map_chat_keep": "保存对话",
   "ui.map_chat_keep_on": "存在这张图的文件夹：Chats",
   "ui.map_chat_unsure_0_1": "“{0}”我没把握：{1}。",
-  "ui.map_chat_unsure_web_off_0_1": "“{0}”我没把握：{1}。要查证，先到研究设置打开“上网研究”。",
+  "ui.map_chat_unsure_web_off_0_1": "“{0}”我没把握：{1}。要查证，先到研究设置打开“联网研究”。",
   "ui.map_chat_unsure_card_0_1": "“{0}”我没把握：{1}。要查证，在那张卡片按“浅研究”。",
   "ui.map_chat_unsure_check_0": "先查证这一点，并在结论写明对不对：{0}",
   "ui.map_chat_unseen_title_0": "“{0}”",
@@ -3312,6 +3321,11 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.map_chat_start_outline_when": "把列好的标题贴进来",
   "ui.map_chat_start_file": "导入其他心智图文件…",
   "ui.map_chat_start_file_when": "从 OPML、FreeMind 搬过来",
+  "ui.map_chat_diagram_plain_0":
+    "，{0} 张图表的写法画不出来（有拿不掉的配色、链接、网页标签、图标，或语法有错），只存成文字",
+  "ui.map_chat_diagram_colors_0": "，{0} 张图表拿掉了配色，照样画得出来",
+  "ui.map_chat_pictures_blocked_0": "，{0} 张图片没有显示，因为找不到图片文件或无法确认来源",
+  "ui.map_chat_code_blocked": "，部分代码块或网页标签只存成普通文字",
   "ui.map_growing_0_1": "已长出 {0} 张，正在写“{1}”这一支",
   "ui.map_growing_stopped_0": "已停止。写好的 {0} 张留在图上，这张图还不完整。",
   "ui.map_growing_done_0": "{0} 张都写好了，正在收尾…",
@@ -4266,7 +4280,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.research_hint_full_offline": "含图表・不联网",
   "ui.research_settings_open": "研究设置…",
   "ui.research_by_depth_note":
-    "其他交给研究深度：浅研究是文字、图表，和查到的网页上的图；要多搜图片、视频或和来源网页核对，在 AI 对话的“执行设定”里开。深度研究三样都做。",
+    "其他交给研究深度：浅研究是文字、图表，和查到的网页上的图；要多搜图片、视频或和来源网页核对，在 AI 对话的“执行设置”里开。深度研究三样都做。",
   "ui.research_no_image_done": "这次研究没看图，只读了图片说明和锚点说明。要用之前先对照图片。",
   "ui.research_step_0_1": "做完 {0}／{1} 步",
   "ui.research_step_with_stage_0_1": "{0}，{1}",
@@ -5147,5 +5161,6 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.unused_pictures_done_kept_0_1": "已把 {0} 张图移到垃圾桶。另外 {1} 张刚刚又被用到，留着。",
   "ui.closed_with_work_0":
     "“{0}”的 Obsidian 标签页关掉了，它正在做的 AI 工作也停了。写好的都留着。要接着做，重新打开这张图，再按一次。",
-  "ui.closed_with_work_reopen": "重新打开"
+  "ui.closed_with_work_reopen": "重新打开",
+  "ui.picture_ring": "图片展开"
 };

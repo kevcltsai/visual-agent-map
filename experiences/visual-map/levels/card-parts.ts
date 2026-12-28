@@ -7,6 +7,10 @@ import { t } from "./level-words";
 import { showFootnote } from "./reading-flow";
 import type { ReadingActions } from "./reading-page";
 
+/** The card of a group on the reading screen. */
+export const cardOn = (id: string | null | undefined): string =>
+  `.vam-read-card[data-level-id="${CSS.escape(id ?? "")}"]`;
+
 type Menu = (event: MouseEvent, id: string) => void;
 type OwnActions = Pick<
   ReadingActions,

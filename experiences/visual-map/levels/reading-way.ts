@@ -45,6 +45,8 @@ export class ReadingWay {
   readonly asked = new Set<string>();
   /** The group each text was opened from. */
   private readonly from = new Map<string, string>();
+  /** `onePage`: the first-level cards have no page of their own, so everything unfolds on the page of the topic (a picture and its parts). */
+  constructor(private readonly onePage = false) {}
 
   clear(): void {
     this.unfolded.clear();
@@ -59,7 +61,8 @@ export class ReadingWay {
   /** Groups are the topic and the first-level cards with cards below; every other card is read inside one of them. */
   groupOf(tree: LevelTree, id: string): ReadingPlace {
     const [root, first = root, ...rest] = [...tree.above(id), id];
-    const page = tree.kids(first).length ? first : root;
+    if (this.onePage && id !== root) rest.unshift(first);
+    const page = !this.onePage && tree.kids(first).length ? first : root;
     return { page, show: "kids", unfold: rest.filter(each => tree.kids(each).length), asks: false };
   }
   to(tree: LevelTree, id: string, { text, group, own }: Wanted): ReadingPlace {

@@ -36,4 +36,25 @@ async function inventoryVault() {
   await repo.rebuildDerivedData('all');
   return { files: Object.fromEntries([...contents].filter(([, text]) => typeof text === 'string')), map: MAP, settings: { language: 'zh-TW', migrated: true, structureVersion: 2, workspaceInitialized: true } };
 }
-module.exports = { inventoryVault };
+/** A picture explained by cards: with its topic card, two dots of one card, a card nobody joined to a dot. */
+async function pictureVault() {
+  const { repo, contents, app } = fixture('zh-TW'), folder = 'Agent Workspace/Topics/picture', MAP = `${folder}/Map.md`;
+  const map = { id: 'picture', title: '〔圖名〕', version: 1, nodes: [], viewport: { x: 700, y: 300, zoom: 0.7 } };
+  await repo.ensureTopicFolders(folder);
+  const card = async (id, parentId, title, x, y) => {
+    const node = await repo.createNote(title, 'gpt-6-luna', map, MAP, 'workspace', { nodeId: id });
+    Object.assign(node, { parentId, x, y }); map.nodes.push(node);
+    const who = title.slice(1, -1);
+    await repo.updateNote(node.path, { summary: `〔${who}的結論〕`, preview: `- 〔${who}的重點一〕\n- 〔${who}的重點二〕`, detail: `### 〔${who}的段落〕\n\n〔${who}的內文〕`, status: 'completed' });
+  };
+  await card('root', null, '〔圖的主題〕', 0, -44);
+  await card('part', 'root', '〔有下層的部位〕', -360, 0); await card('leaf', 'root', '〔末端的部位〕', 420, 0); await card('loose', 'root', '〔沒有點的卡〕', 0, 420);
+  await card('under', 'part', '〔部位的下層卡〕', -700, 0);
+  const at = (x, y) => ({ kind: 'image-2d', x, y }), joined = (from, to) => ({ kind: 'related', from, to, ring: true });
+  map.canvasItems = [{ id: 'image', kind: 'annotated-image', path: `${folder}/圖.png`, x: 0, y: 0, w: 300, h: 300, topicId: 'root', note: '〔圖的說明〕',
+    anchors: [{ id: 'a1', at: at(0.3, 0.3), note: '〔點的說明〕' }, { id: 'a2', at: at(0.5, 0.4), note: '' }, { id: 'a3', at: at(0.7, 0.6), note: '' }], relations: [joined('a1', 'part'), joined('a2', 'part'), joined('a3', 'leaf')] }];
+  await app.vault.create(MAP, core.serializeMap(map));
+  await repo.rebuildDerivedData('all');
+  return { files: { ...Object.fromEntries([...contents].filter(([, text]) => typeof text === 'string')), [`${folder}/圖.png`]: 'x' }, map: MAP, settings: { language: 'zh-TW', migrated: true, structureVersion: 2, workspaceInitialized: true, mapView: 'levels' } };
+}
+module.exports = { inventoryVault, pictureVault };

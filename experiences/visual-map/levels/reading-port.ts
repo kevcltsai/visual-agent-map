@@ -8,6 +8,8 @@ import { justDoneOf } from "../just-done";
 import type { MapCanvas } from "../map-canvas";
 import type { SelectionState } from "../selection-state";
 import type { TopicSelection } from "../topic-selection";
+import type { TreeProofControl } from "../tree-proof-control";
+import { pictureReading } from "../picture-reading";
 import { LevelCards } from "./level-cards";
 import type { MapCamera } from "../map-camera";
 import type { LevelViewHost } from "./level-host";
@@ -26,17 +28,21 @@ export type ReadingPort = Pick<
   | "picks"
   | "pick"
   | "endPicks"
+  | "selectNone"
+  | "reveal"
   | "showAll"
   | "readPicking"
   | "keysAreLoose"
   | "reportFailure"
+  | "pictures"
 >;
 
 export function readingPort(
   view: ItemView & {
     readonly cardMarks: CardMarks;
     readonly cardCoverLayer: CardCoverLayer;
-    readonly mapCamera: Pick<MapCamera, "showAll">;
+    readonly mapCamera: Pick<MapCamera, "showAll" | "reveal">;
+    readonly treeProof: Pick<TreeProofControl, "pictureTones" | "pictureTabs">;
   },
   mapCanvas: Pick<MapCanvas, "mapWindowIsActive" | "cardEls">,
   selection: Pick<
@@ -49,6 +55,7 @@ export function readingPort(
   const { app } = view;
   return {
     cards: (...of) => new LevelCards(...of),
+    pictures: () => pictureReading(app, view.treeProof.pictureTones, view.treeProof.pictureTabs),
     showAll: () => view.mapCamera.showAll(),
     pictureOf: node => {
       const cover = view.cardCoverLayer.coverPictureOf(node);
@@ -82,6 +89,8 @@ export function readingPort(
       selectionState.applySelectionChange(change);
     },
     endPicks: () => void selection.exitMultiSelect("emptyMap"),
+    reveal: card => view.mapCamera.reveal(card),
+    selectNone: () => selectionState.applySelectionChange(selection.setSelected(null), { keepChatImage: true }),
     readPicking: id => void selection.setSelected(id),
     // The map's own card knows every reason and its raw text: its button does it.
     reportFailure: id => {

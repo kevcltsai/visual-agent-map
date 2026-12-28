@@ -18,6 +18,15 @@ import { listedMarks } from "./wander/old-marks.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 
+export const TOO_FAINT = "tests/fixtures/color/too-faint.json";
+/** What was too faint to read when the check of light and dark was made may only leave the list. `was` and `now`: its text before and after. */
+export function faintRefusal(was, now) {
+  if (was === null) return "";
+  if (now === null) return `it removes ${TOO_FAINT}, the list of what is still too faint to read`;
+  const before = JSON.parse(was), worse = Object.entries(JSON.parse(now)).filter(([line, now]) => !(now?.[0] >= before[line]?.[0] && now[1] <= before[line][1])).map(([line, now]) => `${line}: ${now}`);
+  return worse.length ? `${worse.length} line(s) of ${TOO_FAINT} are new or fainter than before. Give them a colour that can be read in light and dark instead:\n${worse.join("\n")}` : "";
+}
+
 // pr: GitHub's pull object; runs: the ci.yml runs of the head commit.
 export function refusal(pr, runs) {
   if (pr.state !== "open") return "the PR is not open";
@@ -266,10 +275,14 @@ async function main(number, checkOnly) {
   if (unpaid) return unpaid;
   const unagreed = removalRefusal(pr.body, goneKeys(words?.patch ?? ""));
   if (unagreed) return unagreed;
-  const at = ref => { try { return Buffer.from(gh(`${repo}/contents/${INVENTORY}?ref=${ref}`).content, "base64").toString("utf8"); } catch (error) { if (/HTTP 404/.test(`${error.stderr}`)) return null; throw error; } };
+  const at = (ref, file = INVENTORY) => { try { return Buffer.from(gh(`${repo}/contents/${file}?ref=${ref}`).content, "base64").toString("utf8"); } catch (error) { if (/HTTP 404/.test(`${error.stderr}`)) return null; throw error; } };
   if (files.some(file => file.filename === INVENTORY || file.previous_filename === INVENTORY)) {
     const lost = goneRefusal(pr.body, at(gh(`${repo}/compare/main...${pr.head.sha}`).merge_base_commit.sha), at(pr.head.sha));
     if (lost) return lost;
+  }
+  if (files.some(file => file.filename === TOO_FAINT || file.previous_filename === TOO_FAINT)) {
+    const fainter = faintRefusal(at(gh(`${repo}/compare/main...${pr.head.sha}`).merge_base_commit.sha, TOO_FAINT), at(pr.head.sha, TOO_FAINT));
+    if (fainter) return fainter;
   }
   const uncounted = beforeRefusal(pr.body, files.some(file => !NOT_PRODUCT.test(file.filename)));
   if (uncounted) return uncounted;

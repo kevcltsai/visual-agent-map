@@ -26,8 +26,11 @@ export function branchAsMap(source: MapDocument, rootId: string): MapDocument {
   // The tabs of a tree are kept by its top card, and the notes of all its cards hold their texts.
   let top = nodes[0];
   for (let up: MapNode | undefined = top; up; up = source.nodes.find(node => node.id === up?.parentId)) top = up;
-  const tabs = isRecord(source.plainTabs) ? source.plainTabs[top.id] : undefined;
-  if (tabs) branch.plainTabs = { [rootId]: clone(tabs) };
+  const stored = isRecord(source.plainTabs) ? source.plainTabs : {};
+  const kept: Record<string, unknown> = stored[top.id] ? { [rootId]: clone(stored[top.id]) } : {};
+  // Those of a picture are kept by the picture, which may come along.
+  for (const { id } of branch.canvasItems ?? []) if (stored[id]) kept[id] = clone(stored[id]);
+  if (Object.keys(kept).length) branch.plainTabs = kept;
   return branch;
 }
 

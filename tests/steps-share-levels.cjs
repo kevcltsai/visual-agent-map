@@ -18,7 +18,7 @@ test('every word the shared reading code can put on a page is in the file, or ne
   const never = ['card_tool_more', 'level_drawn_in_all', 'level_fold_wait', 'map_chat_ghost_label', 'related_cards', 'run_left_again', 'suggested_cards'];
   const shared = /assert\.deepEqual\(inputs, \[([^\]]*)\]\)/.exec(read('tests/suites/sharing-viewer.cjs'))[1].match(/experiences\/visual-map\/levels\/[^']+/g);
   assert.ok(shared.length > 10, 'the list of what the page is built from');
-  const said = new Set(shared.flatMap(file => [...read(file).matchAll(/"ui\.(level_\w+|related_\w+|suggested_\w+|run_\w+|card_\w+|map_chat_\w+)"/g)].map(([, key]) => key)));
+  const said = new Set(shared.flatMap(file => [...read(file).matchAll(/"ui\.(level_\w+|picture_\w+|anchor_\w+|list_\w+|related_\w+|suggested_\w+|run_\w+|card_\w+|map_chat_\w+)"/g)].map(([, key]) => key)));
   assert.deepEqual([...said].filter(key => !LEVEL_WORDS.includes(key)).sort(), never, 'a new word: add it to LEVEL_WORDS, or here when an exported page never says it');
   assert.deepEqual(plain(LEVEL_WORDS.filter(word => !said.has(word))), [], 'a word no page says any more');
 });

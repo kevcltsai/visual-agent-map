@@ -99,7 +99,11 @@ export const SHARE_VIEWER_UI_EXTRA: Readonly<Record<ShareExtraUiLanguage, ShareV
       level_sources_0: "出典 {0} 件",
       level_points_more_0: "ほか {0} 点",
       level_sentence_gap: "。",
-      related_back_0: "「{0}」に戻る"
+      related_back_0: "「{0}」に戻る",
+      picture_ring: "画像とカード",
+      card_cover_missing_0: "[画像は含まれていません]",
+      anchor_label_empty: "アンカー（説明なし）",
+      list_separator: "、"
     },
     tonesLabel: "このツリーの原文とタブ",
     toneOriginal: "原文",
@@ -234,7 +238,11 @@ export const SHARE_VIEWER_UI_EXTRA: Readonly<Record<ShareExtraUiLanguage, ShareV
       level_sources_0: "출처 {0}개",
       level_points_more_0: "{0}개 더",
       level_sentence_gap: ". ",
-      related_back_0: "“{0}”(으)로 돌아가기"
+      related_back_0: "“{0}”(으)로 돌아가기",
+      picture_ring: "이미지와 카드",
+      card_cover_missing_0: "[이미지가 포함되지 않음]",
+      anchor_label_empty: "앵커(설명 없음)",
+      list_separator: ", "
     },
     tonesLabel: "이 트리의 원문과 탭",
     toneOriginal: "원문",
@@ -375,7 +383,11 @@ export const SHARE_VIEWER_UI_EXTRA: Readonly<Record<ShareExtraUiLanguage, ShareV
       level_sources_0: "Fuentes ({0})",
       level_points_more_0: "{0} puntos más",
       level_sentence_gap: ". ",
-      related_back_0: "Volver a «{0}»"
+      related_back_0: "Volver a «{0}»",
+      picture_ring: "Imagen y tarjetas",
+      card_cover_missing_0: "[imagen no incluida]",
+      anchor_label_empty: "Ancla (sin nota)",
+      list_separator: ", "
     },
     tonesLabel: "Original y pestañas de este árbol",
     toneOriginal: "Original",

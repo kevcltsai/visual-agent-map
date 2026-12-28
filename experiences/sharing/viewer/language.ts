@@ -2,6 +2,7 @@
  * Which language a reader sees first (pure, no DOM). Order: the language the reader picked before (stored), the file's
  * `defaultLanguage`, the browser's language list, the original. Only languages the file carries can win.
  */
+import type { SharePayload } from "../share-format";
 
 const sameTag = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
 const findTag = (languages: readonly string[], tag: string): string | undefined => languages.find(l => sameTag(l, tag));
@@ -69,4 +70,11 @@ export function shareReadKey(mapId: unknown, exportedAt: unknown): string | unde
     hash = Math.imul(hash ^ char.codePointAt(0)!, 0x01000193) >>> 0;
   }
   return `vam-read-pos:${hash.toString(16).padStart(8, "0")}`;
+}
+
+/** The name of the map in the language on screen, or as it was written; empty when the file gives none. */
+export function mapTitle(data: Pick<SharePayload, "title" | "translations">, language: string | undefined): string {
+  const translated: unknown = language ? data.translations?.[language]?.title : undefined;
+  for (const title of [translated, data.title]) if (typeof title === "string" && title.trim()) return title.trim();
+  return "";
 }

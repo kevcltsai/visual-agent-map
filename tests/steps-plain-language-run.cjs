@@ -307,13 +307,13 @@ test('a note locked against the AI is not sent; one locked while the call ran is
   assert.ok(!h.sent().includes(h.kids[0].id));
 });
 
-const IMPORTERS = ['experiences/sharing/share-exporter.ts', 'experiences/sharing/share-tones.ts', 'experiences/visual-map/map-export-control.ts'];
+const IMPORTERS = ['experiences/sharing/share-exporter.ts', 'experiences/sharing/share-levels.ts', 'experiences/sharing/share-tones.ts', 'experiences/visual-map/map-export-control.ts'];
 test('no other AI flow reads the text of a tab: the note a flow reads has none of it, and only these modules know its keys', async () => {
   const h = await tree();
   await h.rewrite();
   assert.ok(!JSON.stringify(plain(await h.note(h.root))).includes('白話'));
   const root = path.resolve(__dirname, '..');
-  const allowed = new Set(['core/plain-language/note-store.ts', 'core/plain-language/strip.ts', 'experiences/visual-map/plain-language-run.ts', 'experiences/visual-map/plain-view.ts', 'experiences/visual-map/node-details-sidebar.ts', 'experiences/markdown-context/internal-markers.ts',
+  const allowed = new Set(['core/plain-language/note-store.ts', 'core/plain-language/strip.ts', 'experiences/visual-map/plain-language-run.ts', 'experiences/visual-map/plain-view.ts', 'experiences/visual-map/picture-tones.ts', 'experiences/visual-map/node-details-sidebar.ts', 'experiences/markdown-context/internal-markers.ts',
     // The exported page shows the tabs as the map does; no AI flow imports it (checked below).
     'experiences/visual-map/plain-texts.ts',
     // These two only take the texts of tabs out of what they read.

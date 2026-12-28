@@ -26,7 +26,7 @@ export class LevelSwitch {
   constructor(
     private readonly host: Pick<
       LevelViewHost,
-      "session" | "plugin" | "mapCanvas" | "edgeLayer" | "suspended" | "cardToolbar"
+      "session" | "plugin" | "mapCanvas" | "edgeLayer" | "suspended" | "cardToolbar" | "page"
     >,
     private readonly port: SwitchPort
   ) {}
@@ -43,6 +43,7 @@ export class LevelSwitch {
    * switch, or a name measured again, makes the browser lay out every card.
    */
   place(): void {
+    if (this.host.page) return;
     const { stageEl, zoneEls } = this.host.mapCanvas();
     const { map } = this.host.session();
     const shows = !!stageEl && !!map && !map.aim && !this.host.suspended();

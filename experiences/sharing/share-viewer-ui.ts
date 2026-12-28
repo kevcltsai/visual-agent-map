@@ -24,7 +24,11 @@ export const LEVEL_WORDS = [
   "level_sources_0",
   "level_points_more_0",
   "level_sentence_gap",
-  "related_back_0"
+  "related_back_0",
+  "picture_ring",
+  "card_cover_missing_0",
+  "anchor_label_empty",
+  "list_separator"
 ] as const;
 export type LevelWord = (typeof LEVEL_WORDS)[number];
 
@@ -291,7 +295,11 @@ export const SHARE_VIEWER_UI_DEFAULT: Readonly<ShareViewerUi> = {
     level_sources_0: "Sources ({0})",
     level_points_more_0: "{0} more points",
     level_sentence_gap: ". ",
-    related_back_0: "Back to “{0}”"
+    related_back_0: "Back to “{0}”",
+    picture_ring: "Picture and cards",
+    card_cover_missing_0: "[image not included]",
+    anchor_label_empty: "Anchor (no note)",
+    list_separator: ", "
   },
   tonesLabel: "Original and tabs of this tree",
   toneOriginal: "Original",

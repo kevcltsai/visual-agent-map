@@ -61,7 +61,8 @@ function surfaces() {
     if (!file || /^(tests|scripts)\/|\.generated\.ts$|\.d\.ts$/.test(file) || !fs.existsSync(path.join(root, file))) continue;
     if (file.endsWith('.css')) { pages.push(file); continue; }
     const text = fs.readFileSync(path.join(root, file), 'utf8');
-    for (const [, name] of text.matchAll(/(?<!abstract )\bclass (\w+) extends (?:\w*Modal|\w*View|\w*Window|\w*Dialog)\b/g)) windows.add(name);
+    // LevelView draws on the map itself; it is no view of Obsidian's.
+    for (const [, name] of text.matchAll(/(?<!abstract )\bclass (\w+) extends (?:\w*Modal|(?!LevelView\b)\w*View|\w*Window|\w*Dialog)\b/g)) windows.add(name);
     for (const [, kind] of text.matchAll(/\(class extends (\w*Modal|\w*View)\b/g)) windows.add(`${kind} without a name in ${file}`);
     for (let count = (text.match(/<!doctype html/gi) ?? []).length; count; count--) pages.push(file);
   }

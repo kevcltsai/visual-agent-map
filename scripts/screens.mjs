@@ -27,7 +27,7 @@ function readItems(within) {
   // Hidden, or lying under something solid: the map stays drawn behind the reading view. What a list has scrolled away counts as shown.
   const seen = element => {
     const box = element.getBoundingClientRect();
-    if (box.width <= 1 || box.height <= 1 || getComputedStyle(element).visibility === "hidden") return false;
+    if (box.width <= 1 || box.height <= 1 || getComputedStyle(element).visibility === "hidden" || (!element.closest("details:not([open])") && !element.checkVisibility())) return false;
     for (let at = element; at; at = at.parentElement) if (Number(getComputedStyle(at).opacity) < 0.05) return false;
     const pile = document.elementsFromPoint(box.left + box.width / 2, box.top + box.height / 2), at = pile.indexOf(element);
     return at < 0 || !pile.slice(0, at).some(above => !element.contains(above) && solid(above));
@@ -72,7 +72,7 @@ const WINDOWS = [
   ["做圖文書", command("book-pipeline")], ["完整的 Prompt", command("preview-full-prompt")], ["打開舊版", command("open-old-version")], ["匯入大綱", command("import-outline")],
   ["建立問題樹", command("build-analysis-tree")], ["鍵盤快捷鍵", command("map-keyboard-shortcuts")], ["分享", command("share-map")], ["卡片大綱", command("open-topic-outline")],
   ["切換心智圖", ["心智圖選單", "切換心智圖"]], ["研究這棵樹", ["更多樹的操作", ["淺研究文字＋圖表＋網頁上的圖", "快速研究文字＋圖表＋網頁上的圖"]]], ["筆記風格", ["〔議題的標題〕", "筆記風格…"], "right"], ["卡片設定", ["〔議題的標題〕", "卡片設定…"], "right"],
-  ["沒用到的圖片", command("maintenance"), 5], ["除錯紀錄", command("maintenance"), 8], ["回報問題", setting("還是連不上？")], ["我的風格", setting("我的風格")]
+  ["沒用到的圖片", command("maintenance"), { row: "找出沒用到的圖" }], ["除錯紀錄", command("maintenance"), { row: "開啟 AI 提示監看器" }], ["回報問題", setting("還是連不上？")], ["我的風格", setting("我的風格")]
 ];
 
 /** The page as a file, without Obsidian around it. */
@@ -85,6 +85,18 @@ async function walkThrough({ page, note, look, opens, windows }) {
   const find = names => evaluate(`(() => { for (const name of ${JSON.stringify([names].flat())}) for (const element of [...document.querySelectorAll('body *')].reverse()) { if (![element.getAttribute('aria-label'), element.textContent.trim()].includes(name)) continue; const box = element.getBoundingClientRect(), x = box.left + Math.min(24, box.width / 2), y = box.top + box.height / 2, top = document.elementFromPoint(x, y); if (top && getComputedStyle(element).visibility !== 'hidden' && (element.contains(top) || top.contains(element))) return [x, y]; } return null; })()`);
   const go = async (names, how) => { const at = await find(names); if (at) await press(...at, how); return !!at; };
   const again = async () => { await send("Page.reload"); await page.start(); };
+  if (look === "圖片展開") {
+    await note("圖片展開：整張圖");
+    if (await go("〔有下層的部位〕", { button: "right" })) await note("圖片展開：卡片的右鍵選單", ".menu");
+    await again();
+    // Its own switch; an ordinary tree has none here.
+    if (!(await go("閱讀"))) return;
+    await note("圖片展開的閱讀：第一頁");
+    if (await go("〔有下層的部位〕")) await note("圖片展開的閱讀：展開一個部位");
+    if (await go("〔末端的部位〕")) await note("圖片展開的閱讀：內文");
+    if (await go(["更多卡片動作"])) await note("圖片展開的閱讀：卡片的 ⋯", ".menu");
+    return;
+  }
   if (look === EXPORTED) {
     // The file a user would save, opened by itself, as PR 969 was not: there every card but the first was gone, while the map was right.
     await evaluate("window.saved = []; window.showSaveFilePicker = async () => ({ createWritable: async () => ({ write: async blob => void saved.push(blob), close: async () => {}, abort: async () => {} }) }); 0");
@@ -120,7 +132,8 @@ async function walkThrough({ page, note, look, opens, windows }) {
       await go("〔議題的標題〕");
       if (typeof how === "string") await evaluate(`void ${how}`);
       else for (const [at, one] of how.entries()) if (!(await go(one, at === 0 && more === "right" ? { button: "right" } : undefined))) throw new Error(`the way to the window ${name} stops at ${one}`);
-      if (typeof more === "number") await evaluate(`void document.querySelectorAll(".modal button")[${more}].click()`);
+      // By its name: a new line in the list moves the others down.
+      if (more?.row) await evaluate(`void [...document.querySelectorAll(".modal button")].find(button => button.closest(".setting-item")?.textContent.includes(${JSON.stringify(more.row)})).click()`);
       await page.quiet();
       await note(`視窗：${name}`, name === "卡片大綱" ? "body" : ".modal");
       await again();
@@ -141,16 +154,16 @@ async function walkThrough({ page, note, look, opens, windows }) {
 
 /** The screens of the version in `from`: `{ <screen>: [<item>, …] }`; `only` one way through them; the rest goes to onAppPage. `look(page, <screen>)` may look at each of them on the way. */
 export async function listScreens({ chrome, from = root, pictures, look: alsoLook, only, ...more } = {}) {
-  const { onAppPage } = require("../tests/support-app-page.cjs"), { inventoryVault } = require("../tests/support-inventory-map.cjs");
-  const given = { ...(await inventoryVault()), ...more }, screens = {};
+  const { onAppPage } = require("../tests/support-app-page.cjs"), { inventoryVault, pictureVault } = require("../tests/support-inventory-map.cjs");
+  const given = { ...(await inventoryVault()), ...more }, picture = { ...(await pictureVault()), ...more }, screens = {};
   if (pictures) mkdirSync(pictures, { recursive: true });
-  const settingsOf = { 閱讀: { mapView: "levels" }, 原本的閱讀: { mapView: "levels", readingLook: "tabs" }, 編輯: { mapView: "all" }, [EXPORTED]: { mapView: "levels" } };
+  const settingsOf = { 閱讀: { mapView: "levels" }, 原本的閱讀: { mapView: "levels", readingLook: "tabs" }, 編輯: { mapView: "all" }, 圖片展開: { mapView: "levels" }, [EXPORTED]: { mapView: "levels" } };
   // Several pages at once; the menus are shared out, as each of them starts the map anew.
   const ways = [...Object.keys(settingsOf).map(look => ({ look })), ...[0, 1, 2].map(part => ({ look: "編輯", opens: OPENS.filter((_, at) => at % 3 === part) })), ...[0, 1].map(part => ({ look: "編輯", windows: WINDOWS.filter((_, at) => at % 2 === part) }))];
   await Promise.all(ways.filter(({ look }) => !only || only === look).map(async ({ look, opens, windows }) => {
     const directory = mkdtempSync(join(tmpdir(), "vam-screens-"));
     try {
-      await onAppPage(chrome, directory, { ...given, from, settings: { ...given.settings, ...settingsOf[look] } }, async page => {
+      await onAppPage(chrome, directory, { ...(look === "圖片展開" ? picture : given), from, settings: { ...given.settings, ...settingsOf[look] } }, async page => {
         /** `within`: the part of the page that is this screen; `known`: what stood there before it opened. */
         const note = async (name, within = "body", known = []) => {
           const items = within.list ? (await page.evaluate(within.list)).filter(text => !text.includes("。")).map(text => `按鈕：${text}`) : await page.evaluate(`(${readItems})(${JSON.stringify(within)})`);

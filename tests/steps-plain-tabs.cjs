@@ -604,7 +604,7 @@ test('a tree with only its original has ＋換語氣 in the place of ⋯: one pr
   assert.deepEqual([rest.length, first.children[0].text], [0, translate('en', 'ui.plain_first_add')]);
   assert.deepEqual(['zh-TW', 'zh-CN'].map(language => translate(language, 'ui.plain_first_add')), ['＋換語氣', '＋换语气']);
   let asked = 0;
-  bar.ask = async () => { asked++; return { name: 'A', instruction: 'a' }; };
+  bar.buttons.ask = async () => { asked++; return { name: 'A', instruction: 'a' }; };
   for (const fn of first.listeners.click) fn({ stopPropagation() {} });
   await until(() => h.pv.tabsOf(h.root.id).length === 1, 'the tab is added');
   assert.equal(asked, 1, 'no menu in between');
@@ -669,7 +669,7 @@ test("a tab's ⋯ starts with 改寫這頁 and the number of cards it would writ
 });
 
 test('⋯ has four entries at most and the dialog two fields; a template only fills them', () => {
-  const bar = read('experiences/visual-map/plain-tab-bar.ts');
+  const bar = read('experiences/visual-map/plain-tab-buttons.ts');
   assert.equal(bar.match(/createEl\("button"/g).length, 4, 'the tabs, their 更新 button, ＋換語氣 and ⋯: no chip, no notice');
   for (const language of ['en', 'zh-TW', 'zh-CN'])
     assert.doesNotMatch(translate(language, 'ui.plain_tab_saved_0', 'x'), /全部|Rewrite all/, 'the hint names the entry of ⋯');
@@ -1195,7 +1195,7 @@ const WRITERS = {
   // The map chat: chatTouchesTab asks before each action of a reply; letGo asks keptStands.
   chat: ['chat-action-writer:chatChangeAnchor', 'chat-action-writer:chatSetImageNote', 'chat-action-writer:chatChangeRelation', 'chat-action-writer:chatMoveAnchor', 'chat-action-writer:chatSetAppearance', 'chat-action-writer:chatSetTopicKind', 'chat-action-writer:write', 'chat-action-writer:letGo', 'chat-image-writes:writeCanvas', 'chat-reply-batch:flushChatMapBatch', 'chat-reply-layout:arrangeFolded', 'chat-reply-layout:clearOfPictures', 'chat-reply-layout:layOut', 'topic-move:chatMoveBefore', 'topic-move:chatReorderChildren', 'topic-move:moveTopic'],
   // It changes no tree: folds and places of the whole map, the tabs themselves, a new free item or a new tree of its own.
-  noTree: ['image-drop:insertCanvasImages', 'layout-controls:collapseTo', 'layout-controls:runTidy', 'layout-controls:setLayout', 'layout-controls:toggleCollapsed', 'outline-import:now', 'plain-view:saveTabs', 'plain-view:takeTabOut', 'text-node-layer:addFreeText', 'topic-move:claimToCurrent', 'topic-removal:parkFile'],
+  noTree: ['image-drop:insertCanvasImages', 'layout-controls:collapseTo', 'layout-controls:runTidy', 'layout-controls:setLayout', 'layout-controls:toggleCollapsed', 'outline-import:now', 'plain-tab-steps:write', 'plain-tab-steps:takeOut', 'text-node-layer:addFreeText', 'topic-move:claimToCurrent', 'topic-removal:parkFile'],
   // It takes a picture book tree off the map: only knowledge and question trees have tabs (plain-tab-bar.ts leaves the book out).
   bookTree: ['book-tree-removal:removeBookTree'],
   // A run the user started on the original: it finishes, whatever is shown now.

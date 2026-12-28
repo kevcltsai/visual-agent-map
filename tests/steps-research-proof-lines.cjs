@@ -1,4 +1,4 @@
-// Packet 4b: the proofread shown to the user: the 校對中 stage, the completion lines (single and batch) and the consumers that print them.
+// Packet 4b: the proofread shown to the user: the 核對中 stage, the completion lines (single and batch) and the consumers that print them.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -16,62 +16,62 @@ const skip = (phase, reason, over = {}) => o({ skipped: { phase, reason }, ...ov
 test('single card lines, zh-TW: every outcome', () => {
   setUiLanguage('zh-TW');
   const line = outcome => researchProofLine([outcome]);
-  assert.equal(line(o()), '校對：沒有發現問題');
-  assert.equal(line(o({ fixed: 2 })), '校對：修正 2 處');
-  assert.equal(line(o({ fixed: 2, unverified: 1 })), '校對：修正 2 處，1 處沒有查證到');
-  assert.equal(line(o({ fixed: 2, unverified: 1, unreadable: 3 })), '校對：修正 2 處，1 處沒有查證到，3 個來源沒有核對到');
-  assert.equal(line(o({ unverified: 1 })), '校對：1 處沒有查證到');
-  assert.equal(line(o({ unreadable: 2 })), '校對：2 個來源沒有核對到');
-  assert.equal(line(o({ noSources: true })), '校對：沒有可核對的來源，所以沒有校對');
-  assert.equal(line(skip('proof', 'timeout')), '未校對（逾時），筆記已保留');
-  assert.equal(line(skip('proof', 'stopped')), '未校對（已停止），筆記已保留');
-  assert.equal(line(skip('fix', 'refused')), '校對發現問題，但沒有修正（修正沒有通過檢查），筆記已保留');
-  assert.equal(line(skip('fix', 'edited')), '校對發現問題，但沒有修正（筆記在校對期間被修改），筆記已保留');
+  assert.equal(line(o()), '核對：沒有發現問題');
+  assert.equal(line(o({ fixed: 2 })), '核對：修正 2 處');
+  assert.equal(line(o({ fixed: 2, unverified: 1 })), '核對：修正 2 處，1 處沒有查證到');
+  assert.equal(line(o({ fixed: 2, unverified: 1, unreadable: 3 })), '核對：修正 2 處，1 處沒有查證到，3 個來源沒有核對到');
+  assert.equal(line(o({ unverified: 1 })), '核對：1 處沒有查證到');
+  assert.equal(line(o({ unreadable: 2 })), '核對：2 個來源沒有核對到');
+  assert.equal(line(o({ noSources: true })), '核對：沒有來源可以對，所以沒有核對');
+  assert.equal(line(skip('proof', 'timeout')), '未核對（逾時），筆記已保留');
+  assert.equal(line(skip('proof', 'stopped')), '未核對（已停止），筆記已保留');
+  assert.equal(line(skip('fix', 'refused')), '核對發現問題，但沒有修正（修正沒有通過檢查），筆記已保留');
+  assert.equal(line(skip('fix', 'edited')), '核對發現問題，但沒有修正（筆記在核對期間被修改），筆記已保留');
   // A fix that was not written is never reported as written, even when the counts were filled in.
-  assert.equal(line(skip('fix', 'locked', { fixed: 3, unverified: 2 })), '校對發現問題，但沒有修正（筆記在校對期間被鎖定），筆記已保留');
+  assert.equal(line(skip('fix', 'locked', { fixed: 3, unverified: 2 })), '核對發現問題，但沒有修正（筆記在核對期間被鎖定），筆記已保留');
   for (const reason of ['failed', 'timeout', 'stopped', 'bad_reply', 'budget', 'too_long', 'edited', 'locked', 'gone', 'refused'])
-    assert.ok(line(skip('proof', reason)).startsWith('未校對（') && !/ui\./.test(line(skip('proof', reason))), reason);
+    assert.ok(line(skip('proof', reason)).startsWith('未核對（') && !/ui\./.test(line(skip('proof', reason))), reason);
 });
 
 test('unchanged problems and unverified checks: the line never says no problems were found', () => {
   setUiLanguage('zh-TW');
-  assert.equal(researchProofLine([o({ unchanged: 1 })]), '校對：1 處疑似問題沒有更動');
-  assert.equal(researchProofLine([o({ unverified: 2, unchanged: 1 })]), '校對：2 處沒有查證到，1 處疑似問題沒有更動');
-  assert.equal(researchProofLine([o({ unchanged: 1, unreadable: 2 })]), '校對：1 處疑似問題沒有更動，2 個來源沒有核對到');
-  assert.equal(researchProofLine([o({ unchanged: 1 }), o({ unchanged: 2 }), o()]), '校對：3 處疑似問題沒有更動');
-  assert.equal(researchProofLine([o({ unverified: 1 }), o({ unverified: 2 }), o()]), '校對：3 處沒有查證到');
-  assert.equal(researchProofLine([o(), o()]), '校對：沒有發現問題');
+  assert.equal(researchProofLine([o({ unchanged: 1 })]), '核對：1 處疑似問題沒有更動');
+  assert.equal(researchProofLine([o({ unverified: 2, unchanged: 1 })]), '核對：2 處沒有查證到，1 處疑似問題沒有更動');
+  assert.equal(researchProofLine([o({ unchanged: 1, unreadable: 2 })]), '核對：1 處疑似問題沒有更動，2 個來源沒有核對到');
+  assert.equal(researchProofLine([o({ unchanged: 1 }), o({ unchanged: 2 }), o()]), '核對：3 處疑似問題沒有更動');
+  assert.equal(researchProofLine([o({ unverified: 1 }), o({ unverified: 2 }), o()]), '核對：3 處沒有查證到');
+  assert.equal(researchProofLine([o(), o()]), '核對：沒有發現問題');
   setUiLanguage('en');
-  assert.equal(researchProofLine([o({ unchanged: 2 })]), 'Proofread: 2 possible problems left unchanged');
-  assert.equal(researchProofLine([o({ unverified: 2 })]), 'Proofread: 2 not verified');
-  assert.equal(researchProofLine([skip('fix', 'too_long')]), 'Proofread found problems but did not fix them (the note is too long); the note is kept');
+  assert.equal(researchProofLine([o({ unchanged: 2 })]), 'Checked against sources: 2 possible problems left unchanged');
+  assert.equal(researchProofLine([o({ unverified: 2 })]), 'Checked against sources: 2 not verified');
+  assert.equal(researchProofLine([skip('fix', 'too_long')]), 'The check found problems but did not fix them (the note is too long); the note is kept');
   setUiLanguage('zh-CN');
-  assert.equal(researchProofLine([o({ unchanged: 2 })]), '校对：2 处疑似问题没有更改');
-  assert.equal(researchProofLine([skip('proof', 'too_long')]), '未校对（笔记太长），笔记已保留');
+  assert.equal(researchProofLine([o({ unchanged: 2 })]), '核对：2 处疑似问题没有更改');
+  assert.equal(researchProofLine([skip('proof', 'too_long')]), '未核对（笔记太长），笔记已保留');
   setUiLanguage('zh-TW');
-  assert.equal(researchProofLine([skip('proof', 'too_long')]), '未校對（筆記太長），筆記已保留');
+  assert.equal(researchProofLine([skip('proof', 'too_long')]), '未核對（筆記太長），筆記已保留');
 });
 
 test('single card lines, en and zh-CN exist and read as one sentence', () => {
   setUiLanguage('en');
-  assert.equal(researchProofLine([o({ fixed: 2, unverified: 1 })]), 'Proofread: 2 fixed, 1 not verified');
-  assert.equal(researchProofLine([skip('proof', 'timeout')]), 'Not proofread (time limit reached); the note is kept');
+  assert.equal(researchProofLine([o({ fixed: 2, unverified: 1 })]), 'Checked against sources: 2 fixed, 1 not verified');
+  assert.equal(researchProofLine([skip('proof', 'timeout')]), 'Not checked against sources (time limit reached); the note is kept');
   setUiLanguage('zh-CN');
-  assert.equal(researchProofLine([o({ fixed: 2 })]), '校对：修正 2 处');
+  assert.equal(researchProofLine([o({ fixed: 2 })]), '核对：修正 2 处');
   setUiLanguage('zh-TW');
 });
 
 test('batch lines give counts, not a line per card; nothing for no proofread card', () => {
   setUiLanguage('zh-TW');
   assert.equal(researchProofLine([]), undefined);
-  assert.equal(researchProofLine([o(), o(), o()]), '校對：沒有發現問題');
-  assert.equal(researchProofLine([o({ claimsRemoved: 2 })]), '校對：拿掉 2 處在網頁上找不到的內容');
-  assert.equal(researchProofLine([o({ claimsRemoved: 2 }), o({ unverified: 1 })]), '校對：拿掉 2 處在網頁上找不到的內容，1 處沒有查證到');
-  assert.equal(researchProofLine([o({ compared: 4, unreadable: 1 })]), '校對：沒有發現問題', 'a picture address that did not open rests under no sentence');
-  assert.equal(researchProofLine([o({ fixed: 2, unverified: 1 }), o({ fixed: 1, unreadable: 2 }), o()]), '校對：修正 3 處，1 處沒有查證到，2 個來源沒有核對到');
-  assert.equal(researchProofLine([o({ noSources: true }), o({ noSources: true }), o()]), '校對：2 張沒有可核對的來源，沒有校對');
-  assert.equal(researchProofLine([skip('proof', 'timeout'), skip('proof', 'budget'), o({ fixed: 1 })]), '校對：修正 1 處，2 張未校對，筆記已保留');
-  assert.equal(researchProofLine([skip('fix', 'refused', { fixed: 4, unchanged: 2 }), o()]), '校對：1 張發現問題但沒有修正，筆記已保留');
+  assert.equal(researchProofLine([o(), o(), o()]), '核對：沒有發現問題');
+  assert.equal(researchProofLine([o({ claimsRemoved: 2 })]), '核對：拿掉 2 處在網頁上找不到的內容');
+  assert.equal(researchProofLine([o({ claimsRemoved: 2 }), o({ unverified: 1 })]), '核對：拿掉 2 處在網頁上找不到的內容，1 處沒有查證到');
+  assert.equal(researchProofLine([o({ compared: 4, unreadable: 1 })]), '核對：沒有發現問題', 'a picture address that did not open rests under no sentence');
+  assert.equal(researchProofLine([o({ fixed: 2, unverified: 1 }), o({ fixed: 1, unreadable: 2 }), o()]), '核對：修正 3 處，1 處沒有查證到，2 個來源沒有核對到');
+  assert.equal(researchProofLine([o({ noSources: true }), o({ noSources: true }), o()]), '核對：2 張沒有來源可以對，沒有核對');
+  assert.equal(researchProofLine([skip('proof', 'timeout'), skip('proof', 'budget'), o({ fixed: 1 })]), '核對：修正 1 處，2 張未核對，筆記已保留');
+  assert.equal(researchProofLine([skip('fix', 'refused', { fixed: 4, unchanged: 2 }), o()]), '核對：1 張發現問題但沒有修正，筆記已保留');
   assert.equal(researchProofLine([skip('proof', 'timeout'), skip('proof', 'failed')]).split('\n').length, 1);
 });
 
@@ -128,7 +128,7 @@ async function harness({ script = {}, depth = 'normal' } = {}) {
   return { host, view, node, log, mapDoc, hydrate, store, request, start, note: () => repo.readNote(node.path, mapDoc) };
 }
 
-test('校對中 begins after the write and ends on success, with the note readable while it shows', async () => {
+test('核對中 begins after the write and ends on success, with the note readable while it shows', async () => {
   const h = await harness({ script: { proof: () => ({ checks: [check()], prior: [] }), fix: () => ({ edits: [{ id: 'C1', chapter: 2, quote: SENTENCE, replacement: 'The tower was built in 1503 by the guild.' }] }) } });
   await (await h.start()).finished;
   await h.log.pending;
@@ -138,7 +138,7 @@ test('校對中 begins after the write and ends on success, with the note readab
   assert.equal(h.store.get(h.node.path), undefined, 'nothing is left showing');
 });
 
-test('校對中 ends when the proofread fails and when Stop ends it, keeping the note', async () => {
+test('核對中 ends when the proofread fails and when Stop ends it, keeping the note', async () => {
   const failing = await harness({ read: true, script: { proof: () => { throw new Error('boom'); } } });
   await (await failing.start()).finished;
   assert.ok(failing.log.stages.some(s => s.startsWith('end:proof-')));
@@ -156,7 +156,7 @@ test('校對中 ends when the proofread fails and when Stop ends it, keeping the
   assert.deepEqual(JSON.parse(JSON.stringify(stopping.log.done[0].proof.skipped)), { phase: 'proof', reason: 'stopped' });
 });
 
-test('Quick (簡要) shows no 校對中 and its result has no proof, so no line', async () => {
+test('Quick (簡要) shows no 核對中 and its result has no proof, so no line', async () => {
   const h = await harness({ depth: 'fast' });
   await (await h.start()).finished;
   assert.ok(!h.log.stages.includes('stage:proof'));
@@ -164,8 +164,8 @@ test('Quick (簡要) shows no 校對中 and its result has no proof, so no line'
   assert.equal(researchProofLine(h.log.done.map(r => r.proof).filter(Boolean)), undefined);
 });
 
-test('the card and progress views name the stage 校對中 (all three languages)', () => {
-  for (const [lang, text] of [['en', 'Ready to read, proofreading'], ['zh-TW', '可以先看，校對中'], ['zh-CN', '可以先看，校对中']]) assert.ok(read(`i18n/${lang}.ts`).includes(`"ui.research_stage_proof": "${text}"`), `${lang}: what the user can do comes first, a card cuts the end off`);
+test('the card and progress views name the stage 核對中 (all three languages)', () => {
+  for (const [lang, text] of [['en', 'Ready to read, checking against sources'], ['zh-TW', '可以先看，核對中'], ['zh-CN', '可以先看，核对中']]) assert.ok(read(`i18n/${lang}.ts`).includes(`"ui.research_stage_proof": "${text}"`), `${lang}: what the user can do comes first, a card cuts the end off`);
   assert.match(read('experiences/visual-map/research-stage-clock.ts'), /case "proof":\s*return t\("ui\.research_stage_proof"\)/);
   assert.match(read('experiences/visual-map/research-progress.ts'), /"charts" \| "proof"/);
 });
@@ -197,8 +197,8 @@ test('the consumers: tally, map chat, notices and topic chat', () => {
 
 test('the settings text names the proofread and the shared time limit; the research depth setting is gone', () => {
   const tw = read('i18n/zh-TW.ts'), en = read('i18n/en.ts'), cn = read('i18n/zh-CN.ts');
-  assert.ok(tw.includes('寫作一段時間；校對和修正合起來另有同樣長的時間。'));
-  assert.ok(en.includes('the proofread and fix together get the same amount again'));
-  assert.ok(cn.includes('校对和修正合起来另有同样长的时间'));
+  assert.ok(tw.includes('寫作一段時間；核對和修正合起來另有同樣長的時間。'));
+  assert.ok(en.includes('the check against sources and its fixes together get the same amount again'));
+  assert.ok(cn.includes('核对和修正合起来另有同样长的时间'));
   for (const text of [tw, en, cn]) assert.ok(!text.includes('ui.settings_research_depth'));
 });

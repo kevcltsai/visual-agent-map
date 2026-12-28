@@ -2254,6 +2254,25 @@ export const en = {
   "ui.ai_exchanges": "AI exchanges",
   "ui.add_diagrams_after_research": "Add diagrams after research",
   "ui.record_ai_exchanges": "Record AI exchanges",
+  "ui.record_out": "Move VAM's data out of the notes",
+  "ui.record_out_intro_0":
+    "This changes {0} notes: the properties only VAM uses and the links to parent and child cards go, and this map's Map.md keeps them instead. Your text, your summaries and your own properties stay as they are.",
+  "ui.record_out_start": "Move out",
+  "ui.record_out_done_0": "VAM's data is out of {0} notes.",
+  "ui.record_out_lost":
+    'Afterwards the graph view no longer joins parent and child cards, a note has no link back to its parent, and tables made from those properties are empty. The undo steps of this map end here. If you open this map on another computer too, update VAM there first. To go back, press "Put VAM\'s data back in the notes" in the same menu.',
+  "ui.record_back": "Put VAM's data back in the notes",
+  "ui.record_back_intro_0":
+    "This writes VAM's properties and the links to parent and child cards back into {0} notes, as they were before. What you wrote since stays. The undo steps of this map end here.",
+  "ui.record_back_start": "Put back",
+  "ui.record_back_done_0": "VAM's data is back in {0} notes.",
+  "ui.record_left_0":
+    "These notes stay as they are, because their properties cannot be read, an older VAM made them, or their files are missing: {0}",
+  "ui.record_busy": "AI is still working on this map. Wait until it is done or stop it, then try again.",
+  "ui.record_not_kept":
+    "The backup could not be saved, so no note was changed. Check that the disk has room, then try again.",
+  "ui.record_not_written":
+    "A note could not be written. Nothing is lost: Map.md still has all of VAM's data. Try again.",
   "ui.when_enabled_the_20_most_recent_full_requests_and_raw_replie":
     "When enabled, the 1,000 most recent full requests and raw replies are saved in this Vault's plugin folder. They may contain private notes. View and clear them in the debug log.",
   "ui.up_to_20_exchanges_are_stored_in_this_vault_s_plugin_folder":

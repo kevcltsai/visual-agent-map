@@ -16,6 +16,8 @@ export interface MapActionsMenu {
   /** The AI's waiting suggestions for the tree: the way back to them once their bar is closed. Null: none wait. */
   proposals: { count: number; open: () => void } | null;
   organize: () => void;
+  /** VAM's own data about the cards: out of the notes, or back in them. Null: neither can be done with this map. */
+  record: { back: boolean; open: () => void } | null;
   repair: () => void;
   shortcuts: () => void;
   /** Only without a map: on one, 「回報問題」 stands beside 說明 (map-legend.ts). Absent too where there is nowhere to send it to. */
@@ -48,6 +50,8 @@ export function fillMapActions(menu: Menu, extra: readonly MapActionItem[] | und
     if (run.proposals) add(t("ui.tree_proposals_bar_0", run.proposals.count), "list-checks", run.proposals.open);
     menu.addSeparator();
     add(t("ui.organize"), "folder-tree", run.organize);
+    if (run.record?.back) add(t("ui.record_back"), "undo-2", run.record.open);
+    else if (run.record) add(t("ui.record_out"), "package-open", run.record.open);
   }
   add(t("ui.repair_missing_mind_map"), "wrench", run.repair);
   add(t("ui.keyboard_shortcuts"), "keyboard", run.shortcuts);

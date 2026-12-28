@@ -51,3 +51,17 @@ export function setFrontmatterKeys(content: string, values: Record<string, Front
     if (!written.has(key) && value !== null) kept.push(...render(key, value));
   return `---${eol}${kept.join(eol)}${eol}---${content.slice(match[0].length)}`;
 }
+/** The note's pending title suggestion from its frontmatter; nothing unless all three keys are non-empty text. */
+export function readTitleSuggestion(fm: Record<string, unknown>): {
+  titleSuggestion?: { title: string; reason: string; for: string };
+} {
+  const { "title-suggestion": title, "title-suggestion-reason": reason, "title-suggestion-for": forTitle } = fm;
+  return typeof title === "string" &&
+    title &&
+    typeof reason === "string" &&
+    reason &&
+    typeof forTitle === "string" &&
+    forTitle
+    ? { titleSuggestion: { title, reason, for: forTitle } }
+    : {};
+}

@@ -48,6 +48,8 @@ export class PendingNotes {
   private readonly writing = new Map<string, Promise<void>>();
   /** Where the copies are kept; without it (a test) they live in memory only. */
   store?: UnfinishedWork<PendingCopy>;
+  /** Such a note as the program reads it, with what its map keeps of it (core/card-store.ts). */
+  joined?: (path: string, text: string) => string;
 
   constructor(
     private readonly app: () => App,
@@ -56,6 +58,10 @@ export class PendingNotes {
 
   /** The text of a note whose file is not written yet. A file that is there always wins. */
   text(path: string): string | undefined {
+    const text = this.fileText(path);
+    return text === undefined ? undefined : (this.joined?.(path, text) ?? text);
+  }
+  private fileText(path: string): string | undefined {
     const note = this.texts.get(path);
     return note && !(this.app().vault.getAbstractFileByPath(path) instanceof TFile) ? note.text : undefined;
   }
@@ -93,7 +99,7 @@ export class PendingNotes {
   write(path: string): Promise<void> {
     const under = this.writing.get(path);
     if (under) return under;
-    const text = this.text(path);
+    const text = this.fileText(path);
     // A plugin that is being unloaded stops here; the next start goes on.
     if (text === undefined || this.stopped()) return Promise.resolve();
     const write = this.app()

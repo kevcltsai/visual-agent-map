@@ -47,7 +47,7 @@ export class NoteBackups {
   }
 
   /** A name for this computer, made once and kept on it: the vault may be open on another one at the same time. */
-  private get computer(): string {
+  get computer(): string {
     if (this.device) return this.device;
     const storage = this.plugin.app as DeviceStorage | undefined;
     const kept = storage?.loadLocalStorage?.(DEVICE_SLOT);

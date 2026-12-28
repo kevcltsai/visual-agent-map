@@ -183,7 +183,7 @@ export function derivedLabelLanguage(content: string, fm: Record<string, unknown
 /** Where a card stands on its map: the lines a note of a map that keeps its own data does without. */
 const PLACE_LINE = /^- (?:所屬主題|所屬心智圖|母議題|子議題|Topic|Mind map|Parent topic|Child topics)[：:]/;
 /** The note without those lines, and without the block when it holds nothing else. */
-function withoutPlaceLines(content: string): string {
+export function withoutPlaceLines(content: string): string {
   const start = content.indexOf(REFERENCE_START);
   const end = content.indexOf(REFERENCE_END, start);
   if (start < 0 || end < 0) return content;

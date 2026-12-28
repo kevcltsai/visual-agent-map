@@ -19,6 +19,14 @@ export class UnfinishedWork<T extends { id: string }> {
     await this.adapter.write(`${file}.writing`, JSON.stringify(work));
     await this.adapter.rename(`${file}.writing`, file);
   }
+  /** What is stored under `id` now, or null when it cannot be read back. */
+  async kept(id: string): Promise<T | null> {
+    try {
+      return this.read(JSON.parse(await this.adapter.read(this.fileOf(id))));
+    } catch {
+      return null;
+    }
+  }
   async done(id: string): Promise<void> {
     // The second is there when the work was kept again under its own id.
     for (const file of [this.fileOf(id), `${this.fileOf(id)}.writing`])

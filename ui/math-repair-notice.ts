@@ -4,10 +4,15 @@ import { undoMathRepair, type MathRepairResult } from "../experiences/visual-map
 import { t } from "../i18n";
 import { backgroundResultNotice } from "./background-run";
 
-/** Says what a repair of the formulas did. It changed many notes at once and no map holds that step, so its Undo stays until it is clicked away. */
-export function mathRepairNotice(vault: Vault, { changed, skipped, unsaved, written }: MathRepairResult): void {
+/** Says what a repair of the formulas, or of the diagrams, did. It changed many notes at once and no map holds that step, so its Undo stays until it is clicked away. */
+export function mathRepairNotice(vault: Vault, result: MathRepairResult, diagrams = false): void {
+  const { changed, skipped, unsaved, written } = result;
   const said = [
-    skipped ? t("ui.fix_math_done_0_1", changed, skipped) : t("ui.fix_math_done_0", changed),
+    diagrams
+      ? t("ui.fix_diagrams_done_0", changed) + (skipped ? t("ui.fix_diagrams_skipped_0", skipped) : "")
+      : skipped
+        ? t("ui.fix_math_done_0_1", changed, skipped)
+        : t("ui.fix_math_done_0", changed),
     ...(unsaved ? [t("ui.fix_math_unsaved_0", unsaved)] : [])
   ].join("\n");
   if (!written.length) return void new Notice(said);

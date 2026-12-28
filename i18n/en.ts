@@ -165,6 +165,9 @@ export const en = {
   "ui.command_repair_note_display_desc": "A card's note does not have VAM's look: puts it back right away.",
   "ui.command_fix_math": "Fix math formulas in notes",
   "ui.command_fix_math_desc": "Formulas show as plain code. Tells you first how many notes will change.",
+  "ui.command_fix_diagrams": "Draw diagrams that turned into text",
+  "ui.command_fix_diagrams_desc":
+    "A diagram with colours was kept as code. Lists the notes first; the diagrams come back without colours.",
   "ui.command_organize_folders": "Organize workspace folders",
   "ui.command_organize_folders_desc":
     "Maps from an early version are in the old folder. Shows what will move before it moves anything.",
@@ -1450,6 +1453,14 @@ export const en = {
   "ui.fix_math_unsaved_0": "{0} note(s) could not be backed up, so they were not changed.",
   "ui.fix_math_undone_0": "Put {0} note(s) back as they were.",
   "ui.fix_math_undone_0_1": "Put {0} note(s) back as they were; {1} changed since, so they were left alone.",
+  "ui.fix_diagrams_none": "No diagram that can be drawn again was found in the card notes.",
+  "ui.fix_diagrams_preview_0":
+    "Diagrams come back in {0} note(s), without their colours. A coloured diagram you kept as code on purpose is drawn too. Nothing else changes, and you can undo it.",
+  "ui.fix_diagrams_start": "Draw them",
+  "ui.fix_diagrams_done_0": "Diagrams are drawn again in {0} note(s).",
+  "ui.fix_diagrams_skipped_0": " {0} changed since the list was made and were left alone.",
+  "ui.fix_diagrams_unavailable":
+    "Obsidian cannot read diagrams right now, so nothing was checked. Restart Obsidian and try again.",
   "ui.organize_workspace_folders": "Organize workspace folders",
   "ui.organize_nothing_to_do": "No maps in the legacy Topics folder need organizing.",
   "ui.organize_only_skipped_0": "Nothing can be moved: {0} unreadable map(s) were skipped and left untouched.",
@@ -3548,6 +3559,12 @@ export const en = {
   "ui.map_chat_start_outline_when": "Paste headings you already have",
   "ui.map_chat_start_file": "Import a mind map file…",
   "ui.map_chat_start_file_when": "Bring one over from OPML or FreeMind",
+  "ui.map_chat_diagram_plain_0":
+    ". Diagrams kept as text, because VAM cannot draw them as written (a way of colouring it cannot take out, a link, a web tag, an icon, or a mistake in the code): {0}",
+  "ui.map_chat_diagram_colors_0": ". Colours taken out of diagrams, which are drawn without them: {0}",
+  "ui.map_chat_pictures_blocked_0":
+    ". Pictures not shown, because the file is missing or VAM could not confirm where they come from: {0}",
+  "ui.map_chat_code_blocked": ". Some code blocks or web tags are kept as plain text",
   "ui.map_growing_0_1": "{0} cards so far. Writing the branch “{1}”",
   "ui.map_growing_stopped_0": "Stopped. The {0} finished cards stay on the map; it is not complete.",
   "ui.map_growing_done_0": "{0} cards written. Finishing…",

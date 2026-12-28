@@ -2457,6 +2457,21 @@ integrationTest('legacy goal, relevance and marker keys survive a topic rename, 
   for (const key of ['relevance-tier', 'relevance-manual', 'relevance-reason', 'x-custom']) assert.deepEqual(toggledFm[key], noteKeys[key], `after a toggle: ${key}`);
   assert.deepEqual([...(await repo.readNote(renamed)).markers], ['done', 'star']);
 });
+integrationTest('diagrams that were made text are drawn again in the notes, listed first, saved first, and undone byte for byte', async () => {
+  const { repo, contents, app } = fixture();
+  const { planMathRepair, applyMathRepair, undoMathRepair, repairNoteDiagrams } = load('experiences/visual-map/math-repair.ts');
+  const a = await topicNote(repo, 'A', 'model-a', 'map-a'); const b = await topicNote(repo, 'B', 'model-a', 'map-b');
+  contents.set(a.path, contents.get(a.path) + '\n```text\nflowchart TD\n  A --> B\n  style A fill:#f00\n```\n\n\\(keep\\)\n');
+  const [oldA, oldB] = [contents.get(a.path), contents.get(b.path)], files = await repo.markedFiles('agent-map-node'), saved = [];
+  const plan = await planMathRepair(app.vault, files, text => repairNoteDiagrams(text, async () => 'ok'));
+  assert.deepEqual([plan.items.map(item => item.file.path).join(), contents.get(a.path) === oldA], [a.path, true]);
+  const result = await applyMathRepair(app.vault, plan, async (path, text) => { saved.push([path, text === oldA]); return { ok: true }; });
+  assert.deepEqual([result.changed, plain(saved)], [1, [[a.path, true]]]);
+  assert.equal(contents.get(a.path), oldA.replace('```text', '```mermaid').replace('  style A fill:#f00\n', ''));
+  assert.equal(contents.get(b.path), oldB);
+  await undoMathRepair(app.vault, result.written);
+  assert.equal(contents.get(a.path), oldA);
+});
 integrationTest('math repair rewrites note bodies only, skips changed notes, and is idempotent', async () => {
   const { repo, contents, files, app } = fixture();
   const { planMathRepair, applyMathRepair, undoMathRepair, repairNoteMath } = load('experiences/visual-map/math-repair.ts');

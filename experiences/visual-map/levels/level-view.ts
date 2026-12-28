@@ -955,13 +955,13 @@ export class LevelView {
     const goesOn = this.way.goesOn(tree, id, each => !!this.cards.of(each).own, this.looseAfter(id));
     return goesOn.map(next => ({ ...next, title: this.cards.titleOf(next.id) }));
   }
-  /** What a page is opened for: a part of its text, or, coming back from a text, its card. */
+  /** What a page is opened for: a part of its text (never sought on a page without one: it would open itself forever), or, coming back, its card. */
   private arrive(flow: Flow, texts: readonly Promise<void>[]): void {
     const { part, from } = this.arriving ?? {};
     this.arriving = null;
     if (from && this.show !== "related") flow.root.querySelector(cardOn(from))?.scrollIntoView?.({ block: "nearest" });
     const { page } = this;
-    if (part === undefined) return;
+    if (part === undefined || !this.readsText) return;
     void Promise.allSettled(texts).then(() => {
       if (this.page === page) flow.toPart(part);
     });

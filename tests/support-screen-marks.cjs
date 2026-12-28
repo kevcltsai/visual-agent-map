@@ -65,6 +65,7 @@ function openView(disk, setUp = () => {}) {
   // What starts an AI, or takes off a lock the user set, does nothing here: a mark must also go for someone who wants neither.
   for (const [part, starts] of [[view.researchStatus, ['researchAgain', 'renderRetry']], [view.researchBar, ['finishRest', 'chooseProof', 'chooseAgain']], [view.researchStatus.trust, ['openPicker']], [view.topicChatWindows.cardAi, ['pick']], [view.aiLockControl, ['setAiLock']]])
     for (const name of starts) { if (typeof part[name] !== 'function') throw new Error(`${name} is gone: name what does it now`); part[name] = () => {}; }
+  plugin.bookAiBlocked ??= () => true;
   view.uiParts.openMapModal = modal => modal.open();
   if (disk.book) openBook(disk, view, plugin);
   setUp(view, plugin);

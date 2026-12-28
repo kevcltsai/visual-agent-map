@@ -1,0 +1,332 @@
+'use strict';
+// 核對 on its own: from "check this card" to what the user is shown, what the note file has, and how often the AI was asked. The real run, the
+// real repository and the real write path; the AI and the web are doubles. The judge below answers from what the test says each page holds.
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { load, core, fixture, DEFAULT_SETTINGS } = require('./support.cjs');
+const { NoteChecks } = load('experiences/visual-map/note-check-run.ts');
+const { AiNoteWriter } = load('experiences/visual-map/ai-note-write.ts');
+const { noteUndoStep } = load('experiences/visual-map/note-undo.ts');
+const { trustLevel } = load('core/card-trust.ts');
+const { noteCheckCalls } = load('core/research-calls.ts');
+const { fullyResearched, keepsFullResearch } = load('core/card-depth.ts');
+
+const MAP = 'Agent Workspace/Topics/map-a/Map.md';
+const A = 'https://e.org/a', B = 'https://e.org/b', FOUND = 'https://found.org/x';
+const forever = signal => new Promise((_, reject) => signal.addEventListener('abort', () => reject(new Error('aborted'))));
+const plain = value => JSON.parse(JSON.stringify(value));
+
+/**
+ * `pages`: address to text. `judge`: what the AI answers for a sentence, { verdict, says?, quotes?: [[address, words]] }; without one: the same when a page has
+ * the sentence word for word, else absent. `fixes`: a sentence to its better one. `found`: what the search tool returns.
+ */
+async function world({ summary = 'Towers.', detail = '', preview, pages = {}, judge = {}, fixes = {}, found = [], names = found, recheck = () => 'same', fail = {}, title = 'Tower', patch = {}, language = 'en' } = {}) {
+  const { repo, app, contents } = fixture('en');
+  const map = { id: 'map-a', title: 'map-a', version: 1, nodes: [], viewport: { x: 0, y: 0, zoom: 1 } };
+  await repo.ensureTopicFolders('Agent Workspace/Topics/map-a');
+  await app.vault.create(MAP, core.serializeMap(map));
+  const node = await repo.createNote(title, 'gpt-6-luna', map, MAP, 'workspace');
+  map.nodes.push(node);
+  await repo.saveMap(MAP, map);
+  await repo.updateNote(node.path, { summary, detail, ...(preview === undefined ? {} : { previewSection: preview }), ...patch });
+  const log = { calls: [], opened: [], failures: [], steps: [] };
+  const hooks = {};
+  const judged = ({ id, text }, sources) => {
+    const key = Object.keys(judge).find(words => text.includes(words));
+    const said = key === undefined ? undefined : judge[key];
+    if (said) {
+      const proofs = (said.quotes ?? []).flatMap(([url, quote]) => { const source = sources.find(item => item.url === url); return source ? [{ source: source.id, quote }] : []; });
+      return proofs.length || !said.quotes ? { id, verdict: said.verdict, proofs, year: '', says: said.says ?? '' } : { id, verdict: 'absent', proofs: [], year: '', says: '' };
+    }
+    const page = sources.find(source => source.text?.includes(text));
+    return page ? { id, verdict: 'same', proofs: [{ source: page.id, quote: text }], year: '', says: '' } : { id, verdict: 'absent', proofs: [], year: '', says: '' };
+  };
+  const aiCalls = {
+    run: async (prepared, options, finish) => {
+      const { topic } = options, { input } = prepared;
+      const kind = topic === 'Note check' ? 'compare' : topic === 'Note check search' ? 'search' : topic.endsWith('recheck') ? 'recheck' : 'fix';
+      log.calls.push({ kind, input, options });
+      const at = log.calls.filter(call => call.kind === kind).length;
+      await hooks[kind]?.(at, options);
+      if (fail[kind]?.(at)) throw new Error(`${kind} is down`);
+      if (kind === 'search') {
+        options.task.onWebSearchEvent({ method: 'item/completed', params: { item: { type: 'webSearch', action: { type: 'search', structured: true, urls: found } } } });
+        return finish(JSON.stringify({ pages: names }), {});
+      }
+      if (kind === 'compare') return finish(JSON.stringify({ facts: input.cited.map(item => judged(item, input.sources)), checks: [], prior: [] }), {});
+      if (kind === 'fix') return finish(JSON.stringify({ edits: input.targets.flatMap(({ id, chapter, quote }) => { const key = Object.keys(fixes).find(words => quote.includes(words)); return key ? [{ id, chapter, quote, replacement: fixes[key] }] : []; }) }), {});
+      return finish(JSON.stringify({ facts: input.items.map(({ id, text }) => ({ id, verdict: recheck(text) })) }), {});
+    }
+  };
+  const settings = { ...DEFAULT_SETTINGS, language };
+  repo.settings = settings;
+  const read = path => repo.readNote(path, map);
+  const raw = () => contents.get(node.path);
+  const checks = new NoteChecks({
+    proof: () => ({ aiCalls: () => aiCalls, parseHtml: x => x, timeoutMs: () => 60_000, pageFetch: () => async request => {
+      log.opened.push(request.url);
+      if (!(request.url in pages)) return { status: 404, url: request.url, headers: { 'content-type': 'text/plain' }, text: '' };
+      return { status: 200, url: request.url, headers: { 'content-type': 'text/plain' }, text: pages[request.url] };
+    } }),
+    repository: () => repo, busy: () => false, model: () => ({ model: 'gpt-6-luna', reasoning: 'low' }), language: () => language,
+    writer: () => new AiNoteWriter({ repository: () => repo, mutate: () => async work => work(), clearOtherHistory() {} }),
+    readRaw: async path => (await repo.readNoteSnapshot(path)).content,
+    recordFailure: error => void log.failures.push(error)
+  });
+  const card = { id: node.id, path: node.path, title, mapId: map.id, mapPath: MAP };
+  const how = { origin: null, record: (path, before, after, exact) => log.steps.push(noteUndoStep({ repo, path, before, after, label: 'x', followsAligned: true, exact })) };
+  return {
+    repo, contents, node, log, hooks, checks, card, raw, note: () => read(node.path),
+    start: rest => checks.start(card, rest),
+    count: () => plain(log.calls.reduce((all, { kind }) => ({ ...all, [kind]: (all[kind] ?? 0) + 1 }), {})),
+    press: (action, ...states) => checks.press(node.id, checks.of(node.id).items.filter(item => states.includes(item.state) && !item.done).map(item => item.id), action, how),
+    undo: async () => { await log.steps.pop().undo(); },
+    type: edit => contents.set(node.path, edit(raw())),
+    level: async () => trustLevel(await read(node.path))
+  };
+}
+const states = check => plain(check.items.map(item => [item.text, item.state]));
+const withoutRecord = raw => raw.replace(/^research-(?:checked|unsourced):\n(?:  - .*\n)+/gm, '');
+const TOWER = 'The tower was built in 1530 by the guild.', RIGHT = 'The tower was built in 1503 by the guild.';
+const wrongYear = { verdict: 'different', says: 'Built in 1503.', quotes: [[A, 'The tower was built in 1503']] };
+
+test('the note stays byte for byte as it was but for its record, also with code, footnotes, links and the user\'s words, and also the second time', async () => {
+  const detail = `### Key insights\n\nThe guild met every spring. [a](${A})\n\nI think it is **too** tall.[^1]\n\n\`\`\`js\nconst x  =  1;\n\`\`\`\n\n- one   item\n\n[^1]: my note`;
+  const w = await world({ detail, pages: { [A]: 'The guild met every spring.' }, judge: { 'I think': { verdict: 'own' } } });
+  w.type(raw => raw.replace('I think', 'My own   line.\n\nI think'));
+  const before = w.raw();
+  await w.start();
+  assert.notEqual(w.raw(), before, 'it has a record');
+  assert.equal(withoutRecord(w.raw()), before);
+  const once = w.raw();
+  await w.start();
+  assert.equal(w.raw(), once);
+});
+test('each sentence is told as what it is, with the words of the page and an address that opens there', async () => {
+  const detail = `${TOWER} [a](${A})\n\nThe walls are thick. [a](${A})\n\nIt has nine floors. [a](${A})\n\nThe guild met every spring. [a](${A})\n\nI find it beautiful.`;
+  const w = await world({
+    detail, pages: { [A]: 'The tower was built in 1503. The guild met every spring. Walls of two metres.', [B]: 'The walls are rather thin.' }, found: [B],
+    judge: { 1530: wrongYear, 'walls are thick': { verdict: 'disputed', says: 'One says two metres, one says thin.', quotes: [[A, 'Walls of two metres.'], [B, 'The walls are rather thin.']] }, beautiful: { verdict: 'own' }, 'Towers.': { verdict: 'own' } }
+  });
+  const check = await w.start();
+  assert.deepEqual(states(check).filter(([, state]) => state !== 'own'), [[TOWER, 'different'], ['The walls are thick.', 'unfound'], ['It has nine floors.', 'unfound'], ['The guild met every spring.', 'match']]);
+  const [wrong] = check.items.filter(item => item.state === 'different');
+  assert.equal(wrong.says, 'Built in 1503.');
+  assert.ok(wrong.pages[0].href.startsWith(`${A}#:~:text=`), wrong.pages[0].href);
+});
+test('pages that disagree: both must have the words, one page is not enough', async () => {
+  const detail = `The walls are thick. [a](${A}) [b](${B})`;
+  const judge = { 'walls are thick': { verdict: 'disputed', says: 'Thick or thin.', quotes: [[A, 'The walls are thick'], [B, 'The walls are thin']] } };
+  const two = await (await world({ summary: 'The walls are thick.', detail, pages: { [A]: 'The walls are thick', [B]: 'The walls are thin' }, judge })).start();
+  assert.deepEqual(states(two), [['The walls are thick.', 'disputed']]);
+  const one = await (await world({ detail, pages: { [A]: 'The walls are thick', [B]: 'Something else' }, judge })).start();
+  assert.notEqual(one.items.find(item => item.text.includes('walls')).state, 'disputed');
+});
+test('only the addresses of the note and those the search tool gave are opened, never one the AI wrote', async () => {
+  const w = await world({ detail: `It has nine floors. [a](${A})`, pages: { [A]: 'Nothing.', [FOUND]: 'It has nine floors.' }, found: [FOUND], names: [FOUND, 'https://evil.org/?q=secret'] });
+  const check = await w.start();
+  assert.deepEqual([...new Set(w.log.opened)].sort(), [A, FOUND].sort());
+  assert.equal(check.items.find(item => item.text.includes('nine')).state, 'match');
+  const { task } = w.log.calls.find(call => call.kind === 'search').options;
+  assert.deepEqual([task.webSearchOnly, task.webFetch], [true, false]);
+});
+test('a card without a page is searched for once; what no page has says so, and a page found now holds it at 中', async () => {
+  const w = await world({ summary: 'It has nine floors and 40 rooms.', detail: 'It has two doors.', pages: { [FOUND]: 'It has nine floors and 40 rooms.' }, found: [FOUND] });
+  assert.equal(await w.level(), 1);
+  const check = await w.start();
+  assert.deepEqual(w.count(), { search: 1, compare: 1 });
+  const [rooms, doors] = check.items;
+  assert.deepEqual([rooms.state, rooms.notCited, doors.state, doors.searched], ['match', true, 'unfound', true]);
+  assert.equal(await w.level(), 2);
+});
+test('a page that cannot be opened is not a page that says nothing', async () => {
+  const w = await world({ detail: `It has nine floors. [a](${A})` });
+  const check = await w.start();
+  assert.deepEqual(plain(check.items.filter(item => item.text.includes('nine')).map(({ state, why }) => [state, why])), [['unfound', 'unread']]);
+  await w.press('mark', 'unfound');
+  assert.match((await w.note()).detail, /source/i);
+});
+
+test('a mistake in the summary, the detail and the preview goes with one press and comes back with one undo', async () => {
+  const w = await world({ summary: TOWER, detail: `The guild built it in 1530, they say. [a](${A})`, preview: 'Its year is 1530, on the gate.', pages: { [A]: 'The tower was built in 1503 by masons' },
+    judge: { 1530: wrongYear }, fixes: { 'The tower': RIGHT, 'The guild built': 'The guild built it in 1503, they say.', 'Its year': 'Its year is 1503, on the gate.' } });
+  const before = w.raw();
+  const check = await w.start();
+  const recorded = w.raw();
+  assert.equal(check.items.length, 1, 'one mistake');
+  assert.deepEqual(plain(check.items[0].places.map(place => place.part)), [1, 2, 3]);
+  assert.equal(await w.level(), 2);
+  assert.equal(await w.press('fix', 'different'), 'written');
+  assert.doesNotMatch(w.raw(), /1530/);
+  assert.match(w.raw(), /The guild built it in 1503, they say\. \[a\]/);
+  assert.equal(await w.level(), 3, 'put right: worked out again without the AI');
+  assert.equal(w.log.steps.length, 1);
+  await w.undo();
+  assert.equal(w.raw(), recorded);
+  assert.equal(withoutRecord(w.raw()), before);
+  await w.checks.refresh(w.node.id);
+  assert.equal(w.checks.of(w.node.id).items[0].done, undefined, 'it waits again');
+});
+test('one place that does not come out right: no button, and nothing is changed', async () => {
+  const w = await world({ summary: TOWER, detail: `The guild built it in 1530, they say. [a](${A})`, pages: { [A]: 'The tower was built in 1503 by masons' }, judge: { 1530: wrongYear },
+    fixes: { 'The tower': RIGHT, 'The guild built': 'The guild built it in 1503, they say.' }, recheck: text => (text.startsWith('The guild') ? 'different' : 'same') });
+  const check = await w.start();
+  assert.equal(w.checks.can(check, check.items[0], 'fix'), false);
+  const before = w.raw();
+  assert.equal(await w.press('fix', 'different'), 'edited');
+  assert.equal(w.raw(), before);
+});
+test('a better sentence that adds a number is not offered', async () => {
+  const w = await world({ detail: `${TOWER} [a](${A})`, pages: { [A]: 'The tower was built in 1503' }, judge: { 1530: wrongYear }, fixes: { 'The tower': 'The tower was built in 1503 by 12 guilds.' } });
+  const check = await w.start();
+  const wrong = check.items.find(item => item.state === 'different');
+  assert.equal(w.checks.can(check, wrong, 'fix'), false);
+  assert.equal(w.count().recheck, undefined);
+});
+test('a sentence the user changed meanwhile has no result, the others have; nothing is recorded and no button writes over it', async () => {
+  const w = await world({ detail: `${TOWER} [a](${A})\n\nThe guild met every spring. [a](${A})`, pages: { [A]: 'The tower was built in 1503. The guild met every spring.' }, judge: { 1530: wrongYear }, fixes: { 'The tower': RIGHT } });
+  w.hooks.fix = () => w.type(raw => raw.replace('built in 1530', 'built, I am sure, in 1531'));
+  const check = await w.start();
+  assert.deepEqual(plain(check.items.filter(item => item.state !== 'unfound').map(item => [item.state, item.done])), [['different', 'edited'], ['match', null]].map(([a, b]) => [a, b ?? undefined]).map(x => plain(x)));
+  assert.doesNotMatch(w.raw(), /research-checked/);
+  const before = w.raw();
+  assert.equal(await w.checks.press(w.node.id, check.items.filter(item => item.state === 'different').map(item => item.id), 'fix', { origin: null, record() {} }), 'edited');
+  assert.equal(w.raw(), before);
+});
+test('the user\'s own sentence: untouched without a press, gone for good after one, back after one undo', async () => {
+  const MINE = 'The lift was added in 1999.';
+  const w = await world({ detail: `The guild met every spring. [a](${A})`, pages: { [A]: 'The guild met every spring.' }, patch: { aiDetail: 'result' } });
+  w.type(raw => raw.replace('The guild met every spring.', `${MINE}\n\nThe guild met every spring.`));
+  await w.start();
+  assert.ok(w.raw().includes(MINE));
+  const recorded = w.raw();
+  const check = w.checks.of(w.node.id);
+  const mine = check.items.find(item => item.text === MINE);
+  assert.equal(await w.checks.press(w.node.id, [mine.id], 'remove', { origin: null, record: (path, before, after, exact) => w.log.steps.push(noteUndoStep({ repo: w.repo, path, before, after, label: 'x', followsAligned: true, exact })) }), 'written');
+  assert.equal(w.raw().includes(MINE), false);
+  assert.ok(w.raw().includes('The guild met every spring.'));
+  await w.undo();
+  assert.equal(w.raw(), recorded);
+});
+test('six presses, each undone: the text and the level are those of the beginning', async () => {
+  const lines = [1, 2, 3, 4, 5, 6].map(i => `Gate ${i} opened in 170${i}.`);
+  const w = await world({ summary: 'Gates.', detail: lines.map(line => `${line} [a](${A})`).join('\n\n'), pages: { [A]: 'Nothing here.' }, judge: { 'Gates.': { verdict: 'own' } } });
+  await w.start();
+  const recorded = w.raw(), level = await w.level();
+  for (const line of lines) {
+    const item = w.checks.of(w.node.id).items.find(entry => entry.text === line);
+    assert.equal(await w.checks.press(w.node.id, [item.id], 'mark', { origin: null, record: (path, before, after, exact) => w.log.steps.push(noteUndoStep({ repo: w.repo, path, before, after, label: 'x', followsAligned: true, exact })) }), 'written');
+  }
+  while (w.log.steps.length) await w.undo();
+  assert.equal(w.raw(), recorded);
+  assert.equal(await w.level(), level);
+});
+
+test('trust: a card the user wrote, and one that was marked 查不到來源, are no longer 低 when everything is found', async () => {
+  const w = await world({ detail: `${RIGHT} [a](${A})`, pages: { [A]: RIGHT }, judge: { 'Towers.': { verdict: 'own' } }, patch: { researchUnsourced: { count: 4 } } });
+  assert.equal(await w.level(), 1);
+  assert.match(w.raw(), /research-unsourced/);
+  await w.start();
+  assert.equal(await w.level(), 3);
+  assert.doesNotMatch(w.raw(), /research-unsourced/);
+});
+test('trust: a 高 card without a mistake stays 高, also when its page cannot be opened this time; a mistake takes it down', async () => {
+  const high = { patch: { status: 'completed', researchMode: 'research', aiDetail: 'result', researchChecked: true }, judge: { 'Towers.': { verdict: 'own' } } };
+  const good = await world({ ...high, detail: `${RIGHT} [a](${A})`, pages: { [A]: RIGHT } });
+  if (await good.level() !== 3) assert.fail(`the card of this test begins at ${await good.level()}`);
+  await good.start();
+  assert.equal(await good.level(), 3);
+  const closed = await world({ ...high, detail: `${RIGHT} [a](${A})` });
+  await closed.start();
+  assert.equal(await closed.level(), 3);
+  const bad = await world({ ...high, detail: `${TOWER} [a](${A})`, pages: { [A]: 'The tower was built in 1503' }, judge: { ...high.judge, 1530: wrongYear } });
+  await bad.start();
+  assert.equal(await bad.level(), 2);
+});
+test('trust: a check is no full research', async () => {
+  const w = await world({ detail: `${RIGHT} [a](${A})`, pages: { [A]: RIGHT } });
+  await w.start();
+  const note = await w.note();
+  assert.deepEqual([!!(fullyResearched ?? (() => false))(note), !!keepsFullResearch(note)], [false, false]);
+});
+test('a locked card is compared, and neither its words nor its record is written', async () => {
+  const w = await world({ detail: `${TOWER} [a](${A})`, pages: { [A]: 'The tower was built in 1503' }, judge: { 1530: wrongYear }, fixes: { 'The tower': RIGHT } });
+  w.type(raw => raw.replace('---\n', '---\nai-locked: true\n'));
+  const before = w.raw();
+  const check = await w.start();
+  assert.equal(check.locked, true);
+  assert.equal(await w.press('fix', 'different'), 'locked');
+  assert.equal(w.raw(), before);
+});
+
+test('never more calls than the cap: all steps at once', async () => {
+  const many = Array.from({ length: 20 }, (_, i) => `Gate ${i + 1} opened in ${1700 + i}.`);
+  const w = await world({ detail: [...many.map(line => `${line} [a](${A})`), `${TOWER} [a](${A})`].join('\n\n'), pages: { [A]: 'The tower was built in 1503', [FOUND]: 'Nothing.' }, found: [FOUND], judge: { 1530: wrongYear }, fixes: { 'The tower': RIGHT } });
+  await w.start();
+  assert.deepEqual(w.count(), { compare: 4, search: 1, fix: 1, recheck: 1 });
+  assert.equal(w.log.calls.length, noteCheckCalls());
+});
+test('two groups: the second has all the pages too, so it can tell that two of them disagree', async () => {
+  const many = Array.from({ length: 20 }, (_, i) => `Gate ${i + 1} opened in ${1700 + i}.`);
+  const w = await world({ detail: [...many.map(line => `${line} [a](${A})`), `The walls are thick. [b](${B})`].join('\n\n'), pages: { [A]: `${many.join(' ')} The walls are thin`, [B]: 'The walls are thick' },
+    judge: { 'walls are thick': { verdict: 'disputed', says: 'Thick or thin.', quotes: [[A, 'The walls are thin'], [B, 'The walls are thick']] } } });
+  const check = await w.start();
+  assert.equal(check.items.find(item => item.text.includes('walls')).state, 'disputed');
+});
+test('one group fails: the other stands, the rest waits, and is done later without asking again about the first', async () => {
+  const many = Array.from({ length: 20 }, (_, i) => `Gate ${i + 1} opened in ${1700 + i}.`);
+  let down = true;
+  const w = await world({ summary: 'Gates.', detail: many.map(line => `${line} [a](${A})`).join('\n\n'), pages: { [A]: many.join(' ') }, judge: { 'Gates.': { verdict: 'own' } }, fail: { compare: at => down && at === 2 } });
+  const check = await w.start();
+  assert.equal(check.why, 'failed');
+  assert.ok(check.items.length > 5 && check.left.length > 5 && check.items.length + check.left.length === 21, `${check.items.length} ${check.left.length}`);
+  assert.doesNotMatch(w.raw(), /research-checked/, 'half a check says nothing of the card');
+  down = false;
+  const left = check.left.map(item => item.text), before = w.log.calls.length;
+  const whole = await w.start(true);
+  assert.deepEqual([whole.why, whole.left.length, whole.items.length], [undefined, 0, 21]);
+  assert.deepEqual(plain(w.log.calls.slice(before).flatMap(call => call.input.cited?.map(item => item.text) ?? [])).sort(), plain(left).sort());
+  assert.equal(await w.level(), 3);
+  assert.equal(new Set(whole.items.map(item => item.id)).size, 21);
+});
+test('Stop keeps what was compared; before that it says that nothing was changed', async () => {
+  const early = await world({ detail: `${TOWER} [a](${A})`, pages: { [A]: 'x' } });
+  early.hooks.compare = (_at, options) => { early.checks.stop(early.node.id); return forever(options.signal); };
+  const before = early.raw();
+  const none = await early.start();
+  assert.deepEqual([none.why, none.items.length, none.left.length > 0], ['stopped', 0, true]);
+  assert.equal(early.raw(), before);
+  const late = await world({ detail: `${TOWER} [a](${A})`, pages: { [A]: 'The tower was built in 1503' }, judge: { 1530: wrongYear } });
+  late.hooks.fix = (_at, options) => { late.checks.stop(late.node.id); return forever(options.signal); };
+  const some = await late.start();
+  assert.deepEqual([some.why, some.items.some(item => item.state === 'different')], ['stopped', true]);
+});
+test('Stop while the pages are opened still names what was not compared', async () => {
+  const w = await world({ detail: `${TOWER} [a](${A})` });
+  w.checks.watch(() => w.checks.stop(w.node.id));
+  const check = await w.start();
+  assert.deepEqual([check.why, check.items.length], ['stopped', 0]);
+  assert.ok(check.left.length > 0);
+});
+test('more sentences than one check takes: the rest is named and goes on with the button', async () => {
+  const many = Array.from({ length: 170 }, (_, i) => `Gate ${i + 1} opened in ${1500 + i}.`);
+  const w = await world({ summary: 'Gates.', detail: many.map(line => `${line} [a](${A})`).join('\n\n'), pages: { [A]: many.join(' ') }, judge: { 'Gates.': { verdict: 'own' } } });
+  const check = await w.start();
+  assert.deepEqual([check.items.length, check.left.length, check.why], [150, 21, undefined]);
+  assert.equal(await w.level(), 1);
+  const whole = await w.start(true);
+  assert.deepEqual([whole.items.length, whole.left.length], [171, 0]);
+  assert.equal(await w.level(), 3);
+});
+test('an old mark is not part of the sentence; found this time, it can be taken away', async () => {
+  const w = await world({ detail: `${RIGHT} (no source found) [a](${A})\n\n${RIGHT.replace('tower', 'gate')} [a](${A})`, pages: { [A]: `${RIGHT} ${RIGHT.replace('tower', 'gate')}` } });
+  const { translateNote } = load('i18n.ts');
+  const mark = translateNote('en', 'note.sentence_unsourced');
+  w.type(raw => raw.replace(' (no source found)', '').replace(`${RIGHT} [a](${A})`, `${RIGHT} [a](${A})${mark}`));
+  assert.ok(w.raw().includes(mark), w.raw());
+  const check = await w.start();
+  const old = check.items.find(item => item.marked);
+  assert.deepEqual([old.text, old.state], [RIGHT, 'match']);
+  assert.equal(await w.checks.press(w.node.id, [old.id], 'unmark', { origin: null, record() {} }), 'written');
+  assert.equal(w.raw().includes(mark), false);
+});

@@ -2,7 +2,7 @@
 // the same at every moment in between, and an Obsidian that is closed after any single write goes on where it was.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { fixture, load, obsidian, repositoryModule, DEFAULT_SETTINGS } = require('./support.cjs');
+const { fixture, load, obsidian, plain, DEFAULT_SETTINGS } = require('./support.cjs');
 const { Repository } = load('repository.ts', { obsidian });
 const { readCardData } = load('core/card-data.ts', { obsidian });
 const { moveData, countMove, finishMoves, readDataMove } = load('core/own-data.ts', { obsidian });
@@ -71,6 +71,14 @@ test('back after a restart, with words typed and a card researched since: all of
   assert.equal(after[0].status, was[0].status);
 });
 
+test('a value of the user under a name VAM uses too is in the note as they wrote it, also when the note is written anew on the way back and later', async () => {
+  const s = await setup(), { repo, ports } = session(s), own = s.notes[1]; await moveData(ports, s.path, false);
+  s.contents.set(own, s.contents.get(own) + '\n新打的字。\n'); await moveData(ports, s.path, true);
+  assert.match(s.contents.get(own), /^status: done$/m); assert.doesNotMatch(s.contents.get(own), /vam-keeps/);
+  await repo.updateNote(own, { summary: '改' }); await repo.rebuildDerivedData({ roots: [], paths: [own] });
+  assert.match(s.contents.get(own), /^status: done$/m); assert.doesNotMatch(s.contents.get(own), /vam-keeps/);
+});
+
 test('changed since: only what was changed is written anew, also in the same session', async () => {
   const s = await setup(), before = texts(s), { repo, ports } = session(s);
   await moveData(ports, s.path, false); await repo.updateNote(s.notes[6], { summary: '改過' });
@@ -105,7 +113,7 @@ test('closed while what is kept is replaced: the next start has the whole of one
   for (const at of ['write', 'remove', 'rename']) {
     const disk = memory(), kept = new UnfinishedWork(disk, 'moves', value => value), real = disk[at];
     await kept.keep({ id: 'a', n: 1 }); disk[at] = async () => { throw new Error('closed'); }; await assert.rejects(kept.keep({ id: 'a', n: 2 })); disk[at] = real;
-    assert.deepEqual(await kept.left(), [{ id: 'a', n: at === 'rename' ? 2 : 1 }], at); assert.deepEqual((await kept.kept('a')).id, 'a'); await kept.done('a'); assert.equal(disk.files.size, 0);
+    assert.deepEqual(plain(await kept.left()), [{ id: 'a', n: at === 'rename' ? 2 : 1 }], at); assert.equal((await kept.kept('a')).id, 'a'); await kept.done('a'); assert.equal(disk.files.size, 0);
   }
 });
 

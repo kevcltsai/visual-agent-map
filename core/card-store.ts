@@ -355,7 +355,10 @@ export class CardStore {
   }
   /** What a write of `text` leaves behind, for who compares with it later; `was` is the text it was made from. */
   settled(path: string, text: string, was?: string): string {
-    return this.cardAt(path) && text !== was ? settledNote(withUsersSummary(path, text, was), was) : text;
+    const card = text === was ? undefined : this.cardAt(path);
+    // A map that was given back to its notes, or cannot be written now: the note stays as it is written.
+    if (!card || this.maps.get(card.mapPath)?.readOnly) return text;
+    return settledNote(withUsersSummary(path, text, was), was);
   }
 
   /** Has `change` wait for the next write of the map file. */

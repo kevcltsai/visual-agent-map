@@ -151,14 +151,20 @@ const PARAGRAPH_MAX = DEEP_SUMMARY_MAX_RANGE.max;
  * The summary as it is stored. `deep` is the 詳細摘要 the card has: the reply keeps its form, each line of a list cut like a
  * one-sentence summary. A reply that lost the points, or most of the paragraph, is not used: the card keeps what it has.
  * The examples it had stay in every form (`held`: the old text without what the reply changed or removed with a reason).
+ * Points nobody looked up (`unchecked`) are not worth keeping: after a research they would pass for researched.
  */
-function summaryText(reply: string, deep?: string, held = deep ?? ""): string {
+function summaryText(reply: string, deep?: string, held = deep ?? "", unchecked = false): string {
   const points = deepSummaryOf(reply);
   if (deep === undefined) return truncateSummary(points?.lead ?? reply);
   if (deepSummaryOf(deep)) {
-    if (!points) return deep;
+    if (!points) return unchecked ? truncateSummary(reply) : deep;
     const lines = points.points.map(line => truncateSummary(line));
-    const kept = pointsWithLostExamples(held, truncateSummary(points.lead), lines, DEEP_SUMMARY_MAX_POINTS);
+    const kept = pointsWithLostExamples(
+      unchecked ? "" : held,
+      truncateSummary(points.lead),
+      lines,
+      DEEP_SUMMARY_MAX_POINTS
+    );
     return composeDeepSummary(kept.lead, kept.points);
   }
   const paragraph = reply.trim().replace(/\s*\n\s*(?:[-*]\s+)?/g, " ");
@@ -206,7 +212,9 @@ export function parseAiResult(
   /** How many pictures of the source pages the request listed. */
   pagePictures = 0,
   /** The run was asked for a `checkAnswer`. */
-  check = false
+  check = false,
+  /** The points of `deepSummary` were written without looking anything up. */
+  uncheckedPoints = false
 ): AiResult {
   const cleaned = raw
     .replace(/^```(?:json)?\s*/i, "")
@@ -304,7 +312,7 @@ export function parseAiResult(
       ? base!.summary
       : base?.examples
         ? withExamples(kept?.text ?? deepSummaryOf(reply)?.lead ?? reply, [...keptExamples(base, rows).values()])
-        : (kept?.text ?? summaryText(reply, deepSummary, base && heldText(base, rows)))
+        : (kept?.text ?? summaryText(reply, deepSummary, base && heldText(base, rows), uncheckedPoints))
   );
   const changes = kept
     ? namedChanges(base!, kept, detail)

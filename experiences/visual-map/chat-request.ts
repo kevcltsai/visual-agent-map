@@ -1,3 +1,4 @@
+import { hasUncheckedPoints } from "../../core/unchecked-points";
 import { withoutEarlierText } from "../../core/earlier-text";
 import type { ChatView } from "./chat-view";
 import { outputLanguageForMap, mapChatLanguageSources } from "../../core/content-language";
@@ -468,6 +469,7 @@ export class ChatRequest {
         color: this.notes.get(node.id)?.color,
         markers: this.notes.get(node.id)?.markers,
         styles: this.notes.get(node.id)?.style,
+        ...(hasUncheckedPoints(this.notes.get(node.id)) ? { uncheckedPoints: true as const } : {}),
         ...(this.notes.get(node.id)?.aiLocked ? { aiLocked: true } : {}),
         ...this.failureOf(node.id, byId)
       };

@@ -62,6 +62,7 @@ import { aiLockBlock, type AiLockOp, type AiLockReason } from "../../core/ai-loc
 import { MAP_CHAT_ANCHOR_PREFIX, MAP_CHAT_NEW_PREFIX, type MapChatAction } from "../../core/steps/map-chat/step";
 import type VisualAgentMapPlugin from "../../main";
 import { notePictures } from "./research-write";
+import { withPointsOf } from "../../core/deep-summary";
 
 /** Sentences of the user that stayed in a card, and what the answer would write without them. */
 export interface ChatKept {
@@ -578,17 +579,20 @@ export class ChatActionWriter {
         const now = this.notes.get(node.id);
         if (aiWriteRefusal({ owned: true, aiLocked: now?.aiLocked === true })) return skipped("ui.ai_locked_notice");
         const said = run.message ?? "";
-        if (action.kind === "update_summary" && now && summaryAtRisk(now, action.summary, said))
+        const pointsStay = action.kind === "update_summary" && baseline.topicHashes[node.id]?.pointsUnseen;
+        const sentence = action.kind === "update_summary" ? action.summary : "";
+        const summary = pointsStay ? withPointsOf(now?.summary ?? "", sentence) : sentence;
+        if (action.kind === "update_summary" && now && summaryAtRisk(now, summary, said))
           return {
             status: "skipped",
             reason: t("ui.map_chat_skip_summary_yours"),
-            kept: { nodeId: node.id, patch: { summary: action.summary }, seen: keptKey(now) }
+            kept: { nodeId: node.id, patch: { summary }, seen: keptKey(now) }
           };
         run.notes?.add(node.id);
         // A picture the card shows already stays when the model writes the whole text again.
         const stored =
           action.kind === "update_summary"
-            ? guardGivenMedia(action.summary, given, now?.summary)
+            ? guardGivenMedia(summary, given, now?.summary)
             : guardGivenMedia(detail, given, now?.detail);
         let kept: KeptOfUser | undefined;
         const written = await this.ports.noteChange(
@@ -599,7 +603,7 @@ export class ChatActionWriter {
               ? {
                   summary: stored,
                   // The same words again are still whoever's they were.
-                  ...(action.summary === now?.summary ? {} : { aiDetail: "result" as const, userSaid: said })
+                  ...(summary === now?.summary ? {} : { aiDetail: "result" as const, userSaid: said })
                 }
               : { detail: stored, aiDetail: "rewrite", userSaid: said },
           found => (kept = found)
@@ -607,8 +611,7 @@ export class ChatActionWriter {
         if (written === "discarded") return skipped("ui.map_chat_skip_stale");
         await this.chatTopicAccept(node.id, baseline.topicHashes);
         const { note = "", ...rest } = this.keptOutcome(node, kept);
-        const wrote =
-          action.kind === "edit_topic_note" ? action.detail : action.kind === "update_summary" ? action.summary : "";
+        const wrote = action.kind === "edit_topic_note" ? action.detail : summary;
         const drawn = storedNote(wrote, stored);
         const lineNote = (drawn.note ?? "") + note;
         return {
@@ -1379,6 +1382,7 @@ export class ChatActionWriter {
       parentId: now.parentId,
       ...(seen.summary !== undefined ? { summary: now.summary } : {}),
       ...(seen.summaryUnseen ? { summaryUnseen: true as const } : {}),
+      ...(seen.pointsUnseen ? { pointsUnseen: true as const } : {}),
       ...(seen.detailHash !== undefined ? { detailHash: contentHash(now.detail) } : {})
     };
   }

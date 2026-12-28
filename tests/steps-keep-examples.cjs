@@ -79,6 +79,14 @@ test('no form of a summary grows with every research, whatever the AI does with 
   for (const summary of over('先做甲。例如乙。', (was, example) => ({ summary: `先做甲。${example}`, changes: [{ n: 2, what: 'changed', text: example.repeat(4), why: 'w' }] }))) assert.ok(width(summary) <= 165, `${width(summary)}: ${summary}`);
 });
 
+test('points nobody looked up do not stay behind a research as if it had: a reply without points leaves its sentence, one with points brings its own', () => {
+  const points = '店租看營收。\n\n- 例如台北店付三萬\n- 乙\n- 丙', reply = summary => ({ summary, detail: '內文。' });
+  const said = (summary, over = {}) => read(reply(summary), { summary: points, ...over });
+  assert.equal(said('查過的一句。'), points, 'the points of a detailed summary stay');
+  assert.equal(said('查過的一句。', { uncheckedPoints: true }), '查過的一句。');
+  assert.equal(said('查過的一句。\n\n- 一\n- 二\n- 三', { uncheckedPoints: true }), '查過的一句。\n\n- 一\n- 二\n- 三', 'and no old example comes back');
+});
+
 test('giving up one example leaves another one alone that is much like it', () => {
   const { withoutSettled } = load('core/conclusion-base.ts', { obsidian });
   const { keepOldContent } = load('experiences/visual-map/research-write.ts', { obsidian });

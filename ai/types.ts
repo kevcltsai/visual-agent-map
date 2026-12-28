@@ -95,6 +95,8 @@ export const proofreadsRun = (run: Pick<TaskContext, "researchDepth" | "switches
 export interface TaskContext {
   title: string;
   summary: string;
+  /** The points in `summary` were written without looking anything up (core/unchecked-points.ts): a reply without points drops them. */
+  uncheckedPoints?: true;
   rules: string;
   detail: string;
   task: string;

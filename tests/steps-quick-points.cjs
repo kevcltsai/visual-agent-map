@@ -134,6 +134,13 @@ test('one undo takes the cards and their points back together; redo brings both'
   assert.equal(await h.said('Water'), whole(TREE[2].summary, 'Water'));
 });
 
+test('asked later for another sentence, the chat changes it without the card being selected, and the points stay', async () => {
+  const h = await built(); await h.settled();
+  h.control.reply = async () => ({ reply: 'Done', actions: [{ kind: 'update_summary', nodeId: h.node('Beans').id, summary: 'Light roast is sour.' }], rejected: [], remaining: '' });
+  await h.send('Shorten the summary of Beans'); await h.settled();
+  assert.equal(await h.said('Beans'), whole('Light roast is sour.', 'Beans'));
+});
+
 test('the user wins: a card changed, researched or deleted meanwhile is left as it is, the others get theirs', async () => {
   const write = (h, title, patch) => h.view.plugin.mutate(() => h.view.mapWrite.noteChange(h.node(title), patch));
   let h = await during(h2 => write(h2, 'Beans', { summary: 'My own words.', summaryTextHash: 'manual' }));

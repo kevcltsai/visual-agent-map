@@ -22,6 +22,13 @@ export function deepSummaryOf(summary: string): { lead: string; points: string[]
 }
 export const composeDeepSummary = (lead: string, points: readonly string[]): string =>
   `${lead}\n\n${points.map(point => `- ${point}`).join("\n")}`;
+/** A new sentence for a deep summary keeps its points, unless it brings a list of its own. */
+export function withPointsOf(old: string, now: string): string {
+  const deep = deepSummaryOf(old);
+  return deep && now.trim() && !sentenceWithList(now)
+    ? composeDeepSummary(now.trim().replace(/\s+/g, " "), deep.points)
+    : now;
+}
 /** What the AI, or one line of a list, reads of a summary: the sentence of a deep summary, any other summary as it is. */
 export const summaryLead = (summary: string): string => deepSummaryOf(summary)?.lead ?? summary;
 /** A card runs the lines of a summary together, so the mark of a list line ("- ") is shown as a bullet. */

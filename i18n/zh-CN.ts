@@ -3404,7 +3404,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.settings_old_reading_desc": "打开后，思维导图的“阅读”换回原来的样子：底下的卡片和正文分开切换。",
   "ui.settings_quick_points_name": "建图后自动补上重点",
   "ui.settings_quick_points_desc":
-    "每张新卡片会补上三个重点，显示在“阅读”的右边，不必研究就能看懂。大纲出现的速度不变。",
+    "每张新卡片会补上三个重点：在“阅读”点开一张卡，它下面每张卡的重点就在右边。不必研究就能看懂，大纲出现的速度不变。",
   "ui.settings_quick_points_cost": "AI 每次新增卡片都会多用一些 token。",
   "ui.topic_chat_label_0": "卡片对话：{0}",
   "ui.topic_chat_title": "卡片探索",

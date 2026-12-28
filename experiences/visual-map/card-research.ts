@@ -3,6 +3,7 @@
  * charts, and the undo step of each. Whoever starts one (a batch, the chats, a picture book) hears the stages and gets one outcome.
  * It imports neither obsidian nor the view.
  */
+import { hasUncheckedPoints } from "../../core/unchecked-points";
 import { userWordsOf } from "../../core/user-words-write";
 import { withoutEarlierText } from "../../core/earlier-text";
 import {
@@ -952,6 +953,7 @@ export class CardResearchRun {
       {
         title: note.title,
         summary: summaryForPrompt(note.summary, outputLanguage),
+        ...(hasUncheckedPoints(note) ? { uncheckedPoints: true as const } : {}),
         rules: "",
         detail: withoutEarlierText(note.detail),
         task: note.prompt,

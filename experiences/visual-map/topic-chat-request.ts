@@ -1,3 +1,4 @@
+import { hasUncheckedPoints } from "../../core/unchecked-points";
 import { withoutEarlierText } from "../../core/earlier-text";
 import { Notice, type App } from "obsidian";
 import { t, type ContentLanguage } from "../../i18n";
@@ -236,6 +237,7 @@ export class TopicChatRequest {
           kind: this.cardContext.topicKindOf(item.id),
           ...(leaning ? { leaning } : {}),
           ...(strength ? { strength } : {}),
+          ...(hasUncheckedPoints(this.notes.get(item.id)) ? { uncheckedPoints: true as const } : {}),
           ...(this.notes.get(item.id)?.aiLocked ? { aiLocked: true } : {})
         };
       });

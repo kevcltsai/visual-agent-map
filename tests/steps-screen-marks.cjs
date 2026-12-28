@@ -299,6 +299,7 @@ test('points the AI wrote without looking anything up are told of; looked up, or
   for (const change of [{ status: 'completed' }, { detail: 'Mine.' }, { researchRetrievedAt: '2026-12-28' }, { summary: `${POINTS}\n- Mine` }, { summary: 'Says it.', summaryTextHash: summaryTextHash('Says it.') }])
     assert.equal(hasUncheckedPoints({ ...quick, ...change }), false, JSON.stringify(change));
   assert.equal(hasUncheckedPoints(undefined), false);
+  assert.equal(hasUncheckedPoints({ ...quick, status: 'error' }), true, 'a research that failed looked nothing up');
   const { cardLook } = load('experiences/sharing/share-card-look.ts', { obsidian });
   assert.equal(cardLook(quick).uncheckedPoints, true, 'the exported page is told too');
   assert.equal('uncheckedPoints' in cardLook({ ...quick, status: 'completed' }), false);

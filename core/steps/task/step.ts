@@ -57,7 +57,8 @@ export function createTaskStep(id: string, schema: unknown): StepDefinition<Task
         isLightResearch(input.context) ? input.context.detail : undefined,
         summaryBase(input.context),
         input.pagePictures,
-        checkAnswerWanted(input.context)
+        checkAnswerWanted(input.context),
+        input.context.uncheckedPoints
       );
       return input.context.researchMode === "local" ? result : uncheckedResult(result, input.context);
     }

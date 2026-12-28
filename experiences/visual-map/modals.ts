@@ -1010,7 +1010,8 @@ export class NoteCollectionModal extends Modal {
     for (const file of this.files) {
       const row = this.contentEl.createDiv("vam-collection-row");
       // The card's title: the file of a card made on the map keeps its first name (「新卡片 4」).
-      const title: unknown = this.app.metadataCache.getFileCache(file)?.frontmatter?.title;
+      const cache = this.app.metadataCache.getFileCache(file);
+      const title: unknown = cache?.frontmatter?.title ?? cache?.headings?.find(item => item.level === 1)?.heading;
       row.createSpan({ text: typeof title === "string" && title.trim() ? title : file.basename });
       const actions = row.createDiv("vam-collection-actions");
       for (const action of this.actions)

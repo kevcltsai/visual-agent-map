@@ -16,6 +16,7 @@ import {
 } from "./chat-action-writer";
 import type { ChatChainRun } from "./map-chat-chain-run";
 import type { MapSession } from "./session/map-session";
+import { cardVault } from "../../core/card-vault";
 
 /** A chat write action reached a note that is one of the map's data sources (read-only). */
 class MapSourceWriteError extends Error {
@@ -141,7 +142,7 @@ export class ChatWriteGate {
       // Nothing there yet (or not a file): there is nothing to copy, and the write's own checks say what is wrong.
       if (!(file instanceof TFile)) continue;
       const backup = this.host.writebackHooks().backupNote;
-      const result = backup ? await backup(path, await this.host.app().vault.read(file)) : { ok: false };
+      const result = backup ? await backup(path, await cardVault(this.host.app()).read(file)) : { ok: false };
       if (!result.ok) return skipped("ui.writeback_backup_failed");
       chain.backedUp.add(path);
     }

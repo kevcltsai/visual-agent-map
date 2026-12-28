@@ -221,6 +221,8 @@ import { errorMessage } from "./core/error-message";
 import { startFirstTasks } from "./experiences/visual-map/guide/guide-list";
 import { PluginFeedback } from "./ui/feedback/plugin-feedback";
 import { hasLegacyChatModel, settingsFromSaved } from "./settings-from-saved";
+import { cardVault } from "./core/card-vault";
+import { readWholeNote, startCardStore, wholeNoteViews } from "./experiences/visual-map/card-store-host";
 
 export {
   hasLegacyChatModel,
@@ -354,7 +356,7 @@ export default class VisualAgentMapPlugin extends Plugin {
    */
   /** The write coordinator of the chapter notes: the callouts, the reader's notes and (T6) the rewrite all go through it. */
   private readonly bookNoteWriter = createNoteWriter({
-    openViews: path => this.openMarkdownViews(path),
+    openViews: path => wholeNoteViews(this.repo.cards, path, this.openMarkdownViews(path)),
     canWrite: content => !isLegacyAiCard(content, frontmatter(content)),
     rawGuarded: (path, transform, options) => this.repo.updateNoteRawGuarded(path, transform, options),
     rerender: path =>
@@ -682,13 +684,7 @@ export default class VisualAgentMapPlugin extends Plugin {
       ),
     lockedSkipped: titles => void new Notice(lockedSkippedNotice(titles)),
     notes: {
-      readText: async path => {
-        const open = this.openMarkdownViews(path)[0];
-        if (open) return open.text();
-        const file = this.app.vault.getAbstractFileByPath(path);
-        if (!(file instanceof TFile)) throw new Error("missing");
-        return this.app.vault.read(file);
-      },
+      readText: path => readWholeNote(this.app, path, this.openMarkdownViews(path)[0]),
       write: (path, transform) => this.bookNoteWriter(path, transform),
       keepWords: (...write) => this.repo.userWords.inEdit(...write)
     },
@@ -1168,6 +1164,7 @@ export default class VisualAgentMapPlugin extends Plugin {
     this.repo.obsidianMayUpdateLinks(); // note which "update links" setting is on before any dialog changes it
     await this.mapCopies.load();
     await this.mapRescue.load();
+    startCardStore(this);
     this.repo.onUnreadableMaps = failures => this.mapRescue.unreadable(failures);
     // Finishes copies and takes back card notes a crash cut off, before any rebuildDerivedData strips their map id and before a chat
     // batch stages cards (the view awaits `orphansAdopted`). `ready` cannot wait for the layout, which waits for every visible VAM tab,
@@ -1402,9 +1399,13 @@ export default class VisualAgentMapPlugin extends Plugin {
   migrateNoteStyles(): Promise<void> {
     return migrateNoteStyles(this);
   }
-  private dropKnowledgeIndex(file: unknown, oldPath?: string): void {
+  dropKnowledgeIndex(file: unknown, oldPath?: string): void {
     if (file instanceof TFile)
       this.knowledgeIndex.changed(oldPath ? [file.path, oldPath] : [file.path], this.isMap(file));
+  }
+  noteModified(file: TFile): void {
+    this.collectUnsynced(file.path);
+    if (!this.writing) for (const view of this.views()) view.mapSync.changed(file);
   }
   registerVaultEvents(): void {
     // Only a map file or a card's note (a rename also reports the old path) can change which cards exist or are authorised: the next
@@ -1415,8 +1416,7 @@ export default class VisualAgentMapPlugin extends Plugin {
     this.registerEvent(this.app.vault.on("rename", (file, oldPath) => this.dropKnowledgeIndex(file, oldPath)));
     this.registerEvent(
       this.app.vault.on("modify", file => {
-        if (file instanceof TFile) this.collectUnsynced(file.path);
-        if (!this.writing && file instanceof TFile) for (const view of this.views()) view.mapSync.changed(file);
+        if (file instanceof TFile) this.noteModified(file);
         if (file instanceof TFile && this.repo.renameWatch.watching(file.path))
           this.runMutation(() => this.repo.renameWatch.check(file.path));
       })
@@ -1618,7 +1618,7 @@ export default class VisualAgentMapPlugin extends Plugin {
   async offerFixMathFormulas(): Promise<void> {
     const prefix = `${this.settings.workspaceFolder}/`;
     const files = (await this.repo.markedFiles("agent-map-node")).filter(file => file.path.startsWith(prefix));
-    const plan = await planMathRepair(this.app.vault, files);
+    const plan = await planMathRepair(cardVault(this.app), files);
     if (!plan.items.length) {
       new Notice(t("ui.fix_math_none"));
       return;

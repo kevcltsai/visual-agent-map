@@ -66,6 +66,7 @@ import {
 } from "./modals";
 import type { App } from "obsidian";
 import type VisualAgentMapPlugin from "../../main";
+import { cardVault } from "../../core/card-vault";
 
 /** A card of a map as a review lists it: its title (else the file path), summary and status. */
 export function describeCard(
@@ -330,7 +331,7 @@ export class CardTaskContext {
     const files = await Promise.all(
       sources.map(async source => {
         const file = this.app.vault.getAbstractFileByPath(source.path);
-        return file instanceof TFile ? legacyNoteWithoutManaged(await this.app.vault.read(file)) : undefined;
+        return file instanceof TFile ? legacyNoteWithoutManaged(await cardVault(this.app).read(file)) : undefined;
       })
     );
     const documents = sources.map((source, index) => {

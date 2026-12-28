@@ -23,6 +23,8 @@ const NAME = /^([0-9a-f]+)\.(\d+)\.(\d+-\d+)\.json$/;
 const PART = ".part";
 /** Says since when a map is no longer in the vault. */
 const GONE = /^([0-9a-f]+)\.gone-(\d+)$/;
+/** Says that a copy of the map holds what it keeps of its cards. */
+const CARDS = /^([0-9a-f]+)\.cards$/;
 /** The damaged text of a map that was put back. */
 const DAMAGED = /^damaged-(\d+)\.md$/;
 /** Copies of one map: the newest, and the one before it in case the newest was cut off while it was written. */
@@ -47,23 +49,29 @@ export class MapSpares {
   private readonly prints = new Map<string, string>();
   /** Per map that was not in the vault at a start: since when. */
   private readonly gone = new Map<string, number>();
+  private readonly withCards = new Set<string>();
   private queue: Promise<unknown> = Promise.resolve();
 
   constructor(
     private readonly adapter: RecoveryAdapter,
     readonly folder: string,
     readonly whole: (content: string) => boolean,
-    private readonly now: () => number = Date.now
+    private readonly now: () => number = Date.now,
+    /** Whether a text holds what the map keeps of its cards: the last copy that does outlives newer ones that do not. */
+    private readonly holdsCards: (content: string) => boolean = () => false
   ) {}
 
   /** Reads which copies there are (their names only). */
   async load(): Promise<void> {
     this.spares.clear();
     this.gone.clear();
+    this.withCards.clear();
     for (const name of await this.names()) {
       if (name.endsWith(PART)) await this.drop({ name });
       const [, goneKey, since] = GONE.exec(name) ?? [];
       if (goneKey) this.gone.set(goneKey, Number(since));
+      const cardsKey = CARDS.exec(name)?.[1];
+      if (cardsKey) this.withCards.add(cardsKey);
       const [, key, savedAt, look] = NAME.exec(name) ?? [];
       if (key) this.of(key).push({ name, savedAt: Number(savedAt), look });
     }
@@ -97,17 +105,37 @@ export class MapSpares {
       await this.adapter.rename(part, file);
       list.unshift({ name, savedAt, look: lookOf(look) });
       this.prints.set(key, print);
-      for (const old of list.splice(KEPT)) await this.drop(old);
+      await this.dropOld(key, list, this.holdsCards(content));
       return true;
     });
   }
 
-  /** The newest copy that is whole, or null. */
-  find(path: string): Promise<MapSpare | null> {
+  private async dropOld(key: string, list: Spare[], cards: boolean): Promise<void> {
+    if (cards && !this.withCards.has(key)) {
+      await this.adapter.write(`${this.folder}/${key}.cards`, "");
+      this.withCards.add(key);
+    }
+    let last = !cards && this.withCards.has(key);
+    const kept: Spare[] = [];
+    for (const [index, spare] of list.entries()) {
+      const holds = last && this.holdsCards((await this.contentOf(`${this.folder}/${spare.name}`)) ?? "");
+      if (index < KEPT || holds) kept.push(spare);
+      else await this.drop(spare);
+      if (holds) last = false;
+    }
+    list.splice(0, list.length, ...kept);
+  }
+
+  /** The newest copy that holds what the map keeps of its cards. */
+  findCards(path: string): Promise<MapSpare | null> {
+    return this.withCards.has(contentHash(path)) ? this.find(path, this.holdsCards) : Promise.resolve(null);
+  }
+  /** The newest copy that is whole (and as `wanted`), or null. */
+  find(path: string, wanted: (content: string) => boolean = () => true): Promise<MapSpare | null> {
     return this.serial(async () => {
       for (const { name, savedAt } of this.spares.get(contentHash(path)) ?? []) {
         const content = await this.contentOf(`${this.folder}/${name}`);
-        if (content !== null) return { content, savedAt };
+        if (content !== null && wanted(content)) return { content, savedAt };
       }
       return null;
     });
@@ -141,6 +169,10 @@ export class MapSpares {
         target.push({ ...spare, name });
       }
       target.sort((a, b) => b.savedAt - a.savedAt);
+      if (!this.withCards.delete(old)) return;
+      this.withCards.add(key);
+      await this.adapter.write(`${this.folder}/${key}.cards`, "");
+      await this.drop({ name: `${old}.cards` });
     });
   }
 
@@ -171,6 +203,7 @@ export class MapSpares {
           this.gone.delete(key);
           for (const spare of list) await this.drop(spare);
           await this.drop({ name: `${key}.gone-${since}` });
+          if (this.withCards.delete(key)) await this.drop({ name: `${key}.cards` });
         }
       }
       for (const name of await this.names()) {

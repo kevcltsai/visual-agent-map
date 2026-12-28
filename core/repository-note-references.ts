@@ -158,11 +158,30 @@ export function derivedLabelLanguage(content: string, fm: Record<string, unknown
   return undefined;
 }
 
-export function withReferenceLinks(body: string, fm: Record<string, unknown>, language: NoteLanguage): string {
+/** The lines a note's block of references has now, without its sources: a note of a map that keeps its own data has them nowhere else. */
+function writtenReferences(body: string): string[] {
+  const start = body.indexOf(REFERENCE_START);
+  const end = body.indexOf(REFERENCE_END, start);
+  if (start < 0 || end < 0) return [];
+  const sources = (["zh-TW", "en"] as const).map(language => translate(language, "note.source_topic_label"));
+  return body
+    .slice(start, end)
+    .split(/\r?\n/)
+    .flatMap(line => (line.startsWith("- ") && line.includes("[[") ? line.slice(2) : []))
+    .filter(line => !sources.some(label => line.startsWith(label)));
+}
+
+/** `was`: the text with its block of references, for a note that has them nowhere else (see {@link writtenReferences}). */
+export function withReferenceLinks(
+  body: string,
+  fm: Record<string, unknown>,
+  language: NoteLanguage,
+  was = ""
+): string {
   const sources = Array.isArray(fm["source-notes"]) ? fm["source-notes"].map(String).filter(Boolean) : [];
   const relationships = Array.isArray(fm["agent-map-references"])
     ? fm["agent-map-references"].map(String).filter(text => text.includes("[["))
-    : [];
+    : writtenReferences(was);
   const label = translate(language, "note.source_topic_label");
   const links = [
     ...relationships.map(value => localizeReference(value, language)),

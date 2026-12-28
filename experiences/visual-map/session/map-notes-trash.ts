@@ -3,6 +3,7 @@ import type { MapDocument } from "../../../map-model";
 import { isManagedMapPath, type Repository } from "../../../repository";
 import { visibleKnowledgeRefs } from "../knowledge-refs";
 import type { MapSource } from "../map-sources";
+import { cardVault } from "../../../core/card-vault";
 
 export interface TrashedFile {
   path: string;
@@ -64,7 +65,7 @@ export async function trashNotes(app: App, paths: readonly string[], gone: Trash
   for (const path of paths) {
     const file = app.vault.getAbstractFileByPath(path);
     if (!(file instanceof TFile)) continue;
-    const content = await app.vault.read(file);
+    const content = await cardVault(app).read(file);
     await toTrash(app, file);
     gone.push({ path, content });
   }

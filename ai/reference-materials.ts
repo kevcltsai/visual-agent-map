@@ -6,6 +6,7 @@ import { withoutPlanRegions } from "../core/research-plan-region";
 import { fencedLines, sourceFootnoteDefinition } from "./result-utils";
 import { sourcesHeadingKeys, standardTemplate, type DetailTemplate } from "./detail-templates";
 import type { ReferenceDocument, ReferenceGroup } from "./reference-types";
+import { cardVault } from "../core/card-vault";
 
 export type { ReferenceDocument, ReferenceGroup };
 
@@ -21,7 +22,7 @@ export function documentsSnapshot(documents: ReferenceDocument[]): string {
 export async function readMarkdownFile(app: App, file: TFile): Promise<ReferenceDocument> {
   if (file.extension.toLowerCase() !== "md")
     throw new Error(`Only Markdown can be used as local reference: ${file.path}`);
-  return { path: file.path, content: withoutPlainTabs(withoutPlanRegions(await app.vault.read(file))) };
+  return { path: file.path, content: withoutPlainTabs(withoutPlanRegions(await cardVault(app).read(file))) };
 }
 
 /** Every document once. Picked notes come last, so the others keep their numbers with or without them. */

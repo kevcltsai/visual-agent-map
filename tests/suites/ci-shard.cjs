@@ -297,6 +297,8 @@ test('a repeated failure: its file is read from the log, an unchecked push is na
   assert.match(slow, /ciOnly = \{\n {2}"tests\/m\.cjs": 74,\n\};/);
   assert.deepEqual(unknownTo(source, ['tests/m.cjs', 'tests/a.cjs']), ['tests/m.cjs']);
   for (const known of [fast, slow]) assert.deepEqual(unknownTo(known, ['tests/m.cjs']), []);
+  const { SCREEN_TESTS } = await mod('merge-pr.mjs');
+  assert.deepEqual(Object.keys(ciOnly).filter(file => file.startsWith('tests/steps-screen')).sort(), [...SCREEN_TESTS].sort(), 'the merge runs every test of the screens on the two together');
   assert.deepEqual(Object.keys(ciOnly).filter(file => files.includes(file) || !fs.existsSync(path.join(root, file))), []);
 });
 

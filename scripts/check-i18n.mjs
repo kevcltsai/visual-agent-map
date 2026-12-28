@@ -80,8 +80,8 @@ export function checkNamedButtons(dictionaries, used = () => true) {
   const problems = [];
   for (const [language, pattern] of Object.entries(NAMED)) {
     const texts = Object.entries(dictionaries[language] ?? {}).filter(([, value]) => typeof value === "string"), names = new Map();
-    // 「排版（整理全圖：T）」 is called 「排版」.
-    for (const [key, value] of texts) if (used(key)) for (const name of [value, value.replace(/（.*?）|\s*\(.*?\)/g, "")]) names.set(nameOf(name), [...(names.get(nameOf(name)) ?? []), key]);
+    // 「排版（整理全圖：T）」 is called 「排版」; 「並放回舊文字」 is what 「放棄，並放回舊文字」 and 「改回，並放回舊文字」 share.
+    for (const [key, value] of texts) if (used(key)) for (const name of [value, value.replace(/（.*?）|\s*\(.*?\)/g, ""), value.length < 40 ? value.replace(/^.*(?:，|, )/, "") : value]) names.set(nameOf(name), [...(names.get(nameOf(name)) ?? []), key]);
     for (const [key, value] of texts) for (const [, path] of value.matchAll(pattern)) for (const name of path.split(/[>→]/).map(part => part.trim()))
       if (nameOf(name) && !ELSEWHERE.has(name) && !names.get(nameOf(name))?.some(other => other !== key)) problems.push({ language, key, reason: `sends the user to 「${name}」, and nothing on the screen has that name` });
   }

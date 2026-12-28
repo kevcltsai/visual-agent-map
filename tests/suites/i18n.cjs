@@ -417,4 +417,6 @@ test('a text that sends the user to a button names one that is there', async () 
   assert.equal(says('zh-TW', path2), '');
   assert.equal(says('zh-TW', { ...path2, 'ui.b': '其他' }), 'ui.a', 'each step of a path is a name');
   assert.equal(says('zh-TW', { 'ui.a': '按「排版」。', 'ui.b': '排版（整理全圖：T）' }), '');
+  assert.equal(says('zh-TW', { 'ui.a': '按「並放回舊文字」。', 'ui.b': '放棄，並放回舊文字' }), '');
+  assert.equal(says('zh-TW', { 'ui.a': '按「並放回舊文字」。', 'ui.b': '放棄，並放回新文字' }), 'ui.a');
 });

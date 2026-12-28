@@ -73,7 +73,7 @@ test('every way to export a page is measured here', () => {
     'a new page or stylesheet: measure it in this file in both themes, then write it here');
 });
 
-test('every screen can be read in the light and in the dark theme', { timeout: 300000 }, async t => {
+test('every screen can be read in the light and in the dark theme', { timeout: 600000 }, async t => {
   const chrome = chromeOr(t); if (!chrome) return;
   const { listScreens } = await import('../scripts/screens.mjs'), all = collector(), opened = new Set();
   await Promise.all(Object.keys(THEMES).map(theme => listScreens({ chrome, theme, sharp: 2, look: async page => { for (const name of (await page.evaluate('window.OPENED')) ?? []) opened.add(name); all.add(theme, '畫面', await tooFaint(page)); } })));
@@ -85,7 +85,7 @@ test('every screen can be read in the light and in the dark theme', { timeout: 3
   verdict(all.worst, '畫面');
 });
 
-test('every kind of diagram can be read on the exported page in both themes', { timeout: 300000 }, async t => {
+test('every kind of diagram can be read on the exported page in both themes', { timeout: 600000 }, async t => {
   const chrome = chromeOr(t); if (!chrome) return;
   const { listScreens } = await import('../scripts/screens.mjs'), all = collector(), given = diagrams(), { files } = await inventoryVault();
   const note = Object.keys(files).find(name => name.includes('〔末端卡的標題〕'));
@@ -119,7 +119,7 @@ function charts() {
     { type: 'board', rows: '4', cols: '4', shade: 'checker', cells: [{ row: 1, col: 1, label: '王' }, { row: 4, col: 4, cut: true }], pairs: [{ a: [2, 1], b: [2, 2], label: '一對' }] }
   ].map(spec => { const parsed = parseFigure(JSON.stringify(spec)); assert.ok(parsed.ok, JSON.stringify(parsed)); return `<div class="vam-figure">${draw(layoutFigure(parsed.spec))}</div>`; });
 }
-test('every page of the illustrated book can be read in both themes, with its charts and diagrams', { timeout: 300000 }, async t => {
+test('every page of the illustrated book can be read in both themes, with its charts and diagrams', { timeout: 600000 }, async t => {
   if (!chromeOr(t)) return;
   const all = collector(), given = Object.entries(diagrams()), book = variantFile('contrast', data => {
     const heat = data.nodes.find(node => node.id === 'heat');

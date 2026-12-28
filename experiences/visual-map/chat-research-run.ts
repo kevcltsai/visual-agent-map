@@ -148,7 +148,7 @@ export interface ChatResearchHost {
   chatUndo(): Pick<ChatUndo, "chatFileText">;
   selection(): Pick<TopicSelection, "chatSelect" | "state">;
   chat(): ChatView | null;
-  noteCheck(): Pick<NoteCheckHere, "start" | "ofAnswer">;
+  noteCheck(): Pick<NoteCheckHere, "start" | "ofAnswer" | "hasRest">;
   closed(): boolean;
   startMultiResearch(batch: ResearchBatch): Promise<ResearchBatchResult>;
 }
@@ -176,7 +176,10 @@ export class ChatResearchRun {
   }
   /** 「核對來源」: only compares the card with web pages. What it comes to stands under the answer (`sourceCheck`). */
   private checkSources(message: MapChatMessage, id: string): void {
-    if (this.map?.nodes.some(node => node.id === id)) return void this.host.noteCheck().start(id);
+    if (this.map?.nodes.some(node => node.id === id)) {
+      const check = this.host.noteCheck();
+      return void check.start(id, check.hasRest(id));
+    }
     this.goneCard(message, id);
   }
   private goneCard(message: MapChatMessage, id: string): void {

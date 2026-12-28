@@ -728,8 +728,8 @@ test('answer: another answer that nobody checked says what changed and can be lo
 });
 /** The check of a card as the chat sees it (note-check-view.ts), and what was started. */
 const checking = instance => {
-  const seen = { started: [], check: undefined };
-  instance.noteCheckState = { start: id => { seen.started.push(id); return true; }, ofAnswer: () => seen.check, render() {}, moved() {} };
+  const seen = { started: [], check: undefined, rest: false, rests: [] };
+  instance.noteCheckState = { start: (id, rest) => { seen.started.push(id); seen.rests.push(rest); return true; }, hasRest: () => seen.rest, ofAnswer: () => seen.check, render() {}, moved() {} };
   return seen;
 };
 test('answer: a quick research says its sources were not checked, and one press only checks them: no research starts', async () => {
@@ -749,6 +749,10 @@ test('answer: a quick research says its sources were not checked, and one press 
   assert.ok(row().includes(t('ui.map_chat_unproved_quick')) && row().includes(t('ui.map_chat_unproved_check')), row());
   dom.find(shown.panel.logEl, el => el.tag === 'button' && el.text === t('ui.map_chat_unproved_check')).fire('click', {});
   assert.deepEqual([seen.started, starts.length], [['n1'], 1], 'the card is checked, nothing is researched again');
+  seen.rest = true;
+  actions.checkSources(message, 'n1');
+  assert.deepEqual(seen.rests, [false, true], 'a check that stopped halfway goes on where it was');
+  seen.started.length = 1;
   // What it comes to stands in the place of the warning.
   seen.check = { text: t('ui.note_check_running'), running: true, whole: false, otherText: false };
   shown.panel.refreshBatch(reply);

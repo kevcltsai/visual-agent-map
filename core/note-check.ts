@@ -61,6 +61,8 @@ export interface CheckItem {
   notCited?: true;
   /** A page it cites (any page, when it cites none) was read. */
   ownRead?: true;
+  /** One of those could not be read: what the others do not say may stand there. */
+  ownShut?: true;
   /** An old mark of the program stands after it ("查不到來源"). */
   marked?: true;
   /** What the user did about it. edited: the sentence is not in the note any more, someone changed it. */
@@ -71,6 +73,8 @@ export interface CheckItem {
 
 /** Still waits for the user. */
 export const isOpen = (item: CheckItem): boolean => !item.done && item.state !== "match" && item.state !== "own";
+/** Its own page was not read, whatever a search came to after that: nobody can say that the page does not have it. */
+export const isUnread = (item: CheckItem): boolean => item.why === "unread" || item.why === "too_long";
 
 // ---- the note as it is read ------------------------------------------------------------------------------------------
 
@@ -156,6 +160,7 @@ export function sentencesToAsk(compared: Compared, texts: CheckTexts, only?: Rea
       known.places.push(place);
       known.sentence.sources = [...new Set([...known.sentence.sources, ...sentence.sources])];
       known.closed.push(...closed);
+      if (sentence.closed) known.sentence.closed = true;
     } else byWords.set(key, { sentence: { ...sentence, sources: [...sentence.sources] }, places: [place], closed });
   };
   // In the order of the note, not first the ones whose page was read.
@@ -170,18 +175,32 @@ export function sentencesToAsk(compared: Compared, texts: CheckTexts, only?: Rea
   for (const item of [...cited, ...unread].sort((a, b) => at(a) - at(b))) add(item.sentence, item.closed);
   return [...byWords.values()].map((item, index) => ({
     ...item,
-    sentence: { ...item.sentence, id: `F${index + 1}` },
+    sentence: {
+      ...item.sentence,
+      id: `F${index + 1}`,
+      ...(item.sentence.sources.length && item.closed.length ? { closed: true as const } : {})
+    },
     closed: item.sentence.sources.length ? [] : item.closed,
     ...(item.places.some(place => isMarked(texts[PARTS[place.part - 1]], place)) ? { marked: true as const } : {})
   }));
 }
 /** The sentence by its words, for a check that goes on where another stopped. */
 export const askedKey = (item: AskedSentence): string => keyOf({ ...item.sentence, raw: item.places[0].raw });
-export const itemKeys = (item: CheckItem): string[] => item.places.map(place => keyOf(place));
+export const itemKey = (item: CheckItem): string => keyOf(item.places[0]);
+/** A sentence that waited for the rest of a check, and is not in the note any more. */
+export const editedMeanwhile = ({ text }: { text: string }, id: string): CheckItem => ({
+  id,
+  text,
+  state: "unfound",
+  places: [],
+  pages: [],
+  done: "edited",
+  lost: true
+});
 
 // ---- what the answers mean -------------------------------------------------------------------------------------------
 
-/** The item of one sentence. `sources`: every page read for it; `attached`: how many of them, from the front, the card cites. */
+/** The item of one sentence. `sources`: every page opened for it, read or not; `attached`: which of them the card cites. */
 export function itemOf(
   asked: AskedSentence,
   answer: SourceAnswer | undefined,
@@ -191,17 +210,17 @@ export function itemOf(
 ): CheckItem {
   const { sentence, places, closed } = asked;
   const any = { ...sentence, sources: [] };
+  const isRead = (id: string): boolean => sources.some(source => source.id === id && wasRead(source));
+  const mine = sentence.sources.length ? sentence.sources : closed.length ? [] : [...attached];
+  const shut = closed.length > 0 || !!sentence.closed || mine.some(id => !isRead(id));
   const base = {
     id: sentence.id,
     text: sentence.text,
     places,
     ...(asked.marked ? { marked: true as const } : {}),
     ...(searched ? { searched: true as const } : {}),
-    ...((sentence.sources.length ? sentence.sources : closed.length ? [] : [...attached]).some(id =>
-      sources.some(source => source.id === id && wasRead(source))
-    )
-      ? { ownRead: true as const }
-      : {})
+    ...(mine.some(isRead) ? { ownRead: true as const } : {}),
+    ...(shut ? { ownShut: true as const } : {})
   };
   if (answer?.verdict === "own") return { ...base, state: "own", pages: [] };
   if (answer?.verdict === "nothing") return { ...base, state: "match", pages: [] };
@@ -220,13 +239,13 @@ export function itemOf(
   if (answer?.verdict === "disputed" && new Set(pages.map(page => page.url)).size > 1)
     return { ...base, state: "disputed", ...told, ...notCited };
   const own = sources.filter(source => closed.includes(source.id));
-  const why = own.length
-    ? own.some(source => source.status === "cut")
-      ? "too_long"
-      : "unread"
-    : answer && answer.verdict !== "absent"
-      ? "unproved"
-      : "silent";
+  const why = own.some(source => source.status === "cut")
+    ? "too_long"
+    : closed.length || sentence.closed
+      ? "unread"
+      : answer && answer.verdict !== "absent"
+        ? "unproved"
+        : "silent";
   // Close words of a page are only worth showing when they are there.
   return { ...base, state: "unfound", why, ...(why === "unproved" ? { pages: [] } : told) };
 }
@@ -389,9 +408,9 @@ export const doneBy = (action: CheckAction): NonNullable<CheckItem["done"]> => D
 const markFor = (item: CheckItem, language: ContentLanguage): string =>
   translateNote(
     language,
-    item.why === "unread" && !item.searched
+    item.why === "unread"
       ? "note.sentence_source_unread"
-      : item.why === "too_long" && !item.searched
+      : item.why === "too_long"
         ? "note.sentence_source_too_long"
         : "note.sentence_unsourced"
   );
@@ -446,12 +465,13 @@ export function pressed(
   return next;
 }
 
-/** Why the buttons that change a sentence are not there. */
-export function stuckIn(item: CheckItem, texts: CheckTexts): "twice" | "no_words" | undefined {
-  const spans = item.places.map(place => spanOf(texts[PARTS[place.part - 1]], place));
-  if (spans.includes("twice")) return "twice";
-  return item.state !== "unfound" && item.places.some(place => place.fix === undefined) ? "no_words" : undefined;
-}
+/** It stands twice in one part: no button can tell which of the two is meant. */
+export const standsTwice = (item: CheckItem, texts: CheckTexts): boolean =>
+  item.places.some(place => spanOf(texts[PARTS[place.part - 1]], place) === "twice");
+
+/** The old words are there, but as a piece of the new ones: that is the change, not an undo of it. */
+const insideFix = (stored: string, { core, fix }: CheckPlace): boolean =>
+  fix !== undefined && fix.includes(core) && unmarked(stored).includes(fix);
 
 /** The items as the note stands now: one that was taken back waits again, one somebody changed says so. */
 export function refreshed(items: readonly CheckItem[], texts: CheckTexts): CheckItem[] {
@@ -459,7 +479,8 @@ export function refreshed(items: readonly CheckItem[], texts: CheckTexts): Check
     if (item.lost || item.done === "kept") return item;
     const all = item.places.map(place => {
       const stored = texts[PARTS[place.part - 1]];
-      return { there: spanOf(stored, place) !== "gone", marked: isMarked(stored, place) };
+      const there = spanOf(stored, place) !== "gone" && !(item.done === "changed" && insideFix(stored, place));
+      return { there, marked: isMarked(stored, place) };
     });
     const { done, ...rest } = item;
     const there = all.every(place => place.there);
@@ -491,11 +512,14 @@ export function checkedAs(items: readonly CheckItem[], was: { high: boolean }): 
     if (item.state === "different" || item.state === "disputed") {
       if (item.done !== "changed") return true;
     } else if (item.state === "unfound") {
-      if (was.high)
-        return owesSource(item.text) && !!item.ownRead && (item.why === "silent" || item.why === "unproved");
+      if (was.high) return owesSource(item.text) && !!item.ownRead && !item.ownShut;
       return numbered ? owesSource(item.text) : true;
     }
-    return !!item.notCited && !was.high && (numbered ? owesSource(item.text) : true);
+    return !!item.notCited && !was.high && owesSource(item.text);
   };
   return left.some(holds) ? "own-part" : "own";
 }
+
+/** Whether an old 查不到來源 of the card no longer holds: every sentence was found, or what is left lets it be 高. */
+export const clearsUnsourced = (items: readonly CheckItem[], as: "own" | "own-part"): boolean =>
+  as === "own" || !items.some(item => item.state === "unfound" && item.done !== "removed");

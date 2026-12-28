@@ -1075,6 +1075,7 @@ export class VisualAgentMapView extends ItemView {
       session: () => this.session,
       plugin: () => this.plugin,
       runAvailability: () => this.runAvailability,
+      cardRuns: () => this.cardRuns,
       uiParts: () => this.uiParts,
       noteRecord: () => this.noteRecord,
       historyTravel: () => this.historyTravel,

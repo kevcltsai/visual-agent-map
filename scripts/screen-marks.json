@@ -639,6 +639,7 @@
       "keys": [
         "ui.note_check_done_0",
         "ui.note_check_done_clean",
+        "ui.note_check_left_0",
         "ui.note_check_unfinished_0",
         "ui.note_check_unfinished_none",
         "ui.note_check_unfinished_none_0"

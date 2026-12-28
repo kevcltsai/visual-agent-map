@@ -1,5 +1,13 @@
 import { Modal, type App } from "obsidian";
-import { isOpen, partsOf, stuckIn, type CheckAction, type CheckItem, type CheckState } from "../../core/note-check";
+import {
+  isOpen,
+  isUnread,
+  partsOf,
+  standsTwice,
+  type CheckAction,
+  type CheckItem,
+  type CheckState
+} from "../../core/note-check";
 import { asRead } from "../../core/steps/research-proof/outcome";
 import { t } from "../../i18n";
 import { actionStatus, modalActions } from "../../ui/modals/action-bar";
@@ -123,6 +131,7 @@ export class NoteCheckModal extends Modal {
       /^\s*\|/.test(line) ? text.replace(/^\s*\||\|\s*$/g, "").replace(/\s*\|\s*/g, "\u3000") : asReadIn(text);
     // Where each compared sentence stands in this line, in order; one inside another is left to the longer one.
     const spans = check.items
+      .filter(item => item.done !== "edited")
       .flatMap(item =>
         item.places
           .filter(place => place.part === part)
@@ -175,7 +184,7 @@ export class NoteCheckModal extends Modal {
       el.setText(t("ui.note_check_count_0_1", t(`ui.note_check_kind_${state}`), count));
     };
     for (const state of KINDS) {
-      const items = check.items.filter(item => item.state === state);
+      const items = check.items.filter(item => item.state === state && item.done !== "edited");
       if (!items.length) continue;
       const group = parent.createDiv("vam-check-group");
       head(group.createEl("h3", { cls: "vam-check-kind" }), state, items.length);
@@ -183,14 +192,21 @@ export class NoteCheckModal extends Modal {
     }
     this.oldMarks(parent, check);
     const closed = (state: "match" | "own" | "left", texts: readonly string[], note?: string): void => {
-      if (!texts.length) return;
+      const edited = state === "left" ? check.items.filter(item => item.done === "edited") : [];
+      if (!texts.length && !edited.length) return;
       const more = parent.createEl("details", { cls: "vam-check-group" });
-      head(more.createEl("summary", { cls: "vam-check-kind" }), state, texts.length);
+      // The user waits for these: they are not behind a click.
+      more.open = edited.length > 0;
+      head(more.createEl("summary", { cls: "vam-check-kind" }), state, texts.length + edited.length);
       if (note) more.createDiv({ cls: "vam-check-why", text: note });
       const list = more.createEl("ul");
-      for (const text of texts) list.createEl("li", { text: asReadIn(text), attr: { dir: "auto" } });
+      const line = (text: string): HTMLElement => list.createEl("li", { text: asReadIn(text), attr: { dir: "auto" } });
+      for (const { text } of edited)
+        line(text).createDiv({ cls: "vam-check-why", text: t("ui.note_check_edited"), attr: { dir: "auto" } });
+      for (const text of texts) line(text);
     };
-    const of = (state: CheckState): string[] => check.items.filter(item => item.state === state).map(item => item.text);
+    const of = (state: CheckState): string[] =>
+      check.items.filter(item => item.state === state && item.done !== "edited").map(item => item.text);
     closed("match", of("match"));
     closed("own", of("own"), t("ui.note_check_kind_own_note"));
     closed(
@@ -212,14 +228,9 @@ export class NoteCheckModal extends Modal {
     const row = parent.createDiv("vam-check-row");
     row.dataset.check = item.id;
     row.createDiv({ cls: "vam-check-said", text: asReadIn(item.text), attr: { dir: "auto" } });
-    if (item.done === "edited") {
-      row.createDiv({ cls: "vam-check-why", text: t("ui.note_check_edited") });
-      return;
-    }
     if (item.state === "unfound") {
       // The page it cites was not read, whatever the search came to after it.
-      if (!item.searched || item.why === "unread" || item.why === "too_long")
-        row.createDiv({ cls: "vam-check-why", text: t(WHY[item.why ?? "silent"]) });
+      if (!item.searched || isUnread(item)) row.createDiv({ cls: "vam-check-why", text: t(WHY[item.why ?? "silent"]) });
       if (item.searched) row.createDiv({ cls: "vam-check-why", text: t("ui.note_check_why_searched") });
     }
     if (item.says)
@@ -228,7 +239,7 @@ export class NoteCheckModal extends Modal {
         attr: { dir: "auto" }
       });
     this.pages(row, item);
-    if (item.done) {
+    if (item.done && item.done !== "edited") {
       row.createDiv({ cls: "vam-check-did", text: t(`ui.note_check_did_${item.done}`) });
       return;
     }
@@ -248,7 +259,7 @@ export class NoteCheckModal extends Modal {
   private buttons(row: HTMLElement, check: NoteCheck, item: CheckItem): void {
     const can = (action: CheckAction): boolean => this.checks.can(check, item, action);
     const fix = item.state !== "unfound" && can("fix");
-    const twice = stuckIn(item, check.texts) === "twice";
+    const twice = standsTwice(item, check.texts);
     if (fix)
       for (const place of new Map(item.places.map(place => [place.core, place])).values())
         row.createDiv({
@@ -263,20 +274,16 @@ export class NoteCheckModal extends Modal {
     if (fix) press(item.state === "disputed" ? "ui.note_check_both" : "ui.note_check_fix", "fix");
     const mark = item.state === "unfound" && !item.marked && can("mark");
     const remove = item.state === "unfound" && can("remove");
-    if (mark)
-      press(
-        !item.searched && (item.why === "unread" || item.why === "too_long")
-          ? "ui.note_check_mark_unread"
-          : "ui.note_check_mark",
-        "mark"
-      );
+    if (mark) press(isUnread(item) ? "ui.note_check_mark_unread" : "ui.note_check_mark", "mark");
     if (remove) press("ui.note_check_remove", "remove");
     buttons
       .createEl("button", { text: t("ui.note_check_keep"), attr: { type: "button" } })
       .addEventListener("click", () => {
+        // Drawn here, with the keyboard on the next one; a press that is still being written stays one.
+        const writing = this.busy;
         this.busy = true;
         this.checks.keep(this.id, [item.id]);
-        this.busy = false;
+        this.busy = writing;
         this.draw(item.id);
       });
     // Nothing here can put it right: the note can.
@@ -317,13 +324,17 @@ export class NoteCheckModal extends Modal {
     if (this.busy) return;
     this.busy = true;
     const before = this.actions.newest();
-    const answer = await this.checks.press(
-      this.id,
-      items.map(item => item.id),
-      action,
-      this.actions.press
-    );
-    this.busy = false;
+    let answer: Awaited<ReturnType<NoteChecks["press"]>> = "failed";
+    try {
+      answer = await this.checks.press(
+        this.id,
+        items.map(item => item.id),
+        action,
+        this.actions.press
+      );
+    } finally {
+      this.busy = false;
+    }
     const step = this.actions.newest();
     if (answer === "written") this.step = step === before ? undefined : step;
     this.draw(items[0]?.id);

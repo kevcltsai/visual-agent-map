@@ -201,7 +201,7 @@ export interface ChatTurnShow {
   /** Moves the conversation between the opening screen and its window. */
   relocate(): void;
   /** 核對 of an answer's card, and what it came to. */
-  noteCheck(): Pick<NoteCheckHere, "start" | "ofAnswer">;
+  noteCheck(): Pick<NoteCheckHere, "start" | "ofAnswer" | "hasRest">;
   notice(text: string): void;
   /** A send that broke in a way no turn reports. */
   failed(error: unknown): void;

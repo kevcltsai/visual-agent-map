@@ -7,6 +7,7 @@ import type VisualAgentMapPlugin from "../../main";
 import type { MapNode } from "../../map-model";
 import { backgroundResultNotice } from "../../ui/background-run";
 import { CARD_ACTION_REASONS } from "./card-actions";
+import type { CardRuns } from "./card-runs";
 import { withNoteFile } from "./map-copy/map-copies";
 import { NoteCheckModal } from "./note-check-modal";
 import { NoteChecks, type NoteCheck } from "./note-check-run";
@@ -30,24 +31,26 @@ const REASONS: Partial<Record<NonNullable<NoteCheck["why"]>, TranslationKey>> = 
   stopped: "ui.note_check_why_stopped",
   timeout: "ui.note_check_why_timeout",
   budget: "ui.note_check_why_budget",
-  too_long: "ui.note_check_why_too_long",
-  gone: "ui.note_check_why_gone"
+  too_long: "ui.note_check_why_too_long"
 };
 /** What became of a check, in one sentence. */
 export function checkWords(check: NoteCheck): string {
   if (check.running) return t("ui.note_check_running");
-  if (check.why) {
+  if (check.why || check.gone) {
     // Whoever pressed Stop knows why.
     if (check.why === "stopped" && !check.items.length) return t("ui.note_check_unfinished_none");
-    const why = t(REASONS[check.why] ?? "ui.note_check_why_failed");
+    const why = t(
+      check.gone ? "ui.note_check_why_gone" : ((check.why && REASONS[check.why]) ?? "ui.note_check_why_failed")
+    );
     return t(check.items.length ? "ui.note_check_unfinished_0" : "ui.note_check_unfinished_none_0", why);
   }
   const open = openIn(check);
-  return open ? t("ui.note_check_done_0", open) : t("ui.note_check_done_clean");
+  const done = open ? t("ui.note_check_done_0", open) : t("ui.note_check_done_clean");
+  return check.left.length ? `${done} · ${t("ui.note_check_left_0", check.left.length)}` : done;
 }
 /** Whether 「把剩下的做完」 has something to do. */
 export const hasRest = (check: NoteCheck): boolean =>
-  !check.running && check.why !== "gone" && (check.left.length > 0 || (!!check.why && !check.items.length));
+  !check.running && !check.gone && (check.left.length > 0 || !!check.why);
 
 /** The checks of one plugin, what an open map shows of them, and a Notice for a map that is not open. */
 class CheckDesk {
@@ -98,6 +101,8 @@ class CheckDesk {
     if (this.viewOf(mapId)) {
       notice?.hide();
       this.notices.delete(id);
+      // Said there: closing the map later does not say it once more.
+      if (!check.running) this.told.add(check);
       return;
     }
     if (check.running) {
@@ -145,6 +150,7 @@ export interface NoteCheckHereHost {
   session(): MapSession;
   plugin(): VisualAgentMapPlugin;
   runAvailability(): Pick<RunAvailability, "bookLock">;
+  cardRuns(): Pick<CardRuns, "holds">;
   uiParts(): Pick<UiParts, "openMapModal">;
   noteRecord(): Pick<NoteWriteRecord, "recordNoteWrite">;
   historyTravel(): Pick<HistoryTravel, "undoStep">;
@@ -163,9 +169,14 @@ export class NoteCheckHere {
   private node(id: string): MapNode | undefined {
     return this.host.session().map?.nodes.find(item => item.id === id);
   }
-  /** The last check of a card, until Obsidian is closed. */
+  /** The last result of a card, until Obsidian is closed. */
   last(id: string): NoteCheck | undefined {
-    return this.checks.of(id);
+    return this.checks.result(id);
+  }
+  /** The last check of a card stopped before its end. */
+  hasRest(id: string): boolean {
+    const check = this.checks.of(id);
+    return !!check && hasRest(check);
   }
 
   /** A check changed: the line in the header and the answers of the chat about its card follow. */
@@ -184,7 +195,7 @@ export class NoteCheckHere {
     return {
       text: checkWords(check),
       running: check.running,
-      whole: !hasRest(check) && check.why !== "gone",
+      whole: !hasRest(check) && !check.gone,
       // A long answer ends in "…".
       otherText: !check.running && !card.includes(squeezed(now ?? text).replace(/…$/, "")),
       ...(check.items.length && !check.running ? { open: () => this.open(id) } : {})
@@ -197,7 +208,13 @@ export class NoteCheckHere {
     if (this.host.runAvailability().bookLock([node.id]).ai) return t(CARD_ACTION_REASONS.bookLock);
     if (plugin.settings.webResearch === false) return t("ui.research_needs_web");
     if (this.checks.isRunning(node.id)) return t("ui.note_check_off_running");
-    if (plugin.topicRuns.noteRuns.holds(node.path, "researching")) return t("ui.note_check_off_ai");
+    const runs = this.host.cardRuns();
+    if (
+      runs.holds(node, "write") ||
+      runs.holds(node, "tab") ||
+      plugin.topicRuns.noteRuns.holds(node.path, "researching")
+    )
+      return t("ui.note_check_off_ai");
     const note = this.host.session().notes.get(node.id);
     if (!note || (isPlaceholder(note.summary) && !note.detail.trim())) return t("ui.note_check_off_empty");
     return null;
@@ -228,9 +245,8 @@ export class NoteCheckHere {
   open(id: string): void {
     const { host } = this;
     const plugin = host.plugin();
-    const check = this.checks.of(id);
+    const check = this.checks.look(id);
     if (!check || check.running) return;
-    this.checks.see(id);
     const newest = (): Action | undefined => host.session().history.undoEntry;
     host.uiParts().openMapModal(
       new NoteCheckModal(plugin.app, this.checks, id, {
@@ -264,8 +280,10 @@ export class NoteCheckHere {
   /** 「核對中」 with 「停止核對」, then 「核對好了，2 句要看 ✕」: in the header row, in the place of what a run says. */
   render(parent: HTMLElement): void {
     const { map } = this.host.session();
-    if (!map) return;
     const { checks } = this;
+    // This tab may show another map than a moment ago: one that is on no screen now needs a Notice, one that is open again none.
+    if (checks.running().length) checkDeskOf(this.host.plugin()).follow();
+    if (!map) return;
     const all = checks.onMap(map.id).filter(check => map.nodes.some(node => node.id === check.card.id));
     const running = all.filter(check => check.running);
     const chip = (title: string): HTMLElement => {
@@ -275,8 +293,6 @@ export class NoteCheckHere {
       return el;
     };
     if (running.length) {
-      // The map is open again: it takes over from the Notice.
-      checkDeskOf(this.host.plugin()).follow();
       const text = running.length > 1 ? t("ui.note_check_running_0", running.length) : t("ui.note_check_running");
       const el = chip(running.map(check => check.card.title).join("\n"));
       el.createSpan({ text, attr: { role: "status" } });
@@ -301,7 +317,7 @@ export class NoteCheckHere {
     else el.createSpan({ text, attr: { role: "status", dir: "auto" } });
     if (hasRest(check))
       el.createEl("button", { text: t("ui.note_check_rest"), attr: { type: "button" } }).addEventListener("click", () =>
-        this.start(check.card.id, check.left.length > 0)
+        this.start(check.card.id, true)
       );
     const close = t("ui.close");
     el.createEl("button", {

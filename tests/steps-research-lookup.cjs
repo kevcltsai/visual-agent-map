@@ -95,7 +95,7 @@ test('a 淺研究 look-up searches once and opens no page; its note has no link 
   assert.ok(!/https?:/.test(body), body);
   assert.ok(!result.detail.includes(CLAIMED));
   assert.ok(sources.includes(`- [Lead page](<${SEARCHED}>)`) && !sources.includes('No new information'), sources);
-  assert.ok(/did not check the text against these pages[\s\S]*Full research[\s\S]*### Update log/.test(sources), 'one line says what they are, above the log');
+  assert.ok(/did not check the text against these pages[\s\S]*Check against the web[\s\S]*### Update log/.test(sources), 'one line says what they are, above the log');
 });
 
 test('a quick research with 「寫完自動核對」 keeps each link beside its sentence, for the proofread to compare, and never says that nobody checked', async () => {

@@ -20,7 +20,7 @@ const press = (notice, label) => dom.find(notice.message, el => el.tag === 'butt
 function world({ settings = {}, holds = () => false, agrees = true, lock = false, detail = 'A text.' } = {}) {
   notices = [];
   const views = [], handlers = {}, log = { asked: [], opened: [], started: [], off: 0 };
-  const map = { id: 'm', nodes: [{ id: 'a', path: 'a.md' }] };
+  const map = { id: 'm', nodes: [{ id: 'a', path: 'a.md' }] }, shown = { map };
   const plugin = {
     settings: { ...DEFAULT_SETTINGS, language: 'en', webResearch: true, ...settings }, views: () => views,
     app: { vault: { on: (name, run) => { handlers[name] = run; return name; }, offref: () => void log.off++ } },
@@ -29,7 +29,7 @@ function world({ settings = {}, holds = () => false, agrees = true, lock = false
     confirmAiUsage: async (model, run) => { log.asked.push(model); if (agrees) await run(); return agrees; },
     openMapInNewTab: async path => { log.opened.push(path); return views[0] ?? view; }, recordFailure() {}
   };
-  const here = new NoteCheckHere({ session: () => ({ map, path: 'Map.md', notes: new Map([['a', { title: 'Card A', summary: 'S.', detail }]]) }), plugin: () => plugin, runAvailability: () => ({ bookLock: () => ({ ai: lock }) }), researchPaint: () => ({ followDone() {} }), chat: () => null });
+  const here = new NoteCheckHere({ session: () => ({ map: shown.map, path: 'Map.md', notes: new Map([['a', { title: 'Card A', summary: 'S.', detail }]]) }), plugin: () => plugin, runAvailability: () => ({ bookLock: () => ({ ai: lock }) }), cardRuns: () => ({ holds: (_card, what) => holds(what) }), researchPaint: () => ({ followDone() {} }), chat: () => null });
   const view = { map, closed: false, noteCheck: { moved() {}, open: id => log.opened.push(id) } };
   const desk = checkDeskOf(plugin), { checks } = desk;
   checks.start = async card => void log.started.push(card.id);
@@ -37,7 +37,7 @@ function world({ settings = {}, holds = () => false, agrees = true, lock = false
   const check = { card: { id: 'a', path: 'a.md', title: 'Card A', mapId: 'm', mapPath: 'Map.md' }, running: true, seen: false, items: [], left: [], texts: {} };
   const runs = () => { checks.checks.set('a', check); checks.tell(check, {}); };
   const ends = change => checks.tell(check, { running: false, ...change });
-  return { plugin, here, view, views, log, desk, checks, check, runs, ends, handlers, node: map.nodes[0] };
+  return { plugin, here, shown, view, views, log, desk, checks, check, runs, ends, handlers, node: map.nodes[0] };
 }
 const wrong = { id: '1', state: 'different', text: 'T', places: [], pages: [] };
 const settled = () => new Promise(resolve => setImmediate(resolve));
@@ -47,6 +47,8 @@ test('it says why a card cannot be checked: a book under way, the web switched o
   assert.equal(off(), null);
   assert.match(off({ settings: { webResearch: false } }), /web/i);
   assert.match(off({ holds: what => what === 'researching' }), /AI/);
+  assert.match(off({ holds: what => what === 'write' }), /AI/, 'a picture, a chart, a merge');
+  assert.match(off({ holds: what => what === 'tab' }), /AI/, 'one of its tabs');
   assert.match(off({ lock: true }), /book/i);
   assert.ok(off({ detail: '' }) === null, 'a summary alone can be checked');
   const w = world();
@@ -99,4 +101,38 @@ test('the map opened again takes over from the Notice, and closing Obsidian leav
   w.desk.follow();
   w.desk.dispose();
   assert.deepEqual([showing().length, w.log.off], [0, 1]);
+});
+
+test('what became of a check is said on the open map; closing it afterwards says it no second time', () => {
+  const w = world();
+  w.views.push(w.view);
+  w.runs();
+  w.ends({ items: [wrong] });
+  w.views.length = 0;
+  w.checks.tell(w.check, {});
+  assert.equal(showing().length, 0);
+});
+test('another map in the same tab: the check of the one that left goes on in a Notice', () => {
+  const w = world();
+  w.views.push(w.view);
+  w.runs();
+  assert.equal(showing().length, 0);
+  w.view.map = { id: 'other', nodes: [] };
+  w.shown.map = w.view.map;
+  w.here.render(null);
+  assert.equal(showing().length, 1);
+});
+test('the words say what is left, why it ended early, and that a note cannot be found; the rest can be done unless the note is gone', () => {
+  const { checkWords, hasRest } = load('experiences/visual-map/note-check-view.ts', { obsidian: { ...obsidian, Notice } });
+  const { check } = world();
+  const of = change => ({ ...check, running: false, ...change });
+  const left = [{ key: 'k', text: 'T' }];
+  assert.match(checkWords(of({ items: [wrong], left })), /look at: 1 · .*not checked yet: 1/);
+  assert.deepEqual([hasRest(of({ items: [wrong], left })), hasRest(of({ items: [wrong] }))], [true, false]);
+  const stopped = of({ items: [wrong], why: 'stopped' });
+  assert.match(checkWords(stopped), /you stopped it/);
+  assert.equal(hasRest(stopped), true, 'its better sentence was never written');
+  const gone = of({ items: [wrong], gone: true });
+  assert.match(checkWords(gone), /cannot be found/);
+  assert.equal(hasRest(gone), false);
 });

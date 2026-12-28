@@ -1237,6 +1237,7 @@ test('chat action writer: a text that is not stored as the AI wrote it says so i
   assert.equal((await run({ kind: 'add_child', parentId: 'a', title: 'N', summary: 'S ![x](https://e.com/p.png)' })).note, t('ui.map_chat_pictures_blocked_0', 1));
   assert.equal((await run({ kind: 'update_summary', nodeId: 'a', summary: 'S ![x](https://e.com/p.png)' })).note, t('ui.map_chat_pictures_blocked_0', 1));
   assert.equal((await run({ kind: 'edit_md_file', path: 'notes.md', find: 'two', replace: `\n${diagram('  style A fill:red\n')}\n` })).note, t('ui.map_chat_diagram_colors_0', 1));
+  assert.equal((await run({ kind: 'edit_md_file', path: 'notes.md', find: 'two', replace: `\n${diagram('  B["x<br/>y"]\n  style A fill:red\n')}\n` })).note, t('ui.map_chat_diagram_colors_0', 1));
   assert.ok(w.files.get('notes.md').includes('```mermaid') && !w.files.get('notes.md').includes('fill:red'));
   // An edit around a diagram the user coloured keeps it as it is.
   const his = diagram('  style A fill:red\n');

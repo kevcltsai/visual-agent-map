@@ -230,7 +230,7 @@ function dropColors(lines: readonly string[]): { lines: string[]; dropped: strin
   for (const block of drawnFences(lines)) {
     const clean = blockWithoutColors(lines, block);
     if (!clean) continue;
-    clean.forEach((line, index) => (out[block.from + index] = line));
+    clean.forEach((line, index) => (out[block.from + index] = line && spaced(line)));
     dropped.push(said(clean));
   }
   return { lines: out.filter(line => line !== null), dropped };

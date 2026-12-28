@@ -1,5 +1,5 @@
 import type { ConclusionBase } from "../../conclusion-base";
-import { researchGuidance } from "../../../ai/task-policy";
+import { answersDepthQuestion, researchGuidance } from "../../../ai/task-policy";
 import type { BlockChoice, StyleSelection, TaskContext } from "../../../ai/types";
 import { mayReturnVisualReferences, visualGuidance } from "../../../ai/visual-guidance";
 import {
@@ -77,6 +77,7 @@ import {
   JSON_NOTE_PARENT,
   JSON_NOTE_VISUAL,
   JSON_PREVIEW,
+  JSON_PREVIEW_POINTS,
   JSON_PREVIEW_TOP,
   LABEL_DETAIL,
   LABEL_DETAIL_TOP,
@@ -561,7 +562,9 @@ export function assembleTaskPrompt(
     add(
       previewCoversExistingNote(context)
         ? fixed(inLanguage(JSON_PREVIEW_TOP, language), "json-preview-top")
-        : fixed(inLanguage(JSON_PREVIEW, language), "json-preview")
+        : answersDepthQuestion(context)
+          ? fixed(inLanguage(JSON_PREVIEW_POINTS, language), "json-preview-points")
+          : fixed(inLanguage(JSON_PREVIEW, language), "json-preview")
     );
   {
     const body = selection.tone.body ?? bodyOf("tone", selection.tone.id);

@@ -286,6 +286,20 @@ test('share save: nothing is written when the dialog was closed while the system
   assert.deepEqual(plain(log.downloads), []);
 });
 
+test('share save: a file at a chosen place is swapped in whole; a write that fails leaves the old one and no remains', async () => {
+  const fs = require('node:fs'), path = require('node:path');
+  const folder = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'vam-share-'));
+  const file = path.join(folder, 'trip.html');
+  try {
+    fs.writeFileSync(file, 'old');
+    await save.writeWhole(file, '<p>新</p>');
+    assert.equal(fs.readFileSync(file, 'utf8'), '<p>新</p>');
+    fs.mkdirSync(path.join(folder, 'taken.html', 'x'), { recursive: true });
+    await assert.rejects(save.writeWhole(path.join(folder, 'taken.html'), 'x'));
+    assert.deepEqual(fs.readdirSync(folder).sort(), ['taken.html', 'trip.html']);
+  } finally { fs.rmSync(folder, { recursive: true, force: true }); }
+});
+
 // ---- the dialog ----
 
 function modalHarness({ exporter, thresholds, saveEnvironment, writeClipboard } = {}) {

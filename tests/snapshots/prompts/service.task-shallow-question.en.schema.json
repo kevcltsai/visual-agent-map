@@ -1,0 +1,147 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "summary": {
+      "type": "string",
+      "description": "A one-sentence conclusion that fits a mind map, written in English, within 80 words"
+    },
+    "detail": {
+      "type": "string",
+      "description": "A complete Markdown analysis written in English"
+    },
+    "suggestions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "task": {
+            "type": "string"
+          },
+          "contribution": {
+            "type": "string"
+          },
+          "parentTitle": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "task",
+          "contribution",
+          "parentTitle"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "visualReferences": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "imageUrl": {
+            "type": "string"
+          },
+          "sourceUrl": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "palette": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "formula": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "imageUrl",
+          "sourceUrl",
+          "description",
+          "palette",
+          "formula"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "changes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "n": {
+            "type": "integer"
+          },
+          "what": {
+            "type": "string",
+            "enum": [
+              "changed",
+              "unfound",
+              "removed"
+            ]
+          },
+          "text": {
+            "type": "string"
+          },
+          "why": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "n",
+          "what",
+          "text",
+          "why"
+        ]
+      }
+    },
+    "preview": {
+      "type": "string",
+      "description": "The points of the card at a glance: three to five lines, each starting with \"- \", one sentence of at most 25 words, the first answering the title; condensed from detail alone"
+    },
+    "pictureSlots": {
+      "type": "array",
+      "maxItems": 3,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "section": {
+            "type": "string"
+          },
+          "after": {
+            "type": "string"
+          },
+          "want": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "section",
+          "after",
+          "want"
+        ]
+      }
+    }
+  },
+  "required": [
+    "summary",
+    "detail",
+    "changes",
+    "preview",
+    "pictureSlots"
+  ],
+  "additionalProperties": false
+}

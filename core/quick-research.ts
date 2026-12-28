@@ -1,6 +1,7 @@
 import type { MapChatAction } from "./steps/map-chat/step";
 
-const QUICK = /快速研究|\bquick(?:ly)? research\b/i;
+/** 淺研究 is its name; 快速研究 was until 2026-12-28 and is still what many people write. */
+const QUICK = /(?:快速|淺|浅)研究|\bquick(?:ly)? research\b/i;
 /** Titles and quoted words name a subject, not a wish: 「請研究「快速研究法」」. */
 const QUOTED = /「[^」]*」|『[^』]*』|“[^”]*”|"[^"\n]*"/g;
 /** What the research button adds for afterwards (`ui.map_chat_research_ask_then_0`): it says nothing about the research itself. */
@@ -10,9 +11,9 @@ const HARMLESS = new RegExp(
   [
     "[分個个特類类區区各][別别]|能不能|可不可以|要不要|好不好|是不是|不好意思",
     "深入(?=學習|学习|淺出|浅出)|(?:審核|审核|審查|审查|驗證|验证)(?=流程|制度|標準|标准|機制|机制|員|员|程序|辦法|办法)",
-    "改(?:成|用|做|為|为)?(?=快速研究)",
+    "改(?:成|用|做|為|为)?(?=(?:快速|淺|浅)研究)",
     "(?:不要|不用|不需要|不必|不想|無須|无须|[別别])(?:花|查|做)?(?:得|到)?(?:太|很|那麼|那么|這麼|这么)?(?:完整|深入|詳細|详细|仔細|仔细|細|细|久|長|长|多|深)",
-    "(?:不要|不用|不需要|不必|不想|不是|無須|无须|[別别])(?:做|跑|用)?(?:完整|深入|詳細|详细|仔細|仔细|徹底|彻底)地?研究",
+    "(?:不要|不用|不需要|不必|不想|不是|無須|无须|[別别])(?:做|跑|用)?(?:完整|深入|深度|詳細|详细|仔細|仔细|徹底|彻底)地?研究",
     "(?:不要|不用|不需要|不必|[別别])(?:再)?(?:找|放|加|附|配)?(?:圖|图|影片|视频|照片)",
     "\\b(?:don['’]?t|do not|no need to) (?:go|dig|be|do) (?:too |so |that )?(?:deep|deeper|thorough|detailed)\\b(?! research)",
     "\\b(?:not|nothing) too (?:deep|thorough|detailed|long)\\b",
@@ -39,7 +40,7 @@ const DOUBT_AFTER = new RegExp(
 );
 /** The user wants more than a quick look. */
 const MORE =
-  /完整|深入|詳細|详细|仔細|仔细|徹底|彻底|認真|认真|細一點|细一点|重做|補來源|补来源|核對|核对|查證|查证|\bfull(?= (?:research|one|version|look|check|report)\b)|\bin full\b|\b(?:deep|deeper|thorough|thoroughly|properly|careful|carefully|detailed|in[- ]depth|more detail|check (?:the |its )?sources)\b/i;
+  /完整|深入|深度研究|詳細|详细|仔細|仔细|徹底|彻底|認真|认真|細一點|细一点|重做|補來源|补来源|核對|核对|查證|查证|\bfull(?= (?:research|one|version|look|check|report)\b)|\bin full\b|\b(?:deep|deeper|thorough|thoroughly|properly|careful|carefully|detailed|in[- ]depth|more detail|check (?:the |its )?sources)\b/i;
 /** A sentence part that only turns down what came before it: 「快速研究，不用」. */
 const REFUSED =
   /^\s*(?:先|還是|还是|就)?(?:不要|不用|不必|不需要|算了|取消)(?:了|吧|啦)?\s*$|^\s*(?:no|nope|no thanks|never mind)\s*$/i;

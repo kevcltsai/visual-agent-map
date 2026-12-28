@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Share a map with translations in one press: you choose where the file goes first, then AI translates and the file is saved there by itself. It waits for you only when part of the text was not translated, a language failed or was blocked, and then goes to the place you already chose. Before, you had to come back after the translation and press save again.
+- Translating a shared map also translates its diagrams again. Since Obsidian 1.15 every diagram kept its original labels. State diagrams, and the axes and quadrants of a quadrant chart, still keep theirs.
+- Translating a shared map also translates the notes that link to another card or to a file. Before, such a note kept its original text and the language always showed as incomplete.
 - A picture with cards around it looks right again when it has no topic card of its own (maps made before pictures had one): the cards stay around the picture, joined to its points by their lines, without a grey area, a "Knowledge tree" name or tabs on each of them. Read no longer piles them on top of the picture, and also keeps the lines from a picture to the cards of an ordinary tree. The exported page shows the same. Nothing in your maps was changed or lost.
 - A map can hold several picture books. Press "Picture book" and VAM asks which book tree you mean; with a card of one selected it knows. Each keeps its own progress, and one you put aside opens again as you left it. Before, a second book tree meant no picture book at all, and the message told you to join all trees into one.
 - Give up a picture book while it waits for you, without stopping it first. Words you wrote on a bracket over its chapters stay on the map as a text block; before, they were gone with the chapters.
@@ -139,6 +142,7 @@
 - Combining a card's subcards into it again keeps the earlier version of a text only AI wrote too, as the windows say: "Open the earlier version" finds it until you close Obsidian. Before, only undo brought it back.
 - A card's AI menu says how long quick research and full research of that card take, and that full research checks its web pages again.
 - On an empty map the zoom buttons are greyed out, since they have nothing to do there.
+- In Chinese the two kinds of research have clearer names: 淺研究 (was 快速研究) and 深度研究 (was 完整研究). What they do is the same, and the AI chat still understands the old names.
 
 ## [0.40.0] - 2026-12-25
 

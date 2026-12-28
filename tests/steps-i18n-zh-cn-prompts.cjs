@@ -138,7 +138,7 @@ test('zh-CN prompt snapshots differ from zh-TW only on language names (one posit
   assert.ok(total > 0, 'the snapshots parameterise at least one language name');
 });
 
-test('zh-CN prompt snapshots: exactly 109 lines carry a research.* text that differs from zh-TW (the dictionary-sourced instructions)', () => {
+test('zh-CN prompt snapshots: exactly 110 lines carry a research.* text that differs from zh-TW (the dictionary-sourced instructions)', () => {
   const simplified = RESEARCH_KEYS.filter(key => zhCN[key] !== zhTW[key]).map(key => zhCN[key]);
   assert.ok(simplified.length > 0, 'some research.* texts are Simplified');
   const lines = bases.flatMap(base => fs.readFileSync(path.join(directory, cnFile(base)), 'utf8').split('\n').filter(line => simplified.some(text => line.includes(text))));
@@ -158,10 +158,11 @@ test('zh-CN prompt snapshots: exactly 109 lines carry a research.* text that dif
   // - the two zh-CN argument map snapshots (removed with the argument map) = 114.
   // - the ten zh-CN decompose snapshots (removed with the old expansion mode), one line each = 104.
   // + the zh-CN snapshot service.task-ai-outlined (the default style written from an outline), one line = 105; + the zh-CN snapshot service.task-near-cards (a card research that is told what the cards next to it say), one line = 106; + the zh-CN snapshot service.task-quick-pictures (quick research with the pictures of its source pages), one line = 107; + the zh-CN snapshot service.task-check-answer (a request to check cards is answered in a field of its own), one line = 108; + the zh-CN snapshot service.task-ai-outlined-writing-core (the same note written by the shared writing rules), one line = 109.
-  assert.equal(lines.length, 109);
+  // + the zh-CN snapshot service.task-deep-question (深度研究 with its own question), one line = 110; service.task-shallow-question carries none.
+  assert.equal(lines.length, 110);
 });
 
-test('zh-CN prompt snapshots: the heading-verbatim additions are exactly 104 output-language sentences and 104 clauses, none in zh-TW', () => {
+test('zh-CN prompt snapshots: the heading-verbatim additions are exactly 106 output-language sentences and 106 clauses, none in zh-TW', () => {
   const total = { rules: 0, clauses: 0 };
   for (const file of fs.readdirSync(directory).filter(name => /\.zh-CN(\.\d+)?\.txt$/.test(name))) {
     const found = stripVerbatim(fs.readFileSync(path.join(directory, file), 'utf8'));
@@ -191,5 +192,6 @@ test('zh-CN prompt snapshots: the heading-verbatim additions are exactly 104 out
   // The removed decompose snapshots take 10 sentences and no clause: 102 and 102.
   // The zh-CN snapshot service.task-near-cards adds 1 sentence and 1 clause: 103 and 103; service.task-quick-pictures (sections decided by the AI) adds none.
   // The zh-CN snapshot service.task-check-answer adds 1 sentence and 1 clause: 104 and 104.
-  assert.deepEqual(total, { rules: 104, clauses: 104 });
+  // The zh-CN snapshots service.task-{shallow,deep}-question (each depth its own question) add 2 sentences and 2 clauses: 106 and 106.
+  assert.deepEqual(total, { rules: 106, clauses: 106 });
 });

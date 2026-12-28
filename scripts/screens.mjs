@@ -71,7 +71,7 @@ const setting = name => `(() => { const seen = new Set(), find = value => { if (
 const WINDOWS = [
   ["做圖文書", command("book-pipeline")], ["完整的 Prompt", command("preview-full-prompt")], ["打開舊版", command("open-old-version")], ["匯入大綱", command("import-outline")],
   ["建立問題樹", command("build-analysis-tree")], ["鍵盤快捷鍵", command("map-keyboard-shortcuts")], ["分享", command("share-map")], ["卡片大綱", command("open-topic-outline")],
-  ["切換心智圖", ["心智圖選單", "切換心智圖"]], ["研究這棵樹", ["更多樹的操作", "快速研究文字＋圖表＋網頁上的圖"]], ["筆記風格", ["〔議題的標題〕", "筆記風格…"], "right"], ["卡片設定", ["〔議題的標題〕", "卡片設定…"], "right"],
+  ["切換心智圖", ["心智圖選單", "切換心智圖"]], ["研究這棵樹", ["更多樹的操作", ["淺研究文字＋圖表＋網頁上的圖", "快速研究文字＋圖表＋網頁上的圖"]]], ["筆記風格", ["〔議題的標題〕", "筆記風格…"], "right"], ["卡片設定", ["〔議題的標題〕", "卡片設定…"], "right"],
   ["沒用到的圖片", command("maintenance"), 5], ["除錯紀錄", command("maintenance"), 8], ["回報問題", setting("還是連不上？")], ["我的風格", setting("我的風格")]
 ];
 

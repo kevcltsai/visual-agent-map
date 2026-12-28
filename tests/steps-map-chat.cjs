@@ -1090,7 +1090,7 @@ test('B2 prompt: research options, "research only when asked", headless integrat
   const zh = mapChatStep.render(request({ language: 'zh-TW' }));
   for (const pattern of [/images（只用於 research_standard/, /只有使用者的訊息明說要研究、上網、查資料或核對時，才加 research_standard/, /不會開對話框/, /已經有上層的卡預設只長一層，但這一層會列齊/, /只用 move_topic、run_map_action 的 merge、rename_topic 與 delete_topic/, /優先用合併與移動/]) assert.match(zh, pattern, String(pattern));
   for (const text of [en, zh]) assert.doesNotMatch(text, /open the synthesis dialog|開啟選取卡片的整合|開啟整合對話框/i);
-  assert.doesNotMatch(en, /quick research|standard research/i, 'no web choice is offered (D-2026-12-02)'); assert.doesNotMatch(zh, /快速研究|標準研究/);
+  assert.doesNotMatch(en, /quick research|standard research/i, 'no web choice is offered (D-2026-12-02)'); assert.doesNotMatch(zh, /快速研究|淺研究|標準研究/);
 });
 test('B2 structure tidy: no action kind or run action opens the structure-review window', () => {
   for (const name of [...MAP_CHAT_ACTION_KINDS, ...MAP_RUN_ACTIONS]) assert.doesNotMatch(name, /structure|review|suggest/i, name);

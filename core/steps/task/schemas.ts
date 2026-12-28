@@ -1,3 +1,4 @@
+import { answersDepthQuestion } from "../../../ai/task-policy";
 import type { TaskContext } from "../../../ai/types";
 import SummaryDescription from "./schema-summary-description.md";
 import DetailDescription from "./schema-detail-description.md";
@@ -6,6 +7,7 @@ import { inLanguage } from "../_shared/fragments";
 import {
   KEPT_SUMMARY_DESCRIPTION,
   PREVIEW_DESCRIPTION,
+  PREVIEW_POINTS_DESCRIPTION,
   PREVIEW_FINDINGS_DESCRIPTION,
   PREVIEW_KNOWN_DESCRIPTION
 } from "./fragments";
@@ -185,7 +187,13 @@ export function localizedResponseSchema(language: ContentLanguage): typeof baseR
  */
 function previewSchema(context: TaskContext, language: ContentLanguage): unknown {
   if (!previewCoversExistingNote(context))
-    return { type: "string", description: inLanguage(PREVIEW_DESCRIPTION, language) };
+    return {
+      type: "string",
+      description: inLanguage(
+        answersDepthQuestion(context) ? PREVIEW_POINTS_DESCRIPTION : PREVIEW_DESCRIPTION,
+        language
+      )
+    };
   return {
     type: "object",
     additionalProperties: false,

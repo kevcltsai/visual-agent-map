@@ -843,6 +843,7 @@
     "Note.researchDepthMark": "depth",
     "Note.researchOverview": "depth",
     "Note.researchOutline": "depth",
+    "Note.pointsFrom": "reading",
     "Note.researchUnsourced": "unsourced",
     "Note.researchChecked": "trust",
     "Note.checkedText": "trust",

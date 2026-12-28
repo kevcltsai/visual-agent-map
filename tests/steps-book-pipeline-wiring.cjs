@@ -71,8 +71,9 @@ test('switching maps leaves (unsubscribes from) the old map\'s run (source-level
 });
 
 test('plugin blocked port: a view of that map that is blocked blocks; another map does not', () => {
+  const conclude = { bookWritten() {} };
   const plugin = new Plugin({}, { id: 'vam', version: '0.0.0' });
-  plugin.views = () => [{ mapPath: 'A.vam', bookPipelineBlocked: () => true }, { mapPath: 'B.vam', bookPipelineBlocked: () => false }];
+  plugin.views = () => [{ mapPath: 'A.vam', bookPipelineBlocked: () => true, conclude }, { mapPath: 'B.vam', bookPipelineBlocked: () => false, conclude }];
   // The ports object is private to the runner; observe it through start's refusal.
   return assert.rejects(plugin.startBookPipeline('A.vam'), error => error.code === 'blocked');
 });

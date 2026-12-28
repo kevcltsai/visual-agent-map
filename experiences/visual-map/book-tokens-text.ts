@@ -14,3 +14,6 @@ export function bookTokensNumber(tokens: number): string {
     minimumFractionDigits: 0
   });
 }
+/** The same for a small use: less than one step of the number would read as nothing. */
+export const bookTokensAtLeastOne = (tokens: number): string =>
+  bookTokensNumber(Math.max(tokens, Number(t("ui.book_tokens_scale")) / 10 ** Number(t("ui.book_tokens_decimals"))));

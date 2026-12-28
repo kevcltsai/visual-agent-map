@@ -10,7 +10,7 @@ import { readBookPipeline } from "../../core/book-pipeline/model";
 import { takeBooksOf } from "../../core/book-pipeline/books";
 import { t, type TranslationKey } from "../../i18n";
 import { ChoiceModal } from "../../ui/modals/choice-modal";
-import { bookTokensNumber } from "./book-tokens-text";
+import { bookTokensAtLeastOne } from "./book-tokens-text";
 import type { CardRuns } from "./card-runs";
 import type { CardTaskContext } from "./card-task-context";
 import { drawnOnce, type HeldRepaints } from "./chat-write-batch";
@@ -213,9 +213,7 @@ export class ConcludeMap {
   }
   /** Reading whole texts costs far more than three lines for a new card: the user is told how much, and presses. */
   ask({ texts, calls, tokens }: PointsPlan, go: () => void): void {
-    // Less than one step of the number would read as nothing.
-    const step = Number(t("ui.book_tokens_scale")) / 10 ** Number(t("ui.book_tokens_decimals"));
-    const cost = t("ui.quick_points_ask_0_1_2", texts, calls, bookTokensNumber(Math.max(tokens, step)));
+    const cost = t("ui.quick_points_ask_0_1_2", texts, calls, bookTokensAtLeastOne(tokens));
     new ChoiceModal(this.host.plugin().app, t("ui.command_quick_points"), cost, [
       { label: t("ui.quick_points_ask_go"), action: go }
     ]).open();

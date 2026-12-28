@@ -1240,6 +1240,8 @@ body .workspace-leaf-content.vam-topic-markdown .markdown-source-view.mod-cm6 .m
 .vam-hover-cover a { display: block; text-align: center; font-size: var(--vam-hover-label-size, 11px); color: var(--text-muted); }
 .vam-hover-markdown p { display: block; overflow: visible; margin: 10px 0; -webkit-line-clamp: unset; }
 .vam-hover-markdown strong { display: inline; margin: 0; font-size: inherit; line-height: inherit; }
+/* Quoted words, a prompt to copy above all, stand in a coloured box. */
+:is(.vam-hover-markdown, .vam-inspector .vam-sample-detail) blockquote { margin: 12px 0; padding: 4px 14px; border: 1px solid color-mix(in srgb, var(--interactive-accent) 40%, var(--background-primary)); border-inline-start: 4px solid var(--interactive-accent); border-radius: 8px; background: color-mix(in srgb, var(--interactive-accent) 9%, var(--background-primary)); color: var(--text-normal); }
 .vam-hover-markdown table { border-collapse: collapse; width: 100%; font-size: var(--vam-hover-table-size, 12px); }
 .vam-hover-markdown th, .vam-hover-markdown td { padding: 4px 6px; border: 1px solid var(--background-modifier-border); }
 /* An unaligned header is left, not centred; a column alignment the renderer sets (attribute or inline style) still wins. */

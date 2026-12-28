@@ -376,7 +376,6 @@ html.vam-card-page { --vam-level-side: 20px; --vam-page-foot: env(safe-area-inse
 .vam-card-page .vam-canvas .vam-zoom-controls { right: max(2px, env(safe-area-inset-right, 0px)); bottom: calc(1px + var(--vam-page-foot)); z-index: 1; }
 /* A narrow column keeps its width for the words. */
 .vam-card-page .vam-read-paper-in { padding-inline: 20px; }
-.vam-card-page .vam-read-paper blockquote { margin-inline: 0; padding-inline-start: 14px; border-inline-start: 3px solid var(--background-modifier-border-hover); }
 /* A phone, held up or on its side: whatever is pressed is as large as a finger needs it (44 px), here or in the room around it. */
 @media (max-width: 600px), (max-height: 480px) {
   .vam-zoom-controls { gap: 0; padding: 2px; }

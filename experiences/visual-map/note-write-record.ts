@@ -20,6 +20,7 @@ import type VisualAgentMapPlugin from "../../main";
 import type { MapSession, Action } from "./session/map-session";
 import { copyToTrash } from "./deleted-notes";
 import type { CardTaskContext } from "./card-task-context";
+import { cardVault } from "../../core/card-vault";
 
 export const TASK_PROGRESS_PREFIX = "vam-task:";
 
@@ -275,7 +276,7 @@ export class NoteWriteRecord {
   }
   /** The vault the notes are in. */
   vault(): Vault {
-    return this.host.app().vault;
+    return cardVault(this.host.app());
   }
   /** Byte-exact backup of a card's text before the pipeline rewrites it (never overwrites an earlier backup). */
   async bookBackupNote(path: string, content: string): Promise<{ ok: true; path: string } | { ok: false }> {
@@ -286,7 +287,7 @@ export class NoteWriteRecord {
    * of it (note-backup.ts).
    */
   writebackHooks(): WritebackHooks {
-    const vault = this.host.app().vault;
+    const vault = this.vault();
     return {
       readRaw: async path => {
         const file = vault.getAbstractFileByPath(path);

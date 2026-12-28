@@ -1,0 +1,92 @@
+// The program's own properties move from a card's note to its map file and back (core/card-data.ts, core/card-props.ts): nothing of the user's
+// changes on the way, and every property VAM writes has a place.
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { load, obsidian, root } = require('./support.cjs');
+const data = load('core/card-data.ts', { obsidian });
+const props = load('core/card-props.ts', { obsidian });
+const plain = value => JSON.parse(JSON.stringify(value));
+
+const NOTE = ['---', '# his own comment', 'agent-map-node: true', 'node-id: n1', 'topic-id: m1', "agent-map-id: 'm1'", 'title: 租金', 'tags: [a,  b]', '', 'summary: "他的摘要"',
+  'status: completed', 'aligned-to:', '  - "x:1"', '', '  - "y:2"', '# between', 'detail-ai-hash: v2:0123456789abcd', 'updated: 2026-12-27T01:02:03.004Z', 'agent-map-references:', '- 母議題：[[A]]', 'mine: |', '  status: not a property', '---', '# 租金', '', 'body', ''].join('\n');
+
+test('only the lines of the program leave the note, and they come back as they were', () => {
+  const { note, props: kept } = data.splitNote(NOTE);
+  assert.equal(note, ['---', '# his own comment', 'agent-map-node: true', 'node-id: n1', "agent-map-id: 'm1'", 'tags: [a,  b]', '', 'summary: "他的摘要"', '# between', 'mine: |', '  status: not a property', '---', '# 租金', '', 'body', ''].join('\n'));
+  assert.deepEqual(plain(kept), { status: ' completed', 'aligned-to': '\n  - "x:1"\n\n  - "y:2"', 'detail-ai-hash': ' v2:0123456789abcd' });
+  const joined = data.joinNote(note, kept), again = data.splitNote(joined);
+  assert.deepEqual(plain(again), plain({ note, props: kept }));
+  assert.equal(data.joinNote(again.note, again.props), joined, 'the same text every time');
+});
+
+test('what is not of VAM stays: other values under names others use too, the hand-written marks, a title that is nowhere else', () => {
+  const stays = (lines, body = '# T\n') => { const text = `---\nagent-map-node: true\nagent-map-id: m\n${lines}\n---\n${body}`; assert.equal(data.splitNote(text).note, text, lines); };
+  stays('status: done'); stays('updated: 2026-12-27'); stays('title: Another'); stays('title: T', 'no heading\n'); stays('model: Tesla'); stays('topic-id: other');
+  stays('summary-text-hash: manual'); stays('preview-auto-hash: manual');
+  stays('status: completed\nai-card: true'); stays('status: completed\nliving-node-ownership: x'); stays('status: completed\nbroken: [');
+  const no = '---\nstatus: completed\n---\n# T\n'; assert.equal(data.splitNote(no).note, no, 'no card');
+});
+
+test('what the note says itself wins over what the map keeps', () => {
+  const note = '---\nagent-map-node: true\nstatus: completed\n---\n# T\n';
+  assert.equal(data.joinNote(note, { status: ' idea', 'research-overview': ' true' }), '---\nagent-map-node: true\nstatus: completed\nresearch-overview: true\n---\n# T\n');
+});
+
+const MAP = '---\nvisual-agent-map: true\n---\n# M\n\n```agent-map\n{"version": 1}\n```\n';
+test('a write to the map file changes the named properties of the named cards and no other byte', () => {
+  assert.equal(data.readCardData(MAP).state, 'none');
+  assert.equal(data.writeCardData(MAP, new Map([['a', { status: ' idea' }]])), MAP, 'a map that does not keep its data gets none');
+  let map = data.withCardBlock(MAP);
+  assert.equal(data.withCardBlock(map), map);
+  assert.ok(map.startsWith(MAP.trimEnd()));
+  assert.equal(data.readCardData(map).state, 'whole');
+  const odd = ' "100%%% `]]| \\n```"';
+  map = data.writeCardData(map, new Map([['a', { status: ' idea', 'last-error': odd }], ['b', { status: ' error' }]]));
+  assert.equal(map.split('%%').length, 3, 'the comment is not ended early');
+  const lineB = map.split('\n').find(line => line.includes('"b"'));
+  map = data.writeCardData(map, new Map([['a', { status: null, model: ' x' }]]));
+  assert.deepEqual(plain(data.readCardData(map).cards.get('a')), { 'last-error': odd, model: ' x' });
+  assert.ok(map.includes(`\n${lineB}\n`));
+  map = data.writeCardData(map, new Map([['a', { 'last-error': null, model: null }], ['b', { status: null }]]));
+  assert.equal(map, data.withCardBlock(MAP), 'a card without data has no line');
+});
+
+test('a block that is cut off or mixed up is known as damaged, its good lines are read, and nothing is written into it', () => {
+  const map = data.writeCardData(data.withCardBlock(MAP), new Map([['a', { status: ' idea' }], ['b', { status: ' error' }]]));
+  const cut = map.slice(0, map.indexOf('"b"') + 8), mixed = map.replace('{"id":"b"', '<<<<<<< {"id":"b"');
+  for (const text of [cut, mixed]) {
+    const read = data.readCardData(text);
+    assert.equal(read.state, 'damaged'); assert.deepEqual([...read.cards.keys()], ['a']);
+    assert.equal(data.writeCardData(text, new Map([['a', { status: null }]])), text);
+  }
+});
+
+test('1,000 made-up notes: the same text back, with CRLF and with a byte order mark', () => {
+  let seed = 7; const pick = n => (seed = (seed * 1103515245 + 12345) % 2147483648) % n;
+  const lines = [...props.MOVED_PROPS.map(key => `${key}: ${key === 'status' ? 'completed' : key === 'aligned-to' ? '\n  - "a:b"\n  - "c:d"' : '"v1:00"'}`), 'plain-hash-kid: "v1:1"', 'tags:\n- a\n- b', '# note', '', 'status-of-mine: x', "'quoted': 1", 'long: >-\n  one\n\n  two', 'summary: "s"', 'updated: soon', 'empty:'];
+  for (let i = 0; i < 1000; i++) {
+    const some = lines.map(line => [pick(1000), line]).filter(([n]) => n % 3).sort((a, b) => a[0] - b[0]).map(([, line]) => line);
+    let text = `---\nagent-map-node: true\nagent-map-id: m\n${some.join('\n')}\n---\n# T\n\nbody ${i}\n`;
+    if (pick(3) === 0) text = text.replace(/\n/g, '\r\n');
+    if (pick(5) === 0) text = `\uFEFF${text}`;
+    const { note, props: kept } = data.splitNote(text), joined = data.joinNote(note, kept);
+    assert.equal(joined.length, text.length, text); assert.deepEqual(joined.split(/\r?\n/).sort(), text.split(/\r?\n/).sort());
+    assert.deepEqual(plain(obsidian.parseYaml(joined.split(/^---\r?$/m)[1].replace(/\r/g, ''))), plain(obsidian.parseYaml(text.split(/^---\r?$/m)[1].replace(/\r/g, ''))));
+    const again = data.splitNote(joined); assert.equal(again.note, note); assert.equal(data.joinNote(again.note, again.props), joined);
+  }
+});
+
+test('every property VAM reads or writes on a card has a place', () => {
+  const known = new Set([...props.KEPT_PROPS, ...props.MOVED_PROPS, ...props.DROPPED_PROPS]);
+  // Not on a card's note: the map file's own, words of other lists, and the marks of old AI cards (see isLegacyAiProps).
+  const other = new Set(['visual-agent-map', 'map-sources', 'ai-card', 'ai-update-mode', 'aliases', 'tags', 'cssclass']);
+  const missing = new Set();
+  const walk = dir => fs.readdirSync(path.join(root, dir), { withFileTypes: true }).flatMap(item => ['node_modules', 'tests', 'scripts'].includes(item.name) || item.name.startsWith('.') ? [] : item.isDirectory() ? walk(path.join(dir, item.name)) : item.name.endsWith('.ts') ? [path.join(dir, item.name)] : []);
+  for (const file of walk('.')) {
+    const text = fs.readFileSync(path.join(root, file), 'utf8');
+    for (const [, key] of text.matchAll(/\b(?:fm|frontmatter|front|metadata|properties)\??\.?\["([a-z][a-z-]*)"\]/g)) if (!known.has(key) && !other.has(key) && !/^(?:living-node-|ai-run-|plain-)/.test(key)) missing.add(`${key} (${file})`);
+  }
+  assert.deepEqual([...missing], [], 'say in core/card-props.ts where it belongs');
+});

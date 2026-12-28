@@ -1,0 +1,27 @@
+import type { App } from "obsidian";
+import type { CardStore } from "./card-store";
+
+/** The store of an app, and of the vaults {@link cardVault} gives for it. */
+const stores = new WeakMap<object, { store: CardStore; vault: () => App["vault"] }>();
+export function useCardStore(app: App, store: CardStore, vault: () => App["vault"]): void {
+  stores.set(app, { store, vault });
+}
+/** The vault to read a card's note from: a note of a map that keeps its own data reads whole. Its writes stop with the plugin. */
+export function cardVault(app: App): App["vault"] {
+  const held = stores.get(app);
+  if (!held?.store.active) return app.vault;
+  const vault = held.vault();
+  stores.set(vault, held);
+  return vault;
+}
+/** The whole text of the note at `path` whose open editor holds `text`. */
+export const cardText = (app: App, path: string, text: string): string =>
+  stores.get(app)?.store.joined(path, text) ?? text;
+/** What the map keeps of the note at `path`, for whoever goes by the look of the file whether a note changed. */
+export const cardStamp = (from: App | App["vault"], path: string): string => stores.get(from)?.store.stamp(path) ?? "";
+/** The properties of a note as Obsidian has them indexed, with what its map keeps. */
+export function cardProperties(app: App, path: string): Record<string, unknown> | undefined {
+  const own = app.metadataCache.getCache(path)?.frontmatter;
+  const kept = stores.get(app)?.store.properties(path);
+  return kept ? { ...kept, ...own } : own;
+}

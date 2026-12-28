@@ -753,6 +753,7 @@ export class ChatActionWriter {
           said: run.message ?? "",
           kept: found => (kept = found)
         });
+        next = this.plugin.repo.cards.settled(source.file.path, next);
         const card = this.map?.nodes.find(item => item.path === editKey);
         const edited = async (): Promise<ChatOutcome> => {
           const drawn = storedNote(action.replace, next.slice(at, next.length - tail), next);
@@ -769,26 +770,28 @@ export class ChatActionWriter {
         if (source.editor) {
           // The dedupe can drop a line whose newline belongs to the tail; then the changed range is found from the two texts,
           // so the editor ends up exactly as `next`, which the undo entry compares against.
-          const before = source.text;
+          const before = source.editor.getValue();
+          const after = this.plugin.repo.cards.edited(source.file.path, next);
           let from = at;
           let to = at + action.find.length;
           let inserted = next.slice(at, next.length - tail);
           if (!(
+            before === source.text &&
             next.startsWith(before.slice(0, at)) &&
             next.endsWith(before.slice(before.length - tail)) &&
             next.length >= at + tail
           )) {
-            const limit = Math.min(before.length, next.length);
+            const limit = Math.min(before.length, after.length);
             from = 0;
-            while (from < limit && before.charCodeAt(from) === next.charCodeAt(from)) from++;
+            while (from < limit && before.charCodeAt(from) === after.charCodeAt(from)) from++;
             let rest = 0;
             while (
               rest < limit - from &&
-              before.charCodeAt(before.length - 1 - rest) === next.charCodeAt(next.length - 1 - rest)
+              before.charCodeAt(before.length - 1 - rest) === after.charCodeAt(after.length - 1 - rest)
             )
               rest++;
             to = before.length - rest;
-            inserted = next.slice(from, next.length - rest);
+            inserted = after.slice(from, after.length - rest);
           }
           source.editor.replaceRange(inserted, source.editor.offsetToPos(from), source.editor.offsetToPos(to));
           this.recordChatFileEdit(source.file.path, source.text, next, run);
@@ -1384,8 +1387,9 @@ export class ChatActionWriter {
     if (!source || source.text !== expected || source.file.path !== path) throw this.ports.chatUndoRefusal();
     if (source.editor) {
       // No await between the live editor comparison and replacement.
-      if (source.editor.getValue() !== expected) throw this.ports.chatUndoRefusal();
-      source.editor.setValue(text);
+      const { cards } = this.plugin.repo;
+      if (cards.joined(path, source.editor.getValue()) !== expected) throw this.ports.chatUndoRefusal();
+      source.editor.setValue(cards.edited(path, text));
     } else {
       await this.app.vault.process(source.file, current => {
         // Vault.process may wait behind another writer. Compare the actual preimage.

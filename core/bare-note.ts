@@ -99,7 +99,7 @@ export function bareNote(
     "answer-first",
     book ? "vam-book" : "info"
   );
-  return `---\n${stringifyYaml(fm)}---\n${localizeHeadings(withReferenceLinks(bare, fm, language), writtenHeadingSet(content, headings))}`;
+  return `---\n${stringifyYaml(fm)}---\n${localizeHeadings(withReferenceLinks(bare, fm, language, body), writtenHeadingSet(content, headings))}`;
 }
 
 const words = (content: string): string =>

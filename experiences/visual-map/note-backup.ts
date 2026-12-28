@@ -116,7 +116,7 @@ export class NoteBackups {
     const { vault, metadataCache } = this.plugin.app;
     const note = vault.getAbstractFileByPath(path);
     const front = note instanceof TFile ? metadataCache.getFileCache(note)?.frontmatter : undefined;
-    const topic: unknown = front?.["topic-id"];
+    const topic: unknown = front?.["topic-id"] ?? front?.["agent-map-id"];
     const node: unknown = front?.["node-id"];
     if (typeof topic !== "string" || typeof node !== "string") return null;
     return cardFolderOf(`---\ntopic-id: ${topic}\nnode-id: ${node}\n---\n`);

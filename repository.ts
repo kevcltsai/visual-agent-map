@@ -113,6 +113,8 @@ import { normalizeReasoningLevel } from "./ai/task-policy";
 import { standardTemplate, type DetailTemplate } from "./ai/detail-templates";
 import { DETAIL_AI_HASH_KEY, newSummaryFields, readSummaryHashes, readDetailAiHash } from "./core/detail-ai-hash";
 import { readableNote, withOwnFootnotes } from "./core/moved-footnotes";
+import { CardStore, isVaultItem } from "./core/card-store";
+import { useCardStore } from "./core/card-vault";
 import { CheckedTexts } from "./core/checked-texts";
 import { NoteUserWords, type WordsOptions } from "./core/note-user-words";
 import { patchResearchMarks, readResearchMarks } from "./core/research-marks";
@@ -319,6 +321,14 @@ const VAULT_WRITES = new Set([
 ]);
 const FILE_MANAGER_WRITES = new Set(["renameFile", "trashFile", "processFrontMatter"]);
 
+/** After these a file, or every file of a folder, may be no card of its map any more. */
+const LEAVES = new Set(["delete", "trash", "trashFile", "rename", "renameFile"]);
+/** Whether a note moved from `from` to `to` leaves its map: it goes to another place than the `Notes` folder it is in. */
+function cardLeaves(from: string, to: string): boolean {
+  const at = from.lastIndexOf("/Notes/");
+  return at >= 0 && from.endsWith(".md") && !to.startsWith(from.slice(0, at + "/Notes/".length));
+}
+
 /** Transaction-local guard, evaluated on the actual preimage inside Vault.process. */
 export interface NoteWriteGuard {
   (file: TFile, current: string, change: (content: string) => string): string;
@@ -335,25 +345,56 @@ function guardWrites<T extends object>(
   recovery?: VaultWriteRecovery,
   recoveryErrors?: { conflict: () => Error; backup: () => Error; saveOpenEditors: (file: TFile) => Promise<void> },
   noteGuard?: () => NoteWriteGuard | undefined,
-  spared?: (change: unknown) => boolean
+  spared?: (change: unknown) => boolean,
+  cards?: CardStore
 ): T {
   return new Proxy(target, {
     get(object, property) {
       const value = Reflect.get(object, property, object) as unknown;
       if (typeof property !== "string" || typeof value !== "function") return value;
       const call = value as (this: object, ...args: unknown[]) => unknown;
+      if (cards?.active && (property === "read" || property === "cachedRead"))
+        return (file: unknown): unknown => {
+          const raw = (): Promise<string> => Reflect.apply(call, object, [file]) as Promise<string>;
+          return file instanceof TFile && file.extension === "md" ? cards.read(file, raw) : raw();
+        };
       return writes.has(property)
         ? (...args: unknown[]) => {
             // Only this one call may finish after dispose (the last viewport); nothing it sets off inherits that.
             const stopped = spared?.(args[1]) ? (): boolean => false : disposed;
+            const renamed = async (item: TFile | TFolder, to: string): Promise<unknown> => {
+              const from = item.path;
+              const notes = cards!.notesUnder(from);
+              const done = await (Reflect.apply(call, object, args) as Promise<unknown>);
+              for (const path of notes) cards!.renamed(path, to + path.slice(from.length));
+              return done;
+            };
             if (stopped()) return Promise.reject(new Error(message()));
             if (property === "process" && args[0] instanceof TFile && typeof args[1] === "function") {
               const guard = noteGuard?.();
               if (guard) {
                 const file = args[0];
                 const change = args[1] as (content: string) => string;
-                args[1] = (current: string) => guard(file, current, change);
+                args[1] = (current: string) =>
+                  guard(file, current, cards?.active ? text => cards.settled(file.path, change(text)) : change);
               }
+              if (cards?.active && args[0].extension === "md")
+                return cards.write(args[0], args[1] as (content: string) => string);
+            }
+            if (cards?.active && LEAVES.has(property) && isVaultItem(args[0])) {
+              const item = args[0];
+              const target = typeof args[1] === "string" ? args[1] : undefined;
+              if (target === undefined || cardLeaves(item.path, target))
+                return cards.giveBack(item).then(async () => {
+                  try {
+                    if (stopped()) throw new Error(message());
+                    return await (target === undefined ? Reflect.apply(call, object, args) : renamed(item, target));
+                  } catch (error) {
+                    cards.stays(item);
+                    throw error;
+                  }
+                });
+              return renamed(item, target);
             }
             if (
               property === "process" &&
@@ -448,6 +489,8 @@ export class Repository {
   /** Per Map.md path: the node coordinates of the last text this plugin wrote there (memory only; see {@link coordinatesChangedOutside}). */
   private readonly writtenCoordinates = new Map<string, string>();
 
+  /** What the maps that keep their own data note down about their cards; every read and write of a note goes through it. */
+  readonly cards: CardStore;
   /** Who wrote which sentence of the cards. */
   readonly userWords = new NoteUserWords(readableNote, (raw, fm) => this.scaffoldLanguage(raw, fm));
 
@@ -476,6 +519,13 @@ export class Repository {
         }
       }
     };
+    // The vault as the card store writes to it: guarded like any other, but each file as it is on disk.
+    const cards = new CardStore(app, (file, change, asked) => {
+      if (spared(asked)) this.viewportChanges.add(change);
+      const vault = guardWrites(app.vault, VAULT_WRITES, stopped, message, recovery, recoveryErrors, undefined, spared);
+      return vault.process(file, change);
+    });
+    this.cards = cards;
     this.guardedApp = (noteGuard?: NoteWriteGuard): App =>
       new Proxy(app, {
         get(object, property) {
@@ -489,13 +539,26 @@ export class Repository {
               recovery,
               recoveryErrors,
               noteGuard ? () => noteGuard : undefined,
-              spared
+              spared,
+              cards
             );
-          if (property === "fileManager") return guardWrites(value as object, FILE_MANAGER_WRITES, stopped, message);
+          if (property === "fileManager")
+            return guardWrites(
+              value as object,
+              FILE_MANAGER_WRITES,
+              stopped,
+              message,
+              undefined,
+              undefined,
+              undefined,
+              undefined,
+              cards
+            );
           return value;
         }
       });
     this.app = this.guardedApp();
+    useCardStore(app, cards, () => this.app.vault);
     this.linkIndex = new LinkIndex(app);
   }
 
@@ -1167,7 +1230,7 @@ export class Repository {
     // Headings stay in the language the note was written in (a language switch never relabels it), but for `structure`.
     const derived = keepDetailLead(
       localizeHeadings(
-        withReferenceLinks(body, fm, language),
+        withReferenceLinks(body, fm, language, note),
         structure ? this.headingsFor(language) : writtenHeadingSet(content, this.headingsFor(textLanguage))
       ),
       note
@@ -2189,8 +2252,15 @@ export class Repository {
    * the watch recognises exactly that write and puts VAM's version back.
    */
   readonly renameWatch = new RenameRepairWatch({
-    read: path => this.app.vault.read(this.file(path)),
-    process: (path, change) => this.app.vault.process(this.file(path), change)
+    read: async path => this.cards.inFile(path, await this.app.vault.read(this.file(path))),
+    process: (path, change) =>
+      this.app.vault.process(this.file(path), text => {
+        const raw = this.cards.inFile(path, text);
+        const next = change(raw);
+        return next === raw ? text : this.cards.joined(path, next);
+      }),
+    inFile: (path, text) => this.cards.inFile(path, text),
+    asRead: (path, text) => this.cards.joined(path, text)
   });
 
   private alwaysUpdateSeen: boolean | undefined;
@@ -2302,8 +2372,9 @@ export class Repository {
       if (references.some(path => rebase(path) !== path)) patch.referencePaths = references.map(rebase);
       if (sources.some(path => rebase(path) !== path)) patch.sourcePaths = sources.map(rebase);
       if (!Object.keys(patch).length) return content;
-      const text = this.patchedNote(file.path, content, patch, {});
-      recordPrior(content, text);
+      // As the write leaves it: a card's note is stored without what its map file keeps, and undoing compares with that.
+      const text = this.cards.settled(file.path, this.patchedNote(file.path, content, patch, {}));
+      recordPrior(this.cards.settled(file.path, content), text);
       return text;
     });
   }
@@ -2511,7 +2582,7 @@ export class Repository {
       splitFrontmatter(result).body === splitFrontmatter(content).body
     )
       return null;
-    return result;
+    return this.cards.settled(file.path, result);
   }
 
   private derivedBody(
@@ -2555,6 +2626,8 @@ export class Repository {
       state = "active";
       if (fm["model-source"] === undefined) fm["model-source"] = owner.node.parentId ? "inherited" : "workspace";
     } else {
+      // Set aside from a map that keeps its cards' data: the note has only `agent-map-id` to tell the map it came from.
+      if (fm["topic-id"] === undefined && topics.has(text(fm["agent-map-id"]))) fm["topic-id"] = fm["agent-map-id"];
       delete fm["agent-map-id"];
       if (state === "inbox") {
         // Legacy Inbox note: keep topic-id and the state exactly as written.

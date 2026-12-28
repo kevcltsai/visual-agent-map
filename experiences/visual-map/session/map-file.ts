@@ -176,12 +176,12 @@ export class MapFile {
     const now = deleted.notes.length ? await ownNotesOf(repo, deleted.path, deleted.map) : { own: [] };
     if (!now) throw new Error(t("ui.delete_map_unread"));
     const still = new Set(now.own);
-    await toTrash(host.app, repo.file(deleted.path));
+    await toTrash(repo.app, repo.file(deleted.path));
     deleted.deleted = true;
     host.dropOpenMap();
     try {
       await trashNotes(
-        host.app,
+        repo.app,
         deleted.notes.filter(path => still.has(path)),
         deleted.gone
       );

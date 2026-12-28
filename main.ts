@@ -221,6 +221,7 @@ import { errorMessage } from "./core/error-message";
 import { startFirstTasks } from "./experiences/visual-map/guide/guide-list";
 import { PluginFeedback } from "./ui/feedback/plugin-feedback";
 import { hasLegacyChatModel, settingsFromSaved } from "./settings-from-saved";
+import { cardVault } from "./core/card-vault";
 
 export {
   hasLegacyChatModel,
@@ -354,7 +355,11 @@ export default class VisualAgentMapPlugin extends Plugin {
    */
   /** The write coordinator of the chapter notes: the callouts, the reader's notes and (T6) the rewrite all go through it. */
   private readonly bookNoteWriter = createNoteWriter({
-    openViews: path => this.openMarkdownViews(path),
+    openViews: path =>
+      this.openMarkdownViews(path).map(view => ({
+        text: () => this.repo.cards.joined(path, view.text()),
+        replace: next => view.replace(this.repo.cards.edited(path, next))
+      })),
     canWrite: content => !isLegacyAiCard(content, frontmatter(content)),
     rawGuarded: (path, transform, options) => this.repo.updateNoteRawGuarded(path, transform, options),
     rerender: path =>
@@ -684,10 +689,10 @@ export default class VisualAgentMapPlugin extends Plugin {
     notes: {
       readText: async path => {
         const open = this.openMarkdownViews(path)[0];
-        if (open) return open.text();
+        if (open) return this.repo.cards.joined(path, open.text());
         const file = this.app.vault.getAbstractFileByPath(path);
         if (!(file instanceof TFile)) throw new Error("missing");
-        return this.app.vault.read(file);
+        return cardVault(this.app).read(file);
       },
       write: (path, transform) => this.bookNoteWriter(path, transform),
       keepWords: (...write) => this.repo.userWords.inEdit(...write)
@@ -1168,6 +1173,7 @@ export default class VisualAgentMapPlugin extends Plugin {
     this.repo.obsidianMayUpdateLinks(); // note which "update links" setting is on before any dialog changes it
     await this.mapCopies.load();
     await this.mapRescue.load();
+    this.startCards();
     this.repo.onUnreadableMaps = failures => this.mapRescue.unreadable(failures);
     // Finishes copies and takes back card notes a crash cut off, before any rebuildDerivedData strips their map id and before a chat
     // batch stages cards (the view awaits `orphansAdopted`). `ready` cannot wait for the layout, which waits for every visible VAM tab,
@@ -1406,6 +1412,34 @@ export default class VisualAgentMapPlugin extends Plugin {
     if (file instanceof TFile)
       this.knowledgeIndex.changed(oldPath ? [file.path, oldPath] : [file.path], this.isMap(file));
   }
+  /** Maps that keep their own data (core/card-store.ts) are read and written as such from here on. */
+  private startCards(): void {
+    const { cards } = this.repo;
+    const { vault, metadataCache } = this.app;
+    const touch = (file: { path: string }): void => cards.touch(file.path);
+    this.registerEvent(vault.on("create", touch));
+    this.registerEvent(vault.on("modify", touch));
+    this.registerEvent(vault.on("delete", touch));
+    this.registerEvent(vault.on("rename", (file, from) => cards.renamed(from, file.path)));
+    this.registerEvent(metadataCache.on("changed", touch));
+    cards.spare = path => this.mapRescue.cardsOf(path);
+    cards.keepDamaged = content => this.mapRescue.keepDamaged(content);
+    cards.failed = (path, error) => this.recordFailure(path, error);
+    // What a map keeps of a card changed: whoever goes by the note's file is told as if that had changed.
+    cards.changed = paths => {
+      for (const path of paths) {
+        const file = vault.getAbstractFileByPath(path);
+        if (!(file instanceof TFile)) continue;
+        this.dropKnowledgeIndex(file);
+        this.noteModified(file);
+      }
+    };
+    cards.start();
+  }
+  private noteModified(file: TFile): void {
+    this.collectUnsynced(file.path);
+    if (!this.writing) for (const view of this.views()) view.mapSync.changed(file);
+  }
   registerVaultEvents(): void {
     // Only a map file or a card's note (a rename also reports the old path) can change which cards exist or are authorised: the next
     // message reads them again. Any other note leaves the index alone.
@@ -1415,8 +1449,7 @@ export default class VisualAgentMapPlugin extends Plugin {
     this.registerEvent(this.app.vault.on("rename", (file, oldPath) => this.dropKnowledgeIndex(file, oldPath)));
     this.registerEvent(
       this.app.vault.on("modify", file => {
-        if (file instanceof TFile) this.collectUnsynced(file.path);
-        if (!this.writing && file instanceof TFile) for (const view of this.views()) view.mapSync.changed(file);
+        if (file instanceof TFile) this.noteModified(file);
         if (file instanceof TFile && this.repo.renameWatch.watching(file.path))
           this.runMutation(() => this.repo.renameWatch.check(file.path));
       })
@@ -1618,7 +1651,7 @@ export default class VisualAgentMapPlugin extends Plugin {
   async offerFixMathFormulas(): Promise<void> {
     const prefix = `${this.settings.workspaceFolder}/`;
     const files = (await this.repo.markedFiles("agent-map-node")).filter(file => file.path.startsWith(prefix));
-    const plan = await planMathRepair(this.app.vault, files);
+    const plan = await planMathRepair(cardVault(this.app), files);
     if (!plan.items.length) {
       new Notice(t("ui.fix_math_none"));
       return;

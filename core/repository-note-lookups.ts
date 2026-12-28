@@ -30,14 +30,17 @@ export async function notesLinkedToMaps(
   notes: readonly TFile[],
   mapPaths: readonly string[]
 ): Promise<string[]> {
-  const links = mapPaths.map(path => `[[${noteLink(path)}`);
+  const targets = mapPaths.map(noteLink),
+    links = targets.map(target => `[[${target}`);
   const linksToMap = (item: unknown): boolean =>
     typeof item === "string" && links.some(link => item.includes(`${link}]]`) || item.includes(`${link}|`));
   const found: string[] = [];
   for (const file of notes) {
-    const fm = (index.known(file) ?? (await index.read(file))).properties;
-    const references = fm["agent-map-references"];
-    if (Array.isArray(references) && references.some(linksToMap)) found.push(file.path);
+    const known = index.known(file) ?? (await index.read(file)),
+      references = known.properties["agent-map-references"];
+    // A note whose map keeps its data has the link in its text only.
+    if (Array.isArray(references) ? references.some(linksToMap) : targets.some(target => known.links.includes(target)))
+      found.push(file.path);
   }
   return found;
 }

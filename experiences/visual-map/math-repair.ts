@@ -118,11 +118,12 @@ async function swapText(
   change: (current: string) => string
 ): Promise<{ before: string; after: string } | null> {
   let wrote: { before: string; after: string } | null = null;
-  await vault.process(file, current => {
+  const now = await vault.process(file, current => {
     if (withoutBom(current) !== withoutBom(expected)) return current;
     const next = change(current);
     if (next !== current) wrote = { before: current, after: next };
     return next;
   });
-  return wrote;
+  // The text as it reads from now on: a card's note may be tidied by the write.
+  return wrote && { ...(wrote as { before: string }), after: now };
 }

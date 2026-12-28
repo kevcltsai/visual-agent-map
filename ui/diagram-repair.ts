@@ -5,6 +5,7 @@ import { errorNotice } from "../experiences/visual-map/note-style-picker";
 import { t } from "../i18n";
 import { mathRepairNotice } from "./math-repair-notice";
 import { ChoiceModal } from "./modals/choice-modal";
+import { cardVault } from "../core/card-vault";
 
 // A longer list would push the button off a small window.
 const NAMES_SHOWN = 12;
@@ -15,7 +16,7 @@ export async function offerDiagramRepair(plugin: VisualAgentMapPlugin): Promise<
     return void new Notice(t("ui.fix_diagrams_unavailable"));
   const prefix = `${plugin.settings.workspaceFolder}/`;
   const files = (await plugin.repo.markedFiles("agent-map-node")).filter(file => file.path.startsWith(prefix));
-  const { vault } = plugin.app;
+  const vault = cardVault(plugin.app);
   const plan = await planMathRepair(vault, files, text => repairNoteDiagrams(text, plugin.mermaidSyntax));
   if (!plan.items.length) return void new Notice(t("ui.fix_diagrams_none"));
   const names = plan.items.map(item => item.file.basename);

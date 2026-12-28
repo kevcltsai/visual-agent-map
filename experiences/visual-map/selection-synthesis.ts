@@ -19,6 +19,7 @@ import type { RunAvailability } from "./run-availability";
 import type { NoteWriteRecord } from "./note-write-record";
 import type { TopicSelection } from "./topic-selection";
 import { resolveTaskModel } from "../../ai/model-resolution";
+import { cardVault } from "../../core/card-vault";
 
 /** What synthesizing the selected topics needs from the map view. */
 export interface SelectionSynthesisHost {
@@ -289,7 +290,7 @@ export class SelectionSynthesisRun {
         cited.push({ id: ref.nodeId, path: resolved.notePath });
     }
     const group = await this.host.cards().topicReferenceGroup(cited, mode, { language });
-    const vault = this.host.app().vault;
+    const vault = cardVault(this.host.app());
     const documents = await Promise.all(
       group.documents.map(async (document, index) => {
         const file = vault.getAbstractFileByPath(document.path);

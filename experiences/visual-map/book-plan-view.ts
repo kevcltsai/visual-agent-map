@@ -10,6 +10,7 @@ import {
   planTitleKey,
   relabelLine
 } from "../../core/book-pipeline/plan-view";
+import { cardProperties } from "../../core/card-vault";
 
 /**
  * Display only: the pipeline stores its plan in hidden `[!vam-book]` callouts (the stylesheet hides that type). The root's book plan and a
@@ -203,12 +204,7 @@ export function registerBookPlanView(
 ): void {
   const envOf = (path: string | undefined): PlanViewEnv => ({
     language,
-    stage: (): unknown => {
-      const frontmatter: Record<string, unknown> | undefined = path
-        ? plugin.app.metadataCache.getCache(path)?.frontmatter
-        : undefined;
-      return frontmatter?.["pipeline-stage"];
-    }
+    stage: (): unknown => (path ? cardProperties(plugin.app, path)?.["pipeline-stage"] : undefined)
   });
   plugin.registerMarkdownPostProcessor((element, ctx) => {
     markPlanCallouts(element, envOf(ctx.sourcePath));

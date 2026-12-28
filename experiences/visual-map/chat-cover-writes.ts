@@ -19,6 +19,7 @@ import {
 } from "./card-cover";
 import { type ImageMime, safeImageName } from "./image-input";
 import type { Action, MapSession } from "./session/map-session";
+import { cardVault } from "../../core/card-vault";
 
 /** How often a cover asks again whether the AI task that holds its note has ended. */
 const HELD_WAIT_MS = 3_000;
@@ -181,7 +182,7 @@ export class ChatCoverWrites {
             outcome = "held";
             return;
           }
-          if (!takes(await app.vault.read(file), node.path)) return;
+          if (!takes(await cardVault(app).read(file), node.path)) return;
           const got = await picture(node);
           made = got.made;
           let before: Record<string, string | null> = {};

@@ -35,11 +35,10 @@ export interface LevelTextsHost {
   /** The note of a card in the language on screen. */
   fillNote(into: HTMLElement, id: string): void;
   fillHtml(into: HTMLElement, html: string): void;
+  /** What its note says beside its texts, where that is another one than in the file. */
+  readingOf?(item: ShareNodePayload): ShareReading | undefined;
 }
 
-/** What stands for a text until it is drawn: the texts of a card are HTML, which this view only passes on. */
-const PREVIEW = "\u0001preview",
-  NOTE = "\u0001note";
 /** What a name leads to: the parts of a text, in the order they have in every language. */
 const NAMED = "h1, h2, h3, h4, h5, h6, strong, mark, td, li";
 const keyOf = (text: string): string =>
@@ -54,17 +53,37 @@ export interface LevelTexts extends CardSource {
   draw(text: string, into: HTMLElement, id: string): void;
 }
 
-export function createLevelTexts(host: LevelTextsHost, told: NonNullable<SharePayload["levels"]>) {
+/** `treeOf`: the tree a card stands in. `own`: what else than the page's own the cards say. */
+export type LevelTextsOf = (treeOf: (id: string) => LevelTree, own?: Partial<LevelTextsHost>) => LevelTexts;
+
+export function createLevelTexts(page: LevelTextsHost, told: NonNullable<SharePayload["levels"]>): LevelTextsOf {
   const ends = { sources: new Set((told.sources ?? []).map(keyOf)), log: new Set((told.log ?? []).map(keyOf)) };
   setLevelWords({
     t: (key, ...values) =>
       values.reduce<string>(
         (text, value, i) => text.replace(`{${i}}`, () => String(value)),
-        (host.ui().levels as Record<string, string | undefined>)[key.replace(/^ui\./, "")] ?? ""
+        (page.ui().levels as Record<string, string | undefined>)[key.replace(/^ui\./, "")] ?? ""
       ),
     headingKey: keyOf,
     endPart: heading => (ends.sources.has(keyOf(heading)) ? "sources" : ends.log.has(keyOf(heading)) ? "log" : null)
   });
+  return (treeOf, own) =>
+    textsWith(own ? Object.assign(Object.create(page) as LevelTextsHost, own) : page, told, ends, treeOf);
+}
+
+function textsWith(
+  host: LevelTextsHost,
+  told: NonNullable<SharePayload["levels"]>,
+  ends: Record<"sources" | "log", Set<string>>,
+  treeOf: (id: string) => LevelTree
+): LevelTexts {
+  /** What stands for a text until it is drawn: the texts of a card are HTML, which this view only passes on. */
+  const PREVIEW = "\u0001preview",
+    NOTE = "\u0001note";
+  const readingOf = (item: ShareNodePayload): ShareReading => {
+    const reading = host.readingOf?.(item) ?? item.reading;
+    return reading && typeof reading === "object" ? reading : {};
+  };
 
   /** Language and card -> words of the note as written -> the same words in that language. */
   const names = new Map<string, ReadonlyMap<string, string>>();
@@ -156,7 +175,7 @@ export function createLevelTexts(host: LevelTextsHost, told: NonNullable<SharePa
       };
       return { id, title: titleOf(id), line: "", points: "", body, own: body, opens: false, ...none };
     }
-    const says: ShareReading = item.reading && typeof item.reading === "object" ? item.reading : {};
+    const says = readingOf(item);
     const shown = host.textOf(item);
     const summary = typeof shown.summary === "string" ? shown.summary : "";
     const drawn = host.cards.get(id);
@@ -220,7 +239,7 @@ export function createLevelTexts(host: LevelTextsHost, told: NonNullable<SharePa
       for (const block of text.split(/\n\s*\n/)) into.append(host.make("p", undefined, block));
       return;
     }
-    const says = item.reading ?? {};
+    const says = readingOf(item);
     const part = (repeats: boolean, fillIn: (box: HTMLElement) => void): void => {
       const box = host.make("div");
       fillIn(box);
@@ -241,34 +260,31 @@ export function createLevelTexts(host: LevelTextsHost, told: NonNullable<SharePa
     }
   }
 
-  /** `treeOf`: the tree a card stands in. */
-  return (treeOf: (id: string) => LevelTree): LevelTexts => {
-    let seen: Map<string, LevelCard> | null = null;
-    const of = (id: string): LevelCard => {
-      const card = seen?.get(id) ?? read(id, treeOf(id));
-      seen?.set(id, card);
-      return card;
-    };
-    return {
-      of,
-      titleOf,
-      draw,
-      forget: () => names.clear(),
-      still: run => {
-        if (seen) return run();
-        seen = new Map();
-        try {
-          return run();
-        } finally {
-          seen = null;
-        }
-      },
-      // Which names say something was worked out when the file was made.
-      countNames: () => {},
-      partsOf: ({ id }) => partsIn(id, host.info.get(id)?.reading?.parts),
-      tagOf: id => of(id).tag?.text,
-      chipOf: () => null,
-      markFolded: () => {}
-    };
+  let seen: Map<string, LevelCard> | null = null;
+  const of = (id: string): LevelCard => {
+    const card = seen?.get(id) ?? read(id, treeOf(id));
+    seen?.set(id, card);
+    return card;
+  };
+  return {
+    of,
+    titleOf,
+    draw,
+    forget: () => names.clear(),
+    still: run => {
+      if (seen) return run();
+      seen = new Map();
+      try {
+        return run();
+      } finally {
+        seen = null;
+      }
+    },
+    // Which names say something was worked out when the file was made.
+    countNames: () => {},
+    partsOf: ({ id }) => partsIn(id, host.info.has(id) ? readingOf(host.info.get(id)!).parts : undefined),
+    tagOf: id => of(id).tag?.text,
+    chipOf: () => null,
+    markFolded: () => {}
   };
 }

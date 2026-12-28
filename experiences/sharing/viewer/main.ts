@@ -1,3 +1,4 @@
+import type { LevelPlace } from "../../visual-map/levels/level-place";
 import { cardSummary } from "../../../core/deep-summary";
 import {
   applyCollapseLevel,
@@ -33,7 +34,7 @@ import { createViewerElement } from "./dom";
 import { createReading, type Reading, type ReadingEntry } from "./reading";
 import { readTopicColor, readTopicStyle, type TopicColor } from "../../../topic-colors";
 import { markerSymbol, readTopicMarkers, type TopicMarker } from "../../../topic-markers";
-import { pickShareLanguage, shareLanguageKey, shareReadKey } from "./language";
+import { mapTitle, pickShareLanguage, shareLanguageKey, shareReadKey } from "./language";
 import { buildCover, placeCardCover, removeCardCover } from "./cover-dom";
 import { readLayout, readRefs, readSummaries, readTexts } from "./text-data";
 import { drawTextBlocks } from "./text-nodes";
@@ -243,11 +244,7 @@ export function startViewer(doc: Document): void {
         : {})
     };
   };
-  const mapTextNow = (): { title: string } => {
-    const translation = isTranslated() ? data.translations?.[language] : undefined;
-    const rawTitle = isText(translation?.title) ? translation.title : data.title;
-    return { title: (typeof rawTitle === "string" && rawTitle.trim()) || ui.untitledMap };
-  };
+  const titleNow = (): string => mapTitle(data, isTranslated() ? language : undefined) || ui.untitledMap;
   /** A language's name for the menu; the platform's name in the interface language when the file gave none. */
   const nameOf = (code: string, inLanguage?: string): string => {
     try {
@@ -1509,9 +1506,11 @@ export function startViewer(doc: Document): void {
     if (typeof item.detailHtml !== "string" || !item.detailHtml.trim()) return false;
     if (item.compact) fillTranslatedDetail(doc, container, item.detailHtml, item.compact, assets, ui);
     else fillDetail(doc, container, item.detailHtml, assets, ui);
-    // A diagram wider than a phone slides sideways in a box of its own (viewer.css); elsewhere the box is not there.
-    for (const diagram of Array.from(container.querySelectorAll("svg.pele, svg[aria-roledescription]"))) {
-      const box = make("div", "vam-wide");
+    // A diagram wider than a phone slides sideways in a box of its own (viewer.css); elsewhere the box looks like nothing.
+    for (const diagram of Array.from(container.querySelectorAll<SVGElement>("svg.pele, svg[aria-roledescription]"))) {
+      const box = make("span", "vam-wide");
+      // Its own style says that a finger only scrolls the page up and down.
+      diagram.style.removeProperty("touch-action");
       diagram.replaceWith(box);
       box.append(diagram);
     }
@@ -1710,10 +1709,10 @@ export function startViewer(doc: Document): void {
   };
   /** Sets every piece of text the reader sees from `ui` and the language on screen; run at start and on each switch. */
   function applyText(): void {
-    const mapText = mapTextNow();
-    doc.title = mapText.title;
-    mapHeading.textContent = mapText.title;
-    stage.setAttribute("aria-label", mapText.title);
+    const title = titleNow();
+    doc.title = title;
+    mapHeading.textContent = title;
+    stage.setAttribute("aria-label", title);
     sharedLabel.textContent = ui.readOnly;
     madeWith.textContent = ui.madeWithVam;
     install.textContent = ui.install;
@@ -1868,7 +1867,7 @@ export function startViewer(doc: Document): void {
       make,
       icon,
       ui: () => ui,
-      bookTitle: () => mapTextNow().title,
+      bookTitle: titleNow,
       entries: readingEntries,
       fillNote,
       languages: () =>
@@ -2153,6 +2152,9 @@ export function startViewer(doc: Document): void {
     items: () => [...drawnItems(), ...frames.map(frame => ({ ...frame, kind: "boundary" }))],
     cards,
     textEls,
+    imageEls,
+    srcOf: id => images.find(image => image.id === id)?.src,
+    title: titleNow,
     relations: () => relationEls,
     refs,
     refEls,
@@ -2204,15 +2206,23 @@ export function startViewer(doc: Document): void {
   const NOTE = "note:",
     CARD = "card:",
     TEXT = "text:",
+    PICTURE = "picture:",
     MENU = "menu",
     ALL = "all";
   if (levels) legend.root.after(pageBar.root);
+  /** Pages read beside a picture, as they were left: a card alone does not say which picture. */
+  const besidePicture = new Map<string, LevelPlace>();
   if (levels)
     history = createPageHistory(window, {
       here: () => {
         if (isPhone() && !outline.hidden) return MENU;
         if (isPhone() && !inspector.hidden && selected) return NOTE + selected;
         const page = levels?.place();
+        if (page?.picture) {
+          const key = `${PICTURE}${page.picture}:${page.show}:${page.id}`;
+          besidePicture.set(key, page);
+          return key;
+        }
         return page ? (page.show === "text" ? TEXT : CARD) + page.id : levels?.showing ? "" : ALL;
       },
       lies: place => place === MENU || place.startsWith(NOTE),
@@ -2225,6 +2235,11 @@ export function startViewer(doc: Document): void {
         if (place === MENU) return;
         if (place.startsWith(NOTE)) return select(id);
         if (!inspector.hidden) closeInspector();
+        if (place.startsWith(PICTURE)) {
+          const left = besidePicture.get(place);
+          return left && levels.restore(left);
+        }
+        if (levels.place()?.picture) levels.back(true);
         if (place === ALL) {
           if (levels.showing) levels.choose("all");
           return;

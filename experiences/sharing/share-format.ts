@@ -327,6 +327,15 @@ export interface ShareReading {
   /** The names beside the card on the whole map. */
   beside?: SharePart[];
 }
+/** A tone of a picture explained by cards: its texts stand with the cards (`ShareNodePayload.tones`), by tab. */
+export interface SharePictureTone {
+  image: string;
+  name: string;
+  /** What the tab is kept under (the picture, its topic or a part), and the tab. */
+  places: Array<[owner: string, tab: string]>;
+  /** What the cards say in this tone, where that is not as in the original. */
+  reading?: Record<string, ShareReading>;
+}
 /** How the map was being read when the file was made (not which card was open: the file opens at the whole map), and the names its notes give their sources and their log. */
 export interface ShareLevels {
   /** 「閱讀」 was on the screen, not 「編輯」. */
@@ -337,6 +346,7 @@ export interface ShareLevels {
   two?: true;
   sources?: string[];
   log?: string[];
+  pictureTones?: SharePictureTone[];
 }
 
 /** What the map's canvas was like on its maker's screen. Everything is optional: older files have none of it. */

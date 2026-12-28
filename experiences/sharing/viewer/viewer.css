@@ -20,6 +20,7 @@
   --text-error: #d1243c;
   --interactive-accent: #9873f7;
   --text-accent: #6f42e0;
+  --link-color: var(--text-accent);
   --vam-link: #8a5cf5;
   --text-highlight-bg: rgba(255, 208, 0, 0.4);
   --color-red: #e93147;
@@ -131,7 +132,7 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
 .vam-shared { font-size: var(--font-ui-smaller); color: var(--text-muted); }
 .vam-toolbar-actions { gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
 .vam-made-with { font-size: var(--font-ui-smaller); color: var(--text-muted); }
-.vam-install { display: inline-flex; align-items: center; height: 30px; padding: 4px 12px; border-radius: var(--radius-s); background: var(--interactive-accent); color: var(--text-on-accent); font-size: var(--font-ui-small); text-decoration: none; white-space: nowrap; }
+.vam-install { display: inline-flex; align-items: center; height: 30px; padding: 4px 12px; border-radius: var(--radius-s); background: color-mix(in srgb, var(--interactive-accent) 80%, black); color: var(--text-on-accent); font-size: var(--font-ui-small); text-decoration: none; white-space: nowrap; }
 .vam-install:hover { filter: brightness(1.08); }
 .vam-language { font: inherit; font-size: var(--font-ui-small); height: 30px; max-width: 11em; padding: 0 8px; color: var(--text-normal); background: var(--background-primary); border: 1px solid var(--background-modifier-border); border-radius: var(--radius-s); cursor: pointer; }
 .vam-language:hover { background: var(--background-modifier-hover); }
@@ -229,13 +230,13 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
 .vam-sample-detail .callout[data-callout="vam-embed"] { padding: 6px 10px; border-radius: 0 var(--radius-m) var(--radius-m) 0; background: var(--background-secondary); border-left: 3px solid var(--interactive-accent); }
 .vam-sample-detail .callout[data-callout="vam-embed"] .callout-title { font-weight: 400; font-size: 0.85em; color: var(--text-muted); }
 .vam-sample-detail .callout[data-callout="vam-embed"] .callout-icon { display: none; }
-:is(.vam-sample-detail, .vam-hover-markdown) .vam-image-source { display: block; margin: 2px 0 8px; color: var(--text-faint); font-size: var(--font-ui-smaller); overflow-wrap: anywhere; }
+:is(.vam-sample-detail, .vam-hover-markdown) .vam-image-source { display: block; margin: 2px 0 8px; color: var(--text-muted); font-size: var(--font-ui-smaller); overflow-wrap: anywhere; }
 :is(.vam-sample-detail, .vam-hover-markdown) .vam-attachment { display: inline-flex; align-items: center; gap: 8px; padding: 4px 8px; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); background: var(--background-secondary); max-width: 100%; }
 :is(.vam-sample-detail, .vam-hover-markdown) .vam-attachment-type { font-size: 0.7em; font-weight: 600; padding: 1px 5px; border-radius: 3px; background: var(--background-modifier-border); color: var(--text-muted); }
 :is(.vam-sample-detail, .vam-hover-markdown) .vam-attachment-name { overflow-wrap: anywhere; }
-:is(.vam-sample-detail, .vam-hover-markdown) .vam-attachment-missing { color: var(--text-faint); font-size: var(--font-ui-smaller); }
-:is(.vam-sample-detail, .vam-hover-markdown) .vam-image-omitted { color: var(--text-faint); font-size: var(--font-ui-smaller); }
-:is(.vam-sample-detail, .vam-hover-markdown) .vam-math-note { color: var(--text-faint); font-size: var(--font-ui-smaller); }
+:is(.vam-sample-detail, .vam-hover-markdown) .vam-attachment-missing { color: var(--text-muted); font-size: var(--font-ui-smaller); }
+:is(.vam-sample-detail, .vam-hover-markdown) .vam-image-omitted { color: var(--text-muted); font-size: var(--font-ui-smaller); }
+:is(.vam-sample-detail, .vam-hover-markdown) .vam-math-note { color: var(--text-muted); font-size: var(--font-ui-smaller); }
 :is(.vam-sample-detail, .vam-hover-markdown) math[display="block"] { display: block; margin: 0.6em 0; text-align: center; overflow-x: auto; }
 :is(.vam-sample-detail, .vam-hover-markdown) .vam-video-card { margin: 8px 0; }
 :is(.vam-sample-detail, .vam-hover-markdown) .vam-video-stage { border-radius: 8px; background: #111; color: #eee; aspect-ratio: 16 / 9; max-width: 100%; display: grid; place-items: center; text-align: center; overflow: hidden; }
@@ -246,7 +247,7 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
 :is(.vam-sample-detail, .vam-hover-markdown) .vam-video-frame { width: 100%; height: 100%; border: 0; }
 /* An Instagram post or reel is portrait. */
 :is(.vam-sample-detail, .vam-hover-markdown) .vam-video-stage.vam-video-tall { aspect-ratio: 9 / 16; width: 360px; }
-:is(.vam-sample-detail, .vam-hover-markdown) .vam-video-note { display: block; color: var(--text-faint); font-size: var(--font-ui-smaller); margin-top: 4px; }
+:is(.vam-sample-detail, .vam-hover-markdown) .vam-video-note { display: block; color: var(--text-muted); font-size: var(--font-ui-smaller); margin-top: 4px; }
 :is(.vam-sample-detail, .vam-hover-markdown) .vam-video-card > a { display: inline-block; margin-top: 2px; font-size: var(--font-ui-smaller); }
 :is(.vam-sample-detail, .vam-hover-markdown) .vam-media-text { color: var(--text-muted); }
 .vam-sample-detail .internal-link { color: inherit; text-decoration: none; }
@@ -258,7 +259,7 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
 .vam-hover-markdown h5 { font-weight: 620; }
 .vam-hover-markdown h6 { font-weight: 600; }
 .vam-hover-markdown strong { font-weight: 600; }
-.vam-hover-markdown a { color: var(--vam-link); }
+.vam-hover-markdown a { color: color-mix(in srgb, var(--vam-link) 72%, var(--text-normal)); }
 .vam-hover-markdown a[href^="http"]:not(.vam-video-play, .vam-attachment)::after { content: "↗"; display: inline-block; width: 0.9em; font-size: 0.825em; text-align: right; text-decoration: none; }
 .vam-hover-markdown img { border-radius: 4px; }
 .vam-hover-markdown hr { margin: 2rem 0; border: 0 solid var(--background-modifier-border); border-top-width: 2px; }
@@ -331,7 +332,6 @@ a.vam-node-link { cursor: pointer; }
 
 /* On a phone the page itself scrolls while a card is read (page-scroll.ts); the map stays behind, unseen and out of reach. */
 .vam-page-bar { display: none; }
-.vam-wide { display: contents; }
 html.vam-card-page, html.vam-card-page body { height: auto; overflow: visible; }
 .vam-card-page .vam-app { height: auto; min-height: 100vh; }
 @supports (min-height: 100svh) { .vam-card-page .vam-app { min-height: 100svh; } }
@@ -351,6 +351,15 @@ html.vam-card-page, html.vam-card-page body { height: auto; overflow: visible; }
 .theme-dark.vam-card-page .is-flow .vam-read-path, .vam-card-page .theme-dark .is-flow .vam-read-path { background: var(--background-primary); }
 .vam-card-page .vam-read-strip { position: sticky; top: 100px; height: 0; border: 0; }
 .vam-card-page .vam-read-strip > .vam-read-parts { margin: 0; padding-block: 2px 6px; border-bottom: 1px solid var(--background-modifier-border); background: inherit; }
+
+/* The picture being read stays over its cards, as on a larger screen it stays beside them. */
+.vam-card-page .is-picture.is-thin > .vam-level-main { flex: none; margin: 0 0 calc(var(--vam-page-bar) + 24px); }
+.vam-card-page .is-picture > .vam-picture-pane { position: sticky; top: 46px; z-index: 3; align-self: flex-start; padding-block: 10px 6px; background: var(--background-secondary); }
+.theme-dark.vam-card-page .vam-picture-pane, .vam-card-page .theme-dark .vam-picture-pane { background: var(--background-primary); }
+.vam-card-page .is-picture.is-thin > .vam-picture-pane { align-self: stretch; margin: -10px -20px 0; }
+.vam-card-page .is-picture > .vam-picture-lines { z-index: 4; }
+.vam-card-page .is-picture .is-flow .vam-read-path { position: static; }
+.vam-card-page .is-picture .vam-read-card { scroll-margin-top: calc(33vh + 60px); }
 
 /* The row a thumb reaches: the page before, one level up, the next page; the legend and "show all" at its ends. Nothing is read under it. */
 html.vam-card-page { --vam-page-foot: env(safe-area-inset-bottom, 0px); --vam-page-bar: calc(56px + var(--vam-page-foot)); scroll-padding-bottom: var(--vam-page-bar); }
@@ -403,8 +412,6 @@ html.vam-card-page { --vam-page-foot: env(safe-area-inset-bottom, 0px); --vam-pa
   .vam-view .vam-read-next button { position: relative; min-height: 32px; overflow: visible; overflow-wrap: anywhere; }
   .vam-view .vam-level-switch .vam-level-pick button::after { inset-block: -9px; }
   .vam-wide { display: block; max-width: 100%; overflow-x: auto; }
-  /* The drawing says in its own style that a finger only scrolls the page. */
-  .vam-view .vam-wide > svg { touch-action: auto !important; }
   .vam-view .vam-level-switch .vam-level-pick button { min-width: 48px; }
   .vam-hover-markdown .callout-title-inner { color: color-mix(in srgb, currentColor 45%, var(--text-normal)); }
   /* Columns stay wide enough for words; a finger moves the table sideways. */
@@ -444,7 +451,7 @@ html.vam-reading-page .vam-app { position: fixed; inset: 0; visibility: hidden; 
 .vam-read-scale-menu[hidden] { display: none; }
 .vam-read-scale-item { justify-content: flex-start; width: 100%; padding: 0 12px; border: 0; background: transparent; box-shadow: none; text-align: left; font-size: var(--font-ui-medium); }
 .vam-read-scale-item[aria-checked="true"] { background: var(--background-modifier-active-hover); font-weight: 600; box-shadow: inset 3px 0 0 var(--interactive-accent); }
-.vam-read-bar-install { display: none; align-items: center; height: 34px; padding: 0 12px; border-radius: var(--radius-s); background: var(--interactive-accent); color: var(--text-on-accent); font-size: var(--font-ui-small); text-decoration: none; white-space: nowrap; }
+.vam-read-bar-install { display: none; align-items: center; height: 34px; padding: 0 12px; border-radius: var(--radius-s); background: color-mix(in srgb, var(--interactive-accent) 80%, black); color: var(--text-on-accent); font-size: var(--font-ui-small); text-decoration: none; white-space: nowrap; }
 .vam-read-columns { position: relative; flex: 1; min-height: 0; display: flex; align-items: flex-start; }
 .vam-read-toc { display: none; overflow-y: auto; overscroll-behavior: contain; background: var(--background-secondary); border-right: 1px solid var(--background-modifier-border); padding: 6px 0; }
 .vam-read-toc.is-open { display: block; position: fixed; left: 0; top: 52px; bottom: 0; z-index: 6; width: min(85vw, 320px); box-shadow: var(--shadow-l); }
@@ -485,7 +492,7 @@ html.vam-reading-page .vam-app { position: fixed; inset: 0; visibility: hidden; 
 .vam-read-onto-title { flex: 1; min-width: 0; text-align: right; font-weight: 600; overflow-wrap: anywhere; }
 .vam-read-end { margin-top: 36px; padding-top: 22px; border-top: 1px solid var(--background-modifier-border); text-align: center; font-family: var(--font-interface); font-size: var(--font-ui-small); color: var(--text-muted); }
 .vam-read-end p { margin: 0 0 10px; }
-.vam-read-install { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 20px; border-radius: var(--radius-s); background: var(--interactive-accent); color: var(--text-on-accent); font-size: var(--font-ui-medium); text-decoration: none; }
+.vam-read-install { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 20px; border-radius: var(--radius-s); background: color-mix(in srgb, var(--interactive-accent) 80%, black); color: var(--text-on-accent); font-size: var(--font-ui-medium); text-decoration: none; }
 .vam-read-readonly { margin-top: 14px; }
 .vam-read-license { margin-top: 6px; text-align: left; }
 #vam-license-notice.is-static { position: static; max-width: none; font-size: 12px; }

@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- On a phone, an exported page reads like any web page. The whole screen scrolls, wherever your finger is, and the bar at the bottom has "Previous", "Up" and "Next", so you no longer scroll back to turn a page. The phone's own back goes to the card before; two fingers enlarge the text; wide tables and diagrams slide sideways; buttons are large enough for a thumb. Held sideways, the license link stands at the end of the contents. On a computer the page looks as before. Pages you exported before stay as they are: export them again.
+- An exported page always opens at the start: the first page of 'Read', or the top card of the map. Before, it opened at the card you had open when you exported it.
 - Share a map with translations in one press: you choose where the file goes first, then AI translates and the file is saved there by itself. It waits for you only when part of the text was not translated, a language failed or was blocked, and then goes to the place you already chose. Before, you had to come back after the translation and press save again.
 - Translating a shared map also translates its diagrams again. Since Obsidian 1.15 every diagram kept its original labels. State diagrams, and the axes and quadrants of a quadrant chart, still keep theirs.
 - Translating a shared map also translates the notes that link to another card or to a file. Before, such a note kept its original text and the language always showed as incomplete.
@@ -145,6 +147,7 @@
 - A card's AI menu says how long quick research and full research of that card take, and that full research checks its web pages again.
 - On an empty map the zoom buttons are greyed out, since they have nothing to do there.
 - In Chinese the two kinds of research have clearer names: 淺研究 (was 快速研究) and 深度研究 (was 完整研究). What they do is the same, and the AI chat still understands the old names.
+- A picture explained by cards can now be read. Beside the picture, choose "Read": the picture stays in view and its cards stand next to it, from top to bottom. Point at a card and its places on the picture light up; press a dot to go to its card. "Picture and cards" brings back the cards around the picture, as you left them. You can also read it in another tone, for the whole picture at once, and on an exported page.
 
 ## [0.40.0] - 2026-12-25
 

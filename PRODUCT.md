@@ -27,7 +27,7 @@ Every card on the map is a real Markdown note in the user's own vault, not a cha
 
 ## Capabilities and Constraints
 
-- Must follow Obsidian CSS variables and themes, in light and dark mode, and native Obsidian interaction conventions.
+- Must follow Obsidian CSS variables and themes, in light and dark mode, and native Obsidian interaction conventions. Everything can be read in both modes, everywhere VAM shows it: in Obsidian, on the exported page and in the illustrated book, diagrams and charts included. Against what is behind it, a text has a contrast of at least 4.5 (a large one 3), a line, an arrow or the bar of a chart at least 3.
 - The toolbar, and the actions of a selected card, stay available alongside the chat.
 - Chat replies are rendered by a restricted Markdown renderer: no images, embeds, or HTML from model output.
 - Model output and note content are treated as untrusted data.

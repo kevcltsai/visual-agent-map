@@ -20,6 +20,7 @@ test("the line above it lets it pass, when it says something and the list knows 
   for (const said of ["told by outlineAi.task, keeps the outline as it was", "told by hasStarting, keeps the cards that are done", "goes on, the answer is written into the note", "nothing lost, only looks for a cover picture"]) assert.deepEqual(problems(`// Stop: ${said}\n${RUN}`), [], said);
   assert.match(problems(`// Stop: told by newThing, keeps the words written so far\n${RUN}`)[0], /newThing does not stand in/);
   assert.match(problems(`// Stop: told by oldThing, keeps the words written so far\n${RUN}`)[0], /oldThing does not stand in/, "a comment there tells nobody");
+  for (const vague of ["view", "cardRuns"]) assert.match(problems(`// Stop: told by ${vague}, keeps the words written so far\n${RUN}`)[0], /does not stand in/, "it names the work, not what holds it");
   assert.match(problems(`// Stop: nothing lost, ok\n${RUN}`)[0], /few words/);
   assert.match(problems(`// Stop: whatever\n${RUN}`)[0], /new work/);
 });

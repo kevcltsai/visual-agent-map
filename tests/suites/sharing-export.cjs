@@ -3,7 +3,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { test, load, obsidian, plain, root: repoRoot } = require('../support.cjs');
+const { test, load, obsidian, plain, root: repoRoot, withFigures } = require('../support.cjs');
 
 const dom = load('experiences/sharing/share-dom.ts');
 const build = load('experiences/sharing/share-build.ts');
@@ -932,7 +932,11 @@ test('share exporter annotated-image: a map without annotated images, covers or 
 
 test('share exporter figure: the page gets the dark picture of a figure too, no code, and counts it once', async () => {
   const files = ['Pics/x.png', 'Pics/x.dark.png', 'Pics/x.figure.js', 'Pics/cat.png', 'Pics/cat.dark.png'];
-  const harness = matchMapHarness({ files, unreadable: ['Pics/x.dark.png'], notes: { a: '![[x.png]]', b: '![[cat.png]]' } });
+  const make = () => matchMapHarness({ files, unreadable: ['Pics/x.dark.png'], notes: { a: '![[x.png]]', b: '![[cat.png]]' } });
+  const off = make();
+  await off.prepare();
+  assert.deepEqual([...off.exporter.images.keys()].sort(), ['image-1', 'image-2'], 'while figures are off it is an ordinary picture');
+  const harness = await withFigures(make);
   await harness.prepare();
   assert.deepEqual([...harness.exporter.images.keys()].sort(), ['image-1', 'image-1-dark', 'image-2'], 'a picture that only has such a name is no figure');
   assert.equal(harness.exporter.assemble({ includeDetail: true, includeImages: true }).failedImages, 0, 'without its dark picture the page still shows the figure');

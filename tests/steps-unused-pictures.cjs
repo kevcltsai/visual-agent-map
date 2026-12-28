@@ -1,7 +1,7 @@
 // Pictures that nothing uses are listed; only what the user ticks goes to the trash.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { fixture, load, obsidian } = require('./support.cjs');
+const { fixture, load, obsidian, withFigures } = require('./support.cjs');
 const dom = require('./support-dom.cjs');
 
 async function vault() {
@@ -58,10 +58,12 @@ test('a file that cannot be read stops the list: what it uses is unknown', async
 
 test('the dark picture of a figure is never listed: it is in use while its picture is, and goes to the trash with it', async () => {
   const { repo, app, picture } = await vault();
-  const { unusedPictures } = load('experiences/visual-map/unused-pictures.ts', { obsidian });
+  const { unusedPictures } = await withFigures(() => load('experiences/visual-map/unused-pictures.ts', { obsidian }));
   for (const name of ['used.png', 'used.dark.png', 'used.figure.js', 'old.png', 'old.dark.png', 'old.figure.js', 'cat.png', 'cat.dark.png', 'alone.dark.png', 'night.png', 'night.dark.png', 'night.figure.js']) await picture(name, 5);
   await app.vault.create('Mine/a.md', '![[used.png]] ![[cat.png]] ![[night.dark.png]]');
   assert.deepEqual(names(await unusedPictures(repo)).sort(), ['alone.dark.png', 'cat.dark.png', 'old.png']);
+  // Off, as in this version: each is a picture of its own.
+  assert.deepEqual(names(await load('experiences/visual-map/unused-pictures.ts', { obsidian }).unusedPictures(repo)).sort(), ['alone.dark.png', 'cat.dark.png', 'night.png', 'old.dark.png', 'old.png', 'used.dark.png']);
 });
 
 test('pictures nobody uses can be found: nothing is ticked at first; only the ticked pictures go to the trash, and one used meanwhile stays', async () => {

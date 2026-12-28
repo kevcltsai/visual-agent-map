@@ -68,7 +68,7 @@ const onPhone = (t, phone, levels, drive, more = {}) =>
         await pause(300);
         return evaluate('visualViewport.scale');
       };
-      await drive({ evaluate, send, pinch, swipe, tap, at, bar, card, words, back });
+      await drive({ evaluate, send, touch, pinch, swipe, tap, at, bar, card, words, back });
     });
   });
 
@@ -210,6 +210,88 @@ for (const levels of [{ shown: true }, { shown: true, tabs: true }])
       await back();
       assert.equal(await evaluate(`document.querySelector('.vam-outline').hidden`), true, 'back closes the contents');
     }));
+
+for (const [name, phone] of [['upright', PHONES.upright], ['sideways', PHONES.sideways]])
+  for (const levels of [{ shown: true }, { shown: true, tabs: true }])
+    test(`${name}, ${levels.tabs ? 'tabs' : 'flow'}: a finger to the left brings the next page, to the right the one before; what slides itself, a finger that scrolls and the edges keep theirs (headless Chrome)`, t =>
+      onPhone(t, phone, levels, async ({ evaluate, touch, swipe, tap, at, bar, card, words, back }) => {
+        const middle = { x: Math.round(phone.width * 0.6), y: Math.round(phone.height * 0.6) };
+        const across = (by, from = middle) => swipe(from.x, from.y, 0, 0, by).then(() => pause(250));
+        const still = () => evaluate(`(main => [main.style.transform, main.style.clipPath])(document.querySelector('.vam-level-main'))`);
+        const title = async () => (await at()).title;
+        await across(-150);
+        assert.equal(await title(), null, 'the map only moves');
+        await tap(card('heat'));
+        await tap(words(levels.tabs ? 'Text' : 'Read text'));
+        const first = await title();
+        await tap(bar('after'));
+        const second = await title();
+        assert.notEqual(second, first);
+        await evaluate('scrollTo(0, 200)');
+        await across(150);
+        assert.deepEqual([await title(), (await at()).y, await still()], [first, 0, ['', '']], 'to the right: the page before, at its top');
+        // Its first lines are a wide table, which would slide itself.
+        await evaluate('scrollTo(0, 1200)');
+        await across(-150);
+        assert.deepEqual([await title(), (await at()).y, await still()], [second, 0, ['', '']], 'to the left: the next page');
+        await back();
+        assert.equal(await title(), first, 'the way back of the browser goes through it as after a button');
+        for (const [what, x, y, dx, dy] of [['too short', middle.x, middle.y, -30, 0], ['slanting', middle.x, middle.y, -90, -80], ['from the left edge', 8, middle.y, 150, 0], ['from the right edge', phone.width - 8, middle.y, -150, 0]]) {
+          await swipe(x, y, dy, 0, dx);
+          await pause(250);
+          assert.deepEqual([await title(), await still()], [first, ['', '']], what);
+        }
+        await swipe(middle.x, middle.y, 0, 600, -150);
+        assert.deepEqual([await title(), await still()], [first, ['', '']], 'a finger that rested first marks words');
+        const drag = async (by, end) => {
+          await touch('touchStart', [{ ...middle, id: 0 }]);
+          for (let i = 1; i <= 3; i++) {
+            await touch('touchMove', [{ x: middle.x + (by * i) / 3, y: middle.y, id: 0 }]);
+            await pause(10);
+          }
+          await end();
+          await pause(500);
+        };
+        await drag(-120, async () => {
+          assert.match((await still())[0], /translateX/, 'the page goes along with the finger');
+          await touch('touchStart', [{ x: middle.x - 120, y: middle.y, id: 0 }, { x: middle.x - 60, y: middle.y - 60, id: 1 }]);
+          await touch('touchEnd', []);
+        });
+        assert.deepEqual([await title(), await still()], [first, ['', '']], 'a second finger ends it');
+        await drag(-120, () => touch('touchCancel', []));
+        assert.deepEqual([await title(), await still()], [first, ['', '']], 'the app around the page took the finger');
+        await drag(-60, () => touch('touchEnd', []));
+        assert.equal(await title(), second, 'a short quick flick turns too');
+        await back();
+        await evaluate('scrollTo(0, 0)');
+        let slid = 0;
+        for (const what of ['table', '.vam-wide']) {
+          const box = await evaluate(`(el => { el.scrollIntoView({ block: 'center' }); scrollBy(0, -50); const r = el.getBoundingClientRect(); return el.scrollWidth > el.clientWidth + 1 && { x: Math.round(r.left + r.width * 0.8), y: Math.round(r.top + r.height / 2) }; })(document.querySelector('.vam-level-read ${what}'))`);
+          // On its side a phone may be wide enough for it.
+          if (!box) continue;
+          for (let i = 0; i < 6; i++) await across(-150, box);
+          assert.equal(await title(), first, `${what}: at its end too it only slides itself`);
+          assert.ok((await evaluate(`document.querySelector('.vam-level-read ${what}').scrollLeft`)) > 20, `${what} slides`);
+          slid++;
+        }
+        assert.ok(slid, 'something wide was tried');
+        await evaluate('scrollTo(0, 1200)');
+        await evaluate(`getSelection().selectAllChildren(document.querySelector('.vam-level-read p'))`);
+        await across(-150);
+        assert.equal(await title(), first, 'marked words: the finger is for them');
+        await evaluate('getSelection().removeAllRanges()');
+        // The ends of the map: it gives a little and comes back.
+        for (let i = 0; i < 40 && !(await evaluate(`${bar('before')}.disabled`)); i++) await evaluate(`${bar('before')}.click()`);
+        const start = await title();
+        await pause(300);
+        await across(150);
+        assert.deepEqual([await title(), await still()], [start, ['', '']], 'nothing before the first page');
+        for (let i = 0; i < 40 && !(await evaluate(`${bar('after')}.disabled`)); i++) await evaluate(`${bar('after')}.click()`);
+        const last = await title();
+        await pause(300);
+        await across(-150);
+        assert.deepEqual([await title(), await still()], [last, ['', '']], 'nothing after the last one');
+      }));
 
 test('all cards: a finger on a card moves the map, resting on it first moves the card; back closes its note (headless Chrome)', t =>
   onPhone(t, PHONES.upright, { shown: true }, async ({ evaluate, swipe, tap, back }) => {

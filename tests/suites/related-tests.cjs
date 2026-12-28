@@ -64,10 +64,9 @@ test('push check: a real test file that fails is found, one that is stopped is n
     const stopped = await runUntil(['hangs.cjs'], { root: dir, until: Date.now() + 1500, workers: 1 });
     assert.deepEqual(stopped, { ran: 0, failed: [], left: ['hangs.cjs'] });
     // What `node --test` starts does not listen to SIGTERM: the push goes on all the same.
-    fs.writeFileSync(path.join(dir, 'deaf.cjs'), "process.on('SIGTERM', () => {}); require('node:test')('deaf', () => new Promise(() => setInterval(() => {}, 1000)));");
-    const began = Date.now();
-    assert.deepEqual((await runUntil(['deaf.cjs'], { root: dir, until: began + 1500, workers: 1 })).left, ['deaf.cjs']);
-    assert.ok(Date.now() - began < 15000);
+    fs.writeFileSync(path.join(dir, 'deaf.cjs'), "require('node:fs').writeFileSync('deaf.pid', String(process.pid)); process.on('SIGTERM', () => {}); require('node:test')('deaf', () => new Promise(() => setInterval(() => {}, 1000)));");
+    assert.deepEqual((await runUntil(['deaf.cjs'], { root: dir, until: Date.now() + 3000, workers: 1 })).left, ['deaf.cjs']);
+    assert.throws(() => process.kill(Number(fs.readFileSync(path.join(dir, 'deaf.pid'), 'utf8')), 0), /ESRCH/, 'and nothing of it stays behind');
     fs.writeFileSync(path.join(dir, 'half.cjs'), "const test = require('node:test'); test('red', () => { throw new Error('x'); }); test('hangs', () => new Promise(() => setInterval(() => {}, 1000)));");
     assert.deepEqual((await runUntil(['half.cjs'], { root: dir, until: Date.now() + 3000, workers: 1 })).failed.map(item => item.file), ['half.cjs'], 'a failure seen before the time was up is told');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }

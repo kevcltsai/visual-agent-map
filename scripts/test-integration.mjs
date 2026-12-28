@@ -1,7 +1,7 @@
 // Runs the integration layer as parallel shards of tests/run.cjs plus tests/test-vault.mjs, then fails if any part failed.
 // A passing part prints one summary line, a failing part its whole output (VAM_TEST_VERBOSE=1: every part whole), so logs do not interleave. VAM_TEST_SHARDS sets the shard count (default 3).
 import { spawn } from "node:child_process";
-import { mkdirSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { recordDevEvent } from "./dev-metrics.mjs";
@@ -17,10 +17,13 @@ export const parts = partsFor(Math.max(1, Number(process.env.VAM_TEST_SHARDS) ||
 
 const run = part => new Promise(resolve => {
   const startedAt = Date.now();
-  const child = spawn(process.execPath, part.args, { cwd: root, stdio: ["ignore", "pipe", "pipe"] });
+  // TEMP measuring
+  const timed = process.env.VAM_CI_REPORT_DIR && part.args[0] === "--test" ? join(process.env.VAM_CI_REPORT_DIR, `../seconds-${process.pid}-${startedAt}`) : null;
+  const child = spawn(process.execPath, timed ? ["--test", "--test-reporter=tap", "--test-reporter-destination=stdout", "--test-reporter=./scripts/test-seconds-reporter.mjs", `--test-reporter-destination=${timed}`, ...part.args.slice(1)] : part.args, { cwd: root, stdio: ["ignore", "pipe", "pipe"] });
   const chunks = [];
   child.stdout.on("data", chunk => chunks.push(chunk));
   child.stderr.on("data", chunk => chunks.push(chunk));
+  child.on("close", code => { if (timed) process.stdout.write(`@@FILES ${readFileSync(timed, "utf8").trim().split("\n").join(" ")}\n`); for (const m of Buffer.concat(chunks).toString("utf8").matchAll(/^\s*(?:ok|not ok) \d+ - (.*)\n\s+---\n\s+duration_ms: (\d+)/gm)) if (Number(m[2]) > 15000) process.stdout.write(`@@SLOW ${m[2]} ${m[1]}\n`); for (const l of Buffer.concat(chunks).toString("utf8").split("\n")) if (l.includes("@@S")) process.stdout.write(`${part.name} ${l}\n`); });
   child.on("close", code => resolve({ ...part, code, durationMs: Date.now() - startedAt, output: Buffer.concat(chunks).toString("utf8") }));
   child.on("error", error => resolve({ ...part, code: 1, durationMs: Date.now() - startedAt, output: String(error) }));
 });

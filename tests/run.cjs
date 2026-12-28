@@ -106,5 +106,8 @@ if (process.env.VAM_ISOLATED_SUITES === '1' && process.env.VAM_AFFECTED_TESTS &&
   if (result.error) throw result.error;
   process.exitCode = result.status ?? 1;
 } else {
-  for (const suite of selected) require(path.join(directory, suite));
+  let at = Date.now(), was = 'load';
+  const mark = next => require('node:test').test(`mark ${next}`, () => { console.log(`@@S ${was} ${Date.now() - at}`); at = Date.now(); was = next; });
+  for (const suite of selected) { mark(suite); require(path.join(directory, suite)); }
+  mark('end');
 }

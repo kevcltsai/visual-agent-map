@@ -37,6 +37,8 @@ interface KeptMap {
   round: number;
   /** The file cannot take data: its block is damaged, or the file is gone. What is written stays in the notes. */
   readOnly: boolean;
+  /** The user put the data back in the notes: it is a map like any other, but for {@link pad}. */
+  gaveBack: boolean;
   /**
    * What an earlier text or a copy of the map has of cards this one says nothing about. It is read for a note that holds no record
    * itself, and only then: one that does was given its data back.
@@ -189,9 +191,69 @@ export class CardStore {
     const map = this.on ? this.maps.get(path) : undefined;
     return !!map && !map.readOnly;
   }
+  /** The same for a map told by its id. */
+  keepsMap(id: string): boolean {
+    return [...this.maps].some(([path, map]) => map.id === id && this.keeps(path));
+  }
   /** Whether the card at `path` was just put on its map and not written since. */
   isNew(path: string): boolean {
     return this.entered.has(path) && !!this.cardAt(path);
+  }
+
+  /**
+   * Who has the data of the cards of the map at `path`: the map (`own`) or their notes; `unread` when nobody can tell, as its data is
+   * damaged or the file is gone. From what was read last, for a menu that cannot wait; null when nothing was read yet.
+   */
+  knownState(path: string): "own" | "notes" | "unread" | null {
+    if (!this.on || !this.touched || this.unread.includes(path)) return null;
+    const map = this.maps.get(path);
+    if (!map) return "notes";
+    return this.keeps(path) ? "own" : map.gaveBack ? "notes" : "unread";
+  }
+  /** The same for who can wait: every file that changed is read first. */
+  async stateOf(path: string): Promise<ReturnType<CardStore["knownState"]>> {
+    await this.look();
+    return this.knownState(path);
+  }
+  /** Which time the data of a map is moved to it, when it is moved now: more than any other computer or copy knows of. */
+  nextRound(path: string, content: string): number {
+    return Math.max(putBackRound(content), this.maps.get(path)?.round ?? 0) + 1;
+  }
+  /** What the map at `path` keeps of its cards, by card id: also what came from a copy, for a card whose note has no record. */
+  recordOf(path: string, id: string, note: string): CardProps {
+    return this.propsFor({ mapPath: path, id }, note);
+  }
+  /**
+   * Writes a file as it stands on the disk, past the joining of notes with their map: for moving that data from the one to the other
+   * (core/own-data.ts). Of a map file, what it holds is known from then on.
+   */
+  async writeFile(file: TFile, change: (raw: string) => string): Promise<string> {
+    let text = "";
+    await this.process(file, raw => (text = change(raw)));
+    if (this.maps.has(file.path) || readCardData(text).state !== "none") this.load(file.path, text);
+    return text;
+  }
+  /** Takes the record out of the file of a card for good; the map has it, or gets what is newer here ({@link settle}). */
+  takeRecord(file: TFile, change: (note: string) => string): Promise<string> {
+    return this.writeFile(file, raw => {
+      const card = this.cardAt(file.path);
+      if (!card || !this.keeps(card.mapPath) || !canSplit(raw)) return raw;
+      const { note, props } = splitNote(withUsersSummary(file.path, raw));
+      this.queue(card, changeOf(this.propsOf(card), { ...this.propsOf(card), ...props }));
+      return change(note);
+    });
+  }
+  /** Notes that were just put on a map with their record still in them: the next write takes it out. */
+  enter(paths: Iterable<string>): void {
+    if (this.on) for (const path of paths) this.entered.add(path);
+  }
+  /** The file as it stands on the disk. */
+  readFile(file: TFile): Promise<string> {
+    return this.app.vault.read(file);
+  }
+  /** Has everything that is on its way to the map file written. */
+  async settle(mapPath: string): Promise<void> {
+    if (this.pending.get(mapPath)?.size) await this.flush(mapPath);
   }
 
   /**
@@ -298,7 +360,10 @@ export class CardStore {
   }
   /** What a write of `text` leaves behind, for who compares with it later; `was` is the text it was made from. */
   settled(path: string, text: string, was?: string): string {
-    return this.cardAt(path) && text !== was ? settledNote(withUsersSummary(path, text, was), was) : text;
+    const card = text === was ? undefined : this.cardAt(path);
+    // A map that was given back to its notes, or cannot be written now: the note stays as it is written.
+    if (!card || this.maps.get(card.mapPath)?.readOnly) return text;
+    return settledNote(withUsersSummary(path, text, was), was);
   }
 
   /** Has `change` wait for the next write of the map file. */
@@ -574,7 +639,7 @@ export class CardStore {
     const known = this.maps.get(path);
     if (!(file instanceof TFile)) {
       // Deleted past VAM: its notes read as before until they are written, which puts back what only the map had.
-      if (known) this.maps.set(path, { ...known, readOnly: true });
+      if (known) this.maps.set(path, { ...known, readOnly: true, gaveBack: false });
       return;
     }
     if (!this.mayBeMap(file)) {
@@ -588,7 +653,7 @@ export class CardStore {
       const spare = known ? null : await this.spare?.(path);
       if (spare) this.load(path, spare);
       const map = this.maps.get(path);
-      if (map) this.maps.set(path, { ...map, readOnly: true });
+      if (map) this.maps.set(path, { ...map, readOnly: true, gaveBack: false });
       return;
     }
     const { state, cards } = readCardData(content);
@@ -619,20 +684,21 @@ export class CardStore {
     this.forget(path);
     let { cards, round } = held;
     let readOnly = held.state === "damaged";
+    let gaveBack = false;
     let pad: KeptMap["pad"] = new Map();
     if (earlier) {
       const all = new Map([...((earlier as Partial<KeptMap>).pad ?? []), ...earlier.cards]);
       if (held.state === "none") {
         round = earlier.round;
         // Given back to the notes by the user, maybe on another computer whose notes are not here yet.
-        readOnly = round <= putBackRound(content);
+        readOnly = gaveBack = round <= putBackRound(content);
         if (readOnly) pad = all;
         else cards = new Map(all);
       } else if (held.state === "damaged") cards = new Map([...all, ...cards]);
       else pad = new Map([...all].filter(([card]) => !cards.has(card) && nodes.some(node => node.id === card)));
     } else if (held.state === "none") return;
     const ids = new Map(nodes.map(node => [node.path, node.id]));
-    this.maps.set(path, { id, ids, round, readOnly, cards, pad });
+    this.maps.set(path, { id, ids, round, readOnly, gaveBack, cards, pad });
     for (const [notePath, card] of ids) {
       const other = this.byNote.get(notePath);
       // The same map at its old place, before it was moved.

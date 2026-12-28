@@ -147,6 +147,8 @@ import { type MapDocument } from "./map-model";
 import { type MapMoves, ownMoves, rebaseMaps, refilledHolders } from "./experiences/visual-map/rebase-maps";
 import { watchLinkIndex } from "./core/link-index";
 import { relinkAtStartup } from "./experiences/visual-map/merged-card-relink";
+import { moveProgress } from "./ui/move-progress";
+import { OwnDataControl } from "./experiences/visual-map/own-data-control";
 import { MapCopies } from "./experiences/visual-map/map-copy/map-copies";
 import { MapRescue } from "./experiences/visual-map/map-rescue";
 import { lastPlaced, outsideRenames, placedKey, touchedPaths, type QueuedMove } from "./core/rename-batch";
@@ -307,6 +309,7 @@ export default class VisualAgentMapPlugin extends Plugin {
   /** Stage, elapsed time and the unsaved answer preview of research and chart steps in flight, keyed by note path. */
   readonly researchProgress = new ResearchProgressStore();
   readonly mapCopies = new MapCopies(this);
+  readonly ownData = new OwnDataControl(this);
   readonly mapRescue = new MapRescue(this);
   /** Owns the background chart queue. Every port is read on use: tests and onload replace these objects after construction. */
   readonly topicRuns = new TopicRuns({
@@ -1171,6 +1174,7 @@ export default class VisualAgentMapPlugin extends Plugin {
     // which awaits `ready`: a migrated vault adopts on layout ready (its folder is scanned then), an unmigrated one at once in `ready`.
     const adopt = (): Promise<void> =>
       this.mutate(async () => {
+        await this.ownData.finish();
         await this.mapCopies.finish();
         await relinkAtStartup(this.repo, line => this.logs.appendLog("warn", line), this);
         const adopted = await this.repo.adoptOrphanNodeNotes({
@@ -1250,6 +1254,7 @@ export default class VisualAgentMapPlugin extends Plugin {
       key: "ui.map_chat_toggle_command"
     });
     this.addLocalizedCommand("open-map", "ui.command_open_map", () => void this.activateView().catch(errorNotice));
+    this.localizedCommands.push(...this.ownData.commands());
     this.addLocalizedCommand("import-outline", "ui.command_import_outline", () =>
       this.onCurrentMap(view => view.outlineImport.openOutlineImport())
     );
@@ -1537,24 +1542,9 @@ export default class VisualAgentMapPlugin extends Plugin {
   private rebaseMaps(...moves: MapMoves): ReturnType<typeof rebaseMaps> {
     return rebaseMaps(this.repo, ...moves);
   }
-  /**
-   * One persistent Notice that follows a multi-topic move: Obsidian may take a while per topic to update links (and asks
-   * for each one when "Automatically update internal links" is off), so say what is being waited for.
-   */
-  private moveProgress(): { report: (done: number, total: number, title: string) => void; done: () => void } {
-    let notice: Notice | null = null;
-    return {
-      report: (done, total, title) => {
-        const message = t("ui.organize_progress_0_1_2", done, total, title);
-        if (notice) notice.setMessage(message);
-        else notice = new Notice(message, 0);
-      },
-      done: () => notice?.hide()
-    };
-  }
   /** Settings-page folder rename: moves the maps with it, keeps open views on their maps, then saves the setting. */
   async changeMapFolder(key: "mindMapsFolder" | "aimFolder", path: string): Promise<void> {
-    const progress = this.moveProgress();
+    const progress = moveProgress();
     let mapping: Map<string, string>;
     try {
       mapping = await this.repo.changeMapFolder(key, path, progress.report);
@@ -1595,7 +1585,7 @@ export default class VisualAgentMapPlugin extends Plugin {
         label: t("ui.organize_start"),
         action: () =>
           this.runMutation(async () => {
-            const progress = this.moveProgress();
+            const progress = moveProgress();
             let mapping: Map<string, string>;
             try {
               mapping = await this.repo.organizeWorkspaceFolders(plan, progress.report);

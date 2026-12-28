@@ -84,6 +84,12 @@ export class MapRescue {
   async cardsOf(path: string): Promise<string | null> {
     return (await this.spares?.findCards(path))?.content ?? null;
   }
+  /** A copy of the map as it is now. The last one that has the data of its cards is never dropped for newer ones that do not. */
+  async keepCopy(path: string, content: string): Promise<void> {
+    const file = this.plugin.app.vault.getAbstractFileByPath(path);
+    if (!this.spares || !(file instanceof TFile)) throw new Error(t("ui.record_not_kept"));
+    await this.spares.save(path, content, { mtime: file.stat.mtime, size: file.stat.size });
+  }
   async keepDamaged(content: string): Promise<boolean> {
     return (await this.spares?.keepDamaged(content)) ?? false;
   }

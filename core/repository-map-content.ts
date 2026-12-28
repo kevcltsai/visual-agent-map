@@ -1,6 +1,8 @@
 import type { TFile, Vault } from "obsidian";
-import { parseMap, type MapDocument } from "../map-model";
-import { mapCards, readCardData } from "./card-data";
+import type { NoteLanguage } from "../i18n";
+import { parseMap, serializeMap, type MapDocument } from "../map-model";
+import type { CardStore } from "./card-store";
+import { mapCards, readCardData, withCardBlock, writeCardData, type CardProps } from "./card-data";
 import { splitFrontmatter } from "./link-rewrite";
 import { mapJson, writeMapPage } from "./map-page";
 import { rebaseLegacyAimNotePaths } from "./legacy-aim-paths";
@@ -49,6 +51,27 @@ export function writeMapContent(content: string, map: MapDocument, hasNote: (pat
   const data = keeps ? mapJson(map) : JSON.stringify(map, null, 2);
   const text = head + title.replace(/```agent-map\s*\n[\s\S]*?\n```/, () => `\`\`\`agent-map\n${data}\n\`\`\``);
   return keeps ? writeMapPage(text, mapCards(content), map, hasNote) : text;
+}
+/** What is known when a new map is made: `data` of its cards, or `fromMapId`, the map its cards are taken from. */
+export interface NewMap {
+  data?: ReadonlyMap<string, CardProps>;
+  fromMapId?: string;
+}
+/**
+ * The file of a new map. It keeps the data of its cards itself, unless they come from a map that does not: so both read the same on a
+ * computer with an older VAM. Notes that are on it already give theirs up with their next write.
+ */
+export function newMapContent(
+  cards: CardStore,
+  map: MapDocument,
+  language: NoteLanguage,
+  hasNote: (path: string) => boolean,
+  { data, fromMapId }: NewMap = {}
+): string {
+  const content = serializeMap(map, language);
+  if (!cards.active || map.aim || (fromMapId !== undefined && !cards.keepsMap(fromMapId))) return content;
+  if (!data) cards.enter(map.nodes.map(node => node.path));
+  return writeMapContent(writeCardData(withCardBlock(content), data ?? new Map()), map, hasNote);
 }
 /**
  * Links the cards that have only their name in the list of the map `file`, though their note is there: the map was saved while the note

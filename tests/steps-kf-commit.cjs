@@ -78,7 +78,8 @@ test('KF03/KF04: commit makes a new map with new ids, source byte-identical, no 
   assert.deepEqual([...h.sourceFiles()], [...h.sourceBefore]);
   const writtenFiles = [...h.contents].filter(([p]) => !h.sourceBefore.has(p) && p.endsWith('.md'));
   const written = writtenFiles.map(([, text]) => text).join('\n');
-  assert.ok(!written.includes('[['));
+  // A map that keeps its cards' data links its own cards in its list; nothing links to the source.
+  for (const [, target] of written.matchAll(/\[\[([^\]|]+)/g)) assert.ok(h.contents.has(`${target}.md`) && !h.sourceBefore.has(`${target}.md`), target);
   for (const bad of [h.sourceMap.id, ...h.srcNodes.map(n => n.id)]) assert.ok(!written.includes(bad), bad);
   // The scope notes are named only as the new map's `file:` sources (in Map.md), never inside a card.
   const cards = writtenFiles.filter(([p]) => p !== result.mapPath).map(([, text]) => text).join('\n');
@@ -105,7 +106,7 @@ test('mode (a): Map.md records the scope notes as file: map sources, in read-set
   const expected = plain(h.snapshot.entries.map(entry => ({ kind: 'file', path: entry.path })));
   assert.equal(expected.length, 2);
   assert.deepEqual(plain(await h.repo.readMapSources(result.mapPath)), expected);
-  assert.match(h.contents.get(result.mapPath), /^---\nvisual-agent-map: true\nmap-sources:\n {2}- "?file:/);
+  assert.match(h.contents.get(result.mapPath), /^---\nvisual-agent-map: true\n(?:aliases:\n {2}- .*\n)?map-sources:\n {2}- "?file:/);
   assert.equal((await h.repo.readMap(result.mapPath)).nodes.length, 3);
 });
 
@@ -114,7 +115,7 @@ test('mode (b): a goal-only draft (empty read set) writes no map-sources key and
   const result = await commit.commitAnalysisTree(h.request(), h.ports);
   assert.deepEqual(plain(await h.repo.readMapSources(result.mapPath)), []);
   assert.doesNotMatch(h.contents.get(result.mapPath), /map-sources/);
-  assert.match(h.contents.get(result.mapPath), /^---\nvisual-agent-map: true\n---\n/);
+  assert.match(h.contents.get(result.mapPath), /^---\nvisual-agent-map: true\n(?:aliases:\n {2}- .*\n)?---\n/);
   for (const n of (await h.repo.readMap(result.mapPath)).nodes) assert.ok(!(await h.repo.readNote(n.path)).aiCard);
 });
 

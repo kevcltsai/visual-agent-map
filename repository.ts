@@ -67,7 +67,7 @@ import {
   noteLink,
   localizeReference
 } from "./core/repository-note-references";
-import { frontmatter, marker, setFrontmatterKeys } from "./core/repository-frontmatter";
+import { readTitleSuggestion, frontmatter, marker, setFrontmatterKeys } from "./core/repository-frontmatter";
 import {
   putPlanRegions,
   readPlanLines,
@@ -82,6 +82,8 @@ import {
   moveNotePath,
   writeMapContent,
   coordinatePrint,
+  newMapContent,
+  type NewMap,
   relist
 } from "./core/repository-map-content";
 import { escapeRegExp } from "./core/escape-regexp";
@@ -231,19 +233,6 @@ export interface BrokenTopic {
   noteCount: number;
 }
 const NOTE_CSS_CLASS = "visual-agent-map-node";
-/** The note's pending title suggestion from its frontmatter; nothing unless all three keys are non-empty text. */
-function readTitleSuggestion(fm: Record<string, unknown>): Pick<Note, "titleSuggestion"> {
-  const { "title-suggestion": title, "title-suggestion-reason": reason, "title-suggestion-for": forTitle } = fm;
-  return typeof title === "string" &&
-    title &&
-    typeof reason === "string" &&
-    reason &&
-    typeof forTitle === "string" &&
-    forTitle
-    ? { titleSuggestion: { title, reason, for: forTitle } }
-    : {};
-}
-
 const ALIGNED_TO_KEY = "aligned-to";
 /** The `aligned-to` list as stored: a list of `"<id>:<hash>"` text; any other shape counts as none. */
 function readAlignedTo(value: unknown): Pick<Note, "alignedTo"> {
@@ -402,6 +391,7 @@ export class Repository {
       return vault.process(file, change);
     });
     this.cards = cards;
+    this.pendingNotes.joined = (path, text) => cards.joined(path, text);
     cards.mapFiles = this.renameWatch;
     this.guardedApp = (noteGuard?: NoteWriteGuard): App =>
       new Proxy(app, {
@@ -2615,9 +2605,9 @@ export class Repository {
   }
 
   /** Writes `root/Map.md` for a new map (the publish boundary). Never replaces an existing Map.md. */
-  async publishMap(root: string, map: MapDocument, sourcePaths: readonly string[] = []): Promise<string> {
+  async publishMap(root: string, map: MapDocument, sources: readonly string[] = [], made?: NewMap): Promise<string> {
     const path = `${root}/Map.md`;
-    await this.app.vault.create(path, withFileSources(serializeMap(map, this.noteLanguage), sourcePaths));
+    await this.app.vault.create(path, withFileSources(this.newMap(map, made), sources));
     startExternalSources(this.app, map.id);
     return path;
   }
@@ -2637,9 +2627,12 @@ export class Repository {
       nodes,
       viewport: { x: 40, y: 40, zoom: 1 }
     };
-    await this.app.vault.create(path, serializeMap(map, this.noteLanguage));
+    await this.app.vault.create(path, this.newMap(map, { fromMapId }));
     startExternalSources(this.app, map.id, fromMapId);
     return path;
+  }
+  private newMap(map: MapDocument, made?: NewMap): string {
+    return newMapContent(this.cards, map, this.noteLanguage, path => this.isNoteFile(path), made);
   }
 
   /** Copies a map, or one branch of it, to a new map (see {@link copyMap}). Returns the new Map.md path. */

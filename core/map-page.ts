@@ -1,6 +1,6 @@
 import { parseYaml, stringifyYaml } from "obsidian";
 import type { MapDocument } from "../map-model";
-import { piecesOf } from "./card-data";
+import { mapCards, piecesOf } from "./card-data";
 import { frontmatter } from "./repository-frontmatter";
 import { noteLink } from "./repository-note-references";
 
@@ -103,8 +103,22 @@ function ownLines(list: readonly string[], maps: readonly Named[]): (line: strin
 }
 
 /** The place in the file for the list: in front of the program's part. */
-const PROGRAM_PART = /(?:^%%[ \t]*\n\s*)?^```agent-map[ \t]*$/m;
+const PROGRAM_PART = /(?:^%%[ \t]*\r?\n\s*)?^```agent-map[ \t]*$/m;
 
+/** Where the list stands, and which lines are the program's in it; `start` is below 0 when there is none. */
+function listIn(
+  head: readonly string[],
+  maps: Named[]
+): { start: number; end: number; own: (line: string) => boolean } {
+  const edge = (name: string): number => head.findIndex(line => MARKER.exec(line)?.[1] === name);
+  let start = edge("start");
+  let end = edge("end");
+  const own = ownLines(start >= 0 && end > start ? head.slice(start, end) : head, maps);
+  // One of the two was deleted: the lines next to the other one are the list.
+  if (start >= 0 && end < start) for (end = start + 1; end < head.length && own(head[end]);) end++;
+  else if (start < 0 && end >= 0) for (start = end; start > 0 && own(head[start - 1]);) start--;
+  return { start, end, own };
+}
 /** `content` with the list of `map`. What the user typed between its lines moves below it; every other line stays. */
 function withContents(
   content: string,
@@ -114,13 +128,7 @@ function withContents(
 ): string {
   const program = PROGRAM_PART.exec(content)?.index ?? content.length;
   const head = content.slice(0, program).split("\n");
-  const edge = (name: string): number => head.findIndex(line => MARKER.exec(line)?.[1] === name);
-  let start = edge("start");
-  let end = edge("end");
-  const own = ownLines(start >= 0 && end > start ? head.slice(start, end) : head, [before, map]);
-  // One of the two was deleted: the lines next to the other one are the list.
-  if (start >= 0 && end < start) for (end = start + 1; end < head.length && own(head[end]);) end++;
-  else if (start < 0 && end >= 0) for (start = end; start > 0 && own(head[start - 1]);) start--;
+  const { start, end, own } = listIn(head, [before, map]);
   const block = [CONTENTS_START, ...contentsLines(map, hasNote), CONTENTS_END];
   if (start < 0) return [...trimmed(head), "", ...block, "", content.slice(program)].join("\n");
   // What stood apart, with lines of the list between, stays apart.
@@ -224,4 +232,29 @@ export function writeMapPage(
   hasNote: (path: string) => boolean
 ): string {
   return withAlias(withContents(hidden(content), before, map, hasNote), before.title, map.title);
+}
+
+/**
+ * The page without what only a map that keeps its own data has: the list of cards and the comment signs around its data. What the user
+ * wrote stays. So does the title among its names: nobody can tell whether the user had it there before.
+ */
+export function plainPage(content: string): string {
+  const program = PROGRAM_PART.exec(content)?.index ?? content.length;
+  const head = content.slice(0, program).split("\n");
+  const { start, end, own } = listIn(head, [mapCards(content)]);
+  const data = content
+    .slice(program)
+    .replace(/^%%[ \t]*\r?\n\s*(```agent-map[ \t]*\r?\n[\s\S]*?\n```)[ \t]*\r?\n%%[ \t]*(?=\r?\n|$)/, "$1");
+  if (start < 0) return content.slice(0, program) + data;
+  const parts = [head.slice(0, start), head.slice(start, end), head.slice(end)].map((lines, index) =>
+    lines.filter(line => !MARKER.test(line) && !(index === 1 && own(line)))
+  );
+  const text = parts.map(lines =>
+    lines
+      .join("\n")
+      .replace(/^(?:[ \t]*\r?\n)+/, "")
+      .trimEnd()
+  );
+  const gap = head[0].endsWith("\r") ? "\r\n\r\n" : "\n\n";
+  return [...text.filter(Boolean), data].join(gap);
 }

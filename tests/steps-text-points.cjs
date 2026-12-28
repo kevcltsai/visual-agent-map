@@ -34,7 +34,7 @@ test('what is used of a reply: numbers of the text only, never the sentence agai
   const used = points => [...core.textPointsOfReply(new Map([['c1', points]]), call).values()][0];
   same(used(SAID), SAID);
   same(used(SAID.slice(0, 1)), SAID.slice(0, 1));
-  assert.equal(used([]), undefined);
+  same(used([]), [], 'the AI says the text has none');
   same(used(['It took 73 years to build one', ...SAID.slice(0, 2), 'The machine wrote 1950 words'])?.at(-1), 'The machine wrote 1950 words');
   assert.equal(used(['Machines can seem to think', 'It costs 12 dollars']), undefined);
 });
@@ -118,6 +118,59 @@ test('the AI answered but nothing of it can be used: it says so, not that no car
   assert.doesNotMatch(said, /No cards? need/i);
 });
 
+test('its text was changed and the AI finds no point in it: the old points of the AI go, one undo brings them back; points the user changed stay', async () => {
+  let none = false;
+  const reply = prompt => ({ cards: cardsOf(prompt).map(c => ({ id: c.id, points: none ? [] : SAID })) });
+  const h = await built({ a: CHAPTER }, { reply });
+  await h.view.conclude.wholeMapPoints(); h.asked[0].go(); await h.settled();
+  const { summary } = await h.note('a');
+  none = true;
+  await h.repo.updateNote(h.node('a').path, { detail: `${STORY} One more thing happened.` });
+  await h.view.conclude.wholeMapPoints(); h.notices.length = 0;
+  h.asked[1].go(); await h.settled();
+  const after = await h.note('a');
+  same([after.summary, after.pointsFrom ?? '', summaryOwner(after)], ['Machines can seem to think.', '', 'ai']);
+  assert.ok(h.notices.map(String).some(text => /^1 cards: .*taken away.*undo/i.test(text)), h.notices.join(' | '));
+  await again(h);
+  assert.equal(h.calls.length, 2, 'and it is not read again unasked');
+  assert.ok(!h.notices.map(String).some(text => /unchanged/.test(text)), 'nor does it say that no card changed');
+  await h.view.historyTravel.travel(false);
+  const back = await h.note('a');
+  same([back.summary, from.pointsFromText(back)], [summary, 'before'], 'the mark comes back with the points');
+  const mine = summary.replace(SAID[1], 'My own words');
+  await h.repo.updateNote(h.node('a').path, { summary: mine });
+  await again(h);
+  assert.equal((await h.note('a')).summary, mine);
+});
+test('a book written again: a chapter that lost its old points is told about, though nobody pressed', async () => {
+  const at = '2026-12-29T00:00:00.000Z';
+  const { newBookPipeline } = load('core/book-pipeline/machine.ts');
+  let none = false;
+  const h = await built({ a: CHAPTER }, { on: true, reply: prompt => ({ cards: cardsOf(prompt).map(c => ({ id: c.id, points: none ? [] : SAID })) }) });
+  await h.view.conclude.wholeMapPoints(); h.asked[0].go(); await h.settled();
+  none = true;
+  await h.repo.updateNote(h.node('a').path, { detail: `${STORY} One more thing happened.` });
+  const read = h.repo.readMap.bind(h.repo);
+  h.repo.readMap = async path => ({ ...(await read(path)), bookPipeline: bookOf(newBookPipeline, h.ids.a, at) });
+  h.notices.length = 0;
+  h.view.conclude.bookWritten(h.view.path, Date.parse(at) + 1000); await h.settled();
+  assert.equal((await h.note('a')).summary, 'Machines can seem to think.');
+  assert.match(h.notices.map(String).join(' | '), /1 cards: .*taken away/);
+});
+test('its text was changed and no point of the reply can be used: the old points stay', async () => {
+  let bad = null;
+  const reply = prompt => ({ cards: cardsOf(prompt).map(c => ({ id: c.id, points: bad ? bad : SAID })) });
+  const h = await built({ a: CHAPTER }, { reply });
+  await h.view.conclude.wholeMapPoints(); h.asked[0].go(); await h.settled();
+  const { summary } = await h.note('a');
+  await h.repo.updateNote(h.node('a').path, { detail: `${STORY} One more thing happened.` });
+  bad = ['It costs 12 dollars'];
+  await again(h);
+  same([h.calls.length, (await h.note('a')).summary], [2, summary]);
+  bad = [null];
+  await h.view.conclude.points.run({ label: 'x', model: h.view.runAvailability.runChoice() }, 'again');
+  same([h.calls.length, (await h.note('a')).summary], [3, summary], 'a list of what is no text says nothing');
+});
 test('its text was changed after: read again; the user wrote the points or the sentence: left alone', async () => {
   const h = await built({ a: CHAPTER });
   await h.view.conclude.wholeMapPoints(); h.asked[0].go(); await h.settled();

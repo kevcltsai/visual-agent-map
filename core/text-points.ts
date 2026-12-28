@@ -106,13 +106,17 @@ export const textPointsTokens = (calls: readonly { readonly cards: readonly unkn
     0
   );
 
-/** The points of a call by card, none for a card without a good one. A number may stand in a point when the text has it. */
+/**
+ * The points of a call by card. A number may stand in a point when the text has it. An empty list is the AI's own word that the text has
+ * none; a card whose points were all unusable is left out, so nothing is read into it.
+ */
 export function textPointsOfReply(reply: QuickPointsReply, call: TextPointsCall): Map<TextPointsTarget, string[]> {
   const kept = new Map<TextPointsTarget, string[]>();
   call.targets.forEach((target, index) => {
-    const said = reply.get(call.cards[index].id) ?? [];
+    const said = reply.get(call.cards[index].id);
+    if (!said) return;
     const good = goodPoints(said, { ...target, above: [], under: [] }, target.text);
-    if (good.length) kept.set(target, good);
+    if (good.length || !said.length) kept.set(target, good);
   });
   return kept;
 }

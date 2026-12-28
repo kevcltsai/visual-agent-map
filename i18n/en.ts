@@ -5631,6 +5631,8 @@ export const en = {
     "Key points for {0} cards, as many as each one needs. {1} of them have a text, and AI reads it first: {2} calls, about {3}M tokens (an estimate, not a limit). The texts are not changed, and one undo takes all points back.",
   "ui.quick_points_nothing":
     "AI answered, but no card got a point: they need none, or none was good enough to use. Your cards are unchanged; run it again to retry.",
+  "ui.quick_points_cleared_0":
+    "{0} cards: their text was changed and AI finds no key points in it, so the old ones were taken away. One undo brings them back.",
   "ui.saved_card_0": "Saved as a new card: {0}",
   "ui.saved_card_failed_0": "New card not saved: {0}",
   "ui.saved_chat_0": "Chat saved as a note: {0}",

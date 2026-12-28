@@ -58,10 +58,9 @@ export function parseQuickPoints(raw: string, sent: readonly string[]): QuickPoi
   const said: QuickPointsReply = new Map();
   for (const item of cards as ({ id?: unknown; points?: unknown } | null)[]) {
     if (typeof item?.id !== "string" || !Array.isArray(item.points) || !left.delete(item.id)) continue;
-    said.set(
-      item.id,
-      item.points.filter(point => typeof point === "string").map(point => point.trim())
-    );
+    const points = item.points.filter(point => typeof point === "string").map(point => point.trim());
+    // A list of what is no text is no "none".
+    if (points.length || !item.points.length) said.set(item.id, points);
   }
   if (cards.length && !said.size) throw new Error("The reply names no card that was sent");
   return said;

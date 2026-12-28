@@ -2,13 +2,16 @@ import { Notice } from "obsidian";
 import type VisualAgentMapPlugin from "../../main";
 import { mapChatLanguageSources, outputLanguageForMap } from "../../core/content-language";
 import { errorMessage } from "../../core/error-message";
+import { logErrorNotice } from "../../ui/error-notice-log";
 import { renderBackgroundStatus } from "../../ui/background-run";
 import type { MapNode } from "../../map-model";
+import { plainNotice, providerReason, rawErrorText } from "../../ai/plain-error";
 import { t, type TranslationKey } from "../../i18n";
 import type { CardRuns } from "./card-runs";
 import type { CardTaskContext } from "./card-task-context";
 import { drawnOnce, type HeldRepaints } from "./chat-write-batch";
 import type { MapChatPanel } from "./map-chat";
+import type { MapChatLine } from "./map-chat-types";
 import type { MadeMap } from "./chat-turns";
 import { errorNotice } from "./note-style-picker";
 import type { MapSession } from "./session/map-session";
@@ -21,6 +24,10 @@ import {
 } from "./parent-conclusions";
 import { QuickPoints } from "./quick-points";
 import type { RunAvailability } from "./run-availability";
+
+/** What a step behind the map did not finish, why, that no card lost anything, and how to run it again. */
+const unfinished = (label: TranslationKey, error: unknown): string =>
+  t("ui.conclude_unfinished_0_1", t(label), providerReason(rawErrorText(error)) || plainNotice(error));
 
 /** What writing the upper cards' sentences needs of the map view. */
 export interface ConcludeMapHost {
@@ -104,10 +111,13 @@ export class ConcludeMap {
       replyStep,
       label: t(label)
     });
-    // The cards keep what they came with, and nothing the user asked for is missing: only the log is told.
     if (error) this.failed(error);
-    if (!written || !answer || this.host.closed()) return;
-    this.host.chat()?.appendLines([{ status: "done", text: t(line, written) }], answer);
+    if (!answer || this.host.closed()) return;
+    const lines: MapChatLine[] = [];
+    if (written) lines.push({ status: "done", text: t(line, written) });
+    if (error) lines.push({ status: "failed", text: unfinished(label, error) });
+    if (!lines.length) return;
+    this.host.chat()?.appendLines(lines, answer);
     record?.relines();
   }
   /** It runs behind the map, so the map says so and has its Stop. */
@@ -165,7 +175,10 @@ export class ConcludeMap {
         const { written, error, stopped }: ConcludeResult = await writer.run({ model, label: t(label) });
         if (!same()) return;
         if (written || !(error || stopped)) new Notice(written ? say.done(written) : say.none);
-        if (error) throw error;
+        if (error) {
+          logErrorNotice(error);
+          new Notice(unfinished(label, error), 12000);
+        }
       } finally {
         this.wholeRunning.delete(writer);
       }

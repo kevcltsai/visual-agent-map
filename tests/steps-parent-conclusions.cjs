@@ -254,10 +254,11 @@ test('a reply being made holds the sentences back until it is done', async () =>
   assert.equal(await h.said('Beans'), NEW.Beans);
 });
 
-test('a failed call, a broken reply and one that changes nothing leave the map as it is, without a word to the user', async () => {
+test('a failed call, a broken reply and one that changes nothing leave the map as it is; only a failure is told, with how to try again', async () => {
   for (const reply of [() => { throw new Error('offline'); }, () => ({ cards: 'x' }), () => ({ cards: [] }), () => ({ cards: [{ id: 'c1', basis: ['Light roast'], text: 'It is 77 degrees.' }] }), () => ({ cards: [{ id: 'c1', text: 'Light roast is the sour one.' }] })]) {
     const h = await built({ reply }); await h.settled();
-    assert.equal(await h.said('Beans'), TREE[1].summary); same(h.later, []);
+    assert.equal(await h.said('Beans'), TREE[1].summary);
+    same(h.later.map(line => [line.status, /Make upper cards state their conclusion.*command palette/.test(line.text)]), h.logs.map(() => ['failed', true]));
     assert.equal(h.view.history.undoEntry, h.view.chatTurns.state.chatReplyStep.entry);
   }
 });
@@ -321,9 +322,10 @@ test('a call that fails after others wrote: what is written is told, and what fa
   let h = await built({ tree: BIG, reply: failing }); await h.settled();
   const changed = async h2 => (await Promise.all([0, 1, 2, 3, 4, 5].map(i => h2.said(`Part ${i}`)))).filter(text => text !== 'About this part.').length;
   const wrote = await changed(h); assert.ok(wrote > 0 && wrote < 6, `${wrote} written`);
-  same(h.later.map(l => l.text.includes(String(wrote))), [true]); assert.equal(h.logs.length, 1);
+  same(h.later.map(l => l.status), ['done', 'failed']); assert.ok(h.later[0].text.includes(String(wrote))); assert.equal(h.logs.length, 1);
   h = await built({ on: false, tree: BIG, reply: failing }); await h.settled(); n = 0;
-  await assert.rejects(h.view.conclude.wholeMap(), /offline/);
+  await h.view.conclude.wholeMap();
+  assert.match(h.notices.at(-1), /did not finish.*command palette/);
   assert.ok(await changed(h) > 0);
   await h.view.historyTravel.travel(false); assert.equal(await changed(h), 0, 'one undo takes back what was written');
 });

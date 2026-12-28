@@ -47,7 +47,8 @@ async function chatHarness() {
   await repo.rebuildDerivedData();
   app.workspace = { getLeavesOfType: () => [] };
   const control = { reply: async () => ({ reply: 'ok', actions: [], rejected: [] }) };
-  const { VisualAgentMapView } = load('main.ts', { obsidian: { ...obsidian, Notice: dom.makeNotice([]) } }, { requestAnimationFrame: run => { run(); return 1; }, cancelAnimationFrame() {}, setInterval, clearInterval });
+  const notices = [];
+  const { VisualAgentMapView } = load('main.ts', { obsidian: { ...obsidian, Notice: dom.makeNotice(notices) } }, { requestAnimationFrame: run => { run(); return 1; }, cancelAnimationFrame() {}, setInterval, clearInterval });
   let queue = Promise.resolve();
   const plugin = withExpansionCoordinator({
     repo, settings, running: new Set(), logs: { appendLog() {} }, rebuildDerivedData: (scope, scoped = repo) => scoped.rebuildDerivedData(Array.isArray(scope) ? { roots: [], paths: scope } : scope), expansionBatches: new Map(), releaseOutline() {}, syncOutline() {}, setOutlineActive() {}, detailsShown: () => false,
@@ -68,7 +69,7 @@ async function chatHarness() {
   view.chat = chat;
   await view.mapWrite.hydrate();
   const send = async text => { chat.draft = text; await view.chatTurns.control.sendMapChat(); };
-  return { repo, app, ids, control, view, chat, send, saved: () => repo.readMap(MAP), file: () => app.vault.read(app.vault.getAbstractFileByPath(MAP)) };
+  return { repo, app, ids, control, view, chat, send, notices, saved: () => repo.readMap(MAP), file: () => app.vault.read(app.vault.getAbstractFileByPath(MAP)) };
 }
 
 module.exports = { chatHarness, fakeChat, MAP };

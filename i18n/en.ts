@@ -5608,7 +5608,9 @@ export const en = {
   "ui.points_unchecked_why": "The AI wrote these points from what it knows, without going online. A few can be wrong.",
   "ui.points_unchecked_why_map":
     "The AI wrote these points from what it knows, without going online. A few can be wrong. To have a card looked up, run Quick research on it.",
-  "ui.points_unchecked_close": "Don't show this on this map again"
+  "ui.points_unchecked_close": "Don't show this on this map again",
+  "ui.conclude_unfinished_0_1":
+    "“{0}” did not finish. The cards keep everything they had. To try again, run “{0}” from the command palette of Obsidian. Reason: {1}"
 } as const;
 
 export type TranslationKey = keyof typeof en;

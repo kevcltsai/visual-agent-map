@@ -5199,5 +5199,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.points_unchecked_why": "这些重点是 AI 用已有的知识写的，没有上网，少数可能有错。",
   "ui.points_unchecked_why_map":
     "这些重点是 AI 用已有的知识写的，没有上网，少数可能有错。要查过的，对那张卡做“浅研究”。",
-  "ui.points_unchecked_close": "这张图不再显示"
+  "ui.points_unchecked_close": "这张图不再显示",
+  "ui.conclude_unfinished_0_1":
+    "“{0}”没有做完，卡片原本的内容都还在。要再试一次，在 Obsidian 的命令面板运行“{0}”。原因：{1}"
 };

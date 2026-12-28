@@ -71,7 +71,9 @@ export class QuickPoints {
         // After a failure the calls under way are used, and no new one is sent.
         if (!alive() || failure) return;
         try {
-          written += await this.write(call, options, controller.signal, own, alive);
+          // Calls run at once: `written += await …` would read the count before waiting and lose what the others added.
+          const saved = await this.write(call, options, controller.signal, own, alive);
+          written += saved;
         } catch (error) {
           failure ??= error instanceof Error ? error : new Error(String(error));
         }

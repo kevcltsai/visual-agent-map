@@ -160,7 +160,7 @@ test('a card that went onto a tab meanwhile is left as it is', async () => {
   assert.equal(await h.said('Water'), whole(TREE[2].summary, 'Water'));
 });
 
-test('Stop and a closed map end the call; a failure leaves the cards, and only the log hears of it', async () => {
+test('Stop and a closed map end the call; a failure leaves the cards, and the chat says so and how to try again', async () => {
   const waits = (_prompt, signal) => new Promise((_, reject) => signal.addEventListener('abort', () => reject(new Error('stopped'))));
   for (const end of [h => h.view.conclude.points.stop(), h => { h.view.closed = true; }]) {
     const h = await built({ reply: waits });
@@ -170,7 +170,26 @@ test('Stop and a closed map end the call; a failure leaves the cards, and only t
     assert.equal(await h.said('Beans').catch(() => TREE[1].summary), TREE[1].summary); same(h.logs, []);
   }
   const h = await built({ reply: () => { throw new Error('offline'); } }); await h.settled();
-  assert.equal(await h.said('Beans'), TREE[1].summary); assert.equal(h.logs.length, 1); same(h.later, []);
+  assert.equal(await h.said('Beans'), TREE[1].summary); assert.equal(h.logs.length, 1);
+  same(h.later.map(line => line.status), ['failed']);
+  assert.match(h.later[0].text, /Add key points to every card.*command palette.*Reason: \S/);
+  await h.view.conclude.wholeMapPoints();
+  assert.match(h.notices.at(-1), /Add key points to every card.*did not finish.*command palette/, 'pressed: the same words in a notice');
+});
+
+test('many cards, several calls at once: the count told is the number of cards written', async () => {
+  const big = [TREE[0]];
+  for (let i = 0; i < 4; i++) big.push(add(`p${i}`, `Part${i}x`, 'About this part.', 'r'), ...[0, 1].map(k => add(`k${i}${k}`, `Detail${i}${k}x`, 'Says one thing.', `p${i}`)));
+  let calls = 0;
+  const reply = async prompt => { const wait = 40 - 10 * calls++; await new Promise(resolve => setTimeout(resolve, Math.max(wait, 0))); return answer(prompt); };
+  const written = async h => (await Promise.all(big.map(card => h.said(card.title)))).filter(text => text.includes('\n- ')).length;
+  let h = await built({ tree: big, reply }); await h.settled();
+  assert.ok(h.calls.length > 1, `${h.calls.length} calls`);
+  assert.equal(await written(h), big.length);
+  assert.ok(h.later[0].text.includes(` ${big.length} `), h.later[0].text);
+  h = await built({ on: false, tree: big, reply }); await h.settled(); calls = 0;
+  await h.view.conclude.wholeMapPoints();
+  assert.ok(h.notices.at(-1).includes(` ${big.length} `), h.notices.at(-1));
 });
 
 test('switched off nothing is sent; evidence is not made up from memory; a saved setting is read', async () => {

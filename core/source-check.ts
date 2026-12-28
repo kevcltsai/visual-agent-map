@@ -169,13 +169,16 @@ export interface SourceAnswer {
   id: string;
   /**
    * same, different or absent: what the page says of it. nothing: it says that something was not found, and no page has it; found: one
-   * does. own: it states no fact of a source (the writer's inference, sum or advice, or words about the note itself).
+   * does. own: it states no fact of a source (the writer's inference, sum or advice, or words about the note itself). disputed (核對 only):
+   * one page says so and another says otherwise.
    */
   verdict: string;
   /** Words copied from the text of a source. */
   proofs: { source: string; quote: string }[];
   /** Words copied from the page that give the year when the proofs do not; "none" when the page gives none. */
   year: string;
+  /** 核對: what the page says, in one plain sentence. */
+  says?: string;
 }
 
 /** A sentence its page holds, and where. */
@@ -209,7 +212,7 @@ export function onPage(page: string, words: string): boolean {
   return wanted.length >= PASSAGE_MIN && words.length <= PASSAGE_MAX && flat(page).includes(wanted);
 }
 
-const standsIn = (
+export const standsIn = (
   proof: { source: string; quote: string },
   sentence: CitedSentence,
   sources: readonly ProofSource[]

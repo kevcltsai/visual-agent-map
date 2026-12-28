@@ -12,7 +12,7 @@ import {
   type ResearchProofOutcome
 } from "../../core/steps/research-proof/outcome";
 import type { NoteRuns } from "./card-runs";
-import { noteCitations } from "../../core/steps/research-proof/citations";
+import { pagesAndSentences } from "../../core/steps/research-proof/compare";
 import {
   applyCrossIssue,
   runCrossProof,
@@ -24,7 +24,7 @@ import { previewNumberEdits } from "../../core/old-numbers";
 import { proofreadPreview } from "../../core/repository-note-body";
 import { oldPreview } from "../../core/steps/tree-proof/guards";
 import { runTreeProof, type TreeProofReply, type TreeProofRequest } from "../../core/steps/tree-proof/step";
-import { fetchProofSources, fetchQuotePages, readPage } from "../../core/steps/research-proof/sources";
+import { fetchQuotePages, readPage } from "../../core/steps/research-proof/sources";
 import {
   applyNoteProof,
   noteSourceText,
@@ -64,7 +64,6 @@ import {
   CITED_MAX,
   linkPassages,
   namedAs,
-  noteSentences,
   openReasons,
   reworded,
   wasRead,
@@ -367,14 +366,6 @@ export class ResearchProof {
       if (!parts[0] && !parts[1]) return outcome;
       const aiCalls = ports.aiCalls();
       const documents = (context.referenceGroups ?? []).flatMap(group => group.documents);
-      // What is cited comes from the whole saved note (footnote definitions and the source list included); the new text of top plus the
-      // definitions it refers to, wherever they are. Only the body is quoted and edited.
-      const citations = noteCitations({
-        parts,
-        notes: [noteSourceText(saved.summary), noteSourceText(detailText)],
-        lookup: [noteSourceText(saved.summary), noteSourceText(saved.detail)],
-        documents: documents.map(document => document.path)
-      });
       const unreadWhy = new Map<string, string>();
       const onUnread = (url: string, reason: string): void => {
         if (unreadWhy.get(url) === reason) return;
@@ -383,17 +374,28 @@ export class ResearchProof {
         debugLog.appendLog("info", `Research page not read: ${reason}`);
         console.debug("VAM page not read", { host: new URL(url).host, reason });
       };
-      const sources = await watch(
-        fetchProofSources({
+      // Only a run that asked the writer for its sentences (web research, standard or deep) checks every cited page and says which
+      // have none; any other run keeps the proofreader's sentences alone, as before.
+      const everyPage = sourceQuotesWanted(context);
+      const theirs = inUserWords(saved);
+      // What is cited comes from the whole saved note (footnote definitions and the source list included); the new text of top plus the
+      // definitions it refers to, wherever they are. Only the body is quoted and edited.
+      // A full research: every sentence and table row of the note is compared with its sources (core/source-check.ts); what the user wrote
+      // needs no page to hold it.
+      const { citations, sources, cited, unread } = await watch(
+        pagesAndSentences({
           parts,
-          citations,
+          notes: [noteSourceText(saved.summary), noteSourceText(detailText)],
+          lookup: [noteSourceText(saved.summary), noteSourceText(saved.detail)],
+          documents,
           allowed: result.sourceUrls ?? [],
           fetch: ports.pageFetch(own.signal),
           parseHtml: html => ports.parseHtml(html),
-          documents,
           signal: own.signal,
           timeoutMs: limit,
-          onUnread
+          onUnread,
+          everySentence: everyPage && !record,
+          leave: sentence => sentence.chapter !== 1 && theirs(sentence.raw)
         })
       );
       // The cited pages the proofreader does not get are fetched meanwhile, for their sentences alone (no model reads them).
@@ -405,18 +407,8 @@ export class ResearchProof {
         timeoutMs: limit,
         onUnread
       };
-      // Only a run that asked the writer for its sentences (web research, standard or deep) checks every cited page and says which
-      // have none; any other run keeps the proofreader's sentences alone, as before.
-      const everyPage = sourceQuotesWanted(context);
       const pages = new Map<string, string>();
       const morePages = everyPage ? fetchQuotePages(sources, pageInput, pages) : Promise.resolve(pages);
-      // A full research: every sentence and table row of the note is compared with its sources (core/source-check.ts).
-      const found = everyPage && !record ? noteSentences(parts, citations, sources) : { ask: [], unread: [] };
-      // What the user wrote needs no page to hold it.
-      const theirs = inUserWords(saved);
-      const [cited, unread] = [found.ask, found.unread].map(list =>
-        list.filter(sentence => sentence.chapter === 1 || !theirs(sentence.raw))
-      );
       // Nothing cited was read: a proofreader could only smooth the wording, so no call is made (the sentences are still checked).
       const proof = sources.some(source => source.status === "read")
         ? await watch(

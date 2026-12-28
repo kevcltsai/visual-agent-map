@@ -106,8 +106,9 @@ function readable() {
   style.remove();
   return found;
 }
+// The rim round the letters of a diagram stays: it is what stands behind them.
 const HIDE = {
-  text: '*,*::placeholder{color:transparent!important;-webkit-text-fill-color:transparent!important;text-shadow:none!important;text-decoration-color:transparent!important} svg text,svg tspan{fill:transparent!important;stroke:transparent!important}',
+  text: '*,*::placeholder{color:transparent!important;-webkit-text-fill-color:transparent!important;text-shadow:none!important;text-decoration-color:transparent!important} svg text,svg tspan{fill:transparent!important}',
   lines: 'svg path,svg line,svg polyline{stroke:transparent!important} svg marker *,svg .pele-marker{fill:transparent!important;stroke:transparent!important}',
   // An arrow often ends on another line: only its head goes away.
   heads: 'svg marker *,svg .pele-marker{fill:transparent!important;stroke:transparent!important}',

@@ -9,7 +9,7 @@
 /**
  * Stands before the figure's code in the worker, as text: it is not part of the plugin's own bundle scope. All of it is inside one
  * function, so the code after it sees only `figure`: not what sends messages (it could fake a sign of life or send endless text), and no
- * way to a graphics card or the network. It starts the figure once the code after it has run.
+ * way to a graphics card, the network or a file. It starts the figure once the code after it has run.
  */
 const WORKER_BEFORE = `"use strict";
 let figure;
@@ -19,7 +19,7 @@ let figure;
   const context = OffscreenCanvas.prototype.getContext;
   const fixed = value => ({ value, writable: false, configurable: false });
   Object.defineProperty(OffscreenCanvas.prototype, "getContext", fixed(function (kind) { return kind === "2d" ? context.call(this, "2d", { willReadFrequently: true }) : null; }));
-  for (const name of ["postMessage", "fetch", "XMLHttpRequest", "WebSocket", "WebSocketStream", "WebTransport", "EventSource", "importScripts", "Worker", "SharedWorker", "BroadcastChannel", "indexedDB", "caches", "WebAssembly", "OffscreenCanvas", "FontFace", "fonts", "navigator", "RTCPeerConnection"])
+  for (const name of ["postMessage", "fetch", "XMLHttpRequest", "WebSocket", "WebSocketStream", "WebTransport", "EventSource", "importScripts", "Worker", "SharedWorker", "BroadcastChannel", "indexedDB", "caches", "WebAssembly", "OffscreenCanvas", "FontFace", "fonts", "navigator", "RTCPeerConnection", "require", "module", "process", "Buffer", "webkitRequestFileSystem", "webkitRequestFileSystemSync", "webkitResolveLocalFileSystemURL", "webkitResolveLocalFileSystemSyncURL"])
     for (let level = self; level && level !== Object.prototype; level = Object.getPrototypeOf(level))
       if (level === self || Object.prototype.hasOwnProperty.call(level, name)) try { Object.defineProperty(level, name, fixed(undefined)); } catch {}
   let ctx, size, look, still = false, values = {}, run = null, began = 0, asked = false;

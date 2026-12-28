@@ -53,6 +53,11 @@ test('a figure can be tried where a card is read, not on the map or in a preview
       r.slider = await evaluate(`(() => { const i = document.querySelector('#a input'); return [i.getAttribute('aria-label'), i.getAttribute('aria-valuetext'), document.activeElement === i]; })()`);
       await evaluate(`(() => { const i = document.querySelector('#a input'); i.value = 7; i.dispatchEvent(new Event('input')); })()`);
       r.moved = await until(`document.querySelector('#a .vam-live-figure-said').textContent === '現在 7' && document.querySelector('#a input').getAttribute('aria-valuetext')`);
+      // What a page of this browser could have, and what only Obsidian could: none of it is there for the code of a figure.
+      await evaluate(`run('b', ${JSON.stringify(figure('return ["fetch","WebSocket","navigator","indexedDB","webkitRequestFileSystem","webkitRequestFileSystemSync","webkitResolveLocalFileSystemURL","require","process","Buffer"].filter(name=>self[name]!==undefined).join()||"nothing"'))})`);
+      r.reached = await until(`document.querySelector('#b .vam-live-figure-said')?.textContent`);
+      await evaluate(`ended = {}; document.querySelector('#a').replaceChildren(); document.querySelector('#b').replaceChildren(); run('a', ${JSON.stringify(figure(''))})`);
+      await until(`document.querySelector('#a .vam-live-figure-said')?.textContent`);
       r.sandbox = await evaluate(`document.querySelector('#a iframe').getAttribute('sandbox')`);
       // After a drag the keyboard is inside the figure: Escape still leaves it.
       const box = await evaluate(`(() => { const b = document.querySelector('#a iframe').getBoundingClientRect(); return [b.x + 20, b.y + 20]; })()`);
@@ -61,7 +66,7 @@ test('a figure can be tried where a card is read, not on the map or in a preview
       // Not waited for: the key closes the frame it is pressed in, and then Chrome never answers. `ended.a` below says whether it worked.
       for (const type of ['keyDown', 'keyUp']) send('Input.dispatchKeyEvent', { type, key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }).catch(() => {});
       r.escaped = await until('ended.a');
-      await evaluate(`ended.a = undefined; document.querySelector('#a').replaceChildren(); run('a', ${JSON.stringify(figure(''))})`);
+      await evaluate(`ended = {}; document.querySelector('#a').replaceChildren(); run('a', ${JSON.stringify(figure(''))})`);
       await until(`document.querySelector('#a .vam-live-figure-said')?.textContent`);
       await evaluate(`run('b', ${JSON.stringify(figure('if(++n>1)while(true);'))})`);
       r.first = await evaluate('ended.a');
@@ -78,6 +83,7 @@ test('a figure can be tried where a card is read, not on the map or in a preview
     assert.deepEqual(seen.shared, [true, true], 'so does the exported page, also when the theme changes');
     assert.deepEqual([seen.said, seen.slider, seen.sandbox], ['現在 3', ['大小', '3 格', true], 'allow-scripts']);
     assert.equal(seen.moved, '7 格');
+    assert.equal(seen.reached, 'nothing');
     assert.deepEqual([seen.inside, seen.escaped], ['IFRAME', 'by hand']);
     assert.equal(seen.first, 'by hand', 'the second one ends the first');
     assert.match(seen.hung, /這張圖跑不動|This figure/);

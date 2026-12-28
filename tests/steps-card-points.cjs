@@ -67,7 +67,8 @@ const WRITTEN = [
   ['numbers in a line', '做法有三個 1. 少吃 2. 早睡', ['做法有三個 1. 少吃 2. 早睡']],
   ['by hand', '• 第一點\n・第二點\n1、第三點\n①第四點', ['第一點', '第二點', '第三點', '第四點']],
   ['a line to a thought', '早上不吃\n中午才吃\n晚上八點停', ['早上不吃', '中午才吃', '晚上八點停']],
-  ['a callout', '> [!note] 注意\n> 孕婦不能做。', ['注意', '孕婦不能做']]
+  ['a callout', '> [!note] 注意\n> 孕婦不能做。', ['孕婦不能做']],
+  ['a named line and a bold one', '**可直接貼的指令**\n\n先寫出限制。\n\n**什麼時候不要用**：任務很小。直接做。', ['先寫出限制', '什麼時候不要用：任務很小', '直接做']]
 ];
 test('points come out as they were written: nothing changed, nothing lost, no source among them', () => {
   const { pointsOf } = points();
@@ -112,6 +113,11 @@ test('a researched text is told by its conclusion, never by its sources and limi
   const [list] = all(page(cardOf({ summary: 'Top.' }), { kids: [cardOf({ summary: LINE, detail: text })] }), 'vam-point-list');
   assert.equal(list.children.length, 4, 'three points, and one line for what is left');
   assert.match(words(list.children[3]), /1/);
+});
+test('a text that names its points in bold is told by those, not by the sentences between them', () => {
+  const { pointsOf } = points();
+  const text = '**可直接貼的指令**\n\n動手前先寫三行。再提出做法。\n\n**什麼時候該用**：只有一句話的要求。\n\n**什麼時候不要用**：任務很小。';
+  assert.deepEqual(plain(pointsOf('X', '', text).points), ['什麼時候該用：只有一句話的要求', '什麼時候不要用：任務很小']);
 });
 test('what someone wrote as a list, or in a line or two, stands there as it is', () => {
   const { pointsOf } = points();

@@ -10,6 +10,8 @@ import { conclusionOf, endPart, knownName, opensWithConclusion, tidyText } from 
 
 const HEADING = /^(#{1,6})\s+(.+?)\s*#*\s*$/;
 const LIST = /^(\s*)(?:[-*+•・‧]\s+|[•・]|\d+[.)]\s+|\d+、(?!\s*\d)\s*|[①-⑳]\s*)(?:\[.\]\s+)?(.+)/;
+const NAME = /^\s*\*\*(?:(?!\*\*).)*[^*。！？.!?：:]\*\*\s*$/;
+const LABEL = /^\s*\*\*(?:(?!\*\*).)+(?:\*\*\s*[：:]|[：:]\s*\*\*)\s*\S/;
 const HAN = /\p{Script=Han}/u;
 /** Letters and numbers alone: "+8%" and "-8%" are not the same point, so this only looks up a sentence in another. */
 const letters = (text: string): string => text.replace(/[^\p{L}\p{N}]+/gu, "").toLowerCase();
@@ -173,7 +175,8 @@ function read(markdown: string): Piece[] {
       line
         .replace(/\t/g, "    ")
         .replace(/^\s{0,3}(?:>\s?)+/, "")
-        .replace(/^\[![\w-]+\][+-]?\s*/, "")
+        // The title of a box is a name; a long one is what the box says.
+        .replace(/^\[![\w-]+\][+-]?\s*(?:.{1,12}$)?/, "")
     )
     // A page a footnote stands for.
     .filter(line => !/^\s*\[\^[^\]]+\]:/.test(line));
@@ -188,7 +191,8 @@ function read(markdown: string): Piece[] {
     const indent = found ? found[1].length : /^\s*/.exec(line)![0].length;
     if (item && indent > item.indent + (found ? 1 : 0)) return void item.words.push(plain(found ? found[2] : line));
     endItem();
-    if (HEADING.test(line) || /^\s*(?:[-*_]\s*){3,}$/.test(line)) return;
+    // A line that is bold from end to end and is no sentence is the name of what follows, as a heading is.
+    if (HEADING.test(line) || /^\s*(?:[-*_]\s*){3,}$/.test(line) || NAME.test(line)) return;
     if (found) return void (item = { indent, words: [plain(found[2])] });
     // "Not for:" leads to the list below it: without it the points of the list say something else.
     const after = lines.slice(at + 1).find(next => next.trim());
@@ -199,7 +203,9 @@ function read(markdown: string): Piece[] {
     const last = out[out.length - 1];
     if (last && !last.listed && /^[a-z]/.test(line) && lines[at - 1]?.trim())
       last.text += ` ${sentences.shift() ?? ""}`;
-    out.push(...sentences.map(text => ({ text, listed: false })));
+    // "**When not to**: a small task." is written as a point, also without the sign of a list.
+    const named = LABEL.test(line);
+    out.push(...sentences.map((text, i) => ({ text, listed: named && !i })));
   });
   endItem();
   if (table.length) endTable();
@@ -256,34 +262,40 @@ function sectionsOf(detail: string): Array<{ name: string; text: string }> {
 }
 /** A text that says no more than this is taken in at a glance: it stands there as it is. */
 const FEW = 3;
+/** Someone set the text down as points, at least half of it: those lines are its points, unlike the sentences of a chapter. */
+const inPoints = (pieces: readonly Piece[]): boolean => {
+  const listed = pieces.filter(piece => piece.listed).length;
+  return listed > 1 && listed * 2 >= pieces.length;
+};
 /**
- * What of the text of a card can stand as its points: its conclusion, without what the sentence of the card says already; else all of a
- * text that is one list, or that says no more than three things. Any other text has no points: [].
+ * What of the text of a card can stand as its points: its conclusion, without what the sentence of the card says already; else a text
+ * that is mostly points, or says no more than three things: first one of each part by its name, then the others. Other texts: [].
  */
 function pointsOfText(detail: string, line: string): string[] {
   const conclusion = conclusionOf(detail);
   if (conclusion) {
     const said = letters(plain(line));
-    const pieces = unsaid(conclusion, line);
-    const more = pieces.filter(({ text }) => !said.includes(letters(text)));
-    if (more.length) return textsOf(more);
+    const more = unsaid(conclusion, line).filter(({ text }) => !said.includes(letters(text)));
+    // The list is what someone wrote as points; the paragraph over it says the sentence of the card in other words.
+    const listed = more.filter(piece => piece.listed);
+    if (more.length) return textsOf(listed.length > 1 ? listed : more);
   }
-  const parts = sectionsOf(detail)
-    .map(({ name, text }) => ({ name, pieces: unsaid(text, line) }))
+  const told = sectionsOf(detail).map(({ name, text }) => ({ name, pieces: unsaid(text, line) }));
+  const whole = told.flatMap(({ pieces }) => pieces);
+  if (whole.length > FEW && !inPoints(whole)) return [];
+  const parts = told
+    .map(({ name, pieces }) => ({ name, pieces: whole.length > FEW ? pieces.filter(({ listed }) => listed) : pieces }))
     .filter(({ pieces }) => pieces.length);
-  if (parts.length === 1 && !parts[0].name && parts[0].pieces.every(({ listed }) => listed))
-    return textsOf(parts[0].pieces);
-  if (parts.reduce((sum, { pieces }) => sum + pieces.length, 0) > FEW) return [];
-  return once(
-    parts.flatMap(({ name, pieces }) => {
-      if (!name || parts.length < 2) return textsOf(pieces);
-      const han = HAN.test(name);
-      const lead = /[？?！!：:]$/.test(name) ? name : name + (han ? "：" : ":");
-      const [first, ...rest] = textsOf([{ text: lead, listed: true, leads: true }, ...pieces]);
-      const named = first === lead ? rest : [first, ...rest];
-      return named.map(point => (point.startsWith(lead) ? point : `${lead}${han ? "" : " "}${point}`));
-    })
-  );
+  if (parts.length < 2) return textsOf(parts[0]?.pieces ?? []);
+  const said = parts.map(({ name, pieces }) => {
+    if (!name) return textsOf(pieces);
+    const han = HAN.test(name);
+    const lead = /[？?！!：:]$/.test(name) ? name : name + (han ? "：" : ":");
+    const [first, ...rest] = textsOf([{ text: lead, listed: true, leads: true }, ...pieces]);
+    const named = first === lead ? rest : [first, ...rest];
+    return named.map(point => (point.startsWith(lead) ? point : `${lead}${han ? "" : " "}${point}`));
+  });
+  return once([...said.map(([first]) => first), ...said.flatMap(([, ...rest]) => rest)]);
 }
 
 /**

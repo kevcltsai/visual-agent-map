@@ -32,7 +32,7 @@ import { SynthesisDialog } from "./synthesis-dialog";
 import { type NoteLoadState, NoteLoading } from "./note-loading";
 import { CardPaintPass } from "./card-paint-pass";
 import { BranchFocus } from "./branch-focus";
-import { LevelView } from "./levels/level-view";
+import { MapLevels } from "./levels/map-levels";
 import { usesMapCards } from "./levels/map-tools";
 import { readingPort } from "./levels/reading-port";
 import { RelatedJumps } from "./related-cards/related-jumps";
@@ -393,7 +393,7 @@ export class VisualAgentMapView extends ItemView {
       render: () => this.render(),
       button: (parent, text, action) => this.uiParts.button(parent, text, action),
       whenEditing: (action, ids) => this.whenEditing(action, ids),
-      onTab: id => this.treeProof.plain.holds(id),
+      onTab: id => this.treeProof.plain.locks(id),
       outlineImportTarget: () => this.outlineImportRun.outlineImportTarget(),
       captureBackgroundSession: () => this.mapQueue.captureBackgroundSession()
     }));
@@ -414,7 +414,7 @@ export class VisualAgentMapView extends ItemView {
         structure: (suggestion, fresh) => this.topicMove.structureLockReason(suggestion, fresh),
         proposalBlocked: proposal => this.topicMove.treeProposalBlocked(proposal),
         merging: id => this.runAvailability.isMerging(id),
-        onTab: id => this.treeProof.plain.holds(id),
+        onTab: id => this.treeProof.plain.locks(id),
         heldByMerge: node => this.cardRuns.holds(node, "merge"),
         bookStructure: () => this.runAvailability.bookLock().structure
       },
@@ -1013,10 +1013,10 @@ export class VisualAgentMapView extends ItemView {
       fitCards: cards => this.cardFit.fitCards(cards)
     }));
   }
-  private levelsState?: LevelView;
+  private levelsState?: MapLevels;
   /** 逐層看: the whole map with three levels and one card opened for reading (levels/level-view.ts). */
-  get levels(): LevelView {
-    return (this.levelsState ??= new LevelView({
+  get levels(): MapLevels {
+    return (this.levelsState ??= new MapLevels({
       cardKey: (event, el, node) => this.cardKeys.onCardKeydown(event, el, node),
       session: () => this.session,
       plugin: () => this.plugin,
@@ -2028,7 +2028,7 @@ export class VisualAgentMapView extends ItemView {
       newMenu: nodeId => this.uiParts.newMenu(nodeId),
       reveal: el => this.mapCamera.reveal(el),
       notesLoading: () => this.noteLoading.notesLoading(),
-      onTab: id => this.treeProof.plain.holds(id),
+      onTab: id => this.treeProof.plain.locks(id),
       levels: () => this.levels
     }));
   }
@@ -2086,7 +2086,7 @@ export class VisualAgentMapView extends ItemView {
       cardContext: () => this.cardContext,
       cardRuns: () => this.cardRuns,
       mapWrite: () => this.mapWrite,
-      onTab: node => this.treeProof.plain.holds(node.id),
+      onTab: node => this.treeProof.plain.locks(node.id),
       repaints: () => this,
       updateHistoryButtons: () => this.historyTravel.updateHistoryButtons()
     }));
@@ -2207,7 +2207,7 @@ export class VisualAgentMapView extends ItemView {
       render: () => this.render(),
       focusNode: (node, center) => this.mapCamera.focusNode(node, center),
       imagePurposeAbove: node => this.chatSources.imagePurposeAbove(node),
-      onTab: id => this.treeProof.plain.holds(id)
+      onTab: id => this.treeProof.plain.locks(id)
     }));
   }
   private crossMapPasteState?: CrossMapPaste;
@@ -2305,7 +2305,7 @@ export class VisualAgentMapView extends ItemView {
       openRelated: (card, opener) => this.relatedJumps.openWindow(card, opener),
       rename: card => this.cardTextEdit.startCardTitleEdit(card, { select: true }),
       openNote: (card, newTab) => (newTab ? this.cardMenu.openNoteInTab(card) : this.openDetails(card)),
-      addSummaryField: card => this.cardTextEdit.startCardSummaryEdit(card, 0),
+      addSummaryField: card => this.levels.onMap(card.id, () => this.cardTextEdit.startCardSummaryEdit(card, 0)),
       cardSettings: card => this.openNodePanel(card),
       selectSubtopics: card => this.chatMapLinks.selectSubtopics(card),
       addSummary: ids => this.summaries.addSummaryOver(ids),
@@ -2373,7 +2373,7 @@ export class VisualAgentMapView extends ItemView {
           this.cardTextEdit.cardTextEditable() &&
           !this.plugin.researchProgress?.get(node.path)?.preview?.summary &&
           this.cardTextEdit.inlineSummary?.id !== node.id &&
-          this.treeProof.plain.lacksSummary(node.id, note.summary)
+          this.treeProof.summaryLacking(node.id, note.summary)
         );
       },
       relatedOffered: () => !!node && !this.levels.holds(node.id) && this.relatedJumps.offered(node.id),
@@ -2818,7 +2818,7 @@ export class VisualAgentMapView extends ItemView {
     this.edgeLayer.drawEdges();
     this.levels.paint();
     restoreChatFocus();
-    this.topicChatWindows.remountTopicChat(topicChatHeld, id => this.treeProof.plain.holds(id));
+    this.topicChatWindows.remountTopicChat(topicChatHeld, id => this.treeProof.plain.locks(id));
     this.cardStyle.remountStylePopover(styleHeld);
     this.treeProofMenu.remountTreePicker(pickerHeld);
     keepMapFocus();
@@ -3814,7 +3814,7 @@ export class VisualAgentMapView extends ItemView {
         history: () => this.historyTravel,
         planBlock: anchor => this.chatPlanBlock(anchor),
         readFile: path => this.chatSources.readChatFile(path),
-        onTab: id => this.treeProof.plain.holds(id),
+        onTab: id => this.treeProof.plain.locks(id),
         insideMapFolder: key => this.chatMapLinks.insideChatMapFolder(key),
         refResolved: () => this.knowledgeRefLayer.refResolved,
         onScreenSiblingOrder: map => this.mapLayout.onScreenSiblingOrder(map),
@@ -3833,7 +3833,7 @@ export class VisualAgentMapView extends ItemView {
           centre: () => this.mapCanvas.stagePoint(null)
         },
         gate: {
-          cardsOnTab: () => this.treeProof.plain.cards(),
+          cardsOnTab: () => this.treeProof.plain.locked(),
           writebackHooks: () => this.noteRecord.writebackHooks()
         },
         book: {

@@ -5146,5 +5146,6 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.unused_pictures_done_kept_0_1": "已把 {0} 張圖移到垃圾桶。另外 {1} 張剛剛又被用到，留著。",
   "ui.closed_with_work_0":
     "「{0}」的分頁關掉了，它正在做的 AI 工作也停了。寫好的都留著。要接著做，重新打開這張圖，再按一次。",
-  "ui.closed_with_work_reopen": "重新打開"
+  "ui.closed_with_work_reopen": "重新打開",
+  "ui.picture_ring": "圖片展開"
 };

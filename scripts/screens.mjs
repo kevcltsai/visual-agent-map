@@ -27,7 +27,7 @@ function readItems(within) {
   // Hidden, or lying under something solid: the map stays drawn behind the reading view. What a list has scrolled away counts as shown.
   const seen = element => {
     const box = element.getBoundingClientRect();
-    if (box.width <= 1 || box.height <= 1 || getComputedStyle(element).visibility === "hidden") return false;
+    if (box.width <= 1 || box.height <= 1 || getComputedStyle(element).visibility === "hidden" || !element.checkVisibility()) return false;
     for (let at = element; at; at = at.parentElement) if (Number(getComputedStyle(at).opacity) < 0.05) return false;
     const pile = document.elementsFromPoint(box.left + box.width / 2, box.top + box.height / 2), at = pile.indexOf(element);
     return at < 0 || !pile.slice(0, at).some(above => !element.contains(above) && solid(above));
@@ -71,6 +71,18 @@ async function walkThrough({ page, note, look, opens }) {
   const find = names => evaluate(`(() => { for (const name of ${JSON.stringify([names].flat())}) for (const element of [...document.querySelectorAll('body *')].reverse()) { if (![element.getAttribute('aria-label'), element.textContent.trim()].includes(name)) continue; const box = element.getBoundingClientRect(), x = box.left + Math.min(24, box.width / 2), y = box.top + box.height / 2, top = document.elementFromPoint(x, y); if (top && getComputedStyle(element).visibility !== 'hidden' && (element.contains(top) || top.contains(element))) return [x, y]; } return null; })()`);
   const go = async (names, how) => { const at = await find(names); if (at) await press(...at, how); return !!at; };
   const again = async () => { await send("Page.reload"); await page.start(); };
+  if (look === "圖片展開") {
+    await note("圖片展開：整張圖");
+    if (await go("〔有下層的部位〕", { button: "right" })) await note("圖片展開：卡片的右鍵選單", ".menu");
+    await again();
+    // Its own switch; an ordinary tree has none here.
+    if (!(await go("閱讀"))) return;
+    await note("圖片展開的閱讀：第一頁");
+    if (await go("〔有下層的部位〕")) await note("圖片展開的閱讀：展開一個部位");
+    if (await go("〔末端的部位〕")) await note("圖片展開的閱讀：內文");
+    if (await go(["更多卡片動作"])) await note("圖片展開的閱讀：卡片的 ⋯", ".menu");
+    return;
+  }
   if (look !== "編輯") {
     await note(`${look}：整張圖`);
     if (await go("〔議題的標題〕")) await note(`${look}：打開有下層的卡`);
@@ -103,16 +115,16 @@ async function walkThrough({ page, note, look, opens }) {
 
 /** The screens of the version in `from`: `{ <screen>: [<item>, …] }`. */
 export async function listScreens({ chrome, from = root, pictures } = {}) {
-  const { onAppPage } = require("../tests/support-app-page.cjs"), { inventoryVault } = require("../tests/support-inventory-map.cjs");
-  const given = await inventoryVault(), screens = {};
+  const { onAppPage } = require("../tests/support-app-page.cjs"), { inventoryVault, pictureVault } = require("../tests/support-inventory-map.cjs");
+  const given = await inventoryVault(), picture = await pictureVault(), screens = {};
   if (pictures) mkdirSync(pictures, { recursive: true });
-  const settingsOf = { 閱讀: { mapView: "levels" }, 原本的閱讀: { mapView: "levels", readingLook: "tabs" }, 編輯: { mapView: "all" } };
+  const settingsOf = { 閱讀: { mapView: "levels" }, 原本的閱讀: { mapView: "levels", readingLook: "tabs" }, 編輯: { mapView: "all" }, 圖片展開: { mapView: "levels" } };
   // Several pages at once; the menus are shared out, as each of them starts the map anew.
   const ways = [...Object.keys(settingsOf).map(look => ({ look })), ...[0, 1, 2].map(part => ({ look: "編輯", opens: OPENS.filter((_, at) => at % 3 === part) }))];
   await Promise.all(ways.map(async ({ look, opens }) => {
     const directory = mkdtempSync(join(tmpdir(), "vam-screens-"));
     try {
-      await onAppPage(chrome, directory, { ...given, from, settings: { ...given.settings, ...settingsOf[look] } }, async page => {
+      await onAppPage(chrome, directory, { ...(look === "圖片展開" ? picture : given), from, settings: { ...given.settings, ...settingsOf[look] } }, async page => {
         /** `within`: the part of the page that is this screen; `known`: what stood there before it opened. */
         const note = async (name, within = "body", known = []) => {
           const items = within.list ? (await page.evaluate(within.list)).filter(text => !text.includes("。")).map(text => `按鈕：${text}`) : await page.evaluate(`(${readItems})(${JSON.stringify(within)})`);

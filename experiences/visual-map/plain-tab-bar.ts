@@ -1,44 +1,13 @@
-import { Menu, Notice, type App } from "obsidian";
 import { t } from "../../i18n";
-import { PLAIN_TABS_MAX, type PlainTab } from "../../core/plain-language/tabs";
-import type { PlainTemplateStore } from "../../ui/plain-templates-list";
-import { PlainTabModal } from "./plain-tab-modal";
-import type { PlainTabDraft, PlainView } from "./plain-view";
-import { openForKeyboard, placeColumns, stepOf } from "./plain-tab-column";
+import { PlainTabButtons, type PlainTabButtonsHost } from "./plain-tab-buttons";
+import { openForKeyboard, placeColumns } from "./plain-tab-column";
+import type { PlainView } from "./plain-view";
 import type { Zone } from "./tree-zones";
 
-export interface PlainTabBarHost {
-  app(): App;
+export interface PlainTabBarHost extends Omit<PlainTabButtonsHost, "source"> {
   plainView(): PlainView;
-  /** The templates the tab dialog offers and edits (the settings' list, in order). */
-  templates(): PlainTemplateStore;
-  /** False while the map cannot be changed or while something runs on it. */
-  editable(): boolean;
-  /** Rewrites the tab a tree shows: the cards it still needs, or with `all` every card again (what the user edited stays). */
-  rewrite(rootId: string, all: boolean): void;
-  /** How many cards of the tree a rewrite of `tab` would write now. */
-  pending(rootId: string, tab: PlainTab): Promise<number>;
-  /** True while this tree's tab is being rewritten. */
-  rewriting(rootId: string): boolean;
-  /** True while any tab is being rewritten. */
-  running(): boolean;
-  /** The title of a card, for the list of what a rewrite writes. */
-  title(id: string): string;
-  /** Stops the rewrite. */
-  stopRewrite(): void;
   /** The canvas and where it looks; null when there is none. */
   view(): { el: HTMLElement; x: number; y: number; zoom: number } | null;
-}
-
-/** So many cards are named on a bookmark's update button; the rest are counted. */
-const NAMED = 5;
-/** A collapsed column opens under the pointer: a click this soon after it came only opens it. */
-const OPENING_MS = 400;
-
-/** What a rewrite of a tab would write, said on the button above its name. */
-interface Update {
-  text: string;
-  why: string;
 }
 
 /**
@@ -52,12 +21,15 @@ export class PlainTabBar {
   private zones: readonly Zone[] = [];
   private readonly bars = new Map<string, HTMLElement>();
   private readonly lines = new Map<string, HTMLElement>();
-  /** When the pointer came onto each column. */
-  private readonly entered = new WeakMap<HTMLElement, number>();
-  private starting = false;
+  private readonly buttons: PlainTabButtons;
   /** The canvas changes width when a panel opens beside it. */
   private resized = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => this.place());
-  constructor(private readonly host: PlainTabBarHost) {}
+  constructor(private readonly host: PlainTabBarHost) {
+    const source = { source: () => host.plainView() };
+    this.buttons = new PlainTabButtons(Object.assign(Object.create(host) as PlainTabBarHost, source), id =>
+      this.bars.get(id)
+    );
+  }
 
   mount(stage: HTMLElement): void {
     this.layer = stage.createDiv("vam-plain-tabs");
@@ -95,16 +67,16 @@ export class PlainTabBar {
           bar.addEventListener(type, event => event.stopPropagation());
         openForKeyboard(bar);
         const column = bar;
-        bar.addEventListener("pointerenter", event => this.entered.set(column, event.timeStamp));
+        bar.addEventListener("pointerenter", event => this.buttons.came(column, event));
         this.bars.set(zone.rootId, bar);
       }
       const tabs = view.tabsOf(zone.rootId);
       const active = view.activeTab(zone.rootId) ?? "";
-      const updates = tabs.map(tab => this.update(zone.rootId, tab));
+      const updates = this.buttons.updates(zone.rootId);
       const signature = JSON.stringify([tabs.map(tab => [tab.id, tab.name]), updates, active, this.host.editable()]);
       if (bar.dataset.signature === signature) continue;
       bar.dataset.signature = signature;
-      this.fill(bar, zone.rootId, tabs, active, updates);
+      this.buttons.fill(bar, zone.rootId, updates);
     }
     this.place();
   }
@@ -112,55 +84,6 @@ export class PlainTabBar {
   /** Draws the bookmarks again where they stand: a number on them changed. */
   refresh(): void {
     this.paint(this.zones);
-  }
-
-  /** None while the map cannot be changed, while a tab is rewritten, or when the tab has every card. */
-  private update(rootId: string, tab: PlainTab): Update | null {
-    if (!this.host.editable() || this.host.running()) return null;
-    const { cards, owed, first } = this.host.plainView().outdated(rootId, tab);
-    if (!cards.length) return null;
-    const named = cards
-      .slice(0, NAMED)
-      .map(id => this.host.title(id))
-      .join(t("ui.list_separator"));
-    const list = cards.length > NAMED ? t("ui.plain_cards_more_0_1", named, cards.length) : named;
-    return {
-      text: t(first ? "ui.plain_write_0" : "ui.plain_update_0", cards.length),
-      why: t(first ? "ui.plain_write_cards_0" : owed ? "ui.plain_owed_cards_0" : "ui.plain_update_cards_0", list)
-    };
-  }
-
-  /** Shows the tab and writes the cards it still needs; a second press while that starts does nothing. */
-  private async press(rootId: string, tabId: string): Promise<void> {
-    if (this.starting) return;
-    this.starting = true;
-    try {
-      await this.host.plainView().select(rootId, tabId);
-      if (this.host.editable()) this.host.rewrite(rootId, false);
-    } finally {
-      this.starting = false;
-    }
-  }
-
-  private updateButton(bar: HTMLElement, rootId: string, tabId: string, cls: string, update: Update): void {
-    const button = bar.createEl("button", {
-      cls: `vam-plain-update ${cls}`,
-      attr: { "aria-label": `${update.text} · ${update.why}`, type: "button" }
-    });
-    // The number stands upright in the vertical label (styles.css).
-    for (const part of update.text.split(/(\d+)/).filter(Boolean))
-      button.createSpan({ cls: /^\d+$/.test(part) ? "vam-plain-num" : "vam-plain-word", text: part });
-    button.addEventListener("keydown", event => {
-      if (event.key === "Enter" || event.key === " ") event.stopPropagation();
-    });
-    button.addEventListener("click", event => {
-      event.stopPropagation();
-      const came = this.entered.get(bar);
-      // detail 0: Enter or Space. A click that lands on the thin strip as it opens was not aimed at the button.
-      const opening = came !== undefined && event.timeStamp - came < OPENING_MS;
-      if (opening && event.detail && bar.classList.contains("is-narrow")) return;
-      void this.press(rootId, tabId);
-    });
   }
 
   /** Moves the bookmarks to where the screen now is: after a paint, a pan, a zoom or a resize. */
@@ -177,129 +100,5 @@ export class PlainTabBar {
         colour: plain.tabsOf(zone.rootId).findIndex(tab => tab.id === plain.activeTab(zone.rootId)) + 1
       }))
     );
-  }
-
-  private fill(
-    bar: HTMLElement,
-    rootId: string,
-    tabs: readonly PlainTab[],
-    active: string,
-    updates: ReadonlyArray<Update | null>
-  ): void {
-    const view = this.host.plainView();
-    bar.empty();
-    const ids = [null, ...tabs.map(item => item.id)];
-    const tab = (label: string, id: string | null, colour: number): void => {
-      const on = (id ?? "") === active;
-      const update = id ? updates[colour - 1] : null;
-      if (id && update) this.updateButton(bar, rootId, id, `vam-plain-c${colour}${on ? " is-active" : ""}`, update);
-      const button = bar.createEl("button", {
-        cls: `vam-plain-tab vam-plain-c${colour}${on ? " is-active" : ""}`,
-        attr: {
-          role: "tab",
-          "aria-selected": String(on),
-          "aria-label": label,
-          tabindex: on ? "0" : "-1",
-          type: "button"
-        }
-      });
-      button.createSpan({ cls: "vam-plain-label", text: label });
-      button.addEventListener("click", event => {
-        event.stopPropagation();
-        void view.select(rootId, id);
-      });
-      button.addEventListener("keydown", event => {
-        const next = stepOf(event, colour, ids.length);
-        if (next !== null) void this.choose(rootId, ids[next], next);
-      });
-    };
-    const shown = tabs.find(item => item.id === active);
-    tab(t("ui.plain_tab_original"), null, 0);
-    tabs.forEach((item, i) => tab(item.name, item.id, i + 1));
-    if (!this.host.editable()) return;
-    if (!tabs.length && !this.host.rewriting(rootId)) {
-      // Nothing to choose yet: the button says what it does and opens the dialog, so ⋯ with its one entry is not needed.
-      const first = bar.createEl("button", {
-        cls: "vam-plain-more vam-plain-first",
-        attr: { "aria-label": t("ui.plain_dialog_add_title"), type: "button" }
-      });
-      first.createSpan({ cls: "vam-plain-label", text: t("ui.plain_first_add") });
-      first.addEventListener("click", event => {
-        event.stopPropagation();
-        void this.add(rootId);
-      });
-      return;
-    }
-    const more = bar.createEl("button", {
-      cls: "vam-plain-more",
-      text: "⋯",
-      attr: { "aria-label": t("ui.plain_more"), type: "button" }
-    });
-    more.addEventListener("click", event => {
-      event.stopPropagation();
-      void this.openMenu(event, rootId, shown, bar);
-    });
-  }
-
-  /**
-   * The ⋯ of a bookmark. On a tab its first entry rewrites that tab: 改寫這頁 with the number of cards it would write (a new tab's
-   * first rewrite too), 重新改寫這頁 when every card is up to date; while it runs, 停止改寫 in its place.
-   */
-  private async openMenu(
-    event: MouseEvent,
-    rootId: string,
-    shown: PlainTab | undefined,
-    bar: HTMLElement
-  ): Promise<void> {
-    const view = this.host.plainView();
-    const menu = new Menu();
-    const add = (title: string, icon: string, run: () => void): void =>
-      void menu.addItem(item => item.setTitle(title).setIcon(icon).onClick(run));
-    // The stop is offered on every bookmark of the tree, the original too, so a run is never left without one.
-    if (this.host.rewriting(rootId)) add(t("ui.plain_rewrite_stop"), "square", () => this.host.stopRewrite());
-    else if (shown) {
-      const pending = await this.host.pending(rootId, shown).catch(() => 0);
-      if (pending) add(t("ui.plain_menu_rewrite_0", pending), "pen-line", () => this.host.rewrite(rootId, false));
-      else add(t("ui.plain_menu_rewrite_again"), "refresh-cw", () => this.host.rewrite(rootId, true));
-    }
-    add(t("ui.plain_menu_add"), "plus", () => void this.add(rootId));
-    if (shown) {
-      add(t("ui.plain_menu_settings"), "settings", () => void this.edit(rootId, shown.id));
-      add(t("ui.plain_menu_delete"), "trash", () => void view.deleteTab(rootId, shown.id));
-    }
-    bar.addClass("is-menu-open");
-    menu.onHide(() => bar.removeClass("is-menu-open"));
-    menu.showAtMouseEvent(event);
-  }
-
-  /** A tab chosen with the arrows keeps the keyboard on its bookmark, which the repaint made anew. */
-  private async choose(rootId: string, tabId: string | null, at: number): Promise<void> {
-    await this.host.plainView().select(rootId, tabId);
-    await this.host.plainView().afterPaint();
-    const button = this.bars.get(rootId)?.querySelectorAll<HTMLElement>(".vam-plain-tab")[at];
-    button?.focus?.({ preventScroll: true });
-  }
-
-  private ask(rootId: string, tabId?: string): Promise<PlainTabDraft | null> {
-    const stored = tabId
-      ? this.host
-          .plainView()
-          .tabsOf(rootId)
-          .find(item => item.id === tabId)
-      : undefined;
-    return new Promise(resolve => new PlainTabModal(this.host.app(), stored, this.host.templates(), resolve).open());
-  }
-
-  private async add(rootId: string): Promise<void> {
-    if (!this.host.editable()) return;
-    if (this.host.plainView().tabsOf(rootId).length >= PLAIN_TABS_MAX) return void new Notice(t("ui.plain_tab_limit"));
-    const answer = await this.ask(rootId);
-    if (answer) await this.host.plainView().addTab(rootId, answer);
-  }
-
-  private async edit(rootId: string, tabId: string): Promise<void> {
-    if (!this.host.editable()) return;
-    const answer = await this.ask(rootId, tabId);
-    if (answer) await this.host.plainView().editTab(rootId, tabId, answer);
   }
 }

@@ -310,13 +310,15 @@ export class ResearchLevels {
     const map = this.session.map;
     const researchAll = this.host.researchAll();
     if (!map || this.host.closed() || !researchAll.zonesAllowed() || researchAll.blockedByProof()) return;
-    const trees = levelTrees(
-      this.host.cardContext().subtreePlanNodes(),
-      level,
-      roots,
-      id => this.host.cardContext().isFinalQuestionId(id),
-      picked
-    );
+    const trees: LevelTree[] = plain?.picture
+      ? plain.picture.trees.map(tree => ({ ...tree }))
+      : levelTrees(
+          this.host.cardContext().subtreePlanNodes(),
+          level,
+          roots,
+          id => this.host.cardContext().isFinalQuestionId(id),
+          picked
+        );
     if (!trees.length) return void new Notice(t("ui.research_all_no_tree"));
     if (!trees.some(tree => tree.write.length))
       return void new Notice(
@@ -342,7 +344,7 @@ export class ResearchLevels {
     };
     try {
       this.plainRunning = !!plain;
-      this.plainRoots = new Set(plain ? trees.map(tree => tree.cards[0].id) : []);
+      this.plainRoots = new Set(plain?.picture ? [plain.picture.id] : plain ? trees.map(tree => tree.cards[0].id) : []);
       this.host.render();
       await (plain
         ? this.plainRun.run(trees, { ...run, progress: state => this.markPlain(path, state, plain.tabs) }, plain)

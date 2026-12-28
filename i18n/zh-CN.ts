@@ -5220,8 +5220,8 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.quick_points_done_0": "已替 {0} 张卡片补上重点，按一次撤销就全部还原。",
   "ui.quick_points_none": "没有需要补重点的卡片。已经有重点、你自己写的，或锁住的卡片不会动。",
   "ui.quick_points_ask_go": "开始读",
-  "ui.quick_points_ask_0_1_2":
-    "有 {0} 张卡片有正文，但还没有重点。AI 会读完正文，每张写三句：问 AI {1} 次，约 {2} 万 token（估算值，不是上限）。正文不会改，写完按一次撤销就全部还原。",
+  "ui.quick_points_ask_0_1_2_3":
+    "要替 {0} 张卡片各写三句重点，其中 {1} 张有正文，AI 会先读完再写：问 AI {2} 次，约 {3} 万 token（估算值，不是上限）。正文不会改，写完按一次撤销就全部还原。",
   "ui.saved_card_0": "已另存为新卡：{0}",
   "ui.saved_card_failed_0": "新卡没有存成：{0}",
   "ui.saved_chat_0": "对话已存成笔记：{0}",

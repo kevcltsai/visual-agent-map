@@ -75,7 +75,7 @@ test('on request: told how much first, nothing is sent before the press; then th
   const h = await built({ a: CHAPTER, b: { ...ours('Has its conclusion.'), detail: '## Conclusion\n\n- One thing.\n- Another thing.\n\n## More\n\nText. Text two. Text three. Text four.' } });
   await h.view.conclude.wholeMapPoints();
   same([h.asked.length, h.calls.length], [1, 0]);
-  same([h.asked[0].texts, h.asked[0].calls], [1, 1]);
+  same([h.asked[0].cards, h.asked[0].texts, h.asked[0].calls], [1, 1, 1]);
   assert.ok(h.asked[0].tokens > 2000);
   h.asked[0].go(); await h.settled();
   assert.equal(h.calls.length, 1);
@@ -87,6 +87,16 @@ test('on request: told how much first, nothing is sent before the press; then th
   same([h.asked.length, h.calls.length], [1, 1], 'pressed again: nothing left to do');
   await h.view.historyTravel.travel(false);
   assert.equal((await h.note('a')).summary, 'Machines can seem to think.');
+});
+
+test('the question counts every card that gets points and every call, also the cards without a text', async () => {
+  const one = await built({ a: CHAPTER });
+  await one.view.conclude.wholeMapPoints();
+  const both = await built({ a: CHAPTER, b: ours('Only a sentence.') });
+  await both.view.conclude.wholeMapPoints();
+  const [alone, more] = [one.asked[0], both.asked[0]];
+  same([more.cards - alone.cards, more.texts, more.calls - alone.calls], [1, 1, 1]);
+  assert.ok(more.tokens > alone.tokens);
 });
 
 test('its text was changed after: read again; the user wrote the points or the sentence: left alone', async () => {

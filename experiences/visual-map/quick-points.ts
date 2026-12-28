@@ -73,11 +73,12 @@ export class QuickPoints {
   async plan(): Promise<PointsPlan> {
     const { cards, texts } = await this.targets("all");
     const calls = textPointsCalls(texts);
+    const short = pointsCalls(cards);
     return {
       cards: cards.length + calls.reduce((sum, call) => sum + call.targets.length, 0),
       texts: calls.reduce((sum, call) => sum + call.targets.length, 0),
-      calls: calls.length + pointsCalls(cards).length,
-      tokens: textPointsTokens(calls)
+      calls: calls.length + short.length,
+      tokens: textPointsTokens([...calls, ...short])
     };
   }
   /** One run at a time: a second one waits for the first. When a call fails, what the others wrote stays and is counted. */

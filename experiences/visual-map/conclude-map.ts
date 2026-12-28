@@ -212,8 +212,8 @@ export class ConcludeMap {
     });
   }
   /** Reading whole texts costs far more than three lines for a new card: the user is told how much, and presses. */
-  ask({ texts, calls, tokens }: PointsPlan, go: () => void): void {
-    const cost = t("ui.quick_points_ask_0_1_2", texts, calls, bookTokensAtLeastOne(tokens));
+  ask({ cards, texts, calls, tokens }: PointsPlan, go: () => void): void {
+    const cost = t("ui.quick_points_ask_0_1_2_3", cards, texts, calls, bookTokensAtLeastOne(tokens));
     new ChoiceModal(this.host.plugin().app, t("ui.command_quick_points"), cost, [
       { label: t("ui.quick_points_ask_go"), action: go }
     ]).open();

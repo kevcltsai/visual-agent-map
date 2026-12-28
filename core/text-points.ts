@@ -96,13 +96,13 @@ export function textPointsCalls(targets: readonly TextPointsTarget[]): TextPoint
 }
 
 /** What the calls read and answer, for the question before they are sent. */
-export const textPointsTokens = (calls: readonly TextPointsCall[]): number =>
-  calls.reduce(
+export const textPointsTokens = (calls: readonly { readonly cards: readonly unknown[] }[]): number =>
+  calls.reduce<number>(
     (sum, call) =>
       sum +
       2_000 +
       REPLY_TOKENS * call.cards.length +
-      call.cards.reduce((all, card) => all + estimateMapChatTokens(JSON.stringify(card)), 0),
+      call.cards.reduce<number>((all, card) => all + estimateMapChatTokens(JSON.stringify(card)), 0),
     0
   );
 

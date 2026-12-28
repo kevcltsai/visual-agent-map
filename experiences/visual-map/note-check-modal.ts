@@ -47,6 +47,8 @@ export class NoteCheckModal extends Modal {
   /** The step of the last press here, while it is the newest. */
   private step: Action | undefined;
   private busy = false;
+  /** A button here changes the text. */
+  private changes = false;
   constructor(
     app: App,
     private readonly checks: NoteChecks,
@@ -87,6 +89,7 @@ export class NoteCheckModal extends Modal {
     const at = scrolled().map(el => el.scrollTop);
     this.titleEl.setText(t("ui.note_check_title_0", check.card.title));
     contentEl.empty();
+    this.changes = false;
     const head = contentEl.createDiv("vam-check-head");
     head.createDiv({ text: this.actions.words(check) });
     if (check.locked) head.createDiv({ cls: "vam-check-warn", text: t("ui.note_check_locked") });
@@ -316,6 +319,7 @@ export class NoteCheckModal extends Modal {
   ): HTMLButtonElement {
     const el = parent.createEl("button", { text: t(key, items.length), attr: { type: "button" } });
     el.disabled = check.locked;
+    this.changes = true;
     if (check.locked) el.title = t("ui.note_check_locked");
     el.addEventListener("click", () => void this.press(items, action));
     return el;
@@ -383,7 +387,7 @@ export class NoteCheckModal extends Modal {
         "mod-cta"
       );
     }
-    if (!check.locked && (check.items.some(isOpen) || step)) status.setText(t("ui.note_check_undo_hint"));
+    if (!check.locked && (this.changes || step)) status.setText(t("ui.note_check_undo_hint"));
   }
 }
 

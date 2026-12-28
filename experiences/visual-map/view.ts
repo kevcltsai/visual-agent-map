@@ -1727,6 +1727,7 @@ export class VisualAgentMapView extends ItemView {
       this.imageAnchors.hiddenAnchors.clear();
     }
     this.session.open(path, map);
+    checkDeskOf(this.plugin).follow(); // A 核對 of the map that left goes on in a Notice; the one of this map comes back to its header.
     this.selection.exitMultiSelect("openMap");
     if (!this.session.resumeHistory()) this.crossMapPaste.restoreCrossProxies();
     this.noteLoading.endNoteLoad();

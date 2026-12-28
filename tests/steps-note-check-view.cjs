@@ -20,7 +20,7 @@ const press = (notice, label) => dom.find(notice.message, el => el.tag === 'butt
 function world({ settings = {}, holds = () => false, agrees = true, lock = false, detail = 'A text.' } = {}) {
   notices = [];
   const views = [], handlers = {}, log = { asked: [], opened: [], started: [], off: 0 };
-  const map = { id: 'm', nodes: [{ id: 'a', path: 'a.md' }] }, shown = { map };
+  const map = { id: 'm', nodes: [{ id: 'a', path: 'a.md' }] };
   const plugin = {
     settings: { ...DEFAULT_SETTINGS, language: 'en', webResearch: true, ...settings }, views: () => views,
     app: { vault: { on: (name, run) => { handlers[name] = run; return name; }, offref: () => void log.off++ } },
@@ -29,7 +29,7 @@ function world({ settings = {}, holds = () => false, agrees = true, lock = false
     confirmAiUsage: async (model, run) => { log.asked.push(model); if (agrees) await run(); return agrees; },
     openMapInNewTab: async path => { log.opened.push(path); return views[0] ?? view; }, recordFailure() {}
   };
-  const here = new NoteCheckHere({ session: () => ({ map: shown.map, path: 'Map.md', notes: new Map([['a', { title: 'Card A', summary: 'S.', detail }]]) }), plugin: () => plugin, runAvailability: () => ({ bookLock: () => ({ ai: lock }) }), cardRuns: () => ({ holds: (_card, what) => holds(what) }), researchPaint: () => ({ followDone() {} }), chat: () => null });
+  const here = new NoteCheckHere({ session: () => ({ map, path: 'Map.md', notes: new Map([['a', { title: 'Card A', summary: 'S.', detail }]]) }), plugin: () => plugin, runAvailability: () => ({ bookLock: () => ({ ai: lock }) }), cardRuns: () => ({ holds: (_card, what) => holds(what) }), researchPaint: () => ({ followDone() {} }), chat: () => null });
   const view = { map, closed: false, noteCheck: { moved() {}, open: id => log.opened.push(id) } };
   const desk = checkDeskOf(plugin), { checks } = desk;
   checks.start = async card => void log.started.push(card.id);
@@ -37,7 +37,7 @@ function world({ settings = {}, holds = () => false, agrees = true, lock = false
   const check = { card: { id: 'a', path: 'a.md', title: 'Card A', mapId: 'm', mapPath: 'Map.md' }, running: true, seen: false, items: [], left: [], texts: {} };
   const runs = () => { checks.checks.set('a', check); checks.tell(check, {}); };
   const ends = change => checks.tell(check, { running: false, ...change });
-  return { plugin, here, shown, view, views, log, desk, checks, check, runs, ends, handlers, node: map.nodes[0] };
+  return { plugin, here, view, views, log, desk, checks, check, runs, ends, handlers, node: map.nodes[0] };
 }
 const wrong = { id: '1', state: 'different', text: 'T', places: [], pages: [] };
 const settled = () => new Promise(resolve => setImmediate(resolve));
@@ -118,8 +118,7 @@ test('another map in the same tab: the check of the one that left goes on in a N
   w.runs();
   assert.equal(showing().length, 0);
   w.view.map = { id: 'other', nodes: [] };
-  w.shown.map = w.view.map;
-  w.here.render(null);
+  w.desk.follow();
   assert.equal(showing().length, 1);
 });
 test('the words say what is left, why it ended early, and that a note cannot be found; the rest can be done unless the note is gone', () => {

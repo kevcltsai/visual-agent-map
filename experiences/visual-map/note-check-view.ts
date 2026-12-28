@@ -281,8 +281,6 @@ export class NoteCheckHere {
   render(parent: HTMLElement): void {
     const { map } = this.host.session();
     const { checks } = this;
-    // This tab may show another map than a moment ago: one that is on no screen now needs a Notice, one that is open again none.
-    if (checks.running().length) checkDeskOf(this.host.plugin()).follow();
     if (!map) return;
     const all = checks.onMap(map.id).filter(check => map.nodes.some(node => node.id === check.card.id));
     const running = all.filter(check => check.running);

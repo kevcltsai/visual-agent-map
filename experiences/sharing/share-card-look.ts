@@ -1,6 +1,7 @@
 import { bookTreeIds, readBookPipeline } from "../../core/book-pipeline/model";
 import { cardDepth } from "../../core/card-depth";
 import { trustLevel } from "../../core/card-trust";
+import { hasUncheckedPoints } from "../../core/unchecked-points";
 import { isPlaceholder } from "../../core/note-placeholder";
 import type { MapDocument } from "../../map-model";
 import type { Note } from "../../repository";
@@ -31,6 +32,7 @@ export function cardLook(
     ...(note.topicKind ? { kind: note.topicKind } : {}),
     shape: TOPIC_KIND_SHAPES[note.topicKind ?? "topic"].shape,
     trust: trustLevel(note),
+    ...(hasUncheckedPoints(note) ? { uncheckedPoints: true as const } : {}),
     ...(unsourced === undefined ? {} : { unsourced }),
     ...(outOfBook ? { outOfBook } : {}),
     depth: cardDepth(note),

@@ -57,6 +57,7 @@ import { ChatPlanCard } from "./chat-plan-card";
 import { ChatImpact } from "./chat-impact";
 import { ChatCardBar } from "./chat-card-bar";
 import { ChatSettingsMenu } from "./chat-settings-menu";
+import { addLateLines, dropLateLines } from "./chat-late-lines";
 import { ChatHeadMenu } from "./chat-head-menu";
 import { ChatPlusMenu } from "./chat-plus-menu";
 import { ChatChainWait } from "./chat-waiting";
@@ -1370,14 +1371,11 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
   }
   /** Adds result lines to the last answer (after something that happened later, such as a picked map). */
   appendLines(lines: MapChatLine[], onlyTo?: MapChatMessage): void {
-    const last = this.messages.at(-1);
-    if (!last || last.role !== "assistant" || (onlyTo && last !== onlyTo)) return;
-    if (last.streaming || last.lateFailures) {
-      last.lateFailures = [...(last.lateFailures ?? []), ...lines.map(failure => ({ was: null, next: null, failure }))];
-      return;
-    }
-    last.lines = onceImageLines([...last.lines, ...lines]);
-    this.renderLog();
+    if (addLateLines(this.messages.at(-1), lines, onlyTo)) this.renderLog();
+  }
+  /** Takes away result lines that are no longer true (a step that failed was done after all), also from the record. */
+  dropLines(over: (line: MapChatLine) => boolean): void {
+    if (dropLateLines(this.messages, over)) this.renderLog();
   }
   /**
    * An expansion that started with the last reply failed. The basis of its start line no longer counts that card: `next` is the
@@ -1556,7 +1554,8 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
         text: turn.reply,
         lines: turn.lines.map(restoredLine),
         modelLabel: turn.modelLabel || undefined,
-        stale: true
+        stale: true,
+        recordTurn: turn.turn
       };
       if (turn.stalePlan) {
         // What the plan was left as: waiting (no plan line), cancelled, or applied (stopped midway counts) with its result lines.

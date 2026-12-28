@@ -154,6 +154,8 @@ export interface ShareNodePayload {
   treeKind?: "analysis" | "book";
   /** Optional: how far the card's text can be trusted, as the map worked it out (core/card-trust.ts); the viewer draws the same frame. Absent in older files. */
   trust?: 1 | 2 | 3;
+  /** Optional: its points were written by the AI without looking anything up (core/unchecked-points.ts). Absent otherwise. */
+  uncheckedPoints?: true;
   /** Optional: how many claims of the card have no source (0: no cited source could be opened), while the map shows its 查不到來源 tag. */
   unsourced?: number;
   /** Optional: on the map of a picture book, what the map says on a card the book leaves out. */
@@ -417,6 +419,7 @@ export interface ShareNoteInput {
   shape?: unknown;
   /** Worked out by the exporter from the note's records. */
   trust?: 1 | 2 | 3;
+  uncheckedPoints?: true;
   unsourced?: number;
   outOfBook?: string;
   depth?: 0 | 1 | 2;
@@ -814,6 +817,7 @@ export function buildSharePayload(
       out.strength = note.strength;
     }
     if (note?.trust) out.trust = note.trust;
+    if (note?.uncheckedPoints) out.uncheckedPoints = true;
     if (note?.unsourced !== undefined) out.unsourced = note.unsourced;
     if (note?.outOfBook) out.outOfBook = note.outOfBook;
     if (note?.depth && options.includeDetail) out.depth = note.depth;

@@ -555,6 +555,10 @@ export interface MapChatMessage {
   notedUndone?: boolean;
   /** Writes in the conversation's record that all this answer did is undone, or stands again (in memory only). */
   noteUndo?(undone: boolean): void;
+  /** Writes the result lines in the conversation's record as they are now, also of an answer read back from it (in memory only). */
+  relines?(): void;
+  /** The turn of an answer read back from a record. */
+  recordTurn?: number;
   /** On an assistant message: it ended early and its finished cards went on the map; while they are there, sending the question again would make them twice. */
   kept?: KeptCards;
   /** On a failed assistant message: what it says once its question went out again (in memory only). */

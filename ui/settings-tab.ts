@@ -823,6 +823,21 @@ export class VisualAgentMapSettingTab extends PluginSettingTab {
         }
       },
       {
+        name: t("ui.settings_quick_points_name"),
+        render: setting => {
+          setting
+            .setName(t("ui.settings_quick_points_name"))
+            .setDesc(t("ui.settings_quick_points_desc"))
+            .addToggle(toggle =>
+              toggle.setValue(this.plugin.settings.quickPoints).onChange(async value => {
+                this.plugin.settings.quickPoints = value;
+                await reportSettingsSave(this.plugin, this.plugin.saveSettings());
+              })
+            );
+          costNote(setting, t("ui.settings_quick_points_cost"));
+        }
+      },
+      {
         name: t("ui.settings_max_auto_calls_name"),
         render: setting => {
           setting

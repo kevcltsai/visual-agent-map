@@ -3,6 +3,7 @@ import type { MapDocument, MapNode } from "../../../map-model";
 import { cardSummary, unsaidSummary } from "../../../core/deep-summary";
 import { cardDepth } from "../../../core/card-depth";
 import { trustLevel } from "../../../core/card-trust";
+import { hasUncheckedPoints } from "../../../core/unchecked-points";
 import { t } from "../../../i18n";
 import type { TextItem } from "../canvas-items";
 import { pressTag } from "../card-marks";
@@ -173,6 +174,9 @@ export class LevelCards {
   private textOf(id: string): string | undefined {
     const item = this.map?.canvasItems?.find(each => each.id === id);
     return item?.kind === "text" ? (item as TextItem).text : undefined;
+  }
+  unchecked(id: string): boolean {
+    return hasUncheckedPoints(this.host.session().notes.get(id));
   }
   /** On a card whose cards are folded: the most urgent of what they would show, so that folding hides no failure. */
   markFolded(face: HTMLElement, id: string): void {

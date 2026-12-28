@@ -104,6 +104,8 @@ export interface MapChatOutlineNode {
   markers?: TopicMarker[];
   /** The card's styles, sent as `formats`; none (the default) is not sent. Dropped on an AIM map. */
   styles?: TopicStyle[];
+  /** The points in `summary` are the ones the AI wrote behind the map (core/unchecked-points.ts): the row has the sentence, which can be changed without them. Not sent. */
+  uncheckedPoints?: true;
   /** The user locked this card against AI changes (AI lock); sent only when true. */
   aiLocked?: boolean;
   /** Set only for a card whose last AI task failed. */
@@ -489,6 +491,8 @@ export interface MapChatTopicHash {
   summary?: string;
   /** The card has a summary the model was not sent whole (left out, or only its beginning): `update_summary` may not replace it. */
   summaryUnseen?: true;
+  /** The model was sent the sentence and not the points beside it: `update_summary` changes the sentence, and the points stay. */
+  pointsUnseen?: true;
   detailHash?: string;
   /** For a final-question card: the hash of the prompt the model was shown as its brief (a rewrite of it must still find that prompt). */
   promptHash?: string;
@@ -1002,12 +1006,14 @@ function buildOnce(input: MapChatContextInput, shrink: Shrink): MapChatContext {
   const oneLine = (text: string): string => text.replace(/\s+/g, " ").trim();
   /** The outline row does not carry the card's whole summary (a card without one has nothing to miss). */
   const partly = (node: MapChatOutlineNode): boolean => {
-    const whole = oneLine(node.summary);
+    const whole = oneLine(node.uncheckedPoints ? summaryLead(node.summary) : node.summary);
     return !!whole && leads.get(node.id) !== whole;
   };
   for (const node of input.outline)
     if (partly(node) && !inFull.has(node.id) && !noted.has(node.id))
       topicHashes[node.id] = { ...topicHashes[node.id], summaryUnseen: true };
+    else if (node.uncheckedPoints && !inFull.has(node.id))
+      topicHashes[node.id] = { ...topicHashes[node.id], pointsUnseen: true };
   const userTexts = (input.userTexts ?? []).map(item => ({
     item,
     sent: head(item.text, MAP_CHAT_USER_TEXT_CHAR_LIMIT)

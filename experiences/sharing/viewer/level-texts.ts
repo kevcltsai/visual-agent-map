@@ -285,6 +285,7 @@ function textsWith(
     partsOf: ({ id }) => partsIn(id, host.info.has(id) ? readingOf(host.info.get(id)!).parts : undefined),
     tagOf: id => of(id).tag?.text,
     chipOf: () => null,
-    markFolded: () => {}
+    markFolded: () => {},
+    unchecked: id => host.info.get(id)?.uncheckedPoints === true
   };
 }

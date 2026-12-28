@@ -1307,10 +1307,10 @@ export default class VisualAgentMapPlugin extends Plugin {
         key
       });
     }
+    const whole = (points: boolean) => () => this.onCurrentMap(view => view.conclude.asked(points));
+    this.addLocalizedCommand("quick-points", "ui.command_quick_points", whole(true));
     if (this.settings.parentConclusions)
-      this.addLocalizedCommand("parent-conclusions", "ui.command_parent_conclusions", () =>
-        this.onCurrentMap(view => void view.conclude.wholeMap().catch(error => errorNotice(error)))
-      );
+      this.addLocalizedCommand("parent-conclusions", "ui.command_parent_conclusions", whole(false));
     this.addLocalizedCommand("share-map", "ui.command_share_map", () => void this.openShare());
     this.addLocalizedCommand("open-topic-outline", "ui.command_open_topic_outline", () => {
       void this.activateOutline().catch(error => errorNotice(error));

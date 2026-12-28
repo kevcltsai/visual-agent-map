@@ -33,8 +33,16 @@ export function chatActions(input) {
   ][said]();
   return { actions, changeRequested: said < 2 || said === 4, ...(said === 4 ? { unsure: { title: "沒把握的卡", reason: "年份可能記錯" } } : {}) };
 }
+/** Three points for every card that was sent (the last line of that prompt is the list of cards). */
+export function pointsFor(input) {
+  let text = input;
+  try { const { content } = JSON.parse(input.split("\n")[0]).message; text = typeof content === "string" ? content : content.map(part => part.text ?? "").join("\n"); } catch { /* Sent as plain text. */ }
+  const sent = JSON.parse(text.trimEnd().split("\n").findLast(line => line.startsWith("[{")) ?? "[]");
+  return sent.map(({ id, title }) => ({ id, points: [`先抓${title}的上限`, "多看幾間再決定", "留三個月的現金"] }));
+}
 function answer(input) {
   const out = fill(schema), keys = Object.keys(schema?.properties ?? {});
+  if (schema?.properties?.cards?.items?.properties?.points) out.cards = pointsFor(input);
   if (keys.includes("detail")) Object.assign(out, { summary: "先抓上限，再看細節。", detail: "### 結論\n\n先抓上限。\n\n### 依據\n\n- 和營收一起看。\n- 保守估計。\n" });
   if (keys.includes("reply")) Object.assign(out, { reply: "好，已照你的意思處理。" }, keys.includes("actions") ? chatActions(input) : {});
   const result = { type: "result", subtype: "success", is_error: false, result: schema ? JSON.stringify(out) : "好，已照你的意思處理。", ...(schema ? { structured_output: out } : {}), duration_ms: 1, usage: { input_tokens: 100, output_tokens: 20 } };

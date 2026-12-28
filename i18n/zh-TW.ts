@@ -2022,6 +2022,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.map_chat_line_images_group_0_1": "已為 {0} 張卡片放入圖片，{1} 個沒找到",
   "ui.map_chat_line_images_group_0": "已為 {0} 張卡片放入圖片",
   "ui.map_chat_line_parent_conclusions_0": "上層卡片改成說出結論 {0} 張",
+  "ui.map_chat_line_quick_points_0": "補上重點 {0} 張",
   "ui.map_chat_images_none": "沒有找到可載入的圖，沒有放入。",
   "ui.map_chat_image_look_unsupported":
     "這個模型不能讀圖片，沒辦法確認圖片看不看得清楚，所以沒有找圖。請換一個能讀圖片的模型。",
@@ -3401,6 +3402,10 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.settings_summary_max_desc_0_1": "輸入 {0} 到 {1} 的整數。下一次詳細摘要開始使用，已寫好的不會重寫。",
   "ui.settings_old_reading_name": "用原本的閱讀畫面",
   "ui.settings_old_reading_desc": "打開後，心智圖的「閱讀」換回原本的樣子：底下的卡片和內文分開切換。",
+  "ui.settings_quick_points_name": "建圖後自動補上重點",
+  "ui.settings_quick_points_desc":
+    "每張新卡片會補上三個重點：在「閱讀」點開一張卡，它下面每張卡的重點就在右邊。不必研究就能看懂，大綱出現的速度不變。",
+  "ui.settings_quick_points_cost": "AI 每次新增卡片都會多用一些 token。",
   "ui.topic_chat_label_0": "卡片對話：{0}",
   "ui.topic_chat_title": "卡片探索",
   "ui.topic_chat_scope_text": "目前卡片與其子樹",
@@ -4089,6 +4094,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.command_old_version": "打開筆記的舊版…",
   "ui.command_unused_pictures": "找出沒用到的圖",
   "ui.command_unused_pictures_desc": "列出心智圖資料夾裡，沒有任何筆記或心智圖用到的圖。要丟哪幾張由你選。",
+  "ui.command_quick_points": "補上每張卡的重點",
   "ui.book_note_undo_unavailable": "沒有可還原的東西。",
   "ui.book_note_undo_refused": "還原沒有成功，章節沒有改動。",
   "ui.book_note_undo_none": "沒有還原任何段落：那些段落在改寫後又被改過。",
@@ -5210,6 +5216,10 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.quick_switch_images": "搜圖片",
   "ui.quick_switch_videos": "搜影片",
   "ui.quick_switch_proof": "寫完自動核對",
+  "ui.quick_points_bar": "正在補上每張卡的重點",
+  "ui.quick_points_started_0": "正在替 {0} 張卡片寫重點，寫好會自己出現。",
+  "ui.quick_points_done_0": "已替 {0} 張卡片補上重點，按一次復原就全部還原。",
+  "ui.quick_points_none": "沒有需要補重點的卡片。已經有重點、你自己寫的，或鎖住的卡片不會動。",
   "ui.saved_card_0": "已另存成新卡：{0}",
   "ui.saved_card_failed_0": "新卡沒有存成：{0}",
   "ui.saved_chat_0": "對話已存成筆記：{0}",
@@ -5256,5 +5266,12 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.closed_with_work_0":
     "「{0}」的 Obsidian 分頁關掉了，它正在做的 AI 工作也停了。寫好的都留著。要接著做，重新打開這張圖，再按一次。",
   "ui.closed_with_work_reopen": "重新打開",
-  "ui.picture_ring": "圖片展開"
+  "ui.picture_ring": "圖片展開",
+  "ui.points_unchecked": "還沒研究的卡，重點 AI 沒查過",
+  "ui.points_unchecked_why": "這些重點是 AI 用已有的知識寫的，沒有上網，少數可能有錯。",
+  "ui.points_unchecked_why_map":
+    "這些重點是 AI 用已有的知識寫的，沒有上網，少數可能有錯。要查過的，對那張卡做「淺研究」。",
+  "ui.points_unchecked_close": "這張圖不再顯示",
+  "ui.conclude_unfinished_0_1":
+    "「{0}」沒有做完，卡片原本的內容都還在。要再試一次，在 Obsidian 的命令面板執行「{0}」。原因：{1}"
 };

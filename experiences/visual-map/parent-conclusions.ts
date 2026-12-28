@@ -19,7 +19,7 @@ import type { Action, MapSession } from "./session/map-session";
 
 /** A reply that makes fewer cards than this is a small change, not a map: it costs no second call. */
 export const CONCLUDE_MIN_NEW = 5;
-const IDLE_CHECK_MS = 500;
+export const IDLE_CHECK_MS = 500;
 
 export interface ParentConclusionsHost {
   session(): MapSession;
@@ -289,13 +289,13 @@ function stillAs(
 }
 
 /** The undo step of a run that joins no reply; its later calls add to it. */
-interface OwnStep {
+export interface OwnStep {
   entries: Action[];
   step: Action | null;
 }
 
 /** The writes as one step: all of them go back, or none. */
-function joined(entries: readonly Action[], label: string): Action {
+export function joined(entries: readonly Action[], label: string): Action {
   const run = async (list: readonly Action[], redo: boolean, scope: Parameters<Action["undo"]>[0]): Promise<void> => {
     const done: Action[] = [];
     try {

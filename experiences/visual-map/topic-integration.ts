@@ -1,3 +1,4 @@
+import { hasUncheckedPoints } from "../../core/unchecked-points";
 import { withoutEarlierText } from "../../core/earlier-text";
 import { userWordsOf } from "../../core/user-words-write";
 import { type RunStyle } from "../../ai/note-style-store";
@@ -602,6 +603,7 @@ export class TopicIntegration {
           {
             title: note.title,
             summary: summaryForPrompt(note.summary, options?.outputLanguage ?? language),
+            ...(hasUncheckedPoints(note) ? { uncheckedPoints: true as const } : {}),
             rules: "",
             detail: ownDetail,
             task: [task, options?.requirements].filter(Boolean).join("\n\n"),

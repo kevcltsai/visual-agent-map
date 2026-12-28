@@ -1053,7 +1053,7 @@ test('a switch under the buttons at the lower edge counts as out of sight: the o
   let given, tell;
   class IntersectionObserver { constructor(run, options) { tell = run; given = options; } observe() {} disconnect() {} }
   const viewportEl = { ownerDocument: { defaultView: { IntersectionObserver } }, parentElement: {}, querySelectorAll: () => [] };
-  const view = new LevelSwitch({ mapCanvas: () => ({ viewportEl }) }, { order: () => ['r'], flows: () => true, readable: () => true });
+  const view = new LevelSwitch({ mapCanvas: () => ({ viewportEl }) }, {}, { order: () => ['r'], flows: () => true, readable: () => true });
   const away = [], bar = { toggleClass() {} };
   view.draw = () => ({ addClass() {}, toggleClass: (_, on) => away.push(on) });
   view.keep(new Map([['r', bar]]));
@@ -1078,6 +1078,7 @@ test('switches in place are left alone: a change on the map measures no name aga
   let levels = 3;
   const view = new LevelSwitch(
     { session: () => ({ map: { nodes: [] } }), mapCanvas: () => ({ stageEl, zoneEls }), suspended: () => false, plugin: () => ({ settings }), edgeLayer: () => ({ zoneTreesNow: () => [{ rootId: 'r', kind: 'knowledge', ids: ['r', 'a'] }] }) },
+    { unchecked: () => false },
     { order: () => ['r'], flows: () => true, readable: () => true, levelsShown: () => levels, pickedBelow: () => false }
   );
   Object.assign(view, {

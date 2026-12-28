@@ -9,7 +9,8 @@ import type { VisualAgentMapView } from "./view";
 /** Enough on both sides of a selection to hold the sentences it begins and ends in. */
 const AROUND = 3000;
 /** What stands in a drawn text and is no word of the note. */
-const NOT_TEXT = ".vam-sr-only, sup.footnote-ref, .internal-embed, button, svg, .frontmatter, .metadata-container";
+const NOT_TEXT =
+  ".vam-sr-only, sup.footnote-ref, [class~='internal-embed'], button, svg, .frontmatter, .metadata-container";
 
 interface Place {
   /** The open map that has the card. */

@@ -120,7 +120,7 @@
     },
     {
       "file": "experiences/visual-map/note-check-selection.ts",
-      "text": ".vam-sr-only, sup.footnote-ref, .internal-embed, button, svg",
+      "text": ".vam-sr-only, sup.footnote-ref, [class~='internal-embed'], button, svg",
       "reason": "CSS selector for what is no part of a selected sentence, not natural language"
     }
   ]

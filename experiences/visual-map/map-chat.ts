@@ -57,6 +57,7 @@ import { ChatPlanCard } from "./chat-plan-card";
 import { ChatImpact } from "./chat-impact";
 import { ChatCardBar } from "./chat-card-bar";
 import { ChatSettingsMenu } from "./chat-settings-menu";
+import { addLateLines, dropLateLines } from "./chat-late-lines";
 import { ChatHeadMenu } from "./chat-head-menu";
 import { ChatPlusMenu } from "./chat-plus-menu";
 import { ChatChainWait } from "./chat-waiting";
@@ -1370,19 +1371,11 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
   }
   /** Adds result lines to the last answer (after something that happened later, such as a picked map). */
   appendLines(lines: MapChatLine[], onlyTo?: MapChatMessage): void {
-    const last = this.messages.at(-1);
-    if (!last || last.role !== "assistant" || (onlyTo && last !== onlyTo)) return;
-    if (last.streaming || last.lateFailures) {
-      last.lateFailures = [...(last.lateFailures ?? []), ...lines.map(failure => ({ was: null, next: null, failure }))];
-      return;
-    }
-    last.lines = onceImageLines([...last.lines, ...lines]);
-    this.renderLog();
+    if (addLateLines(this.messages.at(-1), lines, onlyTo)) this.renderLog();
   }
   /** Takes away result lines that are no longer true (a step that failed was done after all); the answers that had one. */
   dropLines(over: (line: MapChatLine) => boolean): MapChatMessage[] {
-    const had = this.messages.filter(message => message.lines.some(over));
-    for (const message of had) message.lines = message.lines.filter(line => !over(line));
+    const had = dropLateLines(this.messages, over);
     if (had.length) this.renderLog();
     return had;
   }

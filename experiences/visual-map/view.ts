@@ -834,9 +834,9 @@ export class VisualAgentMapView extends ItemView {
   async onClose(): Promise<void> {
     tellWhatStops(this);
     this.closed = true;
-    followChecks(this.plugin);
     this.bookStart.bookStartModal?.close();
     this.bookStart.bookStartModal = null;
+    followChecks(this.plugin);
     this.chapterReview.drop();
     this.levels.stop();
     this.guide.dispose();

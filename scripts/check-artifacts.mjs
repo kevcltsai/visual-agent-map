@@ -6,6 +6,9 @@ for (const path of ["README.md", "LICENSE"]) if (!existsSync(path)) throw new Er
 for (const path of required) if (!existsSync(path)) throw new Error(`Missing release artifact: ${path}`);
 if (!existsSync("response-schema.json")) throw new Error("Missing response-schema.json source.");
 const productionBundle = readFileSync("main.js", "utf8");
+// Only written down, never a refusal: the owner took the limit away on 2026-12-28 (「拿掉5mb上限」). Above 5,242,880 bytes the Obsidian scan warns and
+// Obsidian Sync Standard does not sync the plugin; nothing else changes for a user.
+process.stdout.write(`main.js: ${Buffer.byteLength(productionBundle)} bytes.\n`);
 for (const smokeMarker of ["VAM_SMOKE_PROFILE_ACTIVE", "Test overrides active", "flow-limits.smoke"]) if (productionBundle.includes(smokeMarker)) throw new Error(`Production main.js contains the smoke test marker "${smokeMarker}".`);
 if (!readFileSync("main.js", "utf8").includes("https://json-schema.org/draft/2020-12/schema")) throw new Error("main.js does not contain the embedded response schema.");
 
@@ -24,7 +27,7 @@ if (!/^\d+\.\d+\.\d+$/.test(manifest.version)) throw new Error("manifest.json ve
 if (versions[manifest.version] !== manifest.minAppVersion) throw new Error("versions.json must map the current release to manifest.minAppVersion.");
 
 for (const path of ["README.zh-TW.md", "INSTALL.md"]) if (!existsSync(path)) throw new Error(`Missing distribution document: ${path}`);
-for (const path of ["LICENSES/Apache-2.0.txt", "LICENSES/AGPL-3.0-only.txt", "LICENSES/ASSET-ATTRIBUTIONS.md", "NOTICE", "scripts/prepare-release-source.mjs"]) {
+for (const path of ["LICENSES/Apache-2.0.txt", "LICENSES/AGPL-3.0-only.txt", "LICENSES/ASSET-ATTRIBUTIONS.md", "NOTICE"]) {
   if (!existsSync(path)) throw new Error(`Missing license/distribution support file: ${path}`);
 }
 if (packageJson.license !== "AGPL-3.0-only" || packageLock.packages?.["" ]?.license !== "AGPL-3.0-only") {
@@ -36,26 +39,20 @@ if (!agpl.startsWith("                    GNU AFFERO GENERAL PUBLIC LICENSE") ||
   throw new Error("The full AGPL-3.0-only or retained Apache-2.0 license text is missing.");
 }
 if (readFileSync("LICENSES/AGPL-3.0-only.txt", "utf8") !== agpl) throw new Error("The copied AGPL-3.0-only text must match LICENSE byte for byte.");
-for (const [label, contents] of [["AGPL", agpl], ["Apache", apache]]) {
+for (const [label, contents] of [["AGPL", agpl], ["Apache", apache], ["NOTICE", readFileSync("NOTICE", "utf8")]]) {
   const bannerText = contents.trimEnd().split(/\r?\n/).map(line => line ? `// ${label}: ${line}` : "//").join("\n");
-  if (!productionBundle.includes(bannerText)) throw new Error(`main.js is missing the complete ${label} license text.`);
+  if (!productionBundle.includes(bannerText)) throw new Error(`main.js is missing the complete ${label} text.`);
 }
 // A hand-made example (onboarding-example.*.json) may be tried in a candidate build; a release needs a recorded one.
 if (isReleaseBuild() && /["']?\btestData\b["']?:\s*(?:true|!0)/.test(productionBundle)) throw new Error("A release cannot ship test data: replace the hand-made opening-screen example (onboarding-example.*.json) with a recorded one.");
 if (!productionBundle.includes("// Copyright © 2026 Kevin Tsai")) throw new Error("main.js is missing the copyright notice.");
 const expectedChannelMarker = isReleaseBuild() ? `Visual Agent Map release ${manifest.version}` : `UNRELEASED CANDIDATE ${manifest.version}`;
-if (!productionBundle.includes(`${expectedChannelMarker} — AGPL-3.0-only. Corresponding Source: https://github.com/kevcltsai/visual-agent-map/releases/download/${manifest.version}/visual-agent-map-${manifest.version}-source.tar.gz`)) {
+if (!productionBundle.includes(`${expectedChannelMarker} — AGPL-3.0-only. Corresponding Source: https://github.com/kevcltsai/visual-agent-map/archive/refs/tags/${manifest.version}.tar.gz`)) {
   throw new Error("main.js must contain the exact Corresponding Source offer for its build channel.");
 }
 const releaseWorkflow = readFileSync(".github/workflows/release.yml", "utf8");
-for (const marker of ["npm run release:source", "LICENSE NOTICE", "source.tar.gz.sha256"]) {
-  if (!releaseWorkflow.includes(marker)) throw new Error(`Release workflow is missing ${marker}.`);
-}
-const releaseBuilder = readFileSync("scripts/prepare-release-source.mjs", "utf8");
-for (const marker of ['"archive"', 'createHash("sha256")', "manifest.version !== version", "writeFileSync(`${output}.sha256`"]) {
-  if (!releaseBuilder.includes(marker)) throw new Error(`Corresponding Source builder is missing ${marker}.`);
-}
-if (/agents-spec|product-intelligence|exchange-snapshot/.test(releaseBuilder)) throw new Error("The public source archive builder must not reference private corpus paths.");
+const released = /^ *gh release create "\$GITHUB_REF_NAME" (.*?) --title/m.exec(releaseWorkflow)?.[1];
+if (released !== required.join(" ")) throw new Error(`A release carries exactly ${required.join(", ")}: the Obsidian scan warns about any other file.`);
 const buildStep = releaseWorkflow.indexOf("Build the release distribution files");
 const testStep = releaseWorkflow.indexOf("Test release notice and product behavior");
 const artifactStep = releaseWorkflow.indexOf("Verify release artifacts");

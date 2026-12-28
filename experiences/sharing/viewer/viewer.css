@@ -341,8 +341,10 @@ html.vam-card-page, html.vam-card-page body { height: auto; overflow: visible; }
 .vam-card-page .vam-outline { position: fixed; top: 0; padding-top: 64px; }
 .vam-card-page .vam-canvas-overlay { position: fixed; }
 .vam-card-page .vam-level-read { position: relative; inset: auto; flex: 1; min-width: 0; overflow-x: clip; }
-.vam-card-page .vam-level-menu { display: none; }
+.vam-card-page .vam-level-menu { position: fixed; top: 56px; bottom: var(--vam-page-bar); left: env(safe-area-inset-left, 0px); }
+.vam-card-page .vam-level-menu .vam-level-card { min-height: 44px; margin-top: -2px; }
 .vam-card-page .vam-level-read > .vam-level-main { position: static; margin: 10px max(20px, env(safe-area-inset-right, 0px)) calc(var(--vam-page-bar) + 24px) max(20px, env(safe-area-inset-left, 0px)); }
+.vam-card-page .vam-level-read:not(.is-bare, .is-text, .is-picture) > .vam-level-main { margin-left: calc(var(--vam-level-side) + env(safe-area-inset-left, 0px)); }
 .vam-card-page .vam-read-page { height: auto; }
 .vam-card-page .vam-read-page > :is(.vam-read-paper, .vam-read-list) { flex: none; overflow: visible; }
 .vam-card-page .vam-read-hold, .vam-card-page .vam-read-flow { height: auto; }
@@ -362,7 +364,7 @@ html.vam-card-page, html.vam-card-page body { height: auto; overflow: visible; }
 .vam-card-page .is-picture .vam-read-card { scroll-margin-top: calc(33vh + 60px); }
 
 /* The row a thumb reaches: the page before, one level up, the next page; the legend and "show all" at its ends. Nothing is read under it. */
-html.vam-card-page { --vam-page-foot: env(safe-area-inset-bottom, 0px); --vam-page-bar: calc(56px + var(--vam-page-foot)); scroll-padding-bottom: var(--vam-page-bar); }
+html.vam-card-page { --vam-level-side: 20px; --vam-page-foot: env(safe-area-inset-bottom, 0px); --vam-page-bar: calc(56px + var(--vam-page-foot)); scroll-padding-bottom: var(--vam-page-bar); }
 .vam-card-page .vam-page-bar { position: absolute; inset: auto 0 0; display: flex; align-items: center; justify-content: center; gap: 4px; box-sizing: border-box; height: var(--vam-page-bar); padding-bottom: var(--vam-page-foot); border-top: 1px solid var(--background-modifier-border); background: var(--background-primary); pointer-events: auto; }
 .vam-view .vam-page-bar button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; width: min(64px, 17vw); min-width: 0; height: 48px; padding: 0; border: 0; border-radius: 8px; background: transparent; box-shadow: none; color: var(--text-normal); font-size: 12px; line-height: 1.2; }
 .vam-view .vam-page-bar button:active { background: var(--background-modifier-hover); }

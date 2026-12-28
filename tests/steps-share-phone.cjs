@@ -19,9 +19,9 @@ const CALLOUTS = ['failure', 'success', 'warning'].map(kind => `<div class="call
 const PICTURE = '<p><img src="vam-asset:wide" alt="A wide picture"></p>';
 
 /** Opens the page on that phone, with a finger: `swipe`, `tap`, what is read and where it is scrolled to. */
-const onPhone = (t, phone, levels, drive) =>
+const onPhone = (t, phone, levels, drive, more = {}) =>
   withChrome(t, 'vam-share-phone-', async (chrome, directory) => {
-    const data = { ...payload(), treeAreas: true, levels, assets: { wide: pngDataUri(1600, 500, [60, 60, 180]) } };
+    const data = { ...payload(), ...more, treeAreas: true, levels, assets: { wide: pngDataUri(1600, 500, [60, 60, 180]) } };
     data.nodes = data.nodes.map(item => {
       const body = item.id === 'heat' ? `<h2>First</h2>${TABLE}${PICTURE}${CALLOUTS}${DIAGRAM}${LONG}<h2>Second</h2>${LONG}<p>The last words.</p>` : `<p>What ${item.id} is about.</p>${LONG}`;
       return { ...item, detailHtml: body, reading: { ...item.reading, text: true, ...(item.id === 'heat' ? { parts: ['First', 'Second'] } : {}) } };
@@ -157,7 +157,7 @@ for (const [name, phone] of Object.entries(PHONES))
     }));
 
 for (const levels of [{ shown: true }, { shown: true, tabs: true }])
-  test(`${levels.tabs ? 'tabs' : 'flow'}: a finger scrolls wherever it lands; the page before, the next and one up are always in reach and open at the top (headless Chrome)`, t =>
+  test(`${levels.tabs ? 'tabs' : 'flow'}: a finger scrolls wherever it lands; the page before and the next open at the top, and with one up are always in reach (headless Chrome)`, t =>
     onPhone(t, PHONES.upright, levels, async ({ evaluate, swipe, tap, at, bar, card, words, back }) => {
       const reached = names => evaluate(`${JSON.stringify(names)}.filter(name => { const el = document.querySelector('.vam-page-bar .is-' + name), r = el.getBoundingClientRect(); return r.top < innerHeight / 2 || !el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); })`);
       const all = ['before', 'up', 'after'];
@@ -256,6 +256,69 @@ test('two fingers make a text larger, also on a card, and small again on the map
 
 test('on a wide screen nothing of this shows, and back leaves the page as on any other (headless Chrome)', t =>
   onPhone(t, { width: 1280, height: 800, safe: {} }, { shown: true, tabs: true }, async ({ evaluate, tap, card }) => {
+    const entries = await evaluate('window.history.length');
     await tap(card('heat'));
     assert.deepEqual(await evaluate(`[getComputedStyle(document.querySelector('.vam-page-bar')).display, document.documentElement.classList.contains('vam-card-page')]`), ['none', false]);
+    await tap(card('water'));
+    assert.equal(await evaluate('window.history.length'), entries, 'reading leaves no entries: one press of back leaves, as before');
   }));
+
+test('a phone on its side keeps the cards beside the open one, each in reach, while the page scrolls (headless Chrome)', t =>
+  onPhone(t, PHONES.sideways, { shown: true, tabs: true }, async ({ evaluate, swipe, tap, at, card }) => {
+    await tap(card('heat'));
+    const list = () => evaluate(`(() => { const list = document.querySelector('.vam-level-menu').getBoundingClientRect(), here = document.querySelector('.vam-level-menu .is-here').getBoundingClientRect(), title = document.querySelector('.vam-read-title').getBoundingClientRect();
+      return { shown: list.height > 100, free: list.right <= title.left && here.top >= list.top && here.bottom <= innerHeight - document.querySelector('.vam-page-bar').offsetHeight, top: Math.round(list.top) }; })()`);
+    const first = await list();
+    assert.deepEqual([first.shown, first.free], [true, true], JSON.stringify(first));
+    await swipe(500, 250, -100);
+    assert.ok((await at()).y > 50);
+    assert.equal((await list()).top, first.top, 'it stays while the page scrolls');
+    const listed = `document.querySelector('.vam-level-menu').scrollTop`;
+    if (await evaluate(`(list => list.scrollHeight > list.clientHeight + 20 && list.scrollTop < 5)(document.querySelector('.vam-level-menu'))`)) {
+      await swipe(100, 200, -60);
+      assert.ok((await evaluate(listed)) > 5, 'a finger on it goes along it');
+      await swipe(100, 120, 80);
+    }
+    const { title } = await at();
+    await tap(`[...document.querySelectorAll('.vam-level-menu .vam-level-card')].find(el => !el.matches('.is-here, .is-way') && el.getBoundingClientRect().top > 60)`);
+    assert.notEqual((await at()).title, title, 'and opens another card');
+  }));
+
+test('all cards: closing a note that was reached from another goes to the map at once, also after a look at the contents (headless Chrome)', t =>
+  onPhone(t, PHONES.upright, { shown: true }, async ({ evaluate, tap, back }) => {
+    await tap(`document.querySelectorAll('.vam-level-pick button')[1]`);
+    const press = async code => { await evaluate(`(() => { ${code} })()`); await pause(400); };
+    const contents = `document.querySelector('.vam-toolbar button').click()`, shut = `document.querySelector('.vam-bar-close').click()`;
+    const state = () => evaluate(`[document.querySelector('.vam-inspector').hidden, document.querySelector('.vam-outline').hidden]`);
+    const entry = () => evaluate('window.history.state.vamPlace');
+    const start = await entry();
+    await press(`document.querySelector('.vam-node[data-node-id="heat"]').click()`);
+    const note = await entry();
+    await press(contents);
+    await press(contents);
+    assert.deepEqual([await state(), await entry()], [[false, true], note], 'the note again');
+    await press(`document.querySelector('.vam-subtopics button').click()`);
+    assert.notEqual(await entry(), note, 'another note');
+    await press(shut);
+    assert.deepEqual([await state(), await entry()], [[true, true], start], 'closed: the map');
+    await press(`document.querySelector('.vam-node[data-node-id="heat"]').click()`);
+    await press(`document.querySelector('.vam-subtopics button').click()`);
+    await back();
+    assert.deepEqual([await state(), await entry()], [[false, true], note], 'back: the note before');
+    await back();
+    assert.deepEqual([await state(), await entry()], [[true, true], start]);
+  }));
+
+test('a picture book opened from the map: back goes from its page to the map, and from there on as it came (headless Chrome)', t =>
+  onPhone(t, PHONES.upright, { shown: true }, async ({ evaluate, tap, at, card, back }) => {
+    const book = () => evaluate(`document.documentElement.classList.contains('vam-reading-page')`);
+    await tap(card('heat'));
+    const { title } = await at();
+    await evaluate(`document.querySelector('.vam-read-button').click()`);
+    await pause(400);
+    assert.equal(await book(), true);
+    await back();
+    assert.deepEqual([await book(), (await at()).title], [false, title], 'the card it was opened over');
+    await back();
+    assert.equal((await at()).title, null, 'the map');
+  }, { book: { open: 'map' } }));

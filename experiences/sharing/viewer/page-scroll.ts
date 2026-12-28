@@ -74,6 +74,9 @@ export function createPageScroll(viewport: HTMLElement): PageScroll {
       const part = page.querySelector<HTMLElement>("[data-scroll]:not([data-scroll=menu])");
       if (!small.matches) return leave();
       enter();
+      // The cards beside the one that is read keep their room, on a phone held sideways.
+      const main = page.querySelector<HTMLElement>(".vam-level-main");
+      main?.style.setProperty("--vam-level-side", main.style.left);
       if (part) answer(part);
       else box = null;
       read = turned ?? 0;

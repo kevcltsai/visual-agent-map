@@ -762,6 +762,8 @@ export class LevelView {
     const aside = this.flows ? Math.max(0, (canvas.clientWidth - WIDEST) / 2) : 0;
     const frame = this.host.page;
     const menu = frame ? null : this.drawMenu(page, canvas, shown, id, { thin, aside, alone });
+    // Asked before the page is drawn: a phone makes the canvas of an exported page as high as the text.
+    const longMenu = !!menu && (this.flows || menu.height > canvas.clientHeight);
     const main = page.createDiv("vam-level-main");
     const bare = canvas.clientWidth < BARE;
     page.toggleClass("is-bare", bare);
@@ -807,7 +809,7 @@ export class LevelView {
     if (this.passage) this.markPassage(main, texts);
     fadeCut(main, texts);
     const here = this.faces.get(id);
-    if (here && menu && (this.flows || menu.height > canvas.clientHeight)) this.pagePlace.showInList(here);
+    if (here && longMenu) this.pagePlace.showInList(here);
     if (!this.hadFocus || this.host.cardTextEdit().namingCard) return;
     const card = this.flows ? main.querySelector<HTMLElement>(cardOn(arrived ?? this.focusOn)) : null;
     (card ?? page).focus({ preventScroll: true });

@@ -87,10 +87,6 @@ export class MapLevels extends LevelView {
   override ids(): Iterable<string> {
     return new Set([...super.ids(), ...(this.front?.ids() ?? [])]);
   }
-  override shownNow(): ReturnType<LevelView["shownNow"]> {
-    // An exported page opens with the picture and its ring.
-    return { ...super.shownNow(), ...(this.front ? { card: null } : {}) };
-  }
   override cardOf(el: Element | null): string | undefined {
     return this.front ? this.front.cardOf(el) : super.cardOf(el);
   }

@@ -1279,11 +1279,10 @@ export function startViewer(doc: Document): void {
       if (focusButton) after.querySelector<HTMLElement>(".vam-collapse-button")?.focus({ preventScroll: true });
     }
   }
-  /** Moves one card for this visit only; nothing is saved and Auto layout puts it back. */
   /** A mouse drags a card at once. A finger moves the map, as on every map; resting on a card first it takes the card. */
   function pressCard(event: PointerEvent, node: MapNode, card: HTMLElement): void {
     if (event.pointerType !== "touch") return dragCard(event, node, card);
-    if ((event.target as Element).closest("button")) return;
+    if ((event.target as Element).closest("button") || tones.holds(node.id)) return;
     const { clientX: x, clientY: y } = event;
     const off = (): void => {
       window.clearTimeout(rests);
@@ -1302,6 +1301,7 @@ export function startViewer(doc: Document): void {
     viewport.addEventListener("pointermove", moved, true);
     for (const end of ["pointerup", "pointercancel"]) viewport.addEventListener(end, off, true);
   }
+  /** Moves one card for this visit only; nothing is saved and Auto layout puts it back. */
   function dragCard(event: PointerEvent, node: MapNode, card: HTMLElement): void {
     if (event.button !== 0 || !event.isPrimary || (event.target as Element).closest("button")) return;
     // As on the map: the cards of a tab stand where the tab puts them.
@@ -1910,6 +1910,7 @@ export function startViewer(doc: Document): void {
     placeLicense(page.licenseSlot);
     if (!(back && page.restore(focus))) page.show(id ?? (page.currentId() || outlineOrder[0].id), focus);
     updateReadButton();
+    history?.changed();
   }
   function enterMap(): void {
     const id = reading?.currentId() ?? "";
@@ -1929,6 +1930,7 @@ export function startViewer(doc: Document): void {
     }
     updateReadButton();
     (readingId ? cards.get(readingId) : undefined)?.focus({ preventScroll: true });
+    history?.changed();
   }
   readButton.addEventListener("click", () => enterReading(mapFromReading ? undefined : (selected ?? undefined)));
 
@@ -2208,13 +2210,16 @@ export function startViewer(doc: Document): void {
     TEXT = "text:",
     PICTURE = "picture:",
     MENU = "menu",
+    BOOK = "book",
     ALL = "all";
   if (levels) legend.root.after(pageBar.root);
   /** Pages read beside a picture, as they were left: a card alone does not say which picture. */
   const besidePicture = new Map<string, LevelPlace>();
   if (levels)
     history = createPageHistory(window, {
+      on: isPhone,
       here: () => {
+        if (mode === "reading") return BOOK;
         if (isPhone() && !outline.hidden) return MENU;
         if (isPhone() && !inspector.hidden && selected) return NOTE + selected;
         const page = levels?.place();
@@ -2229,6 +2234,8 @@ export function startViewer(doc: Document): void {
       passing: place => place === MENU,
       go: place => {
         if (!levels) return;
+        if (place === BOOK) return enterReading();
+        if (mode === "reading") enterMap();
         const id = place.slice(place.indexOf(":") + 1);
         const text = place.startsWith(TEXT);
         if (isPhone()) setOutlineOpen(place === MENU, false);

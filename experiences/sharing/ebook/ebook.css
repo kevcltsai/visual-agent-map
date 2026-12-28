@@ -6,7 +6,8 @@
   --background-modifier-border: #e3dfd6;
   --text-normal: #1f1d1a;
   --text-muted: #5f5a52;
-  --text-faint: #7f796f;
+  --text-faint: #6f6a60;
+  --eb-orange: #a35f00;
   --eb-plate: transparent;
   --eb-plate-ink: var(--text-normal);
   --interactive-accent: #5b4bb8;
@@ -22,7 +23,8 @@
     --background-modifier-border: #38352f;
     --text-normal: #e6e1d8;
     --text-muted: #a39d92;
-    --text-faint: #858076;
+    --text-faint: #969085;
+    --eb-orange: #d98a1f;
     --eb-plate: #f2f2f2;
     --eb-plate-ink: #1f1d1a;
     --eb-accent: #e8857c;
@@ -182,7 +184,8 @@ h4.eb-subtitle { font-size: 1.4em; }
 .eb-prose svg[aria-roledescription]:not(.pele) { background: var(--eb-plate); color: var(--eb-plate-ink); }
 /* Charts (Mermaid) and book figures take their colours from the page, so they read in light and dark. */
 .eb-prose svg.pele { --pele-bg: var(--background-primary); --pele-fg: var(--text-normal); --pele-muted: var(--text-muted); --pele-line: var(--text-muted); --pele-surface: var(--background-secondary); --pele-surface-alt: var(--background-modifier-border); --pele-border: var(--text-faint); }
-.eb-prose .vam-figure { --interactive-accent: var(--eb-accent); --color-orange: #c77700; --font-ui-smaller: 12px; }
+.eb-prose .vam-figure { --interactive-accent: var(--eb-accent); --color-orange: var(--eb-orange); --font-ui-smaller: 12px; }
+.at-text .vam-figure { --color-orange: color-mix(in srgb, #c77700 60%, var(--at-fg)); }
 
 /* ---- chapter end */
 .eb-chapter-end { padding-bottom: 8px; }

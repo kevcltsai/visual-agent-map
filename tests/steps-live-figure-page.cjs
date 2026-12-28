@@ -58,13 +58,15 @@ test('a figure can be tried where a card is read, not on the map or in a preview
       const box = await evaluate(`(() => { const b = document.querySelector('#a iframe').getBoundingClientRect(); return [b.x + 20, b.y + 20]; })()`);
       for (const type of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, x: box[0], y: box[1], button: 'left', clickCount: 1 });
       r.inside = await evaluate(`document.activeElement.tagName`);
-      for (const type of ['keyDown', 'keyUp']) await send('Input.dispatchKeyEvent', { type, key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+      // Not waited for: the key closes the frame it is pressed in, and then Chrome never answers. `ended.a` below says whether it worked.
+      for (const type of ['keyDown', 'keyUp']) send('Input.dispatchKeyEvent', { type, key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }).catch(() => {});
       r.escaped = await until('ended.a');
       await evaluate(`ended.a = undefined; document.querySelector('#a').replaceChildren(); run('a', ${JSON.stringify(figure(''))})`);
-      await until(`document.querySelector('#a input')`);
+      await until(`document.querySelector('#a .vam-live-figure-said')?.textContent`);
       await evaluate(`run('b', ${JSON.stringify(figure('if(++n>1)while(true);'))})`);
       r.first = await evaluate('ended.a');
-      await until(`document.querySelector('#b input')`);
+      // Its second drawing hangs, so the first has to be done: moved before that, both are one.
+      await until(`document.querySelector('#b .vam-live-figure-said')?.textContent`);
       await evaluate(`(() => { const i = document.querySelector('#b input'); i.value = 7; i.dispatchEvent(new Event('input')); })()`);
       r.hung = await until('ended.b');
       r.left = await evaluate(`document.querySelectorAll('iframe').length`);

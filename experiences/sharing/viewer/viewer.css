@@ -81,7 +81,6 @@
   }
   /* A light plate behind pictures, so a black drawing on a transparent background (a chapter icon) stays visible. Opaque photos cover it. */
   .vam-sample-detail img, .vam-read-lightbox-figure img, .vam-view .vam-canvas-image img { background: #f2f2f2; border-radius: 4px; }
-  .vam-sample-detail img[data-figure] { background: none; border-radius: 0; }
   /* The same plate behind a diagram drawn by the Mermaid of Obsidian before 1.15: its dark lines are fixed in the drawing, and letters without a colour of their own must stay dark on it. */
   svg[aria-roledescription]:not(.pele) { background: #f2f2f2; color: #1f1f1f; border-radius: 4px; }
 }
@@ -118,6 +117,8 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
 .svg-icon { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 .vam-app { display: flex; flex-direction: column; height: 100%; }
 /* @@vam-extracted-rules@@ */
+/* A figure brings a dark picture of its own: it needs no light plate. */
+.theme-dark :is(.vam-view, .vam-inspector, .vam-sample-detail) img[data-figure], .theme-dark img[data-figure] { background: none; border-radius: 0; }
 /* Viewer-only parts: the pieces Obsidian would otherwise provide. */
 /* Obsidian's text size around the map; what names no size of its own there has this one. */
 .vam-canvas { font-size: var(--font-ui-medium); }

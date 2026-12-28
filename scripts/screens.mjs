@@ -84,9 +84,11 @@ async function walkThrough({ page, note, look, opens, windows }) {
   /** Where to press what has one of these names, if the mouse can reach it. */
   const find = names => evaluate(`(() => { for (const name of ${JSON.stringify([names].flat())}) for (const element of [...document.querySelectorAll('body *')].reverse()) { if (![element.getAttribute('aria-label'), element.textContent.trim()].includes(name)) continue; const box = element.getBoundingClientRect(), x = box.left + Math.min(24, box.width / 2), y = box.top + box.height / 2, top = document.elementFromPoint(x, y); if (top && getComputedStyle(element).visibility !== 'hidden' && (element.contains(top) || top.contains(element))) return [x, y]; } return null; })()`);
   const go = async (names, how) => { const at = await find(names); if (at) await press(...at, how); return !!at; };
-  const again = async () => { await send("Page.reload"); await page.start(); };
+  const again = async settings => { await send("Page.reload"); await page.start(settings); };
+  // The legend closed: by itself it opens 0.6 s after the map stood still, so a slow machine would list it here and a fast one not.
+  const noteWhole = async name => { await again({ legendSeen: 1000 }); await note(`${name}：整張圖`); await again(); };
   if (look === "圖片展開") {
-    await note("圖片展開：整張圖");
+    await noteWhole("圖片展開");
     if (await go("〔有下層的部位〕", { button: "right" })) await note("圖片展開：卡片的右鍵選單", ".menu");
     await again();
     // Its own switch; an ordinary tree has none here.
@@ -109,7 +111,8 @@ async function walkThrough({ page, note, look, opens, windows }) {
     await evaluate("window.wrong = []; window.addEventListener('error', event => wrong.push(event.message)); 0");
   }
   if (look !== "編輯") {
-    await note(`${look}：整張圖`);
+    if (look === EXPORTED) await note(`${look}：整張圖`);
+    else await noteWhole(look);
     if (await go("〔議題的標題〕")) await note(`${look}：打開有下層的卡`);
     if (await go("〔末端卡的標題〕")) await note(`${look}：打開沒有下層的卡`);
     if (look === "閱讀" && (await go(["更多卡片動作"]))) await note("閱讀：卡片的 ⋯", ".menu");
@@ -140,7 +143,7 @@ async function walkThrough({ page, note, look, opens, windows }) {
     }
     return;
   }
-  await note("編輯：整張圖");
+  await noteWhole("編輯");
   if (await go("〔議題的標題〕", { button: "right" })) await note("編輯：卡片的右鍵選單", ".menu");
   await again();
   await press(1500, 700, { button: "right" }); await note("編輯：空白處的右鍵選單", ".menu");

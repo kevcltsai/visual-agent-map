@@ -1,4 +1,8 @@
-import type { MapDocument } from "../map-model";
+import type { TFile, Vault } from "obsidian";
+import { parseMap, type MapDocument } from "../map-model";
+import { mapCards, readCardData } from "./card-data";
+import { splitFrontmatter } from "./link-rewrite";
+import { mapJson, writeMapPage } from "./map-page";
 import { rebaseLegacyAimNotePaths } from "./legacy-aim-paths";
 
 /**
@@ -31,10 +35,31 @@ export function rebaseMapNotePaths(map: MapDocument, rebase: (path: string, node
 export function moveNotePath(oldPath: string, newPath: string): (path: string) => string {
   return path => (path === oldPath ? newPath : path);
 }
-export function writeMapContent(content: string, map: MapDocument): string {
-  return content
-    .replace(/^# .*$/m, () => `# ${map.title.replace(/\n/g, " ")}`)
-    .replace(/```agent-map\s*\n[\s\S]*?\n```/, () => `\`\`\`agent-map\n${JSON.stringify(map, null, 2)}\n\`\`\``);
+/** `hasNote`: which cards of a map that keeps its own data can be linked in its list. */
+export function writeMapContent(content: string, map: MapDocument, hasNote: (path: string) => boolean): string {
+  const keeps = readCardData(content).state !== "none";
+  // Another program may have turned the line ends of the file: read as one kind, and written as it has them.
+  if (keeps && content.includes("\r\n")) {
+    const text = writeMapContent(content.replace(/\r\n/g, "\n"), map, hasNote);
+    return /^[^\n]*\r\n/.test(content) ? text.replace(/\n/g, "\r\n") : text;
+  }
+  // The first line that starts so may be a comment in the properties.
+  const { head, body } = splitFrontmatter(content);
+  const title = body.replace(/^# .*$/m, () => `# ${map.title.replace(/\n/g, " ")}`);
+  const data = keeps ? mapJson(map) : JSON.stringify(map, null, 2);
+  const text = head + title.replace(/```agent-map\s*\n[\s\S]*?\n```/, () => `\`\`\`agent-map\n${data}\n\`\`\``);
+  return keeps ? writeMapPage(text, mapCards(content), map, hasNote) : text;
+}
+/**
+ * Links the cards that have only their name in the list of the map `file`, though their note is there: the map was saved while the note
+ * was elsewhere (an undo brings the map back first).
+ */
+export async function relist(vault: Vault, file: TFile, hasNote: (path: string) => boolean): Promise<void> {
+  const listed = (content: string): string => writeMapContent(content, parseMap(content), hasNote);
+  // Never the other way: a note that is not here may only not have arrived yet (Sync).
+  const links = (text: string): number => text.split("- [[").length;
+  const content = await vault.read(file);
+  if (links(listed(content)) > links(content)) await vault.process(file, listed);
 }
 /** Node id, x and y of every node, sorted by id: the part of a Map.md that a drag or a layout changes (viewport left out). */
 export function coordinatePrint(map: MapDocument): string {

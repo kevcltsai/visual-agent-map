@@ -1,7 +1,8 @@
 import type { RenamePair } from "./rename-batch";
 
 const WINDOW_MS = 10 * 60 * 1000;
-const MAX_LENGTH = 400_000;
+// Cut: inside, only a text too long to compare is left as Obsidian wrote it; the file of a map with some thousand cards is shorter.
+const MAX_LENGTH = 4_000_000;
 const BASES = 8;
 const REFERENCES_START = "visual-agent-map:references:start";
 const REFERENCES_END = "visual-agent-map:references:end";
@@ -181,7 +182,10 @@ export function isStaleLinkWrite(
 const PROTECTED = [
   /^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/g,
   /<!-- visual-agent-map:references:start -->[\s\S]*?<!-- visual-agent-map:references:end -->/g,
-  /<!-- vam-living-node:begin v1 -->[\s\S]*?<!-- vam-living-node:end v1 -->/g
+  /<!-- vam-living-node:begin v1 -->[\s\S]*?<!-- vam-living-node:end v1 -->/g,
+  // The file of a map: its list of cards and its data.
+  /<!-- visual-agent-map:contents:start -->[\s\S]*?<!-- visual-agent-map:contents:end -->/g,
+  /^```agent-map[^\n]*\n[\s\S]*?^```/gm
 ];
 
 /**
@@ -342,6 +346,12 @@ export class RenameRepairWatch {
     if (spans.length) this.remember(path, after, pairs, spans, before);
   }
 
+  /** A write of a map file, which moved the cards of `renamed` to other paths. */
+  wrote(path: string, before: string, after: string, renamed: RenamePair[]): void {
+    if (renamed.length) this.remember(path, after, renamed, undefined, before);
+    else this.followWrite(path, before, after);
+  }
+
   watching(path: string): boolean {
     return this.watched.has(path);
   }
@@ -407,9 +417,9 @@ export class RenameRepairWatch {
     const repaired = verdict.repaired;
     let restored = false;
     await this.io.process(path, text => {
-      if (text !== current) return text;
-      restored = true;
-      return repaired;
+      // Put right on the way in, by a write that heals what it is given.
+      restored = text === current || text === repaired;
+      return text === current ? repaired : text;
     });
     if (restored) {
       watch.content = repaired;

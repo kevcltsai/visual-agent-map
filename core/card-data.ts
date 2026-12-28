@@ -106,10 +106,11 @@ export const sameApartFromCards = (a: string, b: string): boolean =>
 export function withoutCardBlock(content: string): string {
   const block = blockOf(content);
   if (!block) return content;
-  const before = content.slice(0, block.start).replace(/(?:%%[ \t]*\r?\n)?[^\n]*\n$/, "");
+  const before = content.slice(0, block.start).replace(/(?:%%[ \t]*\r?\n\s*)?[^\n]*\n$/, "");
   const inside = content.slice(block.start, block.end < 0 ? undefined : block.end);
   const own = inside.split(/\r?\n/).filter(line => line.trim() && !/^(?:[{%]|"|```)/.test(line));
-  const after = block.end < 0 ? "" : content.slice(block.end).replace(/^```[ \t]*\r?\n?(?:%%[ \t]*(?:\r?\n|$))?/, "");
+  const after =
+    block.end < 0 ? "" : content.slice(block.end).replace(/^```[ \t]*\r?\n?(?:\s*%%[ \t]*(?:\r?\n|$))?/, "");
   return `${before.trimEnd()}\n${own.length ? `\n${own.join("\n")}\n` : ""}${after.trim() ? `\n${after.trimStart()}` : ""}`;
 }
 
@@ -130,22 +131,24 @@ export function keepingCardData(now: string, next: string): string {
 
 interface MapCards {
   id: string | undefined;
-  nodes: readonly { id: string; path: string }[];
+  title: string;
+  nodes: readonly { id: string; path: string; parentId?: unknown }[];
 }
 /** The cards of a map file, in its order; none when nobody can read it. `id` is the map's own. */
 export const mapCards = remembered((content: string): MapCards => {
   const open = /```agent-map\s*\n/.exec(content);
   const start = open ? open.index + open[0].length : 0;
   const block = open ? content.slice(start, Math.max(start, content.indexOf("\n```", start))) : undefined;
-  let map: { id?: unknown; nodes?: unknown } | null;
+  let map: { id?: unknown; title?: unknown; nodes?: unknown } | null;
   try {
-    map = JSON.parse(block ?? "") as { id?: unknown; nodes?: unknown } | null;
+    map = JSON.parse(block ?? "") as { id?: unknown; title?: unknown; nodes?: unknown } | null;
   } catch {
     map = null;
   }
   const nodes = Array.isArray(map?.nodes) ? (map.nodes as ({ id?: unknown; path?: unknown } | null)[]) : [];
   return {
     id: typeof map?.id === "string" ? map.id : undefined,
+    title: typeof map?.title === "string" ? map.title : "",
     nodes: nodes.filter(
       (node): node is { id: string; path: string } => typeof node?.id === "string" && typeof node.path === "string"
     )
@@ -216,7 +219,7 @@ interface Piece {
   text: string;
 }
 /** The properties of a front matter block, and what stands between them (comments, empty lines), in order. */
-function piecesOf(block: string): Piece[] {
+export function piecesOf(block: string): Piece[] {
   const pieces: Piece[] = [];
   // Empty lines and comments belong to the value before them only when more of it follows.
   let waiting = "";

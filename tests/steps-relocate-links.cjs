@@ -259,7 +259,8 @@ const unresolvedLinks = (env) => {
   const out = [];
   for (const [path, text] of env.contents) {
     if (!path.endsWith('.md')) continue;
-    const body = text.replace(/^---\n[\s\S]*?\n---\n/, '').replace(/`[^`]*`/g, '');
+    // The list of a map that keeps its own data follows the map, which these tests do not save.
+    const body = text.replace(/^---\n[\s\S]*?\n---\n/, '').replace(/<!-- visual-agent-map:contents:start[\s\S]*?contents:end -->/, '').replace(/`[^`]*`/g, '');
     for (const match of body.matchAll(/!?\[\[([^\]|#\n]+)/g)) if (!env.app.metadataCache.getFirstLinkpathDest(match[1].trim())) out.push([path, match[1]]);
   }
   return out;

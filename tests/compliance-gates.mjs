@@ -53,7 +53,7 @@ const b = /\\u0000/;
 });
 
 test('artifact gate rejects invalid manifests, version drift and missing distribution files', async () => {
-  const files = ['main.js', 'manifest.json', 'styles.css', 'README.md', 'README.zh-TW.md', 'INSTALL.md', 'LICENSE', 'NOTICE', 'LICENSES/AGPL-3.0-only.txt', 'LICENSES/Apache-2.0.txt', 'LICENSES/ASSET-ATTRIBUTIONS.md', 'scripts/prepare-release-source.mjs', '.github/workflows/release.yml', 'response-schema.json', 'package.json', 'package-lock.json', 'versions.json'];
+  const files = ['main.js', 'manifest.json', 'styles.css', 'README.md', 'README.zh-TW.md', 'INSTALL.md', 'LICENSE', 'NOTICE', 'LICENSES/AGPL-3.0-only.txt', 'LICENSES/Apache-2.0.txt', 'LICENSES/ASSET-ATTRIBUTIONS.md', '.github/workflows/release.yml', 'response-schema.json', 'package.json', 'package-lock.json', 'versions.json'];
   const parent = mkdtempSync(join(tmpdir(), 'vam-compliance-'));
   let count = 0;
   // Each case gets its own directory (a copy-on-write clone where the file system has one, a plain copy otherwise; the case only ever writes to the copy), so the cases run side by side.
@@ -76,6 +76,7 @@ test('artifact gate rejects invalid manifests, version drift and missing distrib
   }
   cases.push({ change: directory => writeFileSync(join(directory, 'main.js'), `${readFileSync(join(directory, 'main.js'), 'utf8')}\n//${'x'.repeat(5 * 1024 * 1024)}`), message: 'over the 5 MB the Obsidian scan allows' });
   cases.push({ change: directory => { const path = join(directory, 'NOTICE'); writeFileSync(path, `${readFileSync(path, 'utf8')}One more line.\n`); }, message: 'main.js is missing the complete NOTICE text' });
+  cases.push({ change: directory => { const path = join(directory, '.github/workflows/release.yml'); writeFileSync(path, readFileSync(path, 'utf8').replace('styles.css --title', 'styles.css LICENSE --title')); }, message: 'A release carries exactly main.js, manifest.json, styles.css' });
   try {
     const intact = await run(prepare()); assert.equal(intact.status, 0, intact.stderr);
     // The hand-made opening-screen example (testData: true) may be in a candidate build, never in a release.

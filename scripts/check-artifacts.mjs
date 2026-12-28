@@ -28,7 +28,7 @@ if (!/^\d+\.\d+\.\d+$/.test(manifest.version)) throw new Error("manifest.json ve
 if (versions[manifest.version] !== manifest.minAppVersion) throw new Error("versions.json must map the current release to manifest.minAppVersion.");
 
 for (const path of ["README.zh-TW.md", "INSTALL.md"]) if (!existsSync(path)) throw new Error(`Missing distribution document: ${path}`);
-for (const path of ["LICENSES/Apache-2.0.txt", "LICENSES/AGPL-3.0-only.txt", "LICENSES/ASSET-ATTRIBUTIONS.md", "NOTICE", "scripts/prepare-release-source.mjs"]) {
+for (const path of ["LICENSES/Apache-2.0.txt", "LICENSES/AGPL-3.0-only.txt", "LICENSES/ASSET-ATTRIBUTIONS.md", "NOTICE"]) {
   if (!existsSync(path)) throw new Error(`Missing license/distribution support file: ${path}`);
 }
 if (packageJson.license !== "AGPL-3.0-only" || packageLock.packages?.["" ]?.license !== "AGPL-3.0-only") {
@@ -52,14 +52,8 @@ if (!productionBundle.includes(`${expectedChannelMarker} — AGPL-3.0-only. Corr
   throw new Error("main.js must contain the exact Corresponding Source offer for its build channel.");
 }
 const releaseWorkflow = readFileSync(".github/workflows/release.yml", "utf8");
-for (const marker of ["npm run release:source", "LICENSE NOTICE", "source.tar.gz.sha256"]) {
-  if (!releaseWorkflow.includes(marker)) throw new Error(`Release workflow is missing ${marker}.`);
-}
-const releaseBuilder = readFileSync("scripts/prepare-release-source.mjs", "utf8");
-for (const marker of ['"archive"', 'createHash("sha256")', "manifest.version !== version", "writeFileSync(`${output}.sha256`"]) {
-  if (!releaseBuilder.includes(marker)) throw new Error(`Corresponding Source builder is missing ${marker}.`);
-}
-if (/agents-spec|product-intelligence|exchange-snapshot/.test(releaseBuilder)) throw new Error("The public source archive builder must not reference private corpus paths.");
+const released = /^ *gh release create "\$GITHUB_REF_NAME" (.*?) --title/m.exec(releaseWorkflow)?.[1];
+if (released !== required.join(" ")) throw new Error(`A release carries exactly ${required.join(", ")}: the Obsidian scan warns about any other file.`);
 const buildStep = releaseWorkflow.indexOf("Build the release distribution files");
 const testStep = releaseWorkflow.indexOf("Test release notice and product behavior");
 const artifactStep = releaseWorkflow.indexOf("Verify release artifacts");

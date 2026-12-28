@@ -9,7 +9,6 @@
     "build": "node scripts/build-product.mjs",
     "dev:evidence": "node scripts/dev-metrics.mjs --evidence",
     "check:artifacts": "node scripts/check-artifacts.mjs",
-    "release:source": "node scripts/prepare-release-source.mjs",
     "check:i18n": "node scripts/check-i18n.mjs",
     "i18n:set": "node scripts/i18n-set.mjs",
     "test:vault": "npm run test:ui:prepare",

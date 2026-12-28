@@ -114,6 +114,7 @@ import { standardTemplate, type DetailTemplate } from "./ai/detail-templates";
 import { DETAIL_AI_HASH_KEY, newSummaryFields, readSummaryHashes, readDetailAiHash } from "./core/detail-ai-hash";
 import { readableNote, withOwnFootnotes } from "./core/moved-footnotes";
 import { CardStore } from "./core/card-store";
+import { hasOwnStamp } from "./core/card-props";
 import { useCardStore } from "./core/card-vault";
 import { CheckedTexts } from "./core/checked-texts";
 import { NoteUserWords, type WordsOptions } from "./core/note-user-words";
@@ -394,7 +395,7 @@ export class Repository {
     // The vault as the card store writes to it: guarded like any other, but each file as it is on disk.
     const cards = new CardStore(app, (file, change, asked) => {
       if (spared(asked)) this.viewportChanges.add(change);
-      const vault = guardWrites(app.vault, VAULT_WRITES, stopped, message, recovery, recoveryErrors, undefined, spared);
+      const vault = guardWrites(app.vault, VAULT_WRITES, stopped, message, { recovery, recoveryErrors, spared });
       return vault.process(file, change);
     });
     this.cards = cards;
@@ -403,29 +404,15 @@ export class Repository {
         get(object, property) {
           const value = Reflect.get(object, property, object) as unknown;
           if (property === "vault")
-            return guardWrites(
-              value as object,
-              VAULT_WRITES,
-              stopped,
-              message,
+            return guardWrites(value as object, VAULT_WRITES, stopped, message, {
               recovery,
               recoveryErrors,
-              noteGuard ? () => noteGuard : undefined,
+              noteGuard: noteGuard && (() => noteGuard),
               spared,
               cards
-            );
+            });
           if (property === "fileManager")
-            return guardWrites(
-              value as object,
-              FILE_MANAGER_WRITES,
-              stopped,
-              message,
-              undefined,
-              undefined,
-              undefined,
-              undefined,
-              cards
-            );
+            return guardWrites(value as object, FILE_MANAGER_WRITES, stopped, message, { cards });
           return value;
         }
       });
@@ -1102,7 +1089,7 @@ export class Repository {
     // Headings stay in the language the note was written in (a language switch never relabels it), but for `structure`.
     const derived = keepDetailLead(
       localizeHeadings(
-        withReferenceLinks(body, fm, language, note),
+        withReferenceLinks(body, fm, language, hasOwnStamp(frontmatter(content)) ? "" : note),
         structure ? this.headingsFor(language) : writtenHeadingSet(content, this.headingsFor(textLanguage))
       ),
       note
@@ -2245,7 +2232,7 @@ export class Repository {
       if (sources.some(path => rebase(path) !== path)) patch.sourcePaths = sources.map(rebase);
       if (!Object.keys(patch).length) return content;
       // As the write leaves it: a card's note is stored without what its map file keeps, and undoing compares with that.
-      const text = this.cards.settled(file.path, this.patchedNote(file.path, content, patch, {}));
+      const text = this.cards.settled(file.path, this.patchedNote(file.path, content, patch, {}), content);
       recordPrior(this.cards.settled(file.path, content), text);
       return text;
     });
@@ -2454,7 +2441,7 @@ export class Repository {
       splitFrontmatter(result).body === splitFrontmatter(content).body
     )
       return null;
-    return this.cards.settled(file.path, result);
+    return this.cards.settled(file.path, result, content);
   }
 
   private derivedBody(

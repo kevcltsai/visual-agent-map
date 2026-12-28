@@ -31,17 +31,23 @@ export interface NoteWriteGuard {
   acceptsHistory?: (file: TFile, current: string) => boolean;
 }
 
+/** What a guarded write goes through besides the check that the plugin still runs. */
+export interface WriteRules {
+  recovery?: VaultWriteRecovery;
+  recoveryErrors?: { conflict: () => Error; backup: () => Error; saveOpenEditors: (file: TFile) => Promise<void> };
+  noteGuard?: () => NoteWriteGuard | undefined;
+  /** Whether this change may still finish after the plugin stopped. */
+  spared?: (change: unknown) => boolean;
+  cards?: CardStore;
+}
+
 /** A view of `target` whose write methods throw once `disposed()` is true; reads and everything else pass through. */
 export function guardWrites<T extends object>(
   target: T,
   writes: Set<string>,
   disposed: () => boolean,
   message: () => string,
-  recovery?: VaultWriteRecovery,
-  recoveryErrors?: { conflict: () => Error; backup: () => Error; saveOpenEditors: (file: TFile) => Promise<void> },
-  noteGuard?: () => NoteWriteGuard | undefined,
-  spared?: (change: unknown) => boolean,
-  cards?: CardStore
+  { recovery, recoveryErrors, noteGuard, spared, cards }: WriteRules = {}
 ): T {
   return new Proxy(target, {
     get(object, property) {
@@ -71,7 +77,7 @@ export function guardWrites<T extends object>(
                 const file = args[0];
                 const change = args[1] as (content: string) => string;
                 args[1] = (current: string) =>
-                  guard(file, current, cards?.active ? text => cards.settled(file.path, change(text)) : change);
+                  guard(file, current, cards?.active ? text => cards.settled(file.path, change(text), text) : change);
               }
               if (cards?.active && args[0].extension === "md")
                 return cards.write(args[0], args[1] as (content: string) => string);

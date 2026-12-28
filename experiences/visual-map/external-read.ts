@@ -1,9 +1,8 @@
 import { abortError as aborted } from "../../core/abort";
 import { mapPool, NOTE_READS } from "../../core/map-pool";
 import { legacyNoteWithoutManaged } from "../../core/legacy-ai-card";
-import { readCardData, readNoteText, withoutCardBlock, type CardProps } from "../../core/card-data";
+import { mapCards, readCardData, readNoteText, withoutCardBlock, type CardProps } from "../../core/card-data";
 import { isMapFile, noteAuthor } from "../../core/note-author";
-import { frontmatter } from "../../core/repository-frontmatter";
 import {
   AUTHOR_ORDER,
   notePicker,
@@ -113,7 +112,7 @@ class FolderMaps {
     const cards = this.cards.get(map.relative) ?? this.read(map);
     this.cards.set(map.relative, cards);
     try {
-      const props = (await cards).get(String(frontmatter(content)["node-id"]));
+      const props = (await cards).get(note.relative.split("/").slice(-2).join("/"));
       return props ? readNoteText(content, props) : content;
     } catch {
       return content;
@@ -122,7 +121,13 @@ class FolderMaps {
 
   private async read(map: ExternalFile): Promise<ReadonlyMap<string, CardProps>> {
     try {
-      return readCardData(await readExternalFile(map.absolute, this.listing.real)).cards;
+      const text = await readExternalFile(map.absolute, this.listing.real);
+      const { cards } = readCardData(text);
+      // By the place of the note, as in this vault: its own `node-id` may be another card's. The folder read may lie anywhere in its vault.
+      const at = (path: string): string => path.split("/").slice(-2).join("/");
+      return new Map(
+        mapCards(text).nodes.flatMap(({ id, path }) => (cards.has(id) ? [[at(path), cards.get(id)!]] : []))
+      );
     } catch {
       return new Map();
     }

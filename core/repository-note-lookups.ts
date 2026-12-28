@@ -1,3 +1,4 @@
+import { hasOwnStamp } from "./card-props";
 import type { App, TFile } from "obsidian";
 import type { LinkIndex } from "./link-index";
 import { mapPool, NOTE_READS } from "./map-pool";
@@ -39,8 +40,8 @@ export async function notesLinkedToMaps(
     const known = index.known(file) ?? (await index.read(file)),
       references = known.properties["agent-map-references"];
     // A note whose map keeps its data has the link in its text only.
-    if (Array.isArray(references) ? references.some(linksToMap) : targets.some(target => known.links.includes(target)))
-      found.push(file.path);
+    const inText = !hasOwnStamp(known.properties) && targets.some(target => known.links.includes(target));
+    if (Array.isArray(references) ? references.some(linksToMap) : inText) found.push(file.path);
   }
   return found;
 }

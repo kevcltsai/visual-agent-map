@@ -163,13 +163,7 @@ export class BookChapterRewrite {
     void this.host.entry(async () => {
       const read = await Promise.all(
         pages.map(async page => {
-          const file = this.host.app.vault.getAbstractFileByPath(page.path);
-          const raw =
-            file instanceof TFile
-              ? await cardVault(this.host.app)
-                  .read(file)
-                  .catch(() => null)
-              : null;
+          const raw = await this.pageRaw(page.path);
           return { ...page, raw };
         })
       );
@@ -358,13 +352,7 @@ export class BookChapterRewrite {
     if (!path || refusedWithoutWeb(this.host.plugin.settings ?? {})) return;
     void this.host.entry(async () => {
       // A chapter the reader's hand has been on is not overwritten without a question (decision G): the bar asks once, bound to this text.
-      const file = this.host.app.vault.getAbstractFileByPath(node.path);
-      const raw =
-        file instanceof TFile
-          ? await cardVault(this.host.app)
-              .read(file)
-              .catch(() => null)
-          : null;
+      const raw = await this.pageRaw(node.path);
       if (raw !== null) {
         // A kept text the program wrote itself ("accept as it is") holds no edits: the rerun is the reader's ask, no question.
         // The reader's own notes (==text==%%備註#n：…%%) are edits: the rewrite would drop them, so it asks (owner rule: keep what the reader wrote).
@@ -398,13 +386,7 @@ export class BookChapterRewrite {
         this.rerunAsk = null;
         void this.host.entry(async () => {
           const node = this.host.session.map?.nodes.find(item => item.id === ask.nodeId);
-          const file = node ? this.host.app.vault.getAbstractFileByPath(node.path) : null;
-          const raw =
-            file instanceof TFile
-              ? await cardVault(this.host.app)
-                  .read(file)
-                  .catch(() => null)
-              : null;
+          const raw = await this.pageRaw(node?.path);
           // The text changed since the question: it expires, nothing is rewritten.
           if (raw === null || integrityFpRaw(raw) !== ask.fp) return;
           await this.host.review.rerun(path, ask.nodeId, { operation: crypto.randomUUID(), fingerprint: ask.fp });

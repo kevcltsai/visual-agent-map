@@ -34,6 +34,20 @@ test('what the note says itself wins over what the map keeps', () => {
   assert.equal(data.joinNote(note, { status: ' idea', 'research-overview': ' true' }), '---\nagent-map-node: true\nstatus: completed\nresearch-overview: true\n---\n# T\n');
 });
 
+test('the user\'s own status or model stands in the note, VAM reads its own beside it, and a write puts the user\'s back at its place', () => {
+  const note = '---\nagent-map-node: true\nstatus: done\ntags: [a]\nmodel: Tesla\nmine: |\n  x\n---\n# T\n';
+  const kept = { status: ' completed', model: ' gpt', 'model-source': ' card', 'last-error': ' e' }, eol = text => text.replace(/\n/g, '\r\n');
+  for (const [text, own] of [[note, plain], [eol(note), plain]]) {
+    const read = data.readNoteText(text, kept), front = plain(obsidian.parseYaml(read.split(/^---\r?$/m)[1].replace(/\r/g, '')));
+    assert.equal(front.status, 'completed'); assert.equal(front.model, 'gpt'); assert.deepEqual(front.tags, ['a']);
+    assert.deepEqual(own(data.splitNote(read)), { note: text, props: kept }); assert.equal(data.settledNote(read), read);
+    // VAM changes its own; the user's is not touched.
+    assert.deepEqual(own(data.splitNote(read.replace('status: completed', 'status: error'))), { note: text, props: { ...kept, status: ' error' } });
+  }
+  assert.equal(data.splitNote(data.readNoteText(note, {})).note, note);
+  assert.match(data.readNoteText(note, {}), /^model: Tesla$/m, 'nothing of VAM to stand beside it');
+});
+
 const MAP = '---\nvisual-agent-map: true\n---\n# M\n\n```agent-map\n{"version": 1}\n```\n';
 test('a write to the map file changes the named properties of the named cards and no other byte', () => {
   assert.equal(data.readCardData(MAP).state, 'none');
@@ -81,11 +95,16 @@ test('1,000 made-up notes: the same text back, with CRLF and with a byte order m
 test('every property VAM reads or writes on a card has a place', () => {
   const known = new Set([...props.KEPT_PROPS, ...props.MOVED_PROPS, ...props.DROPPED_PROPS]);
   // Not on a card's note: the map file's own, words of other lists, and the marks of old AI cards (see isLegacyAiProps).
-  const other = new Set(['visual-agent-map', 'map-sources', 'ai-card', 'ai-update-mode', 'aliases', 'tags', 'cssclass']);
+  const other = new Set(['visual-agent-map', 'agent-map-cards-back', 'map-sources', 'ai-card', 'ai-update-mode', 'aliases', 'tags', 'cssclass']);
   const missing = new Set();
   const walk = dir => fs.readdirSync(path.join(root, dir), { withFileTypes: true }).flatMap(item => ['node_modules', 'tests', 'scripts'].includes(item.name) || item.name.startsWith('.') ? [] : item.isDirectory() ? walk(path.join(dir, item.name)) : item.name.endsWith('.ts') ? [path.join(dir, item.name)] : []);
   for (const file of walk('.')) {
     const text = fs.readFileSync(path.join(root, file), 'utf8');
+    // Names in a constant, the keys handed over in a list, and the ones put together (`plain-hash-${tab}`).
+    const front = /\b(?:fm|frontmatter|setFrontmatterKeys)\b/.test(text);
+    if (front) for (const [, key] of text.matchAll(/\b[A-Z_]*(?:KEY|PROP)\s*(?::\s*\w+)?=\s*"([a-z]+(?:-[a-z]+)+)"/g)) if (!known.has(key) && !other.has(key)) missing.add(`${key} (${file})`);
+    for (const [call] of text.matchAll(/setFrontmatterKeys\([^;]*;/g)) for (const [, key] of call.matchAll(/(?:^|[{,\[])\s*"([a-z][a-z-]*)"\]?\s*:/g)) if (!known.has(key) && !other.has(key)) missing.add(`${key} (${file})`);
+    if (front) for (const [, key] of text.matchAll(/(?:\w+: |\bfm\[)`([a-z]+(?:-[a-z]+)*-)\$\{/g)) if (!key.startsWith('plain-') && key !== 'book-') missing.add(`${key} (${file})`);
     for (const [, key] of text.matchAll(/\b(?:fm|frontmatter|front|metadata|properties)\??\.?\["([a-z][a-z-]*)"\]/g)) if (!known.has(key) && !other.has(key) && !/^(?:living-node-|ai-run-|plain-)/.test(key)) missing.add(`${key} (${file})`);
   }
   assert.deepEqual([...missing], [], 'say in core/card-props.ts where it belongs');
@@ -132,5 +151,26 @@ test('no new place reads or writes the note of a card past the store', () => {
     if (plainOnes.length && !listed.delete(file)) open.push(`${file}: ${plainOnes[0][0]}`);
   }
   assert.deepEqual(open, [], 'read and write a card through repo.app or cardVault(app), or say in PLAIN why the plain vault is right');
+  assert.deepEqual([...listed], [], 'these no longer do: take them off the list');
+});
+
+// The index of Obsidian has a note as its file is: what the map keeps is not in it.
+const INDEXED = {
+  'experiences/note-export/cards.ts': 'without `updated` the time of the file is taken',
+  'experiences/visual-map/note-backup.ts': 'without `topic-id` it takes `agent-map-id`',
+  'repository.ts': '`topic-id` is taken from a whole note further down'
+};
+test('no property that the map keeps is read from the index of Obsidian', () => {
+  const listed = new Set(Object.keys(INDEXED)), open = [];
+  const files = require('node:child_process').execFileSync('git', ['ls-files', '*.ts'], { cwd: root, encoding: 'utf8' }).trim().split('\n');
+  const names = [...props.MOVED_PROPS, ...props.DROPPED_PROPS].filter(name => name !== 'title');
+  for (const file of files) {
+    if (/^(?:tests|scripts)\/|\.d\.ts$|\.generated\.ts$|^core\/card-/.test(file)) continue;
+    const text = fs.readFileSync(path.join(root, file), 'utf8').replace(/^\s*(?:\/\/|\*|\/\*).*$/gm, '');
+    // The property is asked for within a few lines of the index.
+    const found = [...text.matchAll(/get(?:File)?Cache\(/g)].flatMap(({ index }) => names.filter(name => new RegExp(`\\.${name}\\b|"${name}"`).test(text.slice(index, index + 500))));
+    if (found.length && !listed.delete(file)) open.push(`${file}: ${found[0]}`);
+  }
+  assert.deepEqual(open, [], 'ask cardProperties (core/card-vault.ts), or say in INDEXED why the index is right');
   assert.deepEqual([...listed], [], 'these no longer do: take them off the list');
 });

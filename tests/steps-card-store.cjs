@@ -231,3 +231,134 @@ test('a map file nobody can read: its cards read as before, also after a restart
   await again.updateNote(s.notes[0], { lastError: 'x', status: 'error' }); assert.match(s.contents.get(s.notes[0]), PROGRAM); assert.equal(s.contents.get(s.path), broken);
   s.contents.set(s.path, good); again.cards.touch(s.path); assert.equal((await again.readNote(s.notes[0])).lastError, 'x');
 });
+
+const cleaned = async s => { for (const note of s.notes) await s.repo.updateNote(note, { visualMode: 'on' }); return without(await s.repo.readNote(s.notes[0])); };
+const noBlock = text => text.replace(/\n%%[\s\S]*$/, '\n');
+
+test('a note that is written while its branch leaves the map keeps everything: the other write waited for its turn', async () => {
+  const s = await setup({ cards: 6 }); await cleaned(s);
+  const folder = s.app.vault.getAbstractFileByPath(s.path.replace('/Map.md', '/Notes'));
+  for (const note of s.notes) {
+    const giving = s.repo.cards.giveBack(note === s.notes[0] ? s.app.vault.getAbstractFileByPath(note) : folder);
+    const writing = s.repo.updateNote(note, { lastError: 'meanwhile', status: 'error' });
+    await Promise.all([giving, writing]);
+    assert.match(s.contents.get(note), PROGRAM, note); assert.match(s.contents.get(note), /meanwhile/);
+    s.repo.cards.stays(folder); await s.repo.updateNote(note, { visualMode: 'off' });
+  }
+});
+
+test('a note that cannot be written keeps its line in the map, and the others get their data; the line goes when its note has it', async () => {
+  const s = await setup(); await cleaned(s);
+  const { process } = s.app.vault, failed = []; s.repo.cards.failed = at => failed.push(at);
+  s.app.vault.process = async (file, change) => { if (file.path === s.notes[0]) throw new Error('locked'); return process(file, change); };
+  let atWrite; const seen = s.repo.updateMap(s.path, map => { map.nodes = []; }); await seen; atWrite = readCardData(s.contents.get(s.path)).cards.size;
+  await new Promise(done => setTimeout(done, 30)); s.app.vault.process = process;
+  assert.ok(atWrite >= 1); assert.deepEqual(failed, [s.notes[0]]);
+  assert.match(s.contents.get(s.notes[1]), PROGRAM); assert.match(s.contents.get(s.notes[2]), PROGRAM);
+  assert.equal(readCardData(s.contents.get(s.path)).cards.size, 1);
+});
+
+test('stopped between the map and the notes of cards that left it: the map still has their data', async () => {
+  const s = await setup(); await cleaned(s); const { process } = s.app.vault;
+  s.app.vault.process = async (file, change) => { if (file.path !== s.path) throw new Error('stopped'); return process(file, change); };
+  s.repo.cards.failed = () => {}; await s.repo.updateMap(s.path, map => { map.nodes.shift(); }); s.app.vault.process = process;
+  assert.equal(readCardData(s.contents.get(s.path)).cards.size, 3);
+});
+
+test('given back to the notes on another computer while a note was on its way here: nothing turns into the new kind again, and the note has its data', async () => {
+  const s = await setup(), was = await cleaned(s), { process } = s.app.vault;
+  const back = noBlock(s.contents.get(s.path)).replace('---\n', '---\nagent-map-cards-back: 1\n');
+  s.app.vault.process = async (file, change) => { const text = await process(file, change); if (file.path === s.notes[0]) s.contents.set(s.path, back); return text; };
+  await s.repo.updateNote(s.notes[0], { lastError: 'x', status: 'error' }); s.app.vault.process = process; s.repo.cards.touch(s.path);
+  assert.equal(readCardData(s.contents.get(s.path)).state, 'none'); assert.match(s.contents.get(s.notes[0]), PROGRAM);
+  const note = await restart(s).readNote(s.notes[0]); assert.equal(note.lastError, 'x'); assert.equal(note.detailAiHash, was.detailAiHash);
+});
+
+test('given back on another computer and the map arrives first: the notes read from the copy until their own arrive, no file is written, and what they say wins', async () => {
+  const s = await setup(), was = await cleaned(s), copy = s.contents.get(s.path);
+  const back = noBlock(copy).replace('---\n', '---\nagent-map-cards-back: 1\n');
+  for (const repo of [s.repo, restart(s)]) {
+    repo.cards.spare = async () => copy; s.contents.set(s.path, back); repo.cards.touch(s.path); const before = new Map(s.contents);
+    assert.deepEqual(without(await repo.readNote(s.notes[0])), was); await repo.readMap(s.path); assert.deepEqual([...s.contents], [...before]);
+  }
+  // The other computer's note arrives: it holds its record, so the copy says nothing any more, also not of what was taken away there.
+  const { joinNote } = load('core/card-data.ts', { obsidian });
+  s.change(s.notes[0], joinNote(s.contents.get(s.notes[0]), { status: ' error' })); const note = await s.repo.readNote(s.notes[0]);
+  assert.equal(note.status, 'error'); assert.equal(note.detailAiHash, '');
+  // Written here before it arrived: whole, in the note.
+  await s.repo.updateNote(s.notes[1], { lastError: 'y', status: 'error' }); assert.match(s.contents.get(s.notes[1]), PROGRAM); assert.equal(s.contents.get(s.path), back);
+});
+
+test('an older map file over the new one: what is still in memory is newer than any copy, and lines that are gone are read all the same', async () => {
+  const s = await setup(); await cleaned(s); const copy = s.contents.get(s.path);
+  await s.repo.updateNote(s.notes[0], { lastError: 'newest', status: 'error' }); const was = without(await s.repo.readNote(s.notes[0])), whole = s.contents.get(s.path);
+  for (const spare of [undefined, async () => copy]) {
+    s.repo.cards.spare = spare; s.change(s.path, noBlock(copy)); assert.deepEqual(without(await s.repo.readNote(s.notes[0])), was);
+    await s.repo.updateViewport(s.path, { x: Math.random(), y: 0, zoom: 1 }); assert.deepEqual(without(await restart(s).readNote(s.notes[0])), was);
+  }
+  // A block with fewer lines, as an older copy of the same map has it.
+  s.change(s.path, whole.replace(/^\{"id".*\n/m, '')); assert.deepEqual(without(await s.repo.readNote(s.notes[0])), was);
+  const again = restart(s); again.cards.spare = async () => whole; assert.deepEqual(without(await again.readNote(s.notes[0])), was);
+  await again.updateNote(s.notes[0], { visualMode: 'off' }); assert.equal((await restart(s).readNote(s.notes[0])).lastError, 'newest');
+});
+
+test('one file that cannot be read does not hide the other maps, and is read again', async () => {
+  const s = await setup(), was = await cleaned(s), { cachedRead } = s.app.vault, repo = restart(s); let left = 1;
+  await s.app.vault.create('A/Map.md', '---\nvisual-agent-map: true\n---\n');
+  s.app.vault.cachedRead = async file => { if (file.path.endsWith('Map.md') && left-- > 0) throw new Error('busy'); return cachedRead(file); };
+  await repo.readNote(s.notes[0]); assert.deepEqual(without(await repo.readNote(s.notes[0])), was);
+});
+
+test('a map that is moved while it is written: what the write brought is in the file at its new place', async () => {
+  const s = await setup(); await cleaned(s); const to = s.path.replace('Map.md', 'Moved.md'), { process } = s.app.vault; let moved = false;
+  s.app.vault.process = async (file, change) => { const text = await process(file, change); if (!moved && file.path === s.path) { moved = true; await s.app.vault.rename(file, to); s.repo.cards.renamed(s.path, to); await s.repo.readNote(s.notes[1]); } return text; };
+  await s.repo.updateNote(s.notes[0], { lastError: 'one', status: 'error' });
+  await s.repo.updateNote(s.notes[0], { lastError: 'two', status: 'error' }); s.app.vault.process = process;
+  assert.match(s.contents.get(to), /two/); assert.doesNotMatch(s.contents.get(s.notes[0]), PROGRAM);
+});
+
+test('a map that is deleted past VAM while a note is written: the note has it all', async () => {
+  const s = await setup(); await cleaned(s); const { process } = s.app.vault;
+  s.app.vault.process = async (file, change) => { const text = await process(file, change); if (file.path === s.notes[0]) { s.contents.delete(s.path); s.files.delete?.(s.path); s.app.vault.getAbstractFileByPath(s.path) && await s.app.vault.adapter.remove?.(s.path); } return text; };
+  const lookup = s.app.vault.getAbstractFileByPath; s.app.vault.getAbstractFileByPath = at => at === s.path && !s.contents.has(at) ? null : lookup(at);
+  await s.repo.updateNote(s.notes[0], { lastError: 'x', status: 'error' }); s.app.vault.process = process;
+  assert.match(s.contents.get(s.notes[0]), PROGRAM); assert.match(s.contents.get(s.notes[0]), /last-error: x/);
+});
+
+test('a note renamed twice before its map knows, each time said by VAM and by the vault', async () => {
+  const s = await setup(), was = await cleaned(s), { cards } = s.repo, names = [s.notes[0], s.notes[0].replace('卡 0', 'B'), s.notes[0].replace('卡 0', 'C')];
+  for (const [from, to] of [[0, 1], [1, 2]]) { await s.app.vault.rename(s.repo.file(names[from]), names[to]); cards.renamed(names[from], names[to]); cards.renamed(names[from], names[to]); }
+  assert.deepEqual(without(await s.repo.readNote(names[2])), was);
+});
+
+test('only the map part of a file is damaged: what puts it back leaves the newer card data in it', async () => {
+  const s = await setup(); await cleaned(s); const copy = s.contents.get(s.path);
+  await s.repo.updateNote(s.notes[0], { lastError: 'newest', status: 'error' });
+  for (const repo of [s.repo, restart(s)]) {
+    s.contents.set(s.path, s.contents.get(s.path).replace('"nodes"', '"nodes')); repo.cards.touch(s.path); await repo.readNote(s.notes[1]);
+    await repo.app.vault.process(repo.file(s.path), () => copy); assert.equal((await restart(s).readNote(s.notes[0])).lastError, 'newest');
+  }
+});
+
+test('the properties of a card from the index of Obsidian have what the map keeps; a value of the user\'s own does not stand in for it', async () => {
+  const s = await setup(), { cardProperties } = load('core/card-vault.ts', { obsidian }); assert.ok(cardProperties);
+  await cleaned(s); await s.repo.updateNote(s.notes[0], { pipelineStage: 'written' });
+  assert.equal(s.repo.cards.properties(s.notes[0], {}).status, 'completed');
+  const both = s.repo.cards.properties(s.notes[0], { status: 'done', summary: 'x' }); assert.equal(both.status, 'completed'); assert.equal(both.summary, 'x');
+  assert.equal(s.repo.cards.properties(s.notes[0], { status: 'error' }).status, 'error');
+});
+
+test('the user writes `status: done` in a clean note: VAM reads its own, and both are there after the next write', async () => {
+  const s = await setup(), was = await cleaned(s), note = s.notes[0];
+  s.contents.set(note, s.contents.get(note).replace('---\n', '---\nstatus: done\n')); assert.deepEqual(without(await s.repo.readNote(note)), was);
+  await s.repo.updateNote(note, { lastError: 'x', status: 'error' }); assert.match(s.contents.get(note), /^status: done$/m); assert.doesNotMatch(s.contents.get(note), /vam-keeps/);
+  assert.equal((await restart(s).readNote(note)).status, 'error');
+});
+
+test('a rename that fails after a note was written again: the map has its old name and paths, and the card data written meanwhile', async () => {
+  const s = await setup(); await cleaned(s); const { repo } = s, rebuild = repo.rebuildDerivedData.bind(repo); let once = true;
+  repo.rebuildDerivedData = async scope => { if (!once) return rebuild(scope); once = false; await repo.updateNote(s.notes[0].replace('/圖/', '/新名/'), { lastError: 'meanwhile', status: 'error' }); throw new Error('later step'); };
+  await assert.rejects(repo.renameTopic(s.path, '新名'), error => /later step/.test(error.message) && !/rollback also failed/.test(error.message));
+  const doc = await restart(s).readMap(s.path); assert.equal(doc.title, '圖'); assert.deepEqual(Array.from(doc.nodes, node => node.path), Array.from(s.notes));
+  assert.equal((await restart(s).readNote(s.notes[0])).lastError, 'meanwhile');
+});

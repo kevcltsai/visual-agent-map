@@ -171,12 +171,12 @@ function writtenReferences(body: string): string[] {
     .filter(line => !sources.some(label => line.startsWith(label)));
 }
 
-/** `was`: the text that still has its block of references, when `body` was taken out of it without. */
+/** `was`: the text with its block of references, for a note that has them nowhere else (see {@link writtenReferences}). */
 export function withReferenceLinks(
   body: string,
   fm: Record<string, unknown>,
   language: NoteLanguage,
-  was = body
+  was = ""
 ): string {
   const sources = Array.isArray(fm["source-notes"]) ? fm["source-notes"].map(String).filter(Boolean) : [];
   const relationships = Array.isArray(fm["agent-map-references"])

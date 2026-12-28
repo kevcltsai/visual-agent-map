@@ -754,7 +754,7 @@ export class ChatActionWriter {
           said: run.message ?? "",
           kept: found => (kept = found)
         });
-        next = settledCard(this.app, source.file.path, next);
+        next = settledCard(this.app, source.file.path, next, source.text);
         const card = this.map?.nodes.find(item => item.path === editKey);
         const edited = async (): Promise<ChatOutcome> => {
           const drawn = storedNote(action.replace, next.slice(at, next.length - tail), next);

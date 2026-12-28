@@ -1,6 +1,7 @@
 // Every way that writes the map file is listed here, with what it does to the cards. The words of the user on a bracket, a frame or a
 // text block were forgotten on one way after the other (PRs 950 and 951 the same morning), because nobody had the list. A new
 // write fails here until it says which; one that moves or removes cards names a scene below, which plays it on a map with such words.
+// core/card-store.ts writes the file too, but only what the map keeps of its cards, never a card.
 // The scenes do not look for the words themselves: the guard of every fixture (support-map-words.cjs) does.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');

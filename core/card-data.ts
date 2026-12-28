@@ -1,4 +1,4 @@
-import { byPropOrder, DROPPED_PROPS, isLegacyAiProps, placeOf } from "./card-props";
+import { byPropOrder, DROPPED_PROPS, isLegacyAiProps, isShared, placeOf, SHARED_PROPS } from "./card-props";
 import { frontmatter } from "./repository-frontmatter";
 
 /**
@@ -13,18 +13,28 @@ export type CardChange = Readonly<Record<string, string | null>>;
 export interface CardData {
   /** `none`: the map does not keep its own data. `damaged`: the block is cut off or has lines nobody can read. */
   state: "none" | "whole" | "damaged";
-  cards: Map<string, CardProps>;
+  cards: ReadonlyMap<string, CardProps>;
   /** Which time the map was set to keep its own data: an older copy of it is told by a lower number. */
   round: number;
 }
 
 /** The number behind the name counts how often the map was set to keep its own data (see {@link CardData.round}). */
-const OPEN = /^```agent-map-cards(?:[ \t]+(\d+))?[ \t]*\r?\n/m;
+const FENCE = "```agent-map-cards";
+const OPEN = /```agent-map-cards(?:[ \t]+(\d+))?[ \t]*\r?\n/y;
 const CLOSE = /^```[ \t]*$/m;
+/** The opening fence at the start of a line. Every write of a map looks for it, so the long text before it is only skimmed. */
+function openFence(content: string): RegExpExecArray | null {
+  for (let at = content.indexOf(FENCE); at >= 0; at = content.indexOf(FENCE, at + 1)) {
+    OPEN.lastIndex = at;
+    const open = at === 0 || content[at - 1] === "\n" ? OPEN.exec(content) : null;
+    if (open) return open;
+  }
+  return null;
+}
 
 /** Where the lines of the block are; `end` is the start of its closing fence, or -1 when the file ends before it. */
 function blockOf(content: string): { start: number; end: number; round: number } | null {
-  const open = OPEN.exec(content);
+  const open = openFence(content);
   if (!open) return null;
   const start = open.index + open[0].length;
   const close = CLOSE.exec(content.slice(start));
@@ -52,24 +62,45 @@ const cardLine = (id: string, props: CardProps): string =>
     props: Object.fromEntries(Object.entries(props).sort(([a], [b]) => byPropOrder(a, b)))
   }).replace(/%(?=%)/g, "\\u0025");
 
-export function readCardData(content: string): CardData {
-  const block = blockOf(content);
+/** One write of a map asks the same text several times over; what it gets is only read. */
+function remembered<T>(read: (content: string) => T): (content: string) => T {
+  let last: { content: string; result: T }[] = [];
+  return content => {
+    const known = last.find(item => item.content === content);
+    if (known) return known.result;
+    const result = read(content);
+    last = [{ content, result }, ...last.slice(0, 1)];
+    return result;
+  };
+}
+
+const readLines = remembered((lines: string): { cards: ReadonlyMap<string, CardProps>; damaged: boolean } => {
   const cards = new Map<string, CardProps>();
-  if (!block) return { state: "none", cards, round: 0 };
-  let damaged = block.end < 0;
-  for (const line of content.slice(block.start, block.end < 0 ? undefined : block.end).split(/\r?\n/)) {
+  let damaged = false;
+  for (const line of lines.split(/\r?\n/)) {
     if (!line.trim()) continue;
     const card = readLine(line);
     if (card && !cards.has(card.id)) cards.set(card.id, card.props);
     else damaged = true;
   }
-  return { state: damaged ? "damaged" : "whole", cards, round: block.round };
-}
+  return { cards, damaged };
+});
+
+export const readCardData = remembered((content: string): CardData => {
+  const block = blockOf(content);
+  if (!block) return { state: "none", cards: new Map(), round: 0 };
+  const { cards, damaged } = readLines(content.slice(block.start, block.end < 0 ? undefined : block.end));
+  return { state: damaged || block.end < 0 ? "damaged" : "whole", cards, round: block.round };
+});
 
 /** The map file with an empty block, which makes it one that keeps its own data. */
 export function withCardBlock(content: string, round = 1): string {
   return blockOf(content) ? content : `${content.trimEnd()}\n\n%%\n\`\`\`agent-map-cards ${round}\n\`\`\`\n%%\n`;
 }
+
+/** Whether two texts of a map file are the same but for what the map keeps of its cards. */
+export const sameApartFromCards = (a: string, b: string): boolean =>
+  a === b || withoutCardBlock(a) === withoutCardBlock(b);
 
 /** The file without its card data, also when that is cut off. A line in it that is none of the program's stays. */
 export function withoutCardBlock(content: string): string {
@@ -97,10 +128,34 @@ export function keepingCardData(now: string, next: string): string {
   return made.slice(0, to.start) + now.slice(from.start, from.end) + made.slice(to.end);
 }
 
-/** The text of a card's note as it reads back after it was written. */
-export function settledNote(text: string): string {
-  const { note, props } = splitNote(text);
-  return note === text ? text : joinNote(note, props);
+interface MapCards {
+  id: string | undefined;
+  nodes: readonly { id: string; path: string }[];
+}
+/** The cards of a map file, in its order; none when nobody can read it. `id` is the map's own. */
+export const mapCards = remembered((content: string): MapCards => {
+  const open = /```agent-map\s*\n/.exec(content);
+  const start = open ? open.index + open[0].length : 0;
+  const block = open ? content.slice(start, Math.max(start, content.indexOf("\n```", start))) : undefined;
+  let map: { id?: unknown; nodes?: unknown } | null;
+  try {
+    map = JSON.parse(block ?? "") as { id?: unknown; nodes?: unknown } | null;
+  } catch {
+    map = null;
+  }
+  const nodes = Array.isArray(map?.nodes) ? (map.nodes as ({ id?: unknown; path?: unknown } | null)[]) : [];
+  return {
+    id: typeof map?.id === "string" ? map.id : undefined,
+    nodes: nodes.filter(
+      (node): node is { id: string; path: string } => typeof node?.id === "string" && typeof node.path === "string"
+    )
+  };
+});
+
+/** The text of a card's note as it reads back after it was written; `was` is what it read as before (see {@link HOLD}). */
+export function settledNote(text: string, was = ""): string {
+  const { note, props } = splitNote(withHeld(was, text));
+  return shownNote(note, props);
 }
 
 /** The properties of `props` after `change`. */
@@ -126,6 +181,7 @@ export function changeOf(before: CardProps | undefined, after: CardProps): CardC
  * returned as it is: a damaged one is put right first (its lines would be lost here).
  */
 export function writeCardData(content: string, changes: ReadonlyMap<string, CardChange>): string {
+  if (!changes.size) return content;
   const block = blockOf(content);
   if (!block || readCardData(content).state !== "whole") return content;
   const left = new Map(changes);
@@ -133,7 +189,13 @@ export function writeCardData(content: string, changes: ReadonlyMap<string, Card
   const put = (id: string, props: CardProps): void => {
     if (Object.keys(props).length) lines.push(cardLine(id, props));
   };
+  // Lines as this program writes them say whose they are at their start: only those of the changed cards are read.
+  const named = [...changes.keys()].map(id => `{"id":${JSON.stringify(id)},`);
   for (const line of content.slice(block.start, block.end).split(/\r?\n/)) {
+    if (line.startsWith('{"id":"') && !named.some(start => line.startsWith(start))) {
+      lines.push(line);
+      continue;
+    }
     const card = line.trim() ? readLine(line) : null;
     if (!card) continue;
     const change = left.get(card.id);
@@ -187,20 +249,23 @@ const headingOf = (body: string): string | undefined => /^# (.+)$/m.exec(body)?.
 export function splitNote(text: string): { note: string; props: CardProps } {
   const whole = { note: text, props: {} };
   const front = FRONT.exec(text);
-  if (!front) return whole;
-  let props: Record<string, unknown>;
-  try {
-    props = frontmatter(text.replace(/^\uFEFF/, ""));
-  } catch {
-    return whole;
-  }
-  if (!props["agent-map-node"] || isLegacyAiProps(Object.keys(props))) return whole;
+  const props = front && cardFacts(text);
+  if (!props) return whole;
   const facts = { props, heading: headingOf(text.slice(front[0].length)) };
   const eol = front[1].endsWith("\r\n") ? "\r\n" : "\n";
   const taken: Record<string, string> = {};
   let kept = "";
   let changed = false;
-  for (const { key, text: piece } of piecesOf(front[2] + eol)) {
+  const pieces = piecesOf(front[2] + eol);
+  const keptHere = (key: string): boolean => placeOf(key, facts) === "note";
+  for (const { key, text: piece } of pieces) {
+    if (key === undefined && piece.includes(HOLD)) {
+      // The user's own value comes back, unless the text has another one of theirs by now.
+      for (const { key: held, text: own } of piecesOf(piece.replace(HELD, "")))
+        if (held === undefined || props[held] === undefined || !keptHere(held)) kept += own;
+      changed = true;
+      continue;
+    }
     const place = key === undefined ? "note" : placeOf(key, facts);
     if (place === "note") kept += piece;
     else changed = true;
@@ -210,11 +275,59 @@ export function splitNote(text: string): { note: string; props: CardProps } {
   return { note: front[1] + kept.slice(0, -eol.length) + front[3] + text.slice(front[0].length), props: taken };
 }
 
+/** The properties of a note that may be split; undefined for one that is no card, or that is left as it is. */
+function cardFacts(text: string): Record<string, unknown> | undefined {
+  try {
+    const props = frontmatter(text.replace(/^\uFEFF/, ""));
+    return props["agent-map-node"] && !isLegacyAiProps(Object.keys(props)) ? props : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Whether the note itself holds a record of VAM: one that was cleaned and not written since has none. */
+export const holdsRecord = (note: string): boolean => Object.keys(splitNote(note).props).length > 0;
+
+/**
+ * A value of the user's own under a name VAM uses too (`status: done`): the text the program reads has it as a comment at its place, so
+ * VAM's own value can stand beside it, and a write puts it back as it was.
+ */
+const HOLD = "#=vam-keeps= ";
+const HELD = new RegExp(`^${HOLD}`, "gm");
+const SHARED = new RegExp(`^["']?(?:${SHARED_PROPS.join("|")})["']?[ \\t]*:`, "m");
+function shownNote(note: string, props: CardProps | undefined): string {
+  const front = FRONT.exec(note);
+  const own = front && SHARED.test(front[2]) ? cardFacts(note) : undefined;
+  if (!front || !own) return joinNote(note, props);
+  const facts = { props: own, heading: undefined };
+  const eol = front[1].endsWith("\r\n") ? "\r\n" : "\n";
+  const lines = piecesOf(front[2] + eol).map(({ key, text }) =>
+    key && isShared(key, facts) && (key === "status" || props?.[key] !== undefined)
+      ? text.replace(/^(?=.)/gm, HOLD)
+      : text
+  );
+  return joinNote(
+    front[1] + lines.join("").slice(0, -eol.length) + note.slice(front[1].length + front[2].length),
+    props
+  );
+}
+
+/** `next` with the user's values that `was` held: who writes the properties of a note anew leaves comments out. */
+function withHeld(was: string, next: string): string {
+  if (!was.includes(HOLD) || next.includes(HOLD)) return next;
+  const from = FRONT.exec(was);
+  const to = FRONT.exec(next);
+  if (!from || !to) return next;
+  const eol = to[1].endsWith("\r\n") ? "\r\n" : "\n";
+  const held = from[2].split(/\r?\n/).filter(line => line.startsWith(HOLD));
+  return to[1] + held.map(line => line + eol).join("") + next.slice(to[1].length);
+}
+
 /** A property that a written note does not have any more. */
 const DROPPED = new RegExp(`^["']?(?:${DROPPED_PROPS.join("|")})["']?[ \\t]*:`, "m");
 /** The note of a card as a program reads it, which is how it reads after it was written. */
 export function readNoteText(note: string, props: CardProps | undefined): string {
-  const joined = joinNote(note, props);
+  const joined = shownNote(note, props);
   return DROPPED.test(FRONT.exec(note)?.[2] ?? "") ? settledNote(joined) : joined;
 }
 

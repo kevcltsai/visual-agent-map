@@ -18,7 +18,7 @@ import type { MapLayout } from "./map-layout";
 import type { MapWrite } from "./map-write";
 import type { MapSession } from "./session/map-session";
 import { PlainTabSteps, type TabTarget } from "./plain-tab-steps";
-import { cardStamp } from "../../core/card-vault";
+import { noteStamp } from "../../core/card-vault";
 
 /** How long the Undo notice of a tab's deletion or new settings stays. */
 const PLAIN_UNDO_MS = 15000;
@@ -330,7 +330,7 @@ export class PlainView {
         this.cache.set(node.id, { tab, stamp: "" });
         continue;
       }
-      const stamp = file.stat ? `${file.stat.mtime}:${file.stat.size}:${cardStamp(vault, node.path)}` : "";
+      const stamp = noteStamp(vault, file);
       if (old && old.tab === tab && stamp && old.stamp === stamp) continue;
       const raw = await vault.read(file);
       const plain = readPlain(raw, tab);
@@ -372,8 +372,8 @@ export class PlainView {
       const tabs = this.tabsOf(roots.get(node.id) ?? "").map(tab => tab.id);
       if (!tabs.length) continue;
       const file = vault.getAbstractFileByPath(node.path);
-      const stat = file instanceof TFile ? file.stat : undefined;
-      const stamp = stat ? `${stat.mtime}:${stat.size}:${tabs.join()}:${cardStamp(vault, node.path)}` : "";
+      const at = noteStamp(vault, file);
+      const stamp = at && `${tabs.join()}:${at}`;
       const old = this.stale.get(node.id);
       if (stamp && old?.stamp === stamp) continue;
       const state = await this.host.cardState(node.path, tabs);

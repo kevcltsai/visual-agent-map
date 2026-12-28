@@ -173,8 +173,9 @@ test('a card whose map keeps the data of its cards: who wrote it stands in that 
   const words = '間隔重複，每次隔久一點。', folder = path.join(w.brain, 'VAM', '圖');
   const card = `---\nagent-map-node: true\nnode-id: k1\nsummary: 尚未形成結論\n---\n# 卡片\n\n## Detail\n\n${words}\n`;
   put(path.join(folder, 'Notes', '卡片.md'), card);
-  const line = JSON.stringify({ id: 'k1', props: { status: ' idea', 'detail-ai-hash': ` "${detailAiHash(words)}"` } });
-  const map = props => `---\nvisual-agent-map: true\n---\n# 圖\n\n\`\`\`agent-map\n{}\n\`\`\`\n\n%%\n\`\`\`agent-map-cards 1\n${props}\n\`\`\`\n%%\n`;
+  // The map has the card under another id than the note says: the place of the note tells.
+  const line = JSON.stringify({ id: 'on-the-map', props: { status: ' idea', 'detail-ai-hash': ` "${detailAiHash(words)}"` } });
+  const map = props => `---\nvisual-agent-map: true\n---\n# 圖\n\n\`\`\`agent-map\n{"id":"m","nodes":[{"id":"on-the-map","path":"VAM/圖/Notes/卡片.md"},{"id":"k1","path":"VAM/圖/Notes/別張.md"}]}\n\`\`\`\n\n%%\n\`\`\`agent-map-cards 1\n${props}\n\`\`\`\n%%\n`;
   const ofCard = async (source, over = {}) => { const { groups } = await read(w, [source], over); return groups[0].documents.find(document => document.path.endsWith('卡片.md')); };
   for (const [source, over] of [[{ path: w.brain, label: 'Brain' }, {}], [auto(w.brain), { topics: [{ own: '間隔重複' }] }]]) {
     put(path.join(folder, 'Map.md'), map(line)); assert.equal((await ofCard(source, over)).byAi, true);

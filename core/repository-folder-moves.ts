@@ -1,3 +1,4 @@
+import { sameApartFromCards } from "./card-data";
 import { TFile, TFolder, normalizePath, type App, type TAbstractFile } from "obsidian";
 import { translate, type TranslationKey } from "../i18n";
 import { parseMap, type MapDocument } from "../map-model";
@@ -440,7 +441,8 @@ export class FolderMoves {
       try {
         await host.app.vault.process(vaultFile(host, mapPath), current => {
           if (current === write.before) return current;
-          if (current !== write.after)
+          // What the map keeps of its cards may have changed since, and stays as it is now (core/card-store.ts).
+          if (!sameApartFromCards(current, write.after))
             throw new Error("Topic map changed after rename; rollback would overwrite edits.");
           return write.before;
         });

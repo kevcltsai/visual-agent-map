@@ -88,6 +88,9 @@ export const DROPPED_PROPS: readonly string[] = [
   "reasoning-level"
 ];
 
+/** Names other plugins use too: a value of theirs stays in the note, beside what the map keeps under the same name. */
+export const SHARED_PROPS: readonly string[] = ["status", "model"];
+
 /** Any of these makes a note an AI card of an older version: it is never changed, as they are what keeps the AI off it. */
 const LEGACY_AI = /^(?:ai-card$|living-node-|ai-update-mode$|ai-run-)/;
 export const isLegacyAiProps = (keys: Iterable<string>): boolean => [...keys].some(key => LEGACY_AI.test(key));
@@ -128,6 +131,14 @@ export function placeOf(key: string, { props, heading }: NoteFacts): "note" | "m
   if (key === "topic-id") return value !== undefined && value === props["agent-map-id"] ? "nowhere" : "note";
   return "nowhere";
 }
+
+/** Whether the note has a value of somebody else's under a name VAM uses too. */
+export const isShared = (key: string, facts: NoteFacts): boolean =>
+  SHARED_PROPS.includes(key) && facts.props[key] !== undefined && placeOf(key, facts) === "note";
+
+/** Whether VAM's own time of writing is in the note: a card of a map that keeps its own data has none. */
+export const hasOwnStamp = (props: Readonly<Record<string, unknown>>): boolean =>
+  props.updated !== undefined && placeOf("updated", { props, heading: undefined }) !== "note";
 
 const order = new Map(MOVED_PROPS.map((key, index) => [key, index]));
 /** One fixed order, so a note joined twice is the same text. */

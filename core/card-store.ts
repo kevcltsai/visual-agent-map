@@ -3,7 +3,9 @@ import {
   changedProps,
   changeOf,
   joinNote,
+  holdsRecord,
   keepingCardData,
+  mapCards,
   readCardData,
   readNoteText,
   settledNote,
@@ -14,6 +16,7 @@ import {
   type CardChange,
   type CardProps
 } from "./card-data";
+import { isShared } from "./card-props";
 import { isMarkedMap } from "./map-file-in";
 import { frontmatter } from "./repository-frontmatter";
 
@@ -24,13 +27,21 @@ export const PUT_BACK_KEY = "agent-map-cards-back";
 export type SpareCards = (mapPath: string) => Promise<string | null>;
 
 interface KeptMap {
+  id: string | undefined;
   /** Card id by the path of its note. */
   ids: ReadonlyMap<string, string>;
   cards: ReadonlyMap<string, CardProps>;
   round: number;
   /** The file cannot take data: its block is damaged, or the file is gone. What is written stays in the notes. */
   readOnly: boolean;
+  /**
+   * What an earlier text or a copy of the map has of cards this one says nothing about. It is read for a note that holds no record
+   * itself, and only then: one that does was given its data back.
+   */
+  pad: ReadonlyMap<string, CardProps>;
 }
+/** Card data from somewhere else than the map file that is looked at. */
+type Kept = Pick<KeptMap, "id" | "cards" | "round">;
 interface Card {
   mapPath: string;
   id: string;
@@ -49,24 +60,6 @@ type RawProcess = (
 
 /** A write that lost against others this often is given up; the data stays in memory and goes along with the next one. */
 const TRIES = 3;
-
-function readMapBlock(content: string): { id?: unknown; nodes?: unknown } {
-  const block = /```agent-map\s*\n([\s\S]*?)\n```/.exec(content)?.[1];
-  try {
-    return (JSON.parse(block ?? "") as { id?: unknown; nodes?: unknown } | null) ?? {};
-  } catch {
-    return {};
-  }
-}
-const mapIdOf = (content: string): unknown => readMapBlock(content).id;
-function nodesOf(content: string): { id: string; path: string }[] {
-  const { nodes } = readMapBlock(content);
-  return Array.isArray(nodes)
-    ? (nodes as { id?: unknown; path?: unknown }[]).filter(
-        (node): node is { id: string; path: string } => typeof node?.id === "string" && typeof node.path === "string"
-      )
-    : [];
-}
 
 /**
  * The notes of a map that keeps its own data, read and written as if everything still stood in the note: the repository's vault goes
@@ -91,6 +84,8 @@ export class CardStore {
   /** Files to look at again; null: all of them. */
   private touched: Set<string> | null = null;
   private looking: Promise<void> | null = null;
+  /** Files that could not be read the last time. */
+  private readonly unread: string[] = [];
   spare?: SpareCards;
   /** Keeps the text of a map file whose card data is damaged, before it is put right. False: it could not. */
   keepDamaged?: (content: string) => Promise<boolean>;
@@ -122,25 +117,22 @@ export class CardStore {
     if (waiting) {
       this.pending.delete(from);
       this.pending.set(to, waiting);
+      // Its write may have looked for the file at the old place.
+      this.flushSoon(to);
     }
-    const first = this.moves.get(from) ?? from;
+    // Said twice, by who renamed it and by the vault: the second time nothing is known at `from` any more.
+    const first = this.moves.get(from) ?? (this.byNote.has(from) ? from : undefined);
     this.moves.delete(from);
     const file = this.app.vault.getAbstractFileByPath(to);
     if (this.byNote.has(to)) {
       if (file) this.left.delete(file);
-    } else if (first !== to && !(file && this.left.has(file))) this.moves.set(to, first);
+    } else if (first !== undefined && first !== to && !(file && this.left.has(file))) this.moves.set(to, first);
   }
 
   /** The files at or under `path` this store knows of. */
   notesUnder(path: string): string[] {
     const known = [...this.maps.keys(), ...this.byNote.keys(), ...this.moves.keys()];
     return known.filter(item => item === path || item.startsWith(`${path}/`));
-  }
-  /** Whether the map at `path` keeps its own data. */
-  async keeps(path: string): Promise<boolean> {
-    if (!this.on) return false;
-    await this.look();
-    return this.maps.has(path);
   }
 
   private cardAt(path: string): Card | undefined {
@@ -157,27 +149,43 @@ export class CardStore {
     const props = this.maps.get(mapPath)?.cards.get(id);
     return change ? changedProps(props, change) : (props ?? {});
   }
+  /** What goes to the text `raw` of a card's note when it is read. */
+  private propsFor(card: Card, raw: string): CardProps {
+    const map = this.maps.get(card.mapPath);
+    const pad = map?.pad.get(card.id);
+    const own = map?.cards.has(card.id) || this.pending.get(card.mapPath)?.has(card.id);
+    return pad && !own && !holdsRecord(raw) ? pad : this.propsOf(card);
+  }
 
   /** The text of a file as the program reads it. `raw` reads the file itself. */
   async read(file: TFile, raw: () => Promise<string>): Promise<string> {
     await this.look();
-    return this.maps.size ? this.joined(file.path, await raw()) : raw();
+    if (!this.maps.size) return raw();
+    const card = this.cardAt(file.path);
+    const text = await raw();
+    // It was given everything back while it was read.
+    return this.joined(file.path, card && !this.cardAt(file.path) ? await raw() : text);
   }
   /** What the note at `path` reads as when its file, or an open editor, holds `text`. */
   joined(path: string, text: string): string {
     const card = this.cardAt(path);
     if (!card) return text;
-    const props = this.propsOf(card);
+    const props = this.propsFor(card, text);
     return this.maps.get(card.mapPath)?.readOnly ? joinNote(text, props) : readNoteText(text, props);
   }
 
   stamp(path: string): string {
     const card = this.on ? this.cardAt(path) : undefined;
-    return card ? JSON.stringify(this.propsOf(card)) : "";
+    return card ? JSON.stringify(this.propsFor(card, "")) : "";
   }
-  properties(path: string): Record<string, unknown> | undefined {
+  /** The properties of the note at `path`, of which its file has `own`. */
+  properties(path: string, own: Readonly<Record<string, unknown>>): Record<string, unknown> | undefined {
     const card = this.on ? this.cardAt(path) : undefined;
-    return card && frontmatter(joinNote("---\n---\n", this.propsOf(card)));
+    if (!card) return undefined;
+    const kept = frontmatter(joinNote("---\n\n---\n", this.propsFor(card, "")));
+    const facts = { props: own, heading: undefined };
+    const mine = Object.entries(own).filter(([key]) => !(key in kept && isShared(key, facts)));
+    return { ...kept, ...Object.fromEntries(mine) };
   }
   /**
    * For an open editor, which is changed instead of the file: what goes in it for the whole text `text`. The map gets the rest on its own;
@@ -187,65 +195,56 @@ export class CardStore {
     const card = this.on ? this.cardAt(path) : undefined;
     if (!card || this.maps.get(card.mapPath)?.readOnly) return text;
     const { note, props } = splitNote(text);
-    this.note(card, changeOf(this.propsOf(card), props));
-    if (this.pending.get(card.mapPath)?.size)
-      void this.flush(card.mapPath).catch(error => this.failed?.(card.mapPath, error));
+    this.queue(card, changeOf(this.propsOf(card), props));
+    if (this.pending.get(card.mapPath)?.size) this.flushSoon(card.mapPath);
     return note;
   }
 
   /** `change` sees and returns the text as {@link read} gives it. */
   async write(file: TFile, change: (content: string) => string): Promise<string> {
     await this.look();
-    if (this.maps.has(file.path)) return this.writeMap(file, change);
-    const card = this.maps.size ? this.cardAt(file.path) : undefined;
-    if (!card || this.maps.get(card.mapPath)?.readOnly) {
-      const kept = card && this.propsOf(card);
-      let text = "";
-      await this.process(
-        file,
-        raw => {
-          const now = joinNote(raw, kept);
-          text = change(now);
-          return text === now ? raw : text;
-        },
-        change
-      );
-      return text;
-    }
+    if (this.mayBeMap(file)) return this.writeMap(file, change);
     let result = "";
+    // Told when its turn comes: until then the note may have left its map.
+    let card: Card | undefined;
     let written: string | undefined;
     let undo: CardChange | undefined;
     try {
-      await this.process(file, raw => {
-        const before = this.propsOf(card);
-        const now = readNoteText(raw, before);
-        this.now = { path: file.path, text: now, raw };
-        try {
-          result = settledNote(change(now));
-        } finally {
-          this.now = null;
-        }
-        if (result === now) return raw;
-        const { note, props } = splitNote(result);
-        undo = changeOf(props, before);
-        this.note(card, changeOf(before, props));
-        written = note;
-        return note;
-      });
+      await this.process(
+        file,
+        raw => {
+          card = this.maps.size ? this.cardAt(file.path) : undefined;
+          if (!card || this.maps.get(card.mapPath)?.readOnly) {
+            const now = card ? joinNote(raw, this.propsFor(card, raw)) : raw;
+            card = undefined;
+            result = change(now);
+            return result === now ? raw : result;
+          }
+          const before = this.propsOf(card);
+          const now = readNoteText(raw, this.propsFor(card, raw));
+          this.now = { path: file.path, text: now, raw };
+          try {
+            result = settledNote(change(now), now);
+          } finally {
+            this.now = null;
+          }
+          if (result === now) return raw;
+          const { note, props } = splitNote(result);
+          undo = changeOf(props, before);
+          this.queue(card, changeOf(before, props));
+          written = note;
+          return note;
+        },
+        change
+      );
     } catch (error) {
       // An error after the file was written: what left the note is still on its way to the map.
       const stands = undo && (await this.app.vault.read(file).catch(() => null)) === written;
-      if (undo && !stands) this.note(card, undo);
+      if (card && undo && !stands) this.queue(card, undo);
       throw error;
     }
     // Also when this write changes none: an earlier one may have reached its note only.
-    if (!this.pending.get(card.mapPath)?.size) return result;
-    if (this.maps.has(card.mapPath)) await this.flush(card.mapPath);
-    else {
-      // The map stopped keeping data while the note was written: the note says it itself.
-      this.pending.delete(card.mapPath);
-      await this.putInto(file.path, splitNote(result).props);
-    }
+    if (card && this.pending.get(card.mapPath)?.size) await this.flush(card.mapPath);
     return result;
   }
   /** What the file of a note holds, for a text of it as the program reads it: for who measures places in the file. */
@@ -254,12 +253,13 @@ export class CardStore {
     const card = this.on ? this.cardAt(path) : undefined;
     return card && !this.maps.get(card.mapPath)?.readOnly ? splitNote(text).note : text;
   }
-  /** A guard outside this store sees the text a write leaves behind, not the one it was given. */
-  settled(path: string, text: string): string {
-    return this.cardAt(path) ? settledNote(text) : text;
+  /** What a write of `text` leaves behind, for who compares with it later; `was` is the text it was made from. */
+  settled(path: string, text: string, was?: string): string {
+    return this.cardAt(path) ? settledNote(text, was) : text;
   }
 
-  private note({ mapPath, id }: Card, change: CardChange): void {
+  /** Has `change` wait for the next write of the map file. */
+  private queue({ mapPath, id }: Card, change: CardChange): void {
     if (!Object.keys(change).length) return;
     const cards = this.pending.get(mapPath) ?? new Map<string, CardChange>();
     cards.set(id, { ...cards.get(id), ...change });
@@ -284,10 +284,18 @@ export class CardStore {
     return turn.done;
   }
 
+  private flushSoon(mapPath: string): void {
+    void this.flush(mapPath).catch(error => this.failed?.(mapPath, error));
+  }
+
   private async flushNow(mapPath: string): Promise<void> {
     for (let attempt = 1; this.pending.get(mapPath)?.size; attempt++) {
       const file = this.app.vault.getAbstractFileByPath(mapPath);
-      if (!(file instanceof TFile)) return;
+      // The map is gone: the notes say it themselves.
+      if (!(file instanceof TFile)) {
+        await this.putBack(this.takePending(mapPath));
+        return;
+      }
       try {
         await this.writeMap(file, content => content);
         return;
@@ -302,40 +310,61 @@ export class CardStore {
    * what waits to be written. A map that lost its block to an older file gets it back here, with the write that comes anyway.
    */
   private async writeMap(file: TFile, change: (content: string) => string): Promise<string> {
-    const mapPath = file.path;
-    const broken = this.maps.get(mapPath)?.readOnly ? await this.keptDamaged(file) : null;
-    let sent: Map<string, CardChange> | undefined;
-    let left: Leaver[] = [];
+    const from = file.path;
+    const broken = this.maps.get(from)?.readOnly ? await this.keptDamaged(file) : null;
+    let sent: ReadonlyMap<string, CardChange> = new Map();
+    let leaving: Leaver[] = [];
+    let orphans: Leaver[] = [];
     let text = "";
     await this.process(
       file,
       content => {
+        const mapPath = this.maps.has(file.path) ? file.path : from;
         const known = this.maps.get(mapPath);
         const held = readCardData(content);
         text = change(content);
-        if (!known) return text;
+        // Not known, as nobody could read which cards it has: what it says about them stays all the same.
+        if (!known) return held.state === "whole" && text !== content ? (text = keepingCardData(content, text)) : text;
         if (known.readOnly || held.state === "damaged") {
-          if (content !== broken || text === content) return text;
-          text = keepingCardData(withLostData(withoutCardBlock(content), known), withoutCardBlock(text));
+          if (text === content) return text;
+          // Only the map's own part could not be read: what puts it right brings older card data along.
+          if (held.state === "whole") text = keepingCardData(content, text);
+          else if (content === broken)
+            text = keepingCardData(withLostData(withoutCardBlock(content), known), withoutCardBlock(text));
+          return text;
+        }
+        if (held.state === "none" && known.round <= putBackRound(content)) {
+          // Another computer gave all data back to the notes: what was on its way here goes there too.
+          orphans = this.takePending(mapPath);
           return text;
         }
         const base = held.state === "none" ? withLostData(content, known) : content;
-        sent = new Map(this.pending.get(mapPath));
-        text = writeCardData(keepingCardData(base, text), sent);
-        left = this.leavers(content, text, mapPath);
-        if (left.length) text = writeCardData(text, new Map(left.map(({ id, props }) => [id, changeOf(props, {})])));
+        sent = new Map(this.pending.get(file.path) ?? this.pending.get(mapPath));
+        if (text !== content || base !== content) text = keepingCardData(base, text);
+        text = writeCardData(text, sent);
+        // Who takes a card off the map gives its data back first (`giveBack`). For who does not: the line stays until its note has it.
+        leaving = text === content ? [] : this.leavers(content, text, mapPath);
+        // The line of a card that got another note is that note's from now on.
+        const swapped = leaving.filter(({ id }) => mapCards(text).nodes.some(node => node.id === id));
+        if (swapped.length)
+          text = writeCardData(text, new Map(swapped.map(({ id, props }) => [id, changeOf(props, {})])));
         return text;
       },
       change
     );
-    if (sent) this.sent(mapPath, sent);
+    // It may have been moved while it was written.
+    const mapPath = file.path;
+    if (mapPath !== from) this.forget(from);
+    for (const path of new Set([from, mapPath])) this.sent(path, sent);
     this.load(mapPath, text);
-    if (sent?.size) {
-      const written = [...(this.maps.get(mapPath)?.ids ?? [])].flatMap(([path, id]) => (sent!.has(id) ? path : []));
+    if (sent.size) {
+      const written = [...(this.maps.get(mapPath)?.ids ?? [])].flatMap(([path, id]) => (sent.has(id) ? path : []));
       this.changed?.(written.map(path => this.nowAt(path)));
     }
-    // Safety net: whoever takes a card off the map gives its data back first (see `giveBack`).
-    for (const { path, props } of left) await this.putInto(path, props);
+    await this.putBack(orphans);
+    for (const { id, props } of await this.putBack(leaving))
+      if (readCardData(text).cards.has(id)) this.queue({ mapPath, id }, changeOf(props, {}));
+    if (leaving.length && this.pending.get(mapPath)?.size) this.flushSoon(mapPath);
     return text;
   }
 
@@ -348,12 +377,12 @@ export class CardStore {
 
   /** Cards of `before` that `after` has no more, whose data only the map has. */
   private leavers(before: string, after: string, mapPath: string): Leaver[] {
-    const stay = new Map(nodesOf(after).map(node => [node.id, node.path]));
+    const stay = new Map(mapCards(after).nodes.map(node => [node.id, node.path]));
     // The card got another note, which is not this one renamed.
     const swapped = (path: string, now: string): boolean =>
       now !== path && this.moves.get(now) !== path && !!this.app.vault.getAbstractFileByPath(path);
-    return nodesOf(before)
-      .filter(({ id, path }) => !stay.has(id) || swapped(path, stay.get(id)!))
+    return mapCards(before)
+      .nodes.filter(({ id, path }) => !stay.has(id) || swapped(path, stay.get(id)!))
       .map(({ id, path }) => ({ id, path: this.nowAt(path), props: this.propsOf({ mapPath, id }) }))
       .filter(({ props }) => Object.keys(props).length);
   }
@@ -366,6 +395,7 @@ export class CardStore {
     const waiting = this.pending.get(mapPath);
     if (!waiting) return;
     for (const [id, change] of sent) {
+      if (!waiting.has(id)) continue;
       const rest = Object.entries(waiting.get(id) ?? {}).filter(([key, value]) => change[key] !== value);
       if (rest.length) waiting.set(id, Object.fromEntries(rest));
       else waiting.delete(id);
@@ -373,9 +403,29 @@ export class CardStore {
     if (!waiting.size) this.pending.delete(mapPath);
   }
 
-  private async putInto(path: string, props: CardProps): Promise<void> {
-    const file = this.app.vault.getAbstractFileByPath(path);
-    if (file instanceof TFile) await this.process(file, raw => joinNote(raw, props));
+  private takePending(mapPath: string): Leaver[] {
+    const paths = new Map([...(this.maps.get(mapPath)?.ids ?? [])].map(([path, id]) => [id, path]));
+    const cards = [...(this.pending.get(mapPath)?.keys() ?? [])].flatMap(id => {
+      const path = paths.get(id);
+      return path === undefined ? [] : { id, path: this.nowAt(path), props: this.propsOf({ mapPath, id }) };
+    });
+    this.pending.delete(mapPath);
+    return cards;
+  }
+  /** Gives notes what only their map had; returns those that have it now. One that cannot be written does not keep it from the others. */
+  private async putBack(cards: readonly Leaver[]): Promise<Leaver[]> {
+    const done: Leaver[] = [];
+    for (const card of cards) {
+      const file = this.app.vault.getAbstractFileByPath(card.path);
+      if (!(file instanceof TFile)) continue;
+      try {
+        await this.process(file, raw => joinNote(raw, card.props));
+        done.push(card);
+      } catch (error) {
+        this.failed?.(card.path, error);
+      }
+    }
+    return done;
   }
 
   /**
@@ -390,32 +440,42 @@ export class CardStore {
     const moved = this.byNote.has(item.path) ? undefined : this.cardAt(item.path);
     if (moved) cards.push([item.path, moved]);
     const maps = new Set<string>();
-    for (const [path, card] of cards) {
-      const props = this.propsOf(card);
-      if (!Object.keys(props).length) continue;
-      await this.putInto(this.nowAt(path), props);
-      this.note(card, changeOf(props, {}));
-      maps.add(card.mapPath);
+    try {
+      for (const [path, card] of cards) {
+        const file = this.app.vault.getAbstractFileByPath(this.nowAt(path));
+        if (!file || this.left.has(file)) continue;
+        const props = this.propsOf(card);
+        const pad = this.maps.get(card.mapPath)?.pad.has(card.id);
+        if (file instanceof TFile && (pad || Object.keys(props).length)) {
+          let given = props;
+          await this.process(file, raw => {
+            given = this.propsFor(card, raw);
+            // From this moment on it is no card any more: a write that waits for its turn leaves everything in it.
+            this.left.add(file);
+            return joinNote(raw, given);
+          });
+          this.queue(card, changeOf(given, {}));
+          maps.add(card.mapPath);
+        } else this.left.add(file);
+      }
+      for (const mapPath of maps) await this.flush(mapPath);
+    } catch (error) {
+      this.stays(item);
+      throw error;
     }
-    for (const mapPath of maps) await this.flush(mapPath);
-    this.eachFile(cards, file => this.left.add(file));
   }
   /** The note stays after all: what was to take it away did not work. */
   stays(item: { path: string }): void {
-    this.eachFile(
-      [item.path, ...this.notesUnder(item.path)].map(path => [path]),
-      file => this.left.delete(file)
-    );
-  }
-  private eachFile(cards: readonly (readonly [string, ...unknown[]])[], use: (file: object) => void): void {
-    for (const [path] of cards) {
+    const ofMap = [...this.byNote].flatMap(([path, card]) => (card.mapPath === item.path ? path : []));
+    for (const path of [item.path, ...this.notesUnder(item.path), ...ofMap]) {
       const file = this.app.vault.getAbstractFileByPath(this.nowAt(path));
-      if (file) use(file);
+      if (file) this.left.delete(file);
     }
   }
 
   /** Reads the map files that changed since the last time. */
   private async look(): Promise<void> {
+    if (!this.looking) for (const path of this.unread.splice(0)) this.touch(path);
     while (this.looking || !this.touched || this.touched.size) {
       this.looking ??= this.lookNow().finally(() => {
         this.looking = null;
@@ -427,29 +487,41 @@ export class CardStore {
     const paths = this.touched ?? this.app.vault.getMarkdownFiles().map(file => file.path);
     this.touched = new Set();
     for (const path of paths) {
-      const file = this.app.vault.getAbstractFileByPath(path);
-      if (!(file instanceof TFile)) {
-        // Deleted past VAM: its notes read as before until they are written, which puts back what only the map had.
-        const map = this.maps.get(path);
-        if (map) this.maps.set(path, { ...map, readOnly: true });
-        continue;
+      try {
+        await this.lookAt(path);
+      } catch {
+        // Tried again with the next read or write; the other maps are not held up by it.
+        this.unread.push(path);
       }
-      if (!this.mayBeMap(file)) {
-        if (this.maps.has(path)) this.forget(path);
-        continue;
-      }
-      const content = await this.app.vault.cachedRead(file);
-      if (mapIdOf(content) === undefined) {
-        // Nobody can tell its cards: as they were, or as the copy has them, only to be read from.
-        const known = this.maps.get(path);
-        const spare = known ? null : await this.spare?.(path);
-        if (spare) this.load(path, spare);
-        const map = this.maps.get(path);
-        if (map) this.maps.set(path, { ...map, readOnly: true });
-        continue;
-      }
-      this.load(path, readCardData(content).state === "whole" ? content : await this.withSpare(path, content));
     }
+  }
+  private async lookAt(path: string): Promise<void> {
+    const file = this.app.vault.getAbstractFileByPath(path);
+    const known = this.maps.get(path);
+    if (!(file instanceof TFile)) {
+      // Deleted past VAM: its notes read as before until they are written, which puts back what only the map had.
+      if (known) this.maps.set(path, { ...known, readOnly: true });
+      return;
+    }
+    if (!this.mayBeMap(file)) {
+      if (known) this.forget(path);
+      return;
+    }
+    const content = await this.app.vault.cachedRead(file);
+    const { id, nodes } = mapCards(content);
+    if (id === undefined) {
+      // Nobody can tell its cards: as they were, or as the copy has them, only to be read from.
+      const spare = known ? null : await this.spare?.(path);
+      if (spare) this.load(path, spare);
+      const map = this.maps.get(path);
+      if (map) this.maps.set(path, { ...map, readOnly: true });
+      return;
+    }
+    const { state, cards } = readCardData(content);
+    const lacks = state !== "whole" || nodes.some(node => !cards.has(node.id));
+    const remembered = known?.id === id;
+    const spare = lacks && !remembered ? await this.spare?.(path) : null;
+    this.load(path, content, spare ? { ...readCardData(spare), id: mapCards(spare).id } : undefined);
   }
   private mayBeMap(file: TFile): boolean {
     if (this.maps.has(file.path) || isMarkedMap(this.app, file)) return true;
@@ -457,38 +529,41 @@ export class CardStore {
     return file.name === "Map.md" && !this.app.metadataCache.getFileCache(file);
   }
 
-  /** The text with the data of a copy under it, only to be read from: nothing is written because of it. */
-  private async withSpare(path: string, content: string): Promise<string> {
-    const spare = await this.spare?.(path);
-    if (!spare) return content;
-    const kept = readCardData(spare);
-    // A copy of another map that was at this place says nothing about this one.
-    if (kept.state !== "whole" || kept.round <= putBackRound(content) || mapIdOf(spare) !== mapIdOf(content))
-      return content;
-    const held = readCardData(content);
-    if (held.state === "none") return keepingCardData(spare, content);
-    this.damaged.set(path, new Map([...kept.cards, ...held.cards]));
-    return content;
-  }
-  /** What a copy has of the cards of a map whose own data is damaged. */
-  private readonly damaged = new Map<string, Map<string, CardProps>>();
-
-  private load(path: string, content: string): void {
+  /**
+   * Takes over what a map file holds. What it lacks of its cards comes from what was known of the same map, or else from a copy; it is
+   * only read from: nothing is written because of it.
+   */
+  private load(path: string, content: string, spare?: Kept): void {
     const known = this.maps.get(path);
+    const held = readCardData(content);
+    if (held.state === "none" && !known && !spare) return;
+    const { id, nodes } = mapCards(content);
+    // Another map that was at this place says nothing about this one.
+    const earlier = [known, spare].find(kept => kept?.id !== undefined && kept.id === id);
     // Of a file that was gone or could not be read, nobody knows which cards it had.
     const before = known?.readOnly ? undefined : known?.ids;
     this.forget(path);
-    const { state, cards, round } = readCardData(content);
-    if (state === "none") return;
-    const ids = new Map(nodesOf(content).map(node => [node.path, node.id]));
-    const readOnly = state === "damaged";
-    this.maps.set(path, { ids, round, readOnly, cards: (readOnly && this.damaged.get(path)) || cards });
-    if (!readOnly) this.damaged.delete(path);
-    for (const [notePath, id] of ids) {
+    let { cards, round } = held;
+    let readOnly = held.state === "damaged";
+    let pad: KeptMap["pad"] = new Map();
+    if (earlier) {
+      const all = new Map([...((earlier as Partial<KeptMap>).pad ?? []), ...earlier.cards]);
+      if (held.state === "none") {
+        round = earlier.round;
+        // Given back to the notes by the user, maybe on another computer whose notes are not here yet.
+        readOnly = round <= putBackRound(content);
+        if (readOnly) pad = all;
+        else cards = new Map(all);
+      } else if (held.state === "damaged") cards = new Map([...all, ...cards]);
+      else pad = new Map([...all].filter(([card]) => !cards.has(card) && nodes.some(node => node.id === card)));
+    } else if (held.state === "none") return;
+    const ids = new Map(nodes.map(node => [node.path, node.id]));
+    this.maps.set(path, { id, ids, round, readOnly, cards, pad });
+    for (const [notePath, card] of ids) {
       const other = this.byNote.get(notePath);
       // The same map at its old place, before it was moved.
       if (other && !this.app.vault.getAbstractFileByPath(other.mapPath)) this.maps.delete(other.mapPath);
-      this.byNote.set(notePath, { mapPath: path, id });
+      this.byNote.set(notePath, { mapPath: path, id: card });
       this.moves.delete(notePath);
       const file = before?.has(notePath) ? null : this.app.vault.getAbstractFileByPath(notePath);
       if (file) this.left.delete(file);

@@ -48,7 +48,8 @@ export interface TransactionDeps {
     | "withNoteWriteGuard"
     | "acceptsNoteHistory"
     | "ownMoves"
-  >;
+  > &
+    Partial<Pick<Repository, "cards">>;
   /**
    * `scope` is the repository the step writes through (a scoped view inside a transaction); omit it for the plain one.
    * `touched`: the only notes whose derived text this step can change. Rebuilding the whole vault instead froze Obsidian for
@@ -289,7 +290,7 @@ const sameText = (a: string, b: string): boolean => withoutBom(a) === withoutBom
 const sameHistoryText = (a: string, b: string): boolean =>
   sameText(a, b) || sameApartFromStamps(withoutBom(a), withoutBom(b));
 /**
- * Whether the note at `path` still says `expected`. A note that has become a card of a map that keeps its own data, or no longer is one,
+ * Whether the note at `path` still says `expected`. A note that has become a card of a map that keeps its own data meanwhile
  * reads without the properties nobody needs there (core/card-props.ts): that is no change.
  */
 function stillSays(
@@ -300,7 +301,7 @@ function stillSays(
   same = sameText
 ): boolean {
   if (same(current, expected)) return true;
-  const cards = (repo as Partial<Repository>).cards;
+  const { cards } = repo;
   return !!cards?.active && same(cards.settled(path, current), cards.settled(path, expected));
 }
 interface NoteOp {

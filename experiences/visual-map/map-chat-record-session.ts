@@ -161,7 +161,9 @@ export class MapChatRecordSession {
     const { writer } = this;
     const { recordTurn: turn } = answer;
     if (!writer?.conversationId || turn === undefined) return;
-    const record = MapChatTurnRecord.ended(writer, writer.conversationId, turn, answer, this.ports.log);
+    const record = MapChatTurnRecord.ended(writer, writer.conversationId, turn, answer, message =>
+      this.ports.log(message)
+    );
     answer.relines = () => record.relines();
   }
   isLogged(answer: MapChatMessage): boolean {

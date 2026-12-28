@@ -85,6 +85,10 @@ test('points nobody looked up do not stay behind a research as if it had: a repl
   assert.equal(said('查過的一句。'), points, 'the points of a detailed summary stay');
   assert.equal(said('查過的一句。', { uncheckedPoints: true }), '查過的一句。');
   assert.equal(said('查過的一句。\n\n- 一\n- 二\n- 三', { uncheckedPoints: true }), '查過的一句。\n\n- 一\n- 二\n- 三', 'and no old example comes back');
+  // The program took them off, so the log does not say that the AI forgot them; the sentence beside them is still asked for.
+  const log = over => [logged(reply('查過的一句。\n\n- 一\n- 二\n- 三'), { summary: points, ...over })].flat().join('\n');
+  assert.ok(log({}).includes('「乙」'), log({}));
+  assert.ok(!/台北店付三萬|「乙」|「丙」/.test(log({ uncheckedPoints: true })) && log({ uncheckedPoints: true }).includes('店租看營收'), log({ uncheckedPoints: true }));
 });
 
 test('giving up one example leaves another one alone that is much like it', () => {
@@ -146,6 +150,28 @@ for (const [name, [run, cards, knowledge]] of Object.entries(RUNS))
       if (sent.updateMode !== 'fresh') assert.ok(note.detail.includes(DETAIL_EXAMPLE), `${sent.updateMode}: ${note.detail}`);
     }
   });
+
+test('a research and an integration know from the card itself that nobody looked its points up, and that the points of a card with a text were', async () => {
+  const { summaryTextHash } = load('core/detail-ai-hash.ts', { obsidian });
+  const points = '店租看營收。\n\n- 甲\n- 乙\n- 丙';
+  for (const knowledge of [true, false]) {
+    const h = await forgetful(knowledge);
+    const [quick, looked] = h.kids;
+    for (const node of [h.root, quick]) await h.repo.updateNote(node.path, { summary: points, summaryTextHash: summaryTextHash(points), detail: '', status: 'idle' });
+    await h.repo.updateNote(looked.path, { summary: points, summaryTextHash: summaryTextHash(points) });
+    await h.view.mapWrite.hydrate();
+    const titles = new Map(await Promise.all([h.root, quick, looked].map(async node => [node.id, (await h.note(node)).title])));
+    await RUNS['full research of all cards'][0](h);
+    await poll(() => !h.view.researchBar.researchAllRunning(), 'the run ends');
+    await settled();
+    const sent = node => h.asks.filter(entry => entry.title === titles.get(node.id)).at(-1);
+    for (const node of [h.root, quick]) {
+      assert.equal(sent(node).context.uncheckedPoints, true, `${knowledge} ${node.path}`);
+      assert.equal((await h.note(node)).summary, NEW, `${knowledge} ${node.path}: the old points are gone`);
+    }
+    assert.equal(sent(looked).context.uncheckedPoints, undefined);
+  }
+});
 
 test('the detailed summary written over a one-sentence conclusion keeps its example', async () => {
   const h = await forgetful();

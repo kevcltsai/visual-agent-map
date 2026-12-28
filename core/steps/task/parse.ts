@@ -1,4 +1,10 @@
-import { composeDeepSummary, DEEP_SUMMARY_MAX_POINTS, deepSummaryOf, sentenceWithList } from "../../deep-summary";
+import {
+  composeDeepSummary,
+  DEEP_SUMMARY_MAX_POINTS,
+  deepSummaryOf,
+  sentenceWithList,
+  summaryLead
+} from "../../deep-summary";
 import {
   correctedConclusion,
   namedChanges,
@@ -317,7 +323,10 @@ export function parseAiResult(
   const changes = kept
     ? namedChanges(base!, kept, detail)
     : base
-      ? summaryChanges(base, rows, { now: summary, reply, detail })
+      ? summaryChanges(base, rows, { now: summary, reply, detail }).filter(
+          // Points nobody looked up go because the program takes them off, not because the AI forgot them.
+          ({ kind, was }) => !uncheckedPoints || kind !== "unexplained" || summaryLead(base.summary).includes(was)
+        )
       : [];
   // A conclusion the reply wrote besides, and nothing of it is on the card: the update log says so.
   const aside =

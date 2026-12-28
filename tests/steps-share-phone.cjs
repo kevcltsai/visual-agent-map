@@ -14,7 +14,7 @@ const PHONES = {
 };
 const LONG = Array.from({ length: 25 }, (_, i) => `<p>Paragraph ${i} of a long note, with words enough for two lines on a phone.</p>`).join('');
 const TABLE = `<table><tr>${Array.from({ length: 9 }, (_, i) => `<th>Column ${i}</th>`).join('')}</tr><tr>${'<td>a-long-value</td>'.repeat(9)}</tr></table>`;
-const DIAGRAM = `<svg class="pele pele-flowchart" viewBox="0 0 900 200" width="900" height="200" style="height: auto"><rect width="900" height="200" fill="none" stroke="currentColor"></rect></svg>`;
+const DIAGRAM = `<svg class="pele pele-flowchart" viewBox="0 0 900 200" width="900" height="200" style="max-width: 880px; height: auto; touch-action: pan-y"><rect width="900" height="200" fill="none" stroke="currentColor"></rect></svg>`;
 const CALLOUTS = ['failure', 'success', 'warning'].map(kind => `<div class="callout" data-callout="${kind}"><div class="callout-title"><div class="callout-title-inner">Said ${kind}</div></div><div class="callout-content"><p>It is so.</p></div></div>`).join('');
 const PICTURE = '<p><img src="vam-asset:wide" alt="A wide picture"></p>';
 
@@ -80,7 +80,7 @@ const WRONG = safe => `(() => {
   const menu = document.querySelector('.vam-outline'), over = !menu.hidden;
   const reach = (el, x, y, dx, dy) => { let n = 0; while (n < 60) { const hit = document.elementFromPoint(x + dx * (n + 1), y + dy * (n + 1)); if (!hit || !(el.contains(hit) || hit === el)) break; n++; } return n; };
   for (const el of document.querySelectorAll('button, select, a[href], summary, [role=treeitem]')) {
-    if (!shown(el) || el.closest('.vam-stage :not(.vam-node-tools, .vam-node-tools *, .vam-level-pick, .vam-level-pick *), .vam-read-body, .vam-read-paper') || el.disabled) continue;
+    if (!shown(el) || el.closest('.vam-stage :not(.vam-node button, .vam-level-pick button), .vam-read-body, .vam-read-paper') || el.disabled) continue;
     if (over && !el.closest('.vam-outline, .vam-toolbar')) continue;
     if (el.closest('.vam-outline') && el.getBoundingClientRect().top < document.querySelector('.vam-toolbar').getBoundingClientRect().bottom) continue;
     const r = el.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2, top = document.elementFromPoint(x, y);
@@ -106,7 +106,7 @@ const WRONG = safe => `(() => {
 
 for (const [name, phone] of Object.entries(PHONES))
   test(`${name}: every view fits the screen, and what is pressed or read is large and clear enough (headless Chrome)`, t =>
-    onPhone(t, phone, { shown: true, tabs: true }, async ({ evaluate, send, tap, at, bar, card, back }) => {
+    onPhone(t, phone, { shown: true, tabs: true }, async ({ evaluate, send, swipe, tap, at, bar, card, back }) => {
       const clear = async view => assert.deepEqual(await evaluate(WRONG(phone.safe)), [], `${name}, ${view}`);
       for (const scheme of ['light', 'dark']) {
         await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] });
@@ -120,6 +120,13 @@ for (const [name, phone] of Object.entries(PHONES))
         await clear(`its text with a wide table and a wide picture, ${scheme}`);
         const wide = await evaluate(`[...document.querySelectorAll('.vam-read-paper table, .vam-read-paper svg.pele')].map(el => { const box = el.closest('.vam-wide') ?? el, page = document.querySelector('.vam-read-paper').getBoundingClientRect(); return [box.getBoundingClientRect().right <= page.right, box.scrollWidth > box.clientWidth, ['auto', 'scroll'].includes(getComputedStyle(box).overflowX)]; })`);
         assert.ok(wide.length > 1 && wide.every(([inside, more, slides]) => inside && (!more || slides)), `${name}: what is wider than the page slides in a box of its own: ${JSON.stringify(wide)}`);
+        await evaluate(`document.querySelector('.vam-wide').scrollIntoView({ block: 'center' })`);
+        const slid = await evaluate(`(() => { const r = document.querySelector('.vam-wide').getBoundingClientRect(); return { x: r.left + r.width * 0.7, y: r.top + r.height / 2 }; })()`);
+        await swipe(slid.x, slid.y, 0, 0, -120);
+        assert.ok((await evaluate(`document.querySelector('.vam-wide').scrollLeft`)) > 60, `${name}: a finger slides the diagram`);
+        const above = (await at()).y;
+        await swipe(slid.x, slid.y, -60);
+        assert.ok((await at()).y > above + 15, `${name}: and the page under it`);
         await evaluate(`document.querySelectorAll('.callout')[1].scrollIntoView({ block: 'center' })`);
         await clear(`its marked paragraphs, ${scheme}`);
         await tap(`document.querySelector('.vam-toolbar button')`);
@@ -137,6 +144,11 @@ for (const [name, phone] of Object.entries(PHONES))
       }
       await tap(`document.querySelectorAll('.vam-level-pick button')[1]`);
       await clear('all cards');
+      await evaluate(`document.querySelector('.vam-node[data-node-id="heat"] .vam-collapse-button').click()`);
+      await pause(400);
+      await clear('all cards, one folded');
+      await evaluate(`document.querySelector('.vam-node[data-node-id="heat"] .vam-collapse-button').click()`);
+      await pause(400);
       await evaluate(`document.querySelector('.vam-node[data-node-id="heat"]').click()`);
       await pause(400);
       await clear('a note over the map');

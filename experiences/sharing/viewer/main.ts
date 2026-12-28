@@ -1780,7 +1780,8 @@ export function startViewer(doc: Document): void {
   /** The license notice sits in its corner; the reading page carries it at the end of the book instead. */
   function placeLicense(target: HTMLElement | null): void {
     if (!license) return;
-    const home = target ?? phoneFooter;
+    // On its side a phone has no corner to spare either: the same place, the foot of the contents.
+    const home = target ?? phoneFooter ?? (low.matches ? outline : null);
     if (home) home.append(license);
     else app!.after(license);
     license.classList.toggle("is-static", home !== null);
@@ -1788,6 +1789,8 @@ export function startViewer(doc: Document): void {
   // Phone width: one bar row only. The read-only line, the install link and the license move to the foot of the outline drawer,
   // and a Close button joins the bar while a topic is open. Wide screens keep the original places (nothing of this exists there).
   let phoneFooter: HTMLElement | null = null;
+  const low = window.matchMedia(LOW_QUERY);
+  low.addEventListener("change", () => mode === "map" && placeLicense(null));
   let barClose: HTMLButtonElement | null = null;
   function syncBarClose(): void {
     if (barClose) barClose.hidden = inspector.hidden;
@@ -2174,7 +2177,7 @@ export function startViewer(doc: Document): void {
       revealCurrentRow();
     },
     reading: on => {
-      legend.stepBack(on);
+      legend.stepBack(on, isPhone());
       history?.changed();
     },
     turned: () => {
@@ -2196,6 +2199,7 @@ export function startViewer(doc: Document): void {
   openView();
   levels?.paint();
   applyPhoneChrome();
+  if (!phoneFooter && low.matches && mode === "map") placeLicense(null);
   // What lies over the map on a phone is a place of its own; on a wide screen the note and the contents stand beside it.
   const NOTE = "note:",
     CARD = "card:",

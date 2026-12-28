@@ -326,6 +326,27 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
 .vam-relation-description { color: var(--text-muted); padding: 0 8px; }
 a.vam-node-link { cursor: pointer; }
 
+/* On a phone the page itself scrolls while a card is read (page-scroll.ts); the map stays behind, unseen and out of reach. */
+html.vam-card-page, html.vam-card-page body { height: auto; overflow: visible; }
+.vam-card-page .vam-app { height: auto; min-height: 100vh; }
+@supports (min-height: 100svh) { .vam-card-page .vam-app { min-height: 100svh; } }
+.vam-card-page .vam-toolbar { position: sticky; top: 0; z-index: 7; }
+.vam-card-page .vam-viewport { position: absolute; inset: 0 0 auto; visibility: hidden; pointer-events: none; }
+.vam-card-page .vam-viewport * { visibility: hidden; }
+.vam-card-page .vam-outline { position: fixed; top: 0; padding-top: 64px; }
+.vam-card-page .vam-canvas-overlay { position: fixed; }
+.vam-card-page .vam-level-read { position: relative; inset: auto; flex: 1; min-width: 0; overflow-x: clip; }
+.vam-card-page .vam-level-menu { display: none; }
+.vam-card-page .vam-level-read > .vam-level-main { position: static; margin: 10px 20px 84px; }
+.vam-card-page .vam-read-page { height: auto; }
+.vam-card-page .vam-read-page > :is(.vam-read-paper, .vam-read-list) { flex: none; overflow: visible; }
+.vam-card-page .vam-read-hold, .vam-card-page .vam-read-flow { height: auto; }
+.vam-card-page .vam-read-flow { overflow: visible; mask-image: none; }
+.vam-card-page .is-flow .vam-read-path { position: sticky; top: 56px; z-index: 2; margin-inline: -20px; padding-inline: 20px; background: var(--background-secondary); }
+.theme-dark.vam-card-page .is-flow .vam-read-path, .vam-card-page .theme-dark .is-flow .vam-read-path { background: var(--background-primary); }
+.vam-card-page .vam-read-strip { position: sticky; top: 84px; height: 0; border: 0; }
+.vam-card-page .vam-read-strip > .vam-read-parts { margin: 0; padding-block: 2px 6px; border-bottom: 1px solid var(--background-modifier-border); background: inherit; }
+
 /* Reading page of an illustrated book: one scrolling column, contents in a drawer (phone) or a side column (wide). */
 .vam-node.is-reading { outline: 3px solid var(--interactive-accent); outline-offset: 3px; }
 .vam-read-button { min-height: 44px; }

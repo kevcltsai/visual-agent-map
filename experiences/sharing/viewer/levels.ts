@@ -14,6 +14,7 @@ import type { ViewerRef } from "./text-data";
 import { createLevelTexts, type LevelTexts, type LevelTextsHost } from "./level-texts";
 import { createViewerElement } from "./dom";
 import { addObsidianHelpers } from "./obsidian-dom";
+import { createPageScroll } from "./page-scroll";
 
 /** The lines and areas as the page drew them last, by the cards they join. */
 export interface DrawnLines {
@@ -128,6 +129,7 @@ export function createLevels(told: SharePayload["levels"], mapId: string, port: 
     hiddenTab: () => false
   } as unknown as ReturnType<LevelViewHost["mapCanvas"]>;
   const nothing = new Set<string>();
+  const scroll = createPageScroll(port.viewport);
   const host: LevelViewHost = {
     readOnly: true,
     session: () => ({ map, notes: new Map(), path: "" }),
@@ -152,7 +154,11 @@ export function createLevels(told: SharePayload["levels"], mapId: string, port: 
     showAll: () => port.showAll(),
     render: () => port.render(),
     select: ({ id }) => port.select(id),
-    reading: on => port.reading(on),
+    drawnPage: scroll.drawn,
+    reading: on => {
+      if (!on) scroll.leave();
+      port.reading(on);
+    },
     markdown: (text, into, id) => texts!.draw(text, into, id),
     linkTarget: href => (href.startsWith("#vam-node-") ? href.slice("#vam-node-".length) : undefined),
     openLink: href => port.goTo(href.slice("#vam-node-".length)),
@@ -204,7 +210,6 @@ export function createLevels(told: SharePayload["levels"], mapId: string, port: 
     reportFailure: () => undefined
   };
   const view = new LevelView(host);
-  let first = told.card;
   return {
     settle: () => view.settle(),
     hideCards: () => view.hideCards(),
@@ -235,13 +240,7 @@ export function createLevels(told: SharePayload["levels"], mapId: string, port: 
           refConnectorEls: port.lines.refs
         }
       }),
-    paint: () => {
-      view.paint();
-      // The page opens as the map stood: also with the card that was open.
-      const card = first;
-      first = undefined;
-      if (card) view.open(card, false);
-    }
+    paint: () => view.paint()
   };
 }
 

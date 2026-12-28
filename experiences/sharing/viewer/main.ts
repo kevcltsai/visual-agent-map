@@ -561,7 +561,7 @@ export function startViewer(doc: Document): void {
     const drawn = { cards, images: imageEls, frames: frameRects, texts, textEls, summaryLayer, levels: over };
     return wholeCamera(drawn, viewport, zoomBar, least) ?? view;
   }
-  /** Opens where the map stood when the file was made; shows everything when the file does not say. */
+  /** Opens at the map's topic, with the cards as large as they were when the file was made; shows everything when the file does not say. */
   function openView(): void {
     const size = { width: viewport.clientWidth, height: viewport.clientHeight };
     if (!size.width || !size.height) {

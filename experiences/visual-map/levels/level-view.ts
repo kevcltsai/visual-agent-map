@@ -243,12 +243,11 @@ export class LevelView {
     return this.kept ?? (this.lent && sameCamera(this.map?.viewport, this.lent.camera) ? this.lent.own : null);
   }
   /** What the exported page opens with (experiences/sharing/share-levels.ts). */
-  shownNow(): { shown: boolean; tabs: boolean; two: boolean; card: string | null } {
+  shownNow(): { shown: boolean; tabs: boolean; two: boolean } {
     return {
       shown: this.host.plugin().settings?.mapView !== "all",
       tabs: !this.flows,
-      two: !!this.map && this.twoLevels.on(this.map.id),
-      card: this.readingId
+      two: !!this.map && this.twoLevels.on(this.map.id)
     };
   }
   /** Another camera for the map to go back to; false while this view does not show. */
@@ -693,7 +692,8 @@ export class LevelView {
           title: id =>
             [this.cards.titleOf(id), this.cards.tagOf(id), this.cards.chipOf(id)?.textContent]
               .filter(Boolean)
-              .join("  ")
+              .join("  "),
+          count: id => t("ui.level_cards_0", tree.there(id).length)
         });
       const cards = this.host.canvasNodes().filter(node => tree.has(node.id));
       const area = {
@@ -735,6 +735,7 @@ export class LevelView {
         more: depth === 2 || (depth === 1 && layout.folded) ? below : this.measure.hidden(id, tree),
         topic: id === rootId && !layout.loose,
         whole: !!layout.inside,
+        countBelow: layout.countBelow && id !== rootId,
         fluid: layout.stacked !== undefined,
         lines: id === rootId && !layout.loose ? layout.topicLines : layout.lines
       });
@@ -811,6 +812,7 @@ export class LevelView {
     });
     page.addEventListener("click", event => void this.followLink(event, id));
     this.trail = [...way];
+    this.host.drawnPage?.(page);
     this.keepSight(main, texts);
     // Its name is being written: where the page was scrolled to, the field could not be seen.
     main.querySelector(".vam-card-title-input")?.scrollIntoView?.({ block: "nearest" });

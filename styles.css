@@ -3329,7 +3329,10 @@ body:not(.show-view-header) .vam-book-reader-corner { display: block; }
 .vam-level-more { flex: none; margin-inline-start: 6px; color: var(--text-muted); font-size: 12.5px; white-space: nowrap; }
 .is-slim > .vam-level-more, .is-full > .vam-level-more { position: absolute; top: 7px; right: 10px; font-size: 14px; }
 /* Its corner is not the title's. */
-:is(.is-slim, .is-full).has-more > .vam-level-said > .vam-level-title { padding-inline-end: 34px; white-space: normal; }
+:is(.is-slim, .is-full).has-more > .vam-level-said > .vam-level-title { padding-inline-end: var(--vam-level-count-room, 34px); white-space: normal; }
+.is-full.is-count-below.is-count-below > .vam-level-said > .vam-level-title { padding-inline-end: 0; }
+.is-full.is-count-below > .vam-level-said > .vam-level-line { padding-inline-end: var(--vam-level-count-room, 34px); }
+.is-full.is-count-below > .vam-level-more { top: auto; bottom: 7px; }
 :is(.vam-stage, .vam-level-read) :is(.vam-level-card, .vam-read-card).vam-node.is-last.is-last { outline: calc(3px / var(--vam-zoom, 1)) solid var(--interactive-accent); outline-offset: calc(2px / var(--vam-zoom, 1)); }
 .vam-level-status { flex: none; max-width: 40%; margin-inline-start: 8px; }
 /* The mark of a card: above it as on the map, in the row where the cards stand close. */
@@ -3491,7 +3494,7 @@ body:not(.show-view-header) .vam-book-reader-corner { display: block; }
 .vam-canvas.has-selection-bar.is-levels-shown .vam-map-legend { display: none; }
 .vam-view .vam-level-check { position: absolute; z-index: 1; top: -8px; left: -8px; margin: 0; pointer-events: none; }
 .vam-view .vam-read-card > .vam-level-check { top: 4px; left: 4px; }
-@container vam-level-read (max-width: 760px) { .vam-view .vam-read-card { grid-template-columns: 1fr; gap: 8px; } .vam-read-card-points { padding-inline-start: 0; border-inline-start: 0; } .vam-read-head { flex-wrap: wrap; padding-bottom: 6px; } .vam-view .vam-read-title { flex: 1 1 100%; font-size: 21px; } }
+@container vam-level-read (max-width: 760px) { .vam-view .vam-read-card, .vam-view .vam-read-card.is-short { grid-template-columns: minmax(0, 1fr); gap: 8px; } .vam-view .vam-read-next button { white-space: normal; text-align: start; } .vam-read-card-points { padding-inline-start: 0; border-inline-start: 0; } .vam-read-head { flex-wrap: wrap; padding-bottom: 6px; } .vam-view .vam-read-title { flex: 1 1 100%; font-size: 21px; } }
 /* One card as one page (reading-flow.ts): name, conclusion, the cards below, the card's own text, the way on. It scrolls as a whole. */
 .vam-read-hold { position: relative; flex: 1 1 auto; min-height: 0; }
 .vam-read-flow { height: 100%; margin-inline: -4px -12px; padding: 0 12px 10px 4px; overflow: auto; scrollbar-gutter: stable; mask-image: linear-gradient(#000 calc(100% - 24px), transparent); }
@@ -3665,7 +3668,7 @@ body:not(.show-view-header) .vam-book-reader-corner { display: block; }
 .is-calm .vam-level-tag.vam-change-tag::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-inline-end: 4px; border-radius: 50%; background: var(--color-orange); vertical-align: 1px; }
 .is-calm .vam-level-menu .vam-level-tag.vam-change-tag { display: block; position: absolute; top: -10px; right: 8px; margin: 0; padding: 0 4px; background: var(--background-primary); line-height: 1.5; }
 @container vam-level-read (max-width: 760px) {
-  .vam-view .is-flow .vam-read-card { grid-template-columns: 1fr; gap: 8px; padding: 12px 16px; }
+  .vam-view .is-flow .vam-read-card { grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 12px 16px; }
   .vam-view .is-flow .vam-read-card:is(.has-picture, .has-picture.is-short) { grid-template-columns: auto minmax(0, 1fr); gap: 8px 12px; }
   .vam-read-card > .vam-level-picture.is-small { width: 90px; }
   .has-picture > .vam-read-inside { grid-column: 1 / -1; }

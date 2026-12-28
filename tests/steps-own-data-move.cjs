@@ -149,6 +149,23 @@ test('a note that was away on the way back returns and is moved out again: its d
   s.contents.set(s.notes[0], text); s.files.set(s.notes[0], file); s.spare.clear(); assert.deepEqual((await seen(session(s).repo, s.notes))[0], was);
 });
 
+test('a note that came back clean after its map was put back, then moved out and back again: its data is never lost', async () => {
+  const s = await setup(), { repo, ports } = session(s); await moveData(ports, s.path, false);
+  const was = (await seen(repo, s.notes))[0], text = s.contents.get(s.notes[0]), file = s.files.get(s.notes[0]);
+  s.contents.delete(s.notes[0]); s.files.delete(s.notes[0]); repo.cards.touch(s.notes[0]); await moveData(ports, s.path, true);
+  s.contents.set(s.notes[0], text); s.files.set(s.notes[0], file); repo.cards.touch(s.notes[0]); await moveData(ports, s.path, false);
+  s.spare.clear(); assert.deepEqual((await seen(session(s).repo, s.notes))[0], was);
+  await moveData(ports, s.path, true); s.spare.clear(); assert.deepEqual((await seen(session(s).repo, s.notes))[0], was); assert.match(s.contents.get(s.notes[0]), PROGRAM);
+});
+
+test('one of the two signs around the list was deleted: the list goes all the same on the way back', async () => {
+  for (const sign of ['start', 'end']) {
+    const s = await setup(), { ports } = session(s); await moveData(ports, s.path, false);
+    s.contents.set(s.path, s.contents.get(s.path).replace(`<!-- visual-agent-map:contents:${sign} -->\n`, '')); await moveData(ports, s.path, true);
+    assert.doesNotMatch(s.contents.get(s.path).split('```agent-map')[0], /contents:|\[\[|%%/);
+  }
+});
+
 test('changed since: only what was changed is written anew, also in the same session', async () => {
   const s = await setup(), before = texts(s), { repo, ports } = session(s);
   await moveData(ports, s.path, false); await repo.updateNote(s.notes[6], { summary: '改過' });

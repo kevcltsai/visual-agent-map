@@ -211,7 +211,9 @@ export function writeCardData(content: string, changes: ReadonlyMap<string, Card
 }
 
 const FRONT = /^(\uFEFF?---\r?\n)([\s\S]*?)(\r?\n---(?:\r?\n|$))/;
-const PROP = /^(?:([A-Za-z][\w-]*)|"([A-Za-z][\w-]*)"|'([A-Za-z][\w-]*)')[ \t]*:/;
+/** The name of a property, in any language, also with spaces in it. */
+const PROP =
+  /^(?:"((?:[^"\\]|\\.)*)"|'((?:[^']|'')*)'|((?:[^\s"'#\-?:,[\]{}&*!|>%@`]|[-?:](?=\S))(?:(?!:(?:\s|$)|\s#).)*?))[ \t]*:(?=\s|$)/;
 
 interface Piece {
   key?: string;
@@ -230,8 +232,12 @@ export function piecesOf(block: string): Piece[] {
       if (waiting) pieces.push({ text: waiting });
       waiting = "";
       pieces.push({ key: match[1] ?? match[2] ?? match[3], text: line });
-    } else if (last?.key && /^(?:[ \t]+\S|-(?:\s|$))/.test(line)) {
+    } else if (last?.key && /^(?:[ \t]+\S|-(?:\s|$)|[\]}])/.test(line)) {
       last.text += waiting + line;
+      waiting = "";
+    } else if (/^[^\s#]/.test(line)) {
+      // Nobody can tell what it is, but it is no part of the property before it.
+      pieces.push({ text: waiting + line });
       waiting = "";
     } else waiting += line;
   }
@@ -354,11 +360,10 @@ export function keepingProperties(was: string, next: string): string {
   const written = new Map(piecesOf(`${to[2]}\n`).map(({ key, text }) => [key, text.replace(/\r?\n/g, eol)]));
   let lines = "";
   for (const { key, text } of piecesOf(from[2] + eol)) {
-    if (key === undefined || (key in now && JSON.stringify(old[key]) === JSON.stringify(now[key]))) lines += text;
-    else lines += written.get(key) ?? "";
-    if (key !== undefined) written.delete(key);
+    const same = key === undefined || !(key in old) || JSON.stringify(old[key]) === JSON.stringify(now[key]);
+    lines += same ? text : (written.get(key) ?? "");
   }
-  for (const [key, text] of written) if (key !== undefined) lines += text;
+  for (const [key, text] of written) if (key !== undefined && !(key in old)) lines += text;
   return from[1] + lines.slice(0, -eol.length) + from[3] + next.slice(to[0].length);
 }
 

@@ -152,9 +152,11 @@ async function moveOut(ports: DataMovePorts, mapPath: string): Promise<MoveCount
   };
   await keep(ports, work);
   const data = new Map<string, CardChange>();
-  // A note that is not here may have its data in a copy only, from the last time it was moved.
-  for (const { id, path, raw } of notes)
-    data.set(id, raw === null ? cards.recordOf(mapPath, id, "") : splitNote(withUsersSummary(path, raw)).props);
+  // A note that is not here, or came back late, may have its data in a copy only, from the last time it was moved.
+  for (const { id, path, raw } of notes) {
+    const own = raw !== null && holdsRecord(raw);
+    data.set(id, own ? splitNote(withUsersSummary(path, raw)).props : cards.recordOf(mapPath, id, raw ?? ""));
+  }
   await cards.writeFile(file, raw => {
     if (readCardData(raw).state !== "none") return raw;
     const kept = writeCardData(withCardBlock(raw, cards.nextRound(mapPath, raw)), data);
@@ -233,7 +235,7 @@ async function putBack(ports: DataMovePorts, work: DataMove): Promise<MoveCount>
       const text = await cards.writeFile(note, file => {
         const sign = SIGN.exec(file)?.[0] ?? "";
         const raw = file.slice(sign.length);
-        if (was && (raw === was.before || cards.joined(path, raw) === was.after)) {
+        if (was && holdsRecord(was.before) && (raw === was.before || cards.joined(path, raw) === was.after)) {
           same.add(path);
           return sign + was.before;
         }

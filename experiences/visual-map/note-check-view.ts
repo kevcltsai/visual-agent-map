@@ -151,6 +151,9 @@ export function checkDeskOf(plugin: VisualAgentMapPlugin): CheckDesk {
   return desk;
 }
 
+/** A map was closed, or another one is on the screen. Nothing to do when nothing was ever checked. */
+export const followChecks = (plugin: VisualAgentMapPlugin): void => DESKS.get(plugin)?.follow();
+
 export interface NoteCheckHereHost {
   session(): MapSession;
   plugin(): VisualAgentMapPlugin;

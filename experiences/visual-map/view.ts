@@ -1,5 +1,5 @@
 import { tellWhatStops, worksOnlyHere } from "./closed-with-work";
-import { checkDeskOf, NoteCheckHere } from "./note-check-view";
+import { followChecks, NoteCheckHere } from "./note-check-view";
 import { MapQueue } from "./map-queue";
 import { TopicProperties } from "./topic-properties";
 import { UiParts } from "./ui-parts";
@@ -834,7 +834,7 @@ export class VisualAgentMapView extends ItemView {
   async onClose(): Promise<void> {
     tellWhatStops(this);
     this.closed = true;
-    checkDeskOf(this.plugin).follow();
+    followChecks(this.plugin);
     this.bookStart.bookStartModal?.close();
     this.bookStart.bookStartModal = null;
     this.chapterReview.drop();
@@ -1727,7 +1727,7 @@ export class VisualAgentMapView extends ItemView {
       this.imageAnchors.hiddenAnchors.clear();
     }
     this.session.open(path, map);
-    checkDeskOf(this.plugin).follow(); // A 核對 of the map that left goes on in a Notice; the one of this map comes back to its header.
+    followChecks(this.plugin); // A 核對 of the map that left goes on in a Notice; the one of this map comes back to its header.
     this.selection.exitMultiSelect("openMap");
     if (!this.session.resumeHistory()) this.crossMapPaste.restoreCrossProxies();
     this.noteLoading.endNoteLoad();

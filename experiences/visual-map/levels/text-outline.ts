@@ -51,6 +51,15 @@ export function knownName(heading: string): boolean {
   const key = headingKey(heading);
   return Object.values(sections()).some((names: Set<string>) => names.has(key));
 }
+/** What stands under the heading of the conclusion of a text, wherever that is; "" without one. */
+export function conclusionOf(markdown: string): string {
+  const lines = tidyText(markdown).split("\n");
+  const from = lines.findIndex(line => /^#{1,6}\s+\S/.test(line) && sections().conclusion.has(headingKey(line)));
+  if (from < 0) return "";
+  const level = /^#+/.exec(lines[from])![0].length;
+  const to = lines.findIndex((line, at) => at > from && (/^(#{1,6})\s/.exec(line)?.[1].length ?? 7) <= level);
+  return lines.slice(from + 1, to < 0 ? undefined : to).join("\n");
+}
 /** A piece of a note as it reads: a link by its words, nothing bold or marked, no picture. */
 export const plainWords = (text: string): string =>
   text

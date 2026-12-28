@@ -36,6 +36,8 @@ export interface ParentConclusionsHost {
   /** The AI may not write the card (AI lock, an old argument map). */
   locked(id: string, fresh: ReadonlyMap<string, Note>): boolean;
   isFinalQuestion(id: string): boolean;
+  /** The picture book this card belongs to is still being made. */
+  bookAtWork(id: string): boolean;
   language(asked: string): ContentLanguage;
   usageMapField(): { usageMapPath?: string };
   updateHistoryButtons(): void;

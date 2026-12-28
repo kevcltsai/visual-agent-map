@@ -154,16 +154,13 @@ const repeated = (text: string, others: readonly string[]): number => {
 /** From here on a point is another point in other words. */
 const SAME = 0.6;
 
-/**
- * The points that may stand on the card, or null: fewer than three good ones are not used at all. `elsewhere`: the points of the cards
- * written with it. The AI writes one more than needed, and the one that says most of what stands there already goes.
- */
-export function usablePoints(
+/** The points that may stand on the card, in their order, and how much of each stands there already. Numbers: only those in `asked` and on the cards. */
+export function goodPoints(
   said: readonly string[],
-  target: PointsTarget,
+  target: Pick<PointsTarget, "title" | "now" | "above" | "under">,
   asked: string,
   elsewhere: readonly string[] = []
-): string[] | null {
+): { text: string; again: number }[] {
   const under = target.under.flatMap(card => [card.title, card.now]);
   // A number the AI knows by itself was looked up nowhere, and a card shows it like a fact.
   const known = new Set([target.title, target.now, asked, ...target.above, ...under].flatMap(amountsIn));
@@ -179,6 +176,20 @@ export function usablePoints(
     used.add(words);
     good.push({ text, again });
   }
+  return good;
+}
+
+/**
+ * The points for the card, or null: fewer than three good ones are not used at all. `elsewhere`: the points of the cards written with it.
+ * The AI writes one more than needed, and the one that says most of what stands there already goes.
+ */
+export function usablePoints(
+  said: readonly string[],
+  target: PointsTarget,
+  asked: string,
+  elsewhere: readonly string[] = []
+): string[] | null {
+  const good = goodPoints(said, target, asked, elsewhere);
   while (good.length > QUICK_POINTS_EACH) {
     const most = Math.max(...good.map(point => point.again));
     good.splice(

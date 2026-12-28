@@ -285,8 +285,8 @@ export interface BookPipelinePorts {
   ): Promise<RawAiEdit[]>;
   /** The whole-book proofread (its request and runner come with the book step). */
   aiBookProof?(request: AiBookProofRequest, run: AiProofRun): Promise<AiProofReview>;
-  /** A drive of the map has ended (any way); queued work waits for this. Optional: fire and forget. */
-  settled?(mapPath: string): void;
+  /** A drive of the map that began at `since` has ended (any way); queued work waits for this. Optional: fire and forget. */
+  settled?(mapPath: string, since: number): void;
   /** The author step: the card's single-card research (charts off, fresh write-back). Never writes the card's frontmatter. */
   author(input: AuthorInput): Promise<AuthorOutcome>;
   probeImage(url: string, signal: AbortSignal): Promise<{ ok: true } | { ok: false; reason: string }>;
@@ -1478,6 +1478,7 @@ export class BookPipelineRuns {
     });
   }
   private async go(drive: Drive, setup: (drive: Drive) => Promise<void>, onSetup: () => void): Promise<void> {
+    const since = Date.parse(this.ports.now());
     let refusal: BookPipelineRunError | undefined;
     try {
       await setup(drive);
@@ -1529,8 +1530,7 @@ export class BookPipelineRuns {
           } catch {
             // a failed repaint never keeps the drive's end (the busy slot, the settled hook) from finishing
           }
-        // A drive is over: a rewrite the reader queued behind it may run now (it checks the phase itself).
-        if (!this.disposed) this.ports.settled?.(drive.mapPath);
+        if (!this.disposed) this.ports.settled?.(drive.mapPath, since);
       }
     }
     if (refusal) throw refusal;

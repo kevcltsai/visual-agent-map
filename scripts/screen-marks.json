@@ -549,6 +549,8 @@
     "ui.parent_conclusions_done_0": "answer to a press, a notice that goes",
     "ui.conclude_unfinished_0_1": "a line under the answer of the chat that made the cards, which goes when the command is run again and finishes, with undo of that answer or with the conversation; after a press, a notice that goes",
     "ui.quick_points_none": "answer to a press, a notice that goes",
+    "ui.quick_points_nothing": "answer to a press, a notice that goes",
+    "ui.quick_points_ask_0_1_2_3": "the question before the texts are read, in a window that closes with its buttons or Esc",
     "ui.quick_points_started_0": "answer to a press, a notice that goes",
     "ui.quick_points_done_0": "answer to a press, a notice that goes",
     "ui.map_sources_added_0": "answer to a press, a notice that goes",

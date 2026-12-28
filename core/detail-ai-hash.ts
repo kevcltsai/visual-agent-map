@@ -3,7 +3,7 @@ import { NOTE_LANGUAGES, translate } from "../i18n";
 import { LOCAL_NOTHING_NEW } from "../i18n/section-names";
 import { contentHash } from "./content-hash";
 import { amountsIn } from "./evidence-tokens";
-import { deepSummaryOf } from "./deep-summary";
+import { deepSummaryOf, sentenceWithList } from "./deep-summary";
 import { withoutEarlierText } from "./earlier-text";
 import { isPlaceholder } from "./note-placeholder";
 import { isBookCardFrontmatter } from "./repository-note-body";
@@ -92,8 +92,18 @@ export function patchSummaryHashes(
     if (patch.aiDetail !== "follow-up" || fm[key] === hashOf(before())) fm[key] = hashOf(after());
 }
 
+/** The points of a Summary, for the mark that says where they come from (core/points-from.ts). */
+export const pointsHash = (summary: string): string =>
+  contentHash((sentenceWithList(summary)?.points ?? []).map(point => point.trim()).join("\n"));
+/** The points are still the ones that mark was written for. */
+export const pointsStand = (note: { summary?: string; pointsFrom?: string }): boolean =>
+  !!note.pointsFrom && note.pointsFrom.split(" ")[1] === pointsHash(note.summary ?? "");
+
 type SummaryState = Partial<
-  Pick<Note, "title" | "summary" | "summaryAiHash" | "summaryTextHash" | "researchOutline" | "summaryNeverWritten">
+  Pick<
+    Note,
+    "title" | "summary" | "summaryAiHash" | "summaryTextHash" | "researchOutline" | "summaryNeverWritten" | "pointsFrom"
+  >
 > & { status?: string };
 
 /**
@@ -110,6 +120,8 @@ export const summaryLeftByProof = (note: SummaryState): boolean =>
  * Whose text the Summary is. "none": there is no text, so the AI may write one. "unknown": a note from before the text was recorded.
  * Text in a note that no summary was ever written to was typed into the file, so it is the user's.
  * A researched card with points and no record is such a note too: light research and 深摘要 wrote them without one.
+ * Points the AI read from the text of the card (core/points-from.ts) say nothing about who wrote the sentence over them; points someone
+ * put in their place do.
  * Text that only repeats the card's title was put there by an older version with the card.
  */
 export function summaryOwner(note: SummaryState): "none" | "ai" | "user" | "unknown" {
@@ -118,7 +130,9 @@ export function summaryOwner(note: SummaryState): "none" | "ai" | "user" | "unkn
   if (note.summaryTextHash) return note.summaryTextHash === summaryTextHash(summary) ? "ai" : "user";
   if (numbersChanged(note) || note.title?.trim().endsWith(summary.trim())) return "unknown";
   const researched = !!note.status && note.status !== "idea" && note.status !== "error";
-  return (note.summaryNeverWritten || deepSummaryOf(summary)) && !note.researchOutline && !researched
+  return (note.summaryNeverWritten || (deepSummaryOf(summary) && !pointsStand(note))) &&
+    !note.researchOutline &&
+    !researched
     ? "user"
     : "unknown";
 }

@@ -4,6 +4,7 @@ import { findNotes } from "../../core/book-pipeline/book-notes";
 import { bookScopeNodes, bookScopeRoot } from "../../core/book-tree";
 import { parseCardPrompt } from "../../core/book-pipeline/plan-text";
 import { summaryOwner } from "../../core/detail-ai-hash";
+import { withoutTextPoints } from "../../core/points-from";
 import { isAutoPreview } from "../../core/repository-note-body";
 import type { MapDocument } from "../../map-model";
 import type { Note, Repository } from "../../repository";
@@ -35,9 +36,10 @@ const bookWrote = (raw: string): boolean => programChapterRaw(raw) || pipelineWr
 /** The user changed the conclusion or the preview since the book was written: putting the old text back would write over their words. */
 function userChanged(now: Note, before: Note): boolean {
   const owner = summaryOwner(now);
+  const said = { prompt: now.prompt, summary: withoutTextPoints(now) };
   return (
-    (now.summary !== before.summary &&
-      (owner === "user" || (owner === "unknown" && !planSummaryKept(now, before.summary)))) ||
+    (said.summary !== withoutTextPoints(before) &&
+      (owner === "user" || (owner === "unknown" && !planSummaryKept(said, before.summary)))) ||
     (now.previewSection !== before.previewSection &&
       !!now.previewSection?.trim() &&
       !isAutoPreview(now.previewSection, now.previewAutoHash ?? ""))

@@ -350,8 +350,8 @@ test('the properties of a card from the index of Obsidian have what the map keep
 
 test('the user writes `status: done` in a clean note: VAM reads its own, and both are there after the next write', async () => {
   const s = await setup(), was = await cleaned(s), note = s.notes[0];
-  s.contents.set(note, s.contents.get(note).replace('---\n', '---\nstatus: done\n')); assert.deepEqual(without(await s.repo.readNote(note)), was);
-  await s.repo.updateNote(note, { lastError: 'x', status: 'error' }); assert.match(s.contents.get(note), /^status: done$/m); assert.doesNotMatch(s.contents.get(note), /vam-keeps/);
+  s.contents.set(note, s.contents.get(note).replace(/^(topic-state: .*\n)/m, '$1status: done\n')); assert.deepEqual(without(await s.repo.readNote(note)), was);
+  await s.repo.updateNote(note, { lastError: 'x', status: 'error' }); assert.match(s.contents.get(note), /^topic-state: .*\nstatus: done$/m); assert.doesNotMatch(s.contents.get(note), /vam-keeps/);
   assert.equal((await restart(s).readNote(note)).status, 'error');
 });
 
@@ -361,4 +361,34 @@ test('a rename that fails after a note was written again: the map has its old na
   await assert.rejects(repo.renameTopic(s.path, '新名'), error => /later step/.test(error.message) && !/rollback also failed/.test(error.message));
   const doc = await restart(s).readMap(s.path); assert.equal(doc.title, '圖'); assert.deepEqual(Array.from(doc.nodes, node => node.path), Array.from(s.notes));
   assert.equal((await restart(s).readNote(s.notes[0])).lastError, 'meanwhile');
+});
+
+test('stopped after the note and before the map: a summary the user typed into the file is still theirs', async () => {
+  const { summaryOwner } = load('core/detail-ai-hash.ts', { obsidian });
+  // One the AI wrote and the user changed in the file; one typed where there never was a summary.
+  for (const [at, edit] of [[0, text => text.replace(/AI 的摘要/g, '我改過的摘要。')], [1, text => text.replace(/^summary: .*$/m, 'summary: 我直接打的。').replace(/(## 目前摘要\n+)[^\n]+/, '$1我直接打的。')]]) {
+    const s = await setup(), note = s.notes[at], { process } = s.app.vault; s.contents.set(note, edit(s.contents.get(note)));
+    assert.equal(summaryOwner(await s.repo.readNote(note)), 'user');
+    s.app.vault.process = async (file, change) => { if (file.path === s.path) throw new Error('stopped'); return process(file, change); };
+    await assert.rejects(s.repo.updateNote(note, { visualMode: 'on' }), /stopped/); s.app.vault.process = process;
+    assert.doesNotMatch(s.contents.get(note), /^status:/m); assert.equal(summaryOwner(await restart(s).readNote(note)), 'user', s.contents.get(note));
+    await s.repo.updateNote(note, { visualMode: 'off' }); assert.equal(summaryOwner(await restart(s).readNote(note)), 'user');
+  }
+  const s = await setup(); await cleaned(s); assert.equal(summaryOwner(await restart(s).readNote(s.notes[0])), 'ai'); assert.doesNotMatch(s.contents.get(s.notes[0]), /manual/);
+});
+
+test('a note without its properties, taken out by the user or on their way: written or moved away, the line in the map stays for when they come back', async () => {
+  for (const act of [s => s.repo.app.vault.process(s.repo.file(s.notes[0]), text => `${text}\n一句。\n`), s => s.repo.moveUnique(s.notes[0], s.repo.topicFolder(s.path, 'Unassigned')),
+    s => s.repo.updateMap(s.path, map => { map.nodes.shift(); })]) {
+    const s = await setup(), was = await cleaned(s), raw = s.contents.get(s.notes[0]);
+    s.change(s.notes[0], raw.replace(/^---[\s\S]*?\n---\n/, '')); await act(s); await new Promise(done => setTimeout(done, 20));
+    assert.equal(readCardData(s.contents.get(s.path)).cards.size, 3);
+    if (s.contents.has(s.notes[0]) && s.contents.get(s.path).includes('卡 0.md')) { s.change(s.notes[0], raw); assert.deepEqual(without(await restart(s).readNote(s.notes[0])), was); }
+  }
+});
+
+test('a card that gets a note without a record of its own reads none of the first note\'s', async () => {
+  const s = await setup(); await cleaned(s); const other = s.notes[0].replace('卡 0', '另一篇');
+  await s.app.vault.create(other, '---\nagent-map-node: true\nnode-id: x\n---\n# 另一篇\n\n我的字。\n');
+  await s.repo.updateMap(s.path, map => { map.nodes[0].path = other; }); assert.equal((await s.repo.readNote(other)).detailAiHash, ''); assert.equal((await s.repo.readNote(other)).status, 'idea');
 });

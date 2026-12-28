@@ -1,3 +1,4 @@
+import { sameApartFromCards } from "../../../core/card-data";
 import { type App, Notice, TFile } from "obsidian";
 import { t } from "../../../i18n";
 import { debugLog } from "../../../log-manager";
@@ -229,7 +230,7 @@ export class MapFile {
       deleted = this.deleted;
     if (!deleted || deleted.deleted) return;
     const file = host.app.vault.getAbstractFileByPath(deleted.path);
-    if (!(file instanceof TFile) || (await host.app.vault.read(file)) !== deleted.content)
+    if (!(file instanceof TFile) || !sameApartFromCards(await host.app.vault.read(file), deleted.content))
       throw new Error(t("ui.the_topic_changed_the_synthesis_draft_was_not_saved"));
     await this.trash(deleted);
     host.render();

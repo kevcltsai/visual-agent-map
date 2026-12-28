@@ -319,9 +319,24 @@ function withHeld(was: string, next: string): string {
   const to = FRONT.exec(next);
   if (!from || !to) return next;
   const eol = to[1].endsWith("\r\n") ? "\r\n" : "\n";
-  const held = from[2].split(/\r?\n/).filter(line => line.startsWith(HOLD));
-  return to[1] + held.map(line => line + eol).join("") + next.slice(to[1].length);
+  // Each goes behind the property it stood behind; that one gone, to the top.
+  const pieces = piecesOf(to[2] + eol).map(piece => piece.text);
+  const keys = piecesOf(to[2] + eol).map(piece => piece.key);
+  let at = 0;
+  for (const { key, text } of piecesOf(from[2].replace(/\r\n/g, "\n") + "\n")) {
+    if (key !== undefined && keys.includes(key)) at = keys.indexOf(key) + 1;
+    const held = text.split("\n").filter(line => line.startsWith(HOLD));
+    if (key !== undefined || !held.length) continue;
+    pieces.splice(at, 0, held.map(line => line + eol).join(""));
+    keys.splice(at++, 0, undefined);
+  }
+  return to[1] + pieces.join("").slice(0, -eol.length) + next.slice(to[1].length + to[2].length);
 }
+
+/** Whether the text of a card has a place for its properties, so that what its map keeps can stand in it. */
+export const hasProperties = (note: string): boolean => FRONT.test(note);
+/** Whether VAM's own record can be told in it: not in a note without its properties, or with ones nobody can read. */
+export const canSplit = (note: string): boolean => hasProperties(note) && cardFacts(note) !== undefined;
 
 /** A property that a written note does not have any more. */
 const DROPPED = new RegExp(`^["']?(?:${DROPPED_PROPS.join("|")})["']?[ \\t]*:`, "m");

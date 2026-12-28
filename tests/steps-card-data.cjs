@@ -114,7 +114,7 @@ test('every property VAM reads or writes on a card has a place', () => {
 // `repo.app` (or the scope of a transaction) or `cardVault(app)`; what goes to the plain vault stands here with the reason why it may.
 const PLAIN = {
   'core/guarded-vault.ts': 'the guard stands under the store',
-  'core/link-index.ts': 'the repository hands over its own vault',
+  'core/link-index.ts': 'links, and properties that stay in the note',
   'experiences/markdown-context/annotations/controller.ts': 'places in the text of the file that is open',
   'experiences/markdown-context/image-translate-action.ts': 'places in the text of the file that is open',
   'experiences/note-export/session.ts': 'exported notes, which are no cards',

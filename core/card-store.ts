@@ -1,8 +1,10 @@
 import { TFile, TFolder, type App } from "obsidian";
 import {
+  canSplit,
   changedProps,
   changeOf,
   joinNote,
+  hasProperties,
   holdsRecord,
   keepingCardData,
   mapCards,
@@ -19,6 +21,7 @@ import {
 import { isShared } from "./card-props";
 import { isMarkedMap } from "./map-file-in";
 import { frontmatter } from "./repository-frontmatter";
+import { withUsersSummary } from "./users-summary";
 
 /** In a map file that was put back to the old way: the {@link CardData.round} whose data went back to the notes. */
 export const PUT_BACK_KEY = "agent-map-cards-back";
@@ -194,8 +197,8 @@ export class CardStore {
   edited(path: string, text: string): string {
     const card = this.on ? this.cardAt(path) : undefined;
     if (!card || this.maps.get(card.mapPath)?.readOnly) return text;
-    const { note, props } = splitNote(text);
-    this.queue(card, changeOf(this.propsOf(card), props));
+    const { note, props } = splitNote(withUsersSummary(path, text));
+    if (canSplit(text)) this.queue(card, changeOf(this.propsOf(card), props));
     if (this.pending.get(card.mapPath)?.size) this.flushSoon(card.mapPath);
     return note;
   }
@@ -224,11 +227,13 @@ export class CardStore {
           const now = readNoteText(raw, this.propsFor(card, raw));
           this.now = { path: file.path, text: now, raw };
           try {
-            result = settledNote(change(now), now);
+            result = this.settled(file.path, change(now), now);
           } finally {
             this.now = null;
           }
           if (result === now) return raw;
+          // The user took the properties out, or a file without them arrived first: the map's line is all there is of them.
+          if (!canSplit(raw) || !canSplit(result)) return result;
           const { note, props } = splitNote(result);
           undo = changeOf(props, before);
           this.queue(card, changeOf(before, props));
@@ -255,7 +260,7 @@ export class CardStore {
   }
   /** What a write of `text` leaves behind, for who compares with it later; `was` is the text it was made from. */
   settled(path: string, text: string, was?: string): string {
-    return this.cardAt(path) ? settledNote(text, was) : text;
+    return this.cardAt(path) && text !== was ? settledNote(withUsersSummary(path, text), was) : text;
   }
 
   /** Has `change` wait for the next write of the map file. */
@@ -315,6 +320,7 @@ export class CardStore {
     let sent: ReadonlyMap<string, CardChange> = new Map();
     let leaving: Leaver[] = [];
     let orphans: Leaver[] = [];
+    let swapped: Leaver[] = [];
     let text = "";
     await this.process(
       file,
@@ -345,7 +351,7 @@ export class CardStore {
         // Who takes a card off the map gives its data back first (`giveBack`). For who does not: the line stays until its note has it.
         leaving = text === content ? [] : this.leavers(content, text, mapPath);
         // The line of a card that got another note is that note's from now on.
-        const swapped = leaving.filter(({ id }) => mapCards(text).nodes.some(node => node.id === id));
+        swapped = leaving.filter(({ id }) => mapCards(text).nodes.some(node => node.id === id));
         if (swapped.length)
           text = writeCardData(text, new Map(swapped.map(({ id, props }) => [id, changeOf(props, {})])));
         return text;
@@ -357,6 +363,12 @@ export class CardStore {
     if (mapPath !== from) this.forget(from);
     for (const path of new Set([from, mapPath])) this.sent(path, sent);
     this.load(mapPath, text);
+    const loaded = this.maps.get(mapPath);
+    if (loaded && swapped.length)
+      this.maps.set(mapPath, {
+        ...loaded,
+        pad: new Map([...loaded.pad].filter(([id]) => !swapped.some(item => item.id === id)))
+      });
     if (sent.size) {
       const written = [...(this.maps.get(mapPath)?.ids ?? [])].flatMap(([path, id]) => (sent.has(id) ? path : []));
       this.changed?.(written.map(path => this.nowAt(path)));
@@ -419,8 +431,12 @@ export class CardStore {
       const file = this.app.vault.getAbstractFileByPath(card.path);
       if (!(file instanceof TFile)) continue;
       try {
-        await this.process(file, raw => joinNote(raw, card.props));
-        done.push(card);
+        let given = false;
+        await this.process(file, raw => {
+          given = hasProperties(raw);
+          return joinNote(raw, card.props);
+        });
+        if (given) done.push(card);
       } catch (error) {
         this.failed?.(card.path, error);
       }
@@ -447,13 +463,15 @@ export class CardStore {
         const props = this.propsOf(card);
         const pad = this.maps.get(card.mapPath)?.pad.has(card.id);
         if (file instanceof TFile && (pad || Object.keys(props).length)) {
-          let given = props;
+          let given: CardProps | undefined;
           await this.process(file, raw => {
-            given = this.propsFor(card, raw);
+            const all = this.propsFor(card, raw);
+            given = hasProperties(raw) ? all : undefined;
             // From this moment on it is no card any more: a write that waits for its turn leaves everything in it.
             this.left.add(file);
-            return joinNote(raw, given);
+            return joinNote(raw, all);
           });
+          if (!given) continue;
           this.queue(card, changeOf(given, {}));
           maps.add(card.mapPath);
         } else this.left.add(file);

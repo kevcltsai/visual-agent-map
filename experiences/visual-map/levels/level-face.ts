@@ -6,7 +6,7 @@ import { drawSheets } from "../depth-sheets";
 import { showTrust } from "../trust-frame";
 import type { CardPart } from "./card-words";
 import { drawSmallPicture, type LevelPicture } from "./level-picture";
-import type { LevelBox, LevelFace } from "./whole-layout";
+import { countRoom, type LevelBox, type LevelFace } from "./whole-layout";
 
 export interface LevelCard {
   id: string;
@@ -126,6 +126,8 @@ export interface FaceLook {
   whole?: boolean;
   /** The window sets its width: where that is narrow, its picture stands above its words. On a map in another direction cards are narrow in any window. */
   fluid?: boolean;
+  /** The number of its cards stands at the end of the conclusion, so the title has the whole width. */
+  countBelow?: boolean;
   /** The most lines of its conclusion, where a tree would not fit on the screen otherwise; it is whole on the page of the card. */
   lines?: number;
 }
@@ -182,7 +184,7 @@ export function drawFace(parent: HTMLElement, card: LevelCard, given: FaceLook):
   const size = SIZES[card.look.size ?? ""] ?? 1;
   const look = { ...given, font: given.font * size };
   const el = parent.createDiv({
-    cls: `vam-node vam-level-card is-${look.face}${look.topic ? " is-root" : ""}${look.more ? " has-more" : ""}${look.whole ? " is-whole" : ""}`,
+    cls: `vam-node vam-level-card is-${look.face}${look.topic ? " is-root" : ""}${look.more ? " has-more" : ""}${look.whole ? " is-whole" : ""}${look.more && look.countBelow ? " is-count-below" : ""}`,
     attr: {
       ...(card.planned ? {} : { role: "button", tabindex: "-1" }),
       // Where its conclusion is cut short, pointing at the card shows all of it.
@@ -220,7 +222,11 @@ export function drawFace(parent: HTMLElement, card: LevelCard, given: FaceLook):
       line.style.setProperty("--vam-level-lines", String(roomFor(el, title, look, [around, row * size])));
   }
   drawTag(look.whole ? title : el, card);
-  if (look.more) el.createDiv({ cls: "vam-level-more", text: t("ui.level_cards_0", look.more) });
+  if (look.more) {
+    const text = t("ui.level_cards_0", look.more);
+    el.createDiv({ cls: "vam-level-more", text });
+    el.style.setProperty("--vam-level-count-room", `${countRoom(text)}px`);
+  }
   return el;
 }
 /** What runs on a card, said as the map's own card says it. */

@@ -474,7 +474,11 @@ export class ResearchPickModal extends Modal {
       if (web)
         words.createDiv({
           cls: "vam-trust-pick-own",
-          text: t(depth === "full" || settings.quickProof ? "ui.research_pick_checked" : "ui.research_pick_unchecked")
+          text: t(
+            (depth === "full" ? !settings.depthQuestions : settings.quickProof)
+              ? "ui.research_pick_checked"
+              : "ui.research_pick_unchecked"
+          )
         });
       const takes = words.createDiv("vam-research-pick-takes");
       box.disabled = depth === "quick" && !possible;

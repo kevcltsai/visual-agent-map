@@ -1,6 +1,6 @@
 // The test Obsidian as the random player uses it: real mouse and key events, a copy of every file, and the two test maps.
 import { createHash } from "node:crypto";
-import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { connectCdp } from "../obsidian-cdp.mjs";
@@ -11,14 +11,32 @@ import { BIG, buildMaps, LITTLE } from "./maps.mjs";
 const WORKSPACE = "Agent Workspace";
 const j = JSON.stringify;
 
+/** When something was written says nothing about what changed. */
+const STAMP = /^(updated|last-updated|modified|updated-at|agent-map-updated)/;
+
+/** What a Map.md keeps of its cards since 2026-12-29 (core/card-data.ts): one line for each card, `{ id, props }`. */
+function cardData(text) {
+  const lines = /^```agent-map-cards[^\n]*\n([\s\S]*?)^```/m.exec(text)?.[1].split("\n") ?? [];
+  return lines.filter(line => line.trim()).map(line => JSON.parse(line));
+}
+
+/** The cards AI is on: in a Map.md that keeps the data of its cards, or in the card's own note. */
+export function runningCards(files) {
+  return Object.entries(files).flatMap(([path, text]) => {
+    if (path.endsWith("/Map.md")) try { return cardData(text).filter(card => card.props.status?.trim() === "running").map(card => `${path} ${card.id}`); } catch { return []; }
+    return path.endsWith(".md") && /^status: running$/m.test(text) ? [path] : [];
+  });
+}
+
 /** Splits a note into its properties and `## ` sections, a Map.md into its fields and cards, so a change can be named. */
 function parts(path, text) {
   if (path.endsWith("/Map.md")) {
-    const block = /```json\n([\s\S]*?)\n```/.exec(text)?.[1] ?? /(\{[\s\S]*\})/.exec(text)?.[1];
+    const block = /^```(?:agent-map|json)[ \t]*\n([\s\S]*?)\n```/m.exec(text)?.[1];
     try {
       const { nodes, viewport: _viewport, ...rest } = JSON.parse(block), out = {};
       for (const [key, value] of Object.entries(rest)) out[key] = j(value);
       for (const { x, y, ...node } of nodes) { out[`card ${node.id}`] = j(node); out[`place ${node.id}`] = `${x},${y}`; }
+      for (const { id, props } of cardData(text)) for (const [key, value] of Object.entries(props)) if (!STAMP.test(key)) out[`data ${id} ${key}`] = value;
       return out;
     } catch { /* Not a map this version can read: compared as text below. */ }
   }
@@ -26,7 +44,7 @@ function parts(path, text) {
   let property = "";
   for (const line of (front?.[1] ?? "").split("\n")) {
     property = /^([\w-]+):/.exec(line)?.[1] ?? property; // a list goes on over the next lines
-    if (property && !/^(updated|last-updated|modified|updated-at|agent-map-updated)/.test(property)) out[property] = `${out[property] ?? ""}${line}\n`;
+    if (property && !STAMP.test(property)) out[property] = `${out[property] ?? ""}${line}\n`;
   }
   let section = "text";
   for (const line of text.slice(front?.[0].length ?? 0).split("\n")) {
@@ -49,12 +67,15 @@ export function changed(before, after) {
   });
 }
 
-function readFiles(folder, prefix, read, out = {}) {
-  if (!existsSync(folder)) return out;
-  for (const entry of readdirSync(folder, { withFileTypes: true })) {
+/** Obsidian goes on writing and removing meanwhile: what is gone by the time it is read is not there. */
+const unlessGone = (look, otherwise) => { try { return look(); } catch (error) { if (error.code === "ENOENT") return otherwise; throw error; } };
+
+export function readFiles(folder, prefix, read, out = {}) {
+  for (const entry of unlessGone(() => readdirSync(folder, { withFileTypes: true }), [])) {
     const path = `${prefix}/${entry.name}`;
-    if (entry.isDirectory()) readFiles(join(folder, entry.name), path, read, out);
-    else out[path] = read(join(folder, entry.name));
+    if (entry.isDirectory()) { readFiles(join(folder, entry.name), path, read, out); continue; }
+    const text = unlessGone(() => read(join(folder, entry.name)));
+    if (text !== undefined) out[path] = text;
   }
   return out;
 }

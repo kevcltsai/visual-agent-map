@@ -144,6 +144,36 @@ test('wander: a changed file is named by its part; moving a card on the map is n
   assert.deepEqual(changed({}, { 'b.md': 'x' }), [['b.md', ['new']]]);
   assert.deepEqual(changed({ 'a.md': '---\nsources:\n  - 甲\n---\n' }, { 'a.md': '---\nsources:\n  - 乙\n---\n' }), [['a.md', ['sources']]]);
 });
+/** A Map.md as the program writes it today: made with the program's own writers, so a new format of the file fails here instead of blinding the player. */
+const writtenMap = ({ x = 0, title = '租金', status = ' idea' } = {}) => {
+  const { load: program, obsidian } = require('./support.cjs');
+  const { serializeMap } = program('map-model.ts', { obsidian }), { withCardBlock, writeCardData } = program('core/card-data.ts', { obsidian });
+  const doc = { id: 'm', title: 'A', version: 1, viewport: { x, y: 0, zoom: 1 }, nodes: [{ id: 'n1', parentId: null, path: 'W/A/Notes/租金.md', title, x, y: 0, collapsed: false }] };
+  return writeCardData(withCardBlock(serializeMap(doc, 'zh-TW')), new Map([['n1', { status, model: ' claude:sonnet' }]]));
+};
+test('wander: a map file as the program writes it is read card by card: looking around changes nothing, a new state of a card has a name', async () => {
+  const { changed } = await load('app'), files = more => ({ 'W/A/Map.md': writtenMap(more) });
+  assert.match(writtenMap(), /agent-map-cards/);
+  assert.deepEqual(changed(files(), files({ x: 500 })), []);
+  assert.deepEqual(changed(files(), files({ status: ' error' })), [['W/A/Map.md', ['data n1 status']]]);
+});
+test('wander: a card AI is on is seen in a map that keeps the data of its cards', async () => {
+  const { runningCards } = await load('app'), { neverDone } = await load('play');
+  const on = { 'W/A/Map.md': writtenMap({ status: ' running' }) }, off = { 'W/A/Map.md': writtenMap({ status: ' completed' }) };
+  assert.deepEqual([runningCards(on), runningCards(off)], [['W/A/Map.md n1'], []]);
+  const app = list => ({ files: () => (list.length > 1 ? list.shift() : list[0]) });
+  assert.equal(await neverDone(app([on]), 1, 3), 1);
+  assert.equal(await neverDone(app([on, off]), 1, 3), 0);
+});
+test('wander: a note Obsidian removes while the files are read is not there, and does not end the play', async () => {
+  const { readFiles } = await load('app'), folder = mkdtempSync(join(tmpdir(), 'wander-'));
+  try {
+    for (const name of ['a.md', 'b.md']) writeFileSync(join(folder, name), name);
+    assert.deepEqual(readFiles(folder, 'W', file => { if (file.endsWith('a.md')) rmSync(file); return readFileSync(file, 'utf8'); }), { 'W/b.md': 'b.md' });
+    assert.deepEqual(readFiles(join(folder, 'none'), 'W', readFileSync), {});
+    assert.throws(() => readFiles(folder, 'W', () => { throw new Error('other'); }), /other/);
+  } finally { rmSync(folder, { recursive: true, force: true }); }
+});
 test('wander: Obsidian that no longer answers fails the run with its last steps, and a vault with a real AI is refused', async () => {
   const { answered, assertNoRealAi } = await load('app'), { explore } = await load('play');
   await assert.rejects(answered(new Promise(() => {}), 'evaluate', 20), /no answer/);
